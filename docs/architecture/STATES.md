@@ -1,0 +1,165 @@
+# 状态机与迁移规则
+
+控件补全修订：0.4.0-draft。以下控件状态补充不改变已定义 SM01-SM13 业务状态；新增子状态须与控件验收逐项同步。
+
+版本：0.3.0-draft。状态迁移的规范来源；同组多个维度必须使用限定名（如 SM12.job、SM12.file）。当前无代码，全部是候选设计；截图原值不映射成官方事实。
+
+## 通用规则
+
+每个状态对象保存 version、updated_at，变更原因进入相应事件或审计。迁移通过领域服务校验“当前状态+事件+权限+预期版本”；未经列出的命令迁移返回 `STATE_CONFLICT`/409。外部重复、乱序或尚不能关联的事件先耐久保存，再按合并规则处理，不能对已耐久回调无限返回状态冲突。时间由服务端判定，失败/超时不能直接跳过审核或同意。
+
+## SM01 身份会话
+
+`SM01.session` 枚举：`active / revoked / expired`，适用于 tenant/platform/support 三种独立会话表。`SM01.challenge` 枚举：`pending / consumed / expired / locked`，只在 auth_challenges 表；challenge 本身不是有业务权限的会话。未登录不存 logged_out 行。
+
+| 当前 | 事件与守卫 | 下一状态 | 副作用 / 超时 |
+| --- | --- | --- | --- |
+| 无 | 对应 audience 凭据/成员有效，要求 MFA | challenge.pending | 5 分钟候选有效期、最多 5 次；不发业务会话 |
+| challenge.pending | 所需 MFA 验证成功 | challenge.consumed + 新 session.active | 一次性消费和会话创建同事务，重新校验主体状态 |
+| 无 | 不要求 MFA 且 tenant 成员有效 | session.active | 不适用于 P/管理员，P 始终需要 MFA |
+| active | 退出、改密、撤销、成员停用 | revoked | Cookie 清理，socket 失效 |
+| session.active / challenge.pending | expires_at 到期 | 各自 expired | 禁止后续操作 |
+| challenge.pending | 第 5 次错误验证 | challenge.locked | 必须重新通过限流的登录流程 |
+| revoked/expired | 再登录 | 原记录不变 | 创建新记录，不复活旧 token |
+
+会话时长受 DEC11，不能把候选 5 分钟挑战有效期当成全局登录时长。
+
+platform_memberships 采用 active/disabled 的显式启停，停用撤销其 P 和 S 会话；tenant 的 suspended/expired 不影响独立 P 身份。租户 suspended/expired 的合法管理员可重新认证得到 restricted 会话，仅财务/解除接入/合规处理允许清单，不能调用普通发信/发布。M 不可通过 switch-tenant 变 P，P 不可变 M；S 必须由有效 P+approved grant 创建。
+
+## SM02 租户与成员
+
+租户枚举：`active / suspended / expired / archived`；成员枚举：`invited / active / disabled / removed`，二者独立。
+
+active 租户可 suspend；active/suspended 到期转 expired；续期并经管理员启用可转 active；archived 不恢复为 active，重新开通需明确迁移规格。suspended/expired 只允许预定财务/撤销接入/合规处理权限，不允许新发送/发布。
+
+invited 成员接受有效邀请转 active；active -> disabled -> active 需管理员明确操作；任何可移除状态 -> removed，历史 actor 记录保留。成员停用/移除使其 key、会话和未执行命令失去权限。
+
+## SM03 企业连接
+
+枚举：`pending_authorization / verifying / active / degraded / revoked / disabled / error / archived`。
+
+| 当前 | 事件 / 守卫 | 下一状态 | 动作 |
+| --- | --- | --- | --- |
+| 无 | 合法企业管理员发起接入 | pending_authorization | 建立一次授权意图，外部细节 DEC04 |
+| pending_authorization | 官方授权结果核验通过 | verifying | 绑定可信企业资源、加密 secret |
+| pending_authorization | 授权意图过期/用户取消/可信失败 | error | 意图消费或失效，迟到结果不得启用旧连接 |
+| verifying | 健康/权限检查通过 | active | 启用允许能力 |
+| verifying | 失败或超时 | error | 公开错误码，不公开 secret |
+| active | 上游异常 | degraded | 限制受影响操作、提示最后已知状态 |
+| degraded | 复检正常 | active | 记录恢复 |
+| pending_authorization/verifying/active/degraded/error | 管理员禁用/请求撤销 | disabled | 先阻止新发送，异步撤销 |
+| disabled/revoked | 重复请求撤销 | 当前状态不变 | 返回现有撤销作业/结果，不从 revoked 回退 |
+| disabled | 官方撤销确认 | revoked | secret 禁用，保留历史 |
+| disabled/revoked/error | 明确重新授权 | pending_authorization | 新意图，不复用无效凭据 |
+| disabled/revoked/error | 无活动依赖且有权限归档 | archived | 禁止新任务，保留引用 |
+
+`SCAN_QR_CODE` 等是旧资料状态，不在本设计企业连接枚举内。
+
+## SM04 出站消息与回执
+
+枚举：`queued / submitting / retry_wait / accepted / delivered / read / failed / unknown / cancelled`。入站消息使用 direction=inbound 与接收事实，不假装经历发送状态机。
+
+| 当前 | 事件 | 下一状态 | 条件 |
+| --- | --- | --- | --- |
+| 无 | 发送请求通过全部规则 | queued | 同事务 message+quota+Outbox |
+| queued | worker 领取并复核通过 | submitting | 保存 attempt/dispatch_generation 和当前 policy check 后才开始 I/O |
+| queued/retry_wait | 退订/取消/停用阻止发送 | cancelled | 原因留存，释放尚未使用额度 |
+| submitting | 上游明确接受 | accepted | 保存 external_message_id |
+| submitting | 明确永久拒绝 | failed | 保存错误，释放符合规则预留 |
+| submitting | 明确未接受且可重试（例如经渠道合同确认的限流） | retry_wait | 保存 retry_at，最多 5 次；网络超时不能归为此类 |
+| retry_wait | 延迟已到、无新取消且当前资格复核通过 | queued | 复用同一 message/recipient/预留，创建新 attempt |
+| retry_wait | 次数耗尽或不可再发送 | failed | 不再自动派发；已知未发送才释放额度 |
+| submitting | 响应丢失/结果不确定 | unknown | 不盲目重发 |
+| submitting | 可信且已关联的先到投递/已读/失败回执 | delivered/read/failed | 验证 external ID 或可信 correlation；不依赖 HTTP 响应先落库 |
+| submitting | worker 租约丢失且不能证明未执行外部 I/O | unknown | stale generation 不再派发；结果证据仍由合并器入库 |
+| accepted | 可信投递回执 | delivered | 事件去重 |
+| accepted/delivered | 可信已读回执 | read | 不要求先到 delivered |
+| accepted | 可信失败回执且无投递证据 | failed | 保留回执原事件 |
+| unknown | 可信查询/回执确认 | accepted/delivered/read/failed | 外部 ID 与发送意图可关联 |
+
+合并规则：已关联的 late accepted/delivered 不能覆盖 read；delivered/read 后的失败只留异常记录；HTTP 超时/迟到结果也不能覆盖已经确认的成功回执。先到但未关联的回执保存在 message_receipts（message_id=null），待 external_message_id 或可信 correlation 可匹配后应用；绝不以号码+时间猜匹配。长期无法关联保留人工核对告警，不重新发送。
+
+暂停的承诺边界是下一次派发资格检查：queued/retry_wait 停止新派发；已经进入 submitting 的外部请求可能完成，不能承诺原子撤回。相同 message 的租约 generation 只用于防止旧 worker 新发请求，不用于丢弃它实际收到的可靠投递证据。
+
+## SM05 联系人导入
+
+枚举：`uploaded / validating / ready / processing / completed / failed / cancelled`。
+
+uploaded -> validating 需文件扫描通过；validating -> ready 必须有行错误和预览摘要；ready -> processing 需用户确认同一文件 hash/映射版本；processing -> completed 可包含行级失败；解析/不可恢复异常转 failed。开始前可取消，处理中取消停止后续批次并保留已提交结果。重复确认不重复写联系人，同意不是联系人 upsert 的副作用。
+
+ready -> validating 仅由有 If-Match 的 mapping/default_region 修改触发，替换 validation_job_id 并使旧 hash/version 无效；processing/completed 不再改映射。failed 的输入修改新建导入，不偷偷复活原记录。
+
+## SM06 营销活动
+
+枚举：`draft / validating / scheduled / running / paused / completed / cancelled / failed`。
+
+draft -> validating -> draft，结果保存到 campaign_validations 并由 job.result_resource 关联；验证失败仍 draft 并有错误。只有对应 config_hash、当前 campaign.version、未过期且无错误的验证结果才能 draft -> scheduled；立即发送也是服务器时间到期的 scheduled。
+
+scheduled -> running 需租户/连接/额度仍有效；scheduled/running -> paused；paused -> scheduled（未来时间）或 running（立即）须重新复核；非终态 -> cancelled 停止新领取，保留已发。所有收件人任务终结后 running -> completed，不代表全部 delivered；系统不可恢复故障 -> failed。completed/cancelled/failed 不重启，复制活动创建新 ID。
+
+## SM07 客服对话
+
+枚举：`open / assigned / waiting / resolved / closed`。
+
+访客新咨询 -> open；客服接手 version CAS -> assigned；等待访客回复 -> waiting；访客回复 -> assigned（负责人仍有效）否则 open；处理完成 -> resolved；明确关闭/归档 -> closed。resolved 收到新消息可重开 open；closed 新咨询创建新对话并保留关联，不复活关闭记录。转交只变负责人/version，不虚构新消息。
+
+## SM08 页面模板版本
+
+枚举：`draft / reviewing / approved / rejected / withdrawn`。
+
+draft -> reviewing 需安全校验；reviewing -> approved/rejected 需审核权和理由；approved -> withdrawn 停止新安装并禁用相关公开发布。rejected 内容修改创建新版本 draft，不改旧 hash；approved 内容不可原地编辑。模板包安装失败不生成部分可用版本。
+
+## SM09 发布记录
+
+枚举：`draft / published / disabled / archived`。安装配置并非发布记录。
+
+draft -> published 必须引用 approved 模板和固定配置 hash；一次事务对 publication_slots.version 比较并更新指针，旧 published/disabled -> archived。published -> disabled 需权限或模板/租户失效，同时递增 slot.version。disabled -> published 必须是当前 slot 指针仍指向它且版本一致，并重验模板/租户；回滚是新发布记录引用历史 approved 快照，不把 archived 直接重写。删除只对未引用 draft，历史版本不物理删。初次 slot 不存在时使用 expected_slot_version=0，通过唯一键创建实际 version=1；并发失败返回 409。
+
+## SM10 访客存在与分析同意
+
+在线枚举：`online / offline / terminated`；分析同意枚举：`not_granted / granted / withdrawn`。这两个维度不合并。
+
+有效 tab 心跳使所属 session -> online；所有有效 tab 都超过 60 秒无心跳才 -> offline；同一有效 session 新 tab/重连 -> online。管理员合法终止 -> terminated，resume Cookie、所有 tab token 和 socket ticket 都失效；新咨询按反滥用策略新建 session。拒绝分析仍可使用必要客服，不能使用 fingerprint/IP 合并无 Cookie 会话。
+
+not_granted -> granted 需明确同意事件，递增 consent_version 并设置独立 analytics Cookie；granted -> withdrawn 递增版本、停止采集/清除该域分析 Cookie、吊销 analytic identity、所有关联 session 通知停采并清除历史可识别关联。withdrawn -> granted 需新事件和新 anonymous_id，不因刷新自动恢复。较旧 consent_version 的延迟/离线队列事件直接拒绝，不把撤回前排队的事件再次写入。
+
+必要 resume Cookie 仅短期复用同域同 publication 的客服会话；analytics Cookie 只在明确同意后跨 session/跨日复用 anonymous_id。不同域不关联；UV 指标显示当前可计算保留窗口，不能对已擦除或过保留期的身份重建跟踪。
+
+## SM11 额度预留与 API key
+
+预留枚举：`reserved / consumed / released / reconciliation_required`；key 枚举：`active / revoked / expired`。
+
+额度检查和 reserved 写入同事务；已确认计量 -> consumed（唯一 ledger 引用）；明确无计量 -> released；超时不确定 -> reconciliation_required，核对后 consumed/released。不能超时直接释放已经可能发出的用量，不能重复 consumed。
+
+key 创建 active；用户撤销或轮换到期 -> revoked；expires_at 到期 -> expired。revoked/expired 不重新启用，生成新 key。数据库不存可还原原 secret。
+
+## SM12 通用作业与文件
+
+作业枚举：`pending / running / retrying / succeeded / failed / cancelled`；文件枚举：`quarantined / scanning / ready / rejected / deleted`。
+
+pending -> running 领取租约；临时明确失败 -> retrying -> running（延迟且未超上限）；永久错误或次数耗尽 -> failed；成功 -> succeeded；pending/retrying 或可安全中止 running -> cancelled。租约过期重新领取前核对副作用，不自动重做 unknown 外部发送。
+
+文件 quarantined -> scanning -> ready/rejected；ready 且引用/保留校验通过 -> deleted。rejected 不允许下载或发布。文件扫描“成功”不同于模板审核“通过”。
+
+文件/导入/验证 Job 成功仅表示该阶段完成，result_resource 必须指出领域对象；Job.version 与资源版本分别读取，不能用 Job ETag 提交 Import 或 Publication 的 If-Match。privacy_requests 未批准不执行 erase，系统任务不得绕过同一批准记录。
+
+## SM13 沙箱订单
+
+枚举：`pending / paying / paid / failed / cancelled / expired`。
+
+服务器创建 pending；模拟付款请求有效 -> paying；可信沙箱结果 -> paid/failed；pending/paying 到期 -> expired；待付状态取消 -> cancelled。paid/failed/cancelled/expired 为终态，重新支付创建新订单；终态重复相同事件返回原结果，冲突事件 409 并审计。无真实收费行为。
+
+## 控件子状态补充
+
+| 控件对象 | 合法状态/动作 | 不允许的行为 |
+| --- | --- | --- |
+| 图形 CAPTCHA（区别 MFA） | pending -> consumed（任一次提交），pending -> replaced（刷新成功），pending -> expired（120 秒）；均不可复活 | 正确验证码不可免除密码/MFA；refresh 网络失败不替换仍有效旧图；验证码不能跨 preauth/audience 复用 |
+| 本地内容预设 | enabled -> archived（删除）；编辑递增 version，选择复制固定版到草稿 | 没有 approved/provider 状态；保存不提交上游、不直接发送；归档不改旧活动快照 |
+| 变量冲突 | import ready/conflict 下选择保留行 -> validating -> ready；选择与映射进入 hash | unresolved conflict/missing variables 不允许确认或 schedule；空值不能自动转别人的值 |
+| 网站已读 | member/visitor 各自 read_seq 单调 max，不是 SM07 对话状态 | claim/transfer/close/hide/后台刷新不能代替 read；新消息不因旧 read 请求被一起清掉 |
+| 关键词查看基准 | GET 不变；显式 reset-baseline 捕获最高已提交 hit_seq；only_new/普通 reset/自动刷新不变 | 不按消息发生时间判断“新命中”（补扫旧消息也会产生新 hit）；不让他人基准影响本人 |
+| 配置预览 | 创建 active 快照 -> revoked 或 expired；重新预览新对象，10 分钟到期 | 保存之外的编辑草稿不能默默预览为旧版本；预览不改变 slot、不建真实访客/消息/订单 |
+| 品牌素材转换 | source quarantined -> scanning/converting -> ready 派生 PNG，失败 rejected/Job.failed | 不直接使用输入 SVG/ICO；转换失败不得跳过隔离/扫描，也不得激活空品牌 |
+| 服务地区说明 | all + [] 或 listed + 非空 ISO2 列表；编辑通过配置版本流程 | 没有 region-denied 状态，不根据访客 IP 切换/阻止访问；访问限制另审批 |
+
+界面共同状态：idle -> submitting -> succeeded/validation_error/conflict/unavailable。重复点击写入复用业务幂等键；已成功后下一次主动命令必须新 key；网络未知不直接显示成功。取消未提交表单不写数据库，取消已提交作业只遵循对应业务 cancel，不能撤回已完成副作用。

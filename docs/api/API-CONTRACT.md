@@ -1,0 +1,403 @@
+# 自有业务 API 契约
+
+本次控件补全修订：0.4.0-draft。第 5 节明确替换所列旧 DTO/行为；未涉及部分保留。所有新增规则仍为待评审候选，不代表外部能力已经验证。
+
+版本：0.3.0-draft。日期：2026-09-14。**待评审的 Markdown 契约，不是已实现接口，不是官方提供商文档，也不是可生成 SDK 的完整 OpenAPI。** DOC04 负责批准后转换/校验机器契约，不得省略。所有 API 组在追踪矩阵中对应 F/AC/T；本版修正接口前后衔接和身份边界。
+
+## 1. 全局合同
+
+业务前缀 `/api/v1`。下表路径相对该前缀，Webhook 和 WebSocket 的独立路径见 EVENTS。HTTPS 必须；当前没有真实服务地址，不给出假运行 URL。
+
+### 身份类型
+
+- `M`：管理成员 HttpOnly 会话，绑定单个 tenant 和 membership；写请求必须 `X-CSRF-Token` 与 Origin 检查。
+- `P`：platform_sessions 中的平台成员会话，以独立 platform Cookie/audience 和 platform_roles 鉴权，不绑定租户；可管理平台元数据，不能读取租户正文。平台写请求同样要求 CSRF/Origin。
+- `S`：support_sessions 中的限时支持会话，由有效 P+指定 tenant 的批准 grant 换取；独立 support Cookie/audience，不冒充 M。只允许 grant 中明确列举的只读租户 GET/下载，不能发送、改密、授权或创建活动。
+- `K`：`X-API-Key`，绑定单个 tenant、scopes、resource_scope。只允许明确标记 `M/K` 的业务操作，不可调用登录、权限或密钥管理。
+- `V`：`Authorization: Bearer <visitor_token>`，绑定 publication、visitor_session、tab_id、用途、到期。不能调用 M/K/P/S 接口；恢复 Cookie 只用于换取同域受限 V，不用作管理凭据。
+- `O`：公开，只接受固定用途和已发布资源映射，有速率限制；不代表可以选择任意租户。
+
+所有请求拒绝未定义字段；tenant/actor/sender 由服务端推导。不存在“用户传 tenant_id 就选择租户”的业务 DTO。管理员跨租户元数据操作使用 P 的明确 `/tenants/{tenant_id}` 路径，并校验权限。S 可访问的每个只读路由、资源过滤和脱敏等级必须显式注册，默认拒绝，没有“所有 GET 都能读”的规则。
+
+S 的非业务写例外仅为创建受限 download/socket ticket、取得 CSRF token 与退出自身支持会话；均绑定原 grant，不扩大权限、不产生消息/数据修改。GET `/support-auth/csrf` S 返回同 support 会话的 token，S 上述 POST/DELETE 同样检查 CSRF/Origin。
+
+### 成功与失败
+
+单资源：`{"data": <DTO>, "trace_id": "uuid"}`。列表：`{"data": [<DTO>], "page": {"limit": 20, "next_cursor": null}, "trace_id": "uuid"}`。202 作业返回 Job，其中 id 始终是 job_id，resource/result_resource 明确给出领域类型、ID 与读取 URL；tenant 作业 status_url 为 `/api/v1/jobs/{id}`，P 全局作业为 `/api/v1/platform-jobs/{id}`。消息 202 返回 Message，MFA/隐私受理等明确例外返回各自 DTO，不伪装成 Job。
+
+创建 201+Location；异步 202；查询/更新 200；成功无响应体 204。错误统一：
+
+```json
+{
+  "error": {
+    "code": "STATE_CONFLICT",
+    "message": "The resource state has changed.",
+    "details": [{"field": "version", "reason": "stale"}]
+  },
+  "trace_id": "00000000-0000-4000-8000-000000000001"
+}
+```
+
+message 可本地化，code 不可变；details 仅白名单字段/原因，不含正文、秘密、完整手机号或外部堆栈。
+
+| HTTP | code | 重试/处理 |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | 不重试错误语法 |
+| 401 | `AUTH_REQUIRED`、`SESSION_EXPIRED` | 重新认证；不换租户绕过 |
+| 403 | `FORBIDDEN`、`TENANT_DISABLED`、`CONSENT_REQUIRED` | 修正授权/合法依据；不自动重试 |
+| 403 | `BUSINESS_BASIS_REQUIRED`、`DOWNLOAD_SUBJECT_MISMATCH`、`ANALYTICS_CONSENT_REQUIRED` | 服务端拒绝不完整依据、错误下载身份或未同意统计，不降级绕过 |
+| 404 | `RESOURCE_NOT_FOUND` | 私有资源越租户可统一 404 防枚举 |
+| 409 | `STATE_CONFLICT`、`VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`、`RESOURCE_IN_USE` | 重查状态或修改命令，不覆盖新版本 |
+| 410 | `PUBLICATION_UNAVAILABLE`、`TOKEN_EXPIRED` | 公开发布/能力失效；不能回退他人默认页面 |
+| 413 | `PAYLOAD_TOO_LARGE` | 减小/拆分输入 |
+| 422 | `VALIDATION_FAILED`、`PROVIDER_CAPABILITY_UNSUPPORTED` | 修正字段或移除不支持功能 |
+| 428 | `PRECONDITION_REQUIRED` | 缺少必需 If-Match，先读取当前版本 |
+| 429 | `RATE_LIMITED`、`QUOTA_EXCEEDED` | Retry-After；不轮换身份绕过 |
+| 502/503 | `PROVIDER_UNAVAILABLE`、`SERVICE_UNAVAILABLE` | 区分有无副作用，unknown 必须核对 |
+
+### 分页、写入与版本
+
+列表 query：`limit:int=20 [1,100]`、`cursor:string? <=1024`、各组允许字段；`q` 最长 120；时间窗 from/to 必须 RFC3339，from<to，普通查询最多 90 天候选。分页稳定排序 `occurred_at,id` 或 `created_at,id`，游标签名且绑定查询和租户；变更筛选后旧 cursor 拒绝。
+
+业务创建/发送/计划/发布/作业/沙箱订单需 `Idempotency-Key`（16-128 ASCII）。T 绑定 tenant+actor_type+actor_id+operation+key；P 绑定 platform_membership+operation+key，不能依赖尚未创建的租户。候选 24h；重复同内容先重验当前权限，再返回原安全资源引用，不重复计量。消息另有持久 client_message_id+intent_hash 唯一约束，跨 24h 也不得重复发。key 内容不同 409。secret 一次性展示例外见 API08。登录/MFA、心跳、resume/ticket、分析批次用各自单次 token/event_id 规则，不缓存或重放认证凭据。
+
+可变业务对象更新/接手需 `If-Match: "<version>"`，GET 返回 ETag；省略 428、冲突 409。有效幂等重放先验请求 hash/当前授权，再返回原资源，不能用已过期 ETag 拦截已成功的同一命令。发布位置以 body.expected_slot_version 作独立 CAS 例外，不同时要求 Publication 的 ETag；privacy/heartbeat/read-cursor 等专用接口按各自版本规则。批量最多 100 ID，先整体权限校验；没有定义语义的批量命令不暴露。
+
+## 2. 公共 DTO 类型
+
+Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列出的对外字段，禁止把 ORM 对象整个序列化。
+
+| DTO | 输出字段 |
+| --- | --- |
+| `Member` | id、display_name、organization_id?、status、role_ids[]、version |
+| `Tenant` | id、code、name、status、timezone、expires_at?、version；仅 P 管理接口 |
+| `SessionView` | member、tenant_code、permissions[]、menus[]、expires_at；无会话 secret |
+| `PlatformSessionView` | platform_member_id、display_name、permissions[]、authz_version、expires_at；没有 tenant_code/membership_id，不回 secret |
+| `SupportSessionView` | support_session_id、grant_id、tenant_code、allowed_actions[]、resource_scope、expires_at；不返回被支持成员身份凭据 |
+| `Connection` | id、name、note?、phone_masked?、status(SM03)、organization_ids[]、capabilities map、last_checked_at?、last_error_code?、version |
+| `Conversation` | id、connection_id、contact_id、display_name?、last_message_at?、unread_count、archived、starred、assignee_id?、version |
+| `Message` | id、conversation_id、direction、kind、body?、caption?、file_id?、message_template_id?、template_version?、locale?、purpose?、client_message_id?、status?(SM04)、next_attempt_at?、occurred_at、error_code?；内容需 message.read，业务依据/收件人快照不直接回前端 |
+| `Contact` | id、display_name?、phone_masked、tags[]、marketing_eligible、suppressed、version；完整号码仅 contacts.pii.read 特权详情 |
+| `Job` | id、kind、status(SM12.job)、processed、succeeded、failed、resource:{type,id,url}、result_resource?:{type,id,url}、error_code?、created_at、status_url、version；无通用任意结果 JSON |
+| `ImportView` | id、status(SM05)、file_id、file_hash、mapping、mapping_hash、default_region?、counts、preview_rows（脱敏）、validation_job_id、processing_job_id?、version；ready 响应提供确认所需全部 hash 与 ETag |
+| `PublicationSlot` | domain_id、slug、current_publication_id?、version；不存在时 version=0/current=null，读取不创建行 |
+| `ApiKeyView` | id、name、prefix、scopes[]、expires_at?、status(SM11)、version；不返 hash |
+| `KeywordRule` | id、phrase、mode、enabled、rule_version、version |
+| `Campaign` | id、name、connection_id、message_template_id、status(SM06)、scheduled_at?、config_hash、counts、version |
+| `TemplateVersion` | id、template_id、name、semantic_version、category、cover_url?、locales[]、status(SM08)、version |
+| `PageConfig` | id、install_id、name、content、locales[]、service_regions:{mode,countries[]}、brand、version；服务地区仅说明，无 script/secret |
+| `Publication` | id、page_config_id、slug、status(SM09)、snapshot_hash、published_at?、public_url?、version |
+| `PublicPage` | slug、brand、layout_id、content、locales[]、privacy_version、enabled_features[]；不返回内部 config/tenant/secret |
+| `VisitorSession` | id、tab_id、visitor_token（创建/resume 可重新签发）、expires_at、analysis_consent(SM10.analysis)、consent_version、privacy_version、heartbeat_seconds；No-store；HttpOnly resume Cookie 另外设置 |
+| `VisitorConversation` | id、status(SM07)、assignee_id?、last_message_at?、message_count、unread_count、last_message_seq、my_read_seq、visitor_presence、transport_status、version；未读按当前主体，公开端不返回成员资料 |
+| `Metrics` | from、to、timezone、definitions_version、values、dimensions；无数据为 null，绝不伪造零 |
+| `Plan` | id、code、name、enabled、plan_version、entitlements[]、version |
+| `File` | id、filename、mime、size_bytes、status(SM12)、expires_at?；无 storage_key/secret |
+| `SettingView` | namespace、key、value?、secret_configured、version；秘密字段 value 不返回 |
+| `DemoOrder` | id、items（名称/规格/数量/单价快照）、subtotal_minor、shipping_minor、amount_minor、currency、merchant_snapshot、delivery_snapshot（虚构收件人/脱敏电话/虚构地址）、purchase_notice_snapshot、status(SM13)、expires_at、version、sandbox=true；order_token 创建/同 V 恢复时返回，No-store |
+
+复杂字段 `content/brand/counts/entitlements/dimensions` 必须在 DOC04 转为 schema，不能保持任意 object 直接开始开发。
+
+补充字段白名单：Tenant.description?、Member.contact_phone_masked?、Plan.description?/sort；相应创建/PATCH 可设置适用的 description/sort。M 的成员联系资料 PATCH 可接 contact_phone（加密存储），但不能凭修改此字段获得手机号登录认证。公告 organization_ids 必须至少一个获权组织，空集合不能隐式表示全租户。
+
+任何要求 If-Match 的资源，GET 详情和成功写入 DTO 均须包含该资源 version 并返回 ETag，包括 visitors、service-invitations、privacy-requests、settings head、demo-orders；不能以列表行时间戳代替版本。专用 CAS 字段（slot/consent）例外依各自定义。
+
+## 3. 接口组
+
+### API01 身份（F01）
+
+| 方法 / 路径 | 身份 / 输入 | 成功输出 | 业务约束 |
+| --- | --- | --- | --- |
+| POST `/auth/login` | O：tenant_code:V(32)、username:V(254)、password:V(128)、remember:Bool=false、captcha:{id,answer} | 200 SessionView+Cookie，或 202 challenge_id/expires_at | 验证码规则见第5节；MFA 不跳过 |
+| POST `/auth/mfa/verify` | O：challenge_id:Id、code:V(8) | 200 SessionView+Cookie | 单次挑战、限失败次数 |
+| GET `/auth/me` | M | 200 SessionView | 返回当前有效授权，不用缓存旧角色 |
+| POST `/auth/logout` | M+CSRF | 204 | 持久撤销当前会话 |
+| POST `/auth/password-resets` | O：tenant_code、email | 202 固定 received=true | 不返回实际用户/通知结果 |
+| POST `/auth/password-resets/confirm` | O：token:V(256)、new_password:V(128) | 204 | 单次消费、吊销旧会话 |
+| POST `/auth/switch-tenant` | M：tenant_code | 200 SessionView+新 Cookie | 必须已属于目标租户 |
+| GET `/auth/sessions` | M | 200 会话 id/status/expires_at/last_seen_at 列表 | 只本人或专用管理权；不回 token |
+| DELETE `/auth/sessions/{session_id}` | M+CSRF | 204 | 本人/授权管理员撤销 |
+
+SessionView 增加 access_mode:normal/restricted、authz_version。账号参数 username 在本租户匹配唯一 login_name 或 email；不跨租户搜索。租户到期/停用时，有权管理员认证成功可取得 restricted 会话，仅允许财务查看、正规解除接入、隐私请求等明确名单，不让通用 TENANT_DISABLED 把这些通道全部封死。
+
+平台认证独立：POST `/platform-auth/login` O {email,password,captcha:{id,answer}} -> 202 {challenge_id,expires_at}，必须 MFA；POST `/platform-auth/mfa/verify` O {challenge_id,code} -> 200 PlatformSessionView+platform Cookie；GET `/platform-auth/me` P；POST `/platform-auth/logout` P+CSRF -> 204。其 challenge audience=platform，不能拿 tenant challenge 换 P。
+
+初始平台管理员由经授权运维一次性初始化批准的 user/platform_membership/platform_roles，并完成应用 MFA 绑定，不提供公开 bootstrap API。管理员 MFA 绑定 POST `/auth/mfa/enrollments` 或 `/platform-auth/mfa/enrollments`：经对应凭据再验证的限 enrollment challenge -> 201 {enrollment_id,otpauth_uri,expires_at}（一次展示、No-store）；POST 同路径 `/{id}/confirm` {code} -> 204 后才允许普通登录完成。MFA 重置仅审计后的恢复流程，不能重置密码就关闭 MFA。CSRF token GET `/auth/csrf` M 或 `/platform-auth/csrf` P 获取，与对应 session 绑定；登录入口也校验允许 Origin。
+
+首次尚无 MFA 时登录可返回 202 {enrollment_challenge_id,expires_at}，只允许上述 enrollments 请求 {enrollment_challenge_id}。已有 MFA 的变更必须验证旧 MFA 和当前密码；丢失 MFA 使用审计后的运维恢复流程。otpauth_uri 仅本应用身份绑定，不涉及 WhatsApp 消费者登录。
+
+OAuth/短信接口受 DEC07，尚未冻结 provider callback 细节，不假造真实可用接口。
+
+### API02 租户组织成员（F02）
+
+P：GET/POST `/tenants`，GET/PATCH `/tenants/{tenant_id}`。CreateTenant={code:V(32),name:V(80),timezone:V(64),plan_id:Id,admin_email:V(254),expires_at:Time?} -> 201 Tenant；PATCH 仅 name/timezone/expires_at/status/plan_id，If-Match。域名通过 POST `/tenants/{tenant_id}/domains` {host} -> 201 验证意图，不立即生效。
+
+M：GET/POST `/organizations`，PATCH `/organizations/{id}`，POST `/organizations/{id}/disable`；输入 name,parent_id?,kind，输出 id/name/parent_id/kind/enabled/version。变更父节点必须防环/同租户。成员 GET `/members`，POST `/members/invitations` {email,login_name,organization_id?,role_ids[]} -> 202 Job，resource 指向 invitation；PATCH `/members/{id}` {display_name?,organization_id?,status?,role_ids?} -> Member。POST `/invitations/accept` O {invitation_token,login_name,new_password?}：新身份可设置密码，已存在 user 必须额外完成本人认证，不能凭其他租户管理员发出的邀请覆盖全局密码。原子消费邀请并绑定角色，201 Member。
+
+M GET `/domains` -> 当前租户域名 id/host/verified_at/enabled/version；P GET `/tenants/{tenant_id}/domains` 同 DTO。P POST `/tenants/{tenant_id}/domains/{id}/verify` {} -> 202 Job，通过服务器验证所有权后启用；M 不能自行设置 verified_at。验证 DNS TXT 的目标值由域名创建响应提供，不探测用户任意 URL。
+
+禁用角色/成员/租户后任务和 API 同步失权。删除已引用资源用 disable/removed/archived，不生成物理级联删除。
+
+### API03 角色菜单支持访问（F03）
+
+M：GET/POST `/roles`，GET/PATCH `/roles/{id}`，GET `/permissions`、`/menus`。角色输入 name、permission_codes[]、enabled?；输出 id/name/permission_codes/enabled/version；调用者不能授予自己无权授予的 scope。资源授权 POST `/resource-grants` {subject_type,subject_id,resource_type,resource_id,actions[],expires_at?} -> 201 脱敏授权；DELETE `/resource-grants/{id}` -> 204。
+
+P 提交 POST `/tenants/{tenant_id}/support-access-requests` {reason,requested_actions[],requested_resource_scope,expires_at} -> 201 request；M 具有 support.approve 才能 POST `/support-access-requests/{id}/approve` {allowed_actions[],resource_scope,expires_at}+If-Match -> 201 限时 grant。申请者不能自批；未批准不创建支持身份。撤销 DELETE `/support-access-grants/{id}` -> 204。
+
+P GET `/tenants/{tenant_id}/support-access-requests`；M GET `/support-access-requests`，查看各自有权待办。批准请求增加 resource_scope，必须是原申请范围的子集。P POST `/tenants/{tenant_id}/support-sessions` {grant_id} -> 201 SupportSessionView+support Cookie；每次请求重验 P 会话、grant 和资源范围，S 到期/退出 DELETE `/support-sessions/{id}` -> 204。直接用 P 请求租户消息仍拒绝。
+
+### API04 工作台与目录（F04）
+
+GET `/dashboard` M，query from/to/timezone -> 200 {metrics:Metrics,recent_conversations:Conversation[],rankings[]}；GET `/products` M -> {code,name,availability:supported/unsupported/unverified,reason_code?}[]。无后台供应商连接的目录不显示“已启用”。失败数据源返回显式 partial/errors，不用零填补。
+
+### API05 企业连接（F05）
+
+GET `/provider-configs` M -> {id,name,provider,enabled,secret_configured}[]；POST `/provider-configs` M {name,provider（平台允许项）} -> 201 脱敏配置；DELETE `/provider-configs/{id}` 仅无连接依赖时允许。GET `/connections` M/K（connections.read），query q/status/organization_id；POST `/connections` M {name,provider_config_id} -> 201 Connection(pending_authorization)；GET/PATCH `/connections/{id}` M/K-read，PATCH 仅 M 的 name/备注；POST `/connections/{id}/onboarding` M -> 201 {intent_id,connection_id,authorization_url,expires_at}，授权意图显式关联 connection_id；authorization_url 只来自批准的官方配置，具体回调 DOC04/DEC04 冻结。
+
+POST `/connections/{id}/assignments` M {organization_id,actions[]} -> 201 assignment；POST `/connections/{id}/check` M -> 202 Job；POST `/connections/{id}/revoke` M -> 202 Job，本地立即 disabled；POST `/connections/{id}/archive` M -> 200 Connection；GET `/connections/{id}/capabilities` M/K -> 能力 map；GET `/connections/{id}/events` M -> 脱敏 ConnectionEvent 列表。
+
+不提供 consumer pair-code、qr-login、restore、credentials/export 等接口。
+
+### API06 对话消息（F06）
+
+GET `/conversations` M/K-read query connection_id/q/archived/starred/unread；GET `/conversations/{id}` -> Conversation；PATCH `/conversations/{id}` M {archived?,starred?} -> Conversation；POST `/conversations/{id}/assign` M {membership_id} + If-Match -> Conversation；POST `/conversations/{id}/read` M {last_message_id} -> 204（本人游标）。
+
+POST `/conversations` M/K-create {connection_id,contact_id} +幂等 -> 201 Conversation；若同 tenant+connection+contact 已存在则 200 原对话。先校验联系人来源、连接/联系人资源权限，创建仅本地空线程，不打开官方服务窗口、不自动发送。external_chat_id 允许 null，首次可信供应商事件再补齐。营销 worker 调用同一领域 ensure_conversation，不要求收件人先发过消息。
+
+GET `/conversations/{id}/messages` M/K-read 游标 -> Message[]；POST 同路径 M/K-send +幂等 -> 202 Message。请求为以下三种之一，互斥且不接受 tenant、sender、provider URL：
+
+- TextMessage={client_message_id:Id,kind:"text",text:V(4096),purpose:"service"}。
+- MediaMessage={client_message_id:Id,kind:"media",file_id:Id,caption:V(1024)?,purpose:"service"}。
+- TemplateMessage={client_message_id:Id,kind:"template",message_template_id:Id,locale:V(16),variables:map<string,string>,purpose:"service"或"marketing"}。
+
+上述请求共同增加 business_basis:{type:"inbound_reply"或"verified_request"或"marketing_consent",id:Id}。服务端核对依据属于同 tenant/contact/connection 且当前有效，并匹配 purpose、官方模板类别与服务窗口；不能仅凭客户端填写 purpose=service 绕过营销限制。营销必须有对应最新同意和审批模板。无 inbound 服务依据的首条消息只能使用官方允许的已审批模板和已验证请求/营销同意，不能发普通自由文本。
+
+依据关联的具体规则：inbound_reply 引用同对话可信 inbound message；verified_request 引用同联系人/连接的 service_requests；marketing_consent 引用同 tenant/contact/channel/purpose 的 consent_events（租户内联系人同意不是单个连接外键，但发送连接必须有权使用该用途）。不得因为 consent 行没有 connection_id 而拒绝合法同意，也不得跨企业借用同意。
+
+发送事务保存不可变 recipient/intent/content、purpose、initiator_type/id、business_basis、policy_version；客户端不得覆盖这些服务端确认值。worker 每次从持久 message 加载并重新查询当前成员/key、退订/同意/服务窗口，写 message_policy_checks；重启不能默认用途为 service。POST `/service-requests` M 专用权限 {contact_id,connection_id,evidence_ref,expires_at} -> 201 已审核依据，查核行为留审计；不能由未认证访客凭空创建 verified_request。
+
+GET `/messages/{id}` -> Message（含 version），用于 unknown 核对；不提供不受约束的 retry 发送接口。迟到/乱序证据合并依 SM04，暂停后已经 submitting 的请求可能完成；accepted/delivered/read 不回退。GET `/conversations/{id}/reply-bases` M/K-read -> 当前允许用途和最小依据 id/type/expiry，敏感证明内容不返回；没有有效依据则拒绝发送。
+
+### API07 客服话术翻译（F07）
+
+GET `/visitor-conversations` M，query status/assignee_id；GET `/visitor-conversations/{id}` -> VisitorConversation；POST `/visitor-conversations/{id}/claim` { } +If-Match，`/transfer` {membership_id}，`/resolve` {}，`/close` {} -> VisitorConversation。GET/POST `/visitor-conversations/{id}/messages` M，POST {client_message_id,text} -> 201 站内消息；不接受 channel 或目标企业连接替换为外部发送。
+
+GET/POST `/quick-replies`、PATCH `/quick-replies/{id}`、DELETE `/quick-replies/{id}` M；Create={title,category?,body,enabled?}；输出同字段+id/version。POST `/translations` M {source_channel:"web"或"whatsapp",message_id,target_locale} -> 202 Job；GET `/translations/{id}` -> {id,status,translated_text?,error_code?}，不自动调用发送。
+
+客服补充：POST `/visitor-conversations/{id}/wait` {}+If-Match -> waiting；V 发往 closed 对话返回 409，前端重新 POST public/inquiries，新对话 previous_conversation_id 指旧记录。POST `/public/service-invitations/{id}/accept` V {} -> 200 VisitorConversation，仅匹配邀请的 V 且未过期；DELETE `/public/service-invitations/{id}` V -> 204 表示拒绝。POST `/visitor-conversations/{id}/hide-before` M {message_id} -> 204，只改变该成员的 visitor_conversation_views，不删消息/审计；真正擦除走 API21 审批。
+
+POST `/service-invitations` M {visitor_session_id} -> 201 {id,expires_at}；访客是否打开/接受由本人操作，不远程操控。
+
+### API08 API key 与开发支持（F08）
+
+GET/POST `/api-keys` M；Create={name:V(80),scopes:string[],resource_scope:{connection_ids:Id[]},expires_at:Time?} -> 201 {key:ApiKeyView,secret:string}，Cache-Control:no-store。prefix/name 可列表，secret/hash 不可再次读。
+
+创建密钥的重复幂等请求返回同 key 元数据和 `secret:null, secret_available:false`，避免再次暴露；如果客户端未收到原 secret，只能明确撤销并重建，不能为了幂等长期存明文。POST `/api-keys/{id}/rotate` -> 新 key+一次 secret，必须明确旧 key 撤销时间；DELETE `/api-keys/{id}` -> 204 revoked。
+
+GET `/api-requests`（from/to/key_id/actor_id/route/status_code）、`/api-usage`（from/to/actor_id/key_id/group_by:"actor"或"route"）M -> 脱敏记录/Metrics，actor 只可选当前授权范围；POST `/api-tests` M {connection_id,scenario:"read_connection"或"sandbox_send"} -> 202 Job，受控沙箱联系人由服务端配置，不接受 arbitrary recipient/url。GET `/developer/specification`、`/developer/demo` M -> 经审核契约/示例下载，生成依赖 DOC04。
+
+### API09 关键字（F09）
+
+GET/POST `/keyword-rules` M，Create={phrase:V(200),mode:"exact"或"contains",enabled:Bool} -> KeywordRule；PATCH `/keyword-rules/{id}` 同允许字段+If-Match；DELETE -> 204 停用/归档；GET `/keyword-hits` query rule_id/conversation_id/q/from/to -> {id,rule_id,rule_version,message_id,matched_at}[]，查看内容仍需 message.read。
+
+POST `/keyword-scans` M {rule_ids:Id[],from,to} -> 202 Job；只扫描本地保留范围和当前权限，次数限流。自动刷新是查询行为，不创建无限并行扫描。
+
+GET `/keyword-rules/{id}/versions/{rule_version}` M -> {rule_id,rule_version,phrase,mode}，旧命中有不可变规则可追溯；当前停用不能因历史版本存在而继续新匹配。
+
+### API10 联系人与导入（F10）
+
+GET/POST `/contacts` M/K-approved，Create={phone:V(32),default_region:V(2)?,display_name:V(80)?,source:V(80)} -> 201 Contact；PATCH `/contacts/{id}` 仅 display_name/tags，不直接修改同意。GET `/contacts/{id}` 默认脱敏，完整号码需单独 contacts.pii.read；POST `/contacts/{id}/consents` M {purpose,action,channel,source,evidence_ref,policy_version,occurred_at} -> 201 同意事件；伪造未来/过旧证明拒绝或待审。
+
+POST `/contacts/{id}/opt-out` M/K-authorized {channel,reason} -> 204；O 的公开撤回必须签名 purpose token，不提供仅凭手机号就改他人状态的接口。
+
+POST `/contact-imports` M {file_id,mapping:{phone,display_name?,first_name?,last_name?,other?,custom?},default_region?} -> 202 Job(resource=contact_import)，变量/冲突见第5节。GET `/contact-imports/{id}` -> ImportView+Import ETag，ready 提供 file_hash/mapping_hash/version；POST `/contact-imports/{id}/confirm` +If-Match {file_hash,mapping_hash} -> 202 Job，同值且冲突已解决才确认。PATCH `/contact-imports/{id}` {mapping,default_region?}+If-Match 回 validating，旧hash失效；Job ETag不可替代Import ETag。POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单。
+
+### API11 消息模板和营销（F11）
+
+GET `/message-templates` M query connection_id/approval/locale -> 审批模板 DTO；POST `/message-templates/sync` M {connection_id} -> 202 Job，不伪造上游已审批。
+
+GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,variable_bindings,recipient_filter:{tags?:V(40)[],contact_ids?:Id[],import_id?:Id},content_preset_id?,content_preset_version?,scheduled_at?} -> 201 Campaign(draft)；逐人变量/预设见第5节，旧全局 variables 输入拒绝。tags 为当前联系人标签字符串；PATCH 仅 draft 同字段+If-Match；GET `/{id}` -> Campaign。
+
+POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` -> 各项状态/原因/指标。调用返回成功不等于全部送达。
+
+验证 Job 的 result_resource 指向 GET `/campaigns/{id}/validations/{validation_id}`，返回上述验证结果+campaign_version；schedule 必须匹配完成验证后的当前版本和 hash。时间到期复核时固定 authorized_by 的当前授权。无对话受众先 ensure_conversation，再创建对应 marketing Message；不另走直接供应商发送路径。
+
+### API12 模板目录（F12）
+
+GET `/page-templates` M，query q/category/device/locale -> TemplateVersion[]；POST `/page-templates/upload-intents` P {filename,mime,size_bytes,purpose:"template_package"或"cover"或"media"} -> 201 {catalog_asset_id,upload_url,expires_at}；POST `/page-templates/uploads` P {catalog_asset_id,sha256} -> 202 Job。P 使用独立 catalog_assets namespace，不借 API20 读取任意租户私有文件。POST `/page-template-versions/{id}/submit` P {} -> reviewing；POST `/page-template-versions/{id}/review` P {decision:"approved"或"rejected",reason} -> TemplateVersion；上传者不能自批，策略在 DOC04 固定。
+
+POST `/template-installs` M {template_version_id} -> 201 {id,template_version_id,installed_at}；GET `/template-installs` M -> 列表；GET `/page-template-versions/{id}/preview` M -> {preview_url,expires_at}，无外部副作用。撤回 POST `/page-template-versions/{id}/withdraw` P {reason} -> 202 Job 并立即阻止新安装。
+
+### API13 我的配置与发布（F13）
+
+GET/POST `/page-configs` M，Create={install_id,name,content,locales,service_regions,brand} -> 201 PageConfig；GET/PATCH `/page-configs/{id}` M+If-Match -> PageConfig；DELETE 仅未被引用配置，否则409。service_regions 与配置预览见第5节，拒绝旧 regions/region_gate 参数。
+
+GET `/publication-slots` M query domain_id:Id,slug:V(80) -> 200 PublicationSlot；不存在返回 version=0/current_publication_id=null，无写副作用。POST `/publications` M {page_config_id,expected_config_version,domain_id,slug,expected_slot_version} +幂等 -> 201 {publication:Publication,slot:PublicationSlot}。初次仅 expected_slot_version=0 可创建 slot version=1，后续按数据库 CAS 递增；配置版本变化也 409。
+
+GET `/publications`/`/{id}` -> Publication；POST `/publications/{id}/disable` {expected_slot_version} -> 200 {publication,slot}；POST `/publications/{id}/enable` {expected_slot_version} 同输出且必须当前指针仍指向该记录；POST `/publications/{id}/rollback` {target_publication_id,expected_slot_version} -> 201 新 {publication,slot}。所有操作先重查目标域名/模板审核/租户/配置权限，不以旧快照永久绕过。GET `/publications/{id}/share` -> {url,qr_image_url}，只分享公开页面。
+
+### API14 公开页面、订阅和网站消息（F14）
+
+GET `/public/pages/{slug}` O，通过已验证 Host+slug 映射 -> PublicPage；未发布返回 410。POST `/public/visitor-sessions` O {slug,tab_id:Id,privacy_version,analysis_consent:Bool=false} -> 201 VisitorSession+短时 HttpOnly resume Cookie。存在有效同 Host/publication Cookie 时返回 200 同 session、注册新 tab 并签发该 tab V；否则新 session。新请求 analysis_consent=false 不撤销已有会话同意，撤销只走 privacy 命令；新 Cookie/session 不自动同意。
+
+POST `/public/visitor-sessions/resume` O+resume Cookie {slug,tab_id} -> 200 VisitorSession，刷新 V，不发旧 token。Cookie 默认 30 分钟空闲/24h 绝对上限；不能跨 Host/租户复用；无 Cookie 或无效 cookie 返回 401，前端允许新建而不 fingerprint 合并。并发首次 tab 通过同源 Web Locks 或 BroadcastChannel 协调 bootstrap；浏览器不支持协调时允许保守分会话，并在统计标识限制，不用 IP 强行合并。必要 Cookie 不参与跨天 UV，分析身份是独立的仅同意后 Cookie。
+
+POST `/public/inquiries` V {client_message_id,text:V(4096)} -> 201 VisitorConversation+首条站内消息；GET/POST `/public/conversations/{id}/messages` V，POST {client_message_id,text} -> 201 消息，id 必须属该 V。
+
+POST `/public/subscriptions` V {phone,channel:"whatsapp",purpose:"marketing",policy_version,consent:true} -> 202 received。V 只证明网站会话归属，不证明电话号码归属；须正规独立确认或人工核验前置验证，不能仅凭请求授予同意。号码归属验证具体合同由 DOC04/DEC04 冻结，禁止使用设备配对/索取 WhatsApp 登录码。POST `/public/unsubscribe` O {purpose_token} -> 204 幂等撤回，token 签名绑定联系人和目的，禁止手机号枚举。
+
+POST `/public/privacy` V {analysis_consent:Bool,privacy_version,expected_consent_version:Int} -> 200 {analysis_consent:SM10.analysis,consent_version,privacy_version}；CAS 冲突 409。granted 时才设置同域 tenant 绑定的 30 天 analytics Cookie 并复用有效 anonymous_id；withdrawn 时吊销该分析身份、清理 Cookie/历史识别关联、通知所有关联 tab。再次同意必须新身份，不重新追踪已撤回数据。信息流互动/本站认证 API 仍须 DEC08 独立补齐。
+
+### API15 分析与导出（F15）
+
+GET `/analytics/overview`、`/analytics/visits`、`/analytics/conversions` M，query from/to/timezone/publication_id?/connection_id?/dimension? -> Metrics 或脱敏明细列表；GET `/analytics/pivot` M query row_dimension,column_dimension,metric,from,to -> 有界矩阵，维度和指标固定允许清单。
+
+POST `/exports` M {dataset:"visits"或"campaigns"或"usage",filters,fields[]} -> 202 Job(resource.type=export)；GET `/exports/{id}` -> {id,status,file_id?,expires_at?}，成功后通过 API20 创建身份绑定下载票据，不返回对象存储签名 URL。DELETE `/analytics/visits/{id}` M -> 202 合规删除作业，不删除法定保留审计；批量清理需明确日期范围和影响确认。
+
+POST `/public/visit-events` V {consent_version:Int,events:[{event_id:Id,page_view_id:Id,type:"page_view"或"engagement",occurred_at:Time,path:V(512),metrics?}]}，每批 1-20 项 -> 202 {accepted_event_ids[],duplicate_event_ids[]}（不是 Job）。page_view 在每次文档加载/SPA 页面变更生成新的 page_view_id，重试沿用 event_id；同页重试不新计 PV，刷新是真新 PV。path 仅当前公开站路径，不带 query/fragment/输入内容；metrics 仅 engagement 允许 visible_ms:Int>=0、max_scroll_percent:0..100、click_count/scroll_count/touch_count:Int>=0，均为累计计数，按 page_view_id 取 max 合并，不累加重传。
+
+服务端从 V/resume/analytics Cookie 推导身份，校验 granted 和最新 consent_version；未同意 403，旧版本 409，过期/终止会话 401/410；不允许客户端传 anonymous_id/tenant_id。accepted 只在事件耐久提交后返回，数据库不可用返回 503。日期基准为 received_at，客户端时钟允许偏差 5 分钟，越界拒绝。UV 在保留窗按 anonymous_id DISTINCT，多标签共用同意身份；超出可计算窗口标示 unavailable，而不是相加日 UV。
+
+### API16 实时访客（F16）
+
+POST `/public/heartbeat` V {client_event_id:Id,visible:Bool} -> 204；只更新已绑定 tab 的 last_seen，session 汇总取所有有效 tab 最大值，heartbeat 不计 PV/UV。GET `/visitors/online` M query status/publication_id/q -> {id,presence,last_seen_at,device_type?,country?,publication_id,tab_count}[]；GET `/visitors/{id}` M -> 允许字段详情，未知为 null；POST `/visitors/{id}/terminate` M {reason}+If-Match -> 204，撤销 resume、所有 V 和 socket tickets。客户端不提供任意 IP/指纹；设备/国家信息按同意和服务器粗粒度策略读取，不同意分析的客服视图不展示分析画像。
+
+### API17 套餐、额度和账单（F17）
+
+P：GET/POST `/plans`、GET/PATCH `/plans/{id}`；Create={code,name,entitlements:[{feature,limit?}]} -> Plan；发布变更生成新 plan_version。M：GET `/subscription`、`/quota`、`/usage-ledger`、`/billing-statements`、`/billing-statements/{id}`；结果仅当前租户和允许字段，金额整数+币种。
+
+P：POST `/tenants/{tenant_id}/subscription-changes` {plan_id,starts_at,ends_at} -> 201 订阅变更；不提供 M/K 直接写 usage_ledger 或把 consumed 清零接口。配额预留为领域内部事务而非可被客户任意调用的公开 API。
+
+### API18 受控网络出口（F18，条件）
+
+M 专用安全权限：GET/POST `/egress-profiles`、PATCH `/egress-profiles/{id}`；Create={name,kind,approved_endpoint_id,secret_input?} -> id/name/kind/enabled/version，无明文凭据；POST `/egress-profiles/{id}/check` {approved_target_id} -> 202 Job；GET `/egress-usage` query profile_id/from/to -> 脱敏记录/Metrics。不接受任意 proxy URL/测试 URL/自动轮换规避策略。
+
+### API19 系统配置（F19）
+
+GET `/settings/{namespace}` M -> {active_revision,version,entries:SettingView[]}；PUT `/settings/{namespace}/{key}` M {value?或secret_input?} +If-Match namespace version -> 201 {candidate_version,base_version,validation:"pending"}，只建不可变候选，不立刻改变现用值。GET `/settings/{namespace}/revisions/{candidate_version}` -> 脱敏候选/测试状态；POST `/settings/{namespace}/validate` {candidate_version} -> 202 Job；POST `/settings/{namespace}/activate` {candidate_version}+If-Match 当前 namespace version -> 200 {active_revision,version,entries}，候选 passed 且 base_version 未冲突才激活；POST `/settings/{namespace}/rollback` {target_version}+If-Match -> 新候选版本，秘密有效性重测后才激活。P 平台默认走 `/platform-settings/...` 相同命令，但使用独立全局 revision/head/job 存储。
+
+namespace 只允许 branding/security/messaging/translation/email/sms/storage。登录/OAuth、邮件/短信供应商字段依 DEC07，DOC04 需按 namespace 明确 schema，拒绝任意 JSON 写入。
+
+本轮明确 branding 的候选 key 白名单：system_name、description、logo_file_id、favicon_file_id、footer_text、footer_link、copyright、filing_number；Logo/Favicon 引用须已扫描/获授权发布，footer_link 仅允许 http(s) 且禁止 javascript/data 协议。服务端不因展示链接发起任意网络请求。恢复默认 POST `/settings/branding/defaults` M {}+If-Match -> 新 candidate_version，仍经校验/激活。
+
+### API20 文件、公告、字典（F20）
+
+POST `/files/upload-intents` M {filename,mime,size_bytes,purpose} -> 201 {file_id,upload_url,expires_at}；POST `/files/{id}/complete` M {sha256} -> 202 Job(resource=file)，服务端核对对象实际字节；GET `/files`/`/{id}` -> File；DELETE `/files/{id}` -> 204 或 409 RESOURCE_IN_USE。
+
+POST `/files/{id}/download-tickets` M，或 grant 明确允许 files.download 的 S，{} -> 201 {download_url:"/api/v1/downloads/{ticket}",expires_at}（No-store，候选 60 秒）。GET `/downloads/{ticket}` 必须携带创建时同一 M/S 会话；网关核对 ticket hash、租户、subject/session、当前文件/来源导出范围、权限、扫描状态与到期，然后代理流式返回字节，禁止 302 到对象存储预签名 URL。B 或匿名即使拿到 URL 仍 403；A 登出/撤权后也拒绝。Range 每次重验，发起后的单次传输按连接取消事件尽力中止；不宣称能收回已下载字节。
+
+公开页面只公开经批准发布的静态资产，不能使用上述私有 ticket 绕过发布审核。上传 URL 是受限单对象写能力，与下载身份校验不是同一协议。
+
+GET/POST `/announcements`、PATCH/DELETE `/announcements/{id}` M；Create={title,body,organization_ids[],published=false,expires_at?}；GET/POST `/dictionaries`、PATCH `/dictionaries/{id}` M；Create={category,code,label,enabled=true}。平台发布到租户需独立 P 操作，不默认让普通租户写全局公告。
+
+### API21 审计、作业与运行（F21）
+
+GET `/audit-logs` M query actor/action/from/to/result -> 脱敏只读日志；GET `/jobs`、`/jobs/{id}` M -> Job；POST `/jobs/{id}/cancel`、`/retry` M+If-Match -> Job，只有允许类型/状态且不会未知重发的作业支持 retry。GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
+
+P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
+
+POST `/socket-tickets` M/S {audience:"manage"} -> 201 {ticket,expires_at}；POST `/public/socket-tickets` V {audience:"visitor"} 同输出，绑定父会话及资源范围，60 秒单次使用。握手和后续订阅依 EVENTS，不能创建任意 tenant ticket。
+
+备份/恢复由受控运行手册和专用运维身份执行，不暴露网页任意 shell/数据库导入端点。POST `/privacy-requests` M {subject_type,subject_id,action:"export"或"erase",reason} -> 201 {id,decision:"pending",version}；GET `/privacy-requests`/`/{id}` 有 privacy.review 权的 M 或原申请者按范围查询。POST `/privacy-requests/{id}/approve` M（privacy.approve）{}+If-Match -> 202 Job，批准和 Job 同事务；POST `/{id}/reject` {reason}+If-Match -> 200 rejected，无作业。subject 和批准者均验证当前权限；未批准绝不执行 erase。
+
+撤回可选分析同意是访客本人即时动作，不等待上述管理员批准；API15 对单条访问明细的授权删除可以直接创建清理 Job，涉及整主体跨模块 erase 才走 privacy_requests 审批。两者不能混用导致撤回继续追踪。
+
+### API22 沙箱商店（F22，条件）
+
+M 沙箱：GET/POST `/demo-products`、PATCH `/demo-products/{id}`；Create={name,merchant_name,price_minor:integer>0,currency,specification,description,purchase_notice,shipping_minor:integer>=0,delivery_area_label,file_id?}。O GET `/public/demo-products`/`/{id}` -> 这些公开商品字段及 id/version，不能复用截图真实品牌/个人资料。
+
+GET `/public/demo-delivery-profiles` V -> {id,receiver_label,phone_masked,fictional_address}[]，仅系统配置的虚构资料；V POST `/public/demo-orders` {items:[{product_id,expected_product_version,quantity:1..99}],delivery_profile_id} +幂等 -> 201 DemoOrder+order_token。服务端验证同商户同币种、固定规格、价格版本；subtotal=SUM(unit_price*quantity)，shipping=所选商品 shipping_minor 最大值，amount=subtotal+shipping；不接客户端金额/真实地址。若价格版本变化返回 409 并要求重新确认，不静默变价。
+
+POST `/public/demo-orders/{id}/access-token` V {} -> 200 {order_token,expires_at}，仅原 visitor_session 且订单仍在保留期可刷新，旧 token 吊销；GET 订单不因刷新浏览器延长 expires_at。V 丢失无法证明原会话时拒绝恢复，不凭订单号/手机号恢复访问。
+
+V+order_token：GET `/public/demo-orders/{id}`，POST `/public/demo-orders/{id}/pay` {method:"simulated_success"或"simulated_failure"}，`/cancel` {} -> DemoOrder。只能在明确部署为沙箱的环境启用模拟方式；production 禁用 pay 模拟命令。可信模拟事件走内部作业，不提供无验证的公开“已付”回调。
+
+pay/cancel 必须 If-Match 当前订单 ETag 和业务幂等键；订单查询返回 version，token 轮换不延长订单 expires_at。V 仍有效但未提供/提供错误 order_token 返回 403，不能只拿订单 ID 查看快照。
+
+## 4. 契约冻结门槛
+
+本版已明确主要业务命令、DTO 白名单、权限/状态/错误/幂等规则。以下不能靠 AI 猜测补成实现：官方企业授权回调与签名合同、公开订阅号码归属验证、第三方身份/短信/翻译字段、模板 manifest/content、指标 dimensions、套餐权益/价格 schema、条件互动接口。
+
+DOC04 必须将选定发布范围的每个方法、路径、query、header、body、response、enum、错误和示例全部转为 OpenAPI 3.1/schema，并跑 lint、引用解析、正负示例验证；API06 的文本/媒体/模板必须 oneOf，未定义属性拒绝。只有对应子系统契约冻结后才允许生成 SDK 和开发，不将此处列出的待决条件藏进“后续完善”。
+
+## 5. 控件级补全合同（0.4）
+
+本节对应 [控件行为与验收](../quality/CONTROL-ACCEPTANCE.md) 的 BC 编号。BC 行是可复用行为，具体图片中的控件实例由该文档来源映射登记；不以一个“支持搜索”覆盖所有搜索字段。
+
+### API01 图形验证码：BC010-BC012
+
+原 login 的可选 captcha_token 替换为 captcha:{id:Id,answer:V(6)}，登录提交必填。POST `/auth/captchas` O {audience:"tenant"或"platform",replace_id?:Id} -> 201 {id,image_base64,mime:"image/png",expires_at,answer_length:6}，设置绑定浏览器的短时 HttpOnly preauth Cookie，No-store。这是本应用图形挑战，不是短信码/MFA/WhatsApp 登录码。
+
+验证码为成熟库生成的六位无歧义字母数字，服务端规范化为大写，HMAC 存答案，TTL=120 秒；绑定 audience/preauth Cookie，不需要先确认用户名存在。refresh 使用 replace_id 原子失效旧 challenge，新图取得成功才替换 UI；网络失败保留原图及有效期，不能自动清空账号/密码。每 preauth 每分钟最多 10 次签发，入口网络速率限制防大量生成，429 返回 Retry-After。
+
+登录原子消费该 challenge，正确/错误均只能尝试一次；不匹配浏览器、audience 或答案返回 422 CAPTCHA_INVALID，过期返回 410 CAPTCHA_EXPIRED，已消费返回 409 CAPTCHA_USED，缺字段 422 VALIDATION_FAILED。凭据错误仍为统一 AUTH_FAILED，不泄露账号存在性。客户端每次失败申请新图、只清验证码答案；成功进入 MFA 则无需重复消耗该验证码。并发双击只有一次可进入认证，验证码绝不关闭或替代 MFA。
+
+### API10/API11 收件人变量：BC030-BC034
+
+导入 mapping 替换为 {phone:column_name,display_name?:column_name,first_name?:column_name,last_name?:column_name,other?:column_name,custom?:map<variable_key,column_name>}。每行变量键最多 20 个，键使用 `[a-z][a-z0-9_]{0,31}` 且禁止系统保留键，值为最多 500 字符的普通文本。`whatsapp_number` 只能来自已规范化的收件人号码；截图 `First Name/Last Name/Other/WhatsApp Number` 显示标签分别对应这些确定键，不运行表达式、HTML 或脚本。
+
+ImportView 增加 variable_keys、valid_row_count、variable_conflicts[]；确认产生 contact_import_rows 行级变量记录，contact_id 只关联合法联系人。相同号码重复且变量相同折叠；变量不同返回 DUPLICATE_VARIABLE_CONFLICT，用户须 PATCH `/contact-imports/{id}/row-resolutions` {choices:[{normalized_contact_ref,keep_row_id}]}+If-Match 后重新验证，再确认，不能静默取第一/末行。该操作仅 ready 状态的当前 import/行，修改后原 hash/version 无效。缺列/多列/非法值在行预览显示明确原因。
+
+GET `/contact-imports/template` M query format=xlsx|csv -> 安全文件内容，固定表头及虚构示例，无真实名单；获取模板不新建联系人。手工粘贴 POST `/contact-imports/manual` M {rows:[{phone,display_name?,variables?}],default_region?} -> 202 验证 Job，最多 1000 行；逗号/分号/换行的纯号码输入由 UI 使用明确分隔格式解析，号码规范化仍由后端成熟库执行。手工记录和文件都走同一去重/预览/确认流程，不新增“免验证发送”入口。
+
+Campaign 创建以 `variable_bindings` 替换原全局 variables。形如 {"customer_name":{"source":"recipient","key":"first_name","fallback":"客户"},"campaign_label":{"source":"literal","value":"已订阅活动"}}；每个变量仅一个 source（recipient/literal），不能同时提供两类值。recipient 取指定 import_id 行快照，或 source="contact" 的明确 display_name 字段；系统 whatsapp_number 只服务器提供。可显式 fallback，未设置且值缺失为 VARIABLE_MISSING。不能将统一字符串误用作不同客户姓名。
+
+recipient_filter 增加 import_id?，只允许 completed 且属于当前租户的 import。纯 contact_ids/tag 受众没有未声明的导入变量；依赖不存在的 first_name 时必须 fallback 或校验失败。POST `/campaigns/{id}/validate` 为每个 eligible 收件人渲染变量，记录 unresolved_count/errors/recipient_snapshot_hash；有未解决变量则禁止 schedule（409 CAMPAIGN_NOT_READY）。GET `/campaigns/{id}/recipient-previews` M query contact_id?、cursor、limit -> 脱敏收件人、具体渲染结果、缺值原因、snapshot_hash（读取需要 contacts.read 和 message.read）。
+
+validate 绑定内容/模板版本、受众和每行变量快照的总 hash；修改绑定/行选择/受众必须使旧验证失效。schedule 固定该快照，执行后导入或联系人编辑不改变已计划内容；执行时同意/权限/审批状态仍重新验证。隐私擦除优先于快照，受影响未发送任务取消而不是恢复已删除变量。
+
+### API11 本地内容预设：BC035-BC037
+
+截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaign.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[],media_file_id?:Id} -> 201 {id,name,body,locale,variable_keys,media_file_id?,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知占位符 422；媒体必须是当前租户 ready 文件。
+
+GET/PATCH `/content-presets/{id}` M（PATCH If-Match）；DELETE `/{id}` -> 204 archived，旧活动引用快照不变。GET 列表支持搜索、分页；选择一项只是把该固定版本复制进当前内容编辑草稿，不自动发送、不覆盖已有未保存内容（需确认“替换”）。另存不修改活动状态。活动实际发送仍必须选择 approved message_template，并用其 schema 绑定变量；本地预设不匹配时标 TEMPLATE_NOT_APPROVED/422，不能把本地文本包装成已批准模板。
+
+### API07 网站客服已读：BC020-BC023
+
+VisitorConversation 增加 message_count、unread_count、last_message_seq、my_read_seq、visitor_presence、transport_status（后者由本站连接层推导，不等同访客在线）。visitor_messages 加服务器会话内严格递增 seq；同 client_message_id 重放不得增加 seq/count。
+
+GET `/visitor-conversations` 增加 q（同意范围内显示名或精确会话 ID）、presence=all|online|offline、unread_only。read_seq 按 membership 独立持久化；unread_count 为当前用户可读且 sender=visitor 且 seq>my_read_seq 的未删除消息数。未打开、后台隐藏标签和列表轮询不标已读。
+
+POST `/visitor-conversations/{id}/read` M（visitor.message.read）{through_seq:Int} -> 200 {my_read_seq,unread_count}；through_seq 必须是已展示给该会话当前成员的合法序号，服务器拒绝超过 last_message_seq，原子 max 更新，旧游标/重复请求不回退。UI 在会话获得焦点且消息成功呈现后提交可见消息最大序号，而不是发送请求前盲目清零；同时到达的新消息仍未读。
+
+V POST `/public/conversations/{id}/read` {through_seq} 同规则，只更新该 visitor_session 的独立游标，计入 sender=member 的未读；不同 tab 共用访客游标。成员 A 已读不改变成员 B；转交不自动清新负责人的未读。hide-before 仅显示隐藏，不改变任何 read_seq；清空输入仅清编辑框。删除消息从计数中排除但已读游标不回退，关对话不等于已读。
+
+### API09 关键词新增与扫描摘要：BC040-BC045
+
+GET `/keyword-monitor/summary` M -> {rule_count,enabled_count,hit_count,new_count,baseline_seq,latest_hit_seq,last_scan:{job_id,status,started_at,finished_at?,error_code?}?}。hit_count 是当前权限及筛选下总命中数，列表另返 page_count；上次扫描仅指用户可见的手动/补扫任务，不等于 Webhook 最近入库时间。无任务 last_scan=null，显示“尚未扫描”；失败也展示时间与原因，不能冒充成功。
+
+keyword_hits 增加租户内单调 hit_seq；创建 hit 与推进 hit sequence 在同一事务锁租户计数器，保证基准捕获之前已提交序号构成前缀。首次 GET summary 读取已存在的 member baseline（不存在视为 0），绝不推进已看。POST `/keyword-view-baselines` M {} -> {baseline_seq,version} 捕获当前已提交最高 hit_seq，明确命令在 UI 名为“从现在起看新增”；只看新增开关仅设置 only_new=true，不写 baseline。重置一般筛选不改变 baseline，刷新也不改变；账号/租户不同基准独立。
+
+GET `/keyword-hits` 增加 only_new:Bool=false、chat_id_query:V(120)?、content_query:V(120)?。only_new 匹配 hit_seq>baseline；chat_id_query 对授权资源的内部 UUID 文本或已授权外部 chat ID 做转义字面子串匹配，`%`/`_` 不作 SQL 通配符；content_query 需 message.read，分别过滤而非共用含义不明的 q。其他 rule_id/from/to 与上述条件 AND，相同过滤用于列表/计数。
+
+POST `/keyword-scans` 增加 mode="range"|"gap_fill"，必须有明确 from/to；立即扫描取 UI 默认最近 24h，补扫取上次成功 completed watermark 至当前服务器时间（初次仍 24h），水印只在任务成功更新且不超过保留期；同范围/规则版本在途复用同 Job。自动扫描控件本期明确改称“自动刷新命中”，10/30/60 秒选项，只 GET；页面不可见时暂停，失败保留旧数据和过期提示，不无限创建 Job。
+
+### API13 地区和配置预览：BC050-BC055
+
+旧 regions 字段替换为 service_regions:{mode:"all"|"listed",countries:string[]}。它仅说明商家声明的服务地区，**不做 IP 拦截、不自动切模板、不限制客服/浏览**。all 必须空 countries；listed 必须非空且为去重的 ISO 3166-1 alpha-2 代码。列表显示“全部”或明确国家列表；未知访客地区不影响访问。配置表头改为“服务地区（说明）”，避免让操作者误以为已开启安全限制。真实地区路由/访问限制若需要，须另立 DEC，当前服务端拒绝 region_gate 等未知字段。
+
+POST `/page-configs/{id}/previews` M（page_config.read）{expected_config_version,device:"mobile"|"desktop",locale} +幂等 -> 201 {preview_id,preview_url,config_version,template_version_id,snapshot_hash,expires_at}。只预览已保存配置：有未保存编辑时 UI 提供“保存后预览/取消”，取消不保存也不请求；不能默默展示原始模板。服务端固定配置/模板快照（含 service_regions/brand/media），不改变发布 slot；版本冲突 409，语言不在配置 locales 则 422。
+
+preview_url 的随机 token 只读、10 分钟有效，支持扫码手机预览；它是明确的可分享预览能力，仅返回获准公开的内容快照，不含后台数据/真实访客数据/secret。持有人可在期限内查看该公开内容，不能声称链接转发即鉴权失败；敏感私有内容不得进入该快照。预览不采正式分析、不建立真实咨询/订单/发送，按钮只本地模拟且显著预览标记。DELETE `/page-previews/{id}` M 撤销；有效权限/模板状态/配置停用在读取时重验，expired/revoked -> 410。编辑之后旧预览保持快照，重新预览才生成新版本。
+
+模板市场的 `/page-template-versions/{id}/preview` 仍只展示平台示例内容；与此配置预览区分，验收必须分别测试。截图的“复制链接/二维码”预览方式不得复用管理 Cookie，也不应因为手机没登录后台而不可用。
+
+### API01/API19/API20 品牌素材：BC060-BC063
+
+文件普通业务白名单不变；purpose="brand_asset" 时额外允许 png/jpeg/webp/svg/ico，最多 2 MiB，解码后不超过 4096×4096。SVG 禁 script/事件属性/foreignObject/外部URL/DTD/entity，使用成熟安全解析器与无网络隔离栅格化进程转 PNG；ICO 用成熟解码器选择最大合法帧再转 PNG。所有输出去元数据、扫描，再生成 32/64/256 尺寸派生资源；不直接同源提供原 SVG/ICO。
+
+upload-intents -> complete -> scan/convert Job -> File {status,derived_file_id?,conversion_error?}；brand_asset 原文件仅隔离输入，候选配置必须引用 ready 的派生 PNG。恶意/损坏/超限返回 ASSET_REJECTED/422，转换服务故障 Job.failed，原品牌不改变；不得因服务不可用退回直接执行 SVG。公共 Favicon 使用 image/png 链接，明确是对截图 ico 推荐的安全格式转换，非原格式原样存储。
+
+“打开/复制 Logo/Favicon”只对当前已激活品牌派生资源可用，未设置按钮禁用；打开不提交配置，复制只写剪贴板且失败提示，不能显示未成功的复制。未激活新上传只在候选预览显示，保存/激活继续遵守配置版本规则。
+
+### API15/API16 IP 与来源：BC070-BC076
+
+保留截图 IP 查询目的但将不受控模糊 IP 改为**网段过滤**。仅在访客 granted 且 tenant 已批准此类最小分析数据时，从可信 ingress socket/批准反代链解析源地址，立即遮罩 IPv4 /24、IPv6 /48 后仅保存 network_prefix；不保存完整访客 IP、不信任 body 的 IP，也不把网段当身份去重键。获取不到则 null。界面显示如 203.0.113.0/24，不能显示为完整真实地址。
+
+GET `/analytics/visits`、`/visitors/online` 增加 ip_network、referrer_origin、device_type、browser_family、publication_id、from/to；IP 查询需要 analytics.network.read，DTO 无权时 network_prefix 隐去。ip_network 只接受上述精确 /24 或 /48 CIDR，标准 IP 库解析，裸 IP/任意通配符 422 并提示输入网段；所有筛选 AND、游标绑定，改变条件清选择并重置 cursor。
+
+初次 granted 的 page_view 允许 referrer_url:V(2048)?；后端用 URL 标准解析器，仅保留 http(s) origin（scheme+host+port），丢弃 userinfo/path/query/fragment；不请求该 URL。document.referrer 为空、非 http(s) 或浏览器不提供时 source_kind="direct_or_unknown"、referrer_origin=null，不能捏造“直接访问”归因。origin 属声明性客户端数据，只用于统计，不用作身份/授权。禁止客户端借 referrer body 覆盖可信网络字段。
+
+GET 访客详情增加 started_at、last_seen_at、page_view_count、current_path（仅路径）、source_kind、referrer_origin?、device_type?、browser_family?、network_prefix?，均按同意/权限脱敏；“原始数据”是此白名单 DTO 和聚合 engagement，并非原 Webhook/body。拒绝/撤回分析时不保存/清除来源、网段、画像字段，必要客服仍可用；默认最多保留 30 天且 DEC05 可缩短。
+
+导出只允许当前用户有权读取的同一过滤字段集合；IP筛选失权时 403 而非忽略条件导出全表。网络画像不同于服务地区说明，两者不能混用。访客统计不按此网段合并 UV/用户。

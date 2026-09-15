@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "name": "whatsapp-documentation",
+  "context": ["AGENTS.md", "docs/AI-RULES.md"],
+  "handoff": "docs/delivery/active/agent-quality-v1/context.md",
+  "watch": ["AGENTS.md", "docs", "tooling/agent-quality/src"],
+  "exclude": ["docs/Claude Code is a Beast – Tips from 6 Months of Hardcore Use.md"],
+  "routes": [
+    {
+      "keywords": ["API", "接口", "F06", "F11", "状态", "消息", "租户"],
+      "paths": ["docs/api", "docs/architecture", "docs/product"],
+      "context": ["docs/README.md", "docs/product/DECISIONS.md", "docs/quality/FLOW-WALKTHROUGHS.md"],
+      "skills": ["superpowers:test-driven-development", "superpowers:verification-before-completion"]
+    },
+    {
+      "keywords": ["hook", "漂移", "校验", "检查", "agent-quality"],
+      "paths": ["tooling/agent-quality/src"],
+      "context": ["tooling/agent-quality/README.md"],
+      "skills": ["superpowers:test-driven-development", "superpowers:requesting-code-review"]
+    }
+  ],
+  "checks": [
+    {"id": "config-json", "type": "json", "path": "agent-quality.json"},
+    {"id": "product-traceability", "type": "traceability", "path": "docs/traceability.json"}
+  ]
+}

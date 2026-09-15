@@ -1,0 +1,224 @@
+# 数据模型与数据字典
+
+控件补全修订：0.4.0-draft。第 9 节为新增实体及现有字段的确定补充；未涉及模型沿用，全部仍待批准。
+
+版本：0.3.0-draft。逻辑模型候选，不是已有 SQL，不执行 migration；物理数据库由 DEC02 确认。枚举引用 [STATES](STATES.md)，API DTO 见 [API-CONTRACT](../api/API-CONTRACT.md)。本版修正审查矛盾，仍需产品和技术批准。
+
+## 1. 类型与约束约定
+
+- `Id`：UUID，不可变，API 为字符串；数据库可使用 UUID 原生或 BINARY(16)，在技术决策中统一，不混用字符串/自增公开 ID。
+- `Time`：UTC 微秒精度时间；API RFC3339。`V(n)`：最多 n 字符 UTF-8；`Text(n)`：有界文本；`Int`：整数；`Bool`：布尔；`Json`：经 schema 验证 JSON；`Money`：BIGINT 最小货币单位+ISO 4217 currency，不用 float。
+- `!` 必填非空；`?` 可空且默认 null；`=x` 默认值。未标默认的必填字段必须由业务填入，不靠空字符串。
+- 所有可变实体公共列：`id:Id!`、`created_at:Time!`、`updated_at:Time!`、`version:Int!=1`。事件/流水只需 id、created_at 和事件时间，不提供通用 update/delete。
+- 租户业务实体公共列：`tenant_id:Id! FK tenants.id`。全局表在表格标 G；业务表标 T。**tenant_id 不能由普通请求体指定**。
+- 租户内引用采用 `(tenant_id, referenced_id)` 复合外键/唯一键，避免只校验全局 id 后串租户。公开 DTO 不返回 tenant_id、secret_ref、hash、内部主体或原始回调。
+- JSON 仅用于可版本化配置/外部必要字段，不用一个 JSON 代替权限、关系、金额或消息状态。
+- 类型引用采用 `SMxx.维度`：SM01.session/challenge、SM02.tenant/member、SM10.presence/analysis、SM11.reservation/key、SM12.job/file，不能将同组不同维度的枚举混用。正文明确说明适用维度的简写同义。
+- P 的身份和全局作业进入 G 表，M/K/S/V 的租户业务进入 T 表。P 不具有“tenant=null 即可查询全部业务”的权限；支持身份 S 必须有具体 tenant 和 grant。所有多态 initiator 引用必须核对 type、id、租户、状态，不把 user_id、membership_id 和 key_id 混用。
+
+## 2. 主要关系
+
+```mermaid
+erDiagram
+  users ||--o{ memberships : joins
+  tenants ||--o{ memberships : owns
+  tenants ||--o{ organizations : scopes
+  memberships }o--o{ roles : grants
+  roles }o--o{ permissions : allows
+  tenants ||--o{ business_connections : authorizes
+  business_connections ||--o{ conversations : receives
+  contacts ||--o{ conversations : participates
+  contacts ||--o{ consent_events : records
+  conversations ||--o{ messages : contains
+  messages ||--o{ message_receipts : updates
+  campaigns ||--o{ campaign_recipients : snapshots
+  contacts ||--o{ campaign_recipients : targets
+  page_templates ||--o{ page_template_versions : versions
+  page_template_versions ||--o{ template_installs : installs
+  template_installs ||--o{ page_configs : configures
+  page_configs ||--o{ publications : publishes
+  publications ||--o{ visitor_sessions : serves
+  visitor_sessions ||--o{ visitor_conversations : consults
+  tenants ||--o{ usage_ledger : accounts
+```
+
+## 3. 身份、租户和授权（F01-F04）
+
+| 实体 / 作用域 | 领域字段（公共列另计） | 唯一 / 索引 / 删除策略 |
+| --- | --- | --- |
+| `tenants` G | code:V(32)!、name:V(80)!、description:V(500)?、status:SM02.tenant!、timezone:V(64)!、expires_at:Time? | code 唯一；status+expires_at；归档不级联删业务 |
+| `users` G | email_normalized:V(254)!、password_hash:V(255)!、mfa_secret_ref:V(255)?、disabled:Bool=false | email 唯一；仅身份凭据，无隐式平台/租户权限；外部登录无密码账户规则须 DEC07 单独定稿 |
+| `platform_memberships` G | user_id:Id!、display_name:V(80)!、status:active/disabled!、authz_version:Int=1 | user 唯一；不绑定租户，只有显式平台角色能调用 P 接口 |
+| `platform_roles` G | code:V(80)!、name:V(80)!、enabled:Bool=true | code 唯一；部署初始化批准的平台权限集合 |
+| `platform_role_permissions` G | role_id:Id!、permission_code:V(100)! | role+permission 唯一；不得授予 tenant.message.read 等租户正文权限 |
+| `platform_member_roles` G | platform_membership_id:Id!、role_id:Id! | platform_member+role 唯一 |
+| `platform_sessions` G | platform_membership_id:Id!、token_hash:V(255)!、status:SM01.session!、expires_at:Time!、last_seen_at:Time!、authz_version:Int! | 独立平台 Cookie/audience，M Cookie 不能换成 P；无 tenant_id |
+| `memberships` T | user_id:Id!、login_name:V(80)!、organization_id:Id?、display_name:V(80)!、status:SM02.member!、authz_version:Int=1 | tenant+user 与 tenant+login_name 各自唯一；用户名或 email 登录都解析至同成员 |
+| `organizations` T | parent_id:Id?、name:V(80)!、kind:department/agency!、enabled:Bool=true | tenant+parent+name 唯一策略处理 root null；服务层防环；被引用时停用 |
+| `tenant_domains` T | host:V(253)!、verification_hash:V(255)?、verified_at:Time?、enabled:Bool=false | host 全局唯一；禁止通配绑定未验证域名 |
+| `member_invitations` T | email:V(254)!、login_name:V(80)!、organization_id:Id?、role_ids:Json!、token_hash:V(255)!、expires_at:Time!、consumed_at:Time? | token_hash 唯一；角色均验证同租户；只在接受邀请事务内授予仍有效的角色 |
+| `auth_sessions` T | user_id:Id!、membership_id:Id!、token_hash:V(255)!、status:SM01.session!、expires_at:Time!、last_seen_at:Time!、authz_version:Int!、access_mode:normal/restricted! | token_hash 唯一；tenant+membership+status；到期租户仅签 restricted 允许清单会话，不授予正常业务权 |
+| `auth_challenges` G | user_id:Id!、audience:platform/tenant!、tenant_id:Id?、subject_id:Id!、challenge_hash:V(255)!、purpose:login/mfa_enrollment!、pending_secret_ref:V(255)?、status:SM01.challenge!、attempts:Int=0、expires_at:Time!、consumed_at:Time? | tenant 必须带同租户成员；platform 必须 tenant=null 且匹配平台成员；enrollment 待验证 secret 置于受控临时存储，确认后写 user.mfa_secret_ref，失败/到期销毁 |
+| `password_reset_tokens` G | user_id:Id!、token_hash:V(255)!、expires_at:Time!、consumed_at:Time? | token_hash 唯一；原子消费；不查询他人账号状态 |
+| `identity_links` G | user_id:Id!、provider:V(40)!、subject:V(255)! | provider+subject 唯一；条件 DEC07 |
+| `roles` T | name:V(80)!、enabled:Bool=true | tenant+name 唯一；系统保留角色禁止普通删除 |
+| `permissions` G | code:V(100)!、description:V(255)! | code 唯一；受部署版本控制 |
+| `role_permissions` T | role_id:Id!、permission_code:V(100)! | tenant+role+permission 唯一 |
+| `member_roles` T | membership_id:Id!、role_id:Id! | tenant+member+role 唯一 |
+| `menus` G | code:V(80)!、parent_code:V(80)?、route_name:V(100)!、permission_code:V(100)?、sort:Int=0 | code/route_name 唯一；菜单不替代授权 |
+| `resource_grants` T | subject_type:member/organization!、subject_id:Id!、resource_type:V(40)!、resource_id:Id!、actions:Json!、expires_at:Time? | 多态引用无原生 FK 时服务层必须校验类型/同租户；grant 失效索引 |
+| `support_access_grants` T | support_user_id:Id!、approved_by:Id!、reason:V(500)!、allowed_actions:Json!、resource_scope:Json!、expires_at:Time!、revoked_at:Time? | 申请者不可代批准；只读范围明确到资源，强制到期 |
+| `support_access_requests` T | support_user_id:Id!、requested_actions:Json!、requested_resource_scope:Json!、reason:V(500)!、expires_at:Time!、decision:pending/approved/rejected!、decided_by:Id?、grant_id:Id? | 批准范围必须是申请子集；申请人与批准人不同 |
+| `support_sessions` T | grant_id:Id!、platform_session_id:Id!、token_hash:V(255)!、expires_at:Time!、status:SM01.session! | 同时受 P 会话和 grant 有效性约束；不冒充成员、不允许发送/改密/授予权限 |
+
+## 4. 企业连接、消息和联系人（F05/F06/F10）
+
+| 实体 / 作用域 | 领域字段 | 唯一 / 索引 / 约束 |
+| --- | --- | --- |
+| `provider_configs` T | provider:V(40)!、name:V(80)!、secret_ref:V(255)?、capabilities:Json!、enabled:Bool=false | 未配置秘密仅可开始批准的正规 onboarding，不能调用发信；capability 值为 supported/unsupported/unverified |
+| `onboarding_intents` T | connection_id:Id!、provider_config_id:Id!、initiator_id:Id!、state_hash:V(255)!、nonce_hash:V(255)!、expires_at:Time!、consumed_at:Time? | connection 显式关联授权结果；state_hash 唯一、单次消费；不存消费者配对信息 |
+| `business_connections` T | provider_config_id:Id!、provider:V(40)!、external_business_id:V(255)?、external_number_id:V(255)?、name:V(80)!、note:V(500)?、phone_e164:V(16)?、status:SM03!、authorized_at:Time?、last_checked_at:Time?、last_error_code:V(80)? | 活跃 provider+external_number_id 全局唯一绑定，未授权 null 不当业务唯一；tenant+status 索引 |
+| `connection_assignments` T | connection_id:Id!、organization_id:Id!、permissions:Json! | tenant+connection+org 唯一；不改变企业所有权 |
+| `connection_events` T | connection_id:Id!、occurred_at:Time!、from_state:V(40)?、to_state:V(40)!、reason_code:V(80)! | tenant+connection+time；只增 |
+| `contacts` T | phone_e164:V(16)!、display_name:V(80)?、source:V(80)!、suppressed:Bool=false、erased_at:Time? | tenant+phone 唯一；擦除按隐私策略处理可识别字段 |
+| `contact_tags` T | contact_id:Id!、tag:V(40)! | tenant+contact+tag 唯一 |
+| `consent_events` T | contact_id:Id!、channel:V(32)!、purpose:service/marketing!、action:grant/withdraw!、source:V(100)!、evidence_ref:V(255)!、policy_version:V(40)!、occurred_at:Time! | tenant+contact+purpose+time 索引；只增；营销需对应最新有效 grant |
+| `suppression_entries` T | contact_id:Id!、channel:V(32)!、reason:V(100)!、active:Bool=true | tenant+contact+channel 唯一；重导入不能覆盖 |
+| `contact_imports` T | file_id:Id!、file_hash:V(64)!、mapping:Json!、mapping_hash:V(64)!、default_region:V(2)?、validation_job_id:Id!、processing_job_id:Id?、status:SM05!、counts:Json!、confirmed_by:Id? | mapping_hash 包含规范化 mapping/default_region/parser_version；预览确认同解析版本；修改 ready 输入回 validating 并刷新 hash/version |
+| `conversations` T | connection_id:Id!、contact_id:Id!、external_chat_id:V(255)?、last_message_at:Time?、last_inbound_at:Time?、archived:Bool=false、starred:Bool=false | 私聊 tenant+connection+contact 唯一；外部 chat ID 非空时 tenant+connection+external_chat_id 唯一；首条外发前允许 null，不伪造外部 ID；群组需 DEC12 独立模型 |
+| `conversation_assignments` T | conversation_id:Id!、membership_id:Id!、assigned_at:Time! | 一对话一个当前负责人；历史写审计 |
+| `conversation_reads` T | conversation_id:Id!、membership_id:Id!、last_message_id:Id? | tenant+conversation+member 唯一；读取不能标他人已读 |
+| `messages` T | conversation_id:Id!、connection_id:Id!、direction:inbound/outbound!、kind:text/media/template!、body:Text(4096)?、caption:Text(1024)?、file_id:Id?、message_template_id:Id?、template_version:Int?、locale:V(16)?、variables:Json?、purpose:service/marketing?、initiator_type:member/api_key?、initiator_id:Id?、business_basis_type:inbound_reply/verified_request/marketing_consent?、business_basis_id:Id?、policy_version:V(40)?、recipient_snapshot_ciphertext:Text(2048)?、intent_hash:V(64)?、dispatch_generation:Int=0、next_attempt_at:Time?、status:SM04?、client_message_id:Id?、external_message_id:V(255)?、occurred_at:Time!、error_code:V(80)? | outbound 必须保存 purpose/initiator/basis/policy/recipient/intent_hash/client_message_id；inbound 对应项 null。tenant+initiator_type+initiator_id+client_message_id 对 outbound 唯一；同 ID 不同 hash 为 409。服务端校验用途，不能信任客户端自称 service；snapshot 用于重放，不替代当前资格核验 |
+| `message_policy_checks` T | message_id:Id!、attempt_number:Int!、checked_at:Time!、initiator_authz_version:Int!、policy_version:V(40)!、business_basis_id:Id!、consent_event_id:Id?、decision:allow/deny!、reason_code:V(80)! | 每次领取/重试重新检查当前权限、退订、连接和服务窗口并留记录；入队时的 allow 不能永久复用 |
+| `service_requests` T | contact_id:Id!、connection_id:Id!、source:V(80)!、evidence_ref:V(255)!、verified_by:Id!、verified_at:Time!、expires_at:Time! | 与客户/连接绑定的已验证服务请求；不能让客户端任意构造依据或使过期服务窗口复活 |
+| `message_content_snapshots` T | message_id:Id!、template_version:Int?、locale:V(16)?、rendered_content:Json!、content_hash:V(64)! | tenant+message 唯一且不可变，SendIntent 的内容快照；媒体引用仍走 file_references，外部审批状态执行时重验 |
+| `message_receipts` T | connection_id:Id!、message_id:Id?、provider_event_id:V(255)!、external_message_id:V(255)!、correlation_ref:V(255)?、status:V(40)!、occurred_at:Time!、matched_at:Time? | connection+provider_event_id 去重；早到未匹配事件先保存，外部 ID/可信 correlation 匹配后绑定 message；不按手机号和时间猜匹配 |
+| `delivery_attempts` T | message_id:Id!、attempt:Int!、dispatch_generation:Int!、outcome:accepted/rejected/unknown?、rejection_retryable:Bool=false、external_id:V(255)?、error_code:V(80)?、next_retry_at:Time?、started_at:Time!、finished_at:Time? | 发请求前保存 attempt 和 generation；outcome 仅调用尚未结束时 null；租约丢失且可能调用上游必须核对，不直接重发 |
+
+## 5. 客服、营销与开发接口（F07-F11）
+
+| 实体 / 作用域 | 领域字段 | 约束 |
+| --- | --- | --- |
+| `visitor_conversations` T | visitor_session_id:Id!、publication_id:Id!、previous_conversation_id:Id?、assignee_id:Id?、status:SM07!、last_message_at:Time? | tenant+assignee+status；version CAS；closed 后新咨询关联 previous，不复活旧记录 |
+| `visitor_conversation_views` T | conversation_id:Id!、membership_id:Id!、hidden_before_message_id:Id?、read_seq:Int=0 | tenant+conversation+member 唯一；hide 不改变 read_seq，read_seq 原子 max 更新且不能超过已交付的合法消息序号 |
+| `visitor_messages` T | conversation_id:Id!、sender_type:visitor/member!、sender_id:Id!、client_message_id:Id!、body:Text(4096)!、occurred_at:Time! | tenant+conversation+sender+client_message_id 唯一；sender 身份服务端推导 |
+| `quick_replies` T | title:V(80)!、category:V(40)?、body:Text(4096)!、enabled:Bool=true | 可按组织授权；引用为插入而非直接发送 |
+| `service_invitations` T | visitor_session_id:Id!、invited_by:Id!、expires_at:Time!、accepted_at:Time? | 访客主动选择，不远控弹窗或设备 |
+| `translation_jobs` T | source_channel:whatsapp/web!、message_id:Id!、target_locale:V(16)!、status:SM12!、translated_text:Text(8192)?、error_code:V(80)? | 来源类型+ID 需授权；保留原文；供应商秘密不在行中 |
+| `keyword_rules` T | phrase:V(200)!、mode:exact/contains!、enabled:Bool=true、rule_version:Int=1 | 修改词和模式递增版本；补扫固定版本 |
+| `keyword_rule_versions` T | rule_id:Id!、rule_version:Int!、phrase:V(200)!、mode:exact/contains! | tenant+rule+version 唯一、不可变；命中/补扫追溯，停用仍检查当前 enabled |
+| `keyword_hits` T | rule_id:Id!、rule_version:Int!、message_id:Id!、matched_at:Time! | tenant+rule+version+message 唯一；不复制整条正文到日志 |
+| `api_keys` T | name:V(80)!、prefix:V(20)!、secret_hash:V(255)!、scopes:Json!、resource_scope:Json!、status:SM11!、expires_at:Time?、created_by:Id! | prefix 唯一；secret 仅创建响应一次展示 |
+| `api_requests` T | api_key_id:Id?、actor_id:Id!、route:V(255)!、method:V(8)!、status_code:Int!、duration_ms:Int!、trace_id:Id! | tenant+time / route；route 用模板，排除敏感 path 参数 |
+| `idempotency_records` T | actor_type:member/api_key/visitor_tab!、actor_id:Id!、operation:V(100)!、key:V(128)!、request_hash:V(64)!、resource_id:Id?、http_status:Int?、expires_at:Time! | tenant+actor_type+actor+operation+key 唯一；敏感响应仅保留安全引用；P 独立记录，短时 ticket 不走业务幂等 |
+| `message_templates` T | connection_id:Id!、external_id:V(255)?、name:V(80)!、locale:V(16)!、template_version:Int=1、approval:unverified/pending/approved/rejected/disabled!、body_schema:Json! | 内容变化递增 template_version；已排队内容另存快照，不随此行变化；审批依上游 |
+| `campaigns` T | connection_id:Id!、message_template_id:Id!、created_by:Id!、authorized_by:Id?、name:V(80)!、locale:V(16)!、content:Json!、audience:Json!、config_hash:V(64)!、validation_hash:V(64)?、validation_expires_at:Time?、scheduled_at:Time?、status:SM06! | schedule 时 authorized_by 固定为获权成员；worker 以其当前权限复核；每收件人通过同一消息服务创建 purpose=marketing 的持久意图 |
+| `campaign_validations` T | campaign_id:Id!、job_id:Id!、campaign_version:Int!、config_hash:V(64)!、validation_token_hash:V(255)!、expires_at:Time!、eligible_count:Int!、suppressed_count:Int!、errors:Json! | campaign_version 是 validating 完成回 draft 后的版本；job.result_resource 指向结果；签名 token 可由固定结果生成，服务签名密钥不在该表；变化使 token 无效 |
+| `campaign_recipients` T | campaign_id:Id!、contact_id:Id!、step:Int=1、message_id:Id?、eligibility:eligible/suppressed/pending!、reason_code:V(80)? | tenant+campaign+contact+step 唯一；不缓存同意为永久有效 |
+
+## 6. 模板与公开内容（F12-F16）
+
+| 实体 / 作用域 | 领域字段 | 约束 |
+| --- | --- | --- |
+| `page_templates` G | slug:V(80)!、name:V(80)!、category:V(40)!、author:V(80)!、cover_asset_id:Id? | slug 唯一；cover 引用 catalog_assets，不直接公开租户私有文件 |
+| `catalog_assets` G | storage_key:V(255)!、mime:V(100)!、size_bytes:Int!、sha256:V(64)?、status:SM12.file!、uploaded_by:Id!、purpose:template_package/cover/media! | 上传意图时 hash 可空，接收核对后补齐，ready 必须非空；P 专用 namespace；不读取租户 files |
+| `page_template_versions` G | template_id:Id!、semantic_version:V(32)!、uploaded_by:Id!、manifest:Json!、content_hash:V(64)!、status:SM08!、reviewer_id:Id?、review_reason:V(500)? | template+semantic_version 唯一；uploaded_by != reviewer_id；已审内容不可更新 |
+| `template_installs` T | template_version_id:Id!、installed_by:Id! | tenant+template_version 唯一 |
+| `page_configs` T | install_id:Id!、name:V(80)!、content:Json!、locales:Json!、service_regions:Json!、brand:Json! | service_regions={mode:all/listed,countries:ISO2[]}，仅服务范围说明，不用于 IP 拦截；all 空列表、listed 非空。拒绝旧 regions/region_gate 未定义输入；不允许 script/secret |
+| `publications` T | page_config_id:Id!、template_version_id:Id!、domain_id:Id!、slug:V(80)!、snapshot:Json!、snapshot_hash:V(64)!、status:SM09!、published_at:Time? | 不可变 snapshot；tenant+domain+slug 当前发布唯一由 publication_slots 保障 |
+| `publication_slots` T | domain_id:Id!、slug:V(80)!、current_publication_id:Id? | tenant+domain+slug 唯一；CAS 更新指针和状态同事务 |
+| `visitor_sessions` T | publication_id:Id!、resume_token_hash:V(255)!、anonymous_id:Id?、analysis_consent:SM10.analysis!、consent_version:Int=1、privacy_version:V(40)!、presence:SM10.presence!、last_seen_at:Time!、expires_at:Time! | 浏览器短时必要会话按 host+publication 用 HttpOnly resume Cookie 复用，默认 30 分钟空闲/24h 绝对上限；不是分析标识；anonymous_id 仅同意后从 analytic identity 绑定 |
+| `visitor_tabs` T | visitor_session_id:Id!、tab_id:Id!、token_hash:V(255)!、last_seen_at:Time!、visible:Bool=true、expires_at:Time!、revoked_at:Time? | tenant+session+tab 唯一；V token 绑定 tab/session/publication；在线访客按 session 合并而非按 tab；Cookie 不可用时分会话，不使用 IP/指纹补合并 |
+| `analytics_identities` T | domain_id:Id!、token_hash:V(255)!、anonymous_id:Id!、created_policy_version:V(40)!、expires_at:Time!、revoked_at:Time? | 明确 granted 后才设置独立 analytics Cookie，候选 30 天；跨天可复用，禁止跨租户/域追踪；撤回立即吊销并断开历史识别关联 |
+| `visitor_privacy_events` T | visitor_session_id:Id!、consent_version:Int!、action:grant/withdraw!、privacy_version:V(40)!、occurred_at:Time! | 只增；变更通知所有 tab，旧 consent_version 的延迟分析事件拒绝 |
+| `visit_events` T | visitor_session_id:Id!、tab_id:Id!、anonymous_id:Id!、consent_version:Int!、event_id:Id!、page_view_id:Id!、type:page_view/engagement!、occurred_at:Time!、received_at:Time!、payload:Json! | granted 且 consent_version 当前才写；tenant+event_id 唯一，page_view 另对 tenant+session+page_view_id 去重；client 时间容忍偏差 5 分钟且 received_at 为统计基准；客服事件不混入本表 |
+| `lead_events` T | visitor_session_id:Id?、contact_id:Id?、type:inquiry/opt_in/qualified!、source_event_id:Id!、occurred_at:Time! | source_event 唯一；qualified 需有权操作员 |
+| `subscription_requests` T | visitor_session_id:Id!、phone_e164:V(16)!、purpose:marketing!、policy_version:V(40)!、verification_ref:V(255)?、verified_at:Time?、expires_at:Time! | verified_at 为空不得创建有效营销 grant；验证机制由 DOC04 冻结，不使用消费者设备关联 |
+| `daily_metrics` T | day:date!、timezone:V(64)!、metric:V(40)!、dimension_hash:V(64)!、dimensions:Json!、value:Int! | tenant+day+timezone+metric+dimension_hash 唯一；跨日 UV 不直接相加 |
+| `analytics_daily_visitors` T | day:date!、timezone:V(64)!、anonymous_id:Id!、dimension_hash:V(64)! | tenant+day+timezone+anonymous_id+dimension_hash 唯一；当前保留窗内跨日 UV 查 DISTINCT anonymous_id；过窗只留不可识别汇总，历史跨窗 UV 显示不可计算而不相加 |
+| `content_items` T | publication_id:Id!、title:V(120)!、body:Text(20000)?、file_id:Id?、enabled:Bool=true | 条件内容管理，素材权限校验 |
+| `site_identities` T | subject:Id!、display_name:V(80)!、status:active/disabled! | 条件 DEC08，认证方式另行规格；不是企业 WhatsApp 身份 |
+| `content_reactions` T | content_item_id:Id!、site_identity_id:Id!、kind:like! | tenant+item+site_identity+kind 唯一 |
+| `content_comments` T | content_item_id:Id!、site_identity_id:Id!、body:Text(2000)!、status:pending/visible/removed! | 条件；审核/举报/擦除须子规格完整后启用 |
+
+## 7. 用量、资源与运行（F17-F22）
+
+| 实体 / 作用域 | 领域字段 | 约束 |
+| --- | --- | --- |
+| `plans` G | code:V(40)!、name:V(80)!、description:V(500)?、sort:Int=0、enabled:Bool=true、plan_version:Int=1 | code+plan_version 唯一；不回写旧订阅权益 |
+| `plan_entitlements` G | plan_id:Id!、feature:V(80)!、limit:Int? | plan+feature 唯一；null 表示无数量上限而非授权全部动作 |
+| `tenant_subscriptions` T | plan_id:Id!、starts_at:Time!、ends_at:Time!、status:active/expired/cancelled! | 当前有效订阅不能重叠；权益快照保留 |
+| `quota_reservations` T | metric:V(40)!、units:Int!、operation_id:Id!、period_start:Time!、status:SM11!、expires_at:Time! | tenant+metric+operation 唯一；units>0；并发锁额度桶 |
+| `quota_buckets` T | metric:V(40)!、period_start:Time!、limit:Int!、reserved:Int=0、consumed:Int=0 | tenant+metric+period 唯一；reserved/consumed 非负；原子 compare/update |
+| `usage_ledger` T | event_id:Id!、metric:V(40)!、units:Int!、price_version_id:Id!、amount_minor:Money!、currency:V(3)!、adjusts_entry_id:Id?、occurred_at:Time! | tenant+event_id 唯一；只增；负调整必须有被调整引用/理由 |
+| `price_versions` G | metric:V(40)!、currency:V(3)!、unit_price_minor:Money!、effective_at:Time! | 定价按 DEC09；不覆盖历史 |
+| `billing_statements` T | period_start:Time!、period_end:Time!、currency:V(3)!、amount_minor:Money!、ledger_digest:V(64)! | tenant+period+currency+版本；估算/实际来源区分 |
+| `egress_profiles` T | name:V(80)!、kind:direct/http/socks5!、endpoint_ref:V(255)!、secret_ref:V(255)?、enabled:Bool=false | 条件受控网络允许清单；不任意传 URL |
+| `egress_checks` T | egress_profile_id:Id!、target_id:V(80)!、result:healthy/unhealthy!、duration_ms:Int!、error_code:V(80)? | target_id 指向预批准目标 |
+| `egress_usage` T | egress_profile_id:Id!、connection_id:Id?、success:Bool!、occurred_at:Time! | 受控使用记录，无绕过风控策略 |
+| `settings` T | namespace:V(40)!、key:V(80)!、value:Json?、secret_ref:V(255)? | tenant+namespace+key 唯一；平台配置独立全局存储，不能 null tenant 全权 |
+| `setting_versions` T | setting_id:Id!、setting_version:Int!、redacted_diff:Json!、changed_by:Id! | 不把 secret 原值记入差异 |
+| `configuration_heads` T | namespace:V(40)!、active_revision:Int! | tenant+namespace 唯一；公共 version 为 namespace CAS，不混用单 key version |
+| `configuration_revisions` T | namespace:V(40)!、revision:Int!、base_version:Int!、values:Json!、secret_refs:Json!、validation:pending/passed/failed!、active:Bool=false | tenant+namespace+revision 唯一；同 tenant/namespace 一项 active；候选内容不可原地改，变化新建版本 |
+| `platform_settings` G | namespace:V(40)!、key:V(80)!、value:Json?、secret_ref:V(255)? | namespace+key 唯一；P 专用接口；候选/版本/审计遵守配置相同规则，不借 null tenant 提权 |
+| `platform_configuration_heads` G | namespace:V(40)!、active_revision:Int! | namespace 唯一，G version CAS |
+| `platform_configuration_revisions` G | namespace:V(40)!、revision:Int!、base_version:Int!、values:Json!、secret_refs:Json!、validation:pending/passed/failed!、active:Bool=false | namespace+revision 唯一；platform_settings 仅物化现用快照，激活时同事务更新 |
+| `files` T | storage_key:V(255)!、filename:V(255)!、mime:V(100)!、size_bytes:Int!、sha256:V(64)?、status:SM12.file!、expires_at:Time? | upload intent 可无 hash；complete 服务器验证后填写，ready 必须有 hash；storage_key 唯一且租户前缀 |
+| `download_tickets` T | file_id:Id!、ticket_hash:V(255)!、subject_type:member/support!、subject_id:Id!、auth_session_id:Id!、expires_at:Time!、revoked_at:Time? | 60 秒候选窗口；URL 不是 bearer 权限，网关逐请求校验同 subject/session/当前文件权限；允许同身份 Range 重试，禁止 302 到对象存储签名链接 |
+| `file_references` T | file_id:Id!、resource_type:V(40)!、resource_id:Id! | 多态类型与同租户校验；被引用删除受限 |
+| `announcements` T | title:V(120)!、body:Text(20000)!、published:Bool=false、expires_at:Time? | 内容转义/消毒；可见组织范围独立校验 |
+| `announcement_audiences` T | announcement_id:Id!、organization_id:Id! | tenant+announcement+organization 唯一；空范围不代表全租户，创建必须至少一授权组织 |
+| `dictionaries` T | category:V(40)!、code:V(80)!、label:V(120)!、enabled:Bool=true | tenant+category+code 唯一；被引用值停用不删除 |
+| `webhook_inbox` T | provider:V(40)!、connection_id:Id!、external_event_id:V(255)!、payload:Json!、received_at:Time!、processed_at:Time? | provider+connection+event 唯一；验证成功才写；敏感必要载荷加密短留 |
+| `outbox_events` T | event_id:Id!、type:V(80)!、resource_id:Id!、payload:Json!、dispatched_at:Time? | event_id 唯一；只装必要 ID/DTO，不含 secret |
+| `job_runs` T | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:member/api_key/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int=0、lease_until:Time?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | T 作业不能由无 tenant 的 P 裸身份执行；system 标识必须是批准的服务身份；计数总量和结果资源可查询 |
+| `platform_job_runs` G | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:platform_member/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int=0、lease_until:Time?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | 全局模板审核/文件扫描等入本表，P 专用查询；不允许扫描任意租户数据 |
+| `platform_outbox_events` G | event_id:Id!、type:V(80)!、resource_id:Id!、payload:Json!、dispatched_at:Time? | 全局业务事务专用，不假造租户 id |
+| `platform_idempotency_records` G | platform_membership_id:Id!、operation:V(100)!、key:V(128)!、request_hash:V(64)!、resource_id:Id?、http_status:Int?、expires_at:Time! | 平台创建租户等操作唯一键与 T 的记录隔离 |
+| `socket_tickets` T | subject_type:member/support/visitor_tab!、subject_id:Id!、token_hash:V(255)!、audience:manage/visitor!、expires_at:Time!、consumed_at:Time? | 单次 60 秒；握手校验父会话/grant/tab，禁止任意 tenant 订阅 |
+| `audit_logs` T | actor_id:Id!、action:V(100)!、resource_type:V(40)!、resource_id:Id!、result:allow/deny/success/failure!、trace_id:Id!、redacted_diff:Json? | 只增、访问独立权限；安全拒绝需保留必要范围 |
+| `platform_audit_logs` G | actor_id:Id?、action:V(100)!、target_tenant_id:Id?、resource_id:Id?、result:V(20)!、trace_id:Id!、redacted_metadata:Json! | 记录平台操作/尚无可信租户的登录拒绝；不含业务正文；P 专用只读 |
+| `notification_logs` T | kind:email/sms!、destination_masked:V(255)!、status:SM12!、provider_id:V(255)? | 不存验证码/正文秘密 |
+| `export_jobs` T | job_id:Id!、dataset:V(40)!、filters:Json!、fields:Json!、file_id:Id?、expires_at:Time! | 数据集/列/过滤白名单，执行/下载重验授权 |
+| `privacy_requests` T | subject_type:contact/visitor/site_identity!、subject_id:Id!、action:export/erase!、reason:V(500)!、decision:pending/approved/rejected!、requested_by:Id!、job_id:Id?、approved_by:Id? | 创建 pending 不生成执行作业；批准时同事务创建 Job，跨库/对象/缓存/导出协调，不改写金额事实 |
+| `demo_products` T | name:V(120)!、merchant_name:V(120)!、price_minor:Money!、currency:V(3)!、specification:V(120)!、description:Text(2000)!、purchase_notice:Text(2000)!、shipping_minor:Money=0、delivery_area_label:V(120)!、file_id:Id?、enabled:Bool=false | 本版每商品一固定规格，不增库存/SKU 系统；候选统一订单运费取所选商品运费最大值；所有信息是沙箱配置 |
+| `demo_delivery_profiles` T | receiver_label:V(80)!、phone_masked:V(32)!、fictional_address:V(255)!、enabled:Bool=true | 由审核后的沙箱种子配置提供；公开不接收自由输入的真实地址/手机号 |
+| `demo_orders` T | visitor_session_id:Id!、order_token_hash:V(255)!、subtotal_minor:Money!、shipping_minor:Money!、amount_minor:Money!、currency:V(3)!、merchant_snapshot:V(120)!、delivery_snapshot:Json!、purchase_notice_snapshot:Text(4000)!、status:SM13!、expires_at:Time! | amount=subtotal+shipping；delivery_snapshot 仅已配置虚构收件人/脱敏电话/虚构地址，不接收真实收货个人信息；order token 绑定 V 会话，丢失可由同 V 恢复 |
+| `demo_order_items` T | order_id:Id!、product_id:Id!、quantity:Int!、unit_price_minor:Money!、name_snapshot:V(120)!、specification_snapshot:V(120)! | quantity 1-99；价格/规格/购买须知不可因商品后改价变化；不跨商户币种混单 |
+| `demo_payment_events` T | order_id:Id!、event_id:Id!、outcome:success/failure!、occurred_at:Time! | tenant+event 唯一；只有受控模拟来源 |
+
+## 8. 数据生命周期与迁移
+
+保留期限依 DEC05：候选访客明细 30 天、消息/媒体 90 天、审计 180 天、匿名聚合 12 个月；不能当法定期限。隐私删除覆盖联系人、正文、媒体、缓存、导出和备份到期策略，保留必要不可识别的业务流水，不改写金额事实。
+
+优先归档/停用而不是随意 hard delete。迁移按身份/连接消息/营销/页面访客/账单资源分组，每组包含 up、兼容回滚方案和测试数据；父子外键、租户复合约束、unique null 语义和锁顺序必须用实际数据库验证。
+
+冻结前仍需 DOC03：选择物理类型、每表完整 DDL、约束/索引、加密和擦除策略、迁移演练。当前字典覆盖领域字段，不冒充已经执行或通过测试的数据库。
+
+补充现有实体字段：memberships.contact_phone_ciphertext:V(512)?（仅联系展示，不作已验证登录凭据）；egress_profiles.provider_label:V(80)!、country_code:V(2)?、note:V(500)?（来自批准出口元数据）。settings/platform_settings 只物化已激活版本，候选不改变它们；创建租户时初始化 namespace head/合法默认快照（秘密为空、服务禁用），不以不存在配置返回全权默认。
+
+## 9. 控件行为所需的数据补充（0.4）
+
+| 实体 / 作用域 | 字段 | 约束与生命周期 |
+| --- | --- | --- |
+| `captcha_challenges` G | preauth_hash:V(255)!、audience:tenant/platform!、answer_hmac:V(255)!、status:pending/consumed/expired/replaced!、expires_at:Time! | 无需已知账号/租户；六字符标准化答案使用服务密钥 HMAC，120 秒单次消费；refresh 失效旧 challenge；签发限流；不存明文答案/图像到日志 |
+| `contact_import_rows` T | import_id:Id!、row_number:Int!、normalized_contact_ref:V(64)!、phone_ciphertext:Text(512)!、variables:Json!、contact_id:Id?、disposition:valid/error/duplicate/conflict!、error_codes:Json!、selected:Bool=true | tenant+import+row_number 唯一；同号码不同变量必须明确行选择；确认后变量不可编辑，后续重导入新记录；含个人数据、保留与擦除同联系人 |
+| `content_presets` T | name:V(80)!、body:Text(4096)!、locale:V(16)!、variable_keys:Json!、media_file_id:Id?、enabled:Bool=true、archived_at:Time?、created_by:Id! | tenant+规范化 name 唯一；本地内容，不存/不声称 provider approved；已计划活动独立快照；改内容递增公共 version；媒体仍受 file_references 限制 |
+| `visitor_read_cursors` T | conversation_id:Id!、visitor_session_id:Id!、read_seq:Int=0 | tenant+conversation+session 唯一；只读到合法 seq，访客所有 tab 共用；不改成员视图 |
+| `keyword_hit_sequences` T | latest_committed_seq:Int=0 | tenant 唯一；创建 hit 时锁此行、增加序号、hit 同事务提交，使捕获基准不会遗漏之后才提交的较小 seq |
+| `keyword_view_baselines` T | membership_id:Id!、baseline_seq:Int=0 | tenant+member 唯一；仅显式“从现在起看新增”原子更新，GET/刷新/开关不变；减少权限后的查询仍过滤当前授权 |
+| `keyword_scan_runs` T | job_id:Id!、requested_by:Id!、mode:range/gap_fill!、from_at:Time!、to_at:Time!、rule_versions:Json!、started_at:Time?、finished_at:Time?、last_success_watermark:Time? | job 唯一；水印按相同规则范围/主体授权键保存，只成功完整扫描推进；失败不跳过待补消息 |
+| `page_previews` T | page_config_id:Id!、config_version:Int!、template_version_id:Id!、snapshot:Json!、snapshot_hash:V(64)!、token_hash:V(255)!、requested_by:Id!、device:mobile/desktop!、locale:V(16)!、expires_at:Time!、revoked_at:Time? | 10 分钟、不可变快照；只允许可公开内容，随机 token 是可分享只读能力，不绑定管理 Cookie；禁止真实 API 副作用；权限撤销/模板撤回时读取拒绝 |
+| `brand_asset_conversions` T | source_file_id:Id!、derived_file_id:Id?、job_id:Id!、source_format:V(8)!、output_format:png!、status:pending/running/succeeded/failed!、error_code:V(80)? | no-network 隔离转换，原 SVG/ICO 只隔离输入，不能当 ready 品牌资源；派生 PNG 扫描后才能引用；失败保留旧品牌 |
+
+现有字段增补（与表主体合并理解，不生成平行模型）：
+
+- contact_imports.mapping 的 custom/first_name/last_name/other 列映射及 duplicate resolution 一起参与 mapping_hash；parser_version 固定；raw 行值仅存 contact_import_rows，不因 variable 名猜写 contacts 身份字段。
+- campaigns.variable_bindings:Json!、source_import_id:Id?、content_preset_id:Id?、content_preset_version:Int?；替代 Create 的全局 variables，content/audience hash 覆盖绑定与来源行。campaign_recipients.variable_snapshot:Json!、source_row_id:Id?、rendered_hash:V(64)!；预检固定逐人结果，schedule 后不再从可变联系人记录渲染。message_content_snapshots 保存实际最终内容。
+- visitor_conversations.last_message_seq:Int=0；visitor_messages.seq:Int! 对 tenant+conversation 唯一，消息提交事务锁会话递增。未读为未擦除、对方发送且 seq 大于当前读取者游标的消息数；隐藏不是擦除也不是已读。read 的“已展示”校验依服务器给该主体签发的最大 delivered_seq（短时会话内状态），不信任任意客户端序号。
+- keyword_hits.hit_seq:Int! 对 tenant+hit_seq 唯一；keyword_scan_runs 的 last_success_watermark 不与普通 Job 创建时间混用。
+- files.purpose:V(32)!、derived_file_id:Id?；brand_asset 只允许固定输入格式/大小/尺寸，配置引用必须是派生文件而非源文件。平台品牌转换采用 G 对应 catalog_asset_conversion 记录，不通过伪造 tenant 使用 T 文件。
+- visit_events.network_prefix:V(64)?、referrer_origin:V(255)?、source_kind:external/same_origin/direct_or_unknown?、device_type:V(20)?、browser_family:V(40)?、current_path:V(512)?；字段仅 granted 且该数据类别启用时写入。UA 用成熟解析器变粗粒度值，不存完整指纹；IP 从可信网络层解析后丢主机位，仅 /24 或 /48；原 referrer URL 丢 path/query/userinfo。没有同意/撤回时清这些字段/派生画像，必要服务记录分离，绝不回填未同意时期数据。
+- visitor_sessions 中不新增整套分析画像副本；访客详情从其有权可读的最新合规 visit_events 推导，开始时间用 created_at，当前页用最新 page_view，缺数据为 null。不以“未知”替代真实零消息数。
+
+所有新 JSON 在 DOC04 转成有 additionalProperties:false 和大小约束的 schema。变量模板使用成熟模板解析器的受限占位符模式，无表达式执行；号码/IP/URL/图片都使用标准库，不用临时正则代替协议解析。

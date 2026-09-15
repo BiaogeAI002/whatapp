@@ -1,0 +1,67 @@
+# 文档冻结与实施任务清单
+
+版本：0.3.0-draft，2026-09-14。当前只做文档。产品任务全部 `planned`，不能因矛盾修订/纸面推演完成就勾选代码完成。
+
+> 执行阶段先用 `superpowers:writing-plans` 将已批准工作包转成包含实际测试代码、精确实现路径、预期失败/通过命令的小任务，再按 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 实施。本文是任务登记，不是已批准逐行代码计划。
+
+## 1. 本轮文档任务
+
+- [x] DOC00 建立文档中心、现状 README、功能/PRD/决策、AI 规则入口。
+- [x] DOC01 建立 WF/SM/数据/API/事件/验收/任务初稿。
+- [x] DOC02 完成追踪矩阵和结构自审，记录校验结果；这不代表产品或外部联调通过。
+- [x] DOC07 修正文档审查的 8 类断点，同步 API/数据/状态/权限/验收。
+- [x] DOC08 逐条推演 66 条需求并补齐 66 图业务字段/操作处理记录；条件能力仍受 DEC/DOC 门槛。
+- [x] DOC09 重跑八项修订断言、追踪/链接/版本及 66 条推演/66 图处理覆盖检查；实际结果见 WORK-LOG，产品测试仍 not_run。
+
+## 2. 开发前的冻结门槛
+
+| 编号 | 状态 | 交付与可验证完成条件 | 依赖 |
+| --- | --- | --- | --- |
+| DOC03 | planned | 按选定数据库生成完整字段/外键/索引/擦除与迁移规格；核对 unique null、锁和租户复合关联 | DEC01/DEC02/DEC03 |
+| DOC04 | planned | 将获批 API Markdown 转 OpenAPI 3.1，所有请求/响应/枚举/错误/示例具备 schema；跑 lint/ref/正负示例验证；补官方回调、公开订阅号码归属验证 | DEC04/DEC07/DEC08/DEC09/DEC11 相关项 |
+| DOC05 | planned | 每个工作包细化可执行 TDD 计划；实际测试/文件/命令/预计结果/提交范围，不能只写“实现接口” | 对应 PRD/WF/SM/数据/API 经批准 |
+| DOC06 | planned | 用户批准所选发布范围、文档版本、例外/延期项；对每个 T 登记 ready | DEC01-DEC12 中影响当前阶段的项 |
+
+这些不是空白占位：已有本轮逻辑稿，表内列明从评审稿到工程合同需要的实质工作。未完成 DOC04 的复杂 JSON/外部协议不能靠 AI 随意填充后实现。
+
+## 3. 产品工作包
+
+沿用旧总体方案 T01-T15，避免重复编号；旧文件只作路径/周期候选，新文档没有批准其 Python 选型。
+
+| 编号 | 状态 / 依赖 | 覆盖 | 拟改动边界（均尚不存在） | 验收出口 |
+| --- | --- | --- | --- | --- |
+| T01 | planned；DEC01/02/10、DOC06 | 工程与工具链 | 候选 `Service/`、`vue/`、`packages/`、`infra/`、测试/锁文件/CI；Java 路线需重新定结构 | 新环境启动/健康/三端构建；秘密/fake 生产禁用；未装工具不称通过 |
+| T02 | planned；T01、DEC03/11 | F01/F02/F03，F17/19/21 基础 | identity/tenancy/organizations/authorization；成员/角色/组织/登录页面、迁移 | AC01-03，跨租户 API/任务/事件/导出拒绝、会话吊销 |
+| T03 | planned；T02、DEC04 | F05，F04/19 连接部分 | connections、provider adapter、onboarding、连接管理页 | AC05，自有官方企业授权与撤销真实证明，能力不虚报 |
+| T04 | planned；T03 | F06、F10/20 基础 | conversations/messages/contacts/consent/files、Outbox/Inbox、聊天 UI | AC06、AC10.02、AC20.01；收发、回执、重复/未知结果 |
+| T05 | planned；T04、DEC09 | F08、F17 配额 | developer_api/keys/idempotency/usage；API 管理与沙箱 | AC08、AC17.02；100 并发/10 额度、secret 一次展示 |
+| T06 | planned；T04、DEC07 翻译 | F07/F09 | customer_service/quick_replies/translation/keywords、客服 UI | AC07/09；模拟访客合同先通过，真实公开双端由 T09 验收，不循环依赖 |
+| T07 | planned；T04/T05 | F10/F11 | imports/campaigns/message_templates/worker、导入/活动/报告页 | AC10/11；行错误/同意/退订/暂停/unknown/重启 |
+| T08 | planned；T02/T04、DEC08 模板范围 | F12/F13 | template registry/schema/review/install/publications、模板/配置/预览 | AC12/13；恶意包拒绝，版本固定，原子发布/回滚 |
+| T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
+| T10 | planned；T05/T07/T09、DEC05 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限 |
+| T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
+| T12 | planned；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/ops | AC18-20、AC21.01、AC01.03；SSRF、秘密、配置/文件生命周期 |
+| T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
+| T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
+| T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
+
+## 4. 详细任务必须具备的内容
+
+任务引用 F、WF、SM、表名、API、AC；写清 consumes/produces 数据合同、精确拟建/修改/测试路径、前置权限、并发/幂等和外部条件。每个步骤一个动作，先写失败测试并实际确认失败原因，再写最小代码、跑测试、审查、提交当前任务文件。
+
+例如 T04 不能一个提交实现全部消息平台，应拆为：签名回调持久化/去重、规范化入站、已授权发送意图、Outbox 派发、回执乱序/unknown 核对、私有媒体、消息 UI、真实上游联调；每个切分必须能独立验收。这里不提供尚未批准技术栈的伪完整代码。
+
+本轮增加的必测范围归原任务：T02 包含 P/M/S 独立身份及 MFA 初始化、restricted 会话；T04 包含 ensure_conversation、持久 SendIntent、早到回执/retry_wait、鉴权下载；T07 包含 ImportView/hash 和 validation.result_resource；T08 包含查询 slot/首发 CAS；T09/T10 包含 resume/tab/分析 Cookie 分离、事件上报与撤回传播；T13 包含固定规格、虚构配送、运费及须知快照。没有新开产品任务或跳过原依赖。
+
+T04 实施发送所必需的额度事务原语（bucket/reservation），T05 才增加面向开发者的 key/配额管理界面及计量合同；不能让 T04 等待依赖于自己的 T05。计费参数未批准时只运行明确隔离的测试配置，不启用真实发送。T02 同理包含最小邀请通知适配器，T12 是完整供应商配置 UI，不让登录开通等到所有系统设置完成。
+
+## 5. 状态和变更纪律
+
+`planned -> ready -> in_progress -> done`；遇依赖转 blocked 并写具体条件，条件解决回 ready/in_progress。只有审批过的范围和对应 AC 证据齐全才 done。用户批准文档不自动批准生产部署、外部发送或 Git 操作。
+
+工作包之间公共合同变化先更新 PRD/状态/模型/API/AC/traceability，评审影响再实施。不能同时改两个不相干模块逃避验收，也不能把别的任务输出加入本次提交。
+
+## 6. 本轮结束后
+
+先审阅 DEC01（项目交付边界）、DEC03（租户/代理）、功能/流程是否符合预期；随后选技术和首个子系统，完成其 DOC03-DOC06。现阶段不需要启动服务，不能把原始 README 的安装命令当作可用工程步骤。

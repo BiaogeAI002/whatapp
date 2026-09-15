@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "root": "/home/biaogeai002/desktop/worker-space/whatsapp",
+      "config": "agent-quality.json",
+      "configSha256": "6d29cd2b59d30211ffbd2c06640a04b367882e3f682524b919acb0e8ec5989bd"
+    }
+  ]
+}

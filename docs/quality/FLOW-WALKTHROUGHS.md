@@ -1,0 +1,145 @@
+# 逐条流程推演与矛盾修订记录
+
+控件补全修订：0.4.0-draft。旧66条F推演继续作业务骨架；第6节补充本轮实际控件演算及当前解释，旧“闭合”不表示跳过BC或完整schema/运行验证。
+
+版本：0.3.0-draft。日期：2026-09-14。性质：文档级桌面推演，非运行测试、非产品批准。范围：前次 8 类问题、12 条 WF、66 条 Fxx.yy；产品 AC 仍全部 not_run。
+
+## 1. 推演方法与完成界限
+
+对每条需求检查：谁能操作 -> 从哪个读取接口取得 ID/版本/依据 -> 提交何种命令 -> 哪张表持久化 -> 哪个状态迁移 -> 重复/并发/越权/失败如何反馈 -> 对应 AC。
+
+“闭合”表示本稿定义了该场景需要的前后关系，不表示所有 OpenAPI schema/物理 DDL/官方协议已验证。表中“条件”表示现有信息不足以承诺具体功能，其安全拒绝和开工门槛已明确，必须在 DEC/DOC 下补充后再实施。所有实现都仍需用户批准。
+
+示例统一使用平台管理员 P、租户 A/B、A 成员 M1/M2、key K1、访客 V1/V2、联系人 C1 等虚构代号；不是截图身份。
+
+## 2. 审查问题对应修订
+
+| 问题 | 原断点 | 本版修订 | 推演证据 |
+| --- | --- | --- | --- |
+| R01 | 消息用途/依据在异步后丢失 | messages 保存 purpose/initiator/basis/policy/recipient/content；每 attempt 重验当前策略 | F06.02、F11.02；重启后仍按营销同意而非默认 service 判断 |
+| R02 | P 只有名字，没有会话/权限来源 | 独立平台 membership/role/session/challenge；明确运维 bootstrap、P 登录、S grant | F01.01/.02、F03.03；零租户也能经批准 P 登录，M 不能换 P |
+| R03 | 短时签名 URL 与“B 拿 URL 仍拒绝”冲突 | download_tickets 绑定同主体会话，GET 网关代理字节且不 302 对象存储 | F10.03、F20.01；B/匿名/已登出 A 拒绝 |
+| R04 | 限流、回执先到和租约丢失迁移遗漏 | retry_wait、可关联先到回执、未匹配暂存、迟到证据单调合并 | F06.02；429 明确未接受才重试，unknown 永不自动重发 |
+| R05 | confirm/publish 要求值却无读取来源 | ImportView、Job.resource/result_resource、PublicationSlot 查询与初次 0 版本 | F10.01、F11.01、F13.02；只按返回值就能完成下一请求 |
+| R06 | 有 PV/UV/在线需求，无采集/跨 tab 身份合同 | visit-events、resume Cookie、visitor_tabs、独立 analytics Cookie、consent_version | F15.01、F16.01；页面/重试/跨日/撤回分别演算 |
+| R07 | 发信必须已有 conversation，但未定义创建 | POST conversations/ensure_conversation，私聊唯一键、外部 ID 可空 | F06.01、F11.01；合法新订阅者不必先 inbound，首条仍走模板/依据规则 |
+| R08 | 整图挂 F 隐藏字段遗漏 | 字段级处理表覆盖全部 66 图；订单补规格/运费/虚构配送/须知快照 | F22.01/.02；业务字段均有保留/简化/条件/排除结论 |
+
+## 3. 逐条推演
+
+路径为 `/api/v1` 下业务路径；完整输入/响应/权限见 API-CONTRACT，不在此复制第二份字段定义。每行 AC 与 F 同号；任务编号沿用 TASKS。
+
+### 身份、权限与工作台
+
+| 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
+| --- | --- | --- | --- | --- |
+| F01.01 | P 用 platform-auth/login -> MFA -> me；M 用 auth/login -> me -> logout | P 入 platform_sessions，M 入 auth_sessions；SM01.session active -> revoked，各自 Cookie/audience 独立 | 无任何租户也能初始化后 P 登录；M 请求平台租户创建拒绝；过期租户管理员仅 restricted 清单，非正常业务会话 | AC01.01；闭合，运行参数 DEC11 |
+| F01.02 | 未绑 MFA 管理员 login 得 enrollment challenge -> enrollments -> confirm -> 重新 login；password-resets -> confirm | auth_challenges.pending -> consumed，用户 MFA 引用激活；重置令牌单次消费，旧 tenant/platform/support 会话撤销 | 改密不能跳 MFA；tenant challenge 不能验证 P；超过 5 次或过期 locked/expired；challenge 没有业务权限 | AC01.02；闭合 |
+| F01.03 | UI 查询已配置身份渠道；选定 OAuth/短信后走该渠道规格 | 预定 identity_links/notification_logs；只有核实供应商并补合同后才启用 | 未配置隐藏或明确不可用，不模拟成功；callback/state、发码/核验合同未冻结，不开展真实接入 | AC01.03；条件 DEC07、DOC04 |
+| F02.01 | P POST tenants -> GET tenant -> POST domain -> verify Job；M GET domains | tenants/subscription/invitation 同事务；domain verified 后可用于发布 | 重复 code/host 冲突无部分开通；未验证域发布拒绝；创建 Job 与领域 ID 区分，P 元数据任务 G 表 | AC02.01；闭合 |
+| F02.02 | M 创建组织 -> 邀请成员 -> 用户接受邀请 -> GET members | organizations/memberships/member_invitations；invited -> active，role_ids 在消费事务内验证 | 自己作为后代父节点拒绝；跨租户 org/role 拒绝；已有全局 user 要求本人认证，不允许邀请覆盖密码 | AC02.02；闭合，组织业务 DEC03 |
+| F02.03 | M 禁用代理/成员或 P 更新租户期限 -> 后续命令与 worker 检查 | SM02 disabled/expired 使当前权限无效；资源只归档/停用不删历史 | 队列早已接受仍在派发前拒绝；已外发不可撤回；有权 restricted 管理员仍能查账/解除企业接入 | AC02.03；闭合 |
+| F03.01 | M GET roles/permissions/menus -> PATCH roles If-Match -> GET me | role_permissions/member_roles 更新并增加 authz_version，导航与服务器动作交集一致 | UI 隐藏后直接请求也拒绝；并发旧版本 409；不授予自己没有管理权的权限 | AC03.01；闭合 |
+| F03.02 | 为组织授权资源，成员角色与套餐分别计算 | resource_grants+entitlements+membership 状态产生允许/拒绝 | 角色允许但套餐禁用拒绝；父代理无明确 message.read 不能看子代理正文；统计/导出同范围 | AC03.02；闭合 |
+| F03.03 | P 申请范围 -> M GET 待办/approve -> P 换 S -> S 只读 -> revoke | support_access_requests/grants/sessions；实际平台身份保留审计，S 绑定 tenant | 申请者自批拒绝；S 写消息拒绝；grant/P 会话任一撤销即失效；S 无用户密码/管理员身份 | AC03.03；闭合 |
+| F04.01 | M GET dashboard 同 from/to/timezone -> 钻取对应资源 | 按统一授权和定义聚合；recent_conversations 与指标来自同范围 | A 看不到 B；数据源部分错误回 partial/errors，不将故障补成零；零分母 null | AC04.01；闭合 |
+| F04.02 | M GET products -> 选择支持业务入口 | capability 状态与有效连接决定可操作性；只作产品目录，不伪装其他渠道 | unverified/unsupported 入口不执行接入；过期权限下旧导航仍被服务器拒绝 | AC04.02；闭合，其他渠道 DEC12 |
+| F04.03 | 刷新/换时间/无结果/源失败 | 无结果、加载、部分失败与全失败分别显示 | 查询条件变化丢弃旧 cursor/旧响应；不存在固定假 KPI | AC04.03；闭合 |
+
+### 企业消息、客服、API 与联系人
+
+| 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
+| --- | --- | --- | --- | --- |
+| F05.01 | M provider-configs -> connections -> onboarding -> 官方回调 -> GET connection -> revoke | intent 绑定 connection；SM03 pending_authorization -> verifying -> active，撤销先 disabled 后 revoked | 错 state/已消费/过期回调拒绝；未完成撤销保持本地 disabled；消费者配对/恢复接口不存在 | AC05.01；内部闭合，真实授权条件 DEC04 |
+| F05.02 | M/K GET connections 过滤 -> M 分配/修改 note/归档 | connection_assignments 不改变企业所有权；归档保留消息/费用引用 | 越租户 ID 拒绝；有未终任务不归档；重分配后原成员新读写失权，非删除数据 | AC05.02；闭合 |
+| F05.03 | M POST check -> GET Job -> capability/events | SM03 active -> degraded -> active；Job.result 指向连接，错误码脱敏 | 接口暂不可用不当 revoked；返回 unverified 不当 supported；未经官方验证能力不编造 | AC05.03；内部闭合，能力 DEC04/12 |
+| F06.01 | C1 已合法入库但无对话，M POST conversations，再读取历史/本人 read cursor | tenant+connection+contact 唯一，201 新或 200 既存；external_chat_id=null 合法 | 两个并发请求只一线程；建空线程不打开服务窗口；B 联系人/连接拒绝；已读按成员 | AC06.01；闭合 |
+| F06.02 | GET reply-bases -> POST messages -> worker -> 回执 -> GET message | messages 保存 SendIntent；policy_checks 重验；queued -> submitting -> accepted/delivered/read | 重启仍按原 purpose+新资格检查；无依据 service 拒绝；限流 retry_wait；早到回执待匹配或推进；迟到 timeout 不回退；unknown 不自动重发 | AC06.02；闭合，外部匹配能力 DEC04 |
+| F06.03 | 用户尝试群组/历史全量/联系人外部资料 | 读取 capabilities 和对应受限实现；不将 null/空列表当已支持 | 内部私聊模型不偷偷承担群组；未核实功能返回理由并阻止执行，等待独立协议/模型 | AC06.03；条件 DEC12 |
+| F07.01 | V inquiries -> M list/detail -> claim -> reply -> transfer/resolve/close | visitor_conversations/messages，claim CAS；SM07 open -> assigned -> resolved/closed | 两人 claim 只一成功；V2 猜 V1 拒绝；closed 新消息建新对话关联旧记录，不复活；来自网站的回复不走 WhatsApp | AC07.01；闭合 |
+| F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | 话术文本只用于草稿，发送由正常消息服务处理 | 停用/越组织读取拒绝；插入不形成外发副作用；修改已插草稿需用户确认，不自动替换发送内容 | AC07.02；闭合 |
+| F07.03 | M translations {source_channel,message_id,target_locale} -> Job -> 结果 -> 人工确认 | translation_jobs 保存译文，原文不覆盖；用户发送时走正常接口 | 超时 failed 原文可用；翻译无权限消息拒绝；未配置正规供应商不启用，生成式自动客服不在范围 | AC07.03；内部闭合，供应商 DEC07 |
+| F08.01 | M create key -> 列表 -> rotate -> revoke | api_keys 只存 hash/prefix，secret 首次返回；key.active -> revoked/expired | 丢首次 secret 不能 GET 找回，幂等重放仅元数据；旧 key 按明示撤销时间失效；scope 越权拒绝 | AC08.01；闭合 |
+| F08.02 | K 业务请求/重放后 M GET api-requests/api-usage | 请求日志、计费和幂等分开；同意图不重复计量 | 真实请求次数可计每次 HTTP，费用按业务意图去重；探针排除，失败分类明示，日志不含 secret | AC08.02；闭合，费率 DEC09 |
+| F08.03 | M 查询契约/Demo -> api-tests 指定 scenario -> Job | 受控连接/场景/服务端白名单，仅在沙箱上下文运行 | arbitrary URL/recipient 拒绝；无真实环境不声称官方成功；SDK 生成等 DOC04 完成 | AC08.03；条件 DOC04、DEC04 |
+| F09.01 | M 新增 phrase/mode -> PATCH If-Match -> disable | keyword_rules 递增 rule_version，active 规则供事件消费者查询 | 词过长/未知模式拒绝；停用后不再新命中；删除是停用/归档，保留旧版本追溯 | AC09.01；闭合 |
+| F09.02 | 消息耐久后匹配 -> GET hits -> 授权读取正文 | rule+version+message 唯一命中；通知只带 ID | 重放 10 次仍一条命中；仅有规则权限不自动有正文权；旧规则词由版本记录追溯 | AC09.02；闭合 |
+| F09.03 | M POST keyword-scans 合法日期范围 -> Job -> results | 固定规则版本、授权历史范围和游标，异步补扫可恢复 | 超保留/越权拒绝或显式缩小范围；轮询不再触发扫描；重复作业不重复命中 | AC09.03；闭合，保留 DEC05 |
+| F10.01 | upload -> file.ready -> import Job -> GET ImportView -> confirm | ready 提供 file_hash/mapping_hash/ETag；确认 202 返回处理 Job，资源始终是同 import | 改映射使 hash/version 更新；旧确认 409；Job ETag 不可替代 Import；文件/解析错误有行结果不猜号码 | AC10.01；闭合 |
+| F10.02 | M 按已核验来源登记同意或 V 提交待核验订阅；之后 opt-out | consent_events 与 suppression 独立于 contacts upsert；最新资格执行时查询 | CSV 重导入不覆盖退订；V 只证明网站会话不证明号码；未核验不生成营销 grant | AC10.02；内部闭合，公开核验条件 DOC04 |
+| F10.03 | M exports -> Job -> export/file_id -> download ticket -> GET gateway | 身份绑定票据，网关读取文件并代理字节；导出列白名单/防公式注入 | B/匿名复制 URL 403；A 登出/撤权后 Range 拒绝；不 302 对象存储，已下载字节不可收回 | AC10.03；闭合 |
+
+### 活动、模板、发布与公开页面
+
+| 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
+| --- | --- | --- | --- | --- |
+| F11.01 | M 选审批模板/标签建 draft -> validate Job -> result_resource -> schedule | campaign_validations 返回 token/hash/expiry/campaign_version，authorized_by 固定；受众/内容快照 | 改配置后旧 token 拒绝；标签用字符串；首次受众 ensure_conversation 后统一发送，不另造旁路 | AC11.01；闭合，官方模板 DEC04 |
+| F11.02 | 到时 running -> pause/resume/cancel；期间客户 opt-out | 领取和派发前查询活动状态、当前 authorized_by 与资格；未派发停止 | already submitting 可能完成，UI 明示边界；unknown 不重发；重启不重复 accepted，权限撤销不换管理员 | AC11.02；闭合 |
+| F11.03 | GET report/recipients 与作业时间线 | 按 selected/eligible/suppressed/queued/retry_wait/accepted/delivered/read/failed/unknown/cancelled 分列 | completed 只代表处理完成，不虚报投递；回执迟到继续更新统计并可追溯明细 | AC11.03；闭合 |
+| F12.01 | P 目录 upload-intents -> uploads -> platform Job -> 版本 draft | catalog_assets 隔离全局素材，扫描/manifest/许可检查通过再生成版本 | 非法路径/压缩炸弹/未知布局拒绝；P 不扫描租户 files；没有可用半安装 | AC12.01；闭合，manifest schema DOC04 |
+| F12.02 | P submit/review -> approved；M install 固定 version | page_template_versions 不变内容 hash；template_installs 引用固定审核版本 | 上传者不自批；reviewing/withdrawn 拒绝安装；编辑 approved 必须新版本 | AC12.02；闭合 |
+| F12.03 | M GET preview -> 打开 PC/手机预览 | 预览使用受限暂时身份、固定版本/配置，不产生真实消息/付款 | 过期/越租户预览拒绝；操作只本地模拟，无法拿预览身份调用真实 M/K/P | AC12.03；闭合，预览 schema DOC04 |
+| F13.01 | M GET installs -> create/edit page-config If-Match -> preview | page_configs 按 schema 记录品牌/内容/语言/地区；install 必须属租户 | script/secret/越租户 install 拒绝；并发旧 ETag 409；非已审模板不发布 | AC13.01；闭合 |
+| F13.02 | GET domains/config/slot(version=0) -> publish -> GET slot -> disable/enable/rollback | 同事务配置版本+slot CAS；首发 version=1，后续递增；返回新 publication+slot | 并发首次只一成功；非当前 publication 不能 enable；旧 template withdrawn 阻止恢复；回滚新记录 | AC13.02；闭合 |
+| F13.03 | M share -> 客户扫码公开 url -> GET PublicPage | Host+slug 映射当前 slot 指针，分享只打开商家内容 | 域名未验证/发布停用 410；旧链接不绕过当前状态；没有账号配对用途 | AC13.03；闭合 |
+| F14.01 | 客户浏览已发布帮助/服务/信息流/画廊 | 从公开安全 DTO 呈现真实商家、固定布局和授权素材 | 不要求消费者关联设备解锁内容；仿冒安全内容审核拒绝；缺素材显示真实失败态 | AC14.01；闭合，素材批准 DEC08/10 |
+| F14.02 | 客户切语言/五视口/隐私选择 -> V 咨询 | resume 恢复同 session，各 tab 独立 V；拒绝统计仍可咨询/查看条款 | 字体/表格/弹窗无遮挡；撤回仍可客服；无同意不出现跨天 analytics Cookie | AC14.02；闭合 |
+| F14.03 | 选择是否启用本站身份/点赞/评论 | 条件 site_identities/reactions/comments，必须独立身份/审核规格 | 尚无批准认证/审核 schema，不开放写入；不得拿 WhatsApp 消费者配对当本站身份 | AC14.03；条件 DEC08、DOC04 |
+
+### 统计、用量、配置、运行与沙箱
+
+| 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
+| --- | --- | --- | --- | --- |
+| F15.01 | 同意后的同身份 tab A 加载 2 页，tab B 加载 1 页；次日加载 1 页 | 前日 PV=3/UV=1，两日 PV=4/UV=1；page_view 重试沿用 ID，日访客集合支持 DISTINCT | 重传不加 PV、心跳不计 PV、撤回旧 consent_version 拒绝；超保留 UV 标不可计算 | AC15.01；闭合，保留参数 DEC05 |
+| F15.02 | 主动咨询/核验订阅/人工 qualified -> analytics -> export/erase | lead_events 与 visit_events 分开，来源可解释；敏感明细授权读取 | 企业接入不算客户；未同意咨询可作必要服务记录但不拼画像；擦除不篡改财务/安全事实 | AC15.02；闭合，法规 DEC05 |
+| F15.03 | M 选择透视维度/指标和任务时间线 | 固定维度白名单，有界矩阵/异步导出，从真实作业/事件生成 | 未知维度/过大矩阵拒绝；保留窗外不可计算明确标识，不造图；具体维度 schema DOC04 | AC15.03；内部闭合，schema 门槛 |
+| F16.01 | V1 两 tab 同 resume；仅 tab A 心跳；全部静默后重新 resume | 任一有效 tab 60 秒内心跳 session 在线=1；全部过期 offline；有效 resume 重连 | 不把 tab 数当 UV；无 Cookie/协调支持时保守分 session，显示限制，不 fingerprint 合并 | AC16.01；闭合 |
+| F16.02 | M 看 visitor 详情，浏览器无网络/电池信息 | 必要客服与可选画像分开；国家粗粒度/UA 基础字段按同意策略 | 未采集为 null，不伪造；client 不可指定权威 IP；点击等只聚合统计 | AC16.02；闭合 |
+| F16.03 | M 发邀请，V 自主接受/拒绝；M terminate session | service_invitations 与 session/tab/ticket 同域授权；terminate 所有旧凭据失效 | 另一 tab/resume 继续请求拒绝；新咨询另建 session，不能远控其他网站/设备 | AC16.03；闭合 |
+| F17.01 | P 定义套餐 -> 租户订阅 -> 降级/续期 | plans 版本和订阅周期固定，当前权益交集决定新动作 | 降级不删超额历史；过期管理员只 restricted；不让套餐变更无声更新旧价格 | AC17.01；内部闭合，计费 DEC09 |
+| F17.02 | 剩余额度 10，同时 100 个不同发送意图预留 | quota bucket 原子事务最多 10 reserved；同意图重放不重复预留；accepted 按计量事实 consumed | unknown -> reconciliation_required，不超时直接释放；暂停未发可 released；不能负数/超额 | AC17.02；闭合，需真实并发测试 |
+| F17.03 | 写用量 -> 生成账单 -> 改价 -> 重放事件 | event 唯一、价格版本固定、币种分开，调整另写带引用记录 | 不覆盖历史金额；供应商实账与平台估算分开；无钱包/佣金/真实收款 | AC17.03；内部闭合，费率 DEC09 |
+| F18.01 | 有权 M 从批准 endpoint 清单建 profile/启停 | egress_profiles 引用固定配置，仅受控网络用途 | arbitrary URL/用户扩大目标拒绝；未批准供应商不启用；不是规避限制策略 | AC18.01；条件 DEC07 |
+| F18.02 | M check {approved_target_id} -> Job -> 结果 | egress_checks 保存固定健康目标/耗时/错误，无凭据回显 | 私网/loopback/metadata/危险重定向默认拒绝；批准服务只精确例外 | AC18.02；条件 DEC07，内部拒绝闭合 |
+| F18.03 | M GET egress-usage 按 profile/日期 | 使用、成功/失败按租户出口聚合，可钻取 | 非本租户不可见；不称代理分佣；无可用出口显示不可用而不造成功 | AC18.03；条件 DEC07 |
+| F19.01 | M 编辑 branding，P 验证域名，上传 Logo -> 候选激活 | 品牌/域名/文件引用分模块关联；前台取安全公开快照 | 未审素材/未验证域名拒绝发布；长中英文走五视口；恢复默认也新候选 | AC19.01；闭合 |
+| F19.02 | M/P 提交 secret_input 后查询配置/测试 Job | 分别 T/G secret 引用，GET 仅 configured/masked | 未配置 provider 明确不可用；日志/错误/导出无 secret，平台不借 null tenant 读业务 | AC19.02；内部闭合，供应商 DEC07 |
+| F19.03 | GET head -> PUT key 得 candidate/base -> validate -> GET revision -> activate If-Match | configuration head/revisions，passed 且 base 一致才原子激活 | 另一人抢先激活 409；失败不改现用；rollback 新候选重测秘密，不能直返旧无效 secret | AC19.03；闭合 |
+| F20.01 | upload intent -> complete -> Job/file.ready -> ticket/gateway | 上传隔离扫描；下载绑定同主体/会话且范围校验，公开资产审核后另发布 | MIME/感染/未 ready 拒绝；B/S 越范围拒绝；P 目录用 G namespace，不读取租户 files | AC20.01；闭合 |
+| F20.02 | 用户删被引用文件或发 privacy request -> 审批 -> 作业 | 普通删 RESOURCE_IN_USE；批准擦除协调引用/缓存/导出/备份到期 | 不删其他租户、不删必要不可识别金额；已发字节不承诺收回；擦除记录可审计 | AC20.02；内部闭合，保留 DEC05 |
+| F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
+| F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | tenant 审计与未识别/平台拒绝分 T/G，日志脱敏，范围只读 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | AC21.01；闭合 |
+| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | 持久 generation、initiator_type/id、expected_resource_version，T/G Job 独立 | stale worker 不再新发，但已有可信结果仍合并；unknown 发送不通用 retry；权限撤销拒绝 | AC21.02；闭合 |
+| F21.03 | 在独立环境恢复库/对象 -> 对账 -> 启用任务 | 行数/媒体 hash/权限/额度/Outbox 核对；未知外发先查证 | 不从备份恢复他人账号凭据；不盲目重放发送；RPO/RTO 需实际演练，当前没有环境 | AC21.03；运行验证条件 DEC05/DOC03 |
+| F22.01 | 商店展示商户/固定规格/须知，选择单价 250 数量 2 | 快照商品名/规格/介绍，subtotal=500；不扩展 SKU/库存/真实物流 | 改价版本不一致 409 重确认；负/超限数量拒绝；截图品牌/个人数据不用作种子 | AC22.01；沙箱候选闭合，DEC06 |
+| F22.02 | GET 虚构配送 profiles -> POST order，运费 80 -> 结果页/换 token | shipping=80、amount=580，delivery/notice/merchant 固定快照；同 V token 可轮换 | 不接真实地址/客户端金额；新 token 不延长订单时间；另一 V 无法换，production 无模拟付款 | AC22.02；沙箱候选闭合，DEC06 |
+| F22.03 | pending -> pay 模拟 -> paid/failed，或 cancel/expire | SM13 终态不复活，可信模拟 event 去重 | 重复 success 幂等；cancelled 后 success 冲突；无真实支付/履约行为，页面明确模拟 | AC22.03；沙箱候选闭合，DEC06 |
+
+## 4. 依然不能视为完成的事项
+
+真实供应商版本/能力/授权回调、公开订阅电话号码归属验证、短信/OAuth/翻译合同、条件互动身份/审核、具体 schema/DDL、真实并发与浏览器测试、容量/法律保留和生产恢复全部仍需对应 DEC/DOC/AC。推演已将条件明确暴露，没有把它们写成 pass。
+
+本轮只修正设计文档和证据映射。无产品代码、无真实消息发送、无依赖安装或 Git 提交。结构检查和修订回归检查的实际结果记录在 WORK-LOG，不能取代这里列出的运行验收。
+
+## 5. 推演发现的附带修正
+
+为使八类修订真正前后衔接，同步明确了：平台全局 Job/Outbox；MFA enrollment 与 login challenge；支持 S 的受限 ticket/退出例外；失效租户 restricted 管理通道；首次对话外部 ID 可空；Job 与资源版本区分；候选配置 head/revision CAS；平台上传 hash 未完成前可空；客服 closed 后新对话/本人视图隐藏；旧关键词规则版本；公告组织范围；隐私请求先批准后创建作业；带 If-Match 的每个资源必须可读取 version。
+
+这些都是文档设计修正，未把任何 DEC 标 approved。后续审阅仍可发现未覆盖场景，本记录不作“所有业务已证明正确”的保证。
+
+## 6. 原图控件缺口补全后的演算
+
+| 场景 | 具体输入/操作 | 演算结果（纸面） | BC / AC |
+| --- | --- | --- | --- |
+| 姓名变量逐人渲染 | 同意联系人C1的first_name=Alice，C2=Bob，C3为空；binding=recipient.first_name | 两个预览分别Alice/Bob；C3缺值阻止schedule；设置明确fallback后C3显示fallback。修改C2后旧计划仍快照，不会误发C1名字 | BC031/BC033/BC034；AC10.01/AC11.01 |
+| 重复号码但变量不同 | 第1行C1=Alice，第4行同号码=Alicia | conflict预览不确认；明确选keep_row_id后新mapping_hash/版本，旧confirm409；不是静默最后一行覆盖 | BC032；AC10.01 |
+| 另存/选择内容模板 | 保存P1本地预设v1，再编辑v2，旧活动仍引用v1内容 | provider_approved=false；选择只复制草稿；未有approved消息模板不能发送；预设归档不改旧活动 | BC035-BC037；AC11.01 |
+| 网站独立未读 | 两条visitor消息seq1/2，M1展示后read2；同时seq3入库 | M1未读1，M2未读3；隐藏历史不修改任何读游标；访客未读只数member消息 | BC020/BC021；AC07.01 |
+| 仅看新增 | M1基准10，补扫旧消息生成hit11；刷新/切开关；M2基准0 | M1新增1，M2包含历史；GET不变基准；显式reset捕获11才归零，之后12仍新增 | BC041-BC045；AC09.02/.03 |
+| 服务地区说明 | config listed=[CN]，访客地区US或未知 | 页面/客服均可访问，地区仅显示商家声明；all+非空列表422；不会无意地理封锁 | BC050；AC13.01 |
+| 我的配置预览 | 品牌从A改B但未保存；点击预览后取消，再保存v3预览 | 取消零写，保存后返回config_version=3/品牌B；不是市场默认A。分享手机无管理Cookie可读公开快照，不能发送，过期410 | BC051-BC053；AC12.03/AC13.01 |
+| 图形验证码 | 取challenge X，刷新得Y，再交X；Y提交两次 | X replaced拒绝；Y一次消费，另一次409；凭据失败后换新图，密码/MFA仍需正常校验 | BC010-BC012；AC01.01 |
+| SVG/ICO转换 | 合法图标与含外部URL的SVG分别上传；转换服务故障 | 合法派生PNG才可配置；危险SVG拒绝；服务故障保持原品牌，不原样下发SVG | BC060-BC063；AC19.01 |
+| 网段与来源 | ingress为203.0.113.7；referrer为https://user:pass@example.test/path?q=secret#x | 仅存203.0.113.0/24、https://example.test；不存主机IP/secret，不请求URL；查询该网段需专用权，撤回清画像 | BC070/BC071；AC15.02 |
+
+本轮不重跑前次全部图片读取，采用刚完成的66图独立复查所列证据与当前契约核对；上述演算是文档自审，不是浏览器/API测试。BC095/096的原危险行为及未批准条件能力仍不可执行，不能把禁用负向验收等同完整功能实现。
