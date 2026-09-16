@@ -1,0 +1,85 @@
+"""统一异常出口：AppError + 各类异常的封套响应。错误码语义先行锁定，业务按语义使用。"""
+
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.contracts.schemas import ErrorEnvelope
+from app.core.request_id import get_request_id
+
+logger = logging.getLogger(__name__)
+
+VALIDATION_ERROR = "validation_error"
+NOT_FOUND = "not_found"
+CONFLICT = "conflict"
+FORBIDDEN = "forbidden"
+UNAUTHENTICATED = "unauthenticated"
+RATE_LIMITED = "rate_limited"
+INTERNAL = "internal"
+
+_STATUS_CODE_MAP = {
+    400: "bad_request",
+    401: UNAUTHENTICATED,
+    403: FORBIDDEN,
+    404: NOT_FOUND,
+    405: "method_not_allowed",
+    409: CONFLICT,
+    422: VALIDATION_ERROR,
+    429: RATE_LIMITED,
+}
+
+STATUS_CODE_MAP = _STATUS_CODE_MAP  # 测试与契约文档引用用公开别名
+
+
+class AppError(Exception):
+    """业务错误：code 为锁定机器码，message 用户可读（不含 secret）。"""
+
+    def __init__(self, code: str, message: str, status_code: int = 400, details=None):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        self.details = details
+
+
+def _envelope(
+    request: Request, status_code: int, code: str, message: str, details=None
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content=ErrorEnvelope(
+            code=code, message=message, details=details, request_id=get_request_id()
+        ).model_dump(),
+    )
+
+
+def install_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(AppError, _app_error_handler)
+    app.add_exception_handler(RequestValidationError, _validation_handler)
+    app.add_exception_handler(StarletteHTTPException, _http_handler)
+    app.add_exception_handler(Exception, _unhandled_handler)
+
+
+async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    return _envelope(request, exc.status_code, exc.code, exc.message, exc.details)
+
+
+async def _validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # 请求参数校验失败；details 携带字段级错误，不回显账户存在性等敏感信息
+    return _envelope(request, 422, VALIDATION_ERROR, "请求参数校验失败", details=exc.errors())
+
+
+async def _http_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    code = _STATUS_CODE_MAP.get(
+        exc.status_code, INTERNAL if exc.status_code >= 500 else VALIDATION_ERROR
+    )
+    message = str(exc.detail) if isinstance(exc.detail, str) else "请求处理失败"
+    return _envelope(request, exc.status_code, code, message)
+
+
+async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("unhandled exception", exc_info=exc)
+    return _envelope(request, 500, INTERNAL, "内部错误")
