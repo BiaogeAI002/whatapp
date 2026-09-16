@@ -1,0 +1,32 @@
+"""契约锁定：运行时 OpenAPI 必须等于锁定工件，漂移即红灯，防止后端改契约而客户端未更新。"""
+
+import json
+from pathlib import Path
+
+from app.core.config import Settings
+from app.main import create_app
+
+LOCK_PATH = Path(__file__).resolve().parents[1] / "contracts" / "openapi.lock.json"
+
+
+def test_lock_file_exists():
+    assert LOCK_PATH.exists()
+
+
+def test_openapi_matches_lock():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    app = create_app(Settings(app_env="test"))
+    # 导出脚本使用 sort_keys=True；比较前规范化，避免字典级别顺序噪声
+    current = app.openapi()
+    assert current == schema, (
+        "openapi 与锁定工件不一致：先运行 scripts/export_openapi.py 再提交双端变更"
+    )
+
+
+def test_lock_contains_contract_surfaces():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    paths = schema["paths"]
+    assert "/health" in paths and "/version" in paths
+    assert "ErrorEnvelope" in schema["components"]["schemas"]
+    assert "VersionInfo" in schema["components"]["schemas"]
+    assert "HealthStatus" in schema["components"]["schemas"]
