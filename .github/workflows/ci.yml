@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wa_skeleton
+        ports:
+          - "3306:3306"
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: install and test
+        working-directory: Service
+        env:
+          APP_ENV: test
+          DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton
+        run: |
+          uv sync --locked
+          uv run ruff check app tests scripts
+          uv run mypy app
+          uv run pytest
+      - name: migrations on real mysql
+        working-directory: Service
+        env:
+          DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton
+        run: uv run alembic upgrade head
+      - name: boot and health smoke
+        working-directory: Service
+        run: |
+          uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8100 &
+          PID=$!
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8100/health && break
+            sleep 1
+          done
+          test "$(curl -fsS http://127.0.0.1:8100/version | grep -c api_version)" -ge 1
+          kill $PID
+
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: generate api client from locked contract
+        run: pnpm --filter @wa/api-client run generate
+      - name: verify generation is clean
+        run: git diff --exit-code packages/api-client/src/generated
+      - run: pnpm -r run lint
+      - run: pnpm -r run typecheck
+      - run: pnpm -r test
+      - run: pnpm -r build
