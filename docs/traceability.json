@@ -1,9 +1,9 @@
 {
   "version": "0.3.0-draft",
   "date": "2026-09-14",
-  "approval_status": "pending",
-  "product_implementation_status": "not_started",
-  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support.",
+  "approval_status": "partial",
+  "product_implementation_status": "t01_skeleton_done",
+  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01 skeleton implemented on approved FastAPI/MySQL route (2026-09-15); business features remain not_started.",
   "documents": {
     "evidence": "superpowers/specs/2026-09-13-whatsapp-source-audit.md",
     "inventory": "product/FEATURE-INVENTORY.md",

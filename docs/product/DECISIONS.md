@@ -1,6 +1,6 @@
 # 决策与假设登记
 
-版本：0.3.0-draft。日期：2026-09-14。所有 DEC 的批准状态均为 `pending`。本次用户批准的是“修正文档并推演”，不是批准技术栈、产品范围或生产执行。
+版本：0.3.0-draft。日期：2026-09-14。DEC02 与 DEC10（仓库部分）已批准（见文末批准记录）；其余 DEC 仍 pending。本次批准不解除品牌/素材许可（DEC10 其余部分）及其他 DEC 的评审要求。
 
 ## 组织方式比较
 
@@ -40,3 +40,10 @@
 批准须记录：DEC 编号、选择、批准人、时间、理由、影响的 F/WF/SM/API/AC/T、对应文档版本。没有明确的用户确认不能由 AI 把 `pending` 改为 `approved`。
 
 状态为 `pending -> approved -> superseded` 或 `pending -> rejected`。改变已批准范围须新建版本并进行影响分析；不覆盖历史事实。阻挡某功能不影响继续完善无依赖的文档，但不能假装该功能已具备可实施条件。
+
+## 已批准记录
+
+| DEC | 选择 | 批准人 | 时间 | 理由 | 影响 | 文档版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| DEC02 | FastAPI + Vue/NaiveUI + MySQL 8；Java/Arco 为替代，不双后端并行 | 用户 | 2026-09-15 | 按 S1 资料（README.md）统一工程方向，T01 骨架按该路线实施 | T01 及后续全部技术实现相关 F/WF/SM/API/AC/T | 0.3.0-draft（骨架规格见 docs/superpowers/specs/2026-09-15-t01-skeleton-design.md） |
+| DEC10（仓库部分） | 独立产品仓库 github.com/BiaogeAI002/whatapp | 用户 | 2026-09-15 | 仓库已初始化并推送（初始提交 cd44bed，骨架提交序列见 git log） | T01 | 0.3.0-draft |

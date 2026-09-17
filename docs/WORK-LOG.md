@@ -78,3 +78,10 @@
 所有产品决策 pending、任务 planned、验收 not_run。API 是 Markdown 设计契约，不是已验证 OpenAPI；完整 schema/外部协议/公开订阅号码归属验证属于 DOC04。物理 DDL/迁移属于 DOC03；具体实现测试代码属于 DOC05。不能因文档初稿存在就认为已达到开发冻结门槛。
 
 先由用户确认产品范围、租户/代理边界与技术方案，再批准相应子系统契约和可执行计划。危险原图流程明确排除，不设计实现。
+
+## 2026-09-16 T01 骨架实施验收
+
+- 交付：Service/（FastAPI 后端 + 全局契约层）、vue/{admin,daili,moban/vuedemo} 三端、packages/{ui,features,api-client}、infra/compose.yml、Makefile、.github/workflows/ci.yml。
+- 验证：本地 `make check`（uv sync --locked + pytest 28 passed/96.77% + ruff + mypy、pnpm 三端 lint/typecheck/test/build）与 alembic upgrade head（真实 MySQL 8.4）全链路通过；GitHub Actions backend/frontend 两个 job 第二次运行全绿——Status Success，总时长 1m 14s，仅剩 2 条非阻塞警告：Node.js 20 弃用提示（checkout@v4/setup-node@v4/pnpm/action-setup@v4/setup-uv@v5，见 https://github.com/BiaogeAI002/whatapp/actions）。首次运行失败两处已根因修复：① pnpm 版本双来源冲突（action 显式 version:10 与根 packageManager pnpm@10.29.2 冲突报 ERR_PNPM_BAD_PM_VERSION），改为 packageManager 单源；② CI "install and test" 步骤注入的 DATABASE_URL 经 pydantic-settings 泄漏进测试进程，使 test_production_without_database_url_raises 在 CI 失败（本地无该环境变量未暴露），已移除步骤 env 并显式传参加固测试（本地以带/不带该环境变量双重跑 28 passed 证明）。
+- 未验证：真实 provider 能力（DEC04 未批）、任何业务 API（骨架未实现）、生产部署。
+- 未决 DEC：DEC01/03/04/05/06/07/08/09/11/12/13 仍 pending；DEC10 品牌/素材许可部分仍 pending。
