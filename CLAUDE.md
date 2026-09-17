@@ -2,13 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## 当前阶段：文档与需求阶段，无产品源码
+## 当前阶段：T01 工程骨架已落地（CI 全绿），业务功能未实现
 
-本目录是 WhatsApp 管理平台的规格与需求工作区，产品实现状态为 `not_started`，没有任何产品代码、构建或可运行部署。
+本目录是 WhatsApp 管理平台的规格与需求工作区，同时是已获批的产品仓库（`github.com/BiaogeAI002/whatapp`，DEC10 仓库部分）。追踪状态：`approval_status=partial`，`product_implementation_status=t01_skeleton_done`（业务功能仍未实现，无任何业务 API）。
 
-- 根 `README.md` / `README.en.md` 描述参考产品（`evolution/`：FastAPI 后端 + Vue3 管理端/代理端/H5 模板），**仅作事实证据**；本目录不存在 `evolution/`、`Service/`、`vue/`，README 中的部署命令（`pip install`、`pnpm dev` 等）**不可执行**。
+- 骨架交付（2026-09-16 验收，证据见 `docs/WORK-LOG.md`）：`Service/`（FastAPI 后端 + 全局契约层 + Alembic 迁移）、`vue/{admin,daili,moban/vuedemo}` 三端（Vue3 + NaiveUI 外壳）、`packages/{ui,features,api-client}` 共享包、`infra/compose.yml`（MySQL 8.4）、`Makefile`、`.github/workflows/ci.yml`。开发/验证命令见下方"工程命令"节。
+- 根 `README.md` / `README.en.md` 描述参考产品（`evolution/`：FastAPI 后端 + Vue3 管理端/代理端/H5 模板），**仅作事实证据**；其中部署命令（`pip install`、`pnpm dev` 等）与本仓库实际命令无关。上游提供商（WAHA / Evolution / Baileys）能力仍属 DEC04/DEC12 未核实项，不得当作已具备。
 - `展示/` 是事实基线：两份原始资料（S1：后台/代理商截图，S2：admin/uinapp前端截图）共 66 张图片。截图行为不等于已实现功能，菜单/空图表/加载态不是功能证据。
-- 产品规格维护在 `docs/`，当前版本 `0.3.0-draft`；所有 DEC（待确认决策）状态为 `pending`，任何选型在用户批准前都是候选。
+- 产品规格维护在 `docs/`，当前版本 `0.3.0-draft`；DEC02（FastAPI + Vue/NaiveUI + MySQL 8 路线）与 DEC10（仓库部分）已批准（见 `docs/product/DECISIONS.md` 文末批准记录）；其余 DEC 仍 `pending`，未批准选型只是候选。
 
 ## 硬性工作边界
 
@@ -18,9 +19,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 2. **不得设计盗号、仿冒安全验证、欺骗性设备关联、凭据克隆、未经授权恢复、号码枚举、平台风控规避**的操作链、数据表或接口——这不是可选 feature flag。
 3. **禁止猜测**：资料历史关系、账户所有权、上游平台能力、支付/费用规则；`draft` 设计假设不得写成工程事实；不存在的文件引用必须标注“拟建”。
 4. **禁止**访问截图里的 IP/域名、连接个人账号、向真实联系人发消息、执行旧安装命令、生产部署。
-5. **Git 边界**：本目录解析到外部父仓库；独立产品仓库获批前，不 stage/commit/初始化/改写 Git 元数据。获批后也只 `git add` 明确文件，先核对暂存区。
+5. **Git 边界**：本目录已是获批产品仓库（DEC10 仓库部分，远程 `github.com/BiaogeAI002/whatapp`）；仍只 `git add` 明确文件、先核对暂存区再提交，不 commit 用户未提交的改动，不 force push 覆盖历史。主检区与工作树并存时按 `superpowers:using-git-worktrees` 纪律，主线同步前先保全用户未提交改动（路径限定 stash + 备份，勿裸 `git stash`）。
 6. **验证诚实**：未经实际执行并检查结果，不得声称任何测试、构建、联调或部署通过；执行后列出真实结果与未运行项。
 7. 保留原始资产与用户改动，不 revert；用最小化编辑，不得为方便清理父仓库或权限保护目录。
+
+## 工程命令（T01 骨架）
+
+- 环境：`make up` 启动开发用 MySQL 8.4（`infra/compose.yml`，root/root，库 `wa_skeleton`）；`make down` 停止。
+- 后端 `Service/`：`uv sync --locked` 装依赖；`uv run pytest` 全量测试（覆盖门槛：行/分支合计 ≥80%，单文件快速验证加 `--no-cov`）；`uv run ruff check app tests scripts`；`uv run mypy app`；`uv run alembic upgrade head`（需 `DATABASE_URL` 指向真实 MySQL，开发环境可跳过）；`make dev-backend` 起服务（127.0.0.1:8100）。
+- 契约：`make export-contract` 重导出锁定工件 `Service/contracts/openapi.lock.json`；`pnpm --filter @wa/api-client run generate` 从锁工件生成 TS 类型，生成后必须 `git diff --exit-code packages/api-client/src/generated` 无漂移。
+- 前端（pnpm 10.29.2 workspace，根 `pnpm install --frozen-lockfile`）：`pnpm --filter @wa/admin dev`（5173）/ `@wa/daili`（5174）/ `@wa/vuedemo`（5175）；`pnpm -r run lint` / `typecheck` / `test` / `build`。
+- 本地全绿判定：`make check`（对齐 CI 的 backend+frontend 校验集）。CI 见 `.github/workflows/ci.yml`（backend job 含真实 mysql 服务与启动 smoke）。
+- CI 教训（已写入 workflow 注释）：测试步骤不注入业务 env（会经 pydantic-settings 泄漏进测试进程破坏用例隔离）；pnpm 版本只由根 `packageManager` 单源驱动；smoke 轮询用 `|| sleep` 固定等待节奏并在循环耗尽后由独立断言判失败。
 
 ## 文档体系（docs/）
 
@@ -65,4 +75,4 @@ node --test --experimental-test-isolation=none --experimental-test-coverage \
 
 ## 参考产品基线（README 所述，仅供评审参照）
 
-README 描述的候选形态：FastAPI + SQLAlchemy + Uvicorn + Playwright 后端（默认端口 8100），Vue 3 + TypeScript + Vite + NaiveUI + UnoCSS + Pinia 的管理端与代理端，H5 演示模板；上游提供商支持 WAHA / Evolution / Baileys；功能基线 22 个功能组、66 条细分需求。这些是历史候选与事实证据，未经批准不得当作已定架构或部署指令。
+README 描述的历史候选形态：FastAPI + SQLAlchemy + Uvicorn + Playwright 后端（默认端口 8100），Vue 3 + TypeScript + Vite + NaiveUI + UnoCSS + Pinia 的管理端与代理端，H5 演示模板；上游提供商支持 WAHA / Evolution / Baileys；功能基线 22 个功能组、66 条细分需求。技术路线（FastAPI + Vue/NaiveUI + MySQL 8）已经 DEC02（2026-09-15）批准并按骨架落地；README 其余描述（含上游提供商、部署命令）仍是历史候选证据，未获批准前不作实施依据。
