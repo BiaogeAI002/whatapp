@@ -1,6 +1,6 @@
 # Project Agent Rules
 
-This workspace is in a documentation and requirements phase. There is no product implementation yet.
+The T01 engineering skeleton is implemented and accepted (2026-09-16, evidence in `docs/WORK-LOG.md`); business features are not implemented and remain gated on user-approved scope, decisions, contracts, and task plans.
 
 ## Read First
 
@@ -17,7 +17,7 @@ This workspace is in a documentation and requirements phase. There is no product
 - Do not build account theft, impersonated security verification, deceptive device linking, credential cloning, unauthorized restoration, number enumeration, or platform-control evasion.
 - Keep source observations separate from proposed requirements and designs. Never invent unseen screenshot behavior or claim to recover absent source code.
 - Preserve original assets and unrelated user changes. Use `apply_patch` for manual edits. Prefer available MCP discovery tools; use `rg` when those tools are unavailable.
-- This directory currently resolves to a parent Git repository outside the product boundary. Do not stage, commit, initialize, delete, or rewrite Git metadata without an approved product repository location.
+- This directory is the approved product repository (DEC10 repository part, remote `github.com/BiaogeAI002/whatapp`). Stage only explicitly named files and review the staged set before committing; never commit the user's uncommitted changes; no force-push over history. When a worktree coexists with the main checkout, follow `superpowers:using-git-worktrees` discipline: preserve user changes with a path-scoped stash plus backup before syncing main — never a bare `git stash`.
 - After implementation is authorized: use small TDD tasks, test public functions and failures, mock external services, enforce separate 80% line/branch coverage gates, and test tenant isolation in API, jobs, exports, media, and realtime events.
 - Never report a product test, provider integration, build, or deployment as passing without executing and inspecting its actual result.
 - Update documentation and traceability with behavior changes. Mark tasks complete only when acceptance evidence exists.
