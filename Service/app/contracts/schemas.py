@@ -27,9 +27,13 @@ class Page(BaseModel, Generic[T]):
     page_size: int
 
 
+# API 版本单一来源：main.py 的 OpenAPI info.version 与 /version 响应的 api_version 都取这里
+API_VERSION = "0.3.0"
+
+
 class VersionInfo(BaseModel):
     service_version: str = "0.1.0"
-    api_version: str = "0.3.0"
+    api_version: str = API_VERSION
 
 
 class HealthStatus(BaseModel):

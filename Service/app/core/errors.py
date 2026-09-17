@@ -13,6 +13,7 @@ from app.core.request_id import get_request_id
 logger = logging.getLogger(__name__)
 
 VALIDATION_ERROR = "validation_error"
+BAD_REQUEST = "bad_request"
 NOT_FOUND = "not_found"
 CONFLICT = "conflict"
 FORBIDDEN = "forbidden"
@@ -21,7 +22,7 @@ RATE_LIMITED = "rate_limited"
 INTERNAL = "internal"
 
 _STATUS_CODE_MAP = {
-    400: "bad_request",
+    400: BAD_REQUEST,
     401: UNAUTHENTICATED,
     403: FORBIDDEN,
     404: NOT_FOUND,
@@ -75,8 +76,10 @@ async def _validation_handler(request: Request, exc: RequestValidationError) -> 
 
 
 async def _http_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    # 未映射的状态码按类别兜底：5xx 统一 internal；4xx 统一客户端错误 bad_request。
+    # 只有 422 才是"参数校验失败"，其他客户端错误（如 406/410/413/415）不得伪装成校验类语义
     code = _STATUS_CODE_MAP.get(
-        exc.status_code, INTERNAL if exc.status_code >= 500 else VALIDATION_ERROR
+        exc.status_code, INTERNAL if exc.status_code >= 500 else BAD_REQUEST
     )
     message = str(exc.detail) if isinstance(exc.detail, str) else "请求处理失败"
     return _envelope(request, exc.status_code, code, message)

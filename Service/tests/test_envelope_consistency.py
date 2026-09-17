@@ -70,3 +70,21 @@ def test_envelope_never_returns_secret_fields():
     # 封套 schema 无 secret 相关字段：任何错误响应结构都无法携带凭据
     fields = set(ErrorEnvelope.model_fields)
     assert not (fields & {"secret", "password", "token", "key"})
+
+
+def test_unmapped_client_error_falls_back_to_bad_request():
+    # 未映射的 4xx 也是客户端错误：语义回落必须是 bad_request，不得伪装成"参数校验失败"
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    app = create_app(Settings(app_env="test"))
+    handler = app.exception_handlers[StarletteHTTPException]
+    request = Request(scope={"type": "http", "method": "GET", "path": "/x", "headers": []})
+    exc = StarletteHTTPException(status_code=406, detail="Not Acceptable")
+
+    import asyncio
+
+    resp = asyncio.run(_invoke(handler, request, exc))
+
+    assert resp.status_code == 406
+    body = json.loads(resp.body)
+    assert body["code"] == "bad_request"

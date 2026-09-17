@@ -1,5 +1,8 @@
 import json
 
+import httpx
+
+from app.core import request_id
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.main import create_app
@@ -48,3 +51,17 @@ def test_app_error_handler_returns_envelope():
     resp = asyncio.run(call())
     assert resp.status_code == 409
     assert json.loads(resp.body)["code"] == "conflict"
+
+
+async def test_request_id_context_restored_after_response():
+    # 请求结束后 contextvar 必须回滚：泄漏会让同 context 的后续任务读到上一条请求的 ID
+    app = create_app(Settings(app_env="test"))
+    token = request_id.request_id_var.set("outer-value")
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            resp = await client.get("/health")
+        assert resp.status_code == 200
+        assert request_id.request_id_var.get() == "outer-value"
+    finally:
+        request_id.request_id_var.reset(token)

@@ -30,3 +30,13 @@ def test_lock_contains_contract_surfaces():
     assert "ErrorEnvelope" in schema["components"]["schemas"]
     assert "VersionInfo" in schema["components"]["schemas"]
     assert "HealthStatus" in schema["components"]["schemas"]
+
+
+def test_openapi_info_version_matches_version_endpoint():
+    # /version 响应的 api_version 与 OpenAPI info.version 联动：升版本必须同源一致
+    from starlette.testclient import TestClient
+
+    app = create_app(Settings(app_env="test"))
+    runtime = app.openapi()
+    resp = TestClient(app).get("/version")
+    assert resp.json()["api_version"] == runtime["info"]["version"]

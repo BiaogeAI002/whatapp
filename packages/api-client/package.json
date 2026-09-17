@@ -6,12 +6,16 @@
   "exports": { ".": "./src/index.ts" },
   "scripts": {
     "generate": "openapi-typescript ../../Service/contracts/openapi.lock.json -o src/generated/schema.d.ts",
+    "lint": "eslint src --max-warnings 0",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "eslint": "^9.21.0",
     "openapi-typescript": "^7.4.0",
     "typescript": "~5.9.3",
+    "typescript-eslint": "^8.24.0",
     "vitest": "^3.0.5"
   }
 }
