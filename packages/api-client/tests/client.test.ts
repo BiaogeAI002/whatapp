@@ -15,6 +15,19 @@ describe('ApiClient', () => {
     expect(v.api_version).toBe('0.3.0')
   })
 
+  it('sends X-Request-ID header for log correlation', async () => {
+    let capturedHeaders: HeadersInit | undefined
+    const client = new ApiClient({
+      fetchImpl: (async (_input: unknown, init?: RequestInit) => {
+        capturedHeaders = init?.headers
+        return jsonResponse(200, { service_version: '0.1.0', api_version: '0.3.0' })
+      }) as unknown as typeof fetch,
+    })
+    await client.getVersion()
+    const headers = capturedHeaders as Record<string, string> | undefined
+    expect(headers?.['X-Request-ID']).toBeTruthy()
+  })
+
   it('throws ApiError with envelope code when present', async () => {
     const client = new ApiClient({
       fetchImpl: (async () =>

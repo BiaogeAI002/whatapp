@@ -26,8 +26,14 @@ export class ApiClient {
 
   private async request<T>(path: string): Promise<T> {
     const fetchFn = this.options.fetchImpl ?? fetch
+    // 每次请求生成关联 ID 并透传：后端 X-Request-ID 中间件回显到响应头/日志/错误封套，
+    // 前端上报时可用它把用户侧错误与后端日志对上（随机兜底用于无 crypto 的运行时）
+    const requestId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : Math.random().toString(16).slice(2, 10)
     const res = await fetchFn(`${this.options.baseUrl ?? ''}${path}`, {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', 'X-Request-ID': requestId },
     })
     let body: unknown
     try {
@@ -49,4 +55,6 @@ export class ApiClient {
   }
 }
 
-export const api = new ApiClient()
+export const api = new ApiClient({
+  baseUrl: import.meta.env.VITE_SERVICE_BASE_URL || undefined,
+})
