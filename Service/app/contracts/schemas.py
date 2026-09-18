@@ -19,7 +19,8 @@ class ErrorEnvelope(BaseModel):
 
 
 class Page(BaseModel, Generic[T]):
-    """列表分页形状；骨架期先定契约，首个分页端点接入时自动进入锁定工件。"""
+    """T01 骨架遗留的偏移分页形状；未被任何路由引用，仅为既有测试保留。
+    契约游标分页以 PageMeta 为准，勿在新端点使用。"""
 
     items: list[T]
     total: int

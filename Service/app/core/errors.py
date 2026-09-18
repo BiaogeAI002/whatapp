@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.contracts.schemas import ErrorEnvelope
+from app.contracts.schemas import ErrorDetail, ErrorEnvelope
 from app.core.request_id import get_request_id
 
 logger = logging.getLogger(__name__)
@@ -75,8 +75,16 @@ async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 
 
 async def _validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    # 请求参数校验失败；details 携带字段级错误，不回显账户存在性等敏感信息
-    return _envelope(request, 422, VALIDATION_ERROR, "请求参数校验失败", details=exc.errors())
+    # 请求参数校验失败；细节翻译成契约形状 {field, reason}：loc 去掉首段来源前缀拼点路径。
+    # pydantic 原生 errors() 携带 input/ctx，会把用户原始输入（含密码）回显到响应，必须整体丢弃
+    details = [
+        ErrorDetail(
+            field=".".join(str(p) for p in err.get("loc", ())[1:]),
+            reason=str(err.get("msg")),
+        )
+        for err in exc.errors()
+    ]
+    return _envelope(request, 422, VALIDATION_ERROR, "请求参数校验失败", details=details)
 
 
 async def _http_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:

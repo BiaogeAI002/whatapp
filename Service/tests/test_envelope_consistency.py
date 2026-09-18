@@ -44,6 +44,41 @@ def test_validation_handler_returns_envelope_shape():
     assert body["trace_id"] == "t7-rid"  # 封套读取 request_id contextvar
 
 
+def test_validation_details_translated_and_input_not_echoed():
+    # 携带 input/ctx 的原始校验错误必须翻译为 {field, reason}：
+    # 既满足契约形状，也杜绝把用户原始输入（含密码）反射进响应
+    import asyncio
+    import json
+
+    from app.contracts.schemas import ContractErrorBody
+    from app.core.request_id import set_request_id
+
+    app = create_app(Settings(app_env="test"))
+    handler = app.exception_handlers[RequestValidationError]
+    request = Request(scope={"type": "http", "method": "POST", "path": "/x", "headers": []})
+    exc = RequestValidationError(
+        errors=[
+            {
+                "type": "string_too_long",
+                "loc": ["body", "password"],
+                "msg": "String should have at most 8 characters",
+                "input": "SECRET-VALUE-TOO-LONG",
+                "ctx": {"max_length": 8},
+            }
+        ]
+    )
+    set_request_id("t8-rid")
+    resp = asyncio.run(_invoke(handler, request, exc))
+    body = json.loads(resp.body)
+    ContractErrorBody.model_validate(body)
+    assert body["error"]["details"] == [
+        {"field": "password", "reason": "String should have at most 8 characters"}
+    ]
+    dumped = json.dumps(body)
+    for forbidden in ("input", "ctx", "loc", "msg", "type", "SECRET-VALUE"):
+        assert forbidden not in dumped
+
+
 def test_validation_error_payload_is_valid_envelope():
     # 用形状校验代替 HTTP 触发：杜绝封套与 schema 漂移
     body = ErrorEnvelope(
