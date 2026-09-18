@@ -19,7 +19,7 @@
 | --- | --- | --- | --- |
 | DOC03 | done | 按选定数据库生成完整字段/外键/索引/擦除与迁移规格；核对 unique null、锁和租户复合关联（T02 域：`architecture/DATA-MODEL-SPEC.md`，38 表 + unique-null O1-O12 + 锁矩阵 L1-L7，2026-09-17） | DEC01/DEC02/DEC03（已批 2026-09-17） |
 | DOC04 | done | 将获批 API Markdown 转 OpenAPI 3.1，所有请求/响应/枚举/错误/示例具备 schema；跑 lint/ref/正负示例验证（T02 域 API01-03：`api/OPENAPI-31.json`，51 端点/50 schema，2026-09-17 验证全过）；官方回调、公开订阅号码归属验证属 T03/T12 域，登记为待办缺口，不冒充完成 | DEC04/DEC07/DEC08/DEC09/DEC11 相关项（T02 域：DEC11 已批；DEC07 项标注条件，DEC13 验证码字段标候选） |
-| DOC05 | planned | 每个工作包细化可执行 TDD 计划；实际测试/文件/命令/预计结果/提交范围，不能只写“实现接口” | 对应 PRD/WF/SM/数据/API 经批准 |
+| DOC05 | in_progress | 每个工作包细化可执行 TDD 计划；实际测试/文件/命令/预计结果/提交范围，不能只写“实现接口”（T02-P1 计划已落盘 `superpowers/plans/2026-09-17-t02-identity-tenancy.md`，9 任务全量 TDD；P2-P5 待写分计划） | 对应 PRD/WF/SM/数据/API 经批准 |
 | DOC06 | done | 用户批准所选发布范围、文档版本、例外/延期项；对每个 T 登记 ready（本轮批准范围=T01 骨架） | DEC01-DEC12 中影响当前阶段的项 |
 
 这些不是空白占位：已有本轮逻辑稿，表内列明从评审稿到工程合同需要的实质工作。未完成 DOC04 的复杂 JSON/外部协议不能靠 AI 随意填充后实现。
