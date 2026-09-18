@@ -20,8 +20,8 @@ def test_404_uses_envelope():
     resp = client.get("/no-such-route")
     assert resp.status_code == 404
     body = resp.json()
-    assert body["code"] == "not_found"
-    assert body["request_id"] == resp.headers["X-Request-ID"]
+    assert body["error"]["code"] == "not_found"
+    assert body["trace_id"] == resp.headers["X-Request-ID"]
 
 
 def test_request_id_header_injected_when_missing():
@@ -50,7 +50,7 @@ def test_app_error_handler_returns_envelope():
 
     resp = asyncio.run(call())
     assert resp.status_code == 409
-    assert json.loads(resp.body)["code"] == "conflict"
+    assert json.loads(resp.body)["error"]["code"] == "conflict"
 
 
 async def test_request_id_context_restored_after_response():

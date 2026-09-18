@@ -50,12 +50,15 @@ class AppError(Exception):
 def _envelope(
     request: Request, status_code: int, code: str, message: str, details=None
 ) -> JSONResponse:
-    return JSONResponse(
-        status_code=status_code,
-        content=ErrorEnvelope(
-            code=code, message=message, details=details, request_id=get_request_id()
-        ).model_dump(),
-    )
+    # 错误一律契约形状：外层 error + trace_id（trace_id 与 X-Request-ID 同源）
+    inner = ErrorEnvelope(
+        code=code, message=message, details=details, request_id=get_request_id()
+    ).model_dump()
+    body = {
+        "error": {k: inner[k] for k in ("code", "message", "details")},
+        "trace_id": inner["request_id"],
+    }
+    return JSONResponse(status_code=status_code, content=body)
 
 
 def install_exception_handlers(app: FastAPI) -> None:

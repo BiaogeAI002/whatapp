@@ -39,9 +39,10 @@ def test_validation_handler_returns_envelope_shape():
 
     assert resp.status_code == 422
     body = json.loads(resp.body)
-    ErrorEnvelope.model_validate(body)  # 与 schema 形状强一致
-    assert body["code"] == VALIDATION_ERROR
-    assert body["request_id"] == "t7-rid"  # 封套读取 request_id contextvar
+    # 契约把 request_id 上提为外层 trace_id；与 schema 对齐校验时补回该字段
+    ErrorEnvelope.model_validate({**body["error"], "request_id": body["trace_id"]})
+    assert body["error"]["code"] == VALIDATION_ERROR
+    assert body["trace_id"] == "t7-rid"  # 封套读取 request_id contextvar
 
 
 def test_validation_error_payload_is_valid_envelope():
@@ -87,4 +88,4 @@ def test_unmapped_client_error_falls_back_to_bad_request():
 
     assert resp.status_code == 406
     body = json.loads(resp.body)
-    assert body["code"] == "bad_request"
+    assert body["error"]["code"] == "bad_request"

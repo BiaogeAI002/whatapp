@@ -38,3 +38,31 @@ class VersionInfo(BaseModel):
 
 class HealthStatus(BaseModel):
     status: str = "ok"
+
+
+class ErrorDetail(BaseModel):
+    """字段级错误细节：field 定位、reason 业务原因。"""
+
+    field: str
+    reason: str | None = None
+
+
+# 业务错误体：外层 error 包裹语义码与可读信息，不回显 secret
+class ContractErrorBody(BaseModel):
+    error: ErrorEnvelope
+    trace_id: str
+
+
+class SingleEnvelope(BaseModel, Generic[T]):
+    """单资源成功包装：data + trace_id。"""
+
+    data: T
+    trace_id: str
+
+
+class ListEnvelope(BaseModel, Generic[T]):
+    """列表成功包装：data + 分页 + trace_id。"""
+
+    data: list[T]
+    page: Page[Any] | dict[str, Any] | None = None
+    trace_id: str
