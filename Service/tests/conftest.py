@@ -11,7 +11,9 @@ def _test_url() -> str:
     if not url:
         # CI 常规测试步骤刻意不注入业务 env：缺配置时跳过依赖库的用例，
         # 不终止整个测试会话（全套件仍可绿）
-        pytest.skip("DATABASE_URL 未配置：需要真实 MySQL（make up；CI 由服务容器提供）")
+        pytest.skip(
+            "DATABASE_URL 未配置：需要真实 MySQL（本地 make up；CI 注入步骤随 T02-P1 Task 9 落地）"
+        )
     return url
 
 
