@@ -38,7 +38,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```
 product/README → FEATURE-INVENTORY → PRD → DECISIONS
-→ architecture/{ARCHITECTURE, CODE-FLOWS, STATES, DATA-MODEL}
+→ architecture/{ARCHITECTURE, CODE-FLOWS, STATES, DATA-MODEL, DATA-MODEL-SPEC}
 → api/{API-CONTRACT, EVENTS} → quality/ACCEPTANCE
 → delivery/TASKS → AI-RULES → traceability.json
 → WORK-LOG → product/SOURCE-FIELD-DISPOSITIONS → quality/FLOW-WALKTHROUGHS

@@ -17,7 +17,7 @@
 
 | 编号 | 状态 | 交付与可验证完成条件 | 依赖 |
 | --- | --- | --- | --- |
-| DOC03 | ready | 按选定数据库生成完整字段/外键/索引/擦除与迁移规格；核对 unique null、锁和租户复合关联 | DEC01/DEC02/DEC03（已批 2026-09-17） |
+| DOC03 | done | 按选定数据库生成完整字段/外键/索引/擦除与迁移规格；核对 unique null、锁和租户复合关联（T02 域：`architecture/DATA-MODEL-SPEC.md`，38 表 + unique-null O1-O12 + 锁矩阵 L1-L7，2026-09-17） | DEC01/DEC02/DEC03（已批 2026-09-17） |
 | DOC04 | planned | 将获批 API Markdown 转 OpenAPI 3.1，所有请求/响应/枚举/错误/示例具备 schema；跑 lint/ref/正负示例验证；补官方回调、公开订阅号码归属验证 | DEC04/DEC07/DEC08/DEC09/DEC11 相关项 |
 | DOC05 | planned | 每个工作包细化可执行 TDD 计划；实际测试/文件/命令/预计结果/提交范围，不能只写“实现接口” | 对应 PRD/WF/SM/数据/API 经批准 |
 | DOC06 | done | 用户批准所选发布范围、文档版本、例外/延期项；对每个 T 登记 ready（本轮批准范围=T01 骨架） | DEC01-DEC12 中影响当前阶段的项 |

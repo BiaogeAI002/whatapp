@@ -12,6 +12,7 @@
     "flows": "architecture/CODE-FLOWS.md",
     "states": "architecture/STATES.md",
     "data": "architecture/DATA-MODEL.md",
+  "data_model_spec": "architecture/DATA-MODEL-SPEC.md",
     "api": "api/API-CONTRACT.md",
     "events": "api/EVENTS.md",
     "acceptance": "quality/ACCEPTANCE.md",
