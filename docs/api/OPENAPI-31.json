@@ -1,0 +1,5053 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WhatsApp Platform API - T02 contract",
+    "version": "0.3.0",
+    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面）。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；官方回调、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：44 路径。"
+  },
+  "servers": [
+    {
+      "url": "https://placeholder-service-placeholder.invalid/api/v1",
+      "description": "占位服务器：本产品尚无真实服务地址"
+    }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "summary": "登录（tenant 面）",
+        "description": "身份：O。 验证码受 DEC13（候选，未批不启用）；MFA 必不跳过；首次无 MFA 返回 enrollment challenge。 ",
+        "security": [
+          {
+            "O": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "会话视图",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SessionView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "M 会话 HttpOnly Cookie；access_mode 依租户状态",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "挑战",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LoginAccepted"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postauth_login"
+      }
+    },
+    "/auth/mfa/verify": {
+      "post": {
+        "summary": "MFA 验证",
+        "description": "身份：O。 单次挑战、限失败次数（5 次锁定）。 ",
+        "security": [
+          {
+            "O": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "会话视图",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SessionView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "M 会话 HttpOnly Cookie",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaVerifyRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postauth_mfa_verify"
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "summary": "当前授权视图",
+        "description": "身份：M。 返回当前有效授权，不用缓存旧角色。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "会话视图",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SessionView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getauth_me"
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "summary": "退出",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 持久撤销当前会话。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "operationId": "Postauth_logout"
+      }
+    },
+    "/auth/password-resets": {
+      "post": {
+        "summary": "请求密码重置",
+        "description": "身份：O。 202 固定 received=true，不返回实际用户/通知结果。 ",
+        "security": [
+          {
+            "O": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "202": {
+            "description": "受理",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PasswordResetAccepted"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postauth_password_resets"
+      }
+    },
+    "/auth/password-resets/confirm": {
+      "post": {
+        "summary": "确认密码重置",
+        "description": "身份：O。 单次消费；吊销旧会话。 ",
+        "security": [
+          {
+            "O": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetConfirmRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postauth_password_resets_confirm"
+      }
+    },
+    "/auth/switch-tenant": {
+      "post": {
+        "summary": "切租户",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 必须已属于目标租户。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "会话视图",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SessionView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "新 M 会话 Cookie",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchTenantRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postauth_switch_tenant"
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "summary": "会话列表",
+        "description": "身份：M。 只本人或专用管理权；不回 token。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "会话列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SessionListItem"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getauth_sessions"
+      }
+    },
+    "/auth/sessions/{session_id}": {
+      "delete": {
+        "summary": "撤销会话",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 本人/授权管理员撤销。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "会话 id"
+          }
+        ],
+        "operationId": "Deleteauth_sessions_session_id"
+      }
+    },
+    "/auth/csrf": {
+      "get": {
+        "summary": "取 CSRF token",
+        "description": "身份：M。 与当前会话绑定。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "CSRF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CsrfView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getauth_csrf"
+      }
+    },
+    "/auth/mfa/enrollments": {
+      "post": {
+        "summary": "MFA 绑定（发起）",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 需凭据再验证 challenge 或首次 enrollment challenge；otpauth_uri 一次展示 No-store。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "201": {
+            "description": "绑定挑战",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MfaEnrollmentView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentStartRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postauth_mfa_enrollments"
+      }
+    },
+    "/auth/mfa/enrollments/{id}/confirm": {
+      "post": {
+        "summary": "MFA 绑定（确认）",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 确认后才允许普通登录完成。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaEnrollmentConfirmRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "enrollment id"
+          }
+        ],
+        "operationId": "Postauth_mfa_enrollments_id_confirm"
+      }
+    },
+    "/platform-auth/login": {
+      "post": {
+        "summary": "平台登录",
+        "description": "身份：O。 必须 MFA；audience=platform，不能拿 tenant challenge 换 P。 ",
+        "security": [
+          {
+            "O": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "202": {
+            "description": "挑战",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LoginAccepted"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformLoginRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postplatform_auth_login"
+      }
+    },
+    "/platform-auth/mfa/verify": {
+      "post": {
+        "summary": "平台 MFA 验证",
+        "description": "身份：O。 ",
+        "security": [
+          {
+            "O": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "平台会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PlatformSessionView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "P 平台 Cookie/audience",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaVerifyRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postplatform_auth_mfa_verify"
+      }
+    },
+    "/platform-auth/me": {
+      "get": {
+        "summary": "平台当前授权",
+        "description": "身份：P。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "平台会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PlatformSessionView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getplatform_auth_me"
+      }
+    },
+    "/platform-auth/logout": {
+      "post": {
+        "summary": "平台退出",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "operationId": "Postplatform_auth_logout"
+      }
+    },
+    "/platform-auth/csrf": {
+      "get": {
+        "summary": "平台 CSRF token",
+        "description": "身份：P。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "CSRF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CsrfView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getplatform_auth_csrf"
+      }
+    },
+    "/platform-auth/mfa/enrollments": {
+      "post": {
+        "summary": "平台 MFA 绑定（发起）",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "201": {
+            "description": "绑定挑战",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MfaEnrollmentView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentStartRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postplatform_auth_mfa_enrollments"
+      }
+    },
+    "/platform-auth/mfa/enrollments/{id}/confirm": {
+      "post": {
+        "summary": "平台 MFA 绑定（确认）",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaEnrollmentConfirmRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "enrollment id"
+          }
+        ],
+        "operationId": "Postplatform_auth_mfa_enrollments_id_confirm"
+      }
+    },
+    "/tenants": {
+      "get": {
+        "summary": "租户列表（P）",
+        "description": "身份：P。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "租户列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Tenant"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Gettenants"
+      },
+      "post": {
+        "summary": "创建租户",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 初始化 namespace head/合法默认快照同事务。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "201": {
+            "description": "租户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Tenant"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTenantRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Posttenants"
+      }
+    },
+    "/tenants/{tenant_id}": {
+      "get": {
+        "summary": "租户详情（P）",
+        "description": "身份：P。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "200": {
+            "description": "租户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Tenant"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "租户 id"
+          }
+        ],
+        "operationId": "Gettenants_tenant_id"
+      },
+      "patch": {
+        "summary": "更新租户（P）",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match 必填。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "200": {
+            "description": "租户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Tenant"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchTenantRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "租户 id"
+          }
+        ],
+        "operationId": "Patchtenants_tenant_id"
+      }
+    },
+    "/tenants/{tenant_id}/domains": {
+      "get": {
+        "summary": "租户域名列表（P）",
+        "description": "身份：P。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "200": {
+            "description": "域名列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DomainView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "租户 id"
+          }
+        ],
+        "operationId": "Gettenants_tenant_id_domains"
+      },
+      "post": {
+        "summary": "创建域名验证意图（P）",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 只创建验证意图，不立即启用。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "201": {
+            "description": "域名（含 DNS 验证目标）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DomainCreateView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDomainRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "租户 id"
+          }
+        ],
+        "operationId": "Posttenants_tenant_id_domains"
+      }
+    },
+    "/tenants/{tenant_id}/domains/{id}/verify": {
+      "post": {
+        "summary": "验证域名所有权（P）",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 服务器验证 DNS TXT 后启用；M 不能自行设置 verified_at。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "202": {
+            "description": "验证作业",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Job"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "租户 id"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "域名 id"
+          }
+        ],
+        "operationId": "Posttenants_tenant_id_domains_id_verify"
+      }
+    },
+    "/organizations": {
+      "get": {
+        "summary": "组织列表",
+        "description": "身份：M。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "组织列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OrganizationView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getorganizations"
+      },
+      "post": {
+        "summary": "创建组织",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 变更父节点防环/同租户。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "201": {
+            "description": "组织",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/OrganizationView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrganizationRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postorganizations"
+      }
+    },
+    "/organizations/{id}": {
+      "patch": {
+        "summary": "更新组织",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match 必填。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "200": {
+            "description": "组织",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/OrganizationView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchOrganizationRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "组织 id"
+          }
+        ],
+        "operationId": "Patchorganizations_id"
+      }
+    },
+    "/organizations/{id}/disable": {
+      "post": {
+        "summary": "停用组织",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 被引用时停用而非删除。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "200": {
+            "description": "组织（enabled=false）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/OrganizationView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "组织 id"
+          }
+        ],
+        "operationId": "Postorganizations_id_disable"
+      }
+    },
+    "/members": {
+      "get": {
+        "summary": "成员列表",
+        "description": "身份：M。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "成员列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Member"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getmembers"
+      }
+    },
+    "/members/invitations": {
+      "post": {
+        "summary": "邀请成员",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 202 Job；角色均验证同租户；接受事务内才授予仍有效角色。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "202": {
+            "description": "邀请作业",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Job"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMemberInvitationRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postmembers_invitations"
+      }
+    },
+    "/members/{id}": {
+      "patch": {
+        "summary": "更新成员",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match 必填；contact_phone 加密存储，不得凭以手机号登录。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "200": {
+            "description": "成员",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchMemberRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "成员 id"
+          }
+        ],
+        "operationId": "Patchmembers_id"
+      }
+    },
+    "/invitations/accept": {
+      "post": {
+        "summary": "接受邀请",
+        "description": "身份：O。 新身份可设密码；已存在 user 必须额外本人认证；原子消费并绑定角色。 ",
+        "security": [
+          {
+            "O": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "201": {
+            "description": "成员",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitationRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postinvitations_accept"
+      }
+    },
+    "/domains": {
+      "get": {
+        "summary": "当前租户域名",
+        "description": "身份：M。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "域名列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DomainView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getdomains"
+      }
+    },
+    "/roles": {
+      "get": {
+        "summary": "角色列表",
+        "description": "身份：M。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "角色列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RoleView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getroles"
+      },
+      "post": {
+        "summary": "创建角色",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 调用者不能授予自己无权授予的 scope。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "201": {
+            "description": "角色",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/RoleView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoleRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postroles"
+      }
+    },
+    "/roles/{id}": {
+      "get": {
+        "summary": "角色详情",
+        "description": "身份：M。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "200": {
+            "description": "角色",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/RoleView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "角色 id"
+          }
+        ],
+        "operationId": "Getroles_id"
+      },
+      "patch": {
+        "summary": "更新角色",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match 必填；系统保留角色禁止普通删除。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "200": {
+            "description": "角色",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/RoleView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchRoleRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "角色 id"
+          }
+        ],
+        "operationId": "Patchroles_id"
+      }
+    },
+    "/permissions": {
+      "get": {
+        "summary": "权限字典",
+        "description": "身份：M。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "权限列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PermissionView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getpermissions"
+      }
+    },
+    "/menus": {
+      "get": {
+        "summary": "菜单字典",
+        "description": "身份：M。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "菜单列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MenuView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getmenus"
+      }
+    },
+    "/resource-grants": {
+      "post": {
+        "summary": "创建资源授权",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 同租户校验；脱敏返回。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "201": {
+            "description": "授权",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ResourceGrantView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateResourceGrantRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postresource_grants"
+      }
+    },
+    "/resource-grants/{id}": {
+      "delete": {
+        "summary": "撤销资源授权",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "授权 id"
+          }
+        ],
+        "operationId": "Deleteresource_grants_id"
+      }
+    },
+    "/tenants/{tenant_id}/support-access-requests": {
+      "get": {
+        "summary": "支持申请列表（P）",
+        "description": "身份：P。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "200": {
+            "description": "申请列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SupportAccessRequestView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "租户 id"
+          }
+        ],
+        "operationId": "Gettenants_tenant_id_support_access_requests"
+      },
+      "post": {
+        "summary": "提交支持申请（P）",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 未批准不创建支持身份。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "201": {
+            "description": "申请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SupportAccessRequestView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupportAccessRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "租户 id"
+          }
+        ],
+        "operationId": "Posttenants_tenant_id_support_access_requests"
+      }
+    },
+    "/support-access-requests": {
+      "get": {
+        "summary": "支持申请列表（M 待办）",
+        "description": "身份：M。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "申请列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SupportAccessRequestView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getsupport_access_requests"
+      }
+    },
+    "/support-access-requests/{id}/approve": {
+      "post": {
+        "summary": "批准支持申请（M）",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match；批准范围必须是申请子集；申请者不能自批。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "201": {
+            "description": "限时授权",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SupportAccessGrantView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSupportAccessRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "申请 id"
+          }
+        ],
+        "operationId": "Postsupport_access_requests_id_approve"
+      }
+    },
+    "/support-access-grants/{id}": {
+      "delete": {
+        "summary": "撤销支持授权（M）",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "grant id"
+          }
+        ],
+        "operationId": "Deletesupport_access_grants_id"
+      }
+    },
+    "/tenants/{tenant_id}/support-sessions": {
+      "post": {
+        "summary": "建立支持会话（P）",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 每次请求重验 P 会话、grant 与资源范围；直接以 P 读租户消息仍拒绝。 ",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "201": {
+            "description": "支持会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SupportSessionView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "S 支持 Cookie/audience",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupportSessionRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "租户 id"
+          }
+        ],
+        "operationId": "Posttenants_tenant_id_support_sessions"
+      }
+    },
+    "/support-sessions/{id}": {
+      "delete": {
+        "summary": "结束支持会话",
+        "description": "身份：S。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 只撤自身。 ",
+        "security": [
+          {
+            "S": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "支持会话 id"
+          }
+        ],
+        "operationId": "Deletesupport_sessions_id"
+      }
+    },
+    "/support-auth/csrf": {
+      "get": {
+        "summary": "支持会话 CSRF",
+        "description": "身份：S。 S 的非业务只读例外，绑定原 grant。 ",
+        "security": [
+          {
+            "S": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "CSRF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CsrfView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getsupport_auth_csrf"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "M": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "wa_session",
+        "description": "管理成员 HttpOnly 会话；写请求必须 X-CSRF-Token 与 Origin 检查"
+      },
+      "P": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "wa_platform_session",
+        "description": "平台成员独立 Cookie/audience，不绑定租户，不能读租户正文"
+      },
+      "S": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "wa_support_session",
+        "description": "限时只读支持会话，由有效 P+批准 grant 换取，不冒充 M"
+      },
+      "K": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "绑定单个租户+scopes+resource_scope；不可调用登录/权限/密钥管理"
+      },
+      "V": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "访客令牌；本 T02 契约内无端点使用"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "基础语义码（小写）或业务码（大写，如 STATE_CONFLICT、CHALLENGE_LOCKED、TENANT_DISABLED、MFA_REQUIRED、INVITATION_EXPIRED、DOMAIN_NOT_VERIFIED）"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "request_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "required": [
+          "error",
+          "trace_id"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "trace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "required": [
+          "limit",
+          "next_cursor"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ChallengeView": {
+        "type": "object",
+        "required": [
+          "challenge_id",
+          "expires_at"
+        ],
+        "properties": {
+          "challenge_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EnrollmentChallengeView": {
+        "type": "object",
+        "required": [
+          "enrollment_challenge_id",
+          "expires_at"
+        ],
+        "properties": {
+          "enrollment_challenge_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MfaEnrollmentView": {
+        "type": "object",
+        "required": [
+          "enrollment_id",
+          "otpauth_uri",
+          "expires_at"
+        ],
+        "description": "otpauth_uri 一次展示，响应 No-store",
+        "properties": {
+          "enrollment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "otpauth_uri": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CsrfView": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "PasswordResetAccepted": {
+        "type": "object",
+        "required": [
+          "received"
+        ],
+        "description": "不返回实际用户/通知结果",
+        "properties": {
+          "received": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "SessionView": {
+        "type": "object",
+        "required": [
+          "member",
+          "tenant_code",
+          "permissions",
+          "menus",
+          "expires_at",
+          "access_mode",
+          "authz_version"
+        ],
+        "description": "无会话 secret；access_mode=restricted 时仅财务/解除接入/合规允许清单",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "tenant_code": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "menus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MenuView"
+            }
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "access_mode": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "restricted"
+            ]
+          },
+          "authz_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "PlatformSessionView": {
+        "type": "object",
+        "required": [
+          "platform_member_id",
+          "display_name",
+          "permissions",
+          "authz_version",
+          "expires_at"
+        ],
+        "description": "没有 tenant_code/membership_id，不回 secret",
+        "properties": {
+          "platform_member_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authz_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupportSessionView": {
+        "type": "object",
+        "required": [
+          "support_session_id",
+          "grant_id",
+          "tenant_code",
+          "allowed_actions",
+          "resource_scope",
+          "expires_at"
+        ],
+        "description": "不返回被支持成员身份凭据；只读白名单生效",
+        "properties": {
+          "support_session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "grant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_code": {
+            "type": "string"
+          },
+          "allowed_actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resource_scope": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "DOC04 冻结为枚举型对象前不得直通任意值（实现期以白名单 schema 收紧）"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Tenant": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "status",
+          "timezone",
+          "version"
+        ],
+        "description": "仅 P 管理接口；不回 tenant 内部字段",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/TenantStatus"
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "TenantStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "suspended",
+          "expired",
+          "archived"
+        ]
+      },
+      "MemberStatus": {
+        "type": "string",
+        "enum": [
+          "invited",
+          "active",
+          "disabled",
+          "removed"
+        ]
+      },
+      "Member": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "status",
+          "role_ids",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contact_phone_masked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "M 可见脱敏联系号码；不是登录凭据"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MemberStatus"
+          },
+          "role_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "DomainView": {
+        "type": "object",
+        "required": [
+          "id",
+          "host",
+          "verified_at",
+          "enabled",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "OrganizationView": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "parent_id",
+          "kind",
+          "enabled",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "department",
+              "agency"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "RoleView": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "permission_codes",
+          "enabled",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "permission_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "PermissionView": {
+        "type": "object",
+        "required": [
+          "code",
+          "description"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255
+          }
+        }
+      },
+      "MenuView": {
+        "type": "object",
+        "required": [
+          "code",
+          "route_name",
+          "permission_code",
+          "sort"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "parent_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "route_name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "permission_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort": {
+            "type": "integer"
+          }
+        }
+      },
+      "ResourceGrantView": {
+        "type": "object",
+        "required": [
+          "id",
+          "subject_type",
+          "subject_id",
+          "resource_type",
+          "resource_id",
+          "actions",
+          "expires_at",
+          "version"
+        ],
+        "description": "脱敏授权视图；服务端强制同租户校验",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject_type": {
+            "type": "string",
+            "enum": [
+              "member",
+              "organization"
+            ]
+          },
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resource_type": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SupportAccessRequestView": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "requested_actions",
+          "requested_resource_scope",
+          "decision",
+          "expires_at",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "requested_actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requested_resource_scope": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SupportAccessGrantView": {
+        "type": "object",
+        "required": [
+          "id",
+          "allowed_actions",
+          "resource_scope",
+          "expires_at",
+          "revoked_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "allowed_actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resource_scope": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "processed",
+          "succeeded",
+          "failed",
+          "resource",
+          "created_at",
+          "status_url",
+          "version"
+        ],
+        "description": "202 作业视图；resource/result_resource 给出领域类型+ID+URL；无通用任意结果 JSON",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "retrying",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "processed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "succeeded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resource": {
+            "type": "object",
+            "required": [
+              "type",
+              "id"
+            ],
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "result_resource": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "id"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status_url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "CaptchaAnswer": {
+        "type": "object",
+        "required": [
+          "id",
+          "answer"
+        ],
+        "description": "受 DEC13：候选，批准前服务端不启用图形验证码入口（请求字段保留但被拒绝接受或忽略仅存候选）",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 8
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "tenant_code",
+          "username",
+          "password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tenant_code": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "remember": {
+            "type": "boolean",
+            "default": false
+          },
+          "captcha": {
+            "$ref": "#/components/schemas/CaptchaAnswer"
+          }
+        }
+      },
+      "MfaVerifyRequest": {
+        "type": "object",
+        "required": [
+          "challenge_id",
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "challenge_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 8
+          }
+        }
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "required": [
+          "tenant_code",
+          "email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tenant_code": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          }
+        }
+      },
+      "PasswordResetConfirmRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "SwitchTenantRequest": {
+        "type": "object",
+        "required": [
+          "tenant_code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tenant_code": {
+            "type": "string",
+            "maxLength": 32
+          }
+        }
+      },
+      "CreateTenantRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "timezone",
+          "plan_id",
+          "admin_email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "admin_email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PatchTenantRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "仅 name/timezone/expires_at/status/plan_id；If-Match",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/TenantStatus"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreateDomainRequest": {
+        "type": "object",
+        "required": [
+          "host"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 253
+          }
+        }
+      },
+      "CreateOrganizationRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "department",
+              "agency"
+            ]
+          }
+        }
+      },
+      "PatchOrganizationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "department",
+              "agency"
+            ]
+          }
+        }
+      },
+      "CreateMemberInvitationRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "login_name",
+          "role_ids"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "login_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "AcceptInvitationRequest": {
+        "type": "object",
+        "required": [
+          "invitation_token"
+        ],
+        "additionalProperties": false,
+        "description": "新身份可设密码；已存在 user 必须额外完成本人认证",
+        "properties": {
+          "invitation_token": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "login_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "PatchMemberRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "contact_phone": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "加密存储；不能凭此获得手机号登录认证"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/MemberStatus"
+          },
+          "role_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "CreateRoleRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "permission_codes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "permission_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "PatchRoleRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "permission_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateResourceGrantRequest": {
+        "type": "object",
+        "required": [
+          "subject_type",
+          "subject_id",
+          "resource_type",
+          "resource_id",
+          "actions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "subject_type": {
+            "type": "string",
+            "enum": [
+              "member",
+              "organization"
+            ]
+          },
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resource_type": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CreateSupportAccessRequest": {
+        "type": "object",
+        "required": [
+          "reason",
+          "requested_actions",
+          "requested_resource_scope",
+          "expires_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "requested_actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requested_resource_scope": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ApproveSupportAccessRequest": {
+        "type": "object",
+        "required": [
+          "allowed_actions",
+          "resource_scope",
+          "expires_at"
+        ],
+        "additionalProperties": false,
+        "description": "批准范围必须是申请子集；If-Match；申请者不能自批",
+        "properties": {
+          "allowed_actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resource_scope": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateSupportSessionRequest": {
+        "type": "object",
+        "required": [
+          "grant_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "grant_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PlatformLoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "captcha": {
+            "$ref": "#/components/schemas/CaptchaAnswer"
+          }
+        }
+      },
+      "MfaEnrollmentConfirmRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 8
+          }
+        }
+      },
+      "SessionListItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "expires_at",
+          "last_seen_at"
+        ],
+        "description": "会话列表项：不回 token",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "expired"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EnrollmentStartRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "description": "凭据再验证 challenge 或首次 enrollment challenge 二选一（契约清单未列 body 字段，按 SM01 流程推演的候选形状，DOC05 冻结）",
+        "properties": {
+          "challenge_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enrollment_challenge_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "DomainCreateView": {
+        "type": "object",
+        "required": [
+          "id",
+          "host",
+          "verified_at",
+          "enabled",
+          "version",
+          "dns_verification_target"
+        ],
+        "description": "创建响应附 DNS TXT 验证目标值；所有权验证通过前 enabled=false",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "dns_verification_target": {
+            "type": "string",
+            "maxLength": 255
+          }
+        }
+      },
+      "LoginAccepted": {
+        "type": "object",
+        "required": [
+          "challenge_kind"
+        ],
+        "description": "202 登录二选一：MFA challenge 或首次 enrollment challenge",
+        "properties": {
+          "challenge_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enrollment_challenge_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "challenge_kind": {
+            "type": "string",
+            "enum": [
+              "mfa",
+              "enrollment"
+            ]
+          }
+        }
+      }
+    },
+    "responses": {
+      "Err400": {
+        "description": "坏请求（基础语义码 bad_request）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err401": {
+        "description": "未认证（unauthenticated）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err403": {
+        "description": "无权限（forbidden）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err404": {
+        "description": "不存在（not_found）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err409": {
+        "description": "状态冲突（STATE_CONFLICT 或业务冲突码，If-Match/幂等冲突）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err422": {
+        "description": "参数校验失败（validation_error）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err428": {
+        "description": "缺少 If-Match（Precondition Required）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err429": {
+        "description": "限流（rate_limited）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err500": {
+        "description": "内部错误（internal）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      }
+    }
+  }
+}

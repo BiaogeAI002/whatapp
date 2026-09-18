@@ -14,6 +14,7 @@
     "data": "architecture/DATA-MODEL.md",
   "data_model_spec": "architecture/DATA-MODEL-SPEC.md",
     "api": "api/API-CONTRACT.md",
+  "api_openapi31": "api/OPENAPI-31.json",
     "events": "api/EVENTS.md",
     "acceptance": "quality/ACCEPTANCE.md",
     "tasks": "delivery/TASKS.md",
