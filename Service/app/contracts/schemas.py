@@ -2,7 +2,7 @@
 
 from typing import Any, Generic, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 
@@ -47,9 +47,17 @@ class ErrorDetail(BaseModel):
     reason: str | None = None
 
 
-# 业务错误体：外层 error 包裹语义码与可读信息，不回显 secret
+class ContractError(BaseModel):
+    """传输层错误体：request_id 以顶层 trace_id 出现，不在 error 内重复。"""
+
+    code: str
+    message: str
+    details: list[ErrorDetail] | None = None
+
+
+# 业务错误体：外层 error + trace_id，不回显 secret
 class ContractErrorBody(BaseModel):
-    error: ErrorEnvelope
+    error: ContractError
     trace_id: str
 
 
@@ -60,9 +68,16 @@ class SingleEnvelope(BaseModel, Generic[T]):
     trace_id: str
 
 
+class PageMeta(BaseModel):
+    """游标分页元数据：limit 1-100，next_cursor 为空表示没有下一页。"""
+
+    limit: int = Field(ge=1, le=100)
+    next_cursor: str | None = None
+
+
 class ListEnvelope(BaseModel, Generic[T]):
     """列表成功包装：data + 分页 + trace_id。"""
 
     data: list[T]
-    page: Page[Any] | dict[str, Any] | None = None
+    page: PageMeta
     trace_id: str

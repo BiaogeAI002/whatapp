@@ -31,9 +31,16 @@ describe('ApiClient', () => {
   it('throws ApiError with envelope code when present', async () => {
     const client = new ApiClient({
       fetchImpl: (async () =>
-        jsonResponse(409, { code: 'conflict', message: '资源冲突', request_id: 'r1' })) as unknown as typeof fetch,
+        jsonResponse(409, {
+          error: { code: 'conflict', message: '资源冲突' },
+          trace_id: 'r1',
+        })) as unknown as typeof fetch,
     })
-    await expect(client.getVersion()).rejects.toMatchObject({ code: 'conflict', status: 409 })
+    await expect(client.getVersion()).rejects.toMatchObject({
+      code: 'conflict',
+      message: '资源冲突',
+      status: 409,
+    })
   })
 
   it('falls back to internal for non-json bodies', async () => {

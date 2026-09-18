@@ -29,7 +29,7 @@
 | 文件 | 职责 | 任务 |
 | --- | --- | --- |
 | `Service/app/core/errors.py`（修改） | 封套输出形状改契约 `ErrorBody`；业务码语义保留 | T1 |
-| `Service/app/contracts/schemas.py`（修改） | 增 SingleEnvelope/ListEnvelope/ErrorEnvelope（含 error 内嵌形状） | T1 |
+| `Service/app/contracts/schemas.py`（修改） | 增 SingleEnvelope/ListEnvelope/ContractErrorBody（error 内嵌 ContractError）与 PageMeta 游标分页 | T1 |
 | `Service/pyproject.toml`（修改） | 依赖 + argon2-cffi、pyotp；uv.lock 同步 | T2 |
 | `Service/app/db.py`（新建） | engine/Session/Base；DATABASE_URL 必须配置才可访问数据库 | T2 |
 | `Service/app/core/db_types.py`（新建） | BINARY(16) UUID 列类型 | T2 |
@@ -64,7 +64,6 @@
 
 ```python
 """契约形状：错误体 {"error":{...},"trace_id"}；trace_id == X-Request-ID 头。"""
-import json
 
 from starlette.testclient import TestClient
 
@@ -82,12 +81,13 @@ def test_404_error_body_wrapped_with_trace_id():
     assert resp.status_code == 404
     body = resp.json()
     assert set(body) == {"error", "trace_id"}
+    assert set(body["error"]) == {"code", "message", "details"}
     assert body["error"]["code"] == "not_found"
     assert "message" in body["error"]
     assert body["trace_id"] == resp.headers["X-Request-ID"]
 
 
-def test_validation_error_body_wrapped():
+def test_404_wrapped_for_post_json_body():
     client = make_client()
     resp = client.post("/no-such-route", json={"a": 1})
     body = resp.json()
@@ -101,7 +101,7 @@ Expected: FAIL（现有响应体无 `error`/`trace_id` 外层——现有 404 �
 
 - [ ] **Step 3: schemas.py 增加契约形状模型**
 
-`Service/app/contracts/schemas.py` 追加（不动既有类）：
+`Service/app/contracts/schemas.py` 追加（不动既有类；导入行改 `from pydantic import BaseModel, Field`）：
 
 ```python
 class ErrorDetail(BaseModel):
@@ -111,9 +111,17 @@ class ErrorDetail(BaseModel):
     reason: str | None = None
 
 
-# 业务错误体：外层 error 包裹语义码与可读信息，不回显 secret
+class ContractError(BaseModel):
+    """传输层错误体：request_id 以顶层 trace_id 出现，不在 error 内重复。"""
+
+    code: str
+    message: str
+    details: list[ErrorDetail] | None = None
+
+
+# 业务错误体：外层 error + trace_id，不回显 secret
 class ContractErrorBody(BaseModel):
-    error: ErrorEnvelope
+    error: ContractError
     trace_id: str
 
 
@@ -124,11 +132,18 @@ class SingleEnvelope(BaseModel, Generic[T]):
     trace_id: str
 
 
+class PageMeta(BaseModel):
+    """游标分页元数据：limit 1-100，next_cursor 为空表示没有下一页。"""
+
+    limit: int = Field(ge=1, le=100)
+    next_cursor: str | None = None
+
+
 class ListEnvelope(BaseModel, Generic[T]):
     """列表成功包装：data + 分页 + trace_id。"""
 
     data: list[T]
-    page: Page[Any] | dict[str, Any] | None = None
+    page: PageMeta
     trace_id: str
 ```
 
@@ -157,7 +172,7 @@ def _envelope(
 `assert body["trace_id"] == resp.headers["X-Request-ID"]`；
 `test_app_error_handler_returns_envelope` 改
 `assert json.loads(resp.body)["error"]["code"] == "conflict"`。
-`Service/tests/test_envelope_consistency.py`：两条用 `json.loads(resp.body)` 的断言改取 `body["error"]` 后再 `ErrorEnvelope.model_validate(...)`。
+`Service/tests/test_envelope_consistency.py`：`json.loads(resp.body)` 的断言改取 `body["error"]`，整包形状用 `ContractErrorBody.model_validate(body)` 校验。
 `Service/tests/test_openapi_lock.py`：不动（锁工件由运行时 OpenAPI 生成，形状是响应体层，不进入 OpenAPI schema——注意此点，若 FAIL 则把 422 响应示例同步到 OPENAPI-31 后再重导出锁工件）。
 
 - [ ] **Step 6: 跑全套确认通过**
@@ -2458,7 +2473,7 @@ git commit -m "test: AC01.01/AC01.02 M-face acceptance matrix on real mysql"
 ## 自审记录（本计划写完即自检，供用户核对）
 
 1. **Spec 覆盖**：P1 每任务都能指回依据——T1→OPENAPI-31 全局合同；T3/T4→DATA-MODEL-SPEC §3.1/§3.2/O2/D04/D07/D11；T6→L3/§3 hash 列；T7/T8→WF01/SM01/AC01；T9→ACCEPTANCE AC01.01/AC01.02 原文。P1 不覆盖：password-resets、switch-tenant、sessions 列表（P5）、platform 面（P2）、角色/组织/成员管理（P3）、支持访问（P4）——均已登记于阶段路线，不冒充。
-2. **缺口登记**：已绑定 MFA 的改绑与丢失 MFA 恢复（AC01.02 子路径）、验证码（DEC13 候选未启用）、restricted 会话的财务/解除接入具体端点（T11/T12 域）——本计划明确标出。
+2. **缺口登记**：已绑定 MFA 的改绑与丢失 MFA 恢复（AC01.02 子路径）、验证码（DEC13 候选未启用）、restricted 会话的财务/解除接入具体端点（T11/T12 域）——本计划明确标出。trace_id 生成 uuid4().hex[:16] 非 UUID 格式，而契约 trace_id 标注 format: uuid——列为 P2 前决策项（全量 uuid4 或修订契约标注）。
 3. **类型一致性**：`LoginResult.kind` 三态在 service/api/tests 三处一致；`challenge_kind` 取值 mfa/enrollment 与 OPENAPI `LoginAccepted` 枚举一致；`SessionView` 字段与 OPENAPI-31 同名同型；`ServiceError` 业务码字面量与 `security.py` 常量一一对应。
 4. **占位扫描**：全文无 TBD/TODO/“补充实现”。任务 7 服务函数为完整可运行代码；任务 9 矩阵测试为完整用例。
 

@@ -42,9 +42,11 @@ export class ApiClient {
       body = null
     }
     if (!res.ok) {
-      const code = isRecord(body) && typeof body.code === 'string' ? body.code : 'internal'
+      // 后端错误统一包在 {error:{code,message,details}, trace_id}；非该形状按 internal 兜底
+      const errBody = isRecord(body) && isRecord(body.error) ? body.error : null
+      const code = errBody && typeof errBody.code === 'string' ? errBody.code : 'internal'
       const message =
-        isRecord(body) && typeof body.message === 'string' ? body.message : `HTTP ${res.status}`
+        errBody && typeof errBody.message === 'string' ? errBody.message : `HTTP ${res.status}`
       throw new ApiError(code, message, res.status)
     }
     return body as T

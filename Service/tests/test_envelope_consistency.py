@@ -5,7 +5,7 @@ import json
 from fastapi.exceptions import RequestValidationError
 from starlette.requests import Request
 
-from app.contracts.schemas import ErrorEnvelope
+from app.contracts.schemas import ContractErrorBody, ErrorEnvelope
 from app.core.config import Settings
 from app.core.errors import (
     CONFLICT,
@@ -39,8 +39,7 @@ def test_validation_handler_returns_envelope_shape():
 
     assert resp.status_code == 422
     body = json.loads(resp.body)
-    # 契约把 request_id 上提为外层 trace_id；与 schema 对齐校验时补回该字段
-    ErrorEnvelope.model_validate({**body["error"], "request_id": body["trace_id"]})
+    ContractErrorBody.model_validate(body)  # 与 schema 形状强一致
     assert body["error"]["code"] == VALIDATION_ERROR
     assert body["trace_id"] == "t7-rid"  # 封套读取 request_id contextvar
 

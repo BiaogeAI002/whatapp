@@ -16,12 +16,13 @@ def test_404_error_body_wrapped_with_trace_id():
     assert resp.status_code == 404
     body = resp.json()
     assert set(body) == {"error", "trace_id"}
+    assert set(body["error"]) == {"code", "message", "details"}
     assert body["error"]["code"] == "not_found"
     assert "message" in body["error"]
     assert body["trace_id"] == resp.headers["X-Request-ID"]
 
 
-def test_validation_error_body_wrapped():
+def test_404_wrapped_for_post_json_body():
     client = make_client()
     resp = client.post("/no-such-route", json={"a": 1})
     body = resp.json()
