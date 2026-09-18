@@ -1,0 +1,430 @@
+"""身份与租户表模型（P1）：结构以 DATA-MODEL-SPEC §3.1/§3.2 为准。G=平台域，T=租户域。"""
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import (
+    CheckConstraint,
+    Computed,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.mysql import DATETIME as MySQLDateTime
+from sqlalchemy.dialects.mysql import VARCHAR
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db_types import UUIDBinary
+from app.db import Base
+
+
+def _utcnow() -> datetime:
+    """库内统一存 UTC 无时区时间（DATA-MODEL-SPEC D02）。"""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _new_id() -> str:
+    return str(uuid.uuid4())
+
+
+# 可变实体公共列：id/created_at/updated_at/version
+class IDMixin:
+    id: Mapped[str] = mapped_column(UUIDBinary(), primary_key=True, default=_new_id)
+    created_at: Mapped[datetime] = mapped_column(
+        MySQLDateTime(fsp=6), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        MySQLDateTime(fsp=6), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+
+# 租户业务表公共列：tenant_id 进复合主键（D07），tenant_id 永不入公开 DTO。
+# 声明表类时本 Mixin 必须排在 IDMixin 之前，复合主键列序才会是 (tenant_id, id)
+class TenantIDMixin:
+    tenant_id: Mapped[str] = mapped_column(UUIDBinary(), primary_key=True)
+
+
+class Tenant(Base, IDMixin):
+    """租户（G）：企业租户主体；归档不级联删业务。"""
+
+    __tablename__ = "tenants"
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_tenants_code"),
+        CheckConstraint(
+            "status in ('active','suspended','expired','archived')",
+            name="chk_tenants_status",
+        ),
+    )
+
+
+class User(Base, IDMixin):
+    """用户（G）：仅身份凭据；email 规范化后小写存储，无隐式平台/租户权限。"""
+
+    __tablename__ = "users"
+    email_normalized: Mapped[str] = mapped_column(String(254), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    mfa_secret_ref: Mapped[str | None] = mapped_column(String(255))
+    disabled: Mapped[bool] = mapped_column(nullable=False, default=False)
+    __table_args__ = (
+        UniqueConstraint("email_normalized", name="uq_users_email"),
+        Index("ix_users_disabled", "disabled"),
+    )
+
+
+class PlatformMembership(Base, IDMixin):
+    """平台成员（G）：只有显式平台角色才能调 P 接口；停用撤销其 P 与 S 会话。"""
+
+    __tablename__ = "platform_memberships"
+    user_id: Mapped[str] = mapped_column(
+        UUIDBinary(), ForeignKey("users.id", name="fk_platform_memberships_user"), nullable=False
+    )
+    display_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")
+    authz_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_platform_memberships_user"),
+        CheckConstraint("status in ('active','disabled')", name="chk_platform_memberships_status"),
+    )
+
+
+class PlatformRole(Base, IDMixin):
+    """平台角色（G）：部署初始化批准集合，运行时不开放自建。"""
+
+    __tablename__ = "platform_roles"
+    code: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    enabled: Mapped[bool] = mapped_column(nullable=False, default=True)
+    __table_args__ = (UniqueConstraint("code", name="uq_platform_roles_code"),)
+
+
+class PlatformRolePermission(Base, IDMixin):
+    """平台角色-权限（G）：不得授予 tenant.message.read 等租户正文权限。"""
+
+    __tablename__ = "platform_role_permissions"
+    role_id: Mapped[str] = mapped_column(
+        UUIDBinary(),
+        ForeignKey("platform_roles.id", name="fk_platform_role_permissions_role"),
+        nullable=False,
+    )
+    permission_code: Mapped[str] = mapped_column(String(100), nullable=False)
+    __table_args__ = (
+        UniqueConstraint(
+            "role_id",
+            "permission_code",
+            name="uq_platform_role_permissions_role_perm",
+        ),
+    )
+
+
+class PlatformMemberRole(Base, IDMixin):
+    """平台成员-角色（G）。"""
+
+    __tablename__ = "platform_member_roles"
+    platform_membership_id: Mapped[str] = mapped_column(
+        UUIDBinary(),
+        ForeignKey("platform_memberships.id", name="fk_platform_member_roles_member"),
+        nullable=False,
+    )
+    role_id: Mapped[str] = mapped_column(
+        UUIDBinary(),
+        ForeignKey("platform_roles.id", name="fk_platform_member_roles_role"),
+        nullable=False,
+    )
+    __table_args__ = (
+        UniqueConstraint(
+            "platform_membership_id",
+            "role_id",
+            name="uq_platform_member_roles_member_role",
+        ),
+    )
+
+
+class PlatformSession(Base, IDMixin):
+    """平台会话（G）：独立 platform Cookie/audience；M Cookie 不能换 P。"""
+
+    __tablename__ = "platform_sessions"
+    platform_membership_id: Mapped[str] = mapped_column(
+        UUIDBinary(),
+        ForeignKey("platform_memberships.id", name="fk_platform_sessions_member"),
+        nullable=False,
+    )
+    token_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        MySQLDateTime(fsp=6), nullable=False, default=_utcnow
+    )
+    authz_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_platform_sessions_token"),
+        Index("ix_platform_sessions_status_expires", "status", "expires_at"),
+        CheckConstraint(
+            "status in ('active','revoked','expired')",
+            name="chk_platform_sessions_status",
+        ),
+    )
+
+
+class AuthChallenge(Base, IDMixin):
+    """登录/MFA 挑战（G）：audience 区分租户/平台；challenge 不是有权限的会话。"""
+
+    __tablename__ = "auth_challenges"
+    user_id: Mapped[str] = mapped_column(
+        UUIDBinary(), ForeignKey("users.id", name="fk_auth_challenges_user"), nullable=False
+    )
+    audience: Mapped[str] = mapped_column(String(12), nullable=False)
+    tenant_id: Mapped[str | None] = mapped_column(UUIDBinary())  # platform 受众必须 NULL（服务层）
+    subject_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    challenge_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False)
+    pending_secret_ref: Mapped[str | None] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    __table_args__ = (
+        UniqueConstraint("challenge_hash", name="uq_auth_challenges_hash"),
+        Index("ix_auth_challenges_user_status", "user_id", "status"),
+        Index("ix_auth_challenges_expires", "expires_at"),
+        CheckConstraint("audience in ('platform','tenant')", name="chk_auth_challenges_audience"),
+        CheckConstraint(
+            "purpose in ('login','mfa_enrollment')", name="chk_auth_challenges_purpose"
+        ),
+        CheckConstraint(
+            "status in ('pending','consumed','expired','locked')",
+            name="chk_auth_challenges_status",
+        ),
+    )
+
+
+class PasswordResetToken(Base, IDMixin):
+    """重置令牌（G）：token 只存哈希；原子消费（L3）防重放。"""
+
+    __tablename__ = "password_reset_tokens"
+    user_id: Mapped[str] = mapped_column(
+        UUIDBinary(), ForeignKey("users.id", name="fk_password_reset_tokens_user"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    __table_args__ = (UniqueConstraint("token_hash", name="uq_password_reset_tokens_hash"),)
+
+
+class Permission(Base, IDMixin):
+    """权限字典（G）：code 唯一，受部署版本控制；仅种子可增。"""
+
+    __tablename__ = "permissions"
+    code: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str] = mapped_column(String(255), nullable=False)
+    __table_args__ = (UniqueConstraint("code", name="uq_permissions_code"),)
+
+
+class Menu(Base, IDMixin):
+    """菜单字典（G）：菜单不替代授权；parent_code 空为根。"""
+
+    __tablename__ = "menus"
+    code: Mapped[str] = mapped_column(String(80), nullable=False)
+    parent_code: Mapped[str | None] = mapped_column(String(80))
+    route_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    permission_code: Mapped[str | None] = mapped_column(String(100))
+    sort: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_menus_code"),
+        UniqueConstraint("route_name", name="uq_menus_route"),
+    )
+
+
+class Membership(Base, TenantIDMixin, IDMixin):
+    """成员（T）：同租户内 login_name/email 登录都解析到同一成员；停用传播失权。"""
+
+    __tablename__ = "memberships"
+    user_id: Mapped[str] = mapped_column(
+        UUIDBinary(), ForeignKey("users.id", name="fk_memberships_user"), nullable=False
+    )
+    login_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    organization_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    display_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="invited")
+    authz_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    contact_phone_ciphertext: Mapped[str | None] = mapped_column(String(512))
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_memberships_tenant_user"),
+        UniqueConstraint("tenant_id", "login_name", name="uq_memberships_tenant_login"),
+        Index("ix_memberships_tenant_status", "tenant_id", "status"),
+        ForeignKeyConstraint(
+            ["tenant_id", "organization_id"],
+            ["organizations.tenant_id", "organizations.id"],
+            name="fk_memberships_org",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_memberships_tenant"),
+        CheckConstraint(
+            "status in ('invited','active','disabled','removed')",
+            name="chk_memberships_status",
+        ),
+    )
+
+
+class Organization(Base, TenantIDMixin, IDMixin):
+    """组织（T）：部门/代理；root 每租户至多一个（生成列闭合多 NULL 漏洞，O2）。"""
+
+    __tablename__ = "organizations"
+    parent_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    parent_key: Mapped[str] = mapped_column(
+        String(32), Computed("COALESCE(HEX(parent_id), '_root_')", persisted=True), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    enabled: Mapped[bool] = mapped_column(nullable=False, default=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "parent_key",
+            "name",
+            name="uq_organizations_parent_name",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "parent_id"],
+            ["organizations.tenant_id", "organizations.id"],
+            name="fk_organizations_parent",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_organizations_tenant"),
+        CheckConstraint("kind in ('department','agency')", name="chk_organizations_kind"),
+    )
+
+
+class TenantDomain(Base, TenantIDMixin, IDMixin):
+    """租户域名（T）：host 全局唯一；未验证不得承载公开内容。"""
+
+    __tablename__ = "tenant_domains"
+    host: Mapped[str] = mapped_column(String(253), nullable=False)
+    verification_hash: Mapped[str | None] = mapped_column(VARCHAR(64, collation="ascii_bin"))
+    verified_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    enabled: Mapped[bool] = mapped_column(nullable=False, default=False)
+    __table_args__ = (
+        UniqueConstraint("host", name="uq_tenant_domains_host"),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_tenant_domains_tenant"),
+    )
+
+
+class MemberInvitation(Base, TenantIDMixin, IDMixin):
+    """成员邀请（T）：token 只存哈希；接受事务内才授予仍有效角色。"""
+
+    __tablename__ = "member_invitations"
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    login_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    organization_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    # role_ids 存 JSON 数组字符串；DOC04 白名单校验在 API 层
+    role_ids_json: Mapped[str] = mapped_column(String(200), nullable=False)
+    token_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_member_invitations_hash"),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_member_invitations_tenant"),
+    )
+
+
+class AuthSession(Base, TenantIDMixin, IDMixin):
+    """M 会话（T）：restricted 只给悬挂/过期租户的允许清单；token 只存哈希。"""
+
+    __tablename__ = "auth_sessions"
+    user_id: Mapped[str] = mapped_column(
+        UUIDBinary(), ForeignKey("users.id", name="fk_auth_sessions_user"), nullable=False
+    )
+    membership_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    token_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        MySQLDateTime(fsp=6), nullable=False, default=_utcnow
+    )
+    authz_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    access_mode: Mapped[str] = mapped_column(String(10), nullable=False, default="normal")
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_auth_sessions_token"),
+        Index("ix_auth_sessions_tenant_member_status", "tenant_id", "membership_id", "status"),
+        # M 会话归属某租户某成员：复合外键保证 membership 与 tenant 同源，防跨租户悬挂会话
+        ForeignKeyConstraint(
+            ["tenant_id", "membership_id"],
+            ["memberships.tenant_id", "memberships.id"],
+            name="fk_auth_sessions_membership",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_auth_sessions_tenant"),
+        CheckConstraint(
+            "status in ('active','revoked','expired')", name="chk_auth_sessions_status"
+        ),
+        CheckConstraint(
+            "access_mode in ('normal','restricted')", name="chk_auth_sessions_access_mode"
+        ),
+    )
+
+
+class Role(Base, TenantIDMixin, IDMixin):
+    """角色（T）：系统保留角色禁止普通删除（服务层）。"""
+
+    __tablename__ = "roles"
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    enabled: Mapped[bool] = mapped_column(nullable=False, default=True)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "name", name="uq_roles_tenant_name"),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_roles_tenant"),
+    )
+
+
+class RolePermission(Base, TenantIDMixin, IDMixin):
+    """角色-权限（T）。"""
+
+    __tablename__ = "role_permissions"
+    role_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    permission_code: Mapped[str] = mapped_column(String(100), nullable=False)
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "role_id",
+            "permission_code",
+            name="uq_role_permissions_tenant_role_perm",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "role_id"],
+            ["roles.tenant_id", "roles.id"],
+            name="fk_role_permissions_role",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_role_permissions_tenant"),
+    )
+
+
+class MemberRole(Base, TenantIDMixin, IDMixin):
+    """成员-角色（T）。"""
+
+    __tablename__ = "member_roles"
+    membership_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    role_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "membership_id",
+            "role_id",
+            name="uq_member_roles_tenant_member_role",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "membership_id"],
+            ["memberships.tenant_id", "memberships.id"],
+            name="fk_member_roles_membership",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "role_id"],
+            ["roles.tenant_id", "roles.id"],
+            name="fk_member_roles_role",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_member_roles_tenant"),
+    )
