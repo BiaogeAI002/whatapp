@@ -16,7 +16,7 @@ dev-admin: ## 起管理端 http://127.0.0.1:5173
 	pnpm --filter @wa/admin dev
 
 check: ## 本地全绿判定集（对齐 CI）
-	cd Service && uv run pytest && uv run ruff check app tests && uv run mypy app
+	cd Service && uv run pytest && uv run ruff check app tests scripts && uv run mypy app
 	pnpm -r run lint
 	pnpm -r run typecheck
 	pnpm -r test

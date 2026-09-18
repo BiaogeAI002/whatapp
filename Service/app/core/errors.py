@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 VALIDATION_ERROR = "validation_error"
 BAD_REQUEST = "bad_request"
+METHOD_NOT_ALLOWED = "method_not_allowed"
 NOT_FOUND = "not_found"
 CONFLICT = "conflict"
 FORBIDDEN = "forbidden"
@@ -26,7 +27,7 @@ _STATUS_CODE_MAP = {
     401: UNAUTHENTICATED,
     403: FORBIDDEN,
     404: NOT_FOUND,
-    405: "method_not_allowed",
+    405: METHOD_NOT_ALLOWED,
     409: CONFLICT,
     422: VALIDATION_ERROR,
     429: RATE_LIMITED,
