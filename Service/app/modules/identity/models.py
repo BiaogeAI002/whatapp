@@ -44,6 +44,7 @@ class IDMixin:
 
 # 租户业务表公共列：tenant_id 进复合主键（D07），tenant_id 永不入公开 DTO。
 # 声明表类时本 Mixin 必须排在 IDMixin 之前，复合主键列序才会是 (tenant_id, id)
+# 编译 DDL 里 Mixin 列统一追加在本表业务列之后（id 靠后），属预期行为，迁移核对列勿假设模型书写序
 class TenantIDMixin:
     tenant_id: Mapped[str] = mapped_column(UUIDBinary(), primary_key=True)
 
@@ -72,7 +73,10 @@ class User(Base, IDMixin):
 
     __tablename__ = "users"
     email_normalized: Mapped[str] = mapped_column(String(254), nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # 口令哈希是字节级精确串，只在应用侧校验；ascii_bin 保证永不发生大小写不敏感比较
+    password_hash: Mapped[str] = mapped_column(
+        VARCHAR(255, collation="ascii_bin"), nullable=False
+    )
     mfa_secret_ref: Mapped[str | None] = mapped_column(String(255))
     disabled: Mapped[bool] = mapped_column(nullable=False, default=False)
     __table_args__ = (

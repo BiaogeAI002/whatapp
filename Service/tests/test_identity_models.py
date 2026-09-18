@@ -43,3 +43,43 @@ def test_organizations_root_generated_column():
     # STORED 生成列（O2 闭环）：SQLAlchemy 2.x 里 Computed 定义挂在 Column.computed
     assert cols["parent_key"].computed is not None
     assert cols["parent_key"].computed.persisted is True
+
+
+TENANT_TABLES = (
+    "memberships",
+    "organizations",
+    "tenant_domains",
+    "member_invitations",
+    "auth_sessions",
+    "roles",
+    "role_permissions",
+    "member_roles",
+)
+
+
+def test_all_tenant_tables_composite_pk_order():
+    # 混合基类顺序决定主键列序（D07）：翻转会静默破坏复合 FK 的最左前缀
+    for name in TENANT_TABLES:
+        cols = m.Base.metadata.tables[name].primary_key.columns.keys()
+        assert list(cols) == ["tenant_id", "id"], f"{name}: {cols}"
+
+
+def test_hash_columns_use_ascii_bin_collation():
+    # token 哈希列必须大小写敏感比较（D04）：排序规则漂移会让不同大小写的哈希被判等
+    for table in m.Base.metadata.tables.values():
+        for col in table.columns:
+            if col.name.endswith("_hash"):
+                assert getattr(col.type, "collation", None) == "ascii_bin", (
+                    f"{table.name}.{col.name} collation={getattr(col.type, 'collation', None)}"
+                )
+
+
+def test_auth_sessions_membership_fk_mapping():
+    # 会话的成员外键必须是复合 (tenant_id, membership_id)：单列引用会让会话跨租户悬挂
+    by_name = {fk.name: fk for fk in m.AuthSession.__table__.foreign_key_constraints}
+    fk = by_name.get("fk_auth_sessions_membership")
+    assert fk is not None
+    assert tuple(fk.column_keys) == ("tenant_id", "membership_id")
+    assert fk.referred_table.name == "memberships"
+    # 被引用列与 memberships 复合主键一一对应，保证会话与租户同源
+    assert tuple(e.column.name for e in fk.elements) == ("tenant_id", "id")
