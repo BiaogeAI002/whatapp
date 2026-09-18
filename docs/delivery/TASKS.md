@@ -17,7 +17,7 @@
 
 | 编号 | 状态 | 交付与可验证完成条件 | 依赖 |
 | --- | --- | --- | --- |
-| DOC03 | planned | 按选定数据库生成完整字段/外键/索引/擦除与迁移规格；核对 unique null、锁和租户复合关联 | DEC01/DEC02/DEC03 |
+| DOC03 | ready | 按选定数据库生成完整字段/外键/索引/擦除与迁移规格；核对 unique null、锁和租户复合关联 | DEC01/DEC02/DEC03（已批 2026-09-17） |
 | DOC04 | planned | 将获批 API Markdown 转 OpenAPI 3.1，所有请求/响应/枚举/错误/示例具备 schema；跑 lint/ref/正负示例验证；补官方回调、公开订阅号码归属验证 | DEC04/DEC07/DEC08/DEC09/DEC11 相关项 |
 | DOC05 | planned | 每个工作包细化可执行 TDD 计划；实际测试/文件/命令/预计结果/提交范围，不能只写“实现接口” | 对应 PRD/WF/SM/数据/API 经批准 |
 | DOC06 | done | 用户批准所选发布范围、文档版本、例外/延期项；对每个 T 登记 ready（本轮批准范围=T01 骨架） | DEC01-DEC12 中影响当前阶段的项 |
@@ -31,7 +31,7 @@
 | 编号 | 状态 / 依赖 | 覆盖 | 拟改动边界（均尚不存在） | 验收出口 |
 | --- | --- | --- | --- | --- |
 | T01 | done；DEC01/02/10、DOC06 | 工程与工具链（骨架实施完毕，CI 证据见 WORK-LOG） | 候选 `Service/`、`vue/`、`packages/`、`infra/`、测试/锁文件/CI；Java 路线需重新定结构 | 新环境启动/健康/三端构建；秘密/fake 生产禁用；未装工具不称通过 |
-| T02 | planned；T01、DEC03/11 | F01/F02/F03，F17/19/21 基础 | identity/tenancy/organizations/authorization；成员/角色/组织/登录页面、迁移 | AC01-03，跨租户 API/任务/事件/导出拒绝、会话吊销 |
+| T02 | planned；T01、DEC03/11（已批 2026-09-17），下一步进入 DOC03-DOC06 | F01/F02/F03，F17/19/21 基础 | identity/tenancy/organizations/authorization；成员/角色/组织/登录页面、迁移 | AC01-03，跨租户 API/任务/事件/导出拒绝、会话吊销 |
 | T03 | planned；T02、DEC04 | F05，F04/19 连接部分 | connections、provider adapter、onboarding、连接管理页 | AC05，自有官方企业授权与撤销真实证明，能力不虚报 |
 | T04 | planned；T03 | F06、F10/20 基础 | conversations/messages/contacts/consent/files、Outbox/Inbox、聊天 UI | AC06、AC10.02、AC20.01；收发、回执、重复/未知结果 |
 | T05 | planned；T04、DEC09 | F08、F17 配额 | developer_api/keys/idempotency/usage；API 管理与沙箱 | AC08、AC17.02；100 并发/10 额度、secret 一次展示 |
@@ -64,4 +64,4 @@ T04 实施发送所必需的额度事务原语（bucket/reservation），T05 才
 
 ## 6. 本轮结束后
 
-先审阅 DEC01（项目交付边界）、DEC03（租户/代理）、功能/流程是否符合预期；随后选技术和首个子系统，完成其 DOC03-DOC06。现阶段不需要启动服务，不能把原始 README 的安装命令当作可用工程步骤。
+DEC01/DEC03/DEC11 已批准（2026-09-17，见 DECISIONS 批准记录）；下一步：确定首个子系统（建议 T02），完成其 DOC03-DOC06。现阶段不需要启动服务，不能把原始 README 的安装命令当作可用工程步骤。

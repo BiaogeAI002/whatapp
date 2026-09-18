@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 骨架交付（2026-09-16 验收，证据见 `docs/WORK-LOG.md`）：`Service/`（FastAPI 后端 + 全局契约层 + Alembic 迁移）、`vue/{admin,daili,moban/vuedemo}` 三端（Vue3 + NaiveUI 外壳）、`packages/{ui,features,api-client}` 共享包、`infra/compose.yml`（MySQL 8.4）、`Makefile`、`.github/workflows/ci.yml`。开发/验证命令见下方"工程命令"节。
 - 根 `README.md` / `README.en.md` 描述参考产品（`evolution/`：FastAPI 后端 + Vue3 管理端/代理端/H5 模板），**仅作事实证据**；其中部署命令（`pip install`、`pnpm dev` 等）与本仓库实际命令无关。上游提供商（WAHA / Evolution / Baileys）能力仍属 DEC04/DEC12 未核实项，不得当作已具备。
 - `展示/` 是事实基线：两份原始资料（S1：后台/代理商截图，S2：admin/uinapp前端截图）共 66 张图片。截图行为不等于已实现功能，菜单/空图表/加载态不是功能证据。
-- 产品规格维护在 `docs/`，当前版本 `0.3.0-draft`；DEC02（FastAPI + Vue/NaiveUI + MySQL 8 路线）与 DEC10（仓库部分）已批准（见 `docs/product/DECISIONS.md` 文末批准记录）；其余 DEC 仍 `pending`，未批准选型只是候选。
+- 产品规格维护在 `docs/`，当前版本 `0.3.0-draft`；DEC01（统一功能追踪）、DEC02（FastAPI + Vue/NaiveUI + MySQL 8）、DEC03（企业租户/代理组织边界）、DEC10（仓库部分）、DEC11（P/M/S 会话与权限边界）已批准（见 `docs/product/DECISIONS.md` 文末批准记录）；其余 DEC（04-09、12、13）仍 `pending`，未批准选型只是候选。
 
 ## 硬性工作边界
 
