@@ -61,7 +61,7 @@
 | 列 | 类型 | 约束/说明 |
 | --- | --- | --- |
 | email_normalized | VARCHAR(254) ! ci | uq_users_email？——语义同 §3：`uq_users_email (email_normalized)`；仅身份凭据，无隐式平台/租户权限 |
-| password_hash | VARCHAR(255) ! | 密码哈希；外部登录无密码账户由 DEC07 定稿（登记偏差） |
+| password_hash | VARCHAR(255) ascii_bin ! | 密码哈希（D04：哈希列统一大小写敏感，argon2 PHC 串纯 ASCII 零成本）；外部登录无密码账户由 DEC07 定稿（登记偏差） |
 | mfa_secret_ref | VARCHAR(255) ? | 加密引用；DB 不存明文 |
 | disabled | BOOL !=false | 禁用即失效全部会话（含跨租户 M） |
 | 删除策略 | 不删凭据 | 禁用+保留；审计引用依赖 |

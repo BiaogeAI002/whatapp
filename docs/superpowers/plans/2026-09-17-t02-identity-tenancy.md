@@ -825,7 +825,7 @@ def upgrade() -> None:
         sa.Column("updated_at", TS, nullable=False),
         sa.Column("version", mysql.INTEGER(unsigned=True), nullable=False),
         sa.Column("email_normalized", sa.String(254), nullable=False),
-        sa.Column("password_hash", sa.String(255), nullable=False),
+        sa.Column("password_hash", mysql.VARCHAR(255, collation="ascii_bin"), nullable=False),  # D04 哈希列统一 ascii_bin（与模型一致）
         sa.Column("mfa_secret_ref", sa.String(255)),
         sa.Column("disabled", sa.Boolean(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
@@ -1147,10 +1147,9 @@ def upgrade() -> None:
                 "00000000-0000-4000-8000-000000000103", "00000000-0000-4000-8000-000000000104",
                 "00000000-0000-4000-8000-000000000105"):
         op.execute(
-            "INSERT INTO platform_role_permissions (id, created_at, updated_at, version, role_id, permission_code) "
-            "SELECT UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1, "
-            "UNHEX(REPLACE('00000000-0000-4000-8000-000000000201','-','')), code FROM permissions WHERE id = UNHEX(REPLACE(%s,'-',''))",
-            (pid,),
+            f"INSERT INTO platform_role_permissions (id, created_at, updated_at, version, role_id, permission_code) "
+            f"SELECT UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1, "
+            f"UNHEX(REPLACE('00000000-0000-4000-8000-000000000201','-','')), code FROM permissions WHERE id = UNHEX(REPLACE('{pid}','-',''))"
         )
     menus = [
         ("menu.dashboard", None, "dashboard", "00000000-0000-4000-8000-000000000111", 0),
@@ -1182,8 +1181,9 @@ Run:
 cd Service
 export DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton
 uv run alembic upgrade head
-mysql -h127.0.0.1 -uroot -proot wa_skeleton -e "SHOW TABLES; SELECT COUNT(*) FROM permissions;" 2>/dev/null || docker compose -f ../infra/compose.yml exec -T mysql mysql -uroot -proot wa_skeleton -e "SHOW TABLES; SELECT COUNT(*) FROM permissions;"
+docker exec infra-mysql-1 mysql -uroot -proot wa_skeleton -e "SHOW TABLES; SELECT COUNT(*) FROM permissions;"
 uv run alembic downgrade 91fc1cc2c8c1
+docker exec infra-mysql-1 mysql -uroot -proot wa_skeleton -e "SHOW TABLES;" | grep -c -E "tenants|auth_sessions" || echo "0"  # 期望 0：业务表全删
 uv run alembic upgrade head
 ```
 
@@ -1198,7 +1198,8 @@ mysql -h127.0.0.1 -uroot -proot wa_skeleton -e "INSERT INTO organizations (tenan
 mysql -h127.0.0.1 -uroot -proot wa_skeleton -e "INSERT INTO organizations (tenant_id,id,created_at,updated_at,version,name,kind,enabled) VALUES (UNHEX(REPLACE(UUID(),'-','')),UNHEX(REPLACE(UUID(),'-','')),NOW(6),NOW(6),1,'root2','department',1);"
 ```
 
-Expected: 同租户第二个 root 插入被 `uq_organizations_parent_name` 拒绝（父 NULL 但 parent_key='_root_' 参与唯一）——**必须拒绝才算 O2 成立**；测试后清理该行。
+Expected: 同租户第二个 root 插入被 `uq_organizations_parent_name` 拒绝（父 NULL 但 parent_key='_root_' 参与唯一）——**必须拒绝才算 O2 成立**，错误码必须是 **1062 Duplicate entry**（若先报 FK/1452 说明会话未关外键，不作数）；本机无 mysql CLI，统一用 `docker exec infra-mysql-1 mysql -uroot -proot wa_skeleton -e "..."`；两笔 INSERT 须在同一会话先 `SET FOREIGN_KEY_CHECKS=0;` 排除 FK 干扰（随机 tenant UUID 不存在于 tenants）；验证后 `SET FOREIGN_KEY_CHECKS=1;` 并清理插入行。
+> 版本列对齐说明：模型为 `Integer`（有符号），迁移 DDL 的 version/authz_version/attempts 一律用 `sa.Integer()` 与模型一致（计划模板旧写法 mysql.INTEGER(unsigned=True) 弃用；D10 的 INT UNSIGNED 属已登记漂移，P2 复核）。
 
 - [ ] **Step 6: 提交**
 
