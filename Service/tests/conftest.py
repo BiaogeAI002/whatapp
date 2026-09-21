@@ -1,38 +1,152 @@
-"""测试夹具：真实 MySQL（DATABASE_URL 注入），先提供最小 engine/fresh_tables。"""
-
+"""测试夹具：真实 MySQL（DATABASE_URL）+ 会话级 Alembic 迁移 + 逐用例清库 + 合成数据工厂。"""
 import os
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
-from sqlalchemy import event
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import event, inspect
+from starlette.testclient import TestClient
+
+from app import db
+from app.core.config import Settings
+from app.main import create_app
+
+# 与迁移 rev2 相同的 19 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
+_TABLES = (
+    "auth_sessions", "member_roles", "role_permissions", "roles", "member_invitations",
+    "tenant_domains", "memberships", "organizations", "menus", "permissions",
+    "password_reset_tokens", "auth_challenges", "platform_sessions", "platform_member_roles",
+    "platform_role_permissions", "platform_roles", "platform_memberships", "users", "tenants",
+)
 
 
-def _test_url() -> str:
+def _url() -> str:
+    # CI 常规测试步骤刻意不注入业务 env：缺配置时跳过依赖库的用例，不让整个会话失败
     url = os.environ.get("DATABASE_URL")
     if not url:
-        # CI 常规测试步骤刻意不注入业务 env：缺配置时跳过依赖库的用例，
-        # 不终止整个测试会话（全套件仍可绿）
-        pytest.skip(
-            "DATABASE_URL 未配置：需要真实 MySQL（本地 make up；CI 注入步骤随 T02-P1 Task 9 落地）"
-        )
+        pytest.skip("需要真实 MySQL（本地 make up；CI 注入步骤随 T02-P1 Task 9 落地）")
     return url
 
 
 @pytest.fixture(scope="session")
-def engine():
-    url = _test_url()
-    from app import db
-
-    eng = db.make_engine(url)
+def db_engine():
+    eng = db.make_engine(_url())
 
     @event.listens_for(eng, "connect")
-    def _fk_off(dbapi_conn, _):
-        # 用例自建/自删表时顺序不定，连接级关闭外键检查，避免清理顺序引发失败
-        cursor = dbapi_conn.cursor()
+    def _fk_off(dbi, _):
+        # 清库 TRUNCATE 顺序与外键无关，且个别用例自管表的建删顺序不定：连接级关闭外键检查
+        cursor = dbi.cursor()
         cursor.execute("SET FOREIGN_KEY_CHECKS=0")
         cursor.close()
 
     yield eng
     eng.dispose()
+
+
+@pytest.fixture(scope="session")
+def migrated(db_engine):
+    """会话级一次：跑真实 Alembic 迁移到 head——用迁移验证模型，不用 create_all。"""
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", _url())
+    command.upgrade(cfg, "head")
+    names = set(inspect(db_engine).get_table_names())
+    assert "auth_sessions" in names and "permissions" in names, "迁移未落表"
+    yield
+
+
+@pytest.fixture()
+def clean_tables(db_engine, migrated):
+    """每个用例前清空业务表：种子（permissions/menus/platform_roles 等）一并清掉，
+    需要种子数据的用例须自行经工厂或 SQL 重建。"""
+    with db_engine.begin() as conn:
+        for t in _TABLES:
+            conn.exec_driver_sql(f"TRUNCATE TABLE {t}")
+    yield
+
+
+def _rid() -> str:
+    return str(uuid.uuid4())
+
+
+def _ts(delta: timedelta = timedelta(0)) -> datetime:
+    return (datetime.now(UTC) + delta).replace(tzinfo=None)
+
+
+@pytest.fixture()
+def make_tenant(clean_tables, db_engine):
+    """合成租户工厂：创建即插入库中（返回行 dict 含 id）。全部虚构数据。"""
+
+    def _make(**overrides):
+        from sqlalchemy import text
+
+        row = {
+            "id": _rid(), "code": f"acme-{uuid.uuid4().hex[:8]}", "name": "ACME 测试合成",
+            "description": None, "status": "active", "timezone": "Asia/Shanghai",
+            "expires_at": None, "version": 1, "created_at": _ts(), "updated_at": _ts(),
+        }
+        row.update(overrides)
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO tenants (id, created_at, updated_at, version, code, name,"
+                    " description, status, timezone, expires_at)"
+                    " VALUES (UNHEX(REPLACE(:id,'-','')), :created_at, :updated_at, :version,"
+                    " :code, :name, :description, :status, :timezone, :expires_at)"
+                ),
+                row,
+            )
+        return row
+
+    return _make
+
+
+@pytest.fixture()
+def make_user(clean_tables, db_engine):
+    """合成用户工厂：创建即插入。password_hash 默认占位，MFA 相关用例自行覆盖。"""
+
+    def _make(**overrides):
+        from sqlalchemy import text
+
+        row = {
+            "id": _rid(), "email_normalized": f"u{uuid.uuid4().hex[:8]}@synth.cn",
+            "password_hash": "seed-hash", "mfa_secret_ref": None, "disabled": False,
+            "version": 1, "created_at": _ts(), "updated_at": _ts(),
+        }
+        row.update(overrides)
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (id, created_at, updated_at, version, email_normalized,"
+                    " password_hash, mfa_secret_ref, disabled)"
+                    " VALUES (UNHEX(REPLACE(:id,'-','')), :created_at, :updated_at, :version,"
+                    " :email_normalized, :password_hash, :mfa_secret_ref, :disabled)"
+                ),
+                row,
+            )
+        return row
+
+    return _make
+
+
+@pytest.fixture()
+def client(clean_tables):
+    """应用测试客户端：create_app 不依赖请求级 DB 会话（服务层经 db.session() 自取）。"""
+    app = create_app(Settings(app_env="test"))
+    with TestClient(app) as c:
+        yield c
+
+
+# ---- 兼容旧用例：test_db_infra 以自管表方式验证底层类型往返，继续复用同一引擎 ----
+
+
+@pytest.fixture(scope="session")
+def engine(db_engine):
+    """旧名别名：与 db_engine 同一引擎实例，避免双连接池。"""
+    return db_engine
 
 
 @pytest.fixture()
