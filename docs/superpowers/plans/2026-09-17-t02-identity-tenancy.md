@@ -1535,6 +1535,7 @@ RESTRICTED_ALLOWED_PERMISSIONS = frozenset({"tenant.read", "domains.read"})
 ADMIN_PERMISSIONS = frozenset({
     "members.update", "members.invite", "roles.create", "roles.update",
     "organizations.create", "organizations.update", "resource_grants.create",
+    "resource_grants.delete",
     "support.approve", "tenant.update",
 })
 ```
@@ -2475,7 +2476,9 @@ git commit -m "test: AC01.01/AC01.02 M-face acceptance matrix on real mysql"
 
 1. **Spec 覆盖**：P1 每任务都能指回依据——T1→OPENAPI-31 全局合同；T3/T4→DATA-MODEL-SPEC §3.1/§3.2/O2/D04/D07/D11；T6→L3/§3 hash 列；T7/T8→WF01/SM01/AC01；T9→ACCEPTANCE AC01.01/AC01.02 原文。P1 不覆盖：password-resets、switch-tenant、sessions 列表（P5）、platform 面（P2）、角色/组织/成员管理（P3）、支持访问（P4）——均已登记于阶段路线，不冒充。
 2. **缺口登记**：已绑定 MFA 的改绑与丢失 MFA 恢复（AC01.02 子路径）、验证码（DEC13 候选未启用）、restricted 会话的财务/解除接入具体端点（T11/T12 域）——本计划明确标出。trace_id 生成 uuid4().hex[:16] 非 UUID 格式，而契约 trace_id 标注 format: uuid——列为 P2 前决策项（全量 uuid4 或修订契约标注）
-- CI 缺带 DATABASE_URL 的 db 测试步骤：identity 相关测试以 skipif 保全套件绿，但 CI 尚无注入 DATABASE_URL 跑它们的步骤——Task 9 验证时须给 ci.yml 增补（backend job 内独立 step，env 只注入该 step，沿用既有 env 泄漏教训）。
+- CI 缺带 DATABASE_URL 的 db 测试步骤：identity 相关测试以 skipif 保全套件绿，但 CI 尚无注入 DATABASE_URL 跑它们的步骤——Task 9 验证时须给 ci.yml 增补（backend job 内独立 step，env 只注入该 step，沿用既有 env 泄漏教训）
+- ADMIN_PERMISSIONS 冻结集修订（2026-09-20 T6 评审裁决）：补 resource_grants.delete——只算 create 会让仅持撤销权成员绕过管理员 MFA，与"管理类权限=管理员"语义不符
+- Task 7 测试层级修正（2026-09-20 controller）：计划原文 T7 测试打 /auth HTTP 路由，但路由在 Task 8 才存在——T7 测试一律直调 service 层函数（login_tenant/mfa_verify/session_view/logout/start_mfa_enrollment/confirm_mfa_enrollment），HTTP 层断言归 T8/T9；restricted 用例走两步流（登录 202 → mfa_verify → restricted 会话），单步直达不可达属设计语义。
 3. **类型一致性**：`LoginResult.kind` 三态在 service/api/tests 三处一致；`challenge_kind` 取值 mfa/enrollment 与 OPENAPI `LoginAccepted` 枚举一致；`SessionView` 字段与 OPENAPI-31 同名同型；`ServiceError` 业务码字面量与 `security.py` 常量一一对应。
 4. **占位扫描**：全文无 TBD/TODO/“补充实现”。任务 7 服务函数为完整可运行代码；任务 9 矩阵测试为完整用例。
 
