@@ -33,6 +33,8 @@ asyncio_mode = "auto"
 
 [tool.ruff]
 line-length = 100
+# alembic 模板件不进 lint：Makefile/CI 只查 app tests scripts，此处显式声明同一口径
+extend-exclude = ["migrations"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

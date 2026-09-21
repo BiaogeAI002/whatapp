@@ -391,6 +391,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # rev2 是首个业务修订：按反向依赖序全删即完整回滚（后续业务修订须写可逆 DDL，不沿用全删）
     # 逆依赖序删表：先删引用方（会话/授权关系），再删被引用方（成员/角色/租户）
     for t in ("auth_sessions", "member_roles", "role_permissions", "roles", "member_invitations",
               "tenant_domains", "memberships", "organizations", "menus", "permissions",
