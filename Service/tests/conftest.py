@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import event, inspect
+from sqlalchemy import event, inspect, text
 from starlette.testclient import TestClient
 
 from app import db
@@ -61,7 +61,9 @@ def migrated(db_engine):
 @pytest.fixture()
 def clean_tables(db_engine, migrated):
     """每个用例前清空业务表：种子（permissions/menus/platform_roles 等）一并清掉，
-    需要种子数据的用例须自行经工厂或 SQL 重建。"""
+    需要种子数据的用例须自行经工厂或 SQL 重建。
+    TRUNCATE 为 DDL 隐式提交，外层事务非回滚保障：清库发生在用例开始前而非结束后，
+    残留数据由下一个用例开头清掉。"""
     with db_engine.begin() as conn:
         for t in _TABLES:
             conn.exec_driver_sql(f"TRUNCATE TABLE {t}")
@@ -81,13 +83,15 @@ def make_tenant(clean_tables, db_engine):
     """合成租户工厂：创建即插入库中（返回行 dict 含 id）。全部虚构数据。"""
 
     def _make(**overrides):
-        from sqlalchemy import text
-
         row = {
             "id": _rid(), "code": f"acme-{uuid.uuid4().hex[:8]}", "name": "ACME 测试合成",
             "description": None, "status": "active", "timezone": "Asia/Shanghai",
             "expires_at": None, "version": 1, "created_at": _ts(), "updated_at": _ts(),
         }
+        unknown = overrides.keys() - row.keys()
+        if unknown:
+            # 拼错列名必须当场失败：静默丢弃会让用例在下游以费解方式失败甚至反向通过
+            raise TypeError(f"未知列: {sorted(unknown)}")
         row.update(overrides)
         with db_engine.begin() as conn:
             conn.execute(
@@ -109,13 +113,15 @@ def make_user(clean_tables, db_engine):
     """合成用户工厂：创建即插入。password_hash 默认占位，MFA 相关用例自行覆盖。"""
 
     def _make(**overrides):
-        from sqlalchemy import text
-
         row = {
             "id": _rid(), "email_normalized": f"u{uuid.uuid4().hex[:8]}@synth.cn",
             "password_hash": "seed-hash", "mfa_secret_ref": None, "disabled": False,
             "version": 1, "created_at": _ts(), "updated_at": _ts(),
         }
+        unknown = overrides.keys() - row.keys()
+        if unknown:
+            # 拼错列名必须当场失败：静默丢弃会让用例在下游以费解方式失败甚至反向通过
+            raise TypeError(f"未知列: {sorted(unknown)}")
         row.update(overrides)
         with db_engine.begin() as conn:
             conn.execute(
@@ -134,7 +140,8 @@ def make_user(clean_tables, db_engine):
 
 @pytest.fixture()
 def client(clean_tables):
-    """应用测试客户端：create_app 不依赖请求级 DB 会话（服务层经 db.session() 自取）。"""
+    """应用测试客户端：create_app 不依赖请求级 DB 会话
+    （服务层经 db.session() 自取，该会话工厂 Task 7 拟建）。"""
     app = create_app(Settings(app_env="test"))
     with TestClient(app) as c:
         yield c
@@ -145,7 +152,8 @@ def client(clean_tables):
 
 @pytest.fixture(scope="session")
 def engine(db_engine):
-    """旧名别名：与 db_engine 同一引擎实例，避免双连接池。"""
+    """旧名别名：与 db_engine 同一引擎实例，避免双连接池；
+    test_db_infra 改用 db_engine 后即可删除。"""
     return db_engine
 
 

@@ -1,16 +1,6 @@
 """身份模型：列规格与 DATA-MODEL-SPEC 一致；复合租户主键生效。"""
 
-import os
-
-import pytest
-
 from app.modules.identity import models as m
-
-# CI 常规测试步骤刻意不注入 DATABASE_URL：缺真实库时整组跳过而非失败（与 test_db_infra 同款语义）
-pytestmark = pytest.mark.skipif(
-    not os.environ.get("DATABASE_URL"),
-    reason="需要真实 MySQL（本地 make up；CI 注入步骤随 T02-P1 Task 9 落地）",
-)
 
 
 def _uq_names(table):
@@ -108,5 +98,5 @@ def test_migrated_schema_has_identity_tables(db_engine, migrated):
 
 def test_factories_create_rows(make_tenant, make_user):
     t = make_tenant(code="acme-fix")
-    u = make_user(email="fix@x.cn")
+    u = make_user(email_normalized="fix@x.cn")
     assert t["id"] and u["id"]
