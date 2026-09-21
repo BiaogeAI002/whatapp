@@ -9,6 +9,12 @@ def test_password_hash_verify_roundtrip():
     assert sec.verify_password(h, "wrong") is False
 
 
+def test_verify_password_dirty_hash_fails_closed():
+    # 库中脏/占位哈希（如夹具 seed-hash）必须按认证失败处理，不得上抛 500
+    assert sec.verify_password("seed-hash", "whatever") is False
+    assert sec.verify_password("", "whatever") is False
+
+
 def test_totp_verify_same_secret():
     import pyotp
 
@@ -16,6 +22,11 @@ def test_totp_verify_same_secret():
     code = pyotp.TOTP(secret).now()
     assert sec.totp_verify(secret, code) is True
     assert sec.totp_verify(secret, "000000") is False
+
+
+def test_totp_uri_contains_issuer_account_secret():
+    uri = sec.totp_uri("WS Platform", "u@synth.cn", "ABC")
+    assert "issuer=WS%20Platform" in uri and "u%40synth.cn" in uri and "secret=ABC" in uri
 
 
 def test_session_token_hash_shape():
