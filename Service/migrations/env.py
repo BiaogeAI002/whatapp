@@ -14,7 +14,10 @@ if not settings.database_url:
     raise RuntimeError("DATABASE_URL 未配置：迁移需要数据库地址")
 config.set_main_option("sqlalchemy.url", settings.database_url)
 
-target_metadata = None  # 骨架期无业务表；T02+ 随 DOC03 逐个域引入 MetaData
+from app import db  # noqa: E402
+from app.modules.identity import models as _identity_models  # noqa: F401  模型注册进 Base.metadata
+
+target_metadata = db.Base.metadata  # T02+：迁移以模型 metadata 为准
 
 
 def run_migrations_offline() -> None:
