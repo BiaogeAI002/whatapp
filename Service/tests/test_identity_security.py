@@ -1,0 +1,32 @@
+"""安全原语：密码哈希不可逆校验、TOTP 六码、令牌哈希、CSRF 会话绑定。"""
+from app.modules.identity import security as sec
+
+
+def test_password_hash_verify_roundtrip():
+    h = sec.hash_password("correct-horse-9")
+    assert h != "correct-horse-9"
+    assert sec.verify_password(h, "correct-horse-9") is True
+    assert sec.verify_password(h, "wrong") is False
+
+
+def test_totp_verify_same_secret():
+    import pyotp
+
+    secret = sec.new_totp_secret()
+    code = pyotp.TOTP(secret).now()
+    assert sec.totp_verify(secret, code) is True
+    assert sec.totp_verify(secret, "000000") is False
+
+
+def test_session_token_hash_shape():
+    tok = sec.new_session_token()
+    digest = sec.token_hash(tok)
+    assert len(digest) == 64
+    assert digest == sec.token_hash(tok)
+
+
+def test_csrf_binds_session_and_secret():
+    a = sec.csrf_token("sess-1", "k1")
+    assert a == sec.csrf_token("sess-1", "k1")
+    assert a != sec.csrf_token("sess-1", "k2")
+    assert a != sec.csrf_token("sess-2", "k1")
