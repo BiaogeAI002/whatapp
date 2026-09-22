@@ -18,7 +18,7 @@
 
 | 相位 | 内容 | 状态 |
 | --- | --- | --- |
-| P1（本文件） | 契约形状对齐、DB 基建、G/T 身份表、Alembic rev2/rev3、认证闭环 M 面 | in_progress；首次 MySQL/HTTP 106 tests 通过，branch gate 修复待 CI 复跑 |
+| P1（本文件） | 契约形状对齐、DB 基建、G/T 身份表、Alembic rev2/rev3、认证闭环 M 面 | done；第二轮 MySQL CI 122 passed，line 94.76%、branch 82.32% |
 | P2 | platform-auth 全套、首个 P 运维初始化 CLI、tenants/domains P 面 | 待写计划 |
 | P3 | organizations/members/invitations/roles/permissions/menus/resource-grants | 待写计划 |
 | P4 | support-access 三面、settings 族、audit/notification/job/outbox | 待写计划 |
@@ -2543,7 +2543,7 @@ git commit -m "test: AC01.01/AC01.02 M-face acceptance matrix on real mysql"
 
 1. **Spec 覆盖**：P1 每任务指向 OPENAPI-31、DATA-MODEL-SPEC、WF01/SM01、AC01.01/AC01.02。P1 不覆盖 password reset/switch tenant/session list（P5）、P bootstrap（P2）、组织/角色/成员管理（P3）、S support access（P4）。
 2. **安全与阶段边界**：MFA 不在数据库存明文；`mfa_secrets.py` 使用 AES-GCM AAD 绑定用户或 challenge，密钥通过部署环境注入；CI 只连 `_test` schema，`REQUIRE_MYSQL_TESTS=1` 禁止集成用例被跳过。
-3. **已执行的离线验证**：工作记录记录当前执行的测试/静态命令及结果。HTTP/MySQL integration 在缺少允许的执行环境时保持 not_run，不以纸面推演或 lock 生成替代。
+3. **已执行的验证**：工作记录保留离线与两轮 GitHub CI 结果；第二轮真实 MySQL/HTTP、迁移 roundtrip 和独立覆盖率门槛均通过。范围外能力不以 P1 证据替代。
 4. **剩余范围**：MFA 已绑定账户改绑、lost-MFA recovery、CAPTCHA（DEC13）、P 面、组织管理、支持访问均不属于当前 P1 闭环。
 
 ## 执行状态（2026-09-20）
@@ -2552,14 +2552,14 @@ DOC06 已批准 T02-P1（2026-09-17），当前在 `feat/t02-identity` worktree�
 
 | Task | 当前状态 | 证据与剩余验收 |
 | --- | --- | --- |
-| 1 响应封套与 422 契约 | 实现；离线部分通过 | ErrorBody、错误封套测试、运行时 OpenAPI lock/schema 检查通过；仍须随全套 CI 再验证。 |
-| 2 DB 基础与 UUID 类型 | 实现；MySQL 未验 | 配置/静态检查通过；MySQL 连接、UUID roundtrip 未实跑。 |
-| 3 G/T 身份模型 | 实现；metadata 通过、MySQL 未验 | 复合键、MFA 二进制排序规则、邀请 JSON/unsigned 类型和 O2 `root_key TINYINT UNSIGNED` 模型断言通过；迁移后 schema inspector/FK 尚未实跑。 |
-| 4 Alembic rev2/rev3 | 实现；migration 未实跑 | rev2 保持不变；rev3 预检邀请 JSON、租户组织关联、重复根、大小写敏感 MFA envelope 前缀和负计数，并在 downgrade 预检 signed-INT 溢出。CI/`check-db` 已配置 up/down/up；MySQL 数据边界仍未验证。 |
-| 5 MySQL 测试夹具 | 实现；MySQL 未验 | `_test` schema fail-closed、迁移与清表夹具已接入；尚未在真实 MySQL 执行。 |
-| 6 安全原语与 MFA keyring | 离线通过 | Argon2/TOTP/token/CSRF、AES-GCM AAD、旧 key 读取、过期 pending 清理和 remaining 清点有专项测试；remaining 非零时 CLI 返回 2。数据库 CAS/清理集成已写但未验。 |
-| 7 身份领域服务 | 实现；原子性/能力存储/CAS 单测通过，MySQL 流程未验 | MFA challenge/session 单事务；普通 session 在 view 构造后提交；challenge hash-only；tenant login_name 优先全局 email；archived 拒绝。MySQL 回滚/并发用例已写但未运行。 |
-| 8 M 面路由与契约 | 实现；schema 与无 DB 入口请求通过，DB 请求未验 | `/auth` ErrorBody/M Cookie/capability 已锁定；CSRF/enrollment 成功模型已接入；cross-origin/未认证入口沙箱外通过。需要 DB 的完整请求仍未运行。 |
-| 9 AC01.01/AC01.02 验收矩阵 | 测试已写；未运行 | MySQL 集成矩阵在 `Service/tests/test_auth_api.py`；AC01.01/AC01.02 保持 `not_run`，须通过隔离 CI MySQL gate。 |
+| 1 响应封套与 422 契约 | done | ErrorBody、运行时 OpenAPI lock、TS client 与 CI 契约测试通过。 |
+| 2 DB 基础与 UUID 类型 | done | 真实 MySQL UUID roundtrip、lazy session 与配置分支通过。 |
+| 3 G/T 身份模型 | done | 复合键、邀请 JSON/FK、unsigned、O2 `TINYINT UNSIGNED` 经 schema inspector/负例通过。 |
+| 4 Alembic rev2/rev3 | done | MySQL 8.4.11 upgrade→downgrade→upgrade 成功；预检与 downgrade guard 通过。 |
+| 5 MySQL 测试夹具 | done | `_test` schema fail-closed 与真实 migration/清表夹具执行通过。 |
+| 6 安全原语与 MFA keyring | done | AES-GCM AAD、失败清理、旧 key 读取/轮换/remaining 与 CLI 语义通过。 |
+| 7 身份领域服务 | done（P1） | tenant-M 登录/MFA/session/restricted/CSRF/logout 及事务/并发负例通过。 |
+| 8 M 面路由与契约 | done（P1） | HTTP、Origin、ErrorBody/M Cookie/capability、成功响应模型及 smoke 通过。 |
+| 9 AC01.01/AC01.02 验收矩阵 | done（tenant-P1 子范围） | GitHub backend：122 passed；line 94.76%、branch 82.32%。P/platform 与后续范围不在 P1。 |
 
-截至 2026-09-21，首次 GitHub backend 已在真实 MySQL 上执行 migration roundtrip 与完整 pytest：`106 passed`、line 91.79%，仅 branch 70.20% 未达 80%。新增 fail-closed/guard 分支测试后，无 DB suite `97 passed, 25 skipped`，line 81.62%、branch 56.57%；保守覆盖首次 CI 至少 24 个未覆盖分支，待第二轮 CI 确认 branch gate。API client 生成、lint/typecheck 通过，Vitest `5 passed`；离线 uv lock check 通过。AC 状态在完整 gate 通过前保持 `not_run`。完整记录见 `docs/WORK-LOG.md`。
+截至 2026-09-21，第二轮 GitHub backend 已通过：MySQL migration roundtrip、`122 passed`、line 94.76%、branch 82.32%、Ruff/mypy、health/version smoke 全绿。T02-P1 tenant-M 子范围完成；T02 overall 继续 in_progress，P2-P5 未实施。API client 生成、lint/typecheck 与 Vitest `5 passed` 的本地证据保留。完整记录见 `docs/WORK-LOG.md`。

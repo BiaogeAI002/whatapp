@@ -2,8 +2,8 @@
   "version": "0.3.0-draft",
   "date": "2026-09-14",
   "approval_status": "partial",
-  "product_implementation_status": "t02_p1_in_progress",
-  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01 skeleton was accepted (2026-09-16); T02-P1 M-face identity foundation is in progress on feat/t02-identity. No T02 acceptance or MySQL integration pass is recorded yet.",
+  "product_implementation_status": "t02_p1_done",
+  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01 skeleton was accepted (2026-09-16); T02-P1 tenant M-face identity foundation passed real MySQL CI on 2026-09-21 (122 tests, line 94.76%, branch 82.32%). T02 P2-P5 and non-P1 acceptance remain unimplemented.",
   "documents": {
     "evidence": "superpowers/specs/2026-09-13-whatsapp-source-audit.md",
     "inventory": "product/FEATURE-INVENTORY.md",
@@ -62,7 +62,7 @@
     "T15":["T14"]
   },
   "conditional_release_dependencies": {"T15":["T13"]},
-  "task_dependency_note":"T14 lists completion dependencies, not preparation prerequisites. T15 requires all approved conditional work packages. T04 includes quota primitives needed for sending; T05 adds developer API quota surfaces. T02-P1 is approved and in progress; remaining task states are unchanged and remain gated by their approvals/contracts.",
+  "task_dependency_note":"T14 lists completion dependencies, not preparation prerequisites. T15 requires all approved conditional work packages. T04 includes quota primitives needed for sending; T05 adds developer API quota surfaces. T02-P1 is done; T02 P2-P5 and remaining task states are unchanged and remain gated by their approvals/contracts.",
   "walkthrough_mapping":"Each requirements entry maps to exactly one Fxx.yy row in documents.walkthroughs and the same-numbered ACxx.yy. Each screenshot ID maps to exactly one row in documents.source_fields. These are documentation-level traces, not executed tests.",
   "review_fixes":[
     {"id":"R01","features":["F06","F11"],"resolution":"Persisted send intent and current-policy rechecks"},

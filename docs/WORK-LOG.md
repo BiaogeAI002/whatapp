@@ -1,5 +1,12 @@
 # 文档工作记录
 
+## 2026-09-21 T02-P1 第二轮 MySQL CI 验收通过
+
+- GitHub backend 第二轮在 MySQL 8.4.11 上成功：Alembic `upgrade head -> downgrade 91fc1cc2c8c1 -> upgrade head` 全链路通过；真实 MySQL pytest `122 passed`；line coverage 94.76%、branch coverage 82.32%，分别满足独立 80% 门槛；Ruff、mypy、health/version smoke 均通过。
+- P1 验收结论：AC01.01 的 tenant-M 登录/CSRF/退出/旧凭据失效/restricted 子范围 pass；AC01.02 的 tenant enrollment/MFA、purpose 隔离、重放/过期/锁定、加密存储、key rotation 子范围 pass。AC01.01 的 platform P 路径、password reset、P bootstrap、组织/角色/支持访问和前端接线不在 P1，继续 `not_run/planned`。
+- 非阻塞警告：Starlette/httpx 与 AnyIO deprecation；GitHub Actions Node 20 强制运行于 Node 24；setup-uv 激活根 `.venv` 导致 working-directory 下 uv 提示环境路径不匹配。`[project.scripts]` 因项目未打包而未安装，后续改为可直接执行的 `uv run python scripts/rotate_mfa_secrets.py`。
+- 状态：T02-P1 `done`；T02 overall 保持 `in_progress`（P2-P5 未实施）。证据为用户提供的成功 backend 日志，commit `58facea`。
+
 ## 2026-09-21 T02-P1 首次 MySQL CI 与覆盖率修复（待复跑）
 
 - GitHub backend 首次实跑：Alembic upgrade/downgrade/upgrade 与真实 MySQL 全套 pytest 均通过，`106 passed`；line coverage 91.79%，证明 migration、复合 FK/JSON/unsigned、MFA/API 集成用例已实际执行。backend 唯一失败为独立 branch gate 70.20% < 80%；2 条 Starlette/httpx/AnyIO 警告不阻塞。

@@ -31,7 +31,7 @@
 | 编号 | 状态 / 依赖 | 覆盖 | 拟改动边界（均尚不存在） | 验收出口 |
 | --- | --- | --- | --- | --- |
 | T01 | done；DEC01/02/10、DOC06 | 工程与工具链（骨架实施完毕，CI 证据见 WORK-LOG） | 候选 `Service/`、`vue/`、`packages/`、`infra/`、测试/锁文件/CI；Java 路线需重新定结构 | 新环境启动/健康/三端构建；秘密/fake 生产禁用；未装工具不称通过 |
-| T02 | in_progress；T01、DEC03/11 已批，DOC06 已批 T02-P1 范围（2026-09-17） | P1：F01 tenant M 面闭环及 G/T 身份物理地基；P2-P5 未实施 | `Service/app/modules/identity/`、rev3 contract alignment、隔离 MySQL tests | P1 对应 AC01.01/AC01.02 tenant M 面；AC01.03、P 面、组织/角色/支持访问不纳入 P1 |
+| T02 | in_progress；P1 done（2026-09-21），P2-P5 planned | P1：F01 tenant M 面闭环及 G/T 身份物理地基；P2-P5 未实施 | `Service/app/modules/identity/`、rev3 contract alignment、隔离 MySQL tests | P1 tenant-M 子范围 CI：122 passed，line 94.76%、branch 82.32%；AC01.03、P 面、组织/角色/支持访问不纳入 P1 |
 | T03 | planned；T02、DEC04 | F05，F04/19 连接部分 | connections、provider adapter、onboarding、连接管理页 | AC05，自有官方企业授权与撤销真实证明，能力不虚报 |
 | T04 | planned；T03 | F06、F10/20 基础 | conversations/messages/contacts/consent/files、Outbox/Inbox、聊天 UI | AC06、AC10.02、AC20.01；收发、回执、重复/未知结果 |
 | T05 | planned；T04、DEC09 | F08、F17 配额 | developer_api/keys/idempotency/usage；API 管理与沙箱 | AC08、AC17.02；100 并发/10 额度、secret 一次展示 |
@@ -64,4 +64,4 @@ T04 实施发送所必需的额度事务原语（bucket/reservation），T05 才
 
 ## 6. 本轮结束后
 
-DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。当前 T02-P1 在独立 `feat/t02-identity` worktree 实施；MySQL 迁移/集成与 HTTP 流程尚无本轮通过证据，不得标记 P1 done。下一步是授权并完成隔离 MySQL gate，再按结果修正代码和验收记录。
+DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 tenant-M 子范围已通过隔离 MySQL gate 并标记 done；T02 overall 继续 in_progress。下一步须为 P2-P5 分别编写/批准计划，不得以 P1 验收扩张范围。

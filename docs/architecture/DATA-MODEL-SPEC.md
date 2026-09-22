@@ -1,6 +1,6 @@
 # 数据模型物理规格（MySQL 8 / T02 域）
 
-> **DOC03 交付件**。版本：0.3.0-draft。日期：2026-09-17。状态：T02-P1 已批准并实施中；本表物理规格中的邀请 JSON/FK、unsigned counters 与 MFA envelope collation 由 migration rev3 对齐，MySQL 实跑仍待验。
+> **DOC03 交付件**。版本：0.3.0-draft。日期：2026-09-17。状态：T02-P1 已通过 2026-09-21 真实 MySQL CI；邀请 JSON/FK、unsigned counters、O2 root guard 与 MFA envelope collation 已由 migration rev3 对齐并完成 upgrade/downgrade/upgrade 验证。
 >
 > 依据：DEC01/DEC02/DEC03/DEC11 已批准（2026-09-17，见 `../product/DECISIONS.md` 批准记录）；逻辑模型 `DATA-MODEL.md`（§1-§3、§7、§8 补充）；状态枚举 `STATES.md`（SM01/SM02/SM12）。冲突时以本表登记偏差并回报，不静默覆盖逻辑模型。
 >

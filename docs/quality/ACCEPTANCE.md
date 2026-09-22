@@ -1,8 +1,18 @@
 # 验收标准与测试矩阵
 
-当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。当前所有运行结果仍not_run。
+当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M 子范围已有 pass 记录，其余运行结果仍 not_run。
 
-版本：0.3.0-draft。T01 骨架已验收，T02-P1 已有 worktree 实现和离线单元/契约测试；但本表所有产品 AC 仍为 `not_run`，尚无真实 MySQL/完整 HTTP 验收通过记录。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代本表真实执行。
+版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，但 AC01.01 的 P 面及其他未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
+
+### T02-P1 运行记录（2026-09-21）
+
+| 验收范围 | 环境 / 命令 | 实际证据 | 状态 |
+| --- | --- | --- | --- |
+| AC01.01 tenant-M 子范围 | GitHub Actions MySQL 8.4.11；migration roundtrip + `REQUIRE_MYSQL_TESTS=1 pytest` | 登录、非管理员直登、restricted、CSRF、退出后旧凭据失效、archived 拒绝、login_name 租户优先；包含在 122 passed | pass |
+| AC01.02 tenant 子范围 | 同上 | enrollment URI 单次展示、capability hash-only、purpose 隔离、重放/过期/5次锁定、AES-GCM AAD、旧 key 读取/轮换/过期清理；包含在 122 passed | pass |
+| P/platform、password reset、sessions 管理、P2-P5 | 不在 T02-P1 | 未运行，不由 P1 结果推断 | not_run |
+
+门禁：line 94.76%、branch 82.32%，均达到 80%；health/version smoke 通过。原始日志摘要见 WORK-LOG。
 
 每个 `ACxx.yy` 对应 `Fxx.yy`；AC 组与 API 组、数据实体和工作包由 traceability.json 关联。下列是可观察验收条件，后续任务必须转为自动化测试与必要的真实授权联调。
 
@@ -104,4 +114,4 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 
 同一图片出现的按钮/输入/筛选/徽标，每个实例必须绑定BC及一次运行记录。记录字段：source_image、control_name、behavior_id、F/AC、角色、前置状态、输入、请求/响应（或local）、数据库/事件副作用、可见结果、失败/取消、实际截图、status=not_run/pass/fail/blocked。没有API的纯本地动作也测试无业务写请求；被禁用/排除行为只能通过对应负向验收，不可声称原危险功能已实现。
 
-合格门槛从“66张图有引用”改成：所选获批范围内每个可辨识业务控件的来源映射、正常与失败规则、当前实现及证据齐全。缺少一个控件行为即退回规格补全；新增/未知子页面不得由AI默默发明。当前仅完成文档规则层，运行层仍全部not_run。
+合格门槛从“66张图有引用”改成：所选获批范围内每个可辨识业务控件的来源映射、正常与失败规则、当前实现及证据齐全。缺少一个控件行为即退回规格补全；新增/未知子页面不得由AI默默发明。除上方 T02-P1 tenant-M 运行记录外，其余运行层仍为 not_run。

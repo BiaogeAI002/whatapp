@@ -2,7 +2,7 @@
 
 控件补全修订：0.4.0-draft。旧66条F推演继续作业务骨架；第6节补充本轮实际控件演算及当前解释，旧“闭合”不表示跳过BC或完整schema/运行验证。
 
-版本：0.3.0-draft。日期：2026-09-14。性质：文档级桌面推演，非运行测试、非产品批准。范围：前次 8 类问题、12 条 WF、66 条 Fxx.yy；产品 AC 仍全部 not_run。
+版本：0.3.0-draft。日期：2026-09-14。性质：文档级桌面推演，不替代运行测试或产品批准。范围：前次 8 类问题、12 条 WF、66 条 Fxx.yy；仅 T02-P1 tenant-M 子范围有 2026-09-21 CI pass，其他产品 AC 仍 not_run。
 
 ## 1. 推演方法与完成界限
 
@@ -34,7 +34,7 @@
 | 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
 | --- | --- | --- | --- | --- |
 | F01.01 | P 用 platform-auth/login -> MFA -> me；M 用 auth/login -> me -> logout | P 入 platform_sessions，M 入 auth_sessions；SM01.session active -> revoked，各自 Cookie/audience 独立 | 无任何租户也能初始化后 P 登录；M 请求平台租户创建拒绝；过期租户管理员仅 restricted 清单，非正常业务会话 | AC01.01；闭合，运行参数 DEC11 |
-| F01.02 | 未绑 MFA 管理员 login 得 tenant enrollment challenge -> challenge-bound enrollments（URI 只展示一次）-> confirm -> 重新 login 并走 MFA；password-resets -> confirm | auth_challenges.pending -> consumed；API capability 只存 challenge_hash；用户 MFA envelope 以 user_id 作 AAD，challenge 暂存 envelope 以内部 auth_challenges.id 作 AAD；重置令牌单次消费，旧 tenant/platform/support 会话撤销 | 同一 challenge 重复 start 返回 409 且不再透露 URI；改密不能跳 MFA；tenant challenge 不能验证 P；第 5 次错误锁定并清 pending secret；过期挑战/终态残留密文由访问或轮换任务清理；key rotation 的 user/challenge remaining 均为 0 前旧 key 不可移除 | AC01.02；闭合，MySQL 执行待验 |
+| F01.02 | 未绑 MFA 管理员 login 得 tenant enrollment challenge -> challenge-bound enrollments（URI 只展示一次）-> confirm -> 重新 login 并走 MFA；password-resets -> confirm | auth_challenges.pending -> consumed；API capability 只存 challenge_hash；用户 MFA envelope 以 user_id 作 AAD，challenge 暂存 envelope 以内部 auth_challenges.id 作 AAD；重置令牌单次消费，旧 tenant/platform/support 会话撤销 | 同一 challenge 重复 start 返回 409 且不再透露 URI；改密不能跳 MFA；tenant challenge 不能验证 P；第 5 次错误锁定并清 pending secret；过期挑战/终态残留密文由访问或轮换任务清理；key rotation 的 user/challenge remaining 均为 0 前旧 key 不可移除 | AC01.02；tenant P1 子范围 CI pass；password reset/P 面待后续 |
 | F01.03 | UI 查询已配置身份渠道；选定 OAuth/短信后走该渠道规格 | 预定 identity_links/notification_logs；只有核实供应商并补合同后才启用 | 未配置隐藏或明确不可用，不模拟成功；callback/state、发码/核验合同未冻结，不开展真实接入 | AC01.03；条件 DEC07、DOC04 |
 | F02.01 | P POST tenants -> GET tenant -> POST domain -> verify Job；M GET domains | tenants/subscription/invitation 同事务；domain verified 后可用于发布 | 重复 code/host 冲突无部分开通；未验证域发布拒绝；创建 Job 与领域 ID 区分，P 元数据任务 G 表 | AC02.01；闭合 |
 | F02.02 | M 创建组织 -> 邀请成员 -> 用户接受邀请 -> GET members | organizations/memberships/member_invitations；invited -> active，role_ids 在消费事务内验证 | 自己作为后代父节点拒绝；跨租户 org/role 拒绝；已有全局 user 要求本人认证，不允许邀请覆盖密码 | AC02.02；闭合，组织业务 DEC03 |

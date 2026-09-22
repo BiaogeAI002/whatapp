@@ -4,17 +4,17 @@ from pydantic import ValidationError
 from app.core.config import Settings
 
 
-def test_mfa_rotation_has_an_operational_cli_entrypoint():
+def test_mfa_rotation_has_an_operational_script_entrypoint():
     import tomllib
     from pathlib import Path
 
-    project = tomllib.loads(
-        (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
-    )
+    service_root = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((service_root / "pyproject.toml").read_text(encoding="utf-8"))
 
-    assert project["project"]["scripts"]["wa-rotate-mfa-secrets"] == (
-        "app.modules.identity.service:rotate_mfa_secrets_cli"
-    )
+    assert "scripts" not in project["project"]
+    script = service_root / "scripts" / "rotate_mfa_secrets.py"
+    assert script.exists()
+    assert "rotate_mfa_secrets_cli" in script.read_text(encoding="utf-8")
 
 
 def test_settings_default_env_is_development():

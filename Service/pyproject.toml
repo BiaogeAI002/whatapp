@@ -15,9 +15,6 @@ dependencies = [
     "pyotp>=2.9",
 ]
 
-[project.scripts]
-wa-rotate-mfa-secrets = "app.modules.identity.service:rotate_mfa_secrets_cli"
-
 [dependency-groups]
 dev = [
     "pytest>=8",
