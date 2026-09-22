@@ -30,6 +30,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 契约：`make export-contract` 重导出锁定工件 `Service/contracts/openapi.lock.json`；`pnpm --filter @wa/api-client run generate` 从锁工件生成 TS 类型，生成后必须 `git diff --exit-code packages/api-client/src/generated` 无漂移。
 - 前端（pnpm 10.29.2 workspace，根 `pnpm install --frozen-lockfile`）：`pnpm --filter @wa/admin dev`（5173）/ `@wa/daili`（5174）/ `@wa/vuedemo`（5175）；`pnpm -r run lint` / `typecheck` / `test` / `build`。
 - 本地全绿判定：`make check`（对齐 CI 的 backend+frontend 校验集）。CI 见 `.github/workflows/ci.yml`（backend job 含真实 mysql 服务与启动 smoke）。
+- CI 结果核实：`make ci-status`（或 `python3 scripts/ci_status.py --wait`）。仓库为私有，需先 `gh auth login` 或导出只读 `GITHUB_TOKEN`；声称"CI 已绿"前必须以该命令（或等价的 Actions 页面证据）核实，不得凭推断。
 - CI 教训（已写入 workflow 注释）：测试步骤不注入业务 env（会经 pydantic-settings 泄漏进测试进程破坏用例隔离）；pnpm 版本只由根 `packageManager` 单源驱动；smoke 轮询用 `|| sleep` 固定等待节奏并在循环耗尽后由独立断言判失败。
 
 ## 文档体系（docs/）
