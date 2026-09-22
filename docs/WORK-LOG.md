@@ -1,5 +1,11 @@
 # 文档工作记录
 
+## 2026-09-21 T02-P1 首次 MySQL CI 与覆盖率修复（待复跑）
+
+- GitHub backend 首次实跑：Alembic upgrade/downgrade/upgrade 与真实 MySQL 全套 pytest 均通过，`106 passed`；line coverage 91.79%，证明 migration、复合 FK/JSON/unsigned、MFA/API 集成用例已实际执行。backend 唯一失败为独立 branch gate 70.20% < 80%；2 条 Starlette/httpx/AnyIO 警告不阻塞。
+- 根因：CI 报告显示未覆盖分支集中在 config 无效 key、UUID None/bytes、DB 无 URL、production CORS、MFA envelope fail-closed、Enrollment validator 及 API Origin/CSRF/挑战 guard；不是 MySQL 行为失败。没有降低门槛或排除业务模块。
+- 修复：新增纯单元/无 DB 分支测试，逐项命中上述 CI 缺口。离线 suite 更新为 `97 passed, 25 skipped`；line 81.62%，branch 56.57%。根据首次 CI 的 missing lines/BrPart，新增测试覆盖至少 24 个 CI 未覆盖分支，保守推算 branch 约 82.3%；以第二轮 CI 实测为准。
+
 ## 2026-09-21 T02-P1 事务原子性复核（未验收）
 
 - 发现并修复：MFA login 原先先提交 challenge `consumed`，再提交新 session；若 session 写入失败会留下已消费挑战却没有会话，违反 SM01 同事务消费规则。现在 challenge CAS 与 session INSERT/flush 后一次提交，任一后续错误由未提交 Session 回滚。

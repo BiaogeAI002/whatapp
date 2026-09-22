@@ -1,3 +1,5 @@
+import pytest
+
 from app.contracts.schemas import (
     IDEMPOTENCY_KEY_HEADER,
     ErrorEnvelope,
@@ -5,6 +7,7 @@ from app.contracts.schemas import (
     Page,
     VersionInfo,
 )
+from app.modules.identity.schemas import EnrollmentStartRequest
 
 
 def test_error_envelope_shape():
@@ -28,3 +31,18 @@ def test_health_status_defaults():
 
 def test_idempotency_header_name():
     assert IDEMPOTENCY_KEY_HEADER == "Idempotency-Key"
+
+
+def test_enrollment_start_requires_exactly_one_capability():
+    import uuid
+
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="exactly one challenge ID"):
+        EnrollmentStartRequest()
+    with pytest.raises(ValidationError, match="exactly one challenge ID"):
+        EnrollmentStartRequest(
+            challenge_id=uuid.uuid4(),
+            enrollment_challenge_id=uuid.uuid4(),
+        )
+    assert EnrollmentStartRequest(challenge_id=uuid.uuid4()).challenge_id is not None

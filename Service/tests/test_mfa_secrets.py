@@ -3,8 +3,13 @@
 import base64
 
 import pytest
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from app.modules.identity.mfa_secrets import SecretKeyError, SecretKeyring
+from app.modules.identity.mfa_secrets import (
+    SecretKeyError,
+    SecretKeyring,
+    _b64encode,
+)
 
 
 def _key(byte: int) -> str:
@@ -47,6 +52,66 @@ def test_invalid_or_unavailable_keys_fail_closed():
 def test_keyring_rejects_non_base64_key_material():
     with pytest.raises(SecretKeyError):
         SecretKeyring({"bad": "not-a-key!"}, active_key_id="bad")
+
+
+def test_keyring_rejects_missing_active_key_invalid_ids_and_wrong_key_lengths():
+    with pytest.raises(SecretKeyError, match="active MFA encryption key"):
+        SecretKeyring({}, active_key_id="missing")
+    with pytest.raises(SecretKeyError, match="active MFA encryption key"):
+        SecretKeyring({"old": _key(1)}, active_key_id="missing")
+    with pytest.raises(SecretKeyError, match="key ID is invalid"):
+        SecretKeyring({"BAD_KEY": _key(1)}, active_key_id="BAD_KEY")
+    with pytest.raises(SecretKeyError, match="decode to 32 bytes"):
+        SecretKeyring({"short": base64.urlsafe_b64encode(b"short").decode()}, active_key_id="short")
+
+
+def test_keyring_requires_context_and_limits_database_envelope_size():
+    keyring = SecretKeyring({"key-1": _key(1)}, active_key_id="key-1")
+    with pytest.raises(SecretKeyError, match="context is required"):
+        keyring.encrypt("secret", context="")
+    with pytest.raises(SecretKeyError, match="exceeds database column"):
+        keyring.encrypt("x" * 300, context="user-mfa:user-1")
+
+
+def test_keyring_rejects_malformed_envelope_parts_and_invalid_utf8():
+    keyring = SecretKeyring({"key-1": _key(1)}, active_key_id="key-1")
+    with pytest.raises(SecretKeyError, match="unsupported format"):
+        keyring.decrypt("plain-text", context="user-mfa:user-1")
+    with pytest.raises(SecretKeyError, match="key is unavailable"):
+        keyring.decrypt("enc:v1:missing:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA", context="x")
+    with pytest.raises(SecretKeyError, match="malformed"):
+        keyring.decrypt("enc:v1:key-1:not_base64!:also_bad!", context="x")
+    with pytest.raises(SecretKeyError, match="malformed"):
+        keyring.decrypt("enc:v1:key-1:AA:AAAAAAAAAAAAAAAAAAAAAA", context="x")
+
+    nonce = bytes(range(12))
+    context = "user-mfa:user-1"
+    ciphertext = AESGCM(bytes([1]) * 32).encrypt(
+        nonce,
+        b"\xff",
+        f"wa-mfa:v1:{context}".encode(),
+    )
+    invalid_utf8 = f"enc:v1:key-1:{_b64encode(nonce)}:{_b64encode(ciphertext)}"
+    with pytest.raises(SecretKeyError, match="failed authentication"):
+        keyring.decrypt(invalid_utf8, context=context)
+
+
+def test_keyring_active_rotation_is_noop_and_key_id_rejects_bad_format():
+    keyring = SecretKeyring({"key-1": _key(1)}, active_key_id="key-1")
+    envelope = keyring.encrypt("secret", context="user-mfa:user-1")
+    assert keyring.rotate(envelope, context="user-mfa:user-1") == envelope
+    with pytest.raises(SecretKeyError, match="unsupported format"):
+        SecretKeyring.key_id("bad-envelope")
+
+
+def test_keyring_from_settings_requires_active_key_id():
+    settings = type(
+        "KeySettings",
+        (),
+        {"mfa_encryption_keys": {"key-1": _key(1)}, "mfa_active_key_id": None},
+    )()
+    with pytest.raises(SecretKeyError, match="active MFA encryption key"):
+        SecretKeyring.from_settings(settings)
 
 
 def test_operational_rotation_batches_skip_active_key_values(monkeypatch):

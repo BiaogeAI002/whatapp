@@ -18,7 +18,7 @@
 
 | 相位 | 内容 | 状态 |
 | --- | --- | --- |
-| P1（本文件） | 契约形状对齐、DB 基建、G/T 身份表、Alembic rev2/rev3、认证闭环 M 面 | in_progress；数据库与 HTTP 验收未确认 |
+| P1（本文件） | 契约形状对齐、DB 基建、G/T 身份表、Alembic rev2/rev3、认证闭环 M 面 | in_progress；首次 MySQL/HTTP 106 tests 通过，branch gate 修复待 CI 复跑 |
 | P2 | platform-auth 全套、首个 P 运维初始化 CLI、tenants/domains P 面 | 待写计划 |
 | P3 | organizations/members/invitations/roles/permissions/menus/resource-grants | 待写计划 |
 | P4 | support-access 三面、settings 族、audit/notification/job/outbox | 待写计划 |
@@ -2562,4 +2562,4 @@ DOC06 已批准 T02-P1（2026-09-17），当前在 `feat/t02-identity` worktree�
 | 8 M 面路由与契约 | 实现；schema 与无 DB 入口请求通过，DB 请求未验 | `/auth` ErrorBody/M Cookie/capability 已锁定；CSRF/enrollment 成功模型已接入；cross-origin/未认证入口沙箱外通过。需要 DB 的完整请求仍未运行。 |
 | 9 AC01.01/AC01.02 验收矩阵 | 测试已写；未运行 | MySQL 集成矩阵在 `Service/tests/test_auth_api.py`；AC01.01/AC01.02 保持 `not_run`，须通过隔离 CI MySQL gate。 |
 
-截至 2026-09-21 的完整无数据库 pytest 为 `81 passed, 25 skipped`；25 项均依赖 MySQL fixture。API client 生成、lint/typecheck 通过，Vitest `5 passed`；离线 uv lock check 通过。结构化报告 line coverage 为 737/974=75.67%、branch coverage 为 76/198=38.38%，两项均未达 80%；独立 gate 已接入 `check-db` 与 CI。CI/本地 `check-db` 已配置 rev2/rev3 upgrade→downgrade→upgrade，workflow push 范围含 `feat/**`，待本分支推送后实跑。数据库 migration/FK/JSON/unsigned/CAS 轮换及 AC01.01/AC01.02 仍无通过证据。已增加非管理员直登/CSRF、pending 无权限、purpose 不互换、archived 拒绝、login_name 冲突、轮换清理/remaining 和事务回滚的 MySQL 用例。完整记录见 `docs/WORK-LOG.md`。
+截至 2026-09-21，首次 GitHub backend 已在真实 MySQL 上执行 migration roundtrip 与完整 pytest：`106 passed`、line 91.79%，仅 branch 70.20% 未达 80%。新增 fail-closed/guard 分支测试后，无 DB suite `97 passed, 25 skipped`，line 81.62%、branch 56.57%；保守覆盖首次 CI 至少 24 个未覆盖分支，待第二轮 CI 确认 branch gate。API client 生成、lint/typecheck 通过，Vitest `5 passed`；离线 uv lock check 通过。AC 状态在完整 gate 通过前保持 `not_run`。完整记录见 `docs/WORK-LOG.md`。
