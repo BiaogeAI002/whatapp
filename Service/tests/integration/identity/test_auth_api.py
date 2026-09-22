@@ -236,7 +236,7 @@ def test_active_non_admin_logs_in_without_mfa_and_invalid_csrf_does_not_revoke_s
         headers={"Origin": "http://testserver", "X-CSRF-Token": "wrong-token"},
     )
     assert rejected.status_code == 403
-    assert rejected.json()["error"]["code"] == "forbidden"
+    assert rejected.json()["error"]["code"] == "FORBIDDEN"
     assert client.get("/api/v1/auth/me").status_code == 200
 
 
@@ -818,9 +818,9 @@ async def test_m_face_routes_reject_cross_site_origin_before_database_access():
         )
 
     assert response.status_code == 403
-    assert response.json()["error"]["code"] == "forbidden"
+    assert response.json()["error"]["code"] == "FORBIDDEN"
     assert enrollment.status_code == 403
-    assert enrollment.json()["error"]["code"] == "forbidden"
+    assert enrollment.json()["error"]["code"] == "FORBIDDEN"
 
 
 async def test_m_face_requires_authentication_before_session_routes():

@@ -56,8 +56,9 @@ def csrf_token(session_id: str, signing_secret: str) -> str:
     return hmac.new(signing_secret.encode(), session_id.encode(), hashlib.sha256).hexdigest()[:32]
 
 
-# ---- 业务错误码（遵循 OPENAPI-31 大写业务码约定；码清单以本文件为准，
-# T8 接线路由时同步回契约文档）----
+# ---- 身份域业务错误码（路由级）。通用码（AUTH_REQUIRED/FORBIDDEN/INVALID_REQUEST 等）
+# 以 app.core.errors 为单一来源（API-CONTRACT §1 表）；本清单只登记身份业务码，
+# 新增业务码须同步契约文档 ----
 INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
 MFA_REQUIRED = "MFA_REQUIRED"
 MFA_ENROLLMENT_REQUIRED = "MFA_ENROLLMENT_REQUIRED"
@@ -69,9 +70,6 @@ CHALLENGE_CONSUMED = "CHALLENGE_CONSUMED"
 SESSION_REVOKED = "SESSION_REVOKED"
 TENANT_DISABLED = "TENANT_DISABLED"
 STATE_CONFLICT = "STATE_CONFLICT"
-BAD_REQUEST = "bad_request"
-FORBIDDEN = "forbidden"
-UNAUTHENTICATED = "unauthenticated"
 
 # 租户 suspended/expired 时 restricted 会话允许清单（SM01：仅财务/解除接入/合规通道；
 # T02 域对应租户元数据读取与域名查看，发送/发布类权限一律不在此列）

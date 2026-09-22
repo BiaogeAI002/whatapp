@@ -8,14 +8,14 @@ from starlette.requests import Request
 from app.contracts.schemas import ErrorBody, ErrorEnvelope
 from app.core.config import Settings
 from app.core.errors import (
-    CONFLICT,
+    AUTH_REQUIRED,
     FORBIDDEN,
     INTERNAL,
-    NOT_FOUND,
     RATE_LIMITED,
+    RESOURCE_NOT_FOUND,
+    STATE_CONFLICT,
     STATUS_CODE_MAP,
-    UNAUTHENTICATED,
-    VALIDATION_ERROR,
+    VALIDATION_FAILED,
 )
 from app.main import create_app
 
@@ -40,7 +40,7 @@ def test_validation_handler_returns_envelope_shape():
     assert resp.status_code == 422
     body = json.loads(resp.body)
     ErrorBody.model_validate(body)  # 与 schema 形状强一致
-    assert body["error"]["code"] == VALIDATION_ERROR
+    assert body["error"]["code"] == VALIDATION_FAILED
     assert body["trace_id"] == "00000000-0000-4000-8000-000000000007"
 
 
@@ -82,19 +82,19 @@ def test_validation_details_translated_and_input_not_echoed():
 def test_validation_error_payload_is_valid_envelope():
     # 用形状校验代替 HTTP 触发：杜绝封套与 schema 漂移
     body = ErrorEnvelope(
-        code=VALIDATION_ERROR, message="请求参数校验失败", request_id="r"
+        code=VALIDATION_FAILED, message="请求参数校验失败", request_id="r"
     ).model_dump()
-    assert body["code"] == VALIDATION_ERROR
+    assert body["code"] == VALIDATION_FAILED
 
 
 def test_status_code_map_covers_contract_semantic_codes():
     semantic_codes = {
-        NOT_FOUND,
-        CONFLICT,
+        RESOURCE_NOT_FOUND,
+        STATE_CONFLICT,
         FORBIDDEN,
-        UNAUTHENTICATED,
+        AUTH_REQUIRED,
         RATE_LIMITED,
-        VALIDATION_ERROR,
+        VALIDATION_FAILED,
         INTERNAL,
     }
     mapped = set(STATUS_CODE_MAP.values()) | {INTERNAL}
@@ -107,8 +107,8 @@ def test_envelope_never_returns_secret_fields():
     assert not (fields & {"secret", "password", "token", "key"})
 
 
-def test_unmapped_client_error_falls_back_to_bad_request():
-    # 未映射的 4xx 也是客户端错误：语义回落必须是 bad_request，不得伪装成"参数校验失败"
+def test_unmapped_client_error_falls_back_to_invalid_request():
+    # 未映射的 4xx 也是客户端错误：语义回落必须是 INVALID_REQUEST，不得伪装成"参数校验失败"
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
     app = create_app(Settings(app_env="test"))
@@ -122,4 +122,4 @@ def test_unmapped_client_error_falls_back_to_bad_request():
 
     assert resp.status_code == 406
     body = json.loads(resp.body)
-    assert body["error"]["code"] == "bad_request"
+    assert body["error"]["code"] == "INVALID_REQUEST"

@@ -11,8 +11,8 @@ from app.modules.identity.schemas import EnrollmentStartRequest
 
 
 def test_error_envelope_shape():
-    body = ErrorEnvelope(code="internal", message="内部错误", request_id="r1").model_dump()
-    assert body == {"code": "internal", "message": "内部错误", "details": None, "request_id": "r1"}
+    body = ErrorEnvelope(code="INTERNAL", message="内部错误", request_id="r1").model_dump()
+    assert body == {"code": "INTERNAL", "message": "内部错误", "details": None, "request_id": "r1"}
 
 
 def test_page_shape():

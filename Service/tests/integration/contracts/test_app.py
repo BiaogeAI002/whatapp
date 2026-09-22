@@ -20,7 +20,7 @@ def test_404_uses_envelope():
     resp = client.get("/no-such-route")
     assert resp.status_code == 404
     body = resp.json()
-    assert body["error"]["code"] == "not_found"
+    assert body["error"]["code"] == "RESOURCE_NOT_FOUND"
     assert body["trace_id"] == resp.headers["X-Request-ID"]
 
 
@@ -53,13 +53,15 @@ def test_app_error_handler_returns_envelope():
     req = Request(scope={"type": "http", "method": "GET", "path": "/", "headers": []})
 
     async def call():
-        return await handler(req, AppError(code="conflict", message="资源冲突", status_code=409))
+        return await handler(
+            req, AppError(code="STATE_CONFLICT", message="资源冲突", status_code=409)
+        )
 
     import asyncio
 
     resp = asyncio.run(call())
     assert resp.status_code == 409
-    assert json.loads(resp.body)["error"]["code"] == "conflict"
+    assert json.loads(resp.body)["error"]["code"] == "STATE_CONFLICT"
 
 
 async def test_request_id_context_restored_after_response():

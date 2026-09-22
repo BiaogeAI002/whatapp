@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.security import APIKeyCookie
 
 from app.contracts.schemas import ErrorBody, SingleEnvelope
+from app.core.errors import AUTH_REQUIRED, FORBIDDEN, INVALID_REQUEST
 from app.core.request_id import get_request_id
 from app.modules.identity import schemas as sch
 from app.modules.identity import security as sec
@@ -69,20 +70,20 @@ def _same_origin(request: Request) -> bool:
 
 def _check_csrf(request: Request, session_id: str) -> None:
     if not _same_origin(request):
-        raise service.ServiceError(sec.FORBIDDEN, "Origin 校验失败", status_code=403)
+        raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     provided = request.headers.get("X-CSRF-Token")
     expected = sec.csrf_token(session_id, request.app.state.settings.signing_secret)
     if not provided or not hmac.compare_digest(provided, expected):
-        raise service.ServiceError(sec.FORBIDDEN, "CSRF 校验失败", status_code=403)
+        raise service.ServiceError(FORBIDDEN, "CSRF 校验失败", status_code=403)
 
 
 def _actor(request: Request) -> tuple[dict[str, object], str]:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
-        raise service.ServiceError(sec.UNAUTHENTICATED, "未认证", status_code=401)
+        raise service.ServiceError(AUTH_REQUIRED, "未认证", status_code=401)
     view = service.session_view(token)
     if view is None:
-        raise service.ServiceError(sec.UNAUTHENTICATED, "会话无效或已过期", status_code=401)
+        raise service.ServiceError(AUTH_REQUIRED, "会话无效或已过期", status_code=401)
     session_id = str(view.pop("_session_id"))
     return view, session_id
 
@@ -106,9 +107,9 @@ def _deliver_session(
 )
 def login(body: sch.LoginRequest, request: Request, response: Response):
     if not _same_origin(request):
-        raise service.ServiceError(sec.FORBIDDEN, "Origin 校验失败", status_code=403)
+        raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     if body.captcha is not None:
-        raise service.ServiceError(sec.BAD_REQUEST, "图形验证码暂未启用", status_code=400)
+        raise service.ServiceError(INVALID_REQUEST, "图形验证码暂未启用", status_code=400)
     outcome = service.login_tenant(body.username, body.password, body.tenant_code)
     if outcome.kind == "session":
         response.headers["Cache-Control"] = "no-store"
@@ -136,7 +137,7 @@ def login(body: sch.LoginRequest, request: Request, response: Response):
 )
 def mfa_verify(body: sch.MfaVerifyRequest, request: Request, response: Response):
     if not _same_origin(request):
-        raise service.ServiceError(sec.FORBIDDEN, "Origin 校验失败", status_code=403)
+        raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     response.headers["Cache-Control"] = "no-store"
     return _deliver_session(
         response,
@@ -193,7 +194,7 @@ def logout(request: Request, response: Response):
 )
 def start_enrollment(body: sch.EnrollmentStartRequest, request: Request, response: Response):
     if not _same_origin(request):
-        raise service.ServiceError(sec.FORBIDDEN, "Origin 校验失败", status_code=403)
+        raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     if body.challenge_id:
         raise service.ServiceError(
             sec.STATE_CONFLICT,
@@ -220,7 +221,7 @@ def confirm_enrollment(
     response: Response,
 ):
     if not _same_origin(request):
-        raise service.ServiceError(sec.FORBIDDEN, "Origin 校验失败", status_code=403)
+        raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     service.confirm_mfa_enrollment(
         str(enrollment_id), body.code, settings=request.app.state.settings
     )

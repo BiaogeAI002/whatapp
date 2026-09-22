@@ -8,6 +8,7 @@ from fastapi import FastAPI, Response
 from starlette.requests import Request
 
 from app.core.config import Settings
+from app.core.errors import AUTH_REQUIRED, FORBIDDEN, INVALID_REQUEST
 from app.modules.identity import api, schemas, security, service
 
 
@@ -52,12 +53,12 @@ def test_same_origin_rejects_missing_malformed_and_decorated_origins():
 
 def test_csrf_and_actor_fail_closed_for_cross_origin_and_invalid_session(monkeypatch):
     _assert_service_error(
-        security.FORBIDDEN,
+        FORBIDDEN,
         lambda: api._check_csrf(_request(origin="https://attacker.invalid"), "session-id"),
     )
     monkeypatch.setattr(service, "session_view", lambda _token: None)
     _assert_service_error(
-        security.UNAUTHENTICATED,
+        AUTH_REQUIRED,
         lambda: api._actor(_request(cookie="invalid-token")),
     )
 
@@ -70,7 +71,7 @@ def test_login_rejects_unapproved_captcha_and_missing_challenge_expiry(monkeypat
         captcha={"id": str(uuid.uuid4()), "answer": "ABC123"},
     )
     _assert_service_error(
-        security.BAD_REQUEST,
+        INVALID_REQUEST,
         lambda: api.login(captcha_login, _request(), Response()),
     )
 
@@ -111,7 +112,7 @@ def test_challenge_login_response_distinguishes_mfa_and_enrollment(monkeypatch):
 
 def test_mfa_and_enrollment_guards_reject_cross_origin_and_unsupported_change():
     _assert_service_error(
-        security.FORBIDDEN,
+        FORBIDDEN,
         lambda: api.mfa_verify(
             schemas.MfaVerifyRequest(challenge_id=uuid.uuid4(), code="123456"),
             _request(origin="https://attacker.invalid"),
@@ -127,7 +128,7 @@ def test_mfa_and_enrollment_guards_reject_cross_origin_and_unsupported_change():
         ),
     )
     _assert_service_error(
-        security.FORBIDDEN,
+        FORBIDDEN,
         lambda: api.confirm_enrollment(
             uuid.uuid4(),
             schemas.EnrollmentConfirmRequest(code="123456"),

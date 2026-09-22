@@ -1,4 +1,4 @@
-"""统一异常出口：AppError + 各类异常的封套响应。错误码语义先行锁定，业务按语义使用。"""
+"""统一异常出口：AppError + 各类异常的封套响应。通用错误码与 API-CONTRACT §1 错误表逐项对齐。"""
 
 import logging
 
@@ -12,24 +12,24 @@ from app.core.request_id import get_request_id
 
 logger = logging.getLogger(__name__)
 
-VALIDATION_ERROR = "validation_error"
-BAD_REQUEST = "bad_request"
-METHOD_NOT_ALLOWED = "method_not_allowed"
-NOT_FOUND = "not_found"
-CONFLICT = "conflict"
-FORBIDDEN = "forbidden"
-UNAUTHENTICATED = "unauthenticated"
-RATE_LIMITED = "rate_limited"
-INTERNAL = "internal"
+INVALID_REQUEST = "INVALID_REQUEST"
+AUTH_REQUIRED = "AUTH_REQUIRED"
+FORBIDDEN = "FORBIDDEN"
+RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"
+METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
+STATE_CONFLICT = "STATE_CONFLICT"
+VALIDATION_FAILED = "VALIDATION_FAILED"
+RATE_LIMITED = "RATE_LIMITED"
+INTERNAL = "INTERNAL"
 
 _STATUS_CODE_MAP = {
-    400: BAD_REQUEST,
-    401: UNAUTHENTICATED,
+    400: INVALID_REQUEST,
+    401: AUTH_REQUIRED,
     403: FORBIDDEN,
-    404: NOT_FOUND,
+    404: RESOURCE_NOT_FOUND,
     405: METHOD_NOT_ALLOWED,
-    409: CONFLICT,
-    422: VALIDATION_ERROR,
+    409: STATE_CONFLICT,
+    422: VALIDATION_FAILED,
     429: RATE_LIMITED,
 }
 
@@ -84,14 +84,14 @@ async def _validation_handler(request: Request, exc: RequestValidationError) -> 
         )
         for err in exc.errors()
     ]
-    return _envelope(request, 422, VALIDATION_ERROR, "请求参数校验失败", details=details)
+    return _envelope(request, 422, VALIDATION_FAILED, "请求参数校验失败", details=details)
 
 
 async def _http_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-    # 未映射的状态码按类别兜底：5xx 统一 internal；4xx 统一客户端错误 bad_request。
+    # 未映射的状态码按类别兜底：5xx 统一 INTERNAL；4xx 统一客户端错误 INVALID_REQUEST。
     # 只有 422 才是"参数校验失败"，其他客户端错误（如 406/410/413/415）不得伪装成校验类语义
     code = _STATUS_CODE_MAP.get(
-        exc.status_code, INTERNAL if exc.status_code >= 500 else BAD_REQUEST
+        exc.status_code, INTERNAL if exc.status_code >= 500 else INVALID_REQUEST
     )
     message = str(exc.detail) if isinstance(exc.detail, str) else "请求处理失败"
     return _envelope(request, exc.status_code, code, message)
