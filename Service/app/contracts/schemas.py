@@ -1,6 +1,7 @@
 """全局契约 DTO：所有接口共用错误封套/分页/版本形状，是契约锁定工件的内容源。"""
 
 from typing import Any, Generic, TypeVar
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -48,7 +49,7 @@ class ErrorDetail(BaseModel):
     reason: str | None = None
 
 
-class ContractError(BaseModel):
+class Error(BaseModel):
     """传输层错误体：request_id 以顶层 trace_id 出现，不在 error 内重复。"""
 
     code: str
@@ -57,9 +58,9 @@ class ContractError(BaseModel):
 
 
 # 业务错误体：外层 error + trace_id，不回显 secret
-class ContractErrorBody(BaseModel):
-    error: ContractError
-    trace_id: str
+class ErrorBody(BaseModel):
+    error: Error
+    trace_id: UUID
 
 
 class SingleEnvelope(BaseModel, Generic[T]):

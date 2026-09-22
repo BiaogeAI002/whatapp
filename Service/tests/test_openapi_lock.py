@@ -27,7 +27,10 @@ def test_lock_contains_contract_surfaces():
     schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
     paths = schema["paths"]
     assert "/health" in paths and "/version" in paths
-    assert "ErrorEnvelope" in schema["components"]["schemas"]
+    assert "ErrorBody" in schema["components"]["schemas"]
+    assert schema["paths"]["/health"]["get"]["responses"]["422"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/ErrorBody")
     assert "VersionInfo" in schema["components"]["schemas"]
     assert "HealthStatus" in schema["components"]["schemas"]
 

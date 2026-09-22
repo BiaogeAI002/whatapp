@@ -15,6 +15,9 @@ dependencies = [
     "pyotp>=2.9",
 ]
 
+[project.scripts]
+wa-rotate-mfa-secrets = "app.modules.identity.service:rotate_mfa_secrets_cli"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
@@ -28,7 +31,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "--cov=app --cov-branch --cov-report=term-missing --cov-fail-under=80"
+addopts = "--cov=app --cov-branch --cov-report=term-missing"
 asyncio_mode = "auto"
 
 [tool.ruff]

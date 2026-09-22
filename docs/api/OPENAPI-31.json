@@ -93,6 +93,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
           }
         },
         "requestBody": {
@@ -166,6 +169,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
           }
         },
         "requestBody": {
@@ -231,6 +237,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
           }
         },
         "operationId": "Getauth_me"
@@ -266,6 +275,9 @@
           },
           "204": {
             "description": "无响应体"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
           }
         },
         "operationId": "Postauth_logout"
@@ -616,6 +628,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
           }
         },
         "operationId": "Getauth_csrf"
@@ -624,12 +639,8 @@
     "/auth/mfa/enrollments": {
       "post": {
         "summary": "MFA 绑定（发起）",
-        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 需凭据再验证 challenge 或首次 enrollment challenge；otpauth_uri 一次展示 No-store。 ",
-        "security": [
-          {
-            "M": []
-          }
-        ],
+        "description": "身份：O（5 分钟单次 enrollment challenge；无 M session）。服务端校验 Origin、tenant audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store。T02-P1 仅支持首次绑定；已绑定 MFA 的变更需 M+CSRF，当前返回 STATE_CONFLICT。",
+        "security": [],
         "responses": {
           "400": {
             "$ref": "#/components/responses/Err400"
@@ -671,6 +682,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
           }
         },
         "requestBody": {
@@ -689,12 +703,8 @@
     "/auth/mfa/enrollments/{id}/confirm": {
       "post": {
         "summary": "MFA 绑定（确认）",
-        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 确认后才允许普通登录完成。 ",
-        "security": [
-          {
-            "M": []
-          }
-        ],
+        "description": "身份：O（5 分钟单次 enrollment challenge；无 M session）。服务端校验 Origin、tenant audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store。T02-P1 仅支持首次绑定；已绑定 MFA 的变更需 M+CSRF，当前返回 STATE_CONFLICT。",
+        "security": [],
         "responses": {
           "400": {
             "$ref": "#/components/responses/Err400"
@@ -719,6 +729,9 @@
           },
           "204": {
             "description": "无响应体"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
           }
         },
         "requestBody": {
@@ -3426,7 +3439,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "基础语义码（小写）或业务码（大写，如 STATE_CONFLICT、CHALLENGE_LOCKED、TENANT_DISABLED、MFA_REQUIRED、INVITATION_EXPIRED、DOMAIN_NOT_VERIFIED）"
+            "description": "基础语义码（小写）或业务码（大写，如 STATE_CONFLICT、CHALLENGE_LOCKED、TENANT_DISABLED、MFA_REQUIRED、INVITATION_EXPIRED、DOMAIN_NOT_VERIFIED）、SERVICE_UNAVAILABLE"
           },
           "message": {
             "type": "string"
@@ -3495,6 +3508,7 @@
       },
       "ChallengeView": {
         "type": "object",
+        "description": "challenge_id is a short-lived, single-use bearer capability; it is not the database row ID.",
         "required": [
           "challenge_id",
           "expires_at"
@@ -3502,7 +3516,8 @@
         "properties": {
           "challenge_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Short-lived, single-use MFA capability."
           },
           "expires_at": {
             "type": "string",
@@ -3512,6 +3527,7 @@
       },
       "EnrollmentChallengeView": {
         "type": "object",
+        "description": "enrollment_challenge_id is a short-lived, single-use bearer capability; it is not the database row ID.",
         "required": [
           "enrollment_challenge_id",
           "expires_at"
@@ -3519,7 +3535,8 @@
         "properties": {
           "enrollment_challenge_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Short-lived, single-use enrollment capability."
           },
           "expires_at": {
             "type": "string",
@@ -3538,7 +3555,8 @@
         "properties": {
           "enrollment_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Single-use enrollment capability; not the database row ID."
           },
           "otpauth_uri": {
             "type": "string"
@@ -4322,6 +4340,7 @@
       },
       "MfaVerifyRequest": {
         "type": "object",
+        "description": "challenge_id is the single-use capability returned by tenant login, not a database row ID.",
         "required": [
           "challenge_id",
           "code"
@@ -4330,7 +4349,8 @@
         "properties": {
           "challenge_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Short-lived, single-use MFA capability."
           },
           "code": {
             "type": "string",
@@ -4872,15 +4892,17 @@
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
-        "description": "凭据再验证 challenge 或首次 enrollment challenge 二选一（契约清单未列 body 字段，按 SM01 流程推演的候选形状，DOC05 冻结）",
+        "description": "T02-P1 首次绑定只接受 enrollment_challenge_id；两种 UUID 均是短时一次性 capability，不是数据库 row ID。challenge_id（已绑定账户再验证）保留给后续批准范围，当前返回 STATE_CONFLICT。",
         "properties": {
           "challenge_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Reserved short-lived re-verification capability; unsupported in T02-P1."
           },
           "enrollment_challenge_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Short-lived, single-use enrollment capability."
           }
         }
       },
@@ -4933,15 +4955,17 @@
         "required": [
           "challenge_kind"
         ],
-        "description": "202 登录二选一：MFA challenge 或首次 enrollment challenge",
+        "description": "202 登录二选一：challenge_id / enrollment_challenge_id 均为短时单次 bearer capability；数据库只存其 SHA-256 challenge_hash，不暴露数据库 row ID。",
         "properties": {
           "challenge_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Five-minute, single-use MFA capability; database row ID is not exposed."
           },
           "enrollment_challenge_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Five-minute, single-use enrollment capability; database row ID is not exposed."
           },
           "expires_at": {
             "type": "string",
@@ -5040,6 +5064,16 @@
       },
       "Err500": {
         "description": "内部错误（internal）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err503": {
+        "description": "服务暂不可用（SERVICE_UNAVAILABLE）",
         "content": {
           "application/json": {
             "schema": {

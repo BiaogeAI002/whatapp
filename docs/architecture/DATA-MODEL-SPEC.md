@@ -1,6 +1,6 @@
 # 数据模型物理规格（MySQL 8 / T02 域）
 
-> **DOC03 交付件**。版本：0.3.0-draft。日期：2026-09-17。状态：T02 域 ready（本表为其工程合同草稿，实施前由 DOC05 转为 TDD 任务并逐条验证）。
+> **DOC03 交付件**。版本：0.3.0-draft。日期：2026-09-17。状态：T02-P1 已批准并实施中；本表物理规格中的邀请 JSON/FK、unsigned counters 与 MFA envelope collation 由 migration rev3 对齐，MySQL 实跑仍待验。
 >
 > 依据：DEC01/DEC02/DEC03/DEC11 已批准（2026-09-17，见 `../product/DECISIONS.md` 批准记录）；逻辑模型 `DATA-MODEL.md`（§1-§3、§7、§8 补充）；状态枚举 `STATES.md`（SM01/SM02/SM12）。冲突时以本表登记偏差并回报，不静默覆盖逻辑模型。
 >
@@ -28,7 +28,7 @@
 | 编号 | 表 | 语义要求 | 物理方案 |
 | --- | --- | --- | --- |
 | O1 | `identity_links` | provider+subject 全局唯一，列均非空 | 普通 `uq_identity_links_provider_subject (provider, subject)`；无需 NULL 技巧 |
-| O2 | `organizations` | 同租户同父同名唯一；root 的 parent_id=NULL，且**每租户至多一个 root** | 生成列 `parent_key CHAR(32) AS (COALESCE(HEX(parent_id),'_root_')) STORED`；`uq_organizations_parent_name (tenant_id, parent_key, name)`。顶格说明：仅用 (tenant_id,parent_id,name) 会因多 NULL 允许多 root，必须生成列闭合 |
+| O2 | `organizations` | 同租户同父同名唯一；root 的 parent_id=NULL，且**每租户至多一个 root，与 root 名称无关** | `parent_key CHAR(32) AS (COALESCE(HEX(parent_id),'_root_')) STORED` + `uq_organizations_parent_name (tenant_id,parent_key,name)` 保证同父同名唯一；另以 `root_key TINYINT UNSIGNED AS (IF(parent_id IS NULL,1,NULL)) STORED` + `uq_organizations_single_root (tenant_id,root_key)` 强制单 root。只有 `parent_key/name` 唯一不能阻止不同名称的多个 root。 |
 | O3 | `tenant_domains` | host 全局唯一且非空；未验证域名不受 verified_at 唯一约束 | `uq_tenant_domains_host (host)`；verification_hash/verified_at 多 NULL 可并存 |
 | O4 | `member_invitations` | token_hash 全局唯一（非空列） | 普通唯一；消费靠原子 UPDATE（§4 L3） |
 | O5 | `configuration_revisions` / `platform_configuration_revisions` | 同 (tenant,)namespace 至多一项 active | 生成列 `active_key TINYINT AS (IF(active,1,NULL)) STORED`；`uq_*_namespace_active (tenant_id, namespace, active_key)`——NULL 不参与唯一，多 inactive 并存、active 至多一 |
@@ -62,7 +62,7 @@
 | --- | --- | --- |
 | email_normalized | VARCHAR(254) ! ci | uq_users_email？——语义同 §3：`uq_users_email (email_normalized)`；仅身份凭据，无隐式平台/租户权限 |
 | password_hash | VARCHAR(255) ascii_bin ! | 密码哈希（D04：哈希列统一大小写敏感，argon2 PHC 串纯 ASCII 零成本）；外部登录无密码账户由 DEC07 定稿（登记偏差） |
-| mfa_secret_ref | VARCHAR(255) ? | 加密引用；DB 不存明文 |
+| mfa_secret_ref | VARCHAR(255) ascii_bin ? | `enc:v1:<key-id>:<nonce>:<ciphertext>` AES-256-GCM envelope；AAD 绑定 user_id；主密钥只由部署 Secret Store 注入，DB 不存明文或主密钥；ascii_bin 保留 Base64 大小写 |
 | disabled | BOOL !=false | 禁用即失效全部会话（含跨租户 M） |
 | 删除策略 | 不删凭据 | 禁用+保留；审计引用依赖 |
 
@@ -85,7 +85,7 @@
 
 **platform_sessions**（G，事件/可变）：platform_membership_id FK !、token_hash VARCHAR(64) ASCII_BIN !（uq_token）、status（active/revoked/expired，chk）、expires_at !、last_seen_at !、authz_version !；独立 Cookie audience，M Cookie 不能换 P；无 tenant_id。
 
-**auth_challenges**（G，事件/可变）：user_id FK users !、audience CHAR(8) chk platform/tenant、tenant_id BINARY(16)?（platform 受众必须 NULL；tenant 受众非空且成员校验服务层）、subject_id BINARY(16)!、challenge_hash V(64) ASCII_BIN !、purpose CHAR(16) chk login/mfa_enrollment、pending_secret_ref V(255)?、status CHAR(12) chk pending/consumed/expired/locked（SM01.challenge）、attempts INT UNSIGNED !=0（≤5 服务层）、expires_at !、consumed_at ?；索引 ix_auth_challenges_user_status、ix_auth_challenges_expires。
+**auth_challenges**（G，事件/可变）：user_id FK users !、audience CHAR(8) chk platform/tenant、tenant_id BINARY(16)?（platform 受众必须 NULL；tenant 受众非空且成员校验服务层）、subject_id BINARY(16)!、challenge_hash V(64) ASCII_BIN !（API 一次性 capability 的 SHA-256；内部 row id 与 capability 分离）、purpose CHAR(16) chk login/mfa_enrollment、pending_secret_ref V(255) ascii_bin ?（同 users.mfa_secret_ref 的 AES-GCM envelope，AAD 绑定内部 `auth_challenges.id`，不是 API capability；过期/锁定/消费后清空；ascii_bin 保留 Base64 大小写）、status CHAR(12) chk pending/consumed/expired/locked（SM01.challenge）、attempts INT UNSIGNED !=0（≤5 服务层）、expires_at !、consumed_at ?；索引 ix_auth_challenges_user_status、ix_auth_challenges_expires。
 
 **password_reset_tokens**（G，事件）：user_id FK !、token_hash V(64) ASCII_BIN !（uq_token）、expires_at !、consumed_at ?；原子消费 §4 L3。
 
@@ -100,8 +100,8 @@
 **memberships**（T，可变）：user_id FK users（跨表 T→G 单列 FK，不带 tenant 前缀）、login_name VARCHAR(80) !、organization_id BINARY(16)?（FK 复合 (tenant_id,organization_id)→organizations）、display_name VARCHAR(80) !、status CHAR(12) chk invited/active/disabled/removed、authz_version INT UNSIGNED !=1、contact_phone_ciphertext VARCHAR(512)?（§8 补充：仅联系展示，非登录凭据）。
 约束：uq_tenant_user (tenant_id,user_id)、uq_tenant_login (tenant_id,login_name)；ix_tenant_status；FK 复合同租户。
 
-**organizations**（T，可变）：parent_id BINARY(16)?（复合 FK；root=NULL）、name VARCHAR(80) !、kind CHAR(10) chk department/agency、enabled BOOL !=true。
-约束：生成列 parent_key（O2）+ uq_parent_name；ix_tenant_kind；服务层防环+被引用停用。
+**organizations**（T，可变）：parent_id BINARY(16)?（复合 FK；root=NULL）、parent_key/root_key（O2 生成列）、name VARCHAR(80) !、kind CHAR(10) chk department/agency、enabled BOOL !=true。
+约束：`uq_organizations_parent_name` 保证同父同名唯一；`uq_organizations_single_root` 保证每租户最多一个 root（与名称无关）；ix_tenant_kind；服务层防环+被引用停用。
 
 **tenant_domains**（T，可变）：host VARCHAR(253) !（uq 全局，O3；ci）、verification_hash VARCHAR(64) ASCII_BIN ?、verified_at DATETIME(6)?、enabled BOOL !=false；禁通配。
 
@@ -201,4 +201,4 @@
 | F17 额度桶（quota_buckets/quota_reservations） | 随 T04 引入（TASKS §4 已载），本规格不含 |
 | 群组/历史全量模型 | DEC12 unverified，本域无涉 |
 
-**自审记录（DOC03 交付即核对）**：本表逐行对照 DATA-MODEL §1-§3/§7-§8 与 STATES SM01/SM02/SM12 写成；unique-null 12 条（O1-O12）、锁点 7 条（L1-L7）均按真实 MySQL 语义推演并标注验证要求；未执行任何迁移——§6 演练是 DOC05 任务。
+**自审/实施差异记录（2026-09-20）**：rev2 曾只用 `(tenant_id,parent_key,name)`，实际允许不同名称的多个 root，不满足 O2 语义；rev3 新增 `root_key` 唯一守卫并在 DDL 前预检重复 root。rev3 同时预检邀请 JSON、同租户组织引用、负数 counters 和旧明文 MFA 值。以上 SQL 与迁移尚待真实 MySQL 8.4 执行验证，未标记 pass。

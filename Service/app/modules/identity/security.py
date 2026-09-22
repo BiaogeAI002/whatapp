@@ -1,4 +1,5 @@
 """身份安全原语：密码哈希、TOTP、会话令牌与 CSRF。库内绝不落明文令牌/秘密。"""
+
 import hashlib
 import hmac
 import secrets
@@ -61,12 +62,16 @@ INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
 MFA_REQUIRED = "MFA_REQUIRED"
 MFA_ENROLLMENT_REQUIRED = "MFA_ENROLLMENT_REQUIRED"
 MFA_CODE_INVALID = "MFA_CODE_INVALID"
+SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
 CHALLENGE_EXPIRED = "CHALLENGE_EXPIRED"
 CHALLENGE_LOCKED = "CHALLENGE_LOCKED"
 CHALLENGE_CONSUMED = "CHALLENGE_CONSUMED"
 SESSION_REVOKED = "SESSION_REVOKED"
 TENANT_DISABLED = "TENANT_DISABLED"
 STATE_CONFLICT = "STATE_CONFLICT"
+BAD_REQUEST = "bad_request"
+FORBIDDEN = "forbidden"
+UNAUTHENTICATED = "unauthenticated"
 
 # 租户 suspended/expired 时 restricted 会话允许清单（SM01：仅财务/解除接入/合规通道；
 # T02 域对应租户元数据读取与域名查看，发送/发布类权限一律不在此列）
@@ -75,9 +80,17 @@ RESTRICTED_ALLOWED_PERMISSIONS = frozenset({"tenant.read", "domains.read"})
 # 管理员语义（P1 冻结）：持有任一管理类权限的成员=管理员，登录必须 MFA；
 # MFA 未绑定则只允许 enrollment 流程，不得进入业务（WF01/AC01.02）。
 # 授权管理 create/delete 两侧都在列：只算 create 会让持撤销权成员绕过管理员 MFA
-ADMIN_PERMISSIONS = frozenset({
-    "members.update", "members.invite", "roles.create", "roles.update",
-    "organizations.create", "organizations.update",
-    "resource_grants.create", "resource_grants.delete",
-    "support.approve", "tenant.update",
-})
+ADMIN_PERMISSIONS = frozenset(
+    {
+        "members.update",
+        "members.invite",
+        "roles.create",
+        "roles.update",
+        "organizations.create",
+        "organizations.update",
+        "resource_grants.create",
+        "resource_grants.delete",
+        "support.approve",
+        "tenant.update",
+    }
+)

@@ -5,7 +5,7 @@ import json
 from fastapi.exceptions import RequestValidationError
 from starlette.requests import Request
 
-from app.contracts.schemas import ContractErrorBody, ErrorEnvelope
+from app.contracts.schemas import ErrorBody, ErrorEnvelope
 from app.core.config import Settings
 from app.core.errors import (
     CONFLICT,
@@ -34,14 +34,14 @@ def test_validation_handler_returns_envelope_shape():
 
     from app.core.request_id import set_request_id
 
-    set_request_id("t7-rid")
+    set_request_id("00000000-0000-4000-8000-000000000007")
     resp = asyncio.run(_invoke(handler, request, exc))
 
     assert resp.status_code == 422
     body = json.loads(resp.body)
-    ContractErrorBody.model_validate(body)  # 与 schema 形状强一致
+    ErrorBody.model_validate(body)  # 与 schema 形状强一致
     assert body["error"]["code"] == VALIDATION_ERROR
-    assert body["trace_id"] == "t7-rid"  # 封套读取 request_id contextvar
+    assert body["trace_id"] == "00000000-0000-4000-8000-000000000007"
 
 
 def test_validation_details_translated_and_input_not_echoed():
@@ -50,7 +50,7 @@ def test_validation_details_translated_and_input_not_echoed():
     import asyncio
     import json
 
-    from app.contracts.schemas import ContractErrorBody
+    from app.contracts.schemas import ErrorBody
     from app.core.request_id import set_request_id
 
     app = create_app(Settings(app_env="test"))
@@ -67,10 +67,10 @@ def test_validation_details_translated_and_input_not_echoed():
             }
         ]
     )
-    set_request_id("t8-rid")
+    set_request_id("00000000-0000-4000-8000-000000000008")
     resp = asyncio.run(_invoke(handler, request, exc))
     body = json.loads(resp.body)
-    ContractErrorBody.model_validate(body)
+    ErrorBody.model_validate(body)
     assert body["error"]["details"] == [
         {"field": "password", "reason": "String should have at most 8 characters"}
     ]

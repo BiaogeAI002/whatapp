@@ -1,5 +1,25 @@
 # 文档工作记录
 
+## 2026-09-21 T02-P1 事务原子性复核（未验收）
+
+- 发现并修复：MFA login 原先先提交 challenge `consumed`，再提交新 session；若 session 写入失败会留下已消费挑战却没有会话，违反 SM01 同事务消费规则。现在 challenge CAS 与 session INSERT/flush 后一次提交，任一后续错误由未提交 Session 回滚。
+- 另修复挑战凭据存储：原实现把公开 UUID 同时用作 auth_challenges 主键，导致唯一 `challenge_hash` 未承担验证职责。现使用独立 row ID，API capability 只存 SHA-256 hash，MFA/enrollment lookup 与消费都按 hash 查询；加密 AAD 和内部清理仍绑定 row ID。并发 enrollment start 的 CAS 失败不再重新解密并二次返回 URI。
+- 认证边界复核：tenant-local `login_name` 先于全局 email 解析；普通 session 在响应视图成功构造后才 commit；跨站 enrollment 在功能分支前先拒绝 Origin；archived 租户不可新建或继续 restricted session，仅 suspended/expired 管理员允许受限通道。
+- 轮换收口：轮换任务清除过期/终态 challenge 的 pending envelope，返回 user/challenge remaining；CLI 在任一旧 key 引用未归零时返回 2。CSRF 与 enrollment 成功响应已补运行时 OpenAPI 模型并重新生成 TS client。
+- 回归覆盖：新增 fake-session 单测先观察到两次 commit 后改为一次 commit/一次 flush；挑战 hash/row ID 分离及 CAS 失败不重显 URI 也均执行 RED→GREEN。另加隔离 MySQL 集成回归：模拟 session 创建失败后 challenge 仍应为 `pending`，但该集成回归尚未执行。
+- 实际验证：最新完整无 DB suite `81 passed, 25 skipped`；25 项均依赖 MySQL fixture。API client 由本地 `openapi-typescript` 重新生成，ESLint/typecheck 通过且 Vitest `5 passed`。Ruff、mypy、py_compile、OpenAPI/traceability JSON parse、`git diff --check`、离线 `uv lock --check` 通过。coverage gate 报 line 737/974=75.67%、branch 76/198=38.38%，均未达 80%。Starlette/httpx 和 AnyIO deprecation warnings 仍在。
+- 边界：本轮没有运行 MySQL 或 AC 集成。AC01.01/AC01.02 维持 `not_run`；完整 DB suite 尚无证据。
+
+## 2026-09-20 T02-P1 实施进度（未验收）
+
+- 范围：DOC06 已批准 T02-P1；工作在 `feat/t02-identity` 独立 worktree。仅 tenant M 面及身份物理基础，不含 P bootstrap、组织/角色管理、S 支持访问或管理端登录 UI。
+- 实现：新增 revision 3（revision 2 保持不可变）以预检后调整邀请 `role_ids` JSON、租户内组织复合 FK、`version/authz_version/attempts` 无符号列，并将 MFA envelope 列改为 `ascii_bin`；新增 AES-256-GCM keyring（user/challenge AAD、active key 写、旧 key 读及批量 CAS 轮换）；新增 tenant login/MFA/enrollment/session/me/CSRF/logout service/API；422 与认证错误 OpenAPI ErrorBody 已同步，生成 TS 类型；CI 新增专用 MySQL `_test` migration+pytest gate，并以 `REQUIRE_MYSQL_TESTS=1` 阻止静默跳过。
+- 本轮新增修复：rev3 downgrade 会把无符号计数转回有符号 `INT`；补充全部 24 个计数列的 `> 2147483647` 预检，任何数据超界时在第一条 DDL 前终止。`Service/tests/test_migration_guards.py` 先红后绿验证此边界，不连接数据库。
+- 本轮实际离线验证：完整无数据库 pytest `81 passed, 25 skipped`（25 项均依赖真实 MySQL fixture）；API client 生成、lint/typecheck 通过，Vitest `5 passed`；ASGI Origin/authentication request 获准沙箱外通过。Ruff、mypy、py_compile、JSON parse、离线 lock check 与 `git diff --check` 通过。日志仍有 Starlette/httpx 与 AnyIO deprecation warnings。
+- 覆盖率门禁修订：移除 combined `--cov-fail-under=80`；新增结构化 JSON gate 分别要求 line 和 branch coverage >=80%，Makefile `check-db` 与 CI 完整 MySQL pytest 后调用同一脚本。2026-09-21 最终无 DB suite 指标为 line 737/974=75.67%、branch 76/198=38.38%，两项均未达标；gate 实测同时报告两项不足并以失败退出。只有完整真实 MySQL 测试补足覆盖后才能判断项目门禁是否通过。
+- 未验证：没有运行 MySQL migration/up-down/up、复合 FK/JSON/unsigned 落库、DB key rotation CAS 或 AC01.01/AC01.02 集成矩阵；CI workflow 尚未运行，所有 AC 状态保持 `not_run`。此前隔离 MySQL 测试执行审批被拒，本轮未通过 Docker/其他客户端或间接路径重试。
+- 下一步：已获授权提交并推送 `feat/t02-identity`；CI push 触发范围已扩展为 `main` + `feat/**`，推送后直接运行专用 MySQL migration/integration gate。按真实结果补足覆盖并修复集成失败，再更新 AC/任务完成状态。
+
 ## 2026-09-14：文章思想与 Hook 胜任度验收
 
 用户要求测试准备工作是否符合文章思想、Hook 是否胜任。仅使用临时副本和演示项目注入错误，没有修改已安装程序、全局配置或产品契约。

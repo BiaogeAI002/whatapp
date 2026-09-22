@@ -1,9 +1,14 @@
 """应用配置。生产 profile 缺 secret 或数据库地址即拒绝启动：骨架不携带可运行假生产。"""
 
-from pydantic import field_validator, model_validator
+import base64
+import binascii
+import re
+
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ENVS = {"development", "test", "production"}
+_MFA_KEY_ID = re.compile(r"^[a-z0-9-]{1,32}$")
 
 
 class Settings(BaseSettings):
@@ -12,6 +17,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str | None = None
     secret_key: str | None = None
+    mfa_encryption_keys: dict[str, str] = Field(default_factory=dict)
+    mfa_active_key_id: str | None = None
 
     @field_validator("app_env")
     @classmethod
@@ -29,9 +36,32 @@ class Settings(BaseSettings):
                 for name, val in (
                     ("secret_key", self.secret_key),
                     ("database_url", self.database_url),
+                    ("mfa_encryption_keys", self.mfa_encryption_keys),
+                    ("mfa_active_key_id", self.mfa_active_key_id),
                 )
                 if not val
             ]
             if missing:
                 raise ValueError(f"production requires: {', '.join(missing)}")
+            if self.mfa_active_key_id not in self.mfa_encryption_keys:
+                raise ValueError("production mfa_active_key_id must name a configured MFA key")
+            for key_id, encoded_key in self.mfa_encryption_keys.items():
+                try:
+                    decoded = base64.b64decode(
+                        encoded_key + "=" * (-len(encoded_key) % 4),
+                        altchars=b"-_",
+                        validate=True,
+                    )
+                except (ValueError, binascii.Error) as exc:
+                    raise ValueError("MFA encryption keys must be URL-safe base64") from exc
+                if not _MFA_KEY_ID.fullmatch(key_id) or len(decoded) != 32:
+                    raise ValueError("MFA key IDs must be valid and keys must be 256 bits")
         return self
+
+    @property
+    def signing_secret(self) -> str:
+        if self.secret_key:
+            return self.secret_key
+        if self.app_env == "production":
+            raise ValueError("production requires secret_key")
+        return f"dev-insecure-{self.app_env}"

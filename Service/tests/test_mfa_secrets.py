@@ -1,0 +1,143 @@
+"""MFA secret envelopes: database values stay encrypted and can rotate key IDs."""
+
+import base64
+
+import pytest
+
+from app.modules.identity.mfa_secrets import SecretKeyError, SecretKeyring
+
+
+def _key(byte: int) -> str:
+    return base64.urlsafe_b64encode(bytes([byte]) * 32).decode().rstrip("=")
+
+
+def test_encrypt_decrypt_round_trip_is_context_bound():
+    keyring = SecretKeyring({"key-1": _key(1)}, active_key_id="key-1")
+    envelope = keyring.encrypt("JBSWY3DPEHPK3PXP", context="user-mfa:user-1")
+
+    assert envelope != "JBSWY3DPEHPK3PXP"
+    assert keyring.decrypt(envelope, context="user-mfa:user-1") == "JBSWY3DPEHPK3PXP"
+    with pytest.raises(SecretKeyError):
+        keyring.decrypt(envelope, context="user-mfa:user-2")
+
+
+def test_key_rotation_reencrypts_with_active_key_and_reads_old_key():
+    old = SecretKeyring({"old": _key(1)}, active_key_id="old")
+    envelope = old.encrypt("JBSWY3DPEHPK3PXP", context="user-mfa:user-1")
+    rotated = SecretKeyring({"old": _key(1), "new": _key(2)}, active_key_id="new")
+
+    next_envelope = rotated.rotate(envelope, context="user-mfa:user-1")
+
+    assert next_envelope != envelope
+    assert next_envelope.startswith("enc:v1:new:")
+    assert rotated.decrypt(next_envelope, context="user-mfa:user-1") == "JBSWY3DPEHPK3PXP"
+
+
+def test_invalid_or_unavailable_keys_fail_closed():
+    keyring = SecretKeyring({"key-1": _key(1)}, active_key_id="key-1")
+    envelope = keyring.encrypt("JBSWY3DPEHPK3PXP", context="user-mfa:user-1")
+    without_old_key = SecretKeyring({"key-2": _key(2)}, active_key_id="key-2")
+
+    with pytest.raises(SecretKeyError):
+        without_old_key.decrypt(envelope, context="user-mfa:user-1")
+    with pytest.raises(SecretKeyError):
+        keyring.decrypt("enc:v1:key-1:broken:broken", context="user-mfa:user-1")
+
+
+def test_keyring_rejects_non_base64_key_material():
+    with pytest.raises(SecretKeyError):
+        SecretKeyring({"bad": "not-a-key!"}, active_key_id="bad")
+
+
+def test_operational_rotation_batches_skip_active_key_values(monkeypatch):
+    """Batch selector must advance even when the first row already uses the active key."""
+    from app.modules.identity import service
+
+    statements = []
+
+    class FakeResult:
+        rowcount = 0
+
+        def scalars(self):
+            return self
+
+        def all(self):
+            return []
+
+        def scalar_one(self):
+            return 0
+
+    class FakeSession:
+        def execute(self, statement, params=None):
+            statements.append(str(statement))
+            return FakeResult()
+
+        def commit(self):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(service.db, "session", lambda: FakeSession())
+    result = service.rotate_mfa_secrets(
+        settings=type(
+            "KeySettings",
+            (),
+            {
+                "mfa_encryption_keys": {"active": _key(1)},
+                "mfa_active_key_id": "active",
+            },
+        )(),
+        batch_size=1,
+    )
+
+    assert result == {
+        "users_rotated": 0,
+        "challenges_rotated": 0,
+        "expired_challenges_cleared": 0,
+        "users_remaining": 0,
+        "challenges_remaining": 0,
+    }
+    assert any("NOT LIKE" in sql.upper() for sql in statements)
+    assert any("PENDING_SECRET_REF=NULL" in sql.upper() for sql in statements)
+    assert sum("COUNT" in sql.upper() for sql in statements) == 2
+
+
+def test_rotation_cli_blocks_old_key_removal_while_references_remain(monkeypatch, capsys):
+    from app.modules.identity import service
+
+    monkeypatch.setattr(
+        service,
+        "rotate_mfa_secrets",
+        lambda **_kwargs: {
+            "users_rotated": 100,
+            "challenges_rotated": 0,
+            "expired_challenges_cleared": 0,
+            "users_remaining": 1,
+            "challenges_remaining": 0,
+        },
+    )
+
+    assert service.rotate_mfa_secrets_cli() == 2
+    assert "users_remaining=1" in capsys.readouterr().out
+
+
+def test_rotation_cli_succeeds_only_after_inventory_reaches_zero(monkeypatch):
+    from app.modules.identity import service
+
+    monkeypatch.setattr(
+        service,
+        "rotate_mfa_secrets",
+        lambda **_kwargs: {
+            "users_rotated": 0,
+            "challenges_rotated": 0,
+            "expired_challenges_cleared": 1,
+            "users_remaining": 0,
+            "challenges_remaining": 0,
+        },
+    )
+
+    assert service.rotate_mfa_secrets_cli() == 0

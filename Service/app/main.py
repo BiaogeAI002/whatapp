@@ -1,4 +1,4 @@
-"""应用工厂：注入配置、统一异常封套、request_id 中间件与 CORS。业务路由仅契约面。"""
+"""应用工厂：注入配置、统一异常封套、request_id 中间件与获批租户 M 面路由。"""
 
 import uuid
 
@@ -6,11 +6,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.contracts.routes import router as contracts_router
-from app.contracts.schemas import API_VERSION, ErrorEnvelope
+from app.contracts.schemas import API_VERSION, ErrorBody
 from app.core.config import Settings
 from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging
 from app.core.request_id import request_id_var, set_request_id
+from app.modules.identity.api import router as identity_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -19,13 +20,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="WhatsApp Platform API",
         version=API_VERSION,
-        responses={422: {"model": ErrorEnvelope}},
+        responses={422: {"model": ErrorBody}},
     )
+    app.state.settings = settings
     install_exception_handlers(app)
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
-        rid = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
+        supplied = request.headers.get("X-Request-ID")
+        try:
+            rid = str(uuid.UUID(supplied)) if supplied else str(uuid.uuid4())
+        except ValueError:
+            rid = str(uuid.uuid4())
         token = set_request_id(rid)
         try:
             response = await call_next(request)
@@ -45,4 +51,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(contracts_router)
+    app.include_router(identity_router, prefix="/api/v1")
     return app

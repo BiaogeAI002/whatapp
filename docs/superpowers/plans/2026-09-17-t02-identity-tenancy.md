@@ -1,14 +1,14 @@
 # T02 身份与租户 Implementation Plan（DOC05，P1）
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **执行状态说明**：下方 Task 1-9 的代码块是原始 TDD 演练稿，不是最终 schema 或当前完成标记；以文件结构地图中的当前文件、Task 状态表及对应实现/测试为准。特别是 rev2 是保留的历史迁移，最终物理合同以模型和 rev3 对齐迁移为准；邀请 `role_ids` 为 JSON，计数列为 `INT UNSIGNED`。challenge API 值是一次性 capability，数据库独立 row ID 不出接口，`challenge_hash` 保存 capability SHA-256；pending MFA envelope 的 AAD 仍绑定内部 challenge row ID。不得照旧草稿重建实现。
 >
-> **项目门禁（优先于一切执行）**：本计划是 DOC05 文档交付件；**实施须先经 DOC06（用户批准 T02 发布范围）**。未获批前不得创建/修改任何产品代码。
+> **范围批准记录**：DOC06 已于 2026-09-17 批准 T02-P1。当前只实施租户 M 面及身份数据基础；P 面平台登录/bootstrap、组织/角色管理、S 支持访问和管理前端仍属于 P2-P5。
 
 **Goal:** 落地 T02 第一相位（P1）：契约形状对齐 + 身份数据地基 + M 面认证闭环（登录/MFA/me/退出/CSRF + restricted 会话），让 AC01.01/AC01.02 的 M 面路径可自动化验收。
 
-**Architecture:** 模块化单体内按 ARCHITECTURE §4 组织（`app/modules/identity/` 的 models/service/schemas/api + 带租户仓储），SQLAlchemy 2.0 同步会话跑在 FastAPI 线程池；库内只存 token 哈希与 Argon2 密码哈希；数据库用真实 MySQL 8.4（测试同库跑 Alembic 迁移，不用 SQLite 替身——ACCEPTANCE §1 明文）；响应形状对齐 OPENAPI-31（`{"data":...,"trace_id"}` / `{"error":...,"trace_id"}`）。
+**Architecture:** 模块化单体内按 ARCHITECTURE §4 组织（`app/modules/identity/` 的 models/service/schemas/api + 带租户仓储），SQLAlchemy 2.0 同步会话跑在 FastAPI 线程池；库内只存 token 哈希与 Argon2 密码哈希，TOTP 秘钥以版本化 AES-256-GCM envelope 存入 `*_secret_ref`，用户 AAD 绑定 user_id，pending challenge AAD 绑定内部 auth_challenges.id（API capability 只存 challenge_hash）。加密 keyring 由部署 Secret Store 注入环境（示例配置只用于本地测试），数据库只存 key ID/nonce/ciphertext，不存主密钥或明文；轮换期间保留旧 key 解密，批量重封装、清理过期 pending secret，并在 user/challenge remaining 均归零后方可移除旧 key。数据库用隔离 MySQL 8.4 测试 schema（名以 `_test` 结尾；不连接开发/生产 schema），迁移与测试由 CI 强制运行；响应形状对齐 OPENAPI-31（`{"data":...,"trace_id"}` / `{"error":{...},"trace_id"}`）。
 
-**Tech Stack:** FastAPI + SQLAlchemy 2.0 + Alembic + PyMySQL（已有）；新增 argon2-cffi（密码哈希）、pyotp（TOTP MFA）；pytest + starlette TestClient；MySQL 8.4。
+**Tech Stack:** FastAPI + SQLAlchemy 2.0 + Alembic + PyMySQL（已有）；argon2-cffi（密码哈希）、pyotp（TOTP MFA）、cryptography AES-GCM；pytest + Starlette TestClient；MySQL 8.4。
 
 **依据规格：** `docs/architecture/DATA-MODEL-SPEC.md`（DOC03，物理决定 D01-D12、O1-O12、L1-L7）、`docs/api/OPENAPI-31.json`（DOC04，API01 组）、`docs/architecture/STATES.md`（SM01/SM02）、`docs/architecture/CODE-FLOWS.md`（WF01/WF02）、`docs/quality/ACCEPTANCE.md`（AC01.01-AC01.03）。DEC01/02/03/11 已批准。
 
@@ -18,7 +18,7 @@
 
 | 相位 | 内容 | 状态 |
 | --- | --- | --- |
-| P1（本文件） | 契约形状对齐、DB 基建、G/T 身份表、Alembic rev2、认证闭环 M 面 | 计划完成 |
+| P1（本文件） | 契约形状对齐、DB 基建、G/T 身份表、Alembic rev2/rev3、认证闭环 M 面 | in_progress；数据库与 HTTP 验收未确认 |
 | P2 | platform-auth 全套、首个 P 运维初始化 CLI、tenants/domains P 面 | 待写计划 |
 | P3 | organizations/members/invitations/roles/permissions/menus/resource-grants | 待写计划 |
 | P4 | support-access 三面、settings 族、audit/notification/job/outbox | 待写计划 |
@@ -29,22 +29,25 @@
 | 文件 | 职责 | 任务 |
 | --- | --- | --- |
 | `Service/app/core/errors.py`（修改） | 封套输出形状改契约 `ErrorBody`；业务码语义保留 | T1 |
-| `Service/app/contracts/schemas.py`（修改） | 增 SingleEnvelope/ListEnvelope/ContractErrorBody（error 内嵌 ContractError）与 PageMeta 游标分页 | T1 |
+| `Service/app/contracts/schemas.py`（修改） | 增 SingleEnvelope/ListEnvelope/ErrorBody（error 内嵌 Error）与 PageMeta 游标分页 | T1 |
 | `Service/pyproject.toml`（修改） | 依赖 + argon2-cffi、pyotp；uv.lock 同步 | T2 |
 | `Service/app/db.py`（新建） | engine/Session/Base；DATABASE_URL 必须配置才可访问数据库 | T2 |
 | `Service/app/core/db_types.py`（新建） | BINARY(16) UUID 列类型 | T2 |
 | `Service/app/modules/identity/models.py`（新建） | P1 G/T 表模型（DATA-MODEL-SPEC §3.1/§3.2 子集） | T3 |
 | `Service/migrations/versions/<rev>_t02_identity_base.py`（新建） | Alembic rev2：全表 DDL + 种子（显式命名约束 D11、生成列 O2/O5） | T4 |
 | `Service/migrations/env.py`（修改） | target_metadata 接 Base.metadata | T4 |
-| `Service/tests/conftest.py`（新建） | 真实 MySQL 测试夹具：迁移 up、事务回滚式清理、client 工厂 | T5 |
+| `Service/tests/conftest.py`（新建） | MySQL `_test` schema 夹具：迁移 up、隔离清理、client 工厂；CI 未配置 DB 时 fail closed | T5 |
 | `Service/app/modules/identity/security.py`（新建） | Argon2 哈希、TOTP、会话令牌哈希、CSRF HMAC | T6 |
+| `Service/app/modules/identity/mfa_secrets.py`（新建） | 带 key-id 的 AES-256-GCM envelope、AAD 绑定、读旧/写新 key 与轮换 | T6/T7 |
 | `Service/app/modules/identity/schemas.py`（新建） | identity DTO（SessionView 等，对齐 OPENAPI-31）与请求体 | T7 |
 | `Service/app/modules/identity/service.py`（新建） | 登录/MFA/会话创建的领域服务（事务、业务码、restricted） | T7/T8 |
-| `Service/app/modules/identity/api.py`（新建） | /auth 路由组（login/mfa-verify/me/logout/csrf） | T8 |
+| `Service/app/modules/identity/api.py`（新建） | tenant `/auth` routes；session reads use M cookie, first-time enrollment uses one-time O challenge | T8 |
 | `Service/app/main.py`（修改） | 挂载 identity router | T8 |
 | `Service/tests/test_envelope_shape.py`（新建） | 契约形状回归测试 | T1 |
 | `Service/tests/test_identity_security.py`（新建） | 安全原语测试 | T6 |
-| `Service/tests/test_auth_flows.py`（新建） | AC01.01/AC01.02 M 面集成矩阵 | T9 |
+| `Service/tests/test_auth_api.py`（新建） | AC01.01/AC01.02 tenant M-face API 与真实 MySQL 集成矩阵 | T8/T9 |
+| `Service/tests/conftest.py` | `mfa_keyring` test-only fixture；密钥通过 monkeypatch 注入、不落仓库 | T5 |
+| `Service/migrations/versions/4f3a2c91d6e8_t02_identity_contract_alignment.py`（新建） | 向前迁移邀请 JSON/FK、O2 单 root unique-null 守卫、MFA ascii_bin 与无符号计数器；历史数据预检 | T4 |
 
 ---
 
@@ -111,7 +114,7 @@ class ErrorDetail(BaseModel):
     reason: str | None = None
 
 
-class ContractError(BaseModel):
+class Error(BaseModel):
     """传输层错误体：request_id 以顶层 trace_id 出现，不在 error 内重复。"""
 
     code: str
@@ -120,9 +123,9 @@ class ContractError(BaseModel):
 
 
 # 业务错误体：外层 error + trace_id，不回显 secret
-class ContractErrorBody(BaseModel):
-    error: ContractError
-    trace_id: str
+class ErrorBody(BaseModel):
+    error: Error
+    trace_id: UUID
 
 
 class SingleEnvelope(BaseModel, Generic[T]):
@@ -172,7 +175,7 @@ def _envelope(
 `assert body["trace_id"] == resp.headers["X-Request-ID"]`；
 `test_app_error_handler_returns_envelope` 改
 `assert json.loads(resp.body)["error"]["code"] == "conflict"`。
-`Service/tests/test_envelope_consistency.py`：`json.loads(resp.body)` 的断言改取 `body["error"]`，整包形状用 `ContractErrorBody.model_validate(body)` 校验。
+`Service/tests/test_envelope_consistency.py`：`json.loads(resp.body)` 的断言改取 `body["error"]`，整包形状用 `ErrorBody.model_validate(body)` 校验；`trace_id` 是 UUID 并与 `X-Request-ID` 一致。
 `Service/tests/test_openapi_lock.py`：不动（锁工件由运行时 OpenAPI 生成，形状是响应体层，不进入 OpenAPI schema——注意此点，若 FAIL 则把 422 响应示例同步到 OPENAPI-31 后再重导出锁工件）。
 
 - [ ] **Step 6: 跑全套确认通过**
@@ -339,7 +342,7 @@ def fresh_tables(engine):
 
 - [ ] **Step 7: 跑测试确认通过**
 
-Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton uv run pytest tests/test_db_infra.py -v`
+Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_db_infra.py -v`
 Expected: PASS（需本地 MySQL 已 `make up`；CI 由 mysql 服务容器提供同地址）
 
 - [ ] **Step 8: 提交**
@@ -389,7 +392,9 @@ def test_auth_sessions_access_mode_check():
 def test_organizations_root_generated_column():
     cols = {c.name: c for c in m.Organization.__table__.columns}
     assert "parent_key" in cols
-    assert cols["parent_key"].generated is not None  # STORED 生成列（O2 闭环）
+    assert cols["parent_key"].computed is not None  # 同父名称唯一的 STORED key
+    assert cols["root_key"].computed is not None  # 不同名称的第二个 root 也必须冲突
+    assert "uq_organizations_single_root" in uq_names(m.Organization.__table__)
 ```
 
 - [ ] **Step 2: 跑测试确认失败**
@@ -626,18 +631,23 @@ class Membership(Base, IDMixin, TenantIDMixin):
 
 
 class Organization(Base, IDMixin, TenantIDMixin):
-    """组织（T）：部门/代理；root 每租户至多一个（生成列闭合多 NULL 漏洞，O2）。"""
+    """组织（T）：root_key unique-null 守卫单 root；parent_key/name 约束兄弟名称（O2）。"""
 
     __tablename__ = "organizations"
     parent_id: Mapped[str | None] = mapped_column(UUIDBinary())
     parent_key: Mapped[str] = mapped_column(
         String(32), Computed("COALESCE(HEX(parent_id), '_root_')", persisted=True), nullable=False
     )
+    root_key: Mapped[int | None] = mapped_column(
+        mysql.INTEGER(unsigned=True),
+        Computed("IF(parent_id IS NULL, 1, NULL)", persisted=True),
+    )
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     kind: Mapped[str] = mapped_column(String(12), nullable=False)
     enabled: Mapped[bool] = mapped_column(nullable=False, default=True)
     __table_args__ = (
         UniqueConstraint("tenant_id", "parent_key", "name", name="uq_organizations_parent_name"),
+        UniqueConstraint("tenant_id", "root_key", name="uq_organizations_single_root"),
         ForeignKeyConstraint(["tenant_id", "parent_id"], ["organizations.tenant_id", "organizations.id"], name="fk_organizations_parent"),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_organizations_tenant"),
         CheckConstraint("kind in ('department','agency')", name="chk_organizations_kind"),
@@ -771,7 +781,7 @@ target_metadata = db.Base.metadata  # T02+：迁移以模型 metadata 为准
 
 - [ ] **Step 2: 生成空修订并跑迁移（当前应失败验证接线）**
 
-Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton uv run alembic revision -m "t02 identity base" && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton uv run alembic upgrade head`
+Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run alembic revision -m "t02 identity base" && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run alembic upgrade head`
 Expected: upgrade 输出 `Running upgrade  -> <rev>`（空 revision 可跑通——验证 env.py 接线无语法/导入错）
 
 - [ ] **Step 3: 替换迁移文件为完整 DDL + 种子**
@@ -1179,27 +1189,21 @@ Run:
 
 ```bash
 cd Service
-export DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton
+export DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test
 uv run alembic upgrade head
-docker exec infra-mysql-1 mysql -uroot -proot wa_skeleton -e "SHOW TABLES; SELECT COUNT(*) FROM permissions;"
+docker exec infra-mysql-1 mysql -uroot -proot wa_t02_identity_test -e "SHOW TABLES; SELECT COUNT(*) FROM permissions;"
 uv run alembic downgrade 91fc1cc2c8c1
-docker exec infra-mysql-1 mysql -uroot -proot wa_skeleton -e "SHOW TABLES;" | grep -c -E "tenants|auth_sessions" || echo "0"  # 期望 0：业务表全删
+docker exec infra-mysql-1 mysql -uroot -proot wa_t02_identity_test -e "SHOW TABLES;" | grep -c -E "tenants|auth_sessions" || echo "0"  # 期望 0：业务表全删
 uv run alembic upgrade head
 ```
 
 Expected: 19 张表生成；permissions 23 行、platform_roles 1 行、menus 4 行；downgrade 全删；再 up 全部重建（种子可重复执行）。
 
-- [ ] **Step 5: unique-null 语义手工 SQL 验证（O2 生成列）**
+- [ ] **Step 5: unique-null 语义隔离 MySQL 验证（O2）**
 
-Run:
+Run: `DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test REQUIRE_MYSQL_TESTS=1 uv run pytest tests/test_identity_models.py -k 'single_root or invitation or unsigned' -v`
 
-```bash
-mysql -h127.0.0.1 -uroot -proot wa_skeleton -e "INSERT INTO organizations (tenant_id,id,created_at,updated_at,version,name,kind,enabled) VALUES (UNHEX(REPLACE(UUID(),'-','')),UNHEX(REPLACE(UUID(),'-','')),NOW(6),NOW(6),1,'root1','department',1);"
-mysql -h127.0.0.1 -uroot -proot wa_skeleton -e "INSERT INTO organizations (tenant_id,id,created_at,updated_at,version,name,kind,enabled) VALUES (UNHEX(REPLACE(UUID(),'-','')),UNHEX(REPLACE(UUID(),'-','')),NOW(6),NOW(6),1,'root2','department',1);"
-```
-
-Expected: 同租户第二个 root 插入被 `uq_organizations_parent_name` 拒绝（父 NULL 但 parent_key='_root_' 参与唯一）——**必须拒绝才算 O2 成立**，错误码必须是 **1062 Duplicate entry**（若先报 FK/1452 说明会话未关外键，不作数）；本机无 mysql CLI，统一用 `docker exec infra-mysql-1 mysql -uroot -proot wa_skeleton -e "..."`；两笔 INSERT 须在同一会话先 `SET FOREIGN_KEY_CHECKS=0;` 排除 FK 干扰（随机 tenant UUID 不存在于 tenants）；验证后 `SET FOREIGN_KEY_CHECKS=1;` 并清理插入行。
-> 版本列对齐说明：模型为 `Integer`（有符号），迁移 DDL 的 version/authz_version/attempts 一律用 `sa.Integer()` 与模型一致（计划模板旧写法 mysql.INTEGER(unsigned=True) 弃用；D10 的 INT UNSIGNED 属已登记漂移，P2 复核）。
+Expected: 同 tenant 下第二个不同名称 root 由 `uq_organizations_single_root` 拒绝；schema inspector 确认 `root_key` 和 unique guard 已迁移；测试保持 application connection 的外键检查开启。
 
 - [ ] **Step 6: 提交**
 
@@ -1388,7 +1392,7 @@ def client(clean_tables):
 
 - [ ] **Step 4: 跑测试确认通过**
 
-Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton uv run pytest tests/test_identity_models.py tests/test_db_infra.py -v`
+Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_identity_models.py tests/test_db_infra.py -v`
 Expected: 全部 PASS（注意 fixture 依赖 `settled` 顺序——若 fixture 报未找到，先核对 conftest 缩进与导入）
 
 - [ ] **Step 5: 提交**
@@ -1404,7 +1408,9 @@ git commit -m "test: real-mysql alembic fixtures and synthetic tenant/user facto
 
 **Files:**
 - Create: `Service/app/modules/identity/security.py`
+- Create: `Service/app/modules/identity/mfa_secrets.py`（AES-GCM envelope / AAD / key rotation）
 - Test: `Service/tests/test_identity_security.py`（新建）
+- Test: `Service/tests/test_mfa_secrets.py`（新建）
 
 - [ ] **Step 1: 写失败测试**
 
@@ -1540,21 +1546,23 @@ ADMIN_PERMISSIONS = frozenset({
 })
 ```
 
-- [ ] **Step 4: 跑测试确认通过**
+- [ ] **Step 4: 跑安全原语与 keyring 测试确认通过**
 
-Run: `cd Service && uv run pytest tests/test_identity_security.py -v --no-cov && uv run ruff check app`
-Expected: PASS、ruff 干净（`pyotp` import 包裹 try 的 pragma 注释保留）
+Run: `cd Service && uv run pytest tests/test_identity_security.py tests/test_mfa_secrets.py -v --no-cov && uv run ruff check app`
+Expected: 密码哈希、TOTP、token hash、CSRF、AES-GCM context binding、旧 key 读取/active key rotation、格式错误 fail-closed 均 PASS。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add Service/app/modules/identity/security.py Service/tests/test_identity_security.py
+git add Service/app/modules/identity/security.py Service/app/modules/identity/mfa_secrets.py Service/tests/test_identity_security.py Service/tests/test_mfa_secrets.py
 git commit -m "feat: password hash, totp, session token and csrf primitives"
 ```
 
 ---
 
 ### Task 7: 身份领域服务（登录/MFA/会话/restricted）
+
+> **执行版本说明（2026-09-21）**：本任务早期示例不再作为实现指令。TOTP 秘钥只能经 `SecretKeyring` AES-256-GCM 加解密后写入 `pending_secret_ref` / `mfa_secret_ref`；测试种子不得直接写 `sec.new_totp_secret()`。权威行为以 `Service/app/modules/identity/service.py`、`mfa_secrets.py` 和 `Service/tests/test_auth_api.py` 为准。
 
 **Files:**
 - Create: `Service/app/modules/identity/service.py`
@@ -1573,9 +1581,20 @@ from app.modules.identity import security as sec
 from app.modules.identity import service
 
 
-def _seed_admin(db_engine, make_tenant, make_user, mfa_bound: bool):
+def _seed_admin(db_engine, make_tenant, make_user, mfa_keyring, mfa_bound: bool):
     t = make_tenant()
-    u = make_user(password_hash=sec.hash_password("pw-12345678"), mfa_secret_ref=sec.new_totp_secret() if mfa_bound else None)
+    user_id = str(uuid.uuid4())
+    test_secret = sec.new_totp_secret() if mfa_bound else None
+    encrypted_secret = (
+        mfa_keyring.encrypt(test_secret, context=f"user-mfa:{user_id}")
+        if test_secret
+        else None
+    )
+    u = make_user(
+        id=user_id,
+        password_hash=sec.hash_password("pw-12345678"),
+        mfa_secret_ref=encrypted_secret,
+    )
     from sqlalchemy.orm import Session
 
     with Session(db_engine) as s:
@@ -1588,15 +1607,15 @@ def _seed_admin(db_engine, make_tenant, make_user, mfa_bound: bool):
     return t, u
 
 
-def test_admin_with_bound_mfa_requires_challenge(db_engine, make_tenant, make_user, client):
-    t, u = _seed_admin(db_engine, make_tenant, make_user, mfa_bound=True)
+def test_admin_with_bound_mfa_requires_challenge(db_engine, make_tenant, make_user, mfa_keyring, client):
+    t, u = _seed_admin(db_engine, make_tenant, make_user, mfa_keyring, mfa_bound=True)
     r = client.post("/auth/login", json={"tenant_code": t["code"], "username": u["email_normalized"], "password": "pw-12345678"})
     assert r.status_code == 202
     assert r.json()["data"]["challenge_kind"] == "mfa"
 
 
-def test_challenge_five_failures_lock(make_user, make_tenant, db_engine, client):
-    t, u = _seed_admin(db_engine, make_tenant, make_user, mfa_bound=True)
+def test_challenge_five_failures_lock(make_user, make_tenant, mfa_keyring, db_engine, client):
+    t, u = _seed_admin(db_engine, make_tenant, make_user, mfa_keyring, mfa_bound=True)
     r1 = client.post("/auth/login", json={"tenant_code": t["code"], "username": u["email_normalized"], "password": "pw-12345678"})
     challenge_id = r1.json()["data"]["challenge_id"]
     for _ in range(5):
@@ -1606,8 +1625,8 @@ def test_challenge_five_failures_lock(make_user, make_tenant, db_engine, client)
     assert r.json()["error"]["code"] == "CHALLENGE_LOCKED"
 
 
-def test_suspended_tenant_admin_gets_restricted(db_engine, make_tenant, make_user, client):
-    t, u = _seed_admin(db_engine, make_tenant, make_user, mfa_bound=False)
+def test_suspended_tenant_admin_gets_restricted(db_engine, make_tenant, make_user, mfa_keyring, client):
+    t, u = _seed_admin(db_engine, make_tenant, make_user, mfa_keyring, mfa_bound=False)
     from sqlalchemy.orm import Session
 
     with Session(db_engine) as s:
@@ -1702,7 +1721,12 @@ from app import db
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.modules.identity import security as sec
+from app.modules.identity.mfa_secrets import SecretKeyError, SecretKeyring
 from app.modules.identity.models import AuthChallenge, AuthSession, Membership, Tenant, User
+
+
+def _mfa_keyring() -> SecretKeyring:
+    return SecretKeyring.from_settings(Settings())
 
 
 def _utc() -> datetime:
@@ -1861,7 +1885,14 @@ def mfa_verify(challenge_id: str, code: str) -> dict:
         ).scalar_one()
         if member.status != "active":
             raise ServiceError(sec.INVALID_CREDENTIALS, "成员不可用", status_code=403)
-        if not sec.totp_verify(user.mfa_secret_ref, code):
+        # MFA material is an AES-GCM envelope; authenticate the user ID as AAD before TOTP.
+        try:
+            totp_secret = _mfa_keyring().decrypt(
+                user.mfa_secret_ref, context=f"user-mfa:{user.id}"
+            )
+        except SecretKeyError as exc:
+            raise ServiceError("SERVICE_UNAVAILABLE", "MFA 凭据不可用", status_code=503) from exc
+        if not sec.totp_verify(totp_secret, code):
             rows = s.execute(
                 text("UPDATE auth_challenges SET attempts=attempts+1 WHERE id=UNHEX(REPLACE(:id,'-','')) AND status='pending'"),
                 {"id": challenge_id},
@@ -1941,9 +1972,12 @@ def start_mfa_enrollment(enrollment_challenge_id: str) -> dict:
         if ch is None or ch.purpose != "mfa_enrollment" or ch.status != "pending" or ch.expires_at < _utc():
             raise ServiceError(sec.CHALLENGE_EXPIRED, "绑定挑战不存在或已过期", status_code=409)
         secret = sec.new_totp_secret()
+        pending_envelope = _mfa_keyring().encrypt(
+            secret, context=f"challenge-mfa:{ch.id}"
+        )
         s.execute(
             text("UPDATE auth_challenges SET pending_secret_ref=:sec, updated_at=:now WHERE id=UNHEX(REPLACE(:id,'-','')) AND status='pending'"),
-            {"sec": secret, "id": enrollment_challenge_id, "now": _utc()},
+            {"sec": pending_envelope, "id": enrollment_challenge_id, "now": _utc()},
         )
         s.commit()
         user = s.execute(select(User).where(User.id == ch.user_id)).scalar_one()
@@ -1960,7 +1994,13 @@ def confirm_mfa_enrollment(enrollment_id: str, code: str) -> None:
         ch = s.execute(select(AuthChallenge).where(AuthChallenge.id == enrollment_id)).scalar_one_or_none()
         if ch is None or ch.purpose != "mfa_enrollment" or ch.status != "pending" or ch.expires_at < _utc():
             raise ServiceError(sec.CHALLENGE_EXPIRED, "绑定挑战不存在或已过期", status_code=409)
-        if not ch.pending_secret_ref or not sec.totp_verify(ch.pending_secret_ref, code):
+        try:
+            pending_secret = _mfa_keyring().decrypt(
+                ch.pending_secret_ref or "", context=f"challenge-mfa:{ch.id}"
+            )
+        except SecretKeyError as exc:
+            raise ServiceError("SERVICE_UNAVAILABLE", "MFA 凭据不可用", status_code=503) from exc
+        if not sec.totp_verify(pending_secret, code):
             raise ServiceError(sec.MFA_CODE_INVALID, "验证码不正确", status_code=401)
         rows = s.execute(
             text("UPDATE auth_challenges SET status='consumed', consumed_at=:now, updated_at=:now "
@@ -1970,9 +2010,12 @@ def confirm_mfa_enrollment(enrollment_id: str, code: str) -> None:
         s.commit()
         if rows.rowcount != 1:
             raise ServiceError(sec.CHALLENGE_CONSUMED, "绑定挑战已被处理", status_code=409)
+        user_envelope = _mfa_keyring().encrypt(
+            pending_secret, context=f"user-mfa:{ch.user_id}"
+        )
         s.execute(
             text("UPDATE users SET mfa_secret_ref=:sec, updated_at=:now WHERE id=UNHEX(REPLACE(:id,'-',''))"),
-            {"sec": ch.pending_secret_ref, "id": ch.user_id, "now": _utc()},
+            {"sec": user_envelope, "id": ch.user_id, "now": _utc()},
         )
         s.commit()
 ```
@@ -2046,7 +2089,7 @@ def test_signing_secret_production_requires_secret():
 
 - [ ] **Step 7: 跑服务测试确认通过**
 
-Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton uv run pytest tests/test_identity_service.py -v && uv run ruff check app tests && uv run mypy app`
+Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_identity_service.py -v && uv run ruff check app tests && uv run mypy app`
 Expected: 3 条全 PASS、静态干净；若 `SQLAlchemy ORM` 对 `text()` 的 `IN :p` 报错，改 `_build_session_view` 用 `expanding=True` 的 `bindparam`（记录修改）。
 
 - [ ] **Step 8: 提交**
@@ -2076,11 +2119,20 @@ from app.modules.identity import security as sec
 from app.modules.identity import service
 
 
-def _seed(db_engine, make_tenant, make_user, status="active", mfa=False):
+def _seed(db_engine, make_tenant, make_user, mfa_keyring, status="active", mfa=False):
     t = make_tenant(status=status if status != "active" else "active")
     hash_pw = sec.hash_password("pw-12345678")
-    u = make_user(email_normalized=f"m{u['id'][:8]}@synth.cn") if False else make_user(
-        password_hash=hash_pw, mfa_secret_ref=sec.new_totp_secret() if mfa else None
+    user_id = str(uuid.uuid4())
+    totp_secret = sec.new_totp_secret() if mfa else None
+    encrypted_mfa = (
+        mfa_keyring.encrypt(totp_secret, context=f"user-mfa:{user_id}")
+        if totp_secret
+        else None
+    )
+    u = make_user(
+        id=user_id,
+        password_hash=hash_pw,
+        mfa_secret_ref=encrypted_mfa,
     )
     from sqlalchemy.orm import Session
 
@@ -2271,7 +2323,7 @@ Expected: `wrote …openapi.lock.json`；`git diff` 有 **新增 `/api/v1/auth/*
 
 - [ ] **Step 7: 跑测试确认通过**
 
-Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton uv run pytest tests/test_auth_api.py -v && uv run pytest --no-cov -q && uv run ruff check app tests scripts && uv run mypy app`
+Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_auth_api.py -v && uv run pytest --no-cov -q && uv run ruff check app tests scripts && uv run mypy app`
 Expected: 新路由测试 PASS；全套 PASS；静态干净；契约锁测试 PASS（锁已重导出）。
 
 - [ ] **Step 8: 提交**
@@ -2308,14 +2360,22 @@ import pytest
 from app.modules.identity import security as sec
 
 
-def _seed_member(db_engine, make_tenant, make_user, tenant_status="active", mfa_bound=False, member_status="active"):
+def _seed_member(db_engine, make_tenant, make_user, mfa_keyring, tenant_status="active", mfa_bound=False, member_status="active"):
     from sqlalchemy.orm import Session
 
     t = make_tenant(status=tenant_status)
+    user_id = str(uuid.uuid4())
+    totp_secret = sec.new_totp_secret() if mfa_bound else None
+    encrypted_mfa = (
+        mfa_keyring.encrypt(totp_secret, context=f"user-mfa:{user_id}")
+        if totp_secret
+        else None
+    )
     u = make_user(
+        id=user_id,
         email_normalized="acme-user@synth.cn",
         password_hash=sec.hash_password("pw-12345678"),
-        mfa_secret_ref=sec.new_totp_secret() if mfa_bound else None,
+        mfa_secret_ref=encrypted_mfa,
     )
     with Session(db_engine) as s:
         s.execute(
@@ -2328,8 +2388,8 @@ def _seed_member(db_engine, make_tenant, make_user, tenant_status="active", mfa_
     return t, u
 
 
-def test_ac01_01_active_member_login_logout(client, db_engine, make_tenant, make_user):
-    t, u = _seed_member(db_engine, make_tenant, make_user)
+def test_ac01_01_active_member_login_logout(client, db_engine, make_tenant, make_user, mfa_keyring):
+    t, u = _seed_member(db_engine, make_tenant, make_user, mfa_keyring)
     r = client.post("/api/v1/auth/login", json={"tenant_code": t["code"], "username": "acme-user", "password": "pw-12345678"})
     assert r.status_code == 200 and r.json()["data"]["tenant_code"] == t["code"]
     r2 = client.get("/api/v1/auth/me")
@@ -2340,8 +2400,8 @@ def test_ac01_01_active_member_login_logout(client, db_engine, make_tenant, make
     assert client.get("/api/v1/auth/me").status_code == 401  # 退出旧凭据失效
 
 
-def test_ac01_01_m_cookie_cannot_use_p_api(client, db_engine, make_tenant, make_user):
-    _seed_member(db_engine, make_tenant, make_user)
+def test_ac01_01_m_cookie_cannot_use_p_api(client, db_engine, make_tenant, make_user, mfa_keyring):
+    _seed_member(db_engine, make_tenant, make_user, mfa_keyring)
     client.post("/api/v1/auth/login", json={"tenant_code": None or "acme", "username": "acme-user", "password": "pw-12345678"})
     # 拿 M cookie 打 P 面（P1 P 面尚未路由=404 亦为拒绝）：
     r = client.get("/api/v1/platform-auth/me")
@@ -2384,11 +2444,12 @@ def test_ac01_01_restricted_admin_allowlist(client, db_engine, make_tenant, make
     assert set(data["permissions"]) <= {"tenant.read", "domains.read"}  # 允许清单收口
 
 
-def test_ac01_02_mfa_flow_ok_and_replay_denied(client, db_engine, make_tenant, make_user):
+def test_ac01_02_mfa_flow_ok_and_replay_denied(client, db_engine, make_tenant, make_user, mfa_keyring):
     from sqlalchemy.orm import Session
 
     t = make_tenant()
-    u = make_user(password_hash=sec.hash_password("pw-12345678"), mfa_secret_ref=None)
+    user_id = str(uuid.uuid4())
+    u = make_user(id=user_id, password_hash=sec.hash_password("pw-12345678"), mfa_secret_ref=None)
     with Session(db_engine) as s:
         s.execute(
             "INSERT INTO memberships (tenant_id,id,created_at,updated_at,version,user_id,login_name,display_name,status,authz_version) "
@@ -2426,11 +2487,17 @@ def test_ac01_02_mfa_flow_ok_and_replay_denied(client, db_engine, make_tenant, m
     assert r6.status_code == 409 and r6.json()["error"]["code"] == "CHALLENGE_CONSUMED"
 
 
-def test_ac01_02_pending_challenge_has_no_business_access(client, db_engine, make_tenant, make_user):
+def test_ac01_02_pending_challenge_has_no_business_access(client, db_engine, make_tenant, make_user, mfa_keyring):
     from sqlalchemy.orm import Session
 
     t = make_tenant()
-    u = make_user(password_hash=sec.hash_password("pw-12345678"), mfa_secret_ref=sec.new_totp_secret())
+    user_id = str(uuid.uuid4())
+    user_secret = sec.new_totp_secret()
+    u = make_user(
+        id=user_id,
+        password_hash=sec.hash_password("pw-12345678"),
+        mfa_secret_ref=mfa_keyring.encrypt(user_secret, context=f"user-mfa:{user_id}"),
+    )
     with Session(db_engine) as s:
         s.execute(
             "INSERT INTO memberships (tenant_id,id,created_at,updated_at,version,user_id,login_name,display_name,status,authz_version) "
@@ -2455,12 +2522,12 @@ def test_ac01_02_pending_challenge_has_no_business_access(client, db_engine, mak
 
 - [ ] **Step 2: 跑验收矩阵**
 
-Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton uv run pytest tests/test_ac_identity_matrix.py -v`
+Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_ac_identity_matrix.py -v`
 Expected: 6 条全 PASS（覆盖 AC01.01 登录/退出/旧凭据失效/越权、restricted 允许清单、AC01.02 绑定闭环/单次消费/pending 无权限）。
 
 - [ ] **Step 3: 全套门禁 + 覆盖率**
 
-Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton uv run pytest -q && uv run ruff check app tests scripts && uv run mypy app && cd .. && pnpm -r run lint && pnpm -r run typecheck`
+Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest -q && uv run ruff check app tests scripts && uv run mypy app && cd .. && pnpm -r run lint && pnpm -r run typecheck`
 Expected: 全过；行/分支覆盖 ≥80%（不达标即红，不得调低阈值蒙混）。
 
 - [ ] **Step 4: 提交**
@@ -2474,14 +2541,25 @@ git commit -m "test: AC01.01/AC01.02 M-face acceptance matrix on real mysql"
 
 ## 自审记录（本计划写完即自检，供用户核对）
 
-1. **Spec 覆盖**：P1 每任务都能指回依据——T1→OPENAPI-31 全局合同；T3/T4→DATA-MODEL-SPEC §3.1/§3.2/O2/D04/D07/D11；T6→L3/§3 hash 列；T7/T8→WF01/SM01/AC01；T9→ACCEPTANCE AC01.01/AC01.02 原文。P1 不覆盖：password-resets、switch-tenant、sessions 列表（P5）、platform 面（P2）、角色/组织/成员管理（P3）、支持访问（P4）——均已登记于阶段路线，不冒充。
-2. **缺口登记**：已绑定 MFA 的改绑与丢失 MFA 恢复（AC01.02 子路径）、验证码（DEC13 候选未启用）、restricted 会话的财务/解除接入具体端点（T11/T12 域）——本计划明确标出。trace_id 生成 uuid4().hex[:16] 非 UUID 格式，而契约 trace_id 标注 format: uuid——列为 P2 前决策项（全量 uuid4 或修订契约标注）
-- CI 缺带 DATABASE_URL 的 db 测试步骤：identity 相关测试以 skipif 保全套件绿，但 CI 尚无注入 DATABASE_URL 跑它们的步骤——Task 9 验证时须给 ci.yml 增补（backend job 内独立 step，env 只注入该 step，沿用既有 env 泄漏教训）
-- ADMIN_PERMISSIONS 冻结集修订（2026-09-20 T6 评审裁决）：补 resource_grants.delete——只算 create 会让仅持撤销权成员绕过管理员 MFA，与"管理类权限=管理员"语义不符
-- Task 7 测试层级修正（2026-09-20 controller）：计划原文 T7 测试打 /auth HTTP 路由，但路由在 Task 8 才存在——T7 测试一律直调 service 层函数（login_tenant/mfa_verify/session_view/logout/start_mfa_enrollment/confirm_mfa_enrollment），HTTP 层断言归 T8/T9；restricted 用例走两步流（登录 202 → mfa_verify → restricted 会话），单步直达不可达属设计语义。
-3. **类型一致性**：`LoginResult.kind` 三态在 service/api/tests 三处一致；`challenge_kind` 取值 mfa/enrollment 与 OPENAPI `LoginAccepted` 枚举一致；`SessionView` 字段与 OPENAPI-31 同名同型；`ServiceError` 业务码字面量与 `security.py` 常量一一对应。
-4. **占位扫描**：全文无 TBD/TODO/“补充实现”。任务 7 服务函数为完整可运行代码；任务 9 矩阵测试为完整用例。
+1. **Spec 覆盖**：P1 每任务指向 OPENAPI-31、DATA-MODEL-SPEC、WF01/SM01、AC01.01/AC01.02。P1 不覆盖 password reset/switch tenant/session list（P5）、P bootstrap（P2）、组织/角色/成员管理（P3）、S support access（P4）。
+2. **安全与阶段边界**：MFA 不在数据库存明文；`mfa_secrets.py` 使用 AES-GCM AAD 绑定用户或 challenge，密钥通过部署环境注入；CI 只连 `_test` schema，`REQUIRE_MYSQL_TESTS=1` 禁止集成用例被跳过。
+3. **已执行的离线验证**：工作记录记录当前执行的测试/静态命令及结果。HTTP/MySQL integration 在缺少允许的执行环境时保持 not_run，不以纸面推演或 lock 生成替代。
+4. **剩余范围**：MFA 已绑定账户改绑、lost-MFA recovery、CAPTCHA（DEC13）、P 面、组织管理、支持访问均不属于当前 P1 闭环。
 
-## 执行门禁
+## 执行状态（2026-09-20）
 
-计划完成不代表可以动工：按项目规则，**先经 DOC06 批准（用户确认 T02 P1 发布范围）**，随后选择 superpowers:subagent-driven-development（推荐，逐任务新子代理+两级评审）或 executing-plans 执行。批准记录将写入 DECISIONS/DOC06/TASKS（T02 planned→ready）并附本计划路径。
+DOC06 已批准 T02-P1（2026-09-17），当前在 `feat/t02-identity` worktree。此表优先于上面原始 TDD 演练稿的空复选框；实现存在不代表对应集成验收通过。
+
+| Task | 当前状态 | 证据与剩余验收 |
+| --- | --- | --- |
+| 1 响应封套与 422 契约 | 实现；离线部分通过 | ErrorBody、错误封套测试、运行时 OpenAPI lock/schema 检查通过；仍须随全套 CI 再验证。 |
+| 2 DB 基础与 UUID 类型 | 实现；MySQL 未验 | 配置/静态检查通过；MySQL 连接、UUID roundtrip 未实跑。 |
+| 3 G/T 身份模型 | 实现；metadata 通过、MySQL 未验 | 复合键、MFA 二进制排序规则、邀请 JSON/unsigned 类型和 O2 `root_key TINYINT UNSIGNED` 模型断言通过；迁移后 schema inspector/FK 尚未实跑。 |
+| 4 Alembic rev2/rev3 | 实现；migration 未实跑 | rev2 保持不变；rev3 预检邀请 JSON、租户组织关联、重复根、大小写敏感 MFA envelope 前缀和负计数，并在 downgrade 预检 signed-INT 溢出。CI/`check-db` 已配置 up/down/up；MySQL 数据边界仍未验证。 |
+| 5 MySQL 测试夹具 | 实现；MySQL 未验 | `_test` schema fail-closed、迁移与清表夹具已接入；尚未在真实 MySQL 执行。 |
+| 6 安全原语与 MFA keyring | 离线通过 | Argon2/TOTP/token/CSRF、AES-GCM AAD、旧 key 读取、过期 pending 清理和 remaining 清点有专项测试；remaining 非零时 CLI 返回 2。数据库 CAS/清理集成已写但未验。 |
+| 7 身份领域服务 | 实现；原子性/能力存储/CAS 单测通过，MySQL 流程未验 | MFA challenge/session 单事务；普通 session 在 view 构造后提交；challenge hash-only；tenant login_name 优先全局 email；archived 拒绝。MySQL 回滚/并发用例已写但未运行。 |
+| 8 M 面路由与契约 | 实现；schema 与无 DB 入口请求通过，DB 请求未验 | `/auth` ErrorBody/M Cookie/capability 已锁定；CSRF/enrollment 成功模型已接入；cross-origin/未认证入口沙箱外通过。需要 DB 的完整请求仍未运行。 |
+| 9 AC01.01/AC01.02 验收矩阵 | 测试已写；未运行 | MySQL 集成矩阵在 `Service/tests/test_auth_api.py`；AC01.01/AC01.02 保持 `not_run`，须通过隔离 CI MySQL gate。 |
+
+截至 2026-09-21 的完整无数据库 pytest 为 `81 passed, 25 skipped`；25 项均依赖 MySQL fixture。API client 生成、lint/typecheck 通过，Vitest `5 passed`；离线 uv lock check 通过。结构化报告 line coverage 为 737/974=75.67%、branch coverage 为 76/198=38.38%，两项均未达 80%；独立 gate 已接入 `check-db` 与 CI。CI/本地 `check-db` 已配置 rev2/rev3 upgrade→downgrade→upgrade，workflow push 范围含 `feat/**`，待本分支推送后实跑。数据库 migration/FK/JSON/unsigned/CAS 轮换及 AC01.01/AC01.02 仍无通过证据。已增加非管理员直登/CSRF、pending 无权限、purpose 不互换、archived 拒绝、login_name 冲突、轮换清理/remaining 和事务回滚的 MySQL 用例。完整记录见 `docs/WORK-LOG.md`。

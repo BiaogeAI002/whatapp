@@ -30,10 +30,19 @@ def test_request_id_header_injected_when_missing():
     assert resp.headers["X-Request-ID"]  # 成功响应不包封套，但 header 一定带回
 
 
-def test_request_id_header_echoed_when_provided():
+def test_request_id_header_echoed_when_valid_uuid_is_provided():
+    _, client = make_client()
+    request_id = "00000000-0000-4000-8000-000000000009"
+    resp = client.get("/health", headers={"X-Request-ID": request_id})
+    assert resp.headers["X-Request-ID"] == request_id
+
+
+def test_invalid_request_id_is_replaced_by_uuid():
+    import uuid
+
     _, client = make_client()
     resp = client.get("/health", headers={"X-Request-ID": "trace-9"})
-    assert resp.headers["X-Request-ID"] == "trace-9"
+    assert str(uuid.UUID(resp.headers["X-Request-ID"])) == resp.headers["X-Request-ID"]
 
 
 def test_app_error_handler_returns_envelope():

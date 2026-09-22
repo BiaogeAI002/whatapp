@@ -16,3 +16,21 @@ def make_engine(url: str) -> Engine:
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:
     # API 请求内提交后仍需读对象（响应序列化），故不 expire_on_commit
     return sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
+
+
+_engine: Engine | None = None
+_session_factory: sessionmaker[Session] | None = None
+
+
+def session() -> Session:
+    """Return a request-scoped SQLAlchemy session using the configured MySQL URL."""
+    global _engine, _session_factory
+    if _session_factory is None:
+        from app.core.config import Settings
+
+        url = Settings().database_url
+        if not url:
+            raise RuntimeError("DATABASE_URL 未配置：身份数据库操作需要 MySQL 地址")
+        _engine = make_engine(url)
+        _session_factory = make_session_factory(_engine)
+    return _session_factory()

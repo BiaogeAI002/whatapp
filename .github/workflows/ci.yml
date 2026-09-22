@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
 
 jobs:
@@ -13,7 +13,7 @@ jobs:
         image: mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: wa_skeleton
+          MYSQL_DATABASE: wa_t02_identity_test
         ports:
           - "3306:3306"
         options: >-
@@ -26,19 +26,29 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
-      # 本步骤不注入 env：环境变量会经 pydantic-settings 泄漏进测试进程，破坏用例隔离
-      - name: install and test
+      - name: install and static checks
         working-directory: Service
         run: |
           uv sync --locked
           uv run ruff check app tests scripts
           uv run mypy app
-          uv run pytest
       - name: migrations on real mysql
         working-directory: Service
         env:
-          DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/wa_skeleton
-        run: uv run alembic upgrade head
+          DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade 91fc1cc2c8c1
+          uv run alembic upgrade head
+      - name: backend integration tests on migrated mysql
+        working-directory: Service
+        env:
+          DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test
+          REQUIRE_MYSQL_TESTS: "1"
+          APP_ENV: test
+        run: |
+          uv run pytest -q --cov-report=json:coverage.json
+          uv run python scripts/check_coverage.py coverage.json
       - name: boot and health smoke
         working-directory: Service
         run: |

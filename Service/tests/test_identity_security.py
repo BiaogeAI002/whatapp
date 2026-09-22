@@ -1,4 +1,5 @@
 """安全原语：密码哈希不可逆校验、TOTP 六码、令牌哈希、CSRF 会话绑定。"""
+
 from app.modules.identity import security as sec
 
 
@@ -41,3 +42,18 @@ def test_csrf_binds_session_and_secret():
     assert a == sec.csrf_token("sess-1", "k1")
     assert a != sec.csrf_token("sess-1", "k2")
     assert a != sec.csrf_token("sess-2", "k1")
+
+
+def test_tenant_suspension_restricts_existing_admin_session_without_restoring_privileges():
+    from app.modules.identity.service import effective_session_mode
+
+    assert (
+        effective_session_mode(
+            "suspended", {"members.update", "tenant.read"}, "normal"
+        )
+        == "restricted"
+    )
+    assert effective_session_mode("suspended", {"tenant.read"}, "normal") is None
+    assert effective_session_mode("active", {"members.update"}, "restricted") == "restricted"
+    assert effective_session_mode("archived", {"members.update"}, "normal") is None
+    assert effective_session_mode("archived", {"members.update"}, "restricted") is None

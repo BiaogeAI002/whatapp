@@ -2,7 +2,7 @@
 
 当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。当前所有运行结果仍not_run。
 
-版本：0.3.0-draft。所有产品用例状态为 `not_run`，当前仅有文档，没有产品测试通过记录。纸面推演见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)，不能替代本表真实执行。
+版本：0.3.0-draft。T01 骨架已验收，T02-P1 已有 worktree 实现和离线单元/契约测试；但本表所有产品 AC 仍为 `not_run`，尚无真实 MySQL/完整 HTTP 验收通过记录。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代本表真实执行。
 
 每个 `ACxx.yy` 对应 `Fxx.yy`；AC 组与 API 组、数据实体和工作包由 traceability.json 关联。下列是可观察验收条件，后续任务必须转为自动化测试与必要的真实授权联调。
 
@@ -17,7 +17,7 @@
 | 编号 | Given / When | Then（包括失败和边界） |
 | --- | --- | --- |
 | AC01.01 | 有效 A 成员登录/退出；无租户存在时已初始化 P 登录；M Cookie 请求 P API | 各自正确工作区/会话表；P 不依赖租户；M 不能提权，退出旧凭据失效；受限租户管理员仅允许清单 |
-| AC01.02 | 一次重置重复使用；未绑 MFA 的初始管理员；用 tenant challenge 验证 platform 登录 | 重置二次拒绝且旧会话吊销；enrollment 只允许本应用绑定，login challenge 不能互换 audience；pending 不访问业务，过期/5 次失败失效 |
+| AC01.02 | 未绑 MFA 管理员以 tenant enrollment challenge 完成本应用绑定；重复 start；绑定后走 MFA 登录；挑战重放、过期、5 次错误、MFA key rotation | enrollment/login audience 与 purpose 不可互换；URI 只通过首次 challenge 返回，重复 start 409；DB 只存 AES-GCM envelope（用户 AAD=user_id，pending AAD=内部 auth_challenges.id；API capability 只存 hash）；第 5 次失败锁定并清 pending secret，过期挑战访问/轮换任务清密文；新旧 key 并存轮换后用户与有效 pending envelopes 可读，新记录使用 active key，remaining 未归零时轮换命令非零退出；pending challenge 不访问业务 |
 | AC01.03 | 未配置短信/OAuth 与已配置测试渠道分别登录 | 未配置明确不可用，不能显示假成功；回调/state 错误拒绝；秘密不出前端 |
 | AC02.01 | P 创建同 code/域名的两个租户；访问未验证域名 | 唯一冲突明确，不生成部分成员/套餐；未验证域名不能承载公开发布 |
 | AC02.02 | A 管理员把组织父节点改为自身后代，或成员放入 B 组织 | 拒绝循环/跨租户关联；无部分变更；合法邀请只生效一次 |

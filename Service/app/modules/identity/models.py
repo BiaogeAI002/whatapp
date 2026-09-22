@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     Computed,
     ForeignKey,
@@ -14,6 +15,8 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.dialects.mysql import DATETIME as MySQLDateTime
+from sqlalchemy.dialects.mysql import INTEGER as MySQLInteger
+from sqlalchemy.dialects.mysql import TINYINT as MySQLTinyInteger
 from sqlalchemy.dialects.mysql import VARCHAR
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -39,7 +42,7 @@ class IDMixin:
     updated_at: Mapped[datetime] = mapped_column(
         MySQLDateTime(fsp=6), nullable=False, default=_utcnow, onupdate=_utcnow
     )
-    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    version: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=1)
 
 
 # 租户业务表公共列：tenant_id 进复合主键（D07），tenant_id 永不入公开 DTO。
@@ -74,10 +77,10 @@ class User(Base, IDMixin):
     __tablename__ = "users"
     email_normalized: Mapped[str] = mapped_column(String(254), nullable=False)
     # 口令哈希是字节级精确串，只在应用侧校验；ascii_bin 保证永不发生大小写不敏感比较
-    password_hash: Mapped[str] = mapped_column(
-        VARCHAR(255, collation="ascii_bin"), nullable=False
+    password_hash: Mapped[str] = mapped_column(VARCHAR(255, collation="ascii_bin"), nullable=False)
+    mfa_secret_ref: Mapped[str | None] = mapped_column(
+        VARCHAR(255, collation="ascii_bin")
     )
-    mfa_secret_ref: Mapped[str | None] = mapped_column(String(255))
     disabled: Mapped[bool] = mapped_column(nullable=False, default=False)
     __table_args__ = (
         UniqueConstraint("email_normalized", name="uq_users_email"),
@@ -94,7 +97,9 @@ class PlatformMembership(Base, IDMixin):
     )
     display_name: Mapped[str] = mapped_column(String(80), nullable=False)
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")
-    authz_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    authz_version: Mapped[int] = mapped_column(
+        MySQLInteger(unsigned=True), nullable=False, default=1
+    )
     __table_args__ = (
         UniqueConstraint("user_id", name="uq_platform_memberships_user"),
         CheckConstraint("status in ('active','disabled')", name="chk_platform_memberships_status"),
@@ -168,7 +173,9 @@ class PlatformSession(Base, IDMixin):
     last_seen_at: Mapped[datetime] = mapped_column(
         MySQLDateTime(fsp=6), nullable=False, default=_utcnow
     )
-    authz_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    authz_version: Mapped[int] = mapped_column(
+        MySQLInteger(unsigned=True), nullable=False, default=1
+    )
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_platform_sessions_token"),
         Index("ix_platform_sessions_status_expires", "status", "expires_at"),
@@ -191,9 +198,11 @@ class AuthChallenge(Base, IDMixin):
     subject_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     challenge_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
     purpose: Mapped[str] = mapped_column(String(16), nullable=False)
-    pending_secret_ref: Mapped[str | None] = mapped_column(String(255))
+    pending_secret_ref: Mapped[str | None] = mapped_column(
+        VARCHAR(255, collation="ascii_bin")
+    )
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="pending")
-    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    attempts: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=0)
     expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     __table_args__ = (
@@ -259,7 +268,9 @@ class Membership(Base, TenantIDMixin, IDMixin):
     organization_id: Mapped[str | None] = mapped_column(UUIDBinary())
     display_name: Mapped[str] = mapped_column(String(80), nullable=False)
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="invited")
-    authz_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    authz_version: Mapped[int] = mapped_column(
+        MySQLInteger(unsigned=True), nullable=False, default=1
+    )
     contact_phone_ciphertext: Mapped[str | None] = mapped_column(String(512))
     __table_args__ = (
         UniqueConstraint("tenant_id", "user_id", name="uq_memberships_tenant_user"),
@@ -286,6 +297,10 @@ class Organization(Base, TenantIDMixin, IDMixin):
     parent_key: Mapped[str] = mapped_column(
         String(32), Computed("COALESCE(HEX(parent_id), '_root_')", persisted=True), nullable=False
     )
+    root_key: Mapped[int | None] = mapped_column(
+        MySQLTinyInteger(unsigned=True),
+        Computed("IF(parent_id IS NULL, 1, NULL)", persisted=True),
+    )
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     kind: Mapped[str] = mapped_column(String(12), nullable=False)
     enabled: Mapped[bool] = mapped_column(nullable=False, default=True)
@@ -296,6 +311,7 @@ class Organization(Base, TenantIDMixin, IDMixin):
             "name",
             name="uq_organizations_parent_name",
         ),
+        UniqueConstraint("tenant_id", "root_key", name="uq_organizations_single_root"),
         ForeignKeyConstraint(
             ["tenant_id", "parent_id"],
             ["organizations.tenant_id", "organizations.id"],
@@ -327,14 +343,18 @@ class MemberInvitation(Base, TenantIDMixin, IDMixin):
     email: Mapped[str] = mapped_column(String(254), nullable=False)
     login_name: Mapped[str] = mapped_column(String(80), nullable=False)
     organization_id: Mapped[str | None] = mapped_column(UUIDBinary())
-    # role_ids 存 JSON 数组字符串；DOC04 白名单校验在 API 层
-    role_ids_json: Mapped[str] = mapped_column(String(200), nullable=False)
+    role_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     token_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_member_invitations_hash"),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_member_invitations_tenant"),
+        ForeignKeyConstraint(
+            ["tenant_id", "organization_id"],
+            ["organizations.tenant_id", "organizations.id"],
+            name="fk_member_invitations_org",
+        ),
     )
 
 
@@ -352,7 +372,9 @@ class AuthSession(Base, TenantIDMixin, IDMixin):
     last_seen_at: Mapped[datetime] = mapped_column(
         MySQLDateTime(fsp=6), nullable=False, default=_utcnow
     )
-    authz_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    authz_version: Mapped[int] = mapped_column(
+        MySQLInteger(unsigned=True), nullable=False, default=1
+    )
     access_mode: Mapped[str] = mapped_column(String(10), nullable=False, default="normal")
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_auth_sessions_token"),
