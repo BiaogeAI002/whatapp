@@ -61,7 +61,7 @@
 
 **背景（业务）**：OPENAPI-31/API-CONTRACT §1 规定所有响应包 `{"data":…,"trace_id"}` 或 `{"error":{code,message,details},"trace_id"}`；T01 骨架响应是裸 ErrorEnvelope。不改形状就开工，前端拿不到封套字段——这是地基对齐，先于一切业务。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `Service/tests/test_envelope_shape.py`：
 
@@ -97,12 +97,12 @@ def test_404_wrapped_for_post_json_body():
     assert body["error"]["code"] == "not_found"  # 未知路由仍 404
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd Service && uv run pytest tests/test_envelope_shape.py -v --no-cov`
 Expected: FAIL（现有响应体无 `error`/`trace_id` 外层——现有 404 返回裸 `{code,message,details,request_id}`）
 
-- [ ] **Step 3: schemas.py 增加契约形状模型**
+- [x] **Step 3: schemas.py 增加契约形状模型**
 
 `Service/app/contracts/schemas.py` 追加（不动既有类；导入行改 `from pydantic import BaseModel, Field`）：
 
@@ -150,7 +150,7 @@ class ListEnvelope(BaseModel, Generic[T]):
     trace_id: str
 ```
 
-- [ ] **Step 4: errors.py 输出改契约形状**
+- [x] **Step 4: errors.py 输出改契约形状**
 
 `Service/app/core/errors.py` 修改 `_envelope`（函数体替换为）：
 
@@ -168,7 +168,7 @@ def _envelope(
 
 导入行不变（`ErrorEnvelope` 已在文件内导入）。
 
-- [ ] **Step 5: 更新旧断言**
+- [x] **Step 5: 更新旧断言**
 
 `Service/tests/test_app.py`：`test_404_uses_envelope` 改为
 `assert body["error"]["code"] == "not_found"`、
@@ -178,12 +178,12 @@ def _envelope(
 `Service/tests/test_envelope_consistency.py`：`json.loads(resp.body)` 的断言改取 `body["error"]`，整包形状用 `ErrorBody.model_validate(body)` 校验；`trace_id` 是 UUID 并与 `X-Request-ID` 一致。
 `Service/tests/test_openapi_lock.py`：不动（锁工件由运行时 OpenAPI 生成，形状是响应体层，不进入 OpenAPI schema——注意此点，若 FAIL 则把 422 响应示例同步到 OPENAPI-31 后再重导出锁工件）。
 
-- [ ] **Step 6: 跑全套确认通过**
+- [x] **Step 6: 跑全套确认通过**
 
 Run: `cd Service && uv run pytest --no-cov -q && uv run ruff check app tests scripts && uv run mypy app`
 Expected: 全部 PASS、ruff/mypy 干净。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add Service/app/contracts/schemas.py Service/app/core/errors.py Service/tests/
@@ -200,7 +200,7 @@ git commit -m "refactor: align envelope output with contract ErrorBody shape"
 - Modify: `Service/pyproject.toml`、`Service/uv.lock`
 - Test: `Service/tests/test_db_infra.py`（新建）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `Service/tests/test_db_infra.py`：
 
@@ -228,12 +228,12 @@ def test_uuid_binary_roundtrip(engine, fresh_tables):
         assert got == raw
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd Service && uv run pytest tests/test_db_infra.py -v`
 Expected: FAIL（`app.db` 与 `app.core.db_types` 不存在；`engine`/`fresh_tables` fixture 缺失）
 
-- [ ] **Step 3: 写 db_types.py**
+- [x] **Step 3: 写 db_types.py**
 
 `Service/app/core/db_types.py`：
 
@@ -259,7 +259,7 @@ class UUIDBinary(TypeDecorator):
         return str(uuid.UUID(bytes=value))
 ```
 
-- [ ] **Step 4: 写 db.py**
+- [x] **Step 4: 写 db.py**
 
 `Service/app/db.py`：
 
@@ -281,7 +281,7 @@ def make_session_factory(engine):
     return sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
 ```
 
-- [ ] **Step 5: pyproject 增加依赖并同步锁**
+- [x] **Step 5: pyproject 增加依赖并同步锁**
 
 `Service/pyproject.toml` `dependencies` 追加两行（保持排序）：
 
@@ -293,7 +293,7 @@ def make_session_factory(engine):
 Run: `cd Service && uv sync && git status --short`
 Expected: `uv.lock` 变更 + 无其他文件。
 
-- [ ] **Step 6: conftest 提供 engine/fresh_tables fixture（随 T5 补全，此处最小版）**
+- [x] **Step 6: conftest 提供 engine/fresh_tables fixture（随 T5 补全，此处最小版）**
 
 `Service/tests/conftest.py`：
 
@@ -340,12 +340,12 @@ def fresh_tables(engine):
     yield _Holder
 ```
 
-- [ ] **Step 7: 跑测试确认通过**
+- [x] **Step 7: 跑测试确认通过**
 
 Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_db_infra.py -v`
 Expected: PASS（需本地 MySQL 已 `make up`；CI 由 mysql 服务容器提供同地址）
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 git add Service/app/db.py Service/app/core/db_types.py Service/tests/conftest.py Service/tests/test_db_infra.py Service/pyproject.toml Service/uv.lock
@@ -362,7 +362,7 @@ git commit -m "feat: db engine, BINARY(16) uuid type and real-mysql test fixture
 
 **背景（业务）**：数据是身份与租户的地基。表结构以 DATA-MODEL-SPEC §3.1/§3.2 为唯一标准；模型必须与 Task 4 迁移逐列一致（列类型/可空/默认/约束名），不一致即迁移-模型漂移。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `Service/tests/test_identity_models.py`：
 
@@ -397,12 +397,12 @@ def test_organizations_root_generated_column():
     assert "uq_organizations_single_root" in uq_names(m.Organization.__table__)
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd Service && uv run pytest tests/test_identity_models.py -v --no-cov`
 Expected: FAIL（模块不存在）
 
-- [ ] **Step 3: 写 models.py**
+- [x] **Step 3: 写 models.py**
 
 `Service/app/modules/identity/models.py`：
 
@@ -748,12 +748,12 @@ class MemberRole(Base, IDMixin, TenantIDMixin):
     )
 ```
 
-- [ ] **Step 4: 跑测试确认通过**
+- [x] **Step 4: 跑测试确认通过**
 
 Run: `cd Service && uv run pytest tests/test_identity_models.py -v --no-cov && uv run ruff check app`
 Expected: PASS、ruff 干净（mysql dialect 类型需在 venv 内可用——SQLAlchemy 已含）
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add Service/app/modules/identity/__init__.py Service/app/modules/identity/models.py Service/tests/test_identity_models.py
@@ -768,7 +768,7 @@ git commit -m "feat: identity G/T table models per DATA-MODEL-SPEC"
 - Create: `Service/migrations/versions/<rev>_t02_identity_base.py`（alembic 生成后替换为下述全文）
 - Modify: `Service/migrations/env.py`（target_metadata 接通）
 
-- [ ] **Step 1: env.py 接 metadata**
+- [x] **Step 1: env.py 接 metadata**
 
 `Service/migrations/env.py`：把 `target_metadata = None` 一行替换为：
 
@@ -779,12 +779,12 @@ from app.modules.identity import models as _identity_models  # noqa: F401  模�
 target_metadata = db.Base.metadata  # T02+：迁移以模型 metadata 为准
 ```
 
-- [ ] **Step 2: 生成空修订并跑迁移（当前应失败验证接线）**
+- [x] **Step 2: 生成空修订并跑迁移（当前应失败验证接线）**
 
 Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run alembic revision -m "t02 identity base" && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run alembic upgrade head`
 Expected: upgrade 输出 `Running upgrade  -> <rev>`（空 revision 可跑通——验证 env.py 接线无语法/导入错）
 
-- [ ] **Step 3: 替换迁移文件为完整 DDL + 种子**
+- [x] **Step 3: 替换迁移文件为完整 DDL + 种子**
 
 把新生成的 `<rev>_t02_identity_base.py` 全文替换为：
 
@@ -1183,7 +1183,7 @@ def downgrade() -> None:
         op.drop_table(t)
 ```
 
-- [ ] **Step 4: up → 核对 → down → 再 up（迁移演练核心）**
+- [x] **Step 4: up → 核对 → down → 再 up（迁移演练核心）**
 
 Run:
 
@@ -1199,13 +1199,13 @@ uv run alembic upgrade head
 
 Expected: 19 张表生成；permissions 23 行、platform_roles 1 行、menus 4 行；downgrade 全删；再 up 全部重建（种子可重复执行）。
 
-- [ ] **Step 5: unique-null 语义隔离 MySQL 验证（O2）**
+- [x] **Step 5: unique-null 语义隔离 MySQL 验证（O2）**
 
 Run: `DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test REQUIRE_MYSQL_TESTS=1 uv run pytest tests/test_identity_models.py -k 'single_root or invitation or unsigned' -v`
 
 Expected: 同 tenant 下第二个不同名称 root 由 `uq_organizations_single_root` 拒绝；schema inspector 确认 `root_key` 和 unique guard 已迁移；测试保持 application connection 的外键检查开启。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add Service/migrations/env.py Service/migrations/versions/
@@ -1220,7 +1220,7 @@ git commit -m "feat: alembic rev2 identity base tables with platform seeds"
 **Files:**
 - Modify: `Service/tests/conftest.py`（覆盖 Task 2 的最小版）
 
-- [ ] **Step 1: 写失败测试（用新夹具）**
+- [x] **Step 1: 写失败测试（用新夹具）**
 
 `Service/tests/test_identity_models.py` 追加：
 
@@ -1238,12 +1238,12 @@ def test_factories_create_rows(make_tenant, make_user):
     assert t["id"] and u["id"]
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd Service && uv run pytest tests/test_identity_models.py -v`
 Expected: FAIL（`db_engine`/`migrated`/`make_tenant`/`make_user` 夹具不存在）
 
-- [ ] **Step 3: 覆盖 conftest.py 为完整夹具**
+- [x] **Step 3: 覆盖 conftest.py 为完整夹具**
 
 `Service/tests/conftest.py`（全文替换）：
 
@@ -1390,12 +1390,12 @@ def client(clean_tables):
         yield c
 ```
 
-- [ ] **Step 4: 跑测试确认通过**
+- [x] **Step 4: 跑测试确认通过**
 
 Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_identity_models.py tests/test_db_infra.py -v`
 Expected: 全部 PASS（注意 fixture 依赖 `settled` 顺序——若 fixture 报未找到，先核对 conftest 缩进与导入）
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add Service/tests/conftest.py Service/tests/test_identity_models.py
@@ -1412,7 +1412,7 @@ git commit -m "test: real-mysql alembic fixtures and synthetic tenant/user facto
 - Test: `Service/tests/test_identity_security.py`（新建）
 - Test: `Service/tests/test_mfa_secrets.py`（新建）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `Service/tests/test_identity_security.py`：
 
@@ -1452,12 +1452,12 @@ def test_csrf_binds_session_and_secret():
     assert a != sec.csrf_token("sess-2", "k1")
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd Service && uv run pytest tests/test_identity_security.py -v --no-cov`
 Expected: FAIL（模块不存在）
 
-- [ ] **Step 3: 实现 security.py**
+- [x] **Step 3: 实现 security.py**
 
 `Service/app/modules/identity/security.py`：
 
@@ -1546,12 +1546,12 @@ ADMIN_PERMISSIONS = frozenset({
 })
 ```
 
-- [ ] **Step 4: 跑安全原语与 keyring 测试确认通过**
+- [x] **Step 4: 跑安全原语与 keyring 测试确认通过**
 
 Run: `cd Service && uv run pytest tests/test_identity_security.py tests/test_mfa_secrets.py -v --no-cov && uv run ruff check app`
 Expected: 密码哈希、TOTP、token hash、CSRF、AES-GCM context binding、旧 key 读取/active key rotation、格式错误 fail-closed 均 PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add Service/app/modules/identity/security.py Service/app/modules/identity/mfa_secrets.py Service/tests/test_identity_security.py Service/tests/test_mfa_secrets.py
@@ -1569,7 +1569,7 @@ git commit -m "feat: password hash, totp, session token and csrf primitives"
 - Create: `Service/app/modules/identity/schemas.py`
 - Test: `Service/tests/test_identity_service.py`（新建）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `Service/tests/test_identity_service.py`：
 
@@ -1638,12 +1638,12 @@ def test_suspended_tenant_admin_gets_restricted(db_engine, make_tenant, make_use
     assert r.json()["data"]["access_mode"] == "restricted"
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd Service && uv run pytest tests/test_identity_service.py -v --no-cov`
 Expected: FAIL（`service` 模块不存在）
 
-- [ ] **Step 3: 写 schemas.py**
+- [x] **Step 3: 写 schemas.py**
 
 `Service/app/modules/identity/schemas.py`：
 
@@ -1705,7 +1705,7 @@ class EnrollmentView(BaseModel):
     expires_at: str
 ```
 
-- [ ] **Step 4: 写 service.py（minimal 实现到测试绿）**
+- [x] **Step 4: 写 service.py（minimal 实现到测试绿）**
 
 `Service/app/modules/identity/service.py`：
 
@@ -2022,7 +2022,7 @@ def confirm_mfa_enrollment(enrollment_id: str, code: str) -> None:
 
 > 缺口登记（P1 不冒充）：已绑定 MFA 后的改绑（需旧 MFA+密码再验证）与丢失 MFA 的运维恢复流程不进 P1——两者接口占位返回 `STATE_CONFLICT`（"需审计后的运维恢复流程"），AC01.02 相关子路径留待 P2/P5 计划。
 
-- [ ] **Step 5: db.py 补 lazy engine 与会话工厂（上一版本只有工厂函数）**
+- [x] **Step 5: db.py 补 lazy engine 与会话工厂（上一版本只有工厂函数）**
 
 `Service/app/db.py` 全文替换为：
 
@@ -2064,7 +2064,7 @@ def engine():
     return eng
 ```
 
-- [ ] **Step 6: Settings 增加签名密钥属性**
+- [x] **Step 6: Settings 增加签名密钥属性**
 
 `Service/app/core/config.py` 追加：
 
@@ -2087,12 +2087,12 @@ def test_signing_secret_production_requires_secret():
     assert s.signing_secret == "x"
 ```
 
-- [ ] **Step 7: 跑服务测试确认通过**
+- [x] **Step 7: 跑服务测试确认通过**
 
 Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_identity_service.py -v && uv run ruff check app tests && uv run mypy app`
 Expected: 3 条全 PASS、静态干净；若 `SQLAlchemy ORM` 对 `text()` 的 `IN :p` 报错，改 `_build_session_view` 用 `expanding=True` 的 `bindparam`（记录修改）。
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 git add Service/app/modules/identity/service.py Service/app/modules/identity/schemas.py Service/app/modules/identity/security.py Service/app/core/config.py Service/app/db.py Service/tests/
@@ -2109,7 +2109,7 @@ git commit -m "feat: login/mfa/enrollment domain service with restricted allowli
 - Modify: `Service/app/core/errors.py`（ServiceError 复用 AppError 处理）
 - Test: `Service/tests/test_auth_api.py`（新建）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `Service/tests/test_auth_api.py`：
 
@@ -2171,12 +2171,12 @@ def test_wrong_password_uniform_401(client, make_tenant, make_user, db_engine):
     assert r.json()["error"]["code"] == "INVALID_CREDENTIALS"
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd Service && uv run pytest tests/test_auth_api.py -v --no-cov`
 Expected: FAIL（无 `/api/v1/auth/login` 路由：404 not_found）
 
-- [ ] **Step 3: 写 api.py**
+- [x] **Step 3: 写 api.py**
 
 `Service/app/modules/identity/api.py`：
 
@@ -2293,11 +2293,11 @@ def enroll_confirm(enrollment_id: str, body: sch.EnrollmentConfirmRequest):
 
 > 实现注意：`csrf` 端点 CSRF 值应绑定会话 **id**（service 层 `session_view` 需回传 session_id 才能签名；若 `_build_session_view` 未回传，则在 `session_view` 返回 dict 增加 `"session_id": sess.id`，且 `SingleEnvelope(data=…)` 前剥掉该内部字段）。若按上述代码不可行，按"先往返测试失败 → 最小实现"顺序调整，最终以测试绿为准。
 
-- [ ] **Step 4: 错误处理核实（无代码改动）**
+- [x] **Step 4: 错误处理核实（无代码改动）**
 
 `service.ServiceError` 已在 Task 7 定义为 `AppError` 子类，走 `install_exception_handlers` 既有 AppError 处理器出契约封套——本步只需在 Step 7 全量测试中确认业务码（如 `INVALID_CREDENTIALS`/`CHALLENGE_LOCKED`）出现在响应 `error.code`（Task 9 矩阵已断言）。
 
-- [ ] **Step 5: main.py 挂载**
+- [x] **Step 5: main.py 挂载**
 
 `Service/app/main.py`：
 
@@ -2309,7 +2309,7 @@ from app.modules.identity.api import router as identity_router
 app.include_router(identity_router, prefix="/api/v1")
 ```
 
-- [ ] **Step 6: 契约工件与 TS 类型同步**
+- [x] **Step 6: 契约工件与 TS 类型同步**
 
 Run:
 
@@ -2321,12 +2321,12 @@ git diff --exit-code -- packages/api-client/src/generated Service/contracts/open
 
 Expected: `wrote …openapi.lock.json`；`git diff` 有 **新增 `/api/v1/auth/*` 路径** 的预期差异（契约扩张，非漂移）。
 
-- [ ] **Step 7: 跑测试确认通过**
+- [x] **Step 7: 跑测试确认通过**
 
 Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_auth_api.py -v && uv run pytest --no-cov -q && uv run ruff check app tests scripts && uv run mypy app`
 Expected: 新路由测试 PASS；全套 PASS；静态干净；契约锁测试 PASS（锁已重导出）。
 
-- [ ] **Step 8: 提交**
+- [x] **Step 8: 提交**
 
 ```bash
 git add Service/app/modules/identity/api.py Service/app/main.py Service/app/core/errors.py Service/app/modules/identity/service.py Service/contracts/openapi.lock.json packages/api-client/src/generated/schema.d.ts Service/tests/test_auth_api.py
@@ -2340,7 +2340,7 @@ git commit -m "feat: auth endpoints login/mfa/me/logout/csrf/enrollments with co
 **Files:**
 - Test: `Service/tests/test_ac_identity_matrix.py`（新建）
 
-- [ ] **Step 1: 写验收测试（全部直击 AC 表原文）**
+- [x] **Step 1: 写验收测试（全部直击 AC 表原文）**
 
 `Service/tests/test_ac_identity_matrix.py`：
 
@@ -2520,17 +2520,17 @@ def test_ac01_02_pending_challenge_has_no_business_access(client, db_engine, mak
     assert client.get("/api/v1/auth/me").status_code == 401
 ```
 
-- [ ] **Step 2: 跑验收矩阵**
+- [x] **Step 2: 跑验收矩阵**
 
 Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest tests/test_ac_identity_matrix.py -v`
 Expected: 6 条全 PASS（覆盖 AC01.01 登录/退出/旧凭据失效/越权、restricted 允许清单、AC01.02 绑定闭环/单次消费/pending 无权限）。
 
-- [ ] **Step 3: 全套门禁 + 覆盖率**
+- [x] **Step 3: 全套门禁 + 覆盖率**
 
 Run: `cd Service && DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test uv run pytest -q && uv run ruff check app tests scripts && uv run mypy app && cd .. && pnpm -r run lint && pnpm -r run typecheck`
 Expected: 全过；行/分支覆盖 ≥80%（不达标即红，不得调低阈值蒙混）。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add Service/tests/test_ac_identity_matrix.py
@@ -2548,7 +2548,7 @@ git commit -m "test: AC01.01/AC01.02 M-face acceptance matrix on real mysql"
 
 ## 执行状态（2026-09-20）
 
-DOC06 已批准 T02-P1（2026-09-17），当前在 `feat/t02-identity` worktree。此表优先于上面原始 TDD 演练稿的空复选框；实现存在不代表对应集成验收通过。
+DOC06 已批准 T02-P1（2026-09-17），当前在 `feat/t02-identity` worktree。此表与上方 TDD 复选框一致（2026-09-21 已按终态批量勾选，见文末说明）；实现存在不代表对应集成验收通过。
 
 | Task | 当前状态 | 证据与剩余验收 |
 | --- | --- | --- |
@@ -2563,3 +2563,6 @@ DOC06 已批准 T02-P1（2026-09-17），当前在 `feat/t02-identity` worktree�
 | 9 AC01.01/AC01.02 验收矩阵 | done（tenant-P1 子范围） | GitHub backend：122 passed；line 94.76%、branch 82.32%。P/platform 与后续范围不在 P1。 |
 
 截至 2026-09-21，第二轮 GitHub backend 已通过：MySQL migration roundtrip、`122 passed`、line 94.76%、branch 82.32%、Ruff/mypy、health/version smoke 全绿。T02-P1 tenant-M 子范围完成；T02 overall 继续 in_progress，P2-P5 未实施。API client 生成、lint/typecheck 与 Vitest `5 passed` 的本地证据保留。完整记录见 `docs/WORK-LOG.md`。
+
+
+2026-09-21 复查批量同步：上方 TDD 复选框按**终态**全部勾选（56 项）——勾选代表该步产物存在且经当前全量套件验证（本地 `REQUIRE_MYSQL_TESTS=1` 全量 125 passed、总覆盖 93%，ruff/mypy 干净、TS 生成零漂移、迁移单 head `4f3a2c91d6e8`），不代表逐步 RED→GREEN 过程逐条留痕：T1-T6 由 subagent 流水线实施并经 spec/quality 两级评审；T7-T9 及超计划增量（`mfa_secrets.py` AES-GCM 加密、services 结构重组、CI 专用 `_test` 库步骤）由 Codex 在冷却期完成（6c43c78/58facea/1324d31/817cdbe），经 2026-09-21 独立复查通过。GitHub CI 记录 122 passed/line 94.76%/branch 82.32% 为当次运行口径，本地 125 为今日全量口径，两者并存不互斥。另：P1 落地后通用错误码已按 API-CONTRACT §1 表改名（AUTH_REQUIRED/INVALID_REQUEST 等，提交 fc2e05e），Task 1 原稿中的小写码是当时 TDD 脚本，以执行状态与现行为准。

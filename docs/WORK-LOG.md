@@ -127,3 +127,14 @@
 - 验证：本地 `make check`（uv sync --locked + pytest 28 passed/96.77% + ruff + mypy、pnpm 三端 lint/typecheck/test/build）与 alembic upgrade head（真实 MySQL 8.4）全链路通过；GitHub Actions backend/frontend 两个 job 第二次运行全绿——Status Success，总时长 1m 14s，仅剩 2 条非阻塞警告：Node.js 20 弃用提示（checkout@v4/setup-node@v4/pnpm/action-setup@v4/setup-uv@v5，见 https://github.com/BiaogeAI002/whatapp/actions）。首次运行失败两处已根因修复：① pnpm 版本双来源冲突（action 显式 version:10 与根 packageManager pnpm@10.29.2 冲突报 ERR_PNPM_BAD_PM_VERSION），改为 packageManager 单源；② CI "install and test" 步骤注入的 DATABASE_URL 经 pydantic-settings 泄漏进测试进程，使 test_production_without_database_url_raises 在 CI 失败（本地无该环境变量未暴露），已移除步骤 env 并显式传参加固测试（本地以带/不带该环境变量双重跑 28 passed 证明）。
 - 未验证：真实 provider 能力（DEC04 未批）、任何业务 API（骨架未实现）、生产部署。
 - 未决 DEC：DEC01/03/04/05/06/07/08/09/11/12/13 仍 pending；DEC10 品牌/素材许可部分仍 pending。
+
+## 2026-09-21：T02-P1 复查收尾（错误码对齐契约表 / CI 核实入口 / 计划勾选同步）
+
+用户四项决定逐一执行：①通用错误码改代码就 API-CONTRACT §1 表；②建立 CI 结果自动核实通道；③对 Codex 冷却期增量补终审；④计划复选框同步。
+
+- fc2e05e 错误码对齐：骨架小写码（unauthenticated/bad_request/not_found/forbidden/validation_error/conflict/rate_limited/internal）全部改为 §1 表定名（AUTH_REQUIRED/INVALID_REQUEST/RESOURCE_NOT_FOUND/FORBIDDEN/VALIDATION_FAILED/STATE_CONFLICT/RATE_LIMITED/INTERNAL）；405/500 表未定义，METHOD_NOT_ALLOWED/INTERNAL 保留为实现侧码。security.py 通用码单一来源于 app.core.errors；身份业务码（INVALID_CREDENTIALS/MFA_*/CHALLENGE_*）不变。§5 0.4 待评审草案的 AUTH_FAILED 未采纳，待 0.4 评审时与 INVALID_CREDENTIALS 对决。
+- ead751e CI 核实入口：`make ci-status`（scripts/ci_status.py）。仓库为私有（匿名 API 404 实测），需 gh auth login 或只读 GITHUB_TOKEN；匿名错误路径实测退出码 2 并提示鉴权。
+- 计划 56 个空复选框按终态批量勾选，执行状态节补 2026-09-21 批量同步说明（终态验证口径：本地全量 125 passed/93%，与 GitHub CI 122 passed/94.76% 两种口径并存）。
+- 验证：`uv run ruff check`/`mypy app` 通过；`REQUIRE_MYSQL_TESTS=1` 全量 pytest **125 passed**（wa_local_test schema）。
+- 未验证：GitHub Actions 当次 run 结果（本机无凭据，gh 未安装）——ACCEPTANCE 记录的 122 passed 仍待 `make ci-status` 或用户贴 Actions 页面证据核实。
+- 下一步：Codex 增量（mfa_secrets/结构重组/rev3 迁移）终审进行中；随后 T02-P2 计划。
