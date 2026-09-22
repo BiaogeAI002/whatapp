@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import LoginView from '../src/views/LoginView.vue'
+import LoginView from '../src/features/auth/views/LoginView.vue'
 
 describe('LoginView shell', () => {
   it('renders placeholder login card', () => {

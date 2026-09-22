@@ -6,7 +6,7 @@ from pathlib import Path
 from app.core.config import Settings
 from app.main import create_app
 
-LOCK_PATH = Path(__file__).resolve().parents[1] / "contracts" / "openapi.lock.json"
+LOCK_PATH = Path(__file__).resolve().parents[3] / "contracts" / "openapi.lock.json"
 
 
 def test_lock_file_exists():

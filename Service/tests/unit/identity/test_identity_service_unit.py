@@ -5,8 +5,11 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.sql import Select
 
+from app import db
+from app.modules.identity import security as sec
 from app.modules.identity import service
 from app.modules.identity.models import AuthChallenge, Membership, Tenant, User
+from app.modules.identity.services import authentication, enrollment, sessions
 
 
 def test_login_name_resolution_is_scoped_to_tenant_before_global_email(monkeypatch):
@@ -69,16 +72,16 @@ def test_login_name_resolution_is_scoped_to_tenant_before_global_email(monkeypat
     def session_scope():
         yield FakeSession()
 
-    monkeypatch.setattr(service.db, "session", session_scope)
+    monkeypatch.setattr(db, "session", session_scope)
     monkeypatch.setattr(
-        service.sec,
+        sec,
         "verify_password",
         lambda password_hash, password: password_hash == "member-hash" and password == "secret",
     )
-    monkeypatch.setattr(service, "_permissions", lambda *_args: set())
+    monkeypatch.setattr(authentication, "permissions", lambda *_args: set())
     monkeypatch.setattr(
-        service,
-        "_issue_session",
+        authentication,
+        "issue_session",
         lambda _session, user, _tenant, resolved_member: {
             "token": "token",
             "view": {"user_id": user.id, "member_id": resolved_member.id},
@@ -100,7 +103,7 @@ def test_mfa_challenge_consumption_and_session_creation_commit_together(monkeypa
         tenant_id="00000000-0000-4000-8000-000000000003",
         subject_id="00000000-0000-4000-8000-000000000004",
         audience="tenant",
-        challenge_hash=service.sec.token_hash(challenge_token),
+        challenge_hash=sec.token_hash(challenge_token),
         purpose="login",
         status="pending",
         expires_at=now + timedelta(minutes=1),
@@ -181,12 +184,12 @@ def test_mfa_challenge_consumption_and_session_creation_commit_together(monkeypa
             assert context == f"user-mfa:{user.id}"
             return "JBSWY3DPEHPK3PXP"
 
-    monkeypatch.setattr(service.db, "session", session_scope)
-    monkeypatch.setattr(service, "_keyring", lambda _settings: Keyring())
-    monkeypatch.setattr(service.sec, "totp_verify", lambda _secret, _code: True)
+    monkeypatch.setattr(db, "session", session_scope)
+    monkeypatch.setattr(authentication, "keyring", lambda _settings: Keyring())
+    monkeypatch.setattr(sec, "totp_verify", lambda _secret, _code: True)
     monkeypatch.setattr(
-        service,
-        "_session_view",
+        sessions,
+        "build_session_view",
         lambda *_args: {"_session_id": "session-id"},
     )
 
@@ -234,10 +237,10 @@ def test_direct_session_is_not_committed_before_response_view_is_ready(monkeypat
     def fail_view(*_args):
         raise RuntimeError("permission lookup failed")
 
-    monkeypatch.setattr(service, "_session_view", fail_view)
+    monkeypatch.setattr(sessions, "build_session_view", fail_view)
 
     try:
-        service._issue_session(fake_session, user, tenant, member)
+        sessions.issue_session(fake_session, user, tenant, member)
     except RuntimeError as exc:
         assert str(exc) == "permission lookup failed"
     else:
@@ -267,9 +270,9 @@ def test_archived_tenant_cannot_issue_even_a_restricted_session():
             raise AssertionError("archived tenant must fail before session INSERT")
 
     try:
-        service._issue_session(FakeSession(), user, tenant, member)
+        sessions.issue_session(FakeSession(), user, tenant, member)
     except service.ServiceError as exc:
-        assert exc.code == service.sec.TENANT_DISABLED
+        assert exc.code == sec.TENANT_DISABLED
     else:
         raise AssertionError("archived tenant must not receive a session")
 
@@ -289,7 +292,7 @@ def test_challenge_creation_keeps_capability_out_of_row_id(monkeypatch):
             self.commit_count += 1
 
     fake_session = FakeSession()
-    challenge_token, _expires_at = service._create_challenge(
+    challenge_token, _expires_at = authentication.create_challenge(
         fake_session,
         user_id="00000000-0000-4000-8000-000000000002",
         tenant_id="00000000-0000-4000-8000-000000000003",
@@ -312,7 +315,7 @@ def test_enrollment_start_cas_loser_does_not_receive_displayed_uri(monkeypatch):
         tenant_id="00000000-0000-4000-8000-000000000003",
         subject_id="00000000-0000-4000-8000-000000000004",
         audience="tenant",
-        challenge_hash=service.sec.token_hash(challenge_token),
+        challenge_hash=sec.token_hash(challenge_token),
         purpose="mfa_enrollment",
         status="pending",
         expires_at=now + timedelta(minutes=1),
@@ -391,13 +394,13 @@ def test_enrollment_start_cas_loser_does_not_receive_displayed_uri(monkeypatch):
             assert context == f"challenge-mfa:{challenge.id}"
             return "JBSWY3DPEHPK3PXP"
 
-    monkeypatch.setattr(service.db, "session", session_scope)
-    monkeypatch.setattr(service, "_keyring", lambda _settings: Keyring())
+    monkeypatch.setattr(db, "session", session_scope)
+    monkeypatch.setattr(enrollment, "keyring", lambda _settings: Keyring())
 
     try:
         service.start_mfa_enrollment(challenge_token)
     except service.ServiceError as exc:
-        assert exc.code == service.sec.STATE_CONFLICT
+        assert exc.code == sec.STATE_CONFLICT
     else:
         raise AssertionError("the enrollment CAS loser must not receive the setup URI")
 

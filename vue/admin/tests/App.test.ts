@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from '../src/App.vue'
-import LayoutView from '../src/views/LayoutView.vue'
+import LayoutView from '../src/app/layout/LayoutView.vue'
 
 describe('App shell', () => {
   it('renders router view content', async () => {

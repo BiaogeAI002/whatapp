@@ -1,5 +1,14 @@
 # 文档工作记录
 
+## 2026-09-22 目录结构定向规范化
+
+- 范围：只重构、不改行为；保留 `Service/`、`vue/`、`packages/`、`展示/` 顶层路径以及全部 API/DDL/OpenAPI 合同。
+- 后端：identity 的 749 行 service 拆为 28 行公共 facade、repository 以及 authentication/sessions/enrollment/rotation/common 五个服务模块；每个实现文件均小于 320 行。
+- 测试：`Service/tests` 按 `unit/{core,contracts,identity,migrations}` 与 `integration/{contracts,identity}` 分层；新增结构合同测试限制 facade/实现文件规模和三端目录形状。
+- 前端：admin、daili、vuedemo 统一为 `src/app/{router,layout}` 与 `src/features/auth/views`；页面内容与路由行为未变。
+- 文档：新增 `architecture/PROJECT-STRUCTURE.md`，冻结顶层职责、领域依赖方向、拆分阈值、测试分层和前端 feature 规则。
+- 验证：隔离 MySQL 8.4.11 migration `up -> down -> up` 通过；后端 `125 passed`，line 95.00%、branch 82.32%；Ruff/mypy 通过；运行时 OpenAPI 和生成 TS client 与锁文件零差异；API client/features/ui 与三端 lint/typecheck/test 全过，三端 production build 全过。UnoCSS inspector 随机端口警告不影响测试与构建。
+
 ## 2026-09-21 T02-P1 第二轮 MySQL CI 验收通过
 
 - GitHub backend 第二轮在 MySQL 8.4.11 上成功：Alembic `upgrade head -> downgrade 91fc1cc2c8c1 -> upgrade head` 全链路通过；真实 MySQL pytest `122 passed`；line coverage 94.76%、branch coverage 82.32%，分别满足独立 80% 门槛；Ruff、mypy、health/version smoke 均通过。

@@ -13,6 +13,7 @@ from app.core.request_id import get_request_id
 from app.modules.identity import schemas as sch
 from app.modules.identity import security as sec
 from app.modules.identity import service
+from app.modules.identity.services.common import iso
 
 router = APIRouter(prefix="/auth", tags=["identity"])
 SESSION_COOKIE = "wa_session"
@@ -119,7 +120,7 @@ def login(body: sch.LoginRequest, request: Request, response: Response):
         "challenge_kind": outcome.kind,
         "challenge_id": challenge if outcome.kind == "mfa" else None,
         "enrollment_challenge_id": challenge if outcome.kind == "enrollment" else None,
-        "expires_at": service._iso(outcome.expires_at),
+        "expires_at": iso(outcome.expires_at),
     }
     response.status_code = 202
     response.headers["Cache-Control"] = "no-store"

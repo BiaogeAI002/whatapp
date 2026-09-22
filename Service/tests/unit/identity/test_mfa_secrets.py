@@ -116,7 +116,8 @@ def test_keyring_from_settings_requires_active_key_id():
 
 def test_operational_rotation_batches_skip_active_key_values(monkeypatch):
     """Batch selector must advance even when the first row already uses the active key."""
-    from app.modules.identity import service
+    from app import db
+    from app.modules.identity.services import rotation
 
     statements = []
 
@@ -146,8 +147,8 @@ def test_operational_rotation_batches_skip_active_key_values(monkeypatch):
         def __exit__(self, *_args):
             return False
 
-    monkeypatch.setattr(service.db, "session", lambda: FakeSession())
-    result = service.rotate_mfa_secrets(
+    monkeypatch.setattr(db, "session", lambda: FakeSession())
+    result = rotation.rotate_mfa_secrets(
         settings=type(
             "KeySettings",
             (),
@@ -172,10 +173,10 @@ def test_operational_rotation_batches_skip_active_key_values(monkeypatch):
 
 
 def test_rotation_cli_blocks_old_key_removal_while_references_remain(monkeypatch, capsys):
-    from app.modules.identity import service
+    from app.modules.identity.services import rotation
 
     monkeypatch.setattr(
-        service,
+        rotation,
         "rotate_mfa_secrets",
         lambda **_kwargs: {
             "users_rotated": 100,
@@ -186,15 +187,15 @@ def test_rotation_cli_blocks_old_key_removal_while_references_remain(monkeypatch
         },
     )
 
-    assert service.rotate_mfa_secrets_cli() == 2
+    assert rotation.rotate_mfa_secrets_cli() == 2
     assert "users_remaining=1" in capsys.readouterr().out
 
 
 def test_rotation_cli_succeeds_only_after_inventory_reaches_zero(monkeypatch):
-    from app.modules.identity import service
+    from app.modules.identity.services import rotation
 
     monkeypatch.setattr(
-        service,
+        rotation,
         "rotate_mfa_secrets",
         lambda **_kwargs: {
             "users_rotated": 0,
@@ -205,4 +206,4 @@ def test_rotation_cli_succeeds_only_after_inventory_reaches_zero(monkeypatch):
         },
     )
 
-    assert service.rotate_mfa_secrets_cli() == 0
+    assert rotation.rotate_mfa_secrets_cli() == 0

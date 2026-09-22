@@ -8,7 +8,7 @@ import pytest
 
 def _load_contract_alignment_migration():
     migration_path = (
-        Path(__file__).resolve().parents[1]
+        Path(__file__).resolve().parents[3]
         / "migrations"
         / "versions"
         / "4f3a2c91d6e8_t02_identity_contract_alignment.py"

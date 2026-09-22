@@ -54,11 +54,11 @@ flowchart LR
 
 这些是拟建领域 DTO，编程语言由 DEC02 决定；字段含义不能随语言变化。
 
-## 4. 候选代码组织
+## 4. 代码组织基线
 
-Python 路线沿用资料命名：`Service/app/core/`、`Service/app/modules/<domain>/`、`Service/app/integrations/`、`Service/app/workers/`；前端 `vue/admin/`、`vue/daili/`、`vue/moban/vuedemo/`；共享 `packages/api-client/`、`packages/features/`、`packages/ui/`。
+Python 路线固定使用：`Service/app/core/`、`Service/app/modules/<domain>/`、`Service/app/integrations/`、`Service/app/workers/`；前端 `vue/admin/`、`vue/daili/`、`vue/moban/vuedemo/`；共享 `packages/api-client/`、`packages/features/`、`packages/ui/`。
 
-每领域按需要建立 `api.py`（输入/输出）、`schemas.py`（DTO）、`service.py`（规则/事务）、`repository.py`（带租户查询）、`models.py`（表定义）。不强制为小模块创建全部空层。Java 路线保留领域边界但重新定包和构建，不并排保留两套业务实现。
+每领域按需要建立 `api.py`（HTTP）、`schemas.py`（DTO）、`models.py`（表定义）、`repository.py`（带租户查询）和 `services/<use_case>.py`（规则/事务）；`service.py` 只作为稳定 facade。不强制为小模块创建全部空层。完整目录职责、拆分阈值、测试分层和前端约定见 [PROJECT-STRUCTURE](PROJECT-STRUCTURE.md)。
 
 详细调用链见 [CODE-FLOWS](CODE-FLOWS.md)。实体定义见 [DATA-MODEL](DATA-MODEL.md)，状态以 [STATES](STATES.md) 为准。
 

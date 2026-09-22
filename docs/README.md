@@ -13,6 +13,7 @@
 | 3 | [PRD](product/PRD.md) | 用户、场景、业务规则、页面要求、成功条件 |
 | 4 | [待确认决策](product/DECISIONS.md) | 两套资料关系、范围、选型、外部条件、批准门槛 |
 | 5 | [架构与边界](architecture/ARCHITECTURE.md) | 模块职责、依赖、权限上下文、部署边界 |
+| 5.1 | [项目目录规范](architecture/PROJECT-STRUCTURE.md) | 顶层职责、领域结构、测试分层、前端 feature 组织与拆分阈值 |
 | 6 | [业务及拟建代码流程](architecture/CODE-FLOWS.md) | 用户动作 -> 接口 -> 领域服务 -> 数据/任务 -> 反馈 |
 | 7 | [状态机](architecture/STATES.md) | 枚举、事件、守卫、合法/非法迁移、超时、补偿 |
 | 8 | [数据模型](architecture/DATA-MODEL.md) | 关系、字段、类型、租户约束、索引、生命周期 |

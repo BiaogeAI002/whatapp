@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 import pyotp
 from sqlalchemy import text
 
+from app.modules.identity import security
 from app.modules.identity.mfa_secrets import SecretKeyring
 from app.modules.identity.security import token_hash
 
@@ -330,10 +331,9 @@ def test_enrollment_and_login_challenges_cannot_exchange_purposes(
 def test_bad_mfa_codes_lock_challenge_and_clear_pending_secret(
     client, db_engine, make_tenant, make_user, monkeypatch
 ):
-    from app.modules.identity import service
 
     _configure_mfa_keys(monkeypatch)
-    monkeypatch.setattr(service.sec, "totp_verify", lambda _secret, _code: False)
+    monkeypatch.setattr(security, "totp_verify", lambda _secret, _code: False)
     tenant, _ = _seed_member(db_engine, make_tenant, make_user)
     login = client.post(
         "/api/v1/auth/login",
@@ -458,6 +458,7 @@ def test_session_read_restricts_admin_after_tenant_suspension(
     from app import db
     from app.modules.identity import service
     from app.modules.identity.models import Membership, Tenant, User
+    from app.modules.identity.services import sessions
 
     tenant_data, user_data = _seed_member(db_engine, make_tenant, make_user)
     with db.session() as session:
@@ -473,7 +474,7 @@ def test_session_read_restricts_admin_after_tenant_suspension(
                 Membership.user_id == user.id,
             )
         ).scalar_one()
-        issued = service._issue_session(session, user, tenant, member)
+        issued = sessions.issue_session(session, user, tenant, member)
     with db_engine.begin() as connection:
         connection.execute(
             text("UPDATE tenants SET status='suspended' WHERE id=UNHEX(REPLACE(:id,'-',''))"),
@@ -682,6 +683,7 @@ def test_mfa_session_creation_failure_does_not_consume_challenge(
     from app import db
     from app.modules.identity import service
     from app.modules.identity.models import AuthChallenge, Membership
+    from app.modules.identity.services import authentication
 
     old_key = _key()
     keyring = SecretKeyring({"test-v1": old_key}, active_key_id="test-v1")
@@ -723,12 +725,12 @@ def test_mfa_session_creation_failure_does_not_consume_challenge(
         )
         session.commit()
 
-    monkeypatch.setattr(service.sec, "totp_verify", lambda _secret, _code: True)
+    monkeypatch.setattr(security, "totp_verify", lambda _secret, _code: True)
 
     def fail_session_creation(*_args, **_kwargs):
         raise RuntimeError("session insert failed")
 
-    monkeypatch.setattr(service, "_issue_session", fail_session_creation)
+    monkeypatch.setattr(authentication, "issue_session", fail_session_creation)
     with pytest.raises(RuntimeError, match="session insert failed"):
         service.mfa_verify(challenge_token, "123456")
 
