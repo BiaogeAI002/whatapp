@@ -51,3 +51,5 @@
 2026-09-14 用户另外授权实施并审查第一版 Codex Hook 工具，未授权自动安装或信任。见 [Agent Quality V1](../tooling/agent-quality/README.md) 与[实施记录](superpowers/plans/2026-09-14-agent-quality-v1.md)。这是协作工具，不是产品源码或产品决策批准；产品追踪矩阵和所有 DEC/T/AC 状态保持原含义。
 
 后续用户复审通过并授权安装：全局注册已完成，Codex 识别五个 Hook，待用户确认信任；见[安装记录](../tooling/agent-quality/INSTALLATION.md)。工具范围在第一版收口。
+
+2026-09-15 安装并实测社区展示库 diet103/claude-code-infrastructure-showcase（本体与演示均在工作区外 `~/tools/`，默认零网络模式），起草开发期基础设施候选方案：见 [CLAUDE-INFRASTRUCTURE 候选草案](delivery/CLAUDE-INFRASTRUCTURE.md)。这是协作工具候选，不是产品源码或产品决策批准；产品追踪矩阵与所有 DEC/T/AC 状态保持原含义。获批前不向本工作区 `.claude/` 落地任何组件。

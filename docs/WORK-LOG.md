@@ -41,6 +41,15 @@
 - 覆盖率门禁修订：移除 combined `--cov-fail-under=80`；新增结构化 JSON gate 分别要求 line 和 branch coverage >=80%，Makefile `check-db` 与 CI 完整 MySQL pytest 后调用同一脚本。2026-09-21 最终无 DB suite 指标为 line 737/974=75.67%、branch 76/198=38.38%，两项均未达标；gate 实测同时报告两项不足并以失败退出。只有完整真实 MySQL 测试补足覆盖后才能判断项目门禁是否通过。
 - 未验证：没有运行 MySQL migration/up-down/up、复合 FK/JSON/unsigned 落库、DB key rotation CAS 或 AC01.01/AC01.02 集成矩阵；CI workflow 尚未运行，所有 AC 状态保持 `not_run`。此前隔离 MySQL 测试执行审批被拒，本轮未通过 Docker/其他客户端或间接路径重试。
 - 下一步：已获授权提交并推送 `feat/t02-identity`；CI push 触发范围已扩展为 `main` + `feat/**`，推送后直接运行专用 MySQL migration/integration gate。按真实结果补足覆盖并修复集成失败，再更新 AC/任务完成状态。
+## 2026-09-15：文章思想分析、展示库安装与开发期基础设施候选
+
+用户要求：阅读文章与 diet103/claude-code-infrastructure-showcase 仓库代码，分析文章思想，并安装该仓库。
+
+实际执行（全部在 whatsapp 工作区外）：仓库浅克隆至 ~/tools/claude-code-infrastructure-showcase；用其自带向导（--yes，默认经典正则模式，未启用 AI 增强、未联网）安装演示到 ~/tools/claude-code-infrastructure-demo——退出码 0、复制 88 个文件、npm 依赖安装成功、自带 verify-setup.sh 8/8 通过（含端到端激活命中和 better-sqlite3 加载）。未在演示目录真实启动第二个 claude 会话观察运行时；构建类 Stop 钩子原库默认不注册、未单独测试。本工作区 git 状态保持干净，未把任何组件装进工作区 .claude/。
+
+产出与变更：新增候选方案 docs/delivery/CLAUDE-INFRASTRUCTURE.md（机制借鉴、内容领域化、守卫不替代审批，拟建项已标注）；docs/README.md 开发协作工具段登记该文件；本文档追加本记录。产品 DEC/T/AC/traceability 状态不变。
+
+下一步：由用户评审候选方案；获批后随 DEC02 技术路线在 DOC06/T01 阶段落地到获批产品仓库。
 
 ## 2026-09-14：文章思想与 Hook 胜任度验收
 
