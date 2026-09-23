@@ -1,8 +1,8 @@
 # 验收标准与测试矩阵
 
-当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M 子范围已有 pass 记录，其余运行结果仍 not_run。
+当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M 与 T02-P2 platform-P 子范围已有 pass 记录，其余运行结果仍 not_run。
 
-版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，但 AC01.01 的 P 面及其他未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
+版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
 
 ### T02-P1 运行记录（2026-09-21）
 
@@ -13,6 +13,17 @@
 | P/platform、password reset、sessions 管理、P2-P5 | 不在 T02-P1 | 未运行，不由 P1 结果推断 | not_run |
 
 门禁：line 94.76%、branch 82.32%，均达到 80%；health/version smoke 通过。原始日志摘要见 WORK-LOG。
+
+### T02-P2 运行记录（2026-09-23）
+
+| 验收范围 | 环境 / 命令 | 实际证据 | 状态 |
+| --- | --- | --- | --- |
+| AC01.01 platform-P 子范围 | GitHub Actions MySQL 8.4 服务容器；migration roundtrip + `REQUIRE_MYSQL_TESTS=1 pytest`；[run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584) | 空租户库（tenants=0）下 bootstrap → platform enrollment 绑定 → login 202 → mfa/verify 200 + `wa_platform_session` Cookie → me/csrf → logout 204 → 旧凭据回放 401；`platform_admin` 种子 5 项权限随会话下发；包含在 166 passed | pass |
+| AC01.02 平台 audience 隔离子范围 | 同上 | tenant/platform 双向 purpose=login 挑战互换用于对方 mfa/verify 均 409 CHALLENGE_EXPIRED，拒绝不消费挑战（两行仍 pending）；`test_ac0102_audiences_never_interchange`；包含在 166 passed | pass |
+| AC01.02 其余（绑定 URI 单次展示、purpose 隔离、重放/过期/5 次锁、AES-GCM、轮换） | 见 T02-P1 运行记录 | 由 P1 覆盖，不由 P2 结果替代或推断 | pass（P1 证据） |
+| password reset、sessions 管理、P3-P5 | 不在 T02-P2 | 未运行 | not_run |
+
+门禁：line 95.95%、branch 86.59%，均达到 80%；ruff/mypy、health/version smoke 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 166 passed / line 95.95% / branch 86.59%。原始日志摘要见 WORK-LOG。
 
 每个 `ACxx.yy` 对应 `Fxx.yy`；AC 组与 API 组、数据实体和工作包由 traceability.json 关联。下列是可观察验收条件，后续任务必须转为自动化测试与必要的真实授权联调。
 
