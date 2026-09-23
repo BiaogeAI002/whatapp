@@ -23,6 +23,8 @@ from app.modules.identity.services.common import (
 from app.modules.identity.services.sessions import issue_session
 
 _DUMMY_PASSWORD_HASH = sec.hash_password("not-a-real-user-password")
+# 等量空查询的哨兵主键：永不存在的 UUID，只用于抹平失败路径的语句数差异
+_ZERO_ID = "00000000-0000-4000-8000-000000000000"
 
 
 def create_challenge(
@@ -88,6 +90,17 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
                             Membership.user_id == user.id,
                         )
                     ).scalar_one_or_none()
+        else:
+            # 租户不存在也执行等量查询：响应体已统一，这里抹平与“租户存在+成员不存在”
+            # 兜底链（成员→用户→成员）的语句数差异，不给时序侧信道留可测缝隙。
+            # 三条哨兵查询各走索引（PK 前缀/PK/FK）并与兜底链一一对应，不引入全表扫描
+            session.execute(
+                select(Membership).where(Membership.tenant_id == _ZERO_ID)
+            ).scalar_one_or_none()
+            session.execute(select(User).where(User.id == _ZERO_ID)).scalar_one_or_none()
+            session.execute(
+                select(Membership).where(Membership.user_id == _ZERO_ID)
+            ).scalar_one_or_none()
         password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
         password_ok = sec.verify_password(password_hash, password)
         if tenant is None or user is None or user.disabled or not password_ok:

@@ -110,6 +110,32 @@ def test_challenge_login_response_distinguishes_mfa_and_enrollment(monkeypatch):
         assert result["data"][absent_field] is None
 
 
+def test_csrf_rejects_non_ascii_token_as_403_not_500():
+    # 非 ASCII 头值会让 compare_digest(str,str) 抛 TypeError 走兜底 500；
+    # 语义应是校验失败 403（fail-closed 不变，只是错误级别正确）。
+    # Origin 必须合法：否则在 Origin 检查处就 403，用例测不到比较分支。
+    app = FastAPI()
+    app.state.settings = Settings(app_env="test", secret_key="signing-key")
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/",
+        "headers": [
+            (b"host", b"testserver"),
+            (b"origin", b"http://testserver"),
+            (b"x-csrf-token", "令牌-非ascii".encode()),
+        ],
+        "server": ("testserver", 80),
+        "client": ("127.0.0.1", 1),
+        "app": app,
+    }
+    _assert_service_error(
+        FORBIDDEN,
+        lambda: api._check_csrf(Request(scope), "session-id"),
+    )
+
+
 def test_mfa_and_enrollment_guards_reject_cross_origin_and_unsupported_change():
     _assert_service_error(
         FORBIDDEN,

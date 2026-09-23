@@ -72,8 +72,11 @@ def _check_csrf(request: Request, session_id: str) -> None:
     if not _same_origin(request):
         raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     provided = request.headers.get("X-CSRF-Token")
+    # 非 ASCII 头值在 compare_digest(str, str) 抛 TypeError 会变 500；先挡在比较前，保持 403 语义
+    if provided is None or not provided.isascii():
+        raise service.ServiceError(FORBIDDEN, "CSRF 校验失败", status_code=403)
     expected = sec.csrf_token(session_id, request.app.state.settings.signing_secret)
-    if not provided or not hmac.compare_digest(provided, expected):
+    if not hmac.compare_digest(provided, expected):
         raise service.ServiceError(FORBIDDEN, "CSRF 校验失败", status_code=403)
 
 
