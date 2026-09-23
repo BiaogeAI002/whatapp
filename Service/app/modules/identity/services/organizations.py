@@ -4,10 +4,9 @@ O2 语义（同父同名唯一、每租户至多一个 root）由服务层预检
 唯一键 IntegrityError 只作 TOCTOU 兜底转固定 409——str(exc) 携带 SQL 参数，绝不进 message。
 """
 
-import uuid
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,6 +18,7 @@ from app.core.errors import (
     STATE_CONFLICT,
     VERSION_CONFLICT,
 )
+from app.modules.identity import repository
 from app.modules.identity.models import Membership, Organization
 from app.modules.identity.services.common import ServiceError, rowcount
 
@@ -37,7 +37,6 @@ _VERSION_MSG = "版本不匹配，请重新读取后重试"
 _STATE_CHANGED_MSG = "组织状态已变化，请刷新后重试"
 _DISABLE_CHILD_MSG = "组织下仍有子组织，不能停用"
 _DISABLE_MEMBER_MSG = "仍有成员挂靠该组织，不能停用"
-_BAD_CURSOR_MSG = "cursor 无效或已失效"
 
 _VERSION_STALE_DETAILS = [{"field": "version", "reason": "stale"}]
 
@@ -138,37 +137,11 @@ def _conflict_from_integrity(exc: IntegrityError) -> ServiceError:
 def list_organizations(
     tenant_id: str, *, limit: int, cursor: str | None
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """本租户组织列表：created_at,id 稳定排序的游标分页；cursor 只在本租户内解析。"""
+    """本租户组织列表：游标分页口径与成员列表共用 repository.created_at_cursor_page。"""
     with db.session() as session:
-        stmt = select(Organization).where(Organization.tenant_id == tenant_id)
-        if cursor is not None:
-            try:
-                anchor_id = str(uuid.UUID(cursor))
-            except ValueError as exc:
-                raise ServiceError(INVALID_REQUEST, _BAD_CURSOR_MSG, status_code=400) from exc
-            # 游标锚点必须仍属本租户：他租户/已删除 id 一律 400，等价于绑定租户拒绝
-            anchor = session.execute(
-                select(Organization.created_at).where(
-                    Organization.tenant_id == tenant_id, Organization.id == anchor_id
-                )
-            ).scalar_one_or_none()
-            if anchor is None:
-                raise ServiceError(INVALID_REQUEST, _BAD_CURSOR_MSG, status_code=400)
-            stmt = stmt.where(
-                or_(
-                    Organization.created_at > anchor,
-                    and_(Organization.created_at == anchor, Organization.id > anchor_id),
-                )
-            )
-        rows = list(
-            session.execute(
-                stmt.order_by(Organization.created_at, Organization.id).limit(limit + 1)
-            )
-            .scalars()
-            .all()
+        page, next_cursor = repository.created_at_cursor_page(
+            session, Organization, tenant_id, limit=limit, cursor=cursor
         )
-    page = rows[:limit]
-    next_cursor = page[-1].id if len(rows) > limit else None
     return [_view(org) for org in page], next_cursor
 
 

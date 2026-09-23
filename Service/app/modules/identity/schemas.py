@@ -188,3 +188,29 @@ class PatchOrganizationRequest(StrictRequest):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} must not be null")
         return self
+
+
+class PatchMemberRequest(StrictRequest):
+    """PATCH 白名单（OPENAPI-31 PatchMemberRequest 的已批准字段子集）：
+    字段缺省=不改；organization_id 显式 null=解绑组织；display_name/status/role_ids
+    不接受显式 null（清空角色用空数组）。contact_phone 的加密方案未获批准（DEC 未决），
+    本轮不入白名单，提交即按额外字段 422。"""
+
+    display_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        json_schema_extra=_non_null_patch_field,
+    )
+    organization_id: UUID | None = None
+    status: Literal["invited", "active", "disabled", "removed"] | None = Field(
+        default=None, json_schema_extra=_non_null_patch_field
+    )
+    role_ids: list[UUID] | None = Field(default=None, json_schema_extra=_non_null_patch_field)
+
+    @model_validator(mode="after")
+    def reject_null_scalars(self) -> "PatchMemberRequest":
+        for field in ("display_name", "status", "role_ids"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} must not be null")
+        return self

@@ -22,6 +22,7 @@ from app.modules.identity import schemas as sch
 from app.modules.identity import security as sec
 from app.modules.identity import service
 from app.modules.identity.models import AuthSession
+from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
 from app.modules.identity.services.common import iso
 
@@ -385,5 +386,69 @@ def disable_organization(organization_id: UUID, request: Request, response: Resp
     _, session_id = _actor(request)
     check_csrf(request, session_id)
     data = orgs.disable_organization(_tenant_id(session_id), str(organization_id))
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.get(
+    "/members",
+    response_model=ListEnvelope[sch.MemberView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_members(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 成员列表：本租户范围 + 游标分页（§1 禁止默认无限范围），只读不校验 CSRF
+    _, session_id = _actor(request)
+    rows, next_cursor = member_svc.list_members(
+        _tenant_id(session_id), limit=limit, cursor=cursor
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=_trace(),
+    ).model_dump()
+
+
+@org_router.patch(
+    "/members/{member_id}",
+    response_model=SingleEnvelope[sch.MemberView],
+    responses={
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+        428: {"model": ErrorBody},
+    },
+    dependencies=[Depends(M_SESSION)],
+)
+def patch_member(
+    member_id: UUID,
+    body: sch.PatchMemberRequest,
+    request: Request,
+    response: Response,
+):
+    # 成员修改：M 会话 + Origin/CSRF 与 /auth 写端点同源守卫；If-Match 缺 428、不符 409
+    _, session_id = _actor(request)
+    check_csrf(request, session_id)
+    expected_version = _if_match_version(request)
+    # PATCH 白名单：只把显式出现的字段交给服务层，缺省字段不改写
+    changes: dict[str, Any] = {}
+    if "display_name" in body.model_fields_set:
+        changes["display_name"] = body.display_name
+    if "organization_id" in body.model_fields_set:
+        changes["organization_id"] = (
+            str(body.organization_id) if body.organization_id is not None else None
+        )
+    if "status" in body.model_fields_set:
+        changes["status"] = body.status
+    if "role_ids" in body.model_fields_set:
+        changes["role_ids"] = [str(role_id) for role_id in body.role_ids or []]
+    data = member_svc.patch_member(
+        _tenant_id(session_id),
+        str(member_id),
+        expected_version=expected_version,
+        changes=changes,
+    )
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)

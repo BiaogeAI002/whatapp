@@ -1,0 +1,825 @@
+"""成员列表与修改（F02 API02）：游标分页、SM02 状态机、If-Match CAS、改权即掉线。
+
+服务层直调覆盖迁移表每个允许边/拒绝边与兜底（rowcount CAS、IntegrityError 固定文案——
+str(exc) 携带 SQL 参数绝不进 message，P2 教训）；路由层覆盖 M 会话、Origin/CSRF、
+428/409/422 契约语义、Member DTO 白名单与租户隔离；钉住改权后旧会话 /auth/me 401。
+"""
+
+import uuid
+from datetime import UTC, datetime
+
+import pytest
+from sqlalchemy import text
+
+from app.modules.identity.services import members as mem_svc
+from app.modules.identity.services.common import ServiceError
+
+_MEMBER_COLUMNS = {"id", "display_name", "organization_id", "status", "role_ids", "version"}
+
+
+def _error(excinfo) -> ServiceError:
+    err = excinfo.value
+    assert isinstance(err, ServiceError)
+    return err
+
+
+def _now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _seed_login(client, db_engine, make_tenant, make_user, *, login_name="opmgr"):
+    """种一个无管理权限的 active 成员并完成 M 登录（无 MFA 直接换会话），返回租户与操作者 token。"""
+    from app.modules.identity.security import hash_password
+
+    tenant = make_tenant()
+    user = make_user(password_hash=hash_password("correct-password-123"))
+    member_id = str(uuid.uuid4())
+    now = user["created_at"]
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO memberships (tenant_id,id,created_at,updated_at,version,user_id,"
+                " login_name,display_name,status,authz_version)"
+                " VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:member,'-','')),:now,"
+                ":now,1,UNHEX(REPLACE(:user,'-','')),:login_name,'Operator','active',1)"
+            ),
+            {
+                "tenant": tenant["id"],
+                "member": member_id,
+                "user": user["id"],
+                "login_name": login_name,
+                "now": now,
+            },
+        )
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "tenant_code": tenant["code"],
+            "username": login_name,
+            "password": "correct-password-123",
+        },
+        headers={"Origin": "http://testserver"},
+    )
+    assert login.status_code == 200, login.text
+    operator_token = client.cookies.get("wa_session")
+    assert operator_token
+    return tenant, operator_token
+
+
+def _login(client, tenant, login_name: str) -> str:
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "tenant_code": tenant["code"],
+            "username": login_name,
+            "password": "correct-password-123",
+        },
+        headers={"Origin": "http://testserver"},
+    )
+    assert login.status_code == 200, login.text
+    token = client.cookies.get("wa_session")
+    assert token
+    return token
+
+
+def _switch_token(client, token: str) -> None:
+    """把测试客户端切到指定会话 token（单客户端双会话切换的核心工具）。"""
+    client.cookies.clear()
+    client.cookies.set("wa_session", token)
+
+
+def _write_headers(csrf: str, **extra: str) -> dict[str, str]:
+    return {"Origin": "http://testserver", "X-CSRF-Token": csrf, **extra}
+
+
+def _member_row(db_engine, tenant_id: str, member_id: str) -> tuple:
+    with db_engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT status, version, authz_version FROM memberships"
+                " WHERE tenant_id=UNHEX(REPLACE(:t,'-',''))"
+                " AND id=UNHEX(REPLACE(:m,'-',''))"
+            ),
+            {"t": tenant_id, "m": member_id},
+        ).one()
+    return (row[0], row[1], row[2])
+
+
+def _bound_role_ids(db_engine, tenant_id: str, member_id: str) -> list[str]:
+    with db_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT LOWER(CONCAT_WS('-',SUBSTR(HEX(role_id),1,8),SUBSTR(HEX(role_id),9,4),"
+                "SUBSTR(HEX(role_id),13,4),SUBSTR(HEX(role_id),17,4),SUBSTR(HEX(role_id),21))) "
+                "FROM member_roles WHERE tenant_id=UNHEX(REPLACE(:t,'-',''))"
+                " AND membership_id=UNHEX(REPLACE(:m,'-',''))"
+            ),
+            {"t": tenant_id, "m": member_id},
+        ).all()
+    return sorted(row[0] for row in rows)
+
+
+def _seed_role(db_engine, tenant_id: str, name: str) -> str:
+    role_id = str(uuid.uuid4())
+    now = _now()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO roles (tenant_id,id,created_at,updated_at,version,name,enabled)"
+                " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:r,'-','')),:now,:now,1,:name,1)"
+            ),
+            {"t": tenant_id, "r": role_id, "now": now, "name": name},
+        )
+    return role_id
+
+
+def _bind_role(db_engine, tenant_id: str, member_id: str, role_id: str) -> None:
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO member_roles (tenant_id,id,created_at,updated_at,version,"
+                " membership_id,role_id)"
+                " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:i,'-','')),:now,:now,1,"
+                " UNHEX(REPLACE(:m,'-','')),UNHEX(REPLACE(:r,'-','')))"
+            ),
+            {
+                "t": tenant_id,
+                "i": str(uuid.uuid4()),
+                "now": _now(),
+                "m": member_id,
+                "r": role_id,
+            },
+        )
+
+
+# ---- 服务层：列表分页、DTO 白名单、租户隔离 ----
+
+
+def test_list_members_paginates_with_cursor_and_dto_whitelist(make_tenant, make_membership):
+    tenant = make_tenant()
+    for index in range(3):
+        make_membership(tenant_id=tenant["id"], display_name=f"成员{index}")
+
+    page1, cursor1 = mem_svc.list_members(tenant["id"], limit=2, cursor=None)
+    assert [row["display_name"] for row in page1] == ["成员0", "成员1"]
+    assert cursor1 == page1[-1]["id"]
+    # Member DTO 白名单（OPENAPI-31 Member）：不序列化 tenant_id/user_id/authz_version 等内部列
+    assert set(page1[0]) == _MEMBER_COLUMNS
+
+    page2, cursor2 = mem_svc.list_members(tenant["id"], limit=2, cursor=cursor1)
+    assert [row["display_name"] for row in page2] == ["成员2"]
+    assert cursor2 is None
+    seen = {row["id"] for row in page1} | {row["id"] for row in page2}
+    assert len(seen) == 3
+
+
+def test_list_members_rejects_malformed_and_unknown_cursor(make_tenant, make_membership):
+    tenant = make_tenant()
+    make_membership(tenant_id=tenant["id"])
+
+    with pytest.raises(ServiceError) as malformed:
+        mem_svc.list_members(tenant["id"], limit=20, cursor="not-a-uuid")
+    assert (_error(malformed).code, _error(malformed).status_code) == ("INVALID_REQUEST", 400)
+
+    with pytest.raises(ServiceError) as unknown:
+        mem_svc.list_members(tenant["id"], limit=20, cursor=str(uuid.uuid4()))
+    assert (_error(unknown).code, _error(unknown).status_code) == ("INVALID_REQUEST", 400)
+
+
+def test_list_members_is_tenant_scoped(make_tenant, make_membership):
+    mine = make_tenant()
+    other = make_tenant()
+    local = make_membership(tenant_id=mine["id"], display_name="我的成员")
+    make_membership(tenant_id=other["id"], display_name="别家成员")
+
+    rows, _ = mem_svc.list_members(mine["id"], limit=20, cursor=None)
+    assert [row["display_name"] for row in rows] == ["我的成员"]
+    assert local["id"] in {row["id"] for row in rows}
+
+
+# ---- 服务层：SM02 迁移表（每个允许边精确落值） ----
+
+
+@pytest.mark.parametrize(
+    ("current", "target"),
+    [
+        ("invited", "active"),
+        ("invited", "removed"),
+        ("active", "disabled"),
+        ("active", "removed"),
+        ("disabled", "active"),
+        ("disabled", "removed"),
+    ],
+)
+def test_sm02_allowed_edge_persists_status_and_bumps_authz(
+    make_tenant, make_membership, db_engine, current, target
+):
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"], status=current)
+
+    view = mem_svc.patch_member(
+        tenant["id"], member["id"], expected_version=1, changes={"status": target}
+    )
+    assert view["id"] == member["id"]
+    assert view["status"] == target
+    assert view["version"] == 2
+    # 状态是授权维度：落库必须同时递增 authz_version（1→2），version CAS 同步前进
+    assert _member_row(db_engine, tenant["id"], member["id"]) == (target, 2, 2)
+
+
+def test_sm02_disallowed_transitions_are_state_conflict(make_tenant, make_membership):
+    tenant = make_tenant()
+    # invited 不允许直接停用：接受邀请(activate)或移除才是合法出边
+    invited = make_membership(tenant_id=tenant["id"], status="invited")
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"], invited["id"], expected_version=1, changes={"status": "disabled"}
+        )
+    err = _error(excinfo)
+    assert (err.code, err.status_code) == ("STATE_CONFLICT", 409)
+    assert "invited" in err.message and "disabled" in err.message
+
+    # 停用成员不能被打回 invited（SM02 无此出边）
+    disabled = make_membership(tenant_id=tenant["id"], status="disabled")
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"], disabled["id"], expected_version=1, changes={"status": "invited"}
+        )
+    assert (_error(excinfo).code, _error(excinfo).status_code) == ("STATE_CONFLICT", 409)
+
+
+def test_removed_member_rejects_any_further_patch(make_tenant, make_membership, db_engine):
+    """removed 是终态：不复活、不改写资料——对 removed 再 patch 一律 409。"""
+    tenant = make_tenant()
+    removed = make_membership(tenant_id=tenant["id"], status="removed")
+
+    with pytest.raises(ServiceError) as revive:
+        mem_svc.patch_member(
+            tenant["id"], removed["id"], expected_version=1, changes={"status": "active"}
+        )
+    assert (_error(revive).code, _error(revive).status_code) == ("STATE_CONFLICT", 409)
+
+    with pytest.raises(ServiceError) as rename:
+        mem_svc.patch_member(
+            tenant["id"], removed["id"], expected_version=1, changes={"display_name": "改名"}
+        )
+    err = _error(rename)
+    assert (err.code, err.status_code) == ("STATE_CONFLICT", 409)
+    # 终态行不被改写：status/version/authz_version 保持原值
+    assert _member_row(db_engine, tenant["id"], removed["id"]) == ("removed", 1, 1)
+
+
+# ---- 服务层：改权即掉线的写侧分界（status/role_ids 递增，display_name 不递增） ----
+
+
+def test_patch_display_name_only_keeps_authz_version(make_tenant, make_membership, db_engine):
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"], status="active")
+
+    view = mem_svc.patch_member(
+        tenant["id"], member["id"], expected_version=1, changes={"display_name": "新名字"}
+    )
+    assert view["display_name"] == "新名字"
+    assert view["version"] == 2
+    # 仅展示名变更：version 前进但 authz_version 钉在 1——旧会话不得被误杀
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("active", 2, 1)
+
+
+def test_patch_role_ids_replaces_rows_and_bumps_authz(
+    make_tenant, make_membership, db_engine
+):
+    tenant = make_tenant()
+    role_a = _seed_role(db_engine, tenant["id"], "角色A")
+    role_b = _seed_role(db_engine, tenant["id"], "角色B")
+    member = make_membership(tenant_id=tenant["id"], status="active")
+    _bind_role(db_engine, tenant["id"], member["id"], role_a)
+
+    # 整表替换语义：输入含重复值也收敛为唯一集合
+    view = mem_svc.patch_member(
+        tenant["id"], member["id"], expected_version=1, changes={"role_ids": [role_b, role_b]}
+    )
+    assert view["role_ids"] == [role_b]
+    assert view["version"] == 2
+    assert _bound_role_ids(db_engine, tenant["id"], member["id"]) == [role_b]
+    # 角色集是授权维度：authz_version 1→2，旧持有 A 的会话随之失效
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("active", 2, 2)
+
+
+def test_patch_status_and_display_name_together_single_write(
+    make_tenant, make_membership, db_engine
+):
+    """一次 PATCH 同改状态与资料：单条 UPDATE 同时落两个字段，version/authz 各 +1。"""
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"], status="active")
+
+    view = mem_svc.patch_member(
+        tenant["id"],
+        member["id"],
+        expected_version=1,
+        changes={"status": "disabled", "display_name": "停用中"},
+    )
+    assert (view["status"], view["display_name"], view["version"]) == ("disabled", "停用中", 2)
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("disabled", 2, 2)
+
+
+# ---- 服务层：CAS（预检 409 与 rowcount 兜底 409 两条路） ----
+
+
+def test_patch_stale_version_is_version_conflict(make_tenant, make_membership, db_engine):
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"])
+
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"], member["id"], expected_version=99, changes={"display_name": "x"}
+        )
+    err = _error(excinfo)
+    assert (err.code, err.status_code) == ("VERSION_CONFLICT", 409)
+    assert err.details == [{"field": "version", "reason": "stale"}]
+    # 预检拦下后不落任何写入
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("invited", 1, 1)
+
+
+def test_patch_rowcount_cas_backstop_is_version_conflict(
+    make_tenant, make_membership, db_engine, monkeypatch
+):
+    """抹掉读侧版本预检，把用例推进到 UPDATE ... WHERE version=:expected 的 rowcount 兜底：
+    并发窗口里他者先改写时 rowcount=0，必须 409 且不落写。"""
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"])
+    monkeypatch.setattr(mem_svc, "_require_version", lambda *args, **kwargs: None)
+
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"], member["id"], expected_version=99, changes={"display_name": "x"}
+        )
+    err = _error(excinfo)
+    assert (err.code, err.status_code) == ("VERSION_CONFLICT", 409)
+    assert err.details == [{"field": "version", "reason": "stale"}]
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("invited", 1, 1)
+
+
+# ---- 服务层：role_ids / organization_id 作用域校验与完整性兜底 ----
+
+
+def test_patch_role_ids_cross_tenant_and_missing_are_422(make_tenant, make_membership, db_engine):
+    tenant = make_tenant()
+    other = make_tenant()
+    foreign_role = _seed_role(db_engine, other["id"], "别家角色")
+    member = make_membership(tenant_id=tenant["id"], status="active")
+
+    with pytest.raises(ServiceError) as cross:
+        mem_svc.patch_member(
+            tenant["id"], member["id"], expected_version=1, changes={"role_ids": [foreign_role]}
+        )
+    err = _error(cross)
+    assert (err.code, err.status_code) == ("VALIDATION_FAILED", 422)
+    assert err.message == "role_ids 含非本租户角色"
+
+    with pytest.raises(ServiceError) as ghost:
+        mem_svc.patch_member(
+            tenant["id"],
+            member["id"],
+            expected_version=1,
+            changes={"role_ids": [str(uuid.uuid4())]},
+        )
+    assert (_error(ghost).code, _error(ghost).status_code) == ("VALIDATION_FAILED", 422)
+    # 越权角色不落库：member_roles 保持为空
+    assert _bound_role_ids(db_engine, tenant["id"], member["id"]) == []
+
+
+def test_patch_organization_id_set_unbind_and_scope(
+    make_tenant, make_organization, make_membership, db_engine
+):
+    tenant = make_tenant()
+    org = make_organization(tenant_id=tenant["id"], name="部门", parent_id=None)
+    other = make_tenant()
+    foreign = make_organization(tenant_id=other["id"], name="别家部门", parent_id=None)
+    member = make_membership(tenant_id=tenant["id"], status="active")
+
+    bound = mem_svc.patch_member(
+        tenant["id"],
+        member["id"],
+        expected_version=1,
+        changes={"organization_id": org["id"]},
+    )
+    assert bound["organization_id"] == org["id"]
+    assert bound["version"] == 2
+    # 组织归属不是授权维度（权限来自角色）：authz_version 不动
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("active", 2, 1)
+
+    unbound = mem_svc.patch_member(
+        tenant["id"],
+        member["id"],
+        expected_version=2,
+        changes={"organization_id": None},
+    )
+    assert unbound["organization_id"] is None
+    assert unbound["version"] == 3
+
+    with pytest.raises(ServiceError) as ghost:
+        mem_svc.patch_member(
+            tenant["id"],
+            member["id"],
+            expected_version=3,
+            changes={"organization_id": str(uuid.uuid4())},
+        )
+    assert (_error(ghost).code, _error(ghost).status_code) == ("RESOURCE_NOT_FOUND", 404)
+
+    with pytest.raises(ServiceError) as cross:
+        mem_svc.patch_member(
+            tenant["id"],
+            member["id"],
+            expected_version=3,
+            changes={"organization_id": foreign["id"]},
+        )
+    assert (_error(cross).code, _error(cross).status_code) == ("RESOURCE_NOT_FOUND", 404)
+
+
+def test_patch_org_deleted_race_integrity_fallback_keeps_fixed_message(
+    make_tenant, make_organization, make_membership, monkeypatch, db_engine
+):
+    """预检通过但落库时组织已被并发删除：FK IntegrityError 兜底必须回固定 404 文案，
+    绝不携带 str(exc)（含 SQL 参数）。"""
+    tenant = make_tenant()
+    org = make_organization(tenant_id=tenant["id"], name="将删", parent_id=None)
+    member = make_membership(tenant_id=tenant["id"], status="active")
+    monkeypatch.setattr(mem_svc, "_assert_org_exists", lambda *args, **kwargs: None)
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "DELETE FROM organizations WHERE tenant_id=UNHEX(REPLACE(:t,'-',''))"
+                " AND id=UNHEX(REPLACE(:o,'-',''))"
+            ),
+            {"t": tenant["id"], "o": org["id"]},
+        )
+
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"],
+            member["id"],
+            expected_version=1,
+            changes={"organization_id": org["id"]},
+        )
+    err = _error(excinfo)
+    assert (err.code, err.status_code) == ("RESOURCE_NOT_FOUND", 404)
+    assert err.message == "组织不存在"
+    assert "IntegrityError" not in err.message
+    assert "1452" not in err.message
+    assert "fk_" not in err.message
+
+
+# ---- 服务层：字段与租户边界 ----
+
+
+def test_patch_blank_display_name_is_invalid_request(make_tenant, make_membership):
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"])
+
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"], member["id"], expected_version=1, changes={"display_name": "   "}
+        )
+    assert (_error(excinfo).code, _error(excinfo).status_code) == ("INVALID_REQUEST", 400)
+
+
+def test_patch_empty_changes_is_read_only(make_tenant, make_membership, db_engine):
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"])
+
+    view = mem_svc.patch_member(tenant["id"], member["id"], expected_version=1, changes={})
+    assert view["version"] == 1
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("invited", 1, 1)
+
+
+def test_patch_rejects_unknown_change_key(make_tenant, make_membership):
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"])
+
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"], member["id"], expected_version=1, changes={"user_id": "x"}
+        )
+    assert (_error(excinfo).code, _error(excinfo).status_code) == ("INVALID_REQUEST", 400)
+
+
+def test_patch_missing_and_cross_tenant_member_is_404(make_tenant, make_membership):
+    mine = make_tenant()
+    other = make_tenant()
+    make_membership(tenant_id=other["id"])
+
+    with pytest.raises(ServiceError) as missing:
+        mem_svc.patch_member(
+            mine["id"], str(uuid.uuid4()), expected_version=1, changes={"display_name": "x"}
+        )
+    assert (_error(missing).code, _error(missing).status_code) == ("RESOURCE_NOT_FOUND", 404)
+
+    foreign = make_membership(tenant_id=other["id"])
+    with pytest.raises(ServiceError) as cross:
+        mem_svc.patch_member(
+            mine["id"], foreign["id"], expected_version=1, changes={"display_name": "偷改"}
+        )
+    assert (_error(cross).code, _error(cross).status_code) == ("RESOURCE_NOT_FOUND", 404)
+
+
+# ---- 路由：M 会话与 CSRF/Origin ----
+
+
+def test_routes_require_m_session(client):
+    list_resp = client.get("/api/v1/members")
+    assert list_resp.status_code == 401
+    assert list_resp.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    patch_resp = client.patch(
+        f"/api/v1/members/{uuid.uuid4()}",
+        json={"display_name": "x"},
+        headers={"If-Match": '"1"'},
+    )
+    assert patch_resp.status_code == 401
+    assert patch_resp.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
+def test_patch_requires_origin_and_csrf(client, db_engine, make_tenant, make_user):
+    _, operator_token = _seed_login(client, db_engine, make_tenant, make_user)
+    target = str(uuid.uuid4())
+
+    no_origin = client.patch(f"/api/v1/members/{target}", json={"display_name": "x"})
+    assert no_origin.status_code == 403
+    assert no_origin.json()["error"]["code"] == "FORBIDDEN"
+
+    no_token = client.patch(
+        f"/api/v1/members/{target}",
+        json={"display_name": "x"},
+        headers={"Origin": "http://testserver"},
+    )
+    assert no_token.status_code == 403
+
+    bad_token = client.patch(
+        f"/api/v1/members/{target}",
+        json={"display_name": "x"},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": "wrong"},
+    )
+    assert bad_token.status_code == 403
+    assert operator_token  # 会话存在时失败只能来自 CSRF/Origin，而非未登录
+
+
+# ---- 路由：If-Match 前置与状态冲突 ----
+
+
+def test_patch_if_match_preconditions_and_success(
+    client, db_engine, make_tenant, make_user, make_membership
+):
+    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user)
+    member = make_membership(tenant_id=tenant["id"], status="active", display_name="旧名")
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+
+    missing = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"display_name": "新名"},
+        headers=_write_headers(csrf),
+    )
+    assert missing.status_code == 428
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    stale = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"display_name": "新名"},
+        headers=_write_headers(csrf, **{"If-Match": '"99"'}),
+    )
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+    assert stale.json()["error"]["details"] == [{"field": "version", "reason": "stale"}]
+
+    malformed = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"display_name": "新名"},
+        headers=_write_headers(csrf, **{"If-Match": "version-one"}),
+    )
+    assert malformed.status_code == 400
+    assert malformed.json()["error"]["code"] == "INVALID_REQUEST"
+
+    renamed = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"display_name": "新名"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert renamed.status_code == 200, renamed.text
+    data = renamed.json()["data"]
+    assert set(data) == _MEMBER_COLUMNS
+    assert data["display_name"] == "新名"
+    assert data["status"] == "active"
+    assert data["version"] == 2
+    assert renamed.headers["etag"] == '"2"'
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("active", 2, 1)
+    assert operator_token
+
+
+def test_patch_illegal_transition_route_409_state_conflict(
+    client, db_engine, make_tenant, make_user, make_membership
+):
+    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user)
+    invited = make_membership(tenant_id=tenant["id"], status="invited")
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+
+    resp = client.patch(
+        f"/api/v1/members/{invited['id']}",
+        json={"status": "disabled"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "STATE_CONFLICT"
+
+
+def test_patch_missing_member_route_404(client, db_engine, make_tenant, make_user):
+    _seed_login(client, db_engine, make_tenant, make_user)
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+
+    resp = client.patch(
+        f"/api/v1/members/{uuid.uuid4()}",
+        json={"display_name": "x"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+
+def test_patch_request_body_validation_422(
+    client, db_engine, make_tenant, make_user, make_membership
+):
+    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user)
+    member = make_membership(tenant_id=tenant["id"], status="active")
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+
+    unknown_field = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"enabled": False},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert unknown_field.status_code == 422
+    assert unknown_field.json()["error"]["code"] == "VALIDATION_FAILED"
+
+    null_display = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"display_name": None},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert null_display.status_code == 422
+
+    null_status = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"status": None},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert null_status.status_code == 422
+
+    null_roles = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"role_ids": None},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert null_roles.status_code == 422
+
+    # OPENAPI PatchMemberRequest 有 contact_phone，但加密方案未获批准（DEC 未决）：
+    # 本轮请求白名单不含该字段，显式提交按额外字段 422 拒绝——登记为已知契约缺口
+    contact_phone = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"contact_phone": "13800000000"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert contact_phone.status_code == 422
+
+
+# ---- 路由：GET /members 信封、分页与参数 ----
+
+
+def test_get_members_route_envelope_pagination_and_scope(
+    client, db_engine, make_tenant, make_user, make_membership
+):
+    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user)
+    make_membership(tenant_id=tenant["id"], display_name="同事甲")
+    make_membership(tenant_id=tenant["id"], display_name="同事乙")
+    other = make_tenant()
+    make_membership(tenant_id=other["id"], display_name="别家成员")
+
+    listed = client.get("/api/v1/members")
+    assert listed.status_code == 200
+    payload = listed.json()
+    assert payload["page"] == {"limit": 20, "next_cursor": None}
+    assert payload["trace_id"]
+    # 登录操作者 + 两位同事；别家租户成员不得出现
+    names = [row["display_name"] for row in payload["data"]]
+    assert names.count("别家成员") == 0
+    assert len(payload["data"]) == 3
+    for row in payload["data"]:
+        assert set(row) == _MEMBER_COLUMNS
+
+    first_page = client.get("/api/v1/members", params={"limit": 2})
+    assert first_page.status_code == 200
+    body = first_page.json()
+    assert len(body["data"]) == 2
+    next_cursor = body["page"]["next_cursor"]
+    assert next_cursor == body["data"][-1]["id"]
+
+    second_page = client.get("/api/v1/members", params={"limit": 2, "cursor": next_cursor})
+    assert second_page.status_code == 200
+    seen = {row["id"] for row in body["data"]} | {
+        row["id"] for row in second_page.json()["data"]
+    }
+    assert len(seen) == 3
+    assert second_page.json()["page"]["next_cursor"] is None
+
+    bad_cursor = client.get("/api/v1/members", params={"cursor": "nope"})
+    assert bad_cursor.status_code == 400
+    assert bad_cursor.json()["error"]["code"] == "INVALID_REQUEST"
+
+    bad_limit = client.get("/api/v1/members", params={"limit": 0})
+    assert bad_limit.status_code == 422
+    assert bad_limit.json()["error"]["code"] == "VALIDATION_FAILED"
+
+
+# ---- 路由：改权即掉线（写侧钉住；P2 读侧已有 authz_version 比对） ----
+
+
+def test_status_change_invalidates_old_session_display_name_does_not(
+    client, db_engine, make_tenant, make_user, make_membership
+):
+    """同一目标成员先后两次 PATCH：
+    ① 仅 display_name——旧会话 /auth/me 仍 200（不递增 authz_version 的钉子，
+      同时证明本用例的 token 切换机制真实有效，杜绝 401 断言空过）；
+    ② status 变更——旧会话下一次 /auth/me 必须 401（改权即掉线写侧）。"""
+    from app.modules.identity.security import hash_password
+
+    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user)
+    victim_user = make_user(password_hash=hash_password("correct-password-123"))
+    victim = make_membership(
+        tenant_id=tenant["id"],
+        user_id=victim_user["id"],
+        login_name="victim",
+        display_name="目标成员",
+        status="active",
+    )
+    victim_token = _login(client, tenant, "victim")
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+    # 切回操作者发起 ①：仅改展示名
+    _switch_token(client, operator_token)
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+    renamed = client.patch(
+        f"/api/v1/members/{victim['id']}",
+        json={"display_name": "改名不掉线"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["data"]["display_name"] == "改名不掉线"
+    assert _member_row(db_engine, tenant["id"], victim["id"]) == ("active", 2, 1)
+
+    _switch_token(client, victim_token)
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+    # 切回操作者发起 ②：status active→disabled → 掉线
+    _switch_token(client, operator_token)
+    disabled = client.patch(
+        f"/api/v1/members/{victim['id']}",
+        json={"status": "disabled"},
+        headers=_write_headers(csrf, **{"If-Match": '"2"'}),
+    )
+    assert disabled.status_code == 200, disabled.text
+    assert disabled.json()["data"]["status"] == "disabled"
+    assert _member_row(db_engine, tenant["id"], victim["id"]) == ("disabled", 3, 2)
+
+    _switch_token(client, victim_token)
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_role_change_invalidates_old_session(
+    client, db_engine, make_tenant, make_user, make_membership
+):
+    """role_ids 替换同样是改权：目标成员旧会话下一次 /auth/me 401。"""
+    from app.modules.identity.security import hash_password
+
+    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user)
+    role_b = _seed_role(db_engine, tenant["id"], "新角色")
+    victim_user = make_user(password_hash=hash_password("correct-password-123"))
+    victim = make_membership(
+        tenant_id=tenant["id"],
+        user_id=victim_user["id"],
+        login_name="rolesync",
+        status="active",
+    )
+    victim_token = _login(client, tenant, "rolesync")
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+    _switch_token(client, operator_token)
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+    patched = client.patch(
+        f"/api/v1/members/{victim['id']}",
+        json={"role_ids": [role_b]},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["data"]["role_ids"] == [role_b]
+    assert _member_row(db_engine, tenant["id"], victim["id"]) == ("active", 2, 2)
+    assert _bound_role_ids(db_engine, tenant["id"], victim["id"]) == [role_b]
+
+    _switch_token(client, victim_token)
+    assert client.get("/api/v1/auth/me").status_code == 401
