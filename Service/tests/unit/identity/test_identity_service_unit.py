@@ -309,7 +309,7 @@ def test_challenge_creation_keeps_capability_out_of_row_id(monkeypatch):
         fake_session,
         user_id="00000000-0000-4000-8000-000000000002",
         tenant_id="00000000-0000-4000-8000-000000000003",
-        member_id="00000000-0000-4000-8000-000000000004",
+        subject_id="00000000-0000-4000-8000-000000000004",
         purpose="login",
     )
     stored = fake_session.added[0]

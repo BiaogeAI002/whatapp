@@ -33,20 +33,23 @@ def create_challenge(
     session: Session,
     *,
     user_id: str,
-    tenant_id: str,
-    member_id: str,
+    subject_id: str,
     purpose: str,
+    audience: str = "tenant",
+    tenant_id: str | None = None,
 ) -> tuple[str, Any]:
     challenge_token = str(uuid.uuid4())
     current_time = now()
     expires_at = current_time + timedelta(minutes=5)
+    # 挑战按受众归属：tenant 受众携带 tenant_id，platform 受众不归属租户（tenant_id 为
+    # NULL，模型列注释约定）；主体身份统一记 subject_id（tenant 成员或平台成员）
     session.add(
         AuthChallenge(
             id=str(uuid.uuid4()),
             user_id=user_id,
-            audience="tenant",
+            audience=audience,
             tenant_id=tenant_id,
-            subject_id=member_id,
+            subject_id=subject_id,
             challenge_hash=sec.token_hash(challenge_token),
             purpose=purpose,
             status="pending",
@@ -135,7 +138,7 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
                 session,
                 user_id=user.id,
                 tenant_id=tenant.id,
-                member_id=member.id,
+                subject_id=member.id,
                 purpose=purpose,
             )
             # 密码已验证通过：清零该身份的失败计数，锁定只针对连续失败
@@ -181,26 +184,36 @@ def record_challenge_failure(session: Session, challenge: AuthChallenge) -> None
         raise ServiceError(sec.CHALLENGE_LOCKED, "错误次数过多，请重新登录", status_code=409)
 
 
+def _pending_challenge(
+    session: Session, capability: str, *, audience: str, purpose: str, label: str = "挑战"
+) -> AuthChallenge:
+    """按 capability 哈希取挑战并统一做 audience/purpose/状态/过期守卫。
+    tenant 登录验证与 tenant/platform 绑定验证共用同一条守卫链，拒绝语义和状态码
+    完全一致；label 只保留各入口既有对外文案（登录验证“挑战…”，绑定“绑定挑战…”）。"""
+    challenge = session.execute(
+        select(AuthChallenge).where(AuthChallenge.challenge_hash == sec.token_hash(capability))
+    ).scalar_one_or_none()
+    if challenge is None or challenge.audience != audience or challenge.purpose != purpose:
+        raise ServiceError(sec.CHALLENGE_EXPIRED, f"{label}不存在或已过期", status_code=409)
+    if challenge.status == "locked":
+        raise ServiceError(sec.CHALLENGE_LOCKED, "错误次数过多，请重新登录", status_code=409)
+    if challenge.status == "consumed":
+        raise ServiceError(sec.CHALLENGE_CONSUMED, f"{label}已被处理", status_code=409)
+    if challenge.status != "pending":
+        raise ServiceError(sec.CHALLENGE_EXPIRED, f"{label}不存在或已过期", status_code=409)
+    if challenge.expires_at <= now():
+        expire_challenge(session, challenge)
+        raise ServiceError(sec.CHALLENGE_EXPIRED, f"{label}不存在或已过期", status_code=409)
+    return challenge
+
+
 def verify_mfa(
     challenge_id: str, code: str, *, settings: Settings | None = None
 ) -> dict[str, Any]:
     with db.session() as session:
-        challenge = session.execute(
-            select(AuthChallenge).where(
-                AuthChallenge.challenge_hash == sec.token_hash(challenge_id)
-            )
-        ).scalar_one_or_none()
-        if challenge is None or challenge.audience != "tenant" or challenge.purpose != "login":
-            raise ServiceError(sec.CHALLENGE_EXPIRED, "挑战不存在或已过期", status_code=409)
-        if challenge.status == "locked":
-            raise ServiceError(sec.CHALLENGE_LOCKED, "错误次数过多，请重新登录", status_code=409)
-        if challenge.status == "consumed":
-            raise ServiceError(sec.CHALLENGE_CONSUMED, "挑战已被处理", status_code=409)
-        if challenge.status != "pending":
-            raise ServiceError(sec.CHALLENGE_EXPIRED, "挑战不存在或已过期", status_code=409)
-        if challenge.expires_at <= now():
-            expire_challenge(session, challenge)
-            raise ServiceError(sec.CHALLENGE_EXPIRED, "挑战不存在或已过期", status_code=409)
+        challenge = _pending_challenge(
+            session, challenge_id, audience="tenant", purpose="login"
+        )
         user = session.execute(select(User).where(User.id == challenge.user_id)).scalar_one()
         member = session.execute(
             select(Membership).where(
