@@ -214,3 +214,70 @@ class PatchMemberRequest(StrictRequest):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} must not be null")
         return self
+
+
+class JobResourceView(BaseModel):
+    """Job 资源引用（OPENAPI-31 Job.resource）：url 指向真实可读路由。"""
+
+    type: str
+    id: str
+    url: str | None = None
+
+
+class JobView(BaseModel):
+    """202/读取作业视图（OPENAPI-31 Job）：id 始终 job_id，status_url 指向 /api/v1/jobs/{id}。"""
+
+    id: str
+    kind: str = Field(max_length=80)
+    status: Literal["pending", "running", "retrying", "succeeded", "failed", "cancelled"]
+    processed: int = Field(ge=0)
+    succeeded: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    resource: JobResourceView
+    result_resource: JobResourceView | None = None
+    error_code: str | None = None
+    created_at: str
+    status_url: str
+    version: int = Field(ge=1)
+
+
+class InvitationView(BaseModel):
+    """邀请脱敏详情（契约补口 GET /members/invitations/{id}）：
+    只回掩码邮箱与元数据，不含令牌明文/token_hash/邮箱全址。"""
+
+    id: str
+    email_masked: str
+    login_name: str = Field(max_length=80)
+    organization_id: str | None = None
+    role_ids: list[str]
+    expires_at: str
+    consumed_at: str | None = None
+    version: int = Field(ge=1)
+
+
+class CreateMemberInvitationRequest(StrictRequest):
+    """发放邀请（OPENAPI-31 CreateMemberInvitationRequest）：
+    role_ids 在服务层插入前做同租户校验。"""
+
+    email: str = Field(max_length=254, json_schema_extra={"format": "email"})
+    login_name: str = Field(max_length=80)
+    organization_id: UUID | None = None
+    role_ids: list[UUID]
+
+
+class AcceptInvitationRequest(StrictRequest):
+    """接受邀请（OPENAPI-31 AcceptInvitationRequest）：新身份须携 new_password 设密；
+    已存在 user 携 new_password 一律 422——邀请不能覆盖全局密码。"""
+
+    invitation_token: str = Field(max_length=256)
+    login_name: str | None = Field(default=None, max_length=80)
+    new_password: str | None = Field(default=None, max_length=128)
+
+
+class InvitationIssueEnvelope(BaseModel):
+    """发放邀请的 202 信封：Job 之外单携一次性 invitation_token——
+    明文只在本响应出现一次，库存 sha256，任何读取面不再回显。"""
+
+    data: JobView
+    invitation_token: str
+    trace_id: str

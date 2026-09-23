@@ -1947,19 +1947,27 @@
           "409": {
             "$ref": "#/components/responses/Err409"
           },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
           "202": {
-            "description": "邀请作业",
+            "description": "邀请作业；信封另携 invitation_token 明文，仅本响应展示一次（库存 sha256）",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "required": [
                     "data",
+                    "invitation_token",
                     "trace_id"
                   ],
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/Job"
+                    },
+                    "invitation_token": {
+                      "type": "string",
+                      "description": "一次性明文邀请令牌：仅本 202 响应返回一次，服务端只存 sha256"
                     },
                     "trace_id": {
                       "type": "string",
@@ -1982,6 +1990,76 @@
           }
         },
         "operationId": "Postmembers_invitations"
+      }
+    },
+    "/members/invitations/{id}": {
+      "get": {
+        "summary": "邀请详情",
+        "description": "身份：M。 需 members.invite 权限；脱敏视图只回 email_masked，不含邮箱全址与令牌。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "200": {
+            "description": "邀请脱敏视图",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InvitationView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "邀请 id"
+          }
+        ],
+        "operationId": "Getmembers_invitations_id"
       }
     },
     "/members/{id}": {
@@ -2073,7 +2151,7 @@
     "/invitations/accept": {
       "post": {
         "summary": "接受邀请",
-        "description": "身份：O。 新身份可设密码；已存在 user 必须额外本人认证；原子消费并绑定角色。 ",
+        "description": "身份：O。 新身份可设密码（不设密 422）；已存在 user 携 new_password 一律 422——邀请不覆盖全局密码；原子消费并绑定仍有效角色；重放 409、过期 410 TOKEN_EXPIRED、未知令牌 404。 ",
         "security": [
           {
             "O": []
@@ -2098,8 +2176,14 @@
           "403": {
             "$ref": "#/components/responses/Err403"
           },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
           "409": {
             "$ref": "#/components/responses/Err409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Err410"
           },
           "201": {
             "description": "成员",
@@ -2722,6 +2806,76 @@
           }
         ],
         "operationId": "Deleteresource_grants_id"
+      }
+    },
+    "/jobs/{id}": {
+      "get": {
+        "summary": "作业详情",
+        "description": "身份：M。 id 始终是 job_id；tenant 作业 status_url 指向本路由。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "200": {
+            "description": "作业",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Job"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "job_id"
+          }
+        ],
+        "operationId": "Getjobs_id"
       }
     },
     "/tenants/{tenant_id}/support-access-requests": {
@@ -4167,6 +4321,69 @@
           }
         }
       },
+      "InvitationView": {
+        "type": "object",
+        "required": [
+          "id",
+          "email_masked",
+          "login_name",
+          "role_ids",
+          "expires_at",
+          "version"
+        ],
+        "description": "邀请脱敏详情（契约补口）：只出掩码邮箱与元数据，不含令牌明文/token_hash/邮箱全址",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email_masked": {
+            "type": "string",
+            "description": "脱敏邮箱：仅本地段首字符+域名，如 j***@example.com"
+          },
+          "login_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "consumed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
       "Job": {
         "type": "object",
         "required": [
@@ -5016,6 +5233,16 @@
       },
       "Err409": {
         "description": "状态冲突（STATE_CONFLICT 或业务冲突码，If-Match/幂等冲突）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Err410": {
+        "description": "能力失效（TOKEN_EXPIRED：一次性令牌过期）",
         "content": {
           "application/json": {
             "schema": {

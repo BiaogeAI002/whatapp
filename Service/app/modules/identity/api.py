@@ -10,7 +10,13 @@ from fastapi.security import APIKeyCookie
 from sqlalchemy import select
 
 from app import db
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_HEADER,
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
 from app.core.errors import (
     AUTH_REQUIRED,
     FORBIDDEN,
@@ -22,6 +28,8 @@ from app.modules.identity import schemas as sch
 from app.modules.identity import security as sec
 from app.modules.identity import service
 from app.modules.identity.models import AuthSession
+from app.modules.identity.services import invitations as invitation_svc
+from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
 from app.modules.identity.services.common import iso
@@ -85,6 +93,22 @@ def _if_match_version(request: Request) -> int:
         raise service.ServiceError(
             INVALID_REQUEST, "If-Match 必须是资源版本号", status_code=400
         ) from exc
+
+
+def _require_idempotency_key(request: Request) -> None:
+    # 业务创建必须携带幂等键（§1：16-128 ASCII）。同键同内容重放返回原资源的
+    # 完整语义依赖幂等基建（T05 幂等表与重验流程），本轮只校验存在与格式，不自造存储
+    key = request.headers.get(IDEMPOTENCY_KEY_HEADER)
+    if key is None:
+        raise service.ServiceError(
+            INVALID_REQUEST, "缺少 Idempotency-Key 请求头", status_code=400
+        )
+    if not (16 <= len(key) <= 128) or not key.isascii():
+        raise service.ServiceError(
+            INVALID_REQUEST,
+            "Idempotency-Key 须为 16-128 位 ASCII 字符",
+            status_code=400,
+        )
 
 
 def _envelope(data: object) -> dict[str, object]:
@@ -450,5 +474,94 @@ def patch_member(
         expected_version=expected_version,
         changes=changes,
     )
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.post(
+    "/members/invitations",
+    status_code=202,
+    response_model=sch.InvitationIssueEnvelope,
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def post_member_invitation(
+    body: sch.CreateMemberInvitationRequest, request: Request, response: Response
+):
+    # 发放：M 会话 + Origin/CSRF 同源守卫，幂等键只验存在与格式（重放语义留 T05）
+    actor_view, session_id = _actor(request)
+    check_csrf(request, session_id)
+    _require_idempotency_key(request)
+    member_view = cast(dict[str, object], actor_view["member"])
+    result = invitation_svc.create_invitation(
+        _tenant_id(session_id),
+        actor_id=str(member_view["id"]),
+        email=body.email,
+        login_name=body.login_name,
+        organization_id=(
+            str(body.organization_id) if body.organization_id is not None else None
+        ),
+        role_ids=[str(role_id) for role_id in body.role_ids],
+    )
+    # 明文令牌只在本响应出现一次：No-store 禁缓存；Job 本体给出两个可读取 URL
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["ETag"] = f'"{result["job"]["version"]}"'
+    return {
+        "data": result["job"],
+        "invitation_token": result["invitation_token"],
+        "trace_id": _trace(),
+    }
+
+
+@org_router.get(
+    "/members/invitations/{invitation_id}",
+    response_model=SingleEnvelope[sch.InvitationView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_member_invitation(invitation_id: UUID, request: Request):
+    # 被邀请人联系方式只对持有 members.invite 的成员可见（契约补口条款）；
+    # 权限判定先于查找：无权者连 404/200 的存在性差异都拿不到
+    actor_view, session_id = _actor(request)
+    permissions = cast(list[str], actor_view.get("permissions", []))
+    if "members.invite" not in set(permissions):
+        raise service.ServiceError(FORBIDDEN, "权限不足", status_code=403)
+    data = invitation_svc.get_invitation(_tenant_id(session_id), str(invitation_id))
+    return _envelope(data)
+
+
+@org_router.post(
+    "/invitations/accept",
+    status_code=201,
+    response_model=SingleEnvelope[sch.MemberView],
+    responses={
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+        410: {"model": ErrorBody},
+    },
+    openapi_extra={"security": []},
+)
+def accept_invitation(body: sch.AcceptInvitationRequest, request: Request, response: Response):
+    # O 端点无会话可绑 CSRF，但与既有 O 写端点同源：拒绝跨站 Origin 提交
+    if not same_origin(request):
+        raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
+    data = invitation_svc.accept_invitation(
+        body.invitation_token,
+        login_name=body.login_name,
+        password=body.new_password,
+    )
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.get(
+    "/jobs/{job_id}",
+    response_model=SingleEnvelope[sch.JobView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_job(job_id: UUID, request: Request, response: Response):
+    # 作业读取按会话租户收口：他租户/不存在统一 404，供 202 的 status_url 真实可读
+    _, session_id = _actor(request)
+    data = job_svc.get_job(_tenant_id(session_id), str(job_id))
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)
