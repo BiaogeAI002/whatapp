@@ -203,7 +203,7 @@ def test_list_members_is_tenant_scoped(make_tenant, make_membership):
 @pytest.mark.parametrize(
     ("current", "target"),
     [
-        ("invited", "active"),
+        # invited→active 不在列：激活唯一合法边是 POST /invitations/accept（Task 4）
         ("invited", "removed"),
         ("active", "disabled"),
         ("active", "removed"),
@@ -227,9 +227,11 @@ def test_sm02_allowed_edge_persists_status_and_bumps_authz(
     assert _member_row(db_engine, tenant["id"], member["id"]) == (target, 2, 2)
 
 
-def test_sm02_disallowed_transitions_are_state_conflict(make_tenant, make_membership):
+def test_sm02_disallowed_transitions_are_state_conflict(
+    make_tenant, make_membership, db_engine
+):
     tenant = make_tenant()
-    # invited 不允许直接停用：接受邀请(activate)或移除才是合法出边
+    # invited 不允许直接停用：出边只有移除（激活走 accept，见下）
     invited = make_membership(tenant_id=tenant["id"], status="invited")
     with pytest.raises(ServiceError) as excinfo:
         mem_svc.patch_member(
@@ -239,6 +241,16 @@ def test_sm02_disallowed_transitions_are_state_conflict(make_tenant, make_member
     assert (err.code, err.status_code) == ("STATE_CONFLICT", 409)
     assert "invited" in err.message and "disabled" in err.message
 
+    # invited→active 不得经 PATCH：唯一激活路径是接受有效邀请（Task 4 accept），
+    # 拒绝文案直接指路
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"], invited["id"], expected_version=1, changes={"status": "active"}
+        )
+    err = _error(excinfo)
+    assert (err.code, err.status_code) == ("STATE_CONFLICT", 409)
+    assert err.message == "邀请成员须经 accept 激活"
+
     # 停用成员不能被打回 invited（SM02 无此出边）
     disabled = make_membership(tenant_id=tenant["id"], status="disabled")
     with pytest.raises(ServiceError) as excinfo:
@@ -246,6 +258,9 @@ def test_sm02_disallowed_transitions_are_state_conflict(make_tenant, make_member
             tenant["id"], disabled["id"], expected_version=1, changes={"status": "invited"}
         )
     assert (_error(excinfo).code, _error(excinfo).status_code) == ("STATE_CONFLICT", 409)
+
+    # 两条拒绝均未落库：invited 行保持原状
+    assert _member_row(db_engine, tenant["id"], invited["id"]) == ("invited", 1, 1)
 
 
 def test_removed_member_rejects_any_further_patch(make_tenant, make_membership, db_engine):
@@ -628,6 +643,16 @@ def test_patch_illegal_transition_route_409_state_conflict(
     )
     assert resp.status_code == 409
     assert resp.json()["error"]["code"] == "STATE_CONFLICT"
+
+    # 邀请成员经 PATCH 激活同样 409，文案端到端指路 accept（拒绝后 version 不动，仍 '"1"））
+    activate = client.patch(
+        f"/api/v1/members/{invited['id']}",
+        json={"status": "active"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert activate.status_code == 409
+    assert activate.json()["error"]["code"] == "STATE_CONFLICT"
+    assert activate.json()["error"]["message"] == "邀请成员须经 accept 激活"
 
 
 def test_patch_missing_member_route_404(client, db_engine, make_tenant, make_user):

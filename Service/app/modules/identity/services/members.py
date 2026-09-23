@@ -23,10 +23,12 @@ from app.modules.identity import repository
 from app.modules.identity.models import MemberRole, Membership, Organization, Role
 from app.modules.identity.services.common import ServiceError, rowcount
 
-# SM02 成员状态机出边：invited 经接受邀请转 active；active⇄disabled 需管理员显式操作；
-# 任一可移除状态可转 removed；removed 是终态不复活（历史 actor 记录保留）
+# SM02 成员状态机中 PATCH 可触发的出边：invited 只能被移除——转 active 的唯一合法
+# 路径是接受有效邀请（POST /invitations/accept），不经 PATCH 直接激活；
+# active⇄disabled 需管理员显式操作；任一可移除状态可转 removed；
+# removed 是终态不复活（历史 actor 记录保留）
 _SM02_ALLOWED: dict[str, set[str]] = {
-    "invited": {"active", "removed"},
+    "invited": {"removed"},
     "active": {"disabled", "removed"},
     "disabled": {"active", "removed"},
     "removed": set(),
@@ -210,11 +212,12 @@ def patch_member(
         new_status = changes["status"] if "status" in changes else member.status
         status_changed = "status" in changes and new_status != member.status
         if status_changed and new_status not in _SM02_ALLOWED[member.status]:
-            raise ServiceError(
-                STATE_CONFLICT,
-                f"成员状态不能从 {member.status} 迁移到 {new_status}",
-                status_code=409,
-            )
+            # 邀请激活的唯一路径是接受邀请：文案直接指路，不让操作者在状态机上试错
+            if member.status == "invited" and new_status == "active":
+                message = "邀请成员须经 accept 激活"
+            else:
+                message = f"成员状态不能从 {member.status} 迁移到 {new_status}"
+            raise ServiceError(STATE_CONFLICT, message, status_code=409)
 
         new_role_ids = current_role_ids
         roles_changed = False
