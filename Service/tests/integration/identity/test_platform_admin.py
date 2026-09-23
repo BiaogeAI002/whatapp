@@ -3,6 +3,10 @@
 裸 text() INSERT 的列名/类型/非空只有真实 MySQL 能验证，故用集成测试而非会话桩。
 """
 
+import importlib.util
+import sys
+from pathlib import Path
+
 import pytest
 from sqlalchemy import select, text
 
@@ -14,6 +18,7 @@ from app.modules.identity.models import (
     PlatformMembership,
     User,
 )
+from app.modules.identity.services import platform_admin
 from app.modules.identity.services.common import ServiceError, iso
 from app.modules.identity.services.platform_admin import create_platform_admin
 
@@ -172,5 +177,98 @@ def test_disabled_role_rejected_without_writes(clean_tables, db_engine):
         "users": 0,
         "platform_memberships": 0,
         "platform_member_roles": 0,
+        "auth_challenges": 0,
+    }
+
+
+def test_empty_password_rejected_without_writes(seeded_platform_admin_role, db_engine):
+    # 空口令的平台管理员尚未绑 MFA：任何知道该邮箱的人都能直接登录，入口即拒、零写入
+    for password in ("", "   "):
+        with pytest.raises(ServiceError) as err:
+            create_platform_admin("ops@synth.cn", "运维管理员", password)
+        assert err.value.code == "INVALID_REQUEST"
+        assert err.value.status_code == 400
+    assert _counts(db_engine) == {
+        "users": 0,
+        "platform_memberships": 0,
+        "platform_member_roles": 0,
+        "auth_challenges": 0,
+    }
+
+
+def test_blank_or_oversized_identity_fields_rejected_without_writes(
+    seeded_platform_admin_role, db_engine
+):
+    # 空邮箱/空显示名/超列宽显示名都在应用层拒绝，不给 MySQL 1406 冒充环境错误的机会
+    cases = (
+        ("", "运维"),
+        ("   ", "运维"),
+        ("ops@synth.cn", ""),
+        ("ops@synth.cn", "   "),
+        ("ops@synth.cn", "显" * 81),
+    )
+    for email, display_name in cases:
+        with pytest.raises(ServiceError) as err:
+            create_platform_admin(email, display_name, "Passw0rd!123")
+        assert err.value.code == "INVALID_REQUEST"
+        assert err.value.status_code == 400
+    assert _counts(db_engine) == {
+        "users": 0,
+        "platform_memberships": 0,
+        "platform_member_roles": 0,
+        "auth_challenges": 0,
+    }
+
+
+def test_integrity_race_on_duplicate_email_maps_to_state_conflict(
+    monkeypatch, make_user, seeded_platform_admin_role, db_engine
+):
+    # 并发窗口复现：查重通过后他者先落同邮箱，INSERT 才撞 uq_users_email
+    make_user(email_normalized="ops@synth.cn")
+    before = _counts(db_engine)
+    monkeypatch.setattr(platform_admin, "_email_taken", lambda _session, _email: False)
+
+    with pytest.raises(ServiceError) as err:
+        create_platform_admin("ops@synth.cn", "运维管理员", "Passw0rd!123")
+
+    # 撞唯一键与查重拒绝收敛到同一业务语义；rollback 后四表一格不增
+    assert err.value.code == "STATE_CONFLICT"
+    assert err.value.status_code == 409
+    assert _counts(db_engine) == before
+
+
+def test_challenge_failure_keeps_subject_and_cli_prints_recovery_guidance(
+    monkeypatch, capsys, seeded_platform_admin_role, db_engine
+):
+    # 方案 b：主体先落库；挑战失败必须保留主体，并由 CLI 给出重取 enrollment 挑战的指引
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("challenge store down")
+
+    monkeypatch.setattr(platform_admin, "create_challenge", _boom)
+
+    spec = importlib.util.spec_from_file_location(
+        "bootstrap_platform_admin_under_test",
+        Path(__file__).resolve().parents[3] / "scripts" / "bootstrap_platform_admin.py",
+    )
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["bootstrap_platform_admin.py", "--email", "ops@synth.cn", "--display-name", "运维"],
+    )
+    monkeypatch.setattr("getpass.getpass", lambda _prompt="": "Passw0rd!123")
+
+    exit_code = cli.main()
+
+    assert exit_code == 3
+    err = capsys.readouterr().err
+    assert "主体已创建" in err
+    assert "platform-auth" in err and "重取" in err
+    # 主体三行保留、挑战 0 行：邮箱已被占用的事实可见，恢复指引才有意义
+    assert _counts(db_engine) == {
+        "users": 1,
+        "platform_memberships": 1,
+        "platform_member_roles": 1,
         "auth_challenges": 0,
     }
