@@ -116,7 +116,7 @@
 
 **member_roles**（T）：membership_id（复合 FK）、role_id（复合 FK）→ uq_tenant_member_role。
 
-**resource_grants**（T，可变）：subject_type CHAR(11) chk member/organization、subject_id !、resource_type VARCHAR(40) !、resource_id !、actions JSON !、expires_at DATETIME(6)?；无原生 FK（O9）；ix 生效范围。
+**resource_grants**（T，可变）：subject_type CHAR(16) chk member/organization、subject_id !、resource_type VARCHAR(40) !、resource_id !、actions JSON !、expires_at DATETIME(6)?；无原生 FK（O9）；ix 生效范围。
 
 **support_access_grants**（T，可变）：support_user_id FK、approved_by FK、reason VARCHAR(500) !、allowed_actions JSON !、resource_scope JSON !、expires_at !、revoked_at ?；申请者不可代批准；只读范围到资源。
 

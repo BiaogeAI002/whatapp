@@ -1,5 +1,9 @@
 """rev5 表结构：resource_grants 多态无 FK（O9）、job_runs 作业行（SM12/L5）。"""
 
+import json
+import uuid
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import inspect, text
 
@@ -19,32 +23,77 @@ def test_resource_grants_and_job_runs_shapes(db_engine, migrated):
         "actions",
         "expires_at",
     }
-    # O9：subject 多态引用不建 FK——服务层强制同租户校验
+    # O9：subject/resource 多态引用均不建 FK——服务层强制同租户校验（tenant_id 租户 FK 不在此列）
+    resource_fks = inspect(db_engine).get_foreign_keys("resource_grants")
     assert not [
-        fk
-        for fk in inspect(db_engine).get_foreign_keys("resource_grants")
-        if "subject_id" in fk["constrained_columns"]
+        fk for fk in resource_fks if "subject_id" in fk["constrained_columns"]
+    ]
+    assert not [
+        fk for fk in resource_fks if "resource_id" in fk["constrained_columns"]
     ]
     jcols = {c["name"] for c in inspect(db_engine).get_columns("job_runs")}
-    assert {
+    assert jcols == {
+        "id",
+        "tenant_id",
+        "created_at",
+        "updated_at",
+        "version",
         "kind",
         "resource_type",
         "resource_id",
         "initiator_type",
         "initiator_id",
-        "status",
+        "expected_resource_version",
+        "result_resource_type",
+        "result_resource_id",
         "processed",
         "succeeded",
         "failed",
+        "status",
         "attempt",
         "lease_until",
         "lease_generation",
         "next_retry_at",
         "error_code",
-        "expected_resource_version",
-        "result_resource_type",
-        "result_resource_id",
-    } <= jcols
+    }
+
+
+def test_resource_grants_accepts_organization_subject(db_engine, make_tenant):
+    # 回归：'organization' 长 12 字符——列宽若低于 12，CHECK 白名单值会 Data too long 插不进
+    tenant = make_tenant()
+    now = datetime.now(UTC).replace(tzinfo=None)
+    grant_id = str(uuid.uuid4())
+    subject_id = str(uuid.uuid4())
+    resource_id = str(uuid.uuid4())
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO resource_grants (tenant_id, id, created_at, updated_at, version,"
+                " subject_type, subject_id, resource_type, resource_id, actions)"
+                " VALUES (UNHEX(REPLACE(:tenant_id,'-','')), UNHEX(REPLACE(:id,'-','')),"
+                " :created_at, :updated_at, 1, 'organization',"
+                " UNHEX(REPLACE(:subject_id,'-','')), 'role',"
+                " UNHEX(REPLACE(:resource_id,'-','')), :actions)"
+            ),
+            {
+                "tenant_id": tenant["id"],
+                "id": grant_id,
+                "created_at": now,
+                "updated_at": now,
+                "subject_id": subject_id,
+                "resource_id": resource_id,
+                "actions": json.dumps(["read"]),
+            },
+        )
+        stored = conn.execute(
+            text(
+                "SELECT subject_type FROM resource_grants"
+                " WHERE tenant_id=UNHEX(REPLACE(:tenant_id,'-',''))"
+                " AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant_id": tenant["id"], "id": grant_id},
+        ).scalar_one()
+    assert stored == "organization"
 
 
 def test_org_and_membership_factories_insert_rows(

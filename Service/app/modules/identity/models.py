@@ -475,11 +475,12 @@ class MemberRole(Base, TenantIDMixin, IDMixin):
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_member_roles_tenant"),
     )
 
+
 class ResourceGrant(Base, TenantIDMixin, IDMixin):
     """资源授权（T）：subject 多态引用无原生 FK（O9），服务层强制同租户校验。"""
 
     __tablename__ = "resource_grants"
-    subject_type: Mapped[str] = mapped_column(String(11), nullable=False)
+    subject_type: Mapped[str] = mapped_column(String(16), nullable=False)
     subject_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
     resource_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)

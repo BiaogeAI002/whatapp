@@ -49,7 +49,7 @@ def upgrade() -> None:
     )
     op.create_index('ix_job_runs_tenant_status_retry', 'job_runs', ['tenant_id', 'status', 'next_retry_at'], unique=False)
     op.create_table('resource_grants',
-    sa.Column('subject_type', sa.String(length=11), nullable=False),
+    sa.Column('subject_type', sa.String(length=16), nullable=False),
     sa.Column('subject_id', app.core.db_types.UUIDBinary(length=16), nullable=False),
     sa.Column('resource_type', sa.String(length=40), nullable=False),
     sa.Column('resource_id', app.core.db_types.UUIDBinary(length=16), nullable=False),
