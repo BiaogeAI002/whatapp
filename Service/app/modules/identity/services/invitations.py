@@ -25,16 +25,19 @@ from app.core.errors import (
     TOKEN_EXPIRED,
     VALIDATION_FAILED,
 )
+from app.modules.identity import repository
 from app.modules.identity import security as sec
 from app.modules.identity.models import (
     MemberInvitation,
     MemberRole,
     Membership,
     Role,
+    RolePermission,
     User,
 )
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
+from app.modules.identity.services import roles as roles_svc
 from app.modules.identity.services.common import ServiceError, iso, now, rowcount
 
 # DATA-MODEL 只要求邀请 expires_at 非空、契约未冻结有效期，7 天是工程默认值
@@ -139,6 +142,22 @@ def create_invitation(
             member_svc._assert_org_exists(session, tenant_id, organization_id)
         # 角色同租户必须在插入前：跨租户 role_id 一旦落库，accept 时的授予就是越权
         member_svc._validate_role_ids(session, tenant_id, roles)
+        # 授权天花板推广到邀请发放侧（记账 14）：绑定角色的权限码并集必须落在
+        # 发放者当前权限集内——否则持 members.invite 的低权成员可经邀请铸造高权身份；
+        # 拒绝发生在 INSERT 前，不残留邀请行
+        if roles:
+            requested_codes = {
+                row[0]
+                for row in session.execute(
+                    select(RolePermission.permission_code).where(
+                        RolePermission.tenant_id == tenant_id,
+                        RolePermission.role_id.in_(roles),
+                    )
+                )
+            }
+            roles_svc.assert_grantable(
+                repository.permissions(session, tenant_id, actor_id), requested_codes
+            )
         token = sec.new_session_token()
         invitation = MemberInvitation(
             tenant_id=tenant_id,

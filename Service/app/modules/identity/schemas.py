@@ -1,7 +1,8 @@
 """Identity request and response DTOs for the tenant M-face and platform P-face APIs."""
 
 import re
-from typing import Literal
+from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -297,3 +298,92 @@ class InvitationIssueEnvelope(BaseModel):
     data: JobView
     invitation_token: str
     trace_id: str
+
+
+# 角色权限码：OPENAPI-31 items maxLength=100，逐项约束在运行时生效
+PermissionCode = Annotated[str, Field(max_length=100)]
+
+
+class RoleView(BaseModel):
+    """角色读写 DTO（OPENAPI-31 RoleView）：permission_codes 是授权天花板作用面。"""
+
+    id: str
+    name: str = Field(max_length=80)
+    permission_codes: list[PermissionCode]
+    enabled: bool
+    version: int = Field(ge=1)
+
+
+class CreateRoleRequest(StrictRequest):
+    """创建角色（OPENAPI-31 CreateRoleRequest）：permission_codes 缺省不给默认值，
+    由服务层做授权天花板校验后整包落库。"""
+
+    name: str = Field(min_length=1, max_length=80)
+    permission_codes: list[PermissionCode]
+    enabled: bool = True
+
+
+class PatchRoleRequest(StrictRequest):
+    """PATCH 白名单（OPENAPI-31 PatchRoleRequest）：字段缺省=不改；
+    name/permission_codes/enabled 不接受显式 null（清空权限用空数组）。"""
+
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        json_schema_extra=_non_null_patch_field,
+    )
+    permission_codes: list[PermissionCode] | None = Field(
+        default=None, json_schema_extra=_non_null_patch_field
+    )
+    enabled: bool | None = Field(default=None, json_schema_extra=_non_null_patch_field)
+
+    @model_validator(mode="after")
+    def reject_null_scalars(self) -> "PatchRoleRequest":
+        for field in ("name", "permission_codes", "enabled"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} must not be null")
+        return self
+
+
+class PermissionView(BaseModel):
+    """权限字典条目（OPENAPI-31 PermissionView）：只回当前会话有效权限集命中项。"""
+
+    code: str = Field(max_length=100)
+    description: str = Field(max_length=255)
+
+
+class MenuView(BaseModel):
+    """菜单字典条目（OPENAPI-31 MenuView）：菜单不替代授权，仅回可见菜单。"""
+
+    code: str = Field(max_length=80)
+    parent_code: str | None = None
+    route_name: str = Field(max_length=100)
+    # 契约把 permission_code 列入 required 但允许 null：无权限要求的根菜单即 null
+    permission_code: str | None
+    sort: int
+
+
+class ResourceGrantView(BaseModel):
+    """脱敏授权视图（OPENAPI-31）：服务端强制同租户校验，不含 tenant_id。"""
+
+    id: str
+    subject_type: Literal["member", "organization"]
+    subject_id: str
+    resource_type: str = Field(max_length=40)
+    resource_id: str
+    actions: list[str]
+    expires_at: str | None = None
+    version: int = Field(ge=1)
+
+
+class CreateResourceGrantRequest(StrictRequest):
+    """创建资源授权（OPENAPI-31 CreateResourceGrantRequest）：
+    subject_type 受 Literal 枚举约束（非法值 422），同租户校验在服务层 O9 补偿。"""
+
+    subject_type: Literal["member", "organization"]
+    subject_id: UUID
+    resource_type: str = Field(max_length=40)
+    resource_id: UUID
+    actions: list[str]
+    expires_at: datetime | None = None

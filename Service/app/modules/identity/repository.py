@@ -3,12 +3,12 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import and_, bindparam, or_, select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import INVALID_REQUEST
 from app.modules.identity import security as sec
-from app.modules.identity.models import AuthSession, MemberRole, Membership, Tenant
+from app.modules.identity.models import AuthSession, MemberRole, Membership, Menu, Tenant
 from app.modules.identity.services.common import ServiceError, iso
 
 # 游标签名统一文案：锚点缺失/他租户/格式非法一律 400，不泄露游标是否指向存在的行
@@ -73,6 +73,36 @@ def permissions(session: Session, tenant_id: str, member_id: str) -> set[str]:
     return {row[0] for row in rows}
 
 
+def menu_visibility_filter(permissions: set[str]):
+    """菜单可见性过滤（菜单不替代授权）：permission_code 空的根菜单恒可见，
+    其余必须命中有效权限集合；空集合只剩根菜单。会话视图与 GET /menus 字典
+    端点共用本口径，任何一侧都不再复制裁剪 SQL。"""
+    return or_(
+        Menu.permission_code.is_(None),
+        Menu.permission_code.in_(sorted(permissions)),
+    )
+
+
+def permitted_menus(session: Session, permissions: set[str]) -> list[dict[str, Any]]:
+    """按有效权限集取可见菜单（会话导航序按 sort）。字典端点走游标分页另序，
+    过滤条件与本函数同一 menu_visibility_filter。"""
+    rows = session.execute(
+        select(Menu)
+        .where(menu_visibility_filter(permissions))
+        .order_by(Menu.sort, Menu.id)
+    ).scalars().all()
+    return [
+        {
+            "code": menu.code,
+            "parent_code": menu.parent_code,
+            "route_name": menu.route_name,
+            "permission_code": menu.permission_code,
+            "sort": menu.sort,
+        }
+        for menu in rows
+    ]
+
+
 def session_view(
     session: Session,
     auth_session: AuthSession,
@@ -82,21 +112,6 @@ def session_view(
     current_permissions = permissions(session, tenant.id, member.id)
     if auth_session.access_mode == "restricted":
         current_permissions.intersection_update(sec.RESTRICTED_ALLOWED_PERMISSIONS)
-    if current_permissions:
-        menu_query = text(
-            "SELECT code,parent_code,route_name,permission_code,sort FROM menus "
-            "WHERE permission_code IS NULL OR permission_code IN :permissions ORDER BY sort"
-        ).bindparams(bindparam("permissions", expanding=True))
-        menus = session.execute(
-            menu_query, {"permissions": sorted(current_permissions)}
-        ).all()
-    else:
-        menus = session.execute(
-            text(
-                "SELECT code,parent_code,route_name,permission_code,sort FROM menus "
-                "WHERE permission_code IS NULL ORDER BY sort"
-            )
-        ).all()
     role_ids = (
         session.execute(
             select(MemberRole.role_id).where(
@@ -118,7 +133,7 @@ def session_view(
         },
         "tenant_code": tenant.code,
         "permissions": sorted(current_permissions),
-        "menus": [dict(row._mapping) for row in menus],
+        "menus": permitted_menus(session, current_permissions),
         "expires_at": iso(auth_session.expires_at),
         "access_mode": auth_session.access_mode,
         "authz_version": auth_session.authz_version,

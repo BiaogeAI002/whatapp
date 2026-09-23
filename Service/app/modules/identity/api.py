@@ -32,6 +32,7 @@ from app.modules.identity.services import invitations as invitation_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
+from app.modules.identity.services import roles as role_svc
 from app.modules.identity.services.common import iso
 
 router = APIRouter(prefix="/auth", tags=["identity"])
@@ -111,12 +112,16 @@ def _require_idempotency_key(request: Request) -> None:
         )
 
 
-def _require_invite_permission(actor_view: dict[str, object]) -> None:
-    # 邀请发放与详情读取的统一权限门（members.invite）：restricted 会话在读侧
-    # 被 RESTRICTED_ALLOWED_PERMISSIONS 交集裁剪后同样落 403，堵住挂起租户旁路；
-    # 权限判定先于 Origin/CSRF/幂等键与查找，无权者拿不到门后任何语义
-    permissions = cast(list[str], actor_view.get("permissions", []))
-    if "members.invite" not in set(permissions):
+def _effective_permissions(actor_view: dict[str, object]) -> set[str]:
+    # 会话读侧已算好的有效权限集：restricted 会话在此前已被
+    # RESTRICTED_ALLOWED_PERMISSIONS 交集裁剪，授权天花板与权限门同用这一份
+    return set(cast(list[str], actor_view.get("permissions", [])))
+
+
+def _require_permission(actor_view: dict[str, object], permission_code: str) -> None:
+    # 端点权限门：按端点对应权限码判定，restricted 会话裁剪后缺码同样 403，
+    # 堵住挂起租户旁路；判定先于 Origin/CSRF/If-Match 与查找，无权者拿不到门后任何语义
+    if permission_code not in _effective_permissions(actor_view):
         raise service.ServiceError(FORBIDDEN, "权限不足", status_code=403)
 
 
@@ -499,7 +504,7 @@ def post_member_invitation(
 ):
     # 发放：与详情同收 members.invite 权限门，再 Origin/CSRF，幂等键只验存在与格式
     actor_view, session_id = _actor(request)
-    _require_invite_permission(actor_view)
+    _require_permission(actor_view, "members.invite")
     check_csrf(request, session_id)
     _require_idempotency_key(request)
     member_view = cast(dict[str, object], actor_view["member"])
@@ -533,7 +538,7 @@ def get_member_invitation(invitation_id: UUID, request: Request):
     # 被邀请人联系方式只对持有 members.invite 的成员可见（契约补口条款）；
     # 权限判定先于查找：无权者连 404/200 的存在性差异都拿不到
     actor_view, session_id = _actor(request)
-    _require_invite_permission(actor_view)
+    _require_permission(actor_view, "members.invite")
     data = invitation_svc.get_invitation(_tenant_id(session_id), str(invitation_id))
     return _envelope(data)
 
@@ -574,3 +579,206 @@ def get_job(job_id: UUID, request: Request, response: Response):
     data = job_svc.get_job(_tenant_id(session_id), str(job_id))
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)
+
+
+@org_router.get(
+    "/roles",
+    response_model=ListEnvelope[sch.RoleView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_roles(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 角色列表：roles.read 权限门 + 本租户范围 + 游标分页（§1 禁止默认无限范围），只读不校验 CSRF
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "roles.read")
+    rows, next_cursor = role_svc.list_roles(
+        _tenant_id(session_id), limit=limit, cursor=cursor
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=_trace(),
+    ).model_dump()
+
+
+@org_router.post(
+    "/roles",
+    status_code=201,
+    response_model=SingleEnvelope[sch.RoleView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def post_role(body: sch.CreateRoleRequest, request: Request, response: Response):
+    # 创建角色：roles.create 权限门 + 授权天花板——角色只能装下操作者自己持有的权限码
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "roles.create")
+    check_csrf(request, session_id)
+    data = role_svc.create_role(
+        _tenant_id(session_id),
+        name=body.name,
+        permission_codes=list(body.permission_codes),
+        enabled=body.enabled,
+        actor_permissions=_effective_permissions(actor_view),
+    )
+    # 201+Location 指向新资源；ETag 给后续 If-Match CAS 的初始版本
+    response.headers["Location"] = f"/api/v1/roles/{data['id']}"
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.get(
+    "/roles/{role_id}",
+    response_model=SingleEnvelope[sch.RoleView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_role(role_id: UUID, request: Request, response: Response):
+    # 详情读取同样过 roles.read 门；权限判定先于查找，越租户/不存在统一 404
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "roles.read")
+    data = role_svc.get_role(_tenant_id(session_id), str(role_id))
+    # 可变对象：详情回 ETag 供后续 If-Match CAS（§2 版本规则）
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.patch(
+    "/roles/{role_id}",
+    response_model=SingleEnvelope[sch.RoleView],
+    responses={
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+        428: {"model": ErrorBody},
+    },
+    dependencies=[Depends(M_SESSION)],
+)
+def patch_role(
+    role_id: UUID,
+    body: sch.PatchRoleRequest,
+    request: Request,
+    response: Response,
+):
+    # 角色修改：roles.update 门 + M 会话 + Origin/CSRF + If-Match（缺 428、不符 409）；
+    # permission_codes 整包提交在服务层过授权天花板，改权即掉线由服务层同事务递增 authz_version
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "roles.update")
+    check_csrf(request, session_id)
+    expected_version = _if_match_version(request)
+    # PATCH 白名单：只把显式出现的字段交给服务层，缺省字段不改写
+    changes: dict[str, Any] = {}
+    if "name" in body.model_fields_set:
+        changes["name"] = body.name
+    if "permission_codes" in body.model_fields_set:
+        changes["permission_codes"] = [
+            str(code) for code in (body.permission_codes or [])
+        ]
+    if "enabled" in body.model_fields_set:
+        changes["enabled"] = body.enabled
+    data = role_svc.update_role(
+        _tenant_id(session_id),
+        str(role_id),
+        expected_version=expected_version,
+        changes=changes,
+        actor_permissions=_effective_permissions(actor_view),
+    )
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.get(
+    "/permissions",
+    response_model=ListEnvelope[sch.PermissionView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_permissions(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 权限字典只回当前会话有效权限集命中的条目：restricted 裁剪随会话读侧
+    # 同口径透传（与 /auth/me 一致，不在本层复制裁剪逻辑）
+    actor_view, _ = _actor(request)
+    rows, next_cursor = role_svc.list_permission_dictionary(
+        effective_permissions=_effective_permissions(actor_view),
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=_trace(),
+    ).model_dump()
+
+
+@org_router.get(
+    "/menus",
+    response_model=ListEnvelope[sch.MenuView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_menus(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 菜单字典与会话视图共用同一过滤口径：只回当前有效权限可见的菜单，
+    # restricted 裁剪同样随会话读侧透传——菜单不替代授权，仅是导航投影
+    actor_view, _ = _actor(request)
+    rows, next_cursor = role_svc.list_menu_dictionary(
+        effective_permissions=_effective_permissions(actor_view),
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=_trace(),
+    ).model_dump()
+
+
+@org_router.post(
+    "/resource-grants",
+    status_code=201,
+    response_model=SingleEnvelope[sch.ResourceGrantView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def post_resource_grant(
+    body: sch.CreateResourceGrantRequest, request: Request, response: Response
+):
+    # 资源授权：resource_grants.create 权限门；subject/resource 双侧同租户校验
+    # 在服务层按 O9 补偿——越租户/不存在统一 404 防枚举，校验过了才 INSERT
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "resource_grants.create")
+    check_csrf(request, session_id)
+    data = role_svc.create_resource_grant(
+        _tenant_id(session_id),
+        subject_type=body.subject_type,
+        subject_id=str(body.subject_id),
+        resource_type=body.resource_type,
+        resource_id=str(body.resource_id),
+        actions=list(body.actions),
+        expires_at=body.expires_at,
+    )
+    response.headers["Location"] = f"/api/v1/resource-grants/{data['id']}"
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.delete(
+    "/resource-grants/{grant_id}",
+    status_code=204,
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def delete_resource_grant(grant_id: UUID, request: Request):
+    # 撤销授权：resource_grants.delete 权限门；单行 DELETE 按租户收口，
+    # 越租户/已撤销（rowcount=0）统一 404，成功无响应体 204
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "resource_grants.delete")
+    check_csrf(request, session_id)
+    role_svc.delete_resource_grant(_tenant_id(session_id), str(grant_id))
