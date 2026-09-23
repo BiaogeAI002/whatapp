@@ -14,6 +14,10 @@ from app.core.request_id import request_id_var, set_request_id
 from app.modules.identity.api import org_router as identity_org_router
 from app.modules.identity.api import router as identity_router
 from app.modules.identity.platform_api import router as platform_router
+from app.modules.identity.platform_tenants_api import (
+    m_domains_router as identity_m_domains_router,
+)
+from app.modules.identity.platform_tenants_api import router as platform_tenants_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -58,4 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(identity_org_router, prefix="/api/v1")
     # P 面与 M 面同前缀、独立 Cookie/audience（API01 platform-auth 路由组）
     app.include_router(platform_router, prefix="/api/v1")
+    # P 面租户/域名（API02）与 M 面 /domains：同前缀，P 走独立 Cookie 守卫
+    app.include_router(platform_tenants_router, prefix="/api/v1")
+    app.include_router(identity_m_domains_router, prefix="/api/v1")
     return app

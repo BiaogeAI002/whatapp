@@ -4,6 +4,7 @@ import re
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -387,3 +388,155 @@ class CreateResourceGrantRequest(StrictRequest):
     resource_id: UUID
     actions: list[str]
     expires_at: datetime | None = None
+
+
+# ---- P 面租户与域名 DTO（API02；响应字段以 OPENAPI-31 为权威）----
+
+
+class TenantView(BaseModel):
+    """租户读 DTO（OPENAPI-31 Tenant）：仅 P 管理面回显；不含 plan_id/admin_email——
+    二者是写入侧契约字段，而 DATA-MODEL-SPEC 的 tenants 无对应列（套餐域 T11 未建
+    DEC09、初始管理员开通语义未定义），存储与开通语义拟建。"""
+
+    id: str
+    code: str = Field(max_length=32)
+    name: str = Field(max_length=80)
+    description: str | None = Field(default=None, max_length=500)
+    status: Literal["active", "suspended", "expired", "archived"]
+    timezone: str = Field(max_length=64)
+    expires_at: str | None = None
+    version: int = Field(ge=1)
+
+
+def _validate_iana_timezone(value: str) -> str:
+    """IANA 时区名校验（DATA-MODEL-SPEC tenants.timezone 服务端校验）：
+    非空且系统 tzdata 可解析，否则 422——不把无效时区落库留给到期批处理炸。"""
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("timezone 不能为空")
+    try:
+        ZoneInfo(cleaned)
+    except (ValueError, KeyError) as exc:  # ZoneInfoNotFoundError 是 KeyError 子类
+        raise ValueError("timezone 不是有效的 IANA 时区名") from exc
+    return cleaned
+
+
+class CreateTenantRequest(StrictRequest):
+    """创建租户（OPENAPI-31 CreateTenantRequest）：plan_id/admin_email 契约必填——
+    plan_id 只校验 UUID 形状、不校验套餐存在性（T11 未建，DEC09）；admin_email 按
+    format:email 字面校验，初始管理员开通语义契约未定义（服务层零部分成员写入）。"""
+
+    code: str = Field(min_length=1, max_length=32)
+    name: str = Field(min_length=1, max_length=80)
+    timezone: str = Field(min_length=1, max_length=64)
+    plan_id: UUID
+    admin_email: str = Field(max_length=254, json_schema_extra={"format": "email"})
+    expires_at: datetime | None = None
+
+    @field_validator("admin_email")
+    @classmethod
+    def validate_admin_email(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) > 254 or not _EMAIL_PATTERN.match(cleaned):
+            raise ValueError("admin_email 格式不正确")
+        return cleaned
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return _validate_iana_timezone(value)
+
+
+class PatchTenantRequest(StrictRequest):
+    """PATCH 白名单（OPENAPI-31 PatchTenantRequest = §API02 五字段 + §2 补充字段
+    Tenant.description）：缺省=不改；name/description/timezone/status/plan_id 拒绝
+    显式 null；expires_at 显式 null=清除到期；plan_id 只透传不落库（tenants 无列，
+    DEC09/T11 拟建）。"""
+
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        json_schema_extra=_non_null_patch_field,
+    )
+    description: str | None = Field(
+        default=None, max_length=500, json_schema_extra=_non_null_patch_field
+    )
+    timezone: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        json_schema_extra=_non_null_patch_field,
+    )
+    expires_at: datetime | None = None
+    status: Literal["active", "suspended", "expired", "archived"] | None = Field(
+        default=None, json_schema_extra=_non_null_patch_field
+    )
+    plan_id: UUID | None = Field(
+        default=None, json_schema_extra=_non_null_patch_field
+    )
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str | None:
+        # 显式 null 由 model_validator 统一按 must-not-be-null 拒绝，这里只校验真值
+        if value is None:
+            return value
+        return _validate_iana_timezone(value)
+
+    @model_validator(mode="after")
+    def reject_null_scalars(self) -> "PatchTenantRequest":
+        for field in ("name", "description", "timezone", "status", "plan_id"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} must not be null")
+        return self
+
+
+class DomainView(BaseModel):
+    """域名读 DTO（OPENAPI-31 DomainView）：M/P 两面同 DTO，脱敏——无
+    tenant_id/verification_hash；M 不能自行设置 verified_at（API02）。"""
+
+    id: str
+    host: str = Field(max_length=253)
+    verified_at: str | None = None
+    enabled: bool
+    version: int = Field(ge=1)
+
+
+class DomainCreateView(BaseModel):
+    """域名创建响应（OPENAPI-31 DomainCreateView）：附 DNS TXT 目标值（明文只此一次）；
+    所有权验证通过前 enabled=false、verified_at=null——本轮不发起任何网络探测。"""
+
+    id: str
+    host: str = Field(max_length=253)
+    verified_at: str | None = None
+    enabled: bool
+    version: int = Field(ge=1)
+    dns_verification_target: str = Field(max_length=255)
+
+
+_HOST_LABEL_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+
+
+class CreateDomainRequest(StrictRequest):
+    """创建域名验证意图（OPENAPI-31 CreateDomainRequest）：host 去空白转小写、
+    禁通配（DATA-MODEL O3）、逐标签 DNS 合法性校验；纯字面校验，绝不请求该 host/URL。"""
+
+    host: str = Field(min_length=1, max_length=253)
+
+    @field_validator("host")
+    @classmethod
+    def validate_host(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if not cleaned:
+            raise ValueError("host 不能为空")
+        if len(cleaned) > 253:
+            raise ValueError("host 不能超过 253 个字符")
+        if "*" in cleaned:
+            raise ValueError("host 不允许通配符")
+        labels = cleaned.split(".")
+        if any(not label or len(label) > 63 for label in labels):
+            raise ValueError("host 格式不正确")
+        if any(not _HOST_LABEL_PATTERN.match(label) for label in labels):
+            raise ValueError("host 格式不正确")
+        return cleaned

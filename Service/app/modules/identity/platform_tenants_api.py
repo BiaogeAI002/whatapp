@@ -1,0 +1,243 @@
+"""P 面租户元数据与域名验证意图路由（API02）+ M 面域名脱敏列表。
+
+P 路由复用 platform_api 的独立 Cookie 守卫（P_SESSION/_actor 单源 import，不复制）：
+M Cookie（wa_session）不被识别 → 401。权限门与 M 面共用 api._require_permission
+同款判定，按平台种子码 platform.tenant.create/read/update 分端点挂门；写操作
+Origin/CSRF 走 api.check_csrf（与 /platform-auth 写端点同源）。M GET /domains 走
+M 会话（api._actor）+ domains.read——回脱敏列表，M 无域名写面、改不了 verified_at。
+"""
+
+from typing import Any, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+
+from app.contracts.schemas import (
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
+from app.core.request_id import get_request_id
+from app.modules.identity import schemas as sch
+from app.modules.identity.api import (
+    AUTH_ERROR_RESPONSES,
+    M_SESSION,
+    _if_match_version,
+    _require_permission,
+    _tenant_id,
+    check_csrf,
+)
+from app.modules.identity.api import (
+    _actor as m_actor,
+)
+from app.modules.identity.platform_api import P_SESSION, _envelope
+from app.modules.identity.platform_api import _actor as p_actor
+from app.modules.identity.services import tenant_admin
+
+# P 面租户/域名路由：security scheme P 单源于 platform_api.P_SESSION（同 cookie 实例）
+router = APIRouter(tags=["identity-platform"])
+# M 面 /domains：与 M 会话同守卫，标签跟 identity 组（org_router 同款）
+m_domains_router = APIRouter(tags=["identity"])
+
+# PATCH 白名单（API-CONTRACT §API02 五字段 + §2 补充 description）：只把 DTO 里
+# 显式出现的字段交给服务层；白名单外字段在 DTO extra=forbid 处已 422
+_PATCH_TENANT_FIELDS = (
+    "name",
+    "description",
+    "timezone",
+    "expires_at",
+    "status",
+    "plan_id",
+)
+
+
+def _list_envelope(rows: list[dict[str, Any]], limit: int, next_cursor: str | None):
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    ).model_dump()
+
+
+@router.get(
+    "/tenants",
+    response_model=ListEnvelope[sch.TenantView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def get_tenants(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 租户列表：platform.tenant.read 门 + G 表游标分页（§1 禁止默认无限范围），只读不校验 CSRF
+    actor_view, _ = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.read")
+    rows, next_cursor = tenant_admin.list_tenants(limit=limit, cursor=cursor)
+    return _list_envelope(rows, limit, next_cursor)
+
+
+@router.post(
+    "/tenants",
+    status_code=201,
+    response_model=SingleEnvelope[sch.TenantView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def post_tenants(body: sch.CreateTenantRequest, request: Request, response: Response):
+    # 创建：platform.tenant.create 权限门先于 Origin/CSRF；201+Location+初始 ETag（§1）
+    actor_view, session_id = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.create")
+    check_csrf(request, session_id)
+    data = tenant_admin.create_tenant(
+        code=body.code,
+        name=body.name,
+        timezone=body.timezone,
+        # 套餐域 T11 未建：plan_id 只透传 UUID 形状，不校验存在性（DEC09 关联，见服务层）
+        plan_id=str(body.plan_id),
+        # 初始管理员开通语义契约未定义：admin_email 只作边界字段接收（见服务层）
+        admin_email=body.admin_email,
+        expires_at=body.expires_at,
+    )
+    response.headers["Location"] = f"/api/v1/tenants/{data['id']}"
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@router.get(
+    "/tenants/{tenant_id}",
+    response_model=SingleEnvelope[sch.TenantView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def get_tenant(tenant_id: UUID, request: Request, response: Response):
+    # 详情：platform.tenant.read 门；回 ETag 供后续 If-Match CAS 先读版本（§1）
+    actor_view, _ = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.read")
+    data = tenant_admin.get_tenant(str(tenant_id))
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@router.patch(
+    "/tenants/{tenant_id}",
+    response_model=SingleEnvelope[sch.TenantView],
+    responses={
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+        428: {"model": ErrorBody},
+    },
+    dependencies=[Depends(P_SESSION)],
+)
+def patch_tenant(
+    tenant_id: UUID,
+    body: sch.PatchTenantRequest,
+    request: Request,
+    response: Response,
+):
+    # 更新：platform.tenant.update 门 → Origin/CSRF → If-Match（缺头 428、版本不符 409）
+    actor_view, session_id = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.update")
+    check_csrf(request, session_id)
+    expected_version = _if_match_version(request)
+    changes: dict[str, Any] = {}
+    for field in _PATCH_TENANT_FIELDS:
+        if field in body.model_fields_set:
+            changes[field] = getattr(body, field)
+    data = tenant_admin.update_tenant(
+        str(tenant_id), expected_version=expected_version, changes=changes
+    )
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@router.get(
+    "/tenants/{tenant_id}/domains",
+    response_model=ListEnvelope[sch.DomainView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def get_tenant_domains(
+    tenant_id: UUID,
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 租户域名列表（P）：platform.tenant.read 门 + 该租户游标分页；DTO 与 M 面同款脱敏
+    actor_view, _ = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.read")
+    rows, next_cursor = tenant_admin.list_domains(
+        str(tenant_id), limit=limit, cursor=cursor
+    )
+    return _list_envelope(rows, limit, next_cursor)
+
+
+@router.post(
+    "/tenants/{tenant_id}/domains",
+    status_code=201,
+    response_model=SingleEnvelope[sch.DomainCreateView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def post_domain(
+    tenant_id: UUID,
+    body: sch.CreateDomainRequest,
+    request: Request,
+    response: Response,
+):
+    # 创建验证意图：域名是租户元数据写面（无独立 domain.create 种子码）→ platform.tenant.update 门
+    actor_view, session_id = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.update")
+    check_csrf(request, session_id)
+    data = tenant_admin.create_domain(str(tenant_id), host=body.host)
+    # Location 指向新资源标识；单资源 GET 面契约未定义，回读走列表接口
+    response.headers["Location"] = (
+        f"/api/v1/tenants/{tenant_id}/domains/{data['id']}"
+    )
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@router.post(
+    "/tenants/{tenant_id}/domains/{id}/verify",
+    status_code=202,
+    response_model=SingleEnvelope[sch.JobView],
+    responses={
+        202: {"model": SingleEnvelope[sch.JobView]},
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    },
+    dependencies=[Depends(P_SESSION)],
+)
+def verify_domain(tenant_id: UUID, id: UUID, request: Request):
+    # 验证意图：platform.tenant.update 门 + Origin/CSRF；202 Job——只落 pending
+    # 意图行，真实 DNS TXT 核验拟建（DEC04/DEC07 边界外），不触网不改域名状态
+    actor_view, session_id = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.update")
+    check_csrf(request, session_id)
+    data = tenant_admin.request_domain_verification(
+        str(tenant_id),
+        str(id),
+        actor_id=str(actor_view["platform_member_id"]),
+    )
+    return _envelope(data)
+
+
+@m_domains_router.get(
+    "/domains",
+    response_model=ListEnvelope[sch.DomainView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_my_domains(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 本租户域名脱敏列表：domains.read 门（restricted 会话保留通道亦含此码）
+    # + 会话租户收口——不接受请求体/query 指定租户（§1 身份规则）
+    actor_view, session_id = m_actor(request)
+    _require_permission(actor_view, "domains.read")
+    rows, next_cursor = tenant_admin.list_domains(
+        _tenant_id(session_id), limit=limit, cursor=cursor
+    )
+    return _list_envelope(rows, limit, next_cursor)
