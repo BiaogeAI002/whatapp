@@ -76,4 +76,4 @@ Python 路线固定使用：`Service/app/core/`、`Service/app/modules/<domain>/
 
 ## 6. 上线门槛
 
-独立产品仓库、锁定依赖、真实供应商能力验证、四环境配置隔离、迁移回滚、TLS、私有 DB/Redis、备份/恢复、用量对账、供应商故障演练。当前仅设计，不创建这些服务；可用性、RPO/RTO、保留期先经 DEC05 确认。
+独立产品仓库、锁定依赖、真实供应商能力验证、四环境配置隔离、迁移回滚、TLS（含反代 scheme 透传约定：uvicorn `--proxy-headers` + trusted hosts，否则 Origin 校验会 fail-closed 拒绝全部写请求）、私有 DB/Redis、备份/恢复、用量对账、供应商故障演练；会话 Cookie 上线时切换 `__Host-` 前缀（锁定 path/domain，防子域注入）。当前仅设计，不创建这些服务；可用性、RPO/RTO、保留期先经 DEC05 确认。
