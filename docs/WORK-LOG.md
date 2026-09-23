@@ -138,3 +138,23 @@
 - 验证：`uv run ruff check`/`mypy app` 通过；`REQUIRE_MYSQL_TESTS=1` 全量 pytest **125 passed**（wa_local_test schema）。
 - 未验证：GitHub Actions 当次 run 结果（本机无凭据，gh 未安装）——ACCEPTANCE 记录的 122 passed 仍待 `make ci-status` 或用户贴 Actions 页面证据核实。
 - 下一步：Codex 增量（mfa_secrets/结构重组/rev3 迁移）终审进行中；随后 T02-P2 计划。
+
+## 2026-09-21：T02-P1 复查收尾（错误码对齐契约表 / CI 核实入口 / 计划勾选同步）
+
+用户四项决定逐一执行：①通用错误码改代码就 API-CONTRACT §1 表；②建立 CI 结果自动核实通道；③对 Codex 冷却期增量补终审；④计划复选框同步。
+
+- fc2e05e 错误码对齐：骨架小写码（unauthenticated/bad_request/not_found/forbidden/validation_error/conflict/rate_limited/internal）全部改为 §1 表定名（AUTH_REQUIRED/INVALID_REQUEST/RESOURCE_NOT_FOUND/FORBIDDEN/VALIDATION_FAILED/STATE_CONFLICT/RATE_LIMITED/INTERNAL）；405/500 表未定义，METHOD_NOT_ALLOWED/INTERNAL 保留为实现侧码。security.py 通用码单一来源于 app.core.errors；身份业务码（INVALID_CREDENTIALS/MFA_*/CHALLENGE_*）不变。§5 0.4 待评审草案的 AUTH_FAILED 未采纳，待 0.4 评审时与 INVALID_CREDENTIALS 对决。
+- ead751e CI 核实入口：`make ci-status`（scripts/ci_status.py）。仓库为私有（匿名 API 404 实测），需 gh auth login 或只读 GITHUB_TOKEN；匿名错误路径实测退出码 2 并提示鉴权。
+- 计划 56 个空复选框按终态批量勾选，执行状态节补 2026-09-21 批量同步说明（终态验证口径：本地全量 125 passed/93%，与 GitHub CI 122 passed/94.76% 两种口径并存）。
+- 验证：`uv run ruff check`/`mypy app` 通过；`REQUIRE_MYSQL_TESTS=1` 全量 pytest **125 passed**（wa_local_test schema）。
+- 未验证：GitHub Actions 当次 run 结果（本机无凭据，gh 未安装）——ACCEPTANCE 记录的 122 passed 仍待 `make ci-status` 或用户贴 Actions 页面证据核实。
+- 下一步：Codex 增量（mfa_secrets/结构重组/rev3 迁移）终审进行中；随后 T02-P2 计划。
+
+## 2026-09-22：Codex 冷却期增量终审完成（双 APPROVED）
+
+按用户决定③补两路终审：安全审由独立评审 agent 完成；质量审 agent 两次死于 429（sonnet 5h 限额，21:21 重置），按预案转为主线本人逐行评审。
+
+- **安全审 APPROVED**：红线七项（明文落库/旁路/挑战重放/跨租户/枚举/CSRF/CI 凭据）全部未命中，逐条有文件:行号依据。
+- **质量审 APPROVED**（本人执行）：`alembic check` 在真实 MySQL 8.4 上对 19 表零漂移；rev3（4f3a2c91d6e8）升级前数据预检全部先于首个 DDL、降级对称且带 INT 溢出/长度护栏、组织单根唯一约束经计算列 root_key+NULL 语义正确实现；服务层挑战消费/失败计数/绑定 CAS 均为原子 UPDATE+rowcount 判定，MFA 消费与会话签发同事务（SM01）；`_session_id` 内部键在 api 两侧分支 pop 后才返回，无泄漏；coverage 门禁（line/branch 各≥80）真实生效。
+- **遗留清单**（待用户排期，未擅自开工）：MEDIUM-1 `/auth/login` 口令侧无失败锁定/限速（仅 MFA 挑战有 5 次锁；建议不等 DEC13 先落最小节流）；LOW×7：租户存在性时序侧信道、TLS 代理 Origin scheme 部署约定、非 ASCII CSRF 头 500、Cookie 无 `__Host-` 前缀、密钥轮换坏信封整批回滚卡死、过期挑战行无清理、read_session 每请求两次 UPDATE 写放大。
+- 结论：T02-P1（含 Codex 四提交 6c43c78/58facea/1324d31/817cdbe 与 fc2e05e 错误码对齐）评审闭环，可进入 T02-P2 计划。
