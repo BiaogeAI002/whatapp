@@ -17,7 +17,7 @@ from app import db
 from app.core.config import Settings
 from app.main import create_app
 
-# 与迁移 head（rev4）相同的 20 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
+# 与迁移 head（rev5）相同的 22 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
 _TABLES = (
     "auth_failure_counters",
     "auth_sessions",
@@ -39,6 +39,8 @@ _TABLES = (
     "platform_memberships",
     "users",
     "tenants",
+    "resource_grants",
+    "job_runs",
 )
 
 
@@ -169,6 +171,91 @@ def make_user(clean_tables, db_engine):
                     " password_hash, mfa_secret_ref, disabled)"
                     " VALUES (UNHEX(REPLACE(:id,'-','')), :created_at, :updated_at, :version,"
                     " :email_normalized, :password_hash, :mfa_secret_ref, :disabled)"
+                ),
+                row,
+            )
+        return row
+
+    return _make
+
+
+@pytest.fixture()
+def make_organization(clean_tables, db_engine, make_tenant):
+    """合成组织工厂：未给 tenant_id 时挂到新合成租户；生成列 parent_key/root_key 不进 INSERT。"""
+
+    def _make(**overrides):
+        row = {
+            "tenant_id": None,
+            "id": _rid(),
+            "parent_id": None,
+            "name": "组织-合成",
+            "kind": "department",
+            "enabled": True,
+            "version": 1,
+            "created_at": _ts(),
+            "updated_at": _ts(),
+        }
+        unknown = overrides.keys() - row.keys()
+        if unknown:
+            # 拼错列名必须当场失败：静默丢弃会让用例在下游以费解方式失败甚至反向通过
+            raise TypeError(f"未知列: {sorted(unknown)}")
+        row.update(overrides)
+        if row["tenant_id"] is None:
+            row["tenant_id"] = make_tenant()["id"]
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO organizations (tenant_id, id, created_at, updated_at, version,"
+                    " parent_id, name, kind, enabled)"
+                    " VALUES (UNHEX(REPLACE(:tenant_id,'-','')), UNHEX(REPLACE(:id,'-','')),"
+                    " :created_at, :updated_at, :version,"
+                    " UNHEX(REPLACE(:parent_id,'-','')), :name, :kind, :enabled)"
+                ),
+                row,
+            )
+        return row
+
+    return _make
+
+
+@pytest.fixture()
+def make_membership(clean_tables, db_engine, make_tenant, make_user):
+    """合成成员工厂：未给 tenant_id/user_id 时自建合成租户与用户；organization_id 可空挂靠。"""
+
+    def _make(**overrides):
+        row = {
+            "tenant_id": None,
+            "id": _rid(),
+            "user_id": None,
+            "login_name": f"m{uuid.uuid4().hex[:8]}",
+            "organization_id": None,
+            "display_name": "成员-合成",
+            "status": "invited",
+            "authz_version": 1,
+            "contact_phone_ciphertext": None,
+            "version": 1,
+            "created_at": _ts(),
+            "updated_at": _ts(),
+        }
+        unknown = overrides.keys() - row.keys()
+        if unknown:
+            # 拼错列名必须当场失败：静默丢弃会让用例在下游以费解方式失败甚至反向通过
+            raise TypeError(f"未知列: {sorted(unknown)}")
+        row.update(overrides)
+        if row["tenant_id"] is None:
+            row["tenant_id"] = make_tenant()["id"]
+        if row["user_id"] is None:
+            row["user_id"] = make_user()["id"]
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO memberships (tenant_id, id, created_at, updated_at, version,"
+                    " user_id, login_name, organization_id, display_name, status,"
+                    " authz_version, contact_phone_ciphertext)"
+                    " VALUES (UNHEX(REPLACE(:tenant_id,'-','')), UNHEX(REPLACE(:id,'-','')),"
+                    " :created_at, :updated_at, :version, UNHEX(REPLACE(:user_id,'-','')),"
+                    " :login_name, UNHEX(REPLACE(:organization_id,'-','')), :display_name,"
+                    " :status, :authz_version, :contact_phone_ciphertext)"
                 ),
                 row,
             )

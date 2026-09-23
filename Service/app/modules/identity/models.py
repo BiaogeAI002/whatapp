@@ -1,4 +1,4 @@
-"""身份与租户表模型（P1）：结构以 DATA-MODEL-SPEC §3.1/§3.2 为准。G=平台域，T=租户域。"""
+"""身份与租户表模型（P1）：结构以 DATA-MODEL-SPEC §3.1/§3.2/§3.4 为准。G=平台域，T=租户域。"""
 
 import uuid
 from datetime import UTC, datetime
@@ -473,4 +473,63 @@ class MemberRole(Base, TenantIDMixin, IDMixin):
             name="fk_member_roles_role",
         ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_member_roles_tenant"),
+    )
+
+class ResourceGrant(Base, TenantIDMixin, IDMixin):
+    """资源授权（T）：subject 多态引用无原生 FK（O9），服务层强制同租户校验。"""
+
+    __tablename__ = "resource_grants"
+    subject_type: Mapped[str] = mapped_column(String(11), nullable=False)
+    subject_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    resource_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    # actions 存授权动作名数组：JSON 数组列，与 member_invitations.role_ids 同口径
+    actions: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    __table_args__ = (
+        CheckConstraint(
+            "subject_type in ('member','organization')",
+            name="chk_resource_grants_subject",
+        ),
+        Index("ix_resource_grants_subject", "tenant_id", "subject_type", "subject_id"),
+        Index("ix_resource_grants_resource", "tenant_id", "resource_type", "resource_id"),
+    )
+
+
+class JobRun(Base, TenantIDMixin, IDMixin):
+    """作业运行行（T，SM12.job 状态机）：L5 租约 CAS 领取，结果行不许被重试覆盖。"""
+
+    __tablename__ = "job_runs"
+    kind: Mapped[str] = mapped_column(String(80), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    resource_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    initiator_type: Mapped[str] = mapped_column(String(12), nullable=False)
+    initiator_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    expected_resource_version: Mapped[int] = mapped_column(
+        MySQLInteger(unsigned=True), nullable=False
+    )
+    result_resource_type: Mapped[str | None] = mapped_column(String(40))
+    result_resource_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    processed: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=0)
+    succeeded: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=0)
+    failed: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=0)
+    # 同步完成的作业（如邀请发放）不走假 worker：未显式指定状态即落 succeeded 终态
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="succeeded")
+    attempt: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=1)
+    lease_until: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    lease_generation: Mapped[int] = mapped_column(
+        MySQLInteger(unsigned=True), nullable=False, default=0
+    )
+    next_retry_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('pending','running','retrying','succeeded','failed','cancelled')",
+            name="chk_job_runs_status",
+        ),
+        CheckConstraint(
+            "initiator_type in ('member','api_key','system')",
+            name="chk_job_runs_initiator",
+        ),
+        Index("ix_job_runs_tenant_status_retry", "tenant_id", "status", "next_retry_at"),
     )
