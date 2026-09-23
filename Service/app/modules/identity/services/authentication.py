@@ -91,8 +91,9 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
                         )
                     ).scalar_one_or_none()
         else:
-            # 租户不存在也执行等量查询：响应体已统一，这里抹平与“租户存在+成员不存在”
-            # 兜底链（成员→用户→成员）的语句数差异，不给时序侧信道留可测缝隙。
+            # 租户不存在时补齐查询数，等量化范围限于“租户存在+成员不存在”的 email
+            # 兜底链（成员→用户→成员，共 4 条）；成员直接命中路径为 3 条，差值是一条
+            # 空索引查询（<1ms），相对 argon2 哑校验的耗时（~100ms 量级）不可测。
             # 三条哨兵查询各走索引（PK 前缀/PK/FK）并与兜底链一一对应，不引入全表扫描
             session.execute(
                 select(Membership).where(Membership.tenant_id == _ZERO_ID)

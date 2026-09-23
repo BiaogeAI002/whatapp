@@ -2,6 +2,8 @@
 
 import base64
 import json
+import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import event
@@ -9,15 +11,30 @@ from starlette.testclient import TestClient
 
 from app import db
 
+# 两把 key 的公共测试材料：test-v1（旧，可解密但非活跃）+ test-v2（活跃）。
+# 单活跃 key 下加密的信封本就匹配活跃前缀、不会被轮换查询选中，测不到 rotate 分支
+_OLD_KEY = base64.urlsafe_b64encode(bytes([17]) * 32).decode().rstrip("=")
+_ACTIVE_KEY = base64.urlsafe_b64encode(bytes([23]) * 32).decode().rstrip("=")
+
+
+def _two_key_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "MFA_ENCRYPTION_KEYS",
+        json.dumps({"test-v1": _OLD_KEY, "test-v2": _ACTIVE_KEY}),
+    )
+    monkeypatch.setenv("MFA_ACTIVE_KEY_ID", "test-v2")
+
 
 @pytest.fixture()
 def query_counter(db_engine, migrated, clean_tables):
     # login_tenant 经 db.session() 的模块级引擎执行 SQL（与 db_engine 夹具不同实例），
     # 计数器必须挂在服务真正发查询的那个引擎上，否则数到的永远是 0
-    counter = {"n": 0}
+    counter = {"n": 0, "statements": []}
 
-    def _incr(*_a, **_k):
+    def _incr(_conn, _cursor, statement, *_a, **_k):
         counter["n"] += 1
+        # 顺带留底语句文本：断言失败时消息里直接给出两路径各自的 SQL 序列
+        counter["statements"].append(statement)
 
     probe = db.session()
     try:
@@ -45,18 +62,28 @@ def test_missing_tenant_executes_same_query_count_as_wrong_password(
 
     # 路径 A：租户不存在
     query_counter["n"] = 0
+    query_counter["statements"].clear()
     missing = _login(client, "ghost-tenant", "known@synth.cn", "wrong-password")
     assert missing.status_code == 401
     count_missing = query_counter["n"]
+    missing_statements = list(query_counter["statements"])
 
     # 路径 B：租户存在、成员不存在（同用户名走 email 兜底查询链）
     query_counter["n"] = 0
+    query_counter["statements"].clear()
     wrong = _login(client, tenant["code"], "known@synth.cn", "wrong-password")
     assert wrong.status_code == 401
     count_wrong = query_counter["n"]
+    wrong_statements = list(query_counter["statements"])
 
-    # 两条失败路径 SQL 次数必须相等（响应体已统一；这里抹平查询数差异）
-    assert count_missing == count_wrong, (count_missing, count_wrong)
+    # 两条失败路径 SQL 次数必须相等（响应体已统一；这里抹平查询数差异）；
+    # 断言消息携带两路径语句序列，多的那条 SQL 一眼可定位
+    assert count_missing == count_wrong, (
+        count_missing,
+        count_wrong,
+        missing_statements,
+        wrong_statements,
+    )
 
 
 def test_rotation_skips_envelopes_with_unknown_key(
@@ -68,19 +95,11 @@ def test_rotation_skips_envelopes_with_unknown_key(
     from app.modules.identity.mfa_secrets import SecretKeyring
     from app.modules.identity.services.rotation import rotate_mfa_secrets
 
-    # 两把 key：test-v1（旧，可解密但非活跃）→ 应被轮换到 test-v2；
-    # 单活跃 key 下加密的信封本就匹配活跃前缀，轮换查询不会选中，测不到 rotate 分支
-    old_key = base64.urlsafe_b64encode(bytes([17]) * 32).decode().rstrip("=")
-    active_key = base64.urlsafe_b64encode(bytes([23]) * 32).decode().rstrip("=")
-    monkeypatch.setenv(
-        "MFA_ENCRYPTION_KEYS",
-        json.dumps({"test-v1": old_key, "test-v2": active_key}),
-    )
-    monkeypatch.setenv("MFA_ACTIVE_KEY_ID", "test-v2")
+    _two_key_env(monkeypatch)
 
     good = make_user(mfa_secret_ref=None)
     ghost = make_user(mfa_secret_ref=None)
-    old_ring = SecretKeyring({"test-v1": old_key}, active_key_id="test-v1")
+    old_ring = SecretKeyring({"test-v1": _OLD_KEY}, active_key_id="test-v1")
     enc = old_ring.encrypt(sec.new_totp_secret(), context=f"user-mfa:{good['id']}")
     with db_engine.begin() as conn:
         conn.execute(
@@ -96,3 +115,56 @@ def test_rotation_skips_envelopes_with_unknown_key(
     result = rotate_mfa_secrets(batch_size=10)
     assert result["users_rotated"] == 1          # 只有可解密行被轮换
     assert result["users_remaining"] == 1        # 坏信封留在 remaining，不抛异常、不卡批
+
+
+def test_rotation_skips_challenge_envelopes_with_unknown_key(
+    monkeypatch, make_tenant, make_user, clean_tables, db_engine
+):
+    # challenges 循环是与 users 循环独立的代码路径：坏信封同样必须跳过并留在
+    # remaining，不钉住的话将来该分支退化（重新整批抛错）不会有测试报警
+    from sqlalchemy import text
+
+    from app.modules.identity.mfa_secrets import SecretKeyring
+    from app.modules.identity.services.rotation import rotate_mfa_secrets
+
+    _two_key_env(monkeypatch)
+
+    tenant = make_tenant()
+    user = make_user(mfa_secret_ref=None)
+    old_ring = SecretKeyring({"test-v1": _OLD_KEY}, active_key_id="test-v1")
+    rotatable_id = str(uuid.uuid4())
+    ghost_id = str(uuid.uuid4())
+    rotatable = old_ring.encrypt(
+        "JBSWY3DPEHPK3PXP", context=f"challenge-mfa:{rotatable_id}"
+    )
+    with db_engine.begin() as conn:
+        for challenge_id, pending_ref in (
+            (rotatable_id, rotatable),  # 旧 key 加密：可解密，应轮换到活跃 key
+            (ghost_id, "enc:v1:ghostkey:AAAA:BBBB"),  # 幽灵 key id：形态合法但无该 key
+        ):
+            conn.execute(
+                text(
+                    "INSERT INTO auth_challenges (id, created_at, updated_at, version,"
+                    " user_id, audience, tenant_id, subject_id, challenge_hash, purpose,"
+                    " pending_secret_ref, status, attempts, expires_at)"
+                    " VALUES (UNHEX(REPLACE(:id,'-','')), :t, :t, 1,"
+                    " UNHEX(REPLACE(:u,'-','')), 'tenant', UNHEX(REPLACE(:tn,'-','')),"
+                    " UNHEX(REPLACE(:sj,'-','')), :h, 'mfa_enrollment', :ref,"
+                    " 'pending', 0, :exp)"
+                ),
+                {
+                    "id": challenge_id,
+                    "t": datetime.now(UTC).replace(tzinfo=None),
+                    "u": user["id"],
+                    "tn": tenant["id"],
+                    "sj": str(uuid.uuid4()),
+                    "h": f"{challenge_id.replace('-', '')}{'0' * 8}"[:64],
+                    "ref": pending_ref,
+                    "exp": datetime.now(UTC).replace(tzinfo=None) + timedelta(minutes=5),
+                },
+            )
+
+    result = rotate_mfa_secrets(batch_size=10)
+    assert result["users_rotated"] == 0            # 本用例只造挑战行，用户侧无信封
+    assert result["challenges_rotated"] == 1       # 只有可解密的 pending 挑战被轮换
+    assert result["challenges_remaining"] == 1     # 坏信封挑战留在 remaining，不抛异常
