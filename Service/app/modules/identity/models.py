@@ -493,6 +493,7 @@ class ResourceGrant(Base, TenantIDMixin, IDMixin):
         ),
         Index("ix_resource_grants_subject", "tenant_id", "subject_type", "subject_id"),
         Index("ix_resource_grants_resource", "tenant_id", "resource_type", "resource_id"),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_resource_grants_tenant"),
     )
 
 
@@ -532,4 +533,5 @@ class JobRun(Base, TenantIDMixin, IDMixin):
             name="chk_job_runs_initiator",
         ),
         Index("ix_job_runs_tenant_status_retry", "tenant_id", "status", "next_retry_at"),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_job_runs_tenant"),
     )

@@ -66,6 +66,8 @@ TENANT_TABLES = (
     "roles",
     "role_permissions",
     "member_roles",
+    "resource_grants",
+    "job_runs",
 )
 
 

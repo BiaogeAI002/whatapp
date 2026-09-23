@@ -44,6 +44,7 @@ def upgrade() -> None:
     sa.Column('version', mysql.INTEGER(unsigned=True), nullable=False),
     sa.CheckConstraint("initiator_type in ('member','api_key','system')", name='chk_job_runs_initiator'),
     sa.CheckConstraint("status in ('pending','running','retrying','succeeded','failed','cancelled')", name='chk_job_runs_status'),
+    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], name='fk_job_runs_tenant'),
     sa.PrimaryKeyConstraint('tenant_id', 'id')
     )
     op.create_index('ix_job_runs_tenant_status_retry', 'job_runs', ['tenant_id', 'status', 'next_retry_at'], unique=False)
@@ -60,6 +61,7 @@ def upgrade() -> None:
     sa.Column('updated_at', mysql.DATETIME(fsp=6), nullable=False),
     sa.Column('version', mysql.INTEGER(unsigned=True), nullable=False),
     sa.CheckConstraint("subject_type in ('member','organization')", name='chk_resource_grants_subject'),
+    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], name='fk_resource_grants_tenant'),
     sa.PrimaryKeyConstraint('tenant_id', 'id')
     )
     op.create_index('ix_resource_grants_resource', 'resource_grants', ['tenant_id', 'resource_type', 'resource_id'], unique=False)
