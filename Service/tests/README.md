@@ -8,7 +8,7 @@
 
 | 文件 | 功能 |
 | --- | --- |
-| `conftest.py` | 共享夹具：`_url` 强制 `*_test` schema、`db_engine`/`migrated`/`clean_tables`、`make_tenant`/`make_user` 合成工厂、`mfa_test_settings`/`mfa_keyring`、`client` 应用测试客户端、`fresh_tables` 自管表基类 |
+| `conftest.py` | 共享夹具：`_url` 强制 `*_test` schema、`db_engine`/`migrated`/`clean_tables`、`make_tenant`/`make_user`/`make_organization`/`make_membership` 合成工厂、`mfa_test_settings`/`mfa_keyring`、`client` 应用测试客户端、`fresh_tables` 自管表基类 |
 | `unit/` | 无数据库测试层（core / contracts / identity / migrations 四组），详见 `unit/README.md` |
 | `integration/` | 真实 MySQL 与 HTTP 闭环（contracts / identity 两组），详见 `integration/README.md` |
 

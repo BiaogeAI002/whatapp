@@ -39,7 +39,7 @@
 | F02.01 | P POST tenants -> GET tenant -> POST domain -> verify Job；M GET domains | tenants/subscription/invitation 同事务；domain verified 后可用于发布 | 重复 code/host 冲突无部分开通；未验证域发布拒绝；创建 Job 与领域 ID 区分，P 元数据任务 G 表 | AC02.01；闭合 |
 | F02.02 | M 创建组织 -> 邀请成员 -> 用户接受邀请 -> GET members | organizations/memberships/member_invitations；invited -> active，role_ids 在消费事务内验证 | 自己作为后代父节点拒绝；跨租户 org/role 拒绝；已有全局 user 要求本人认证，不允许邀请覆盖密码 | AC02.02；闭合，组织业务 DEC03 |
 | F02.03 | M 禁用代理/成员或 P 更新租户期限 -> 后续命令与 worker 检查 | SM02 disabled/expired 使当前权限无效；资源只归档/停用不删历史 | 队列早已接受仍在派发前拒绝；已外发不可撤回；有权 restricted 管理员仍能查账/解除企业接入 | AC02.03；闭合 |
-| F03.01 | M GET roles/permissions/menus -> PATCH roles If-Match -> GET me | role_permissions/member_roles 更新并增加 authz_version，导航与服务器动作交集一致 | UI 隐藏后直接请求也拒绝；并发旧版本 409；不授予自己没有管理权的权限 | AC03.01；闭合 |
+| F03.01 | M GET roles/permissions/menus -> PATCH roles If-Match -> GET me | role_permissions/member_roles 更新（或角色停用=收回有效授权）并增加 authz_version，导航与服务器动作交集一致 | UI 隐藏后直接请求也拒绝；并发旧版本 409；不授予自己没有管理权的权限 | AC03.01；闭合 |
 | F03.02 | 为组织授权资源，成员角色与套餐分别计算 | resource_grants+entitlements+membership 状态产生允许/拒绝 | 角色允许但套餐禁用拒绝；父代理无明确 message.read 不能看子代理正文；统计/导出同范围 | AC03.02；闭合 |
 | F03.03 | P 申请范围 -> M GET 待办/approve -> P 换 S -> S 只读 -> revoke | support_access_requests/grants/sessions；实际平台身份保留审计，S 绑定 tenant | 申请者自批拒绝；S 写消息拒绝；grant/P 会话任一撤销即失效；S 无用户密码/管理员身份 | AC03.03；闭合 |
 | F04.01 | M GET dashboard 同 from/to/timezone -> 钻取对应资源 | 按统一授权和定义聚合；recent_conversations 与指标来自同范围 | A 看不到 B；数据源部分错误回 partial/errors，不将故障补成零；零分母 null | AC04.01；闭合 |

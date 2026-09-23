@@ -116,7 +116,7 @@
 
 **member_roles**（T）：membership_id（复合 FK）、role_id（复合 FK）→ uq_tenant_member_role。
 
-**resource_grants**（T，可变）：subject_type CHAR(16) chk member/organization、subject_id !、resource_type VARCHAR(40) !、resource_id !、actions JSON !、expires_at DATETIME(6)?；无原生 FK（O9）；ix 生效范围。
+**resource_grants**（T，可变）：subject_type CHAR(16) chk member/organization、subject_id !、resource_type VARCHAR(40) !、resource_id !、actions JSON !、expires_at DATETIME(6)?；无原生 FK（O9）；实际落库两索引 ix (tenant_id,subject_type,subject_id)、ix (tenant_id,resource_type,resource_id)——按主体/资源查行后由应用侧校验 expires。
 
 **support_access_grants**（T，可变）：support_user_id FK、approved_by FK、reason VARCHAR(500) !、allowed_actions JSON !、resource_scope JSON !、expires_at !、revoked_at ?；申请者不可代批准；只读范围到资源。
 
@@ -144,7 +144,7 @@
 
 **notification_logs**（T，只增）：kind CHAR(5) chk email/sms、destination_masked VARCHAR(255) !、status CHAR(12) chk SM12.job 枚举、provider_id VARCHAR(255)?；不存验证码/正文秘密。
 
-**job_runs**（T，事件）：kind VARCHAR(80) !、resource_type VARCHAR(40) !、resource_id !、initiator_type CHAR(12) chk member/api_key/system、initiator_id !、expected_resource_version INT UNSIGNED !、result_resource_type VARCHAR(40)?、result_resource_id?、processed/succeeded/failed INT UNSIGNED !=0、status CHAR(12) chk（SM12.job）、attempt INT UNSIGNED !=0、lease_until DATETIME(6)?、lease_generation INT UNSIGNED !=0、next_retry_at?、error_code VARCHAR(80)?；system 必须是批准的服务身份；ix (tenant_id,status,next_retry_at)；租约 CAS §4 L5。
+**job_runs**（T，事件）：kind VARCHAR(80) !、resource_type VARCHAR(40) !、resource_id !、initiator_type CHAR(12) chk member/api_key/system、initiator_id !、expected_resource_version INT UNSIGNED !、result_resource_type VARCHAR(40)?、result_resource_id?、processed/succeeded/failed INT UNSIGNED !=0、status CHAR(12) chk（SM12.job）、attempt INT UNSIGNED !（无 DB 默认、无 server_default：语义=已尝试次数，由调用点显式赋值——pending 意图行=0、同步完成行=1，裸 SQL 插入必须显式给值；ORM default=1 仅客户端兜底）、lease_until DATETIME(6)?、lease_generation INT UNSIGNED !=0、next_retry_at?、error_code VARCHAR(80)?；system 必须是批准的服务身份；ix (tenant_id,status,next_retry_at)；租约 CAS §4 L5。
 
 **platform_job_runs**（G）：同构去 tenant，initiator_type chk platform_member/system。
 

@@ -1103,11 +1103,35 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "operationId": "Gettenants"
       },
       "post": {
         "summary": "创建租户",
-        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 初始化 namespace head/合法默认快照同事务。 ",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 初始化 namespace head/合法默认快照同事务（拟建——configuration_heads 属 T12 settings 域，本轮未实现；2026-09-23 红字标注，lock 无此描述，以本标注为准）。 ",
         "security": [
           {
             "P": []
@@ -1398,6 +1422,28 @@
               "format": "uuid"
             },
             "description": "租户 id"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "operationId": "Gettenants_tenant_id_domains"
@@ -1626,6 +1672,30 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "operationId": "Getorganizations"
       },
       "post": {
@@ -1654,6 +1724,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
           },
           "409": {
             "$ref": "#/components/responses/Err409"
@@ -1913,6 +1986,30 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "operationId": "Getmembers"
       }
     },
@@ -2281,6 +2378,30 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "operationId": "Getdomains"
       }
     },
@@ -2343,6 +2464,30 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "operationId": "Getroles"
       },
       "post": {
@@ -2625,6 +2770,30 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "operationId": "Getpermissions"
       }
     },
@@ -2687,6 +2856,30 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "operationId": "Getmenus"
       }
     },
@@ -4446,7 +4639,14 @@
                 "format": "uuid"
               },
               "url": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },
@@ -4467,7 +4667,14 @@
                     "format": "uuid"
                   },
                   "url": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },
@@ -4627,6 +4834,7 @@
           "admin_email"
         ],
         "additionalProperties": false,
+        "description": "创建租户。红字（2026-09-23 记账）：admin_email/plan_id 为契约必填边界字段，当前接受但不持久化——tenants 无对应列（DATA-MODEL-SPEC §3.1），初始管理员开通与套餐绑定语义无权威口径；处置三选一（响应明示未持久化 / 契约红字标注 / rev6 加列落库）待用户裁决，本描述即现行红字标注。",
         "properties": {
           "code": {
             "type": "string",
@@ -4665,7 +4873,7 @@
       "PatchTenantRequest": {
         "type": "object",
         "additionalProperties": false,
-        "description": "仅 name/timezone/expires_at/status/plan_id；If-Match",
+        "description": "仅 name/description/timezone/expires_at/status/plan_id；If-Match（2026-09-23 三处同步：§API02 措辞、§2 补充白名单与本描述并集一致——description 在列）",
         "properties": {
           "name": {
             "type": "string",

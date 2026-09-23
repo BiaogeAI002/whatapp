@@ -517,6 +517,8 @@ class JobRun(Base, TenantIDMixin, IDMixin):
     failed: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=0)
     # 同步完成的作业（如邀请发放）不走假 worker：未显式指定状态即落 succeeded 终态
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="succeeded")
+    # 已尝试次数：DB 列无 server_default（裸 SQL 插入必须显式赋值），调用点显式赋值
+    # ——pending 意图行=0、同步完成行=1；本 ORM default=1 只是客户端兜底（三方口径 2026-09-23 对齐）
     attempt: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=1)
     lease_until: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     lease_generation: Mapped[int] = mapped_column(
