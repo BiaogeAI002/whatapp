@@ -1,4 +1,4 @@
-"""Identity request and response DTOs for the tenant M-face API."""
+"""Identity request and response DTOs for the tenant M-face and platform P-face APIs."""
 
 from uuid import UUID
 

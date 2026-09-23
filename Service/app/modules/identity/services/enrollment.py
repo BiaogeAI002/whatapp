@@ -1,4 +1,4 @@
-"""First-time tenant MFA enrollment use cases."""
+"""First-time MFA enrollment use cases (tenant/platform audiences, never interchangeable)."""
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session

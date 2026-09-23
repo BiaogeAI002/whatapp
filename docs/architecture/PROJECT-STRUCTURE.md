@@ -40,7 +40,7 @@ Service/app/modules/<domain>/
 - `service.py` 只导出稳定公共接口，不承载新的业务实现。
 - 单一实现文件超过 300 行或包含三个以上独立用例时必须拆分；facade 不超过 120 行。
 
-当前 identity 分为 authentication、sessions、enrollment、rotation，公共异常/时钟/keyring 放在 common。
+当前 identity 分为 authentication、sessions、enrollment、rotation、throttle、platform_auth、platform_admin，公共异常/时钟/keyring 放在 common。
 
 ## 3. 后端测试结构
 

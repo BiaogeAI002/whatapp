@@ -2,9 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## 当前阶段：T01 工程骨架已落地（CI 全绿），业务功能未实现
+## 当前阶段：T01 骨架 + T02 身份层 P1/P2 已交付（CI 全绿），业务域 T03+ 未实施
 
-本目录是 WhatsApp 管理平台的规格与需求工作区，同时是已获批的产品仓库（`github.com/BiaogeAI002/whatapp`，DEC10 仓库部分）。追踪状态：`approval_status=partial`，`product_implementation_status=t01_skeleton_done`（业务功能仍未实现，无任何业务 API）。
+本目录是 WhatsApp 管理平台的规格与需求工作区，同时是已获批的产品仓库（`github.com/BiaogeAI002/whatapp`，DEC10 仓库部分）。追踪状态：`approval_status=partial`，`product_implementation_status=t02_identity_p1_p2_done`（T02-P1 tenant-M 身份与 T02-P2 平台 P 身份/登录节流已交付；业务域 API04+ 未实施，上游能力仍属 DEC04/DEC12 未核实项）。
 
 - 骨架交付（2026-09-16 验收，证据见 `docs/WORK-LOG.md`）：`Service/`（FastAPI 后端 + 全局契约层 + Alembic 迁移）、`vue/{admin,daili,moban/vuedemo}` 三端（Vue3 + NaiveUI 外壳）、`packages/{ui,features,api-client}` 共享包、`infra/compose.yml`（MySQL 8.4）、`Makefile`、`.github/workflows/ci.yml`。开发/验证命令见下方"工程命令"节。
 - 根 `README.md` / `README.en.md` 描述参考产品（`evolution/`：FastAPI 后端 + Vue3 管理端/代理端/H5 模板），**仅作事实证据**；其中部署命令（`pip install`、`pnpm dev` 等）与本仓库实际命令无关。上游提供商（WAHA / Evolution / Baileys）能力仍属 DEC04/DEC12 未核实项，不得当作已具备。
