@@ -1,9 +1,14 @@
 """Identity request and response DTOs for the tenant M-face and platform P-face APIs."""
 
+import re
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+# 机读 format:email 的运行时对齐：依赖树里没有 email-validator（不为 T02 引新包），
+# 用保守字面规则——单 @、无空白、域名带点；策略细则（IDN/引号本地段等）归 Task 7 记账
+_EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class StrictRequest(BaseModel):
@@ -257,21 +262,32 @@ class InvitationView(BaseModel):
 
 class CreateMemberInvitationRequest(StrictRequest):
     """发放邀请（OPENAPI-31 CreateMemberInvitationRequest）：
-    role_ids 在服务层插入前做同租户校验。"""
+    role_ids 在服务层插入前做同租户校验；email 运行时按 format:email 字面校验。"""
 
     email: str = Field(max_length=254, json_schema_extra={"format": "email"})
     login_name: str = Field(max_length=80)
     organization_id: UUID | None = None
     role_ids: list[UUID]
 
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) > 254 or not _EMAIL_PATTERN.match(cleaned):
+            raise ValueError("email 格式不正确")
+        return cleaned
+
 
 class AcceptInvitationRequest(StrictRequest):
-    """接受邀请（OPENAPI-31 AcceptInvitationRequest）：新身份须携 new_password 设密；
-    已存在 user 携 new_password 一律 422——邀请不能覆盖全局密码。"""
+    """新身份须携 new_password 设密（缺失422 VALIDATION_FAILED）；
+    已存在 user 必须携 current_password 完成本人归属证明（缺失/错误401
+    INVALID_CREDENTIALS），携 new_password 一律422拒改密——邀请绝不覆盖全局密码；
+    原子消费并绑定仍有效角色，重放409、过期410 TOKEN_EXPIRED、未知令牌404。"""
 
     invitation_token: str = Field(max_length=256)
     login_name: str | None = Field(default=None, max_length=80)
     new_password: str | None = Field(default=None, max_length=128)
+    current_password: str | None = Field(default=None, max_length=128)
 
 
 class InvitationIssueEnvelope(BaseModel):

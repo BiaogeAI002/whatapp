@@ -111,6 +111,15 @@ def _require_idempotency_key(request: Request) -> None:
         )
 
 
+def _require_invite_permission(actor_view: dict[str, object]) -> None:
+    # 邀请发放与详情读取的统一权限门（members.invite）：restricted 会话在读侧
+    # 被 RESTRICTED_ALLOWED_PERMISSIONS 交集裁剪后同样落 403，堵住挂起租户旁路；
+    # 权限判定先于 Origin/CSRF/幂等键与查找，无权者拿不到门后任何语义
+    permissions = cast(list[str], actor_view.get("permissions", []))
+    if "members.invite" not in set(permissions):
+        raise service.ServiceError(FORBIDDEN, "权限不足", status_code=403)
+
+
 def _envelope(data: object) -> dict[str, object]:
     return SingleEnvelope(data=data, trace_id=_trace()).model_dump()
 
@@ -488,8 +497,9 @@ def patch_member(
 def post_member_invitation(
     body: sch.CreateMemberInvitationRequest, request: Request, response: Response
 ):
-    # 发放：M 会话 + Origin/CSRF 同源守卫，幂等键只验存在与格式（重放语义留 T05）
+    # 发放：与详情同收 members.invite 权限门，再 Origin/CSRF，幂等键只验存在与格式
     actor_view, session_id = _actor(request)
+    _require_invite_permission(actor_view)
     check_csrf(request, session_id)
     _require_idempotency_key(request)
     member_view = cast(dict[str, object], actor_view["member"])
@@ -523,9 +533,7 @@ def get_member_invitation(invitation_id: UUID, request: Request):
     # 被邀请人联系方式只对持有 members.invite 的成员可见（契约补口条款）；
     # 权限判定先于查找：无权者连 404/200 的存在性差异都拿不到
     actor_view, session_id = _actor(request)
-    permissions = cast(list[str], actor_view.get("permissions", []))
-    if "members.invite" not in set(permissions):
-        raise service.ServiceError(FORBIDDEN, "权限不足", status_code=403)
+    _require_invite_permission(actor_view)
     data = invitation_svc.get_invitation(_tenant_id(session_id), str(invitation_id))
     return _envelope(data)
 
@@ -548,6 +556,7 @@ def accept_invitation(body: sch.AcceptInvitationRequest, request: Request, respo
         body.invitation_token,
         login_name=body.login_name,
         password=body.new_password,
+        current_password=body.current_password,
     )
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)

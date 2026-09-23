@@ -1919,7 +1919,7 @@
     "/members/invitations": {
       "post": {
         "summary": "邀请成员",
-        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 202 Job；角色均验证同租户；接受事务内才授予仍有效角色。 ",
+        "description": "身份：M。 需 members.invite 权限（与邀请详情读取同门，restricted 会话裁剪后 403）。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 202 Job；角色均验证同租户；接受事务内才授予仍有效角色。 ",
         "security": [
           {
             "M": []
@@ -2151,7 +2151,7 @@
     "/invitations/accept": {
       "post": {
         "summary": "接受邀请",
-        "description": "身份：O。 新身份可设密码（不设密 422）；已存在 user 携 new_password 一律 422——邀请不覆盖全局密码；原子消费并绑定仍有效角色；重放 409、过期 410 TOKEN_EXPIRED、未知令牌 404。 ",
+        "description": "身份：O。 新身份须携 new_password 设密（缺失 422）；已存在 user 必须携 current_password 归属证明（缺失/错误 401 INVALID_CREDENTIALS），携 new_password 一律 422——邀请不覆盖全局密码；原子消费并绑定仍有效角色；重放 409、过期 410 TOKEN_EXPIRED、未知令牌 404。 ",
         "security": [
           {
             "O": []
@@ -4815,7 +4815,7 @@
           "invitation_token"
         ],
         "additionalProperties": false,
-        "description": "新身份可设密码；已存在 user 必须额外完成本人认证",
+        "description": "新身份须携 new_password 设密（缺失 422 VALIDATION_FAILED）；已存在 user 必须携 current_password 完成本人归属证明（缺失/错误 401 INVALID_CREDENTIALS），携 new_password 一律 422 拒改密——邀请绝不覆盖全局密码；原子消费并绑定仍有效角色，重放 409、过期 410 TOKEN_EXPIRED、未知令牌 404",
         "properties": {
           "invitation_token": {
             "type": "string",
@@ -4828,6 +4828,11 @@
           "new_password": {
             "type": "string",
             "maxLength": 128
+          },
+          "current_password": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "已存在 user 的本人归属证明：与全局密码哈希比对，只校验绝不改写"
           }
         }
       },

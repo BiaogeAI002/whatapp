@@ -1,12 +1,14 @@
 """成员邀请（F02 API02）：202 Job 发放、一次性令牌、L3 原子 accept 与契约补口详情读取。
 
 钉住契约要点：Idempotency-Key 存在 + 16-128 ASCII（同键重放返回原资源的完整语义
-留 T05 幂等基建，本轮不自造存储）；202 Job 形状且 resource.url/status_url 指向
+留 T05 幂等基建，本轮不自造存储）；发放与详情同收 members.invite 权限门
+（零权限/restricted 会话403）；202 Job 形状且 resource.url/status_url 指向
 真实可读路由；job_runs 同事务落 succeeded 行；令牌明文只在 202 响应出现一次、
 库存 sha256（O4）；accept 新身份建号并沿 SM02 invited→active 唯一合法边转正
-（version/authz_version 各 +1）；重放 409 与过期 410 TOKEN_EXPIRED 分开报；
-跨租户角色 422；已存在 user 携 new_password 拒改密 422 且哈希不变；邀请详情
-只回 email_masked 脱敏视图并按 members.invite 权限收口；作业读取按租户隔离。
+（version/authz_version 各 +1）；已存在 user 必须携 current_password 归属证明
+（缺失/错误401 INVALID_CREDENTIALS，携 new_password 仍422 且绝不写入）；
+重放 409 与过期 410 TOKEN_EXPIRED 分开报；跨租户角色 422；email 字面格式
+对齐机读 format:email；邀请详情只回 email_masked 脱敏视图；作业读取按租户隔离。
 """
 
 import uuid
@@ -158,12 +160,16 @@ def _seed_operator(
     mfa_keyring,
     *,
     login_name: str = "inviter",
-    codes: tuple[str, ...] = (),
+    codes: tuple[str, ...] = ("members.invite",),
     mfa_secret: str | None = None,
+    tenant_status: str = "active",
 ):
-    """租户 + active 成员 + 登录：codes 为空走密码直登；带管理码必须 mfa_secret
-    走 MFA 登录（持管理权限成员登录强制 MFA，P1 规则）。返回 (tenant, csrf)。"""
-    tenant = make_tenant()
+    """租户 + active 成员 + 登录：默认持 members.invite（发放与详情同门），
+    带管理码自动配 MFA 直登（P1 管理员强制 MFA）；codes=() 得零权限直登成员；
+    tenant_status=suspended 得 restricted 会话（权限交集被裁剪）。返回 (tenant, csrf)。"""
+    if codes and mfa_secret is None:
+        mfa_secret = pyotp.random_base32()
+    tenant = make_tenant(status=tenant_status)
     user_id = str(uuid.uuid4())
     mfa_ref = (
         mfa_keyring.encrypt(mfa_secret, context=f"user-mfa:{user_id}")
@@ -410,29 +416,24 @@ def test_idempotency_key_guard_rejects_non_ascii_header_value():
 def test_create_invitation_requires_session_and_csrf(
     client, db_engine, make_tenant, make_user, mfa_keyring
 ):
-    tenant, csrf = _seed_operator(
+    # 默认操作者持 members.invite：能穿过权限门，钉住其后的 Origin/CSRF 语义
+    _, csrf = _seed_operator(
         client, db_engine, make_tenant, make_user, mfa_keyring
     )
-    # 缺会话 401：清掉 Cookie 后连同幂等键一并缺失也先死在认证
-    client.cookies.clear()
-    anonymous = _invite(client, csrf)
-    assert anonymous.status_code == 401, anonymous.text
-    assert anonymous.json()["error"]["code"] == "AUTH_REQUIRED"
-
-    # 恢复会话后：缺 Origin / 错 CSRF 一律 403（幂等键此时不再被求值）
-    _login_password(client, tenant, "inviter")
     no_origin = client.post(
         "/api/v1/members/invitations",
         json={"email": "a@example.com", "login_name": "x1", "role_ids": []},
         headers={"Idempotency-Key": _IDEM_KEY},
     )
     assert no_origin.status_code == 403, no_origin.text
+    assert "Origin" in no_origin.json()["error"]["message"]
     bad_csrf = client.post(
         "/api/v1/members/invitations",
         json={"email": "a@example.com", "login_name": "x2", "role_ids": []},
         headers=_write_headers("not-the-csrf", **{"Idempotency-Key": _IDEM_KEY}),
     )
     assert bad_csrf.status_code == 403, bad_csrf.text
+    assert "CSRF" in bad_csrf.json()["error"]["message"]
 
     # O 面 accept 无会话可绑 CSRF，但与既有 O 写端点同源拒绝跨站 Origin
     no_origin_accept = client.post(
@@ -440,6 +441,72 @@ def test_create_invitation_requires_session_and_csrf(
         json={"invitation_token": "unused-token-0123456789abcdef"},
     )
     assert no_origin_accept.status_code == 403, no_origin_accept.text
+
+    # 缺会话 401：清掉 Cookie 后先死在认证（权限门/CSRF 之前）
+    client.cookies.clear()
+    anonymous = _invite(client, csrf)
+    assert anonymous.status_code == 401, anonymous.text
+    assert anonymous.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
+def test_create_invitation_gated_by_members_invite_permission(
+    client, db_engine, make_tenant, make_user, mfa_keyring
+):
+    # 零权限成员（直登非管理员）→ 发放 403：权限门在 Origin/CSRF/幂等键之前
+    _, plain_csrf = _seed_operator(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="bystander",
+        codes=(),
+    )
+    denied = _invite(client, plain_csrf)
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["error"]["code"] == "FORBIDDEN"
+    assert denied.json()["error"]["message"] == "权限不足"
+
+    # restricted 会话：持 members.invite 但租户 suspended——读侧交集裁剪后该码
+    # 不在 RESTRICTED_ALLOWED_PERMISSIONS，同门 403（挂起租户不得继续发放）
+    _, restricted_csrf = _seed_operator(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="limboadmin",
+        tenant_status="suspended",
+    )
+    restricted = _invite(client, restricted_csrf, login_name="blocked-by-restrict")
+    assert restricted.status_code == 403, restricted.text
+    assert restricted.json()["error"]["code"] == "FORBIDDEN"
+    assert restricted.json()["error"]["message"] == "权限不足"
+
+    # 持 members.invite 的正常管理员 →202（与 GET 详情同门对称）
+    client.cookies.clear()
+    _, admin_csrf = _seed_operator(
+        client, db_engine, make_tenant, make_user, mfa_keyring, login_name="inviter-pro"
+    )
+    allowed = _invite(client, admin_csrf, login_name="issued-by-perm")
+    assert allowed.status_code == 202, allowed.text
+
+
+def test_create_invitation_rejects_malformed_email(
+    client, db_engine, make_tenant, make_user, mfa_keyring
+):
+    # 机读 format:email 的运行时对齐（依赖无 email-validator，不引新依赖）：
+    # 保守字面校验——必须单 @、无空白、域名带点，违者请求参数 422
+    _, csrf = _seed_operator(
+        client, db_engine, make_tenant, make_user, mfa_keyring
+    )
+    for bad_email in ("not-an-email", "missing-at-sign", "a@b", "a b@example.com"):
+        rejected = _invite(client, csrf, email=bad_email, login_name="mailcheck")
+        assert rejected.status_code == 422, (bad_email, rejected.text)
+        assert rejected.json()["error"]["code"] == "VALIDATION_FAILED"
+    # 合法格式放行（边界内对照组）
+    ok = _invite(client, csrf, email="ok-mail@example.com", login_name="mailcheck")
+    assert ok.status_code == 202, ok.text
 
 
 def test_create_invitation_rejects_cross_tenant_role_and_org(
@@ -633,10 +700,10 @@ def test_accept_expired_invitation_returns_token_expired(
     assert consumed is None
 
 
-# ---- 接受：已存在 user 拒改密（契约明文） ----
+# ---- 接受：已存在 user 归属证明（current_password）+ 拒改密（契约明文） ----
 
 
-def test_accept_existing_user_rejects_password_change(
+def test_accept_existing_user_requires_current_password_proof(
     client, db_engine, make_tenant, make_user, mfa_keyring
 ):
     tenant, csrf = _seed_operator(
@@ -650,20 +717,50 @@ def test_accept_existing_user_rejects_password_change(
     token = created.json()["invitation_token"]
     invitation_id = created.json()["data"]["resource"]["id"]
 
-    # 已存在 user + new_password → 422：不能凭租户管理员发的邀请覆盖全局密码
+    def _unconsumed() -> bool:
+        return _invitation_row(db_engine, invitation_id)["consumed_at"] is None
+
+    # 1) 携 new_password →422：即便 current_password 正确也绝不写入新密码
     overwrite = client.post(
         "/api/v1/invitations/accept",
         json={
             "invitation_token": token,
             "login_name": "carolw",
             "new_password": "hijacked-by-invite-1",
+            "current_password": "carol-original-pass-1",
         },
         headers=_ORIGIN,
     )
     assert overwrite.status_code == 422, overwrite.text
     assert overwrite.json()["error"]["code"] == "VALIDATION_FAILED"
     assert overwrite.json()["error"]["message"] == "已存在用户不能通过邀请修改密码"
+    assert _unconsumed()
 
+    # 2) 缺失 current_password →401：无归属证明不绑定，令牌不误消费
+    missing = client.post(
+        "/api/v1/invitations/accept",
+        json={"invitation_token": token, "login_name": "carolw"},
+        headers=_ORIGIN,
+    )
+    assert missing.status_code == 401, missing.text
+    assert missing.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    assert _unconsumed()
+
+    # 3) 错误 current_password →401：同样不绑定、不消费
+    wrong = client.post(
+        "/api/v1/invitations/accept",
+        json={
+            "invitation_token": token,
+            "login_name": "carolw",
+            "current_password": "wrong-password-99",
+        },
+        headers=_ORIGIN,
+    )
+    assert wrong.status_code == 401, wrong.text
+    assert wrong.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    assert _unconsumed()
+
+    # 所有失败路径哈希逐字节未变（绝不触碰全局密码）
     with db_engine.connect() as connection:
         stored_hash = connection.execute(
             text("SELECT password_hash FROM users WHERE id=UNHEX(REPLACE(:id,'-',''))"),
@@ -671,19 +768,22 @@ def test_accept_existing_user_rejects_password_change(
         ).scalar_one()
     assert stored_hash == existing["password_hash"]
     assert sec.verify_password(stored_hash, "carol-original-pass-1")
-    # 422 在消费 UPDATE 之后、提交之前抛出：整个 accept 事务回滚，邀请仍可使用
-    assert _invitation_row(db_engine, invitation_id)["consumed_at"] is None
 
-    # 不带密码的接受只绑定成员关系：全局密码保持原样，login_name 回落邀请行取值
+    # 4) 正确 current_password →201 绑定；哈希逐字节不变；login_name 回落邀请行
     bound = client.post(
         "/api/v1/invitations/accept",
-        json={"invitation_token": token},
+        json={
+            "invitation_token": token,
+            "login_name": "carolw",
+            "current_password": "carol-original-pass-1",
+        },
         headers=_ORIGIN,
     )
     assert bound.status_code == 201, bound.text
     member = bound.json()["data"]
     assert member["status"] == "active"
     assert member["display_name"] == "carolw"
+    assert not _unconsumed()
     with db_engine.connect() as connection:
         user_id, login_name, password_hash = connection.execute(
             text(
@@ -754,8 +854,12 @@ def test_accept_existing_member_conflicts(
     tenant, csrf = _seed_operator(
         client, db_engine, make_tenant, make_user, mfa_keyring
     )
-    # 已有成员的 user 再接受邀请：预检 409，不产生第二条 membership
-    occupied_user = make_user(email_normalized="daisy@synth.cn")
+    # 已有成员的 user 再接受邀请：先过归属证明（current_password），预检 409，
+    # 不产生第二条 membership
+    occupied_user = make_user(
+        email_normalized="daisy@synth.cn",
+        password_hash=sec.hash_password("daisy-pass-1234"),
+    )
     _seed_member_row(
         db_engine,
         tenant["id"],
@@ -769,6 +873,7 @@ def test_accept_existing_member_conflicts(
         json={
             "invitation_token": created.json()["invitation_token"],
             "login_name": "daisy1",
+            "current_password": "daisy-pass-1234",
         },
         headers=_ORIGIN,
     )
@@ -907,14 +1012,25 @@ def test_invitation_detail_masks_email_and_gates_permission(
 def test_invitation_detail_forbidden_without_invite_permission(
     client, db_engine, make_tenant, make_user, mfa_keyring
 ):
-    _, csrf = _seed_operator(
-        client, db_engine, make_tenant, make_user, mfa_keyring, login_name="reader1"
+    # 发放与读取同门（members.invite）：管理员先发放拿到 id
+    _, admin_csrf = _seed_operator(
+        client, db_engine, make_tenant, make_user, mfa_keyring, login_name="creator1"
     )
-    # 先用无权限会话发放（POST 不受权限门限制），再用同一会话读详情 → 403
-    created = _invite(client, csrf, email="kate@example.com")
+    created = _invite(client, admin_csrf, email="kate@example.com")
     assert created.status_code == 202, created.text
     invitation_id = created.json()["data"]["resource"]["id"]
 
+    # 零权限成员读详情 →403（权限判定先于查找，租户归属轮不到判定）
+    client.cookies.clear()
+    _seed_operator(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="reader1",
+        codes=(),
+    )
     denied = client.get(f"/api/v1/members/invitations/{invitation_id}")
     assert denied.status_code == 403, denied.text
     assert denied.json()["error"]["code"] == "FORBIDDEN"

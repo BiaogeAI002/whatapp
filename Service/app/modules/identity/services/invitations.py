@@ -52,6 +52,10 @@ _ALREADY_MEMBER_MSG = "该用户已是本租户成员"
 _LOGIN_TAKEN_MSG = "登录名已被占用"
 _LOGIN_EMPTY_MSG = "登录名不能为空"
 _INTEGRITY_FALLBACK_MSG = "邀请数据冲突，请刷新后重试"
+# 已存在 user 的归属证明失败（契约"须额外完成本人认证"）：缺密与密错分开文案，
+# 但同为401 INVALID_CREDENTIALS——文档已固化两种触发，不构成账号存在性泄露
+_OWNERSHIP_MISSING_MSG = "已存在用户须提供本人当前密码（current_password）"
+_OWNERSHIP_MISMATCH_MSG = "当前密码不正确"
 
 
 def _conflict_from_integrity(exc: IntegrityError) -> ServiceError:
@@ -167,7 +171,11 @@ def create_invitation(
 
 
 def accept_invitation(
-    token: str, *, login_name: str | None, password: str | None
+    token: str,
+    *,
+    login_name: str | None,
+    password: str | None,
+    current_password: str | None = None,
 ) -> dict[str, Any]:
     """L3 原子消费 + 建号激活：一次 UPDATE 判定消费资格，重放无显式锁也安全；
     消费之后的任何校验失败都会随会话关闭整体回滚，邀请保持可用。"""
@@ -210,9 +218,24 @@ def accept_invitation(
             )
             session.add(user)
             session.flush()
-        elif password is not None:
-            # 已存在 user 携密一律拒绝：邀请不能覆盖全局密码（契约明文）
-            raise ServiceError(VALIDATION_FAILED, _EXISTING_PASSWORD_MSG, status_code=422)
+        else:
+            # 已存在 user 携密一律拒绝且绝不写入：邀请是管理员单方发起，
+            # 不能凭它覆盖全局密码（契约明文）——先于归属证明判定，带密即422
+            if password is not None:
+                raise ServiceError(
+                    VALIDATION_FAILED, _EXISTING_PASSWORD_MSG, status_code=422
+                )
+            # 本人归属证明（契约"已存在 user 必须额外完成本人认证"）：
+            # 必须携带 current_password 且与全局密码哈希匹配，否则拒绝绑定；
+            # 此处任何失败都随会话回滚，令牌不被误消费
+            if not current_password:
+                raise ServiceError(
+                    sec.INVALID_CREDENTIALS, _OWNERSHIP_MISSING_MSG, status_code=401
+                )
+            if not sec.verify_password(user.password_hash, current_password):
+                raise ServiceError(
+                    sec.INVALID_CREDENTIALS, _OWNERSHIP_MISMATCH_MSG, status_code=401
+                )
 
         chosen_login = (login_name or "").strip() or invitation.login_name
         _assert_login_available(session, tenant_id, user.id, chosen_login)

@@ -3,8 +3,20 @@
     "schemas": {
       "AcceptInvitationRequest": {
         "additionalProperties": false,
-        "description": "接受邀请（OPENAPI-31 AcceptInvitationRequest）：新身份须携 new_password 设密；\n已存在 user 携 new_password 一律 422——邀请不能覆盖全局密码。",
+        "description": "新身份须携 new_password 设密（缺失422 VALIDATION_FAILED）；\n已存在 user 必须携 current_password 完成本人归属证明（缺失/错误401\nINVALID_CREDENTIALS），携 new_password 一律422拒改密——邀请绝不覆盖全局密码；\n原子消费并绑定仍有效角色，重放409、过期410 TOKEN_EXPIRED、未知令牌404。",
         "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
           "invitation_token": {
             "maxLength": 256,
             "title": "Invitation Token",
@@ -107,7 +119,7 @@
       },
       "CreateMemberInvitationRequest": {
         "additionalProperties": false,
-        "description": "发放邀请（OPENAPI-31 CreateMemberInvitationRequest）：\nrole_ids 在服务层插入前做同租户校验。",
+        "description": "发放邀请（OPENAPI-31 CreateMemberInvitationRequest）：\nrole_ids 在服务层插入前做同租户校验；email 运行时按 format:email 字面校验。",
         "properties": {
           "email": {
             "format": "email",
