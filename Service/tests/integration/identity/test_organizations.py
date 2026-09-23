@@ -6,9 +6,11 @@
 
 import uuid
 
+import pyotp
 import pytest
 from sqlalchemy import text
 
+from app.modules.identity import security as sec
 from app.modules.identity.services import organizations as org_svc
 from app.modules.identity.services.common import ServiceError
 
@@ -19,12 +21,35 @@ def _error(excinfo) -> ServiceError:
     return err
 
 
-def _seed_login(client, db_engine, make_tenant, make_user, *, login_name="orgmgr"):
-    """种一个无管理权限的 active 成员并完成 M 登录（无 MFA 直接换会话），返回租户与 CSRF。"""
+def _seed_login(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    mfa_keyring,
+    *,
+    login_name="orgmgr",
+    codes: tuple[str, ...] = ("organizations.read", "organizations.create", "organizations.update"),
+):
+    """种 active 成员 + 角色权限码并完成 M 登录：默认持 organizations.read/create/update
+    （权限门补齐后路由用例过门所需）；持管理码自动配 MFA 直登（P1 管理员强制 MFA），
+    codes=() 得零权限直登成员。返回 (租户, CSRF)。"""
     from app.modules.identity.security import hash_password
 
+    needs_mfa = bool(set(codes) & sec.ADMIN_PERMISSIONS)
     tenant = make_tenant()
-    user = make_user(password_hash=hash_password("correct-password-123"))
+    user_id = str(uuid.uuid4())
+    mfa_secret = pyotp.random_base32() if needs_mfa else None
+    mfa_ref = (
+        mfa_keyring.encrypt(mfa_secret, context=f"user-mfa:{user_id}")
+        if mfa_secret
+        else None
+    )
+    user = make_user(
+        id=user_id,
+        password_hash=hash_password("correct-password-123"),
+        mfa_secret_ref=mfa_ref,
+    )
     member_id = str(uuid.uuid4())
     now = user["created_at"]
     with db_engine.begin() as connection:
@@ -43,16 +68,80 @@ def _seed_login(client, db_engine, make_tenant, make_user, *, login_name="orgmgr
                 "now": now,
             },
         )
-    login = client.post(
-        "/api/v1/auth/login",
-        json={
-            "tenant_code": tenant["code"],
-            "username": login_name,
-            "password": "correct-password-123",
-        },
-        headers={"Origin": "http://testserver"},
-    )
-    assert login.status_code == 200, login.text
+        if codes:
+            role_id = str(uuid.uuid4())
+            connection.execute(
+                text(
+                    "INSERT INTO roles (tenant_id,id,created_at,updated_at,version,name,enabled)"
+                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:r,'-','')),:now,:now,1,"
+                    " :name,1)"
+                ),
+                {"t": tenant["id"], "r": role_id, "now": now, "name": f"role-{login_name}"},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO role_permissions"
+                    " (tenant_id,id,created_at,updated_at,version,role_id,permission_code)"
+                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
+                    " UNHEX(REPLACE(:r,'-','')),:code)"
+                ),
+                [
+                    {
+                        "t": tenant["id"],
+                        "id": str(uuid.uuid4()),
+                        "now": now,
+                        "r": role_id,
+                        "code": code,
+                    }
+                    for code in codes
+                ],
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO member_roles (tenant_id,id,created_at,updated_at,version,"
+                    " membership_id,role_id)"
+                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:i,'-','')),:now,:now,1,"
+                    " UNHEX(REPLACE(:m,'-','')),UNHEX(REPLACE(:r,'-','')))"
+                ),
+                {
+                    "t": tenant["id"],
+                    "i": str(uuid.uuid4()),
+                    "now": now,
+                    "m": member_id,
+                    "r": role_id,
+                },
+            )
+    if mfa_secret:
+        challenge = client.post(
+            "/api/v1/auth/login",
+            json={
+                "tenant_code": tenant["code"],
+                "username": login_name,
+                "password": "correct-password-123",
+            },
+            headers={"Origin": "http://testserver"},
+        )
+        assert challenge.status_code == 202, challenge.text
+        verified = client.post(
+            "/api/v1/auth/mfa/verify",
+            json={
+                "challenge_id": challenge.json()["data"]["challenge_id"],
+                "code": pyotp.TOTP(mfa_secret).now(),
+            },
+            headers={"Origin": "http://testserver"},
+        )
+        assert verified.status_code == 200, verified.text
+    else:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={
+                "tenant_code": tenant["code"],
+                "username": login_name,
+                "password": "correct-password-123",
+            },
+            headers={"Origin": "http://testserver"},
+        )
+        assert login.status_code == 200, login.text
     csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
     return tenant, csrf
 
@@ -337,10 +426,10 @@ def test_update_rename_into_sibling_conflict(make_tenant, make_organization):
 
 
 def test_move_child_between_parents_persists(
-    client, db_engine, make_tenant, make_user, make_organization
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_organization
 ):
     """成功移动路径：子组织从父 A 移到父 B——parent_id 落新值、version+1，断言精确值。"""
-    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     root = make_organization(tenant_id=tenant["id"], name="根", parent_id=None)
     parent_a = make_organization(tenant_id=tenant["id"], name="一部", parent_id=root["id"])
     parent_b = make_organization(tenant_id=tenant["id"], name="二部", parent_id=root["id"])
@@ -584,8 +673,10 @@ def test_routes_require_m_session(client):
     assert disable_resp.json()["error"]["code"] == "AUTH_REQUIRED"
 
 
-def test_write_requires_origin_and_csrf(client, db_engine, make_tenant, make_user):
-    _seed_login(client, db_engine, make_tenant, make_user)
+def test_write_requires_origin_and_csrf(
+    client, db_engine, make_tenant, make_user, mfa_keyring
+):
+    _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
 
     no_origin = client.post("/api/v1/organizations", json={"name": "总部", "kind": "department"})
     assert no_origin.status_code == 403
@@ -612,9 +703,9 @@ def test_write_requires_origin_and_csrf(client, db_engine, make_tenant, make_use
 
 
 def test_create_and_list_flow_scoped_to_tenant(
-    client, db_engine, make_tenant, make_user, make_organization
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_organization
 ):
-    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     other_tenant = make_tenant()
     make_organization(tenant_id=other_tenant["id"], name="别家租户", parent_id=None)
 
@@ -667,9 +758,9 @@ def test_create_and_list_flow_scoped_to_tenant(
 
 
 def test_patch_cas_preconditions_and_cycle(
-    client, db_engine, make_tenant, make_user, make_organization
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_organization
 ):
-    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     root = make_organization(tenant_id=tenant["id"], name="根", parent_id=None)
     child = make_organization(tenant_id=tenant["id"], name="子", parent_id=root["id"])
 
@@ -736,9 +827,9 @@ def test_patch_cas_preconditions_and_cycle(
 
 
 def test_disable_conflicts_and_success(
-    client, db_engine, make_tenant, make_user, make_organization, make_membership
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_organization, make_membership
 ):
-    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     root = make_organization(tenant_id=tenant["id"], name="根", parent_id=None)
     child = make_organization(tenant_id=tenant["id"], name="子", parent_id=root["id"])
     occupied = make_organization(tenant_id=tenant["id"], name="有人", parent_id=root["id"])
@@ -769,3 +860,73 @@ def test_disable_conflicts_and_success(
     )
     assert again.status_code == 200
     assert again.json()["data"]["version"] == 2
+
+
+# ---- 路由：权限门（organizations.read/create/update，HIGH-1 门补齐） ----
+
+
+def test_organizations_endpoints_gated_by_permission_codes(
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_organization
+):
+    # 零权限成员（直登）：读/建/改/停四端点都在权限门前 403
+    tenant, csrf = _seed_login(
+        client, db_engine, make_tenant, make_user, mfa_keyring, codes=()
+    )
+    org = make_organization(tenant_id=tenant["id"], name="目标组织", parent_id=None)
+    listed = client.get("/api/v1/organizations")
+    assert listed.status_code == 403, listed.text
+    assert listed.json()["error"] == {
+        "code": "FORBIDDEN",
+        "message": "权限不足",
+        "details": None,
+    }
+    created = client.post(
+        "/api/v1/organizations",
+        json={"name": "偷建", "kind": "department"},
+        headers=_write_headers(csrf),
+    )
+    assert created.status_code == 403, created.text
+    assert created.json()["error"]["message"] == "权限不足"
+    patched = client.patch(
+        f"/api/v1/organizations/{org['id']}",
+        json={"name": "偷改"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert patched.status_code == 403, patched.text
+    assert patched.json()["error"]["message"] == "权限不足"
+    disabled = client.post(
+        f"/api/v1/organizations/{org['id']}/disable", headers=_write_headers(csrf)
+    )
+    assert disabled.status_code == 403, disabled.text
+    assert disabled.json()["error"]["message"] == "权限不足"
+
+    # 只持 organizations.read（非管理码直登）：读 200，三个写端点仍 403
+    read_tenant, read_csrf = _seed_login(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="orgreader",
+        codes=("organizations.read",),
+    )
+    make_organization(tenant_id=read_tenant["id"], name="可读组织", parent_id=None)
+    allowed_read = client.get("/api/v1/organizations")
+    assert allowed_read.status_code == 200, allowed_read.text
+    assert len(allowed_read.json()["data"]) >= 1
+    denied_create = client.post(
+        "/api/v1/organizations",
+        json={"name": "仍偷建", "kind": "department"},
+        headers=_write_headers(read_csrf),
+    )
+    assert denied_create.status_code == 403, denied_create.text
+    denied_patch = client.patch(
+        f"/api/v1/organizations/{uuid.uuid4()}",
+        json={"name": "x"},
+        headers=_write_headers(read_csrf, **{"If-Match": '"1"'}),
+    )
+    assert denied_patch.status_code == 403, denied_patch.text
+    denied_disable = client.post(
+        f"/api/v1/organizations/{uuid.uuid4()}/disable", headers=_write_headers(read_csrf)
+    )
+    assert denied_disable.status_code == 403, denied_disable.text

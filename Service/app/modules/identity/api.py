@@ -338,8 +338,10 @@ def get_organizations(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    # 组织列表：本租户范围 + 游标分页（§1 禁止默认无限范围），只读不校验 CSRF
-    _, session_id = _actor(request)
+    # 组织列表：organizations.read 权限门 + 本租户范围 + 游标分页（§1 禁止默认无限范围），
+    # 只读不校验 CSRF；restricted 会话交集裁剪后缺码同门 403
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "organizations.read")
     rows, next_cursor = orgs.list_organizations(
         _tenant_id(session_id), limit=limit, cursor=cursor
     )
@@ -360,8 +362,9 @@ def get_organizations(
 def post_organizations(
     body: sch.CreateOrganizationRequest, request: Request, response: Response
 ):
-    # 写请求：M 会话 + Origin/CSRF 与 /auth 写端点同源守卫（API02）
-    _, session_id = _actor(request)
+    # 写请求：organizations.create 权限门 + M 会话 + Origin/CSRF 与 /auth 写端点同源守卫（API02）
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "organizations.create")
     check_csrf(request, session_id)
     data = orgs.create_organization(
         _tenant_id(session_id),
@@ -390,7 +393,9 @@ def patch_organization(
     request: Request,
     response: Response,
 ):
-    _, session_id = _actor(request)
+    # organizations.update 权限门先于 CSRF/If-Match：无权者拿不到门后任何语义
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "organizations.update")
     check_csrf(request, session_id)
     expected_version = _if_match_version(request)
     # PATCH 白名单：只把显式出现的字段交给服务层，缺省字段不改写
@@ -420,8 +425,10 @@ def patch_organization(
     dependencies=[Depends(M_SESSION)],
 )
 def disable_organization(organization_id: UUID, request: Request, response: Response):
-    # 引用中的资源不删除、走停用；被子组织/成员挂靠由服务层 409 RESOURCE_IN_USE 拒绝
-    _, session_id = _actor(request)
+    # 引用中的资源不删除、走停用；被子组织/成员挂靠由服务层 409 RESOURCE_IN_USE 拒绝。
+    # 停用同属组织写面：organizations.update 权限门（读门盖不住写语义）
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "organizations.update")
     check_csrf(request, session_id)
     data = orgs.disable_organization(_tenant_id(session_id), str(organization_id))
     response.headers["ETag"] = f'"{data["version"]}"'
@@ -439,8 +446,10 @@ def get_members(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    # 成员列表：本租户范围 + 游标分页（§1 禁止默认无限范围），只读不校验 CSRF
-    _, session_id = _actor(request)
+    # 成员列表：members.read 权限门 + 本租户范围 + 游标分页（§1 禁止默认无限范围），
+    # 只读不校验 CSRF；restricted 会话交集裁剪后缺码同门 403
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "members.read")
     rows, next_cursor = member_svc.list_members(
         _tenant_id(session_id), limit=limit, cursor=cursor
     )
@@ -466,8 +475,10 @@ def patch_member(
     request: Request,
     response: Response,
 ):
-    # 成员修改：M 会话 + Origin/CSRF 与 /auth 写端点同源守卫；If-Match 缺 428、不符 409
-    _, session_id = _actor(request)
+    # 成员修改：members.update 权限门 + M 会话 + Origin/CSRF 与 /auth 写端点同源守卫；
+    # If-Match 缺 428、不符 409；role_ids 变更在服务层再过授权天花板
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "members.update")
     check_csrf(request, session_id)
     expected_version = _if_match_version(request)
     # PATCH 白名单：只把显式出现的字段交给服务层，缺省字段不改写
@@ -487,6 +498,9 @@ def patch_member(
         str(member_id),
         expected_version=expected_version,
         changes=changes,
+        # 授权天花板用会话读侧算好的有效权限集：role_ids 变更只能指向
+        # 权限码并集 ⊆ 本集合的目标角色（否则低权管理员可自我提权）
+        actor_permissions=_effective_permissions(actor_view),
     )
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)

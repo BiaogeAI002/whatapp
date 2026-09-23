@@ -8,9 +8,11 @@ str(exc) 携带 SQL 参数绝不进 message，P2 教训）；路由层覆盖 M �
 import uuid
 from datetime import UTC, datetime
 
+import pyotp
 import pytest
 from sqlalchemy import text
 
+from app.modules.identity import security as sec
 from app.modules.identity.services import members as mem_svc
 from app.modules.identity.services.common import ServiceError
 
@@ -27,12 +29,37 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def _seed_login(client, db_engine, make_tenant, make_user, *, login_name="opmgr"):
-    """种一个无管理权限的 active 成员并完成 M 登录（无 MFA 直接换会话），返回租户与操作者 token。"""
+def _seed_login(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    mfa_keyring,
+    *,
+    login_name="opmgr",
+    codes: tuple[str, ...] = ("members.read", "members.update"),
+    tenant_status: str = "active",
+):
+    """种 active 成员 + 角色权限码并完成 M 登录：默认持 members.read/members.update
+    （权限门补齐后路由用例过门所需）；持管理码自动配 MFA 直登（P1 管理员强制 MFA），
+    codes=() 得零权限直登成员；tenant_status=suspended 得 restricted 会话
+    （权限交集被裁剪）。返回 (租户, 会话 token)。"""
     from app.modules.identity.security import hash_password
 
-    tenant = make_tenant()
-    user = make_user(password_hash=hash_password("correct-password-123"))
+    needs_mfa = bool(set(codes) & sec.ADMIN_PERMISSIONS)
+    tenant = make_tenant(status=tenant_status)
+    user_id = str(uuid.uuid4())
+    mfa_secret = pyotp.random_base32() if needs_mfa else None
+    mfa_ref = (
+        mfa_keyring.encrypt(mfa_secret, context=f"user-mfa:{user_id}")
+        if mfa_secret
+        else None
+    )
+    user = make_user(
+        id=user_id,
+        password_hash=hash_password("correct-password-123"),
+        mfa_secret_ref=mfa_ref,
+    )
     member_id = str(uuid.uuid4())
     now = user["created_at"]
     with db_engine.begin() as connection:
@@ -51,16 +78,80 @@ def _seed_login(client, db_engine, make_tenant, make_user, *, login_name="opmgr"
                 "now": now,
             },
         )
-    login = client.post(
-        "/api/v1/auth/login",
-        json={
-            "tenant_code": tenant["code"],
-            "username": login_name,
-            "password": "correct-password-123",
-        },
-        headers={"Origin": "http://testserver"},
-    )
-    assert login.status_code == 200, login.text
+        if codes:
+            role_id = str(uuid.uuid4())
+            connection.execute(
+                text(
+                    "INSERT INTO roles (tenant_id,id,created_at,updated_at,version,name,enabled)"
+                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:r,'-','')),:now,:now,1,"
+                    " :name,1)"
+                ),
+                {"t": tenant["id"], "r": role_id, "now": now, "name": f"role-{login_name}"},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO role_permissions"
+                    " (tenant_id,id,created_at,updated_at,version,role_id,permission_code)"
+                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
+                    " UNHEX(REPLACE(:r,'-','')),:code)"
+                ),
+                [
+                    {
+                        "t": tenant["id"],
+                        "id": str(uuid.uuid4()),
+                        "now": now,
+                        "r": role_id,
+                        "code": code,
+                    }
+                    for code in codes
+                ],
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO member_roles (tenant_id,id,created_at,updated_at,version,"
+                    " membership_id,role_id)"
+                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:i,'-','')),:now,:now,1,"
+                    " UNHEX(REPLACE(:m,'-','')),UNHEX(REPLACE(:r,'-','')))"
+                ),
+                {
+                    "t": tenant["id"],
+                    "i": str(uuid.uuid4()),
+                    "now": now,
+                    "m": member_id,
+                    "r": role_id,
+                },
+            )
+    if mfa_secret:
+        challenge = client.post(
+            "/api/v1/auth/login",
+            json={
+                "tenant_code": tenant["code"],
+                "username": login_name,
+                "password": "correct-password-123",
+            },
+            headers={"Origin": "http://testserver"},
+        )
+        assert challenge.status_code == 202, challenge.text
+        verified = client.post(
+            "/api/v1/auth/mfa/verify",
+            json={
+                "challenge_id": challenge.json()["data"]["challenge_id"],
+                "code": pyotp.TOTP(mfa_secret).now(),
+            },
+            headers={"Origin": "http://testserver"},
+        )
+        assert verified.status_code == 200, verified.text
+    else:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={
+                "tenant_code": tenant["code"],
+                "username": login_name,
+                "password": "correct-password-123",
+            },
+            headers={"Origin": "http://testserver"},
+        )
+        assert login.status_code == 200, login.text
     operator_token = client.cookies.get("wa_session")
     assert operator_token
     return tenant, operator_token
@@ -119,7 +210,9 @@ def _bound_role_ids(db_engine, tenant_id: str, member_id: str) -> list[str]:
     return sorted(row[0] for row in rows)
 
 
-def _seed_role(db_engine, tenant_id: str, name: str) -> str:
+def _seed_role(
+    db_engine, tenant_id: str, name: str, codes: tuple[str, ...] = ()
+) -> str:
     role_id = str(uuid.uuid4())
     now = _now()
     with db_engine.begin() as conn:
@@ -130,6 +223,26 @@ def _seed_role(db_engine, tenant_id: str, name: str) -> str:
             ),
             {"t": tenant_id, "r": role_id, "now": now, "name": name},
         )
+        if codes:
+            # 授权天花板用例的目标角色带权限码；state-machine 用例默认无码角色
+            conn.execute(
+                text(
+                    "INSERT INTO role_permissions"
+                    " (tenant_id,id,created_at,updated_at,version,role_id,permission_code)"
+                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
+                    " UNHEX(REPLACE(:r,'-','')),:code)"
+                ),
+                [
+                    {
+                        "t": tenant_id,
+                        "id": str(uuid.uuid4()),
+                        "now": now,
+                        "r": role_id,
+                        "code": code,
+                    }
+                    for code in codes
+                ],
+            )
     return role_id
 
 
@@ -635,8 +748,10 @@ def test_routes_require_m_session(client):
     assert patch_resp.json()["error"]["code"] == "AUTH_REQUIRED"
 
 
-def test_patch_requires_origin_and_csrf(client, db_engine, make_tenant, make_user):
-    _, operator_token = _seed_login(client, db_engine, make_tenant, make_user)
+def test_patch_requires_origin_and_csrf(
+    client, db_engine, make_tenant, make_user, mfa_keyring
+):
+    _, operator_token = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     target = str(uuid.uuid4())
 
     no_origin = client.patch(f"/api/v1/members/{target}", json={"display_name": "x"})
@@ -663,9 +778,9 @@ def test_patch_requires_origin_and_csrf(client, db_engine, make_tenant, make_use
 
 
 def test_patch_if_match_preconditions_and_success(
-    client, db_engine, make_tenant, make_user, make_membership
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_membership
 ):
-    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     member = make_membership(tenant_id=tenant["id"], status="active", display_name="旧名")
     csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
 
@@ -711,9 +826,9 @@ def test_patch_if_match_preconditions_and_success(
 
 
 def test_patch_illegal_transition_route_409_state_conflict(
-    client, db_engine, make_tenant, make_user, make_membership
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_membership
 ):
-    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     invited = make_membership(tenant_id=tenant["id"], status="invited")
     csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
 
@@ -736,8 +851,10 @@ def test_patch_illegal_transition_route_409_state_conflict(
     assert activate.json()["error"]["message"] == "邀请成员须经 accept 激活"
 
 
-def test_patch_missing_member_route_404(client, db_engine, make_tenant, make_user):
-    _seed_login(client, db_engine, make_tenant, make_user)
+def test_patch_missing_member_route_404(
+    client, db_engine, make_tenant, make_user, mfa_keyring
+):
+    _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
 
     resp = client.patch(
@@ -750,9 +867,9 @@ def test_patch_missing_member_route_404(client, db_engine, make_tenant, make_use
 
 
 def test_patch_request_body_validation_422(
-    client, db_engine, make_tenant, make_user, make_membership
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_membership
 ):
-    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     member = make_membership(tenant_id=tenant["id"], status="active")
     csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
 
@@ -799,9 +916,9 @@ def test_patch_request_body_validation_422(
 
 
 def test_get_members_route_envelope_pagination_and_scope(
-    client, db_engine, make_tenant, make_user, make_membership
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_membership
 ):
-    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, _ = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     make_membership(tenant_id=tenant["id"], display_name="同事甲")
     make_membership(tenant_id=tenant["id"], display_name="同事乙")
     other = make_tenant()
@@ -847,7 +964,7 @@ def test_get_members_route_envelope_pagination_and_scope(
 
 
 def test_status_change_invalidates_old_session_display_name_does_not(
-    client, db_engine, make_tenant, make_user, make_membership
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_membership
 ):
     """同一目标成员先后两次 PATCH：
     ① 仅 display_name——旧会话 /auth/me 仍 200（不递增 authz_version 的钉子，
@@ -855,7 +972,7 @@ def test_status_change_invalidates_old_session_display_name_does_not(
     ② status 变更——旧会话下一次 /auth/me 必须 401（改权即掉线写侧）。"""
     from app.modules.identity.security import hash_password
 
-    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     victim_user = make_user(password_hash=hash_password("correct-password-123"))
     victim = make_membership(
         tenant_id=tenant["id"],
@@ -898,12 +1015,12 @@ def test_status_change_invalidates_old_session_display_name_does_not(
 
 
 def test_role_change_invalidates_old_session(
-    client, db_engine, make_tenant, make_user, make_membership
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_membership
 ):
     """role_ids 替换同样是改权：目标成员旧会话下一次 /auth/me 401。"""
     from app.modules.identity.security import hash_password
 
-    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user)
+    tenant, operator_token = _seed_login(client, db_engine, make_tenant, make_user, mfa_keyring)
     role_b = _seed_role(db_engine, tenant["id"], "新角色")
     victim_user = make_user(password_hash=hash_password("correct-password-123"))
     victim = make_membership(
@@ -929,3 +1046,174 @@ def test_role_change_invalidates_old_session(
 
     _switch_token(client, victim_token)
     assert client.get("/api/v1/auth/me").status_code == 401
+
+
+# ---- 路由/服务：权限门（members.read/update）与改权授权天花板（HIGH-1） ----
+
+
+def test_members_endpoints_gated_by_permission_codes(
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_membership
+):
+    # 零权限成员（直登）：读/改都在权限门前 403，目标行零写入
+    tenant, _ = _seed_login(
+        client, db_engine, make_tenant, make_user, mfa_keyring, codes=()
+    )
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+    member = make_membership(tenant_id=tenant["id"], display_name="原名")
+    listed = client.get("/api/v1/members")
+    assert listed.status_code == 403, listed.text
+    assert listed.json()["error"] == {
+        "code": "FORBIDDEN",
+        "message": "权限不足",
+        "details": None,
+    }
+    patched = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"display_name": "偷改"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert patched.status_code == 403, patched.text
+    assert patched.json()["error"]["message"] == "权限不足"
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("invited", 1, 1)
+
+    # 只持 members.read（非管理码直登）：读 200，写仍 403
+    read_tenant, _ = _seed_login(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="mreader",
+        codes=("members.read",),
+    )
+    make_membership(tenant_id=read_tenant["id"])
+    read_csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+    allowed_read = client.get("/api/v1/members")
+    assert allowed_read.status_code == 200, allowed_read.text
+    assert len(allowed_read.json()["data"]) >= 1
+    denied_write = client.patch(
+        f"/api/v1/members/{uuid.uuid4()}",
+        json={"display_name": "x"},
+        headers=_write_headers(read_csrf, **{"If-Match": '"1"'}),
+    )
+    assert denied_write.status_code == 403, denied_write.text
+    assert denied_write.json()["error"]["message"] == "权限不足"
+
+    # restricted 会话：持 members.read/update 但租户 suspended——交集裁剪后同门 403
+    _seed_login(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="limbomgr",
+        codes=("members.read", "members.update"),
+        tenant_status="suspended",
+    )
+    restricted = client.get("/api/v1/members")
+    assert restricted.status_code == 403, restricted.text
+    assert restricted.json()["error"]["message"] == "权限不足"
+
+
+def test_patch_role_ids_grant_ceiling_route(
+    client, db_engine, make_tenant, make_user, mfa_keyring, make_membership
+):
+    # 持 members.update 但缺目标角色权限码：role_ids 变更 403，member_roles 零写入
+    tenant, _ = _seed_login(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="updater",
+        codes=("members.update",),
+    )
+    admin_role = _seed_role(
+        db_engine, tenant["id"], "管理员角色", codes=("members.invite", "tenant.update")
+    )
+    member = make_membership(tenant_id=tenant["id"])
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+    denied = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"role_ids": [admin_role]},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert denied.status_code == 403, denied.text
+    err = denied.json()["error"]
+    assert err["code"] == "FORBIDDEN"
+    assert err["message"] == "不能授予自己没有的权限"
+    assert err["details"] == [
+        {"field": "permission_codes", "reason": "members.invite"},
+        {"field": "permission_codes", "reason": "tenant.update"},
+    ]
+    assert _bound_role_ids(db_engine, tenant["id"], member["id"]) == []
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("invited", 1, 1)
+
+    # 非授权字段不走天花板：display_name 在同权限门下照常 200
+    renamed = client.patch(
+        f"/api/v1/members/{member['id']}",
+        json={"display_name": "改名放行"},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert renamed.status_code == 200, renamed.text
+
+    # 全权操作者：持有目标角色全部权限码 → 200 且绑定落库
+    full_tenant, _ = _seed_login(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="fullmgr",
+        codes=("members.update", "members.invite", "tenant.update"),
+    )
+    grantable = _seed_role(
+        db_engine,
+        full_tenant["id"],
+        "可授角色",
+        codes=("members.invite", "tenant.update"),
+    )
+    target = make_membership(tenant_id=full_tenant["id"])
+    full_csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+    allowed = client.patch(
+        f"/api/v1/members/{target['id']}",
+        json={"role_ids": [grantable]},
+        headers=_write_headers(full_csrf, **{"If-Match": '"1"'}),
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["data"]["role_ids"] == [grantable]
+    assert _bound_role_ids(db_engine, full_tenant["id"], target["id"]) == [grantable]
+
+
+def test_patch_member_role_ids_ceiling_service(make_tenant, make_membership, db_engine):
+    # 服务层直调：未传权限集按零权限 fail-closed——带码角色 403、零写入
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"])
+    coded_role = _seed_role(
+        db_engine, tenant["id"], "带码角色", codes=("members.invite",)
+    )
+    with pytest.raises(ServiceError) as excinfo:
+        mem_svc.patch_member(
+            tenant["id"],
+            member["id"],
+            expected_version=1,
+            changes={"role_ids": [coded_role]},
+        )
+    err = _error(excinfo)
+    assert (err.code, err.status_code) == ("FORBIDDEN", 403)
+    assert err.message == "不能授予自己没有的权限"
+    assert err.details == [{"field": "permission_codes", "reason": "members.invite"}]
+    assert _bound_role_ids(db_engine, tenant["id"], member["id"]) == []
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("invited", 1, 1)
+
+    # 传入足额权限集（路由传会话有效权限集的直调等价）→ 绑定落库、authz 掉线递增
+    view = mem_svc.patch_member(
+        tenant["id"],
+        member["id"],
+        expected_version=1,
+        changes={"role_ids": [coded_role]},
+        actor_permissions={"members.invite"},
+    )
+    assert view["role_ids"] == [coded_role]
+    assert _bound_role_ids(db_engine, tenant["id"], member["id"]) == [coded_role]
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("invited", 2, 2)

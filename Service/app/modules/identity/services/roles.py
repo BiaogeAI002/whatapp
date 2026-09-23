@@ -462,7 +462,13 @@ def create_resource_grant(
     expires_at: datetime | None,
 ) -> dict[str, Any]:
     """创建资源授权：subject/resource 双侧同租户存在性校验后落库（O9）；
-    两侧校验都在 INSERT 前，越租户引用不会以任何形式持久化。"""
+    两侧校验都在 INSERT 前，越租户引用不会以任何形式持久化。
+
+    申报口径（MEDIUM-1，记账 15 关联）：resource_grants 无业务唯一键——同一
+    subject/resource/actions 重复 POST 会得到并列授权行（"叠加授权/续期"语义
+    契约未定义，新增唯一键属未批准的行为变更）。本轮不新造幂等基建：重试去重
+    归 T05 幂等表/前端防重提交；调用方以 201 响应的 Location/id 视为本次写入结果，
+    重复提交产生新行是当前如实行为，不以服务端"聪明去重"掩盖。"""
     with db.session() as session:
         subject_model = _SUBJECT_MODELS.get(subject_type)
         if subject_model is None:

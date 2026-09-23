@@ -1570,7 +1570,7 @@
     "/organizations": {
       "get": {
         "summary": "组织列表",
-        "description": "身份：M。 ",
+        "description": "身份：M。 需 organizations.read 权限（restricted 会话裁剪后 403）。 ",
         "security": [
           {
             "M": []
@@ -1630,7 +1630,7 @@
       },
       "post": {
         "summary": "创建组织",
-        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 变更父节点防环/同租户。 ",
+        "description": "身份：M。 需 organizations.create 权限（restricted 会话裁剪后 403）。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 变更父节点防环/同租户。 ",
         "security": [
           {
             "M": []
@@ -1698,7 +1698,7 @@
     "/organizations/{id}": {
       "patch": {
         "summary": "更新组织",
-        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match 必填。 ",
+        "description": "身份：M。 需 organizations.update 权限（restricted 会话裁剪后 403）。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match 必填。 ",
         "security": [
           {
             "M": []
@@ -1784,7 +1784,7 @@
     "/organizations/{id}/disable": {
       "post": {
         "summary": "停用组织",
-        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 被引用时停用而非删除。 ",
+        "description": "身份：M。 需 organizations.update 权限（restricted 会话裁剪后 403）。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 被引用时停用而非删除。 ",
         "security": [
           {
             "M": []
@@ -1857,7 +1857,7 @@
     "/members": {
       "get": {
         "summary": "成员列表",
-        "description": "身份：M。 ",
+        "description": "身份：M。 需 members.read 权限（restricted 会话裁剪后 403）。 ",
         "security": [
           {
             "M": []
@@ -2065,7 +2065,7 @@
     "/members/{id}": {
       "patch": {
         "summary": "更新成员",
-        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match 必填；contact_phone 加密存储，不得凭以手机号登录。 ",
+        "description": "身份：M。 需 members.update 权限（restricted 会话裁剪后 403）；role_ids 变更受授权天花板约束——目标角色权限码并集须为调用者可授予集，越权 403 FORBIDDEN。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 If-Match 必填；contact_phone 加密存储，不得凭以手机号登录。 ",
         "security": [
           {
             "M": []

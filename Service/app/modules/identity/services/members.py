@@ -20,7 +20,14 @@ from app.core.errors import (
     VERSION_CONFLICT,
 )
 from app.modules.identity import repository
-from app.modules.identity.models import MemberRole, Membership, Organization, Role
+from app.modules.identity.models import (
+    MemberRole,
+    Membership,
+    Organization,
+    Role,
+    RolePermission,
+)
+from app.modules.identity.services import roles as roles_svc
 from app.modules.identity.services.common import ServiceError, rowcount
 
 # SM02 成员状态机中 PATCH 可触发的出边：invited 只能被移除——转 active 的唯一合法
@@ -165,12 +172,15 @@ def patch_member(
     *,
     expected_version: int,
     changes: dict[str, Any],
+    actor_permissions: set[str] | None = None,
 ) -> dict[str, Any]:
     """修改成员：If-Match 版本 CAS + SM02 状态迁移 + 改权即掉线的单条 UPDATE。
 
     status/role_ids 任一实际变化 → 同一条 UPDATE 里 authz_version+1、version+1
     WHERE version=:expected（rowcount!=1 → 409 VERSION_CONFLICT）；
     仅 display_name/organization_id 变更不递增 authz_version。
+    role_ids 变更另过授权天花板（HIGH-1）：目标角色权限码并集 ⊆ 操作者当前权限集，
+    未传权限集按零权限 fail-closed——路由必传会话读侧有效权限集。
     """
     unknown = set(changes) - _CHANGE_KEYS
     if unknown:
@@ -224,6 +234,19 @@ def patch_member(
         if "role_ids" in changes:
             new_role_ids = sorted({str(role_id) for role_id in changes["role_ids"]})
             _validate_role_ids(session, tenant_id, new_role_ids)
+            # 授权天花板（HIGH-1 成员改权）：绑定角色的权限码并集必须落在操作者
+            # 当前权限集内——否则持 members.update 者可把任何人（含自己）提权到
+            # 自己没有的码；拒绝发生在任何写入前，member_roles 零落库
+            requested_codes = {
+                row[0]
+                for row in session.execute(
+                    select(RolePermission.permission_code).where(
+                        RolePermission.tenant_id == tenant_id,
+                        RolePermission.role_id.in_(new_role_ids),
+                    )
+                )
+            }
+            roles_svc.assert_grantable(actor_permissions or set(), requested_codes)
             roles_changed = new_role_ids != current_role_ids
 
         values: dict[str, Any] = {"version": expected_version + 1}
