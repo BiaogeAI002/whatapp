@@ -21,7 +21,18 @@ SESSION_COOKIE = "wa_session"
 M_SESSION = APIKeyCookie(name=SESSION_COOKIE, scheme_name="M", auto_error=False)
 AUTH_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     status: {"model": ErrorBody}
-    for status in (400, 401, 403, 404, 409, 429, 500, 503)
+    for status in (400, 401, 403, 404, 409, 500, 503)
+}
+# 429 RATE_LIMITED 必须回 Retry-After 秒数（API-CONTRACT §1）：
+# 响应声明带上该头，锁定工件与生成的 TS 类型才如实反映运行时行为
+AUTH_ERROR_RESPONSES[429] = {
+    "model": ErrorBody,
+    "headers": {
+        "Retry-After": {
+            "description": "Seconds to wait before retrying",
+            "schema": {"type": "integer"},
+        }
+    },
 }
 
 
@@ -50,7 +61,7 @@ def _clear_cookie(response: Response) -> None:
     response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="lax")
 
 
-def _same_origin(request: Request) -> bool:
+def same_origin(request: Request) -> bool:
     origin = request.headers.get("origin")
     if not origin:
         return False
@@ -68,12 +79,15 @@ def _same_origin(request: Request) -> bool:
         return False
 
 
-def _check_csrf(request: Request, session_id: str) -> None:
-    if not _same_origin(request):
+def check_csrf(request: Request, session_id: str) -> None:
+    if not same_origin(request):
         raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     provided = request.headers.get("X-CSRF-Token")
+    # 非 ASCII 头值在 compare_digest(str, str) 抛 TypeError 会变 500；先挡在比较前，保持 403 语义
+    if provided is None or not provided.isascii():
+        raise service.ServiceError(FORBIDDEN, "CSRF 校验失败", status_code=403)
     expected = sec.csrf_token(session_id, request.app.state.settings.signing_secret)
-    if not provided or not hmac.compare_digest(provided, expected):
+    if not hmac.compare_digest(provided, expected):
         raise service.ServiceError(FORBIDDEN, "CSRF 校验失败", status_code=403)
 
 
@@ -106,7 +120,7 @@ def _deliver_session(
     },
 )
 def login(body: sch.LoginRequest, request: Request, response: Response):
-    if not _same_origin(request):
+    if not same_origin(request):
         raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     if body.captcha is not None:
         raise service.ServiceError(INVALID_REQUEST, "图形验证码暂未启用", status_code=400)
@@ -136,7 +150,7 @@ def login(body: sch.LoginRequest, request: Request, response: Response):
     },
 )
 def mfa_verify(body: sch.MfaVerifyRequest, request: Request, response: Response):
-    if not _same_origin(request):
+    if not same_origin(request):
         raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     response.headers["Cache-Control"] = "no-store"
     return _deliver_session(
@@ -180,7 +194,7 @@ def csrf(request: Request, response: Response):
 )
 def logout(request: Request, response: Response):
     _, session_id = _actor(request)
-    _check_csrf(request, session_id)
+    check_csrf(request, session_id)
     service.logout(request.cookies.get(SESSION_COOKIE) or "")
     _clear_cookie(response)
 
@@ -193,7 +207,7 @@ def logout(request: Request, response: Response):
     openapi_extra={"security": []},
 )
 def start_enrollment(body: sch.EnrollmentStartRequest, request: Request, response: Response):
-    if not _same_origin(request):
+    if not same_origin(request):
         raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     if body.challenge_id:
         raise service.ServiceError(
@@ -220,7 +234,7 @@ def confirm_enrollment(
     request: Request,
     response: Response,
 ):
-    if not _same_origin(request):
+    if not same_origin(request):
         raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
     service.confirm_mfa_enrollment(
         str(enrollment_id), body.code, settings=request.app.state.settings

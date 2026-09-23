@@ -76,3 +76,27 @@ async def test_request_id_context_restored_after_response():
         assert request_id.request_id_var.get() == "outer-value"
     finally:
         request_id.request_id_var.reset(token)
+
+
+def test_app_error_headers_reach_response():
+    # 429 类业务错误必须能把 Retry-After 透传到响应头（契约 §1）
+    from starlette.requests import Request
+
+    from app.core.errors import RATE_LIMITED
+
+    app = create_app(Settings(app_env="test"))
+    handler = app.exception_handlers[AppError]
+
+    async def call():
+        req = Request(scope={"type": "http", "method": "GET", "path": "/x", "headers": []})
+        return await handler(
+            req,
+            AppError(RATE_LIMITED, "过频", status_code=429, headers={"Retry-After": "900"}),
+        )
+
+    import asyncio
+
+    resp = asyncio.run(call())
+    assert resp.status_code == 429
+    assert resp.headers["retry-after"] == "900"
+    assert json.loads(resp.body)["error"]["code"] == "RATE_LIMITED"

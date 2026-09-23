@@ -4,6 +4,7 @@ from sqlalchemy import select, text
 
 from app import db
 from app.core.config import Settings
+from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import AuthChallenge, User
 from app.modules.identity.services.common import keyring, now, rowcount
 
@@ -43,7 +44,12 @@ def rotate_mfa_secrets(
             old_envelope = user.mfa_secret_ref
             if old_envelope is None:
                 continue
-            replacement = keys.rotate(old_envelope, context=f"user-mfa:{user.id}")
+            try:
+                replacement = keys.rotate(old_envelope, context=f"user-mfa:{user.id}")
+            except SecretKeyError:
+                # 引用未配置旧 key 或已损坏（解密失败）的信封：跳过该行并留在
+                # remaining，不让单行卡死整批重跑
+                continue
             if replacement == old_envelope:
                 continue
             updated = session.execute(
@@ -83,9 +89,14 @@ def rotate_mfa_secrets(
             old_envelope = challenge.pending_secret_ref
             if old_envelope is None:
                 continue
-            replacement = keys.rotate(
-                old_envelope, context=f"challenge-mfa:{challenge.id}"
-            )
+            try:
+                replacement = keys.rotate(
+                    old_envelope, context=f"challenge-mfa:{challenge.id}"
+                )
+            except SecretKeyError:
+                # 同 users 循环：未配置旧 key 或损坏的信封跳过并留在 remaining，
+                # 不阻塞其余挑战行轮换
+                continue
             if replacement == old_envelope:
                 continue
             updated = session.execute(

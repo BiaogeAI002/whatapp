@@ -700,65 +700,6 @@
         "operationId": "Postauth_mfa_enrollments"
       }
     },
-    "/auth/mfa/enrollments/{id}/confirm": {
-      "post": {
-        "summary": "MFA 绑定（确认）",
-        "description": "身份：O（5 分钟单次 enrollment challenge；无 M session）。服务端校验 Origin、tenant audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store。T02-P1 仅支持首次绑定；已绑定 MFA 的变更需 M+CSRF，当前返回 STATE_CONFLICT。",
-        "security": [],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/Err400"
-          },
-          "422": {
-            "$ref": "#/components/responses/Err422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Err429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Err500"
-          },
-          "401": {
-            "$ref": "#/components/responses/Err401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Err403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Err404"
-          },
-          "204": {
-            "description": "无响应体"
-          },
-          "503": {
-            "$ref": "#/components/responses/Err503"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MfaEnrollmentConfirmRequest"
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "enrollment id"
-          }
-        ],
-        "operationId": "Postauth_mfa_enrollments_id_confirm"
-      }
-    },
     "/platform-auth/login": {
       "post": {
         "summary": "平台登录",
@@ -1045,12 +986,8 @@
     "/platform-auth/mfa/enrollments": {
       "post": {
         "summary": "平台 MFA 绑定（发起）",
-        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 ",
-        "security": [
-          {
-            "P": []
-          }
-        ],
+        "description": "身份：匿名 challenge-bound（bootstrap 发放的 5 分钟单次 enrollment capability；无 P session——首次绑定者尚不能登录换会话）。服务端校验 Origin、platform audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store；不绑定 CSRF token（无 session 可绑定），凭 Origin 同源检查防护。",
+        "security": [],
         "responses": {
           "400": {
             "$ref": "#/components/responses/Err400"
@@ -1105,66 +1042,6 @@
           }
         },
         "operationId": "Postplatform_auth_mfa_enrollments"
-      }
-    },
-    "/platform-auth/mfa/enrollments/{id}/confirm": {
-      "post": {
-        "summary": "平台 MFA 绑定（确认）",
-        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 ",
-        "security": [
-          {
-            "P": []
-          }
-        ],
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/Err400"
-          },
-          "422": {
-            "$ref": "#/components/responses/Err422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Err429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Err500"
-          },
-          "401": {
-            "$ref": "#/components/responses/Err401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Err403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Err404"
-          },
-          "204": {
-            "description": "无响应体"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MfaEnrollmentConfirmRequest"
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "enrollment id"
-          }
-        ],
-        "operationId": "Postplatform_auth_mfa_enrollments_id_confirm"
       }
     },
     "/tenants": {
@@ -3395,6 +3272,121 @@
         },
         "operationId": "Getsupport_auth_csrf"
       }
+    },
+    "/auth/mfa/enrollments/{enrollment_id}/confirm": {
+      "post": {
+        "summary": "MFA 绑定（确认）",
+        "description": "身份：O（5 分钟单次 enrollment challenge；无 M session）。服务端校验 Origin、tenant audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store。T02-P1 仅支持首次绑定；已绑定 MFA 的变更需 M+CSRF，当前返回 STATE_CONFLICT。",
+        "security": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "204": {
+            "description": "无响应体"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaEnrollmentConfirmRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "enrollment capability id（短时一次性 bearer capability 的哈希查找键）"
+          }
+        ],
+        "operationId": "Postauth_mfa_enrollments_id_confirm"
+      }
+    },
+    "/platform-auth/mfa/enrollments/{enrollment_id}/confirm": {
+      "post": {
+        "summary": "平台 MFA 绑定（确认）",
+        "description": "身份：匿名 challenge-bound（bootstrap 发放的 5 分钟单次 enrollment capability；无 P session——首次绑定者尚不能登录换会话）。服务端校验 Origin、platform audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store；不绑定 CSRF token（无 session 可绑定），凭 Origin 同源检查防护。",
+        "security": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "204": {
+            "description": "无响应体"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaEnrollmentConfirmRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "enrollment capability id（短时一次性 bearer capability 的哈希查找键）"
+          }
+        ],
+        "operationId": "Postplatform_auth_mfa_enrollments_id_confirm"
+      }
     }
   },
   "components": {
@@ -5058,6 +5050,14 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before retrying",
+            "schema": {
+              "type": "integer"
             }
           }
         }

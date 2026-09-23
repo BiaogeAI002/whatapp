@@ -156,3 +156,22 @@
 - **质量审 APPROVED**（本人执行）：`alembic check` 在真实 MySQL 8.4 上对 19 表零漂移；rev3（4f3a2c91d6e8）升级前数据预检全部先于首个 DDL、降级对称且带 INT 溢出/长度护栏、组织单根唯一约束经计算列 root_key+NULL 语义正确实现；服务层挑战消费/失败计数/绑定 CAS 均为原子 UPDATE+rowcount 判定，MFA 消费与会话签发同事务（SM01）；`_session_id` 内部键在 api 两侧分支 pop 后才返回，无泄漏；coverage 门禁（line/branch 各≥80）真实生效。
 - **遗留清单**（待用户排期，未擅自开工）：MEDIUM-1 `/auth/login` 口令侧无失败锁定/限速（仅 MFA 挑战有 5 次锁；建议不等 DEC13 先落最小节流）；LOW×7：租户存在性时序侧信道、TLS 代理 Origin scheme 部署约定、非 ASCII CSRF 头 500、Cookie 无 `__Host-` 前缀、密钥轮换坏信封整批回滚卡死、过期挑战行无清理、read_session 每请求两次 UPDATE 写放大。
 - 结论：T02-P1（含 Codex 四提交 6c43c78/58facea/1324d31/817cdbe 与 fc2e05e 错误码对齐）评审闭环，可进入 T02-P2 计划。
+
+## 2026-09-23：T02-P2 收尾交接（Task 6 验收矩阵 + 文档同步）
+
+- **本次 F/T**：T02-P2 全部 6 任务（计划 `superpowers/plans/2026-09-22-t02-p2-platform-identity.md`）——T1-T5 已由前序实现者完成并经两级评审整改；本次完成 Task 6：AC01.01（P 子范围）/AC01.02（平台挑战隔离）验收矩阵 + 全量门禁 + CI 核实 + 文档同步 + 计划勾选。
+- **变更文件**：新增 `Service/tests/integration/identity/test_platform_acceptance.py`（2 用例：空租户 P 全闭环、audience 双向隔离）；更新 `docs/quality/ACCEPTANCE.md`（新增 T02-P2 运行记录）、`docs/delivery/TASKS.md`（T02 P2 done、DOC05 注记 P2 计划已执行）、`docs/WORK-LOG.md`（本条）、本计划（49 个复选框按终态勾选 + 文末执行记录）。
+- **验证命令与结果（均实际执行并检查输出）**：
+  - `DATABASE_URL=.../wa_t02_p2_task6_test REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json` → **166 passed**；
+  - `uv run python scripts/check_coverage.py coverage.json` → coverage gate passed: **line=95.95% branch=86.59%**（门槛各 80）；
+  - `uv run ruff check app tests scripts` → All checks passed；`uv run mypy app` → Success: no issues found in 33 source files；`uv run alembic check` → No new upgrade operations detected（单 head `9a5b6d3019aa` 零漂移）。
+- **CI（推本功能分支 `feat/t02-p2-platform-identity`，SHA d12a861，计划原写 push main，按指示改为推功能分支、合并由用户决定）**：[run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584) conclusion=**success**（backend+frontend 双 job）。backend 日志实录：migration roundtrip（up→down→up）、`166 passed, 2 warnings in 57.75s`、`coverage gate passed: line=95.95% branch=86.59%`、ruff/mypy 干净、health/version smoke 通过；frontend：pnpm lint/typecheck/test/build 全绿。
+- **提交链（T02-P2，计划提交 271c8dd 之后）**：c66e3b9（T1）→ 8a842af（T1 评审建议）→ a251fb3（T2 节流）→ bfc905c（T3 audience/平台认证）→ 0a2e0d7（T3 评审整改）→ d40ee52（T4 bootstrap）→ e6ccc6c（T4 评审整改）→ 562d67c（T5 路由+契约工件）→ 65795d3（T5 评审整改 MEDIUM-1 幽灵 200）→ 60892ca（T5 契约对齐三项）→ d12a861（T6 验收矩阵）→ 本提交（文档同步）。
+- **未验证的外部能力**：真实上游提供商（WAHA/Evolution/Baileys，DEC04/DEC12 未核实）；生产部署；反代 `__Host-` Cookie 前缀与 Origin scheme 部署约定（ARCHITECTURE §6 上线门槛，未实施）。
+- **未决 DEC**：DEC05（保留期——过期挑战行清理、auth_failure_counters 清理策略均挂此项）、DEC13（CAPTCHA，登录入口收 captcha 字段一律 400 拒绝）、DEC04/DEC07/DEC08/DEC09/DEC12 pending（不在 P2 范围）；DEC11 会话时长 24h 仍为冻结前候选。
+- **遗留清单（P2 收尾登记，待用户排期，未擅自开工）**：
+  - MFA 跨挑战节流缺口：持密码者可“登录换挑战”循环猜 TOTP（每挑战 5 次上限但跨挑战无节流）——后续任务给挑战发放按 identity 节流（可复用 auth_failure_counters 加 scope）；
+  - auth_failure_counters 无保留期清理，匿名探测可无限插行——挂 DEC05 保留期一并定清理策略；
+  - 残余 LOW：`_envelope/_set_cookie` 双份可抽共享；非节流路由的 429 声明可收窄；PlatformSessionView 字段丢 format 注解（与 SessionView 同款既有做法）；
+  - P1 终审遗留未修（MEDIUM-1、LOW-1/3/5 已由 P2 Task 1/2 清偿）：LOW-2/LOW-4 已落 ARCHITECTURE §6（待上线实施）、LOW-6 过期挑战行清理挂 DEC05、login_tenant 成员命中路径 3 vs 4 条查询的残余不对称（已注释说明被 argon2 时序主导）。
+- **下一步**：T02-P3（组织/角色/成员管理）计划编写与批准；功能分支合并回 main 由用户决定。

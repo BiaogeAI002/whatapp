@@ -44,7 +44,7 @@
 - Modify: `Service/app/modules/identity/services/rotation.py:42-60,82-104`
 - Test: `Service/tests/unit/identity/test_identity_api_unit.py`、`Service/tests/integration/identity/test_throttle_timing.py`（本任务先建该文件放时序/轮换用例，Task 2 续用）
 
-- [ ] **Step 1: 失败测试——非 ASCII CSRF 头必须 403 而非 500**
+- [x] **Step 1: 失败测试——非 ASCII CSRF 头必须 403 而非 500**
 
 在 `tests/unit/identity/test_identity_api_unit.py` 追加（该文件已有 `_request`/`_assert_service_error` 辅助，直接复用）：
 
@@ -65,12 +65,12 @@ def test_csrf_rejects_non_ascii_token_as_403_not_500():
     )
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cd Service && uv run pytest -q --no-cov tests/unit/identity/test_identity_api_unit.py -k non_ascii`
 Expected: FAIL（当前抛 TypeError 走 500 路径）
 
-- [ ] **Step 3: 实现——比较前先做 ASCII 检查**
+- [x] **Step 3: 实现——比较前先做 ASCII 检查**
 
 `api.py` `_check_csrf` 改为：
 
@@ -87,12 +87,12 @@ def _check_csrf(request: Request, session_id: str) -> None:
         raise service.ServiceError(FORBIDDEN, "CSRF 校验失败", status_code=403)
 ```
 
-- [ ] **Step 4: 过测**
+- [x] **Step 4: 过测**
 
 Run: `uv run pytest -q --no-cov tests/unit/identity/test_identity_api_unit.py`
 Expected: PASS（原有用例 + 新用例）
 
-- [ ] **Step 5: 失败测试——租户缺失路径查询数与密码错路径一致**
+- [x] **Step 5: 失败测试——租户缺失路径查询数与密码错路径一致**
 
 新建 `Service/tests/integration/identity/test_throttle_timing.py`：
 
@@ -146,12 +146,12 @@ def test_missing_tenant_executes_same_query_count_as_wrong_password(
     assert count_missing == count_wrong, (count_missing, count_wrong)
 ```
 
-- [ ] **Step 6: 运行确认失败**
+- [x] **Step 6: 运行确认失败**
 
 Run: `DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_local_test' REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_throttle_timing.py`
 Expected: FAIL（租户缺失路径少 2 条查询）
 
-- [ ] **Step 7: 实现——tenant 为 None 时执行等量空查询**
+- [x] **Step 7: 实现——tenant 为 None 时执行等量空查询**
 
 `services/authentication.py`：模块顶部加 `_ZERO_ID = "00000000-0000-4000-8000-000000000000"`；`login_tenant` 的 `else`（`tenant is None`）分支补等量查询：
 
@@ -169,12 +169,12 @@ Expected: FAIL（租户缺失路径少 2 条查询）
 
 （若 Step 5 两条路径语句数仍不齐，以测试为准补齐到相等——测试断言两路径相等，不是绝对数。）
 
-- [ ] **Step 8: 过测 + 全量回归**
+- [x] **Step 8: 过测 + 全量回归**
 
 Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov`
 Expected: 全部 PASS
 
-- [ ] **Step 9: 失败测试——轮换遇坏信封跳过并留在 remaining**
+- [x] **Step 9: 失败测试——轮换遇坏信封跳过并留在 remaining**
 
 `tests/integration/identity/test_throttle_timing.py` 追加：
 
@@ -205,12 +205,12 @@ def test_rotation_skips_envelopes_with_unknown_key(make_user, clean_tables, db_e
     assert result["users_remaining"] == 1        # 坏信封留在 remaining，不抛异常、不卡批
 ```
 
-- [ ] **Step 10: 运行确认失败**
+- [x] **Step 10: 运行确认失败**
 
 Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_throttle_timing.py -k rotation`
 Expected: FAIL（当前 SecretKeyError 令整批抛出）
 
-- [ ] **Step 11: 实现——rotation 逐行容错**
+- [x] **Step 11: 实现——rotation 逐行容错**
 
 `services/rotation.py` 顶部补导入 `from app.modules.identity.mfa_secrets import SecretKeyError`；users 循环体与 challenges 循环体的 `keys.rotate(...)` 调用分别包裹：
 
@@ -231,7 +231,7 @@ Expected: FAIL（当前 SecretKeyError 令整批抛出）
 
 challenges 循环同理（context 为 `challenge-mfa:{challenge.id}`）。
 
-- [ ] **Step 12: 过测 + 提交**
+- [x] **Step 12: 过测 + 提交**
 
 Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov && uv run ruff check app tests scripts && uv run mypy app`
 Expected: 全过
@@ -253,7 +253,7 @@ git commit -m "fix: P1 终审加固批——CSRF 非 ASCII 403、登录时序等
 - Modify: `Service/app/modules/identity/services/authentication.py`（login_tenant 接线）
 - Modify: `Service/tests/conftest.py`（_TABLES）
 
-- [ ] **Step 1: 失败测试——AppError 携带 Retry-After 头**
+- [x] **Step 1: 失败测试——AppError 携带 Retry-After 头**
 
 `tests/unit/contracts/test_app.py` 追加：
 
@@ -281,12 +281,12 @@ def test_app_error_headers_reach_response():
     assert json.loads(resp.body)["error"]["code"] == "RATE_LIMITED"
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `uv run pytest -q --no-cov tests/unit/contracts/test_app.py -k headers_reach`
 Expected: FAIL（AppError 无 headers 参数）
 
-- [ ] **Step 3: 实现——AppError/封套支持 headers**
+- [x] **Step 3: 实现——AppError/封套支持 headers**
 
 `app/core/errors.py`：
 
@@ -309,9 +309,9 @@ class AppError(Exception):
 
 `_envelope` 签名加 `headers: dict[str, str] | None = None`，`JSONResponse(..., headers=headers)`；`_app_error_handler` 传 `exc.headers`。`ServiceError`（common.py）无自有 `__init__`，自动继承。
 
-- [ ] **Step 4: 过测**；Run 同 Step 2，Expected: PASS
+- [x] **Step 4: 过测**；Run 同 Step 2，Expected: PASS
 
-- [ ] **Step 5: 失败测试——表结构（先写 inspector 用例）**
+- [x] **Step 5: 失败测试——表结构（先写 inspector 用例）**
 
 `tests/integration/identity/test_throttle_timing.py` 追加：
 
@@ -325,10 +325,10 @@ def test_auth_failure_counters_table_exists_with_expected_shape(db_engine, migra
     assert set(pk["constrained_columns"]) == {"scope", "identity_hash"}
 ```
 
-- [ ] **Step 6: 确认失败**；Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_throttle_timing.py -k counters_table`
+- [x] **Step 6: 确认失败**；Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_throttle_timing.py -k counters_table`
 Expected: FAIL（表不存在）
 
-- [ ] **Step 7: 实现——模型 + rev4 迁移 + conftest**
+- [x] **Step 7: 实现——模型 + rev4 迁移 + conftest**
 
 `models.py`（sqlalchemy 导入块若缺 `PrimaryKeyConstraint` 则补）：
 
@@ -371,11 +371,11 @@ def downgrade() -> None:
 
 `tests/conftest.py` 的 `_TABLES` 头部插入 `"auth_failure_counters",`。
 
-- [ ] **Step 8: 零漂移核验**；Run:
+- [x] **Step 8: 零漂移核验**；Run:
 `DATABASE_URL=... uv run alembic upgrade head && uv run alembic check && REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_throttle_timing.py`
 Expected: `No new upgrade operations detected` + PASS
 
-- [ ] **Step 9: 失败测试——节流语义（5 锁 15 分钟、不存在身份同锁、成功清零）**
+- [x] **Step 9: 失败测试——节流语义（5 锁 15 分钟、不存在身份同锁、成功清零）**
 
 `tests/integration/identity/test_throttle_timing.py` 追加：
 
@@ -412,10 +412,10 @@ def test_reset_clears_counter(db_engine, clean_tables):
         assert s.execute(text("SELECT failures FROM auth_failure_counters")).scalar_one() == 0
 ```
 
-- [ ] **Step 10: 确认失败**；Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_throttle_timing.py`
+- [x] **Step 10: 确认失败**；Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_throttle_timing.py`
 Expected: 新用例 FAIL（无节流）
 
-- [ ] **Step 11: 实现——throttle 服务 + login_tenant 接线**
+- [x] **Step 11: 实现——throttle 服务 + login_tenant 接线**
 
 新建 `services/throttle.py`：
 
@@ -513,11 +513,11 @@ def reset(session: Session, scope: str, raw: str) -> None:
 
 在两处 `raise ServiceError(sec.INVALID_CREDENTIALS, ...401)` 之前各插一行 `throttle.record_failure(session, "tenant", identity)`；在三个 `return`（session 直发 / MFA 挑战 / enrollment 挑战——密码已验证通过）之前插 `throttle.reset(session, "tenant", identity)`。文件顶部补 `from app.modules.identity.services import throttle`。
 
-- [ ] **Step 12: 过测 + 全量 + 门禁**；Run:
+- [x] **Step 12: 过测 + 全量 + 门禁**；Run:
 `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json && uv run python scripts/check_coverage.py coverage.json && uv run ruff check app tests scripts && uv run mypy app`
 Expected: 全过（覆盖率不降）
 
-- [ ] **Step 13: 提交**
+- [x] **Step 13: 提交**
 
 ```bash
 git add Service/app/core/errors.py Service/app/modules/identity/models.py Service/migrations/versions Service/app/modules/identity/services/throttle.py Service/app/modules/identity/services/authentication.py Service/tests/conftest.py Service/tests/integration/identity/test_throttle_timing.py Service/tests/unit/contracts/test_app.py
@@ -534,7 +534,7 @@ git commit -m "feat: 登录失败节流——auth_failure_counters 表、429 RAT
 - Create: `Service/app/modules/identity/services/platform_auth.py`
 - Test: `Service/tests/unit/identity/test_platform_service.py`
 
-- [ ] **Step 1: 失败测试——服务面关键行为**
+- [x] **Step 1: 失败测试——服务面关键行为**
 
 新建 `Service/tests/unit/identity/test_platform_service.py`（桩式或集成式由实现者定，与文件内既有风格一致；两条最低断言）：
 
@@ -556,10 +556,10 @@ def test_tenant_challenge_rejected_on_platform_verify(...):
     assert err.value.code == "CHALLENGE_EXPIRED"
 ```
 
-- [ ] **Step 2: 确认失败**；Run: `uv run pytest -q --no-cov tests/unit/identity/test_platform_service.py`
+- [x] **Step 2: 确认失败**；Run: `uv run pytest -q --no-cov tests/unit/identity/test_platform_service.py`
 Expected: FAIL（platform_auth 不存在）
 
-- [ ] **Step 3: 实现——抽取 `_pending_challenge` + audience 参数**
+- [x] **Step 3: 实现——抽取 `_pending_challenge` + audience 参数**
 
 `authentication.py` 的 `create_challenge` 改签名（调用方同步改）：
 
@@ -625,7 +625,7 @@ def _enrollment_subject_active(session: Session, challenge: AuthChallenge) -> bo
 
 （保留原“身份不可用 → 409”对外行为不变。）
 
-- [ ] **Step 4: 实现——platform_auth.py 全文**
+- [x] **Step 4: 实现——platform_auth.py 全文**
 
 ```python
 """平台成员（P）认证：无租户依赖，登录必 MFA（SM01）。
@@ -838,10 +838,10 @@ def platform_logout(token: str) -> None:
             raise ServiceError(sec.SESSION_REVOKED, "会话已失效", status_code=401)
 ```
 
-- [ ] **Step 5: 过测**；Run: `uv run pytest -q --no-cov tests/unit/identity/test_platform_service.py && REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov`
+- [x] **Step 5: 过测**；Run: `uv run pytest -q --no-cov tests/unit/identity/test_platform_service.py && REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov`
 Expected: 全过（tenant 既有行为不变——特别是 enrollment 重构后的 AC01.02 既有用例）
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add Service/app/modules/identity/services/authentication.py Service/app/modules/identity/services/enrollment.py Service/app/modules/identity/services/platform_auth.py Service/tests/unit/identity/test_platform_service.py
@@ -857,7 +857,7 @@ git commit -m "feat: 挑战 audience 参数化与平台认证服务（P 必 MFA�
 - Create: `Service/scripts/bootstrap_platform_admin.py`
 - Test: `Service/tests/unit/identity/test_platform_service.py`（追加）
 
-- [ ] **Step 1: 失败测试**
+- [x] **Step 1: 失败测试**
 
 `tests/unit/identity/test_platform_service.py` 追加：
 
@@ -875,9 +875,9 @@ def test_create_platform_admin_rejects_duplicate_email(mfa_keyring, ...):
     assert err.value.code == "STATE_CONFLICT"
 ```
 
-- [ ] **Step 2: 确认失败**；Run 同上，Expected: FAIL（模块不存在）
+- [x] **Step 2: 确认失败**；Run 同上，Expected: FAIL（模块不存在）
 
-- [ ] **Step 3: 实现——platform_admin.py**
+- [x] **Step 3: 实现——platform_admin.py**
 
 ```python
 """平台管理员一次性初始化（契约 API01：经授权运维执行，无公开 bootstrap API）。
@@ -1024,10 +1024,10 @@ if __name__ == "__main__":
 
 （`Settings` 导入若触发配置校验报错按退出码 2 处理：包 try/except 打印 stderr。）
 
-- [ ] **Step 4: 过测 + ruff/mypy**；Run: `uv run pytest -q --no-cov tests/unit/identity/test_platform_service.py && uv run ruff check app tests scripts && uv run mypy app`
+- [x] **Step 4: 过测 + ruff/mypy**；Run: `uv run pytest -q --no-cov tests/unit/identity/test_platform_service.py && uv run ruff check app tests scripts && uv run mypy app`
 Expected: 全过
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add Service/app/modules/identity/services/platform_admin.py Service/scripts/bootstrap_platform_admin.py Service/tests/unit/identity/test_platform_service.py
@@ -1045,11 +1045,11 @@ git commit -m "feat: 平台管理员一次性初始化（事务式服务 + 运�
 - Modify: `Service/app/main.py:53-54`
 - Test: `Service/tests/integration/identity/test_platform_auth_api.py`
 
-- [ ] **Step 1: 读权威契约**
+- [x] **Step 1: 读权威契约**
 
 Run: `python3 -c "import json; d=json.load(open('docs/api/OPENAPI-31.json')); print([p for p in d['paths'] if 'platform-auth' in p])"`，并逐路径核对其 requestBody/response schema——**响应字段以 OPENAPI-31 为准**，下方代码与之一致则照抄，不一致改代码就契约。
 
-- [ ] **Step 2: 失败测试——路由矩阵**
+- [x] **Step 2: 失败测试——路由矩阵**
 
 新建 `Service/tests/integration/identity/test_platform_auth_api.py`（沿用 `test_auth_api.py` 的 Origin/工厂套路，断言写全）：
 
@@ -1091,10 +1091,10 @@ def test_platform_login_throttles_after_five_failures(client, ...):
     ...
 ```
 
-- [ ] **Step 3: 确认失败**；Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_platform_auth_api.py`
+- [x] **Step 3: 确认失败**；Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_platform_auth_api.py`
 Expected: FAIL（404 路由不存在）
 
-- [ ] **Step 4: 实现——schemas + platform_api.py + 挂载**
+- [x] **Step 4: 实现——schemas + platform_api.py + 挂载**
 
 `schemas.py` 追加：
 
@@ -1317,10 +1317,10 @@ from app.modules.identity.platform_api import router as platform_router
     app.include_router(platform_router, prefix="/api/v1")
 ```
 
-- [ ] **Step 5: 过测**；Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_platform_auth_api.py`
+- [x] **Step 5: 过测**；Run: `REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov tests/integration/identity/test_platform_auth_api.py`
 Expected: PASS
 
-- [ ] **Step 6: 契约工件再生成 + 零漂移**；Run（仓库根）:
+- [x] **Step 6: 契约工件再生成 + 零漂移**；Run（仓库根）:
 ```bash
 cd Service && uv run python scripts/export_openapi.py
 cd .. && pnpm --filter @wa/api-client run generate
@@ -1328,7 +1328,7 @@ git diff --exit-code packages/api-client/src/generated Service/contracts/openapi
 ```
 Expected: lock 新增 platform-auth 路径、TS 同步生成、工作区无未预期漂移
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add Service/app/modules/identity/schemas.py Service/app/modules/identity/platform_api.py Service/app/modules/identity/service.py Service/app/main.py Service/contracts/openapi.lock.json packages/api-client/src/generated Service/tests/integration/identity/test_platform_auth_api.py
@@ -1343,7 +1343,7 @@ git commit -m "feat: /platform-auth 路由组（独立 Cookie、必 MFA、audien
 - Test: `Service/tests/integration/identity/test_platform_acceptance.py`
 - Modify: `docs/quality/ACCEPTANCE.md`、`docs/delivery/TASKS.md`、`docs/WORK-LOG.md`、本计划勾选
 
-- [ ] **Step 1: 验收矩阵测试（无租户环境下的 P 全闭环）**
+- [x] **Step 1: 验收矩阵测试（无租户环境下的 P 全闭环）**
 
 ```python
 """AC01.01 P 子范围 + AC01.02 平台挑战隔离：空租户库下 P 闭环、M/P 凭据互斥、
@@ -1407,20 +1407,20 @@ def test_ac0102_audiences_never_interchange(client, mfa_keyring, make_tenant, ma
 
 （TOTP 相邻同窗同码会被 pyotp 判失败：测试里两次取码间 sleep 或复用同一 code 时确保跨窗；实现者按实际抖动处理并注释。）
 
-- [ ] **Step 2: 确认失败→补实现缺口→过测**（矩阵逐步转绿；缺口回上游任务文件修复，不留 TODO）
+- [x] **Step 2: 确认失败→补实现缺口→过测**（矩阵逐步转绿；缺口回上游任务文件修复，不留 TODO）
 
-- [ ] **Step 3: 全量门禁**；Run:
+- [x] **Step 3: 全量门禁**；Run:
 ```bash
 cd Service && REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json && uv run python scripts/check_coverage.py coverage.json && uv run ruff check app tests scripts && uv run mypy app && uv run alembic check
 ```
 Expected: 全过；记录通过数与 line/branch 覆盖率
 
-- [ ] **Step 4: 推送并核实 CI**；Run: `git push origin main && make ci-status --wait`
+- [x] **Step 4: 推送并核实 CI**；Run: `git push origin main && make ci-status --wait`
 Expected: GitHub Actions success（真实 MySQL 迁移/集成步全绿）；记录 run URL
 
-- [ ] **Step 5: 文档同步**：ACCEPTANCE 表加 AC01.01 P 子范围行（证据=run URL+通过数+覆盖率）、AC01.02 注记平台部分；TASKS T02 改 “P2 done（日期）”；WORK-LOG 追加交接记录（变更文件、验证命令与结果、未决 DEC13/DEC05、下一步=P3 组织/角色/成员）；本计划勾选同步。
+- [x] **Step 5: 文档同步**：ACCEPTANCE 表加 AC01.01 P 子范围行（证据=run URL+通过数+覆盖率）、AC01.02 注记平台部分；TASKS T02 改 “P2 done（日期）”；WORK-LOG 追加交接记录（变更文件、验证命令与结果、未决 DEC13/DEC05、下一步=P3 组织/角色/成员）；本计划勾选同步。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add docs/quality/ACCEPTANCE.md docs/delivery/TASKS.md docs/WORK-LOG.md docs/superpowers/plans/2026-09-22-t02-p2-platform-identity.md Service/tests/integration/identity/test_platform_acceptance.py
@@ -1435,3 +1435,19 @@ git commit -m "docs: T02-P2 验收记录与状态同步"
 2. **已知取舍**：会话时长 24h 与 tenant 一致（DEC11 冻结前候选）；节流阈值 5 次/15 分钟为产品参数，收敛于 `throttle.py` 顶部常量；CLI 不做幂等重入（重复邮箱直接拒绝）；`otpauth_uri` 只经 enrollments 端点一次展示，bootstrap CLI 不经手密文（契约一次展示原则）。
 3. **类型一致性**：`throttle.check/record_failure/reset(session, scope, raw)`；`create_challenge(..., audience="tenant", tenant_id=None)`；`_pending_challenge(session, capability, *, audience, purpose)`；`start/confirm_enrollment(..., audience="tenant")`；`platform_login/verify_platform_mfa/platform_session_view/platform_logout`；`create_platform_admin(email, display_name, password, *, role_code, settings)`；`PLATFORM_SESSION_COOKIE="wa_platform_session"`。
 4. **执行注**：Task 5 Step 1 必须先读 OPENAPI-31 的 platform-auth schema 再落响应字段——本文代码块按 tenant 同构 ChallengeView/一次展示 EnrollmentView 假设编写，若契约 schema 字段有出入，以 OPENAPI-31 修代码并保留该步的核对记录。
+
+---
+
+## 执行记录（2026-09-23）
+
+2026-09-23 执行同步：上方 TDD 复选框按**终态**全部勾选（49 项）——勾选代表该步产物存在且经当前全量套件验证（本地 `REQUIRE_MYSQL_TESTS=1` 全量 **166 passed**、coverage gate line=95.95%/branch=86.59%，ruff/mypy 干净，`alembic check` 对单 head `9a5b6d3019aa` 零漂移；GitHub CI [run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584) conclusion=success：backend 166 passed + 同口径 coverage gate + migration roundtrip + smoke，frontend lint/typecheck/test/build 全绿），不代表逐步 RED→GREEN 过程逐条留痕：T1-T6 由并行实现者按计划实施，每任务经 spec/quality 两级评审并落整改批。提交链：c66e3b9（T1 终审加固批）→ 8a842af（T1 评审建议）→ a251fb3（T2 节流）→ bfc905c（T3 audience/平台认证）→ 0a2e0d7（T3 评审整改）→ d40ee52（T4 bootstrap）→ e6ccc6c（T4 评审整改）→ 562d67c（T5 路由+契约工件）→ 65795d3（T5 评审整改）→ 60892ca（T5 契约对齐）→ d12a861（T6 验收矩阵）→ 本提交（文档同步）。两级评审结论摘要：各任务评审发现均以整改批落库——Task 1 评审建议补用例与注释精确化；Task 3 补 session_view 停用校验、服务面覆盖、签发抽取与公开守卫名；**Task 4 曾出 HIGH：空口令可初始化未绑 MFA 的平台管理员，已修**（e6ccc6c：入口拒空口令+零写入测试、唯一键并发兜底、挑战失败保留主体并由 CLI 给恢复指引）；Task 5 修 MEDIUM-1 平台 login 幽灵 200 与契约三项（enrollments 匿名化、`{enrollment_id}` 命名、Err429 Retry-After 头）。
+
+与计划代码块的适配清单（实现按契约/评审调整，均已落库并经全量套件验证，非未决偏差）：
+
+- **公开守卫名**：计划稿 `_check_csrf/_same_origin` → 实现 `check_csrf/same_origin`（api.py 公开导出，platform_api 跨模块复用同一实现，不复制）；
+- **共享守卫与 label 文案参数**：计划稿 `_pending_challenge` → 实现 `pending_challenge`，加 `label` 参数（登录验证对外文案“挑战…”，绑定“绑定挑战…”不变，拒绝语义/状态码两条路径完全一致）；
+- **enrollment 主体校验**：计划稿 `_enrollment_subject_active` → 实现 `_enrollment_active_user`（返回 user 供调用方拼 otpauth_uri/写 mfa_secret_ref；身份不可用仍 409，对外行为不变）；
+- **integration 测试路径**：计划稿将部分依赖真实 MySQL 的用例写在 `tests/unit/...` → 实现按实际依赖落 `tests/integration/identity/...`（如 test_throttle_timing、test_platform_auth_api、test_platform_acceptance）；
+- **`{enrollment_id}` 命名**：confirm 路径参数与 `EnrollmentView.enrollment_id` 同名，语义是单次 capability 而非 DB 行 ID（tenant/platform 两处及 lock 的 parameters[].name 已对齐）；
+- **enrollments 匿名语义**：`openapi_extra={"security": []}`——首次绑定者尚无 P 会话，原“身份：P + CSRF”在运行时是死锁，按匿名 + Origin challenge-bound 落地（与 tenant enrollment 同口径，60892ca 契约对齐）；
+- **其他落地差异**：platform login 显式 `status_code=202` 抹掉 lock/TS 幽灵 200（65795d3）；节流 scope 取 `tenant`/`platform`（计划稿同）；AC01.01/AC01.02 验收矩阵经 HTTP 路由而非计划稿示意的服务层直调（audience 由路由给出，验收面更完整）；AC01.01 的 confirm→verify 同 secret 取码错开 30s 窗并注释（valid_window=0 边界与相邻同窗同码处理）。
