@@ -197,6 +197,33 @@ def test_list_members_is_tenant_scoped(make_tenant, make_membership):
     assert local["id"] in {row["id"] for row in rows}
 
 
+def test_list_members_assembles_bound_role_ids(make_tenant, make_membership, db_engine):
+    """列表装配路径：绑 role_a+role_b 的成员经一次 IN 批取，DTO 回排序后的完整集合。"""
+    tenant = make_tenant()
+    role_a = _seed_role(db_engine, tenant["id"], "装配角色A")
+    role_b = _seed_role(db_engine, tenant["id"], "装配角色B")
+    member = make_membership(tenant_id=tenant["id"], status="active")
+    _bind_role(db_engine, tenant["id"], member["id"], role_a)
+    _bind_role(db_engine, tenant["id"], member["id"], role_b)
+
+    rows, next_cursor = mem_svc.list_members(tenant["id"], limit=20, cursor=None)
+    assert next_cursor is None
+    assert len(rows) == 1
+    assert rows[0]["id"] == member["id"]
+    assert rows[0]["role_ids"] == sorted([role_a, role_b])
+
+
+def test_list_members_empty_tenant_returns_empty_page(make_tenant):
+    """空租户列表：data==[]、next_cursor is None。
+    只能在服务层断言——路由级空列表结构上不可达：任何有效 M 会话本身
+    就是本租户的一名成员，列表至少含操作者一行。"""
+    tenant = make_tenant()
+
+    rows, next_cursor = mem_svc.list_members(tenant["id"], limit=20, cursor=None)
+    assert rows == []
+    assert next_cursor is None
+
+
 # ---- 服务层：SM02 迁移表（每个允许边精确落值） ----
 
 
@@ -335,6 +362,60 @@ def test_patch_status_and_display_name_together_single_write(
     )
     assert (view["status"], view["display_name"], view["version"]) == ("disabled", "停用中", 2)
     assert _member_row(db_engine, tenant["id"], member["id"]) == ("disabled", 2, 2)
+
+
+def test_patch_same_status_bumps_version_without_authz(
+    make_tenant, make_membership, db_engine
+):
+    """同值 status（active→active）不是状态迁移：version+1 但 authz_version 钉住不动。"""
+    tenant = make_tenant()
+    member = make_membership(tenant_id=tenant["id"], status="active")
+
+    view = mem_svc.patch_member(
+        tenant["id"], member["id"], expected_version=1, changes={"status": "active"}
+    )
+    assert view["status"] == "active"
+    assert view["version"] == 2
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("active", 2, 1)
+
+
+def test_patch_same_role_ids_bumps_version_keeps_bindings(
+    make_tenant, make_membership, db_engine
+):
+    """同值 role_ids 集合不是改权：version+1、authz 不动、绑定行原样不重写。"""
+    tenant = make_tenant()
+    role_a = _seed_role(db_engine, tenant["id"], "同值角色")
+    member = make_membership(tenant_id=tenant["id"], status="active")
+    _bind_role(db_engine, tenant["id"], member["id"], role_a)
+
+    view = mem_svc.patch_member(
+        tenant["id"], member["id"], expected_version=1, changes={"role_ids": [role_a]}
+    )
+    assert view["role_ids"] == [role_a]
+    assert view["version"] == 2
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("active", 2, 1)
+    assert _bound_role_ids(db_engine, tenant["id"], member["id"]) == [role_a]
+
+
+def test_patch_empty_role_ids_clears_bindings_and_bumps_authz(
+    make_tenant, make_membership, db_engine
+):
+    """role_ids: [] 是 schemas 对外承诺的清空用法（空集跳过角色存在性查询）：
+    绑定行删净 + authz 递增——集合实际变化，旧会话应失效。"""
+    tenant = make_tenant()
+    role_a = _seed_role(db_engine, tenant["id"], "待清角色A")
+    role_b = _seed_role(db_engine, tenant["id"], "待清角色B")
+    member = make_membership(tenant_id=tenant["id"], status="active")
+    _bind_role(db_engine, tenant["id"], member["id"], role_a)
+    _bind_role(db_engine, tenant["id"], member["id"], role_b)
+
+    view = mem_svc.patch_member(
+        tenant["id"], member["id"], expected_version=1, changes={"role_ids": []}
+    )
+    assert view["role_ids"] == []
+    assert view["version"] == 2
+    assert _bound_role_ids(db_engine, tenant["id"], member["id"]) == []
+    assert _member_row(db_engine, tenant["id"], member["id"]) == ("active", 2, 2)
 
 
 # ---- 服务层：CAS（预检 409 与 rowcount 兜底 409 两条路） ----
