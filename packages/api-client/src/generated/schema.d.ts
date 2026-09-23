@@ -1382,15 +1382,6 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Accepted */
             202: {
                 headers: {
                     [name: string]: unknown;

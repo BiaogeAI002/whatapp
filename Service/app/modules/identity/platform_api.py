@@ -52,6 +52,9 @@ def _set_cookie(response: Response, request: Request, token: str) -> None:
 
 @router.post(
     "/login",
+    # status_code=202 让 FastAPI 以 202 为默认响应：只写 responses[202] 会额外补一个
+    # 运行时不可达的 200 "Successful Response" 进 lock/TS，契约必须只声明真实存在的 202
+    status_code=202,
     responses={
         202: {"model": SingleEnvelope[sch.ChallengeView]},
         **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),

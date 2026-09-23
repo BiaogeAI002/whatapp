@@ -1654,14 +1654,6 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
           "202": {
             "content": {
               "application/json": {
@@ -1670,7 +1662,7 @@
                 }
               }
             },
-            "description": "Accepted"
+            "description": "Successful Response"
           },
           "400": {
             "content": {

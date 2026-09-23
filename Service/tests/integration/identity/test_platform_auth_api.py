@@ -370,6 +370,53 @@ async def test_platform_routes_reject_cross_site_origin_before_database_access()
     assert enrollment.json()["error"]["code"] == "FORBIDDEN"
 
 
+def test_platform_me_rejects_real_tenant_session_token(
+    client, db_engine, make_tenant, make_user
+):
+    # 真实 M token 塞进 P Cookie 名下也是 401：M/P 会话分表按 token_hash 查找天然互不命中；
+    # 钉住防将来合并会话表后，同一条查询把 M token 认领成 P 会话
+    tenant = make_tenant()
+    user = make_user(password_hash=hash_password("correct-password-123"))
+    now = user["created_at"]
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO memberships "
+                "(tenant_id,id,created_at,updated_at,version,user_id,login_name,display_name,status,"
+                "authz_version) "
+                "VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:member,'-','')),:now,:now,1,"
+                "UNHEX(REPLACE(:user,'-','')),'mira','Mira','active',1)"
+            ),
+            {
+                "tenant": tenant["id"],
+                "member": str(uuid.uuid4()),
+                "user": user["id"],
+                "now": now,
+            },
+        )
+    # 非管理员 tenant 登录直接发 M 会话（不走 MFA 挑战）
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "tenant_code": tenant["code"],
+            "username": "mira",
+            "password": "correct-password-123",
+        },
+        headers=_ORIGIN,
+    )
+    assert login.status_code == 200
+    m_token = login.cookies["wa_session"]
+    assert m_token
+
+    client.cookies.set("wa_platform_session", m_token)
+    me = client.get("/api/v1/platform-auth/me")
+    csrf = client.get("/api/v1/platform-auth/csrf")
+
+    for response in (me, csrf):
+        assert response.status_code == 401
+        assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
 def test_login_routes_declare_retry_after_on_429():
     # 429 RATE_LIMITED 必须回 Retry-After（API-CONTRACT §1）：OpenAPI 响应头声明与运行时一致
     from app.core.config import Settings
