@@ -336,6 +336,61 @@ def test_update_rename_into_sibling_conflict(make_tenant, make_organization):
     assert err.message == "同一父组织下已存在同名组织"
 
 
+def test_move_child_between_parents_persists(
+    client, db_engine, make_tenant, make_user, make_organization
+):
+    """成功移动路径：子组织从父 A 移到父 B——parent_id 落新值、version+1，断言精确值。"""
+    tenant, csrf = _seed_login(client, db_engine, make_tenant, make_user)
+    root = make_organization(tenant_id=tenant["id"], name="根", parent_id=None)
+    parent_a = make_organization(tenant_id=tenant["id"], name="一部", parent_id=root["id"])
+    parent_b = make_organization(tenant_id=tenant["id"], name="二部", parent_id=root["id"])
+    child = make_organization(
+        tenant_id=tenant["id"], name="销售", parent_id=parent_a["id"]
+    )
+
+    moved = client.patch(
+        f"/api/v1/organizations/{child['id']}",
+        json={"parent_id": parent_b["id"]},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert moved.status_code == 200, moved.text
+    data = moved.json()["data"]
+    assert data["id"] == child["id"]
+    assert data["parent_id"] == parent_b["id"]
+    assert data["name"] == "销售"
+    assert data["version"] == 2
+    assert moved.headers["etag"] == '"2"'
+
+    # 落库回读：不是只改了响应，父指针确实写进了 organizations 行
+    rows, _ = org_svc.list_organizations(tenant["id"], limit=20, cursor=None)
+    stored = {row["id"]: row for row in rows}
+    assert stored[child["id"]]["parent_id"] == parent_b["id"]
+    assert stored[child["id"]]["version"] == 2
+
+
+def test_move_into_sibling_name_conflict(make_tenant, make_organization):
+    """仅换父节点也会换兄弟集合：目标父下已有同名组织 → 兄弟复检 409。"""
+    tenant = make_tenant()
+    root = make_organization(tenant_id=tenant["id"], name="根", parent_id=None)
+    parent_a = make_organization(tenant_id=tenant["id"], name="一部", parent_id=root["id"])
+    parent_b = make_organization(tenant_id=tenant["id"], name="二部", parent_id=root["id"])
+    a_sales = make_organization(
+        tenant_id=tenant["id"], name="销售", parent_id=parent_a["id"]
+    )
+    make_organization(tenant_id=tenant["id"], name="销售", parent_id=parent_b["id"])
+
+    with pytest.raises(ServiceError) as excinfo:
+        org_svc.update_organization(
+            tenant["id"],
+            a_sales["id"],
+            expected_version=1,
+            changes={"parent_id": parent_b["id"]},
+        )
+    err = _error(excinfo)
+    assert (err.code, err.status_code) == ("STATE_CONFLICT", 409)
+    assert err.message == "同一父组织下已存在同名组织"
+
+
 def test_update_kind_only_bumps_version_without_sibling_check(
     make_tenant, make_organization
 ):

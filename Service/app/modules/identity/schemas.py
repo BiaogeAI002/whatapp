@@ -153,13 +153,34 @@ class CreateOrganizationRequest(StrictRequest):
     kind: Literal["department", "agency"]
 
 
+def _non_null_patch_field(schema: dict) -> None:
+    """PATCH 的 name/kind 权威定义非 null（OPENAPI-31 PatchOrganizationRequest）：
+    运行时仍收 str|Literal 并由 model_validator 拒 null，但 JSON Schema/TS 摘掉 null 分支，
+    让编译期就拦下 null，而不是请求发出后才 422；缺省 None=不改，也不进 default 注解。"""
+    alternatives = schema.get("anyOf")
+    if isinstance(alternatives, list):
+        non_null = [alt for alt in alternatives if alt.get("type") != "null"]
+        if len(non_null) == 1 and len(alternatives) == 2:
+            for key, value in non_null[0].items():
+                schema[key] = value
+            schema.pop("anyOf")
+    schema.pop("default", None)
+
+
 class PatchOrganizationRequest(StrictRequest):
     """PATCH 白名单（OPENAPI-31 PatchOrganizationRequest）：
     字段缺省=不改；parent_id 显式 null=移回根；name/kind 不接受显式 null。"""
 
-    name: str | None = Field(default=None, min_length=1, max_length=80)
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        json_schema_extra=_non_null_patch_field,
+    )
     parent_id: UUID | None = None
-    kind: Literal["department", "agency"] | None = None
+    kind: Literal["department", "agency"] | None = Field(
+        default=None, json_schema_extra=_non_null_patch_field
+    )
 
     @model_validator(mode="after")
     def reject_null_scalars(self) -> "PatchOrganizationRequest":

@@ -76,7 +76,7 @@ def _if_match_version(request: Request) -> int:
     value = raw.strip()
     if value.startswith("W/"):
         value = value[2:].strip()
-    if len(value) >= 2 and value.startswith(chr(34)) and value.endswith(chr(34)):
+    if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
         value = value[1:-1]
     try:
         return int(value)

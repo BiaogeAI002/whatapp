@@ -535,10 +535,13 @@ export interface components {
          *     字段缺省=不改；parent_id 显式 null=移回根；name/kind 不接受显式 null。
          */
         PatchOrganizationRequest: {
-            /** Kind */
-            kind?: ("department" | "agency") | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind?: "department" | "agency";
             /** Name */
-            name?: string | null;
+            name?: string;
             /** Parent Id */
             parent_id?: string | null;
         };
