@@ -16,9 +16,9 @@ from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import PlatformMembership, PlatformSession, User
 from app.modules.identity.services import throttle
 from app.modules.identity.services.authentication import (
-    _DUMMY_PASSWORD_HASH,
-    _pending_challenge,
+    DUMMY_PASSWORD_HASH,
     create_challenge,
+    pending_challenge,
     record_challenge_failure,
 )
 from app.modules.identity.services.common import (
@@ -43,6 +43,8 @@ def platform_login(email: str, password: str) -> LoginResult:
                 status_code=429,
                 headers={"Retry-After": str(retry_after)},
             )
+        # 与 tenant 登录不同：user 未命中只少一条按 user_id 的索引 membership 查询
+        # （<1ms），argon2 哑校验 ~100ms 主导耗时，差值不可测，故不做哨兵等量化
         user = session.execute(
             select(User).where(User.email_normalized == identity)
         ).scalar_one_or_none()
@@ -51,7 +53,7 @@ def platform_login(email: str, password: str) -> LoginResult:
             membership = session.execute(
                 select(PlatformMembership).where(PlatformMembership.user_id == user.id)
             ).scalar_one_or_none()
-        password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+        password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
         password_ok = sec.verify_password(password_hash, password)
         if (
             user is None
@@ -98,7 +100,7 @@ def verify_platform_mfa(
 ) -> dict[str, Any]:
     with db.session() as session:
         # platform 受众的 login 挑战才能过守卫；tenant 挑战在这里被 audience 检查拒绝
-        challenge = _pending_challenge(
+        challenge = pending_challenge(
             session, challenge_id, audience="platform", purpose="login"
         )
         user = session.execute(select(User).where(User.id == challenge.user_id)).scalar_one()
@@ -129,26 +131,35 @@ def verify_platform_mfa(
         if rowcount(consumed) != 1:
             session.rollback()
             raise ServiceError(sec.CHALLENGE_CONSUMED, "挑战已被处理", status_code=409)
-        token = sec.new_session_token()
-        current = now()
-        expires_at = current + timedelta(hours=24)  # 会话时长候选，DEC11 冻结前与 tenant 一致
-        ps = PlatformSession(
-            id=str(uuid4()),
-            platform_membership_id=membership.id,
-            token_hash=sec.token_hash(token),
-            status="active",
-            expires_at=expires_at,
-            last_seen_at=current,
-            authz_version=membership.authz_version,
-            created_at=current,
-            updated_at=current,
-            version=1,
-        )
-        session.add(ps)
-        session.flush()
-        view = _platform_view(session, ps, membership)
-        session.commit()
+        token, view = _issue_platform_session(session, membership)
         return {"token": token, "view": view}
+
+
+def _issue_platform_session(
+    session: Session, membership: PlatformMembership
+) -> tuple[str, dict[str, Any]]:
+    """挑战消费成功后签发 P 会话并构建视图：与消费 CAS 同事务（调用方尚未 commit）。
+    与 tenant issue_session 对称——add/flush/组视图之后统一提交，视图构建失败即整体回滚。"""
+    token = sec.new_session_token()
+    current = now()
+    expires_at = current + timedelta(hours=24)  # 会话时长候选，DEC11 冻结前与 tenant 一致
+    ps = PlatformSession(
+        id=str(uuid4()),
+        platform_membership_id=membership.id,
+        token_hash=sec.token_hash(token),
+        status="active",
+        expires_at=expires_at,
+        last_seen_at=current,
+        authz_version=membership.authz_version,
+        created_at=current,
+        updated_at=current,
+        version=1,
+    )
+    session.add(ps)
+    session.flush()
+    view = _platform_view(session, ps, membership)
+    session.commit()
+    return token, view
 
 
 def _platform_view(
@@ -188,11 +199,20 @@ def platform_session_view(token: str) -> dict[str, Any] | None:
                 PlatformMembership.id == ps.platform_membership_id
             )
         ).scalar_one_or_none()
+        user = None
+        if membership is not None:
+            user = session.execute(
+                select(User).where(User.id == membership.user_id)
+            ).scalar_one_or_none()
         if (
             membership is None
             or membership.status != "active"
             # 授权版本变化（停用/改角色）即失效：不复活旧授权
             or membership.authz_version != ps.authz_version
+            # 用户停用即会话失效（与 login/verify/tenant read_session 同口径）：
+            # 否则 users.disabled 落地后 P 会话最长再活一个 TTL
+            or user is None
+            or user.disabled
         ):
             return None
         session.execute(

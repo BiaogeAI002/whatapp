@@ -9,7 +9,7 @@ from app.modules.identity import security as sec
 from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import AuthChallenge, Membership, PlatformMembership, User
 from app.modules.identity.services.authentication import (
-    _pending_challenge,
+    pending_challenge,
     record_challenge_failure,
 )
 from app.modules.identity.services.common import ServiceError, iso, keyring, now, rowcount
@@ -47,7 +47,7 @@ def start_enrollment(
     with db.session() as session:
         # 绑定入口与登录验证共用同一条守卫链（audience/purpose/状态/期限语义一致），
         # label 保留“绑定挑战…”对外文案；audience 参数让 platform 绑定走同一实现
-        challenge = _pending_challenge(
+        challenge = pending_challenge(
             session,
             challenge_id,
             audience=audience,
@@ -90,7 +90,7 @@ def confirm_enrollment(
 ) -> None:
     with db.session() as session:
         # 确认入口同样共享守卫链：audience 参数化后 platform 绑定确认复用本实现
-        challenge = _pending_challenge(
+        challenge = pending_challenge(
             session,
             enrollment_id,
             audience=audience,

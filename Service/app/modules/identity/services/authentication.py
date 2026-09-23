@@ -24,7 +24,7 @@ from app.modules.identity.services.common import (
 )
 from app.modules.identity.services.sessions import issue_session
 
-_DUMMY_PASSWORD_HASH = sec.hash_password("not-a-real-user-password")
+DUMMY_PASSWORD_HASH = sec.hash_password("not-a-real-user-password")
 # 等量空查询的哨兵主键：永不存在的 UUID，只用于抹平失败路径的语句数差异
 _ZERO_ID = "00000000-0000-4000-8000-000000000000"
 
@@ -38,11 +38,14 @@ def create_challenge(
     audience: str = "tenant",
     tenant_id: str | None = None,
 ) -> tuple[str, Any]:
+    """签发 5 分钟一次性挑战，返回 (capability, expires_at)。
+    配对不变量：audience="tenant" ⇔ tenant_id 非空（租户域挑战）；
+    audience="platform" ⇔ tenant_id 为 NULL（模型列注释约定，platform 不归属租户）。
+    主体身份统一记 subject_id——tenant 受众是 Membership 主键，platform 受众是
+    PlatformMembership 主键，服务层按 audience 解释该列。"""
     challenge_token = str(uuid.uuid4())
     current_time = now()
     expires_at = current_time + timedelta(minutes=5)
-    # 挑战按受众归属：tenant 受众携带 tenant_id，platform 受众不归属租户（tenant_id 为
-    # NULL，模型列注释约定）；主体身份统一记 subject_id（tenant 成员或平台成员）
     session.add(
         AuthChallenge(
             id=str(uuid.uuid4()),
@@ -117,7 +120,7 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
             session.execute(
                 select(Membership).where(Membership.user_id == _ZERO_ID)
             ).scalar_one_or_none()
-        password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+        password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
         password_ok = sec.verify_password(password_hash, password)
         if tenant is None or user is None or user.disabled or not password_ok:
             throttle.record_failure(session, "tenant", identity)
@@ -184,12 +187,13 @@ def record_challenge_failure(session: Session, challenge: AuthChallenge) -> None
         raise ServiceError(sec.CHALLENGE_LOCKED, "错误次数过多，请重新登录", status_code=409)
 
 
-def _pending_challenge(
+def pending_challenge(
     session: Session, capability: str, *, audience: str, purpose: str, label: str = "挑战"
 ) -> AuthChallenge:
     """按 capability 哈希取挑战并统一做 audience/purpose/状态/过期守卫。
-    tenant 登录验证与 tenant/platform 绑定验证共用同一条守卫链，拒绝语义和状态码
-    完全一致；label 只保留各入口既有对外文案（登录验证“挑战…”，绑定“绑定挑战…”）。"""
+    tenant 登录验证（verify_mfa）、platform 登录验证（verify_platform_mfa）与
+    tenant/platform 绑定验证（start/confirm_enrollment）共用同一条守卫链，拒绝语义和
+    状态码完全一致；label 只保留各入口既有对外文案（登录验证“挑战…”，绑定“绑定挑战…”）。"""
     challenge = session.execute(
         select(AuthChallenge).where(AuthChallenge.challenge_hash == sec.token_hash(capability))
     ).scalar_one_or_none()
@@ -211,7 +215,7 @@ def verify_mfa(
     challenge_id: str, code: str, *, settings: Settings | None = None
 ) -> dict[str, Any]:
     with db.session() as session:
-        challenge = _pending_challenge(
+        challenge = pending_challenge(
             session, challenge_id, audience="tenant", purpose="login"
         )
         user = session.execute(select(User).where(User.id == challenge.user_id)).scalar_one()
