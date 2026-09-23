@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    PrimaryKeyConstraint,
     String,
     UniqueConstraint,
 )
@@ -217,6 +218,25 @@ class AuthChallenge(Base, IDMixin):
             "status in ('pending','consumed','expired','locked')",
             name="chk_auth_challenges_status",
         ),
+    )
+
+
+class AuthFailureCounter(Base):
+    """登录失败计数（G）：按 scope+identity_hash 计数锁定。identity 是所提交凭据的
+    sha256，账号不存在同样计数——防止用锁定行为探测账号存在性。"""
+
+    __tablename__ = "auth_failure_counters"
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    identity_hash: Mapped[str] = mapped_column(
+        VARCHAR(64, collation="ascii_bin"), nullable=False
+    )
+    failures: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    updated_at: Mapped[datetime] = mapped_column(
+        MySQLDateTime(fsp=6), nullable=False, default=_utcnow
+    )
+    __table_args__ = (
+        PrimaryKeyConstraint("scope", "identity_hash", name="pk_auth_failure_counters"),
     )
 
 

@@ -88,6 +88,19 @@ def test_login_name_resolution_is_scoped_to_tenant_before_global_email(monkeypat
         },
     )
 
+    class NoopThrottle:
+        # 本用例聚焦登录名解析，节流用桩替代：真实节流行为由 test_throttle_timing 集成覆盖
+        def check(self, _session, _scope, _raw):
+            return None
+
+        def record_failure(self, _session, _scope, _raw):
+            return None
+
+        def reset(self, _session, _scope, _raw):
+            return None
+
+    monkeypatch.setattr(authentication, "throttle", NoopThrottle())
+
     result = service.login_tenant("shared@example.test", "secret", "acme")
 
     assert result.kind == "session"

@@ -37,18 +37,32 @@ STATUS_CODE_MAP = _STATUS_CODE_MAP  # 测试与契约文档引用用公开别名
 
 
 class AppError(Exception):
-    """业务错误：code 为锁定机器码，message 用户可读（不含 secret）。"""
+    """业务错误：code 为锁定机器码，message 用户可读（不含 secret）；
+    headers 携带契约要求的响应头（如 429 RATE_LIMITED 的 Retry-After）。"""
 
-    def __init__(self, code: str, message: str, status_code: int = 400, details=None):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        status_code: int = 400,
+        details=None,
+        headers: dict[str, str] | None = None,
+    ):
         super().__init__(message)
         self.code = code
         self.message = message
         self.status_code = status_code
         self.details = details
+        self.headers = headers
 
 
 def _envelope(
-    request: Request, status_code: int, code: str, message: str, details=None
+    request: Request,
+    status_code: int,
+    code: str,
+    message: str,
+    details=None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     # 错误一律契约形状：外层 error + trace_id（trace_id 与 X-Request-ID 同源）
     inner = ErrorEnvelope(
@@ -58,7 +72,7 @@ def _envelope(
         "error": {k: inner[k] for k in ("code", "message", "details")},
         "trace_id": inner["request_id"],
     }
-    return JSONResponse(status_code=status_code, content=body)
+    return JSONResponse(status_code=status_code, content=body, headers=headers)
 
 
 def install_exception_handlers(app: FastAPI) -> None:
@@ -71,7 +85,9 @@ def install_exception_handlers(app: FastAPI) -> None:
 
 
 async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
-    return _envelope(request, exc.status_code, exc.code, exc.message, exc.details)
+    return _envelope(
+        request, exc.status_code, exc.code, exc.message, exc.details, exc.headers
+    )
 
 
 async def _validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

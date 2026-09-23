@@ -168,3 +168,81 @@ def test_rotation_skips_challenge_envelopes_with_unknown_key(
     assert result["users_rotated"] == 0            # 本用例只造挑战行，用户侧无信封
     assert result["challenges_rotated"] == 1       # 只有可解密的 pending 挑战被轮换
     assert result["challenges_remaining"] == 1     # 坏信封挑战留在 remaining，不抛异常
+
+
+def test_auth_failure_counters_table_exists_with_expected_shape(db_engine, migrated):
+    from sqlalchemy import inspect
+
+    cols = {c["name"] for c in inspect(db_engine).get_columns("auth_failure_counters")}
+    assert cols == {"scope", "identity_hash", "failures", "locked_until", "updated_at"}
+    pk = inspect(db_engine).get_pk_constraint("auth_failure_counters")
+    assert set(pk["constrained_columns"]) == {"scope", "identity_hash"}
+
+
+def test_login_locks_after_five_failures_with_retry_after(client, make_tenant):
+    tenant = make_tenant()
+    body = {"tenant_code": tenant["code"], "username": "nobody@synth.cn", "password": "x" * 8}
+    for _ in range(5):
+        r = _login(client, body["tenant_code"], body["username"], body["password"])
+        assert r.status_code == 401
+    sixth = _login(client, body["tenant_code"], body["username"], body["password"])
+    assert sixth.status_code == 429
+    assert sixth.json()["error"]["code"] == "RATE_LIMITED"
+    assert int(sixth.headers["retry-after"]) > 0
+
+
+def test_lock_applies_to_nonexistent_identity_too(client, make_tenant):
+    # 不存在的租户/账号也必须同样锁定：否则锁定行为本身成为账号存在性预言
+    make_tenant()
+    for _ in range(5):
+        _login(client, "ghost-tenant", "nobody@synth.cn", "x" * 8)
+    assert _login(client, "ghost-tenant", "nobody@synth.cn", "x" * 8).status_code == 429
+
+
+def test_reset_clears_counter(db_engine, clean_tables):
+    from sqlalchemy import text
+
+    from app import db as appdb
+    from app.modules.identity.services.throttle import record_failure, reset
+
+    with appdb.session() as s:
+        record_failure(s, "tenant", "acme|mira@synth.cn")
+        reset(s, "tenant", "acme|mira@synth.cn")
+        assert s.execute(text("SELECT failures FROM auth_failure_counters")).scalar_one() == 0
+
+
+def test_expired_lock_reopens_login_and_clears_counter(client, db_engine, make_tenant):
+    # 锁定窗到期后 check 顺带清零重开：登录回到普通 401，计数从 0 重新累计
+    from datetime import UTC, timedelta
+    from datetime import datetime as dt
+
+    from sqlalchemy import text
+
+    from app.modules.identity import security as sec
+
+    tenant = make_tenant()
+    ident_hash = sec.token_hash(f"tenant|{tenant['code']}|nobody@synth.cn")
+    for _ in range(5):
+        _login(client, tenant["code"], "nobody@synth.cn", "x" * 8)
+    assert _login(client, tenant["code"], "nobody@synth.cn", "x" * 8).status_code == 429
+
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE auth_failure_counters SET locked_until=:past "
+                "WHERE scope='tenant' AND identity_hash=:h"
+            ),
+            {"past": dt.now(UTC).replace(tzinfo=None) - timedelta(seconds=1), "h": ident_hash},
+        )
+
+    assert _login(client, tenant["code"], "nobody@synth.cn", "x" * 8).status_code == 401
+    with db_engine.connect() as conn:
+        failures, locked = conn.execute(
+            text(
+                "SELECT failures, locked_until FROM auth_failure_counters "
+                "WHERE scope='tenant' AND identity_hash=:h"
+            ),
+            {"h": ident_hash},
+        ).one()
+    assert failures == 1  # 重开后新失败从 0 重新计
+    assert locked is None

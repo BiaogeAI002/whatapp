@@ -9,10 +9,12 @@ from sqlalchemy.orm import Session
 
 from app import db
 from app.core.config import Settings
+from app.core.errors import RATE_LIMITED
 from app.modules.identity import security as sec
 from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import AuthChallenge, Membership, Tenant, User
 from app.modules.identity.repository import permissions
+from app.modules.identity.services import throttle
 from app.modules.identity.services.common import (
     LoginResult,
     ServiceError,
@@ -61,6 +63,16 @@ def create_challenge(
 
 def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
     with db.session() as session:
+        # 以提交的租户+用户名为节流身份：账号不存在同样计数，锁定行为不泄露账号存在性
+        identity = f"{tenant_code}|{username.strip().lower()}"
+        retry_after = throttle.check(session, "tenant", identity)
+        if retry_after is not None:
+            raise ServiceError(
+                RATE_LIMITED,
+                "尝试次数过多，请稍后再试",
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
         tenant = session.execute(
             select(Tenant).where(Tenant.code == tenant_code)
         ).scalar_one_or_none()
@@ -105,8 +117,10 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
         password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
         password_ok = sec.verify_password(password_hash, password)
         if tenant is None or user is None or user.disabled or not password_ok:
+            throttle.record_failure(session, "tenant", identity)
             raise ServiceError(sec.INVALID_CREDENTIALS, "用户名或密码不正确", status_code=401)
         if member is None or member.status != "active":
+            throttle.record_failure(session, "tenant", identity)
             raise ServiceError(sec.INVALID_CREDENTIALS, "用户名或密码不正确", status_code=401)
 
         current_permissions = permissions(session, tenant.id, member.id)
@@ -124,11 +138,14 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
                 member_id=member.id,
                 purpose=purpose,
             )
+            # 密码已验证通过：清零该身份的失败计数，锁定只针对连续失败
+            throttle.reset(session, "tenant", identity)
             return LoginResult(
                 "mfa" if purpose == "login" else "enrollment",
                 challenge_id=challenge_id,
                 expires_at=expires_at,
             )
+        throttle.reset(session, "tenant", identity)
         return LoginResult("session", session=issue_session(session, user, tenant, member))
 
 

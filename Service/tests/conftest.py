@@ -17,8 +17,9 @@ from app import db
 from app.core.config import Settings
 from app.main import create_app
 
-# 与迁移 rev2 相同的 19 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
+# 与迁移 head（rev4）相同的 20 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
 _TABLES = (
+    "auth_failure_counters",
     "auth_sessions",
     "member_roles",
     "role_permissions",
