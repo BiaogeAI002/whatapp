@@ -1,5 +1,6 @@
 """Identity request and response DTOs for the tenant M-face and platform P-face APIs."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -133,3 +134,36 @@ class EnrollmentView(BaseModel):
 
 class CsrfView(BaseModel):
     token: str
+
+
+class OrganizationView(BaseModel):
+    """组织读写 DTO（OPENAPI-31 OrganizationView）：字段白名单，不含 tenant_id。"""
+
+    id: str
+    name: str = Field(max_length=80)
+    parent_id: str | None
+    kind: Literal["department", "agency"]
+    enabled: bool
+    version: int = Field(ge=1)
+
+
+class CreateOrganizationRequest(StrictRequest):
+    name: str = Field(min_length=1, max_length=80)
+    parent_id: UUID | None = None
+    kind: Literal["department", "agency"]
+
+
+class PatchOrganizationRequest(StrictRequest):
+    """PATCH 白名单（OPENAPI-31 PatchOrganizationRequest）：
+    字段缺省=不改；parent_id 显式 null=移回根；name/kind 不接受显式 null。"""
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    parent_id: UUID | None = None
+    kind: Literal["department", "agency"] | None = None
+
+    @model_validator(mode="after")
+    def reject_null_scalars(self) -> "PatchOrganizationRequest":
+        for field in ("name", "kind"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} must not be null")
+        return self

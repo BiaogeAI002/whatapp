@@ -5,15 +5,24 @@ from typing import Any, cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import APIKeyCookie
+from sqlalchemy import select
 
-from app.contracts.schemas import ErrorBody, SingleEnvelope
-from app.core.errors import AUTH_REQUIRED, FORBIDDEN, INVALID_REQUEST
+from app import db
+from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.core.errors import (
+    AUTH_REQUIRED,
+    FORBIDDEN,
+    INVALID_REQUEST,
+    PRECONDITION_REQUIRED,
+)
 from app.core.request_id import get_request_id
 from app.modules.identity import schemas as sch
 from app.modules.identity import security as sec
 from app.modules.identity import service
+from app.modules.identity.models import AuthSession
+from app.modules.identity.services import organizations as orgs
 from app.modules.identity.services.common import iso
 
 router = APIRouter(prefix="/auth", tags=["identity"])
@@ -36,8 +45,45 @@ AUTH_ERROR_RESPONSES[429] = {
 }
 
 
+# M 面组织域路由：与 /auth 同一 M Cookie/CSRF 守卫，但不挂 /auth 前缀（API02 路径组）
+org_router = APIRouter(tags=["identity"])
+
+
 def _trace() -> str:
     return get_request_id()
+
+
+def _tenant_id(session_id: str) -> str:
+    # 业务写入的租户身份只能来自已验真的 M 会话：按会话行取归属租户，
+    # 不接受请求体/query 里的 tenant 选择（API-CONTRACT §1 身份规则）
+    with db.session() as session:
+        tenant_id = session.execute(
+            select(AuthSession.tenant_id).where(AuthSession.id == session_id)
+        ).scalar_one_or_none()
+    if tenant_id is None:
+        raise service.ServiceError(AUTH_REQUIRED, "会话无效或已过期", status_code=401)
+    return tenant_id
+
+
+def _if_match_version(request: Request) -> int:
+    # 可变对象更新必须带 If-Match：缺头 428 先读版本，版本不符由服务层 409，
+    # 格式无法解析 400（API-CONTRACT §1 分页、写入与版本）
+    raw = request.headers.get("if-match")
+    if raw is None:
+        raise service.ServiceError(
+            PRECONDITION_REQUIRED, "缺少 If-Match 请求头", status_code=428
+        )
+    value = raw.strip()
+    if value.startswith("W/"):
+        value = value[2:].strip()
+    if len(value) >= 2 and value.startswith(chr(34)) and value.endswith(chr(34)):
+        value = value[1:-1]
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise service.ServiceError(
+            INVALID_REQUEST, "If-Match 必须是资源版本号", status_code=400
+        ) from exc
 
 
 def _envelope(data: object) -> dict[str, object]:
@@ -240,3 +286,104 @@ def confirm_enrollment(
         str(enrollment_id), body.code, settings=request.app.state.settings
     )
     response.headers["Cache-Control"] = "no-store"
+
+
+@org_router.get(
+    "/organizations",
+    response_model=ListEnvelope[sch.OrganizationView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_organizations(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 组织列表：本租户范围 + 游标分页（§1 禁止默认无限范围），只读不校验 CSRF
+    _, session_id = _actor(request)
+    rows, next_cursor = orgs.list_organizations(
+        _tenant_id(session_id), limit=limit, cursor=cursor
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=_trace(),
+    ).model_dump()
+
+
+@org_router.post(
+    "/organizations",
+    status_code=201,
+    response_model=SingleEnvelope[sch.OrganizationView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def post_organizations(
+    body: sch.CreateOrganizationRequest, request: Request, response: Response
+):
+    # 写请求：M 会话 + Origin/CSRF 与 /auth 写端点同源守卫（API02）
+    _, session_id = _actor(request)
+    check_csrf(request, session_id)
+    data = orgs.create_organization(
+        _tenant_id(session_id),
+        name=body.name,
+        kind=body.kind,
+        parent_id=str(body.parent_id) if body.parent_id is not None else None,
+    )
+    # 201+Location 指向新资源；ETag 给后续 If-Match CAS 的初始版本
+    response.headers["Location"] = f"/api/v1/organizations/{data['id']}"
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.patch(
+    "/organizations/{organization_id}",
+    response_model=SingleEnvelope[sch.OrganizationView],
+    responses={
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+        428: {"model": ErrorBody},
+    },
+    dependencies=[Depends(M_SESSION)],
+)
+def patch_organization(
+    organization_id: UUID,
+    body: sch.PatchOrganizationRequest,
+    request: Request,
+    response: Response,
+):
+    _, session_id = _actor(request)
+    check_csrf(request, session_id)
+    expected_version = _if_match_version(request)
+    # PATCH 白名单：只把显式出现的字段交给服务层，缺省字段不改写
+    changes: dict[str, Any] = {}
+    if "name" in body.model_fields_set:
+        changes["name"] = body.name
+    if "kind" in body.model_fields_set:
+        changes["kind"] = body.kind
+    if "parent_id" in body.model_fields_set:
+        changes["parent_id"] = (
+            str(body.parent_id) if body.parent_id is not None else None
+        )
+    data = orgs.update_organization(
+        _tenant_id(session_id),
+        str(organization_id),
+        expected_version=expected_version,
+        changes=changes,
+    )
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@org_router.post(
+    "/organizations/{organization_id}/disable",
+    response_model=SingleEnvelope[sch.OrganizationView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def disable_organization(organization_id: UUID, request: Request, response: Response):
+    # 引用中的资源不删除、走停用；被子组织/成员挂靠由服务层 409 RESOURCE_IN_USE 拒绝
+    _, session_id = _actor(request)
+    check_csrf(request, session_id)
+    data = orgs.disable_organization(_tenant_id(session_id), str(organization_id))
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)

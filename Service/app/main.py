@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging
 from app.core.request_id import request_id_var, set_request_id
+from app.modules.identity.api import org_router as identity_org_router
 from app.modules.identity.api import router as identity_router
 from app.modules.identity.platform_api import router as platform_router
 
@@ -53,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(contracts_router)
     app.include_router(identity_router, prefix="/api/v1")
+    # M 面组织域（API02）：与 /auth 同前缀、独立路径组
+    app.include_router(identity_org_router, prefix="/api/v1")
     # P 面与 M 面同前缀、独立 Cookie/audience（API01 platform-auth 路由组）
     app.include_router(platform_router, prefix="/api/v1")
     return app
