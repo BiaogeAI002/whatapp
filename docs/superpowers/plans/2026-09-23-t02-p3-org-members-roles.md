@@ -188,7 +188,8 @@ def _assert_no_cycle(session, tenant_id: str, org_id: str, new_parent_id: str | 
 
 ```python
 _SM02_ALLOWED = {
-    "invited": {"active", "removed"},
+    "invited": {"removed"},  # 正文笔误修正（2026-09-23 裁决）：invited→active 的唯一合法边是
+    # Task 4 的 POST /invitations/accept（SM02 明文"接受有效邀请转 active"），PATCH 不得激活
     "active": {"disabled", "removed"},
     "disabled": {"active", "removed"},
     "removed": set(),  # 终态：不复活，历史 actor 记录保留（SM02）
@@ -305,7 +306,20 @@ def assert_grantable(actor_permissions: set[str], requested: set[str]) -> None:
 
 - [ ] **Step 3: 推送 + CI 核实**：推 `feat/t02-p3-org-members-roles` + `python3 scripts/ci_status.py --branch feat/t02-p3-org-members-roles` 记录 run URL；**CI 绿前不得声称通过**。
 
-- [ ] **Step 4: 文档同步**：ACCEPTANCE 加 AC02/AC03 运行记录（证据=run URL+数字）；TASKS T02 行改 "P3 done（日期）"；WORK-LOG 交接（含遗留：P4/P5、DEC07 通知外发缺口、域名真实核验拟建项）；本计划勾选 + 文末执行记录（风格照 P2 计划文末段）。
+- [ ] **Step 4: 文档同步**：ACCEPTANCE 加 AC02/AC03 运行记录（证据=run URL+数字）；TASKS T02 行改 "P3 done（日期）"；WORK-LOG 交接（含遗留：P4/P5、DEC07 通知外发缺口、域名真实核验拟建项）；本计划勾选 + 文末执行记录（风格照 P2 计划文末段）。**并含以下评审记账的规格修正**（逐条落盘）：
+  1. `docs/architecture/DATA-MODEL-SPEC.md:147` 与 `docs/architecture/DATA-MODEL.md:174` 的 `attempt` 默认值记号 0→1（首轮作业即 attempt 1，与实现及 SM12 语义一致）；
+  2. DATA-MODEL-SPEC resource_grants 的索引措辞"ix 生效范围"与 DATA-MODEL"grant 失效索引"对齐为实际落库的 subject/resource 两索引（授权校验按主体/资源查行后应用侧验 expires）；
+  3. `identity/README.md` 表数 20→22、`tests/README.md` 工厂清单补 make_organization/make_membership；
+  4. OPENAPI-31 列表类 GET（organizations/members 等）补声明 `limit`/`cursor` 分页 query 参数（§1 契约本就要求，机读契约漏声明——Task 2 已按 §1 实现游标分页）；
+  5. §1"游标签名"与实现取舍的澄清：当前以"锚点行须仍属本租户否则 400"实现租户绑定（安全等价已评审），无 HMAC 签名——记录该取舍或后续补签名；
+  6. OPENAPI-31 `POST /organizations` 补声明 404（父组织不存在实测返回 404，文档漏项）；
+  7. `disable` 无 If-Match 与 §1"可变对象更新需 If-Match"总则的张力澄清（docs 路径级未声明；实现以 rowcount CAS 兜竞态）；
+  8. 遗留备忘：并发双节点互指移动可在两次 CAS 之间持久化真环（逐层上溯算法固有 TOCTOU）——后续可加租户级锁，不属本计划缺陷；
+  9. `PatchMemberRequest.contact_phone` 未入白名单（契约要求加密存储但无批准加密方案，DEC 未决）——待 DEC 收口后补；`contact_phone_masked` 响应侧同理缺席；
+  10. 复核备忘（Task 5 落 resource_grants 时）：成员 organization_id 变更不递增 authz_version 的取舍——组织继承授权面落地时复核是否需要纳入失效触发；
+  11. `members.py` display_name>80 服务层防御分支与 `fk_member_roles_role` 并发删角色兜底分支的对称补测（LOW，随后续顺手）；
+  12. `repository.created_at_cursor_page` 无 Protocol 约束、服务层不限 clamp limit（路由已 clamp 1..100）——KISS 可接受，备忘；
+  13. 文档命名差异：OPENAPI-31 用 `/members/{id}`、实现/lock 用 `{member_id}`（organizations 同模式）——URL 实际相同，仅变量名，随备忘 4 一并澄清。
 
 - [ ] **Step 5: 提交** `docs: T02-P3 验收记录与状态同步`
 
