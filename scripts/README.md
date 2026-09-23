@@ -1,0 +1,46 @@
+# scripts/
+
+## 目录作用
+
+仓库根协作脚本目录，纯 Python 标准库实现，不装第三方依赖、不联网安装、不修改业务文件。当前承载 CI 结果核实入口，供本地开发与代理在声称"CI 已绿"之前取回 GitHub Actions 的真实结论；由根 `Makefile` 的 `ci-status` 目标调用。
+
+## 文件列表与功能
+
+| 文件 | 功能 |
+| --- | --- |
+| `ci_status.py` | 查询 GitHub Actions 指定分支最近 5 次 run，打印 head_sha/结论/工作流名/时间/URL；可 `--wait` 轮询等待最新 run 结束（每 30s，最长 40 分钟）并按其结论退出 |
+
+## 必要流程
+
+```bash
+# 仓库根执行（等价 python3 scripts/ci_status.py）
+make ci-status
+
+# 常用变体
+python3 scripts/ci_status.py                      # main 最近 5 次
+python3 scripts/ci_status.py --branch feat/t02-x  # 指定分支
+python3 scripts/ci_status.py --wait               # 等最新 run 结束再判定
+
+# 鉴权二选一（私有仓库，匿名 API 返回 404）
+export GITHUB_TOKEN=<仅本仓库 Actions 只读的 PAT>
+# 或：gh auth login 后脚本自动执行 gh auth token 取凭据
+
+# 判定示例：退出码 0 才能声称 CI 通过
+python3 scripts/ci_status.py --wait && echo CI_GREEN
+```
+
+## 开发指导规范
+
+- 只用标准库（`urllib`/`json`/`subprocess`/`argparse`）；向本目录新增脚本同样不得引入第三方依赖，也不得写入工作笔记或测试文件。
+- 退出码语义固定且不可随意改：`0` 最新 run 成功、`1` 失败或取消、`2` 无法查询（网络/鉴权/限流/该分支无记录）。
+- 仓库为私有，无凭据时的退出码 2 是"查不到"，不得被解读成 CI 失败，更不得在查不到时凭推断宣布绿灯。
+- 仓库名默认 `BiaogeAI002/whatapp`，可用环境变量 `WA_REPO` 覆盖；不要把仓库名硬编码进其他脚本。
+- 声称 CI 验收前必须以本命令（或等价的 Actions 页面证据）核实，结果连同 run URL 记入工作记录。
+- 凭据只从 `GITHUB_TOKEN` 或 gh CLI 登录态读取，禁止把 PAT 写进脚本或提交文件。
+
+## 业务逻辑
+
+- 取 token 的顺序是先 `GITHUB_TOKEN`、缺省再回落 `gh auth token`：复用本机 gh 登录态，避免维护第二份密钥。
+- 判定只看该分支**最新一次** run 的 `conclusion`；历史 run 一并打印供人核对，但不参与退出码。
+- `--wait` 只轮询尚未完成的最新 run，到 40 分钟上限后按当时状态判定并退出，供推送后阻塞等待。
+- 该脚本是 CI 证据链入口：`docs/WORK-LOG.md` 中的 CI 结论均应附带由此命令取得的 run URL 与结论。

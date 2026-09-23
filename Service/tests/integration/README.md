@@ -1,0 +1,61 @@
+# Service/tests/integration/
+
+## 目录作用
+
+真实 MySQL 与 HTTP 闭环测试层，分两组：`contracts/` 守应用工厂、health/version 与 OpenAPI 锁工件；`identity/` 守迁移落表、复合约束、事务与 M/P 面认证 API。所有 DB 用例经 `Service/tests/conftest.py` 的 `_url()` 校验，只允许连接以 `_test` 结尾的专用 schema，并在会话开始时用真实 Alembic 迁移到 head。
+
+## 文件列表与功能
+
+| 文件 | 功能 |
+| --- | --- |
+| `contracts/test_app.py` | 应用工厂：404 走封套、request_id 注入/透传/非法值替换、AppError 转封套、自定义错误头透出 |
+| `contracts/test_health.py` | `/health` 不依赖数据库：配置无 `database_url` 也返回 200 |
+| `contracts/test_version.py` | `/version` 形状与取值（含 `api_version` 字段） |
+| `contracts/test_openapi_lock.py` | 运行时 OpenAPI 必须等于 `Service/contracts/openapi.lock.json`，漂移即红灯 |
+| `identity/test_db_infra.py` | `BINARY(16)` UUID 列在真实 MySQL 上的存取往返 |
+| `identity/test_identity_models.py` | 身份模型列规格与 DATA-MODEL-SPEC 一致、复合租户主键与显式唯一约束生效 |
+| `identity/test_auth_api.py` | M 面认证 API：登录、MFA 绑定/校验、会话撤销与旧凭据失效 |
+| `identity/test_platform_admin.py` | 平台管理员 bootstrap：三表主体单事务落库、enrollment 挑战签发、冲突时零写入 |
+| `identity/test_platform_auth_api.py` | P 面路由：独立 `wa_platform_session` Cookie、必 MFA、M Cookie 不被接受、CSRF/Origin 守卫、audience 隔离 |
+| `identity/test_throttle_timing.py` | 时序侧信道等量化：租户不存在与密码错误两条 401 路径的 SQL 次数必须一致 |
+| `identity/test_platform_acceptance.py` | 验收矩阵：AC01.01 平台管理员全闭环（bootstrap→enroll→login→verify→me→logout→旧凭据 401）与 AC01.02 挑战 audience 双向隔离 |
+
+## 必要流程
+
+```bash
+# 1) 起库并建专用 schema（根目录）
+make up
+docker compose -f infra/compose.yml exec mysql mysql -uroot -proot \
+  -e "CREATE DATABASE IF NOT EXISTS wa_local_test"
+
+# 2) 只跑 integration（schema 必须 *_test）
+cd Service
+DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_local_test REQUIRE_MYSQL_TESTS=1 \
+  uv run pytest -q tests/integration
+
+# 3) 全量 + 覆盖率门禁（与 CI backend job 同口径）
+DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_local_test REQUIRE_MYSQL_TESTS=1 \
+  uv run pytest -q --cov-report=json:coverage.json
+uv run python scripts/check_coverage.py coverage.json
+
+# 4) 契约变更后先重导出锁工件，再让 test_openapi_lock 复核
+make export-contract   # 仓库根；或 cd Service && uv run python scripts/export_openapi.py
+```
+
+## 开发指导规范
+
+- 连接目标 schema 必须以 `_test` 结尾；指向开发库 `wa_skeleton` 会 fail，而不是 skip——防止测试清库误删开发数据。
+- `REQUIRE_MYSQL_TESTS=1` 表示"本环境必须有 MySQL"：缺 `DATABASE_URL` 即 fail（CI 用它强制执行）；本地不设该变量时 DB 用例 skip。
+- CI 测试步骤不注入业务环境变量，避免业务配置经 pydantic-settings 泄漏进测试进程。
+- 新领域建 `integration/<domain>/`，与 `unit/<domain>/` 同名；数据库语义（事务、FK、隔离）只能在这里验证。
+- 改动 API 契约时同批执行：`make export-contract` → `pnpm --filter @wa/api-client run generate` → 确认 `git diff --exit-code packages/api-client/src/generated` 无漂移。
+- 用例内只使用工厂或 SQL 构造的合成数据，不写入任何真实租户/联系人信息。
+
+## 业务逻辑
+
+- 会话级 `migrated` 跑 `alembic upgrade head` 并断言落表：集成测试验证的是迁移产物，不是 ORM 自建表。
+- `clean_tables` 每用例前 TRUNCATE 20 张表（含种子）：种子（23 权限 / 1 平台角色 / 5 角色权限 / 4 菜单）会被清掉，需要种子的用例自行重建；清库在用例开始前发生，因 TRUNCATE 隐式提交、外层事务不回滚。
+- `test_openapi_lock` 是前后端契约的闸门：后端改契约未重导锁工件、或前端未从锁工件重新生成，都在这里变红。
+- `test_health` 保证健康检查在数据库故障时仍可应答，探针不因 DB 抖动误判进程死亡。
+- `test_throttle_timing` 抹平"租户不存在/密码错误"的查询数差异，防止登录接口泄露账号或租户是否存在。
+- `test_platform_acceptance` 落实首 P 经运维批准、公开接口不可自提升：bootstrap 只有 CLI 入口，验收在空租户库（tenants=0）上执行。
