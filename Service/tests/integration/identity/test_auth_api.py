@@ -834,7 +834,8 @@ async def test_m_face_requires_authentication_before_session_routes():
         assert (await client.get("/api/v1/auth/me")).status_code == 401
         assert (await client.get("/api/v1/auth/csrf")).status_code == 401
         assert (await client.post("/api/v1/auth/logout")).status_code == 401
-        assert (await client.get("/api/v1/platform-auth/me")).status_code == 404
+        # Task 5 挂载 platform 路由后：无 P Cookie 是 401 而非 404（路由存在、身份缺失）
+        assert (await client.get("/api/v1/platform-auth/me")).status_code == 401
 
 
 def test_login_schema_documents_data_envelope_and_challenge_shapes():

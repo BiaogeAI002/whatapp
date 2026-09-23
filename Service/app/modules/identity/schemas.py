@@ -25,6 +25,20 @@ class LoginRequest(StrictRequest):
     )
 
 
+class PlatformLoginRequest(StrictRequest):
+    # format 声明走 json_schema_extra：pydantic v2 不再接受 Field 的 format 关键字
+    email: str = Field(
+        min_length=3,
+        max_length=254,
+        json_schema_extra={"format": "email"},
+    )
+    password: str = Field(min_length=1, max_length=128)
+    captcha: CaptchaAnswer | None = Field(
+        default=None,
+        description="DEC13 candidate only; rejected until that decision is approved",
+    )
+
+
 class MfaVerifyRequest(StrictRequest):
     challenge_id: UUID = Field(
         description="Five-minute, single-use pre-auth capability; not the database row ID."
@@ -84,6 +98,16 @@ class SessionView(BaseModel):
     expires_at: str
     access_mode: str
     authz_version: int
+
+
+class PlatformSessionView(BaseModel):
+    # 契约 §2 白名单：无 tenant_code/membership 身份字段，不回 secret；
+    # _session_id 是内部字段，在 API 层 pop 掉不出网
+    platform_member_id: str
+    display_name: str
+    permissions: list[str]
+    authz_version: int
+    expires_at: str
 
 
 class ChallengeView(BaseModel):

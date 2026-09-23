@@ -43,18 +43,18 @@ def _assert_service_error(code: str, callback):
 
 
 def test_same_origin_rejects_missing_malformed_and_decorated_origins():
-    assert api._same_origin(_request(origin=None)) is False
-    assert api._same_origin(_request(origin="http://[")) is False
-    assert api._same_origin(_request(origin="http://testserver/path")) is False
-    assert api._same_origin(_request(origin="http://testserver?x=1")) is False
-    assert api._same_origin(_request(origin="http://testserver/#fragment")) is False
-    assert api._same_origin(_request(origin="http://TESTSERVER")) is True
+    assert api.same_origin(_request(origin=None)) is False
+    assert api.same_origin(_request(origin="http://[")) is False
+    assert api.same_origin(_request(origin="http://testserver/path")) is False
+    assert api.same_origin(_request(origin="http://testserver?x=1")) is False
+    assert api.same_origin(_request(origin="http://testserver/#fragment")) is False
+    assert api.same_origin(_request(origin="http://TESTSERVER")) is True
 
 
 def test_csrf_and_actor_fail_closed_for_cross_origin_and_invalid_session(monkeypatch):
     _assert_service_error(
         FORBIDDEN,
-        lambda: api._check_csrf(_request(origin="https://attacker.invalid"), "session-id"),
+        lambda: api.check_csrf(_request(origin="https://attacker.invalid"), "session-id"),
     )
     monkeypatch.setattr(service, "session_view", lambda _token: None)
     _assert_service_error(
@@ -132,7 +132,7 @@ def test_csrf_rejects_non_ascii_token_as_403_not_500():
     }
     _assert_service_error(
         FORBIDDEN,
-        lambda: api._check_csrf(Request(scope), "session-id"),
+        lambda: api.check_csrf(Request(scope), "session-id"),
     )
 
 
