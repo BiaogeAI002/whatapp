@@ -175,3 +175,28 @@
   - 残余 LOW：`_envelope/_set_cookie` 双份可抽共享；非节流路由的 429 声明可收窄；PlatformSessionView 字段丢 format 注解（与 SessionView 同款既有做法）；
   - P1 终审遗留未修（MEDIUM-1、LOW-1/3/5 已由 P2 Task 1/2 清偿）：LOW-2/LOW-4 已落 ARCHITECTURE §6（待上线实施）、LOW-6 过期挑战行清理挂 DEC05、login_tenant 成员命中路径 3 vs 4 条查询的残余不对称（已注释说明被 argon2 时序主导）。
 - **下一步**：T02-P3（组织/角色/成员管理）计划编写与批准；功能分支合并回 main 由用户决定。
+
+## 2026-09-23：T02-P3 收尾交接（Task 7 验收矩阵 + 25 条记账 + 文档同步）
+
+- **本次 F/T**：T02-P3 全部 7 任务（计划 `superpowers/plans/2026-09-23-t02-p3-org-members-roles.md`）——T1-T6 已由并行实现者完成并经 spec/quality 两级评审（整改批：1a0ebc2/28ddfa8 rev5 修正、474ae69 组织字段收窄、4aab5e8+bf1d406 SM02 修正与装配钉子、1c83293 邀请收紧、81ea91a HIGH-1 自提权链必修）；本次完成 Task 7：AC02/AC03 验收矩阵 + 25 条评审记账落盘 + 全量门禁 + CI 核实 + 文档同步 + 计划勾选。对应 F02/F03（M 面组织·成员·角色·菜单·资源授权全量）+ P 面租户元数据/域名验证意图 + `GET /jobs/{id}` 作业读取面。
+- **变更文件**：
+  - 新增 `Service/tests/integration/identity/test_org_acceptance.py`（9 用例：AC02.01 租户/域名唯一与意图 ×2、AC02.02 组织树/邀请流程 ×3、AC03.01 天花板/自提权 ×2、AC03.02 O9 ×1、P CRUD/M-P 互斥 ×1）；
+  - 25 条记账的规格修正（与验收测试同批 7016141）：`docs/api/API-CONTRACT.md`（§1 游标绑定口径、§API02 六字段+admin_email/plan_id 红字+disable 例外+邀请 TTL 备忘）、`docs/api/OPENAPI-31.json`（8 个列表 GET 补 limit/cursor、POST /organizations 补 404、Job.resource/result_resource.url 改可空、CreateTenantRequest 红字、PatchTenantRequest 描述六字段、POST /tenants namespace head 标拟建）、`docs/architecture/DATA-MODEL-SPEC.md`+`DATA-MODEL.md`（attempt 三方口径、resource_grants 索引措辞）、`docs/quality/FLOW-WALKTHROUGHS.md`（F03.01 补"或角色停用"）、`Service/app/modules/identity/README.md`（表数 20→22）、`Service/tests/README.md`（工厂清单补两工厂）、`Service/app/modules/identity/models.py`（attempt 注释）；
+  - 本批文档同步：`docs/quality/ACCEPTANCE.md`（T02-P3 运行记录）、`docs/delivery/TASKS.md`（T02 行 P3 done、DOC05 注记 P3 计划已执行）、`docs/WORK-LOG.md`（本条）、本计划（34 个复选框按终态勾选 + Step 4 的 25 条记账逐条打钩留痕 + 文末执行记录）。
+- **验证命令与结果（均实际执行并检查输出）**：
+  - `cd Service && DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_p3_task7_test' REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json` → **321 passed**（71.59s）；
+  - `uv run python scripts/check_coverage.py coverage.json` → coverage gate passed: **line=96.78% branch=89.63%**（门槛各 80.00%）；
+  - `uv run ruff check app tests scripts` → All checks passed；`uv run mypy app` → Success: no issues found in 40 source files；`uv run alembic check`（同 DATABASE_URL）→ No new upgrade operations detected（单 head `e8c94ded1db7` 零漂移）；
+  - 契约工件双跑幂等：`uv run python scripts/export_openapi.py` 连跑两次 + `pnpm --filter @wa/api-client run generate` → `git diff --exit-code Service/contracts/openapi.lock.json packages/api-client/src/generated` 退出码 0；
+  - `node tooling/agent-quality/src/cli.mjs check --registry tooling/agent-quality/deployment/projects.candidate.json --cwd .` → passed（规格文档改后与计划勾选后各跑一次）。
+- **CI（推功能分支 `feat/t02-p3-org-members-roles`，验收测试先行推送 SHA 7016141 以便 CI 覆盖，合并回 main 由用户决定）**：[run 35882747148](https://github.com/BiaogeAI002/whatapp/actions/runs/35882747148) conclusion=**success**（backend+frontend 双 job）。backend 日志实录：migration roundtrip（baseline→…→rev5 `e8c94ded1db7` up→down→up）、`321 passed, 2 warnings in 196.16s`、`coverage gate passed: line=96.78% branch=89.63%`、ruff `All checks passed!`、mypy `Success: no issues found in 40 source files`、health/version smoke 200；frontend job success（pnpm lint/typecheck/test/build 全绿）。本地与 CI 同为 321 passed / line 96.78% / branch 89.63%。
+- **提交链（T02-P3，计划落盘 29351e9 之后）**：5a8f9a4（T1 rev5）→ 1a0ebc2 → 28ddfa8（T1 评审整改）→ 7d5d4ca（T2 组织树）→ 474ae69（T2 评审整改）→ 9cc78f5（T3 成员/SM02）→ 4aab5e8 → f30415e → bf1d406（T3 修正+计划记账+钉子）→ ff57427（T4 邀请+契约补口）→ 1c83293（T4 评审整改）→ aeae765（T5 角色/授权）→ 81ea91a（HIGH-1 自提权链必修补丁）→ 0bfd70b（T6 P 面租户/域名意图）→ 7016141（T7 验收矩阵+25 条规格修正）→ 本提交（文档同步）。
+- **未验证的外部能力**：真实上游提供商（WAHA/Evolution/Baileys，DEC04/DEC12 未核实）；域名真实 DNS TXT 核验（verify 只落 pending 意图行、核验 worker 拟建，DEC04/DEC07 边界外）；邀请邮件/短信通知外发（job_runs 只记作业不外发，DEC07）；生产部署。
+- **未决 DEC**：DEC05（保留期——邀请过期行与 job_runs 挂起行的清理策略挂此项）、DEC07（通知外发）、DEC09（套餐/plan_id 列与语义）仍 pending；**item 20 处置三选一待用户裁决**（CreateTenant 的 admin_email/plan_id 不持久化：①响应字段明示未持久化 / ②API-CONTRACT+OPENAPI 红字标注（现行为临时声明）/ ③rev6 加列落库）；DEC04 关联域名真实核验与 item 23 DNS 目标值格式冻结。
+- **遗留清单（P3 收尾登记，待用户排期，未擅自开工）**：
+  - P4（S 支持访问面：support_access_* 三表与 `/support-*` 路由）、P5（密码重置/切换租户/会话列表）待各自计划批准；
+  - 邀请通知外发缺口挂 DEC07；域名真实核验与 DNS 目标值格式（item 23）挂 DEC04/DEC07；
+  - 幂等双缺口（item 15：机读声明缺失 + 端点强制缺失——含 POST /tenants、domains create/verify 重复插入风险最高）与 item 24（域名 Location 指向未定义单资源 GET、重复 verify 叠 pending 行）随 T05 幂等基建一并收口；
+  - 备忘 LOW/取舍：item 8 并发双节点互指移动 TOCTOU（后续可加租户级锁）、item 9 contact_phone 未入白名单待 DEC 加密方案、item 10 成员 organization_id 变更不递增 authz_version 待组织继承授权面复核、item 11 防御分支对称补测随后续、item 12 游标 Protocol KISS 可接受、item 19/25 代码长度/索引/时区复验/initiator_type 折中等 LOW；
+  - AC02.03（停用/到期后队列停发）、AC03.02 完整（套餐禁用交集、父子消息授权）、AC03.03（S 面）仍 not_run——消息/套餐/S 面属 T04/T11/P4-P5。
+- **下一步**：P4/P5 分计划编写与批准；功能分支合并回 main 由用户决定。

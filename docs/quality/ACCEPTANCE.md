@@ -2,7 +2,7 @@
 
 当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M 与 T02-P2 platform-P 子范围已有 pass 记录，其余运行结果仍 not_run。
 
-版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
+版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
 
 ### T02-P1 运行记录（2026-09-21）
 
@@ -24,6 +24,19 @@
 | password reset、sessions 管理、P3-P5 | 不在 T02-P2 | 未运行 | not_run |
 
 门禁：line 95.95%、branch 86.59%，均达到 80%；ruff/mypy、health/version smoke 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 166 passed / line 95.95% / branch 86.59%。原始日志摘要见 WORK-LOG。
+
+### T02-P3 运行记录（2026-09-23）
+
+| 验收范围 | 环境 / 命令 | 实际证据 | 状态 |
+| --- | --- | --- | --- |
+| AC02.01 租户/域名唯一与验证意图子范围 | GitHub Actions MySQL 8.4 服务容器；migration roundtrip（rev5 up→down→up）+ `REQUIRE_MYSQL_TESTS=1 pytest`；[run 35882747148](https://github.com/BiaogeAI002/whatapp/actions/runs/35882747148) | P 创建同 code 租户 409 固定文案且零部分写入（memberships/organizations=0）；域名 host 全局唯一 409；域名创建/verify 只登记意图——verified_at/enabled 恒不生效、verify 只落 pending+attempt=0 意图行（不触网不假成功）、明文 TXT 目标值仅 201 一次库存 sha256；M `GET /domains` 脱敏读回同一未验证域名；`test_ac0201_tenant_code_conflict_domain_intent_and_m_visibility`，包含在 321 passed | pass |
+| AC02.02 组织树/跨租户/邀请一次性子范围 | 同上 | 建树 root→child→grandchild + 环移动 409 且无部分变更（树/version 原样）+ O2 单根兜底 409 + 跨租户父/组织关联 404；SM02 全迁移（invited→active 仅 accept 指路 409、active⇄disabled、*→removed、removed 终态 409）；邀请全流程：发放 202 Job→accept 新用户 201 active+argon2 设密+角色同事务→重放 409→过期 410→跨租户角色 422 零插入→已存在 user 携密 422 / 缺归属证明 401 / 错误证明 401 / 正确证明 201 且密码哈希逐字节不变；`test_ac0202_*` ×3 + `test_sm02_transitions_and_authz_version_invalidation`，包含在 321 passed | pass |
+| AC03.01 授权/掉线子范围 | 同上 | 授权天花板三处（角色创建、角色修改、成员改权、邀请发放）403 FORBIDDEN details 逐码且零写入、窗内放行 201/200/202；改权即掉线：status/role_ids 变更后旧会话 `/auth/me` 401（仅改名对照组 200 钉住 token 切换有效）；零权成员 PATCH 自己 role_ids 403（自提权链回归 HIGH-1）+ 菜单可见 ≠ API 授权（无码菜单 200、`GET /members` 403）；`test_ac0301_*` ×2 + 掉线写侧用例，包含在 321 passed | pass |
+| AC03.02 授权面子范围（O9 resource-grants） | 同上 | 越租户 subject/resource 双侧与跨租户 DELETE 统一 404 且零落库；同租户 201→DELETE 204→重复 DELETE 404；`test_ac0302_resource_grants_cross_tenant_rejected_404`，包含在 321 passed | pass |
+| AC02.01 P 面租户 CRUD + M/P 凭据互斥 + 真实 Job 读取 | 同上 | P 租户 201 Location/ETag → GET 200 → 缺 If-Match 428 → 白名单外 422 → CAS 200（v2）→ 陈旧 409 VERSION_CONFLICT；M Cookie 打 P 与 P Cookie 打 M 双 401（`AUTH_REQUIRED`）；`GET /jobs/{id}` 与发放响应同形相等、ETag、resource.url 真实可读、域名 verify 作业 url=null 如实形状；`test_p_tenant_crud_and_m_p_credential_mutual_exclusion` + 邀请用例内 Job 断言，包含在 321 passed | pass |
+| AC02.03 停用/到期后队列停发；AC03.02 完整（套餐禁用交集、父子消息授权）；AC03.03 S 面只读与撤销 | 不在 T02-P3（消息/套餐/S 支持面属 T04/T11/P4-P5） | 未运行，不由 P3 结果推断 | not_run |
+
+门禁：line 96.78%、branch 89.63%，均达到 80%；ruff/mypy 干净、`alembic check` 对单 head `e8c94ded1db7` 零漂移、契约工件双跑幂等（lock 重导 + TS 生成后 `git diff --exit-code` 0）、health/version smoke 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 321 passed / line 96.78% / branch 89.63%。原始日志摘要见 WORK-LOG。
 
 每个 `ACxx.yy` 对应 `Fxx.yy`；AC 组与 API 组、数据实体和工作包由 traceability.json 关联。下列是可观察验收条件，后续任务必须转为自动化测试与必要的真实授权联调。
 
