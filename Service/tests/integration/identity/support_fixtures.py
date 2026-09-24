@@ -53,16 +53,25 @@ def p_login(
     *,
     codes: tuple[str, ...] = ("platform.support.request",),
     password: str = _PASSWORD,
+    user: dict | None = None,
+    secret: str | None = None,
 ):
-    """种平台成员+角色码并完成 P 登录；返回 (P CSRF, user 行, platform_member_id, TOTP 密钥)。"""
-    secret = pyotp.random_base32()
-    user_id = str(uuid.uuid4())
-    user = make_user(
-        id=user_id,
-        password_hash=hash_password(password),
-        mfa_secret_ref=mfa_keyring.encrypt(secret, context=f"user-mfa:{user_id}"),
-    )
-    membership = make_platform_membership(user_id=user_id)
+    """种平台成员+角色码并完成 P 登录；返回 (P CSRF, user 行, platform_member_id, TOTP 密钥)。
+
+    user/secret 复用既有用户（P5 验收：同一自然人同时持有 M/P/S 三面会话，改密
+    吊销才可跨面断言）——复用时 user 必须已带 mfa_secret_ref 且 secret 与其一致，
+    password 须与 user 现存口令哈希匹配。"""
+    if user is None:
+        secret = pyotp.random_base32()
+        user_id = str(uuid.uuid4())
+        user = make_user(
+            id=user_id,
+            password_hash=hash_password(password),
+            mfa_secret_ref=mfa_keyring.encrypt(secret, context=f"user-mfa:{user_id}"),
+        )
+    else:
+        assert secret is not None, "复用既有 user 必须同时提供其 TOTP 密钥"
+    membership = make_platform_membership(user_id=user["id"])
     role_id = seed_platform_role(db_engine, f"prole-{uuid.uuid4().hex[:8]}", codes)
     with db_engine.begin() as conn:
         # 平台角色挂到成员：platform_permissions 经 platform_member_roles 取有效码
