@@ -178,7 +178,9 @@ def approve_request(session, tenant_id, request_id, actor_id, *, expected_versio
     ).first()
     if row is None:
         raise ServiceError(RESOURCE_NOT_FOUND, "支持申请不存在", status_code=404)
-    if row.support_user_id == actor_id:
+    # 自批按同一自然人比对（经 users.user_id）：support_user_id 与 actor_id 分属
+    # platform_memberships/memberships 两个 id 空间，直接比较是死比较（计划原文笔误）
+    if _same_natural_person(row.support_user_id, actor_id):
         # 契约明文"申请者不能自批"：自批等于自我授权，与授权天花板同一类防线
         raise ServiceError(FORBIDDEN, "申请者不能批准自己的支持申请", status_code=403)
     # decision != pending → 409；version != expected → 409 VERSION_CONFLICT
@@ -187,7 +189,7 @@ def approve_request(session, tenant_id, request_id, actor_id, *, expected_versio
     # INSERT support_access_grants + UPDATE request(decision='approved', grant_id, decided_by) 同事务
 ```
 
-- [ ] **Step 4: 路由**：P 面申请/查询进 `platform_tenants_api.py`（`platform.tenant.update` 门——租户级写操作）；M 面待办/批准/撤销进 `api.py`（`support.approve` 种子码门；待办读用 `support.requests.read` 种子码）；DTO 按 OPENAPI-31。
+- [ ] **Step 4: 路由**：P 面申请/查询进 `platform_tenants_api.py`（**`platform.support.request` 门**——种子 104 号专用码，POST 与 GET 同挂发起域；计划原文误写 platform.tenant.update，2026-09-24 勘误）；M 面待办/批准/撤销进 `api.py`（`support.approve` 种子码门；待办读用 `support.requests.read` 种子码）；DTO 按 OPENAPI-31。
 
 - [ ] **Step 5: 过测 + 提交** `feat: 支持访问申请/审批——L6 行锁短事务与子集校验`
 
