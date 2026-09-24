@@ -12,23 +12,19 @@ S 面缺席，联系方式类字段任何一面都不出网；scope 形状（对
 """
 
 import json
-import uuid
 from datetime import UTC, datetime, timedelta
 
-import pyotp
 from sqlalchemy import func, select
-from sqlalchemy import text as sql_text
+from support_fixtures import m_login as _m_login
+from support_fixtures import p_login as _p_login
 
 from app import db
 from app.modules.identity.models import Membership, Organization
-from app.modules.identity.security import hash_password
 from app.modules.identity.services import members as mem_svc
 from app.modules.identity.services import organizations as org_svc
 from app.modules.identity.services import support_registry
 
-_ORIGIN = {"Origin": "http://testserver"}
 _S_COOKIE = "wa_support_session"
-_PASSWORD = "correct-password-123"
 # 双层默认拒绝文案钉死：注册表腿与会话腿同为 403 FORBIDDEN，
 # 不同文案区分拒因，用例才能证明两层各自独立生效
 _REGISTRY_MISS_MSG = "只读能力未开放"
@@ -57,119 +53,7 @@ def _write_headers(csrf: str, **extra: str) -> dict[str, str]:
     return {"Origin": "http://testserver", "X-CSRF-Token": csrf, **extra}
 
 
-# ---- 登录/换会话夹具：与 test_support_sessions 同口径（P 按码种入、M 直登） ----
-
-
-def _seed_platform_role(db_engine, role_code: str, permission_codes: tuple[str, ...]) -> str:
-    role_id = str(uuid.uuid4())
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "INSERT INTO platform_roles (id, created_at, updated_at, version, code,"
-                " name, enabled) VALUES"
-                " (UNHEX(REPLACE(:id,'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                " :code, :code, 1)"
-            ),
-            {"id": role_id, "code": role_code},
-        )
-        for permission_code in permission_codes:
-            conn.execute(
-                sql_text(
-                    "INSERT INTO platform_role_permissions (id, created_at, updated_at,"
-                    " version, role_id, permission_code) VALUES"
-                    " (UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                    " UNHEX(REPLACE(:id,'-','')), :code)"
-                ),
-                {"id": role_id, "code": permission_code},
-            )
-    return role_id
-
-
-def _p_login(
-    client,
-    db_engine,
-    make_user,
-    make_platform_membership,
-    mfa_keyring,
-    *,
-    codes: tuple[str, ...] = ("platform.support.request",),
-):
-    """种平台成员+角色码并完成 P 登录；返回 (P CSRF, platform_member_id)。"""
-    secret = pyotp.random_base32()
-    user_id = str(uuid.uuid4())
-    user = make_user(
-        id=user_id,
-        password_hash=hash_password(_PASSWORD),
-        mfa_secret_ref=mfa_keyring.encrypt(secret, context=f"user-mfa:{user_id}"),
-    )
-    membership = make_platform_membership(user_id=user_id)
-    role_id = _seed_platform_role(db_engine, f"prole-{uuid.uuid4().hex[:8]}", codes)
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "INSERT INTO platform_member_roles (id, created_at, updated_at, version,"
-                " platform_membership_id, role_id) VALUES"
-                " (UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                " UNHEX(REPLACE(:m,'-','')), UNHEX(REPLACE(:r,'-','')))"
-            ),
-            {"m": membership["id"], "r": role_id},
-        )
-    challenge = client.post(
-        "/api/v1/platform-auth/login",
-        json={"email": user["email_normalized"], "password": _PASSWORD},
-        headers=_ORIGIN,
-    )
-    assert challenge.status_code == 202, challenge.text
-    verified = client.post(
-        "/api/v1/platform-auth/mfa/verify",
-        json={
-            "challenge_id": challenge.json()["data"]["challenge_id"],
-            "code": pyotp.TOTP(secret).now(),
-        },
-        headers=_ORIGIN,
-    )
-    assert verified.status_code == 200, verified.text
-    csrf = client.get("/api/v1/platform-auth/csrf").json()["data"]["token"]
-    return csrf, membership["id"]
-
-
-def _m_login(client, db_engine, make_tenant, make_user) -> str:
-    """非管理员 M 直登（无角色码）：给 audience 互斥用例一枚合法 wa_session。"""
-    tenant = make_tenant()
-    user = make_user(password_hash=hash_password(_PASSWORD))
-    login_name = f"m{uuid.uuid4().hex[:8]}"
-    member_id = str(uuid.uuid4())
-    now = user["created_at"]
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "INSERT INTO memberships (tenant_id,id,created_at,updated_at,version,user_id,"
-                " login_name,display_name,status,authz_version)"
-                " VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:member,'-','')),:now,"
-                ":now,1,UNHEX(REPLACE(:user,'-','')), :login_name,'Support Face','active',1)"
-            ),
-            {
-                "tenant": tenant["id"],
-                "member": member_id,
-                "now": now,
-                "user": user["id"],
-                "login_name": login_name,
-            },
-        )
-    login = client.post(
-        "/api/v1/auth/login",
-        json={
-            "tenant_code": tenant["code"],
-            "username": login_name,
-            "password": _PASSWORD,
-        },
-        headers=_ORIGIN,
-    )
-    assert login.status_code == 200, login.text
-    token = client.cookies.get("wa_session")
-    assert token
-    return token
-
+# ---- 登录/换会话夹具已收敛到 support_fixtures（评审记账 13b）：_p_login/_m_login 顶部别名导入 ----
 
 def _issue(client, tenant_id: str, grant_id: str, csrf: str):
     """P 换发 S 会话：201 后独立 wa_support_session Cookie 即后续 S 面凭据。"""
@@ -197,7 +81,7 @@ def test_registry_read_members_and_organizations_scope_and_redaction(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -283,7 +167,7 @@ def test_registry_read_member_ids_scope_takes_precedence(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -323,7 +207,7 @@ def test_registry_read_fail_closed_when_scope_names_nothing(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -367,7 +251,7 @@ def test_unregistered_action_denied_at_registry_layer(
     mfa_keyring,
     monkeypatch,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -401,7 +285,7 @@ def test_unmounted_path_denied_at_route_layer(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -459,7 +343,7 @@ def test_action_missing_from_session_allowed_actions_denied(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -497,7 +381,7 @@ def test_s_write_attempts_are_rejected(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -553,9 +437,34 @@ def test_m_and_p_cookies_rejected_on_s_read_endpoint(
 
     # M：真实有效租户会话同理 → 401（三 Cookie 名不同、互不识别）
     client.cookies.clear()
-    _m_login(client, db_engine, make_tenant, make_user)
+    # 旧直登夹具已收敛：codes=() 保持"无角色码非管理员直登"语义
+    _m_login(client, db_engine, make_tenant, make_user, mfa_keyring, codes=())
     assert client.cookies.get("wa_session")
     m_attempt = client.get("/api/v1/support/members")
+    assert m_attempt.status_code == 401, m_attempt.text
+    assert m_attempt.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
+def test_m_and_p_cookies_rejected_on_s_organizations_endpoint(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_platform_membership,
+    mfa_keyring,
+):
+    # 同构路径对称（评审记账 13a）：members 面的 audience 401 已钉，
+    # organizations 面是注册表第二条挂载读——M/P Cookie 同样换不出 S 会话
+    _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    assert client.cookies.get("wa_platform_session")
+    p_attempt = client.get("/api/v1/support/organizations")
+    assert p_attempt.status_code == 401, p_attempt.text
+    assert p_attempt.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    client.cookies.clear()
+    _m_login(client, db_engine, make_tenant, make_user, mfa_keyring, codes=())
+    assert client.cookies.get("wa_session")
+    m_attempt = client.get("/api/v1/support/organizations")
     assert m_attempt.status_code == 401, m_attempt.text
     assert m_attempt.json()["error"]["code"] == "AUTH_REQUIRED"
 

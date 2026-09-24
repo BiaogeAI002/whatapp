@@ -272,7 +272,20 @@ SUPPORT_ROUTE_REGISTRY: dict[str, SupportRoute] = {
 
 - [ ] **Step 3: 推送 + CI 核实**：推 `feat/t02-p4-support-access` + `python3 scripts/ci_status.py --branch feat/t02-p4-support-access --wait`；**CI 绿前不得声称通过**。
 
-- [ ] **Step 4: 文档同步**：ACCEPTANCE AC03 S 面运行记录（证据=run URL+数字）；TASKS T02 行改"P4 done"；WORK-LOG 交接（遗留：download/socket ticket 拟建、grant 清理挂 DEC05、S WebSocket 属 T12）；本计划勾选 + 文末执行记录（终态口径/提交链/评审摘要/适配清单）。
+- [ ] **Step 4: 文档同步**：ACCEPTANCE AC03 S 面运行记录（证据=run URL+数字）；TASKS T02 行改"P4 done"；WORK-LOG 交接（遗留：download/socket ticket 拟建、grant 清理挂 DEC05、S WebSocket 属 T12）；本计划勾选 + 文末执行记录（终态口径/提交链/评审摘要/适配清单）。**并含以下评审记账**（逐条落盘）：
+  1. OPENAPI-31 支持族两条列表路径补 `limit`/`cursor` 参数声明（与 P3 记账同族缺口，实现/lock 已有）；
+  2. **L6 audit 腿挂起**：DMS L6 要求"创建 grant+改 decision+记 audit 同事务"，但 audit_logs/platform_audit_logs 表尚未建模（T12 域）——WORK-LOG 登记挂起项，audit 表落地时补同事务审计腿；
+  3. approve 201 只回 Location 无 ETag 与 §1 总则的字面张力——在 §1 或 OPENAPI 注一句例外（GrantView 无 version），防后人当 bug 修；
+  4. `_scope_violations` 无递归深度上限（特权身份可投极深嵌套触发 500）——记档，或随本步顺手加深度上限；
+  5. FOR UPDATE 阻塞语义为间接断言（串行改写验"读到最新态"）——记档；
+  6. P 本人列表缺 (tenant_id, support_user_id) 索引（量级小无实感）——记档备忘；
+  7. S 会话签发侧 grant 检查到 commit 间无 FOR UPDATE（并发撤销可致失效 grant 短暂落库；读侧逐请求重验即杀 + 主体字段不可变已缓解）——记档，或后续 issue 内 grant 行 FOR UPDATE 收紧；
+  8. "并发行 CAS" 为串行模拟断言（rowcount≠1 腿经直调达成，注释已披露）——并入备忘 5 旁注；
+  9. lock 创建面 201 `headers=[]` 与 OPENAPI-31 Set-Cookie 声明差异（运行时 set 非 response model 声明，应用级既有形态）——记档注明；
+  10. 跨页顺序断言依赖工厂微秒时间戳严格递增（同微秒并列回落 uuid 排序，理论可 flake 概率极低）——记档备忘；
+  11. 注册表闭合测试钉 (path,method) 集合与全 GET，不钉 handler↔action 绑定——新增路由沿用"逐路径响应形状断言"惯例（现有两路径已钉）；
+  12. member_ids 值非 list 时回落 organization_ids 过滤（结果仍 ⊆ 显式批准范围无越权，仅字面语义边缘）——记档；
+  13. **顺手项（Task 5 做）**：`/support/organizations` 补独立 401 audience 用例（同构路径对称）；`_p_login`/`_m_login` 与 test_support_sessions 重复夹具收敛。
 
 - [ ] **Step 5: 提交** `docs: T02-P4 验收记录与状态同步`
 

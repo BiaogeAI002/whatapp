@@ -15,10 +15,11 @@ DB status='expired'）、仅自身退出（他人会话 403）、M/P/S 三 Cooki
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import pyotp
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy import text as sql_text
+from support_fixtures import m_login as _m_login
+from support_fixtures import p_login as _p_login
 
 from app import db
 from app.core.config import Settings
@@ -28,13 +29,11 @@ from app.modules.identity.models import (
     SupportAccessGrant,
     SupportSession,
 )
-from app.modules.identity.security import hash_password
 from app.modules.identity.services import support_access, support_sessions
 from app.modules.identity.services.common import ServiceError, iso
 
 _ORIGIN = {"Origin": "http://testserver"}
 _S_COOKIE = "wa_support_session"
-_PASSWORD = "correct-password-123"
 # 对象形状 scope（契约 resource_scope object）：数组形状是历史工厂默认，过不了
 # SupportSessionView DTO——本文件签发面一律给对象
 _SCOPE_JSON = '{"connection_ids": ["c1"]}'
@@ -106,119 +105,7 @@ def _expected_s_csrf(support_session_id: str) -> str:
     return sec.csrf_token(support_session_id, Settings(app_env="test").signing_secret)
 
 
-# ---- 登录夹具：P 按码种入（同 test_support_access 口径）；M 只需合法 Cookie（无角色码） ----
-
-
-def _seed_platform_role(db_engine, role_code: str, permission_codes: tuple[str, ...]) -> str:
-    role_id = str(uuid.uuid4())
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "INSERT INTO platform_roles (id, created_at, updated_at, version, code,"
-                " name, enabled) VALUES"
-                " (UNHEX(REPLACE(:id,'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                " :code, :code, 1)"
-            ),
-            {"id": role_id, "code": role_code},
-        )
-        for permission_code in permission_codes:
-            conn.execute(
-                sql_text(
-                    "INSERT INTO platform_role_permissions (id, created_at, updated_at,"
-                    " version, role_id, permission_code) VALUES"
-                    " (UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                    " UNHEX(REPLACE(:id,'-','')), :code)"
-                ),
-                {"id": role_id, "code": permission_code},
-            )
-    return role_id
-
-
-def _p_login(
-    client,
-    db_engine,
-    make_user,
-    make_platform_membership,
-    mfa_keyring,
-    *,
-    codes: tuple[str, ...] = ("platform.support.request",),
-):
-    """种平台成员+角色码并完成 P 登录；返回 (P CSRF, platform_member_id)。"""
-    secret = pyotp.random_base32()
-    user_id = str(uuid.uuid4())
-    user = make_user(
-        id=user_id,
-        password_hash=hash_password(_PASSWORD),
-        mfa_secret_ref=mfa_keyring.encrypt(secret, context=f"user-mfa:{user_id}"),
-    )
-    membership = make_platform_membership(user_id=user_id)
-    role_id = _seed_platform_role(db_engine, f"prole-{uuid.uuid4().hex[:8]}", codes)
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "INSERT INTO platform_member_roles (id, created_at, updated_at, version,"
-                " platform_membership_id, role_id) VALUES"
-                " (UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                " UNHEX(REPLACE(:m,'-','')), UNHEX(REPLACE(:r,'-','')))"
-            ),
-            {"m": membership["id"], "r": role_id},
-        )
-    challenge = client.post(
-        "/api/v1/platform-auth/login",
-        json={"email": user["email_normalized"], "password": _PASSWORD},
-        headers=_ORIGIN,
-    )
-    assert challenge.status_code == 202, challenge.text
-    verified = client.post(
-        "/api/v1/platform-auth/mfa/verify",
-        json={
-            "challenge_id": challenge.json()["data"]["challenge_id"],
-            "code": pyotp.TOTP(secret).now(),
-        },
-        headers=_ORIGIN,
-    )
-    assert verified.status_code == 200, verified.text
-    csrf = client.get("/api/v1/platform-auth/csrf").json()["data"]["token"]
-    return csrf, membership["id"]
-
-
-def _m_login(client, db_engine, make_tenant, make_user) -> str:
-    """非管理员 M 直登（无角色码）：只给 audience 互斥用例一枚合法 wa_session。"""
-    tenant = make_tenant()
-    user = make_user(password_hash=hash_password(_PASSWORD))
-    login_name = f"m{uuid.uuid4().hex[:8]}"
-    member_id = str(uuid.uuid4())
-    now = user["created_at"]
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "INSERT INTO memberships (tenant_id,id,created_at,updated_at,version,user_id,"
-                " login_name,display_name,status,authz_version)"
-                " VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:member,'-','')),:now,"
-                ":now,1,UNHEX(REPLACE(:user,'-','')), :login_name,'Support Face','active',1)"
-            ),
-            {
-                "tenant": tenant["id"],
-                "member": member_id,
-                "now": now,
-                "user": user["id"],
-                "login_name": login_name,
-            },
-        )
-    login = client.post(
-        "/api/v1/auth/login",
-        json={
-            "tenant_code": tenant["code"],
-            "username": login_name,
-            "password": _PASSWORD,
-        },
-        headers=_ORIGIN,
-    )
-    assert login.status_code == 200, login.text
-    token = client.cookies.get("wa_session")
-    assert token
-    return token
-
+# ---- 登录夹具已收敛到 support_fixtures（评审记账 13b）：_p_login/_m_login 为顶部别名导入 ----
 
 def _issue(client, tenant_id: str, grant_id: str, csrf: str):
     return client.post(
@@ -240,7 +127,7 @@ def test_issue_happy_path_csrf_and_revoke_chain(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -315,7 +202,7 @@ def test_issue_rejects_invalid_grant_states(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -443,7 +330,7 @@ def test_issue_ttl_never_exceeds_grant_expiry(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -509,7 +396,7 @@ def test_issue_requires_gate_and_csrf(
         expires_at=_now() + timedelta(hours=8),
     )
     # 持旧租户门码 platform.tenant.update 而无支持换会话码：403（同申请面口径）
-    legacy_csrf, _ = _p_login(
+    legacy_csrf, _, _, _ = _p_login(
         client,
         db_engine,
         make_user,
@@ -523,7 +410,7 @@ def test_issue_requires_gate_and_csrf(
     assert _session_count(tenant["id"]) == 0
 
     # 持 platform.support.request 过门但缺 CSRF：403 零签发（Origin/CSRF 先于业务写）
-    p_csrf, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    p_csrf, _, _, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
     no_csrf = client.post(
         f"/api/v1/tenants/{tenant['id']}/support-sessions",
         json={"grant_id": grant["id"]},
@@ -554,7 +441,7 @@ def test_issue_requires_grant_subject_identity(
     # grant 按人批准（support_user_id 进审计链）：换会话的 P 必须就是被批准人本人，
     # 他人借换会让问责对象漂移（与"自批按自然人"同类防线）
     tenant = make_tenant()
-    a_csrf, a_member_id = _p_login(
+    a_csrf, _, a_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     grant = make_support_grant(
@@ -570,7 +457,7 @@ def test_issue_requires_grant_subject_identity(
 
     # B：另一平台成员持同码登录后借换 → 403，文案与撤销/过期 grant 完全同口径
     #（不区分"非本人"与"已失效"，归属不可枚举），零新增签发
-    b_csrf, b_member_id = _p_login(
+    b_csrf, _, b_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     assert b_member_id != a_member_id
@@ -594,7 +481,7 @@ def test_support_view_lazy_expires_on_read(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -640,7 +527,9 @@ def test_support_view_revalidates_grant_and_p_session(
     make_support_grant,
     mfa_keyring,
 ):
-    _, p_member_id = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    _, _, p_member_id, _ = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
     tenant = make_tenant()
     p_sid = _p_session_id(client)
     expires = _now() + timedelta(hours=8)
@@ -713,7 +602,7 @@ def test_revoke_only_own_session(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -788,7 +677,7 @@ def test_revoke_requires_csrf_and_origin(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -834,7 +723,7 @@ def test_cookie_audience_mutual_exclusion(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, p_member_id = _p_login(
+    p_csrf, _, p_member_id, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )
     tenant = make_tenant()
@@ -850,7 +739,10 @@ def test_cookie_audience_mutual_exclusion(
     s_token = client.cookies.get(_S_COOKIE)
     p_token = client.cookies.get("wa_platform_session")
     assert s_token and p_token
-    m_token = _m_login(client, db_engine, make_tenant, make_user)
+    # 旧直登夹具已收敛：codes=() 保持"无角色码非管理员直登"语义，token 改从 Cookie 取
+    _m_login(client, db_engine, make_tenant, make_user, mfa_keyring, codes=())
+    m_token = client.cookies.get("wa_session")
+    assert m_token
     s_csrf = client.get("/api/v1/support-auth/csrf").json()["data"]["token"]
     assert s_csrf
 

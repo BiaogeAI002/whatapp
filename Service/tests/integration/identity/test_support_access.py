@@ -14,16 +14,15 @@ P/M Cookie audience 互斥、跨租户 404。全部虚构合成数据。
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import pyotp
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy import text as sql_text
+from support_fixtures import m_login as _m_login
+from support_fixtures import p_login as _p_login
 
 from app import db
 from app.core.errors import STATE_CONFLICT
-from app.modules.identity import security as sec
 from app.modules.identity.models import SupportAccessGrant, SupportAccessRequest
-from app.modules.identity.security import hash_password
 from app.modules.identity.services import support_access
 from app.modules.identity.services.common import ServiceError
 
@@ -42,8 +41,6 @@ _REQUEST_VIEW_KEYS = {
     "version",
 }
 _GRANT_VIEW_KEYS = {"id", "allowed_actions", "resource_scope", "expires_at", "revoked_at"}
-
-_PASSWORD = "correct-password-123"
 
 
 def _error(excinfo) -> ServiceError:
@@ -106,202 +103,7 @@ def _request_count(tenant_id: str) -> int:
         )
 
 
-# ---- 登录夹具：P/M 双面身份按码种入；MFA 密钥随用户创建即绑定（login 直得挑战） ----
-
-
-def _seed_platform_role(db_engine, role_code: str, permission_codes: tuple[str, ...]) -> str:
-    role_id = str(uuid.uuid4())
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "INSERT INTO platform_roles (id, created_at, updated_at, version, code,"
-                " name, enabled) VALUES"
-                " (UNHEX(REPLACE(:id,'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                " :code, :code, 1)"
-            ),
-            {"id": role_id, "code": role_code},
-        )
-        for permission_code in permission_codes:
-            conn.execute(
-                sql_text(
-                    "INSERT INTO platform_role_permissions (id, created_at, updated_at,"
-                    " version, role_id, permission_code) VALUES"
-                    " (UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                    " UNHEX(REPLACE(:id,'-','')), :code)"
-                ),
-                {"id": role_id, "code": permission_code},
-            )
-    return role_id
-
-
-def _p_login(
-    client,
-    db_engine,
-    make_user,
-    make_platform_membership,
-    mfa_keyring,
-    *,
-    codes: tuple[str, ...] = ("platform.support.request",),
-    password: str = _PASSWORD,
-):
-    """种平台成员+角色码并完成 P 登录；返回 (P CSRF, user 行, platform_member_id, TOTP 密钥)。"""
-    secret = pyotp.random_base32()
-    user_id = str(uuid.uuid4())
-    user = make_user(
-        id=user_id,
-        password_hash=hash_password(password),
-        mfa_secret_ref=mfa_keyring.encrypt(secret, context=f"user-mfa:{user_id}"),
-    )
-    membership = make_platform_membership(user_id=user_id)
-    role_id = _seed_platform_role(db_engine, f"prole-{uuid.uuid4().hex[:8]}", codes)
-    with db_engine.begin() as conn:
-        # 平台角色挂到成员：platform_permissions 经 platform_member_roles 取有效码
-        conn.execute(
-            sql_text(
-                "INSERT INTO platform_member_roles (id, created_at, updated_at, version,"
-                " platform_membership_id, role_id) VALUES"
-                " (UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
-                " UNHEX(REPLACE(:m,'-','')), UNHEX(REPLACE(:r,'-','')))"
-            ),
-            {"m": membership["id"], "r": role_id},
-        )
-    challenge = client.post(
-        "/api/v1/platform-auth/login",
-        json={"email": user["email_normalized"], "password": password},
-        headers=_ORIGIN,
-    )
-    assert challenge.status_code == 202, challenge.text
-    verified = client.post(
-        "/api/v1/platform-auth/mfa/verify",
-        json={
-            "challenge_id": challenge.json()["data"]["challenge_id"],
-            "code": pyotp.TOTP(secret).now(),
-        },
-        headers=_ORIGIN,
-    )
-    assert verified.status_code == 200, verified.text
-    csrf = client.get("/api/v1/platform-auth/csrf").json()["data"]["token"]
-    return csrf, user, membership["id"], secret
-
-
-def _m_login(
-    client,
-    db_engine,
-    make_tenant,
-    make_user,
-    mfa_keyring,
-    *,
-    codes: tuple[str, ...] = ("support.requests.read",),
-    tenant=None,
-    login_name: str | None = None,
-    user=None,
-    secret: str | None = None,
-    password: str = _PASSWORD,
-):
-    """种本租户成员+角色码并完成 M 登录；user/secret 复用既有用户（自批同人双面场景）。
-    返回 (tenant, M CSRF, member_id, user 行)。"""
-    needs_mfa = bool(set(codes) & sec.ADMIN_PERMISSIONS)
-    if tenant is None:
-        tenant = make_tenant()
-    if user is None:
-        user_id = str(uuid.uuid4())
-        local_secret = pyotp.random_base32() if needs_mfa else None
-        user = make_user(
-            id=user_id,
-            password_hash=hash_password(password),
-            mfa_secret_ref=(
-                mfa_keyring.encrypt(local_secret, context=f"user-mfa:{user_id}")
-                if local_secret
-                else None
-            ),
-        )
-        secret = local_secret
-    login_name = login_name or f"m{uuid.uuid4().hex[:8]}"
-    member_id = str(uuid.uuid4())
-    now = user["created_at"]
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "INSERT INTO memberships (tenant_id,id,created_at,updated_at,version,user_id,"
-                " login_name,display_name,status,authz_version)"
-                " VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:member,'-','')),:now,"
-                ":now,1,UNHEX(REPLACE(:user,'-','')),:login_name,'Support Approver','active',1)"
-            ),
-            {
-                "tenant": tenant["id"],
-                "member": member_id,
-                "now": now,
-                "user": user["id"],
-                "login_name": login_name,
-            },
-        )
-        if codes:
-            role_id = str(uuid.uuid4())
-            conn.execute(
-                sql_text(
-                    "INSERT INTO roles (tenant_id,id,created_at,updated_at,version,name,enabled)"
-                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:r,'-','')),:now,:now,1,"
-                    " :name,1)"
-                ),
-                {"t": tenant["id"], "r": role_id, "now": now, "name": f"role-{login_name}"},
-            )
-            conn.execute(
-                sql_text(
-                    "INSERT INTO role_permissions"
-                    " (tenant_id,id,created_at,updated_at,version,role_id,permission_code)"
-                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
-                    " UNHEX(REPLACE(:r,'-','')), :code)"
-                ),
-                [
-                    {
-                        "t": tenant["id"],
-                        "id": str(uuid.uuid4()),
-                        "now": now,
-                        "r": role_id,
-                        "code": code,
-                    }
-                    for code in codes
-                ],
-            )
-            conn.execute(
-                sql_text(
-                    "INSERT INTO member_roles (tenant_id,id,created_at,updated_at,version,"
-                    " membership_id,role_id)"
-                    " VALUES (UNHEX(REPLACE(:t,'-','')),UNHEX(REPLACE(:i,'-','')),:now,:now,1,"
-                    " UNHEX(REPLACE(:m,'-','')), UNHEX(REPLACE(:r,'-','')))"
-                ),
-                {
-                    "t": tenant["id"],
-                    "i": str(uuid.uuid4()),
-                    "now": now,
-                    "m": member_id,
-                    "r": role_id,
-                },
-            )
-    login = client.post(
-        "/api/v1/auth/login",
-        json={
-            "tenant_code": tenant["code"],
-            "username": login_name,
-            "password": password,
-        },
-        headers=_ORIGIN,
-    )
-    assert login.status_code in (200, 202), login.text
-    if login.status_code == 202:
-        assert secret is not None, "MFA 挑战需要 TOTP 密钥"
-        verified = client.post(
-            "/api/v1/auth/mfa/verify",
-            json={
-                "challenge_id": login.json()["data"]["challenge_id"],
-                "code": pyotp.TOTP(secret).now(),
-            },
-            headers=_ORIGIN,
-        )
-        assert verified.status_code == 200, verified.text
-    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
-    return tenant, csrf, member_id, user
-
+# ---- 登录夹具已收敛到 support_fixtures（评审记账 13b）：_p_login/_m_login 为顶部别名导入 ----
 
 # ---- 服务层：创建/列表（显式 pending、本人/待办过滤、租户隔离、游标） ----
 

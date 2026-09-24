@@ -100,7 +100,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 
 补充字段白名单：Tenant.description?、Member.contact_phone_masked?、Plan.description?/sort；相应创建/PATCH 可设置适用的 description/sort。M 的成员联系资料 PATCH 可接 contact_phone（加密存储），但不能凭修改此字段获得手机号登录认证。公告 organization_ids 必须至少一个获权组织，空集合不能隐式表示全租户。
 
-任何要求 If-Match 的资源，GET 详情和成功写入 DTO 均须包含该资源 version 并返回 ETag，包括 visitors、service-invitations、privacy-requests、settings head、demo-orders；不能以列表行时间戳代替版本。专用 CAS 字段（slot/consent）例外依各自定义。
+任何要求 If-Match 的资源，GET 详情和成功写入 DTO 均须包含该资源 version 并返回 ETag，包括 visitors、service-invitations、privacy-requests、settings head、demo-orders；不能以列表行时间戳代替版本。专用 CAS 字段（slot/consent）例外依各自定义。创建面例外（2026-09-23 P4 记账）：`POST /support-access-requests/{id}/approve` 的 201 只回 Location、不回 ETag——If-Match 校验的是被批准的申请行（申请 version 见创建 201 的 ETag 或列表 DTO 的 version 字段；申请无单资源 GET 详情面），响应 DTO `SupportAccessGrantView` 按定义无 version 字段（grant 撤销走 DELETE 软删、无 CAS 更新面），属记录在案的例外而非缺陷，勿当 bug 修。
 
 ## 3. 接口组
 
