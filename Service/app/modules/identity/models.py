@@ -538,3 +538,91 @@ class JobRun(Base, TenantIDMixin, IDMixin):
         Index("ix_job_runs_tenant_status_retry", "tenant_id", "status", "next_retry_at"),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_job_runs_tenant"),
     )
+
+
+class SupportAccessGrant(Base, TenantIDMixin, IDMixin):
+    """支持访问授权（T）：只读范围到资源，申请者不可代批准（L6 服务层）。"""
+
+    __tablename__ = "support_access_grants"
+    support_user_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    approved_by: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    allowed_actions: Mapped[list[str]] = mapped_column(JSON(), nullable=False)
+    resource_scope: Mapped[list[str]] = mapped_column(JSON(), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    __table_args__ = (
+        Index("ix_support_grants_user_expires", "tenant_id", "support_user_id", "expires_at"),
+        # 被支持的平台成员：单列外键指向平台成员主键（DMS 三表列注 support_user_id FK）
+        ForeignKeyConstraint(
+            ["support_user_id"],
+            ["platform_memberships.id"],
+            name="fk_support_access_grants_support_user",
+        ),
+    )
+
+
+class SupportAccessRequest(Base, TenantIDMixin, IDMixin):
+    """支持访问申请（T）：未批准前 grant_id NULL，批准后指向 grant（O10 可空 FK）。"""
+
+    __tablename__ = "support_access_requests"
+    support_user_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    requested_actions: Mapped[list[str]] = mapped_column(JSON(), nullable=False)
+    requested_resource_scope: Mapped[list[str]] = mapped_column(JSON(), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    decision: Mapped[str] = mapped_column(String(10), nullable=False)
+    decided_by: Mapped[str | None] = mapped_column(UUIDBinary())
+    grant_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    __table_args__ = (
+        # decision 状态机（pending/approved/rejected）由服务层显式赋值，库层不设默认值
+        CheckConstraint(
+            "decision in ('pending','approved','rejected')",
+            name="chk_support_access_requests_decision",
+        ),
+        # O10：未批准 grant_id NULL（多 NULL 合法），批准后指向 grant；
+        # 复合 (tenant_id, grant_id) 与 grants 复合主键对齐——单列引用 id 无唯一键可依，
+        # MySQL 建表即以 6125（Missing unique key）拒绝
+        ForeignKeyConstraint(
+            ["tenant_id", "grant_id"],
+            ["support_access_grants.tenant_id", "support_access_grants.id"],
+            name="fk_support_access_requests_grant",
+        ),
+        # 被支持的平台成员：单列外键指向平台成员主键（DMS 三表列注 support_user_id FK）
+        ForeignKeyConstraint(
+            ["support_user_id"],
+            ["platform_memberships.id"],
+            name="fk_support_access_requests_support_user",
+        ),
+        Index("ix_support_requests_tenant_decision", "tenant_id", "decision"),
+    )
+
+
+class SupportSession(Base, TenantIDMixin, IDMixin):
+    """S 会话（T，事件）：grant+platform_session 双外键绑定，token 只存 hash；不冒充成员。"""
+
+    __tablename__ = "support_sessions"
+    grant_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    platform_session_id: Mapped[str] = mapped_column(
+        UUIDBinary(), ForeignKey("platform_sessions.id", name="fk_support_sessions_platform"),
+        nullable=False,
+    )
+    # token 只存 64 位哈希：ascii_bin 保证大小写敏感比较，唯一约束防哈希碰撞复用
+    token_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
+    # status 状态机（active/revoked/expired）由服务层显式赋值，库层不设默认值
+    status: Mapped[str] = mapped_column(String(12), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_support_sessions_token"),
+        CheckConstraint(
+            "status in ('active','revoked','expired')",
+            name="chk_support_sessions_status",
+        ),
+        Index("ix_support_sessions_grant_status", "grant_id", "status"),
+        # S 会话挂靠 grant 且同租户：DMS 明注复合 FK；单列引用 grants.id 无唯一键可依
+        ForeignKeyConstraint(
+            ["tenant_id", "grant_id"],
+            ["support_access_grants.tenant_id", "support_access_grants.id"],
+            name="fk_support_sessions_grant",
+        ),
+    )

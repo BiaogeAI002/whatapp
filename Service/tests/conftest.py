@@ -17,7 +17,7 @@ from app import db
 from app.core.config import Settings
 from app.main import create_app
 
-# 与迁移 head（rev5）相同的 22 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
+# 与迁移 head（rev6）相同的 25 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
 _TABLES = (
     "auth_failure_counters",
     "auth_sessions",
@@ -41,6 +41,9 @@ _TABLES = (
     "tenants",
     "resource_grants",
     "job_runs",
+    "support_access_requests",
+    "support_access_grants",
+    "support_sessions",
 )
 
 
@@ -315,3 +318,151 @@ def fresh_tables(engine):
         pass
 
     yield _Holder
+
+
+@pytest.fixture()
+def make_platform_membership(clean_tables, db_engine, make_user):
+    """合成平台成员工厂：创建即插入；user_id 缺省时自建合成用户。"""
+
+    def _make(**overrides):
+        row = {
+            "id": _rid(),
+            "user_id": None,
+            "display_name": "平台成员-合成",
+            "status": "active",
+            "authz_version": 1,
+            "version": 1,
+            "created_at": _ts(),
+            "updated_at": _ts(),
+        }
+        unknown = overrides.keys() - row.keys()
+        if unknown:
+            # 拼错列名必须当场失败：静默丢弃会让用例在下游以费解方式失败甚至反向通过
+            raise TypeError(f"未知列: {sorted(unknown)}")
+        row.update(overrides)
+        if row["user_id"] is None:
+            row["user_id"] = make_user()["id"]
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO platform_memberships (id, created_at, updated_at, version,"
+                    " user_id, display_name, status, authz_version)"
+                    " VALUES (UNHEX(REPLACE(:id,'-','')), :created_at, :updated_at, :version,"
+                    " UNHEX(REPLACE(:user_id,'-','')), :display_name, :status, :authz_version)"
+                ),
+                row,
+            )
+        return row
+
+    return _make
+
+
+@pytest.fixture()
+def make_support_request(clean_tables, db_engine, make_tenant, make_platform_membership):
+    """合成支持申请工厂：tenant_id/support_user_id 缺省自建；JSON 数组列自动序列化。"""
+
+    def _make(**overrides):
+        row = {
+            "tenant_id": None,
+            "id": _rid(),
+            "support_user_id": None,
+            "requested_actions": ["members.read"],
+            "requested_resource_scope": ["all"],
+            "reason": "支持访问申请理由-合成",
+            "expires_at": _ts(timedelta(hours=1)),
+            "decision": "pending",
+            "decided_by": None,
+            "grant_id": None,
+            "version": 1,
+            "created_at": _ts(),
+            "updated_at": _ts(),
+        }
+        unknown = overrides.keys() - row.keys()
+        if unknown:
+            # 拼错列名必须当场失败：静默丢弃会让用例在下游以费解方式失败甚至反向通过
+            raise TypeError(f"未知列: {sorted(unknown)}")
+        row.update(overrides)
+        if row["tenant_id"] is None:
+            row["tenant_id"] = make_tenant()["id"]
+        if row["support_user_id"] is None:
+            row["support_user_id"] = make_platform_membership()["id"]
+        # JSON 列经裸 SQL 落库：list 入参序列化，str 视为已序列化 JSON 直接透传
+        params = {}
+        for key, value in row.items():
+            params[key] = (
+                json.dumps(value, ensure_ascii=False) if isinstance(value, list) else value
+            )
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO support_access_requests (tenant_id, id, created_at, updated_at,"
+                    " version, support_user_id, requested_actions, requested_resource_scope,"
+                    " reason, expires_at, decision, decided_by, grant_id)"
+                    " VALUES (UNHEX(REPLACE(:tenant_id,'-','')), UNHEX(REPLACE(:id,'-','')),"
+                    " :created_at, :updated_at, :version,"
+                    " UNHEX(REPLACE(:support_user_id,'-','')), :requested_actions,"
+                    " :requested_resource_scope, :reason, :expires_at, :decision,"
+                    " UNHEX(REPLACE(:decided_by,'-','')), UNHEX(REPLACE(:grant_id,'-','')))"
+                ),
+                params,
+            )
+        return row
+
+    return _make
+
+
+@pytest.fixture()
+def make_support_grant(
+    clean_tables, db_engine, make_tenant, make_platform_membership, make_membership
+):
+    """合成支持授权工厂：tenant/support_user 缺省自建；approved_by 缺省给同租户 M 面成员。"""
+
+    def _make(**overrides):
+        row = {
+            "tenant_id": None,
+            "id": _rid(),
+            "support_user_id": None,
+            "approved_by": None,
+            "reason": "支持授权理由-合成",
+            "allowed_actions": ["members.read"],
+            "resource_scope": ["all"],
+            "expires_at": _ts(timedelta(hours=2)),
+            "revoked_at": None,
+            "version": 1,
+            "created_at": _ts(),
+            "updated_at": _ts(),
+        }
+        unknown = overrides.keys() - row.keys()
+        if unknown:
+            # 拼错列名必须当场失败：静默丢弃会让用例在下游以费解方式失败甚至反向通过
+            raise TypeError(f"未知列: {sorted(unknown)}")
+        row.update(overrides)
+        if row["tenant_id"] is None:
+            row["tenant_id"] = make_tenant()["id"]
+        if row["support_user_id"] is None:
+            row["support_user_id"] = make_platform_membership()["id"]
+        if row["approved_by"] is None:
+            row["approved_by"] = make_membership(tenant_id=row["tenant_id"])["id"]
+        # JSON 列经裸 SQL 落库：list 入参序列化，str 视为已序列化 JSON 直接透传
+        params = {}
+        for key, value in row.items():
+            params[key] = (
+                json.dumps(value, ensure_ascii=False) if isinstance(value, list) else value
+            )
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO support_access_grants (tenant_id, id, created_at, updated_at,"
+                    " version, support_user_id, approved_by, reason, allowed_actions,"
+                    " resource_scope, expires_at, revoked_at)"
+                    " VALUES (UNHEX(REPLACE(:tenant_id,'-','')), UNHEX(REPLACE(:id,'-','')),"
+                    " :created_at, :updated_at, :version,"
+                    " UNHEX(REPLACE(:support_user_id,'-','')), UNHEX(REPLACE(:approved_by,'-','')),"
+                    " :reason, :allowed_actions, :resource_scope, :expires_at,"
+                    " UNHEX(REPLACE(:revoked_at,'-','')))"
+                ),
+                params,
+            )
+        return row
+
+    return _make
