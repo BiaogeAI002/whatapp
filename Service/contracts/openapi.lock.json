@@ -370,6 +370,22 @@
         "title": "CreateSupportAccessRequest",
         "type": "object"
       },
+      "CreateSupportSessionRequest": {
+        "additionalProperties": false,
+        "description": "P 换 S 会话（OPENAPI-31）：additionalProperties=false 由 StrictRequest 承担；\n只带 grant_id——租户取自路径、P 身份取自会话，支持范围以 grant 为准。",
+        "properties": {
+          "grant_id": {
+            "format": "uuid",
+            "title": "Grant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant_id"
+        ],
+        "title": "CreateSupportSessionRequest",
+        "type": "object"
+      },
       "CreateTenantRequest": {
         "additionalProperties": false,
         "description": "创建租户（OPENAPI-31 CreateTenantRequest）：plan_id/admin_email 契约必填——\nplan_id 只校验 UUID 形状、不校验套餐存在性（T11 未建，DEC09）；admin_email 按\nformat:email 字面校验，初始管理员开通语义契约未定义（服务层零部分成员写入）。",
@@ -2006,6 +2022,23 @@
         "title": "SingleEnvelope[SupportAccessRequestView]",
         "type": "object"
       },
+      "SingleEnvelope_SupportSessionView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SupportSessionView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[SupportSessionView]",
+        "type": "object"
+      },
       "SingleEnvelope_TenantView_": {
         "properties": {
           "data": {
@@ -2133,6 +2166,49 @@
         "title": "SupportAccessRequestView",
         "type": "object"
       },
+      "SupportSessionView": {
+        "description": "S 会话读 DTO（OPENAPI-31 SupportSessionView）：白名单六字段——\n不返回被支持成员身份凭据，也不出网 tenant_id/platform_session_id/token_hash\n与 grant 的 reason/approved_by 等内部列。",
+        "properties": {
+          "allowed_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Actions",
+            "type": "array"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "grant_id": {
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "resource_scope": {
+            "additionalProperties": true,
+            "title": "Resource Scope",
+            "type": "object"
+          },
+          "support_session_id": {
+            "title": "Support Session Id",
+            "type": "string"
+          },
+          "tenant_code": {
+            "title": "Tenant Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "support_session_id",
+          "grant_id",
+          "tenant_code",
+          "allowed_actions",
+          "resource_scope",
+          "expires_at"
+        ],
+        "title": "SupportSessionView",
+        "type": "object"
+      },
       "TenantView": {
         "description": "租户读 DTO（OPENAPI-31 Tenant）：仅 P 管理面回显；不含 plan_id/admin_email——\n二者是写入侧契约字段，而 DATA-MODEL-SPEC 的 tenants 无对应列（套餐域 T11 未建\nDEC09、初始管理员开通语义未定义），存储与开通语义拟建。",
         "properties": {
@@ -2231,6 +2307,11 @@
       "P": {
         "in": "cookie",
         "name": "wa_platform_session",
+        "type": "apiKey"
+      },
+      "S": {
+        "in": "cookie",
+        "name": "wa_support_session",
         "type": "apiKey"
       }
     }
@@ -7208,6 +7289,259 @@
         ]
       }
     },
+    "/api/v1/support-auth/csrf": {
+      "get": {
+        "operationId": "support_csrf_api_v1_support_auth_csrf_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_CsrfView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "S": []
+          }
+        ],
+        "summary": "Support Csrf",
+        "tags": [
+          "identity-support"
+        ]
+      }
+    },
+    "/api/v1/support-sessions/{id}": {
+      "delete": {
+        "operationId": "delete_support_session_api_v1_support_sessions__id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "S": []
+          }
+        ],
+        "summary": "Delete Support Session",
+        "tags": [
+          "identity-support"
+        ]
+      }
+    },
     "/api/v1/tenants": {
       "get": {
         "operationId": "get_tenants_api_v1_tenants_get",
@@ -8544,6 +8878,152 @@
           }
         ],
         "summary": "Post Support Access Request",
+        "tags": [
+          "identity-platform"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/support-sessions": {
+      "post": {
+        "operationId": "post_support_session_api_v1_tenants__tenant_id__support_sessions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupportSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_SupportSessionView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "summary": "Post Support Session",
         "tags": [
           "identity-platform"
         ]

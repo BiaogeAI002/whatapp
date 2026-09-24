@@ -569,6 +569,26 @@ class SupportAccessGrantView(BaseModel):
     revoked_at: str | None = None
 
 
+class SupportSessionView(BaseModel):
+    """S 会话读 DTO（OPENAPI-31 SupportSessionView）：白名单六字段——
+    不返回被支持成员身份凭据，也不出网 tenant_id/platform_session_id/token_hash
+    与 grant 的 reason/approved_by 等内部列。"""
+
+    support_session_id: str
+    grant_id: str
+    tenant_code: str
+    allowed_actions: list[str]
+    resource_scope: dict[str, Any]
+    expires_at: str
+
+
+class CreateSupportSessionRequest(StrictRequest):
+    """P 换 S 会话（OPENAPI-31）：additionalProperties=false 由 StrictRequest 承担；
+    只带 grant_id——租户取自路径、P 身份取自会话，支持范围以 grant 为准。"""
+
+    grant_id: UUID
+
+
 class CreateSupportAccessRequest(StrictRequest):
     """P 提交支持申请（OPENAPI-31）：additionalProperties=false 由 StrictRequest 承担；
     不携带 support_user_id——身份由 P 会话服务端推导（§1 身份规则）。"""

@@ -3,8 +3,8 @@
 P 路由复用 platform_api 的独立 Cookie 守卫（P_SESSION/_actor 单源 import，不复制）：
 M Cookie（wa_session）不被识别 → 401。权限门与 M 面共用 api._require_permission
 同款判定，按平台种子码分端点挂门：租户/域名面用 platform.tenant.create/read/update，
-支持申请面（发起与自查）用 platform.support.request；写操作 Origin/CSRF 走
-api.check_csrf（与 /platform-auth 写端点同源）。M GET /domains 走
+支持申请面与换 S 会话面（发起侧同域）用 platform.support.request；写操作
+Origin/CSRF 走 api.check_csrf（与 /platform-auth 写端点同源）。M GET /domains 走
 M 会话（api._actor）+ domains.read——回脱敏列表，M 无域名写面、改不了 verified_at。
 """
 
@@ -13,6 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
+from app import db
 from app.contracts.schemas import (
     ErrorBody,
     ListEnvelope,
@@ -34,7 +35,8 @@ from app.modules.identity.api import (
 )
 from app.modules.identity.platform_api import P_SESSION, _envelope
 from app.modules.identity.platform_api import _actor as p_actor
-from app.modules.identity.services import support_access, tenant_admin
+from app.modules.identity.services import support_access, support_sessions, tenant_admin
+from app.modules.identity.support_api import set_support_cookie
 
 # P 面租户/域名路由：security scheme P 单源于 platform_api.P_SESSION（同 cookie 实例）
 router = APIRouter(tags=["identity-platform"])
@@ -282,6 +284,38 @@ def get_tenant_support_access_requests(
         cursor=cursor,
     )
     return _list_envelope(rows, limit, next_cursor)
+
+
+@router.post(
+    "/tenants/{tenant_id}/support-sessions",
+    status_code=201,
+    response_model=SingleEnvelope[sch.SupportSessionView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def post_support_session(
+    tenant_id: UUID,
+    body: sch.CreateSupportSessionRequest,
+    request: Request,
+    response: Response,
+):
+    # 换 S 会话（P 发起）：platform.support.request 种子码门（…104，与申请发起同域同码）
+    # → Origin/CSRF → 服务层签发瞬间三重绑定全重验（grant 越租户 404、撤销/过期 403、
+    # P 会话 401、resource_scope 现读），TTL=2h 且不超 grant.expires_at（SM01）；
+    # Set-Cookie 落独立 wa_support_session——S 不冒充 M/P，201 响应体即 SupportSessionView
+    actor_view, session_id = p_actor(request)
+    _require_permission(actor_view, "platform.support.request")
+    check_csrf(request, session_id)
+    with db.session() as db_session:
+        issued = support_sessions.issue_support_session(
+            db_session,
+            tenant_id=str(tenant_id),
+            grant_id=str(body.grant_id),
+            platform_session_id=session_id,
+        )
+    set_support_cookie(response, request, str(issued["token"]))
+    response.headers["Cache-Control"] = "no-store"
+    return _envelope(issued["view"])
 
 
 @m_domains_router.get(
