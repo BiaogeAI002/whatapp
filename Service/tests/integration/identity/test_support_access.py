@@ -5,8 +5,9 @@
 两条路径都断言全回滚/零覆盖）、同一自然人双面自批 403、已决/版本 409、越子集 422
 details 逐码（含对象/数组形状错配与嵌套标量）、IntegrityError 固定文案零泄漏、
 撤销软删幂等与越租户 404。
-路由层覆盖：P platform.tenant.update 门 + Origin/CSRF、M support.requests.read 待办门
-+ support.approve 批准/撤销门、If-Match 缺 428/不符 409、DTO 白名单精确键、
+路由层覆盖：P platform.support.request 门（发起+自查同域）+ Origin/CSRF、
+M support.requests.read 待办门 + support.approve 批准/撤销门、If-Match 缺 428/不符 409、
+DTO 白名单精确键、
 P/M Cookie audience 互斥、跨租户 404。全部虚构合成数据。
 """
 
@@ -140,7 +141,7 @@ def _p_login(
     make_platform_membership,
     mfa_keyring,
     *,
-    codes: tuple[str, ...] = ("platform.tenant.update",),
+    codes: tuple[str, ...] = ("platform.support.request",),
     password: str = _PASSWORD,
 ):
     """种平台成员+角色码并完成 P 登录；返回 (P CSRF, user 行, platform_member_id, TOTP 密钥)。"""
@@ -850,7 +851,7 @@ def test_revoke_grant_unknown_and_cross_tenant_are_404(make_tenant, make_support
     assert (_error(excinfo).code, _error(excinfo).status_code) == ("RESOURCE_NOT_FOUND", 404)
 
 
-# ---- 路由层：P 面申请/查询（platform.tenant.update 门 + CSRF + DTO 白名单） ----
+# ---- 路由层：P 面申请/查询（platform.support.request 门 + CSRF + DTO 白名单） ----
 
 
 def test_p_create_and_list_requests_contract(
@@ -897,7 +898,7 @@ def test_p_create_and_list_requests_contract(
     assert set(body["data"][0]) == _REQUEST_VIEW_KEYS
 
 
-def test_p_request_routes_require_update_gate_and_csrf(
+def test_p_request_routes_require_support_request_gate_and_csrf(
     client,
     db_engine,
     make_tenant,
@@ -905,15 +906,8 @@ def test_p_request_routes_require_update_gate_and_csrf(
     make_platform_membership,
     mfa_keyring,
 ):
-    # 读权盖不住申请面：platform.tenant.read 成员 POST/GET 均 403（申请面走 update 门）
-    reader_csrf, _, _, _ = _p_login(
-        client,
-        db_engine,
-        make_user,
-        make_platform_membership,
-        mfa_keyring,
-        codes=("platform.tenant.read",),
-    )
+    # 申请面只认 platform.support.request：持旧租户门码 platform.tenant.update
+    # 而无申请码的 P，POST/GET 均 403（租户元数据门盖不住支持申请面）
     tenant = make_tenant()
     payload = {
         "reason": "无权申请-合成",
@@ -921,10 +915,18 @@ def test_p_request_routes_require_update_gate_and_csrf(
         "requested_resource_scope": {"connection_ids": []},
         "expires_at": "2026-10-01T00:00:00Z",
     }
+    legacy_csrf, _, _, _ = _p_login(
+        client,
+        db_engine,
+        make_user,
+        make_platform_membership,
+        mfa_keyring,
+        codes=("platform.tenant.update",),
+    )
     denied = client.post(
         f"/api/v1/tenants/{tenant['id']}/support-access-requests",
         json=payload,
-        headers=_write_headers(reader_csrf),
+        headers=_write_headers(legacy_csrf),
     )
     assert denied.status_code == 403, denied.text
     assert denied.json()["error"]["code"] == "FORBIDDEN"
@@ -933,7 +935,23 @@ def test_p_request_routes_require_update_gate_and_csrf(
         == 403
     )
 
-    # 有权但缺 CSRF：写面 403 且零落库（Origin/CSRF 先于业务写）
+    # 读权同样盖不住：仅持 platform.tenant.read 的 P 打申请面 403
+    reader_csrf, _, _, _ = _p_login(
+        client,
+        db_engine,
+        make_user,
+        make_platform_membership,
+        mfa_keyring,
+        codes=("platform.tenant.read",),
+    )
+    denied_read = client.post(
+        f"/api/v1/tenants/{tenant['id']}/support-access-requests",
+        json=payload,
+        headers=_write_headers(reader_csrf),
+    )
+    assert denied_read.status_code == 403, denied_read.text
+
+    # 持 platform.support.request 过门、但缺 CSRF：写面 403 且零落库（Origin/CSRF 先于业务写）
     writer_csrf, _, _, _ = _p_login(
         client, db_engine, make_user, make_platform_membership, mfa_keyring
     )

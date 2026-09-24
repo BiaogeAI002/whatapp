@@ -2,8 +2,9 @@
 
 P 路由复用 platform_api 的独立 Cookie 守卫（P_SESSION/_actor 单源 import，不复制）：
 M Cookie（wa_session）不被识别 → 401。权限门与 M 面共用 api._require_permission
-同款判定，按平台种子码 platform.tenant.create/read/update 分端点挂门；写操作
-Origin/CSRF 走 api.check_csrf（与 /platform-auth 写端点同源）。M GET /domains 走
+同款判定，按平台种子码分端点挂门：租户/域名面用 platform.tenant.create/read/update，
+支持申请面（发起与自查）用 platform.support.request；写操作 Origin/CSRF 走
+api.check_csrf（与 /platform-auth 写端点同源）。M GET /domains 走
 M 会话（api._actor）+ domains.read——回脱敏列表，M 无域名写面、改不了 verified_at。
 """
 
@@ -235,11 +236,11 @@ def post_support_access_request(
     request: Request,
     response: Response,
 ):
-    # 支持申请（P 面租户级写口）：platform.tenant.update 门 → Origin/CSRF；
-    # 身份服务端推导——support_user_id 取 P 会话平台成员，decision 显式 pending，
-    # 未批准不创建任何支持身份（O10：grant_id/decided_by 保持 NULL）
+    # 支持申请（P 发起）：platform.support.request 种子码门（…104"P 发起支持申请"，
+    # 发起与自查同域，不借租户元数据门）→ Origin/CSRF；身份服务端推导——
+    # support_user_id 取 P 会话平台成员，decision 显式 pending，未批准零支持身份（O10）
     actor_view, session_id = p_actor(request)
-    _require_permission(actor_view, "platform.tenant.update")
+    _require_permission(actor_view, "platform.support.request")
     check_csrf(request, session_id)
     data = support_access.create_request(
         str(tenant_id),
@@ -269,10 +270,10 @@ def get_tenant_support_access_requests(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    # P 本人申请列表：与申请写面同一 update 门（申请面整体是租户级特权口），
+    # P 本人申请列表（自查）：与发起同挂 platform.support.request 门（发起与自查同域），
     # 并按会话平台成员收口——P 只见自己提交的申请，不回他人的 support_user 记录
     actor_view, _ = p_actor(request)
-    _require_permission(actor_view, "platform.tenant.update")
+    _require_permission(actor_view, "platform.support.request")
     rows, next_cursor = support_access.list_requests(
         str(tenant_id),
         support_user_id=str(actor_view["platform_member_id"]),
