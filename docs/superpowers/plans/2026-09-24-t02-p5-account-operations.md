@@ -144,7 +144,13 @@ def confirm_reset(token: str, new_password: str) -> None:
 
 - [ ] **Step 3: 推送 + CI 核实**：建 `feat/t02-p5-account-operations` 分支推送 + `python3 scripts/ci_status.py --branch feat/t02-p5-account-operations --wait`；**CI 绿前不得声称通过**。
 
-- [ ] **Step 4: 文档同步**：ACCEPTANCE 补 T02-P5 运行记录（password reset/sessions 两项 not_run→pass，证据=run URL+数字）；**TASKS T02 行改整体 done（P1-P5 全相位）**；WORK-LOG 交接（遗留：DEC07 通知外发、reset TTL=30min 与 switch 撤旧会话口径的 DEC11 冻结、MFA 改绑/lost-MFA 另立、LOGGING-GAP-REPORT 关联项）；**traceability.json 与 CLAUDE.md 状态 token 同步至 T02 全相位收官**（两处必须同值——P3 教训：状态 token 不得三态漂移）；本计划勾选 + 文末执行记录。
+- [ ] **Step 4: 文档同步**（**并含以下评审记账，逐条落盘**）：
+  1. 兄弟令牌不失活（新请求/confirm 不吊销同 user 既有未消费令牌，可并存多个 30 分钟令牌）——随 DEC11/DEC05 冻结一并裁决；
+  2. reset 端点无 429 节流（未认证写放大入口，每次命中 2 行落库）——**按 P2 登录节流（MEDIUM-1）先例在本步裁决**：补最小节流或显式登记 DEC13/复议；
+  3. TTL 断言 1 秒下界窗口的理论 flake 记档（CI 实际抖动再收窄）；
+  4. 时序侧信道（命中/未命中毫秒级差异）——计划架构固有，DEC11/DEC05 冻结时裁决缓解；
+  5. 通知作业 initiator=system 口径已修（审计归属如实），随本步文档一并注明。
+  其余同原文：ACCEPTANCE 补 T02-P5 运行记录（password reset/sessions 两项 not_run→pass，证据=run URL+数字）；**TASKS T02 行改整体 done（P1-P5 全相位）**；WORK-LOG 交接（遗留：DEC07 通知外发、reset TTL=30min 与 switch 撤旧会话口径的 DEC11 冻结、MFA 改绑/lost-MFA 另立、LOGGING-GAP-REPORT 关联项）；**traceability.json 与 CLAUDE.md 状态 token 同步至 T02 全相位收官**（两处必须同值——P3 教训：状态 token 不得三态漂移）；本计划勾选 + 文末执行记录。
 
 - [ ] **Step 5: 提交** `docs: T02-P5 验收记录与 T02 全相位收官同步`
 
