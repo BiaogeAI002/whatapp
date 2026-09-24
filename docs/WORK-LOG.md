@@ -200,3 +200,5 @@
   - 备忘 LOW/取舍：item 8 并发双节点互指移动 TOCTOU（后续可加租户级锁）、item 9 contact_phone 未入白名单待 DEC 加密方案、item 10 成员 organization_id 变更不递增 authz_version 待组织继承授权面复核、item 11 防御分支对称补测随后续、item 12 游标 Protocol KISS 可接受、item 19/25 代码长度/索引/时区复验/initiator_type 折中等 LOW；
   - AC02.03（停用/到期后队列停发）、AC03.02 完整（套餐禁用交集、父子消息授权）、AC03.03（S 面）仍 not_run——消息/套餐/S 面属 T04/T11/P4-P5。
 - **下一步**：P4/P5 分计划编写与批准；功能分支合并回 main 由用户决定。
+
+- **item 20 裁决（2026-09-23）**：用户选定②——维持文档红字声明（CreateTenant 的 admin_email/plan_id 接受但不持久化）；后续如需真落库走 rev6+DEC 口径。
