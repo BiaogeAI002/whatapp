@@ -6,7 +6,7 @@ O2 语义（同父同名唯一、每租户至多一个 root）由服务层预检
 
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import false, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -53,9 +53,17 @@ def _clean_name(name: str) -> str:
     return cleaned
 
 
-def _view(org: Organization) -> dict[str, Any]:
-    """Organization DTO 白名单（OPENAPI-31 OrganizationView），不序列化 ORM 整体。"""
-    return {
+# S 支持投影键集：组织面唯一写侧控制字段是 version（If-Match CAS）——S 无写面
+# 不需要；按白名单重建，将来组织视图若挂扩展字段也不会经脱敏开关漏进 S 响应
+_S_ORG_PROJECTION = ("id", "name", "parent_id", "kind", "enabled")
+
+
+def _view(org: Organization, *, redacted: bool = False) -> dict[str, Any]:
+    """Organization DTO 白名单（OPENAPI-31 OrganizationView），不序列化 ORM 整体。
+
+    redacted=True（S 支持读面，注册表分发携带）：version 不出网；M 面默认全字段。
+    """
+    row = {
         "id": org.id,
         "name": org.name,
         "parent_id": org.parent_id,
@@ -63,6 +71,28 @@ def _view(org: Organization) -> dict[str, Any]:
         "enabled": org.enabled,
         "version": org.version,
     }
+    if redacted:
+        return {key: row[key] for key in _S_ORG_PROJECTION if key in row}
+    return row
+
+
+def _scope_conditions(resource_scope: Any) -> list[Any]:
+    """grant.resource_scope → 组织行过滤条件（S 支持面行级范围，默认拒绝）。
+
+    只认对象里的 organization_ids（精确到 id、不级联子树）；键缺失、值非数组、
+    标量等认不出的形状给空条件 fail-closed；数组形状校验层宽容——元素按组织
+    id 收口。None 表示 M 权限门面不带资源范围，不加过滤。
+    """
+    if resource_scope is None:
+        return []
+    if isinstance(resource_scope, dict):
+        org_ids = resource_scope.get("organization_ids")
+        if isinstance(org_ids, list):
+            return [Organization.id.in_([str(value) for value in org_ids])]
+        return [false()]
+    if isinstance(resource_scope, list):
+        return [Organization.id.in_([str(value) for value in resource_scope])]
+    return [false()]
 
 
 def _assert_no_cycle(
@@ -135,14 +165,28 @@ def _conflict_from_integrity(exc: IntegrityError) -> ServiceError:
 
 
 def list_organizations(
-    tenant_id: str, *, limit: int, cursor: str | None
+    tenant_id: str,
+    *,
+    limit: int,
+    cursor: str | None,
+    redacted: bool = False,
+    resource_scope: Any = None,
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """本租户组织列表：游标分页口径与成员列表共用 repository.created_at_cursor_page。"""
+    """本租户组织列表：游标分页口径与成员列表共用 repository.created_at_cursor_page。
+
+    resource_scope（S 支持面按 grant 圈定）：过滤并进分页查询，跨页游标不漏行；
+    M 面缺省 None 不过滤。redacted 见 _view。
+    """
     with db.session() as session:
         page, next_cursor = repository.created_at_cursor_page(
-            session, Organization, tenant_id, limit=limit, cursor=cursor
+            session,
+            Organization,
+            tenant_id,
+            limit=limit,
+            cursor=cursor,
+            extra_conditions=_scope_conditions(resource_scope),
         )
-    return [_view(org) for org in page], next_cursor
+    return [_view(org, redacted=redacted) for org in page], next_cursor
 
 
 def create_organization(

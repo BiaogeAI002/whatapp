@@ -582,6 +582,27 @@ class SupportSessionView(BaseModel):
     expires_at: str
 
 
+class SupportMemberView(BaseModel):
+    """S 面成员只读 DTO：契约 §2 Member 白名单的 S 投影——比 M 面少 version
+    （S 是纯只读身份，没有 If-Match/CAS 场景），联系方式类扩展字段不经此模型。"""
+
+    id: str
+    display_name: str
+    organization_id: str | None = None
+    status: str
+    role_ids: list[str]
+
+
+class SupportOrganizationView(BaseModel):
+    """S 面组织只读 DTO：§2 OrganizationView 的 S 投影——无 version（S 无写面）。"""
+
+    id: str
+    name: str = Field(max_length=80)
+    parent_id: str | None
+    kind: Literal["department", "agency"]
+    enabled: bool
+
+
 class CreateSupportSessionRequest(StrictRequest):
     """P 换 S 会话（OPENAPI-31）：additionalProperties=false 由 StrictRequest 承担；
     只带 grant_id——租户取自路径、P 身份取自会话，支持范围以 grant 为准。"""
