@@ -32,6 +32,7 @@ from app.modules.identity.services import invitations as invitation_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
+from app.modules.identity.services import password_reset as reset_svc
 from app.modules.identity.services import roles as role_svc
 from app.modules.identity.services import support_access
 from app.modules.identity.services.common import iso
@@ -325,6 +326,47 @@ def confirm_enrollment(
     service.confirm_mfa_enrollment(
         str(enrollment_id), body.code, settings=request.app.state.settings
     )
+    response.headers["Cache-Control"] = "no-store"
+
+
+@router.post(
+    "/password-resets",
+    status_code=202,
+    response_model=SingleEnvelope[sch.PasswordResetAccepted],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    openapi_extra={"security": []},
+)
+def request_password_reset(
+    body: sch.PasswordResetRequest, request: Request, response: Response
+):
+    # O 端点无会话可绑 CSRF，与既有 O 写端点同源：拒绝跨站 Origin 提交；
+    # 防枚举固定体——服务层命中与否同形，恒 202 {"received": true}，
+    # 响应不携带用户存在性与通知结果（契约"不返回实际用户/通知结果"）
+    if not same_origin(request):
+        raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
+    reset_svc.request_reset(body.tenant_code, body.email)
+    response.headers["Cache-Control"] = "no-store"
+    return _envelope({"received": True})
+
+
+@router.post(
+    "/password-resets/confirm",
+    status_code=204,
+    responses={
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+        410: {"model": ErrorBody},
+    },
+    openapi_extra={"security": []},
+)
+def confirm_password_reset(
+    body: sch.PasswordResetConfirmRequest, request: Request, response: Response
+):
+    # O 端点同源守卫先于消费：跨站请求拿不到令牌分型语义；
+    # L3 分型错误（重放 409 / 过期 410 / 未知 404）由服务层抛统一信封，
+    # 成功路径同事务完成改密与全会话吊销后回 204 无响应体
+    if not same_origin(request):
+        raise service.ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)
+    reset_svc.confirm_reset(body.token, body.new_password)
     response.headers["Cache-Control"] = "no-store"
 
 

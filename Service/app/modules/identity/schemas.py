@@ -89,6 +89,43 @@ class EnrollmentConfirmRequest(StrictRequest):
     code: str = Field(min_length=6, max_length=8)
 
 
+class PasswordResetRequest(StrictRequest):
+    """发起密码重置（OPENAPI-31 PasswordResetRequest）：additionalProperties=false
+    由 StrictRequest 承担；恒 202 固定受理体，字段只用于服务端命中查找，
+    响应不回显用户存在性与通知结果（防枚举，契约"不返回实际用户/通知结果"）。"""
+
+    tenant_code: str = Field(min_length=1, max_length=32)
+    email: str = Field(
+        min_length=1,
+        max_length=254,
+        json_schema_extra={"format": "email"},
+    )
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, value: str) -> str:
+        # 机读 format:email 的运行时字面校验（与邀请发放同规则，不引 email-validator）
+        cleaned = value.strip()
+        if len(cleaned) > 254 or not _EMAIL_PATTERN.match(cleaned):
+            raise ValueError("email 格式不正确")
+        return cleaned
+
+
+class PasswordResetConfirmRequest(StrictRequest):
+    """确认密码重置（OPENAPI-31 PasswordResetConfirmRequest）：token 一次性消费
+    （重放 409 / 过期 410 TOKEN_EXPIRED / 未知 404），new_password 按契约 V(128)。"""
+
+    token: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=1, max_length=128)
+
+
+class PasswordResetAccepted(BaseModel):
+    """202 固定体（OPENAPI-31 PasswordResetAccepted）：received 恒 true——
+    命中与未命中对调用方完全同形，不携带任何存在性/通知信息。"""
+
+    received: Literal[True]
+
+
 class MemberView(BaseModel):
     id: str
     display_name: str
