@@ -146,6 +146,8 @@ P 提交 POST `/tenants/{tenant_id}/support-access-requests` {reason,requested_a
 
 P GET `/tenants/{tenant_id}/support-access-requests`；M GET `/support-access-requests`，查看各自有权待办。批准请求增加 resource_scope，必须是原申请范围的子集。P POST `/tenants/{tenant_id}/support-sessions` {grant_id} -> 201 SupportSessionView+support Cookie；每次请求重验 P 会话、grant 和资源范围，S 到期/退出 DELETE `/support-sessions/{id}` -> 204。直接用 P 请求租户消息仍拒绝。
 
+S 只读注册表白名单：GET `/support/members` -> 200 SupportMemberView 列表，GET `/support/organizations` -> 200 SupportOrganizationView 列表（均身份 S，带 §1 列表分页 limit/cursor）。S 可访问的每个只读路由都在服务端注册表显式登记，默认拒绝：未登记动作 403 FORBIDDEN、未挂载路径 404、会话 allowed_actions 不含目标动作 403、只读路径上的写方法 405。输出是脱敏投影——SupportMemberView 取 §2 Member 白名单减 version（S 无写面、无 If-Match 场景），不含联系方式类扩展字段；SupportOrganizationView 取组织字段 id/name/parent_id/kind/enabled，同样无 version。列表按 grant.resource_scope 行级过滤：对象内 member_ids 点名优先，缺该键按 organization_ids 精确圈组织（不级联子树），键缺失或形状不可识别一律空列表，数组形状按本资源 id 收口——该 key 语义是当前实现口径，冻结待 DEC。
+
 ### API04 工作台与目录（F04）
 
 GET `/dashboard` M，query from/to/timezone -> 200 {metrics:Metrics,recent_conversations:Conversation[],rankings[]}；GET `/products` M -> {code,name,availability:supported/unsupported/unverified,reason_code?}[]。无后台供应商连接的目录不显示“已启用”。失败数据源返回显式 partial/errors，不用零填补。

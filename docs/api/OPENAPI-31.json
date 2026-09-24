@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - T02 contract",
     "version": "0.3.0",
-    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面）。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；官方回调、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：44 路径。"
+    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面）。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；官方回调、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：48 路径。"
   },
   "servers": [
     {
@@ -3620,6 +3620,178 @@
         "operationId": "Getsupport_auth_csrf"
       }
     },
+    "/support/members": {
+      "get": {
+        "summary": "支持面成员列表（S 只读）",
+        "description": "身份：S。 注册表白名单读（members.read 显式登记，默认拒绝；未登记动作 403、会话 allowed_actions 不含该动作 403、写方法 405）。脱敏输出 SupportMemberView（§2 Member 白名单减 version，不含联系方式类扩展字段）。resource_scope 行级过滤按当前实现口径（member_ids 点名优先/organization_ids 圈组织不级联/未圈定空列表），key 语义冻结待 DEC。 ",
+        "security": [
+          {
+            "S": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "支持面成员列表（脱敏、按 resource_scope 圈定）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SupportMemberView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
+        "operationId": "Getsupport_members"
+      }
+    },
+    "/support/organizations": {
+      "get": {
+        "summary": "支持面组织列表（S 只读）",
+        "description": "身份：S。 注册表白名单读（organizations.read 显式登记，默认拒绝；未登记动作 403、会话 allowed_actions 不含该动作 403、写方法 405）。脱敏输出 SupportOrganizationView（组织字段减 version）。resource_scope 行级过滤按当前实现口径（organization_ids 精确圈组织不级联子树/未圈定空列表），key 语义冻结待 DEC。 ",
+        "security": [
+          {
+            "S": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "支持面组织列表（脱敏、按 resource_scope 圈定）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SupportOrganizationView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "每页条数（§1 列表分页 [1,100]，默认 20；机读补声明）",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "游标锚点（created_at,id；锚点须仍属本租户否则 400；机读补声明）",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
+        "operationId": "Getsupport_organizations"
+      }
+    },
     "/auth/mfa/enrollments/{enrollment_id}/confirm": {
       "post": {
         "summary": "MFA 绑定（确认）",
@@ -4050,6 +4222,89 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SupportMemberView": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "status",
+          "role_ids"
+        ],
+        "description": "S 面脱敏投影：§2 Member 白名单减 version（S 无写面、无 If-Match 场景）；不含联系方式类扩展字段",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/MemberStatus"
+          },
+          "role_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "SupportOrganizationView": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "parent_id",
+          "kind",
+          "enabled"
+        ],
+        "description": "S 面脱敏投影：组织字段减 version（S 无写面、无 If-Match 场景）",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "department",
+              "agency"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
           }
         }
       },
