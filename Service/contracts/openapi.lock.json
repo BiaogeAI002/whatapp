@@ -2429,6 +2429,23 @@
         "title": "SupportSessionView",
         "type": "object"
       },
+      "SwitchTenantRequest": {
+        "additionalProperties": false,
+        "description": "切租户（OPENAPI-31 SwitchTenantRequest）：additionalProperties=false 由\nStrictRequest 承担；必须已属于目标租户——未加入/租户不存在统一 403\n固定文案防枚举（计划裁决 3）。",
+        "properties": {
+          "tenant_code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Tenant Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_code"
+        ],
+        "title": "SwitchTenantRequest",
+        "type": "object"
+      },
       "TenantView": {
         "description": "租户读 DTO（OPENAPI-31 Tenant）：仅 P 管理面回显；不含 plan_id/admin_email——\n二者是写入侧契约字段，而 DATA-MODEL-SPEC 的 tenants 无对应列（套餐域 T11 未建\nDEC09、初始管理员开通语义未定义），存储与开通语义拟建。",
         "properties": {
@@ -3698,6 +3715,140 @@
         },
         "security": [],
         "summary": "Confirm Password Reset",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/auth/switch-tenant": {
+      "post": {
+        "operationId": "switch_tenant_api_v1_auth_switch_tenant_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_SessionView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "Switch Tenant",
         "tags": [
           "identity"
         ]

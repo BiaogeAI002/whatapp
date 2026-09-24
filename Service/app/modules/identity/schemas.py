@@ -119,6 +119,14 @@ class PasswordResetConfirmRequest(StrictRequest):
     new_password: str = Field(min_length=1, max_length=128)
 
 
+class SwitchTenantRequest(StrictRequest):
+    """切租户（OPENAPI-31 SwitchTenantRequest）：additionalProperties=false 由
+    StrictRequest 承担；必须已属于目标租户——未加入/租户不存在统一 403
+    固定文案防枚举（计划裁决 3）。"""
+
+    tenant_code: str = Field(min_length=1, max_length=32)
+
+
 class PasswordResetAccepted(BaseModel):
     """202 固定体（OPENAPI-31 PasswordResetAccepted）：received 恒 true——
     命中与未命中对调用方完全同形，不携带任何存在性/通知信息。"""

@@ -1,4 +1,5 @@
-"""Tenant session issuance, current-session reads, restriction, and logout."""
+"""Tenant session issuance, current-session reads, restriction, logout, and tenant
+switching (single active context: revoke old + issue new in one transaction)."""
 
 import uuid
 from datetime import timedelta
@@ -8,6 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import db
+from app.core.errors import AUTH_REQUIRED, FORBIDDEN
 from app.modules.identity import security as sec
 from app.modules.identity.models import AuthSession, Membership, Tenant, User
 from app.modules.identity.repository import permissions
@@ -167,3 +169,64 @@ def logout(token: str) -> None:
         session.commit()
         if rowcount(result) != 1:
             raise ServiceError(sec.SESSION_REVOKED, "会话已失效", status_code=401)
+
+
+# 防枚举固定文案（P5 计划裁决 3）：租户不存在、未加入、成员非 active 三分支
+# 统一 403 同码同文——调用方无法据响应推断某租户编码是否存在
+_SWITCH_FORBIDDEN_MSG = "无权切换到该租户"
+
+
+def switch_tenant(current_session_id: str, tenant_code: str) -> dict[str, Any]:
+    """切租户上下文（API01 /auth/switch-tenant，计划裁决 3）：目标租户资格校验
+    通过后，同一事务撤销当前会话并签发目标租户新会话——换上下文不是并行，
+    单一活动租户上下文；DEC11 冻结前为候选口径。"""
+    with db.session() as session:
+        current = session.execute(
+            select(AuthSession).where(AuthSession.id == current_session_id)
+        ).scalar_one_or_none()
+        if current is None:
+            raise ServiceError(AUTH_REQUIRED, "会话无效或已过期", status_code=401)
+        tenant = session.execute(
+            select(Tenant).where(Tenant.code == tenant_code)
+        ).scalar_one_or_none()
+        member = None
+        if tenant is not None:
+            member = session.execute(
+                select(Membership).where(
+                    Membership.tenant_id == tenant.id,
+                    Membership.user_id == current.user_id,
+                )
+            ).scalar_one_or_none()
+        # 资格第一关：必须已属于目标租户且成员 active——租户不存在/未加入/
+        # invited·disabled·removed 全走同一 403（防枚举不区分失败原因）
+        if tenant is None or member is None or member.status != "active":
+            raise ServiceError(FORBIDDEN, _SWITCH_FORBIDDEN_MSG, status_code=403)
+        user = session.execute(select(User).where(User.id == current.user_id)).scalar_one()
+        if user.disabled:
+            raise ServiceError(AUTH_REQUIRED, "会话无效或已过期", status_code=401)
+        # 资格第二关：archived 恒不可切；suspended/expired 非管理员同样拒
+        # （effective_session_mode 返 None，与登录 TENANT_DISABLED 同口径——
+        # restricted 通道只留给持管理码的合法管理员，P1 口径）；通过者由
+        # issue_session 按租户状态落 access_mode（管理员 suspended/expired → restricted）
+        mode = effective_session_mode(
+            tenant.status,
+            permissions(session, tenant.id, member.id),
+            current.access_mode,
+        )
+        if mode is None:
+            raise ServiceError(sec.TENANT_DISABLED, "租户不可用", status_code=403)
+        # 换上下文（裁决 3）：先签目标租户新会话，再单行 CAS 撤销当前会话——
+        # 两写同一事务提交；CAS 落空（并发撤销/重放）即回滚不发半套上下文
+        issued = issue_session(session, user, tenant, member, commit=False)
+        revoked = session.execute(
+            text(
+                "UPDATE auth_sessions SET status='revoked',updated_at=:now "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-','')) AND status='active'"
+            ),
+            {"tenant": current.tenant_id, "id": current_session_id, "now": now()},
+        )
+        if rowcount(revoked) != 1:
+            raise ServiceError(sec.SESSION_REVOKED, "会话已失效", status_code=401)
+        session.commit()
+        return issued

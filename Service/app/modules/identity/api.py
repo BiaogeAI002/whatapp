@@ -34,6 +34,7 @@ from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
 from app.modules.identity.services import password_reset as reset_svc
 from app.modules.identity.services import roles as role_svc
+from app.modules.identity.services import sessions as session_svc
 from app.modules.identity.services import support_access
 from app.modules.identity.services.common import iso
 
@@ -284,6 +285,26 @@ def logout(request: Request, response: Response):
     check_csrf(request, session_id)
     service.logout(request.cookies.get(SESSION_COOKIE) or "")
     _clear_cookie(response)
+
+
+@router.post(
+    "/switch-tenant",
+    responses={
+        200: {"model": SingleEnvelope[sch.SessionView]},
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    },
+    dependencies=[Depends(M_SESSION)],
+)
+def switch_tenant(body: sch.SwitchTenantRequest, request: Request, response: Response):
+    # 换上下文不是并行（裁决 3）：M 会话 + Origin/CSRF 双守卫后，服务层同事务
+    # 撤旧发新；Set-Cookie 覆写同名旧 Cookie，新会话 CSRF 随 /auth/csrf 重取
+    #（csrf 派生自 session_id，换上下文即换绑定）
+    _, session_id = _actor(request)
+    check_csrf(request, session_id)
+    response.headers["Cache-Control"] = "no-store"
+    return _deliver_session(
+        response, request, session_svc.switch_tenant(session_id, body.tenant_code)
+    )
 
 
 @router.post(
