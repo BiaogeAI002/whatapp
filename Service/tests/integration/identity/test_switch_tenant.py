@@ -15,9 +15,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from support_fixtures import m_login as _m_login
 
+from app import db
 from app.modules.identity import security as sec
 from app.modules.identity.services import sessions as session_svc
 from app.modules.identity.services.common import ServiceError
@@ -353,53 +354,107 @@ def test_switch_tenant_issues_target_session_and_revokes_previous(
     assert me_old.json()["error"]["code"] == "AUTH_REQUIRED"
 
 
-# ---- 防枚举：未加入 / 租户不存在统一 403 同形（裁决 3） ----
+# ---- 防枚举：五分支（租户不存在/未加入/invited/disabled/removed）统一 403 同形 ----
 
 
-def test_switch_tenant_unknown_tenant_and_non_member_share_identical_403(
+def test_switch_tenant_all_five_ineligible_branches_share_identical_403(
     client, db_engine, make_tenant, make_user
 ):
     source, user, _ = _seed_source(db_engine, make_tenant, make_user)
-    unrelated = make_tenant()  # 存在但该 user 未加入
+    plain_target = make_tenant()  # 存在但该 user 未加入
+    status_targets = {
+        member_status: make_tenant()
+        for member_status in ("invited", "disabled", "removed")
+    }
+    for member_status, tenant in status_targets.items():
+        _add_target_membership(db_engine, tenant, user, status=member_status)
     _login(client, source)
     csrf = _csrf(client)
 
-    non_member = _switch(client, unrelated["code"], csrf)
-    unknown = _switch(client, _UNKNOWN_TENANT, csrf)
-    for response, reason in ((non_member, "未加入"), (unknown, "租户不存在")):
+    branches = [
+        ("租户不存在", _UNKNOWN_TENANT),
+        ("未加入", plain_target["code"]),
+        ("invited", status_targets["invited"]["code"]),
+        ("disabled", status_targets["disabled"]["code"]),
+        ("removed", status_targets["removed"]["code"]),
+    ]
+    # 五分支两两同形（评审 LOW-1）：全部纳入 canonical 比较——剥 trace_id 后
+    # 规范化 JSON 逐字节相等，任一分支文案/码漂移即红灯
+    baseline: bytes | None = None
+    for reason, tenant_code in branches:
+        response = _switch(client, tenant_code, csrf)
         assert response.status_code == 403, (reason, response.text)
         error = response.json()["error"]
         assert error["code"] == "FORBIDDEN", reason
         assert error["message"] == _UNIFIED_MSG, reason
-    # 字节级同形：剥离 trace_id 后两响应逐字节相等（不可区分）
-    assert _canonical_body(non_member) == _canonical_body(unknown)
+        canonical = _canonical_body(response)
+        if baseline is None:
+            baseline = canonical
+        else:
+            assert canonical == baseline, reason
 
-    # 拒绝零切换写入，原会话仍可用
+    # 五连拒零切换写入，原会话仍可用
     _assert_single_untouched_session(db_engine, user, client.cookies.get("wa_session"))
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200, me.text
     assert me.json()["data"]["tenant_code"] == source["code"]
 
 
-# ---- 资格：成员非 active（invited/disabled/removed）→ 403 ----
+# ---- 查询等量（评审 MEDIUM-2）：租户不存在 vs 未加入语句数对齐 ----
 
 
-@pytest.mark.parametrize("member_status", ["invited", "disabled", "removed"])
-def test_switch_tenant_rejects_non_active_membership(
-    client, db_engine, make_tenant, make_user, member_status
+@pytest.fixture()
+def query_counter(db_engine, migrated, clean_tables):
+    # switch_tenant 经 db.session() 的模块级引擎执行 SQL（与 db_engine 夹具不同实例），
+    # 计数器必须挂在服务真正发查询的那个引擎上——test_throttle_timing 同款先例
+    counter = {"n": 0, "statements": []}
+
+    def _incr(_conn, _cursor, statement, *_a, **_k):
+        counter["n"] += 1
+        # 留底语句文本：断言失败时消息直接给出两路径各自 SQL 序列，多的一条一眼定位
+        counter["statements"].append(statement)
+
+    probe = db.session()
+    try:
+        service_engine = probe.get_bind()
+    finally:
+        probe.close()
+    event.listen(service_engine, "before_cursor_execute", _incr)
+    yield counter
+    event.remove(service_engine, "before_cursor_execute", _incr)
+
+
+def test_switch_tenant_equalizes_statement_counts_for_unknown_and_non_member(
+    client, query_counter, db_engine, make_tenant, make_user
 ):
-    _source, user, _ = _seed_source(db_engine, make_tenant, make_user)
-    target = make_tenant()
-    _add_target_membership(db_engine, target, user, status=member_status)
-    _login(client, _source)
+    source, _user, _ = _seed_source(db_engine, make_tenant, make_user)
+    plain_target = make_tenant()
+    _login(client, source)
     csrf = _csrf(client)
 
-    response = _switch(client, target["code"], csrf)
-    assert response.status_code == 403, response.text
-    error = response.json()["error"]
-    assert error["code"] == "FORBIDDEN"
-    assert error["message"] == _UNIFIED_MSG
-    _assert_single_untouched_session(db_engine, user, client.cookies.get("wa_session"))
+    # 路径 A：租户存在、未加入（tenant + membership 两查）
+    query_counter["n"] = 0
+    query_counter["statements"].clear()
+    non_member = _switch(client, plain_target["code"], csrf)
+    assert non_member.status_code == 403, non_member.text
+    count_non_member = query_counter["n"]
+    member_statements = list(query_counter["statements"])
+
+    # 路径 B：租户不存在（补哨兵空查询后与 A 语句数对齐）
+    query_counter["n"] = 0
+    query_counter["statements"].clear()
+    unknown = _switch(client, _UNKNOWN_TENANT, csrf)
+    assert unknown.status_code == 403, unknown.text
+    count_unknown = query_counter["n"]
+    unknown_statements = list(query_counter["statements"])
+
+    # 两失败路径 SQL 次数必须相等（响应体已同形；这里抹平查询数差异消时序 oracle）
+    assert count_non_member == count_unknown, (
+        count_non_member,
+        count_unknown,
+        member_statements,
+        unknown_statements,
+    )
 
 
 # ---- 资格：目标租户 archived → 403 TENANT_DISABLED ----

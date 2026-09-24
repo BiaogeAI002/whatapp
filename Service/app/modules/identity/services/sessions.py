@@ -14,7 +14,7 @@ from app.modules.identity import security as sec
 from app.modules.identity.models import AuthSession, Membership, Tenant, User
 from app.modules.identity.repository import permissions
 from app.modules.identity.repository import session_view as build_session_view
-from app.modules.identity.services.common import ServiceError, now, rowcount
+from app.modules.identity.services.common import _ZERO_ID, ServiceError, now, rowcount
 
 
 def effective_session_mode(
@@ -189,8 +189,15 @@ def switch_tenant(current_session_id: str, tenant_code: str) -> dict[str, Any]:
         tenant = session.execute(
             select(Tenant).where(Tenant.code == tenant_code)
         ).scalar_one_or_none()
-        member = None
-        if tenant is not None:
+        if tenant is None:
+            # 等量空查询（同 login 的 _ZERO_ID 哨兵先例）：租户不存在路径补一条
+            # 永空 membership 查询，与"租户存在→查成员"路径语句数对齐，抹平两
+            # 失败分支的低强度时序 oracle（宏观时序项仍归 Task 4 记账 4）
+            session.execute(
+                select(Membership).where(Membership.tenant_id == _ZERO_ID)
+            ).scalar_one_or_none()
+            member = None
+        else:
             member = session.execute(
                 select(Membership).where(
                     Membership.tenant_id == tenant.id,

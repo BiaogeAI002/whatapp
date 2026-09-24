@@ -16,6 +16,7 @@ from app.modules.identity.models import AuthChallenge, Membership, Tenant, User
 from app.modules.identity.repository import permissions
 from app.modules.identity.services import throttle
 from app.modules.identity.services.common import (
+    _ZERO_ID,
     LoginResult,
     ServiceError,
     keyring,
@@ -25,8 +26,6 @@ from app.modules.identity.services.common import (
 from app.modules.identity.services.sessions import issue_session
 
 DUMMY_PASSWORD_HASH = sec.hash_password("not-a-real-user-password")
-# 等量空查询的哨兵主键：永不存在的 UUID，只用于抹平失败路径的语句数差异
-_ZERO_ID = "00000000-0000-4000-8000-000000000000"
 
 
 def create_challenge(

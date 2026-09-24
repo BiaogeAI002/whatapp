@@ -8,6 +8,10 @@ from app.core.errors import AppError
 from app.modules.identity import security as sec
 from app.modules.identity.mfa_secrets import SecretKeyError, SecretKeyring
 
+# 等量空查询的哨兵主键：永不存在的 UUID，只用于抹平失败路径的语句数差异
+# （login 的租户缺失链与 switch_tenant 的租户缺失链共用同一值，防枚举时序等量）
+_ZERO_ID = "00000000-0000-4000-8000-000000000000"
+
 
 class ServiceError(AppError):
     """Domain errors translated by the shared error envelope handler."""
