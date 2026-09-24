@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import inspect, text
@@ -42,9 +43,18 @@ def test_support_tables_shapes(db_engine, migrated):
         "revoked_at",
     }
     sess_cols = {c["name"]: c for c in inspector.get_columns("support_sessions")}
-    assert {"grant_id", "platform_session_id", "token_hash", "status", "expires_at"} <= set(
-        sess_cols
-    )
+    assert set(sess_cols) == {
+        "id",
+        "tenant_id",
+        "created_at",
+        "updated_at",
+        "version",
+        "grant_id",
+        "platform_session_id",
+        "token_hash",
+        "status",
+        "expires_at",
+    }
     # 文本宽度锁死：装不下业务满额值的列宽等同于列缺失（reason 500、decision 10、token 64）
     assert req_cols["reason"]["type"].length == 500
     assert req_cols["decision"]["type"].length == 10
@@ -251,3 +261,92 @@ def test_support_approver_composite_fk_enforced(
             decision="rejected",
             decided_by=other_member["id"],
         )
+
+
+def test_support_requests_grant_fk_rejects_dangling_and_cross_tenant(
+    make_tenant, make_support_request, make_support_grant
+):
+    # O10 复合 FK 核心语义：grant_id 只能指向本租户真实 grant——
+    # 幽灵 grant_id 与跨租户 grant 都被库层 1452 拒绝，同租户真实引用可插
+    tenant = make_tenant()
+    with pytest.raises(IntegrityError, match="1452"):
+        make_support_request(tenant_id=tenant["id"], grant_id=str(uuid.uuid4()))
+
+    other_tenant = make_tenant()
+    grant_other = make_support_grant(tenant_id=other_tenant["id"])
+    with pytest.raises(IntegrityError, match="1452"):
+        make_support_request(tenant_id=tenant["id"], grant_id=grant_other["id"])
+
+    # 正例对照：同租户 grant 引用合法落库——保证上面的拒绝不是"FK 缺失"的假绿
+    grant_same = make_support_grant(tenant_id=tenant["id"])
+    linked = make_support_request(tenant_id=tenant["id"], grant_id=grant_same["id"])
+    assert linked["grant_id"] == grant_same["id"]
+
+
+def test_support_tenant_and_session_fks_reject_ghost_references(
+    make_tenant,
+    make_membership,
+    make_platform_membership,
+    make_support_request,
+    make_support_grant,
+    db_engine,
+):
+    # fk_*_tenant：三表行必须挂靠真实租户——幽灵租户引用都被库层 1452 拒绝。
+    # requests 的 decided_by/grant_id 均 NULL，此例单独锁死租户外键；
+    # grants 幽灵租户下租户 FK 与 approved_by 复合 FK 同时拒绝（结构存在性由形状断言锁死）
+    ghost_tenant = str(uuid.uuid4())
+    tenant = make_tenant()
+    approver = make_membership(tenant_id=tenant["id"])
+    with pytest.raises(IntegrityError, match="1452"):
+        make_support_request(tenant_id=ghost_tenant)
+    with pytest.raises(IntegrityError, match="1452"):
+        make_support_grant(tenant_id=ghost_tenant, approved_by=approver["id"])
+
+    # sessions 侧幽灵引用：grant 复合 FK 与 platform 单列 FK 各自独立拒绝（1452）
+    member = make_platform_membership()
+    grant = make_support_grant(tenant_id=tenant["id"])
+    now = datetime.now(UTC).replace(tzinfo=None)
+    platform_session_id = str(uuid.uuid4())
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO platform_sessions (id, created_at, updated_at, version,"
+                " platform_membership_id, token_hash, status, expires_at, last_seen_at,"
+                " authz_version)"
+                " VALUES (UNHEX(REPLACE(:id,'-','')), :now, :now, 1,"
+                " UNHEX(REPLACE(:m,'-','')), :token, 'active', :now, :now, 1)"
+            ),
+            {
+                "id": platform_session_id,
+                "m": member["id"],
+                "token": uuid.uuid4().hex,
+                "now": now,
+            },
+        )
+
+    def _insert_session(tenant_id, grant_id, ref_session_id, token):
+        with db_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO support_sessions (tenant_id, id, created_at, updated_at,"
+                    " version, grant_id, platform_session_id, token_hash, status, expires_at)"
+                    " VALUES (UNHEX(REPLACE(:t,'-','')), UNHEX(REPLACE(:i,'-','')), :now, :now, 1,"
+                    " UNHEX(REPLACE(:g,'-','')), UNHEX(REPLACE(:p,'-','')), :token,"
+                    " 'active', :now)"
+                ),
+                {
+                    "t": tenant_id,
+                    "i": str(uuid.uuid4()),
+                    "g": grant_id,
+                    "p": ref_session_id,
+                    "token": token,
+                    "now": now,
+                },
+            )
+
+    with pytest.raises(IntegrityError, match="1452"):
+        _insert_session(ghost_tenant, grant["id"], platform_session_id, uuid.uuid4().hex)
+    with pytest.raises(IntegrityError, match="1452"):
+        _insert_session(tenant["id"], str(uuid.uuid4()), platform_session_id, uuid.uuid4().hex)
+    with pytest.raises(IntegrityError, match="1452"):
+        _insert_session(tenant["id"], grant["id"], str(uuid.uuid4()), uuid.uuid4().hex)
