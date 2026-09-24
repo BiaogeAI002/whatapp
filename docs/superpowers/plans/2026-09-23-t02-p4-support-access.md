@@ -94,7 +94,9 @@ class SupportAccessRequest(Base, TenantIDMixin, IDMixin):
     __table_args__ = (
         CheckConstraint("decision in ('pending','approved','rejected')",
                         name="chk_support_access_requests_decision"),
-        ForeignKeyConstraint(["grant_id"], ["support_access_grants.id"],
+        # O10 可空 FK 必须复合：grants PK=(tenant_id,id)，单列 FK 在 MySQL 无唯一键支撑建不起来
+        # （L125 原文即"grant_id（复合 FK）"；任一列 NULL 放行，多 NULL 语义不变）
+        ForeignKeyConstraint(["tenant_id", "grant_id"], ["tenant_id", "id"],
                             name="fk_support_access_requests_grant"),
         Index("ix_support_requests_tenant_decision", "tenant_id", "decision"),
     )
