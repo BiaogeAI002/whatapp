@@ -206,12 +206,15 @@ def switch_tenant(current_session_id: str, tenant_code: str) -> dict[str, Any]:
             raise ServiceError(AUTH_REQUIRED, "会话无效或已过期", status_code=401)
         # 资格第二关：archived 恒不可切；suspended/expired 非管理员同样拒
         # （effective_session_mode 返 None，与登录 TENANT_DISABLED 同口径——
-        # restricted 通道只留给持管理码的合法管理员，P1 口径）；通过者由
-        # issue_session 按租户状态落 access_mode（管理员 suspended/expired → restricted）
+        # restricted 通道只留给目标租户内持管理码的成员）。
+        # 评估按新会话口径传 current_mode="normal"：sticky（restricted 不自动升级）
+        # 只属同一会话读侧语义，把源会话 access_mode 跨上下文传入会让源租户受限
+        # 状态绕过目标租户的非管理员闸（评审 HIGH-1）；通过者由 issue_session
+        # 按目标租户状态落 access_mode（suspended/expired → restricted）
         mode = effective_session_mode(
             tenant.status,
             permissions(session, tenant.id, member.id),
-            current.access_mode,
+            "normal",
         )
         if mode is None:
             raise ServiceError(sec.TENANT_DISABLED, "租户不可用", status_code=403)

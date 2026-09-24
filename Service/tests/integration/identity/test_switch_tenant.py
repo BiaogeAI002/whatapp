@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
+from support_fixtures import m_login as _m_login
 
 from app.modules.identity import security as sec
 from app.modules.identity.services import sessions as session_svc
@@ -428,19 +429,33 @@ def test_switch_tenant_archived_target_returns_tenant_disabled(
 def test_switch_tenant_suspended_or_expired_target_issues_restricted(
     client, db_engine, make_tenant, make_user, target_status
 ):
-    _source, user, _ = _seed_source(db_engine, make_tenant, make_user)
+    source, user, source_member = _seed_source(db_engine, make_tenant, make_user)
+    # 裁剪前对照（评审 MEDIUM-1）：源成员授予 tenant.read+members.read（非管理码，
+    # 免 MFA 直登），normal 会话必须两菜单全可见——否则"裁剪后只剩一个"证明不了裁剪
+    _grant_codes(
+        db_engine, source["id"], source_member, ("tenant.read", "members.read"),
+        user["created_at"],
+    )
     target = make_tenant(status=target_status)
-    # 管理员码（members.update ∈ ADMIN_PERMISSIONS）+ 允许清单两码
+    # 目标授予含 members.read 的管理码全集（members.update ∈ ADMIN_PERMISSIONS）：
+    # 未裁剪时两菜单都该可见，restricted 交集裁剪后才只剩 menu.dashboard
     target_member = _add_target_membership(
-        db_engine, target, user, codes=_ADMIN_CUTOFF_CODES
+        db_engine, target, user, codes=_ADMIN_CUTOFF_CODES + ("members.read",)
     )
     _seed_menus(
         db_engine,
         [("menu.dashboard", "tenant.read"), ("menu.members", "members.read")],
     )
-    old_token = _login(client, _source)
-    csrf = _csrf(client)
+    old_token = _login(client, source)
 
+    # 对照：裁剪前（normal 会话、持两菜单所需权限）菜单集与权限集
+    me_before = client.get("/api/v1/auth/me")
+    assert me_before.status_code == 200, me_before.text
+    uncropped_menus = {row["code"] for row in me_before.json()["data"]["menus"]}
+    assert uncropped_menus == {"menu.dashboard", "menu.members"}
+    assert {"tenant.read", "members.read"} <= set(me_before.json()["data"]["permissions"])
+
+    csrf = _csrf(client)
     response = _switch(client, target["code"], csrf)
     assert response.status_code == 200, response.text
     data = response.json()["data"]
@@ -448,8 +463,10 @@ def test_switch_tenant_suspended_or_expired_target_issues_restricted(
     assert data["access_mode"] == "restricted"
     # 权限裁剪同 P1：交集只剩 RESTRICTED_ALLOWED_PERMISSIONS 命中项
     assert set(data["permissions"]) == {"tenant.read", "domains.read"}
-    # 菜单同口径过滤：members.read 已被裁剪 → 对应菜单不可见
-    assert {row["code"] for row in data["menus"]} == {"menu.dashboard"}
+    # 菜单同口径过滤：裁剪后可见集 = 裁剪前 − {menu.members}（members.read 已被裁）
+    visible_menus = {row["code"] for row in data["menus"]}
+    assert visible_menus == {"menu.dashboard"}
+    assert uncropped_menus - visible_menus == {"menu.members"}
 
     new_token = client.cookies.get("wa_session")
     assert new_token and new_token != old_token
@@ -465,6 +482,63 @@ def test_switch_tenant_suspended_or_expired_target_issues_restricted(
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200, me.text
     assert me.json()["data"]["access_mode"] == "restricted"
+
+
+# ---- 评审 HIGH-1 回归：sticky 只属同会话读侧，签发评估按新会话口径 ----
+
+
+def test_switch_tenant_restricted_source_cannot_bypass_target_admin_gate(
+    client, db_engine, make_tenant, make_user, mfa_keyring
+):
+    """受限源会话（源租户 suspended 管理员）切目标租户 suspended 且本人非管理员：
+    必须 403——sticky 跨上下文传入会让源受限状态绕过目标闸（评审 HIGH-1）；
+    对照：目标内授予管理码 → 200 restricted。"""
+    source_tenant = make_tenant(status="suspended")
+    source, source_csrf, _source_member, user = _m_login(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        codes=_ADMIN_CUTOFF_CODES,
+        tenant=source_tenant,
+    )
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200, me.text
+    assert me.json()["data"]["access_mode"] == "restricted"
+
+    target = make_tenant(status="suspended")
+    target_member = _add_target_membership(db_engine, target, user)  # 目标内非管理员
+
+    bypass = _switch(client, target["code"], source_csrf)
+    assert bypass.status_code == 403, bypass.text
+    assert bypass.json()["error"]["code"] == "TENANT_DISABLED"
+    assert bypass.json()["error"]["message"] == _TENANT_DISABLED_MSG
+    # 拒绝零写入：仍是源 restricted 会话一条，未签发目标会话
+    _assert_single_untouched_session(db_engine, user, client.cookies.get("wa_session"))
+    me_still = client.get("/api/v1/auth/me")
+    assert me_still.status_code == 200, me_still.text
+    assert me_still.json()["data"]["tenant_code"] == source["code"]
+    assert me_still.json()["data"]["access_mode"] == "restricted"
+
+    # 对照：同一受限源会话，目标内授予管理码 → 200 且 restricted（合法降级通道）
+    _grant_codes(
+        db_engine, target["id"], target_member, _ADMIN_CUTOFF_CODES, user["created_at"]
+    )
+    allowed = _switch(client, target["code"], source_csrf)
+    assert allowed.status_code == 200, allowed.text
+    data = allowed.json()["data"]
+    assert data["tenant_code"] == target["code"]
+    assert data["access_mode"] == "restricted"
+    assert set(data["permissions"]) == {"tenant.read", "domains.read"}
+    rows = _session_rows(db_engine, user["id"])
+    assert len(rows) == 2, rows
+    assert sorted(row["status"] for row in rows) == ["active", "revoked"]
+    new_row = _row_by_token(db_engine, client.cookies.get("wa_session"))
+    assert new_row is not None
+    assert new_row["tenant_id"] == target["id"]
+    assert new_row["membership_id"] == target_member
+    assert new_row["access_mode"] == "restricted"
 
 
 # ---- 资格：suspended 非管理员 → effective_session_mode 返 None → TENANT_DISABLED ----
