@@ -259,6 +259,9 @@ def test_issue_happy_path_csrf_and_revoke_chain(
     assert data["tenant_code"] == tenant["code"]
     assert data["allowed_actions"] == ["members.read"]
     assert data["resource_scope"] == {"connection_ids": ["c1"]}
+    assert created.headers["Location"].endswith(
+        f"/support-sessions/{data['support_session_id']}"
+    )
     s_token = client.cookies.get(_S_COOKIE)
     assert s_token  # 独立 wa_support_session Cookie 随 201 下发（S audience）
 

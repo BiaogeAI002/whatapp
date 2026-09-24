@@ -314,6 +314,11 @@ def post_support_session(
             platform_session_id=session_id,
         )
     set_support_cookie(response, request, str(issued["token"]))
+    # §1 创建 201+Location：指向新会话标识（读取面无单资源 GET，退出经 DELETE 同路径，
+    # 与 Task 2 批准面 Location 指向仅含 DELETE 的 grant 同口径）
+    response.headers["Location"] = (
+        f"/api/v1/support-sessions/{issued['view']['support_session_id']}"
+    )
     response.headers["Cache-Control"] = "no-store"
     return _envelope(issued["view"])
 
