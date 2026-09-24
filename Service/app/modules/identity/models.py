@@ -559,6 +559,17 @@ class SupportAccessGrant(Base, TenantIDMixin, IDMixin):
             ["platform_memberships.id"],
             name="fk_support_access_grants_support_user",
         ),
+        # 批准人是本租户 M 成员：复合 (tenant_id, approved_by) 指向 memberships 复合主键，
+        # 防跨租户代批引用（DMS 列注 approved_by FK）
+        ForeignKeyConstraint(
+            ["tenant_id", "approved_by"],
+            ["memberships.tenant_id", "memberships.id"],
+            name="fk_support_access_grants_approved_by",
+        ),
+        # 租户业务表挂靠租户主体：与既有 T 表同惯例
+        ForeignKeyConstraint(
+            ["tenant_id"], ["tenants.id"], name="fk_support_access_grants_tenant"
+        ),
     )
 
 
@@ -594,6 +605,17 @@ class SupportAccessRequest(Base, TenantIDMixin, IDMixin):
             ["platform_memberships.id"],
             name="fk_support_access_requests_support_user",
         ),
+        # 决定人是本租户 M 成员：可空复合 FK——未决时 decided_by NULL（多 NULL 合法），
+        # 已决时必须指向同租户成员（DMS 列注 decided_by FK?）
+        ForeignKeyConstraint(
+            ["tenant_id", "decided_by"],
+            ["memberships.tenant_id", "memberships.id"],
+            name="fk_support_access_requests_decided_by",
+        ),
+        # 租户业务表挂靠租户主体：与既有 T 表同惯例
+        ForeignKeyConstraint(
+            ["tenant_id"], ["tenants.id"], name="fk_support_access_requests_tenant"
+        ),
         Index("ix_support_requests_tenant_decision", "tenant_id", "decision"),
     )
 
@@ -624,5 +646,9 @@ class SupportSession(Base, TenantIDMixin, IDMixin):
             ["tenant_id", "grant_id"],
             ["support_access_grants.tenant_id", "support_access_grants.id"],
             name="fk_support_sessions_grant",
+        ),
+        # 租户业务表挂靠租户主体：与既有 T 表同惯例
+        ForeignKeyConstraint(
+            ["tenant_id"], ["tenants.id"], name="fk_support_sessions_tenant"
         ),
     )

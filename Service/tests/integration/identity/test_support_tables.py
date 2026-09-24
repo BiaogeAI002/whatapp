@@ -80,6 +80,22 @@ def test_support_tables_shapes(db_engine, migrated):
         "grant_id",
     ]
     assert sess_fks["fk_support_sessions_platform"]["referred_table"] == "platform_sessions"
+    # 三表挂靠租户主体：与既有 T 表同惯例的单列租户外键
+    assert req_fks["fk_support_access_requests_tenant"]["constrained_columns"] == ["tenant_id"]
+    assert req_fks["fk_support_access_requests_tenant"]["referred_table"] == "tenants"
+    assert grant_fks["fk_support_access_grants_tenant"]["constrained_columns"] == ["tenant_id"]
+    assert grant_fks["fk_support_access_grants_tenant"]["referred_table"] == "tenants"
+    assert sess_fks["fk_support_sessions_tenant"]["constrained_columns"] == ["tenant_id"]
+    assert sess_fks["fk_support_sessions_tenant"]["referred_table"] == "tenants"
+    # 批准人/决定人是本租户 M 成员：复合 (tenant_id, x) 指向 memberships 复合主键
+    approved_fk = grant_fks["fk_support_access_grants_approved_by"]
+    assert approved_fk["constrained_columns"] == ["tenant_id", "approved_by"]
+    assert approved_fk["referred_columns"] == ["tenant_id", "id"]
+    assert approved_fk["referred_table"] == "memberships"
+    decided_fk = req_fks["fk_support_access_requests_decided_by"]
+    assert decided_fk["constrained_columns"] == ["tenant_id", "decided_by"]
+    assert decided_fk["referred_columns"] == ["tenant_id", "id"]
+    assert decided_fk["referred_table"] == "memberships"
     sess_uqs = {c["name"] for c in inspector.get_unique_constraints("support_sessions")}
     assert "uq_support_sessions_token" in sess_uqs
     req_checks = {
@@ -202,3 +218,36 @@ def test_support_request_enforces_decision_check_and_user_fk(make_support_reques
     # support_user_id 是真外键：悬空平台成员引用必须被库层拒绝（MySQL 1452）
     with pytest.raises(IntegrityError, match="1452"):
         make_support_request(support_user_id=str(uuid.uuid4()))
+
+
+def test_support_approver_composite_fk_enforced(
+    make_tenant, make_membership, make_support_request, make_support_grant
+):
+    # 批准人/决定人复合外键：合法同租户引用可插，幽灵 id 与跨租户成员都被库层 1452 拒绝
+    tenant = make_tenant()
+    approver = make_membership(tenant_id=tenant["id"])
+    ghost = str(uuid.uuid4())
+
+    with pytest.raises(IntegrityError, match="1452"):
+        make_support_grant(tenant_id=tenant["id"], approved_by=ghost)
+    other_member = make_membership()  # 未给 tenant_id：自建另一租户的成员
+    with pytest.raises(IntegrityError, match="1452"):
+        make_support_grant(tenant_id=tenant["id"], approved_by=other_member["id"])
+    grant = make_support_grant(tenant_id=tenant["id"], approved_by=approver["id"])
+    assert grant["approved_by"] == approver["id"]
+
+    # decided_by 可空：NULL 天然合法（主冒烟用例已覆盖），非空时必须指向同租户成员
+    request = make_support_request(
+        tenant_id=tenant["id"], decision="approved", decided_by=approver["id"]
+    )
+    assert request["decided_by"] == approver["id"]
+    with pytest.raises(IntegrityError, match="1452"):
+        make_support_request(
+            tenant_id=tenant["id"], decision="rejected", decided_by=ghost
+        )
+    with pytest.raises(IntegrityError, match="1452"):
+        make_support_request(
+            tenant_id=tenant["id"],
+            decision="rejected",
+            decided_by=other_member["id"],
+        )

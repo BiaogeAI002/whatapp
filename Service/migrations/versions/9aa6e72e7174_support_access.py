@@ -33,6 +33,8 @@ def upgrade() -> None:
     sa.Column('updated_at', mysql.DATETIME(fsp=6), nullable=False),
     sa.Column('version', mysql.INTEGER(unsigned=True), nullable=False),
     sa.ForeignKeyConstraint(['support_user_id'], ['platform_memberships.id'], name='fk_support_access_grants_support_user'),
+    sa.ForeignKeyConstraint(['tenant_id', 'approved_by'], ['memberships.tenant_id', 'memberships.id'], name='fk_support_access_grants_approved_by'),
+    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], name='fk_support_access_grants_tenant'),
     sa.PrimaryKeyConstraint('tenant_id', 'id')
     )
     op.create_index('ix_support_grants_user_expires', 'support_access_grants', ['tenant_id', 'support_user_id', 'expires_at'], unique=False)
@@ -53,6 +55,8 @@ def upgrade() -> None:
     sa.CheckConstraint("decision in ('pending','approved','rejected')", name='chk_support_access_requests_decision'),
     sa.ForeignKeyConstraint(['support_user_id'], ['platform_memberships.id'], name='fk_support_access_requests_support_user'),
     sa.ForeignKeyConstraint(['tenant_id', 'grant_id'], ['support_access_grants.tenant_id', 'support_access_grants.id'], name='fk_support_access_requests_grant'),
+    sa.ForeignKeyConstraint(['tenant_id', 'decided_by'], ['memberships.tenant_id', 'memberships.id'], name='fk_support_access_requests_decided_by'),
+    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], name='fk_support_access_requests_tenant'),
     sa.PrimaryKeyConstraint('tenant_id', 'id')
     )
     op.create_index('ix_support_requests_tenant_decision', 'support_access_requests', ['tenant_id', 'decision'], unique=False)
@@ -70,6 +74,7 @@ def upgrade() -> None:
     sa.CheckConstraint("status in ('active','revoked','expired')", name='chk_support_sessions_status'),
     sa.ForeignKeyConstraint(['platform_session_id'], ['platform_sessions.id'], name='fk_support_sessions_platform'),
     sa.ForeignKeyConstraint(['tenant_id', 'grant_id'], ['support_access_grants.tenant_id', 'support_access_grants.id'], name='fk_support_sessions_grant'),
+    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], name='fk_support_sessions_tenant'),
     sa.PrimaryKeyConstraint('tenant_id', 'id'),
     sa.UniqueConstraint('token_hash', name='uq_support_sessions_token')
     )
