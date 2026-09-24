@@ -1,7 +1,8 @@
 """S 支持会话签发/读视图/退出（F03.03 API03、SM01.session）：三重绑定与独立 Cookie。
 
 服务层直调：签发瞬间三重绑定逐项拒绝（撤销/过期 grant 403、越租户 404、P 会话
-无效 401 的 None/revoked/expired 三形态）、TTL=2 小时且不得越过 grant.expires_at
+无效 401 的 None/revoked/expired 三形态）、签发主体同一性（他人借换 grant 403
+固定文案与撤销同口径、本人 201 正对照）、TTL=2 小时且不得越过 grant.expires_at
 （grant 快到期时精确相等断言）、读侧重验 grant/P 会话（任一失效惰性置 expired
 且视图 None）、重复退出 rowcount=0 回 401。
 路由层：happy path 签发→csrf→退出全链落库精确断言（token 只存 sha256、绑定
@@ -239,10 +240,13 @@ def test_issue_happy_path_csrf_and_revoke_chain(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    p_csrf, p_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
     tenant = make_tenant()
     grant = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         allowed_actions=["members.read"],
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(hours=8),
@@ -311,23 +315,17 @@ def test_issue_rejects_invalid_grant_states(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    p_csrf, p_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
     tenant = make_tenant()
     revoked = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(hours=8),
+        revoked_at=_now(),
     )
-    # 工厂 revoked_at 恒走 UNHEX(REPLACE()) 只支持 NULL（Task 1 遗留口径）：
-    # 撤销位改裸 SQL 置位，不动 conftest（本任务文件清单外）
-    with db_engine.begin() as conn:
-        conn.execute(
-            sql_text(
-                "UPDATE support_access_grants SET revoked_at=:now"
-                " WHERE tenant_id=UNHEX(REPLACE(:t,'-','')) AND id=UNHEX(REPLACE(:g,'-',''))"
-            ),
-            {"t": tenant["id"], "g": revoked["id"], "now": _now()},
-        )
     denied = _issue(client, tenant["id"], revoked["id"], p_csrf)
     assert denied.status_code == 403, denied.text
     assert denied.json()["error"]["code"] == "FORBIDDEN"
@@ -335,6 +333,7 @@ def test_issue_rejects_invalid_grant_states(
 
     expired = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() - timedelta(minutes=5),
     )
@@ -347,6 +346,7 @@ def test_issue_rejects_invalid_grant_states(
     foreign = make_tenant()
     foreign_grant = make_support_grant(
         tenant_id=foreign["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(hours=8),
     )
@@ -443,12 +443,15 @@ def test_issue_ttl_never_exceeds_grant_expiry(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    p_csrf, p_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
     tenant = make_tenant()
 
     # grant 快到期（30 分钟）：会话 expires_at 精确等于 grant.expires_at，不被 2h 抬高
     soon = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(minutes=30),
     )
@@ -463,6 +466,7 @@ def test_issue_ttl_never_exceeds_grant_expiry(
     # grant 充足（8 小时）：会话只活 2 小时候选 TTL，严格早于 grant 到期
     ample = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(hours=8),
     )
@@ -538,6 +542,46 @@ def test_issue_requires_gate_and_csrf(
     assert _session_count(tenant["id"]) == 0
 
 
+def test_issue_requires_grant_subject_identity(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_platform_membership,
+    make_support_grant,
+    mfa_keyring,
+):
+    # grant 按人批准（support_user_id 进审计链）：换会话的 P 必须就是被批准人本人，
+    # 他人借换会让问责对象漂移（与"自批按自然人"同类防线）
+    tenant = make_tenant()
+    a_csrf, a_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
+    grant = make_support_grant(
+        tenant_id=tenant["id"],
+        support_user_id=a_member_id,
+        resource_scope=_SCOPE_JSON,
+        expires_at=_now() + timedelta(hours=8),
+    )
+    # 正对照：本人换自己的 grant → 201
+    own = _issue(client, tenant["id"], grant["id"], a_csrf)
+    assert own.status_code == 201, own.text
+    assert _session_count(tenant["id"]) == 1
+
+    # B：另一平台成员持同码登录后借换 → 403，文案与撤销/过期 grant 完全同口径
+    #（不区分"非本人"与"已失效"，归属不可枚举），零新增签发
+    b_csrf, b_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
+    assert b_member_id != a_member_id
+    borrowed = _issue(client, tenant["id"], grant["id"], b_csrf)
+    assert borrowed.status_code == 403, borrowed.text
+    err = borrowed.json()["error"]
+    assert err["code"] == "FORBIDDEN"
+    assert err["message"] == "支持授权已失效"
+    assert _session_count(tenant["id"]) == 1
+
+
 # ---- 读侧：过期惰性置 expired → 后续读 401（路由层） ----
 
 
@@ -550,10 +594,13 @@ def test_support_view_lazy_expires_on_read(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    p_csrf, p_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
     tenant = make_tenant()
     grant = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(hours=8),
     )
@@ -593,13 +640,16 @@ def test_support_view_revalidates_grant_and_p_session(
     make_support_grant,
     mfa_keyring,
 ):
-    _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    _, p_member_id = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
     tenant = make_tenant()
     p_sid = _p_session_id(client)
     expires = _now() + timedelta(hours=8)
     grants = [
         make_support_grant(
-            tenant_id=tenant["id"], resource_scope=_SCOPE_JSON, expires_at=expires
+            tenant_id=tenant["id"],
+            support_user_id=p_member_id,
+            resource_scope=_SCOPE_JSON,
+            expires_at=expires,
         )
         for _ in range(3)
     ]
@@ -663,10 +713,13 @@ def test_revoke_only_own_session(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    p_csrf, p_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
     tenant = make_tenant()
     grant = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(hours=8),
     )
@@ -735,10 +788,13 @@ def test_revoke_requires_csrf_and_origin(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    p_csrf, p_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
     tenant = make_tenant()
     grant = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(hours=8),
     )
@@ -778,10 +834,13 @@ def test_cookie_audience_mutual_exclusion(
     make_support_grant,
     mfa_keyring,
 ):
-    p_csrf, _ = _p_login(client, db_engine, make_user, make_platform_membership, mfa_keyring)
+    p_csrf, p_member_id = _p_login(
+        client, db_engine, make_user, make_platform_membership, mfa_keyring
+    )
     tenant = make_tenant()
     grant = make_support_grant(
         tenant_id=tenant["id"],
+        support_user_id=p_member_id,
         resource_scope=_SCOPE_JSON,
         expires_at=_now() + timedelta(hours=8),
     )

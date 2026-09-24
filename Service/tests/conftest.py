@@ -415,7 +415,8 @@ def make_support_request(clean_tables, db_engine, make_tenant, make_platform_mem
 def make_support_grant(
     clean_tables, db_engine, make_tenant, make_platform_membership, make_membership
 ):
-    """合成支持授权工厂：tenant/support_user 缺省自建；approved_by 缺省给同租户 M 面成员。"""
+    """合成支持授权工厂：tenant/support_user 缺省自建；approved_by 缺省给同租户 M 面成员；
+    revoked_at 传 datetime 即置撤销位（列是 DATETIME，透传不经 UNHEX），缺省 None=未撤销。"""
 
     def _make(**overrides):
         row = {
@@ -458,8 +459,7 @@ def make_support_grant(
                     " VALUES (UNHEX(REPLACE(:tenant_id,'-','')), UNHEX(REPLACE(:id,'-','')),"
                     " :created_at, :updated_at, :version,"
                     " UNHEX(REPLACE(:support_user_id,'-','')), UNHEX(REPLACE(:approved_by,'-','')),"
-                    " :reason, :allowed_actions, :resource_scope, :expires_at,"
-                    " UNHEX(REPLACE(:revoked_at,'-','')))"
+                    " :reason, :allowed_actions, :resource_scope, :expires_at, :revoked_at)"
                 ),
                 params,
             )

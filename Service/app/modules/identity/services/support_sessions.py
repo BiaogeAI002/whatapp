@@ -1,8 +1,9 @@
 """S 支持会话签发/读视图/退出（F03.03 API03、SM01.session）：三重绑定逐请求重验。
 
 换会话是特权动作：签发瞬间把三重绑定全部重验——grant 必须在本租户且未撤销未过期
-（越租户 404、已失效 403）、发起方 P 会话此刻仍有效（401）、resource_scope 从 grant
-现读进视图（契约"每次请求重验 P 会话、grant 和资源范围"的签发腿）。S 会话 TTL=2 小时
+（越租户 404、已失效 403）、发起方 P 会话此刻仍有效（401）且必须就是 grant 的
+被批准人本人（他人借换 403、与撤销同码同文案：问责对象不得漂移）、resource_scope
+从 grant 现读进视图（契约"每次请求重验 P 会话、grant 和资源范围"的签发腿）。S 会话 TTL=2 小时
 且取 min(签发时刻+2h, grant.expires_at)：短时支持会话不得靠换发续命超出授权期（SM01；
 2 小时是 DEC11 冻结前候选值，非契约冻结事实）。读侧逐请求重验同一绑定：任一腿失效
 即把会话行惰性置 expired 并按无效处理（路由 401）——失效不等定时任务，读到才知道。
@@ -79,8 +80,9 @@ def issue_support_session(
     """P 换发 S 会话：签发瞬间三重绑定全重验，任一失效零写入。
 
     grant 按 (tenant_id, id) 收口查询——他租户 grant 统一 404 防枚举；撤销/过期 403；
-    发起方 P 会话此刻必须仍 active 未过期（登出/过期窗口在此关死）。TTL 取
-    min(当前+2h, grant.expires_at)，短会话不得续命超授权期。返回 {"token","view"}。
+    发起方 P 会话此刻必须仍 active 未过期（登出/过期窗口在此关死）；换会话的 P 必须
+    就是 grant.support_user_id 被批准人本人（他人借换 403，与撤销同码同文案）。
+    TTL 取 min(当前+2h, grant.expires_at)，短会话不得续命超授权期。返回 {"token","view"}。
     """
     grant = session.execute(
         select(SupportAccessGrant).where(
@@ -104,6 +106,11 @@ def issue_support_session(
         or platform_session.expires_at <= current
     ):
         raise ServiceError(AUTH_REQUIRED, _P_SESSION_INVALID_MSG, status_code=401)
+    # 签发主体同一性：grant 按人批准（support_user_id 进 reason/审计链），换会话的 P
+    # 必须就是被批准人本人——他人借换会让问责对象漂移（与"自批按自然人"同类防线）。
+    # 文案与撤销/过期 grant 完全同码同文：不区分"非本人"与"已失效"，归属不可枚举
+    if platform_session.platform_membership_id != grant.support_user_id:
+        raise ServiceError(FORBIDDEN, _GRANT_INVALID_MSG, status_code=403)
     # 第三腿：resource_scope/allowed_actions 从 grant 现读进视图（随 grant 变更即时生效）
     tenant_code = session.execute(
         select(Tenant.code).where(Tenant.id == tenant_id)

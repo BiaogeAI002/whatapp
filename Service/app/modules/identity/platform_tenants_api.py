@@ -301,7 +301,8 @@ def post_support_session(
 ):
     # 换 S 会话（P 发起）：platform.support.request 种子码门（…104，与申请发起同域同码）
     # → Origin/CSRF → 服务层签发瞬间三重绑定全重验（grant 越租户 404、撤销/过期 403、
-    # P 会话 401、resource_scope 现读），TTL=2h 且不超 grant.expires_at（SM01）；
+    # P 会话 401、主体同一性 403——他人借换同撤销文案、resource_scope 现读），
+    # TTL=2h 且不超 grant.expires_at（SM01）；
     # Set-Cookie 落独立 wa_support_session——S 不冒充 M/P，201 响应体即 SupportSessionView
     actor_view, session_id = p_actor(request)
     _require_permission(actor_view, "platform.support.request")
