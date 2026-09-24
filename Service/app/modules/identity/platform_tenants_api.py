@@ -2,7 +2,8 @@
 
 P 路由复用 platform_api 的独立 Cookie 守卫（P_SESSION/_actor 单源 import，不复制）：
 M Cookie（wa_session）不被识别 → 401。权限门与 M 面共用 api._require_permission
-同款判定，按平台种子码 platform.tenant.create/read/update 分端点挂门；写操作
+同款判定，按平台种子码分端点挂门：租户/域名面用 platform.tenant.create/read/update，
+支持申请面与换 S 会话面（发起侧同域）用 platform.support.request；写操作
 Origin/CSRF 走 api.check_csrf（与 /platform-auth 写端点同源）。M GET /domains 走
 M 会话（api._actor）+ domains.read——回脱敏列表，M 无域名写面、改不了 verified_at。
 """
@@ -12,6 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
+from app import db
 from app.contracts.schemas import (
     ErrorBody,
     ListEnvelope,
@@ -33,7 +35,8 @@ from app.modules.identity.api import (
 )
 from app.modules.identity.platform_api import P_SESSION, _envelope
 from app.modules.identity.platform_api import _actor as p_actor
-from app.modules.identity.services import tenant_admin
+from app.modules.identity.services import support_access, support_sessions, tenant_admin
+from app.modules.identity.support_api import set_support_cookie
 
 # P 面租户/域名路由：security scheme P 单源于 platform_api.P_SESSION（同 cookie 实例）
 router = APIRouter(tags=["identity-platform"])
@@ -220,6 +223,105 @@ def verify_domain(tenant_id: UUID, id: UUID, request: Request):
         actor_id=str(actor_view["platform_member_id"]),
     )
     return _envelope(data)
+
+
+@router.post(
+    "/tenants/{tenant_id}/support-access-requests",
+    status_code=201,
+    response_model=SingleEnvelope[sch.SupportAccessRequestView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def post_support_access_request(
+    tenant_id: UUID,
+    body: sch.CreateSupportAccessRequest,
+    request: Request,
+    response: Response,
+):
+    # 支持申请（P 发起）：platform.support.request 种子码门（…104"P 发起支持申请"，
+    # 发起与自查同域，不借租户元数据门）→ Origin/CSRF；身份服务端推导——
+    # support_user_id 取 P 会话平台成员，decision 显式 pending，未批准零支持身份（O10）
+    actor_view, session_id = p_actor(request)
+    _require_permission(actor_view, "platform.support.request")
+    check_csrf(request, session_id)
+    data = support_access.create_request(
+        str(tenant_id),
+        support_user_id=str(actor_view["platform_member_id"]),
+        requested_actions=list(body.requested_actions),
+        requested_resource_scope=dict(body.requested_resource_scope),
+        reason=body.reason,
+        expires_at=body.expires_at,
+    )
+    response.headers["Location"] = (
+        f"/api/v1/tenants/{tenant_id}/support-access-requests/{data['id']}"
+    )
+    # ETag 给后续 If-Match CAS 的初始版本：批准面以申请 version 做乐观并发（§2）
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@router.get(
+    "/tenants/{tenant_id}/support-access-requests",
+    response_model=ListEnvelope[sch.SupportAccessRequestView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def get_tenant_support_access_requests(
+    tenant_id: UUID,
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # P 本人申请列表（自查）：与发起同挂 platform.support.request 门（发起与自查同域），
+    # 并按会话平台成员收口——P 只见自己提交的申请，不回他人的 support_user 记录
+    actor_view, _ = p_actor(request)
+    _require_permission(actor_view, "platform.support.request")
+    rows, next_cursor = support_access.list_requests(
+        str(tenant_id),
+        support_user_id=str(actor_view["platform_member_id"]),
+        decision=None,
+        limit=limit,
+        cursor=cursor,
+    )
+    return _list_envelope(rows, limit, next_cursor)
+
+
+@router.post(
+    "/tenants/{tenant_id}/support-sessions",
+    status_code=201,
+    response_model=SingleEnvelope[sch.SupportSessionView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def post_support_session(
+    tenant_id: UUID,
+    body: sch.CreateSupportSessionRequest,
+    request: Request,
+    response: Response,
+):
+    # 换 S 会话（P 发起）：platform.support.request 种子码门（…104，与申请发起同域同码）
+    # → Origin/CSRF → 服务层签发瞬间三重绑定全重验（grant 越租户 404、撤销/过期 403、
+    # P 会话 401、主体同一性 403——他人借换同撤销文案、resource_scope 现读），
+    # TTL=2h 且不超 grant.expires_at（SM01）；
+    # Set-Cookie 落独立 wa_support_session——S 不冒充 M/P，201 响应体即 SupportSessionView
+    actor_view, session_id = p_actor(request)
+    _require_permission(actor_view, "platform.support.request")
+    check_csrf(request, session_id)
+    with db.session() as db_session:
+        issued = support_sessions.issue_support_session(
+            db_session,
+            tenant_id=str(tenant_id),
+            grant_id=str(body.grant_id),
+            platform_session_id=session_id,
+        )
+    set_support_cookie(response, request, str(issued["token"]))
+    # §1 创建 201+Location：指向新会话标识（读取面无单资源 GET，退出经 DELETE 同路径，
+    # 与 Task 2 批准面 Location 指向仅含 DELETE 的 grant 同口径）
+    response.headers["Location"] = (
+        f"/api/v1/support-sessions/{issued['view']['support_session_id']}"
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return _envelope(issued["view"])
 
 
 @m_domains_router.get(

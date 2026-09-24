@@ -8,7 +8,7 @@
 
 | 文件 | 功能 |
 | --- | --- |
-| `conftest.py` | 共享夹具：`_url` 强制 `*_test` schema、`db_engine`/`migrated`/`clean_tables`、`make_tenant`/`make_user`/`make_organization`/`make_membership` 合成工厂、`mfa_test_settings`/`mfa_keyring`、`client` 应用测试客户端、`fresh_tables` 自管表基类 |
+| `conftest.py` | 共享夹具：`_url` 强制 `*_test` schema、`db_engine`/`migrated`/`clean_tables`、`make_tenant`/`make_user`/`make_organization`/`make_membership`/`make_support_request`/`make_support_grant` 合成工厂、`mfa_test_settings`/`mfa_keyring`、`client` 应用测试客户端、`fresh_tables` 自管表基类 |
 | `unit/` | 无数据库测试层（core / contracts / identity / migrations 四组），详见 `unit/README.md` |
 | `integration/` | 真实 MySQL 与 HTTP 闭环（contracts / identity 两组），详见 `integration/README.md` |
 
@@ -43,7 +43,7 @@ export DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_local_test && ma
 ## 业务逻辑
 
 - `migrated` 夹具会话级跑一次 `alembic upgrade head`，并断言 `auth_sessions`/`permissions` 已落表：用迁移验证模型，不用 `create_all`。
-- `clean_tables` 在每个用例开始前于 `SET FOREIGN_KEY_CHECKS=0` 下 TRUNCATE 20 张业务表（与迁移 head 一致，含种子表）；TRUNCATE 属 DDL 隐式提交，外层事务不提供回滚，残留数据由下一个用例开头清掉。
+- `clean_tables` 在每个用例开始前于 `SET FOREIGN_KEY_CHECKS=0` 下 TRUNCATE 25 张业务表（与迁移 head 一致，含种子表）；TRUNCATE 属 DDL 隐式提交，外层事务不提供回滚，残留数据由下一个用例开头清掉。
 - 种子数据（23 权限 / 1 平台角色 / 5 角色权限 / 4 菜单）清库时一并删除，需要种子的用例经工厂或 SQL 自行重建。
 - 覆盖率门禁 line 与 branch 分别 ≥80%，由 `scripts/check_coverage.py` 独立判定，任一不足即失败。
 - `mfa_test_settings` 注入一次性测试密钥 `test-v1`，生产加密密钥不进入测试进程。

@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -540,3 +540,90 @@ class CreateDomainRequest(StrictRequest):
         if any(not _HOST_LABEL_PATTERN.match(label) for label in labels):
             raise ValueError("host 格式不正确")
         return cleaned
+
+
+class SupportAccessRequestView(BaseModel):
+    """支持申请读 DTO（OPENAPI-31 SupportAccessRequestView）：白名单不含
+    support_user_id/tenant_id/grant_id——申请者身份由会话推导不出网，grant 指针
+    只在批准后经 Grant 面读取；scope 为对象（契约 requested_resource_scope object）。"""
+
+    id: str
+    reason: str = Field(max_length=500)
+    requested_actions: list[str]
+    requested_resource_scope: dict[str, Any]
+    decision: Literal["pending", "approved", "rejected"]
+    decided_by: str | None = None
+    expires_at: str
+    version: int = Field(ge=1)
+
+
+class SupportAccessGrantView(BaseModel):
+    """限时授权读 DTO（OPENAPI-31 SupportAccessGrantView）：白名单不含
+    reason/approved_by/version/support_user_id——批准人审计走申请行 decided_by，
+    撤销状态只回 revoked_at 时间戳（NULL=仍有效）。"""
+
+    id: str
+    allowed_actions: list[str]
+    resource_scope: dict[str, Any]
+    expires_at: str
+    revoked_at: str | None = None
+
+
+class SupportSessionView(BaseModel):
+    """S 会话读 DTO（OPENAPI-31 SupportSessionView）：白名单六字段——
+    不返回被支持成员身份凭据，也不出网 tenant_id/platform_session_id/token_hash
+    与 grant 的 reason/approved_by 等内部列。"""
+
+    support_session_id: str
+    grant_id: str
+    tenant_code: str
+    allowed_actions: list[str]
+    resource_scope: dict[str, Any]
+    expires_at: str
+
+
+class SupportMemberView(BaseModel):
+    """S 面成员只读 DTO：契约 §2 Member 白名单的 S 投影——比 M 面少 version
+    （S 是纯只读身份，没有 If-Match/CAS 场景），联系方式类扩展字段不经此模型。"""
+
+    id: str
+    display_name: str
+    organization_id: str | None = None
+    status: str
+    role_ids: list[str]
+
+
+class SupportOrganizationView(BaseModel):
+    """S 面组织只读 DTO：§2 OrganizationView 的 S 投影——无 version（S 无写面）。"""
+
+    id: str
+    name: str = Field(max_length=80)
+    parent_id: str | None
+    kind: Literal["department", "agency"]
+    enabled: bool
+
+
+class CreateSupportSessionRequest(StrictRequest):
+    """P 换 S 会话（OPENAPI-31）：additionalProperties=false 由 StrictRequest 承担；
+    只带 grant_id——租户取自路径、P 身份取自会话，支持范围以 grant 为准。"""
+
+    grant_id: UUID
+
+
+class CreateSupportAccessRequest(StrictRequest):
+    """P 提交支持申请（OPENAPI-31）：additionalProperties=false 由 StrictRequest 承担；
+    不携带 support_user_id——身份由 P 会话服务端推导（§1 身份规则）。"""
+
+    reason: str = Field(min_length=1, max_length=500)
+    requested_actions: list[str]
+    requested_resource_scope: dict[str, Any]
+    expires_at: datetime
+
+
+class ApproveSupportAccessRequest(StrictRequest):
+    """M 批准支持申请（OPENAPI-31）：批准范围必须是申请子集；If-Match 与
+    申请者不能自批在路由/服务层执行，DTO 只承担字段形状（description 同契约）。"""
+
+    allowed_actions: list[str]
+    resource_scope: dict[str, Any]
+    expires_at: datetime

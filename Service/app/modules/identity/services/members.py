@@ -7,7 +7,7 @@ authz_version=authz_version+1（P2 读侧按会话 authz_version 比对，不匹
 
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, false, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -71,9 +71,21 @@ def _clean_display_name(name: str) -> str:
     return cleaned
 
 
-def _view(member: Membership, role_ids: list[str]) -> dict[str, Any]:
-    """Member DTO 白名单（OPENAPI-31 Member）：不序列化 tenant_id/user_id/authz_version。"""
-    return {
+# S 支持投影键集：契约 §2 Member 白名单去掉写侧 version——S 是纯只读身份，
+# 没有 If-Match/CAS 场景；按白名单重建而非删键，将来 M 视图若挂联系方式类
+# 扩展字段（contact_phone_masked 等）也不会经脱敏开关漏进 S 响应
+_S_MEMBER_PROJECTION = ("id", "display_name", "organization_id", "status", "role_ids")
+
+
+def _view(
+    member: Membership, role_ids: list[str], *, redacted: bool = False
+) -> dict[str, Any]:
+    """Member DTO 白名单（OPENAPI-31 Member）：不序列化 tenant_id/user_id/authz_version。
+
+    redacted=True（S 支持读面，注册表分发携带）：行按 S 投影键集重建——version
+    不出网、联系方式类字段结构性缺席；M 面默认保持契约 §2 全字段（含 version）。
+    """
+    row = {
         "id": member.id,
         "display_name": member.display_name,
         "organization_id": member.organization_id,
@@ -81,6 +93,34 @@ def _view(member: Membership, role_ids: list[str]) -> dict[str, Any]:
         "role_ids": sorted(role_ids),
         "version": member.version,
     }
+    if redacted:
+        return {key: row[key] for key in _S_MEMBER_PROJECTION if key in row}
+    return row
+
+
+def _scope_conditions(resource_scope: Any) -> list[Any]:
+    """grant.resource_scope → 成员行过滤条件（S 支持面行级范围，默认拒绝）。
+
+    对象形状（契约主形状）：member_ids 显式点名优先，缺 member_ids 才按
+    organization_ids 圈组织（无组织归属的成员不在任何圈内）；两键皆无、值不是
+    数组、或标量等认不出的形状一律给空条件——查询侧空集即 fail-closed 空列表。
+    数组形状由校验层宽容承接：元素按成员 id 收口，空数组自然为空范围。
+    None 表示 M 权限门面"不带资源范围"，不加过滤——只有非 S 调用方走此分支。
+    """
+    if resource_scope is None:
+        return []
+    if isinstance(resource_scope, dict):
+        member_ids = resource_scope.get("member_ids")
+        if isinstance(member_ids, list):
+            # 显式点名压过组织圈定：两条键同时给出时只认点名集合
+            return [Membership.id.in_([str(value) for value in member_ids])]
+        org_ids = resource_scope.get("organization_ids")
+        if isinstance(org_ids, list):
+            return [Membership.organization_id.in_([str(value) for value in org_ids])]
+        return [false()]
+    if isinstance(resource_scope, list):
+        return [Membership.id.in_([str(value) for value in resource_scope])]
+    return [false()]
 
 
 def _require_version(member: Membership, expected_version: int) -> None:
@@ -145,12 +185,26 @@ def _conflict_from_integrity(exc: IntegrityError) -> ServiceError:
 
 
 def list_members(
-    tenant_id: str, *, limit: int, cursor: str | None
+    tenant_id: str,
+    *,
+    limit: int,
+    cursor: str | None,
+    redacted: bool = False,
+    resource_scope: Any = None,
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """本租户成员列表：游标分页与组织列表共用口径；role_ids 一次 IN 查询批量取回。"""
+    """本租户成员列表：游标分页与组织列表共用口径；role_ids 一次 IN 查询批量取回。
+
+    resource_scope（S 支持面按 grant 圈定）：过滤并进分页查询而非回读后裁剪，
+    跨页游标才不会漏行/错行；M 面缺省 None 不过滤。redacted 见 _view。
+    """
     with db.session() as session:
         page, next_cursor = repository.created_at_cursor_page(
-            session, Membership, tenant_id, limit=limit, cursor=cursor
+            session,
+            Membership,
+            tenant_id,
+            limit=limit,
+            cursor=cursor,
+            extra_conditions=_scope_conditions(resource_scope),
         )
         member_ids = [member.id for member in page]
         role_map: dict[str, list[str]] = {member_id: [] for member_id in member_ids}
@@ -163,7 +217,9 @@ def list_members(
             ).all()
             for membership_id, role_id in bindings:
                 role_map[membership_id].append(role_id)
-        return [_view(member, role_map[member.id]) for member in page], next_cursor
+        return [
+            _view(member, role_map[member.id], redacted=redacted) for member in page
+        ], next_cursor
 
 
 def patch_member(

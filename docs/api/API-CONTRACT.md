@@ -100,7 +100,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 
 补充字段白名单：Tenant.description?、Member.contact_phone_masked?、Plan.description?/sort；相应创建/PATCH 可设置适用的 description/sort。M 的成员联系资料 PATCH 可接 contact_phone（加密存储），但不能凭修改此字段获得手机号登录认证。公告 organization_ids 必须至少一个获权组织，空集合不能隐式表示全租户。
 
-任何要求 If-Match 的资源，GET 详情和成功写入 DTO 均须包含该资源 version 并返回 ETag，包括 visitors、service-invitations、privacy-requests、settings head、demo-orders；不能以列表行时间戳代替版本。专用 CAS 字段（slot/consent）例外依各自定义。
+任何要求 If-Match 的资源，GET 详情和成功写入 DTO 均须包含该资源 version 并返回 ETag，包括 visitors、service-invitations、privacy-requests、settings head、demo-orders；不能以列表行时间戳代替版本。专用 CAS 字段（slot/consent）例外依各自定义。创建面例外（2026-09-23 P4 记账）：`POST /support-access-requests/{id}/approve` 的 201 只回 Location、不回 ETag——If-Match 校验的是被批准的申请行（申请 version 见创建 201 的 ETag 或列表 DTO 的 version 字段；申请无单资源 GET 详情面），响应 DTO `SupportAccessGrantView` 按定义无 version 字段（grant 撤销走 DELETE 软删、无 CAS 更新面），属记录在案的例外而非缺陷，勿当 bug 修。
 
 ## 3. 接口组
 
@@ -145,6 +145,8 @@ M：GET/POST `/roles`，GET/PATCH `/roles/{id}`，GET `/permissions`、`/menus`�
 P 提交 POST `/tenants/{tenant_id}/support-access-requests` {reason,requested_actions[],requested_resource_scope,expires_at} -> 201 request；M 具有 support.approve 才能 POST `/support-access-requests/{id}/approve` {allowed_actions[],resource_scope,expires_at}+If-Match -> 201 限时 grant。申请者不能自批；未批准不创建支持身份。撤销 DELETE `/support-access-grants/{id}` -> 204。
 
 P GET `/tenants/{tenant_id}/support-access-requests`；M GET `/support-access-requests`，查看各自有权待办。批准请求增加 resource_scope，必须是原申请范围的子集。P POST `/tenants/{tenant_id}/support-sessions` {grant_id} -> 201 SupportSessionView+support Cookie；每次请求重验 P 会话、grant 和资源范围，S 到期/退出 DELETE `/support-sessions/{id}` -> 204。直接用 P 请求租户消息仍拒绝。
+
+S 只读注册表白名单：GET `/support/members` -> 200 SupportMemberView 列表，GET `/support/organizations` -> 200 SupportOrganizationView 列表（均身份 S，带 §1 列表分页 limit/cursor）。S 可访问的每个只读路由都在服务端注册表显式登记，默认拒绝：未登记动作 403 FORBIDDEN、未挂载路径 404、会话 allowed_actions 不含目标动作 403、只读路径上的写方法 405。输出是脱敏投影——SupportMemberView 取 §2 Member 白名单减 version（S 无写面、无 If-Match 场景），不含联系方式类扩展字段；SupportOrganizationView 取组织字段 id/name/parent_id/kind/enabled，同样无 version。列表按 grant.resource_scope 行级过滤：对象内 member_ids 点名优先，缺该键按 organization_ids 精确圈组织（不级联子树），键缺失或形状不可识别一律空列表，数组形状按本资源 id 收口——该 key 语义是当前实现口径，冻结待 DEC。
 
 ### API04 工作台与目录（F04）
 

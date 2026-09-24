@@ -1,10 +1,12 @@
 """Tenant-scoped identity reads used by multiple service modules."""
 
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import and_, or_, select, text
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.errors import INVALID_REQUEST
 from app.modules.identity import security as sec
@@ -22,13 +24,17 @@ def created_at_cursor_page(
     *,
     limit: int,
     cursor: str | None,
+    extra_conditions: Sequence[ColumnElement[bool]] = (),
 ) -> tuple[list[Any], str | None]:
     """按 created_at,id 稳定排序的租户内游标分页（API-CONTRACT §1）。
 
     组织与成员列表共用同一口径：游标是锚点行 id，解析时必须仍属本租户，
     他租户/已删除锚点与格式非法统一 400，等价于绑定租户拒绝；多取一行判定是否还有下一页。
+    extra_conditions：调用方的行级过滤（S 支持面按 grant.resource_scope 圈定），
+    与租户条件 AND 进同一查询——过滤发生在取数之前，跨页游标不漏行；锚点仍只验
+    租户归属，范围收窄不会把旧锚点当失效游标拒掉。
     """
-    stmt = select(model).where(model.tenant_id == tenant_id)
+    stmt = select(model).where(model.tenant_id == tenant_id, *extra_conditions)
     if cursor is not None:
         try:
             anchor_id = str(uuid.UUID(cursor))

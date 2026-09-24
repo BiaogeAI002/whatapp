@@ -17,6 +17,9 @@
 | `throttle.py` | 登录失败节流原语：`LOCK_THRESHOLD=5`、`LOCK_SECONDS=15*60` 收敛于此；`check`（已锁返回剩余秒数，锁已过期顺带清零返回 None）、`record_failure`（单条 UPSERT 原子 +1，第 5 次即置锁）、`reset`（成功认证清零）。身份哈希 `sha256(scope|identity)`，账号不存在同样计数 |
 | `platform_auth.py` | 平台认证：`platform_login`（先节流 check，口令过后恒返挑战；失败 record_failure、成功 reset）、`verify_platform_mfa`（platform+login 守卫 → CAS 消费（限定 audience）→ 同事务 `_issue_platform_session`）、`platform_permissions`（platform 角色链 DISTINCT）、`platform_session_view`（过期/主体状态/`authz_version`/用户停用任一失配即 None）、`platform_logout` |
 | `platform_admin.py` | `create_platform_admin`：入参校验（空口令/邮箱/显示名超 80 拒绝）、邮箱查重与唯一键 TOCTOU 兜底（拒绝文案固定不含参数，防 IntegrityError 泄漏 Argon2 哈希）、启用角色校验；user+membership+role 单事务落库，随后独立事务签发 platform enrollment 挑战——主体提交后失败不回滚主体，转 503 附恢复指引；返回能力 id，不经手 `otpauth_uri` |
+| `support_access.py` | 支持访问申请/待办/批准/撤销：`create_request`（decision 显式 pending、未批准零支持身份）、`list_requests`（P 本人/M pending 双过滤+游标）、`approve_request`（L6 行锁短事务：自批按自然人 403→已决/版本 409→子集 422 details 逐码→INSERT grant+回写 decision 同事务）、`revoke_grant`（软删幂等 204、越租户 404）；**audit 同事务腿挂起**（audit_logs 表 T12 未建模，见 WORK-LOG P4 遗留） |
+| `support_sessions.py` | S 会话签发/读视图/退出：`issue_support_session`（签发瞬间三重绑定全重验——grant 有效/P 会话有效/主体=被批准人本人，TTL=2h 不超 grant.expires_at）、`support_session_view`（读侧重验任一失效惰性置 expired）、`revoke_support_session`（单行 CAS 置 revoked、仅自身）；token 只存 sha256 |
+| `support_registry.py` | S 只读路由注册表：`SUPPORT_ROUTE_REGISTRY` 为 allowed_action→(method,path,view,脱敏) 闭合映射，**默认拒绝**（未登记即 403）；当前登记 members.read/organizations.read 两条，download/socket ticket 票证本体 T12 拟建后追加 |
 
 ## 必要流程
 
