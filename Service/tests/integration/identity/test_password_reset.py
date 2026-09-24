@@ -325,7 +325,8 @@ def test_request_reset_hit_and_miss_share_identical_202_body(
     job = jobs[0]
     assert job[0] == "password_reset_notice"
     assert job[1:5] == ("succeeded", 1, 1, 0)
-    assert job[5] == 1 and job[6] == "member" and job[7] == "password_reset"
+    # 匿名 O 面通知作业归属系统身份（member=memberships.id 语义不适用 O 面）
+    assert job[5] == 1 and job[6] == "system" and job[7] == "password_reset"
     with db_engine.connect() as connection:
         token_row_id = connection.execute(
             text(f"SELECT {_hex_id('id')} FROM password_reset_tokens WHERE token_hash=:h"),

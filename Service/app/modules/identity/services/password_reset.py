@@ -70,7 +70,8 @@ def request_reset(tenant_code: str, email: str) -> None:
         session.flush()
         # 通知意图行与令牌同事务落 succeeded 作业（SM12 同步发放口径）：
         # 外发通道 DEC07 pending，只记账不投递（LOGGING-GAP-REPORT #8）；
-        # initiator 记命中 user（O 面匿名请求按目标用户归属记账，复用 complete_job 单一入口）
+        # 匿名 O 面请求没有会话成员可记账——归属 system 身份（tenant_admin 域验证
+        # 同款口径），initiator_id 保留命中 user_id 作追溯
         job_svc.complete_job(
             session,
             tenant_id,
@@ -79,6 +80,7 @@ def request_reset(tenant_code: str, email: str) -> None:
             resource_type="password_reset",
             resource_id=reset.id,
             expected_resource_version=reset.version,
+            initiator_type="system",
         )
         session.commit()
 

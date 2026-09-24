@@ -63,18 +63,21 @@ def complete_job(
     resource_type: str,
     resource_id: str,
     expected_resource_version: int,
+    initiator_type: str = "member",
 ) -> dict[str, Any]:
     """同事务落一条 succeeded 作业行：发放邀请、重置通知这类同步工作保持契约 Job 形状
     （processed=succeeded=1、无失败计数、无租约），与领域 INSERT 一起提交或一起回滚。
     通知类作业（kind=password_reset_notice）只记账不投递：邮件/短信外发通道 DEC07
     仍 pending，见 docs/delivery/LOGGING-GAP-REPORT.md #8——本轮落意图行即止，
-    不伪造投递状态。"""
+    不伪造投递状态；且匿名 O 面通知作业归属系统身份（调用方传
+    initiator_type="system"，initiator_id 保留目标 user_id 作追溯）——O 面请求
+    没有会话成员可记账，不能冒充 member（member 语义 = memberships.id 发起）。"""
     run = JobRun(
         tenant_id=tenant_id,
         kind=kind,
         resource_type=resource_type,
         resource_id=resource_id,
-        initiator_type="member",
+        initiator_type=initiator_type,
         initiator_id=initiator_id,
         expected_resource_version=expected_resource_version,
         status="succeeded",
