@@ -33,7 +33,7 @@ from app.modules.identity.api import (
 )
 from app.modules.identity.platform_api import P_SESSION, _envelope
 from app.modules.identity.platform_api import _actor as p_actor
-from app.modules.identity.services import tenant_admin
+from app.modules.identity.services import support_access, tenant_admin
 
 # P 面租户/域名路由：security scheme P 单源于 platform_api.P_SESSION（同 cookie 实例）
 router = APIRouter(tags=["identity-platform"])
@@ -220,6 +220,67 @@ def verify_domain(tenant_id: UUID, id: UUID, request: Request):
         actor_id=str(actor_view["platform_member_id"]),
     )
     return _envelope(data)
+
+
+@router.post(
+    "/tenants/{tenant_id}/support-access-requests",
+    status_code=201,
+    response_model=SingleEnvelope[sch.SupportAccessRequestView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def post_support_access_request(
+    tenant_id: UUID,
+    body: sch.CreateSupportAccessRequest,
+    request: Request,
+    response: Response,
+):
+    # 支持申请（P 面租户级写口）：platform.tenant.update 门 → Origin/CSRF；
+    # 身份服务端推导——support_user_id 取 P 会话平台成员，decision 显式 pending，
+    # 未批准不创建任何支持身份（O10：grant_id/decided_by 保持 NULL）
+    actor_view, session_id = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.update")
+    check_csrf(request, session_id)
+    data = support_access.create_request(
+        str(tenant_id),
+        support_user_id=str(actor_view["platform_member_id"]),
+        requested_actions=list(body.requested_actions),
+        requested_resource_scope=dict(body.requested_resource_scope),
+        reason=body.reason,
+        expires_at=body.expires_at,
+    )
+    response.headers["Location"] = (
+        f"/api/v1/tenants/{tenant_id}/support-access-requests/{data['id']}"
+    )
+    # ETag 给后续 If-Match CAS 的初始版本：批准面以申请 version 做乐观并发（§2）
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return _envelope(data)
+
+
+@router.get(
+    "/tenants/{tenant_id}/support-access-requests",
+    response_model=ListEnvelope[sch.SupportAccessRequestView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(P_SESSION)],
+)
+def get_tenant_support_access_requests(
+    tenant_id: UUID,
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # P 本人申请列表：与申请写面同一 update 门（申请面整体是租户级特权口），
+    # 并按会话平台成员收口——P 只见自己提交的申请，不回他人的 support_user 记录
+    actor_view, _ = p_actor(request)
+    _require_permission(actor_view, "platform.tenant.update")
+    rows, next_cursor = support_access.list_requests(
+        str(tenant_id),
+        support_user_id=str(actor_view["platform_member_id"]),
+        decision=None,
+        limit=limit,
+        cursor=cursor,
+    )
+    return _list_envelope(rows, limit, next_cursor)
 
 
 @m_domains_router.get(

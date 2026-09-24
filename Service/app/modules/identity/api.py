@@ -33,6 +33,7 @@ from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
 from app.modules.identity.services import roles as role_svc
+from app.modules.identity.services import support_access
 from app.modules.identity.services.common import iso
 
 router = APIRouter(prefix="/auth", tags=["identity"])
@@ -796,3 +797,84 @@ def delete_resource_grant(grant_id: UUID, request: Request):
     _require_permission(actor_view, "resource_grants.delete")
     check_csrf(request, session_id)
     role_svc.delete_resource_grant(_tenant_id(session_id), str(grant_id))
+
+
+@org_router.get(
+    "/support-access-requests",
+    response_model=ListEnvelope[sch.SupportAccessRequestView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_support_access_requests(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    # 支持待办（M）：support.requests.read 种子码门 + 会话租户收口 + 只回 pending——
+    # 待办是"等我处理"的工作队列，已决结果经 P 本人列表回看，不混进待办视图
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "support.requests.read")
+    rows, next_cursor = support_access.list_requests(
+        _tenant_id(session_id),
+        support_user_id=None,
+        decision="pending",
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=_trace(),
+    ).model_dump()
+
+
+@org_router.post(
+    "/support-access-requests/{id}/approve",
+    status_code=201,
+    response_model=SingleEnvelope[sch.SupportAccessGrantView],
+    responses={
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+        428: {"model": ErrorBody},
+    },
+    dependencies=[Depends(M_SESSION)],
+)
+def approve_support_access_request(
+    id: UUID,
+    body: sch.ApproveSupportAccessRequest,
+    request: Request,
+    response: Response,
+):
+    # 批准：support.approve 种子码门 → Origin/CSRF → If-Match（缺 428、不符 409）→
+    # 服务层 L6 行锁短事务（自批 403、越子集 422 details 逐码、已决 409）三步同事务提交
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "support.approve")
+    check_csrf(request, session_id)
+    expected_version = _if_match_version(request)
+    member_view = cast(dict[str, object], actor_view["member"])
+    data = support_access.approve_request(
+        _tenant_id(session_id),
+        str(id),
+        actor_id=str(member_view["id"]),
+        expected_version=expected_version,
+        allowed_actions=list(body.allowed_actions),
+        resource_scope=dict(body.resource_scope),
+        expires_at=body.expires_at,
+    )
+    # 201+Location 指向新 grant（读取面无单资源 GET，撤销经 DELETE 同路径）
+    response.headers["Location"] = f"/api/v1/support-access-grants/{data['id']}"
+    return _envelope(data)
+
+
+@org_router.delete(
+    "/support-access-grants/{id}",
+    status_code=204,
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def revoke_support_access_grant(id: UUID, request: Request):
+    # 撤销：support.approve 门 + Origin/CSRF；软删置位 revoked_at 即失效，
+    # 重复撤销幂等 204（契约 DELETE 无 409 响应位），越租户/不存在统一 404
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "support.approve")
+    check_csrf(request, session_id)
+    support_access.revoke_grant(_tenant_id(session_id), str(id))

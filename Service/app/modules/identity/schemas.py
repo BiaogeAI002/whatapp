@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -540,3 +540,49 @@ class CreateDomainRequest(StrictRequest):
         if any(not _HOST_LABEL_PATTERN.match(label) for label in labels):
             raise ValueError("host 格式不正确")
         return cleaned
+
+
+class SupportAccessRequestView(BaseModel):
+    """支持申请读 DTO（OPENAPI-31 SupportAccessRequestView）：白名单不含
+    support_user_id/tenant_id/grant_id——申请者身份由会话推导不出网，grant 指针
+    只在批准后经 Grant 面读取；scope 为对象（契约 requested_resource_scope object）。"""
+
+    id: str
+    reason: str = Field(max_length=500)
+    requested_actions: list[str]
+    requested_resource_scope: dict[str, Any]
+    decision: Literal["pending", "approved", "rejected"]
+    decided_by: str | None = None
+    expires_at: str
+    version: int = Field(ge=1)
+
+
+class SupportAccessGrantView(BaseModel):
+    """限时授权读 DTO（OPENAPI-31 SupportAccessGrantView）：白名单不含
+    reason/approved_by/version/support_user_id——批准人审计走申请行 decided_by，
+    撤销状态只回 revoked_at 时间戳（NULL=仍有效）。"""
+
+    id: str
+    allowed_actions: list[str]
+    resource_scope: dict[str, Any]
+    expires_at: str
+    revoked_at: str | None = None
+
+
+class CreateSupportAccessRequest(StrictRequest):
+    """P 提交支持申请（OPENAPI-31）：additionalProperties=false 由 StrictRequest 承担；
+    不携带 support_user_id——身份由 P 会话服务端推导（§1 身份规则）。"""
+
+    reason: str = Field(min_length=1, max_length=500)
+    requested_actions: list[str]
+    requested_resource_scope: dict[str, Any]
+    expires_at: datetime
+
+
+class ApproveSupportAccessRequest(StrictRequest):
+    """M 批准支持申请（OPENAPI-31）：批准范围必须是申请子集；If-Match 与
+    申请者不能自批在路由/服务层执行，DTO 只承担字段形状（description 同契约）。"""
+
+    allowed_actions: list[str]
+    resource_scope: dict[str, Any]
+    expires_at: datetime
