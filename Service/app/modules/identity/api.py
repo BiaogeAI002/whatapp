@@ -34,8 +34,8 @@ from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
 from app.modules.identity.services import password_reset as reset_svc
 from app.modules.identity.services import roles as role_svc
+from app.modules.identity.services import session_admin, support_access
 from app.modules.identity.services import sessions as session_svc
-from app.modules.identity.services import support_access
 from app.modules.identity.services.common import iso
 
 router = APIRouter(prefix="/auth", tags=["identity"])
@@ -304,6 +304,45 @@ def switch_tenant(body: sch.SwitchTenantRequest, request: Request, response: Res
     response.headers["Cache-Control"] = "no-store"
     return _deliver_session(
         response, request, session_svc.switch_tenant(session_id, body.tenant_code)
+    )
+
+
+@router.get(
+    "/sessions",
+    response_model=ListEnvelope[sch.SessionListItemView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def list_sessions(request: Request, response: Response):
+    # 会话清单（裁决 4）：恒列当前用户在本租户的全量会话（含终态），不收 query 选人、
+    # 不回 token；只读不校验 CSRF，no-store 防共享缓存
+    _, session_id = _actor(request)
+    response.headers["Cache-Control"] = "no-store"
+    return ListEnvelope(
+        data=session_admin.list_sessions(session_id),
+        page=PageMeta(limit=100, next_cursor=None),
+        trace_id=_trace(),
+    ).model_dump()
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=204,
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def delete_session(session_id: UUID, request: Request, response: Response):
+    # 撤销会话（裁决 4）：M + Origin/CSRF 双守卫先于任何目标查询（拒绝零写入）；
+    # 本人恒可、他人过 members.update 的行级判定在服务层单事务完成——归属需要查询，
+    # 权限门经回调复用本层 _require_permission（种子码、restricted 裁剪同源）
+    actor_view, own_session_id = _actor(request)
+    check_csrf(request, own_session_id)
+
+    def _require_member_update(code: str) -> None:
+        _require_permission(actor_view, code)
+
+    session_admin.revoke_session(
+        own_session_id, str(session_id), require_permission=_require_member_update
     )
 
 

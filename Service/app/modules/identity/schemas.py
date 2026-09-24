@@ -153,6 +153,16 @@ class SessionView(BaseModel):
     authz_version: int
 
 
+class SessionListItemView(BaseModel):
+    """会话列表行（OPENAPI-31 SessionListItem）：四键白名单——token/token_hash
+    永不出网（契约「不回 token」），status 受 SM01.session 检查约束三值。"""
+
+    id: str
+    status: str
+    expires_at: str
+    last_seen_at: str
+
+
 class PlatformSessionView(BaseModel):
     # 契约 §2 白名单：无 tenant_code/membership 身份字段，不回 secret；
     # _session_id 是内部字段，在 API 层 pop 掉不出网
