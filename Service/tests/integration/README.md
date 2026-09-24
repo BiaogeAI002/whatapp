@@ -24,6 +24,10 @@
 | `identity/test_support_sessions.py` | S 换会话/退出：三重绑定签发重验、主体同一性、TTL≤grant、读侧惰性 expired、仅自身退出、三 Cookie 互斥 |
 | `identity/test_support_registry.py` | S 只读注册表：显式登记默认拒绝（403/404 双层）、resource_scope 行级过滤、脱敏键集、跨页游标 |
 | `identity/test_support_acceptance.py` | 验收矩阵：AC03.03 S 面全链路（申请→双子集批准→换会话→scope/脱敏只读→退出）+ 失效族 + 自批/越子集/借换 + M/P/S 3×3 矩阵 |
+| `identity/test_password_reset.py` | 密码重置：O 面防枚举 202 canonical 同形、TTL 30 分钟、L3 消费 409/410/404 分型、改密吊销跨租户 M/P 全会话、O 面节流 5 次后 429 |
+| `identity/test_switch_tenant.py` | 切换租户：资格五分支统一 403、archived 拒、换上下文撤旧发新、restricted 降级、受限源不绕过目标闸、守卫零写入 |
+| `identity/test_session_admin.py` | 会话列表与撤销：四键白名单不回 token、本人/授权管理员撤销、越租户 404 防枚举、重复撤销 401、CSRF/Origin 零写入 |
+| `identity/test_p5_acceptance.py` | 验收矩阵：AC01.01 password reset（跨租户 M+P 吊销、S 连带惰性 expired、L3 分型）+ switch 全分支 + sessions 撤销五态（含撤己当前后重复 DELETE 401 分型） |
 | `integration/identity/support_fixtures.py` | support 面共享登录夹具（`p_login`/`m_login`，评审记账 13b 收敛三文件重复实现） |
 
 ## 必要流程

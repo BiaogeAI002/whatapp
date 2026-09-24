@@ -5036,15 +5036,18 @@
         "properties": {
           "tenant_code": {
             "type": "string",
-            "maxLength": 32
+            "maxLength": 32,
+            "minLength": 1
           },
           "username": {
             "type": "string",
-            "maxLength": 254
+            "maxLength": 254,
+            "minLength": 1
           },
           "password": {
             "type": "string",
-            "maxLength": 128
+            "maxLength": 128,
+            "minLength": 1
           },
           "remember": {
             "type": "boolean",
@@ -5121,7 +5124,8 @@
         "properties": {
           "tenant_code": {
             "type": "string",
-            "maxLength": 32
+            "maxLength": 32,
+            "minLength": 1
           }
         }
       },

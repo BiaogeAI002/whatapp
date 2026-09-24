@@ -2,8 +2,8 @@
   "version": "0.3.0-draft",
   "date": "2026-09-24",
   "approval_status": "partial",
-  "product_implementation_status": "t02_identity_p1_p4_done",
-  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01 skeleton was accepted (2026-09-16); T02-P1 tenant M-face (2026-09-21), T02-P2 platform P-face + login throttling (2026-09-23), T02-P3 orgs/members/roles/grants + P-face tenants (2026-09-23) and T02-P4 support-access S face (2026-09-23) passed real MySQL CI. T02-P5 and business domains T03+ remain unimplemented.",
+  "product_implementation_status": "t02_identity_p1_p5_done",
+  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01 skeleton was accepted (2026-09-16); T02-P1 tenant M-face (2026-09-21), T02-P2 platform P-face + login throttling (2026-09-23), T02-P3 orgs/members/roles/grants + P-face tenants (2026-09-23) and T02-P4 support-access S face (2026-09-23) and T02-P5 password reset / switch-tenant / sessions management (2026-09-24) passed real MySQL CI; T02 identity phases P1-P5 are complete. Business domains T03+ remain unimplemented.",
   "documents": {
     "evidence": "superpowers/specs/2026-09-13-whatsapp-source-audit.md",
     "inventory": "product/FEATURE-INVENTORY.md",

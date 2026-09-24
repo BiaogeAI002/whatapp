@@ -1,8 +1,8 @@
 # 验收标准与测试矩阵
 
-当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M、T02-P2 platform-P、T02-P3 组织·成员·授权、T02-P4 支持访问 S 面各子范围已有 pass 记录（见下各运行记录），其余运行结果仍 not_run。
+当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M、T02-P2 platform-P、T02-P3 组织·成员·授权、T02-P4 支持访问 S 面、T02-P5 密码重置·切换租户·会话管理各子范围已有 pass 记录（见下各运行记录），其余运行结果仍 not_run。
 
-版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录），T02-P4 已补 AC03.03 的 S 面支持访问只读与撤销（见下 T02-P4 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
+版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录），T02-P4 已补 AC03.03 的 S 面支持访问只读与撤销（见下 T02-P4 运行记录），T02-P5 已补 AC01.01 的 password reset/switch-tenant/sessions 管理子范围（见下 T02-P5 运行记录；password reset 与 sessions 管理两项自 P1 起挂 not_run，随本相位转 pass）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
 
 ### T02-P1 运行记录（2026-09-21）
 
@@ -47,6 +47,17 @@
 | AC02.03 停用/到期后队列停发；AC03.02 完整（套餐禁用交集、父子消息授权）；P5；AC01.03 | 不在 T02-P4（消息/套餐属 T04/T11，密码重置/切换租户/会话列表属 P5） | 未运行 | not_run |
 
 门禁：line 97.24%、branch 91.12%，均达到 80%；ruff/mypy 干净（44 source files）、`alembic check` 对单 head `9aa6e72e7174` 零漂移、契约工件双跑幂等（lock 重导 ×2 + TS 生成后 `git diff --exit-code` 0）、health/version smoke 200 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 383 passed / line 97.24% / branch 91.12%。原始日志摘要见 WORK-LOG。
+
+### T02-P5 运行记录（2026-09-24）
+
+| 验收范围 | 环境 / 命令 | 实际证据 | 状态 |
+| --- | --- | --- | --- |
+| AC01.01 password reset 子范围 | GitHub Actions MySQL 8.4 服务容器；migration roundtrip（至 rev6 `9aa6e72e7174` up→down→up）+ `REQUIRE_MYSQL_TESTS=1 pytest`；[run 35998049328](https://github.com/BiaogeAI002/whatapp/actions/runs/35998049328) | `test_ac0101_password_reset_revokes_cross_tenant_m_p_and_s_sessions` + `test_password_reset.py`（7 用例），包含在 419 passed：防枚举命中/未命中 canonical 剥 trace_id 逐字节同形且响应体不含明文 token、TTL 候选 30 分钟按列值生效、L3 重放 409 STATE_CONFLICT/过期 410 TOKEN_EXPIRED（不被消费）/未知 404 分型、confirm argon2 轮换后同一自然人跨租户两条 M 会话与 P 会话全数落库 revoked、S 会话读侧惰性置 expired（P4 三重绑定第二腿连带）、三面旧 Cookie `/auth/me`、`/platform-auth/me`、S 读全部 401、O 面最小节流同身份 5 次后 429 RATE_LIMITED+Retry-After 且命中/未命中 429 错误体同形（记账 2） | pass |
+| AC01.01 switch-tenant 子范围 | 同上 | `test_ac0101_switch_tenant_*` ×2 + `test_switch_tenant.py`，包含在 419 passed：五分支（租户不存在/未加入/invited/disabled/removed）统一 403 FORBIDDEN canonical 同形、archived 目标 403 TENANT_DISABLED、active 目标 200 换上下文（新 Cookie 下发、原会话落库 revoked、旧 Cookie 401、`/auth/me` 已是目标租户上下文）、suspended 目标持管理码 200 且 access_mode=restricted 权限裁剪至 `{tenant.read, domains.read}`、受限源会话切往 suspended 非管理员目标 403 拒绝零写入（评审 HIGH-1 回归）且目标内补管理码后合法降级 200 restricted | pass |
+| AC01.01 sessions 管理子范围 | 同上 | `test_ac0101_sessions_list_whitelist_and_revoke_five_states` + `test_session_admin.py`，包含在 419 passed：列表页信封四键白名单（id/status/expires_at/last_seen_at）、token 明文与 token_hash 出网缺席、他人与跨租户行不出现；撤销五态——本人 204 落库 revoked 且该 Cookie 401、授权管理员（`members.update`）撤他人 204 且被撤 Cookie 401、无权 403 零写入、越租户与未知目标 404 canonical 同形、重复撤销两型（管理员重撤他人 401 SESSION_REVOKED；**撤己当前后重复 DELETE → 401 AUTH_REQUIRED 分型显式断言**，评审 LOW-3/记账 14） | pass |
+| AC01.03、AC02.03 停用/到期后队列停发、套餐禁用交集、T03+ | 不在 T02-P5（短信/OAuth 属 DEC07、消息/套餐属 T04/T11、业务域待 T03+） | 未运行 | not_run |
+
+门禁：line 97.40%、branch 91.71%，均达到 80%；ruff/mypy 干净（46 source files）、`alembic check` 对单 head `9aa6e72e7174` 零漂移、契约工件双跑幂等（lock 重导 ×2 + TS 生成后 `git diff --exit-code` 0）、health/version smoke 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 419 passed / line 97.40% / branch 91.71%。原始日志摘要见 WORK-LOG。
 
 每个 `ACxx.yy` 对应 `Fxx.yy`；AC 组与 API 组、数据实体和工作包由 traceability.json 关联。下列是可观察验收条件，后续任务必须转为自动化测试与必要的真实授权联调。
 

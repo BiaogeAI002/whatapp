@@ -59,6 +59,7 @@ erDiagram
 | `member_invitations` T | email:V(254)!、login_name:V(80)!、organization_id:Id?、role_ids:Json!、token_hash:V(255)!、expires_at:Time!、consumed_at:Time? | token_hash 唯一；角色均验证同租户；只在接受邀请事务内授予仍有效的角色 |
 | `auth_sessions` T | user_id:Id!、membership_id:Id!、token_hash:V(255)!、status:SM01.session!、expires_at:Time!、last_seen_at:Time!、authz_version:Int!、access_mode:normal/restricted! | token_hash 唯一；tenant+membership+status；到期租户仅签 restricted 允许清单会话，不授予正常业务权 |
 | `auth_challenges` G | user_id:Id!、audience:platform/tenant!、tenant_id:Id?、subject_id:Id!、challenge_hash:V(255)!、purpose:login/mfa_enrollment!、pending_secret_ref:V(255)?、status:SM01.challenge!、attempts:Int=0、expires_at:Time!、consumed_at:Time? | tenant 必须带同租户成员；platform 必须 tenant=null 且匹配平台成员；enrollment 待验证 secret 置于受控临时存储，确认后写 user.mfa_secret_ref，失败/到期销毁 |
+| `auth_failure_counters` G | scope:V(16)!、identity_hash:V(64)!、failures:Int=0、locked_until:Time?、updated_at:Time! | scope+identity_hash 复合主键（sha256 口令不落库）；登录/密码重置按提交身份计数锁定，账号不存在同样计数；锁过期自动清零重开，成功认证清零；保留期挂 DEC05 |
 | `password_reset_tokens` G | user_id:Id!、token_hash:V(255)!、expires_at:Time!、consumed_at:Time? | token_hash 唯一；原子消费；不查询他人账号状态 |
 | `identity_links` G | user_id:Id!、provider:V(40)!、subject:V(255)! | provider+subject 唯一；条件 DEC07 |
 | `roles` T | name:V(80)!、enabled:Bool=true | tenant+name 唯一；系统保留角色禁止普通删除 |

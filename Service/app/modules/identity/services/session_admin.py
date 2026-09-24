@@ -71,7 +71,9 @@ def revoke_session(
 
     require_permission 由路由注入（api._require_permission 的闭包）：他人路径才回调
     「members.update」——restricted 裁剪、种子码语义与其它 members.update 端点同源，
-    服务层不复制权限判定。
+    服务层不复制权限判定。评审 checklist（P5 记账 13）：新增本函数调用点必须复查
+    注入的是真实权限闭包——传空 lambda 即成静默越权面（本人路径不回调，故漏注入
+    只在"撤销他人"时暴露）。
     """
     with db.session() as session:
         current = session.execute(

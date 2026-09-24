@@ -55,6 +55,8 @@ message 可本地化，code 不可变；details 仅白名单字段/原因，不�
 | 429 | `RATE_LIMITED`、`QUOTA_EXCEEDED` | Retry-After；不轮换身份绕过 |
 | 502/503 | `PROVIDER_UNAVAILABLE`、`SERVICE_UNAVAILABLE` | 区分有无副作用，unknown 必须核对 |
 
+机读工件口径记账（P5 评审 7/10/15 族，2026-09-24）：① operationId 以锁定工件 `Service/contracts/openapi.lock.json`（FastAPI 自动生成名，如 `post_api_v1_auth_password_resets_post`）为客户端生成权威，本文件与 OPENAPI-31 手写 `Postauth_*` 风格仅为文档层标签——全库统一改名挂独立小改，改名须同批重生成 TS 类型；② 实现层 `AUTH_ERROR_RESPONSES` 共享响应集对每条 auth 路由统一多声明 404/409/503/429 等（logout/login/password-resets 同款既有家族口径），上表七码表是语义码清单而非逐路径可达码穷举——两层各司其职，勿按表反删实现声明；③ 锁定工件相对本文件与 OPENAPI-31 存在 format/enum 保真缺口（status 裸 string、id 无 format:uuid、时间无 date-time）——保真补齐随 ① 的改名小改一并做，当前以 DTO 运行时校验（StrictRequest/uuid 路径参数）为行为权威。
+
 ### 分页、写入与版本
 
 列表 query：`limit:int=20 [1,100]`、`cursor:string? <=1024`、各组允许字段；`q` 最长 120；时间窗 from/to 必须 RFC3339，from<to，普通查询最多 90 天候选。分页稳定排序 `occurred_at,id` 或 `created_at,id`，游标绑定查询和租户；变更筛选后旧 cursor 拒绝。租户绑定的实现口径（2026-09-23 记账）：当前以"锚点行须仍属本租户、否则 400"完成绑定（安全等价已评审），无 HMAC 签名——签名是否补齐待后续裁决。
@@ -112,9 +114,9 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 | POST `/auth/mfa/verify` | O：challenge_id:Id、code:V(8) | 200 SessionView+Cookie | 单次挑战、限失败次数 |
 | GET `/auth/me` | M | 200 SessionView | 返回当前有效授权，不用缓存旧角色 |
 | POST `/auth/logout` | M+CSRF | 204 | 持久撤销当前会话 |
-| POST `/auth/password-resets` | O：tenant_code、email | 202 固定 received=true | 不返回实际用户/通知结果 |
+| POST `/auth/password-resets` | O：tenant_code、email | 202 固定 received=true；滥用 429 RATE_LIMITED+Retry-After | 不返回实际用户/通知结果；同 tenant\|email 恒计数 5 次/15 分钟锁定，命中与未命中对 429 同形（防枚举，记账 2） |
 | POST `/auth/password-resets/confirm` | O：token:V(256)、new_password:V(128) | 204 | 单次消费、吊销旧会话 |
-| POST `/auth/switch-tenant` | M：tenant_code | 200 SessionView+新 Cookie | 必须已属于目标租户 |
+| POST `/auth/switch-tenant` | M：tenant_code | 200 SessionView+新 Cookie | 必须已属于目标租户；切换后原会话与派生自 session_id 的旧 CSRF 同失效，客户端须重取 `/auth/csrf` 再发后续写请求 |
 | GET `/auth/sessions` | M | 200 会话 id/status/expires_at/last_seen_at 列表 | 只本人或专用管理权；不回 token |
 | DELETE `/auth/sessions/{session_id}` | M+CSRF | 204 | 本人/授权管理员撤销 |
 
