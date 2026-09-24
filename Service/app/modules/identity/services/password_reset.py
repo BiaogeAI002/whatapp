@@ -16,7 +16,7 @@ from datetime import timedelta
 from sqlalchemy import select, text
 
 from app import db
-from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT, TOKEN_EXPIRED
+from app.core.errors import RATE_LIMITED, RESOURCE_NOT_FOUND, STATE_CONFLICT, TOKEN_EXPIRED
 from app.modules.identity import security as sec
 from app.modules.identity.models import (
     Membership,
@@ -25,6 +25,7 @@ from app.modules.identity.models import (
     User,
 )
 from app.modules.identity.services import jobs as job_svc
+from app.modules.identity.services import throttle
 from app.modules.identity.services.common import ServiceError, now, rowcount
 
 # 候选值：DEC11/DEC05 冻结前的工程默认，非契约事实——调整只改本常量；
@@ -37,9 +38,27 @@ _TOKEN_EXPIRED_MSG = "重置令牌已过期"
 
 
 def request_reset(tenant_code: str, email: str) -> None:
-    """防枚举发起：命中才写令牌行与通知意图行；未命中零写入，响应完全同形。"""
+    """防枚举发起：命中才写令牌行与通知意图行；未命中零令牌/作业写入，响应完全同形。
+
+    本端点是未认证写放大入口（每次命中 2 行落库），按 P2 登录节流同机制补最小
+    节流（P5 记账 2 本步裁决落地）：以提交的 tenant|email 为计数身份，5 次后
+    锁 15 分钟回 429 RATE_LIMITED + Retry-After（与登录同参、复用 auth_failure_counters）。
+    """
     normalized_email = email.strip().lower()
     with db.session() as session:
+        # 计数身份含提交的 tenant|email（账号不存在同样计数）；命中与否对 429 行为
+        # 必须逐字节同形——只在命中计数或命中清零都会让锁定本身成为存在性 oracle，
+        # 因此每次到达服务层恒计数、业务路径不清零（锁过期由 throttle.check 清零）
+        identity = f"{tenant_code}|{normalized_email}"
+        retry_after = throttle.check(session, "password_reset", identity)
+        if retry_after is not None:
+            raise ServiceError(
+                RATE_LIMITED,
+                "尝试次数过多，请稍后再试",
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
+        throttle.record_failure(session, "password_reset", identity)
         # 命中条件 = 该租户内 active 成员且账号未停用的邮箱；ORM 列查询保证
         # UUID TypeDecorator 回读成 36 位字符串（text() 裸查会拿到原始字节）
         hit = session.execute(
@@ -54,8 +73,9 @@ def request_reset(tenant_code: str, email: str) -> None:
             )
         ).first()
         if hit is None:
-            # 未命中：不建行不发作业不生成令牌明文——响应与命中完全同形，
-            # 不给账号/租户存在性 oracle（契约"不返回实际用户/通知结果"）
+            # 未命中：零令牌/作业写入、不生成令牌明文——响应与命中完全同形，
+            # 不给账号/租户存在性 oracle（契约"不返回实际用户/通知结果"）；
+            # 节流计数行两分支同写（见上方恒计数注释），不构成存在性信号
             return
         user_id, tenant_id = str(hit[0]), str(hit[1])
 

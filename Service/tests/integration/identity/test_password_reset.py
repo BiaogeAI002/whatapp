@@ -3,8 +3,11 @@
 钉住契约要点：POST /auth/password-resets 命中/未命中对调用方完全同形——恒 202
 {"received": true}（契约"不返回实际用户/通知结果"），规范化响应字节级相等（剥离
 per-request trace_id 后逐字节比对），响应体不含明文 token；命中才落
-password_reset_tokens 行（token 只存 sha256）+ job_runs 通知意图行，未命中零写入
-（防枚举钉死，连令牌明文都不生成）；TTL 候选 30 分钟按 expires_at 列值生效；
+password_reset_tokens 行（token 只存 sha256）+ job_runs 通知意图行，未命中零
+令牌/作业写入（防枚举钉死，连令牌明文都不生成；节流计数行两分支同写、不构成
+存在性信号）；O 面最小节流（P5 记账 2 按 P2 先例裁决落地）：同 tenant|email
+恒计数 5 次后 429 RATE_LIMITED + Retry-After，命中/未命中对 429 行为同形；
+TTL 候选 30 分钟按 expires_at 列值生效；
 confirm L3 原子消费分型——重放 409 STATE_CONFLICT / 过期 410 TOKEN_EXPIRED /
 未知 404——消费成功后 argon2 重设密码，同一事务吊销该 user 名下全部 active
 auth_sessions/platform_sessions（跨租户 M 会话一并，裁决 2），旧 Cookie /auth/me 401；
@@ -337,7 +340,7 @@ def test_request_reset_hit_and_miss_share_identical_202_body(
     assert job[9] == user["id"]
 
     # 未命中三分支（用户不存在 / 租户不存在 / 邮箱错）+ 成员未激活分支：
-    # 全部同码同文同形 202，且相对命中零增量写入
+    # 全部同码同文同形 202，且相对命中零令牌/作业增量写入
     baseline_rows = len(_reset_rows(db_engine))
     baseline_jobs = len(_notice_jobs(db_engine, tenant["id"]))
     misses = [
@@ -354,7 +357,8 @@ def test_request_reset_hit_and_miss_share_identical_202_body(
         assert _canonical_body(miss) == _canonical_body(hit), reason
         assert token not in miss.text
 
-    # 未命中零写入：不建行不发作业，连令牌明文都不生成（防枚举 oracle 封死）
+    # 未命中零令牌/作业写入：不建令牌行不发作业，连令牌明文都不生成（防枚举
+    # oracle 封死）；节流计数行两分支同写——仅断言令牌/作业表，不构成存在性信号
     assert len(captured) == 1
     assert len(_reset_rows(db_engine)) == baseline_rows
     assert len(_notice_jobs(db_engine, tenant["id"])) == baseline_jobs
@@ -658,3 +662,37 @@ def test_confirm_rejects_cross_origin_and_invalid_dto_without_consuming_token(
     assert ok.status_code == 204, ok.text
     rows = _reset_rows(db_engine, user["id"])
     assert rows[0]["consumed_at"] is not None
+
+
+# ---- 发起：O 面最小节流（P5 记账 2）——5 次后 429，命中/未命中同形 ----
+
+
+def test_request_reset_rate_limits_after_five_attempts_hit_and_miss_alike(
+    client, db_engine, make_tenant, make_user
+):
+    """同 tenant|email 恒计数（含命中）：5 次后锁 15 分钟，命中身份与不存在身份
+    的 429 码/文案逐字节同形——锁定行为不得泄露账号存在性（与登录节流同判据）。"""
+    tenant, user, _ = _seed_identity(db_engine, make_tenant, make_user)
+    hit_identity = (tenant["code"], user["email_normalized"])
+    # 第 5 次请求本身仍 202（先 check 后 record，锁在第 5 次计数时置位）
+    for i in range(5):
+        response = _request_reset(client, *hit_identity)
+        assert response.status_code == 202, (i, response.text)
+    locked_hit = _request_reset(client, *hit_identity)
+    assert locked_hit.status_code == 429, locked_hit.text
+    assert locked_hit.json()["error"]["code"] == "RATE_LIMITED"
+    assert int(locked_hit.headers["retry-after"]) > 0
+
+    # 不存在身份（未知租户）同参计数同样锁定，429 错误体剥 trace_id 后与命中身份
+    # 逐字节相等——锁定本身不可成为存在性 oracle
+    ghost_identity = (_UNKNOWN_TENANT, _GHOST_EMAIL)
+    for i in range(5):
+        response = _request_reset(client, *ghost_identity)
+        assert response.status_code == 202, (i, response.text)
+    locked_ghost = _request_reset(client, *ghost_identity)
+    assert locked_ghost.status_code == 429, locked_ghost.text
+    assert _canonical_body(locked_ghost) == _canonical_body(locked_hit)
+
+    # 计数按 tenant|email 分桶：同租户另一邮箱不受牵连，仍正常受理
+    neighbor = _request_reset(client, tenant["code"], _TYPO_EMAIL)
+    assert neighbor.status_code == 202, neighbor.text
