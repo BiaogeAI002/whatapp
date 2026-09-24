@@ -1,8 +1,8 @@
 # 验收标准与测试矩阵
 
-当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M 与 T02-P2 platform-P 子范围已有 pass 记录，其余运行结果仍 not_run。
+当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M、T02-P2 platform-P、T02-P3 组织·成员·授权、T02-P4 支持访问 S 面各子范围已有 pass 记录（见下各运行记录），其余运行结果仍 not_run。
 
-版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
+版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录），T02-P4 已补 AC03.03 的 S 面支持访问只读与撤销（见下 T02-P4 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
 
 ### T02-P1 运行记录（2026-09-21）
 
@@ -37,6 +37,16 @@
 | AC02.03 停用/到期后队列停发；AC03.02 完整（套餐禁用交集、父子消息授权）；AC03.03 S 面只读与撤销 | 不在 T02-P3（消息/套餐/S 支持面属 T04/T11/P4-P5） | 未运行，不由 P3 结果推断 | not_run |
 
 门禁：line 96.78%、branch 89.63%，均达到 80%；ruff/mypy 干净、`alembic check` 对单 head `e8c94ded1db7` 零漂移、契约工件双跑幂等（lock 重导 + TS 生成后 `git diff --exit-code` 0）、health/version smoke 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 321 passed / line 96.78% / branch 89.63%。原始日志摘要见 WORK-LOG。
+
+### T02-P4 运行记录（2026-09-23）
+
+| 验收范围 | 环境 / 命令 | 实际证据 | 状态 |
+| --- | --- | --- | --- |
+| AC03.03 S 面只读与撤销（支持访问全链路子范围） | GitHub Actions MySQL 8.4 服务容器；migration roundtrip（至 rev6 `9aa6e72e7174` up→down→up）+ `REQUIRE_MYSQL_TESTS=1 pytest`；[run 35967428891](https://github.com/BiaogeAI002/whatapp/actions/runs/35967428891) | `test_ac0303_*` ×6，包含在 383 passed：①全链路——P 申请 201 pending（批准前伪造 grant 换会话 404、零支持身份）→ M 待办可见 → 同事批准（动作丢 `messages.read`+范围只留 org_in 双子集收窄、If-Match v1→v2、落库 grant.support_user_id=申请 P）→ P 换 S 201+独立 `wa_support_session`（落库三重绑定 grant/platform_session/sha256 token、换会话前后 membership 计数不变=不造假 M）→ S 读 `/support/members`+`/support/organizations`（resource_scope 行级过滤：范围外/无组织成员与子组织不出现；脱敏键集精确、联系方式类与 version 零出网）→ 退出 204 后手动塞回 Cookie 读仍 401（服务端吊销）；②grant 撤销→再换会话 403 且既有 S 会话读 401+DB `expired`、过期 grant 同口径 403 零签发、P 会话撤销后 S 读同 kill（三重绑定第二腿）；③自批 403 零写入、越子集 422 details 逐码（allowed_actions/resource_scope 各一）且申请仍 pending v1 零 grant；④未注册动作 403 双层（注册表撤条目 403"只读能力未开放"+未挂载路径 404）+ 会话动作缺失 403"当前授权范围不含该操作"；⑤S 写拒绝——读路径 POST 405、S Cookie 打业务写端点 401 且组织零新增；⑥M/P/S 三 Cookie 3×3 矩阵：本面 200、异面全 401 AUTH_REQUIRED；⑦他人 grant 借换 403（与撤销同文案不可枚举）+ 本人正对照 201 | pass |
+| AC03.03 下载面（download/socket ticket 校验同 S、保留平台真实身份） | 不在 T02-P4（票证本体属 T12 拟建，API20/21） | 未运行，不由 P4 结果推断 | not_run |
+| AC02.03 停用/到期后队列停发；AC03.02 完整（套餐禁用交集、父子消息授权）；P5；AC01.03 | 不在 T02-P4（消息/套餐属 T04/T11，密码重置/切换租户/会话列表属 P5） | 未运行 | not_run |
+
+门禁：line 97.24%、branch 91.12%，均达到 80%；ruff/mypy 干净（44 source files）、`alembic check` 对单 head `9aa6e72e7174` 零漂移、契约工件双跑幂等（lock 重导 ×2 + TS 生成后 `git diff --exit-code` 0）、health/version smoke 200 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 383 passed / line 97.24% / branch 91.12%。原始日志摘要见 WORK-LOG。
 
 每个 `ACxx.yy` 对应 `Fxx.yy`；AC 组与 API 组、数据实体和工作包由 traceability.json 关联。下列是可观察验收条件，后续任务必须转为自动化测试与必要的真实授权联调。
 

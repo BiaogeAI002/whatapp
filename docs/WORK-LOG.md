@@ -202,3 +202,26 @@
 - **下一步**：P4/P5 分计划编写与批准；功能分支合并回 main 由用户决定。
 
 - **item 20 裁决（2026-09-23）**：用户选定②——维持文档红字声明（CreateTenant 的 admin_email/plan_id 接受但不持久化）；后续如需真落库走 rev6+DEC 口径。
+
+## 2026-09-23：T02-P4 收尾交接（Task 5 验收矩阵 + 13 条记账 + 文档同步）
+
+- **本次 F/T**：T02-P4 全部 5 任务（计划 `superpowers/plans/2026-09-23-t02-p4-support-access.md`）——T1-T4 已由并行实现者完成并经 spec/quality 两级评审整改；本次完成 Task 5：AC03.03 S 面验收矩阵（6 用例）+ 13 条评审记账逐条落盘 + 全量门禁 + CI 核实 + 文档同步 + 计划勾选。对应 F03.03（P 申请 → M 审批限时 grant → P 换独立 S 只读会话 → S 注册表白名单只读 → 退出/撤销失效）。
+- **变更文件**：
+  - 新增 `Service/tests/integration/identity/test_support_acceptance.py`（AC03.03 S 面 6 用例：全链路、grant 撤销/过期/P 会话失效杀 S 读、自批 403+越子集 422、未注册动作双层+S 写拒绝、M/P/S 三 Cookie 3×3 矩阵、他人 grant 借换 403）；
+  - 13 条记账的规格/代码修正（与验收测试同批 5c8a791）：`docs/api/OPENAPI-31.json`（两条支持列表 GET 补 limit/cursor 声明）、`docs/api/API-CONTRACT.md`（§1 补 approve 201 只回 Location 无 ETag 创建面例外记账）、`Service/tests/integration/identity/support_fixtures.py`（新建——三文件重复 `_p_login`/`_m_login`/`_seed_platform_role` 收敛，记账 13b）、`test_support_registry.py`（`/support/organizations` 独立 M/P Cookie 401 audience 用例，记账 13a）、`test_support_access.py`/`test_support_sessions.py`（改用共享夹具，4 元组解包）；
+  - 本批文档同步：`docs/quality/ACCEPTANCE.md`（T02-P4 运行记录）、`docs/delivery/TASKS.md`（T02 行 P4 done、DOC05 注记 P4 计划已执行）、`docs/WORK-LOG.md`（本条）、本计划（24 个步骤复选框 + 13 条记账按终态逐条打钩留痕 + 文末执行记录）、`Service/app/modules/identity/README.md`（表数 22→25、S 面已实施、补 support 文件行）、`Service/tests/README.md`（工厂清单补 make_support_request/make_support_grant、TRUNCATE 20→25）、`Service/tests/integration/README.md`（TRUNCATE 20→25、文件清单补 support 测试行）。
+- **验证命令与结果（均实际执行并检查输出）**：
+  - `cd Service && DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_p4_task5_test' REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json` → **383 passed**（123.56s）；
+  - `uv run python scripts/check_coverage.py coverage.json` → coverage gate passed: **line=97.24% branch=91.12%**（门槛各 80.00%）；
+  - `uv run ruff check app tests scripts` → All checks passed；`uv run mypy app` → Success: no issues found in 44 source files；`uv run alembic check`（同 DATABASE_URL，head `9aa6e72e7174`）→ No new upgrade operations detected；
+  - 契约工件双跑幂等：`uv run python scripts/export_openapi.py` 连跑两次 + `pnpm --filter @wa/api-client run generate` → `git diff --exit-code Service/contracts/openapi.lock.json packages/api-client/src/generated` 退出码 0；
+  - `node tooling/agent-quality/src/cli.mjs check --registry tooling/agent-quality/deployment/projects.candidate.json --cwd .` → passed（规格文档改后执行）。
+- **CI（推功能分支 `feat/t02-p4-support-access`，验收测试先行推送 SHA 5c8a791 供 CI 覆盖后写入本证据，合并回 main 由用户决定）**：[run 35967428891](https://github.com/BiaogeAI002/whatapp/actions/runs/35967428891) conclusion=**success**（backend+frontend 双 job）。backend 日志实录：ruff `All checks passed!`、mypy `44 source files`、migration roundtrip 至 rev6 `9aa6e72e7174`、`383 passed, 2 warnings in 227.33s`、`coverage gate passed: line=97.24% branch=91.12%`、health/version smoke 200；frontend job success（pnpm lint/typecheck/test/build 全绿：features 1 + api-client 5 + ui 1 + admin 2 + daili 2 + vuedemo 2 用例通过）。本地与 CI 同为 383 passed / line 97.24% / branch 91.12%。
+- **提交链（T02-P4，计划落盘 4d16dca 之后）**：4c26fec（T1 rev6）→ 5d1e26f（T1 评审整改：三表租户 FK+复合外键）→ f62b980（计划 grant_id 代码块勘误）→ 5774b02（FK 负例回归+形状断言）→ ac152b5（T2 申请/审批 L6）→ 02d55ba（P 门改挂 platform.support.request）→ a83b1ed（计划两处勘误：自然人自批、P 门）→ ae0f049（scope 两列 object 注解）→ 199a98c（T3 换会话/退出）→ 578550e（换会话 201 补 Location）→ 6b6b13b（签发主体同一性：必须是被批准人本人）→ 4d212ec（T4 注册表白名单）→ 354b0a5（API03 补 S 只读两路径，契约两文档同改）→ 5c8a791（Task 5 验收矩阵+13 条记账）→ 本提交（文档同步）。
+- **未验证的外部能力**：download/socket ticket 票证本体（API20/21，T12 拟建——注册表仅留注释位）；S 面 WebSocket（EVENTS/T12）；grant 到期定时清理 worker（超期由读取/换会话惰性失效，定时回收挂 DEC05）；真实上游提供商（WAHA/Evolution/Baileys，DEC04/DEC12 未核实）；生产部署。
+- **未决 DEC**：DEC05（保留期——grant/support_sessions 过期行清理策略挂此项）、DEC11（S 会话 TTL=2h 与 M/P 24h 均为冻结前候选值）、DEC04/DEC07/DEC08/DEC09/DEC12 pending（不在 P4 范围）、DEC13（CAPTCHA）。
+- **遗留清单（P4 收尾登记，待用户排期，未擅自开工）**：
+  - **L6 audit 腿挂起（记账 2）**：DMS L6 要求"创建 grant+改 decision+记 audit 同事务"，但 `audit_logs`/`platform_audit_logs` 两表尚未建模（T12 域）——批准当前为无审计腿的两步同事务；audit 表落地时在 `approve_request` 同事务补写。关联项：`docs/delivery/LOGGING-GAP-REPORT.md`（main c9b46c2 已落盘、本分支基点 4d16dca 未含，合并后生效）缺口 #5「审计日志零实现」明确点名本挂起与 CODE-FLOWS 五处"同事务审计"，其 §4 建议排期第 2 条即解锁本腿；
+  - **备忘记档（记账 4-12，均不改行为）**：4 `_scope_violations` 无递归深度上限（持 support.approve 的特权身份可投极深嵌套 JSON 触发 RecursionError→500，量级小未加限，后续可加深度上限或 pydantic 校验层收口）；5 FOR UPDATE 阻塞语义为间接断言（第二连接在批准开锁前改写、批准读到最新态→409 且零覆盖，串行等价验证而非真并发压测）；6 P 本人列表缺 `(tenant_id, support_user_id)` 索引（当前量级无实感，慢查询浮现时补）；7 S 会话签发侧 grant 检查到 commit 间无 FOR UPDATE（并发撤销可致失效 grant 短暂落库；读侧逐请求重验即杀 + 主体字段不可变已缓解，收紧挂后续 issue 内 grant 行 FOR UPDATE）；8 并发改写 CAS 为串行模拟断言（rowcount≠1 腿经直调达成，用例注释已披露）——并入 5 旁注；9 lock 创建面 201 `headers` 不含 Set-Cookie 而 OPENAPI-31 声明之（运行时 `set_cookie` 非 response model 声明面，应用级既有形态，非契约漂移）；10 跨页顺序断言依赖工厂微秒时间戳严格递增（同微秒并列回落 uuid 排序，理论可 flake、概率极低）；11 注册表闭合测试钉 (path,method) 集合与全 GET、不钉 handler↔action 绑定（新增路由沿用"逐路径响应形状断言"惯例，现有两路径键集已钉）；12 `member_ids` 值非 list 时回落 `organization_ids` 过滤（结果仍 ⊆ 显式批准范围无越权，仅字面语义边缘，key 语义冻结待 DEC）；
+  - S 会话签发/读侧逐请求重验三重绑定已实现并测；跨租户批量支持、消息/文件读取面（`messages.read` 等）属 T04+ 域未实现（注册表无条目即 403）；AC03.03 下载面 not_run（T12）。
+- **下一步**：T02-P5 分计划编写与批准；功能分支合并回 main 由用户决定。
