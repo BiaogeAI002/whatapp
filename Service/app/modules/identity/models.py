@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -548,7 +549,9 @@ class SupportAccessGrant(Base, TenantIDMixin, IDMixin):
     approved_by: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     allowed_actions: Mapped[list[str]] = mapped_column(JSON(), nullable=False)
-    resource_scope: Mapped[list[str]] = mapped_column(JSON(), nullable=False)
+    # 契约为对象（OPENAPI resource_scope object）：注解如实标对象，防止未来 ORM 读方
+    # 按数组迭代踩坑；历史数组行的兼容是子集校验层的宽容，不进本列类型
+    resource_scope: Mapped[dict[str, Any]] = mapped_column(JSON(), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     __table_args__ = (
@@ -579,7 +582,9 @@ class SupportAccessRequest(Base, TenantIDMixin, IDMixin):
     __tablename__ = "support_access_requests"
     support_user_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     requested_actions: Mapped[list[str]] = mapped_column(JSON(), nullable=False)
-    requested_resource_scope: Mapped[list[str]] = mapped_column(JSON(), nullable=False)
+    # 契约为对象（OPENAPI requested_resource_scope object）：注解如实标对象，防止未来
+    # ORM 读方按数组迭代踩坑；历史数组行的兼容是子集校验层的宽容，不进本列类型
+    requested_resource_scope: Mapped[dict[str, Any]] = mapped_column(JSON(), nullable=False)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     decision: Mapped[str] = mapped_column(String(10), nullable=False)
