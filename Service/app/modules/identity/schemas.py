@@ -54,6 +54,14 @@ class MfaVerifyRequest(StrictRequest):
     code: str = Field(min_length=6, max_length=8)
 
 
+class MfaStepUpRequest(StrictRequest):
+    """MFA 二次验证（OPENAPI-31 MfaStepUpRequest，API01 /auth/mfa/step-up）：
+    绑定当前 M 会话，与登录挑战的 challenge_id 无关——验码后只置该会话的
+    mfa_verified，不换发新会话、不回 Cookie。"""
+
+    code: str = Field(min_length=6, max_length=8)
+
+
 class EnrollmentStartRequest(StrictRequest):
     model_config = ConfigDict(
         extra="forbid",

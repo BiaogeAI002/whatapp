@@ -307,6 +307,24 @@ def switch_tenant(body: sch.SwitchTenantRequest, request: Request, response: Res
     )
 
 
+@router.post(
+    "/mfa/step-up",
+    status_code=204,
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def mfa_step_up(body: sch.MfaStepUpRequest, request: Request, response: Response):
+    # MFA step-up（DEC11 ②）：M + Origin/CSRF 双守卫后校验当前会话用户的 TOTP，
+    # 只把这一行会话的 mfa_verified 置 1（不换发会话、不回 Cookie）——它是
+    # switch-tenant 管理员闸的处置指引，验码通过即可再切
+    _, session_id = _actor(request)
+    check_csrf(request, session_id)
+    session_svc.step_up_mfa(
+        session_id, body.code, settings=request.app.state.settings
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+
 @router.get(
     "/sessions",
     response_model=ListEnvelope[sch.SessionListItemView],

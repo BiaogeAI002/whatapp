@@ -474,7 +474,8 @@ def test_session_read_restricts_admin_after_tenant_suspension(
                 Membership.user_id == user.id,
             )
         ).scalar_one()
-        issued = sessions.issue_session(session, user, tenant, member)
+        # 管理员会话按 P1 必 MFA 口径签发即已验证（本用例聚焦 suspended 读侧行为）
+        issued = sessions.issue_session(session, user, tenant, member, mfa_verified=True)
     with db_engine.begin() as connection:
         connection.execute(
             text("UPDATE tenants SET status='suspended' WHERE id=UNHEX(REPLACE(:id,'-',''))"),

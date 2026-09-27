@@ -95,10 +95,10 @@ def _seed_session_row(
             text(
                 "INSERT INTO auth_sessions "
                 "(tenant_id,id,created_at,updated_at,version,user_id,membership_id,token_hash,"
-                " status,expires_at,last_seen_at,authz_version,access_mode) "
+                " status,expires_at,last_seen_at,authz_version,access_mode,mfa_verified) "
                 " VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:sid,'-','')),:now,:now,1,"
                 "UNHEX(REPLACE(:user,'-','')),UNHEX(REPLACE(:member,'-','')),:hash,:status,"
-                ":exp,:now,1,'normal')"
+                ":exp,:now,1,'normal',0)"
             ),
             {
                 "tenant": tenant_id,

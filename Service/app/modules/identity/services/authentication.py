@@ -151,7 +151,12 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
                 expires_at=expires_at,
             )
         throttle.reset(session, "tenant", identity)
-        return LoginResult("session", session=issue_session(session, user, tenant, member))
+        # 非管理员直登免 MFA（P1 口径），签发的会话因此未验证：切管理员上下文前
+        # 必须补 step-up（DEC11 ②），该标记只写在这一行会话上
+        return LoginResult(
+            "session",
+            session=issue_session(session, user, tenant, member, mfa_verified=False),
+        )
 
 
 def expire_challenge(session: Session, challenge: AuthChallenge) -> None:
@@ -249,6 +254,10 @@ def verify_mfa(
         if rowcount(consumed) != 1:
             session.rollback()
             raise ServiceError(sec.CHALLENGE_CONSUMED, "挑战已被处理", status_code=409)
-        issued = issue_session(session, user, tenant, member, commit=False)
+        # 管理员 MFA 验证通过即视为已完成二次验证（P1：管理员登录必 MFA），
+        # 签发即 mfa_verified=1——后续切管理员目标无需再 step-up
+        issued = issue_session(
+            session, user, tenant, member, mfa_verified=True, commit=False
+        )
         session.commit()
         return issued

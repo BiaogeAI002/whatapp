@@ -176,10 +176,10 @@ def _seed_session_row(
             text(
                 "INSERT INTO auth_sessions "
                 "(tenant_id,id,created_at,updated_at,version,user_id,membership_id,token_hash,"
-                " status,expires_at,last_seen_at,authz_version,access_mode) "
+                " status,expires_at,last_seen_at,authz_version,access_mode,mfa_verified) "
                 " VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:sid,'-','')),:now,:now,1,"
                 "UNHEX(REPLACE(:user,'-','')),UNHEX(REPLACE(:member,'-','')),:hash,'active',"
-                ":exp,:now,1,'normal')"
+                ":exp,:now,1,'normal',0)"
             ),
             {
                 "tenant": tenant_id,
@@ -502,6 +502,13 @@ def test_switch_tenant_suspended_or_expired_target_issues_restricted(
         [("menu.dashboard", "tenant.read"), ("menu.members", "members.read")],
     )
     old_token = _login(client, source)
+    # 源会话置"已完成 step-up"的已验证态：目标是管理员上下文，未验证的直登会话会被
+    # DEC11 ② 闸改判 403；闸本身由 test_mfa_step_up 单独覆盖，本例聚焦 restricted 裁剪
+    with db_engine.begin() as connection:
+        connection.execute(
+            text("UPDATE auth_sessions SET mfa_verified=1 WHERE token_hash=:h"),
+            {"h": sec.token_hash(old_token)},
+        )
 
     # 对照：裁剪前（normal 会话、持两菜单所需权限）菜单集与权限集
     me_before = client.get("/api/v1/auth/me")

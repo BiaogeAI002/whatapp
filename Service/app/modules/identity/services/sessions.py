@@ -9,12 +9,15 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import db
-from app.core.errors import AUTH_REQUIRED, FORBIDDEN
+from app.core.config import Settings
+from app.core.errors import AUTH_REQUIRED, FORBIDDEN, RATE_LIMITED
 from app.modules.identity import security as sec
+from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import AuthSession, Membership, Tenant, User
 from app.modules.identity.repository import permissions
 from app.modules.identity.repository import session_view as build_session_view
-from app.modules.identity.services.common import _ZERO_ID, ServiceError, now, rowcount
+from app.modules.identity.services import throttle
+from app.modules.identity.services.common import _ZERO_ID, ServiceError, keyring, now, rowcount
 
 
 def effective_session_mode(
@@ -39,8 +42,11 @@ def issue_session(
     tenant: Tenant,
     member: Membership,
     *,
+    mfa_verified: bool,
     commit: bool = True,
 ) -> dict[str, Any]:
+    """签发 M 会话。mfa_verified 必须由调用方按登录路径显式给值（管理员 MFA 登录 1、
+    非管理员直登 0、switch 继承源会话）——列无隐式默认，签名也不给默认，缺赋值会当场报错。"""
     if tenant.status == "archived":
         raise ServiceError(sec.TENANT_DISABLED, "租户不可用", status_code=403)
     token = sec.new_session_token()
@@ -63,6 +69,7 @@ def issue_session(
         created_at=current_time,
         updated_at=current_time,
         version=1,
+        mfa_verified=mfa_verified,
     )
     session.add(auth_session)
     session.flush()
@@ -175,6 +182,18 @@ def logout(token: str) -> None:
 # 统一 403 同码同文——调用方无法据响应推断某租户编码是否存在
 _SWITCH_FORBIDDEN_MSG = "无权切换到该租户"
 
+# 管理员上下文 step-up 固定文案（DEC11 ② 裁决 1/5）：目标有效权限命中
+# ADMIN_PERMISSIONS 而当前会话未验证时的唯一 403 文案，必须带 step-up 指路——
+# 不细分"目标是管理员"与其他拒绝面细节，调用方只拿到同一条处置指引
+_SWITCH_STEP_UP_MSG = "切换到管理员上下文需先完成 MFA 二次验证（POST /auth/mfa/step-up）"
+
+# step-up 节流身份 scope（P2/P5 先例：5 次/15 分钟 → 429 RATE_LIMITED+Retry-After）：
+# 按 user_id 计数而非 session_id——同一账号换会话不能重置猜测预算
+_STEP_UP_THROTTLE_SCOPE = "mfa_stepup"
+
+# 无 MFA 绑定的 step-up 固定文案（裁决 3）：指路先完成绑定，不绕道 enrollment
+_STEP_UP_NO_BINDING_MSG = "尚未绑定 MFA，请先完成 MFA 绑定后再重试"
+
 
 def switch_tenant(current_session_id: str, tenant_code: str) -> dict[str, Any]:
     """切租户上下文（API01 /auth/switch-tenant，计划裁决 3）：目标租户资格校验
@@ -218,16 +237,24 @@ def switch_tenant(current_session_id: str, tenant_code: str) -> dict[str, Any]:
         # 只属同一会话读侧语义，把源会话 access_mode 跨上下文传入会让源租户受限
         # 状态绕过目标租户的非管理员闸（评审 HIGH-1）；通过者由 issue_session
         # 按目标租户状态落 access_mode（suspended/expired → restricted）
-        mode = effective_session_mode(
-            tenant.status,
-            permissions(session, tenant.id, member.id),
-            "normal",
-        )
+        target_permissions = permissions(session, tenant.id, member.id)
+        mode = effective_session_mode(tenant.status, target_permissions, "normal")
         if mode is None:
             raise ServiceError(sec.TENANT_DISABLED, "租户不可用", status_code=403)
+        # MFA step-up 闸（DEC11 ②）：目标是管理员上下文（有效权限 ∩ ADMIN_PERMISSIONS
+        # 非空，与 P1 登录必 MFA 判定同一来源，不造新判定）且当前会话未完成二次验证
+        # → 403 固定文案指路 step-up；restricted 降级路径同在闸内（进受限租户的管理员
+        # 也是管理员上下文）。非管理员目标不看该标记；判定放在资格/租户状态之后，
+        # 避免把 archived/未加入分支的既有拒绝面改写成 step-up 文案
+        if target_permissions & sec.ADMIN_PERMISSIONS and not current.mfa_verified:
+            raise ServiceError(FORBIDDEN, _SWITCH_STEP_UP_MSG, status_code=403)
         # 换上下文（裁决 3）：先签目标租户新会话，再单行 CAS 撤销当前会话——
-        # 两写同一事务提交；CAS 落空（并发撤销/重放）即回滚不发半套上下文
-        issued = issue_session(session, user, tenant, member, commit=False)
+        # 两写同一事务提交；CAS 落空（并发撤销/重放）即回滚不发半套上下文。
+        # 新会话继承源会话的 mfa_verified：step-up 状态跟着用户走完这一次切换，
+        # 但只在换出的这一行上继续有效，不回写其他会话
+        issued = issue_session(
+            session, user, tenant, member, mfa_verified=current.mfa_verified, commit=False
+        )
         revoked = session.execute(
             text(
                 "UPDATE auth_sessions SET status='revoked',updated_at=:now "
@@ -240,3 +267,52 @@ def switch_tenant(current_session_id: str, tenant_code: str) -> dict[str, Any]:
             raise ServiceError(sec.SESSION_REVOKED, "会话已失效", status_code=401)
         session.commit()
         return issued
+
+
+def step_up_mfa(session_id: str, code: str, *, settings: Settings | None = None) -> None:
+    """MFA 二次验证（API01 /auth/mfa/step-up，DEC11 ②）：校验当前会话用户的 TOTP，
+    单行 CAS 把该会话 mfa_verified 置 1——**只升当前会话行**，不跨会话/跨租户传播。
+    失败计数走既有 throttle（scope="mfa_stepup"，5 次/15 分钟）；并发撤销/重放使 CAS
+    落空 → 401 SESSION_REVOKED（P2 logout 同口径）。"""
+    with db.session() as session:
+        current = session.execute(
+            select(AuthSession).where(AuthSession.id == session_id)
+        ).scalar_one_or_none()
+        if current is None or current.status != "active":
+            raise ServiceError(sec.SESSION_REVOKED, "会话已失效", status_code=401)
+        user = session.execute(select(User).where(User.id == current.user_id)).scalar_one()
+        if user.disabled:
+            raise ServiceError(AUTH_REQUIRED, "会话无效或已过期", status_code=401)
+        # 无 MFA 绑定 → 403 固定文案指路绑定（裁决 3）：绑定属登录挑战语义，
+        # 不在 step-up 里绕道 enrollment；该分支也就不消耗节流计数
+        if not user.mfa_secret_ref:
+            raise ServiceError(FORBIDDEN, _STEP_UP_NO_BINDING_MSG, status_code=403)
+        # 节流前置：验码前先看锁，锁定期间连验证码都不比对（429 + Retry-After）
+        retry_after = throttle.check(session, _STEP_UP_THROTTLE_SCOPE, user.id)
+        if retry_after is not None:
+            raise ServiceError(
+                RATE_LIMITED, "尝试次数过多，请稍后再试", status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
+        try:
+            secret = keyring(settings).decrypt(user.mfa_secret_ref, context=f"user-mfa:{user.id}")
+        except SecretKeyError as exc:
+            raise ServiceError(sec.SERVICE_UNAVAILABLE, "MFA 凭据不可用", status_code=503) from exc
+        if not sec.totp_verify(secret, code):
+            throttle.record_failure(session, _STEP_UP_THROTTLE_SCOPE, user.id)
+            raise ServiceError(sec.MFA_CODE_INVALID, "验证码不正确", status_code=401)
+        # 验码通过即清零（同 login：锁只针对连续失败），随后 CAS 置位
+        throttle.reset(session, _STEP_UP_THROTTLE_SCOPE, user.id)
+        verified = session.execute(
+            text(
+                "UPDATE auth_sessions SET mfa_verified=1,updated_at=:now "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-','')) AND status='active'"
+            ),
+            {"tenant": current.tenant_id, "id": session_id, "now": now()},
+        )
+        if rowcount(verified) != 1:
+            # 会话在验码期间被并发撤销：回滚不落半套状态（401 分型同 P2 logout）
+            session.rollback()
+            raise ServiceError(sec.SESSION_REVOKED, "会话已失效", status_code=401)
+        session.commit()

@@ -396,7 +396,7 @@
     "/auth/switch-tenant": {
       "post": {
         "summary": "切租户",
-        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 必须已属于目标租户。 ",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 必须已属于目标租户。 目标成员持管理员权限时，当前会话须已完成 MFA step-up（auth_sessions.mfa_verified），否则 403 FORBIDDEN 并指路 POST /auth/mfa/step-up。 ",
         "security": [
           {
             "M": []
@@ -464,6 +464,54 @@
           }
         },
         "operationId": "Postauth_switch_tenant"
+      }
+    },
+    "/auth/mfa/step-up": {
+      "post": {
+        "summary": "MFA 二次验证",
+        "description": "身份：M。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 切换进管理员上下文前的 MFA step-up：验 TOTP 后只置当前会话 mfa_verified，不换发会话、不回 Cookie；无 MFA 绑定 403 指路绑定，5 次/15 分钟失败后 429。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "204": {
+            "description": "无响应体"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaStepUpRequest"
+              }
+            }
+          }
+        },
+        "operationId": "Postauth_mfa_step_up"
       }
     },
     "/auth/sessions": {
@@ -5055,6 +5103,21 @@
           },
           "captcha": {
             "$ref": "#/components/schemas/CaptchaAnswer"
+          }
+        }
+      },
+      "MfaStepUpRequest": {
+        "type": "object",
+        "description": "TOTP code for the current M session; a successful verify only sets that session's mfa_verified (no new session, no Set-Cookie).",
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 6
           }
         }
       },

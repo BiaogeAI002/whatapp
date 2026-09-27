@@ -82,7 +82,7 @@ def test_login_name_resolution_is_scoped_to_tenant_before_global_email(monkeypat
     monkeypatch.setattr(
         authentication,
         "issue_session",
-        lambda _session, user, _tenant, resolved_member: {
+        lambda _session, user, _tenant, resolved_member, **_kwargs: {
             "token": "token",
             "view": {"user_id": user.id, "member_id": resolved_member.id},
         },
@@ -253,7 +253,7 @@ def test_direct_session_is_not_committed_before_response_view_is_ready(monkeypat
     monkeypatch.setattr(sessions, "build_session_view", fail_view)
 
     try:
-        sessions.issue_session(fake_session, user, tenant, member)
+        sessions.issue_session(fake_session, user, tenant, member, mfa_verified=False)
     except RuntimeError as exc:
         assert str(exc) == "permission lookup failed"
     else:
@@ -283,7 +283,7 @@ def test_archived_tenant_cannot_issue_even_a_restricted_session():
             raise AssertionError("archived tenant must fail before session INSERT")
 
     try:
-        sessions.issue_session(FakeSession(), user, tenant, member)
+        sessions.issue_session(FakeSession(), user, tenant, member, mfa_verified=False)
     except service.ServiceError as exc:
         assert exc.code == sec.TENANT_DISABLED
     else:

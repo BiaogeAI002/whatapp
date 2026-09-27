@@ -397,6 +397,9 @@ class AuthSession(Base, TenantIDMixin, IDMixin):
         MySQLInteger(unsigned=True), nullable=False, default=1
     )
     access_mode: Mapped[str] = mapped_column(String(10), nullable=False, default="normal")
+    # MFA step-up 标记（DEC11 ②）：签发时由服务层显式赋值（登录 MFA 路径 1、
+    # 非管理员直登 0、switch 继承源会话），无隐式默认——隐式默认会掩盖赋值缺失
+    mfa_verified: Mapped[bool] = mapped_column(nullable=False)
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_auth_sessions_token"),
         Index("ix_auth_sessions_tenant_member_status", "tenant_id", "membership_id", "status"),

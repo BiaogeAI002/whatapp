@@ -207,10 +207,10 @@ def _seed_auth_session(
             text(
                 "INSERT INTO auth_sessions "
                 "(tenant_id,id,created_at,updated_at,version,user_id,membership_id,token_hash,"
-                " status,expires_at,last_seen_at,authz_version,access_mode) "
+                " status,expires_at,last_seen_at,authz_version,access_mode,mfa_verified) "
                 " VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:sid,'-','')),:now,:now,1,"
                 "UNHEX(REPLACE(:user,'-','')),UNHEX(REPLACE(:member,'-','')),:hash,'active',"
-                ":exp,:now,1,'normal')"
+                ":exp,:now,1,'normal',0)"
             ),
             {
                 "tenant": tenant_id,
@@ -583,6 +583,13 @@ def test_ac0101_switch_tenant_restricted_downgrade_and_source_gate_regression(
     _source, source_csrf, _, user = _m_login(
         client, db_engine, make_tenant, make_user, None, codes=()
     )
+    # 源会话置"已完成 step-up"的已验证态：目标是管理员上下文，未验证的直登会话会被
+    # DEC11 ② 闸改判 403；闸本身由 test_mfa_step_up 单独覆盖，本例聚焦 restricted 降级
+    with db_engine.begin() as connection:
+        connection.execute(
+            text("UPDATE auth_sessions SET mfa_verified=1 WHERE token_hash=:h"),
+            {"h": sec.token_hash(client.cookies.get("wa_session"))},
+        )
 
     # 降级分支：suspended 目标 + 目标内管理码 → 200 且 access_mode=restricted
     suspended_target = make_tenant(status="suspended")
