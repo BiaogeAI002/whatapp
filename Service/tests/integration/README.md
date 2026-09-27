@@ -28,6 +28,8 @@
 | `identity/test_switch_tenant.py` | 切换租户：资格五分支统一 403、archived 拒、换上下文撤旧发新、restricted 降级、受限源不绕过目标闸、守卫零写入 |
 | `identity/test_session_admin.py` | 会话列表与撤销：四键白名单不回 token、本人/授权管理员撤销、越租户 404 防枚举、重复撤销 401、CSRF/Origin 零写入 |
 | `identity/test_p5_acceptance.py` | 验收矩阵：AC01.01 password reset（跨租户 M+P 吊销、S 连带惰性 expired、L3 分型）+ switch 全分支 + sessions 撤销五态（含撤己当前后重复 DELETE 401 分型） |
+| `identity/test_mfa_step_up.py` | MFA step-up（DEC11 ②）：rev7 列规格与 INSERT 显式 0/1 回读、登录两路径赋值、switch 管理员闸固定文案（restricted 同形）、step-up 验码/节流 429/无绑定 403/守卫与 DTO/撤销与 CAS 分型、只升当前会话行 |
+| `identity/test_mfa_step_up_acceptance.py` | 验收矩阵：DEC11 ② 全链路（闸 403 → step-up → 切管理员继承标记）+ 非管理员目标/管理员直登旁路 + 429/无绑定拒绝面 + L5 同账号跨会话共享节流预算 |
 | `integration/identity/support_fixtures.py` | support 面共享登录夹具（`p_login`/`m_login`，评审记账 13b 收敛三文件重复实现） |
 
 ## 必要流程

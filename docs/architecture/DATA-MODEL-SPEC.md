@@ -107,7 +107,7 @@
 
 **member_invitations**（T，事件）：email VARCHAR(254) !、login_name VARCHAR(80) !、organization_id BINARY(16)?（复合 FK）、role_ids JSON !、token_hash V(64) ASCII_BIN !（uq）、expires_at !、consumed_at ?；服务层验证角色同租户；接受事务内授予仍有效角色。
 
-**auth_sessions**（T，事件/可变）：user_id FK、membership_id（复合 FK (tenant_id,membership_id)）、token_hash V(64) ASCII_BIN !（uq）、status CHAR(12) chk active/revoked/expired、expires_at !、last_seen_at !、authz_version INT !、access_mode CHAR(10) chk normal/restricted。
+**auth_sessions**（T，事件/可变）：user_id FK、membership_id（复合 FK (tenant_id,membership_id)）、token_hash V(64) ASCII_BIN !（uq）、status CHAR(12) chk active/revoked/expired、expires_at !、last_seen_at !、authz_version INT !、access_mode CHAR(10) chk normal/restricted、mfa_verified BOOL !（无默认值，服务层显式赋值；DEC11 ② MFA step-up 标记，切管理员上下文前须为 1）。
 约束：ix_tenant_membership_status；restricted 仅悬挂/过期租户允许清单（SM01）。
 
 **roles**（T，可变）：name VARCHAR(80) ! → uq_tenant_name；enabled BOOL !=true；系统保留角色禁普通删除（服务层）。

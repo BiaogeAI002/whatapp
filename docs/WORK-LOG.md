@@ -254,3 +254,28 @@
 - **下一步**：T02 全相位收官（P1-P5 done）；T03+ 业务域待 DEC04；功能分支合并回 main 由用户决定。
 
 - **DEC11 子项裁决（2026-09-26）**：用户选定②——switch-tenant 切换至管理员 membership 时要求 **MFA step-up**（需会话 MFA 标记 + step-up 流程，另立小任务实施）；①维持现状与③禁止切入管理员均未采纳。step-up 任务计划落盘 `superpowers/plans/2026-09-26-t02-p5b-mfa-step-up.md`。
+
+## 2026-09-27：T02-P5b 收官交接（Task 2 验收矩阵 + 六项文档清单 + 全量门禁 + CI 核实）
+
+- **本次 F/T**：T02-P5b 全部 2 任务（计划 `superpowers/plans/2026-09-26-t02-p5b-mfa-step-up.md`）——Task 1（rev7 列 + 登录/切换标记赋值 + `POST /auth/mfa/step-up` + switch 管理员闸）已由实现者完成（13d2913，含 17 用例）；本次完成 Task 2：DEC11 ② 验收矩阵（6 用例）+ Step 4 六项文档清单逐条落盘 + 全量门禁 + CI 核实 + 文档同步 + 计划勾选。对应 F01（API01：step-up 端点与 switch-tenant 管理员目标闸）。
+- **变更文件**：
+  - 新增 `Service/tests/integration/identity/test_mfa_step_up_acceptance.py`（6 用例：主链"闸 403 → step-up → 切管理员继承标记"、非管理员目标旁路、管理员直登免验、节流 429+Retry-After、无绑定 403 指路且不耗预算、L5 同账号跨会话共享节流预算；常量收敛至 Task 1 单源 a43ec84）；`Service/tests/conftest.py` 注释 rev6→rev7；
+  - 六项清单的规格同步：`docs/architecture/DATA-MODEL.md` + `DATA-MODEL-SPEC.md`（auth_sessions 字段行补 `mfa_verified`）、`docs/quality/FLOW-WALKTHROUGHS.md`（F01.01 四列补 switch/step-up 链与闸口径、F01.02 失败列补"无绑定指路回 enrollment 路径"边界）、`docs/api/API-CONTRACT.md`（step-up 行补 503 SERVICE_UNAVAILABLE）、`docs/delivery/TASKS.md`（DOC05 登记 P5b 计划执行、T02 行覆盖/验收出口补 P5b）、`Service/tests/integration/README.md`（补两测试文件行）；
+  - 本批文档同步：`docs/quality/ACCEPTANCE.md`（T02-P5b 运行记录 + 概述两段补 P5b）、`docs/WORK-LOG.md`（本条：SessionView 待议 + 拆分备忘登记）、本计划（16 个复选框按终态勾选 + Step 4 六项逐条打钩带落点 + 文末执行记录）。T02 状态 token 不动（`t02_identity_p1_p5_done`）。
+- **验证命令与结果（均实际执行并检查输出）**：
+  - `cd Service && DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_p5b_test' REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json` → **442 passed**（231.04s）；
+  - `uv run python scripts/check_coverage.py coverage.json` → coverage gate passed: **line=97.44% branch=91.87%**（门槛各 80.00%）；
+  - `uv run ruff check app tests scripts` → All checks passed；`uv run mypy app` → Success: no issues found in 46 source files；`uv run alembic check`（同 DATABASE_URL）→ No new upgrade operations detected（单 head `1d2c12068b6a` 零漂移，`alembic current` 同值）；
+  - 契约工件双跑幂等：`uv run python scripts/export_openapi.py` 连跑两次 + `pnpm --filter @wa/api-client run generate` → `git diff --exit-code Service/contracts/openapi.lock.json packages/api-client/src/generated` 退出码 0；
+  - `node tooling/agent-quality/src/cli.mjs check --registry tooling/agent-quality/deployment/projects.candidate.json --cwd .` → passed（config-json + product-traceability 双 passed，文档改动后执行）。
+- **CI（推功能分支 `feat/t02-p5b-mfa-step-up`，验收测试先行推送 SHA 753ea5f 供 CI 覆盖后写入本证据，合并回 main 由用户决定）**：[run 36310989590](https://github.com/BiaogeAI002/whatapp/actions/runs/36310989590) conclusion=**success**（backend+frontend 双 job，head `753ea5fec`）。backend 日志实录：ruff `All checks passed!`、mypy `46 source files`、migration roundtrip（rev7 `1d2c12068b6a` up→down→up）、`442 passed, 2 warnings in 207.05s`、`coverage gate passed: line=97.44% branch=91.87%`、health/version smoke 通过；frontend job success（pnpm lint/typecheck/test/build 全绿：api-client 5 + features 1 + ui 1 + admin 2 + daili 2 + vuedemo 2 用例通过）。本地与 CI 同为 442 passed / line 97.44% / branch 91.87%。
+- **提交链（T02-P5b，计划落盘 b1be224 之后）**：13d2913（Task 1 实现：rev7 + 标记赋值 + step-up 端点 + switch 闸 + 17 用例）→ 753ea5f（Task 2 验收矩阵 6 用例 + conftest 注释）→ a43ec84（验收矩阵常量收敛至 Task 1 单源）→ 本提交（文档同步 + 六项清单落盘）。
+- **六项清单落点（计划 Task 2 Step 4 逐条）**：① DATA-MODEL 两文档字段行补 `mfa_verified`（DATA-MODEL.md auth_sessions 行 + DATA-MODEL-SPEC.md auth_sessions 段）；② SessionView 待议 → 本条遗留第 1 项；③ 拆分备忘 → 本条遗留第 2 项；④ FLOW-WALKTHROUGHS F01.01 四列 + F01.02 失败列核对补充；⑤ conftest rev6→rev7 注释 + 新测试 TOTP 取码走 `_totp_now` 安全区助手（`test_platform_acceptance.py:65` 先例，随 753ea5f）；⑥ API-CONTRACT step-up 行补 503 SERVICE_UNAVAILABLE（与 OPENAPI-31 该路径已声明的 503 对齐）。
+- **未验证的外部能力**：真实上游提供商（WAHA/Evolution/Baileys，DEC04/DEC12 未核实）；真实认证器设备的 TOTP 联调（测试全部用 pyotp 合成码 + 测试夹具注入的密钥环）；重置通知外发（job_runs 只记账不投递，DEC07）；生产部署、`__Host-` Cookie 前缀与 Origin scheme 部署约定（ARCHITECTURE §6 上线门槛，未实施）。
+- **未决 DEC**：**DEC11 本子项已闭环**——裁决②（切换进管理员上下文需 MFA step-up）随本相位落地，其余子项口径不变（reset TTL=30min、switch 撤旧会话、兄弟令牌并存[记账 1]、时序侧信道缓解[记账 4]、S 会话 TTL=2h 均为冻结前候选）；DEC05（保留期——auth_sessions 终态行清理与 `GET /auth/sessions` page 语义）、DEC07（通知外发）、DEC13（CAPTCHA）、DEC04/DEC08/DEC09/DEC12 仍 pending。
+- **遗留清单（P5b 收尾登记，待用户排期，未擅自开工）**：
+  - **SessionView 待议（Step 4-2）**：`mfa_verified` 不入 `SessionView` 白名单——前端靠 switch 403 固定文案指路 step-up，不预先下发标记；扩字段即契约 §2 白名单变更（SessionView 行）+ OPENAPI-31 同改，待议登记，本相位未实施；
+  - **拆分备忘（Step 4-3）**：`services/sessions.py` 318 行（issue/switch/step-up 三职责）临界结构契约 320 行上限、`identity/api.py` 1000 行超 800 软上限（存量债，P5b 前基线 982，本相位 +18）——均记拆分候选，未拆；
+  - MFA 改绑 / lost-MFA 审计恢复流程仍另立任务（P5 遗留不变）；operationId 全库改名 + lock format/enum 保真补齐仍挂 P5 记账 7/10/15 族；
+  - AC01.03（未配置渠道登录）、AC02.03 停用/到期后队列停发、套餐禁用交集仍 not_run——分属 DEC07/T04/T11；AC03.03 下载面属 T12。
+- **下一步**：T02 全相位（P1-P5 + P5b）done；T03+ 业务域待 DEC04；功能分支合并回 main 由用户决定。

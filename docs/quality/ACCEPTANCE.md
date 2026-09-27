@@ -1,8 +1,8 @@
 # 验收标准与测试矩阵
 
-当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M、T02-P2 platform-P、T02-P3 组织·成员·授权、T02-P4 支持访问 S 面、T02-P5 密码重置·切换租户·会话管理各子范围已有 pass 记录（见下各运行记录），其余运行结果仍 not_run。
+当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M、T02-P2 platform-P、T02-P3 组织·成员·授权、T02-P4 支持访问 S 面、T02-P5 密码重置·切换租户·会话管理、T02-P5b MFA step-up（DEC11 ②）各子范围已有 pass 记录（见下各运行记录），其余运行结果仍 not_run。
 
-版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录），T02-P4 已补 AC03.03 的 S 面支持访问只读与撤销（见下 T02-P4 运行记录），T02-P5 已补 AC01.01 的 password reset/switch-tenant/sessions 管理子范围（见下 T02-P5 运行记录；password reset 与 sessions 管理两项自 P1 起挂 not_run，随本相位转 pass）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
+版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录），T02-P4 已补 AC03.03 的 S 面支持访问只读与撤销（见下 T02-P4 运行记录），T02-P5 已补 AC01.01 的 password reset/switch-tenant/sessions 管理子范围（见下 T02-P5 运行记录；password reset 与 sessions 管理两项自 P1 起挂 not_run，随本相位转 pass），T02-P5b 已补 AC01.01 的 DEC11 ② MFA step-up 子范围（见下 T02-P5b 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
 
 ### T02-P1 运行记录（2026-09-21）
 
@@ -58,6 +58,16 @@
 | AC01.03、AC02.03 停用/到期后队列停发、套餐禁用交集、T03+ | 不在 T02-P5（短信/OAuth 属 DEC07、消息/套餐属 T04/T11、业务域待 T03+） | 未运行 | not_run |
 
 门禁：line 97.40%、branch 91.71%，均达到 80%；ruff/mypy 干净（46 source files）、`alembic check` 对单 head `9aa6e72e7174` 零漂移、契约工件双跑幂等（lock 重导 ×2 + TS 生成后 `git diff --exit-code` 0）、health/version smoke 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 419 passed / line 97.40% / branch 91.71%。原始日志摘要见 WORK-LOG。
+
+### T02-P5b 运行记录（2026-09-27）
+
+| 验收范围 | 环境 / 命令 | 实际证据 | 状态 |
+| --- | --- | --- | --- |
+| AC01.01 DEC11 ② MFA step-up 子范围（切管理员上下文二次验证） | GitHub Actions MySQL 8.4 服务容器；migration roundtrip（至 rev7 `1d2c12068b6a` up→down→up）+ `REQUIRE_MYSQL_TESTS=1 pytest`；[run 36310989590](https://github.com/BiaogeAI002/whatapp/actions/runs/36310989590) | `test_mfa_step_up.py`（17 用例）+ `test_mfa_step_up_acceptance.py`（6 用例），包含在 442 passed：①列规格——`auth_sessions.mfa_verified` 非空、无 DB 默认、INSERT 显式 0/1 回读（rev7）；②登录赋值——管理员 MFA 登录 1、非管理员直登 0（落库断言）；③主链——未 step-up 切管理员目标 403 唯一固定文案（active/suspended 两目标剥 trace_id 逐字节同形、文案含 step-up 指路）→ step-up 204 且当前会话行置 1 → 再切 200（`/auth/me` 已是目标上下文、新会话继承标记、旧会话 revoked）；④旁路——非管理员目标 0 标记照常 200、管理员直登会话（P1 必 MFA）免 step-up；⑤拒绝面——错码 5 次后 429 RATE_LIMITED+Retry-After、无 MFA 绑定 403 指路绑定且不消耗节流预算（闸文案不因无绑定松动）；⑥L5 补强——节流预算按 user_id 计数，同账号换会话不重置猜测预算（第二会话首试即 429）；⑦并发与作用域——撤销/并发改写 401 分型、CAS 落空回滚、step-up 只升当前会话行不跨会话传播 | pass |
+| AC01.01 其余子范围（password reset、switch 非管理员分支、sessions 管理） | 见 T02-P5 运行记录 | 由 P5 覆盖，不由 P5b 结果替代或推断 | pass（P5 证据） |
+| AC01.03、AC02.03 停用/到期后队列停发、套餐禁用交集、T03+ | 不在 T02-P5b（短信/OAuth 属 DEC07、消息/套餐属 T04/T11、业务域待 T03+） | 未运行 | not_run |
+
+门禁：line 97.44%、branch 91.87%，均达到 80%；ruff/mypy 干净（46 source files）、`alembic check` 对单 head `1d2c12068b6a` 零漂移、契约工件双跑幂等（lock 重导 ×2 + TS 生成后 `git diff --exit-code` 0）、health/version smoke 通过；CI run conclusion=success（backend+frontend 双 job）。本地同口径复跑同为 442 passed / line 97.44% / branch 91.87%。原始日志摘要见 WORK-LOG。
 
 每个 `ACxx.yy` 对应 `Fxx.yy`；AC 组与 API 组、数据实体和工作包由 traceability.json 关联。下列是可观察验收条件，后续任务必须转为自动化测试与必要的真实授权联调。
 

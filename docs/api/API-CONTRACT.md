@@ -112,7 +112,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 | --- | --- | --- | --- |
 | POST `/auth/login` | O：tenant_code:V(32)、username:V(254)、password:V(128)、remember:Bool=false、captcha:{id,answer} | 200 SessionView+Cookie，或 202 challenge_id/expires_at | 验证码规则见第5节；MFA 不跳过 |
 | POST `/auth/mfa/verify` | O：challenge_id:Id、code:V(8) | 200 SessionView+Cookie | 单次挑战、限失败次数 |
-| POST `/auth/mfa/step-up` | M+CSRF：code:V(8) | 204 | 验 TOTP 后只置当前会话 `mfa_verified=1`（不换发会话、不回 Cookie，不跨会话传播）；无 MFA 绑定 → 403 FORBIDDEN 固定文案指路绑定；验证码错误 → 401 MFA_CODE_INVALID 并计数，同一账号 5 次/15 分钟后 → 429 RATE_LIMITED+Retry-After；会话已撤销 → 401 SESSION_REVOKED |
+| POST `/auth/mfa/step-up` | M+CSRF：code:V(8) | 204 | 验 TOTP 后只置当前会话 `mfa_verified=1`（不换发会话、不回 Cookie，不跨会话传播）；无 MFA 绑定 → 403 FORBIDDEN 固定文案指路绑定；验证码错误 → 401 MFA_CODE_INVALID 并计数，同一账号 5 次/15 分钟后 → 429 RATE_LIMITED+Retry-After；会话已撤销 → 401 SESSION_REVOKED；MFA 凭据不可用（密钥环解不开 envelope）→ 503 SERVICE_UNAVAILABLE（不回落成验证码错误） |
 | GET `/auth/me` | M | 200 SessionView | 返回当前有效授权，不用缓存旧角色 |
 | POST `/auth/logout` | M+CSRF | 204 | 持久撤销当前会话 |
 | POST `/auth/password-resets` | O：tenant_code、email | 202 固定 received=true；滥用 429 RATE_LIMITED+Retry-After | 不返回实际用户/通知结果；同 tenant\|email 恒计数 5 次/15 分钟锁定，命中与未命中对 429 同形（防枚举，记账 2） |
