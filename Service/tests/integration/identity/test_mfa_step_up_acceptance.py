@@ -19,6 +19,10 @@ valid_window=0，取码与校验跨窗会直接判失败，避窗边界消除理
 from sqlalchemy import text
 from support_fixtures import m_login as _m_login
 from test_mfa_step_up import (
+    _ADMIN_CODE,
+    _BINDING_MSG_HINT,
+    _ORIGIN,
+    _PASSWORD,
     _add_membership,
     _canonical_body,
     _csrf,
@@ -31,12 +35,8 @@ from test_mfa_step_up import (
 )
 from test_platform_acceptance import _totp_now
 
-_ORIGIN = {"Origin": "http://testserver"}
-_PASSWORD = "step-up-pass-123"
-_ADMIN_CODE = "members.update"  # ∈ security.ADMIN_PERMISSIONS：管理员语义单源
 # 闸唯一固定文案（裁决 5）：验收按业务原文钉住，不从实现常量反读
 _GATE_MSG = "切换到管理员上下文需先完成 MFA 二次验证（POST /auth/mfa/step-up）"
-_BINDING_MSG_HINT = "绑定"
 _WRONG_CODE = "000000"
 
 
