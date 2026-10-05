@@ -66,6 +66,13 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def _future_iso() -> str:
+    """申请/批准载荷的 grant 到期时刻：动态未来值（与文件内 +8h 种子先例同宽）。
+    硬编码日历日期会随时间推移变成已过期授权，exchange 端判"支持授权已失效"
+    （2026-10-05 main CI 红的根因，本函数替换全部硬编码点）。"""
+    return (_now() + timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _write_headers(csrf: str, **extra: str) -> dict[str, str]:
     return {"Origin": "http://testserver", "X-CSRF-Token": csrf, **extra}
 
@@ -181,7 +188,7 @@ def test_ac0303_full_chain_apply_approve_exchange_scope_read_and_logout(
         "requested_resource_scope": {
             "organization_ids": [org_in["id"], org_out["id"]]
         },
-        "expires_at": "2026-10-01T00:00:00Z",
+        "expires_at": _future_iso(),
     }
     created = client.post(
         f"/api/v1/tenants/{tenant['id']}/support-access-requests",
@@ -217,7 +224,7 @@ def test_ac0303_full_chain_apply_approve_exchange_scope_read_and_logout(
         json={
             "allowed_actions": ["members.read", "organizations.read"],
             "resource_scope": {"organization_ids": [org_in["id"]]},
-            "expires_at": "2026-10-01T12:00:00Z",
+            "expires_at": _future_iso(),
         },
         headers=_write_headers(m_csrf, **{"If-Match": '"1"'}),
     )
@@ -410,7 +417,7 @@ def test_ac0303_self_approval_403_and_out_of_subset_422(
             "reason": "自批与子集防线-合成",
             "requested_actions": ["members.read"],
             "requested_resource_scope": {"connection_ids": ["c1"]},
-            "expires_at": "2026-10-01T00:00:00Z",
+            "expires_at": _future_iso(),
         },
         headers=_write_headers(p_csrf),
     )
@@ -420,7 +427,7 @@ def test_ac0303_self_approval_403_and_out_of_subset_422(
     approve_body = {
         "allowed_actions": ["members.read"],
         "resource_scope": {"connection_ids": ["c1"]},
-        "expires_at": "2026-10-01T12:00:00Z",
+        "expires_at": _future_iso(),
     }
 
     # 自批 403：零 grant、decision 不动（自我授权防线不是全员拒绝——下面同事可批）

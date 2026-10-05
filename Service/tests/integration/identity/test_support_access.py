@@ -26,6 +26,12 @@ from app.modules.identity.models import SupportAccessGrant, SupportAccessRequest
 from app.modules.identity.services import support_access
 from app.modules.identity.services.common import ServiceError
 
+
+def _future_iso() -> str:
+    """申请/批准载荷的 grant 到期时刻：动态未来值——硬编码日历日期会随时间推移
+    变成已过期授权（exchange 端必拒）；本文件虽无换会话腿，一并拆雷防复制蔓延。"""
+    return (datetime.now(UTC) + timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
 _ORIGIN = {"Origin": "http://testserver"}
 
 # OPENAPI-31 SupportAccessRequestView / SupportAccessGrantView：白名单精确键——
@@ -672,7 +678,7 @@ def test_p_create_and_list_requests_contract(
         "reason": "P 侧申请理由-合成",
         "requested_actions": ["members.read"],
         "requested_resource_scope": {"connection_ids": ["c1"]},
-        "expires_at": "2026-10-01T00:00:00Z",
+        "expires_at": _future_iso(),
     }
 
     created = client.post(
@@ -715,7 +721,7 @@ def test_p_request_routes_require_support_request_gate_and_csrf(
         "reason": "无权申请-合成",
         "requested_actions": ["members.read"],
         "requested_resource_scope": {"connection_ids": []},
-        "expires_at": "2026-10-01T00:00:00Z",
+        "expires_at": _future_iso(),
     }
     legacy_csrf, _, _, _ = _p_login(
         client,
@@ -847,7 +853,7 @@ def test_m_approve_happy_path_end_to_end(
             "reason": "端到端批准-合成",
             "requested_actions": ["members.read", "organizations.read"],
             "requested_resource_scope": {"connection_ids": ["c1", "c2"]},
-            "expires_at": "2026-10-01T00:00:00Z",
+            "expires_at": _future_iso(),
         },
         headers=_write_headers(p_csrf),
     )
@@ -864,7 +870,7 @@ def test_m_approve_happy_path_end_to_end(
         json={
             "allowed_actions": ["members.read"],
             "resource_scope": {"connection_ids": ["c1"]},
-            "expires_at": "2026-10-01T12:00:00Z",
+            "expires_at": _future_iso(),
         },
         headers=_write_headers(m_csrf, **{"If-Match": '"1"'}),
     )
@@ -923,7 +929,7 @@ def test_m_approve_if_match_cas_and_csrf(
     payload = {
         "allowed_actions": ["members.read"],
         "resource_scope": {"connection_ids": []},
-        "expires_at": "2026-10-01T00:00:00Z",
+        "expires_at": _future_iso(),
     }
     approve_url = f"/api/v1/support-access-requests/{request['id']}/approve"
 
@@ -973,7 +979,7 @@ def test_m_approve_self_approval_route_403_then_peer_approves(
             "reason": "自批防线-合成",
             "requested_actions": ["members.read"],
             "requested_resource_scope": {"connection_ids": []},
-            "expires_at": "2026-10-01T00:00:00Z",
+            "expires_at": _future_iso(),
         },
         headers=_write_headers(p_csrf),
     )
@@ -986,7 +992,7 @@ def test_m_approve_self_approval_route_403_then_peer_approves(
         json={
             "allowed_actions": ["members.read"],
             "resource_scope": {"connection_ids": []},
-            "expires_at": "2026-10-01T00:00:00Z",
+            "expires_at": _future_iso(),
         },
         headers=_write_headers(m_csrf, **{"If-Match": '"1"'}),
     )
@@ -1011,7 +1017,7 @@ def test_m_approve_self_approval_route_403_then_peer_approves(
         json={
             "allowed_actions": ["members.read"],
             "resource_scope": {"connection_ids": []},
-            "expires_at": "2026-10-01T00:00:00Z",
+            "expires_at": _future_iso(),
         },
         headers=_write_headers(peer_csrf, **{"If-Match": '"1"'}),
     )
@@ -1046,7 +1052,7 @@ def test_m_approve_subset_422_details_and_gate(
     payload = {
         "allowed_actions": ["members.read", "messages.read"],
         "resource_scope": {"connection_ids": ["c1"]},
-        "expires_at": "2026-10-01T00:00:00Z",
+        "expires_at": _future_iso(),
     }
     # 只有待办读码、无 support.approve：批准与撤销都被权限门 403 挡住
     gate_denied = client.post(
@@ -1166,7 +1172,7 @@ def test_m_approve_cross_tenant_request_is_404(
         json={
             "allowed_actions": ["members.read"],
             "resource_scope": {"connection_ids": []},
-            "expires_at": "2026-10-01T00:00:00Z",
+            "expires_at": _future_iso(),
         },
         headers=_write_headers(foreign_csrf, **{"If-Match": '"1"'}),
     )
@@ -1208,12 +1214,12 @@ def test_support_routes_require_matching_audience_cookie(
         "reason": "audience 互斥-合成",
         "requested_actions": ["members.read"],
         "requested_resource_scope": {"connection_ids": []},
-        "expires_at": "2026-10-01T00:00:00Z",
+        "expires_at": _future_iso(),
     }
     approve_payload = {
         "allowed_actions": ["members.read"],
         "resource_scope": {"connection_ids": []},
-        "expires_at": "2026-10-01T00:00:00Z",
+        "expires_at": _future_iso(),
     }
 
     # 仅 M Cookie 打 P 申请端点 → 401

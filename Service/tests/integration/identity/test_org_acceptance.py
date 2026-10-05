@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 import pyotp
 import pytest
 from sqlalchemy import text
+from test_platform_acceptance import _totp_now
 
 from app.modules.identity import security as sec
 from app.modules.identity.services.platform_admin import create_platform_admin
@@ -200,7 +201,7 @@ def _seed_m_admin(
             "/api/v1/auth/mfa/verify",
             json={
                 "challenge_id": challenge.json()["data"]["challenge_id"],
-                "code": pyotp.TOTP(mfa_secret).now(),
+                "code": _totp_now(mfa_secret),
             },
             headers=_ORIGIN,
         )
@@ -370,7 +371,7 @@ def _p_login(client, email: str, password: str) -> str:
     secret = parse_qs(urlparse(started.json()["data"]["otpauth_uri"]).query)["secret"][0]
     confirmed = client.post(
         f"/api/v1/platform-auth/mfa/enrollments/{result['enrollment_challenge_id']}/confirm",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp_now(secret)},
         headers=_ORIGIN,
     )
     assert confirmed.status_code == 204, confirmed.text
@@ -384,7 +385,7 @@ def _p_login(client, email: str, password: str) -> str:
         "/api/v1/platform-auth/mfa/verify",
         json={
             "challenge_id": challenge.json()["data"]["challenge_id"],
-            "code": pyotp.TOTP(secret).now(),
+            "code": _totp_now(secret),
         },
         headers=_ORIGIN,
     )
