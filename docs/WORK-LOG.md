@@ -279,3 +279,14 @@
   - MFA 改绑 / lost-MFA 审计恢复流程仍另立任务（P5 遗留不变）；operationId 全库改名 + lock format/enum 保真补齐仍挂 P5 记账 7/10/15 族；
   - AC01.03（未配置渠道登录）、AC02.03 停用/到期后队列停发、套餐禁用交集仍 not_run——分属 DEC07/T04/T11；AC03.03 下载面属 T12。
 - **下一步**：T02 全相位（P1-P5 + P5b）done；T03+ 业务域待 DEC04；功能分支合并回 main 由用户决定。
+
+## 2026-10-05：P5b 合并回 main 后 CI 红修复（验收测试时间地雷拆除，纯测试改动）
+
+- **背景**：用户裁决①——`feat/t02-p5b-mfa-step-up` ff 合并回 main（`b1be224→aa196c1`，已推 origin）。main CI [run 37257390360](https://github.com/BiaogeAI002/whatapp/actions/runs/37257390360) backend job 红（**2 failed / 440 passed**），frontend 绿。两处失败均为**存量验收测试时间地雷，非 P5b 代码**：
+  - `test_support_acceptance.py` AC0303 换会话 403「支持授权已失效」——payload `expires_at` 硬编码 `"2026-10-01…"`（编写时为未来值，2026-10-05 已成过去；分支双绿为 2026-09-27 日期未过），exchange 端对已过期 grant 拒绝，**确定性必挂**；
+  - `test_org_acceptance.py` `_p_login` enrollment confirm 401 `MFA_CODE_INVALID`——裸 `pyotp.TOTP(secret).now()` 取码与 `totp_verify`（`valid_window=0`）跨 30s 窗边界竞态，**低频偶发**（TestClient 进程内往返毫秒级，慢 run 下窗跨越概率放大）。
+- **修复（仅测试代码，产品与契约零改动）**：`test_support_acceptance.py` 4 处 + `test_support_access.py` 12 处硬编码到期 → `_future_iso()`（`_now()+8h` 动态值，与文件内既有种子先例同宽；test_support_access 无换会话腿当前不爆，一并拆雷防复制蔓延）；`test_org_acceptance.py` 3 处裸取码 → `_totp_now`（`test_platform_acceptance.py:65` 避窗助手先例，与 P5b 验收同款跨模块导入）。
+- **验证（实际执行并检查输出）**：三受影响文件 `40 passed`（36.41s）；全量 `DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_p5b_test' REQUIRE_MYSQL_TESTS=1 uv run pytest -q` → **442 passed**（247.30s，覆盖率门槛随套件通过，exit 0）；`uv run ruff check app tests scripts` 全绿（一处 I001 导入序经 `--fix` 修复）；CI [run 37258639792](https://github.com/BiaogeAI002/whatapp/actions/runs/37258639792)（head `9de31e1`）conclusion=**success**。
+- **同族雷记档不扫（最小爆炸半径，待独立卫生小任务）**：其余 ~10 文件裸 `pyotp.TOTP().now()`（同窗边界竞态，全库历史仅本例发作）；`test_roles.py` / `test_platform_tenants.py` 的 2027 字面量（2027-06 前安全，到期前换动态值）；产品观察：approve 不校验已过去 `expires_at`（可建出出生即过期的 grant，exchange 端拒之——行为无害，纵深防御候选记档不改）。
+- **提交链**：9de31e1（测试修复）→ 本提交（本条记账）。
+- **下一步**：本提交 CI 二次核实绿后 ff main（`aa196c1→9de31e1`）→ main CI 核实绿。
