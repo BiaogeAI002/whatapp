@@ -290,3 +290,15 @@
 - **同族雷记档不扫（最小爆炸半径，待独立卫生小任务）**：其余 ~10 文件裸 `pyotp.TOTP().now()`（同窗边界竞态，全库历史仅本例发作）；`test_roles.py` / `test_platform_tenants.py` 的 2027 字面量（2027-06 前安全，到期前换动态值）；产品观察：approve 不校验已过去 `expires_at`（可建出出生即过期的 grant，exchange 端拒之——行为无害，纵深防御候选记档不改）。
 - **提交链**：9de31e1（测试修复）→ 本提交（本条记账）。
 - **下一步**：本提交 CI 二次核实绿后 ff main（`aa196c1→9de31e1`）→ main CI 核实绿。
+
+## 2026-10-12：审查反馈修复与日志方案复查
+
+- **授权与范围**：用户在最近提交/未闭环审查报告后要求“开始”。本轮处理 F01/API01/SM01 的 step-up 原子性回归、身份测试时间卫生、文档状态同步及日志候选方案复查；不新增 API/数据字段/迁移，不改变 DEC/T/AC 状态。追踪矩阵的 F01→API01/SM01→T02 关联继续适用；字段级处理表没有新增字段。
+- **RED→GREEN（真实 MySQL）**：增强 `test_step_up_cas_miss_after_concurrent_revoke_returns_session_revoked`，预置同账号 4 次失败，验码回调中以独立数据库连接提交会话撤销，再检查计数。旧实现为 `0 != 4`（1 failed）；`throttle.reset(commit=False)` 与会话 CAS 同事务后回归通过（1 passed）。成功路径另补已有 4 次失败后置位/清零均提交的断言。撤销时序为受控注入，不冒称真实并发压力测试。
+- **产品修复**：`throttle.reset` 增加仅关键字 `commit=True` 参数；其他登录调用保持默认提交，仅 step-up 选择不提前提交，CAS 落空可回滚共享预算。原审查 P2 已修复；未确认或声称新增 MFA 绕过。
+- **测试修复**：共享 `totp_helpers.py` 承接原有安全区/跨窗助手，身份集成测试裸 `.now()` 仅剩助手内部；step-up 错码用满足长度约束的非数字 `INVALID_TOTP`，不再假定 `000000` 必错；安全原语单测固定 RFC SHA-1 六位向量；roles/platform_tenants 中未来日期动态化。原审查 P3 与同族已登记测试卫生在本范围内完成。
+- **实际验证**：针对性安全原语/step-up 测试 `30 passed, 2 warnings`；`DATABASE_URL=.../wa_local_test REQUIRE_MYSQL_TESTS=1 APP_ENV=test make check-db` 完整通过：迁移 up→down baseline→up、`442 passed, 2 warnings in 842.58s`、line=97.44%/branch=91.89%（门槛各 80%）、ruff `All checks passed!`、mypy `46 source files`。两条既有 Starlette 弃用警告保留，不在本轮调整依赖版本。
+- **独立复审**：只读复审确认事务边界、默认调用、成功/失败回归与测试 helper，无阻断项；用实际函数配合内存事务实验对照旧/新实现，未重复占用全量测试数据库；固定 TOTP 向量在 UTC/Manila/New York 下复核。证据范围不等于全仓安全审计。
+- **文档修订**：AGENTS/docs 入口/AI-RULES/DECISIONS 的阶段摘要按 TASKS 与历史批准证据同步；Service README 补齐 7 个迁移；API-CONTRACT/FLOW-WALKTHROUGHS 记录预算清零与会话 CAS 的原子性；日志报告升级 0.2.0-draft，完成源码复查，修正“审计三表”与“无脱敏保证”的表述，给出 LOG01-LOG04 候选范围/出口/前置决策，具体日志实现仍未批准、未实施。
+- **历史 main CI 闭环**：已读取 GitHub run 37259346364（head dff82b4）日志，backend/frontend 均 success，442 passed、line 97.44%/branch 91.87%；2026-10-05 条目“main CI 待核实”已核实完成，历史条目保留。本轮是本地功能分支修复，尚未推送，不将旧 run 当成本轮 CI。
+- **未闭环范围**：DEC05 的保留/会话分页、MFA 改绑/丢失恢复、真实认证器和渠道/通知、生产部署、其他已登记并发及契约债仍保持原状态；本轮未创建审计表或收集系统，不扩大功能批准。

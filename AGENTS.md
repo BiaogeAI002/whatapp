@@ -1,6 +1,6 @@
 # Project Agent Rules
 
-The T01 engineering skeleton is accepted (2026-09-16), and T02-P1 tenant M-face identity foundation passed real MySQL CI (2026-09-21; evidence in `docs/WORK-LOG.md`). T02 P2-P5 and all other business features remain gated on user-approved scope, decisions, contracts, and task plans.
+T01 is accepted, and T02 P1-P5 plus P5b MFA step-up are implemented and accepted (2026-09-21 through 2026-09-27; evidence in `docs/WORK-LOG.md` and `docs/delivery/TASKS.md`). Maintenance and regression fixes within this accepted scope are allowed when requested. T03+ and new product capabilities remain gated on user-approved scope, decisions, contracts, and task plans.
 
 ## Read First
 

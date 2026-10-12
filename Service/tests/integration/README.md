@@ -71,3 +71,7 @@ make export-contract   # 仓库根；或 cd Service && uv run python scripts/exp
 - `test_health` 保证健康检查在数据库故障时仍可应答，探针不因 DB 抖动误判进程死亡。
 - `test_throttle_timing` 抹平"租户不存在/密码错误"的查询数差异，防止登录接口泄露账号或租户是否存在。
 - `test_platform_acceptance` 落实首 P 经运维批准、公开接口不可自提升：bootstrap 只有 CLI 入口，验收在空租户库（tenants=0）上执行。
+
+## 2026-10-12 测试时间卫生
+
+身份测试统一通过 `identity/totp_helpers.py` 的安全区助手取 TOTP；错误码使用满足 DTO 长度但不含数字的 `INVALID_TOTP`，不再假定 `000000` 永远错误。到期时间以用例开始时固定的未来 UTC 值构造。step-up 回归同时断言成功提交清零与 CAS 失败保留共享计数。

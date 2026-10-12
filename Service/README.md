@@ -13,7 +13,7 @@ WhatsApp 管理平台的 FastAPI 后端根目录（模块化单体）：应用�
 | `alembic.ini` | Alembic 配置，`script_location = migrations`；迁移库地址运行时由 `Settings.database_url` 注入 |
 | `app/` | 应用包，见其 README |
 | `contracts/openapi.lock.json` | 运行时 OpenAPI 导出的锁定工件，前端 TS 类型生成的唯一来源 |
-| `migrations/` | Alembic `env.py`、模板与 `versions/`：`91fc1cc2c8c1` baseline → `8aac98ab750a` 身份基表 → `4f3a2c91d6e8` 契约对齐 → `9a5b6d3019aa` 登录失败计数表，共 4 个修订 |
+| `migrations/` | Alembic `env.py`、模板与 `versions/`：`91fc1cc2c8c1` baseline → `8aac98ab750a` 身份基表 → `4f3a2c91d6e8` 契约对齐 → `9a5b6d3019aa` 登录失败计数表 → `e8c94ded1db7` 资源授权/作业 → `9aa6e72e7174` 支持访问 → `1d2c12068b6a` 会话 MFA 标记，共 7 个修订 |
 | `scripts/` | `export_openapi.py` 契约重导出；`check_coverage.py`/`coverage_gate.py` 行与分支各 ≥80% 独立门禁；`rotate_mfa_secrets.py` MFA 信封轮换；`bootstrap_platform_admin.py` 平台管理员一次性初始化 |
 | `tests/` | `unit/`（不连库）与 `integration/`（真实 MySQL `_test` 库）分层测试；`conftest.py` 提供会话级迁移、逐用例清库与合成数据工厂 |
 | `.venv/`、`.coverage`、`.mypy_cache/`、`.pytest_cache/`、`.ruff_cache/` | 本地工具产物，非交付内容 |
