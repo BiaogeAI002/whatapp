@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.contracts.schemas import ErrorDetail, ErrorEnvelope
-from app.core.request_id import get_request_id
+from app.core.logging import request_fields
 
 logger = logging.getLogger(__name__)
 
@@ -74,13 +74,16 @@ def _envelope(
 ) -> JSONResponse:
     # 错误一律契约形状：外层 error + trace_id（trace_id 与 X-Request-ID 同源）
     inner = ErrorEnvelope(
-        code=code, message=message, details=details, request_id=get_request_id()
+        code=code, message=message, details=details,
+        request_id=str(request_fields(request.scope)["request_id"])
     ).model_dump()
     body = {
         "error": {k: inner[k] for k in ("code", "message", "details")},
         "trace_id": inner["request_id"],
     }
-    return JSONResponse(status_code=status_code, content=body, headers=headers)
+    response_headers = dict(headers or {})
+    response_headers["X-Request-ID"] = inner["request_id"]
+    return JSONResponse(status_code=status_code, content=body, headers=response_headers)
 
 
 def install_exception_handlers(app: FastAPI) -> None:
@@ -93,6 +96,12 @@ def install_exception_handlers(app: FastAPI) -> None:
 
 
 async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    logger.log(
+        logging.ERROR if exc.status_code >= 500 else logging.WARNING,
+        "business_error",
+        extra={"event": "business_error", **request_fields(request.scope),
+               "status": exc.status_code, "code": exc.code},
+    )
     return _envelope(
         request, exc.status_code, exc.code, exc.message, exc.details, exc.headers
     )
@@ -108,6 +117,10 @@ async def _validation_handler(request: Request, exc: RequestValidationError) -> 
         )
         for err in exc.errors()
     ]
+    logger.warning(
+        "validation_error", extra={"event": "validation_error", **request_fields(request.scope),
+                                   "status": 422, "code": VALIDATION_FAILED},
+    )
     return _envelope(request, 422, VALIDATION_FAILED, "请求参数校验失败", details=details)
 
 
@@ -118,9 +131,18 @@ async def _http_handler(request: Request, exc: StarletteHTTPException) -> JSONRe
         exc.status_code, INTERNAL if exc.status_code >= 500 else INVALID_REQUEST
     )
     message = str(exc.detail) if isinstance(exc.detail, str) else "请求处理失败"
+    logger.log(
+        logging.ERROR if exc.status_code >= 500 else logging.WARNING,
+        "http_error", extra={"event": "http_error", **request_fields(request.scope),
+                             "status": exc.status_code, "code": code},
+    )
     return _envelope(request, exc.status_code, code, message)
 
 
 async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("unhandled exception", exc_info=exc)
+    logger.error(
+        "unhandled_error", exc_info=exc,
+        extra={"event": "unhandled_error", **request_fields(request.scope),
+               "status": 500, "code": INTERNAL},
+    )
     return _envelope(request, 500, INTERNAL, "内部错误")

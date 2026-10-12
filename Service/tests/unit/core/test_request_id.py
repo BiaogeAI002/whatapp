@@ -39,7 +39,7 @@ def test_json_formatter_includes_request_id():
     payload = json.loads(formatter.format(record))
 
     assert payload["level"] == "INFO"
-    assert payload["msg"] == "事务已提交"
+    assert payload["msg"] == "Unstructured log message omitted"
     assert "request_id" in payload
     assert "ts" in payload
 

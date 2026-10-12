@@ -302,3 +302,14 @@
 - **文档修订**：AGENTS/docs 入口/AI-RULES/DECISIONS 的阶段摘要按 TASKS 与历史批准证据同步；Service README 补齐 7 个迁移；API-CONTRACT/FLOW-WALKTHROUGHS 记录预算清零与会话 CAS 的原子性；日志报告升级 0.2.0-draft，完成源码复查，修正“审计三表”与“无脱敏保证”的表述，给出 LOG01-LOG04 候选范围/出口/前置决策，具体日志实现仍未批准、未实施。
 - **历史 main CI 闭环**：已读取 GitHub run 37259346364（head dff82b4）日志，backend/frontend 均 success，442 passed、line 97.44%/branch 91.87%；2026-10-05 条目“main CI 待核实”已核实完成，历史条目保留。本轮是本地功能分支修复，尚未推送，不将旧 run 当成本轮 CI。
 - **未闭环范围**：DEC05 的保留/会话分页、MFA 改绑/丢失恢复、真实认证器和渠道/通知、生产部署、其他已登记并发及契约债仍保持原状态；本轮未创建审计表或收集系统，不扩大功能批准。
+
+
+## 2026-10-12：LOG01 运行诊断实现与断开回归修复
+
+- **范围**：用户要求进入“下一个”后，按已复查的 `LOG01` 候选范围实施运行诊断；不建立审计/通知表，不引入收集系统，不改变业务 API/数据模型/迁移和 DEC/T/AC 状态。
+- **实现**：新增纯 ASGI `RequestLoggingMiddleware`，规范化/保存请求 ID，响应注入 `X-Request-ID`，按路由模板记录单条 `http_access`（method/path/status/duration_ms/completed）；AppError、参数校验、HTTP 错误、未处理异常分类记录固定事件与错误码。`JsonFormatter` 只允许 errors/request_logging 两个受控来源输出结构化字段，未知日志消息/参数/异常文本省略，异常仅保留类型与最近 20 个文件/行/函数栈帧；Uvicorn 原 access logger 禁用、其它 handler 路由到 JSON；新增 `LOG_LEVEL`（DEBUG/INFO/WARNING/ERROR/CRITICAL，默认 INFO）配置。
+- **审查修复**：独立复审发现客户端断开或下游未发送终结 body 时 `completed` 可能误记成功。先补回归观察到旧实现 `completed=true`，随后中间件同时追踪终结 body、`http.disconnect` 与下游正常返回；流式中断记 `completed=false`/ERROR。新增 ASGI 2.3 断开测试和 Starlette 流式取消测试。
+- **测试**：LOG01 定向测试 20 passed；unit + contracts 117 passed；完整 MySQL 隔离门禁 `make check-db`：迁移 up→down baseline→up、**463 passed**、2 条既有 Starlette 弃用警告、line **97.58%** / branch **92.23%**、coverage gate/ruff/mypy 全通过。OpenAPI/TS 客户端生成无漂移，agent-quality config/traceability 双 passed。未新增依赖、表或迁移。
+- **复审状态**：第一轮只读审查报告的 P2 已修复并以回归覆盖；其余复审未确认泄漏或 P0/P1，未重做全仓安全审计。并发请求 ID、后台任务失败与 WebSocket 透传仍是后续覆盖候选。
+- **文档**：`Service/app/core/README.md`、`.env.example`、`LOGGING-GAP-REPORT.md`、`TASKS.md` 补充 LOG01 实施边界；LOG02-LOG04、采集/保留/告警仍待前置决策，不能将本轮称为 T14 完成。
+- **未验证项**：生产部署的采集链、日志保留/轮转/导出、审计事务表、通知投递日志、真实外部供应商联调均未实施或验收。本轮只验证本地应用 stdout JSON 与测试观察结果。

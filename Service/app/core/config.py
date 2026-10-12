@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: str = "development"
+    log_level: str = "INFO"
     database_url: str | None = None
     secret_key: str | None = None
     mfa_encryption_keys: dict[str, str] = Field(default_factory=dict)
@@ -26,6 +27,14 @@ class Settings(BaseSettings):
         if v not in _ENVS:
             raise ValueError(f"app_env must be one of {sorted(_ENVS)}")
         return v
+
+    @field_validator("log_level")
+    @classmethod
+    def _log_level_must_be_known(cls, value: str) -> str:
+        normalized = value.upper()
+        if normalized not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError("log_level must be DEBUG/INFO/WARNING/ERROR/CRITICAL")
+        return normalized
 
     @model_validator(mode="after")
     def _production_requires_runtime_config(self) -> "Settings":
