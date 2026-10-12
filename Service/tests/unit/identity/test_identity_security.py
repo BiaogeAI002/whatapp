@@ -16,13 +16,22 @@ def test_verify_password_dirty_hash_fails_closed():
     assert sec.verify_password("", "whatever") is False
 
 
-def test_totp_verify_same_secret():
+def test_totp_verify_same_secret(monkeypatch):
+    from datetime import datetime
+    from types import SimpleNamespace
+
     import pyotp
 
-    secret = sec.new_totp_secret()
-    code = pyotp.TOTP(secret).now()
-    assert sec.totp_verify(secret, code) is True
-    assert sec.totp_verify(secret, "000000") is False
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls):
+            return cls.fromtimestamp(59)
+
+    monkeypatch.setattr(pyotp.totp, "datetime", SimpleNamespace(datetime=FixedDateTime))
+    # RFC 6238 SHA-1 vector at 59s, truncated to the configured six digits.
+    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    assert sec.totp_verify(secret, "287082") is True
+    assert sec.totp_verify(secret, "invalid") is False
 
 
 def test_totp_uri_contains_issuer_account_secret():

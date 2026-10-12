@@ -9,6 +9,7 @@ import uuid
 import pyotp
 import pytest
 from sqlalchemy import text
+from totp_helpers import _totp_now
 
 from app.modules.identity import security as sec
 from app.modules.identity.services import organizations as org_svc
@@ -126,7 +127,7 @@ def _seed_login(
             "/api/v1/auth/mfa/verify",
             json={
                 "challenge_id": challenge.json()["data"]["challenge_id"],
-                "code": pyotp.TOTP(mfa_secret).now(),
+                "code": _totp_now(mfa_secret),
             },
             headers={"Origin": "http://testserver"},
         )

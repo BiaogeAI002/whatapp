@@ -72,7 +72,8 @@ def record_failure(session: Session, scope: str, raw: str) -> None:
     session.commit()
 
 
-def reset(session: Session, scope: str, raw: str) -> None:
+def reset(session: Session, scope: str, raw: str, *, commit: bool = True) -> None:
+    """清零成功认证计数；组合操作可由调用方统一提交事务。"""
     session.execute(
         text(
             "UPDATE auth_failure_counters SET failures=0, locked_until=NULL, updated_at=:now "
@@ -80,4 +81,5 @@ def reset(session: Session, scope: str, raw: str) -> None:
         ),
         {"scope": scope, "h": _hash(scope, raw), "now": now()},
     )
-    session.commit()
+    if commit:
+        session.commit()

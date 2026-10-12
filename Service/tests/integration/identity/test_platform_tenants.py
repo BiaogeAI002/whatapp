@@ -11,11 +11,13 @@ code 冲突零部分写入（AC02.01）、域名创建只登记意图（DB verif
 """
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pyotp
 import pytest
 from sqlalchemy import text
+from totp_helpers import _totp_now
 
 from app.modules.identity import security as sec
 from app.modules.identity.services import tenant_admin as ta_svc
@@ -138,7 +140,7 @@ def _p_login(client, email: str, password: str, *, role_code: str = "platform_ad
     secret = parse_qs(urlparse(started.json()["data"]["otpauth_uri"]).query)["secret"][0]
     confirmed = client.post(
         f"/api/v1/platform-auth/mfa/enrollments/{result['enrollment_challenge_id']}/confirm",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp_now(secret)},
         headers=_ORIGIN,
     )
     assert confirmed.status_code == 204, confirmed.text
@@ -152,7 +154,7 @@ def _p_login(client, email: str, password: str, *, role_code: str = "platform_ad
         "/api/v1/platform-auth/mfa/verify",
         json={
             "challenge_id": challenge.json()["data"]["challenge_id"],
-            "code": pyotp.TOTP(secret).now(),
+            "code": _totp_now(secret),
         },
         headers=_ORIGIN,
     )
@@ -266,7 +268,7 @@ def _m_login(
             "/api/v1/auth/mfa/verify",
             json={
                 "challenge_id": login.json()["data"]["challenge_id"],
-                "code": pyotp.TOTP(mfa_secret).now(),
+                "code": _totp_now(mfa_secret),
             },
             headers=_ORIGIN,
         )
@@ -289,12 +291,13 @@ def test_p_tenant_lifecycle_create_list_get_patch(
     assert empty.json()["data"] == []
     assert empty.json()["page"] == {"limit": 20, "next_cursor": None}
 
+    expiry = (datetime.now(UTC) + timedelta(days=1)).replace(microsecond=0)
     created = client.post(
         "/api/v1/tenants",
         json=_create_payload(
             code="acme-p3",
             name="ACME 平台面",
-            expires_at="2027-06-01T00:00:00Z",
+            expires_at=expiry.strftime("%Y-%m-%dT%H:%M:%SZ"),
         ),
         headers=headers,
     )
@@ -306,7 +309,7 @@ def test_p_tenant_lifecycle_create_list_get_patch(
     assert data["name"] == "ACME 平台面"
     assert data["status"] == "active"
     assert data["description"] is None
-    assert data["expires_at"] == "2027-06-01T00:00:00.000000Z"
+    assert data["expires_at"] == expiry.strftime("%Y-%m-%dT%H:%M:%S.000000Z")
     assert data["version"] == 1
     assert created.headers["location"] == f"/api/v1/tenants/{data['id']}"
     assert created.headers["etag"] == '"1"'
@@ -449,13 +452,14 @@ def test_patch_whitelist_if_match_and_archived_terminal(
     assert noop.json()["data"]["version"] == 1
 
     # 裸时间（无偏移）按 UTC 解释落库；显式 null 清除到期
+    expiry = (datetime.now(UTC) + timedelta(days=1)).replace(microsecond=0)
     naive = client.patch(
         f"/api/v1/tenants/{tenant_id}",
-        json={"expires_at": "2027-06-01T08:00:00"},
+        json={"expires_at": expiry.strftime("%Y-%m-%dT%H:%M:%S")},
         headers=_write_headers(csrf, **{"If-Match": '"1"'}),
     )
     assert naive.status_code == 200, naive.text
-    assert naive.json()["data"]["expires_at"] == "2027-06-01T08:00:00.000000Z"
+    assert naive.json()["data"]["expires_at"] == expiry.strftime("%Y-%m-%dT%H:%M:%S.000000Z")
     cleared = client.patch(
         f"/api/v1/tenants/{tenant_id}",
         json={"expires_at": None},

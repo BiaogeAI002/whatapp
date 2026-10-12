@@ -33,11 +33,11 @@ from test_mfa_step_up import (
     _step_up,
     _switch,
 )
-from test_platform_acceptance import _totp_now
+from totp_helpers import INVALID_TOTP, _totp_now
 
 # 闸唯一固定文案（裁决 5）：验收按业务原文钉住，不从实现常量反读
 _GATE_MSG = "切换到管理员上下文需先完成 MFA 二次验证（POST /auth/mfa/step-up）"
-_WRONG_CODE = "000000"
+_WRONG_CODE = INVALID_TOTP
 
 
 def _admin_target(db_engine, make_tenant, user: dict, *, status: str, login_name: str) -> dict:

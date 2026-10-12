@@ -4,8 +4,8 @@ import base64
 import uuid
 from urllib.parse import parse_qs, urlparse
 
-import pyotp
 from sqlalchemy import text
+from totp_helpers import _totp_now
 
 from app.modules.identity import security
 from app.modules.identity.mfa_secrets import SecretKeyring
@@ -163,7 +163,7 @@ def test_first_admin_login_enrolls_mfa_then_authenticates_and_logs_out(
 
     confirmed = client.post(
         f"/api/v1/auth/mfa/enrollments/{enrollment_id}/confirm",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp_now(secret)},
         headers={"Origin": "http://testserver"},
     )
     assert confirmed.status_code == 204
@@ -190,7 +190,7 @@ def test_first_admin_login_enrolls_mfa_then_authenticates_and_logs_out(
     challenge_id = mfa_login.json()["data"]["challenge_id"]
     verified = client.post(
         "/api/v1/auth/mfa/verify",
-        json={"challenge_id": challenge_id, "code": pyotp.TOTP(secret).now()},
+        json={"challenge_id": challenge_id, "code": _totp_now(secret)},
         headers={"Origin": "http://testserver"},
     )
     assert verified.status_code == 200
@@ -206,7 +206,7 @@ def test_first_admin_login_enrolls_mfa_then_authenticates_and_logs_out(
     assert client.get("/api/v1/auth/me").status_code == 401
     replay = client.post(
         "/api/v1/auth/mfa/verify",
-        json={"challenge_id": challenge_id, "code": pyotp.TOTP(secret).now()},
+        json={"challenge_id": challenge_id, "code": _totp_now(secret)},
         headers={"Origin": "http://testserver"},
     )
     assert replay.status_code == 409
@@ -304,7 +304,7 @@ def test_enrollment_and_login_challenges_cannot_exchange_purposes(
     secret = parse_qs(urlparse(start.json()["data"]["otpauth_uri"]).query)["secret"][0]
     confirmed = client.post(
         f"/api/v1/auth/mfa/enrollments/{enrollment_id}/confirm",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp_now(secret)},
         headers={"Origin": "http://testserver"},
     )
     assert confirmed.status_code == 204
@@ -394,7 +394,7 @@ def test_restricted_tenant_admin_requires_mfa_then_gets_restricted_session(
     secret = parse_qs(urlparse(start.json()["data"]["otpauth_uri"]).query)["secret"][0]
     client.post(
         f"/api/v1/auth/mfa/enrollments/{enrollment_id}/confirm",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp_now(secret)},
         headers={"Origin": "http://testserver"},
     )
     login = client.post(
@@ -410,7 +410,7 @@ def test_restricted_tenant_admin_requires_mfa_then_gets_restricted_session(
         "/api/v1/auth/mfa/verify",
         json={
             "challenge_id": login.json()["data"]["challenge_id"],
-            "code": pyotp.TOTP(secret).now(),
+            "code": _totp_now(secret),
         },
         headers={"Origin": "http://testserver"},
     )

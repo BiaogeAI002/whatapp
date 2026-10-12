@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 import pyotp
 import pytest
 from sqlalchemy import text
-from test_platform_acceptance import _totp_now
+from totp_helpers import _totp_now
 
 from app.modules.identity import security as sec
 from app.modules.identity.services.platform_admin import create_platform_admin

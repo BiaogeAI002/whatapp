@@ -23,6 +23,7 @@ import pyotp
 import pytest
 from sqlalchemy import inspect, text
 from support_fixtures import m_login as _m_login
+from totp_helpers import INVALID_TOTP, _totp_now
 
 from app.modules.identity import security as sec
 from app.modules.identity.services import sessions as session_svc
@@ -329,13 +330,32 @@ def test_step_up_sets_flag_then_admin_switch_succeeds_and_inherits_flag(
     assert len(rows) == 1 and rows[0]["status"] == "active", rows
     assert int(rows[0]["mfa_verified"]) == 0, rows
 
-    # step-up 成功 → 204 且落库精确断言：当前会话行置 1（其他行不受影响）
-    stepped = _step_up(client, pyotp.TOTP(secret).now(), _csrf(client))
+    identity_hash = sec.token_hash(f"{_STEP_UP_SCOPE}|{user['id']}")
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO auth_failure_counters "
+                "(scope,identity_hash,failures,locked_until,updated_at) "
+                "VALUES (:scope,:hash,4,NULL,:now)"
+            ),
+            {"scope": _STEP_UP_SCOPE, "hash": identity_hash, "now": _now()},
+        )
+    # step-up 成功 → 204；当前会话置位和共享失败预算清零均须提交。
+    stepped = _step_up(client, _totp_now(secret), _csrf(client))
     assert stepped.status_code == 204, stepped.text
     assert stepped.content == b""
     row = _session_row_by_token(db_engine, token)
     assert int(row["mfa_verified"]) == 1, row
     assert row["status"] == "active"
+    with db_engine.connect() as connection:
+        failures = connection.execute(
+            text(
+                "SELECT failures FROM auth_failure_counters "
+                "WHERE scope=:scope AND identity_hash=:hash"
+            ),
+            {"scope": _STEP_UP_SCOPE, "hash": identity_hash},
+        ).scalar_one()
+    assert failures == 0
 
     # 同会话再切管理员目标 → 200，新会话继承 mfa_verified=1（switch 继承口径）
     switched = _switch(client, target["code"], _csrf(client))
@@ -450,7 +470,7 @@ def test_step_up_wrong_code_returns_401_and_counts_failure(
     _tenant, user, secret, token = _login_source(
         client, db_engine, make_tenant, make_user, mfa_keyring
     )
-    wrong = _step_up(client, "000000", _csrf(client))
+    wrong = _step_up(client, INVALID_TOTP, _csrf(client))
     assert wrong.status_code == 401, wrong.text
     assert wrong.json()["error"]["code"] == "MFA_CODE_INVALID"
     assert int(_session_row_by_token(db_engine, token)["mfa_verified"]) == 0
@@ -477,11 +497,11 @@ def test_step_up_throttles_after_five_failures(
         client, db_engine, make_tenant, make_user, mfa_keyring
     )
     for attempt in range(5):
-        rejected = _step_up(client, "000000", _csrf(client))
+        rejected = _step_up(client, INVALID_TOTP, _csrf(client))
         assert rejected.status_code == 401, (attempt, rejected.text)
         assert rejected.json()["error"]["code"] == "MFA_CODE_INVALID"
 
-    locked = _step_up(client, "000000", _csrf(client))
+    locked = _step_up(client, INVALID_TOTP, _csrf(client))
     assert locked.status_code == 429, locked.text
     assert locked.json()["error"]["code"] == "RATE_LIMITED"
     assert 1 <= int(locked.headers["Retry-After"]) <= 900, locked.headers
@@ -507,7 +527,7 @@ def test_step_up_without_mfa_binding_returns_403_with_binding_guidance(
     )
     assert user["mfa_secret_ref"] is None, user
     token = client.cookies.get("wa_session")
-    rejected = _step_up(client, pyotp.TOTP("JBSWY3DPEHPK3PXP").now(), _csrf(client))
+    rejected = _step_up(client, _totp_now("JBSWY3DPEHPK3PXP"), _csrf(client))
     assert rejected.status_code == 403, rejected.text
     error = rejected.json()["error"]
     assert error["code"] == "FORBIDDEN"
@@ -535,7 +555,7 @@ def test_step_up_requires_origin_and_csrf_without_writes(
     _tenant, user, secret, token = _login_source(
         client, db_engine, make_tenant, make_user, mfa_keyring
     )
-    code = pyotp.TOTP(secret).now()
+    code = _totp_now(secret)
     csrf = _csrf(client)
 
     missing_origin = client.post(_STEP_UP_URL, json={"code": code})
@@ -594,7 +614,7 @@ def test_step_up_validates_dto_without_writes(
 
     extra = client.post(
         _STEP_UP_URL,
-        json={"code": pyotp.TOTP(secret).now(), "tenant_code": "x"},
+        json={"code": _totp_now(secret), "tenant_code": "x"},
         headers=headers,
     )
     assert extra.status_code == 422, extra.text
@@ -622,12 +642,12 @@ def test_step_up_service_on_revoked_session_returns_session_revoked(
         )
 
     with pytest.raises(ServiceError) as excinfo:
-        session_svc.step_up_mfa(row["id"], pyotp.TOTP(secret).now())
+        session_svc.step_up_mfa(row["id"], _totp_now(secret))
     error = excinfo.value
     assert (error.code, error.status_code) == ("SESSION_REVOKED", 401)
 
     # API 层分型：认证层先拒（Cookie 会话已死）→ AUTH_REQUIRED，与服务层分型并存
-    rejected = _step_up(client, pyotp.TOTP(secret).now(), csrf)
+    rejected = _step_up(client, _totp_now(secret), csrf)
     assert rejected.status_code == 401, rejected.text
     assert rejected.json()["error"]["code"] == "AUTH_REQUIRED"
     with db_engine.connect() as connection:
@@ -667,7 +687,7 @@ def test_step_up_only_affects_the_current_session_row(
     other_ids = [row["id"] for row in rows if row["id"] != current_id]
     assert len(other_ids) == 1, rows
 
-    stepped = _step_up(client, pyotp.TOTP(secret).now(), _csrf(client))
+    stepped = _step_up(client, _totp_now(secret), _csrf(client))
     assert stepped.status_code == 204, stepped.text
 
     flags = {row["id"]: int(row["mfa_verified"]) for row in _session_ids(db_engine, user["id"])}
@@ -693,7 +713,7 @@ def test_step_up_disabled_user_returns_401(
 
     # 会话行仍 active，但账号已停用：服务层拒验（401，与读侧 AUTH_REQUIRED 同口径）
     with pytest.raises(ServiceError) as excinfo:
-        session_svc.step_up_mfa(row["id"], pyotp.TOTP(secret).now())
+        session_svc.step_up_mfa(row["id"], _totp_now(secret))
     error = excinfo.value
     assert (error.code, error.status_code) == ("AUTH_REQUIRED", 401)
     assert int(_session_row_by_token(db_engine, token)["mfa_verified"]) == 0
@@ -726,10 +746,20 @@ def test_step_up_unusable_secret_envelope_returns_503(
 def test_step_up_cas_miss_after_concurrent_revoke_returns_session_revoked(
     client, db_engine, make_tenant, make_user, mfa_keyring, monkeypatch
 ):
-    _tenant, _user, _secret, token = _login_source(
+    _tenant, user, _secret, token = _login_source(
         client, db_engine, make_tenant, make_user, mfa_keyring
     )
     row = _session_row_by_token(db_engine, token)
+    identity_hash = sec.token_hash(f"{_STEP_UP_SCOPE}|{user['id']}")
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO auth_failure_counters "
+                "(scope,identity_hash,failures,locked_until,updated_at) "
+                "VALUES (:scope,:hash,4,NULL,:now)"
+            ),
+            {"scope": _STEP_UP_SCOPE, "hash": identity_hash, "now": _now()},
+        )
 
     # 并发撤销发生在"验码通过"与"置位 UPDATE"之间：CAS 按 status='active' 落空，
     # 必须整体回滚不落半套状态（401 分型同 P2 logout）
@@ -760,3 +790,12 @@ def test_step_up_cas_miss_after_concurrent_revoke_returns_session_revoked(
         ).mappings().one()
     assert dict(state)["status"] == "revoked"
     assert int(dict(state)["mfa_verified"]) == 0, dict(state)
+    with db_engine.connect() as connection:
+        failures = connection.execute(
+            text(
+                "SELECT failures FROM auth_failure_counters "
+                "WHERE scope=:scope AND identity_hash=:hash"
+            ),
+            {"scope": _STEP_UP_SCOPE, "hash": identity_hash},
+        ).scalar_one()
+    assert failures == 4, "失败的 step-up 不得清零账号共享预算"

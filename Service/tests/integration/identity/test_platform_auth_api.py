@@ -3,9 +3,9 @@
 import uuid
 from urllib.parse import parse_qs, urlparse
 
-import pyotp
 import pytest
 from sqlalchemy import text
+from totp_helpers import _totp_now
 
 from app.modules.identity.security import hash_password
 from app.modules.identity.services.platform_admin import create_platform_admin
@@ -71,7 +71,7 @@ def _bootstrap_bound_admin(
     secret = parse_qs(urlparse(started.json()["data"]["otpauth_uri"]).query)["secret"][0]
     confirmed = client.post(
         f"/api/v1/platform-auth/mfa/enrollments/{enrollment_challenge}/confirm",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp_now(secret)},
         headers=_ORIGIN,
     )
     assert confirmed.status_code == 204
@@ -219,7 +219,7 @@ def test_platform_logout_requires_csrf_and_origin(
     challenge_id = _mfa_challenge(client, email, password)
     verified = client.post(
         "/api/v1/platform-auth/mfa/verify",
-        json={"challenge_id": challenge_id, "code": pyotp.TOTP(secret).now()},
+        json={"challenge_id": challenge_id, "code": _totp_now(secret)},
         headers=_ORIGIN,
     )
     assert verified.status_code == 200
@@ -270,7 +270,7 @@ def test_platform_full_flow_enroll_login_verify_me(
 
     verified = client.post(
         "/api/v1/platform-auth/mfa/verify",
-        json={"challenge_id": challenge_id, "code": pyotp.TOTP(secret).now()},
+        json={"challenge_id": challenge_id, "code": _totp_now(secret)},
         headers=_ORIGIN,
     )
     assert verified.status_code == 200
@@ -294,7 +294,7 @@ def test_platform_full_flow_enroll_login_verify_me(
     # 挑战单次消费：同一 challenge 重放 → 409
     replay = client.post(
         "/api/v1/platform-auth/mfa/verify",
-        json={"challenge_id": challenge_id, "code": pyotp.TOTP(secret).now()},
+        json={"challenge_id": challenge_id, "code": _totp_now(secret)},
         headers=_ORIGIN,
     )
     assert replay.status_code == 409

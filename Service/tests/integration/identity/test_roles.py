@@ -13,6 +13,7 @@ import pyotp
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
+from totp_helpers import _totp_now
 
 from app.modules.identity import security as sec
 from app.modules.identity.services import roles as role_svc
@@ -240,7 +241,7 @@ def _seed_operator(
             "/api/v1/auth/mfa/verify",
             json={
                 "challenge_id": challenge.json()["data"]["challenge_id"],
-                "code": pyotp.TOTP(mfa_secret).now(),
+                "code": _totp_now(mfa_secret),
             },
             headers=_ORIGIN,
         )
@@ -801,7 +802,7 @@ def test_create_resource_grant_returns_masked_dto(make_tenant, make_membership, 
     tenant = make_tenant()
     member = make_membership(tenant_id=tenant["id"])
     org = make_organization(tenant_id=tenant["id"], name="被授权组织", parent_id=None)
-    expires = datetime(2027, 1, 1, tzinfo=UTC)
+    expires = (datetime.now(UTC) + timedelta(days=1)).replace(microsecond=0)
     grant = role_svc.create_resource_grant(
         tenant["id"],
         subject_type="member",
@@ -815,7 +816,7 @@ def test_create_resource_grant_returns_masked_dto(make_tenant, make_membership, 
     assert grant["subject_type"] == "member" and grant["subject_id"] == member["id"]
     assert grant["resource_type"] == "organization" and grant["resource_id"] == org["id"]
     assert grant["actions"] == ["read", "export"]
-    assert grant["expires_at"] == "2027-01-01T00:00:00.000000Z"
+    assert grant["expires_at"] == expires.strftime("%Y-%m-%dT%H:%M:%S.000000Z")
     assert grant["version"] == 1
     # 不序列化 tenant_id（DTO 白名单）
     assert "tenant_id" not in grant
@@ -831,6 +832,7 @@ def test_create_resource_grant_returns_masked_dto(make_tenant, make_membership, 
     )
     assert no_expiry["expires_at"] is None
     # naive UTC 入参原样落库（不重复折算），带 tz 入参在上例已验折算
+    naive_expiry = (expires + timedelta(days=1)).replace(tzinfo=None)
     naive = role_svc.create_resource_grant(
         tenant["id"],
         subject_type="member",
@@ -838,9 +840,9 @@ def test_create_resource_grant_returns_masked_dto(make_tenant, make_membership, 
         resource_type="organization",
         resource_id=org["id"],
         actions=["read"],
-        expires_at=datetime(2027, 3, 1),
+        expires_at=naive_expiry,
     )
-    assert naive["expires_at"] == "2027-03-01T00:00:00.000000Z"
+    assert naive["expires_at"] == naive_expiry.strftime("%Y-%m-%dT%H:%M:%S.000000Z")
 
 
 def test_create_resource_grant_subject_must_exist_in_tenant(
@@ -1350,13 +1352,14 @@ def test_resource_grant_route_201_and_delete_204(
     )
     member = make_membership(tenant_id=tenant["id"])
     org = make_organization(tenant_id=tenant["id"], name="授权目标", parent_id=None)
+    expiry = (datetime.now(UTC) + timedelta(days=1)).replace(microsecond=0)
     payload = {
         "subject_type": "member",
         "subject_id": member["id"],
         "resource_type": "organization",
         "resource_id": org["id"],
         "actions": ["message.read"],
-        "expires_at": "2027-06-01T00:00:00Z",
+        "expires_at": expiry.strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     created = client.post(
         "/api/v1/resource-grants", json=payload, headers=_write_headers(csrf)
@@ -1364,7 +1367,7 @@ def test_resource_grant_route_201_and_delete_204(
     assert created.status_code == 201, created.text
     data = created.json()["data"]
     assert set(data) == _GRANT_VIEW_COLUMNS
-    assert data["expires_at"] == "2027-06-01T00:00:00.000000Z"
+    assert data["expires_at"] == expiry.strftime("%Y-%m-%dT%H:%M:%S.000000Z")
     assert created.headers["location"] == f"/api/v1/resource-grants/{data['id']}"
     assert created.headers["etag"] == '"1"'
 

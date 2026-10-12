@@ -301,8 +301,8 @@ def step_up_mfa(session_id: str, code: str, *, settings: Settings | None = None)
         if not sec.totp_verify(secret, code):
             throttle.record_failure(session, _STEP_UP_THROTTLE_SCOPE, user.id)
             raise ServiceError(sec.MFA_CODE_INVALID, "验证码不正确", status_code=401)
-        # 验码通过即清零（同 login：锁只针对连续失败），随后 CAS 置位
-        throttle.reset(session, _STEP_UP_THROTTLE_SCOPE, user.id)
+        # 成功清零与会话 CAS 同事务；CAS 落空时不能清掉账号共享失败预算。
+        throttle.reset(session, _STEP_UP_THROTTLE_SCOPE, user.id, commit=False)
         verified = session.execute(
             text(
                 "UPDATE auth_sessions SET mfa_verified=1,updated_at=:now "

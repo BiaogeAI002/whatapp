@@ -18,6 +18,7 @@ import pyotp
 import pytest
 from fastapi import Request
 from sqlalchemy import text
+from totp_helpers import _totp_now
 
 from app.modules.identity import api as identity_api
 from app.modules.identity import security as sec
@@ -207,7 +208,7 @@ def _seed_operator(
             "/api/v1/auth/mfa/verify",
             json={
                 "challenge_id": challenge.json()["data"]["challenge_id"],
-                "code": pyotp.TOTP(mfa_secret).now(),
+                "code": _totp_now(mfa_secret),
             },
             headers=_ORIGIN,
         )

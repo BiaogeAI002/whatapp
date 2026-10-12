@@ -11,6 +11,7 @@ import uuid
 
 import pyotp
 from sqlalchemy import text as sql_text
+from totp_helpers import _totp_now
 
 from app.modules.identity import security as sec
 from app.modules.identity.security import hash_password
@@ -94,7 +95,7 @@ def p_login(
         "/api/v1/platform-auth/mfa/verify",
         json={
             "challenge_id": challenge.json()["data"]["challenge_id"],
-            "code": pyotp.TOTP(secret).now(),
+            "code": _totp_now(secret),
         },
         headers=_ORIGIN,
     )
@@ -213,7 +214,7 @@ def m_login(
             "/api/v1/auth/mfa/verify",
             json={
                 "challenge_id": login.json()["data"]["challenge_id"],
-                "code": pyotp.TOTP(secret).now(),
+                "code": _totp_now(secret),
             },
             headers=_ORIGIN,
         )

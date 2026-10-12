@@ -7,13 +7,12 @@ AC01.02：audience 双向不可互换的干净证明——两方向挑战的 pur
 唯一变量是 audience（tenant↔platform），互换使用一律 409，且拒绝不消费挑战。
 """
 
-import time
 import uuid
 from urllib.parse import parse_qs, urlparse
 
-import pyotp
 import pytest
 from sqlalchemy import text
+from totp_helpers import _current_window, _totp_after_window, _totp_now
 
 from app.modules.identity.security import hash_password, token_hash
 from app.modules.identity.services.platform_admin import create_platform_admin
@@ -28,7 +27,6 @@ _BOOTSTRAP_PERMISSIONS = (
     "platform.audit.read",
 )
 _ORIGIN = {"Origin": "http://testserver"}
-_TOTP_PERIOD = 30
 
 
 @pytest.fixture()
@@ -55,28 +53,6 @@ def seeded_platform_admin_role(clean_tables, db_engine):
                 {"id": _BOOTSTRAP_ROLE_ID, "code": permission_code},
             )
     return _BOOTSTRAP_ROLE_ID
-
-
-def _current_window() -> int:
-    return int(time.time() // _TOTP_PERIOD)
-
-
-def _totp_now(secret: str) -> str:
-    """在 30s 窗的安全区取码：totp_verify 是 valid_window=0（零漂移容忍），
-    取码与校验分处相邻窗会直接判失败；避开窗边界给 HTTP 往返留 ≥3s 余量。
-    （pyotp verify 无跨挑战重放台账，同窗同码不会被判重放——取码只需避边界。）"""
-    while not 3 <= time.time() % _TOTP_PERIOD <= 26:
-        time.sleep(0.2)
-    return pyotp.TOTP(secret).now()
-
-
-def _totp_after_window(secret: str, used_window: int) -> str:
-    """等跨入 used_window 之后的下一个 30s 窗再取码。confirm 与 verify 用同一
-    TOTP secret，相邻同窗取码会得到相同 6 位码：当前实现虽无重放台账、同码可通过，
-    但错开窗口既满足“相邻取码不同窗”的验收前提，也彻底消除跨窗边界抖动。"""
-    while _current_window() <= used_window:
-        time.sleep(0.5)
-    return _totp_now(secret)
 
 
 def _secret_from(otpauth_uri: str) -> str:
