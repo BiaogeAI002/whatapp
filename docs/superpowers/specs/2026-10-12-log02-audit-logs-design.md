@@ -95,7 +95,7 @@ LOG02 为平台和租户业务操作提供可查询的追加式审计事实。�
 
 - `Service/app/modules/identity/models.py`：新增两个模型及索引/约束。
 - `Service/app/modules/identity/audit.py`：固定动作注册表、脱敏白名单和两个写入函数。
-- `Service/migrations/versions/<rev>_audit_logs.py`：新增两表和索引，按现有单 head 规则接在 `1d2c12068b6a` 后。
+- `Service/migrations/versions/` 下新增审计迁移：down_revision 固定为 `1d2c12068b6a`，新增两表和索引，保持单 head。
 - `Service/app/modules/identity/support_access.py` 或其实际审批服务文件：在成功审批同一 Session 内写租户/平台审计。
 - `Service/tests/integration/identity/test_audit_logs.py`：真实 MySQL 迁移、成功写入、回滚、租户隔离、敏感字段拒绝和 L6 审批链路。
 - `Service/tests/unit/identity/test_audit.py`：注册表和脱敏边界。
