@@ -313,3 +313,12 @@
 - **复审状态**：第一轮只读审查报告的 P2 已修复并以回归覆盖；其余复审未确认泄漏或 P0/P1，未重做全仓安全审计。并发请求 ID、后台任务失败与 WebSocket 透传仍是后续覆盖候选。
 - **文档**：`Service/app/core/README.md`、`.env.example`、`LOGGING-GAP-REPORT.md`、`TASKS.md` 补充 LOG01 实施边界；LOG02-LOG04、采集/保留/告警仍待前置决策，不能将本轮称为 T14 完成。
 - **未验证项**：生产部署的采集链、日志保留/轮转/导出、审计事务表、通知投递日志、真实外部供应商联调均未实施或验收。本轮只验证本地应用 stdout JSON 与测试观察结果。
+
+## 2026-10-13：LOG02 审计日志实现收尾
+
+- **范围**：按已批准 LOG02 设计与计划实施租户/平台追加式审计表、session-bound 写入器和 P4 支持访问审批同事务审计；不新增查询 API、清理任务、导出、采集系统或通知日志。
+- **迁移与模型**：新增 `20261012audit`，head 为 `20261012audit`，`audit_logs` 使用租户复合主键和 actor/tenant 外键，`platform_audit_logs` 独立 P 面模型；两表均含结果/actor CHECK、审计索引和敏感字段不入列的写入边界。测试夹具清单从 25 表同步到 27 表。
+- **写入边界**：`app.modules.identity.audit` 只接受固定 action/resource 注册、递归拒绝敏感字段/非有限值/过深结构，使用当前 HTTP trace ID；无 HTTP 上下文的 P4 服务调用传入 `service:<request_id>` 显式 trace。写入只 `add+flush`，不创建 Session、不 commit/rollback。
+- **P4 接入**：支持审批成功在 grant INSERT、request decision 更新后写 `support_access.approve` 审计，再由原事务一次提交；审计验证或 INSERT 失败返回 INTERNAL 且 grant/decision/audit 全回滚。业务拒绝路径不写审计表，继续由 LOG01 记录。
+- **实际验证**：迁移 `upgrade→downgrade→upgrade` 和 `alembic check` 通过；聚焦审计测试 4 passed；完整 `make check-db` 通过：**475 passed、2 条既有 Starlette 弃用警告、line 97.19%、branch 91.32%**，coverage gate/ruff/mypy 通过；OpenAPI/TS 生成无漂移。中间发现并修正 MySQL 1553 downgrade 索引顺序问题，以及无 HTTP trace 的既有服务单测路径，均有针对性回归。
+- **文档与边界**：identity/test README 与模型说明更新到 27 表；LOG02 仍无读取权限/API、清理和 180 天自动执行，DEC05 保留/清理最终裁决仍 pending。LOG03/LOG04/T14 采集与生产告警未实施。

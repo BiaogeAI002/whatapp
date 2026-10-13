@@ -179,3 +179,10 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 - 完整隔离 MySQL 门禁：`make check-db`（DATABASE_URL 指向 wa_local_test、REQUIRE_MYSQL_TESTS=1、APP_ENV=test）通过；迁移往返通过，442 passed、2 条既有弃用警告；line 97.44%、branch 91.89%，ruff/mypy 通过。
 - 独立只读复审无阻断项，详见 WORK-LOG 2026-10-12 条目。测试时间助手与固定向量改动不放宽生产 TOTP 的 valid_window=0。
 - 本轮未推送；上述为本地执行证据，不宣称本轮 GitHub CI 已通过。真实认证器设备和生产/供应商联调仍未运行。
+
+## 2026-10-13 LOG02 审计日志补充验证
+
+- `20261012audit` migration 在真实 MySQL 8.4 测试库完成 upgrade→downgrade→upgrade，`alembic check` 无漂移。
+- `test_audit_logs.py` 验证两张表/索引、P4 审批成功写入审计、审计失败时 grant/decision 回滚；共 475 个后端测试通过，coverage line 97.19% / branch 91.32%，ruff/mypy 通过。
+- 审计行只在成功状态变更事务内写入；业务拒绝不写审计；本阶段没有查询 API、清理任务、导出或外部采集系统。
+- OpenAPI 锁文件和 TS client 生成无差异，因为本阶段没有 HTTP 契约变更。
