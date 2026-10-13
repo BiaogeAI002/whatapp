@@ -662,10 +662,14 @@ class SupportSession(Base, TenantIDMixin, IDMixin):
     )
 
 
-class AuditLog(Base, TenantIDMixin, IDMixin):
+class AuditLog(Base, TenantIDMixin):
     """租户业务审计（T）：只追加，由业务事务写入，不提供修改/删除服务。"""
 
     __tablename__ = "audit_logs"
+    id: Mapped[str] = mapped_column(UUIDBinary(), primary_key=True, default=_new_id)
+    created_at: Mapped[datetime] = mapped_column(
+        MySQLDateTime(fsp=6), nullable=False, default=_utcnow
+    )
     actor_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
     action: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -710,10 +714,14 @@ class AuditLog(Base, TenantIDMixin, IDMixin):
     )
 
 
-class PlatformAuditLog(Base, IDMixin):
+class PlatformAuditLog(Base):
     """平台 P 面审计（G）：独立于租户审计，避免 NULL tenant 权限混淆。"""
 
     __tablename__ = "platform_audit_logs"
+    id: Mapped[str] = mapped_column(UUIDBinary(), primary_key=True, default=_new_id)
+    created_at: Mapped[datetime] = mapped_column(
+        MySQLDateTime(fsp=6), nullable=False, default=_utcnow
+    )
     actor_id: Mapped[str | None] = mapped_column(UUIDBinary())
     actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
     action: Mapped[str] = mapped_column(String(100), nullable=False)

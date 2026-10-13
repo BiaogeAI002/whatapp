@@ -19,6 +19,7 @@ def test_audit_columns_and_indexes_are_present(db_engine, migrated):
         "resource_id", "result", "trace_id", "redacted_diff", "created_at",
     }
     assert expected <= {column["name"] for column in audit_columns}
+    assert not {"updated_at", "version"} & {column["name"] for column in audit_columns}
     indexes = {index["name"] for index in inspect(db_engine).get_indexes("audit_logs")}
     assert "ix_audit_logs_tenant_created" in indexes
 
