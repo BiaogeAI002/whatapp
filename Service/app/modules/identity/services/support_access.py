@@ -20,12 +20,14 @@ from sqlalchemy.orm import Session
 from app import db
 from app.core.errors import (
     FORBIDDEN,
+    INTERNAL,
     INVALID_REQUEST,
     RESOURCE_NOT_FOUND,
     STATE_CONFLICT,
     VALIDATION_FAILED,
     VERSION_CONFLICT,
 )
+from app.modules.identity import audit
 from app.modules.identity.models import (
     Membership,
     PlatformMembership,
@@ -375,6 +377,28 @@ def approve_request(
                 expected_version=expected_version,
                 current=current,
             )
+            try:
+                audit.record_tenant_audit(
+                    session,
+                    tenant_id=tenant_id,
+                    actor_id=actor_id,
+                    action="support_access.approve",
+                    resource_type="support_access_request",
+                    resource_id=request_id,
+                    redacted_diff={
+                        "decision": {"from": "pending", "to": "approved"},
+                        "grant_id": grant_id,
+                        "allowed_actions": list(allowed_actions),
+                        "expires_at": iso(expires_at),
+                    },
+                )
+            except Exception as exc:
+                session.rollback()
+                raise ServiceError(
+                    INTERNAL,
+                    "审计记录失败，操作未完成",
+                    status_code=500,
+                ) from exc
             session.commit()
         except IntegrityError as exc:
             # 复合外键拒绝（批准人非本租户成员等）：回滚全量，固定文案不含 INSERT 参数
