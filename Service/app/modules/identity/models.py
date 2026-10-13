@@ -660,3 +660,103 @@ class SupportSession(Base, TenantIDMixin, IDMixin):
             ["tenant_id"], ["tenants.id"], name="fk_support_sessions_tenant"
         ),
     )
+
+
+class AuditLog(Base, TenantIDMixin, IDMixin):
+    """租户业务审计（T）：只追加，由业务事务写入，不提供修改/删除服务。"""
+
+    __tablename__ = "audit_logs"
+    actor_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    resource_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    result: Mapped[str] = mapped_column(String(8), nullable=False)
+    trace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    redacted_diff: Mapped[dict[str, Any] | None] = mapped_column(JSON())
+    __table_args__ = (
+        CheckConstraint(
+            "actor_type in ('member','api_key','system')",
+            name="chk_audit_logs_actor_type",
+        ),
+        CheckConstraint(
+            "result in ('success','failure')",
+            name="chk_audit_logs_result",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "actor_id"],
+            ["memberships.tenant_id", "memberships.id"],
+            name="fk_audit_logs_actor",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"], ["tenants.id"], name="fk_audit_logs_tenant"
+        ),
+        Index("ix_audit_logs_tenant_created", "tenant_id", "created_at", "id"),
+        Index(
+            "ix_audit_logs_tenant_actor_created",
+            "tenant_id",
+            "actor_id",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "ix_audit_logs_tenant_resource_created",
+            "tenant_id",
+            "resource_type",
+            "resource_id",
+            "created_at",
+            "id",
+        ),
+    )
+
+
+class PlatformAuditLog(Base, IDMixin):
+    """平台 P 面审计（G）：独立于租户审计，避免 NULL tenant 权限混淆。"""
+
+    __tablename__ = "platform_audit_logs"
+    actor_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    target_tenant_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    resource_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    result: Mapped[str] = mapped_column(String(8), nullable=False)
+    trace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    redacted_metadata: Mapped[dict[str, Any]] = mapped_column(JSON(), nullable=False)
+    __table_args__ = (
+        CheckConstraint(
+            "actor_type in ('platform_member','system')",
+            name="chk_platform_audit_logs_actor_type",
+        ),
+        CheckConstraint(
+            "result in ('success','failure')",
+            name="chk_platform_audit_logs_result",
+        ),
+        ForeignKeyConstraint(
+            ["actor_id"],
+            ["platform_memberships.id"],
+            name="fk_platform_audit_logs_actor",
+        ),
+        ForeignKeyConstraint(
+            ["target_tenant_id"],
+            ["tenants.id"],
+            name="fk_platform_audit_logs_target_tenant",
+        ),
+        Index(
+            "ix_platform_audit_logs_created",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "ix_platform_audit_logs_actor_created",
+            "actor_id",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "ix_platform_audit_logs_target_tenant_created",
+            "target_tenant_id",
+            "created_at",
+            "id",
+        ),
+    )
