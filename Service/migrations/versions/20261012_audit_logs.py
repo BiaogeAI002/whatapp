@@ -56,11 +56,5 @@ def upgrade() -> None:
     op.create_index("ix_platform_audit_logs_target_tenant_created", "platform_audit_logs", ["target_tenant_id", "created_at", "id"])
 
 def downgrade() -> None:
-    op.drop_index("ix_platform_audit_logs_target_tenant_created", table_name="platform_audit_logs")
-    op.drop_index("ix_platform_audit_logs_actor_created", table_name="platform_audit_logs")
-    op.drop_index("ix_platform_audit_logs_created", table_name="platform_audit_logs")
     op.drop_table("platform_audit_logs")
-    op.drop_index("ix_audit_logs_tenant_resource_created", table_name="audit_logs")
-    op.drop_index("ix_audit_logs_tenant_actor_created", table_name="audit_logs")
-    op.drop_index("ix_audit_logs_tenant_created", table_name="audit_logs")
     op.drop_table("audit_logs")

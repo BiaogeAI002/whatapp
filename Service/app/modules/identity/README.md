@@ -2,7 +2,7 @@
 
 ## 目录作用
 
-身份与租户领域（API01）：租户 M 面与平台 P 面的登录/MFA/会话、MFA 密钥信封、登录失败节流、平台管理员 bootstrap、支持访问 S 面（申请/审批/换会话/注册表只读），以及平台域(G) + 租户域(T) 共 25 张身份表。对应 ARCHITECTURE 模块合同的 identity/tenancy。HTTP 出口在 `api.py`/`platform_api.py`/`platform_tenants_api.py`/`support_api.py`，业务实现收敛在 `services/`，对外经 `service.py` facade 暴露。
+身份与租户领域（API01）：租户 M 面与平台 P 面的登录/MFA/会话、MFA 密钥信封、登录失败节流、平台管理员 bootstrap、支持访问 S 面（申请/审批/换会话/注册表只读），以及平台域(G) + 租户域(T) 共 27 张身份表。对应 ARCHITECTURE 模块合同的 identity/tenancy。HTTP 出口在 `api.py`/`platform_api.py`/`platform_tenants_api.py`/`support_api.py`，业务实现收敛在 `services/`，对外经 `service.py` facade 暴露。
 
 ## 文件列表与功能
 
@@ -14,7 +14,7 @@
 | `platform_tenants_api.py` | P 面 `/tenants` 路由：租户 CRUD/域名验证意图 + 支持申请发起/自查与换 S 会话（`platform.support.request` 门），与 `platform_api` 同用 `p_actor`/`wa_platform_session` |
 | `support_api.py` | S 面路由：`GET /support-auth/csrf`、`DELETE /support-sessions/{id}`（退出自身）、注册表只读分发 `GET /support/members`/`/support/organizations`；独立 `wa_support_session` Cookie，M/P Cookie 不被识别 |
 | `schemas.py` | 领域 DTO：`LoginRequest`/`PlatformLoginRequest`、`MfaVerifyRequest`（challenge 为 5 分钟单次能力、非行 ID）、`EnrollmentStartRequest`（两个挑战 id 恰居其一，模型级校验）、`SessionView`/`PlatformSessionView`（契约 §2 字段白名单）、`ChallengeView`、`EnrollmentView`、`CsrfView`；`StrictRequest` 全字段 `extra="forbid"` |
-| `models.py` | 25 张表：G 域 `users`、`platform_*`(5)、`auth_challenges`、`auth_failure_counters`、`password_reset_tokens`、`permissions`、`menus`；T 域 `tenants`、`memberships`、`organizations`、`tenant_domains`、`member_invitations`、`auth_sessions`、`roles`、`role_permissions`、`member_roles`、`resource_grants`、`job_runs`、`support_access_requests`、`support_access_grants`、`support_sessions`。`AuthChallenge` 带 audience/purpose/status CHECK；`AuthFailureCounter` 复合主键 (scope, identity_hash)；`TenantIDMixin` 使 `tenant_id` 进复合主键（D07） |
+| `models.py` | 27 张表：G 域 `users`、`platform_*`(5)、`auth_challenges`、`auth_failure_counters`、`password_reset_tokens`、`permissions`、`menus`；T 域 `tenants`、`memberships`、`organizations`、`tenant_domains`、`member_invitations`、`auth_sessions`、`roles`、`role_permissions`、`member_roles`、`resource_grants`、`job_runs`、`support_access_requests`、`support_access_grants`、`support_sessions`、`audit_logs`、`platform_audit_logs`。`AuthChallenge` 带 audience/purpose/status CHECK；`AuthFailureCounter` 复合主键 (scope, identity_hash)；`TenantIDMixin` 使 `tenant_id` 进复合主键（D07） |
 | `repository.py` | `permissions()`：角色→权限 DISTINCT 读（JOIN 已启用角色）；`session_view()`：组装会话视图，restricted 时权限与允许清单求交，菜单过滤（无权限码菜单恒显，带权限码按当前权限过滤），输出 `access_mode`/`authz_version` |
 | `security.py` | 安全原语：Argon2id 口令（脏哈希按认证失败处理）、TOTP（`valid_window=0` 零漂移）、会话/挑战 token 只存 sha256、CSRF=`HMAC(session_id)` 截 32 hex；登记身份业务错误码、`ADMIN_PERMISSIONS`（10 项管理权限）、`RESTRICTED_ALLOWED_PERMISSIONS`（`tenant.read`/`domains.read`） |
 | `mfa_secrets.py` | `SecretKeyring`：版本化 AES-GCM 信封 `enc:v1:<key_id>:<nonce>:<ct>`，AAD 绑定 `user-mfa:{id}` / `challenge-mfa:{id}`；encrypt/decrypt/rotate/key_id，密文超 255 字节拒绝（列宽） |
@@ -41,7 +41,7 @@ uv run ruff check app/modules/identity && uv run mypy app
 - TOTP 密文只经 `mfa_secrets.SecretKeyring` 信封读写，禁止绕过 keyring 直读 `mfa_secret_ref`/`pending_secret_ref`；`otpauth_uri` 只在 enrollments 201 响应一次展示并带 `Cache-Control: no-store`。
 - 响应 DTO 永不回 secret、口令、token 明文；`PlatformSessionView` 严格按契约 §2 白名单；内部字段 `_session_id` 出网前 pop 掉。
 - `service.py` 只做 re-export（facade ≤120 行）；新用例进 `services/<use_case>.py`，单文件超 300 行或含 3 个独立用例必须拆分。
-- 表结构变更必须新增 Alembic 迁移，并同批同步 `models.py`、`DATA-MODEL-SPEC` 与 `tests/conftest.py` 的 `_TABLES` 清单（25 表）。
+- 表结构变更必须新增 Alembic 迁移，并同批同步 `models.py`、`DATA-MODEL-SPEC` 与 `tests/conftest.py` 的 `_TABLES` 清单（27 表）。
 
 ## 业务逻辑
 

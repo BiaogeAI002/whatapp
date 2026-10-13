@@ -20,6 +20,7 @@
 | `identity/test_throttle_timing.py` | 时序侧信道等量化：租户不存在与密码错误两条 401 路径的 SQL 次数必须一致 |
 | `identity/test_platform_acceptance.py` | 验收矩阵：AC01.01 平台管理员全闭环（bootstrap→enroll→login→verify→me→logout→旧凭据 401）与 AC01.02 挑战 audience 双向隔离 |
 | `identity/test_support_tables.py` | rev6 support_access 三表：列规格、O10 可空 grant FK、复合外键/CHECK、长值真实插入冒烟 |
+| `identity/test_audit_logs.py` | rev7 后 LOG02 审计表迁移、P4 审批同事务写入与回滚隔离 |
 | `identity/test_support_access.py` | 申请/待办/批准/撤销：L6 行锁同事务回滚、自批自然人 403、子集 422 details、If-Match CAS、P/M 门与 audience |
 | `identity/test_support_sessions.py` | S 换会话/退出：三重绑定签发重验、主体同一性、TTL≤grant、读侧惰性 expired、仅自身退出、三 Cookie 互斥 |
 | `identity/test_support_registry.py` | S 只读注册表：显式登记默认拒绝（403/404 双层）、resource_scope 行级过滤、脱敏键集、跨页游标 |
@@ -66,7 +67,7 @@ make export-contract   # 仓库根；或 cd Service && uv run python scripts/exp
 ## 业务逻辑
 
 - 会话级 `migrated` 跑 `alembic upgrade head` 并断言落表：集成测试验证的是迁移产物，不是 ORM 自建表。
-- `clean_tables` 每用例前 TRUNCATE 25 张表（含种子）：种子（23 权限 / 1 平台角色 / 5 角色权限 / 4 菜单）会被清掉，需要种子的用例自行重建；清库在用例开始前发生，因 TRUNCATE 隐式提交、外层事务不回滚。
+- `clean_tables` 每用例前 TRUNCATE 27 张表（含种子）：审计表只清测试数据，不提供查询 API；种子（23 权限 / 1 平台角色 / 5 角色权限 / 4 菜单）会被清掉，需要种子的用例自行重建；清库在用例开始前发生，因 TRUNCATE 隐式提交、外层事务不回滚。
 - `test_openapi_lock` 是前后端契约的闸门：后端改契约未重导锁工件、或前端未从锁工件重新生成，都在这里变红。
 - `test_health` 保证健康检查在数据库故障时仍可应答，探针不因 DB 抖动误判进程死亡。
 - `test_throttle_timing` 抹平"租户不存在/密码错误"的查询数差异，防止登录接口泄露账号或租户是否存在。

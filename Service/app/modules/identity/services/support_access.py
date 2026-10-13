@@ -27,6 +27,7 @@ from app.core.errors import (
     VALIDATION_FAILED,
     VERSION_CONFLICT,
 )
+from app.core.request_id import get_request_id
 from app.modules.identity import audit
 from app.modules.identity.models import (
     Membership,
@@ -378,6 +379,9 @@ def approve_request(
                 current=current,
             )
             try:
+                trace_id = get_request_id()
+                if trace_id == "-":
+                    trace_id = f"service:{request_id}"
                 audit.record_tenant_audit(
                     session,
                     tenant_id=tenant_id,
@@ -385,6 +389,7 @@ def approve_request(
                     action="support_access.approve",
                     resource_type="support_access_request",
                     resource_id=request_id,
+                    trace_id=trace_id,
                     redacted_diff={
                         "decision": {"from": "pending", "to": "approved"},
                         "grant_id": grant_id,
