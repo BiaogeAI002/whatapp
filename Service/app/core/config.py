@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import os
 import re
 
 from pydantic import Field, field_validator, model_validator
@@ -16,6 +17,10 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     log_level: str = "INFO"
+    log_output: str = "stdout"
+    log_dir: str = "runtime/logs"
+    log_max_bytes: int = 10 * 1024 * 1024
+    log_backup_count: int = 5
     database_url: str | None = None
     secret_key: str | None = None
     mfa_encryption_keys: dict[str, str] = Field(default_factory=dict)
@@ -36,10 +41,34 @@ class Settings(BaseSettings):
             raise ValueError("log_level must be DEBUG/INFO/WARNING/ERROR/CRITICAL")
         return normalized
 
+    @field_validator("log_output")
+    @classmethod
+    def _log_output_must_be_known(cls, value: str) -> str:
+        normalized = value.lower().replace(" ", "")
+        if normalized not in {"stdout", "file", "stdout,file", "file,stdout"}:
+            raise ValueError("log_output must be stdout, file, or stdout,file")
+        return "stdout,file" if normalized == "file,stdout" else normalized
+
+    @field_validator("log_max_bytes")
+    @classmethod
+    def _log_max_bytes_must_be_bounded(cls, value: int) -> int:
+        if not 4096 <= value <= 1_073_741_824:
+            raise ValueError("log_max_bytes must be between 4096 and 1073741824")
+        return value
+
+    @field_validator("log_backup_count")
+    @classmethod
+    def _log_backup_count_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 100:
+            raise ValueError("log_backup_count must be between 1 and 100")
+        return value
+
     @model_validator(mode="after")
     def _production_requires_runtime_config(self) -> "Settings":
         # 生产缺 secret / 数据库地址直接拒绝启动
         if self.app_env == "production":
+            if not os.path.isabs(self.log_dir):
+                raise ValueError("production log_dir must be absolute")
             missing = [
                 name
                 for name, val in (

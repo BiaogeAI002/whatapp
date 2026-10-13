@@ -21,7 +21,7 @@ from app.modules.identity.support_api import router as support_router
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings)
     app = FastAPI(
         title="WhatsApp Platform API",
         version=API_VERSION,
