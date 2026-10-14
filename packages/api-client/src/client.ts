@@ -1,6 +1,17 @@
 import type { components } from './generated/schema'
 
 export type VersionInfo = components['schemas']['VersionInfo']
+export type LoginRequest = components['schemas']['LoginRequest']
+export type SessionView = components['schemas']['SessionView']
+export type ChallengeView = components['schemas']['ChallengeView']
+export type AcceptInvitationRequest = components['schemas']['AcceptInvitationRequest']
+export type MemberView = components['schemas']['MemberView']
+export type MfaVerifyRequest = components['schemas']['MfaVerifyRequest']
+
+export interface Envelope<T> {
+  data: T
+  trace_id: string
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null
@@ -24,7 +35,7 @@ export interface ClientOptions {
 export class ApiClient {
   constructor(private readonly options: ClientOptions = {}) {}
 
-  private async request<T>(path: string): Promise<T> {
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const fetchFn = this.options.fetchImpl ?? fetch
     // 每次请求生成关联 ID 并透传：后端 X-Request-ID 中间件回显到响应头/日志/错误封套，
     // 前端上报时可用它把用户侧错误与后端日志对上（随机兜底用于无 crypto 的运行时）
@@ -33,7 +44,13 @@ export class ApiClient {
         ? crypto.randomUUID()
         : Math.random().toString(16).slice(2, 10)
     const res = await fetchFn(`${this.options.baseUrl ?? ''}${path}`, {
-      headers: { Accept: 'application/json', 'X-Request-ID': requestId },
+      ...init,
+      credentials: init?.credentials ?? 'include',
+      headers: {
+        Accept: 'application/json',
+        'X-Request-ID': requestId,
+        ...init?.headers,
+      },
     })
     let body: unknown
     try {
@@ -54,6 +71,30 @@ export class ApiClient {
 
   getVersion(): Promise<VersionInfo> {
     return this.request<VersionInfo>('/version')
+  }
+
+  loginTenant(body: LoginRequest): Promise<Envelope<SessionView | ChallengeView>> {
+    return this.request<Envelope<SessionView | ChallengeView>>('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
+
+  acceptInvitation(body: AcceptInvitationRequest): Promise<Envelope<MemberView>> {
+    return this.request<Envelope<MemberView>>('/api/v1/invitations/accept', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
+
+  verifyTenantMfa(body: MfaVerifyRequest): Promise<Envelope<SessionView>> {
+    return this.request<Envelope<SessionView>>('/api/v1/auth/mfa/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
   }
 }
 

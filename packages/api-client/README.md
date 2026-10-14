@@ -48,4 +48,4 @@ pnpm -r run lint && pnpm -r run typecheck && pnpm -r run test && pnpm -r run bui
 
 ## 业务逻辑
 
-骨架期唯一方法 `getVersion()` 请求 `/version`，支撑三端登录占位页的后端连通冒烟；每次请求携带 `X-Request-ID`，便于把前端报错与后端日志对账。错误码取自后端统一封套（`code` 不可变、`message` 可本地化），非标响应兜底 `internal`。可用字段以 `docs/api/API-CONTRACT.md` §2 公共 DTO 白名单为准，生成 schema 外的字段不得在 `client.ts` 中臆造。
+当前封装 `getVersion()`、租户登录、租户 MFA 验证和邀请接受注册；每次请求携带 `X-Request-ID` 并默认带 cookie，便于会话和日志对账。错误码取自后端统一封套（`code` 不可变、`message` 可本地化），非标响应兜底 `internal`。可用字段以 `docs/api/API-CONTRACT.md` §2 公共 DTO 白名单为准，生成 schema 外的字段不得在 `client.ts` 中臆造。

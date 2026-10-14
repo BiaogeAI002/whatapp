@@ -18,9 +18,10 @@
 | `.env` / `.env.test` / `.env.prod` | 分环境应用标题（WS超级管理系统，test 加 `-test` 后缀）与 `VITE_SERVICE_BASE_URL`（当前留空） |
 | `src/main.ts` | 创建 Vue 应用，装配 Pinia、路由与 `virtual:uno.css` 后挂载到 `#app` |
 | `src/App.vue` | 根组件，仅渲染 `<router-view />` |
-| `src/app/router/index.ts` | 路由表：`/login` 指向登录占位，`/` 指向全局布局 |
+| `src/app/router/index.ts` | 路由表：`/login` 登录、`/register` 邀请注册、`/` 全局布局 |
 | `src/app/layout/LayoutView.vue` | 工作台骨架占位，展示 `@wa/features` 导出的共享标记 |
-| `src/features/auth/views/LoginView.vue` | 登录占位卡片：挂载时经 `@wa/api-client` 请求 `/version`，用 `@wa/ui` 的 VersionBadge 展示服务版本 |
+| `src/features/auth/views/LoginView.vue` | 租户登录表单、MFA 验证码提交和错误状态 |
+| `src/features/auth/views/RegisterView.vue` | 邀请令牌注册表单，调用 `POST /api/v1/invitations/accept` |
 | `src/env.d.ts` | 引用 `vite/client` 类型，供 `import.meta.env` 使用 |
 | `tests/App.test.ts` | 断言外壳经路由渲染出 `骨架占位` 文案 |
 | `tests/LoginView.test.ts` | 断言登录占位卡片文案 |
@@ -57,4 +58,4 @@ git diff --exit-code packages/api-client/src/generated
 
 ## 业务逻辑
 
-当前为 T01 骨架阶段：登录按钮不发起真实认证，`LayoutView` 只是工作台占位，唯一真实交互是经代理读取后端 `/version` 做连通冒烟。本端对应 M/P 管理面（5173），会话、租户与权限由服务端裁决，前端只展示 `SessionView` 一类授权结果，不自行判定角色。接口字段以 `docs/api/API-CONTRACT.md` §2 公共 DTO 白名单为准，白名单外字段不得臆造或透传。
+当前已接入现有认证契约：登录调用 `/api/v1/auth/login`，MFA 调用 `/api/v1/auth/mfa/verify`，注册使用管理员发放的邀请令牌调用 `/api/v1/invitations/accept`。不提供开放式自助注册；租户归属、角色和 MFA 规则由服务端裁决。`LayoutView` 仍是工作台占位，后续业务页面沿用本端的 features 分层。
