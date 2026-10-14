@@ -328,6 +328,6 @@
 - **范围**：实现本地 JSON 文件副本、大小轮转、目录/文件权限检查和只读检索；不引入远程采集、数据库表、HTTP 查询 API 或告警系统。
 - **实现**：`LOG_OUTPUT` 支持 stdout/file 组合；应用日志写 `app.jsonl`，WARNING 以上复制到 `error.jsonl`；新目录 `0700`，新文件和轮转文件 `0600`；开发配置使用 `/home/agent/.local/share/wa-dev/app-logs`，与 manager logs 分离。新增 `scripts/log_query.py` 和 `/home/agent/.local/bin/wa-logs`。
 - **查询边界**：只读取允许的日志文件和数字轮转文件；`tail/errors/request/search/check` 输出固定白名单字段，坏 JSON 只计数并跳过，不回显原始消息或秘密字段。
-- **验证**：LOG03 定向测试 18 passed；unit 全量 **121 passed**，保留 2 条既有 Starlette/httpx 弃用警告；ruff、mypy 和 `wa-logs check` 通过。真实 `/health` 请求在 app JSON 文件中按 request_id 查询成功，目录/文件权限实测 `700/600`。
+- **验证**：LOG03 定向测试 19 passed；unit 全量 **122 passed**，保留 2 条既有 Starlette/httpx 弃用警告；ruff、mypy 和 `wa-logs check` 通过。真实 `/health` 请求在 app JSON 文件中按 request_id 查询成功，目录/文件权限实测 `700/600`。
 - **环境限制**：OpenAPI 导出成功；TS client 生成因本地未安装 `openapi-typescript` 且 `node_modules` 缺失而未运行，未产生契约文件差异。真实外部采集、保留清理、跨进程共享和生产部署仍未实施。
 - **提交**：`b8bb815`、`55d50d8`、`810f349`。本轮未 push。

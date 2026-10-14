@@ -191,4 +191,4 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 
 状态：本地开发范围通过；远程采集、生产保留策略、跨进程聚合和告警保持未实施。
 
-证据：`Service/tests/unit` 121 passed；ruff/mypy 通过；`wa-logs check` 通过；真实开发请求写入 `/home/agent/.local/share/wa-dev/app-logs`，`wa-logs request` 按 request_id 查询成功；目录/文件权限为 0700/0600。OpenAPI 导出无业务契约变化。前端 TS 生成因环境缺少 `openapi-typescript` 未执行，不将该项记为通过。
+证据：`Service/tests/unit` 122 passed；ruff/mypy 通过；`wa-logs check` 通过；真实开发请求写入 `/home/agent/.local/share/wa-dev/app-logs`，`wa-logs request` 按 request_id 查询成功；目录/文件权限为 0700/0600。OpenAPI 导出无业务契约变化。前端 TS 生成因环境缺少 `openapi-typescript` 未执行，不将该项记为通过。
