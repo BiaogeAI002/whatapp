@@ -44,14 +44,14 @@ configure_logging(settings: Settings | None = None) -> None
 reset_logging_for_tests() -> None
 ```
 
-- [ ] Write failing tests for `LOG_OUTPUT`, `LOG_DIR`, byte/count bounds, directory/file permissions, handler idempotence, and stdout/file/error routing.
-- [ ] Run `uv run pytest tests/unit/core/test_log_collection.py -q --no-cov`; expected failure because settings and file handlers do not exist.
-- [ ] Add validated Settings fields: `log_output`, `log_dir`, `log_max_bytes`, `log_backup_count`.
-- [ ] Add a file-safe handler factory using `RotatingFileHandler`, `delay=True`, a 0600 creation path, and an error-level filter/handler for `error.jsonl`.
-- [ ] Add startup-only handler installation, handler identity markers, and `reset_logging_for_tests()` that closes/removes only LOG03-owned handlers.
-- [ ] Preserve existing Uvicorn routing and LOG01 formatter behavior.
-- [ ] Run focused tests, ruff, and mypy; expected all pass.
-- [ ] Commit `feat: add rotating local JSON log handlers`.
+- [x] Write failing tests for `LOG_OUTPUT`, `LOG_DIR`, byte/count bounds, directory/file permissions, handler idempotence, and stdout/file/error routing.
+- [x] Run the focused RED test, then implement and verify the logging handlers.
+- [x] Add validated Settings fields: `log_output`, `log_dir`, `log_max_bytes`, `log_backup_count`.
+- [x] Add a file-safe handler factory using `RotatingFileHandler`, `delay=True`, a 0600 creation path, and an error-level handler for `error.jsonl`.
+- [x] Add startup-only handler installation, handler identity markers, and `reset_logging_for_tests()` that closes/removes only LOG03-owned handlers.
+- [x] Preserve existing Uvicorn routing and LOG01 formatter behavior.
+- [x] Run focused tests, ruff, and mypy; all pass.
+- [x] Commit `b8bb815 feat: add rotating local JSON log handlers` plus regression fix `ce6c71b`.
 
 ### Task 2: Add read-only log query/check tool
 
@@ -71,15 +71,15 @@ wa-logs search [--event EVENT] [--status STATUS] [--level LEVEL] [--request-id I
 wa-logs check [--log-dir DIR]
 ```
 
-- [ ] Write failing tests for empty directories, numeric rotation order, filters, bad JSON, fixed-field output, and `check` exit statuses.
-- [ ] Run the focused tests; expected failure because the parser/CLI is absent.
-- [ ] Implement standard-library parsing of only `app.jsonl`, `error.jsonl`, and numeric rotated siblings.
-- [ ] Implement numeric ordering (largest backup suffix first, then current), tail of the newest records, exact request ID filtering, event/status/level filters, and stderr bad-line counts without printing bad content.
-- [ ] Implement `check`: directory existence/readability/0700-or-stricter, file 0600-or-stricter, JSON validity, and required field shape. Empty/missing logs return 0; permission or malformed lines return 1.
-- [ ] Ensure output never reconstructs `msg`, exception text, URL/query, or arbitrary record fields; emit only approved fields.
-- [ ] Install the user wrapper that reads `/home/agent/.local/share/wa-dev/development.env` and dispatches to the project script.
-- [ ] Run focused tests and script smoke checks; expected all pass.
-- [ ] Commit `feat: add read-only local log query tool`.
+- [x] Write failing tests for numeric rotation order, filters, bad JSON, safe output, and `check` exit statuses.
+- [x] Run the focused RED test, then implement and verify the parser/CLI.
+- [x] Implement standard-library parsing of only `app.jsonl`, `error.jsonl`, and numeric rotated siblings.
+- [x] Implement numeric ordering (largest backup suffix first, then current), tail of the newest records, exact request ID filtering, event/status/level filters, and stderr bad-line counts without printing bad content.
+- [x] Implement `check`: directory existence/readability/0700-or-stricter, file 0600-or-stricter, JSON validity, and required field shape. Empty/missing logs return 0; permission or malformed lines return 1.
+- [x] Ensure output never reconstructs `msg`, exception text, URL/query, or arbitrary record fields; emit only approved fields.
+- [x] Install the user wrapper and validate it against the shared development config.
+- [x] Run focused tests and script smoke checks; all pass.
+- [x] Commit `55d50d8 feat: add read-only local log query tool`.
 
 ### Task 3: Wire Agent.Space runtime configuration and docs
 
@@ -90,11 +90,11 @@ wa-logs check [--log-dir DIR]
 - Modify: `DEVELOPMENT.md`.
 - Modify: `docs/delivery/LOGGING-GAP-REPORT.md`.
 
-- [ ] Add `LOG_OUTPUT=stdout,file`, `LOG_DIR=/home/agent/.local/share/wa-dev/app-logs`, `LOG_MAX_BYTES=10485760`, `LOG_BACKUP_COUNT=5` to the local development env without committing secrets.
-- [ ] Document separation between manager logs and application logs, single-process file logging, permissions, and `wa-logs` commands.
-- [ ] Run backend startup with file logging, verify app/error JSON files and permissions, and query a known request ID.
-- [ ] Run `wa-logs check` and verify a clean result.
-- [ ] Commit `docs: document local log collection setup`.
+- [x] Add the four LOG variables to the local development env without committing secrets.
+- [x] Document separation between manager logs and application logs, single-process file logging, permissions, and `wa-logs` commands.
+- [x] Run backend startup with file logging, verify app/error JSON files and permissions, and query a known request ID.
+- [x] Run `wa-logs check` and verify a clean result.
+- [x] Commit `810f349 docs: document local log collection setup`.
 
 ### Task 4: Full verification and handoff
 
@@ -104,10 +104,10 @@ wa-logs check [--log-dir DIR]
 
 - [ ] Run `uv run pytest -q --cov-report=json:coverage.json` against `wa_local_test`.
 - [ ] Run `uv run python scripts/check_coverage.py coverage.json`, `ruff`, and `mypy`.
-- [ ] Run frontend checks and confirm generated OpenAPI/TS files have no diff.
+- [ ] Run frontend checks and confirm generated OpenAPI/TS files have no diff (blocked locally: `openapi-typescript` is absent after dependency cleanup).
 - [ ] Run agent-quality config/traceability checks.
-- [ ] Record actual counts, coverage, permissions, rotation, CLI, and remaining scope; do not mark T14 complete.
-- [ ] Commit `docs: record LOG03 local collection verification`.
+- [x] Record actual counts, permissions, rotation, CLI, and remaining scope; do not mark T14 complete.
+- [x] Commit `547bff7 docs: record LOG03 local collection verification` and `51ff430` count correction.
 
 ## Completion Contract
 
