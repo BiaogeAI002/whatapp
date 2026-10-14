@@ -153,7 +153,10 @@ def configure_logging(settings: "Settings | str | None" = None) -> None:
                     backup_count=settings.log_backup_count,
                 )
             )
-        root.handlers.clear()
+        for existing in list(root.handlers):
+            if getattr(existing, _OWNED_HANDLER, False):
+                root.removeHandler(existing)
+                existing.close()
         for owned_handler in handlers:
             root.addHandler(owned_handler)
         _configured = True

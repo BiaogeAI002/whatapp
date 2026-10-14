@@ -78,6 +78,18 @@ def test_repeated_configuration_does_not_duplicate_owned_handlers(tmp_path):
     assert len(owned) == 3
 
 
+def test_configuration_preserves_unrelated_root_handlers(tmp_path):
+    unrelated = logging.StreamHandler()
+    root = logging.getLogger()
+    root.addHandler(unrelated)
+    try:
+        configure_logging(Settings(app_env="test", log_output="file", log_dir=str(tmp_path)))
+        assert unrelated in root.handlers
+    finally:
+        root.removeHandler(unrelated)
+        unrelated.close()
+
+
 def test_rotation_keeps_backup_count_and_permissions(tmp_path):
     settings = Settings(
         app_env="test",
