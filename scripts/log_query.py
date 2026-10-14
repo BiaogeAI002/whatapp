@@ -20,7 +20,7 @@ _MAX_LINES = 100_000
 
 
 def collect_files(log_dir: Path, base_name: str) -> list[Path]:
-    """Return newest rotated files first, followed by the current file."""
+    """Return rotated files from oldest backup to newest, then current."""
     if not log_dir.is_dir():
         return []
     backups: list[tuple[int, Path]] = []
@@ -114,8 +114,9 @@ def _load_log_dir(explicit: str | None) -> Path:
     env_path = Path("/home/agent/.local/share/wa-dev/development.env")
     if env_path.is_file():
         for line in env_path.read_text(encoding="utf-8").splitlines():
-            if line.startswith("LOG_DIR="):
-                return Path(line.partition("=")[2].strip().strip('"\''))
+            normalized = line.removeprefix("export ")
+            if normalized.startswith("LOG_DIR="):
+                return Path(normalized.partition("=")[2].strip().strip('"\''))
     return Path("runtime/logs")
 
 
@@ -195,14 +196,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.lines < 0 or args.lines > _MAX_LINES:
             parser.error("--lines must be between 0 and 100000")
         records, bad = query_records(log_dir, "app.jsonl")
-        _emit(records[:args.lines], bad)
+        _emit(records[-args.lines:] if args.lines else [], bad)
         return 0
     base = "error.jsonl" if args.command == "errors" else "app.jsonl"
     if args.command == "errors":
         if args.lines < 0 or args.lines > _MAX_LINES:
             parser.error("--lines must be between 0 and 100000")
         records, bad = query_records(log_dir, base, level=None)
-        _emit(records[:args.lines], bad)
+        _emit(records[-args.lines:] if args.lines else [], bad)
     elif args.command == "request":
         records, bad = query_records(log_dir, base, request_id=args.request_id)
         _emit(records, bad)

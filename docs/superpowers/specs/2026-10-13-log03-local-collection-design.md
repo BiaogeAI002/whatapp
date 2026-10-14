@@ -44,7 +44,7 @@ wa-logs request REQUEST_ID
 wa-logs search [--event EVENT] [--status STATUS] [--level LEVEL] [--request-id REQUEST_ID]
 ```
 
-检索只读取 `app.jsonl`、`error.jsonl` 及轮转文件。轮转文件按数字后缀从新到旧读取，当前文件最后读取；这是 `RotatingFileHandler` 的实际语义（`.1` 最新备份，数字越大越旧），并使 `tail` 返回最新记录。无效过滤值报参数错误；文件不存在返回空结果和成功状态；坏 JSON 行跳过并向 stderr 报计数，不回显坏行内容。输出使用固定字段，不恢复或拼接原始消息。
+检索只读取 `app.jsonl`、`error.jsonl` 及轮转文件。轮转文件按数字后缀从大到小读取，当前文件最后读取；这是按 `RotatingFileHandler` 语义形成的时间顺序（`.1` 最新备份，数字越大越旧），并使 `tail` 返回当前文件末尾的最新记录。无效过滤值报参数错误；文件不存在返回空结果和成功状态；坏 JSON 行跳过并向 stderr 报计数，不回显坏行内容。输出使用固定字段，不恢复或拼接原始消息。
 
 ## 诊断检查
 
