@@ -4,7 +4,7 @@ import RegisterView from '../src/features/auth/views/RegisterView.vue'
 import { api } from '@wa/api-client'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const router = () => createRouter({ history: createMemoryHistory(), routes: [{ path: '/register', component: RegisterView }, { path: '/login', component: { template: '<div />' } }] })
+const router = () => createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/register', component: RegisterView }, { path: '/login', component: { template: '<div />' } }] })
 
 describe('RegisterView', () => {
   it('renders invitation registration fields with new-password autocomplete', () => {
