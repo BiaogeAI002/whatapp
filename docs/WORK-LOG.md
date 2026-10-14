@@ -322,3 +322,12 @@
 - **P4 接入**：支持审批成功在 grant INSERT、request decision 更新后写 `support_access.approve` 审计，再由原事务一次提交；审计验证或 INSERT 失败返回 INTERNAL 且 grant/decision/audit 全回滚。业务拒绝路径不写审计表，继续由 LOG01 记录。
 - **实际验证**：迁移 `upgrade→downgrade→upgrade` 和 `alembic check` 通过；聚焦审计测试 4 passed；完整 `make check-db` 通过：**475 passed、2 条既有 Starlette 弃用警告、line 97.19%、branch 91.32%**，coverage gate/ruff/mypy 通过；OpenAPI/TS 生成无漂移。中间发现并修正 MySQL 1553 downgrade 索引顺序问题，以及无 HTTP trace 的既有服务单测路径，均有针对性回归。
 - **文档与边界**：identity/test README 与模型说明更新到 27 表；LOG02 仍无读取权限/API、清理和 180 天自动执行，DEC05 保留/清理最终裁决仍 pending。LOG03/LOG04/T14 采集与生产告警未实施。
+
+## 2026-10-14：LOG03 本地日志文件输出、轮转与 wa-logs
+
+- **范围**：实现本地 JSON 文件副本、大小轮转、目录/文件权限检查和只读检索；不引入远程采集、数据库表、HTTP 查询 API 或告警系统。
+- **实现**：`LOG_OUTPUT` 支持 stdout/file 组合；应用日志写 `app.jsonl`，WARNING 以上复制到 `error.jsonl`；新目录 `0700`，新文件和轮转文件 `0600`；开发配置使用 `/home/agent/.local/share/wa-dev/app-logs`，与 manager logs 分离。新增 `scripts/log_query.py` 和 `/home/agent/.local/bin/wa-logs`。
+- **查询边界**：只读取允许的日志文件和数字轮转文件；`tail/errors/request/search/check` 输出固定白名单字段，坏 JSON 只计数并跳过，不回显原始消息或秘密字段。
+- **验证**：LOG03 定向测试 18 passed；unit 全量 **121 passed**，保留 2 条既有 Starlette/httpx 弃用警告；ruff、mypy 和 `wa-logs check` 通过。真实 `/health` 请求在 app JSON 文件中按 request_id 查询成功，目录/文件权限实测 `700/600`。
+- **环境限制**：OpenAPI 导出成功；TS client 生成因本地未安装 `openapi-typescript` 且 `node_modules` 缺失而未运行，未产生契约文件差异。真实外部采集、保留清理、跨进程共享和生产部署仍未实施。
+- **提交**：`b8bb815`、`55d50d8`、`810f349`。本轮未 push。

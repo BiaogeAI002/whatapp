@@ -186,3 +186,9 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 - `test_audit_logs.py` 验证两张表/索引、P4 审批成功写入审计、审计失败时 grant/decision 回滚；共 475 个后端测试通过，coverage line 97.19% / branch 91.32%，ruff/mypy 通过。
 - 审计行只在成功状态变更事务内写入；业务拒绝不写审计；本阶段没有查询 API、清理任务、导出或外部采集系统。
 - OpenAPI 锁文件和 TS client 生成无差异，因为本阶段没有 HTTP 契约变更。
+
+## LOG03 本地日志收集基础层（2026-10-14）
+
+状态：本地开发范围通过；远程采集、生产保留策略、跨进程聚合和告警保持未实施。
+
+证据：`Service/tests/unit` 121 passed；ruff/mypy 通过；`wa-logs check` 通过；真实开发请求写入 `/home/agent/.local/share/wa-dev/app-logs`，`wa-logs request` 按 request_id 查询成功；目录/文件权限为 0700/0600。OpenAPI 导出无业务契约变化。前端 TS 生成因环境缺少 `openapi-typescript` 未执行，不将该项记为通过。
