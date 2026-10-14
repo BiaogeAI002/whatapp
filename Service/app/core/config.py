@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     def _production_requires_runtime_config(self) -> "Settings":
         # 生产缺 secret / 数据库地址直接拒绝启动
         if self.app_env == "production":
-            if not os.path.isabs(self.log_dir):
+            if "file" in self.log_output and not os.path.isabs(self.log_dir):
                 raise ValueError("production log_dir must be absolute")
             missing = [
                 name

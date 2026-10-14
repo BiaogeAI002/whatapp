@@ -24,7 +24,7 @@
 
 - **Handler lifecycle:** repeated startup calls and test resets must not duplicate stdout/file/error records.
 - **File security:** permission failures, existing broad-permission directories, and rotated files must be detected without silently weakening permissions.
-- **Rotation ordering:** `.10` must sort after `.2`; tail and filters must process old backups before the current file.
+- **Rotation ordering:** numeric backups are read from the largest suffix to the smallest, then current; `.1` is the newest backup and `.10` is older under `RotatingFileHandler`.
 - **Malformed input:** partial/bad JSON lines are skipped without echoing their contents; `check` returns nonzero while query commands remain usable.
 - **Configuration boundary:** backend and CLI must resolve the same Agent.Space log directory regardless of current working directory.
 
@@ -74,7 +74,7 @@ wa-logs check [--log-dir DIR]
 - [ ] Write failing tests for empty directories, numeric rotation order, filters, bad JSON, fixed-field output, and `check` exit statuses.
 - [ ] Run the focused tests; expected failure because the parser/CLI is absent.
 - [ ] Implement standard-library parsing of only `app.jsonl`, `error.jsonl`, and numeric rotated siblings.
-- [ ] Implement numeric ordering, tail, exact request ID filtering, event/status/level filters, and stderr bad-line counts without printing bad content.
+- [ ] Implement numeric ordering (largest backup suffix first, then current), tail, exact request ID filtering, event/status/level filters, and stderr bad-line counts without printing bad content.
 - [ ] Implement `check`: directory existence/readability/0700-or-stricter, file 0600-or-stricter, JSON validity, and required field shape. Empty/missing logs return 0; permission or malformed lines return 1.
 - [ ] Ensure output never reconstructs `msg`, exception text, URL/query, or arbitrary record fields; emit only approved fields.
 - [ ] Install the user wrapper that reads `/home/agent/.local/share/wa-dev/development.env` and dispatches to the project script.

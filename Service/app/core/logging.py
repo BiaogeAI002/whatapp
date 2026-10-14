@@ -76,9 +76,9 @@ class JsonFormatter(logging.Formatter):
 
 class _SecureRotatingFileHandler(RotatingFileHandler):
     def _open(self):
-        stream = super()._open()
-        os.chmod(self.baseFilename, 0o600)
-        return stream
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+        descriptor = os.open(self.baseFilename, flags, 0o600)
+        return os.fdopen(descriptor, self.mode, encoding=self.encoding, errors=self.errors)
 
     def doRollover(self):
         super().doRollover()
@@ -104,8 +104,10 @@ def reset_logging_for_tests() -> None:
 
 
 def _file_handler(path: Path, *, level: int, max_bytes: int, backup_count: int) -> logging.Handler:
+    created = not path.parent.exists()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(path.parent, 0o700)
+    if created:
+        os.chmod(path.parent, 0o700)
     handler = _SecureRotatingFileHandler(
         path, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8", delay=True
     )

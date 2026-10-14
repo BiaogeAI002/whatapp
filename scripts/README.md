@@ -9,6 +9,17 @@
 | 文件 | 功能 |
 | --- | --- |
 | `ci_status.py` | 查询 GitHub Actions 指定分支最近 5 次 run，打印 head_sha/结论/工作流名/时间/URL；可 `--wait` 轮询等待最新 run 结束（每 30s，最长 40 分钟）并按其结论退出 |
+| `log_query.py` | 只读查询本地 `app.jsonl`/`error.jsonl` 及轮转文件，支持 tail、request、search、check；只输出固定安全字段 |
+
+日志检索入口为用户目录中的 `wa-logs`。它默认读取开发配置中的 `LOG_DIR`，也支持在任意目录显式传入 `--log-dir`：
+
+```bash
+wa-logs tail --lines 20
+wa-logs errors --lines 20
+wa-logs request REQUEST_ID
+wa-logs search --event http_access --status 500
+wa-logs check
+```
 
 ## 必要流程
 

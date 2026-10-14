@@ -46,6 +46,17 @@ def test_production_complete_is_ok():
     assert s.secret_key == "x"
 
 
+def test_production_stdout_logging_does_not_require_absolute_log_dir():
+    s = Settings(
+        app_env="production",
+        secret_key="x",
+        database_url="mysql+pymysql://u:p@h/db",
+        mfa_encryption_keys={"active": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+        mfa_active_key_id="active",
+    )
+    assert s.log_output == "stdout"
+
+
 def test_production_requires_active_mfa_encryption_key():
     with pytest.raises(ValidationError):
         Settings(
