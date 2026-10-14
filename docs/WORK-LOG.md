@@ -331,3 +331,11 @@
 - **验证**：LOG03 定向测试 19 passed；unit 全量 **122 passed**，保留 2 条既有 Starlette/httpx 弃用警告；ruff、mypy 和 `wa-logs check` 通过。真实 `/health` 请求在 app JSON 文件中按 request_id 查询成功，目录/文件权限实测 `700/600`。
 - **环境限制**：OpenAPI 导出成功；TS client 生成因本地未安装 `openapi-typescript` 且 `node_modules` 缺失而未运行，未产生契约文件差异。真实外部采集、保留清理、跨进程共享和生产部署仍未实施。
 - **提交**：`b8bb815`、`55d50d8`、`810f349`。本轮未 push。
+
+## 2026-10-14：Vue 模板评估与管理端登录/邀请注册
+
+- **模板结论**：`vue/admin`、`vue/daili`、`vue/moban/vuedemo` 是同构的 Vue 3 + TypeScript + Vite + Naive UI + UnoCSS + Pinia + vue-router 骨架，页面与测试结构基本一致。选择 `vue/admin` 先实施最快：已有认证路由、Naive UI、API client 和状态管理，后续共享认证逻辑可下沉到 `@wa/features`；`vuedemo` 不承载后台登录注册。
+- **认证边界**：后端已有并通过测试的租户登录、MFA 验证和邀请接受注册接口。当前实现采用管理员邀请注册 `POST /api/v1/invitations/accept`，不新增开放式自助注册，避免绕过租户归属、角色授予和 MFA 规则。
+- **前端实现**：`@wa/api-client` 新增租户登录、MFA 验证、邀请接受方法，默认携带 cookie 和 request_id；admin 新增登录表单、MFA 验证码状态、邀请注册页面与 `/register` 路由。表单使用原生 form、label、required、autocomplete、密码类型和错误/加载状态。
+- **验证**：workspace 依赖恢复成功；OpenAPI/TS client 生成无漂移。API client 8 tests passed；admin 5 tests passed，lint/typecheck/build 全通过；后端登录与邀请集成测试 **35 passed**，保留 2 条既有 Starlette/httpx 弃用警告。
+- **边界**：首次无 MFA 账户的 enrollment 页面尚未接入，当前登录页会明确提示需要完成 MFA 初始化；管理工作台仍为占位。提交：`cfebe4f feat: add admin login and invitation registration`。本轮未 push。
