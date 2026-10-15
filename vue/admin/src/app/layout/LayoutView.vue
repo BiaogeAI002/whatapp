@@ -9,6 +9,7 @@ import { pagePublishingDemo } from '../../features/workspace/pagePublishingDemo'
 import { analyticsDemo } from '../../features/workspace/analyticsDemo'
 import { visitorDemo } from '../../features/workspace/visitorDemo'
 import { commerceDemo } from '../../features/workspace/commerceDemo'
+import { operationsDemo } from '../../features/workspace/operationsDemo'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,7 +31,7 @@ watch(() => route.path, path => { if (!tabs.value.includes(path)) tabs.value.pus
 function title(path: string) { return pages.find(page => page.path === path)?.title ?? '工作台概览' }
 function close(path: string) { tabs.value = tabs.value.filter(item => item !== path); if (path === route.path) void router.push(tabs.value.at(-1) ?? '/') }
 const pageTitle = computed(() => title(route.path))
-function userCommand(command: string) { if (command === 'reset') { demo.reset(); organizationDemo.reset(); pagePublishingDemo.reset(); analyticsDemo.reset(); visitorDemo.reset(); commerceDemo.reset() } else go('/login') }
+function userCommand(command: string) { if (command === 'reset') { demo.reset(); organizationDemo.reset(); pagePublishingDemo.reset(); analyticsDemo.reset(); visitorDemo.reset(); commerceDemo.reset(); operationsDemo.reset() } else go('/login') }
 function go(path: string) { void router.push(path) }
 </script>
 

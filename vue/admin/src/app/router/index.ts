@@ -14,6 +14,7 @@ export const workspaceViews = {
   plans: () => import('../../features/workspace/views/PlansView.vue'),
   subscription: () => import('../../features/workspace/views/SubscriptionView.vue'),
   billing: () => import('../../features/workspace/views/BillingView.vue'),
+  egress: () => import('../../features/workspace/views/EgressView.vue'),
   resource: () => import('../../features/workspace/views/ResourceView.vue'),
   conversation: () => import('../../features/workspace/views/ConversationView.vue'),
   campaign: () => import('../../features/workspace/views/CampaignView.vue'),

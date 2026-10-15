@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing'
+  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -57,7 +57,7 @@ export const pages: PageDefinition[] = [
   page('plans', '套餐与权益', '商业管理', 'F17', '不可变套餐版本、功能额度和菜单权益上限。', ['版本', '额度', '权益'], [], 'plans', { platform: true }),
   page('subscription', '订阅与用量', '商业管理', 'F17', '当前订阅、额度预留与不可变使用流水。', ['套餐', '使用量', '额度'], [], 'subscription'),
   page('billing', '费用与账单', '商业管理', 'F17', '币种分开、费用报表；真实支付未接入。', ['币种', '金额', '账期'], [], 'billing'),
-  page('egress', '受控网络出口', '系统与运行', 'F18', '仅批准端点和固定健康目标，不接受任意代理地址。', ['批准端点', '类型', '健康'], ['查看配置'], 'resource', { conditional: true, reason: '网络出口供应商及策略待确认（DEC07）' }),
+  page('egress', '受控网络出口', '系统与运行', 'F18', '仅批准端点和固定健康目标，不接受任意代理地址。', ['批准端点', '类型', '健康'], ['查看配置'], 'egress', { conditional: true, reason: '网络出口供应商及策略待确认（DEC07）' }),
   page('settings', '品牌与系统设置', '系统与运行', 'F19', '品牌、安全、消息、翻译、邮件、短信、存储候选配置。', [], [], 'settings'),
   page('files', '文件资源', '系统与运行', 'F20', '上传、扫描、派生资源、引用与同身份私有下载。', ['用途', '大小', '扫描状态'], ['选择文件', '预览', '下载', '删除']),
   page('announcements', '公告', '系统与运行', 'F20', '组织范围、有效期、草稿与发布。', ['范围', '正文', '有效期']),
