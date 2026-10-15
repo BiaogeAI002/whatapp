@@ -1,0 +1,192 @@
+# WhatApp 前端 / 后端开发进度
+
+> 更新日期：2026-10-15
+>
+> **绿色**表示已经有实际功能代码；**深灰**表示尚未开发或只有通用占位。
+> 前端完成不代表后端已接入，两部分必须分开判断。
+
+## 一、前端功能进度
+
+```mermaid
+flowchart TB
+  FE["前端 Vue Admin"]
+
+  subgraph FE_AUTH["账号与权限"]
+    FE_LOGIN["登录页面<br/>租户登录 + MFA 状态"]
+    FE_REGISTER["注册页面<br/>邀请注册表单"]
+    FE_ORG["组织管理<br/>组织树 + 新增编辑 + 停用校验"]
+    FE_MEMBER["成员管理<br/>邀请 + 编辑 + 角色分配"]
+    FE_ROLE["角色权限<br/>权限树 + 保存保护"]
+    FE_SECURITY["账号安全 / 会话管理"]
+    FE_TENANT["租户 / 域名 / 支持访问"]
+  end
+
+  subgraph FE_CUSTOMER["客户与营销"]
+    FE_IMPORT["联系人导入<br/>文件 → 映射 → 冲突 → 确认"]
+    FE_CONTACT["联系人管理 / 标签"]
+    FE_CONSENT["同意与退订"]
+    FE_MESSAGE["消息工作台 / 网站客服"]
+    FE_CAMPAIGN["营销活动 / 消息模板"]
+  end
+
+  subgraph FE_PAGE["页面与发布"]
+    FE_MARKET["模板市场<br/>筛选 + 设备预览 + 语言预览 + 安装"]
+    FE_PUBLISH["发布管理<br/>发布 + 停用 + 启用 + 回滚 + 分享占位"]
+    FE_REVIEW["模板上传与审核"]
+    FE_CONFIG["页面配置编辑器"]
+    FE_PUBLIC["公开站点完整页面"]
+  end
+
+  subgraph FE_DATA["数据分析"]
+    FE_ANALYTICS["分析概览<br/>PV + UV + 咨询 + 转化率"]
+    FE_VISITS["访问明细<br/>同意过滤 + 脱敏网段"]
+    FE_PIVOT["数据透视<br/>固定维度与指标"]
+    FE_EXPORT["导出任务演示<br/>等待 → 运行 → 完成 / 取消"]
+    FE_VISITOR["实时访客<br/>在线 + 邀请客服 + 终止会话"]
+  end
+
+  subgraph FE_SYSTEM["商业与系统"]
+    FE_BILLING["套餐 / 订阅 / 账单"]
+    FE_SETTINGS["系统设置 / 文件 / 公告"]
+    FE_LOG_UI["日志查询 / 任务管理页面"]
+    FE_SHOP["沙箱商店"]
+  end
+
+  FE --> FE_LOGIN & FE_REGISTER & FE_ORG & FE_MEMBER & FE_ROLE
+  FE --> FE_IMPORT & FE_MARKET & FE_PUBLISH
+  FE --> FE_ANALYTICS & FE_VISITS & FE_PIVOT & FE_EXPORT
+  FE --> FE_SECURITY & FE_TENANT & FE_CONTACT & FE_CONSENT & FE_MESSAGE & FE_CAMPAIGN
+  FE --> FE_REVIEW & FE_CONFIG & FE_PUBLIC & FE_VISITOR
+  FE --> FE_BILLING & FE_SETTINGS & FE_LOG_UI & FE_SHOP
+
+  classDef root fill:#075e54,stroke:#25d366,color:#fff,stroke-width:3px;
+  classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
+  classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
+
+  class FE root;
+  class FE_LOGIN,FE_REGISTER,FE_ORG,FE_MEMBER,FE_ROLE,FE_IMPORT,FE_MARKET,FE_PUBLISH,FE_ANALYTICS,FE_VISITS,FE_PIVOT,FE_EXPORT done;
+  class FE_SECURITY,FE_TENANT,FE_CONTACT,FE_CONSENT,FE_MESSAGE,FE_CAMPAIGN,FE_REVIEW,FE_CONFIG,FE_PUBLIC,FE_VISITOR,FE_BILLING,FE_SETTINGS,FE_LOG_UI,FE_SHOP todo;
+```
+
+### 前端绿色代码在哪里
+
+| 前端功能 | 页面代码 | 功能状态代码 | 测试 |
+|---|---|---|---|
+| 登录与注册 | `features/auth/views/LoginView.vue`、`RegisterView.vue` | `packages/api-client/src/client.ts` | `LoginView.test.ts`、`RegisterView.test.ts` |
+| 组织、成员、角色 | `OrganizationsView.vue`、`MembersView.vue`、`RolesView.vue` | `organizationDemo.ts` | `OrganizationDemo.test.ts` |
+| 联系人导入 | `ContactImportView.vue` | `contactImportDemo.ts` | `ContactImportDemo.test.ts` |
+| 模板市场、发布管理 | `TemplateMarketView.vue`、`PublicationsView.vue` | `pagePublishingDemo.ts` | `PagePublishingDemo.test.ts` |
+| 分析概览、明细、透视 | `AnalyticsView.vue` | `analyticsDemo.ts` | `AnalyticsDemo.test.ts` |
+
+## 二、后端功能进度
+
+```mermaid
+flowchart TB
+  BE["后端 FastAPI Service"]
+
+  subgraph BE_IDENTITY["账号与身份 API · 已开发"]
+    BE_LOGIN["登录 / MFA / 退出<br/>login() · mfa_verify() · logout()"]
+    BE_SESSION["当前用户 / CSRF / 会话<br/>me() · csrf() · list_sessions()"]
+    BE_PASSWORD["MFA 绑定 / 密码重置<br/>start_enrollment() · request_password_reset()"]
+    BE_INVITE["成员邀请与接受<br/>post_member_invitation() · accept_invitation()"]
+  end
+
+  subgraph BE_PERMISSION["组织与权限 API · 已开发"]
+    BE_TENANT["租户与域名<br/>get_tenants() · post_tenants() · verify_domain()"]
+    BE_ORG["组织<br/>get/post/patch/disable organization"]
+    BE_MEMBER["成员<br/>get_members() · patch_member()"]
+    BE_ROLE["角色与权限<br/>get/post/patch role · get_permissions()"]
+    BE_MENU["菜单与资源授权<br/>get_menus() · resource grants"]
+    BE_SUPPORT["支持访问<br/>申请 · 批准 · 撤销"]
+  end
+
+  subgraph BE_LOG["日志基础设施 · 已开发"]
+    BE_JSON["JSON 文件日志<br/>app.jsonl + error.jsonl"]
+    BE_ROTATE["文件轮转<br/>_SecureRotatingFileHandler"]
+    BE_PERMISSION_FILE["文件权限<br/>目录 0700 / 文件 0600"]
+    BE_CLI["wa-logs 命令<br/>tail / errors / request / search / check"]
+  end
+
+  subgraph BE_BUSINESS["业务后端 · 尚未开发"]
+    BE_CONNECTION["企业连接 / 消息 / 网站客服 API"]
+    BE_CONTACT["联系人 / 导入 / 同意退订 API"]
+    BE_CAMPAIGN["营销活动 / 消息模板 API"]
+    BE_TEMPLATE["模板市场 / 审核 / 页面配置 API"]
+    BE_PUBLICATION["发布 / 域名绑定 / 公开站点 API"]
+    BE_ANALYTICS["分析采集 / 明细 / 透视 / 导出 API"]
+    BE_VISITOR["实时访客 / 客服邀请 / 会话终止 API"]
+    BE_COMMERCE["套餐 / 订阅 / 账单 API"]
+    BE_FILE["文件 / 公告 / 字典 / 任务 API"]
+  end
+
+  BE --> BE_LOGIN & BE_SESSION & BE_PASSWORD & BE_INVITE
+  BE --> BE_TENANT & BE_ORG & BE_MEMBER & BE_ROLE & BE_MENU & BE_SUPPORT
+  BE --> BE_JSON & BE_ROTATE & BE_PERMISSION_FILE & BE_CLI
+  BE --> BE_CONNECTION & BE_CONTACT & BE_CAMPAIGN & BE_TEMPLATE & BE_PUBLICATION
+  BE --> BE_ANALYTICS & BE_VISITOR & BE_COMMERCE & BE_FILE
+
+  classDef root fill:#075e54,stroke:#25d366,color:#fff,stroke-width:3px;
+  classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
+  classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
+
+  class BE root;
+  class BE_LOGIN,BE_SESSION,BE_PASSWORD,BE_INVITE,BE_TENANT,BE_ORG,BE_MEMBER,BE_ROLE,BE_MENU,BE_SUPPORT,BE_JSON,BE_ROTATE,BE_PERMISSION_FILE,BE_CLI done;
+  class BE_CONNECTION,BE_CONTACT,BE_CAMPAIGN,BE_TEMPLATE,BE_PUBLICATION,BE_ANALYTICS,BE_VISITOR,BE_COMMERCE,BE_FILE todo;
+```
+
+### 后端绿色代码在哪里
+
+| 后端功能 | 代码入口 |
+|---|---|
+| 登录、MFA、会话、密码重置 | `Service/app/modules/identity/api.py`、`services/authentication.py`、`services/sessions.py` |
+| 平台管理员认证 | `platform_api.py`、`services/platform_auth.py` |
+| 租户和域名 | `platform_tenants_api.py` |
+| 组织、成员、邀请、角色、权限 | `identity/api.py`、`services/organizations.py`、`members.py`、`invitations.py`、`roles.py` |
+| 支持访问 | `services/support_access.py` |
+| 日志文件和轮转 | `Service/app/core/logging.py`、`config.py` |
+| 日志查询命令 | `scripts/log_query.py`、本地命令 `wa-logs` |
+
+## 三、前后端是否已经对接
+
+```mermaid
+flowchart LR
+  subgraph FRONTEND[前端]
+    F_AUTH["登录注册 ✅"]
+    F_ORG["组织权限 ✅"]
+    F_IMPORT["联系人导入 ✅"]
+    F_PAGE["模板与发布 ✅"]
+    F_ANALYTICS["分析中心 ✅"]
+    F_LOG["日志管理页面 ❌"]
+    F_VISITOR["实时访客 ❌"]
+  end
+
+  subgraph BACKEND[后端]
+    B_AUTH["认证 API ✅"]
+    B_ORG["组织权限 API ✅"]
+    B_IMPORT["联系人导入 API ❌"]
+    B_PAGE["模板发布 API ❌"]
+    B_ANALYTICS["分析 API ❌"]
+    B_LOG["日志文件与 CLI ✅"]
+    B_VISITOR["实时访客 API ❌"]
+  end
+
+  F_AUTH -->|已对接| B_AUTH
+  F_ORG -. 前端目前仍使用演示状态 .-> B_ORG
+  F_IMPORT -. 等待后端 .-> B_IMPORT
+  F_PAGE -. 等待后端 .-> B_PAGE
+  F_ANALYTICS -. 等待后端 .-> B_ANALYTICS
+  F_LOG -. 尚缺页面 .-> B_LOG
+  F_VISITOR -. 前后端都未开发 .-> B_VISITOR
+
+  classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
+  classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
+  class F_AUTH,F_ORG,F_IMPORT,F_PAGE,F_ANALYTICS,B_AUTH,B_ORG,B_LOG done;
+  class F_LOG,F_VISITOR,B_IMPORT,B_PAGE,B_ANALYTICS,B_VISITOR todo;
+```
+
+## 当前一句话进度
+
+- **前端**：登录注册、组织权限、联系人导入、模板发布、分析中心已有专项页面。
+- **后端**：账号身份、租户组织权限、日志文件与查询命令已经实现。
+- **真正已前后端对接**：目前主要是登录注册。
+- **下一步**：提交分析中心检查点，然后开发 F16 实时访客前端；或者先把组织权限前端从演示状态切到现有后端 API。

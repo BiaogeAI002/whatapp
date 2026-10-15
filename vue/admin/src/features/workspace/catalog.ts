@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications'
+  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications' | 'analytics'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -50,9 +50,9 @@ export const pages: PageDefinition[] = [
   page('page-configs', '我的页面配置', '页面与发布', 'F13', '品牌、内容、地区与已保存版本预览。', ['模板', '语言', '服务地区'], ['新增', '编辑', '预览']),
   page('publications', '发布与版本', '页面与发布', 'F13', '当前发布位置、历史快照、停用、回滚与公开分享。', ['域名', '路径', '版本'], [], 'publications'),
   page('public-preview', '公开站点预览', '页面与发布', 'F14', '帮助、服务、画廊、隐私选择与本站咨询。', [], [], 'public'),
-  page('analytics', '分析概览', '数据分析', 'F15', '日期、模板、设备、来源及定义明确的指标；数据均为演示。', ['指标', '日期范围', '数值'], ['查看明细', '导出']),
-  page('visit-records', '访问明细', '数据分析', 'F15', '同意后访问记录、脱敏网段、来源 origin 与有范围清理。', ['网段', '来源', '设备'], ['详情', '导出', '申请清理']),
-  page('pivot', '数据透视', '数据分析', 'F15', '有界行/列维度与指标配置。', ['行维度', '列维度', '指标'], ['设置维度', '导出']),
+  page('analytics', '分析概览', '数据分析', 'F15', '日期、模板、设备、来源及定义明确的指标；数据均为演示。', ['指标', '日期范围', '数值'], [], 'analytics'),
+  page('visit-records', '访问明细', '数据分析', 'F15', '同意后访问记录、脱敏网段、来源 origin 与有范围清理。', ['网段', '来源', '设备'], [], 'analytics'),
+  page('pivot', '数据透视', '数据分析', 'F15', '有界行/列维度与指标配置。', ['行维度', '列维度', '指标'], [], 'analytics'),
   page('visitors', '实时访客', '数据分析', 'F16', '访客在线与管理订阅状态分开，邀请和终止仅限本站会话。', ['在线状态', '设备', '最后心跳'], ['详情', '邀请客服', '终止会话']),
   page('plans', '套餐与权益', '商业管理', 'F17', '不可变套餐版本、功能额度和菜单权益上限。', ['版本', '额度', '权益'], ['新增', '编辑', '发布版本'], 'resource', { platform: true }),
   page('subscription', '订阅与用量', '商业管理', 'F17', '当前订阅、额度预留与不可变使用流水。', ['套餐', '使用量', '额度'], ['详情']),
