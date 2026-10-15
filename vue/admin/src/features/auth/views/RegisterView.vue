@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NAlert, NButton, NCard } from 'naive-ui'
+import { ElAlert, ElButton, ElCard } from 'element-plus'
 import { ApiError, api } from '@wa/api-client'
 
 const route = useRoute()
@@ -31,9 +31,9 @@ async function submit() {
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
-    <NCard class="w-full max-w-md" title="接受邀请并注册">
-      <form class="flex flex-col gap-4" @submit.prevent="submit">
+  <main class="auth-page">
+    <section class="auth-brand-panel"><div><div class="brand"><span class="brand-mark">wa</span> WA Platform</div><h1>接受邀请，开始管理你的工作区。</h1><p>注册只通过管理员发出的邀请完成，租户归属、角色和安全策略由服务端统一校验。</p></div><small style="color:#bfdbfe">安全注册 · 邀请制</small></section>
+    <section class="auth-form-panel"><ElCard class="auth-card" shadow="never"><h2>创建工作区账号</h2><p class="auth-subtitle">填写邀请信息并设置你的登录密码。</p><div class="auth-status"><ElAlert v-if="error" type="error" :closable="false" role="alert">{{ error }}</ElAlert></div><form class="auth-form" @submit.prevent="submit">
         <div>
           <label class="mb-1 block text-sm font-medium" for="invitation-token">邀请令牌</label>
           <input id="invitation-token" v-model="invitationToken" name="invitation_token" type="text" autocomplete="one-time-code" required spellcheck="false" class="w-full rounded border border-slate-300 px-3 py-2" />
@@ -46,10 +46,9 @@ async function submit() {
           <label class="mb-1 block text-sm font-medium" for="new-password">设置密码</label>
           <input id="new-password" v-model="password" name="new_password" type="password" autocomplete="new-password" required enterkeyhint="done" class="w-full rounded border border-slate-300 px-3 py-2" />
         </div>
-        <NAlert v-if="error" type="error" role="alert">{{ error }}</NAlert>
-        <NButton attr-type="submit" type="primary" :loading="busy">创建账号</NButton>
+        <ElButton native-type="submit" type="primary" :loading="busy">创建账号</ElButton>
         <RouterLink class="text-center text-sm text-blue-600" to="/login">返回登录</RouterLink>
-      </form>
-    </NCard>
+        <RouterLink class="auth-demo-link" to="/">浏览前端演示</RouterLink>
+      </form></ElCard></section>
   </main>
 </template>

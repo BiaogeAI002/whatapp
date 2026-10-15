@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { pages } from '../src/features/workspace/catalog'
+import { createDemoStore, filterRows } from '../src/features/workspace/demo'
+
+describe('frontend workspace coverage', () => {
+  it('covers every documented feature family with unique routes', () => {
+    expect(new Set(pages.map(page => page.path)).size).toBe(pages.length)
+    for (let i = 1; i <= 22; i++) {
+      expect(pages.some(page => page.feature === `F${String(i).padStart(2, '0')}`)).toBe(true)
+    }
+    expect(pages.filter(page => page.conditional).every(page => page.reason)).toBe(true)
+  })
+  it('isolates local draft changes and supports search/reset', () => {
+    const first = createDemoStore()
+    const second = createDemoStore()
+    const row = first.save('contacts', { name: '本地客户', status: '草稿' })
+    expect(filterRows(first.rows('contacts'), '本地客户', '')).toEqual([row])
+    expect(second.rows('contacts').some(item => item.name === '本地客户')).toBe(false)
+    first.save('contacts', { ...row, name: '更名客户' })
+    expect(filterRows(first.rows('contacts'), '本地客户', '')).toHaveLength(0)
+    first.reset()
+    expect(first.rows('contacts').some(item => item.name === '更名客户')).toBe(false)
+  })
+})

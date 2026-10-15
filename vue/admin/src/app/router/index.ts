@@ -1,10 +1,33 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
+import { pages } from '../../features/workspace/catalog'
+
+export const workspaceViews = {
+  organizations: () => import('../../features/workspace/views/OrganizationsView.vue'),
+  members: () => import('../../features/workspace/views/MembersView.vue'),
+  roles: () => import('../../features/workspace/views/RolesView.vue'),
+  'contact-import': () => import('../../features/workspace/views/ContactImportView.vue'),
+  resource: () => import('../../features/workspace/views/ResourceView.vue'),
+  conversation: () => import('../../features/workspace/views/ConversationView.vue'),
+  campaign: () => import('../../features/workspace/views/CampaignView.vue'),
+  settings: () => import('../../features/workspace/views/SettingsView.vue'),
+  public: () => import('../../features/workspace/views/PublicView.vue'),
+  commerce: () => import('../../features/workspace/views/CommerceView.vue'),
+  auth: () => import('../../features/workspace/views/AuthPlaceholderView.vue'),
+}
 
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('../../features/auth/views/LoginView.vue') },
   { path: '/register', name: 'register', component: () => import('../../features/auth/views/RegisterView.vue') },
-  { path: '/', name: 'layout', component: () => import('../layout/LayoutView.vue') },
+  {
+    path: '/',
+    component: () => import('../layout/LayoutView.vue'),
+    children: [
+      { path: '', name: 'dashboard', component: () => import('../layout/DashboardView.vue') },
+      ...pages.map(page => ({ path: page.id, name: page.id, component: workspaceViews[page.kind], meta: { feature: page.feature, title: page.title } })),
+    ],
+  },
+  { path: '/:pathMatch(.*)*', component: () => import('../../features/workspace/views/NotFoundView.vue') },
 ]
 
 export default createRouter({ history: createWebHistory(), routes })

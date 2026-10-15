@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
+import ElementPlus from 'element-plus'
 import App from '../src/App.vue'
 import LayoutView from '../src/app/layout/LayoutView.vue'
 
@@ -12,7 +13,7 @@ describe('App shell', () => {
     })
     await router.push('/')
     await router.isReady()
-    const wrapper = mount(App, { global: { plugins: [router] } })
-    expect(wrapper.text()).toContain('骨架占位')
+    const wrapper = mount(App, { global: { plugins: [router, ElementPlus] } })
+    expect(wrapper.text()).toContain('工作台概览')
   })
 })

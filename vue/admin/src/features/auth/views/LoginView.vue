@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NAlert, NButton, NCard } from 'naive-ui'
+import { ElAlert, ElButton, ElCard } from 'element-plus'
 import { ApiError, api } from '@wa/api-client'
 
 const router = useRouter()
@@ -56,9 +56,9 @@ async function verifyMfa() {
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
-    <NCard class="w-full max-w-md" title="登录">
-      <form class="flex flex-col gap-4" @submit.prevent="submit">
+  <main class="auth-page">
+    <section class="auth-brand-panel"><div><div class="brand"><span class="brand-mark">wa</span> WA Platform</div><h1>把每一次客户互动，放回同一个工作台。</h1><p>企业连接、对话、客服与运营数据，在清晰的租户边界内协同工作。</p><div class="auth-points"><div class="auth-point"><span class="auth-dot"></span><span>官方企业连接状态清晰可见</span></div><div class="auth-point"><span class="auth-dot"></span><span>成员和权限按工作区严格隔离</span></div></div></div><small style="color:#bfdbfe">WA Platform · 管理端</small></section>
+    <section class="auth-form-panel"><ElCard class="auth-card" shadow="never"><h2>登录工作区</h2><p class="auth-subtitle">使用管理员邀请的工作区凭据继续。</p><div class="auth-status"><ElAlert v-if="error" type="error" :closable="false" role="alert">{{ error }}</ElAlert><ElAlert v-if="challenge" type="info" :closable="false" role="status">{{ challenge }}</ElAlert></div><form class="auth-form" @submit.prevent="submit">
         <div>
           <label class="mb-1 block text-sm font-medium" for="tenant-code">租户代码</label>
           <input id="tenant-code" v-model="tenantCode" name="tenant_code" type="text" autocomplete="organization" required spellcheck="false" enterkeyhint="next" class="w-full rounded border border-slate-300 px-3 py-2" />
@@ -75,16 +75,14 @@ async function verifyMfa() {
           <input v-model="remember" type="checkbox" name="remember" />
           记住登录
         </label>
-        <NAlert v-if="error" type="error" role="alert">{{ error }}</NAlert>
-        <NAlert v-if="challenge" type="info" role="status">{{ challenge }}</NAlert>
         <template v-if="challengeId">
           <label class="mb-1 block text-sm font-medium" for="mfa-code">MFA 验证码</label>
           <input id="mfa-code" v-model="mfaCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6,8}" maxlength="8" class="w-full rounded border border-slate-300 px-3 py-2" />
-          <NButton type="primary" :loading="busy" @click="verifyMfa">验证并登录</NButton>
+          <ElButton type="primary" :loading="busy" @click="verifyMfa">验证并登录</ElButton>
         </template>
-        <NButton attr-type="submit" type="primary" :loading="busy">登录</NButton>
+        <ElButton native-type="submit" type="primary" :loading="busy">登录</ElButton>
         <RouterLink class="text-center text-sm text-blue-600" to="/register">使用邀请注册</RouterLink>
-      </form>
-    </NCard>
+        <RouterLink class="auth-demo-link" to="/">进入前端演示（无需后端）</RouterLink>
+      </form></ElCard></section>
   </main>
 </template>

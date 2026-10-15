@@ -12,9 +12,11 @@
     "lint": "eslint src --max-warnings 0"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
     "@wa/api-client": "workspace:*",
     "@wa/features": "workspace:*",
     "@wa/ui": "workspace:*",
+    "element-plus": "^2.14.7",
     "naive-ui": "^2.43.1",
     "pinia": "^3.0.1",
     "vue": "^3.5.22",
