@@ -12,6 +12,7 @@ describe('frontend workspace coverage', () => {
     expect(pages.find(page => page.id === 'visitors')?.kind).toBe('visitors')
     expect(pages.filter(page => ['plans', 'subscription', 'billing'].includes(page.id)).map(page => page.kind)).toEqual(['plans', 'subscription', 'billing'])
     expect(pages.find(page => page.id === 'egress')?.kind).toBe('egress')
+    expect(pages.filter(page => ['files', 'announcements', 'dictionaries'].includes(page.id)).map(page => page.kind)).toEqual(['files', 'announcements', 'dictionaries'])
   })
   it('isolates local draft changes and supports search/reset', () => {
     const first = createDemoStore()

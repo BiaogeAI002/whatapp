@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress'
+  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -59,9 +59,9 @@ export const pages: PageDefinition[] = [
   page('billing', '费用与账单', '商业管理', 'F17', '币种分开、费用报表；真实支付未接入。', ['币种', '金额', '账期'], [], 'billing'),
   page('egress', '受控网络出口', '系统与运行', 'F18', '仅批准端点和固定健康目标，不接受任意代理地址。', ['批准端点', '类型', '健康'], ['查看配置'], 'egress', { conditional: true, reason: '网络出口供应商及策略待确认（DEC07）' }),
   page('settings', '品牌与系统设置', '系统与运行', 'F19', '品牌、安全、消息、翻译、邮件、短信、存储候选配置。', [], [], 'settings'),
-  page('files', '文件资源', '系统与运行', 'F20', '上传、扫描、派生资源、引用与同身份私有下载。', ['用途', '大小', '扫描状态'], ['选择文件', '预览', '下载', '删除']),
-  page('announcements', '公告', '系统与运行', 'F20', '组织范围、有效期、草稿与发布。', ['范围', '正文', '有效期']),
-  page('dictionaries', '字典', '系统与运行', 'F20', '固定类别、代码、标签和启停。', ['类别', '代码', '标签']),
+  page('files', '文件资源', '系统与运行', 'F20', '上传、扫描、派生资源、引用与同身份私有下载。', ['用途', '大小', '扫描状态'], [], 'files'),
+  page('announcements', '公告', '系统与运行', 'F20', '组织范围、有效期、草稿与发布。', ['范围', '正文', '有效期'], [], 'announcements'),
+  page('dictionaries', '字典', '系统与运行', 'F20', '固定类别、代码、标签和启停。', ['类别', '代码', '标签'], [], 'dictionaries'),
   page('audit-logs', '审计日志', '日志与任务', 'F21', '追加式审计只读筛选、主体、动作、结果和请求关联。', ['主体', '动作', '请求 ID'], ['详情']),
   page('runtime-logs', '运行日志', '日志与任务', 'F21', '等级、事件、请求关联；无原始秘密或异常正文。', ['等级', '事件', '请求 ID'], ['详情']),
   page('notification-logs', '通知记录', '日志与任务', 'F21', '通知受理与实际投递区分；外发供应商未接入。', ['渠道', '投递结果', '请求 ID'], ['详情']),
