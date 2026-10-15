@@ -9,6 +9,7 @@ describe('frontend workspace coverage', () => {
       expect(pages.some(page => page.feature === `F${String(i).padStart(2, '0')}`)).toBe(true)
     }
     expect(pages.filter(page => page.conditional).every(page => page.reason)).toBe(true)
+    expect(pages.find(page => page.id === 'visitors')?.kind).toBe('visitors')
   })
   it('isolates local draft changes and supports search/reset', () => {
     const first = createDemoStore()
