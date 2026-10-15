@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import'
+  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -45,10 +45,10 @@ export const pages: PageDefinition[] = [
   page('consents', '同意与退订', '客户运营', 'F10', '同意证据、目的、政策版本、退订及屏蔽。', ['目的', '证明引用', '政策版本'], ['登记证据', '退订', '详情']),
   page('campaigns', '营销活动', '营销与内容', 'F11', '模板、受众、逐人变量、预检、计划、暂停与报告。', ['模板', '受众', '计划时间'], [], 'campaign'),
   page('message-templates', '消息模板', '营销与内容', 'F11', '审批模板与本地内容预设区分展示。', ['语言', '审批状态', '变量'], ['新增预设', '同步审批状态', '归档']),
-  page('template-market', '模板市场', '页面与发布', 'F12', '目录、版本、设备、语言、安装与无副作用预览。', ['设备', '语言', '版本'], ['预览', '安装']),
+  page('template-market', '模板市场', '页面与发布', 'F12', '目录、版本、设备、语言、安装与无副作用预览。', ['设备', '语言', '版本'], [], 'template-market'),
   page('template-review', '模板审核', '页面与发布', 'F12', '上传、安全校验、许可和非自审审批流程。', ['作者', '包版本', '校验结果'], ['上传', '批准', '退回'], 'resource', { platform: true }),
   page('page-configs', '我的页面配置', '页面与发布', 'F13', '品牌、内容、地区与已保存版本预览。', ['模板', '语言', '服务地区'], ['新增', '编辑', '预览']),
-  page('publications', '发布与版本', '页面与发布', 'F13', '当前发布位置、历史快照、停用、回滚与公开分享。', ['域名', '路径', '版本'], ['发布', '停用', '回滚', '预览']),
+  page('publications', '发布与版本', '页面与发布', 'F13', '当前发布位置、历史快照、停用、回滚与公开分享。', ['域名', '路径', '版本'], [], 'publications'),
   page('public-preview', '公开站点预览', '页面与发布', 'F14', '帮助、服务、画廊、隐私选择与本站咨询。', [], [], 'public'),
   page('analytics', '分析概览', '数据分析', 'F15', '日期、模板、设备、来源及定义明确的指标；数据均为演示。', ['指标', '日期范围', '数值'], ['查看明细', '导出']),
   page('visit-records', '访问明细', '数据分析', 'F15', '同意后访问记录、脱敏网段、来源 origin 与有范围清理。', ['网段', '来源', '设备'], ['详情', '导出', '申请清理']),
