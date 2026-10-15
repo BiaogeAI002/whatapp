@@ -64,8 +64,8 @@ flowchart TB
   classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
 
   class FE root;
-  class FE_LOGIN,FE_REGISTER,FE_ORG,FE_MEMBER,FE_ROLE,FE_IMPORT,FE_MARKET,FE_PUBLISH,FE_ANALYTICS,FE_VISITS,FE_PIVOT,FE_EXPORT,FE_VISITOR done;
-  class FE_SECURITY,FE_TENANT,FE_CONTACT,FE_CONSENT,FE_MESSAGE,FE_CAMPAIGN,FE_REVIEW,FE_CONFIG,FE_PUBLIC,FE_BILLING,FE_SETTINGS,FE_LOG_UI,FE_SHOP todo;
+  class FE_LOGIN,FE_REGISTER,FE_ORG,FE_MEMBER,FE_ROLE,FE_IMPORT,FE_MARKET,FE_PUBLISH,FE_ANALYTICS,FE_VISITS,FE_PIVOT,FE_EXPORT,FE_VISITOR,FE_BILLING done;
+  class FE_SECURITY,FE_TENANT,FE_CONTACT,FE_CONSENT,FE_MESSAGE,FE_CAMPAIGN,FE_REVIEW,FE_CONFIG,FE_PUBLIC,FE_SETTINGS,FE_LOG_UI,FE_SHOP todo;
 ```
 
 ### 前端绿色代码在哪里
@@ -78,6 +78,7 @@ flowchart TB
 | 模板市场、发布管理 | `TemplateMarketView.vue`、`PublicationsView.vue` | `pagePublishingDemo.ts` | `PagePublishingDemo.test.ts` |
 | 分析概览、明细、透视 | `AnalyticsView.vue` | `analyticsDemo.ts` | `AnalyticsDemo.test.ts` |
 | 实时访客 | `VisitorsView.vue` | `visitorDemo.ts` | `VisitorDemo.test.ts` |
+| 套餐、订阅、用量、账单 | `PlansView.vue`、`SubscriptionView.vue`、`BillingView.vue` | `commerceDemo.ts` | `CommerceDemo.test.ts` |
 
 ## 二、后端功能进度
 
@@ -159,6 +160,7 @@ flowchart LR
     F_ANALYTICS["分析中心 ✅"]
     F_LOG["日志管理页面 ❌"]
     F_VISITOR["实时访客 ✅"]
+    F_COMMERCE["套餐、订阅与账单 ✅"]
   end
 
   subgraph BACKEND[后端]
@@ -169,6 +171,7 @@ flowchart LR
     B_ANALYTICS["分析 API ❌"]
     B_LOG["日志文件与 CLI ✅"]
     B_VISITOR["实时访客 API ❌"]
+    B_COMMERCE["商业管理 API ❌"]
   end
 
   F_AUTH -->|已对接| B_AUTH
@@ -178,16 +181,17 @@ flowchart LR
   F_ANALYTICS -. 等待后端 .-> B_ANALYTICS
   F_LOG -. 尚缺页面 .-> B_LOG
   F_VISITOR -. 等待后端 .-> B_VISITOR
+  F_COMMERCE -. 等待后端 .-> B_COMMERCE
 
   classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
   classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
-  class F_AUTH,F_ORG,F_IMPORT,F_PAGE,F_ANALYTICS,F_VISITOR,B_AUTH,B_ORG,B_LOG done;
-  class F_LOG,B_IMPORT,B_PAGE,B_ANALYTICS,B_VISITOR todo;
+  class F_AUTH,F_ORG,F_IMPORT,F_PAGE,F_ANALYTICS,F_VISITOR,F_COMMERCE,B_AUTH,B_ORG,B_LOG done;
+  class F_LOG,B_IMPORT,B_PAGE,B_ANALYTICS,B_VISITOR,B_COMMERCE todo;
 ```
 
 ## 当前一句话进度
 
-- **前端**：登录注册、组织权限、联系人导入、模板发布、分析中心和实时访客已有专项页面。
+- **前端**：登录注册、组织权限、联系人导入、模板发布、分析中心、实时访客和商业管理已有专项页面。
 - **后端**：账号身份、租户组织权限、日志文件与查询命令已经实现。
 - **真正已前后端对接**：目前主要是登录注册。
-- **下一步**：继续补齐 F17 商业管理前端，保持本地状态机，不接入新的业务后端 API。
+- **下一步**：继续补齐 F18/F19 受控出口与系统设置前端，保持本地状态机，不接入新的业务后端 API。

@@ -10,6 +10,7 @@ describe('frontend workspace coverage', () => {
     }
     expect(pages.filter(page => page.conditional).every(page => page.reason)).toBe(true)
     expect(pages.find(page => page.id === 'visitors')?.kind).toBe('visitors')
+    expect(pages.filter(page => ['plans', 'subscription', 'billing'].includes(page.id)).map(page => page.kind)).toEqual(['plans', 'subscription', 'billing'])
   })
   it('isolates local draft changes and supports search/reset', () => {
     const first = createDemoStore()
