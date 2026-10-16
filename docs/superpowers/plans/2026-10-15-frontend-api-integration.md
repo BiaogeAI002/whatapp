@@ -47,7 +47,7 @@
 - Defines each frontend domain as `connected`, `adapter-ready`, or `demo-only`.
 - Records exact API path, client method, current page, demo store, auth requirement, mutation preconditions and stop reason.
 
-- [ ] **Step 1: Record the current contract inventory**
+- [x] **Step 1: Record the current contract inventory**
 
 Create a matrix with these rows:
 
@@ -65,7 +65,7 @@ Create a matrix with these rows:
 
 For each row include the explicit reason a page must not claim backend integration.
 
-- [ ] **Step 2: Add the data-flow and fallback rules**
+- [x] **Step 2: Add the data-flow and fallback rules**
 
 Document this rule in the matrix:
 
@@ -79,7 +79,7 @@ API 409/428 -> keep draft and require refresh
 API unavailable for a domain -> keep local demo state with “本地演示，等待后端 API” label
 ```
 
-- [ ] **Step 3: Review for contract drift**
+- [x] **Step 3: Review for contract drift**
 
 Run:
 
@@ -90,7 +90,7 @@ git diff --check
 
 Expected: every domain has one state, every connected path names a generated contract source, and no unfinished placeholder markers remain.
 
-- [ ] **Step 4: Commit the inventory**
+- [x] **Step 4: Commit the inventory**
 
 ```bash
 git add docs/delivery/FRONTEND-API-INTEGRATION-MATRIX.md docs/delivery/FRONTEND-INTEGRATION-MAP.md docs/progress/whatapp-development-progress.md
@@ -128,7 +128,7 @@ ApiClient.getCsrf(): Promise<Envelope<components['schemas']['CsrfView']>>
 ApiClient.request<T>(path: string, init?: RequestInit, options?: MutationOptions): Promise<T>
 ```
 
-- [ ] **Step 1: Write failing transport tests**
+- [x] **Step 1: Write failing transport tests**
 
 Add tests that assert:
 
@@ -153,7 +153,7 @@ expect(capturedHeaders).toMatchObject({
 
 Also assert that an error envelope preserves `trace_id`, `details` and numeric `Retry-After`.
 
-- [ ] **Step 2: Run the tests and observe RED**
+- [x] **Step 2: Run the tests and observe RED**
 
 Run:
 
@@ -163,13 +163,13 @@ pnpm --filter @wa/api-client test -- client.test.ts
 
 Expected: FAIL because `getCsrf`, mutation options and extended `ApiError` fields do not exist.
 
-- [ ] **Step 3: Implement the smallest transport extension**
+- [x] **Step 3: Implement the smallest transport extension**
 
 Keep `request` private only if domain methods can pass the options; otherwise expose a narrow `request` method without exposing response parsing internals. Add headers only when the corresponding option is present. Fetch `/api/v1/auth/csrf` once per client session and cache only the current token; provide `clearCsrf()` for logout or tenant switching.
 
 Do not add automatic retries to POST/PATCH/DELETE. Preserve non-JSON fallback behavior and make `ApiError.traceId`, `ApiError.details` and `ApiError.retryAfterSeconds` optional.
 
-- [ ] **Step 4: Run the focused client tests and verify GREEN**
+- [x] **Step 4: Run the focused client tests and verify GREEN**
 
 Run:
 
@@ -181,7 +181,7 @@ pnpm --filter @wa/api-client lint
 
 Expected: all client tests pass and the package checks exit 0.
 
-- [ ] **Step 5: Document the request rules**
+- [x] **Step 5: Document the request rules**
 
 Update `packages/api-client/README.md` with exact examples for `If-Match`, `Idempotency-Key`, CSRF refresh, 409/428 handling and no-retry unknown mutation results.
 
@@ -217,7 +217,7 @@ export interface AuthStore {
 }
 ```
 
-- [ ] **Step 1: Write failing API01 method tests**
+- [x] **Step 1: Write failing API01 method tests**
 
 Add client tests for:
 
@@ -231,7 +231,7 @@ revokeSession(id) -> DELETE /api/v1/auth/sessions/{id} with CSRF
 
 Assert response envelopes, credentials, request methods and the absence of session secrets in client return types.
 
-- [ ] **Step 2: Run API01 tests and observe RED**
+- [x] **Step 2: Run API01 tests and observe RED**
 
 Run:
 
@@ -241,11 +241,11 @@ pnpm --filter @wa/api-client test -- client.test.ts
 
 Expected: FAIL because the methods do not exist.
 
-- [ ] **Step 3: Implement API01 methods**
+- [x] **Step 3: Implement API01 methods**
 
 Use generated operation DTOs and exact paths from `Service/contracts/openapi.lock.json`. `logout` and `revokeSession` must call the CSRF-aware mutation helper. `logout` must clear the cached CSRF token after a successful response.
 
-- [ ] **Step 4: Write failing auth-store tests**
+- [x] **Step 4: Write failing auth-store tests**
 
 Cover:
 
@@ -255,15 +255,15 @@ Cover:
 - logout clears session and CSRF state;
 - a failed API request never creates a fake authenticated session.
 
-- [ ] **Step 5: Implement the auth store and router guard**
+- [x] **Step 5: Implement the auth store and router guard**
 
 Initialize the store once before protected navigation. `/login` and `/register` remain public. Routes with `meta.requiresAuth: true` wait for `initialize()` and redirect to `/login` with a return path on 401. The dashboard and routes whose registry state is `demo-only` remain accessible from the existing “进入前端演示” link without a session; they render local demo data and must not mutate auth state. Connected API routes show an explicit login gate when opened in demo mode.
 
-- [ ] **Step 6: Integrate login, registration and layout session controls**
+- [x] **Step 6: Integrate login, registration and layout session controls**
 
 Login and MFA views call the store methods. Registration continues to use invitation acceptance. Layout logout calls the store and clears all local demo stores only after successful logout or an already-expired session.
 
-- [ ] **Step 7: Run API01 and admin tests**
+- [x] **Step 7: Run API01 and admin tests**
 
 Run:
 
@@ -309,7 +309,7 @@ issueInvitation(input: CreateMemberInvitationRequest, idempotencyKey: string): P
 getInvitation(id: string): Promise<InvitationEnvelope>
 ```
 
-- [ ] **Step 1: Write failing client and adapter tests**
+- [x] **Step 1: Write failing client and adapter tests**
 
 Assert exact paths, query parameters, CSRF headers, If-Match values, idempotency keys, and DTO extraction. Add adapter tests for:
 
@@ -319,7 +319,7 @@ Assert exact paths, query parameters, CSRF headers, If-Match values, idempotency
 - invitation 202 exposing only the one-time token returned by the API;
 - cursor pagination not being treated as an unbounded list.
 
-- [ ] **Step 2: Run tests and observe RED**
+- [x] **Step 2: Run tests and observe RED**
 
 Run:
 
@@ -330,19 +330,19 @@ pnpm --filter @wa/admin exec vitest run tests/OrganizationApiAdapter.test.ts --m
 
 Expected: FAIL because the domain methods and adapter do not exist.
 
-- [ ] **Step 3: Implement API02 methods**
+- [x] **Step 3: Implement API02 methods**
 
 Use exact generated request and response types. Send `If-Match: "<version>"` for organization and member updates. Send `Idempotency-Key` for create, invitation and other mutating commands. Preserve the organization disable route exception: it uses server-side row-count CAS and has no client If-Match requirement.
 
-- [ ] **Step 4: Implement the API adapter**
+- [x] **Step 4: Implement the API adapter**
 
 The adapter owns loading, empty, error, permission-denied and conflict state. It must never merge a successful API response with stale demo rows. Keep `organizationDemo.ts` as an explicit fallback only when the adapter is constructed in `demo` mode.
 
-- [ ] **Step 5: Integrate the two pages**
+- [x] **Step 5: Integrate the two pages**
 
-Default admin behavior uses API mode when an authenticated session exists. Without a service base URL or session, organization and member pages remain explicitly labeled local demo pages. The local-demo switch is unavailable while an authenticated API session is active. Organization and member writes refresh the affected row from the returned DTO and preserve the returned `version`.
+Default admin behavior uses API mode when an authenticated session exists. Without a session, organization and member pages remain explicitly labeled local demo pages. No separate mode switch is needed: authentication selects API mode, while the existing demo entry remains unauthenticated. Organization and member writes refresh the affected row from the returned DTO and preserve the returned `version`.
 
-- [ ] **Step 6: Run focused and full frontend checks**
+- [x] **Step 6: Run focused and full frontend checks**
 
 Run:
 
@@ -378,11 +378,11 @@ listPermissions(): Promise<PermissionListEnvelope>
 listMenus(): Promise<MenuListEnvelope>
 ```
 
-- [ ] **Step 1: Write failing API03 contract tests**
+- [x] **Step 1: Write failing API03 contract tests**
 
 Assert that methods use the generated API03 paths and that an unavailable endpoint produces an explicit `adapter-ready` state. Do not add fake support-session or role mutation success paths when the page-specific backend implementation is not verified.
 
-- [ ] **Step 2: Run tests and observe RED**
+- [x] **Step 2: Run tests and observe RED**
 
 Run:
 
@@ -393,11 +393,11 @@ pnpm --filter @wa/admin exec vitest run tests/AccessApiAdapter.test.ts --maxWork
 
 Expected: FAIL because the API03 client methods and adapter do not exist.
 
-- [ ] **Step 3: Implement read-only API03 methods and adapter**
+- [x] **Step 3: Implement read-only API03 methods and adapter**
 
 Add only methods whose paths and DTOs are present in the generated contract. Expose `connected`, `permissionDenied`, `unavailable` and `demo` states. Leave role editing and support access in the existing local demo until the backend endpoint behavior is verified by integration tests.
 
-- [ ] **Step 4: Update progress records**
+- [x] **Step 4: Update progress records**
 
 Mark API03 as partially connected only for verified reads. Keep unsupported writes and support access dark in Mermaid and the integration matrix.
 
@@ -429,7 +429,7 @@ export interface IntegrationRecord {
 export const frontendIntegrationRegistry: readonly IntegrationRecord[]
 ```
 
-- [ ] **Step 1: Write failing registry tests**
+- [x] **Step 1: Write failing registry tests**
 
 Assert:
 
@@ -439,7 +439,7 @@ Assert:
 - F21 and F22 retain `demo-only` behavior;
 - every catalog page is covered by exactly one registry record.
 
-- [ ] **Step 2: Run tests and observe RED**
+- [x] **Step 2: Run tests and observe RED**
 
 Run:
 
@@ -449,11 +449,11 @@ pnpm --filter @wa/admin exec vitest run tests/ApiIntegrationRegistry.test.ts --m
 
 Expected: FAIL because the registry does not exist.
 
-- [ ] **Step 3: Implement the registry and replace scattered labels**
+- [x] **Step 3: Implement the registry and replace scattered labels**
 
-Use the registry as the source for integration status labels in the dashboard and documentation generation helpers. Preserve feature-specific safety copy already present in F18–F22 pages.
+Use the registry as the source for integration status labels in the Dashboard and integration matrix. Preserve feature-specific safety copy already present in F18–F22 pages.
 
-- [ ] **Step 4: Verify no unsupported page is presented as live**
+- [x] **Step 4: Verify no unsupported page is presented as live**
 
 Run:
 
@@ -471,7 +471,7 @@ Expected: every positive integration claim maps to a registry entry and a genera
 - Verify all files changed by Tasks 1–6.
 - Modify: `docs/progress/whatapp-development-progress.md` with final evidence.
 
-- [ ] **Step 1: Run API client checks**
+- [x] **Step 1: Run API client checks**
 
 ```bash
 pnpm --filter @wa/api-client run generate
@@ -483,7 +483,7 @@ pnpm --filter @wa/api-client test
 
 Expected: generated types have no drift and all API client checks pass.
 
-- [ ] **Step 2: Run admin checks**
+- [x] **Step 2: Run admin checks**
 
 ```bash
 pnpm --filter @wa/admin typecheck
@@ -495,7 +495,7 @@ git diff --check
 
 Expected: all commands exit 0. The existing bundle-size warning may remain documented.
 
-- [ ] **Step 3: Perform the final boundary audit**
+- [x] **Step 3: Perform the final boundary audit**
 
 Confirm:
 
@@ -507,7 +507,7 @@ Confirm:
 - F21 still has no web shell, database upload or blind replay action;
 - existing local demo stores remain resettable and isolated.
 
-- [ ] **Step 4: Record the stopping point**
+- [x] **Step 4: Record the stopping point**
 
 Update the progress document to state:
 
@@ -519,3 +519,22 @@ API04–API22 保留专项页面、本地状态机和适配器边界；
 ```
 
 Do not claim that the whole product is backend-connected.
+
+## Execution status (2026-10-16)
+
+All seven tasks are complete and recorded in the SDD ledger:
+
+- `66e8139` — integration matrix and JSON contract boundary.
+- `da38d81` — contract-aware API transport.
+- `c50b5b7` — API01 authentication/session state.
+- `367c524` — API02 organization/member flows.
+- `fc69f70` — API03 verified read adapters.
+- `36f208c` — integration registry and Dashboard labels.
+- `d4f5054` — final progress record and verification.
+
+Implementation rulings:
+
+- API02 connected pages are `members` and `organizations`; `tenants` and `domains` remain `demo-only` because their Client methods and page adapters were not implemented.
+- API03 remains `adapter-ready`: roles, permissions and menus have read adapters; role writes, resource grants and support access remain local/demo.
+- Authentication selects API mode for organization/member pages; an unauthenticated page uses the existing local demo entry instead of exposing a separate mode switch.
+- Browser acceptance remains unavailable in the current environment because Chromium lacks `libglib-2.0.so.0`.
