@@ -67,10 +67,13 @@
 
 Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrationRegistry.ts` 提供，页面入口必须通过该注册表判断状态，不能在视图内自行声称“已接入”。
 
+本地开发 API 代理通过 `vue/admin/vite.config.ts` 设置 `x-wa-origin-host`，仅用于非生产 Vite 代理保留浏览器 Origin。后端 `same_origin()` 只在非生产且客户端为 loopback 时读取该头；生产环境和远程客户端都忽略它并按真实请求 Host 校验。该头不是客户端可用于绕过 Origin 的凭据。
+
 | 功能 | API | 页面 | Demo Store | 首批客户端方法 | 状态 | 原因 |
 |---|---|---|---|---|---|---|
 | F01 身份、MFA、会话 | API01 | 登录、注册、账号安全、会话 | auth store / 页面状态 | `loginTenant`、`verifyTenantMfa`、`getMe`、`getCsrf`、`logout`、`listSessions`、`revokeSession` | `connected` | 后端身份路由和 OpenAPI 类型已经存在 |
-| F02 组织、成员、邀请 | API02 | 组织、成员 | `organizationDemo.ts` | `listOrganizations`、`createOrganization`、`updateOrganization`、`disableOrganization`、`listMembers`、`updateMember`、`issueInvitation`、`getInvitation` | `connected` | 后端组织、成员和邀请路由已经存在 |
+| F02 组织、成员、邀请 | API02 | 成员、组织 | `organizationDemo.ts` | `listOrganizations`、`createOrganization`、`updateOrganization`、`disableOrganization`、`listMembers`、`updateMember`、`issueInvitation`、`getInvitation` | `connected` | 组织、成员和邀请页面已有 API02 适配器 |
+| F02 租户、域名 | API02 | 租户、域名 | 通用 Demo | 无 | `demo-only` | 后端路由存在，但本轮没有实现对应 Client 方法和页面适配器 |
 | F03 角色、权限、菜单 | API03 | 角色权限 | `organizationDemo.ts` | `listRoles`、`listPermissions`、`listMenus` | `adapter-ready` | 已有 JSON 读取客户端和适配器测试；页面仍保留本地角色编辑，角色写入、资源授权和支持访问需单独核对页面集成证据 |
 | F04 功能目录 | API04 | 功能目录占位 | 通用 Demo | 无 | `demo-only` | 未形成可供页面消费的已实现 API 证据 |
 | F05 连接与渠道 | API05 | 企业连接、渠道配置 | 通用 Demo | 无 | `demo-only` | 外部提供商授权和连接 API 未完成 |

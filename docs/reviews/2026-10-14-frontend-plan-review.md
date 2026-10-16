@@ -4,7 +4,7 @@
 
 ## 已确认发现
 
-1. P1 开发/测试 Origin 信任边界：identity/api.py same_origin 在非 production 信任任意 x-wa-origin-host。构造 Host=127.0.0.1:8100、Origin=http://attacker.invalid、x-wa-origin-host=attacker.invalid，development/test 均返回 True。生产不受本条件影响；CSRF token 检查仍存在。应移除任意头信任，核实 Vite 保留 Host、TLS 终止与受信代理方案并增加正负例。
+1. P1 开发/测试 Origin 信任边界：identity/api.py same_origin 曾在非 production 信任任意 x-wa-origin-host。已于 2026-10-16 收紧为“非生产 + loopback 客户端 + 代理头”，并增加本地代理正例、生产忽略和远程客户端负例；Vite 代理仍只在本地开发转发该头。
 2. P1 模板选择未落实：当前 admin 是自写 Element Plus 页面与 CSS；未发现 pure-admin 布局/路由/配置代码接入。用户指定模板与当前交付不一致。需使用指定模板的实际基础组件，记录来源版本及许可；不要同时再做自定义风格探索。
 3. P2 会话与导航缺失：router 无守卫，API client 无 me/logout，未认证可访问控制台。后端授权仍有效，不等于 API 越权。先完成会话恢复、退出、401处理、服务端权限与可用路由映射。
 4. P2 展示错误：普通演示账号无角色权限，控制台仍硬编码“管理员”、林经理、ACME、连接数与业务活动；多个业务路由均显示 DashboardView，按钮无实际动作。身份来自 SessionView，未实施业务用未启用/空状态，移除虚构统计。
@@ -24,6 +24,6 @@
 ## 本轮验证
 
 - identity API 单元测试：6 passed，2 条依赖弃用警告（--no-cov）。
-- same_origin 构造请求实验：development/test 接受上述自定义头跨源请求。
+- same_origin 回归：本地 loopback 代理可通过，production 和远程客户端伪造代理头均拒绝。
 - git diff --check：通过。
 - 本轮未修改产品代码，未运行完整后端数据库门禁、前端构建或浏览器验收，未提交/推送。

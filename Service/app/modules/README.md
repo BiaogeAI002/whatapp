@@ -33,5 +33,5 @@ uv run ruff check app/modules && uv run mypy app
 ## 业务逻辑
 
 - 模块合同（ARCHITECTURE §2）：identity/tenancy 负责身份、会话、租户状态，输入会话凭证、输出参与者上下文；越界项是“不凭用户传入 tenant_id 建上下文”。
-- 三种会话边界彼此独立：M 绑定租户；P 依 platform 五表、不依赖任何租户存在；S（支持会话）尚未实施（拟建）。管理端与代理端共用业务模块，不复制权限规则。
+- 三种会话边界彼此独立：M 绑定租户；P 依 platform 五表、不依赖任何租户存在；S 支持会话已有独立 Cookie、Origin/CSRF 守卫和注册表只读基础路由，完整前端接入与全部资源范围验收仍待后续。管理端与代理端共用业务模块，不复制权限规则。
 - 状态迁移一律经领域服务校验“当前状态 + 事件 + 权限 + 预期版本”，未列出的命令迁移返回 `STATE_CONFLICT`/409（`docs/architecture/STATES.md` 通用规则）。

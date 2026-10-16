@@ -23,10 +23,19 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     feature: 'F02',
     apiGroup: 'API02',
     state: 'connected',
-    pageIds: ['tenants', 'members', 'organizations', 'domains'],
+    pageIds: ['members', 'organizations'],
     demoStore: 'organizationDemo.ts',
     apiMethods: ['listOrganizations', 'createOrganization', 'updateOrganization', 'disableOrganization', 'listMembers', 'updateMember', 'issueInvitation', 'getInvitation'],
-    reason: '组织、成员和邀请页面已具备 API02 适配器；租户/域名页面仍保留占位字段。',
+    reason: '组织、成员和邀请页面已具备 API02 适配器；租户/域名页面仍为本地占位。',
+  },
+  {
+    feature: 'F02',
+    apiGroup: 'API02',
+    state: 'demo-only',
+    pageIds: ['tenants', 'domains'],
+    demoStore: 'organizationDemo.ts',
+    apiMethods: [],
+    reason: '租户和域名页面尚未接入对应的 API02 Client 方法。',
   },
   {
     feature: 'F03',
@@ -57,4 +66,3 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['audit-logs', 'runtime-logs', 'notification-logs', 'jobs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '日志文件和 wa-logs 不等于 API21 查询、任务和隐私接口。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]
-

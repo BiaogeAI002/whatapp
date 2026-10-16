@@ -15,6 +15,7 @@ describe('frontend API integration registry', () => {
 
     expect(connected.map(item => item.feature)).toEqual(['F01', 'F02'])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
+    expect(frontendIntegrationRegistry.find(item => item.feature === 'F02')?.pageIds).toEqual(['members', 'organizations'])
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F03')?.state).toBe('adapter-ready')
   })
 
@@ -24,4 +25,3 @@ describe('frontend API integration registry', () => {
     }
   })
 })
-

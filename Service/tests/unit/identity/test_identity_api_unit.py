@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI, Response
@@ -12,14 +13,28 @@ from app.core.errors import AUTH_REQUIRED, FORBIDDEN, INVALID_REQUEST
 from app.modules.identity import api, schemas, security, service
 
 
-def _request(*, origin: str | None = "http://testserver", cookie: str | None = None):
-    headers = [(b"host", b"testserver")]
+def _request(
+    *,
+    origin: str | None = "http://testserver",
+    cookie: str | None = None,
+    host: str = "testserver",
+    origin_host: str | None = None,
+    app_env: str = "test",
+    client_host: str = "127.0.0.1",
+):
+    headers = [(b"host", host.encode())]
     if origin is not None:
         headers.append((b"origin", origin.encode()))
+    if origin_host is not None:
+        headers.append((b"x-wa-origin-host", origin_host.encode()))
     if cookie is not None:
         headers.append((b"cookie", f"{api.SESSION_COOKIE}={cookie}".encode()))
     app = FastAPI()
-    app.state.settings = Settings(app_env="test", secret_key="signing-key")
+    app.state.settings = (
+        SimpleNamespace(app_env=app_env)
+        if app_env == "production"
+        else Settings(app_env=app_env, secret_key="signing-key")
+    )
     return Request(
         {
             "type": "http",
@@ -30,7 +45,7 @@ def _request(*, origin: str | None = "http://testserver", cookie: str | None = N
             "query_string": b"",
             "headers": headers,
             "server": ("testserver", 80),
-            "client": ("127.0.0.1", 1),
+            "client": (client_host, 1),
             "app": app,
         }
     )
@@ -49,6 +64,32 @@ def test_same_origin_rejects_missing_malformed_and_decorated_origins():
     assert api.same_origin(_request(origin="http://testserver?x=1")) is False
     assert api.same_origin(_request(origin="http://testserver/#fragment")) is False
     assert api.same_origin(_request(origin="http://TESTSERVER")) is True
+
+
+def test_dev_proxy_origin_host_is_only_a_non_production_local_proxy_bridge():
+    assert api.same_origin(
+        _request(
+            origin="http://127.0.0.1:5173",
+            host="127.0.0.1:8100",
+            origin_host="127.0.0.1:5173",
+        )
+    ) is True
+    assert api.same_origin(
+        _request(
+            origin="http://127.0.0.1:5173",
+            host="127.0.0.1:8100",
+            origin_host="127.0.0.1:5173",
+            app_env="production",
+        )
+    ) is False
+    assert api.same_origin(
+        _request(
+            origin="http://127.0.0.1:5173",
+            host="127.0.0.1:8100",
+            origin_host="127.0.0.1:5173",
+            client_host="192.0.2.10",
+        )
+    ) is False
 
 
 def test_csrf_and_actor_fail_closed_for_cross_origin_and_invalid_session(monkeypatch):

@@ -1,6 +1,7 @@
 """Tenant M-face authentication endpoints (API01); P and S remain separate scopes."""
 
 import hmac
+import ipaddress
 from typing import Any, cast
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -156,6 +157,15 @@ def same_origin(request: Request) -> bool:
     try:
         parsed = urlsplit(origin)
         host = request.headers.get("host", "")
+        # 本地 Vite 反向代理保留浏览器的 Host 时，后端仍按浏览器 Origin 校验。
+        # 生产环境不读取代理头，避免把部署代理配置变成信任边界。
+        client_host = request.client.host if request.client else ""
+        try:
+            is_loopback_client = ipaddress.ip_address(client_host).is_loopback
+        except ValueError:
+            is_loopback_client = client_host == "localhost"
+        if request.app.state.settings.app_env != "production" and is_loopback_client:
+            host = request.headers.get("x-wa-origin-host", host)
         return (
             parsed.scheme == request.url.scheme
             and parsed.netloc.lower() == host.lower()
