@@ -290,4 +290,21 @@ describe('ApiClient', () => {
     expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({ email: 'member@example.test', login_name: 'member', organization_id: 'org-1', role_ids: [] })
     expect(requests[2]?.init?.headers).toMatchObject({ 'If-Match': '"2"', 'Idempotency-Key': 'member-update-123456' })
   })
+
+  it('reads API03 roles, permissions and menus through list JSON envelopes', async () => {
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        const bodies: Record<string, unknown> = {
+          '/api/v1/roles': { data: [], page: { limit: 20, next_cursor: null }, trace_id: 'roles' },
+          '/api/v1/permissions': { data: [], page: { limit: 20, next_cursor: null }, trace_id: 'permissions' },
+          '/api/v1/menus': { data: [], page: { limit: 20, next_cursor: null }, trace_id: 'menus' },
+        }
+        return jsonResponse(200, bodies[String(input)])
+      }) as unknown as typeof fetch,
+    })
+
+    expect((await client.listRoles()).page.next_cursor).toBeNull()
+    expect((await client.listPermissions()).trace_id).toBe('permissions')
+    expect((await client.listMenus()).data).toEqual([])
+  })
 })

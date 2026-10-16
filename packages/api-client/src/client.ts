@@ -20,6 +20,9 @@ export type InvitationView = components['schemas']['InvitationView']
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
 export type MemberListEnvelope = components['schemas']['ListEnvelope_MemberView_']
+export type RoleListEnvelope = components['schemas']['ListEnvelope_RoleView_']
+export type PermissionListEnvelope = components['schemas']['ListEnvelope_PermissionView_']
+export type MenuListEnvelope = components['schemas']['ListEnvelope_MenuView_']
 
 export interface Envelope<T> {
   data: T
@@ -194,6 +197,18 @@ export class ApiClient {
 
   getInvitation(id: string): Promise<Envelope<InvitationView>> {
     return this.request<Envelope<InvitationView>>(`/api/v1/members/invitations/${encodeURIComponent(id)}`)
+  }
+
+  listRoles(): Promise<RoleListEnvelope> {
+    return this.request<RoleListEnvelope>('/api/v1/roles')
+  }
+
+  listPermissions(): Promise<PermissionListEnvelope> {
+    return this.request<PermissionListEnvelope>('/api/v1/permissions')
+  }
+
+  listMenus(): Promise<MenuListEnvelope> {
+    return this.request<MenuListEnvelope>('/api/v1/menus')
   }
 
   getVersion(): Promise<VersionInfo> {

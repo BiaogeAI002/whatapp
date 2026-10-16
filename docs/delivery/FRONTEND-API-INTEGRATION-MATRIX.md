@@ -69,7 +69,7 @@
 |---|---|---|---|---|---|---|
 | F01 身份、MFA、会话 | API01 | 登录、注册、账号安全、会话 | auth store / 页面状态 | `loginTenant`、`verifyTenantMfa`、`getMe`、`getCsrf`、`logout`、`listSessions`、`revokeSession` | `connected` | 后端身份路由和 OpenAPI 类型已经存在 |
 | F02 组织、成员、邀请 | API02 | 组织、成员 | `organizationDemo.ts` | `listOrganizations`、`createOrganization`、`updateOrganization`、`disableOrganization`、`listMembers`、`updateMember`、`issueInvitation`、`getInvitation` | `connected` | 后端组织、成员和邀请路由已经存在 |
-| F03 角色、权限、菜单 | API03 | 角色权限 | `organizationDemo.ts` | `listRoles`、`listPermissions`、`listMenus` | `adapter-ready` | 本轮先验证读取；角色写入、资源授权和支持访问需单独核对页面集成证据 |
+| F03 角色、权限、菜单 | API03 | 角色权限 | `organizationDemo.ts` | `listRoles`、`listPermissions`、`listMenus` | `adapter-ready` | 已有 JSON 读取客户端和适配器测试；页面仍保留本地角色编辑，角色写入、资源授权和支持访问需单独核对页面集成证据 |
 | F04 功能目录 | API04 | 功能目录占位 | 通用 Demo | 无 | `demo-only` | 未形成可供页面消费的已实现 API 证据 |
 | F05 连接与渠道 | API05 | 企业连接、渠道配置 | 通用 Demo | 无 | `demo-only` | 外部提供商授权和连接 API 未完成 |
 | F06/F07 消息与客服 | API06/API07 | 消息工作台、网站客服 | 通用 Demo | 无 | `demo-only` | 真实消息发送和客服 API 未完成 |
@@ -112,4 +112,3 @@ API 503 -> 显示服务不可用，不伪造业务结果
 5. 写操作遵守 CSRF、`If-Match` 和 `Idempotency-Key` 的契约要求。
 6. 页面没有在 API 失败时把本地 Demo 成功结果冒充真实数据。
 7. 客户端测试覆盖 JSON 封套和错误状态，页面测试覆盖真实 DTO 到 UI 的映射。
-
