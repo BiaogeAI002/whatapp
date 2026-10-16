@@ -48,7 +48,7 @@ function checked() {
 function all(enabled: boolean) { tree.value?.setCheckedKeys(enabled ? permissionCodes : []); checked() }
 function save() {
   if (apiMode.value) {
-    error.value = 'API03 角色写入需要后续接入 If-Match 和权限天花板；当前只读取服务端角色。'
+    void saveApiRole()
     return
   }
   try {
@@ -56,12 +56,23 @@ function save() {
     load(role); ElMessage.success('角色与权限已保存到本地演示')
   } catch (caught) { error.value = (caught as Error).message }
 }
+async function saveApiRole() {
+  try {
+    const current = accessApiAdapter.roles.find(role => role.id === draft.id)
+    const result = draft.id
+      ? await accessApiAdapter.updateRole(draft.id, { name: draft.name, permission_codes: [...draft.permissions], enabled: draft.enabled }, current?.version ?? 0, `role-update-${globalThis.crypto.randomUUID()}`)
+      : await accessApiAdapter.createRole({ name: draft.name, permission_codes: [...draft.permissions], enabled: draft.enabled }, `role-create-${globalThis.crypto.randomUUID()}`)
+    if (!result) throw accessApiAdapter.error ?? new Error('角色 API 操作失败')
+    load({ id: result.id, name: result.name, permissions: result.permission_codes, enabled: result.enabled })
+    ElMessage.success(draft.id ? '角色已更新到 API03' : '角色已创建到 API03')
+  } catch (caught) { error.value = caught instanceof Error ? caught.message : '角色 API 操作失败' }
+}
 </script>
 <template>
   <section><div class="page-heading"><div><h1>角色与权限</h1><p>{{ apiMode ? '角色、权限字典来自 API03；写入仍等待权限天花板和 If-Match 接入。' : '动作权限与菜单显示分别管理；以下权限为界面演示，不授予真实服务端权限。' }}</p></div><el-tag :type="apiMode ? 'warning' : 'info'">F03 · {{ apiMode ? '读取适配器' : '本地演示' }}</el-tag></div>
     <div class="organization-layout"><el-card shadow="never"><template #header><div class="table-actions"><strong>角色</strong><el-button type="primary" size="small" @click="select()">新增角色</el-button></div></template><el-input v-model="query" placeholder="搜索角色" aria-label="搜索角色" clearable /><div class="role-list"><button v-for="role in filtered" :key="role.id" :class="{selected: selectedId === role.id}" @click="select(role)"><span>{{ role.name }}</span><small>{{ role.enabled ? `${role.permissions.length} 项权限` : '已停用' }}</small></button></div><el-empty v-if="!filtered.length" description="没有匹配角色" :image-size="60" /></el-card>
       <el-card shadow="never"><template #header><div class="table-actions"><strong>{{ draft.id ? '编辑角色' : '新增角色' }}</strong><el-tag v-if="dirty" type="warning">未保存</el-tag></div></template><el-alert v-if="error" type="error" :title="error" :closable="false" class="page-notice" /><el-form label-position="top" @submit.prevent="save"><el-form-item label="角色名称" required><el-input v-model="draft.name" aria-label="角色名称" maxlength="80" @input="dirty = true" /></el-form-item><el-form-item label="启用"><el-switch v-model="draft.enabled" aria-label="角色启用" @change="dirty = true" /></el-form-item></el-form><div class="table-actions"><span>已选 {{ draft.permissions.length }} 项 · 绑定 {{ assigned }} 位成员</span><div><el-button size="small" @click="all(true)">全选权限</el-button><el-button size="small" @click="all(false)">清空选择</el-button></div></div>
-        <el-tree ref="tree" :data="permissionTree" node-key="id" show-checkbox default-expand-all :default-checked-keys="draft.permissions" :expand-on-click-node="false" :disabled="apiMode" @check="checked" /><el-alert :title="apiMode ? '当前页面只读取 API03 角色；本地勾选不会提交服务端。' : '父节点联动仅方便勾选；仅保存动作代码，真实授权还需组织、资源、套餐和服务端权限校验。'" type="info" :closable="false" class="page-notice" /><div class="table-actions"><el-button type="primary" @click="save">{{ apiMode ? '角色写入待接入' : '保存本地角色' }}</el-button><el-button @click="load(roleRows.find(role => role.id === selectedId))">撤销编辑</el-button></div>
+        <el-tree ref="tree" :data="permissionTree" node-key="id" show-checkbox default-expand-all :default-checked-keys="draft.permissions" :expand-on-click-node="false" @check="checked" /><el-alert :title="apiMode ? '角色写入遵守 API03 权限天花板、CSRF、If-Match 和幂等键。' : '父节点联动仅方便勾选；仅保存动作代码，真实授权还需组织、资源、套餐和服务端权限校验。'" type="info" :closable="false" class="page-notice" /><div class="table-actions"><el-button type="primary" @click="save">{{ apiMode ? '保存到 API03' : '保存本地角色' }}</el-button><el-button @click="load(roleRows.find(role => role.id === selectedId))">撤销编辑</el-button></div>
       </el-card></div>
   </section>
 </template>

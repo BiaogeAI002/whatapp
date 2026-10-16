@@ -7,6 +7,8 @@ function fakeClient(overrides: Partial<AccessApiAdapterClient> = {}): AccessApiA
     listRoles: async () => ({ data: [{ id: 'role-1', name: '客服', permission_codes: ['members.read'], enabled: true, version: 1 }], page: { limit: 20, next_cursor: null }, trace_id: 'roles' }),
     listPermissions: async () => ({ data: [{ code: 'members.read', description: '查看成员' }], page: { limit: 20, next_cursor: null }, trace_id: 'permissions' }),
     listMenus: async () => ({ data: [{ code: 'members', parent_code: null, permission_code: 'members.read', route_name: 'members', sort: 1 }], page: { limit: 20, next_cursor: null }, trace_id: 'menus' }),
+    createRole: async () => ({ data: { id: 'role-1', name: '客服', permission_codes: ['members.read'], enabled: true, version: 1 }, trace_id: 'role-create' }),
+    updateRole: async () => ({ data: { id: 'role-1', name: '客服', permission_codes: ['members.read'], enabled: true, version: 2 }, trace_id: 'role-update' }),
     ...overrides,
   }
 }
@@ -45,5 +47,18 @@ describe('API03 access adapter', () => {
     expect(adapter.state).toBe('unavailable')
     expect(adapter.error?.status).toBe(503)
   })
-})
 
+  it('updates API roles and keeps a conflict dirty', async () => {
+    const adapter = createAccessApiAdapter(fakeClient({
+      updateRole: async () => { throw new ApiError('VERSION_CONFLICT', '版本已变化', 409) },
+    }))
+    await adapter.load()
+
+    adapter.draftDirty = true
+    const result = await adapter.updateRole('role-1', { name: '新客服' }, 1, 'role-update-123456')
+
+    expect(result).toBeUndefined()
+    expect(adapter.state).toBe('conflict')
+    expect(adapter.draftDirty).toBe(true)
+  })
+})

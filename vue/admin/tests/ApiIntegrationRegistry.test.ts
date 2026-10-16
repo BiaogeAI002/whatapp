@@ -13,10 +13,10 @@ describe('frontend API integration registry', () => {
   it('does not claim live integration without a concrete client method', () => {
     const connected = frontendIntegrationRegistry.filter(item => item.state === 'connected')
 
-    expect([...new Set(connected.map(item => item.feature))]).toEqual(['F01', 'F02'])
+    expect([...new Set(connected.map(item => item.feature))]).toEqual(['F01', 'F02', 'F03'])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
-    expect(frontendIntegrationRegistry.find(item => item.feature === 'F02')?.pageIds).toEqual(['members', 'organizations'])
-    expect(frontendIntegrationRegistry.find(item => item.feature === 'F03')?.state).toBe('adapter-ready')
+    expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
+    expect(frontendIntegrationRegistry.find(item => item.feature === 'F03' && item.pageIds.includes('roles'))?.state).toBe('connected')
   })
 
   it('keeps runtime and sandbox commerce pages demo-only', () => {

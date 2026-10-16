@@ -74,7 +74,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F01 身份、MFA、会话 | API01 | 登录、注册、账号安全、会话 | auth store / 页面状态 | `loginTenant`、`verifyTenantMfa`、`getMe`、`getCsrf`、`logout`、`listSessions`、`revokeSession` | `connected` | 后端身份路由和 OpenAPI 类型已经存在 |
 | F02 组织、成员、邀请 | API02 | 成员、组织 | `organizationDemo.ts` | `listOrganizations`、`createOrganization`、`updateOrganization`、`disableOrganization`、`listMembers`、`updateMember`、`issueInvitation`、`getInvitation` | `connected` | 组织、成员和邀请页面已有 API02 适配器 |
 | F02 租户、域名 | API02 | 租户、域名 | 平台认证 + `tenantDomainApiAdapter.ts` | `loginPlatform`、`verifyPlatformMfa`、`getPlatformMe`、`getPlatformCsrf`、`logoutPlatform`、`listTenants`、`createTenant`、`updateTenant`、`listTenantDomains`、`createDomain`、`verifyDomain` | `connected` | 平台 P 认证、租户/域名 Client、页面适配器和 202 Job 边界已接入 |
-| F03 角色、权限、菜单 | API03 | 角色、菜单 | `organizationDemo.ts` | `listRoles`、`listPermissions`、`listMenus` | `adapter-ready` | 已有 JSON 读取客户端和适配器测试；角色写入和资源授权仍未接入 |
+| F03 角色、权限、菜单 | API03 | 角色、菜单 | API03 适配器 + `organizationDemo.ts` | `listRoles`、`listPermissions`、`listMenus`、`createRole`、`updateRole` | `connected` | 角色创建/更新、权限和菜单读取已接入；资源授权仍未接入 |
 | F03 支持访问 | API03 | 支持访问审批 | `organizationDemo.ts` | 无 | `demo-only` | 审批、独立支持会话和资源范围前端 API 尚未接入 |
 | F04 功能目录 | API04 | 功能目录占位 | 通用 Demo | 无 | `demo-only` | 未形成可供页面消费的已实现 API 证据 |
 | F05 连接与渠道 | API05 | 企业连接、渠道配置 | 通用 Demo | 无 | `demo-only` | 外部提供商授权和连接 API 未完成 |

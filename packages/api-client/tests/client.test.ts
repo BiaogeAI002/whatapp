@@ -364,4 +364,23 @@ describe('ApiClient', () => {
     ])
     expect(requests[3]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'p-csrf' })
   })
+
+  it('writes API03 roles with CSRF, idempotency and If-Match headers', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (input === '/api/v1/auth/csrf') return jsonResponse(200, { data: { token: 'csrf-role' }, trace_id: 'csrf' })
+        return jsonResponse(200, { data: { id: 'role-1', name: '客服', permission_codes: ['members.read'], enabled: true, version: 2 }, trace_id: 'role' })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createRole({ name: '客服', permission_codes: ['members.read'], enabled: true }, 'role-create-123456')
+    const updated = await client.updateRole('role-1', { name: '高级客服', permission_codes: ['members.read'], enabled: true }, 2, 'role-update-123456')
+
+    expect(created.data.id).toBe('role-1')
+    expect(updated.data.version).toBe(2)
+    expect(requests[1]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'csrf-role', 'Idempotency-Key': 'role-create-123456' })
+    expect(requests[2]?.init?.headers).toMatchObject({ 'If-Match': '"2"', 'Idempotency-Key': 'role-update-123456' })
+  })
 })

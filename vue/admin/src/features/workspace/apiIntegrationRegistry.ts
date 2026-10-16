@@ -40,11 +40,11 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   {
     feature: 'F03',
     apiGroup: 'API03',
-    state: 'adapter-ready',
+    state: 'connected',
     pageIds: ['roles', 'menus'],
     demoStore: 'organizationDemo.ts',
-    apiMethods: ['listRoles', 'listPermissions', 'listMenus'],
-    reason: '角色、权限和菜单读取已验证；写入、资源授权和支持访问仍需独立后端集成证据。',
+    apiMethods: ['listRoles', 'listPermissions', 'listMenus', 'createRole', 'updateRole'],
+    reason: '角色创建/更新、权限和菜单读取已接入；资源授权和支持访问仍需独立前端集成。',
   },
   {
     feature: 'F03',

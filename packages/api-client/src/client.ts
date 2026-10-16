@@ -25,6 +25,9 @@ export type DomainCreateView = components['schemas']['DomainCreateView']
 export type JobView = components['schemas']['JobView']
 export type PlatformLoginRequest = components['schemas']['PlatformLoginRequest']
 export type PlatformSessionView = components['schemas']['PlatformSessionView']
+export type CreateRoleRequest = components['schemas']['CreateRoleRequest']
+export type PatchRoleRequest = components['schemas']['PatchRoleRequest']
+export type RoleView = components['schemas']['RoleView']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -223,6 +226,22 @@ export class ApiClient {
 
   listMenus(): Promise<MenuListEnvelope> {
     return this.request<MenuListEnvelope>('/api/v1/menus')
+  }
+
+  createRole(body: CreateRoleRequest, idempotencyKey: string): Promise<Envelope<components['schemas']['RoleView']>> {
+    return this.request<Envelope<components['schemas']['RoleView']>>('/api/v1/roles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  updateRole(id: string, body: PatchRoleRequest, version: number, idempotencyKey: string): Promise<Envelope<components['schemas']['RoleView']>> {
+    return this.request<Envelope<components['schemas']['RoleView']>>(`/api/v1/roles/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, ifMatch: `"${version}"`, idempotencyKey })
   }
 
   listTenants(input: { limit?: number; cursor?: string } = {}): Promise<TenantListEnvelope> {
