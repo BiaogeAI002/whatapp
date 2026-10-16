@@ -1,1 +1,9 @@
-export { api, ApiClient, ApiError, type VersionInfo } from './client'
+export {
+  api,
+  ApiClient,
+  ApiError,
+  type CsrfView,
+  type Envelope,
+  type MutationOptions,
+  type VersionInfo,
+} from './client'

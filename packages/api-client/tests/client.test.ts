@@ -120,4 +120,69 @@ describe('ApiClient', () => {
     const result = await client.verifyTenantMfa({ challenge_id: 'challenge-1', code: '123456' })
     expect(result.data.tenant_code).toBe('acme')
   })
+
+  it('fetches the JSON CSRF envelope and reuses it for mutation headers', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (requests.length === 1) {
+          return jsonResponse(200, { data: { token: 'csrf-1' }, trace_id: 'csrf-trace' })
+        }
+        return jsonResponse(204, null)
+      }) as unknown as typeof fetch,
+    })
+
+    await client.request('/api/v1/auth/logout', { method: 'POST' }, { csrf: true, ifMatch: '"7"', idempotencyKey: 'operation-123456' })
+
+    expect(requests).toHaveLength(2)
+    expect(requests[0]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      Accept: 'application/json',
+      'X-CSRF-Token': 'csrf-1',
+      'If-Match': '"7"',
+      'Idempotency-Key': 'operation-123456',
+    })
+  })
+
+  it('preserves trace details and Retry-After in ApiError', async () => {
+    const client = new ApiClient({
+      fetchImpl: (async () => ({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Retry-After': '17' }),
+        json: async () => ({
+          error: { code: 'RATE_LIMITED', message: '请求过于频繁', details: [{ field: 'login', reason: '稍后重试' }] },
+          trace_id: 'trace-429',
+        }),
+      }) as unknown as Response) as unknown as typeof fetch,
+    })
+
+    await expect(client.getVersion()).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      status: 429,
+      traceId: 'trace-429',
+      details: [{ field: 'login', reason: '稍后重试' }],
+      retryAfterSeconds: 17,
+    })
+  })
+
+  it('clears the cached CSRF token so a later mutation fetches a fresh token', async () => {
+    let csrfCalls = 0
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        if (input === '/api/v1/auth/csrf') {
+          csrfCalls += 1
+          return jsonResponse(200, { data: { token: `csrf-${csrfCalls}` }, trace_id: `trace-${csrfCalls}` })
+        }
+        return jsonResponse(204, null)
+      }) as unknown as typeof fetch,
+    })
+
+    await client.request('/api/v1/auth/logout', { method: 'POST' }, { csrf: true })
+    client.clearCsrf()
+    await client.request('/api/v1/auth/logout', { method: 'POST' }, { csrf: true })
+
+    expect(csrfCalls).toBe(2)
+  })
 })

@@ -10,7 +10,7 @@
 | --- | --- |
 | `package.json` | 包名 `@wa/api-client`；`generate` 跑 `openapi-typescript ../../Service/contracts/openapi.lock.json -o src/generated/schema.d.ts`；lint / test / typecheck；devDep `openapi-typescript ^7.4.0` |
 | `src/index.ts` | 包入口：导出 `api` 单例、`ApiClient`、`ApiError` 与 `VersionInfo` 类型 |
-| `src/client.ts` | 传输封装：GET 请求、注入 `X-Request-ID`、把 `{error:{code,message}}` 封套解析为 `ApiError`、`baseUrl` 取 `VITE_SERVICE_BASE_URL`；当前方法仅 `getVersion()` |
+| `src/client.ts` | 传输封装：JSON 成功/错误封套、`X-Request-ID`、CSRF、`If-Match`、`Idempotency-Key`、`Retry-After`、`ApiError` 和 `baseUrl` |
 | `src/env.d.ts` | 声明 `VITE_SERVICE_BASE_URL` 环境变量类型 |
 | `src/generated/schema.d.ts` | openapi-typescript 生成的 paths/components 类型（约 2061 行），文件头标注禁止直接修改 |
 | `tests/client.test.ts` | 覆盖成功解包、`X-Request-ID` 请求头、错误封套 code、非 JSON 响应兜底 `internal`、`ApiError` 实例判定 |
@@ -42,7 +42,11 @@ pnpm -r run lint && pnpm -r run typecheck && pnpm -r run test && pnpm -r run bui
 
 - `src/generated/` 禁止手改：唯一改动路径是后端更新锁工件后执行 `generate`，并以 `git diff --exit-code packages/api-client/src/generated` 证明与锁工件一致。
 - 本包是契约单一客户端来源：应用与共享包一律 `import { api } from '@wa/api-client'`，禁止裸 `fetch` 绕过（会丢失 `X-Request-ID`、错误封套与后续会话/CSRF 处理）。
-- 请求失败一律抛 `ApiError`，调用方读 `code` / `message` / `status`，不解析原始响应体。
+- 成功单资源读取 `{data, trace_id}`，列表读取 `{data, page, trace_id}`；`204` 没有 JSON body；`/health` 与 `/version` 是探针例外。
+- 请求失败一律抛 `ApiError`，调用方读 `code` / `message` / `status` / `details` / `traceId` / `retryAfterSeconds`，不解析原始响应体。
+- `getCsrf()` 消费 `/api/v1/auth/csrf` 的 `{data:{token},trace_id}` 封套并缓存当前 token；`clearCsrf()` 用于退出或会话切换。
+- 业务写请求按契约显式传递 `MutationOptions`：`csrf: true` 添加 `X-CSRF-Token`，`ifMatch` 添加 `If-Match`，`idempotencyKey` 添加 `Idempotency-Key`。
+- 传输层不自动重试 POST/PATCH/DELETE；未知结果必须使用原幂等键核对，不得换 key 重放。
 - `baseUrl` 由 `VITE_SERVICE_BASE_URL` 注入；三端当前留空时走相对路径，由 vite 代理承接 `/health`、`/version`。
 - 每新增接口方法同步补 `tests/` 用例；typecheck 用 `tsc --noEmit`；lint `--max-warnings 0`；pnpm 版本只由根 `packageManager` 驱动。
 
