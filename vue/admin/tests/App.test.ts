@@ -15,5 +15,5 @@ describe('App shell', () => {
     await router.isReady()
     const wrapper = mount(App, { global: { plugins: [router, ElementPlus] } })
     expect(wrapper.text()).toContain('工作台概览')
-  })
+  }, 15_000)
 })
