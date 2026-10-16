@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'commerce' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries'
+  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -21,12 +21,12 @@ function page(id: string, title: string, group: string, feature: string, descrip
 export const pages: PageDefinition[] = [
   page('security', '账号与安全', '工作空间', 'F01', '密码重置、MFA绑定、会话与登录安全。', ['登录名', '邮箱', '认证方式'], ['修改密码', '绑定 MFA', '查看会话'], 'auth'),
   page('sessions', '登录会话', '工作空间', 'F01', '查看会话期限、最后活跃并撤销指定会话。', ['设备', '到期时间', '最后活跃'], ['撤销会话']),
-  page('tenants', '租户管理', '组织与权限', 'F02', '企业租户、状态、期限及管理员邀请。', ['租户代码', '时区', '到期时间'], ['新增', '编辑', '停用'], 'resource', { platform: true }),
+  page('tenants', '租户管理', '组织与权限', 'F02', '企业租户、状态、期限及管理员邀请。', ['租户代码', '时区', '到期时间'], ['新增', '编辑', '停用'], 'tenants', { platform: true }),
   page('members', '成员与邀请', '组织与权限', 'F02', '成员列表、邀请、角色与所属组织。', ['邮箱', '组织', '角色'], ['邀请成员', '编辑', '停用'], 'members'),
   page('organizations', '组织与代理', '组织与权限', 'F02', '部门与内部代理层级；跨企业代理使用独立租户。', ['上级组织', '类型', '负责人'], ['新增', '编辑', '停用'], 'organizations'),
-  page('domains', '域名验证', '组织与权限', 'F02', '域名、DNS挑战和验证状态；验证成功后才可发布。', ['域名', 'DNS记录', '验证时间'], ['新增', '验证', '停用']),
+  page('domains', '域名验证', '组织与权限', 'F02', '域名、DNS挑战和验证状态；验证成功后才可发布。', ['域名', 'DNS记录', '验证时间'], ['新增', '验证', '停用'], 'domains'),
   page('roles', '角色与权限', '组织与权限', 'F03', '角色、动作权限及菜单展示；权限以服务端为准。', ['权限集合', '成员数', '说明'], ['新增', '编辑', '停用'], 'roles'),
-  page('menus', '菜单与资源授权', '组织与权限', 'F03', '菜单树和成员/组织的资源范围。', ['路由', '权限代码', '资源范围']),
+  page('menus', '菜单与资源授权', '组织与权限', 'F03', '菜单树和成员/组织的资源范围。', ['路由', '权限代码', '资源范围'], ['详情'], 'menus'),
   page('support-access', '支持访问审批', '组织与权限', 'F03', '申请、审批和限时只读支持授权。', ['申请人', '资源范围', '到期时间'], ['申请', '批准', '撤销']),
   page('products', '功能目录', '工作空间', 'F04', '查看各功能的前端覆盖和后端接入状态。', ['功能编号', '能力', '负责人'], ['详情']),
   page('connections', '企业连接', '连接与消息', 'F05', '官方企业授权、连接状态、分配、重新授权和撤销。', ['提供商', '所属组织', '能力'], ['新增', '重新授权', '健康检查', '撤销']),
@@ -62,12 +62,12 @@ export const pages: PageDefinition[] = [
   page('files', '文件资源', '系统与运行', 'F20', '上传、扫描、派生资源、引用与同身份私有下载。', ['用途', '大小', '扫描状态'], [], 'files'),
   page('announcements', '公告', '系统与运行', 'F20', '组织范围、有效期、草稿与发布。', ['范围', '正文', '有效期'], [], 'announcements'),
   page('dictionaries', '字典', '系统与运行', 'F20', '固定类别、代码、标签和启停。', ['类别', '代码', '标签'], [], 'dictionaries'),
-  page('audit-logs', '审计日志', '日志与任务', 'F21', '追加式审计只读筛选、主体、动作、结果和请求关联。', ['主体', '动作', '请求 ID'], ['详情']),
-  page('runtime-logs', '运行日志', '日志与任务', 'F21', '等级、事件、请求关联；无原始秘密或异常正文。', ['等级', '事件', '请求 ID'], ['详情']),
-  page('notification-logs', '通知记录', '日志与任务', 'F21', '通知受理与实际投递区分；外发供应商未接入。', ['渠道', '投递结果', '请求 ID'], ['详情']),
-  page('jobs', '任务调度', '日志与任务', 'F21', '任务进度、结果、重试、取消；演示不创建真实作业。', ['类型', '进度', '结果'], ['详情', '重试', '取消']),
-  page('privacy', '隐私与恢复', '日志与任务', 'F21', '隐私导出/擦除审批与备份恢复手册；不提供网页执行 shell。', ['主体', '申请目的', '审批人'], ['申请', '详情']),
-  page('demo-shop', '沙箱商店', '商业管理', 'F22', '虚构商品、订单、过期和模拟付款；不会收费或发货。', [], [], 'commerce', { reason: '真实商店范围待 DEC06；本页仅本地模拟' }),
+  page('audit-logs', '审计日志', '日志与任务', 'F21', '追加式审计只读筛选、主体、动作、结果和请求关联。', ['主体', '动作', '请求 ID'], [], 'audit-logs'),
+  page('runtime-logs', '运行日志', '日志与任务', 'F21', '等级、事件、请求关联；无原始秘密或异常正文。', ['等级', '事件', '请求 ID'], [], 'runtime-logs'),
+  page('notification-logs', '通知记录', '日志与任务', 'F21', '通知受理与实际投递区分；外发供应商未接入。', ['渠道', '投递结果', '请求 ID'], [], 'notification-logs'),
+  page('jobs', '任务调度', '日志与任务', 'F21', '任务进度、结果、重试、取消；演示不创建真实作业。', ['类型', '进度', '结果'], [], 'jobs'),
+  page('privacy', '隐私与恢复', '日志与任务', 'F21', '隐私导出/擦除审批与备份恢复手册；不提供网页执行 shell。', ['主体', '申请目的', '审批人'], [], 'privacy'),
+  page('demo-shop', '沙箱商店', '商业管理', 'F22', '虚构商品、订单金额快照、倒计时和模拟付款；不会收费或发货。', [], [], 'demo-shop', { reason: 'DEC06 仅批准明确标识的沙箱展示；真实支付与履约另立规格' }),
 ]
 
 export const groups = [...new Set(pages.map(item => item.group))]

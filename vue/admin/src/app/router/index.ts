@@ -30,6 +30,9 @@ export const workspaceViews = {
   settings: () => import('../../features/workspace/views/SettingsView.vue'),
   public: () => import('../../features/workspace/views/PublicView.vue'),
   'demo-shop': () => import('../../features/workspace/views/CommerceView.vue'),
+  tenants: () => import('../../features/workspace/views/TenantsView.vue'),
+  domains: () => import('../../features/workspace/views/DomainsView.vue'),
+  menus: () => import('../../features/workspace/views/MenusView.vue'),
   auth: () => import('../../features/workspace/views/AuthPlaceholderView.vue'),
 }
 

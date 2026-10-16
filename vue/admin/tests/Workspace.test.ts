@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pages } from '../src/features/workspace/catalog'
 import { createDemoStore, filterRows } from '../src/features/workspace/demo'
+import { workspaceViews } from '../src/app/router'
 
 describe('frontend workspace coverage', () => {
   it('covers every documented feature family with unique routes', () => {
@@ -13,6 +14,9 @@ describe('frontend workspace coverage', () => {
     expect(pages.filter(page => ['plans', 'subscription', 'billing'].includes(page.id)).map(page => page.kind)).toEqual(['plans', 'subscription', 'billing'])
     expect(pages.find(page => page.id === 'egress')?.kind).toBe('egress')
     expect(pages.filter(page => ['files', 'announcements', 'dictionaries'].includes(page.id)).map(page => page.kind)).toEqual(['files', 'announcements', 'dictionaries'])
+    expect(pages.filter(page => ['audit-logs', 'runtime-logs', 'notification-logs', 'jobs', 'privacy'].includes(page.id)).map(page => page.kind)).toEqual(['audit-logs', 'runtime-logs', 'notification-logs', 'jobs', 'privacy'])
+    expect(pages.find(page => page.id === 'demo-shop')?.kind).toBe('demo-shop')
+    expect(workspaceViews['demo-shop']).toBeTypeOf('function')
   })
   it('isolates local draft changes and supports search/reset', () => {
     const first = createDemoStore()

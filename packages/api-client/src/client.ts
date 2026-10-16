@@ -16,6 +16,13 @@ export type PatchOrganizationRequest = components['schemas']['PatchOrganizationR
 export type PatchMemberRequest = components['schemas']['PatchMemberRequest']
 export type InvitationIssueEnvelope = components['schemas']['InvitationIssueEnvelope']
 export type InvitationView = components['schemas']['InvitationView']
+export type TenantView = components['schemas']['TenantView']
+export type DomainView = components['schemas']['DomainView']
+export type CreateTenantRequest = components['schemas']['CreateTenantRequest']
+export type PatchTenantRequest = components['schemas']['PatchTenantRequest']
+export type CreateDomainRequest = components['schemas']['CreateDomainRequest']
+export type DomainCreateView = components['schemas']['DomainCreateView']
+export type JobView = components['schemas']['JobView']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -23,6 +30,8 @@ export type MemberListEnvelope = components['schemas']['ListEnvelope_MemberView_
 export type RoleListEnvelope = components['schemas']['ListEnvelope_RoleView_']
 export type PermissionListEnvelope = components['schemas']['ListEnvelope_PermissionView_']
 export type MenuListEnvelope = components['schemas']['ListEnvelope_MenuView_']
+export type TenantListEnvelope = components['schemas']['ListEnvelope_TenantView_']
+export type DomainListEnvelope = components['schemas']['ListEnvelope_DomainView_']
 
 export interface Envelope<T> {
   data: T
@@ -209,6 +218,52 @@ export class ApiClient {
 
   listMenus(): Promise<MenuListEnvelope> {
     return this.request<MenuListEnvelope>('/api/v1/menus')
+  }
+
+  listTenants(input: { limit?: number; cursor?: string } = {}): Promise<TenantListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<TenantListEnvelope>(`/api/v1/tenants${query ? `?${query}` : ''}`)
+  }
+
+  createTenant(body: CreateTenantRequest, idempotencyKey: string): Promise<Envelope<TenantView>> {
+    return this.request<Envelope<TenantView>>('/api/v1/tenants', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  updateTenant(id: string, body: PatchTenantRequest, version: number, idempotencyKey: string): Promise<Envelope<TenantView>> {
+    return this.request<Envelope<TenantView>>(`/api/v1/tenants/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, ifMatch: `"${version}"`, idempotencyKey })
+  }
+
+  listTenantDomains(tenantId: string, input: { limit?: number; cursor?: string } = {}): Promise<DomainListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<DomainListEnvelope>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/domains${query ? `?${query}` : ''}`)
+  }
+
+  createDomain(tenantId: string, body: CreateDomainRequest, idempotencyKey: string): Promise<Envelope<DomainCreateView>> {
+    return this.request<Envelope<DomainCreateView>>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/domains`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  verifyDomain(tenantId: string, domainId: string, idempotencyKey: string): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/domains/${encodeURIComponent(domainId)}/verify`, {
+      method: 'POST',
+    }, { csrf: true, idempotencyKey })
   }
 
   getVersion(): Promise<VersionInfo> {

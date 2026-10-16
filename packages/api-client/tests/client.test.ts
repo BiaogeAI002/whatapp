@@ -307,4 +307,34 @@ describe('ApiClient', () => {
     expect((await client.listPermissions()).trace_id).toBe('permissions')
     expect((await client.listMenus()).data).toEqual([])
   })
+
+  it('uses API02 tenant/domain paths and preserves 201/202 JSON envelopes', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (input === '/api/v1/auth/csrf') return jsonResponse(200, { data: { token: 'csrf-tenants' }, trace_id: 'csrf' })
+        if (String(input).startsWith('/api/v1/tenants?') || (input === '/api/v1/tenants/tenant-1/domains' && !init?.method)) return jsonResponse(200, { data: [], page: { limit: 20, next_cursor: null }, trace_id: 'tenants' })
+        if (input === '/api/v1/tenants/tenant-1/domains') return jsonResponse(201, { data: { id: 'domain-1', host: 'example.test', version: 1, dns_verification_target: 'txt-value' }, trace_id: 'domain' })
+        if (input === '/api/v1/tenants/tenant-1/domains/domain-1/verify') return jsonResponse(202, { data: { id: 'job-1', kind: 'domain.verify' }, trace_id: 'verify' })
+        return jsonResponse(200, { data: { id: 'tenant-1', code: 'acme', name: 'Acme', status: 'active', timezone: 'UTC', version: 3 }, trace_id: 'tenant' })
+      }) as unknown as typeof fetch,
+    })
+
+    const tenants = await client.listTenants({ limit: 20 })
+    const created = await client.createTenant({ code: 'acme', name: 'Acme', timezone: 'UTC', plan_id: 'plan-1', admin_email: 'owner@example.test', expires_at: null }, 'tenant-create-123456')
+    const updated = await client.updateTenant('tenant-1', { name: 'Acme Updated' }, 3, 'tenant-update-123456')
+    const domains = await client.listTenantDomains('tenant-1')
+    const domain = await client.createDomain('tenant-1', { host: 'example.test' }, 'domain-create-123456')
+    const verification = await client.verifyDomain('tenant-1', 'domain-1', 'domain-verify-123456')
+
+    expect(tenants.page.next_cursor).toBeNull()
+    expect(created.data.id).toBe('tenant-1')
+    expect(updated.data.version).toBe(3)
+    expect(domains.data).toEqual([])
+    expect(domain.data.dns_verification_target).toBe('txt-value')
+    expect(verification.data.id).toBe('job-1')
+    expect(requests.some(item => item.init?.headers && (item.init.headers as Record<string, string>)['If-Match'] === '"3"')).toBe(true)
+    expect(requests.some(item => item.init?.headers && (item.init.headers as Record<string, string>)['Idempotency-Key'] === 'domain-verify-123456')).toBe(true)
+  })
 })
