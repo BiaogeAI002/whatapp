@@ -23,6 +23,8 @@ export type PatchTenantRequest = components['schemas']['PatchTenantRequest']
 export type CreateDomainRequest = components['schemas']['CreateDomainRequest']
 export type DomainCreateView = components['schemas']['DomainCreateView']
 export type JobView = components['schemas']['JobView']
+export type PlatformLoginRequest = components['schemas']['PlatformLoginRequest']
+export type PlatformSessionView = components['schemas']['PlatformSessionView']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -62,6 +64,7 @@ export interface ClientOptions {
 
 export interface MutationOptions {
   csrf?: boolean
+  csrfScope?: 'tenant' | 'platform'
   ifMatch?: string
   idempotencyKey?: string
 }
@@ -72,8 +75,9 @@ export class ApiClient {
   constructor(private readonly options: ClientOptions = {}) {}
 
   async request<T>(path: string, init?: RequestInit, mutation?: MutationOptions): Promise<T> {
-    if (mutation?.csrf && !this.csrfToken) {
-      await this.getCsrf()
+    if (mutation?.csrf && (mutation.csrfScope === 'platform' ? !this.platformCsrfToken : !this.csrfToken)) {
+      if (mutation.csrfScope === 'platform') await this.getPlatformCsrf()
+      else await this.getCsrf()
     }
     const fetchFn = this.options.fetchImpl ?? fetch
     // 每次请求生成关联 ID 并透传：后端 X-Request-ID 中间件回显到响应头/日志/错误封套，
@@ -87,7 +91,8 @@ export class ApiClient {
       'X-Request-ID': requestId,
       ...(init?.headers as Record<string, string> | undefined),
     }
-    if (mutation?.csrf && this.csrfToken) headers['X-CSRF-Token'] = this.csrfToken
+    const csrfToken = mutation?.csrfScope === 'platform' ? this.platformCsrfToken : this.csrfToken
+    if (mutation?.csrf && csrfToken) headers['X-CSRF-Token'] = csrfToken
     if (mutation?.ifMatch) headers['If-Match'] = mutation.ifMatch
     if (mutation?.idempotencyKey) headers['Idempotency-Key'] = mutation.idempotencyKey
 
@@ -264,6 +269,44 @@ export class ApiClient {
     return this.request<Envelope<JobView>>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/domains/${encodeURIComponent(domainId)}/verify`, {
       method: 'POST',
     }, { csrf: true, idempotencyKey })
+  }
+
+  loginPlatform(body: PlatformLoginRequest): Promise<Envelope<ChallengeView>> {
+    return this.request<Envelope<ChallengeView>>('/api/v1/platform-auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
+
+  verifyPlatformMfa(body: MfaVerifyRequest): Promise<Envelope<PlatformSessionView>> {
+    return this.request<Envelope<PlatformSessionView>>('/api/v1/platform-auth/mfa/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
+
+  getPlatformMe(): Promise<Envelope<PlatformSessionView>> {
+    return this.request<Envelope<PlatformSessionView>>('/api/v1/platform-auth/me')
+  }
+
+  async logoutPlatform(): Promise<void> {
+    if (!this.platformCsrfToken) await this.getPlatformCsrf()
+    await this.request<void>('/api/v1/platform-auth/logout', { method: 'POST' }, { csrf: true, csrfScope: 'platform' })
+    this.clearPlatformCsrf()
+  }
+
+  private platformCsrfToken: string | undefined
+
+  async getPlatformCsrf(): Promise<Envelope<CsrfView>> {
+    const result = await this.request<Envelope<CsrfView>>('/api/v1/platform-auth/csrf')
+    this.platformCsrfToken = result.data.token
+    return result
+  }
+
+  clearPlatformCsrf(): void {
+    this.platformCsrfToken = undefined
   }
 
   getVersion(): Promise<VersionInfo> {

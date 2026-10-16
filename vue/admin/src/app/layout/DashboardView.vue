@@ -4,9 +4,12 @@ import { pages, groups } from '../../features/workspace/catalog'
 import { perspective } from '../../features/workspace/demo'
 import { frontendIntegrationRegistry } from '../../features/workspace/apiIntegrationRegistry'
 import ReCol from '../../vendor/pure-admin/ReCol'
-const connectedCount = computed(() => frontendIntegrationRegistry.filter(item => item.state === 'connected').length)
-const adapterReadyCount = computed(() => frontendIntegrationRegistry.filter(item => item.state === 'adapter-ready').length)
-const demoOnlyCount = computed(() => frontendIntegrationRegistry.filter(item => item.state === 'demo-only').length)
+function countFeatures(state: 'connected' | 'adapter-ready' | 'demo-only') {
+  return new Set(frontendIntegrationRegistry.filter(item => item.state === state).map(item => item.feature)).size
+}
+const connectedCount = computed(() => countFeatures('connected'))
+const adapterReadyCount = computed(() => countFeatures('adapter-ready'))
+const demoOnlyCount = computed(() => countFeatures('demo-only'))
 function integrationForPage(pageId: string) {
   return frontendIntegrationRegistry.find(item => item.pageIds.includes(pageId))
 }

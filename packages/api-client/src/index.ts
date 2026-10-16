@@ -29,6 +29,8 @@ export {
   type PermissionListEnvelope,
   type RoleListEnvelope,
   type PatchTenantRequest,
+  type PlatformLoginRequest,
+  type PlatformSessionView,
   type TenantListEnvelope,
   type TenantView,
   type SessionListEnvelope,

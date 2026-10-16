@@ -13,7 +13,7 @@ describe('frontend API integration registry', () => {
   it('does not claim live integration without a concrete client method', () => {
     const connected = frontendIntegrationRegistry.filter(item => item.state === 'connected')
 
-    expect(connected.map(item => item.feature)).toEqual(['F01', 'F02'])
+    expect([...new Set(connected.map(item => item.feature))]).toEqual(['F01', 'F02'])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02')?.pageIds).toEqual(['members', 'organizations'])
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F03')?.state).toBe('adapter-ready')

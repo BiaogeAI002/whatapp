@@ -337,4 +337,31 @@ describe('ApiClient', () => {
     expect(requests.some(item => item.init?.headers && (item.init.headers as Record<string, string>)['If-Match'] === '"3"')).toBe(true)
     expect(requests.some(item => item.init?.headers && (item.init.headers as Record<string, string>)['Idempotency-Key'] === 'domain-verify-123456')).toBe(true)
   })
+
+  it('keeps platform P authentication and CSRF paths separate from tenant M paths', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (input === '/api/v1/platform-auth/csrf') return jsonResponse(200, { data: { token: 'p-csrf' }, trace_id: 'p-csrf' })
+        if (input === '/api/v1/platform-auth/login') return jsonResponse(202, { data: { challenge_kind: 'mfa', challenge_id: 'p-challenge', enrollment_challenge_id: null, expires_at: 'later' }, trace_id: 'p-login' })
+        if (input === '/api/v1/platform-auth/mfa/verify') return jsonResponse(200, { data: { platform_member_id: 'platform-1', display_name: '平台管理员', permissions: ['platform.tenant.read'], authz_version: 2, expires_at: 'later' }, trace_id: 'p-mfa' })
+        return jsonResponse(204, null)
+      }) as unknown as typeof fetch,
+    })
+
+    const login = await client.loginPlatform({ email: 'platform@example.test', password: 'secret' })
+    const session = await client.verifyPlatformMfa({ challenge_id: 'p-challenge', code: '123456' })
+    await client.logoutPlatform()
+
+    expect(login.data.challenge_id).toBe('p-challenge')
+    expect(session.data.platform_member_id).toBe('platform-1')
+    expect(requests.map(request => request.input)).toEqual([
+      '/api/v1/platform-auth/login',
+      '/api/v1/platform-auth/mfa/verify',
+      '/api/v1/platform-auth/csrf',
+      '/api/v1/platform-auth/logout',
+    ])
+    expect(requests[3]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'p-csrf' })
+  })
 })

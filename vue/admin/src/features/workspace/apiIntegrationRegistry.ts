@@ -31,11 +31,11 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   {
     feature: 'F02',
     apiGroup: 'API02',
-    state: 'adapter-ready',
+    state: 'connected',
     pageIds: ['tenants', 'domains'],
     demoStore: 'organizationDemo.ts',
-    apiMethods: [],
-    reason: 'Client 方法和页面适配器已准备；后端租户/域名路由要求平台 P 会话，当前 API01 只接入租户 M 会话。',
+    apiMethods: ['loginPlatform', 'verifyPlatformMfa', 'getPlatformMe', 'getPlatformCsrf', 'logoutPlatform', 'listTenants', 'createTenant', 'updateTenant', 'listTenantDomains', 'createDomain', 'verifyDomain'],
+    reason: '平台 P 认证、租户/域名 Client、页面适配器和 202 Job 边界已接入。',
   },
   {
     feature: 'F03',
