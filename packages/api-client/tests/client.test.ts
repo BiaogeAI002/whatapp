@@ -185,4 +185,63 @@ describe('ApiClient', () => {
 
     expect(csrfCalls).toBe(2)
   })
+
+  it('reads the current session from a single-resource JSON envelope', async () => {
+    let capturedInput: unknown
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        capturedInput = input
+        return jsonResponse(200, {
+          data: { tenant_code: 'acme', permissions: [], menus: [], expires_at: 'later', member: { id: 'member-1' } },
+          trace_id: 'me-trace',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.getMe()
+
+    expect(capturedInput).toBe('/api/v1/auth/me')
+    expect(result.data.tenant_code).toBe('acme')
+    expect(result.trace_id).toBe('me-trace')
+  })
+
+  it('lists sessions from the cursor list envelope', async () => {
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        expect(input).toBe('/api/v1/auth/sessions')
+        return jsonResponse(200, {
+          data: [{ id: 'session-1', status: 'active', expires_at: 'later', last_seen_at: 'now' }],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'sessions-trace',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listSessions()
+
+    expect(result.data[0]?.id).toBe('session-1')
+    expect(result.page.next_cursor).toBeNull()
+  })
+
+  it('sends CSRF on logout and session revocation, and accepts 204 without a JSON body', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (input === '/api/v1/auth/csrf') return jsonResponse(200, { data: { token: 'csrf-logout' }, trace_id: 'csrf' })
+        return jsonResponse(204, null)
+      }) as unknown as typeof fetch,
+    })
+
+    await client.logout()
+    await client.revokeSession('session-1')
+
+    expect(requests[1]?.input).toBe('/api/v1/auth/logout')
+    expect(requests[1]?.init?.method).toBe('POST')
+    expect(requests[1]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'csrf-logout' })
+    expect(requests[2]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[3]?.input).toBe('/api/v1/auth/sessions/session-1')
+    expect(requests[3]?.init?.method).toBe('DELETE')
+    expect(requests[3]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'csrf-logout' })
+  })
 })

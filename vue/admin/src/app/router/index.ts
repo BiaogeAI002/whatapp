@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { pages } from '../../features/workspace/catalog'
+import { authStore } from '../../features/auth/authStore'
 
 export const workspaceViews = {
   organizations: () => import('../../features/workspace/views/OrganizationsView.vue'),
@@ -18,12 +19,17 @@ export const workspaceViews = {
   files: () => import('../../features/workspace/views/FilesView.vue'),
   announcements: () => import('../../features/workspace/views/AnnouncementsView.vue'),
   dictionaries: () => import('../../features/workspace/views/DictionariesView.vue'),
+  'audit-logs': () => import('../../features/workspace/views/AuditLogsView.vue'),
+  'runtime-logs': () => import('../../features/workspace/views/RuntimeLogsView.vue'),
+  'notification-logs': () => import('../../features/workspace/views/NotificationLogsView.vue'),
+  jobs: () => import('../../features/workspace/views/JobsView.vue'),
+  privacy: () => import('../../features/workspace/views/PrivacyView.vue'),
   resource: () => import('../../features/workspace/views/ResourceView.vue'),
   conversation: () => import('../../features/workspace/views/ConversationView.vue'),
   campaign: () => import('../../features/workspace/views/CampaignView.vue'),
   settings: () => import('../../features/workspace/views/SettingsView.vue'),
   public: () => import('../../features/workspace/views/PublicView.vue'),
-  commerce: () => import('../../features/workspace/views/CommerceView.vue'),
+  'demo-shop': () => import('../../features/workspace/views/CommerceView.vue'),
   auth: () => import('../../features/workspace/views/AuthPlaceholderView.vue'),
 }
 
@@ -35,10 +41,19 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../layout/LayoutView.vue'),
     children: [
       { path: '', name: 'dashboard', component: () => import('../layout/DashboardView.vue') },
-      ...pages.map(page => ({ path: page.id, name: page.id, component: workspaceViews[page.kind], meta: { feature: page.feature, title: page.title } })),
+      ...pages.map(page => ({ path: page.id, name: page.id, component: workspaceViews[page.kind], meta: { feature: page.feature, title: page.title, requiresAuth: ['security', 'sessions'].includes(page.id) } })),
     ],
   },
   { path: '/:pathMatch(.*)*', component: () => import('../../features/workspace/views/NotFoundView.vue') },
 ]
 
-export default createRouter({ history: createWebHistory(), routes })
+const router = createRouter({ history: createWebHistory(), routes })
+
+router.beforeEach(async to => {
+  if (!to.meta.requiresAuth) return true
+  if (authStore.status === 'unknown') await authStore.initialize()
+  if (authStore.status === 'authenticated') return true
+  return { path: '/login', query: { redirect: to.fullPath } }
+})
+
+export default router

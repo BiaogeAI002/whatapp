@@ -2,7 +2,8 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElAlert, ElButton, ElCard } from 'element-plus'
-import { ApiError, api } from '@wa/api-client'
+import { ApiError } from '@wa/api-client'
+import { authStore } from '../authStore'
 
 const router = useRouter()
 const tenantCode = ref('')
@@ -20,7 +21,7 @@ async function submit() {
   challenge.value = ''
   busy.value = true
   try {
-    const result = await api.loginTenant({
+    const result = await authStore.login({
       tenant_code: tenantCode.value.trim(),
       username: username.value.trim(),
       password: password.value,
@@ -45,7 +46,7 @@ async function verifyMfa() {
   error.value = ''
   busy.value = true
   try {
-    await api.verifyTenantMfa({ challenge_id: challengeId.value, code: mfaCode.value.trim() })
+    await authStore.verifyMfa({ challenge_id: challengeId.value, code: mfaCode.value.trim() })
     await router.push('/')
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.message : 'MFA 验证失败，请稍后重试。'

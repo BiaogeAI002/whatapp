@@ -8,6 +8,9 @@ export type AcceptInvitationRequest = components['schemas']['AcceptInvitationReq
 export type MemberView = components['schemas']['MemberView']
 export type MfaVerifyRequest = components['schemas']['MfaVerifyRequest']
 export type CsrfView = components['schemas']['CsrfView']
+export type SessionListItemView = components['schemas']['SessionListItemView']
+
+export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 
 export interface Envelope<T> {
   data: T
@@ -107,6 +110,23 @@ export class ApiClient {
 
   clearCsrf(): void {
     this.csrfToken = undefined
+  }
+
+  getMe(): Promise<Envelope<SessionView>> {
+    return this.request<Envelope<SessionView>>('/api/v1/auth/me')
+  }
+
+  async logout(): Promise<void> {
+    await this.request<void>('/api/v1/auth/logout', { method: 'POST' }, { csrf: true })
+    this.clearCsrf()
+  }
+
+  listSessions(): Promise<SessionListEnvelope> {
+    return this.request<SessionListEnvelope>('/api/v1/auth/sessions')
+  }
+
+  revokeSession(sessionId: string): Promise<void> {
+    return this.request<void>(`/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }, { csrf: true })
   }
 
   getVersion(): Promise<VersionInfo> {
