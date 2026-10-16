@@ -1,0 +1,115 @@
+# 前端 API 接入矩阵
+
+更新日期：2026-10-16。
+
+本文件规定 Vue 前端何时可以把本地演示替换为后端 JSON，避免仅凭页面入口或 OpenAPI 文档存在就宣称已经接入。接口返回字段以 `Service/contracts/openapi.lock.json` 生成的类型和 `docs/api/API-CONTRACT.md` 为准。
+
+## 统一 JSON 处理规则
+
+### 成功响应
+
+单资源统一为：
+
+```json
+{
+  "data": {},
+  "trace_id": "request-uuid"
+}
+```
+
+列表统一为：
+
+```json
+{
+  "data": [],
+  "page": {
+    "limit": 20,
+    "next_cursor": null
+  },
+  "trace_id": "request-uuid"
+}
+```
+
+`204` 成功响应没有 JSON body。`202` 只表示已受理，响应必须按对应契约处理，例如 `Job`、MFA challenge 或隐私受理结果，不能统一伪装成已完成。`/health` 和 `/version` 是探针例外，不使用 `data + trace_id` 成功封套。
+
+### 错误响应
+
+所有错误使用：
+
+```json
+{
+  "error": {
+    "code": "VERSION_CONFLICT",
+    "message": "资源版本已变化",
+    "details": null
+  },
+  "trace_id": "request-uuid"
+}
+```
+
+前端保留 HTTP status、`error.code`、`error.message`、`error.details` 和 `trace_id`。429 的 `Retry-After` 从响应头读取。错误不会转换为成功数据，也不会由通用层自动重试写请求。
+
+### 版本、幂等和敏感字段
+
+- 需要乐观并发控制的资源，成功读取和写入 DTO 都必须包含 `version`，响应还提供 `ETag`。
+- 更新请求发送 `If-Match: "<version>"`；缺少前置条件是 428，版本冲突是 409。
+- 创建、发布、作业和其他契约指定的业务命令发送 `Idempotency-Key`；未知结果不能换新 key 盲目重放。
+- 前端只消费 DTO 白名单字段，不把 ORM 对象或任意 JSON 直接展示。
+- secret、token、完整手机号、真实地址、消息正文和内部存储键不因为调试或错误处理进入页面状态。
+
+## 接入状态
+
+状态含义：
+
+- `connected`：后端路由已实现，生成类型存在，客户端方法和页面适配器可以按契约读写。
+- `adapter-ready`：契约或生成类型存在，但本轮没有足够后端实现/集成证据；可以准备适配器，不能显示为已接入。
+- `demo-only`：页面和本地状态机可用，后端接口未实现或不在本轮范围；不得伪造 API 成功。
+
+| 功能 | API | 页面 | Demo Store | 首批客户端方法 | 状态 | 原因 |
+|---|---|---|---|---|---|---|
+| F01 身份、MFA、会话 | API01 | 登录、注册、账号安全、会话 | auth store / 页面状态 | `loginTenant`、`verifyTenantMfa`、`getMe`、`getCsrf`、`logout`、`listSessions`、`revokeSession` | `connected` | 后端身份路由和 OpenAPI 类型已经存在 |
+| F02 组织、成员、邀请 | API02 | 组织、成员 | `organizationDemo.ts` | `listOrganizations`、`createOrganization`、`updateOrganization`、`disableOrganization`、`listMembers`、`updateMember`、`issueInvitation`、`getInvitation` | `connected` | 后端组织、成员和邀请路由已经存在 |
+| F03 角色、权限、菜单 | API03 | 角色权限 | `organizationDemo.ts` | `listRoles`、`listPermissions`、`listMenus` | `adapter-ready` | 本轮先验证读取；角色写入、资源授权和支持访问需单独核对页面集成证据 |
+| F04 功能目录 | API04 | 功能目录占位 | 通用 Demo | 无 | `demo-only` | 未形成可供页面消费的已实现 API 证据 |
+| F05 连接与渠道 | API05 | 企业连接、渠道配置 | 通用 Demo | 无 | `demo-only` | 外部提供商授权和连接 API 未完成 |
+| F06/F07 消息与客服 | API06/API07 | 消息工作台、网站客服 | 通用 Demo | 无 | `demo-only` | 真实消息发送和客服 API 未完成 |
+| F08 开发者中心 | API08 | API 密钥、调用记录、沙箱 | 通用 Demo | 无 | `demo-only` | secret 一次展示和调用记录 API 未完成 |
+| F09 关键词 | API09 | 规则、命中、扫描 | 通用 Demo | 无 | `demo-only` | 后端规则与命中 API 未完成 |
+| F10 联系人导入 | API10 | 联系人、导入、同意退订 | `contactImportDemo.ts` | 无 | `demo-only` | 文件扫描、ImportView、hash、Job 和冲突 API 未完成 |
+| F11 活动和模板 | API11 | 营销活动、消息模板 | 通用 Demo | 无 | `demo-only` | 受众、变量、预检和发送 API 未完成 |
+| F12/F13 模板与发布 | API12/API13 | 模板市场、发布管理 | `pagePublishingDemo.ts` | 无 | `demo-only` | 审核、安装、配置 ETag、slot CAS 和发布事务未完成 |
+| F14 公开站点 | API14 | 公开预览 | 通用 Demo | 无 | `demo-only` | 公开发布 API 和独立公开应用未完成 |
+| F15 分析 | API15 | 分析、访问明细、透视 | `analyticsDemo.ts` | 无 | `demo-only` | 指标定义、同意、权限过滤和导出 API 未完成 |
+| F16 实时访客 | API16 | 实时访客 | `visitorDemo.ts` | 无 | `demo-only` | 心跳、WebSocket、邀请票据和 ETag API 未完成 |
+| F17 商业管理 | API17 | 套餐、订阅、账单 | `commerceDemo.ts` | 无 | `demo-only` | 套餐、额度、账单后端未完成 |
+| F18 受控出口 | API18 | 受控网络出口 | `operationsDemo.ts` | 无 | `demo-only` | DEC07 和真实受控执行未完成 |
+| F19/F20 设置和内容 | API19/API20 | 系统设置、文件、公告、字典 | `operationsDemo.ts` / `contentAdminDemo.ts` | 无 | `demo-only` | 配置、对象存储、扫描、票据和持久化 API 未完成 |
+| F21 日志、任务、隐私恢复 | API21 | 日志、任务、隐私恢复 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于 API21 查询、任务和隐私 API |
+| F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
+
+## 页面数据流
+
+```text
+API success -> 使用 API DTO 渲染
+API loading -> 显示 loading
+API empty -> 显示 empty
+API 401 -> 清除认证状态并进入登录
+API 403 -> 显示无权限，不回退为成功数据
+API 409/428 -> 保留用户草稿，要求重新读取后再提交
+API 429 -> 读取 Retry-After，不能轮换身份绕过
+API 503 -> 显示服务不可用，不伪造业务结果
+未实现 API -> 使用带“本地演示，等待后端 API”标识的 Demo Store
+```
+
+## 接入完成判定
+
+一个功能只有同时满足以下条件，才能在进度图标记为前后端已接入：
+
+1. 后端路由已实现并通过对应后端测试。
+2. OpenAPI 锁定工件包含请求、响应、错误和枚举。
+3. `@wa/api-client` 有使用生成类型的方法。
+4. 页面适配器处理 loading、empty、401、403、409/428、429 和 503。
+5. 写操作遵守 CSRF、`If-Match` 和 `Idempotency-Key` 的契约要求。
+6. 页面没有在 API 失败时把本地 Demo 成功结果冒充真实数据。
+7. 客户端测试覆盖 JSON 封套和错误状态，页面测试覆盖真实 DTO 到 UI 的映射。
+

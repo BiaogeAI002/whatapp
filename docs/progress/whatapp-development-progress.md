@@ -50,8 +50,8 @@ flowchart TB
     FE_EGRESS["受控网络出口<br/>批准端点 + 固定健康目标<br/>DEC07 条件功能"]
     FE_SETTINGS["系统设置<br/>候选 + 验证 + 激活 + 回滚"]
     FE_FILE["文件 / 公告 / 字典<br/>隔离扫描 + 组织范围 + 历史快照"]
-    FE_LOG_UI["日志查询 / 任务管理页面"]
-    FE_SHOP["沙箱商店"]
+    FE_LOG_UI["日志 / 任务 / 隐私恢复<br/>只读脱敏 + 受限重试 + 审批"]
+    FE_SHOP["沙箱商店<br/>虚构商品 + 金额快照<br/>倒计时 + 模拟终态"]
   end
 
   FE --> FE_LOGIN & FE_REGISTER & FE_ORG & FE_MEMBER & FE_ROLE
@@ -66,8 +66,8 @@ flowchart TB
   classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
 
   class FE root;
-  class FE_LOGIN,FE_REGISTER,FE_ORG,FE_MEMBER,FE_ROLE,FE_IMPORT,FE_MARKET,FE_PUBLISH,FE_ANALYTICS,FE_VISITS,FE_PIVOT,FE_EXPORT,FE_VISITOR,FE_BILLING,FE_EGRESS,FE_SETTINGS,FE_FILE done;
-  class FE_SECURITY,FE_TENANT,FE_CONTACT,FE_CONSENT,FE_MESSAGE,FE_CAMPAIGN,FE_REVIEW,FE_CONFIG,FE_PUBLIC,FE_LOG_UI,FE_SHOP todo;
+  class FE_LOGIN,FE_REGISTER,FE_ORG,FE_MEMBER,FE_ROLE,FE_IMPORT,FE_MARKET,FE_PUBLISH,FE_ANALYTICS,FE_VISITS,FE_PIVOT,FE_EXPORT,FE_VISITOR,FE_BILLING,FE_EGRESS,FE_SETTINGS,FE_FILE,FE_LOG_UI,FE_SHOP done;
+  class FE_SECURITY,FE_TENANT,FE_CONTACT,FE_CONSENT,FE_MESSAGE,FE_CAMPAIGN,FE_REVIEW,FE_CONFIG,FE_PUBLIC todo;
 ```
 
 ### 前端绿色代码在哪里
@@ -84,6 +84,8 @@ flowchart TB
 | 受控网络出口 | `EgressView.vue` | `operationsDemo.ts` | `OperationsDemo.test.ts` |
 | 品牌与系统设置 | `SettingsView.vue` | `operationsDemo.ts` | `OperationsDemo.test.ts` |
 | 文件、公告、字典 | `FilesView.vue`、`AnnouncementsView.vue`、`DictionariesView.vue` | `contentAdminDemo.ts` | `ContentAdminDemo.test.ts` |
+| 审计/运行/通知日志、任务、隐私恢复 | `AuditLogsView.vue`、`RuntimeLogsView.vue`、`NotificationLogsView.vue`、`JobsView.vue`、`PrivacyView.vue` | `runtimeAdminDemo.ts` | `RuntimeAdminDemo.test.ts` |
+| 沙箱商品、订单与模拟付款 | `CommerceView.vue` | `shopDemo.ts` | `ShopDemo.test.ts` |
 
 ## 二、后端功能进度
 
@@ -163,12 +165,13 @@ flowchart LR
     F_IMPORT["联系人导入 ✅"]
     F_PAGE["模板与发布 ✅"]
     F_ANALYTICS["分析中心 ✅"]
-    F_LOG["日志管理页面 ❌"]
+    F_LOG["日志、任务与隐私恢复 ✅"]
     F_VISITOR["实时访客 ✅"]
     F_COMMERCE["套餐、订阅与账单 ✅"]
     F_EGRESS["受控网络出口 ✅<br/>DEC07 条件功能"]
     F_SETTINGS["系统设置 ✅"]
     F_CONTENT["文件、公告、字典 ✅"]
+    F_SHOP["沙箱商店 ✅<br/>DEC06 沙箱范围"]
   end
 
   subgraph BACKEND[后端]
@@ -183,6 +186,8 @@ flowchart LR
     B_EGRESS["受控出口 API ❌"]
     B_SETTINGS["系统设置 API ❌"]
     B_CONTENT["文件、公告、字典 API ❌"]
+    B_RUNTIME["任务、通知核对与隐私 API ❌"]
+    B_SHOP["沙箱商店 API22 ❌"]
   end
 
   F_AUTH -->|已对接| B_AUTH
@@ -190,22 +195,25 @@ flowchart LR
   F_IMPORT -. 等待后端 .-> B_IMPORT
   F_PAGE -. 等待后端 .-> B_PAGE
   F_ANALYTICS -. 等待后端 .-> B_ANALYTICS
-  F_LOG -. 尚缺页面 .-> B_LOG
+  F_LOG -. 页面仍是本地演示 .-> B_LOG
+  F_LOG -. 等待 API21 .-> B_RUNTIME
   F_VISITOR -. 等待后端 .-> B_VISITOR
   F_COMMERCE -. 等待后端 .-> B_COMMERCE
   F_EGRESS -. DEC07 与 API18 待确认 .-> B_EGRESS
   F_SETTINGS -. 等待后端 .-> B_SETTINGS
   F_CONTENT -. 等待 API20 .-> B_CONTENT
+  F_SHOP -. 等待 API22 .-> B_SHOP
 
   classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
   classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
-  class F_AUTH,F_ORG,F_IMPORT,F_PAGE,F_ANALYTICS,F_VISITOR,F_COMMERCE,F_EGRESS,F_SETTINGS,F_CONTENT,B_AUTH,B_ORG,B_LOG done;
-  class F_LOG,B_IMPORT,B_PAGE,B_ANALYTICS,B_VISITOR,B_COMMERCE,B_EGRESS,B_SETTINGS,B_CONTENT todo;
+  class F_AUTH,F_ORG,F_IMPORT,F_PAGE,F_ANALYTICS,F_VISITOR,F_COMMERCE,F_EGRESS,F_SETTINGS,F_CONTENT,F_LOG,F_SHOP,B_AUTH,B_ORG,B_LOG done;
+  class B_IMPORT,B_PAGE,B_ANALYTICS,B_VISITOR,B_COMMERCE,B_EGRESS,B_SETTINGS,B_CONTENT,B_RUNTIME,B_SHOP todo;
 ```
 
 ## 当前一句话进度
 
-- **前端**：登录注册、组织权限、联系人导入、模板发布、分析中心、实时访客、商业管理、受控网络出口、系统设置及文件/公告/字典已有专项页面。
+- **前端**：既定 F15-F22 专项批次已经补齐到沙箱商店；商品、订单、运行管理和商业页面均有本地状态机与 API 接入位置。
 - **后端**：账号身份、租户组织权限、日志文件与查询命令已经实现。
 - **真正已前后端对接**：目前主要是登录注册。
-- **下一步**：继续补齐 F21 审计日志、运行日志、通知记录、任务调度和隐私恢复前端，保持本地状态机，不接入新的业务后端 API。
+- **JSON 契约**：单资源使用 `data + trace_id`，列表使用 `data + page + trace_id`，错误使用 `error + trace_id`；具体接入状态见 `docs/delivery/FRONTEND-API-INTEGRATION-MATRIX.md`。
+- **下一步**：按前端 API 接入矩阵先完善统一 API Client，再接入 API01、已有 API02 和已验证的 API03 读取；真实支付和履约仍不在范围内。
