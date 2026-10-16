@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { pages } from '../src/features/workspace/catalog'
+import { frontendIntegrationRegistry } from '../src/features/workspace/apiIntegrationRegistry'
+
+describe('frontend API integration registry', () => {
+  it('covers every catalog page exactly once', () => {
+    const pageIds = frontendIntegrationRegistry.flatMap(item => item.pageIds)
+
+    expect(new Set(pageIds).size).toBe(pageIds.length)
+    expect(pageIds.sort()).toEqual(pages.map(page => page.id).sort())
+  })
+
+  it('does not claim live integration without a concrete client method', () => {
+    const connected = frontendIntegrationRegistry.filter(item => item.state === 'connected')
+
+    expect(connected.map(item => item.feature)).toEqual(['F01', 'F02'])
+    expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
+    expect(frontendIntegrationRegistry.find(item => item.feature === 'F03')?.state).toBe('adapter-ready')
+  })
+
+  it('keeps runtime and sandbox commerce pages demo-only', () => {
+    for (const feature of ['F21', 'F22']) {
+      expect(frontendIntegrationRegistry.find(item => item.feature === feature)?.state).toBe('demo-only')
+    }
+  })
+})
+

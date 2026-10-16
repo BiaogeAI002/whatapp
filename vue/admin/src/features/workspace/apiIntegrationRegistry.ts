@@ -1,0 +1,60 @@
+export type IntegrationState = 'connected' | 'adapter-ready' | 'demo-only'
+
+export interface IntegrationRecord {
+  feature: string
+  apiGroup: string
+  state: IntegrationState
+  pageIds: string[]
+  demoStore?: string
+  apiMethods: string[]
+  reason: string
+}
+
+export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
+  {
+    feature: 'F01',
+    apiGroup: 'API01',
+    state: 'connected',
+    pageIds: ['security', 'sessions'],
+    apiMethods: ['getMe', 'getCsrf', 'logout', 'listSessions', 'revokeSession'],
+    reason: '认证、CSRF、会话和退出接口已有后端实现及 JSON 契约。',
+  },
+  {
+    feature: 'F02',
+    apiGroup: 'API02',
+    state: 'connected',
+    pageIds: ['tenants', 'members', 'organizations', 'domains'],
+    demoStore: 'organizationDemo.ts',
+    apiMethods: ['listOrganizations', 'createOrganization', 'updateOrganization', 'disableOrganization', 'listMembers', 'updateMember', 'issueInvitation', 'getInvitation'],
+    reason: '组织、成员和邀请页面已具备 API02 适配器；租户/域名页面仍保留占位字段。',
+  },
+  {
+    feature: 'F03',
+    apiGroup: 'API03',
+    state: 'adapter-ready',
+    pageIds: ['roles', 'menus', 'support-access'],
+    demoStore: 'organizationDemo.ts',
+    apiMethods: ['listRoles', 'listPermissions', 'listMenus'],
+    reason: '角色、权限和菜单读取已验证；写入、资源授权和支持访问仍需独立后端集成证据。',
+  },
+  { feature: 'F04', apiGroup: 'API04', state: 'demo-only', pageIds: ['products'], apiMethods: [], reason: '功能目录 API 未完成。' },
+  { feature: 'F05', apiGroup: 'API05', state: 'demo-only', pageIds: ['connections', 'provider-configs'], apiMethods: [], reason: '企业连接和渠道配置 API 未完成。' },
+  { feature: 'F06', apiGroup: 'API06', state: 'demo-only', pageIds: ['conversations'], apiMethods: [], reason: '消息工作台 API 未完成。' },
+  { feature: 'F07', apiGroup: 'API07', state: 'demo-only', pageIds: ['customer-service', 'quick-replies', 'translations'], apiMethods: [], reason: '网站客服、话术和翻译 API 未完成。' },
+  { feature: 'F08', apiGroup: 'API08', state: 'demo-only', pageIds: ['api-keys', 'api-requests', 'developer'], apiMethods: [], reason: '开发者中心 API 未完成。' },
+  { feature: 'F09', apiGroup: 'API09', state: 'demo-only', pageIds: ['keyword-rules', 'keyword-hits'], apiMethods: [], reason: '关键词规则和命中 API 未完成。' },
+  { feature: 'F10', apiGroup: 'API10', state: 'demo-only', pageIds: ['contacts', 'contact-imports', 'consents'], demoStore: 'contactImportDemo.ts', apiMethods: [], reason: '联系人、导入和同意 API 未完成。' },
+  { feature: 'F11', apiGroup: 'API11', state: 'demo-only', pageIds: ['campaigns', 'message-templates'], apiMethods: [], reason: '活动和消息模板 API 未完成。' },
+  { feature: 'F12', apiGroup: 'API12', state: 'demo-only', pageIds: ['template-market', 'template-review'], demoStore: 'pagePublishingDemo.ts', apiMethods: [], reason: '模板市场和审核 API 未完成。' },
+  { feature: 'F13', apiGroup: 'API13', state: 'demo-only', pageIds: ['page-configs', 'publications'], demoStore: 'pagePublishingDemo.ts', apiMethods: [], reason: '页面配置和发布 API 未完成。' },
+  { feature: 'F14', apiGroup: 'API14', state: 'demo-only', pageIds: ['public-preview'], apiMethods: [], reason: '公开站点 API 未完成。' },
+  { feature: 'F15', apiGroup: 'API15', state: 'demo-only', pageIds: ['analytics', 'visit-records', 'pivot'], demoStore: 'analyticsDemo.ts', apiMethods: [], reason: '分析 API 未完成。' },
+  { feature: 'F16', apiGroup: 'API16', state: 'demo-only', pageIds: ['visitors'], demoStore: 'visitorDemo.ts', apiMethods: [], reason: '实时访客 API 未完成。' },
+  { feature: 'F17', apiGroup: 'API17', state: 'demo-only', pageIds: ['plans', 'subscription', 'billing'], demoStore: 'commerceDemo.ts', apiMethods: [], reason: '套餐、订阅和账单 API 未完成。' },
+  { feature: 'F18', apiGroup: 'API18', state: 'demo-only', pageIds: ['egress'], demoStore: 'operationsDemo.ts', apiMethods: [], reason: '受控出口仍受 DEC07 和后端执行能力约束。' },
+  { feature: 'F19', apiGroup: 'API19', state: 'demo-only', pageIds: ['settings'], demoStore: 'operationsDemo.ts', apiMethods: [], reason: '系统设置 API 未完成。' },
+  { feature: 'F20', apiGroup: 'API20', state: 'demo-only', pageIds: ['files', 'announcements', 'dictionaries'], demoStore: 'contentAdminDemo.ts', apiMethods: [], reason: '文件、公告和字典 API 未完成。' },
+  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['audit-logs', 'runtime-logs', 'notification-logs', 'jobs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '日志文件和 wa-logs 不等于 API21 查询、任务和隐私接口。' },
+  { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
+]
+

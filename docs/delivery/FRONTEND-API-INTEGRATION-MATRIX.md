@@ -65,6 +65,8 @@
 - `adapter-ready`：契约或生成类型存在，但本轮没有足够后端实现/集成证据；可以准备适配器，不能显示为已接入。
 - `demo-only`：页面和本地状态机可用，后端接口未实现或不在本轮范围；不得伪造 API 成功。
 
+Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrationRegistry.ts` 提供，页面入口必须通过该注册表判断状态，不能在视图内自行声称“已接入”。
+
 | 功能 | API | 页面 | Demo Store | 首批客户端方法 | 状态 | 原因 |
 |---|---|---|---|---|---|---|
 | F01 身份、MFA、会话 | API01 | 登录、注册、账号安全、会话 | auth store / 页面状态 | `loginTenant`、`verifyTenantMfa`、`getMe`、`getCsrf`、`logout`、`listSessions`、`revokeSession` | `connected` | 后端身份路由和 OpenAPI 类型已经存在 |
