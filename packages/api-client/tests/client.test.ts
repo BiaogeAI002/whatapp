@@ -244,4 +244,50 @@ describe('ApiClient', () => {
     expect(requests[3]?.init?.method).toBe('DELETE')
     expect(requests[3]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'csrf-logout' })
   })
+
+  it('uses API02 JSON envelopes and mutation preconditions for organizations and members', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (input === '/api/v1/auth/csrf') return jsonResponse(200, { data: { token: 'csrf-api02' }, trace_id: 'csrf' })
+        if (String(input).startsWith('/api/v1/organizations?')) return jsonResponse(200, { data: [], page: { limit: 20, next_cursor: null }, trace_id: 'org-list' })
+        return jsonResponse(200, { data: { id: 'org-1', name: '销售部', parent_id: null, kind: 'department', enabled: true, version: 4 }, trace_id: 'org-write' })
+      }) as unknown as typeof fetch,
+    })
+
+    const list = await client.listOrganizations({ limit: 20 })
+    const created = await client.createOrganization({ name: '销售部', parent_id: null, kind: 'department' }, 'org-create-123456')
+    const updated = await client.updateOrganization('org-1', { name: '新销售部' }, 4, 'org-update-123456')
+    const disabled = await client.disableOrganization('org-1', 'org-disable-123456')
+
+    expect(list.page.next_cursor).toBeNull()
+    expect(created.data.id).toBe('org-1')
+    expect(updated.data.version).toBe(4)
+    expect(disabled.data.enabled).toBe(true)
+    expect(requests[0]?.input).toBe('/api/v1/organizations?limit=20')
+    expect(requests[1]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[2]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'csrf-api02', 'Idempotency-Key': 'org-create-123456' })
+    expect(requests[3]?.init?.headers).toMatchObject({ 'If-Match': '"4"', 'Idempotency-Key': 'org-update-123456' })
+  })
+
+  it('sends API02 invitation and member update JSON requests with exact fields', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (input === '/api/v1/auth/csrf') return jsonResponse(200, { data: { token: 'csrf-members' }, trace_id: 'csrf' })
+        if (input === '/api/v1/members/invitations') return jsonResponse(202, { data: { id: 'job-1' }, invitation_token: 'once-token', trace_id: 'invite' })
+        return jsonResponse(200, { data: { id: 'member-1', display_name: '成员', organization_id: 'org-1', status: 'active', role_ids: [], version: 2 }, trace_id: 'member' })
+      }) as unknown as typeof fetch,
+    })
+
+    const invitation = await client.issueInvitation({ email: 'member@example.test', login_name: 'member', organization_id: 'org-1', role_ids: [] }, 'invite-123456')
+    const member = await client.updateMember('member-1', { display_name: '新成员' }, 2, 'member-update-123456')
+
+    expect(invitation.invitation_token).toBe('once-token')
+    expect(member.data.version).toBe(2)
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({ email: 'member@example.test', login_name: 'member', organization_id: 'org-1', role_ids: [] })
+    expect(requests[2]?.init?.headers).toMatchObject({ 'If-Match': '"2"', 'Idempotency-Key': 'member-update-123456' })
+  })
 })

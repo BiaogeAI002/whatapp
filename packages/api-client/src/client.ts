@@ -9,8 +9,17 @@ export type MemberView = components['schemas']['MemberView']
 export type MfaVerifyRequest = components['schemas']['MfaVerifyRequest']
 export type CsrfView = components['schemas']['CsrfView']
 export type SessionListItemView = components['schemas']['SessionListItemView']
+export type OrganizationView = components['schemas']['OrganizationView']
+export type MemberInvitationRequest = components['schemas']['CreateMemberInvitationRequest']
+export type CreateOrganizationRequest = components['schemas']['CreateOrganizationRequest']
+export type PatchOrganizationRequest = components['schemas']['PatchOrganizationRequest']
+export type PatchMemberRequest = components['schemas']['PatchMemberRequest']
+export type InvitationIssueEnvelope = components['schemas']['InvitationIssueEnvelope']
+export type InvitationView = components['schemas']['InvitationView']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
+export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
+export type MemberListEnvelope = components['schemas']['ListEnvelope_MemberView_']
 
 export interface Envelope<T> {
   data: T
@@ -127,6 +136,64 @@ export class ApiClient {
 
   revokeSession(sessionId: string): Promise<void> {
     return this.request<void>(`/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }, { csrf: true })
+  }
+
+  listOrganizations(input: { limit?: number; cursor?: string } = {}): Promise<OrganizationListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<OrganizationListEnvelope>(`/api/v1/organizations${query ? `?${query}` : ''}`)
+  }
+
+  createOrganization(body: CreateOrganizationRequest, idempotencyKey: string): Promise<Envelope<OrganizationView>> {
+    return this.request<Envelope<OrganizationView>>('/api/v1/organizations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  updateOrganization(id: string, body: PatchOrganizationRequest, version: number, idempotencyKey: string): Promise<Envelope<OrganizationView>> {
+    return this.request<Envelope<OrganizationView>>(`/api/v1/organizations/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, ifMatch: `"${version}"`, idempotencyKey })
+  }
+
+  disableOrganization(id: string, idempotencyKey: string): Promise<Envelope<OrganizationView>> {
+    return this.request<Envelope<OrganizationView>>(`/api/v1/organizations/${encodeURIComponent(id)}/disable`, {
+      method: 'POST',
+    }, { csrf: true, idempotencyKey })
+  }
+
+  listMembers(input: { limit?: number; cursor?: string } = {}): Promise<MemberListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<MemberListEnvelope>(`/api/v1/members${query ? `?${query}` : ''}`)
+  }
+
+  updateMember(id: string, body: PatchMemberRequest, version: number, idempotencyKey: string): Promise<Envelope<MemberView>> {
+    return this.request<Envelope<MemberView>>(`/api/v1/members/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, ifMatch: `"${version}"`, idempotencyKey })
+  }
+
+  issueInvitation(body: MemberInvitationRequest, idempotencyKey: string): Promise<InvitationIssueEnvelope> {
+    return this.request<InvitationIssueEnvelope>('/api/v1/members/invitations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  getInvitation(id: string): Promise<Envelope<InvitationView>> {
+    return this.request<Envelope<InvitationView>>(`/api/v1/members/invitations/${encodeURIComponent(id)}`)
   }
 
   getVersion(): Promise<VersionInfo> {

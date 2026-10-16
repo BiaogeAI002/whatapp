@@ -1,8 +1,8 @@
 import { reactive } from 'vue'
 
-export interface Organization { id: string; name: string; parentId: string; kind: 'department' | 'agency'; enabled: boolean }
+export interface Organization { id: string; name: string; parentId: string; kind: 'department' | 'agency'; enabled: boolean; version?: number }
 export interface DemoRole { id: string; name: string; permissions: string[]; enabled: boolean }
-export interface Member { id: string; name: string; email: string; organizationId: string; roleIds: string[]; status: '正常' | '已停用' }
+export interface Member { id: string; name: string; email: string; organizationId: string; roleIds: string[]; status: '正常' | '已停用'; version?: number }
 export interface Invitation { id: string; name: string; email: string; organizationId: string; roleIds: string[]; status: string }
 export interface PermissionNode { id: string; label: string; children?: PermissionNode[] }
 export const permissionTree: PermissionNode[] = [
