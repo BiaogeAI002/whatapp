@@ -340,6 +340,27 @@
 - **验证**：workspace 依赖恢复成功；OpenAPI/TS client 生成无漂移。API client 8 tests passed；admin 5 tests passed，lint/typecheck/build 全通过；后端登录与邀请集成测试 **35 passed**，保留 2 条既有 Starlette/httpx 弃用警告。
 - **边界**：首次无 MFA 账户的 enrollment 页面尚未接入，当前登录页会明确提示需要完成 MFA 初始化；管理工作台仍为占位。提交：`cfebe4f feat: add admin login and invitation registration`。本轮未 push。
 
+## 2026-10-15：F22 沙箱商店前端收口
+
+- **范围**：完成 F22 前端最后专项页；只实现虚构商品、虚构配送资料、订单金额快照、倒计时和模拟支付状态机，不接真实支付、发货、退款或履约。
+- **实现**：新增 `shopDemo.ts`，覆盖 `pending / paying / paid / failed / cancelled / expired`；数量限制 1–99；金额使用整数最小货币单位；创建订单校验商品版本并保存商品/配送/价格快照；幂等键和模拟事件去重；过期订单和终态不能复活。
+- **页面**：`CommerceView.vue` 替换原始金额占位页，提供商品、确认订单、沙箱收银台、结果和本站客服边界；明确不采集银行卡、WhatsApp 凭据或真实地址。
+- **验证**：F22 专项测试 14 项；Admin 全量阶段性测试 **97/97**；typecheck、lint、production build、`git diff --check` 通过；保留既有 >500 kB bundle 警告。浏览器验收受容器浏览器依赖限制，未宣称通过。
+- **文档**：新增 `docs/superpowers/plans/2026-10-15-f22-sandbox-shop-frontend.md`，更新 F22 页面和 API22 未接入边界。
+- **提交**：`1befb83 feat: checkpoint runtime admin and sandbox shop demos`。
+
+## 2026-10-16：前端 API 接入基础层与 API01–API03 分阶段实施
+
+- **范围**：先建立 API 接入矩阵和 JSON 契约边界，再接入已实现的 API01–API03；API04–API22 继续保留本地演示，不把页面存在误报为后端完成。
+- **统一传输层**：`@wa/api-client` 增加单资源/列表/错误封套约束、`trace_id`、`Retry-After`、CSRF、`If-Match`、`Idempotency-Key`；写请求不自动重试，未知结果不换新幂等键重放。
+- **API01**：接入 `me`、CSRF、退出、会话列表和撤销；新增认证 Store、登录/MFA 状态和保护路由；M 会话失败时不生成伪造登录态。
+- **API02**：接入组织、成员、邀请；随后补充平台 P 认证、租户、域名和 202 验证 Job 边界；M/P Cookie 与 CSRF 分离。
+- **API03 读取**：接入角色、权限、菜单列表 JSON；适配器区分 connected、permissionDenied、unavailable。
+- **状态注册表**：新增 `apiIntegrationRegistry.ts`，覆盖所有 catalog 页面，统一标记 `connected / adapter-ready / demo-only`；F04–F22 保持 `demo-only`。
+- **漂移修复**：修正 F02 租户/域名误标、旧进度文档、交付地图、支持会话 README 和日志报告历史基线；开发代理 `x-wa-origin-host` 收紧为非生产 loopback 场景，并补正负测试。
+- **验证**：API Client 阶段测试从 11 项扩展到 17 项；Admin 阶段性全量 **112/112**；typecheck、lint、build、生成类型无漂移和 `git diff --check` 通过。
+- **提交链**：`66e8139` 接入矩阵 → `da38d81` 传输层 → `c50b5b7` API01 → `367c524` API02 组织/成员 → `fc69f70` API03 读取 → `36f208c` 注册表 → `d4f5054` 检查点 → `788bc72` 漂移与 Origin 边界 → `8cc15cd` 计划执行状态 → `1befb83` F21/F22 检查点 → `dec9ce8` 平台 P/API02 租户域名 → `a544bbe` API03 角色写入。
+
 ## 2026-10-19：API03 支持访问与 S 会话前端接入、浏览器验收交接
 
 - **范围**：按 API03 收口计划完成资源授权、支持访问申请/审批、独立 S 支持会话和只读范围适配器；F01–F03 在本阶段冻结，F04–F22 不扩展。
