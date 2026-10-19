@@ -28,6 +28,16 @@ export type PlatformSessionView = components['schemas']['PlatformSessionView']
 export type CreateRoleRequest = components['schemas']['CreateRoleRequest']
 export type PatchRoleRequest = components['schemas']['PatchRoleRequest']
 export type RoleView = components['schemas']['RoleView']
+export type CreateResourceGrantRequest = components['schemas']['CreateResourceGrantRequest']
+export type ResourceGrantView = components['schemas']['ResourceGrantView']
+export type CreateSupportAccessRequest = components['schemas']['CreateSupportAccessRequest']
+export type ApproveSupportAccessRequest = components['schemas']['ApproveSupportAccessRequest']
+export type SupportAccessRequestView = components['schemas']['SupportAccessRequestView']
+export type SupportAccessGrantView = components['schemas']['SupportAccessGrantView']
+export type CreateSupportSessionRequest = components['schemas']['CreateSupportSessionRequest']
+export type SupportSessionView = components['schemas']['SupportSessionView']
+export type SupportMemberView = components['schemas']['SupportMemberView']
+export type SupportOrganizationView = components['schemas']['SupportOrganizationView']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -37,6 +47,9 @@ export type PermissionListEnvelope = components['schemas']['ListEnvelope_Permiss
 export type MenuListEnvelope = components['schemas']['ListEnvelope_MenuView_']
 export type TenantListEnvelope = components['schemas']['ListEnvelope_TenantView_']
 export type DomainListEnvelope = components['schemas']['ListEnvelope_DomainView_']
+export type SupportAccessRequestListEnvelope = components['schemas']['ListEnvelope_SupportAccessRequestView_']
+export type SupportMemberListEnvelope = components['schemas']['ListEnvelope_SupportMemberView_']
+export type SupportOrganizationListEnvelope = components['schemas']['ListEnvelope_SupportOrganizationView_']
 
 export interface Envelope<T> {
   data: T
@@ -45,6 +58,14 @@ export interface Envelope<T> {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null
+
+function queryString(input: { limit?: number; cursor?: string }) {
+  const params = new URLSearchParams()
+  if (input.limit !== undefined) params.set('limit', String(input.limit))
+  if (input.cursor) params.set('cursor', input.cursor)
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
 
 export class ApiError extends Error {
   constructor(
@@ -67,19 +88,22 @@ export interface ClientOptions {
 
 export interface MutationOptions {
   csrf?: boolean
-  csrfScope?: 'tenant' | 'platform'
+  csrfScope?: 'tenant' | 'platform' | 'support'
   ifMatch?: string
   idempotencyKey?: string
 }
 
 export class ApiClient {
   private csrfToken: string | undefined
+  private platformCsrfToken: string | undefined
+  private supportCsrfToken: string | undefined
 
   constructor(private readonly options: ClientOptions = {}) {}
 
   async request<T>(path: string, init?: RequestInit, mutation?: MutationOptions): Promise<T> {
-    if (mutation?.csrf && (mutation.csrfScope === 'platform' ? !this.platformCsrfToken : !this.csrfToken)) {
+    if (mutation?.csrf && (mutation.csrfScope === 'platform' ? !this.platformCsrfToken : mutation.csrfScope === 'support' ? !this.supportCsrfToken : !this.csrfToken)) {
       if (mutation.csrfScope === 'platform') await this.getPlatformCsrf()
+      else if (mutation.csrfScope === 'support') await this.getSupportCsrf()
       else await this.getCsrf()
     }
     const fetchFn = this.options.fetchImpl ?? fetch
@@ -94,7 +118,7 @@ export class ApiClient {
       'X-Request-ID': requestId,
       ...(init?.headers as Record<string, string> | undefined),
     }
-    const csrfToken = mutation?.csrfScope === 'platform' ? this.platformCsrfToken : this.csrfToken
+    const csrfToken = mutation?.csrfScope === 'platform' ? this.platformCsrfToken : mutation?.csrfScope === 'support' ? this.supportCsrfToken : this.csrfToken
     if (mutation?.csrf && csrfToken) headers['X-CSRF-Token'] = csrfToken
     if (mutation?.ifMatch) headers['If-Match'] = mutation.ifMatch
     if (mutation?.idempotencyKey) headers['Idempotency-Key'] = mutation.idempotencyKey
@@ -244,6 +268,20 @@ export class ApiClient {
     }, { csrf: true, ifMatch: `"${version}"`, idempotencyKey })
   }
 
+  createResourceGrant(body: CreateResourceGrantRequest, idempotencyKey: string): Promise<Envelope<ResourceGrantView>> {
+    return this.request<Envelope<ResourceGrantView>>('/api/v1/resource-grants', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, { csrf: true, idempotencyKey })
+  }
+  revokeResourceGrant(id: string): Promise<void> { return this.request<void>(`/api/v1/resource-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }, { csrf: true }) }
+  listSupportAccessRequests(input: { limit?: number; cursor?: string } = {}): Promise<SupportAccessRequestListEnvelope> { return this.request<SupportAccessRequestListEnvelope>(`/api/v1/support-access-requests${queryString(input)}`) }
+  createSupportAccessRequest(tenantId: string, body: CreateSupportAccessRequest, idempotencyKey: string): Promise<Envelope<SupportAccessRequestView>> { return this.request<Envelope<SupportAccessRequestView>>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/support-access-requests`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, { csrf: true, csrfScope: 'platform', idempotencyKey }) }
+  approveSupportAccessRequest(id: string, body: ApproveSupportAccessRequest, version: number, idempotencyKey: string): Promise<Envelope<SupportAccessGrantView>> { return this.request<Envelope<SupportAccessGrantView>>(`/api/v1/support-access-requests/${encodeURIComponent(id)}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, { csrf: true, ifMatch: `"${version}"`, idempotencyKey }) }
+  revokeSupportAccessGrant(id: string): Promise<void> { return this.request<void>(`/api/v1/support-access-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }, { csrf: true }) }
+  createSupportSession(tenantId: string, body: CreateSupportSessionRequest): Promise<Envelope<SupportSessionView>> { return this.request<Envelope<SupportSessionView>>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/support-sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, { csrf: true, csrfScope: 'platform' }) }
+  async getSupportCsrf(): Promise<Envelope<CsrfView>> { const result = await this.request<Envelope<CsrfView>>('/api/v1/support-auth/csrf'); this.supportCsrfToken = result.data.token; return result }
+  listSupportMembers(input: { limit?: number; cursor?: string } = {}): Promise<SupportMemberListEnvelope> { return this.request<SupportMemberListEnvelope>(`/api/v1/support/members${queryString(input)}`) }
+  listSupportOrganizations(input: { limit?: number; cursor?: string } = {}): Promise<SupportOrganizationListEnvelope> { return this.request<SupportOrganizationListEnvelope>(`/api/v1/support/organizations${queryString(input)}`) }
+  async logoutSupportSession(id: string): Promise<void> { await this.request<void>(`/api/v1/support-sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }, { csrf: true, csrfScope: 'support' }); this.supportCsrfToken = undefined }
+
   listTenants(input: { limit?: number; cursor?: string } = {}): Promise<TenantListEnvelope> {
     const params = new URLSearchParams()
     if (input.limit !== undefined) params.set('limit', String(input.limit))
@@ -315,8 +353,6 @@ export class ApiClient {
     await this.request<void>('/api/v1/platform-auth/logout', { method: 'POST' }, { csrf: true, csrfScope: 'platform' })
     this.clearPlatformCsrf()
   }
-
-  private platformCsrfToken: string | undefined
 
   async getPlatformCsrf(): Promise<Envelope<CsrfView>> {
     const result = await this.request<Envelope<CsrfView>>('/api/v1/platform-auth/csrf')

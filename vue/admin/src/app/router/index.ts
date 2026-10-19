@@ -33,6 +33,9 @@ export const workspaceViews = {
   tenants: () => import('../../features/workspace/views/TenantsView.vue'),
   domains: () => import('../../features/workspace/views/DomainsView.vue'),
   menus: () => import('../../features/workspace/views/MenusView.vue'),
+  'resource-grants': () => import('../../features/workspace/views/ResourceGrantsView.vue'),
+  'support-access': () => import('../../features/workspace/views/SupportAccessView.vue'),
+  'support-session': () => import('../../features/workspace/views/SupportSessionView.vue'),
   auth: () => import('../../features/workspace/views/AuthPlaceholderView.vue'),
 }
 

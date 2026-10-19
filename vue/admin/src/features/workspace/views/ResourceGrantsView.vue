@@ -1,0 +1,10 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { authorizationApiAdapter as store } from '../authorizationSupportAdapters'
+const draft = ref({ subject_type: 'member' as const, subject_id: '', resource_type: 'organization', resource_id: '', actions: 'read', expires_at: '' })
+const rows = computed(() => store.grants)
+async function create() { const result = await store.createGrant({ ...draft.value, actions: draft.value.actions.split(',').map(item => item.trim()).filter(Boolean), expires_at: draft.value.expires_at || null }, `grant-create-${globalThis.crypto.randomUUID()}`); if (!result) ElMessage.warning(store.error?.message ?? '授权创建失败'); else ElMessage.success('资源授权已创建') }
+async function revoke(id: string) { await store.revokeGrant(id); ElMessage.info('授权已撤销') }
+</script>
+<template><section class="workspace-page"><div class="page-heading"><div><h1>资源授权</h1><p>授权严格按当前租户和服务端权限校验；页面不推断跨租户范围。</p></div><el-tag type="warning">F03 · API03</el-tag></div><el-card shadow="never"><el-form inline @submit.prevent="create"><el-form-item label="主体 ID"><el-input v-model="draft.subject_id" /></el-form-item><el-form-item label="资源类型"><el-input v-model="draft.resource_type" /></el-form-item><el-form-item label="资源 ID"><el-input v-model="draft.resource_id" /></el-form-item><el-form-item label="动作"><el-input v-model="draft.actions" placeholder="read,download" /></el-form-item><el-button type="primary" native-type="submit">创建授权</el-button></el-form></el-card><el-card shadow="never" class="section-space"><el-table :data="rows"><el-table-column prop="subject_type" label="主体类型" /><el-table-column prop="subject_id" label="主体" /><el-table-column prop="resource_type" label="资源类型" /><el-table-column prop="resource_id" label="资源" /><el-table-column label="动作"><template #default="{ row }">{{ row.actions.join(', ') }}</template></el-table-column><el-table-column label="操作"><template #default="{ row }"><el-button link type="danger" @click="revoke(row.id)">撤销</el-button></template></el-table-column></el-table><el-empty v-if="!rows.length" description="当前没有本地授权记录；创建后显示服务端结果" /></el-card></section></template>

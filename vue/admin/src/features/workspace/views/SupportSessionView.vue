@@ -1,0 +1,9 @@
+<script setup lang="ts">
+import { computed, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { supportAuthStore } from '../../auth/supportAuthStore'
+const active = computed(() => supportAuthStore.status === 'authenticated')
+onMounted(() => { if (active.value) void supportAuthStore.load() })
+async function close() { try { await supportAuthStore.logout(); ElMessage.success('S 支持会话已退出') } catch (error) { ElMessage.warning(error instanceof Error ? error.message : '退出失败') } }
+</script>
+<template><section class="workspace-page"><div class="page-heading"><div><h1>S 支持会话</h1><p>只读支持身份使用独立 Cookie 和 CSRF；不提供发送、授权、改密或创建业务作业。</p></div><el-tag :type="active ? 'success' : 'warning'">F03 · {{ active ? 'S 已建立' : '未建立' }}</el-tag></div><el-alert v-if="!active" title="请先由 P 会话使用已批准 grant 创建 S 会话；本页面不会把 M/P 会话升级为 S。" type="info" :closable="false" /><template v-else><el-card shadow="never"><div class="table-actions"><strong>{{ supportAuthStore.session?.tenant_code }} · 只读范围</strong><el-button type="danger" plain @click="close">退出 S 会话</el-button></div><el-tag v-for="action in supportAuthStore.session?.allowed_actions" :key="action" class="mr-2">{{ action }}</el-tag></el-card><el-card shadow="never" class="section-space"><template #header>支持范围内成员</template><el-table :data="supportAuthStore.members"><el-table-column prop="display_name" label="成员" /><el-table-column prop="organization_id" label="组织" /><el-table-column prop="status" label="状态" /></el-table></el-card><el-card shadow="never" class="section-space"><template #header>支持范围内组织</template><el-table :data="supportAuthStore.organizations"><el-table-column prop="name" label="名称" /><el-table-column prop="kind" label="类型" /><el-table-column prop="enabled" label="启用" /></el-table></el-card></template></section></template>

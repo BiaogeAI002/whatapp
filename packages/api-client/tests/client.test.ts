@@ -384,3 +384,26 @@ describe('ApiClient', () => {
     expect(requests[2]?.init?.headers).toMatchObject({ 'If-Match': '"2"', 'Idempotency-Key': 'role-update-123456' })
   })
 })
+
+describe('API03 grant and support transport', () => {
+  it('uses separate resource grant and support-session routes with separate CSRF scope', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (input === '/api/v1/auth/csrf') return jsonResponse(200, { data: { token: 'm-csrf' }, trace_id: 'm-csrf' })
+        if (input === '/api/v1/support-auth/csrf') return jsonResponse(200, { data: { token: 's-csrf' }, trace_id: 's-csrf' })
+        if (input === '/api/v1/resource-grants') return jsonResponse(201, { data: { id: 'grant-1', subject_type: 'member', subject_id: 'member-1', resource_type: 'organization', resource_id: 'org-1', actions: ['read'], expires_at: null, version: 1 }, trace_id: 'grant' })
+        return jsonResponse(204, null)
+      }) as unknown as typeof fetch,
+    })
+
+    const grant = await client.createResourceGrant({ subject_type: 'member', subject_id: 'member-1', resource_type: 'organization', resource_id: 'org-1', actions: ['read'], expires_at: null }, 'grant-create-123456')
+    await client.logoutSupportSession('support-1')
+
+    expect(grant.data.id).toBe('grant-1')
+    expect(requests[1]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'm-csrf', 'Idempotency-Key': 'grant-create-123456' })
+    expect(requests[2]?.input).toBe('/api/v1/support-auth/csrf')
+    expect(requests[3]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 's-csrf' })
+  })
+})
