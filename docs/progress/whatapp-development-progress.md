@@ -216,7 +216,7 @@ flowchart LR
 - **后端**：账号身份、租户组织权限、日志文件与查询命令已经实现。
 - **真正已前后端对接**：API01 已接入；API02 已接入组织/成员/租户/域名；API03 已接入角色、权限、菜单和资源授权，支持访问已具备 adapter-ready 适配边界。
 - **JSON 契约**：单资源使用 `data + trace_id`，列表使用 `data + page + trace_id`，错误使用 `error + trace_id`；具体接入状态见 `docs/delivery/FRONTEND-API-INTEGRATION-MATRIX.md`。
-- **当前 API 接入阶段**：统一 API Client、API01、API02 及已验证的 API03 读取已完成；真实支付和履约仍不在范围内。
+- **当前 API 接入阶段**：统一 API Client、API01、API02、API03 角色/权限/菜单/资源授权已完成；支持访问和 S 会话仍在最终页面验收；真实支付和履约仍不在范围内。
 
 ## 2026-10-16 前端 API 接入阶段
 
@@ -225,4 +225,4 @@ flowchart LR
 - API02 已接入组织、成员、租户和域名读取/写入；域名验证使用 202 Job 边界，平台 P 会话与租户 M 会话保持分离。
 - API03 已接入角色创建/更新、角色/权限/菜单读取和资源授权创建/撤销；支持访问申请/审批、S 会话和只读范围适配器已准备，完整页面验收仍待完成。
 - Dashboard 使用 `apiIntegrationRegistry.ts` 标记每个页面的 `connected`、`adapter-ready` 或 `demo-only` 状态，F04–F22 未被伪装为后端已接入。
-- 当前 Admin 全量测试为 112/112；API Client 全量测试为 17/17。浏览器验收仍受环境缺少 `libglib-2.0.so.0` 限制，不能据此宣称浏览器验收通过。
+- 当前 Admin 全量测试为 124/124；API Client 全量测试为 21/21。浏览器验收仍受环境缺少 `libglib-2.0.so.0` 限制，不能据此宣称浏览器验收通过。
