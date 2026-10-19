@@ -339,3 +339,13 @@
 - **前端实现**：`@wa/api-client` 新增租户登录、MFA 验证、邀请接受方法，默认携带 cookie 和 request_id；admin 新增登录表单、MFA 验证码状态、邀请注册页面与 `/register` 路由。表单使用原生 form、label、required、autocomplete、密码类型和错误/加载状态。
 - **验证**：workspace 依赖恢复成功；OpenAPI/TS client 生成无漂移。API client 8 tests passed；admin 5 tests passed，lint/typecheck/build 全通过；后端登录与邀请集成测试 **35 passed**，保留 2 条既有 Starlette/httpx 弃用警告。
 - **边界**：首次无 MFA 账户的 enrollment 页面尚未接入，当前登录页会明确提示需要完成 MFA 初始化；管理工作台仍为占位。提交：`cfebe4f feat: add admin login and invitation registration`。本轮未 push。
+
+## 2026-10-19：API03 支持访问与 S 会话前端接入、浏览器验收交接
+
+- **范围**：按 API03 收口计划完成资源授权、支持访问申请/审批、独立 S 支持会话和只读范围适配器；F01–F03 在本阶段冻结，F04–F22 不扩展。
+- **前端实现**：`@wa/api-client` 新增 resource grants、support access requests/approval、support session、S CSRF、S 成员/组织读取和 S logout 方法；新增 `authorizationSupportAdapters.ts`、`supportAuthStore.ts`、资源授权页、支持审批页和 S 支持会话页。
+- **契约边界**：M/P/S Cookie 分离；资源授权创建/撤销遵守 CSRF 与 Idempotency-Key；支持审批遵守 If-Match；201/202/204 和 `data + trace_id`/`data + page + trace_id` 按生成 OpenAPI 类型处理；S 页面不提供发送、编辑、授权、改密或任务创建入口。
+- **状态**：资源授权标记 `connected`；支持访问和 S 会话代码、适配器、自动化测试已完成，仍标记 `adapter-ready`，等待另一台具备浏览器环境的机器完成真实页面验收。
+- **验证**：本地 Admin 全量 **124 passed**；API Client **21 passed**；Admin/API Client typecheck、lint、production build、`git diff --check` 通过。构建保留既有 >500 kB 主包警告。浏览器验收在当前容器未运行：Playwright Chrome 分发包不存在，安装依赖需要 root，且环境缺少 `libglib-2.0.so.0`。
+- **交接**：验收步骤、P/M/S 流程、Cookie/CSRF/If-Match/202/204/错误码检查点记录在 `docs/delivery/API03-BROWSER-ACCEPTANCE-HANDOFF.md`；当前检查点为 `49ea10b`，分支 `feat/log01-observability` 已 push。
+- **下一步**：另一台机器执行交接验收；浏览器通过后将支持访问和 S 会话从 `adapter-ready` 更新为 `connected`，否则保持现状，不继续扩展 F04。
