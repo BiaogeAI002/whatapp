@@ -64,4 +64,4 @@
 - Task 4: complete — independent S support store and read-only support session page.
 - Task 5: in progress — focused tests, typecheck, lint and documentation sync pass; full browser/page acceptance remains before marking support flows fully connected.
 
-Current state: resource grants are connected; support access and S session are `adapter-ready` until final page acceptance and full regression are complete.
+Current state: resource grants are connected; support access and S session code/tests are complete but remain `adapter-ready` because browser acceptance is blocked by the container: Chrome distribution is absent, installing dependencies requires root, and `libglib-2.0.so.0` is unavailable. F01–F03 are frozen at this boundary.
