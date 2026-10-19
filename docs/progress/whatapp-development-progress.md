@@ -218,6 +218,7 @@ flowchart LR
 - **JSON 契约**：单资源使用 `data + trace_id`，列表使用 `data + page + trace_id`，错误使用 `error + trace_id`；具体接入状态见 `docs/delivery/FRONTEND-API-INTEGRATION-MATRIX.md`。
 - **当前 API 接入阶段**：统一 API Client、API01、API02、API03 角色/权限/菜单/资源授权已完成；支持访问和 S 会话仍在最终页面验收；真实支付和履约仍不在范围内。
 - **F01–F03 冻结**：功能代码和自动化测试停止继续扩展；支持访问/S 会话保留 `adapter-ready`，等待浏览器环境恢复后再做最终页面验收。Playwright 当前无法启动 Chrome：分发包未安装，安装依赖需要 root，环境缺少 `libglib-2.0.so.0`。
+- **浏览器验收交接**：另一台机器的验收步骤、请求检查点和预期错误见 `docs/delivery/API03-BROWSER-ACCEPTANCE-HANDOFF.md`。
 
 ## 2026-10-16 前端 API 接入阶段
 
