@@ -17,12 +17,12 @@ describe('App shell', () => {
     expect(wrapper.text()).toContain('工作台概览')
   }, 15_000)
 
-  it('labels support routes as acceptance in progress and demo routes as local demos', async () => {
+  it('labels support routes as connected and demo routes as local demos', async () => {
     const router = createRouter({ history: createWebHistory(), routes: [{ path: '/:pathMatch(.*)*', component: LayoutView }] })
     await router.push('/support-access')
     await router.isReady()
     const wrapper = mount(LayoutView, { global: { plugins: [router, ElementPlus] } })
-    expect(wrapper.find('.workspace-banner').text()).toContain('当前流程验收中')
+    expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
     expect(wrapper.find('.workspace-banner').text()).not.toContain('后端接口与调度待接入')
     await router.push('/contacts')
     expect(wrapper.find('.workspace-banner').text()).toContain('本页为本地演示')

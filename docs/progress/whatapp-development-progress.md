@@ -214,10 +214,10 @@ flowchart LR
 
 - **前端**：既定 F15-F22 专项批次已经补齐到沙箱商店；商品、订单、运行管理和商业页面均有本地状态机与 API 接入位置。
 - **后端**：账号身份、租户组织权限、日志文件与查询命令已经实现。
-- **真正已前后端对接**：API01 已接入；API02 已接入组织/成员/租户/域名；API03 已接入角色、权限、菜单和资源授权，支持访问已具备 adapter-ready 适配边界。
+- **真正已前后端对接**：API01、API02、API03 全部已接入并完成前后端闭环，支持访问已正式转正为 connected。
 - **JSON 契约**：单资源使用 `data + trace_id`，列表使用 `data + page + trace_id`，错误使用 `error + trace_id`；具体接入状态见 `docs/delivery/FRONTEND-API-INTEGRATION-MATRIX.md`。
-- **当前 API 接入阶段**：统一 API Client、API01、API02、API03 角色/权限/菜单/资源授权已完成；支持访问和 S 会话仍在最终页面验收；真实支付和履约仍不在范围内。
-- **F01–F03 冻结**：功能代码和自动化测试停止继续扩展；支持访问/S 会话保留 `adapter-ready`，等待浏览器环境恢复后再做最终页面验收。Playwright 当前无法启动 Chrome：分发包未安装，安装依赖需要 root，环境缺少 `libglib-2.0.so.0`。
+- **当前 API 接入阶段**：统一 API Client、API01、API02、API03（含支持访问与 S 会话）已全量完成前后端对接并通过人工验收（MAN01–MAN09）。
+- **F01–F03 冻结**：功能代码、API 契约和测试正式冻结收口；不再对其做非必要扩展变更。
 - **浏览器验收交接**：另一台机器的验收步骤、请求检查点和预期错误见 `docs/delivery/API03-BROWSER-ACCEPTANCE-HANDOFF.md`。
 
 ## 2026-10-16 前端 API 接入阶段
@@ -229,14 +229,14 @@ flowchart LR
 - Dashboard 使用 `apiIntegrationRegistry.ts` 标记每个页面的 `connected`、`adapter-ready` 或 `demo-only` 状态，F04–F22 未被伪装为后端已接入。
 - 当前 Admin 全量测试为 124/124；API Client 全量测试为 21/21。浏览器验收仍受环境缺少 `libglib-2.0.so.0` 限制，不能据此宣称浏览器验收通过。
 
-## 2026-10-19 前端接入阶段总结与下一步
+## 2026-10-20 前端 API03 浏览器验收收口与 F01–F03 冻结
 
 ### 当前真实接入
 
 - **API01**：租户 M 登录、MFA、当前会话、退出、CSRF、会话列表和撤销；平台 P 登录、MFA、平台会话、平台 CSRF 和退出。
 - **API02**：组织、成员、邀请、平台租户、域名验证意图和 202 验证 Job。
 - **API03**：角色、权限、菜单读取；角色创建/更新；资源授权创建/撤销。
-- **API03 支持访问**：申请、审批、独立 S 会话和 S 只读范围适配器已实现，状态保持 `adapter-ready`，等待另一台机器完成浏览器验收。
+- **API03 支持访问**：申请、审批、独立 S 会话（包含 `GET /api/v1/support-auth/me` 会话恢复）、只读范围适配器及 MAN08 权限边界校验均已完成浏览器人工验收（MAN01–MAN09），状态由 `adapter-ready` 正式更新为 `connected`。
 
 ### 当前未接入
 
@@ -246,14 +246,13 @@ flowchart LR
 
 ### 验证与边界
 
-- Admin 全量测试：124/124；API Client：21/21。
-- typecheck、lint、生产构建和 diff check 通过；构建保留既有 >500 kB 主包警告。
-- 浏览器验收交接记录见 `docs/delivery/API03-BROWSER-ACCEPTANCE-HANDOFF.md`。
-- 当前容器无法运行 Chrome：缺少浏览器分发包、系统依赖安装需要 root，且缺少 `libglib-2.0.so.0`。因此支持访问和 S 会话不标记为 `connected`。
+- Admin 全量测试：148/148；API Client：22/22。
+- typecheck、lint、生产构建和 git diff --check main 通过；构建保留既有 >500 kB 主包警告。
+- 浏览器人工验收记录见 `docs/delivery/API03-LOCAL-MANUAL-TEST.md`，MAN01–MAN09 全部通过。
+- 支持访问和 S 会话状态已由 `adapter-ready` 正式更新为 `connected`。
 
 ### 下一步
 
-1. 在具备浏览器环境的机器上完成 API03 P/M/S 流程验收。
-2. 验收通过后，将支持访问和 S 会话从 `adapter-ready` 更新为 `connected`，并冻结 F01–F03。
-3. API04 必须先由后端冻结 JSON/OpenAPI 契约并实现接口，再开始前端接入。
-4. 在 API04 之前不继续扩展新的前端 Demo 页面，也不实现真实支付、履约、消息发送或企业 WhatsApp 连接。
+1. F01–F03 正式冻结。
+2. 推进 API04（功能目录/业务概览）：先由后端冻结 JSON/OpenAPI 契约并实现接口，再开始前端接入。
+3. 在 API04 之前不继续扩展新的前端 Demo 页面，也不实现真实支付、履约、消息发送或企业 WhatsApp 连接。

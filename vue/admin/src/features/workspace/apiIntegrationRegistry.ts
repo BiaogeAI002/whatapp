@@ -49,11 +49,11 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   {
     feature: 'F03',
     apiGroup: 'API03',
-    state: 'adapter-ready',
+    state: 'connected',
     pageIds: ['support-access', 'support-session'],
     demoStore: 'organizationDemo.ts',
     apiMethods: ['getSupportMe', 'createSupportAccessRequest', 'approveSupportAccessRequest', 'createSupportSession', 'getSupportCsrf', 'listSupportMembers', 'listSupportOrganizations', 'logoutSupportSession'],
-    reason: '支持请求/审批、独立 S 会话和 S 只读适配器已准备；完整页面验收仍需完成。',
+    reason: '支持请求/审批、独立 S 会话已接入，浏览器人工流程（MAN01–MAN09）已通过验收并正式转正。',
   },
   { feature: 'F04', apiGroup: 'API04', state: 'demo-only', pageIds: ['products'], apiMethods: [], reason: '功能目录 API 未完成。' },
   { feature: 'F05', apiGroup: 'API05', state: 'demo-only', pageIds: ['connections', 'provider-configs'], apiMethods: [], reason: '企业连接和渠道配置 API 未完成。' },
