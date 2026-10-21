@@ -38,6 +38,11 @@ export type CreateSupportSessionRequest = components['schemas']['CreateSupportSe
 export type SupportSessionView = components['schemas']['SupportSessionView']
 export type SupportMemberView = components['schemas']['SupportMemberView']
 export type SupportOrganizationView = components['schemas']['SupportOrganizationView']
+export type DashboardView = components['schemas']['DashboardView']
+export type DashboardSourceError = components['schemas']['DashboardSourceError']
+export type DashboardConversationRef = components['schemas']['DashboardConversationRef']
+export type DashboardRanking = components['schemas']['DashboardRanking']
+export type ProductCatalogItem = components['schemas']['ProductCatalogItem']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -242,6 +247,14 @@ export class ApiClient {
 
   listRoles(): Promise<RoleListEnvelope> {
     return this.request<RoleListEnvelope>('/api/v1/roles')
+  }
+
+  getDashboard(): Promise<Envelope<DashboardView>> {
+    return this.request<Envelope<DashboardView>>('/api/v1/dashboard')
+  }
+
+  listProducts(): Promise<Envelope<ProductCatalogItem[]>> {
+    return this.request<Envelope<ProductCatalogItem[]>>('/api/v1/products')
   }
 
   listPermissions(): Promise<PermissionListEnvelope> {

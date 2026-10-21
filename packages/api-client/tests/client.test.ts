@@ -15,6 +15,47 @@ describe('ApiClient', () => {
     expect(v.api_version).toBe('0.3.0')
   })
 
+  it('reads API04 dashboard partial envelope without mutation headers', async () => {
+    const client = new ApiClient({
+      fetchImpl: (async () =>
+        jsonResponse(200, {
+          data: {
+            status: 'partial',
+            metrics: null,
+            recent_conversations: [],
+            rankings: [],
+            errors: [{ source: 'metrics', code: 'SOURCE_NOT_READY' }],
+          },
+          trace_id: 'trace-dash',
+        })) as unknown as typeof fetch,
+    })
+    const result = await client.getDashboard()
+    expect(result.data.status).toBe('partial')
+    expect(result.data.errors).toEqual([{ source: 'metrics', code: 'SOURCE_NOT_READY' }])
+    expect(result.trace_id).toBe('trace-dash')
+  })
+
+  it('reads the closed API04 product catalog list envelope', async () => {
+    const client = new ApiClient({
+      fetchImpl: (async () =>
+        jsonResponse(200, {
+          data: [
+            {
+              code: 'whatsapp_business_messaging',
+              name: 'WhatsApp 企业消息',
+              availability: 'unverified',
+              reason_code: 'CAPABILITY_UNVERIFIED',
+            },
+          ],
+          trace_id: 'trace-products',
+        })) as unknown as typeof fetch,
+    })
+    const result = await client.listProducts()
+    expect(result.data).toHaveLength(1)
+    expect(result.data[0]?.availability).toBe('unverified')
+    expect(result.trace_id).toBe('trace-products')
+  })
+
   it('sends X-Request-ID header for log correlation', async () => {
     let capturedHeaders: HeadersInit | undefined
     const client = new ApiClient({
