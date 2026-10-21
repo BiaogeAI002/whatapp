@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -30,7 +30,7 @@ export const pages: PageDefinition[] = [
   page('support-access', '支持访问审批', '组织与权限', 'F03', '申请、审批和限时只读支持授权。', ['申请人', '资源范围', '到期时间'], ['申请', '批准', '撤销'], 'support-access'),
   page('resource-grants', '资源授权', '组织与权限', 'F03', '创建与撤销租户内资源授权。', ['主体', '资源', '动作'], ['新增', '撤销'], 'resource-grants'),
   page('support-session', 'S 支持会话', '组织与权限', 'F03', '独立只读支持会话和授权范围内资源。', ['租户', '动作范围', '到期时间'], ['退出会话'], 'support-session'),
-  page('products', '功能目录', '工作空间', 'F04', '查看各功能的前端覆盖和后端接入状态。', ['功能编号', '能力', '负责人'], ['详情']),
+  page('products', '功能目录', '工作空间', 'F04', '查看各业务能力的后端接入与可用状态。', ['能力', '可用性', '原因'], ['详情'], 'products'),
   page('connections', '企业连接', '连接与消息', 'F05', '官方企业授权、连接状态、分配、重新授权和撤销。', ['提供商', '所属组织', '能力'], ['新增', '重新授权', '健康检查', '撤销']),
   page('provider-configs', '渠道配置', '连接与消息', 'F05', '批准的提供商配置与脱敏密钥状态。', ['提供商', '秘密已配置', '能力'], ['新增', '测试', '删除']),
   page('conversations', '消息工作台', '连接与消息', 'F06', '连接选择、搜索、未读、关注、归档与消息状态。', ['连接', '联系人', '未读'], [], 'conversation'),

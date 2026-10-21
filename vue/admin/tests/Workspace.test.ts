@@ -17,6 +17,8 @@ describe('frontend workspace coverage', () => {
     expect(pages.filter(page => ['audit-logs', 'runtime-logs', 'notification-logs', 'jobs', 'privacy'].includes(page.id)).map(page => page.kind)).toEqual(['audit-logs', 'runtime-logs', 'notification-logs', 'jobs', 'privacy'])
     expect(pages.find(page => page.id === 'demo-shop')?.kind).toBe('demo-shop')
     expect(workspaceViews['demo-shop']).toBeTypeOf('function')
+    expect(pages.find(page => page.id === 'products')?.kind).toBe('products')
+    expect(workspaceViews['products']).toBeTypeOf('function')
   })
   it('isolates local draft changes and supports search/reset', () => {
     const first = createDemoStore()

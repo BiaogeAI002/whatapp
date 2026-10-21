@@ -7,6 +7,7 @@ export const workspaceViews = {
   organizations: () => import('../../features/workspace/views/OrganizationsView.vue'),
   members: () => import('../../features/workspace/views/MembersView.vue'),
   roles: () => import('../../features/workspace/views/RolesView.vue'),
+  products: () => import('../../features/workspace/views/ProductsView.vue'),
   'contact-import': () => import('../../features/workspace/views/ContactImportView.vue'),
   'template-market': () => import('../../features/workspace/views/TemplateMarketView.vue'),
   publications: () => import('../../features/workspace/views/PublicationsView.vue'),
