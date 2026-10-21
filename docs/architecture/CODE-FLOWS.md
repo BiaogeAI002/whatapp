@@ -26,6 +26,8 @@
 
 支持访问：申请原因/范围/期限 -> 指定租户批准 -> 短时只读支持身份 -> 显示支持状态并审计 -> 到期撤销。没有批准不创建可读私信会话。工作台汇总使用同一 ActorContext，不用前端筛选全局结果。
 
+S 页面恢复：HttpOnly S Cookie -> GET /support-auth/me -> 重验 S 状态、grant 和原 P 会话 -> 仅返回 SupportSessionView 六字段 -> GET S CSRF -> 按最新 allowed_actions 读取范围数据。新标签页及清空浏览器存储不改变这条链；退出重新读取当前 S 视图和 CSRF，DELETE 只提交当前 support_session_id，不复用过期缓存 ID。
+
 P 提交 support-access-request 含 requested_resource_scope；M GET 待办并批准其子集；P 用 grant 换取独立 S Cookie，每次读取同时校验平台会话与 grant。支持访问不是替换为租户管理员，不能发消息/改密/赋权。邀请接受时若 email 已属于全局 user，必须验证本人身份而不是覆盖该 user 密码。
 
 ## WF03 企业正规接入与撤销

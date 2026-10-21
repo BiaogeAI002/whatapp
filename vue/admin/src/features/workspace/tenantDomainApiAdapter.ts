@@ -113,4 +113,3 @@ export function createTenantDomainApiAdapter(client: TenantDomainApiClient) {
 }
 
 export const tenantDomainApiAdapter = createTenantDomainApiAdapter(api)
-

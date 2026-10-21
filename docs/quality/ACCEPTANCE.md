@@ -1,5 +1,15 @@
 # 验收标准与测试矩阵
 
+### 2026-10-19 AC03.03 当前 S 会话恢复维护回归
+
+新增 GET /api/v1/support-auth/me：仅 S Cookie，逐次重验 S/grant/原 P 会话，响应严格为既有 SupportSessionView 六字段并设置 no-store。前端不再依赖浏览器存储恢复租户、动作与退出 ID；退出先取得服务器当前 S ID 和 CSRF。对应 F03.03/WF02/SM01/API03/T02，未扩展租户业务能力或身份权限。
+
+- 真实 MySQL 8.4 独立库 wa_support_restore_regression_test：完整当前分支 pytest 494 passed，2 个既有弃用警告，310.91s；独立覆盖率门禁 line=96.62%、branch=90.14%，均超过 80%。人工验收账号所在库未被清表。
+- 新增 test_support_me.py 8 条集成：Cookie-only 恢复、精确六键/no-store/无凭据输出、凭恢复 ID 退出自身、原 P 保留、grant 撤销或过期/P 撤销后 401、无 Cookie/其他 audience/垃圾 token 拒绝。
+- API Client 22 passed、Admin 144 passed；两包 typecheck/lint、Admin build、Ruff 全通过，mypy 48 文件无错误。OpenAPI 锁定工件及 TS 类型再次生成哈希一致。
+- Chrome 真实表单申请/批准/建立 S 后，清空 localStorage/sessionStorage，新开标签页读取服务端会话信息，无“缺少会话信息”；强制刷新和退出通过，退出后 P/M/S=200/200/401，再刷新无旧资源数据。结果 /tmp/wa-api03-browser-result.json，截图 /tmp/api03-support-session.png。
+- 上述恢复子范围 pass；API03 整体仍 adapter-ready，移动视口、页面撤销入口和独立审批人跨浏览器交接没有由本次结果推定完成。
+
 当前控件补全修订：0.4.0-draft。原AC01-AC22仍作业务验收组，新增的[控件台账](CONTROL-ACCEPTANCE.md)是最小执行单位；关联AC通过不代表所有BC控件通过。T02-P1 tenant-M、T02-P2 platform-P、T02-P3 组织·成员·授权、T02-P4 支持访问 S 面、T02-P5 密码重置·切换租户·会话管理、T02-P5b MFA step-up（DEC11 ②）各子范围已有 pass 记录（见下各运行记录），其余运行结果仍 not_run。
 
 版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录），T02-P4 已补 AC03.03 的 S 面支持访问只读与撤销（见下 T02-P4 运行记录），T02-P5 已补 AC01.01 的 password reset/switch-tenant/sessions 管理子范围（见下 T02-P5 运行记录；password reset 与 sessions 管理两项自 P1 起挂 not_run，随本相位转 pass），T02-P5b 已补 AC01.01 的 DEC11 ② MFA step-up 子范围（见下 T02-P5b 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。

@@ -1,6 +1,7 @@
 """S 面支持会话路由（API03）：独立 wa_support_session Cookie、非业务写例外与注册表读。
 
-S 是只读身份：本文件承载契约明示的两类非业务写例外——取得 CSRF token（GET
+S 是只读身份：GET /support-auth/me 恢复当前 Cookie 的白名单会话视图；
+本文件承载契约明示的两类非业务写例外——取得 CSRF token（GET
 /support-auth/csrf，token 绑定当前 S 会话）与退出自身支持会话（DELETE
 /support-sessions/{id}，只撤自身）——以及注册表白名单读路由（GET /support/members、
 /support/organizations）：分发经 services/support_registry 闭合映射，默认拒绝
@@ -100,6 +101,20 @@ def _registry_read(
         page=PageMeta(limit=limit, next_cursor=next_cursor),
         trace_id=_trace(),
     ).model_dump()
+
+
+@router.get(
+    "/support-auth/me",
+    response_model=SingleEnvelope[sch.SupportSessionView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(S_SESSION)],
+)
+def support_me(request: Request, response: Response):
+    # 刷新或新标签页只能用 S Cookie 恢复当前会话；每次重验 grant/P 绑定，
+    # 同签发响应的六字段白名单过滤内部 tenant_id，不返回任何凭据或其他人的会话。
+    view, _ = _support_actor(request)
+    response.headers["Cache-Control"] = "no-store"
+    return _envelope(sch.SupportSessionView.model_validate(view).model_dump())
 
 
 @router.get(

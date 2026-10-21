@@ -14,4 +14,3 @@ onMounted(() => { if (apiMode.value) void accessApiAdapter.load() })
     <el-alert title="资源授权和动作权限仍由服务端判定；本页不提供本地授予权限入口。" type="info" :closable="false" class="page-notice" />
   </section>
 </template>
-

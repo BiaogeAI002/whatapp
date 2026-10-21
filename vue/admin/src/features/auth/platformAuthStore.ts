@@ -72,4 +72,3 @@ export function createPlatformAuthStore(client: PlatformAuthApi = {
 }
 
 export const platformAuthStore = createPlatformAuthStore()
-

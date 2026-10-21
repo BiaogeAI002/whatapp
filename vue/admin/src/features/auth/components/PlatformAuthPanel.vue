@@ -11,16 +11,19 @@ const code = ref('')
 const challengeId = ref('')
 const error = ref('')
 
-onMounted(() => {
-  if (platformAuthStore.status === 'unknown') {
-    void platformAuthStore.initialize().then(() => {
-      if (platformAuthStore.status === 'authenticated') emit('authenticated')
-    })
+onMounted(async () => {
+  try {
+    if (platformAuthStore.status === 'unknown') await platformAuthStore.initialize()
+    if (platformAuthStore.status === 'authenticated') emit('authenticated')
+  } catch (caught) {
+    error.value = caught instanceof Error ? caught.message : '平台会话检查失败'
   }
 })
 
 async function login() {
   error.value = ''
+  challengeId.value = ''
+  code.value = ''
   try {
     const result = await platformAuthStore.login({ email: email.value, password: password.value })
     challengeId.value = result.data.challenge_id ?? ''
@@ -64,4 +67,3 @@ async function logout() {
     </el-dialog>
   </div>
 </template>
-

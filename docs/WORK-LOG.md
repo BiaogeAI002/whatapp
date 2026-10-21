@@ -1,5 +1,11 @@
 # 文档工作记录
 
+## 2026-10-19：MAN08 成员页权限提示回归
+
+- 用户确认 MAN07 之前及 S 退出页面结果符合预期，MAN09 两条无痕 AUTH_REQUIRED 正常；MAN08 退出 S 后 /members 未提示权限不足。根因：成员页直接访问不恢复 M Cookie，自动退为演示；API 模式也未展示 403/500。后端 members.read 权限门保持正确，退出 S 保留 M 属既有行为。
+- 修复成员页恢复 M 后请求真实成员，按请求结果显示 HTTP 状态/业务码/trace_id；无会话/失败不自动演示，手动演示明确标识。隐藏没有 members.invite/members.update 的操作，防止前端本地演示修改造成假成功。未改后端 API/DDL/权限范围；F02.02/AC02.02/T02 映射不变。
+- TDD：MembersView.test.ts 4 条先失败后通过（恢复+403、无登录、500、只读正常数据）。Admin 148 passed、typecheck/lint/build 通过；既有 UnoCSS 端口与主包大小警告保留。真实 Chrome 验证 S 退出后成员页显示 HTTP403/FORBIDDEN/权限不足，无成员/写按钮；清单补充 Network 查看数值状态码和直接 API 导航的 Doc 筛选方法。
+
 ## 2026-09-22 目录结构定向规范化
 
 - 范围：只重构、不改行为；保留 `Service/`、`vue/`、`packages/`、`展示/` 顶层路径以及全部 API/DDL/OpenAPI 合同。
@@ -382,3 +388,32 @@
 - **验证**：本地 Admin 全量 **124 passed**；API Client **21 passed**；Admin/API Client typecheck、lint、production build、`git diff --check` 通过。构建保留既有 >500 kB 主包警告。浏览器验收在当前容器未运行：Playwright Chrome 分发包不存在，安装依赖需要 root，且环境缺少 `libglib-2.0.so.0`。
 - **交接**：验收步骤、P/M/S 流程、Cookie/CSRF/If-Match/202/204/错误码检查点记录在 `docs/delivery/API03-BROWSER-ACCEPTANCE-HANDOFF.md`；当前检查点为 `49ea10b`，分支 `feat/log01-observability` 已 push。
 - **下一步**：另一台机器执行交接验收；浏览器通过后将支持访问和 S 会话从 `adapter-ready` 更新为 `connected`，否则保持现状，不继续扩展 F04。
+
+## 2026-10-19：本地 API03 运行环境恢复与人工测试准备
+
+- 范围：F01/F03.03、T02 已有身份与支持访问验收，不扩展 T03+。新增本地人工清单 API03-LOCAL-MANUAL-TEST.md 并从交接文档链接；创建专用 P/M 测试身份和合成组织，密码/TOTP 不入库内明文、不入版本文档。
+- 环境：Vite 5173 请求 Docker 映射 8100 时重置，健康代理复现 500；隔离测试库尚缺审计迁移。已升级至 20261012audit，保留 Docker 内后端和 MySQL 网络连接，使用 /tmp/wa_api03_bridge.py 仅绑定本机 8100 的临时转发器恢复验收。此方式依赖当前会话和 docker exec，仅限开发期，不是产品部署方案。
+- 实际验证：通过真实 Vite 入口执行 /tmp/wa_api03_acceptance.py，24 项 HTTP 断言通过，含 P/M 密码与 MFA、CSRF、申请/审批/S 签发/范围读取/退出/撤销失效与 M/P 会话保留。结果 /tmp/wa-api03-http-results.json。Admin 124 passed、API Client 21 passed，退出码均为 0；7 个已知 EOF 空行已在当前分支修复，git diff --check main 通过。
+- 边界：本次未执行完整分支 MySQL pytest、浏览器点击和布局验收；过去 main 的 442 passed 不替代本分支验收。API03 继续 adapter-ready；当前页面跨浏览器 grant 交接、S 刷新恢复、撤销入口等限制已在人工清单列明。新增手工步骤不代表自动通过。DEC04/05/07 等未决状态不变。
+
+## 2026-10-19：支持访问页缺少申请入口回归修复
+
+- F03.03/T02：用户实际打开支持页后申请表缺失。复现为未调用平台状态初始化、未提供平台登录入口，内存 unknown 状态被误报为租户会话；列表错误未展示，S 换发又依赖不可见的内存 grant。复用已有 P 登录面板、P/M me 恢复及错误封套，增加 grant 显示/输入和列表刷新，按现有权限控制按钮；未新增后端接口或放宽鉴权。
+- 横幅按现有接入注册表区分 connected/adapter-ready/demo-only。回归文件 SupportAccessView.test.ts 覆盖直接访问恢复、仅 M 时 P 登录入口、接口错误、显式 grant 换 S、提交/批准及更新列表、坏 JSON、失败后重试；App.test.ts 覆盖横幅路由切换。最初 4 条回归失败，修复后 Admin 132 passed，typecheck/lint/build 全通过；既有 UnoCSS 随机端口警告与主包超过 500kB 警告仍保留。
+- 独立 Chrome 使用真实表单完成 M 登录、在支持页 P 登录、刷新后 P/M 恢复、申请入表、批准自动显示 grant、建立 S、侧栏导航读取范围内成员/组织、S 退出。退出后真实请求 P=200/M=200/S=401，脚本退出码 0。结果 /tmp/wa-api03-browser-result.json，截图 /tmp/api03-request-approval.png 与 /tmp/api03-support-session.png。未使用 mock 后端或注入前端会话。
+- 同步人工清单、交接、F03.03 推演；字段/状态/错误码/API/traceability 映射保持原合同，仍对应 F03/WF02/SM01/API03/AC03.03/T02。整体 adapter-ready 不变，S 强制刷新恢复、页面撤销、移动布局与跨浏览器交接继续待验收。
+
+## 2026-10-19：S 页面直接访问显示未建立回归修复
+
+- F03.03/T02：复现 S Cookie 已下发，但页面仅在内存已认证时加载；直接打开或刷新后跳过验证。修复为进入页面无条件验证 Cookie，区分检查中/未认证/服务失败；获批只读动作分别加载，401 清空旧数据，错误显示 trace_id 并可重试。
+- 当前标签页保存非凭据的创建响应字段与退出 ID；缓存不能使身份升级，Cookie 和 CSRF 不写浏览器存储。缺少元数据时仍能验证 Cookie 和读取数据，但明示重新建立后退出；后端接口/DDL/权限规则均未改变。
+- 新增 7 条回归先失败，扩展后覆盖元数据恢复、401 清理、单动作授权、缺退出 ID、坏 JSON、失败和迟到请求；全量 Admin 143 passed，typecheck/lint/build 通过。Chrome 真实表单创建 S 后地址栏直达、强制刷新、范围成员/组织读取、退出按钮和 P/M 保留均验证，P/M/S=200/200/401，脚本退出码 0。
+- 文档与推演同步；整体 adapter-ready 保留，页面撤销、独立审批人跨浏览器交接和移动视口未推断通过。现有构建主包 >500kB 和 UnoCSS 随机端口警告仍保留。未提交、未推送。
+
+## 2026-10-19：以服务端恢复当前 S 会话，移除浏览器元数据依赖
+
+- F03.03/T02：用户仍看到 Cookie 有效但缺退出 ID。上轮 sessionStorage 方案只覆盖同标签页，无法可靠处理新标签页或旧 Cookie，现以 GET /api/v1/support-auth/me 修复。复用 _support_actor 重验 S/grant/原 P 会话和既有六字段 DTO，no-store；无 token、tenant_id 或 platform_session_id 输出，未修改 DDL。
+- 前端 getSupportMe 恢复服务器当前视图，load/退出不信任内存或浏览器 metadata；不再保存展示 DTO。退出重新获取当前 S ID 和 CSRF，清理旧版缓存。坏缓存、无缓存和 stale ID 都覆盖回归。新接口在 Markdown/OpenAPI 3.1/锁定工件/TS 类型/流程推演/AC/traceability F03 维护映射同步。
+- TDD：新增 MySQL 恢复用例先得到 404，API Client 新方法测试先失败，前端无缓存恢复等 4 条回归先失败；修复后新 MySQL 8 条集成通过。完整当前功能分支在独立 wa_support_restore_regression_test 库执行 494 passed（310.91s，2 个弃用警告），line=96.62%、branch=90.14%，覆盖率门禁通过。未清空人工验收库。
+- API Client 22 passed、Admin 144 passed；两包 typecheck/lint、Admin build、全后端 Ruff、mypy 48 文件通过。再次导出 OpenAPI+TS 类型哈希一致；git diff --check main 通过。既有 UnoCSS 随机端口和 >500kB 构建警告保留。
+- 独立 Chrome 真实表单创建 S，清空 localStorage/sessionStorage 后新开标签页，租户/动作/范围数据及退出 ID 由服务器恢复；强制刷新和退出成功，P/M/S=200/200/401，退出再刷新无旧数据。结果 /tmp/wa-api03-browser-result.json，empty_storage_new_tab=true；截图 /tmp/api03-support-session.png。API03 整体仍 adapter-ready，页面撤销、移动视口、独立审批人跨浏览器交接未推定通过。

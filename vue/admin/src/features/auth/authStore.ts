@@ -95,4 +95,3 @@ export function createAuthStore(client: AuthApi = api): AuthStore {
 }
 
 export const authStore = createAuthStore()
-

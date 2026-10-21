@@ -6,6 +6,8 @@
 
 ## 1. 推演方法与完成界限
 
+2026-10-19 MAN08 页面回归（F02.02/AC02.02 与 API03 退出边界）：S 退出保留 M，访问成员页先恢复 M Cookie 再 GET /members；M 缺 members.read 时响应 403，UI 显示状态/错误码/trace_id，不用演示数据掩盖拒绝。未登录时显示登录指引，演示仅明确选择后进入；邀请与修改按钮分别按 members.invite/members.update 控制，服务器鉴权规则保持不变。
+
 对每条需求检查：谁能操作 -> 从哪个读取接口取得 ID/版本/依据 -> 提交何种命令 -> 哪张表持久化 -> 哪个状态迁移 -> 重复/并发/越权/失败如何反馈 -> 对应 AC。
 
 “闭合”表示本稿定义了该场景需要的前后关系，不表示所有 OpenAPI schema/物理 DDL/官方协议已验证。表中“条件”表示现有信息不足以承诺具体功能，其安全拒绝和开工门槛已明确，必须在 DEC/DOC 下补充后再实施。所有实现都仍需用户批准。
@@ -42,6 +44,12 @@
 | F03.01 | M GET roles/permissions/menus -> PATCH roles If-Match -> GET me | role_permissions/member_roles 更新（或角色停用=收回有效授权）并增加 authz_version，导航与服务器动作交集一致 | UI 隐藏后直接请求也拒绝；并发旧版本 409；不授予自己没有管理权的权限 | AC03.01；闭合 |
 | F03.02 | 为组织授权资源，成员角色与套餐分别计算 | resource_grants+entitlements+membership 状态产生允许/拒绝 | 角色允许但套餐禁用拒绝；父代理无明确 message.read 不能看子代理正文；统计/导出同范围 | AC03.02；闭合 |
 | F03.03 | P 申请范围 -> M GET 待办/approve -> P 换 S -> S 只读 -> revoke | support_access_requests/grants/sessions；实际平台身份保留审计，S 绑定 tenant | 申请者自批拒绝；S 写消息拒绝；grant/P 会话任一撤销即失效；S 无用户密码/管理员身份 | AC03.03；闭合 |
+
+2026-10-19 F03.03 页面回归：直接访问支持页先恢复 P/M 各自 Cookie；没有 P 时提供本页平台登录，不将未知状态误标为 M。M 列表权限与审批权限分别判断，失败显示错误和 trace_id。批准后显示 grant ID，由 P 显式提交目标租户 ID+grant ID 换 S，缺值提示且不发请求。桌面 Chrome 正向流程证据见 delivery/API03-LOCAL-MANUAL-TEST.md；S 刷新恢复、页面撤销及跨浏览器交接仍不推断完成。
+
+S 页后续回归：直接打开/刷新必须先 GET support-auth/csrf 重验 S/grant/P 绑定，再读取获批动作对应资源。sessionStorage 仅存展示 DTO 和退出用 ID，不能提升认证状态；无元数据时仍检查 Cookie，缺退出 ID 明示恢复操作。401 清空元数据和旧资源；读接口单项 403 不误判会话失效；500 可重试且带 trace_id。Chrome 已补验同标签页 S 直接访问、强制刷新和退出，页面撤销、跨浏览器交接及移动视口仍待验收。
+
+上述缓存恢复方案已替换：GET /support-auth/me 根据当前 S Cookie 重验绑定并返回六字段白名单，刷新/新标签页从服务器取得租户、动作和退出 ID，不读取本地 metadata；退出先重取当前视图与 CSRF，再按 ID 删除自身。Chrome 已验证清空存储并新开标签页后读取、刷新、退出，P/M 保留；有效 Cookie 不再因浏览器元数据缺失而要求重新创建。
 | F04.01 | M GET dashboard 同 from/to/timezone -> 钻取对应资源 | 按统一授权和定义聚合；recent_conversations 与指标来自同范围 | A 看不到 B；数据源部分错误回 partial/errors，不将故障补成零；零分母 null | AC04.01；闭合 |
 | F04.02 | M GET products -> 选择支持业务入口 | capability 状态与有效连接决定可操作性；只作产品目录，不伪装其他渠道 | unverified/unsupported 入口不执行接入；过期权限下旧导航仍被服务器拒绝 | AC04.02；闭合，其他渠道 DEC12 |
 | F04.03 | 刷新/换时间/无结果/源失败 | 无结果、加载、部分失败与全失败分别显示 | 查询条件变化丢弃旧 cursor/旧响应；不存在固定假 KPI | AC04.03；闭合 |

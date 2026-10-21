@@ -14,6 +14,7 @@ import { contentAdminDemo } from '../../features/workspace/contentAdminDemo'
 import { runtimeAdminDemo } from '../../features/workspace/runtimeAdminDemo'
 import { shopDemo } from '../../features/workspace/shopDemo'
 import { authStore } from '../../features/auth/authStore'
+import { frontendIntegrationRegistry } from '../../features/workspace/apiIntegrationRegistry'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,6 +36,13 @@ watch(() => route.path, path => { if (!tabs.value.includes(path)) tabs.value.pus
 function title(path: string) { return pages.find(page => page.path === path)?.title ?? '工作台概览' }
 function close(path: string) { tabs.value = tabs.value.filter(item => item !== path); if (path === route.path) void router.push(tabs.value.at(-1) ?? '/') }
 const pageTitle = computed(() => title(route.path))
+const pageIntegration = computed(() => frontendIntegrationRegistry.find(item => item.pageIds.includes(route.path.slice(1))))
+const integrationNotice = computed(() => {
+  if (pageIntegration.value?.state === 'adapter-ready') return 'API 适配器已接入 · 当前流程验收中 · 请以接口响应为准'
+  if (pageIntegration.value?.state === 'connected') return '当前页面已接入后端 API · 操作结果以当前会话权限和接口响应为准'
+  if (pageIntegration.value?.state === 'demo-only') return '本页为本地演示 · 数据为虚构示例 · 业务后端尚未接入'
+  return '工作空间包含已接入 API、验收中和本地演示页面；请查看各页面接入状态'
+})
 function resetDemos() { demo.reset(); organizationDemo.reset(); pagePublishingDemo.reset(); analyticsDemo.reset(); visitorDemo.reset(); commerceDemo.reset(); operationsDemo.reset(); contentAdminDemo.reset(); runtimeAdminDemo.reset(); shopDemo.reset() }
 async function userCommand(command: string) {
   if (command === 'reset') {
@@ -64,7 +72,7 @@ function go(path: string) { void router.push(path) }
     <section class="page-main" :class="{ 'is-expanded': collapsed }">
       <header class="page-header"><div class="header-left"><el-button text :icon="collapsed ? Expand : Fold" aria-label="折叠侧栏" @click="collapsed = !collapsed" /><el-breadcrumb><el-breadcrumb-item>工作空间</el-breadcrumb-item><el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item></el-breadcrumb></div><div class="header-right"><el-input v-model="search" aria-label="搜索菜单" placeholder="搜索菜单" clearable /><el-select v-model="perspective.role" aria-label="演示角色"><el-option value="管理员" label="管理员视角" /><el-option value="代理" label="代理视角" /></el-select><el-switch v-model="dark" aria-label="深色主题" /><el-button text :icon="Bell" @click="go('/notification-logs')">通知</el-button><el-dropdown @command="userCommand"><el-button text>演示用户</el-button><template #dropdown><el-dropdown-menu><el-dropdown-item command="reset">重置本地示例</el-dropdown-item><el-dropdown-item command="exit">返回登录</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div></header>
       <nav class="route-tabs" aria-label="打开的页面"><span v-for="path in tabs" :key="path" :class="{active:route.path === path}"><router-link :to="path">{{ title(path) }}</router-link><button v-if="path !== '/'" :aria-label="`关闭${title(path)}`" @click="close(path)">×</button></span></nav>
-      <div class="workspace-banner">前端演示工作空间 · 数据为虚构示例 · 后端接口与调度待接入</div>
+      <div class="workspace-banner">{{ integrationNotice }}</div>
       <main class="page-content"><router-view /></main>
     </section>
   </div>

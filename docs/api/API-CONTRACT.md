@@ -23,6 +23,8 @@ S 的非业务写例外仅为创建受限 download/socket ticket、取得 CSRF t
 
 ### 成功与失败
 
+S 当前会话恢复（F03.03/AC03.03，2026-10-19 维护修复）：GET `/support-auth/me`，仅接受 S Cookie，返回 200 `SingleEnvelope<SupportSessionView>` 与 `Cache-Control: no-store`；DTO 严格为 support_session_id、grant_id、tenant_code、allowed_actions、resource_scope、expires_at。每次重验 S/grant/原 P 会话；失效、M/P Cookie 或无 Cookie 返回 401 AUTH_REQUIRED。不接收用户指定的会话 ID，不返回 tenant_id、token、token_hash 或平台会话 ID。客户端刷新/新标签页以此恢复视图及退出 ID，不依赖 sessionStorage。
+
 单资源：`{"data": <DTO>, "trace_id": "uuid"}`。列表：`{"data": [<DTO>], "page": {"limit": 20, "next_cursor": null}, "trace_id": "uuid"}`。202 作业返回 Job，其中 id 始终是 job_id，resource/result_resource 明确给出领域类型、ID 与读取 URL；tenant 作业 status_url 为 `/api/v1/jobs/{id}`，P 全局作业为 `/api/v1/platform-jobs/{id}`。消息 202 返回 Message，MFA/隐私受理等明确例外返回各自 DTO，不伪装成 Job。
 
 创建 201+Location；异步 202；查询/更新 200；成功无响应体 204。错误统一：

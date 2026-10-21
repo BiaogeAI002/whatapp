@@ -4000,6 +4000,69 @@
         ],
         "operationId": "Postplatform_auth_mfa_enrollments_id_confirm"
       }
+    },
+    "/support-auth/me": {
+      "get": {
+        "summary": "恢复当前 S 支持会话",
+        "description": "仅 S Cookie。每次重验 S/grant/原 P 会话；返回六字段 SupportSessionView，不返回凭据、tenant_id 或平台会话 ID。新标签页和无浏览器缓存仍能恢复并退出自身。",
+        "security": [
+          {
+            "S": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "200": {
+            "description": "当前 S 会话白名单；Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SupportSessionView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getsupport_auth_me"
+      }
     }
   },
   "components": {

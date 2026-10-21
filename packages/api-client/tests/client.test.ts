@@ -386,6 +386,17 @@ describe('ApiClient', () => {
 })
 
 describe('API03 grant and support transport', () => {
+  it('restores the current S view through its dedicated authenticated endpoint', async () => {
+    const calls: unknown[] = []
+    const view = { support_session_id: 's1', grant_id: 'g1', tenant_code: 'acme', allowed_actions: ['members.read'], resource_scope: {}, expires_at: 'later' }
+    const client = new ApiClient({ fetchImpl: (async (input: unknown, init?: RequestInit) => {
+      calls.push(input)
+      expect(init?.credentials).toBe('include')
+      return jsonResponse(200, { data: view, trace_id: 'me' })
+    }) as typeof fetch })
+    expect((await client.getSupportMe()).data).toEqual(view)
+    expect(calls).toEqual(['/api/v1/support-auth/me'])
+  })
   it('uses separate resource grant and support-session routes with separate CSRF scope', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

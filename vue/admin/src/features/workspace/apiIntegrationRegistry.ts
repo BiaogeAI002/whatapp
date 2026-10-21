@@ -52,7 +52,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     state: 'adapter-ready',
     pageIds: ['support-access', 'support-session'],
     demoStore: 'organizationDemo.ts',
-    apiMethods: [],
+    apiMethods: ['getSupportMe', 'createSupportAccessRequest', 'approveSupportAccessRequest', 'createSupportSession', 'getSupportCsrf', 'listSupportMembers', 'listSupportOrganizations', 'logoutSupportSession'],
     reason: '支持请求/审批、独立 S 会话和 S 只读适配器已准备；完整页面验收仍需完成。',
   },
   { feature: 'F04', apiGroup: 'API04', state: 'demo-only', pageIds: ['products'], apiMethods: [], reason: '功能目录 API 未完成。' },

@@ -46,4 +46,3 @@ describe('API03 authorization and support adapters', () => {
     expect(adapter.state).toBe('support-active')
   })
 })
-
