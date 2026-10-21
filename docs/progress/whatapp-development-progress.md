@@ -256,3 +256,21 @@ flowchart LR
 1. F01–F03 正式冻结。
 2. 推进 API04（功能目录/业务概览）：先由后端冻结 JSON/OpenAPI 契约并实现接口，再开始前端接入。
 3. 在 API04 之前不继续扩展新的前端 Demo 页面，也不实现真实支付、履约、消息发送或企业 WhatsApp 连接。
+
+## 2026-10-20 API04 最小切片落地
+
+### 已接入
+
+- **API04 契约**：新增 `GET /api/v1/dashboard` 与 `GET /api/v1/products`（M 会话 + `tenant.read` 门）。`/dashboard` 在 T10 指标数据源就绪前固定返回 `status=partial`、`metrics=null` 与三类 `SOURCE_NOT_READY` 明细，禁止零填补；`/products` 为固定容量目录，初版 4 个条目全部 `unverified` + `CAPABILITY_UNVERIFIED`（DEC04/DEC12 未核实，不假装支持）。
+- **后端**：`Service/app/modules/workspace/`（DTO、目录表、路由）已落地并挂载；OpenAPI 锁工件双跑幂等，`docs/api/OPENAPI-31.json` 补录 2 条路径与 6 个 schema。
+- **前端**：`/products` 页由本地演示切换为真实 API04 消费（`ProductsView.vue`），工作台首页显示 partial 数据源状态条（`DashboardView.vue`）；`apiIntegrationRegistry` 中 F04 转正为 `connected`。
+
+### 边界
+
+- F04.01 的真实 KPI/最近会话/排行数据源仍属 T10，依赖 T05/T07/T09 与 DEC05，未解除。
+- 目录条目集（4 条）与 `reason_code` 枚举为已批准契约草案的初版实现，后续随对应 API 组接入逐项转正。
+
+### 验证
+
+- Service 集成测试：`tests/integration/workspace/test_workspace_api.py` 4/4 通过（401 门、403 门、partial 白名单、目录白名单）；契约锁测试 4/4 通过，导出双跑幂等。
+- Admin 全量 152/152；API Client 全量 24/24；typecheck 通过。

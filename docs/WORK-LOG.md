@@ -417,3 +417,11 @@
 - TDD：新增 MySQL 恢复用例先得到 404，API Client 新方法测试先失败，前端无缓存恢复等 4 条回归先失败；修复后新 MySQL 8 条集成通过。完整当前功能分支在独立 wa_support_restore_regression_test 库执行 494 passed（310.91s，2 个弃用警告），line=96.62%、branch=90.14%，覆盖率门禁通过。未清空人工验收库。
 - API Client 22 passed、Admin 144 passed；两包 typecheck/lint、Admin build、全后端 Ruff、mypy 48 文件通过。再次导出 OpenAPI+TS 类型哈希一致；git diff --check main 通过。既有 UnoCSS 随机端口和 >500kB 构建警告保留。
 - 独立 Chrome 真实表单创建 S，清空 localStorage/sessionStorage 后新开标签页，租户/动作/范围数据及退出 ID 由服务器恢复；强制刷新和退出成功，P/M/S=200/200/401，退出再刷新无旧数据。结果 /tmp/wa-api03-browser-result.json，empty_storage_new_tab=true；截图 /tmp/api03-support-session.png。API03 整体仍 adapter-ready，页面撤销、移动视口、独立审批人跨浏览器交接未推定通过。
+# 2026-10-20 API04 dashboard/catalog minimal slice
+
+按已批准计划 `docs/superpowers/plans/2026-10-20-api04-dashboard-catalog.md`（分支 `feat/api04-dashboard-catalog`）落地 API04 最小切片：
+
+- 后端：`Service/app/modules/workspace/` 新增 Dashboard/ProductCatalog DTO、静态目录表与两条 GET 路由（M 会话 + `tenant.read`），挂载于 `app/main.py`；TDD 红灯（4 用例 404）→ 绿灯 4/4 通过（隔离 MySQL）。
+- 契约：`docs/api/OPENAPI-31.json` 增 2 路径/6 schema，`API-CONTRACT.md` §API04 改写 envelope 与 partial 语义；`scripts/export_openapi.py` 双跑幂等，`tests/integration/contracts/test_openapi_lock.py` 4/4 通过；`pnpm --filter @wa/api-client run generate` 重生成 TS 类型。
+- 客户端/前端：`@wa/api-client` 新增 `getDashboard`/`listProducts`（24/24 测试通过）；`/products` 页与工作台首页接入真实 API04，Admin 152/152 通过；注册表 F04 转正 `connected`，横幅守卫测试同步扩展。
+- 边界：dashboard 指标数据源显式 `partial`，KPI 复算/去重留 T10；目录能力全部 `unverified`，不违反 AC04.02/AC04.03。

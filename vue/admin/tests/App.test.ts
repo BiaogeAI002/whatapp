@@ -24,6 +24,8 @@ describe('App shell', () => {
     const wrapper = mount(LayoutView, { global: { plugins: [router, ElementPlus] } })
     expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
     expect(wrapper.find('.workspace-banner').text()).not.toContain('后端接口与调度待接入')
+    await router.push('/products')
+    expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
     await router.push('/contacts')
     expect(wrapper.find('.workspace-banner').text()).toContain('本页为本地演示')
     wrapper.unmount()
