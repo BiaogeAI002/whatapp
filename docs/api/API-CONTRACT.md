@@ -155,7 +155,7 @@ S 只读注册表白名单：GET `/support/members` -> 200 SupportMemberView 列
 
 ### API04 工作台与目录（F04）
 
-GET `/dashboard` M，query from/to/timezone -> 200 {metrics:Metrics,recent_conversations:Conversation[],rankings[]}；GET `/products` M -> {code,name,availability:supported/unsupported/unverified,reason_code?}[]。无后台供应商连接的目录不显示“已启用”。失败数据源返回显式 partial/errors，不用零填补。
+GET `/dashboard` M（tenant.read），v1 不声明 from/to/timezone（随 T10 指标数据源一并冻结）-> 200 SingleEnvelope{data:DashboardView}。DashboardView={status:"ok"|"partial",metrics:DashboardMetrics|null,recent_conversations[],rankings[],errors[{source:"metrics"|"recent_conversations"|"rankings",code:"SOURCE_NOT_READY"|"SOURCE_FAILED"}]}；数据源未接入固定 status=partial 且禁止零填补。GET `/products` M（tenant.read）-> 200 SingleEnvelope{data:ProductCatalogItem[]}（固定容量目录不分页），item={code,name,availability:supported/unsupported/unverified,reason_code?}；无后台供应商连接的目录不显示“已启用”，未验证能力一律 unverified。失败数据源返回显式 partial/errors，不用零填补。
 
 ### API05 企业连接（F05）
 

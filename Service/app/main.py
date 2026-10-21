@@ -17,6 +17,7 @@ from app.modules.identity.platform_tenants_api import (
 )
 from app.modules.identity.platform_tenants_api import router as platform_tenants_router
 from app.modules.identity.support_api import router as support_router
+from app.modules.workspace.api import router as workspace_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -52,4 +53,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(identity_m_domains_router, prefix="/api/v1")
     # S 面支持会话（API03）：独立 Cookie 守卫、非业务写例外与白名单读路由同前缀
     app.include_router(support_router, prefix="/api/v1")
+    # M 面工作台/目录（API04）：与 /auth 同一 M Cookie 守卫，独立路径组
+    app.include_router(workspace_router, prefix="/api/v1")
     return app

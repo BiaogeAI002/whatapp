@@ -225,6 +225,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard */
+        get: operations["get_dashboard_api_v1_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/domains": {
         parameters: {
             query?: never;
@@ -543,6 +560,23 @@ export interface paths {
         put?: never;
         /** Mfa Verify */
         post: operations["mfa_verify_api_v1_platform_auth_mfa_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Products */
+        get: operations["list_products_api_v1_products_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1108,6 +1142,61 @@ export interface components {
             token: string;
         };
         /**
+         * DashboardConversationRef
+         * @description 最近会话最小引用；T10 接入时按 API06 Conversation 视图扩展白名单字段。
+         */
+        DashboardConversationRef: {
+            /** Conversation Id */
+            conversation_id: string;
+            /** Last Message At */
+            last_message_at?: string | null;
+        };
+        /**
+         * DashboardMetrics
+         * @description T10 前的空载荷：指标字段结构随 KPI 定义一并冻结，当前禁止预填占位数值。
+         */
+        DashboardMetrics: Record<string, never>;
+        /** DashboardRanking */
+        DashboardRanking: {
+            /** Dimension */
+            dimension: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: number;
+        };
+        /**
+         * DashboardSourceError
+         * @description 单一数据源未就绪/失败记录；source 与 code 均为封闭枚举，新增数据源需同步契约。
+         */
+        DashboardSourceError: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "SOURCE_NOT_READY" | "SOURCE_FAILED";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "metrics" | "recent_conversations" | "rankings";
+        };
+        /** DashboardView */
+        DashboardView: {
+            /** Errors */
+            errors: components["schemas"]["DashboardSourceError"][];
+            metrics: components["schemas"]["DashboardMetrics"] | null;
+            /** Rankings */
+            rankings: components["schemas"]["DashboardRanking"][];
+            /** Recent Conversations */
+            recent_conversations: components["schemas"]["DashboardConversationRef"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "partial";
+        };
+        /**
          * DomainCreateView
          * @description 域名创建响应（OPENAPI-31 DomainCreateView）：附 DNS TXT 目标值（明文只此一次）；
          *     所有权验证通过前 enabled=false、verified_at=null——本轮不发起任何网络探测。
@@ -1629,6 +1718,20 @@ export interface components {
             /** Platform Member Id */
             platform_member_id: string;
         };
+        /** ProductCatalogItem */
+        ProductCatalogItem: {
+            /**
+             * Availability
+             * @enum {string}
+             */
+            availability: "supported" | "unsupported" | "unverified";
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Reason Code */
+            reason_code?: ("CAPABILITY_UNVERIFIED" | "CHANNEL_UNSUPPORTED" | "NOT_CONNECTED") | null;
+        };
         /**
          * ResourceGrantView
          * @description 脱敏授权视图（OPENAPI-31）：服务端强制同租户校验，不含 tenant_id。
@@ -1712,6 +1815,12 @@ export interface components {
         /** SingleEnvelope[CsrfView] */
         SingleEnvelope_CsrfView_: {
             data: components["schemas"]["CsrfView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[DashboardView] */
+        SingleEnvelope_DashboardView_: {
+            data: components["schemas"]["DashboardView"];
             /** Trace Id */
             trace_id: string;
         };
@@ -1802,6 +1911,13 @@ export interface components {
         /** SingleEnvelope[TenantView] */
         SingleEnvelope_TenantView_: {
             data: components["schemas"]["TenantView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[list[ProductCatalogItem]] */
+        SingleEnvelope_list_ProductCatalogItem__: {
+            /** Data */
+            data: components["schemas"]["ProductCatalogItem"][];
             /** Trace Id */
             trace_id: string;
         };
@@ -3267,6 +3383,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SingleEnvelope_SessionView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_dashboard_api_v1_dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_DashboardView_"];
                 };
             };
             /** @description Bad Request */
@@ -5413,6 +5632,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SingleEnvelope_PlatformSessionView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_products_api_v1_products_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_list_ProductCatalogItem__"];
                 };
             };
             /** @description Bad Request */

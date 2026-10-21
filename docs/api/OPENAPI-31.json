@@ -4063,6 +4063,107 @@
         },
         "operationId": "Getsupport_auth_me"
       }
+    },
+    "/dashboard": {
+      "get": {
+        "summary": "工作台聚合",
+        "description": "身份：M（tenant.read）。T10 指标数据源接入前固定 status=partial 并返回 SOURCE_NOT_READY 明细；禁止零填补或占位 KPI。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          },
+          "200": {
+            "description": "工作台聚合视图",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DashboardView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getdashboard"
+      }
+    },
+    "/products": {
+      "get": {
+        "summary": "产品目录",
+        "description": "身份：M（tenant.read）。固定容量目录不分页；可用性只反映后端实际接入状态，未验证能力一律 unverified。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          },
+          "200": {
+            "description": "产品目录列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProductCatalogItem"
+                      }
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "Getproducts"
+      }
     }
   },
   "components": {
@@ -5829,6 +5930,167 @@
             "enum": [
               "mfa",
               "enrollment"
+            ]
+          }
+        }
+      },
+      "DashboardSourceError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "code"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "metrics",
+              "recent_conversations",
+              "rankings"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "SOURCE_NOT_READY",
+              "SOURCE_FAILED"
+            ]
+          }
+        }
+      },
+      "DashboardMetrics": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "T10 指标数据源接入前为 null；字段结构随 KPI 定义一并冻结，不预填占位数值。",
+        "properties": {}
+      },
+      "DashboardConversationRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "conversation_id"
+        ],
+        "properties": {
+          "conversation_id": {
+            "type": "string"
+          },
+          "last_message_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DashboardRanking": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dimension",
+          "label",
+          "value"
+        ],
+        "properties": {
+          "dimension": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer"
+          }
+        }
+      },
+      "DashboardView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "metrics",
+          "recent_conversations",
+          "rankings",
+          "errors"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "partial"
+            ]
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recent_conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardConversationRef"
+            }
+          },
+          "rankings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardRanking"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardSourceError"
+            }
+          }
+        }
+      },
+      "ProductCatalogItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "name",
+          "availability",
+          "reason_code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CAPABILITY_UNVERIFIED",
+                  "CHANNEL_UNSUPPORTED",
+                  "NOT_CONNECTED"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }

@@ -455,6 +455,140 @@
         "title": "CsrfView",
         "type": "object"
       },
+      "DashboardConversationRef": {
+        "description": "最近会话最小引用；T10 接入时按 API06 Conversation 视图扩展白名单字段。",
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message At"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "title": "DashboardConversationRef",
+        "type": "object"
+      },
+      "DashboardMetrics": {
+        "description": "T10 前的空载荷：指标字段结构随 KPI 定义一并冻结，当前禁止预填占位数值。",
+        "properties": {},
+        "title": "DashboardMetrics",
+        "type": "object"
+      },
+      "DashboardRanking": {
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dimension",
+          "label",
+          "value"
+        ],
+        "title": "DashboardRanking",
+        "type": "object"
+      },
+      "DashboardSourceError": {
+        "description": "单一数据源未就绪/失败记录；source 与 code 均为封闭枚举，新增数据源需同步契约。",
+        "properties": {
+          "code": {
+            "enum": [
+              "SOURCE_NOT_READY",
+              "SOURCE_FAILED"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "metrics",
+              "recent_conversations",
+              "rankings"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "code"
+        ],
+        "title": "DashboardSourceError",
+        "type": "object"
+      },
+      "DashboardView": {
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardSourceError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rankings": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardRanking"
+            },
+            "title": "Rankings",
+            "type": "array"
+          },
+          "recent_conversations": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardConversationRef"
+            },
+            "title": "Recent Conversations",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "partial"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "metrics",
+          "recent_conversations",
+          "rankings",
+          "errors"
+        ],
+        "title": "DashboardView",
+        "type": "object"
+      },
       "DomainCreateView": {
         "description": "域名创建响应（OPENAPI-31 DomainCreateView）：附 DNS TXT 目标值（明文只此一次）；\n所有权验证通过前 enabled=false、verified_at=null——本轮不发起任何网络探测。",
         "properties": {
@@ -1787,6 +1921,53 @@
         "title": "PlatformSessionView",
         "type": "object"
       },
+      "ProductCatalogItem": {
+        "properties": {
+          "availability": {
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CAPABILITY_UNVERIFIED",
+                  "CHANNEL_UNSUPPORTED",
+                  "NOT_CONNECTED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "availability"
+        ],
+        "title": "ProductCatalogItem",
+        "type": "object"
+      },
       "ResourceGrantView": {
         "description": "脱敏授权视图（OPENAPI-31）：服务端强制同租户校验，不含 tenant_id。",
         "properties": {
@@ -2001,6 +2182,23 @@
           "trace_id"
         ],
         "title": "SingleEnvelope[CsrfView]",
+        "type": "object"
+      },
+      "SingleEnvelope_DashboardView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DashboardView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[DashboardView]",
         "type": "object"
       },
       "SingleEnvelope_DomainCreateView_": {
@@ -2256,6 +2454,27 @@
           "trace_id"
         ],
         "title": "SingleEnvelope[TenantView]",
+        "type": "object"
+      },
+      "SingleEnvelope_list_ProductCatalogItem__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ProductCatalogItem"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[list[ProductCatalogItem]]",
         "type": "object"
       },
       "SupportAccessGrantView": {
@@ -4302,6 +4521,125 @@
         "summary": "Switch Tenant",
         "tags": [
           "identity"
+        ]
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "get_dashboard_api_v1_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_DashboardView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Get Dashboard",
+        "tags": [
+          "workspace"
         ]
       }
     },
@@ -7091,6 +7429,125 @@
         "summary": "Mfa Verify",
         "tags": [
           "identity-platform"
+        ]
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "operationId": "list_products_api_v1_products_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_list_ProductCatalogItem__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "List Products",
+        "tags": [
+          "workspace"
         ]
       }
     },
