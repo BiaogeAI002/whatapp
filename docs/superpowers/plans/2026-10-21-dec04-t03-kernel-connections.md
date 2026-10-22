@@ -151,7 +151,7 @@ GET /connections/{id}/capabilities；GET /connections/{id}/events
 POST /webhooks/provider/{connection_id}（X-WA-Webhook-Token；正文 apikey 立即删除）
 ```
 
-- [ ] Step 1: 按实测回填契约与 schema（错误码、状态枚举、幂等键、ETag）。
+- [x] Step 1: 按实测回填契约与 schema（错误码、状态枚举、幂等键、ETag）。
 - [ ] Step 2: 文档评审后提交：`docs(api05): freeze kernel connection contract`。
 
 **Gate B 通过标准：** 契约文档完整且与 Gate A 证据一一对应；用户确认后才开工代码。
