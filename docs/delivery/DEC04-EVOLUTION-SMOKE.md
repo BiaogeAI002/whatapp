@@ -88,5 +88,7 @@ MESSAGES_UPSERT, SEND_MESSAGE, LOGOUT_INSTANCE, STATUS_INSTANCE
 ## 当前门槛
 
 - Task A1：通过。
-- Task A2：实例已创建、二维码已生成、webhook 已收到事件；等待用户用自有 WhatsApp 账号扫码。
-- 扫码后继续：状态 `open` 的真实响应、收发消息、webhook 消息事件、登出撤销、迟到事件。
+- Task A2：扫码已通过。2026-10-21 实测 `GET /instance/connectionState/wa-t03-smoke` 返回 `state=open`；webhook 收到 `connection.update`，其中 `state=open`、`statusReason=200`，并携带脱敏后的已绑定号码引用。
+- 待继续：发送测试消息、接收 webhook 消息事件、登出撤销、迟到事件。
+
+已绑定号码在证据中只保留掩码，完整号码和个人头像 URL 不写入文档。
