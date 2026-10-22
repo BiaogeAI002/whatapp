@@ -425,3 +425,4 @@
 - 契约：`docs/api/OPENAPI-31.json` 增 2 路径/6 schema，`API-CONTRACT.md` §API04 改写 envelope 与 partial 语义；`scripts/export_openapi.py` 双跑幂等，`tests/integration/contracts/test_openapi_lock.py` 4/4 通过；`pnpm --filter @wa/api-client run generate` 重生成 TS 类型。
 - 客户端/前端：`@wa/api-client` 新增 `getDashboard`/`listProducts`（24/24 测试通过）；`/products` 页与工作台首页接入真实 API04，Admin 152/152 通过；注册表 F04 转正 `connected`，横幅守卫测试同步扩展。
 - 边界：dashboard 指标数据源显式 `partial`，KPI 复算/去重留 T10；目录能力全部 `unverified`，不违反 AC04.02/AC04.03。
+- 浏览器人工验收（2026-10-21，用户执行）：MAN01–MAN05 全部通过，证据与 trace_id 记录于 `docs/delivery/API04-LOCAL-MANUAL-TEST.md`；验收库以 API04 专用种子账号重建（密码不入库）。
