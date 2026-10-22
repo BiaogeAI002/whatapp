@@ -298,4 +298,11 @@ flowchart LR
 
 - 记录并关闭 6 个阻断项：二维码响应字段、部署级 provider 凭据、webhook 配置方法、耐久 Inbox、权限/菜单 seed、OAuth state/nonce 遗留。
 - 补齐 202 Job worker、列表游标分页、webhook `X-WA-Webhook-Token` 与 apikey 脱敏、同一 connection 唯一 onboarding intent。
-- 证据见 `docs/delivery/DEC04-READINESS-REVIEW.md`；API05 尚未进入实现，Phase B 冻结稿待用户确认。
+- 证据见 `docs/delivery/DEC04-READINESS-REVIEW.md`；API05 机器契约草案已写入 `OPENAPI-31.json`，随后按用户指示开始第 1 批数据地基。
+
+### T03 第 1 批：连接域数据地基
+
+- rev8 `a1f3c9d7e2b4` 已落地六张表：provider_configs、business_connections、onboarding_intents、connection_assignments、connection_events、connection_event_inbox。
+- 同一连接一个待授权意图，二维码只保留代数/时间，不存明文；活跃 provider+号码由生成列唯一索引约束。
+- 新增 `connections.read/create/update/revoke` 权限码与 `menu.connections`、`menu.provider-configs`。
+- 验证：rev8 结构测试 2/2、身份角色与 API04 回归 38/38、Alembic downgrade→upgrade、`alembic check`、Ruff、mypy 均通过。

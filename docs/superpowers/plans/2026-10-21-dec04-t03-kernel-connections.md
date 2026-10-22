@@ -160,8 +160,10 @@ POST /webhooks/provider/{connection_id}（X-WA-Webhook-Token；正文 apikey 立
 
 ## Phase C: 数据模型与迁移（rev8）
 
+**Status:** complete（`a1f3c9d7e2b4`；六张表、四个权限码、两个菜单；迁移往返与 ORM metadata 对齐已验证）。
+
 **Files:**
-- Create: `Service/migrations/versions/<rev8>_t03_connections.py`（down_revision = `1d2c12068b6a`）
+- Create: `Service/migrations/versions/<rev8>_t03_connections.py`（down_revision = `20261012audit`）
 - Modify: `Service/app/modules/identity/models.py` 或新建 `Service/app/modules/connections/models.py`（按模块边界新建）
 - Test: `Service/tests/integration/connections/test_models.py`
 - Modify: `Service/tests/conftest.py`（表清单与清理顺序）

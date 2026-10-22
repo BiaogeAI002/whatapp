@@ -437,3 +437,10 @@
 - `FEATURE-INVENTORY.md`/`traceability.json`/`TASKS.md`：F05 disposition -> `kernel_first_provider_adapter_onboarding`；T03 依赖改为 DEC04（已批）。
 - `whatapp-development-progress.md`：新增 DEC04 批准与 T03 前置修订小节。
 - API05 冻结前审查发现并关闭 6 个阻断项，记录于 `docs/delivery/DEC04-READINESS-REVIEW.md`：onboarding 改返回 `qr_code`、provider 凭据改为部署环境、adapter 增加 webhook 配置、补 `connection_event_inbox`、补 T03 权限/菜单 seed、删除 OAuth state/nonce 残留；同步补 202 Job worker、分页、webhook token 与 apikey 脱敏要求。
+
+## 2026-10-21 T03 rev8 连接域地基
+
+- 新增 `Service/app/modules/connections/models.py` 与 rev8 `a1f3c9d7e2b4`，创建 provider_configs、business_connections、onboarding_intents、connection_assignments、connection_events、connection_event_inbox 六张表。
+- 活跃 provider+external_number_id 使用生成列唯一索引；onboarding 每 tenant+connection 唯一并记录 `qr_generation`/`last_qr_at`。
+- rev8 同步 seed `connections.read/create/update/revoke` 权限和 `menu.connections`、`menu.provider-configs`。
+- 测试：rev8 结构 2/2、身份角色与 API04 回归 38/38；Alembic downgrade→upgrade、`alembic check`、Ruff、mypy 通过。
