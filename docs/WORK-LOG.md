@@ -444,3 +444,11 @@
 - 活跃 provider+external_number_id 使用生成列唯一索引；onboarding 每 tenant+connection 唯一并记录 `qr_generation`/`last_qr_at`。
 - rev8 同步 seed `connections.read/create/update/revoke` 权限和 `menu.connections`、`menu.provider-configs`。
 - 测试：rev8 结构 2/2、身份角色与 API04 回归 38/38；Alembic downgrade→upgrade、`alembic check`、Ruff、mypy 通过。
+
+## 2026-10-21 T03 API05 M-only 路由骨架
+
+- FastAPI 注册 12 条 API05 路径并统一挂入 `/api/v1`；M 写路由执行 Origin/CSRF，PATCH 同时要求 If-Match。
+- 路由复用现有 M 会话和 `connections.*` 权限门：401/403 后，未实现业务统一返回 501 `FEATURE_NOT_READY`，不伪造成功。
+- T03 暂不开放 K 身份；API key 创建、scope 和 resource_scope 校验归 T05/F08。
+- 导出运行时 OpenAPI 锁并重生成 TS；客户端新增 provider-config、connection、onboarding、assignment、check/revoke/archive、capabilities/events 方法。
+- 测试：Service 全量 504 passed（line 96%/branch 91%）、API05 骨架 4/4、契约锁 4/4、API Client 25/25；Ruff、mypy、admin typecheck、锁工件双跑幂等通过。

@@ -1,0 +1,111 @@
+"""API05 request/response DTOs frozen before implementation."""
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
+
+
+class StrictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConnectionStatus(StrEnum):
+    pending_authorization = "pending_authorization"
+    verifying = "verifying"
+    active = "active"
+    degraded = "degraded"
+    disabled = "disabled"
+    revoked = "revoked"
+    error = "error"
+    archived = "archived"
+
+
+class CapabilityStatus(StrEnum):
+    supported = "supported"
+    unsupported = "unsupported"
+    unverified = "unverified"
+
+
+class ProviderConfigView(BaseModel):
+    id: UUID
+    name: str = Field(min_length=1, max_length=80)
+    provider: Literal["evolution"]
+    enabled: bool
+    secret_configured: bool
+    capabilities: dict[str, CapabilityStatus]
+
+
+class CreateProviderConfigRequest(StrictRequest):
+    name: str = Field(min_length=1, max_length=80)
+    provider: Literal["evolution"]
+
+
+class ConnectionView(BaseModel):
+    id: UUID
+    name: str = Field(min_length=1, max_length=80)
+    provider: Literal["evolution"]
+    provider_config_id: UUID
+    organization_ids: list[UUID]
+    phone_e164: str | None
+    status: ConnectionStatus
+    note: str | None = Field(default=None, max_length=500)
+    authorized_at: datetime | None
+    last_checked_at: datetime | None
+    last_error_code: str | None
+    version: int = Field(ge=1)
+
+
+class CreateConnectionRequest(StrictRequest):
+    name: str = Field(min_length=1, max_length=80)
+    provider_config_id: UUID
+
+
+class PatchConnectionRequest(StrictRequest):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    note: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def require_a_change(self) -> "PatchConnectionRequest":
+        if not self.model_fields_set:
+            raise ValueError("at least one field is required")
+        return self
+
+
+class OnboardingIntentView(BaseModel):
+    intent_id: UUID
+    connection_id: UUID
+    status: Literal["pending_authorization", "verifying", "active", "error"]
+    qr_code: str | None
+    expires_at: datetime
+
+
+class CreateConnectionAssignmentRequest(StrictRequest):
+    organization_id: UUID
+    actions: list[str] = Field(min_length=1)
+
+
+class ConnectionAssignmentView(BaseModel):
+    id: UUID
+    connection_id: UUID
+    organization_id: UUID
+    actions: list[str]
+    version: int = Field(ge=1)
+
+
+class ConnectionEventView(BaseModel):
+    id: UUID
+    occurred_at: datetime
+    from_state: ConnectionStatus | None
+    to_state: ConnectionStatus
+    reason_code: str = Field(min_length=1, max_length=80)
+
+
+class ConnectionCapabilities(RootModel[dict[str, CapabilityStatus]]):
+    pass
+
+
+class WebhookAck(BaseModel):
+    ok: Literal[True] = True

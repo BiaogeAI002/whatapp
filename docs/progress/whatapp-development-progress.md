@@ -306,3 +306,11 @@ flowchart LR
 - 同一连接一个待授权意图，二维码只保留代数/时间，不存明文；活跃 provider+号码由生成列唯一索引约束。
 - 新增 `connections.read/create/update/revoke` 权限码与 `menu.connections`、`menu.provider-configs`。
 - 验证：rev8 结构测试 2/2、身份角色与 API04 回归 38/38、Alembic downgrade→upgrade、`alembic check`、Ruff、mypy 均通过。
+
+### T03 第 2 批：API05 路由骨架与客户端
+
+- 12 条 API05 路径已注册到 FastAPI：provider-configs、connections、onboarding、assignments、check、revoke、archive、capabilities、events、provider webhook。
+- M 路由复用现有 `_actor` 和 `_require_permission`；无会话 401、无权限 403，通过权限门后因业务尚未实现返回 501 `FEATURE_NOT_READY`。
+- T03 收紧为 M-only；K API key 认证延期到 T05/F08，不再在 T03 OpenAPI 中宣称可用。
+- OpenAPI 锁双跑幂等；@wa/api-client 新增 API05 类型与 13 个业务方法。
+- 验证：Service 全量 504 passed、覆盖率 96%；API05 骨架 4/4、契约锁 4/4、API Client 25/25；Ruff、mypy、admin typecheck、锁工件双跑幂等通过。

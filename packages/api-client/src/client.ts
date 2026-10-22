@@ -43,6 +43,17 @@ export type DashboardSourceError = components['schemas']['DashboardSourceError']
 export type DashboardConversationRef = components['schemas']['DashboardConversationRef']
 export type DashboardRanking = components['schemas']['DashboardRanking']
 export type ProductCatalogItem = components['schemas']['ProductCatalogItem']
+export type ProviderConfigView = components['schemas']['ProviderConfigView']
+export type CreateProviderConfigRequest = components['schemas']['CreateProviderConfigRequest']
+export type ConnectionView = components['schemas']['ConnectionView']
+export type ConnectionStatus = components['schemas']['ConnectionStatus']
+export type CreateConnectionRequest = components['schemas']['CreateConnectionRequest']
+export type PatchConnectionRequest = components['schemas']['PatchConnectionRequest']
+export type OnboardingIntentView = components['schemas']['OnboardingIntentView']
+export type CreateConnectionAssignmentRequest = components['schemas']['CreateConnectionAssignmentRequest']
+export type ConnectionAssignmentView = components['schemas']['ConnectionAssignmentView']
+export type ConnectionEventView = components['schemas']['ConnectionEventView']
+export type ConnectionCapabilities = components['schemas']['ConnectionCapabilities']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -55,6 +66,9 @@ export type DomainListEnvelope = components['schemas']['ListEnvelope_DomainView_
 export type SupportAccessRequestListEnvelope = components['schemas']['ListEnvelope_SupportAccessRequestView_']
 export type SupportMemberListEnvelope = components['schemas']['ListEnvelope_SupportMemberView_']
 export type SupportOrganizationListEnvelope = components['schemas']['ListEnvelope_SupportOrganizationView_']
+export type ProviderConfigListEnvelope = components['schemas']['ListEnvelope_ProviderConfigView_']
+export type ConnectionListEnvelope = components['schemas']['ListEnvelope_ConnectionView_']
+export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_ConnectionEventView_']
 
 export interface Envelope<T> {
   data: T
@@ -255,6 +269,101 @@ export class ApiClient {
 
   listProducts(): Promise<Envelope<ProductCatalogItem[]>> {
     return this.request<Envelope<ProductCatalogItem[]>>('/api/v1/products')
+  }
+
+  listProviderConfigs(input: { limit?: number; cursor?: string } = {}): Promise<ProviderConfigListEnvelope> {
+    return this.request<ProviderConfigListEnvelope>(`/api/v1/provider-configs${queryString(input)}`)
+  }
+
+  createProviderConfig(body: CreateProviderConfigRequest, idempotencyKey: string): Promise<Envelope<ProviderConfigView>> {
+    return this.request<Envelope<ProviderConfigView>>('/api/v1/provider-configs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  deleteProviderConfig(id: string, idempotencyKey: string): Promise<void> {
+    return this.request<void>(`/api/v1/provider-configs/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }, { csrf: true, idempotencyKey })
+  }
+
+  listConnections(input: {
+    q?: string
+    status?: ConnectionStatus
+    organization_id?: string
+    limit?: number
+    cursor?: string
+  } = {}): Promise<ConnectionListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.q) params.set('q', input.q)
+    if (input.status) params.set('status', input.status)
+    if (input.organization_id) params.set('organization_id', input.organization_id)
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<ConnectionListEnvelope>(`/api/v1/connections${query ? `?${query}` : ''}`)
+  }
+
+  createConnection(body: CreateConnectionRequest, idempotencyKey: string): Promise<Envelope<ConnectionView>> {
+    return this.request<Envelope<ConnectionView>>('/api/v1/connections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  getConnection(id: string): Promise<Envelope<ConnectionView>> {
+    return this.request<Envelope<ConnectionView>>(`/api/v1/connections/${encodeURIComponent(id)}`)
+  }
+
+  updateConnection(id: string, body: PatchConnectionRequest, version: number, idempotencyKey: string): Promise<Envelope<ConnectionView>> {
+    return this.request<Envelope<ConnectionView>>(`/api/v1/connections/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, ifMatch: `"${version}"`, idempotencyKey })
+  }
+
+  startConnectionOnboarding(id: string, idempotencyKey: string): Promise<Envelope<OnboardingIntentView>> {
+    return this.request<Envelope<OnboardingIntentView>>(`/api/v1/connections/${encodeURIComponent(id)}/onboarding`, {
+      method: 'POST',
+    }, { csrf: true, idempotencyKey })
+  }
+
+  assignConnection(id: string, body: CreateConnectionAssignmentRequest, idempotencyKey: string): Promise<Envelope<ConnectionAssignmentView>> {
+    return this.request<Envelope<ConnectionAssignmentView>>(`/api/v1/connections/${encodeURIComponent(id)}/assignments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  checkConnection(id: string, idempotencyKey: string): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(`/api/v1/connections/${encodeURIComponent(id)}/check`, {
+      method: 'POST',
+    }, { csrf: true, idempotencyKey })
+  }
+
+  revokeConnection(id: string, idempotencyKey: string): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(`/api/v1/connections/${encodeURIComponent(id)}/revoke`, {
+      method: 'POST',
+    }, { csrf: true, idempotencyKey })
+  }
+
+  archiveConnection(id: string, idempotencyKey: string): Promise<Envelope<ConnectionView>> {
+    return this.request<Envelope<ConnectionView>>(`/api/v1/connections/${encodeURIComponent(id)}/archive`, {
+      method: 'POST',
+    }, { csrf: true, idempotencyKey })
+  }
+
+  getConnectionCapabilities(id: string): Promise<Envelope<ConnectionCapabilities>> {
+    return this.request<Envelope<ConnectionCapabilities>>(`/api/v1/connections/${encodeURIComponent(id)}/capabilities`)
+  }
+
+  listConnectionEvents(id: string, input: { limit?: number; cursor?: string } = {}): Promise<ConnectionEventListEnvelope> {
+    return this.request<ConnectionEventListEnvelope>(`/api/v1/connections/${encodeURIComponent(id)}/events${queryString(input)}`)
   }
 
   listPermissions(): Promise<PermissionListEnvelope> {

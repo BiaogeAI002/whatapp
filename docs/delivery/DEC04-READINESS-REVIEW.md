@@ -10,5 +10,6 @@
 | R04 | 声称耐久 Inbox，但数据模型没有 Inbox 表 | 新增 `connection_event_inbox`，保存脱敏 payload、事件时间、去重键和处理状态 | resolved |
 | R05 | T03 权限码和菜单未定义 | rev8 seed `connections.read/create/update/revoke`、`menu.connections`、`menu.provider-configs` | resolved |
 | R06 | OAuth 遗留 `state_hash`/`nonce_hash` 与扫码流程不符 | 改为 `qr_generation`/`last_qr_at`；验收改为二维码过期、重复/乱序事件、错误实例和撤销 | resolved |
+| R07 | API05 原先声明 K 可读连接，但 T05/F08 的 API key 认证尚不存在 | T03 收紧为 M-only；K 等 API key、scope、resource_scope 实现后再加入 | resolved |
 
 另有实现级补充：`check`/`revoke` 的 202 Job 必须有最小 worker 执行；`GET /connections` 与 `/events` 使用列表封套和游标分页。

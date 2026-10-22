@@ -143,7 +143,7 @@ qr_code 语义 = data:image/png;base64 短时二维码；provider 实例名/sess
 
 ```text
 GET/POST/DELETE /provider-configs[/{id}]
-GET/POST /connections；GET/PATCH /connections/{id}
+GET/POST /connections；GET/PATCH /connections/{id}（T03 M-only；K 延到 T05）
 POST /connections/{id}/onboarding
 POST /connections/{id}/assignments；POST /connections/{id}/check
 POST /connections/{id}/revoke；POST /connections/{id}/archive
@@ -249,6 +249,8 @@ class ProviderAdapter(Protocol):
 ---
 
 ## Phase E: 后端 API（逐任务 TDD，每任务独立提交）
+
+**Status:** in_progress。12 条 M-only 路由、认证/权限门、统一 501、OpenAPI 锁和客户端类型已完成；provider 会话、数据库写操作、webhook Inbox 与 worker 尚未实现。
 
 **Files（按任务逐步创建）：**
 - Create: `Service/app/modules/connections/{__init__,schemas,service,api}.py`

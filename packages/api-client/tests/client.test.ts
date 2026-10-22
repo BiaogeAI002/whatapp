@@ -459,3 +459,61 @@ describe('API03 grant and support transport', () => {
     expect(requests[3]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 's-csrf' })
   })
 })
+
+describe('API05 connection transport', () => {
+  it('uses the frozen connection routes, query filters and mutation headers', async () => {
+    const calls: Array<{ path: string; method: string; headers?: Record<string, string> }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        const path = String(input)
+        calls.push({ path, method: init?.method ?? 'GET', headers: init?.headers as Record<string, string> | undefined })
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, { data: { token: 'csrf-connections' }, trace_id: 'csrf' })
+        }
+        if (path.startsWith('/api/v1/provider-configs') || path === '/api/v1/connections') {
+          return jsonResponse(200, { data: [], page: { limit: 20, next_cursor: null }, trace_id: 'list' })
+        }
+        return jsonResponse(200, {
+          data: {
+            ok: true,
+            intent_id: '00000000-0000-4000-8000-000000000101',
+            connection_id: '00000000-0000-4000-8000-000000000102',
+            status: 'pending_authorization',
+            qr_code: null,
+            expires_at: '2026-10-22T00:00:00Z',
+          },
+          trace_id: 'single',
+        })
+      }) as unknown as typeof fetch,
+    })
+    const connectionId = '00000000-0000-4000-8000-000000000102'
+    const providerConfigId = '00000000-0000-4000-8000-000000000103'
+
+    await client.listConnections({ q: 'Main', status: 'pending_authorization', limit: 20 })
+    await client.createProviderConfig({ name: 'Evolution', provider: 'evolution' }, 'provider-create-123456')
+    await client.startConnectionOnboarding(connectionId, 'onboarding-create-123456')
+    await client.revokeConnection(connectionId, 'connection-revoke-123456')
+    await client.createConnection({ name: 'Main', provider_config_id: providerConfigId }, 'connection-create-123456')
+
+    expect(calls.map(call => [call.method, call.path])).toEqual([
+      ['GET', '/api/v1/connections?q=Main&status=pending_authorization&limit=20'],
+      ['GET', '/api/v1/auth/csrf'],
+      ['POST', '/api/v1/provider-configs'],
+      ['POST', `/api/v1/connections/${connectionId}/onboarding`],
+      ['POST', `/api/v1/connections/${connectionId}/revoke`],
+      ['POST', '/api/v1/connections'],
+    ])
+    expect(calls[2]?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-connections',
+      'Idempotency-Key': 'provider-create-123456',
+    })
+    expect(calls[3]?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-connections',
+      'Idempotency-Key': 'onboarding-create-123456',
+    })
+    expect(calls[4]?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-connections',
+      'Idempotency-Key': 'connection-revoke-123456',
+    })
+  })
+})
