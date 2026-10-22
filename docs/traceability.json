@@ -12,9 +12,9 @@
     "flows": "architecture/CODE-FLOWS.md",
     "states": "architecture/STATES.md",
     "data": "architecture/DATA-MODEL.md",
-  "data_model_spec": "architecture/DATA-MODEL-SPEC.md",
+    "data_model_spec": "architecture/DATA-MODEL-SPEC.md",
     "api": "api/API-CONTRACT.md",
-  "api_openapi31": "api/OPENAPI-31.json",
+    "api_openapi31": "api/OPENAPI-31.json",
     "events": "api/EVENTS.md",
     "acceptance": "quality/ACCEPTANCE.md",
     "tasks": "delivery/TASKS.md",
@@ -23,55 +23,1258 @@
     "source_fields": "product/SOURCE-FIELD-DISPOSITIONS.md"
   },
   "features": [
-    {"id":"F01","requirements":["F01.01","F01.02","F01.03"],"sources":["R-CN","R-EN","A02","D02","B01"],"disposition":"proposed_with_conditional_identity_providers","flows":["WF01"],"states":["SM01","SM02"],"models":["users","memberships","auth_sessions","auth_challenges","auth_failure_counters","password_reset_tokens","identity_links","platform_memberships","platform_roles","platform_role_permissions","platform_member_roles","platform_sessions"],"api":["API01"],"acceptance":["AC01.01","AC01.02","AC01.03"],"tasks":["T02","T12"],"decisions":["DEC01","DEC07","DEC11"]},
-    {"id":"F02","requirements":["F02.01","F02.02","F02.03"],"sources":["R-CN","R-EN","A19","B20","B22"],"disposition":"proposed_tenancy_boundary","flows":["WF02"],"states":["SM02"],"models":["tenants","organizations","memberships","member_invitations","tenant_domains"],"api":["API02"],"acceptance":["AC02.01","AC02.02","AC02.03"],"tasks":["T02"],"decisions":["DEC01","DEC03"]},
-    {"id":"F03","maintenance":{"date":"2026-10-19","requirement":"F03.03","endpoint":"GET /api/v1/support-auth/me","acceptance":"AC03.03","tests":["Service/tests/integration/identity/test_support_me.py","vue/admin/tests/SupportAuthStore.test.ts","vue/admin/tests/SupportSessionView.test.ts"],"scope":"Cookie-authoritative current S view recovery and self logout without browser metadata"},"requirements":["F03.01","F03.02","F03.03"],"sources":["R-CN","A19","A20","B21","B22"],"disposition":"redesigned_audited_support_access","flows":["WF02"],"states":["SM01","SM02"],"models":["roles","permissions","menus","role_permissions","member_roles","resource_grants","support_access_grants","support_access_requests","support_sessions"],"api":["API03"],"acceptance":["AC03.01","AC03.02","AC03.03"],"tasks":["T02"],"decisions":["DEC01","DEC03","DEC11"]},
-    {"id":"F04","requirements":["F04.01","F04.02","F04.03"],"sources":["A01","A18","D01","D12","B02","B03"],"disposition":"proposed_catalog_not_channel_implementation","flows":["WF02","WF09"],"states":["SM03","SM10"],"models":["business_connections","conversations","api_requests","daily_metrics"],"api":["API04"],"acceptance":["AC04.01","AC04.02","AC04.03"],"tasks":["T03","T04","T10"],"decisions":["DEC01","DEC12"]},
-    {"id":"F05","requirements":["F05.01","F05.02","F05.03"],"sources":["R-CN","R-EN","A03","A04","D04","B05","B06","B07","B08","B09","B10","B11","B12"],"disposition":"redesigned_official_business_onboarding_only","flows":["WF03"],"states":["SM03"],"models":["provider_configs","onboarding_intents","business_connections","connection_assignments","connection_events"],"api":["API05"],"acceptance":["AC05.01","AC05.02","AC05.03"],"tasks":["T03"],"decisions":["DEC01","DEC04","DEC12"]},
-    {"id":"F06","requirements":["F06.01","F06.02","F06.03"],"sources":["R-CN","A05","D06"],"disposition":"proposed_subject_to_official_capabilities","flows":["WF04"],"states":["SM03","SM04"],"models":["conversations","conversation_reads","conversation_assignments","messages","message_receipts","delivery_attempts","message_policy_checks","service_requests","message_content_snapshots"],"api":["API06"],"acceptance":["AC06.01","AC06.02","AC06.03"],"tasks":["T04"],"decisions":["DEC01","DEC04","DEC12"]},
-    {"id":"F07","requirements":["F07.01","F07.02","F07.03"],"sources":["R-CN","R-EN","D06","B13"],"disposition":"proposed_human_service_not_autonomous_ai","flows":["WF07"],"states":["SM07","SM12"],"models":["visitor_conversations","visitor_messages","quick_replies","translation_jobs","service_invitations","visitor_conversation_views"],"api":["API07","API14"],"acceptance":["AC07.01","AC07.02","AC07.03"],"tasks":["T06","T09"],"decisions":["DEC01","DEC07"]},
-    {"id":"F08","requirements":["F08.01","F08.02","F08.03"],"sources":["A06","A07","D01","D05"],"disposition":"redesigned_business_api_sandbox","flows":["WF10"],"states":["SM11","SM12"],"models":["api_keys","api_requests","idempotency_records","quota_reservations","platform_idempotency_records"],"api":["API08"],"acceptance":["AC08.01","AC08.02","AC08.03"],"tasks":["T05"],"decisions":["DEC01","DEC04","DEC09"]},
-    {"id":"F09","requirements":["F09.01","F09.02","F09.03"],"sources":["A10","D11"],"disposition":"proposed_authorized_messages_only","flows":["WF07"],"states":["SM12"],"models":["keyword_rules","keyword_rule_versions","keyword_hits","messages","job_runs"],"api":["API09"],"acceptance":["AC09.01","AC09.02","AC09.03"],"tasks":["T06"],"decisions":["DEC01","DEC05"]},
-    {"id":"F10","requirements":["F10.01","F10.02","F10.03"],"sources":["A09","D10","A08","D09"],"disposition":"redesigned_contact_validation_not_enumeration","flows":["WF05"],"states":["SM05","SM12"],"models":["contacts","contact_tags","consent_events","suppression_entries","contact_imports","files"],"api":["API10"],"acceptance":["AC10.01","AC10.02","AC10.03"],"tasks":["T04","T07"],"decisions":["DEC01","DEC04","DEC05"]},
-    {"id":"F11","requirements":["F11.01","F11.02","F11.03"],"sources":["R-CN","A08","D09"],"disposition":"proposed_opt_in_campaigns","flows":["WF06","WF04"],"states":["SM06","SM04","SM11"],"models":["message_templates","campaigns","campaign_validations","campaign_recipients","delivery_attempts","quota_reservations"],"api":["API11"],"acceptance":["AC11.01","AC11.02","AC11.03"],"tasks":["T07"],"decisions":["DEC01","DEC04","DEC09"]},
-    {"id":"F12","requirements":["F12.01","F12.02","F12.03"],"sources":["A12","A14","A15","A16","A17","D07","B14","B15"],"disposition":"proposed_reviewed_template_packages","flows":["WF08"],"states":["SM08","SM12"],"models":["page_templates","page_template_versions","template_installs","catalog_assets","platform_job_runs"],"api":["API12"],"acceptance":["AC12.01","AC12.02","AC12.03"],"tasks":["T08"],"decisions":["DEC01","DEC08","DEC10"]},
-    {"id":"F13","requirements":["F13.01","F13.02","F13.03"],"sources":["A13","D08","B14","B15"],"disposition":"proposed_versioned_publications","flows":["WF08"],"states":["SM08","SM09"],"models":["template_installs","page_configs","publications","publication_slots","tenant_domains"],"api":["API13"],"acceptance":["AC13.01","AC13.02","AC13.03"],"tasks":["T08"],"decisions":["DEC01","DEC08","DEC10"]},
-    {"id":"F14","requirements":["F14.01","F14.02","F14.03"],"sources":["A14","A15","A16","A17","B15","H01","H02","H03","H04","H05","H06","H07","H08"],"disposition":"redesigned_real_brand_pages_conditional_site_interaction","flows":["WF08","WF09","WF07"],"states":["SM09","SM10","SM07"],"models":["publications","visitor_sessions","visitor_tabs","visitor_privacy_events","visitor_conversations","subscription_requests","site_identities","content_items","content_reactions","content_comments"],"api":["API14"],"acceptance":["AC14.01","AC14.02","AC14.03"],"tasks":["T09"],"decisions":["DEC01","DEC04","DEC08","DEC10"]},
-    {"id":"F15","requirements":["F15.01","F15.02","F15.03"],"sources":["R-CN","A18","D12","B05","B16","B17"],"disposition":"proposed_consent_scoped_analytics","flows":["WF09"],"states":["SM10","SM12"],"models":["visit_events","lead_events","daily_metrics","analytics_identities","analytics_daily_visitors","api_requests","export_jobs","job_runs"],"api":["API15"],"acceptance":["AC15.01","AC15.02","AC15.03"],"tasks":["T10"],"decisions":["DEC01","DEC05"]},
-    {"id":"F16","requirements":["F16.01","F16.02","F16.03"],"sources":["B04","B18","B19"],"disposition":"redesigned_site_presence_not_device_control","flows":["WF09"],"states":["SM10"],"models":["visitor_sessions","visitor_tabs","visitor_privacy_events","visit_events","service_invitations"],"api":["API16"],"acceptance":["AC16.01","AC16.02","AC16.03"],"tasks":["T10"],"decisions":["DEC01","DEC05"]},
-    {"id":"F17","requirements":["F17.01","F17.02","F17.03"],"sources":["R-CN","R-EN","B20","B21"],"disposition":"proposed_entitlements_not_real_payments","flows":["WF10","WF02"],"states":["SM11","SM02"],"models":["plans","plan_entitlements","tenant_subscriptions","quota_buckets","quota_reservations","usage_ledger","price_versions","billing_statements"],"api":["API17"],"acceptance":["AC17.01","AC17.02","AC17.03"],"tasks":["T02","T05","T11"],"decisions":["DEC01","DEC03","DEC09"]},
-    {"id":"F18","requirements":["F18.01","F18.02","F18.03"],"sources":["R-CN","A11","D03"],"disposition":"conditional_approved_enterprise_egress","flows":["WF11"],"states":["SM12"],"models":["egress_profiles","egress_checks","egress_usage"],"api":["API18"],"acceptance":["AC18.01","AC18.02","AC18.03"],"tasks":["T12"],"decisions":["DEC01","DEC07"]},
-    {"id":"F19","requirements":["F19.01","F19.02","F19.03"],"sources":["A20","B09","B22"],"disposition":"proposed_versioned_settings","flows":["WF11"],"states":["SM12"],"models":["settings","setting_versions","configuration_heads","configuration_revisions","platform_settings","platform_configuration_heads","platform_configuration_revisions","provider_configs","tenant_domains"],"api":["API19"],"acceptance":["AC19.01","AC19.02","AC19.03"],"tasks":["T02","T03","T12"],"decisions":["DEC01","DEC07","DEC10"]},
-    {"id":"F20","requirements":["F20.01","F20.02","F20.03"],"sources":["R-CN","A20","B22"],"disposition":"proposed_private_assets_and_content_admin","flows":["WF11"],"states":["SM12"],"models":["files","file_references","download_tickets","announcements","announcement_audiences","dictionaries","privacy_requests"],"api":["API20"],"acceptance":["AC20.01","AC20.02","AC20.03"],"tasks":["T04","T12"],"decisions":["DEC01","DEC05","DEC07"]},
-    {"id":"F21","requirements":["F21.01","F21.02","F21.03"],"sources":["R-EN","B18","B22"],"disposition":"proposed_business_data_ops_not_credential_restore","flows":["WF11"],"states":["SM01","SM12"],"models":["audit_logs","platform_audit_logs","notification_logs","job_runs","platform_job_runs","webhook_inbox","outbox_events","platform_outbox_events","socket_tickets","privacy_requests"],"api":["API21"],"acceptance":["AC21.01","AC21.02","AC21.03"],"tasks":["T02","T12","T14","T15"],"decisions":["DEC01","DEC05","DEC10"]},
-    {"id":"F22","requirements":["F22.01","F22.02","F22.03"],"sources":["H09","H10","H11","H12"],"disposition":"conditional_sandbox_only","flows":["WF12"],"states":["SM13"],"models":["demo_products","demo_delivery_profiles","demo_orders","demo_order_items","demo_payment_events"],"api":["API22"],"acceptance":["AC22.01","AC22.02","AC22.03"],"tasks":["T13"],"decisions":["DEC01","DEC06"]}
+    {
+      "id": "F01",
+      "requirements": [
+        "F01.01",
+        "F01.02",
+        "F01.03"
+      ],
+      "sources": [
+        "R-CN",
+        "R-EN",
+        "A02",
+        "D02",
+        "B01"
+      ],
+      "disposition": "proposed_with_conditional_identity_providers",
+      "flows": [
+        "WF01"
+      ],
+      "states": [
+        "SM01",
+        "SM02"
+      ],
+      "models": [
+        "users",
+        "memberships",
+        "auth_sessions",
+        "auth_challenges",
+        "auth_failure_counters",
+        "password_reset_tokens",
+        "identity_links",
+        "platform_memberships",
+        "platform_roles",
+        "platform_role_permissions",
+        "platform_member_roles",
+        "platform_sessions"
+      ],
+      "api": [
+        "API01"
+      ],
+      "acceptance": [
+        "AC01.01",
+        "AC01.02",
+        "AC01.03"
+      ],
+      "tasks": [
+        "T02",
+        "T12"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC07",
+        "DEC11"
+      ]
+    },
+    {
+      "id": "F02",
+      "requirements": [
+        "F02.01",
+        "F02.02",
+        "F02.03"
+      ],
+      "sources": [
+        "R-CN",
+        "R-EN",
+        "A19",
+        "B20",
+        "B22"
+      ],
+      "disposition": "proposed_tenancy_boundary",
+      "flows": [
+        "WF02"
+      ],
+      "states": [
+        "SM02"
+      ],
+      "models": [
+        "tenants",
+        "organizations",
+        "memberships",
+        "member_invitations",
+        "tenant_domains"
+      ],
+      "api": [
+        "API02"
+      ],
+      "acceptance": [
+        "AC02.01",
+        "AC02.02",
+        "AC02.03"
+      ],
+      "tasks": [
+        "T02"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC03"
+      ]
+    },
+    {
+      "id": "F03",
+      "maintenance": {
+        "date": "2026-10-19",
+        "requirement": "F03.03",
+        "endpoint": "GET /api/v1/support-auth/me",
+        "acceptance": "AC03.03",
+        "tests": [
+          "Service/tests/integration/identity/test_support_me.py",
+          "vue/admin/tests/SupportAuthStore.test.ts",
+          "vue/admin/tests/SupportSessionView.test.ts"
+        ],
+        "scope": "Cookie-authoritative current S view recovery and self logout without browser metadata"
+      },
+      "requirements": [
+        "F03.01",
+        "F03.02",
+        "F03.03"
+      ],
+      "sources": [
+        "R-CN",
+        "A19",
+        "A20",
+        "B21",
+        "B22"
+      ],
+      "disposition": "redesigned_audited_support_access",
+      "flows": [
+        "WF02"
+      ],
+      "states": [
+        "SM01",
+        "SM02"
+      ],
+      "models": [
+        "roles",
+        "permissions",
+        "menus",
+        "role_permissions",
+        "member_roles",
+        "resource_grants",
+        "support_access_grants",
+        "support_access_requests",
+        "support_sessions"
+      ],
+      "api": [
+        "API03"
+      ],
+      "acceptance": [
+        "AC03.01",
+        "AC03.02",
+        "AC03.03"
+      ],
+      "tasks": [
+        "T02"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC03",
+        "DEC11"
+      ]
+    },
+    {
+      "id": "F04",
+      "requirements": [
+        "F04.01",
+        "F04.02",
+        "F04.03"
+      ],
+      "sources": [
+        "A01",
+        "A18",
+        "D01",
+        "D12",
+        "B02",
+        "B03"
+      ],
+      "disposition": "proposed_catalog_not_channel_implementation",
+      "flows": [
+        "WF02",
+        "WF09"
+      ],
+      "states": [
+        "SM03",
+        "SM10"
+      ],
+      "models": [
+        "business_connections",
+        "conversations",
+        "api_requests",
+        "daily_metrics"
+      ],
+      "api": [
+        "API04"
+      ],
+      "acceptance": [
+        "AC04.01",
+        "AC04.02",
+        "AC04.03"
+      ],
+      "tasks": [
+        "T03",
+        "T04",
+        "T10"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC12"
+      ]
+    },
+    {
+      "id": "F05",
+      "requirements": [
+        "F05.01",
+        "F05.02",
+        "F05.03"
+      ],
+      "sources": [
+        "R-CN",
+        "R-EN",
+        "A03",
+        "A04",
+        "D04",
+        "B05",
+        "B06",
+        "B07",
+        "B08",
+        "B09",
+        "B10",
+        "B11",
+        "B12"
+      ],
+      "disposition": "kernel_first_provider_adapter_onboarding",
+      "flows": [
+        "WF03"
+      ],
+      "states": [
+        "SM03"
+      ],
+      "models": [
+        "provider_configs",
+        "onboarding_intents",
+        "business_connections",
+        "connection_assignments",
+        "connection_events"
+      ],
+      "api": [
+        "API05"
+      ],
+      "acceptance": [
+        "AC05.01",
+        "AC05.02",
+        "AC05.03"
+      ],
+      "tasks": [
+        "T03"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC04",
+        "DEC12"
+      ]
+    },
+    {
+      "id": "F06",
+      "requirements": [
+        "F06.01",
+        "F06.02",
+        "F06.03"
+      ],
+      "sources": [
+        "R-CN",
+        "A05",
+        "D06"
+      ],
+      "disposition": "proposed_subject_to_official_capabilities",
+      "flows": [
+        "WF04"
+      ],
+      "states": [
+        "SM03",
+        "SM04"
+      ],
+      "models": [
+        "conversations",
+        "conversation_reads",
+        "conversation_assignments",
+        "messages",
+        "message_receipts",
+        "delivery_attempts",
+        "message_policy_checks",
+        "service_requests",
+        "message_content_snapshots"
+      ],
+      "api": [
+        "API06"
+      ],
+      "acceptance": [
+        "AC06.01",
+        "AC06.02",
+        "AC06.03"
+      ],
+      "tasks": [
+        "T04"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC04",
+        "DEC12"
+      ]
+    },
+    {
+      "id": "F07",
+      "requirements": [
+        "F07.01",
+        "F07.02",
+        "F07.03"
+      ],
+      "sources": [
+        "R-CN",
+        "R-EN",
+        "D06",
+        "B13"
+      ],
+      "disposition": "proposed_human_service_not_autonomous_ai",
+      "flows": [
+        "WF07"
+      ],
+      "states": [
+        "SM07",
+        "SM12"
+      ],
+      "models": [
+        "visitor_conversations",
+        "visitor_messages",
+        "quick_replies",
+        "translation_jobs",
+        "service_invitations",
+        "visitor_conversation_views"
+      ],
+      "api": [
+        "API07",
+        "API14"
+      ],
+      "acceptance": [
+        "AC07.01",
+        "AC07.02",
+        "AC07.03"
+      ],
+      "tasks": [
+        "T06",
+        "T09"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC07"
+      ]
+    },
+    {
+      "id": "F08",
+      "requirements": [
+        "F08.01",
+        "F08.02",
+        "F08.03"
+      ],
+      "sources": [
+        "A06",
+        "A07",
+        "D01",
+        "D05"
+      ],
+      "disposition": "redesigned_business_api_sandbox",
+      "flows": [
+        "WF10"
+      ],
+      "states": [
+        "SM11",
+        "SM12"
+      ],
+      "models": [
+        "api_keys",
+        "api_requests",
+        "idempotency_records",
+        "quota_reservations",
+        "platform_idempotency_records"
+      ],
+      "api": [
+        "API08"
+      ],
+      "acceptance": [
+        "AC08.01",
+        "AC08.02",
+        "AC08.03"
+      ],
+      "tasks": [
+        "T05"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC04",
+        "DEC09"
+      ]
+    },
+    {
+      "id": "F09",
+      "requirements": [
+        "F09.01",
+        "F09.02",
+        "F09.03"
+      ],
+      "sources": [
+        "A10",
+        "D11"
+      ],
+      "disposition": "proposed_authorized_messages_only",
+      "flows": [
+        "WF07"
+      ],
+      "states": [
+        "SM12"
+      ],
+      "models": [
+        "keyword_rules",
+        "keyword_rule_versions",
+        "keyword_hits",
+        "messages",
+        "job_runs"
+      ],
+      "api": [
+        "API09"
+      ],
+      "acceptance": [
+        "AC09.01",
+        "AC09.02",
+        "AC09.03"
+      ],
+      "tasks": [
+        "T06"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC05"
+      ]
+    },
+    {
+      "id": "F10",
+      "requirements": [
+        "F10.01",
+        "F10.02",
+        "F10.03"
+      ],
+      "sources": [
+        "A09",
+        "D10",
+        "A08",
+        "D09"
+      ],
+      "disposition": "redesigned_contact_validation_not_enumeration",
+      "flows": [
+        "WF05"
+      ],
+      "states": [
+        "SM05",
+        "SM12"
+      ],
+      "models": [
+        "contacts",
+        "contact_tags",
+        "consent_events",
+        "suppression_entries",
+        "contact_imports",
+        "files"
+      ],
+      "api": [
+        "API10"
+      ],
+      "acceptance": [
+        "AC10.01",
+        "AC10.02",
+        "AC10.03"
+      ],
+      "tasks": [
+        "T04",
+        "T07"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC04",
+        "DEC05"
+      ]
+    },
+    {
+      "id": "F11",
+      "requirements": [
+        "F11.01",
+        "F11.02",
+        "F11.03"
+      ],
+      "sources": [
+        "R-CN",
+        "A08",
+        "D09"
+      ],
+      "disposition": "proposed_opt_in_campaigns",
+      "flows": [
+        "WF06",
+        "WF04"
+      ],
+      "states": [
+        "SM06",
+        "SM04",
+        "SM11"
+      ],
+      "models": [
+        "message_templates",
+        "campaigns",
+        "campaign_validations",
+        "campaign_recipients",
+        "delivery_attempts",
+        "quota_reservations"
+      ],
+      "api": [
+        "API11"
+      ],
+      "acceptance": [
+        "AC11.01",
+        "AC11.02",
+        "AC11.03"
+      ],
+      "tasks": [
+        "T07"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC04",
+        "DEC09"
+      ]
+    },
+    {
+      "id": "F12",
+      "requirements": [
+        "F12.01",
+        "F12.02",
+        "F12.03"
+      ],
+      "sources": [
+        "A12",
+        "A14",
+        "A15",
+        "A16",
+        "A17",
+        "D07",
+        "B14",
+        "B15"
+      ],
+      "disposition": "proposed_reviewed_template_packages",
+      "flows": [
+        "WF08"
+      ],
+      "states": [
+        "SM08",
+        "SM12"
+      ],
+      "models": [
+        "page_templates",
+        "page_template_versions",
+        "template_installs",
+        "catalog_assets",
+        "platform_job_runs"
+      ],
+      "api": [
+        "API12"
+      ],
+      "acceptance": [
+        "AC12.01",
+        "AC12.02",
+        "AC12.03"
+      ],
+      "tasks": [
+        "T08"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC08",
+        "DEC10"
+      ]
+    },
+    {
+      "id": "F13",
+      "requirements": [
+        "F13.01",
+        "F13.02",
+        "F13.03"
+      ],
+      "sources": [
+        "A13",
+        "D08",
+        "B14",
+        "B15"
+      ],
+      "disposition": "proposed_versioned_publications",
+      "flows": [
+        "WF08"
+      ],
+      "states": [
+        "SM08",
+        "SM09"
+      ],
+      "models": [
+        "template_installs",
+        "page_configs",
+        "publications",
+        "publication_slots",
+        "tenant_domains"
+      ],
+      "api": [
+        "API13"
+      ],
+      "acceptance": [
+        "AC13.01",
+        "AC13.02",
+        "AC13.03"
+      ],
+      "tasks": [
+        "T08"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC08",
+        "DEC10"
+      ]
+    },
+    {
+      "id": "F14",
+      "requirements": [
+        "F14.01",
+        "F14.02",
+        "F14.03"
+      ],
+      "sources": [
+        "A14",
+        "A15",
+        "A16",
+        "A17",
+        "B15",
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06",
+        "H07",
+        "H08"
+      ],
+      "disposition": "redesigned_real_brand_pages_conditional_site_interaction",
+      "flows": [
+        "WF08",
+        "WF09",
+        "WF07"
+      ],
+      "states": [
+        "SM09",
+        "SM10",
+        "SM07"
+      ],
+      "models": [
+        "publications",
+        "visitor_sessions",
+        "visitor_tabs",
+        "visitor_privacy_events",
+        "visitor_conversations",
+        "subscription_requests",
+        "site_identities",
+        "content_items",
+        "content_reactions",
+        "content_comments"
+      ],
+      "api": [
+        "API14"
+      ],
+      "acceptance": [
+        "AC14.01",
+        "AC14.02",
+        "AC14.03"
+      ],
+      "tasks": [
+        "T09"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC04",
+        "DEC08",
+        "DEC10"
+      ]
+    },
+    {
+      "id": "F15",
+      "requirements": [
+        "F15.01",
+        "F15.02",
+        "F15.03"
+      ],
+      "sources": [
+        "R-CN",
+        "A18",
+        "D12",
+        "B05",
+        "B16",
+        "B17"
+      ],
+      "disposition": "proposed_consent_scoped_analytics",
+      "flows": [
+        "WF09"
+      ],
+      "states": [
+        "SM10",
+        "SM12"
+      ],
+      "models": [
+        "visit_events",
+        "lead_events",
+        "daily_metrics",
+        "analytics_identities",
+        "analytics_daily_visitors",
+        "api_requests",
+        "export_jobs",
+        "job_runs"
+      ],
+      "api": [
+        "API15"
+      ],
+      "acceptance": [
+        "AC15.01",
+        "AC15.02",
+        "AC15.03"
+      ],
+      "tasks": [
+        "T10"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC05"
+      ]
+    },
+    {
+      "id": "F16",
+      "requirements": [
+        "F16.01",
+        "F16.02",
+        "F16.03"
+      ],
+      "sources": [
+        "B04",
+        "B18",
+        "B19"
+      ],
+      "disposition": "redesigned_site_presence_not_device_control",
+      "flows": [
+        "WF09"
+      ],
+      "states": [
+        "SM10"
+      ],
+      "models": [
+        "visitor_sessions",
+        "visitor_tabs",
+        "visitor_privacy_events",
+        "visit_events",
+        "service_invitations"
+      ],
+      "api": [
+        "API16"
+      ],
+      "acceptance": [
+        "AC16.01",
+        "AC16.02",
+        "AC16.03"
+      ],
+      "tasks": [
+        "T10"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC05"
+      ]
+    },
+    {
+      "id": "F17",
+      "requirements": [
+        "F17.01",
+        "F17.02",
+        "F17.03"
+      ],
+      "sources": [
+        "R-CN",
+        "R-EN",
+        "B20",
+        "B21"
+      ],
+      "disposition": "proposed_entitlements_not_real_payments",
+      "flows": [
+        "WF10",
+        "WF02"
+      ],
+      "states": [
+        "SM11",
+        "SM02"
+      ],
+      "models": [
+        "plans",
+        "plan_entitlements",
+        "tenant_subscriptions",
+        "quota_buckets",
+        "quota_reservations",
+        "usage_ledger",
+        "price_versions",
+        "billing_statements"
+      ],
+      "api": [
+        "API17"
+      ],
+      "acceptance": [
+        "AC17.01",
+        "AC17.02",
+        "AC17.03"
+      ],
+      "tasks": [
+        "T02",
+        "T05",
+        "T11"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC03",
+        "DEC09"
+      ]
+    },
+    {
+      "id": "F18",
+      "requirements": [
+        "F18.01",
+        "F18.02",
+        "F18.03"
+      ],
+      "sources": [
+        "R-CN",
+        "A11",
+        "D03"
+      ],
+      "disposition": "conditional_approved_enterprise_egress",
+      "flows": [
+        "WF11"
+      ],
+      "states": [
+        "SM12"
+      ],
+      "models": [
+        "egress_profiles",
+        "egress_checks",
+        "egress_usage"
+      ],
+      "api": [
+        "API18"
+      ],
+      "acceptance": [
+        "AC18.01",
+        "AC18.02",
+        "AC18.03"
+      ],
+      "tasks": [
+        "T12"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC07"
+      ]
+    },
+    {
+      "id": "F19",
+      "requirements": [
+        "F19.01",
+        "F19.02",
+        "F19.03"
+      ],
+      "sources": [
+        "A20",
+        "B09",
+        "B22"
+      ],
+      "disposition": "proposed_versioned_settings",
+      "flows": [
+        "WF11"
+      ],
+      "states": [
+        "SM12"
+      ],
+      "models": [
+        "settings",
+        "setting_versions",
+        "configuration_heads",
+        "configuration_revisions",
+        "platform_settings",
+        "platform_configuration_heads",
+        "platform_configuration_revisions",
+        "provider_configs",
+        "tenant_domains"
+      ],
+      "api": [
+        "API19"
+      ],
+      "acceptance": [
+        "AC19.01",
+        "AC19.02",
+        "AC19.03"
+      ],
+      "tasks": [
+        "T02",
+        "T03",
+        "T12"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC07",
+        "DEC10"
+      ]
+    },
+    {
+      "id": "F20",
+      "requirements": [
+        "F20.01",
+        "F20.02",
+        "F20.03"
+      ],
+      "sources": [
+        "R-CN",
+        "A20",
+        "B22"
+      ],
+      "disposition": "proposed_private_assets_and_content_admin",
+      "flows": [
+        "WF11"
+      ],
+      "states": [
+        "SM12"
+      ],
+      "models": [
+        "files",
+        "file_references",
+        "download_tickets",
+        "announcements",
+        "announcement_audiences",
+        "dictionaries",
+        "privacy_requests"
+      ],
+      "api": [
+        "API20"
+      ],
+      "acceptance": [
+        "AC20.01",
+        "AC20.02",
+        "AC20.03"
+      ],
+      "tasks": [
+        "T04",
+        "T12"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC05",
+        "DEC07"
+      ]
+    },
+    {
+      "id": "F21",
+      "requirements": [
+        "F21.01",
+        "F21.02",
+        "F21.03"
+      ],
+      "sources": [
+        "R-EN",
+        "B18",
+        "B22"
+      ],
+      "disposition": "proposed_business_data_ops_not_credential_restore",
+      "flows": [
+        "WF11"
+      ],
+      "states": [
+        "SM01",
+        "SM12"
+      ],
+      "models": [
+        "audit_logs",
+        "platform_audit_logs",
+        "notification_logs",
+        "job_runs",
+        "platform_job_runs",
+        "webhook_inbox",
+        "outbox_events",
+        "platform_outbox_events",
+        "socket_tickets",
+        "privacy_requests"
+      ],
+      "api": [
+        "API21"
+      ],
+      "acceptance": [
+        "AC21.01",
+        "AC21.02",
+        "AC21.03"
+      ],
+      "tasks": [
+        "T02",
+        "T12",
+        "T14",
+        "T15"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC05",
+        "DEC10"
+      ]
+    },
+    {
+      "id": "F22",
+      "requirements": [
+        "F22.01",
+        "F22.02",
+        "F22.03"
+      ],
+      "sources": [
+        "H09",
+        "H10",
+        "H11",
+        "H12"
+      ],
+      "disposition": "conditional_sandbox_only",
+      "flows": [
+        "WF12"
+      ],
+      "states": [
+        "SM13"
+      ],
+      "models": [
+        "demo_products",
+        "demo_delivery_profiles",
+        "demo_orders",
+        "demo_order_items",
+        "demo_payment_events"
+      ],
+      "api": [
+        "API22"
+      ],
+      "acceptance": [
+        "AC22.01",
+        "AC22.02",
+        "AC22.03"
+      ],
+      "tasks": [
+        "T13"
+      ],
+      "decisions": [
+        "DEC01",
+        "DEC06"
+      ]
+    }
   ],
   "exclusions": [
-    {"id":"EX01","sources":["B06","A14","A16","B14","B15","H03","H04","H05","H06","H07","H08"],"reason":"Account theft, security-center impersonation, deceptive consumer device linking","implementation":"none"},
-    {"id":"EX02","sources":["B10","B11","B12"],"reason":"Unauthorized credential restoration, cloning, and platform-control evasion","implementation":"none"},
-    {"id":"EX03","sources":["A09","D10"],"reason":"Random-number generation and account registration enumeration","implementation":"none"},
-    {"id":"EX04","sources":["B03","B15"],"reason":"Identity interception is not a legitimate implementation requirement","implementation":"none"}
+    {
+      "id": "EX01",
+      "sources": [
+        "B06",
+        "A14",
+        "A16",
+        "B14",
+        "B15",
+        "H03",
+        "H04",
+        "H05",
+        "H06",
+        "H07",
+        "H08"
+      ],
+      "reason": "Account theft, security-center impersonation, deceptive consumer device linking",
+      "implementation": "none"
+    },
+    {
+      "id": "EX02",
+      "sources": [
+        "B10",
+        "B11",
+        "B12"
+      ],
+      "reason": "Unauthorized credential restoration, cloning, and platform-control evasion",
+      "implementation": "none"
+    },
+    {
+      "id": "EX03",
+      "sources": [
+        "A09",
+        "D10"
+      ],
+      "reason": "Random-number generation and account registration enumeration",
+      "implementation": "none"
+    },
+    {
+      "id": "EX04",
+      "sources": [
+        "B03",
+        "B15"
+      ],
+      "reason": "Identity interception is not a legitimate implementation requirement",
+      "implementation": "none"
+    }
   ],
   "task_dependencies": {
-    "T01":[], "T02":["T01"], "T03":["T02"], "T04":["T03"],
-    "T05":["T04"], "T06":["T04"], "T07":["T04","T05"],
-    "T08":["T02","T04"], "T09":["T06","T08"],
-    "T10":["T05","T07","T09"], "T11":["T02","T05","T07"],
-    "T12":["T02","T04"], "T13":["T09"],
-    "T14":["T02","T03","T04","T05","T06","T07","T08","T09","T10","T11","T12"],
-    "T15":["T14"]
+    "T01": [],
+    "T02": [
+      "T01"
+    ],
+    "T03": [
+      "T02"
+    ],
+    "T04": [
+      "T03"
+    ],
+    "T05": [
+      "T04"
+    ],
+    "T06": [
+      "T04"
+    ],
+    "T07": [
+      "T04",
+      "T05"
+    ],
+    "T08": [
+      "T02",
+      "T04"
+    ],
+    "T09": [
+      "T06",
+      "T08"
+    ],
+    "T10": [
+      "T05",
+      "T07",
+      "T09"
+    ],
+    "T11": [
+      "T02",
+      "T05",
+      "T07"
+    ],
+    "T12": [
+      "T02",
+      "T04"
+    ],
+    "T13": [
+      "T09"
+    ],
+    "T14": [
+      "T02",
+      "T03",
+      "T04",
+      "T05",
+      "T06",
+      "T07",
+      "T08",
+      "T09",
+      "T10",
+      "T11",
+      "T12"
+    ],
+    "T15": [
+      "T14"
+    ]
   },
-  "conditional_release_dependencies": {"T15":["T13"]},
-  "task_dependency_note":"T14 lists completion dependencies, not preparation prerequisites. T15 requires all approved conditional work packages. T04 includes quota primitives needed for sending; T05 adds developer API quota surfaces. T02-P1 is done; T02 P2-P5 and remaining task states are unchanged and remain gated by their approvals/contracts.",
-  "walkthrough_mapping":"Each requirements entry maps to exactly one Fxx.yy row in documents.walkthroughs and the same-numbered ACxx.yy. Each screenshot ID maps to exactly one row in documents.source_fields. These are documentation-level traces, not executed tests.",
-  "review_fixes":[
-    {"id":"R01","features":["F06","F11"],"resolution":"Persisted send intent and current-policy rechecks"},
-    {"id":"R02","features":["F01","F02","F03"],"resolution":"Separate platform, tenant, and support identities"},
-    {"id":"R03","features":["F10","F20"],"resolution":"Subject-bound download tickets and authenticated streaming gateway"},
-    {"id":"R04","features":["F06","F11","F21"],"resolution":"Retry-wait, early-receipt matching, and monotonic result reconciliation"},
-    {"id":"R05","features":["F10","F11","F13","F19"],"resolution":"Explicit resource handoffs, hashes, and queryable CAS versions"},
-    {"id":"R06","features":["F14","F15","F16"],"resolution":"Page events, tab/session separation, consent-versioned analytics identity"},
-    {"id":"R07","features":["F06","F11"],"resolution":"Local first-conversation creation without provider-window side effects"},
-    {"id":"R08","features":["F22"],"resolution":"Screenshot field disposition and sandbox order snapshots"}
+  "conditional_release_dependencies": {
+    "T15": [
+      "T13"
+    ]
+  },
+  "task_dependency_note": "T14 lists completion dependencies, not preparation prerequisites. T15 requires all approved conditional work packages. T04 includes quota primitives needed for sending; T05 adds developer API quota surfaces. T02-P1 is done; T02 P2-P5 and remaining task states are unchanged and remain gated by their approvals/contracts.",
+  "walkthrough_mapping": "Each requirements entry maps to exactly one Fxx.yy row in documents.walkthroughs and the same-numbered ACxx.yy. Each screenshot ID maps to exactly one row in documents.source_fields. These are documentation-level traces, not executed tests.",
+  "review_fixes": [
+    {
+      "id": "R01",
+      "features": [
+        "F06",
+        "F11"
+      ],
+      "resolution": "Persisted send intent and current-policy rechecks"
+    },
+    {
+      "id": "R02",
+      "features": [
+        "F01",
+        "F02",
+        "F03"
+      ],
+      "resolution": "Separate platform, tenant, and support identities"
+    },
+    {
+      "id": "R03",
+      "features": [
+        "F10",
+        "F20"
+      ],
+      "resolution": "Subject-bound download tickets and authenticated streaming gateway"
+    },
+    {
+      "id": "R04",
+      "features": [
+        "F06",
+        "F11",
+        "F21"
+      ],
+      "resolution": "Retry-wait, early-receipt matching, and monotonic result reconciliation"
+    },
+    {
+      "id": "R05",
+      "features": [
+        "F10",
+        "F11",
+        "F13",
+        "F19"
+      ],
+      "resolution": "Explicit resource handoffs, hashes, and queryable CAS versions"
+    },
+    {
+      "id": "R06",
+      "features": [
+        "F14",
+        "F15",
+        "F16"
+      ],
+      "resolution": "Page events, tab/session separation, consent-versioned analytics identity"
+    },
+    {
+      "id": "R07",
+      "features": [
+        "F06",
+        "F11"
+      ],
+      "resolution": "Local first-conversation creation without provider-window side effects"
+    },
+    {
+      "id": "R08",
+      "features": [
+        "F22"
+      ],
+      "resolution": "Screenshot field disposition and sandbox order snapshots"
+    }
   ]
 }

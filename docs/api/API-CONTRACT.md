@@ -159,11 +159,11 @@ GET `/dashboard` M（tenant.read），v1 不声明 from/to/timezone（随 T10 �
 
 ### API05 企业连接（F05）
 
-GET `/provider-configs` M -> {id,name,provider,enabled,secret_configured}[]；POST `/provider-configs` M {name,provider（平台允许项）} -> 201 脱敏配置；DELETE `/provider-configs/{id}` 仅无连接依赖时允许。GET `/connections` M/K（connections.read），query q/status/organization_id；POST `/connections` M {name,provider_config_id} -> 201 Connection(pending_authorization)；GET/PATCH `/connections/{id}` M/K-read，PATCH 仅 M 的 name/备注；POST `/connections/{id}/onboarding` M -> 201 {intent_id,connection_id,authorization_url,expires_at}，授权意图显式关联 connection_id；authorization_url 只来自批准的官方配置，具体回调 DOC04/DEC04 冻结。
+GET `/provider-configs` M -> {id,name,provider,enabled,secret_configured}[]；POST `/provider-configs` M {name,provider（平台允许项，DEC04 内核首发：Evolution 首发、WAHA 备选）} -> 201 脱敏配置；DELETE `/provider-configs/{id}` 仅无连接依赖时允许。GET `/connections` M/K（connections.read），query q/status/organization_id；POST `/connections` M {name,provider_config_id} -> 201 Connection(pending_authorization)；GET/PATCH `/connections/{id}` M/K-read，PATCH 仅 M 的 name/备注；POST `/connections/{id}/onboarding` M -> 201 {intent_id,connection_id,session_handle,expires_at}，接入意图显式关联 connection_id；session_handle 只来自已启用的 provider 配置（自有账号扫码/配对语义由适配层定义），内核事件合同在 T03 契约冻结前按实测版本钉住。
 
 POST `/connections/{id}/assignments` M {organization_id,actions[]} -> 201 assignment；POST `/connections/{id}/check` M -> 202 Job；POST `/connections/{id}/revoke` M -> 202 Job，本地立即 disabled；POST `/connections/{id}/archive` M -> 200 Connection；GET `/connections/{id}/capabilities` M/K -> 能力 map；GET `/connections/{id}/events` M -> 脱敏 ConnectionEvent 列表。
 
-不提供 consumer pair-code、qr-login、restore、credentials/export 等接口。
+不提供面向他人账号的 consumer pair-code、qr-login、restore、credentials/export 等接口；企业自有账号经 provider 适配层完成扫码/配对 onboarding，会话凭据仅存 provider 侧。
 
 ### API06 对话消息（F06）
 

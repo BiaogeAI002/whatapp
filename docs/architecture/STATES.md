@@ -41,7 +41,7 @@ invited 成员接受有效邀请转 active；active -> disabled -> active 需管
 | 当前 | 事件 / 守卫 | 下一状态 | 动作 |
 | --- | --- | --- | --- |
 | 无 | 合法企业管理员发起接入 | pending_authorization | 建立一次授权意图，外部细节 DEC04 |
-| pending_authorization | 官方授权结果核验通过 | verifying | 绑定可信企业资源、加密 secret |
+| pending_authorization | provider 内核接入结果核验通过 | verifying | 绑定可信企业资源、凭据仅存 provider 侧 |
 | pending_authorization | 授权意图过期/用户取消/可信失败 | error | 意图消费或失效，迟到结果不得启用旧连接 |
 | verifying | 健康/权限检查通过 | active | 启用允许能力 |
 | verifying | 失败或超时 | error | 公开错误码，不公开 secret |
@@ -49,7 +49,7 @@ invited 成员接受有效邀请转 active；active -> disabled -> active 需管
 | degraded | 复检正常 | active | 记录恢复 |
 | pending_authorization/verifying/active/degraded/error | 管理员禁用/请求撤销 | disabled | 先阻止新发送，异步撤销 |
 | disabled/revoked | 重复请求撤销 | 当前状态不变 | 返回现有撤销作业/结果，不从 revoked 回退 |
-| disabled | 官方撤销确认 | revoked | secret 禁用，保留历史 |
+| disabled | provider 内核撤销确认 | revoked | secret 禁用，保留历史 |
 | disabled/revoked/error | 明确重新授权 | pending_authorization | 新意图，不复用无效凭据 |
 | disabled/revoked/error | 无活动依赖且有权限归档 | archived | 禁止新任务，保留引用 |
 

@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - T02 contract",
     "version": "0.3.0",
-    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面）。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；官方回调、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：48 路径。"
+    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面）。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；provider 内核回调（DEC04 已批内核首发）、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：48 路径。"
   },
   "servers": [
     {

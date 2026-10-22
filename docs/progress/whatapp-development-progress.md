@@ -274,3 +274,22 @@ flowchart LR
 
 - Service 集成测试：`tests/integration/workspace/test_workspace_api.py` 4/4 通过（401 门、403 门、partial 白名单、目录白名单）；契约锁测试 4/4 通过，导出双跑幂等。
 - Admin 全量 152/152；API Client 全量 24/24；typecheck 通过。
+
+## 2026-10-21 DEC04 批准与 T03 前置修订
+
+### 决策
+
+- **DEC04 已批准（用户，2026-10-21）**：内核 provider 首发路线。Evolution API 为首发 provider，WAHA 为备选适配器，Baileys 不直接引入；provider 适配层保留官方 Cloud API 后续接入位。
+- 决策理由：提速与多租户 SaaS 形态——客户自有账号扫码即用，Evolution 每实例独立代理满足多租户风控隔离；接受非官方协议的账号封禁运营风险；具体版本、许可原文、事件合同与扫码收发链路须在 T03 契约冻结前实测核实。
+
+### 文档同步
+
+- `API-CONTRACT.md` §API05：onboarding 返回 `session_handle`（原 `authorization_url`）；配对/恢复排除范围收窄为“面向他人账号”；内核事件合同改为 T03 实测钉版。
+- `CODE-FLOWS.md`/`STATES.md`/`FLOW-WALKTHROUGHS.md`/`EVENTS.md`/`ACCEPTANCE.md`：官方授权措辞改为 provider 内核接入；webhook 源改为已启用 provider；AC05.01 改为自有账号内核扫码接入真实证明。
+- `FEATURE-INVENTORY.md`/`traceability.json`/`TASKS.md`：F05 disposition 改为 `kernel_first_provider_adapter_onboarding`；T03 解锁为“DEC04 已批，待契约实测钉版与任务计划”。
+
+### 边界
+
+- 已完成代码（T01/T02/API04）不含官方渠道假设，本次零代码修改。
+- 领域模型不变：Evolution instance ↔ business_connections、url/apikey ↔ provider_configs、QR connect ↔ onboarding_intents、webhook ↔ connection_events。
+- T04 及后续消息/营销文档中的“官方服务窗口/模板”语义待 T04 按内核实际能力复核，不在本次 T03 范围内改动。

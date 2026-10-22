@@ -426,3 +426,13 @@
 - 客户端/前端：`@wa/api-client` 新增 `getDashboard`/`listProducts`（24/24 测试通过）；`/products` 页与工作台首页接入真实 API04，Admin 152/152 通过；注册表 F04 转正 `connected`，横幅守卫测试同步扩展。
 - 边界：dashboard 指标数据源显式 `partial`，KPI 复算/去重留 T10；目录能力全部 `unverified`，不违反 AC04.02/AC04.03。
 - 浏览器人工验收（2026-10-21，用户执行）：MAN01–MAN05 全部通过，证据与 trace_id 记录于 `docs/delivery/API04-LOCAL-MANUAL-TEST.md`；验收库以 API04 专用种子账号重建（密码不入库）。
+
+## 2026-10-21 DEC04 内核 provider 首发批准与文档同步
+
+用户批准 DEC04：Evolution API 首发 provider、WAHA 备选适配器、Baileys 不直接引入；provider 适配层保留官方 Cloud API 后续接入位。修改前确认分支已推送（be08a3e）。本次为零代码修改，仅契约/规格文档同步：
+
+- `DECISIONS.md`：DEC04 pending -> approved，批准记录含选择、理由、风险（非官方协议账号封禁运营风险）与实测钉版前置。
+- `API-CONTRACT.md` §API05：`authorization_url` -> `session_handle`；配对/恢复排除范围收窄为面向他人账号；provider 项标注 Evolution 首发、WAHA 备选。
+- `CODE-FLOWS.md`/`STATES.md`/`FLOW-WALKTHROUGHS.md`/`EVENTS.md`/`ACCEPTANCE.md`：官方授权/回调措辞改为 provider 内核接入/事件；webhook 路径候选改 `/webhooks/provider/{connection_id}`；AC05.01 改为自有账号内核扫码接入真实证明。
+- `FEATURE-INVENTORY.md`/`traceability.json`/`TASKS.md`：F05 disposition -> `kernel_first_provider_adapter_onboarding`；T03 依赖改为 DEC04（已批）。
+- `whatapp-development-progress.md`：新增 DEC04 批准与 T03 前置修订小节。

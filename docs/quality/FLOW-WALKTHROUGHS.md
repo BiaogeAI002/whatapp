@@ -58,9 +58,9 @@ S 页后续回归：直接打开/刷新必须先 GET support-auth/csrf 重验 S/
 
 | 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
 | --- | --- | --- | --- | --- |
-| F05.01 | M provider-configs -> connections -> onboarding -> 官方回调 -> GET connection -> revoke | intent 绑定 connection；SM03 pending_authorization -> verifying -> active，撤销先 disabled 后 revoked | 错 state/已消费/过期回调拒绝；未完成撤销保持本地 disabled；消费者配对/恢复接口不存在 | AC05.01；内部闭合，真实授权条件 DEC04 |
+| F05.01 | M provider-configs -> connections -> onboarding -> provider 内核事件 -> GET connection -> revoke | intent 绑定 connection；SM03 pending_authorization -> verifying -> active，撤销先 disabled 后 revoked | 错 state/已消费/过期事件拒绝；未完成撤销保持本地 disabled；面向他人账号的配对/恢复接口不存在 | AC05.01；内部闭合，DEC04 已批内核首发（Evolution 首发、WAHA 备选） |
 | F05.02 | M/K GET connections 过滤 -> M 分配/修改 note/归档 | connection_assignments 不改变企业所有权；归档保留消息/费用引用 | 越租户 ID 拒绝；有未终任务不归档；重分配后原成员新读写失权，非删除数据 | AC05.02；闭合 |
-| F05.03 | M POST check -> GET Job -> capability/events | SM03 active -> degraded -> active；Job.result 指向连接，错误码脱敏 | 接口暂不可用不当 revoked；返回 unverified 不当 supported；未经官方验证能力不编造 | AC05.03；内部闭合，能力 DEC04/12 |
+| F05.03 | M POST check -> GET Job -> capability/events | SM03 active -> degraded -> active；Job.result 指向连接，错误码脱敏 | 接口暂不可用不当 revoked；返回 unverified 不当 supported；未经 provider 实测能力不编造 | AC05.03；内部闭合，能力 DEC04/12 |
 | F06.01 | C1 已合法入库但无对话，M POST conversations，再读取历史/本人 read cursor | tenant+connection+contact 唯一，201 新或 200 既存；external_chat_id=null 合法 | 两个并发请求只一线程；建空线程不打开服务窗口；B 联系人/连接拒绝；已读按成员 | AC06.01；闭合 |
 | F06.02 | GET reply-bases -> POST messages -> worker -> 回执 -> GET message | messages 保存 SendIntent；policy_checks 重验；queued -> submitting -> accepted/delivered/read | 重启仍按原 purpose+新资格检查；无依据 service 拒绝；限流 retry_wait；早到回执待匹配或推进；迟到 timeout 不回退；unknown 不自动重发 | AC06.02；闭合，外部匹配能力 DEC04 |
 | F06.03 | 用户尝试群组/历史全量/联系人外部资料 | 读取 capabilities 和对应受限实现；不将 null/空列表当已支持 | 内部私聊模型不偷偷承担群组；未核实功能返回理由并阻止执行，等待独立协议/模型 | AC06.03；条件 DEC12 |

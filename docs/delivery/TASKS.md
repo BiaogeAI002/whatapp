@@ -18,7 +18,7 @@
 | 编号 | 状态 | 交付与可验证完成条件 | 依赖 |
 | --- | --- | --- | --- |
 | DOC03 | done | 按选定数据库生成完整字段/外键/索引/擦除与迁移规格；核对 unique null、锁和租户复合关联（T02 域：`architecture/DATA-MODEL-SPEC.md`，38 表 + unique-null O1-O12 + 锁矩阵 L1-L7，2026-09-17） | DEC01/DEC02/DEC03（已批 2026-09-17） |
-| DOC04 | done | 将获批 API Markdown 转 OpenAPI 3.1，所有请求/响应/枚举/错误/示例具备 schema；跑 lint/ref/正负示例验证（T02 域 API01-03：`api/OPENAPI-31.json`，51 端点/50 schema，2026-09-17 验证全过）；官方回调、公开订阅号码归属验证属 T03/T12 域，登记为待办缺口，不冒充完成 | DEC04/DEC07/DEC08/DEC09/DEC11 相关项（T02 域：DEC11 已批；DEC07 项标注条件，DEC13 验证码字段标候选） |
+| DOC04 | done | 将获批 API Markdown 转 OpenAPI 3.1，所有请求/响应/枚举/错误/示例具备 schema；跑 lint/ref/正负示例验证（T02 域 API01-03：`api/OPENAPI-31.json`，51 端点/50 schema，2026-09-17 验证全过）；provider 内核回调（DEC04 已批内核首发）、公开订阅号码归属验证属 T03/T12 域，登记为待办缺口，不冒充完成 | DEC04/DEC07/DEC08/DEC09/DEC11 相关项（T02 域：DEC11 已批；DEC07 项标注条件，DEC13 验证码字段标候选） |
 | DOC05 | in_progress | 每个工作包细化可执行 TDD 计划；实际测试/文件/命令/预计结果/提交范围，不能只写“实现接口”（T02-P1 计划已落盘 `superpowers/plans/2026-09-17-t02-identity-tenancy.md`，9 任务全量 TDD；T02-P2 计划已落盘并执行完毕 `superpowers/plans/2026-09-22-t02-p2-platform-identity.md`，6 任务全量 TDD，2026-09-23 复选框按终态勾选；T02-P3 计划已落盘并执行完毕 `superpowers/plans/2026-09-23-t02-p3-org-members-roles.md`，7 任务全量 TDD，2026-09-23 复选框按终态勾选；T02-P4 计划已落盘并执行完毕 `superpowers/plans/2026-09-23-t02-p4-support-access.md`，5 任务全量 TDD，2026-09-23 复选框按终态勾选；P5 计划已落盘并执行完毕 `superpowers/plans/2026-09-24-t02-p5-account-operations.md`，4 任务全量 TDD，2026-09-24 复选框按终态勾选；P5b MFA step-up 计划已落盘并执行完毕 `superpowers/plans/2026-09-26-t02-p5b-mfa-step-up.md`，2 任务全量 TDD，2026-09-27 复选框按终态勾选） | 对应 PRD/WF/SM/数据/API 经批准 |
 | DOC06 | done | 用户批准所选发布范围、文档版本、例外/延期项；对每个 T 登记 ready（已批范围：T01 骨架 2026-09-15；T02-P1 九任务 2026-09-17 用户批准，subagent-driven 执行，计划见 `superpowers/plans/2026-09-17-t02-identity-tenancy.md`） | DEC01-DEC12 中影响当前阶段的项 |
 
@@ -32,7 +32,7 @@
 | --- | --- | --- | --- | --- |
 | T01 | done；DEC01/02/10、DOC06 | 工程与工具链（骨架实施完毕，CI 证据见 WORK-LOG） | 候选 `Service/`、`vue/`、`packages/`、`infra/`、测试/锁文件/CI；Java 路线需重新定结构 | 新环境启动/健康/三端构建；秘密/fake 生产禁用；未装工具不称通过 |
 | T02 | done（P1-P5 + P5b 全相位：P1 2026-09-21，P2/P3/P4 2026-09-23，P5 2026-09-24，P5b MFA step-up 2026-09-27） | P1：F01 tenant M 面闭环及 G/T 身份物理地基；P2：P 平台身份闭环（bootstrap CLI、`/platform-auth` 路由组、audience 隔离、登录节流 rev4）；P3：F02/F03 组织·成员·角色·菜单·资源授权 + P 面租户元数据/域名验证意图 + `GET /jobs/{id}` 作业读取；P4：F03.03 支持访问 S 面——P 申请、M 审批（L6 行锁+子集+非自批）生成限时 grant、P 换独立 S 只读会话（三重绑定）、S 注册表白名单只读（AC03.03 S 面）；P5：F01 密码重置（O 面防枚举 202 + L3 一次性消费 + 改密吊销跨租户 M/P 全会话、S 连带惰性失效）、切换租户（必须已属于目标租户、换上下文撤旧发新、restricted 降级）、会话列表与撤销（本人/授权管理员、列表四键白名单不回 token）；P1-P5 全相位收官；P5b：DEC11 ② 切换进管理员上下文 MFA step-up——`POST /auth/mfa/step-up` 验 TOTP 置会话标记、switch 目标权限命中 `ADMIN_PERMISSIONS` 时要求该标记（403 固定文案指路）、rev7 加 `auth_sessions.mfa_verified` | `Service/app/modules/identity/`、rev6（support_access_requests/support_access_grants/support_sessions）、rev7（auth_sessions.mfa_verified）、隔离 MySQL tests | P5b MFA step-up CI [run 36310989590](https://github.com/BiaogeAI002/whatapp/actions/runs/36310989590)：442 passed，line 97.44%、branch 91.87%；P5 CI [run 35998049328](https://github.com/BiaogeAI002/whatapp/actions/runs/35998049328)：419 passed，line 97.40%、branch 91.71%；P4 CI [run 35967428891](https://github.com/BiaogeAI002/whatapp/actions/runs/35967428891)：383 passed，line 97.24%、branch 91.12%；P3 CI [run 35882747148](https://github.com/BiaogeAI002/whatapp/actions/runs/35882747148)：321 passed，line 96.78%、branch 89.63%；P2 CI [run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584)：166 passed，line 95.95%、branch 86.59%；P1 CI：122 passed，line 94.76%、branch 82.32%；AC01.03、AC02.03 队列停发、套餐不在 P1-P5；AC03.03 下载面属 T12 |
-| T03 | planned；T02、DEC04 | F05，F04/19 连接部分 | connections、provider adapter、onboarding、连接管理页 | AC05，自有官方企业授权与撤销真实证明，能力不虚报 |
+| T03 | planned；T02、DEC04（已批） | F05，F04/19 连接部分 | connections、provider adapter（Evolution 首发、WAHA 备选）、onboarding、连接管理页 | AC05，自有账号内核扫码接入与撤销真实证明，能力不虚报 |
 | T04 | planned；T03 | F06、F10/20 基础 | conversations/messages/contacts/consent/files、Outbox/Inbox、聊天 UI | AC06、AC10.02、AC20.01；收发、回执、重复/未知结果 |
 | T05 | planned；T04、DEC09 | F08、F17 配额 | developer_api/keys/idempotency/usage；API 管理与沙箱 | AC08、AC17.02；100 并发/10 额度、secret 一次展示 |
 | T06 | planned；T04、DEC07 翻译 | F07/F09 | customer_service/quick_replies/translation/keywords、客服 UI | AC07/09；模拟访客合同先通过，真实公开双端由 T09 验收，不循环依赖 |
@@ -64,7 +64,7 @@ T04 实施发送所必需的额度事务原语（bucket/reservation），T05 才
 
 ## 6. 本轮结束后
 
-DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 tenant-M 子范围已通过隔离 MySQL gate 并标记 done（当时的阶段注记）；T02 后续 P2-P5 各自分批编写计划并已全部执行完毕——T02 overall 现为 done（P1-P5 全相位 2026-09-24 + P5b DEC11 ② MFA step-up 2026-09-27，见上表），未以任何单相位验收扩张范围。下一步为 T03+（业务域，待 DEC04）。
+DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 tenant-M 子范围已通过隔离 MySQL gate 并标记 done（当时的阶段注记）；T02 后续 P2-P5 各自分批编写计划并已全部执行完毕——T02 overall 现为 done（P1-P5 全相位 2026-09-24 + P5b DEC11 ② MFA step-up 2026-09-27，见上表），未以任何单相位验收扩张范围。下一步为 T03+（业务域，DEC04 已批 2026-10-21，待 T03 契约实测钉版与任务计划）。
 
 ## LOG01 运行诊断补充任务（2026-10-12）
 

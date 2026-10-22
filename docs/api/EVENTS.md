@@ -55,11 +55,11 @@
 
 持久消费采用至少一次处理，在线 socket 是可丢失的提示通道，不宣称“至少一次必达”。last_event_id 在有界重放窗口内可补拉，过期发 resync_required，客户端通过 REST 重建。客户端按 event_id 去重，状态快照可忽略较小 resource_version，但消息新增、不同命中 ID 不能仅因 conversation version 较小就丢弃；服务端重放仍过滤当前权限。
 
-## 4. 官方 Webhook
+## 4. Provider Webhook
 
-路径候选 `/webhooks/meta`，与 `/api/v1` 业务路径分开。验证挑战、签名 header/算法和官方事件结构必须按 DEC04 的官方版本冻结，不在本轮编造。
+路径候选 `/webhooks/provider/{connection_id}`，与 `/api/v1` 业务路径分开。DEC04 内核首发：事件源为已启用 provider（Evolution 首发、WAHA 备选）的 webhook；验签使用 provider 配置的 apikey/签名方案，事件结构必须按实测版本在 T03 契约冻结时钉住，不在本轮编造。
 
-处理顺序：大小/速率限制 -> 原始 body 验签 -> 检查可信来源与目标企业连接 -> 提取提供商事件唯一键 -> 耐久 Inbox -> 返回官方要求的成功应答 -> 异步规范化 -> 业务事务/Outbox。
+处理顺序：大小/速率限制 -> 原始 body 验签 -> 检查可信来源与目标企业连接 -> 提取提供商事件唯一键 -> 耐久 Inbox -> 返回 provider 要求的成功应答 -> 异步规范化 -> 业务事务/Outbox。
 
 数据库不可写不得先返回成功。合法重复回调安全确认但不再处理；错误签名拒绝并审计脱敏元数据；未知连接不信任 body tenant_id。规范化失败保留受保护事件进入失败队列，不能丢弃后伪造成功消息。
 

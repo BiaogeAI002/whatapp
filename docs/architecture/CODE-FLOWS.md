@@ -32,13 +32,13 @@ P 提交 support-access-request 含 requested_resource_scope；M GET 待办并�
 
 ## WF03 企业正规接入与撤销
 
-对应 F05；API05；SM03。企业管理员请求 onboarding -> 服务端创建带 state/nonce 的授权意图 -> 官方授权 -> 核验来源和 state -> 获取可信企业/号码资源 -> 检查归属冲突 -> 加密凭据 -> verifying -> 健康/权限检查 -> active。
+对应 F05；API05；SM03。企业管理员请求 onboarding -> 服务端创建带 state/nonce 的接入意图 -> provider 适配层（DEC04：Evolution 首发、WAHA 备选）创建内核会话 -> 管理员用自有企业号扫码完成绑定 -> 内核事件/轮询核验连接归属与号码资源 -> 检查归属冲突 -> 会话凭据仅存 provider 侧 -> verifying -> 健康/权限检查 -> active。
 
-前置 API05 GET/POST provider-configs -> POST connections 得 connection_id -> POST onboarding 得 intent_id/authorization_url；intent 持久关联 connection_id。未配 secret 的 provider config 不能发送。授权超时转 error，迟到结果需检查意图仍有效；外部回调细节仍依 DEC04，不能伪造成功。
+前置 API05 GET/POST provider-configs -> POST connections 得 connection_id -> POST onboarding 得 intent_id/session_handle；intent 持久关联 connection_id。未配 secret 的 provider config 不能发送。接入超时转 error，迟到结果需检查意图仍有效；内核事件合同在 T03 契约冻结前按实测版本钉住，不能伪造成功。
 
-外部授权细节依赖 DEC04，不提供消费者配对码接口。重试同一接入意图不能生成多个绑定。撤销：先本地禁止新操作并写撤销作业 -> 官方撤销 -> 更新结果；失败保持本地禁用并显示未完成撤销，不恢复发送。
+外部接入细节依赖 DEC04 内核 provider（自有账号扫码）；不提供面向他人账号的配对/恢复接口。重试同一接入意图不能生成多个绑定。撤销：先本地禁止新操作并写撤销作业 -> provider 内核登出/撤销 -> 更新结果；失败保持本地禁用并显示未完成撤销，不恢复发送。
 
-归档不删除消息与费用。更改代理分配不跨企业转移所有权，且重新计算授权；需要企业转移时重新验证官方授权，而非迁移 secret。
+归档不删除消息与费用。更改代理分配不跨企业转移所有权，且重新计算授权；需要企业转移时重新验证 provider 接入，而非迁移 secret。
 
 ## WF04 消息发送、接收与回执
 
@@ -54,7 +54,7 @@ sequenceDiagram
   participant API as 消息 API
   participant DB as 数据库
   participant W as Worker
-  participant P as 官方提供商
+  participant P as Provider 内核
   UI->>API: 发送 + 幂等键
   API->>DB: 消息/额度/Outbox 同事务
   API-->>UI: 202 queued
