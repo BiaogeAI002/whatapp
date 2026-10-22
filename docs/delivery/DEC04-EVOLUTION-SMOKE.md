@@ -37,7 +37,7 @@
 | `GET /instance/connect/{instance}` | `200`；返回 `base64`、`code`、`count`、`pairingCode` | `session_handle` 由服务端持有，浏览器只拿短时二维码图片或一次性句柄 |
 | `GET /instance/connectionState/{instance}` | `200`；扫码前 `state=connecting` | 状态映射到 SM03 前须先核验连接归属与事件 |
 | `POST /webhook/set/{instance}` | `201`；持久化 URL/events/byEvents/base64 | webhook 必须经独立设置接口，不能依赖 create 的扁平字段 |
-| `DELETE /instance/logout/{instance}` | 待继续验证 | SM03 disabled → revoked 的真实证据 |
+| `DELETE /instance/logout/{instance}` | `200`；状态变为 `close` | SM03 disabled → revoked 的真实证据 |
 | `POST /message/sendText/{instance}` | `201`；返回 `messageType=conversation`、`status=PENDING` | 仅用于冒烟脚本，不属于 T03 API05 |
 
 创建实例使用 `integration=WHATSAPP-BAILEYS`。实测发现，虽然同版本 JSON schema 中写作大写 `Integration`，运行时请求实际接收小写 `integration`；该差异必须由适配层封装，不能让业务层依赖。
@@ -90,6 +90,9 @@ MESSAGES_UPSERT, SEND_MESSAGE, LOGOUT_INSTANCE, STATUS_INSTANCE
 - Task A1：通过。
 - Task A2：扫码已通过。2026-10-21 实测 `GET /instance/connectionState/wa-t03-smoke` 返回 `state=open`；webhook 收到 `connection.update`，其中 `state=open`、`statusReason=200`，并携带脱敏后的已绑定号码引用。
 - 测试消息已向用户自有号码 `861517709****` 发送一次，`POST /message/sendText/wa-t03-smoke` 返回 `201`、`messageType=conversation`、`status=PENDING`；webhook 已收到 `send.message`，其 data 字段包含 contextInfo、instanceId、key、message、messageTimestamp、messageType、pushName、source、status。
-- 待继续：用户确认手机实际收到消息、按需继续验证回执/入站事件、登出撤销、迟到事件。
+- 用户已确认另一个号码实际收到冒烟消息。另一号码回发后，webhook 收到 `messages.upsert`：`fromMe=false`、`messageType=conversation`、`status=DELIVERY_ACK`。
+- `POST /chat/findMessages/wa-t03-smoke` 按发送消息 ID 查到不可变回执序列：`SERVER_ACK → DELIVERY_ACK → READ`。
+- `DELETE /instance/logout/wa-t03-smoke` 返回 `200`；随后 `connectionState` 返回 `state=close`。webhook 依次收到 `status.instance`、`logout.instance`、`connection.update`，其中注销后的 `connection.update` 为 `state=close`、`statusReason=401`。
+- **Gate A：通过。** 版本、许可、创建、二维码、扫码、发送、实际到达、入站、三级回执和注销均已取得真实证据。
 
 已绑定号码在证据中只保留掩码，完整号码和个人头像 URL 不写入文档。
