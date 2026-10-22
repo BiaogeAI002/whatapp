@@ -221,6 +221,8 @@ def test_inbox_dedupe(db_engine):
 
 ## Phase D: Provider 适配层
 
+**Status:** complete。Evolution adapter、webhook token 校验、事件脱敏和 MockTransport 单元测试已完成。
+
 **Files:**
 - Create: `Service/app/integrations/providers/__init__.py`
 - Create: `Service/app/integrations/providers/base.py`（Protocol）
@@ -250,7 +252,7 @@ class ProviderAdapter(Protocol):
 
 ## Phase E: 后端 API（逐任务 TDD，每任务独立提交）
 
-**Status:** in_progress。12 条 M-only 路由、认证/权限门、统一 501、OpenAPI 锁和客户端类型已完成；provider 会话、数据库写操作、webhook Inbox 与 worker 尚未实现。
+**Status:** complete。12 条 M-only API05 路由均已有真实实现：CRUD、二维码复用、webhook Inbox/去重、分配、check/revoke/archive、capabilities/events、worker 领取入口均已完成。
 
 **Files（按任务逐步创建）：**
 - Create: `Service/app/modules/connections/{__init__,schemas,service,api}.py`
@@ -284,6 +286,8 @@ docker run --rm --network infra_default -v <repo>:/work -v <uvpy>:/uvpy:ro \
 ---
 
 ## Phase F: 前端接入
+
+**Status:** complete（adapter-ready）。ProviderConfigsView、ConnectionsView、API05 客户端方法和注册表已接入；等待真实浏览器扫描与 AC05 联合验收后转 connected。
 
 **Files:**
 - Modify: `packages/api-client/src/client.ts`（Phase B 冻结的全部 API05 方法与类型）

@@ -314,3 +314,11 @@ flowchart LR
 - T03 收紧为 M-only；K API key 认证延期到 T05/F08，不再在 T03 OpenAPI 中宣称可用。
 - OpenAPI 锁双跑幂等；@wa/api-client 新增 API05 类型与 13 个业务方法。
 - 验证：Service 全量 504 passed、覆盖率 96%；API05 骨架 4/4、契约锁 4/4、API Client 25/25；Ruff、mypy、admin typecheck、锁工件双跑幂等通过。
+
+### T03 第 3 批：Evolution 连接与前端接入
+
+- Evolution v2.3.7 adapter 已实现：会话创建、webhook 配置、二维码读取、状态查询、撤销、webhook token 校验和事件脱敏。
+- API05 provider-config 与 connection CRUD、onboarding 二维码复用、webhook 耐久 Inbox/去重、状态迁移、组织分配、check/revoke/archive、capabilities/events 和 worker 已落地。
+- K 身份继续延期 T05；T03 全部 API 为 M-only。
+- `ProviderConfigsView` 与 `ConnectionsView` 已消费真实 API，二维码直接显示 data URL；F05 保持 `adapter-ready`，真实浏览器扫码与 AC05 验收后再转 `connected`。
+- Service 全量 514 passed（总覆盖率 94%）；连接域与 adapter 16/16；Admin 154/154；API Client 25/25；typecheck/lint/build 通过。

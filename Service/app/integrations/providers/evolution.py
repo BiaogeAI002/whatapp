@@ -1,0 +1,146 @@
+"""Evolution API v2.3.7 adapter pinned by DEC04 Phase A evidence."""
+
+import hmac
+from datetime import datetime
+from typing import Any
+
+import httpx
+
+from app.integrations.providers.base import ProviderError, ProviderEvent
+
+_WEBHOOK_EVENTS = [
+    "INSTANCE_CREATE",
+    "QRCODE_UPDATED",
+    "CONNECTION_UPDATE",
+    "MESSAGES_UPSERT",
+    "MESSAGES_UPDATE",
+    "SEND_MESSAGE",
+    "SEND_MESSAGE_UPDATE",
+    "LOGOUT_INSTANCE",
+    "STATUS_INSTANCE",
+]
+_REDACTED_KEYS = {"apikey", "authorization", "base64", "code", "pairingcode", "qrcode"}
+
+
+def _redact(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: "<redacted>" if key.lower() in _REDACTED_KEYS else _redact(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    return value
+
+
+class EvolutionAdapter:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        transport: httpx.BaseTransport | None = None,
+        timeout_seconds: float = 10.0,
+    ) -> None:
+        self._client = httpx.Client(
+            base_url=base_url.rstrip("/"),
+            headers={"apikey": api_key},
+            transport=transport,
+            timeout=timeout_seconds,
+        )
+
+    def close(self) -> None:
+        self._client.close()
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        try:
+            response = self._client.request(method, path, **kwargs)
+        except httpx.HTTPError as exc:
+            raise ProviderError("provider_unavailable") from exc
+        if response.status_code >= 400:
+            raise ProviderError(f"provider_request_failed_{response.status_code}")
+        try:
+            value = response.json()
+        except ValueError as exc:
+            raise ProviderError("provider_invalid_response") from exc
+        if not isinstance(value, dict):
+            raise ProviderError("provider_invalid_response")
+        return value
+
+    def create_session(self, external_id: str) -> None:
+        self._request(
+            "POST",
+            "/instance/create",
+            json={
+                "instanceName": external_id,
+                "integration": "WHATSAPP-BAILEYS",
+            },
+        )
+
+    def configure_webhook(
+        self, external_id: str, webhook_url: str, webhook_token: str
+    ) -> None:
+        self._request(
+            "POST",
+            f"/webhook/set/{external_id}",
+            json={
+                "webhook": {
+                    "enabled": True,
+                    "url": webhook_url,
+                    "headers": {"X-WA-Webhook-Token": webhook_token},
+                    "byEvents": False,
+                    "base64": False,
+                    "events": _WEBHOOK_EVENTS,
+                }
+            },
+        )
+
+    def fetch_qr(self, external_id: str) -> str | None:
+        response = self._request("GET", f"/instance/connect/{external_id}")
+        base64_value = response.get("base64")
+        if not isinstance(base64_value, str) or not base64_value:
+            return None
+        if base64_value.startswith("data:"):
+            return base64_value
+        return f"data:image/png;base64,{base64_value}"
+
+    def fetch_status(self, external_id: str) -> str:
+        response = self._request("GET", f"/instance/connectionState/{external_id}")
+        instance = response.get("instance")
+        state = instance.get("state") if isinstance(instance, dict) else None
+        if not isinstance(state, str) or not state:
+            raise ProviderError("provider_invalid_status")
+        return state
+
+    def revoke_session(self, external_id: str) -> None:
+        self._request("DELETE", f"/instance/logout/{external_id}")
+
+    def verify_webhook(
+        self,
+        *,
+        headers: dict[str, str],
+        payload: dict[str, Any],
+        expected_token: str,
+    ) -> ProviderEvent:
+        provided = headers.get("x-wa-webhook-token", "")
+        if not hmac.compare_digest(provided, expected_token):
+            raise ProviderError("invalid webhook token")
+        event = payload.get("event")
+        instance = payload.get("instance")
+        event_at = payload.get("date_time")
+        if not isinstance(event, str) or not event:
+            raise ProviderError("invalid webhook payload")
+        if not isinstance(instance, str) or not instance:
+            raise ProviderError("invalid webhook payload")
+        if not isinstance(event_at, str) or not event_at:
+            raise ProviderError("invalid webhook payload")
+        try:
+            timestamp = datetime.fromisoformat(event_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ProviderError("invalid webhook timestamp") from exc
+        return ProviderEvent(
+            event=event,
+            instance=instance,
+            provider_event_at=timestamp.replace(tzinfo=None),
+            payload=_redact(payload),
+        )

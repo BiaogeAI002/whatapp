@@ -5,45 +5,52 @@ webhook Inbox 和生命周期业务尚未实现，因此通过门后统一返回
 伪造成功。
 """
 
-from typing import Annotated, Any, NoReturn, cast
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, SingleEnvelope
+from app.contracts.schemas import ListEnvelope, PageMeta, SingleEnvelope
+from app.core.request_id import get_request_id
+from app.integrations.providers.registry import build_provider_adapter
 from app.modules.connections import schemas as sch
+from app.modules.connections import service
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
     _actor,
     _if_match_version,
     _require_permission,
+    _tenant_id,
     check_csrf,
 )
 from app.modules.identity.schemas import JobView
 from app.modules.identity.services.common import ServiceError
 
 router = APIRouter(tags=["connections"])
-FEATURE_NOT_READY = "FEATURE_NOT_READY"
 ERROR_RESPONSES = {
     **AUTH_ERROR_RESPONSES,
-    501: {"model": ErrorBody},
 }
 
 
-def _guard(request: Request, permission: str, *, mutation: bool = False) -> None:
+def _guard(
+    request: Request, permission: str, *, mutation: bool = False
+) -> tuple[dict[str, object], str]:
     actor, session_id = _actor(request)
     _require_permission(actor, permission)
     if mutation:
         check_csrf(request, session_id)
+    return actor, session_id
 
 
-def _not_ready() -> NoReturn:
-    raise ServiceError(
-        FEATURE_NOT_READY,
-        "接口已注册，业务能力尚未实现",
-        status_code=501,
-    )
+def _initiator_id(actor: dict[str, object]) -> str:
+    member = actor.get("member")
+    if not isinstance(member, dict):
+        raise ServiceError("AUTH_REQUIRED", "会话缺少成员身份", status_code=401)
+    member_id = member.get("id")
+    if not isinstance(member_id, str) or not member_id:
+        raise ServiceError("AUTH_REQUIRED", "会话缺少成员身份", status_code=401)
+    return member_id
 
 
 @router.get(
@@ -57,9 +64,18 @@ def list_provider_configs(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    del limit, cursor
-    _guard(request, "connections.read")
-    _not_ready()
+    _, session_id = _guard(request, "connections.read")
+    rows, next_cursor = service.list_provider_configs(
+        _tenant_id(session_id),
+        limit=limit,
+        cursor=cursor,
+        settings=request.app.state.settings,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
 
 
 @router.post(
@@ -70,9 +86,14 @@ def list_provider_configs(
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def create_provider_config(body: sch.CreateProviderConfigRequest, request: Request):
-    del body
-    _guard(request, "connections.create", mutation=True)
-    _not_ready()
+    _, session_id = _guard(request, "connections.create", mutation=True)
+    row = service.create_provider_config(
+        _tenant_id(session_id),
+        name=body.name,
+        provider=body.provider,
+        settings=request.app.state.settings,
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.delete(
@@ -83,9 +104,9 @@ def create_provider_config(body: sch.CreateProviderConfigRequest, request: Reque
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def delete_provider_config(id: UUID, request: Request):
-    del id
-    _guard(request, "connections.update", mutation=True)
-    _not_ready()
+    _, session_id = _guard(request, "connections.update", mutation=True)
+    service.delete_provider_config(_tenant_id(session_id), str(id))
+    return Response(status_code=204)
 
 
 @router.get(
@@ -102,9 +123,20 @@ def list_connections(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    del q, status, organization_id, limit, cursor
-    _guard(request, "connections.read")
-    _not_ready()
+    _, session_id = _guard(request, "connections.read")
+    rows, next_cursor = service.list_connections(
+        _tenant_id(session_id),
+        q=q,
+        status=str(status) if status is not None else None,
+        organization_id=str(organization_id) if organization_id else None,
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
 
 
 @router.post(
@@ -115,9 +147,13 @@ def list_connections(
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def create_connection(body: sch.CreateConnectionRequest, request: Request):
-    del body
-    _guard(request, "connections.create", mutation=True)
-    _not_ready()
+    _, session_id = _guard(request, "connections.create", mutation=True)
+    row = service.create_connection(
+        _tenant_id(session_id),
+        name=body.name,
+        provider_config_id=str(body.provider_config_id),
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.get(
@@ -127,9 +163,9 @@ def create_connection(body: sch.CreateConnectionRequest, request: Request):
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def get_connection(id: UUID, request: Request):
-    del id
-    _guard(request, "connections.read")
-    _not_ready()
+    _, session_id = _guard(request, "connections.read")
+    row = service.get_connection(_tenant_id(session_id), str(id))
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.patch(
@@ -141,10 +177,15 @@ def get_connection(id: UUID, request: Request):
 def patch_connection(
     id: UUID, body: sch.PatchConnectionRequest, request: Request
 ):
-    del id, body
-    _guard(request, "connections.update", mutation=True)
-    _if_match_version(request)
-    _not_ready()
+    _, session_id = _guard(request, "connections.update", mutation=True)
+    version = _if_match_version(request)
+    row = service.update_connection(
+        _tenant_id(session_id),
+        str(id),
+        expected_version=version,
+        changes=body.model_dump(exclude_unset=True),
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.post(
@@ -155,10 +196,34 @@ def patch_connection(
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def start_onboarding(id: UUID, request: Request, response: Response):
-    del id
-    _guard(request, "connections.create", mutation=True)
+    actor, session_id = _guard(request, "connections.create", mutation=True)
+    member = actor.get("member")
+    initiator_id = (
+        str(cast(dict[str, Any], member).get("id"))
+        if isinstance(member, dict)
+        else ""
+    )
+    if not initiator_id:
+        raise ServiceError("AUTH_REQUIRED", "会话缺少成员身份", status_code=401)
+    factory = getattr(
+        request.app.state, "provider_adapter_factory", build_provider_adapter
+    )
+    adapter = factory(request.app.state.settings)
+    try:
+        row, created = service.start_onboarding(
+            _tenant_id(session_id),
+            str(id),
+            settings=request.app.state.settings,
+            adapter=adapter,
+            initiator_id=initiator_id,
+        )
+    finally:
+        close = getattr(adapter, "close", None)
+        if close is not None:
+            close()
+    response.status_code = 201 if created else 200
     response.headers["Cache-Control"] = "no-store"
-    _not_ready()
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.post(
@@ -171,9 +236,14 @@ def start_onboarding(id: UUID, request: Request, response: Response):
 def assign_connection(
     id: UUID, body: sch.CreateConnectionAssignmentRequest, request: Request
 ):
-    del id, body
-    _guard(request, "connections.update", mutation=True)
-    _not_ready()
+    _, session_id = _guard(request, "connections.update", mutation=True)
+    row = service.assign_connection(
+        _tenant_id(session_id),
+        str(id),
+        organization_id=str(body.organization_id),
+        actions=body.actions,
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.post(
@@ -184,9 +254,11 @@ def assign_connection(
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def check_connection(id: UUID, request: Request):
-    del id
-    _guard(request, "connections.update", mutation=True)
-    _not_ready()
+    actor, session_id = _guard(request, "connections.update", mutation=True)
+    row = service.check_connection(
+        _tenant_id(session_id), str(id), initiator_id=_initiator_id(actor)
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.post(
@@ -197,9 +269,11 @@ def check_connection(id: UUID, request: Request):
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def revoke_connection(id: UUID, request: Request):
-    del id
-    _guard(request, "connections.revoke", mutation=True)
-    _not_ready()
+    actor, session_id = _guard(request, "connections.revoke", mutation=True)
+    row = service.revoke_connection(
+        _tenant_id(session_id), str(id), initiator_id=_initiator_id(actor)
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.post(
@@ -209,9 +283,9 @@ def revoke_connection(id: UUID, request: Request):
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def archive_connection(id: UUID, request: Request):
-    del id
-    _guard(request, "connections.revoke", mutation=True)
-    _not_ready()
+    _, session_id = _guard(request, "connections.revoke", mutation=True)
+    row = service.archive_connection(_tenant_id(session_id), str(id))
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.get(
@@ -221,9 +295,9 @@ def archive_connection(id: UUID, request: Request):
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def get_connection_capabilities(id: UUID, request: Request):
-    del id
-    _guard(request, "connections.read")
-    _not_ready()
+    _, session_id = _guard(request, "connections.read")
+    data = service.get_connection_capabilities(_tenant_id(session_id), str(id))
+    return SingleEnvelope(data=data, trace_id=get_request_id())
 
 
 @router.get(
@@ -238,9 +312,18 @@ def list_connection_events(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    del id, limit, cursor
-    _guard(request, "connections.read")
-    _not_ready()
+    _, session_id = _guard(request, "connections.read")
+    rows, next_cursor = service.list_connection_events(
+        _tenant_id(session_id),
+        str(id),
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
 
 
 @router.post(
@@ -251,7 +334,24 @@ def list_connection_events(
 def provider_webhook(
     connection_id: UUID,
     payload: dict[str, Any],
+    request: Request,
     webhook_token: str = Header(alias="X-WA-Webhook-Token"),
 ):
-    del connection_id, payload, webhook_token
-    _not_ready()
+    del webhook_token
+    factory = getattr(
+        request.app.state, "provider_adapter_factory", build_provider_adapter
+    )
+    adapter = factory(request.app.state.settings)
+    try:
+        service.ingest_webhook(
+            str(connection_id),
+            headers=dict(request.headers),
+            payload=payload,
+            settings=request.app.state.settings,
+            adapter=adapter,
+        )
+    finally:
+        close = getattr(adapter, "close", None)
+        if close is not None:
+            close()
+    return SingleEnvelope(data={"ok": True}, trace_id=get_request_id())

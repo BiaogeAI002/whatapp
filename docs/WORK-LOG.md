@@ -452,3 +452,10 @@
 - T03 暂不开放 K 身份；API key 创建、scope 和 resource_scope 校验归 T05/F08。
 - 导出运行时 OpenAPI 锁并重生成 TS；客户端新增 provider-config、connection、onboarding、assignment、check/revoke/archive、capabilities/events 方法。
 - 测试：Service 全量 504 passed（line 96%/branch 91%）、API05 骨架 4/4、契约锁 4/4、API Client 25/25；Ruff、mypy、admin typecheck、锁工件双跑幂等通过。
+
+## 2026-10-21 T03 Evolution 连接业务与前端接入
+
+- 新增 Evolution v2.3.7 adapter（HTTPX）与 registry，覆盖 create session、webhook 配置、QR、status、logout、token 校验和 apikey/二维码脱敏。
+- API05 实现 provider-config / connection CRUD、onboarding QR 复用、connection_event_inbox 去重、pending→verifying→active、assignments、check/revoke/archive、capabilities/events 和最小 worker。
+- 前端新增 ProviderConfigsView、ConnectionsView；二维码使用短时 `qr_code` data URL，30 秒刷新；F05 注册表改为 `adapter-ready`。
+- 测试：Service 全量 514 passed（总覆盖率 94%）、连接域与 adapter 16/16、Admin 154/154、API Client 25/25；Ruff、mypy、typecheck、lint、build 通过。

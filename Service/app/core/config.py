@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     log_backup_count: int = 5
     database_url: str | None = None
     secret_key: str | None = None
+    evolution_base_url: str | None = None
+    evolution_api_key: str | None = None
+    evolution_webhook_token: str | None = None
+    public_service_base_url: str = "http://127.0.0.1:8100"
     mfa_encryption_keys: dict[str, str] = Field(default_factory=dict)
     mfa_active_key_id: str | None = None
 

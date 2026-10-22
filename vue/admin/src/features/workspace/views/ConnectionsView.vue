@@ -1,0 +1,147 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ApiError, api, type ConnectionStatus, type ConnectionView, type OnboardingIntentView, type ProviderConfigView } from '@wa/api-client'
+import { authStore } from '../../auth/authStore'
+
+const rows = ref<ConnectionView[]>([])
+const providers = ref<ProviderConfigView[]>([])
+const loading = ref(false)
+const error = ref('')
+const dialog = ref(false)
+const qrDialog = ref(false)
+const qr = ref<OnboardingIntentView>()
+const draft = ref({ name: '', providerConfigId: '' })
+let refreshTimer: number | undefined
+const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
+const canCreate = computed(() => permissions.value.has('connections.create'))
+const canUpdate = computed(() => permissions.value.has('connections.update'))
+const canRevoke = computed(() => permissions.value.has('connections.revoke'))
+const labels: Record<ConnectionStatus, string> = {
+  pending_authorization: '待扫码', verifying: '验证中', active: '已连接', degraded: '异常',
+  disabled: '已停用', revoked: '已撤销', error: '失败', archived: '已归档',
+}
+
+function describe(caught: unknown) {
+  return caught instanceof ApiError
+    ? `HTTP ${caught.status} · ${caught.code} · ${caught.message}${caught.traceId ? ` · trace_id=${caught.traceId}` : ''}`
+    : caught instanceof Error ? caught.message : '连接读取失败'
+}
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    await authStore.initialize()
+    if (authStore.status !== 'authenticated') return
+    const [providerResult, connectionResult] = await Promise.all([
+      api.listProviderConfigs(),
+      api.listConnections({ limit: 100 }),
+    ])
+    providers.value = providerResult.data
+    rows.value = connectionResult.data
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function create() {
+  error.value = ''
+  try {
+    await api.createConnection({ name: draft.value.name.trim(), provider_config_id: draft.value.providerConfigId }, globalThis.crypto.randomUUID())
+    dialog.value = false
+    await load()
+  } catch (caught) {
+    error.value = describe(caught)
+  }
+}
+
+async function refreshQr(row: ConnectionView) {
+  qr.value = (await api.startConnectionOnboarding(row.id, globalThis.crypto.randomUUID())).data
+  return qr.value
+}
+
+async function scan(row: ConnectionView) {
+  error.value = ''
+  qrDialog.value = true
+  try {
+    await refreshQr(row)
+    globalThis.clearInterval(refreshTimer)
+    refreshTimer = globalThis.setInterval(() => {
+      if (qr.value?.status === 'active') {
+        globalThis.clearInterval(refreshTimer)
+        void load()
+        return
+      }
+      void refreshQr(row).then(result => {
+        if (result?.status === 'active') {
+          globalThis.clearInterval(refreshTimer)
+          qrDialog.value = false
+          void load()
+        }
+      }).catch(caught => { error.value = describe(caught) })
+    }, 30_000)
+  } catch (caught) {
+    error.value = describe(caught)
+  }
+}
+
+async function action(id: string, name: 'check' | 'revoke' | 'archive') {
+  error.value = ''
+  try {
+    if (name === 'check') await api.checkConnection(id, globalThis.crypto.randomUUID())
+    else if (name === 'revoke') await api.revokeConnection(id, globalThis.crypto.randomUUID())
+    else await api.archiveConnection(id, globalThis.crypto.randomUUID())
+    await load()
+  } catch (caught) {
+    error.value = describe(caught)
+  }
+}
+
+function providerName(id: string) {
+  return providers.value.find(item => item.id === id)?.name ?? id
+}
+
+onMounted(() => { void load() })
+function stopRefresh() {
+  globalThis.clearInterval(refreshTimer)
+}
+
+onBeforeUnmount(stopRefresh)
+</script>
+
+<template>
+  <section class="workspace-page">
+    <div class="page-heading"><div><h1>企业连接</h1><p>Evolution 实例扫码接入、健康检查和撤销。</p></div><el-tag effect="plain">F05 · API05</el-tag></div>
+    <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
+    <el-card shadow="never">
+      <div class="table-actions"><span>{{ rows.length }} 个连接</span><el-button v-if="canCreate" type="primary" :disabled="!providers.length" @click="draft = { name: '', providerConfigId: providers[0]?.id ?? '' }; dialog = true">新增连接</el-button></div>
+      <el-skeleton v-if="loading" :rows="5" animated />
+      <el-table v-else :data="rows" stripe>
+        <el-table-column prop="name" label="名称" min-width="160" />
+        <el-table-column label="渠道" min-width="150"><template #default="{ row }">{{ providerName(row.provider_config_id) }}</template></el-table-column>
+        <el-table-column prop="phone_e164" label="号码" min-width="140"><template #default="{ row }">{{ row.phone_e164 ?? '未绑定' }}</template></el-table-column>
+        <el-table-column label="状态" min-width="110"><template #default="{ row }"><el-tag :type="row.status === 'active' ? 'success' : row.status === 'error' ? 'danger' : 'warning'">{{ labels[row.status as ConnectionStatus] }}</el-tag></template></el-table-column>
+        <el-table-column label="操作" min-width="250"><template #default="{ row }">
+          <el-button v-if="canCreate && ['pending_authorization','error','disabled','revoked'].includes(row.status)" link type="primary" @click="scan(row)">扫码接入</el-button>
+          <el-button v-if="canUpdate && row.status === 'active'" link @click="action(row.id, 'check')">健康检查</el-button>
+          <el-button v-if="canRevoke && !['revoked','archived'].includes(row.status)" link type="danger" @click="action(row.id, 'revoke')">撤销</el-button>
+          <el-button v-if="canRevoke && ['disabled','revoked','error'].includes(row.status)" link @click="action(row.id, 'archive')">归档</el-button>
+        </template></el-table-column>
+      </el-table>
+    </el-card>
+    <el-dialog v-model="dialog" title="新增企业连接" width="min(500px, 94vw)">
+      <el-form label-position="top" @submit.prevent="create">
+        <el-form-item label="名称" required><el-input v-model="draft.name" maxlength="80" /></el-form-item>
+        <el-form-item label="渠道配置" required><el-select v-model="draft.providerConfigId" style="width:100%"><el-option v-for="item in providers" :key="item.id" :label="item.name" :value="item.id" /></el-select></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="dialog = false">取消</el-button><el-button type="primary" @click="create">保存</el-button></template>
+    </el-dialog>
+    <el-dialog v-model="qrDialog" title="WhatsApp 扫码接入" width="min(480px, 94vw)" @closed="stopRefresh">
+      <div class="qr-dialog"><img v-if="qr?.qr_code" :src="qr.qr_code" alt="Evolution 二维码" /><el-empty v-else description="二维码生成中" /></div>
+      <p>手机 WhatsApp → 设置 → 已关联的设备 → 关联设备。二维码每 30 秒自动刷新。</p>
+      <template #footer><el-button @click="qrDialog = false">关闭</el-button></template>
+    </el-dialog>
+  </section>
+</template>

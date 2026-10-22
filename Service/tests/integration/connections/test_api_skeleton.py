@@ -71,32 +71,6 @@ def test_api05_requires_route_permission(client, seed_operator):
         assert response.json()["error"]["code"] == "FORBIDDEN"
 
 
-def test_api05_routes_are_registered_and_return_501_after_guard(client, seed_operator):
-    _, csrf = seed_operator(
-        codes=(
-            "connections.read",
-            "connections.create",
-            "connections.update",
-            "connections.revoke",
-        )
-    )
-    for method, path, body, headers in _operations():
-        request_headers = {**headers}
-        if "X-CSRF-Token" in request_headers:
-            request_headers["X-CSRF-Token"] = csrf
-        response = _call(client, method, path, body, request_headers)
-        assert response.status_code == 501, (method, path, response.text)
-        assert response.json()["error"]["code"] == "FEATURE_NOT_READY"
-
-    webhook = client.post(
-        f"/api/v1/webhooks/provider/{_ID}",
-        json={"event": "connection.update", "apikey": "never-echo"},
-        headers={"X-WA-Webhook-Token": "local-token"},
-    )
-    assert webhook.status_code == 501
-    assert webhook.json()["error"]["code"] == "FEATURE_NOT_READY"
-
-
 def test_api05_openapi_is_m_only_for_t03():
     schema = create_app(Settings(app_env="test")).openapi()
     expected = {

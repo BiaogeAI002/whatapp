@@ -77,7 +77,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F03 角色、权限、菜单、资源授权 | API03 | 角色、菜单、资源授权 | API03 适配器 | `listRoles`、`listPermissions`、`listMenus`、`createRole`、`updateRole`、`createResourceGrant`、`revokeResourceGrant` | `connected` | 角色写入、权限/菜单读取、资源授权创建/撤销已接入 |
 | F03 支持访问 | API03 | 支持访问审批、S 会话 | `authorizationSupportAdapters.ts` / `supportAuthStore.ts` | `listSupportAccessRequests`、`createSupportAccessRequest`、`approveSupportAccessRequest`、`createSupportSession`、`getSupportCsrf`、`listSupportMembers`、`listSupportOrganizations`、`logoutSupportSession` | `connected` | 支持请求/审批、独立 S 会话已接入，浏览器人工流程（MAN01–MAN09）已通过验收并正式转正 |
 | F04 工作台/功能目录 | API04 | 工作台概览、功能目录 | `DashboardView` / `ProductsView.vue` | `getDashboard`、`listProducts` | `connected` | 页面消费真实 API04；KPI 数据源按 T10 接入前返回显式 partial，目录未验证能力不显示已启用 |
-| F05 连接与渠道 | API05 | 企业连接、渠道配置 | 通用 Demo | 无 | `demo-only` | 外部提供商授权和连接 API 未完成 |
+| F05 连接与渠道 | API05 | 企业连接、渠道配置 | `ConnectionsView` / `ProviderConfigsView.vue` | API05 客户端全量方法 | `adapter-ready` | Evolution CRUD、扫码、webhook 与生命周期已接入；真实扫码和 AC05 联合验收前不标 connected |
 | F06/F07 消息与客服 | API06/API07 | 消息工作台、网站客服 | 通用 Demo | 无 | `demo-only` | 真实消息发送和客服 API 未完成 |
 | F08 开发者中心 | API08 | API 密钥、调用记录、沙箱 | 通用 Demo | 无 | `demo-only` | secret 一次展示和调用记录 API 未完成 |
 | F09 关键词 | API09 | 规则、命中、扫描 | 通用 Demo | 无 | `demo-only` | 后端规则与命中 API 未完成 |
