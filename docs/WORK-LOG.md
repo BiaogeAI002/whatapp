@@ -459,3 +459,4 @@
 - API05 实现 provider-config / connection CRUD、onboarding QR 复用、connection_event_inbox 去重、pending→verifying→active、assignments、check/revoke/archive、capabilities/events 和最小 worker。
 - 前端新增 ProviderConfigsView、ConnectionsView；二维码使用短时 `qr_code` data URL，30 秒刷新；F05 注册表改为 `adapter-ready`。
 - 测试：Service 全量 514 passed（总覆盖率 94%）、连接域与 adapter 16/16、Admin 154/154、API Client 25/25；Ruff、mypy、typecheck、lint、build 通过。
+- 真实 8100 端口 smoke 暴露迟到 `connection.update=close` 会把 `revoked` 回退为 `degraded`；修复后新增回归，连接域测试更新为 17/17。

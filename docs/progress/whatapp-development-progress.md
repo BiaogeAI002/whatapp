@@ -322,3 +322,4 @@ flowchart LR
 - K 身份继续延期 T05；T03 全部 API 为 M-only。
 - `ProviderConfigsView` 与 `ConnectionsView` 已消费真实 API，二维码直接显示 data URL；F05 保持 `adapter-ready`，真实浏览器扫码与 AC05 验收后再转 `connected`。
 - Service 全量 514 passed（总覆盖率 94%）；连接域与 adapter 16/16；Admin 154/154；API Client 25/25；typecheck/lint/build 通过。
+- 真实端口 smoke 发现并修复迟到 `connection.update=close` 将 `revoked` 回退为 `degraded` 的并发问题；新增终态不可回退回归，连接域现为 17/17。

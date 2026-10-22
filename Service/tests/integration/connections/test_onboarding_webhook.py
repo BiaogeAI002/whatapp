@@ -4,6 +4,8 @@ from helpers import FakeAdapter, setup_connection
 from helpers import headers as _headers
 from sqlalchemy import text
 
+from app.workers.connection_worker import run_once
+
 
 def test_onboarding_creates_once_and_returns_latest_qr(
     client, seed_operator
@@ -90,3 +92,38 @@ def test_webhook_is_deduplicated_and_drives_pending_to_active(
     )
     assert rejected.status_code == 401
     assert rejected.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
+def test_late_close_event_does_not_regress_revoked_connection(
+    client, seed_operator
+):
+    fake = FakeAdapter()
+    _, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    onboarding = client.post(
+        f"/api/v1/connections/{connection_id}/onboarding",
+        headers=_headers(csrf, "onboarding-create-123456"),
+    )
+    assert onboarding.status_code == 201
+    revoked = client.post(
+        f"/api/v1/connections/{connection_id}/revoke",
+        headers=_headers(csrf, "connection-revoke-123456"),
+    )
+    assert revoked.status_code == 202
+    assert run_once(settings=client.app.state.settings, adapter=fake)
+
+    late_close = client.post(
+        f"/api/v1/webhooks/provider/{connection_id}",
+        json={
+            "event": "connection.update",
+            "instance": fake.created[0],
+            "date_time": "2026-10-22T05:18:58.605Z",
+            "apikey": "<redacted>",
+            "data": {"state": "close", "statusReason": 401},
+        },
+        headers={"X-WA-Webhook-Token": "webhook-secret"},
+    )
+    assert late_close.status_code == 200
+    assert (
+        client.get(f"/api/v1/connections/{connection_id}").json()["data"]["status"]
+        == "revoked"
+    )

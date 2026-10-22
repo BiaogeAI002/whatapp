@@ -780,7 +780,9 @@ def ingest_webhook(
                     connection.authorized_at = now
                     _transition(session, connection, "active", "provider_open")
                 elif provider_state == "close":
-                    if connection.status == "disabled":
+                    if connection.status in {"revoked", "archived"}:
+                        pass
+                    elif connection.status == "disabled":
                         _transition(
                             session, connection, "revoked", "provider_logout"
                         )
