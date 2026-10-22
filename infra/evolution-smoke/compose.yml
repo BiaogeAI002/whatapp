@@ -1,0 +1,62 @@
+services:
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.7
+    container_name: wa-evolution-smoke
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    depends_on:
+      - evolution-redis
+      - evolution-postgres
+      - webhook
+    ports:
+      - "127.0.0.1:8201:8080"
+    volumes:
+      - evolution_instances:/evolution/instances
+    networks:
+      - evolution-smoke-net
+
+  webhook:
+    image: python:3.12-alpine
+    container_name: wa-evolution-smoke-webhook
+    restart: unless-stopped
+    command: python /app/webhook_receiver.py
+    volumes:
+      - ./webhook_receiver.py:/app/webhook_receiver.py:ro
+      - evolution_webhook_events:/events
+    networks:
+      - evolution-smoke-net
+
+  evolution-redis:
+    image: redis:8-alpine
+    container_name: wa-evolution-smoke-redis
+    restart: unless-stopped
+    command: redis-server --port 6379 --appendonly yes
+    volumes:
+      - evolution_redis:/data
+    networks:
+      - evolution-smoke-net
+
+  evolution-postgres:
+    image: postgres:16
+    container_name: wa-evolution-smoke-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=evolution
+      - POSTGRES_USER=evo
+      - POSTGRES_PASSWORD=evo_pw_2026
+    volumes:
+      - evolution_postgres:/var/lib/postgresql/data
+    networks:
+      - evolution-smoke-net
+
+volumes:
+  evolution_instances:
+  evolution_redis:
+  evolution_postgres:
+  evolution_webhook_events:
+
+networks:
+  evolution-smoke-net:
+    name: evolution-smoke-net
+    driver: bridge

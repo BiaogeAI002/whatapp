@@ -15,6 +15,7 @@
 - 状态机以 `STATES.md` SM03 为唯一权威：pending_authorization → verifying → active → degraded；disabled → revoked；error/archived 规则不变。
 - 租户隔离：所有表带 tenant 复合键与索引；跨租户一律 404/403，不泄露存在性。
 - 秘密安全：`secret_ref`/`secret_configured` 只存引用与布尔；任何 DTO、日志、错误消息不得回显 apikey。
+- Evolution `v2.3.7` 许可要求：管理员可见的开源组件使用通知必须可从系统设置或文档入口访问；Phase F/G 必须验收，不能只写在仓库文档。
 - 能力语义（AC05.03/DEC12）：`unverified` 不得当 `supported`；上游不可用不得当 `revoked`；不伪造空成功。
 - T03 范围不含消息发送：不实现 API06，不暴露 send 接口；Evolution 的 sendText 仅在 Phase A 冒烟脚本中直接调用以验证链路。
 - 不做：WAHA 代码、官方 Cloud API 代码、群组/历史、T04 消息、任意 URL 输入（provider 端点只能来自服务端允许清单）。
