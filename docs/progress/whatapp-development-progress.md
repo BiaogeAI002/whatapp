@@ -284,7 +284,7 @@ flowchart LR
 
 ### 文档同步
 
-- `API-CONTRACT.md` §API05：onboarding 返回 `session_handle`（原 `authorization_url`）；配对/恢复排除范围收窄为“面向他人账号”；内核事件合同改为 T03 实测钉版。
+- `API-CONTRACT.md` §API05：onboarding 返回 `qr_code` data URL（原 `authorization_url`）；重复 POST 复用同一 pending intent 并刷新二维码；配对/恢复排除范围收窄为“面向他人账号”；内核事件合同按实测钉版。
 - `CODE-FLOWS.md`/`STATES.md`/`FLOW-WALKTHROUGHS.md`/`EVENTS.md`/`ACCEPTANCE.md`：官方授权措辞改为 provider 内核接入；webhook 源改为已启用 provider；AC05.01 改为自有账号内核扫码接入真实证明。
 - `FEATURE-INVENTORY.md`/`traceability.json`/`TASKS.md`：F05 disposition 改为 `kernel_first_provider_adapter_onboarding`；T03 解锁为“DEC04 已批，待契约实测钉版与任务计划”。
 
@@ -293,3 +293,9 @@ flowchart LR
 - 已完成代码（T01/T02/API04）不含官方渠道假设，本次零代码修改。
 - 领域模型不变：Evolution instance ↔ business_connections、url/apikey ↔ provider_configs、QR connect ↔ onboarding_intents、webhook ↔ connection_events。
 - T04 及后续消息/营销文档中的“官方服务窗口/模板”语义待 T04 按内核实际能力复核，不在本次 T03 范围内改动。
+
+### API05 冻结前审查
+
+- 记录并关闭 6 个阻断项：二维码响应字段、部署级 provider 凭据、webhook 配置方法、耐久 Inbox、权限/菜单 seed、OAuth state/nonce 遗留。
+- 补齐 202 Job worker、列表游标分页、webhook `X-WA-Webhook-Token` 与 apikey 脱敏、同一 connection 唯一 onboarding intent。
+- 证据见 `docs/delivery/DEC04-READINESS-REVIEW.md`；API05 尚未进入实现，Phase B 冻结稿待用户确认。

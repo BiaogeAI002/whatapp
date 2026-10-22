@@ -432,7 +432,8 @@
 用户批准 DEC04：Evolution API 首发 provider、WAHA 备选适配器、Baileys 不直接引入；provider 适配层保留官方 Cloud API 后续接入位。修改前确认分支已推送（be08a3e）。本次为零代码修改，仅契约/规格文档同步：
 
 - `DECISIONS.md`：DEC04 pending -> approved，批准记录含选择、理由、风险（非官方协议账号封禁运营风险）与实测钉版前置。
-- `API-CONTRACT.md` §API05：`authorization_url` -> `session_handle`；配对/恢复排除范围收窄为面向他人账号；provider 项标注 Evolution 首发、WAHA 备选。
+- `API-CONTRACT.md` §API05：`authorization_url` -> 短时 `qr_code` data URL；provider session/apikey 仅留服务端；配对/恢复排除范围收窄为面向他人账号；provider 项标注 Evolution 首发、WAHA 备选。
 - `CODE-FLOWS.md`/`STATES.md`/`FLOW-WALKTHROUGHS.md`/`EVENTS.md`/`ACCEPTANCE.md`：官方授权/回调措辞改为 provider 内核接入/事件；webhook 路径候选改 `/webhooks/provider/{connection_id}`；AC05.01 改为自有账号内核扫码接入真实证明。
 - `FEATURE-INVENTORY.md`/`traceability.json`/`TASKS.md`：F05 disposition -> `kernel_first_provider_adapter_onboarding`；T03 依赖改为 DEC04（已批）。
 - `whatapp-development-progress.md`：新增 DEC04 批准与 T03 前置修订小节。
+- API05 冻结前审查发现并关闭 6 个阻断项，记录于 `docs/delivery/DEC04-READINESS-REVIEW.md`：onboarding 改返回 `qr_code`、provider 凭据改为部署环境、adapter 增加 webhook 配置、补 `connection_event_inbox`、补 T03 权限/菜单 seed、删除 OAuth state/nonce 残留；同步补 202 Job worker、分页、webhook token 与 apikey 脱敏要求。

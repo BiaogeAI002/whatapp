@@ -76,11 +76,12 @@ erDiagram
 
 | 实体 / 作用域 | 领域字段 | 唯一 / 索引 / 约束 |
 | --- | --- | --- |
-| `provider_configs` T | provider:V(40)!、name:V(80)!、secret_ref:V(255)?、capabilities:Json!、enabled:Bool=false | 未配置秘密仅可开始批准的正规 onboarding，不能调用发信；capability 值为 supported/unsupported/unverified |
-| `onboarding_intents` T | connection_id:Id!、provider_config_id:Id!、initiator_id:Id!、state_hash:V(255)!、nonce_hash:V(255)!、expires_at:Time!、consumed_at:Time? | connection 显式关联授权结果；state_hash 唯一、单次消费；不存消费者配对信息 |
+| `provider_configs` T | provider:V(40)!、name:V(80)!、secret_ref:V(255)?、capabilities:Json!、enabled:Bool=false | T03 的 Evolution 服务地址和 apikey 来自部署环境变量，不存明文；secret_ref 可记录 `env:EVOLUTION_API_KEY`；capability 值为 supported/unsupported/unverified |
+| `onboarding_intents` T | connection_id:Id!、provider_config_id:Id!、initiator_id:Id!、qr_generation:Int=0、last_qr_at:Time?、expires_at:Time!、consumed_at:Time? | 每个 tenant+connection 仅一条当前意图；重复 POST 复用该行并刷新二维码；不存二维码明文、provider session 或消费者配对信息 |
 | `business_connections` T | provider_config_id:Id!、provider:V(40)!、external_business_id:V(255)?、external_number_id:V(255)?、name:V(80)!、note:V(500)?、phone_e164:V(16)?、status:SM03!、authorized_at:Time?、last_checked_at:Time?、last_error_code:V(80)? | 活跃 provider+external_number_id 全局唯一绑定，未授权 null 不当业务唯一；tenant+status 索引 |
 | `connection_assignments` T | connection_id:Id!、organization_id:Id!、permissions:Json! | tenant+connection+org 唯一；不改变企业所有权 |
 | `connection_events` T | connection_id:Id!、occurred_at:Time!、from_state:V(40)?、to_state:V(40)!、reason_code:V(80)! | tenant+connection+time；只增 |
+| `connection_event_inbox` T | connection_id:Id!、provider_event:V(80)!、provider_event_at:Time!、dedupe_key:V(64)!、payload_hash:V(64)!、payload:Json!、status:pending/processing/processed/failed!、attempt:Int=0、last_error_code:V(80)?、processed_at:Time? | tenant+dedupe_key 唯一；先耐久落库再处理；payload 为立即脱敏后的内容，不含 apikey |
 | `contacts` T | phone_e164:V(16)!、display_name:V(80)?、source:V(80)!、suppressed:Bool=false、erased_at:Time? | tenant+phone 唯一；擦除按隐私策略处理可识别字段 |
 | `contact_tags` T | contact_id:Id!、tag:V(40)! | tenant+contact+tag 唯一 |
 | `consent_events` T | contact_id:Id!、channel:V(32)!、purpose:service/marketing!、action:grant/withdraw!、source:V(100)!、evidence_ref:V(255)!、policy_version:V(40)!、occurred_at:Time! | tenant+contact+purpose+time 索引；只增；营销需对应最新有效 grant |

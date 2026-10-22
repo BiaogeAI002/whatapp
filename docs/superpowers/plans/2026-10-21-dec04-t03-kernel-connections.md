@@ -15,6 +15,9 @@
 - 状态机以 `STATES.md` SM03 为唯一权威：pending_authorization → verifying → active → degraded；disabled → revoked；error/archived 规则不变。
 - 租户隔离：所有表带 tenant 复合键与索引；跨租户一律 404/403，不泄露存在性。
 - 秘密安全：`secret_ref`/`secret_configured` 只存引用与布尔；任何 DTO、日志、错误消息不得回显 apikey。
+- T03 的 Evolution 服务地址和全局 apikey 来自部署环境变量 `EVOLUTION_BASE_URL`、`EVOLUTION_API_KEY`；租户请求只创建 logical provider config，不提交 URL 或密钥。
+- onboarding 直接返回 `qr_code` data URL；响应 `Cache-Control:no-store`，重复 POST 复用同一 pending intent 并返回最新二维码，不返回 provider session/apikey。
+- Evolution webhook 使用 `X-WA-Webhook-Token` 常量时间校验；原始正文中的 `apikey` 在落库前删除，事件先进入耐久 Inbox。
 - Evolution `v2.3.7` 许可要求：管理员可见的开源组件使用通知必须可从系统设置或文档入口访问；Phase F/G 必须验收，不能只写在仓库文档。
 - 能力语义（AC05.03/DEC12）：`unverified` 不得当 `supported`；上游不可用不得当 `revoked`；不伪造空成功。
 - T03 范围不含消息发送：不实现 API06，不暴露 send 接口；Evolution 的 sendText 仅在 Phase A 冒烟脚本中直接调用以验证链路。
@@ -37,28 +40,37 @@
 **Interfaces:**
 - Produces: 冒烟环境 `http://127.0.0.1:8201`、全局 apikey（仅本地，不入库）、实例名 `wa-t03-smoke`。
 
-- [ ] **Step 1: 编写隔离 compose（不接入 infra 主网络）**
+- [x] **Step 1: 编写隔离 compose（不接入 infra 主网络）**
 
 ```yaml
 services:
   evolution:
-    image: etticao/evolution-api:<PINNED_TAG>
+    image: evoapicloud/evolution-api:v2.3.7
     container_name: wa-evolution-smoke
+    env_file:
+      - .env.local
     ports:
       - "127.0.0.1:8201:8080"
-    environment:
-      AUTHENTICATION_API_KEY: <LOCAL_SMOKE_KEY>
-      SERVER_TYPE: http
-      # Phase A 只验证最小链路；数据库/Redis 依赖按镜像文档最小化配置
+    depends_on:
+      - evolution-redis
+      - evolution-postgres
+      - webhook
+  evolution-redis:
+    image: redis:8-alpine
+  evolution-postgres:
+    image: postgres:16
+  webhook:
+    image: python:3.12-alpine
+    command: python /app/webhook_receiver.py
 ```
 
-`<PINNED_TAG>` 在拉取时确定并回填本文件；许可原文（LICENSE 链接与摘要）写入 `DEC04-EVOLUTION-SMOKE.md`。
+完整网络、卷和环境变量以 `infra/evolution-smoke/compose.yml` 为准；许可原文、镜像 digest 与健康字段写入 `DEC04-EVOLUTION-SMOKE.md`。
 
-- [ ] **Step 2: 启动并验证健康**
+- [x] **Step 2: 启动并验证健康**
 
 ```bash
-docker compose -f infra/evolution-smoke/compose.yml up -d
-curl --noproxy '*' -H "apikey: <LOCAL_SMOKE_KEY>" http://127.0.0.1:8201/
+docker compose -f infra/evolution-smoke/compose.yml --project-directory infra/evolution-smoke up -d
+curl --noproxy '*' -H "apikey: $EVOLUTION_API_KEY" http://127.0.0.1:8201/
 ```
 
 Expected: 服务可访问；记录版本号/健康字段。
@@ -66,12 +78,12 @@ Expected: 服务可访问；记录版本号/健康字段。
 ### Task A2: 全链路冒烟（建实例→扫码→收发→登出）
 
 **Files:**
-- Create: `scripts/dec04_smoke.sh`（仓库内脚本，key 与号码从环境变量读取）
+- Modify: `docs/delivery/DEC04-EVOLUTION-SMOKE.md`
 
 **Interfaces:**
 - Produces: 实测端点清单（create/connect/status/sendText/logout）、事件样例、QR 会话 TTL、失败重试语义，全部写入 `DEC04-EVOLUTION-SMOKE.md`，作为 Phase B 契约的唯一输入。
 
-- [ ] **Step 1: 建实例并出码**
+- [x] **Step 1: 建实例并出码**
 
 ```bash
 curl --noproxy '*' -X POST http://127.0.0.1:8201/instance/create \
@@ -83,7 +95,7 @@ curl --noproxy '*' -X POST http://127.0.0.1:8201/instance/connect/wa-t03-smoke \
 
 Expected: 返回 QR（base64/payload）；人工扫码后 status 变为已连接。记录 TTL 与轮询字段。
 
-- [ ] **Step 2: 收发与登出**
+- [x] **Step 2: 收发与登出**
 
 ```bash
 curl --noproxy '*' -X POST http://127.0.0.1:8201/message/sendText/wa-t03-smoke \
@@ -95,7 +107,7 @@ curl --noproxy '*' -X DELETE http://127.0.0.1:8201/instance/logout/wa-t03-smoke 
 
 Expected: 手机收到测试消息；登出后 status 关闭；webhook 事件样例完整记录。
 
-- [ ] **Step 3: 归档证据并提交**
+- [x] **Step 3: 归档证据并提交**
 
 记录：镜像 tag 与 digest、许可文件 URL 与原文摘要、每个端点的真实请求/响应 JSON（脱 key）、webhook 事件字段表、QR/状态轮询语义。提交：`docs(dec04): pin evolution version and smoke evidence`。
 
@@ -117,14 +129,14 @@ Expected: 手机收到测试消息；登出后 status 关闭；webhook 事件样
 
 ```text
 ProviderConfigView = {id, name, provider, enabled, secret_configured, capabilities}
-CreateProviderConfigRequest = {name:V(80), provider:enum(evolution|waha|cloud_api)}
+CreateProviderConfigRequest = {name:V(80), provider:"evolution"}（T03 仅暴露已实现 provider）
 ConnectionView = {id, name, provider, provider_config_id, organization_ids,
                  phone_e164, status, note, authorized_at, last_checked_at,
                  last_error_code, version}
-OnboardingIntentView = {intent_id, connection_id, session_handle, expires_at}
+OnboardingIntentView = {intent_id, connection_id, status, qr_code, expires_at}
 ConnectionEventView = {id, occurred_at, from_state, to_state, reason_code}
 AssignmentView = {id, connection_id, organization_id, actions, version}
-session_handle 语义 = Phase A 钉住的 QR 会话引用（Evolution 实例名+会话票据的服务端不透明句柄）
+qr_code 语义 = data:image/png;base64 短时二维码；provider 实例名/session/apikey 仅在服务端
 ```
 
 **端点清单（与既有 §API05 一致，细节按实测回填）：**
@@ -136,7 +148,7 @@ POST /connections/{id}/onboarding
 POST /connections/{id}/assignments；POST /connections/{id}/check
 POST /connections/{id}/revoke；POST /connections/{id}/archive
 GET /connections/{id}/capabilities；GET /connections/{id}/events
-POST /webhooks/provider/{connection_id}（独立前缀，apikey/签名按 Phase A 钉住）
+POST /webhooks/provider/{connection_id}（X-WA-Webhook-Token；正文 apikey 立即删除）
 ```
 
 - [ ] Step 1: 按实测回填契约与 schema（错误码、状态枚举、幂等键、ETag）。
@@ -160,8 +172,8 @@ POST /webhooks/provider/{connection_id}（独立前缀，apikey/签名按 Phase 
 provider_configs(tenant): id, created_at, updated_at, version, provider V(40),
   name V(80), secret_ref V(255)?, capabilities JSON, enabled BOOL=false
 onboarding_intents(tenant): id, ..., connection_id!, provider_config_id!,
-  initiator_id!, state_hash V(255) UNIQUE, nonce_hash V(255), expires_at,
-  consumed_at?  -- state_hash 唯一、单次消费
+  initiator_id!, qr_generation INT=0, last_qr_at?, expires_at,
+  consumed_at?  -- UNIQUE(tenant, connection)；重复 POST 复用同一行
 business_connections(tenant): id, ..., provider_config_id!, provider V(40),
   external_business_id?, external_number_id?, name V(80), note V(500)?,
   phone_e164 V(16)?, status SM03, authorized_at?, last_checked_at?,
@@ -171,17 +183,34 @@ connection_assignments(tenant): id, ..., connection_id!, organization_id!,
   permissions JSON；UNIQUE(tenant, connection, organization)
 connection_events(tenant): id, ..., connection_id!, occurred_at!,
   from_state V(40)?, to_state V(40)!, reason_code V(80)!；只增，tenant+connection+time 索引
+connection_event_inbox(tenant): id, ..., connection_id!, provider_event V(80)!,
+  provider_event_at!, dedupe_key V(64)!, payload_hash V(64)!, payload JSON!,
+  status pending/processing/processed/failed, attempt INT=0,
+  last_error_code?, processed_at?
+  UNIQUE(tenant, dedupe_key)；先落库再异步处理
+```
+
+同一 rev8 的 seed 还必须加入：
+
+```text
+permissions: connections.read / connections.create / connections.update / connections.revoke
+menus: menu.connections(route_name=connections, permission=connections.read, sort=40)
+       menu.provider-configs(route_name=provider-configs, permission=connections.read, sort=50)
 ```
 
 **关键测试（先写失败）：**
 
 ```python
 def test_migration_roundtrip(db_engine):
-    # upgrade head -> downgrade -1 -> upgrade head；五张表存在/重建
+    # upgrade head -> downgrade -1 -> upgrade head；六张表存在/重建
 def test_unique_active_connection_binding(db_engine):
     # 同 provider+external_number_id 活跃唯一；NULL external_number_id 不互斥
-def test_state_hash_single_consume(db_engine):
-    # state_hash 唯一冲突；consumed_at 只能写一次
+def test_one_intent_per_connection_and_qr_generation(db_engine):
+    # tenant+connection 唯一；重复 POST 递增 qr_generation，不新增行
+def test_connection_permissions_and_menus_seeded(db_engine):
+    # 四个 connections.* 权限和两个菜单存在
+def test_inbox_dedupe(db_engine):
+    # 同 tenant+dedupe_key 只允许一行
 ```
 
 命令：容器内 pytest `tests/integration/connections/test_models.py -v`（沿用 docker 网络跑法）。提交：`feat(t03): add connection domain schema and migration`。
@@ -202,15 +231,18 @@ def test_state_hash_single_consume(db_engine):
 ```python
 class ProviderAdapter(Protocol):
     async def create_session(self, cfg: ResolvedProviderConfig,
-                             connection_external_id: str) -> SessionHandle: ...
+                             connection_external_id: str) -> ProviderSession: ...
+    async def configure_webhook(self, cfg, external_id: str, webhook_url: str,
+                                webhook_token: str) -> None: ...
+    async def fetch_qr(self, cfg, external_id: str) -> str | None: ...
     async def fetch_status(self, cfg, external_id: str) -> ProviderStatus: ...
     async def revoke_session(self, cfg, external_id: str) -> None: ...
     async def verify_webhook(self, cfg, headers, raw_body: bytes) -> ProviderEvent | None: ...
 ```
 
-**规则：** 只实现 evolution；registry 校验 provider 枚举（Phase B 冻结）；端点 base_url 来自服务端允许清单，不接受请求体传入 URL；apikey 经 secret_ref 解引用，异常与日志不回显。
+**规则：** 只实现 evolution；`EVOLUTION_BASE_URL`/`EVOLUTION_API_KEY` 来自部署环境；`configure_webhook` 调用 `/webhook/set/{instance}` 并设置 `X-WA-Webhook-Token`；`fetch_qr` 将 base64 规范化为 `data:image/png;base64,...`；异常与日志不回显 URL credential、apikey、二维码。
 
-**测试：** mock httpx（Transport 层），覆盖 create/status/revoke/verify 正反路径 + apikey 不出现在任何异常文本。提交：`feat(t03): add evolution provider adapter`。
+**测试：** mock httpx（Transport 层），覆盖 create/configure_webhook/fetch_qr/status/revoke/verify 正反路径 + apikey/二维码不出现在异常文本。提交：`feat(t03): add evolution provider adapter`。
 
 ---
 
@@ -218,19 +250,21 @@ class ProviderAdapter(Protocol):
 
 **Files（按任务逐步创建）：**
 - Create: `Service/app/modules/connections/{__init__,schemas,service,api}.py`
-- Create: `Service/tests/integration/connections/{conftest.py,test_provider_configs.py,test_connections.py,test_onboarding.py,test_assignments.py,test_lifecycle.py,test_webhook.py}`
+- Create: `Service/app/workers/connection_worker.py`
+- Create: `Service/tests/integration/connections/{conftest.py,test_provider_configs.py,test_connections.py,test_onboarding.py,test_assignments.py,test_lifecycle.py,test_webhook.py,test_worker.py}`
 - Modify: `Service/app/main.py`（挂载 router）
 - Regenerate: `Service/contracts/openapi.lock.json`、`packages/api-client/src/generated`
 
 **任务切分（每个任务 = 红灯测试 → 实现 → 绿灯 → 导出锁 → 提交）：**
 
-1. **provider-configs**：401/403 门（`connections.create/read` 权限码按 Phase B）；创建只存 secret_ref+布尔；删除有连接依赖时 409；列表脱敏键集断言。
-2. **connections 基础**：POST 创建 pending_authorization + `connection_events` 首条（reason=created）；GET 租户隔离；PATCH 仅 name/note + If-Match。
-3. **onboarding 状态机**：POST onboarding → 行锁 intent（state_hash 唯一、未过期）→ adapter.create_session → 返回 `session_handle`；重复 onboarding 对同一 pending 连接返回现有意图（409 或幂等 200，按 Phase B 冻结）；webhook 事件驱动 pending→verifying→active；迟到/过期/已消费事件拒绝且不改状态。
-4. **webhook 入口**：独立前缀；大小/速率限制；raw body 验签（Phase A 钉的 apikey/签名）；Inbox 幂等键；核验 connection 归属后才落 `connection_events`。
+1. **provider-configs**：401/403 门；`provider` 只接受 `evolution`；服务 URL/apikey 取部署环境，tenant 请求不接受这两项；`secret_configured` 由环境是否完整派生；删除有连接依赖时 409；列表使用 ListEnvelope 和脱敏键集。
+2. **connections 基础**：POST 创建 pending_authorization + `connection_events` 首条（reason=created）；GET 使用 tenant 范围、过滤和 limit/cursor；PATCH 仅 name/note + If-Match。
+3. **onboarding 状态机**：POST onboarding → 锁 connection 与唯一 intent 行 → adapter.create_session + configure_webhook → 取二维码 → 返回 `qr_code`；重复 POST 对同一 pending 连接返回 200 和最新二维码，只递增 `qr_generation`，不创建第二实例/意图；webhook 事件驱动 pending→verifying→active；过期、重复、乱序和错误实例事件拒绝且不回退状态。
+4. **webhook 入口**：独立前缀；大小/速率限制；常量时间校验 `X-WA-Webhook-Token`；立即删除正文 apikey；将脱敏 payload 写入 `connection_event_inbox`，以 `sha256(event|instance|date_time|message_id?)` 去重；异步消费成功后才更新连接状态。
 5. **assignments**：tenant+connection+org 唯一；actions 白名单；跨租户 org 404。
 6. **check/revoke/archive**：check=202 Job（写 job_runs，禁新发送立即生效）；revoke 先 disabled→Job→adapter.revoke→revoked，失败保持 disabled+错误码；archive 无活动依赖 409/200 语义按契约。
-7. **capabilities/events 读**：脱敏事件列表；capability map 只回 supported/unsupported/unverified，不编造。
+7. **capabilities/events 读**：capabilities 只回 supported/unsupported/unverified；events 使用 ListEnvelope、limit/cursor 和脱敏字段。
+8. **connection worker**：新建 `Service/app/workers/connection_worker.py`，以 `FOR UPDATE SKIP LOCKED` 领取 `connection_check`/`connection_revoke` Job，调用 adapter，写 succeeded/failed/retrying；测试覆盖成功、上游失败、进程重启后可重领和终态不回退。
 
 **每任务的通用测试命令：**
 
@@ -241,7 +275,7 @@ docker run --rm --network infra_default -v <repo>:/work -v <uvpy>:/uvpy:ro \
   /uvpy/cpython-3.12.12-linux-x86_64-gnu/bin/python3 -m pytest tests/integration/connections/<file> -v
 ```
 
-**提交序列：** `feat(t03): add provider-configs API` → `feat(t03): add connections API` → `feat(t03): add kernel onboarding state machine` → `feat(t03): add provider webhook ingestion` → `feat(t03): add assignments` → `feat(t03): add connection lifecycle jobs` → `feat(t03): add capabilities and events`。
+**提交序列：** `feat(t03): add provider-configs API` → `feat(t03): add connections API` → `feat(t03): add kernel onboarding state machine` → `feat(t03): add provider webhook inbox` → `feat(t03): add assignments` → `feat(t03): add connection lifecycle jobs` → `feat(t03): add connection worker` → `feat(t03): add capabilities and events`。
 
 ---
 
@@ -254,7 +288,7 @@ docker run --rm --network infra_default -v <repo>:/work -v <uvpy>:/uvpy:ro \
 - Modify: `vue/admin/src/features/workspace/catalog.ts`、`router/index.ts`
 - Test: `vue/admin/tests/ProviderConfigsView.test.ts`、`ConnectionsView.test.ts`
 
-**规则：** 页面不渲染 apikey；`unverified` 无启用按钮；错误显示 HTTP 码+业务码+trace_id（沿用 API03/04 模式）；连接页轮询状态必须带 AbortController，换页丢弃旧响应。
+**规则：** `<img>` 直接显示 onboarding 返回的 `qr_code`，每 30 秒重新 POST onboarding 取同一 intent 的最新二维码，连接 active 后停止；页面不渲染 apikey；`unverified` 无启用按钮；错误显示 HTTP 码+业务码+trace_id（沿用 API03/04 模式）；状态轮询必须带 AbortController，换页丢弃旧响应。设置页或文档入口显示 Evolution API 使用通知。
 
 提交：`feat(t03): wire provider and connection pages`。
 
@@ -262,7 +296,7 @@ docker run --rm --network infra_default -v <repo>:/work -v <uvpy>:/uvpy:ro \
 
 ## Phase G: 验收与收口
 
-1. AC05.01：真实扫码接入成功/state 错误/已撤销三态，证据含 trace_id 与状态机事件行。
+1. AC05.01：真实扫码接入成功、二维码过期后刷新、重复/乱序事件拒绝、已撤销；证据含 trace_id 与状态机事件行。
 2. AC05.02：代理/组织越权 404/403；归档不删消息费用。
 3. AC05.03：内核断开/恢复/degraded 真实转换；secret 不回显；不伪造空成功。
 4. 全量门禁：Service 全套（隔离 MySQL）、API Client、Admin、typecheck/lint/build、锁工件双跑幂等、`git diff --check main`。

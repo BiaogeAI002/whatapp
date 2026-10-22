@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | `POST /instance/create` | `201`；创建 `wa-t03-smoke`；返回 instance/hash/qrcode/webhook/settings 等结构 | provider 实例创建成功；本地 T03 不向客户端返回全局 apikey/内核 hash |
 | `POST /instance/restart/{instance}` | `200` | 可用于健康检查/恢复意图，T03 暂不自动重启 |
-| `GET /instance/connect/{instance}` | `200`；返回 `base64`、`code`、`count`、`pairingCode` | `session_handle` 由服务端持有，浏览器只拿短时二维码图片或一次性句柄 |
+| `GET /instance/connect/{instance}` | `200`；返回 `base64`、`code`、`count`、`pairingCode` | 服务端将短时结果封装为 `qr_code` data URL；provider session 与 apikey 留在服务端 |
 | `GET /instance/connectionState/{instance}` | `200`；扫码前 `state=connecting` | 状态映射到 SM03 前须先核验连接归属与事件 |
 | `POST /webhook/set/{instance}` | `201`；持久化 URL/events/byEvents/base64 | webhook 必须经独立设置接口，不能依赖 create 的扁平字段 |
 | `DELETE /instance/logout/{instance}` | `200`；状态变为 `close` | SM03 disabled → revoked 的真实证据 |
