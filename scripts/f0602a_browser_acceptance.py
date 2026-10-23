@@ -122,11 +122,21 @@ async def main() -> None:
                 "})()"
             )
             await browser.wait(
-                f"document.body.innerText.includes({json.dumps(args.expect_text)})"
+                "(function(){"
+                "const expected="
+                f"{json.dumps(args.expect_text)};"
+                "return [...document.querySelectorAll('.conversation-message')].some("
+                "e=>e.querySelector('p')?.textContent?.trim()===expected);"
+                "})()"
             )
             await browser.wait(
-                f"document.body.innerText.includes({json.dumps(args.expect_text)}) "
-                "&& document.body.innerText.includes('已读')"
+                "(function(){"
+                "const expected="
+                f"{json.dumps(args.expect_text)};"
+                "const node=[...document.querySelectorAll('.conversation-message')].find("
+                "e=>e.querySelector('p')?.textContent?.trim()===expected);"
+                "return Boolean(node && node.innerText.includes('已读'));"
+                "})()"
             )
             await browser.screenshot(args.screenshot)
             result = {

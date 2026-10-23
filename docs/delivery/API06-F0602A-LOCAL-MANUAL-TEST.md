@@ -35,7 +35,8 @@
 | MAN10 | 等待真实 delivery/read 回执 | 通过；Evolution 依次产生 `DELIVERY_ACK`、`READ`，本地 `message_receipts` 两条均按 `keyId` 匹配到目标消息，消息单调推进为 `read` |
 | MAN11 | unknown 安全验证 | 自动化通过；超时/网络/5xx 路径落 `unknown`、reservation=`reconciliation_required`，下一轮 worker 不再调用 provider |
 | MAN12 | 浏览器最终读取 | 通过；同 client ID 只显示一条目标消息，回执后刷新显示“已读”；目标设备随后回复“111”，页面实时入库显示 |
-| MAN13 | 真实扁平回执兼容 | 通过；真实 `messages.update` 使用 `keyId` 关联外部消息、`messageId` 是 provider 行 ID；修复后先写回归 RED，再通过 targeted GREEN |
+| MAN13 | 真实扁平回执兼容 | 通过；真实 `messages.update` 只接受 `key.id`/`keyId` 关联外部消息，`messageId` 是 provider 行 ID，单独出现时必须忽略；先写 RED，再通过 targeted GREEN |
+| MAN14 | 浏览器“已读”证据防假阳性 | 通过；旧消息仍为“已接受”、另一条消息已“已读”时，旧检查会误判通过；修复后必须定位到目标消息自身并确认其包含“已读”，错误消息负例拒绝、真实已读正例通过 |
 
 ## 证据
 

@@ -400,3 +400,49 @@ def test_flat_evolution_messages_update_uses_key_id_for_correlation(
     assert message is not None and message.status == "read"
     assert [row.status for row in receipts] == ["delivered", "read"]
     assert all(row.message_id == queued["id"] for row in receipts)
+
+
+def test_flat_messages_update_without_key_id_is_ignored(
+    client,
+    outbound_ready,
+    configure_inbound_adapter,
+    db_engine,
+):
+    queued = _send(client, outbound_ready)
+    external_id = f"wamid.{uuid.uuid4().hex}"
+    assert (
+        run_once(
+            settings=client.app.state.settings,
+            adapter=AcceptedAdapter(external_id),
+        )
+        is True
+    )
+
+    response = client.post(
+        f"/api/v1/webhooks/provider/{outbound_ready['connection_id']}",
+        json={
+            "event": "messages.update",
+            "instance": outbound_ready["instance"],
+            "date_time": _event_at(60),
+            "data": {
+                "instanceId": "provider-instance-row",
+                "messageId": "provider-row-only",
+                "fromMe": True,
+                "status": "READ",
+                "remoteJid": "8613800000000@s.whatsapp.net",
+            },
+        },
+        headers=_WEBHOOK_HEADERS,
+    )
+    assert response.status_code == 200
+
+    with Session(db_engine) as session:
+        message = session.get(
+            Message,
+            (outbound_ready["tenant"]["id"], queued["id"]),
+        )
+        receipt_count = session.execute(
+            select(func.count()).select_from(MessageReceipt)
+        ).scalar_one()
+    assert message is not None and message.status == "accepted"
+    assert receipt_count == 0

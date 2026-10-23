@@ -67,7 +67,7 @@ def _external_id(item: dict[str, Any]) -> str | None:
     value = (
         key.get("id")
         if isinstance(key, dict)
-        else item.get("keyId") or item.get("messageId")
+        else item.get("keyId")
     )
     return value if isinstance(value, str) and value else None
 
