@@ -337,3 +337,10 @@ flowchart LR
 - worker 自动完成 connection_check 与 connection_revoke，最终状态 archived；事件包含 provider_open、admin_revoke、provider_logout、admin_archive。
 - 浏览器验收期间修复 active 后重复 onboarding 仍返回 pending、二维码轮询不停的问题。
 - F05 在注册表、矩阵和页面横幅中正式转 `connected`。
+
+### T04-A 契约与计划
+
+- API06 F06.01 冻结为 M-only：会话列表/详情/ensure、消息历史、归档/关注、分配和本人已读。
+- `OPENAPI-31.json` 新增 6 条路径与 6 个 schema，当前总计 70 条路径；引用与 OpenAPI 解析通过。
+- rev9 计划已落盘：contacts、conversations、conversation_assignments、conversation_reads、messages，包含入站 `messages.upsert` 归一化、并发 ensure、幂等去重和前端页面任务。
+- F06.02 发送/回执/F06.03 群组与历史能力明确延期，不在 T04-A 实施。
