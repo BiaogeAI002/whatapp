@@ -140,11 +140,11 @@ text = data.message.conversation or data.message.extendedTextMessage.text
 occurred_at = data.messageTimestamp
 ```
 
-- [ ] Step 1: Write failing webhook tests for `@lid` and `@s.whatsapp.net` inbound text. Expect contact identity upsert, conversation creation, message seq=1 and unread_count=1.
-- [ ] Step 2: Send the exact same event twice. Expect one Inbox row, one conversation and one message.
-- [ ] Step 3: Reject unsupported `@g.us` group chats and `fromMe=true` events from inbound creation.
-- [ ] Step 4: Ensure the provider external message ID uniqueness catches races even if raw event timestamps differ.
-- [ ] Step 5: Commit `feat(t04): ingest evolution inbound messages`.
+- [x] Step 1: Write failing webhook tests for `@lid` and `@s.whatsapp.net` inbound text. Expect contact identity upsert, conversation creation, message seq=1 and unread_count=1.
+- [x] Step 2: Send the exact same event twice. Expect one Inbox row, one conversation and one message.
+- [x] Step 3: Reject unsupported `@g.us` group chats and `fromMe=true` events from inbound creation.
+- [x] Step 4: Ensure the provider external message ID uniqueness catches races even if raw event timestamps differ.
+- [x] Step 5: Commit `feat(t04): ingest evolution inbound messages`.
 
 ### Task 4: Conversation page and client methods
 

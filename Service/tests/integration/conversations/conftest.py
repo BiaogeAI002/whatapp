@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.integrations.providers.base import ProviderEvent
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.conversations.models import Contact, Conversation, Message
 from app.modules.identity import security as sec
@@ -155,6 +156,7 @@ def make_conversation_assets(db_engine):
                 tenant_id=tenant_id,
                 provider_config_id=provider.id,
                 provider="evolution",
+                external_business_id=f"instance-{uuid.uuid4().hex[:12]}",
                 name="Conversation connection",
                 status="active",
                 authorized_at=_now(),
@@ -172,6 +174,7 @@ def make_conversation_assets(db_engine):
             return {
                 "connection_id": connection.id,
                 "contact_id": contact.id,
+                "instance": connection.external_business_id,
             }
 
     return _make
@@ -205,6 +208,7 @@ def conversation_setup(
         **assets,
         "secondary_connection_id": secondary_assets["connection_id"],
         "secondary_contact_id": secondary_assets["contact_id"],
+        "secondary_instance": secondary_assets["instance"],
         "assignee_id": assignee["id"],
         "other_tenant": other_tenant,
         "other_connection_id": other_assets["connection_id"],
@@ -254,3 +258,33 @@ def add_messages(db_engine):
             ]
 
     return _add
+
+
+@pytest.fixture()
+def configure_inbound_adapter(client):
+    """把 webhook token 与 provider event 验证接到确定性测试适配器。"""
+
+    settings = client.app.state.settings
+    object.__setattr__(settings, "evolution_webhook_token", "webhook-secret")
+
+    class _InboundAdapter:
+        def verify_webhook(
+            self,
+            *,
+            headers: dict[str, str],
+            payload: dict,
+            expected_token: str,
+        ) -> ProviderEvent:
+            assert headers.get("x-wa-webhook-token") == expected_token
+            event_at = datetime.fromisoformat(str(payload["date_time"]).replace("Z", "+00:00"))
+            return ProviderEvent(
+                event=str(payload["event"]),
+                instance=str(payload["instance"]),
+                provider_event_at=event_at.replace(tzinfo=None),
+                payload=payload,
+            )
+
+        def close(self) -> None:
+            return None
+
+    client.app.state.provider_adapter_factory = lambda settings: _InboundAdapter()

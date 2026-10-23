@@ -359,3 +359,10 @@ flowchart LR
 - ensure 收敛到 tenant+connection+contact 唯一会话并安全处理并发；PATCH/assign 使用 If-Match CAS，跨租户会话、消息和成员不可见。
 - 成员已读以 seq 单调水位持久化，未读仅统计 `seq > last_read_seq` 的 inbound 消息；`unread`、归档和关注筛选均走服务端查询。
 - 运行时 OpenAPI 与 TypeScript 类型已同步；API06 路由测试 10/10、会话域与契约锁 16/16、Service 全量 528 passed（94%）、API Client 25/25，Ruff/mypy/typecheck/lint 通过。
+
+### T04-A 第 3 批：Evolution 入站归一化
+
+- `messages.upsert` 已接入 Inbox 处理链，支持 `@lid`、`@s.whatsapp.net`、`conversation` 与 `extendedTextMessage.text`。
+- 联系人身份跨连接并发按租户身份短锁收敛；消息按 connection 锁、外部消息唯一键和会话 seq 行锁幂等落库。
+- 完整事件重放与新时间戳重放均保持单消息；群聊、fromMe 和非文本事件不创建会话/消息。
+- 验证：入站测试 7/7、Service 全量 535 passed（总覆盖率 93%），Ruff、mypy 通过。

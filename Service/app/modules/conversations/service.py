@@ -1,10 +1,12 @@
 """F06.01 租户会话、消息读取与成员已读水位。"""
 
+import hashlib
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select, text
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -17,9 +19,11 @@ from app.core.errors import (
     STATE_CONFLICT,
     VERSION_CONFLICT,
 )
+from app.integrations.providers.base import ProviderEvent
 from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.models import (
     Contact,
+    ContactIdentity,
     Conversation,
     ConversationAssignment,
     ConversationRead,
@@ -472,3 +476,273 @@ def get_message(tenant_id: str, message_id: str) -> dict[str, Any]:
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _MESSAGE_NOT_FOUND, status_code=404)
         return _message_view(row)
+
+
+def _normalize_remote_jid(remote_jid: str) -> tuple[str, str] | None:
+    if remote_jid.endswith("@lid"):
+        external_id = remote_jid.removesuffix("@lid")
+        return ("lid", external_id) if external_id else None
+    if remote_jid.endswith("@s.whatsapp.net"):
+        number = remote_jid.removesuffix("@s.whatsapp.net").split(":", 1)[0]
+        return ("msisdn", number) if number.isdigit() else None
+    # 群聊、广播列表和未知 JID 不进入 F06.01 私聊入站。
+    return None
+
+
+def _provider_time(value: Any, fallback: datetime) -> datetime:
+    if isinstance(value, dict):
+        low = value.get("low")
+        high = value.get("high")
+        if isinstance(low, int) and isinstance(high, int):
+            value = (high << 32) | (low & 0xFFFFFFFF)
+    if isinstance(value, str):
+        try:
+            value = float(value) if value.replace(".", "", 1).isdigit() else value
+        except ValueError:
+            value = None
+    if isinstance(value, (int, float)):
+        timestamp = float(value)
+        if timestamp > 100_000_000_000:
+            timestamp /= 1000
+        try:
+            return datetime.fromtimestamp(timestamp, UTC).replace(tzinfo=None)
+        except (OverflowError, OSError, ValueError):
+            return fallback
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed.replace(tzinfo=None)
+        except ValueError:
+            return fallback
+    return fallback
+
+
+def _inbound_text(data: dict[str, Any]) -> str | None:
+    message = data.get("message")
+    if not isinstance(message, dict):
+        return None
+    text = message.get("conversation")
+    if isinstance(text, str) and text.strip():
+        return text
+    extended = message.get("extendedTextMessage")
+    if isinstance(extended, dict):
+        text = extended.get("text")
+        if isinstance(text, str) and text.strip():
+            return text
+    return None
+
+
+@contextmanager
+def _identity_write_lock(session: Session, lock_name: str):
+    # provider 身份是租户级唯一，不同连接并发更新同一身份时需要短临界区收敛。
+    acquired = session.execute(text("SELECT GET_LOCK(:name, 5)"), {"name": lock_name}).scalar_one()
+    if acquired != 1:
+        raise ServiceError(STATE_CONFLICT, "联系人身份忙，请稍后重试", status_code=409)
+    try:
+        yield
+    finally:
+        session.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": lock_name}).scalar_one()
+
+
+def _resolve_contact_for_identity(
+    session: Session,
+    tenant_id: str,
+    *,
+    identity_type: str,
+    external_id: str,
+    display_name: str | None,
+    occurred_at: datetime,
+) -> Contact:
+    identity = session.execute(
+        select(ContactIdentity)
+        .where(
+            ContactIdentity.tenant_id == tenant_id,
+            ContactIdentity.identity_type == identity_type,
+            ContactIdentity.external_id == external_id,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    phone = f"+{external_id}" if identity_type == "msisdn" and len(external_id) <= 15 else None
+    if identity is not None:
+        if occurred_at > identity.last_seen_at:
+            identity.last_seen_at = occurred_at
+            identity.version += 1
+        contact = session.execute(
+            select(Contact)
+            .where(
+                Contact.tenant_id == tenant_id,
+                Contact.id == identity.contact_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if contact is None:
+            raise ServiceError(STATE_CONFLICT, "联系人身份状态冲突", status_code=409)
+        if contact.display_name is None and display_name:
+            contact.display_name = display_name
+        return contact
+
+    contact = None
+    if phone is not None:
+        contact = session.execute(
+            select(Contact).where(
+                Contact.tenant_id == tenant_id,
+                Contact.phone_e164 == phone,
+            )
+        ).scalar_one_or_none()
+    if contact is None:
+        contact = Contact(
+            tenant_id=tenant_id,
+            phone_e164=phone,
+            display_name=display_name,
+            source="evolution_inbound",
+            suppressed=False,
+        )
+        session.add(contact)
+        session.flush()
+    if contact.display_name is None and display_name:
+        contact.display_name = display_name
+
+    session.add(
+        ContactIdentity(
+            tenant_id=tenant_id,
+            contact_id=contact.id,
+            identity_type=identity_type,
+            external_id=external_id,
+            first_seen_at=occurred_at,
+            last_seen_at=occurred_at,
+        )
+    )
+    session.flush()
+    return contact
+
+
+def _contact_for_identity(
+    session: Session,
+    tenant_id: str,
+    *,
+    identity_type: str,
+    external_id: str,
+    display_name: str | None,
+    occurred_at: datetime,
+) -> Contact:
+    digest = hashlib.sha256(f"{tenant_id}:{identity_type}:{external_id}".encode()).hexdigest()
+    with _identity_write_lock(session, f"wa-identity:{digest[:52]}"):
+        return _resolve_contact_for_identity(
+            session,
+            tenant_id,
+            identity_type=identity_type,
+            external_id=external_id,
+            display_name=display_name,
+            occurred_at=occurred_at,
+        )
+
+
+def ingest_inbound_text(
+    session: Session,
+    tenant_id: str,
+    connection: BusinessConnection,
+    event: ProviderEvent,
+) -> dict[str, Any] | None:
+    """把一条 Evolution 私聊文本事件归一化为联系人、会话和消息。"""
+
+    if event.event.lower().replace("_", ".") != "messages.upsert":
+        return None
+    data = event.payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    key = data.get("key")
+    if not isinstance(key, dict) or key.get("fromMe") not in (False, 0):
+        return None
+    remote_jid = key.get("remoteJid")
+    message_id = key.get("id")
+    if not isinstance(remote_jid, str) or not isinstance(message_id, str):
+        return None
+    if not message_id or len(message_id) > 255:
+        return None
+    identity = _normalize_remote_jid(remote_jid)
+    text = _inbound_text(data)
+    if identity is None or text is None or len(text) > 4096:
+        return None
+    identity_type, external_id = identity
+    if len(external_id) > 255:
+        return None
+
+    existing = session.execute(
+        select(Message).where(
+            Message.tenant_id == tenant_id,
+            Message.connection_id == connection.id,
+            Message.external_message_id == message_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return _message_view(existing)
+
+    occurred_at = _provider_time(data.get("messageTimestamp"), event.provider_event_at)
+    display_name = data.get("pushName")
+    if not isinstance(display_name, str) or not display_name.strip():
+        display_name = None
+    elif len(display_name) > 80:
+        display_name = display_name[:80]
+    contact = _contact_for_identity(
+        session,
+        tenant_id,
+        identity_type=identity_type,
+        external_id=external_id,
+        display_name=display_name,
+        occurred_at=occurred_at,
+    )
+
+    conversation = session.execute(
+        select(Conversation)
+        .where(
+            Conversation.tenant_id == tenant_id,
+            Conversation.connection_id == connection.id,
+            Conversation.contact_id == contact.id,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if conversation is None:
+        conversation = Conversation(
+            tenant_id=tenant_id,
+            connection_id=connection.id,
+            contact_id=contact.id,
+            external_chat_id=remote_jid,
+            last_message_seq=0,
+            archived=False,
+            starred=False,
+        )
+        session.add(conversation)
+        session.flush()
+    elif conversation.external_chat_id is None:
+        conversation.external_chat_id = remote_jid
+
+    # connection 行锁之外的调用者仍可能并发；会话锁后再次按外部 ID 收敛重复消息。
+    existing = session.execute(
+        select(Message).where(
+            Message.tenant_id == tenant_id,
+            Message.connection_id == connection.id,
+            Message.external_message_id == message_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return _message_view(existing)
+
+    conversation.last_message_seq += 1
+    if conversation.last_message_at is None or occurred_at > conversation.last_message_at:
+        conversation.last_message_at = occurred_at
+    if conversation.last_inbound_at is None or occurred_at > conversation.last_inbound_at:
+        conversation.last_inbound_at = occurred_at
+    message = Message(
+        tenant_id=tenant_id,
+        conversation_id=conversation.id,
+        connection_id=connection.id,
+        seq=conversation.last_message_seq,
+        direction="inbound",
+        kind="text",
+        body=text,
+        external_message_id=message_id,
+        occurred_at=occurred_at,
+    )
+    session.add(message)
+    session.flush()
+    return _message_view(message)

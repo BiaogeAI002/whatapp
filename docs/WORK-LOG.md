@@ -496,3 +496,11 @@
 - 已读接口把 `last_message_id` 解析为会话内 seq，MySQL upsert 以 `GREATEST(last_read_seq, incoming)` 单调推进；未读数只统计 `inbound AND seq > last_read_seq`，成员游标互不影响。
 - OpenAPI 锁两次导出哈希一致，补齐 POST `Idempotency-Key` 与 428 声明；TypeScript 类型重生成，契约锁 4/4、API Client 25/25、typecheck/lint 通过。
 - 测试：会话 API 10/10、会话域加契约锁 16/16；Service 全量 528 passed（总覆盖率 94%），Ruff、mypy 通过。
+
+## 2026-10-23 T04-A 第 3 批：Evolution 入站归一化
+
+- `messages.upsert` 私聊文本接入 Inbox 后归一化：支持 `@lid` 与 `@s.whatsapp.net`，文本同时读取 `conversation` 和 `extendedTextMessage.text`。
+- 联系人身份按 tenant+identity_type+external_id 收敛；LID 不反推手机号，MSISDN 同步生成 E.164 号码。不同连接并发写同一身份时使用短 MySQL 命名锁，锁定读解决 REPEATABLE READ 快照差异。
+- 同事件完整重放由 Inbox dedupe 拦截；同外部消息 ID、不同 provider 时间戳由 messages 唯一键和 connection 行锁收敛，只保留一条消息。
+- 会话行锁分配严格递增 seq，并更新 last_message/last_inbound 水位；群聊、fromMe=true/1、非文本和未知 JID 只记录 Inbox，不创建会话或消息。
+- 测试：入站归一化 7/7（含跨连接身份并发）；Service 全量 535 passed（总覆盖率 93%），Ruff、mypy 通过。
