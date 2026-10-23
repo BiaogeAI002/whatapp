@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class StrictRequest(BaseModel):
@@ -64,3 +64,37 @@ class MessageView(BaseModel):
     occurred_at: datetime
     status: str | None = Field(default=None, max_length=40)
     version: int = Field(ge=1)
+
+
+class InboundReplyBasis(StrictRequest):
+    type: Literal["inbound_reply"]
+    id: UUID
+
+
+class SendTextMessageRequest(StrictRequest):
+    client_message_id: UUID
+    kind: Literal["text"]
+    text: str = Field(min_length=1, max_length=4096)
+    purpose: Literal["service"]
+    business_basis: InboundReplyBasis
+
+    @field_validator("text")
+    @classmethod
+    def text_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("text must not be blank")
+        return value
+
+
+class ReplyBasisView(BaseModel):
+    type: Literal["inbound_reply"]
+    id: UUID
+    body_preview: str = Field(max_length=160)
+    occurred_at: datetime
+
+
+class ReplyBasesView(BaseModel):
+    conversation_id: UUID
+    connection_ready: bool
+    allowed_purposes: list[Literal["service"]]
+    bases: list[ReplyBasisView]

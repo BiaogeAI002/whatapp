@@ -4,6 +4,7 @@
 
 - `wa-api-t03-test`：API05 后端，发布 `127.0.0.1:8100`
 - `wa-api-t03-worker-test`：常驻 connection worker，每 2 秒领取 check/revoke Job
+- `wa-api-t03-message-worker-test`：独立 outbound message worker，每 1 秒领取 queued 文本消息
 
 两个容器同时连接：
 

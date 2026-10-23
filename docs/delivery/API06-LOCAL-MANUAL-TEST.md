@@ -35,9 +35,9 @@
 | MAN02 | 绑定新验收连接并检查 Evolution webhook | 通过；新 connection 为 active；Evolution webhook 指向该 connection，订阅 `MESSAGES_UPSERT`、`CONNECTION_UPDATE` |
 | MAN03 | 从主号向用户自有另一号码发送验收提示 | 通过；`sendText` 返回 201，提示编号 `API06-IN-20261023-EB348EC5` |
 | MAN04 | 用户另一手机回复验收提示 | 通过；Evolution webhook 在 2026-10-23 07:20:58 UTC 收到真实回复，trace `e82c25fa-f124-42f0-b30e-3f34a0066e75` |
-| MAN05 | 实时 MSISDN 归一化 | 通过；消息 ID `AC1D4C4C47D311DD569FA90BD090E443`，发送号码归一化为 MSISDN，external_chat_id `8615177092143@s.whatsapp.net`，正文“收到消息” |
+| MAN05 | 实时 MSISDN 归一化 | 通过；消息 ID `AC1D4C4C47D311DD569FA90BD090E443`，发送号码归一化为 MSISDN，external_chat_id `861517709****@s.whatsapp.net`，正文“收到消息” |
 | MAN06 | 数据库归一化 | 通过；新增 1 个 MSISDN 身份、1 个会话、1 条 inbound/text 消息；conversation `last_message_seq=1` |
-| MAN07 | 浏览器读取实时会话 | 通过；联系人 `AsisYu`，号码掩码 `+86*******2143`，页面显示“收到消息”；列表 trace `0594e2f8-bfbd-45f4-9de3-6c1ff21694a2` |
+| MAN07 | 浏览器读取实时会话 | 通过；联系人显示名不入库，号码掩码 `+86*******2143`，页面显示“收到消息”；列表 trace `0594e2f8-bfbd-45f4-9de3-6c1ff21694a2` |
 | MAN09 | 重放同一 webhook | 通过；HTTP 200，trace `5e49c150-e552-42be-9672-9f18839aed77`；仍只有 1 条 Inbox、1 个会话、1 条消息 |
 | MAN10 | 同租户第二成员读取 | 通过；读取前 unread_count=1，打开页面后为 0；两成员各有独立 `last_read_seq=1` |
 | MAN11 | 另一租户直接读取会话/消息 | 通过；会话列表为空，会话与消息详情均为 HTTP 404 `RESOURCE_NOT_FOUND`；trace `0ed4e346-9a43-4537-a711-ecccee94e241`、`a0d4cdd0-494c-4330-a5c1-63298c730b7f` |

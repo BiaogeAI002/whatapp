@@ -8,9 +8,10 @@ from typing import Any, Protocol
 class ProviderError(Exception):
     """Safe provider failure; messages never include credentials or payloads."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, *, http_status: int | None = None):
         super().__init__(code)
         self.code = code
+        self.http_status = http_status
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,12 @@ class ProviderEvent:
     instance: str
     provider_event_at: datetime
     payload: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ProviderSendResult:
+    external_message_id: str
+    status: str | None = None
 
 
 class ProviderAdapter(Protocol):
@@ -33,6 +40,13 @@ class ProviderAdapter(Protocol):
     def fetch_status(self, external_id: str) -> str: ...
 
     def revoke_session(self, external_id: str) -> None: ...
+
+    def send_text(
+        self,
+        external_id: str,
+        recipient: str,
+        text: str,
+    ) -> ProviderSendResult: ...
 
     def verify_webhook(
         self,

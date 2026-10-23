@@ -9,7 +9,12 @@ from sqlalchemy.orm import Session
 
 from app.integrations.providers.base import ProviderEvent
 from app.modules.connections.models import BusinessConnection, ProviderConfig
-from app.modules.conversations.models import Contact, Conversation, Message
+from app.modules.conversations.models import (
+    Contact,
+    Conversation,
+    Message,
+    QuotaBucket,
+)
 from app.modules.identity import security as sec
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -18,6 +23,7 @@ CONVERSATION_PERMISSIONS = (
     "conversations.create",
     "conversations.update",
     "conversations.assign",
+    "messages.send",
 )
 
 
@@ -231,9 +237,17 @@ def add_messages(db_engine):
         now = _now()
         with Session(db_engine) as session:
             messages = []
+            first_inbound_id = str(uuid.uuid4())
+            next_inbound = True
             for seq, direction, body in rows:
+                message_id = str(uuid.uuid4())
+                outbound = direction == "outbound"
+                if not outbound and next_inbound:
+                    message_id = first_inbound_id
+                    next_inbound = False
                 message = Message(
                     tenant_id=tenant_id,
+                    id=message_id,
                     conversation_id=conversation_id,
                     connection_id=connection_id,
                     seq=seq,
@@ -242,6 +256,22 @@ def add_messages(db_engine):
                     body=body,
                     external_message_id=f"wamid.{uuid.uuid4().hex}",
                     occurred_at=now,
+                    status="queued" if outbound else None,
+                    client_message_id=str(uuid.uuid4()) if outbound else None,
+                    purpose="service" if outbound else None,
+                    initiator_type="member" if outbound else None,
+                    initiator_id=str(uuid.uuid4()) if outbound else None,
+                    business_basis_type="inbound_reply" if outbound else None,
+                    business_basis_id=first_inbound_id if outbound else None,
+                    policy_version="test-f06.02a" if outbound else None,
+                    recipient_snapshot_ciphertext=(
+                        "test-ciphertext" if outbound else None
+                    ),
+                    intent_hash=(
+                        uuid.uuid4().hex + uuid.uuid4().hex[:32]
+                        if outbound
+                        else None
+                    ),
                 )
                 session.add(message)
                 messages.append(message)
@@ -258,6 +288,89 @@ def add_messages(db_engine):
             ]
 
     return _add
+
+
+@pytest.fixture()
+def add_quota_bucket(db_engine):
+    """为发送测试建立显式最小额度桶，不提供产品默认额度。"""
+
+    def _add(
+        *,
+        tenant_id: str,
+        metric: str = "messages",
+        limit: int = 20,
+        reserved: int = 0,
+        consumed: int = 0,
+    ) -> dict:
+        now = _now()
+        period_start = now.replace(
+            day=1,
+            hour=0,
+            minute=0,
+            second=0,
+            microsecond=0,
+        )
+        with Session(db_engine) as session:
+            bucket = QuotaBucket(
+                tenant_id=tenant_id,
+                metric=metric,
+                period_start=period_start,
+                limit=limit,
+                reserved=reserved,
+                consumed=consumed,
+            )
+            session.add(bucket)
+            session.commit()
+            return {
+                "id": bucket.id,
+                "metric": bucket.metric,
+                "period_start": bucket.period_start,
+                "limit": bucket.limit,
+            }
+
+    return _add
+
+
+@pytest.fixture()
+def outbound_ready(
+    client,
+    conversation_setup,
+    add_messages,
+    add_quota_bucket,
+    db_engine,
+):
+    """准备带外部收件人、可信回复依据和显式额度桶的发送闭环。"""
+
+    setup = conversation_setup
+    conversation = client.post(
+        "/api/v1/conversations",
+        json={
+            "connection_id": setup["connection_id"],
+            "contact_id": setup["contact_id"],
+        },
+        headers=headers(setup["csrf"], "outbound-conversation-create"),
+    ).json()["data"]
+    with Session(db_engine) as session:
+        row = session.get(
+            Conversation,
+            (setup["tenant"]["id"], conversation["id"]),
+        )
+        assert row is not None
+        row.external_chat_id = "8613800000000@s.whatsapp.net"
+        session.commit()
+    basis = add_messages(
+        tenant_id=setup["tenant"]["id"],
+        conversation_id=conversation["id"],
+        connection_id=setup["connection_id"],
+        rows=[(1, "inbound", "客户询问服务")],
+    )[0]
+    bucket = add_quota_bucket(tenant_id=setup["tenant"]["id"])
+    return {
+        **setup,
+        "conversation": conversation,
+        "basis_id": basis["id"],
+        "quota_bucket": bucket,
+    }
 
 
 @pytest.fixture()

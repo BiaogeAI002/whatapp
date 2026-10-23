@@ -6,7 +6,11 @@ from typing import Any
 
 import httpx
 
-from app.integrations.providers.base import ProviderError, ProviderEvent
+from app.integrations.providers.base import (
+    ProviderError,
+    ProviderEvent,
+    ProviderSendResult,
+)
 
 _WEBHOOK_EVENTS = [
     "INSTANCE_CREATE",
@@ -58,7 +62,10 @@ class EvolutionAdapter:
         except httpx.HTTPError as exc:
             raise ProviderError("provider_unavailable") from exc
         if response.status_code >= 400:
-            raise ProviderError(f"provider_request_failed_{response.status_code}")
+            raise ProviderError(
+                f"provider_request_failed_{response.status_code}",
+                http_status=response.status_code,
+            )
         try:
             value = response.json()
         except ValueError as exc:
@@ -114,6 +121,27 @@ class EvolutionAdapter:
 
     def revoke_session(self, external_id: str) -> None:
         self._request("DELETE", f"/instance/logout/{external_id}")
+
+    def send_text(
+        self,
+        external_id: str,
+        recipient: str,
+        text: str,
+    ) -> ProviderSendResult:
+        response = self._request(
+            "POST",
+            f"/message/sendText/{external_id}",
+            json={"number": recipient, "text": text},
+        )
+        key = response.get("key")
+        message_id = key.get("id") if isinstance(key, dict) else None
+        status = response.get("status")
+        if not isinstance(message_id, str) or not message_id:
+            raise ProviderError("provider_invalid_send_response")
+        return ProviderSendResult(
+            external_message_id=message_id,
+            status=status if isinstance(status, str) else None,
+        )
 
     def verify_webhook(
         self,

@@ -78,6 +78,7 @@ beforeEach(() => {
           'messages.read',
           'conversations.update',
           'conversations.assign',
+          'messages.send',
           'connections.read',
           'members.read',
         ],
@@ -117,6 +118,37 @@ beforeEach(() => {
     trace_id: 'messages',
   })
   vi.spyOn(api, 'markConversationRead').mockResolvedValue()
+  vi.spyOn(api, 'getConversationReplyBases').mockResolvedValue({
+    data: {
+      conversation_id: 'conversation-1',
+      connection_ready: true,
+      allowed_purposes: ['service'],
+      bases: [{
+        type: 'inbound_reply',
+        id: 'message-1',
+        body_preview: '你好，我想了解服务。',
+        occurred_at: '2026-10-23T08:00:00Z',
+      }],
+    },
+    trace_id: 'reply-bases',
+  })
+  vi.spyOn(api, 'sendConversationText').mockResolvedValue({
+    data: {
+      id: 'message-outbound',
+      conversation_id: 'conversation-1',
+      connection_id: 'connection-1',
+      direction: 'outbound',
+      kind: 'text',
+      body: '收到，我来处理。',
+      caption: null,
+      file_id: null,
+      external_message_id: null,
+      occurred_at: '2026-10-23T08:03:00Z',
+      status: 'queued',
+      version: 1,
+    },
+    trace_id: 'message-send',
+  })
   vi.spyOn(api, 'listMembers').mockResolvedValue({
     data: [{
       id: 'member-1',
@@ -252,6 +284,74 @@ describe('ConversationsView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain(
       'HTTP 403 · FORBIDDEN · 权限不足 · trace_id=trace-denied',
+    )
+  })
+
+  it('queues a text reply from an inbound basis without redesigning the page', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.getConversationReplyBases).toHaveBeenCalledWith('conversation-1')
+    const composer = wrapper.find('[aria-label="回复内容"] textarea')
+    expect(composer.exists()).toBe(true)
+    await composer.setValue('收到，我来处理。')
+    const send = wrapper.findAll('button').find(button => button.text() === '发送回复')
+    expect(send).toBeTruthy()
+    await send!.trigger('click')
+    await flushPromises()
+
+    expect(api.sendConversationText).toHaveBeenCalledWith(
+      'conversation-1',
+      expect.objectContaining({
+        kind: 'text',
+        text: '收到，我来处理。',
+        purpose: 'service',
+        business_basis: {
+          type: 'inbound_reply',
+          id: 'message-1',
+        },
+      }),
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+  })
+
+  it('hides the reply composer without messages.send permission', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: [
+            'messages.read',
+            'conversations.update',
+            'connections.read',
+          ],
+        },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.find('[aria-label="回复内容"]').exists()).toBe(false)
+    expect(api.getConversationReplyBases).not.toHaveBeenCalled()
+  })
+
+  it('shows send failure status, business code and trace id', async () => {
+    vi.mocked(api.sendConversationText).mockRejectedValueOnce(
+      new ApiError(
+        'QUOTA_EXCEEDED',
+        '消息额度不足',
+        409,
+        undefined,
+        'trace-send-failed',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="回复内容"] textarea').setValue('发送失败')
+    const send = wrapper.findAll('button').find(button => button.text() === '发送回复')
+    await send!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain(
+      'HTTP 409 · QUOTA_EXCEEDED · 消息额度不足 · trace_id=trace-send-failed',
     )
   })
 })

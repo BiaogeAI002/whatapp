@@ -179,6 +179,18 @@ GET `/conversations` M/K-read query connection_id/q/archived/starred/unread；GE
 
 T04-A 机读冻结：GET `/conversations` M（messages.read），query connection_id/q/archived/starred/unread/limit/cursor -> ListEnvelope<ConversationView>；POST `/conversations` M（conversations.create）{connection_id,contact_id}+Idempotency-Key -> 201 新会话/200 既存；GET `/conversations/{id}` M（messages.read）-> ConversationView；PATCH M（conversations.update）{archived?,starred?}+If-Match -> ConversationView；POST `/conversations/{id}/assign` M（conversations.assign）{membership_id}+If-Match -> ConversationView；POST `/conversations/{id}/read` M（messages.read）{last_message_id} -> 204；GET `/conversations/{id}/messages` M（messages.read）limit/cursor -> ListEnvelope<MessageView>；GET `/messages/{id}` M（messages.read）-> MessageView。ConversationView={id,connection_id,contact_id,contact_display_name,phone_masked,external_chat_id,last_message_at,last_inbound_at,unread_count,archived,starred,assigned_membership_id,version}；MessageView={id,conversation_id,connection_id,direction:inbound/outbound,kind:text/media/template,body,caption,file_id,external_message_id,occurred_at,status,version}。跨租户/无权资源统一 404 或 403，不返回正文。
 
+T04-B F06.02A 冻结子集：本轮只开放 M 身份、纯文本、purpose=`service`、business_basis.type=`inbound_reply` 的外发闭环；K/API key、媒体、模板、营销、群组、历史全量与通用 retry 继续延期。
+
+GET `/conversations/{id}/reply-bases` M（messages.read），query limit∈[1,50] 默认 20 -> SingleEnvelope<ReplyBasesView>。ReplyBasesView={conversation_id,connection_ready,allowed_purposes:["service"],bases:ReplyBasisView[]}；ReplyBasisView={type:"inbound_reply",id,body_preview≤160,occurred_at}。只返回同 tenant、同 conversation、direction=inbound、kind=text 且存在可信 external_message_id 的消息；按 seq 倒序；不返回凭据或业务证明全文。connection_ready 只表示发送前静态条件（active 连接、非空外部会话、未抑制联系人），不替代发送事务和 worker 的实时复核。
+
+POST `/conversations/{id}/messages` M（messages.send）+CSRF+Idempotency-Key -> 202 SingleEnvelope<MessageView>，新消息 status=`queued`。请求为闭集 TextMessage={client_message_id:uuid,kind:"text",text:1..4096,purpose:"service",business_basis:{type:"inbound_reply",id:uuid}}，不接受媒体、模板、营销、tenant/sender/provider/recipient 字段。依据必须是同 tenant、同 conversation 的可信 inbound text；连接必须 active、联系人未抑制/擦除且 conversation.external_chat_id 非空。
+
+发送事务以 tenant+initiator_type=`member`+initiator_id+client_message_id 唯一。同一 ID 与 intent_hash（规范化 client id、conversation、recipient、文本、purpose、basis）返回原消息且不重复预留额度；同一 ID 不同 hash 返回 409 STATE_CONFLICT。首次请求同事务锁定 quota_buckets 的 `messages` 周期桶、预留 1 单位、递增 conversation.last_message_seq 并写 queued Message；没有桶返回 409 QUOTA_NOT_CONFIGURED，额度不足返回 409 QUOTA_EXCEEDED。T05/T11 才提供配额管理 UI、套餐和账单。
+
+独立 message worker 每次领取 queued 消息后重新校验 tenant、成员当前 messages.send、连接、联系人、同会话依据和 intent 字段，先写 message_policy_checks allow/deny 与 delivery_attempts（submitting 前 outcome=null），再调用 Evolution `POST /message/sendText/{instance}`。明确接受 -> accepted 并保存 external_message_id/attempt accepted/额度 consumed；明确 4xx 拒绝 -> failed 并释放预留；超时、网络异常、5xx 或成功响应缺 external ID -> unknown、额度 reservation 转 reconciliation_required，不自动重发。请求前权限撤销/依据或连接失效 -> cancelled 并释放尚未使用额度。
+
+SEND_MESSAGE_UPDATE 与 MESSAGES_UPDATE 回执先进入耐久 receipt 记录，只按 tenant+connection+external_message_id 关联消息，不按号码或时间猜。状态映射 PENDING/SERVER_ACK→accepted、DELIVERY_ACK→delivered、READ/PLAYED→read、ERROR/FAILED→failed；accepted<delivered<read 单调合并，late failed 不覆盖已投递事实。早到未匹配回执 message_id=null，发送响应拿到 external ID 后再绑定。没有通用 retry 接口。
+
 POST `/conversations` M/K-create {connection_id,contact_id} +幂等 -> 201 Conversation；若同 tenant+connection+contact 已存在则 200 原对话。先校验联系人来源、连接/联系人资源权限，创建仅本地空线程，不打开官方服务窗口、不自动发送。external_chat_id 允许 null，首次可信供应商事件再补齐。营销 worker 调用同一领域 ensure_conversation，不要求收件人先发过消息。
 
 GET `/conversations/{id}/messages` M/K-read 游标 -> Message[]；POST 同路径 M/K-send +幂等 -> 202 Message。请求为以下三种之一，互斥且不接受 tenant、sender、provider URL：

@@ -5,7 +5,8 @@ import json
 import httpx
 import pytest
 
-from app.integrations.providers.evolution import EvolutionAdapter, ProviderError
+from app.integrations.providers.base import ProviderError, ProviderSendResult
+from app.integrations.providers.evolution import EvolutionAdapter
 
 _BASE_URL = "http://evolution.test"
 _API_KEY = "secret-provider-key"
@@ -101,3 +102,52 @@ def test_provider_errors_do_not_echo_api_key():
     with pytest.raises(ProviderError) as exc_info:
         adapter.create_session("wa-connection-1")
     assert _API_KEY not in str(exc_info.value)
+
+
+def test_send_text_uses_observed_route_and_extracts_external_message_id():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            201,
+            json={
+                "key": {
+                    "id": "wamid.outbound",
+                    "remoteJid": "8613800000000@s.whatsapp.net",
+                    "fromMe": True,
+                },
+                "messageType": "conversation",
+                "status": "PENDING",
+            },
+        )
+
+    result = _adapter(handler).send_text(
+        "wa-instance",
+        "8613800000000@s.whatsapp.net",
+        "hello",
+    )
+
+    assert result == ProviderSendResult(
+        external_message_id="wamid.outbound",
+        status="PENDING",
+    )
+    assert requests[0].url.path == "/message/sendText/wa-instance"
+    assert json.loads(requests[0].content) == {
+        "number": "8613800000000@s.whatsapp.net",
+        "text": "hello",
+    }
+
+
+def test_send_text_without_external_id_is_not_treated_as_accepted():
+    adapter = _adapter(lambda request: httpx.Response(201, json={"status": "PENDING"}))
+    with pytest.raises(ProviderError) as exc_info:
+        adapter.send_text("wa-instance", "8613800000000", "hello")
+    assert exc_info.value.code == "provider_invalid_send_response"
+
+
+def test_send_text_exposes_http_status_for_definite_rejection():
+    adapter = _adapter(lambda request: httpx.Response(400, json={"message": "invalid"}))
+    with pytest.raises(ProviderError) as exc_info:
+        adapter.send_text("wa-instance", "8613800000000", "hello")
+    assert exc_info.value.http_status == 400

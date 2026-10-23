@@ -408,7 +408,7 @@ def mark_read(
         session.commit()
 
 
-def _message_view(row: Message) -> dict[str, Any]:
+def message_view(row: Message) -> dict[str, Any]:
     return {
         "id": row.id,
         "conversation_id": row.conversation_id,
@@ -462,7 +462,7 @@ def list_messages(
         )
         page = rows[:limit]
         next_cursor = page[-1].id if len(rows) > limit else None
-        return [_message_view(row) for row in page], next_cursor
+        return [message_view(row) for row in page], next_cursor
 
 
 def get_message(tenant_id: str, message_id: str) -> dict[str, Any]:
@@ -475,7 +475,7 @@ def get_message(tenant_id: str, message_id: str) -> dict[str, Any]:
         ).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _MESSAGE_NOT_FOUND, status_code=404)
-        return _message_view(row)
+        return message_view(row)
 
 
 def _normalize_remote_jid(remote_jid: str) -> tuple[str, str] | None:
@@ -675,7 +675,7 @@ def ingest_inbound_text(
         )
     ).scalar_one_or_none()
     if existing is not None:
-        return _message_view(existing)
+        return message_view(existing)
 
     occurred_at = _provider_time(data.get("messageTimestamp"), event.provider_event_at)
     display_name = data.get("pushName")
@@ -725,7 +725,7 @@ def ingest_inbound_text(
         )
     ).scalar_one_or_none()
     if existing is not None:
-        return _message_view(existing)
+        return message_view(existing)
 
     conversation.last_message_seq += 1
     if conversation.last_message_at is None or occurred_at > conversation.last_message_at:
@@ -745,4 +745,4 @@ def ingest_inbound_text(
     )
     session.add(message)
     session.flush()
-    return _message_view(message)
+    return message_view(message)

@@ -11,11 +11,13 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.mysql import DATETIME as MySQLDateTime
+from sqlalchemy.dialects.mysql import VARCHAR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db_types import UUIDBinary
@@ -185,6 +187,21 @@ class Message(Base, TenantIDMixin, IDMixin):
     file_id: Mapped[str | None] = mapped_column(UUIDBinary())
     external_message_id: Mapped[str | None] = mapped_column(String(255))
     status: Mapped[str | None] = mapped_column(String(40))
+    client_message_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    purpose: Mapped[str | None] = mapped_column(String(16))
+    initiator_type: Mapped[str | None] = mapped_column(String(16))
+    initiator_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    business_basis_type: Mapped[str | None] = mapped_column(String(32))
+    business_basis_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    policy_version: Mapped[str | None] = mapped_column(String(40))
+    recipient_snapshot_ciphertext: Mapped[str | None] = mapped_column(Text(2048))
+    intent_hash: Mapped[str | None] = mapped_column(
+        VARCHAR(64, collation="ascii_bin")
+    )
+    dispatch_generation: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    next_attempt_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     occurred_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (
@@ -197,14 +214,48 @@ class Message(Base, TenantIDMixin, IDMixin):
             "external_message_id",
             name="uq_messages_tenant_connection_external_id",
         ),
+        UniqueConstraint(
+            "tenant_id",
+            "initiator_type",
+            "initiator_id",
+            "client_message_id",
+            name="uq_messages_outbound_client_id",
+        ),
         CheckConstraint("direction in ('inbound','outbound')", name="chk_messages_direction"),
         CheckConstraint("kind in ('text','media','template')", name="chk_messages_kind"),
         CheckConstraint("seq >= 1", name="chk_messages_seq_positive"),
+        CheckConstraint(
+            "("
+            "direction = 'inbound' AND purpose IS NULL AND initiator_type IS NULL "
+            "AND initiator_id IS NULL AND client_message_id IS NULL"
+            ") OR ("
+            "direction = 'outbound' AND purpose IS NOT NULL "
+            "AND initiator_type IS NOT NULL AND initiator_id IS NOT NULL "
+            "AND business_basis_type IS NOT NULL AND business_basis_id IS NOT NULL "
+            "AND policy_version IS NOT NULL "
+            "AND recipient_snapshot_ciphertext IS NOT NULL "
+            "AND intent_hash IS NOT NULL AND client_message_id IS NOT NULL "
+            "AND status IS NOT NULL"
+            ")",
+            name="chk_messages_outbound_intent",
+        ),
+        CheckConstraint(
+            "dispatch_generation >= 0",
+            name="chk_messages_dispatch_generation",
+        ),
         Index(
             "ix_messages_tenant_conversation_seq",
             "tenant_id",
             "conversation_id",
             "seq",
+        ),
+        Index(
+            "ix_messages_outbound_queue",
+            "tenant_id",
+            "direction",
+            "status",
+            "next_attempt_at",
+            "occurred_at",
         ),
         ForeignKeyConstraint(
             ["tenant_id", "conversation_id"],
@@ -217,4 +268,192 @@ class Message(Base, TenantIDMixin, IDMixin):
             name="fk_messages_connection",
         ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_messages_tenant"),
+    )
+
+
+class MessagePolicyCheck(Base, TenantIDMixin, IDMixin):
+    """每次派发前的当前权限、依据和连接状态复核结果。"""
+
+    __tablename__ = "message_policy_checks"
+    message_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    initiator_authz_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    business_basis_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    consent_event_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    decision: Mapped[str] = mapped_column(String(8), nullable=False)
+    reason_code: Mapped[str] = mapped_column(String(80), nullable=False)
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "message_id",
+            "attempt_number",
+            name="uq_message_policy_checks_attempt",
+        ),
+        CheckConstraint(
+            "decision in ('allow','deny')",
+            name="chk_message_policy_checks_decision",
+        ),
+        CheckConstraint(
+            "attempt_number >= 1",
+            name="chk_message_policy_checks_attempt_positive",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "message_id"],
+            ["messages.tenant_id", "messages.id"],
+            name="fk_message_policy_checks_message",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"], ["tenants.id"], name="fk_message_policy_checks_tenant"
+        ),
+    )
+
+
+class DeliveryAttempt(Base, TenantIDMixin, IDMixin):
+    """一次性 provider I/O 尝试；调用前落空结果，结束后条件更新。"""
+
+    __tablename__ = "delivery_attempts"
+    message_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False)
+    dispatch_generation: Mapped[int] = mapped_column(Integer, nullable=False)
+    outcome: Mapped[str | None] = mapped_column(String(16))
+    rejection_retryable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    external_id: Mapped[str | None] = mapped_column(String(255))
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    next_retry_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    started_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "message_id",
+            "attempt",
+            name="uq_delivery_attempts_message_attempt",
+        ),
+        CheckConstraint(
+            "attempt >= 1",
+            name="chk_delivery_attempts_attempt_positive",
+        ),
+        CheckConstraint(
+            "dispatch_generation >= 1",
+            name="chk_delivery_attempts_generation_positive",
+        ),
+        CheckConstraint(
+            "outcome IS NULL OR outcome in ('accepted','rejected','unknown')",
+            name="chk_delivery_attempts_outcome",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "message_id"],
+            ["messages.tenant_id", "messages.id"],
+            name="fk_delivery_attempts_message",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"], ["tenants.id"], name="fk_delivery_attempts_tenant"
+        ),
+    )
+
+
+class MessageReceipt(Base, TenantIDMixin, IDMixin):
+    """provider 发送回执；允许早于发送响应到达并暂不绑定消息。"""
+
+    __tablename__ = "message_receipts"
+    connection_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    message_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    provider_event_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    external_message_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    correlation_ref: Mapped[str | None] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    matched_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "connection_id",
+            "provider_event_id",
+            name="uq_message_receipts_provider_event",
+        ),
+        CheckConstraint(
+            "status in ('accepted','delivered','read','failed')",
+            name="chk_message_receipts_status",
+        ),
+        Index(
+            "ix_message_receipts_external",
+            "tenant_id",
+            "connection_id",
+            "external_message_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "connection_id"],
+            ["business_connections.tenant_id", "business_connections.id"],
+            name="fk_message_receipts_connection",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "message_id"],
+            ["messages.tenant_id", "messages.id"],
+            name="fk_message_receipts_message",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"], ["tenants.id"], name="fk_message_receipts_tenant"
+        ),
+    )
+
+
+class QuotaBucket(Base, TenantIDMixin, IDMixin):
+    """发送所需的最小额度桶；产品侧配额管理仍由 T05/T11 负责。"""
+
+    __tablename__ = "quota_buckets"
+    metric: Mapped[str] = mapped_column(String(40), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    limit: Mapped[int] = mapped_column(Integer, nullable=False)
+    reserved: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    consumed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "metric",
+            "period_start",
+            name="uq_quota_buckets_tenant_metric_period",
+        ),
+        CheckConstraint("limit >= 0", name="chk_quota_buckets_limit_nonnegative"),
+        CheckConstraint("reserved >= 0", name="chk_quota_buckets_reserved_nonnegative"),
+        CheckConstraint("consumed >= 0", name="chk_quota_buckets_consumed_nonnegative"),
+        CheckConstraint(
+            "reserved + consumed <= `limit`",
+            name="chk_quota_buckets_not_over_limit",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_quota_buckets_tenant"),
+    )
+
+
+class QuotaReservation(Base, TenantIDMixin, IDMixin):
+    """同一发送意图的一次额度预留；unknown 保留待对账。"""
+
+    __tablename__ = "quota_reservations"
+    metric: Mapped[str] = mapped_column(String(40), nullable=False)
+    units: Mapped[int] = mapped_column(Integer, nullable=False)
+    operation_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="reserved")
+    expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "metric",
+            "operation_id",
+            name="uq_quota_reservations_operation",
+        ),
+        CheckConstraint("units > 0", name="chk_quota_reservations_units_positive"),
+        CheckConstraint(
+            "status in ('reserved','consumed','released','reconciliation_required')",
+            name="chk_quota_reservations_status",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "metric", "period_start"],
+            ["quota_buckets.tenant_id", "quota_buckets.metric", "quota_buckets.period_start"],
+            name="fk_quota_reservations_bucket",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"], ["tenants.id"], name="fk_quota_reservations_tenant"
+        ),
     )

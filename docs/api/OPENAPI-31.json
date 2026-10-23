@@ -6008,6 +6008,103 @@
       }
     },
     "/conversations/{id}/messages": {
+      "post": {
+        "summary": "发送文本回复",
+        "description": "身份：M（messages.send）。仅接受 text、purpose=service、business_basis.type=inbound_reply；同 client_message_id+intent_hash 幂等，首次返回 202 queued。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          },
+          "202": {
+            "description": "发送意图已持久化为 queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MessageView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "16-128 ASCII characters；持久去重另由 client_message_id+intent_hash 裁决",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendTextMessageRequest"
+              }
+            }
+          }
+        },
+        "operationId": "send_conversation_text",
+        "tags": [
+          "conversations"
+        ]
+      },
       "get": {
         "summary": "消息历史",
         "description": "身份：M（messages.read）。只返回授权会话内的脱敏消息。",
@@ -6107,6 +6204,95 @@
           }
         ],
         "operationId": "get_conversation_messages",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/conversations/{id}/reply-bases": {
+      "get": {
+        "summary": "读取会话回复依据",
+        "description": "身份：M（messages.read）。只返回同会话可信 inbound text，按 seq 倒序；connection_ready 不替代发送事务与 worker 实时复核。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          },
+          "200": {
+            "description": "当前允许用途和最小依据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReplyBasesView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "operationId": "list_conversation_reply_bases",
         "tags": [
           "conversations"
         ]
@@ -8481,6 +8667,117 @@
           "ok": {
             "type": "boolean",
             "const": true
+          }
+        }
+      },
+      "InboundReplyBasis": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "inbound_reply"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SendTextMessageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "client_message_id",
+          "kind",
+          "text",
+          "purpose",
+          "business_basis"
+        ],
+        "properties": {
+          "client_message_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "const": "text"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "purpose": {
+            "type": "string",
+            "const": "service"
+          },
+          "business_basis": {
+            "$ref": "#/components/schemas/InboundReplyBasis"
+          }
+        }
+      },
+      "ReplyBasisView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id",
+          "body_preview",
+          "occurred_at"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "inbound_reply"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body_preview": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReplyBasesView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "conversation_id",
+          "connection_ready",
+          "allowed_purposes",
+          "bases"
+        ],
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connection_ready": {
+            "type": "boolean"
+          },
+          "allowed_purposes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "const": "service"
+            }
+          },
+          "bases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplyBasisView"
+            }
           }
         }
       },

@@ -443,7 +443,8 @@ export interface paths {
         /** List Conversation Messages */
         get: operations["list_conversation_messages_api_v1_conversations__id__messages_get"];
         put?: never;
-        post?: never;
+        /** Send Conversation Text */
+        post: operations["send_conversation_text_api_v1_conversations__id__messages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -461,6 +462,23 @@ export interface paths {
         put?: never;
         /** Read Conversation */
         post: operations["read_conversation_api_v1_conversations__id__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/reply-bases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reply Bases */
+        get: operations["list_reply_bases_api_v1_conversations__id__reply_bases_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1792,6 +1810,19 @@ export interface components {
              */
             status: string;
         };
+        /** InboundReplyBasis */
+        InboundReplyBasis: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "inbound_reply";
+        };
         /**
          * InvitationIssueEnvelope
          * @description 发放邀请的 202 信封：Job 之外单携一次性 invitation_token——
@@ -2375,6 +2406,40 @@ export interface components {
             /** Secret Configured */
             secret_configured: boolean;
         };
+        /** ReplyBasesView */
+        ReplyBasesView: {
+            /** Allowed Purposes */
+            allowed_purposes: "service"[];
+            /** Bases */
+            bases: components["schemas"]["ReplyBasisView"][];
+            /** Connection Ready */
+            connection_ready: boolean;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+        };
+        /** ReplyBasisView */
+        ReplyBasisView: {
+            /** Body Preview */
+            body_preview: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "inbound_reply";
+        };
         /**
          * ResourceGrantView
          * @description 脱敏授权视图（OPENAPI-31）：服务端强制同租户校验，不含 tenant_id。
@@ -2415,6 +2480,27 @@ export interface components {
             permission_codes: string[];
             /** Version */
             version: number;
+        };
+        /** SendTextMessageRequest */
+        SendTextMessageRequest: {
+            business_basis: components["schemas"]["InboundReplyBasis"];
+            /**
+             * Client Message Id
+             * Format: uuid
+             */
+            client_message_id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "text";
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "service";
+            /** Text */
+            text: string;
         };
         /**
          * SessionListItemView
@@ -2554,6 +2640,12 @@ export interface components {
         /** SingleEnvelope[ProviderConfigView] */
         SingleEnvelope_ProviderConfigView_: {
             data: components["schemas"]["ProviderConfigView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[ReplyBasesView] */
+        SingleEnvelope_ReplyBasesView_: {
+            data: components["schemas"]["ReplyBasesView"];
             /** Trace Id */
             trace_id: string;
         };
@@ -6048,6 +6140,127 @@ export interface operations {
             };
         };
     };
+    send_conversation_text_api_v1_conversations__id__messages_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 16-128 ASCII characters */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendTextMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_MessageView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     read_conversation_api_v1_conversations__id__read_post: {
         parameters: {
             query?: never;
@@ -6069,6 +6282,122 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_reply_bases_api_v1_conversations__id__reply_bases_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_ReplyBasesView_"];
+                };
             };
             /** @description Bad Request */
             400: {

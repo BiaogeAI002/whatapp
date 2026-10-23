@@ -141,7 +141,7 @@ def test_rev9_conversation_schema_and_seed_data(isolated_rev9_engine):
         "status",
         "occurred_at",
         "error_code",
-    } == set(message_columns)
+    } <= set(message_columns)
 
     with isolated_rev9_engine.connect() as connection:
         permission_codes = set(

@@ -1,0 +1,768 @@
+"""F06.02A 文本回复入队、依据读取和最小额度预留。"""
+
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app import db
+from app.core.config import Settings
+from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.integrations.providers.base import (
+    ProviderAdapter,
+    ProviderError,
+)
+from app.modules.connections.models import BusinessConnection
+from app.modules.conversations.message_secrets import (
+    MessageSecretError,
+    decrypt_recipient_snapshot,
+    encrypt_recipient_snapshot,
+)
+from app.modules.conversations.models import (
+    Contact,
+    Conversation,
+    DeliveryAttempt,
+    Message,
+    MessagePolicyCheck,
+    QuotaBucket,
+    QuotaReservation,
+)
+from app.modules.conversations.receipts import match_unmatched_receipts
+from app.modules.conversations.service import message_view
+from app.modules.identity.models import Membership, Tenant
+from app.modules.identity.repository import permissions
+from app.modules.identity.services.common import ServiceError
+
+POLICY_VERSION = "f06.02a-v1"
+MESSAGE_METRIC = "messages"
+_CONVERSATION_NOT_FOUND = "会话不存在"
+
+
+@dataclass(frozen=True)
+class OutboundClaim:
+    tenant_id: str
+    message_id: str
+    attempt_id: str
+    generation: int
+    instance: str
+    recipient: str
+    text: str
+
+
+def _now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _period_start(now: datetime) -> datetime:
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def _conversation_row(
+    session: Session,
+    tenant_id: str,
+    conversation_id: str,
+) -> Conversation | None:
+    return session.execute(
+        select(Conversation).where(
+            Conversation.tenant_id == tenant_id,
+            Conversation.id == conversation_id,
+        )
+    ).scalar_one_or_none()
+
+
+def list_reply_bases(
+    tenant_id: str,
+    conversation_id: str,
+    *,
+    limit: int,
+) -> dict[str, Any]:
+    """返回当前会话可用于 inbound_reply 的可信入站文本。"""
+
+    with db.session() as session:
+        conversation = _conversation_row(session, tenant_id, conversation_id)
+        if conversation is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                _CONVERSATION_NOT_FOUND,
+                status_code=404,
+            )
+        connection = session.execute(
+            select(BusinessConnection).where(
+                BusinessConnection.tenant_id == tenant_id,
+                BusinessConnection.id == conversation.connection_id,
+            )
+        ).scalar_one_or_none()
+        contact = session.execute(
+            select(Contact).where(
+                Contact.tenant_id == tenant_id,
+                Contact.id == conversation.contact_id,
+            )
+        ).scalar_one_or_none()
+        rows = list(
+            session.execute(
+                select(Message)
+                .where(
+                    Message.tenant_id == tenant_id,
+                    Message.conversation_id == conversation_id,
+                    Message.direction == "inbound",
+                    Message.kind == "text",
+                    Message.external_message_id.is_not(None),
+                )
+                .order_by(Message.seq.desc())
+                .limit(limit)
+            )
+            .scalars()
+            .all()
+        )
+        ready = bool(
+            connection
+            and connection.status == "active"
+            and conversation.external_chat_id
+            and contact
+            and not contact.suppressed
+            and contact.erased_at is None
+        )
+        return {
+            "conversation_id": conversation.id,
+            "connection_ready": ready,
+            "allowed_purposes": ["service"],
+            "bases": [
+                {
+                    "type": "inbound_reply",
+                    "id": row.id,
+                    "body_preview": (row.body or "")[:160],
+                    "occurred_at": row.occurred_at,
+                }
+                for row in rows
+            ],
+        }
+
+
+def _intent_hash(
+    *,
+    client_message_id: str,
+    conversation_id: str,
+    recipient: str,
+    text: str,
+    business_basis_id: str,
+) -> str:
+    canonical = json.dumps(
+        {
+            "client_message_id": client_message_id,
+            "conversation_id": conversation_id,
+            "recipient": recipient,
+            "kind": "text",
+            "purpose": "service",
+            "business_basis_type": "inbound_reply",
+            "business_basis_id": business_basis_id,
+            "text": text,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _existing_intent(
+    session: Session,
+    tenant_id: str,
+    member_id: str,
+    client_message_id: str,
+    intent_hash: str,
+) -> Message | None:
+    existing = session.execute(
+        select(Message).where(
+            Message.tenant_id == tenant_id,
+            Message.initiator_type == "member",
+            Message.initiator_id == member_id,
+            Message.client_message_id == client_message_id,
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        return None
+    if existing.intent_hash != intent_hash:
+        raise ServiceError(
+            STATE_CONFLICT,
+            "client_message_id 已用于不同发送内容",
+            status_code=409,
+        )
+    return existing
+
+
+def enqueue_text_message(
+    tenant_id: str,
+    member_id: str,
+    conversation_id: str,
+    *,
+    settings: Settings,
+    client_message_id: str,
+    text: str,
+    business_basis_id: str,
+) -> tuple[dict[str, Any], bool]:
+    """持久化一条 inbound_reply 文本意图；重复意图返回原消息。"""
+
+    now = _now()
+    with db.session() as session:
+        conversation = session.execute(
+            select(Conversation)
+            .where(
+                Conversation.tenant_id == tenant_id,
+                Conversation.id == conversation_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if conversation is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                _CONVERSATION_NOT_FOUND,
+                status_code=404,
+            )
+        connection = session.execute(
+            select(BusinessConnection).where(
+                BusinessConnection.tenant_id == tenant_id,
+                BusinessConnection.id == conversation.connection_id,
+            )
+        ).scalar_one_or_none()
+        contact = session.execute(
+            select(Contact).where(
+                Contact.tenant_id == tenant_id,
+                Contact.id == conversation.contact_id,
+            )
+        ).scalar_one_or_none()
+        basis = session.execute(
+            select(Message).where(
+                Message.tenant_id == tenant_id,
+                Message.conversation_id == conversation_id,
+                Message.id == business_basis_id,
+                Message.direction == "inbound",
+                Message.kind == "text",
+                Message.external_message_id.is_not(None),
+            )
+        ).scalar_one_or_none()
+        if basis is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                "回复依据不存在",
+                status_code=404,
+            )
+        if not conversation.external_chat_id:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "会话尚未建立外部收件人",
+                status_code=409,
+            )
+        if connection is None or connection.status != "active":
+            raise ServiceError(
+                STATE_CONFLICT,
+                "连接当前不可发送",
+                status_code=409,
+            )
+        if contact is None or contact.suppressed or contact.erased_at is not None:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "联系人已停止接收消息",
+                status_code=409,
+            )
+
+        recipient = conversation.external_chat_id
+        digest = _intent_hash(
+            client_message_id=client_message_id,
+            conversation_id=conversation_id,
+            recipient=recipient,
+            text=text,
+            business_basis_id=business_basis_id,
+        )
+        existing = _existing_intent(
+            session,
+            tenant_id,
+            member_id,
+            client_message_id,
+            digest,
+        )
+        if existing is not None:
+            return message_view(existing), False
+
+        period_start = _period_start(now)
+        bucket = session.execute(
+            select(QuotaBucket)
+            .where(
+                QuotaBucket.tenant_id == tenant_id,
+                QuotaBucket.metric == MESSAGE_METRIC,
+                QuotaBucket.period_start == period_start,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if bucket is None:
+            raise ServiceError(
+                "QUOTA_NOT_CONFIGURED",
+                "消息额度尚未配置",
+                status_code=409,
+            )
+        if bucket.reserved + bucket.consumed >= bucket.limit:
+            raise ServiceError(
+                "QUOTA_EXCEEDED",
+                "消息额度不足",
+                status_code=409,
+            )
+
+        message_id = str(uuid4())
+        conversation.last_message_seq += 1
+        conversation.last_message_at = now
+        message = Message(
+            tenant_id=tenant_id,
+            id=message_id,
+            conversation_id=conversation.id,
+            connection_id=conversation.connection_id,
+            seq=conversation.last_message_seq,
+            direction="outbound",
+            kind="text",
+            body=text,
+            status="queued",
+            client_message_id=client_message_id,
+            purpose="service",
+            initiator_type="member",
+            initiator_id=member_id,
+            business_basis_type="inbound_reply",
+            business_basis_id=business_basis_id,
+            policy_version=POLICY_VERSION,
+            recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
+                recipient,
+                context=f"message-recipient:{message_id}",
+                settings=settings,
+            ),
+            intent_hash=digest,
+            dispatch_generation=0,
+            occurred_at=now,
+        )
+        bucket.reserved += 1
+        bucket.version += 1
+        session.add(message)
+        session.add(
+            QuotaReservation(
+                tenant_id=tenant_id,
+                metric=MESSAGE_METRIC,
+                units=1,
+                operation_id=message_id,
+                period_start=period_start,
+                status="reserved",
+                expires_at=now + timedelta(hours=1),
+            )
+        )
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            existing = _existing_intent(
+                session,
+                tenant_id,
+                member_id,
+                client_message_id,
+                digest,
+            )
+            if existing is None:
+                raise ServiceError(
+                    STATE_CONFLICT,
+                    "发送意图状态冲突",
+                    status_code=409,
+                ) from exc
+            return message_view(existing), False
+        return message_view(message), True
+
+
+def has_queued_outbound() -> bool:
+    with db.session() as session:
+        return (
+            session.execute(
+                select(Message.id)
+                .where(
+                    Message.direction == "outbound",
+                    Message.status == "queued",
+                    (
+                        Message.next_attempt_at.is_(None)
+                        | (Message.next_attempt_at <= _now())
+                    ),
+                )
+                .limit(1)
+            ).scalar_one_or_none()
+            is not None
+        )
+
+
+def _reservation_release(
+    session: Session,
+    *,
+    tenant_id: str,
+    message_id: str,
+    target: str,
+) -> None:
+    reservation = session.execute(
+        select(QuotaReservation)
+        .where(
+            QuotaReservation.tenant_id == tenant_id,
+            QuotaReservation.metric == MESSAGE_METRIC,
+            QuotaReservation.operation_id == message_id,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if reservation is None or reservation.status != "reserved":
+        return
+    bucket = session.execute(
+        select(QuotaBucket)
+        .where(
+            QuotaBucket.tenant_id == tenant_id,
+            QuotaBucket.metric == MESSAGE_METRIC,
+            QuotaBucket.period_start == reservation.period_start,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if bucket is None:
+        reservation.status = "reconciliation_required"
+        reservation.version += 1
+        return
+    if target == "consumed":
+        bucket.reserved = max(0, bucket.reserved - reservation.units)
+        bucket.consumed += reservation.units
+    elif target == "released":
+        bucket.reserved = max(0, bucket.reserved - reservation.units)
+    bucket.version += 1
+    reservation.status = target
+    reservation.version += 1
+
+
+def _deny_claim(
+    session: Session,
+    *,
+    message: Message,
+    attempt_number: int,
+    reason_code: str,
+) -> None:
+    membership = (
+        session.get(Membership, (message.tenant_id, message.initiator_id))
+        if message.initiator_id
+        else None
+    )
+    session.add(
+        MessagePolicyCheck(
+            tenant_id=message.tenant_id,
+            message_id=message.id,
+            attempt_number=attempt_number,
+            checked_at=_now(),
+            initiator_authz_version=membership.authz_version if membership else 0,
+            policy_version=message.policy_version or POLICY_VERSION,
+            business_basis_id=message.business_basis_id or str(uuid4()),
+            consent_event_id=None,
+            decision="deny",
+            reason_code=reason_code,
+        )
+    )
+    message.status = "cancelled"
+    message.error_code = reason_code
+    message.version += 1
+    _reservation_release(
+        session,
+        tenant_id=message.tenant_id,
+        message_id=message.id,
+        target="released",
+    )
+
+
+def _claim_next(
+    settings: Settings,
+) -> tuple[bool, OutboundClaim | None]:
+    now = _now()
+    with db.session() as session:
+        message = session.execute(
+            select(Message)
+            .where(
+                Message.direction == "outbound",
+                Message.status == "queued",
+                (
+                    Message.next_attempt_at.is_(None)
+                    | (Message.next_attempt_at <= now)
+                ),
+            )
+            .order_by(Message.occurred_at, Message.id)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        ).scalar_one_or_none()
+        if message is None:
+            return False, None
+
+        attempt_number = message.dispatch_generation + 1
+        membership = (
+            session.get(Membership, (message.tenant_id, message.initiator_id))
+            if message.initiator_id
+            else None
+        )
+        tenant = session.get(Tenant, message.tenant_id)
+        conversation = _conversation_row(
+            session,
+            message.tenant_id,
+            message.conversation_id,
+        )
+        connection = (
+            session.get(
+                BusinessConnection,
+                (message.tenant_id, message.connection_id),
+            )
+            if conversation
+            else None
+        )
+        contact = (
+            session.get(Contact, (message.tenant_id, conversation.contact_id))
+            if conversation
+            else None
+        )
+        basis = (
+            session.execute(
+                select(Message).where(
+                    Message.tenant_id == message.tenant_id,
+                    Message.conversation_id == message.conversation_id,
+                    Message.id == message.business_basis_id,
+                    Message.direction == "inbound",
+                    Message.kind == "text",
+                    Message.external_message_id.is_not(None),
+                )
+            ).scalar_one_or_none()
+            if message.business_basis_id
+            else None
+        )
+
+        deny_reason: str | None = None
+        if (
+            message.purpose != "service"
+            or message.kind != "text"
+            or message.initiator_type != "member"
+        ):
+            deny_reason = "unsupported_send_intent"
+        elif tenant is None or tenant.status != "active":
+            deny_reason = "tenant_not_active"
+        elif (
+            membership is None
+            or membership.status != "active"
+            or "messages.send"
+            not in permissions(session, message.tenant_id, membership.id)
+        ):
+            deny_reason = "sender_permission_revoked"
+        elif conversation is None:
+            deny_reason = "conversation_not_found"
+        elif connection is None or connection.status != "active":
+            deny_reason = "connection_not_active"
+        elif (
+            contact is None
+            or contact.suppressed
+            or contact.erased_at is not None
+        ):
+            deny_reason = "contact_suppressed"
+        elif basis is None:
+            deny_reason = "business_basis_invalid"
+        elif not conversation.external_chat_id:
+            deny_reason = "recipient_missing"
+
+        if deny_reason is not None:
+            _deny_claim(
+                session,
+                message=message,
+                attempt_number=attempt_number,
+                reason_code=deny_reason,
+            )
+            session.commit()
+            return True, None
+
+        assert membership is not None
+        assert connection is not None
+        assert conversation is not None
+        assert conversation.external_chat_id is not None
+        try:
+            recipient = decrypt_recipient_snapshot(
+                message.recipient_snapshot_ciphertext or "",
+                context=f"message-recipient:{message.id}",
+                settings=settings,
+            )
+        except MessageSecretError:
+            message.status = "failed"
+            message.error_code = "recipient_snapshot_invalid"
+            message.version += 1
+            session.add(
+                MessagePolicyCheck(
+                    tenant_id=message.tenant_id,
+                    message_id=message.id,
+                    attempt_number=attempt_number,
+                    checked_at=now,
+                    initiator_authz_version=membership.authz_version,
+                    policy_version=message.policy_version or POLICY_VERSION,
+                    business_basis_id=message.business_basis_id,
+                    consent_event_id=None,
+                    decision="deny",
+                    reason_code="recipient_snapshot_invalid",
+                )
+            )
+            _reservation_release(
+                session,
+                tenant_id=message.tenant_id,
+                message_id=message.id,
+                target="released",
+            )
+            session.commit()
+            return True, None
+
+        message.status = "submitting"
+        message.dispatch_generation = attempt_number
+        message.next_attempt_at = None
+        message.version += 1
+        session.add(
+            MessagePolicyCheck(
+                tenant_id=message.tenant_id,
+                message_id=message.id,
+                attempt_number=attempt_number,
+                checked_at=now,
+                initiator_authz_version=membership.authz_version,
+                policy_version=message.policy_version or POLICY_VERSION,
+                business_basis_id=message.business_basis_id,
+                consent_event_id=None,
+                decision="allow",
+                reason_code="allowed",
+            )
+        )
+        attempt = DeliveryAttempt(
+            tenant_id=message.tenant_id,
+            message_id=message.id,
+            attempt=attempt_number,
+            dispatch_generation=attempt_number,
+            outcome=None,
+            rejection_retryable=False,
+            started_at=now,
+        )
+        session.add(attempt)
+        session.flush()
+        claim = OutboundClaim(
+            tenant_id=message.tenant_id,
+            message_id=message.id,
+            attempt_id=attempt.id,
+            generation=attempt_number,
+            instance=connection.external_business_id or "",
+            recipient=recipient,
+            text=message.body or "",
+        )
+        session.commit()
+        return True, claim
+
+
+def _finish_claim(
+    claim: OutboundClaim,
+    *,
+    state: str,
+    external_message_id: str | None,
+    error_code: str | None,
+) -> None:
+    now = _now()
+    with db.session() as session:
+        message = session.execute(
+            select(Message)
+            .where(
+                Message.tenant_id == claim.tenant_id,
+                Message.id == claim.message_id,
+            )
+            .with_for_update()
+        ).scalar_one()
+        attempt = session.execute(
+            select(DeliveryAttempt)
+            .where(
+                DeliveryAttempt.tenant_id == claim.tenant_id,
+                DeliveryAttempt.id == claim.attempt_id,
+            )
+            .with_for_update()
+        ).scalar_one()
+        generation_is_current = (
+            message.status == "submitting"
+            and message.dispatch_generation == claim.generation
+        )
+        if not generation_is_current:
+            session.commit()
+            return
+        if external_message_id is not None and message.external_message_id is None:
+            message.external_message_id = external_message_id
+            session.flush()
+        if state == "accepted":
+            message.status = "accepted"
+        else:
+            message.status = state
+        message.error_code = error_code
+        message.version += 1
+        attempt.outcome = {
+            "accepted": "accepted",
+            "failed": "rejected",
+            "unknown": "unknown",
+        }[state]
+        attempt.external_id = external_message_id
+        attempt.error_code = error_code
+        attempt.finished_at = now
+        attempt.version += 1
+        reservation_target = {
+            "accepted": "consumed",
+            "failed": "released",
+            "unknown": "reconciliation_required",
+        }[state]
+        _reservation_release(
+            session,
+            tenant_id=claim.tenant_id,
+            message_id=claim.message_id,
+            target=reservation_target,
+        )
+        if external_message_id is not None:
+            match_unmatched_receipts(
+                session,
+                tenant_id=claim.tenant_id,
+                connection_id=message.connection_id,
+                external_message_id=external_message_id,
+            )
+        session.commit()
+
+
+def process_next_outbound(
+    *,
+    settings: Settings,
+    adapter: ProviderAdapter,
+) -> bool:
+    processed, claim = _claim_next(settings)
+    if not processed:
+        return False
+    if claim is None:
+        return True
+    try:
+        result = adapter.send_text(claim.instance, claim.recipient, claim.text)
+    except ProviderError as exc:
+        definite_rejection = bool(
+            exc.http_status
+            and 400 <= exc.http_status < 500
+            and exc.http_status != 408
+        )
+        _finish_claim(
+            claim,
+            state="failed" if definite_rejection else "unknown",
+            external_message_id=None,
+            error_code=exc.code,
+        )
+        return True
+    except Exception:
+        _finish_claim(
+            claim,
+            state="unknown",
+            external_message_id=None,
+            error_code="worker_provider_exception",
+        )
+        return True
+    _finish_claim(
+        claim,
+        state="accepted",
+        external_message_id=result.external_message_id,
+        error_code=None,
+    )
+    return True

@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
 from app.core.request_id import get_request_id
+from app.modules.conversations import outbound, service
 from app.modules.conversations import schemas as sch
-from app.modules.conversations import service
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
@@ -210,6 +210,67 @@ def list_conversation_messages(
         page=PageMeta(limit=limit, next_cursor=next_cursor),
         trace_id=get_request_id(),
     )
+
+
+@router.get(
+    "/conversations/{id}/reply-bases",
+    response_model=SingleEnvelope[sch.ReplyBasesView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_reply_bases(
+    id: UUID,
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=50),
+):
+    _, session_id = _guard(request, "messages.read")
+    row = outbound.list_reply_bases(
+        _tenant_id(session_id),
+        str(id),
+        limit=limit,
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/conversations/{id}/messages",
+    status_code=202,
+    response_model=SingleEnvelope[sch.MessageView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            }
+        ]
+    },
+)
+def send_conversation_text(
+    id: UUID,
+    body: sch.SendTextMessageRequest,
+    request: Request,
+):
+    actor, session_id = _guard(request, "messages.send", mutation=True)
+    _require_idempotency_key(request)
+    row, _ = outbound.enqueue_text_message(
+        _tenant_id(session_id),
+        _member_id(actor),
+        str(id),
+        settings=request.app.state.settings,
+        client_message_id=str(body.client_message_id),
+        text=body.text,
+        business_basis_id=str(body.business_basis.id),
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.get(

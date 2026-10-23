@@ -61,6 +61,8 @@ export type MessageListEnvelope = components['schemas']['ListEnvelope_MessageVie
 export type PatchConversationRequest = components['schemas']['PatchConversationRequest']
 export type AssignConversationRequest = components['schemas']['AssignConversationRequest']
 export type MarkConversationReadRequest = components['schemas']['MarkConversationReadRequest']
+export type ReplyBasesView = components['schemas']['ReplyBasesView']
+export type SendTextMessageRequest = components['schemas']['SendTextMessageRequest']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -400,6 +402,28 @@ export class ApiClient {
 
   listConversationMessages(id: string, input: { limit?: number; cursor?: string } = {}): Promise<MessageListEnvelope> {
     return this.request<MessageListEnvelope>(`/api/v1/conversations/${encodeURIComponent(id)}/messages${queryString(input)}`)
+  }
+
+  getConversationReplyBases(id: string): Promise<Envelope<ReplyBasesView>> {
+    return this.request<Envelope<ReplyBasesView>>(
+      `/api/v1/conversations/${encodeURIComponent(id)}/reply-bases`,
+    )
+  }
+
+  sendConversationText(
+    id: string,
+    body: SendTextMessageRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<MessageView>> {
+    return this.request<Envelope<MessageView>>(
+      `/api/v1/conversations/${encodeURIComponent(id)}/messages`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
   }
 
   getMessage(id: string): Promise<Envelope<MessageView>> {

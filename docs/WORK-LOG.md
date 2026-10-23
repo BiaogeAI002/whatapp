@@ -520,3 +520,14 @@
 - 重放同一事件（trace `5e49c150…`）后 Inbox/messages 仍各 1；同租户第二成员独立 unread 1→0，两名成员各有 `last_read_seq=1`；另一租户列表为空，会话/消息详情 404。
 - 用户另一手机随后实时回复“收到消息”，确认 live webhook 全链路有效；此前历史 LID 消息继续用于重放去重覆盖。当前 `m-t03` 角色缺 `messages.read`，已补权限并确认服务端按请求动态重算。证据见 `docs/delivery/API06-LOCAL-MANUAL-TEST.md`。
 - Service 535 passed（93%）、API06+contracts 32 passed、API Client 27/27、Admin 159/159；Ruff/mypy/typecheck/lint/build 通过。F06.01 转 connected，F06.02/F06.03 不变。
+
+## 2026-10-23 T04-B F06.02A：M-only 文本回复与外发 worker
+
+- 契约冻结 `GET /conversations/{id}/reply-bases` 与 `POST /conversations/{id}/messages`：M-only、text-only、purpose=service、business_basis.type=inbound_reply；K/API key、媒体、模板、营销、群组/历史与通用 retry 继续延期。
+- rev10 `c3e5f7a9b2d4` 扩展 messages 意图字段并新增 message_policy_checks、delivery_attempts、message_receipts、quota_buckets、quota_reservations 与 `messages.send`。intent hash 使用 ascii_bin；outbound 意图完整性和额度 reserved+consumed≤limit 由数据库约束。
+- 发送事务锁定会话与额度桶，服务端重算 intent_hash 并保存加密收件人快照，同 client_message_id+hash 返回原消息、不同 hash 409；首次返回 202 queued 且只预留 1 单位额度。
+- 独立 `app.workers.message_worker` 在 provider I/O 前重验 tenant/当前 messages.send/连接/联系人/同会话依据，写 policy check 与 attempt；Evolution accepted→consumed，明确拒绝→failed+released，超时/网络/5xx/无效响应→unknown+reconciliation_required，unknown 不做自动 retry。
+- `SEND_MESSAGE_UPDATE`/`MESSAGES_UPDATE` 回执按 tenant+connection+external_message_id 匹配并单调合并 accepted<delivered<read；早到事件先 message_id=null，取得外部 ID 后补关联。实际验收中修正了 Evolution 实例 webhook 仅订阅两条事件的问题，补齐完整事件集后真实 `send.message(PENDING)` 已进入 Inbox。
+- 前端 `/conversations` 增加真实 reply-basis 选择、文本编辑器、messages.send 权限门与状态显示；OpenAPI 锁和 TS 类型重生成两次哈希一致。真实浏览器完成 m-t04 登录、选会话、202 发送、provider 返回外部 ID、同 client ID 重放同一消息和 worker 重启不重发。
+- 验证：干净环境 Service 全量 **561 passed**，覆盖率 line **94.31%** / branch **83.07%**；rev10 upgrade→downgrade→upgrade→`alembic check`、Ruff、mypy、契约锁、API Client 28/28 + typecheck/lint、Admin 162/162 + typecheck/lint/build 通过；保留既有 Starlette/httpx、UnoCSS 随机端口和主包体积 warning。
+- **未转正**：目标自有设备当前只产生 provider PENDING；Evolution 查询 `MessageUpdate=[]`，本地 message_receipts=0，消息保持 accepted。尚无真实 delivered/read 证据，因此 F06.02A 保持 in_progress，不提前标 connected。证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。

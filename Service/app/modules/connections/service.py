@@ -28,6 +28,7 @@ from app.modules.connections.models import (
     OnboardingIntent,
     ProviderConfig,
 )
+from app.modules.conversations.receipts import ingest_message_receipt
 from app.modules.conversations.service import ingest_inbound_text
 from app.modules.identity import security as sec
 from app.modules.identity.models import JobRun, Organization
@@ -820,4 +821,5 @@ def ingest_webhook(
                             session, connection, "degraded", "provider_closed"
                         )
         ingest_inbound_text(session, connection.tenant_id, connection, event)
+        ingest_message_receipt(session, connection.tenant_id, connection, event)
         session.commit()

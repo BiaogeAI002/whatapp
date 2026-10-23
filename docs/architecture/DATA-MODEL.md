@@ -99,6 +99,8 @@ erDiagram
 | `message_receipts` T | connection_id:Id!、message_id:Id?、provider_event_id:V(255)!、external_message_id:V(255)!、correlation_ref:V(255)?、status:V(40)!、occurred_at:Time!、matched_at:Time? | connection+provider_event_id 去重；早到未匹配事件先保存，外部 ID/可信 correlation 匹配后绑定 message；不按手机号和时间猜匹配 |
 | `delivery_attempts` T | message_id:Id!、attempt:Int!、dispatch_generation:Int!、outcome:accepted/rejected/unknown?、rejection_retryable:Bool=false、external_id:V(255)?、error_code:V(80)?、next_retry_at:Time?、started_at:Time!、finished_at:Time? | 发请求前保存 attempt 和 generation；outcome 仅调用尚未结束时 null；租约丢失且可能调用上游必须核对，不直接重发 |
 
+F06.02A 的 rev10 物理约束进一步固定为：`messages` 增加 client_message_id、purpose、initiator_type/id、business_basis_type/id、policy_version、recipient_snapshot_ciphertext、intent_hash、dispatch_generation、next_attempt_at；inbound 行的外发字段必须为空，outbound 行的这些意图字段、status 与 recipient snapshot 必须非空。`(tenant_id,initiator_type,initiator_id,client_message_id)` 唯一；message_policy_checks 与 delivery_attempts 均按 tenant+message+attempt 唯一。quota_buckets 用 tenant+metric+period_start 唯一并以 `reserved + consumed <= limit` 防止超额，quota_reservations 用 tenant+metric+operation_id 唯一；unknown 只转 reconciliation_required，不直接释放。
+
 ## 5. 客服、营销与开发接口（F07-F11）
 
 | 实体 / 作用域 | 领域字段 | 约束 |

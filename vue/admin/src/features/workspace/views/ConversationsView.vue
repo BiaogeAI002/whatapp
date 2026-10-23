@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { Refresh, Star, UserFilled } from '@element-plus/icons-vue'
+import { Promotion, Refresh, Star, UserFilled } from '@element-plus/icons-vue'
 import {
   ApiError,
   api,
@@ -8,6 +8,7 @@ import {
   type ConversationView,
   type MemberView,
   type MessageView,
+  type ReplyBasesView,
 } from '@wa/api-client'
 import { ElMessage } from 'element-plus'
 import { authStore } from '../../auth/authStore'
@@ -19,7 +20,11 @@ const selected = ref<ConversationView>()
 const messages = ref<MessageView[]>([])
 const loading = ref(false)
 const loadingMessages = ref(false)
+const sendingReply = ref(false)
 const error = ref('')
+const replyBases = ref<ReplyBasesView>()
+const selectedReplyBasisId = ref('')
+const replyText = ref('')
 const connectionFilter = ref('')
 const query = ref('')
 const archivedFilter = ref('')
@@ -31,10 +36,19 @@ const assignmentMembership = ref('')
 const messageList = ref<{ scrollTop: number; scrollHeight: number }>()
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canUpdate = computed(() => permissions.value.has('conversations.update'))
+const canSend = computed(() => permissions.value.has('messages.send'))
 const canAssign = computed(
   () =>
     permissions.value.has('conversations.assign') &&
     permissions.value.has('members.read'),
+)
+const canSubmitReply = computed(
+  () =>
+    canSend.value &&
+    Boolean(selected.value) &&
+    Boolean(selectedReplyBasisId.value) &&
+    Boolean(replyText.value.trim()) &&
+    replyBases.value?.connection_ready === true,
 )
 const selectedMemberName = computed(() => {
   const id = selected.value?.assigned_membership_id
@@ -72,6 +86,21 @@ function formatTime(value: string | null) {
   }).format(date)
 }
 
+function statusLabel(value: string | null | undefined) {
+  const labels: Record<string, string> = {
+    queued: '队列中',
+    submitting: '发送中',
+    retry_wait: '等待重试',
+    accepted: '已接受',
+    delivered: '已送达',
+    read: '已读',
+    failed: '失败',
+    unknown: '结果未知',
+    cancelled: '已取消',
+  }
+  return value ? labels[value] ?? value : ''
+}
+
 function replaceConversation(row: ConversationView) {
   const index = conversations.value.findIndex(item => item.id === row.id)
   if (index >= 0) conversations.value[index] = row
@@ -100,21 +129,31 @@ async function markLatestRead(
 
 async function selectConversation(row: ConversationView) {
   const generation = ++messageGeneration
+  const switched = selected.value?.id !== row.id
   selected.value = row
   messages.value = []
   nextCursor.value = null
+  replyBases.value = undefined
+  selectedReplyBasisId.value = ''
+  if (switched) replyText.value = ''
   loadingMessages.value = true
   error.value = ''
   try {
-    const [detailResult, messageResult] = await Promise.all([
+    const replyBasisRequest = canSend.value
+      ? api.getConversationReplyBases(row.id)
+      : Promise.resolve(undefined)
+    const [detailResult, messageResult, replyBasisResult] = await Promise.all([
       api.getConversation(row.id),
       api.listConversationMessages(row.id, { limit: 100 }),
+      replyBasisRequest,
     ])
     if (generation !== messageGeneration) return
     selected.value = detailResult.data
     replaceConversation(detailResult.data)
     messages.value = messageResult.data
     nextCursor.value = messageResult.page.next_cursor ?? null
+    replyBases.value = replyBasisResult?.data
+    selectedReplyBasisId.value = replyBases.value?.bases[0]?.id ?? ''
     await scrollMessagesToBottom()
     if (row.unread_count > 0) {
       await markLatestRead(
@@ -127,6 +166,57 @@ async function selectConversation(row: ConversationView) {
     if (generation === messageGeneration) error.value = describe(caught)
   } finally {
     if (generation === messageGeneration) loadingMessages.value = false
+  }
+}
+
+function newClientMessageId() {
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.randomUUID === 'function'
+  ) {
+    return globalThis.crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => {
+    const value = Math.floor(Math.random() * 16)
+    return (char === 'x' ? value : (value & 0x3) | 0x8).toString(16)
+  })
+}
+
+async function sendReply() {
+  const conversation = selected.value
+  const text = replyText.value.trim()
+  if (!conversation || !selectedReplyBasisId.value || !text || !canSubmitReply.value) {
+    return
+  }
+  sendingReply.value = true
+  error.value = ''
+  try {
+    const clientMessageId = newClientMessageId()
+    const result = await api.sendConversationText(
+      conversation.id,
+      {
+        client_message_id: clientMessageId,
+        kind: 'text',
+        text,
+        purpose: 'service',
+        business_basis: {
+          type: 'inbound_reply',
+          id: selectedReplyBasisId.value,
+        },
+      },
+      clientMessageId,
+    )
+    if (!messages.value.some(message => message.id === result.data.id)) {
+      messages.value = [...messages.value, result.data]
+    }
+    replyText.value = ''
+    await scrollMessagesToBottom()
+    ElMessage.success(`回复已进入${statusLabel(result.data.status)}状态`)
+    await selectConversation(conversation)
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    sendingReply.value = false
   }
 }
 
@@ -423,11 +513,64 @@ onMounted(() => {
                 <small>
                   {{ message.direction === 'inbound' ? '客户发送' : '成员发送' }}
                   · {{ formatTime(message.occurred_at) }}
-                  <template v-if="message.status"> · {{ message.status }}</template>
+                  <template v-if="message.status">
+                    · {{ statusLabel(message.status) }}
+                  </template>
                 </small>
               </article>
             </template>
           </div>
+
+          <form
+            v-if="canSend"
+            class="conversation-composer"
+            @submit.prevent="sendReply"
+          >
+            <div class="conversation-composer-basis">
+              <span>回复依据</span>
+              <el-select
+                v-model="selectedReplyBasisId"
+                aria-label="回复依据"
+                placeholder="选择客户入站消息"
+                :disabled="!replyBases?.bases.length"
+              >
+                <el-option
+                  v-for="basis in replyBases?.bases ?? []"
+                  :key="basis.id"
+                  :label="`${basis.body_preview || '入站消息'} · ${formatTime(basis.occurred_at)}`"
+                  :value="basis.id"
+                />
+              </el-select>
+            </div>
+            <div class="conversation-composer-input" aria-label="回复内容">
+              <el-input
+                v-model="replyText"
+                type="textarea"
+                :rows="3"
+                maxlength="4096"
+                show-word-limit
+                placeholder="输入文本回复"
+              />
+            </div>
+            <div class="conversation-composer-actions">
+              <small v-if="replyBases && !replyBases.connection_ready">
+                当前连接或会话暂不可发送
+              </small>
+              <small v-else-if="replyBases && !replyBases.bases.length">
+                暂无可用入站回复依据
+              </small>
+              <small v-else>回复只使用当前会话中的真实入站消息作为依据</small>
+              <el-button
+                native-type="submit"
+                type="primary"
+                :icon="Promotion"
+                :loading="sendingReply"
+                :disabled="!canSubmitReply"
+              >
+                发送回复
+              </el-button>
+            </div>
+          </form>
         </template>
         <el-empty v-else description="请选择左侧会话" :image-size="80" />
       </main>

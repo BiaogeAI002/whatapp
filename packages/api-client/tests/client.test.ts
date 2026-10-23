@@ -561,6 +561,102 @@ describe('ApiClient', () => {
     })
   })
 
+  it('reads F06.02A reply bases and queues text with CSRF and idempotency', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-f0602a' },
+            trace_id: 'csrf',
+          })
+        }
+        if (path === '/api/v1/conversations/conversation-1/reply-bases') {
+          return jsonResponse(200, {
+            data: {
+              conversation_id: 'conversation-1',
+              connection_ready: true,
+              allowed_purposes: ['service'],
+              bases: [{
+                type: 'inbound_reply',
+                id: 'message-1',
+                body_preview: 'Hello',
+                occurred_at: '2026-10-23T08:00:00Z',
+              }],
+            },
+            trace_id: 'reply-bases',
+          })
+        }
+        if (
+          path === '/api/v1/conversations/conversation-1/messages' &&
+          init?.method === 'POST'
+        ) {
+          return jsonResponse(202, {
+            data: {
+              id: 'message-outbound',
+              conversation_id: 'conversation-1',
+              connection_id: 'connection-1',
+              direction: 'outbound',
+              kind: 'text',
+              body: 'Reply text',
+              caption: null,
+              file_id: null,
+              external_message_id: null,
+              occurred_at: '2026-10-23T08:01:00Z',
+              status: 'queued',
+              version: 1,
+            },
+            trace_id: 'message-send',
+          })
+        }
+        throw new Error(`unexpected path: ${path}`)
+      }) as unknown as typeof fetch,
+    })
+
+    const bases = await client.getConversationReplyBases('conversation-1')
+    const queued = await client.sendConversationText(
+      'conversation-1',
+      {
+        client_message_id: '3af2ce38-bcbe-44cd-a8fb-a172a6b2f11d',
+        kind: 'text',
+        text: 'Reply text',
+        purpose: 'service',
+        business_basis: {
+          type: 'inbound_reply',
+          id: 'message-1',
+        },
+      },
+      'send-idempotency-123456',
+    )
+
+    expect(bases.data.bases[0]?.body_preview).toBe('Hello')
+    expect(queued.data.status).toBe('queued')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/conversations/conversation-1/reply-bases',
+    )
+    expect(requests[1]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[2]?.input).toBe(
+      '/api/v1/conversations/conversation-1/messages',
+    )
+    expect(requests[2]?.init?.method).toBe('POST')
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-f0602a',
+      'Idempotency-Key': 'send-idempotency-123456',
+    })
+    expect(JSON.parse(String(requests[2]?.init?.body))).toEqual({
+      client_message_id: '3af2ce38-bcbe-44cd-a8fb-a172a6b2f11d',
+      kind: 'text',
+      text: 'Reply text',
+      purpose: 'service',
+      business_basis: {
+        type: 'inbound_reply',
+        id: 'message-1',
+      },
+    })
+  })
+
   it('writes API03 roles with CSRF, idempotency and If-Match headers', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

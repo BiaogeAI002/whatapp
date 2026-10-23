@@ -73,6 +73,8 @@ export {
   type PatchTenantRequest,
   type PlatformLoginRequest,
   type PlatformSessionView,
+  type ReplyBasesView,
+  type SendTextMessageRequest,
   type TenantListEnvelope,
   type TenantView,
   type SessionListEnvelope,

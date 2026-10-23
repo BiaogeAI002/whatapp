@@ -382,3 +382,13 @@ flowchart LR
 - 用户另一手机随后实时回复“收到消息”，live Evolution webhook 入库成功（trace `e82c25fa…`）；此前另有真实 LID 入库与精确重放覆盖。
 - 当前 `m-t03` 角色原缺 `messages.read`，补齐后按请求动态重算权限；刷新页面即可读取新会话。
 - F06.01 转 `connected`；F06.02 发送/回执与 F06.03 群组/历史全量保持 planned。
+
+### T04-B F06.02A：M-only 文本回复
+
+- 契约冻结 `GET /conversations/{id}/reply-bases` 与 `POST /conversations/{id}/messages`：仅 M、text、service、inbound_reply；请求闭集拒绝媒体/模板/营销/K/tenant/sender/provider 字段。
+- rev10 `c3e5f7a9b2d4` 扩展 messages 发送意图，新增 message_policy_checks、delivery_attempts、message_receipts、quota_buckets、quota_reservations 和 `messages.send` 权限；hash 列使用 ascii_bin，outbound 意图字段与额度状态有数据库约束。
+- 发送事务保存 client_message_id+intent_hash、加密收件人快照、声明依据、queued 状态与 1 单位额度预留；同 ID+hash 返回原消息，不同 hash 409。
+- 独立 `message_worker` 重验 tenant/成员权限/连接/联系人/依据，写 policy check + attempt 后调用 Evolution sendText；accepted/明确拒绝/unknown 分别推进 consumed/released/reconciliation_required，unknown 不自动重发。
+- `SEND_MESSAGE_UPDATE` 与 `MESSAGES_UPDATE` 回执按 external_message_id 关联并单调合并 accepted<delivered<read；早到回执先保存 message_id=null，发送响应后补匹配。
+- `/conversations` 已加真实回复依据选择、文本编辑器、发送权限门和状态中文显示；API Client/OpenAPI 锁/TS 类型同步。
+- 真实浏览器已发送文本并由 Evolution 返回外部 ID，单一消息、单一 attempt、幂等重放、worker 重启不重发与额度 consumed 均已核对；目标设备当前只产生 provider PENDING，尚无真实 delivery/read，因此 F06.02A 保持 in_progress，不提前标 connected。证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。
