@@ -323,3 +323,9 @@ flowchart LR
 - `ProviderConfigsView` 与 `ConnectionsView` 已消费真实 API，二维码直接显示 data URL；F05 保持 `adapter-ready`，真实浏览器扫码与 AC05 验收后再转 `connected`。
 - Service 全量 514 passed（总覆盖率 94%）；连接域与 adapter 16/16；Admin 154/154；API Client 25/25；typecheck/lint/build 通过。
 - 真实端口 smoke 发现并修复迟到 `connection.update=close` 将 `revoked` 回退为 `degraded` 的并发问题；新增终态不可回退回归，连接域现为 17/17。
+
+### T03-A 运行时收口
+
+- 新增 `infra/t03/compose.yml`，统一启动 API05 后端 `wa-api-t03-test` 和常驻 worker `wa-api-t03-worker-test`。
+- 后端与 worker 同时连接 `infra_default` 和 `evolution-smoke-net`；`make t03-up` / `make t03-down` 可启停。
+- 真实运行验证：provider 201、connection 201、onboarding 201 且二维码存在、revoke 202 后 worker 自动转 succeeded/revoked、archive 200；check 202 后 worker 自动 succeeded 并进入 verifying。

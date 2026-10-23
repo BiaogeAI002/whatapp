@@ -1,10 +1,16 @@
-.PHONY: up down export-contract dev-backend dev-admin check check-db ci-status
+.PHONY: up down t03-up t03-down export-contract dev-backend dev-admin check check-db ci-status
 
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
 
 down: ## 停止本地开发环境
 	docker compose -f infra/compose.yml down
+
+t03-up: ## 启动 API05 后端和常驻 connection worker
+	docker compose -f infra/t03/compose.yml --project-directory infra/t03 up -d
+
+t03-down: ## 停止 API05 测试后端和 worker
+	docker compose -f infra/t03/compose.yml --project-directory infra/t03 down
 
 export-contract: ## 重新导出 OpenAPI 锁定工件
 	cd Service && uv run python scripts/export_openapi.py

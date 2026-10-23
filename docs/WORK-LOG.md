@@ -460,3 +460,9 @@
 - 前端新增 ProviderConfigsView、ConnectionsView；二维码使用短时 `qr_code` data URL，30 秒刷新；F05 注册表改为 `adapter-ready`。
 - 测试：Service 全量 514 passed（总覆盖率 94%）、连接域与 adapter 16/16、Admin 154/154、API Client 25/25；Ruff、mypy、typecheck、lint、build 通过。
 - 真实 8100 端口 smoke 暴露迟到 `connection.update=close` 会把 `revoked` 回退为 `degraded`；修复后新增回归，连接域测试更新为 17/17。
+
+## 2026-10-22 T03-A 运行时收口
+
+- 新增 `infra/t03/compose.yml` 与 `.env.example/README`，后端和 connection worker 共享 MySQL/Evolution 网络与部署配置；新增 `make t03-up/t03-down`。
+- Compose 实际启动后 `/health=200`，两容器均为 Up，网络同时包含 `infra_default`、`evolution-smoke-net`。
+- 真实 smoke：登录/创建 provider/创建 connection/onboarding 均成功且二维码存在；revoke Job 由常驻 worker 自动完成并进入 revoked，archive=200；check Job 自动 succeeded 并进入 verifying。

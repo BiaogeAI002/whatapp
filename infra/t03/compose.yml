@@ -1,0 +1,58 @@
+services:
+  backend:
+    image: infra-backend:latest
+    container_name: wa-api-t03-test
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    ports:
+      - "127.0.0.1:8100:8100"
+    volumes:
+      - ../../:/work
+      - ${UV_PYTHON_ROOT:-/home/biaogeai002/.local/share/uv/python}:/uvpy:ro
+    working_dir: /work/Service
+    command:
+      - /uvpy/cpython-3.12.12-linux-x86_64-gnu/bin/python3
+      - -m
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8100"
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /work/Service/.venv/lib/python3.12/site-packages:/work/Service
+    networks:
+      - infra_default
+      - evolution-smoke-net
+
+  worker:
+    image: infra-backend:latest
+    container_name: wa-api-t03-worker-test
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    volumes:
+      - ../../:/work
+      - ${UV_PYTHON_ROOT:-/home/biaogeai002/.local/share/uv/python}:/uvpy:ro
+    working_dir: /work/Service
+    command:
+      - /uvpy/cpython-3.12.12-linux-x86_64-gnu/bin/python3
+      - -m
+      - app.workers.connection_worker
+      - --interval
+      - "2"
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /work/Service/.venv/lib/python3.12/site-packages:/work/Service
+    networks:
+      - infra_default
+      - evolution-smoke-net
+
+networks:
+  infra_default:
+    external: true
+  evolution-smoke-net:
+    external: true
