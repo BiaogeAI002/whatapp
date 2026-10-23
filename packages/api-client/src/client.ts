@@ -54,6 +54,13 @@ export type CreateConnectionAssignmentRequest = components['schemas']['CreateCon
 export type ConnectionAssignmentView = components['schemas']['ConnectionAssignmentView']
 export type ConnectionEventView = components['schemas']['ConnectionEventView']
 export type ConnectionCapabilities = components['schemas']['ConnectionCapabilities']
+export type ConversationView = components['schemas']['ConversationView']
+export type ConversationListEnvelope = components['schemas']['ListEnvelope_ConversationView_']
+export type MessageView = components['schemas']['MessageView']
+export type MessageListEnvelope = components['schemas']['ListEnvelope_MessageView_']
+export type PatchConversationRequest = components['schemas']['PatchConversationRequest']
+export type AssignConversationRequest = components['schemas']['AssignConversationRequest']
+export type MarkConversationReadRequest = components['schemas']['MarkConversationReadRequest']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -364,6 +371,63 @@ export class ApiClient {
 
   listConnectionEvents(id: string, input: { limit?: number; cursor?: string } = {}): Promise<ConnectionEventListEnvelope> {
     return this.request<ConnectionEventListEnvelope>(`/api/v1/connections/${encodeURIComponent(id)}/events${queryString(input)}`)
+  }
+
+  listConversations(input: {
+    connection_id?: string
+    q?: string
+    archived?: boolean
+    starred?: boolean
+    unread?: boolean
+    limit?: number
+    cursor?: string
+  } = {}): Promise<ConversationListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.connection_id) params.set('connection_id', input.connection_id)
+    if (input.q) params.set('q', input.q)
+    if (input.archived !== undefined) params.set('archived', String(input.archived))
+    if (input.starred !== undefined) params.set('starred', String(input.starred))
+    if (input.unread !== undefined) params.set('unread', String(input.unread))
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<ConversationListEnvelope>(`/api/v1/conversations${query ? `?${query}` : ''}`)
+  }
+
+  getConversation(id: string): Promise<Envelope<ConversationView>> {
+    return this.request<Envelope<ConversationView>>(`/api/v1/conversations/${encodeURIComponent(id)}`)
+  }
+
+  listConversationMessages(id: string, input: { limit?: number; cursor?: string } = {}): Promise<MessageListEnvelope> {
+    return this.request<MessageListEnvelope>(`/api/v1/conversations/${encodeURIComponent(id)}/messages${queryString(input)}`)
+  }
+
+  getMessage(id: string): Promise<Envelope<MessageView>> {
+    return this.request<Envelope<MessageView>>(`/api/v1/messages/${encodeURIComponent(id)}`)
+  }
+
+  updateConversation(id: string, body: PatchConversationRequest, version: number): Promise<Envelope<ConversationView>> {
+    return this.request<Envelope<ConversationView>>(`/api/v1/conversations/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, ifMatch: `"${version}"` })
+  }
+
+  assignConversation(id: string, body: AssignConversationRequest, version: number): Promise<Envelope<ConversationView>> {
+    return this.request<Envelope<ConversationView>>(`/api/v1/conversations/${encodeURIComponent(id)}/assign`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, ifMatch: `"${version}"` })
+  }
+
+  markConversationRead(id: string, body: MarkConversationReadRequest): Promise<void> {
+    return this.request<void>(`/api/v1/conversations/${encodeURIComponent(id)}/read`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true })
   }
 
   listPermissions(): Promise<PermissionListEnvelope> {

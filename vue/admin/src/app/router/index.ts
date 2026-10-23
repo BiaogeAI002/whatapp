@@ -10,6 +10,7 @@ export const workspaceViews = {
   products: () => import('../../features/workspace/views/ProductsView.vue'),
   'provider-configs': () => import('../../features/workspace/views/ProviderConfigsView.vue'),
   connections: () => import('../../features/workspace/views/ConnectionsView.vue'),
+  conversations: () => import('../../features/workspace/views/ConversationsView.vue'),
   'contact-import': () => import('../../features/workspace/views/ContactImportView.vue'),
   'template-market': () => import('../../features/workspace/views/TemplateMarketView.vue'),
   publications: () => import('../../features/workspace/views/PublicationsView.vue'),

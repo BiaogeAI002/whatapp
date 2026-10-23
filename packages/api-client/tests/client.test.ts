@@ -406,6 +406,161 @@ describe('ApiClient', () => {
     expect(requests[3]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'p-csrf' })
   })
 
+  it('reads API06 conversations, messages and detail with cursor filters', async () => {
+    const conversation = {
+      id: 'conversation-1',
+      connection_id: 'connection-1',
+      contact_id: 'contact-1',
+      contact_display_name: 'Alice',
+      phone_masked: '+86****3210',
+      external_chat_id: '8613800003210@s.whatsapp.net',
+      last_message_at: '2026-10-23T08:00:00Z',
+      last_inbound_at: '2026-10-23T08:00:00Z',
+      unread_count: 2,
+      archived: false,
+      starred: true,
+      assigned_membership_id: 'member-1',
+      version: 3,
+    }
+    const message = {
+      id: 'message-1',
+      conversation_id: 'conversation-1',
+      connection_id: 'connection-1',
+      direction: 'inbound',
+      kind: 'text',
+      body: 'Hello',
+      caption: null,
+      file_id: null,
+      external_message_id: 'wamid.1',
+      occurred_at: '2026-10-23T08:00:00Z',
+      status: null,
+      version: 1,
+    }
+    const inputs: string[] = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        const path = String(input)
+        inputs.push(path)
+        if (path.startsWith('/api/v1/conversations?')) {
+          return jsonResponse(200, {
+            data: [conversation],
+            page: { limit: 25, next_cursor: 'conversation-next' },
+            trace_id: 'conversation-list',
+          })
+        }
+        if (path.startsWith('/api/v1/conversations/conversation-1/messages')) {
+          return jsonResponse(200, {
+            data: [message],
+            page: { limit: 50, next_cursor: 'message-next' },
+            trace_id: 'message-list',
+          })
+        }
+        if (path === '/api/v1/conversations/conversation-1') {
+          return jsonResponse(200, { data: conversation, trace_id: 'conversation-detail' })
+        }
+        if (path === '/api/v1/messages/message-1') {
+          return jsonResponse(200, { data: message, trace_id: 'message-detail' })
+        }
+        throw new Error(`unexpected path: ${path}`)
+      }) as unknown as typeof fetch,
+    })
+
+    const conversations = await client.listConversations({
+      connection_id: 'connection-1',
+      q: 'Alice',
+      archived: false,
+      starred: true,
+      unread: true,
+      limit: 25,
+      cursor: 'conversation-cursor',
+    })
+    const detail = await client.getConversation('conversation-1')
+    const messages = await client.listConversationMessages('conversation-1', {
+      limit: 50,
+      cursor: 'message-cursor',
+    })
+    const messageDetail = await client.getMessage('message-1')
+
+    expect(conversations.data[0]?.unread_count).toBe(2)
+    expect(detail.data.assigned_membership_id).toBe('member-1')
+    expect(messages.page.next_cursor).toBe('message-next')
+    expect(messageDetail.data.body).toBe('Hello')
+    expect(inputs).toEqual([
+      '/api/v1/conversations?connection_id=connection-1&q=Alice&archived=false&starred=true&unread=true&limit=25&cursor=conversation-cursor',
+      '/api/v1/conversations/conversation-1',
+      '/api/v1/conversations/conversation-1/messages?limit=50&cursor=message-cursor',
+      '/api/v1/messages/message-1',
+    ])
+  })
+
+  it('writes API06 archive, assignment and read state with exact preconditions', async () => {
+    const conversation = {
+      id: 'conversation-1',
+      connection_id: 'connection-1',
+      contact_id: 'contact-1',
+      contact_display_name: 'Alice',
+      phone_masked: null,
+      external_chat_id: null,
+      last_message_at: null,
+      last_inbound_at: null,
+      unread_count: 0,
+      archived: true,
+      starred: false,
+      assigned_membership_id: 'member-2',
+      version: 4,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (input === '/api/v1/auth/csrf') {
+          return jsonResponse(200, { data: { token: 'csrf-conversation' }, trace_id: 'csrf' })
+        }
+        if (init?.method === 'PATCH' || String(input).endsWith('/assign')) {
+          return jsonResponse(200, { data: conversation, trace_id: 'conversation-write' })
+        }
+        return jsonResponse(204, null)
+      }) as unknown as typeof fetch,
+    })
+
+    const updated = await client.updateConversation(
+      'conversation-1',
+      { archived: true },
+      3,
+    )
+    const assigned = await client.assignConversation(
+      'conversation-1',
+      { membership_id: 'member-2' },
+      4,
+    )
+    await client.markConversationRead('conversation-1', {
+      last_message_id: 'message-2',
+    })
+
+    expect(updated.data.archived).toBe(true)
+    expect(assigned.data.assigned_membership_id).toBe('member-2')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-conversation',
+      'If-Match': '"3"',
+    })
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({ archived: true })
+    expect(requests[2]?.input).toBe('/api/v1/conversations/conversation-1/assign')
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-conversation',
+      'If-Match': '"4"',
+    })
+    expect(JSON.parse(String(requests[2]?.init?.body))).toEqual({
+      membership_id: 'member-2',
+    })
+    expect(requests[3]?.input).toBe('/api/v1/conversations/conversation-1/read')
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-conversation',
+    })
+    expect(JSON.parse(String(requests[3]?.init?.body))).toEqual({
+      last_message_id: 'message-2',
+    })
+  })
+
   it('writes API03 roles with CSRF, idempotency and If-Match headers', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

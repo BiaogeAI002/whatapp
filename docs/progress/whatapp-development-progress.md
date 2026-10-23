@@ -366,3 +366,10 @@ flowchart LR
 - 联系人身份跨连接并发按租户身份短锁收敛；消息按 connection 锁、外部消息唯一键和会话 seq 行锁幂等落库。
 - 完整事件重放与新时间戳重放均保持单消息；群聊、fromMe 和非文本事件不创建会话/消息。
 - 验证：入站测试 7/7、Service 全量 535 passed（总覆盖率 93%），Ruff、mypy 通过。
+
+### T04-A 第 4 批：会话工作台前端接入
+
+- API Client 已增加 API06 会话、消息、归档/关注、分配和已读方法；查询参数、CSRF 与 If-Match 均有传输测试。
+- `/conversations` 已使用真实 API 渲染会话与消息，支持分页、筛选、关注/归档、成员分配和展示后本人已读。
+- F06 状态为 `adapter-ready`；尚无真实 Evolution 入站浏览器验收，不提前标记 connected。
+- 验证：API Client 27/27、Admin 159/159，两包 typecheck/lint 与 Admin build 通过；保留既有 UnoCSS 端口和主包体积 warning。

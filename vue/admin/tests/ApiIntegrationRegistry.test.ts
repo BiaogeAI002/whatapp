@@ -24,4 +24,18 @@ describe('frontend API integration registry', () => {
       expect(frontendIntegrationRegistry.find(item => item.feature === feature)?.state).toBe('demo-only')
     }
   })
+
+  it('keeps API06 adapter-ready until browser acceptance', () => {
+    const api06 = frontendIntegrationRegistry.find(item => item.feature === 'F06')
+    expect(api06?.pageIds).toEqual(['conversations'])
+    expect(api06?.state).toBe('adapter-ready')
+    expect(api06?.apiMethods).toEqual(expect.arrayContaining([
+      'listConversations',
+      'getConversation',
+      'listConversationMessages',
+      'updateConversation',
+      'assignConversation',
+      'markConversationRead',
+    ]))
+  })
 })

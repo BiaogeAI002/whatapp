@@ -1,0 +1,256 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import ElementPlus from 'element-plus'
+import { ApiError, api, type ConversationView, type MessageView } from '@wa/api-client'
+import ConversationsView from '../src/features/workspace/views/ConversationsView.vue'
+import { authStore } from '../src/features/auth/authStore'
+
+vi.mock('../src/features/auth/authStore', async () => {
+  const { reactive } = await import('vue')
+  return { authStore: reactive({ status: 'unknown', session: undefined, initialize: vi.fn() }) }
+})
+
+const conversation: ConversationView = {
+  id: 'conversation-1',
+  connection_id: 'connection-1',
+  contact_id: 'contact-1',
+  contact_display_name: 'Alice',
+  phone_masked: '+86****3210',
+  external_chat_id: '8613800003210@s.whatsapp.net',
+  last_message_at: '2026-10-23T08:02:00Z',
+  last_inbound_at: '2026-10-23T08:02:00Z',
+  unread_count: 2,
+  archived: false,
+  starred: false,
+  assigned_membership_id: 'member-1',
+  version: 1,
+}
+
+const messages: MessageView[] = [
+  {
+    id: 'message-1',
+    conversation_id: 'conversation-1',
+    connection_id: 'connection-1',
+    direction: 'inbound',
+    kind: 'text',
+    body: '你好，我想了解服务。',
+    caption: null,
+    file_id: null,
+    external_message_id: 'wamid.1',
+    occurred_at: '2026-10-23T08:00:00Z',
+    status: null,
+    version: 1,
+  },
+  {
+    id: 'message-2',
+    conversation_id: 'conversation-1',
+    connection_id: 'connection-1',
+    direction: 'outbound',
+    kind: 'text',
+    body: '您好，请告诉我具体需求。',
+    caption: null,
+    file_id: null,
+    external_message_id: 'wamid.2',
+    occurred_at: '2026-10-23T08:02:00Z',
+    status: 'sent',
+    version: 1,
+  },
+]
+
+const wrappers: ReturnType<typeof mount>[] = []
+function render() {
+  const wrapper = mount(ConversationsView, {
+    attachTo: document.body,
+    global: { plugins: [ElementPlus] },
+  })
+  wrappers.push(wrapper)
+  return wrapper
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+  Object.assign(authStore, { status: 'unknown', session: undefined })
+  vi.mocked(authStore.initialize).mockImplementation(async () => {
+    Object.assign(authStore, {
+      status: 'authenticated',
+      session: {
+        permissions: [
+          'messages.read',
+          'conversations.update',
+          'conversations.assign',
+          'connections.read',
+          'members.read',
+        ],
+      },
+    })
+  })
+  vi.spyOn(api, 'listConnections').mockResolvedValue({
+    data: [{
+      id: 'connection-1',
+      name: '客服连接',
+      provider: 'evolution',
+      provider_config_id: 'provider-1',
+      organization_ids: [],
+      phone_e164: '+8613800000000',
+      status: 'active',
+      note: null,
+      authorized_at: '2026-10-23T07:00:00Z',
+      last_checked_at: '2026-10-23T07:00:00Z',
+      last_error_code: null,
+      version: 1,
+    }],
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'connections',
+  })
+  vi.spyOn(api, 'listConversations').mockResolvedValue({
+    data: [conversation],
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'conversations',
+  })
+  vi.spyOn(api, 'getConversation').mockResolvedValue({
+    data: { ...conversation, unread_count: 0 },
+    trace_id: 'conversation-detail',
+  })
+  vi.spyOn(api, 'listConversationMessages').mockResolvedValue({
+    data: messages,
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'messages',
+  })
+  vi.spyOn(api, 'markConversationRead').mockResolvedValue()
+  vi.spyOn(api, 'listMembers').mockResolvedValue({
+    data: [{
+      id: 'member-1',
+      display_name: '客服 Alice',
+      organization_id: null,
+      status: 'active',
+      role_ids: [],
+      version: 1,
+    }],
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'members',
+  })
+})
+
+afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+
+describe('ConversationsView', () => {
+  it('loads a conversation, renders messages and marks the latest visible message read', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listConversations).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 100 }),
+    )
+    expect(api.getConversation).toHaveBeenCalledWith('conversation-1')
+    expect(api.listConversationMessages).toHaveBeenCalledWith(
+      'conversation-1',
+      expect.objectContaining({ limit: 100 }),
+    )
+    expect(wrapper.text()).toContain('Alice')
+    expect(wrapper.text()).toContain('你好，我想了解服务。')
+    expect(wrapper.text()).toContain('您好，请告诉我具体需求。')
+    expect(api.markConversationRead).toHaveBeenCalledWith('conversation-1', {
+      last_message_id: 'message-2',
+    })
+  })
+
+  it('updates star/archive state and assigns the conversation through API06', async () => {
+    vi.spyOn(api, 'updateConversation')
+      .mockResolvedValueOnce({
+        data: { ...conversation, starred: true, version: 2 },
+        trace_id: 'conversation-starred',
+      })
+      .mockResolvedValueOnce({
+        data: { ...conversation, starred: true, archived: true, version: 3 },
+        trace_id: 'conversation-archived',
+      })
+    vi.spyOn(api, 'assignConversation').mockResolvedValue({
+      data: { ...conversation, assigned_membership_id: 'member-1', version: 3 },
+      trace_id: 'conversation-assigned',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    const star = wrapper.findAll('button').find(button => button.text() === '关注')
+    expect(star).toBeTruthy()
+    await star!.trigger('click')
+    await flushPromises()
+    expect(api.updateConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      { starred: true },
+      1,
+    )
+
+    const archive = wrapper.findAll('button').find(button => button.text() === '归档')
+    expect(archive).toBeTruthy()
+    await archive!.trigger('click')
+    await flushPromises()
+    expect(api.updateConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      { archived: true },
+      2,
+    )
+
+    const assign = wrapper.findAll('button').find(button => button.text() === '分配')
+    expect(assign).toBeTruthy()
+    expect(assign!.attributes('disabled')).toBeUndefined()
+    expect(api.listMembers).toHaveBeenCalled()
+    await assign!.trigger('click')
+    await flushPromises()
+    const save = await vi.waitFor(() => {
+      const button = Array.from(document.body.querySelectorAll('button')).find(
+        item => item.textContent?.trim() === '保存分配',
+      ) as HTMLButtonElement | undefined
+      if (!button) throw new Error('save assignment button not mounted')
+      return button
+    })
+    save.click()
+    await flushPromises()
+    expect(api.assignConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      { membership_id: 'member-1' },
+      3,
+    )
+  })
+
+  it('loads another message page and marks the newly visible message read', async () => {
+    vi.mocked(api.listConversationMessages)
+      .mockResolvedValueOnce({
+        data: [messages[0]!],
+        page: { limit: 100, next_cursor: 'message-next' },
+        trace_id: 'messages-first',
+      })
+      .mockResolvedValueOnce({
+        data: [messages[1]!],
+        page: { limit: 100, next_cursor: null },
+        trace_id: 'messages-second',
+      })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.markConversationRead).toHaveBeenLastCalledWith('conversation-1', {
+      last_message_id: 'message-1',
+    })
+    const loadMore = wrapper.findAll('button').find(
+      button => button.text() === '加载更多历史消息',
+    )
+    expect(loadMore).toBeTruthy()
+    await loadMore!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('您好，请告诉我具体需求。')
+    expect(api.markConversationRead).toHaveBeenLastCalledWith('conversation-1', {
+      last_message_id: 'message-2',
+    })
+  })
+
+  it('shows HTTP status, business code and trace id for API failures', async () => {
+    vi.mocked(api.listConversations).mockRejectedValueOnce(
+      new ApiError('FORBIDDEN', '权限不足', 403, undefined, 'trace-denied'),
+    )
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain(
+      'HTTP 403 · FORBIDDEN · 权限不足 · trace_id=trace-denied',
+    )
+  })
+})

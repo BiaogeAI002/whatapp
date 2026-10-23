@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'provider-configs' | 'connections' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'conversations' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'provider-configs' | 'connections' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -33,7 +33,7 @@ export const pages: PageDefinition[] = [
   page('products', '功能目录', '工作空间', 'F04', '查看各业务能力的后端接入与可用状态。', ['能力', '可用性', '原因'], ['详情'], 'products'),
   page('connections', '企业连接', '连接与消息', 'F05', 'Evolution 企业账号扫码接入、连接状态、健康和撤销。', ['提供商', '所属组织', '能力'], ['新增', '扫码接入', '健康检查', '撤销'], 'connections'),
   page('provider-configs', '渠道配置', '连接与消息', 'F05', 'Evolution provider 配置与部署级密钥状态。', ['提供商', '秘密已配置', '能力'], ['新增', '删除'], 'provider-configs'),
-  page('conversations', '消息工作台', '连接与消息', 'F06', '连接选择、搜索、未读、关注、归档与消息状态。', ['连接', '联系人', '未读'], [], 'conversation'),
+  page('conversations', '消息工作台', '连接与消息', 'F06', '连接选择、搜索、未读、关注、归档与消息状态。', ['连接', '联系人', '未读'], [], 'conversations'),
   page('customer-service', '网站客服', '客户运营', 'F07', '访客咨询、接手、转交、关闭与本人已读。', ['负责人', '访客状态', '未读'], [], 'conversation'),
   page('quick-replies', '话术库', '客户运营', 'F07', '分类管理与插入草稿；选择话术不自动发送。', ['分类', '语言', '正文']),
   page('translations', '翻译任务', '客户运营', 'F07', '原文与译文对照，人工确认后才允许发送。', ['目标语言', '原文', '译文'], ['创建翻译', '详情']),

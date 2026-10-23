@@ -19,6 +19,8 @@ describe('frontend workspace coverage', () => {
     expect(workspaceViews['demo-shop']).toBeTypeOf('function')
     expect(pages.find(page => page.id === 'products')?.kind).toBe('products')
     expect(workspaceViews['products']).toBeTypeOf('function')
+    expect(pages.find(page => page.id === 'conversations')?.kind).toBe('conversations')
+    expect(workspaceViews['conversations']).toBeTypeOf('function')
   })
   it('isolates local draft changes and supports search/reset', () => {
     const first = createDemoStore()

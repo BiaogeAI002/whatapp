@@ -504,3 +504,11 @@
 - 同事件完整重放由 Inbox dedupe 拦截；同外部消息 ID、不同 provider 时间戳由 messages 唯一键和 connection 行锁收敛，只保留一条消息。
 - 会话行锁分配严格递增 seq，并更新 last_message/last_inbound 水位；群聊、fromMe=true/1、非文本和未知 JID 只记录 Inbox，不创建会话或消息。
 - 测试：入站归一化 7/7（含跨连接身份并发）；Service 全量 535 passed（总覆盖率 93%），Ruff、mypy 通过。
+
+## 2026-10-23 T04-A 第 4 批：会话工作台前端接入
+
+- `@wa/api-client` 新增会话列表/详情/消息分页/消息详情、归档关注、负责人分配和本人已读方法；列表筛选与 If-Match/CSRF 头由 Client 统一处理。
+- `/conversations` 改为真实 ConversationsView：连接/关键字/归档/关注/未读筛选、会话选择、消息分页、关注/归档、成员分配和展示后本人已读。
+- 页面保留 HTTP 状态、业务码和 trace_id 错误提示；无消息读取权限不伪造数据，成员列表或分配权限不足时隐藏写动作。
+- F06 注册表由 demo-only 转 `adapter-ready`，等待 AC06.01 真实浏览器验收后再由 Task 5 转 connected。
+- 验证：API Client 27/27 + typecheck/lint；Admin 159/159 + typecheck/lint/build；新增页面测试 4/4。现有 UnoCSS 随机端口 warning 和主包 >500kB warning 保留。

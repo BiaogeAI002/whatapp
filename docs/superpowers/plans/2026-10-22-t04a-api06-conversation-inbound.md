@@ -169,11 +169,11 @@ occurred_at = data.messageTimestamp
 - Show API errors with HTTP code, business code and trace ID.
 - Keep F06 state `adapter-ready` until browser acceptance.
 
-- [ ] Step 1: Write failing client transport tests for list/detail/messages/read/assign.
-- [ ] Step 2: Write failing page test with one conversation and two messages.
-- [ ] Step 3: Implement client and page.
-- [ ] Step 4: Run API Client, Admin typecheck/lint/tests.
-- [ ] Step 5: Commit `feat(t04): wire conversation inbox UI`.
+- [x] Step 1: Write failing client transport tests for list/detail/messages/read/assign.
+- [x] Step 2: Write failing page test with one conversation and two messages.
+- [x] Step 3: Implement client and page.
+- [x] Step 4: Run API Client, Admin typecheck/lint/tests.
+- [x] Step 5: Commit `feat(t04): wire conversation inbox UI`.
 
 ### Task 5: AC06.01 acceptance and F06.01 freeze
 
