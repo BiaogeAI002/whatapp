@@ -34,7 +34,7 @@
 - Create: `Service/tests/integration/conversations/test_rev9_migration.py`
 
 **Interfaces:**
-- Produces tables `contacts`, `conversations`, `conversation_assignments`, `conversation_reads`, `messages`.
+- Produces tables `contacts`, `contact_identities`, `conversations`, `conversation_assignments`, `conversation_reads`, `messages`.
 - Produces permissions `messages.read`, `conversations.create`, `conversations.update`, `conversations.assign`.
 - Produces menu `menu.conversations`.
 - Migration parent: `a1f3c9d7e2b4`.
@@ -42,19 +42,25 @@
 **Schema details:**
 
 ```text
-contacts(T): phone_e164 V(16), display_name V(80)?, source V(80),
+contacts(T): phone_e164 V(16)?, display_name V(80)?, source V(80),
   suppressed Bool=false, erased_at Time?
-  UNIQUE(tenant_id, phone_e164)
+  UNIQUE(tenant_id, phone_e164)  # phone nullable; stable identity lives in contact_identities
+
+contact_identities(T): contact_id, identity_type lid/msisdn,
+  external_id V(255), first_seen_at Time, last_seen_at Time
+  UNIQUE(tenant_id, identity_type, external_id)
+  # external_id is the provider identity after removing the @lid/@s.whatsapp.net suffix
 
 conversations(T): connection_id, contact_id, external_chat_id V(255)?,
-  last_message_at?, last_inbound_at?, archived Bool=false, starred Bool=false
+  last_message_at?, last_inbound_at?, last_message_seq BigInt=0,
+  archived Bool=false, starred Bool=false
   UNIQUE(tenant_id, connection_id, contact_id)
   UNIQUE(tenant_id, connection_id, external_chat_id)  # MySQL NULL permits local-only rows
 
 conversation_assignments(T): conversation_id, membership_id, assigned_at
   UNIQUE(tenant_id, conversation_id)
 
-conversation_reads(T): conversation_id, membership_id, last_message_id?
+conversation_reads(T): conversation_id, membership_id, last_read_seq BigInt=0
   UNIQUE(tenant_id, conversation_id, membership_id)
 
 messages(T): conversation_id, connection_id, seq BigInt,
@@ -65,7 +71,7 @@ messages(T): conversation_id, connection_id, seq BigInt,
   UNIQUE(tenant_id, connection_id, external_message_id)
 ```
 
-- [ ] Step 1: Write failing migration tests for table/column presence, unique keys, permissions and menu.
+- [ ] Step 1: Write failing migration tests for table/column presence, unique keys, provider identity mapping, seq cursors, permissions and menu.
 - [ ] Step 2: Run `DATABASE_URL=...wa_t04_automated_test pytest tests/integration/conversations/test_rev9_migration.py -v`; expect missing tables.
 - [ ] Step 3: Add models and migration.
 - [ ] Step 4: Verify `alembic downgrade a1f3c9d7e2b4`, `alembic upgrade head`, and `alembic check`.
@@ -107,7 +113,7 @@ GET    /api/v1/messages/{id}
 - [ ] Step 1: Write failing tests for 401/403, tenant isolation, 201/200 ensure, archive/star CAS and assign CAS.
 - [ ] Step 2: Write failing tests for two concurrent ensure requests producing one conversation with `external_chat_id=null`.
 - [ ] Step 3: Implement service and M routes. Use connection row and membership row validation before writes.
-- [ ] Step 4: Implement per-member read cursor. Reject message IDs outside the conversation; count unread only inbound messages with `seq > read_seq`.
+- [ ] Step 4: Implement per-member read cursor. Resolve `last_message_id` to `messages.seq`, atomically update `last_read_seq` with max(current, incoming), and count unread only inbound messages with `seq > last_read_seq`.
 - [ ] Step 5: Export runtime OpenAPI twice, generate TS, and run `test_openapi_lock.py`.
 - [ ] Step 6: Commit `feat(t04): add conversation read APIs`.
 
@@ -126,14 +132,15 @@ GET    /api/v1/messages/{id}
 
 ```text
 event = messages.upsert
-remoteJid = data.key.remoteJid (number@s.whatsapp.net only)
+remoteJid = data.key.remoteJid (@lid or @s.whatsapp.net; groups rejected)
+identity_type = lid when remoteJid ends with @lid, msisdn when it ends with @s.whatsapp.net
 external_message_id = data.key.id
 direction = inbound when data.key.fromMe == false
-text = data.message.conversation
+text = data.message.conversation or data.message.extendedTextMessage.text
 occurred_at = data.messageTimestamp
 ```
 
-- [ ] Step 1: Write failing webhook test for a valid inbound text. Expect contact upsert, conversation creation, message seq=1 and unread_count=1.
+- [ ] Step 1: Write failing webhook tests for `@lid` and `@s.whatsapp.net` inbound text. Expect contact identity upsert, conversation creation, message seq=1 and unread_count=1.
 - [ ] Step 2: Send the exact same event twice. Expect one Inbox row, one conversation and one message.
 - [ ] Step 3: Reject unsupported `@g.us` group chats and `fromMe=true` events from inbound creation.
 - [ ] Step 4: Ensure the provider external message ID uniqueness catches races even if raw event timestamps differ.

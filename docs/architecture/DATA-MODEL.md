@@ -28,6 +28,7 @@ erDiagram
   tenants ||--o{ business_connections : authorizes
   business_connections ||--o{ conversations : receives
   contacts ||--o{ conversations : participates
+  contacts ||--o{ contact_identities : identifies
   contacts ||--o{ consent_events : records
   conversations ||--o{ messages : contains
   messages ||--o{ message_receipts : updates
@@ -82,14 +83,15 @@ erDiagram
 | `connection_assignments` T | connection_id:Id!、organization_id:Id!、permissions:Json! | tenant+connection+org 唯一；不改变企业所有权 |
 | `connection_events` T | connection_id:Id!、occurred_at:Time!、from_state:V(40)?、to_state:V(40)!、reason_code:V(80)! | tenant+connection+time；只增 |
 | `connection_event_inbox` T | connection_id:Id!、provider_event:V(80)!、provider_event_at:Time!、dedupe_key:V(64)!、payload_hash:V(64)!、payload:Json!、status:pending/processing/processed/failed!、attempt:Int=0、last_error_code:V(80)?、processed_at:Time? | tenant+dedupe_key 唯一；先耐久落库再处理；payload 为立即脱敏后的内容，不含 apikey |
-| `contacts` T | phone_e164:V(16)!、display_name:V(80)?、source:V(80)!、suppressed:Bool=false、erased_at:Time? | tenant+phone 唯一；擦除按隐私策略处理可识别字段 |
+| `contacts` T | phone_e164:V(16)?、display_name:V(80)?、source:V(80)!、suppressed:Bool=false、erased_at:Time? | tenant+phone 唯一；phone 可空，稳定身份由 contact_identities 承载 |
+| `contact_identities` T | contact_id:Id!、identity_type:lid/msisdn!、external_id:V(255)!、first_seen_at:Time!、last_seen_at:Time! | tenant+identity_type+external_id 唯一；external_id 保存去掉 @lid/@s.whatsapp.net 后缀后的原始标识，@lid 与 @s.whatsapp.net 并存，不把 LID 反推为手机号 |
 | `contact_tags` T | contact_id:Id!、tag:V(40)! | tenant+contact+tag 唯一 |
 | `consent_events` T | contact_id:Id!、channel:V(32)!、purpose:service/marketing!、action:grant/withdraw!、source:V(100)!、evidence_ref:V(255)!、policy_version:V(40)!、occurred_at:Time! | tenant+contact+purpose+time 索引；只增；营销需对应最新有效 grant |
 | `suppression_entries` T | contact_id:Id!、channel:V(32)!、reason:V(100)!、active:Bool=true | tenant+contact+channel 唯一；重导入不能覆盖 |
 | `contact_imports` T | file_id:Id!、file_hash:V(64)!、mapping:Json!、mapping_hash:V(64)!、default_region:V(2)?、validation_job_id:Id!、processing_job_id:Id?、status:SM05!、counts:Json!、confirmed_by:Id? | mapping_hash 包含规范化 mapping/default_region/parser_version；预览确认同解析版本；修改 ready 输入回 validating 并刷新 hash/version |
-| `conversations` T | connection_id:Id!、contact_id:Id!、external_chat_id:V(255)?、last_message_at:Time?、last_inbound_at:Time?、archived:Bool=false、starred:Bool=false | 私聊 tenant+connection+contact 唯一；外部 chat ID 非空时 tenant+connection+external_chat_id 唯一；首条外发前允许 null，不伪造外部 ID；群组需 DEC12 独立模型 |
+| `conversations` T | connection_id:Id!、contact_id:Id!、external_chat_id:V(255)?、last_message_at:Time?、last_inbound_at:Time?、last_message_seq:BigInt=0、archived:Bool=false、starred:Bool=false | 私聊 tenant+connection+contact 唯一；外部 chat ID 非空时 tenant+connection+external_chat_id 唯一；首条外发前允许 null，不伪造外部 ID；群组需 DEC12 独立模型 |
 | `conversation_assignments` T | conversation_id:Id!、membership_id:Id!、assigned_at:Time! | 一对话一个当前负责人；历史写审计 |
-| `conversation_reads` T | conversation_id:Id!、membership_id:Id!、last_message_id:Id? | tenant+conversation+member 唯一；读取不能标他人已读 |
+| `conversation_reads` T | conversation_id:Id!、membership_id:Id!、last_read_seq:BigInt=0 | tenant+conversation+member 唯一；读取不能标他人已读，last_read_seq 原子 max 更新且不回退 |
 | `messages` T | conversation_id:Id!、connection_id:Id!、seq:BigInt!、direction:inbound/outbound!、kind:text/media/template!、body:Text(4096)?、caption:Text(1024)?、file_id:Id?、message_template_id:Id?、template_version:Int?、locale:V(16)?、variables:Json?、purpose:service/marketing?、initiator_type:member/api_key?、initiator_id:Id?、business_basis_type:inbound_reply/verified_request/marketing_consent?、business_basis_id:Id?、policy_version:V(40)?、recipient_snapshot_ciphertext:Text(2048)?、intent_hash:V(64)?、dispatch_generation:Int=0、next_attempt_at:Time?、status:SM04?、client_message_id:Id?、external_message_id:V(255)?、occurred_at:Time!、error_code:V(80)? | tenant+conversation+seq 唯一且会话内严格递增；tenant+connection+external_message_id 非空时唯一；outbound 必须保存 purpose/initiator/basis/policy/recipient/intent_hash/client_message_id；inbound 对应项 null。tenant+initiator_type+initiator_id+client_message_id 对 outbound 唯一；同 ID 不同 hash 为 409。服务端校验用途，不能信任客户端自称 service；snapshot 用于重放，不替代当前资格核验 |
 | `message_policy_checks` T | message_id:Id!、attempt_number:Int!、checked_at:Time!、initiator_authz_version:Int!、policy_version:V(40)!、business_basis_id:Id!、consent_event_id:Id?、decision:allow/deny!、reason_code:V(80)! | 每次领取/重试重新检查当前权限、退订、连接和服务窗口并留记录；入队时的 allow 不能永久复用 |
 | `service_requests` T | contact_id:Id!、connection_id:Id!、source:V(80)!、evidence_ref:V(255)!、verified_by:Id!、verified_at:Time!、expires_at:Time! | 与客户/连接绑定的已验证服务请求；不能让客户端任意构造依据或使过期服务窗口复活 |

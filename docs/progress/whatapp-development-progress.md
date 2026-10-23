@@ -343,4 +343,5 @@ flowchart LR
 - API06 F06.01 冻结为 M-only：会话列表/详情/ensure、消息历史、归档/关注、分配和本人已读。
 - `OPENAPI-31.json` 新增 6 条路径与 6 个 schema，当前总计 70 条路径；引用与 OpenAPI 解析通过。
 - rev9 计划已落盘：contacts、conversations、conversation_assignments、conversation_reads、messages，包含入站 `messages.upsert` 归一化、并发 ensure、幂等去重和前端页面任务。
+- 2026-10-22 设计修正：补充 contact_identities 承载 `@lid` 与 `@s.whatsapp.net`，新增 `last_message_seq`/`last_read_seq` 水位，并把入站文本归一化扩展到 `extendedTextMessage.text`。
 - F06.02 发送/回执/F06.03 群组与历史能力明确延期，不在 T04-A 实施。
