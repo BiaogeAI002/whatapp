@@ -391,4 +391,4 @@ flowchart LR
 - 独立 `message_worker` 重验 tenant/成员权限/连接/联系人/依据，写 policy check + attempt 后调用 Evolution sendText；accepted/明确拒绝/unknown 分别推进 consumed/released/reconciliation_required，unknown 不自动重发。
 - `SEND_MESSAGE_UPDATE` 与 `MESSAGES_UPDATE` 回执按 external_message_id 关联并单调合并 accepted<delivered<read；早到回执先保存 message_id=null，发送响应后补匹配。
 - `/conversations` 已加真实回复依据选择、文本编辑器、发送权限门和状态中文显示；API Client/OpenAPI 锁/TS 类型同步。
-- 真实浏览器已发送文本并由 Evolution 返回外部 ID，单一消息、单一 attempt、幂等重放、worker 重启不重发与额度 consumed 均已核对；目标设备当前只产生 provider PENDING，尚无真实 delivery/read，因此 F06.02A 保持 in_progress，不提前标 connected。证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。
+- 真实浏览器已发送文本并由 Evolution 返回外部 ID，单一消息、单一 attempt、幂等重放、worker 重启不重发与额度 consumed 均已核对；目标设备随后产生真实 `DELIVERY_ACK → READ`，扁平事件以 `keyId` 正确关联外部消息，页面显示“已读”，目标手机还回复“111”经实时 webhook 入站。F06.02A 转 connected。证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。

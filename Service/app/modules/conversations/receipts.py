@@ -64,7 +64,11 @@ def _items(data: Any) -> list[dict[str, Any]]:
 
 def _external_id(item: dict[str, Any]) -> str | None:
     key = item.get("key")
-    value = key.get("id") if isinstance(key, dict) else item.get("messageId")
+    value = (
+        key.get("id")
+        if isinstance(key, dict)
+        else item.get("keyId") or item.get("messageId")
+    )
     return value if isinstance(value, str) and value else None
 
 

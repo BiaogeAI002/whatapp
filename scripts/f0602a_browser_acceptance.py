@@ -44,6 +44,12 @@ async def main() -> None:
     parser.add_argument("--cdp-url", default="http://127.0.0.1:19223")
     parser.add_argument("--result", default="/tmp/f0602a-browser.json")
     parser.add_argument("--screenshot", default="/tmp/f0602a-browser.png")
+    parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--contact-index", type=int, default=-1)
+    parser.add_argument(
+        "--expect-text",
+        default="F06.02A browser acceptance 9c5f0288",
+    )
     args = parser.parse_args()
 
     password = os.environ.get("F0602A_PASSWORD")
@@ -96,7 +102,7 @@ async def main() -> None:
         await browser.evaluate(
             "(function(){"
             "const rows=[...document.querySelectorAll('.conversation-thread')];"
-            "const row=rows.find(e=>e.textContent.includes('2143'))||rows[0];"
+            f"const row=rows.at({args.contact_index})||rows[0];"
             "if(!row)throw Error('no conversation row');row.click();"
             "})()"
         )
@@ -107,6 +113,35 @@ async def main() -> None:
             "[...document.querySelectorAll('button')].some("
             "e=>e.textContent.trim()==='发送回复')"
         )
+        if args.verify_only:
+            await browser.evaluate(
+                "(function(){"
+                "const e=[...document.querySelectorAll('button')].find("
+                "e=>e.textContent.trim()==='刷新');"
+                "if(e)e.click();"
+                "})()"
+            )
+            await browser.wait(
+                f"document.body.innerText.includes({json.dumps(args.expect_text)})"
+            )
+            await browser.wait(
+                f"document.body.innerText.includes({json.dumps(args.expect_text)}) "
+                "&& document.body.innerText.includes('已读')"
+            )
+            await browser.screenshot(args.screenshot)
+            result = {
+                "tenant": tenant,
+                "username": username,
+                "expected_text": args.expect_text,
+                "read_visible": True,
+                "screenshot": args.screenshot,
+            }
+            Path(args.result).write_text(
+                json.dumps(result, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            print(json.dumps(result, ensure_ascii=False))
+            return
 
         conversation_id = await browser.evaluate(
             "(async()=>{"

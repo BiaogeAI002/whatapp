@@ -347,3 +347,56 @@ def test_receipt_external_id_is_scoped_to_connection(
     with Session(db_engine) as session:
         receipt = session.execute(select(MessageReceipt)).scalar_one()
     assert receipt.message_id is None
+
+
+def test_flat_evolution_messages_update_uses_key_id_for_correlation(
+    client,
+    outbound_ready,
+    configure_inbound_adapter,
+    db_engine,
+):
+    queued = _send(client, outbound_ready)
+    external_id = f"wamid.{uuid.uuid4().hex}"
+    assert (
+        run_once(
+            settings=client.app.state.settings,
+            adapter=AcceptedAdapter(external_id),
+        )
+        is True
+    )
+
+    for offset, status in ((50, "DELIVERY_ACK"), (51, "READ")):
+        response = client.post(
+            f"/api/v1/webhooks/provider/{outbound_ready['connection_id']}",
+            json={
+                "event": "messages.update",
+                "instance": outbound_ready["instance"],
+                "date_time": _event_at(offset),
+                "data": {
+                    "instanceId": "provider-instance-row",
+                    "messageId": f"provider-row-{offset}",
+                    "keyId": external_id,
+                    "fromMe": True,
+                    "status": status,
+                    "remoteJid": "8613800000000@s.whatsapp.net",
+                },
+            },
+            headers=_WEBHOOK_HEADERS,
+        )
+        assert response.status_code == 200
+
+    with Session(db_engine) as session:
+        message = session.get(
+            Message,
+            (outbound_ready["tenant"]["id"], queued["id"]),
+        )
+        receipts = list(
+            session.execute(
+                select(MessageReceipt)
+                .where(MessageReceipt.external_message_id == external_id)
+                .order_by(MessageReceipt.occurred_at)
+            ).scalars()
+        )
+    assert message is not None and message.status == "read"
+    assert [row.status for row in receipts] == ["delivered", "read"]
+    assert all(row.message_id == queued["id"] for row in receipts)

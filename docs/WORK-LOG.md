@@ -530,4 +530,5 @@
 - `SEND_MESSAGE_UPDATE`/`MESSAGES_UPDATE` 回执按 tenant+connection+external_message_id 匹配并单调合并 accepted<delivered<read；早到事件先 message_id=null，取得外部 ID 后补关联。实际验收中修正了 Evolution 实例 webhook 仅订阅两条事件的问题，补齐完整事件集后真实 `send.message(PENDING)` 已进入 Inbox。
 - 前端 `/conversations` 增加真实 reply-basis 选择、文本编辑器、messages.send 权限门与状态显示；OpenAPI 锁和 TS 类型重生成两次哈希一致。真实浏览器完成 m-t04 登录、选会话、202 发送、provider 返回外部 ID、同 client ID 重放同一消息和 worker 重启不重发。
 - 验证：干净环境 Service 全量 **561 passed**，覆盖率 line **94.31%** / branch **83.07%**；rev10 upgrade→downgrade→upgrade→`alembic check`、Ruff、mypy、契约锁、API Client 28/28 + typecheck/lint、Admin 162/162 + typecheck/lint/build 通过；保留既有 Starlette/httpx、UnoCSS 随机端口和主包体积 warning。
-- **未转正**：目标自有设备当前只产生 provider PENDING；Evolution 查询 `MessageUpdate=[]`，本地 message_receipts=0，消息保持 accepted。尚无真实 delivered/read 证据，因此 F06.02A 保持 in_progress，不提前标 connected。证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。
+- 真实回执验收发现 Evolution 扁平 `messages.update` 的 `keyId` 才是可关联外部 ID，`messageId` 为 provider 行 ID；新增回归先 RED，再修复为优先读取 `keyId`，targeted GREEN。
+- 目标设备随后产生真实 `DELIVERY_ACK → READ`，本地两条 receipts 均绑定目标消息并单调推进为 `read`；浏览器刷新显示“已读”，目标手机回复“111”经实时 webhook 入站。F06.02A 转 connected，证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。

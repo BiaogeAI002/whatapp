@@ -32,14 +32,15 @@
 | MAN07 | 重启 `wa-api-t03-message-worker-test` 后观察 | 通过；message 保持 `dispatch_generation=1`、attempt_count=1，没有再次调用 provider |
 | MAN08 | 检查并修复验收实例 webhook 订阅 | 通过；修复前实际仅订阅 `MESSAGES_UPSERT`、`CONNECTION_UPDATE`；修复后为 `INSTANCE_CREATE`、`QRCODE_UPDATED`、`CONNECTION_UPDATE`、`MESSAGES_UPSERT`、`MESSAGES_UPDATE`、`SEND_MESSAGE`、`SEND_MESSAGE_UPDATE`、`LOGOUT_INSTANCE`、`STATUS_INSTANCE` |
 | MAN09 | 接收真实 provider 发送事件 | 部分通过；Inbox 收到 `send.message`，状态 `PENDING`；本地 worker 已把 HTTP accepted 结果落为 `accepted` |
-| MAN10 | 等待真实 delivery/read 回执 | 未通过；本地 `message_receipts=0`，消息保持 `accepted`；Evolution `MessageUpdate=[]`，目标设备未产生交付/已读状态。不能把 accepted 冒充 delivered/read |
+| MAN10 | 等待真实 delivery/read 回执 | 通过；Evolution 依次产生 `DELIVERY_ACK`、`READ`，本地 `message_receipts` 两条均按 `keyId` 匹配到目标消息，消息单调推进为 `read` |
 | MAN11 | unknown 安全验证 | 自动化通过；超时/网络/5xx 路径落 `unknown`、reservation=`reconciliation_required`，下一轮 worker 不再调用 provider |
-| MAN12 | 浏览器最终读取 | 通过；修正验收脚本后同 client ID 只显示一条新消息，状态显示“已接受”，错误区为空 |
+| MAN12 | 浏览器最终读取 | 通过；同 client ID 只显示一条目标消息，回执后刷新显示“已读”；目标设备随后回复“111”，页面实时入库显示 |
+| MAN13 | 真实扁平回执兼容 | 通过；真实 `messages.update` 使用 `keyId` 关联外部消息、`messageId` 是 provider 行 ID；修复后先写回归 RED，再通过 targeted GREEN |
 
 ## 证据
 
-- 最终页面截图：`/tmp/f0602a-browser-receipt.png`
-- 浏览器验收 JSON：`/tmp/f0602a-browser-receipt.json`
+- 最终“已读”页面截图：`/tmp/f0602a-read-visible.png`
+- 浏览器“已读”验收 JSON：`/tmp/f0602a-read-visible.json`
 - 最终消息读取 trace：`c27b315f-3b21-4968-a06b-3731e73150cb`
 - API06 基线入站证据：`docs/delivery/API06-LOCAL-MANUAL-TEST.md`
 
@@ -48,12 +49,12 @@
 ```text
 message.client_message_id = 9c5f0288-438f-40a9-9cde-642566a25bec
 message.external_message_id = 3EB07E6E45682F1066BE1C
-message.status = accepted
+message.status = read
 message.dispatch_generation = 1
 delivery_attempt_count = 1
 message_policy_check = allow / allowed
 quota_reservation = consumed
-message_receipts = 0
+message_receipts = delivered, read
 ```
 
 ## 自动门禁
@@ -66,4 +67,4 @@ message_receipts = 0
 
 ## 决定
 
-F06.02A 保持 `in_progress`，不转 `connected`。真实 API 入队、Evolution `sendText`、单一 provider 调用、幂等、额度 consumed、worker 重启安全和浏览器显示已有证据；尚缺目标设备返回的至少一次真实 delivery/read 回执。`accepted` 只表示 provider 接受发送请求，不能替代 `delivered/read`。
+F06.02A 转 `connected`。真实浏览器完成 202 入队、Evolution `sendText`、外部 ID、单一 provider 调用、幂等重放、worker 重启安全、额度 consumed、真实 `DELIVERY_ACK → READ` 单调合并和页面“已读”显示；目标设备随后回复“111”并经同一实时 webhook 入站，进一步确认双向链路可用。

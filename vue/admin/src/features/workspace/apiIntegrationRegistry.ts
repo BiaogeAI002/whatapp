@@ -77,7 +77,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     state: 'connected',
     pageIds: ['conversations'],
     apiMethods: ['listConversations', 'getConversation', 'listConversationMessages', 'getConversationReplyBases', 'sendConversationText', 'updateConversation', 'assignConversation', 'markConversationRead'],
-    reason: 'F06.01 已通过真实 Evolution 入站验收；F06.02A 文本回复、worker 与回执已接入，真实发送验收完成后冻结该子批次。',
+    reason: 'F06.01 已通过真实 Evolution 入站验收；F06.02A 文本回复、独立 worker、幂等、额度与真实 DELIVERY_ACK/READ 回执已通过浏览器验收。',
   },
   { feature: 'F07', apiGroup: 'API07', state: 'demo-only', pageIds: ['customer-service', 'quick-replies', 'translations'], apiMethods: [], reason: '网站客服、话术和翻译 API 未完成。' },
   { feature: 'F08', apiGroup: 'API08', state: 'demo-only', pageIds: ['api-keys', 'api-requests', 'developer'], apiMethods: [], reason: '开发者中心 API 未完成。' },
