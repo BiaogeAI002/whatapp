@@ -342,6 +342,13 @@ flowchart LR
 
 - API06 F06.01 冻结为 M-only：会话列表/详情/ensure、消息历史、归档/关注、分配和本人已读。
 - `OPENAPI-31.json` 新增 6 条路径与 6 个 schema，当前总计 70 条路径；引用与 OpenAPI 解析通过。
-- rev9 计划已落盘：contacts、conversations、conversation_assignments、conversation_reads、messages，包含入站 `messages.upsert` 归一化、并发 ensure、幂等去重和前端页面任务。
+- rev9 计划已落盘：contacts、contact_identities、conversations、conversation_assignments、conversation_reads、messages，包含入站 `messages.upsert` 归一化、并发 ensure、幂等去重和前端页面任务。
 - 2026-10-22 设计修正：补充 contact_identities 承载 `@lid` 与 `@s.whatsapp.net`，新增 `last_message_seq`/`last_read_seq` 水位，并把入站文本归一化扩展到 `extendedTextMessage.text`。
 - F06.02 发送/回执/F06.03 群组与历史能力明确延期，不在 T04-A 实施。
+
+### T04-A 第 1 批：rev9 会话域数据地基
+
+- rev9 `b2d4e6f8a1c3` 创建 contacts、contact_identities、conversations、conversation_assignments、conversation_reads、messages 六张租户表。
+- contact_identities 同时承载 LID 与手机号身份；contacts.phone_e164 可为空。会话与成员读取使用 `last_message_seq`、`last_read_seq` 作为单调水位。
+- 新增 `messages.read`、`conversations.create/update/assign` 权限与 `menu.conversations`。
+- 验证：rev9 结构 2/2、Alembic upgrade→downgrade→upgrade 与 check 通过；Service 全量 518 passed、总覆盖率 94%；Ruff、mypy 通过。

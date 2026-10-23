@@ -9,13 +9,13 @@ import pyotp
 import pytest
 from sqlalchemy import text
 
+from app.modules.identity import security as sec
+
 _IDENTITY_DIR = Path(__file__).resolve().parents[1] / "identity"
 if str(_IDENTITY_DIR) not in sys.path:
     sys.path.insert(0, str(_IDENTITY_DIR))
 
 from totp_helpers import _totp_now  # noqa: E402
-
-from app.modules.identity import security as sec
 
 _ORIGIN = {"Origin": "http://testserver"}
 

@@ -15,8 +15,11 @@ if not settings.database_url:
 config.set_main_option("sqlalchemy.url", settings.database_url)
 
 from app import db  # noqa: E402
-from app.modules.identity import models as _identity_models  # noqa: E402,F401  模型注册进 Base.metadata
 from app.modules.connections import models as _connection_models  # noqa: E402,F401
+from app.modules.conversations import models as _conversation_models  # noqa: E402,F401
+from app.modules.identity import (  # noqa: E402,F401  模型注册进 Base.metadata
+    models as _identity_models,
+)
 
 target_metadata = db.Base.metadata  # T02+：迁移以模型 metadata 为准；后续每引入业务域，须在此 import 其 models 注册进 metadata，否则 autogenerate 误报删表
 

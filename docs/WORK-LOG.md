@@ -480,3 +480,10 @@
 - `OPENAPI-31.json` 增加 conversations/messages 6 条路径和 ConversationView、MessageView 等 schema；JSON、89 个引用和 openapi-typescript 解析通过。
 - `DATA-MODEL.md` 为 messages 增加会话内 seq 和外部消息唯一约束。
 - 计划落盘 `docs/superpowers/plans/2026-10-22-t04a-api06-conversation-inbound.md`，覆盖 rev9、会话 API、Evolution 入站、前端和 AC06.01。
+
+## 2026-10-23 T04-A 第 1 批：rev9 会话域数据地基
+
+- 新增 `Service/app/modules/conversations/models.py` 与 rev9 `b2d4e6f8a1c3`，创建 contacts、contact_identities、conversations、conversation_assignments、conversation_reads、messages 六张表。
+- `contact_identities` 以 `lid/msisdn + external_id` 保存 provider 身份，手机号可空且不把 LID 反推为号码；会话和成员已读分别以 `last_message_seq`、`last_read_seq` 单调推进。
+- rev9 同步 seed `messages.read`、`conversations.create/update/assign` 权限和 `menu.conversations`。
+- 测试：rev9 结构 2/2；独立库 upgrade→downgrade→upgrade 与 `alembic check` 通过；Service 全量 518 passed（总覆盖率 94%），Ruff、mypy 通过。

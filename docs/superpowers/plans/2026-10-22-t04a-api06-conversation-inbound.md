@@ -71,11 +71,11 @@ messages(T): conversation_id, connection_id, seq BigInt,
   UNIQUE(tenant_id, connection_id, external_message_id)
 ```
 
-- [ ] Step 1: Write failing migration tests for table/column presence, unique keys, provider identity mapping, seq cursors, permissions and menu.
-- [ ] Step 2: Run `DATABASE_URL=...wa_t04_automated_test pytest tests/integration/conversations/test_rev9_migration.py -v`; expect missing tables.
-- [ ] Step 3: Add models and migration.
-- [ ] Step 4: Verify `alembic downgrade a1f3c9d7e2b4`, `alembic upgrade head`, and `alembic check`.
-- [ ] Step 5: Commit `feat(t04): add conversation domain schema`.
+- [x] Step 1: Write failing migration tests for table/column presence, unique keys, provider identity mapping, seq cursors, permissions and menu.
+- [x] Step 2: Run `DATABASE_URL=...wa_t04_automated_test pytest tests/integration/conversations/test_rev9_migration.py -v`; expect missing tables.
+- [x] Step 3: Add models and migration.
+- [x] Step 4: Verify `alembic downgrade a1f3c9d7e2b4`, `alembic upgrade head`, and `alembic check`.
+- [x] Step 5: Commit `feat(t04): add conversation domain schema`.
 
 ### Task 2: Conversation and message read APIs
 
