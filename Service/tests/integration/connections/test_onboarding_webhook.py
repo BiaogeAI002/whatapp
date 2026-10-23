@@ -75,6 +75,15 @@ def test_webhook_is_deduplicated_and_drives_pending_to_active(
     assert current["status"] == "active"
     assert current["phone_e164"] == "+8613800000000"
 
+    settled = client.post(
+        f"/api/v1/connections/{connection_id}/onboarding",
+        headers=_headers(csrf, "onboarding-create-123456"),
+    )
+    assert settled.status_code == 200
+    assert settled.json()["data"]["status"] == "active"
+    assert settled.json()["data"]["qr_code"] is None
+    assert fake.qr_count == 1
+
     with db_engine.connect() as connection:
         inbox_count = connection.execute(
             text("SELECT COUNT(*) FROM connection_event_inbox")

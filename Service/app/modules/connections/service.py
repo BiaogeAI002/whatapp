@@ -564,11 +564,15 @@ def update_connection(
         return _connection_view(row, orgs.get(row.id, []))
 
 
-def _onboarding_view(row: OnboardingIntent, qr_code: str) -> dict[str, Any]:
+def _onboarding_view(
+    row: OnboardingIntent,
+    qr_code: str | None,
+    status: str = "pending_authorization",
+) -> dict[str, Any]:
     return {
         "intent_id": row.id,
         "connection_id": row.connection_id,
-        "status": "pending_authorization",
+        "status": status,
         "qr_code": qr_code,
         "expires_at": iso(row.expires_at),
     }
@@ -601,6 +605,16 @@ def start_onboarding(
         ).scalar_one_or_none()
         if connection is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _CONNECTION_NOT_FOUND, status_code=404)
+        intent = session.execute(
+            select(OnboardingIntent).where(
+                OnboardingIntent.tenant_id == tenant_id,
+                OnboardingIntent.connection_id == connection.id,
+            )
+        ).scalar_one_or_none()
+        if connection.status == "active":
+            if intent is None:
+                raise ServiceError(STATE_CONFLICT, "连接缺少接入意图记录", status_code=409)
+            return _onboarding_view(intent, None, "active"), False
         provider = session.execute(
             select(ProviderConfig).where(
                 ProviderConfig.tenant_id == tenant_id,
