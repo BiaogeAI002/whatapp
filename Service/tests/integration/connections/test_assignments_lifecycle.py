@@ -82,3 +82,53 @@ def test_check_revoke_and_archive_use_pending_jobs_and_worker(
     )
     assert archived.status_code == 200
     assert archived.json()["data"]["status"] == "archived"
+
+
+def test_check_marks_degraded_and_recovers_active(client, seed_operator):
+    fake = FakeAdapter()
+    _, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    onboarding = client.post(
+        f"/api/v1/connections/{connection_id}/onboarding",
+        headers=headers(csrf, "onboarding-create-123456"),
+    )
+    assert onboarding.status_code == 201
+    opened = client.post(
+        f"/api/v1/webhooks/provider/{connection_id}",
+        json={
+            "event": "connection.update",
+            "instance": fake.created[0],
+            "date_time": "2026-10-22T05:17:58.605Z",
+            "apikey": "<redacted>",
+            "data": {"state": "open", "statusReason": 200},
+        },
+        headers={"X-WA-Webhook-Token": "webhook-secret"},
+    )
+    assert opened.status_code == 200
+    assert (
+        client.get(f"/api/v1/connections/{connection_id}").json()["data"]["status"]
+        == "active"
+    )
+
+    fake.status = "close"
+    check = client.post(
+        f"/api/v1/connections/{connection_id}/check",
+        headers=headers(csrf, "connection-check-degraded"),
+    )
+    assert check.status_code == 202
+    assert run_once(settings=client.app.state.settings, adapter=fake)
+    assert (
+        client.get(f"/api/v1/connections/{connection_id}").json()["data"]["status"]
+        == "degraded"
+    )
+
+    fake.status = "active"
+    check = client.post(
+        f"/api/v1/connections/{connection_id}/check",
+        headers=headers(csrf, "connection-check-recovered"),
+    )
+    assert check.status_code == 202
+    assert run_once(settings=client.app.state.settings, adapter=fake)
+    assert (
+        client.get(f"/api/v1/connections/{connection_id}").json()["data"]["status"]
+        == "active"
+    )

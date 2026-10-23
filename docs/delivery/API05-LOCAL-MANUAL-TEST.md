@@ -15,7 +15,7 @@
 | 用户名 | `m-t03` |
 | 权限 | `connections.read/create/update/revoke` |
 
-账号无 MFA。F05 页面当前为 `adapter-ready`，完成本轮后才可转 `connected`。
+账号无 MFA。F05 已完成本轮验收并转 `connected`。
 
 ## 步骤
 
@@ -40,3 +40,20 @@
 - 页面二维码每 30 秒自动刷新；连接 active 后应自动停止轮询。
 
 验收证据：截图 `/tmp/t03-browser-connections.png`，二维码 `/tmp/t03-browser-qr.png`，结果 `/tmp/t03-browser-acceptance.json`。
+
+## 实际验收结果
+
+| 编号 | 实际结果 |
+| --- | --- |
+| MAN01 | 通过；租户账号登录 HTTP 200，无 MFA |
+| MAN02 | 通过；页面创建 Evolution 渠道，密钥已配置，能力未验证 |
+| MAN03 | 通过；页面创建连接并选择渠道 |
+| MAN04 | 通过；页面显示真实 Evolution 二维码，`Cache-Control:no-store` |
+| MAN05 | 通过；用户手机扫码后 Evolution `wa-f254…` 为 open，连接转为 active，号码 `+8613377044921` |
+| MAN06 | 通过；能力 API 返回 `messaging=unverified`，页面不虚报 supported |
+| MAN07 | 通过；组织 Support Team 分配成功，动作 `connections.read` |
+| MAN08 | 通过；健康检查 Job 由常驻 worker 自动完成，状态 succeeded |
+| MAN09 | 通过；撤销 Job 自动完成，连接 disabled→revoked |
+| MAN10 | 通过；归档后 archived，迟到 close 事件不回退终态 |
+
+最终状态：`archived`；事件顺序：created、provider_connected、provider_open、admin_revoke、provider_logout、admin_archive。证据截图 `/tmp/t03-browser-final.png`。

@@ -66,10 +66,10 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   {
     feature: 'F05',
     apiGroup: 'API05',
-    state: 'adapter-ready',
+    state: 'connected',
     pageIds: ['connections', 'provider-configs'],
     apiMethods: ['listProviderConfigs', 'createProviderConfig', 'deleteProviderConfig', 'listConnections', 'createConnection', 'updateConnection', 'startConnectionOnboarding', 'assignConnection', 'checkConnection', 'revokeConnection', 'archiveConnection', 'getConnectionCapabilities', 'listConnectionEvents'],
-    reason: 'Evolution 连接 API 与页面已接入；浏览器真实扫码与 AC05 联合验收完成前保持 adapter-ready。',
+    reason: 'Evolution 连接、扫码、能力、组织分配、健康检查、撤销和归档已完成真实浏览器验收；F05 正式 connected。',
   },
   { feature: 'F06', apiGroup: 'API06', state: 'demo-only', pageIds: ['conversations'], apiMethods: [], reason: '消息工作台 API 未完成。' },
   { feature: 'F07', apiGroup: 'API07', state: 'demo-only', pageIds: ['customer-service', 'quick-replies', 'translations'], apiMethods: [], reason: '网站客服、话术和翻译 API 未完成。' },

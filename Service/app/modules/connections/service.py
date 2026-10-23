@@ -512,12 +512,26 @@ def process_next_connection_job(
                 provider_state = adapter.fetch_status(connection.external_business_id or "")
                 connection.last_checked_at = _now()
                 if provider_state == "active":
-                    _transition(session, connection, "verifying", "provider_check")
-                    _transition(session, connection, "active", "provider_check_ok")
+                    if connection.status in {"pending_authorization", "verifying"}:
+                        _transition(
+                            session, connection, "verifying", "provider_check"
+                        )
+                    if connection.status in {"verifying", "degraded"}:
+                        _transition(
+                            session, connection, "active", "provider_check_ok"
+                        )
                 elif provider_state in {"connecting", "close"}:
-                    _transition(
-                        session, connection, "verifying", "provider_check_pending"
-                    )
+                    if connection.status in {"active", "degraded"}:
+                        _transition(
+                            session,
+                            connection,
+                            "degraded",
+                            "provider_check_degraded",
+                        )
+                    elif connection.status in {"pending_authorization", "verifying"}:
+                        _transition(
+                            session, connection, "verifying", "provider_check_pending"
+                        )
             else:
                 adapter.revoke_session(connection.external_business_id or "")
                 _transition(session, connection, "revoked", "provider_logout")

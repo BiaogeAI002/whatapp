@@ -304,7 +304,7 @@ docker run --rm --network infra_default -v <repo>:/work -v <uvpy>:/uvpy:ro \
 
 ## Phase G: 验收与收口
 
-**Status:** runtime prepared。`infra/t03/compose.yml` 已同时启动后端与常驻 worker，真实 check/revoke Job 自动消费已通过；剩余为浏览器人工 AC05 验收与 F05 转正。
+**Status:** complete。真实浏览器扫码、能力、组织分配、检查、撤销和归档已通过，F05 已转 connected；合入 main 仍等待独立审核。
 
 1. AC05.01：真实扫码接入成功、二维码过期后刷新、重复/乱序事件拒绝、已撤销；证据含 trace_id 与状态机事件行。
 2. AC05.02：代理/组织越权 404/403；归档不删消息费用。

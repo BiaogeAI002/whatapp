@@ -1,21 +1,30 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ApiError, api, type ConnectionStatus, type ConnectionView, type OnboardingIntentView, type ProviderConfigView } from '@wa/api-client'
+import { ApiError, api, type ConnectionCapabilities, type ConnectionStatus, type ConnectionView, type OnboardingIntentView, type OrganizationView, type ProviderConfigView } from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
 
 const rows = ref<ConnectionView[]>([])
 const providers = ref<ProviderConfigView[]>([])
+const organizations = ref<OrganizationView[]>([])
 const loading = ref(false)
 const error = ref('')
 const dialog = ref(false)
 const qrDialog = ref(false)
 const qr = ref<OnboardingIntentView>()
+const assignmentDialog = ref(false)
+const assignmentConnection = ref<ConnectionView>()
+const assignmentOrganization = ref('')
+const assignmentActions = ref<string[]>(['connections.read'])
+const capabilityDialog = ref(false)
+const capabilityRow = ref<ConnectionView>()
+const capabilityValues = ref<ConnectionCapabilities>({})
 const draft = ref({ name: '', providerConfigId: '' })
 let refreshTimer: number | undefined
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canCreate = computed(() => permissions.value.has('connections.create'))
 const canUpdate = computed(() => permissions.value.has('connections.update'))
 const canRevoke = computed(() => permissions.value.has('connections.revoke'))
+const canAssign = computed(() => permissions.value.has('connections.update') && permissions.value.has('organizations.read'))
 const labels: Record<ConnectionStatus, string> = {
   pending_authorization: '待扫码', verifying: '验证中', active: '已连接', degraded: '异常',
   disabled: '已停用', revoked: '已撤销', error: '失败', archived: '已归档',
@@ -33,12 +42,14 @@ async function load() {
   try {
     await authStore.initialize()
     if (authStore.status !== 'authenticated') return
-    const [providerResult, connectionResult] = await Promise.all([
+    const [providerResult, connectionResult, organizationResult] = await Promise.all([
       api.listProviderConfigs(),
       api.listConnections({ limit: 100 }),
+      permissions.value.has('organizations.read') ? api.listOrganizations({ limit: 100 }) : Promise.resolve({ data: [], page: { limit: 20, next_cursor: null }, trace_id: '' }),
     ])
     providers.value = providerResult.data
     rows.value = connectionResult.data
+    organizations.value = organizationResult.data
   } catch (caught) {
     error.value = describe(caught)
   } finally {
@@ -99,6 +110,41 @@ async function action(id: string, name: 'check' | 'revoke' | 'archive') {
   }
 }
 
+function openAssignment(row: ConnectionView) {
+  assignmentConnection.value = row
+  assignmentOrganization.value = organizations.value[0]?.id ?? ''
+  assignmentActions.value = ['connections.read']
+  assignmentDialog.value = true
+}
+
+async function saveAssignment() {
+  if (!assignmentConnection.value || !assignmentOrganization.value) {
+    error.value = '请选择组织'
+    return
+  }
+  try {
+    await api.assignConnection(
+      assignmentConnection.value.id,
+      { organization_id: assignmentOrganization.value, actions: assignmentActions.value },
+      globalThis.crypto.randomUUID(),
+    )
+    assignmentDialog.value = false
+    await load()
+  } catch (caught) {
+    error.value = describe(caught)
+  }
+}
+
+async function showCapabilities(row: ConnectionView) {
+  try {
+    capabilityRow.value = row
+    capabilityValues.value = (await api.getConnectionCapabilities(row.id)).data
+    capabilityDialog.value = true
+  } catch (caught) {
+    error.value = describe(caught)
+  }
+}
+
 function providerName(id: string) {
   return providers.value.find(item => item.id === id)?.name ?? id
 }
@@ -126,6 +172,8 @@ onBeforeUnmount(stopRefresh)
         <el-table-column label="操作" min-width="250"><template #default="{ row }">
           <el-button v-if="canCreate && ['pending_authorization','error','disabled','revoked'].includes(row.status)" link type="primary" @click="scan(row)">扫码接入</el-button>
           <el-button v-if="canUpdate && row.status === 'active'" link @click="action(row.id, 'check')">健康检查</el-button>
+          <el-button v-if="canAssign" link @click="openAssignment(row)">分配</el-button>
+          <el-button link @click="showCapabilities(row)">能力</el-button>
           <el-button v-if="canRevoke && !['revoked','archived'].includes(row.status)" link type="danger" @click="action(row.id, 'revoke')">撤销</el-button>
           <el-button v-if="canRevoke && ['disabled','revoked','error'].includes(row.status)" link @click="action(row.id, 'archive')">归档</el-button>
         </template></el-table-column>
@@ -142,6 +190,25 @@ onBeforeUnmount(stopRefresh)
       <div class="qr-dialog"><img v-if="qr?.qr_code" :src="qr.qr_code" alt="Evolution 二维码" /><el-empty v-else description="二维码生成中" /></div>
       <p>手机 WhatsApp → 设置 → 已关联的设备 → 关联设备。二维码每 30 秒自动刷新。</p>
       <template #footer><el-button @click="qrDialog = false">关闭</el-button></template>
+    </el-dialog>
+    <el-dialog v-model="assignmentDialog" title="分配连接" width="min(520px, 94vw)">
+      <el-form label-position="top">
+        <el-form-item label="组织" required>
+          <el-select v-model="assignmentOrganization" style="width:100%"><el-option v-for="item in organizations" :key="item.id" :label="item.name" :value="item.id" /></el-select>
+        </el-form-item>
+        <el-form-item label="允许动作">
+          <el-checkbox-group v-model="assignmentActions">
+            <el-checkbox label="connections.read">读取连接</el-checkbox>
+            <el-checkbox label="messages.read">读取消息</el-checkbox>
+            <el-checkbox label="messages.send">发送消息</el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+      <template #footer><el-button @click="assignmentDialog = false">取消</el-button><el-button type="primary" @click="saveAssignment">保存分配</el-button></template>
+    </el-dialog>
+    <el-dialog v-model="capabilityDialog" title="连接能力" width="min(440px, 94vw)">
+      <el-descriptions :column="1" border><el-descriptions-item v-for="(value, key) in capabilityValues" :key="key" :label="String(key)">{{ value }}</el-descriptions-item></el-descriptions>
+      <template #footer><el-button @click="capabilityDialog = false">关闭</el-button></template>
     </el-dialog>
   </section>
 </template>

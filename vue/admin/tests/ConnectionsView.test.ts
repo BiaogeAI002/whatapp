@@ -23,13 +23,18 @@ beforeEach(() => {
   vi.mocked(authStore.initialize).mockImplementation(async () => {
     Object.assign(authStore, {
       status: 'authenticated',
-      session: { permissions: ['connections.read', 'connections.create', 'connections.update', 'connections.revoke'] },
+      session: { permissions: ['connections.read', 'connections.create', 'connections.update', 'connections.revoke', 'organizations.read'] },
     })
   })
   vi.spyOn(api, 'listProviderConfigs').mockResolvedValue({
     data: [{ id: 'provider-1', name: 'Evolution', provider: 'evolution', enabled: true, secret_configured: true, capabilities: { messaging: 'unverified' } }],
     page: { limit: 20, next_cursor: null },
     trace_id: 'providers',
+  })
+  vi.spyOn(api, 'listOrganizations').mockResolvedValue({
+    data: [{ id: 'org-1', name: 'Support', parent_id: null, kind: 'department', enabled: true, version: 1 }],
+    page: { limit: 20, next_cursor: null },
+    trace_id: 'organizations',
   })
 })
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
@@ -49,6 +54,8 @@ describe('ConnectionsView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Main')
     expect(wrapper.text()).toContain('待扫码')
+    expect(wrapper.text()).toContain('分配')
+    expect(wrapper.text()).toContain('能力')
     const scan = wrapper.findAll('button').find(button => button.text() === '扫码接入')
     expect(scan).toBeTruthy()
     await scan!.trigger('click')

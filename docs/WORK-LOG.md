@@ -466,3 +466,10 @@
 - 新增 `infra/t03/compose.yml` 与 `.env.example/README`，后端和 connection worker 共享 MySQL/Evolution 网络与部署配置；新增 `make t03-up/t03-down`。
 - Compose 实际启动后 `/health=200`，两容器均为 Up，网络同时包含 `infra_default`、`evolution-smoke-net`。
 - 真实 smoke：登录/创建 provider/创建 connection/onboarding 均成功且二维码存在；revoke Job 由常驻 worker 自动完成并进入 revoked，archive=200；check Job 自动 succeeded 并进入 verifying。
+
+## 2026-10-23 T03-B 浏览器验收与 F05 转正
+
+- 用户真实扫码 `Browser Acceptance 236431`，Evolution `wa-f254…` open，连接 active，号码 `+8613377044921`；PII 仅掩码/验收库保留。
+- 页面完成能力查看、组织分配、健康检查、撤销、归档；worker 自动执行 check/revoke，最终 archived。
+- 修复 active 连接重复 onboarding 仍返回 pending、页面二维码轮询不停的问题；新增回归并保持连接域 17/17。
+- F05 注册表与接入矩阵由 adapter-ready 转 connected；证据见 `docs/delivery/API05-LOCAL-MANUAL-TEST.md`。

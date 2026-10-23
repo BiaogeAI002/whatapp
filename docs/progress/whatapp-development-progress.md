@@ -329,3 +329,11 @@ flowchart LR
 - 新增 `infra/t03/compose.yml`，统一启动 API05 后端 `wa-api-t03-test` 和常驻 worker `wa-api-t03-worker-test`。
 - 后端与 worker 同时连接 `infra_default` 和 `evolution-smoke-net`；`make t03-up` / `make t03-down` 可启停。
 - 真实运行验证：provider 201、connection 201、onboarding 201 且二维码存在、revoke 202 后 worker 自动转 succeeded/revoked、archive 200；check 202 后 worker 自动 succeeded 并进入 verifying。
+
+### T03-B 浏览器验收与 F05 转正
+
+- 用户在 `/connections` 使用真实 WhatsApp 扫码，Evolution 实例 `wa-f254…` 进入 open，连接转 active，号码 `+8613377044921`。
+- 页面完成能力查看（messaging=unverified）、组织 Support Team 分配、健康检查 Job、撤销和归档。
+- worker 自动完成 connection_check 与 connection_revoke，最终状态 archived；事件包含 provider_open、admin_revoke、provider_logout、admin_archive。
+- 浏览器验收期间修复 active 后重复 onboarding 仍返回 pending、二维码轮询不停的问题。
+- F05 在注册表、矩阵和页面横幅中正式转 `connected`。
