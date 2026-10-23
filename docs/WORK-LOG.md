@@ -473,3 +473,4 @@
 - 页面完成能力查看、组织分配、健康检查、撤销、归档；worker 自动执行 check/revoke，最终 archived。
 - 修复 active 连接重复 onboarding 仍返回 pending、页面二维码轮询不停的问题；新增回归并保持连接域 17/17。
 - F05 注册表与接入矩阵由 adapter-ready 转 connected；证据见 `docs/delivery/API05-LOCAL-MANUAL-TEST.md`。
+- `/connections` 补齐“一键新增 WhatsApp”入口：无渠道时自动创建 Evolution 配置，连接创建后直接打开二维码；新增页面回归后 Admin 155 passed。

@@ -8,7 +8,8 @@ const providers = ref<ProviderConfigView[]>([])
 const organizations = ref<OrganizationView[]>([])
 const loading = ref(false)
 const error = ref('')
-const dialog = ref(false)
+const whatsappDialog = ref(false)
+const whatsappName = ref('')
 const qrDialog = ref(false)
 const qr = ref<OnboardingIntentView>()
 const assignmentDialog = ref(false)
@@ -18,7 +19,6 @@ const assignmentActions = ref<string[]>(['connections.read'])
 const capabilityDialog = ref(false)
 const capabilityRow = ref<ConnectionView>()
 const capabilityValues = ref<ConnectionCapabilities>({})
-const draft = ref({ name: '', providerConfigId: '' })
 let refreshTimer: number | undefined
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canCreate = computed(() => permissions.value.has('connections.create'))
@@ -57,12 +57,31 @@ async function load() {
   }
 }
 
-async function create() {
+function openWhatsAppDialog() {
+  whatsappName.value = 'WhatsApp'
+  whatsappDialog.value = true
+}
+
+async function createWhatsApp() {
   error.value = ''
   try {
-    await api.createConnection({ name: draft.value.name.trim(), provider_config_id: draft.value.providerConfigId }, globalThis.crypto.randomUUID())
-    dialog.value = false
+    let provider = providers.value.find(item => item.enabled) ?? providers.value[0]
+    if (!provider) {
+      provider = (await api.createProviderConfig(
+        { name: 'Evolution', provider: 'evolution' },
+        globalThis.crypto.randomUUID(),
+      )).data
+    }
+    const created = await api.createConnection(
+      {
+        name: whatsappName.value.trim(),
+        provider_config_id: provider.id,
+      },
+      globalThis.crypto.randomUUID(),
+    )
+    whatsappDialog.value = false
     await load()
+    await scan(created.data)
   } catch (caught) {
     error.value = describe(caught)
   }
@@ -162,7 +181,7 @@ onBeforeUnmount(stopRefresh)
     <div class="page-heading"><div><h1>企业连接</h1><p>Evolution 实例扫码接入、健康检查和撤销。</p></div><el-tag effect="plain">F05 · API05</el-tag></div>
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
     <el-card shadow="never">
-      <div class="table-actions"><span>{{ rows.length }} 个连接</span><el-button v-if="canCreate" type="primary" :disabled="!providers.length" @click="draft = { name: '', providerConfigId: providers[0]?.id ?? '' }; dialog = true">新增连接</el-button></div>
+      <div class="table-actions"><span>{{ rows.length }} 个连接</span><el-button v-if="canCreate" type="primary" @click="openWhatsAppDialog">新增 WhatsApp</el-button></div>
       <el-skeleton v-if="loading" :rows="5" animated />
       <el-table v-else :data="rows" stripe>
         <el-table-column prop="name" label="名称" min-width="160" />
@@ -179,12 +198,12 @@ onBeforeUnmount(stopRefresh)
         </template></el-table-column>
       </el-table>
     </el-card>
-    <el-dialog v-model="dialog" title="新增企业连接" width="min(500px, 94vw)">
-      <el-form label-position="top" @submit.prevent="create">
-        <el-form-item label="名称" required><el-input v-model="draft.name" maxlength="80" /></el-form-item>
-        <el-form-item label="渠道配置" required><el-select v-model="draft.providerConfigId" style="width:100%"><el-option v-for="item in providers" :key="item.id" :label="item.name" :value="item.id" /></el-select></el-form-item>
+    <el-dialog v-model="whatsappDialog" title="新增 WhatsApp" width="min(500px, 94vw)">
+      <el-form label-position="top" @submit.prevent="createWhatsApp">
+        <el-form-item label="连接名称" required><el-input v-model="whatsappName" maxlength="80" /></el-form-item>
+        <el-alert type="info" :closable="false" show-icon title="如果还没有 Evolution 渠道，系统会自动创建一个，随后直接打开扫码。" />
       </el-form>
-      <template #footer><el-button @click="dialog = false">取消</el-button><el-button type="primary" @click="create">保存</el-button></template>
+      <template #footer><el-button @click="whatsappDialog = false">取消</el-button><el-button type="primary" @click="createWhatsApp">创建并扫码</el-button></template>
     </el-dialog>
     <el-dialog v-model="qrDialog" title="WhatsApp 扫码接入" width="min(480px, 94vw)" @closed="stopRefresh">
       <div class="qr-dialog"><img v-if="qr?.qr_code" :src="qr.qr_code" alt="Evolution 二维码" /><el-empty v-else description="二维码生成中" /></div>
