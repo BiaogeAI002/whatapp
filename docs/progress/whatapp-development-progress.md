@@ -376,8 +376,9 @@ flowchart LR
 
 ### T04-A 第 5 批：AC06.01 浏览器验收与 F06.01 转正
 
-- 新 `acme-t04` 逻辑连接绑定当前 open Evolution 实例，webhook 指向 API06 验收 connection；真实 LID 入站文本进入当前 webhook，生成身份、会话和 inbound 消息。
+- 新 `acme-t04` 逻辑连接绑定当前 open Evolution 实例，webhook 指向 API06 验收 connection；真实 LID 与实时 MSISDN 入站文本均进入当前 webhook，生成身份、会话和 inbound 消息。
 - 浏览器 `/conversations` 显示真实 LID 消息；页面展示后本人 read cursor=1。同租户第二成员独立从 unread=1 推进到 0，两名成员各有一条 read 记录。
 - 精确重放 webhook 后仍为 1 条 Inbox、1 个会话、1 条消息；另一租户会话列表为空，会话/消息详情 404。
-- 已向用户另一号码发送实时提示，但等待窗口内未收到新回复；验收使用同一 live Evolution 实例中真实存储的入站消息重放，边界已写入交付记录。
+- 用户另一手机随后实时回复“收到消息”，live Evolution webhook 入库成功（trace `e82c25fa…`）；此前另有真实 LID 入库与精确重放覆盖。
+- 当前 `m-t03` 角色原缺 `messages.read`，补齐后按请求动态重算权限；刷新页面即可读取新会话。
 - F06.01 转 `connected`；F06.02 发送/回执与 F06.03 群组/历史全量保持 planned。

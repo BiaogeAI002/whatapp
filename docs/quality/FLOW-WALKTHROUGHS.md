@@ -65,7 +65,7 @@ S 页后续回归：直接打开/刷新必须先 GET support-auth/csrf 重验 S/
 | F06.02 | GET reply-bases -> POST messages -> worker -> 回执 -> GET message | messages 保存 SendIntent；policy_checks 重验；queued -> submitting -> accepted/delivered/read | 重启仍按原 purpose+新资格检查；无依据 service 拒绝；限流 retry_wait；早到回执待匹配或推进；迟到 timeout 不回退；unknown 不自动重发 | AC06.02；闭合，外部匹配能力 DEC04 |
 | F06.03 | 用户尝试群组/历史全量/联系人外部资料 | 读取 capabilities 和对应受限实现；不将 null/空列表当已支持 | 内部私聊模型不偷偷承担群组；未核实功能返回理由并阻止执行，等待独立协议/模型 | AC06.03；条件 DEC12 |
 
-F06.01 已完成真实 Evolution LID 入库、浏览器展示、页面展示后本人已读、同租户双成员独立游标、跨租户 404 和 webhook 重放去重，状态转 `connected`。本次向用户另一号码发送实时提示后等待窗口内没有新回复，验收使用同一 live Evolution 实例中真实存储的入站消息按原始 `messages.upsert` 重放；该边界记录在 `docs/delivery/API06-LOCAL-MANUAL-TEST.md`。
+F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本人已读、同租户双成员独立游标、跨租户 404 和 webhook 重放去重，状态转 `connected`。实时验收消息为 MSISDN 发件人回复“收到消息”，webhook trace `e82c25fa…`；另有真实 LID 入库与重放覆盖。证据见 `docs/delivery/API06-LOCAL-MANUAL-TEST.md`。
 | F07.01 | V inquiries -> M list/detail -> claim -> reply -> transfer/resolve/close | visitor_conversations/messages，claim CAS；SM07 open -> assigned -> resolved/closed | 两人 claim 只一成功；V2 猜 V1 拒绝；closed 新消息建新对话关联旧记录，不复活；来自网站的回复不走 WhatsApp | AC07.01；闭合 |
 | F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | 话术文本只用于草稿，发送由正常消息服务处理 | 停用/越组织读取拒绝；插入不形成外发副作用；修改已插草稿需用户确认，不自动替换发送内容 | AC07.02；闭合 |
 | F07.03 | M translations {source_channel,message_id,target_locale} -> Job -> 结果 -> 人工确认 | translation_jobs 保存译文，原文不覆盖；用户发送时走正常接口 | 超时 failed 原文可用；翻译无权限消息拒绝；未配置正规供应商不启用，生成式自动客服不在范围 | AC07.03；内部闭合，供应商 DEC07 |
