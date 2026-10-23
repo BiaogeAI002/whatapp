@@ -487,3 +487,12 @@
 - `contact_identities` 以 `lid/msisdn + external_id` 保存 provider 身份，手机号可空且不把 LID 反推为号码；会话和成员已读分别以 `last_message_seq`、`last_read_seq` 单调推进。
 - rev9 同步 seed `messages.read`、`conversations.create/update/assign` 权限和 `menu.conversations`。
 - 测试：rev9 结构 2/2；独立库 upgrade→downgrade→upgrade 与 `alembic check` 通过；Service 全量 518 passed（总覆盖率 94%），Ruff、mypy 通过。
+
+## 2026-10-23 T04-A 第 2 批：会话与消息读取 API
+
+- 新增 API06 八条 M-only 路由：会话列表/ensure/详情/归档关注/分配/本人已读，以及会话消息分页和消息详情。
+- ensure 强制 `Idempotency-Key`，同 tenant+connection+contact 已存在返回 200；并发唯一键竞争回读同一会话，不产生重复本地线程。
+- PATCH 与 assign 使用 `If-Match` 版本 CAS；分配目标成员必须为当前租户 active 成员，跨租户资源统一 404。
+- 已读接口把 `last_message_id` 解析为会话内 seq，MySQL upsert 以 `GREATEST(last_read_seq, incoming)` 单调推进；未读数只统计 `inbound AND seq > last_read_seq`，成员游标互不影响。
+- OpenAPI 锁两次导出哈希一致，补齐 POST `Idempotency-Key` 与 428 声明；TypeScript 类型重生成，契约锁 4/4、API Client 25/25、typecheck/lint 通过。
+- 测试：会话 API 10/10、会话域加契约锁 16/16；Service 全量 528 passed（总覆盖率 94%），Ruff、mypy 通过。

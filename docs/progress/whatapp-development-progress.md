@@ -352,3 +352,10 @@ flowchart LR
 - contact_identities 同时承载 LID 与手机号身份；contacts.phone_e164 可为空。会话与成员读取使用 `last_message_seq`、`last_read_seq` 作为单调水位。
 - 新增 `messages.read`、`conversations.create/update/assign` 权限与 `menu.conversations`。
 - 验证：rev9 结构 2/2、Alembic upgrade→downgrade→upgrade 与 check 通过；Service 全量 518 passed、总覆盖率 94%；Ruff、mypy 通过。
+
+### T04-A 第 2 批：会话与消息读取 API
+
+- 八条 API06 路由已转为真实 M-only 实现，覆盖 ensure、列表/详情、归档/关注、分配、本人已读、消息分页与消息详情。
+- ensure 收敛到 tenant+connection+contact 唯一会话并安全处理并发；PATCH/assign 使用 If-Match CAS，跨租户会话、消息和成员不可见。
+- 成员已读以 seq 单调水位持久化，未读仅统计 `seq > last_read_seq` 的 inbound 消息；`unread`、归档和关注筛选均走服务端查询。
+- 运行时 OpenAPI 与 TypeScript 类型已同步；API06 路由测试 10/10、会话域与契约锁 16/16、Service 全量 528 passed（94%）、API Client 25/25，Ruff/mypy/typecheck/lint 通过。

@@ -110,12 +110,12 @@ GET    /api/v1/conversations/{id}/messages
 GET    /api/v1/messages/{id}
 ```
 
-- [ ] Step 1: Write failing tests for 401/403, tenant isolation, 201/200 ensure, archive/star CAS and assign CAS.
-- [ ] Step 2: Write failing tests for two concurrent ensure requests producing one conversation with `external_chat_id=null`.
-- [ ] Step 3: Implement service and M routes. Use connection row and membership row validation before writes.
-- [ ] Step 4: Implement per-member read cursor. Resolve `last_message_id` to `messages.seq`, atomically update `last_read_seq` with max(current, incoming), and count unread only inbound messages with `seq > last_read_seq`.
-- [ ] Step 5: Export runtime OpenAPI twice, generate TS, and run `test_openapi_lock.py`.
-- [ ] Step 6: Commit `feat(t04): add conversation read APIs`.
+- [x] Step 1: Write failing tests for 401/403, tenant isolation, 201/200 ensure, archive/star CAS and assign CAS.
+- [x] Step 2: Write failing tests for two concurrent ensure requests producing one conversation with `external_chat_id=null`.
+- [x] Step 3: Implement service and M routes. Use connection row and membership row validation before writes.
+- [x] Step 4: Implement per-member read cursor. Resolve `last_message_id` to `messages.seq`, atomically update `last_read_seq` with max(current, incoming), and count unread only inbound messages with `seq > last_read_seq`.
+- [x] Step 5: Export runtime OpenAPI twice, generate TS, and run `test_openapi_lock.py`.
+- [x] Step 6: Commit `feat(t04): add conversation read APIs`.
 
 ### Task 3: Evolution inbound normalization
 

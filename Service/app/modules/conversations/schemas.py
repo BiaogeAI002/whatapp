@@ -1,0 +1,66 @@
+"""F06.01 会话与消息请求/响应 DTO。"""
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class StrictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConversationView(BaseModel):
+    id: UUID
+    connection_id: UUID
+    contact_id: UUID
+    contact_display_name: str | None = Field(default=None, max_length=80)
+    phone_masked: str | None = Field(default=None, max_length=32)
+    external_chat_id: str | None = Field(default=None, max_length=255)
+    last_message_at: datetime | None
+    last_inbound_at: datetime | None
+    unread_count: int = Field(ge=0)
+    archived: bool
+    starred: bool
+    assigned_membership_id: UUID | None
+    version: int = Field(ge=1)
+
+
+class CreateConversationRequest(StrictRequest):
+    connection_id: UUID
+    contact_id: UUID
+
+
+class PatchConversationRequest(StrictRequest):
+    archived: bool | None = None
+    starred: bool | None = None
+
+    @model_validator(mode="after")
+    def require_a_change(self) -> "PatchConversationRequest":
+        if not self.model_fields_set:
+            raise ValueError("at least one field is required")
+        return self
+
+
+class AssignConversationRequest(StrictRequest):
+    membership_id: UUID
+
+
+class MarkConversationReadRequest(StrictRequest):
+    last_message_id: UUID
+
+
+class MessageView(BaseModel):
+    id: UUID
+    conversation_id: UUID
+    connection_id: UUID
+    direction: Literal["inbound", "outbound"]
+    kind: Literal["text", "media", "template"]
+    body: str | None = Field(default=None, max_length=4096)
+    caption: str | None = Field(default=None, max_length=1024)
+    file_id: UUID | None
+    external_message_id: str | None = Field(default=None, max_length=255)
+    occurred_at: datetime
+    status: str | None = Field(default=None, max_length=40)
+    version: int = Field(ge=1)

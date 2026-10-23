@@ -1,0 +1,224 @@
+"""F06.01 会话与消息读取 API，全部为租户 M 身份。"""
+
+from typing import Annotated, Any, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+
+from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.core.request_id import get_request_id
+from app.modules.conversations import schemas as sch
+from app.modules.conversations import service
+from app.modules.identity.api import (
+    AUTH_ERROR_RESPONSES,
+    M_SESSION,
+    _actor,
+    _if_match_version,
+    _require_idempotency_key,
+    _require_permission,
+    _tenant_id,
+    check_csrf,
+)
+from app.modules.identity.services.common import ServiceError
+
+router = APIRouter(tags=["conversations"])
+ERROR_RESPONSES = {
+    **AUTH_ERROR_RESPONSES,
+    428: {"model": ErrorBody},
+}
+
+
+def _guard(
+    request: Request, permission: str, *, mutation: bool = False
+) -> tuple[dict[str, object], str]:
+    actor, session_id = _actor(request)
+    _require_permission(actor, permission)
+    if mutation:
+        check_csrf(request, session_id)
+    return actor, session_id
+
+
+def _member_id(actor: dict[str, object]) -> str:
+    member = actor.get("member")
+    if not isinstance(member, dict):
+        raise ServiceError("AUTH_REQUIRED", "会话缺少成员身份", status_code=401)
+    member_id = member.get("id")
+    if not isinstance(member_id, str) or not member_id:
+        raise ServiceError("AUTH_REQUIRED", "会话缺少成员身份", status_code=401)
+    return member_id
+
+
+@router.get(
+    "/conversations",
+    response_model=ListEnvelope[sch.ConversationView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_conversations(
+    request: Request,
+    connection_id: Annotated[UUID | None, Query()] = None,
+    q: str | None = Query(default=None, max_length=100),
+    archived: bool | None = Query(default=None),
+    starred: bool | None = Query(default=None),
+    unread: bool | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    actor, session_id = _guard(request, "messages.read")
+    rows, next_cursor = service.list_conversations(
+        _tenant_id(session_id),
+        _member_id(actor),
+        connection_id=str(connection_id) if connection_id else None,
+        q=q,
+        archived=archived,
+        starred=starred,
+        unread=unread,
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
+
+
+@router.post(
+    "/conversations",
+    status_code=201,
+    response_model=SingleEnvelope[sch.ConversationView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            }
+        ]
+    },
+)
+def ensure_conversation(body: sch.CreateConversationRequest, request: Request, response: Response):
+    actor, session_id = _guard(request, "conversations.create", mutation=True)
+    _require_idempotency_key(request)
+    row, created = service.ensure_conversation(
+        _tenant_id(session_id),
+        _member_id(actor),
+        connection_id=str(body.connection_id),
+        contact_id=str(body.contact_id),
+    )
+    response.status_code = 201 if created else 200
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.get(
+    "/conversations/{id}",
+    response_model=SingleEnvelope[sch.ConversationView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def get_conversation(id: UUID, request: Request):
+    actor, session_id = _guard(request, "messages.read")
+    row = service.get_conversation(_tenant_id(session_id), _member_id(actor), str(id))
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.patch(
+    "/conversations/{id}",
+    response_model=SingleEnvelope[sch.ConversationView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def patch_conversation(id: UUID, body: sch.PatchConversationRequest, request: Request):
+    actor, session_id = _guard(request, "conversations.update", mutation=True)
+    version = _if_match_version(request)
+    row = service.patch_conversation(
+        _tenant_id(session_id),
+        _member_id(actor),
+        str(id),
+        expected_version=version,
+        changes=body.model_dump(exclude_unset=True),
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/conversations/{id}/assign",
+    response_model=SingleEnvelope[sch.ConversationView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def assign_conversation(id: UUID, body: sch.AssignConversationRequest, request: Request):
+    actor, session_id = _guard(request, "conversations.assign", mutation=True)
+    version = _if_match_version(request)
+    row = service.assign_conversation(
+        _tenant_id(session_id),
+        _member_id(actor),
+        str(id),
+        target_membership_id=str(body.membership_id),
+        expected_version=version,
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/conversations/{id}/read",
+    status_code=204,
+    response_class=Response,
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def read_conversation(id: UUID, body: sch.MarkConversationReadRequest, request: Request):
+    actor, session_id = _guard(request, "messages.read", mutation=True)
+    service.mark_read(
+        _tenant_id(session_id),
+        _member_id(actor),
+        str(id),
+        last_message_id=str(body.last_message_id),
+    )
+    return Response(status_code=204)
+
+
+@router.get(
+    "/conversations/{id}/messages",
+    response_model=ListEnvelope[sch.MessageView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_conversation_messages(
+    id: UUID,
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    _, session_id = _guard(request, "messages.read")
+    rows, next_cursor = service.list_messages(
+        _tenant_id(session_id),
+        str(id),
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
+
+
+@router.get(
+    "/messages/{id}",
+    response_model=SingleEnvelope[sch.MessageView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def get_message(id: UUID, request: Request):
+    _, session_id = _guard(request, "messages.read")
+    row = service.get_message(_tenant_id(session_id), str(id))
+    return SingleEnvelope(data=row, trace_id=get_request_id())
