@@ -10,6 +10,8 @@
 - `infra_default`：MySQL 与主基础设施
 - `evolution-smoke-net`：Evolution API 冒烟服务
 
+运行时使用独立 schema `wa_t03_acceptance_test`。自动化测试应使用另一个以 `_test` 结尾的 schema，例如 `wa_t03_automated_test`，避免清库删除浏览器验收账号和连接。
+
 ## 启动
 
 ```bash

@@ -10,6 +10,7 @@
 | 后端 | `http://127.0.0.1:8100` |
 | 后端容器 | `wa-api-t03-test` |
 | Worker | `wa-api-t03-worker-test` |
+| 数据库 | `wa_t03_acceptance_test`（自动化测试使用另一 schema） |
 | 租户代码 | `acme-t03` |
 | 用户名 | `m-t03` |
 | 权限 | `connections.read/create/update/revoke` |
