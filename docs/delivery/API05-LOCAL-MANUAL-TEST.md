@@ -57,5 +57,3 @@
 | MAN10 | 通过；归档后 archived，迟到 close 事件不回退终态 |
 
 最终状态：`archived`；事件顺序：created、provider_connected、provider_open、admin_revoke、provider_logout、admin_archive。证据截图 `/tmp/t03-browser-final.png`。
-
-`/connections` 另提供“一键新增 WhatsApp”：缺少 Evolution 渠道时自动创建，随后创建连接并直接打开二维码。该入口由 `ConnectionsView.test.ts` 覆盖，不属于本地演示或后期重写项。

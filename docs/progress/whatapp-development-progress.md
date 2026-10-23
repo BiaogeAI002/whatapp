@@ -337,4 +337,3 @@ flowchart LR
 - worker 自动完成 connection_check 与 connection_revoke，最终状态 archived；事件包含 provider_open、admin_revoke、provider_logout、admin_archive。
 - 浏览器验收期间修复 active 后重复 onboarding 仍返回 pending、二维码轮询不停的问题。
 - F05 在注册表、矩阵和页面横幅中正式转 `connected`。
-- `/connections` 增加“一键新增 WhatsApp”：自动复用/创建 Evolution 渠道、创建连接并直接显示二维码；Admin 全量更新为 155 passed。
