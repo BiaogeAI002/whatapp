@@ -512,3 +512,11 @@
 - 页面保留 HTTP 状态、业务码和 trace_id 错误提示；无消息读取权限不伪造数据，成员列表或分配权限不足时隐藏写动作。
 - F06 注册表由 demo-only 转 `adapter-ready`，等待 AC06.01 真实浏览器验收后再由 Task 5 转 connected。
 - 验证：API Client 27/27 + typecheck/lint；Admin 159/159 + typecheck/lint/build；新增页面测试 4/4。现有 UnoCSS 随机端口 warning 和主包 >500kB warning 保留。
+
+## 2026-10-23 T04-A 第 5 批：AC06.01 浏览器验收与 F06.01 转正
+
+- 验收库升级 rev9，创建独立 `acme-t04` 身份；新 API06 逻辑连接绑定当前 open Evolution 实例，webhook 指向该连接。
+- Evolution 真实 LID 入站文本 `AC27…` 进入当前 webhook（trace `ed32297c…`），浏览器 `/conversations` 显示消息并触发本人已读；会话、消息读取 trace 分别为 `342aef70…`、`41c99919…`。
+- 重放同一事件（trace `5e49c150…`）后 Inbox/messages 仍各 1；同租户第二成员独立 unread 1→0，两名成员各有 `last_read_seq=1`；另一租户列表为空，会话/消息详情 404。
+- 已向用户另一号码发送实时验收提示，但等待窗口内没有新回复；未虚报实时回复到达，使用同一 live Evolution 实例真实存储消息重放。证据边界见 `docs/delivery/API06-LOCAL-MANUAL-TEST.md`。
+- Service 535 passed（93%）、API06+contracts 32 passed、API Client 27/27、Admin 159/159；Ruff/mypy/typecheck/lint/build 通过。F06.01 转 connected，F06.02/F06.03 不变。

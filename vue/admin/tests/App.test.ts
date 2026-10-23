@@ -30,6 +30,8 @@ describe('App shell', () => {
     expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
     await router.push('/provider-configs')
     expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
+    await router.push('/conversations')
+    expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
     await router.push('/contacts')
     expect(wrapper.find('.workspace-banner').text()).toContain('本页为本地演示')
     wrapper.unmount()

@@ -371,5 +371,13 @@ flowchart LR
 
 - API Client 已增加 API06 会话、消息、归档/关注、分配和已读方法；查询参数、CSRF 与 If-Match 均有传输测试。
 - `/conversations` 已使用真实 API 渲染会话与消息，支持分页、筛选、关注/归档、成员分配和展示后本人已读。
-- F06 状态为 `adapter-ready`；尚无真实 Evolution 入站浏览器验收，不提前标记 connected。
+- F06 状态最初为 `adapter-ready`；真实 Evolution 入站浏览器验收完成后已转 `connected`。
 - 验证：API Client 27/27、Admin 159/159，两包 typecheck/lint 与 Admin build 通过；保留既有 UnoCSS 端口和主包体积 warning。
+
+### T04-A 第 5 批：AC06.01 浏览器验收与 F06.01 转正
+
+- 新 `acme-t04` 逻辑连接绑定当前 open Evolution 实例，webhook 指向 API06 验收 connection；真实 LID 入站文本进入当前 webhook，生成身份、会话和 inbound 消息。
+- 浏览器 `/conversations` 显示真实 LID 消息；页面展示后本人 read cursor=1。同租户第二成员独立从 unread=1 推进到 0，两名成员各有一条 read 记录。
+- 精确重放 webhook 后仍为 1 条 Inbox、1 个会话、1 条消息；另一租户会话列表为空，会话/消息详情 404。
+- 已向用户另一号码发送实时提示，但等待窗口内未收到新回复；验收使用同一 live Evolution 实例中真实存储的入站消息重放，边界已写入交付记录。
+- F06.01 转 `connected`；F06.02 发送/回执与 F06.03 群组/历史全量保持 planned。

@@ -268,7 +268,7 @@ onMounted(() => {
         <h1>消息工作台</h1>
         <p>按连接、未读、关注和归档筛选会话，并读取本人授权范围内的私聊消息。</p>
       </div>
-      <el-tag effect="plain">F06 · adapter-ready</el-tag>
+      <el-tag type="success" effect="plain">F06 · connected</el-tag>
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />

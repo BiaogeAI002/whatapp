@@ -74,10 +74,10 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   {
     feature: 'F06',
     apiGroup: 'API06',
-    state: 'adapter-ready',
+    state: 'connected',
     pageIds: ['conversations'],
     apiMethods: ['listConversations', 'getConversation', 'listConversationMessages', 'updateConversation', 'assignConversation', 'markConversationRead'],
-    reason: 'F06.01 会话列表、消息、归档/关注、分配和本人已读已接入；等待真实浏览器验收。',
+    reason: 'F06.01 会话列表、消息、归档/关注、分配和本人已读已完成真实 Evolution LID 入站浏览器验收。',
   },
   { feature: 'F07', apiGroup: 'API07', state: 'demo-only', pageIds: ['customer-service', 'quick-replies', 'translations'], apiMethods: [], reason: '网站客服、话术和翻译 API 未完成。' },
   { feature: 'F08', apiGroup: 'API08', state: 'demo-only', pageIds: ['api-keys', 'api-requests', 'developer'], apiMethods: [], reason: '开发者中心 API 未完成。' },

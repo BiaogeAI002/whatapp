@@ -184,13 +184,13 @@ occurred_at = data.messageTimestamp
 - Modify: `docs/WORK-LOG.md`
 - Modify: `docs/delivery/TASKS.md`
 
-- [ ] Step 1: Create a fresh active Evolution connection in the browser acceptance database.
-- [ ] Step 2: Send a real message from the linked phone to the WhatsApp account.
-- [ ] Step 3: Verify conversation and message appear in `/conversations`; record trace/event IDs.
-- [ ] Step 4: Resend/replay the webhook and confirm no duplicate message.
-- [ ] Step 5: Verify two different tenant users have independent read cursors and cannot see the other tenant.
-- [ ] Step 6: Run full Service/API Client/Admin/build/OpenAPI gates.
-- [ ] Step 7: Mark F06.01 `connected`; keep F06.02/F06.03 statuses unchanged.
+- [x] Step 1: Create a fresh active Evolution connection in the browser acceptance database.
+- [x] Step 2: Send a real message from the linked phone to the WhatsApp account.
+- [x] Step 3: Verify conversation and message appear in `/conversations`; record trace/event IDs.
+- [x] Step 4: Resend/replay the webhook and confirm no duplicate message.
+- [x] Step 5: Verify two different tenant users have independent read cursors and cannot see the other tenant.
+- [x] Step 6: Run full Service/API Client/Admin/build/OpenAPI gates.
+- [x] Step 7: Mark F06.01 `connected`; keep F06.02/F06.03 statuses unchanged.
 
 ## Verification Commands
 

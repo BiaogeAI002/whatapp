@@ -147,6 +147,7 @@ describe('ConversationsView', () => {
       expect.objectContaining({ limit: 100 }),
     )
     expect(wrapper.text()).toContain('Alice')
+    expect(wrapper.text()).toContain('F06 · connected')
     expect(wrapper.text()).toContain('你好，我想了解服务。')
     expect(wrapper.text()).toContain('您好，请告诉我具体需求。')
     expect(api.markConversationRead).toHaveBeenCalledWith('conversation-1', {
