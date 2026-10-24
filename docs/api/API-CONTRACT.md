@@ -2,7 +2,7 @@
 
 本次控件补全修订：0.4.0-draft。第 5 节明确替换所列旧 DTO/行为；未涉及部分保留。所有新增规则仍为待评审候选，不代表外部能力已经验证。
 
-版本：0.3.0-draft。日期：2026-09-14。**待评审的 Markdown 契约，不是已实现接口，不是官方提供商文档，也不是可生成 SDK 的完整 OpenAPI。** DOC04 负责批准后转换/校验机器契约，不得省略。所有 API 组在追踪矩阵中对应 F/AC/T；本版修正接口前后衔接和身份边界。
+版本：0.3.0-draft。日期：2026-09-14（实现状态说明更新 2026-10-23）。本文仍包含大量 planned/conditional 契约，不能整体视为已实现或官方提供商文档。已验收子集以对应 T/API/AC 和验收记录为准；当前运行时快照在 `Service/contracts/openapi.lock.json`，文档 OpenAPI 在 `docs/api/OPENAPI-31.json`，生成客户端类型不得手工替代契约。完整 schema、错误/示例和 SDK 仍由 DOC04 与[审核与批准登记](../delivery/REVIEW-APPROVAL-REGISTER.md)控制。所有 API 组在追踪矩阵中对应 F/AC/T。
 
 ## 1. 全局合同
 

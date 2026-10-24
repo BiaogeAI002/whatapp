@@ -554,3 +554,10 @@
 - `@wa/api-client` 与 `/api-requests` 页面接入明细、汇总、actor/route 切换、cursor、权限提示和 trace_id 错误；调用记录从 demo-only 转 connected，计费和沙箱仍保持 demo/planned。
 - 浏览器真实验收生成 K list 200 与 detail 404：明细 trace 一致，usage 为1成功/1客户端错误、成功率50%，两个模板 route 分组正确；secret未进入页面，临时key撤销后401且本地无active残留。
 - 验证：rev12 upgrade→downgrade→upgrade→`alembic check` 通过；Service干净隔离库 **590 passed**，line **94.29%** / branch **82.80%**；Ruff、mypy通过；OpenAPI锁双跑一致；API Client 31/31，Admin 171/171且typecheck/lint/build通过。证据见 `docs/delivery/API08-T05B-LOCAL-MANUAL-TEST.md`。
+
+## 2026-10-23 审核与批准登记补充
+
+- 新增 `docs/delivery/REVIEW-APPROVAL-REGISTER.md`，区分 GPT/独立技术复查、用户产品批准和外部证据，登记当前分支合并、T05-C K 消息读取、观测数据隐私、OpenAPI 漂移、DEC05/DEC09、DOC04 沙箱和生产上线等门槛。
+- 补充 `api_requests` 保留清理与聚合性能、租户级调用记录可见范围、actor/key/trace 展示口径和“无效 K 请求不计入观测”等尚未单独批准的事项。
+- 更新文档入口和 API-CONTRACT 顶部状态说明：整体契约仍为 draft，但已验收子集不再笼统描述为“全部未实现”；运行时 OpenAPI、文档 OpenAPI 与生成类型的一致性由 REV-003 单独审查。
+- 本次仅补充审核登记和状态说明，不把任何 pending DEC 改成 approved。

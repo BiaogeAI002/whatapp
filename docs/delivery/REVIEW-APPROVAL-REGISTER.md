@@ -1,0 +1,109 @@
+# Review and Approval Register
+
+日期：2026-10-23。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
+
+- GPT/独立技术复查是用户要求的代码、安全、契约和上线前质量门。
+- 产品 DEC、任务范围和生产操作仍由对应用户角色批准。
+- 供应商版本、许可、费用、法定保留期和真实 RPO/RTO 必须提供外部证据。
+- AI 不得把 `pending` DEC 改为 `approved`，也不得以审查意见替代用户批准。
+
+## 当前基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 当前功能分支 | `feat/api04-dashboard-catalog` |
+| 当前提交 | `529051c` |
+| `main` | `dff82b4` |
+| 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A |
+| 整体状态 | T03 done；T04/T05 in progress；T06+ planned |
+| `main` 合并 | 禁止，等待 `REV-001` 和用户合并决定 |
+
+## 审核登记
+
+| ID | 触发事件 | GPT/技术复查 | 用户/产品批准 | 外部证据 | 当前状态 |
+| --- | --- | --- | --- | --- | --- |
+| REV-001 | 当前功能分支合入 `main` 前 | 复审 `main..529051c` 的代码、迁移、权限、测试、契约和验收 | 合并决定 | 无 | **required** |
+| REV-002 | API 调用观测进入生产前 | 审查 `/api-requests`、`/api-usage` 的租户可见范围、actor/key UUID、trace、权限分离和隐私字段 | 确认管理员可见全租户调用记录，还是需要 owner/组织范围 | 无 | **required** |
+| REV-003 | 每次运行时 OpenAPI 变化 | 核对 Markdown 手写契约、`OPENAPI-31.json`、`openapi.lock.json` 与生成 TypeScript 类型一致 | 契约范围变化需批准 | 无 | **required per change** |
+| REV-004 | T05-C K 消息正文开放前 | 审查 `messages.read` scope、4 个只读路由、连接范围 SQL 过滤、正文 PII、M/K 互斥和禁止写面 | 明确批准 K 读取消息正文及联系人展示字段 | 无 | **required before实现** |
+| REV-005 | `api_requests` 生产容量与清理前 | 评估索引、90 天查询上限、actor/route 聚合查询计划、基数和慢查询风险 | 选择保留期和查询窗口 | 容量/性能实测 | **blocked by DEC05/perf** |
+| REV-006 | F08.03 开发者文档和沙箱前 | 审查固定 scenario、受控连接/联系人、无任意 URL/recipient、Job 副作用和下载内容 | 批准沙箱可执行行为 | DOC04 完整 schema | blocked by DOC04 |
+| DEC09 | F08.02B 计费型用量、额度 UI、T11 账单 | 做计量单位、ledger、幂等去重、价格版本和并发预留的结构复核 | 财务/产品批准 | 费用与供应商账单规则 | pending |
+| DEC05 | 观测/审计/会话保留、容量、部署地区和 RPO/RTO | 审查清理任务、备份恢复、跨窗口统计和删除语义 | 运维/法务/产品批准 | 容量、地区、备份/恢复实测 | pending |
+| REV-007 | T06-A 网站客服、话术和关键词批次 | 审查访客身份、claim/transfer CAS、正文权限和关键词幂等 | 批准 T06-A 分批范围与 AC | DEC07 不阻断无翻译子批 | planned |
+| REV-008 | T06 翻译能力 | 审查原文保留、人工确认、失败降级和供应商秘密 | DEC07 批准 | 正规翻译供应商合同 | blocked by DEC07 |
+| REV-009 | T07 导入、营销和模板发送 | 审查同意/退订、逐人变量、快照、额度、暂停/unknown/retry | 批准 T07 计划和发送范围 | DEC09；真实 provider 能力 | blocked |
+| REV-010 | T08/T09 模板、发布和公开互动 | 审查恶意包、版本固定、上传者不自批、素材许可和本站身份/审核 | DEC08；品牌/素材许可 | DEC10 素材与许可 | blocked |
+| REV-011 | T10 分析、实时访客和导出 | 审查同意、Cookie、PV/UV、数据擦除、导出授权和保留窗口 | DEC05 与指标口径 | 容量/保留证据 | blocked |
+| REV-012 | T12 邮件、短信、OAuth、翻译和受控出口 | 审查供应商秘密、SSRF、固定目标和配置回滚 | DEC07 | 合同、端点清单和许可 | blocked |
+| REV-013 | T13 模拟商店和服务端订单 | 审查服务端算价、快照、过期、模拟支付和 production 禁用 | DEC06 | 固定虚构商品/配送资料 | blocked |
+| OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05/07/10、T14 真实 RPO/RTO | blocked |
+
+## 当前立即需要提交的审核包
+
+### REV-001 当前分支
+
+审阅入口：
+
+- `docs/api/API-CONTRACT.md`
+- `docs/architecture/DATA-MODEL.md`
+- `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`
+- `docs/delivery/API08-T05B-LOCAL-MANUAL-TEST.md`
+- `docs/superpowers/plans/2026-10-23-t05a-api-keys-k-connection-read.md`
+- `docs/superpowers/plans/2026-10-23-t05b-api-request-observability.md`
+- `main..529051c` 全部代码、迁移和测试
+
+重点结论必须回答：
+
+- K/M/P/S 身份边界是否闭合。
+- API key 创建、轮换、撤销、过期和并发重放是否安全。
+- `resource_scope.connection_ids` 是否在 SQL 分页前生效。
+- API 请求审计、异常路径和观测指标是否可能泄露秘密或 PII。
+- rev8–rev12 迁移链在已有数据和非空库上的回退风险。
+- 静态契约、运行时契约和生成类型是否存在语义漂移。
+
+### REV-002 观测数据访问与隐私
+
+需要补的明确批准项：
+
+- 有 `api_requests.read` 的管理员是否可以看到同一租户全部 key 的调用记录。
+- 有 `api_usage.read` 但无 `api_requests.read` 的用户是否可以看到 actor/key UUID 分组。
+- `trace_id`、API key UUID 和 actor UUID 是否允许进入页面与导出。
+- `api_requests` 是否只用于运行观测，不作为完整安全审计或计费事实。
+- K 无效/歧义/未授权路由不写入 `api_requests` 的口径是否接受。
+
+### REV-003 OpenAPI 一致性
+
+每次 API 变更至少执行：
+
+```text
+runtime OpenAPI 导出两次并核对哈希
+文档 OPENAPI-31 与 runtime 锁定工件引用检查
+openapi-typescript 重新生成
+API Client typecheck/test
+```
+
+只有完成 REV-003，F08.03 才可开始 SDK/Demo 下载。
+
+### REV-004 T05-C K 消息读取
+
+在创建任何实现计划前必须明确：
+
+- `messages.read` 是否只允许文本消息，还是同时允许媒体元数据。
+- 是否返回消息正文、`phone_masked`、`external_chat_id` 和联系人展示名。
+- K 是否只能读取 `resource_scope.connection_ids` 内会话。
+- `reply-bases`、mark-read、archive/star、assign、ensure 和 send 是否继续禁止。
+- key scope 组合、轮换后新 scope 是否立即生效。
+
+该审核通过并且用户明确批准后，才能进入 T05-C TDD 计划。
+
+## 关闭规则
+
+一个审核项只有以下证据齐全才能转 `passed`：
+
+1. 技术审查意见及对应修复/接受理由。
+2. 用户或责任角色批准记录。
+3. 自动化、人工或外部证据路径。
+4. 影响的 F/T/API/AC/DEC 文档同步完成。
+
+测试通过只关闭该次实现验证，不自动关闭上述任何审核或 DEC。
