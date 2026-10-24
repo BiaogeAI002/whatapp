@@ -241,11 +241,15 @@ ApiRequestView={id,api_key_id?,actor_id,route,method,status_code,duration_ms,tra
 
 ### API09 关键字（F09）
 
-GET/POST `/keyword-rules` M，Create={phrase:V(200),mode:"exact"或"contains",enabled:Bool} -> KeywordRule；PATCH `/keyword-rules/{id}` 同允许字段+If-Match；DELETE -> 204 停用/归档；GET `/keyword-hits` query rule_id/conversation_id/q/from/to -> {id,rule_id,rule_version,message_id,matched_at}[]，查看内容仍需 message.read。
+GET/POST `/keyword-rules` M，Create={phrase:V(200),mode:"exact"或"contains",enabled:Bool} -> KeywordRule；POST 并要求 `Idempotency-Key`。PATCH `/keyword-rules/{id}` 接受 phrase/mode/enabled，并要求 `If-Match`；phrase/mode 变化递增 `rule_version` 并追加不可变 `keyword_rule_versions` 行，仅 enabled 变化不新增版本。DELETE -> 204 软停用，并要求 `If-Match`。列表支持 q/enabled/limit/cursor；详情返回 ETag。
 
-POST `/keyword-scans` M {rule_ids:Id[],from,to} -> 202 Job；只扫描本地保留范围和当前权限，次数限流。自动刷新是查询行为，不创建无限并行扫描。
+GET `/keyword-monitor/summary` M 返回 `rule_count/enabled_count/hit_count/new_count/baseline_seq/latest_hit_seq/last_scan`。GET `/keyword-hits` M 支持 rule_id/conversation_id/only_new/chat_id_query/content_query/from_at/to_at/limit/cursor；`chat_id_query` 对内部 UUID 与外部 chat ID 做转义字面匹配，`content_query` 需要额外的 `messages.read` 权限。基础命中行只返回规则/消息/会话 ID、规则版本、hit_seq 与时间；正文预览只在调用者具有 `messages.read` 时返回最多 160 字符，不把正文复制进 hit 表。
 
-GET `/keyword-rules/{id}/versions/{rule_version}` M -> {rule_id,rule_version,phrase,mode}，旧命中有不可变规则可追溯；当前停用不能因历史版本存在而继续新匹配。
+POST `/keyword-view-baselines` M {} -> {baseline_seq,version}，仅该显式命令捕获调用者当前已提交最高 hit_seq。GET、筛选、开关、刷新和自动刷新均不推进成员基准；不同成员独立。
+
+POST `/keyword-scans` M {mode:"range"|"gap_fill",from_at,to_at} -> 202 KeywordScan Job。时间窗必须 `to_at > from_at` 且最长 24 小时；请求时固定当前启用规则的版本快照，worker 执行前重新核验发起成员、租户和 `keyword_scan.run` 权限，再按当前 enabled 跳过已停用规则。范围按 UTC 半开区间 `[from_at,to_at)`。同一租户、范围、模式和规则快照的在途扫描复用同一 Job。GET `/keyword-scans/{id}` M 返回租户内脱敏 Job 状态；失败保留已提交 hit、不推进成功水位。
+
+关键词匹配覆盖正文非空的 text 消息，包括入站和外发。`exact` 对完整正文 casefold 后比较，`contains` 对 casefold 后字面子串匹配；同一规则版本和消息只产生一条 hit。命中写入和租户 `hit_seq` 递增同事务。自动刷新是查询行为，不创建扫描作业。
 
 ### API10 联系人与导入（F10）
 

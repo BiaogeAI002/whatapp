@@ -21,6 +21,10 @@ describe('frontend workspace coverage', () => {
     expect(workspaceViews['products']).toBeTypeOf('function')
     expect(pages.find(page => page.id === 'conversations')?.kind).toBe('conversations')
     expect(workspaceViews['conversations']).toBeTypeOf('function')
+    expect(pages.find(page => page.id === 'keyword-rules')?.kind).toBe('keyword-rules')
+    expect(pages.find(page => page.id === 'keyword-hits')?.kind).toBe('keyword-hits')
+    expect(workspaceViews['keyword-rules']).toBeTypeOf('function')
+    expect(workspaceViews['keyword-hits']).toBeTypeOf('function')
   })
   it('isolates local draft changes and supports search/reset', () => {
     const first = createDemoStore()

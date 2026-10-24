@@ -449,7 +449,10 @@
       "models": [
         "keyword_rules",
         "keyword_rule_versions",
+        "keyword_hit_sequences",
         "keyword_hits",
+        "keyword_view_baselines",
+        "keyword_scan_runs",
         "messages",
         "job_runs"
       ],

@@ -435,3 +435,13 @@ flowchart LR
 - cursor 绑定 tenant、可见组织、q、enabled、请求组织和锚点，筛选变化返回400；管理页支持加载更多，会话页支持服务端搜索。
 - quick reply 请求失败不再阻断会话主流程，只显示局部警告。
 - 真实浏览器验证首屏100条、加载更多后105条、旧 cursor 改筛选400、服务端搜索命中第101条。
+
+### T06-A2F：关键词规则与本地扫描
+
+- rev14 新增规则/不可变版本/租户 hit 序号/命中/成员 baseline/扫描范围六表，以及四个权限和两个菜单。
+- M-only 规则 CRUD 支持创建幂等、If-Match CAS 和软停用；入站与外发文本在消息事务内按当前启用规则生成幂等命中。
+- 成员新增基准独立，仅显式“从现在起看新增”推进；正文筛选受 `messages.read` 约束，literal `%`/`_` 不成为 SQL 通配符。
+- `keyword_scan` Job 使用最长24小时范围、规则版本快照、当前 enabled 过滤、租约/generation、执行前权限重验和成功水位；独立 keyword worker 已加入 Compose。
+- `/keyword-rules` 和 `/keyword-hits` 已接入真实 API、扫描状态和隐藏页暂停的自动刷新；F09 转 connected，F07.01 保持暂缓。
+- 浏览器真实通过历史扫描、v1/v2 规则、显式 baseline、新消息新增、重复扫描去重和停用后拒绝新命中；发现并修复分钟级扫描窗口遗漏与 rev14 downgrade 索引问题。
+- 验证：Service 634 passed，line 94.33% / branch 82.61%；迁移往返、Ruff/mypy、OpenAPI双跑、API Client 33/33、Admin 190/190及typecheck/lint/build通过。证据见 `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`。

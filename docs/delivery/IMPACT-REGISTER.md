@@ -181,3 +181,90 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - REV-014：T06-A1 等待 GPT/独立技术复查。
 - REV-003：quick reply OpenAPI 变化随本批复查。
 - REV-001：功能分支仍禁止合并 `main`。
+
+<a id="impact-003"></a>
+
+## IMPACT-003：T06-A2F 关键词规则与本地扫描
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/t06-a2f-keywords` |
+| 起点 | pushed `7b4feea`；本批实现提交在验收后生成 |
+| `main` | `dff82b4`，未合并 |
+| 用户批准范围 | T06-A2F F09.01–F09.03；F07.01 网站客服暂缓 |
+| 功能状态 | F09 `connected` |
+| 独立技术复查 | GPT/独立 review pending |
+
+### 直接影响
+
+| 编号 | 功能 | 变更前 | 变更后 | 边界 |
+| --- | --- | --- | --- | --- |
+| F09.01 | 关键词规则 | `/keyword-rules` 为演示页 | M 可真实列表、创建、编辑和停用；phrase/mode 变化追加不可变版本 | 不提供物理删除、群组规则或自动回复 |
+| F09.02 | 消息命中 | 无持久命中事实 | 入站/外发 text 消息按当前启用规则匹配；同规则版本+消息唯一 | hit 不保存正文；正文预览受 `messages.read` 约束 |
+| F09.02 | 新增基准 | 无成员级新增概念 | 每成员独立 baseline，仅显式 POST 捕获 | GET/筛选/刷新/自动刷新不推进 |
+| F09.03 | 历史扫描 | 无范围补扫 | `JobRun` + 独立 keyword worker 扫描最长 24 小时范围，使用规则快照 | 不无限回溯，不触碰保留策略 |
+| API09 | 共享客户端 | 无方法/类型 | 新增 10 个客户端方法及生成类型/信封 | K/P/S 无入口 |
+
+### 跨层影响
+
+| 层 | 影响 |
+| --- | --- |
+| 数据库 | rev14 新增 6 张表：rules、versions、hit sequence、hits、member baselines、scan runs；迁移 metadata 已注册 |
+| 约束 | tenant+rule+version 唯一；tenant+hit_seq 唯一；tenant+rule+version+message 唯一；tenant+hit_sequence 与 tenant+member baseline 唯一 |
+| 权限 | seed `keyword_rules.read/write`、`keyword_hits.read`、`keyword_scan.run`，并新增两个菜单 |
+| restricted 会话 | 新权限不在 restricted allowlist；受限会话无法读取或管理 F09 数据 |
+| K/P/S | F09 路由只允许 M；K/P/S Cookie 和 S 注册表均不开放 |
+| 消息入库 | `ingest_inbound_text` 和外发 enqueue 在消息 flush 后同事务记录命中；事务失败与消息一起回滚 |
+| 外发链 | 消息 worker、Evolution sendText、回执、额度状态未改；只增加消息入队时的本地关键词事实 |
+| 规则版本 | disabled 不产生新版本；worker 跳过执行时当前已停用的规则，但 phrase/mode 仍使用请求时快照 |
+| 命中序号 | 租户级 sequence 行锁保证提交顺序；baseline 捕获与 hit 提交使用同一锁，避免更小序号在基准后补入 |
+| 扫描 Job | kind=`keyword_scan`，租约最多 5 分钟；执行前重验发起成员、租户和 `keyword_scan.run`，逐消息提交，重试依赖唯一键去重；成功才推进 `to_at` 水位 |
+| HTTP | 规则写操作使用 CSRF；POST 使用 Idempotency-Key；PATCH/DELETE 使用 If-Match；扫描创建 202 |
+| 前端 | `/keyword-rules`、`/keyword-hits` 从 demo-only 转 connected；自动刷新仅 GET，页面隐藏时暂停 |
+| OpenAPI | runtime lock、文档 OPENAPI-31、生成 TS 类型和客户端方法同步更新，待独立 REV-003 复查 |
+| 部署 | `infra/t03/compose.yml` 新增 keyword-worker，并显式挂载 `SERVICE_VENV`，避免 worktree 容器使用空 `.venv` |
+
+### 数据与部署影响
+
+- 既有租户升级后无关键词规则，需由有权限成员创建；迁移不自动给角色授予新权限。
+- rev14 downgrade 删除六张新表、四个权限和两个菜单；已有规则、版本、命中、基线和扫描历史不会保留。
+- 扫描范围按 UTC 半开区间 `[from_at,to_at)`；前端默认结束时间精确到秒，避免遗漏当前分钟消息。
+- 扫描失败和 worker 租约丢失不推进 watermark；已逐条提交的 hit 保留，重新执行依靠唯一键保持幂等。
+- 生产启用前仍需完成 REV-015，并由部署方分配权限、启动 keyword worker。
+
+### 明确不受影响
+
+- F07.01 网站客服、F07.03 翻译和公开访客端。
+- 媒体、模板、营销、群发、API key 发送和 AI 自动回复。
+- WhatsApp 连接、扫码、webhook、外发 worker 与回执语义。
+- P/S 身份、K scope、套餐计费与 T10 看板指标。
+
+### 验证证据
+
+| 门禁 | 结果 |
+| --- | --- |
+| F09 定向集成 | 25/25 |
+| 关键词模块覆盖率 | service line 95.71% / branch 86.79%；schema 100%/100%；API 98.77% / 83.33% |
+| Service 全量 | 634 passed；line 94.33% / branch 82.61% |
+| 迁移 | rev14 `upgrade → downgrade rev13 → upgrade → alembic check` 通过 |
+| Ruff / mypy | 通过；91 个 source files 无 mypy 错误 |
+| API Client | 33/33；typecheck/lint 通过 |
+| Admin | 190/190；typecheck/lint/build 通过 |
+| OpenAPI | lock 双跑 hash 一致；运行时/文档 refs 均可解析 |
+| 真实浏览器 | 规则 v1、历史扫描、v2 编辑、显式 baseline、新消息新增、重复扫描去重、停用后不命中 |
+
+证据入口：
+
+- [API09 本地验收](API09-T06A2F-LOCAL-MANUAL-TEST.md)
+- [T06-A2F 实施计划](../superpowers/plans/2026-10-23-t06-a2f-keywords.md)
+- [F09 设计](../superpowers/specs/2026-10-23-t06-a2f-keywords-design.md)
+- [API 契约](../api/API-CONTRACT.md)
+- [前端 API 接入矩阵](FRONTEND-API-INTEGRATION-MATRIX.md)
+
+### 未关闭门禁
+
+- REV-015：代码、安全、租户隔离、规则快照、worker 租约和 OpenAPI 的独立技术复查。
+- DEC05：hit/scan/版本数据的保留、清理和容量策略尚未批准。
+- REV-001：功能分支禁止合并 `main`，等待整体复查和用户合并决定。

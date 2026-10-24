@@ -5,6 +5,7 @@
 - `wa-api-t03-test`：API05 后端，发布 `127.0.0.1:8100`
 - `wa-api-t03-worker-test`：常驻 connection worker，每 2 秒领取 check/revoke Job
 - `wa-api-t03-message-worker-test`：独立 outbound message worker，每 1 秒领取 queued 文本消息
+- `wa-api-t03-keyword-worker-test`：独立 F09 keyword worker，每 2 秒领取最长 24 小时的本地关键词扫描 Job
 
 两个容器同时连接：
 
@@ -12,6 +13,8 @@
 - `evolution-smoke-net`：Evolution API 冒烟服务
 
 运行时使用独立 schema `wa_t03_acceptance_test`。自动化测试应使用另一个以 `_test` 结尾的 schema，例如 `wa_t03_automated_test`，避免清库删除浏览器验收账号和连接。
+
+worktree 没有本地 `Service/.venv` 时，可在启动命令前设置 `SERVICE_VENV=/path/to/main-checkout/Service/.venv`；Compose 默认使用当前 checkout 的 `../../Service/.venv`。
 
 ## 启动
 

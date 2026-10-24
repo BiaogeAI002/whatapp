@@ -46,6 +46,14 @@ export type ProductCatalogItem = components['schemas']['ProductCatalogItem']
 export type QuickReplyView = components['schemas']['QuickReplyView']
 export type CreateQuickReplyRequest = components['schemas']['CreateQuickReplyRequest']
 export type PatchQuickReplyRequest = components['schemas']['PatchQuickReplyRequest']
+export type KeywordRuleView = components['schemas']['KeywordRuleView']
+export type CreateKeywordRuleRequest = components['schemas']['CreateKeywordRuleRequest']
+export type PatchKeywordRuleRequest = components['schemas']['PatchKeywordRuleRequest']
+export type KeywordHitView = components['schemas']['KeywordHitView']
+export type KeywordMonitorSummary = components['schemas']['KeywordMonitorSummary']
+export type KeywordBaselineView = components['schemas']['KeywordBaselineView']
+export type KeywordScanRequest = components['schemas']['KeywordScanRequest']
+export type KeywordScanView = components['schemas']['KeywordScanView']
 export type ProviderConfigView = components['schemas']['ProviderConfigView']
 export type CreateProviderConfigRequest = components['schemas']['CreateProviderConfigRequest']
 export type ConnectionView = components['schemas']['ConnectionView']
@@ -94,6 +102,8 @@ export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_Co
 export type ApiKeyListEnvelope = components['schemas']['ListEnvelope_ApiKeyView_']
 export type ApiRequestListEnvelope = components['schemas']['ListEnvelope_ApiRequestView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
+export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
+export type KeywordHitListEnvelope = components['schemas']['ListEnvelope_KeywordHitView_']
 
 export interface Envelope<T> {
   data: T
@@ -112,7 +122,7 @@ function queryString(input: { limit?: number; cursor?: string }) {
 }
 
 function observationQueryString(
-  input: Record<string, string | number | undefined>,
+  input: Record<string, string | number | boolean | undefined>,
 ) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(input)) {
@@ -389,6 +399,110 @@ export class ApiClient {
       `/api/v1/quick-replies/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listKeywordRules(input: {
+    q?: string
+    enabled?: boolean
+    limit?: number
+    cursor?: string
+  } = {}): Promise<KeywordRuleListEnvelope> {
+    return this.request<KeywordRuleListEnvelope>(
+      `/api/v1/keyword-rules${observationQueryString(input)}`,
+    )
+  }
+
+  getKeywordRule(id: string): Promise<Envelope<KeywordRuleView>> {
+    return this.request<Envelope<KeywordRuleView>>(
+      `/api/v1/keyword-rules/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createKeywordRule(
+    body: CreateKeywordRuleRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<KeywordRuleView>> {
+    return this.request<Envelope<KeywordRuleView>>(
+      '/api/v1/keyword-rules',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  updateKeywordRule(
+    id: string,
+    body: PatchKeywordRuleRequest,
+    version: number,
+  ): Promise<Envelope<KeywordRuleView>> {
+    return this.request<Envelope<KeywordRuleView>>(
+      `/api/v1/keyword-rules/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  disableKeywordRule(id: string, version: number): Promise<void> {
+    return this.request<void>(
+      `/api/v1/keyword-rules/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  getKeywordMonitorSummary(): Promise<Envelope<KeywordMonitorSummary>> {
+    return this.request<Envelope<KeywordMonitorSummary>>(
+      '/api/v1/keyword-monitor/summary',
+    )
+  }
+
+  listKeywordHits(input: {
+    rule_id?: string
+    conversation_id?: string
+    only_new?: boolean
+    chat_id_query?: string
+    content_query?: string
+    from_at?: string
+    to_at?: string
+    limit?: number
+    cursor?: string
+  } = {}): Promise<KeywordHitListEnvelope> {
+    return this.request<KeywordHitListEnvelope>(
+      `/api/v1/keyword-hits${observationQueryString(input)}`,
+    )
+  }
+
+  captureKeywordBaseline(): Promise<Envelope<KeywordBaselineView>> {
+    return this.request<Envelope<KeywordBaselineView>>(
+      '/api/v1/keyword-view-baselines',
+      { method: 'POST' },
+      { csrf: true },
+    )
+  }
+
+  createKeywordScan(body: KeywordScanRequest): Promise<Envelope<KeywordScanView>> {
+    return this.request<Envelope<KeywordScanView>>(
+      '/api/v1/keyword-scans',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  getKeywordScan(id: string): Promise<Envelope<KeywordScanView>> {
+    return this.request<Envelope<KeywordScanView>>(
+      `/api/v1/keyword-scans/${encodeURIComponent(id)}`,
     )
   }
 

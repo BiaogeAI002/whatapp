@@ -11,10 +11,10 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前功能分支 | `feat/api04-dashboard-catalog` |
-| T05-C 产品实现基线 | `c28934b`；其后文档补充不改写实现基线 |
+| 当前功能分支 | `feat/t06-a2f-keywords` |
+| 当前实现起点 | pushed `7b4feea`；T06-A2F 提交在最终验收后生成 |
 | `main` | `dff82b4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02 |
+| 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03 |
 | 整体状态 | T03 done；T04/T05/T06 in progress；T07+ planned |
 | `main` 合并 | 禁止，等待 `REV-001` 和用户合并决定 |
 
@@ -38,6 +38,7 @@
 | REV-012 | T12 邮件、短信、OAuth、翻译和受控出口 | 审查供应商秘密、SSRF、固定目标和配置回滚 | DEC07 | 合同、端点清单和许可 | blocked |
 | REV-013 | T13 模拟商店和服务端订单 | 审查服务端算价、快照、过期、模拟支付和 production 禁用 | DEC06 | 固定虚构商品/配送资料 | blocked |
 | REV-014 | T06-A1/A1H F07.02 话术库 | 审查租户/组织范围、权限默认授予与非 MFA 写权、创建幂等、If-Match、软停用、filter-bound cursor、分页/搜索、正文保留和“只插草稿不发送”副作用 | 用户已批准 T06-A1/A1H 计划 | 无 | user-approved；implementation accepted；GPT review pending |
+| REV-015 | T06-A2F F09 关键词规则与本地扫描 | 审查 M-only 边界、规则版本不可变性、租户 hit_seq/baseline 并发、正文过滤权限、24 小时扫描上限、规则快照/停用语义、worker 租约/generation、重试幂等、失败水位和 OpenAPI/前端一致性 | 用户已批准 T06-A2F 范围；F07.01 明确暂缓 | 无 | user-approved；implementation accepted；GPT review pending |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05/07/10、T14 真实 RPO/RTO | blocked |
 
 ## 当前立即需要提交的审核包
@@ -53,12 +54,15 @@
 - `docs/delivery/API08-T05B-LOCAL-MANUAL-TEST.md`
 - `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`
 - `docs/delivery/API07-T06A1-LOCAL-MANUAL-TEST.md`
+- `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`
 - `docs/superpowers/plans/2026-10-23-t05a-api-keys-k-connection-read.md`
 - `docs/superpowers/plans/2026-10-23-t05b-api-request-observability.md`
 - `docs/superpowers/plans/2026-10-23-t05c-k-conversation-read.md`
 - `docs/superpowers/plans/2026-10-23-t06a1-quick-replies.md`
 - `docs/superpowers/plans/2026-10-23-t06a1h-quick-replies-hardening.md`
+- `docs/superpowers/plans/2026-10-23-t06-a2f-keywords.md`
 - `docs/superpowers/specs/2026-10-23-t06a1-quick-replies-design.md`
+- `docs/superpowers/specs/2026-10-23-t06-a2f-keywords-design.md`
 - `main..当前功能分支 HEAD` 全部代码、迁移、测试和文档；T05-C 产品实现基线为 `c28934b`
 
 重点结论必须回答：
@@ -103,6 +107,20 @@ API Client typecheck/test
 - `reply-bases`、mark-read、archive/star、assign、ensure 和 send 是否继续禁止。
 - key scope 组合、新建 key 后 scope 是否即时生效，以及轮换是否保持原 scope。
 - 外部 JID、手机号片段和联系人显示名搜索是否仍构成枚举 oracle。
+
+该复查不自动批准 `main` 合并；合并仍由 REV-001 和用户决定。
+
+### REV-015 T06-A2F 关键词与扫描最终复查
+
+本批实现已通过 F09 集成、真实 MySQL 迁移往返、API Client/Admin 门禁和真实浏览器验收。独立技术复查仍需重点确认：
+
+- 规则 phrase/mode 变更只在规则行锁内追加版本，enabled-only 更新不制造无意义版本。
+- hit 唯一键、tenant sequence 行锁和 baseline 捕获是否在所有并发顺序下形成稳定前缀。
+- `content_query` 是否始终额外要求 `messages.read`，`%`/`_` 是否保持字面含义。
+- 扫描请求时规则快照与执行时 enabled 的双重语义是否满足产品预期。
+- worker 租约/generation、逐消息提交、重试唯一键和失败不推进 watermark 是否足够。
+- 24 小时限制是否覆盖 API 手工参数、页面和 gap-fill，不存在静默扩大。
+- rev14 downgrade 对新增表、权限和菜单的回退是否完整。
 
 该复查不自动批准 `main` 合并；合并仍由 REV-001 和用户决定。
 

@@ -144,6 +144,162 @@ describe('ApiClient', () => {
     })
   })
 
+  it('manages F09 keyword rules, hits, baselines and scans', async () => {
+    const rule = {
+      id: '11111111-1111-4111-8111-111111111111',
+      phrase: '报价',
+      mode: 'contains' as const,
+      enabled: true,
+      rule_version: 1,
+      version: 1,
+    }
+    const hit = {
+      id: '22222222-2222-4222-8222-222222222222',
+      rule_id: rule.id,
+      rule_version: 1,
+      message_id: '33333333-3333-4333-8333-333333333333',
+      conversation_id: '44444444-4444-4444-8444-444444444444',
+      hit_seq: 7,
+      matched_at: '2026-10-23T12:00:00Z',
+      body_preview: '请报价',
+    }
+    const scan = {
+      id: '55555555-5555-4555-8555-555555555555',
+      job_id: '66666666-6666-4666-8666-666666666666',
+      mode: 'range' as const,
+      status: 'pending' as const,
+      from_at: '2026-10-23T11:00:00Z',
+      to_at: '2026-10-23T12:00:00Z',
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      error_code: null,
+      last_success_watermark: null,
+      created_at: '2026-10-23T12:00:01Z',
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-keywords' },
+            trace_id: 'csrf-keywords',
+          })
+        }
+        if (path === '/api/v1/keyword-monitor/summary') {
+          return jsonResponse(200, {
+            data: {
+              rule_count: 1,
+              enabled_count: 1,
+              hit_count: 1,
+              new_count: 1,
+              baseline_seq: 0,
+              latest_hit_seq: 7,
+              last_scan: null,
+            },
+            trace_id: 'keyword-summary',
+          })
+        }
+        if (path.startsWith('/api/v1/keyword-hits?')) {
+          return jsonResponse(200, {
+            data: [hit],
+            page: { limit: 20, next_cursor: null },
+            trace_id: 'keyword-hits',
+          })
+        }
+        if (path === '/api/v1/keyword-view-baselines') {
+          return jsonResponse(200, {
+            data: { baseline_seq: 7, version: 1 },
+            trace_id: 'keyword-baseline',
+          })
+        }
+        if (path === '/api/v1/keyword-scans' && init?.method === 'POST') {
+          return jsonResponse(202, { data: scan, trace_id: 'keyword-scan-create' })
+        }
+        if (path === `/api/v1/keyword-scans/${scan.id}`) {
+          return jsonResponse(200, {
+            data: { ...scan, status: 'succeeded', processed: 1, succeeded: 1 },
+            trace_id: 'keyword-scan-read',
+          })
+        }
+        if (path === '/api/v1/keyword-rules' && init?.method === 'POST') {
+          return jsonResponse(201, { data: rule, trace_id: 'keyword-create' })
+        }
+        if (path === `/api/v1/keyword-rules/${rule.id}` && init?.method === 'PATCH') {
+          return jsonResponse(200, {
+            data: { ...rule, phrase: '询价', version: 2, rule_version: 2 },
+            trace_id: 'keyword-update',
+          })
+        }
+        if (path === `/api/v1/keyword-rules/${rule.id}` && init?.method === 'DELETE') {
+          return jsonResponse(204, null)
+        }
+        if (path.startsWith('/api/v1/keyword-rules?')) {
+          return jsonResponse(200, {
+            data: [rule],
+            page: { limit: 20, next_cursor: null },
+            trace_id: 'keyword-rules',
+          })
+        }
+        return jsonResponse(500, { error: { code: 'unexpected', message: path } })
+      }) as unknown as typeof fetch,
+    })
+
+    const rules = await client.listKeywordRules({
+      q: '报价',
+      enabled: true,
+      limit: 20,
+    })
+    await client.createKeywordRule(
+      { phrase: '报价', mode: 'contains', enabled: true },
+      'keyword-create-123456',
+    )
+    await client.updateKeywordRule(rule.id, { phrase: '询价' }, 1)
+    await client.disableKeywordRule(rule.id, 2)
+    const summary = await client.getKeywordMonitorSummary()
+    const hits = await client.listKeywordHits({
+      only_new: true,
+      chat_id_query: '_',
+      content_query: '%',
+      limit: 20,
+    })
+    await client.captureKeywordBaseline()
+    const createdScan = await client.createKeywordScan({
+      mode: 'range',
+      from_at: scan.from_at,
+      to_at: scan.to_at,
+    })
+    const readScan = await client.getKeywordScan(scan.id)
+
+    expect(rules.data[0]?.phrase).toBe('报价')
+    expect(summary.data.new_count).toBe(1)
+    expect(hits.data[0]?.body_preview).toBe('请报价')
+    expect(createdScan.data.status).toBe('pending')
+    expect(readScan.data.status).toBe('succeeded')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/keyword-rules?q=%E6%8A%A5%E4%BB%B7&enabled=true&limit=20',
+    )
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-keywords',
+      'Idempotency-Key': 'keyword-create-123456',
+    })
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-keywords',
+      'If-Match': '"1"',
+    })
+    expect(requests[6]?.input).toBe(
+      '/api/v1/keyword-hits?only_new=true&chat_id_query=_&content_query=%25&limit=20',
+    )
+    expect(requests[7]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-keywords',
+    })
+    expect(JSON.parse(String(requests[8]?.init?.body))).toMatchObject({
+      mode: 'range',
+    })
+  })
+
   it('sends X-Request-ID header for log correlation', async () => {
     let capturedHeaders: HeadersInit | undefined
     const client = new ApiClient({

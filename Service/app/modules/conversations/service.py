@@ -839,4 +839,8 @@ def ingest_inbound_text(
     )
     session.add(message)
     session.flush()
+    # 入站正文落库后立即在同一事务生成关键词事实，failed webhook 重放不会留下半条规则命中。
+    from app.modules.keywords.service import record_message_keyword_hits
+
+    record_message_keyword_hits(session, message)
     return message_view(message)

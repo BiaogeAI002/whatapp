@@ -22,6 +22,7 @@ describe('frontend API integration registry', () => {
       'F06',
       'F07',
       'F08',
+      'F09',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -83,6 +84,9 @@ describe('frontend API integration registry', () => {
       'disableQuickReply',
     ])
     expect(customerService?.state).toBe('demo-only')
+    expect(
+      frontendIntegrationRegistry.find(item => item.feature === 'F09')?.state,
+    ).toBe('connected')
     expect(pages.find(page => page.id === 'quick-replies')?.kind).toBe(
       'quick-replies',
     )

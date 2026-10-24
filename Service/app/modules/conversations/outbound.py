@@ -344,6 +344,11 @@ def enqueue_text_message(
         bucket.reserved += 1
         bucket.version += 1
         session.add(message)
+        session.flush()
+        # 外发意图与依据校验已通过；文本入队同一事务记录关键词，worker 重试不另生成命中。
+        from app.modules.keywords.service import record_message_keyword_hits
+
+        record_message_keyword_hits(session, message)
         session.add(
             QuotaReservation(
                 tenant_id=tenant_id,

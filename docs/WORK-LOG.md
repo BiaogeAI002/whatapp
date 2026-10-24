@@ -587,3 +587,18 @@
 - 话术管理页支持 cursor 加载更多；会话页新增服务端话术搜索。真实浏览器验证首屏100条、加载更多后105条、搜索命中第101条。
 - quick reply 请求从会话核心 `Promise.all` 拆出，失败只显示局部警告，不再阻断会话、消息和回复依据。
 - 后端新增恶意/筛选变化/失效锚点 cursor 回归；前端新增分页、服务端搜索和故障隔离测试。
+
+## 2026-10-24 T06-A2F：关键词规则与本地扫描
+
+- rev14 `a2f14c0d1e23` 新增 `keyword_rules`、`keyword_rule_versions`、`keyword_hit_sequences`、`keyword_hits`、`keyword_view_baselines`、`keyword_scan_runs`，seed 四个 F09 权限和两个菜单；Alembic metadata 已注册。
+- M-only API 提供规则列表/详情/创建/编辑/软停用；POST 使用 CSRF+持久 Idempotency-Key，PATCH/DELETE 使用 CSRF+If-Match。phrase/mode 变化追加不可变版本，enabled-only 更新不新增规则版本。
+- 入站和外发 text 消息在消息事务内按当前启用规则匹配，包含 exact/contains casefold 与同规则版本+消息唯一命中；hit 不复制正文。
+- 每个成员维护独立 baseline；普通 GET、筛选、刷新与自动刷新不推进，只有“从现在起看新增”显式捕获当前 hit_seq。正文筛选额外要求 `messages.read`，`%`/`_` 按字面匹配。
+- `keyword_scan` 通过 JobRun 和独立 keyword worker 执行，范围最长24小时；请求时固定启用规则版本快照，执行前重验发起成员、租户和 `keyword_scan.run`，并按当前 enabled 跳过停用规则。逐消息提交、唯一键去重、租约 generation 防陈旧完成，失败不推进成功水位。
+- `/keyword-rules` 与 `/keyword-hits` 替换演示页，接入真实 CRUD、汇总、新增基准、标量筛选、扫描 Job 状态和 10/30/60 秒自动刷新；页面隐藏时暂停 GET。
+- API Client 新增十个方法及生成类型；F09 注册表和矩阵转 connected。F07.01 网站客服保持暂缓。
+- 浏览器验收发现扫描默认结束时间只精确到分钟，会漏掉当前分钟消息；改为秒级时间并加入回归。另一个问题为 rev14 downgrade 删除外键支撑索引失败；改为随表删除并完成独立库往返。
+- 真实浏览器通过：规则 v1、历史消息扫描命中、编辑 v2、显式 baseline、新消息新增、重复扫描不重复、停用后不再新增。临时成员和业务数据已清理。
+- 验证：Service 634 passed，line 94.33% / branch 82.61%；关键词 service line 95.71% / branch 86.79%，schema 100%/100%，API line 98.77% / branch 83.33%；Ruff、mypy 通过。
+- rev14 `upgrade → downgrade rev13 → upgrade → alembic check` 通过，六表/四权限/两菜单 seed 实查；OpenAPI lock 双跑 SHA-256 `ae05e10e…a5e7523` 一致，API Client 33/33、Admin 190/190 及 typecheck/lint/build 通过。
+- 证据见 `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`，跨功能影响见 `IMPACT-003`，独立技术复查登记为 REV-015 pending。

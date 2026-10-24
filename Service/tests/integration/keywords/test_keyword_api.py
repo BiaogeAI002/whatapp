@@ -1,0 +1,444 @@
+"""T06-A2F keyword API acceptance."""
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import inspect, select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.main import create_app
+from app.modules.conversations.models import Conversation, Message
+from app.modules.keywords.service import record_message_keyword_hits
+
+ORIGIN = {"Origin": "http://testserver"}
+
+
+def _headers(
+    csrf: str,
+    *,
+    idempotency_key: str | None = None,
+    version: int | None = None,
+) -> dict:
+    headers = {**ORIGIN, "X-CSRF-Token": csrf}
+    if idempotency_key is not None:
+        headers["Idempotency-Key"] = idempotency_key
+    if version is not None:
+        headers["If-Match"] = f'"{version}"'
+    return headers
+
+
+def _create_rule(
+    client,
+    actor: dict,
+    *,
+    phrase: str = "报价",
+    mode: str = "contains",
+    key: str = "keyword-create-key",
+):
+    return client.post(
+        "/api/v1/keyword-rules",
+        json={"phrase": phrase, "mode": mode, "enabled": True},
+        headers=_headers(actor["csrf"], idempotency_key=key),
+    )
+
+
+def _record_existing_messages(db_engine, tenant_id: str) -> dict[str, int]:
+    with Session(db_engine) as session:
+        messages = list(
+            session.execute(
+                select(Message)
+                .where(Message.tenant_id == tenant_id)
+                .order_by(Message.seq)
+            ).scalars()
+        )
+        counts = {
+            message.id: record_message_keyword_hits(session, message)
+            for message in messages
+        }
+        session.commit()
+        return counts
+
+
+def _set_message_body(
+    db_engine,
+    tenant_id: str,
+    message_id: str,
+    body: str,
+) -> None:
+    with Session(db_engine) as session:
+        message = session.get(Message, (tenant_id, message_id))
+        assert message is not None
+        message.body = body
+        session.commit()
+
+
+def _append_inbound_message(db_engine, keyword_setup, body: str) -> str:
+    with Session(db_engine) as session:
+        conversation = session.execute(
+            select(Conversation)
+            .where(
+                Conversation.tenant_id == keyword_setup["tenant"]["id"],
+                Conversation.id == keyword_setup["conversation_id"],
+            )
+            .with_for_update()
+        ).scalar_one()
+        conversation.last_message_seq += 1
+        message = Message(
+            tenant_id=keyword_setup["tenant"]["id"],
+            conversation_id=conversation.id,
+            connection_id=conversation.connection_id,
+            seq=conversation.last_message_seq,
+            direction="inbound",
+            kind="text",
+            body=body,
+            external_message_id=f"keyword-message-{uuid.uuid4().hex}",
+            occurred_at=datetime.now(UTC).replace(tzinfo=None),
+        )
+        session.add(message)
+        session.flush()
+        record_message_keyword_hits(session, message)
+        session.commit()
+        return message.id
+
+
+def test_keyword_tables_and_lookup_indexes_exist(db_engine, migrated):
+    names = set(inspect(db_engine).get_table_names())
+    assert {
+        "keyword_rules",
+        "keyword_rule_versions",
+        "keyword_hit_sequences",
+        "keyword_hits",
+        "keyword_view_baselines",
+        "keyword_scan_runs",
+    } <= names
+    uniques = {
+        row["name"]
+        for row in inspect(db_engine).get_unique_constraints("keyword_hits")
+    }
+    assert "uq_keyword_hits_tenant_seq" in uniques
+
+
+def test_keyword_rules_require_scoped_permissions(client, keyword_setup):
+    client.cookies.clear()
+    assert client.get("/api/v1/keyword-rules").status_code == 401
+
+    denied = keyword_setup["switch"](keyword_setup["actors"]["no_permission"])
+    assert client.get("/api/v1/keyword-rules").status_code == 403
+    assert _create_rule(client, denied, key="keyword-denied-create").status_code == 403
+
+    reader = keyword_setup["switch"](keyword_setup["actors"]["reader"])
+    assert client.get("/api/v1/keyword-rules").status_code == 200
+    assert _create_rule(client, reader, key="keyword-reader-create").status_code == 403
+
+
+def test_create_rule_is_idempotent_and_snapshots_version(client, keyword_setup):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    first = _create_rule(client, actor, key="keyword-same-create")
+    replay = _create_rule(client, actor, key="keyword-same-create")
+    changed = _create_rule(client, actor, phrase="不同", key="keyword-same-create")
+
+    assert first.status_code == 201
+    assert first.json()["data"]["rule_version"] == 1
+    assert replay.status_code == 200
+    assert replay.json()["data"]["id"] == first.json()["data"]["id"]
+    assert changed.status_code == 409
+
+    detail = client.get(
+        f"/api/v1/keyword-rules/{first.json()['data']['id']}",
+        headers=ORIGIN,
+    )
+    assert detail.status_code == 200
+    assert detail.headers["etag"] == '"1"'
+
+
+def test_rule_patch_uses_cas_creates_version_and_delete_disables(
+    client,
+    keyword_setup,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    created = _create_rule(client, actor, key="keyword-cas-create")
+    path = f"/api/v1/keyword-rules/{created.json()['data']['id']}"
+    missing = client.patch(
+        path,
+        json={"phrase": "询价"},
+        headers=_headers(actor["csrf"]),
+    )
+    stale = client.patch(
+        path,
+        json={"phrase": "询价"},
+        headers=_headers(actor["csrf"], version=99),
+    )
+    updated = client.patch(
+        path,
+        json={"phrase": "询价", "mode": "exact"},
+        headers=_headers(actor["csrf"], version=1),
+    )
+    disabled = client.delete(
+        path,
+        headers=_headers(actor["csrf"], version=2),
+    )
+    detail = client.get(path, headers=ORIGIN)
+
+    assert missing.status_code == 428
+    assert stale.status_code == 409
+    assert updated.status_code == 200
+    assert updated.json()["data"]["rule_version"] == 2
+    assert updated.headers["etag"] == '"2"'
+    assert disabled.status_code == 204
+    assert detail.json()["data"]["enabled"] is False
+    assert detail.json()["data"]["version"] == 3
+
+
+def test_rule_patch_rejects_empty_or_null_changes(client, keyword_setup):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    created = _create_rule(client, actor, key="keyword-empty-patch-create")
+    path = f"/api/v1/keyword-rules/{created.json()['data']['id']}"
+    empty = client.patch(
+        path,
+        json={},
+        headers=_headers(actor["csrf"], version=1),
+    )
+    null_phrase = client.patch(
+        path,
+        json={"phrase": None},
+        headers=_headers(actor["csrf"], version=1),
+    )
+    assert empty.status_code == 422
+    assert null_phrase.status_code == 422
+
+
+def test_other_tenant_rule_is_hidden(client, keyword_setup):
+    other = keyword_setup["switch"](keyword_setup["actors"]["other_tenant"])
+    created = _create_rule(
+        client,
+        other,
+        phrase="其他租户",
+        key="keyword-other-create",
+    )
+    keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    detail = client.get(
+        f"/api/v1/keyword-rules/{created.json()['data']['id']}",
+        headers=ORIGIN,
+    )
+    assert detail.status_code == 404
+
+
+def test_keyword_rule_openapi_is_m_only_and_requires_preconditions():
+    schema = create_app(Settings(app_env="test")).openapi()
+    collection = schema["paths"]["/api/v1/keyword-rules"]
+    detail = schema["paths"]["/api/v1/keyword-rules/{id}"]
+    for operation in (
+        collection["get"],
+        collection["post"],
+        detail["get"],
+        detail["patch"],
+        detail["delete"],
+    ):
+        assert operation["security"] == [{"M": []}]
+    assert "Idempotency-Key" in {
+        item["name"] for item in collection["post"]["parameters"]
+    }
+    assert "If-Match" in {
+        item["name"] for item in detail["patch"]["parameters"]
+    }
+    for path in (
+        "/api/v1/keyword-monitor/summary",
+        "/api/v1/keyword-hits",
+        "/api/v1/keyword-view-baselines",
+        "/api/v1/keyword-scans",
+        "/api/v1/keyword-scans/{id}",
+    ):
+        for operation in schema["paths"][path].values():
+            assert operation["security"] == [{"M": []}]
+
+
+def test_exact_contains_and_message_redelivery_are_idempotent(
+    client,
+    db_engine,
+    keyword_setup,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    exact = _create_rule(
+        client,
+        actor,
+        phrase="请报价",
+        mode="exact",
+        key="keyword-exact-create",
+    )
+    contains = _create_rule(
+        client,
+        actor,
+        phrase="报价",
+        mode="contains",
+        key="keyword-contains-create",
+    )
+    assert exact.status_code == 201
+    assert contains.status_code == 201
+
+    first_pass = _record_existing_messages(
+        db_engine,
+        keyword_setup["tenant"]["id"],
+    )
+    replay = _record_existing_messages(
+        db_engine,
+        keyword_setup["tenant"]["id"],
+    )
+
+    assert list(first_pass.values()) == [2, 1]
+    assert list(replay.values()) == [0, 0]
+    hits = client.get(
+        "/api/v1/keyword-hits",
+        params={"limit": 100},
+        headers=ORIGIN,
+    )
+    assert hits.status_code == 200
+    assert len(hits.json()["data"]) == 3
+    assert {row["rule_version"] for row in hits.json()["data"]} == {1}
+
+
+def test_disabled_rule_stops_new_matching(client, db_engine, keyword_setup):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    created = _create_rule(
+        client,
+        actor,
+        phrase="请报价",
+        mode="exact",
+        key="keyword-disabled-create",
+    )
+    rule = created.json()["data"]
+    disabled = client.delete(
+        f"/api/v1/keyword-rules/{rule['id']}",
+        headers=_headers(actor["csrf"], version=rule["version"]),
+    )
+    assert disabled.status_code == 204
+
+    _append_inbound_message(db_engine, keyword_setup, "请报价")
+
+    hits = client.get(
+        "/api/v1/keyword-hits",
+        params={"limit": 100},
+        headers=ORIGIN,
+    )
+    assert hits.status_code == 200
+    assert hits.json()["data"] == []
+
+
+def test_member_baselines_are_independent_and_only_post_advances(
+    client,
+    db_engine,
+    keyword_setup,
+):
+    writer = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    created = _create_rule(
+        client,
+        writer,
+        phrase="报价",
+        mode="contains",
+        key="keyword-baseline-create",
+    )
+    assert created.status_code == 201
+    _record_existing_messages(db_engine, keyword_setup["tenant"]["id"])
+
+    writer_before = client.get("/api/v1/keyword-monitor/summary", headers=ORIGIN)
+    writer_refresh = client.get("/api/v1/keyword-monitor/summary", headers=ORIGIN)
+    assert writer_before.json()["data"]["new_count"] == 2
+    assert writer_refresh.json()["data"]["baseline_seq"] == 0
+
+    captured = client.post(
+        "/api/v1/keyword-view-baselines",
+        json={},
+        headers=_headers(writer["csrf"]),
+    )
+    assert captured.status_code == 200
+    assert captured.json()["data"] == {"baseline_seq": 2, "version": 1}
+    writer_after = client.get("/api/v1/keyword-monitor/summary", headers=ORIGIN)
+    assert writer_after.json()["data"]["new_count"] == 0
+
+    keyword_setup["switch"](keyword_setup["actors"]["reader"])
+    reader_refresh = client.get("/api/v1/keyword-monitor/summary", headers=ORIGIN)
+    reader_hits = client.get(
+        "/api/v1/keyword-hits",
+        params={"only_new": True, "limit": 100},
+        headers=ORIGIN,
+    )
+    assert reader_refresh.json()["data"]["baseline_seq"] == 0
+    assert reader_refresh.json()["data"]["new_count"] == 2
+    assert len(reader_hits.json()["data"]) == 2
+
+    keyword_setup["switch"](writer)
+    writer_hits = client.get(
+        "/api/v1/keyword-hits",
+        params={"only_new": True, "limit": 100},
+        headers=ORIGIN,
+    )
+    assert writer_hits.json()["data"] == []
+
+
+def test_literal_filters_and_message_read_permission(
+    client,
+    db_engine,
+    keyword_setup,
+):
+    first, second = keyword_setup["messages"]
+    _set_message_body(
+        db_engine,
+        keyword_setup["tenant"]["id"],
+        first["id"],
+        "100%_报价",
+    )
+    _set_message_body(
+        db_engine,
+        keyword_setup["tenant"]["id"],
+        second["id"],
+        "plain",
+    )
+    with Session(db_engine) as session:
+        conversation = session.get(
+            Conversation,
+            (keyword_setup["tenant"]["id"], keyword_setup["conversation_id"]),
+        )
+        assert conversation is not None
+        conversation.external_chat_id = "chat_%_literal@s.whatsapp.net"
+        session.commit()
+
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    created = _create_rule(
+        client,
+        actor,
+        phrase="报价",
+        mode="contains",
+        key="keyword-literal-create",
+    )
+    assert created.status_code == 201
+    _record_existing_messages(db_engine, keyword_setup["tenant"]["id"])
+
+    content = client.get(
+        "/api/v1/keyword-hits",
+        params={"content_query": "%", "limit": 100},
+        headers=ORIGIN,
+    )
+    chat = client.get(
+        "/api/v1/keyword-hits",
+        params={"chat_id_query": "_", "limit": 100},
+        headers=ORIGIN,
+    )
+    assert content.status_code == 200
+    assert [row["message_id"] for row in content.json()["data"]] == [first["id"]]
+    assert content.json()["data"][0]["body_preview"] == "100%_报价"
+    assert [row["message_id"] for row in chat.json()["data"]] == [first["id"]]
+
+    keyword_setup["switch"](keyword_setup["actors"]["hits_only"])
+    denied = client.get(
+        "/api/v1/keyword-hits",
+        params={"content_query": "报价"},
+        headers=ORIGIN,
+    )
+    allowed = client.get(
+        "/api/v1/keyword-hits",
+        params={"limit": 100},
+        headers=ORIGIN,
+    )
+    assert denied.status_code == 403
+    assert allowed.status_code == 200
+    assert allowed.json()["data"][0]["body_preview"] is None

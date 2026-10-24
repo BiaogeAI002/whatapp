@@ -91,7 +91,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   { feature: 'F08', apiGroup: 'API08', state: 'connected', pageIds: ['api-keys'], apiMethods: ['listApiKeys', 'createApiKey', 'rotateApiKey', 'revokeApiKey'], reason: 'F08.01A key 生命周期及 K 连接/消息只读 scope 已通过真实浏览器验收。' },
   { feature: 'F08', apiGroup: 'API08', state: 'connected', pageIds: ['api-requests'], apiMethods: ['listApiRequests', 'getApiUsage'], reason: 'F08.02A 调用记录与请求观测已通过真实 K 流量和浏览器验收。' },
   { feature: 'F08', apiGroup: 'API08', state: 'demo-only', pageIds: ['developer'], apiMethods: [], reason: '开发者文档与沙箱尚未完成。' },
-  { feature: 'F09', apiGroup: 'API09', state: 'demo-only', pageIds: ['keyword-rules', 'keyword-hits'], apiMethods: [], reason: '关键词规则和命中 API 未完成。' },
+  { feature: 'F09', apiGroup: 'API09', state: 'connected', pageIds: ['keyword-rules', 'keyword-hits'], apiMethods: ['listKeywordRules', 'getKeywordRule', 'createKeywordRule', 'updateKeywordRule', 'disableKeywordRule', 'getKeywordMonitorSummary', 'listKeywordHits', 'captureKeywordBaseline', 'createKeywordScan', 'getKeywordScan'], reason: 'T06-A2F 关键词规则、成员新增基准和有限范围扫描已接入。' },
   { feature: 'F10', apiGroup: 'API10', state: 'demo-only', pageIds: ['contacts', 'contact-imports', 'consents'], demoStore: 'contactImportDemo.ts', apiMethods: [], reason: '联系人、导入和同意 API 未完成。' },
   { feature: 'F11', apiGroup: 'API11', state: 'demo-only', pageIds: ['campaigns', 'message-templates'], apiMethods: [], reason: '活动和消息模板 API 未完成。' },
   { feature: 'F12', apiGroup: 'API12', state: 'demo-only', pageIds: ['template-market', 'template-review'], demoStore: 'pagePublishingDemo.ts', apiMethods: [], reason: '模板市场和审核 API 未完成。' },
