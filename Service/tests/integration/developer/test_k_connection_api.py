@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.main import create_app
+from app.modules.connections import service as connection_service
 from app.modules.developer.models import ApiKey, ApiRequest
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -213,6 +214,41 @@ def test_ambiguous_m_or_k_request_and_request_record(
     assert request_row.method == "GET"
     assert request_row.status_code == 200
     assert request_row.trace_id == trace_id
+    assert k_setup["secret"] not in str(request_row.__dict__)
+
+
+def test_valid_k_request_records_unhandled_500(
+    client,
+    k_setup,
+    db_engine,
+    monkeypatch,
+):
+    client.cookies.clear()
+    request_id = "44444444-4444-4444-8444-444444444444"
+
+    def _fail(*args, **kwargs):
+        raise RuntimeError("forced K read failure")
+
+    monkeypatch.setattr(connection_service, "list_connections", _fail)
+    with pytest.raises(RuntimeError, match="forced K read failure"):
+        client.get(
+            "/api/v1/connections",
+            headers={
+                **k_headers(k_setup["secret"]),
+                "X-Request-ID": request_id,
+            },
+        )
+
+    with Session(db_engine) as session:
+        request_row = session.execute(
+            select(ApiRequest).where(
+                ApiRequest.tenant_id == k_setup["tenant"]["id"]
+            )
+        ).scalar_one()
+    assert request_row.route == "/api/v1/connections"
+    assert request_row.method == "GET"
+    assert request_row.status_code == 500
+    assert request_row.trace_id == request_id
     assert k_setup["secret"] not in str(request_row.__dict__)
 
 

@@ -400,4 +400,6 @@ flowchart LR
 - K 仅接受无 M/P/S Cookie 的 `X-API-Key`，只开放 `connections.read`；列表和详情在 SQL 分页前应用 `resource_scope.connection_ids`，管理/写信道及其他资源路由统一在鉴权前拒绝。
 - `/api-keys` 页面接入 API key 生命周期，一次性 secret 只存在组件内存；F08.01A 转 connected。真实浏览器与 curl 已验证创建、歧义身份 401、范围读取 200、轮换旧 key 401/新 key 200、撤销 401。
 - `api_requests` 只记录 key、租户、路由模板、方法、状态、耗时和 trace_id。用量聚合、额度管理、沙箱和 K 会话读取/发送继续延期。
-- 验证：Service 576 passed，line 94.14% / branch 82.74%；rev11 迁移往返、`alembic check`、Ruff、mypy 通过；API Client 29/29，Admin 166/166 且 typecheck/lint/build 通过。证据见 `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`。
+- 复查加固以失败测试复现并发同键创建死锁、轮换版本冲突和 K 500 漏审计；修复后同键并发只收敛到一个 key/一次轮换，未处理 500 也写入 `api_requests`。
+- 端点级无权限、缺 CSRF、操作者 scope 上限和轮换 `no-store` 负例补齐；真实浏览器与 curl 回归继续通过。
+- 验证：Service 582 passed，line 94.20% / branch 82.72%；rev11 迁移往返、`alembic check`、Ruff、mypy 通过；API Client 29/29，Admin 166/166 且 typecheck/lint/build 通过。证据见 `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`。

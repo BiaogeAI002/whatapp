@@ -1,6 +1,8 @@
 """T05-A M 面 API key 生命周期。"""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Barrier
 
 import pytest
 from sqlalchemy import select
@@ -65,6 +67,53 @@ def test_api_key_routes_require_m_session(client):
     assert response.json()["error"]["code"] == "AUTH_REQUIRED"
 
 
+def test_api_key_routes_require_explicit_permission(
+    client,
+    developer_operator,
+):
+    developer_operator(codes=("connections.read", "members.update"))
+
+    listed = client.get("/api/v1/api-keys")
+    assert listed.status_code == 403
+    assert listed.json()["error"]["code"] == "FORBIDDEN"
+
+
+def test_api_key_mutations_require_csrf(
+    client,
+    key_setup,
+):
+    body = _create_body(key_setup["connections"][:1])
+    response = client.post(
+        "/api/v1/api-keys",
+        json=body,
+        headers={
+            "Origin": "http://testserver",
+            "Idempotency-Key": "api-key-missing-csrf",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+def test_create_rechecks_supported_scope_against_actor_permission(
+    client,
+    developer_operator,
+    make_developer_connections,
+):
+    actor = developer_operator(
+        codes=("api_keys.create", "members.update"),
+    )
+    connections = make_developer_connections(actor["tenant"]["id"], count=1)
+
+    response = client.post(
+        "/api/v1/api-keys",
+        json=_create_body(connections),
+        headers=headers(actor["csrf"], "api-key-actor-scope"),
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
 def test_create_replay_and_list_never_reveal_secret(
     client,
     key_setup,
@@ -118,6 +167,35 @@ def test_create_replay_and_list_never_reveal_secret(
     assert row.secret_hash != issued["secret"]
     assert issued["secret"] not in row.secret_hash
     assert idempotency_count == 1
+
+
+def test_concurrent_create_with_same_idempotency_key_returns_one_key(
+    client,
+    key_setup,
+    db_engine,
+):
+    body = _create_body(key_setup["connections"][:1])
+    request_headers = headers(key_setup["csrf"], "api-key-create-concurrent")
+    barrier = Barrier(2)
+
+    def _create() -> tuple[int, dict]:
+        barrier.wait()
+        response = client.post(
+            "/api/v1/api-keys",
+            json=body,
+            headers=request_headers,
+        )
+        assert response.status_code == 201, response.text
+        return response.status_code, response.json()["data"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        issued = list(pool.map(lambda _: _create(), range(2)))
+
+    assert issued[0][1]["key"]["id"] == issued[1][1]["key"]["id"]
+    assert sorted(item[1]["secret_available"] for item in issued) == [False, True]
+    with Session(db_engine) as session:
+        assert session.execute(select(ApiKey)).scalars().one().id == issued[0][1]["key"]["id"]
+        assert len(list(session.execute(select(IdempotencyRecord)).scalars())) == 1
 
 
 def test_create_rejects_cross_tenant_connection_and_scope_escalation(
@@ -194,6 +272,7 @@ def test_rotate_requires_cas_and_revoke_is_terminal(
     )
     assert replay.status_code == 200
     assert replay.json()["data"]["secret"] is None
+    assert replay.headers["cache-control"] == "no-store"
 
     revoked = client.delete(
         f"/api/v1/api-keys/{key_id}",
@@ -212,6 +291,53 @@ def test_rotate_requires_cas_and_revoke_is_terminal(
     with Session(db_engine) as session:
         row = session.get(ApiKey, (key_setup["tenant"]["id"], key_id))
     assert row is not None and row.status == "revoked"
+
+
+def test_concurrent_rotate_with_same_idempotency_key_returns_one_rotation(
+    client,
+    key_setup,
+    db_engine,
+):
+    issued = client.post(
+        "/api/v1/api-keys",
+        json=_create_body(key_setup["connections"][:1]),
+        headers=headers(key_setup["csrf"], "api-key-rotate-concurrent-create"),
+    ).json()["data"]
+    key_id = issued["key"]["id"]
+    request_headers = headers(
+        key_setup["csrf"],
+        "api-key-rotate-concurrent",
+        **{"If-Match": '"1"'},
+    )
+    barrier = Barrier(2)
+
+    def _rotate() -> tuple[int, dict]:
+        barrier.wait()
+        response = client.post(
+            f"/api/v1/api-keys/{key_id}/rotate",
+            headers=request_headers,
+        )
+        assert response.status_code == 200, response.text
+        return response.status_code, response.json()["data"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        rotated = list(pool.map(lambda _: _rotate(), range(2)))
+
+    assert rotated[0][1]["key"]["id"] == key_id
+    assert rotated[1][1]["key"]["id"] == key_id
+    assert rotated[0][1]["key"]["version"] == rotated[1][1]["key"]["version"] == 2
+    assert sorted(item[1]["secret_available"] for item in rotated) == [False, True]
+    with Session(db_engine) as session:
+        row = session.get(ApiKey, (key_setup["tenant"]["id"], key_id))
+        assert row is not None and row.version == 2
+        records = list(
+            session.execute(
+                select(IdempotencyRecord).where(
+                    IdempotencyRecord.operation == "api_key.rotate"
+                )
+            ).scalars()
+        )
+    assert len(records) == 1
 
 
 def test_expired_key_status_is_materialized_on_read(

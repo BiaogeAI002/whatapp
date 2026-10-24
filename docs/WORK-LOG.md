@@ -542,4 +542,6 @@
 - `/api-keys` 页面接入真实 API，一次性 secret 只保留在组件内存，关闭弹窗即清除；F08.01A 注册表转 connected，调用记录聚合、开发者文档、沙箱、用量/额度和 K 会话能力保持未完成。
 - 真实浏览器加 curl 验收通过：MFA 登录、创建 secret、K 范围读取 200、M+K 歧义 401、K 管理/写路由 401、轮换后旧 key 401/新 key 200、撤销后 401；最新 K 读取 trace `aef88dfb…`，证据见 `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`。
 - 验收脚本首次误把 M Cookie 带入 K 请求，且轮换/撤销断言早于页面状态完成；修正为 curl 无 Cookie，并等待可见且变化后的 secret 与目标行终态后通过。产品接口无需放宽鉴权。
-- 验证：rev11 upgrade→downgrade→upgrade→`alembic check` 通过；Service 干净隔离库 **576 passed**，line **94.14%** / branch **82.74%**，Ruff 和 78 文件 mypy 通过；OpenAPI 锁双跑 SHA-256 一致；API Client 29/29，Admin 166/166 且 typecheck/lint/build 通过。
+- 复查加固先新增并运行 RED：同 key 并发创建触发 MySQL 死锁，同 key 并发轮换触发版本冲突，有效 K 请求 500 未写审计。实现改为新幂等键无锁预检、唯一键竞争后当前读收敛、轮换持 key 行锁后重读幂等记录；K 中间件在异常路径以 500 落审计后继续抛出原异常。
+- 补齐 T05 端点无权限 403、缺 CSRF 403、操作者缺少 supported scope 403 和轮换 `no-store` 回归；真实浏览器与 curl 再次通过，最新 K 读取 trace `1d1854e5…`。
+- 验证：rev11 upgrade→downgrade→upgrade→`alembic check` 通过；Service 干净隔离库 **582 passed**，line **94.20%** / branch **82.72%**，Ruff 和 78 文件 mypy 通过；OpenAPI 锁双跑 SHA-256 一致；API Client 29/29，Admin 166/166 且 typecheck/lint/build 通过。

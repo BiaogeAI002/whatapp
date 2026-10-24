@@ -227,9 +227,9 @@ GET `/api-requests`（from/to/key_id/actor_id/route/status_code）、`/api-usage
 
 T05-A 冻结子集：只开放 API key 生命周期和 K `connections.read` 只读。创建要求 `Idempotency-Key`，轮换同时要求 `If-Match` 与 `Idempotency-Key`；`DELETE /api-keys/{id}` 撤销 active key，重复删除保持 204。scopes 首批只允许 `connections.read`，且必须是创建人当前有效权限子集；resource_scope.connection_ids 必须非空、去重且全部属于当前 tenant。key 格式为 `wak_<prefix>_<random-secret>`；只存 prefix 和 SHA-256 hash。
 
-同一 Idempotency-Key+请求 hash 重放创建/轮换时返回已有 key 元数据、`secret:null`、`secret_available:false`，不再返回 secret；hash 不同 409。轮换立即替换 prefix/hash 并使旧 key 失效。管理权限 `api_keys.read/create/rotate/revoke` 属管理员语义，登录要求 MFA。`ApiKeyView` 永不返回 resource_scope、secret 或 hash。
+同一 Idempotency-Key+请求 hash 重放创建/轮换时返回已有 key 元数据、`secret:null`、`secret_available:false`，不再返回 secret；hash 不同 409。并发提交同一 key+hash 时只允许创建一个 key 或执行一次轮换，其中一个响应可携带 secret，其余响应只返回同一资源元数据。轮换立即替换 prefix/hash 并使旧 key 失效。管理权限 `api_keys.read/create/rotate/revoke` 属管理员语义，登录要求 MFA。`ApiKeyView` 永不返回 resource_scope、secret 或 hash。
 
-K 认证对格式错误、未知、revoked、expired、tenant 非 active 统一 401；有效 key 缺 scope 为 403；resource_scope 外连接详情 404。每个有效 K 请求写一条 `api_requests`：api_key_id/actor_id、路由模板、method、status_code、duration_ms、trace_id；不含 header、secret、query 或正文。`GET /api-requests` 聚合页面、usage、sandbox、配管理和 K 消息发送不在 T05-A。
+K 认证对格式错误、未知、revoked、expired、tenant 非 active 统一 401；有效 key 缺 scope 为 403；resource_scope 外连接详情 404。每个有效 K 请求写一条 `api_requests`：api_key_id/actor_id、路由模板、method、status_code、duration_ms、trace_id；未处理异常按 500 记录，且不含 header、secret、query 或正文。`GET /api-requests` 聚合页面、usage、sandbox、配管理和 K 消息发送不在 T05-A。
 
 ### API09 关键字（F09）
 

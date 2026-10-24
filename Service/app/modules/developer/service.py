@@ -82,20 +82,28 @@ def _idempotency(
     operation: str,
     key: str,
     request_hash: str,
+    current: bool = False,
 ) -> IdempotencyRecord | None:
-    row = session.execute(
-        select(IdempotencyRecord)
-        .where(
-            IdempotencyRecord.tenant_id == tenant_id,
-            IdempotencyRecord.actor_type == "member",
-            IdempotencyRecord.actor_id == member_id,
-            IdempotencyRecord.operation == operation,
-            IdempotencyRecord.key == key,
-        )
-        .with_for_update()
-    ).scalar_one_or_none()
+    lookup = select(IdempotencyRecord).where(
+        IdempotencyRecord.tenant_id == tenant_id,
+        IdempotencyRecord.actor_type == "member",
+        IdempotencyRecord.actor_id == member_id,
+        IdempotencyRecord.operation == operation,
+        IdempotencyRecord.key == key,
+    )
+    # 并发首次请求不能对尚不存在的唯一键加间隙锁。先无锁确认是否已有记录，
+    # 只有已存在的记录才升级为行锁；真正的新请求由唯一键竞争后的重读收敛。
+    row = (
+        session.execute(lookup.with_for_update()).scalar_one_or_none()
+        if current
+        else session.execute(lookup).scalar_one_or_none()
+    )
     if row is None:
         return None
+    if not current:
+        row = session.execute(lookup.with_for_update()).scalar_one_or_none()
+        if row is None:
+            return None
     if row.expires_at <= _now():
         session.delete(row)
         session.flush()
@@ -257,6 +265,19 @@ def create_api_key(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
+            existing = _idempotency(
+                session,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation="api_key.create",
+                key=idempotency_key,
+                request_hash=digest,
+                current=True,
+            )
+            if existing is not None:
+                row = session.get(ApiKey, (tenant_id, existing.resource_id))
+                if row is not None:
+                    return _issued(row, None)
             raise ServiceError(STATE_CONFLICT, "API key 状态冲突", status_code=409) from exc
         return _issued(row, secret)
 
@@ -297,6 +318,17 @@ def rotate_api_key(
         ).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _KEY_NOT_FOUND, status_code=404)
+        existing = _idempotency(
+            session,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation="api_key.rotate",
+            key=idempotency_key,
+            request_hash=digest,
+            current=True,
+        )
+        if existing is not None:
+            return _issued(row, None)
         if row.version != expected_version:
             raise ServiceError(VERSION_CONFLICT, "版本冲突", status_code=409)
         if row.status != "active":

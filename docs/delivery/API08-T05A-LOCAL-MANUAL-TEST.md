@@ -29,6 +29,9 @@
 | MAN08 | 页面撤销轮换后的密钥 | 通过；撤销完成后新 secret 返回 401 |
 | MAN09 | 核对请求审计 | 通过；`api_requests` 记录 `/api/v1/connections`、GET、200、耗时和 trace_id，不记录 header、secret、query 或正文 |
 | MAN10 | 核对最终页面 | 通过；列表只显示名称、prefix、scope、状态和版本，secret/hash 不在列表响应或页面中 |
+| MAN11 | 两个并发请求使用同一创建幂等键 | 通过；真实 MySQL 竞争后只产生一个 API key 和一条幂等记录，只有一个响应返回 secret |
+| MAN12 | 两个并发请求使用同一轮换幂等键 | 通过；只执行一次轮换，版本只从 1 升到 2，只有一个响应返回新 secret |
+| MAN13 | 有效 K 请求触发未处理异常 | 通过故障注入；`api_requests` 记录 GET `/api/v1/connections` 和状态 500，原异常继续交给统一错误处理 |
 
 最终浏览器结果：
 
@@ -52,7 +55,7 @@
 
 - 页面截图：`/tmp/t05a-api-keys.png`
 - 浏览器结果：`/tmp/t05a-browser.json`
-- 最新 K 连接读取 trace：`aef88dfb-bd8b-4576-bcfa-9b243e756e44`
+- 最新 K 连接读取 trace：`1d1854e5-dc9c-4dd6-8f2c-5714d1e88074`
 - 验收脚本：`scripts/t05a_browser_acceptance.py`
 
 初次脚本运行暴露了两个验收竞态：K 请求携带 M Cookie，以及轮换/撤销后未等待页面状态完成。修复为 curl 无 Cookie 请求，并等待可见且变化后的 secret 及目标行状态后，最终运行通过。产品接口在后端轮换和撤销后已立即拒绝旧密钥。
@@ -60,11 +63,13 @@
 ## 自动门禁
 
 - rev11：upgrade → downgrade → upgrade → `alembic check` 通过。
-- API key 生命周期 6/6；K 连接读取 5/5；rev11 迁移 2/2；developer 与既有连接域 27/27。
-- Service 干净隔离库：576 passed；line 94.14%，branch 82.74%，均高于 80% 门禁。
+- API key 生命周期 11/11；K 连接读取 6/6；rev11 迁移 2/2；developer 域 19/19。
+- Service 干净隔离库：582 passed；line 94.20%，branch 82.72%，均高于 80% 门禁。
 - Ruff：通过；mypy：78 个源码文件通过。
 - OpenAPI 锁连续导出两次 SHA-256 一致；API Client 29/29，typecheck、lint 通过。
 - Admin 166/166，typecheck、lint、production build 通过。保留既有 UnoCSS inspector 随机端口和主包超过 500 kB 两条非失败 warning。
+
+复查加固先以 3 个失败测试复现并发创建死锁、并发轮换版本冲突和 K 500 漏审计，再完成原子竞争收敛与异常路径落库。端点权限、CSRF、操作者 scope 上限和轮换 `no-store` 也已加入真实 MySQL 测试。
 
 ## 决定
 

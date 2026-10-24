@@ -45,27 +45,18 @@ def _auth_error(request: Request) -> JSONResponse:
 class KRequestMiddleware(BaseHTTPMiddleware):
     """Validate K route isolation before body parsing, then persist valid calls."""
 
-    async def dispatch(
+    def _record(
         self,
         request: Request,
-        call_next: RequestResponseEndpoint,
-    ) -> Response:
-        raw_key = request.headers.get("x-api-key")
-        if raw_key is None:
-            return await call_next(request)
-        if (
-            not _allowed_k_route(request.method, request.url.path)
-            or request.cookies.get("wa_session")
-        ):
-            return _auth_error(request)
-
-        started = time.perf_counter()
-        response = await call_next(request)
+        *,
+        status_code: int,
+        started: float,
+    ) -> None:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         tenant_id = getattr(request.state, "api_key_tenant_id", None)
         api_key_id = getattr(request.state, "api_key_id", None)
         if tenant_id is None or api_key_id is None:
-            return response
+            return
         route = request.scope.get("route")
         candidate = str(getattr(route, "path", request.url.path))
         route_path = (
@@ -82,7 +73,7 @@ class KRequestMiddleware(BaseHTTPMiddleware):
                         actor_id=api_key_id,
                         route=route_path,
                         method=request.method,
-                        status_code=response.status_code,
+                        status_code=status_code,
                         duration_ms=elapsed_ms,
                         trace_id=get_request_id(),
                     )
@@ -91,4 +82,26 @@ class KRequestMiddleware(BaseHTTPMiddleware):
         except Exception:
             # 请求日志不能替换已完成的业务响应，也不记录原始 header 或错误正文。
             logger.exception("K request audit write failed")
+
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
+        raw_key = request.headers.get("x-api-key")
+        if raw_key is None:
+            return await call_next(request)
+        if (
+            not _allowed_k_route(request.method, request.url.path)
+            or request.cookies.get("wa_session")
+        ):
+            return _auth_error(request)
+
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            self._record(request, status_code=500, started=started)
+            raise
+        self._record(request, status_code=response.status_code, started=started)
         return response

@@ -401,6 +401,20 @@ Service full suite, coverage gate, migration roundtrip, Ruff, mypy, OpenAPI lock
 
 `api-requests`, `developer` and `sandbox_send` remain demo/planned. K conversation read/send remains the next T04/T05 follow-up.
 
+### Task 6: Re-review hardening
+
+- [x] **Step 1: Add concurrent identity replay tests**
+
+Two requests using the same create or rotate `Idempotency-Key` and request hash must converge on one resource; exactly one response may expose a secret.
+
+- [x] **Step 2: Record unhandled K failures**
+
+A valid K request ending in an unhandled exception writes status 500 to `api_requests`, then preserves the original exception response.
+
+- [x] **Step 3: Cover endpoint-level security negatives**
+
+Exercise missing permission, missing CSRF, actor scope ceiling and rotate `Cache-Control:no-store` at the T05 routes.
+
 ## Explicitly Out of Scope
 
 - API usage aggregation pages and exports.

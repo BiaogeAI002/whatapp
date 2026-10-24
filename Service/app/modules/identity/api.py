@@ -101,8 +101,8 @@ def _if_match_version(request: Request) -> int:
 
 
 def _require_idempotency_key(request: Request) -> str:
-    # 业务创建必须携带幂等键（§1：16-128 ASCII）。同键同内容重放返回原资源的
-    # 完整语义依赖幂等基建（T05 幂等表与重验流程），本轮只校验存在与格式，不自造存储
+    # 业务创建必须携带幂等键（§1：16-128 ASCII）。此守卫只校验格式；
+    # 同键同内容收敛和并发竞争由各业务服务在持久幂等记录中完成。
     key = request.headers.get(IDEMPOTENCY_KEY_HEADER)
     if key is None:
         raise service.ServiceError(
