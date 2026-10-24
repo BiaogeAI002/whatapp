@@ -12,9 +12,9 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前功能分支 | `feat/api04-dashboard-catalog` |
-| 当前提交 | `529051c` |
+| T05-C 产品实现基线 | `c28934b`；其后文档补充不改写实现基线 |
 | `main` | `dff82b4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A |
+| 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K |
 | 整体状态 | T03 done；T04/T05 in progress；T06+ planned |
 | `main` 合并 | 禁止，等待 `REV-001` 和用户合并决定 |
 
@@ -22,7 +22,7 @@
 
 | ID | 触发事件 | GPT/技术复查 | 用户/产品批准 | 外部证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- |
-| REV-001 | 当前功能分支合入 `main` 前 | 复审 `main..529051c` 的代码、迁移、权限、测试、契约和验收 | 合并决定 | 无 | **required** |
+| REV-001 | 当前功能分支合入 `main` 前 | 复审 `main..当前功能分支 HEAD` 的代码、迁移、权限、测试、契约和验收；T05-C 产品实现基线为 `c28934b` | 合并决定 | 无 | **required** |
 | REV-002 | API 调用观测进入生产前 | 审查 `/api-requests`、`/api-usage` 的租户可见范围、actor/key UUID、trace、权限分离和隐私字段 | 确认管理员可见全租户调用记录，还是需要 owner/组织范围 | 无 | **required** |
 | REV-003 | 每次运行时 OpenAPI 变化 | 核对 Markdown 手写契约、`OPENAPI-31.json`、`openapi.lock.json` 与生成 TypeScript 类型一致 | 契约范围变化需批准 | 无 | **required per change** |
 | REV-004 | T05-C K 消息正文开放 | 审查 `messages.read` scope、4 个只读路由、连接范围 SQL 过滤、正文 PII、M/K 互斥和禁止写面 | 用户已批准消息正文只读与最小字段范围 | 无 | user-approved；implementation accepted；GPT review pending |
@@ -47,11 +47,14 @@
 
 - `docs/api/API-CONTRACT.md`
 - `docs/architecture/DATA-MODEL.md`
+- `docs/delivery/IMPACT-REGISTER.md`
 - `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`
 - `docs/delivery/API08-T05B-LOCAL-MANUAL-TEST.md`
+- `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`
 - `docs/superpowers/plans/2026-10-23-t05a-api-keys-k-connection-read.md`
 - `docs/superpowers/plans/2026-10-23-t05b-api-request-observability.md`
-- `main..529051c` 全部代码、迁移和测试
+- `docs/superpowers/plans/2026-10-23-t05c-k-conversation-read.md`
+- `main..当前功能分支 HEAD` 全部代码、迁移、测试和文档；T05-C 产品实现基线为 `c28934b`
 
 重点结论必须回答：
 
@@ -85,17 +88,18 @@ API Client typecheck/test
 
 只有完成 REV-003，F08.03 才可开始 SDK/Demo 下载。
 
-### REV-004 T05-C K 消息读取
+### REV-004 T05-C K 消息读取最终复查
 
-在创建任何实现计划前必须明确：
+用户已批准 K 消息正文只读和最小字段范围，实现已在 `c28934b` 完成并通过本地验收。GPT/独立技术复查需要确认：
 
 - `messages.read` 是否只允许文本消息，还是同时允许媒体元数据。
 - 是否返回消息正文、`phone_masked`、`external_chat_id` 和联系人展示名。
 - K 是否只能读取 `resource_scope.connection_ids` 内会话。
 - `reply-bases`、mark-read、archive/star、assign、ensure 和 send 是否继续禁止。
-- key scope 组合、轮换后新 scope 是否立即生效。
+- key scope 组合、新建 key 后 scope 是否即时生效，以及轮换是否保持原 scope。
+- 外部 JID、手机号片段和联系人显示名搜索是否仍构成枚举 oracle。
 
-该审核通过并且用户明确批准后，才能进入 T05-C TDD 计划。
+该复查不自动批准 `main` 合并；合并仍由 REV-001 和用户决定。
 
 ## 关闭规则
 

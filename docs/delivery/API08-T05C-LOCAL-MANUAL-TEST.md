@@ -70,6 +70,7 @@
 - 浏览器结果：`/tmp/t05c-browser.json`
 - 验收脚本：`scripts/t05c_browser_acceptance.py`
 - 本次搜索边界复验复用已通过 MFA 的 Chrome 会话：`Service/.venv/bin/python scripts/t05c_browser_acceptance.py --reuse-session`
+- 跨功能影响记录：[IMPACT-001](IMPACT-REGISTER.md#impact-001)
 
 ## 自动门禁
 

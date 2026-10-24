@@ -569,4 +569,4 @@
 - K 会话视图新增无成员字段的投影，不返回 unread_count 或 assigned_membership_id；K 的 `q` 仅匹配联系人显示名，完整/部分手机号和外部 JID 都不能作为枚举 oracle，M 保持原搜索行为。
 - 会话列表、详情和消息查询均将 `resource_scope.connection_ids` 下推到 SQL。K 范围外详情/消息 404，未读筛选 403，缺对应 scope 的连接/会话读取 403。
 - 新 K route 自动进入 `api_requests`。真实浏览器验收读取现有 LID 会话和消息，4 个 route 均有审计，撤销 key 后读取 401。
-- 验证：Service 598 passed，line 94.41% / branch 83.07%；Ruff/mypy、OpenAPI双跑、迁移往返、API Client 31/31、Admin 171/171 及typecheck/lint/build通过。真实浏览器复验外部JID搜索返回0条。证据见 `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`。
+- 验证：Service 598 passed，line 94.41% / branch 83.07%；Ruff/mypy、OpenAPI双跑、迁移往返、API Client 31/31、Admin 171/171 及typecheck/lint/build通过。真实浏览器复验外部JID搜索返回0条。证据见 `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`，跨功能影响见 `docs/delivery/IMPACT-REGISTER.md`。

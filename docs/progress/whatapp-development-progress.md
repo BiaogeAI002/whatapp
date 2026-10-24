@@ -420,4 +420,4 @@ flowchart LR
 - K 会话视图不返回成员未读和负责人 ID，手机号只返回 masked；K 的 `q` 仅匹配联系人显示名，完整/部分手机号和外部 JID 均不能作为枚举 oracle。
 - K 未读筛选返回 403；reply-bases、mark-read、assign、ensure、发送和其他写接口继续 401。M 行为不变。
 - API key 页面支持多 scope 选择。真实 messages-only key 通过浏览器验收，4 个新 route 自动进入调用记录。
-- 验证：Service 598 passed，line 94.41% / branch 83.07%；Ruff/mypy、OpenAPI 双跑、迁移往返、API Client 31/31、Admin 171/171 及 typecheck/lint/build 通过。真实浏览器复验 K 以外部 JID 搜索返回 0 条。证据见 `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`。
+- 验证：Service 598 passed，line 94.41% / branch 83.07%；Ruff/mypy、OpenAPI 双跑、迁移往返、API Client 31/31、Admin 171/171 及 typecheck/lint/build 通过。真实浏览器复验 K 以外部 JID 搜索返回 0 条。证据见 `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`，跨功能影响见 `docs/delivery/IMPACT-REGISTER.md`。
