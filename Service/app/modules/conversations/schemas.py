@@ -27,6 +27,22 @@ class ConversationView(BaseModel):
     version: int = Field(ge=1)
 
 
+class ApiConversationView(BaseModel):
+    """K 只读会话视图：不包含成员未读和负责人等 M 专属状态。"""
+
+    id: UUID
+    connection_id: UUID
+    contact_id: UUID
+    contact_display_name: str | None = Field(default=None, max_length=80)
+    phone_masked: str | None = Field(default=None, max_length=32)
+    external_chat_id: str | None = Field(default=None, max_length=255)
+    last_message_at: datetime | None
+    last_inbound_at: datetime | None
+    archived: bool
+    starred: bool
+    version: int = Field(ge=1)
+
+
 class CreateConversationRequest(StrictRequest):
     connection_id: UUID
     contact_id: UUID

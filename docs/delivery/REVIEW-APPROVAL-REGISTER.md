@@ -25,7 +25,7 @@
 | REV-001 | 当前功能分支合入 `main` 前 | 复审 `main..529051c` 的代码、迁移、权限、测试、契约和验收 | 合并决定 | 无 | **required** |
 | REV-002 | API 调用观测进入生产前 | 审查 `/api-requests`、`/api-usage` 的租户可见范围、actor/key UUID、trace、权限分离和隐私字段 | 确认管理员可见全租户调用记录，还是需要 owner/组织范围 | 无 | **required** |
 | REV-003 | 每次运行时 OpenAPI 变化 | 核对 Markdown 手写契约、`OPENAPI-31.json`、`openapi.lock.json` 与生成 TypeScript 类型一致 | 契约范围变化需批准 | 无 | **required per change** |
-| REV-004 | T05-C K 消息正文开放前 | 审查 `messages.read` scope、4 个只读路由、连接范围 SQL 过滤、正文 PII、M/K 互斥和禁止写面 | 明确批准 K 读取消息正文及联系人展示字段 | 无 | **required before实现** |
+| REV-004 | T05-C K 消息正文开放 | 审查 `messages.read` scope、4 个只读路由、连接范围 SQL 过滤、正文 PII、M/K 互斥和禁止写面 | 用户已批准消息正文只读与最小字段范围 | 无 | user-approved；implementation accepted；GPT review pending |
 | REV-005 | `api_requests` 生产容量与清理前 | 评估索引、90 天查询上限、actor/route 聚合查询计划、基数和慢查询风险 | 选择保留期和查询窗口 | 容量/性能实测 | **blocked by DEC05/perf** |
 | REV-006 | F08.03 开发者文档和沙箱前 | 审查固定 scenario、受控连接/联系人、无任意 URL/recipient、Job 副作用和下载内容 | 批准沙箱可执行行为 | DOC04 完整 schema | blocked by DOC04 |
 | DEC09 | F08.02B 计费型用量、额度 UI、T11 账单 | 做计量单位、ledger、幂等去重、价格版本和并发预留的结构复核 | 财务/产品批准 | 费用与供应商账单规则 | pending |

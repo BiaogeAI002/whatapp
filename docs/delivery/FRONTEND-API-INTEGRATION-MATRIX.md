@@ -79,7 +79,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F04 工作台/功能目录 | API04 | 工作台概览、功能目录 | `DashboardView` / `ProductsView.vue` | `getDashboard`、`listProducts` | `connected` | 页面消费真实 API04；KPI 数据源按 T10 接入前返回显式 partial，目录未验证能力不显示已启用 |
 | F05 连接与渠道 | API05 | 企业连接、渠道配置 | `ConnectionsView` / `ProviderConfigsView.vue` | API05 客户端全量方法 | `connected` | Evolution CRUD、真实扫码、能力、组织分配、健康检查、撤销和归档已通过浏览器验收 |
 | F06/F07 消息与客服 | API06/API07 | 消息工作台、网站客服 | 通用 Demo | 无 | `demo-only` | 真实消息发送和客服 API 未完成 |
-| F08.01A/02A 开发者中心 | API08 | API 密钥、调用记录与请求观测 | `ApiKeysView` / `ApiRequestsView.vue` | `list/create/rotate/revokeApiKey`、`listApiRequests`、`getApiUsage` | `connected` | secret 一次展示、K 连接读取、模板化调用明细和 actor/route 观测已通过浏览器验收；计费额度和沙箱未接入 |
+| F08.01A/02A 开发者中心 | API08 | API 密钥、调用记录、请求观测、K 连接/消息 scope | `ApiKeysView` / `ApiRequestsView.vue` | `list/create/rotate/revokeApiKey`、`listApiRequests`、`getApiUsage` | `connected` | secret 一次展示、K 连接/消息只读、模板化调用明细和 actor/route 观测已通过浏览器验收；计费额度和沙箱未接入 |
 | F08.03 开发者中心 | API08 | 契约文档、沙箱测试 | 通用 Demo | 无 | `demo-only` | DOC04 与固定沙箱场景契约未完成 |
 | F09 关键词 | API09 | 规则、命中、扫描 | 通用 Demo | 无 | `demo-only` | 后端规则与命中 API 未完成 |
 | F10 联系人导入 | API10 | 联系人、导入、同意退订 | `contactImportDemo.ts` | 无 | `demo-only` | 文件扫描、ImportView、hash、Job 和冲突 API 未完成 |

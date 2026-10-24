@@ -561,3 +561,12 @@
 - 补充 `api_requests` 保留清理与聚合性能、租户级调用记录可见范围、actor/key/trace 展示口径和“无效 K 请求不计入观测”等尚未单独批准的事项。
 - 更新文档入口和 API-CONTRACT 顶部状态说明：整体契约仍为 draft，但已验收子集不再笼统描述为“全部未实现”；运行时 OpenAPI、文档 OpenAPI 与生成类型的一致性由 REV-003 单独审查。
 - 本次仅补充审核登记和状态说明，不把任何 pending DEC 改成 approved。
+
+## 2026-10-23 T05-C：K 会话与消息只读
+
+- API key scope 增加 `messages.read`，API key 页面支持连接读取、消息读取单独或组合选择；资源范围仍必须至少选择一个连接。
+- K 鉴权按 route 要求精确 scope；仅开放 GET 会话列表、会话详情、消息历史和消息详情，其他会话读写/ensure/reply-bases 在中间件或权限门前拒绝。
+- K 会话视图新增无成员字段的投影，不返回 unread_count 或 assigned_membership_id；K 的 `q` 仅匹配联系人显示名，完整/部分手机号和外部 JID 都不能作为枚举 oracle，M 保持原搜索行为。
+- 会话列表、详情和消息查询均将 `resource_scope.connection_ids` 下推到 SQL。K 范围外详情/消息 404，未读筛选 403，缺对应 scope 的连接/会话读取 403。
+- 新 K route 自动进入 `api_requests`。真实浏览器验收读取现有 LID 会话和消息，4 个 route 均有审计，撤销 key 后读取 401。
+- 验证：Service 598 passed，line 94.41% / branch 83.07%；Ruff/mypy、OpenAPI双跑、迁移往返、API Client 31/31、Admin 171/171 及typecheck/lint/build通过。真实浏览器复验外部JID搜索返回0条。证据见 `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`。

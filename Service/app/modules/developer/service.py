@@ -27,7 +27,9 @@ from app.modules.identity.models import Tenant
 from app.modules.identity.repository import created_at_cursor_page
 from app.modules.identity.services.common import ServiceError, iso
 
-SUPPORTED_API_KEY_SCOPES = frozenset({"connections.read"})
+SUPPORTED_API_KEY_SCOPES = frozenset(
+    {"connections.read", "messages.read"}
+)
 _KEY_NOT_FOUND = "API 密钥不存在"
 _AUTH_FAILED = "API key 无效或已过期"
 

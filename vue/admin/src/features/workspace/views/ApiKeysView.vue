@@ -20,6 +20,7 @@ const secretDialog = ref(false)
 const oneTimeSecret = ref('')
 const name = ref('')
 const selectedConnectionIds = ref<string[]>([])
+const selectedScopes = ref<string[]>(['connections.read'])
 const expiresDate = ref('')
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canCreate = computed(
@@ -105,13 +106,18 @@ async function load() {
 function openCreate() {
   name.value = ''
   selectedConnectionIds.value = []
+  selectedScopes.value = ['connections.read']
   expiresDate.value = ''
   createDialog.value = true
 }
 
 async function createKey() {
-  if (!name.value.trim() || !selectedConnectionIds.value.length) {
-    error.value = '请填写名称并至少选择一个连接'
+  if (
+    !name.value.trim()
+    || !selectedConnectionIds.value.length
+    || !selectedScopes.value.length
+  ) {
+    error.value = '请填写名称并至少选择一个连接和一项权限'
     return
   }
   submitting.value = true
@@ -123,7 +129,7 @@ async function createKey() {
     const result = await api.createApiKey(
       {
         name: name.value.trim(),
-        scopes: ['connections.read'],
+        scopes: [...selectedScopes.value],
         resource_scope: { connection_ids: selectedConnectionIds.value },
         ...(expiresAt ? { expires_at: expiresAt } : {}),
       },
@@ -284,7 +290,10 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item label="权限">
-          <el-checkbox checked disabled>connections.read</el-checkbox>
+          <el-checkbox-group v-model="selectedScopes">
+            <el-checkbox value="connections.read">读取连接</el-checkbox>
+            <el-checkbox value="messages.read">读取会话与消息</el-checkbox>
+          </el-checkbox-group>
         </el-form-item>
         <el-form-item label="到期日期">
           <el-date-picker

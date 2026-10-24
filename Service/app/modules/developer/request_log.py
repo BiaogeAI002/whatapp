@@ -18,11 +18,25 @@ logger = logging.getLogger(__name__)
 _CONNECTION_DETAIL = re.compile(
     r"^/api/v1/connections/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}$"
 )
+_CONVERSATION_DETAIL = re.compile(
+    r"^/api/v1/conversations/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}$"
+)
+_CONVERSATION_MESSAGES = re.compile(
+    r"^/api/v1/conversations/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}/messages$"
+)
+_MESSAGE_DETAIL = re.compile(
+    r"^/api/v1/messages/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}$"
+)
 
 
 def _allowed_k_route(method: str, path: str) -> bool:
     return method == "GET" and (
-        path == "/api/v1/connections" or bool(_CONNECTION_DETAIL.fullmatch(path))
+        path == "/api/v1/connections"
+        or bool(_CONNECTION_DETAIL.fullmatch(path))
+        or path == "/api/v1/conversations"
+        or bool(_CONVERSATION_DETAIL.fullmatch(path))
+        or bool(_CONVERSATION_MESSAGES.fullmatch(path))
+        or bool(_MESSAGE_DETAIL.fullmatch(path))
     )
 
 

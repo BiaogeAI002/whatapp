@@ -14,6 +14,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app import db
 from app.core.errors import (
+    FORBIDDEN,
     INVALID_REQUEST,
     RESOURCE_NOT_FOUND,
     STATE_CONFLICT,
@@ -130,10 +131,55 @@ def _conversation_views(
     return result
 
 
+def _api_conversation_views(
+    session: Session,
+    tenant_id: str,
+    rows: list[Conversation],
+) -> list[dict[str, Any]]:
+    """K 视图只返回会话内容元数据，不暴露成员未读和负责人状态。"""
+
+    if not rows:
+        return []
+    contacts = {
+        row.id: row
+        for row in session.execute(
+            select(Contact).where(
+                Contact.tenant_id == tenant_id,
+                Contact.id.in_([row.contact_id for row in rows]),
+            )
+        ).scalars()
+    }
+    return [
+        {
+            "id": row.id,
+            "connection_id": row.connection_id,
+            "contact_id": row.contact_id,
+            "contact_display_name": (
+                contacts[row.contact_id].display_name
+                if row.contact_id in contacts
+                else None
+            ),
+            "phone_masked": _mask_phone(
+                contacts[row.contact_id].phone_e164
+                if row.contact_id in contacts
+                else None
+            ),
+            "external_chat_id": row.external_chat_id,
+            "last_message_at": iso(row.last_message_at) if row.last_message_at else None,
+            "last_inbound_at": iso(row.last_inbound_at) if row.last_inbound_at else None,
+            "archived": row.archived,
+            "starred": row.starred,
+            "version": row.version,
+        }
+        for row in rows
+    ]
+
+
 def list_conversations(
     tenant_id: str,
-    member_id: str,
+    member_id: str | None,
     *,
+    allowed_connection_ids: tuple[str, ...] | None = None,
     connection_id: str | None,
     q: str | None,
     archived: bool | None,
@@ -143,6 +189,14 @@ def list_conversations(
     cursor: str | None,
 ) -> tuple[list[dict[str, Any]], str | None]:
     conditions: list[ColumnElement[bool]] = []
+    if unread is not None and member_id is None:
+        raise ServiceError(
+            FORBIDDEN,
+            "K 不提供成员未读筛选",
+            status_code=403,
+        )
+    if allowed_connection_ids is not None:
+        conditions.append(Conversation.connection_id.in_(allowed_connection_ids))
     if connection_id:
         conditions.append(Conversation.connection_id == connection_id)
     if archived is not None:
@@ -150,43 +204,48 @@ def list_conversations(
     if starred is not None:
         conditions.append(Conversation.starred == starred)
     if q:
-        conditions.append(
-            Conversation.contact_id.in_(
-                select(Contact.id).where(
-                    Contact.tenant_id == tenant_id,
-                    or_(
-                        Contact.display_name.like(f"%{q}%"),
-                        Contact.phone_e164.like(f"%{q}%"),
-                    ),
-                )
+        contact_search = [Contact.display_name.like(f"%{q}%")]
+        # K 仅按联系人显示名搜索；外部 JID 含号码，不能作为会话枚举 oracle。
+        if member_id is not None:
+            contact_search.append(Contact.phone_e164.like(f"%{q}%"))
+        contact_match = Conversation.contact_id.in_(
+            select(Contact.id).where(
+                Contact.tenant_id == tenant_id,
+                or_(*contact_search),
             )
-            | Conversation.external_chat_id.like(f"%{q}%")
+        )
+        search_conditions = [contact_match]
+        if member_id is not None:
+            search_conditions.append(Conversation.external_chat_id.like(f"%{q}%"))
+        conditions.append(
+            or_(*search_conditions)
         )
     with db.session() as session:
-        read_seq = (
-            select(ConversationRead.last_read_seq)
-            .where(
-                ConversationRead.tenant_id == tenant_id,
-                ConversationRead.membership_id == member_id,
-                ConversationRead.conversation_id == Conversation.id,
+        if member_id is not None:
+            read_seq = (
+                select(ConversationRead.last_read_seq)
+                .where(
+                    ConversationRead.tenant_id == tenant_id,
+                    ConversationRead.membership_id == member_id,
+                    ConversationRead.conversation_id == Conversation.id,
+                )
+                .correlate(Conversation)
+                .scalar_subquery()
             )
-            .correlate(Conversation)
-            .scalar_subquery()
-        )
-        effective_read_seq = func.coalesce(read_seq, 0)
-        # 没有游标等价于 0；只有成员游标之后的 inbound 消息才进入未读集合。
-        unread_exists = exists(
-            select(Message.id).where(
-                Message.tenant_id == tenant_id,
-                Message.conversation_id == Conversation.id,
-                Message.direction == "inbound",
-                Message.seq > effective_read_seq,
+            effective_read_seq = func.coalesce(read_seq, 0)
+            # 没有游标等价于 0；只有成员游标之后的 inbound 消息才进入未读集合。
+            unread_exists = exists(
+                select(Message.id).where(
+                    Message.tenant_id == tenant_id,
+                    Message.conversation_id == Conversation.id,
+                    Message.direction == "inbound",
+                    Message.seq > effective_read_seq,
+                )
             )
-        )
-        if unread is True:
-            conditions.append(unread_exists)
-        elif unread is False:
-            conditions.append(~unread_exists)
+            if unread is True:
+                conditions.append(unread_exists)
+            elif unread is False:
+                conditions.append(~unread_exists)
         rows, next_cursor = created_at_cursor_page(
             session,
             Conversation,
@@ -195,23 +254,44 @@ def list_conversations(
             cursor=cursor,
             extra_conditions=conditions,
         )
+        if member_id is None:
+            return _api_conversation_views(session, tenant_id, rows), next_cursor
         return _conversation_views(session, tenant_id, rows, member_id), next_cursor
 
 
-def _conversation_row(session: Session, tenant_id: str, conversation_id: str):
-    return session.execute(
-        select(Conversation).where(
-            Conversation.tenant_id == tenant_id,
-            Conversation.id == conversation_id,
-        )
-    ).scalar_one_or_none()
+def _conversation_row(
+    session: Session,
+    tenant_id: str,
+    conversation_id: str,
+    allowed_connection_ids: tuple[str, ...] | None = None,
+):
+    conditions = [
+        Conversation.tenant_id == tenant_id,
+        Conversation.id == conversation_id,
+    ]
+    if allowed_connection_ids is not None:
+        conditions.append(Conversation.connection_id.in_(allowed_connection_ids))
+    return session.execute(select(Conversation).where(*conditions)).scalar_one_or_none()
 
 
-def get_conversation(tenant_id: str, member_id: str, conversation_id: str) -> dict[str, Any]:
+def get_conversation(
+    tenant_id: str,
+    member_id: str | None,
+    conversation_id: str,
+    *,
+    allowed_connection_ids: tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     with db.session() as session:
-        row = _conversation_row(session, tenant_id, conversation_id)
+        row = _conversation_row(
+            session,
+            tenant_id,
+            conversation_id,
+            allowed_connection_ids,
+        )
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _CONVERSATION_NOT_FOUND, status_code=404)
+        if member_id is None:
+            return _api_conversation_views(session, tenant_id, [row])[0]
         return _conversation_views(session, tenant_id, [row], member_id)[0]
 
 
@@ -429,11 +509,17 @@ def list_messages(
     tenant_id: str,
     conversation_id: str,
     *,
+    allowed_connection_ids: tuple[str, ...] | None = None,
     limit: int,
     cursor: str | None,
 ) -> tuple[list[dict[str, Any]], str | None]:
     with db.session() as session:
-        if _conversation_row(session, tenant_id, conversation_id) is None:
+        if _conversation_row(
+            session,
+            tenant_id,
+            conversation_id,
+            allowed_connection_ids,
+        ) is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _CONVERSATION_NOT_FOUND, status_code=404)
         statement = select(Message).where(
             Message.tenant_id == tenant_id,
@@ -465,13 +551,21 @@ def list_messages(
         return [message_view(row) for row in page], next_cursor
 
 
-def get_message(tenant_id: str, message_id: str) -> dict[str, Any]:
+def get_message(
+    tenant_id: str,
+    message_id: str,
+    *,
+    allowed_connection_ids: tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     with db.session() as session:
+        conditions = [
+            Message.tenant_id == tenant_id,
+            Message.id == message_id,
+        ]
+        if allowed_connection_ids is not None:
+            conditions.append(Message.connection_id.in_(allowed_connection_ids))
         row = session.execute(
-            select(Message).where(
-                Message.tenant_id == tenant_id,
-                Message.id == message_id,
-            )
+            select(Message).where(*conditions)
         ).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _MESSAGE_NOT_FOUND, status_code=404)

@@ -9,6 +9,7 @@ from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvel
 from app.core.request_id import get_request_id
 from app.modules.conversations import outbound, service
 from app.modules.conversations import schemas as sch
+from app.modules.developer.auth import ReaderActor, resolve_message_reader
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
@@ -48,26 +49,38 @@ def _member_id(actor: dict[str, object]) -> str:
     return member_id
 
 
+def _reader_context(
+    actor: ReaderActor,
+) -> tuple[str | None, tuple[str, ...] | None]:
+    if actor.actor_type == "api_key":
+        return None, actor.resource_connection_ids
+    return actor.actor_id, None
+
+
 @router.get(
     "/conversations",
-    response_model=ListEnvelope[sch.ConversationView],
-    dependencies=[Depends(M_SESSION)],
+    response_model=ListEnvelope[sch.ConversationView | sch.ApiConversationView],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def list_conversations(
-    request: Request,
+    actor: Annotated[ReaderActor, Depends(resolve_message_reader)],
     connection_id: Annotated[UUID | None, Query()] = None,
-    q: str | None = Query(default=None, max_length=100),
+    q: str | None = Query(
+        default=None,
+        max_length=100,
+        description="M 按显示名、手机号或外部会话 ID 搜索；K 仅按联系人显示名搜索。",
+    ),
     archived: bool | None = Query(default=None),
     starred: bool | None = Query(default=None),
     unread: bool | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    actor, session_id = _guard(request, "messages.read")
+    member_id, allowed_connection_ids = _reader_context(actor)
     rows, next_cursor = service.list_conversations(
-        _tenant_id(session_id),
-        _member_id(actor),
+        actor.tenant_id,
+        member_id,
+        allowed_connection_ids=allowed_connection_ids,
         connection_id=str(connection_id) if connection_id else None,
         q=q,
         archived=archived,
@@ -120,13 +133,20 @@ def ensure_conversation(body: sch.CreateConversationRequest, request: Request, r
 
 @router.get(
     "/conversations/{id}",
-    response_model=SingleEnvelope[sch.ConversationView],
-    dependencies=[Depends(M_SESSION)],
+    response_model=SingleEnvelope[sch.ConversationView | sch.ApiConversationView],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
-def get_conversation(id: UUID, request: Request):
-    actor, session_id = _guard(request, "messages.read")
-    row = service.get_conversation(_tenant_id(session_id), _member_id(actor), str(id))
+def get_conversation(
+    id: UUID,
+    actor: Annotated[ReaderActor, Depends(resolve_message_reader)],
+):
+    member_id, allowed_connection_ids = _reader_context(actor)
+    row = service.get_conversation(
+        actor.tenant_id,
+        member_id,
+        str(id),
+        allowed_connection_ids=allowed_connection_ids,
+    )
     return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
@@ -189,19 +209,19 @@ def read_conversation(id: UUID, body: sch.MarkConversationReadRequest, request: 
 @router.get(
     "/conversations/{id}/messages",
     response_model=ListEnvelope[sch.MessageView],
-    dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def list_conversation_messages(
     id: UUID,
-    request: Request,
+    actor: Annotated[ReaderActor, Depends(resolve_message_reader)],
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    _, session_id = _guard(request, "messages.read")
+    _, allowed_connection_ids = _reader_context(actor)
     rows, next_cursor = service.list_messages(
-        _tenant_id(session_id),
+        actor.tenant_id,
         str(id),
+        allowed_connection_ids=allowed_connection_ids,
         limit=limit,
         cursor=cursor,
     )
@@ -276,10 +296,16 @@ def send_conversation_text(
 @router.get(
     "/messages/{id}",
     response_model=SingleEnvelope[sch.MessageView],
-    dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
-def get_message(id: UUID, request: Request):
-    _, session_id = _guard(request, "messages.read")
-    row = service.get_message(_tenant_id(session_id), str(id))
+def get_message(
+    id: UUID,
+    actor: Annotated[ReaderActor, Depends(resolve_message_reader)],
+):
+    _, allowed_connection_ids = _reader_context(actor)
+    row = service.get_message(
+        actor.tenant_id,
+        str(id),
+        allowed_connection_ids=allowed_connection_ids,
+    )
     return SingleEnvelope(data=row, trace_id=get_request_id())

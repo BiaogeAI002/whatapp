@@ -18,6 +18,7 @@ API_KEY_PERMISSIONS = (
     "api_keys.rotate",
     "api_keys.revoke",
     "connections.read",
+    "messages.read",
 )
 
 
@@ -226,6 +227,22 @@ def test_create_rejects_cross_tenant_connection_and_scope_escalation(
     )
     assert escalated.status_code == 403
     assert escalated.json()["error"]["code"] == "FORBIDDEN"
+
+
+def test_create_messages_read_scope(
+    client,
+    key_setup,
+):
+    body = _create_body(key_setup["connections"][:1])
+    body["scopes"] = ["messages.read"]
+    response = client.post(
+        "/api/v1/api-keys",
+        json=body,
+        headers=headers(key_setup["csrf"], "api-key-messages-scope"),
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["data"]["key"]["scopes"] == ["messages.read"]
 
 
 def test_rotate_requires_cas_and_revoke_is_terminal(

@@ -11,6 +11,7 @@ export {
   type ApiRequestView,
   type ApiUsageQuery,
   type ApiUsageView,
+  type ApiConversationView,
   type ChallengeView,
   type CsrfView,
   type CreateOrganizationRequest,

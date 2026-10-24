@@ -1365,6 +1365,43 @@ export interface components {
             /** New Password */
             new_password?: string | null;
         };
+        /**
+         * ApiConversationView
+         * @description K 只读会话视图：不包含成员未读和负责人等 M 专属状态。
+         */
+        ApiConversationView: {
+            /** Archived */
+            archived: boolean;
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
+            /** Contact Display Name */
+            contact_display_name?: string | null;
+            /**
+             * Contact Id
+             * Format: uuid
+             */
+            contact_id: string;
+            /** External Chat Id */
+            external_chat_id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Inbound At */
+            last_inbound_at: string | null;
+            /** Last Message At */
+            last_message_at: string | null;
+            /** Phone Masked */
+            phone_masked?: string | null;
+            /** Starred */
+            starred: boolean;
+            /** Version */
+            version: number;
+        };
         /** ApiKeyIssueView */
         ApiKeyIssueView: {
             key: components["schemas"]["ApiKeyView"];
@@ -2156,14 +2193,6 @@ export interface components {
             /** Trace Id */
             trace_id: string;
         };
-        /** ListEnvelope[ConversationView] */
-        ListEnvelope_ConversationView_: {
-            /** Data */
-            data: components["schemas"]["ConversationView"][];
-            page: components["schemas"]["PageMeta"];
-            /** Trace Id */
-            trace_id: string;
-        };
         /** ListEnvelope[DomainView] */
         ListEnvelope_DomainView_: {
             /** Data */
@@ -2264,6 +2293,14 @@ export interface components {
         ListEnvelope_TenantView_: {
             /** Data */
             data: components["schemas"]["TenantView"][];
+            page: components["schemas"]["PageMeta"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** ListEnvelope[Union[ConversationView, ApiConversationView]] */
+        ListEnvelope_Union_ConversationView__ApiConversationView__: {
+            /** Data */
+            data: (components["schemas"]["ConversationView"] | components["schemas"]["ApiConversationView"])[];
             page: components["schemas"]["PageMeta"];
             /** Trace Id */
             trace_id: string;
@@ -2939,6 +2976,13 @@ export interface components {
         /** SingleEnvelope[TenantView] */
         SingleEnvelope_TenantView_: {
             data: components["schemas"]["TenantView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[Union[ConversationView, ApiConversationView]] */
+        SingleEnvelope_Union_ConversationView__ApiConversationView__: {
+            /** Data */
+            data: components["schemas"]["ConversationView"] | components["schemas"]["ApiConversationView"];
             /** Trace Id */
             trace_id: string;
         };
@@ -6391,6 +6435,7 @@ export interface operations {
         parameters: {
             query?: {
                 connection_id?: string | null;
+                /** @description M 按显示名、手机号或外部会话 ID 搜索；K 仅按联系人显示名搜索。 */
                 q?: string | null;
                 archived?: boolean | null;
                 starred?: boolean | null;
@@ -6410,7 +6455,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListEnvelope_ConversationView_"];
+                    "application/json": components["schemas"]["ListEnvelope_Union_ConversationView__ApiConversationView__"];
                 };
             };
             /** @description Bad Request */
@@ -6643,7 +6688,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SingleEnvelope_ConversationView_"];
+                    "application/json": components["schemas"]["SingleEnvelope_Union_ConversationView__ApiConversationView__"];
                 };
             };
             /** @description Bad Request */

@@ -61,7 +61,7 @@ S 页后续回归：直接打开/刷新必须先 GET support-auth/csrf 重验 S/
 | F05.01 | M provider-configs -> connections -> onboarding -> provider 内核事件 -> GET connection -> revoke | 每个 connection 唯一 intent；返回短时 `qr_code`；SM03 pending_authorization -> verifying -> active，撤销先 disabled 后 revoked | 二维码过期可刷新但不新建意图；重复/乱序/错误实例事件拒绝；未完成撤销保持本地 disabled；面向他人账号的配对/恢复接口不存在 | AC05.01；内部闭合，DEC04 已批内核首发（Evolution 首发、WAHA 备选） |
 | F05.02 | M/K GET connections 过滤 -> M 分配/修改 note/归档 | connection_assignments 不改变企业所有权；归档保留消息/费用引用 | 越租户 ID 拒绝；有未终任务不归档；重分配后原成员新读写失权，非删除数据 | AC05.02；闭合 |
 | F05.03 | M POST check -> GET Job -> capability/events | SM03 active -> degraded -> active；Job.result 指向连接，错误码脱敏 | 接口暂不可用不当 revoked；返回 unverified 不当 supported；未经 provider 实测能力不编造 | AC05.03；内部闭合，能力 DEC04/12 |
-| F06.01 | C1 已合法入库但无对话，M POST conversations，再读取历史/本人 read cursor | tenant+connection+contact 唯一，201 新或 200 既存；external_chat_id=null 合法 | 两个并发请求只一线程；建空线程不打开服务窗口；B 联系人/连接拒绝；已读按成员 | AC06.01；闭合 |
+| F06.01 | M 建会话/本人 read；T05-C K 按 messages.read 读取授权连接内会话与消息 | tenant+connection+contact 唯一，201/200；K 视图无成员未读/负责人，连接范围 SQL 过滤 | 两个并发 M 请求只一线程；K 范围外404、未读筛选403、写/reply-bases401；K的`q`仅匹配显示名，手机号/外部JID不能枚举 | AC06.01、AC08.01K；M+K只读通过 |
 | F06.02 | GET reply-bases -> POST messages -> worker -> 回执 -> GET message | messages 保存 SendIntent；policy_checks 重验；queued -> submitting -> accepted/delivered/read | 重启仍按原 purpose+新资格检查；无依据 service 拒绝；限流 retry_wait；早到回执待匹配或推进；迟到 timeout 不回退；unknown 不自动重发 | AC06.02；闭合，外部匹配能力 DEC04 |
 | F06.03 | 用户尝试群组/历史全量/联系人外部资料 | 读取 capabilities 和对应受限实现；不将 null/空列表当已支持 | 内部私聊模型不偷偷承担群组；未核实功能返回理由并阻止执行，等待独立协议/模型 | AC06.03；条件 DEC12 |
 

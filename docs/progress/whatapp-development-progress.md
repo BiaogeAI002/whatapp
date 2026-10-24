@@ -412,3 +412,12 @@ flowchart LR
 - `/api-requests` 页面接入真实明细、汇总、分组切换、cursor 和权限态；F08.02A 转 connected。计费口径、额度、ledger、导出、沙箱和 K 会话能力继续延期。
 - 真实验收生成 200/404 两条 K 请求，明细 trace 与 K 响应一致，usage 为1成功/1客户端错误，secret未进入页面，临时key撤销后401。
 - 验证：Service 590 passed，line 94.29% / branch 82.80%；rev12迁移往返、`alembic check`、Ruff、mypy通过；API Client 31/31，Admin 171/171且typecheck/lint/build通过。证据见 `docs/delivery/API08-T05B-LOCAL-MANUAL-TEST.md`。
+
+### T05-C：K 会话与消息只读
+
+- API key 支持 `messages.read`，可与 `connections.read` 单独或组合授予；旧 key 不自动升级 scope。
+- K 只可 GET 会话列表、会话详情、会话消息历史和消息详情；连接范围在 SQL 分页与详情查询前生效。
+- K 会话视图不返回成员未读和负责人 ID，手机号只返回 masked；K 的 `q` 仅匹配联系人显示名，完整/部分手机号和外部 JID 均不能作为枚举 oracle。
+- K 未读筛选返回 403；reply-bases、mark-read、assign、ensure、发送和其他写接口继续 401。M 行为不变。
+- API key 页面支持多 scope 选择。真实 messages-only key 通过浏览器验收，4 个新 route 自动进入调用记录。
+- 验证：Service 598 passed，line 94.41% / branch 83.07%；Ruff/mypy、OpenAPI 双跑、迁移往返、API Client 31/31、Admin 171/171 及 typecheck/lint/build 通过。真实浏览器复验 K 以外部 JID 搜索返回 0 条。证据见 `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`。

@@ -55,7 +55,12 @@ export type ConnectionAssignmentView = components['schemas']['ConnectionAssignme
 export type ConnectionEventView = components['schemas']['ConnectionEventView']
 export type ConnectionCapabilities = components['schemas']['ConnectionCapabilities']
 export type ConversationView = components['schemas']['ConversationView']
-export type ConversationListEnvelope = components['schemas']['ListEnvelope_ConversationView_']
+export type ApiConversationView = components['schemas']['ApiConversationView']
+export type ConversationListEnvelope = {
+  data: ConversationView[]
+  page: components['schemas']['PageMeta']
+  trace_id: string
+}
 export type MessageView = components['schemas']['MessageView']
 export type MessageListEnvelope = components['schemas']['ListEnvelope_MessageView_']
 export type PatchConversationRequest = components['schemas']['PatchConversationRequest']

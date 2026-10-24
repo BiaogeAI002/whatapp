@@ -5746,10 +5746,13 @@
     "/conversations": {
       "get": {
         "summary": "会话列表",
-        "description": "身份：M（messages.read）。按 tenant、连接、分配和筛选条件返回。",
+        "description": "身份：M/K（messages.read）。按 tenant、连接和筛选条件返回；K 在授权连接范围内读取且 q 仅匹配联系人显示名。",
         "security": [
           {
             "M": []
+          },
+          {
+            "K": []
           }
         ],
         "responses": {
@@ -5785,27 +5788,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "page",
-                    "trace_id"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/ConversationView"
-                      }
-                    },
-                    "page": {
-                      "$ref": "#/components/schemas/Page"
-                    },
-                    "trace_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    }
-                  }
+                  "$ref": "#/components/schemas/ListEnvelope_Union_ConversationView__ApiConversationView__"
                 }
               }
             }
@@ -5845,6 +5828,7 @@
             "name": "q",
             "in": "query",
             "required": false,
+            "description": "M 按显示名、手机号或外部会话 ID 搜索；K 仅按联系人显示名搜索。",
             "schema": {
               "type": "string",
               "maxLength": 100
@@ -5995,10 +5979,13 @@
     "/conversations/{id}": {
       "get": {
         "summary": "会话详情",
-        "description": "身份：M（messages.read）。",
+        "description": "身份：M/K（messages.read）；K 仅可读取授权连接范围内的会话。",
         "security": [
           {
             "M": []
+          },
+          {
+            "K": []
           }
         ],
         "responses": {
@@ -6022,20 +6009,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "trace_id"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/ConversationView"
-                    },
-                    "trace_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    }
-                  }
+                  "$ref": "#/components/schemas/SingleEnvelope_Union_ConversationView__ApiConversationView__"
                 }
               }
             }
@@ -6424,10 +6398,13 @@
       },
       "get": {
         "summary": "消息历史",
-        "description": "身份：M（messages.read）。只返回授权会话内的脱敏消息。",
+        "description": "身份：M/K（messages.read）。只返回授权连接和会话范围内的脱敏消息。",
         "security": [
           {
             "M": []
+          },
+          {
+            "K": []
           }
         ],
         "responses": {
@@ -6618,10 +6595,13 @@
     "/messages/{id}": {
       "get": {
         "summary": "消息详情",
-        "description": "身份：M（messages.read）。",
+        "description": "身份：M/K（messages.read）；K 仅可读取授权连接范围内的消息。",
         "security": [
           {
             "M": []
+          },
+          {
+            "K": []
           }
         ],
         "responses": {
@@ -10303,6 +10283,168 @@
           "trace_id"
         ],
         "title": "SingleEnvelope[ApiUsageView]",
+        "type": "object"
+      },
+      "ApiConversationView": {
+        "description": "K 只读会话视图：不包含成员未读和负责人等 M 专属状态。",
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "contact_display_name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Display Name"
+          },
+          "contact_id": {
+            "format": "uuid",
+            "title": "Contact Id",
+            "type": "string"
+          },
+          "external_chat_id": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Chat Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_inbound_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Inbound At"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message At"
+          },
+          "phone_masked": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Masked"
+          },
+          "starred": {
+            "title": "Starred",
+            "type": "boolean"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "connection_id",
+          "contact_id",
+          "last_message_at",
+          "last_inbound_at",
+          "archived",
+          "starred",
+          "version"
+        ],
+        "title": "ApiConversationView",
+        "type": "object"
+      },
+      "ListEnvelope_Union_ConversationView__ApiConversationView__": {
+        "properties": {
+          "data": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ConversationView"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiConversationView"
+                }
+              ]
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "page",
+          "trace_id"
+        ],
+        "title": "ListEnvelope[Union[ConversationView, ApiConversationView]]",
+        "type": "object"
+      },
+      "SingleEnvelope_Union_ConversationView__ApiConversationView__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationView"
+              },
+              {
+                "$ref": "#/components/schemas/ApiConversationView"
+              }
+            ],
+            "title": "Data"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[Union[ConversationView, ApiConversationView]]",
         "type": "object"
       }
     },

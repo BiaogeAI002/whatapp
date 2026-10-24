@@ -82,7 +82,7 @@ def test_conversation_routes_require_route_permission(client, seed_operator):
         assert response.json()["error"]["code"] == "FORBIDDEN"
 
 
-def test_conversation_openapi_is_m_only_and_declares_write_preconditions():
+def test_conversation_openapi_reads_allow_m_or_k_and_writes_are_m_only():
     schema = create_app(Settings(app_env="test")).openapi()
     expected = {
         "/api/v1/conversations": {"get", "post"},
@@ -95,7 +95,16 @@ def test_conversation_openapi_is_m_only_and_declares_write_preconditions():
     for path, methods in expected.items():
         assert methods <= set(schema["paths"][path])
         for method in methods:
-            assert schema["paths"][path][method]["security"] == [{"M": []}]
+            security = schema["paths"][path][method]["security"]
+            if method == "get" and path in {
+                "/api/v1/conversations",
+                "/api/v1/conversations/{id}",
+                "/api/v1/conversations/{id}/messages",
+                "/api/v1/messages/{id}",
+            }:
+                assert security == [{"M": []}, {"K": []}]
+            else:
+                assert security == [{"M": []}]
     for path in (
         "/api/v1/conversations/{id}",
         "/api/v1/conversations/{id}/assign",

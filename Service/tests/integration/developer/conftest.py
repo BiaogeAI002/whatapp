@@ -18,6 +18,7 @@ API_KEY_PERMISSIONS = (
     "api_keys.rotate",
     "api_keys.revoke",
     "connections.read",
+    "messages.read",
 )
 
 

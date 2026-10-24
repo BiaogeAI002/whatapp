@@ -181,6 +181,8 @@ T04-A 机读冻结：GET `/conversations` M（messages.read），query connectio
 
 T04-B F06.02A 冻结子集：本轮只开放 M 身份、纯文本、purpose=`service`、business_basis.type=`inbound_reply` 的外发闭环；K/API key、媒体、模板、营销、群组、历史全量与通用 retry 继续延期。
 
+T05-C K 只读冻结子集：API key 可声明 `messages.read`。K 使用 `X-API-Key` 且无 M Cookie 时，只可 GET `/conversations`、`/conversations/{id}`、`/conversations/{id}/messages`、`/messages/{id}`；所有会话/消息必须属于 `resource_scope.connection_ids`，范围过滤在 SQL 分页前执行。K 会话 DTO 不返回成员专属 `unread_count`、`assigned_membership_id`，只返回模板既有会话元数据、脱敏手机号和消息 DTO；K 的 `q` 仅匹配联系人显示名，不搜索完整或部分手机号、外部 JID。K 请求未读筛选返回 403；reply-bases、mark-read、PATCH、assign、ensure、POST messages、API key/auth 和其他写接口统一 401。M 的原读取行为不变。
+
 GET `/conversations/{id}/reply-bases` M（messages.read），query limit∈[1,50] 默认 20 -> SingleEnvelope<ReplyBasesView>。ReplyBasesView={conversation_id,connection_ready,allowed_purposes:["service"],bases:ReplyBasisView[]}；ReplyBasisView={type:"inbound_reply",id,body_preview≤160,occurred_at}。只返回同 tenant、同 conversation、direction=inbound、kind=text 且存在可信 external_message_id 的消息；按 seq 倒序；不返回凭据或业务证明全文。connection_ready 只表示发送前静态条件（active 连接、非空外部会话、未抑制联系人），不替代发送事务和 worker 的实时复核。
 
 POST `/conversations/{id}/messages` M（messages.send）+CSRF+Idempotency-Key -> 202 SingleEnvelope<MessageView>，新消息 status=`queued`。请求为闭集 TextMessage={client_message_id:uuid,kind:"text",text:1..4096,purpose:"service",business_basis:{type:"inbound_reply",id:uuid}}，不接受媒体、模板、营销、tenant/sender/provider/recipient 字段。依据必须是同 tenant、同 conversation 的可信 inbound text；连接必须 active、联系人未抑制/擦除且 conversation.external_chat_id 非空。
@@ -225,7 +227,7 @@ GET/POST `/api-keys` M；Create={name:V(80),scopes:string[],resource_scope:{conn
 
 GET `/api-requests`（from/to/key_id/actor_id/route/status_code）、`/api-usage`（from/to/actor_id/key_id/group_by:"actor"或"route"）M -> 脱敏记录/Metrics，actor 只可选当前授权范围；POST `/api-tests` M {connection_id,scenario:"read_connection"或"sandbox_send"} -> 202 Job，受控沙箱联系人由服务端配置，不接受 arbitrary recipient/url。GET `/developer/specification`、`/developer/demo` M -> 经审核契约/示例下载，生成依赖 DOC04。
 
-T05-A 冻结子集：只开放 API key 生命周期和 K `connections.read` 只读。创建要求 `Idempotency-Key`，轮换同时要求 `If-Match` 与 `Idempotency-Key`；`DELETE /api-keys/{id}` 撤销 active key，重复删除保持 204。scopes 首批只允许 `connections.read`，且必须是创建人当前有效权限子集；resource_scope.connection_ids 必须非空、去重且全部属于当前 tenant。key 格式为 `wak_<prefix>_<random-secret>`；只存 prefix 和 SHA-256 hash。
+T05-A/C 冻结子集：开放 API key 生命周期、K `connections.read` 和 K `messages.read` 只读。创建要求 `Idempotency-Key`，轮换同时要求 `If-Match` 与 `Idempotency-Key`；`DELETE /api-keys/{id}` 撤销 active key，重复删除保持 204。scopes 只允许 `connections.read`、`messages.read`，且必须是创建人当前有效权限子集；resource_scope.connection_ids 必须非空、去重且全部属于当前 tenant。key 格式为 `wak_<prefix>_<random-secret>`；只存 prefix 和 SHA-256 hash。
 
 同一 Idempotency-Key+请求 hash 重放创建/轮换时返回已有 key 元数据、`secret:null`、`secret_available:false`，不再返回 secret；hash 不同 409。并发提交同一 key+hash 时只允许创建一个 key 或执行一次轮换，其中一个响应可携带 secret，其余响应只返回同一资源元数据。轮换立即替换 prefix/hash 并使旧 key 失效。管理权限 `api_keys.read/create/rotate/revoke` 属管理员语义，登录要求 MFA。`ApiKeyView` 永不返回 resource_scope、secret 或 hash。
 

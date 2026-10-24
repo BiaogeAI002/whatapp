@@ -112,6 +112,8 @@ describe('ApiKeysView', () => {
     await name.setValue('Server integration')
     const selects = wrapper.findAllComponents({ name: 'ElSelect' })
     selects[0]?.vm.$emit('update:modelValue', ['connection-1'])
+    const scopes = wrapper.findComponent({ name: 'ElCheckboxGroup' })
+    scopes.vm.$emit('update:modelValue', ['connections.read', 'messages.read'])
     await flushPromises()
     const save = Array.from(document.body.querySelectorAll('button')).find(
       button => button.textContent?.trim() === '生成密钥',
@@ -121,7 +123,7 @@ describe('ApiKeysView', () => {
     expect(api.createApiKey).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Server integration',
-        scopes: ['connections.read'],
+        scopes: ['connections.read', 'messages.read'],
         resource_scope: { connection_ids: ['connection-1'] },
       }),
       expect.any(String),
