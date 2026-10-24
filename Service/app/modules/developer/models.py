@@ -128,6 +128,18 @@ class ApiRequest(Base, TenantIDMixin, IDMixin):
             "api_key_id",
             "created_at",
         ),
+        Index(
+            "ix_api_requests_tenant_actor_created",
+            "tenant_id",
+            "actor_id",
+            "created_at",
+        ),
+        Index(
+            "ix_api_requests_tenant_route_created",
+            "tenant_id",
+            "route",
+            "created_at",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "api_key_id"],
             ["api_keys.tenant_id", "api_keys.id"],

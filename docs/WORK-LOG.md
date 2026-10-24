@@ -545,3 +545,12 @@
 - 复查加固先新增并运行 RED：同 key 并发创建触发 MySQL 死锁，同 key 并发轮换触发版本冲突，有效 K 请求 500 未写审计。实现改为新幂等键无锁预检、唯一键竞争后当前读收敛、轮换持 key 行锁后重读幂等记录；K 中间件在异常路径以 500 落审计后继续抛出原异常。
 - 补齐 T05 端点无权限 403、缺 CSRF 403、操作者缺少 supported scope 403 和轮换 `no-store` 回归；真实浏览器与 curl 再次通过，最新 K 读取 trace `1d1854e5…`。
 - 验证：rev11 upgrade→downgrade→upgrade→`alembic check` 通过；Service 干净隔离库 **582 passed**，line **94.20%** / branch **82.72%**，Ruff 和 78 文件 mypy 通过；OpenAPI 锁双跑 SHA-256 一致；API Client 29/29，Admin 166/166 且 typecheck/lint/build 通过。
+
+## 2026-10-23 T05-B F08.02A：API 请求记录与观测指标
+
+- rev12 `e5a7c9b2d4f6` 增加 `api_requests` actor/route 时间索引，seed `api_requests.read`、`api_usage.read` 和 `menu.api-requests`；两个权限加入管理员 MFA 语义。
+- 新增 M-only `/api-requests` 与 `/api-usage`。请求明细倒序分页并按时间/key/actor/route/method/status 过滤；默认24h、最长90天，cursor 的过滤指纹与锚点同时校验。
+- usage 在 SQL 层完成租户时间过滤、2xx/4xx/5xx/other 分类、成功率/平均/最大耗时及 actor/route Top-N；无记录为空计数与 null，不制造占位值。
+- `@wa/api-client` 与 `/api-requests` 页面接入明细、汇总、actor/route 切换、cursor、权限提示和 trace_id 错误；调用记录从 demo-only 转 connected，计费和沙箱仍保持 demo/planned。
+- 浏览器真实验收生成 K list 200 与 detail 404：明细 trace 一致，usage 为1成功/1客户端错误、成功率50%，两个模板 route 分组正确；secret未进入页面，临时key撤销后401且本地无active残留。
+- 验证：rev12 upgrade→downgrade→upgrade→`alembic check` 通过；Service干净隔离库 **590 passed**，line **94.29%** / branch **82.80%**；Ruff、mypy通过；OpenAPI锁双跑一致；API Client 31/31，Admin 171/171且typecheck/lint/build通过。证据见 `docs/delivery/API08-T05B-LOCAL-MANUAL-TEST.md`。

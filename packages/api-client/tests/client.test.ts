@@ -654,6 +654,97 @@ describe('ApiClient', () => {
     })
   })
 
+  it('lists T05 API requests with normalized filter query parameters', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: [{
+            id: 'request-1',
+            api_key_id: 'key-1',
+            actor_id: 'key-1',
+            route: '/api/v1/connections',
+            method: 'GET',
+            status_code: 200,
+            duration_ms: 12,
+            trace_id: 'trace-request',
+            created_at: '2026-10-23T08:00:00Z',
+          }],
+          page: { limit: 20, next_cursor: 'cursor-1' },
+          trace_id: 'api-requests',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listApiRequests({
+      from: '2026-10-23T00:00:00Z',
+      to: '2026-10-23T23:59:59Z',
+      key_id: 'key-1',
+      actor_id: 'key-1',
+      route: '/api/v1/connections',
+      method: 'get',
+      status_code: 200,
+      limit: 20,
+      cursor: 'next token',
+    })
+
+    expect(result.data[0]?.trace_id).toBe('trace-request')
+    expect(requests[0]?.init?.headers).not.toHaveProperty('X-API-Key')
+    expect(requests[0]?.init?.headers).not.toHaveProperty('Authorization')
+    expect(String(requests[0]?.input)).toBe(
+      '/api/v1/api-requests?from=2026-10-23T00%3A00%3A00Z'
+      + '&to=2026-10-23T23%3A59%3A59Z'
+      + '&key_id=key-1&actor_id=key-1'
+      + '&route=%2Fapi%2Fv1%2Fconnections&method=get'
+      + '&status_code=200&limit=20&cursor=next+token',
+    )
+  })
+
+  it('gets T05 API usage grouped by route without inventing metrics', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: {
+            from: '2026-10-23T00:00:00Z',
+            to: '2026-10-23T23:59:59Z',
+            group_by: 'route',
+            totals: {
+              request_count: 0,
+              success_count: 0,
+              client_error_count: 0,
+              server_error_count: 0,
+              other_count: 0,
+              success_rate: null,
+              average_duration_ms: null,
+              max_duration_ms: null,
+            },
+            groups: [],
+          },
+          trace_id: 'api-usage',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.getApiUsage({
+      from: '2026-10-23T00:00:00Z',
+      to: '2026-10-23T23:59:59Z',
+      key_id: 'key-1',
+      actor_id: 'key-1',
+      group_by: 'route',
+      limit: 10,
+    })
+
+    expect(result.data.totals.success_rate).toBeNull()
+    expect(String(requests[0]?.input)).toBe(
+      '/api/v1/api-usage?from=2026-10-23T00%3A00%3A00Z'
+      + '&to=2026-10-23T23%3A59%3A59Z'
+      + '&key_id=key-1&actor_id=key-1&group_by=route&limit=10',
+    )
+  })
+
   it('reads F06.02A reply bases and queues text with CSRF and idempotency', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

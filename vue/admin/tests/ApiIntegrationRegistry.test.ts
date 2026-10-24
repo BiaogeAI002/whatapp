@@ -50,6 +50,10 @@ describe('frontend API integration registry', () => {
       'rotateApiKey',
       'revokeApiKey',
     ])
-    expect(unfinished?.state).toBe('demo-only')
+    expect(unfinished?.state).toBe('connected')
+  })
+
+  it('routes API requests to the real observability view', () => {
+    expect(pages.find(page => page.id === 'api-requests')?.kind).toBe('api-requests')
   })
 })

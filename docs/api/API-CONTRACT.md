@@ -231,6 +231,10 @@ T05-A 冻结子集：只开放 API key 生命周期和 K `connections.read` 只�
 
 K 认证对格式错误、未知、revoked、expired、tenant 非 active 统一 401；有效 key 缺 scope 为 403；resource_scope 外连接详情 404。每个有效 K 请求写一条 `api_requests`：api_key_id/actor_id、路由模板、method、status_code、duration_ms、trace_id；未处理异常按 500 记录，且不含 header、secret、query 或正文。`GET /api-requests` 聚合页面、usage、sandbox、配管理和 K 消息发送不在 T05-A。
 
+F08.02A 只读观测子集：`GET /api-requests` M（api_requests.read），query from/to/key_id/actor_id/route/method/status_code/limit/cursor -> ListEnvelope<ApiRequestView>；`GET /api-usage` M（api_usage.read），query from/to/key_id/actor_id/group_by=actor|route/limit -> SingleEnvelope<ApiUsageView>。默认窗口为最近 24 小时，from<to 且最长 90 天；时间统一按 UTC 半开区间 `[from,to)`。请求明细倒序 `(created_at,id)`，cursor 绑定全部规范化筛选，改变时间窗或筛选后旧 cursor 返回 400。
+
+ApiRequestView={id,api_key_id?,actor_id,route,method,status_code,duration_ms,trace_id,created_at}，route 只返回模板。ApiUsageView={from,to,group_by,totals,groups}；totals/group 均含 request_count、2xx success_count、4xx client_error_count、5xx server_error_count、1xx/3xx other_count、success_rate、average_duration_ms?、max_duration_ms?。无记录时计数为 0，成功率/耗时为 null，不补占位值。统计对象是已持久化的有效 K HTTP 请求，不包含未知 key、鉴权歧义请求或健康探针，也不等同计费用量；价格、套餐额度、ledger、账单、导出和沙箱继续延期。
+
 ### API09 关键字（F09）
 
 GET/POST `/keyword-rules` M，Create={phrase:V(200),mode:"exact"或"contains",enabled:Bool} -> KeywordRule；PATCH `/keyword-rules/{id}` 同允许字段+If-Match；DELETE -> 204 停用/归档；GET `/keyword-hits` query rule_id/conversation_id/q/from/to -> {id,rule_id,rule_version,message_id,matched_at}[]，查看内容仍需 message.read。

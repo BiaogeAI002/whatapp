@@ -1,14 +1,16 @@
-"""T05-A M-only API key management routes."""
+"""M-only API key lifecycle and request observability routes."""
 
-from typing import Any, cast
+from datetime import datetime
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
 from app.core.request_id import get_request_id
+from app.modules.developer import observability, service
+from app.modules.developer import observability_schemas as obs_sch
 from app.modules.developer import schemas as sch
-from app.modules.developer import service
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
@@ -164,3 +166,69 @@ def revoke_api_key(id: UUID, request: Request):
     _, session_id = _guard(request, "api_keys.revoke", mutation=True)
     service.revoke_api_key(_tenant_id(session_id), str(id))
     return Response(status_code=204)
+
+
+@router.get(
+    "/api-requests",
+    response_model=ListEnvelope[obs_sch.ApiRequestView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_api_requests(
+    request: Request,
+    created_from: Annotated[datetime | None, Query(alias="from")] = None,
+    created_to: Annotated[datetime | None, Query(alias="to")] = None,
+    key_id: Annotated[UUID | None, Query()] = None,
+    actor_id: Annotated[UUID | None, Query()] = None,
+    route: Annotated[str | None, Query(max_length=255)] = None,
+    method: Annotated[str | None, Query(max_length=8)] = None,
+    status_code: Annotated[int | None, Query(ge=100, le=599)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+):
+    _, session_id = _guard(request, "api_requests.read")
+    rows, next_cursor = observability.list_api_requests(
+        _tenant_id(session_id),
+        created_from=created_from,
+        created_to=created_to,
+        key_id=str(key_id) if key_id else None,
+        actor_id=str(actor_id) if actor_id else None,
+        route=route,
+        method=method,
+        status_code=status_code,
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
+
+
+@router.get(
+    "/api-usage",
+    response_model=SingleEnvelope[obs_sch.ApiUsageView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def get_api_usage(
+    request: Request,
+    created_from: Annotated[datetime | None, Query(alias="from")] = None,
+    created_to: Annotated[datetime | None, Query(alias="to")] = None,
+    key_id: Annotated[UUID | None, Query()] = None,
+    actor_id: Annotated[UUID | None, Query()] = None,
+    group_by: Annotated[Literal["actor", "route"], Query()] = "actor",
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+):
+    _, session_id = _guard(request, "api_usage.read")
+    data = observability.get_api_usage(
+        _tenant_id(session_id),
+        created_from=created_from,
+        created_to=created_to,
+        key_id=str(key_id) if key_id else None,
+        actor_id=str(actor_id) if actor_id else None,
+        group_by=group_by,
+        limit=limit,
+    )
+    return SingleEnvelope(data=data, trace_id=get_request_id())

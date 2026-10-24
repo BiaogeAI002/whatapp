@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'conversations' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'conversations' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -38,7 +38,7 @@ export const pages: PageDefinition[] = [
   page('quick-replies', '话术库', '客户运营', 'F07', '分类管理与插入草稿；选择话术不自动发送。', ['分类', '语言', '正文']),
   page('translations', '翻译任务', '客户运营', 'F07', '原文与译文对照，人工确认后才允许发送。', ['目标语言', '原文', '译文'], ['创建翻译', '详情']),
   page('api-keys', 'API 密钥', '开发者', 'F08', '创建最小权限、限定连接范围且可轮换的租户 API 密钥。', ['Scope', '资源范围', '到期时间'], ['创建密钥', '轮换', '吊销'], 'api-keys'),
-  page('api-requests', '调用记录', '开发者', 'F08', '请求关联、路由、状态、时间和授权范围。', ['请求 ID', '路由', 'HTTP状态'], ['详情', '导出']),
+  page('api-requests', '调用记录', '开发者', 'F08', '请求关联、路由、状态、时间和授权范围。', ['请求 ID', '路由', 'HTTP状态'], [], 'api-requests'),
   page('developer', '文档与沙箱', '开发者', 'F08', '契约、示例及固定场景沙箱测试。', ['场景', 'API路径', '请求方法'], ['查看契约', '本地测试']),
   page('keyword-rules', '关键词规则', '客户运营', 'F09', '精确/包含匹配、规则版本、启停与归档。', ['短语', '匹配方式', '版本']),
   page('keyword-hits', '命中与扫描', '客户运营', 'F09', '本人新增基准、命中筛选、有限范围补扫和查询刷新。', ['规则', '对话', '命中时间'], ['立即扫描', '从现在起看新增', '详情']),

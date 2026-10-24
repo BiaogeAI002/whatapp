@@ -122,7 +122,7 @@ F06.02A 的 rev10 物理约束进一步固定为：`messages` 增加 client_mess
 | `campaign_validations` T | campaign_id:Id!、job_id:Id!、campaign_version:Int!、config_hash:V(64)!、validation_token_hash:V(255)!、expires_at:Time!、eligible_count:Int!、suppressed_count:Int!、errors:Json! | campaign_version 是 validating 完成回 draft 后的版本；job.result_resource 指向结果；签名 token 可由固定结果生成，服务签名密钥不在该表；变化使 token 无效 |
 | `campaign_recipients` T | campaign_id:Id!、contact_id:Id!、step:Int=1、message_id:Id?、eligibility:eligible/suppressed/pending!、reason_code:V(80)? | tenant+campaign+contact+step 唯一；不缓存同意为永久有效 |
 
-T05-A rev11 物理约束：`api_keys.prefix` 全局唯一并存储完整 key 的 SHA-256 hash；`idempotency_records` 以 tenant+actor_type+actor+operation+key 唯一；`api_requests` 只保存有效 K 请求的模板路由、状态、耗时和 trace，不保存请求 header/正文。key 只可 active/revoked/expired；revoked/expired 只能创建新 key，不能重新激活。
+T05-A rev11 物理约束：`api_keys.prefix` 全局唯一并存储完整 key 的 SHA-256 hash；`idempotency_records` 以 tenant+actor_type+actor+operation+key 唯一；`api_requests` 只保存有效 K 请求的模板路由、状态、耗时和 trace，不保存请求 header/正文。key 只可 active/revoked/expired；revoked/expired 只能创建新 key，不能重新激活。T05-B rev12 增加 `api_requests` 的 tenant+actor+created_at 与 tenant+route+created_at 索引，并 seed `api_requests.read`、`api_usage.read` 和调用记录菜单；观测查询按 UTC 半开时间窗和模板 route 聚合，不写费用/ledger。
 
 ## 6. 模板与公开内容（F12-F16）
 

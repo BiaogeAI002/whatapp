@@ -403,3 +403,12 @@ flowchart LR
 - 复查加固以失败测试复现并发同键创建死锁、轮换版本冲突和 K 500 漏审计；修复后同键并发只收敛到一个 key/一次轮换，未处理 500 也写入 `api_requests`。
 - 端点级无权限、缺 CSRF、操作者 scope 上限和轮换 `no-store` 负例补齐；真实浏览器与 curl 回归继续通过。
 - 验证：Service 582 passed，line 94.20% / branch 82.72%；rev11 迁移往返、`alembic check`、Ruff、mypy 通过；API Client 29/29，Admin 166/166 且 typecheck/lint/build 通过。证据见 `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`。
+
+### T05-B F08.02A：API 请求记录与观测指标
+
+- rev12 增加 `api_requests` 的 actor/route 时间索引，seed `api_requests.read`、`api_usage.read` 和调用记录菜单。
+- `GET /api-requests` 提供租户内倒序明细，支持时间/key/actor/route/method/status 筛选；默认24h、最长90天，cursor 绑定全部规范化筛选。
+- `GET /api-usage` 按 actor/route 输出真实请求数、2xx/4xx/5xx/other、成功率、平均/最大耗时；空窗口返回0/null，不补假指标。
+- `/api-requests` 页面接入真实明细、汇总、分组切换、cursor 和权限态；F08.02A 转 connected。计费口径、额度、ledger、导出、沙箱和 K 会话能力继续延期。
+- 真实验收生成 200/404 两条 K 请求，明细 trace 与 K 响应一致，usage 为1成功/1客户端错误，secret未进入页面，临时key撤销后401。
+- 验证：Service 590 passed，line 94.29% / branch 82.80%；rev12迁移往返、`alembic check`、Ruff、mypy通过；API Client 31/31，Admin 171/171且typecheck/lint/build通过。证据见 `docs/delivery/API08-T05B-LOCAL-MANUAL-TEST.md`。

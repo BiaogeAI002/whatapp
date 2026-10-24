@@ -66,6 +66,8 @@ export type SendTextMessageRequest = components['schemas']['SendTextMessageReque
 export type ApiKeyView = components['schemas']['ApiKeyView']
 export type ApiKeyIssueView = components['schemas']['ApiKeyIssueView']
 export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest']
+export type ApiRequestView = components['schemas']['ApiRequestView']
+export type ApiUsageView = components['schemas']['ApiUsageView']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -82,6 +84,7 @@ export type ProviderConfigListEnvelope = components['schemas']['ListEnvelope_Pro
 export type ConnectionListEnvelope = components['schemas']['ListEnvelope_ConnectionView_']
 export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_ConnectionEventView_']
 export type ApiKeyListEnvelope = components['schemas']['ListEnvelope_ApiKeyView_']
+export type ApiRequestListEnvelope = components['schemas']['ListEnvelope_ApiRequestView_']
 
 export interface Envelope<T> {
   data: T
@@ -95,6 +98,17 @@ function queryString(input: { limit?: number; cursor?: string }) {
   const params = new URLSearchParams()
   if (input.limit !== undefined) params.set('limit', String(input.limit))
   if (input.cursor) params.set('cursor', input.cursor)
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
+
+function observationQueryString(
+  input: Record<string, string | number | undefined>,
+) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined && value !== '') params.set(key, String(value))
+  }
   const query = params.toString()
   return query ? `?${query}` : ''
 }
@@ -123,6 +137,27 @@ export interface MutationOptions {
   csrfScope?: 'tenant' | 'platform' | 'support'
   ifMatch?: string
   idempotencyKey?: string
+}
+
+export interface ApiRequestQuery {
+  from?: string
+  to?: string
+  key_id?: string
+  actor_id?: string
+  route?: string
+  method?: string
+  status_code?: number
+  limit?: number
+  cursor?: string
+}
+
+export interface ApiUsageQuery {
+  from?: string
+  to?: string
+  key_id?: string
+  actor_id?: string
+  group_by?: 'actor' | 'route'
+  limit?: number
 }
 
 export class ApiClient {
@@ -415,6 +450,35 @@ export class ApiClient {
       `/api/v1/api-keys/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       { csrf: true },
+    )
+  }
+
+  listApiRequests(input: ApiRequestQuery = {}): Promise<ApiRequestListEnvelope> {
+    return this.request<ApiRequestListEnvelope>(
+      `/api/v1/api-requests${observationQueryString({
+        from: input.from,
+        to: input.to,
+        key_id: input.key_id,
+        actor_id: input.actor_id,
+        route: input.route,
+        method: input.method,
+        status_code: input.status_code,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  getApiUsage(input: ApiUsageQuery = {}): Promise<Envelope<ApiUsageView>> {
+    return this.request<Envelope<ApiUsageView>>(
+      `/api/v1/api-usage${observationQueryString({
+        from: input.from,
+        to: input.to,
+        key_id: input.key_id,
+        actor_id: input.actor_id,
+        group_by: input.group_by,
+        limit: input.limit,
+      })}`,
     )
   }
 

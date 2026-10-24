@@ -70,7 +70,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | 话术文本只用于草稿，发送由正常消息服务处理 | 停用/越组织读取拒绝；插入不形成外发副作用；修改已插草稿需用户确认，不自动替换发送内容 | AC07.02；闭合 |
 | F07.03 | M translations {source_channel,message_id,target_locale} -> Job -> 结果 -> 人工确认 | translation_jobs 保存译文，原文不覆盖；用户发送时走正常接口 | 超时 failed 原文可用；翻译无权限消息拒绝；未配置正规供应商不启用，生成式自动客服不在范围 | AC07.03；内部闭合，供应商 DEC07 |
 | F08.01 | M create key -> 列表 -> rotate -> revoke | api_keys 只存 hash/prefix，secret 首次返回；key.active -> revoked/expired | 丢首次 secret 不能 GET 找回，幂等重放仅元数据；旧 key 按明示撤销时间失效；scope 越权拒绝 | AC08.01；闭合 |
-| F08.02 | K 业务请求/重放后 M GET api-requests/api-usage | 请求日志、计费和幂等分开；同意图不重复计量 | 真实请求次数可计每次 HTTP，费用按业务意图去重；探针排除，失败分类明示，日志不含 secret | AC08.02；闭合，费率 DEC09 |
+| F08.02 | K 业务请求/重放后 M GET api-requests/api-usage | 请求日志、计费和幂等分开；观测统计真实 HTTP 记录，不带费用语义 | 真实请求次数按持久化 K 记录统计，探针排除，失败分类明示，日志不含 secret；F08.02A 已验收，计费型 F08.02B 等待 DEC09 | AC08.02A；已通过。AC08.02 费用/额度后续 |
 | F08.03 | M 查询契约/Demo -> api-tests 指定 scenario -> Job | 受控连接/场景/服务端白名单，仅在沙箱上下文运行 | arbitrary URL/recipient 拒绝；无真实环境不声称官方成功；SDK 生成等 DOC04 完成 | AC08.03；条件 DOC04、DEC04 |
 | F09.01 | M 新增 phrase/mode -> PATCH If-Match -> disable | keyword_rules 递增 rule_version，active 规则供事件消费者查询 | 词过长/未知模式拒绝；停用后不再新命中；删除是停用/归档，保留旧版本追溯 | AC09.01；闭合 |
 | F09.02 | 消息耐久后匹配 -> GET hits -> 授权读取正文 | rule+version+message 唯一命中；通知只带 ID | 重放 10 次仍一条命中；仅有规则权限不自动有正文权；旧规则词由版本记录追溯 | AC09.02；闭合 |

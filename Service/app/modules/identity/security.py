@@ -94,5 +94,7 @@ ADMIN_PERMISSIONS = frozenset(
         "api_keys.create",
         "api_keys.rotate",
         "api_keys.revoke",
+        "api_requests.read",
+        "api_usage.read",
     }
 )

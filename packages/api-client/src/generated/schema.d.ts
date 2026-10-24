@@ -56,6 +56,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/api-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Api Requests */
+        get: operations["list_api_requests_api_v1_api_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/api-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Api Usage */
+        get: operations["get_api_usage_api_v1_api_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/csrf": {
         parameters: {
             query?: never;
@@ -1367,6 +1401,97 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ApiRequestView */
+        ApiRequestView: {
+            /**
+             * Actor Id
+             * Format: uuid
+             */
+            actor_id: string;
+            /** Api Key Id */
+            api_key_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Method */
+            method: string;
+            /** Route */
+            route: string;
+            /** Status Code */
+            status_code: number;
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** ApiUsageGroup */
+        ApiUsageGroup: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /** Client Error Count */
+            client_error_count: number;
+            /** Group Key */
+            group_key: string;
+            /** Max Duration Ms */
+            max_duration_ms: number | null;
+            /** Other Count */
+            other_count: number;
+            /** Request Count */
+            request_count: number;
+            /** Server Error Count */
+            server_error_count: number;
+            /** Success Count */
+            success_count: number;
+            /** Success Rate */
+            success_rate: number | null;
+        };
+        /** ApiUsageTotals */
+        ApiUsageTotals: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /** Client Error Count */
+            client_error_count: number;
+            /** Max Duration Ms */
+            max_duration_ms: number | null;
+            /** Other Count */
+            other_count: number;
+            /** Request Count */
+            request_count: number;
+            /** Server Error Count */
+            server_error_count: number;
+            /** Success Count */
+            success_count: number;
+            /** Success Rate */
+            success_rate: number | null;
+        };
+        /** ApiUsageView */
+        ApiUsageView: {
+            /**
+             * From
+             * Format: date-time
+             */
+            from: string;
+            /**
+             * Group By
+             * @enum {string}
+             */
+            group_by: "actor" | "route";
+            /** Groups */
+            groups: components["schemas"]["ApiUsageGroup"][];
+            /**
+             * To
+             * Format: date-time
+             */
+            to: string;
+            totals: components["schemas"]["ApiUsageTotals"];
+        };
         /**
          * ApproveSupportAccessRequest
          * @description M 批准支持申请（OPENAPI-31）：批准范围必须是申请子集；If-Match 与
@@ -2003,6 +2128,14 @@ export interface components {
         ListEnvelope_ApiKeyView_: {
             /** Data */
             data: components["schemas"]["ApiKeyView"][];
+            page: components["schemas"]["PageMeta"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** ListEnvelope[ApiRequestView] */
+        ListEnvelope_ApiRequestView_: {
+            /** Data */
+            data: components["schemas"]["ApiRequestView"][];
             page: components["schemas"]["PageMeta"];
             /** Trace Id */
             trace_id: string;
@@ -2644,6 +2777,12 @@ export interface components {
         /** SingleEnvelope[ApiKeyIssueView] */
         SingleEnvelope_ApiKeyIssueView_: {
             data: components["schemas"]["ApiKeyIssueView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[ApiUsageView] */
+        SingleEnvelope_ApiUsageView_: {
+            data: components["schemas"]["ApiUsageView"];
             /** Trace Id */
             trace_id: string;
         };
@@ -3356,6 +3495,247 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SingleEnvelope_ApiKeyIssueView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_api_requests_api_v1_api_requests_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                key_id?: string | null;
+                actor_id?: string | null;
+                route?: string | null;
+                method?: string | null;
+                status_code?: number | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_ApiRequestView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_api_usage_api_v1_api_usage_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                key_id?: string | null;
+                actor_id?: string | null;
+                group_by?: "actor" | "route";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_ApiUsageView_"];
                 };
             };
             /** @description Bad Request */
