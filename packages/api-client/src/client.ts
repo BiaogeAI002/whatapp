@@ -43,6 +43,9 @@ export type DashboardSourceError = components['schemas']['DashboardSourceError']
 export type DashboardConversationRef = components['schemas']['DashboardConversationRef']
 export type DashboardRanking = components['schemas']['DashboardRanking']
 export type ProductCatalogItem = components['schemas']['ProductCatalogItem']
+export type QuickReplyView = components['schemas']['QuickReplyView']
+export type CreateQuickReplyRequest = components['schemas']['CreateQuickReplyRequest']
+export type PatchQuickReplyRequest = components['schemas']['PatchQuickReplyRequest']
 export type ProviderConfigView = components['schemas']['ProviderConfigView']
 export type CreateProviderConfigRequest = components['schemas']['CreateProviderConfigRequest']
 export type ConnectionView = components['schemas']['ConnectionView']
@@ -90,6 +93,7 @@ export type ConnectionListEnvelope = components['schemas']['ListEnvelope_Connect
 export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_ConnectionEventView_']
 export type ApiKeyListEnvelope = components['schemas']['ListEnvelope_ApiKeyView_']
 export type ApiRequestListEnvelope = components['schemas']['ListEnvelope_ApiRequestView_']
+export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
 
 export interface Envelope<T> {
   data: T
@@ -322,6 +326,70 @@ export class ApiClient {
 
   listProducts(): Promise<Envelope<ProductCatalogItem[]>> {
     return this.request<Envelope<ProductCatalogItem[]>>('/api/v1/products')
+  }
+
+  listQuickReplies(input: {
+    q?: string
+    enabled?: boolean
+    organization_id?: string
+    limit?: number
+    cursor?: string
+  } = {}): Promise<QuickReplyListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.q) params.set('q', input.q)
+    if (input.enabled !== undefined) params.set('enabled', String(input.enabled))
+    if (input.organization_id) params.set('organization_id', input.organization_id)
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<QuickReplyListEnvelope>(
+      `/api/v1/quick-replies${query ? `?${query}` : ''}`,
+    )
+  }
+
+  getQuickReply(id: string): Promise<Envelope<QuickReplyView>> {
+    return this.request<Envelope<QuickReplyView>>(
+      `/api/v1/quick-replies/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createQuickReply(
+    body: CreateQuickReplyRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<QuickReplyView>> {
+    return this.request<Envelope<QuickReplyView>>(
+      '/api/v1/quick-replies',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  updateQuickReply(
+    id: string,
+    body: PatchQuickReplyRequest,
+    version: number,
+  ): Promise<Envelope<QuickReplyView>> {
+    return this.request<Envelope<QuickReplyView>>(
+      `/api/v1/quick-replies/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  disableQuickReply(id: string, version: number): Promise<void> {
+    return this.request<void>(
+      `/api/v1/quick-replies/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
   }
 
   listProviderConfigs(input: { limit?: number; cursor?: string } = {}): Promise<ProviderConfigListEnvelope> {

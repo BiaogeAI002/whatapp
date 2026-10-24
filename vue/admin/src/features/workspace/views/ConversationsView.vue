@@ -8,14 +8,16 @@ import {
   type ConversationView,
   type MemberView,
   type MessageView,
+  type QuickReplyView,
   type ReplyBasesView,
 } from '@wa/api-client'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { authStore } from '../../auth/authStore'
 
 const conversations = ref<ConversationView[]>([])
 const connections = ref<ConnectionView[]>([])
 const members = ref<MemberView[]>([])
+const quickReplies = ref<QuickReplyView[]>([])
 const selected = ref<ConversationView>()
 const messages = ref<MessageView[]>([])
 const loading = ref(false)
@@ -24,6 +26,7 @@ const sendingReply = ref(false)
 const error = ref('')
 const replyBases = ref<ReplyBasesView>()
 const selectedReplyBasisId = ref('')
+const selectedQuickReplyId = ref('')
 const replyText = ref('')
 const connectionFilter = ref('')
 const query = ref('')
@@ -37,6 +40,9 @@ const messageList = ref<{ scrollTop: number; scrollHeight: number }>()
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canUpdate = computed(() => permissions.value.has('conversations.update'))
 const canSend = computed(() => permissions.value.has('messages.send'))
+const canReadQuickReplies = computed(
+  () => permissions.value.has('quick_replies.read'),
+)
 const canAssign = computed(
   () =>
     permissions.value.has('conversations.assign') &&
@@ -182,6 +188,24 @@ function newClientMessageId() {
   })
 }
 
+async function insertQuickReply(id: string) {
+  const quickReply = quickReplies.value.find(item => item.id === id)
+  selectedQuickReplyId.value = ''
+  if (!quickReply) return
+  if (replyText.value.trim()) {
+    try {
+      await ElMessageBox.confirm(
+        '当前草稿非空，确定替换为所选话术吗？',
+        '替换草稿',
+        { type: 'warning' },
+      )
+    } catch {
+      return
+    }
+  }
+  replyText.value = quickReply.body
+}
+
 async function sendReply() {
   const conversation = selected.value
   const text = replyText.value.trim()
@@ -244,7 +268,19 @@ async function loadConversations() {
           page: { limit: 100, next_cursor: null },
           trace_id: '',
         })
-    const [connectionResult, memberResult, conversationResult] = await Promise.all([
+    const quickReplyRequest = currentPermissions.has('quick_replies.read')
+      ? api.listQuickReplies({ enabled: true, limit: 100 })
+      : Promise.resolve({
+          data: [] as QuickReplyView[],
+          page: { limit: 100, next_cursor: null },
+          trace_id: '',
+        })
+    const [
+      connectionResult,
+      memberResult,
+      conversationResult,
+      quickReplyResult,
+    ] = await Promise.all([
       connectionRequest,
       memberRequest,
       api.listConversations({
@@ -255,10 +291,12 @@ async function loadConversations() {
         unread: boolValue(unreadFilter.value),
         limit: 100,
       }),
+      quickReplyRequest,
     ])
     connections.value = connectionResult.data
     members.value = memberResult.data
     conversations.value = conversationResult.data
+    quickReplies.value = quickReplyResult.data
     const retained = conversations.value.find(item => item.id === selected.value?.id)
     if (retained) {
       await selectConversation(retained)
@@ -553,6 +591,26 @@ onMounted(() => {
               />
             </div>
             <div class="conversation-composer-actions">
+              <label
+                v-if="canReadQuickReplies && quickReplies.length"
+                class="conversation-quick-reply"
+              >
+                <span>话术</span>
+                <select
+                  v-model="selectedQuickReplyId"
+                  aria-label="选择话术"
+                  @change="insertQuickReply(selectedQuickReplyId)"
+                >
+                  <option value="">选择话术</option>
+                  <option
+                    v-for="quickReply in quickReplies"
+                    :key="quickReply.id"
+                    :value="quickReply.id"
+                  >
+                    {{ quickReply.title }}
+                  </option>
+                </select>
+              </label>
               <small v-if="replyBases && !replyBases.connection_ready">
                 当前连接或会话暂不可发送
               </small>
@@ -628,3 +686,21 @@ onMounted(() => {
     </el-dialog>
   </section>
 </template>
+
+<style scoped>
+.conversation-quick-reply {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.conversation-quick-reply select {
+  min-width: 180px;
+  min-height: 30px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  padding: 0 0.6rem;
+  background: var(--el-fill-color-blank);
+}
+</style>

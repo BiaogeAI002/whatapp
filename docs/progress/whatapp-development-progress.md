@@ -421,3 +421,11 @@ flowchart LR
 - K 未读筛选返回 403；reply-bases、mark-read、assign、ensure、发送和其他写接口继续 401。M 行为不变。
 - API key 页面支持多 scope 选择。真实 messages-only key 通过浏览器验收，4 个新 route 自动进入调用记录。
 - 验证：Service 598 passed，line 94.41% / branch 83.07%；Ruff/mypy、OpenAPI 双跑、迁移往返、API Client 31/31、Admin 171/171 及 typecheck/lint/build 通过。真实浏览器复验 K 以外部 JID 搜索返回 0 条。证据见 `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`，跨功能影响见 `docs/delivery/IMPACT-REGISTER.md`。
+
+### T06-A1：话术库与草稿插入
+
+- rev13 新增 quick_replies、读写权限和菜单；organization_id 为空表示租户公共，非空仅同组织可见。
+- M-only CRUD 具备租户隔离、组织过滤、创建幂等、If-Match CAS 和软停用；详情跨范围统一404。
+- `/quick-replies` 接入真实管理 API；`/conversations` 增加话术草稿选择，替换非空草稿需确认且不会发送消息。
+- 真实浏览器完成 UI 创建、编辑、停用和草稿插入；消息数保持1→1，无外发副作用。F07.02 转 connected，F07.01/03与F09继续未完成。
+- 验证：Service 608 passed，line 94.30% / branch 82.47%；迁移往返、Ruff/mypy、OpenAPI双跑、API Client 32/32、Admin 178/178及typecheck/lint/build通过。证据见 `docs/delivery/API07-T06A1-LOCAL-MANUAL-TEST.md`。

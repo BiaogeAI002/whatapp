@@ -111,7 +111,7 @@
 | AC06.02A | M 成员选择同会话真实 inbound 消息，发送纯文本 service 回复；重放同一 client_message_id、重启 worker；随后收到 delivery/read 回执；再模拟明确拒绝与响应丢失 | 首次 202 queued，同 ID+hash 不重复 provider 调用/额度；worker 重验当前权限/依据/连接；明确接受后 accepted→delivered→read，late delivered/failure 不回退；明确 4xx 为 failed 并释放尚未使用额度；超时/5xx 为 unknown、reservation=reconciliation_required，后续 worker 不再重发 |
 | AC06.03 | 请求尚未验证的群组/历史全量/在线资料 | 返回 unsupported/unverified 的明确原因；只有真实联调证明才标 supported |
 | AC07.01 | 两位客服CAS接手；V2猜V1对话；A读取seq2后seq3同时到达 | 一人接手；越权拒绝；A未读保留seq3，B原未读不变；后台刷新/hide/close不标read；visitor游标另算；BC020-BC026逐实例执行 |
-| AC07.02 | 使用话术插入、编辑、禁用、跨组织访问 | 插入不自动发送；停用不可再次使用；范围外不可读取 |
+| AC07.02 | 使用话术插入、编辑、禁用、跨组织访问 | 插入不自动发送；替换非空草稿需确认；停用不可再次使用；范围外不可读取。T06-A1 已通过 API 测试、真实浏览器和消息数不变证据 |
 | AC07.03 | 翻译超时/错误或成功后未人工确认 | 原文不丢、不自动外发；成功译文待确认；日志无供应商密钥 |
 | AC08.01 | 创建/重放创建/撤销/过期/scope 越权 key | secret 仅一次返回；重放只元数据；撤销和过期立即拒绝，不能重新读取 secret |
 | AC08.01A | T05-A：M 管理员创建/轮换/撤销 key；同键同内容重放、并发重试与不同内容冲突；K 读取 scope 内连接 | 创建/轮换 secret 一次且 no-store；并发同键只产生一个 key/一次轮换；列表无 secret/hash；resource_scope 在 SQL 分页前过滤；M/K 歧义、写路由K、未知/撤销/过期统一 401；有效 K 请求含未处理 500 均写最小 api_requests |

@@ -108,7 +108,7 @@ F06.02A 的 rev10 物理约束进一步固定为：`messages` 增加 client_mess
 | `visitor_conversations` T | visitor_session_id:Id!、publication_id:Id!、previous_conversation_id:Id?、assignee_id:Id?、status:SM07!、last_message_at:Time? | tenant+assignee+status；version CAS；closed 后新咨询关联 previous，不复活旧记录 |
 | `visitor_conversation_views` T | conversation_id:Id!、membership_id:Id!、hidden_before_message_id:Id?、read_seq:Int=0 | tenant+conversation+member 唯一；hide 不改变 read_seq，read_seq 原子 max 更新且不能超过已交付的合法消息序号 |
 | `visitor_messages` T | conversation_id:Id!、sender_type:visitor/member!、sender_id:Id!、client_message_id:Id!、body:Text(4096)!、occurred_at:Time! | tenant+conversation+sender+client_message_id 唯一；sender 身份服务端推导 |
-| `quick_replies` T | title:V(80)!、category:V(40)?、body:Text(4096)!、enabled:Bool=true | 可按组织授权；引用为插入而非直接发送 |
+| `quick_replies` T | organization_id:Id?、title:V(80)!、category:V(40)?、body:Text(4096)!、enabled:Bool=true、created_by:Id!、version:Int=1 | organization_id 空为租户公共，非空只对同组织成员可见且创建后不可修改；修改/停用按 version CAS；引用只插入草稿，不直接发送 |
 | `service_invitations` T | visitor_session_id:Id!、invited_by:Id!、expires_at:Time!、accepted_at:Time? | 访客主动选择，不远控弹窗或设备 |
 | `translation_jobs` T | source_channel:whatsapp/web!、message_id:Id!、target_locale:V(16)!、status:SM12!、translated_text:Text(8192)?、error_code:V(80)? | 来源类型+ID 需授权；保留原文；供应商秘密不在行中 |
 | `keyword_rules` T | phrase:V(200)!、mode:exact/contains!、enabled:Bool=true、rule_version:Int=1 | 修改词和模式递增版本；补扫固定版本 |

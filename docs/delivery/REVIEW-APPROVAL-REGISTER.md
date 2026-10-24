@@ -14,8 +14,8 @@
 | 当前功能分支 | `feat/api04-dashboard-catalog` |
 | T05-C 产品实现基线 | `c28934b`；其后文档补充不改写实现基线 |
 | `main` | `dff82b4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K |
-| 整体状态 | T03 done；T04/T05 in progress；T06+ planned |
+| 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02 |
+| 整体状态 | T03 done；T04/T05/T06 in progress；T07+ planned |
 | `main` 合并 | 禁止，等待 `REV-001` 和用户合并决定 |
 
 ## 审核登记
@@ -37,6 +37,7 @@
 | REV-011 | T10 分析、实时访客和导出 | 审查同意、Cookie、PV/UV、数据擦除、导出授权和保留窗口 | DEC05 与指标口径 | 容量/保留证据 | blocked |
 | REV-012 | T12 邮件、短信、OAuth、翻译和受控出口 | 审查供应商秘密、SSRF、固定目标和配置回滚 | DEC07 | 合同、端点清单和许可 | blocked |
 | REV-013 | T13 模拟商店和服务端订单 | 审查服务端算价、快照、过期、模拟支付和 production 禁用 | DEC06 | 固定虚构商品/配送资料 | blocked |
+| REV-014 | T06-A1 F07.02 话术库 | 审查租户/组织范围、创建幂等、If-Match、软停用、正文权限和“只插草稿不发送”副作用 | 用户已批准 T06-A1 计划 | 无 | user-approved；implementation accepted；GPT review pending |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05/07/10、T14 真实 RPO/RTO | blocked |
 
 ## 当前立即需要提交的审核包
@@ -51,9 +52,12 @@
 - `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`
 - `docs/delivery/API08-T05B-LOCAL-MANUAL-TEST.md`
 - `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`
+- `docs/delivery/API07-T06A1-LOCAL-MANUAL-TEST.md`
 - `docs/superpowers/plans/2026-10-23-t05a-api-keys-k-connection-read.md`
 - `docs/superpowers/plans/2026-10-23-t05b-api-request-observability.md`
 - `docs/superpowers/plans/2026-10-23-t05c-k-conversation-read.md`
+- `docs/superpowers/plans/2026-10-23-t06a1-quick-replies.md`
+- `docs/superpowers/specs/2026-10-23-t06a1-quick-replies-design.md`
 - `main..当前功能分支 HEAD` 全部代码、迁移、测试和文档；T05-C 产品实现基线为 `c28934b`
 
 重点结论必须回答：

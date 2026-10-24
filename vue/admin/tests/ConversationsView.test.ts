@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
-import { ApiError, api, type ConversationView, type MessageView } from '@wa/api-client'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import {
+  ApiError,
+  api,
+  type ConversationView,
+  type MessageView,
+  type QuickReplyView,
+} from '@wa/api-client'
 import ConversationsView from '../src/features/workspace/views/ConversationsView.vue'
 import { authStore } from '../src/features/auth/authStore'
 
@@ -57,6 +63,16 @@ const messages: MessageView[] = [
   },
 ]
 
+const quickReply: QuickReplyView = {
+  id: 'quick-1',
+  organization_id: 'org-1',
+  title: '欢迎语',
+  category: '售前',
+  body: '您好，感谢咨询。',
+  enabled: true,
+  version: 1,
+}
+
 const wrappers: ReturnType<typeof mount>[] = []
 function render() {
   const wrapper = mount(ConversationsView, {
@@ -81,6 +97,7 @@ beforeEach(() => {
           'messages.send',
           'connections.read',
           'members.read',
+          'quick_replies.read',
         ],
       },
     })
@@ -160,6 +177,11 @@ beforeEach(() => {
     }],
     page: { limit: 100, next_cursor: null },
     trace_id: 'members',
+  })
+  vi.spyOn(api, 'listQuickReplies').mockResolvedValue({
+    data: [quickReply],
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'quick-replies',
   })
 })
 
@@ -353,5 +375,41 @@ describe('ConversationsView', () => {
     expect(wrapper.text()).toContain(
       'HTTP 409 · QUOTA_EXCEEDED · 消息额度不足 · trace_id=trace-send-failed',
     )
+  })
+
+  it('inserts a quick reply into the draft without sending a message', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listQuickReplies).toHaveBeenCalledWith({
+      enabled: true,
+      limit: 100,
+    })
+    await wrapper.find('[aria-label="选择话术"]').setValue('quick-1')
+    await flushPromises()
+
+    expect(
+      (wrapper.find('[aria-label="回复内容"] textarea').element as HTMLTextAreaElement).value,
+    ).toBe('您好，感谢咨询。')
+    expect(api.sendConversationText).not.toHaveBeenCalled()
+  })
+
+  it('asks before replacing a non-empty conversation draft', async () => {
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="回复内容"] textarea').setValue('已有草稿')
+    await wrapper.find('[aria-label="选择话术"]').setValue('quick-1')
+    await flushPromises()
+
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+      '当前草稿非空，确定替换为所选话术吗？',
+      '替换草稿',
+      { type: 'warning' },
+    )
+    expect(
+      (wrapper.find('[aria-label="回复内容"] textarea').element as HTMLTextAreaElement).value,
+    ).toBe('您好，感谢咨询。')
+    expect(api.sendConversationText).not.toHaveBeenCalled()
   })
 })

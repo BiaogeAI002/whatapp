@@ -13,6 +13,7 @@ export const workspaceViews = {
   'api-requests': () => import('../../features/workspace/views/ApiRequestsView.vue'),
   connections: () => import('../../features/workspace/views/ConnectionsView.vue'),
   conversations: () => import('../../features/workspace/views/ConversationsView.vue'),
+  'quick-replies': () => import('../../features/workspace/views/QuickRepliesView.vue'),
   'contact-import': () => import('../../features/workspace/views/ContactImportView.vue'),
   'template-market': () => import('../../features/workspace/views/TemplateMarketView.vue'),
   publications: () => import('../../features/workspace/views/PublicationsView.vue'),

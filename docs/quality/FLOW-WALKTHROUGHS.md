@@ -67,7 +67,7 @@ S 页后续回归：直接打开/刷新必须先 GET support-auth/csrf 重验 S/
 
 F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本人已读、同租户双成员独立游标、跨租户 404 和 webhook 重放去重，状态转 `connected`。实时验收消息为 MSISDN 发件人回复“收到消息”，webhook trace `e82c25fa…`；另有真实 LID 入库与重放覆盖。证据见 `docs/delivery/API06-LOCAL-MANUAL-TEST.md`。
 | F07.01 | V inquiries -> M list/detail -> claim -> reply -> transfer/resolve/close | visitor_conversations/messages，claim CAS；SM07 open -> assigned -> resolved/closed | 两人 claim 只一成功；V2 猜 V1 拒绝；closed 新消息建新对话关联旧记录，不复活；来自网站的回复不走 WhatsApp | AC07.01；闭合 |
-| F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | 话术文本只用于草稿，发送由正常消息服务处理 | 停用/越组织读取拒绝；插入不形成外发副作用；修改已插草稿需用户确认，不自动替换发送内容 | AC07.02；闭合 |
+| F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | organization_id 空为租户公共、非空仅同组织可见；话术只用于草稿，发送由正常消息服务处理 | 停用/越租户/越组织读取拒绝；插入不形成外发副作用；替换已有草稿需确认，不自动发送 | AC07.02；T06-A1 已通过 |
 | F07.03 | M translations {source_channel,message_id,target_locale} -> Job -> 结果 -> 人工确认 | translation_jobs 保存译文，原文不覆盖；用户发送时走正常接口 | 超时 failed 原文可用；翻译无权限消息拒绝；未配置正规供应商不启用，生成式自动客服不在范围 | AC07.03；内部闭合，供应商 DEC07 |
 | F08.01 | M create key -> 列表 -> rotate -> revoke | api_keys 只存 hash/prefix，secret 首次返回；key.active -> revoked/expired | 丢首次 secret 不能 GET 找回，幂等重放仅元数据；旧 key 按明示撤销时间失效；scope 越权拒绝 | AC08.01；闭合 |
 | F08.02 | K 业务请求/重放后 M GET api-requests/api-usage | 请求日志、计费和幂等分开；观测统计真实 HTTP 记录，不带费用语义 | 真实请求次数按持久化 K 记录统计，探针排除，失败分类明示，日志不含 secret；F08.02A 已验收，计费型 F08.02B 等待 DEC09 | AC08.02A；已通过。AC08.02 费用/额度后续 |

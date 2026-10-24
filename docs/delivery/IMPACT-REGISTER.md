@@ -88,3 +88,45 @@
 - REV-004：K 消息正文只读的实现和安全边界等待 GPT 独立技术复查。
 - REV-003：本次 OpenAPI 变化需纳入当前批次独立复查。
 - REV-001：功能分支仍禁止合并 `main`，等待整体复查和用户合并决定。
+
+## IMPACT-002：T06-A1 话术与草稿插入
+
+### 直接影响
+
+| 编号 | 功能 | 变更 | 边界 |
+| --- | --- | --- | --- |
+| F07.02 | 话术管理 | 新增 M-only 话术列表、详情、创建、编辑和软停用 | 不产生外发消息 |
+| F07.02 | 会话草稿 | `/conversations` 可选择启用话术插入当前草稿 | 非空草稿替换需确认，选择不调用发送接口 |
+| API07 | API Client | 新增 quick reply 五个方法和两套 request/view 类型 | K 不开放 |
+
+### 跨层影响
+
+| 层 | 影响 |
+| --- | --- |
+| 数据模型 | rev13 新增 quick_replies；tenant+id 主键，可选组织范围，created_by 和复合 FK |
+| 权限 | 新增 `quick_replies.read/write` 和 `menu.quick-replies`，不默认扩大现有角色 |
+| HTTP | 新增 M-only CRUD；POST 要求 CSRF+Idempotency-Key，PATCH/DELETE 要求 CSRF+If-Match |
+| 前端 | 话术库从 demo-only 转 connected；会话页只增加草稿选择入口 |
+| 迁移入口 | `migrations/env.py` 注册 quick reply metadata，避免 autogenerate 误报删表 |
+| 现有消息 | M 会话读取/发送/回执、Evolution 和 worker 未改变 |
+
+### 明确不受影响
+
+- 翻译 F07.03 仍受 DEC07。
+- 网站客服 F07.01、关键词 F09、真实公开访客端 T09。
+- K/P/S 身份、开放 API scope、WhatsApp 外发和额度计费。
+
+### 验证证据
+
+- 后端 quick replies + OpenAPI 锁：14/14；Service 全量 608 passed，line 94.30%，branch 82.47%。
+- API Client：32/32；Admin：178/178，typecheck/lint/build 通过。
+- rev13 `upgrade → downgrade → upgrade → alembic check` 通过，权限/菜单 seed 已实查。
+- OpenAPI 双跑 SHA-256 一致：`e53e73bc9ca9b20de6659bb9d5fa8d933f33beb685785439898a052577680430`；112 个 `$ref` 可解析。
+- 真实浏览器：UI 创建、编辑、停用成功；草稿替换后消息数 1→1，未发送。
+- [验收记录](API07-T06A1-LOCAL-MANUAL-TEST.md)
+
+### 未关闭门禁
+
+- REV-014：T06-A1 等待 GPT/独立技术复查。
+- REV-003：quick reply OpenAPI 变化随本批复查。
+- REV-001：功能分支仍禁止合并 `main`。

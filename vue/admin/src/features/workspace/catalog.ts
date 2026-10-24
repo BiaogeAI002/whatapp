@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'conversations' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -35,7 +35,7 @@ export const pages: PageDefinition[] = [
   page('provider-configs', '渠道配置', '连接与消息', 'F05', 'Evolution provider 配置与部署级密钥状态。', ['提供商', '秘密已配置', '能力'], ['新增', '删除'], 'provider-configs'),
   page('conversations', '消息工作台', '连接与消息', 'F06', '连接选择、搜索、未读、关注、归档与消息状态。', ['连接', '联系人', '未读'], [], 'conversations'),
   page('customer-service', '网站客服', '客户运营', 'F07', '访客咨询、接手、转交、关闭与本人已读。', ['负责人', '访客状态', '未读'], [], 'conversation'),
-  page('quick-replies', '话术库', '客户运营', 'F07', '分类管理与插入草稿；选择话术不自动发送。', ['分类', '语言', '正文']),
+  page('quick-replies', '话术库', '客户运营', 'F07', '分类管理与插入草稿；选择话术不自动发送。', ['分类', '范围', '正文'], ['新建话术', '编辑', '停用'], 'quick-replies'),
   page('translations', '翻译任务', '客户运营', 'F07', '原文与译文对照，人工确认后才允许发送。', ['目标语言', '原文', '译文'], ['创建翻译', '详情']),
   page('api-keys', 'API 密钥', '开发者', 'F08', '创建最小权限、限定连接范围且可轮换的租户 API 密钥。', ['Scope', '资源范围', '到期时间'], ['创建密钥', '轮换', '吊销'], 'api-keys'),
   page('api-requests', '调用记录', '开发者', 'F08', '请求关联、路由、状态、时间和授权范围。', ['请求 ID', '路由', 'HTTP状态'], [], 'api-requests'),

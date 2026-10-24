@@ -56,6 +56,94 @@ describe('ApiClient', () => {
     expect(result.trace_id).toBe('trace-products')
   })
 
+  it('manages F07 quick replies with scope, idempotency and CAS headers', async () => {
+    const quickReply = {
+      id: 'quick-1',
+      organization_id: 'org-1',
+      title: '欢迎语',
+      category: '售前',
+      body: '您好，感谢咨询。',
+      enabled: true,
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-quick-reply' },
+            trace_id: 'csrf',
+          })
+        }
+        if (path === '/api/v1/quick-replies' && init?.method === 'POST') {
+          return jsonResponse(201, { data: quickReply, trace_id: 'quick-create' })
+        }
+        if (path === '/api/v1/quick-replies/quick-1' && init?.method === 'PATCH') {
+          return jsonResponse(200, {
+            data: { ...quickReply, title: '更新欢迎语', version: 2 },
+            trace_id: 'quick-patch',
+          })
+        }
+        if (path === '/api/v1/quick-replies/quick-1' && init?.method === 'DELETE') {
+          return jsonResponse(204, null)
+        }
+        return jsonResponse(200, {
+          data: [quickReply],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'quick-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listQuickReplies({
+      q: '欢迎',
+      enabled: true,
+      organization_id: 'org-1',
+      limit: 20,
+    })
+    const created = await client.createQuickReply(
+      {
+        title: '欢迎语',
+        category: '售前',
+        body: '您好，感谢咨询。',
+        enabled: true,
+        organization_id: 'org-1',
+      },
+      'quick-reply-create-123456',
+    )
+    const updated = await client.updateQuickReply(
+      'quick-1',
+      { title: '更新欢迎语' },
+      1,
+    )
+    await client.disableQuickReply('quick-1', 2)
+
+    expect(listed.data[0]?.title).toBe('欢迎语')
+    expect(created.data.organization_id).toBe('org-1')
+    expect(updated.data.version).toBe(2)
+    expect(requests[0]?.input).toBe(
+      '/api/v1/quick-replies?q=%E6%AC%A2%E8%BF%8E&enabled=true&organization_id=org-1&limit=20',
+    )
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-quick-reply',
+      'Idempotency-Key': 'quick-reply-create-123456',
+    })
+    expect(JSON.parse(String(requests[2]?.init?.body))).toMatchObject({
+      title: '欢迎语',
+      organization_id: 'org-1',
+    })
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'If-Match': '"1"',
+      'X-CSRF-Token': 'csrf-quick-reply',
+    })
+    expect(requests[4]?.init?.headers).toMatchObject({
+      'If-Match': '"2"',
+      'X-CSRF-Token': 'csrf-quick-reply',
+    })
+  })
+
   it('sends X-Request-ID header for log correlation', async () => {
     let capturedHeaders: HeadersInit | undefined
     const client = new ApiClient({

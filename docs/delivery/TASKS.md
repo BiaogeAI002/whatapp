@@ -35,7 +35,7 @@
 | T03 | done；T02、DEC04（已批）；rev8 + 浏览器 AC05 已完成 | F05，F04/19 连接部分 | connections、provider adapter（Evolution 首发、WAHA 备选）、onboarding、连接管理页 | AC05，自有账号内核扫码接入与撤销真实证明，能力不虚报 |
 | T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；其余 F06.02/F06.03 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展已通过；AC06.02/06.03、AC10.02、AC20.01 后续 |
 | T05 | in progress；T05-A/B/C done/connected；T04、DEC09；计费型 F08.02B、F08.03、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测和 K 会话只读已接入；计费用量、开发者文档、沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 已通过；AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
-| T06 | planned；T04、DEC07 翻译 | F07/F09 | customer_service/quick_replies/translation/keywords、客服 UI | AC07/09；模拟访客合同先通过，真实公开双端由 T09 验收，不循环依赖 |
+| T06 | in progress；T06-A1 F07.02 done/connected；T04；F07.01/F07.03/F09 planned；DEC07 只阻断翻译 | F07/F09 | T06-A1 已落地 quick_replies、组织范围、会话草稿插入；网站客服、翻译和关键词待做 | AC07.02 已通过；AC07.01/07.03、AC09.01-03 后续；真实公开双端仍由 T09 验收 |
 | T07 | planned；T04/T05 | F10/F11 | imports/campaigns/message_templates/worker、导入/活动/报告页 | AC10/11；行错误/同意/退订/暂停/unknown/重启 |
 | T08 | planned；T02/T04、DEC08 模板范围 | F12/F13 | template registry/schema/review/install/publications、模板/配置/预览 | AC12/13；恶意包拒绝，版本固定，原子发布/回滚 |
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |

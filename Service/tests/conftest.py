@@ -47,6 +47,7 @@ _TABLES = (
     "connection_assignments",
     "connection_events",
     "connection_event_inbox",
+    "quick_replies",
     "contacts",
     "contact_identities",
     "conversations",

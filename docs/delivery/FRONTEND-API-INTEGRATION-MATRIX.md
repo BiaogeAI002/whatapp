@@ -78,7 +78,9 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F03 支持访问 | API03 | 支持访问审批、S 会话 | `authorizationSupportAdapters.ts` / `supportAuthStore.ts` | `listSupportAccessRequests`、`createSupportAccessRequest`、`approveSupportAccessRequest`、`createSupportSession`、`getSupportCsrf`、`listSupportMembers`、`listSupportOrganizations`、`logoutSupportSession` | `connected` | 支持请求/审批、独立 S 会话已接入，浏览器人工流程（MAN01–MAN09）已通过验收并正式转正 |
 | F04 工作台/功能目录 | API04 | 工作台概览、功能目录 | `DashboardView` / `ProductsView.vue` | `getDashboard`、`listProducts` | `connected` | 页面消费真实 API04；KPI 数据源按 T10 接入前返回显式 partial，目录未验证能力不显示已启用 |
 | F05 连接与渠道 | API05 | 企业连接、渠道配置 | `ConnectionsView` / `ProviderConfigsView.vue` | API05 客户端全量方法 | `connected` | Evolution CRUD、真实扫码、能力、组织分配、健康检查、撤销和归档已通过浏览器验收 |
-| F06/F07 消息与客服 | API06/API07 | 消息工作台、网站客服 | 通用 Demo | 无 | `demo-only` | 真实消息发送和客服 API 未完成 |
+| F06 消息工作台 | API06 | 会话、消息、回复 | `ConversationsView.vue` | API06 读取/发送/归档/分配/已读 | `connected` | 真实 Evolution 入站、文本发送和回执已验收 |
+| F07.02 话术库 | API07 | 话术管理、会话草稿插入 | `QuickRepliesView.vue` / `ConversationsView.vue` | `list/get/create/update/disableQuickReply` | `connected` | 租户/组织范围、CAS、幂等、软停用和草稿插入不发送已通过浏览器验收 |
+| F07.01/03 网站客服与翻译 | API07 | 访客会话、翻译 | 通用 Demo | 无 | `demo-only` | 访客会话与翻译 API 未完成；翻译受 DEC07 |
 | F08.01A/02A 开发者中心 | API08 | API 密钥、调用记录、请求观测、K 连接/消息 scope | `ApiKeysView` / `ApiRequestsView.vue` | `list/create/rotate/revokeApiKey`、`listApiRequests`、`getApiUsage` | `connected` | secret 一次展示、K 连接/消息只读、模板化调用明细和 actor/route 观测已通过浏览器验收；计费额度和沙箱未接入 |
 | F08.03 开发者中心 | API08 | 契约文档、沙箱测试 | 通用 Demo | 无 | `demo-only` | DOC04 与固定沙箱场景契约未完成 |
 | F09 关键词 | API09 | 规则、命中、扫描 | 通用 Demo | 无 | `demo-only` | 后端规则与命中 API 未完成 |

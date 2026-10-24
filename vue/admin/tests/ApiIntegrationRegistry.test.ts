@@ -13,7 +13,16 @@ describe('frontend API integration registry', () => {
   it('does not claim live integration without a concrete client method', () => {
     const connected = frontendIntegrationRegistry.filter(item => item.state === 'connected')
 
-    expect([...new Set(connected.map(item => item.feature))]).toEqual(['F01', 'F02', 'F03', 'F04', 'F05', 'F06', 'F08'])
+    expect([...new Set(connected.map(item => item.feature))]).toEqual([
+      'F01',
+      'F02',
+      'F03',
+      'F04',
+      'F05',
+      'F06',
+      'F07',
+      'F08',
+    ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F03' && item.pageIds.includes('roles'))?.state).toBe('connected')
@@ -55,5 +64,27 @@ describe('frontend API integration registry', () => {
 
   it('routes API requests to the real observability view', () => {
     expect(pages.find(page => page.id === 'api-requests')?.kind).toBe('api-requests')
+  })
+
+  it('marks only F07.02 quick replies connected', () => {
+    const quickReplies = frontendIntegrationRegistry.find(
+      item => item.pageIds.includes('quick-replies'),
+    )
+    const customerService = frontendIntegrationRegistry.find(
+      item => item.pageIds.includes('customer-service'),
+    )
+
+    expect(quickReplies?.state).toBe('connected')
+    expect(quickReplies?.apiMethods).toEqual([
+      'listQuickReplies',
+      'getQuickReply',
+      'createQuickReply',
+      'updateQuickReply',
+      'disableQuickReply',
+    ])
+    expect(customerService?.state).toBe('demo-only')
+    expect(pages.find(page => page.id === 'quick-replies')?.kind).toBe(
+      'quick-replies',
+    )
   })
 })

@@ -1,6 +1,6 @@
 # T06-A1 Quick Replies Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Implement tenant/organization-scoped quick replies and safe insertion into the existing conversation draft without sending a message.
 
@@ -38,7 +38,7 @@
 - Produces: `QuickReplyView`, `CreateQuickReplyRequest`, `PatchQuickReplyRequest`.
 - Produces: migration revision `f6b8d0c3e5a7` after `e5a7c9b2d4f6`.
 
-- [ ] **Step 1: Write failing schema tests**
+- [x] **Step 1: Write failing schema tests**
 
 ```python
 def test_quick_reply_tables_and_permissions_exist(db_engine):
@@ -51,7 +51,7 @@ def test_quick_reply_tables_and_permissions_exist(db_engine):
     assert codes == {"quick_replies.read", "quick_replies.write"}
 ```
 
-- [ ] **Step 2: Run schema test to verify RED**
+- [x] **Step 2: Run schema test to verify RED**
 
 Run:
 
@@ -61,11 +61,11 @@ Run:
 
 Expected: FAIL because `quick_replies` and rev13 do not exist.
 
-- [ ] **Step 3: Add model and migration**
+- [x] **Step 3: Add model and migration**
 
 Create `quick_replies` with composite tenant/id primary key, nullable organization, title/category/body, enabled, created_by, public timestamps/version, composite tenant FKs and the lookup index. Seed the two permissions and `menu.quick-replies`. Add the table to `_TABLES`.
 
-- [ ] **Step 4: Run migration and schema test**
+- [x] **Step 4: Run migration and schema test**
 
 Run migration on an isolated database:
 
@@ -91,7 +91,7 @@ Expected: all commands exit 0; schema test passes.
 - Produces: `list_quick_replies`, `get_quick_reply`, `create_quick_reply`, `patch_quick_reply`, `disable_quick_reply`.
 - Produces routes: `GET/POST /api/v1/quick-replies`, `GET/PATCH/DELETE /api/v1/quick-replies/{id}`.
 
-- [ ] **Step 1: Write failing authorization and scope tests**
+- [x] **Step 1: Write failing authorization and scope tests**
 
 ```python
 def test_quick_replies_require_m_session_and_permissions(client):
@@ -104,7 +104,7 @@ def test_organization_scope_hides_other_org_reply(client, quick_reply_setup):
     assert other.status_code == 404
 ```
 
-- [ ] **Step 2: Run tests to verify RED**
+- [x] **Step 2: Run tests to verify RED**
 
 Run:
 
@@ -114,17 +114,17 @@ pytest -q tests/integration/quick_replies/test_quick_replies_api.py -k "require_
 
 Expected: FAIL because routes/model service are absent.
 
-- [ ] **Step 3: Implement guarded CRUD**
+- [x] **Step 3: Implement guarded CRUD**
 
 List/detail filter by tenant and `(organization_id IS NULL OR organization_id = actor.organization_id)`. Create organization-bound rows only when the actor belongs to that organization. PATCH/DELETE resolve through the same visible scope, apply `If-Match`, increment version and update `updated_at`.
 
-- [ ] **Step 4: Run GREEN**
+- [x] **Step 4: Run GREEN**
 
 Run the two tests again.
 
 Expected: PASS.
 
-- [ ] **Step 5: Write failing idempotency/CAS/soft-delete tests**
+- [x] **Step 5: Write failing idempotency/CAS/soft-delete tests**
 
 ```python
 def test_create_replay_and_hash_conflict(client, quick_reply_setup):
@@ -159,11 +159,11 @@ def test_patch_and_delete_require_current_version(client, quick_reply_setup):
     )
 ```
 
-- [ ] **Step 6: Implement idempotency and ETag behavior**
+- [x] **Step 6: Implement idempotency and ETag behavior**
 
 Use `IdempotencyRecord` with operation `quick_reply.create`, canonical SHA-256 request hash and 24h expiry. Add `Location` and quoted `ETag` headers for create/detail/patch. DELETE sets `enabled=false`, increments version and is idempotent for already disabled rows.
 
-- [ ] **Step 7: Run backend tests**
+- [x] **Step 7: Run backend tests**
 
 Run:
 
@@ -187,7 +187,7 @@ Expected: PASS.
 - Produces API client methods: `listQuickReplies`, `getQuickReply`, `createQuickReply`, `patchQuickReply`, `disableQuickReply`.
 - Create consumes `idempotencyKey`; PATCH/DELETE consume `ifMatchVersion`.
 
-- [ ] **Step 1: Write failing API client tests**
+- [x] **Step 1: Write failing API client tests**
 
 ```typescript
 it('manages quick replies with exact headers', async () => {
@@ -210,7 +210,7 @@ it('manages quick replies with exact headers', async () => {
 
 The mocked fetch must also assert `Idempotency-Key: quick-reply-idempotency` on POST and `If-Match: "2"` / `"3"` on PATCH/DELETE.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 ```bash
 pnpm --filter @wa/api-client test
@@ -218,7 +218,7 @@ pnpm --filter @wa/api-client test
 
 Expected: FAIL because methods do not exist.
 
-- [ ] **Step 3: Export OpenAPI and implement client methods**
+- [x] **Step 3: Export OpenAPI and implement client methods**
 
 ```bash
 cd Service && .venv/bin/python scripts/export_openapi.py
@@ -227,7 +227,7 @@ cd .. && pnpm --filter @wa/api-client run generate
 
 Add typed methods using generated schemas and the existing CSRF-aware mutation helper.
 
-- [ ] **Step 4: Run GREEN**
+- [x] **Step 4: Run GREEN**
 
 ```bash
 pnpm --filter @wa/api-client test
@@ -246,11 +246,11 @@ Expected: all pass.
 - Modify: `vue/admin/src/features/workspace/apiIntegrationRegistry.ts`
 - Create: `vue/admin/tests/QuickRepliesView.test.ts`
 
-- [ ] **Step 1: Write failing page tests**
+- [x] **Step 1: Write failing page tests**
 
 Cover list render, create request, edit with ETag, disable with ETag, permission failure and trace_id display.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 ```bash
 pnpm --filter @wa/admin test -- QuickRepliesView.test.ts
@@ -258,11 +258,11 @@ pnpm --filter @wa/admin test -- QuickRepliesView.test.ts
 
 Expected: FAIL because component does not exist.
 
-- [ ] **Step 3: Implement real page**
+- [x] **Step 3: Implement real page**
 
 Use `authStore.initialize()`, require `quick_replies.read`, expose write actions only with `quick_replies.write`, and show errors without local demo fallback. Scope choices are tenant-wide and current organization when present.
 
-- [ ] **Step 4: Run GREEN**
+- [x] **Step 4: Run GREEN**
 
 Run the focused test.
 
@@ -272,7 +272,7 @@ Run the focused test.
 - Modify: `vue/admin/src/features/workspace/views/ConversationsView.vue`
 - Modify: `vue/admin/tests/ConversationsView.test.ts`
 
-- [ ] **Step 1: Write failing insertion tests**
+- [x] **Step 1: Write failing insertion tests**
 
 ```typescript
 it('inserts a quick reply into the draft without sending', async () => {
@@ -300,7 +300,7 @@ it('asks before replacing a non-empty draft', async () => {
 })
 ```
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 ```bash
 pnpm --filter @wa/admin test -- ConversationsView.test.ts
@@ -308,11 +308,11 @@ pnpm --filter @wa/admin test -- ConversationsView.test.ts
 
 Expected: FAIL because the selector and insertion behavior are absent.
 
-- [ ] **Step 3: Implement draft-only insertion**
+- [x] **Step 3: Implement draft-only insertion**
 
 Load enabled quick replies when the member has read permission. Selection sets the draft; never call `sendConversationText`. Use `ElMessageBox.confirm` when replacing non-empty text.
 
-- [ ] **Step 4: Run GREEN**
+- [x] **Step 4: Run GREEN**
 
 Run the focused test.
 
@@ -329,11 +329,11 @@ Run the focused test.
 - Modify: `docs/WORK-LOG.md`
 - Modify: `docs/progress/whatapp-development-progress.md`
 
-- [ ] **Step 1: Add acceptance record**
+- [x] **Step 1: Add acceptance record**
 
 Record CRUD, org isolation, idempotency, CAS, disabled selection and Network evidence that insertion makes no send request.
 
-- [ ] **Step 2: Run full gates**
+- [x] **Step 2: Run full gates**
 
 ```bash
 cd Service && .venv/bin/ruff check app tests scripts
@@ -348,11 +348,11 @@ pnpm --filter @wa/admin run lint
 pnpm --filter @wa/admin run build
 ```
 
-- [ ] **Step 3: Verify migration and OpenAPI twice**
+- [x] **Step 3: Verify migration and OpenAPI twice**
 
 Expected: `alembic check` reports no new operations; two OpenAPI exports have the same SHA-256.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add <explicit T06-A1 files>

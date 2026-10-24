@@ -570,3 +570,12 @@
 - 会话列表、详情和消息查询均将 `resource_scope.connection_ids` 下推到 SQL。K 范围外详情/消息 404，未读筛选 403，缺对应 scope 的连接/会话读取 403。
 - 新 K route 自动进入 `api_requests`。真实浏览器验收读取现有 LID 会话和消息，4 个 route 均有审计，撤销 key 后读取 401。
 - 验证：Service 598 passed，line 94.41% / branch 83.07%；Ruff/mypy、OpenAPI双跑、迁移往返、API Client 31/31、Admin 171/171 及typecheck/lint/build通过。真实浏览器复验外部JID搜索返回0条。证据见 `docs/delivery/API08-T05C-LOCAL-MANUAL-TEST.md`，跨功能影响见 `docs/delivery/IMPACT-REGISTER.md`。
+
+## 2026-10-23 T06-A1：话术库与草稿插入
+
+- rev13 新增 `quick_replies`，支持租户公共和单一组织专属范围；seed `quick_replies.read/write` 与 `menu.quick-replies`，模型已注册到 Alembic metadata。
+- M-only API 提供列表、详情、创建、编辑和软停用；POST 使用 CSRF+持久 Idempotency-Key，PATCH/DELETE 使用 CSRF+If-Match，跨租户/越组织详情 404。
+- `/quick-replies` 从演示页替换为真实管理页；`/conversations` 可把启用话术插入当前草稿，非空草稿替换需确认，选择动作不调用发送接口。
+- API Client 新增 quick reply 五方法与类型；F07.02 转 connected，F07.01/F07.03 和 F09 保持 planned。
+- 真实浏览器 UI 创建/编辑/停用通过；草稿插入前后消息数均为1，未产生外发；截图和 JSON 见 `docs/delivery/API07-T06A1-LOCAL-MANUAL-TEST.md`。
+- 验证：Service 608 passed，line 94.30% / branch 82.47%；rev13 up→down→up 与 `alembic check` 通过；Ruff/mypy、OpenAPI双跑、API Client 32/32、Admin 178/178及typecheck/lint/build通过。
