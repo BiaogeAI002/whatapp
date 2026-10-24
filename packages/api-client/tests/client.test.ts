@@ -561,6 +561,99 @@ describe('ApiClient', () => {
     })
   })
 
+  it('manages T05 API keys with CSRF, idempotency and CAS', async () => {
+    const apiKey = {
+      id: 'key-1',
+      name: 'Server integration',
+      prefix: 'AbCd1234',
+      scopes: ['connections.read'],
+      expires_at: '2026-11-23T00:00:00Z',
+      status: 'active',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-api-key' },
+            trace_id: 'csrf',
+          })
+        }
+        if (path === '/api/v1/api-keys' && init?.method === 'POST') {
+          return jsonResponse(201, {
+            data: {
+              key: apiKey,
+              secret: 'wak_AbCd1234_secret-once',
+              secret_available: true,
+            },
+            trace_id: 'api-key-create',
+          })
+        }
+        if (path.endsWith('/rotate')) {
+          return jsonResponse(200, {
+            data: {
+              key: { ...apiKey, prefix: 'NewPrefix', version: 2 },
+              secret: null,
+              secret_available: false,
+            },
+            trace_id: 'api-key-rotate',
+          })
+        }
+        if (init?.method === 'DELETE') return jsonResponse(204, null)
+        if (path === '/api/v1/api-keys') {
+          return jsonResponse(200, {
+            data: [apiKey],
+            page: { limit: 20, next_cursor: null },
+            trace_id: 'api-key-list',
+          })
+        }
+        throw new Error(`unexpected path: ${path}`)
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listApiKeys()
+    const created = await client.createApiKey(
+      {
+        name: 'Server integration',
+        scopes: ['connections.read'],
+        resource_scope: { connection_ids: ['connection-1'] },
+        expires_at: '2026-11-23T00:00:00Z',
+      },
+      'api-key-create-123456',
+    )
+    const rotated = await client.rotateApiKey('key-1', 1, 'api-key-rotate-123456')
+    await client.revokeApiKey('key-1')
+
+    expect(listed.data[0]?.prefix).toBe('AbCd1234')
+    expect(created.data.secret_available).toBe(true)
+    expect(rotated.data.key.version).toBe(2)
+    expect(requests[1]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[2]?.input).toBe('/api/v1/api-keys')
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-api-key',
+      'Idempotency-Key': 'api-key-create-123456',
+    })
+    expect(JSON.parse(String(requests[2]?.init?.body))).toEqual({
+      name: 'Server integration',
+      scopes: ['connections.read'],
+      resource_scope: { connection_ids: ['connection-1'] },
+      expires_at: '2026-11-23T00:00:00Z',
+    })
+    expect(requests[3]?.input).toBe('/api/v1/api-keys/key-1/rotate')
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-api-key',
+      'Idempotency-Key': 'api-key-rotate-123456',
+      'If-Match': '"1"',
+    })
+    expect(requests[4]?.init?.method).toBe('DELETE')
+    expect(requests[4]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-api-key',
+    })
+  })
+
   it('reads F06.02A reply bases and queues text with CSRF and idempotency', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

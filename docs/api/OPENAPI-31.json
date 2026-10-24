@@ -4391,6 +4391,9 @@
         "security": [
           {
             "M": []
+          },
+          {
+            "K": []
           }
         ],
         "responses": {
@@ -4590,6 +4593,9 @@
         "security": [
           {
             "M": []
+          },
+          {
+            "K": []
           }
         ],
         "responses": {
@@ -5423,6 +5429,317 @@
         "operationId": "post_provider_webhook",
         "tags": [
           "connections"
+        ]
+      }
+    },
+    "/api-keys": {
+      "get": {
+        "summary": "API 密钥列表",
+        "description": "身份：M（api_keys.read）。只返回元数据，不含 secret/hash/resource_scope。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "200": {
+            "description": "API 密钥元数据列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "page",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKeyView"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
+        "operationId": "list_api_keys",
+        "tags": [
+          "developer"
+        ]
+      },
+      "post": {
+        "summary": "创建 API 密钥",
+        "description": "身份：M（api_keys.create）。管理员 MFA；secret 仅首次响应展示，重放只返回元数据。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "API 密钥已创建或幂等返回",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ApiKeyIssueView"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiKeyRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "operationId": "create_api_key",
+        "tags": [
+          "developer"
+        ]
+      }
+    },
+    "/api-keys/{id}": {
+      "delete": {
+        "summary": "撤销 API 密钥",
+        "description": "身份：M（api_keys.revoke）。active 转 revoked；重复撤销保持 204。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "密钥已撤销"
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "operationId": "revoke_api_key",
+        "tags": [
+          "developer"
+        ]
+      }
+    },
+    "/api-keys/{id}/rotate": {
+      "post": {
+        "summary": "轮换 API 密钥",
+        "description": "身份：M（api_keys.rotate）。If-Match + Idempotency-Key；旧 secret 立即失效，新 secret 仅一次展示。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "密钥已轮换或幂等返回",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ApiKeyIssueView"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "operationId": "rotate_api_key",
+        "tags": [
+          "developer"
         ]
       }
     },
@@ -8655,6 +8972,143 @@
         "type": "object",
         "additionalProperties": {
           "$ref": "#/components/schemas/CapabilityStatus"
+        }
+      },
+      "ApiKeyResourceScope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "connection_ids"
+        ],
+        "properties": {
+          "connection_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "CreateApiKeyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "scopes",
+          "resource_scope"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "scopes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string"
+            }
+          },
+          "resource_scope": {
+            "$ref": "#/components/schemas/ApiKeyResourceScope"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ApiKeyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scopes",
+          "expires_at",
+          "status",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "expired"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ApiKeyIssueView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "secret",
+          "secret_available"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ApiKeyView"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secret_available": {
+            "type": "boolean"
+          }
         }
       },
       "WebhookAck": {

@@ -1,0 +1,166 @@
+"""T05-A M-only API key management routes."""
+
+from typing import Any, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+
+from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.core.request_id import get_request_id
+from app.modules.developer import schemas as sch
+from app.modules.developer import service
+from app.modules.identity.api import (
+    AUTH_ERROR_RESPONSES,
+    M_SESSION,
+    _actor,
+    _effective_permissions,
+    _if_match_version,
+    _require_idempotency_key,
+    _require_permission,
+    _tenant_id,
+    check_csrf,
+)
+from app.modules.identity.services.common import ServiceError
+
+router = APIRouter(tags=["developer"])
+ERROR_RESPONSES = {
+    **AUTH_ERROR_RESPONSES,
+    428: {"model": ErrorBody},
+}
+
+
+def _guard(
+    request: Request,
+    permission: str,
+    *,
+    mutation: bool = False,
+) -> tuple[dict[str, object], str]:
+    actor, session_id = _actor(request)
+    _require_permission(actor, permission)
+    if mutation:
+        check_csrf(request, session_id)
+    return actor, session_id
+
+
+def _member_id(actor: dict[str, object]) -> str:
+    member = actor.get("member")
+    if not isinstance(member, dict):
+        raise ServiceError("AUTH_REQUIRED", "会话缺少成员身份", status_code=401)
+    value = member.get("id")
+    if not isinstance(value, str) or not value:
+        raise ServiceError("AUTH_REQUIRED", "会话缺少成员身份", status_code=401)
+    return value
+
+
+@router.get(
+    "/api-keys",
+    response_model=ListEnvelope[sch.ApiKeyView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_api_keys(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    _, session_id = _guard(request, "api_keys.read")
+    rows, next_cursor = service.list_api_keys(
+        _tenant_id(session_id),
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
+
+
+@router.post(
+    "/api-keys",
+    status_code=201,
+    response_model=SingleEnvelope[sch.ApiKeyIssueView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            }
+        ]
+    },
+)
+def create_api_key(
+    body: sch.CreateApiKeyRequest,
+    request: Request,
+    response: Response,
+):
+    actor, session_id = _guard(request, "api_keys.create", mutation=True)
+    idempotency_key = _require_idempotency_key(request)
+    data = service.create_api_key(
+        _tenant_id(session_id),
+        _member_id(actor),
+        actor_permissions=_effective_permissions(actor),
+        name=body.name,
+        scopes=body.scopes,
+        connection_ids=[str(value) for value in body.resource_scope.connection_ids],
+        expires_at=body.expires_at,
+        idempotency_key=idempotency_key,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.post(
+    "/api-keys/{id}/rotate",
+    response_model=SingleEnvelope[sch.ApiKeyIssueView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            }
+        ]
+    },
+)
+def rotate_api_key(id: UUID, request: Request, response: Response):
+    actor, session_id = _guard(request, "api_keys.rotate", mutation=True)
+    version = _if_match_version(request)
+    idempotency_key = _require_idempotency_key(request)
+    data = service.rotate_api_key(
+        _tenant_id(session_id),
+        _member_id(actor),
+        str(id),
+        expected_version=version,
+        idempotency_key=idempotency_key,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.delete(
+    "/api-keys/{id}",
+    status_code=204,
+    response_class=Response,
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def revoke_api_key(id: UUID, request: Request):
+    _, session_id = _guard(request, "api_keys.revoke", mutation=True)
+    service.revoke_api_key(_tenant_id(session_id), str(id))
+    return Response(status_code=204)

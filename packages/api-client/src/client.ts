@@ -63,6 +63,9 @@ export type AssignConversationRequest = components['schemas']['AssignConversatio
 export type MarkConversationReadRequest = components['schemas']['MarkConversationReadRequest']
 export type ReplyBasesView = components['schemas']['ReplyBasesView']
 export type SendTextMessageRequest = components['schemas']['SendTextMessageRequest']
+export type ApiKeyView = components['schemas']['ApiKeyView']
+export type ApiKeyIssueView = components['schemas']['ApiKeyIssueView']
+export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -78,6 +81,7 @@ export type SupportOrganizationListEnvelope = components['schemas']['ListEnvelop
 export type ProviderConfigListEnvelope = components['schemas']['ListEnvelope_ProviderConfigView_']
 export type ConnectionListEnvelope = components['schemas']['ListEnvelope_ConnectionView_']
 export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_ConnectionEventView_']
+export type ApiKeyListEnvelope = components['schemas']['ListEnvelope_ApiKeyView_']
 
 export interface Envelope<T> {
   data: T
@@ -373,6 +377,45 @@ export class ApiClient {
 
   listConnectionEvents(id: string, input: { limit?: number; cursor?: string } = {}): Promise<ConnectionEventListEnvelope> {
     return this.request<ConnectionEventListEnvelope>(`/api/v1/connections/${encodeURIComponent(id)}/events${queryString(input)}`)
+  }
+
+  listApiKeys(input: { limit?: number; cursor?: string } = {}): Promise<ApiKeyListEnvelope> {
+    return this.request<ApiKeyListEnvelope>(`/api/v1/api-keys${queryString(input)}`)
+  }
+
+  createApiKey(
+    body: CreateApiKeyRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<ApiKeyIssueView>> {
+    return this.request<Envelope<ApiKeyIssueView>>('/api/v1/api-keys', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true, idempotencyKey })
+  }
+
+  rotateApiKey(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<ApiKeyIssueView>> {
+    return this.request<Envelope<ApiKeyIssueView>>(
+      `/api/v1/api-keys/${encodeURIComponent(id)}/rotate`,
+      { method: 'POST' },
+      {
+        csrf: true,
+        ifMatch: `"${version}"`,
+        idempotencyKey,
+      },
+    )
+  }
+
+  revokeApiKey(id: string): Promise<void> {
+    return this.request<void>(
+      `/api/v1/api-keys/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { csrf: true },
+    )
   }
 
   listConversations(input: {

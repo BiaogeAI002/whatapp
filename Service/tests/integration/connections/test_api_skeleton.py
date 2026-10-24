@@ -94,5 +94,10 @@ def test_api05_openapi_is_m_only_for_t03():
             security = schema["paths"][path][method].get("security", [])
             if path.startswith("/api/v1/webhooks/"):
                 assert security == []
+            elif method == "get" and path in {
+                "/api/v1/connections",
+                "/api/v1/connections/{id}",
+            }:
+                assert security == [{"M": []}, {"K": []}]
             else:
                 assert security == [{"M": []}], (path, method, security)

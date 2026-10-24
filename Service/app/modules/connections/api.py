@@ -15,6 +15,7 @@ from app.core.request_id import get_request_id
 from app.integrations.providers.registry import build_provider_adapter
 from app.modules.connections import schemas as sch
 from app.modules.connections import service
+from app.modules.developer.auth import ReaderActor, resolve_connection_reader
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
@@ -112,23 +113,24 @@ def delete_provider_config(id: UUID, request: Request):
 @router.get(
     "/connections",
     response_model=ListEnvelope[sch.ConnectionView],
-    dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def list_connections(
     request: Request,
+    actor: Annotated[ReaderActor, Depends(resolve_connection_reader)],
     q: str | None = Query(default=None, max_length=100),
     status: Annotated[sch.ConnectionStatus | None, Query()] = None,
     organization_id: Annotated[UUID | None, Query()] = None,
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
 ):
-    _, session_id = _guard(request, "connections.read")
+    del request
     rows, next_cursor = service.list_connections(
-        _tenant_id(session_id),
+        actor.tenant_id,
         q=q,
         status=str(status) if status is not None else None,
         organization_id=str(organization_id) if organization_id else None,
+        allowed_connection_ids=actor.resource_connection_ids,
         limit=limit,
         cursor=cursor,
     )
@@ -159,12 +161,19 @@ def create_connection(body: sch.CreateConnectionRequest, request: Request):
 @router.get(
     "/connections/{id}",
     response_model=SingleEnvelope[sch.ConnectionView],
-    dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
-def get_connection(id: UUID, request: Request):
-    _, session_id = _guard(request, "connections.read")
-    row = service.get_connection(_tenant_id(session_id), str(id))
+def get_connection(
+    id: UUID,
+    request: Request,
+    actor: Annotated[ReaderActor, Depends(resolve_connection_reader)],
+):
+    del request
+    row = service.get_connection(
+        actor.tenant_id,
+        str(id),
+        allowed_connection_ids=actor.resource_connection_ids,
+    )
     return SingleEnvelope(data=row, trace_id=get_request_id())
 
 

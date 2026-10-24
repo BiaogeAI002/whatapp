@@ -135,6 +135,8 @@ not_granted -> granted 需明确同意事件，递增 consent_version 并设置�
 
 key 创建 active；用户撤销或轮换到期 -> revoked；expires_at 到期 -> expired。revoked/expired 不重新启用，生成新 key。数据库不存可还原原 secret。
 
+T05-A 只启用 key 生命周期和 K `connections.read`：轮换原子替换 prefix/hash 并使旧 secret 立即失效；认证读取时发现到期会物化 expired。K 请求必须单身份使用 `X-API-Key`，与 M Cookie 同时出现即拒绝。
+
 ## SM12 通用作业与文件
 
 作业枚举：`pending / running / retrying / succeeded / failed / cancelled`；文件枚举：`quarantined / scanning / ready / rejected / deleted`。

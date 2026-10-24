@@ -166,10 +166,13 @@ def list_connections(
     q: str | None,
     status: str | None,
     organization_id: str | None,
+    allowed_connection_ids: tuple[str, ...] | None = None,
     limit: int,
     cursor: str | None,
 ) -> tuple[list[dict[str, Any]], str | None]:
     conditions: list[ColumnElement[bool]] = []
+    if allowed_connection_ids is not None:
+        conditions.append(BusinessConnection.id.in_(allowed_connection_ids))
     if q:
         conditions.append(BusinessConnection.name.like(f"%{q}%"))
     if status:
@@ -200,14 +203,20 @@ def list_connections(
         ], next_cursor
 
 
-def get_connection(tenant_id: str, connection_id: str) -> dict[str, Any]:
+def get_connection(
+    tenant_id: str,
+    connection_id: str,
+    *,
+    allowed_connection_ids: tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     with db.session() as session:
-        row = session.execute(
-            select(BusinessConnection).where(
-                BusinessConnection.tenant_id == tenant_id,
-                BusinessConnection.id == connection_id,
-            )
-        ).scalar_one_or_none()
+        conditions = [
+            BusinessConnection.tenant_id == tenant_id,
+            BusinessConnection.id == connection_id,
+        ]
+        if allowed_connection_ids is not None:
+            conditions.append(BusinessConnection.id.in_(allowed_connection_ids))
+        row = session.execute(select(BusinessConnection).where(*conditions)).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _CONNECTION_NOT_FOUND, status_code=404)
         orgs = _organization_ids(session, tenant_id, [row.id])

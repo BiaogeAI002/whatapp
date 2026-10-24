@@ -100,7 +100,7 @@ def _if_match_version(request: Request) -> int:
         ) from exc
 
 
-def _require_idempotency_key(request: Request) -> None:
+def _require_idempotency_key(request: Request) -> str:
     # 业务创建必须携带幂等键（§1：16-128 ASCII）。同键同内容重放返回原资源的
     # 完整语义依赖幂等基建（T05 幂等表与重验流程），本轮只校验存在与格式，不自造存储
     key = request.headers.get(IDEMPOTENCY_KEY_HEADER)
@@ -114,6 +114,7 @@ def _require_idempotency_key(request: Request) -> None:
             "Idempotency-Key 须为 16-128 位 ASCII 字符",
             status_code=400,
         )
+    return key
 
 
 def _effective_permissions(actor_view: dict[str, object]) -> set[str]:

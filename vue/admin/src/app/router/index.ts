@@ -9,6 +9,7 @@ export const workspaceViews = {
   roles: () => import('../../features/workspace/views/RolesView.vue'),
   products: () => import('../../features/workspace/views/ProductsView.vue'),
   'provider-configs': () => import('../../features/workspace/views/ProviderConfigsView.vue'),
+  'api-keys': () => import('../../features/workspace/views/ApiKeysView.vue'),
   connections: () => import('../../features/workspace/views/ConnectionsView.vue'),
   conversations: () => import('../../features/workspace/views/ConversationsView.vue'),
   'contact-import': () => import('../../features/workspace/views/ContactImportView.vue'),

@@ -163,7 +163,7 @@ GET `/provider-configs` M（connections.read）-> ListEnvelope{id,name,provider,
 
 POST `/connections/{id}/assignments` M（connections.update）{organization_id,actions[]} -> 201 assignment；POST `/connections/{id}/check` M（connections.update）-> 202 Job；POST `/connections/{id}/revoke` M（connections.revoke）-> 202 Job，本地立即 disabled；POST `/connections/{id}/archive` M（connections.revoke）-> 200 Connection；GET `/connections/{id}/capabilities` M（connections.read）-> 能力 map；GET `/connections/{id}/events` M（connections.read），limit/cursor -> ListEnvelope<ConnectionEventView>。
 
-T03 的连接读接口暂时只开放 M 身份。API key 的 `connections.read` 需等 T05/F08 完成 key 创建、scope 和 resource_scope 校验后再加入，本阶段不得在 OpenAPI 中宣称 K 可用。
+T05-A 起，`GET /connections` 与 `GET /connections/{id}` 明确接受 M 或 K；OpenAPI 安全为 `[{M:[]},{K:[]}]`。K 使用 `X-API-Key` 且只以 key 的 `connections.read` scope 和 `resource_scope.connection_ids` 读取；范围过滤在 SQL 分页前执行。M/K 同时出现、K 调用连接写接口或其他未启用路由统一 401。其余 API05 仍为 M-only。
 
 Webhook 入口 `POST /webhooks/provider/{connection_id}` 不使用 M 会话：Evolution 配置自定义 `X-WA-Webhook-Token`，服务端常量时间校验；正文中的 `apikey` 在落库前删除。事件以 `sha256(event|instance|date_time|message_id?)` 去重，先写 `connection_event_inbox` 再异步更新连接状态。
 
@@ -224,6 +224,12 @@ GET/POST `/api-keys` M；Create={name:V(80),scopes:string[],resource_scope:{conn
 创建密钥的重复幂等请求返回同 key 元数据和 `secret:null, secret_available:false`，避免再次暴露；如果客户端未收到原 secret，只能明确撤销并重建，不能为了幂等长期存明文。POST `/api-keys/{id}/rotate` -> 新 key+一次 secret，必须明确旧 key 撤销时间；DELETE `/api-keys/{id}` -> 204 revoked。
 
 GET `/api-requests`（from/to/key_id/actor_id/route/status_code）、`/api-usage`（from/to/actor_id/key_id/group_by:"actor"或"route"）M -> 脱敏记录/Metrics，actor 只可选当前授权范围；POST `/api-tests` M {connection_id,scenario:"read_connection"或"sandbox_send"} -> 202 Job，受控沙箱联系人由服务端配置，不接受 arbitrary recipient/url。GET `/developer/specification`、`/developer/demo` M -> 经审核契约/示例下载，生成依赖 DOC04。
+
+T05-A 冻结子集：只开放 API key 生命周期和 K `connections.read` 只读。创建要求 `Idempotency-Key`，轮换同时要求 `If-Match` 与 `Idempotency-Key`；`DELETE /api-keys/{id}` 撤销 active key，重复删除保持 204。scopes 首批只允许 `connections.read`，且必须是创建人当前有效权限子集；resource_scope.connection_ids 必须非空、去重且全部属于当前 tenant。key 格式为 `wak_<prefix>_<random-secret>`；只存 prefix 和 SHA-256 hash。
+
+同一 Idempotency-Key+请求 hash 重放创建/轮换时返回已有 key 元数据、`secret:null`、`secret_available:false`，不再返回 secret；hash 不同 409。轮换立即替换 prefix/hash 并使旧 key 失效。管理权限 `api_keys.read/create/rotate/revoke` 属管理员语义，登录要求 MFA。`ApiKeyView` 永不返回 resource_scope、secret 或 hash。
+
+K 认证对格式错误、未知、revoked、expired、tenant 非 active 统一 401；有效 key 缺 scope 为 403；resource_scope 外连接详情 404。每个有效 K 请求写一条 `api_requests`：api_key_id/actor_id、路由模板、method、status_code、duration_ms、trace_id；不含 header、secret、query 或正文。`GET /api-requests` 聚合页面、usage、sandbox、配管理和 K 消息发送不在 T05-A。
 
 ### API09 关键字（F09）
 

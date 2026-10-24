@@ -392,3 +392,12 @@ flowchart LR
 - `SEND_MESSAGE_UPDATE` 与 `MESSAGES_UPDATE` 回执按 external_message_id 关联并单调合并 accepted<delivered<read；早到回执先保存 message_id=null，发送响应后补匹配。
 - `/conversations` 已加真实回复依据选择、文本编辑器、发送权限门和状态中文显示；API Client/OpenAPI 锁/TS 类型同步。
 - 真实浏览器已发送文本并由 Evolution 返回外部 ID，单一消息、单一 attempt、幂等重放、worker 重启不重发与额度 consumed 均已核对；目标设备随后产生真实 `DELIVERY_ACK → READ`，扁平事件以 `keyId` 正确关联外部消息，页面显示“已读”，目标手机还回复“111”经实时 webhook 入站。F06.02A 转 connected。证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。
+
+### T05-A F08.01A：API key 生命周期与 K 连接读取
+
+- rev11 `d4f6a8b1c3e5` 新增 api_keys、idempotency_records、api_requests，seed `api_keys.read/create/rotate/revoke` 和 `menu.api-keys`；secret 只保存 SHA-256 hash，prefix 全局唯一。
+- M 管理员可创建、列表、轮换和撤销严格限定连接范围的 key。创建与轮换要求持久 `Idempotency-Key`，轮换同时要求 `If-Match`；重放只返回元数据，不再暴露 secret。
+- K 仅接受无 M/P/S Cookie 的 `X-API-Key`，只开放 `connections.read`；列表和详情在 SQL 分页前应用 `resource_scope.connection_ids`，管理/写信道及其他资源路由统一在鉴权前拒绝。
+- `/api-keys` 页面接入 API key 生命周期，一次性 secret 只存在组件内存；F08.01A 转 connected。真实浏览器与 curl 已验证创建、歧义身份 401、范围读取 200、轮换旧 key 401/新 key 200、撤销 401。
+- `api_requests` 只记录 key、租户、路由模板、方法、状态、耗时和 trace_id。用量聚合、额度管理、沙箱和 K 会话读取/发送继续延期。
+- 验证：Service 576 passed，line 94.14% / branch 82.74%；rev11 迁移往返、`alembic check`、Ruff、mypy 通过；API Client 29/29，Admin 166/166 且 typecheck/lint/build 通过。证据见 `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`。

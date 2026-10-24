@@ -533,3 +533,13 @@
 - 真实回执验收发现 Evolution 扁平 `messages.update` 的 `keyId` 才是可关联外部 ID，`messageId` 为 provider 行 ID；新增回归先 RED，再修复为仅接受 `key.id`/`keyId`，缺失 `keyId` 时忽略 `messageId`，targeted GREEN。
 - 浏览器“已读”验收发现整页文本检查可被另一条已读消息污染；新增负例复现后，把检查收窄到目标 `.conversation-message` 节点。用“仍已接受”的旧消息验证负例被拒绝，再用真实已读消息验证正例通过。
 - 目标设备随后产生真实 `DELIVERY_ACK → READ`，本地两条 receipts 均绑定目标消息并单调推进为 `read`；浏览器刷新显示“已读”，目标手机回复“111”经实时 webhook 入站。F06.02A 转 connected，证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。
+
+## 2026-10-23 T05-A F08.01A：API key 生命周期与 K 连接读取
+
+- rev11 `d4f6a8b1c3e5` 创建 api_keys、idempotency_records、api_requests，seed API key 四项管理员权限与菜单；secret 仅保存 prefix 和 SHA-256 hash，请求审计不含 header、secret、query 或正文。
+- M 面实现创建、列表、轮换、撤销和持久幂等；创建/轮换 secret 只返回一次，列表永不返回 secret/hash。轮换使用 `If-Match` CAS，撤销为终态，scope 与 connection_ids 均校验当前租户和操作者权限。
+- K 面只允许无 M/P/S Cookie 的 `X-API-Key` 调用 GET 连接列表/详情；无效、撤销、过期、格式错误统一 401，scope 不足 403，范围外详情 404，列表/详情在 SQL 分页前按 `resource_scope.connection_ids` 过滤。
+- `/api-keys` 页面接入真实 API，一次性 secret 只保留在组件内存，关闭弹窗即清除；F08.01A 注册表转 connected，调用记录聚合、开发者文档、沙箱、用量/额度和 K 会话能力保持未完成。
+- 真实浏览器加 curl 验收通过：MFA 登录、创建 secret、K 范围读取 200、M+K 歧义 401、K 管理/写路由 401、轮换后旧 key 401/新 key 200、撤销后 401；最新 K 读取 trace `aef88dfb…`，证据见 `docs/delivery/API08-T05A-LOCAL-MANUAL-TEST.md`。
+- 验收脚本首次误把 M Cookie 带入 K 请求，且轮换/撤销断言早于页面状态完成；修正为 curl 无 Cookie，并等待可见且变化后的 secret 与目标行终态后通过。产品接口无需放宽鉴权。
+- 验证：rev11 upgrade→downgrade→upgrade→`alembic check` 通过；Service 干净隔离库 **576 passed**，line **94.14%** / branch **82.74%**，Ruff 和 78 文件 mypy 通过；OpenAPI 锁双跑 SHA-256 一致；API Client 29/29，Admin 166/166 且 typecheck/lint/build 通过。

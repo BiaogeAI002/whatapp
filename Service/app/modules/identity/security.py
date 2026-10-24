@@ -90,5 +90,9 @@ ADMIN_PERMISSIONS = frozenset(
         "resource_grants.delete",
         "support.approve",
         "tenant.update",
+        "api_keys.read",
+        "api_keys.create",
+        "api_keys.rotate",
+        "api_keys.revoke",
     }
 )
