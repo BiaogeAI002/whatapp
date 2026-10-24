@@ -579,3 +579,4 @@
 - API Client 新增 quick reply 五方法与类型；F07.02 转 connected，F07.01/F07.03 和 F09 保持 planned。
 - 真实浏览器 UI 创建/编辑/停用通过；草稿插入前后消息数均为1，未产生外发；截图和 JSON 见 `docs/delivery/API07-T06A1-LOCAL-MANUAL-TEST.md`。
 - 验证：Service 608 passed，line 94.30% / branch 82.47%；rev13 up→down→up 与 `alembic check` 通过；Ruff/mypy、OpenAPI双跑、API Client 32/32、Admin 178/178及typecheck/lint/build通过。
+- 影响复查补充记录权限不默认授予、写权限不触发 MFA、restricted/K/P/S 边界、软停用保留、会话页额外请求、100 条前端上限和 cursor 筛选绑定缺口；见 `docs/delivery/IMPACT-REGISTER.md` 的 IMPACT-002。

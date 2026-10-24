@@ -37,7 +37,7 @@
 | REV-011 | T10 分析、实时访客和导出 | 审查同意、Cookie、PV/UV、数据擦除、导出授权和保留窗口 | DEC05 与指标口径 | 容量/保留证据 | blocked |
 | REV-012 | T12 邮件、短信、OAuth、翻译和受控出口 | 审查供应商秘密、SSRF、固定目标和配置回滚 | DEC07 | 合同、端点清单和许可 | blocked |
 | REV-013 | T13 模拟商店和服务端订单 | 审查服务端算价、快照、过期、模拟支付和 production 禁用 | DEC06 | 固定虚构商品/配送资料 | blocked |
-| REV-014 | T06-A1 F07.02 话术库 | 审查租户/组织范围、创建幂等、If-Match、软停用、正文权限和“只插草稿不发送”副作用 | 用户已批准 T06-A1 计划 | 无 | user-approved；implementation accepted；GPT review pending |
+| REV-014 | T06-A1 F07.02 话术库 | 审查租户/组织范围、权限默认授予与非 MFA 写权、创建幂等、If-Match、软停用、cursor 筛选绑定、100 条前端上限、正文保留和“只插草稿不发送”副作用 | 用户已批准 T06-A1 计划 | 无 | user-approved；implementation accepted；GPT review pending |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05/07/10、T14 真实 RPO/RTO | blocked |
 
 ## 当前立即需要提交的审核包
