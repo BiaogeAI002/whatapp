@@ -428,4 +428,10 @@ flowchart LR
 - M-only CRUD 具备租户隔离、组织过滤、创建幂等、If-Match CAS 和软停用；详情跨范围统一404。
 - `/quick-replies` 接入真实管理 API；`/conversations` 增加话术草稿选择，替换非空草稿需确认且不会发送消息。
 - 真实浏览器完成 UI 创建、编辑、停用和草稿插入；消息数保持1→1，无外发副作用。F07.02 转 connected，F07.01/03与F09继续未完成。
-- 验证：Service 608 passed，line 94.30% / branch 82.47%；迁移往返、Ruff/mypy、OpenAPI双跑、API Client 32/32、Admin 178/178及typecheck/lint/build通过。证据见 `docs/delivery/API07-T06A1-LOCAL-MANUAL-TEST.md`。
+- 验证：Service 609 passed，line 94.24% / branch 82.45%；迁移往返、Ruff/mypy、OpenAPI双跑、API Client 32/32、Admin 181/181及typecheck/lint/build通过。证据见 `docs/delivery/API07-T06A1-LOCAL-MANUAL-TEST.md`。
+
+### T06-A1H：话术库加固
+
+- cursor 绑定 tenant、可见组织、q、enabled、请求组织和锚点，筛选变化返回400；管理页支持加载更多，会话页支持服务端搜索。
+- quick reply 请求失败不再阻断会话主流程，只显示局部警告。
+- 真实浏览器验证首屏100条、加载更多后105条、旧 cursor 改筛选400、服务端搜索命中第101条。

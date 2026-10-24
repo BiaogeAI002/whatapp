@@ -52,14 +52,45 @@
 
 ## 自动与迁移门禁
 
-- 后端 quick replies + OpenAPI lock 定向：14/14。
-- Service 全量：608 passed；line 94.30%，branch 82.47%。
+- 后端 quick replies + OpenAPI lock 定向：15/15。
+- Service 全量：609 passed；line 94.24%，branch 82.45%。
 - API Client：32/32，typecheck/lint 通过。
-- Admin：178/178，typecheck/lint/build 通过。
+- Admin：181/181，typecheck/lint/build 通过。
 - rev13 `upgrade → downgrade → upgrade → alembic check` 通过。
 - rev13 seed 实查：`quick_replies.read`、`quick_replies.write`、`menu.quick-replies`。
 - OpenAPI 锁双跑 SHA-256 一致：`e53e73bc9ca9b20de6659bb9d5fa8d933f33beb685785439898a052577680430`；112 个 `$ref` 可解析。
 
+## T06-A1H 加固复验
+
+| 检查 | 实际结果 |
+| --- | --- |
+| 话术管理首屏 | 100 条，显示“加载更多话术” |
+| 点击加载更多 | 总行数变为 105，后续记录可访问 |
+| 复用旧 cursor 并改变 q | 400 INVALID_REQUEST |
+| 会话页服务端搜索 | 输入 `T06AH-101` 后选择器精确返回 1 条 |
+| quick reply 读取失败 | 自动测试确认消息、会话和回复编辑区继续可用，只显示局部警告 |
+
+浏览器结果：
+
+```json
+{
+  "authenticated": true,
+  "first_page_rows": 100,
+  "after_load_more_rows": 105,
+  "cursor_filter_mismatch_status": 400,
+  "composer_search_match": 1,
+  "screenshot": "/tmp/t06a1h-quick-replies-page.png"
+}
+```
+
+证据：
+
+- `/tmp/t06a1h-browser.json`
+- `/tmp/t06a1h-quick-replies-page.png`
+- `scripts/t06a1h_browser_acceptance.py`
+
+临时 101 条话术与权限已在验收后删除，原后端服务已恢复。
+
 ## 决定
 
-F07.02 话术管理和会话草稿插入转 connected。F07.01 网站客服、F07.03 翻译、F09 关键词、真实公开访客端和 WhatsApp 外发继续保持未完成。
+F07.02 话术管理、分页/搜索和会话草稿插入转 connected。F07.01 网站客服、F07.03 翻译、F09 关键词、真实公开访客端和 WhatsApp 外发继续保持未完成；审计、软停用保留和组织层级授权继续由后续决策处理。

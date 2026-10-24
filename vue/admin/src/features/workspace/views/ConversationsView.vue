@@ -27,6 +27,9 @@ const error = ref('')
 const replyBases = ref<ReplyBasesView>()
 const selectedReplyBasisId = ref('')
 const selectedQuickReplyId = ref('')
+const quickReplyQuery = ref('')
+const quickReplyWarning = ref('')
+const loadingQuickReplies = ref(false)
 const replyText = ref('')
 const connectionFilter = ref('')
 const query = ref('')
@@ -206,6 +209,30 @@ async function insertQuickReply(id: string) {
   replyText.value = quickReply.body
 }
 
+async function loadQuickReplies() {
+  if (!canReadQuickReplies.value) {
+    quickReplies.value = []
+    quickReplyWarning.value = ''
+    return
+  }
+  loadingQuickReplies.value = true
+  quickReplyWarning.value = ''
+  try {
+    const search = quickReplyQuery.value.trim()
+    const result = await api.listQuickReplies({
+      ...(search ? { q: search } : {}),
+      enabled: true,
+      limit: 100,
+    })
+    quickReplies.value = result.data
+  } catch (caught) {
+    quickReplies.value = []
+    quickReplyWarning.value = `话术加载失败：${describe(caught)}`
+  } finally {
+    loadingQuickReplies.value = false
+  }
+}
+
 async function sendReply() {
   const conversation = selected.value
   const text = replyText.value.trim()
@@ -268,19 +295,7 @@ async function loadConversations() {
           page: { limit: 100, next_cursor: null },
           trace_id: '',
         })
-    const quickReplyRequest = currentPermissions.has('quick_replies.read')
-      ? api.listQuickReplies({ enabled: true, limit: 100 })
-      : Promise.resolve({
-          data: [] as QuickReplyView[],
-          page: { limit: 100, next_cursor: null },
-          trace_id: '',
-        })
-    const [
-      connectionResult,
-      memberResult,
-      conversationResult,
-      quickReplyResult,
-    ] = await Promise.all([
+    const [connectionResult, memberResult, conversationResult] = await Promise.all([
       connectionRequest,
       memberRequest,
       api.listConversations({
@@ -291,12 +306,11 @@ async function loadConversations() {
         unread: boolValue(unreadFilter.value),
         limit: 100,
       }),
-      quickReplyRequest,
     ])
     connections.value = connectionResult.data
     members.value = memberResult.data
     conversations.value = conversationResult.data
-    quickReplies.value = quickReplyResult.data
+    await loadQuickReplies()
     const retained = conversations.value.find(item => item.id === selected.value?.id)
     if (retained) {
       await selectConversation(retained)
@@ -400,6 +414,13 @@ onMounted(() => {
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
+    <el-alert
+      v-if="quickReplyWarning"
+      type="warning"
+      :title="quickReplyWarning"
+      :closable="false"
+      show-icon
+    />
 
     <el-card shadow="never" class="conversation-filter-card">
       <div class="conversation-filters">
@@ -592,6 +613,24 @@ onMounted(() => {
             </div>
             <div class="conversation-composer-actions">
               <label
+                v-if="canReadQuickReplies"
+                class="conversation-quick-reply-search"
+              >
+                <input
+                  v-model="quickReplyQuery"
+                  aria-label="搜索话术"
+                  placeholder="搜索话术"
+                  @keyup.enter="loadQuickReplies"
+                >
+                <button
+                  type="button"
+                  :disabled="loadingQuickReplies"
+                  @click="loadQuickReplies"
+                >
+                  搜索话术
+                </button>
+              </label>
+              <label
                 v-if="canReadQuickReplies && quickReplies.length"
                 class="conversation-quick-reply"
               >
@@ -693,6 +732,30 @@ onMounted(() => {
   align-items: center;
   gap: 0.5rem;
   white-space: nowrap;
+}
+
+.conversation-quick-reply-search {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.conversation-quick-reply-search input {
+  width: 130px;
+  min-height: 30px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  padding: 0 0.6rem;
+  background: var(--el-fill-color-blank);
+}
+
+.conversation-quick-reply-search button {
+  min-height: 30px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  padding: 0 0.6rem;
+  background: var(--el-fill-color-blank);
+  color: var(--el-color-primary);
 }
 
 .conversation-quick-reply select {

@@ -84,6 +84,42 @@ describe('QuickRepliesView', () => {
     expect(wrapper.text()).toContain('您好，感谢咨询。')
   })
 
+  it('loads additional quick reply pages with the opaque cursor', async () => {
+    const second: QuickReplyView = {
+      ...quickReply,
+      id: 'quick-2',
+      title: '第二页话术',
+      version: 1,
+    }
+    vi.mocked(api.listQuickReplies)
+      .mockResolvedValueOnce({
+        data: [quickReply],
+        page: { limit: 100, next_cursor: 'quick-cursor' },
+        trace_id: 'quick-list-first',
+      })
+      .mockResolvedValueOnce({
+        data: [second],
+        page: { limit: 100, next_cursor: null },
+        trace_id: 'quick-list-second',
+      })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button')
+      .find(button => button.text() === '加载更多话术')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(api.listQuickReplies).toHaveBeenLastCalledWith({
+      q: undefined,
+      enabled: undefined,
+      limit: 100,
+      cursor: 'quick-cursor',
+    })
+    expect(wrapper.text()).toContain('欢迎语')
+    expect(wrapper.text()).toContain('第二页话术')
+  })
+
   it('creates a quick reply with idempotency and the current organization scope', async () => {
     const wrapper = render()
     await flushPromises()

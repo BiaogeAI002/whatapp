@@ -288,6 +288,88 @@ def test_delete_soft_disables_and_requires_current_version(
     ]
 
 
+def test_quick_reply_cursor_is_filter_bound(
+    client,
+    quick_reply_setup,
+):
+    actor = quick_reply_setup["switch"](quick_reply_setup["actors"]["writer_a"])
+    created = []
+    for index in range(3):
+        response = _create(
+            client,
+            actor,
+            title=f"Cursor 话术 {index}",
+            idempotency_key=f"cursor-create-key-{index}",
+        )
+        assert response.status_code == 201
+        created.append(response.json()["data"])
+
+    first = client.get(
+        "/api/v1/quick-replies",
+        params={"q": "Cursor", "limit": 1},
+        headers=ORIGIN,
+    )
+    assert first.status_code == 200
+    cursor = first.json()["page"]["next_cursor"]
+    assert cursor
+
+    second = client.get(
+        "/api/v1/quick-replies",
+        params={"q": "Cursor", "limit": 1, "cursor": cursor},
+        headers=ORIGIN,
+    )
+    changed_query = client.get(
+        "/api/v1/quick-replies",
+        params={"q": "Different", "limit": 1, "cursor": cursor},
+        headers=ORIGIN,
+    )
+    changed_enabled = client.get(
+        "/api/v1/quick-replies",
+        params={"q": "Cursor", "enabled": "false", "limit": 1, "cursor": cursor},
+        headers=ORIGIN,
+    )
+    changed_org = client.get(
+        "/api/v1/quick-replies",
+        params={
+            "q": "Cursor",
+            "organization_id": quick_reply_setup["org_a"]["id"],
+            "limit": 1,
+            "cursor": cursor,
+        },
+        headers=ORIGIN,
+    )
+    malformed = [
+        client.get(
+            "/api/v1/quick-replies",
+            params={"q": "Cursor", "limit": 1, "cursor": value},
+            headers=ORIGIN,
+        )
+        for value in ("not-a-cursor", "游标")
+    ]
+    assert second.status_code == 200
+    assert second.json()["data"][0]["id"] != created[0]["id"]
+    for response in (
+        changed_query,
+        changed_enabled,
+        changed_org,
+        *malformed,
+    ):
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+    disabled = client.delete(
+        f"/api/v1/quick-replies/{created[0]['id']}",
+        headers=_headers(actor["csrf"], version=created[0]["version"]),
+    )
+    stale_anchor = client.get(
+        "/api/v1/quick-replies",
+        params={"q": "Cursor", "enabled": "true", "limit": 1, "cursor": cursor},
+        headers=ORIGIN,
+    )
+    assert disabled.status_code == 204
+    assert stale_anchor.status_code == 400
+
+
 def test_quick_reply_openapi_is_m_only_and_declares_preconditions():
     schema = create_app(Settings(app_env="test")).openapi()
     collection = schema["paths"]["/api/v1/quick-replies"]

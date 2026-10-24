@@ -12,10 +12,12 @@ type ReplyScope = 'public' | 'organization'
 
 const rows = ref<QuickReplyView[]>([])
 const loading = ref(false)
+const loadingMore = ref(false)
 const submitting = ref(false)
 const error = ref('')
 const query = ref('')
 const enabledFilter = ref('')
+const nextCursor = ref<string | null>(null)
 const dialogOpen = ref(false)
 const editing = ref<QuickReplyView>()
 const form = reactive({
@@ -60,8 +62,9 @@ function scopeLabel(value: string | null) {
   return value ? '本组织' : '租户公共'
 }
 
-async function load() {
-  loading.value = true
+async function load(reset = true) {
+  loading.value = reset
+  loadingMore.value = !reset
   error.value = ''
   try {
     await authStore.initialize()
@@ -69,20 +72,24 @@ async function load() {
     if (!permissions.value.has('quick_replies.read')) {
       throw new ApiError('FORBIDDEN', '缺少话术读取权限', 403)
     }
-    const result = await api.listQuickReplies({
+    const request = {
       q: query.value.trim() || undefined,
       enabled:
         enabledFilter.value === ''
           ? undefined
           : enabledFilter.value === 'true',
       limit: 100,
-    })
-    rows.value = result.data
+      ...(!reset && nextCursor.value ? { cursor: nextCursor.value } : {}),
+    }
+    const result = await api.listQuickReplies(request)
+    rows.value = reset ? result.data : [...rows.value, ...result.data]
+    nextCursor.value = result.page.next_cursor ?? null
   } catch (caught) {
-    rows.value = []
+    if (reset) rows.value = []
     error.value = describe(caught)
   } finally {
     loading.value = false
+    loadingMore.value = false
   }
 }
 
@@ -245,6 +252,11 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="nextCursor" class="quick-reply-load-more">
+        <el-button :loading="loadingMore" @click="load(false)">
+          加载更多话术
+        </el-button>
+      </div>
     </el-card>
 
     <el-dialog
@@ -302,5 +314,11 @@ onMounted(() => {
   border-radius: var(--el-border-radius-base);
   padding: 0 11px;
   background: var(--el-fill-color-blank);
+}
+
+.quick-reply-load-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 1rem;
 }
 </style>

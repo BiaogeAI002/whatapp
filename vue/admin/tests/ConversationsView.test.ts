@@ -412,4 +412,41 @@ describe('ConversationsView', () => {
     ).toBe('您好，感谢咨询。')
     expect(api.sendConversationText).not.toHaveBeenCalled()
   })
+
+  it('searches quick replies on the server without blocking the conversation', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[aria-label="搜索话术"]').setValue('售后')
+    await wrapper.findAll('button')
+      .find(button => button.text() === '搜索话术')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(api.listQuickReplies).toHaveBeenLastCalledWith({
+      q: '售后',
+      enabled: true,
+      limit: 100,
+    })
+  })
+
+  it('keeps core conversations usable when quick reply loading fails', async () => {
+    vi.mocked(api.listQuickReplies).mockRejectedValueOnce(
+      new ApiError(
+        'SOURCE_FAILED',
+        '话术加载失败',
+        500,
+        undefined,
+        'trace-quick-failed',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('你好，我想了解服务。')
+    expect(wrapper.find('[aria-label="回复内容"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain(
+      'HTTP 500 · SOURCE_FAILED · 话术加载失败 · trace_id=trace-quick-failed',
+    )
+  })
 })

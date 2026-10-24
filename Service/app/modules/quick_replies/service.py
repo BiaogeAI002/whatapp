@@ -1,27 +1,32 @@
 """F07.02 quick reply domain service."""
 
+import base64
+import binascii
 import hashlib
 import json
+import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import db
 from app.core.errors import (
     FORBIDDEN,
+    INVALID_REQUEST,
     RESOURCE_NOT_FOUND,
     STATE_CONFLICT,
 )
 from app.modules.developer.models import IdempotencyRecord
-from app.modules.identity.repository import created_at_cursor_page
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.quick_replies.models import QuickReply
 
 _NOT_FOUND = "话术不存在"
 _IDEMPOTENCY_CONFLICT = "幂等键已用于不同请求"
+_CURSOR_INVALID = "cursor 无效或已失效"
+_CURSOR_VERSION = 1
 
 
 def _view(row: QuickReply) -> dict[str, Any]:
@@ -63,6 +68,76 @@ def _visible_row(
     return session.execute(statement).scalar_one_or_none()
 
 
+def _cursor_fingerprint(
+    tenant_id: str,
+    organization_id: str | None,
+    *,
+    q: str | None,
+    enabled: bool | None,
+    requested_organization_id: str | None,
+) -> str:
+    payload = json.dumps(
+        {
+            "tenant_id": tenant_id,
+            "visible_organization_id": organization_id,
+            "q": q,
+            "enabled": enabled,
+            "requested_organization_id": requested_organization_id,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _encode_cursor(anchor_id: str, fingerprint: str) -> str:
+    payload = json.dumps(
+        {
+            "v": _CURSOR_VERSION,
+            "anchor": anchor_id,
+            "filters": fingerprint,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_cursor(cursor: str) -> tuple[str, str]:
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        raw = base64.b64decode(
+            padded.encode("ascii"),
+            altchars=b"-_",
+            validate=True,
+        )
+        payload = json.loads(raw)
+        if (
+            not isinstance(payload, dict)
+            or payload.get("v") != _CURSOR_VERSION
+            or not isinstance(payload.get("anchor"), str)
+            or not isinstance(payload.get("filters"), str)
+        ):
+            raise ValueError
+        anchor = str(uuid.UUID(payload["anchor"]))
+        fingerprint = payload["filters"]
+        if len(fingerprint) != 64:
+            raise ValueError
+        return anchor, fingerprint
+    except (
+        binascii.Error,
+        UnicodeDecodeError,
+        ValueError,
+        TypeError,
+        json.JSONDecodeError,
+    ) as exc:
+        raise ServiceError(
+            INVALID_REQUEST,
+            _CURSOR_INVALID,
+            status_code=400,
+        ) from exc
+
+
 def list_quick_replies(
     tenant_id: str,
     organization_id: str | None,
@@ -73,28 +148,77 @@ def list_quick_replies(
     limit: int,
     cursor: str | None,
 ) -> tuple[list[dict[str, Any]], str | None]:
+    normalized_q = q.strip() if q and q.strip() else None
     conditions = [_visible_conditions(organization_id)]
     if requested_organization_id is not None:
         conditions.append(QuickReply.organization_id == requested_organization_id)
     if enabled is not None:
         conditions.append(QuickReply.enabled == enabled)
-    if q:
+    if normalized_q:
         conditions.append(
             or_(
-                QuickReply.title.like(f"%{q}%"),
-                QuickReply.category.like(f"%{q}%"),
+                QuickReply.title.like(f"%{normalized_q}%"),
+                QuickReply.category.like(f"%{normalized_q}%"),
             )
         )
+    fingerprint = _cursor_fingerprint(
+        tenant_id,
+        organization_id,
+        q=normalized_q,
+        enabled=enabled,
+        requested_organization_id=requested_organization_id,
+    )
     with db.session() as session:
-        rows, next_cursor = created_at_cursor_page(
-            session,
-            QuickReply,
-            tenant_id,
-            limit=limit,
-            cursor=cursor,
-            extra_conditions=conditions,
+        statement = select(QuickReply).where(
+            QuickReply.tenant_id == tenant_id,
+            *conditions,
         )
-        return [_view(row) for row in rows], next_cursor
+        if cursor is not None:
+            anchor_id, cursor_filters = _decode_cursor(cursor)
+            if cursor_filters != fingerprint:
+                raise ServiceError(
+                    INVALID_REQUEST,
+                    _CURSOR_INVALID,
+                    status_code=400,
+                )
+            anchor_created = session.execute(
+                select(QuickReply.created_at).where(
+                    QuickReply.tenant_id == tenant_id,
+                    QuickReply.id == anchor_id,
+                    *conditions,
+                )
+            ).scalar_one_or_none()
+            if anchor_created is None:
+                raise ServiceError(
+                    INVALID_REQUEST,
+                    _CURSOR_INVALID,
+                    status_code=400,
+                )
+            statement = statement.where(
+                or_(
+                    QuickReply.created_at > anchor_created,
+                    and_(
+                        QuickReply.created_at == anchor_created,
+                        QuickReply.id > anchor_id,
+                    ),
+                )
+            )
+        rows = list(
+            session.execute(
+                statement.order_by(QuickReply.created_at, QuickReply.id).limit(
+                    limit + 1
+                )
+            )
+            .scalars()
+            .all()
+        )
+        page = rows[:limit]
+        next_cursor = (
+            _encode_cursor(page[-1].id, fingerprint)
+            if len(rows) > limit and page
+            else None
+        )
+        return [_view(row) for row in page], next_cursor
 
 
 def get_quick_reply(

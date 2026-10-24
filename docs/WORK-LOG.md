@@ -578,5 +578,12 @@
 - `/quick-replies` 从演示页替换为真实管理页；`/conversations` 可把启用话术插入当前草稿，非空草稿替换需确认，选择动作不调用发送接口。
 - API Client 新增 quick reply 五方法与类型；F07.02 转 connected，F07.01/F07.03 和 F09 保持 planned。
 - 真实浏览器 UI 创建/编辑/停用通过；草稿插入前后消息数均为1，未产生外发；截图和 JSON 见 `docs/delivery/API07-T06A1-LOCAL-MANUAL-TEST.md`。
-- 验证：Service 608 passed，line 94.30% / branch 82.47%；rev13 up→down→up 与 `alembic check` 通过；Ruff/mypy、OpenAPI双跑、API Client 32/32、Admin 178/178及typecheck/lint/build通过。
+- 验证：Service 609 passed，line 94.24% / branch 82.45%；rev13 up→down→up 与 `alembic check` 通过；Ruff/mypy、OpenAPI双跑、API Client 32/32、Admin 181/181及typecheck/lint/build通过。
 - 影响复查补充记录权限不默认授予、写权限不触发 MFA、restricted/K/P/S 边界、软停用保留、会话页额外请求、100 条前端上限和 cursor 筛选绑定缺口；见 `docs/delivery/IMPACT-REGISTER.md` 的 IMPACT-002。
+
+## 2026-10-23 T06-A1H：话术库加固
+
+- quick reply cursor 改为带版本、锚点和筛选指纹的 opaque token；tenant、可见组织、q、enabled、请求组织或锚点范围变化统一 400。
+- 话术管理页支持 cursor 加载更多；会话页新增服务端话术搜索。真实浏览器验证首屏100条、加载更多后105条、搜索命中第101条。
+- quick reply 请求从会话核心 `Promise.all` 拆出，失败只显示局部警告，不再阻断会话、消息和回复依据。
+- 后端新增恶意/筛选变化/失效锚点 cursor 回归；前端新增分页、服务端搜索和故障隔离测试。

@@ -147,8 +147,8 @@
 - OpenAPI 新增 2 条路径和 4 个核心 schema；旧接口返回结构和鉴权语义保持兼容。
 - 新 POST 的消费者必须同时处理首次 201 和幂等重放 200，并按 ETag/Location 读取版本与资源。
 - `/conversations` 对具有 quick reply 读权限的成员新增一次 `quick_replies?enabled=true&limit=100` 请求。
-- `/quick-replies` 管理页和会话选择器当前都只取前 100 条，没有前端翻页或“加载更多”。
-- 当前列表 cursor 复用通用 `created_at_cursor_page`，只绑定 tenant 与锚点；改变 q/enabled/organization_id 后旧 cursor 尚未返回 400。
+- `/quick-replies` 管理页使用 cursor 加载更多；会话页提供服务端标题/分类搜索，超过首批 100 条仍可访问。
+- quick reply cursor 绑定 tenant、当前可见组织、q、enabled、请求组织与锚点；筛选变化或锚点失效返回 400。
 - 管理页和会话页都退出时不会缓存话术正文；正文只在页面内存和正常 HTTP 响应中存在。
 
 ### 明确不受影响
@@ -159,8 +159,8 @@
 
 ### 验证证据
 
-- 后端 quick replies + OpenAPI 锁：14/14；Service 全量 608 passed，line 94.30%，branch 82.47%。
-- API Client：32/32；Admin：178/178，typecheck/lint/build 通过。
+- 后端 quick replies + OpenAPI 锁：15/15；Service 全量 609 passed，line 94.24%，branch 82.45%。
+- API Client：32/32；Admin：181/181，typecheck/lint/build 通过。
 - rev13 `upgrade → downgrade → upgrade → alembic check` 通过，权限/菜单 seed 已实查。
 - OpenAPI 双跑 SHA-256 一致：`e53e73bc9ca9b20de6659bb9d5fa8d933f33beb685785439898a052577680430`；112 个 `$ref` 可解析。
 - 真实浏览器：UI 创建、编辑、停用成功；草稿替换后消息数 1→1，未发送。
@@ -170,12 +170,11 @@
 
 | 风险 | 影响 | 当前处理 |
 | --- | --- | --- |
-| cursor 未绑定 q/enabled/organization_id | 改变筛选后复用旧 cursor 可能得到非预期后续页，违反通用筛选游标口径 | 本批记录；进入 REV-014，后续补过滤指纹或移除公开 cursor |
-| 列表最多 100 条 | 话术超过 100 个时，管理页和会话选择器无法访问后续记录 | 本批记录；后续接前端游标分页 |
-| 会话页依赖 quick reply 请求 | quick reply 读取失败会使整个 `/conversations` 加载失败，即使消息 API 正常 | 本批记录；后续把话术降级为可选局部能力 |
 | 无独立审计记录 | 只能看到行内 created_by/version/时间，不能完整回答谁在何时停用/启用了什么旧值 | 本批记录；等待审计范围和 DEC05 |
 | 软停用数据无清理策略 | 正文长期保留，缺少物理删除、导出入和保留期 | 本批记录；由 DEC05/隐私能力统一处理 |
 | 组织权限采用精确匹配 | 父组织成员不自动看到子组织话术，子组织也不继承父组织话术 | 当前设计选择；若需要层级授权另立契约 |
+
+T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术访问、会话页 quick reply 故障隔离。浏览器验证首屏 100 条、加载更多后 105 条、筛选变化 cursor 400、服务端搜索命中第 101 条。
 
 ### 未关闭门禁
 
