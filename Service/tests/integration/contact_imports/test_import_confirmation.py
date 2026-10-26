@@ -266,5 +266,6 @@ def test_erased_existing_contact_becomes_row_error(client, import_setup):
     detail = _detail(client, ready["id"])
     assert detail["status"] == "completed"
     assert detail["counts"]["error"] == 1
+    assert detail["counts"]["valid"] == 0
     job = client.get(confirmed.json()["data"]["status_url"], headers=ORIGIN)
     assert job.json()["data"]["failed"] == 1

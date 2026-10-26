@@ -108,6 +108,7 @@ def test_rev19_contact_tags_consent_schema_and_seed(isolated_rev19_engine):
         "contacts.write",
         "contacts.pii.read",
         "contacts.consent",
+        "contacts.import",
     }
     assert menus == {
         "contacts": "contacts.read",

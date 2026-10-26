@@ -228,6 +228,7 @@ async function resolveConflicts() {
       importData.value.version,
     )
     job.value = result.data
+    await loadImport(importData.value.id)
     await pollJob(result.data.id)
   } catch (caught) {
     error.value = describe(caught)
@@ -251,6 +252,7 @@ async function confirmImport() {
       idempotencyKey(),
     )
     job.value = result.data
+    await loadImport(importData.value.id)
     await pollJob(result.data.id)
     ElMessage.success('联系人导入作业已提交')
   } catch (caught) {

@@ -180,8 +180,13 @@ def test_resolution_selects_one_row_and_revalidates(client, import_setup):
     ready = _detail(client, import_id)
     assert ready["status"] == "ready"
     assert ready["counts"]["conflict"] == 0
-    selected = [row for row in _rows(client, import_id, "conflict") if row["selected"]]
-    assert [row["id"] for row in selected] == [conflicts[1]["id"]]
+    final_rows = _rows(client, import_id)
+    assert [row["disposition"] for row in final_rows] == ["duplicate", "valid"]
+    assert [row["selected"] for row in final_rows] == [False, True]
+    assert final_rows[0]["error_codes"] == [
+        "VARIABLE_CONFLICT",
+        "CONFLICT_NOT_SELECTED",
+    ]
 
 
 def test_resolution_rejects_unknown_group_and_stale_version(client, import_setup):

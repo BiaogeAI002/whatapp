@@ -608,15 +608,30 @@ def _validate_rows(
 
         selected = [item for item in ordered if item.selected]
         resolved = len(selected) == 1
-        for item in ordered:
-            item.disposition = "conflict"
-            item.error_codes = ["VARIABLE_CONFLICT"]
-            item.selected = resolved and item.id == selected[0].id
-            item.updated_at = current
-            item.version += 1
         if resolved:
+            for item in ordered:
+                item.updated_at = current
+                item.version += 1
+                if item.id == selected[0].id:
+                    item.disposition = "valid"
+                    item.selected = True
+                    item.error_codes = []
+                else:
+                    item.disposition = "duplicate"
+                    item.selected = False
+                    item.error_codes = [
+                        "VARIABLE_CONFLICT",
+                        "CONFLICT_NOT_SELECTED",
+                    ]
+                    duplicate_count += 1
             valid_count += 1
         else:
+            for item in ordered:
+                item.disposition = "conflict"
+                item.error_codes = ["VARIABLE_CONFLICT"]
+                item.selected = False
+                item.updated_at = current
+                item.version += 1
             conflict_groups += 1
 
     return {
@@ -1128,6 +1143,10 @@ def process_apply_job(
             succeeded += 1
 
         counts = dict(row.counts)
+        counts["valid"] = max(
+            0,
+            int(counts.get("valid", 0)) - added_errors,
+        )
         counts["error"] = int(counts.get("error", 0)) + added_errors
         row.counts = counts
         row.status = "completed"
