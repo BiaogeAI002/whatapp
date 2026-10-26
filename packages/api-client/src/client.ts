@@ -46,6 +46,12 @@ export type ProductCatalogItem = components['schemas']['ProductCatalogItem']
 export type QuickReplyView = components['schemas']['QuickReplyView']
 export type CreateQuickReplyRequest = components['schemas']['CreateQuickReplyRequest']
 export type PatchQuickReplyRequest = components['schemas']['PatchQuickReplyRequest']
+export type ContactView = components['schemas']['ContactView']
+export type CreateContactRequest = components['schemas']['CreateContactRequest']
+export type PatchContactRequest = components['schemas']['PatchContactRequest']
+export type ConsentEventView = components['schemas']['ConsentEventView']
+export type ConsentEventRequest = components['schemas']['ConsentEventRequest']
+export type OptOutRequest = components['schemas']['OptOutRequest']
 export type VisitorConversationView = components['schemas']['VisitorConversationView']
 export type VisitorMessageView = components['schemas']['VisitorMessageView']
 export type TransferConversationRequest = components['schemas']['TransferConversationRequest']
@@ -112,6 +118,8 @@ export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_Co
 export type ApiKeyListEnvelope = components['schemas']['ListEnvelope_ApiKeyView_']
 export type ApiRequestListEnvelope = components['schemas']['ListEnvelope_ApiRequestView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
+export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
+export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
 export type VisitorConversationListEnvelope = components['schemas']['ListEnvelope_VisitorConversationView_']
 export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_VisitorMessageView_']
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
@@ -348,6 +356,84 @@ export class ApiClient {
 
   listProducts(): Promise<Envelope<ProductCatalogItem[]>> {
     return this.request<Envelope<ProductCatalogItem[]>>('/api/v1/products')
+  }
+
+  listContacts(input: {
+    q?: string
+    tag?: string
+    limit?: number
+    cursor?: string
+  } = {}): Promise<ContactListEnvelope> {
+    return this.request<ContactListEnvelope>(
+      `/api/v1/contacts${observationQueryString(input)}`,
+    )
+  }
+
+  createContact(body: CreateContactRequest): Promise<Envelope<ContactView>> {
+    return this.request<Envelope<ContactView>>(
+      '/api/v1/contacts',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  getContact(id: string): Promise<Envelope<ContactView>> {
+    return this.request<Envelope<ContactView>>(
+      `/api/v1/contacts/${encodeURIComponent(id)}`,
+    )
+  }
+
+  updateContact(
+    id: string,
+    body: PatchContactRequest,
+    version: number,
+  ): Promise<Envelope<ContactView>> {
+    return this.request<Envelope<ContactView>>(
+      `/api/v1/contacts/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listConsents(id: string): Promise<ConsentEventListEnvelope> {
+    return this.request<ConsentEventListEnvelope>(
+      `/api/v1/contacts/${encodeURIComponent(id)}/consents`,
+    )
+  }
+
+  createConsent(
+    id: string,
+    body: ConsentEventRequest,
+  ): Promise<Envelope<ConsentEventView>> {
+    return this.request<Envelope<ConsentEventView>>(
+      `/api/v1/contacts/${encodeURIComponent(id)}/consents`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  optOutContact(id: string, body: OptOutRequest): Promise<void> {
+    return this.request<void>(
+      `/api/v1/contacts/${encodeURIComponent(id)}/opt-out`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
   }
 
   listQuickReplies(input: {

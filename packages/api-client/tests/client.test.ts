@@ -144,6 +144,141 @@ describe('ApiClient', () => {
     })
   })
 
+  it('manages F10 contacts, consent history and opt-out mutations', async () => {
+    const contact = {
+      id: '11111111-1111-4111-8111-111111111111',
+      phone: null,
+      phone_masked: '+86****8000',
+      display_name: '客户 A',
+      tags: ['lead', 'vip'],
+      source: 'manual',
+      suppressed: true,
+      version: 2,
+    }
+    const consent = {
+      id: '22222222-2222-4222-8222-222222222222',
+      contact_id: contact.id,
+      channel: 'whatsapp',
+      purpose: 'marketing' as const,
+      action: 'withdraw' as const,
+      source: 'member_request',
+      evidence_ref: 'request-1',
+      policy_version: 'policy-v1',
+      occurred_at: '2026-10-25T12:00:00Z',
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-contacts' },
+            trace_id: 'csrf-contacts',
+          })
+        }
+        if (path === '/api/v1/contacts' && init?.method === 'POST') {
+          return jsonResponse(201, { data: contact, trace_id: 'contact-create' })
+        }
+        if (path === `/api/v1/contacts/${contact.id}` && init?.method === 'PATCH') {
+          return jsonResponse(200, {
+            data: { ...contact, display_name: '客户 A2', version: 3 },
+            trace_id: 'contact-update',
+          })
+        }
+        if (
+          path === `/api/v1/contacts/${contact.id}/consents`
+          && init?.method === 'POST'
+        ) {
+          return jsonResponse(201, { data: consent, trace_id: 'consent-create' })
+        }
+        if (path === `/api/v1/contacts/${contact.id}/opt-out`) {
+          return jsonResponse(204, null)
+        }
+        if (path === `/api/v1/contacts/${contact.id}/consents`) {
+          return jsonResponse(200, {
+            data: [consent],
+            trace_id: 'consent-list',
+          })
+        }
+        if (path === `/api/v1/contacts/${contact.id}`) {
+          return jsonResponse(200, { data: contact, trace_id: 'contact-read' })
+        }
+        return jsonResponse(200, {
+          data: [contact],
+          page: { limit: 20, next_cursor: 'cursor-contacts' },
+          trace_id: 'contact-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listContacts({
+      q: '客户',
+      tag: 'vip',
+      limit: 20,
+      cursor: 'cursor-1',
+    })
+    const created = await client.createContact({
+      phone: '13800138000',
+      default_region: 'CN',
+      display_name: '客户 A',
+      source: 'manual',
+      tags: ['lead', 'vip'],
+    })
+    const read = await client.getContact(contact.id)
+    const updated = await client.updateContact(
+      contact.id,
+      { display_name: '客户 A2', tags: ['customer'] },
+      2,
+    )
+    const history = await client.listConsents(contact.id)
+    const createdConsent = await client.createConsent(contact.id, {
+      channel: 'whatsapp',
+      purpose: 'marketing',
+      action: 'withdraw',
+      source: 'member_request',
+      evidence_ref: 'request-1',
+      policy_version: 'policy-v1',
+      occurred_at: '2026-10-25T12:00:00Z',
+    })
+    await client.optOutContact(contact.id, {
+      channel: 'whatsapp',
+      reason: 'requested',
+    })
+
+    expect(listed.data[0]?.phone).toBeNull()
+    expect(listed.page.next_cursor).toBe('cursor-contacts')
+    expect(created.data.tags).toEqual(['lead', 'vip'])
+    expect(read.data.phone_masked).toBe('+86****8000')
+    expect(updated.data.version).toBe(3)
+    expect(history.data[0]?.action).toBe('withdraw')
+    expect(createdConsent.data.purpose).toBe('marketing')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/contacts?q=%E5%AE%A2%E6%88%B7&tag=vip&limit=20&cursor=cursor-1',
+    )
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contacts',
+    })
+    expect(requests[4]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contacts',
+      'If-Match': '"2"',
+    })
+    expect(requests[6]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contacts',
+    })
+    expect(JSON.parse(String(requests[6]?.init?.body))).toMatchObject({
+      purpose: 'marketing',
+      action: 'withdraw',
+    })
+    expect(requests[7]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contacts',
+    })
+    expect(JSON.parse(String(requests[7]?.init?.body))).toEqual({
+      channel: 'whatsapp',
+      reason: 'requested',
+    })
+  })
+
   it('manages F07.01-A web-support conversations and member message cursors', async () => {
     const conversation = {
       id: '11111111-1111-4111-8111-111111111111',
