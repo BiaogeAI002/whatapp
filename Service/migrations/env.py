@@ -23,6 +23,7 @@ from app.modules.identity import (  # noqa: E402,F401  模型注册进 Base.meta
 )
 from app.modules.keywords import models as _keyword_models  # noqa: E402,F401
 from app.modules.quick_replies import models as _quick_reply_models  # noqa: E402,F401
+from app.modules.web_support import models as _web_support_models  # noqa: E402,F401
 
 target_metadata = db.Base.metadata  # T02+：迁移以模型 metadata 为准；后续每引入业务域，须在此 import 其 models 注册进 metadata，否则 autogenerate 误报删表
 
