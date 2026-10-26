@@ -52,6 +52,14 @@ export type PatchContactRequest = components['schemas']['PatchContactRequest']
 export type ConsentEventView = components['schemas']['ConsentEventView']
 export type ConsentEventRequest = components['schemas']['ConsentEventRequest']
 export type OptOutRequest = components['schemas']['OptOutRequest']
+export type ContactImportView = components['schemas']['ContactImportView']
+export type ContactImportRowView = components['schemas']['ContactImportRowView']
+export type CreateManualImportRequest =
+  components['schemas']['CreateManualImportRequest']
+export type ResolveContactImportRequest =
+  components['schemas']['ResolveContactImportRequest']
+export type ConfirmContactImportRequest =
+  components['schemas']['ConfirmContactImportRequest']
 export type VisitorConversationView = components['schemas']['VisitorConversationView']
 export type VisitorMessageView = components['schemas']['VisitorMessageView']
 export type TransferConversationRequest = components['schemas']['TransferConversationRequest']
@@ -120,6 +128,11 @@ export type ApiRequestListEnvelope = components['schemas']['ListEnvelope_ApiRequ
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
 export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
 export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
+export type ContactImportRowListEnvelope = {
+  data: ContactImportRowView[]
+  page: components['schemas']['PageMeta']
+  trace_id: string
+}
 export type VisitorConversationListEnvelope = components['schemas']['ListEnvelope_VisitorConversationView_']
 export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_VisitorMessageView_']
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
@@ -433,6 +446,79 @@ export class ApiClient {
         body: JSON.stringify(body),
       },
       { csrf: true },
+    )
+  }
+
+  createManualContactImport(
+    body: CreateManualImportRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      '/api/v1/contact-imports/manual',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  getContactImport(id: string): Promise<Envelope<ContactImportView>> {
+    return this.request<Envelope<ContactImportView>>(
+      `/api/v1/contact-imports/${encodeURIComponent(id)}`,
+    )
+  }
+
+  listContactImportRows(
+    id: string,
+    input: {
+      disposition?: 'valid' | 'error' | 'duplicate' | 'conflict'
+      limit?: number
+      cursor?: string
+    } = {},
+  ): Promise<ContactImportRowListEnvelope> {
+    return this.request<ContactImportRowListEnvelope>(
+      `/api/v1/contact-imports/${encodeURIComponent(id)}/rows${observationQueryString(input)}`,
+    )
+  }
+
+  resolveContactImport(
+    id: string,
+    body: ResolveContactImportRequest,
+    version: number,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/contact-imports/${encodeURIComponent(id)}/row-resolutions`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  confirmContactImport(
+    id: string,
+    body: ConfirmContactImportRequest,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/contact-imports/${encodeURIComponent(id)}/confirm`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
+  getJob(id: string): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/jobs/${encodeURIComponent(id)}`,
     )
   }
 

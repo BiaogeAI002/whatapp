@@ -1,140 +1,538 @@
 <script setup lang="ts">
-import { computed, ref, triggerRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import type { UploadFile } from 'element-plus'
-import { createContactImportDemo, type MappingKey } from '../contactImportDemo'
+import {
+  ApiError,
+  api,
+  type ContactImportRowView,
+  type ContactImportView,
+  type JobView,
+} from '@wa/api-client'
+import { authStore } from '../../auth/authStore'
+import {
+  parseContactImportPlainNumbers,
+  parseContactImportStructuredRows,
+} from '../contactImportInput'
 
-const workflow = ref(createContactImportDemo())
-const previewFilter = ref<'全部' | '需处理' | '错误'>('全部')
-const mappingFields: Array<{ key: MappingKey; label: string; required?: boolean }> = [
-  { key: 'phone', label: '号码', required: true },
-  { key: 'displayName', label: '显示名称' },
-  { key: 'firstName', label: 'first_name' },
-  { key: 'lastName', label: 'last_name' },
-  { key: 'other', label: 'other' },
-]
-const filteredRows = computed(() => workflow.value.rows.filter(row => {
-  if (previewFilter.value === '需处理') return row.status === '变量冲突'
-  if (previewFilter.value === '错误') return row.status === '格式错误'
-  return true
-}))
+const mode = ref<'numbers' | 'structured'>('numbers')
+const plainText = ref('')
+const structuredText = ref('')
+const defaultRegion = ref('CN')
+const importData = ref<ContactImportView>()
+const rows = ref<ContactImportRowView[]>([])
+const job = ref<JobView>()
+const busy = ref(false)
+const loading = ref(false)
+const loadingMore = ref(false)
+const error = ref('')
+const nextCursor = ref<string | null>(null)
+const conflictSelections = ref<Record<string, string>>({})
+let pollTimer: ReturnType<typeof globalThis.setTimeout> | undefined
+
+const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
+const canImport = computed(() => permissions.value.has('contacts.import'))
+const canReadPii = computed(() => permissions.value.has('contacts.pii.read'))
+
 const conflicts = computed(() => {
-  const keys = [...new Set(workflow.value.rows.flatMap(row => row.conflictKey ? [row.conflictKey] : []))]
-  return keys.map(key => ({ key, rows: workflow.value.rows.filter(row => row.conflictKey === key) }))
+  const grouped = new Map<string, ContactImportRowView[]>()
+  for (const row of rows.value) {
+    if (row.disposition !== 'conflict' || !row.normalized_contact_ref) continue
+    const group = grouped.get(row.normalized_contact_ref) ?? []
+    group.push(row)
+    grouped.set(row.normalized_contact_ref, group)
+  }
+  return [...grouped.entries()]
+    .map(([ref, groupRows]) => ({
+      ref,
+      rows: groupRows.sort((left, right) => left.row_number - right.row_number),
+      resolved: groupRows.some(row => row.selected),
+    }))
+    .filter(group => !group.resolved)
 })
 
-function update() { triggerRef(workflow) }
-function chooseFile(uploadFile: UploadFile) {
-  if (!uploadFile.raw) return
+const canConfirm = computed(
+  () =>
+    canImport.value
+    && importData.value?.status === 'ready'
+    && (importData.value.counts.conflict ?? 0) === 0
+    && !busy.value,
+)
+
+function describe(caught: unknown) {
+  return caught instanceof ApiError
+    ? `HTTP ${caught.status} · ${caught.code} · ${caught.message}${
+        caught.traceId ? ` · trace_id=${caught.traceId}` : ''
+      }`
+    : caught instanceof Error
+      ? caught.message
+      : '联系人导入失败'
+}
+
+function idempotencyKey() {
+  if (
+    typeof globalThis.crypto !== 'undefined'
+    && typeof globalThis.crypto.randomUUID === 'function'
+  ) {
+    return globalThis.crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+    const value = Math.floor(Math.random() * 16)
+    return (character === 'x' ? value : (value & 0x3) | 0x8).toString(16)
+  })
+}
+
+function syncImportId(id: string | null) {
+  const url = new globalThis.URL(globalThis.location.href)
+  if (id) url.searchParams.set('import_id', id)
+  else url.searchParams.delete('import_id')
+  globalThis.history.replaceState({}, '', url)
+}
+
+function clearPoll() {
+  if (pollTimer) globalThis.clearTimeout(pollTimer)
+  pollTimer = undefined
+}
+
+function schedulePoll(jobId: string) {
+  clearPoll()
+  pollTimer = globalThis.setTimeout(() => {
+    void pollJob(jobId)
+  }, 1000)
+}
+
+async function loadRows(reset = true) {
+  if (!importData.value) return
+  loadingMore.value = !reset
   try {
-    workflow.value.selectFile({ name: uploadFile.name, size: uploadFile.size ?? uploadFile.raw.size })
-    update()
-    ElMessage.success('已载入本地演示文件信息')
-  } catch (error) {
-    ElMessage.warning(error instanceof Error ? error.message : '文件不可用')
+    const result = await api.listContactImportRows(importData.value.id, {
+      limit: 100,
+      ...(!reset && nextCursor.value ? { cursor: nextCursor.value } : {}),
+    })
+    rows.value = reset ? result.data : [...rows.value, ...result.data]
+    nextCursor.value = result.page.next_cursor ?? null
+    if (reset) {
+      const selections: Record<string, string> = {}
+      for (const row of result.data) {
+        if (row.disposition === 'conflict' && row.selected && row.normalized_contact_ref) {
+          selections[row.normalized_contact_ref] = row.id
+        }
+      }
+      conflictSelections.value = selections
+    }
+  } finally {
+    loadingMore.value = false
   }
 }
-function buildPreview() {
-  try { workflow.value.buildPreview(); update() } catch (error) { ElMessage.warning(error instanceof Error ? error.message : '无法生成预览') }
+
+async function loadImport(id: string, reset = true) {
+  loading.value = reset
+  error.value = ''
+  try {
+    const result = await api.getContactImport(id)
+    importData.value = result.data
+    syncImportId(id)
+    await loadRows(reset)
+    if (['validating', 'processing'].includes(result.data.status)) {
+      const pendingJobId =
+        result.data.status === 'processing'
+          ? result.data.processing_job_id
+          : result.data.validation_job_id
+      if (pendingJobId) schedulePoll(pendingJobId)
+    }
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    loading.value = false
+  }
 }
-function resolve(key: string, rowId: string) { workflow.value.resolveConflict(key, rowId); update() }
-function confirmImport() {
-  try { workflow.value.confirm(); update() } catch (error) { ElMessage.warning(error instanceof Error ? error.message : '无法确认') }
+
+async function pollJob(jobId: string) {
+  try {
+    const result = await api.getJob(jobId)
+    job.value = result.data
+    if (['pending', 'running', 'retrying'].includes(result.data.status)) {
+      schedulePoll(jobId)
+      return
+    }
+    if (result.data.status === 'failed') {
+      error.value = `作业失败${result.data.error_code ? ` · ${result.data.error_code}` : ''}`
+      return
+    }
+    await loadImport(result.data.resource.id)
+  } catch (caught) {
+    error.value = describe(caught)
+  }
 }
-function reset() { workflow.value.reset(); previewFilter.value = '全部'; update() }
-function downloadTemplate() {
-  const content = '\uFEFFphone,display_name,first_name,last_name,other\n13800138000,虚构示例,示例,客户,仅作格式演示\n'
-  const url = globalThis.URL.createObjectURL(new globalThis.Blob([content], { type: 'text/csv;charset=utf-8' }))
-  const link = globalThis.document.createElement('a')
-  link.href = url
-  link.download = 'contact-import-demo-template.csv'
-  link.click()
-  globalThis.URL.revokeObjectURL(url)
+
+function parseSelectedInput() {
+  const selectedValue =
+    mode.value === 'numbers' ? plainText.value : structuredText.value
+  const fallbackValue =
+    mode.value === 'numbers' ? structuredText.value : plainText.value
+  if (selectedValue.trim()) {
+    return mode.value === 'numbers'
+      ? parseContactImportPlainNumbers(selectedValue)
+      : parseContactImportStructuredRows(selectedValue)
+  }
+  if (!fallbackValue.trim()) throw new Error('请至少输入一行联系人数据')
+  return mode.value === 'numbers'
+    ? parseContactImportStructuredRows(fallbackValue)
+    : parseContactImportPlainNumbers(fallbackValue)
 }
-function tagType(status: string) {
-  if (status === '可导入') return 'success'
-  if (status === '格式错误') return 'danger'
-  return 'warning'
+
+async function submit() {
+  if (!canImport.value) {
+    error.value = '缺少 contacts.import 权限'
+    return
+  }
+  busy.value = true
+  error.value = ''
+  clearPoll()
+  try {
+    const inputRows = parseSelectedInput()
+    if (inputRows.length > 1000) throw new Error('手工导入最多支持 1000 行')
+    const result = await api.createManualContactImport(
+      {
+        rows: inputRows,
+        default_region: defaultRegion.value.trim() || null,
+      },
+      idempotencyKey(),
+    )
+    job.value = result.data
+    syncImportId(result.data.resource.id)
+    await pollJob(result.data.id)
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    busy.value = false
+  }
 }
+
+async function resolveConflicts() {
+  if (!importData.value) return
+  if (conflicts.value.some(group => !conflictSelections.value[group.ref])) {
+    error.value = '请为每个冲突组选择保留行'
+    return
+  }
+  busy.value = true
+  error.value = ''
+  try {
+    const result = await api.resolveContactImport(
+      importData.value.id,
+      {
+        choices: conflicts.value.map(group => ({
+          normalized_contact_ref: group.ref,
+          row_id: conflictSelections.value[group.ref]!,
+        })),
+      },
+      importData.value.version,
+    )
+    job.value = result.data
+    await pollJob(result.data.id)
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function confirmImport() {
+  if (!importData.value || !canConfirm.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const result = await api.confirmContactImport(
+      importData.value.id,
+      {
+        source_hash: importData.value.source_hash,
+        config_hash: importData.value.config_hash,
+      },
+      importData.value.version,
+      idempotencyKey(),
+    )
+    job.value = result.data
+    await pollJob(result.data.id)
+    ElMessage.success('联系人导入作业已提交')
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function loadMore() {
+  await loadRows(false)
+}
+
+function resetWorkflow() {
+  clearPoll()
+  mode.value = 'numbers'
+  plainText.value = ''
+  structuredText.value = ''
+  importData.value = undefined
+  rows.value = []
+  job.value = undefined
+  nextCursor.value = null
+  conflictSelections.value = {}
+  error.value = ''
+  syncImportId(null)
+}
+
+onMounted(async () => {
+  await authStore.initialize()
+  if (authStore.status !== 'authenticated') return
+  if (!canImport.value) {
+    error.value = '缺少 contacts.import 权限'
+    return
+  }
+  const requested = new globalThis.URL(
+    globalThis.location.href,
+  ).searchParams.get('import_id')
+  if (requested) await loadImport(requested)
+})
+
+onBeforeUnmount(clearPoll)
 </script>
 
 <template>
   <section class="workspace-page contact-import-page">
     <div class="page-heading">
-      <div><h1>导入与导出</h1><p>本地演示联系人文件映射、逐行校验、重复冲突解决和确认流程。</p></div>
-      <el-tag effect="plain">F10 · 前端演示</el-tag>
-    </div>
-    <el-alert title="本页不会上传文件、创建联系人或产生营销同意；格式可解析也不代表账号已注册或活跃。" type="warning" :closable="false" show-icon />
-
-    <el-card shadow="never" class="import-step-card">
-      <el-steps :active="workflow.step" finish-status="success" align-center>
-        <el-step title="选择文件" description="CSV / XLSX" />
-        <el-step title="列映射" description="绑定业务字段" />
-        <el-step title="校验预览" description="错误与冲突" />
-        <el-step title="确认结果" description="等待 API10" />
-      </el-steps>
-    </el-card>
-
-    <el-card v-if="workflow.step === 0" shadow="never" class="import-panel">
-      <template #header><div><strong>选择联系人文件</strong><p>最大 10 MB。浏览器仅读取文件名和大小，预览使用固定虚构数据。</p></div></template>
-      <el-upload drag :auto-upload="false" :show-file-list="false" accept=".csv,.xlsx" :on-change="chooseFile">
-        <div class="upload-copy"><strong>拖放文件到这里，或点击选择</strong><span>支持 CSV、XLSX</span></div>
-      </el-upload>
-      <div class="import-footer"><el-button @click="downloadTemplate">下载虚构示例模板</el-button></div>
-    </el-card>
-
-    <el-card v-else-if="workflow.step === 1" shadow="never" class="import-panel">
-      <template #header><div class="import-card-title"><div><strong>设置列映射</strong><p>{{ workflow.file?.name }} · {{ Math.ceil((workflow.file?.size ?? 0) / 1024) }} KB</p></div><el-button link type="primary" @click="reset">重新选择</el-button></div></template>
-      <el-form label-position="top" class="mapping-grid">
-        <el-form-item v-for="field in mappingFields" :key="field.key" :label="field.label" :required="field.required">
-          <el-select v-model="workflow.mapping[field.key]" clearable placeholder="不导入此字段">
-            <el-option v-for="column in workflow.columns" :key="column" :label="column" :value="column" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="无国家码号码的默认地区"><el-select v-model="workflow.defaultRegion"><el-option label="中国大陆（CN）" value="CN" /><el-option label="美国（US）" value="US" /><el-option label="不推断" value="NONE" /></el-select></el-form-item>
-      </el-form>
-      <el-alert title="真实号码规范化将由后端成熟号码库执行；前端不自行判断注册状态。" type="info" :closable="false" />
-      <div class="import-footer"><el-button @click="reset">上一步</el-button><el-button type="primary" @click="buildPreview">生成校验预览</el-button></div>
-    </el-card>
-
-    <template v-else-if="workflow.step === 2">
-      <div class="import-summary">
-        <el-card v-for="item in [{label:'文件行数',value:workflow.summary.total},{label:'可导入联系人',value:workflow.summary.valid},{label:'重复行',value:workflow.summary.duplicates},{label:'格式错误',value:workflow.summary.errors},{label:'待解决冲突',value:workflow.summary.conflicts}]" :key="item.label" shadow="never"><span>{{ item.label }}</span><strong>{{ item.value }}</strong></el-card>
+      <div>
+        <h1>联系人手工导入</h1>
+        <p>最多 1000 行；校验不会创建联系人，确认后才复用或新建联系人。</p>
       </div>
-      <el-card v-if="conflicts.length" shadow="never" class="import-panel conflict-panel">
-        <template #header><strong>变量冲突处理</strong></template>
-        <div v-for="conflict in conflicts" :key="conflict.key" class="conflict-row">
-          <div><strong>{{ conflict.rows[0]?.normalizedPhone }}</strong><p>同一号码的变量不同，请明确选择保留行。</p></div>
-          <el-radio-group :model-value="workflow.resolutions[conflict.key]" @change="resolve(conflict.key, String($event))">
-            <el-radio-button v-for="row in conflict.rows" :key="row.id" :value="row.id">第 {{ row.sourceRow }} 行 · {{ row.firstName }}</el-radio-button>
-          </el-radio-group>
+      <el-tag type="success" effect="plain">F10.01-A · connected</el-tag>
+    </div>
+
+    <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
+    <el-alert
+      title="CSV/XLSX 文件上传、扫描和下载票据属于 F10.01-B；本页不接受文件。"
+      type="info"
+      :closable="false"
+      show-icon
+    />
+
+    <el-card v-if="canImport && !importData" shadow="never" class="import-panel">
+      <template #header><strong>输入联系人</strong></template>
+      <el-radio-group v-model="mode" aria-label="导入输入方式">
+        <el-radio-button value="numbers">号码列表</el-radio-button>
+        <el-radio-button value="structured">结构化行</el-radio-button>
+      </el-radio-group>
+      <div class="input-grid">
+        <div v-show="mode === 'numbers'">
+          <p class="field-help">每行一个号码，也可使用逗号或分号分隔。</p>
+          <el-input
+            v-model="plainText"
+            aria-label="手工号码列表"
+            type="textarea"
+            :rows="8"
+            placeholder="13900000001&#10;13900000002"
+          />
+        </div>
+        <div v-show="mode === 'structured'">
+          <p class="field-help">
+            首行建议为 phone,display_name,first_name,last_name,other；其他表头会成为变量。
+          </p>
+          <el-input
+            v-model="structuredText"
+            aria-label="结构化联系人行"
+            type="textarea"
+            :rows="8"
+            placeholder="phone,display_name,first_name&#10;13900000001,客户 A,Alice"
+          />
+        </div>
+        <label class="region-field">
+          <span>默认地区</span>
+          <el-input v-model="defaultRegion" aria-label="导入默认地区" maxlength="2" />
+        </label>
+      </div>
+      <el-button type="primary" :loading="busy" @click="submit">开始校验</el-button>
+    </el-card>
+
+    <el-skeleton v-if="loading" :rows="6" animated />
+    <template v-else-if="importData">
+      <div class="import-counts">
+        <el-card v-for="item in [
+          { label: '输入行', value: importData.counts.total },
+          { label: '可导入', value: importData.counts.valid },
+          { label: '格式错误', value: importData.counts.error },
+          { label: '重复折叠', value: importData.counts.duplicate },
+          { label: '待解决冲突', value: importData.counts.conflict },
+        ]" :key="item.label" shadow="never">
+          <span>{{ item.label }}</span>
+          <strong>{{ item.value }}</strong>
+        </el-card>
+      </div>
+
+      <el-card shadow="never">
+        <div class="status-line">
+          <span>Import {{ importData.id }}</span>
+          <el-tag effect="plain">{{ importData.status }}</el-tag>
+          <span v-if="job">Job · {{ job.status }}</span>
+          <span>{{ canReadPii ? '完整号码权限' : '脱敏号码' }}</span>
         </div>
       </el-card>
-      <el-card shadow="never" class="import-panel">
-        <template #header><div class="import-card-title"><strong>逐行结果</strong><el-radio-group v-model="previewFilter" size="small"><el-radio-button value="全部">全部</el-radio-button><el-radio-button value="需处理">需处理</el-radio-button><el-radio-button value="错误">错误</el-radio-button></el-radio-group></div></template>
-        <el-table :data="filteredRows" stripe>
-          <el-table-column prop="sourceRow" label="文件行" width="80" />
-          <el-table-column prop="originalPhone" label="原始号码" min-width="150" />
-          <el-table-column prop="normalizedPhone" label="规范化预览" min-width="160" />
-          <el-table-column prop="displayName" label="显示名称" min-width="140" />
-          <el-table-column prop="firstName" label="first_name" width="110" />
-          <el-table-column label="结果" width="120"><template #default="{ row }"><el-tag :type="tagType(row.status)" effect="plain">{{ row.status }}</el-tag></template></el-table-column>
-          <el-table-column prop="reason" label="说明" min-width="280" show-overflow-tooltip />
-        </el-table>
-        <div class="import-footer"><el-button @click="workflow.step = 1">返回映射</el-button><el-button type="primary" @click="confirmImport">确认本地演示导入</el-button></div>
-      </el-card>
-    </template>
 
-    <el-card v-else shadow="never" class="import-result">
-      <el-result icon="success" title="本地流程确认完成" sub-title="真实导入作业、版本校验和错误文件下载等待 API10 接入。">
-        <template #extra><el-button type="primary" @click="reset">开始新的演示</el-button></template>
-      </el-result>
-      <el-descriptions :column="3" border>
-        <el-descriptions-item label="拟接收联系人">{{ workflow.result?.acceptedRows }}</el-descriptions-item>
-        <el-descriptions-item label="跳过行">{{ workflow.result?.skippedRows }}</el-descriptions-item>
-        <el-descriptions-item label="新增营销同意">{{ workflow.result?.createdConsents }}</el-descriptions-item>
-      </el-descriptions>
-      <el-alert title="联系人导入与营销资格相互独立。后端接入后仍需单独核验同意证据、退订和屏蔽状态。" type="info" :closable="false" />
-    </el-card>
+      <el-card v-if="conflicts.length" shadow="never" class="conflict-panel">
+        <template #header><strong>解决变量冲突</strong></template>
+        <div v-for="(group, index) in conflicts" :key="group.ref" class="conflict-row">
+          <div>
+            <strong>{{ group.rows[0]?.phone_masked || '同一号码' }}</strong>
+            <p>请选择要保留的联系人变量快照。</p>
+          </div>
+          <select
+            v-model="conflictSelections[group.ref]"
+            class="native-select"
+            :aria-label="`冲突组 ${index + 1}`"
+          >
+            <option value="">请选择</option>
+            <option v-for="row in group.rows" :key="row.id" :value="row.id">
+              第 {{ row.row_number }} 行 · {{ row.display_name || '未命名' }}
+            </option>
+          </select>
+        </div>
+        <el-button type="primary" :loading="busy" @click="resolveConflicts">
+          提交冲突选择
+        </el-button>
+      </el-card>
+
+      <el-card shadow="never">
+        <template #header><strong>逐行结果</strong></template>
+        <el-table :data="rows" stripe>
+          <el-table-column prop="row_number" label="行" width="70" />
+          <el-table-column label="号码" min-width="150">
+            <template #default="{ row }">{{ row.phone || row.phone_masked || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="display_name" label="名称" min-width="130" />
+          <el-table-column label="变量" min-width="180">
+            <template #default="{ row }">
+              {{ Object.entries(row.variables).map(([key, value]) => `${key}=${value}`).join('；') || '—' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="结果" width="110">
+            <template #default="{ row }">
+              <el-tag
+                :type="row.disposition === 'valid' ? 'success' : row.disposition === 'error' ? 'danger' : 'warning'"
+                effect="plain"
+              >
+                {{ row.disposition }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" min-width="220">
+            <template #default="{ row }">{{ row.error_codes.join(', ') || '—' }}</template>
+          </el-table-column>
+        </el-table>
+        <div v-if="nextCursor" class="load-more">
+          <el-button :loading="loadingMore" @click="loadMore">加载更多行</el-button>
+        </div>
+      </el-card>
+
+      <div class="import-actions">
+        <el-button @click="resetWorkflow">开始新的导入</el-button>
+        <el-button
+          type="primary"
+          :disabled="!canConfirm"
+          :loading="busy"
+          @click="confirmImport"
+        >
+          确认导入
+        </el-button>
+      </div>
+    </template>
   </section>
 </template>
+
+<style scoped>
+.import-panel,
+.conflict-panel {
+  margin-bottom: 16px;
+}
+
+.input-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.region-field {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.field-help {
+  margin: 0 0 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.import-counts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.import-counts :deep(.el-card__body) {
+  display: grid;
+  gap: 8px;
+}
+
+.import-counts span,
+.status-line {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.import-counts strong {
+  font-size: 24px;
+}
+
+.status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.conflict-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.conflict-row p {
+  margin: 4px 0 0;
+  color: var(--el-text-color-secondary);
+}
+
+.native-select {
+  width: 100%;
+  min-height: 32px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  padding: 0 11px;
+  background: var(--el-fill-color-blank);
+}
+
+.import-actions,
+.load-more {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .input-grid,
+  .import-counts,
+  .conflict-row {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

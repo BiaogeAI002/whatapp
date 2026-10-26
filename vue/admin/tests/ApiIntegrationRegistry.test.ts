@@ -112,7 +112,17 @@ describe('frontend API integration registry', () => {
       'createConsent',
       'optOutContact',
     ])
-    expect(imports?.state).toBe('demo-only')
+    expect(imports?.state).toBe('adapter-ready')
+    expect(imports?.apiMethods).toEqual([
+      'createManualContactImport',
+      'getContactImport',
+      'listContactImportRows',
+      'resolveContactImport',
+      'confirmContactImport',
+      'getJob',
+    ])
+    expect(imports?.reason).toContain('手工')
+    expect(imports?.reason).toContain('F10.01-B')
     expect(pages.find(page => page.id === 'contacts')?.kind).toBe('contacts')
     expect(pages.find(page => page.id === 'consents')?.kind).toBe('consents')
   })

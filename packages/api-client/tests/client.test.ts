@@ -279,6 +279,169 @@ describe('ApiClient', () => {
     })
   })
 
+  it('manages F10.01A manual imports, rows, resolutions and confirmation', async () => {
+    const importId = '11111111-1111-4111-8111-111111111111'
+    const job = {
+      id: '22222222-2222-4222-8222-222222222222',
+      kind: 'contact_import_validate',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'contact_import',
+        id: importId,
+        url: `/api/v1/contact-imports/${importId}`,
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/22222222-2222-4222-8222-222222222222',
+      version: 1,
+    }
+    const contactImport = {
+      id: importId,
+      source_kind: 'manual' as const,
+      status: 'ready' as const,
+      counts: {
+        total: 2,
+        valid: 1,
+        error: 0,
+        duplicate: 0,
+        conflict: 1,
+      },
+      default_region: 'CN',
+      source_hash: 'a'.repeat(64),
+      config_hash: 'b'.repeat(64),
+      validation_job_id: job.id,
+      processing_job_id: null,
+      confirmed_by: null,
+      created_at: '2026-10-26T10:00:00Z',
+      version: 2,
+    }
+    const row = {
+      id: '33333333-3333-4333-8333-333333333333',
+      row_number: 1,
+      normalized_contact_ref: 'c'.repeat(64),
+      phone: '+86****1234',
+      phone_masked: '+86****1234',
+      display_name: '客户 A',
+      variables: { first_name: 'A' },
+      disposition: 'conflict' as const,
+      selected: false,
+      error_codes: ['VARIABLE_CONFLICT'],
+      contact_id: null,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-import' },
+            trace_id: 'csrf-import',
+          })
+        }
+        if (path === '/api/v1/contact-imports/manual') {
+          return jsonResponse(202, { data: job, trace_id: 'import-create' })
+        }
+        if (path === `/api/v1/contact-imports/${importId}/row-resolutions`) {
+          return jsonResponse(202, { data: job, trace_id: 'import-resolve' })
+        }
+        if (path === `/api/v1/contact-imports/${importId}/confirm`) {
+          return jsonResponse(202, {
+            data: { ...job, kind: 'contact_import_apply' },
+            trace_id: 'import-confirm',
+          })
+        }
+        if (path.startsWith(`/api/v1/contact-imports/${importId}/rows`)) {
+          return jsonResponse(200, {
+            data: [row],
+            page: { limit: 20, next_cursor: 'row-cursor' },
+            trace_id: 'import-rows',
+          })
+        }
+        if (path === `/api/v1/contact-imports/${importId}`) {
+          return jsonResponse(200, {
+            data: contactImport,
+            trace_id: 'import-detail',
+          })
+        }
+        if (path === `/api/v1/jobs/${job.id}`) {
+          return jsonResponse(200, { data: job, trace_id: 'job-read' })
+        }
+        return jsonResponse(500, { error: { code: 'unexpected', message: path } })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createManualContactImport(
+      {
+        rows: [
+          {
+            phone: '13900001234',
+            display_name: '客户 A',
+            variables: { first_name: 'A' },
+          },
+        ],
+        default_region: 'CN',
+      },
+      'manual-import-create-0001',
+    )
+    const detail = await client.getContactImport(importId)
+    const rows = await client.listContactImportRows(importId, {
+      disposition: 'conflict',
+      limit: 20,
+    })
+    const resolved = await client.resolveContactImport(
+      importId,
+      {
+        choices: [
+          {
+            normalized_contact_ref: row.normalized_contact_ref,
+            row_id: row.id,
+          },
+        ],
+      },
+      2,
+    )
+    const confirmed = await client.confirmContactImport(
+      importId,
+      {
+        source_hash: contactImport.source_hash,
+        config_hash: contactImport.config_hash,
+      },
+      2,
+      'manual-import-confirm-0001',
+    )
+    const readJob = await client.getJob(job.id)
+
+    expect(created.data.resource.id).toBe(importId)
+    expect(detail.data.counts.conflict).toBe(1)
+    expect(rows.data[0]?.phone).toBe('+86****1234')
+    expect(rows.page.next_cursor).toBe('row-cursor')
+    expect(resolved.data.kind).toBe('contact_import_validate')
+    expect(confirmed.data.kind).toBe('contact_import_apply')
+    expect(readJob.data.id).toBe(job.id)
+    expect(requests[1]?.input).toBe('/api/v1/contact-imports/manual')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-import',
+      'Idempotency-Key': 'manual-import-create-0001',
+    })
+    expect(requests[3]?.input).toBe(
+      `/api/v1/contact-imports/${importId}/rows?disposition=conflict&limit=20`,
+    )
+    expect(requests[4]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-import',
+      'If-Match': '"2"',
+    })
+    expect(requests[5]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-import',
+      'If-Match': '"2"',
+      'Idempotency-Key': 'manual-import-confirm-0001',
+    })
+  })
+
   it('manages F07.01-A web-support conversations and member message cursors', async () => {
     const conversation = {
       id: '11111111-1111-4111-8111-111111111111',
