@@ -247,7 +247,7 @@ GET `/keyword-monitor/summary` M 返回 `rule_count/enabled_count/hit_count/new_
 
 POST `/keyword-view-baselines` M {} -> {baseline_seq,version}，仅该显式命令捕获调用者当前已提交最高 hit_seq。GET、筛选、开关、刷新和自动刷新均不推进成员基准；不同成员独立。
 
-POST `/keyword-scans` M {mode:"range"|"gap_fill",from_at,to_at} -> 202 KeywordScan Job。时间窗必须 `to_at > from_at` 且最长 24 小时；请求时固定当前启用规则的版本快照，worker 执行前重新核验发起成员、租户和 `keyword_scan.run` 权限，再按当前 enabled 跳过已停用规则。范围按 UTC 半开区间 `[from_at,to_at)`。同一租户、范围、模式和规则快照的在途扫描复用同一 Job。GET `/keyword-scans/{id}` M 返回租户内脱敏 Job 状态；失败保留已提交 hit、不推进成功水位。
+POST `/keyword-scans` M {mode:"range"|"gap_fill",from_at,to_at} -> 202 KeywordScan Job。时间窗必须 `to_at > from_at` 且最长 24 小时；`gap_fill` 由服务端以不晚于当前服务器时间的最近成功水位替换起点、以当前服务器时间封顶，积压超过 24 小时时每次推进一段并由后续请求续接，未来 range 水位不参与补扫。请求时固定当前启用规则的版本快照，worker 执行前重新核验发起成员、租户和 `keyword_scan.run` 权限，再按当前 enabled 跳过已停用规则。范围按 UTC 半开区间 `[from_at,to_at)`。同一租户、范围、模式和规则快照的在途扫描复用同一 Job。GET `/keyword-scans/{id}` M 返回租户内脱敏 Job 状态；失败保留已提交 hit、不推进成功水位。
 
 关键词匹配覆盖正文非空的 text 消息，包括入站和外发。`exact` 对完整正文 casefold 后比较，`contains` 对 casefold 后字面子串匹配；同一规则版本和消息只产生一条 hit。命中写入和租户 `hit_seq` 递增同事务。自动刷新是查询行为，不创建扫描作业。
 
@@ -417,7 +417,7 @@ keyword_hits 增加租户内单调 hit_seq；创建 hit 与推进 hit sequence �
 
 GET `/keyword-hits` 增加 only_new:Bool=false、chat_id_query:V(120)?、content_query:V(120)?。only_new 匹配 hit_seq>baseline；chat_id_query 对授权资源的内部 UUID 文本或已授权外部 chat ID 做转义字面子串匹配，`%`/`_` 不作 SQL 通配符；content_query 需 message.read，分别过滤而非共用含义不明的 q。其他 rule_id/from/to 与上述条件 AND，相同过滤用于列表/计数。
 
-POST `/keyword-scans` 增加 mode="range"|"gap_fill"，必须有明确 from/to；立即扫描取 UI 默认最近 24h，补扫取上次成功 completed watermark 至当前服务器时间（初次仍 24h），水印只在任务成功更新且不超过保留期；同范围/规则版本在途复用同 Job。自动扫描控件本期明确改称“自动刷新命中”，10/30/60 秒选项，只 GET；页面不可见时暂停，失败保留旧数据和过期提示，不无限创建 Job。
+POST `/keyword-scans` 增加 mode="range"|"gap_fill"，必须有明确 from/to；立即扫描取 UI 默认最近 24h。补扫仅采用不晚于当前服务器时间的最近成功 completed watermark，忽略未来 range 水位，并以当前服务器时间作为终点上限；积压超过 24h 时服务端生成连续的至多 24h 窗口，调用方重复请求直至追平。首次没有可用水位时使用调用方明确的有限起点。水印只在任务成功更新且不超过保留期；同范围/规则版本在途复用同 Job。自动扫描控件本期明确改称“自动刷新命中”，10/30/60 秒选项，只 GET；页面不可见时暂停，失败保留旧数据和过期提示，不无限创建 Job。
 
 ### API13 地区和配置预览：BC050-BC055
 

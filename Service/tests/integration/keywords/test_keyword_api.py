@@ -117,6 +117,15 @@ def test_keyword_tables_and_lookup_indexes_exist(db_engine, migrated):
         for row in inspect(db_engine).get_unique_constraints("keyword_hits")
     }
     assert "uq_keyword_hits_tenant_seq" in uniques
+    message_indexes = {
+        row["name"]: tuple(row["column_names"])
+        for row in inspect(db_engine).get_indexes("messages")
+    }
+    assert message_indexes["ix_messages_tenant_occurred_id"] == (
+        "tenant_id",
+        "occurred_at",
+        "id",
+    )
 
 
 def test_keyword_rules_require_scoped_permissions(client, keyword_setup):

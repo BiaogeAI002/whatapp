@@ -601,7 +601,7 @@
 - 真实浏览器通过：规则 v1、历史消息扫描命中、编辑 v2、显式 baseline、新消息新增、重复扫描不重复、停用后不再新增。临时成员和业务数据已清理。
 - 初始验证：Service 634 passed，line 94.33% / branch 82.61%；关键词 service line 95.71% / branch 86.79%，schema 100%/100%，API line 98.77% / branch 83.33%；Ruff、mypy 通过。2026-10-25 预审加固后复跑为 Service 636 passed，line 94.35% / branch 82.63%，关键词 service line 95.88% / branch 86.84%。
 - rev14 `upgrade → downgrade rev13 → upgrade → alembic check` 通过，六表/四权限/两菜单 seed 实查；OpenAPI lock 双跑 SHA-256 `ae05e10e…a5e7523` 一致，API Client 33/33、Admin 190/190 及 typecheck/lint/build 通过。
-- 证据见 `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`，跨功能影响见 `IMPACT-003`，独立技术复查登记为 REV-015 pending。
+- 证据见 `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`，跨功能影响见 `IMPACT-003`；本阶段结束时 REV-015 尚为 pending，后续独立复查结果见下方 2026-10-25 记录。
 
 ## 2026-10-25 T06-A2F REV-015 预审加固
 
@@ -609,3 +609,13 @@
 - 预审发现 `gap_fill` 只保存模式但沿用调用方起点，与“从最近成功水位补扫”契约不一致；现由服务端读取租户最近成功 watermark，并对替换后的有效窗口重新执行正向和 24 小时校验。
 - 预审发现 worker 的 generation 只保护最终状态写入，固定租约过期后旧 worker 仍可写 hit；现每条消息事务先锁 Job，核对 running、generation 和未过期租约并续期，陈旧 worker 在新 hit 前停止。
 - 两项回归先在真实 MySQL 上稳定失败，再修复为通过；F09 定向集成更新为 27/27，Ruff、mypy 和 diff check 通过。独立 GPT review 仍为 pending，不因本地预审自动关闭。
+
+## 2026-10-25 T06-A2F REV-015 独立 GPT 技术复查
+
+- 以 `7b4feea` 为审查基线、当前 `feat/t06-a2f-keywords` 未提交修复为对象，使用独立 `gpt-6-sol` 连续复查；前三轮发现 6 个有效问题，均先增加失败回归再修复。
+- 规则更新：phrase/mode 相同值不再生成不可变规则版本；资源 CAS 仍按现有 PATCH 语义推进。
+- 补扫窗口：`gap_fill` 不再信任客户端结束时间，使用服务器当前时间封顶；积压超过 24 小时按连续窗口逐次推进；未来 range 成功水位不参与当前补扫。
+- 扫描容量：worker 从一次载入整个 24 小时消息 ID 改为按 `(occurred_at,id)` 每批 500 行 keyset 读取；rev15 `a2f15d0e2f34` 增加 `messages(tenant_id,occurred_at,id)` 索引。
+- 第四轮独立复查结论为“未发现 staged、unstaged 或 untracked 变更中的可执行正确性回归”，确认水位、有限分批、租约、规则版本、模型索引和迁移内部一致；REV-015 转 passed。
+- `FLOW-WALKTHROUGHS` 与 `SOURCE-FIELD-DISPOSITIONS` 已复核，F09 业务范围和字段处置未改变；行为细节同步至 API 契约、数据模型、影响与验收记录。F07.01 保持暂缓，`main` 未合并。
+- 最终门禁：F09 31/31；Service 640 passed，line 94.36% / branch 82.76%；Ruff、91 个源码文件 mypy 通过；rev15 downgrade/upgrade、索引列顺序和 `alembic check` 通过；API Client 33/33、Admin 190/190，二者 lint/typecheck 和 Admin build 通过。

@@ -195,7 +195,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | `main` | `dff82b4`，未合并 |
 | 用户批准范围 | T06-A2F F09.01–F09.03；F07.01 网站客服暂缓 |
 | 功能状态 | F09 `connected` |
-| 独立技术复查 | GPT/独立 review pending |
+| 独立技术复查 | REV-015 passed；`gpt-6-sol` 第四轮无可执行问题 |
 
 ### 直接影响
 
@@ -211,16 +211,16 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 | 层 | 影响 |
 | --- | --- |
-| 数据库 | rev14 新增 6 张表：rules、versions、hit sequence、hits、member baselines、scan runs；迁移 metadata 已注册 |
+| 数据库 | rev14 新增 6 张表：rules、versions、hit sequence、hits、member baselines、scan runs；rev15 增加 messages 的 tenant+occurred_at+id 扫描游标索引；迁移 metadata 已注册 |
 | 约束 | tenant+rule+version 唯一；tenant+hit_seq 唯一；tenant+rule+version+message 唯一；tenant+hit_sequence 与 tenant+member baseline 唯一 |
 | 权限 | seed `keyword_rules.read/write`、`keyword_hits.read`、`keyword_scan.run`，并新增两个菜单 |
 | restricted 会话 | 新权限不在 restricted allowlist；受限会话无法读取或管理 F09 数据 |
 | K/P/S | F09 路由只允许 M；K/P/S Cookie 和 S 注册表均不开放 |
 | 消息入库 | `ingest_inbound_text` 和外发 enqueue 在消息 flush 后同事务记录命中；事务失败与消息一起回滚 |
 | 外发链 | 消息 worker、Evolution sendText、回执、额度状态未改；只增加消息入队时的本地关键词事实 |
-| 规则版本 | disabled 不产生新版本；worker 跳过执行时当前已停用的规则，但 phrase/mode 仍使用请求时快照 |
+| 规则版本 | phrase/mode 实际变化才生成新版本；相同值 PATCH 和 enabled-only 不生成规则版本；worker 跳过执行时当前已停用的规则，但 phrase/mode 仍使用请求时快照 |
 | 命中序号 | 租户级 sequence 行锁保证提交顺序；baseline 捕获与 hit 提交使用同一锁，避免更小序号在基准后补入 |
-| 扫描 Job | kind=`keyword_scan`，租约最多 5 分钟；执行前重验发起成员、租户和 `keyword_scan.run`，逐消息提交，重试依赖唯一键去重；成功才推进 `to_at` 水位 |
+| 扫描 Job | kind=`keyword_scan`，租约最多 5 分钟；执行前重验发起成员、租户和 `keyword_scan.run`，按 tenant+occurred_at+id 以 500 行 keyset 分批、逐消息提交，重试依赖唯一键去重；成功才推进 `to_at` 水位 |
 | HTTP | 规则写操作使用 CSRF；POST 使用 Idempotency-Key；PATCH/DELETE 使用 If-Match；扫描创建 202 |
 | 前端 | `/keyword-rules`、`/keyword-hits` 从 demo-only 转 connected；自动刷新仅 GET，页面隐藏时暂停 |
 | OpenAPI | runtime lock、文档 OPENAPI-31、生成 TS 类型和客户端方法同步更新，待独立 REV-003 复查 |
@@ -231,9 +231,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 既有租户升级后无关键词规则，需由有权限成员创建；迁移不自动给角色授予新权限。
 - rev14 downgrade 删除六张新表、四个权限和两个菜单；已有规则、版本、命中、基线和扫描历史不会保留。
 - 扫描范围按 UTC 半开区间 `[from_at,to_at)`；前端默认结束时间精确到秒，避免遗漏当前分钟消息。
-- `gap_fill` 由服务端从租户最近成功 watermark 续接；首次无成功记录时采用调用方明确窗口，最终窗口仍受 24 小时上限约束。
+- `gap_fill` 由服务端从不晚于当前服务器时间的租户最近成功 watermark 续接，以服务器当前时间封顶；超过 24 小时的积压分成连续窗口逐次推进，未来 range 水位不会阻断补扫。首次无可用成功记录时采用调用方明确的有限起点。
 - 扫描失败和 worker 租约丢失不推进 watermark；每条消息写入前在同一事务验证并续期 generation 对应租约，陈旧 worker 不再产生新 hit。已逐条提交的 hit 保留，重新执行依靠唯一键保持幂等。
-- 生产启用前仍需完成 REV-015，并由部署方分配权限、启动 keyword worker。
+- REV-015 已通过；生产启用仍需部署方分配权限、升级至 rev15 并启动 keyword worker。
 
 ### 明确不受影响
 
@@ -246,10 +246,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 | 门禁 | 结果 |
 | --- | --- |
-| F09 定向集成 | 27/27 |
-| 关键词模块覆盖率 | service line 95.88% / branch 86.84%；schema 100%/100%；API 98.77% / 83.33% |
-| Service 全量 | 636 passed；line 94.35% / branch 82.63% |
-| 迁移 | rev14 `upgrade → downgrade rev13 → upgrade → alembic check` 通过 |
+| F09 定向集成 | 31/31 |
+| 关键词模块覆盖率 | service line 94% / branch 88.33%；schema 100%/100%；API 98% / 83.33% |
+| Service 全量 | 640 passed；line 94.36% / branch 82.76% |
+| 迁移 | rev15 `downgrade rev14 → upgrade rev15 → alembic check` 通过；游标索引删除/恢复及列顺序实查通过 |
 | Ruff / mypy | 通过；91 个 source files 无 mypy 错误 |
 | API Client | 33/33；typecheck/lint 通过 |
 | Admin | 190/190；typecheck/lint/build 通过 |
@@ -266,6 +266,5 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-015：代码、安全、租户隔离、规则快照、worker 租约和 OpenAPI 的独立技术复查。
 - DEC05：hit/scan/版本数据的保留、清理和容量策略尚未批准。
 - REV-001：功能分支禁止合并 `main`，等待整体复查和用户合并决定。

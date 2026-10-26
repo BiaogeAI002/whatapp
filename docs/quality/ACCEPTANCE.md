@@ -9,6 +9,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 - 每个成员独立 baseline，仅“从现在起看新增”显式推进；GET、筛选、刷新和自动刷新不推进。正文查询额外要求 `messages.read`，`%`/`_` 使用字面匹配。
 - 浏览器实际验证：规则 v1 -> 扫描历史消息 -> 编辑 v2 -> 显式 baseline -> 新消息新增 -> 重复扫描不重复 -> 停用后不再命中。
 - 验收中发现并修复扫描默认窗口丢失当前分钟最后 59 秒的问题，以及 rev14 downgrade 删除外键支撑索引的问题；两者复验通过。
+- REV-015 独立复查补齐无效 PATCH 版本、服务器时间终点、24 小时积压分段、未来水位恢复和 500 行 keyset 分批；rev15 增加 `messages(tenant_id, occurred_at, id)` 索引。六项回归均经历 RED->GREEN，第四轮 `gpt-6-sol` 无可执行问题。
 
 证据见[API09 本地验收](../delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md)。
 

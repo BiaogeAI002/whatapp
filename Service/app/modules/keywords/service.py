@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,6 +32,7 @@ _IDEMPOTENCY_CONFLICT = "幂等键已用于不同请求"
 _SCAN_NOT_FOUND = "关键词扫描不存在"
 _SCAN_MAX_WINDOW = timedelta(hours=24)
 _SCAN_LEASE = timedelta(minutes=5)
+_SCAN_MESSAGE_BATCH_SIZE = 500
 
 
 def _rule_view(row: KeywordRule) -> dict[str, Any]:
@@ -495,15 +496,19 @@ def create_keyword_scan(
         # 同租户扫描创建共用命中序号行锁：并发提交相同范围时只能留下一个在途 Job。
         _ensure_hit_sequence(session, tenant_id, lock=True)
         if mode == "gap_fill":
-            # 补扫从本租户最近成功水位续接；浏览器传入的起点只用于无成功记录的首次窗口。
+            server_now = now()
+            # 只从已到达的成功水位续接；未来区间扫描不能阻断当前积压补扫。
             latest_watermark = session.execute(
                 select(func.max(KeywordScanRun.last_success_watermark)).where(
                     KeywordScanRun.tenant_id == tenant_id,
                     KeywordScanRun.last_success_watermark.is_not(None),
+                    KeywordScanRun.last_success_watermark <= server_now,
                 )
             ).scalar_one()
             if latest_watermark is not None:
                 normalized_from = latest_watermark
+            # 积压超过 24 小时时每次只推进一段，后续请求从新水位继续，直至追平当前时间。
+            normalized_to = min(server_now, normalized_from + _SCAN_MAX_WINDOW)
         if normalized_to <= normalized_from:
             raise ServiceError("INVALID_REQUEST", "扫描结束时间必须晚于开始时间", status_code=400)
         if normalized_to - normalized_from > _SCAN_MAX_WINDOW:
@@ -758,6 +763,45 @@ def _renew_keyword_scan_lease(
     return True
 
 
+def _keyword_scan_message_batch(
+    tenant_id: str,
+    *,
+    from_at: datetime,
+    to_at: datetime,
+    after_occurred_at: datetime | None,
+    after_message_id: str | None,
+) -> list[tuple[str, datetime]]:
+    conditions = [
+        Message.tenant_id == tenant_id,
+        Message.kind == "text",
+        Message.body.is_not(None),
+        Message.occurred_at >= from_at,
+        Message.occurred_at < to_at,
+    ]
+    if after_occurred_at is not None and after_message_id is not None:
+        conditions.append(
+            or_(
+                Message.occurred_at > after_occurred_at,
+                and_(
+                    Message.occurred_at == after_occurred_at,
+                    Message.id > after_message_id,
+                ),
+            )
+        )
+    # 每批只保留有限游标行；高流量租户不会把整段 24 小时消息 ID 一次载入内存。
+    with db.session() as session:
+        return list(
+            session.execute(
+                select(Message.id, Message.occurred_at)
+                .where(*conditions)
+                .order_by(Message.occurred_at, Message.id)
+                .limit(_SCAN_MESSAGE_BATCH_SIZE)
+            )
+            .tuples()
+            .all()
+        )
+
+
 def process_next_keyword_scan() -> bool:
     """Claim and process one bounded scan, committing each examined message separately."""
 
@@ -799,47 +843,46 @@ def process_next_keyword_scan() -> bool:
     processed = 0
     succeeded = 0
     try:
-        with db.session() as session:
-            message_ids = list(
-                session.execute(
-                    select(Message.id)
-                    .where(
-                        Message.tenant_id == tenant_id,
-                        Message.kind == "text",
-                        Message.body.is_not(None),
-                        Message.occurred_at >= from_at,
-                        Message.occurred_at < to_at,
-                    )
-                    .order_by(Message.occurred_at, Message.id)
-                ).scalars()
+        after_occurred_at: datetime | None = None
+        after_message_id: str | None = None
+        while True:
+            batch = _keyword_scan_message_batch(
+                tenant_id,
+                from_at=from_at,
+                to_at=to_at,
+                after_occurred_at=after_occurred_at,
+                after_message_id=after_message_id,
             )
-        for message_id in message_ids:
-            with db.session() as session:
-                if not _renew_keyword_scan_lease(
-                    session,
-                    tenant_id=tenant_id,
-                    job_id=job_id,
-                    lease_generation=lease_generation,
-                ):
-                    # 已被新 generation 接管的 worker 不能再写任何关键词事实或 Job 终态。
-                    return True
-                message = session.execute(
-                    select(Message).where(
-                        Message.tenant_id == tenant_id,
-                        Message.id == message_id,
-                        Message.occurred_at >= from_at,
-                        Message.occurred_at < to_at,
+            if not batch:
+                break
+            for message_id, _ in batch:
+                with db.session() as session:
+                    if not _renew_keyword_scan_lease(
+                        session,
+                        tenant_id=tenant_id,
+                        job_id=job_id,
+                        lease_generation=lease_generation,
+                    ):
+                        # 已被新 generation 接管的 worker 不能再写任何关键词事实或 Job 终态。
+                        return True
+                    message = session.execute(
+                        select(Message).where(
+                            Message.tenant_id == tenant_id,
+                            Message.id == message_id,
+                            Message.occurred_at >= from_at,
+                            Message.occurred_at < to_at,
+                        )
+                    ).scalar_one()
+                    _record_snapshot_hits(
+                        session,
+                        message,
+                        snapshot,
+                        active_rule_ids,
                     )
-                ).scalar_one()
-                _record_snapshot_hits(
-                    session,
-                    message,
-                    snapshot,
-                    active_rule_ids,
-                )
-                session.commit()
-            processed += 1
-            succeeded += 1
+                    session.commit()
+                processed += 1
+                succeeded += 1
+            after_message_id, after_occurred_at = batch[-1]
     except Exception:
         _finish_keyword_scan(
             scan_id=scan_id,
@@ -995,9 +1038,11 @@ def patch_keyword_rule(
             raise ServiceError(STATE_CONFLICT, "关键词规则版本冲突", status_code=409)
         versioned_change = False
         if "phrase" in changes:
-            row.phrase = changes["phrase"].strip()
-            versioned_change = True
-        if "mode" in changes:
+            phrase = changes["phrase"].strip()
+            if phrase != row.phrase:
+                row.phrase = phrase
+                versioned_change = True
+        if "mode" in changes and changes["mode"] != row.mode:
             row.mode = changes["mode"]
             versioned_change = True
         if "enabled" in changes:

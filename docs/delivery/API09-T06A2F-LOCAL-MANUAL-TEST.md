@@ -63,19 +63,27 @@
 2. rev14 downgrade 原先在 `keyword_hits` 表仍存在外键时显式删除其索引，MySQL 拒绝执行。改为随表删除索引；独立库 `upgrade → downgrade rev13 → upgrade → alembic check` 全部通过。
 3. REV-015 自查发现 `gap_fill` 仅记录模式、未从最近成功水位续扫。现由服务端以租户最近成功水位替换补扫起点，再校验有效窗口不超过 24 小时。
 4. REV-015 自查发现旧 worker 仅在写 Job 终态时检查 generation，租约失效后仍可能继续写 hit。现于每条消息事务内锁定 Job、检查 generation/status/lease 并续租，失去租约立即停止新命中。
+5. 独立 GPT 复查发现 phrase/mode 提交相同值仍追加规则版本。现先比较规范化值，只有实际变化才递增 `rule_version` 和写不可变版本。
+6. 独立 GPT 复查发现 `gap_fill` 信任客户端 `to_at`，可能遗漏请求后、执行前已到达的消息。现结束时间由服务器当前时间决定。
+7. 独立 GPT 复查发现 worker 会把 24 小时范围内全部消息 ID 一次载入内存。现按 `(tenant_id, occurred_at, id)` 以 500 行 keyset 分批读取。
+8. 独立 GPT 复查发现成功水位落后超过 24 小时时，单次 gap-fill 因窗口超限而无法恢复。现每次最多推进 24 小时，后续请求从新水位连续续扫。
+9. 独立 GPT 复查发现 keyset 查询缺少对应复合索引。rev15 增加 `messages(tenant_id, occurred_at, id)`，迁移往返验证索引列顺序。
+10. 独立 GPT 复查发现未来 range 成功水位会持续阻断 gap-fill。现只采用不晚于服务器当前时间的成功水位；未来水位被忽略。
+
+以上独立复查问题均先以真实 MySQL 回归复现失败，再修复为通过；第四轮 `gpt-6-sol` 复查未发现可执行的正确性问题，REV-015 于 2026-10-25 通过。
 
 ## 自动与迁移门禁
 
-- F09 定向集成：27/27。
-- 关键词模块覆盖率：API line 98.77% / branch 83.33%；schema line/branch 100%；service line 95.88% / branch 86.84%。
+- F09 定向集成：31/31。
+- 关键词模块覆盖率：API line 98% / branch 83.33%；schema line/branch 100%；service line 94% / branch 88.33%。
 - worker 执行前重新核验发起成员、租户状态和 `keyword_scan.run`；权限撤销用例确认 Job 安全失败、不读取消息且不推进水位。
-- rev14 独立库往返和 `alembic check` 通过。
+- rev15 `downgrade rev14 → upgrade rev15 → alembic check` 通过；降级后索引不存在，升级后列顺序为 `tenant_id,occurred_at,id`。
 - Ruff、mypy 通过。
 - API Client：33/33，typecheck/lint 通过。
 - Admin：190/190，typecheck/lint/build 通过。
 - OpenAPI lock 双跑 SHA-256 一致：`ae05e10e3b4fc4946cfba1e1ba9cdf40d0fc19f241d36a328e369f9a1a5e7523`；运行时 1,226 个 `$ref`、文档 OpenAPI 998 个 `$ref` 均可解析。
-- Service 全量：636 passed；line 94.35% / branch 82.63%。
+- Service 全量：640 passed；line 94.36% / branch 82.76%，分别通过 80% 门禁。
 
 ## 决定
 
-F09.01–F09.03 满足自动化、迁移和真实浏览器验收，F09 转 `connected`。网站客服 F07.01、翻译、媒体、模板、营销、群发和其他未批准能力不因本验收获得实现或上线许可。保留清理、容量和独立技术复查仍按 DEC05/REV 登记执行。
+F09.01–F09.03 满足自动化、迁移、真实浏览器验收和 REV-015 独立技术复查，F09 保持 `connected`。网站客服 F07.01、翻译、媒体、模板、营销、群发和其他未批准能力不因本验收获得实现或上线许可。保留清理、容量和其他审核门仍按 DEC05/REV 登记执行。

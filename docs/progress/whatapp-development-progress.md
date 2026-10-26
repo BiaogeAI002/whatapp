@@ -441,7 +441,7 @@ flowchart LR
 - rev14 新增规则/不可变版本/租户 hit 序号/命中/成员 baseline/扫描范围六表，以及四个权限和两个菜单。
 - M-only 规则 CRUD 支持创建幂等、If-Match CAS 和软停用；入站与外发文本在消息事务内按当前启用规则生成幂等命中。
 - 成员新增基准独立，仅显式“从现在起看新增”推进；正文筛选受 `messages.read` 约束，literal `%`/`_` 不成为 SQL 通配符。
-- `keyword_scan` Job 使用最长24小时范围、规则版本快照、当前 enabled 过滤、租约/generation、执行前权限重验和成功水位；独立 keyword worker 已加入 Compose。
+- `keyword_scan` Job 使用最长24小时连续分段、规则版本快照、当前 enabled 过滤、租约/generation、执行前权限重验和服务器时间成功水位；消息按 500 行 keyset 分批，独立 keyword worker 已加入 Compose。
 - `/keyword-rules` 和 `/keyword-hits` 已接入真实 API、扫描状态和隐藏页暂停的自动刷新；F09 转 connected，F07.01 保持暂缓。
 - 浏览器真实通过历史扫描、v1/v2 规则、显式 baseline、新消息新增、重复扫描去重和停用后拒绝新命中；发现并修复分钟级扫描窗口遗漏与 rev14 downgrade 索引问题。
-- 验证：REV-015 预审加固后 Service 636 passed，line 94.35% / branch 82.63%；迁移往返、Ruff/mypy、OpenAPI双跑、API Client 33/33、Admin 190/190及typecheck/lint/build通过。证据见 `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`。
+- REV-015 独立 `gpt-6-sol` 四轮复查共发现并修复 6 项规则版本、gap-fill 和扫描容量问题；rev15 增加扫描游标索引，第四轮无可执行问题。最终验证：F09 31/31、Service 640 passed、line 94.36% / branch 82.76%，迁移往返、Ruff/mypy、API Client 33/33、Admin 190/190 和构建通过。

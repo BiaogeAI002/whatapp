@@ -124,7 +124,7 @@ F06.02A 的 rev10 物理约束进一步固定为：`messages` 增加 client_mess
 
 T05-A rev11 物理约束：`api_keys.prefix` 全局唯一并存储完整 key 的 SHA-256 hash；`idempotency_records` 以 tenant+actor_type+actor+operation+key 唯一；`api_requests` 只保存有效 K 请求的模板路由、状态、耗时和 trace，不保存请求 header/正文。key 只可 active/revoked/expired；revoked/expired 只能创建新 key，不能重新激活。T05-B rev12 增加 `api_requests` 的 tenant+actor+created_at 与 tenant+route+created_at 索引，并 seed `api_requests.read`、`api_usage.read` 和调用记录菜单；观测查询按 UTC 半开时间窗和模板 route 聚合，不写费用/ledger。
 
-F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`keyword_hit_sequences`、`keyword_hits`、`keyword_view_baselines`、`keyword_scan_runs`。规则 phrase/mode 修改追加版本且 `keyword_rule_versions` 的 tenant+rule+version 唯一；`keyword_hits` 的 tenant+hit_seq 与 tenant+rule+version+message 各自唯一，hit 不保存正文；每个成员只有一条 `keyword_view_baselines`，普通读取不更新；扫描以 `job_runs.kind=keyword_scan` 租约领取，`keyword_scan_runs.job_id` 唯一并保存规则版本快照与成功水位。seed `keyword_rules.read/write`、`keyword_hits.read`、`keyword_scan.run` 和两个菜单。
+F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`keyword_hit_sequences`、`keyword_hits`、`keyword_view_baselines`、`keyword_scan_runs`。规则 phrase/mode 修改追加版本且 `keyword_rule_versions` 的 tenant+rule+version 唯一；`keyword_hits` 的 tenant+hit_seq 与 tenant+rule+version+message 各自唯一，hit 不保存正文；每个成员只有一条 `keyword_view_baselines`，普通读取不更新；扫描以 `job_runs.kind=keyword_scan` 租约领取，`keyword_scan_runs.job_id` 唯一并保存规则版本快照与成功水位。seed `keyword_rules.read/write`、`keyword_hits.read`、`keyword_scan.run` 和两个菜单。rev15 `a2f15d0e2f34` 为 `messages` 增加 `(tenant_id, occurred_at, id)` 游标索引，支撑扫描 worker 按时间和消息 ID 做 500 行 keyset 分批，不把整段 24 小时消息 ID 一次载入内存。
 
 ## 6. 模板与公开内容（F12-F16）
 

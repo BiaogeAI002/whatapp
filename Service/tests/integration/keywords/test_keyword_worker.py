@@ -121,6 +121,7 @@ def test_worker_uses_snapshot_but_skips_rule_disabled_after_request(
     client,
     db_engine,
     keyword_setup,
+    monkeypatch,
 ):
     actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
     rule = _create_rule(client, actor)
@@ -166,6 +167,7 @@ def test_worker_uses_snapshot_but_skips_rule_disabled_after_request(
         },
     )
     assert disabled.status_code == 204
+    monkeypatch.setattr(keyword_service, "now", lambda: to_at + timedelta(minutes=2))
     second = _create_scan(
         client,
         actor,
@@ -213,6 +215,7 @@ def test_gap_fill_continues_from_latest_successful_watermark(
     client,
     db_engine,
     keyword_setup,
+    monkeypatch,
 ):
     actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
     _create_rule(client, actor)
@@ -221,18 +224,124 @@ def test_gap_fill_continues_from_latest_successful_watermark(
     assert first.status_code == 202
     assert run_once() is True
 
-    gap_end = to_at + timedelta(minutes=30)
+    server_now = to_at + timedelta(minutes=30)
+    client_end = to_at + timedelta(minutes=5)
+    monkeypatch.setattr(keyword_service, "now", lambda: server_now)
     gap = _create_scan(
         client,
         actor,
         from_at=from_at - timedelta(hours=1),
-        to_at=gap_end,
+        to_at=client_end,
         mode="gap_fill",
     )
 
     assert gap.status_code == 202, gap.text
     assert datetime.fromisoformat(gap.json()["data"]["from_at"]) == to_at
-    assert datetime.fromisoformat(gap.json()["data"]["to_at"]) == gap_end
+    assert datetime.fromisoformat(gap.json()["data"]["to_at"]) == server_now
+
+
+def test_gap_fill_ignores_successful_watermarks_after_server_now(
+    client,
+    db_engine,
+    keyword_setup,
+    monkeypatch,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    _create_rule(client, actor)
+    _, message_window_end = _window(db_engine, keyword_setup["tenant"]["id"])
+    future_from = message_window_end + timedelta(hours=2)
+    future_to = future_from + timedelta(hours=1)
+    future_scan = _create_scan(
+        client,
+        actor,
+        from_at=future_from,
+        to_at=future_to,
+    )
+    assert future_scan.status_code == 202
+    assert run_once() is True
+
+    server_now = message_window_end + timedelta(hours=1)
+    requested_from = message_window_end
+    monkeypatch.setattr(keyword_service, "now", lambda: server_now)
+    gap = _create_scan(
+        client,
+        actor,
+        from_at=requested_from,
+        to_at=server_now,
+        mode="gap_fill",
+    )
+
+    assert gap.status_code == 202, gap.text
+    assert datetime.fromisoformat(gap.json()["data"]["from_at"]) == requested_from
+    assert datetime.fromisoformat(gap.json()["data"]["to_at"]) == server_now
+
+
+def test_gap_fill_splits_backlog_into_consecutive_24_hour_windows(
+    client,
+    db_engine,
+    keyword_setup,
+    monkeypatch,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    _create_rule(client, actor)
+    from_at, to_at = _window(db_engine, keyword_setup["tenant"]["id"])
+    first = _create_scan(client, actor, from_at=from_at, to_at=to_at)
+    assert first.status_code == 202
+    assert run_once() is True
+
+    server_now = to_at + timedelta(hours=49)
+    monkeypatch.setattr(keyword_service, "now", lambda: server_now)
+    expected_windows = (
+        (to_at, to_at + timedelta(hours=24)),
+        (to_at + timedelta(hours=24), to_at + timedelta(hours=48)),
+        (to_at + timedelta(hours=48), server_now),
+    )
+
+    for index, (expected_from, expected_to) in enumerate(expected_windows):
+        gap = _create_scan(
+            client,
+            actor,
+            from_at=from_at - timedelta(hours=1),
+            to_at=to_at + timedelta(minutes=index + 1),
+            mode="gap_fill",
+        )
+        assert gap.status_code == 202, gap.text
+        assert datetime.fromisoformat(gap.json()["data"]["from_at"]) == expected_from
+        assert datetime.fromisoformat(gap.json()["data"]["to_at"]) == expected_to
+        assert run_once() is True
+
+
+def test_worker_reads_scan_messages_in_bounded_keyset_batches(
+    client,
+    db_engine,
+    keyword_setup,
+    monkeypatch,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    _create_rule(client, actor)
+    from_at, to_at = _window(db_engine, keyword_setup["tenant"]["id"])
+    created = _create_scan(client, actor, from_at=from_at, to_at=to_at)
+    assert created.status_code == 202
+    monkeypatch.setattr(keyword_service, "_SCAN_MESSAGE_BATCH_SIZE", 1, raising=False)
+
+    real_batch = keyword_service._keyword_scan_message_batch
+    batch_sizes: list[int] = []
+
+    def capture_batch(*args, **kwargs):
+        batch = real_batch(*args, **kwargs)
+        batch_sizes.append(len(batch))
+        return batch
+
+    monkeypatch.setattr(keyword_service, "_keyword_scan_message_batch", capture_batch)
+    assert run_once() is True
+
+    _, job = _scan_state(
+        db_engine,
+        keyword_setup["tenant"]["id"],
+        created.json()["data"]["id"],
+    )
+    assert job.processed == 2
+    assert batch_sizes == [1, 1, 0]
 
 
 def test_stale_worker_claim_stops_before_writing_new_hits(

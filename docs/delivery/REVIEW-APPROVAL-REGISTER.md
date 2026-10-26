@@ -38,7 +38,7 @@
 | REV-012 | T12 邮件、短信、OAuth、翻译和受控出口 | 审查供应商秘密、SSRF、固定目标和配置回滚 | DEC07 | 合同、端点清单和许可 | blocked |
 | REV-013 | T13 模拟商店和服务端订单 | 审查服务端算价、快照、过期、模拟支付和 production 禁用 | DEC06 | 固定虚构商品/配送资料 | blocked |
 | REV-014 | T06-A1/A1H F07.02 话术库 | 审查租户/组织范围、权限默认授予与非 MFA 写权、创建幂等、If-Match、软停用、filter-bound cursor、分页/搜索、正文保留和“只插草稿不发送”副作用 | 用户已批准 T06-A1/A1H 计划 | 无 | user-approved；implementation accepted；GPT review pending |
-| REV-015 | T06-A2F F09 关键词规则与本地扫描 | 审查 M-only 边界、规则版本不可变性、租户 hit_seq/baseline 并发、正文过滤权限、24 小时扫描上限、规则快照/停用语义、worker 租约/generation、重试幂等、失败水位和 OpenAPI/前端一致性 | 用户已批准 T06-A2F 范围；F07.01 明确暂缓 | 无 | user-approved；implementation accepted；GPT review pending |
+| REV-015 | T06-A2F F09 关键词规则与本地扫描 | 独立 `gpt-6-sol` 四轮复查完成；发现并修复无效 PATCH 生成规则版本、gap-fill 信任客户端终点、24h 消息 ID 全量载入、超 24h 积压无法恢复、缺少 keyset 索引、未来水位阻断补扫；每项均有 RED→GREEN 回归，第四轮无可执行问题 | 用户已批准 T06-A2F 范围；F07.01 明确暂缓 | 无 | **passed 2026-10-25**；user-approved；implementation accepted |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05/07/10、T14 真实 RPO/RTO | blocked |
 
 ## 当前立即需要提交的审核包
@@ -112,17 +112,17 @@ API Client typecheck/test
 
 ### REV-015 T06-A2F 关键词与扫描最终复查
 
-本批实现已通过 F09 集成、真实 MySQL 迁移往返、API Client/Admin 门禁和真实浏览器验收。独立技术复查仍需重点确认：
+本批实现已通过 F09 集成、真实 MySQL 迁移往返、API Client/Admin 门禁和真实浏览器验收。独立 `gpt-6-sol` 四轮复查实际覆盖：
 
-- 规则 phrase/mode 变更只在规则行锁内追加版本，enabled-only 更新不制造无意义版本。
+- 规则 phrase/mode 变更只在规则行锁内追加版本，相同值与 enabled-only 更新不制造无意义规则版本。
 - hit 唯一键、tenant sequence 行锁和 baseline 捕获是否在所有并发顺序下形成稳定前缀。
 - `content_query` 是否始终额外要求 `messages.read`，`%`/`_` 是否保持字面含义。
 - 扫描请求时规则快照与执行时 enabled 的双重语义是否满足产品预期。
-- worker 租约/generation、逐消息提交、重试唯一键和失败不推进 watermark 是否足够。
-- 24 小时限制是否覆盖 API 手工参数、页面和 gap-fill，不存在静默扩大。
-- rev14 downgrade 对新增表、权限和菜单的回退是否完整。
+- worker 租约/generation、逐消息提交、重试唯一键和失败不推进 watermark。
+- 24 小时限制覆盖 API 手工参数、页面和 gap-fill；积压由服务端连续分段。
+- rev14 六表回退以及 rev15 扫描索引 downgrade/upgrade。
 
-2026-10-25 本地 REV-015 预审发现并修复两项：`gap_fill` 原先未按最近成功水位计算有效起点；旧 worker 原先只在完成阶段检查 generation，失租约后仍可继续逐条写 hit。新增真实 MySQL 回归后，服务端负责补扫续接与 24 小时复验，worker 在每条消息事务内锁 Job、检查并续租；F09 定向集成 27/27。该预审和修复不替代独立 GPT review，REV-015 状态保持 pending。
+复查共发现并修复 6 项：相同 phrase/mode 仍追加版本、gap-fill 信任客户端终点、24 小时消息 ID 全量载入、超过 24 小时的积压无法恢复、keyset 查询缺少复合索引、未来 range 水位阻断补扫。每项均以真实 MySQL 回归验证 RED→GREEN；第四轮结论为无可执行正确性问题。最终 F09 定向集成 31/31，Service 640/640，REV-015 状态为 passed。
 
 该复查不自动批准 `main` 合并；合并仍由 REV-001 和用户决定。
 

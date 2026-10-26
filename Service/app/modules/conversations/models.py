@@ -250,6 +250,12 @@ class Message(Base, TenantIDMixin, IDMixin):
             "seq",
         ),
         Index(
+            "ix_messages_tenant_occurred_id",
+            "tenant_id",
+            "occurred_at",
+            "id",
+        ),
+        Index(
             "ix_messages_outbound_queue",
             "tenant_id",
             "direction",

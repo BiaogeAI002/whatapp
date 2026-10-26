@@ -12,7 +12,7 @@ from app.modules.conversations.models import Message
 from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import ServiceError
 from app.modules.keywords import service as keyword_service
-from app.modules.keywords.models import KeywordScanRun
+from app.modules.keywords.models import KeywordRuleVersion, KeywordScanRun
 
 
 def test_non_text_messages_skip_current_and_snapshot_matching(
@@ -100,6 +100,47 @@ def test_rule_filters_and_enable_only_patch_do_not_add_rule_version(
     )
     assert listed.status_code == 200
     assert [row["id"] for row in listed.json()["data"]] == [rule["id"]]
+
+
+def test_noop_phrase_and_mode_patch_does_not_add_rule_version(
+    client,
+    db_engine,
+    keyword_setup,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    created = client.post(
+        "/api/v1/keyword-rules",
+        json={"phrase": "重复提交", "mode": "contains", "enabled": True},
+        headers={
+            "Origin": "http://testserver",
+            "X-CSRF-Token": actor["csrf"],
+            "Idempotency-Key": "keyword-noop-version-create",
+        },
+    )
+    rule = created.json()["data"]
+
+    patched = client.patch(
+        f"/api/v1/keyword-rules/{rule['id']}",
+        json={"phrase": "重复提交", "mode": "contains"},
+        headers={
+            "Origin": "http://testserver",
+            "X-CSRF-Token": actor["csrf"],
+            "If-Match": f'"{rule["version"]}"',
+        },
+    )
+
+    assert patched.status_code == 200
+    assert patched.json()["data"]["rule_version"] == 1
+    with Session(db_engine) as session:
+        versions = list(
+            session.execute(
+                select(KeywordRuleVersion).where(
+                    KeywordRuleVersion.tenant_id == keyword_setup["tenant"]["id"],
+                    KeywordRuleVersion.rule_id == rule["id"],
+                )
+            ).scalars()
+        )
+    assert len(versions) == 1
 
 
 def test_rule_service_rejects_invalid_values_and_reports_missing_rows(
