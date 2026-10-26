@@ -414,3 +414,25 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 真实 Chrome 通过管理员完整流程和只读成员遮罩/隐藏写入口，证据见 `docs/delivery/API10-F10A-LOCAL-MANUAL-TEST.md`。
 - F10-A 注册表转 connected；F10 整体仍为部分完成。
 - 本次没有发送 WhatsApp 消息、调用 Evolution，也没有处理真实联系人数据。
+
+## IMPACT-010：F10.01-A 联系人手工导入（2026-10-26）
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据 | rev20 新增 contact_imports/contact_import_rows 与 contacts.import | 有效号码 AES-GCM 保存；非法原文不落库；无 file_id/file 表依赖 |
+| 校验 | 手工行进入 validation Job，产生 error/duplicate/conflict 行 | 校验阶段不创建正式联系人；最多 1,000 行 |
+| 冲突 | 同号码不同变量必须选择一个行，再重新 validation | 旧 If-Match/hash 409；未选行转 duplicate 并标记 CONFLICT_NOT_SELECTED |
+| 确认 | If-Match + source/config hash + Idempotency-Key 创建 apply Job | 重复确认返回同一 Job；worker 重试不重复建联系人 |
+| 联系人复用 | 按 tenant+phone 复用既有联系人 | 不覆盖名称、标签、source、同意、退订、suppression 或 erased 状态 |
+| PII | rows 默认遮罩，contacts.pii.read 显示完整号码 | contacts.import 不隐含 PII |
+| 前端 | `/contact-imports` 改为真实手工导入 | 文件上传/扫描/下载票据仍归 F10.01-B/F20 |
+
+### 跨层影响
+
+- OpenAPI 新增 4 条 contact-import 路径；API Client 新增 6 方法，包括通用 Job 读取。
+- 新增 `contacts.import` 默认不授予既有角色；现有角色需受控 bootstrap 或新租户初始化。
+- Import/Job 状态可刷新恢复；PATCH/confirm 仍使用 CSRF、If-Match，创建/确认使用持久幂等。
+- 本地 Compose 增加独立 `contact-import-worker`；它与 connection/message/keyword worker 分开运行。
+- F10.01-A 页面状态为 adapter-ready，F10.01 整体仍未完成；F11 营销发送没有被开启。

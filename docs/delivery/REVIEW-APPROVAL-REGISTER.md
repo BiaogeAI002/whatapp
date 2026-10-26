@@ -11,11 +11,11 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f10a-contact-consent` |
-| 当前审核输入 | REV-001–REV-015 收口及 F10-A 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f10.01a-manual-import` |
+| 当前审核输入 | REV-001–REV-017；F10-A 与 F10.01-A 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A |
-| 整体状态 | T03 done；T04/T05/T06 in progress，F10-A/F07.01-A 切片 done；T07+ planned |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A 手工导入 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/F07.01-A 切片 done |
 | `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A stacked 分支尚未合并 |
 
 ## 审核登记
@@ -40,6 +40,7 @@
 | REV-014 | T06-A1/A1H F07.02 话术库 | 缺陷复查完成；受控部署 bootstrap 可原子追加权限、失效旧会话并写系统审计，重复执行不重复失效 | 用户批准受控 bootstrap 方案 | 定向 MySQL 与全 Admin 门禁 | **passed 2026-10-25** |
 | REV-015 | T06-A2F F09 关键词规则与本地扫描 | 独立 `gpt-6-sol` 四轮复查完成；发现并修复无效 PATCH 生成规则版本、gap-fill 信任客户端终点、24h 消息 ID 全量载入、超 24h 积压无法恢复、缺少 keyset 索引、未来水位阻断补扫；每项均有 RED→GREEN 回归，第四轮无可执行问题 | 用户已批准 T06-A2F 范围；F07.01 明确暂缓 | 无 | **passed 2026-10-25**；user-approved；implementation accepted |
 | REV-016 | F10-A 联系人与同意内核合入前 | 本地代码、权限、乱序同意、CAS、OpenAPI 与真实浏览器检查完成；独立 GPT 复查待额度恢复 | 用户要求继续开发，不等待 GPT 额度 | rev19 往返、真实 MySQL、API Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；not merged** |
+| REV-017 | F10.01-A 手工导入合入前 | 本地 migration、worker、哈希/CAS、幂等、租户/PII、suppression 与浏览器检查完成；独立 GPT 复查待额度恢复 | 用户批准方案 2 并要求开始 | rev20 往返、真实 MySQL、Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -165,6 +166,19 @@ API Client typecheck/test
 - 运行时/文档 OpenAPI、生成类型、API Client 和页面字段是否同批一致。
 
 当前证据：`docs/delivery/API10-F10A-LOCAL-MANUAL-TEST.md`、三张真实 Chrome 截图和本批自动化门禁。GPT 额度不健康时该项保持 `independent review pending`，不影响继续完成不依赖复审的实现与本地验收，也不授权合并。
+
+### REV-017 F10.01-A 联系人手工导入
+
+本地实现和浏览器验收已完成，独立复查应重点确认：
+
+- `contacts.import` 权限、菜单、CSRF、tenant 查询和 PII 双权限。
+- validation/apply Job 的领取、租约 generation、权限重验、失败恢复和终态单调性。
+- source/config hash、If-Match、持久 Idempotency-Key，以及同键异请求 409。
+- 无效号码原文不落库、有效的加密快照、row cursor 和完整号码返回边界。
+- duplicate/error/conflict 分组与冲突解决后未选行语义。
+- apply 复用既有联系人且不覆盖标签、来源、同意、退订、suppression 或擦除状态。
+
+当前证据：`docs/delivery/API10-F1001A-LOCAL-MANUAL-TEST.md`、三张 Chrome 截图及本批门禁。独立复查仍为 pending，不授权合并 `main`。
 
 ## 关闭规则
 

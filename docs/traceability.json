@@ -546,12 +546,15 @@
         "consent_events",
         "suppression_entries",
         "contact_imports",
+        "contact_import_rows",
         "files"
       ],
       "api": [
         "API10"
       ],
       "acceptance": [
+        "AC10.01A",
+        "AC10.01B",
         "AC10.01",
         "AC10.02",
         "AC10.03"

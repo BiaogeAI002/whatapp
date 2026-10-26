@@ -36,7 +36,7 @@
 | T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；其余 F06.02/F06.03 与 F10 导入导出 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A 已通过；AC06.02/06.03、AC10.01/02/03、AC20.01 后续 |
 | T05 | in progress；T05-A/B/C done/connected；T04、DEC09；计费型 F08.02B、F08.03、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测和 K 会话只读已接入；计费用量、开发者文档、沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 已通过；AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
 | T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；F07.01-A done/connected；F07.01-B/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | A1/A1H/A2F 已落地话术和关键词；F07.01-A 已落地 rev18 管理端会话、消息、成员 view、CAS 状态流转和管理页 | AC07.02、AC09.01-03、AC07.01A 已通过；公开访客入口/邀请 AC07.01 全域与 AC07.03 后续 |
-| T07 | planned；T04/T05 | F10/F11 导入与营销剩余面 | imports/campaigns/message_templates/worker、导入/活动/报告页 | AC10.01/02/03、AC11；行错误/同意/退订/暂停/unknown/重启 |
+| T07 | in progress；F10.01-A 手工导入 done/adapter-ready；文件导入、导出、活动和模板 planned；T04/T05 | F10/F11 导入与营销剩余面 | contact imports、campaigns/message_templates/worker、导入/活动/报告页 | AC10.01A/B 已通过；AC10.01/02/03、AC11 后续 |
 | T08 | planned；T02/T04、DEC08 模板范围 | F12/F13 | template registry/schema/review/install/publications、模板/配置/预览 | AC12/13；恶意包拒绝，版本固定，原子发布/回滚 |
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
@@ -91,3 +91,15 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] API Client 七方法与 `/contacts`、`/consents` 真实页面已接入；联系人导入保持 demo-only。
 - [x] 真实 Chrome 验证管理员创建/编辑/搜索/标签、grant→withdraw→opt-out，以及只读成员遮罩和隐藏写入口。
 - [ ] 文件导入、导出、公开订阅确认、营销发送、供应商号码注册检查继续归后续工作包。
+
+## F10.01-A 联系人手工导入（2026-10-26）
+
+- [x] rev20 `f7ca0b2d4e61` 新增 `contact_imports`、`contact_import_rows`、`contacts.import` 权限和联系人手工导入菜单；不建立占位 `file_id`。
+- [x] M-only 手工创建、版本化 Import/rows、加密有效 E.164、非法原文不落库、PII 双权限和 cursor 已实现。
+- [x] 独立 contact import worker 实现校验/应用 Job、租约 generation、权限重验、错误/重复/冲突分类和中途恢复。
+- [x] `infra/t03/compose.yml` 增加独立常驻 `contact-import-worker` 服务。
+- [x] 冲突决议使用 If-Match；确认使用 source/config hash、If-Match 和持久 Idempotency-Key。
+- [x] 应用阶段复用既有联系人，不覆盖名称、标签、source、同意、退订、suppression 或擦除状态；重复确认不重复创建。
+- [x] `/contact-imports` 替换固定演示为真实手工导入页；文件上传保持禁用并指向 F10.01-B。
+- [x] 真实 Chrome 通过 6 行混合输入、冲突选择、processing 刷新、完成结果和非 PII 遮罩。
+- [ ] F10.01-B/C 文件上传解析、错误清单下载和 F10.03 导出继续后续；F10.01 整体不标为完成。

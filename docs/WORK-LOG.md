@@ -682,3 +682,15 @@
 - 隔离 MySQL 与 Chrome 实测：管理员创建/编辑/搜索/tag、grant→withdraw→opt-out 通过；只读成员仅见 `+86****1234`，无新建/编辑入口。证据与三张截图见 `docs/delivery/API10-F10A-LOCAL-MANUAL-TEST.md`。
 - 验证：contacts 真实 MySQL 4 passed；Service 全量 **702 passed**，line **94.51%** / branch **82.09%**；rev19 独立库 upgrade→downgrade→upgrade→`alembic check` 与验收库 `alembic check` 通过；Ruff、mypy 108 文件通过；OpenAPI lock 4/4，运行时连续导出 SHA-256 `f6b01596838bc51b2c8eafb345febe013dbebbc70929e248b74bbd0893d78eaf`；API Client 35/35，Admin 205/205，typecheck/lint 与 Admin build 通过。
 - F10-A 注册表转 connected；文件导入/导出、公开订阅核验、活动受众和营销发送仍归后续。REV-016 已完成本地代码/契约/浏览器审查，独立 GPT 复查因额度暂不可用保持 pending，不合并 `main`。
+
+## 2026-10-26 F10.01-A 联系人手工导入
+
+- rev20 `f7ca0b2d4e61` 新增 `contact_imports`、`contact_import_rows`、`contacts.import` 和联系人手工导入菜单。F10.01-A 只实现 manual source；不建立占位 `file_id`，文件来源留给 F10.01-B。
+- 手工创建支持号码列表/结构化行、最多 1,000 行、有效 E.164 AES-GCM 快照、非法原文不落库、默认掩码/PII 权限、cursor 和持久 Idempotency-Key。
+- 独立 `contact_import_worker` 实现 validation/apply Job、`FOR UPDATE SKIP LOCKED` 领取、租约 generation、权限重验和中途恢复；Compose 已增加常驻 `contact-import-worker`。
+- 校验只生成行结果，不创建联系人。完全重复自动折叠；变量冲突要求显式选择并重新校验。已解决冲突的选中行转 valid，未选行转 duplicate 并保留 `VARIABLE_CONFLICT,CONFLICT_NOT_SELECTED`。
+- 确认使用 If-Match、source/config hash 和持久幂等；应用阶段复用 tenant+phone 既有联系人，不覆盖名称、标签、来源、同意、退订、suppression 或擦除状态。apply 时已擦除联系人转行错误，valid 计数同步转 error。
+- `/contact-imports` 从固定演示替换为真实手工导入页面，刷新可通过 URL Import ID 恢复 validation/processing；文件上传入口明确属于 F10.01-B，F11 营销发送没有开启。
+- 真实 Chrome 使用 6 行混合数据通过：确认前新号码联系人 0；冲突选择、processing 刷新、完成后新联系人 2；既有退订联系人仍 suppression 且名称未覆盖；非 PII 身份只看到掩码。
+- 验证：contact-import 真实 MySQL 12 passed，联系人合并定向 16 passed；Service 全量 **714 passed**，line **93.82%** / branch **81.43%**；rev20 downgrade/upgrade/check 与验收库 `alembic check` 通过；Ruff、mypy 115 文件、Compose config 通过；OpenAPI lock 4/4，运行时双跑 SHA-256 `fed45063017d68267f29c776446cb4fa597e7b7d7e611e88a22238cb58ca7ec3`；API Client 36/36；Admin 209/209，typecheck/lint/build 通过。
+- 证据见 `docs/delivery/API10-F1001A-LOCAL-MANUAL-TEST.md` 与三张 Chrome 截图；REV-017 本地审查通过，独立 GPT 复查仍 pending，不合并 `main`。

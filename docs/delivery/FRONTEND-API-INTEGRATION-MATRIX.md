@@ -86,6 +86,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F08.03 开发者中心 | API08 | 契约文档、沙箱测试 | 通用 Demo | 无 | `demo-only` | DOC04 与固定沙箱场景契约未完成 |
 | F09 关键词 | API09 | 规则、命中、扫描 | `KeywordRulesView` / `KeywordHitsView.vue` | `list/get/create/update/disableKeywordRule`、`getKeywordMonitorSummary`、`listKeywordHits`、`captureKeywordBaseline`、`create/getKeywordScan` | `connected` | 规则版本、双方文本命中、成员独立新增基准、24 小时有界扫描与页面自动刷新已接入 |
 | F10-A 联系人与同意 | API10 | 联系人、标签、同意历史、退订 | `ContactsView.vue` / `ConsentsView.vue` | `list/create/get/updateContact`、`list/createConsent`、`optOutContact` | `connected` | 真实 Chrome 已验证 PII 双权限、CAS、grant/withdraw/opt-out；文件导入导出仍 demo-only |
+| F10.01-A 联系人手工导入 | API10 | 手工行、validation/apply Job、冲突选择 | `ContactImportView.vue` | `createManualContactImport`、`getContactImport`、`listContactImportRows`、`resolveContactImport`、`confirmContactImport`、`getJob` | `adapter-ready` | 手工路径已通过真实 Chrome；页面级 F10.01 仍因 CSV/XLSX、错误下载和导出未完成保持验收中 |
 | F11 活动和模板 | API11 | 营销活动、消息模板 | 通用 Demo | 无 | `demo-only` | 受众、变量、预检和发送 API 未完成 |
 | F12/F13 模板与发布 | API12/API13 | 模板市场、发布管理 | `pagePublishingDemo.ts` | 无 | `demo-only` | 审核、安装、配置 ETag、slot CAS 和发布事务未完成 |
 | F14 公开站点 | API14 | 公开预览 | 通用 Demo | 无 | `demo-only` | 公开发布 API 和独立公开应用未完成 |
