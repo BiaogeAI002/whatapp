@@ -105,9 +105,9 @@ F06.02A 的 rev10 物理约束进一步固定为：`messages` 增加 client_mess
 
 | 实体 / 作用域 | 领域字段 | 约束 |
 | --- | --- | --- |
-| `visitor_conversations` T | visitor_session_id:Id!、publication_id:Id!、previous_conversation_id:Id?、assignee_id:Id?、status:SM07!、last_message_at:Time? | tenant+assignee+status；version CAS；closed 后新咨询关联 previous，不复活旧记录 |
-| `visitor_conversation_views` T | conversation_id:Id!、membership_id:Id!、hidden_before_message_id:Id?、read_seq:Int=0 | tenant+conversation+member 唯一；hide 不改变 read_seq，read_seq 原子 max 更新且不能超过已交付的合法消息序号 |
-| `visitor_messages` T | conversation_id:Id!、sender_type:visitor/member!、sender_id:Id!、client_message_id:Id!、body:Text(4096)!、occurred_at:Time! | tenant+conversation+sender+client_message_id 唯一；sender 身份服务端推导 |
+| `visitor_conversations` T | visitor_session_id:Id!、publication_id:Id?、previous_conversation_id:Id?、assignee_id:Id?、status:SM07!、last_message_seq:Int=0、last_message_at:Time? | A 阶段 visitor_session/publication 无公开域 FK 且仅内部创建；tenant+assignee+status；version CAS；closed 后新咨询关联 previous，不复活旧记录 |
+| `visitor_conversation_views` T | conversation_id:Id!、membership_id:Id!、hidden_before_seq:Int=0、read_seq:Int=0 | tenant+conversation+member 唯一；hide 只过滤本人消息且不改变 read_seq；read 以真实 message_id 校验后原子 max，不信任任意客户端序号 |
+| `visitor_messages` T | conversation_id:Id!、sender_type:visitor/member!、sender_id:Id!、client_message_id:Id!、seq:Int!、body:Text(4096)!、occurred_at:Time! | tenant+conversation+sender+client_message_id 唯一；tenant+conversation+seq 唯一；sender 身份服务端推导 |
 | `quick_replies` T | organization_id:Id?、title:V(80)!、category:V(40)?、body:Text(4096)!、enabled:Bool=true、created_by:Id!、version:Int=1 | organization_id 空为租户公共，非空只对同组织成员可见且创建后不可修改；修改/停用按 version CAS；引用只插入草稿，不直接发送 |
 | `service_invitations` T | visitor_session_id:Id!、invited_by:Id!、expires_at:Time!、accepted_at:Time? | 访客主动选择，不远控弹窗或设备 |
 | `translation_jobs` T | source_channel:whatsapp/web!、message_id:Id!、target_locale:V(16)!、status:SM12!、translated_text:Text(8192)?、error_code:V(80)? | 来源类型+ID 需授权；保留原文；供应商秘密不在行中 |
@@ -226,6 +226,8 @@ DEC05 默认保留：M/P 终态会话与认证挑战 30 天，支持申请/grant
 - contact_imports.mapping 的 custom/first_name/last_name/other 列映射及 duplicate resolution 一起参与 mapping_hash；parser_version 固定；raw 行值仅存 contact_import_rows，不因 variable 名猜写 contacts 身份字段。
 - campaigns.variable_bindings:Json!、source_import_id:Id?、content_preset_id:Id?、content_preset_version:Int?；替代 Create 的全局 variables，content/audience hash 覆盖绑定与来源行。campaign_recipients.variable_snapshot:Json!、source_row_id:Id?、rendered_hash:V(64)!；预检固定逐人结果，schedule 后不再从可变联系人记录渲染。message_content_snapshots 保存实际最终内容。
 - visitor_conversations.last_message_seq:Int=0；visitor_messages.seq:Int! 对 tenant+conversation 唯一，消息提交事务锁会话递增。未读为未擦除、对方发送且 seq 大于当前读取者游标的消息数；隐藏不是擦除也不是已读。read 的“已展示”校验依服务器给该主体签发的最大 delivered_seq（短时会话内状态），不信任任意客户端序号。
+
+F07.01-A 的 rev18 `d5a8b0c2e4f6` 已物理落地三表。A 阶段 `publication_id` 可空且 visitor_session_id 不建公开域 FK，B/T09 再创建访客会话、公开咨询/邀请并回填收紧。assignee 与 previous conversation 使用 tenant 复合 FK；每条 member 消息在锁定 conversation 后分配下一 seq，同 sender+client_message_id 重放返回原消息。每个成员独立 view 的 read/hide 游标不因 claim、transfer、close、列表轮询或另一成员操作而改变。
 - keyword_hits.hit_seq:Int! 对 tenant+hit_seq 唯一；keyword_scan_runs 的 last_success_watermark 不与普通 Job 创建时间混用。
 - files.purpose:V(32)!、derived_file_id:Id?；brand_asset 只允许固定输入格式/大小/尺寸，配置引用必须是派生文件而非源文件。平台品牌转换采用 G 对应 catalog_asset_conversion 记录，不通过伪造 tenant 使用 T 文件。
 - visit_events.network_prefix:V(64)?、referrer_origin:V(255)?、source_kind:external/same_origin/direct_or_unknown?、device_type:V(20)?、browser_family:V(40)?、current_path:V(512)?；字段仅 granted 且该数据类别启用时写入。UA 用成熟解析器变粗粒度值，不存完整指纹；IP 从可信网络层解析后丢主机位，仅 /24 或 /48；原 referrer URL 丢 path/query/userinfo。没有同意/撤回时清这些字段/派生画像，必要服务记录分离，绝不回填未同意时期数据。

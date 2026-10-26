@@ -51,7 +51,9 @@ class Browser:
             'if(!e)throw Error("missing field "+'
             f"{json.dumps(selector)}"
             ");"
-            'const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;'
+            'const prototype=e instanceof HTMLTextAreaElement'
+            ' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;'
+            'const setter=Object.getOwnPropertyDescriptor(prototype,"value").set;'
             f"setter.call(e,{json.dumps(value)});"
             'e.dispatchEvent(new Event("input",{bubbles:true}));'
             "})()"

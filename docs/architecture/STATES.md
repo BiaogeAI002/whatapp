@@ -105,6 +105,8 @@ scheduled -> running 需租户/连接/额度仍有效；scheduled/running -> pau
 
 访客新咨询 -> open；客服接手 version CAS -> assigned；等待访客回复 -> waiting；访客回复 -> assigned（负责人仍有效）否则 open；处理完成 -> resolved；明确关闭/归档 -> closed。resolved 收到新消息可重开 open；closed 新咨询创建新对话并保留关联，不复活关闭记录。转交只变负责人/version，不虚构新消息。
 
+F07.01-A 只实现管理端已存在会话的状态迁移：claim 仅 open；transfer 仅 assigned/waiting 且目标为同租户 active 成员；wait 仅 assigned；resolve 接受 assigned/waiting；close 接受已分配的非 closed 状态。所有迁移要求 If-Match 且通过 `VERSION_CONFLICT` 拒绝陈旧版本。公开访客新消息导致的 waiting→assigned/open 与 closed 新会话接续属 F07.01-B。read/hide 是成员 view 游标，不是 SM07 状态。
+
 ## SM08 页面模板版本
 
 枚举：`draft / reviewing / approved / rejected / withdrawn`。

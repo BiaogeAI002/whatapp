@@ -663,3 +663,12 @@
 - `scripts/purge_dec05_retention.py` 支持单域/all、batch/run 上限、dry-run 和结构化 JSON；真实 MySQL all-domain dry-run 已通过。
 - 验证：DEC05 合并保留套件 15 passed；真实 MySQL isolated rev16→rev17 downgrade/upgrade/check 通过；全量后端 693 passed，line 94.69% / branch 83.10%；Ruff、98 文件 mypy 和 `alembic check` 零漂移通过。没有 API 契约变化，因此 OpenAPI/生成类型不变。
 - 本批不关闭 OPS-001：生产调度、机器规格、慢查询监控、备份和恢复演练仍需真实部署证据。
+
+## 2026-10-25 F07.01-A 网站客服管理端
+
+- rev18 `d5a8b0c2e4f6` 新增 visitor_conversations、visitor_messages、visitor_conversation_views，以及 visitor_conversations.read/write/assign 三个 M 权限和 customer-service 菜单；publication_id/visitor_session_id 在 A 保持内部可空/无公开 FK。
+- M-only API 实现列表/详情、claim/transfer/wait/resolve/close、消息历史与幂等 member 消息、`message_id` 驱动的本人已读和 hide-before；所有状态迁移按 If-Match CAS，跨租户统一 404。
+- `/customer-service` 从演示页替换为真实管理页；F07.01-A 注册表转 connected，F07.01-B/T09 继续 planned。
+- 浏览器验收使用两名合成客服和内部创建的两条会话。A claim 不代标已读，明确 read/hide 后仅影响 A；A 转交 B 后，B 仍看到原始未读 1。B 随后完成 waiting→resolved→closed。
+- 浏览器发现动作表提取 API 方法后丢失 `this`，修复为客户端实例显式调用并补组件回归。另将 Vite API proxy 改为可由 `VITE_API_PROXY_TARGET` 配置，默认仍为 8100。
+- 验证：rev18 isolated migration + downgrade/upgrade/check 通过；web-support+contract tests 9 passed；API Client 34 passed；Admin 195 passed、typecheck/lint/build 通过；OpenAPI lock 双跑 SHA-256 `4c3a6b77f46f96b5843e6a6cc2e8483559fbc029f4c04d9606571f87818164cd`；真实 Chrome 证据见 `docs/delivery/API07-F0701A-LOCAL-MANUAL-TEST.md`。

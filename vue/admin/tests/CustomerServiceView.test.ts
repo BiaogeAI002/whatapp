@@ -105,6 +105,36 @@ beforeEach(() => {
     trace_id: 'web-read',
   })
   vi.spyOn(api, 'hideVisitorMessages').mockResolvedValue()
+  vi.spyOn(api, 'waitVisitorConversation').mockResolvedValue({
+    data: {
+      ...conversation,
+      status: 'waiting',
+      assignee_id: 'member-1',
+      unread_count: 0,
+      version: 3,
+    },
+    trace_id: 'web-wait',
+  })
+  vi.spyOn(api, 'resolveVisitorConversation').mockResolvedValue({
+    data: {
+      ...conversation,
+      status: 'resolved',
+      assignee_id: 'member-1',
+      unread_count: 0,
+      version: 4,
+    },
+    trace_id: 'web-resolve',
+  })
+  vi.spyOn(api, 'closeVisitorConversation').mockResolvedValue({
+    data: {
+      ...conversation,
+      status: 'closed',
+      assignee_id: 'member-1',
+      unread_count: 0,
+      version: 5,
+    },
+    trace_id: 'web-close',
+  })
   vi.spyOn(api, 'sendVisitorMessage').mockResolvedValue({
     data: {
       ...message,
@@ -172,5 +202,22 @@ describe('CustomerServiceView', () => {
     expect(api.hideVisitorMessages).toHaveBeenCalledWith(conversation.id, {
       message_id: message.id,
     })
+  })
+
+  it('applies wait, resolve and close after claiming', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '接手')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '等待访客')!.trigger('click')
+    await flushPromises()
+    expect(api.waitVisitorConversation).toHaveBeenCalledWith(conversation.id, 2)
+    await wrapper.findAll('button').find(button => button.text() === '解决')!.trigger('click')
+    await flushPromises()
+    expect(api.resolveVisitorConversation).toHaveBeenCalledWith(conversation.id, 3)
+    await wrapper.findAll('button').find(button => button.text() === '关闭')!.trigger('click')
+    await flushPromises()
+    expect(api.closeVisitorConversation).toHaveBeenCalledWith(conversation.id, 4)
   })
 })

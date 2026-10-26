@@ -124,6 +124,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC06.02A | M 成员选择同会话真实 inbound 消息，发送纯文本 service 回复；重放同一 client_message_id、重启 worker；随后收到 delivery/read 回执；再模拟明确拒绝与响应丢失 | 首次 202 queued，同 ID+hash 不重复 provider 调用/额度；worker 重验当前权限/依据/连接；明确接受后 accepted→delivered→read，late delivered/failure 不回退；明确 4xx 为 failed 并释放尚未使用额度；超时/5xx 为 unknown、reservation=reconciliation_required，后续 worker 不再重发 |
 | AC06.03 | 请求尚未验证的群组/历史全量/在线资料 | 返回 unsupported/unverified 的明确原因；只有真实联调证明才标 supported |
 | AC07.01 | 两位客服CAS接手；V2猜V1对话；A读取seq2后seq3同时到达 | 一人接手；越权拒绝；A未读保留seq3，B原未读不变；后台刷新/hide/close不标read；visitor游标另算；BC020-BC026逐实例执行 |
+| AC07.01A | F07.01-A：两名 M 客服对待接手会话 claim；A 显式已读并 hide；A 发送与转交；B 登录同一会话；B 等待/解决/关闭 | 陈旧 claim 409；A 接手不自动已读；A read=1/hide=1 仅影响 A，A 仅见后续 seq2；B 初始未读 1 且仍见 seq1；消息 client ID 重放不增 seq；状态按 assigned→waiting→resolved→closed；公开 V 端不在本 AC |
 | AC07.02 | 使用话术插入、编辑、禁用、跨组织访问 | 插入不自动发送；替换非空草稿需确认；停用不可再次使用；范围外不可读取。T06-A1 已通过 API 测试、真实浏览器和消息数不变证据 |
 | AC07.03 | 翻译超时/错误或成功后未人工确认 | 原文不丢、不自动外发；成功译文待确认；日志无供应商密钥 |
 | AC08.01 | 创建/重放创建/撤销/过期/scope 越权 key | secret 仅一次返回；重放只元数据；撤销和过期立即拒绝，不能重新读取 secret |

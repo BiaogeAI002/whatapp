@@ -355,10 +355,13 @@
       "id": "F07",
       "maintenance": {
         "date": "2026-10-25",
-        "review": "REV-014",
-        "scope": "Controlled deployment bootstrap closes first grant for T06 tenant role permissions",
+        "review": "REV-007, REV-014",
+        "scope": "F07.01-A management-side web support conversations, CAS lifecycle, idempotent member messages, and per-member read/hide; public visitor entry remains F07.01-B",
         "tests": [
-          "Service/tests/integration/identity/test_tenant_permission_bootstrap.py"
+          "Service/tests/integration/identity/test_tenant_permission_bootstrap.py",
+          "Service/tests/integration/web_support",
+          "vue/admin/tests/CustomerServiceView.test.ts",
+          "scripts/f0701a_browser_acceptance.py"
         ]
       },
       "requirements": [

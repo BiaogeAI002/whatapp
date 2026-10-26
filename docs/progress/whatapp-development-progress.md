@@ -453,6 +453,15 @@ flowchart LR
 - REV-002 已修 usage-only 页面并明确尽力观测口径；全租户明细/UUID 可见性及保留清理仍待产品批准和 DEC05。
 - 本轮不改变 T04/T05/T06 功能接入状态，不合并 `main`。
 
+### F07.01-A 网站客服管理端
+
+- rev18 新增网站客服会话、消息和成员独立 view 三表，以及读/写/转交权限和菜单。
+- M-only API 实现 claim/transfer/wait/resolve/close、消息幂等、本人 read/hide；A 阶段 publication_id 可空且不开放公开访客入口。
+- `/customer-service` 已由演示页替换为真实管理页，F07.01-A 注册表转 connected。
+- 真实 Chrome 双客服验收：A 接手/已读/隐藏/回复/转交，B 独立未读仍为 1；B 完成等待/解决/关闭。
+- 验证：web-support+contract tests 9 passed，API Client 34 passed，Admin 195 passed，typecheck/lint/build 通过；OpenAPI lock 哈希 `4c3a6b77…8164cd`。
+- F07.01-B 公开访客入口/邀请与 publication 绑定、F07.03 翻译继续未完成。
+
 ### 2026-10-25 REV-002/014 与 DEC05 收口
 
 - REV-014 采用受控部署 bootstrap：只对现有租户角色追加已存在权限，先完整校验后原子写入；实际变化递增成员 `authz_version` 并写 system actor 平台审计，重复执行保持幂等。

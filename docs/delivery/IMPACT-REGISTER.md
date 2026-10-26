@@ -368,3 +368,21 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - CLI 的 `--dry-run` 每个所选域执行一个模拟批次；真跑在空批或 `--max-batches` 停止。
 - 无 API/OpenAPI/TS Client 变化，无前端接入状态变化。
 - 生产调度频率、单区域选择、备份/RPO/RTO 仍归 OPS-001/T14，本实现不声称生产发布完成。
+
+## IMPACT-008：F07.01-A 网站客服管理端（2026-10-25）
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据 | rev18 新增 visitor_conversations/messages/conversation_views | publication_id 与 visitor_session_id 暂为内部 UUID，不建公开域 FK |
+| API | 新增 M-only list/detail、claim/transfer/wait/resolve/close、messages/read/hide | CAS 缺 If-Match 428、陈旧 409；跨租户 404 |
+| 消息 | member client_message_id 幂等，transaction 分配 seq | 同 ID 异正文 409；closed 拒绝回复 |
+| 未读 | 每 membership 独立 read_seq/hidden_before_seq | claim/transfer/close/hide/轮询不改 read；A/B 互不影响 |
+| 前端 | `/customer-service` 从演示页替换为真实管理页 | F07.01-B/T09 公开入口与邀请仍未完成 |
+
+### 验证与状态
+
+- 真实 MySQL migration、API、契约锁、API Client/Admin 和真实浏览器均通过。
+- F07.01-A 注册表转 connected；F07.01 整体仍为部分完成。
+- 没有调用 Evolution/WhatsApp；站内客服消息与渠道消息保持分离。

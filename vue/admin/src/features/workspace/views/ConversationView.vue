@@ -110,12 +110,12 @@ async function claim(): Promise<void> {
 async function applyAction(action: 'wait' | 'resolve' | 'close'): Promise<void> {
   if (!selected.value) return
   try {
-    const method = {
-      wait: api.waitVisitorConversation,
-      resolve: api.resolveVisitorConversation,
-      close: api.closeVisitorConversation,
-    }[action]
-    replaceSelected((await method(selected.value.id, selected.value.version)).data)
+    const response = action === 'wait'
+      ? await api.waitVisitorConversation(selected.value.id, selected.value.version)
+      : action === 'resolve'
+        ? await api.resolveVisitorConversation(selected.value.id, selected.value.version)
+        : await api.closeVisitorConversation(selected.value.id, selected.value.version)
+    replaceSelected(response.data)
   } catch (reason) {
     showError(reason)
   }

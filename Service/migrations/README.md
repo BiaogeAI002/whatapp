@@ -15,7 +15,8 @@ Alembic 迁移目录（`Service/alembic.ini` 的 `script_location = migrations`�
 | `versions/4f3a2c91d6e8_t02_identity_contract_alignment.py` | rev3：DOC03 对齐——计数列转 unsigned、邀请 `role_ids` 转 JSON、组织单根 `root_key` 计算列+唯一约束、MFA 信封改 ascii_bin，升降级均带数据预检 |
 | `versions/9a5b6d3019aa_auth_failure_counters.py` | rev4（当前 head）：`auth_failure_counters` 登录失败节流表，`scope+identity_hash` 复合主键 |
 | `versions/b3e16f1a2c45_dec05_api_request_retention.py` | rev16：为 `api_requests(created_at,id)` 增加跨租户有界清理索引 |
-| `versions/c4f7a9b1d2e3_dec05_domain_retention.py` | rev17（当前 head）：为身份、支持、审计和关键词终态清理增加 terminal time + id 索引 |
+| `versions/c4f7a9b1d2e3_dec05_domain_retention.py` | rev17：为身份、支持、审计和关键词终态清理增加 terminal time + id 索引 |
+| `versions/d5a8b0c2e4f6_f0701a_web_support_core.py` | rev18（当前 head）：网站客服会话、消息、成员独立 view 与三项 M 权限/菜单 |
 
 ## 必要流程
 
@@ -58,4 +59,5 @@ docker exec infra-mysql-1 mysql -uroot -proot wa_local_test \
 - rev4 的节流表按 `scope+identity_hash` 计失败并记 `locked_until`：不论账号是否存在都计数，防止用锁定行为探测账号存在性。
 - rev16 只增加 DEC05 清理索引；清理程序按 `(created_at,id)` 领取有限批次并用 tenant+id 复合键删除，严格保留 cutoff 边界行。
 - rev17 按 `expires_at/updated_at/consumed_at/revoked_at/matched_at` 等真实终态时间增加索引，不按 `created_at` 猜测记录是否过期；索引末列均为 `id`，保证有界批次有稳定次序。
+- rev18 建立 F07.01-A 管理端三表；publication_id/visitor_session_id 暂不建公开域 FK，由 F07.01-B/T09 回填并收紧。
 - up→down→up 往返的意义：证明回滚链路真实可用，且种子与 DDL 在重复升级后语义一致（只跑 up 测不出不可逆迁移）。
