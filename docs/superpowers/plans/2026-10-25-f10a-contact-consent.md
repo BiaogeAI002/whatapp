@@ -90,4 +90,4 @@
 
 - [x] Run real-MySQL backend, coverage, Ruff, mypy and migration check.
 - [x] Run API Client/Admin test/typecheck/lint/build.
-- [ ] Run final branch review and finishing workflow.
+- [x] Run local final branch review and finishing workflow; REV-016 independent GPT review remains pending until quota recovers.
