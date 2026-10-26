@@ -4,7 +4,9 @@ import argparse
 import time
 
 from app.modules.contact_imports.service import (
+    _claim_next_apply_job,
     _claim_next_validation_job,
+    process_apply_job,
     process_validation_job,
 )
 
@@ -12,16 +14,25 @@ from app.modules.contact_imports.service import (
 def run_once() -> bool:
     """Claim and process at most one contact import job."""
 
-    claim = _claim_next_validation_job()
-    if claim is None:
-        return False
-    tenant_id, import_id, job_id, generation = claim
-    return process_validation_job(
-        tenant_id,
-        import_id,
-        job_id,
-        generation,
-    )
+    validation = _claim_next_validation_job()
+    if validation is not None:
+        tenant_id, import_id, job_id, generation = validation
+        return process_validation_job(
+            tenant_id,
+            import_id,
+            job_id,
+            generation,
+        )
+    apply = _claim_next_apply_job()
+    if apply is not None:
+        tenant_id, import_id, job_id, generation = apply
+        return process_apply_job(
+            tenant_id,
+            import_id,
+            job_id,
+            generation,
+        )
+    return False
 
 
 def main() -> None:

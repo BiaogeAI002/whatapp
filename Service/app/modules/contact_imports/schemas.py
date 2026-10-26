@@ -101,3 +101,10 @@ class ResolveContactImportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     choices: list[RowResolutionChoice] = Field(min_length=1, max_length=1000)
+
+
+class ConfirmContactImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    config_hash: str = Field(pattern=r"^[0-9a-f]{64}$")

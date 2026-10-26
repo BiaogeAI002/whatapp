@@ -162,3 +162,43 @@ def resolve_contact_import(
         body=body,
     )
     return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.post(
+    "/contact-imports/{id}/confirm",
+    status_code=202,
+    response_model=SingleEnvelope[JobView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            },
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+            },
+        ]
+    },
+)
+def confirm_contact_import(
+    id: UUID,
+    body: sch.ConfirmContactImportRequest,
+    request: Request,
+):
+    tenant_id, actor = _guard(request, mutation=True)
+    data, _ = service.confirm_import(
+        tenant_id,
+        _member_id(actor),
+        str(id),
+        expected_version=_if_match_version(request),
+        body=body,
+        idempotency_key=_require_idempotency_key(request),
+    )
+    return SingleEnvelope(data=data, trace_id=get_request_id())

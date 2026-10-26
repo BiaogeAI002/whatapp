@@ -27,6 +27,7 @@ from app.modules.contact_imports.secrets import (
     encrypt_import_phone,
 )
 from app.modules.contacts.service import normalize_phone
+from app.modules.conversations.models import Contact
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun, Membership
 from app.modules.identity.repository import permissions
@@ -116,6 +117,7 @@ def _idempotency_record(
     member_id: str,
     key: str,
     *,
+    operation: str,
     request_hash: str,
     current: bool = False,
 ) -> IdempotencyRecord | None:
@@ -123,7 +125,7 @@ def _idempotency_record(
         IdempotencyRecord.tenant_id == tenant_id,
         IdempotencyRecord.actor_type == "member",
         IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == "contact_import.create",
+        IdempotencyRecord.operation == operation,
         IdempotencyRecord.key == key,
     )
     row = (
@@ -172,6 +174,7 @@ def create_manual_import(
             tenant_id,
             member_id,
             idempotency_key,
+            operation="contact_import.create",
             request_hash=request_hash,
         )
         if existing is not None:
@@ -307,6 +310,7 @@ def create_manual_import(
                 tenant_id,
                 member_id,
                 idempotency_key,
+                operation="contact_import.create",
                 request_hash=request_hash,
                 current=True,
             )
@@ -490,13 +494,13 @@ def list_import_rows(
         ], next_cursor
 
 
-def _claim_next_validation_job() -> tuple[str, str, str, int] | None:
+def _claim_next_job(kind: str) -> tuple[str, str, str, int] | None:
     current = now()
     with db.session() as session:
         job = session.execute(
             select(JobRun)
             .where(
-                JobRun.kind == "contact_import_validate",
+                JobRun.kind == kind,
                 or_(
                     JobRun.status == "pending",
                     and_(
@@ -505,6 +509,12 @@ def _claim_next_validation_job() -> tuple[str, str, str, int] | None:
                             JobRun.next_retry_at.is_(None),
                             JobRun.next_retry_at <= current,
                         ),
+                    ),
+                    and_(
+                        JobRun.kind == kind,
+                        JobRun.status == "running",
+                        JobRun.lease_until.is_not(None),
+                        JobRun.lease_until <= current,
                     ),
                 ),
             )
@@ -527,6 +537,14 @@ def _claim_next_validation_job() -> tuple[str, str, str, int] | None:
             str(job.id),
             job.lease_generation,
         )
+
+
+def _claim_next_validation_job() -> tuple[str, str, str, int] | None:
+    return _claim_next_job("contact_import_validate")
+
+
+def _claim_next_apply_job() -> tuple[str, str, str, int] | None:
+    return _claim_next_job("contact_import_apply")
 
 
 def _row_fingerprint(row: ContactImportRow) -> str:
@@ -833,3 +851,296 @@ def resolve_import(
         row.validation_job_id = job.id
         session.commit()
         return job_svc.get_job(tenant_id, job.id)
+
+
+def _confirm_request_hash(
+    import_id: str,
+    body: sch.ConfirmContactImportRequest,
+) -> str:
+    encoded = json.dumps(
+        {
+            "import_id": import_id,
+            "source_hash": body.source_hash,
+            "config_hash": body.config_hash,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def _existing_confirm_result(
+    session: Session,
+    tenant_id: str,
+    record: IdempotencyRecord,
+) -> dict[str, Any]:
+    row = session.get(ContactImport, (tenant_id, record.resource_id))
+    if row is None or row.processing_job_id is None:
+        raise ServiceError(STATE_CONFLICT, "幂等结果已失效", status_code=409)
+    return job_svc.get_job(tenant_id, row.processing_job_id)
+
+
+def confirm_import(
+    tenant_id: str,
+    member_id: str,
+    import_id: str,
+    *,
+    expected_version: int,
+    body: sch.ConfirmContactImportRequest,
+    idempotency_key: str,
+) -> tuple[dict[str, Any], bool]:
+    request_hash = _confirm_request_hash(import_id, body)
+    current = now()
+    with db.session() as session:
+        existing = _idempotency_record(
+            session,
+            tenant_id,
+            member_id,
+            idempotency_key,
+            operation="contact_import.confirm",
+            request_hash=request_hash,
+        )
+        if existing is not None:
+            return _existing_confirm_result(session, tenant_id, existing), False
+
+        row = session.execute(
+            select(ContactImport)
+            .where(
+                ContactImport.tenant_id == tenant_id,
+                ContactImport.id == import_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        if row.version != expected_version:
+            raise ServiceError("VERSION_CONFLICT", "版本冲突", status_code=409)
+        if row.status != "ready":
+            raise ServiceError(STATE_CONFLICT, "导入尚未准备确认", status_code=409)
+        if row.source_hash != body.source_hash or row.config_hash != body.config_hash:
+            raise ServiceError(STATE_CONFLICT, "导入 hash 已变化", status_code=409)
+        if row.counts.get("conflict", 0) != 0:
+            raise ServiceError(STATE_CONFLICT, "仍有未解决的变量冲突", status_code=409)
+
+        job = JobRun(
+            tenant_id=tenant_id,
+            kind="contact_import_apply",
+            resource_type="contact_import",
+            resource_id=import_id,
+            initiator_type="member",
+            initiator_id=member_id,
+            expected_resource_version=row.version,
+            status="pending",
+            processed=0,
+            succeeded=0,
+            failed=0,
+            attempt=0,
+            created_at=current,
+            updated_at=current,
+            version=1,
+        )
+        session.add(job)
+        session.flush()
+        row.processing_job_id = job.id
+        row.confirmed_by = member_id
+        row.status = "processing"
+        row.version += 1
+        row.updated_at = current
+        session.add(
+            IdempotencyRecord(
+                tenant_id=tenant_id,
+                actor_type="member",
+                actor_id=member_id,
+                operation="contact_import.confirm",
+                key=idempotency_key,
+                request_hash=request_hash,
+                resource_id=import_id,
+                http_status=202,
+                expires_at=current + timedelta(hours=24),
+                created_at=current,
+                updated_at=current,
+                version=1,
+            )
+        )
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            existing = _idempotency_record(
+                session,
+                tenant_id,
+                member_id,
+                idempotency_key,
+                operation="contact_import.confirm",
+                request_hash=request_hash,
+                current=True,
+            )
+            if existing is not None:
+                return _existing_confirm_result(session, tenant_id, existing), False
+            raise ServiceError(STATE_CONFLICT, "导入确认冲突", status_code=409) from exc
+        return job_svc.get_job(tenant_id, job.id), True
+
+
+def process_apply_job(
+    tenant_id: str,
+    import_id: str,
+    job_id: str,
+    generation: int,
+    *,
+    settings: Settings | None = None,
+) -> bool:
+    resolved_settings = settings or Settings()
+    current = now()
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        row = session.execute(
+            select(ContactImport)
+            .where(
+                ContactImport.tenant_id == tenant_id,
+                ContactImport.id == import_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if (
+            job is None
+            or row is None
+            or job.status != "running"
+            or job.lease_generation != generation
+            or job.lease_until is None
+            or job.lease_until <= current
+        ):
+            return False
+
+        member = session.execute(
+            select(Membership).where(
+                Membership.tenant_id == tenant_id,
+                Membership.id == row.initiator_member_id,
+            )
+        ).scalar_one_or_none()
+        current_permissions = permissions(session, tenant_id, row.initiator_member_id)
+        if (
+            member is None
+            or member.status != "active"
+            or "contacts.import" not in current_permissions
+        ):
+            row.status = "failed"
+            row.version += 1
+            row.updated_at = current
+            job.status = "failed"
+            job.error_code = "IMPORT_PERMISSION_REVOKED"
+            job.updated_at = current
+            job.version += 1
+            session.commit()
+            return True
+
+        rows = list(
+            session.execute(
+                select(ContactImportRow)
+                .where(
+                    ContactImportRow.tenant_id == tenant_id,
+                    ContactImportRow.import_id == import_id,
+                    ContactImportRow.selected.is_(True),
+                    ContactImportRow.disposition.in_(("valid", "conflict")),
+                )
+                .order_by(ContactImportRow.row_number)
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
+        succeeded = 0
+        failed = 0
+        added_errors = 0
+        for item in rows:
+            if item.contact_id is not None:
+                succeeded += 1
+                continue
+            try:
+                phone = decrypt_import_phone(
+                    item.phone_ciphertext or "",
+                    context=_phone_context(tenant_id, import_id, item.id),
+                    settings=resolved_settings,
+                )
+            except ImportSecretError:
+                item.disposition = "error"
+                item.selected = False
+                item.error_codes = ["PHONE_SNAPSHOT_INVALID"]
+                item.updated_at = current
+                item.version += 1
+                failed += 1
+                added_errors += 1
+                continue
+
+            contact = session.execute(
+                select(Contact).where(
+                    Contact.tenant_id == tenant_id,
+                    Contact.phone_e164 == phone,
+                )
+            ).scalar_one_or_none()
+            if contact is not None and contact.erased_at is not None:
+                item.disposition = "error"
+                item.selected = False
+                item.error_codes = ["CONTACT_ERASED"]
+                item.updated_at = current
+                item.version += 1
+                failed += 1
+                added_errors += 1
+                continue
+            if contact is None:
+                contact = Contact(
+                    tenant_id=tenant_id,
+                    phone_e164=phone,
+                    display_name=item.display_name,
+                    tags=[],
+                    source="manual_import",
+                    suppressed=False,
+                    created_at=current,
+                    updated_at=current,
+                    version=1,
+                )
+                try:
+                    with session.begin_nested():
+                        session.add(contact)
+                        session.flush()
+                except IntegrityError:
+                    contact = session.execute(
+                        select(Contact).where(
+                            Contact.tenant_id == tenant_id,
+                            Contact.phone_e164 == phone,
+                        )
+                    ).scalar_one_or_none()
+                    if contact is None or contact.erased_at is not None:
+                        item.disposition = "error"
+                        item.selected = False
+                        item.error_codes = ["CONTACT_CREATE_CONFLICT"]
+                        item.updated_at = current
+                        item.version += 1
+                        failed += 1
+                        added_errors += 1
+                        continue
+            item.contact_id = contact.id
+            item.updated_at = current
+            item.version += 1
+            succeeded += 1
+
+        counts = dict(row.counts)
+        counts["error"] = int(counts.get("error", 0)) + added_errors
+        row.counts = counts
+        row.status = "completed"
+        row.version += 1
+        row.updated_at = current
+        job.status = "succeeded"
+        job.processed = len(rows)
+        job.succeeded = succeeded
+        job.failed = failed
+        job.result_resource_type = "contact_import"
+        job.result_resource_id = import_id
+        job.lease_until = None
+        job.updated_at = current
+        job.version += 1
+        session.commit()
+        return True
