@@ -15,7 +15,7 @@
 | `main` | `dff82b4`，未合并 |
 | 用户批准范围 | K 在明确连接范围内只读会话和消息正文 |
 | 实现状态 | accepted |
-| 独立技术复查 | REV-004 GPT review pending |
+| 独立技术复查 | REV-004 passed（2026-10-25）；不包含 `main` 合并批准 |
 
 ### 直接影响
 
@@ -32,7 +32,7 @@
 | K 身份鉴权 | route 按所需权限选择 `connections.read` 或 `messages.read`；M/K 身份同时出现仍拒绝 |
 | M 身份鉴权 | M 仍按原 `messages.read` 权限读取，M 搜索和成员未读行为不变 |
 | 会话读取 SQL | `resource_scope.connection_ids` 在列表分页、会话详情、消息历史和消息详情查询前生效 |
-| K 返回 DTO | 使用 `ApiConversationView`，不返回 `unread_count` 和 `assigned_membership_id`；手机号保持脱敏 |
+| K 返回 DTO | 会话不返回成员未读、负责人或原始 JID；消息不返回 caption、file_id、external_message_id；手机号保持脱敏 |
 | K 搜索 | `q` 仅匹配联系人显示名；完整或部分手机号、外部 JID 均不能作为枚举入口 |
 | HTTP 契约 | 四个 GET 从 M-only 调整为 M/K；所有写路径和 reply-bases 仍为 M-only |
 | 开放 API | 新增 `messages.read` key scope；旧 key 不自动获得该 scope |
@@ -51,7 +51,7 @@
 - `messages.read` 权限码此前已存在，本批新增的是 API key scope 接受和 K 读取路由开放，不是新的权限种子。
 - 现有 API key 的 scope 不回溯变更；需要消息读取的调用方必须新建包含 `messages.read` 的 key。
 - 轮换只替换 prefix、secret hash 和版本，不改变已有 key 的 scope 或连接范围。
-- 消息正文向 K 开放属于用户已批准范围，但 REV-004 的独立技术复查尚未完成。
+- 消息正文向 K 开放属于用户已批准范围，REV-004 已完成独立技术复查并通过。
 
 ### 明确不受影响
 
@@ -85,8 +85,8 @@
 
 ### 未关闭门禁
 
-- REV-004：K 消息正文只读的实现和安全边界等待 GPT 独立技术复查。
-- REV-003：本次 OpenAPI 变化需纳入当前批次独立复查。
+- REV-004 已通过；不自动批准 `main` 合并。
+- REV-003 本批已完成运行时锁、手写 OpenAPI、生成类型和引用一致性检查。
 - REV-001：功能分支仍禁止合并 `main`，等待整体复查和用户合并决定。
 
 ## IMPACT-002：T06-A1 话术与草稿插入
@@ -98,7 +98,7 @@
 | 分支 | `feat/t06a-quick-replies` |
 | 实现提交 | `46f350c` |
 | 功能状态 | F07.02 connected |
-| 独立技术复查 | REV-014 GPT review pending |
+| 独立技术复查 | REV-014 reviewed（2026-10-25）；发布被首次授权方案阻断 |
 | 合并状态 | 未合并 `main` |
 
 ### 直接影响
@@ -116,7 +116,7 @@
 | --- | --- |
 | 数据库 | rev13 新增 `quick_replies`；tenant+id 主键、可选 organization_id、created_by、version、组合 FK 和查询索引 |
 | 权限字典 | 新增 `quick_replies.read`、`quick_replies.write` 和 `menu.quick-replies` |
-| 角色授权 | 迁移不自动把新权限绑定给租户管理员或既有角色；上线后必须由有授权权限的成员显式分配 |
+| 角色授权 | 迁移不自动绑定新权限；现有授权天花板又禁止成员授予自己没有的权限，新部署首次赋权尚无产品 API 闭环 |
 | MFA 语义 | 两个 quick reply 权限没有加入 `ADMIN_PERMISSIONS`；持有写权限不会单独触发管理员 MFA |
 | restricted 会话 | quick reply 权限不在 restricted 白名单，受限租户会话不能读取或修改话术 |
 | M 鉴权 | 所有端点只接受 M 会话；读取和写入分别按 read/write 精确授权 |
@@ -140,7 +140,7 @@
 - 降级到 rev12 会删除 quick_replies 表、两个权限和菜单；表内话术不会保留。
 - 软停用记录永久保留在当前 schema 中，标题、分类、正文和 created_by 不会自动清理。
 - 本地验收升级后的数据库为 rev13；临时权限、话术和测试身份变更已清理。
-- 生产部署前必须为目标角色分配权限；未分配时菜单不可见、API 返回 403，这不代表服务部署失败。
+- 生产启用前必须先批准并实现 bootstrap/系统保留角色或经审计的 owner 首次授权例外；在此之前菜单不可见且 API 返回 403。
 
 ### 兼容性与性能影响
 
@@ -178,8 +178,8 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-014：T06-A1 等待 GPT/独立技术复查。
-- REV-003：quick reply OpenAPI 变化随本批复查。
+- REV-014 技术复查已完成；首次权限授权方案仍阻断生产发布。
+- REV-003 本批 OpenAPI 一致性检查已完成。
 - REV-001：功能分支仍禁止合并 `main`。
 
 <a id="impact-003"></a>
