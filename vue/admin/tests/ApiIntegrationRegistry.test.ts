@@ -23,6 +23,7 @@ describe('frontend API integration registry', () => {
       'F07',
       'F08',
       'F09',
+      'F10',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -90,5 +91,29 @@ describe('frontend API integration registry', () => {
     expect(pages.find(page => page.id === 'quick-replies')?.kind).toBe(
       'quick-replies',
     )
+  })
+
+  it('marks contact and consent core connected while keeping imports demo-only', () => {
+    const core = frontendIntegrationRegistry.find(
+      item => item.feature === 'F10' && item.pageIds.includes('contacts'),
+    )
+    const imports = frontendIntegrationRegistry.find(
+      item => item.feature === 'F10' && item.pageIds.includes('contact-imports'),
+    )
+
+    expect(core?.state).toBe('connected')
+    expect(core?.pageIds).toEqual(['contacts', 'consents'])
+    expect(core?.apiMethods).toEqual([
+      'listContacts',
+      'createContact',
+      'getContact',
+      'updateContact',
+      'listConsents',
+      'createConsent',
+      'optOutContact',
+    ])
+    expect(imports?.state).toBe('demo-only')
+    expect(pages.find(page => page.id === 'contacts')?.kind).toBe('contacts')
+    expect(pages.find(page => page.id === 'consents')?.kind).toBe('consents')
   })
 })

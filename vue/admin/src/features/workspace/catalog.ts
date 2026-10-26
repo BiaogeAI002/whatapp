@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'contacts' | 'consents' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -42,9 +42,9 @@ export const pages: PageDefinition[] = [
   page('developer', '文档与沙箱', '开发者', 'F08', '契约、示例及固定场景沙箱测试。', ['场景', 'API路径', '请求方法'], ['查看契约', '本地测试']),
   page('keyword-rules', '关键词规则', '客户运营', 'F09', '精确/包含匹配、规则版本、启停与归档。', ['短语', '匹配方式', '版本'], ['新建规则', '编辑', '停用'], 'keyword-rules'),
   page('keyword-hits', '命中与扫描', '客户运营', 'F09', '本人新增基准、命中筛选、有限范围补扫和查询刷新。', ['规则', '对话', '命中时间'], ['立即扫描', '从现在起看新增', '详情'], 'keyword-hits'),
-  page('contacts', '联系人', '客户运营', 'F10', '联系人、标签与合法来源；格式有效不代表账号注册。', ['号码（脱敏）', '标签', '来源']),
+  page('contacts', '联系人', '客户运营', 'F10', '联系人、标签与合法来源；格式有效不代表账号注册。', ['号码（脱敏）', '标签', '来源'], ['新建联系人', '编辑'], 'contacts'),
   page('contact-imports', '导入与导出', '客户运营', 'F10', '文件列映射、逐行变量、重复冲突与错误清单。', ['文件', '有效行', '错误行'], [], 'contact-import'),
-  page('consents', '同意与退订', '客户运营', 'F10', '同意证据、目的、政策版本、退订及屏蔽。', ['目的', '证明引用', '政策版本'], ['登记证据', '退订', '详情']),
+  page('consents', '同意与退订', '客户运营', 'F10', '同意证据、目的、政策版本、退订及屏蔽。', ['目的', '证明引用', '政策版本'], ['登记证据', '退订'], 'consents'),
   page('campaigns', '营销活动', '营销与内容', 'F11', '模板、受众、逐人变量、预检、计划、暂停与报告。', ['模板', '受众', '计划时间'], [], 'campaign'),
   page('message-templates', '消息模板', '营销与内容', 'F11', '审批模板与本地内容预设区分展示。', ['语言', '审批状态', '变量'], ['新增预设', '同步审批状态', '归档']),
   page('template-market', '模板市场', '页面与发布', 'F12', '目录、版本、设备、语言、安装与无副作用预览。', ['设备', '语言', '版本'], [], 'template-market'),
