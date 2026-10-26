@@ -12,11 +12,11 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `main` |
-| 当前审核输入 | REV-001–REV-015 收口及 REV-005 容量审核；当前基线 `f16947f` |
-| `main` / `origin/main` | `f16947f2cb4f73601c455ccf6cd7ab045e35b286` |
+| 当前审核输入 | REV-001–REV-015 收口及 REV-005 容量审核；当前基线 `29cd54a` |
+| `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
 | 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03 |
 | 整体状态 | T03 done；T04/T05/T06 in progress；T07+ planned |
-| `main` 合并 | 用户已授权；`feat/t06-a2f-keywords` 于 2026-10-25 fast-forward 合入并推送，双方 `0 ahead / 0 behind` |
+| `main` 合并 | 用户已授权；`feat/t06-a2f-keywords` 于 2026-10-25 fast-forward 至 `58ae02d`，随后审核台账文档提交至 `29cd54a`；合并时双方 `0 ahead / 0 behind` |
 
 ## 审核登记
 
