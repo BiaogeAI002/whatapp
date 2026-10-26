@@ -215,11 +215,13 @@ GET `/messages/{id}` -> Message（含 version），用于 unknown 核对；不�
 
 GET `/visitor-conversations` M，query status/assignee_id；GET `/visitor-conversations/{id}` -> VisitorConversation；POST `/visitor-conversations/{id}/claim` { } +If-Match，`/transfer` {membership_id}，`/resolve` {}，`/close` {} -> VisitorConversation。GET/POST `/visitor-conversations/{id}/messages` M，POST {client_message_id,text} -> 201 站内消息；不接受 channel 或目标企业连接替换为外部发送。
 
+F07.01-A 管理端冻结子集：VisitorConversation={id,visitor_session_id,visitor_label,publication_id?,previous_conversation_id?,assignee_id?,status,last_message_seq,last_message_at?,unread_count,my_read_seq,hidden_before_seq,version}；status=open/assigned/waiting/resolved/closed。`visitor_session_id` 和 `publication_id` 在 A 只是内部 UUID，不声明公开域 FK，也不开放公开访客创建。claim 只接受 open；transfer/wait/resolve/close 只由当前负责人执行，transfer 目标必须是同租户 active 成员，closed 不允许回复、转交或重开。GET messages 仅返回该成员 `seq>hidden_before_seq` 的消息，按 seq 升序；POST 同负责人 client_message_id 同正文返回原消息且不新增 seq，异正文 409。POST `/visitor-conversations/{id}/read` M {message_id} 更新该成员 read_seq 到该消息 seq 的最大值，claim/transfer/close/hide/列表轮询均不代标已读。公开访客入口、邀请和发布页绑定属于 F07.01-B/T09，不因本冻结子集获准。
+
 GET/POST `/quick-replies`、PATCH `/quick-replies/{id}`、DELETE `/quick-replies/{id}` M；Create={title,category?,body,enabled?}；输出同字段+id/version。POST `/translations` M {source_channel:"web"或"whatsapp",message_id,target_locale} -> 202 Job；GET `/translations/{id}` -> {id,status,translated_text?,error_code?}，不自动调用发送。
 
 T06-A1 F07.02 话术冻结子集：新增 M-only `GET /quick-replies`、`POST /quick-replies`、`GET/PATCH/DELETE /quick-replies/{id}`。`QuickReplyView={id,organization_id?,title,category?,body,enabled,version}`；`organization_id=null` 表示租户公共，非空表示仅同组织成员可见，创建后不可修改。读操作要求 `quick_replies.read`，创建/编辑/停用要求显式 `quick_replies.write`；创建使用 MFA 管理员语义之外的普通成员权限组合。POST 同时要求 CSRF 与 `Idempotency-Key`，PATCH/DELETE 同时要求 CSRF 与 `If-Match`；DELETE 只软停用并递增 version。列表 query 支持 `q/enabled/organization_id/limit/cursor`；cursor 为 opaque token，绑定 tenant、当前可见组织、q、enabled、请求组织与锚点，改变筛选、锚点越出当前范围或格式非法统一 400。跨组织或跨租户详情统一 404。话术只用于插入草稿，任何选择/读取动作不得自动调用消息发送接口。翻译仍按 DEC07 延期。
 
-客服补充：POST `/visitor-conversations/{id}/wait` {}+If-Match -> waiting；V 发往 closed 对话返回 409，前端重新 POST public/inquiries，新对话 previous_conversation_id 指旧记录。POST `/public/service-invitations/{id}/accept` V {} -> 200 VisitorConversation，仅匹配邀请的 V 且未过期；DELETE `/public/service-invitations/{id}` V -> 204 表示拒绝。POST `/visitor-conversations/{id}/hide-before` M {message_id} -> 204，只改变该成员的 visitor_conversation_views，不删消息/审计；真正擦除走 API21 审批。
+客服补充：POST `/visitor-conversations/{id}/wait` {}+If-Match -> waiting；POST `/visitor-conversations/{id}/read` M {message_id} 只推进当前成员已达消息的已读游标。POST `/visitor-conversations/{id}/hide-before` M {message_id} -> 204，只改变该成员的 visitor_conversation_views，不删消息/审计、不改变 read_seq；真正擦除走 API21 审批。V 发往 closed 对话返回 409、公开邀请接受/拒绝属 F07.01-B/T09。
 
 POST `/service-invitations` M {visitor_session_id} -> 201 {id,expires_at}；访客是否打开/接受由本人操作，不远程操控。
 
@@ -407,9 +409,9 @@ GET/PATCH `/content-presets/{id}` M（PATCH If-Match）；DELETE `/{id}` -> 204 
 
 VisitorConversation 增加 message_count、unread_count、last_message_seq、my_read_seq、visitor_presence、transport_status（后者由本站连接层推导，不等同访客在线）。visitor_messages 加服务器会话内严格递增 seq；同 client_message_id 重放不得增加 seq/count。
 
-GET `/visitor-conversations` 增加 q（同意范围内显示名或精确会话 ID）、presence=all|online|offline、unread_only。read_seq 按 membership 独立持久化；unread_count 为当前用户可读且 sender=visitor 且 seq>my_read_seq 的未删除消息数。未打开、后台隐藏标签和列表轮询不标已读。
+F07.01-A read_seq 按 membership 独立持久化；unread_count 为当前用户可读且 sender=visitor 且 seq>my_read_seq 的未删除消息数。未打开、后台隐藏标签和列表轮询不标已读。GET `/visitor-conversations` 在 A 只支持 status/assignee_id/limit/cursor；q/presence/unread_only 的高级筛选属 B 候选。
 
-POST `/visitor-conversations/{id}/read` M（visitor.message.read）{through_seq:Int} -> 200 {my_read_seq,unread_count}；through_seq 必须是已展示给该会话当前成员的合法序号，服务器拒绝超过 last_message_seq，原子 max 更新，旧游标/重复请求不回退。UI 在会话获得焦点且消息成功呈现后提交可见消息最大序号，而不是发送请求前盲目清零；同时到达的新消息仍未读。
+POST `/visitor-conversations/{id}/read` M {message_id} -> 200 VisitorConversation；message_id 必须属于同一租户和会话，服务器读取其 seq 并原子 max 更新，不接受客户端任意 through_seq，旧游标/重复请求不回退。UI 在消息成功呈现后由明确操作提交该消息 ID，不在发送请求前盲目清零；同时到达的新消息仍未读。
 
 V POST `/public/conversations/{id}/read` {through_seq} 同规则，只更新该 visitor_session 的独立游标，计入 sender=member 的未读；不同 tab 共用访客游标。成员 A 已读不改变成员 B；转交不自动清新负责人的未读。hide-before 仅显示隐藏，不改变任何 read_seq；清空输入仅清编辑框。删除消息从计数中排除但已读游标不回退，关对话不等于已读。
 

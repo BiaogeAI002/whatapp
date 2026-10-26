@@ -83,7 +83,7 @@ describe('frontend API integration registry', () => {
       'updateQuickReply',
       'disableQuickReply',
     ])
-    expect(customerService?.state).toBe('demo-only')
+    expect(customerService?.state).toBe('connected')
     expect(
       frontendIntegrationRegistry.find(item => item.feature === 'F09')?.state,
     ).toBe('connected')

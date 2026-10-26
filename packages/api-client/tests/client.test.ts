@@ -144,6 +144,111 @@ describe('ApiClient', () => {
     })
   })
 
+  it('manages F07.01-A web-support conversations and member message cursors', async () => {
+    const conversation = {
+      id: '11111111-1111-4111-8111-111111111111',
+      visitor_session_id: '22222222-2222-4222-8222-222222222222',
+      visitor_label: '访客 22222222',
+      publication_id: null,
+      previous_conversation_id: null,
+      assignee_id: null,
+      status: 'open' as const,
+      last_message_seq: 1,
+      last_message_at: '2026-10-25T12:00:00Z',
+      unread_count: 1,
+      my_read_seq: 0,
+      hidden_before_seq: 0,
+      version: 1,
+    }
+    const message = {
+      id: '33333333-3333-4333-8333-333333333333',
+      conversation_id: conversation.id,
+      sender_type: 'visitor' as const,
+      sender_id: conversation.visitor_session_id,
+      client_message_id: '44444444-4444-4444-8444-444444444444',
+      seq: 1,
+      text: '请问怎么购买？',
+      occurred_at: '2026-10-25T12:00:00Z',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-web-support' },
+            trace_id: 'csrf-web-support',
+          })
+        }
+        if (path === `/api/v1/visitor-conversations/${conversation.id}/messages`) {
+          return jsonResponse(init?.method === 'POST' ? 201 : 200, {
+            data: init?.method === 'POST'
+              ? {
+                  ...message,
+                  id: '55555555-5555-4555-8555-555555555555',
+                  sender_type: 'member',
+                  sender_id: 'member-1',
+                  seq: 2,
+                  text: '您好，请讲。',
+                }
+              : [message],
+            page: init?.method === 'POST'
+              ? undefined
+              : { limit: 100, next_cursor: null },
+            trace_id: 'web-support-messages',
+          })
+        }
+        if (path.endsWith('/hide-before')) return jsonResponse(204, null)
+        return jsonResponse(200, {
+          data: path === '/api/v1/visitor-conversations'
+            ? [conversation]
+            : { ...conversation, status: 'assigned', version: 2 },
+          page: path === '/api/v1/visitor-conversations'
+            ? { limit: 20, next_cursor: null }
+            : undefined,
+          trace_id: 'web-support',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    await client.listVisitorConversations({ status: 'open', limit: 20 })
+    await client.getVisitorConversation(conversation.id)
+    await client.claimVisitorConversation(conversation.id, 1)
+    await client.listVisitorMessages(conversation.id, { limit: 100 })
+    await client.sendVisitorMessage(
+      conversation.id,
+      {
+        client_message_id: '66666666-6666-4666-8666-666666666666',
+        text: '您好，请讲。',
+      },
+    )
+    await client.markVisitorConversationRead(conversation.id, {
+      message_id: message.id,
+    })
+    await client.hideVisitorMessages(conversation.id, {
+      message_id: message.id,
+    })
+
+    expect(requests[0]?.input).toBe(
+      '/api/v1/visitor-conversations?status=open&limit=20',
+    )
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-web-support',
+      'If-Match': '"1"',
+    })
+    expect(JSON.parse(String(requests[5]?.init?.body))).toMatchObject({
+      text: '您好，请讲。',
+    })
+    expect(requests[6]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-web-support',
+    })
+    expect(requests[7]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-web-support',
+    })
+  })
+
   it('manages F09 keyword rules, hits, baselines and scans', async () => {
     const rule = {
       id: '11111111-1111-4111-8111-111111111111',

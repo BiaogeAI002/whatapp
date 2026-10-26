@@ -46,6 +46,11 @@ export type ProductCatalogItem = components['schemas']['ProductCatalogItem']
 export type QuickReplyView = components['schemas']['QuickReplyView']
 export type CreateQuickReplyRequest = components['schemas']['CreateQuickReplyRequest']
 export type PatchQuickReplyRequest = components['schemas']['PatchQuickReplyRequest']
+export type VisitorConversationView = components['schemas']['VisitorConversationView']
+export type VisitorMessageView = components['schemas']['VisitorMessageView']
+export type TransferConversationRequest = components['schemas']['TransferConversationRequest']
+export type CreateMemberMessageRequest = components['schemas']['CreateMemberMessageRequest']
+export type MessageCursorRequest = components['schemas']['MessageCursorRequest']
 export type KeywordRuleView = components['schemas']['KeywordRuleView']
 export type CreateKeywordRuleRequest = components['schemas']['CreateKeywordRuleRequest']
 export type PatchKeywordRuleRequest = components['schemas']['PatchKeywordRuleRequest']
@@ -107,6 +112,8 @@ export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_Co
 export type ApiKeyListEnvelope = components['schemas']['ListEnvelope_ApiKeyView_']
 export type ApiRequestListEnvelope = components['schemas']['ListEnvelope_ApiRequestView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
+export type VisitorConversationListEnvelope = components['schemas']['ListEnvelope_VisitorConversationView_']
+export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_VisitorMessageView_']
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
 export type KeywordHitListEnvelope = components['schemas']['ListEnvelope_KeywordHitView_']
 
@@ -404,6 +411,137 @@ export class ApiClient {
       `/api/v1/quick-replies/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listVisitorConversations(input: {
+    status?: 'open' | 'assigned' | 'waiting' | 'resolved' | 'closed'
+    assignee_id?: string
+    limit?: number
+    cursor?: string
+  } = {}): Promise<VisitorConversationListEnvelope> {
+    return this.request<VisitorConversationListEnvelope>(
+      `/api/v1/visitor-conversations${observationQueryString(input)}`,
+    )
+  }
+
+  getVisitorConversation(id: string): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}`,
+    )
+  }
+
+  claimVisitorConversation(
+    id: string,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/claim`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  transferVisitorConversation(
+    id: string,
+    body: TransferConversationRequest,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/transfer`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  waitVisitorConversation(
+    id: string,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/wait`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  resolveVisitorConversation(
+    id: string,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/resolve`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  closeVisitorConversation(
+    id: string,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/close`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listVisitorMessages(
+    id: string,
+    input: { after_seq?: number; limit?: number } = {},
+  ): Promise<VisitorMessageListEnvelope> {
+    return this.request<VisitorMessageListEnvelope>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/messages${observationQueryString(input)}`,
+    )
+  }
+
+  sendVisitorMessage(
+    id: string,
+    body: CreateMemberMessageRequest,
+  ): Promise<Envelope<VisitorMessageView>> {
+    return this.request<Envelope<VisitorMessageView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/messages`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  markVisitorConversationRead(
+    id: string,
+    body: MessageCursorRequest,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/read`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  hideVisitorMessages(
+    id: string,
+    body: MessageCursorRequest,
+  ): Promise<void> {
+    return this.request<void>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/hide-before`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
     )
   }
 
