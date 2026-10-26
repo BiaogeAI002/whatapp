@@ -12,8 +12,8 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `main` |
-| 当前审核输入 | REV-001–REV-015 收口提交；当前基线 `58ae02d` |
-| `main` / `origin/main` | `58ae02d290b1a4a9fd173911a5e9ecaee31e8080` |
+| 当前审核输入 | REV-001–REV-015 收口及 REV-005 容量审核；当前基线 `f16947f` |
+| `main` / `origin/main` | `f16947f2cb4f73601c455ccf6cd7ab045e35b286` |
 | 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03 |
 | 整体状态 | T03 done；T04/T05/T06 in progress；T07+ planned |
 | `main` 合并 | 用户已授权；`feat/t06-a2f-keywords` 于 2026-10-25 fast-forward 合入并推送，双方 `0 ahead / 0 behind` |
@@ -23,7 +23,7 @@
 | ID | 触发事件 | GPT/技术复查 | 用户/产品批准 | 外部证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- |
 | REV-001 | 当前功能分支合入 `main` 前 | 已复审原 `main..feat/t06-a2f-keywords` 的代码、迁移、权限、测试、契约和验收；修复 K/P/S 身份混用、连接重试退避、终态 webhook、迁移孤立授权和验收脚本假阳性 | 用户已批准并执行合并 | 合并后真实 MySQL 678 passed、line 94.56% / branch 83.01%，迁移/OpenAPI/前端门禁通过 | **passed and merged 2026-10-25** |
-| REV-002 | API 调用观测进入生产前 | 租户过滤、最小字段、usage-only 权限分层、UUID/trace 与尽力观测口径已复查；90 天有界清理已实现 | 用户批准租户内明细可见、身份维度双权限和 DEC05 | 真实容量/慢查询仍归 REV-005 | **passed 2026-10-25** |
+| REV-002 | API 调用观测进入生产前 | 租户过滤、最小字段、usage-only 权限分层、UUID/trace 与尽力观测口径已复查；90 天有界清理已实现 | 用户批准租户内明细可见、身份维度双权限和 DEC05 | [REV-005 本地代表性容量审核](REV005-API-REQUEST-CAPACITY-REVIEW.md) passed；生产机器与慢查询监控归 OPS-001 | **passed 2026-10-25** |
 | REV-003 | 每次运行时 OpenAPI 变化 | 核对 Markdown 手写契约、`OPENAPI-31.json`、`openapi.lock.json` 与生成 TypeScript 类型一致 | 契约范围变化需批准 | 无 | **required per change** |
 | REV-004 | T05-C K 消息正文开放 | 独立技术复查完成；修复 scope 外 cursor、移除原始 JID 与供应商/媒体内部字段、澄清未来候选契约，补轮换保持 scope 回归 | 用户已批准消息正文只读与最小字段范围 | 定向 MySQL 与 OpenAPI/生成类型门禁 | **passed 2026-10-25**；不包含 main 合并 |
 | REV-005 | `api_requests` 生产容量与清理前 | 百万行代表性数据完成查询计划、延迟、有界清理、中断续跑和并发影响复核 | DEC05 已批准 | [本地容量审核](REV005-API-REQUEST-CAPACITY-REVIEW.md)；生产机器与慢查询监控仍归 OPS-001 | **passed 2026-10-25** |
