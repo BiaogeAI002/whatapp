@@ -14,6 +14,7 @@ from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
     _actor,
+    _if_match_version,
     _require_idempotency_key,
     _require_permission,
     _tenant_id,
@@ -129,3 +130,35 @@ def list_contact_import_rows(
         page=PageMeta(limit=limit, next_cursor=next_cursor),
         trace_id=get_request_id(),
     )
+
+
+@router.patch(
+    "/contact-imports/{id}/row-resolutions",
+    status_code=202,
+    response_model=SingleEnvelope[JobView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            }
+        ]
+    },
+)
+def resolve_contact_import(
+    id: UUID,
+    body: sch.ResolveContactImportRequest,
+    request: Request,
+):
+    tenant_id, _ = _guard(request, mutation=True)
+    data = service.resolve_import(
+        tenant_id,
+        str(id),
+        expected_version=_if_match_version(request),
+        body=body,
+    )
+    return SingleEnvelope(data=data, trace_id=get_request_id())

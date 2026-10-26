@@ -79,6 +79,7 @@ class ContactImportView(BaseModel):
 class ContactImportRowView(BaseModel):
     id: UUID
     row_number: int = Field(ge=1)
+    normalized_contact_ref: str | None
     phone: str | None
     phone_masked: str | None
     display_name: str | None
@@ -87,3 +88,16 @@ class ContactImportRowView(BaseModel):
     selected: bool
     error_codes: list[str]
     contact_id: UUID | None
+
+
+class RowResolutionChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    normalized_contact_ref: str = Field(pattern=r"^[0-9a-f]{64}$")
+    row_id: UUID
+
+
+class ResolveContactImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    choices: list[RowResolutionChoice] = Field(min_length=1, max_length=1000)

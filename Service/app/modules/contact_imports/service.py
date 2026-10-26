@@ -5,10 +5,10 @@ import binascii
 import hashlib
 import json
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -28,7 +28,8 @@ from app.modules.contact_imports.secrets import (
 )
 from app.modules.contacts.service import normalize_phone
 from app.modules.developer.models import IdempotencyRecord
-from app.modules.identity.models import JobRun
+from app.modules.identity.models import JobRun, Membership
+from app.modules.identity.repository import permissions
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services.common import ServiceError, iso, now
 
@@ -403,6 +404,7 @@ def _row_view(
     return {
         "id": row.id,
         "row_number": row.row_number,
+        "normalized_contact_ref": row.normalized_contact_ref,
         "phone": phone if full_phone else _mask(phone),
         "phone_masked": _mask(phone),
         "display_name": row.display_name,
@@ -486,3 +488,348 @@ def list_import_rows(
             _row_view(item, full_phone=full_phone, settings=resolved_settings)
             for item in page
         ], next_cursor
+
+
+def _claim_next_validation_job() -> tuple[str, str, str, int] | None:
+    current = now()
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(
+                JobRun.kind == "contact_import_validate",
+                or_(
+                    JobRun.status == "pending",
+                    and_(
+                        JobRun.status == "retrying",
+                        or_(
+                            JobRun.next_retry_at.is_(None),
+                            JobRun.next_retry_at <= current,
+                        ),
+                    ),
+                ),
+            )
+            .order_by(JobRun.created_at, JobRun.id)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        ).scalar_one_or_none()
+        if job is None:
+            return None
+        job.status = "running"
+        job.attempt += 1
+        job.lease_generation += 1
+        job.lease_until = current + timedelta(seconds=60)
+        job.updated_at = current
+        job.version += 1
+        session.commit()
+        return (
+            str(job.tenant_id),
+            str(job.resource_id),
+            str(job.id),
+            job.lease_generation,
+        )
+
+
+def _row_fingerprint(row: ContactImportRow) -> str:
+    return json.dumps(
+        {
+            "display_name": row.display_name,
+            "variables": dict(sorted(row.variables.items())),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def _validate_rows(
+    rows: list[ContactImportRow],
+    *,
+    current: datetime,
+) -> dict[str, int]:
+    grouped: dict[str, list[ContactImportRow]] = {}
+    error_count = 0
+    for row in rows:
+        if row.disposition == "error" or row.normalized_contact_ref is None:
+            row.disposition = "error"
+            row.selected = False
+            row.error_codes = row.error_codes or ["PHONE_INVALID"]
+            row.updated_at = current
+            row.version += 1
+            error_count += 1
+            continue
+        grouped.setdefault(row.normalized_contact_ref, []).append(row)
+
+    valid_count = 0
+    duplicate_count = 0
+    conflict_groups = 0
+    for group in grouped.values():
+        ordered = sorted(group, key=lambda item: item.row_number)
+        fingerprints = {_row_fingerprint(item) for item in ordered}
+        if len(ordered) == 1:
+            ordered[0].disposition = "valid"
+            ordered[0].selected = True
+            ordered[0].error_codes = []
+            ordered[0].updated_at = current
+            ordered[0].version += 1
+            valid_count += 1
+            continue
+        if len(fingerprints) == 1:
+            ordered[0].disposition = "valid"
+            ordered[0].selected = True
+            ordered[0].error_codes = []
+            ordered[0].updated_at = current
+            ordered[0].version += 1
+            valid_count += 1
+            for duplicate in ordered[1:]:
+                duplicate.disposition = "duplicate"
+                duplicate.selected = False
+                duplicate.error_codes = ["DUPLICATE_ROW"]
+                duplicate.updated_at = current
+                duplicate.version += 1
+                duplicate_count += 1
+            continue
+
+        selected = [item for item in ordered if item.selected]
+        resolved = len(selected) == 1
+        for item in ordered:
+            item.disposition = "conflict"
+            item.error_codes = ["VARIABLE_CONFLICT"]
+            item.selected = resolved and item.id == selected[0].id
+            item.updated_at = current
+            item.version += 1
+        if resolved:
+            valid_count += 1
+        else:
+            conflict_groups += 1
+
+    return {
+        "total": len(rows),
+        "valid": valid_count,
+        "error": error_count,
+        "duplicate": duplicate_count,
+        "conflict": conflict_groups,
+    }
+
+
+def process_validation_job(
+    tenant_id: str,
+    import_id: str,
+    job_id: str,
+    generation: int,
+) -> bool:
+    current = now()
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        row = session.execute(
+            select(ContactImport)
+            .where(
+                ContactImport.tenant_id == tenant_id,
+                ContactImport.id == import_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if (
+            job is None
+            or row is None
+            or job.status != "running"
+            or job.lease_generation != generation
+            or job.lease_until is None
+            or job.lease_until <= current
+        ):
+            return False
+
+        member = session.execute(
+            select(Membership).where(
+                Membership.tenant_id == tenant_id,
+                Membership.id == row.initiator_member_id,
+            )
+        ).scalar_one_or_none()
+        current_permissions = permissions(session, tenant_id, row.initiator_member_id)
+        if (
+            member is None
+            or member.status != "active"
+            or "contacts.import" not in current_permissions
+        ):
+            row.status = "failed"
+            row.version += 1
+            row.updated_at = current
+            job.status = "failed"
+            job.error_code = "IMPORT_PERMISSION_REVOKED"
+            job.updated_at = current
+            job.version += 1
+            session.commit()
+            return True
+
+        rows = list(
+            session.execute(
+                select(ContactImportRow)
+                .where(
+                    ContactImportRow.tenant_id == tenant_id,
+                    ContactImportRow.import_id == import_id,
+                )
+                .order_by(ContactImportRow.row_number)
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
+        counts = _validate_rows(rows, current=current)
+        selected_ids = [item.id for item in rows if item.selected]
+        row.counts = counts
+        row.config_hash = _config_hash(
+            default_region=row.default_region,
+            selected_row_ids=selected_ids,
+        )
+        row.status = "ready"
+        row.version += 1
+        row.updated_at = current
+        job.status = "succeeded"
+        job.processed = len(rows)
+        job.succeeded = len(rows)
+        job.failed = 0
+        job.result_resource_type = "contact_import"
+        job.result_resource_id = import_id
+        job.lease_until = None
+        job.updated_at = current
+        job.version += 1
+        session.commit()
+        return True
+
+
+def resolve_import(
+    tenant_id: str,
+    import_id: str,
+    *,
+    expected_version: int,
+    body: sch.ResolveContactImportRequest,
+) -> dict[str, Any]:
+    current = now()
+    with db.session() as session:
+        row = session.execute(
+            select(ContactImport)
+            .where(
+                ContactImport.tenant_id == tenant_id,
+                ContactImport.id == import_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        if row.version != expected_version:
+            raise ServiceError("VERSION_CONFLICT", "版本冲突", status_code=409)
+        if row.status != "ready":
+            raise ServiceError("STATE_CONFLICT", "导入尚未完成校验", status_code=409)
+
+        seen_groups: set[str] = set()
+        for choice in body.choices:
+            if choice.normalized_contact_ref in seen_groups:
+                raise ServiceError(INVALID_REQUEST, "同一冲突组只能选择一个行", status_code=400)
+            seen_groups.add(choice.normalized_contact_ref)
+            group_rows = list(
+                session.execute(
+                    select(ContactImportRow)
+                    .where(
+                        ContactImportRow.tenant_id == tenant_id,
+                        ContactImportRow.import_id == import_id,
+                        ContactImportRow.normalized_contact_ref
+                        == choice.normalized_contact_ref,
+                        ContactImportRow.disposition == "conflict",
+                    )
+                    .order_by(ContactImportRow.row_number)
+                    .with_for_update()
+                )
+                .scalars()
+                .all()
+            )
+            chosen = next(
+                (
+                    item
+                    for item in group_rows
+                    if item.id == str(choice.row_id)
+                ),
+                None,
+            )
+            if chosen is None:
+                raise ServiceError(INVALID_REQUEST, "冲突行不属于当前导入组", status_code=400)
+            for item in group_rows:
+                item.selected = item.id == chosen.id
+                item.updated_at = current
+                item.version += 1
+
+        session.flush()
+        all_conflicts = list(
+            session.execute(
+                select(ContactImportRow)
+                .where(
+                    ContactImportRow.tenant_id == tenant_id,
+                    ContactImportRow.import_id == import_id,
+                    ContactImportRow.disposition == "conflict",
+                )
+                .order_by(ContactImportRow.row_number)
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
+        conflict_groups: dict[str, list[ContactImportRow]] = {}
+        selected_ids: list[str] = []
+        for item in all_conflicts:
+            if item.normalized_contact_ref:
+                conflict_groups.setdefault(
+                    item.normalized_contact_ref,
+                    [],
+                ).append(item)
+            if item.selected:
+                selected_ids.append(item.id)
+        unresolved = {
+            group
+            for group, items in conflict_groups.items()
+            if not any(item.selected for item in items)
+        }
+        for item in session.execute(
+            select(ContactImportRow).where(
+                ContactImportRow.tenant_id == tenant_id,
+                ContactImportRow.import_id == import_id,
+                ContactImportRow.selected.is_(True),
+                ContactImportRow.disposition != "conflict",
+            )
+        ).scalars():
+            selected_ids.append(item.id)
+
+        row.counts = {
+            **row.counts,
+            "conflict": len(unresolved),
+        }
+        row.config_hash = _config_hash(
+            default_region=row.default_region,
+            selected_row_ids=selected_ids,
+        )
+        row.status = "validating"
+        row.version += 1
+        row.updated_at = current
+
+        job = JobRun(
+            tenant_id=tenant_id,
+            kind="contact_import_validate",
+            resource_type="contact_import",
+            resource_id=import_id,
+            initiator_type="member",
+            initiator_id=row.initiator_member_id,
+            expected_resource_version=row.version,
+            status="pending",
+            processed=0,
+            succeeded=0,
+            failed=0,
+            attempt=0,
+            created_at=current,
+            updated_at=current,
+            version=1,
+        )
+        session.add(job)
+        session.flush()
+        row.validation_job_id = job.id
+        session.commit()
+        return job_svc.get_job(tenant_id, job.id)
