@@ -671,4 +671,4 @@
 - `/customer-service` 从演示页替换为真实管理页；F07.01-A 注册表转 connected，F07.01-B/T09 继续 planned。
 - 浏览器验收使用两名合成客服和内部创建的两条会话。A claim 不代标已读，明确 read/hide 后仅影响 A；A 转交 B 后，B 仍看到原始未读 1。B 随后完成 waiting→resolved→closed。
 - 浏览器发现动作表提取 API 方法后丢失 `this`，修复为客户端实例显式调用并补组件回归。另将 Vite API proxy 改为可由 `VITE_API_PROXY_TARGET` 配置，默认仍为 8100。
-- 验证：rev18 isolated migration + downgrade/upgrade/check 通过；web-support+contract tests 9 passed；API Client 34 passed；Admin 195 passed、typecheck/lint/build 通过；OpenAPI lock 双跑 SHA-256 `4c3a6b77f46f96b5843e6a6cc2e8483559fbc029f4c04d9606571f87818164cd`；真实 Chrome 证据见 `docs/delivery/API07-F0701A-LOCAL-MANUAL-TEST.md`。
+- 验证：rev18 isolated migration + downgrade/upgrade/check 通过；Service 全量 698 passed，line 94.52% / branch 82.51%；web-support+contract tests 9 passed；API Client 34 passed；Admin 195 passed、typecheck/lint/build 通过；Ruff、103 文件 mypy、Alembic check 通过；OpenAPI lock 双跑 SHA-256 `4c3a6b77f46f96b5843e6a6cc2e8483559fbc029f4c04d9606571f87818164cd`；真实 Chrome 证据见 `docs/delivery/API07-F0701A-LOCAL-MANUAL-TEST.md`。

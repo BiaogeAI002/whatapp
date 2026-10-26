@@ -29,11 +29,11 @@
 - Create: `Service/app/modules/web_support/models.py`
 - Create: `Service/tests/integration/web_support/test_rev18_migration.py`
 
-- [ ] Write the isolated migration test for three tables, composite tenant FKs, unique keys, indexes, permissions and menu.
-- [ ] Verify RED.
-- [ ] Implement the migration and ORM models.
-- [ ] Verify GREEN with downgrade→upgrade→`alembic check`.
-- [ ] Commit.
+- [x] Write the isolated migration test for three tables, composite tenant FKs, unique keys, indexes, permissions and menu.
+- [x] Verify RED.
+- [x] Implement the migration and ORM models.
+- [x] Verify GREEN with downgrade→upgrade→`alembic check`.
+- [x] Commit.
 
 ### Task 2: schemas, listing and detail
 
@@ -44,11 +44,11 @@
 - Modify: `Service/app/main.py`
 - Create: `Service/tests/integration/web_support/test_web_support_api.py`
 
-- [ ] Add failing tests for auth, read permission, cross-tenant 404, status/assignee filters and cursor.
-- [ ] Verify RED.
-- [ ] Implement list/detail DTOs and routes.
-- [ ] Verify GREEN.
-- [ ] Commit.
+- [x] Add failing tests for auth, read permission, cross-tenant 404, status/assignee filters and cursor.
+- [x] Verify RED.
+- [x] Implement list/detail DTOs and routes.
+- [x] Verify GREEN.
+- [x] Commit.
 
 ### Task 3: claim, transfer and lifecycle transitions
 
@@ -58,11 +58,11 @@
 - Modify: `Service/app/modules/web_support/service.py`
 - Modify: `Service/tests/integration/web_support/test_web_support_api.py`
 
-- [ ] Add failing tests for two-member claim CAS, If-Match, transfer target validation, wait/resolve/close and terminal rejection.
-- [ ] Verify RED.
-- [ ] Implement row-locked CAS transitions.
-- [ ] Verify GREEN.
-- [ ] Commit.
+- [x] Add failing tests for two-member claim CAS, If-Match, transfer target validation, wait/resolve/close and terminal rejection.
+- [x] Verify RED.
+- [x] Implement row-locked CAS transitions.
+- [x] Verify GREEN.
+- [x] Commit.
 
 ### Task 4: idempotent messages and per-member read/hide
 
@@ -70,11 +70,11 @@
 - Modify all web-support backend files.
 - Add integration test file: `Service/tests/integration/web_support/test_web_support_messages.py`
 
-- [ ] Add failing tests for message replay/conflict, sequence increment, independent member unread, read monotonicity, hide-only behavior and closed rejection.
-- [ ] Verify RED.
-- [ ] Implement message and view transactions.
-- [ ] Verify GREEN.
-- [ ] Commit.
+- [x] Add failing tests for message replay/conflict, sequence increment, independent member unread, read monotonicity, hide-only behavior and closed rejection.
+- [x] Verify RED.
+- [x] Implement message and view transactions.
+- [x] Verify GREEN.
+- [x] Commit.
 
 ### Task 5: API Client and Admin page
 
@@ -87,12 +87,12 @@
 - Modify/add tests under `vue/admin/tests`.
 - Export runtime OpenAPI, update `docs/api/OPENAPI-31.json`, lock and generated types.
 
-- [ ] Write failing API Client/Admin tests.
-- [ ] Verify RED.
-- [ ] Implement methods and real page.
-- [ ] Regenerate OpenAPI/types twice and verify hash.
-- [ ] Verify GREEN.
-- [ ] Commit.
+- [x] Write failing API Client/Admin tests.
+- [x] Verify RED.
+- [x] Implement methods and real page.
+- [x] Regenerate OpenAPI/types twice and verify hash.
+- [x] Verify GREEN.
+- [x] Commit.
 
 ### Task 6: real MySQL/browser acceptance and documentation
 
@@ -100,16 +100,16 @@
 - Create: `docs/delivery/API07-F0701A-LOCAL-MANUAL-TEST.md`
 - Modify: API contract, data model, states, acceptance, walkthrough, task, impact, decisions/review, work log, traceability.
 
-- [ ] Seed two internal visitor conversations and two members.
-- [ ] Verify claim CAS, independent read, hide, transfer, wait/resolve/close and message idempotency through real browser.
-- [ ] Record exact traces, screenshots and cleanup.
-- [ ] Update F07 split status: F07.01-A connected; F07.01-B/T09 still planned.
-- [ ] Commit.
+- [x] Seed two internal visitor conversations and two members.
+- [x] Verify claim CAS, independent read, hide, transfer, wait/resolve/close and message idempotency through real browser.
+- [x] Record exact traces, screenshots and cleanup.
+- [x] Update F07 split status: F07.01-A connected; F07.01-B/T09 still planned.
+- [x] Commit.
 
 ### Task 7: full gate and review
 
-- [ ] Run full backend with real MySQL and separate line/branch coverage gates.
-- [ ] Run API Client/Admin test/typecheck/lint/build.
-- [ ] Run Alembic roundtrip/check, Ruff and mypy.
-- [ ] Run final code review.
-- [ ] Finish branch with `superpowers:finishing-a-development-branch`.
+- [x] Run full backend with real MySQL and separate line/branch coverage gates.
+- [x] Run API Client/Admin test/typecheck/lint/build.
+- [x] Run Alembic roundtrip/check, Ruff and mypy.
+- [x] Run final code review.
+- [x] Finish branch with `superpowers:finishing-a-development-branch`.

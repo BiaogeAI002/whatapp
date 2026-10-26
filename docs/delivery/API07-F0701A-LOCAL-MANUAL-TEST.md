@@ -57,6 +57,7 @@
 
 - rev18 isolated migration + downgrade/upgrade/check：通过。
 - Web-support backend/contract tests：9 passed。
+- Service 全量：698 passed，line 94.52% / branch 82.51%。
 - Admin：195 passed；typecheck、lint、build 通过。
 - API Client：34 passed；typecheck、lint 通过。
 - 运行时 OpenAPI 双跑 SHA-256：`4c3a6b77f46f96b5843e6a6cc2e8483559fbc029f4c04d9606571f87818164cd`。

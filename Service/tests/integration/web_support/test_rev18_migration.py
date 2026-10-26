@@ -54,7 +54,7 @@ def test_rev18_web_support_schema_and_seed(isolated_rev18_engine):
     } <= set(inspector.get_table_names())
 
     conversation_columns = {
-        row["name"] for row in inspector.get_columns("visitor_conversations")
+        row["name"]: row for row in inspector.get_columns("visitor_conversations")
     }
     assert {
         "visitor_session_id",
@@ -64,7 +64,8 @@ def test_rev18_web_support_schema_and_seed(isolated_rev18_engine):
         "status",
         "last_message_seq",
         "last_message_at",
-    } <= conversation_columns
+    } <= set(conversation_columns)
+    assert conversation_columns["version"]["type"].unsigned is True
 
     conversation_indexes = {
         row["name"]: row["column_names"]
@@ -98,6 +99,10 @@ def test_rev18_web_support_schema_and_seed(isolated_rev18_engine):
         "conversation_id",
         "seq",
     ]
+    assert next(
+        row for row in inspector.get_columns("visitor_messages")
+        if row["name"] == "version"
+    )["type"].unsigned is True
 
     view_uniques = {
         row["name"]: row["column_names"]
@@ -108,6 +113,10 @@ def test_rev18_web_support_schema_and_seed(isolated_rev18_engine):
         "membership_id",
         "conversation_id",
     ]
+    assert next(
+        row for row in inspector.get_columns("visitor_conversation_views")
+        if row["name"] == "version"
+    )["type"].unsigned is True
 
     with engine.connect() as connection:
         permission_codes = {

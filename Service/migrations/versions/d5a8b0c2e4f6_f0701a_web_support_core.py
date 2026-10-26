@@ -10,6 +10,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.mysql import DATETIME as MySQLDateTime
+from sqlalchemy.dialects.mysql import INTEGER as MySQLInteger
 
 revision: str = "d5a8b0c2e4f6"
 down_revision: str | None = "c4f7a9b1d2e3"
@@ -31,7 +32,7 @@ def upgrade() -> None:
         sa.Column("id", sa.BINARY(length=16), nullable=False),
         sa.Column("created_at", MySQLDateTime(fsp=6), nullable=False),
         sa.Column("updated_at", MySQLDateTime(fsp=6), nullable=False),
-        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("version", MySQLInteger(unsigned=True), nullable=False),
         sa.CheckConstraint(
             "status in ('open','assigned','waiting','resolved','closed')",
             name="chk_visitor_conversations_status",
@@ -86,7 +87,7 @@ def upgrade() -> None:
         sa.Column("id", sa.BINARY(length=16), nullable=False),
         sa.Column("created_at", MySQLDateTime(fsp=6), nullable=False),
         sa.Column("updated_at", MySQLDateTime(fsp=6), nullable=False),
-        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("version", MySQLInteger(unsigned=True), nullable=False),
         sa.CheckConstraint(
             "sender_type in ('visitor','member')",
             name="chk_visitor_messages_sender_type",
@@ -134,7 +135,7 @@ def upgrade() -> None:
         sa.Column("id", sa.BINARY(length=16), nullable=False),
         sa.Column("created_at", MySQLDateTime(fsp=6), nullable=False),
         sa.Column("updated_at", MySQLDateTime(fsp=6), nullable=False),
-        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("version", MySQLInteger(unsigned=True), nullable=False),
         sa.CheckConstraint("read_seq >= 0", name="chk_visitor_views_read_seq"),
         sa.CheckConstraint(
             "hidden_before_seq >= 0",
