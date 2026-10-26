@@ -24,6 +24,7 @@ from app.modules.identity.support_api import router as support_router
 from app.modules.keywords.api import router as keywords_router
 from app.modules.quick_replies.api import router as quick_replies_router
 from app.modules.workspace.api import router as workspace_router
+from app.modules.web_support.api import router as web_support_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -68,5 +69,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(conversations_router, prefix="/api/v1")
     app.include_router(keywords_router, prefix="/api/v1")
     app.include_router(quick_replies_router, prefix="/api/v1")
+    app.include_router(web_support_router, prefix="/api/v1")
     app.include_router(developer_router, prefix="/api/v1")
     return app
