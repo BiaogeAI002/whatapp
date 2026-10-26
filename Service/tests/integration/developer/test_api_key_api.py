@@ -277,6 +277,13 @@ def test_rotate_requires_cas_and_revoke_is_terminal(
     assert rotated_data["key"]["id"] == key_id
     assert rotated_data["key"]["version"] == 2
     assert rotated_data["key"]["prefix"] != old_prefix
+    assert rotated_data["key"]["scopes"] == issued["key"]["scopes"]
+    with Session(db_engine) as session:
+        rotated_row = session.get(ApiKey, (key_setup["tenant"]["id"], key_id))
+        assert rotated_row is not None
+        assert rotated_row.resource_scope == {
+            "connection_ids": [key_setup["connections"][0]["id"]]
+        }
     assert rotated_data["secret_available"] is True
 
     replay = client.post(

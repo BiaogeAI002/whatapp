@@ -25,14 +25,15 @@ def created_at_cursor_page(
     limit: int,
     cursor: str | None,
     extra_conditions: Sequence[ColumnElement[bool]] = (),
+    cursor_conditions: Sequence[ColumnElement[bool]] = (),
 ) -> tuple[list[Any], str | None]:
     """按 created_at,id 稳定排序的租户内游标分页（API-CONTRACT §1）。
 
     组织与成员列表共用同一口径：游标是锚点行 id，解析时必须仍属本租户，
     他租户/已删除锚点与格式非法统一 400，等价于绑定租户拒绝；多取一行判定是否还有下一页。
-    extra_conditions：调用方的行级过滤（S 支持面按 grant.resource_scope 圈定），
-    与租户条件 AND 进同一查询——过滤发生在取数之前，跨页游标不漏行；锚点仍只验
-    租户归属，范围收窄不会把旧锚点当失效游标拒掉。
+    extra_conditions 与租户条件 AND 进取数查询；cursor_conditions 只承载必须随游标
+    重新验证的授权范围。普通筛选变化可以继续沿用旧锚点，资源授权范围外的锚点则
+    统一拒绝，避免游标成为资源存在性或排序位置探针。
     """
     stmt = select(model).where(model.tenant_id == tenant_id, *extra_conditions)
     if cursor is not None:
@@ -42,7 +43,9 @@ def created_at_cursor_page(
             raise ServiceError(INVALID_REQUEST, _BAD_CURSOR_MSG, status_code=400) from exc
         anchor = session.execute(
             select(model.created_at).where(
-                model.tenant_id == tenant_id, model.id == anchor_id
+                model.tenant_id == tenant_id,
+                model.id == anchor_id,
+                *cursor_conditions,
             )
         ).scalar_one_or_none()
         if anchor is None:

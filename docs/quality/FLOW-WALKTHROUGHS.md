@@ -61,16 +61,16 @@ S 页后续回归：直接打开/刷新必须先 GET support-auth/csrf 重验 S/
 | F05.01 | M provider-configs -> connections -> onboarding -> provider 内核事件 -> GET connection -> revoke | 每个 connection 唯一 intent；返回短时 `qr_code`；SM03 pending_authorization -> verifying -> active，撤销先 disabled 后 revoked | 二维码过期可刷新但不新建意图；重复/乱序/错误实例事件拒绝；未完成撤销保持本地 disabled；面向他人账号的配对/恢复接口不存在 | AC05.01；内部闭合，DEC04 已批内核首发（Evolution 首发、WAHA 备选） |
 | F05.02 | M/K GET connections 过滤 -> M 分配/修改 note/归档 | connection_assignments 不改变企业所有权；归档保留消息/费用引用 | 越租户 ID 拒绝；有未终任务不归档；重分配后原成员新读写失权，非删除数据 | AC05.02；闭合 |
 | F05.03 | M POST check -> GET Job -> capability/events | SM03 active -> degraded -> active；Job.result 指向连接，错误码脱敏 | 接口暂不可用不当 revoked；返回 unverified 不当 supported；未经 provider 实测能力不编造 | AC05.03；内部闭合，能力 DEC04/12 |
-| F06.01 | M 建会话/本人 read；T05-C K 按 messages.read 读取授权连接内会话与消息 | tenant+connection+contact 唯一，201/200；K 视图无成员未读/负责人，连接范围 SQL 过滤 | 两个并发 M 请求只一线程；K 范围外404、未读筛选403、写/reply-bases401；K的`q`仅匹配显示名，手机号/外部JID不能枚举 | AC06.01、AC08.01K；M+K只读通过 |
+| F06.01 | M 建会话/本人 read；T05-C K 按 messages.read 读取授权连接内会话与消息 | tenant+connection+contact 唯一，201/200；K 视图无成员未读/负责人/原始 JID，消息无供应商 ID/媒体内部引用，连接范围和 cursor 锚点均按 SQL 授权过滤 | 两个并发 M 请求只一线程；K 范围外404、未读筛选403、写/reply-bases401；K的`q`仅匹配显示名，手机号/外部JID不能枚举 | AC06.01、AC08.01K；M+K只读通过 |
 | F06.02 | GET reply-bases -> POST messages -> worker -> 回执 -> GET message | messages 保存 SendIntent；policy_checks 重验；queued -> submitting -> accepted/delivered/read | 重启仍按原 purpose+新资格检查；无依据 service 拒绝；限流 retry_wait；早到回执待匹配或推进；迟到 timeout 不回退；unknown 不自动重发 | AC06.02；闭合，外部匹配能力 DEC04 |
 | F06.03 | 用户尝试群组/历史全量/联系人外部资料 | 读取 capabilities 和对应受限实现；不将 null/空列表当已支持 | 内部私聊模型不偷偷承担群组；未核实功能返回理由并阻止执行，等待独立协议/模型 | AC06.03；条件 DEC12 |
 
 F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本人已读、同租户双成员独立游标、跨租户 404 和 webhook 重放去重，状态转 `connected`。实时验收消息为 MSISDN 发件人回复“收到消息”，webhook trace `e82c25fa…`；另有真实 LID 入库与重放覆盖。证据见 `docs/delivery/API06-LOCAL-MANUAL-TEST.md`。
 | F07.01 | V inquiries -> M list/detail -> claim -> reply -> transfer/resolve/close | visitor_conversations/messages，claim CAS；SM07 open -> assigned -> resolved/closed | 两人 claim 只一成功；V2 猜 V1 拒绝；closed 新消息建新对话关联旧记录，不复活；来自网站的回复不走 WhatsApp | AC07.01；闭合 |
-| F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | organization_id 空为租户公共、非空仅同组织可见；话术只用于草稿，发送由正常消息服务处理 | 停用/越租户/越组织读取拒绝；插入不形成外发副作用；替换已有草稿需确认，不自动发送 | AC07.02；T06-A1 已通过 |
+| F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | organization_id 空为租户公共、非空仅同组织可见；话术只用于草稿，发送由正常消息服务处理 | 停用/越租户/越组织读取拒绝；插入不形成外发副作用；替换已有草稿需确认，不自动发送；新增权限首次授权路径仍待权限模型决定 | AC07.02；实现已验收，REV-014 发布阻断未关闭 |
 | F07.03 | M translations {source_channel,message_id,target_locale} -> Job -> 结果 -> 人工确认 | translation_jobs 保存译文，原文不覆盖；用户发送时走正常接口 | 超时 failed 原文可用；翻译无权限消息拒绝；未配置正规供应商不启用，生成式自动客服不在范围 | AC07.03；内部闭合，供应商 DEC07 |
 | F08.01 | M create key -> 列表 -> rotate -> revoke | api_keys 只存 hash/prefix，secret 首次返回；key.active -> revoked/expired | 丢首次 secret 不能 GET 找回，幂等重放仅元数据；旧 key 按明示撤销时间失效；scope 越权拒绝 | AC08.01；闭合 |
-| F08.02 | K 业务请求/重放后 M GET api-requests/api-usage | 请求日志、计费和幂等分开；观测统计真实 HTTP 记录，不带费用语义 | 真实请求次数按持久化 K 记录统计，探针排除，失败分类明示，日志不含 secret；F08.02A 已验收，计费型 F08.02B 等待 DEC09 | AC08.02A；已通过。AC08.02 费用/额度后续 |
+| F08.02 | 有效 K 业务请求后 M GET api-requests/api-usage | 运行观测、完整安全审计、计费和幂等分开；只统计建立可信 K 身份后的尽力写入记录 | 未知/撤销/过期/缺 scope/混用/禁止路由不入表，写失败不影响响应；trace 可由调用方指定；全租户 UUID 可见范围与保留期等待 REV-002/DEC05 | AC08.02A 实现已验收；生产发布仍被 REV-002 阻断 |
 | F08.03 | M 查询契约/Demo -> api-tests 指定 scenario -> Job | 受控连接/场景/服务端白名单，仅在沙箱上下文运行 | arbitrary URL/recipient 拒绝；无真实环境不声称官方成功；SDK 生成等 DOC04 完成 | AC08.03；条件 DOC04、DEC04 |
 | F09.01 | M 新增 phrase/mode -> PATCH If-Match -> disable | keyword_rules 递增 rule_version，active 规则供事件消费者查询 | 词过长/未知模式拒绝；停用后不再新命中；删除是停用/归档，保留旧版本追溯 | AC09.01；闭合 |
 | F09.02 | 消息耐久后匹配 -> GET hits -> 授权读取正文 | rule+version+message 唯一命中；通知只带 ID | 重放 10 次仍一条命中；仅有规则权限不自动有正文权；旧规则词由版本记录追溯 | AC09.02；闭合 |

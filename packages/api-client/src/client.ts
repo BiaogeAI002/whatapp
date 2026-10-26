@@ -73,7 +73,12 @@ export type ConversationListEnvelope = {
   trace_id: string
 }
 export type MessageView = components['schemas']['MessageView']
-export type MessageListEnvelope = components['schemas']['ListEnvelope_MessageView_']
+export type ApiMessageView = components['schemas']['ApiMessageView']
+export type MessageListEnvelope = {
+  data: MessageView[]
+  page: components['schemas']['PageMeta']
+  trace_id: string
+}
 export type PatchConversationRequest = components['schemas']['PatchConversationRequest']
 export type AssignConversationRequest = components['schemas']['AssignConversationRequest']
 export type MarkConversationReadRequest = components['schemas']['MarkConversationReadRequest']

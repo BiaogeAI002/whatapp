@@ -181,7 +181,7 @@ T04-A 机读冻结：GET `/conversations` M（messages.read），query connectio
 
 T04-B F06.02A 冻结子集：本轮只开放 M 身份、纯文本、purpose=`service`、business_basis.type=`inbound_reply` 的外发闭环；K/API key、媒体、模板、营销、群组、历史全量与通用 retry 继续延期。
 
-T05-C K 只读冻结子集：API key 可声明 `messages.read`。K 使用 `X-API-Key` 且无 M Cookie 时，只可 GET `/conversations`、`/conversations/{id}`、`/conversations/{id}/messages`、`/messages/{id}`；所有会话/消息必须属于 `resource_scope.connection_ids`，范围过滤在 SQL 分页前执行。K 会话 DTO 不返回成员专属 `unread_count`、`assigned_membership_id`，只返回模板既有会话元数据、脱敏手机号和消息 DTO；K 的 `q` 仅匹配联系人显示名，不搜索完整或部分手机号、外部 JID。K 请求未读筛选返回 403；reply-bases、mark-read、PATCH、assign、ensure、POST messages、API key/auth 和其他写接口统一 401。M 的原读取行为不变。
+T05-C K 只读冻结子集：API key 可声明 `messages.read`。K 使用 `X-API-Key` 且无 M Cookie 时，只可 GET `/conversations`、`/conversations/{id}`、`/conversations/{id}/messages`、`/messages/{id}`；所有会话/消息必须属于 `resource_scope.connection_ids`，范围过滤在 SQL 分页前执行，cursor 锚点也必须仍在授权连接范围内。K 会话 DTO 不返回成员专属 `unread_count`、`assigned_membership_id` 或原始 `external_chat_id`，只返回联系人展示名、脱敏手机号和必要会话元数据；K 消息 DTO 返回正文、方向、类型、时间、状态和版本，不返回 `caption`、`file_id`、`external_message_id` 等供应商/媒体内部字段。K 的 `q` 仅匹配联系人显示名，不搜索完整或部分手机号、外部 JID。K 请求未读筛选返回 403；reply-bases、mark-read、PATCH、assign、ensure、POST messages、API key/auth 和其他写接口统一 401。M 的原读取行为不变。
 
 GET `/conversations/{id}/reply-bases` M（messages.read），query limit∈[1,50] 默认 20 -> SingleEnvelope<ReplyBasesView>。ReplyBasesView={conversation_id,connection_ready,allowed_purposes:["service"],bases:ReplyBasisView[]}；ReplyBasisView={type:"inbound_reply",id,body_preview≤160,occurred_at}。只返回同 tenant、同 conversation、direction=inbound、kind=text 且存在可信 external_message_id 的消息；按 seq 倒序；不返回凭据或业务证明全文。connection_ready 只表示发送前静态条件（active 连接、非空外部会话、未抑制联系人），不替代发送事务和 worker 的实时复核。
 
@@ -192,6 +192,8 @@ POST `/conversations/{id}/messages` M（messages.send）+CSRF+Idempotency-Key ->
 独立 message worker 每次领取 queued 消息后重新校验 tenant、成员当前 messages.send、连接、联系人、同会话依据和 intent 字段，先写 message_policy_checks allow/deny 与 delivery_attempts（submitting 前 outcome=null），再调用 Evolution `POST /message/sendText/{instance}`。明确接受 -> accepted 并保存 external_message_id/attempt accepted/额度 consumed；明确 4xx 拒绝 -> failed 并释放预留；超时、网络异常、5xx 或成功响应缺 external ID -> unknown、额度 reservation 转 reconciliation_required，不自动重发。请求前权限撤销/依据或连接失效 -> cancelled 并释放尚未使用额度。
 
 SEND_MESSAGE_UPDATE 与 MESSAGES_UPDATE 回执先进入耐久 receipt 记录，只按 tenant+connection+external_message_id 关联消息，不按号码或时间猜。状态映射 PENDING/SERVER_ACK→accepted、DELIVERY_ACK→delivered、READ/PLAYED→read、ERROR/FAILED→failed；accepted<delivered<read 单调合并，late failed 不覆盖已投递事实。早到未匹配回执 message_id=null，发送响应拿到 external ID 后再绑定。没有通用 retry 接口。
+
+以下会话创建、媒体/模板、营销依据和 K 发送段落是远期候选契约，不属于 T04-B/T05-C 已冻结运行时能力；当前 runtime 仍以以上冻结子集和 OpenAPI 为准，K 只读且不能 ensure、reply-bases 或发送。
 
 POST `/conversations` M/K-create {connection_id,contact_id} +幂等 -> 201 Conversation；若同 tenant+connection+contact 已存在则 200 原对话。先校验联系人来源、连接/联系人资源权限，创建仅本地空线程，不打开官方服务窗口、不自动发送。external_chat_id 允许 null，首次可信供应商事件再补齐。营销 worker 调用同一领域 ensure_conversation，不要求收件人先发过消息。
 

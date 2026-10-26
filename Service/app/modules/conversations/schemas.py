@@ -35,7 +35,6 @@ class ApiConversationView(BaseModel):
     contact_id: UUID
     contact_display_name: str | None = Field(default=None, max_length=80)
     phone_masked: str | None = Field(default=None, max_length=32)
-    external_chat_id: str | None = Field(default=None, max_length=255)
     last_message_at: datetime | None
     last_inbound_at: datetime | None
     archived: bool
@@ -77,6 +76,20 @@ class MessageView(BaseModel):
     caption: str | None = Field(default=None, max_length=1024)
     file_id: UUID | None
     external_message_id: str | None = Field(default=None, max_length=255)
+    occurred_at: datetime
+    status: str | None = Field(default=None, max_length=40)
+    version: int = Field(ge=1)
+
+
+class ApiMessageView(BaseModel):
+    """K 只读消息视图：正文可读，不返回供应商标识与媒体内部引用。"""
+
+    id: UUID
+    conversation_id: UUID
+    connection_id: UUID
+    direction: Literal["inbound", "outbound"]
+    kind: Literal["text", "media", "template"]
+    body: str | None = Field(default=None, max_length=4096)
     occurred_at: datetime
     status: str | None = Field(default=None, max_length=40)
     version: int = Field(ge=1)

@@ -75,6 +75,12 @@ function usageQuery(): Parameters<typeof api.getApiUsage>[0] {
 }
 
 async function loadRequests(cursor = '') {
+  if (!canRead.value) {
+    requests.value = []
+    nextCursor.value = null
+    error.value = '缺少 api_requests.read 权限'
+    return
+  }
   loading.value = true
   error.value = ''
   try {
@@ -120,10 +126,6 @@ async function loadKeys() {
 async function refresh() {
   await authStore.initialize()
   if (authStore.status !== 'authenticated') return
-  if (!canRead.value) {
-    error.value = '缺少 api_requests.read 权限'
-    return
-  }
   await Promise.all([loadRequests(), loadUsage(), loadKeys()])
 }
 

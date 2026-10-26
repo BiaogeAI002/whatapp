@@ -78,3 +78,13 @@
 ## 决定
 
 F08.02A 转 `connected`。F08.02 的计费用量、价格和额度口径仍等待 DEC09；F08.03 沙箱、开发者文档、导出、K 会话读取/发送和计费后台不在本批。
+
+## REV-002 复查增补（2026-10-25）
+
+- 修复管理页把 `api_requests.read` 当整页总门禁的问题；仅有 `api_usage.read` 的成员现在可独立查看汇总，明细区域单独显示缺权限。
+- 明确 `api_requests` 是有效 K 身份建立后的尽力运行观测。未知、撤销、过期、缺 scope、资源范围非法、M/K 混用和禁止路由不入表，观测写失败不改变业务响应。
+- `trace_id` 是 correlation metadata；有效 UUID 格式的 `X-Request-ID` 可由调用方指定和复用，不能当唯一安全审计事件 ID。
+- 尚未批准：`api_requests.read` 是否可看同租户全部 key；usage-only 是否可看 actor/key UUID；UUID/trace 是否允许页面和导出；记录保留和清理依 DEC05。
+- 最终回归包含 Service 全量 644 passed、line 94.47% / branch 82.90%、Admin 191/191 和 Alembic 零漂移。
+
+REV-002 已完成技术检查，仍是生产发布阻断项。

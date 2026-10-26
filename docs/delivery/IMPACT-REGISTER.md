@@ -268,3 +268,34 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 - DEC05：hit/scan/版本数据的保留、清理和容量策略尚未批准。
 - REV-001：功能分支禁止合并 `main`，等待整体复查和用户合并决定。
+
+## IMPACT-004：REV-002/004/014 技术复查修正（2026-10-25）
+
+### 直接行为影响
+
+| 范围 | 修正 | 用户可见影响 |
+| --- | --- | --- |
+| K 会话读取 | cursor 锚点重验 connection scope；会话移除原始 JID；消息移除 caption/file/external ID | K 仍可读已批准正文与遮罩号码，不能从 DTO 恢复完整号码或供应商内部引用 |
+| API key 轮换 | 增加 scopes/resource scope 保持回归 | 轮换只替换 secret/prefix，不扩大或丢失授权范围 |
+| 话术创建 | 无锁幂等预检、唯一键竞争后当前读；过期键可复用 | 并发同键收敛；24 小时后可用同 key 发起新意图 |
+| 话术停用/搜索 | 原 If-Match DELETE 重放保持 204；LIKE 元字符转义 | 网络重试不误报 409；`%`、`_` 只匹配字面字符 |
+| API 观测页面 | 明细和 usage 权限分别加载 | usage-only 成员能查看汇总，明细明确显示缺权限 |
+
+### 状态与未关闭影响
+
+- REV-004 技术检查通过；运行时 OpenAPI、手写 OpenAPI 与生成客户端已随 K DTO 变化同步。
+- REV-014 的确定性实现缺陷已修，但新增权限首次授权仍无纯产品 API 路径，生产启用前需批准 bootstrap/系统角色或 owner 例外。
+- REV-002 已明确尽力观测和 excluded failure classes；全租户 UUID 可见范围与记录清理仍需产品决定及 DEC05。
+- 数据表和迁移版本未变化；M 会话完整 DTO、外发 worker、回执、关键词和连接流程不受影响。
+
+### 最终验证证据
+
+| 门禁 | 结果 |
+| --- | --- |
+| Service 全量 | 644 passed |
+| 独立覆盖率门禁 | line 94.47% / branch 82.90%，阈值 80% |
+| 数据库模型 | Alembic `upgrade head`、`alembic check` 通过，无新 upgrade 操作 |
+| Ruff / mypy | 通过；91 个源码文件无 mypy 错误 |
+| API Client | 33/33；typecheck/lint 通过 |
+| Admin | 191/191；typecheck/lint/build 通过 |
+| OpenAPI | runtime lock 双跑 hash `ab37159f…a06727`；手写 OpenAPI JSON/引用解析通过；生成类型已同步 |

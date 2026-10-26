@@ -95,7 +95,7 @@ class KRequestMiddleware(BaseHTTPMiddleware):
                 session.commit()
         except Exception:
             # 请求日志不能替换已完成的业务响应，也不记录原始 header 或错误正文。
-            logger.exception("K request audit write failed")
+            logger.exception("K request observation write failed")
 
     async def dispatch(
         self,

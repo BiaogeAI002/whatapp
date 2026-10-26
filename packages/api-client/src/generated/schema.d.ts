@@ -1543,8 +1543,6 @@ export interface components {
              * Format: uuid
              */
             contact_id: string;
-            /** External Chat Id */
-            external_chat_id?: string | null;
             /**
              * Id
              * Format: uuid
@@ -1594,6 +1592,48 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "revoked" | "expired";
+            /** Version */
+            version: number;
+        };
+        /**
+         * ApiMessageView
+         * @description K 只读消息视图：正文可读，不返回供应商标识与媒体内部引用。
+         */
+        ApiMessageView: {
+            /** Body */
+            body?: string | null;
+            /**
+             * Connection Id
+             * Format: uuid
+             */
+            connection_id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "inbound" | "outbound";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "media" | "template";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Status */
+            status?: string | null;
             /** Version */
             version: number;
         };
@@ -2567,14 +2607,6 @@ export interface components {
             /** Trace Id */
             trace_id: string;
         };
-        /** ListEnvelope[MessageView] */
-        ListEnvelope_MessageView_: {
-            /** Data */
-            data: components["schemas"]["MessageView"][];
-            page: components["schemas"]["PageMeta"];
-            /** Trace Id */
-            trace_id: string;
-        };
         /** ListEnvelope[OrganizationView] */
         ListEnvelope_OrganizationView_: {
             /** Data */
@@ -2659,6 +2691,14 @@ export interface components {
         ListEnvelope_Union_ConversationView__ApiConversationView__: {
             /** Data */
             data: (components["schemas"]["ConversationView"] | components["schemas"]["ApiConversationView"])[];
+            page: components["schemas"]["PageMeta"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** ListEnvelope[Union[MessageView, ApiMessageView]] */
+        ListEnvelope_Union_MessageView__ApiMessageView__: {
+            /** Data */
+            data: (components["schemas"]["MessageView"] | components["schemas"]["ApiMessageView"])[];
             page: components["schemas"]["PageMeta"];
             /** Trace Id */
             trace_id: string;
@@ -3411,6 +3451,13 @@ export interface components {
         SingleEnvelope_Union_ConversationView__ApiConversationView__: {
             /** Data */
             data: components["schemas"]["ConversationView"] | components["schemas"]["ApiConversationView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[Union[MessageView, ApiMessageView]] */
+        SingleEnvelope_Union_MessageView__ApiMessageView__: {
+            /** Data */
+            data: components["schemas"]["MessageView"] | components["schemas"]["ApiMessageView"];
             /** Trace Id */
             trace_id: string;
         };
@@ -7469,7 +7516,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListEnvelope_MessageView_"];
+                    "application/json": components["schemas"]["ListEnvelope_Union_MessageView__ApiMessageView__"];
                 };
             };
             /** @description Bad Request */
@@ -10076,7 +10123,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SingleEnvelope_MessageView_"];
+                    "application/json": components["schemas"]["SingleEnvelope_Union_MessageView__ApiMessageView__"];
                 };
             };
             /** @description Bad Request */

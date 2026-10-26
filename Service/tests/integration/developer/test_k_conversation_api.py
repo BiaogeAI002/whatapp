@@ -225,6 +225,7 @@ def test_messages_key_reads_only_scoped_conversations_and_messages(
     assert [row["id"] for row in listed.json()["data"]] == [allowed["id"]]
     assert "unread_count" not in listed.json()["data"][0]
     assert "assigned_membership_id" not in listed.json()["data"][0]
+    assert "external_chat_id" not in listed.json()["data"][0]
     assert listed.json()["data"][0]["phone_masked"]
 
     detail = client.get(
@@ -240,12 +241,18 @@ def test_messages_key_reads_only_scoped_conversations_and_messages(
     )
     assert history.status_code == 200, history.text
     assert history.json()["data"][0]["body"] == "private body 1"
+    assert "caption" not in history.json()["data"][0]
+    assert "file_id" not in history.json()["data"][0]
+    assert "external_message_id" not in history.json()["data"][0]
 
     message = client.get(
         f"/api/v1/messages/{allowed['message_id']}",
         headers=_k_headers(setup["messages_secret"]),
     )
     assert message.status_code == 200, message.text
+    assert "caption" not in message.json()["data"]
+    assert "file_id" not in message.json()["data"]
+    assert "external_message_id" not in message.json()["data"]
 
     outside_detail = client.get(
         f"/api/v1/conversations/{outside['id']}",
@@ -262,6 +269,24 @@ def test_messages_key_reads_only_scoped_conversations_and_messages(
     assert outside_detail.status_code == 404
     assert outside_history.status_code == 404
     assert outside_message.status_code == 404
+
+
+def test_messages_key_rejects_cursor_outside_connection_scope(
+    client,
+    k_conversation_setup,
+):
+    client.cookies.clear()
+    setup = k_conversation_setup
+    outside = setup["conversations"][1]
+
+    response = client.get(
+        "/api/v1/conversations",
+        params={"cursor": outside["id"]},
+        headers=_k_headers(setup["messages_secret"]),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
 
 
 def test_scope_separation_and_member_only_filters(

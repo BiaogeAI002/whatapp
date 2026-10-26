@@ -164,7 +164,6 @@ def _api_conversation_views(
                 if row.contact_id in contacts
                 else None
             ),
-            "external_chat_id": row.external_chat_id,
             "last_message_at": iso(row.last_message_at) if row.last_message_at else None,
             "last_inbound_at": iso(row.last_inbound_at) if row.last_inbound_at else None,
             "archived": row.archived,
@@ -189,6 +188,7 @@ def list_conversations(
     cursor: str | None,
 ) -> tuple[list[dict[str, Any]], str | None]:
     conditions: list[ColumnElement[bool]] = []
+    cursor_conditions: list[ColumnElement[bool]] = []
     if unread is not None and member_id is None:
         raise ServiceError(
             FORBIDDEN,
@@ -196,7 +196,9 @@ def list_conversations(
             status_code=403,
         )
     if allowed_connection_ids is not None:
-        conditions.append(Conversation.connection_id.in_(allowed_connection_ids))
+        connection_scope = Conversation.connection_id.in_(allowed_connection_ids)
+        conditions.append(connection_scope)
+        cursor_conditions.append(connection_scope)
     if connection_id:
         conditions.append(Conversation.connection_id == connection_id)
     if archived is not None:
@@ -253,6 +255,7 @@ def list_conversations(
             limit=limit,
             cursor=cursor,
             extra_conditions=conditions,
+            cursor_conditions=cursor_conditions,
         )
         if member_id is None:
             return _api_conversation_views(session, tenant_id, rows), next_cursor
@@ -505,6 +508,22 @@ def message_view(row: Message) -> dict[str, Any]:
     }
 
 
+def api_message_view(row: Message) -> dict[str, Any]:
+    """K 可读正文与投递状态；供应商 ID、文件引用和媒体说明保留在 M 面。"""
+
+    return {
+        "id": row.id,
+        "conversation_id": row.conversation_id,
+        "connection_id": row.connection_id,
+        "direction": row.direction,
+        "kind": row.kind,
+        "body": row.body,
+        "occurred_at": iso(row.occurred_at),
+        "status": row.status,
+        "version": row.version,
+    }
+
+
 def list_messages(
     tenant_id: str,
     conversation_id: str,
@@ -548,7 +567,8 @@ def list_messages(
         )
         page = rows[:limit]
         next_cursor = page[-1].id if len(rows) > limit else None
-        return [message_view(row) for row in page], next_cursor
+        view = api_message_view if allowed_connection_ids is not None else message_view
+        return [view(row) for row in page], next_cursor
 
 
 def get_message(
@@ -569,7 +589,11 @@ def get_message(
         ).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _MESSAGE_NOT_FOUND, status_code=404)
-        return message_view(row)
+        return (
+            api_message_view(row)
+            if allowed_connection_ids is not None
+            else message_view(row)
+        )
 
 
 def _normalize_remote_jid(remote_jid: str) -> tuple[str, str] | None:

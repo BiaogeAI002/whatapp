@@ -619,3 +619,13 @@
 - 第四轮独立复查结论为“未发现 staged、unstaged 或 untracked 变更中的可执行正确性回归”，确认水位、有限分批、租约、规则版本、模型索引和迁移内部一致；REV-015 转 passed。
 - `FLOW-WALKTHROUGHS` 与 `SOURCE-FIELD-DISPOSITIONS` 已复核，F09 业务范围和字段处置未改变；行为细节同步至 API 契约、数据模型、影响与验收记录。F07.01 保持暂缓，`main` 未合并。
 - 最终门禁：F09 31/31；Service 640 passed，line 94.36% / branch 82.76%；Ruff、91 个源码文件 mypy 通过；rev15 downgrade/upgrade、索引列顺序和 `alembic check` 通过；API Client 33/33、Admin 190/190，二者 lint/typecheck 和 Admin build 通过。
+
+## 2026-10-25 REV-002/004/014 独立技术复查
+
+- 三路独立审查分别覆盖 API 观测、K 会话只读和话术库；逐条由主代理复核，未直接采信报告。
+- REV-004 以失败回归确认 K cursor 锚点未校验连接授权，修复为取数与锚点同时绑定 `resource_scope.connection_ids`；进一步移除 K 会话的原始 external JID 和 K 消息的 caption/file/external message ID，保留已批准正文、联系人展示名和遮罩号码。契约后文 K create/send/媒体模板段标为未来候选，轮换 scope 保持加入数据库回归。
+- REV-014 以真实 MySQL RED→GREEN 修复 24 小时过期幂等键、原 If-Match DELETE 网络重试和 `%/_` 字面搜索；并发首建改用 API-key 已验证的无锁预检+唯一键竞争后锁定重读模式。租户/组织/草稿边界保持不变。
+- REV-014 仍有发布阻断：设计不默认授予新权限，角色 API 又禁止授予操作者没有的权限；浏览器验收依赖临时数据库赋权。首次授权方案需另行批准，不能把实现验收写成生产可启用。
+- REV-002 修复 usage-only 页面被 `api_requests.read` 总门禁阻断；文档明确 `api_requests` 是有效 K 鉴权后的尽力运行观测，列明不记录的拒绝类别、写入失败语义和调用方可复用 trace。全租户 UUID 可见范围与 DEC05 保留清理继续阻断生产。
+- 最终门禁：Service 全量 **644 passed**；独立覆盖率门禁 line **94.47%** / branch **82.90%**；Alembic `upgrade head` 与 `check` 通过；Ruff、91 个源码文件 mypy、API Client 33/33、Admin 191/191、两端 typecheck/lint 和 Admin build 通过。运行时 OpenAPI 双跑 SHA-256 `ab37159f526201d0b54b3743d2742792b4953827a8d2d5a338638dbf44a06727`，手写 OpenAPI 与生成类型已同步。
+- 当前状态：REV-004 passed；REV-002 reviewed/release-blocked；REV-014 reviewed/release-blocked；REV-001/main 合并未触碰。

@@ -208,7 +208,7 @@ def read_conversation(id: UUID, body: sch.MarkConversationReadRequest, request: 
 
 @router.get(
     "/conversations/{id}/messages",
-    response_model=ListEnvelope[sch.MessageView],
+    response_model=ListEnvelope[sch.MessageView | sch.ApiMessageView],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def list_conversation_messages(
@@ -295,7 +295,7 @@ def send_conversation_text(
 
 @router.get(
     "/messages/{id}",
-    response_model=SingleEnvelope[sch.MessageView],
+    response_model=SingleEnvelope[sch.MessageView | sch.ApiMessageView],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def get_message(

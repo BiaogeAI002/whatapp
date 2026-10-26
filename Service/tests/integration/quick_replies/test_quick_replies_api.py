@@ -1,9 +1,15 @@
 """T06-A1 quick replies API acceptance."""
 
-from sqlalchemy import inspect
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from threading import Barrier
+
+from sqlalchemy import inspect, select
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.main import create_app
+from app.modules.developer.models import IdempotencyRecord
 
 ORIGIN = {"Origin": "http://testserver"}
 
@@ -213,6 +219,52 @@ def test_create_is_idempotent_and_rejects_changed_intent(
     assert changed.json()["error"]["code"] == "STATE_CONFLICT"
 
 
+def test_expired_create_idempotency_key_can_be_reused(
+    client,
+    quick_reply_setup,
+    db_engine,
+):
+    writer = quick_reply_setup["switch"](quick_reply_setup["actors"]["writer_a"])
+    first = _create(client, writer, idempotency_key="expired-quick-reply-key")
+    assert first.status_code == 201
+    with Session(db_engine) as session:
+        record = session.execute(
+            select(IdempotencyRecord).where(
+                IdempotencyRecord.operation == "quick_reply.create",
+                IdempotencyRecord.key == "expired-quick-reply-key",
+            )
+        ).scalar_one()
+        record.expires_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1)
+        session.commit()
+
+    reused = _create(
+        client,
+        writer,
+        title="过期键的新意图",
+        idempotency_key="expired-quick-reply-key",
+    )
+    assert reused.status_code == 201, reused.text
+    assert reused.json()["data"]["id"] != first.json()["data"]["id"]
+
+
+def test_concurrent_create_with_same_idempotency_key_converges(
+    client,
+    quick_reply_setup,
+):
+    writer = quick_reply_setup["switch"](quick_reply_setup["actors"]["writer_a"])
+    barrier = Barrier(2)
+
+    def create_once():
+        barrier.wait()
+        return _create(client, writer, idempotency_key="concurrent-quick-reply-key")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _: create_once(), range(2)))
+
+    assert sorted(response.status_code for response in responses) == [200, 201]
+    assert len({response.json()["data"]["id"] for response in responses}) == 1
+
+
 def test_patch_uses_current_version_and_scope_is_immutable(
     client,
     quick_reply_setup,
@@ -267,7 +319,7 @@ def test_delete_soft_disables_and_requires_current_version(
     missing = client.delete(path, headers=_headers(actor["csrf"]))
     stale = client.delete(path, headers=_headers(actor["csrf"], version=99))
     disabled = client.delete(path, headers=_headers(actor["csrf"], version=1))
-    replay = client.delete(path, headers=_headers(actor["csrf"], version=2))
+    replay = client.delete(path, headers=_headers(actor["csrf"], version=1))
     detail = client.get(path, headers=ORIGIN)
     enabled_list = client.get("/api/v1/quick-replies?enabled=true", headers=ORIGIN)
     disabled_list = client.get(
@@ -286,6 +338,31 @@ def test_delete_soft_disables_and_requires_current_version(
     assert [row["id"] for row in disabled_list.json()["data"]] == [
         created.json()["data"]["id"]
     ]
+
+
+def test_search_treats_percent_and_underscore_as_literal_characters(
+    client,
+    quick_reply_setup,
+):
+    actor = quick_reply_setup["switch"](quick_reply_setup["actors"]["writer_a"])
+    literal = _create(
+        client,
+        actor,
+        title="折扣_100%",
+        idempotency_key="literal-search-key",
+    )
+    unrelated = _create(
+        client,
+        actor,
+        title="普通欢迎语",
+        idempotency_key="literal-search-unrelated",
+    )
+    assert literal.status_code == unrelated.status_code == 201
+
+    percent = client.get("/api/v1/quick-replies", params={"q": "%"}, headers=ORIGIN)
+    underscore = client.get("/api/v1/quick-replies", params={"q": "_"}, headers=ORIGIN)
+    assert [row["id"] for row in percent.json()["data"]] == [literal.json()["data"]["id"]]
+    assert [row["id"] for row in underscore.json()["data"]] == [literal.json()["data"]["id"]]
 
 
 def test_quick_reply_cursor_is_filter_bound(

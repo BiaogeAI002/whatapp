@@ -86,3 +86,14 @@
 ## 决定
 
 F06.01 的 K `messages.read` 只读扩展和 API key `messages.read` scope 转 connected。K 发送、reply-bases、媒体下载、群组、历史全量、在线状态、额度与计费能力仍保持未完成。
+
+## REV-004 复查增补（2026-10-25）
+
+- 修复 K 列表 cursor 只验租户、不验 `resource_scope.connection_ids` 的范围探针。
+- K 会话响应移除 `external_chat_id`，避免 `phone_masked` 同时伴随完整号码 JID。
+- K 消息响应移除 `caption`、`file_id`、`external_message_id`；已批准的消息正文继续保留。
+- 补 key 轮换保持原 scopes 和 connection scope 的数据库回归；K 四个 GET 与全部写面禁止不变。
+- API 契约后文的 K create/send、媒体/模板/营销段改标未来候选，不再与 T05-C runtime 混写。
+- 运行时 OpenAPI、手写 OpenAPI 和生成 TypeScript 类型已同步；最终回归包含 Service 全量 644 passed、line 94.47% / branch 82.90%、API Client 33/33 和 Alembic 零漂移。
+
+REV-004 技术检查通过；该结论不批准合并 `main`。

@@ -135,6 +135,22 @@ describe('ApiRequestsView', () => {
     expect(wrapper.text()).toContain('缺少 api_usage.read 权限')
   })
 
+  it('loads usage independently when request-detail permission is absent', async () => {
+    Object.assign(authStore, {
+      status: 'authenticated',
+      session: { permissions: ['api_usage.read'] },
+    })
+    vi.mocked(authStore.initialize).mockResolvedValue()
+    const wrapper = render()
+    await flushPromises()
+    await flushPromises()
+
+    expect(api.listApiRequests).not.toHaveBeenCalled()
+    expect(api.getApiUsage).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('缺少 api_requests.read 权限')
+    expect(wrapper.text()).toContain('50%')
+  })
+
   it('switches usage grouping and exposes API errors with trace ids', async () => {
     const wrapper = render()
     await flushPromises()

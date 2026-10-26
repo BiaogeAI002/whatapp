@@ -445,3 +445,10 @@ flowchart LR
 - `/keyword-rules` 和 `/keyword-hits` 已接入真实 API、扫描状态和隐藏页暂停的自动刷新；F09 转 connected，F07.01 保持暂缓。
 - 浏览器真实通过历史扫描、v1/v2 规则、显式 baseline、新消息新增、重复扫描去重和停用后拒绝新命中；发现并修复分钟级扫描窗口遗漏与 rev14 downgrade 索引问题。
 - REV-015 独立 `gpt-6-sol` 四轮复查共发现并修复 6 项规则版本、gap-fill 和扫描容量问题；rev15 增加扫描游标索引，第四轮无可执行问题。最终验证：F09 31/31、Service 640 passed、line 94.36% / branch 82.76%，迁移往返、Ruff/mypy、API Client 33/33、Admin 190/190 和构建通过。
+
+### 2026-10-25 REV-002/004/014 复查状态
+
+- REV-004 已通过：K cursor 绑定连接授权，K DTO 不再返回原始 JID、供应商消息 ID和媒体内部引用；正文只读与四个 GET 保持。
+- REV-014 已修复并发/过期幂等、DELETE 重放和字面搜索；首次授予新权限仍缺产品 API 闭环，生产启用待权限 bootstrap 决策。
+- REV-002 已修 usage-only 页面并明确尽力观测口径；全租户明细/UUID 可见性及保留清理仍待产品批准和 DEC05。
+- 本轮不改变 T04/T05/T06 功能接入状态，不合并 `main`。

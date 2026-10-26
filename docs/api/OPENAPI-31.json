@@ -6810,27 +6810,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "page",
-                    "trace_id"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/MessageView"
-                      }
-                    },
-                    "page": {
-                      "$ref": "#/components/schemas/Page"
-                    },
-                    "trace_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    }
-                  }
+                  "$ref": "#/components/schemas/ListEnvelope_Union_MessageView__ApiMessageView__"
                 }
               }
             }
@@ -6995,20 +6975,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "trace_id"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/MessageView"
-                    },
-                    "trace_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    }
-                  }
+                  "$ref": "#/components/schemas/SingleEnvelope_Union_MessageView__ApiMessageView__"
                 }
               }
             }
@@ -12334,18 +12301,6 @@
             "title": "Contact Id",
             "type": "string"
           },
-          "external_chat_id": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Chat Id"
-          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -12410,6 +12365,88 @@
         "title": "ApiConversationView",
         "type": "object"
       },
+      "ApiMessageView": {
+        "description": "K 只读消息视图：正文可读，不返回供应商标识与媒体内部引用。",
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "inbound",
+              "outbound"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "media",
+              "template"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "conversation_id",
+          "connection_id",
+          "direction",
+          "kind",
+          "occurred_at",
+          "version"
+        ],
+        "title": "ApiMessageView",
+        "type": "object"
+      },
       "ListEnvelope_Union_ConversationView__ApiConversationView__": {
         "properties": {
           "data": {
@@ -12442,6 +12479,38 @@
         "title": "ListEnvelope[Union[ConversationView, ApiConversationView]]",
         "type": "object"
       },
+      "ListEnvelope_Union_MessageView__ApiMessageView__": {
+        "properties": {
+          "data": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MessageView"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiMessageView"
+                }
+              ]
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "page",
+          "trace_id"
+        ],
+        "title": "ListEnvelope[Union[MessageView, ApiMessageView]]",
+        "type": "object"
+      },
       "SingleEnvelope_Union_ConversationView__ApiConversationView__": {
         "properties": {
           "data": {
@@ -12465,6 +12534,31 @@
           "trace_id"
         ],
         "title": "SingleEnvelope[Union[ConversationView, ApiConversationView]]",
+        "type": "object"
+      },
+      "SingleEnvelope_Union_MessageView__ApiMessageView__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageView"
+              },
+              {
+                "$ref": "#/components/schemas/ApiMessageView"
+              }
+            ],
+            "title": "Data"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[Union[MessageView, ApiMessageView]]",
         "type": "object"
       },
       "QuickReplyView": {

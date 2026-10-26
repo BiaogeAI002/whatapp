@@ -155,10 +155,14 @@ def list_quick_replies(
     if enabled is not None:
         conditions.append(QuickReply.enabled == enabled)
     if normalized_q:
+        # 话术搜索是标题/分类的字面子串；LIKE 元字符不能扩大命中范围。
+        literal_q = (
+            normalized_q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        )
         conditions.append(
             or_(
-                QuickReply.title.like(f"%{normalized_q}%"),
-                QuickReply.category.like(f"%{normalized_q}%"),
+                QuickReply.title.like(f"%{literal_q}%", escape="!"),
+                QuickReply.category.like(f"%{literal_q}%", escape="!"),
             )
         )
     fingerprint = _cursor_fingerprint(
@@ -268,18 +272,32 @@ def _idempotency_record(
     key: str,
     *,
     hash_value: str,
+    current: bool = False,
 ) -> IdempotencyRecord | None:
-    row = session.execute(
-        select(IdempotencyRecord)
-        .where(
-            IdempotencyRecord.tenant_id == tenant_id,
-            IdempotencyRecord.actor_type == "member",
-            IdempotencyRecord.actor_id == member_id,
-            IdempotencyRecord.operation == "quick_reply.create",
-            IdempotencyRecord.key == key,
-        )
-        .with_for_update()
-    ).scalar_one_or_none()
+    lookup = select(IdempotencyRecord).where(
+        IdempotencyRecord.tenant_id == tenant_id,
+        IdempotencyRecord.actor_type == "member",
+        IdempotencyRecord.actor_id == member_id,
+        IdempotencyRecord.operation == "quick_reply.create",
+        IdempotencyRecord.key == key,
+    )
+    # 首次请求先做无锁预检，避免不存在唯一键上的间隙锁让并发首建死锁；
+    # 已有记录再升级为行锁，唯一键竞争失败后用 current 直接锁定胜出记录。
+    row = (
+        session.execute(lookup.with_for_update()).scalar_one_or_none()
+        if current
+        else session.execute(lookup).scalar_one_or_none()
+    )
+    if row is None:
+        return None
+    if not current:
+        row = session.execute(lookup.with_for_update()).scalar_one_or_none()
+        if row is None:
+            return None
+    if row.expires_at <= now():
+        session.delete(row)
+        session.flush()
+        return None
     if row is not None and row.request_hash != hash_value:
         raise ServiceError(STATE_CONFLICT, _IDEMPOTENCY_CONFLICT, status_code=409)
     return row
@@ -363,6 +381,7 @@ def create_quick_reply(
                 member_id,
                 idempotency_key,
                 hash_value=hash_value,
+                current=True,
             )
             if existing is not None:
                 row = session.get(QuickReply, (tenant_id, existing.resource_id))
@@ -423,9 +442,12 @@ def disable_quick_reply(
         )
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        # 网络重试可能仍携带第一次 DELETE 的 If-Match；资源已经停用时重复请求
+        # 不再改写数据，也不因第一次成功产生的新版本误报冲突。
+        if not row.enabled:
+            return
         if row.version != expected_version:
             raise ServiceError(STATE_CONFLICT, "话术版本冲突", status_code=409)
-        if row.enabled:
-            row.enabled = False
-            row.version += 1
-            session.commit()
+        row.enabled = False
+        row.version += 1
+        session.commit()

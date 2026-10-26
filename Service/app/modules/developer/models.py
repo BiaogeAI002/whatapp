@@ -97,7 +97,7 @@ class IdempotencyRecord(Base, TenantIDMixin, IDMixin):
 
 
 class ApiRequest(Base, TenantIDMixin, IDMixin):
-    """有效 K 请求的最小审计记录；不含 header、secret 或正文。"""
+    """有效 K 请求的最小运行观测记录；不含 header、secret 或正文。"""
 
     __tablename__ = "api_requests"
     api_key_id: Mapped[str | None] = mapped_column(UUIDBinary())
