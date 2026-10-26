@@ -645,3 +645,10 @@
 - DEC05 冻结分域保留、单区域显式部署、每日备份保留 30 天以及 RPO<=24h/RTO<=8h 目标。rev16 与有界 CLI 已实现 `api_requests` 90 天清理；其他域只冻结策略，未伪报已实现。
 - REV-002/014 转 passed，DEC05 转 approved；REV-005 仍需真实容量/慢查询证据，OPS-001 仍需具体地区、备份和恢复演练。`main` 未合并。
 - 最终门禁：真实 MySQL Service 678 passed；line 94.56% / branch 83.01%；rev16 downgrade/upgrade/check 1/1；OpenAPI 锁 4/4；Ruff、mypy 92 文件；API Client 33/33；Admin 191/191、typecheck/lint/build 全通过。pytest 在写既有 `Service/coverage.json` 时因该文件属于 `nobody:nogroup` 返回退出码 3；本次 `.coverage` 数据完整并已导出到 `/tmp` 通过独立覆盖门禁，测试本身无失败。
+
+## 2026-10-25 main 合并与 REV-005 容量审核
+
+- 用户批准将可合并分支合入 `main`；`feat/t06-a2f-keywords` 已以 fast-forward 从 `dff82b4` 推进到 `58ae02d` 并推送，最终 `main` 与 `origin/main` 均为 `58ae02d290b1a4a9fd173911a5e9ecaee31e8080`。合并后重新执行真实 MySQL Service 678 passed、line 94.56% / branch 83.01%、Ruff、mypy、API Client 33/33、Admin 191/191、typecheck/lint/build，全部通过。
+- REV-005 使用独立 MySQL 8.4.11 数据库和 1,000,000 条合成 `api_requests` 实测：10 tenants、100 actors、20 routes、120 天分布，数据与索引大于 128 MiB InnoDB buffer pool。明细分页、actor/route 聚合和清理领取均命中预期索引；20 次重复查询 p95 分别为 1.801/95.145/95.942 ms。
+- 固定时点共有 241,657 条过期记录；先运行 5 批后停止，再恢复 20 批并收敛，10,000 行批次 p95 2,126.919 ms、约 5,612.8 rows/s。并发明细查询 20,296 次 p95 2.491 ms，无超时或死锁；cutoff 边界行保留，现有 CLI 按实际时钟再次运行后收敛到 deleted=0。
+- REV-005 转 passed，证据见 `docs/delivery/REV005-API-REQUEST-CAPACITY-REVIEW.md`。该结论是本地代表性容量技术审核，不替代 OPS-001 的生产机器规格、慢查询采集、备份和恢复演练；DEC05 其他域物理清理仍未实现。

@@ -458,4 +458,4 @@ flowchart LR
 - REV-014 采用受控部署 bootstrap：只对现有租户角色追加已存在权限，先完整校验后原子写入；实际变化递增成员 `authz_version` 并写 system actor 平台审计，重复执行保持幂等。
 - REV-002 冻结权限分层：`api_requests.read` 可看租户内明细及内部 UUID/trace；仅 `api_usage.read` 时默认且只允许 route 聚合，不显示身份筛选；观测不承担完整审计或计费事实。
 - DEC05 已批准分域保留、单区域显式选择、每日备份保留 30 天及 RPO/RTO 目标。rev16 与清理 CLI 已实现 `api_requests` 90 天物理清理；其他域只冻结策略，仍需逐域实现。
-- REV-002、REV-014 转 passed；REV-005 等待容量实测，OPS-001 等待部署地区、备份和恢复演练。`main` 未合并。
+- REV-002、REV-014、REV-005 已转 passed；REV-005 百万行本地代表性容量证据见 `docs/delivery/REV005-API-REQUEST-CAPACITY-REVIEW.md`。已审核功能已合入并推送 `main`=`58ae02d`；OPS-001 仍等待生产部署地区、机器规格、慢查询采集、备份和恢复演练。

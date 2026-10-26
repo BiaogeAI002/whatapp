@@ -70,7 +70,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | organization_id 空为租户公共、非空仅同组织可见；话术只用于草稿，发送由正常消息服务处理 | 停用/越租户/越组织读取拒绝；插入不形成外发副作用；替换已有草稿需确认，不自动发送；首次授权通过受控部署 bootstrap 完成 | AC07.02；REV-014 passed 2026-10-25 |
 | F07.03 | M translations {source_channel,message_id,target_locale} -> Job -> 结果 -> 人工确认 | translation_jobs 保存译文，原文不覆盖；用户发送时走正常接口 | 超时 failed 原文可用；翻译无权限消息拒绝；未配置正规供应商不启用，生成式自动客服不在范围 | AC07.03；内部闭合，供应商 DEC07 |
 | F08.01 | M create key -> 列表 -> rotate -> revoke | api_keys 只存 hash/prefix，secret 首次返回；key.active -> revoked/expired | 丢首次 secret 不能 GET 找回，幂等重放仅元数据；旧 key 按明示撤销时间失效；scope 越权拒绝；K 与 M/P/S 任一 Cookie 混用统一 401 | AC08.01；闭合 |
-| F08.02 | 有效 K 业务请求后 M GET api-requests/api-usage | 运行观测、完整安全审计、计费和幂等分开；只统计建立可信 K 身份后的尽力写入记录 | 未知/撤销/过期/缺 scope/混用/禁止路由不入表，写失败不影响响应；trace 可由调用方指定；明细内部 UUID 仅 api_requests.read 可看；usage-only 仅 route 聚合；原始记录 90 天 | AC08.02A；REV-002 passed 2026-10-25；容量证据继续 REV-005 |
+| F08.02 | 有效 K 业务请求后 M GET api-requests/api-usage | 运行观测、完整安全审计、计费和幂等分开；只统计建立可信 K 身份后的尽力写入记录 | 未知/撤销/过期/缺 scope/混用/禁止路由不入表，写失败不影响响应；trace 可由调用方指定；明细内部 UUID 仅 api_requests.read 可看；usage-only 仅 route 聚合；原始记录 90 天 | AC08.02A；REV-002/REV-005 passed 2026-10-25；生产规格仍归 OPS-001 |
 | F08.03 | M 查询契约/Demo -> api-tests 指定 scenario -> Job | 受控连接/场景/服务端白名单，仅在沙箱上下文运行 | arbitrary URL/recipient 拒绝；无真实环境不声称官方成功；SDK 生成等 DOC04 完成 | AC08.03；条件 DOC04、DEC04 |
 | F09.01 | M 新增 phrase/mode -> PATCH If-Match -> disable | keyword_rules 递增 rule_version，active 规则供事件消费者查询 | 词过长/未知模式拒绝；停用后不再新命中；删除是停用/归档，保留旧版本追溯 | AC09.01；闭合 |
 | F09.02 | 消息耐久后匹配 -> GET hits -> 授权读取正文 | rule+version+message 唯一命中；通知只带 ID | 重放 10 次仍一条命中；仅有规则权限不自动有正文权；旧规则词由版本记录追溯 | AC09.02；闭合 |
