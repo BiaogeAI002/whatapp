@@ -39,7 +39,7 @@
 | T07 | planned；T04/T05 | F10/F11 | imports/campaigns/message_templates/worker、导入/活动/报告页 | AC10/11；行错误/同意/退订/暂停/unknown/重启 |
 | T08 | planned；T02/T04、DEC08 模板范围 | F12/F13 | template registry/schema/review/install/publications、模板/配置/预览 | AC12/13；恶意包拒绝，版本固定，原子发布/回滚 |
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
-| T10 | planned；T05/T07/T09、DEC05 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限 |
+| T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
 | T12 | planned；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/ops | AC18-20、AC21.01、AC01.03；SSRF、秘密、配置/文件生命周期 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |

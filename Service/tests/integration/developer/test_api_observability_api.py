@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.modules.developer.models import ApiKey, ApiRequest
+from app.modules.developer.observability import purge_expired_api_requests
 from app.modules.identity import security as sec
 
 OBSERVABILITY_PERMISSIONS = (
@@ -185,6 +186,23 @@ def test_api_request_routes_require_read_permission(
     usage = client.get("/api/v1/api-usage", params={"group_by": "actor"})
     assert listed.status_code == 403
     assert usage.status_code == 403
+
+
+def test_usage_only_permission_allows_route_metrics_but_rejects_identity_dimensions(
+    client, developer_operator
+):
+    developer_operator(codes=("api_usage.read",))
+
+    route = client.get("/api/v1/api-usage", params={"group_by": "route"})
+    actor = client.get("/api/v1/api-usage", params={"group_by": "actor"})
+    filtered = client.get(
+        "/api/v1/api-usage",
+        params={"group_by": "route", "actor_id": str(uuid.uuid4())},
+    )
+
+    assert route.status_code == 200, route.text
+    assert actor.status_code == 403
+    assert filtered.status_code == 403
 
 
 def test_api_requests_are_tenant_scoped_and_descending(
@@ -376,3 +394,47 @@ def test_api_usage_empty_window_and_invalid_group(
         params={"group_by": "status"},
     )
     assert invalid.status_code == 422
+
+
+def test_api_request_retention_cleanup_is_bounded_and_keeps_cutoff(
+    db_engine, observability_setup
+):
+    now = observability_setup["now"]
+    cutoff = now - timedelta(days=90)
+    key_id = observability_setup["key_id"]
+    tenant_id = observability_setup["tenant"]["id"]
+    with Session(db_engine) as session:
+        for index, created_at in enumerate(
+            [
+                cutoff - timedelta(seconds=3),
+                cutoff - timedelta(seconds=2),
+                cutoff - timedelta(seconds=1),
+                cutoff,
+            ]
+        ):
+            session.add(
+                ApiRequest(
+                    tenant_id=tenant_id,
+                    api_key_id=key_id,
+                    actor_id=key_id,
+                    route=f"/retention/{index}",
+                    method="GET",
+                    status_code=200,
+                    duration_ms=1,
+                    trace_id=str(uuid.uuid4()),
+                    created_at=created_at,
+                    updated_at=created_at,
+                    version=1,
+                )
+            )
+        session.commit()
+
+    assert purge_expired_api_requests(retain_days=90, batch_size=2, now=now) == 2
+    assert purge_expired_api_requests(retain_days=90, batch_size=2, now=now) == 1
+    assert purge_expired_api_requests(retain_days=90, batch_size=2, now=now) == 0
+    with Session(db_engine) as session:
+        remaining = session.query(ApiRequest).filter(
+            ApiRequest.tenant_id == tenant_id,
+            ApiRequest.route.like("/retention/%"),
+        ).all()
+    assert [(row.route, row.created_at) for row in remaining] == [("/retention/3", cutoff)]

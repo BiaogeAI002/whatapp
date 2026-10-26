@@ -67,9 +67,9 @@ function usageQuery(): Parameters<typeof api.getApiUsage>[0] {
   return {
     from: range.value[0],
     to: range.value[1],
-    ...(filters.keyId ? { key_id: filters.keyId } : {}),
-    ...(filters.actorId.trim() ? { actor_id: filters.actorId.trim() } : {}),
-    group_by: groupBy.value,
+    ...(canRead.value && filters.keyId ? { key_id: filters.keyId } : {}),
+    ...(canRead.value && filters.actorId.trim() ? { actor_id: filters.actorId.trim() } : {}),
+    group_by: canRead.value ? groupBy.value : 'route',
     limit: 10,
   }
 }
@@ -218,6 +218,7 @@ onMounted(() => {
             style="min-width: 360px"
           />
           <el-select
+            v-if="canRead"
             v-model="filters.keyId"
             placeholder="全部 API key"
             clearable
@@ -230,7 +231,7 @@ onMounted(() => {
               :value="item.id"
             />
           </el-select>
-          <el-input v-model="filters.actorId" placeholder="Actor ID" clearable />
+          <el-input v-if="canRead" v-model="filters.actorId" placeholder="Actor ID" clearable />
           <el-input v-model="filters.route" placeholder="Route 模板" clearable />
           <el-select v-model="filters.method" placeholder="全部方法" clearable>
             <el-option label="GET" value="GET" />
@@ -263,6 +264,7 @@ onMounted(() => {
         <span>观测窗口：{{ formatTime(usage.from) }} 至 {{ formatTime(usage.to) }}</span>
         <div>
           <el-button
+            v-if="canRead"
             :type="groupBy === 'actor' ? 'primary' : 'default'"
             @click="selectGroup('actor')"
           >

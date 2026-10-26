@@ -330,3 +330,23 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | 迁移 | rev8–rev14 随机隔离库逐级 downgrade/upgrade/check；当前库 upgrade/check 通过 |
 | 静态检查 | Ruff 通过；mypy 91 个源码文件通过；diff check 通过 |
 | 契约与前端 | OpenAPI 锁 4/4；API Client 33/33；Admin 191/191；typecheck/lint/build 通过 |
+
+## IMPACT-006：REV-002/014 与 DEC05 收口（2026-10-25）
+
+### 直接行为影响
+
+| 范围 | 变化 | 影响 |
+| --- | --- | --- |
+| T06 首次授权 | 新增运维 bootstrap CLI，为现有租户角色原子追加 T06 六项权限 | 新部署无需数据库直插；无 HTTP 提权入口；实际授权变化立即使旧 M 会话失效 |
+| API usage | 默认按 route 聚合；key/actor 筛选和 actor 分组要求 `api_requests.read` | usage-only 成员只能看到不带稳定身份标识的路由汇总 |
+| API 请求明细 | `api_requests.read` 明确可见同租户匹配明细、内部 UUID 和 trace | 技术定位口径稳定；当前无导出，观测仍不承担安全审计或计费事实 |
+| API 观测保留 | rev16 增加 `(created_at,id)` 索引和有界清理 CLI | 原始记录保留 90 天，严格删除边界前数据，重放收敛 |
+| 其他数据域 | DEC05 冻结身份、支持、审计、关键词、消息、备份和恢复默认值 | 只形成后续实现基线；除 `api_requests` 外没有新增物理清理 |
+
+### 状态影响
+
+- REV-002 与 REV-014 转 passed；F07.02、F08.02A 的 connected 状态不扩大。
+- DEC05 转 approved；REV-005 从产品决定阻塞改为等待真实容量/慢查询证据，REV-011 可进入详细计划。
+- OPS-001 仍 blocked：单区域要由具体环境显式选择，RPO/RTO 只是目标，必须经过备份与恢复演练才能声称达到。
+- 既有 IMPACT-004/005 中关于 REV-002/014/DEC05 阻塞的描述保留为历史状态，以本条为当前结论。
+- 不合并 `main`，不启用导出、计费、额度 UI、沙箱发送或 K 消息发送。

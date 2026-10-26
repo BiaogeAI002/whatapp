@@ -14,6 +14,7 @@ Alembic 迁移目录（`Service/alembic.ini` 的 `script_location = migrations`�
 | `versions/8aac98ab750a_t02_identity_base.py` | rev2：19 张身份表（G 表先建、T 表带复合 FK 后建）+ 部署种子（权限字典/平台角色/角色权限/菜单） |
 | `versions/4f3a2c91d6e8_t02_identity_contract_alignment.py` | rev3：DOC03 对齐——计数列转 unsigned、邀请 `role_ids` 转 JSON、组织单根 `root_key` 计算列+唯一约束、MFA 信封改 ascii_bin，升降级均带数据预检 |
 | `versions/9a5b6d3019aa_auth_failure_counters.py` | rev4（当前 head）：`auth_failure_counters` 登录失败节流表，`scope+identity_hash` 复合主键 |
+| `versions/b3e16f1a2c45_dec05_api_request_retention.py` | rev16（当前 head）：为 `api_requests(created_at,id)` 增加跨租户有界清理索引 |
 
 ## 必要流程
 
@@ -54,4 +55,5 @@ docker exec infra-mysql-1 mysql -uroot -proot wa_local_test \
 - rev2 逆依赖序删表：先删引用方（会话/授权关系），再删被引用方（成员/角色/租户）。
 - rev3 升级前校验负计数、非法 `role_ids` JSON、跨租户/缺失组织、每租户多根组织、明文 MFA 信封；降级前校验计数超有符号 INT 上限与字符串超长——任一命中即在首条 DDL 前抛错终止。
 - rev4 的节流表按 `scope+identity_hash` 计失败并记 `locked_until`：不论账号是否存在都计数，防止用锁定行为探测账号存在性。
+- rev16 只增加 DEC05 清理索引；清理程序按 `(created_at,id)` 领取有限批次并用 tenant+id 复合键删除，严格保留 cutoff 边界行。
 - up→down→up 往返的意义：证明回滚链路真实可用，且种子与 DDL 在重复升级后语义一致（只跑 up 测不出不可逆迁移）。

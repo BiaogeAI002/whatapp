@@ -218,10 +218,14 @@ def get_api_usage(
     created_to: Annotated[datetime | None, Query(alias="to")] = None,
     key_id: Annotated[UUID | None, Query()] = None,
     actor_id: Annotated[UUID | None, Query()] = None,
-    group_by: Annotated[Literal["actor", "route"], Query()] = "actor",
+    group_by: Annotated[Literal["actor", "route"], Query()] = "route",
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
-    _, session_id = _guard(request, "api_usage.read")
+    actor, session_id = _guard(request, "api_usage.read")
+    # Actor/key dimensions expose stable internal identifiers. Route totals remain independently
+    # useful, while identity dimensions require the same detail permission as the request list.
+    if group_by == "actor" or key_id is not None or actor_id is not None:
+        _require_permission(actor, "api_requests.read")
     data = observability.get_api_usage(
         _tenant_id(session_id),
         created_from=created_from,

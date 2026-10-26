@@ -35,7 +35,7 @@
 | 8 | **通知日志** | 邮件/短信投递留痕 | 零实现（表已设计） | 低（DEC07 卡） | DATA-MODEL-SPEC `notification_logs` + API21 `GET /notification-logs` | 随 DEC07 外发域 |
 | 9 | **作业日志** | job_runs 的执行轨迹/错误细节 | 半：`job_runs.error_code` 有列，无执行日志轨迹 | LOW | SM12/L5 | 随 T12 worker |
 | 10 | **收集/运输/检索/告警** | 采集→运输→聚合→检索→告警 | **完全未建**（无 Loki/ELK/Fluentd/OTel/Sentry 任何组件；infra/ 仅 MySQL compose） | **HIGH**（上线门槛依赖） | 方案空白；ARCHITECTURE §6 备份/恢复/告警项依赖它；T14 只承诺"手册" | **T14 前置设计项**：DEC05 保留期 + 选型 DEC 先行 |
-| 11 | **保留/脱敏规范** | 日志保留期、脱敏级别、可导出范围 | 半：secret 红线已成文；保留期未定 | MEDIUM | DEC05 pending（保留/可用性/RPO-RTO） | DEC05 裁决 |
+| 11 | **保留/脱敏规范** | 日志保留期、脱敏级别、可导出范围 | 半：secret 红线与 DEC05 审计 365 天默认值已冻结；LOG02 物理清理和导出仍未实现 | MEDIUM | DEC05 approved；实施待 T14 | 清理、导出与恢复验收 |
 
 ## 3. 影响面（谁在等这些日志）
 

@@ -122,6 +122,7 @@ class ApiRequest(Base, TenantIDMixin, IDMixin):
             name="chk_api_requests_status_code",
         ),
         Index("ix_api_requests_tenant_created", "tenant_id", "created_at", "id"),
+        Index("ix_api_requests_retention_created", "created_at", "id"),
         Index(
             "ix_api_requests_tenant_key_created",
             "tenant_id",

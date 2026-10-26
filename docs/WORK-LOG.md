@@ -637,3 +637,11 @@
 - RED→GREEN 加固两处验收假阳性：T05-A 必须逐项符合冻结 HTTP 状态；F06.02A 必须幂等返回同一消息且真实推进到 delivered/read，failed/unknown/超时不再退出成功。
 - 全量门禁：Service 670 passed，line 94.55% / branch 82.94%；真实 MySQL 定向 18/18，验收判定 20/20；Ruff、91 个源码文件 mypy、Alembic upgrade/check、OpenAPI 锁 4/4 通过；API Client 33/33，Admin 191/191，两端 typecheck/lint 与 Admin build 通过。
 - 独立代理模型通道尝试返回 402/404，未产生可采信报告，也未冒充独立复查；本次结论来自当前代理逐项审查与实际门禁。`FLOW-WALKTHROUGHS` 和 `SOURCE-FIELD-DISPOSITIONS` 已复核，本次没有改变来源字段处置。REV-001 技术复查通过，但合并仍等待用户决定；REV-002/DEC05 与 REV-014 产品阻塞保持不变。
+
+## 2026-10-25 REV-002 / REV-014 / DEC05 收口
+
+- REV-014 采用受控部署 bootstrap。新增 CLI 对现有租户和角色完整校验后一次性追加 `quick_replies.read/write`、`keyword_rules.read/write`、`keyword_hits.read`、`keyword_scan.run`；只有实际变化时递增绑定成员 `authz_version`，每次执行写 system actor 平台审计。
+- REV-002 冻结租户内明细访问：`api_requests.read` 可见内部 UUID/trace；usage-only 默认且只允许 route 聚合，身份维度还需明细权限。前端隐藏无权使用的 API key、Actor ID 和按 Actor 控件。
+- DEC05 冻结分域保留、单区域显式部署、每日备份保留 30 天以及 RPO<=24h/RTO<=8h 目标。rev16 与有界 CLI 已实现 `api_requests` 90 天清理；其他域只冻结策略，未伪报已实现。
+- REV-002/014 转 passed，DEC05 转 approved；REV-005 仍需真实容量/慢查询证据，OPS-001 仍需具体地区、备份和恢复演练。`main` 未合并。
+- 最终门禁：真实 MySQL Service 678 passed；line 94.56% / branch 83.01%；rev16 downgrade/upgrade/check 1/1；OpenAPI 锁 4/4；Ruff、mypy 92 文件；API Client 33/33；Admin 191/191、typecheck/lint/build 全通过。pytest 在写既有 `Service/coverage.json` 时因该文件属于 `nobody:nogroup` 返回退出码 3；本次 `.coverage` 数据完整并已导出到 `/tmp` 通过独立覆盖门禁，测试本身无失败。

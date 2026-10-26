@@ -147,8 +147,11 @@ describe('ApiRequestsView', () => {
 
     expect(api.listApiRequests).not.toHaveBeenCalled()
     expect(api.getApiUsage).toHaveBeenCalled()
+    expect(api.getApiUsage).toHaveBeenCalledWith(expect.objectContaining({ group_by: 'route' }))
     expect(wrapper.text()).toContain('缺少 api_requests.read 权限')
     expect(wrapper.text()).toContain('50%')
+    expect(wrapper.text()).not.toContain('Actor ID')
+    expect(wrapper.text()).not.toContain('按 Actor')
   })
 
   it('switches usage grouping and exposes API errors with trace ids', async () => {

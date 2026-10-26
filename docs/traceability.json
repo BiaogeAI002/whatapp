@@ -353,6 +353,14 @@
     },
     {
       "id": "F07",
+      "maintenance": {
+        "date": "2026-10-25",
+        "review": "REV-014",
+        "scope": "Controlled deployment bootstrap closes first grant for T06 tenant role permissions",
+        "tests": [
+          "Service/tests/integration/identity/test_tenant_permission_bootstrap.py"
+        ]
+      },
       "requirements": [
         "F07.01",
         "F07.02",
@@ -402,12 +410,15 @@
       "id": "F08",
       "maintenance": {
         "date": "2026-10-25",
-        "review": "REV-001",
-        "scope": "K rejects M, P, or S session cookies and T05-A browser evidence fails on any frozen status mismatch",
+        "review": "REV-001, REV-002, DEC05",
+        "scope": "K identity separation, usage-only route aggregation, detail identity permission boundary and 90-day bounded raw telemetry cleanup",
         "tests": [
           "Service/tests/integration/developer/test_k_connection_api.py",
+          "Service/tests/integration/developer/test_api_observability_api.py",
+          "Service/tests/integration/developer/test_rev16_migration.py",
           "Service/tests/unit/scripts/test_t05a_browser_acceptance.py",
-          "Service/tests/integration/test_feature_migration_roundtrip.py"
+          "Service/tests/integration/test_feature_migration_roundtrip.py",
+          "vue/admin/tests/ApiRequestsView.test.ts"
         ]
       },
       "requirements": [
@@ -453,11 +464,17 @@
       "decisions": [
         "DEC01",
         "DEC04",
+        "DEC05",
         "DEC09"
       ]
     },
     {
       "id": "F09",
+      "maintenance": {
+        "date": "2026-10-25",
+        "decision": "DEC05",
+        "scope": "Keyword hits and scan runs retain 90 days; rule versions retain at least 365 days and no earlier than referenced data; physical cleanup remains deferred"
+      },
       "requirements": [
         "F09.01",
         "F09.02",

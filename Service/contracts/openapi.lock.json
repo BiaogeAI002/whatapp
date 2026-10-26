@@ -6428,7 +6428,7 @@
             "name": "group_by",
             "required": false,
             "schema": {
-              "default": "actor",
+              "default": "route",
               "enum": [
                 "actor",
                 "route"

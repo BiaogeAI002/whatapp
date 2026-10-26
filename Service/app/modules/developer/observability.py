@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select, tuple_
 from sqlalchemy.sql.elements import ColumnElement
 
 from app import db
@@ -20,6 +20,7 @@ _DEFAULT_WINDOW = timedelta(hours=24)
 _MAX_WINDOW = timedelta(days=90)
 _INVALID_WINDOW = "时间范围必须满足 from < to 且不超过 90 天"
 _INVALID_CURSOR = "cursor 无效或已失效"
+API_REQUEST_RETENTION_DAYS = 90
 
 
 def _now() -> datetime:
@@ -332,3 +333,37 @@ def get_api_usage(
                 for row in groups
             ],
         }
+
+
+def purge_expired_api_requests(
+    *,
+    retain_days: int = API_REQUEST_RETENTION_DAYS,
+    batch_size: int = 1000,
+    now: datetime | None = None,
+) -> int:
+    """Delete one ordered batch strictly older than the DEC05 retention boundary.
+
+    Selecting identifiers before deletion keeps each transaction bounded. Rows exactly at the
+    cutoff remain available; repeated runs converge without changing newer telemetry.
+    """
+    if retain_days < 1 or not 1 <= batch_size <= 10_000:
+        raise ValueError("retain_days must be positive and batch_size must be 1..10000")
+    cutoff = (now or _now()) - timedelta(days=retain_days)
+    with db.session() as session:
+        targets = list(
+            session.execute(
+                select(ApiRequest.tenant_id, ApiRequest.id)
+                .where(ApiRequest.created_at < cutoff)
+                .order_by(ApiRequest.created_at, ApiRequest.id)
+                .limit(batch_size)
+            ).all()
+        )
+        if not targets:
+            return 0
+        session.execute(
+            delete(ApiRequest).where(
+                tuple_(ApiRequest.tenant_id, ApiRequest.id).in_(targets)
+            )
+        )
+        session.commit()
+        return len(targets)

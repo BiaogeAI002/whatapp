@@ -67,16 +67,16 @@ S 页后续回归：直接打开/刷新必须先 GET support-auth/csrf 重验 S/
 
 F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本人已读、同租户双成员独立游标、跨租户 404 和 webhook 重放去重，状态转 `connected`。实时验收消息为 MSISDN 发件人回复“收到消息”，webhook trace `e82c25fa…`；另有真实 LID 入库与重放覆盖。证据见 `docs/delivery/API06-LOCAL-MANUAL-TEST.md`。
 | F07.01 | V inquiries -> M list/detail -> claim -> reply -> transfer/resolve/close | visitor_conversations/messages，claim CAS；SM07 open -> assigned -> resolved/closed | 两人 claim 只一成功；V2 猜 V1 拒绝；closed 新消息建新对话关联旧记录，不复活；来自网站的回复不走 WhatsApp | AC07.01；闭合 |
-| F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | organization_id 空为租户公共、非空仅同组织可见；话术只用于草稿，发送由正常消息服务处理 | 停用/越租户/越组织读取拒绝；插入不形成外发副作用；替换已有草稿需确认，不自动发送；新增权限首次授权路径仍待权限模型决定 | AC07.02；实现已验收，REV-014 发布阻断未关闭 |
+| F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | organization_id 空为租户公共、非空仅同组织可见；话术只用于草稿，发送由正常消息服务处理 | 停用/越租户/越组织读取拒绝；插入不形成外发副作用；替换已有草稿需确认，不自动发送；首次授权通过受控部署 bootstrap 完成 | AC07.02；REV-014 passed 2026-10-25 |
 | F07.03 | M translations {source_channel,message_id,target_locale} -> Job -> 结果 -> 人工确认 | translation_jobs 保存译文，原文不覆盖；用户发送时走正常接口 | 超时 failed 原文可用；翻译无权限消息拒绝；未配置正规供应商不启用，生成式自动客服不在范围 | AC07.03；内部闭合，供应商 DEC07 |
 | F08.01 | M create key -> 列表 -> rotate -> revoke | api_keys 只存 hash/prefix，secret 首次返回；key.active -> revoked/expired | 丢首次 secret 不能 GET 找回，幂等重放仅元数据；旧 key 按明示撤销时间失效；scope 越权拒绝；K 与 M/P/S 任一 Cookie 混用统一 401 | AC08.01；闭合 |
-| F08.02 | 有效 K 业务请求后 M GET api-requests/api-usage | 运行观测、完整安全审计、计费和幂等分开；只统计建立可信 K 身份后的尽力写入记录 | 未知/撤销/过期/缺 scope/混用/禁止路由不入表，写失败不影响响应；trace 可由调用方指定；全租户 UUID 可见范围与保留期等待 REV-002/DEC05 | AC08.02A 实现已验收；生产发布仍被 REV-002 阻断 |
+| F08.02 | 有效 K 业务请求后 M GET api-requests/api-usage | 运行观测、完整安全审计、计费和幂等分开；只统计建立可信 K 身份后的尽力写入记录 | 未知/撤销/过期/缺 scope/混用/禁止路由不入表，写失败不影响响应；trace 可由调用方指定；明细内部 UUID 仅 api_requests.read 可看；usage-only 仅 route 聚合；原始记录 90 天 | AC08.02A；REV-002 passed 2026-10-25；容量证据继续 REV-005 |
 | F08.03 | M 查询契约/Demo -> api-tests 指定 scenario -> Job | 受控连接/场景/服务端白名单，仅在沙箱上下文运行 | arbitrary URL/recipient 拒绝；无真实环境不声称官方成功；SDK 生成等 DOC04 完成 | AC08.03；条件 DOC04、DEC04 |
 | F09.01 | M 新增 phrase/mode -> PATCH If-Match -> disable | keyword_rules 递增 rule_version，active 规则供事件消费者查询 | 词过长/未知模式拒绝；停用后不再新命中；删除是停用/归档，保留旧版本追溯 | AC09.01；闭合 |
 | F09.02 | 消息耐久后匹配 -> GET hits -> 授权读取正文 | rule+version+message 唯一命中；通知只带 ID | 重放 10 次仍一条命中；仅有规则权限不自动有正文权；旧规则词由版本记录追溯 | AC09.02；闭合 |
 | F09.03 | M POST keyword-scans 合法日期范围 -> Job -> results | 固定规则版本、授权历史范围和游标，异步补扫可恢复 | 超保留/越权拒绝或显式缩小范围；轮询不再触发扫描；重复作业不重复命中 | AC09.03；闭合，保留 DEC05 |
 
-2026-10-24 实现与浏览器证据：F09.01–F09.03 已接入 M-only API、rev14 数据表、独立 keyword worker 和两个真实页面；AC09.01–AC09.03 通过，证据见[API09 本地验收](../delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md)。DEC05 仍决定长期保留和容量策略。
+2026-10-24 实现与浏览器证据：F09.01–F09.03 已接入 M-only API、rev14 数据表、独立 keyword worker 和两个真实页面；AC09.01–AC09.03 通过，证据见[API09 本地验收](../delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md)。DEC05 已冻结 hit/scan 90 天、规则版本至少 365 天；关键词数据物理清理仍未实现。
 | F10.01 | upload -> file.ready -> import Job -> GET ImportView -> confirm | ready 提供 file_hash/mapping_hash/ETag；确认 202 返回处理 Job，资源始终是同 import | 改映射使 hash/version 更新；旧确认 409；Job ETag 不可替代 Import；文件/解析错误有行结果不猜号码 | AC10.01；闭合 |
 | F10.02 | M 按已核验来源登记同意或 V 提交待核验订阅；之后 opt-out | consent_events 与 suppression 独立于 contacts upsert；最新资格执行时查询 | CSV 重导入不覆盖退订；V 只证明网站会话不证明号码；未核验不生成营销 grant | AC10.02；内部闭合，公开核验条件 DOC04 |
 | F10.03 | M exports -> Job -> export/file_id -> download ticket -> GET gateway | 身份绑定票据，网关读取文件并代理字节；导出列白名单/防公式注入 | B/匿名复制 URL 403；A 登出/撤权后 Range 拒绝；不 302 对象存储，已下载字节不可收回 | AC10.03；闭合 |

@@ -128,7 +128,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC07.03 | 翻译超时/错误或成功后未人工确认 | 原文不丢、不自动外发；成功译文待确认；日志无供应商密钥 |
 | AC08.01 | 创建/重放创建/撤销/过期/scope 越权 key | secret 仅一次返回；重放只元数据；撤销和过期立即拒绝，不能重新读取 secret |
 | AC08.01A | T05-A：M 管理员创建/轮换/撤销 key；同键同内容重放、并发重试与不同内容冲突；K 读取 scope 内连接 | 创建/轮换 secret 一次且 no-store；并发同键只产生一个 key/一次轮换；列表无 secret/hash；resource_scope 在 SQL 分页前过滤；M/K 歧义、写路由K、未知/撤销/过期统一 401；有效 K 请求含未处理 500 均写最小 api_requests |
-| AC08.02A | T05-B：有效 K 请求产生真实明细；M 按时间/key/actor/route/status 查询并按 actor/route 查看观测分组 | 明细模板化且租户隔离；默认24h、最长90天，cursor绑定筛选；2xx/4xx/5xx/other 分类真实，空窗为0/null且不造数；secret/header/query/body 不进响应或审计；该批只做观测，不声明计费/额度 |
+| AC08.02A | T05-B：有效 K 请求产生真实明细；M 按时间/key/actor/route/status 查询并按 actor/route 查看观测分组；执行 DEC05 清理 | 明细模板化且租户隔离；`api_requests.read` 可见租户内内部 UUID/trace；usage-only 只允许 route 聚合，身份维度 403；默认24h、最长90天，cursor绑定筛选；secret/header/query/body 不进响应；90 天边界保留，更旧记录按 `(created_at,id)` 有界批次清理且重放收敛；只做观测，不声明计费/额度 |
 | AC08.01K | T05-C：messages-only、connections-only 和组合 scope；K 读取授权连接内会话/消息 | messages-only 只读4个会话/消息 GET，connections-only仍403；范围外404，未读筛选403；K写/reply-bases401；视图无成员未读/负责人字段；`q`仅匹配联系人显示名，手机号/外部JID不能枚举；撤销/过期立即失效，M行为不变 |
 | AC08.02 | 固定请求中有成功/失败/重放和健康探针 | 指标按批准口径，重复意图不重复计量；key/响应秘密不在日志 |
 | AC08.03 | 沙箱工具传入任意 URL/真实收件人或未配置场景 | 拒绝未定义字段/场景；Demo 不包含 secret；无副作用测试清理可追踪 |

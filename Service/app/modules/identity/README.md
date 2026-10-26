@@ -53,3 +53,4 @@ uv run ruff check app/modules/identity && uv run mypy app
 - **会话（SM01.session）**：`active/revoked/expired`；`authz_version` 失配、成员非 active、用户 disabled 即失效；过期读取时置 `expired`；`logout` 置 `revoked` 且需 Origin+CSRF 双校验；Cookie HttpOnly + SameSite=Lax（生产加 secure），时长 24h（DEC11 冻结前候选）。
 - **MFA 绑定**：`EnrollmentStartRequest` 两个挑战 id 恰居其一；已绑定改绑走 `challenge_id` 分支恒 409 `STATE_CONFLICT`（再验证流程未实现）；重复 start 因 `pending_secret_ref` 已写而 409、不再泄露 URI；confirm 校验 TOTP 后把密文以 `user-mfa` 上下文写入 `users.mfa_secret_ref`（仅当为空）并原子消费挑战。
 - **平台管理员 bootstrap**：无公开 API，仅运维 CLI（`scripts/bootstrap_platform_admin.py`）；user + platform_membership + platform_member_role 单事务落库后独立签发 platform enrollment 挑战，主体提交后挑战失败不回滚主体，转 503 附恢复指引。
+- **租户角色首次授权**：无公开 API，仅受控部署 CLI（`scripts/bootstrap_tenant_role_permissions.py`）；仅对现有租户/角色追加已注册权限，未知权限零部分写入；权限变化递增绑定成员 `authz_version` 并写 system actor 平台审计，重放不重复失效会话。
