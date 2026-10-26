@@ -1,6 +1,6 @@
 # DEC05 Domain Retention Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Add bounded, dry-runnable physical cleanup for the remaining DEC05 identity, support, audit, and keyword retention domains.
 
@@ -31,7 +31,7 @@
 **Interfaces:**
 - Produces: Alembic revision `c4f7a9b1d2e3`, down revision `b3e16f1a2c45`.
 
-- [ ] **Step 1: Write the failing migration test**
+- [x] **Step 1: Write the failing migration test**
 
 The test creates an isolated `_test` MySQL database, upgrades to head, and asserts these exact indexes:
 
@@ -78,17 +78,17 @@ EXPECTED = {
 
 Then downgrade to `b3e16f1a2c45`, assert indexes are absent, upgrade to head, and run `alembic check`.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run: `pytest tests/integration/retention/test_rev17_retention_migration.py -q`
 
 Expected: failure because revision/indexes do not exist.
 
-- [ ] **Step 3: Implement the migration and matching model indexes**
+- [x] **Step 3: Implement the migration and matching model indexes**
 
 Add the revision with the exact indexes above. Add matching `Index(...)` declarations to the relevant SQLAlchemy models so `alembic check` has no drift.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run the migration test, then:
 
@@ -101,7 +101,7 @@ DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_dec05_test \
 
 Expected: index assertions pass and Alembic reports no new upgrade operations.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Service/migrations/versions/c4f7a9b1d2e3_dec05_domain_retention.py \
@@ -123,21 +123,21 @@ git commit -m "feat(dec05): add domain retention indexes"
 - Produces: `purge_identity_retention(*, retain_days: int = 30, batch_size: int = 1000, now: datetime | None = None, dry_run: bool = False) -> dict[str, int]`
 - Produces keys: `auth_sessions`, `platform_sessions`, `auth_challenges`.
 
-- [ ] **Step 1: Write failing identity tests**
+- [x] **Step 1: Write failing identity tests**
 
 Create rows exactly at cutoff, one microsecond before cutoff, active future sessions, revoked sessions using `updated_at`, expired sessions using `expires_at`, pending/expired/consumed/locked challenges, and a platform session referenced by a support session. Assert boundary and active/pending rows survive, old terminal rows are counted/deleted, batch size is honored, dry-run deletes nothing, and a referenced platform session is skipped.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run: `pytest tests/integration/retention/test_identity_retention.py -q`
 
 Expected: import failure because `app.modules.retention.identity` does not exist.
 
-- [ ] **Step 3: Implement shared helpers and identity cleanup**
+- [x] **Step 3: Implement shared helpers and identity cleanup**
 
 Use ordered candidate queries, composite `(tenant_id,id)` deletes where required, and `NOT EXISTS` for support-session references. Return per-table counts and leave the cutoff row untouched.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run the new test and the existing identity support/table tests:
 
@@ -148,7 +148,7 @@ pytest tests/integration/retention/test_identity_retention.py \
 
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Service/app/modules/retention Service/tests/integration/retention/test_identity_retention.py
@@ -165,25 +165,25 @@ git commit -m "feat(dec05): clean terminal identity records"
 - Produces: `purge_support_retention(*, retain_days: int = 90, batch_size: int = 1000, now: datetime | None = None, dry_run: bool = False) -> dict[str, int]`
 - Produces keys: `support_sessions`, `support_access_requests`, `support_access_grants`.
 
-- [ ] **Step 1: Write failing support tests**
+- [x] **Step 1: Write failing support tests**
 
 Cover cutoff equality, old pending request preservation, approved/rejected request deletion, revoked versus expired grants, old/new sessions, batch bounds, repeat convergence, and FK-safe deletion ordering in one invocation.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run: `pytest tests/integration/retention/test_support_retention.py -q`
 
 Expected: module/function missing.
 
-- [ ] **Step 3: Implement support cleanup**
+- [x] **Step 3: Implement support cleanup**
 
 Select and delete sessions first, requests second, grants third. Never include pending requests.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run the support retention test plus existing support acceptance tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Service/app/modules/retention/support.py \
@@ -201,25 +201,25 @@ git commit -m "feat(dec05): clean terminal support access records"
 - Produces: `purge_audit_retention(*, retain_days: int = 365, batch_size: int = 1000, now: datetime | None = None, dry_run: bool = False) -> dict[str, int]`
 - Produces keys: `audit_logs`, `platform_audit_logs`.
 
-- [ ] **Step 1: Write failing audit tests**
+- [x] **Step 1: Write failing audit tests**
 
 Insert tenant and platform rows at cutoff, older, and newer values. Assert strict cutoff behavior, bounded deletion, dry-run, and convergence.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run: `pytest tests/integration/retention/test_audit_retention.py -q`
 
 Expected: module/function missing.
 
-- [ ] **Step 3: Implement controlled audit cleanup**
+- [x] **Step 3: Implement controlled audit cleanup**
 
 Delete only rows older than cutoff. Do not add an HTTP path or write a cleanup audit row.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run the new test and existing audit tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Service/app/modules/retention/audit.py \
@@ -237,25 +237,25 @@ git commit -m "feat(dec05): clean expired audit records"
 - Produces: `purge_keyword_retention(*, hit_retain_days: int = 90, version_retain_days: int = 365, batch_size: int = 1000, now: datetime | None = None, dry_run: bool = False) -> dict[str, int]`
 - Produces keys: `keyword_hits`, `keyword_rule_versions`, `keyword_scan_runs`.
 
-- [ ] **Step 1: Write failing keyword tests**
+- [x] **Step 1: Write failing keyword tests**
 
 Cover old/recent hits, old versions referenced by a hit, old versions equal to the current rule version, unreferenced old versions, recent versions, terminal/active scan jobs, cutoff equality, batch bound, dry-run, and delete order.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run: `pytest tests/integration/retention/test_keyword_retention.py -q`
 
 Expected: module/function missing.
 
-- [ ] **Step 3: Implement keyword cleanup**
+- [x] **Step 3: Implement keyword cleanup**
 
 Delete hits first, then versions after 365 days only when no current rule or hit references them, then scan runs whose job is terminal.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run the new test and existing keyword migration/API tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Service/app/modules/retention/keywords.py \
@@ -276,21 +276,21 @@ git commit -m "feat(dec05): clean expired keyword data safely"
 - CLI domains: `identity`, `support`, `audit`, `keywords`, `all`.
 - JSON output contains `domain`, `dry_run`, `retain_days_by_domain`, `cutoff`, `batches`, and `deleted`.
 
-- [ ] **Step 1: Write failing CLI tests**
+- [x] **Step 1: Write failing CLI tests**
 
 Test invalid batch/run bounds, dry-run propagation, individual and all-domain selection, JSON output, and exit 2 on domain failure.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run: `pytest tests/unit/test_purge_dec05_retention.py -q`
 
 Expected: CLI module missing.
 
-- [ ] **Step 3: Implement the CLI**
+- [x] **Step 3: Implement the CLI**
 
 Use `argparse`, repeat at most `--max-batches`, stop on a zero-delete pass, and never expose raw database URLs or secrets.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run the unit tests and invoke:
 
@@ -301,7 +301,7 @@ DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_dec05_test \
 
 Expected: JSON report with no writes and exit 0.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add Service/scripts/purge_dec05_retention.py Service/tests/unit/test_purge_dec05_retention.py \
@@ -322,23 +322,23 @@ git commit -m "feat(dec05): add bounded retention cleanup CLI"
 - Modify: `docs/WORK-LOG.md`
 - Modify: `docs/traceability.json`
 
-- [ ] **Step 1: Write the acceptance evidence first**
+- [x] **Step 1: Write the acceptance evidence first**
 
 Add an AC entry stating cutoff rows and active/pending records remain, support deletion is FK-safe, audit cleanup is controlled, and referenced rule versions remain.
 
-- [ ] **Step 2: Run the complete DEC05 retention gate**
+- [x] **Step 2: Run the complete DEC05 retention gate**
 
 Run real MySQL migration roundtrip, all four retention test files, CLI dry-run, Ruff and mypy.
 
-- [ ] **Step 3: Record exact test counts and retained gaps**
+- [x] **Step 3: Record exact test counts and retained gaps**
 
 Document that other business-message erasure, backup expiry, and deployment recovery remain outside this batch.
 
-- [ ] **Step 4: Run documentation structure checks**
+- [x] **Step 4: Run documentation structure checks**
 
 Run the Agent Quality built-in checks and `git diff --check`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/architecture/DATA-MODEL.md docs/quality/ACCEPTANCE.md \
@@ -353,7 +353,7 @@ git commit -m "docs(dec05): close domain retention implementation"
 **Files:**
 - Verify only; fix findings in the owning task files.
 
-- [ ] **Step 1: Run full backend tests with real MySQL and coverage**
+- [x] **Step 1: Run full backend tests with real MySQL and coverage**
 
 ```bash
 DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/wa_dec05_full_test \
@@ -363,7 +363,7 @@ python scripts/check_coverage.py /tmp/dec05-coverage.json
 
 Expected: zero failures and line/branch coverage each at least 80%.
 
-- [ ] **Step 2: Run static and migration gates**
+- [x] **Step 2: Run static and migration gates**
 
 ```bash
 python -m ruff check app tests scripts
@@ -374,13 +374,13 @@ python -m alembic check
 
 Expected: all exit 0.
 
-- [ ] **Step 3: Dispatch independent task reviews after every implementation task**
+- [x] **Step 3: Dispatch independent task reviews after every implementation task**
 
 Each review must return both spec compliance and quality approval. Fix and re-review all Critical/Important findings.
 
-- [ ] **Step 4: Dispatch final whole-branch review**
+- [x] **Step 4: Dispatch final whole-branch review**
 
 Review the complete `main...feat/dec05-domain-retention` diff against the design and this plan.
 
-- [ ] **Step 5: Finish the branch using `superpowers:finishing-a-development-branch`**
+- [x] **Step 5: Finish the branch using `superpowers:finishing-a-development-branch`**
 
