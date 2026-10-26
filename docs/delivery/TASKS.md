@@ -80,5 +80,5 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] audit：租户和平台审计 365 天，只允许由运维 CLI 清理，不开放 HTTP 删除。
 - [x] keywords：hit/scan 90 天，规则版本至少 365 天且保护当前版本与仍被 hit 引用的版本。
 - [x] `scripts/purge_dec05_retention.py` 支持 identity/support/audit/keywords/all、batch/run 上限和 dry-run。
-- [x] 真实 MySQL 合并套件 15 passed；隔离库 rev16→rev17→check、Ruff、mypy 通过。
+- [x] 真实 MySQL 合并套件 15 passed；全量后端 693 passed，line 94.69% / branch 83.10%；隔离库 rev16→rev17→check、Ruff、mypy 通过。
 - [ ] 生产调度频率、部署地区、备份与恢复演练仍归 OPS-001/T14。

@@ -661,5 +661,5 @@
 - 审计域仅通过受控 CLI 清理 365 天前记录，不开放 HTTP 删除，也不写新的清理审计行。
 - 关键词域先删 90 天前 hit，再删除至少 365 天且不被当前规则或 surviving hit 引用的版本，最后删除关联终态 Job 的旧 scan run。
 - `scripts/purge_dec05_retention.py` 支持单域/all、batch/run 上限、dry-run 和结构化 JSON；真实 MySQL all-domain dry-run 已通过。
-- 验证：DEC05 合并保留套件 15 passed；真实 MySQL isolated rev16→rev17 downgrade/upgrade/check 通过；Ruff、mypy 通过。没有 API 契约变化，因此 OpenAPI/生成类型不变。
+- 验证：DEC05 合并保留套件 15 passed；真实 MySQL isolated rev16→rev17 downgrade/upgrade/check 通过；全量后端 693 passed，line 94.69% / branch 83.10%；Ruff、98 文件 mypy 和 `alembic check` 零漂移通过。没有 API 契约变化，因此 OpenAPI/生成类型不变。
 - 本批不关闭 OPS-001：生产调度、机器规格、慢查询监控、备份和恢复演练仍需真实部署证据。
