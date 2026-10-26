@@ -181,6 +181,9 @@ class PlatformSession(Base, IDMixin):
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_platform_sessions_token"),
         Index("ix_platform_sessions_status_expires", "status", "expires_at"),
+        # DEC05 清理分别按自然过期和撤销终态时间领取；带 id 的前缀让每批稳定且可索引。
+        Index("ix_platform_sessions_retention_expiry", "expires_at", "id"),
+        Index("ix_platform_sessions_retention_status", "status", "updated_at", "id"),
         CheckConstraint(
             "status in ('active','revoked','expired')",
             name="chk_platform_sessions_status",
@@ -211,6 +214,10 @@ class AuthChallenge(Base, IDMixin):
         UniqueConstraint("challenge_hash", name="uq_auth_challenges_hash"),
         Index("ix_auth_challenges_user_status", "user_id", "status"),
         Index("ix_auth_challenges_expires", "expires_at"),
+        # 已消费、自然过期和锁定挑战使用不同终态时间，DEC05 不按 created_at 猜测。
+        Index("ix_auth_challenges_retention_expiry", "expires_at", "id"),
+        Index("ix_auth_challenges_retention_status", "status", "updated_at", "id"),
+        Index("ix_auth_challenges_retention_consumed", "consumed_at", "id"),
         CheckConstraint("audience in ('platform','tenant')", name="chk_auth_challenges_audience"),
         CheckConstraint(
             "purpose in ('login','mfa_enrollment')", name="chk_auth_challenges_purpose"
@@ -403,6 +410,9 @@ class AuthSession(Base, TenantIDMixin, IDMixin):
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_auth_sessions_token"),
         Index("ix_auth_sessions_tenant_member_status", "tenant_id", "membership_id", "status"),
+        # 自然过期与撤销分别按 expires_at、updated_at 计算 30 天保留边界。
+        Index("ix_auth_sessions_retention_expiry", "expires_at", "id"),
+        Index("ix_auth_sessions_retention_status", "status", "updated_at", "id"),
         # M 会话归属某租户某成员：复合外键保证 membership 与 tenant 同源，防跨租户悬挂会话
         ForeignKeyConstraint(
             ["tenant_id", "membership_id"],
@@ -559,6 +569,9 @@ class SupportAccessGrant(Base, TenantIDMixin, IDMixin):
     revoked_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     __table_args__ = (
         Index("ix_support_grants_user_expires", "tenant_id", "support_user_id", "expires_at"),
+        # 未撤销 grant 按 expires_at、撤销 grant 按 revoked_at 进入 90 天清理窗口。
+        Index("ix_support_grants_retention_expiry", "expires_at", "id"),
+        Index("ix_support_grants_retention_revoked", "revoked_at", "id"),
         # 被支持的平台成员：单列外键指向平台成员主键（DMS 三表列注 support_user_id FK）
         ForeignKeyConstraint(
             ["support_user_id"],
@@ -625,6 +638,8 @@ class SupportAccessRequest(Base, TenantIDMixin, IDMixin):
             ["tenant_id"], ["tenants.id"], name="fk_support_access_requests_tenant"
         ),
         Index("ix_support_requests_tenant_decision", "tenant_id", "decision"),
+        # 只有已决申请可从决定更新时间起保留 90 天；pending 无论多旧都不能进入清理。
+        Index("ix_support_requests_retention_decision", "decision", "updated_at", "id"),
     )
 
 
@@ -649,6 +664,9 @@ class SupportSession(Base, TenantIDMixin, IDMixin):
             name="chk_support_sessions_status",
         ),
         Index("ix_support_sessions_grant_status", "grant_id", "status"),
+        # S 会话自然过期按 expires_at，撤销则从 updated_at 起计算 90 天。
+        Index("ix_support_sessions_retention_expiry", "expires_at", "id"),
+        Index("ix_support_sessions_retention_status", "status", "updated_at", "id"),
         # S 会话挂靠 grant 且同租户：DMS 明注复合 FK；单列引用 grants.id 无唯一键可依
         ForeignKeyConstraint(
             ["tenant_id", "grant_id"],
@@ -711,6 +729,8 @@ class AuditLog(Base, TenantIDMixin):
             "created_at",
             "id",
         ),
+        # 运维清理按绝对创建时间跨租户领取；业务查询索引仍保留租户前缀。
+        Index("ix_audit_logs_retention_created", "created_at", "id"),
     )
 
 

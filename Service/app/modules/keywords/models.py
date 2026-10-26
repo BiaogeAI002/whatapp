@@ -76,6 +76,13 @@ class KeywordRuleVersion(Base, TenantIDMixin, IDMixin):
             ["memberships.tenant_id", "memberships.id"],
             name="fk_keyword_rule_versions_created_by",
         ),
+        # 清理只处理 365 天前且不再被当前规则或任何 hit 引用的历史版本。
+        Index(
+            "ix_keyword_rule_versions_retention_created",
+            "created_at",
+            "tenant_id",
+            "id",
+        ),
         ForeignKeyConstraint(
             ["tenant_id"],
             ["tenants.id"],
@@ -133,6 +140,8 @@ class KeywordHit(Base, TenantIDMixin, IDMixin):
             "conversation_id",
             "matched_at",
         ),
+        # 命中事实按 matched_at 跨租户领取，先于规则版本引用检查删除。
+        Index("ix_keyword_hits_retention_matched", "matched_at", "id"),
         ForeignKeyConstraint(
             ["tenant_id", "rule_id"],
             ["keyword_rules.tenant_id", "keyword_rules.id"],
@@ -210,4 +219,6 @@ class KeywordScanRun(Base, TenantIDMixin, IDMixin):
             ["tenants.id"],
             name="fk_keyword_scan_runs_tenant",
         ),
+        # 扫描行是否终态由关联 JobRun 决定；本索引支持稳定领取旧扫描行。
+        Index("ix_keyword_scan_runs_retention_updated", "updated_at", "id"),
     )
