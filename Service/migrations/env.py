@@ -16,6 +16,7 @@ config.set_main_option("sqlalchemy.url", settings.database_url)
 
 from app import db  # noqa: E402
 from app.modules.connections import models as _connection_models  # noqa: E402,F401
+from app.modules.contact_imports import models as _contact_import_models  # noqa: E402,F401
 from app.modules.contacts import models as _contact_models  # noqa: E402,F401
 from app.modules.conversations import models as _conversation_models  # noqa: E402,F401
 from app.modules.developer import models as _developer_models  # noqa: E402,F401

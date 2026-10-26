@@ -265,7 +265,11 @@ ContactView={id,phone?,phone_masked?,display_name?,tags[],source,suppressed,vers
 
 GET `/contacts/{id}/consents`（`contacts.read`）返回按 `occurred_at DESC,id DESC` 排序的追加式 `ListEnvelope<ConsentEventView>`；POST `/contacts/{id}/consents`（`contacts.consent`）+CSRF 接受 `{channel,purpose:service/marketing,action:grant/withdraw,source,evidence_ref,policy_version,occurred_at}`。事件时间晚于服务器时间 5 分钟返回 400；历史只追加，不提供修改或删除。`contacts.suppressed` 由该联系人 marketing purpose 的最新有效事件重新推导，较早乱序 grant 不覆盖较晚 withdraw。POST `/contacts/{id}/opt-out`（`contacts.consent`）+CSRF `{channel,reason}` -> 204，等价于追加营销 withdraw，不能删除历史。
 
-F10-A 不包含 K 写入、文件导入/导出、公开订阅确认、营销发送或供应商号码注册检查；这些后续面继续保留独立契约。POST `/contact-imports` M {file_id,mapping:{phone,display_name?,first_name?,last_name?,other?,custom?},default_region?} -> 202 Job(resource=contact_import)，变量/冲突见第5节。GET `/contact-imports/{id}` -> ImportView+Import ETag，ready 提供 file_hash/mapping_hash/version；POST `/contact-imports/{id}/confirm` +If-Match {file_hash,mapping_hash} -> 202 Job，同值且冲突已解决才确认。PATCH `/contact-imports/{id}` {mapping,default_region?}+If-Match 回 validating，旧hash失效；Job ETag不可替代Import ETag。POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单。
+F10.01-A 手工导入：POST `/contact-imports/manual` M（contacts.import）+CSRF+Idempotency-Key，`{rows:[{phone,display_name?,variables?}],default_region?}`，最多 1,000 行 -> 202 Job；Import 与 `contact_import_validate` Job 同事务创建。`variables` 键匹配 `[a-z][a-z0-9_]{0,31}`，保留键 phone/display_name/whatsapp_number 禁止，值最长 500，单行最多 20 项。GET `/contact-imports/{id}` -> ImportView+ETag，包含 source_kind、status、counts、source_hash、config_hash、validation/processing Job ID 与 version。GET `/contact-imports/{id}/rows` M 支持 disposition/limit/cursor，返回脱敏 ImportRowView；完整号码需 contacts.pii.read。
+
+PATCH `/contact-imports/{id}/row-resolutions` M+CSRF+If-Match 只允许 ready 状态提交 `{choices:[{normalized_contact_ref,row_id}]}`，每个变量冲突组必须明确选择一行；保存后 incremented version、重算 config_hash、进入 validating 并创建新的 validation Job。POST `/contact-imports/{id}/confirm` M+CSRF+If-Match+Idempotency-Key `{source_hash,config_hash}` -> 202 `contact_import_apply` Job；旧版本/hash、未解决冲突或非 ready 状态 409。导入校验和确认均不得创建同意事件；确认复用既有联系人，不覆盖姓名、标签、source、同意、退订、suppression 或擦除状态。
+
+F10.01-A 不包含文件上传/扫描/存储、错误清单下载、联系人导出、公开订阅确认、营销发送或供应商号码注册检查。后续 F10.01-B 的 POST `/contact-imports` 文件路径必须只在通用文件域返回 tenant-bound `file.ready` 后进入同一 row/validation/apply 内核；POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单留后续文件域实现。
 
 ### API11 消息模板和营销（F11）
 

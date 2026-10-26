@@ -87,7 +87,7 @@ erDiagram
 | `contact_identities` T | contact_id:Id!、identity_type:lid/msisdn!、external_id:V(255)!、first_seen_at:Time!、last_seen_at:Time! | tenant+identity_type+external_id 唯一；external_id 保存去掉 @lid/@s.whatsapp.net 后缀后的原始标识，@lid 与 @s.whatsapp.net 并存，不把 LID 反推为手机号 |
 | `consent_events` T | contact_id:Id!、channel:V(32)!、purpose:service/marketing!、action:grant/withdraw!、source:V(100)!、evidence_ref:V(255)!、policy_version:V(40)!、occurred_at:Time! | rev19 索引 tenant+contact+purpose+occurred_at+id；只增；同一 purpose 按 `occurred_at DESC,id DESC` 取最终决定，marketing withdraw 使联系人屏蔽，较晚显式 grant 才可恢复 |
 | `suppression_entries` T | contact_id:Id!、channel:V(32)!、reason:V(100)!、active:Bool=true | tenant+contact+channel 唯一；重导入不能覆盖 |
-| `contact_imports` T | file_id:Id!、file_hash:V(64)!、mapping:Json!、mapping_hash:V(64)!、default_region:V(2)?、validation_job_id:Id!、processing_job_id:Id?、status:SM05!、counts:Json!、confirmed_by:Id? | mapping_hash 包含规范化 mapping/default_region/parser_version；预览确认同解析版本；修改 ready 输入回 validating 并刷新 hash/version |
+| `contact_imports` T | source_kind:manual（F10.01-A）!、source_hash:V(64)!、config_hash:V(64)!、default_region:V(2)?、status:SM05!、counts:Json!、validation_job_id:Id?、processing_job_id:Id?、initiator_member_id:Id!、confirmed_by:Id? | rev20 仅允许 manual，不建立占位 file_id；source_hash 固定规范输入快照，config_hash 固定 parser/default_region/冲突选择；修改 ready 输入回 validating 并刷新 hash/version；F10.01-B 再扩 source_kind/file_id |
 | `conversations` T | connection_id:Id!、contact_id:Id!、external_chat_id:V(255)?、last_message_at:Time?、last_inbound_at:Time?、last_message_seq:BigInt=0、archived:Bool=false、starred:Bool=false | 私聊 tenant+connection+contact 唯一；外部 chat ID 非空时 tenant+connection+external_chat_id 唯一；首条外发前允许 null，不伪造外部 ID；群组需 DEC12 独立模型 |
 | `conversation_assignments` T | conversation_id:Id!、membership_id:Id!、assigned_at:Time! | 一对话一个当前负责人；历史写审计 |
 | `conversation_reads` T | conversation_id:Id!、membership_id:Id!、last_read_seq:BigInt=0 | tenant+conversation+member 唯一；读取不能标他人已读，last_read_seq 原子 max 更新且不回退 |
@@ -211,7 +211,7 @@ DEC05 默认保留：M/P 终态会话与认证挑战 30 天，支持申请/grant
 | 实体 / 作用域 | 字段 | 约束与生命周期 |
 | --- | --- | --- |
 | `captcha_challenges` G | preauth_hash:V(255)!、audience:tenant/platform!、answer_hmac:V(255)!、status:pending/consumed/expired/replaced!、expires_at:Time! | 无需已知账号/租户；六字符标准化答案使用服务密钥 HMAC，120 秒单次消费；refresh 失效旧 challenge；签发限流；不存明文答案/图像到日志 |
-| `contact_import_rows` T | import_id:Id!、row_number:Int!、normalized_contact_ref:V(64)!、phone_ciphertext:Text(512)!、variables:Json!、contact_id:Id?、disposition:valid/error/duplicate/conflict!、error_codes:Json!、selected:Bool=true | tenant+import+row_number 唯一；同号码不同变量必须明确行选择；确认后变量不可编辑，后续重导入新记录；含个人数据、保留与擦除同联系人 |
+| `contact_import_rows` T | import_id:Id!、row_number:Int!、normalized_contact_ref:V(64)?、phone_ciphertext:V(512)?、display_name:V(80)?、variables:Json!、contact_id:Id?、disposition:valid/error/duplicate/conflict!、error_codes:Json!、selected:Bool=true | tenant+import+row_number 唯一；有效 E.164 以 AES-GCM 保存，非法原文不落库/不回显；同号码不同变量必须明确行选择；确认后变量不可编辑，后续重导入新记录；含个人数据、保留与擦除同联系人 |
 | `content_presets` T | name:V(80)!、body:Text(4096)!、locale:V(16)!、variable_keys:Json!、media_file_id:Id?、enabled:Bool=true、archived_at:Time?、created_by:Id! | tenant+规范化 name 唯一；本地内容，不存/不声称 provider approved；已计划活动独立快照；改内容递增公共 version；媒体仍受 file_references 限制 |
 | `visitor_read_cursors` T | conversation_id:Id!、visitor_session_id:Id!、read_seq:Int=0 | tenant+conversation+session 唯一；只读到合法 seq，访客所有 tab 共用；不改成员视图 |
 | `keyword_hit_sequences` T | latest_committed_seq:Int=0 | tenant 唯一；创建 hit 时锁此行、增加序号、hit 同事务提交，使捕获基准不会遗漏之后才提交的较小 seq |

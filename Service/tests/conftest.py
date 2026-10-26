@@ -48,6 +48,8 @@ _TABLES = (
     "connection_events",
     "connection_event_inbox",
     "quick_replies",
+    "contact_import_rows",
+    "contact_imports",
     "contacts",
     "contact_identities",
     "conversations",
