@@ -629,3 +629,11 @@
 - REV-002 修复 usage-only 页面被 `api_requests.read` 总门禁阻断；文档明确 `api_requests` 是有效 K 鉴权后的尽力运行观测，列明不记录的拒绝类别、写入失败语义和调用方可复用 trace。全租户 UUID 可见范围与 DEC05 保留清理继续阻断生产。
 - 最终门禁：Service 全量 **644 passed**；独立覆盖率门禁 line **94.47%** / branch **82.90%**；Alembic `upgrade head` 与 `check` 通过；Ruff、91 个源码文件 mypy、API Client 33/33、Admin 191/191、两端 typecheck/lint 和 Admin build 通过。运行时 OpenAPI 双跑 SHA-256 `ab37159f526201d0b54b3743d2742792b4953827a8d2d5a338638dbf44a06727`，手写 OpenAPI 与生成类型已同步。
 - 当前状态：REV-004 passed；REV-002 reviewed/release-blocked；REV-014 reviewed/release-blocked；REV-001/main 合并未触碰。
+
+## 2026-10-25 REV-001 全功能分支技术复查
+
+- 审查 `main=dff82b4..feat/t06-a2f-keywords` 的后端、迁移、权限、前端接入状态、OpenAPI、基础设施和浏览器验收脚本；未扩大功能范围，未合并 `main`。
+- RED→GREEN 修复四类运行问题：K 与 P/S Cookie 可混用；connection worker 忽略 `next_retry_at` 且处理目标未绑定 tenant；迟到 open/connecting 可复活 revoked；rev8–rev14 downgrade 留下孤立 role_permissions。
+- RED→GREEN 加固两处验收假阳性：T05-A 必须逐项符合冻结 HTTP 状态；F06.02A 必须幂等返回同一消息且真实推进到 delivered/read，failed/unknown/超时不再退出成功。
+- 全量门禁：Service 670 passed，line 94.55% / branch 82.94%；真实 MySQL 定向 18/18，验收判定 20/20；Ruff、91 个源码文件 mypy、Alembic upgrade/check、OpenAPI 锁 4/4 通过；API Client 33/33，Admin 191/191，两端 typecheck/lint 与 Admin build 通过。
+- 独立代理模型通道尝试返回 402/404，未产生可采信报告，也未冒充独立复查；本次结论来自当前代理逐项审查与实际门禁。`FLOW-WALKTHROUGHS` 和 `SOURCE-FIELD-DISPOSITIONS` 已复核，本次没有改变来源字段处置。REV-001 技术复查通过，但合并仍等待用户决定；REV-002/DEC05 与 REV-014 产品阻塞保持不变。

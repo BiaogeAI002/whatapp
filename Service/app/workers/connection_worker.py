@@ -2,9 +2,10 @@
 
 import argparse
 import time
+from datetime import UTC, datetime
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from app import db
 from app.core.config import Settings
@@ -22,22 +23,34 @@ def run_once(
     """Process at most one pending check/revoke job."""
 
     with db.session() as session:
-        connection_id = session.execute(
-            select(JobRun.resource_id)
+        job_target = session.execute(
+            select(JobRun.tenant_id, JobRun.resource_id)
             .where(
                 JobRun.resource_type == "connection",
-                JobRun.status.in_(("pending", "retrying")),
                 JobRun.kind.in_(("connection_check", "connection_revoke")),
+                or_(
+                    JobRun.status == "pending",
+                    and_(
+                        JobRun.status == "retrying",
+                        or_(
+                            JobRun.next_retry_at.is_(None),
+                            JobRun.next_retry_at
+                            <= datetime.now(UTC).replace(tzinfo=None),
+                        ),
+                    ),
+                ),
             )
             .order_by(JobRun.created_at, JobRun.id)
             .limit(1)
-        ).scalar_one_or_none()
-    if connection_id is None:
+        ).one_or_none()
+    if job_target is None:
         return False
+    tenant_id, connection_id = job_target
     resolved_settings = settings or cast(Settings, Settings())
     active_adapter = adapter or build_provider_adapter(resolved_settings)
     try:
         return process_next_connection_job(
+            str(tenant_id),
             str(connection_id),
             settings=resolved_settings,
             adapter=active_adapter,

@@ -355,6 +355,12 @@ def downgrade() -> None:
         "DELETE FROM menus WHERE code IN "
         "('menu.connections','menu.provider-configs')"
     )
+    # 撤销连接能力时同步清掉角色上的动作授权，否则旧角色仍会把已经
+    # 从权限目录移除的 connections.* 返回给登录会话。
+    op.execute(
+        "DELETE FROM role_permissions WHERE permission_code IN "
+        "('connections.read','connections.create','connections.update','connections.revoke')"
+    )
     op.execute(
         "DELETE FROM permissions WHERE code IN "
         "('connections.read','connections.create','connections.update','connections.revoke')"

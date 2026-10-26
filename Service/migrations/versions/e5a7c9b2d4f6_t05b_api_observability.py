@@ -61,6 +61,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DELETE FROM menus WHERE code = 'menu.api-requests'")
+    # 请求观测能力撤销时一并清理角色授权，避免目录与有效权限不一致。
+    op.execute(
+        "DELETE FROM role_permissions WHERE permission_code IN "
+        "('api_requests.read','api_usage.read')"
+    )
     op.execute(
         "DELETE FROM permissions WHERE code IN "
         "('api_requests.read','api_usage.read')"

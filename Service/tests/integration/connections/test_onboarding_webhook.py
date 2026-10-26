@@ -1,5 +1,6 @@
 """Onboarding QR reuse and provider webhook inbox/state transitions."""
 
+import pytest
 from helpers import FakeAdapter, setup_connection
 from helpers import headers as _headers
 from sqlalchemy import text
@@ -103,8 +104,9 @@ def test_webhook_is_deduplicated_and_drives_pending_to_active(
     assert rejected.json()["error"]["code"] == "AUTH_REQUIRED"
 
 
-def test_late_close_event_does_not_regress_revoked_connection(
-    client, seed_operator
+@pytest.mark.parametrize("provider_state", ["close", "open", "connecting"])
+def test_late_provider_event_does_not_regress_revoked_connection(
+    client, seed_operator, provider_state
 ):
     fake = FakeAdapter()
     _, csrf, connection_id = setup_connection(client, seed_operator, fake)
@@ -120,18 +122,18 @@ def test_late_close_event_does_not_regress_revoked_connection(
     assert revoked.status_code == 202
     assert run_once(settings=client.app.state.settings, adapter=fake)
 
-    late_close = client.post(
+    late_event = client.post(
         f"/api/v1/webhooks/provider/{connection_id}",
         json={
             "event": "connection.update",
             "instance": fake.created[0],
             "date_time": "2026-10-22T05:18:58.605Z",
             "apikey": "<redacted>",
-            "data": {"state": "close", "statusReason": 401},
+            "data": {"state": provider_state, "statusReason": 401},
         },
         headers={"X-WA-Webhook-Token": "webhook-secret"},
     )
-    assert late_close.status_code == 200
+    assert late_event.status_code == 200
     assert (
         client.get(f"/api/v1/connections/{connection_id}").json()["data"]["status"]
         == "revoked"

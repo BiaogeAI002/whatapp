@@ -379,6 +379,10 @@ def upgrade() -> None:
 def downgrade() -> None:
     """回滚 F06.02A 出站结构与权限；保留 F06.01 入站数据。"""
 
+    # 发送结构撤销后同步撤销角色发送权，避免会话继续暴露无实现的动作。
+    op.execute(
+        "DELETE FROM role_permissions WHERE permission_code = 'messages.send'"
+    )
     op.execute("DELETE FROM permissions WHERE code = 'messages.send'")
     op.drop_table("quota_reservations")
     op.drop_table("quota_buckets")

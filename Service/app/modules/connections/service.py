@@ -5,7 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -487,6 +487,7 @@ def archive_connection(tenant_id: str, connection_id: str) -> dict[str, Any]:
 
 
 def process_next_connection_job(
+    tenant_id: str,
     connection_id: str,
     *,
     settings: Settings,
@@ -499,10 +500,20 @@ def process_next_connection_job(
         run = session.execute(
             select(JobRun)
             .where(
+                JobRun.tenant_id == tenant_id,
                 JobRun.resource_type == "connection",
                 JobRun.resource_id == connection_id,
-                JobRun.status.in_(("pending", "retrying")),
                 JobRun.kind.in_(("connection_check", "connection_revoke")),
+                or_(
+                    JobRun.status == "pending",
+                    and_(
+                        JobRun.status == "retrying",
+                        or_(
+                            JobRun.next_retry_at.is_(None),
+                            JobRun.next_retry_at <= _now(),
+                        ),
+                    ),
+                ),
             )
             .order_by(JobRun.created_at, JobRun.id)
             .with_for_update(skip_locked=True)
@@ -512,7 +523,10 @@ def process_next_connection_job(
             return False
         connection = session.execute(
             select(BusinessConnection)
-            .where(BusinessConnection.id == connection_id)
+            .where(
+                BusinessConnection.tenant_id == tenant_id,
+                BusinessConnection.id == connection_id,
+            )
             .with_for_update()
         ).scalar_one()
         run.status = "running"
@@ -800,7 +814,12 @@ def ingest_webhook(
 
         if event.event == "connection.update":
             event_data = event.payload.get("data")
-            if isinstance(event_data, dict):
+            # revoked/archived 只有显式重新授权才能离开终态；迟到的 provider
+            # open/connecting/close 仍落 Inbox 供审计，但不得复活或降级连接。
+            if (
+                connection.status not in {"revoked", "archived"}
+                and isinstance(event_data, dict)
+            ):
                 provider_state = event_data.get("state")
                 if provider_state == "connecting":
                     _transition(
@@ -819,9 +838,7 @@ def ingest_webhook(
                     connection.authorized_at = now
                     _transition(session, connection, "active", "provider_open")
                 elif provider_state == "close":
-                    if connection.status in {"revoked", "archived"}:
-                        pass
-                    elif connection.status == "disabled":
+                    if connection.status == "disabled":
                         _transition(
                             session, connection, "revoked", "provider_logout"
                         )

@@ -38,6 +38,26 @@ async def _api(browser: Browser, path: str, init: dict[str, Any] | None = None) 
     )
 
 
+def _assert_delivery_verdict(result: dict[str, Any]) -> None:
+    """Require idempotent queueing and a real provider delivery acknowledgement."""
+    expected = {
+        "first_response_status": 202,
+        "replay_response_status": 202,
+        "replay_same_message": True,
+    }
+    for field, expected_value in expected.items():
+        if result.get(field) != expected_value:
+            raise AssertionError(
+                f"{field}: expected {expected_value!r}, got {result.get(field)!r}"
+            )
+    message = result.get("final_message")
+    status = message.get("status") if isinstance(message, dict) else None
+    if status not in {"delivered", "read"}:
+        raise AssertionError(
+            f"final_message: expected delivered/read, got {message!r}"
+        )
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:5174")
@@ -258,12 +278,7 @@ async def main() -> None:
                 "trace_id": current["body"]["trace_id"],
                 "message": matched,
             }
-            if matched and matched.get("status") in {
-                "delivered",
-                "read",
-                "failed",
-                "unknown",
-            }:
+            if matched and matched.get("status") in {"delivered", "read"}:
                 break
             await asyncio.sleep(1)
 
@@ -291,6 +306,7 @@ async def main() -> None:
             "final_message_trace_id": final_messages["trace_id"],
             "final_message": final_messages["message"],
         }
+        _assert_delivery_verdict(result)
         Path(args.result).write_text(
             json.dumps(result, ensure_ascii=False, indent=2),
             encoding="utf-8",

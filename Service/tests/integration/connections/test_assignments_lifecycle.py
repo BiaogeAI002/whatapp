@@ -1,7 +1,9 @@
 """API05 assignments, lifecycle jobs, capabilities and events."""
 
 from helpers import FakeAdapter, headers, setup_connection
+from sqlalchemy import text
 
+from app.integrations.providers.base import ProviderError
 from app.workers.connection_worker import run_once
 
 
@@ -132,3 +134,37 @@ def test_check_marks_degraded_and_recovers_active(client, seed_operator):
         client.get(f"/api/v1/connections/{connection_id}").json()["data"]["status"]
         == "active"
     )
+
+
+def test_failed_connection_job_waits_until_next_retry_at(
+    client, seed_operator, db_engine
+):
+    fake = FakeAdapter()
+    _, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    check = client.post(
+        f"/api/v1/connections/{connection_id}/check",
+        headers=headers(csrf, "connection-check-retry-delay"),
+    )
+    assert check.status_code == 202
+
+    def fail_status(external_id: str) -> str:
+        del external_id
+        raise ProviderError("provider_temporarily_unavailable")
+
+    fake.fetch_status = fail_status  # type: ignore[method-assign]
+    assert run_once(settings=client.app.state.settings, adapter=fake) is True
+    # next_retry_at is one minute in the future, so a busy worker must not
+    # call the provider again before that backoff expires.
+    assert run_once(settings=client.app.state.settings, adapter=fake) is False
+
+    with db_engine.connect() as connection:
+        job = connection.execute(
+            text(
+                "SELECT status,attempt,next_retry_at FROM job_runs "
+                "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": check.json()["data"]["id"]},
+        ).mappings().one()
+    assert job["status"] == "retrying"
+    assert job["attempt"] == 1
+    assert job["next_retry_at"] is not None

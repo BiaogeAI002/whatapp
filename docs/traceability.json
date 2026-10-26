@@ -233,6 +233,16 @@
     },
     {
       "id": "F05",
+      "maintenance": {
+        "date": "2026-10-25",
+        "review": "REV-001",
+        "scope": "Retrying connection jobs honor next_retry_at and tenant scope; late provider states cannot revive revoked or archived connections",
+        "tests": [
+          "Service/tests/integration/connections/test_assignments_lifecycle.py",
+          "Service/tests/integration/connections/test_onboarding_webhook.py",
+          "Service/tests/integration/test_feature_migration_roundtrip.py"
+        ]
+      },
       "requirements": [
         "F05.01",
         "F05.02",
@@ -286,6 +296,14 @@
     },
     {
       "id": "F06",
+      "maintenance": {
+        "date": "2026-10-25",
+        "review": "REV-001",
+        "scope": "F06.02A browser acceptance only succeeds after idempotent queueing and a delivered or read provider state",
+        "tests": [
+          "Service/tests/unit/scripts/test_f0602a_browser_acceptance.py"
+        ]
+      },
       "requirements": [
         "F06.01",
         "F06.02",
@@ -382,6 +400,16 @@
     },
     {
       "id": "F08",
+      "maintenance": {
+        "date": "2026-10-25",
+        "review": "REV-001",
+        "scope": "K rejects M, P, or S session cookies and T05-A browser evidence fails on any frozen status mismatch",
+        "tests": [
+          "Service/tests/integration/developer/test_k_connection_api.py",
+          "Service/tests/unit/scripts/test_t05a_browser_acceptance.py",
+          "Service/tests/integration/test_feature_migration_roundtrip.py"
+        ]
+      },
       "requirements": [
         "F08.01",
         "F08.02",

@@ -15,6 +15,7 @@ from app.core.request_id import get_request_id
 from app.modules.developer.models import ApiRequest
 
 logger = logging.getLogger(__name__)
+_SESSION_COOKIES = ("wa_session", "wa_platform_session", "wa_support_session")
 _CONNECTION_DETAIL = re.compile(
     r"^/api/v1/connections/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}$"
 )
@@ -107,7 +108,9 @@ class KRequestMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if (
             not _allowed_k_route(request.method, request.url.path)
-            or request.cookies.get("wa_session")
+            # K 请求保持单一身份来源；M/P/S 任一会话 Cookie 都不能补充或
+            # 混淆 API key 身份，即使该 Cookie 已过期或属于另一 audience。
+            or any(request.cookies.get(name) for name in _SESSION_COOKIES)
         ):
             return _auth_error(request)
 

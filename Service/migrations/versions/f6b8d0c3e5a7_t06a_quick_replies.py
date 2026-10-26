@@ -95,6 +95,11 @@ def downgrade() -> None:
     """回滚话术菜单、权限与表。"""
 
     op.execute("DELETE FROM menus WHERE code = 'menu.quick-replies'")
+    # 话术表移除后同步撤销角色读写权，避免会话保留无效动作。
+    op.execute(
+        "DELETE FROM role_permissions WHERE permission_code IN "
+        "('quick_replies.read','quick_replies.write')"
+    )
     op.execute(
         "DELETE FROM permissions WHERE code IN "
         "('quick_replies.read','quick_replies.write')"

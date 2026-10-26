@@ -265,6 +265,11 @@ def downgrade() -> None:
         "DELETE FROM menus WHERE code IN "
         "('menu.keyword-rules','menu.keyword-hits')"
     )
+    # 关键词能力移除后同步撤销角色授权，避免登录会话继续得到孤立权限。
+    op.execute(
+        "DELETE FROM role_permissions WHERE permission_code IN "
+        "('keyword_rules.read','keyword_rules.write','keyword_hits.read','keyword_scan.run')"
+    )
     op.execute(
         "DELETE FROM permissions WHERE code IN "
         "('keyword_rules.read','keyword_rules.write','keyword_hits.read','keyword_scan.run')"

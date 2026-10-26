@@ -87,7 +87,7 @@
 
 - REV-004 已通过；不自动批准 `main` 合并。
 - REV-003 本批已完成运行时锁、手写 OpenAPI、生成类型和引用一致性检查。
-- REV-001：功能分支仍禁止合并 `main`，等待整体复查和用户合并决定。
+- REV-001 技术复查已通过；功能分支仍未获用户合并 `main` 的批准。
 
 ## IMPACT-002：T06-A1 话术与草稿插入
 
@@ -267,7 +267,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 ### 未关闭门禁
 
 - DEC05：hit/scan/版本数据的保留、清理和容量策略尚未批准。
-- REV-001：功能分支禁止合并 `main`，等待整体复查和用户合并决定。
+- REV-001 技术复查已通过；功能分支仍未获用户合并 `main` 的批准。
 
 ## IMPACT-004：REV-002/004/014 技术复查修正（2026-10-25）
 
@@ -299,3 +299,34 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | API Client | 33/33；typecheck/lint 通过 |
 | Admin | 191/191；typecheck/lint/build 通过 |
 | OpenAPI | runtime lock 双跑 hash `ab37159f…a06727`；手写 OpenAPI JSON/引用解析通过；生成类型已同步 |
+
+## IMPACT-005：REV-001 全分支技术复查修正（2026-10-25）
+
+### 直接行为影响
+
+| 范围 | 修正 | 用户可见影响 |
+| --- | --- | --- |
+| K 身份边界 | API key 请求同时携带 M/P/S 任一 Cookie 均返回 401 | 平台或支持会话不能与 K 身份叠加；纯 K 和纯 M 读取保持原行为 |
+| 连接 worker | retrying Job 仅在 `next_retry_at` 到期后领取，并同时绑定 tenant_id 和 connection_id | provider 暂时失败后按退避等待，不会紧密重复检查或撤销 |
+| 连接 webhook | revoked/archived 忽略迟到 open/connecting/close 的状态副作用 | 终态连接不会被乱序 provider 事件重新激活；Inbox 审计仍保留 |
+| rev8–rev14 回退 | downgrade 删除权限目录前先删除相应 role_permissions | 回退功能后，旧角色不会继续获得已经不存在的动作权限 |
+| 浏览器验收 | T05-A 状态逐项硬断言；F06.02A 必须到 delivered/read | 身份、轮换、撤销或真实发送失败时脚本退出失败，不再生成假阳性结果 |
+
+### 范围和兼容性
+
+- 没有新增 API、表、列、权限、菜单或页面；OpenAPI 和生成类型无变化。
+- F05、F06.02A、F08.01A 的产品行为和 `connected` 状态不扩张。
+- F06.02A 的 unknown 安全语义未改变：产品仍落 unknown 且不自动重发；真实发送验收脚本不再把 unknown 当成功证据。
+- REV-002/DEC05 和 REV-014 首次授权方案仍是独立发布阻塞；REV-001 技术通过不代表这些产品决定已获批准。
+- `main` 未合并，仍等待用户明确决定。
+
+### 验证证据
+
+| 门禁 | 结果 |
+| --- | --- |
+| Service 全量 | 670 passed |
+| 覆盖率 | line 94.55% / branch 82.94%，分别高于 80% |
+| REV-001 定向 | 真实 MySQL 18/18；浏览器验收判定 20/20 |
+| 迁移 | rev8–rev14 随机隔离库逐级 downgrade/upgrade/check；当前库 upgrade/check 通过 |
+| 静态检查 | Ruff 通过；mypy 91 个源码文件通过；diff check 通过 |
+| 契约与前端 | OpenAPI 锁 4/4；API Client 33/33；Admin 191/191；typecheck/lint/build 通过 |

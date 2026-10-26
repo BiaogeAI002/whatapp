@@ -217,6 +217,27 @@ def test_ambiguous_m_or_k_request_and_request_record(
     assert k_setup["secret"] not in str(request_row.__dict__)
 
 
+@pytest.mark.parametrize(
+    "cookie_name",
+    ["wa_platform_session", "wa_support_session"],
+)
+def test_platform_or_support_cookie_cannot_supplement_k_request(
+    client,
+    k_setup,
+    cookie_name,
+):
+    client.cookies.clear()
+    client.cookies.set(cookie_name, "another-audience-session")
+
+    response = client.get(
+        "/api/v1/connections",
+        headers=k_headers(k_setup["secret"]),
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
 def test_valid_k_request_records_unhandled_500(
     client,
     k_setup,

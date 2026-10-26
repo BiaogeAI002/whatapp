@@ -181,6 +181,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DELETE FROM menus WHERE code = 'menu.api-keys'")
+    # API key 管理能力撤销时一并清理角色授权，避免孤立权限仍参与鉴权。
+    op.execute(
+        "DELETE FROM role_permissions WHERE permission_code IN "
+        "('api_keys.read','api_keys.create','api_keys.rotate','api_keys.revoke')"
+    )
     op.execute(
         "DELETE FROM permissions WHERE code IN "
         "('api_keys.read','api_keys.create','api_keys.rotate','api_keys.revoke')"

@@ -17,6 +17,7 @@ from app.modules.identity.api import (
 from app.modules.identity.services.common import ServiceError
 
 K_API_KEY = APIKeyHeader(name="X-API-Key", scheme_name="K", auto_error=False)
+_SESSION_COOKIES = ("wa_session", "wa_platform_session", "wa_support_session")
 
 
 @dataclass(frozen=True)
@@ -35,10 +36,10 @@ def _resolve_reader(
 ) -> ReaderActor:
     del m_session
     if api_key is not None:
-        if request.cookies.get("wa_session"):
+        if any(request.cookies.get(name) for name in _SESSION_COOKIES):
             raise ServiceError(
                 AUTH_REQUIRED,
-                "API key 请求不能同时携带 M 会话",
+                "API key 请求不能同时携带会话身份",
                 status_code=401,
             )
         authenticated = service.authenticate_api_key(

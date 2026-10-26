@@ -66,6 +66,8 @@ message_receipts = delivered, read
 - Admin：162 passed，typecheck/lint/build 通过；既有 UnoCSS inspector 随机端口和主包体积 warning 保留。
 - Service 全量在干净环境中的最终结果见 `docs/WORK-LOG.md` 当次记录。
 
+REV-001 复查将发送模式的成功判定收紧为：首次与幂等重放均为 202、返回同一 message ID，并且目标消息在轮询窗口内到达 `delivered` 或 `read`。`failed`、`unknown`、持续 `accepted` 和超时均使脚本失败；unknown 不自动重发的安全语义继续由故障注入测试验收。判定正负例 9/9 通过。
+
 ## 决定
 
 F06.02A 转 `connected`。真实浏览器完成 202 入队、Evolution `sendText`、外部 ID、单一 provider 调用、幂等重放、worker 重启安全、额度 consumed、真实 `DELIVERY_ACK → READ` 单调合并和页面“已读”显示；目标设备随后回复“111”并经同一实时 webhook 入站，进一步确认双向链路可用。

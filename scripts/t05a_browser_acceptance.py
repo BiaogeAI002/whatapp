@@ -79,6 +79,32 @@ def _curl_api(
     return {"status": status, "body": response_body}
 
 
+def _assert_acceptance_statuses(result: dict[str, Any]) -> None:
+    """Fail the run unless every frozen T05-A security boundary was observed."""
+    expected = {
+        "m_connection_status": 200,
+        "k_connection_status": 200,
+        "k_connection_count": 1,
+        "ambiguous_m_plus_k_status": 401,
+        "k_management_route_status": 401,
+        "k_write_route_status": 401,
+        "old_key_after_rotate_status": 401,
+        "new_key_after_rotate_status": 200,
+        "revoked_key_status": 401,
+    }
+    for field, expected_value in expected.items():
+        if result.get(field) != expected_value:
+            raise AssertionError(
+                f"{field}: expected {expected_value}, got {result.get(field)!r}"
+            )
+    if not isinstance(result.get("m_connection_count"), int) or result[
+        "m_connection_count"
+    ] < 1:
+        raise AssertionError(
+            f"m_connection_count: expected at least 1, got {result.get('m_connection_count')!r}"
+        )
+
+
 async def _wait_for_secret(browser: Browser, previous: str | None = None) -> str:
     expression = (
         "(function(){"
@@ -257,6 +283,7 @@ async def main() -> None:
 
         result = {
             "mfa_verified": True,
+            "m_connection_status": m_connections["status"],
             "m_connection_count": len(m_connections["body"]["data"]),
             "k_connection_status": k_connections["status"],
             "k_connection_count": len(k_connections["body"]["data"]),
@@ -269,6 +296,7 @@ async def main() -> None:
             "secret_cleared_after_modal": True,
             "screenshot": args.screenshot,
         }
+        _assert_acceptance_statuses(result)
         Path(args.result).write_text(
             json.dumps(result, ensure_ascii=False, indent=2),
             encoding="utf-8",

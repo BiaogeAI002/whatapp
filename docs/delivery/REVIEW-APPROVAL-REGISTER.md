@@ -12,17 +12,17 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前功能分支 | `feat/t06-a2f-keywords` |
-| 当前实现起点 | pushed `7b4feea`；T06-A2F 提交在最终验收后生成 |
+| 当前审核输入 | pushed `79a002f` + REV-001 本地修复；审查基线 `main`=`dff82b4` |
 | `main` | `dff82b4` |
 | 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03 |
 | 整体状态 | T03 done；T04/T05/T06 in progress；T07+ planned |
-| `main` 合并 | 禁止，等待 `REV-001` 和用户合并决定 |
+| `main` 合并 | 未授权；REV-001 技术复查通过后仍等待用户合并决定 |
 
 ## 审核登记
 
 | ID | 触发事件 | GPT/技术复查 | 用户/产品批准 | 外部证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- |
-| REV-001 | 当前功能分支合入 `main` 前 | 复审 `main..当前功能分支 HEAD` 的代码、迁移、权限、测试、契约和验收；T05-C 产品实现基线为 `c28934b` | 合并决定 | 无 | **required** |
+| REV-001 | 当前功能分支合入 `main` 前 | 已复审 `main..当前功能分支` 的代码、迁移、权限、测试、契约和验收；修复 K/P/S 身份混用、连接重试退避、终态 webhook、迁移孤立授权和验收脚本假阳性 | 合并决定仍未授权 | 真实 MySQL 全量、迁移、OpenAPI、前端门禁 | **technical passed 2026-10-25；merge not approved** |
 | REV-002 | API 调用观测进入生产前 | 独立技术复查完成；确认租户过滤和最小字段正确，修复 usage-only 页面；识别全租户明细/UUID 可见、无清理、观测不完整和调用方 trace 四项边界 | 确认全租户可见范围、UUID 展示/导出、尽力观测口径；DEC05 决定保留清理 | 无 | **reviewed 2026-10-25；release blocked by product/DEC05** |
 | REV-003 | 每次运行时 OpenAPI 变化 | 核对 Markdown 手写契约、`OPENAPI-31.json`、`openapi.lock.json` 与生成 TypeScript 类型一致 | 契约范围变化需批准 | 无 | **required per change** |
 | REV-004 | T05-C K 消息正文开放 | 独立技术复查完成；修复 scope 外 cursor、移除原始 JID 与供应商/媒体内部字段、澄清未来候选契约，补轮换保持 scope 回归 | 用户已批准消息正文只读与最小字段范围 | 定向 MySQL 与 OpenAPI/生成类型门禁 | **passed 2026-10-25**；不包含 main 合并 |
@@ -74,6 +74,17 @@
 - rev8–rev12 迁移链在已有数据和非空库上的回退风险。
 - 静态契约、运行时契约和生成类型是否存在语义漂移。
 
+技术复查结果：
+
+- K 请求现在拒绝 M、P、S 任一会话 Cookie，保持单一身份来源；已有 API key 生命周期、SQL 范围过滤和最小请求记录边界未改变。
+- connection worker 只领取到期的 retrying Job，并用 tenant+connection 复合范围处理；provider 迟到的 open/connecting/close 事件仍落 Inbox，但不能让 revoked/archived 连接离开终态。
+- rev8–rev14 downgrade 在移除权限目录前同步删除角色授权；随机隔离 MySQL 库逐级 downgrade、重新 upgrade 和 `alembic check` 通过。
+- T05-A 浏览器脚本现在硬校验 M/K 状态、混合身份、管理/写入拒绝、轮换和撤销结果；F06.02A 发送脚本只有在幂等 202 且目标消息到达 delivered/read 时成功，failed/unknown/超时不能伪装真实发送验收通过。
+- 运行时 OpenAPI 锁、手写 JSON、生成 TypeScript 类型和前端接入状态未发现语义漂移；connected/demo 状态没有扩大。
+- 尝试调用独立代理复查时模型通道返回 402/404，未产生可采信报告，也未计作独立复查证据；REV-001 结论来自当前代理逐项代码审查和实际门禁。
+
+最终门禁：Service 670/670，line 94.55% / branch 82.94%；真实 MySQL 定向 18/18；验收判定 20/20；Ruff、91 个源码文件 mypy 通过；Alembic upgrade/check 和 rev8–rev14 往返通过；OpenAPI 锁 4/4；API Client 33/33；Admin 191/191，typecheck/lint/build 通过。REV-002 的产品/DEC05 阻塞和 REV-014 的首次授权决策阻塞保持不变。技术通过不授权合并 `main`。
+
 ### REV-002 观测数据访问与隐私
 
 需要补的明确批准项：
@@ -110,7 +121,7 @@ API Client typecheck/test
 - key scope 组合、新建 key 后 scope 是否即时生效，以及轮换是否保持原 scope。
 - 外部 JID、手机号片段和联系人显示名搜索是否仍构成枚举 oracle。
 
-该复查不自动批准 `main` 合并；合并仍由 REV-001 和用户决定。
+该复查不自动批准 `main` 合并；REV-001 技术复查已通过，合并仍由用户决定。
 
 技术复查结果：连接授权继续在 SQL `LIMIT` 前过滤，cursor 锚点也重验 connection scope；K 会话不再返回 `external_chat_id`，消息只保留正文/方向/类型/时间/状态/版本，不再返回 caption、file_id、external_message_id。四个 GET、M/K 互斥和全部写面禁用保持不变；key 轮换保持原 scopes/resource scope 有回归证据。后文 K-create/K-send/媒体模板段已标为未来候选，不再冒充 runtime。
 
@@ -139,7 +150,7 @@ API Client typecheck/test
 
 复查共发现并修复 6 项：相同 phrase/mode 仍追加版本、gap-fill 信任客户端终点、24 小时消息 ID 全量载入、超过 24 小时的积压无法恢复、keyset 查询缺少复合索引、未来 range 水位阻断补扫。每项均以真实 MySQL 回归验证 RED→GREEN；第四轮结论为无可执行正确性问题。最终 F09 定向集成 31/31，Service 640/640，REV-015 状态为 passed。
 
-该复查不自动批准 `main` 合并；合并仍由 REV-001 和用户决定。
+该复查不自动批准 `main` 合并；REV-001 技术复查已通过，合并仍由用户决定。
 
 ## 关闭规则
 

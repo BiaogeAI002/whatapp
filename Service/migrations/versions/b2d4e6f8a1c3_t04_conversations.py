@@ -287,6 +287,11 @@ def downgrade() -> None:
     """回滚 T04 会话域，保留 T01-T03 身份与连接数据。"""
 
     op.execute("DELETE FROM menus WHERE code = 'menu.conversations'")
+    # 会话域被移除后，旧角色不能继续获得对应动作权限。
+    op.execute(
+        "DELETE FROM role_permissions WHERE permission_code IN "
+        "('messages.read','conversations.create','conversations.update','conversations.assign')"
+    )
     op.execute(
         "DELETE FROM permissions WHERE code IN "
         "('messages.read','conversations.create','conversations.update','conversations.assign')"
