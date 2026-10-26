@@ -175,6 +175,13 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
 | AC22.03 | 重复成功事件、取消后成功、模拟失败 | 同事件幂等；冲突 409；终态不复活；沙箱标识贯穿 |
 
+## DEC05 分域保留运行验收
+
+| 编号 | 输入 | 预期 |
+| --- | --- | --- |
+| AC-DEC05.01 | 在 cutoff、cutoff 前 1 微秒、当前时间的身份/支持/审计/关键词数据；active session、future challenge、pending support request、running scan job、current/referenced rule version；支持会话引用平台会话 | 身份 30 天、支持 90 天、审计 365 天、hit/scan 90 天严格按 `< cutoff`；cutoff、active/pending/running/current/referenced 保留；支持删除顺序 session→request→grant；关键词顺序 hit→version→scan；被其他批次子记录引用的 grant/平台会话留待后续收敛 |
+| AC-DEC05.02 | batch_size 2、max-batches 上限、重复运行、dry-run | 每表每批最多 10,000；dry-run 不写入并模拟同批子记录删除；重复运行收敛；CLI 输出结构化 JSON，非法参数或 DB 错误返回 2；审计不新增清理审计行 |
+
 ## 3. 发布级验收
 
 - 22 组获批范围全部有实现/用例/证据，不允许“无截图”就静默跳过；条件延期须 DEC 记录。

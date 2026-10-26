@@ -29,7 +29,7 @@
 | REV-005 | `api_requests` 生产容量与清理前 | 百万行代表性数据完成查询计划、延迟、有界清理、中断续跑和并发影响复核 | DEC05 已批准 | [本地容量审核](REV005-API-REQUEST-CAPACITY-REVIEW.md)；生产机器与慢查询监控仍归 OPS-001 | **passed 2026-10-25** |
 | REV-006 | F08.03 开发者文档和沙箱前 | 审查固定 scenario、受控连接/联系人、无任意 URL/recipient、Job 副作用和下载内容 | 批准沙箱可执行行为 | DOC04 完整 schema | blocked by DOC04 |
 | DEC09 | F08.02B 计费型用量、额度 UI、T11 账单 | 做计量单位、ledger、幂等去重、价格版本和并发预留的结构复核 | 财务/产品批准 | 费用与供应商账单规则 | pending |
-| DEC05 | 观测/审计/会话保留、容量、部署地区和 RPO/RTO | 分域保留、清理边界、不可计算语义和目标/实证区别已审查 | 用户批准 2026-10-25 | 地区、容量、备份/恢复实测仍待部署环境 | **approved 2026-10-25** |
+| DEC05 | 观测/审计/会话保留、容量、部署地区和 RPO/RTO | 分域终态时间、FK 删除顺序、dry-run 与引用保护已实现；identity/support/audit/keywords 合并套件 15 passed | 用户批准 2026-10-25 | 生产机器容量、慢查询、地区、备份/恢复实测仍待部署环境 | **approved and implemented 2026-10-25；OPS-001 blocked** |
 | REV-007 | T06-A 网站客服、话术和关键词批次 | 审查访客身份、claim/transfer CAS、正文权限和关键词幂等 | 批准 T06-A 分批范围与 AC | DEC07 不阻断无翻译子批 | planned |
 | REV-008 | T06 翻译能力 | 审查原文保留、人工确认、失败降级和供应商秘密 | DEC07 批准 | 正规翻译供应商合同 | blocked by DEC07 |
 | REV-009 | T07 导入、营销和模板发送 | 审查同意/退订、逐人变量、快照、额度、暂停/unknown/retry | 批准 T07 计划和发送范围 | DEC09；真实 provider 能力 | blocked |

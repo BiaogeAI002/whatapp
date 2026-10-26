@@ -652,3 +652,14 @@
 - REV-005 使用独立 MySQL 8.4.11 数据库和 1,000,000 条合成 `api_requests` 实测：10 tenants、100 actors、20 routes、120 天分布，数据与索引大于 128 MiB InnoDB buffer pool。明细分页、actor/route 聚合和清理领取均命中预期索引；20 次重复查询 p95 分别为 1.801/95.145/95.942 ms。
 - 固定时点共有 241,657 条过期记录；先运行 5 批后停止，再恢复 20 批并收敛，10,000 行批次 p95 2,126.919 ms、约 5,612.8 rows/s。并发明细查询 20,296 次 p95 2.491 ms，无超时或死锁；cutoff 边界行保留，现有 CLI 按实际时钟再次运行后收敛到 deleted=0。
 - REV-005 转 passed，证据见 `docs/delivery/REV005-API-REQUEST-CAPACITY-REVIEW.md`。该结论是本地代表性容量技术审核，不替代 OPS-001 的生产机器规格、慢查询采集、备份和恢复演练；DEC05 其他域物理清理仍未实现。
+
+## 2026-10-25 DEC05 分域保留清理实现
+
+- rev17 `c4f7a9b1d2e3` 增加身份、支持、审计和关键词终态清理索引；模型 metadata 与迁移一致。
+- 身份域按 expires/revoked/consumed/locked 的真实终态时间清理，平台会话仍被 S 会话引用时跳过。
+- 支持域按 session→request→grant 顺序清理，pending 申请和仍被子记录引用的 grant 保留；dry-run 会模拟同批子记录删除。
+- 审计域仅通过受控 CLI 清理 365 天前记录，不开放 HTTP 删除，也不写新的清理审计行。
+- 关键词域先删 90 天前 hit，再删除至少 365 天且不被当前规则或 surviving hit 引用的版本，最后删除关联终态 Job 的旧 scan run。
+- `scripts/purge_dec05_retention.py` 支持单域/all、batch/run 上限、dry-run 和结构化 JSON；真实 MySQL all-domain dry-run 已通过。
+- 验证：DEC05 合并保留套件 15 passed；真实 MySQL isolated rev16→rev17 downgrade/upgrade/check 通过；Ruff、mypy 通过。没有 API 契约变化，因此 OpenAPI/生成类型不变。
+- 本批不关闭 OPS-001：生产调度、机器规格、慢查询监控、备份和恢复演练仍需真实部署证据。

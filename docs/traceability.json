@@ -473,7 +473,7 @@
       "maintenance": {
         "date": "2026-10-25",
         "decision": "DEC05",
-        "scope": "Keyword hits and scan runs retain 90 days; rule versions retain at least 365 days and no earlier than referenced data; physical cleanup remains deferred"
+        "scope": "Keyword hits and scan runs retain 90 days; rule versions retain at least 365 days and no earlier than referenced data; bounded physical cleanup implemented with current/reference protection"
       },
       "requirements": [
         "F09.01",
@@ -1327,6 +1327,16 @@
         "F22"
       ],
       "resolution": "Screenshot field disposition and sandbox order snapshots"
+    },
+    {
+      "id": "R09",
+      "features": [
+        "F01",
+        "F03",
+        "F08",
+        "F09"
+      ],
+      "resolution": "Bounded DEC05 terminal-time cleanup with FK order, dry-run, and keyword-version reference protection"
     }
   ]
 }

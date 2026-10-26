@@ -349,3 +349,22 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - OPS-001 仍 blocked：单区域要由具体环境显式选择，RPO/RTO 只是目标，必须经过备份与恢复演练才能声称达到。
 - 既有 IMPACT-004/005 中关于 REV-002/014/DEC05 阻塞的描述保留为历史状态，以本条为当前结论。
 - `main` 已在后续授权后合并；本批仍未启用导出、计费、额度 UI、沙箱发送或 K 消息发送。
+
+## IMPACT-007：DEC05 分域保留清理实现（2026-10-25）
+
+### 直接影响
+
+| 数据域 | 默认保留 | 实现边界 |
+| --- | --- | --- |
+| M/P sessions、auth challenges | 30 天 | 过期按 `expires_at`、撤销/锁定按 `updated_at`、消费按 `consumed_at`；被 S 会话引用的平台会话延后 |
+| support sessions/requests/grants | 90 天 | session→request→grant；pending 申请永不清理；仍被未删除子记录引用的 grant 延后 |
+| tenant/platform audit logs | 365 天 | 只允许 `purge_dec05_retention.py`；不新增业务删除 API，不写清理审计行 |
+| keyword hits/scan runs | 90 天 | hit→version→scan；scan 必须关联终态 Job |
+| keyword rule versions | 至少 365 天 | 当前规则版本和仍被 hit 引用的版本不删除 |
+
+### 跨层影响
+
+- rev17 增加 16 个终态时间索引，所有索引末列为 `id`，供有界批次稳定领取。
+- CLI 的 `--dry-run` 每个所选域执行一个模拟批次；真跑在空批或 `--max-batches` 停止。
+- 无 API/OpenAPI/TS Client 变化，无前端接入状态变化。
+- 生产调度频率、单区域选择、备份/RPO/RTO 仍归 OPS-001/T14，本实现不声称生产发布完成。

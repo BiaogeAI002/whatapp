@@ -71,3 +71,14 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 范围：日志缺口报告 LOG01，T01 横切设施维护、T14 诊断基础准备；不完成 T14 的生产/监控/恢复验收。当前本地实现已具备字段白名单访问日志、错误分类、请求关联和等级配置；执行证据与最终状态见 WORK-LOG 的 LOG01 条目。新增不改变 T01-T15、DEC 和既有 AC 的业务范围。
 
 后续 LOG02-LOG04 仍按日志报告的前置决策单独推进。
+
+## DEC05 分域保留清理（2026-10-25）
+
+- [x] rev17 `c4f7a9b1d2e3` 增加身份、支持、审计、关键词终态时间索引，模型 metadata 与迁移零漂移。
+- [x] identity：M/P sessions 30 天、auth challenges 30 天；自然过期、撤销、消费、锁定分别按真实终态时间，被 S 会话引用的平台会话延后删除。
+- [x] support：`support_sessions`、已决申请、terminal grants 90 天；删除顺序 session→request→grant，pending 申请不清理。
+- [x] audit：租户和平台审计 365 天，只允许由运维 CLI 清理，不开放 HTTP 删除。
+- [x] keywords：hit/scan 90 天，规则版本至少 365 天且保护当前版本与仍被 hit 引用的版本。
+- [x] `scripts/purge_dec05_retention.py` 支持 identity/support/audit/keywords/all、batch/run 上限和 dry-run。
+- [x] 真实 MySQL 合并套件 15 passed；隔离库 rev16→rev17→check、Ruff、mypy 通过。
+- [ ] 生产调度频率、部署地区、备份与恢复演练仍归 OPS-001/T14。
