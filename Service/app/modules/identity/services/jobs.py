@@ -21,6 +21,7 @@ _JOB_NOT_FOUND_MSG = "作业不存在"
 # invitation 对应 GET /members/invitations/{id}（T02-P3 契约补口新增的脱敏详情面）
 _RESOURCE_URL_TEMPLATES = {
     "invitation": "/api/v1/members/invitations/{}",
+    "contact_import": "/api/v1/contact-imports/{}",
 }
 
 

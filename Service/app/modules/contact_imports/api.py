@@ -1,0 +1,131 @@
+"""F10.01A M-only manual contact import routes."""
+
+from typing import Any, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+
+from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.core.errors import AUTH_REQUIRED
+from app.core.request_id import get_request_id
+from app.modules.contact_imports import schemas as sch
+from app.modules.contact_imports import service
+from app.modules.identity.api import (
+    AUTH_ERROR_RESPONSES,
+    M_SESSION,
+    _actor,
+    _require_idempotency_key,
+    _require_permission,
+    _tenant_id,
+    check_csrf,
+)
+from app.modules.identity.schemas import JobView
+from app.modules.identity.services.common import ServiceError
+
+router = APIRouter(tags=["contact-imports"])
+ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES, 428: {"model": ErrorBody}}
+
+
+def _guard(
+    request: Request,
+    *,
+    mutation: bool = False,
+) -> tuple[str, dict[str, Any]]:
+    actor, session_id = _actor(request)
+    _require_permission(actor, "contacts.import")
+    if mutation:
+        check_csrf(request, session_id)
+    return _tenant_id(session_id), actor
+
+
+def _full_phone(actor: dict[str, Any]) -> bool:
+    try:
+        _require_permission(actor, "contacts.pii.read")
+    except ServiceError:
+        return False
+    return True
+
+
+def _member_id(actor: dict[str, Any]) -> str:
+    member = actor.get("member")
+    if not isinstance(member, dict):
+        raise ServiceError(AUTH_REQUIRED, "会话缺少成员身份", status_code=401)
+    member_id = member.get("id")
+    if not isinstance(member_id, str):
+        raise ServiceError(AUTH_REQUIRED, "会话缺少成员身份", status_code=401)
+    return member_id
+
+
+@router.post(
+    "/contact-imports/manual",
+    status_code=202,
+    response_model=SingleEnvelope[JobView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+            }
+        ]
+    },
+)
+def create_manual_import(
+    body: sch.CreateManualImportRequest,
+    request: Request,
+):
+    tenant_id, actor = _guard(request, mutation=True)
+    data, _ = service.create_manual_import(
+        tenant_id,
+        _member_id(actor),
+        body,
+        idempotency_key=_require_idempotency_key(request),
+    )
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.get(
+    "/contact-imports/{id}",
+    response_model=SingleEnvelope[sch.ContactImportView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def get_contact_import(id: UUID, request: Request, response: Response):
+    tenant_id, _ = _guard(request)
+    data = service.get_import(tenant_id, str(id))
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.get(
+    "/contact-imports/{id}/rows",
+    response_model=ListEnvelope[sch.ContactImportRowView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_contact_import_rows(
+    id: UUID,
+    request: Request,
+    disposition: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
+    if disposition not in {None, "valid", "error", "duplicate", "conflict"}:
+        raise ServiceError("INVALID_REQUEST", "disposition 无效", status_code=400)
+    tenant_id, actor = _guard(request)
+    rows, next_cursor = service.list_import_rows(
+        tenant_id,
+        str(id),
+        disposition=disposition,
+        full_phone=_full_phone(actor),
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
