@@ -61,18 +61,20 @@
 
 1. 浏览器默认扫描结束时间原先只精确到分钟，立即扫描会漏掉当前分钟内刚发生的消息。改为秒级 `datetime-local` 值并增加页面回归断言；复验后历史消息被扫描命中。
 2. rev14 downgrade 原先在 `keyword_hits` 表仍存在外键时显式删除其索引，MySQL 拒绝执行。改为随表删除索引；独立库 `upgrade → downgrade rev13 → upgrade → alembic check` 全部通过。
+3. REV-015 自查发现 `gap_fill` 仅记录模式、未从最近成功水位续扫。现由服务端以租户最近成功水位替换补扫起点，再校验有效窗口不超过 24 小时。
+4. REV-015 自查发现旧 worker 仅在写 Job 终态时检查 generation，租约失效后仍可能继续写 hit。现于每条消息事务内锁定 Job、检查 generation/status/lease 并续租，失去租约立即停止新命中。
 
 ## 自动与迁移门禁
 
-- F09 定向集成：25/25。
-- 关键词模块覆盖率：API line 98.77% / branch 83.33%；schema line/branch 100%；service line 95.71% / branch 86.79%。
+- F09 定向集成：27/27。
+- 关键词模块覆盖率：API line 98.77% / branch 83.33%；schema line/branch 100%；service line 95.88% / branch 86.84%。
 - worker 执行前重新核验发起成员、租户状态和 `keyword_scan.run`；权限撤销用例确认 Job 安全失败、不读取消息且不推进水位。
 - rev14 独立库往返和 `alembic check` 通过。
 - Ruff、mypy 通过。
 - API Client：33/33，typecheck/lint 通过。
 - Admin：190/190，typecheck/lint/build 通过。
 - OpenAPI lock 双跑 SHA-256 一致：`ae05e10e3b4fc4946cfba1e1ba9cdf40d0fc19f241d36a328e369f9a1a5e7523`；运行时 1,226 个 `$ref`、文档 OpenAPI 998 个 `$ref` 均可解析。
-- Service 全量：634 passed；line 94.33% / branch 82.61%。
+- Service 全量：636 passed；line 94.35% / branch 82.63%。
 
 ## 决定
 

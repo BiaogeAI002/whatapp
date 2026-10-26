@@ -170,7 +170,7 @@ def test_worker_uses_snapshot_but_skips_rule_disabled_after_request(
         client,
         actor,
         from_at=from_at,
-        to_at=to_at,
+        to_at=to_at + timedelta(minutes=1),
         mode="gap_fill",
     )
     assert second.status_code == 202
@@ -207,6 +207,63 @@ def test_two_scans_and_worker_replays_never_duplicate_hits(
             )
         ).scalar_one()
     assert hit_count == 2
+
+
+def test_gap_fill_continues_from_latest_successful_watermark(
+    client,
+    db_engine,
+    keyword_setup,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    _create_rule(client, actor)
+    from_at, to_at = _window(db_engine, keyword_setup["tenant"]["id"])
+    first = _create_scan(client, actor, from_at=from_at, to_at=to_at)
+    assert first.status_code == 202
+    assert run_once() is True
+
+    gap_end = to_at + timedelta(minutes=30)
+    gap = _create_scan(
+        client,
+        actor,
+        from_at=from_at - timedelta(hours=1),
+        to_at=gap_end,
+        mode="gap_fill",
+    )
+
+    assert gap.status_code == 202, gap.text
+    assert datetime.fromisoformat(gap.json()["data"]["from_at"]) == to_at
+    assert datetime.fromisoformat(gap.json()["data"]["to_at"]) == gap_end
+
+
+def test_stale_worker_claim_stops_before_writing_new_hits(
+    client,
+    db_engine,
+    keyword_setup,
+    monkeypatch,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    _create_rule(client, actor)
+    from_at, to_at = _window(db_engine, keyword_setup["tenant"]["id"])
+    _create_scan(client, actor, from_at=from_at, to_at=to_at)
+    stale_claim = keyword_service._claim_keyword_scan()
+    assert stale_claim is not None
+    tenant_id = keyword_setup["tenant"]["id"]
+    job_id = stale_claim[1]
+    with Session(db_engine) as session:
+        job = session.get(JobRun, (tenant_id, job_id))
+        assert job is not None
+        job.lease_generation += 1
+        job.lease_until = datetime.now() + timedelta(minutes=5)
+        session.commit()
+
+    monkeypatch.setattr(keyword_service, "_claim_keyword_scan", lambda: stale_claim)
+    assert keyword_service.process_next_keyword_scan() is True
+
+    with Session(db_engine) as session:
+        hit_count = session.execute(
+            select(func.count(KeywordHit.id)).where(KeywordHit.tenant_id == tenant_id)
+        ).scalar_one()
+    assert hit_count == 0
 
 
 def test_failed_scan_keeps_watermark_unchanged(

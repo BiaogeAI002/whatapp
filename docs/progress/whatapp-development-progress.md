@@ -444,4 +444,4 @@ flowchart LR
 - `keyword_scan` Job 使用最长24小时范围、规则版本快照、当前 enabled 过滤、租约/generation、执行前权限重验和成功水位；独立 keyword worker 已加入 Compose。
 - `/keyword-rules` 和 `/keyword-hits` 已接入真实 API、扫描状态和隐藏页暂停的自动刷新；F09 转 connected，F07.01 保持暂缓。
 - 浏览器真实通过历史扫描、v1/v2 规则、显式 baseline、新消息新增、重复扫描去重和停用后拒绝新命中；发现并修复分钟级扫描窗口遗漏与 rev14 downgrade 索引问题。
-- 验证：Service 634 passed，line 94.33% / branch 82.61%；迁移往返、Ruff/mypy、OpenAPI双跑、API Client 33/33、Admin 190/190及typecheck/lint/build通过。证据见 `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`。
+- 验证：REV-015 预审加固后 Service 636 passed，line 94.35% / branch 82.63%；迁移往返、Ruff/mypy、OpenAPI双跑、API Client 33/33、Admin 190/190及typecheck/lint/build通过。证据见 `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`。

@@ -122,6 +122,8 @@ API Client typecheck/test
 - 24 小时限制是否覆盖 API 手工参数、页面和 gap-fill，不存在静默扩大。
 - rev14 downgrade 对新增表、权限和菜单的回退是否完整。
 
+2026-10-25 本地 REV-015 预审发现并修复两项：`gap_fill` 原先未按最近成功水位计算有效起点；旧 worker 原先只在完成阶段检查 generation，失租约后仍可继续逐条写 hit。新增真实 MySQL 回归后，服务端负责补扫续接与 24 小时复验，worker 在每条消息事务内锁 Job、检查并续租；F09 定向集成 27/27。该预审和修复不替代独立 GPT review，REV-015 状态保持 pending。
+
 该复查不自动批准 `main` 合并；合并仍由 REV-001 和用户决定。
 
 ## 关闭规则

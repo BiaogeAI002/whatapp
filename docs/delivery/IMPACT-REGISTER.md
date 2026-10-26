@@ -231,7 +231,8 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 既有租户升级后无关键词规则，需由有权限成员创建；迁移不自动给角色授予新权限。
 - rev14 downgrade 删除六张新表、四个权限和两个菜单；已有规则、版本、命中、基线和扫描历史不会保留。
 - 扫描范围按 UTC 半开区间 `[from_at,to_at)`；前端默认结束时间精确到秒，避免遗漏当前分钟消息。
-- 扫描失败和 worker 租约丢失不推进 watermark；已逐条提交的 hit 保留，重新执行依靠唯一键保持幂等。
+- `gap_fill` 由服务端从租户最近成功 watermark 续接；首次无成功记录时采用调用方明确窗口，最终窗口仍受 24 小时上限约束。
+- 扫描失败和 worker 租约丢失不推进 watermark；每条消息写入前在同一事务验证并续期 generation 对应租约，陈旧 worker 不再产生新 hit。已逐条提交的 hit 保留，重新执行依靠唯一键保持幂等。
 - 生产启用前仍需完成 REV-015，并由部署方分配权限、启动 keyword worker。
 
 ### 明确不受影响
@@ -245,9 +246,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 | 门禁 | 结果 |
 | --- | --- |
-| F09 定向集成 | 25/25 |
-| 关键词模块覆盖率 | service line 95.71% / branch 86.79%；schema 100%/100%；API 98.77% / 83.33% |
-| Service 全量 | 634 passed；line 94.33% / branch 82.61% |
+| F09 定向集成 | 27/27 |
+| 关键词模块覆盖率 | service line 95.88% / branch 86.84%；schema 100%/100%；API 98.77% / 83.33% |
+| Service 全量 | 636 passed；line 94.35% / branch 82.63% |
 | 迁移 | rev14 `upgrade → downgrade rev13 → upgrade → alembic check` 通过 |
 | Ruff / mypy | 通过；91 个 source files 无 mypy 错误 |
 | API Client | 33/33；typecheck/lint 通过 |

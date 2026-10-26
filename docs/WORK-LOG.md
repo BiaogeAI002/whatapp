@@ -594,11 +594,18 @@
 - M-only API 提供规则列表/详情/创建/编辑/软停用；POST 使用 CSRF+持久 Idempotency-Key，PATCH/DELETE 使用 CSRF+If-Match。phrase/mode 变化追加不可变版本，enabled-only 更新不新增规则版本。
 - 入站和外发 text 消息在消息事务内按当前启用规则匹配，包含 exact/contains casefold 与同规则版本+消息唯一命中；hit 不复制正文。
 - 每个成员维护独立 baseline；普通 GET、筛选、刷新与自动刷新不推进，只有“从现在起看新增”显式捕获当前 hit_seq。正文筛选额外要求 `messages.read`，`%`/`_` 按字面匹配。
-- `keyword_scan` 通过 JobRun 和独立 keyword worker 执行，范围最长24小时；请求时固定启用规则版本快照，执行前重验发起成员、租户和 `keyword_scan.run`，并按当前 enabled 跳过停用规则。逐消息提交、唯一键去重、租约 generation 防陈旧完成，失败不推进成功水位。
+- `keyword_scan` 通过 JobRun 和独立 keyword worker 执行，范围最长24小时；请求时固定启用规则版本快照，执行前重验发起成员、租户和 `keyword_scan.run`，并按当前 enabled 跳过停用规则。逐消息提交、唯一键去重，初始实现以 generation 防陈旧完成，失败不推进成功水位。
 - `/keyword-rules` 与 `/keyword-hits` 替换演示页，接入真实 CRUD、汇总、新增基准、标量筛选、扫描 Job 状态和 10/30/60 秒自动刷新；页面隐藏时暂停 GET。
 - API Client 新增十个方法及生成类型；F09 注册表和矩阵转 connected。F07.01 网站客服保持暂缓。
 - 浏览器验收发现扫描默认结束时间只精确到分钟，会漏掉当前分钟消息；改为秒级时间并加入回归。另一个问题为 rev14 downgrade 删除外键支撑索引失败；改为随表删除并完成独立库往返。
 - 真实浏览器通过：规则 v1、历史消息扫描命中、编辑 v2、显式 baseline、新消息新增、重复扫描不重复、停用后不再新增。临时成员和业务数据已清理。
-- 验证：Service 634 passed，line 94.33% / branch 82.61%；关键词 service line 95.71% / branch 86.79%，schema 100%/100%，API line 98.77% / branch 83.33%；Ruff、mypy 通过。
+- 初始验证：Service 634 passed，line 94.33% / branch 82.61%；关键词 service line 95.71% / branch 86.79%，schema 100%/100%，API line 98.77% / branch 83.33%；Ruff、mypy 通过。2026-10-25 预审加固后复跑为 Service 636 passed，line 94.35% / branch 82.63%，关键词 service line 95.88% / branch 86.84%。
 - rev14 `upgrade → downgrade rev13 → upgrade → alembic check` 通过，六表/四权限/两菜单 seed 实查；OpenAPI lock 双跑 SHA-256 `ae05e10e…a5e7523` 一致，API Client 33/33、Admin 190/190 及 typecheck/lint/build 通过。
 - 证据见 `docs/delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md`，跨功能影响见 `IMPACT-003`，独立技术复查登记为 REV-015 pending。
+
+## 2026-10-25 T06-A2F REV-015 预审加固
+
+- 仓库与任务复核确认 T06-A2F 七项实施任务均已完成并推送，F07.01 继续暂缓，`main` 未合并；剩余门禁为 REV-015 独立技术复查。
+- 预审发现 `gap_fill` 只保存模式但沿用调用方起点，与“从最近成功水位补扫”契约不一致；现由服务端读取租户最近成功 watermark，并对替换后的有效窗口重新执行正向和 24 小时校验。
+- 预审发现 worker 的 generation 只保护最终状态写入，固定租约过期后旧 worker 仍可写 hit；现每条消息事务先锁 Job，核对 running、generation 和未过期租约并续期，陈旧 worker 在新 hit 前停止。
+- 两项回归先在真实 MySQL 上稳定失败，再修复为通过；F09 定向集成更新为 27/27，Ruff、mypy 和 diff check 通过。独立 GPT review 仍为 pending，不因本地预审自动关闭。

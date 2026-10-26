@@ -484,20 +484,30 @@ def create_keyword_scan(
     from_at: datetime,
     to_at: datetime,
 ) -> dict[str, Any]:
-    """Create a bounded scan Job or reuse the same requester's active equivalent."""
+    """Create a bounded scan Job or reuse the tenant's active equivalent."""
 
     normalized_from = _naive_utc(from_at)
     normalized_to = _naive_utc(to_at)
-    if normalized_to <= normalized_from:
-        raise ServiceError("INVALID_REQUEST", "扫描结束时间必须晚于开始时间", status_code=400)
-    if normalized_to - normalized_from > _SCAN_MAX_WINDOW:
-        raise ServiceError("INVALID_REQUEST", "关键词扫描范围不能超过 24 小时", status_code=400)
     if mode not in {"range", "gap_fill"}:
         raise ServiceError("INVALID_REQUEST", "扫描模式无效", status_code=400)
 
     with db.session() as session:
         # 同租户扫描创建共用命中序号行锁：并发提交相同范围时只能留下一个在途 Job。
         _ensure_hit_sequence(session, tenant_id, lock=True)
+        if mode == "gap_fill":
+            # 补扫从本租户最近成功水位续接；浏览器传入的起点只用于无成功记录的首次窗口。
+            latest_watermark = session.execute(
+                select(func.max(KeywordScanRun.last_success_watermark)).where(
+                    KeywordScanRun.tenant_id == tenant_id,
+                    KeywordScanRun.last_success_watermark.is_not(None),
+                )
+            ).scalar_one()
+            if latest_watermark is not None:
+                normalized_from = latest_watermark
+        if normalized_to <= normalized_from:
+            raise ServiceError("INVALID_REQUEST", "扫描结束时间必须晚于开始时间", status_code=400)
+        if normalized_to - normalized_from > _SCAN_MAX_WINDOW:
+            raise ServiceError("INVALID_REQUEST", "关键词扫描范围不能超过 24 小时", status_code=400)
         snapshot = _rule_version_snapshot(session, tenant_id)
         active = session.execute(
             select(KeywordScanRun, JobRun)
@@ -715,6 +725,39 @@ def _finish_keyword_scan(
         session.commit()
 
 
+def _renew_keyword_scan_lease(
+    session: Session,
+    *,
+    tenant_id: str,
+    job_id: str,
+    lease_generation: int,
+) -> bool:
+    """Keep the current worker lease valid before its next durable hit write."""
+
+    current = now()
+    job = session.execute(
+        select(JobRun)
+        .where(
+            JobRun.tenant_id == tenant_id,
+            JobRun.id == job_id,
+            JobRun.kind == "keyword_scan",
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if (
+        job is None
+        or job.status != "running"
+        or job.lease_generation != lease_generation
+        or job.lease_until is None
+        or job.lease_until < current
+    ):
+        return False
+    # 每条消息与续租在同一事务；接管者无法在本次命中提交前越过 Job 行锁。
+    job.lease_until = current + _SCAN_LEASE
+    job.version += 1
+    return True
+
+
 def process_next_keyword_scan() -> bool:
     """Claim and process one bounded scan, committing each examined message separately."""
 
@@ -772,6 +815,14 @@ def process_next_keyword_scan() -> bool:
             )
         for message_id in message_ids:
             with db.session() as session:
+                if not _renew_keyword_scan_lease(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    lease_generation=lease_generation,
+                ):
+                    # 已被新 generation 接管的 worker 不能再写任何关键词事实或 Job 终态。
+                    return True
                 message = session.execute(
                     select(Message).where(
                         Message.tenant_id == tenant_id,
