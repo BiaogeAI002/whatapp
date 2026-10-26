@@ -77,6 +77,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F09.03 | M POST keyword-scans 合法日期范围 -> Job -> results | 固定规则版本、授权历史范围和游标，异步补扫可恢复 | 超保留/越权拒绝或显式缩小范围；轮询不再触发扫描；重复作业不重复命中 | AC09.03；闭合，保留 DEC05 |
 
 2026-10-24 实现与浏览器证据：F09.01–F09.03 已接入 M-only API、rev14 数据表、独立 keyword worker 和两个真实页面；AC09.01–AC09.03 通过，证据见[API09 本地验收](../delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md)。DEC05 已冻结 hit/scan 90 天、规则版本至少 365 天；关键词数据物理清理仍未实现。
+| F10.00A | M 创建/搜索/标签编辑联系人；登记 marketing grant、withdraw、opt-out | 默认显示遮罩；PII 权限显示完整号码；旧 grant 只追加历史，later withdraw 保持 suppressed | 重放不清退订；只读成员无写入口；导入/发送不入本切片 | AC10.01A；内部闭合 |
 | F10.01 | upload -> file.ready -> import Job -> GET ImportView -> confirm | ready 提供 file_hash/mapping_hash/ETag；确认 202 返回处理 Job，资源始终是同 import | 改映射使 hash/version 更新；旧确认 409；Job ETag 不可替代 Import；文件/解析错误有行结果不猜号码 | AC10.01；闭合 |
 | F10.02 | M 按已核验来源登记同意或 V 提交待核验订阅；之后 opt-out | consent_events 与 suppression 独立于 contacts upsert；最新资格执行时查询 | CSV 重导入不覆盖退订；V 只证明网站会话不证明号码；未核验不生成营销 grant | AC10.02；内部闭合，公开核验条件 DOC04 |
 | F10.03 | M exports -> Job -> export/file_id -> download ticket -> GET gateway | 身份绑定票据，网关读取文件并代理字节；导出列白名单/防公式注入 | B/匿名复制 URL 403；A 登出/撤权后 Range 拒绝；不 302 对象存储，已下载字节不可收回 | AC10.03；闭合 |

@@ -543,7 +543,6 @@
       ],
       "models": [
         "contacts",
-        "contact_tags",
         "consent_events",
         "suppression_entries",
         "contact_imports",

@@ -1,6 +1,6 @@
 # Review and Approval Register
 
-日期：2026-10-25。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
+日期：2026-10-26。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
 
 - GPT/独立技术复查是用户要求的代码、安全、契约和上线前质量门。
 - 产品 DEC、任务范围和生产操作仍由对应用户角色批准。
@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `main` |
-| 当前审核输入 | REV-001–REV-015 收口及 REV-005 容量审核；当前基线 `29cd54a` |
+| 当前分支 | `feat/f10a-contact-consent` |
+| 当前审核输入 | REV-001–REV-015 收口及 F10-A 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03 |
-| 整体状态 | T03 done；T04/T05/T06 in progress；T07+ planned |
-| `main` 合并 | 用户已授权；`feat/t06-a2f-keywords` 于 2026-10-25 fast-forward 至 `58ae02d`，随后审核台账文档提交至 `29cd54a`；合并时双方 `0 ahead / 0 behind` |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A |
+| 整体状态 | T03 done；T04/T05/T06 in progress，F10-A/F07.01-A 切片 done；T07+ planned |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -39,6 +39,7 @@
 | REV-013 | T13 模拟商店和服务端订单 | 审查服务端算价、快照、过期、模拟支付和 production 禁用 | DEC06 | 固定虚构商品/配送资料 | blocked |
 | REV-014 | T06-A1/A1H F07.02 话术库 | 缺陷复查完成；受控部署 bootstrap 可原子追加权限、失效旧会话并写系统审计，重复执行不重复失效 | 用户批准受控 bootstrap 方案 | 定向 MySQL 与全 Admin 门禁 | **passed 2026-10-25** |
 | REV-015 | T06-A2F F09 关键词规则与本地扫描 | 独立 `gpt-6-sol` 四轮复查完成；发现并修复无效 PATCH 生成规则版本、gap-fill 信任客户端终点、24h 消息 ID 全量载入、超 24h 积压无法恢复、缺少 keyset 索引、未来水位阻断补扫；每项均有 RED→GREEN 回归，第四轮无可执行问题 | 用户已批准 T06-A2F 范围；F07.01 明确暂缓 | 无 | **passed 2026-10-25**；user-approved；implementation accepted |
+| REV-016 | F10-A 联系人与同意内核合入前 | 本地代码、权限、乱序同意、CAS、OpenAPI 与真实浏览器检查完成；独立 GPT 复查待额度恢复 | 用户要求继续开发，不等待 GPT 额度 | rev19 往返、真实 MySQL、API Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -151,6 +152,19 @@ API Client typecheck/test
 复查共发现并修复 6 项：相同 phrase/mode 仍追加版本、gap-fill 信任客户端终点、24 小时消息 ID 全量载入、超过 24 小时的积压无法恢复、keyset 查询缺少复合索引、未来 range 水位阻断补扫。每项均以真实 MySQL 回归验证 RED→GREEN；第四轮结论为无可执行正确性问题。最终 F09 定向集成 31/31，Service 640/640，REV-015 状态为 passed。
 
 该复查本身不授权 `main` 合并；用户随后已单独批准并完成合并。
+
+### REV-016 F10-A 联系人与同意内核
+
+本地实现已按批准切片完成，独立复查应重点确认：
+
+- `contacts.tags` JSON 结构与唯一/长度边界，以及不存在独立 `contact_tags` 漂移。
+- `contacts.read/write/pii.read/consent` 的 route、菜单和前端入口是否一致，默认是否不授予既有角色。
+- tenant 过滤、cursor 筛选指纹、跨租户 404 和 PII 搜索/返回边界。
+- duplicate create 的并发唯一键竞争、联系人 CAS 与擦除联系人行为。
+- append-only consent 的 `occurred_at,id` 最终状态、乱序 grant、跨 channel/purpose 语义和 opt-out。
+- 运行时/文档 OpenAPI、生成类型、API Client 和页面字段是否同批一致。
+
+当前证据：`docs/delivery/API10-F10A-LOCAL-MANUAL-TEST.md`、三张真实 Chrome 截图和本批自动化门禁。GPT 额度不健康时该项保持 `independent review pending`，不影响继续完成不依赖复审的实现与本地验收，也不授权合并。
 
 ## 关闭规则
 

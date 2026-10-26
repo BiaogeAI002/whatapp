@@ -672,3 +672,13 @@
 - 浏览器验收使用两名合成客服和内部创建的两条会话。A claim 不代标已读，明确 read/hide 后仅影响 A；A 转交 B 后，B 仍看到原始未读 1。B 随后完成 waiting→resolved→closed。
 - 浏览器发现动作表提取 API 方法后丢失 `this`，修复为客户端实例显式调用并补组件回归。另将 Vite API proxy 改为可由 `VITE_API_PROXY_TARGET` 配置，默认仍为 8100。
 - 验证：rev18 isolated migration + downgrade/upgrade/check 通过；Service 全量 698 passed，line 94.52% / branch 82.51%；web-support+contract tests 9 passed；API Client 34 passed；Admin 195 passed、typecheck/lint/build 通过；Ruff、103 文件 mypy、Alembic check 通过；OpenAPI lock 双跑 SHA-256 `4c3a6b77f46f96b5843e6a6cc2e8483559fbc029f4c04d9606571f87818164cd`；真实 Chrome 证据见 `docs/delivery/API07-F0701A-LOCAL-MANUAL-TEST.md`。
+
+## 2026-10-26 F10-A 联系人与同意内核
+
+- rev19 `e6b9c1d3f5a7` 为 contacts 增加 JSON tags，新增 append-only consent_events，索引 `tenant_id,contact_id,purpose,occurred_at,id`，并 seed `contacts.read/write/pii.read/consent` 与联系人/同意菜单。没有建立独立 contact_tags 表。
+- 后端实现 M-only 联系人列表/创建/详情/If-Match CAS 编辑和追加式同意历史/写入/退订。号码用 `phonenumbers` 规范化为 E.164；默认仅返回遮罩，只有 `contacts.pii.read` 返回完整号码；跨租户和擦除联系人统一 404。
+- 同意最终状态按同一 purpose 的 `occurred_at DESC,id DESC` 推导。真实 MySQL 回归先复现“较晚 withdraw 后追加较早 grant 错误解除 suppression”，修复后只更新联系人，历史仍完整保留；opt-out 通过同一追加路径生效。
+- API Client 增加联系人/同意七个方法与生成类型；`/contacts`、`/consents` 从通用演示页替换为真实页面，支持搜索、标签、联系人 CAS、同意历史、grant/withdraw、opt-out、trace 和权限控制。`/contact-imports` 继续保持 demo-only。
+- 隔离 MySQL 与 Chrome 实测：管理员创建/编辑/搜索/tag、grant→withdraw→opt-out 通过；只读成员仅见 `+86****1234`，无新建/编辑入口。证据与三张截图见 `docs/delivery/API10-F10A-LOCAL-MANUAL-TEST.md`。
+- 验证：contacts 真实 MySQL 4 passed；Service 全量 **702 passed**，line **94.51%** / branch **82.09%**；rev19 独立库 upgrade→downgrade→upgrade→`alembic check` 与验收库 `alembic check` 通过；Ruff、mypy 108 文件通过；OpenAPI lock 4/4，运行时连续导出 SHA-256 `f6b01596838bc51b2c8eafb345febe013dbebbc70929e248b74bbd0893d78eaf`；API Client 35/35，Admin 205/205，typecheck/lint 与 Admin build 通过。
+- F10-A 注册表转 connected；文件导入/导出、公开订阅核验、活动受众和营销发送仍归后续。REV-016 已完成本地代码/契约/浏览器审查，独立 GPT 复查因额度暂不可用保持 pending，不合并 `main`。

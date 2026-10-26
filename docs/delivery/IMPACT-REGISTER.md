@@ -386,3 +386,31 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 真实 MySQL migration、API、契约锁、API Client/Admin 和真实浏览器均通过。
 - F07.01-A 注册表转 connected；F07.01 整体仍为部分完成。
 - 没有调用 Evolution/WhatsApp；站内客服消息与渠道消息保持分离。
+
+## IMPACT-009：F10-A 联系人与同意内核（2026-10-26）
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据 | rev19 为 contacts 增加 JSON tags，并新增 append-only consent_events | 不创建独立 contact_tags；导入行、导出任务和公开订阅表仍未实现 |
+| 号码 | 创建时以 `phonenumbers` 规范化为 E.164 | 合法格式不等于 WhatsApp 注册、活跃或可发送 |
+| PII | 默认返回遮罩；`contacts.pii.read` 才返回完整号码 | `contacts.read` 不隐含 PII 权限 |
+| 联系人编辑 | display_name/tags 使用 If-Match+CSRF | phone/source 不能通过 PATCH 改写；跨租户或擦除统一 404 |
+| 同意 | grant/withdraw 只追加；marketing 最新事件决定 suppressed | 乱序旧 grant 不覆盖较晚 withdraw；没有修改/删除 API |
+| 退订 | opt-out 追加 marketing withdraw | 不删除历史；不打 WhatsApp API，也不跨用途推断 |
+| 前端 | `/contacts`、`/consents` 替换通用演示页 | `/contact-imports` 继续 demo-only；没有活动或营销发送入口 |
+
+### 跨层影响
+
+- OpenAPI 增加 4 条路径和联系人/同意 DTO；生成类型与文档 OpenAPI 同批更新。
+- `contacts.suppressed` 继续作为 F06 服务窗口的发送抑制输入；F10-A 没有把它直接接入营销发送。
+- 新四项权限默认不授予既有角色；真实验收使用隔离测试角色。
+- 联系人列表 `q` 只在具备 PII 权限时搜索号码；标签筛选使用 JSON exact contains，不把号码作为枚举入口。
+- 文件导入、导出、公开订阅核验、活动受众和号码注册检查继续归 F10.01/F10.02/F10.03 与 T07。
+
+### 验证与状态
+
+- 真实 Chrome 通过管理员完整流程和只读成员遮罩/隐藏写入口，证据见 `docs/delivery/API10-F10A-LOCAL-MANUAL-TEST.md`。
+- F10-A 注册表转 connected；F10 整体仍为部分完成。
+- 本次没有发送 WhatsApp 消息、调用 Evolution，也没有处理真实联系人数据。

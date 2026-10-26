@@ -259,11 +259,13 @@ POST `/keyword-scans` M {mode:"range"|"gap_fill",from_at,to_at} -> 202 KeywordSc
 
 ### API10 联系人与导入（F10）
 
-GET/POST `/contacts` M/K-approved，Create={phone:V(32),default_region:V(2)?,display_name:V(80)?,source:V(80)} -> 201 Contact；PATCH `/contacts/{id}` 仅 display_name/tags，不直接修改同意。GET `/contacts/{id}` 默认脱敏，完整号码需单独 contacts.pii.read；POST `/contacts/{id}/consents` M {purpose,action,channel,source,evidence_ref,policy_version,occurred_at} -> 201 同意事件；伪造未来/过旧证明拒绝或待审。
+F10-A 联系人与同意内核已实现，均为 M-only。GET `/contacts`（`contacts.read`）支持 `q`、`tag`、`limit`、`cursor`，返回 `ListEnvelope<ContactView>`；租户过滤和 cursor 筛选指纹先于分页。POST `/contacts`（`contacts.write`）+CSRF，请求为 `{phone:V(32),default_region:V(2)?,display_name:V(80)?,source:V(80),tags:V(40)[]}`；号码经成熟库规范化为 E.164，同 tenant+phone 重放返回既有联系人，创建返回 201、重放返回 200。号码格式有效不代表 WhatsApp 账号注册或活跃。
 
-POST `/contacts/{id}/opt-out` M/K-authorized {channel,reason} -> 204；O 的公开撤回必须签名 purpose token，不提供仅凭手机号就改他人状态的接口。
+ContactView={id,phone?,phone_masked?,display_name?,tags[],source,suppressed,version}。默认只返回遮罩 `phone` 与 `phone_masked`；仅 `contacts.pii.read` 可在同一字段 `phone` 得到规范化完整号码。GET `/contacts/{id}`（`contacts.read`）与 PATCH `/contacts/{id}`（`contacts.write`）同租户绑定；PATCH 仅接受 `display_name`、`tags`，要求 If-Match+CSRF，跨租户/擦除联系人统一 404。
 
-POST `/contact-imports` M {file_id,mapping:{phone,display_name?,first_name?,last_name?,other?,custom?},default_region?} -> 202 Job(resource=contact_import)，变量/冲突见第5节。GET `/contact-imports/{id}` -> ImportView+Import ETag，ready 提供 file_hash/mapping_hash/version；POST `/contact-imports/{id}/confirm` +If-Match {file_hash,mapping_hash} -> 202 Job，同值且冲突已解决才确认。PATCH `/contact-imports/{id}` {mapping,default_region?}+If-Match 回 validating，旧hash失效；Job ETag不可替代Import ETag。POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单。
+GET `/contacts/{id}/consents`（`contacts.read`）返回按 `occurred_at DESC,id DESC` 排序的追加式 `ListEnvelope<ConsentEventView>`；POST `/contacts/{id}/consents`（`contacts.consent`）+CSRF 接受 `{channel,purpose:service/marketing,action:grant/withdraw,source,evidence_ref,policy_version,occurred_at}`。事件时间晚于服务器时间 5 分钟返回 400；历史只追加，不提供修改或删除。`contacts.suppressed` 由该联系人 marketing purpose 的最新有效事件重新推导，较早乱序 grant 不覆盖较晚 withdraw。POST `/contacts/{id}/opt-out`（`contacts.consent`）+CSRF `{channel,reason}` -> 204，等价于追加营销 withdraw，不能删除历史。
+
+F10-A 不包含 K 写入、文件导入/导出、公开订阅确认、营销发送或供应商号码注册检查；这些后续面继续保留独立契约。POST `/contact-imports` M {file_id,mapping:{phone,display_name?,first_name?,last_name?,other?,custom?},default_region?} -> 202 Job(resource=contact_import)，变量/冲突见第5节。GET `/contact-imports/{id}` -> ImportView+Import ETag，ready 提供 file_hash/mapping_hash/version；POST `/contact-imports/{id}/confirm` +If-Match {file_hash,mapping_hash} -> 202 Job，同值且冲突已解决才确认。PATCH `/contact-imports/{id}` {mapping,default_region?}+If-Match 回 validating，旧hash失效；Job ETag不可替代Import ETag。POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单。
 
 ### API11 消息模板和营销（F11）
 
