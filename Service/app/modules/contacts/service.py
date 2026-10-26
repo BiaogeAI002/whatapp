@@ -299,14 +299,22 @@ def create_consent(
             version=1,
         )
         session.add(row)
-        should_suppress = action == "withdraw"
-        should_restore = action == "grant" and purpose == "marketing"
-        if should_suppress and not contact.suppressed:
-            contact.suppressed = True
-            contact.version += 1
-            contact.updated_at = current
-        if should_restore and contact.suppressed:
-            contact.suppressed = False
+        session.flush()
+
+        # 同意事件可能乱序到达；营销发送资格只看该用途按事件时间排序后的最终决定。
+        latest_marketing_action = session.execute(
+            select(ConsentEvent.action)
+            .where(
+                ConsentEvent.tenant_id == tenant_id,
+                ConsentEvent.contact_id == contact_id,
+                ConsentEvent.purpose == "marketing",
+            )
+            .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        suppressed = latest_marketing_action == "withdraw"
+        if contact.suppressed != suppressed:
+            contact.suppressed = suppressed
             contact.version += 1
             contact.updated_at = current
         session.commit()

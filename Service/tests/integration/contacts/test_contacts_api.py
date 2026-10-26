@@ -144,6 +144,26 @@ def test_consent_history_latest_state_and_opt_out(client, contact_setup):
         "grant",
     ]
 
+    late_grant = client.post(
+        f"/api/v1/contacts/{contact_id}/consents",
+        json={
+            "channel": "whatsapp",
+            "purpose": "marketing",
+            "action": "grant",
+            "source": "delayed_import",
+            "evidence_ref": "evidence-older",
+            "policy_version": "policy-v1",
+            "occurred_at": now.isoformat(),
+        },
+        headers=_headers(admin["csrf"]),
+    )
+    assert late_grant.status_code == 201
+    detail = client.get(
+        f"/api/v1/contacts/{contact_id}",
+        headers=ORIGIN,
+    )
+    assert detail.json()["data"]["suppressed"] is True
+
     future = client.post(
         f"/api/v1/contacts/{contact_id}/consents",
         json={
