@@ -1,8 +1,6 @@
 """F10.01-C export creation, bounded CSV generation and claim handling."""
 
-import csv
 import hashlib
-import io
 import json
 import uuid
 from collections.abc import Sequence
@@ -21,6 +19,7 @@ from app.modules.contact_imports.models import ContactImport, ContactImportRow
 from app.modules.contact_imports.service import list_import_error_export_rows
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.exports import schemas as sch
+from app.modules.exports.csv_export import encode_csv
 from app.modules.exports.models import DownloadTicket, ExportJob
 from app.modules.files.models import FileRecord
 from app.modules.files.service import (
@@ -351,20 +350,13 @@ def issue_export_download_ticket(
         }
 
 
-def _sanitize_csv_value(value: object | None) -> str:
-    text = "" if value is None else str(value)
-    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
-        return f"'{text}"
-    return text
-
-
-def _row_values(row: ExportImportErrorRow) -> dict[str, str | int]:
+def _row_values(row: ExportImportErrorRow) -> dict[str, str | int | None]:
     return {
         "row_number": row.row_number,
-        "disposition": _sanitize_csv_value(row.disposition),
-        "error_codes": _sanitize_csv_value("|".join(row.error_codes)),
-        "phone_masked": _sanitize_csv_value(row.phone_masked),
-        "display_name": _sanitize_csv_value(row.display_name),
+        "disposition": row.disposition,
+        "error_codes": "|".join(row.error_codes),
+        "phone_masked": row.phone_masked,
+        "display_name": row.display_name,
         "variables": json.dumps(
             row.variables,
             ensure_ascii=False,
@@ -379,27 +371,15 @@ def export_import_error_csv(
     *,
     fields: Sequence[str],
 ) -> bytes:
-    if len(rows) > _MAX_EXPORT_ROWS:
-        raise ServiceError(
-            "EXPORT_ROW_LIMIT",
-            "错误清单超过 1000 行",
-            status_code=422,
-        )
     canonical_fields = _canonical_fields(fields)
-    output = io.StringIO(newline="")
-    writer = csv.writer(output, lineterminator="\n")
-    writer.writerow(canonical_fields)
-    for row in rows:
-        values = _row_values(row)
-        writer.writerow([values[field] for field in canonical_fields])
-    content = ("\ufeff" + output.getvalue()).encode("utf-8")
-    if len(content) > _MAX_EXPORT_BYTES:
-        raise ServiceError(
-            "EXPORT_FILE_TOO_LARGE",
-            "错误清单超过 10 MiB",
-            status_code=422,
-        )
-    return content
+    return encode_csv(
+        canonical_fields,
+        (_row_values(row) for row in rows),
+        max_rows=_MAX_EXPORT_ROWS,
+        max_bytes=_MAX_EXPORT_BYTES,
+        row_error="错误清单超过 1000 行",
+        size_error="错误清单超过 10 MiB",
+    )
 
 
 def _claim_next_export_job() -> tuple[str, str, str, int] | None:
