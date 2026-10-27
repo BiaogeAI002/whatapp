@@ -188,7 +188,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
       'deletePrivateFile',
       'getJob',
     ],
-    reason: '私有文件真实列表、引用保护、权限与 CAS 校验、异步 file_delete、幂等重放和 Chrome 删除流程已通过验收；自动到期批量清理由 F20.02-B 后续接入。',
+    reason: '私有文件真实列表、引用保护、权限与 CAS 校验、异步 file_delete、幂等重放和 Chrome 删除流程已通过验收；到期 Export 自动清理由 F20.02-B1 独立登记。',
   },
   {
     feature: 'F20.02-B1',

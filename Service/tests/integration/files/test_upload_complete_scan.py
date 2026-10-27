@@ -188,6 +188,7 @@ def test_clean_scan_becomes_ready_and_safe_reads_are_cursor_scoped(client, file_
         "scan_checked_at",
         "error_code",
         "references",
+        "expires_at",
         "created_at",
         "updated_at",
         "version",

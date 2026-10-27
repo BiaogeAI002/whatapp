@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f20.02a-file-safe-delete` |
-| 当前审核输入 | REV-001–REV-022；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f20.02b1-expired-file-retention` |
+| 当前审核输入 | REV-001–REV-023；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -46,6 +46,7 @@
 | REV-020 | F20.01-B / F10.01-C Import 错误清单下载合入前 | rev23、固定 CSV 字段/非 valid 行、独立 export worker、撤权失败、60 秒 member/M session ticket、GET/HEAD/Range 逐请求重验和真实 Chrome 下载检查完成；独立 GPT 复查待额度恢复 | 用户批准 DEC14 并要求开始 F20.01-B/F10.01-C | rev23 往返、Service 790 passed、line 93.07% / branch 80.07%、OpenAPI/Client/Admin、真实 Chrome 与失败路径测试 | **local accepted 2026-10-26；independent review pending；not merged** |
 | REV-021 | F10.03-A 授权联系人导出合入前 | rev24、dataset policy、遮罩/PII 权限、固定字段/过滤、擦除排除、worker、ticket/gateway 重验和真实 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 DEC15 并要求开始 F10.03-A | rev24 往返、Service 808 passed、line 93.12% / branch 80.19%、OpenAPI/Client/Admin、真实 Chrome | **local accepted 2026-10-26；independent review pending；not merged** |
 | REV-022 | F20.02-A 私有文件引用保护与安全删除合入前 | File references、CAS/幂等命令、独立 worker lease/generation、当前权限/引用复验、Import 竞态双闸和真实 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F20.02-A 范围并要求开始实施 | 无 schema 变更；Service 821 passed、line 92.78% / branch 83.71%、OpenAPI 双跑、API Client 41/41、Admin 219/219、Chrome 与磁盘证据 | **local accepted 2026-10-26；independent review pending；not merged** |
+| REV-023 | F20.02-B1 到期 Export File 自动清理合入前 | rev25 索引、File/Export 双到期与 owner 成功选择、系统 Job 分支、有界 scheduler/CLI、retention worker、expiry UI 和 Chrome/磁盘检查完成；独立 GPT 复查待额度恢复 | 用户批准 F20.02-B1 范围并要求开始实施 | rev25 往返/check、Service 836 passed、line 92.80% / branch 83.51%、OpenAPI 双跑、API Client 41/41、Admin 221/221、Chrome、CLI 与磁盘保留证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -254,6 +255,21 @@ API Client typecheck/test
 - `/files` 从 F20 通用 demo 行移出，只有 F20.02-A 登记 `connected`；OpenAPI、生成类型和手写契约无漂移。
 
 当前证据：`docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md`、验收 JSON、真实 Chrome 截图、磁盘删除/保留核对和本批门禁。独立复查仍为 pending，不授权合并 `main`。
+
+### REV-023 F20.02-B1 到期 Export File 自动清理
+
+独立复查应重点确认：
+
+- rev25 `(purpose,status,expires_at,id)` 索引的 upgrade/downgrade/check 和模型 metadata 零漂移。
+- candidate 是否同时要求 File/Export 到期、File ready、owner `export_generate` Job succeeded。
+- system Job 入口是否仅由内部 retention 创建，HTTP/M/P/S/K 身份不能伪造 system initiator。
+- worker 是否在字节删除前后复核 File version、File/Export 到期、唯一所有权、Contact Import 引用和 generation。
+- 存储 FileNotFound/OSError、Job 重放、失败 Job 和活动 Job 复用是否保持 metadata 与状态单调。
+- CLI 是否真正有界、dry-run 无副作用、`--process-jobs` 才执行删除，默认 worker 调度清晰。
+- `/files` 是否只在成功 Export 到期后显示待清理，owner pending 或 Contact Import 不误报。
+- privacy erase、配额、任意 File 下载、预览和备份删除是否仍明确不在本切片。
+
+当前证据：`docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md`、验收 JSON、真实 Chrome 截图、CLI 输出和容器内磁盘核对。独立复查仍为 pending，不授权合并 `main`。
 
 ## 关闭规则
 

@@ -173,6 +173,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `platform_configuration_heads` G | namespace:V(40)!、active_revision:Int! | namespace 唯一，G version CAS |
 | `platform_configuration_revisions` G | namespace:V(40)!、revision:Int!、base_version:Int!、values:Json!、secret_refs:Json!、validation:pending/passed/failed!、active:Bool=false | namespace+revision 唯一；platform_settings 仅物化现用快照，激活时同事务更新 |
 | `files` T | purpose:contact_import/export!、storage_key:V(255)!、filename:V(255)!、declared_mime:V(100)!、detected_mime:V(100)?、size_bytes:BigInt!、sha256:V(64)?、status:SM12.file!、upload_token_hash:V(255)?、upload_expires_at:Time?、uploaded_at:Time?、scan_engine:V(80)?、scan_checked_at:Time?、error_code:V(80)?、created_by:Id! | contact_import 走 intent/PUT/scan，upload_expires_at 非空；export 是内部可信生成 ready File，upload token/expiry 为空；ready 必须有服务端复核 sha；storage_key 唯一、租户前缀且永不公开 |
+| `files` retention | rev25 增加 `(purpose,status,expires_at,id)` 索引 | F20.02-B1 系统扫描只处理到期成功的 Export File；索引不改变 upload token、租户或文件状态语义 |
 | `download_tickets` T | file_id:Id!、ticket_hash:V(255)!、subject_type:member!、subject_id:Id!、auth_session_id:Id!、expires_at:Time!、revoked_at:Time? | rev23 仅开放 M member；60 秒票据不是 bearer 权限，网关逐请求校验同 member/session/当前权限；允许同会话 Range 重试，禁止 302 到对象存储签名链接 |
 | `file_references` T | file_id:Id!、resource_type:V(40)!、resource_id:Id! | 多态类型与同租户校验；被引用删除受限 |
 | `announcements` T | title:V(120)!、body:Text(20000)!、published:Bool=false、expires_at:Time? | 内容转义/消毒；可见组织范围独立校验 |

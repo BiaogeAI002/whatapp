@@ -96,7 +96,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 | `VisitorConversation` | id、status(SM07)、assignee_id?、last_message_at?、message_count、unread_count、last_message_seq、my_read_seq、visitor_presence、transport_status、version；未读按当前主体，公开端不返回成员资料 |
 | `Metrics` | from、to、timezone、definitions_version、values、dimensions；无数据为 null，绝不伪造零 |
 | `Plan` | id、code、name、enabled、plan_version、entitlements[]、version |
-| `File` | id、purpose、filename、declared_mime、detected_mime?、size_bytes、sha256?、status(SM12.file)、scan_engine?、scan_checked_at?、error_code?、references:[{type:"contact_import"/"export",id,status}]、created_at、updated_at、version；无 storage_key、upload token/hash、绝对路径或对象 URL |
+| `File` | id、purpose、filename、declared_mime、detected_mime?、size_bytes、sha256?、status(SM12.file)、scan_engine?、scan_checked_at?、error_code?、references:[{type:"contact_import"/"export",id,status}]、expires_at?、created_at、updated_at、version；无 storage_key、upload token/hash、绝对路径或对象 URL |
 | `SettingView` | namespace、key、value?、secret_configured、version；秘密字段 value 不返回 |
 | `DemoOrder` | id、items（名称/规格/数量/单价快照）、subtotal_minor、shipping_minor、amount_minor、currency、merchant_snapshot、delivery_snapshot（虚构收件人/脱敏电话/虚构地址）、purchase_notice_snapshot、status(SM13)、expires_at、version、sandbox=true；order_token 创建/同 V 恢复时返回，No-store |
 
@@ -355,9 +355,9 @@ GET `/files`/`/{id}` M `files.read` 返回租户内 File DTO，列表使用 curs
 
 F20.01-B 下载票据服务 F10.01-C 与 F10.03-A 的 export File：POST `/exports/{id}/download-tickets` 创建 60 秒、same-session 的 `/api/v1/file-downloads/{ticket}`；URL 不是 bearer 权限，网关逐请求核对 ticket SHA-256、M 会话、member、tenant、export dataset 当前所需权限、export/File ready 与到期。import_errors 要求 contacts.import；contacts 要求 contacts.read，完整号码模式额外要求 contacts.pii.read。缺失或跨租户 404，跨会话/撤权 403 `DOWNLOAD_SUBJECT_MISMATCH`，过期 410。响应 `Cache-Control: private,no-store`、`X-Content-Type-Options:nosniff`，支持单段 Range/HEAD；日志只记录 `/file-downloads/{ticket}` 路由模板。S 支持下载、任意 `/files/{id}` ticket 和公开下载仍未开放。
 
-F20.02-A 安全删除：DELETE `/files/{id}` M `files.write`+CSRF+`If-Match`+`Idempotency-Key` -> 202 `file_delete` Job(resource=file)。只有 `ready`/`rejected`/`failed` File 可提交；仍在 `pending_upload`/`quarantined`/`scanning`/`retrying` 返回 409 `FILE_STATE_CONFLICT`。被 `contact_imports.file_id` 或 `export_jobs.file_id` 引用时返回 409 `RESOURCE_IN_USE`，details 只含白名单引用；已有活动 `file_delete` Job 时，Contact Import 创建返回 409 `FILE_DELETE_IN_PROGRESS`。Contact Import 在读取和最终落库时都检查活动删除 Job，并在落库事务内锁定 File、重验解析时的版本/hash/MIME。同一幂等键与同 File/version 返回同一 Job，改变意图 409；已删除 File 返回最新成功删除 Job。worker 在 File 锁内重验租户、当前权限、版本、状态与引用，删除私有字节后再次按租约 generation 锁定并置为 `deleted`；File 行保留审计，不开放物理行删除、公开 URL、通用引用或批量到期清理。
+F20.02-A 安全删除：DELETE `/files/{id}` M `files.write`+CSRF+`If-Match`+`Idempotency-Key` -> 202 `file_delete` Job(resource=file)。只有 `ready`/`rejected`/`failed` File 可提交；仍在 `pending_upload`/`quarantined`/`scanning`/`retrying` 返回 409 `FILE_STATE_CONFLICT`。被 `contact_imports.file_id` 或 `export_jobs.file_id` 引用时返回 409 `RESOURCE_IN_USE`，details 只含白名单引用；已有活动 `file_delete` Job 时，Contact Import 创建返回 409 `FILE_DELETE_IN_PROGRESS`。Contact Import 在读取和最终落库时都检查活动删除 Job，并在落库事务内锁定 File、重验解析时的版本/hash/MIME。同一幂等键与同 File/version 返回同一 Job，改变意图 409；已删除 File 返回最新成功删除 Job。worker 在 File 锁内重验租户、当前权限、版本、状态与引用，删除私有字节后再次按租约 generation 锁定并置为 `deleted`；File 行保留审计，不开放物理行删除、公开 URL 或通用引用。
 
-导出 File 到期后仍拒绝下载；自动到期清理由 F20.02-B 后续处理。
+F20.02-B1 到期保留：仅 `purpose=export`、`status=ready`、File 与 owning ExportJob 均已到期、对应 `export_generate` JobRun 为 succeeded 的 File 可进入系统 `file_delete`。系统 initiator 固定为 `system`，`initiator_id` 保存原 Export requester 供追溯；Contact Import、未到期 File、missing/non-succeeded owner 和额外引用均不得删除。内部调度以 `(purpose,status,expires_at,id)` 索引有界扫描，创建或复用活动 Job；不得开放任意 system delete HTTP 入口。worker 在字节删除前后复核 File version、到期时间、Export 所有权和 Job generation。成功后 File 变 `deleted`、私有字节移除，File/Export/Job 元数据保留；下载继续按到期规则拒绝。该清理不包含隐私擦除、批量删除任意文件或备份删除。
 
 公开页面只公开经批准发布的静态资产，不能使用上述私有 ticket 绕过发布审核。上传 URL 是受限单对象写能力，与下载身份校验不是同一协议。
 

@@ -603,3 +603,59 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - REV-022 独立 GPT 技术复查 pending。
 - F20.02-B 自动到期、批量保留清理、隐私擦除和运维恢复演练未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-016"></a>
+
+## IMPACT-016：F20.02-B1 到期 Export File 自动清理（2026-10-26）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f20.02b1-expired-file-retention` |
+| 基线 | `d403980`，堆叠在 F20.02-A 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | F20.02-B1 到期 Export File 字节清理 |
+| 功能状态 | F20.02-B1 `connected` |
+| 独立技术复查 | REV-023 local accepted；独立 GPT 复查 pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 文件选择 | 只选择 File/Export 均到期、File ready、owner `export_generate` Job succeeded | Contact Import、未到期、owner pending/failed 文件不清理 |
+| 数据索引 | rev25 `(purpose,status,expires_at,id)` 支撑有界全局扫描 | 不改变 files 表状态、外键或租户语义 |
+| Job | 系统 retention 创建或复用 `file_delete` Job，initiator=`system` | 无 HTTP API 接受 system initiator |
+| Worker | 独立 retention worker 每 60 秒入队并驱动现有 delete worker | 不把 retention 逻辑混入 Export 生成 worker |
+| 删除 | 成功后 File 变 deleted、私有字节移除 | File/Export/Job 行保留；不是隐私擦除或备份删除 |
+| File DTO/UI | 返回 `expires_at`；成功 Export 到期后显示“已到期，等待清理” | owner pending 或 Contact Import 不误报 |
+| CLI | 支持 dry-run、batch-size、max-runs、process-jobs | 默认无自动全库立即操作；1000 runs/10000 batch 上限 |
+
+### 跨层影响
+
+- 普通 M 删除仍要求 `files.write`、CSRF、If-Match 和 Idempotency-Key；系统分支不跳过 File 版本、到期、引用和 generation 复核。
+- `FileNotFound` 保持删除幂等成功；存储错误失败 Job 并保留 metadata。
+- Export ticket 在 File 到期时继续拒绝；retention 删除后 File status 进一步阻断下载。
+- 撤销联系人导出权限不影响 retention，因为到期字节回收与读取权限分离；retention 只认 File/Export owner 生命周期。
+- `/files` 页面不增加“立即全部清理”按钮；系统清理由运维 worker/CLI 控制。
+- OpenAPI 增加 File DTO `expires_at`；registry 增加 API-only F20.02-B1 connected。
+
+### 明确不受影响
+
+- Contact Import、导出 CSV 内容、ticket 格式、RBAC 与租户身份。
+- 消息媒体、品牌素材、模板资源、商品图片和公开下载。
+- 隐私擦除、文件配额、备份对象和对象存储生命周期。
+
+### 验证证据
+
+- real Chrome/CLI：dry-run 1 个候选，正式清理 1 个；到期对象字节消失，其余三类对象和状态保留。
+- CLI 输出、API File 状态和容器内磁盘存在性写入验收 JSON。
+- Service 全量 836 passed，line 92.80% / branch 83.51%；API Client 41/41，Admin 221/221；rev25 check、Ruff、mypy 139 文件、Compose、OpenAPI 双跑与 Admin build 通过。
+- 详细记录：[F20.02B1-EXPIRED-FILE-RETENTION-TEST.md](F20.02B1-EXPIRED-FILE-RETENTION-TEST.md)。
+- 截图/JSON：`docs/delivery/artifacts/f20.02b1/`。
+
+### 未关闭门禁
+
+- REV-023 独立 GPT 技术复查 pending。
+- F20.02-B2 隐私擦除、文件配额和备份删除未实施。
+- 当前堆叠分支不合并 `main`。

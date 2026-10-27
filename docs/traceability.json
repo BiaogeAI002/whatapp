@@ -572,7 +572,7 @@
       ],
       "maintenance": {
         "date": "2026-10-26",
-        "scope": "F10.01-B/C imports and downloads import errors; F10.03-A exports bounded tenant contacts with fixed filters/fields, masked phone by default, optional current contacts.pii.read full-phone mode, and dataset-aware member/M-session-bound download tickets; physical file retention remains planned",
+        "scope": "F10.01-B/C imports and downloads import errors; F10.03-A exports bounded tenant contacts with fixed filters/fields, masked phone by default, optional current contacts.pii.read full-phone mode, and dataset-aware member/M-session-bound download tickets; F20.02-B1 now physically cleans expired generated Export File bytes",
         "tests": [
           "Service/tests/integration/contact_imports",
           "Service/tests/unit/contact_imports",
@@ -1026,9 +1026,9 @@
     {
       "id": "F20",
       "maintenance": {
-        "date": "2026-10-26",
-        "review": "REV-018; REV-020; REV-021; REV-022 local pending independent review",
-        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B provides member/M-auth-session-bound 60-second download tickets and GET/HEAD/Range gateway checks; F20.02-A adds guarded asynchronous deletion for unreferenced ready/rejected/failed Files while preserving metadata",
+        "date": "2026-10-27",
+        "review": "REV-018; REV-020; REV-021; REV-022; REV-023 local pending independent review",
+        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B provides member/M-auth-session-bound 60-second download tickets and GET/HEAD/Range gateway checks; F20.02-A adds guarded asynchronous deletion; F20.02-B1 adds bounded system retention of expired generated Export File bytes while preserving metadata",
         "tests": [
           "Service/tests/unit/files/test_scanner.py",
           "Service/tests/unit/files/test_storage.py",
@@ -1038,6 +1038,10 @@
           "Service/tests/integration/files/test_file_references.py",
           "Service/tests/integration/files/test_file_delete_api.py",
           "Service/tests/integration/files/test_file_delete_worker.py",
+          "Service/tests/integration/files/test_file_retention.py",
+          "Service/tests/integration/files/test_file_retention_worker.py",
+          "Service/tests/unit/files/test_cleanup_expired_files.py",
+          "Service/tests/unit/files/test_file_retention_worker_loop.py",
           "Service/tests/integration/contact_imports/test_file_import_api.py",
           "Service/tests/integration/exports/test_rev23_migration.py",
           "Service/tests/integration/exports/test_rev24_migration.py",
@@ -1046,9 +1050,10 @@
           "docs/delivery/F20.01A-OVERDESIGN-REVIEW.md",
           "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md",
           "docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md",
-          "docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md"
+          "docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md",
+          "docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md"
         ],
-        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md; docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md; docs/delivery/artifacts/f20.02a/acceptance-result.json"
+        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md; docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md; docs/delivery/artifacts/f20.02a/acceptance-result.json; docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md; docs/delivery/artifacts/f20.02b1/acceptance-result.json"
       },
       "requirements": [
         "F20.01",
@@ -1060,7 +1065,7 @@
         "A20",
         "B22"
       ],
-      "disposition": "f20_01a_private_file_core_f20_01b_export_download_and_f20_02a_safe_delete_connected_generic_f20_remaining_planned",
+      "disposition": "f20_01a_private_file_core_f20_01b_export_download_f20_02a_safe_delete_and_f20_02b1_expired_export_retention_connected_generic_f20_remaining_planned",
       "flows": [
         "WF11"
       ],

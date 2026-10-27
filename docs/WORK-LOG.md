@@ -755,3 +755,13 @@
 - 首轮全量误与定向 MySQL 测试并发，`clean_tables` 互相清库导致结果无效；停止残留 pytest 后串行重跑。首轮干净套件 820 passed + 1 条审核台账旧分支断言失败，更新为 F20.02-A 后最终 **821 passed**。
 - 最终门禁：Service **821 passed**，line **92.78%** / branch **83.71%**；F20.02-A 定向删除 API/worker 10 passed；rev24 无 schema 变更，`alembic check` 无新操作；OpenAPI 双跑 SHA-256 `14cc93025da71da9a1df019217a487de4d9aa05dba68d1fe1127cc466ba0cbb5`；API Client **41/41**、Admin **219/219**、typecheck/lint/build、Ruff、mypy 137 文件、Compose 与 diff check 通过。
 - 证据见 `docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md`、验收 JSON 和真实 Chrome 截图。F20.02-A 转 connected；F20.02-B 自动到期/批量保留/隐私擦除继续后续，REV-022 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。
+
+## 2026-10-27 F20.02-B1 到期 Export File 自动清理
+
+- 用户批准继续 F20.02-B1。rev25 `f2002b1a` 新增 `(purpose,status,expires_at,id)` 索引，File DTO 增加 `expires_at`；无其他 schema 变化。
+- 只选择 File/Export 均到期、File ready、owner `export_generate` Job succeeded 的 Export File；Contact Import、未到期、missing/non-succeeded owner 与额外引用不进入清理。
+- 新增系统 `file_delete` Job 分支、有界 retention selector、dry-run/max-runs CLI、独立 `file-retention-worker` 和 Compose 60 秒调度。系统 initiator 不通过 HTTP 暴露，worker 仍复核版本、到期、唯一 Export 所有权、引用和 generation。
+- `/files` 只在 File 与 Export 均到期且 owner Job succeeded 时显示“已到期，等待清理”；owner pending 不误报，删除后显示“已删除”。
+- 真实 Chrome/CLI 验收：dry-run 候选 1、正式入队/处理 1；到期对象字节消失，未到期、Contact Import、owner pending 三个对象及状态保留。常驻 worker 验收期间短暂停止以固定预清理状态，完成后重新启动。
+- 首轮全量复现旧 File DTO 精确字段断言缺少 `expires_at`；补入字段后干净重跑。最终 Service **836 passed**，line **92.80%** / branch **83.51%**；rev25 current/check、OpenAPI 双跑 SHA-256 `99461af8b69a5c8d8a271a10921057bcfb0062a70ce499d5a981786892d54781`、API Client 41/41、Admin 221/221、typecheck/lint/build、Ruff、mypy 139 文件、Compose 与 diff check 通过。
+- 证据见 `docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md`、验收 JSON 和真实 Chrome 截图。F20.02-B1 转 connected；F20.02-B2 隐私擦除、文件配额、任意 File 下载/预览和备份删除继续后续，REV-023 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。
