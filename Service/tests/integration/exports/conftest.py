@@ -11,6 +11,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
 from tests.integration.contact_imports.conftest import import_setup  # noqa: F401
+from tests.integration.contacts.conftest import contact_setup  # noqa: F401
 
 
 @pytest.fixture(scope="module")
@@ -148,3 +149,83 @@ def completed_export(client, import_with_errors):
         "import": import_with_errors,
         "setup": import_with_errors["setup"],
     }
+
+
+def _completed_contact_export(
+    client,
+    contact_fixture,
+    *,
+    include_full_phone: bool,
+):
+    from app.workers.export_worker import run_once as run_export_once
+
+    admin = contact_fixture["switch"](contact_fixture["actors"]["admin"])
+    contact_response = client.post(
+        "/api/v1/contacts",
+        json={
+            "phone": "13900010201",
+            "default_region": "CN",
+            "display_name": "Export Contact",
+            "source": "manual",
+            "tags": ["vip"],
+        },
+        headers={
+            "Origin": "http://testserver",
+            "X-CSRF-Token": admin["csrf"],
+        },
+    )
+    assert contact_response.status_code == 201, contact_response.text
+
+    actor = (
+        admin
+        if include_full_phone
+        else contact_fixture["switch"](contact_fixture["actors"]["masked"])
+    )
+    response = client.post(
+        "/api/v1/exports",
+        json={
+            "dataset": "contacts",
+            "filters": {"tag": "vip"},
+            "include_full_phone": include_full_phone,
+        },
+        headers={
+            "Origin": "http://testserver",
+            "X-CSRF-Token": actor["csrf"],
+            "Idempotency-Key": (
+                "f1003-contact-ticket-full"
+                if include_full_phone
+                else "f1003-contact-ticket-masked"
+            ),
+        },
+    )
+    assert response.status_code == 202, response.text
+    export_id = response.json()["data"]["resource"]["id"]
+    assert run_export_once(settings=client.app.state.settings) is True
+    detail = client.get(
+        f"/api/v1/exports/{export_id}",
+        headers={"Origin": "http://testserver"},
+    ).json()["data"]
+    assert detail["status"] == "succeeded"
+    return {
+        **detail,
+        "actor": actor,
+        "setup": contact_fixture,
+    }
+
+
+@pytest.fixture()
+def completed_masked_contact_export(client, request):
+    return _completed_contact_export(
+        client,
+        request.getfixturevalue("contact_setup"),
+        include_full_phone=False,
+    )
+
+
+@pytest.fixture()
+def completed_full_contact_export(client, request):
+    return _completed_contact_export(
+        client,
+        request.getfixturevalue("contact_setup"),
+        include_full_phone=True,
+    )

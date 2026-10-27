@@ -27,7 +27,7 @@ _INVALID_CURSOR = "cursor 无效或已失效"
 _CURSOR_VERSION = 1
 
 
-def _mask(phone: str | None) -> str | None:
+def mask_phone(phone: str | None) -> str | None:
     if not phone or len(phone) < 4:
         return phone
     return f"{phone[:3]}****{phone[-4:]}"
@@ -62,8 +62,8 @@ def normalize_phone(phone: str, default_region: str | None) -> str:
 def _view(row: Contact, *, full_phone: bool) -> dict[str, Any]:
     return {
         "id": row.id,
-        "phone": row.phone_e164 if full_phone else _mask(row.phone_e164),
-        "phone_masked": _mask(row.phone_e164),
+        "phone": row.phone_e164 if full_phone else mask_phone(row.phone_e164),
+        "phone_masked": mask_phone(row.phone_e164),
         "display_name": row.display_name,
         "tags": row.tags,
         "source": row.source,

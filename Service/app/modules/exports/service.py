@@ -19,8 +19,16 @@ from app.modules.contact_imports.models import ContactImport, ContactImportRow
 from app.modules.contact_imports.service import list_import_error_export_rows
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.exports import schemas as sch
+from app.modules.exports.contact_export import (
+    export_contact_csv,
+    list_contact_export_rows,
+)
 from app.modules.exports.csv_export import encode_csv
 from app.modules.exports.models import DownloadTicket, ExportJob
+from app.modules.exports.policy import (
+    export_operation,
+    required_export_permissions,
+)
 from app.modules.files.models import FileRecord
 from app.modules.files.service import (
     delete_generated_export_file,
@@ -33,7 +41,6 @@ from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services.common import ServiceError, iso, now
 
 _EXPORT_NOT_FOUND = "导出任务不存在"
-_EXPORT_OPERATION = "export.create.import_errors"
 _EXPORT_LIFETIME = timedelta(hours=24)
 _MAX_EXPORT_BYTES = 10 * 1024 * 1024
 _MAX_EXPORT_ROWS = 1_000
@@ -59,9 +66,22 @@ def _canonical_fields(fields: Sequence[str]) -> list[str]:
     ]
 
 
+def _canonical_contact_fields(fields: Sequence[str]) -> list[str]:
+    selected = set(fields)
+    return [
+        field
+        for field in sch.CONTACT_EXPORT_FIELDS
+        if field in selected
+    ]
+
+
 def _request_hash(body: sch.CreateExportRequest) -> str:
     payload = body.model_dump(mode="json")
-    payload["fields"] = _canonical_fields(body.fields)
+    payload["fields"] = (
+        _canonical_fields(body.fields)
+        if isinstance(body, sch.ImportErrorsExportRequest)
+        else _canonical_contact_fields(body.fields)
+    )
     encoded = json.dumps(
         payload,
         sort_keys=True,
@@ -76,6 +96,7 @@ def _idempotency_record(
     member_id: str,
     key: str,
     *,
+    operation: str,
     request_hash: str,
     current: bool = False,
 ) -> IdempotencyRecord | None:
@@ -83,7 +104,7 @@ def _idempotency_record(
         IdempotencyRecord.tenant_id == tenant_id,
         IdempotencyRecord.actor_type == "member",
         IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == _EXPORT_OPERATION,
+        IdempotencyRecord.operation == operation,
         IdempotencyRecord.key == key,
     )
     row = (
@@ -106,6 +127,23 @@ def _idempotency_record(
             status_code=409,
         )
     return row
+
+
+def _require_permissions(
+    current_permissions: set[str],
+    *,
+    dataset: str,
+    include_full_phone: bool,
+    code: str = "FORBIDDEN",
+    status_code: int = 403,
+) -> None:
+    required = required_export_permissions(dataset, include_full_phone)
+    if not set(required).issubset(current_permissions):
+        raise ServiceError(
+            code,
+            "导出权限不足或已失效",
+            status_code=status_code,
+        )
 
 
 def _existing_result(
@@ -141,12 +179,19 @@ def create_import_error_export(
     idempotency_key: str,
 ) -> tuple[dict[str, Any], bool]:
     request_hash = _request_hash(body)
+    operation = export_operation(body.dataset)
     with db.session() as session:
+        _require_permissions(
+            permissions(session, tenant_id, member_id),
+            dataset=body.dataset,
+            include_full_phone=False,
+        )
         existing = _idempotency_record(
             session,
             tenant_id,
             member_id,
             idempotency_key,
+            operation=operation,
             request_hash=request_hash,
         )
         if existing is not None:
@@ -215,7 +260,7 @@ def create_import_error_export(
                 tenant_id=tenant_id,
                 actor_type="member",
                 actor_id=member_id,
-                operation=_EXPORT_OPERATION,
+                operation=operation,
                 key=idempotency_key,
                 request_hash=request_hash,
                 resource_id=export_id,
@@ -235,6 +280,7 @@ def create_import_error_export(
                 tenant_id,
                 member_id,
                 idempotency_key,
+                operation=operation,
                 request_hash=request_hash,
                 current=True,
             )
@@ -246,6 +292,135 @@ def create_import_error_export(
                 status_code=409,
             ) from exc
         return job_svc.get_job(tenant_id, job.id), True
+
+
+def create_contact_export(
+    tenant_id: str,
+    member_id: str,
+    body: sch.ContactsExportRequest,
+    *,
+    idempotency_key: str,
+) -> tuple[dict[str, Any], bool]:
+    request_hash = _request_hash(body)
+    operation = export_operation(body.dataset)
+    with db.session() as session:
+        _require_permissions(
+            permissions(session, tenant_id, member_id),
+            dataset=body.dataset,
+            include_full_phone=body.include_full_phone,
+        )
+        existing = _idempotency_record(
+            session,
+            tenant_id,
+            member_id,
+            idempotency_key,
+            operation=operation,
+            request_hash=request_hash,
+        )
+        if existing is not None:
+            return _existing_result(session, tenant_id, existing), False
+
+        timestamp = now()
+        export_id = str(uuid.uuid4())
+        job = JobRun(
+            tenant_id=tenant_id,
+            kind="export_generate",
+            resource_type="export",
+            resource_id=export_id,
+            initiator_type="member",
+            initiator_id=member_id,
+            expected_resource_version=1,
+            status="pending",
+            processed=0,
+            succeeded=0,
+            failed=0,
+            attempt=0,
+            created_at=timestamp,
+            updated_at=timestamp,
+            version=1,
+        )
+        session.add(job)
+        session.flush()
+        session.add(
+            ExportJob(
+                tenant_id=tenant_id,
+                id=export_id,
+                job_id=job.id,
+                dataset=body.dataset,
+                requested_by=member_id,
+                filters={
+                    "tag": body.filters.tag,
+                    "source": body.filters.source,
+                    "suppressed": body.filters.suppressed,
+                    "include_full_phone": body.include_full_phone,
+                },
+                fields=_canonical_contact_fields(body.fields),
+                file_id=None,
+                expires_at=timestamp + _EXPORT_LIFETIME,
+                created_at=timestamp,
+                updated_at=timestamp,
+                version=1,
+            )
+        )
+        session.add(
+            IdempotencyRecord(
+                tenant_id=tenant_id,
+                actor_type="member",
+                actor_id=member_id,
+                operation=operation,
+                key=idempotency_key,
+                request_hash=request_hash,
+                resource_id=export_id,
+                http_status=202,
+                expires_at=timestamp + timedelta(hours=24),
+                created_at=timestamp,
+                updated_at=timestamp,
+                version=1,
+            )
+        )
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            existing = _idempotency_record(
+                session,
+                tenant_id,
+                member_id,
+                idempotency_key,
+                operation=operation,
+                request_hash=request_hash,
+                current=True,
+            )
+            if existing is not None:
+                return _existing_result(session, tenant_id, existing), False
+            raise ServiceError(
+                STATE_CONFLICT,
+                "导出创建冲突",
+                status_code=409,
+            ) from exc
+        return job_svc.get_job(tenant_id, job.id), True
+
+
+def create_export(
+    tenant_id: str,
+    member_id: str,
+    body: sch.CreateExportRequest,
+    *,
+    idempotency_key: str,
+) -> tuple[dict[str, Any], bool]:
+    if isinstance(body, sch.ImportErrorsExportRequest):
+        return create_import_error_export(
+            tenant_id,
+            member_id,
+            body,
+            idempotency_key=idempotency_key,
+        )
+    return create_contact_export(
+        tenant_id,
+        member_id,
+        body,
+        idempotency_key=idempotency_key,
+    )
 
 
 def _export_view(row: ExportJob, job: JobRun) -> dict[str, Any]:
@@ -260,7 +435,11 @@ def _export_view(row: ExportJob, job: JobRun) -> dict[str, Any]:
     }
 
 
-def get_export(tenant_id: str, export_id: str) -> dict[str, Any]:
+def get_export(
+    tenant_id: str,
+    member_id: str,
+    export_id: str,
+) -> dict[str, Any]:
     with db.session() as session:
         row = session.execute(
             select(ExportJob).where(
@@ -273,6 +452,11 @@ def get_export(tenant_id: str, export_id: str) -> dict[str, Any]:
         job = session.get(JobRun, (tenant_id, row.job_id))
         if job is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _EXPORT_NOT_FOUND, status_code=404)
+        _require_permissions(
+            permissions(session, tenant_id, member_id),
+            dataset=row.dataset,
+            include_full_phone=bool(row.filters.get("include_full_phone", False)),
+        )
         return _export_view(row, job)
 
 
@@ -308,16 +492,18 @@ def issue_export_download_ticket(
                 "导出文件尚未就绪",
                 status_code=409,
             )
-        if (
-            member is None
-            or member.status != "active"
-            or "contacts.import" not in current_permissions
-        ):
+        if member is None or member.status != "active":
             raise ServiceError(
                 "DOWNLOAD_SUBJECT_MISMATCH",
                 "下载权限已失效",
                 status_code=403,
             )
+        _require_permissions(
+            current_permissions,
+            dataset=row.dataset,
+            include_full_phone=bool(row.filters.get("include_full_phone", False)),
+            code="DOWNLOAD_SUBJECT_MISMATCH",
+        )
         if row.expires_at <= current or (
             file_row.expires_at is not None and file_row.expires_at <= current
         ):
@@ -492,10 +678,17 @@ def process_export_job(
 
         member = session.get(Membership, (tenant_id, row.requested_by))
         current_permissions = permissions(session, tenant_id, row.requested_by)
+        dataset = row.dataset
+        include_full_phone = bool(
+            row.filters.get("include_full_phone", False)
+        )
+        required_permissions = set(
+            required_export_permissions(dataset, include_full_phone)
+        )
         if (
             member is None
             or member.status != "active"
-            or "contacts.import" not in current_permissions
+            or not required_permissions.issubset(current_permissions)
         ):
             return _fail_export_job(
                 session,
@@ -506,45 +699,73 @@ def process_export_job(
                 "EXPORT_PERMISSION_REVOKED",
             )
 
-        import_id = str(row.filters["import_id"])
-        import_row = session.get(ContactImport, (tenant_id, import_id))
-        if import_row is None or import_row.status not in {
-            "ready",
-            "processing",
-            "completed",
-        }:
-            return _fail_export_job(
-                session,
-                tenant_id,
-                export_id,
-                job_id,
-                generation,
-                "EXPORT_IMPORT_UNAVAILABLE",
-            )
+        if dataset == "import_errors":
+            import_id = str(row.filters["import_id"])
+            import_row = session.get(ContactImport, (tenant_id, import_id))
+            if import_row is None or import_row.status not in {
+                "ready",
+                "processing",
+                "completed",
+            }:
+                return _fail_export_job(
+                    session,
+                    tenant_id,
+                    export_id,
+                    job_id,
+                    generation,
+                    "EXPORT_IMPORT_UNAVAILABLE",
+                )
+        else:
+            import_id = None
+        filters = dict(row.filters)
         fields = list(row.fields)
         expires_at = row.expires_at
-
-    raw_rows = list_import_error_export_rows(
-        tenant_id,
-        import_id,
-        settings=settings,
-    )
-    export_rows = [
-        ExportImportErrorRow(
-            row_number=item["row_number"],
-            disposition=item["disposition"],
-            error_codes=item["error_codes"],
-            phone_masked=item["phone_masked"],
-            display_name=item["display_name"],
-            variables=item["variables"],
-        )
-        for item in raw_rows
-    ]
+        requested_by = row.requested_by
 
     generated: FileRecord | None = None
     generated_storage_key: str | None = None
     try:
-        content = export_import_error_csv(export_rows, fields=fields)
+        if dataset == "import_errors":
+            assert import_id is not None
+            raw_rows = list_import_error_export_rows(
+                tenant_id,
+                import_id,
+                settings=settings,
+            )
+            export_rows = [
+                ExportImportErrorRow(
+                    row_number=item["row_number"],
+                    disposition=item["disposition"],
+                    error_codes=item["error_codes"],
+                    phone_masked=item["phone_masked"],
+                    display_name=item["display_name"],
+                    variables=item["variables"],
+                )
+                for item in raw_rows
+            ]
+            content = export_import_error_csv(export_rows, fields=fields)
+            filename = f"contact-import-errors-{export_id[:8]}.csv"
+            row_count = len(export_rows)
+        elif dataset == "contacts":
+            contact_filters = sch.ContactsExportFilters(
+                tag=filters.get("tag"),
+                source=filters.get("source"),
+                suppressed=filters.get("suppressed"),
+            )
+            contact_rows = list_contact_export_rows(
+                tenant_id,
+                contact_filters,
+                include_full_phone=include_full_phone,
+            )
+            content = export_contact_csv(contact_rows, fields)
+            filename = f"contacts-{export_id[:8]}.csv"
+            row_count = len(contact_rows)
+        else:
+            raise ServiceError(
+                "EXPORT_DATASET_UNSUPPORTED",
+                "导出数据集不受支持",
+                status_code=422,
+            )
         with db.session() as session:
             job = session.execute(
                 select(JobRun)
@@ -566,8 +787,8 @@ def process_export_job(
             generated = stage_generated_export_file(
                 session,
                 tenant_id,
-                row.requested_by,
-                filename=f"contact-import-errors-{export_id[:8]}.csv",
+                requested_by,
+                filename=filename,
                 content=content,
                 expires_at=expires_at,
                 settings=settings,
@@ -577,8 +798,8 @@ def process_export_job(
             row.version += 1
             row.updated_at = now()
             job.status = "succeeded"
-            job.processed = len(export_rows)
-            job.succeeded = len(export_rows)
+            job.processed = row_count
+            job.succeeded = row_count
             job.failed = 0
             job.result_resource_type = "export"
             job.result_resource_id = export_id

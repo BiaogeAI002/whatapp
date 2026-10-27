@@ -148,4 +148,5 @@ def contact_setup(
         "other_tenant": other_tenant,
         "actors": actors,
         "switch": switch,
+        "db_engine": db_engine,
     }

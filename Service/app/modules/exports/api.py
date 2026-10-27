@@ -15,7 +15,6 @@ from app.modules.identity.api import (
     M_SESSION,
     _actor,
     _require_idempotency_key,
-    _require_permission,
     _tenant_id,
     check_csrf,
 )
@@ -32,7 +31,6 @@ def _guard(
     mutation: bool = False,
 ) -> tuple[str, str]:
     actor, session_id = _actor(request)
-    _require_permission(actor, "contacts.import")
     if mutation:
         check_csrf(request, session_id)
     member = actor.get("member")
@@ -60,13 +58,7 @@ def _guard(
 )
 def create_export(body: sch.CreateExportRequest, request: Request):
     tenant_id, member_id = _guard(request, mutation=True)
-    if not isinstance(body, sch.ImportErrorsExportRequest):
-        raise ServiceError(
-            "EXPORT_DATASET_UNSUPPORTED",
-            "联系人导出尚未接入",
-            status_code=422,
-        )
-    data, _ = service.create_import_error_export(
+    data, _ = service.create_export(
         tenant_id,
         member_id,
         body,
@@ -82,9 +74,9 @@ def create_export(body: sch.CreateExportRequest, request: Request):
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
 def get_export(id: UUID, request: Request):
-    tenant_id, _ = _guard(request)
+    tenant_id, member_id = _guard(request)
     return SingleEnvelope(
-        data=service.get_export(tenant_id, str(id)),
+        data=service.get_export(tenant_id, member_id, str(id)),
         trace_id=get_request_id(),
     )
 
