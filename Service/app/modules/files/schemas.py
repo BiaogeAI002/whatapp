@@ -76,6 +76,7 @@ class FileView(BaseModel):
     scan_checked_at: str | None
     error_code: str | None
     references: list[FileReferenceView]
+    expires_at: str | None
     created_at: str
     updated_at: str
     version: int = Field(ge=1)

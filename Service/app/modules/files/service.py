@@ -681,6 +681,7 @@ def _file_view(
         "scan_checked_at": iso(row.scan_checked_at) if row.scan_checked_at else None,
         "error_code": row.error_code,
         "references": references or [],
+        "expires_at": iso(row.expires_at) if row.expires_at else None,
         "created_at": iso(row.created_at),
         "updated_at": iso(row.updated_at),
         "version": row.version,

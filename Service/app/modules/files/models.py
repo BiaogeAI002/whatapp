@@ -80,6 +80,13 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             "status",
             "created_at",
         ),
+        Index(
+            "ix_files_retention_expiry",
+            "purpose",
+            "status",
+            "expires_at",
+            "id",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "created_by"],
             ["memberships.tenant_id", "memberships.id"],

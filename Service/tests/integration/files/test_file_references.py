@@ -39,7 +39,11 @@ def _seed_file(
                     timestamp if purpose == "contact_import" else None
                 ),
                 uploaded_at=timestamp,
-                expires_at=timestamp + timedelta(hours=24),
+                expires_at=(
+                    timestamp + timedelta(hours=24)
+                    if purpose == "export"
+                    else None
+                ),
                 scan_engine="test",
                 scan_checked_at=timestamp,
                 error_code=None,
@@ -160,6 +164,7 @@ def test_file_views_expose_whitelisted_references_only(client, file_setup):
     exported = client.get(f"/api/v1/files/{exported_id}", headers=ORIGIN)
     assert unreferenced.status_code == imported.status_code == exported.status_code == 200
     assert unreferenced.json()["data"]["references"] == []
+    assert unreferenced.json()["data"]["expires_at"] is None
     assert imported.json()["data"]["references"] == [
         {
             "type": "contact_import",
@@ -174,6 +179,7 @@ def test_file_views_expose_whitelisted_references_only(client, file_setup):
             "status": "succeeded",
         }
     ]
+    assert exported.json()["data"]["expires_at"] is not None
     for response in (unreferenced, imported, exported):
         serialized = response.text
         assert "storage_key" not in serialized
