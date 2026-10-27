@@ -2566,6 +2566,31 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ContactsExportFilters */
+        ContactsExportFilters: {
+            /** Source */
+            source?: string | null;
+            /** Suppressed */
+            suppressed?: boolean | null;
+            /** Tag */
+            tag?: string | null;
+        };
+        /** ContactsExportRequest */
+        ContactsExportRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            dataset: "contacts";
+            /** Fields */
+            fields?: ("contact_id" | "phone" | "phone_masked" | "display_name" | "tags" | "source" | "suppressed" | "version" | "created_at")[];
+            filters?: components["schemas"]["ContactsExportFilters"];
+            /**
+             * Include Full Phone
+             * @default false
+             */
+            include_full_phone: boolean;
+        };
         /** ConversationView */
         ConversationView: {
             /** Archived */
@@ -2668,17 +2693,6 @@ export interface components {
         CreateDomainRequest: {
             /** Host */
             host: string;
-        };
-        /** CreateExportRequest */
-        CreateExportRequest: {
-            /**
-             * Dataset
-             * @constant
-             */
-            dataset: "import_errors";
-            /** Fields */
-            fields?: ("row_number" | "disposition" | "error_codes" | "phone_masked" | "display_name" | "variables")[];
-            filters: components["schemas"]["ImportErrorsFilters"];
         };
         /** CreateFileImportRequest */
         CreateFileImportRequest: {
@@ -3054,9 +3068,9 @@ export interface components {
             created_at: string;
             /**
              * Dataset
-             * @constant
+             * @enum {string}
              */
-            dataset: "import_errors";
+            dataset: "import_errors" | "contacts";
             /** Expires At */
             expires_at: string;
             /** File Id */
@@ -3134,6 +3148,17 @@ export interface components {
             total: number;
             /** Valid */
             valid: number;
+        };
+        /** ImportErrorsExportRequest */
+        ImportErrorsExportRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            dataset: "import_errors";
+            /** Fields */
+            fields?: ("row_number" | "disposition" | "error_codes" | "phone_masked" | "display_name" | "variables")[];
+            filters: components["schemas"]["ImportErrorsFilters"];
         };
         /** ImportErrorsFilters */
         ImportErrorsFilters: {
@@ -10963,7 +10988,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateExportRequest"];
+                "application/json": components["schemas"]["ImportErrorsExportRequest"] | components["schemas"]["ContactsExportRequest"];
             };
         };
         responses: {

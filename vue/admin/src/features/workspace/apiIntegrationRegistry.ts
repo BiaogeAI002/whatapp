@@ -125,8 +125,11 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
       'listConsents',
       'createConsent',
       'optOutContact',
+      'createExport',
+      'getExport',
+      'createExportDownloadTicket',
     ],
-    reason: 'F10-A 联系人读取、创建、CAS 编辑、追加式同意历史和退订已接入；文件导入与导出仍待后续切片。',
+    reason: 'F10-A 联系人读取、创建、CAS 编辑、追加式同意历史和退订已接入；F10.03-A 脱敏/显式 PII 导出与同会话下载已接入。',
   },
   {
     feature: 'F10',

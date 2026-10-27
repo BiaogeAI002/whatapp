@@ -61,7 +61,14 @@ export type CreateManualImportRequest =
   components['schemas']['CreateManualImportRequest']
 export type CreateFileImportRequest =
   components['schemas']['CreateFileImportRequest']
-export type CreateExportRequest = components['schemas']['CreateExportRequest']
+export type ImportErrorsExportRequest =
+  components['schemas']['ImportErrorsExportRequest']
+export type ContactsExportFilters =
+  components['schemas']['ContactsExportFilters']
+export type ContactsExportRequest =
+  components['schemas']['ContactsExportRequest']
+export type CreateExportRequest =
+  ImportErrorsExportRequest | ContactsExportRequest
 export type ExportView = components['schemas']['ExportView']
 export type DownloadTicketView = components['schemas']['DownloadTicketView']
 export type ResolveContactImportRequest =
@@ -501,6 +508,13 @@ export class ApiClient {
   }
 
   createImportErrorExport(
+    body: ImportErrorsExportRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.createExport(body, idempotencyKey)
+  }
+
+  createExport(
     body: CreateExportRequest,
     idempotencyKey: string,
   ): Promise<Envelope<JobView>> {

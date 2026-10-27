@@ -113,6 +113,9 @@ describe('frontend API integration registry', () => {
       'listConsents',
       'createConsent',
       'optOutContact',
+      'createExport',
+      'getExport',
+      'createExportDownloadTicket',
     ])
     expect(imports?.state).toBe('connected')
     expect(imports?.apiMethods).toEqual([
@@ -147,6 +150,16 @@ describe('frontend API integration registry', () => {
     )
     expect(privateFileCore?.reason).toContain('删除/保留')
     expect(privateFileCore?.reason).not.toContain('下载票据')
+    const contactExport = frontendIntegrationRegistry.find(
+      item => item.feature === 'F10' && item.pageIds.includes('contacts'),
+    )
+    expect(contactExport?.state).toBe('connected')
+    expect(contactExport?.pageIds).toEqual(['contacts', 'consents'])
+    expect(contactExport?.apiMethods).toEqual(expect.arrayContaining([
+      'createExport',
+      'getExport',
+      'createExportDownloadTicket',
+    ]))
     expect(pages.find(page => page.id === 'contacts')?.kind).toBe('contacts')
     expect(pages.find(page => page.id === 'consents')?.kind).toBe('consents')
   })

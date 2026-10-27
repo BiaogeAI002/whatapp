@@ -1443,6 +1443,92 @@
         "title": "ContactView",
         "type": "object"
       },
+      "ContactsExportFilters": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "suppressed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suppressed"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          }
+        },
+        "title": "ContactsExportFilters",
+        "type": "object"
+      },
+      "ContactsExportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "const": "contacts",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "contact_id",
+                "phone",
+                "phone_masked",
+                "display_name",
+                "tags",
+                "source",
+                "suppressed",
+                "version",
+                "created_at"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/ContactsExportFilters"
+          },
+          "include_full_phone": {
+            "default": false,
+            "title": "Include Full Phone",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "ContactsExportRequest",
+        "type": "object"
+      },
       "ConversationView": {
         "properties": {
           "archived": {
@@ -1746,41 +1832,6 @@
           "host"
         ],
         "title": "CreateDomainRequest",
-        "type": "object"
-      },
-      "CreateExportRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "dataset": {
-            "const": "import_errors",
-            "title": "Dataset",
-            "type": "string"
-          },
-          "fields": {
-            "items": {
-              "enum": [
-                "row_number",
-                "disposition",
-                "error_codes",
-                "phone_masked",
-                "display_name",
-                "variables"
-              ],
-              "type": "string"
-            },
-            "minItems": 1,
-            "title": "Fields",
-            "type": "array"
-          },
-          "filters": {
-            "$ref": "#/components/schemas/ImportErrorsFilters"
-          }
-        },
-        "required": [
-          "dataset",
-          "filters"
-        ],
-        "title": "CreateExportRequest",
         "type": "object"
       },
       "CreateFileImportRequest": {
@@ -2685,7 +2736,10 @@
             "type": "string"
           },
           "dataset": {
-            "const": "import_errors",
+            "enum": [
+              "import_errors",
+              "contacts"
+            ],
             "title": "Dataset",
             "type": "string"
           },
@@ -2916,6 +2970,41 @@
           "conflict"
         ],
         "title": "ImportCounts",
+        "type": "object"
+      },
+      "ImportErrorsExportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "const": "import_errors",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "row_number",
+                "disposition",
+                "error_codes",
+                "phone_masked",
+                "display_name",
+                "variables"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/ImportErrorsFilters"
+          }
+        },
+        "required": [
+          "dataset",
+          "filters"
+        ],
+        "title": "ImportErrorsExportRequest",
         "type": "object"
       },
       "ImportErrorsFilters": {
@@ -15683,7 +15772,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateExportRequest"
+                "discriminator": {
+                  "mapping": {
+                    "contacts": "#/components/schemas/ContactsExportRequest",
+                    "import_errors": "#/components/schemas/ImportErrorsExportRequest"
+                  },
+                  "propertyName": "dataset"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ImportErrorsExportRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ContactsExportRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },

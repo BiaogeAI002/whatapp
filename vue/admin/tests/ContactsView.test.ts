@@ -72,6 +72,71 @@ beforeEach(() => {
     data: { ...contact, display_name: '客户 A2', version: 2 },
     trace_id: 'contact-update',
   })
+  vi.spyOn(api, 'createExport').mockResolvedValue({
+    data: {
+      id: '22222222-2222-4222-8222-222222222222',
+      kind: 'export_generate',
+      status: 'pending',
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'export',
+        id: '33333333-3333-4333-8333-333333333333',
+        url: '/api/v1/exports/33333333-3333-4333-8333-333333333333',
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/22222222-2222-4222-8222-222222222222',
+      version: 1,
+    },
+    trace_id: 'contact-export-create',
+  })
+  vi.spyOn(api, 'getJob').mockResolvedValue({
+    data: {
+      id: '22222222-2222-4222-8222-222222222222',
+      kind: 'export_generate',
+      status: 'succeeded',
+      processed: 1,
+      succeeded: 1,
+      failed: 0,
+      resource: {
+        type: 'export',
+        id: '33333333-3333-4333-8333-333333333333',
+        url: '/api/v1/exports/33333333-3333-4333-8333-333333333333',
+      },
+      result_resource: {
+        type: 'export',
+        id: '33333333-3333-4333-8333-333333333333',
+        url: '/api/v1/exports/33333333-3333-4333-8333-333333333333',
+      },
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/22222222-2222-4222-8222-222222222222',
+      version: 2,
+    },
+    trace_id: 'contact-export-job',
+  })
+  vi.spyOn(api, 'getExport').mockResolvedValue({
+    data: {
+      id: '33333333-3333-4333-8333-333333333333',
+      dataset: 'contacts',
+      status: 'succeeded',
+      file_id: '44444444-4444-4444-8444-444444444444',
+      expires_at: '2026-10-27T10:00:00Z',
+      created_at: '2026-10-26T10:00:00Z',
+      version: 2,
+    },
+    trace_id: 'contact-export-read',
+  })
+  vi.spyOn(api, 'createExportDownloadTicket').mockResolvedValue({
+    data: {
+      ticket_url: '/api/v1/file-downloads/contact-export-ticket',
+      expires_at: '2026-10-26T10:01:00Z',
+    },
+    trace_id: 'contact-export-ticket',
+  })
 })
 
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
@@ -86,7 +151,7 @@ describe('ContactsView', () => {
       tag: undefined,
       limit: 100,
     })
-    expect(wrapper.text()).toContain('F10-A · connected')
+    expect(wrapper.text()).toContain('F10-A/F10.03-A · connected')
     expect(wrapper.text()).toContain('客户 A')
     expect(wrapper.text()).toContain('+8613800138000')
     expect(wrapper.text()).toContain('lead')
@@ -143,6 +208,64 @@ describe('ContactsView', () => {
       tag: 'vip',
       limit: 100,
     })
+  })
+
+  it('creates, polls and downloads a permission-aware contact export', async () => {
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined)
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper
+      .findAll('button')
+      .find(button => button.text() === '导出联系人')!
+      .trigger('click')
+    await wrapper.find('[aria-label="导出标签"]').setValue('vip')
+    await wrapper.find('[aria-label="导出完整号码"]').setValue(true)
+    bodyButton('开始导出')?.click()
+    await new Promise(resolve => setTimeout(resolve, 550))
+    await flushPromises()
+
+    expect(api.createExport).toHaveBeenCalledWith(
+      {
+        dataset: 'contacts',
+        filters: { tag: 'vip' },
+        include_full_phone: true,
+      },
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+    expect(api.getJob).toHaveBeenCalledWith(
+      '22222222-2222-4222-8222-222222222222',
+    )
+    expect(api.getExport).toHaveBeenCalledWith(
+      '33333333-3333-4333-8333-333333333333',
+    )
+    expect(api.createExportDownloadTicket).toHaveBeenCalledWith(
+      '33333333-3333-4333-8333-333333333333',
+    )
+    expect(click).toHaveBeenCalled()
+  })
+
+  it('hides the full-phone option without PII permission', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['contacts.read'],
+          member: { id: 'member-masked' },
+        },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper
+      .findAll('button')
+      .find(button => button.text() === '导出联系人')!
+      .trigger('click')
+    expect(wrapper.text()).toContain('默认导出脱敏号码')
+    expect(wrapper.find('[aria-label="导出完整号码"]').exists()).toBe(false)
   })
 
   it('surfaces trace ids and version conflicts without losing the list', async () => {

@@ -734,6 +734,71 @@ describe('ApiClient', () => {
     })
   })
 
+  it('creates F10.03-A authorized contact exports', async () => {
+    const exportId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const job = {
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      kind: 'export_generate',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'export',
+        id: exportId,
+        url: `/api/v1/exports/${exportId}`,
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-contact-export' },
+            trace_id: 'csrf-contact-export',
+          })
+        }
+        if (path === '/api/v1/exports' && init?.method === 'POST') {
+          return jsonResponse(202, {
+            data: job,
+            trace_id: 'contact-export-create',
+          })
+        }
+        return jsonResponse(500, {
+          error: { code: 'unexpected', message: path },
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createExport(
+      {
+        dataset: 'contacts',
+        filters: { tag: 'vip', source: 'manual', suppressed: false },
+        include_full_phone: true,
+      },
+      'contact-export-0001',
+    )
+
+    expect(created.data.kind).toBe('export_generate')
+    expect(requests[1]?.input).toBe('/api/v1/exports')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contact-export',
+      'Idempotency-Key': 'contact-export-0001',
+    })
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({
+      dataset: 'contacts',
+      filters: { tag: 'vip', source: 'manual', suppressed: false },
+      include_full_phone: true,
+    })
+  })
+
   it('manages F07.01-A web-support conversations and member message cursors', async () => {
     const conversation = {
       id: '11111111-1111-4111-8111-111111111111',

@@ -13,6 +13,12 @@ const query = ref('')
 const tagFilter = ref('')
 const nextCursor = ref<string | null>(null)
 const dialogOpen = ref(false)
+const exportDialogOpen = ref(false)
+const exportBusy = ref(false)
+const exportTag = ref('')
+const exportSource = ref('')
+const exportSuppressed = ref<'' | 'true' | 'false'>('')
+const includeFullPhone = ref(false)
 const editing = ref<ContactView>()
 const form = reactive({
   phone: '',
@@ -44,8 +50,89 @@ function tagsFrom(value: string) {
     .filter((item, index, all) => item && all.indexOf(item) === index)
 }
 
+function idempotencyKey() {
+  if (
+    typeof globalThis.crypto !== 'undefined'
+    && typeof globalThis.crypto.randomUUID === 'function'
+  ) {
+    return globalThis.crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+    const value = Math.floor(Math.random() * 16)
+    return (character === 'x' ? value : (value & 0x3) | 0x8).toString(16)
+  })
+}
+
+function wait(milliseconds: number) {
+  return new Promise(resolve => globalThis.setTimeout(resolve, milliseconds))
+}
+
 function displayPhone(row: ContactView) {
   return row.phone || row.phone_masked || '未保存号码'
+}
+
+function openExport() {
+  if (!canRead.value) return
+  exportTag.value = tagFilter.value.trim()
+  exportSource.value = ''
+  exportSuppressed.value = ''
+  includeFullPhone.value = false
+  exportDialogOpen.value = true
+}
+
+async function exportContacts() {
+  if (!canRead.value) return
+  exportBusy.value = true
+  error.value = ''
+  try {
+    const filters: {
+      tag?: string
+      source?: string
+      suppressed?: boolean
+    } = {}
+    if (exportTag.value.trim()) filters.tag = exportTag.value.trim()
+    if (exportSource.value.trim()) filters.source = exportSource.value.trim()
+    if (exportSuppressed.value) {
+      filters.suppressed = exportSuppressed.value === 'true'
+    }
+    const created = await api.createExport(
+      {
+        dataset: 'contacts',
+        filters,
+        include_full_phone: canReadPii.value && includeFullPhone.value,
+      },
+      idempotencyKey(),
+    )
+    let exportJob = created.data
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      if (exportJob.status === 'failed') {
+        throw new Error(
+          `联系人导出失败${exportJob.error_code ? ` · ${exportJob.error_code}` : ''}`,
+        )
+      }
+      if (exportJob.status === 'succeeded') break
+      await wait(500)
+      exportJob = (await api.getJob(exportJob.id)).data
+    }
+    if (exportJob.status !== 'succeeded') {
+      throw new Error('联系人导出超时，请稍后重试')
+    }
+    const exported = await api.getExport(exportJob.resource.id)
+    if (exported.data.status !== 'succeeded' || !exported.data.file_id) {
+      throw new Error('联系人导出文件尚未就绪')
+    }
+    const ticket = await api.createExportDownloadTicket(exported.data.id)
+    const link = globalThis.document.createElement('a')
+    link.href = ticket.data.ticket_url
+    link.rel = 'noopener'
+    link.click()
+    exportDialogOpen.value = false
+    ElMessage.success('联系人导出下载已开始')
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    exportBusy.value = false
+  }
 }
 
 async function load(reset = true) {
@@ -158,7 +245,7 @@ onMounted(() => {
         <h1>联系人</h1>
         <p>号码按权限脱敏展示；号码格式有效仅表示可用于联系，不代表 WhatsApp 账号已注册。</p>
       </div>
-      <el-tag type="success" effect="plain">F10-A · connected</el-tag>
+      <el-tag type="success" effect="plain">F10-A/F10.03-A · connected</el-tag>
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
@@ -184,6 +271,7 @@ onMounted(() => {
           @keyup.enter="load"
         />
         <el-button @click="query = ''; tagFilter = ''; load()">重置</el-button>
+        <el-button v-if="canRead" @click="openExport">导出联系人</el-button>
         <el-button v-if="canWrite" type="primary" @click="openCreate">新建联系人</el-button>
       </div>
       <p class="permission-note">
@@ -234,6 +322,70 @@ onMounted(() => {
         <el-button :loading="loadingMore" @click="load(false)">加载更多联系人</el-button>
       </div>
     </el-card>
+
+    <el-dialog
+      v-model="exportDialogOpen"
+      title="导出联系人"
+      width="min(620px, 94vw)"
+      destroy-on-close
+    >
+      <el-form label-position="top" @submit.prevent="exportContacts">
+        <el-alert
+          :title="
+            canReadPii
+              ? '默认导出脱敏号码；开启完整号码后，创建、生成和下载阶段都会继续校验 PII 权限。'
+              : '默认导出脱敏号码。当前成员没有完整号码导出权限。'
+          "
+          type="info"
+          :closable="false"
+          show-icon
+        />
+        <el-form-item label="精确标签">
+          <el-input
+            v-model="exportTag"
+            aria-label="导出标签"
+            maxlength="40"
+            placeholder="留空表示全部标签"
+          />
+        </el-form-item>
+        <el-form-item label="精确来源">
+          <el-input
+            v-model="exportSource"
+            aria-label="导出来源"
+            maxlength="100"
+            placeholder="留空表示全部来源"
+          />
+        </el-form-item>
+        <el-form-item label="发送资格">
+          <select
+            v-model="exportSuppressed"
+            aria-label="导出发送资格"
+            class="native-select"
+          >
+            <option value="">全部联系人</option>
+            <option value="false">未屏蔽联系人</option>
+            <option value="true">已屏蔽联系人</option>
+          </select>
+        </el-form-item>
+        <label v-if="canReadPii" class="full-phone-option">
+          <input
+            v-model="includeFullPhone"
+            aria-label="导出完整号码"
+            type="checkbox"
+          />
+          包含完整 E.164 号码
+        </label>
+        <p class="permission-note">
+          导出最多 10,000 行或 10 MiB；文件保留 24 小时，下载票据仅 60 秒并绑定当前会话。
+        </p>
+      </el-form>
+      <template #footer>
+        <el-button @click="exportDialogOpen = false">取消</el-button>
+        <el-button type="primary" :loading="exportBusy" @click="exportContacts">
+          开始导出
+        </el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog
       v-model="dialogOpen"
@@ -301,6 +453,22 @@ onMounted(() => {
   display: flex;
   justify-content: center;
   margin-top: 16px;
+}
+
+.native-select {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: var(--el-fill-color-blank);
+}
+
+.full-phone-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 16px 0 0;
 }
 
 small {
