@@ -21,6 +21,7 @@ from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
     _actor,
+    _if_match_version,
     _require_idempotency_key,
     _require_permission,
     _tenant_id,
@@ -178,6 +179,42 @@ def complete_private_file(
     return SingleEnvelope(data=data, trace_id=get_request_id())
 
 
+@router.delete(
+    "/files/{id}",
+    status_code=202,
+    response_model=SingleEnvelope[JobView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Quoted File version",
+                "schema": {"type": "string"},
+            },
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+            },
+        ]
+    },
+)
+def delete_private_file(id: UUID, request: Request):
+    tenant_id, member_id = _guard(request, "files.write", mutation=True)
+    data = service.request_file_deletion(
+        tenant_id,
+        member_id,
+        str(id),
+        expected_version=_if_match_version(request),
+        idempotency_key=_require_idempotency_key(request),
+    )
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
 @router.get(
     "/files",
     response_model=ListEnvelope[sch.FileView],
@@ -202,7 +239,7 @@ def list_private_files(
         "failed",
         "deleted",
     }
-    if purpose not in {None, "contact_import"}:
+    if purpose not in {None, "contact_import", "export"}:
         raise ServiceError(INVALID_REQUEST, "purpose 无效", status_code=400)
     if status not in {None, *valid_statuses}:
         raise ServiceError(INVALID_REQUEST, "status 无效", status_code=400)

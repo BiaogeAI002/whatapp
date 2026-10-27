@@ -1,16 +1,19 @@
 """F20.01-A private upload fixtures."""
 
+import hashlib
 import os
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from sqlalchemy import text
 from starlette.testclient import TestClient
 
+from app import db
 from app.core.config import Settings
 from app.main import create_app
+from app.modules.files.models import FileRecord
 from app.modules.identity import security as sec
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -156,3 +159,69 @@ def file_setup(
         "db_engine": db_engine,
         "root": Path(os.environ["FILES_PRIVATE_DIR"]),
     }
+
+
+@pytest.fixture()
+def ready_file_factory(file_setup):
+    def create(
+        *,
+        purpose: str = "contact_import",
+        status: str = "ready",
+        filename: str = "contacts.csv",
+        content: bytes = b"name,phone\nAlice,+8613800138000\n",
+    ) -> str:
+        file_id = str(uuid.uuid4())
+        tenant_id = file_setup["tenant"]["id"]
+        storage_key = (
+            f"tenants/{tenant_id}/quarantine/{file_id}"
+        )
+        path = file_setup["root"] / storage_key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        timestamp = _now()
+        with db.session() as session:
+            session.add(
+                FileRecord(
+                    tenant_id=tenant_id,
+                    id=file_id,
+                    purpose=purpose,
+                    storage_key=storage_key,
+                    filename=filename,
+                    declared_mime="text/csv",
+                    detected_mime="text/csv",
+                    size_bytes=len(content),
+                    sha256=hashlib.sha256(content).hexdigest(),
+                    status=status,
+                    upload_token_hash=None,
+                    upload_expires_at=(
+                        timestamp if purpose == "contact_import" else None
+                    ),
+                    uploaded_at=timestamp,
+                    expires_at=(
+                        timestamp + timedelta(hours=24)
+                        if purpose == "export"
+                        else None
+                    ),
+                    scan_engine=(
+                        "test"
+                        if status in {"ready", "rejected"}
+                        else None
+                    ),
+                    scan_checked_at=(
+                        timestamp
+                        if status in {"ready", "rejected"}
+                        else None
+                    ),
+                    error_code=(
+                        "FILE_INFECTED" if status == "rejected" else None
+                    ),
+                    created_by=file_setup["actors"]["admin"]["member_id"],
+                    created_at=timestamp,
+                    updated_at=timestamp,
+                    version=1,
+                )
+            )
+            session.commit()
+        return file_id
+
+    return create

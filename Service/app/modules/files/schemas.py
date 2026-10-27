@@ -48,6 +48,12 @@ class CompleteFileRequest(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class FileReferenceView(BaseModel):
+    type: Literal["contact_import", "export"]
+    id: UUID
+    status: str
+
+
 class FileView(BaseModel):
     id: UUID
     purpose: Literal["contact_import", "export"]
@@ -69,6 +75,7 @@ class FileView(BaseModel):
     scan_engine: str | None
     scan_checked_at: str | None
     error_code: str | None
+    references: list[FileReferenceView]
     created_at: str
     updated_at: str
     version: int = Field(ge=1)

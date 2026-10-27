@@ -16,10 +16,19 @@ from sqlalchemy.orm import Session
 
 from app import db
 from app.core.config import Settings
-from app.core.errors import INVALID_REQUEST, RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.core.errors import (
+    INVALID_REQUEST,
+    RESOURCE_NOT_FOUND,
+    STATE_CONFLICT,
+    VERSION_CONFLICT,
+)
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.files import schemas as sch
 from app.modules.files.models import FileRecord
+from app.modules.files.references import (
+    file_reference_map,
+    list_file_references,
+)
 from app.modules.files.scanner import (
     ClamAVScanner,
     MalwareScanner,
@@ -46,8 +55,11 @@ FILE_STORAGE_UNAVAILABLE = "FILE_STORAGE_UNAVAILABLE"
 FILE_INFECTED = "FILE_INFECTED"
 FILE_SCAN_UNAVAILABLE = "FILE_SCAN_UNAVAILABLE"
 FILE_PERMISSION_REVOKED = "FILE_PERMISSION_REVOKED"
+FILE_STATE_CONFLICT = "FILE_STATE_CONFLICT"
+RESOURCE_IN_USE = "RESOURCE_IN_USE"
 
 _INTENT_OPERATION = "file.upload_intent.create"
+_DELETE_OPERATION = "file.delete"
 _INTENT_LIFETIME = timedelta(minutes=15)
 _IDEMPOTENCY_LIFETIME = timedelta(hours=24)
 _CHUNK_SIZE = 1024 * 1024
@@ -171,6 +183,7 @@ def _idempotency_record(
     member_id: str,
     key: str,
     *,
+    operation: str = _INTENT_OPERATION,
     request_hash: str,
     current: bool = False,
 ) -> IdempotencyRecord | None:
@@ -178,7 +191,7 @@ def _idempotency_record(
         IdempotencyRecord.tenant_id == tenant_id,
         IdempotencyRecord.actor_type == "member",
         IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == _INTENT_OPERATION,
+        IdempotencyRecord.operation == operation,
         IdempotencyRecord.key == key,
     )
     row = (
@@ -203,6 +216,191 @@ def _idempotency_record(
             status_code=409,
         )
     return row
+
+
+def _delete_request_hash(file_id: str, expected_version: int) -> str:
+    encoded = json.dumps(
+        {
+            "file_id": file_id,
+            "expected_version": expected_version,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def _latest_delete_job(
+    session: Session,
+    tenant_id: str,
+    file_id: str,
+    *,
+    statuses: tuple[str, ...] | None = None,
+) -> JobRun | None:
+    statement = (
+        select(JobRun)
+        .where(
+            JobRun.tenant_id == tenant_id,
+            JobRun.kind == "file_delete",
+            JobRun.resource_type == "file",
+            JobRun.resource_id == file_id,
+        )
+    )
+    if statuses is not None:
+        statement = statement.where(JobRun.status.in_(statuses))
+    return session.execute(
+        statement
+        .order_by(JobRun.created_at.desc(), JobRun.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def request_file_deletion(
+    tenant_id: str,
+    member_id: str,
+    file_id: str,
+    *,
+    expected_version: int,
+    idempotency_key: str,
+) -> dict[str, Any]:
+    current = now()
+    request_hash = _delete_request_hash(file_id, expected_version)
+    with db.session() as session:
+        file_row = session.execute(
+            select(FileRecord)
+            .where(
+                FileRecord.tenant_id == tenant_id,
+                FileRecord.id == file_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if file_row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _FILE_NOT_FOUND, status_code=404)
+
+        existing_record = _idempotency_record(
+            session,
+            tenant_id,
+            member_id,
+            idempotency_key,
+            operation=_DELETE_OPERATION,
+            request_hash=request_hash,
+        )
+        if existing_record is not None:
+            if existing_record.resource_id is None:
+                raise ServiceError(STATE_CONFLICT, "删除幂等结果已失效", status_code=409)
+            job = session.get(JobRun, (tenant_id, existing_record.resource_id))
+            if job is None:
+                raise ServiceError(STATE_CONFLICT, "删除作业已失效", status_code=409)
+            return job_svc.get_job(tenant_id, job.id)
+
+        if file_row.version != expected_version:
+            raise ServiceError(VERSION_CONFLICT, "版本冲突", status_code=409)
+
+        if file_row.status == "deleted":
+            latest_job = _latest_delete_job(
+                session,
+                tenant_id,
+                file_id,
+                statuses=("succeeded",),
+            )
+            if latest_job is not None:
+                return job_svc.get_job(tenant_id, latest_job.id)
+            latest_job = JobRun(
+                tenant_id=tenant_id,
+                kind="file_delete",
+                resource_type="file",
+                resource_id=file_id,
+                initiator_type="member",
+                initiator_id=member_id,
+                expected_resource_version=expected_version,
+                result_resource_type="file",
+                result_resource_id=file_id,
+                status="succeeded",
+                processed=1,
+                succeeded=1,
+                failed=0,
+                attempt=1,
+                created_at=current,
+                updated_at=current,
+                version=2,
+            )
+            session.add(latest_job)
+            session.flush()
+        elif file_row.status not in {"ready", "rejected", "failed"}:
+            raise ServiceError(
+                FILE_STATE_CONFLICT,
+                "文件仍在处理中，不能删除",
+                status_code=409,
+            )
+        else:
+            references = list_file_references(session, tenant_id, file_id)
+            if references:
+                raise ServiceError(
+                    RESOURCE_IN_USE,
+                    "文件仍被业务记录引用",
+                    status_code=409,
+                    details=references,
+                )
+            latest_job = _latest_delete_job(
+                session,
+                tenant_id,
+                file_id,
+                statuses=("pending", "running", "retrying"),
+            )
+            if latest_job is None:
+                latest_job = JobRun(
+                    tenant_id=tenant_id,
+                    kind="file_delete",
+                    resource_type="file",
+                    resource_id=file_id,
+                    initiator_type="member",
+                    initiator_id=member_id,
+                    expected_resource_version=expected_version,
+                    status="pending",
+                    processed=0,
+                    succeeded=0,
+                    failed=0,
+                    attempt=0,
+                    created_at=current,
+                    updated_at=current,
+                    version=1,
+                )
+                session.add(latest_job)
+                session.flush()
+
+        session.add(
+            IdempotencyRecord(
+                tenant_id=tenant_id,
+                actor_type="member",
+                actor_id=member_id,
+                operation=_DELETE_OPERATION,
+                key=idempotency_key,
+                request_hash=request_hash,
+                resource_id=latest_job.id,
+                http_status=202,
+                expires_at=current + _IDEMPOTENCY_LIFETIME,
+                created_at=current,
+                updated_at=current,
+                version=1,
+            )
+        )
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            existing = _idempotency_record(
+                session,
+                tenant_id,
+                member_id,
+                idempotency_key,
+                operation=_DELETE_OPERATION,
+                request_hash=request_hash,
+                current=True,
+            )
+            if existing is not None and existing.resource_id is not None:
+                return job_svc.get_job(tenant_id, existing.resource_id)
+            raise ServiceError(STATE_CONFLICT, "删除请求冲突", status_code=409) from exc
+        return job_svc.get_job(tenant_id, latest_job.id)
 
 
 def _rotate_pending_intent(
@@ -464,7 +662,11 @@ async def store_upload(
             raise
 
 
-def _file_view(row: FileRecord) -> dict[str, Any]:
+def _file_view(
+    row: FileRecord,
+    *,
+    references: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     return {
         "id": row.id,
         "purpose": row.purpose,
@@ -477,6 +679,7 @@ def _file_view(row: FileRecord) -> dict[str, Any]:
         "scan_engine": row.scan_engine,
         "scan_checked_at": iso(row.scan_checked_at) if row.scan_checked_at else None,
         "error_code": row.error_code,
+        "references": references or [],
         "created_at": iso(row.created_at),
         "updated_at": iso(row.updated_at),
         "version": row.version,
@@ -591,7 +794,10 @@ def get_file(tenant_id: str, file_id: str) -> dict[str, Any]:
         ).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _FILE_NOT_FOUND, status_code=404)
-        return _file_view(row)
+        return _file_view(
+            row,
+            references=list_file_references(session, tenant_id, file_id),
+        )
 
 
 def list_files(
@@ -616,7 +822,18 @@ def list_files(
             cursor=cursor,
             extra_conditions=tuple(conditions),
         )
-        return [_file_view(row) for row in rows], next_cursor
+        references = file_reference_map(
+            session,
+            tenant_id,
+            [row.id for row in rows],
+        )
+        return [
+            _file_view(
+                row,
+                references=references.get(row.id, []),
+            )
+            for row in rows
+        ], next_cursor
 
 
 def _claimable_scan_job(current: datetime):
