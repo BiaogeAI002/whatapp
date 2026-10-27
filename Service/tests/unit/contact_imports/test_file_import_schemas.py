@@ -60,3 +60,10 @@ def test_mapping_normalizes_blank_optional_columns_and_rejects_control_character
 
     with pytest.raises(ValidationError, match="control characters"):
         ImportMapping(phone="Phone\x00")
+
+
+def test_mapping_rejects_non_string_physical_columns():
+    with pytest.raises(ValidationError, match="must be a string"):
+        ImportMapping(phone=123)
+    with pytest.raises(ValidationError):
+        ImportMapping(phone="Phone", custom={"company": 123})

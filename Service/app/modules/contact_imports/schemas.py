@@ -10,7 +10,9 @@ _VARIABLE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _RESERVED_VARIABLES = {"phone", "display_name", "whatsapp_number"}
 
 
-def _physical_column_name(value: str) -> str:
+def _physical_column_name(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValueError("column name must be a string")
     normalized = value.strip()
     if not normalized:
         raise ValueError("column name must not be blank")
