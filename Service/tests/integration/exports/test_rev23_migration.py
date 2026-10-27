@@ -12,10 +12,12 @@ def test_rev23_export_and_ticket_shape_and_roundtrip(isolated_rev23_engine):
     )
 
     export_columns = {
-        column["name"] for column in inspector.get_columns("export_jobs")
+        column["name"]: column
+        for column in inspector.get_columns("export_jobs")
     }
     ticket_columns = {
-        column["name"] for column in inspector.get_columns("download_tickets")
+        column["name"]: column
+        for column in inspector.get_columns("download_tickets")
     }
     assert {
         "job_id",
@@ -25,7 +27,7 @@ def test_rev23_export_and_ticket_shape_and_roundtrip(isolated_rev23_engine):
         "fields",
         "file_id",
         "expires_at",
-    } <= export_columns
+    } <= set(export_columns)
     assert {
         "file_id",
         "ticket_hash",
@@ -34,7 +36,9 @@ def test_rev23_export_and_ticket_shape_and_roundtrip(isolated_rev23_engine):
         "auth_session_id",
         "expires_at",
         "revoked_at",
-    } <= ticket_columns
+    } <= set(ticket_columns)
+    assert export_columns["version"]["type"].unsigned is True
+    assert ticket_columns["version"]["type"].unsigned is True
 
     file_columns = {
         column["name"]: column for column in inspector.get_columns("files")

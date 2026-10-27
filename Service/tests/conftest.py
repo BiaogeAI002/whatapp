@@ -126,6 +126,8 @@ def clean_tables(db_engine, migrated):
     with db_engine.connect() as conn:
         conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
         try:
+            conn.exec_driver_sql("DELETE FROM download_tickets")
+            conn.exec_driver_sql("DELETE FROM export_jobs")
             for t in _TABLES:
                 conn.exec_driver_sql(f"TRUNCATE TABLE {t}")
         finally:

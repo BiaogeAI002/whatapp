@@ -1,7 +1,9 @@
 """F20.01-B same-session export download tickets."""
 
 import logging
+import uuid
 
+import pytest
 from sqlalchemy import text
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -42,6 +44,7 @@ def test_ticket_streams_ranges_and_redacts_path(
     issued = _issue(client, completed_export)
     ticket_url = _token_url(issued)
     token = ticket_url.rsplit("/", 1)[-1]
+    assert set(issued.json()["data"]) == {"ticket_url", "expires_at"}
     assert issued.headers["cache-control"] == "no-store"
 
     full = client.get(ticket_url)
@@ -182,3 +185,94 @@ def test_expired_export_cannot_issue_new_ticket(client, completed_export):
     expired = _issue(client, completed_export)
     assert expired.status_code == 410
     assert expired.json()["error"]["code"] == "DOWNLOAD_EXPORT_EXPIRED"
+
+
+def test_ticket_gateway_rejects_file_that_is_no_longer_ready(
+    client,
+    completed_export,
+):
+    ticket_url = _token_url(_issue(client, completed_export))
+    _expire(
+        "UPDATE files SET status='quarantined' "
+        "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+        "AND id=UNHEX(REPLACE(:id,'-',''))",
+        completed_export,
+        identify=completed_export["file_id"],
+    )
+
+    denied = client.get(ticket_url)
+    assert denied.status_code == 409
+    assert denied.json()["error"]["code"] == "DOWNLOAD_FILE_NOT_READY"
+
+
+def test_ticket_gateway_rejects_export_expired_after_issue(
+    client,
+    completed_export,
+):
+    ticket_url = _token_url(_issue(client, completed_export))
+    _expire(
+        "UPDATE export_jobs SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND "
+        "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+        "AND id=UNHEX(REPLACE(:id,'-',''))",
+        completed_export,
+        identify=completed_export["id"],
+    )
+
+    denied = client.get(ticket_url)
+    assert denied.status_code == 410
+    assert denied.json()["error"]["code"] == "DOWNLOAD_EXPORT_EXPIRED"
+
+
+def test_ticket_service_rechecks_current_permission_before_creation(
+    client,
+    completed_export,
+):
+    with completed_export["setup"]["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "DELETE rp FROM role_permissions rp "
+                "JOIN member_roles mr ON mr.tenant_id=rp.tenant_id "
+                "AND mr.role_id=rp.role_id "
+                "WHERE mr.tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND mr.membership_id=UNHEX(REPLACE(:member,'-','')) "
+                "AND rp.permission_code='contacts.import'"
+            ),
+            {
+                "tenant": completed_export["setup"]["tenant"]["id"],
+                "member": completed_export["actor"]["member_id"],
+            },
+        )
+
+    from app.modules.exports.service import issue_export_download_ticket
+    from app.modules.identity.services.common import ServiceError
+
+    with pytest.raises(ServiceError) as exc:
+        issue_export_download_ticket(
+            completed_export["setup"]["tenant"]["id"],
+            completed_export["actor"]["member_id"],
+            str(uuid.uuid4()),
+            completed_export["id"],
+        )
+
+    assert exc.value.code == "DOWNLOAD_SUBJECT_MISMATCH"
+
+
+def test_ticket_issue_rejects_non_succeeded_export_job(
+    client,
+    completed_export,
+):
+    _expire(
+        "UPDATE job_runs SET status='failed' "
+        "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+        "AND id=("
+        "SELECT job_id FROM export_jobs "
+        "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+        "AND id=UNHEX(REPLACE(:id,'-',''))"
+        ")",
+        completed_export,
+        identify=completed_export["id"],
+    )
+
+    denied = _issue(client, completed_export)
+    assert denied.status_code == 409
+    assert denied.json()["error"]["code"] == "STATE_CONFLICT"

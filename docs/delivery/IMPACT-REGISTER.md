@@ -480,3 +480,35 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 真实 Chrome 的 CSV、XLS、XLSX 各自完成 ClamAV ready、冲突选择、确认和刷新恢复；数据库只新增 3 个 Import、6 个联系人和 3 个 ready File，没有同意事件或消息。
 - F10.01-C 错误下载、F10.03 联系人导出、F20 通用文件页/下载票据/删除保留仍未实现；不合并 `main`。
 - 最终门禁：Service 763 passed，line 93.14% / branch 80.06%；rev22 往返/check、Ruff、mypy 125 文件、OpenAPI lock、API Client 38/38、Admin 212/212、typecheck/lint/build 和 Compose 通过。
+- 后续由 IMPACT-013 取代本条的 F10.01-C 错误下载与 F20 下载票据 pending 状态；联系人全量导出、通用文件页和物理清理仍保持后续。
+
+## IMPACT-013：F10.01-C / F20.01-B Import 错误清单下载（2026-10-26）
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据 | rev23 `c52a8e0f3d21` 新增 `export_jobs`、`download_tickets`；`files.purpose` 增加内部 `export` | `upload_expires_at` 仅对内生成 export File 可空；ticket 只存 SHA-256，不存 URL token 明文 |
+| 导出 | POST `/exports` 创建固定 `import_errors` Job，独立 export worker 生成 CSV File | 最多 1,000 行/10 MiB；只含 error/duplicate/conflict，不含 valid 行、完整号码、原始错误输入或存储键 |
+| 内容安全 | UTF-8 BOM、固定列顺序、号码遮罩、`|` 连接错误码、JSON 变量规范化、公式前缀转义 | 调用方只能选择白名单列；不执行任意 SQL 或外部模板 |
+| 生命周期 | export File 保留 24 小时；到期后 GET 详情仍可读，创建新 ticket 返回 410 | 物理删除、引用和 retention 编排继续归后续 OPS |
+| 下载票据 | POST `/exports/{id}/download-tickets` 生成最长 60 秒 member/M auth session 绑定能力 | ticket 不是 bearer 权限；同成员新会话、S/P 混用、登出或撤权均拒绝 |
+| 字节网关 | GET/HEAD `/file-downloads/{ticket}` 代理私有 File，支持单段 Range | 每次重验 tenant/member/session、`contacts.import`、export/File ready 与到期；不 302、不暴露对象地址 |
+| 前端 | `/contact-imports` 增加“下载错误清单”，轮询 Job、读取 Export、申请 ticket 并打开会话绑定 URL | 不重设计页面；trace 错误保留；只显示当前 Import 的非 valid 行数 |
+| 注册表 | F10.01-C 与 F20.01-B 转 `connected` | F10.03 联系人全量导出、通用 `/files` 页面和物理清理保持 planned |
+
+### 跨层影响
+
+- OpenAPI 新增 export create/detail、ticket 和 GET/HEAD 下载网关路径；API Client 新增创建 export、读取 export、创建 ticket 三个方法，生成类型同步更新。
+- `Job` 的 resource URL 增加 `/exports/{id}`；Job 状态与 Export 状态分开读取，202 只表示 Job 已受理。
+- Ticket 路径从访问日志的路由模板取值，日志中不记录 ticket 明文；浏览器测试确认请求记录使用 `/file-downloads/{ticket}` 模板。
+- 独立 `export-worker` 与 contact-import、file-scan、connection、message、keyword worker 分离；Compose 配置已通过解析。
+- rev23 的 `version` 列必须延续 `IDMixin` 的 MySQL `UNSIGNED` 约束；迁移测试和全库 counter 契约都会捕获手写迁移偏差。
+
+### 验证与状态
+
+- 真实 Chrome 对合成 4 行 Import 下载 239-byte CSV，验证 BOM、仅非 valid 行、公式防护、HEAD 200、Range 206 和跨会话 403。
+- 真实 MySQL 自动化覆盖撤权 403、ticket/export 到期与撤销 410、未知/跨租户 404、Range/HEAD、权限撤销时 worker 失败和租约/generation。
+- 最终门禁：Service 790 passed，line 93.07% / branch 80.07%；export/ticket 定向 26 passed；rev23 往返、OpenAPI lock 4/4、API Client 39/39、Admin 213/213、typecheck/lint/build、Ruff、mypy、Compose 和 diff check 通过。
+- F10.01-C 与 F20.01-B 本地转 `connected`；证据见 `docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md`。
+- 独立 GPT 技术复查仍 pending，不授权合并 `main`。

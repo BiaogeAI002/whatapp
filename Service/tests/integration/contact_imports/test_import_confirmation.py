@@ -35,7 +35,7 @@ def _detail(client, import_id: str) -> dict:
 
 def _ready_import(client, actor: dict, rows: list[dict], *, key: str) -> dict:
     job = _create(client, actor, rows, key=key)
-    assert run_once() is True
+    assert run_once(settings=client.app.state.settings) is True
     return _detail(client, job["resource"]["id"])
 
 
@@ -169,8 +169,8 @@ def test_apply_creates_and_reuses_without_mutating_existing_contact(
         if_match=f'"{ready["version"]}"',
     )
     assert confirmed.status_code == 202, confirmed.text
-    assert run_once() is True
-    assert run_once() is False
+    assert run_once(settings=client.app.state.settings) is True
+    assert run_once(settings=client.app.state.settings) is False
 
     detail = _detail(client, ready["id"])
     assert detail["status"] == "completed"
@@ -261,7 +261,7 @@ def test_erased_existing_contact_becomes_row_error(client, import_setup):
         if_match=f'"{ready["version"]}"',
     )
     assert confirmed.status_code == 202
-    assert run_once() is True
+    assert run_once(settings=client.app.state.settings) is True
 
     detail = _detail(client, ready["id"])
     assert detail["status"] == "completed"

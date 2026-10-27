@@ -257,7 +257,11 @@ describe('ContactImportView', () => {
     )
     expect(api.getJob).toHaveBeenCalledWith(jobId)
     expect(api.getContactImport).toHaveBeenCalledWith(importId)
-    expect(wrapper.text()).toContain('F10.01-B · connected')
+    expect(wrapper.text()).toContain('F10.01-B/C · connected')
+    expect(wrapper.text()).toContain(
+      '错误清单下载票据仍绑定当前 M 会话与联系人导入权限',
+    )
+    expect(wrapper.text()).not.toContain('错误导出仍不在本切片')
     expect(wrapper.text()).toContain('+86****0001')
     expect(wrapper.text()).toContain('ready')
   })

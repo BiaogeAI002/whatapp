@@ -533,7 +533,7 @@
         "A08",
         "D09"
       ],
-      "disposition": "redesigned_contact_validation_not_enumeration",
+      "disposition": "contact_consent_and_bounded_import_connected_full_contact_export_planned",
       "flows": [
         "WF05"
       ],
@@ -547,7 +547,9 @@
         "suppression_entries",
         "contact_imports",
         "contact_import_rows",
-        "files"
+        "files",
+        "export_jobs",
+        "download_tickets"
       ],
       "api": [
         "API10"
@@ -570,15 +572,18 @@
       ],
       "maintenance": {
         "date": "2026-10-26",
-        "scope": "F10.01-B imports scanned ready CSV/XLS/XLSX Files through the manual validation/conflict/apply core with tenant isolation, bounded parsing, stable mapping hashes and persistent idempotency",
+        "scope": "F10.01-B imports scanned ready CSV/XLS/XLSX Files through the manual validation/conflict/apply core; F10.01-C generates bounded masked import-error CSV Files and downloads them through member/M-session-bound short-lived tickets; F10.03 full contact export remains planned",
         "tests": [
           "Service/tests/integration/contact_imports",
           "Service/tests/unit/contact_imports",
+          "Service/tests/integration/exports",
+          "Service/tests/unit/exports",
           "packages/api-client/tests/client.test.ts",
           "vue/admin/tests/ContactImportView.test.ts",
-          "scripts/f1001b_browser_acceptance.py"
+          "scripts/f1001b_browser_acceptance.py",
+          "scripts/f1001c_browser_acceptance.py"
         ],
-        "evidence": "docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md"
+        "evidence": "docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md"
       }
     },
     {
@@ -1020,16 +1025,20 @@
       "id": "F20",
       "maintenance": {
         "date": "2026-10-26",
-        "review": "REV-018",
-        "scope": "F20.01-A safety core accepted without rollback; cursor list, capability rotation, storage protocol, internal states and reserved expires_at remain bounded, mildly ahead-of-need design",
+        "review": "REV-018; REV-020 local pending independent review",
+        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B adds member/M-auth-session-bound 60-second download tickets and GET/HEAD/Range gateway checks for import_errors export Files only",
         "tests": [
           "Service/tests/unit/files/test_scanner.py",
           "Service/tests/unit/files/test_storage.py",
           "Service/tests/integration/files/test_upload_intents.py",
           "Service/tests/integration/files/test_upload_complete_scan.py",
           "Service/tests/integration/files/test_file_handoff.py",
-          "docs/delivery/F20.01A-OVERDESIGN-REVIEW.md"
-        ]
+          "Service/tests/integration/exports/test_rev23_migration.py",
+          "Service/tests/integration/exports/test_download_tickets.py",
+          "docs/delivery/F20.01A-OVERDESIGN-REVIEW.md",
+          "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md"
+        ],
+        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md"
       },
       "requirements": [
         "F20.01",
@@ -1041,7 +1050,7 @@
         "A20",
         "B22"
       ],
-      "disposition": "f20_01a_private_contact_file_core_connected_generic_f20_planned",
+      "disposition": "f20_01a_private_file_core_and_f20_01b_import_error_download_connected_generic_f20_planned",
       "flows": [
         "WF11"
       ],

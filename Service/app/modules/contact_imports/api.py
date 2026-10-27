@@ -183,6 +183,7 @@ def list_contact_import_rows(
         full_phone=_full_phone(actor),
         limit=limit,
         cursor=cursor,
+        settings=request.app.state.settings,
     )
     return ListEnvelope(
         data=rows,

@@ -656,12 +656,12 @@ onBeforeUnmount(clearPoll)
           支持号码、结构化行和扫描通过的 CSV/XLS/XLSX；所有来源复用同一套校验与确认流程。
         </p>
       </div>
-      <el-tag type="success" effect="plain">F10.01-B · connected</el-tag>
+      <el-tag type="success" effect="plain">F10.01-B/C · connected</el-tag>
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
     <el-alert
-      title="文件导入需同时具备联系人导入、文件读取和文件写入权限；下载票据与错误导出仍不在本切片。"
+      title="文件导入需同时具备联系人导入、文件读取和文件写入权限；错误清单下载票据仍绑定当前 M 会话与联系人导入权限，联系人全量导出与通用文件下载尚未接入。"
       type="info"
       :closable="false"
       show-icon

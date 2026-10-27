@@ -90,9 +90,19 @@ def test_export_create_is_idempotent_and_rejects_changed_fields(
     export_id = first.json()["data"]["resource"]["id"]
     detail = client.get(f"/api/v1/exports/{export_id}", headers=ORIGIN)
     assert detail.status_code == 200
-    assert detail.json()["data"]["dataset"] == "import_errors"
-    assert detail.json()["data"]["status"] == "pending"
-    assert detail.json()["data"]["file_id"] is None
+    detail_data = detail.json()["data"]
+    assert set(detail_data) == {
+        "id",
+        "dataset",
+        "status",
+        "file_id",
+        "expires_at",
+        "created_at",
+        "version",
+    }
+    assert detail_data["dataset"] == "import_errors"
+    assert detail_data["status"] == "pending"
+    assert detail_data["file_id"] is None
 
     changed = client.post(
         "/api/v1/exports",

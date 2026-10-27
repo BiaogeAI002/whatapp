@@ -3,6 +3,7 @@
 import argparse
 import time
 
+from app.core.config import Settings
 from app.modules.contact_imports.service import (
     _claim_next_apply_job,
     _claim_next_validation_job,
@@ -11,7 +12,7 @@ from app.modules.contact_imports.service import (
 )
 
 
-def run_once() -> bool:
+def run_once(*, settings: Settings | None = None) -> bool:
     """Claim and process at most one contact import job."""
 
     validation = _claim_next_validation_job()
@@ -31,6 +32,7 @@ def run_once() -> bool:
             import_id,
             job_id,
             generation,
+            settings=settings,
         )
     return False
 

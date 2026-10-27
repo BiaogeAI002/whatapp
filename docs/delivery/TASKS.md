@@ -33,7 +33,7 @@
 | T01 | done；DEC01/02/10、DOC06 | 工程与工具链（骨架实施完毕，CI 证据见 WORK-LOG） | 候选 `Service/`、`vue/`、`packages/`、`infra/`、测试/锁文件/CI；Java 路线需重新定结构 | 新环境启动/健康/三端构建；秘密/fake 生产禁用；未装工具不称通过 |
 | T02 | done（P1-P5 + P5b 全相位：P1 2026-09-21，P2/P3/P4 2026-09-23，P5 2026-09-24，P5b MFA step-up 2026-09-27） | P1：F01 tenant M 面闭环及 G/T 身份物理地基；P2：P 平台身份闭环（bootstrap CLI、`/platform-auth` 路由组、audience 隔离、登录节流 rev4）；P3：F02/F03 组织·成员·角色·菜单·资源授权 + P 面租户元数据/域名验证意图 + `GET /jobs/{id}` 作业读取；P4：F03.03 支持访问 S 面——P 申请、M 审批（L6 行锁+子集+非自批）生成限时 grant、P 换独立 S 只读会话（三重绑定）、S 注册表白名单只读（AC03.03 S 面）；P5：F01 密码重置（O 面防枚举 202 + L3 一次性消费 + 改密吊销跨租户 M/P 全会话、S 连带惰性失效）、切换租户（必须已属于目标租户、换上下文撤旧发新、restricted 降级）、会话列表与撤销（本人/授权管理员、列表四键白名单不回 token）；P1-P5 全相位收官；P5b：DEC11 ② 切换进管理员上下文 MFA step-up——`POST /auth/mfa/step-up` 验 TOTP 置会话标记、switch 目标权限命中 `ADMIN_PERMISSIONS` 时要求该标记（403 固定文案指路）、rev7 加 `auth_sessions.mfa_verified` | `Service/app/modules/identity/`、rev6（support_access_requests/support_access_grants/support_sessions）、rev7（auth_sessions.mfa_verified）、隔离 MySQL tests | P5b MFA step-up CI [run 36310989590](https://github.com/BiaogeAI002/whatapp/actions/runs/36310989590)：442 passed，line 97.44%、branch 91.87%；P5 CI [run 35998049328](https://github.com/BiaogeAI002/whatapp/actions/runs/35998049328)：419 passed，line 97.40%、branch 91.71%；P4 CI [run 35967428891](https://github.com/BiaogeAI002/whatapp/actions/runs/35967428891)：383 passed，line 97.24%、branch 91.12%；P3 CI [run 35882747148](https://github.com/BiaogeAI002/whatapp/actions/runs/35882747148)：321 passed，line 96.78%、branch 89.63%；P2 CI [run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584)：166 passed，line 95.95%、branch 86.59%；P1 CI：122 passed，line 94.76%、branch 82.32%；AC01.03、AC02.03 队列停发、套餐不在 P1-P5；AC03.03 下载面属 T12 |
 | T03 | done；T02、DEC04（已批）；rev8 + 浏览器 AC05 已完成 | F05，F04/19 连接部分 | connections、provider adapter（Evolution 首发、WAHA 备选）、onboarding、连接管理页 | AC05，自有账号内核扫码接入与撤销真实证明，能力不虚报 |
-| T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F20.01-A private-file core done/connected；其余 F06.02/F06.03 与 F10 导入导出 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A 已通过；F20.01-A 本地扫描链已通过；AC06.02/06.03、AC10.01/02/03、AC20.01 下载/引用全域后续 |
+| T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F10.01-C error download done/connected；F20.01-A/B private-file and download core done/connected；其余 F06.02/F06.03 与 F10 全量导出 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files/exports、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A 已通过；F10.01-A/B/C 与 F20.01-A/B 本地链通过；AC06.02/06.03、AC10.02/03、通用文件/引用全域后续 |
 | T05 | in progress；T05-A/B/C done/connected；T04、DEC09；计费型 F08.02B、F08.03、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测和 K 会话只读已接入；计费用量、开发者文档、沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 已通过；AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
 | T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；F07.01-A done/connected；F07.01-B/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | A1/A1H/A2F 已落地话术和关键词；F07.01-A 已落地 rev18 管理端会话、消息、成员 view、CAS 状态流转和管理页 | AC07.02、AC09.01-03、AC07.01A 已通过；公开访客入口/邀请 AC07.01 全域与 AC07.03 后续 |
 | T07 | in progress；F10.01-A 手工导入 done/adapter-ready；文件导入、导出、活动和模板 planned；T04/T05 | F10/F11 导入与营销剩余面 | contact imports、campaigns/message_templates/worker、导入/活动/报告页 | AC10.01A/B 已通过；AC10.01/02/03、AC11 后续 |
@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A 私有联系人文件核心 done/connected；其余 F18/F19/F20 UI/F21 planned；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/ops；已落地 contact-import 私有文件 intent、扫描 worker、元数据读取和 ready handoff | AC18-20、AC21.01、AC01.03；F20 下载票据/删除引用/产品页与其余域后续 |
+| T12 | in progress；F20.01-A 私有文件核心与 F20.01-B import 错误下载票据/网关 done/connected；其余 F18/F19/F20 UI/F21 planned；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/ops；已落地私有文件 intent、扫描、ready handoff、export File 与同会话下载网关 | AC18-20、AC21.01、AC01.03；通用 F20 `/files` 产品页、删除/引用/保留和其余域后续 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -102,7 +102,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 应用阶段复用既有联系人，不覆盖名称、标签、source、同意、退订、suppression 或擦除状态；重复确认不重复创建。
 - [x] `/contact-imports` 替换固定演示为真实手工导入页；文件上传保持禁用并指向 F10.01-B。
 - [x] 真实 Chrome 通过 6 行混合输入、冲突选择、processing 刷新、完成结果和非 PII 遮罩。
-- [ ] F10.01-C 错误清单下载和 F10.03 联系人导出继续后续。
+- [x] F10.01-C 错误清单下载已由后续切片完成；F10.03 联系人全量导出仍为后续。
 
 ## F10.01-B 文件联系人导入（2026-10-26）
 
@@ -113,4 +113,17 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `/contact-imports` 增加真实上传、扫描等待、列映射、自定义变量、权限控制和 trace 展示，并保留原 validation/冲突/确认 UI。
 - [x] 真实 Chrome 对 CSV、XLS、XLSX 分别完成上传→ClamAV ready→映射→冲突选择→确认→completed→刷新恢复；pending File 返回 `409 FILE_NOT_READY`。
 - [x] 最终门禁：Service 763 passed，line 93.14% / branch 80.06%；rev22 往返/check、Ruff、mypy、OpenAPI lock、API Client 38/38、Admin 212/212、typecheck/lint/build 和 Compose 通过。
-- [ ] 错误清单下载、联系人导出、通用 F20 `/files` 产品页、下载票据、删除/引用/保留继续后续；不合并 `main`。
+- [x] F10.01-C 错误清单下载已由后续切片完成；F10.03 联系人全量导出、通用 F20 `/files` 产品页、删除/引用/保留继续后续。
+- [ ] 不合并 `main`，等待独立 GPT 技术复查。
+
+## F10.01-C / F20.01-B Import 错误清单下载（2026-10-26）
+
+- [x] rev23 `c52a8e0f3d21` 新增 `export_jobs`、`download_tickets`、内部 `files.purpose=export` 和 tenant-bound 索引/外键；迁移 `version` 列延续 MySQL `UNSIGNED`。
+- [x] POST `/exports`、GET `/exports/{id}` 和独立 export worker 生成固定 `import_errors` CSV；只导出 error/duplicate/conflict，最多 1,000 行/10 MiB，号码遮罩、UTF-8 BOM、公式前缀转义。
+- [x] 导出 File 保留 24 小时；POST `/exports/{id}/download-tickets` 生成最长 60 秒 member/M auth session 绑定 ticket，数据库只保存 SHA-256。
+- [x] GET/HEAD `/file-downloads/{ticket}` 每次重验当前租户、成员、认证会话、`contacts.import`、export/File 状态和到期；支持单段 Range，禁止 302、对象存储地址和日志明文 ticket。
+- [x] `/contact-imports` 增加真实错误清单下载、Job 轮询、ticket 获取和 trace 错误展示；页面标识更新为 `F10.01-B/C · connected`。
+- [x] 真实 Chrome 对 4 行合成 Import 完成 239-byte CSV 下载、BOM/公式防护、HEAD 200、同会话 Range 206 和跨会话 403。
+- [x] 自动测试覆盖撤权 403、ticket/export 过期与撤销 410、未知/跨租户 404、worker 权限撤销失败、租约/generation 和 rev23 往返。
+- [x] 最终门禁：Service 790 passed，line 93.07% / branch 80.07%；export/ticket 定向 26 passed；OpenAPI、API Client、Admin、Ruff、mypy 和 Compose 通过。
+- [ ] F10.03 联系人全量导出、通用 `/files` 页面、任意 File ticket、公开下载和物理清理继续后续。

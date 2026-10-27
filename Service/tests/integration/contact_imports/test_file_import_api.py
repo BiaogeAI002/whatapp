@@ -243,7 +243,7 @@ def test_file_import_keeps_mapped_input_errors_on_rows(
     )
     assert created.status_code == 202, created.text
     import_id = created.json()["data"]["resource"]["id"]
-    assert run_once() is True
+    assert run_once(settings=client.app.state.settings) is True
 
     detail = client.get(
         f"/api/v1/contact-imports/{import_id}",

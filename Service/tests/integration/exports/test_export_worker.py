@@ -77,7 +77,7 @@ def test_worker_generates_only_nonvalid_rows_with_formula_protection(
     with import_with_errors["setup"]["db_engine"].connect() as connection:
         stored_file = connection.execute(
             text(
-                "SELECT purpose,status,upload_expires_at,expires_at "
+                "SELECT purpose,status,upload_expires_at,expires_at,storage_key "
                 "FROM files WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
                 "AND id=UNHEX(REPLACE(:id,'-',''))"
             ),
@@ -90,6 +90,7 @@ def test_worker_generates_only_nonvalid_rows_with_formula_protection(
     assert stored_file.status == "ready"
     assert stored_file.upload_expires_at is None
     assert stored_file.expires_at is not None
+    assert stored_file.storage_key.encode() not in content
 
     job = client.get(created["status_url"], headers=ORIGIN).json()["data"]
     assert job["status"] == "succeeded"

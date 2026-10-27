@@ -10,7 +10,7 @@ from alembic.config import Config
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
-pytest_plugins = ("tests.integration.contact_imports.conftest",)
+from tests.integration.contact_imports.conftest import import_setup  # noqa: F401
 
 
 @pytest.fixture(scope="module")
@@ -53,8 +53,9 @@ def isolated_rev23_engine():
 
 
 @pytest.fixture()
-def import_with_errors(client, import_setup):
-    admin = import_setup["switch"]("admin")
+def import_with_errors(client, request):
+    contact_import_setup = request.getfixturevalue("import_setup")
+    admin = contact_import_setup["switch"]("admin")
     response = client.post(
         "/api/v1/contact-imports/manual",
         json={
@@ -93,7 +94,7 @@ def import_with_errors(client, import_setup):
 
     from app.workers.contact_import_worker import run_once as run_import_once
 
-    assert run_import_once() is True
+    assert run_import_once(settings=client.app.state.settings) is True
     detail = client.get(
         f"/api/v1/contact-imports/{import_id}",
         headers={"Origin": "http://testserver"},
@@ -104,7 +105,7 @@ def import_with_errors(client, import_setup):
     return {
         **detail,
         "actor": admin,
-        "setup": import_setup,
+        "setup": contact_import_setup,
     }
 
 

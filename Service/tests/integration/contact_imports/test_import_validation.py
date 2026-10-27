@@ -79,8 +79,8 @@ def test_validation_marks_error_duplicate_and_conflict_without_contacts(
     )
     import_id = job["resource"]["id"]
 
-    assert run_once() is True
-    assert run_once() is False
+    assert run_once(settings=client.app.state.settings) is True
+    assert run_once(settings=client.app.state.settings) is False
 
     detail = _detail(client, import_id)
     assert detail["status"] == "ready"
@@ -135,7 +135,7 @@ def test_resolution_selects_one_row_and_revalidates(client, import_setup):
         key="manual-resolution-0001",
     )
     import_id = job["resource"]["id"]
-    assert run_once() is True
+    assert run_once(settings=client.app.state.settings) is True
     before = _detail(client, import_id)
     conflicts = _rows(client, import_id, "conflict")
     assert len(conflicts) == 2
@@ -176,7 +176,7 @@ def test_resolution_selects_one_row_and_revalidates(client, import_setup):
     assert validating["status"] == "validating"
     assert validating["config_hash"] != before["config_hash"]
 
-    assert run_once() is True
+    assert run_once(settings=client.app.state.settings) is True
     ready = _detail(client, import_id)
     assert ready["status"] == "ready"
     assert ready["counts"]["conflict"] == 0
@@ -207,7 +207,7 @@ def test_resolution_rejects_unknown_group_and_stale_version(client, import_setup
         key="manual-resolution-stale",
     )
     import_id = job["resource"]["id"]
-    assert run_once() is True
+    assert run_once(settings=client.app.state.settings) is True
     ready = _detail(client, import_id)
     conflicts = _rows(client, import_id, "conflict")
 

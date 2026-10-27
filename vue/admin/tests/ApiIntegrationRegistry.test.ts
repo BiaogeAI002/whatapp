@@ -25,6 +25,7 @@ describe('frontend API integration registry', () => {
       'F09',
       'F10',
       'F20.01-A',
+      'F20.01-B',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -133,6 +134,19 @@ describe('frontend API integration registry', () => {
     ])
     expect(imports?.reason).toContain('F10.01-B')
     expect(imports?.reason).toContain('真实 Chrome')
+
+    const downloadCore = frontendIntegrationRegistry.find(
+      item => item.feature === 'F20.01-B',
+    )
+    expect(downloadCore?.state).toBe('connected')
+    expect(downloadCore?.apiMethods).toEqual(['createExportDownloadTicket'])
+    expect(downloadCore?.pageIds).toEqual([])
+
+    const privateFileCore = frontendIntegrationRegistry.find(
+      item => item.feature === 'F20.01-A',
+    )
+    expect(privateFileCore?.reason).toContain('删除/保留')
+    expect(privateFileCore?.reason).not.toContain('下载票据')
     expect(pages.find(page => page.id === 'contacts')?.kind).toBe('contacts')
     expect(pages.find(page => page.id === 'consents')?.kind).toBe('consents')
   })

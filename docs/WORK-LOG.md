@@ -717,3 +717,16 @@
 - 覆盖率首跑暴露 branch 79.80% 未达门槛；新增文件行级错误、ready 存储缺失和过期幂等记录三条集成测试后通过，没有放宽门槛。
 - 最终门禁：Service **763 passed**，line **93.14%** / branch **80.06%**；rev22 upgrade→downgrade→upgrade→`alembic check` 通过；Ruff、mypy 125 文件、Compose config 通过；OpenAPI lock 双跑 SHA-256 `675c0c7add9bc3d511a0d5cd8310c46d6c44869d64c7c4f7125aa06478f1ed92`；API Client 38/38，Admin 212/212，typecheck/lint/build 通过。
 - 证据见 `docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md`、验收 JSON 与 Chrome 截图。F10.01-B 转 connected；F10.01-C 错误下载、F10.03 导出、通用 F20 `/files` 页、下载票据和删除/保留仍未完成；当前分支不合并 `main`。
+
+## 2026-10-26 F10.01-C / F20.01-B Import 错误清单下载
+
+- rev23 `c52a8e0f3d21` 新增 `export_jobs`、`download_tickets`，并把内部 `files.purpose` 扩展为 `contact_import/export`；rev23 `version` 列与 `IDMixin` 一致使用 MySQL `UNSIGNED`，迁移测试和全库 counter 契约先失败后修复。
+- POST `/exports` 只接受 `dataset=import_errors`；GET `/exports/{id}` 返回 Job 关联状态。独立 `export_worker` 使用 Job lease/generation，生成 UTF-8 BOM CSV，固定字段白名单、号码遮罩、公式前缀转义、最多 1,000 行/10 MiB，并创建 24 小时内部 export File。
+- 导出只包含 error/duplicate/conflict 行，不包含 valid 行、完整 E.164、原始非法输入、storage key、对象存储 URL 或请求秘密。执行前和执行中重验当前 `contacts.import`；撤权使 Job 失败。
+- POST `/exports/{id}/download-tickets` 生成最长 60 秒 ticket，数据库只存 SHA-256；GET/HEAD `/file-downloads/{ticket}` 每次重验 tenant、member、M auth session、当前权限、export/File 状态与到期，支持同会话单段 Range，禁止 302 和对象存储地址。
+- `/contact-imports` 增加“下载错误清单”，轮询 export Job、读取 Export、申请 ticket 并以当前会话打开下载 URL；页面边界文案同步说明短时票据与未接入的联系人全量导出/通用文件下载。
+- 真实 Chrome 使用全新合成租户 `f10b-526998df` 和 4 行 Import `451aa78b-8823-49f3-a226-d913e6af1a0e` 完成下载；CSV 239 bytes、`total=4/valid=2/error=1/duplicate=1/conflict=0`，BOM 和 `'=SUM(1,1)` 公式防护通过，HEAD `200`、Range `206`，同成员新认证会话使用旧 ticket 返回 `403 DOWNLOAD_SUBJECT_MISMATCH`。
+- 浏览器验收首次因权限异步加载后过早查找控件而失败，脚本增加目标 radio 显式等待后通过；页面截图还发现旧的“错误导出不在本切片”文案，补 UI 断言 RED→GREEN 后重新 Chrome 验收。
+- 全量门禁首跑暴露 rev23 手写 `version` 列未跟随 `IDMixin` 使用 MySQL `UNSIGNED`；rev23 测试与全库 counter 契约先 RED，迁移改为 `mysql.INTEGER(unsigned=True)` 后 GREEN。覆盖率首跑 branch 79.60%，通过补齐 ticket/worker/CSV 的业务失败分支升至 80.07%，未降低门槛。
+- 最终门禁：Service **790 passed**，line **93.07%** / branch **80.07%**；export/ticket 定向 26 passed；rev23 往返/check、OpenAPI lock 4/4 与双跑 SHA-256 `9db51ba45b80bec79828f60cb40532c2f7817afe8b9e6f1ef4835d0db2ec1cc9`、API Client 39/39、Admin 213/213、typecheck/lint/build、Ruff、mypy 132 文件、Compose 和 diff check 通过。
+- 证据见 `docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md`、验收 JSON 与真实 Chrome 截图。F10.01-C/F20.01-B 转 connected；F10.03 联系人全量导出、通用 F20 `/files` 页面、任意 File ticket、公开下载和物理清理继续后续，当前分支不合并 `main`。

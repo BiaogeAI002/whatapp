@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f10.01b-file-contact-import` |
-| 当前审核输入 | REV-001–REV-019；F10-A、F10.01-A、F20.01-A 与 F10.01-B 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f20.01b-f10.01c-import-error-download` |
+| 当前审核输入 | REV-001–REV-020；F10-A、F10.01-A/B/C、F20.01-A/B 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/F07.01-A/F20.01-A 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/F20.01-A stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F07.01-A/F20.01-A/B 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F20.01-A/B stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -43,6 +43,7 @@
 | REV-017 | F10.01-A 手工导入合入前 | 本地 migration、worker、哈希/CAS、幂等、租户/PII、suppression 与浏览器检查完成；独立 GPT 复查待额度恢复 | 用户批准方案 2 并要求开始 | rev20 往返、真实 MySQL、Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；not merged** |
 | REV-018 | F20.01-A 功能过度设计复查 | 本地代码、契约、状态机、worker、handoff 与验收证据复查完成；判断安全核心无明显过度设计，外围仅有轻度超前且不回滚 | F20.01-A 批准切片已实现；本次复查不新增产品批准，也不授权合并 | rev21 往返、Service 735 passed、真实 ClamAV/Chrome、OpenAPI/Client/Admin 门禁 | **local reviewed 2026-10-26；independent review pending；not merged** |
 | REV-019 | F10.01-B 文件联系人导入合入前 | rev22、CSV/XLS/XLSX 有界解析、manual hash 兼容、ready-file API、文件映射 UI、冲突/apply 复用和真实 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户要求按计划继续开发，不等待 GPT 额度 | rev22 往返、Service 763 passed、line 93.14% / branch 80.06%、API Client/Admin、真实 ClamAV/Chrome | **local accepted 2026-10-26；independent review pending；not merged** |
+| REV-020 | F20.01-B / F10.01-C Import 错误清单下载合入前 | rev23、固定 CSV 字段/非 valid 行、独立 export worker、撤权失败、60 秒 member/M session ticket、GET/HEAD/Range 逐请求重验和真实 Chrome 下载检查完成；独立 GPT 复查待额度恢复 | 用户批准 DEC14 并要求开始 F20.01-B/F10.01-C | rev23 往返、Service 790 passed、line 93.07% / branch 80.07%、OpenAPI/Client/Admin、真实 Chrome 与失败路径测试 | **local accepted 2026-10-26；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -206,6 +207,20 @@ API Client typecheck/test
 - `/contact-imports` 是否在缺失任一上传/读取/导入权限时隐藏文件模式，并保留 trace 错误。
 
 当前证据：`docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。独立复查仍为 pending，不授权合并 `main`。
+
+### REV-020 F20.01-B / F10.01-C Import 错误清单下载
+
+本地实现、远程检查输入和真实浏览器验收已完成，独立复查应重点确认：
+
+- rev23 的 `export_jobs`、`download_tickets`、`files.purpose=export`、复合外键、索引和 `version UNSIGNED` 是否与模型及 rev22 回退兼容。
+- `dataset` 是否严格限定 `import_errors`，字段、过滤、行数和字节上限是否不可绕过，valid 行、完整号码、原始非法输入和存储键是否始终排除。
+- CSV UTF-8 BOM、错误码连接、变量 JSON 规范化和公式前缀转义是否覆盖所有文本单元格。
+- Export 创建、Job 领取、worker lease/generation、当前 `contacts.import` 重验、权限撤销失败和同幂等键重放是否正确。
+- download ticket 是否只存 hash、最长 60 秒、绑定同 tenant/member/M auth session，并在 GET/HEAD/Range 每次重验 export/File 状态与到期。
+- 跨会话与撤权 403、过期/撤销 410、未知/跨租户 404、无 302/对象地址、日志和前端状态不含 ticket 明文是否成立。
+- F10.01-C 与 F20.01-B connected 是否没有扩大为 F10.03 联系人导出、通用 `/files` 页面、任意 File ticket 或物理清理授权。
+
+当前证据：`docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。独立复查仍为 pending，不授权合并 `main`。
 
 ## 关闭规则
 

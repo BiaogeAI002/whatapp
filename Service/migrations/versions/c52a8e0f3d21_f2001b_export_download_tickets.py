@@ -10,6 +10,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.mysql import DATETIME as MySQLDateTime
+from sqlalchemy.dialects.mysql import INTEGER as MySQLInteger
 
 revision: str = "c52a8e0f3d21"
 down_revision: str | None = "b41f7c9d2e10"
@@ -22,7 +23,7 @@ def _id_columns() -> tuple[sa.Column[object], ...]:
         sa.Column("id", sa.BINARY(length=16), primary_key=True),
         sa.Column("created_at", MySQLDateTime(fsp=6), nullable=False),
         sa.Column("updated_at", MySQLDateTime(fsp=6), nullable=False),
-        sa.Column("version", sa.Integer(), nullable=False),
+        sa.Column("version", MySQLInteger(unsigned=True), nullable=False),
     )
 
 

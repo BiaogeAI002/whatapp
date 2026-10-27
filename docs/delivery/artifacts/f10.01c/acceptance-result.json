@@ -1,0 +1,20 @@
+{
+  "tenant_code": "f10b-526998df",
+  "import_id": "451aa78b-8823-49f3-a226-d913e6af1a0e",
+  "import_counts": {
+    "total": 4,
+    "valid": 2,
+    "error": 1,
+    "duplicate": 1,
+    "conflict": 0
+  },
+  "download_filename": "contact-import-errors-df3cdf6b.csv",
+  "download_bytes": 239,
+  "download_formula_sanitized": true,
+  "range_status": 206,
+  "range_bytes": 10,
+  "head_status": 200,
+  "second_session_status": 403,
+  "second_session_error": "DOWNLOAD_SUBJECT_MISMATCH",
+  "log_path_template": "/file-downloads/{ticket}"
+}
