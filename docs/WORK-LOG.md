@@ -705,3 +705,4 @@
 - 隔离 Chrome 通过真实 M 会话完成 clean→ready、token 重放 404、MIME 不符 400、XLSX/EICAR rejected 和敏感字段缺席检查；API Client 增加 5 个私有文件方法，registry 增加 API-only F20.01-A connected，`/files` 产品页仍保持 demo-only。
 - 最终门禁：F20 文件域 20 passed；Service 全量 **735 passed**，独立覆盖率 line **93.19%** / branch **80.16%**；rev21 upgrade→downgrade→upgrade→`alembic check` 通过；Ruff、mypy 124 文件、Compose config 通过；OpenAPI lock 运行时双跑 SHA-256 `ef180de3dd33578221d45dabb737778466f4f28f0729d851ed941aa5b4ab1d8b`；API Client 37/37，Admin 209/209，typecheck/lint 与 Admin build 通过。
 - 证据见 `docs/delivery/F20.01A-PRIVATE-FILE-CORE-TEST.md`、验收 JSON 与 Chrome 截图。F20.01-A 转 connected；通用 F20 产品页、下载票据/字节网关、删除/引用/保留、品牌素材、公告/字典和 F10.01-B 仍未完成，AC20.01 完整下载链不标通过。当前分支不合并 `main`。
+- 设计复查记录为 REV-018：安全核心无明显过度设计；`GET /files` cursor、capability 轮换幂等、存储 protocol、内部状态和预留 `expires_at` 属于轻度超前但保留。结论与扩张边界见 `docs/delivery/F20.01A-OVERDESIGN-REVIEW.md`；独立复查和 `main` 合并仍未获批准。

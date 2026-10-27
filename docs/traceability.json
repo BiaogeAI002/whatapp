@@ -1006,6 +1006,19 @@
     },
     {
       "id": "F20",
+      "maintenance": {
+        "date": "2026-10-26",
+        "review": "REV-018",
+        "scope": "F20.01-A safety core accepted without rollback; cursor list, capability rotation, storage protocol, internal states and reserved expires_at remain bounded, mildly ahead-of-need design",
+        "tests": [
+          "Service/tests/unit/files/test_scanner.py",
+          "Service/tests/unit/files/test_storage.py",
+          "Service/tests/integration/files/test_upload_intents.py",
+          "Service/tests/integration/files/test_upload_complete_scan.py",
+          "Service/tests/integration/files/test_file_handoff.py",
+          "docs/delivery/F20.01A-OVERDESIGN-REVIEW.md"
+        ]
+      },
       "requirements": [
         "F20.01",
         "F20.02",

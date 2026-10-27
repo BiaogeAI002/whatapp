@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f10.01a-manual-import` |
-| 当前审核输入 | REV-001–REV-017；F10-A 与 F10.01-A 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f20.01a-private-file-core` |
+| 当前审核输入 | REV-001–REV-018；F10-A、F10.01-A 与 F20.01-A 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A 手工导入 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/F07.01-A 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A 手工导入 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/F07.01-A/F20.01-A 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/F20.01-A stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -41,6 +41,7 @@
 | REV-015 | T06-A2F F09 关键词规则与本地扫描 | 独立 `gpt-6-sol` 四轮复查完成；发现并修复无效 PATCH 生成规则版本、gap-fill 信任客户端终点、24h 消息 ID 全量载入、超 24h 积压无法恢复、缺少 keyset 索引、未来水位阻断补扫；每项均有 RED→GREEN 回归，第四轮无可执行问题 | 用户已批准 T06-A2F 范围；F07.01 明确暂缓 | 无 | **passed 2026-10-25**；user-approved；implementation accepted |
 | REV-016 | F10-A 联系人与同意内核合入前 | 本地代码、权限、乱序同意、CAS、OpenAPI 与真实浏览器检查完成；独立 GPT 复查待额度恢复 | 用户要求继续开发，不等待 GPT 额度 | rev19 往返、真实 MySQL、API Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；not merged** |
 | REV-017 | F10.01-A 手工导入合入前 | 本地 migration、worker、哈希/CAS、幂等、租户/PII、suppression 与浏览器检查完成；独立 GPT 复查待额度恢复 | 用户批准方案 2 并要求开始 | rev20 往返、真实 MySQL、Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；not merged** |
+| REV-018 | F20.01-A 功能过度设计复查 | 本地代码、契约、状态机、worker、handoff 与验收证据复查完成；判断安全核心无明显过度设计，外围仅有轻度超前且不回滚 | F20.01-A 批准切片已实现；本次复查不新增产品批准，也不授权合并 | rev21 往返、Service 735 passed、真实 ClamAV/Chrome、OpenAPI/Client/Admin 门禁 | **local reviewed 2026-10-26；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -179,6 +180,17 @@ API Client typecheck/test
 - apply 复用既有联系人且不覆盖标签、来源、同意、退订、suppression 或擦除状态。
 
 当前证据：`docs/delivery/API10-F1001A-LOCAL-MANUAL-TEST.md`、三张 Chrome 截图及本批门禁。独立复查仍为 pending，不授权合并 `main`。
+
+### REV-018 F20.01-A 功能过度设计复查
+
+本地复查文档：`docs/delivery/F20.01A-OVERDESIGN-REVIEW.md`。
+
+结论：
+
+- 隔离上传、单次 capability、服务端 hash/MIME、ClamAV、租约 generation、安全 DTO 和 ready handoff 均属于必要安全闭环。
+- `GET /files` cursor、capability 轮换幂等语义、`PrivateStorage` protocol、完整内部状态与未使用的 `expires_at` 是轻度超前，但当前代码规模可控，不建立通用文件平台。
+- F20.01-A 冻结：后续只允许 F10.01-B 通过 ready handoff 消费文件；不得把下载票据、删除/引用/保留、品牌素材、媒体或公告/字典塞入本切片。
+- 本复查为本地设计判断；独立 GPT 复查仍 pending，且不授权合并 `main`。
 
 ## 关闭规则
 
