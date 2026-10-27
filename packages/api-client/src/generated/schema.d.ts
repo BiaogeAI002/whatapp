@@ -466,6 +466,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contact-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create File Contact Import */
+        post: operations["create_file_contact_import_api_v1_contact_imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contact-imports/files/{file_id}/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect Contact Import File */
+        get: operations["inspect_contact_import_file_api_v1_contact_imports_files__file_id__columns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contact-imports/manual": {
         parameters: {
             query?: never;
@@ -2355,6 +2389,17 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** ContactImportFileColumns */
+        ContactImportFileColumns: {
+            /** Columns */
+            columns: string[];
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            suggested_mapping: components["schemas"]["ImportMapping"];
+        };
         /** ContactImportRowView */
         ContactImportRowView: {
             /** Contact Id */
@@ -2399,20 +2444,27 @@ export interface components {
             created_at: string;
             /** Default Region */
             default_region: string | null;
+            /** File Id */
+            file_id?: string | null;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            mapping?: {
+                [key: string]: unknown;
+            } | null;
+            /** Mapping Hash */
+            mapping_hash?: string | null;
             /** Processing Job Id */
             processing_job_id: string | null;
             /** Source Hash */
             source_hash: string;
             /**
              * Source Kind
-             * @constant
+             * @enum {string}
              */
-            source_kind: "manual";
+            source_kind: "manual" | "csv" | "xls" | "xlsx";
             /**
              * Status
              * @enum {string}
@@ -2547,6 +2599,17 @@ export interface components {
         CreateDomainRequest: {
             /** Host */
             host: string;
+        };
+        /** CreateFileImportRequest */
+        CreateFileImportRequest: {
+            /** Default Region */
+            default_region?: string | null;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            mapping: components["schemas"]["ImportMapping"];
         };
         /** CreateKeywordRuleRequest */
         CreateKeywordRuleRequest: {
@@ -2958,6 +3021,23 @@ export interface components {
             total: number;
             /** Valid */
             valid: number;
+        };
+        /** ImportMapping */
+        ImportMapping: {
+            /** Custom */
+            custom?: {
+                [key: string]: string;
+            };
+            /** Display Name */
+            display_name?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Other */
+            other?: string | null;
+            /** Phone */
+            phone: string;
         };
         /** InboundReplyBasis */
         InboundReplyBasis: {
@@ -4043,6 +4123,12 @@ export interface components {
         /** SingleEnvelope[ConsentEventView] */
         SingleEnvelope_ConsentEventView_: {
             data: components["schemas"]["ConsentEventView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[ContactImportFileColumns] */
+        SingleEnvelope_ContactImportFileColumns_: {
+            data: components["schemas"]["ContactImportFileColumns"];
             /** Trace Id */
             trace_id: string;
         };
@@ -7778,6 +7864,238 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_file_contact_import_api_v1_contact_imports_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFileImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_JobView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    inspect_contact_import_file_api_v1_contact_imports_files__file_id__columns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_ContactImportFileColumns_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

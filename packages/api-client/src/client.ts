@@ -54,8 +54,13 @@ export type ConsentEventRequest = components['schemas']['ConsentEventRequest']
 export type OptOutRequest = components['schemas']['OptOutRequest']
 export type ContactImportView = components['schemas']['ContactImportView']
 export type ContactImportRowView = components['schemas']['ContactImportRowView']
+export type ContactImportFileColumns =
+  components['schemas']['ContactImportFileColumns']
+export type ImportMapping = components['schemas']['ImportMapping']
 export type CreateManualImportRequest =
   components['schemas']['CreateManualImportRequest']
+export type CreateFileImportRequest =
+  components['schemas']['CreateFileImportRequest']
 export type ResolveContactImportRequest =
   components['schemas']['ResolveContactImportRequest']
 export type ConfirmContactImportRequest =
@@ -460,6 +465,29 @@ export class ApiClient {
   ): Promise<Envelope<JobView>> {
     return this.request<Envelope<JobView>>(
       '/api/v1/contact-imports/manual',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  inspectContactImportFile(
+    fileId: string,
+  ): Promise<Envelope<ContactImportFileColumns>> {
+    return this.request<Envelope<ContactImportFileColumns>>(
+      `/api/v1/contact-imports/files/${encodeURIComponent(fileId)}/columns`,
+    )
+  }
+
+  createFileContactImport(
+    body: CreateFileImportRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      '/api/v1/contact-imports',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

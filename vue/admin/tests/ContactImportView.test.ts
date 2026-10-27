@@ -23,6 +23,7 @@ vi.mock('../src/features/auth/authStore', async () => {
 
 const importId = '11111111-1111-4111-8111-111111111111'
 const jobId = '22222222-2222-4222-8222-222222222222'
+const fileId = '77777777-7777-4777-8777-777777777777'
 
 const pendingJob: JobView = {
   id: jobId,
@@ -72,6 +73,42 @@ const row = {
   contact_id: null,
 }
 
+const readyFile = {
+  id: fileId,
+  purpose: 'contact_import' as const,
+  filename: 'contacts.csv',
+  declared_mime: 'text/csv',
+  detected_mime: 'text/csv',
+  size_bytes: 42,
+  sha256: 'd'.repeat(64),
+  status: 'ready' as const,
+  scan_engine: 'clamav',
+  scan_checked_at: '2026-10-26T10:00:01Z',
+  error_code: null,
+  created_at: '2026-10-26T10:00:00Z',
+  updated_at: '2026-10-26T10:00:01Z',
+  version: 4,
+}
+
+function selectFile(wrapper: ReturnType<typeof mount>, file: File) {
+  Object.defineProperty(file, 'arrayBuffer', {
+    configurable: true,
+    value: () =>
+      new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new window.FileReader()
+        reader.onload = () => resolve(reader.result as ArrayBuffer)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsArrayBuffer(file)
+      }),
+  })
+  const input = wrapper.get('[data-testid="contact-file-input"]')
+  Object.defineProperty(input.element, 'files', {
+    configurable: true,
+    value: [file],
+  })
+  return input.trigger('change')
+}
+
 const wrappers: ReturnType<typeof mount>[] = []
 function render() {
   window.history.replaceState({}, '', '/contact-imports')
@@ -91,6 +128,12 @@ function bodyButton(label: string) {
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  vi.stubGlobal('crypto', {
+    randomUUID: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    subtle: {
+      digest: vi.fn().mockResolvedValue(new Uint8Array(32).fill(7).buffer),
+    },
+  })
   Object.assign(authStore, { status: 'unknown', session: undefined })
   vi.mocked(authStore.initialize).mockImplementation(async () => {
     Object.assign(authStore, {
@@ -100,6 +143,8 @@ beforeEach(() => {
           'contacts.import',
           'contacts.read',
           'contacts.pii.read',
+          'files.read',
+          'files.write',
         ],
         member: { id: 'member-1' },
       },
@@ -138,10 +183,52 @@ beforeEach(() => {
     },
     trace_id: 'import-confirm',
   })
+  vi.spyOn(api, 'createFileUploadIntent').mockResolvedValue({
+    data: {
+      file_id: fileId,
+      upload_url: '/api/v1/file-uploads/f10b-capability',
+      expires_at: '2026-10-26T10:15:00Z',
+      version: 1,
+    },
+    trace_id: 'file-intent',
+  })
+  vi.spyOn(api, 'uploadPrivateFile').mockResolvedValue()
+  vi.spyOn(api, 'completePrivateFile').mockResolvedValue({
+    data: {
+      ...pendingJob,
+      kind: 'file_scan',
+      resource: { type: 'file', id: fileId, url: `/api/v1/files/${fileId}` },
+    },
+    trace_id: 'file-complete',
+  })
+  vi.spyOn(api, 'getPrivateFile').mockResolvedValue({
+    data: readyFile,
+    trace_id: 'file-ready',
+  })
+  vi.spyOn(api, 'inspectContactImportFile').mockResolvedValue({
+    data: {
+      file_id: fileId,
+      columns: ['Phone', 'Name', 'Company'],
+      suggested_mapping: {
+        phone: 'Phone',
+        display_name: 'Name',
+        first_name: null,
+        last_name: null,
+        other: null,
+        custom: { company: 'Company' },
+      },
+    },
+    trace_id: 'file-columns',
+  })
+  vi.spyOn(api, 'createFileContactImport').mockResolvedValue({
+    data: pendingJob,
+    trace_id: 'file-import-create',
+  })
 })
 
 afterEach(() => {
   wrappers.splice(0).forEach(wrapper => wrapper.unmount())
+  vi.unstubAllGlobals()
   window.history.replaceState({}, '', '/')
 })
 
@@ -149,6 +236,7 @@ describe('ContactImportView', () => {
   it('submits a plain number list and renders the ready rows', async () => {
     const wrapper = render()
     await flushPromises()
+    expect(wrapper.find('[data-testid="file-mode"]').exists()).toBe(true)
     await wrapper.find('[aria-label="手工号码列表"]').setValue(
       '13900000001;13900000002',
     )
@@ -167,10 +255,9 @@ describe('ContactImportView', () => {
     )
     expect(api.getJob).toHaveBeenCalledWith(jobId)
     expect(api.getContactImport).toHaveBeenCalledWith(importId)
-    expect(wrapper.text()).toContain('F10.01-A · connected')
+    expect(wrapper.text()).toContain('F10.01-B · 验收中')
     expect(wrapper.text()).toContain('+86****0001')
     expect(wrapper.text()).toContain('ready')
-    expect(wrapper.find('input[type="file"]').exists()).toBe(false)
   })
 
   it('parses structured rows and sends display names and variables', async () => {
@@ -286,6 +373,98 @@ describe('ContactImportView', () => {
     )
   })
 
+  it('uploads, scans, maps and creates a file contact import', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="file-mode"]').trigger('click')
+    const file = new File(
+      ['Phone,Name,Company\n13800138000,Alice,Acme\n'],
+      'contacts.csv',
+      { type: 'text/csv' },
+    )
+    await selectFile(wrapper, file)
+    await flushPromises()
+    const uploadButton = bodyButton('上传并扫描')
+    expect(uploadButton).toBeTruthy()
+    expect(uploadButton?.disabled).toBe(false)
+    uploadButton?.click()
+    await vi.waitFor(() => {
+      expect(api.inspectContactImportFile).toHaveBeenCalledWith(fileId)
+    })
+    await flushPromises()
+
+    expect(api.createFileUploadIntent).toHaveBeenCalledWith(
+      {
+        filename: 'contacts.csv',
+        mime: 'text/csv',
+        size_bytes: file.size,
+        purpose: 'contact_import',
+      },
+      expect.any(String),
+    )
+    expect(api.uploadPrivateFile).toHaveBeenCalledWith(
+      '/api/v1/file-uploads/f10b-capability',
+      file,
+    )
+    expect(api.completePrivateFile).toHaveBeenCalledWith(
+      fileId,
+      { sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    )
+    expect(api.inspectContactImportFile).toHaveBeenCalledWith(fileId)
+    expect(wrapper.text()).toContain('映射列')
+    expect(wrapper.text()).toContain('company = Company')
+
+    bodyButton('创建文件导入')?.click()
+    await vi.waitFor(() => {
+      expect(api.createFileContactImport).toHaveBeenCalled()
+    })
+    await flushPromises()
+    expect(api.createFileContactImport).toHaveBeenCalledWith(
+      {
+        file_id: fileId,
+        mapping: {
+          phone: 'Phone',
+          display_name: 'Name',
+          first_name: null,
+          last_name: null,
+          other: null,
+          custom: { company: 'Company' },
+        },
+        default_region: 'CN',
+      },
+      expect.any(String),
+    )
+    expect(api.getJob).toHaveBeenCalledWith(jobId)
+    expect(wrapper.text()).toContain('ready')
+  })
+
+  it('rejects unsupported files before upload and keeps trace errors visible', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="file-mode"]').trigger('click')
+    await selectFile(
+      wrapper,
+      new File(['unsafe'], 'contacts.exe', { type: 'application/octet-stream' }),
+    )
+    bodyButton('上传并扫描')?.click()
+    await flushPromises()
+
+    expect(api.createFileUploadIntent).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('仅支持 CSV、XLS 或 XLSX 文件')
+
+    const oversized = new File(['x'], 'contacts.csv', { type: 'text/csv' })
+    Object.defineProperty(oversized, 'size', {
+      configurable: true,
+      value: 10 * 1024 * 1024 + 1,
+    })
+    await selectFile(wrapper, oversized)
+    await flushPromises()
+    bodyButton('上传并扫描')?.click()
+    await flushPromises()
+    expect(api.createFileUploadIntent).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('文件不能超过 10 MiB')
+  })
+
   it('hides import controls without contacts.import', async () => {
     vi.mocked(authStore.initialize).mockImplementation(async () => {
       Object.assign(authStore, {
@@ -300,5 +479,22 @@ describe('ContactImportView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('缺少 contacts.import 权限')
     expect(wrapper.find('[aria-label="手工号码列表"]').exists()).toBe(false)
+  })
+
+  it('hides file mode when file read or write permission is missing', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['contacts.import', 'files.read'],
+          member: { id: 'member-3' },
+        },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="file-mode"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="手工号码列表"]').exists()).toBe(true)
   })
 })

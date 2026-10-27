@@ -553,6 +553,93 @@ describe('ApiClient', () => {
     )
   })
 
+  it('inspects and creates F10.01-B imports from ready files', async () => {
+    const fileId = '77777777-7777-4777-8777-777777777777'
+    const importId = '88888888-8888-4888-8888-888888888888'
+    const mapping = {
+      phone: 'Phone',
+      display_name: 'Name',
+      first_name: null,
+      last_name: null,
+      other: null,
+      custom: { company: 'Company' },
+    }
+    const job = {
+      id: '99999999-9999-4999-8999-999999999999',
+      kind: 'contact_import_validate',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'contact_import',
+        id: importId,
+        url: `/api/v1/contact-imports/${importId}`,
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/99999999-9999-4999-8999-999999999999',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-f10b' },
+            trace_id: 'csrf-f10b',
+          })
+        }
+        if (path === `/api/v1/contact-imports/files/${fileId}/columns`) {
+          return jsonResponse(200, {
+            data: {
+              file_id: fileId,
+              columns: ['Phone', 'Name', 'Company'],
+              suggested_mapping: mapping,
+            },
+            trace_id: 'file-columns',
+          })
+        }
+        if (path === '/api/v1/contact-imports') {
+          return jsonResponse(202, { data: job, trace_id: 'file-import' })
+        }
+        return jsonResponse(500, {
+          error: { code: 'unexpected', message: path },
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const inspected = await client.inspectContactImportFile(fileId)
+    const created = await client.createFileContactImport(
+      {
+        file_id: fileId,
+        mapping,
+        default_region: 'CN',
+      },
+      'f10b-file-import-create-0001',
+    )
+
+    expect(inspected.data.columns).toEqual(['Phone', 'Name', 'Company'])
+    expect(inspected.data.suggested_mapping.custom?.company).toBe('Company')
+    expect(created.data.kind).toBe('contact_import_validate')
+    expect(requests[0]?.input).toBe(
+      `/api/v1/contact-imports/files/${fileId}/columns`,
+    )
+    expect(requests[2]?.input).toBe('/api/v1/contact-imports')
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-f10b',
+      'Idempotency-Key': 'f10b-file-import-create-0001',
+    })
+    expect(JSON.parse(String(requests[2]?.init?.body))).toEqual({
+      file_id: fileId,
+      mapping,
+      default_region: 'CN',
+    })
+  })
+
   it('manages F07.01-A web-support conversations and member message cursors', async () => {
     const conversation = {
       id: '11111111-1111-4111-8111-111111111111',
