@@ -13,8 +13,10 @@ from starlette.testclient import TestClient
 from app import db
 from app.core.config import Settings
 from app.main import create_app
+from app.modules.exports.models import ExportJob
 from app.modules.files.models import FileRecord
 from app.modules.identity import security as sec
+from app.modules.identity.models import JobRun
 
 ORIGIN = {"Origin": "http://testserver"}
 FILE_PERMISSIONS = ("files.read", "files.write")
@@ -223,5 +225,77 @@ def ready_file_factory(file_setup):
             )
             session.commit()
         return file_id
+
+    return create
+
+
+@pytest.fixture()
+def expired_export_factory(file_setup, ready_file_factory):
+    def create(
+        *,
+        file_expires_at: datetime | None = None,
+        export_expires_at: datetime | None = None,
+        owner_status: str = "succeeded",
+        purpose: str = "export",
+        file_status: str = "ready",
+    ) -> dict[str, str]:
+        timestamp = _now()
+        file_id = ready_file_factory(
+            purpose=purpose,
+            status=file_status,
+            filename=f"{uuid.uuid4().hex[:8]}.csv",
+        )
+        tenant_id = file_setup["tenant"]["id"]
+        export_id = str(uuid.uuid4())
+        with db.session() as session:
+            file_row = session.get(FileRecord, (tenant_id, file_id))
+            assert file_row is not None
+            file_row.expires_at = file_expires_at or timestamp - timedelta(minutes=1)
+
+            owner_job = JobRun(
+                tenant_id=tenant_id,
+                kind="export_generate",
+                resource_type="export",
+                resource_id=export_id,
+                initiator_type="member",
+                initiator_id=file_setup["actors"]["admin"]["member_id"],
+                expected_resource_version=1,
+                status=owner_status,
+                processed=1 if owner_status == "succeeded" else 0,
+                succeeded=1 if owner_status == "succeeded" else 0,
+                failed=0,
+                attempt=1,
+                created_at=timestamp - timedelta(hours=1),
+                updated_at=timestamp - timedelta(hours=1),
+                version=2,
+            )
+            session.add(owner_job)
+            session.flush()
+            session.add(
+                ExportJob(
+                    tenant_id=tenant_id,
+                    id=export_id,
+                    job_id=owner_job.id,
+                    dataset="contacts",
+                    requested_by=file_setup["actors"]["admin"]["member_id"],
+                    filters={},
+                    fields=["contact_id"],
+                    file_id=file_id,
+                    expires_at=(
+                        export_expires_at
+                        or file_expires_at
+                        or timestamp - timedelta(minutes=1)
+                    ),
+                    created_at=timestamp - timedelta(hours=1),
+                    updated_at=timestamp - timedelta(hours=1),
+                    version=2,
+                )
+            )
+            session.commit()
+        return {
+            "file_id": file_id,
+            "export_id": export_id,
+            "owner_job_id": owner_job.id,
+        }
 
     return create

@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import and_, select
+from sqlalchemy.orm import Session
 
 from app import db
 from app.modules.contact_imports.models import ContactImport
@@ -12,6 +13,54 @@ from app.modules.identity.models import JobRun
 from app.modules.retention.core import utc_naive, utc_now_naive
 
 _ACTIVE_DELETE_STATUSES = ("pending", "running", "retrying")
+
+
+def retention_delete_error(
+    session: Session,
+    *,
+    tenant_id: str,
+    file_row: FileRecord,
+    expected_version: int,
+    current: datetime,
+) -> str | None:
+    if file_row.version != expected_version:
+        return "VERSION_CONFLICT"
+    if file_row.purpose != "export":
+        return "RESOURCE_IN_USE"
+    if file_row.status != "ready":
+        return "FILE_STATE_CONFLICT"
+    if file_row.expires_at is None or file_row.expires_at > current:
+        return "FILE_STATE_CONFLICT"
+
+    owners = session.execute(
+        select(ExportJob)
+        .join(
+            JobRun,
+            and_(
+                JobRun.tenant_id == ExportJob.tenant_id,
+                JobRun.id == ExportJob.job_id,
+            ),
+        )
+        .where(
+            ExportJob.tenant_id == tenant_id,
+            ExportJob.file_id == file_row.id,
+            JobRun.kind == "export_generate",
+            JobRun.status == "succeeded",
+        )
+    ).scalars().all()
+    if len(owners) != 1 or owners[0].expires_at > current:
+        return "RESOURCE_IN_USE"
+    contact_reference = session.execute(
+        select(ContactImport.id)
+        .where(
+            ContactImport.tenant_id == tenant_id,
+            ContactImport.file_id == file_row.id,
+        )
+        .limit(1)
+    ).first()
+    if contact_reference is not None:
+        return "RESOURCE_IN_USE"
+    return None
 
 
 def enqueue_expired_export_files(

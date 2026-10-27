@@ -29,6 +29,7 @@ from app.modules.files.references import (
     file_reference_map,
     list_file_references,
 )
+from app.modules.files.retention import retention_delete_error
 from app.modules.files.scanner import (
     ClamAVScanner,
     MalwareScanner,
@@ -946,20 +947,31 @@ def _delete_preflight_error(
     job: JobRun,
     file_row: FileRecord,
     tenant_id: str,
+    current: datetime,
 ) -> str | None:
-    if job.initiator_type != "member" or not _scan_member_allowed(
-        session,
-        tenant_id,
-        job.initiator_id,
-    ):
-        return FILE_PERMISSION_REVOKED
     if file_row.version != job.expected_resource_version:
         return VERSION_CONFLICT
-    if file_row.status not in {"ready", "rejected", "failed"}:
-        return FILE_STATE_CONFLICT
-    if list_file_references(session, tenant_id, file_row.id):
-        return RESOURCE_IN_USE
-    return None
+    if job.initiator_type == "system":
+        return retention_delete_error(
+            session,
+            tenant_id=tenant_id,
+            file_row=file_row,
+            expected_version=job.expected_resource_version,
+            current=current,
+        )
+    if job.initiator_type == "member":
+        if not _scan_member_allowed(
+            session,
+            tenant_id,
+            job.initiator_id,
+        ):
+            return FILE_PERMISSION_REVOKED
+        if file_row.status not in {"ready", "rejected", "failed"}:
+            return FILE_STATE_CONFLICT
+        if list_file_references(session, tenant_id, file_row.id):
+            return RESOURCE_IN_USE
+        return None
+    return FILE_PERMISSION_REVOKED
 
 
 def process_file_delete_job(
@@ -1003,6 +1015,7 @@ def process_file_delete_job(
             job=job,
             file_row=file_row,
             tenant_id=tenant_id,
+            current=current,
         )
         if error_code is not None:
             _fail_file_delete(
@@ -1062,6 +1075,7 @@ def process_file_delete_job(
             job=job,
             file_row=file_row,
             tenant_id=tenant_id,
+            current=current,
         )
         if error_code is not None:
             _fail_file_delete(
