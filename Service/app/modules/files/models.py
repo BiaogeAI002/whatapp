@@ -39,9 +39,8 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
     upload_token_hash: Mapped[str | None] = mapped_column(
         VARCHAR(255, collation="ascii_bin")
     )
-    upload_expires_at: Mapped[datetime] = mapped_column(
+    upload_expires_at: Mapped[datetime | None] = mapped_column(
         MySQLDateTime(fsp=6),
-        nullable=False,
     )
     uploaded_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     expires_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
@@ -56,7 +55,7 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             name="uq_files_upload_token_hash",
         ),
         CheckConstraint(
-            "purpose='contact_import'",
+            "purpose IN ('contact_import','export')",
             name="chk_files_purpose",
         ),
         CheckConstraint(
@@ -66,10 +65,13 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             name="chk_files_status",
         ),
         CheckConstraint(
-            "(status='pending_upload' AND sha256 IS NULL "
-            "AND upload_token_hash IS NOT NULL) OR "
+            "(status='pending_upload' AND purpose='contact_import' "
+            "AND sha256 IS NULL AND upload_token_hash IS NOT NULL "
+            "AND upload_expires_at IS NOT NULL) OR "
             "(status<>'pending_upload' AND sha256 IS NOT NULL "
-            "AND upload_token_hash IS NULL)",
+            "AND upload_token_hash IS NULL AND "
+            "((purpose='contact_import' AND upload_expires_at IS NOT NULL) "
+            "OR (purpose='export' AND upload_expires_at IS NULL)))",
             name="chk_files_upload_terminal_shape",
         ),
         Index(

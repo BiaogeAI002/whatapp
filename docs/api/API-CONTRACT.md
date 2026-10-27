@@ -271,7 +271,7 @@ PATCH `/contact-imports/{id}/row-resolutions` M+CSRF+If-Match 只允许 ready �
 
 F10.01-B 文件导入已实现：POST `/contact-imports` M（`contacts.import`+`files.read`）+CSRF+Idempotency-Key，`{file_id,mapping,default_region?}` -> 202 Job；File 必须同租户、`purpose=contact_import`、`status=ready`。`mapping` 使用 `{phone,display_name?,first_name?,last_name?,other?,custom?}`；phone 必填，物理列不可重复，每行变量键最多 20 个。GET `/contact-imports/files/{file_id}/columns` M（`contacts.import`+`files.read`）返回 `{file_id,columns[],suggested_mapping}`，只读取表头且不创建导入。文件来源进入同一 row/validation/conflict/apply 内核；scanning/rejected/跨租户文件拒绝。CSV/XLS/XLSX 已通过真实 ClamAV 与 Chrome 验收，证据见 `docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md`。
 
-F10.01-B 仍不包含错误清单下载、联系人导出、公开订阅确认、营销发送、供应商号码注册检查或通用文件下载。POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单留后续文件域实现。
+F10.01-C 错误清单导出：POST `/exports` M `contacts.import`+CSRF+Idempotency-Key {dataset:"import_errors",filters:{import_id},fields?} -> 202 Job(resource=export)；只允许 ready/processing/completed Import，fields 限 row_number/disposition/error_codes/phone_masked/display_name/variables 白名单，禁止 valid 行和完整号码。GET `/exports/{id}` M 返回 dataset/status/file_id?/expires_at/version。POST `/exports/{id}/download-tickets` M+CSRF -> 200 {ticket_url,expires_at}，票据最长 60 秒并绑定同一 member/M auth session。GET|HEAD `/file-downloads/{ticket}` 每次重验 Cookie 会话、member、tenant、`contacts.import`、导出/File 状态与到期，支持同一会话 Range 重试，禁止 302 或对象存储签名 URL。导出 File 为内部 purpose=export CSV，24 小时到期。联系人导出、公开订阅确认、营销发送、供应商号码注册检查仍不在本切片。
 
 ### API11 消息模板和营销（F11）
 
@@ -351,9 +351,9 @@ POST `/files/{id}/complete` M+CSRF `{sha256}` -> 202 `file_scan` Job(resource=fi
 
 GET `/files`/`/{id}` M `files.read` 返回租户内 File DTO，列表使用 cursor；other tenant 统一 404 或空列表。F10.01-B 只通过内部 handoff 获取同租户、`purpose=contact_import`、`status=ready`、允许格式且 hash 完整的 `{file_id,sha256,status}`；scanning/rejected/跨租户均拒绝。
 
-DELETE `/files/{id}`、下载票据/字节网关、引用与保留清理不在 F20.01-A；仍按后续切片实现并满足 204/409 与同主体下载边界。
+F20.01-B 首版下载票据只服务 F10.01-C 的 export File：POST `/exports/{id}/download-tickets` 创建 60 秒、same-session 的 `/api/v1/file-downloads/{ticket}`；URL 不是 bearer 权限，网关逐请求核对 ticket SHA-256、M 会话、member、tenant、当前 `contacts.import`、export/File ready 与到期。缺失或跨租户 404，跨会话/撤权 403 `DOWNLOAD_SUBJECT_MISMATCH`，过期 410。响应 `Cache-Control: private,no-store`、`X-Content-Type-Options:nosniff`，支持单段 Range/HEAD；日志只记录 `/file-downloads/{ticket}` 路由模板。S 支持下载、任意 `/files/{id}` ticket 和公开下载仍未开放。
 
-POST `/files/{id}/download-tickets` M，或 grant 明确允许 files.download 的 S，{} -> 201 {download_url:"/api/v1/downloads/{ticket}",expires_at}（No-store，候选 60 秒）。GET `/downloads/{ticket}` 必须携带创建时同一 M/S 会话；网关核对 ticket hash、租户、subject/session、当前文件/来源导出范围、权限、扫描状态与到期，然后代理流式返回字节，禁止 302 到对象存储预签名 URL。B 或匿名即使拿到 URL 仍 403；A 登出/撤权后也拒绝。Range 每次重验，发起后的单次传输按连接取消事件尽力中止；不宣称能收回已下载字节。
+DELETE `/files/{id}`、引用与保留清理不在 F20.01-B；导出 File 到期后拒绝下载，但物理清理继续归后续 retention/OPS。
 
 公开页面只公开经批准发布的静态资产，不能使用上述私有 ticket 绕过发布审核。上传 URL 是受限单对象写能力，与下载身份校验不是同一协议。
 

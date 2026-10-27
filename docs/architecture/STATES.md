@@ -149,6 +149,8 @@ pending -> running 领取租约；临时明确失败 -> retrying -> running（�
 
 文件/导入/验证 Job 成功仅表示该阶段完成，result_resource 必须指出领域对象；Job.version 与资源版本分别读取，不能用 Job ETag 提交 Import 或 Publication 的 If-Match。privacy_requests 未批准不执行 erase，系统任务不得绕过同一批准记录。
 
+内部 `purpose=export` File 由 `export_generate` Job 直接生成 ready CSV，不重新经过用户上传 capability；生成失败不得留下 succeeded Job，File 写入成功但事务失败时尽力删除对象。Export File 到期后保持数据库状态，但下载网关拒绝。Download ticket 只有 active -> expired/revoked 的读取时判定，不把 ticket 是否打开等同于 File 是否仍有效。
+
 ## SM13 沙箱订单
 
 枚举：`pending / paying / paid / failed / cancelled / expired`。

@@ -142,9 +142,13 @@
 
 **platform_settings/platform_configuration_heads/platform_configuration_revisions**（G）：同构，作用域去 tenant；uq 相应调整为 (namespace,key)/(namespace)/(namespace,revision)/(namespace,active_key)；platform_settings 仅物化现用快照，不借 null tenant 提权。
 
-### 3.5 F20.01-A 私有文件
+### 3.5 F20.01-A/B 私有文件与下载票据
 
-**files**（T）：purpose VARCHAR(32) chk contact_import、storage_key VARCHAR(255) ascii_bin uq、filename VARCHAR(255)、declared_mime VARCHAR(100)、detected_mime VARCHAR(100)?、size_bytes BIGINT、sha256 VARCHAR(64) ascii_bin?、status CHAR(20) chk SM12.file、upload_token_hash VARCHAR(255) ascii_bin? uq、upload_expires_at DATETIME(6)、uploaded_at DATETIME(6)?、expires_at DATETIME(6)?、scan_engine VARCHAR(80)?、scan_checked_at DATETIME(6)?、error_code VARCHAR(80)?、created_by !；tenant+created_by 复合 FK、tenant FK；pending_upload 仅 upload_token_hash 非空且 sha 为空，其他状态 sha 非空且 token hash 为空；ix (tenant_id,status,created_at)；storage key/token/path 永不进 DTO。
+**files**（T）：purpose VARCHAR(32) chk contact_import/export、storage_key VARCHAR(255) ascii_bin uq、filename VARCHAR(255)、declared_mime VARCHAR(100)、detected_mime VARCHAR(100)?、size_bytes BIGINT、sha256 VARCHAR(64) ascii_bin?、status CHAR(20) chk SM12.file、upload_token_hash VARCHAR(255) ascii_bin? uq、upload_expires_at DATETIME(6)?、uploaded_at DATETIME(6)?、expires_at DATETIME(6)?、scan_engine VARCHAR(80)?、scan_checked_at DATETIME(6)?、error_code VARCHAR(80)?、created_by !；tenant+created_by 复合 FK、tenant FK；pending_upload 仅 contact_import 且 upload_token_hash 非空、sha/expiry 按 source shape 约束；export 为非 pending 内部 File 且 upload token/expiry 为空；ix (tenant_id,status,created_at)；storage key/token/path 永不进 DTO。
+
+**download_tickets**（T）：file_id !、ticket_hash VARCHAR(255) ascii_bin ! uq、subject_type chk member、subject_id !、auth_session_id !、expires_at !、revoked_at?；tenant+file/subject/auth_session 复合 FK；ix (tenant_id,file_id,expires_at) 与 (tenant_id,auth_session_id,expires_at)。URL 能力必须同时匹配当前 M member/session 和当前领域权限。
+
+**export_jobs**（T，可变）：job_id !、dataset chk import_errors、requested_by !、filters JSON !、fields JSON !、file_id?、expires_at !；tenant+job 唯一；tenant+job/requested_by/file 复合 FK；ix (tenant_id,created_at,id)。首版只写 Import 错误清单，File 和 Job result 同事务完成。
 
 ### 3.6 F21 基础：审计/通知/作业/Outbox
 

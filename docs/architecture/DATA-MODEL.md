@@ -172,8 +172,8 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `platform_settings` G | namespace:V(40)!、key:V(80)!、value:Json?、secret_ref:V(255)? | namespace+key 唯一；P 专用接口；候选/版本/审计遵守配置相同规则，不借 null tenant 提权 |
 | `platform_configuration_heads` G | namespace:V(40)!、active_revision:Int! | namespace 唯一，G version CAS |
 | `platform_configuration_revisions` G | namespace:V(40)!、revision:Int!、base_version:Int!、values:Json!、secret_refs:Json!、validation:pending/passed/failed!、active:Bool=false | namespace+revision 唯一；platform_settings 仅物化现用快照，激活时同事务更新 |
-| `files` T | storage_key:V(255)!、filename:V(255)!、declared_mime:V(100)!、detected_mime:V(100)?、size_bytes:BigInt!、sha256:V(64)?、status:SM12.file!、upload_token_hash:V(255)?、upload_expires_at:Time!、uploaded_at:Time?、scan_engine:V(80)?、scan_checked_at:Time?、error_code:V(80)?、created_by:Id! | rev21 仅 purpose=contact_import；intent 只存 token hash，pending_upload 无 sha；成功 PUT 清 token/hash 前字段并进入 quarantined；ready 必须有服务端复核 sha 和 clean scan；storage_key 唯一、租户前缀且永不公开 |
-| `download_tickets` T | file_id:Id!、ticket_hash:V(255)!、subject_type:member/support!、subject_id:Id!、auth_session_id:Id!、expires_at:Time!、revoked_at:Time? | 60 秒候选窗口；URL 不是 bearer 权限，网关逐请求校验同 subject/session/当前文件权限；允许同身份 Range 重试，禁止 302 到对象存储签名链接 |
+| `files` T | purpose:contact_import/export!、storage_key:V(255)!、filename:V(255)!、declared_mime:V(100)!、detected_mime:V(100)?、size_bytes:BigInt!、sha256:V(64)?、status:SM12.file!、upload_token_hash:V(255)?、upload_expires_at:Time?、uploaded_at:Time?、scan_engine:V(80)?、scan_checked_at:Time?、error_code:V(80)?、created_by:Id! | contact_import 走 intent/PUT/scan，upload_expires_at 非空；export 是内部可信生成 ready File，upload token/expiry 为空；ready 必须有服务端复核 sha；storage_key 唯一、租户前缀且永不公开 |
+| `download_tickets` T | file_id:Id!、ticket_hash:V(255)!、subject_type:member!、subject_id:Id!、auth_session_id:Id!、expires_at:Time!、revoked_at:Time? | rev23 仅开放 M member；60 秒票据不是 bearer 权限，网关逐请求校验同 member/session/当前权限；允许同会话 Range 重试，禁止 302 到对象存储签名链接 |
 | `file_references` T | file_id:Id!、resource_type:V(40)!、resource_id:Id! | 多态类型与同租户校验；被引用删除受限 |
 | `announcements` T | title:V(120)!、body:Text(20000)!、published:Bool=false、expires_at:Time? | 内容转义/消毒；可见组织范围独立校验 |
 | `announcement_audiences` T | announcement_id:Id!、organization_id:Id! | tenant+announcement+organization 唯一；空范围不代表全租户，创建必须至少一授权组织 |
@@ -188,7 +188,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `audit_logs` T | actor_id:Id!、action:V(100)!、resource_type:V(40)!、resource_id:Id!、result:allow/deny/success/failure!、trace_id:Id!、redacted_diff:Json? | 只增、访问独立权限；安全拒绝需保留必要范围 |
 | `platform_audit_logs` G | actor_id:Id?、action:V(100)!、target_tenant_id:Id?、resource_id:Id?、result:V(20)!、trace_id:Id!、redacted_metadata:Json! | 记录平台操作/尚无可信租户的登录拒绝；不含业务正文；P 专用只读 |
 | `notification_logs` T | kind:email/sms!、destination_masked:V(255)!、status:SM12!、provider_id:V(255)? | 不存验证码/正文秘密 |
-| `export_jobs` T | job_id:Id!、dataset:V(40)!、filters:Json!、fields:Json!、file_id:Id?、expires_at:Time! | 数据集/列/过滤白名单，执行/下载重验授权 |
+| `export_jobs` T | job_id:Id!、dataset:import_errors!、requested_by:Id!、filters:Json!、fields:Json!、file_id:Id?、expires_at:Time! | job 唯一；固定数据集/列/过滤白名单；执行与下载重验授权；首版只导出 Import 的非 valid 行 |
 | `privacy_requests` T | subject_type:contact/visitor/site_identity!、subject_id:Id!、action:export/erase!、reason:V(500)!、decision:pending/approved/rejected!、requested_by:Id!、job_id:Id?、approved_by:Id? | 创建 pending 不生成执行作业；批准时同事务创建 Job，跨库/对象/缓存/导出协调，不改写金额事实 |
 | `demo_products` T | name:V(120)!、merchant_name:V(120)!、price_minor:Money!、currency:V(3)!、specification:V(120)!、description:Text(2000)!、purchase_notice:Text(2000)!、shipping_minor:Money=0、delivery_area_label:V(120)!、file_id:Id?、enabled:Bool=false | 本版每商品一固定规格，不增库存/SKU 系统；候选统一订单运费取所选商品运费最大值；所有信息是沙箱配置 |
 | `demo_delivery_profiles` T | receiver_label:V(80)!、phone_masked:V(32)!、fictional_address:V(255)!、enabled:Bool=true | 由审核后的沙箱种子配置提供；公开不接收自由输入的真实地址/手机号 |

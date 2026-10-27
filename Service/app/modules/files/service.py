@@ -81,6 +81,12 @@ def _upload_url(token: str) -> str:
 
 
 def _intent_view(row: FileRecord, token: str) -> dict[str, Any]:
+    if row.upload_expires_at is None:
+        raise ServiceError(
+            STATE_CONFLICT,
+            "上传凭据状态异常",
+            status_code=409,
+        )
     return {
         "file_id": row.id,
         "upload_url": _upload_url(token),
@@ -299,6 +305,12 @@ async def store_upload(
                 UPLOAD_TOKEN_INVALID,
                 "上传凭据无效或已使用",
                 status_code=404,
+            )
+        if file_row.upload_expires_at is None:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "上传凭据状态异常",
+                status_code=409,
             )
         if file_row.upload_expires_at <= now():
             raise ServiceError(

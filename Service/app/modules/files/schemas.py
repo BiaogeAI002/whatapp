@@ -50,7 +50,7 @@ class CompleteFileRequest(BaseModel):
 
 class FileView(BaseModel):
     id: UUID
-    purpose: Literal["contact_import"]
+    purpose: Literal["contact_import", "export"]
     filename: str
     declared_mime: str
     detected_mime: str | None
