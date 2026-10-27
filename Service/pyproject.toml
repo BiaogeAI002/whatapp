@@ -14,6 +14,8 @@ dependencies = [
     "argon2-cffi>=23.1",
     "pyotp>=2.9",
     "phonenumbers>=8.13",
+    "filetype>=1.2.0",
+    "clamd>=1.0.2",
 ]
 
 [dependency-groups]
