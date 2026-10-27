@@ -50,6 +50,7 @@ _TABLES = (
     "quick_replies",
     "contact_import_rows",
     "contact_imports",
+    "files",
     "contacts",
     "contact_identities",
     "conversations",
