@@ -435,7 +435,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 新增 `contacts.import` 默认不授予既有角色；现有角色需受控 bootstrap 或新租户初始化。
 - Import/Job 状态可刷新恢复；PATCH/confirm 仍使用 CSRF、If-Match，创建/确认使用持久幂等。
 - 本地 Compose 增加独立 `contact-import-worker`；它与 connection/message/keyword worker 分开运行。
-- F10.01-A 页面状态为 adapter-ready，F10.01 整体仍未完成；F11 营销发送没有被开启。
+- F10.01-A 当时保持 adapter-ready，后续由 IMPACT-012 与文件来源一起收口到 connected；F11 营销发送没有被开启。
 
 ## IMPACT-011：F20.01-A 私有联系人文件核心（2026-10-26）
 
@@ -459,3 +459,24 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - F20 下载票据/网关、删除/引用/保留、品牌素材、公告、字典及产品文件页不受本批事实性转正；AC20.01 的完整下载链仍未通过。
 - 真实 Chrome 已覆盖 clean→ready、token 重放、MIME 拒绝、XLSX/EICAR 感染拒绝和不泄露字段；证据见 `docs/delivery/F20.01A-PRIVATE-FILE-CORE-TEST.md`。
 - 最终门禁：F20 文件域 20 passed；Service 735 passed，line 93.19% / branch 80.16%；rev21 往返/check、Ruff、mypy 124 文件、OpenAPI lock、API Client 37/37、Admin 209/209 和 Compose 均通过。
+
+## IMPACT-012：F10.01-B 文件联系人导入（2026-10-26）
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据 | rev22 为 contact_imports 增加 file_id、mapping、source shape CHECK 和 tenant/file 索引 | manual 的 file_id/mapping 必须为 SQL NULL；文件来源必须同时有可信 File 与 mapping |
+| 文件入口 | POST `/contact-imports` 接受 ready CSV/XLS/XLSX；GET columns 只检查表头 | 同租户、purpose/type/status/hash 完整；scanning/rejected/跨租户拒绝 |
+| 解析 | 有界 CSV/XLS/XLSX 解析、公式拒绝、ZIP 预算和稳定行级错误 | 不执行公式；超限/格式错误在创建 Import 前终止 |
+| 内核复用 | 文件与手工来源共享加密快照、validation/conflict/apply Job | manual-v1 与 csv/xls/xlsx-v1 分离；手工 source/config hash 保持不变 |
+| 幂等 | File + mapping + region 生成请求 hash，同 key 重放返回同一 Job | 不同映射/文件 409；过期记录清理后允许新的独立 Import |
+| 前端 | `/contact-imports` 增加私有上传、扫描等待、列/自定义变量映射和文件创建 | 不持久化 File 对象；下载/错误导出不进入本切片 |
+
+### 跨层影响
+
+- OpenAPI、生成 TS 类型和 API Client 增加 file columns 与 file import 两条路径；F10.01-B registry 转 `connected`。
+- 文件导入要求 `contacts.import` + `files.read`；UI 还要求 `files.write` 完成 F20 上传，worker 在文件导入的 validation/apply 重验 `files.read`。
+- 真实 Chrome 的 CSV、XLS、XLSX 各自完成 ClamAV ready、冲突选择、确认和刷新恢复；数据库只新增 3 个 Import、6 个联系人和 3 个 ready File，没有同意事件或消息。
+- F10.01-C 错误下载、F10.03 联系人导出、F20 通用文件页/下载票据/删除保留仍未实现；不合并 `main`。
+- 最终门禁：Service 763 passed，line 93.14% / branch 80.06%；rev22 往返/check、Ruff、mypy 125 文件、OpenAPI lock、API Client 38/38、Admin 212/212、typecheck/lint/build 和 Compose 通过。

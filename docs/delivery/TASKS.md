@@ -88,9 +88,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] rev19 `e6b9c1d3f5a7` 增加 `contacts.tags`、`consent_events`、四项 contacts 权限和联系人/同意菜单。
 - [x] M-only 联系人列表、创建、详情和 If-Match CAS 编辑；E.164 规范化、租户边界、号码遮罩与 `contacts.pii.read` 完整号码边界已实现。
 - [x] 追加式同意历史、未来时间拒绝、grant/withdraw、乱序最终状态推导和 opt-out 抑制已实现。
-- [x] API Client 七方法与 `/contacts`、`/consents` 真实页面已接入；联系人导入保持 demo-only。
+- [x] API Client 七方法与 `/contacts`、`/consents` 真实页面已接入。
 - [x] 真实 Chrome 验证管理员创建/编辑/搜索/标签、grant→withdraw→opt-out，以及只读成员遮罩和隐藏写入口。
-- [ ] 文件导入、导出、公开订阅确认、营销发送、供应商号码注册检查继续归后续工作包。
+- [ ] 导出、公开订阅确认、营销发送、供应商号码注册检查继续归后续工作包。
 
 ## F10.01-A 联系人手工导入（2026-10-26）
 
@@ -102,4 +102,15 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 应用阶段复用既有联系人，不覆盖名称、标签、source、同意、退订、suppression 或擦除状态；重复确认不重复创建。
 - [x] `/contact-imports` 替换固定演示为真实手工导入页；文件上传保持禁用并指向 F10.01-B。
 - [x] 真实 Chrome 通过 6 行混合输入、冲突选择、processing 刷新、完成结果和非 PII 遮罩。
-- [ ] F10.01-B/C 文件上传解析、错误清单下载和 F10.03 导出继续后续；F10.01 整体不标为完成。
+- [ ] F10.01-C 错误清单下载和 F10.03 联系人导出继续后续。
+
+## F10.01-B 文件联系人导入（2026-10-26）
+
+- [x] rev22 `b41f7c9d2e10` 为 `contact_imports` 增加 tenant-bound `file_id`、持久 mapping、source shape 约束和 tenant/file 索引。
+- [x] CSV/XLS/XLSX 有界解析：10 MiB、1,000 行、50 列、ZIP 解压预算、公式拒绝、UTF-8 与稳定行级错误码。
+- [x] POST `/contact-imports` 与 GET `/contact-imports/files/{id}/columns` 要求 M 会话、`contacts.import`、`files.read`、CSRF 和持久幂等；文件必须同租户、purpose 正确且扫描 ready。
+- [x] 文件来源与手工来源共享加密行快照、validation/conflict/apply Job；manual-v1 与 csv/xls/xlsx-v1 hash 分离，旧手工 hash 不漂移。
+- [x] `/contact-imports` 增加真实上传、扫描等待、列映射、自定义变量、权限控制和 trace 展示，并保留原 validation/冲突/确认 UI。
+- [x] 真实 Chrome 对 CSV、XLS、XLSX 分别完成上传→ClamAV ready→映射→冲突选择→确认→completed→刷新恢复；pending File 返回 `409 FILE_NOT_READY`。
+- [x] 最终门禁：Service 763 passed，line 93.14% / branch 80.06%；rev22 往返/check、Ruff、mypy、OpenAPI lock、API Client 38/38、Admin 212/212、typecheck/lint/build 和 Compose 通过。
+- [ ] 错误清单下载、联系人导出、通用 F20 `/files` 产品页、下载票据、删除/引用/保留继续后续；不合并 `main`。

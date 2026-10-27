@@ -585,7 +585,7 @@ onBeforeUnmount(clearPoll)
           支持号码、结构化行和扫描通过的 CSV/XLS/XLSX；所有来源复用同一套校验与确认流程。
         </p>
       </div>
-      <el-tag type="warning" effect="plain">F10.01-B · 验收中</el-tag>
+      <el-tag type="success" effect="plain">F10.01-B · connected</el-tag>
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />

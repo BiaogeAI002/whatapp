@@ -79,15 +79,18 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 2026-10-24 实现与浏览器证据：F09.01–F09.03 已接入 M-only API、rev14 数据表、独立 keyword worker 和两个真实页面；AC09.01–AC09.03 通过，证据见[API09 本地验收](../delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md)。DEC05 已冻结 hit/scan 90 天、规则版本至少 365 天；关键词数据物理清理仍未实现。
 | F10.00A | M 创建/搜索/标签编辑联系人；登记 marketing grant、withdraw、opt-out | 默认显示遮罩；PII 权限显示完整号码；旧 grant 只追加历史，later withdraw 保持 suppressed | 重放不清退订；只读成员无写入口；导入/发送不入本切片 | AC10.01A；内部闭合 |
 | F10.00B | M 手工号码/结构化行 → validation Job → 预览 → 冲突选择 → confirm Job | 规范行快照先落库；ready 固定 source/config hash；apply 复用既有联系人并忽略原字段 | 校验不建联系人；坏行不扩散；未选 conflict 行变 duplicate；suppression 不被覆盖 | AC10.01B；内部闭合 |
-| F10.01 | upload -> file.ready -> import Job -> GET ImportView -> confirm | ready 提供 file_hash/mapping_hash/ETag；确认 202 返回处理 Job，资源始终是同 import | 改映射使 hash/version 更新；旧确认 409；Job ETag 不可替代 Import；文件/解析错误有行结果不猜号码 | AC10.01；闭合 |
+| F10.01 | upload -> file.ready -> import Job -> GET ImportView -> confirm | ready 提供 file_hash/mapping_hash/ETag；确认 202 返回处理 Job，资源始终是同 import | 改映射使 hash/version 更新；旧确认 409；Job ETag 不可替代 Import；文件/解析错误有行结果不猜号码 | AC10.01B；CSV/XLS/XLSX 真实 Chrome/ClamAV 已通过，完整 F10.01 仍待 C/导出 |
 | F10.02 | M 按已核验来源登记同意或 V 提交待核验订阅；之后 opt-out | consent_events 与 suppression 独立于 contacts upsert；最新资格执行时查询 | CSV 重导入不覆盖退订；V 只证明网站会话不证明号码；未核验不生成营销 grant | AC10.02；内部闭合，公开核验条件 DOC04 |
 | F10.03 | M exports -> Job -> export/file_id -> download ticket -> GET gateway | 身份绑定票据，网关读取文件并代理字节；导出列白名单/防公式注入 | B/匿名复制 URL 403；A 登出/撤权后 Range 拒绝；不 302 对象存储，已下载字节不可收回 | AC10.03；闭合 |
+
+2026-10-26 实现与浏览器证据：F10.01-B 已接入同租户 ready File、CSV/XLS/XLSX 有界解析、列映射、validation/conflict/apply 内核和 `/contact-imports` 文件模式；三种格式均通过真实 ClamAV 与 Chrome。错误下载仍归 F10.01-C，联系人导出仍归 F10.03，证据见[API10 F10.01-B 本地验收](../delivery/API10-F1001B-LOCAL-MANUAL-TEST.md)。
 
 ### 活动、模板、发布与公开页面
 
 | 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
 | --- | --- | --- | --- | --- |
 | F11.01 | M 选审批模板/标签建 draft -> validate Job -> result_resource -> schedule | campaign_validations 返回 token/hash/expiry/campaign_version，authorized_by 固定；受众/内容快照 | 改配置后旧 token 拒绝；标签用字符串；首次受众 ensure_conversation 后统一发送，不另造旁路 | AC11.01；闭合，官方模板 DEC04 |
+
 | F11.02 | 到时 running -> pause/resume/cancel；期间客户 opt-out | 领取和派发前查询活动状态、当前 authorized_by 与资格；未派发停止 | already submitting 可能完成，UI 明示边界；unknown 不重发；重启不重复 accepted，权限撤销不换管理员 | AC11.02；闭合 |
 | F11.03 | GET report/recipients 与作业时间线 | 按 selected/eligible/suppressed/queued/retry_wait/accepted/delivered/read/failed/unknown/cancelled 分列 | completed 只代表处理完成，不虚报投递；回执迟到继续更新统计并可追溯明细 | AC11.03；闭合 |
 | F12.01 | P 目录 upload-intents -> uploads -> platform Job -> 版本 draft | catalog_assets 隔离全局素材，扫描/manifest/许可检查通过再生成版本 | 非法路径/压缩炸弹/未知布局拒绝；P 不扫描租户 files；没有可用半安装 | AC12.01；闭合，manifest schema DOC04 |

@@ -255,7 +255,7 @@ describe('ContactImportView', () => {
     )
     expect(api.getJob).toHaveBeenCalledWith(jobId)
     expect(api.getContactImport).toHaveBeenCalledWith(importId)
-    expect(wrapper.text()).toContain('F10.01-B · 验收中')
+    expect(wrapper.text()).toContain('F10.01-B · connected')
     expect(wrapper.text()).toContain('+86****0001')
     expect(wrapper.text()).toContain('ready')
   })

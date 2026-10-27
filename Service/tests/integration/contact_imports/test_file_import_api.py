@@ -3,9 +3,11 @@
 import hashlib
 import json
 import uuid
+from pathlib import Path
 
 from sqlalchemy import text
 
+from app.workers.contact_import_worker import run_once
 from tests.integration.contact_imports.conftest import ORIGIN
 
 CSV = b"Phone,Name,Company\n13800138000,Alice,Acme\n"
@@ -216,3 +218,102 @@ def test_file_column_inspection_returns_header_only(
             "custom": {},
         },
     }
+
+
+def test_file_import_keeps_mapped_input_errors_on_rows(
+    client,
+    import_setup,
+    make_ready_contact_file,
+):
+    admin = import_setup["switch"]("admin")
+    content = (
+        b"Phone,Name\n"
+        b",Missing phone\n"
+        b"13800138000,"
+        + b"x" * 81
+        + b"\n"
+        b"13800138001,Valid name\n"
+    )
+    file_id = make_ready_contact_file(actor=admin, content=content)
+    created = _create(
+        client,
+        admin,
+        file_id,
+        mapping={"phone": "Phone", "display_name": "Name"},
+    )
+    assert created.status_code == 202, created.text
+    import_id = created.json()["data"]["resource"]["id"]
+    assert run_once() is True
+
+    detail = client.get(
+        f"/api/v1/contact-imports/{import_id}",
+        headers=ORIGIN,
+    )
+    assert detail.status_code == 200
+    assert detail.json()["data"]["status"] == "ready"
+    assert detail.json()["data"]["counts"] == {
+        "total": 3,
+        "valid": 1,
+        "error": 2,
+        "duplicate": 0,
+        "conflict": 0,
+    }
+    rows = client.get(
+        f"/api/v1/contact-imports/{import_id}/rows?disposition=error",
+        headers=ORIGIN,
+    ).json()["data"]
+    assert [row["error_codes"] for row in rows] == [
+        ["PHONE_REQUIRED"],
+        ["DISPLAY_NAME_TOO_LONG"],
+    ]
+
+
+def test_file_import_reports_missing_private_storage(
+    client,
+    import_setup,
+    make_ready_contact_file,
+):
+    admin = import_setup["switch"]("admin")
+    file_id = make_ready_contact_file(actor=admin, content=CSV)
+    with import_setup["db_engine"].connect() as connection:
+        storage_key = connection.execute(
+            text(
+                "SELECT storage_key FROM files "
+                "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": file_id},
+        ).scalar_one()
+    (Path(client.app.state.settings.files_private_dir) / storage_key).unlink()
+
+    response = _create(client, admin, file_id)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "FILE_STORAGE_UNAVAILABLE"
+
+
+def test_expired_file_import_idempotency_creates_a_new_import(
+    client,
+    import_setup,
+    make_ready_contact_file,
+):
+    admin = import_setup["switch"]("admin")
+    file_id = make_ready_contact_file(actor=admin, content=CSV)
+    key = "f10b-expired-idempotency-0001"
+    first = _create(client, admin, file_id, key=key)
+    assert first.status_code == 202, first.text
+    first_import_id = first.json()["data"]["resource"]["id"]
+
+    with import_setup["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE idempotency_records "
+                "SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='contact_import.create.file' "
+                "AND `key`=:key"
+            ),
+            {"tenant": import_setup["tenant"]["id"], "key": key},
+        )
+
+    replay = _create(client, admin, file_id, key=key)
+    assert replay.status_code == 202, replay.text
+    assert replay.json()["data"]["resource"]["id"] != first_import_id

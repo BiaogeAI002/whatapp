@@ -86,7 +86,8 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F08.03 开发者中心 | API08 | 契约文档、沙箱测试 | 通用 Demo | 无 | `demo-only` | DOC04 与固定沙箱场景契约未完成 |
 | F09 关键词 | API09 | 规则、命中、扫描 | `KeywordRulesView` / `KeywordHitsView.vue` | `list/get/create/update/disableKeywordRule`、`getKeywordMonitorSummary`、`listKeywordHits`、`captureKeywordBaseline`、`create/getKeywordScan` | `connected` | 规则版本、双方文本命中、成员独立新增基准、24 小时有界扫描与页面自动刷新已接入 |
 | F10-A 联系人与同意 | API10 | 联系人、标签、同意历史、退订 | `ContactsView.vue` / `ConsentsView.vue` | `list/create/get/updateContact`、`list/createConsent`、`optOutContact` | `connected` | 真实 Chrome 已验证 PII 双权限、CAS、grant/withdraw/opt-out；文件导入导出仍 demo-only |
-| F10.01-A 联系人手工导入 | API10 | 手工行、validation/apply Job、冲突选择 | `ContactImportView.vue` | `createManualContactImport`、`getContactImport`、`listContactImportRows`、`resolveContactImport`、`confirmContactImport`、`getJob` | `adapter-ready` | 手工路径已通过真实 Chrome；页面级 F10.01 仍因 CSV/XLSX、错误下载和导出未完成保持验收中 |
+| F10.01-A 联系人手工导入 | API10 | 手工行、validation/apply Job、冲突选择 | `ContactImportView.vue` | `createManualContactImport`、`getContactImport`、`listContactImportRows`、`resolveContactImport`、`confirmContactImport`、`getJob` | `connected` | 手工路径已通过真实 Chrome，并与 F10.01-B 文件来源共用当前页面 |
+| F10.01-B 文件联系人导入 | API10/API20 | CSV/XLS/XLSX 上传、ClamAV ready、列映射、文件 Import | `ContactImportView.vue` | `createFileUploadIntent`、`uploadPrivateFile`、`completePrivateFile`、`getPrivateFile`、`inspectContactImportFile`、`createFileContactImport` | `connected` | 三种格式均完成真实 Chrome 冲突选择、确认和刷新恢复；错误下载/联系人导出仍待 F10.01-C/F10.03 |
 | F11 活动和模板 | API11 | 营销活动、消息模板 | 通用 Demo | 无 | `demo-only` | 受众、变量、预检和发送 API 未完成 |
 | F12/F13 模板与发布 | API12/API13 | 模板市场、发布管理 | `pagePublishingDemo.ts` | 无 | `demo-only` | 审核、安装、配置 ETag、slot CAS 和发布事务未完成 |
 | F14 公开站点 | API14 | 公开预览 | 通用 Demo | 无 | `demo-only` | 公开发布 API 和独立公开应用未完成 |
@@ -95,7 +96,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F17 商业管理 | API17 | 套餐、订阅、账单 | `commerceDemo.ts` | 无 | `demo-only` | 套餐、额度、账单后端未完成 |
 | F18 受控出口 | API18 | 受控网络出口 | `operationsDemo.ts` | 无 | `demo-only` | DEC07 和真实受控执行未完成 |
 | F19/F20 设置和内容 | API19/API20 | 系统设置、文件、公告、字典 | `operationsDemo.ts` / `contentAdminDemo.ts` | 无 | `demo-only` | 配置、对象存储、扫描、票据和持久化 API 未完成 |
-| F20.01-A 私有联系人文件核心 | API20 | upload intent、一次性 PUT、complete、隔离扫描、File 读取、ready handoff | 无产品页面；验收使用已认证管理标签页 | `createFileUploadIntent`、`uploadPrivateFile`、`completePrivateFile`、`getPrivateFile`、`listPrivateFiles` | `connected` | 真实 M 会话、ClamAV clean/EICAR、token 重放、MIME 不符、租户隔离与敏感字段不泄露已通过；通用 `/files` 页、下载票据、删除/保留和 F10.01-B 仍待完成 |
+| F20.01-A 私有联系人文件核心 | API20 | upload intent、一次性 PUT、complete、隔离扫描、File 读取、ready handoff | `ContactImportView.vue` 文件模式 | `createFileUploadIntent`、`uploadPrivateFile`、`completePrivateFile`、`getPrivateFile`、`listPrivateFiles` | `connected` | 真实 M 会话、ClamAV clean/EICAR、token 重放、MIME 不符、租户隔离与敏感字段不泄露已通过；通用 `/files` 页、下载票据和删除/保留仍待完成 |
 | F21 日志、任务、隐私恢复 | API21 | 日志、任务、隐私恢复 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于 API21 查询、任务和隐私 API |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 

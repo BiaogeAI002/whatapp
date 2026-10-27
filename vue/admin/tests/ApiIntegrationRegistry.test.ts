@@ -94,7 +94,7 @@ describe('frontend API integration registry', () => {
     )
   })
 
-  it('marks contact and consent core connected while keeping imports demo-only', () => {
+  it('marks contact core and F10.01-B imports connected', () => {
     const core = frontendIntegrationRegistry.find(
       item => item.feature === 'F10' && item.pageIds.includes('contacts'),
     )
@@ -113,17 +113,23 @@ describe('frontend API integration registry', () => {
       'createConsent',
       'optOutContact',
     ])
-    expect(imports?.state).toBe('adapter-ready')
+    expect(imports?.state).toBe('connected')
     expect(imports?.apiMethods).toEqual([
       'createManualContactImport',
+      'createFileUploadIntent',
+      'uploadPrivateFile',
+      'completePrivateFile',
+      'getPrivateFile',
+      'inspectContactImportFile',
+      'createFileContactImport',
       'getContactImport',
       'listContactImportRows',
       'resolveContactImport',
       'confirmContactImport',
       'getJob',
     ])
-    expect(imports?.reason).toContain('手工')
     expect(imports?.reason).toContain('F10.01-B')
+    expect(imports?.reason).toContain('真实 Chrome')
     expect(pages.find(page => page.id === 'contacts')?.kind).toBe('contacts')
     expect(pages.find(page => page.id === 'consents')?.kind).toBe('consents')
   })

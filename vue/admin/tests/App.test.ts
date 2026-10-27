@@ -37,7 +37,7 @@ describe('App shell', () => {
     await router.push('/consents')
     expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
     await router.push('/contact-imports')
-    expect(wrapper.find('.workspace-banner').text()).toContain('API 适配器已接入')
+    expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
     wrapper.unmount()
   }, 15_000)
 })

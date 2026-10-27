@@ -567,7 +567,19 @@
         "DEC01",
         "DEC04",
         "DEC05"
-      ]
+      ],
+      "maintenance": {
+        "date": "2026-10-26",
+        "scope": "F10.01-B imports scanned ready CSV/XLS/XLSX Files through the manual validation/conflict/apply core with tenant isolation, bounded parsing, stable mapping hashes and persistent idempotency",
+        "tests": [
+          "Service/tests/integration/contact_imports",
+          "Service/tests/unit/contact_imports",
+          "packages/api-client/tests/client.test.ts",
+          "vue/admin/tests/ContactImportView.test.ts",
+          "scripts/f1001b_browser_acceptance.py"
+        ],
+        "evidence": "docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md"
+      }
     },
     {
       "id": "F11",

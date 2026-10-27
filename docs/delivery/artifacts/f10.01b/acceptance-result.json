@@ -1,0 +1,104 @@
+{
+  "tenant_code": "f10b-e8b40fd0",
+  "username": "f10b-admin",
+  "formats": [
+    {
+      "filename": "f10b-contacts.csv",
+      "import_id": "0ec4b6a4-eee7-4a0b-83ef-486e886ca5a3",
+      "source_kind": "csv",
+      "before_resolution_conflicts": 1,
+      "ready_counts": {
+        "total": 3,
+        "valid": 2,
+        "error": 0,
+        "duplicate": 1,
+        "conflict": 0
+      },
+      "completed_counts": {
+        "total": 3,
+        "valid": 2,
+        "error": 0,
+        "duplicate": 1,
+        "conflict": 0
+      },
+      "selected_rows": 2,
+      "selected_contacts": [
+        "142abbf6-76bb-4293-b9fa-dd3cf4545248",
+        "8be6c750-a891-441a-bf77-702b494a6ac1"
+      ],
+      "refresh_restored": true
+    },
+    {
+      "filename": "f10b-contacts.xls",
+      "import_id": "7b56cd0b-7f68-4d9e-94ba-2ef7271a46c2",
+      "source_kind": "xls",
+      "before_resolution_conflicts": 1,
+      "ready_counts": {
+        "total": 3,
+        "valid": 2,
+        "error": 0,
+        "duplicate": 1,
+        "conflict": 0
+      },
+      "completed_counts": {
+        "total": 3,
+        "valid": 2,
+        "error": 0,
+        "duplicate": 1,
+        "conflict": 0
+      },
+      "selected_rows": 2,
+      "selected_contacts": [
+        "6011e64c-82b2-4430-b85e-c87c69f57d23",
+        "a5bd92dd-851d-47b2-b093-3123e6b540bc"
+      ],
+      "refresh_restored": true
+    },
+    {
+      "filename": "f10b-contacts.xlsx",
+      "import_id": "f70e02b0-d466-4ea4-a5f2-3a2b9788490f",
+      "source_kind": "xlsx",
+      "before_resolution_conflicts": 1,
+      "ready_counts": {
+        "total": 3,
+        "valid": 2,
+        "error": 0,
+        "duplicate": 1,
+        "conflict": 0
+      },
+      "completed_counts": {
+        "total": 3,
+        "valid": 2,
+        "error": 0,
+        "duplicate": 1,
+        "conflict": 0
+      },
+      "selected_rows": 2,
+      "selected_contacts": [
+        "36e36db7-6bc9-4fe8-8ed1-681cef2f9c7f",
+        "f2ffb25a-4e2d-4442-8c25-7d6a47266736"
+      ],
+      "refresh_restored": true
+    }
+  ],
+  "unready_file": {
+    "file_id": "98a3f460-ad00-4c00-81ec-147e79cd6733",
+    "status": 409,
+    "error_code": "FILE_NOT_READY"
+  },
+  "manual_and_permission_regressions": "automated_tests",
+  "cross_tenant": "automated_tests",
+  "database": {
+    "completed_imports": 3,
+    "completed_source_kinds": [
+      "csv",
+      "xls",
+      "xlsx"
+    ],
+    "contacts": 6,
+    "clean_files": 3,
+    "consent_events": 0,
+    "messages": 0
+  },
+  "worker": "contact-import-worker + file-scan-worker + ClamAV"
+}

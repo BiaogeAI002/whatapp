@@ -706,3 +706,14 @@
 - 最终门禁：F20 文件域 20 passed；Service 全量 **735 passed**，独立覆盖率 line **93.19%** / branch **80.16%**；rev21 upgrade→downgrade→upgrade→`alembic check` 通过；Ruff、mypy 124 文件、Compose config 通过；OpenAPI lock 运行时双跑 SHA-256 `ef180de3dd33578221d45dabb737778466f4f28f0729d851ed941aa5b4ab1d8b`；API Client 37/37，Admin 209/209，typecheck/lint 与 Admin build 通过。
 - 证据见 `docs/delivery/F20.01A-PRIVATE-FILE-CORE-TEST.md`、验收 JSON 与 Chrome 截图。F20.01-A 转 connected；通用 F20 产品页、下载票据/字节网关、删除/引用/保留、品牌素材、公告/字典和 F10.01-B 仍未完成，AC20.01 完整下载链不标通过。当前分支不合并 `main`。
 - 设计复查记录为 REV-018：安全核心无明显过度设计；`GET /files` cursor、capability 轮换幂等、存储 protocol、内部状态和预留 `expires_at` 属于轻度超前但保留。结论与扩张边界见 `docs/delivery/F20.01A-OVERDESIGN-REVIEW.md`；独立复查和 `main` 合并仍未获批准。
+
+## 2026-10-26 F10.01-B 文件联系人导入
+
+- rev22 `b41f7c9d2e10` 为 `contact_imports` 增加 tenant-bound `file_id`、持久 mapping、manual/file source shape CHECK 和 tenant/file 索引；`mapping=None` 使用 SQL NULL，避免手工来源被 JSON `null` 误判。
+- 新增 CSV/XLS/XLSX 有界解析器：10 MiB、1,000 行、50 列、ZIP 条目/解压/压缩比预算、UTF-8、公式拒绝和稳定行级 `input_errors`；有效文件来源直接复用手工导入的加密快照、validation、冲突选择、apply 和刷新恢复内核。
+- POST `/contact-imports` 与 GET `/contact-imports/files/{file_id}/columns` 要求 M 会话、`contacts.import`+`files.read`、CSRF/持久幂等和同租户 ready File。manual-v1 与 csv/xls/xlsx-v1 分开，原手工 source/config hash 保持稳定。
+- `/contact-imports` 增加真实文件模式和三项权限判断、客户端 10 MiB/扩展名校验、SHA-256、私有上传、ClamAV 扫描轮询、列/自定义变量映射，以及原冲突/确认 UI；registry 与页面转 `connected`。
+- 真实 Chrome 使用合成 CSV、XLS、XLSX 分别完成上传→扫描 ready→冲突选择→确认→completed→刷新恢复；pending File 返回 `409 FILE_NOT_READY`。三个格式各产生 1 个 completed Import 和 2 个联系人，共 6 个联系人、0 个同意事件、0 条消息。
+- 覆盖率首跑暴露 branch 79.80% 未达门槛；新增文件行级错误、ready 存储缺失和过期幂等记录三条集成测试后通过，没有放宽门槛。
+- 最终门禁：Service **763 passed**，line **93.14%** / branch **80.06%**；rev22 upgrade→downgrade→upgrade→`alembic check` 通过；Ruff、mypy 125 文件、Compose config 通过；OpenAPI lock 双跑 SHA-256 `675c0c7add9bc3d511a0d5cd8310c46d6c44869d64c7c4f7125aa06478f1ed92`；API Client 38/38，Admin 212/212，typecheck/lint/build 通过。
+- 证据见 `docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md`、验收 JSON 与 Chrome 截图。F10.01-B 转 connected；F10.01-C 错误下载、F10.03 导出、通用 F20 `/files` 页、下载票据和删除/保留仍未完成；当前分支不合并 `main`。
