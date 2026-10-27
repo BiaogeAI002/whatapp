@@ -2853,6 +2853,17 @@
             ],
             "title": "Error Code"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -2952,6 +2963,7 @@
           "scan_checked_at",
           "error_code",
           "references",
+          "expires_at",
           "created_at",
           "updated_at",
           "version"

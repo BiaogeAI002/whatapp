@@ -70,6 +70,15 @@ function deletable(file: FileView): boolean {
   )
 }
 
+function expiredForRetention(file: FileView): boolean {
+  return (
+    file.purpose === 'export'
+    && file.status === 'ready'
+    && !!file.expires_at
+    && Date.parse(file.expires_at) <= Date.now()
+  )
+}
+
 function setDeleting(id: string, deleting: boolean) {
   const next = new Set(deletingIds.value)
   if (deleting) next.add(id)
@@ -253,6 +262,9 @@ onMounted(() => { void loadFiles() })
             <small class="table-secondary">
               {{ row.detected_mime || row.declared_mime }} · {{ row.created_at }}
             </small>
+            <small v-if="expiredForRetention(row)" class="table-secondary">
+              已到期，等待清理
+            </small>
           </template>
         </el-table-column>
         <el-table-column label="用途" width="120">
@@ -284,7 +296,11 @@ onMounted(() => { void loadFiles() })
           <template #default="{ row }">
             <el-button link type="primary" @click="detail = row">详情</el-button>
             <span
-              v-if="row.references.length"
+              v-if="expiredForRetention(row)"
+              class="table-secondary"
+            >已到期，等待清理</span>
+            <span
+              v-else-if="row.references.length"
               class="table-secondary"
             >被引用，不能删除</span>
             <el-button

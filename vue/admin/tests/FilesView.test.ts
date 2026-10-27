@@ -29,6 +29,7 @@ const readyFile: FileView = {
   scan_checked_at: '2026-10-26T10:01:00Z',
   error_code: null,
   references: [],
+  expires_at: '2099-01-01T00:00:00Z',
   created_at: '2026-10-26T10:00:00Z',
   updated_at: '2026-10-26T10:01:00Z',
   version: 1,
@@ -207,5 +208,31 @@ describe('FilesView', () => {
     expect(
       wrapper.findAll('button').some(button => button.text() === '删除'),
     ).toBe(false)
+  })
+
+  it('marks due Export Files as waiting for retention cleanup', async () => {
+    const expired = {
+      ...readyFile,
+      id: '66666666-6666-4666-8666-666666666666',
+      purpose: 'export' as const,
+      filename: 'expired-export.csv',
+      expires_at: '2000-01-01T00:00:00Z',
+      references: [{
+        type: 'export' as const,
+        id: '77777777-7777-4777-8777-777777777777',
+        status: 'succeeded',
+      }],
+    }
+    vi.spyOn(api, 'listPrivateFiles').mockResolvedValue(
+      fileList([expired, readyFile]),
+    )
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('已到期，等待清理')
+    expect(wrapper.findAll('button').some(button =>
+      /立即清理|全部清理|批量删除/.test(button.text()),
+    )).toBe(false)
   })
 })

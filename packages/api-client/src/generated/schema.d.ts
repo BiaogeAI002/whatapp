@@ -3114,6 +3114,8 @@ export interface components {
             detected_mime: string | null;
             /** Error Code */
             error_code: string | null;
+            /** Expires At */
+            expires_at: string | null;
             /** Filename */
             filename: string;
             /**

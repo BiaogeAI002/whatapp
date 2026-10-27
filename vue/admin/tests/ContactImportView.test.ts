@@ -88,6 +88,7 @@ const readyFile = {
   scan_checked_at: '2026-10-26T10:00:01Z',
   error_code: null,
   references: [],
+  expires_at: null,
   created_at: '2026-10-26T10:00:00Z',
   updated_at: '2026-10-26T10:00:01Z',
   version: 4,
