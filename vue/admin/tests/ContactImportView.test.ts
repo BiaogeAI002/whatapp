@@ -87,6 +87,7 @@ const readyFile = {
   scan_engine: 'clamav',
   scan_checked_at: '2026-10-26T10:00:01Z',
   error_code: null,
+  references: [],
   created_at: '2026-10-26T10:00:00Z',
   updated_at: '2026-10-26T10:00:01Z',
   version: 4,

@@ -640,6 +640,59 @@ describe('ApiClient', () => {
     })
   })
 
+  it('requests F20.02-A private file deletion with CAS and idempotency', async () => {
+    const fileId = '99999999-9999-4999-8999-999999999999'
+    const jobId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-file-delete' },
+            trace_id: 'csrf-file-delete',
+          })
+        }
+        return jsonResponse(202, {
+          data: {
+            id: jobId,
+            kind: 'file_delete',
+            status: 'pending',
+            processed: 0,
+            succeeded: 0,
+            failed: 0,
+            resource: {
+              type: 'file',
+              id: fileId,
+              url: `/api/v1/files/${fileId}`,
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-26T10:00:00Z',
+            status_url: `/api/v1/jobs/${jobId}`,
+            version: 1,
+          },
+          trace_id: 'file-delete',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.deletePrivateFile(
+      fileId,
+      3,
+      'file-delete-request-0001',
+    )
+
+    expect(result.data.kind).toBe('file_delete')
+    expect(requests[1]?.input).toBe(`/api/v1/files/${fileId}`)
+    expect(requests[1]?.init?.method).toBe('DELETE')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'If-Match': '"3"',
+      'Idempotency-Key': 'file-delete-request-0001',
+      'X-CSRF-Token': 'csrf-file-delete',
+    })
+  })
+
   it('creates, reads and downloads F10.01-C import error exports', async () => {
     const importId = '99999999-9999-4999-8999-999999999999'
     const exportId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

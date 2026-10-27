@@ -635,6 +635,18 @@ export class ApiClient {
     )
   }
 
+  deletePrivateFile(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/files/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
   getPrivateFile(id: string): Promise<Envelope<FileView>> {
     return this.request<Envelope<FileView>>(
       `/api/v1/files/${encodeURIComponent(id)}`,
@@ -642,7 +654,7 @@ export class ApiClient {
   }
 
   listPrivateFiles(input: {
-    purpose?: 'contact_import'
+    purpose?: 'contact_import' | 'export'
     status?: FileView['status']
     limit?: number
     cursor?: string

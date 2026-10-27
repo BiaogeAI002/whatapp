@@ -26,6 +26,7 @@ describe('frontend API integration registry', () => {
       'F10',
       'F20.01-A',
       'F20.01-B',
+      'F20.02-A',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -148,8 +149,23 @@ describe('frontend API integration registry', () => {
     const privateFileCore = frontendIntegrationRegistry.find(
       item => item.feature === 'F20.01-A',
     )
-    expect(privateFileCore?.reason).toContain('删除/保留')
+    expect(privateFileCore?.reason).toContain('F20.02-A')
     expect(privateFileCore?.reason).not.toContain('下载票据')
+    const safeDelete = frontendIntegrationRegistry.find(
+      item => item.feature === 'F20.02-A',
+    )
+    expect(safeDelete?.state).toBe('connected')
+    expect(safeDelete?.pageIds).toEqual(['files'])
+    expect(safeDelete?.apiMethods).toEqual([
+      'listPrivateFiles',
+      'getPrivateFile',
+      'deletePrivateFile',
+      'getJob',
+    ])
+    const genericF20 = frontendIntegrationRegistry.find(
+      item => item.feature === 'F20',
+    )
+    expect(genericF20?.pageIds).toEqual(['announcements', 'dictionaries'])
     const contactExport = frontendIntegrationRegistry.find(
       item => item.feature === 'F10' && item.pageIds.includes('contacts'),
     )

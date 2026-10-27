@@ -9,26 +9,39 @@ from sqlalchemy import text
 from app import db
 from app.modules.contact_imports.models import ContactImport
 from app.modules.exports.models import ExportJob
+from app.modules.files.models import FileRecord
 from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import now
 from tests.integration.files.conftest import ORIGIN
 
 
-def _headers(actor: dict, key: str | None) -> dict[str, str]:
+def _headers(
+    actor: dict,
+    key: str | None,
+    *,
+    version: int = 1,
+) -> dict[str, str]:
     headers = {
         **ORIGIN,
         "X-CSRF-Token": actor["csrf"],
-        "If-Match": '"1"',
+        "If-Match": f'"{version}"',
     }
     if key is not None:
         headers["Idempotency-Key"] = key
     return headers
 
 
-def _delete(client, actor: dict, file_id: str, *, key: str | None):
+def _delete(
+    client,
+    actor: dict,
+    file_id: str,
+    *,
+    key: str | None,
+    version: int = 1,
+):
     return client.delete(
         f"/api/v1/files/{file_id}",
-        headers=_headers(actor, key),
+        headers=_headers(actor, key, version=version),
     )
 
 
@@ -267,3 +280,39 @@ def test_failed_delete_job_is_replaced_by_a_new_request(
     body = response.json()["data"]
     assert body["id"] != failed_job_id
     assert body["status"] == "pending"
+
+
+def test_delete_idempotency_key_rejects_changed_file_or_version(
+    client,
+    file_setup,
+    ready_file_factory,
+):
+    admin = file_setup["switch"]("admin")
+    first_file_id = ready_file_factory()
+    second_file_id = ready_file_factory()
+    key = "delete-changed-intent-0001"
+
+    accepted = _delete(client, admin, first_file_id, key=key)
+    assert accepted.status_code == 202, accepted.text
+
+    changed_file = _delete(client, admin, second_file_id, key=key)
+    assert changed_file.status_code == 409
+    assert changed_file.json()["error"]["code"] == "STATE_CONFLICT"
+
+    with db.session() as session:
+        row = session.get(
+            FileRecord,
+            (file_setup["tenant"]["id"], first_file_id),
+        )
+        assert row is not None
+        row.version += 1
+        session.commit()
+    changed_version = _delete(
+        client,
+        admin,
+        first_file_id,
+        key=key,
+        version=2,
+    )
+    assert changed_version.status_code == 409
+    assert changed_version.json()["error"]["code"] == "STATE_CONFLICT"
