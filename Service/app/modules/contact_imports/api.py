@@ -39,6 +39,16 @@ def _guard(
     return _tenant_id(session_id), actor
 
 
+def _file_guard(
+    request: Request,
+    *,
+    mutation: bool = False,
+) -> tuple[str, dict[str, Any]]:
+    tenant_id, actor = _guard(request, mutation=mutation)
+    _require_permission(actor, "files.read")
+    return tenant_id, actor
+
+
 def _full_phone(actor: dict[str, Any]) -> bool:
     try:
         _require_permission(actor, "contacts.pii.read")
@@ -84,6 +94,54 @@ def create_manual_import(
         _member_id(actor),
         body,
         idempotency_key=_require_idempotency_key(request),
+    )
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.post(
+    "/contact-imports",
+    status_code=202,
+    response_model=SingleEnvelope[JobView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+            }
+        ]
+    },
+)
+def create_file_contact_import(
+    body: sch.CreateFileImportRequest,
+    request: Request,
+):
+    tenant_id, actor = _file_guard(request, mutation=True)
+    data, _ = service.create_file_import(
+        tenant_id,
+        _member_id(actor),
+        body,
+        idempotency_key=_require_idempotency_key(request),
+        settings=request.app.state.settings,
+    )
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.get(
+    "/contact-imports/files/{file_id}/columns",
+    response_model=SingleEnvelope[sch.ContactImportFileColumns],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def inspect_contact_import_file(file_id: UUID, request: Request):
+    tenant_id, _ = _file_guard(request)
+    data = service.inspect_ready_file_columns(
+        tenant_id,
+        str(file_id),
+        settings=request.app.state.settings,
     )
     return SingleEnvelope(data=data, trace_id=get_request_id())
 

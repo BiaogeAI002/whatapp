@@ -20,6 +20,14 @@ from app.core.errors import (
     STATE_CONFLICT,
 )
 from app.modules.contact_imports import schemas as sch
+from app.modules.contact_imports.file_parser import (
+    CSV_MIME,
+    XLS_MIME,
+    XLSX_MIME,
+    ParsedImportRow,
+    inspect_import_file,
+    parse_import_file,
+)
 from app.modules.contact_imports.models import ContactImport, ContactImportRow
 from app.modules.contact_imports.secrets import (
     ImportSecretError,
@@ -29,6 +37,7 @@ from app.modules.contact_imports.secrets import (
 from app.modules.contacts.service import normalize_phone
 from app.modules.conversations.models import Contact
 from app.modules.developer.models import IdempotencyRecord
+from app.modules.files.handoff import open_ready_contact_import_file
 from app.modules.identity.models import JobRun, Membership
 from app.modules.identity.repository import permissions
 from app.modules.identity.services import jobs as job_svc
@@ -37,7 +46,12 @@ from app.modules.identity.services.common import ServiceError, iso, now
 _NOT_FOUND = "联系人导入不存在"
 _IDEMPOTENCY_CONFLICT = "Idempotency-Key 已用于不同请求"
 _INVALID_CURSOR = "cursor 无效或已失效"
-_PARSER_VERSION = "manual-v1"
+_PARSER_VERSIONS = {
+    "manual": "manual-v1",
+    "csv": "csv-v1",
+    "xls": "xls-v1",
+    "xlsx": "xlsx-v1",
+}
 _CURSOR_VERSION = 1
 
 
@@ -53,7 +67,7 @@ def _phone_context(tenant_id: str, import_id: str, row_id: str) -> str:
 
 def _canonical_source_hash(body: sch.CreateManualImportRequest) -> str:
     payload = {
-        "parser_version": _PARSER_VERSION,
+        "parser_version": _PARSER_VERSIONS["manual"],
         "default_region": body.default_region,
         "rows": [
             {
@@ -75,15 +89,20 @@ def _canonical_source_hash(body: sch.CreateManualImportRequest) -> str:
 
 def _config_hash(
     *,
+    parser_version: str,
+    mapping_hash: str | None,
     default_region: str | None,
     selected_row_ids: list[str],
 ) -> str:
+    config: dict[str, Any] = {
+        "parser_version": parser_version,
+        "default_region": default_region,
+        "selected_row_ids": sorted(selected_row_ids),
+    }
+    if mapping_hash is not None:
+        config["mapping_hash"] = mapping_hash
     payload = json.dumps(
-        {
-            "parser_version": _PARSER_VERSION,
-            "default_region": default_region,
-            "selected_row_ids": sorted(selected_row_ids),
-        },
+        config,
         sort_keys=True,
         separators=(",", ":"),
     )
@@ -94,10 +113,68 @@ def _request_hash(body: sch.CreateManualImportRequest) -> str:
     return _canonical_source_hash(body)
 
 
+def _mapping_payload(mapping: sch.ImportMapping | None) -> dict[str, Any] | None:
+    if mapping is None:
+        return None
+    return mapping.model_dump(mode="json", exclude_none=True)
+
+
+def _mapping_hash(mapping: sch.ImportMapping | None) -> str | None:
+    payload = _mapping_payload(mapping)
+    if payload is None:
+        return None
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def _file_request_hash(body: sch.CreateFileImportRequest) -> str:
+    payload = body.model_dump(mode="json", exclude_none=True)
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def _parser_version(source_kind: str) -> str:
+    try:
+        return _PARSER_VERSIONS[source_kind]
+    except KeyError as exc:
+        raise ValueError(f"unsupported contact import source: {source_kind}") from exc
+
+
+def _file_source_kind(detected_mime: str) -> str:
+    source_kind = {
+        CSV_MIME: "csv",
+        XLS_MIME: "xls",
+        XLSX_MIME: "xlsx",
+    }.get(detected_mime)
+    if source_kind is None:
+        raise ServiceError(
+            "FILE_TYPE_NOT_ALLOWED",
+            "联系人文件类型不受支持",
+            status_code=422,
+        )
+    return source_kind
+
+
 def _import_view(row: ContactImport) -> dict[str, Any]:
+    mapping = (
+        sch.ImportMapping.model_validate(row.mapping)
+        if row.mapping is not None
+        else None
+    )
     return {
         "id": row.id,
         "source_kind": row.source_kind,
+        "file_id": row.file_id,
+        "mapping": mapping,
+        "mapping_hash": _mapping_hash(mapping),
         "status": row.status,
         "counts": row.counts,
         "default_region": row.default_region,
@@ -157,6 +234,235 @@ def _existing_result(
     return job_svc.get_job(tenant_id, row.validation_job_id)
 
 
+def _manual_rows(
+    body: sch.CreateManualImportRequest,
+) -> list[ParsedImportRow]:
+    return [
+        ParsedImportRow(
+            phone=row.phone,
+            display_name=row.display_name,
+            variables=row.variables,
+            input_errors=[],
+        )
+        for row in body.rows
+    ]
+
+
+def _snapshot_rows(
+    *,
+    tenant_id: str,
+    import_id: str,
+    rows: list[ParsedImportRow],
+    default_region: str | None,
+    settings: Settings,
+) -> tuple[list[ContactImportRow], dict[str, int], list[str]]:
+    timestamp = now()
+    normalized_rows: list[ContactImportRow] = []
+    error_count = 0
+    selected_ids: list[str] = []
+    for row_number, item in enumerate(rows, start=1):
+        row_id = str(uuid.uuid4())
+        display_name = item.display_name or None
+        if item.input_errors:
+            error_count += 1
+            normalized_rows.append(
+                ContactImportRow(
+                    tenant_id=tenant_id,
+                    id=row_id,
+                    import_id=import_id,
+                    row_number=row_number,
+                    normalized_contact_ref=None,
+                    phone_ciphertext=None,
+                    display_name=display_name,
+                    variables=item.variables,
+                    disposition="error",
+                    selected=False,
+                    error_codes=item.input_errors,
+                    created_at=timestamp,
+                    updated_at=timestamp,
+                    version=1,
+                )
+            )
+            continue
+        try:
+            normalized = normalize_phone(item.phone, default_region)
+        except ServiceError:
+            error_count += 1
+            normalized_rows.append(
+                ContactImportRow(
+                    tenant_id=tenant_id,
+                    id=row_id,
+                    import_id=import_id,
+                    row_number=row_number,
+                    normalized_contact_ref=None,
+                    phone_ciphertext=None,
+                    display_name=display_name,
+                    variables=item.variables,
+                    disposition="error",
+                    selected=False,
+                    error_codes=["PHONE_INVALID"],
+                    created_at=timestamp,
+                    updated_at=timestamp,
+                    version=1,
+                )
+            )
+            continue
+        selected_ids.append(row_id)
+        normalized_rows.append(
+            ContactImportRow(
+                tenant_id=tenant_id,
+                id=row_id,
+                import_id=import_id,
+                row_number=row_number,
+                normalized_contact_ref=hashlib.sha256(
+                    f"{tenant_id}:{normalized}".encode()
+                ).hexdigest(),
+                phone_ciphertext=encrypt_import_phone(
+                    normalized,
+                    context=_phone_context(tenant_id, import_id, row_id),
+                    settings=settings,
+                ),
+                display_name=display_name,
+                variables=item.variables,
+                disposition="valid",
+                selected=True,
+                error_codes=[],
+                created_at=timestamp,
+                updated_at=timestamp,
+                version=1,
+            )
+        )
+    counts = {
+        "total": len(rows),
+        "valid": len(rows) - error_count,
+        "error": error_count,
+        "duplicate": 0,
+        "conflict": 0,
+    }
+    return normalized_rows, counts, selected_ids
+
+
+def _persist_import(
+    session: Session,
+    *,
+    tenant_id: str,
+    member_id: str,
+    rows: list[ParsedImportRow],
+    source_kind: str,
+    source_hash: str,
+    file_id: str | None,
+    mapping: sch.ImportMapping | None,
+    default_region: str | None,
+    idempotency_key: str,
+    operation: str,
+    request_hash: str,
+    settings: Settings | None = None,
+) -> tuple[dict[str, Any], bool]:
+    resolved_settings = settings or Settings()
+    existing = _idempotency_record(
+        session,
+        tenant_id,
+        member_id,
+        idempotency_key,
+        operation=operation,
+        request_hash=request_hash,
+    )
+    if existing is not None:
+        return _existing_result(session, tenant_id, existing), False
+
+    timestamp = now()
+    import_id = str(uuid.uuid4())
+    normalized_rows, counts, selected_ids = _snapshot_rows(
+        tenant_id=tenant_id,
+        import_id=import_id,
+        rows=rows,
+        default_region=default_region,
+        settings=resolved_settings,
+    )
+    row = ContactImport(
+        tenant_id=tenant_id,
+        id=import_id,
+        source_kind=source_kind,
+        file_id=file_id,
+        mapping=_mapping_payload(mapping),
+        source_hash=source_hash,
+        config_hash=_config_hash(
+            parser_version=_parser_version(source_kind),
+            mapping_hash=_mapping_hash(mapping),
+            default_region=default_region,
+            selected_row_ids=selected_ids,
+        ),
+        default_region=default_region,
+        status="validating",
+        counts=counts,
+        initiator_member_id=member_id,
+        created_at=timestamp,
+        updated_at=timestamp,
+        version=1,
+    )
+    session.add(row)
+    session.add_all(normalized_rows)
+    session.flush()
+
+    job = JobRun(
+        tenant_id=tenant_id,
+        kind="contact_import_validate",
+        resource_type="contact_import",
+        resource_id=import_id,
+        initiator_type="member",
+        initiator_id=member_id,
+        expected_resource_version=1,
+        status="pending",
+        processed=0,
+        succeeded=0,
+        failed=0,
+        attempt=0,
+        created_at=timestamp,
+        updated_at=timestamp,
+        version=1,
+    )
+    session.add(job)
+    session.flush()
+    row.validation_job_id = job.id
+    session.add(
+        IdempotencyRecord(
+            tenant_id=tenant_id,
+            actor_type="member",
+            actor_id=member_id,
+            operation=operation,
+            key=idempotency_key,
+            request_hash=request_hash,
+            resource_id=import_id,
+            http_status=202,
+            expires_at=timestamp + timedelta(hours=24),
+            created_at=timestamp,
+            updated_at=timestamp,
+            version=1,
+        )
+    )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        existing = _idempotency_record(
+            session,
+            tenant_id,
+            member_id,
+            idempotency_key,
+            operation=operation,
+            request_hash=request_hash,
+            current=True,
+        )
+        if existing is not None:
+            return _existing_result(session, tenant_id, existing), False
+        raise ServiceError(
+            STATE_CONFLICT,
+            "联系人导入创建冲突",
+            status_code=409,
+        ) from exc
+    return job_svc.get_job(tenant_id, job.id), True
+
+
 def create_manual_import(
     tenant_id: str,
     member_id: str,
@@ -165,163 +471,92 @@ def create_manual_import(
     idempotency_key: str,
     settings: Settings | None = None,
 ) -> tuple[dict[str, Any], bool]:
-    resolved_settings = settings or Settings()
-    source_hash = _canonical_source_hash(body)
     request_hash = _request_hash(body)
+    with db.session() as session:
+        return _persist_import(
+            session,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            rows=_manual_rows(body),
+            source_kind="manual",
+            source_hash=_canonical_source_hash(body),
+            file_id=None,
+            mapping=None,
+            default_region=body.default_region,
+            idempotency_key=idempotency_key,
+            operation="contact_import.create",
+            request_hash=request_hash,
+            settings=settings,
+        )
+
+
+def create_file_import(
+    tenant_id: str,
+    member_id: str,
+    body: sch.CreateFileImportRequest,
+    *,
+    idempotency_key: str,
+    settings: Settings,
+) -> tuple[dict[str, Any], bool]:
+    request_hash = _file_request_hash(body)
+    operation = "contact_import.create.file"
     with db.session() as session:
         existing = _idempotency_record(
             session,
             tenant_id,
             member_id,
             idempotency_key,
-            operation="contact_import.create",
+            operation=operation,
             request_hash=request_hash,
         )
         if existing is not None:
             return _existing_result(session, tenant_id, existing), False
 
-        timestamp = now()
-        import_id = str(uuid.uuid4())
-        normalized_rows: list[ContactImportRow] = []
-        error_count = 0
-        selected_ids: list[str] = []
-        for row_number, item in enumerate(body.rows, start=1):
-            row_id = str(uuid.uuid4())
-            display_name = item.display_name or None
-            try:
-                normalized = normalize_phone(item.phone, body.default_region)
-            except ServiceError:
-                error_count += 1
-                normalized_rows.append(
-                    ContactImportRow(
-                        tenant_id=tenant_id,
-                        id=row_id,
-                        import_id=import_id,
-                        row_number=row_number,
-                        normalized_contact_ref=None,
-                        phone_ciphertext=None,
-                        display_name=display_name,
-                        variables=item.variables,
-                        disposition="error",
-                        selected=False,
-                        error_codes=["PHONE_INVALID"],
-                        created_at=timestamp,
-                        updated_at=timestamp,
-                        version=1,
-                    )
-                )
-                continue
-            selected_ids.append(row_id)
-            normalized_rows.append(
-                ContactImportRow(
-                    tenant_id=tenant_id,
-                    id=row_id,
-                    import_id=import_id,
-                    row_number=row_number,
-                    normalized_contact_ref=hashlib.sha256(
-                        f"{tenant_id}:{normalized}".encode()
-                    ).hexdigest(),
-                    phone_ciphertext=encrypt_import_phone(
-                        normalized,
-                        context=_phone_context(tenant_id, import_id, row_id),
-                        settings=resolved_settings,
-                    ),
-                    display_name=display_name,
-                    variables=item.variables,
-                    disposition="valid",
-                    selected=True,
-                    error_codes=[],
-                    created_at=timestamp,
-                    updated_at=timestamp,
-                    version=1,
-                )
-            )
+    with open_ready_contact_import_file(
+        tenant_id,
+        str(body.file_id),
+        settings,
+    ) as (file, stream):
+        parsed = parse_import_file(stream, file.detected_mime, body.mapping)
+        source_kind = _file_source_kind(file.detected_mime)
 
-        counts = {
-            "total": len(body.rows),
-            "valid": len(body.rows) - error_count,
-            "error": error_count,
-            "duplicate": 0,
-            "conflict": 0,
-        }
-        row = ContactImport(
+    with db.session() as session:
+        return _persist_import(
+            session,
             tenant_id=tenant_id,
-            id=import_id,
-            source_kind="manual",
-            source_hash=source_hash,
-            config_hash=_config_hash(
-                default_region=body.default_region,
-                selected_row_ids=selected_ids,
-            ),
+            member_id=member_id,
+            rows=parsed.rows,
+            source_kind=source_kind,
+            source_hash=file.sha256,
+            file_id=file.file_id,
+            mapping=body.mapping,
             default_region=body.default_region,
-            status="validating",
-            counts=counts,
-            initiator_member_id=member_id,
-            created_at=timestamp,
-            updated_at=timestamp,
-            version=1,
+            idempotency_key=idempotency_key,
+            operation=operation,
+            request_hash=request_hash,
+            settings=settings,
         )
-        session.add(row)
-        session.add_all(normalized_rows)
-        session.flush()
 
-        job = JobRun(
-            tenant_id=tenant_id,
-            kind="contact_import_validate",
-            resource_type="contact_import",
-            resource_id=import_id,
-            initiator_type="member",
-            initiator_id=member_id,
-            expected_resource_version=1,
-            status="pending",
-            processed=0,
-            succeeded=0,
-            failed=0,
-            attempt=0,
-            created_at=timestamp,
-            updated_at=timestamp,
-            version=1,
+
+def inspect_ready_file_columns(
+    tenant_id: str,
+    file_id: str,
+    *,
+    settings: Settings,
+) -> dict[str, Any]:
+    with open_ready_contact_import_file(tenant_id, file_id, settings) as (
+        file,
+        stream,
+    ):
+        columns, suggested_mapping = inspect_import_file(
+            stream,
+            file.detected_mime,
         )
-        session.add(job)
-        session.flush()
-        row.validation_job_id = job.id
-        session.add(
-            IdempotencyRecord(
-                tenant_id=tenant_id,
-                actor_type="member",
-                actor_id=member_id,
-                operation="contact_import.create",
-                key=idempotency_key,
-                request_hash=request_hash,
-                resource_id=import_id,
-                http_status=202,
-                expires_at=timestamp + timedelta(hours=24),
-                created_at=timestamp,
-                updated_at=timestamp,
-                version=1,
-            )
-        )
-        try:
-            session.commit()
-        except IntegrityError as exc:
-            session.rollback()
-            existing = _idempotency_record(
-                session,
-                tenant_id,
-                member_id,
-                idempotency_key,
-                operation="contact_import.create",
-                request_hash=request_hash,
-                current=True,
-            )
-            if existing is not None:
-                return _existing_result(session, tenant_id, existing), False
-            raise ServiceError(
-                STATE_CONFLICT,
-                "联系人导入创建冲突",
-                status_code=409,
-            ) from exc
-        return job_svc.get_job(tenant_id, job.id), True
+    return {
+        "file_id": file.file_id,
+        "columns": columns,
+        "suggested_mapping": suggested_mapping,
+    }
 
 
 def get_import(tenant_id: str, import_id: str) -> dict[str, Any]:
@@ -681,10 +916,13 @@ def process_validation_job(
             )
         ).scalar_one_or_none()
         current_permissions = permissions(session, tenant_id, row.initiator_member_id)
+        required_permissions = {"contacts.import"}
+        if row.source_kind != "manual":
+            required_permissions.add("files.read")
         if (
             member is None
             or member.status != "active"
-            or "contacts.import" not in current_permissions
+            or not required_permissions.issubset(current_permissions)
         ):
             row.status = "failed"
             row.version += 1
@@ -713,6 +951,12 @@ def process_validation_job(
         selected_ids = [item.id for item in rows if item.selected]
         row.counts = counts
         row.config_hash = _config_hash(
+            parser_version=_parser_version(row.source_kind),
+            mapping_hash=_mapping_hash(
+                sch.ImportMapping.model_validate(row.mapping)
+                if row.mapping is not None
+                else None
+            ),
             default_region=row.default_region,
             selected_row_ids=selected_ids,
         )
@@ -837,6 +1081,12 @@ def resolve_import(
             "conflict": len(unresolved),
         }
         row.config_hash = _config_hash(
+            parser_version=_parser_version(row.source_kind),
+            mapping_hash=_mapping_hash(
+                sch.ImportMapping.model_validate(row.mapping)
+                if row.mapping is not None
+                else None
+            ),
             default_region=row.default_region,
             selected_row_ids=selected_ids,
         )
@@ -1037,10 +1287,13 @@ def process_apply_job(
             )
         ).scalar_one_or_none()
         current_permissions = permissions(session, tenant_id, row.initiator_member_id)
+        required_permissions = {"contacts.import"}
+        if row.source_kind != "manual":
+            required_permissions.add("files.read")
         if (
             member is None
             or member.status != "active"
-            or "contacts.import" not in current_permissions
+            or not required_permissions.issubset(current_permissions)
         ):
             row.status = "failed"
             row.version += 1

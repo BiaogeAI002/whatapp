@@ -1,7 +1,8 @@
 """F10.01A manual contact import API fixtures."""
 
+import hashlib
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -15,6 +16,8 @@ ADMIN_PERMISSIONS = (
     "contacts.pii.read",
     "contacts.consent",
     "contacts.import",
+    "files.read",
+    "files.write",
 )
 
 
@@ -148,3 +151,54 @@ def import_setup(
         "switch": switch,
         "db_engine": db_engine,
     }
+
+
+@pytest.fixture()
+def make_ready_contact_file(client, import_setup, tmp_path):
+    root = tmp_path / "private-files"
+    client.app.state.settings.files_private_dir = str(root)
+    timestamp = _now()
+
+    def _make(
+        *,
+        actor: dict,
+        content: bytes,
+        filename: str = "contacts.csv",
+        detected_mime: str = "text/csv",
+        status: str = "ready",
+    ) -> str:
+        file_id = str(uuid.uuid4())
+        storage_key = f"tests/{actor['tenant']['id']}/{file_id}"
+        path = root / storage_key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        with import_setup["db_engine"].begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO files "
+                    "(tenant_id,id,created_at,updated_at,version,purpose,storage_key,"
+                    "filename,declared_mime,detected_mime,size_bytes,sha256,status,"
+                    "upload_token_hash,upload_expires_at,uploaded_at,created_by) "
+                    "VALUES "
+                    "(UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:id,'-','')),"
+                    ":now,:now,1,'contact_import',:storage_key,:filename,:mime,:mime,"
+                    ":size,:sha256,:status,NULL,:expires,:now,"
+                    "UNHEX(REPLACE(:member,'-','')))"
+                ),
+                {
+                    "tenant": actor["tenant"]["id"],
+                    "id": file_id,
+                    "now": timestamp,
+                    "storage_key": storage_key,
+                    "filename": filename,
+                    "mime": detected_mime,
+                    "size": len(content),
+                    "sha256": hashlib.sha256(content).hexdigest(),
+                    "status": status,
+                    "expires": timestamp + timedelta(minutes=15),
+                    "member": actor["member_id"],
+                },
+            )
+        return file_id
+
+    return _make

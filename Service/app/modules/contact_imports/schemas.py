@@ -1,10 +1,17 @@
 """F10.01A strict manual import request and response DTOs."""
 
 import re
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 _VARIABLE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _RESERVED_VARIABLES = {"phone", "display_name", "whatsapp_number"}
@@ -170,6 +177,16 @@ class ContactImportView(BaseModel):
     confirmed_by: UUID | None
     created_at: str
     version: int = Field(ge=1)
+
+    @field_serializer("mapping")
+    def compact_mapping(self, value: ImportMapping | None) -> dict[str, Any] | None:
+        return value.model_dump(mode="json", exclude_none=True) if value else None
+
+
+class ContactImportFileColumns(BaseModel):
+    file_id: UUID
+    columns: list[str]
+    suggested_mapping: ImportMapping
 
 
 class ContactImportRowView(BaseModel):

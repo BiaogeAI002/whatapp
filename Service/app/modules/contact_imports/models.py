@@ -26,7 +26,9 @@ class ContactImport(Base, TenantIDMixin, IDMixin):
     __tablename__ = "contact_imports"
     source_kind: Mapped[str] = mapped_column(String(12), nullable=False)
     file_id: Mapped[str | None] = mapped_column(UUIDBinary())
-    mapping: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    mapping: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True)
+    )
     source_hash: Mapped[str] = mapped_column(
         VARCHAR(64, collation="ascii_bin"),
         nullable=False,
