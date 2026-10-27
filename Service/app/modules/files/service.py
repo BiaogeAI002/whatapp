@@ -66,6 +66,7 @@ _CHUNK_SIZE = 1024 * 1024
 _SCAN_LEASE = timedelta(seconds=60)
 _SCAN_RETRY_DELAY = timedelta(seconds=5)
 _SCAN_MAX_ATTEMPTS = 3
+_DELETE_LEASE = timedelta(seconds=60)
 _FILE_NOT_FOUND = "文件不存在"
 
 
@@ -834,6 +835,259 @@ def list_files(
             )
             for row in rows
         ], next_cursor
+
+
+def _claimable_delete_job(current: datetime):
+    return or_(
+        JobRun.status == "pending",
+        and_(
+            JobRun.status == "retrying",
+            or_(
+                JobRun.next_retry_at.is_(None),
+                JobRun.next_retry_at <= current,
+            ),
+        ),
+        and_(
+            JobRun.status == "running",
+            JobRun.lease_until.is_not(None),
+            JobRun.lease_until <= current,
+        ),
+    )
+
+
+def _claim_next_file_delete_job() -> tuple[str, str, str, int] | None:
+    current = now()
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(
+                JobRun.kind == "file_delete",
+                JobRun.resource_type == "file",
+                _claimable_delete_job(current),
+            )
+            .order_by(JobRun.created_at, JobRun.id)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        ).scalar_one_or_none()
+        if job is None:
+            return None
+        file_row = session.execute(
+            select(FileRecord)
+            .where(
+                FileRecord.tenant_id == job.tenant_id,
+                FileRecord.id == job.resource_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if file_row is None:
+            job.status = "cancelled"
+            job.error_code = "FILE_DELETE_RESOURCE_MISSING"
+            job.lease_until = None
+            job.updated_at = current
+            job.version += 1
+            session.commit()
+            return None
+
+        # 删除 Job 只推进租约 generation，不改 File 版本；版本仍是用户提交 If-Match 时的资源快照。
+        job.status = "running"
+        job.attempt += 1
+        job.lease_generation += 1
+        job.lease_until = current + _DELETE_LEASE
+        job.next_retry_at = None
+        job.updated_at = current
+        job.version += 1
+        session.commit()
+        return (
+            str(job.tenant_id),
+            str(job.resource_id),
+            str(job.id),
+            job.lease_generation,
+        )
+
+
+def _fail_file_delete(
+    *,
+    job: JobRun,
+    current: datetime,
+    code: str,
+) -> None:
+    job.status = "failed"
+    job.processed = 1
+    job.succeeded = 0
+    job.failed = 1
+    job.error_code = code
+    job.lease_until = None
+    job.next_retry_at = None
+    job.result_resource_type = "file"
+    job.result_resource_id = job.resource_id
+    job.updated_at = current
+    job.version += 1
+
+
+def _delete_job_is_running(
+    job: JobRun | None,
+    *,
+    generation: int,
+    current: datetime,
+) -> bool:
+    return (
+        job is not None
+        and job.status == "running"
+        and job.lease_generation == generation
+        and job.lease_until is not None
+        and job.lease_until > current
+    )
+
+
+def _delete_preflight_error(
+    session: Session,
+    *,
+    job: JobRun,
+    file_row: FileRecord,
+    tenant_id: str,
+) -> str | None:
+    if job.initiator_type != "member" or not _scan_member_allowed(
+        session,
+        tenant_id,
+        job.initiator_id,
+    ):
+        return FILE_PERMISSION_REVOKED
+    if file_row.version != job.expected_resource_version:
+        return VERSION_CONFLICT
+    if file_row.status not in {"ready", "rejected", "failed"}:
+        return FILE_STATE_CONFLICT
+    if list_file_references(session, tenant_id, file_row.id):
+        return RESOURCE_IN_USE
+    return None
+
+
+def process_file_delete_job(
+    tenant_id: str,
+    file_id: str,
+    job_id: str,
+    generation: int,
+    *,
+    settings: Settings | None = None,
+) -> bool:
+    resolved = settings or Settings()
+    current = now()
+    storage_key: str
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        file_row = session.execute(
+            select(FileRecord)
+            .where(FileRecord.tenant_id == tenant_id, FileRecord.id == file_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if job is None or not _delete_job_is_running(
+            job,
+            generation=generation,
+            current=current,
+        ):
+            return False
+        if file_row is None:
+            _fail_file_delete(
+                job=job,
+                current=current,
+                code="FILE_DELETE_RESOURCE_MISSING",
+            )
+            session.commit()
+            return True
+        error_code = _delete_preflight_error(
+            session,
+            job=job,
+            file_row=file_row,
+            tenant_id=tenant_id,
+        )
+        if error_code is not None:
+            _fail_file_delete(
+                job=job,
+                current=current,
+                code=error_code,
+            )
+            session.commit()
+            return True
+        storage_key = file_row.storage_key
+
+    storage_error: str | None = None
+    try:
+        LocalPrivateStorage(resolved.files_private_dir).delete(storage_key)
+    except FileNotFoundError:
+        # 私有字节已不存在时删除目标已达成，重复 worker 仍可安全收口元数据。
+        storage_error = None
+    except (OSError, StorageSecurityError):
+        storage_error = "FILE_DELETE_FAILED"
+
+    current = now()
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        file_row = session.execute(
+            select(FileRecord)
+            .where(FileRecord.tenant_id == tenant_id, FileRecord.id == file_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if job is None or not _delete_job_is_running(
+            job,
+            generation=generation,
+            current=current,
+        ):
+            return False
+        if storage_error is not None:
+            _fail_file_delete(
+                job=job,
+                current=current,
+                code=storage_error,
+            )
+            session.commit()
+            return True
+        if file_row is None:
+            _fail_file_delete(
+                job=job,
+                current=current,
+                code="FILE_DELETE_RESOURCE_MISSING",
+            )
+            session.commit()
+            return True
+        error_code = _delete_preflight_error(
+            session,
+            job=job,
+            file_row=file_row,
+            tenant_id=tenant_id,
+        )
+        if error_code is not None:
+            _fail_file_delete(
+                job=job,
+                current=current,
+                code=error_code,
+            )
+            session.commit()
+            return True
+
+        # 字节删除完成后再次锁定同一 Job/File，防止过期租约或并发引用把成功结果写回旧资源。
+        file_row.status = "deleted"
+        file_row.updated_at = current
+        file_row.version += 1
+        job.status = "succeeded"
+        job.processed = 1
+        job.succeeded = 1
+        job.failed = 0
+        job.error_code = None
+        job.lease_until = None
+        job.next_retry_at = None
+        job.result_resource_type = "file"
+        job.result_resource_id = file_id
+        job.updated_at = current
+        job.version += 1
+        session.commit()
+    return True
 
 
 def _claimable_scan_job(current: datetime):

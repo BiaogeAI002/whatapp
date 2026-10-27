@@ -37,7 +37,12 @@ from app.modules.contact_imports.secrets import (
 from app.modules.contacts.service import normalize_phone
 from app.modules.conversations.models import Contact
 from app.modules.developer.models import IdempotencyRecord
-from app.modules.files.handoff import open_ready_contact_import_file
+from app.modules.files.handoff import (
+    ReadyContactImportFile,
+    file_delete_in_progress,
+    open_ready_contact_import_file,
+)
+from app.modules.files.models import FileRecord
 from app.modules.identity.models import JobRun, Membership
 from app.modules.identity.repository import permissions
 from app.modules.identity.services import jobs as job_svc
@@ -351,6 +356,7 @@ def _persist_import(
     source_kind: str,
     source_hash: str,
     file_id: str | None,
+    source_file: ReadyContactImportFile | None = None,
     mapping: sch.ImportMapping | None,
     default_region: str | None,
     idempotency_key: str,
@@ -369,6 +375,38 @@ def _persist_import(
     )
     if existing is not None:
         return _existing_result(session, tenant_id, existing), False
+
+    if source_file is not None:
+        # 解析与落库之间文件可能被删除或重扫；锁定同一 File 后按原始版本/hash/MIME 重验，
+        # 并拒绝活动删除 Job，确保 Contact Import 引用与私有字节同生命周期。
+        locked_file = session.execute(
+            select(FileRecord)
+            .where(
+                FileRecord.tenant_id == tenant_id,
+                FileRecord.id == source_file.file_id,
+                FileRecord.purpose == "contact_import",
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if (
+            locked_file is None
+            or locked_file.status != "ready"
+            or locked_file.version != source_file.version
+            or locked_file.sha256 != source_file.sha256
+            or locked_file.detected_mime != source_file.detected_mime
+        ):
+            raise ServiceError(
+                "FILE_NOT_READY",
+                "联系人文件在解析后状态已变化",
+                status_code=409,
+            )
+        if file_delete_in_progress(session, tenant_id, locked_file.id):
+            raise ServiceError(
+                "FILE_DELETE_IN_PROGRESS",
+                "文件正在删除，不能创建联系人导入",
+                status_code=409,
+            )
+        file_id = locked_file.id
 
     timestamp = now()
     import_id = str(uuid.uuid4())
@@ -529,6 +567,7 @@ def create_file_import(
             source_kind=source_kind,
             source_hash=file.sha256,
             file_id=file.file_id,
+            source_file=file,
             mapping=body.mapping,
             default_region=body.default_region,
             idempotency_key=idempotency_key,

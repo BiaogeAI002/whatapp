@@ -5,9 +5,20 @@ import json
 import uuid
 from pathlib import Path
 
+import pytest
 from sqlalchemy import text
 
+from app import db
+from app.modules.contact_imports import schemas as import_schemas
+from app.modules.contact_imports.file_parser import parse_import_file
+from app.modules.contact_imports.service import (
+    _file_source_kind,
+    _persist_import,
+)
+from app.modules.files.handoff import open_ready_contact_import_file
+from app.modules.identity.services.common import ServiceError
 from app.workers.contact_import_worker import run_once
+from app.workers.file_delete_worker import run_once as run_delete_once
 from tests.integration.contact_imports.conftest import ORIGIN
 
 CSV = b"Phone,Name,Company\n13800138000,Alice,Acme\n"
@@ -317,3 +328,96 @@ def test_expired_file_import_idempotency_creates_a_new_import(
     replay = _create(client, admin, file_id, key=key)
     assert replay.status_code == 202, replay.text
     assert replay.json()["data"]["resource"]["id"] != first_import_id
+
+
+def test_active_delete_job_blocks_a_new_file_import_reference(
+    client,
+    import_setup,
+    make_ready_contact_file,
+):
+    admin = import_setup["switch"]("admin")
+    file_id = make_ready_contact_file(actor=admin, content=CSV)
+    deletion = client.delete(
+        f"/api/v1/files/{file_id}",
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": admin["csrf"],
+            "If-Match": '"1"',
+            "Idempotency-Key": "f10b-delete-reference-race-0001",
+        },
+    )
+    assert deletion.status_code == 202, deletion.text
+
+    blocked = _create(
+        client,
+        admin,
+        file_id,
+        key="f10b-import-after-delete-request-0001",
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "FILE_DELETE_IN_PROGRESS"
+
+
+def test_parsed_file_import_cannot_persist_after_file_deletion(
+    client,
+    import_setup,
+    make_ready_contact_file,
+):
+    admin = import_setup["switch"]("admin")
+    file_id = make_ready_contact_file(actor=admin, content=CSV)
+    mapping = import_schemas.ImportMapping.model_validate(MAPPING)
+    with open_ready_contact_import_file(
+        import_setup["tenant"]["id"],
+        file_id,
+        client.app.state.settings,
+    ) as (source_file, stream):
+        parsed = parse_import_file(stream, source_file.detected_mime, mapping)
+
+    deletion = client.delete(
+        f"/api/v1/files/{file_id}",
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": admin["csrf"],
+            "If-Match": '"1"',
+            "Idempotency-Key": "f10b-parsed-after-delete-0001",
+        },
+    )
+    assert deletion.status_code == 202, deletion.text
+    assert run_delete_once(settings=client.app.state.settings) is True
+    assert not Path(
+        client.app.state.settings.files_private_dir,
+        f"tests/{import_setup['tenant']['id']}/{file_id}",
+    ).exists()
+
+    with pytest.raises(ServiceError) as raised:
+        with db.session() as session:
+            _persist_import(
+                session,
+                tenant_id=import_setup["tenant"]["id"],
+                member_id=admin["member_id"],
+                rows=parsed.rows,
+                source_kind=_file_source_kind(source_file.detected_mime),
+                source_hash=source_file.sha256,
+                file_id=source_file.file_id,
+                source_file=source_file,
+                mapping=mapping,
+                default_region="CN",
+                idempotency_key="f10b-parsed-persist-delete-0001",
+                operation="contact_import.create.file",
+                request_hash="a" * 64,
+                settings=client.app.state.settings,
+            )
+    assert raised.value.code == "FILE_NOT_READY"
+    with import_setup["db_engine"].connect() as connection:
+        count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM contact_imports "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND file_id=UNHEX(REPLACE(:file,'-',''))"
+            ),
+            {
+                "tenant": import_setup["tenant"]["id"],
+                "file": file_id,
+            },
+        ).scalar_one()
+    assert count == 0

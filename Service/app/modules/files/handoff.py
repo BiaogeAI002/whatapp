@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import BinaryIO
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app import db
 from app.core.config import Settings
@@ -13,6 +14,7 @@ from app.core.errors import RESOURCE_NOT_FOUND
 from app.modules.files.models import FileRecord
 from app.modules.files.schemas import ALLOWED_UPLOAD_MIMES
 from app.modules.files.storage import LocalPrivateStorage, StorageSecurityError
+from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import ServiceError
 
 
@@ -21,6 +23,26 @@ class ReadyContactImportFile:
     file_id: str
     sha256: str
     detected_mime: str
+    version: int
+
+
+def file_delete_in_progress(
+    session: Session,
+    tenant_id: str,
+    file_id: str,
+) -> bool:
+    return (
+        session.execute(
+            select(JobRun.id).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "file_delete",
+                JobRun.resource_type == "file",
+                JobRun.resource_id == file_id,
+                JobRun.status.in_(("pending", "running", "retrying")),
+            )
+        ).first()
+        is not None
+    )
 
 
 def _ready_row(tenant_id: str, file_id: str) -> FileRecord:
@@ -42,6 +64,14 @@ def _ready_row(tenant_id: str, file_id: str) -> FileRecord:
             raise ServiceError(
                 "FILE_NOT_READY",
                 "联系人文件尚未通过扫描",
+                status_code=409,
+            )
+        # 删除请求建立后 File 仍保持 ready 直到字节移除完成；导入侧必须查看活动删除 Job，
+        # 否则字节删除与引用落库之间可能形成指向空对象的 Contact Import。
+        if file_delete_in_progress(session, tenant_id, file_id):
+            raise ServiceError(
+                "FILE_DELETE_IN_PROGRESS",
+                "文件正在删除，不能创建联系人导入",
                 status_code=409,
             )
         session.expunge(row)
@@ -77,6 +107,7 @@ def open_ready_contact_import_file(
                 file_id=row.id,
                 sha256=row.sha256 or "",
                 detected_mime=row.detected_mime or "",
+                version=row.version,
             ),
             stream,
         )
