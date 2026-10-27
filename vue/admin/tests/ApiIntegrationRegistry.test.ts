@@ -27,6 +27,7 @@ describe('frontend API integration registry', () => {
       'F20.01-A',
       'F20.01-B',
       'F20.02-A',
+      'F20.02-B1',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -166,6 +167,15 @@ describe('frontend API integration registry', () => {
       item => item.feature === 'F20',
     )
     expect(genericF20?.pageIds).toEqual(['announcements', 'dictionaries'])
+    const retention = frontendIntegrationRegistry.find(
+      item => item.feature === 'F20.02-B1',
+    )
+    expect(retention?.state).toBe('connected')
+    expect(retention?.pageIds).toEqual([])
+    expect(retention?.apiMethods).toEqual([
+      'listPrivateFiles',
+      'getPrivateFile',
+    ])
     const contactExport = frontendIntegrationRegistry.find(
       item => item.feature === 'F10' && item.pageIds.includes('contacts'),
     )
