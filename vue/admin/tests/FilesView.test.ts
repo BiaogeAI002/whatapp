@@ -235,4 +235,26 @@ describe('FilesView', () => {
       /立即清理|全部清理|批量删除/.test(button.text()),
     )).toBe(false)
   })
+
+  it('does not mark an expired file when its Export Job has not succeeded', async () => {
+    const unfinished = {
+      ...readyFile,
+      id: '88888888-8888-4888-8888-888888888888',
+      purpose: 'export' as const,
+      filename: 'unfinished-export.csv',
+      expires_at: '2000-01-01T00:00:00Z',
+      references: [{
+        type: 'export' as const,
+        id: '99999999-9999-4999-8999-999999999999',
+        status: 'pending',
+      }],
+    }
+    vi.spyOn(api, 'listPrivateFiles').mockResolvedValue(fileList([unfinished]))
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('已到期，等待清理')
+    expect(wrapper.text()).toContain('被引用，不能删除')
+  })
 })

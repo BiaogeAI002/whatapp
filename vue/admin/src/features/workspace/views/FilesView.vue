@@ -76,6 +76,9 @@ function expiredForRetention(file: FileView): boolean {
     && file.status === 'ready'
     && !!file.expires_at
     && Date.parse(file.expires_at) <= Date.now()
+    && file.references.some(reference =>
+      reference.type === 'export' && reference.status === 'succeeded',
+    )
   )
 }
 
