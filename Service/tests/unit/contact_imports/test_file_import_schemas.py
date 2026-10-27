@@ -33,7 +33,10 @@ def test_mapping_rejects_a_physical_column_used_twice():
         )
 
 
-@pytest.mark.parametrize("key", ["phone", "display_name", "Invalid Key"])
+@pytest.mark.parametrize(
+    "key",
+    ["phone", "display_name", "first_name", "last_name", "other", "Invalid Key"],
+)
 def test_mapping_rejects_reserved_or_invalid_custom_keys(key):
     with pytest.raises(ValidationError):
         ImportMapping(
@@ -51,6 +54,17 @@ def test_mapping_limits_custom_columns_and_header_length():
         ImportMapping(
             phone="Phone",
             custom={f"v{index}": f"Column {index}" for index in range(21)},
+        )
+    with pytest.raises(ValidationError, match="at most 20 variable"):
+        ImportMapping(
+            phone="Phone",
+            first_name="First",
+            last_name="Last",
+            other="Other",
+            custom={
+                f"v{index}": f"Column {index}"
+                for index in range(18)
+            },
         )
 
 

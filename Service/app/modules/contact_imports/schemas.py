@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 _VARIABLE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _RESERVED_VARIABLES = {"phone", "display_name", "whatsapp_number"}
+_MAPPING_VARIABLES = {"first_name", "last_name", "other"}
 
 
 def _physical_column_name(value: object) -> str:
@@ -92,7 +93,7 @@ class ImportMapping(BaseModel):
             raise ValueError("custom mapping allows at most 20 entries")
         normalized: dict[str, str] = {}
         for key, column in value.items():
-            if key in _RESERVED_VARIABLES:
+            if key in _RESERVED_VARIABLES or key in _MAPPING_VARIABLES:
                 raise ValueError(f"variable key {key} is reserved")
             if _VARIABLE_KEY.fullmatch(key) is None:
                 raise ValueError(f"variable key {key} is invalid")
@@ -104,6 +105,12 @@ class ImportMapping(BaseModel):
 
     @model_validator(mode="after")
     def physical_columns_must_be_unique(self) -> "ImportMapping":
+        variable_count = len(self.custom) + sum(
+            column is not None
+            for column in (self.first_name, self.last_name, self.other)
+        )
+        if variable_count > 20:
+            raise ValueError("mapping allows at most 20 variable columns")
         columns = [
             self.phone,
             self.display_name,
