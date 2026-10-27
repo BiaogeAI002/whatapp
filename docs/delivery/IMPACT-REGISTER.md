@@ -436,3 +436,26 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - Import/Job 状态可刷新恢复；PATCH/confirm 仍使用 CSRF、If-Match，创建/确认使用持久幂等。
 - 本地 Compose 增加独立 `contact-import-worker`；它与 connection/message/keyword worker 分开运行。
 - F10.01-A 页面状态为 adapter-ready，F10.01 整体仍未完成；F11 营销发送没有被开启。
+
+## IMPACT-011：F20.01-A 私有联系人文件核心（2026-10-26）
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据 | rev21 `a8d10e3f5b72` 新增 `files`、`files.read/write` 与文件菜单 | 仅 `purpose=contact_import`；最多 10 MiB；storage key、token/path 不公开 |
+| 上传 | intent → 15 分钟一次性 capability → 私有 `.part` 流式 PUT | 同租户/创建人/M 会话；token 只存 hash；重放/过期/跨租户拒绝 |
+| 完整性 | 服务端核对 Content-Length、实际大小、SHA-256 与字节探测 MIME | 客户端声明不替代真实类型；失败清理半对象 |
+| 扫描 | 独立 `file_scan_worker`、租约 generation、ClamAV `INSTREAM` | clean 才 ready；感染 rejected；扫描/存储故障最多 3 次后 failed |
+| 读取 | `GET /files`、`GET /files/{id}` | 仅 `files.read`；cursor 和租户先行；DTO 无存储/secret 字段 |
+| Handoff | F10.01-B 只拿 `{file_id,sha256,status}` | 仅同租户 ready CSV/XLS/XLSX；scanning/rejected/跨租户拒绝 |
+| 前端 | API Client 增加 5 个私有文件方法；registry 增加 API-only F20.01-A connected | 不加产品上传页；`/files`、公告、字典仍 demo-only |
+
+### 跨层影响
+
+- OpenAPI 新增 upload intent、一次性 PUT、complete、File 详情/列表路径与 File/Upload DTO；API Client 和生成类型同批更新。
+- 本地 Compose 增加健康门控 ClamAV 与独立 `file-scan-worker`，不混入 connection、message、keyword 或 contact-import worker。
+- F10.01-B 获得稳定 handoff，但 rev21 没有改 `contact_imports.source_kind/file_id`，仍不能解析文件或创建联系人。
+- F20 下载票据/网关、删除/引用/保留、品牌素材、公告、字典及产品文件页不受本批事实性转正；AC20.01 的完整下载链仍未通过。
+- 真实 Chrome 已覆盖 clean→ready、token 重放、MIME 拒绝、XLSX/EICAR 感染拒绝和不泄露字段；证据见 `docs/delivery/F20.01A-PRIVATE-FILE-CORE-TEST.md`。
+- 最终门禁：F20 文件域 20 passed；Service 735 passed，line 93.19% / branch 80.16%；rev21 往返/check、Ruff、mypy 124 文件、OpenAPI lock、API Client 37/37、Admin 209/209 和 Compose 均通过。

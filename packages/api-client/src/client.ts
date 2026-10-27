@@ -60,6 +60,10 @@ export type ResolveContactImportRequest =
   components['schemas']['ResolveContactImportRequest']
 export type ConfirmContactImportRequest =
   components['schemas']['ConfirmContactImportRequest']
+export type UploadIntentRequest = components['schemas']['UploadIntentRequest']
+export type UploadIntentView = components['schemas']['UploadIntentView']
+export type CompleteFileRequest = components['schemas']['CompleteFileRequest']
+export type FileView = components['schemas']['FileView']
 export type VisitorConversationView = components['schemas']['VisitorConversationView']
 export type VisitorMessageView = components['schemas']['VisitorMessageView']
 export type TransferConversationRequest = components['schemas']['TransferConversationRequest']
@@ -133,6 +137,7 @@ export type ContactImportRowListEnvelope = {
   page: components['schemas']['PageMeta']
   trace_id: string
 }
+export type FileListEnvelope = components['schemas']['ListEnvelope_FileView_']
 export type VisitorConversationListEnvelope = components['schemas']['ListEnvelope_VisitorConversationView_']
 export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_VisitorMessageView_']
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
@@ -513,6 +518,61 @@ export class ApiClient {
         body: JSON.stringify(body),
       },
       { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
+  createFileUploadIntent(
+    body: UploadIntentRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<UploadIntentView>> {
+    return this.request<Envelope<UploadIntentView>>(
+      '/api/v1/files/upload-intents',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  uploadPrivateFile(uploadUrl: string, body: BodyInit): Promise<void> {
+    return this.request<void>(
+      uploadUrl,
+      { method: 'PUT', body },
+      { csrf: true },
+    )
+  }
+
+  completePrivateFile(
+    id: string,
+    body: CompleteFileRequest,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/files/${encodeURIComponent(id)}/complete`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  getPrivateFile(id: string): Promise<Envelope<FileView>> {
+    return this.request<Envelope<FileView>>(
+      `/api/v1/files/${encodeURIComponent(id)}`,
+    )
+  }
+
+  listPrivateFiles(input: {
+    purpose?: 'contact_import'
+    status?: FileView['status']
+    limit?: number
+    cursor?: string
+  } = {}): Promise<FileListEnvelope> {
+    return this.request<FileListEnvelope>(
+      `/api/v1/files${observationQueryString(input)}`,
     )
   }
 

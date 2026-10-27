@@ -442,6 +442,117 @@ describe('ApiClient', () => {
     })
   })
 
+  it('manages F20.01-A private uploads without exposing storage metadata', async () => {
+    const fileId = '33333333-3333-4333-8333-333333333333'
+    const intent = {
+      file_id: fileId,
+      upload_url: '/api/v1/file-uploads/private-capability',
+      expires_at: '2026-10-27T02:15:00.000000Z',
+      version: 1,
+    }
+    const file = {
+      id: fileId,
+      purpose: 'contact_import' as const,
+      filename: 'contacts.csv',
+      declared_mime: 'text/csv',
+      detected_mime: 'text/csv',
+      size_bytes: 42,
+      sha256: 'a'.repeat(64),
+      status: 'ready' as const,
+      scan_engine: 'clamav',
+      scan_checked_at: '2026-10-27T02:00:01.000000Z',
+      error_code: null,
+      created_at: '2026-10-27T02:00:00.000000Z',
+      updated_at: '2026-10-27T02:00:01.000000Z',
+      version: 4,
+    }
+    const job = {
+      id: '44444444-4444-4444-8444-444444444444',
+      kind: 'file_scan',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: { type: 'file', id: fileId, url: `/api/v1/files/${fileId}` },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-27T02:00:00.000000Z',
+      status_url: '/api/v1/jobs/44444444-4444-4444-8444-444444444444',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-files' },
+            trace_id: 'csrf-files',
+          })
+        }
+        if (path === '/api/v1/files/upload-intents') {
+          return jsonResponse(201, { data: intent, trace_id: 'file-intent' })
+        }
+        if (path === intent.upload_url) {
+          return { ok: true, status: 204 } as unknown as Response
+        }
+        if (path === `/api/v1/files/${fileId}/complete`) {
+          return jsonResponse(202, { data: job, trace_id: 'file-complete' })
+        }
+        if (path === `/api/v1/files/${fileId}`) {
+          return jsonResponse(200, { data: file, trace_id: 'file-detail' })
+        }
+        return jsonResponse(200, {
+          data: [file],
+          page: { limit: 20, next_cursor: 'file-cursor' },
+          trace_id: 'file-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createFileUploadIntent(
+      {
+        filename: 'contacts.csv',
+        mime: 'text/csv',
+        size_bytes: 42,
+        purpose: 'contact_import',
+      },
+      'file-intent-create-123456',
+    )
+    await client.uploadPrivateFile(intent.upload_url, new Uint8Array([1, 2, 3]))
+    const completed = await client.completePrivateFile(fileId, {
+      sha256: file.sha256,
+    })
+    const detail = await client.getPrivateFile(fileId)
+    const listed = await client.listPrivateFiles({
+      purpose: 'contact_import',
+      status: 'ready',
+      limit: 20,
+    })
+
+    expect(created.data.upload_url).toBe(intent.upload_url)
+    expect(completed.data.kind).toBe('file_scan')
+    expect(detail.data.status).toBe('ready')
+    expect(listed.page.next_cursor).toBe('file-cursor')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-files',
+      'Idempotency-Key': 'file-intent-create-123456',
+    })
+    expect(requests[2]?.init).toMatchObject({
+      method: 'PUT',
+    })
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-files',
+    })
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-files',
+    })
+    expect(requests[5]?.input).toBe(
+      '/api/v1/files?purpose=contact_import&status=ready&limit=20',
+    )
+  })
+
   it('manages F07.01-A web-support conversations and member message cursors', async () => {
     const conversation = {
       id: '11111111-1111-4111-8111-111111111111',

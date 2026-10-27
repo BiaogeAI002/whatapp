@@ -40,6 +40,7 @@ def test_production_complete_is_ok():
         app_env="production",
         secret_key="x",
         database_url="mysql+pymysql://u:p@h/db",
+        files_private_dir="/srv/wa/private-files",
         mfa_encryption_keys={"active": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
         mfa_active_key_id="active",
     )
@@ -51,10 +52,25 @@ def test_production_stdout_logging_does_not_require_absolute_log_dir():
         app_env="production",
         secret_key="x",
         database_url="mysql+pymysql://u:p@h/db",
+        files_private_dir="/srv/wa/private-files",
         mfa_encryption_keys={"active": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
         mfa_active_key_id="active",
     )
     assert s.log_output == "stdout"
+
+
+def test_production_requires_absolute_private_file_dir():
+    with pytest.raises(ValidationError, match="files_private_dir must be absolute"):
+        Settings(
+            app_env="production",
+            secret_key="x",
+            database_url="mysql+pymysql://u:p@h/db",
+            files_private_dir="runtime/private-files",
+            mfa_encryption_keys={
+                "active": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            },
+            mfa_active_key_id="active",
+        )
 
 
 def test_production_requires_active_mfa_encryption_key():

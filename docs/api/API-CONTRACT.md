@@ -96,7 +96,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 | `VisitorConversation` | id、status(SM07)、assignee_id?、last_message_at?、message_count、unread_count、last_message_seq、my_read_seq、visitor_presence、transport_status、version；未读按当前主体，公开端不返回成员资料 |
 | `Metrics` | from、to、timezone、definitions_version、values、dimensions；无数据为 null，绝不伪造零 |
 | `Plan` | id、code、name、enabled、plan_version、entitlements[]、version |
-| `File` | id、filename、mime、size_bytes、status(SM12)、expires_at?；无 storage_key/secret |
+| `File` | id、purpose、filename、declared_mime、detected_mime?、size_bytes、sha256?、status(SM12.file)、scan_engine?、scan_checked_at?、error_code?、created_at、updated_at、version；无 storage_key、upload token/hash、绝对路径或对象 URL |
 | `SettingView` | namespace、key、value?、secret_configured、version；秘密字段 value 不返回 |
 | `DemoOrder` | id、items（名称/规格/数量/单价快照）、subtotal_minor、shipping_minor、amount_minor、currency、merchant_snapshot、delivery_snapshot（虚构收件人/脱敏电话/虚构地址）、purchase_notice_snapshot、status(SM13)、expires_at、version、sandbox=true；order_token 创建/同 V 恢复时返回，No-store |
 
@@ -341,7 +341,15 @@ namespace 只允许 branding/security/messaging/translation/email/sms/storage。
 
 ### API20 文件、公告、字典（F20）
 
-POST `/files/upload-intents` M {filename,mime,size_bytes,purpose} -> 201 {file_id,upload_url,expires_at}；POST `/files/{id}/complete` M {sha256} -> 202 Job(resource=file)，服务端核对对象实际字节；GET `/files`/`/{id}` -> File；DELETE `/files/{id}` -> 204 或 409 RESOURCE_IN_USE。
+F20.01-A 冻结私有联系人文件核心：POST `/files/upload-intents` M `files.write`+CSRF+Idempotency-Key `{filename,mime,size_bytes,purpose:"contact_import"}`，仅允许 `text/csv`、`application/vnd.ms-excel`、XLSX MIME 且不超过 10 MiB -> 201 `{file_id,upload_url,expires_at,version}`。`upload_url` 是 15 分钟、单对象、单次写入的 `/api/v1/file-uploads/{256-bit-token}`；服务端只存 token SHA-256，明文不接受客户端 storage key。响应丢失后的同内容幂等重试复用 File 并轮换尚未消费的 capability；已消费 token 重放 404 `UPLOAD_TOKEN_INVALID`，过期 410 `UPLOAD_TOKEN_EXPIRED`。
+
+PUT `/file-uploads/{token}` 仍要求同一 M 会话、`files.write`、CSRF 和 File 创建人；要求 Content-Length，流式限长、计算 SHA-256、以字节探测 CSV/XLS/XLSX，全部通过后原子移入私有隔离区并返回 204。声明类型不符返回 `FILE_TYPE_NOT_ALLOWED`，超限返回 `FILE_TOO_LARGE`；失败不留下 `.part` 或半对象。
+
+POST `/files/{id}/complete` M+CSRF `{sha256}` -> 202 `file_scan` Job(resource=file)。服务端重读隔离对象核对大小/hash 后创建 Job；重复 complete 返回现 Job，客户端 hash 不符 409 `FILE_HASH_MISMATCH`。独立 worker 使用租约 generation，扫描前后均重验成员与 `files.write`；clean 才进入 ready，感染进入 rejected/`FILE_INFECTED` 并尽力删除隔离字节，扫描器不可用按 3 次上限 retrying→failed，永不降级放行。
+
+GET `/files`/`/{id}` M `files.read` 返回租户内 File DTO，列表使用 cursor；other tenant 统一 404 或空列表。F10.01-B 只通过内部 handoff 获取同租户、`purpose=contact_import`、`status=ready`、允许格式且 hash 完整的 `{file_id,sha256,status}`；scanning/rejected/跨租户均拒绝。
+
+DELETE `/files/{id}`、下载票据/字节网关、引用与保留清理不在 F20.01-A；仍按后续切片实现并满足 204/409 与同主体下载边界。
 
 POST `/files/{id}/download-tickets` M，或 grant 明确允许 files.download 的 S，{} -> 201 {download_url:"/api/v1/downloads/{ticket}",expires_at}（No-store，候选 60 秒）。GET `/downloads/{ticket}` 必须携带创建时同一 M/S 会话；网关核对 ticket hash、租户、subject/session、当前文件/来源导出范围、权限、扫描状态与到期，然后代理流式返回字节，禁止 302 到对象存储预签名 URL。B 或匿名即使拿到 URL 仍 403；A 登出/撤权后也拒绝。Range 每次重验，发起后的单次传输按连接取消事件尽力中止；不宣称能收回已下载字节。
 

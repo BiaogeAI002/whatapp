@@ -136,7 +136,11 @@
 
 **platform_settings/platform_configuration_heads/platform_configuration_revisions**（G）：同构，作用域去 tenant；uq 相应调整为 (namespace,key)/(namespace)/(namespace,revision)/(namespace,active_key)；platform_settings 仅物化现用快照，不借 null tenant 提权。
 
-### 3.4 F21 基础：审计/通知/作业/Outbox
+### 3.4 F20.01-A 私有文件
+
+**files**（T）：purpose VARCHAR(32) chk contact_import、storage_key VARCHAR(255) ascii_bin uq、filename VARCHAR(255)、declared_mime VARCHAR(100)、detected_mime VARCHAR(100)?、size_bytes BIGINT、sha256 VARCHAR(64) ascii_bin?、status CHAR(20) chk SM12.file、upload_token_hash VARCHAR(255) ascii_bin? uq、upload_expires_at DATETIME(6)、uploaded_at DATETIME(6)?、expires_at DATETIME(6)?、scan_engine VARCHAR(80)?、scan_checked_at DATETIME(6)?、error_code VARCHAR(80)?、created_by !；tenant+created_by 复合 FK、tenant FK；pending_upload 仅 upload_token_hash 非空且 sha 为空，其他状态 sha 非空且 token hash 为空；ix (tenant_id,status,created_at)；storage key/token/path 永不进 DTO。
+
+### 3.5 F21 基础：审计/通知/作业/Outbox
 
 **audit_logs**（T，只增）：actor_id BINARY(16) !、action VARCHAR(100) !、resource_type VARCHAR(40) !、resource_id !、result CHAR(8) chk allow/deny/success/failure、trace_id !、redacted_diff JSON?；ix (tenant_id, created_at)；fmt=1024? 不设——VARCHAR 有限列即可；访问独立权限。
 

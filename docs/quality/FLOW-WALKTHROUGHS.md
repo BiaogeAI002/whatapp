@@ -119,7 +119,8 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F19.01 | M 编辑 branding，P 验证域名，上传 Logo -> 候选激活 | 品牌/域名/文件引用分模块关联；前台取安全公开快照 | 未审素材/未验证域名拒绝发布；长中英文走五视口；恢复默认也新候选 | AC19.01；闭合 |
 | F19.02 | M/P 提交 secret_input 后查询配置/测试 Job | 分别 T/G secret 引用，GET 仅 configured/masked | 未配置 provider 明确不可用；日志/错误/导出无 secret，平台不借 null tenant 读业务 | AC19.02；内部闭合，供应商 DEC07 |
 | F19.03 | GET head -> PUT key 得 candidate/base -> validate -> GET revision -> activate If-Match | configuration head/revisions，passed 且 base 一致才原子激活 | 另一人抢先激活 409；失败不改现用；rollback 新候选重测秘密，不能直返旧无效 secret | AC19.03；闭合 |
-| F20.01 | upload intent -> complete -> Job/file.ready -> ticket/gateway | 上传隔离扫描；下载绑定同主体/会话且范围校验，公开资产审核后另发布 | MIME/感染/未 ready 拒绝；B/S 越范围拒绝；P 目录用 G namespace，不读取租户 files | AC20.01；闭合 |
+| F20.01-A | upload intent -> 一次性 PUT -> complete -> scan Job -> ready/handoff | 隔离字节、服务端 hash/MIME、独立 worker、租约 generation；F10.01-B 仅拿 ready File ID/hash/status | MIME/感染/未 ready/跨租户拒绝；token 重放拒绝；DTO 无 storage/path；下载尚未实现 | AC20.01A；本地真实 ClamAV/Chrome 已通过 |
+| F20.01-B | ready File -> download ticket -> 同会话字节网关；公开资产另审 | 下载绑定同主体/会话且范围校验，Range 每次重验，公开资产审核后另发布 | B/S 越范围拒绝；P 目录用 G namespace，不读取租户 files；不得 302 到对象存储签名 URL | AC20.01 完整链路；后续 |
 | F20.02 | 用户删被引用文件或发 privacy request -> 审批 -> 作业 | 普通删 RESOURCE_IN_USE；批准擦除协调引用/缓存/导出/备份到期 | 不删其他租户、不删必要不可识别金额；已发字节不承诺收回；擦除记录可审计 | AC20.02；内部闭合，保留 DEC05 |
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
 | F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | tenant 审计与未识别/平台拒绝分 T/G，日志脱敏，范围只读 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | AC21.01；闭合 |

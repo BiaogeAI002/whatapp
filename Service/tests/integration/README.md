@@ -32,6 +32,10 @@
 | `identity/test_mfa_step_up.py` | MFA step-up（DEC11 ②）：rev7 列规格与 INSERT 显式 0/1 回读、登录两路径赋值、switch 管理员闸固定文案（restricted 同形）、step-up 验码/节流 429/无绑定 403/守卫与 DTO/撤销与 CAS 分型、只升当前会话行 |
 | `identity/test_mfa_step_up_acceptance.py` | 验收矩阵：DEC11 ② 全链路（闸 403 → step-up → 切管理员继承标记）+ 非管理员目标/管理员直登旁路 + 429/无绑定拒绝面 + L5 同账号跨会话共享节流预算 |
 | `integration/identity/support_fixtures.py` | support 面共享登录夹具（`p_login`/`m_login`，评审记账 13b 收敛三文件重复实现） |
+| `files/test_rev21_migration.py` | F20.01-A rev21 `files` 列/FK/CHECK/索引、权限/菜单 seed 与 downgrade/upgrade/check |
+| `files/test_upload_intents.py` | 一次 intent/PUT：权限、CSRF、幂等轮换、类型/大小、私有权限、token 重放/过期和跨租户 |
+| `files/test_upload_complete_scan.py` | complete hash、file-scan 租约/generation、clean/感染/重试、权限撤销与安全 File 读取 |
+| `files/test_file_handoff.py` | F10.01-B 只消费 ready 同租户 File，scanning/rejected/跨租户拒绝 |
 
 ## 必要流程
 

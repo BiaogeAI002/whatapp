@@ -172,7 +172,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `platform_settings` G | namespace:V(40)!、key:V(80)!、value:Json?、secret_ref:V(255)? | namespace+key 唯一；P 专用接口；候选/版本/审计遵守配置相同规则，不借 null tenant 提权 |
 | `platform_configuration_heads` G | namespace:V(40)!、active_revision:Int! | namespace 唯一，G version CAS |
 | `platform_configuration_revisions` G | namespace:V(40)!、revision:Int!、base_version:Int!、values:Json!、secret_refs:Json!、validation:pending/passed/failed!、active:Bool=false | namespace+revision 唯一；platform_settings 仅物化现用快照，激活时同事务更新 |
-| `files` T | storage_key:V(255)!、filename:V(255)!、mime:V(100)!、size_bytes:Int!、sha256:V(64)?、status:SM12.file!、expires_at:Time? | upload intent 可无 hash；complete 服务器验证后填写，ready 必须有 hash；storage_key 唯一且租户前缀 |
+| `files` T | storage_key:V(255)!、filename:V(255)!、declared_mime:V(100)!、detected_mime:V(100)?、size_bytes:BigInt!、sha256:V(64)?、status:SM12.file!、upload_token_hash:V(255)?、upload_expires_at:Time!、uploaded_at:Time?、scan_engine:V(80)?、scan_checked_at:Time?、error_code:V(80)?、created_by:Id! | rev21 仅 purpose=contact_import；intent 只存 token hash，pending_upload 无 sha；成功 PUT 清 token/hash 前字段并进入 quarantined；ready 必须有服务端复核 sha 和 clean scan；storage_key 唯一、租户前缀且永不公开 |
 | `download_tickets` T | file_id:Id!、ticket_hash:V(255)!、subject_type:member/support!、subject_id:Id!、auth_session_id:Id!、expires_at:Time!、revoked_at:Time? | 60 秒候选窗口；URL 不是 bearer 权限，网关逐请求校验同 subject/session/当前文件权限；允许同身份 Range 重试，禁止 302 到对象存储签名链接 |
 | `file_references` T | file_id:Id!、resource_type:V(40)!、resource_id:Id! | 多态类型与同租户校验；被引用删除受限 |
 | `announcements` T | title:V(120)!、body:Text(20000)!、published:Bool=false、expires_at:Time? | 内容转义/消毒；可见组织范围独立校验 |
@@ -228,7 +228,7 @@ DEC05 默认保留：M/P 终态会话与认证挑战 30 天，支持申请/grant
 
 F07.01-A 的 rev18 `d5a8b0c2e4f6` 已物理落地三表。A 阶段 `publication_id` 可空且 visitor_session_id 不建公开域 FK，B/T09 再创建访客会话、公开咨询/邀请并回填收紧。assignee 与 previous conversation 使用 tenant 复合 FK；每条 member 消息在锁定 conversation 后分配下一 seq，同 sender+client_message_id 重放返回原消息。每个成员独立 view 的 read/hide 游标不因 claim、transfer、close、列表轮询或另一成员操作而改变。
 - keyword_hits.hit_seq:Int! 对 tenant+hit_seq 唯一；keyword_scan_runs 的 last_success_watermark 不与普通 Job 创建时间混用。
-- files.purpose:V(32)!、derived_file_id:Id?；brand_asset 只允许固定输入格式/大小/尺寸，配置引用必须是派生文件而非源文件。平台品牌转换采用 G 对应 catalog_asset_conversion 记录，不通过伪造 tenant 使用 T 文件。
+- files.purpose:V(32)! 在 rev21 只允许 contact_import；后续 brand_asset 仍只允许固定输入格式/大小/尺寸，配置引用必须是派生文件而非源文件。平台品牌转换采用 G 对应 catalog_asset_conversion 记录，不通过伪造 tenant 使用 T 文件。
 - visit_events.network_prefix:V(64)?、referrer_origin:V(255)?、source_kind:external/same_origin/direct_or_unknown?、device_type:V(20)?、browser_family:V(40)?、current_path:V(512)?；字段仅 granted 且该数据类别启用时写入。UA 用成熟解析器变粗粒度值，不存完整指纹；IP 从可信网络层解析后丢主机位，仅 /24 或 /48；原 referrer URL 丢 path/query/userinfo。没有同意/撤回时清这些字段/派生画像，必要服务记录分离，绝不回填未同意时期数据。
 - visitor_sessions 中不新增整套分析画像副本；访客详情从其有权可读的最新合规 visit_events 推导，开始时间用 created_at，当前页用最新 page_view，缺数据为 null。不以“未知”替代真实零消息数。
 

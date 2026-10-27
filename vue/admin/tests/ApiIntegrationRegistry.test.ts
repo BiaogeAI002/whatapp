@@ -24,6 +24,7 @@ describe('frontend API integration registry', () => {
       'F08',
       'F09',
       'F10',
+      'F20.01-A',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])

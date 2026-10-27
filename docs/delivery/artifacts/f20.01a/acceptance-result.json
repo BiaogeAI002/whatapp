@@ -1,0 +1,14 @@
+{
+  "clean_file_id": "ef14e346-f3eb-4ded-875a-f348113ba650",
+  "clean_status": "ready",
+  "clean_scan_engine": "clamav",
+  "token_replay_status": 404,
+  "token_replay_code": "UPLOAD_TOKEN_INVALID",
+  "mime_mismatch_status": 400,
+  "mime_mismatch_code": "FILE_TYPE_NOT_ALLOWED",
+  "infected_file_id": "e7a30457-b840-44b0-87dc-bb048bba7eb7",
+  "infected_status": "rejected",
+  "infected_error_code": "FILE_INFECTED",
+  "list_count": 6,
+  "sensitive_fields_absent": true
+}

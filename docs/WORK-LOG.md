@@ -694,3 +694,14 @@
 - 真实 Chrome 使用 6 行混合数据通过：确认前新号码联系人 0；冲突选择、processing 刷新、完成后新联系人 2；既有退订联系人仍 suppression 且名称未覆盖；非 PII 身份只看到掩码。
 - 验证：contact-import 真实 MySQL 12 passed，联系人合并定向 16 passed；Service 全量 **714 passed**，line **93.82%** / branch **81.43%**；rev20 downgrade/upgrade/check 与验收库 `alembic check` 通过；Ruff、mypy 115 文件、Compose config 通过；OpenAPI lock 4/4，运行时双跑 SHA-256 `fed45063017d68267f29c776446cb4fa597e7b7d7e611e88a22238cb58ca7ec3`；API Client 36/36；Admin 209/209，typecheck/lint/build 通过。
 - 证据见 `docs/delivery/API10-F1001A-LOCAL-MANUAL-TEST.md` 与三张 Chrome 截图；REV-017 本地审查通过，独立 GPT 复查仍 pending，不合并 `main`。
+
+## 2026-10-26 F20.01-A 私有联系人文件核心
+
+- rev21 `a8d10e3f5b72` 新增 tenant-private `files`、`files.read/write` 与文件菜单；本批只开放 `purpose=contact_import`、CSV/XLS/XLSX 和 10 MiB 上限。
+- 上传采用 15 分钟 intent、256-bit 单对象 capability、只存 token SHA-256；PUT 绑定同租户创建人/M 会话/CSRF，流式写 `.part`、硬限长、SHA-256 和真实类型探测，成功后才原子进入隔离区。
+- complete 重读隔离字节复核 hash/size 后创建 `file_scan` Job；独立 `file_scan_worker` 使用 `FOR UPDATE SKIP LOCKED`、租约 generation 和扫描前后 `files.write` 复验。clean 才 ready；感染 rejected 并清理字节；扫描/存储错误最多 3 次后 failed。
+- `GET /files`/`{id}` 只返回安全元数据并使用租户 cursor；F10.01-B handoff 仅暴露 `{file_id,sha256,status}`，scanning/rejected/跨租户拒绝。
+- 本地 Compose 增加健康门控 ClamAV 与独立 `file-scan-worker`。真实扫描先暴露 `OK` 被误映射为 invalid，RED→GREEN 修复；随后用 ClamAV 可递归识别的 XLSX 内嵌 EICAR 验证 rejected/`FILE_INFECTED`。
+- 隔离 Chrome 通过真实 M 会话完成 clean→ready、token 重放 404、MIME 不符 400、XLSX/EICAR rejected 和敏感字段缺席检查；API Client 增加 5 个私有文件方法，registry 增加 API-only F20.01-A connected，`/files` 产品页仍保持 demo-only。
+- 最终门禁：F20 文件域 20 passed；Service 全量 **735 passed**，独立覆盖率 line **93.19%** / branch **80.16%**；rev21 upgrade→downgrade→upgrade→`alembic check` 通过；Ruff、mypy 124 文件、Compose config 通过；OpenAPI lock 运行时双跑 SHA-256 `ef180de3dd33578221d45dabb737778466f4f28f0729d851ed941aa5b4ab1d8b`；API Client 37/37，Admin 209/209，typecheck/lint 与 Admin build 通过。
+- 证据见 `docs/delivery/F20.01A-PRIVATE-FILE-CORE-TEST.md`、验收 JSON 与 Chrome 截图。F20.01-A 转 connected；通用 F20 产品页、下载票据/字节网关、删除/引用/保留、品牌素材、公告/字典和 F10.01-B 仍未完成，AC20.01 完整下载链不标通过。当前分支不合并 `main`。

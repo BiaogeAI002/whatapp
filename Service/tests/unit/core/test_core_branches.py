@@ -17,6 +17,7 @@ def _production_settings(**overrides):
         "app_env": "production",
         "secret_key": "secret",
         "database_url": "mysql+pymysql://u:p@h/db",
+        "files_private_dir": "/srv/wa/private-files",
         "mfa_encryption_keys": {"active": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
         "mfa_active_key_id": "active",
     }
