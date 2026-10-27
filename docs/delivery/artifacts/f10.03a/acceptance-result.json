@@ -1,0 +1,19 @@
+{
+  "tenant_code": "f1003-9cc6daa5",
+  "masked_username": "f1003-masked",
+  "admin_username": "f1003-admin",
+  "masked_filename": "contacts-dacb897c.csv",
+  "masked_bytes": 369,
+  "full_filename": "contacts-3f7b3dc5.csv",
+  "full_bytes": 375,
+  "formula_sanitized": true,
+  "erased_excluded": true,
+  "lead_filter_excluded": true,
+  "range_export_id": "807a379f-5482-4a8f-b080-bd662fd0d36c",
+  "range_status": 206,
+  "range_bytes": 10,
+  "head_status": 200,
+  "second_session_status": 403,
+  "second_session_error": "DOWNLOAD_SUBJECT_MISMATCH",
+  "log_path_template": "/file-downloads/{ticket}"
+}

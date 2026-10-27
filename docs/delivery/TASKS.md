@@ -36,7 +36,7 @@
 | T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F10.01-C error download done/connected；F20.01-A/B private-file and download core done/connected；其余 F06.02/F06.03 与 F10 全量导出 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files/exports、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A 已通过；F10.01-A/B/C 与 F20.01-A/B 本地链通过；AC06.02/06.03、AC10.02/03、通用文件/引用全域后续 |
 | T05 | in progress；T05-A/B/C done/connected；T04、DEC09；计费型 F08.02B、F08.03、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测和 K 会话只读已接入；计费用量、开发者文档、沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 已通过；AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
 | T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；F07.01-A done/connected；F07.01-B/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | A1/A1H/A2F 已落地话术和关键词；F07.01-A 已落地 rev18 管理端会话、消息、成员 view、CAS 状态流转和管理页 | AC07.02、AC09.01-03、AC07.01A 已通过；公开访客入口/邀请 AC07.01 全域与 AC07.03 后续 |
-| T07 | in progress；F10.01-A 手工导入 done/adapter-ready；文件导入、导出、活动和模板 planned；T04/T05 | F10/F11 导入与营销剩余面 | contact imports、campaigns/message_templates/worker、导入/活动/报告页 | AC10.01A/B 已通过；AC10.01/02/03、AC11 后续 |
+| T07 | in progress；F10.01-A/B/C 与 F10.03-A 联系人导出 done/connected；活动、模板和公开订阅核验 planned；T04/T05 | F10/F11 导入、导出与营销剩余面 | contact imports/exports、campaigns/message_templates/worker、导入/活动/报告页 | AC10.01A/B 与 F10.03-A 已通过；AC10.02/03、AC11 后续 |
 | T08 | planned；T02/T04、DEC08 模板范围 | F12/F13 | template registry/schema/review/install/publications、模板/配置/预览 | AC12/13；恶意包拒绝，版本固定，原子发布/回滚 |
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
@@ -127,3 +127,14 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 自动测试覆盖撤权 403、ticket/export 过期与撤销 410、未知/跨租户 404、worker 权限撤销失败、租约/generation 和 rev23 往返。
 - [x] 最终门禁：Service 790 passed，line 93.07% / branch 80.07%；export/ticket 定向 26 passed；OpenAPI、API Client、Admin、Ruff、mypy 和 Compose 通过。
 - [ ] F10.03 联系人全量导出、通用 `/files` 页面、任意 File ticket、公开下载和物理清理继续后续。
+
+## F10.03-A 授权联系人导出（2026-10-26）
+
+- [x] DEC15 冻结 `dataset=contacts`：`contacts.read` 必需，完整号码显式模式额外要求当前 `contacts.pii.read`。
+- [x] rev24 `e14b8c7d925a` 将 `export_jobs.dataset` CHECK 扩展为 `import_errors/contacts`，down/up/check 通过。
+- [x] 固定字段、tag/source/suppressed 过滤、擦除排除、稳定排序、10,000 行/10 MiB 和 UTF-8 BOM/公式防护已实现。
+- [x] Export worker 按 dataset 加载和重验权限；完整号码在创建、worker、ticket、GET/HEAD/Range 都要求当前 PII 权限。
+- [x] `/contacts` 增加导出对话框和完整号码权限开关；API Client 增加通用 `createExport`。
+- [x] 真实 Chrome 通过遮罩/PII CSV、公式防护、擦除/过滤排除、HEAD 200、Range 206 和跨会话 403。
+- [x] 最终门禁：Service 808 passed，line 93.12% / branch 80.19%；API Client 40/40、Admin 215/215、OpenAPI、Ruff、mypy 和 Compose 通过。
+- [ ] File 物理清理、引用删除和通用 `/files` 页面继续归 F20.02 后续；不合并 `main`。

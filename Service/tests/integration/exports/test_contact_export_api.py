@@ -193,3 +193,59 @@ def test_contact_export_rejects_unknown_fields_and_other_tenant_detail(
     assert other["member_id"]
     hidden = client.get(f"/api/v1/exports/{export_id}", headers=ORIGIN)
     assert hidden.status_code == 404
+
+
+def test_contact_export_reclaims_expired_idempotency_record(
+    client,
+    contact_setup,
+):
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    key = "contact-export-expired-idempotency"
+    first = _create_export(client, admin, key=key)
+    assert first.status_code == 202
+    with contact_setup["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE idempotency_records "
+                "SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND actor_id=UNHEX(REPLACE(:member,'-','')) "
+                "AND operation='export.create.contacts' AND `key`=:key"
+            ),
+            {
+                "tenant": contact_setup["tenant"]["id"],
+                "member": admin["member_id"],
+                "key": key,
+            },
+        )
+
+    replay = _create_export(client, admin, key=key)
+    assert replay.status_code == 202
+    assert replay.json()["data"]["id"] != first.json()["data"]["id"]
+
+
+def test_contact_export_replay_rejects_missing_export_record(
+    client,
+    contact_setup,
+):
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    key = "contact-export-stale-idempotency"
+    created = _create_export(client, admin, key=key)
+    assert created.status_code == 202
+    export_id = created.json()["data"]["resource"]["id"]
+    with contact_setup["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM export_jobs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": contact_setup["tenant"]["id"],
+                "id": export_id,
+            },
+        )
+
+    replay = _create_export(client, admin, key=key)
+    assert replay.status_code == 409
+    assert replay.json()["error"]["code"] == "STATE_CONFLICT"

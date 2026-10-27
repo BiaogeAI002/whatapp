@@ -37,6 +37,7 @@ def list_contact_export_rows(
     *,
     include_full_phone: bool,
 ) -> list[ContactExportRow]:
+    # 租户边界和擦除排除不参与调用方筛选；任何导出都必须始终附加。
     conditions = [
         Contact.tenant_id == tenant_id,
         Contact.erased_at.is_(None),

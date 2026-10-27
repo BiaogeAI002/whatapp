@@ -85,7 +85,8 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F08.01A/02A 开发者中心 | API08 | API 密钥、调用记录、请求观测、K 连接/消息 scope | `ApiKeysView` / `ApiRequestsView.vue` | `list/create/rotate/revokeApiKey`、`listApiRequests`、`getApiUsage` | `connected` | secret 一次展示、K 连接/消息只读、模板化调用明细和 actor/route 观测已通过浏览器验收；计费额度和沙箱未接入 |
 | F08.03 开发者中心 | API08 | 契约文档、沙箱测试 | 通用 Demo | 无 | `demo-only` | DOC04 与固定沙箱场景契约未完成 |
 | F09 关键词 | API09 | 规则、命中、扫描 | `KeywordRulesView` / `KeywordHitsView.vue` | `list/get/create/update/disableKeywordRule`、`getKeywordMonitorSummary`、`listKeywordHits`、`captureKeywordBaseline`、`create/getKeywordScan` | `connected` | 规则版本、双方文本命中、成员独立新增基准、24 小时有界扫描与页面自动刷新已接入 |
-| F10-A 联系人与同意 | API10 | 联系人、标签、同意历史、退订 | `ContactsView.vue` / `ConsentsView.vue` | `list/create/get/updateContact`、`list/createConsent`、`optOutContact` | `connected` | 真实 Chrome 已验证 PII 双权限、CAS、grant/withdraw/opt-out；文件导入导出仍 demo-only |
+| F10-A 联系人与同意 | API10 | 联系人、标签、同意历史、退订 | `ContactsView.vue` / `ConsentsView.vue` | `list/create/get/updateContact`、`list/createConsent`、`optOutContact` | `connected` | 真实 Chrome 已验证 PII 双权限、CAS、grant/withdraw/opt-out |
+| F10.03-A 授权联系人导出 | API10 | 联系人与 tag/source/suppressed 过滤、遮罩/PII CSV、Job、ticket、Range | `ContactsView.vue` | `createExport`、`getExport`、`createExportDownloadTicket` | `connected` | 真实 Chrome 验证遮罩与 PII 导出、公式/擦除/过滤边界、HEAD/Range 和跨会话 403；物理清理仍待 F20.02 |
 | F10.01-A 联系人手工导入 | API10 | 手工行、validation/apply Job、冲突选择 | `ContactImportView.vue` | `createManualContactImport`、`getContactImport`、`listContactImportRows`、`resolveContactImport`、`confirmContactImport`、`getJob` | `connected` | 手工路径已通过真实 Chrome，并与 F10.01-B 文件来源共用当前页面 |
 | F10.01-B 文件联系人导入 | API10/API20 | CSV/XLS/XLSX 上传、ClamAV ready、列映射、文件 Import | `ContactImportView.vue` | `createFileUploadIntent`、`uploadPrivateFile`、`completePrivateFile`、`getPrivateFile`、`inspectContactImportFile`、`createFileContactImport` | `connected` | 三种格式均完成真实 Chrome 冲突选择、确认和刷新恢复 |
 | F10.01-C 错误清单下载 | API10/API20 | Import 错误/重复/冲突行生成脱敏 CSV、短时票据、同会话 Range 下载 | `ContactImportView.vue` | `createImportErrorExport`、`getExport`、`createExportDownloadTicket` | `connected` | 真实 Chrome 验证 239-byte CSV、BOM、公式防护、Range 206、HEAD 200 和跨会话 403；联系人全量导出仍待 F10.03 |
@@ -98,7 +99,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F18 受控出口 | API18 | 受控网络出口 | `operationsDemo.ts` | 无 | `demo-only` | DEC07 和真实受控执行未完成 |
 | F19/F20 设置和内容 | API19/API20 | 系统设置、通用文件、公告、字典 | `operationsDemo.ts` / `contentAdminDemo.ts` | 无 | `demo-only` | 配置、通用文件产品页、公告、字典、删除/引用/保留和其余持久化 API 未完成 |
 | F20.01-A 私有联系人文件核心 | API20 | upload intent、一次性 PUT、complete、隔离扫描、File 读取、ready handoff | `ContactImportView.vue` 文件模式 | `createFileUploadIntent`、`uploadPrivateFile`、`completePrivateFile`、`getPrivateFile`、`listPrivateFiles` | `connected` | 真实 M 会话、ClamAV clean/EICAR、token 重放、MIME 不符、租户隔离与敏感字段不泄露已通过；通用 `/files` 页和删除/保留仍待完成 |
-| F20.01-B 下载票据与字节网关 | API20 | 60 秒 member/M 会话 ticket、GET/HEAD/Range、逐请求权限与到期校验 | `ContactImportView.vue` 错误清单下载 | `createExportDownloadTicket` | `connected` | 同会话 Range、跨会话 403、撤权、到期/撤销 410、跨租户 404、无重定向/对象地址和日志路径脱敏均已覆盖；仅服务 import_errors export File |
+| F20.01-B 下载票据与字节网关 | API20 | 60 秒 member/M 会话 ticket、GET/HEAD/Range、逐请求 dataset 权限与到期校验 | 联系人导入错误清单和联系人导出 | `createExportDownloadTicket` | `connected` | 同会话 Range、跨会话 403、撤权、到期/撤销 410、跨租户 404、无重定向/对象地址和日志路径脱敏均已覆盖；仅服务受控 export File |
 | F21 日志、任务、隐私恢复 | API21 | 日志、任务、隐私恢复 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于 API21 查询、任务和隐私 API |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 

@@ -730,3 +730,15 @@
 - 全量门禁首跑暴露 rev23 手写 `version` 列未跟随 `IDMixin` 使用 MySQL `UNSIGNED`；rev23 测试与全库 counter 契约先 RED，迁移改为 `mysql.INTEGER(unsigned=True)` 后 GREEN。覆盖率首跑 branch 79.60%，通过补齐 ticket/worker/CSV 的业务失败分支升至 80.07%，未降低门槛。
 - 最终门禁：Service **790 passed**，line **93.07%** / branch **80.07%**；export/ticket 定向 26 passed；rev23 往返/check、OpenAPI lock 4/4 与双跑 SHA-256 `9db51ba45b80bec79828f60cb40532c2f7817afe8b9e6f1ef4835d0db2ec1cc9`、API Client 39/39、Admin 213/213、typecheck/lint/build、Ruff、mypy 132 文件、Compose 和 diff check 通过。
 - 证据见 `docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md`、验收 JSON 与真实 Chrome 截图。F10.01-C/F20.01-B 转 connected；F10.03 联系人全量导出、通用 F20 `/files` 页面、任意 File ticket、公开下载和物理清理继续后续，当前分支不合并 `main`。
+
+## 2026-10-26 F10.03-A 授权联系人导出
+
+- 用户批准 DEC15；rev24 `e14b8c7d925a` 将 export dataset CHECK 扩展为 `import_errors/contacts`，降级时按 ticket→file→export 顺序清理新增数据。
+- `/exports` 改为 dataset 判别联合：联系人导出要求 `contacts.read`，完整号码模式额外要求当前 `contacts.pii.read`；固定字段为 contact_id/phone/phone_masked/display_name/tags/source/suppressed/version/created_at。
+- 联系人过滤只允许 exact tag/source 与 Boolean suppressed；擦除联系人排除，按 created_at,id 稳定排序。默认 phone/phone_masked 均遮罩，显式 PII 模式下 phone 为 E.164。
+- 共用 CSV 编码限制 10,000 行/10 MiB、UTF-8 BOM 与公式前缀防护；export worker 按 dataset 加载，权限撤销时 Job 失败且不产出可用文件。
+- detail、ticket 和 GET/HEAD/Range 不再硬编码 contacts.import，而是从存储 dataset 和 include_full_phone 推导当前 requires；完整号码 ticket 在 PII 撤销后返回 403。
+- API Client 增加通用 `createExport`；`/contacts` 增加导出对话框、tag/source/suppressed、默认脱敏说明和仅 PII 权限可见的完整号码选项。
+- 真实 Chrome 使用遮罩成员下载 369-byte CSV、PII 管理员下载 375-byte CSV，验证公式防护、擦除/lead 排除、HEAD 200、Range 206 和跨会话 403。种子脚本首次因 User→Membership 插入顺序触发 FK，修正为先写 User 后重跑通过。
+- 最终门禁：Service **808 passed**，line **93.12%** / branch **80.19%**；API Client 40/40，Admin 215/215，OpenAPI lock 4/4 与双跑 SHA-256 `553d6a06de2ec262849159375e57397addae41092a5a5497e208a619350f9e8b`，Ruff、mypy 135 文件、Compose 与 diff check 通过。
+- 证据见 `docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md`、验收 JSON 与真实 Chrome 截图。F10.03-A 转 connected；F20.02 物理清理/引用删除和通用 `/files` 页面仍为后续，当前堆叠分支不合并 `main`。

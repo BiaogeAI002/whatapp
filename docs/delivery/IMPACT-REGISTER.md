@@ -512,3 +512,31 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 最终门禁：Service 790 passed，line 93.07% / branch 80.07%；export/ticket 定向 26 passed；rev23 往返、OpenAPI lock 4/4、API Client 39/39、Admin 213/213、typecheck/lint/build、Ruff、mypy、Compose 和 diff check 通过。
 - F10.01-C 与 F20.01-B 本地转 `connected`；证据见 `docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md`。
 - 独立 GPT 技术复查仍 pending，不授权合并 `main`。
+
+## IMPACT-014：F10.03-A 授权联系人导出（2026-10-26）
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据集 | rev24 允许 `export_jobs.dataset=contacts` | 旧 `import_errors` Job、File 和 ticket 行为不变 |
+| 权限 | contact export 要求 `contacts.read`；完整号码显式模式额外要求 `contacts.pii.read` | 两种权限在创建、worker、ticket 和每次网关请求均重验 |
+| 数据范围 | tag/source/suppressed 固定过滤，按 `created_at,id` 排序 | 已擦除联系人永不导出；不输出同意历史、消息或内部快照 |
+| CSV | 固定字段白名单，默认 phone/phone_masked 都遮罩；PII 模式 phone 为 E.164 | UTF-8 BOM、公式防护、10,000 行/10 MiB，超限失败不截断 |
+| 生命周期 | 继续使用 24 小时私有 export File 和 60 秒 member/M auth session ticket | 不新增 bearer URL、公开链接、对象存储重定向或任意 File ticket |
+| 前端 | `/contacts` 增加导出对话框和 PII 开关 | 无 PII 权限不渲染完整号码选项；错误继续显示 HTTP/code/trace |
+
+### 跨层影响
+
+- OpenAPI 的 `/exports` 请求改为 `import_errors` 或 `contacts` 判别联合，API Client 新增通用 `createExport`，旧 `createImportErrorExport` 保持兼容。
+- Export worker 从固定 import-error 流程改为 dataset 分发；共同保持 Job lease/generation、文件 staging 和失败清理。
+- Ticket/gateway 从硬编码 `contacts.import` 改为存储 dataset 对应权限策略。
+- F10-A 接入记录继续拥有唯一 `/contacts` 页面，不新增重复页面注册。
+- F20.02 的物理清理、引用删除和通用 `/files` 页面仍为后续范围。
+
+### 验证与状态
+
+- 真实 Chrome 使用遮罩成员和管理员完成 369-byte 遮罩 CSV、375-byte PII CSV、过滤/擦除排除、HEAD 200、Range 206 与跨会话 403。
+- 自动化覆盖 PII 创建拒绝、worker 撤权失败、ticket PII 撤销、跨租户 404、幂等/CAS 与行列上限。
+- 最终门禁：Service 808 passed，line 93.12% / branch 80.19%；API Client 40/40，Admin 215/215，OpenAPI lock 4/4，Ruff、mypy 135 文件、Compose 和 diff check 通过。
+- 证据见 `docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md`；独立 GPT 复查仍 pending，不合并 `main`。

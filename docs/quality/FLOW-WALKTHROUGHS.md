@@ -81,9 +81,11 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F10.00B | M 手工号码/结构化行 → validation Job → 预览 → 冲突选择 → confirm Job | 规范行快照先落库；ready 固定 source/config hash；apply 复用既有联系人并忽略原字段 | 校验不建联系人；坏行不扩散；未选 conflict 行变 duplicate；suppression 不被覆盖 | AC10.01B；内部闭合 |
 | F10.01 | upload -> file.ready -> import Job -> GET ImportView -> confirm -> error export/ticket | ready 提供 file_hash/mapping_hash/ETag；确认 202 返回处理 Job，资源始终是同 import；error/duplicate/conflict 行可生成脱敏 CSV | 改映射使 hash/version 更新；旧确认 409；导出不含 valid 行；ticket 跨会话、撤权或到期拒绝；联系人全量导出仍另立范围 | AC10.01B 与 F10.01-C 本地链路通过；F10.03 联系人导出仍待 |
 | F10.02 | M 按已核验来源登记同意或 V 提交待核验订阅；之后 opt-out | consent_events 与 suppression 独立于 contacts upsert；最新资格执行时查询 | CSV 重导入不覆盖退订；V 只证明网站会话不证明号码；未核验不生成营销 grant | AC10.02；内部闭合，公开核验条件 DOC04 |
-| F10.03 | M exports -> Job -> export/file_id -> download ticket -> GET gateway | 身份绑定票据，网关读取文件并代理字节；导出列白名单/防公式注入 | B/匿名复制 URL 403；A 登出/撤权后 Range 拒绝；不 302 对象存储，已下载字节不可收回 | AC10.03；闭合 |
+| F10.03 | M contacts export -> Job -> export/file_id -> ticket -> GET gateway | contacts.read 必需；完整号码模式额外重验 contacts.pii.read；固定字段/过滤、擦除排除、遮罩默认、公式防护 | B/匿名复制 URL 403；A 登出/撤权或 PII 撤权后拒绝；不 302 对象存储；超行/字节失败 | AC10.03；F10.03-A 本地通过，物理清理后续 |
 
 2026-10-26 实现与浏览器证据：F10.01-B 已接入同租户 ready File、CSV/XLS/XLSX 有界解析、列映射、validation/conflict/apply 内核和 `/contact-imports` 文件模式；三种格式均通过真实 ClamAV 与 Chrome。F10.01-C 已接入有界、脱敏、公式防护的错误清单 CSV 与同会话票据下载；真实 Chrome 验证 BOM、仅非 valid 行、HEAD/Range 和跨会话拒绝。联系人全量导出仍归 F10.03，证据见 [F10.01-B](../delivery/API10-F1001B-LOCAL-MANUAL-TEST.md) 与 [F10.01-C](../delivery/API10-F1001C-LOCAL-MANUAL-TEST.md)。
+
+2026-10-26 F10.03-A 证据：`/contacts` 已接入 tag/source/suppressed 过滤和遮罩/PII 导出。真实 Chrome 使用 `contacts.read` 成员下载 369-byte 遮罩 CSV，使用 PII 管理员下载 375-byte 完整号码 CSV；公式防护、擦除/过滤排除、HEAD/Range 和跨会话拒绝均通过。证据见[F10.03-A 本地验收](../delivery/API10-F1003A-LOCAL-MANUAL-TEST.md)。
 
 ### 活动、模板、发布与公开页面
 
@@ -123,7 +125,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F19.02 | M/P 提交 secret_input 后查询配置/测试 Job | 分别 T/G secret 引用，GET 仅 configured/masked | 未配置 provider 明确不可用；日志/错误/导出无 secret，平台不借 null tenant 读业务 | AC19.02；内部闭合，供应商 DEC07 |
 | F19.03 | GET head -> PUT key 得 candidate/base -> validate -> GET revision -> activate If-Match | configuration head/revisions，passed 且 base 一致才原子激活 | 另一人抢先激活 409；失败不改现用；rollback 新候选重测秘密，不能直返旧无效 secret | AC19.03；闭合 |
 | F20.01-A | upload intent -> 一次性 PUT -> complete -> scan Job -> ready/handoff | 隔离字节、服务端 hash/MIME、独立 worker、租约 generation；F10.01-B 仅拿 ready File ID/hash/status | MIME/感染/未 ready/跨租户拒绝；token 重放拒绝；DTO 无 storage/path；下载由 F20.01-B 单独绑定会话和权限 | AC20.01A；本地真实 ClamAV/Chrome 已通过 |
-| F20.01-B | export File -> 60 秒 download ticket -> 同会话 GET/HEAD/Range 字节网关 | 下载绑定同 tenant/member/M auth session 和当前 `contacts.import`；ticket 只存 SHA-256，每次重验 export/File 状态与到期 | 跨会话/撤权 403，到期/撤销 410，未知/跨租户 404；S/任意 File ticket、公开资产和对象存储 302 仍未开放 | AC20.01 租户 M 下载子链通过；P/G 目录与通用文件后续 |
+| F20.01-B | export File -> 60 秒 download ticket -> 同会话 GET/HEAD/Range 字节网关 | 下载绑定同 tenant/member/M auth session；import_errors 重验 contacts.import，contacts 重验 contacts.read（完整号码额外 PII）；ticket 只存 SHA-256，每次重验 export/File 状态与到期 | 跨会话/撤权 403，到期/撤销 410，未知/跨租户 404；S/任意 File ticket、公开资产和对象存储 302 仍未开放 | AC20.01 租户 M 下载子链通过；P/G 目录与通用文件后续 |
 
 2026-10-26 F20.01-B 实现证据：rev23 新增 `export_jobs`、`download_tickets`，独立 export worker 生成 24 小时内部 CSV File，票据 URL 支持 HEAD 与单段 Range 且不属于 bearer 权限。真实 Chrome 下载、同会话 Range、跨会话拒绝，以及自动化撤权、过期、撤销、跨租户和权限撤销测试均通过；证据见[API10 F10.01-C 本地验收](../delivery/API10-F1001C-LOCAL-MANUAL-TEST.md)。
 | F20.02 | 用户删被引用文件或发 privacy request -> 审批 -> 作业 | 普通删 RESOURCE_IN_USE；批准擦除协调引用/缓存/导出/备份到期 | 不删其他租户、不删必要不可识别金额；已发字节不承诺收回；擦除记录可审计 | AC20.02；内部闭合，保留 DEC05 |

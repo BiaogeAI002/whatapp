@@ -3,11 +3,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 
 
-def test_review_register_records_current_download_slice_as_unmerged():
+def test_review_register_records_current_export_slice_as_unmerged():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
-    assert "`feat/f20.01b-f10.01c-import-error-download`" in text
-    assert "REV-020" in text
-    assert "F20.01-B / F10.01-C" in text
+    assert "`feat/f10.03a-contact-export`" in text
+    assert "REV-021" in text
+    assert "F10.03-A" in text
     assert "independent review pending" in text

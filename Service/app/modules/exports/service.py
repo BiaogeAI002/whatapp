@@ -682,6 +682,7 @@ def process_export_job(
         include_full_phone = bool(
             row.filters.get("include_full_phone", False)
         )
+        # 排队后权限可能被撤回；worker 在读取业务数据前按 dataset 重新授权。
         required_permissions = set(
             required_export_permissions(dataset, include_full_phone)
         )

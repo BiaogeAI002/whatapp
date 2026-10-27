@@ -2,8 +2,13 @@
 
 from pathlib import Path
 
+import pytest
 from sqlalchemy import text
 
+from app.modules.exports import contact_export
+from app.modules.exports.contact_export import list_contact_export_rows
+from app.modules.exports.schemas import ContactsExportFilters
+from app.modules.identity.services.common import ServiceError
 from app.workers.export_worker import run_once
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -41,17 +46,27 @@ def _create_contact(
     return response.json()["data"]
 
 
-def _create_export(client, actor: dict, *, include_full_phone: bool):
+def _create_export(
+    client,
+    actor: dict,
+    *,
+    include_full_phone: bool,
+    filters: dict | None = None,
+    key_suffix: str = "",
+):
     return client.post(
         "/api/v1/exports",
         json={
             "dataset": "contacts",
-            "filters": {"tag": "vip"},
+            "filters": filters or {"tag": "vip"},
             "include_full_phone": include_full_phone,
         },
         headers=_headers(
             actor,
-            f"contact-export-worker-{int(include_full_phone)}",
+            (
+                f"contact-export-worker-{int(include_full_phone)}"
+                f"-{key_suffix}"
+            ),
         ),
     )
 
@@ -88,7 +103,7 @@ def _prepare_contacts(client, contact_setup):
             admin,
             phone="13900010104",
             display_name="Not VIP",
-            source="manual",
+            source="csv",
             tags=["lead"],
         ),
     ]
@@ -213,3 +228,51 @@ def test_worker_fails_when_contact_read_is_revoked(
         ).one()
     assert job.status == "failed"
     assert job.error_code == "EXPORT_PERMISSION_REVOKED"
+
+
+def test_worker_applies_exact_source_and_suppression_filters(
+    client,
+    contact_setup,
+):
+    _, _ = _prepare_contacts(client, contact_setup)
+    actor = contact_setup["switch"](contact_setup["actors"]["masked"])
+    created = _create_export(
+        client,
+        actor,
+        include_full_phone=False,
+        filters={"source": "manual", "suppressed": False},
+        key_suffix="source-suppression",
+    )
+    assert created.status_code == 202, created.text
+    export_id = created.json()["data"]["resource"]["id"]
+    assert run_once(settings=client.app.state.settings) is True
+
+    _, content = _export_content(client, contact_setup, export_id)
+    decoded = content.decode("utf-8-sig")
+    assert "Alice" in decoded
+    assert "=SUM(1,1)" in decoded
+    assert "Not VIP" not in decoded
+    assert "Erased Contact" not in decoded
+
+
+def test_contact_query_covers_no_filters_and_row_limit(
+    client,
+    contact_setup,
+    monkeypatch,
+):
+    _, _ = _prepare_contacts(client, contact_setup)
+    rows = list_contact_export_rows(
+        contact_setup["tenant"]["id"],
+        ContactsExportFilters(),
+        include_full_phone=False,
+    )
+    assert len(rows) == 3
+
+    monkeypatch.setattr(contact_export, "MAX_CONTACT_EXPORT_ROWS", 0)
+    with pytest.raises(ServiceError) as exc:
+        list_contact_export_rows(
+            contact_setup["tenant"]["id"],
+            ContactsExportFilters(tag="vip"),
+            include_full_phone=False,
+        )
+    assert exc.value.code == "EXPORT_ROW_LIMIT"

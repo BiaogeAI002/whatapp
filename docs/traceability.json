@@ -533,7 +533,7 @@
         "A08",
         "D09"
       ],
-      "disposition": "contact_consent_and_bounded_import_connected_full_contact_export_planned",
+      "disposition": "contact_consent_import_and_bounded_contact_export_connected_file_retention_planned",
       "flows": [
         "WF05"
       ],
@@ -572,7 +572,7 @@
       ],
       "maintenance": {
         "date": "2026-10-26",
-        "scope": "F10.01-B imports scanned ready CSV/XLS/XLSX Files through the manual validation/conflict/apply core; F10.01-C generates bounded masked import-error CSV Files and downloads them through member/M-session-bound short-lived tickets; F10.03 full contact export remains planned",
+        "scope": "F10.01-B/C imports and downloads import errors; F10.03-A exports bounded tenant contacts with fixed filters/fields, masked phone by default, optional current contacts.pii.read full-phone mode, and dataset-aware member/M-session-bound download tickets; physical file retention remains planned",
         "tests": [
           "Service/tests/integration/contact_imports",
           "Service/tests/unit/contact_imports",
@@ -580,10 +580,12 @@
           "Service/tests/unit/exports",
           "packages/api-client/tests/client.test.ts",
           "vue/admin/tests/ContactImportView.test.ts",
+          "vue/admin/tests/ContactsView.test.ts",
           "scripts/f1001b_browser_acceptance.py",
-          "scripts/f1001c_browser_acceptance.py"
+          "scripts/f1001c_browser_acceptance.py",
+          "scripts/f1003a_browser_acceptance.py"
         ],
-        "evidence": "docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md"
+        "evidence": "docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md"
       }
     },
     {
@@ -1025,8 +1027,8 @@
       "id": "F20",
       "maintenance": {
         "date": "2026-10-26",
-        "review": "REV-018; REV-020 local pending independent review",
-        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B adds member/M-auth-session-bound 60-second download tickets and GET/HEAD/Range gateway checks for import_errors export Files only",
+        "review": "REV-018; REV-020; REV-021 local pending independent review",
+        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B provides member/M-auth-session-bound 60-second download tickets and GET/HEAD/Range gateway checks for import_errors and bounded contacts export Files with dataset-specific permissions",
         "tests": [
           "Service/tests/unit/files/test_scanner.py",
           "Service/tests/unit/files/test_storage.py",
@@ -1034,11 +1036,14 @@
           "Service/tests/integration/files/test_upload_complete_scan.py",
           "Service/tests/integration/files/test_file_handoff.py",
           "Service/tests/integration/exports/test_rev23_migration.py",
+          "Service/tests/integration/exports/test_rev24_migration.py",
+          "Service/tests/integration/exports/test_contact_export_worker.py",
           "Service/tests/integration/exports/test_download_tickets.py",
           "docs/delivery/F20.01A-OVERDESIGN-REVIEW.md",
-          "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md"
+          "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md",
+          "docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md"
         ],
-        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md"
+        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md"
       },
       "requirements": [
         "F20.01",
@@ -1050,7 +1055,7 @@
         "A20",
         "B22"
       ],
-      "disposition": "f20_01a_private_file_core_and_f20_01b_import_error_download_connected_generic_f20_planned",
+      "disposition": "f20_01a_private_file_core_and_f20_01b_export_download_connected_generic_f20_planned",
       "flows": [
         "WF11"
       ],
