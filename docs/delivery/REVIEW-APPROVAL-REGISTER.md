@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f20.01a-private-file-core` |
-| 当前审核输入 | REV-001–REV-018；F10-A、F10.01-A 与 F20.01-A 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f10.01b-file-contact-import` |
+| 当前审核输入 | REV-001–REV-019；F10-A、F10.01-A、F20.01-A 与 F10.01-B 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A 手工导入 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/F07.01-A/F20.01-A 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/F20.01-A stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/F07.01-A/F20.01-A 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/F20.01-A stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -42,6 +42,7 @@
 | REV-016 | F10-A 联系人与同意内核合入前 | 本地代码、权限、乱序同意、CAS、OpenAPI 与真实浏览器检查完成；独立 GPT 复查待额度恢复 | 用户要求继续开发，不等待 GPT 额度 | rev19 往返、真实 MySQL、API Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；not merged** |
 | REV-017 | F10.01-A 手工导入合入前 | 本地 migration、worker、哈希/CAS、幂等、租户/PII、suppression 与浏览器检查完成；独立 GPT 复查待额度恢复 | 用户批准方案 2 并要求开始 | rev20 往返、真实 MySQL、Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；not merged** |
 | REV-018 | F20.01-A 功能过度设计复查 | 本地代码、契约、状态机、worker、handoff 与验收证据复查完成；判断安全核心无明显过度设计，外围仅有轻度超前且不回滚 | F20.01-A 批准切片已实现；本次复查不新增产品批准，也不授权合并 | rev21 往返、Service 735 passed、真实 ClamAV/Chrome、OpenAPI/Client/Admin 门禁 | **local reviewed 2026-10-26；independent review pending；not merged** |
+| REV-019 | F10.01-B 文件联系人导入合入前 | rev22、CSV/XLS/XLSX 有界解析、manual hash 兼容、ready-file API、文件映射 UI、冲突/apply 复用和真实 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户要求按计划继续开发，不等待 GPT 额度 | rev22 往返、Service 763 passed、line 93.14% / branch 80.06%、API Client/Admin、真实 ClamAV/Chrome | **local accepted 2026-10-26；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -191,6 +192,20 @@ API Client typecheck/test
 - `GET /files` cursor、capability 轮换幂等语义、`PrivateStorage` protocol、完整内部状态与未使用的 `expires_at` 是轻度超前，但当前代码规模可控，不建立通用文件平台。
 - F20.01-A 冻结：后续只允许 F10.01-B 通过 ready handoff 消费文件；不得把下载票据、删除/引用/保留、品牌素材、媒体或公告/字典塞入本切片。
 - 本复查为本地设计判断；独立 GPT 复查仍 pending，且不授权合并 `main`。
+
+### REV-019 F10.01-B 文件联系人导入
+
+本地实现和浏览器验收已完成，独立复查应重点确认：
+
+- rev22 的 `file_id/mapping` 可选列在 manual/file source 下是否严格保持 SQL NULL 与 source-shape 一致性。
+- CSV/XLS/XLSX 的字节、行、列、ZIP 条目、解压总量、压缩比和公式限制是否可以绕过。
+- ready File 是否始终先校验同租户、purpose、status、MIME 与 hash，且 storage key 不越过 files 域。
+- manual-v1 和 csv/xls/xlsx-v1 的 source/config hash 是否稳定，映射或选择变化是否触发新 hash/version。
+- 文件来源是否复用同一加密行快照、validation、冲突、apply、租约 generation 和幂等内核。
+- 文件导入 worker 是否在 validation/apply 前同时重验 `contacts.import` 与 `files.read`。
+- `/contact-imports` 是否在缺失任一上传/读取/导入权限时隐藏文件模式，并保留 trace 错误。
+
+当前证据：`docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。独立复查仍为 pending，不授权合并 `main`。
 
 ## 关闭规则
 
