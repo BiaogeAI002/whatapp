@@ -1,6 +1,6 @@
-"""Strict F10.01-C export and F20.01-B ticket DTOs."""
+"""Strict bounded export and download-ticket DTOs."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -29,7 +29,7 @@ class ImportErrorsFilters(BaseModel):
     import_id: UUID
 
 
-class CreateExportRequest(BaseModel):
+class ImportErrorsExportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     dataset: Literal["import_errors"]
@@ -53,9 +53,73 @@ class CreateExportRequest(BaseModel):
         ]
 
 
+ContactExportField = Literal[
+    "contact_id",
+    "phone",
+    "phone_masked",
+    "display_name",
+    "tags",
+    "source",
+    "suppressed",
+    "version",
+    "created_at",
+]
+CONTACT_EXPORT_FIELDS: tuple[ContactExportField, ...] = (
+    "contact_id",
+    "phone",
+    "phone_masked",
+    "display_name",
+    "tags",
+    "source",
+    "suppressed",
+    "version",
+    "created_at",
+)
+
+
+class ContactsExportFilters(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    tag: str | None = Field(default=None, min_length=1, max_length=40)
+    source: str | None = Field(default=None, min_length=1, max_length=100)
+    suppressed: bool | None = None
+
+
+class ContactsExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dataset: Literal["contacts"]
+    filters: ContactsExportFilters = Field(default_factory=ContactsExportFilters)
+    include_full_phone: bool = False
+    fields: list[ContactExportField] = Field(
+        default_factory=lambda: list(CONTACT_EXPORT_FIELDS),
+        min_length=1,
+    )
+
+    @field_validator("fields")
+    @classmethod
+    def canonicalize_fields(
+        cls,
+        value: list[ContactExportField],
+    ) -> list[ContactExportField]:
+        selected = set(value)
+        return [
+            field
+            for field in CONTACT_EXPORT_FIELDS
+            if field in selected
+        ]
+
+
+CreateExportRequest = Annotated[
+    ImportErrorsExportRequest | ContactsExportRequest,
+    Field(discriminator="dataset"),
+]
+ExportDataset = Literal["import_errors", "contacts"]
+
+
 class ExportView(BaseModel):
     id: UUID
-    dataset: Literal["import_errors"]
+    dataset: ExportDataset
     status: Literal["pending", "running", "retrying", "succeeded", "failed"]
     file_id: UUID | None
     expires_at: str

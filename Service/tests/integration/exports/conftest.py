@@ -14,7 +14,7 @@ from tests.integration.contact_imports.conftest import import_setup  # noqa: F40
 
 
 @pytest.fixture(scope="module")
-def isolated_rev23_engine():
+def isolated_export_migration_engine():
     base_url = make_url(os.environ["DATABASE_URL"])
     database_name = f"wa_f1001c_rev23_{uuid.uuid4().hex[:12]}_test"
     server_engine = create_engine(base_url.set(database=None))

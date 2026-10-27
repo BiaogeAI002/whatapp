@@ -137,7 +137,7 @@ def _error_row_count(session: Session, tenant_id: str, import_id: str) -> int:
 def create_import_error_export(
     tenant_id: str,
     member_id: str,
-    body: sch.CreateExportRequest,
+    body: sch.ImportErrorsExportRequest,
     *,
     idempotency_key: str,
 ) -> tuple[dict[str, Any], bool]:

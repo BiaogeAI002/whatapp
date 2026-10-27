@@ -41,7 +41,7 @@ class ExportJob(Base, TenantIDMixin, IDMixin):
             name="uq_export_jobs_job",
         ),
         CheckConstraint(
-            "dataset='import_errors'",
+            "dataset IN ('import_errors','contacts')",
             name="chk_export_jobs_dataset",
         ),
         Index(

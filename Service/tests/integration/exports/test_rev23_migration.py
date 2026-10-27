@@ -4,8 +4,10 @@ from alembic import command
 from sqlalchemy import inspect, text
 
 
-def test_rev23_export_and_ticket_shape_and_roundtrip(isolated_rev23_engine):
-    engine, config = isolated_rev23_engine
+def test_rev23_export_and_ticket_shape_and_roundtrip(
+    isolated_export_migration_engine,
+):
+    engine, config = isolated_export_migration_engine
     inspector = inspect(engine)
     assert {"export_jobs", "download_tickets"} <= set(
         inspector.get_table_names()

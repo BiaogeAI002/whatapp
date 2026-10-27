@@ -148,7 +148,7 @@
 
 **download_tickets**（T）：file_id !、ticket_hash VARCHAR(255) ascii_bin ! uq、subject_type chk member、subject_id !、auth_session_id !、expires_at !、revoked_at?；tenant+file/subject/auth_session 复合 FK；ix (tenant_id,file_id,expires_at) 与 (tenant_id,auth_session_id,expires_at)。URL 能力必须同时匹配当前 M member/session 和当前领域权限。
 
-**export_jobs**（T，可变）：job_id !、dataset chk import_errors、requested_by !、filters JSON !、fields JSON !、file_id?、expires_at !；tenant+job 唯一；tenant+job/requested_by/file 复合 FK；ix (tenant_id,created_at,id)。首版只写 Import 错误清单，File 和 Job result 同事务完成。
+**export_jobs**（T，可变）：job_id !、dataset chk import_errors/contacts、requested_by !、filters JSON !、fields JSON !、file_id?、expires_at !；tenant+job 唯一；tenant+job/requested_by/file 复合 FK；ix (tenant_id,created_at,id)。import_errors 导出 Import 非 valid 行；contacts 导出固定字段并排除擦除联系人，最多 10,000 行/10 MiB；File 和 Job result 同事务完成。
 
 ### 3.6 F21 基础：审计/通知/作业/Outbox
 

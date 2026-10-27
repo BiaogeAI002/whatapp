@@ -60,6 +60,12 @@ def _guard(
 )
 def create_export(body: sch.CreateExportRequest, request: Request):
     tenant_id, member_id = _guard(request, mutation=True)
+    if not isinstance(body, sch.ImportErrorsExportRequest):
+        raise ServiceError(
+            "EXPORT_DATASET_UNSUPPORTED",
+            "联系人导出尚未接入",
+            status_code=422,
+        )
     data, _ = service.create_import_error_export(
         tenant_id,
         member_id,

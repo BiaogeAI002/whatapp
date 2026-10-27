@@ -1,6 +1,6 @@
 # 决策与假设登记
 
-版本：0.3.0-draft。日期：2026-09-14（批准记录更新 2026-10-26）。DEC01、DEC02、DEC03、DEC04、DEC05、DEC10（仓库部分）、DEC11 与 DEC14 已批准（见文末批准记录）；其余 DEC 仍 pending。本次批准不解除品牌/素材许可（DEC10 其余部分）及其他 DEC 的评审要求。
+版本：0.3.0-draft。日期：2026-09-14（批准记录更新 2026-10-26）。DEC01、DEC02、DEC03、DEC04、DEC05、DEC10（仓库部分）、DEC11、DEC14 与 DEC15 已批准（见文末批准记录）；其余 DEC 仍 pending。本次批准不解除品牌/素材许可（DEC10 其余部分）及其他 DEC 的评审要求。
 
 ## 组织方式比较
 
@@ -26,6 +26,7 @@
 | DEC12 | 是否支持群组、历史全量、在线资料、其他平台/AI | 首先 `unverified`；不假装支持；分别核实并补规格 | 产品/集成负责人 | F06.03、扩展范围 |
 | DEC13 | 原图控件的具体行为及简化边界（0.4候选） | 地区仅服务范围说明；预览只已保存配置、可分享只读公开快照；SVG/ICO隔离转PNG；IP改网段且来源仅origin；验证码六字符；逐人变量与本地内容预设 | 产品/安全负责人 | T02/T06-T10/T12控件实现及相关schema冻结 |
 | DEC14 | Import 错误清单如何私有生成和下载 | 首版只导出 `import_errors` 非 valid 行；固定字段、遮罩号码、CSV 公式防护；生成 File 保留 24 小时；下载票据 60 秒且绑定同一 M member/session；不返回对象存储 URL，不包含联系人全量导出 | 产品/安全负责人 | F10.01-C、F20.01-B |
+| DEC15 | 授权联系人导出字段、PII 权限和上限 | `dataset=contacts` 要求 `contacts.read`；默认同时输出遮罩 `phone/phone_masked`，仅当 `include_full_phone=true` 且当前具备 `contacts.pii.read` 时 `phone` 为完整 E.164；固定过滤 tag/source/suppressed 和字段白名单；排除擦除联系人；最多 10,000 行/10 MiB，沿用 24 小时 File 与 60 秒同会话 ticket | 产品/安全负责人 | F10.03-A、API10/API20、rev24 |
 
 ## 确定的事实与设计假设
 
@@ -54,3 +55,4 @@
 | DEC04 | 内核 provider 首发路线：Evolution API 为首发 provider，WAHA 为备选适配器，Baileys 不直接引入；provider 适配层保留官方 Cloud API 后续接入位 | 用户 | 2026-10-21 | 提速与多租户 SaaS 形态：客户自有账号扫码即用，Evolution 每实例独立代理满足多租户风控隔离；接受非官方协议的账号封禁运营风险；具体版本、许可原文、事件合同与扫码收发链路须在 T03 契约冻结前实测核实 | F05/API05/T03-T07、EVENTS、CODE-FLOWS、AC05 同步；领域模型不变 | 0.3.0-draft |
 | DEC05 | 采用分域保留默认值、单区域显式部署选择、每日备份 30 天与 RPO/RTO 目标；超保留窗口没有不可识别聚合时返回不可计算 | 用户 | 2026-10-25 | 关闭观测访问与清理、关键词长期保留以及身份/支持终态数据的悬置口径；将目标和已验证能力分开 | REV-002、REV-005、REV-011、F08/F09、T10/T14、OPS-001；`api_requests`、身份/支持终态、审计及关键词 hit/scan 已实现物理清理；备份与恢复仍为部署证据 | 0.3.0-draft（清理设计见 docs/superpowers/specs/2026-10-25-dec05-domain-retention-design.md） |
 | DEC14 | Import 错误清单采用 24 小时内部 CSV、60 秒同会话 M 下载票据和固定脱敏字段白名单 | 用户 | 2026-10-26 | 用户明确要求开始 F20.01-B/F10.01-C 计划；在不开放通用文件下载、联系人全量导出或 bearer URL 的前提下闭合错误清单自取流程 | F10.01-C/F20.01-B、API10/API20、rev23、export worker、download gateway；F10.03 联系人导出仍另立计划 | 0.3.0-draft（实施计划见 docs/superpowers/plans/2026-10-26-f20.01b-f10.01c-import-error-download.md） |
+| DEC15 | 授权联系人导出采用遮罩默认、完整号码显式 PII 模式、固定字段/过滤和 10,000 行/10 MiB 上限 | 用户 | 2026-10-26 | 用户审阅 F10.03-A 开发计划后明确要求开始；继续复用现有导出 Job、私有 File 和同会话下载票据 | F10.03-A、API10/API20、rev24、export worker、download gateway | 0.3.0-draft（实施计划见 docs/superpowers/plans/2026-10-26-f10.03a-contact-export.md） |

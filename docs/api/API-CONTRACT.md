@@ -273,6 +273,8 @@ F10.01-B 文件导入已实现：POST `/contact-imports` M（`contacts.import`+`
 
 F10.01-C 错误清单导出：POST `/exports` M `contacts.import`+CSRF+Idempotency-Key {dataset:"import_errors",filters:{import_id},fields?} -> 202 Job(resource=export)；只允许 ready/processing/completed Import，fields 限 row_number/disposition/error_codes/phone_masked/display_name/variables 白名单，禁止 valid 行和完整号码。GET `/exports/{id}` M 返回 dataset/status/file_id?/expires_at/version。POST `/exports/{id}/download-tickets` M+CSRF -> 200 {ticket_url,expires_at}，票据最长 60 秒并绑定同一 member/M auth session。GET|HEAD `/file-downloads/{ticket}` 每次重验 Cookie 会话、member、tenant、`contacts.import`、导出/File 状态与到期，支持同一会话 Range 重试，禁止 302 或对象存储签名 URL。导出 File 为内部 purpose=export CSV，24 小时到期。联系人导出、公开订阅确认、营销发送、供应商号码注册检查仍不在本切片。
 
+F10.03-A 授权联系人导出：POST `/exports` 增加 `dataset="contacts"`，要求当前 `contacts.read`+CSRF+Idempotency-Key；filters 仅允许可选 exact `tag/source` 与 Boolean `suppressed`，fields 限 contact_id/phone/phone_masked/display_name/tags/source/suppressed/version/created_at。默认 `include_full_phone=false`，phone/phone_masked 均为遮罩；仅当显式 true 且当前具备 `contacts.pii.read` 时 phone 为完整 E.164。已擦除联系人永不导出。稳定按 created_at,id 升序，最多 10,000 行/10 MiB，CSV 使用 UTF-8 BOM 和公式前缀防护。联系人 export 的 detail、ticket 和每次 GET/HEAD/Range 都重验 contacts.read；完整号码模式额外重验 contacts.pii.read。File 仍保留 24 小时、ticket 最长 60 秒且绑定同 member/M auth session。
+
 ### API11 消息模板和营销（F11）
 
 GET `/message-templates` M query connection_id/approval/locale -> 审批模板 DTO；POST `/message-templates/sync` M {connection_id} -> 202 Job，不伪造上游已审批。
@@ -351,7 +353,7 @@ POST `/files/{id}/complete` M+CSRF `{sha256}` -> 202 `file_scan` Job(resource=fi
 
 GET `/files`/`/{id}` M `files.read` 返回租户内 File DTO，列表使用 cursor；other tenant 统一 404 或空列表。F10.01-B 只通过内部 handoff 获取同租户、`purpose=contact_import`、`status=ready`、允许格式且 hash 完整的 `{file_id,sha256,status}`；scanning/rejected/跨租户均拒绝。
 
-F20.01-B 首版下载票据只服务 F10.01-C 的 export File：POST `/exports/{id}/download-tickets` 创建 60 秒、same-session 的 `/api/v1/file-downloads/{ticket}`；URL 不是 bearer 权限，网关逐请求核对 ticket SHA-256、M 会话、member、tenant、当前 `contacts.import`、export/File ready 与到期。缺失或跨租户 404，跨会话/撤权 403 `DOWNLOAD_SUBJECT_MISMATCH`，过期 410。响应 `Cache-Control: private,no-store`、`X-Content-Type-Options:nosniff`，支持单段 Range/HEAD；日志只记录 `/file-downloads/{ticket}` 路由模板。S 支持下载、任意 `/files/{id}` ticket 和公开下载仍未开放。
+F20.01-B 下载票据服务 F10.01-C 与 F10.03-A 的 export File：POST `/exports/{id}/download-tickets` 创建 60 秒、same-session 的 `/api/v1/file-downloads/{ticket}`；URL 不是 bearer 权限，网关逐请求核对 ticket SHA-256、M 会话、member、tenant、export dataset 当前所需权限、export/File ready 与到期。import_errors 要求 contacts.import；contacts 要求 contacts.read，完整号码模式额外要求 contacts.pii.read。缺失或跨租户 404，跨会话/撤权 403 `DOWNLOAD_SUBJECT_MISMATCH`，过期 410。响应 `Cache-Control: private,no-store`、`X-Content-Type-Options:nosniff`，支持单段 Range/HEAD；日志只记录 `/file-downloads/{ticket}` 路由模板。S 支持下载、任意 `/files/{id}` ticket 和公开下载仍未开放。
 
 DELETE `/files/{id}`、引用与保留清理不在 F20.01-B；导出 File 到期后拒绝下载，但物理清理继续归后续 retention/OPS。
 
