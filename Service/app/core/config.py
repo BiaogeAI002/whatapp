@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     evolution_api_key: str | None = None
     evolution_webhook_token: str | None = None
     public_service_base_url: str = "http://127.0.0.1:8100"
+    files_private_dir: str = "runtime/private-files"
+    file_upload_max_bytes: int = 10 * 1024 * 1024
     mfa_encryption_keys: dict[str, str] = Field(default_factory=dict)
     mfa_active_key_id: str | None = None
 
@@ -67,12 +69,21 @@ class Settings(BaseSettings):
             raise ValueError("log_backup_count must be between 1 and 100")
         return value
 
+    @field_validator("file_upload_max_bytes")
+    @classmethod
+    def _upload_limit_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 10 * 1024 * 1024:
+            raise ValueError("file_upload_max_bytes must be between 1 and 10485760")
+        return value
+
     @model_validator(mode="after")
     def _production_requires_runtime_config(self) -> "Settings":
         # 生产缺 secret / 数据库地址直接拒绝启动
         if self.app_env == "production":
             if "file" in self.log_output and not os.path.isabs(self.log_dir):
                 raise ValueError("production log_dir must be absolute")
+            if not os.path.isabs(self.files_private_dir):
+                raise ValueError("production files_private_dir must be absolute")
             missing = [
                 name
                 for name, val in (

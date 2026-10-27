@@ -15,6 +15,7 @@ from app.modules.contacts.api import router as contacts_router
 from app.modules.conversations.api import router as conversations_router
 from app.modules.developer.api import router as developer_router
 from app.modules.developer.request_log import KRequestMiddleware
+from app.modules.files.api import router as files_router
 from app.modules.identity.api import org_router as identity_org_router
 from app.modules.identity.api import router as identity_router
 from app.modules.identity.platform_api import router as platform_router
@@ -75,4 +76,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(quick_replies_router, prefix="/api/v1")
     app.include_router(web_support_router, prefix="/api/v1")
     app.include_router(developer_router, prefix="/api/v1")
+    app.include_router(files_router, prefix="/api/v1")
     return app
