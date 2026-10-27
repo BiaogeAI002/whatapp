@@ -1,11 +1,17 @@
 """F20.01-A private upload routes."""
 
 from typing import Any, cast
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, SingleEnvelope
-from app.core.errors import AUTH_REQUIRED
+from app.contracts.schemas import (
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
+from app.core.errors import AUTH_REQUIRED, INVALID_REQUEST
 from app.core.request_id import get_request_id
 from app.modules.files import schemas as sch
 from app.modules.files import service
@@ -18,16 +24,23 @@ from app.modules.identity.api import (
     _tenant_id,
     check_csrf,
 )
+from app.modules.identity.schemas import JobView
 from app.modules.identity.services.common import ServiceError
 
 router = APIRouter(tags=["files"])
 ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES, 410: {"model": ErrorBody}, 413: {"model": ErrorBody}}
 
 
-def _guard(request: Request) -> tuple[str, str]:
+def _guard(
+    request: Request,
+    permission: str,
+    *,
+    mutation: bool = False,
+) -> tuple[str, str]:
     actor, session_id = _actor(request)
-    _require_permission(actor, "files.write")
-    check_csrf(request, session_id)
+    _require_permission(actor, permission)
+    if mutation:
+        check_csrf(request, session_id)
     member = actor.get("member")
     if not isinstance(member, dict) or not isinstance(member.get("id"), str):
         raise ServiceError(AUTH_REQUIRED, "会话缺少成员身份", status_code=401)
@@ -56,7 +69,7 @@ def create_upload_intent(
     request: Request,
     response: Response,
 ):
-    tenant_id, member_id = _guard(request)
+    tenant_id, member_id = _guard(request, "files.write", mutation=True)
     data, _ = service.create_upload_intent(
         tenant_id,
         member_id,
@@ -80,7 +93,7 @@ async def upload_private_file(
     token: str,
     request: Request,
 ) -> Response:
-    tenant_id, member_id = _guard(request)
+    tenant_id, member_id = _guard(request, "files.write", mutation=True)
     raw_length = request.headers.get("content-length")
     try:
         content_length = int(raw_length) if raw_length is not None else None
@@ -95,3 +108,85 @@ async def upload_private_file(
         settings=request.app.state.settings,
     )
     return Response(status_code=204)
+
+
+@router.post(
+    "/files/{id}/complete",
+    status_code=202,
+    response_model=SingleEnvelope[JobView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def complete_private_file(
+    id: UUID,
+    body: sch.CompleteFileRequest,
+    request: Request,
+):
+    tenant_id, member_id = _guard(request, "files.write", mutation=True)
+    data = service.complete_file(
+        tenant_id,
+        member_id,
+        str(id),
+        body,
+        settings=request.app.state.settings,
+    )
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.get(
+    "/files",
+    response_model=ListEnvelope[sch.FileView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_private_files(
+    request: Request,
+    purpose: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=128),
+):
+    tenant_id, _ = _guard(request, "files.read")
+    valid_statuses = {
+        "pending_upload",
+        "quarantined",
+        "scanning",
+        "ready",
+        "rejected",
+        "retrying",
+        "failed",
+        "deleted",
+    }
+    if purpose not in {None, "contact_import"}:
+        raise ServiceError(INVALID_REQUEST, "purpose 无效", status_code=400)
+    if status not in {None, *valid_statuses}:
+        raise ServiceError(INVALID_REQUEST, "status 无效", status_code=400)
+    rows, next_cursor = service.list_files(
+        tenant_id,
+        purpose=purpose,
+        status=status,
+        limit=limit,
+        cursor=cursor,
+    )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
+
+
+@router.get(
+    "/files/{id}",
+    response_model=SingleEnvelope[sch.FileView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def get_private_file(
+    id: UUID,
+    request: Request,
+    response: Response,
+):
+    tenant_id, _ = _guard(request, "files.read")
+    data = service.get_file(tenant_id, str(id))
+    response.headers["ETag"] = f'"{data["version"]}"'
+    return SingleEnvelope(data=data, trace_id=get_request_id())

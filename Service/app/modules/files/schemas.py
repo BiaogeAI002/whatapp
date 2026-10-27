@@ -40,3 +40,35 @@ class UploadIntentView(BaseModel):
     upload_url: str
     expires_at: str
     version: int = Field(ge=1)
+
+
+class CompleteFileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class FileView(BaseModel):
+    id: UUID
+    purpose: Literal["contact_import"]
+    filename: str
+    declared_mime: str
+    detected_mime: str | None
+    size_bytes: int = Field(ge=1)
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    status: Literal[
+        "pending_upload",
+        "quarantined",
+        "scanning",
+        "ready",
+        "rejected",
+        "retrying",
+        "failed",
+        "deleted",
+    ]
+    scan_engine: str | None
+    scan_checked_at: str | None
+    error_code: str | None
+    created_at: str
+    updated_at: str
+    version: int = Field(ge=1)

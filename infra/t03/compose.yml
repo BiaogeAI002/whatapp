@@ -125,8 +125,56 @@ services:
       - infra_default
       - evolution-smoke-net
 
+  clamav:
+    image: clamav/clamav:stable
+    container_name: wa-api-t03-clamav-test
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    volumes:
+      - clamav-db:/var/lib/clamav
+    networks:
+      - infra_default
+
+  file-scan-worker:
+    image: infra-backend:latest
+    container_name: wa-api-t03-file-scan-worker-test
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    depends_on:
+      clamav:
+        condition: service_healthy
+    volumes:
+      - ../../:/work
+      - ${SERVICE_VENV:-../../Service/.venv}:/work/Service/.venv:ro
+      - ${UV_PYTHON_ROOT:-/home/biaogeai002/.local/share/uv/python}:/uvpy:ro
+    working_dir: /work/Service
+    command:
+      - /uvpy/cpython-3.12.12-linux-x86_64-gnu/bin/python3
+      - -m
+      - app.workers.file_scan_worker
+      - --interval
+      - "2"
+    environment:
+      FILES_PRIVATE_DIR: /work/Service/runtime/private-files
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+      CLAMAV_TIMEOUT_SECONDS: "20"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /work/Service/.venv/lib/python3.12/site-packages:/work/Service
+    networks:
+      - infra_default
+
 networks:
   infra_default:
     external: true
   evolution-smoke-net:
     external: true
+
+volumes:
+  clamav-db: {}

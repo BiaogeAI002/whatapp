@@ -28,7 +28,7 @@ def test_clamav_scanner_maps_clean_and_infected(monkeypatch):
     monkeypatch.setattr(
         clamd,
         "ClamdNetworkSocket",
-        lambda **kwargs: Client(None),
+        lambda **kwargs: Client({"stream": ("OK", None)}),
     )
     clean = ClamAVScanner(host="clamav", port=3310).scan(BytesIO(b"bytes"))
     assert clean.status == "clean"

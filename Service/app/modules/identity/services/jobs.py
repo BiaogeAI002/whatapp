@@ -22,6 +22,7 @@ _JOB_NOT_FOUND_MSG = "作业不存在"
 _RESOURCE_URL_TEMPLATES = {
     "invitation": "/api/v1/members/invitations/{}",
     "contact_import": "/api/v1/contact-imports/{}",
+    "file": "/api/v1/files/{}",
 }
 
 

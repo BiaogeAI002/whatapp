@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     public_service_base_url: str = "http://127.0.0.1:8100"
     files_private_dir: str = "runtime/private-files"
     file_upload_max_bytes: int = 10 * 1024 * 1024
+    clamav_host: str = "127.0.0.1"
+    clamav_port: int = 3310
+    clamav_timeout_seconds: float = 20.0
     mfa_encryption_keys: dict[str, str] = Field(default_factory=dict)
     mfa_active_key_id: str | None = None
 
@@ -74,6 +77,20 @@ class Settings(BaseSettings):
     def _upload_limit_must_be_bounded(cls, value: int) -> int:
         if not 1 <= value <= 10 * 1024 * 1024:
             raise ValueError("file_upload_max_bytes must be between 1 and 10485760")
+        return value
+
+    @field_validator("clamav_port")
+    @classmethod
+    def _clamav_port_must_be_valid(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("clamav_port must be between 1 and 65535")
+        return value
+
+    @field_validator("clamav_timeout_seconds")
+    @classmethod
+    def _clamav_timeout_must_be_bounded(cls, value: float) -> float:
+        if not 0.1 <= value <= 300:
+            raise ValueError("clamav_timeout_seconds must be between 0.1 and 300")
         return value
 
     @model_validator(mode="after")

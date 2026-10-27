@@ -62,6 +62,8 @@ class ClamAVScanner:
             for value in values:
                 if isinstance(value, tuple) and len(value) >= 2:
                     status, signature = value[0], value[1]
+                    if status == "OK":
+                        return ScanResult(status="clean", engine="clamav")
                     if status == "FOUND":
                         return ScanResult(
                             status="infected",

@@ -5,23 +5,34 @@ import json
 import os
 import uuid
 from collections.abc import AsyncIterable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import filetype  # type: ignore[import-untyped]
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import db
 from app.core.config import Settings
-from app.core.errors import INVALID_REQUEST, STATE_CONFLICT
+from app.core.errors import INVALID_REQUEST, RESOURCE_NOT_FOUND, STATE_CONFLICT
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.files import schemas as sch
 from app.modules.files.models import FileRecord
+from app.modules.files.scanner import (
+    ClamAVScanner,
+    MalwareScanner,
+    ScanResult,
+)
 from app.modules.files.storage import LocalPrivateStorage
 from app.modules.identity import security as sec
+from app.modules.identity.models import JobRun, Membership
+from app.modules.identity.repository import (
+    created_at_cursor_page,
+    permissions,
+)
+from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services.common import ServiceError, iso, now
 
 FILE_TOO_LARGE = "FILE_TOO_LARGE"
@@ -29,11 +40,21 @@ FILE_TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED"
 UPLOAD_TOKEN_INVALID = "UPLOAD_TOKEN_INVALID"
 UPLOAD_TOKEN_EXPIRED = "UPLOAD_TOKEN_EXPIRED"
 UPLOAD_LENGTH_MISMATCH = "UPLOAD_LENGTH_MISMATCH"
+FILE_HASH_MISMATCH = "FILE_HASH_MISMATCH"
+FILE_NOT_UPLOADED = "FILE_NOT_UPLOADED"
+FILE_STORAGE_UNAVAILABLE = "FILE_STORAGE_UNAVAILABLE"
+FILE_INFECTED = "FILE_INFECTED"
+FILE_SCAN_UNAVAILABLE = "FILE_SCAN_UNAVAILABLE"
+FILE_PERMISSION_REVOKED = "FILE_PERMISSION_REVOKED"
 
 _INTENT_OPERATION = "file.upload_intent.create"
 _INTENT_LIFETIME = timedelta(minutes=15)
 _IDEMPOTENCY_LIFETIME = timedelta(hours=24)
 _CHUNK_SIZE = 1024 * 1024
+_SCAN_LEASE = timedelta(seconds=60)
+_SCAN_RETRY_DELAY = timedelta(seconds=5)
+_SCAN_MAX_ATTEMPTS = 3
+_FILE_NOT_FOUND = "文件不存在"
 
 
 def _request_hash(body: sch.UploadIntentRequest) -> str:
@@ -359,3 +380,453 @@ async def store_upload(
             # 中断、超限或类型不符都不能留下半写对象；token 保持待上传，合法重试仍可使用。
             storage.delete(file_row.storage_key)
             raise
+
+
+def _file_view(row: FileRecord) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "purpose": row.purpose,
+        "filename": row.filename,
+        "declared_mime": row.declared_mime,
+        "detected_mime": row.detected_mime,
+        "size_bytes": row.size_bytes,
+        "sha256": row.sha256,
+        "status": row.status,
+        "scan_engine": row.scan_engine,
+        "scan_checked_at": iso(row.scan_checked_at) if row.scan_checked_at else None,
+        "error_code": row.error_code,
+        "created_at": iso(row.created_at),
+        "updated_at": iso(row.updated_at),
+        "version": row.version,
+    }
+
+
+def _quarantine_digest(storage_key: str, settings: Settings) -> tuple[int, str]:
+    storage = LocalPrivateStorage(settings.files_private_dir)
+    digest = hashlib.sha256()
+    size = 0
+    with storage.open_quarantine(storage_key) as stream:
+        while chunk := stream.read(_CHUNK_SIZE):
+            size += len(chunk)
+            digest.update(chunk)
+    return size, digest.hexdigest()
+
+
+def complete_file(
+    tenant_id: str,
+    member_id: str,
+    file_id: str,
+    body: sch.CompleteFileRequest,
+    *,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    resolved = settings or Settings()
+    current = now()
+    with db.session() as session:
+        file_row = session.execute(
+            select(FileRecord)
+            .where(
+                FileRecord.tenant_id == tenant_id,
+                FileRecord.id == file_id,
+                FileRecord.created_by == member_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if file_row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _FILE_NOT_FOUND, status_code=404)
+        if file_row.status == "pending_upload":
+            raise ServiceError(FILE_NOT_UPLOADED, "文件尚未完成上传", status_code=409)
+        if file_row.sha256 is None or body.sha256 != file_row.sha256:
+            raise ServiceError(FILE_HASH_MISMATCH, "文件 SHA-256 不一致", status_code=409)
+
+        if file_row.status == "quarantined":
+            # complete 不只相信上传时记录，必须重新读取隔离对象并核对大小与 SHA-256。
+            try:
+                actual_size, actual_hash = _quarantine_digest(
+                    file_row.storage_key,
+                    resolved,
+                )
+            except (FileNotFoundError, OSError) as exc:
+                raise ServiceError(
+                    FILE_STORAGE_UNAVAILABLE,
+                    "隔离文件暂不可读取",
+                    status_code=409,
+                ) from exc
+            if actual_size != file_row.size_bytes or actual_hash != file_row.sha256:
+                raise ServiceError(
+                    FILE_HASH_MISMATCH,
+                    "隔离文件完整性校验失败",
+                    status_code=409,
+                )
+
+            file_row.status = "scanning"
+            file_row.updated_at = current
+            file_row.version += 1
+            job = JobRun(
+                tenant_id=tenant_id,
+                kind="file_scan",
+                resource_type="file",
+                resource_id=file_id,
+                initiator_type="member",
+                initiator_id=member_id,
+                expected_resource_version=file_row.version,
+                status="pending",
+                processed=0,
+                succeeded=0,
+                failed=0,
+                attempt=0,
+                created_at=current,
+                updated_at=current,
+                version=1,
+            )
+            session.add(job)
+            session.commit()
+            return job_svc.get_job(tenant_id, job.id)
+
+        existing_job = session.execute(
+            select(JobRun)
+            .where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "file_scan",
+                JobRun.resource_type == "file",
+                JobRun.resource_id == file_id,
+            )
+            .order_by(JobRun.created_at.desc(), JobRun.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if existing_job is None:
+            raise ServiceError(STATE_CONFLICT, "文件扫描作业已失效", status_code=409)
+        return job_svc.get_job(tenant_id, existing_job.id)
+
+
+def get_file(tenant_id: str, file_id: str) -> dict[str, Any]:
+    with db.session() as session:
+        row = session.execute(
+            select(FileRecord).where(
+                FileRecord.tenant_id == tenant_id,
+                FileRecord.id == file_id,
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _FILE_NOT_FOUND, status_code=404)
+        return _file_view(row)
+
+
+def list_files(
+    tenant_id: str,
+    *,
+    purpose: str | None,
+    status: str | None,
+    limit: int,
+    cursor: str | None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    conditions = []
+    if purpose is not None:
+        conditions.append(FileRecord.purpose == purpose)
+    if status is not None:
+        conditions.append(FileRecord.status == status)
+    with db.session() as session:
+        rows, next_cursor = created_at_cursor_page(
+            session,
+            FileRecord,
+            tenant_id,
+            limit=limit,
+            cursor=cursor,
+            extra_conditions=tuple(conditions),
+        )
+        return [_file_view(row) for row in rows], next_cursor
+
+
+def _claimable_scan_job(current: datetime):
+    return or_(
+        JobRun.status == "pending",
+        and_(
+            JobRun.status == "retrying",
+            or_(
+                JobRun.next_retry_at.is_(None),
+                JobRun.next_retry_at <= current,
+            ),
+        ),
+        and_(
+            JobRun.status == "running",
+            JobRun.lease_until.is_not(None),
+            JobRun.lease_until <= current,
+        ),
+    )
+
+
+def has_pending_file_scan() -> bool:
+    current = now()
+    with db.session() as session:
+        return (
+            session.execute(
+                select(JobRun.id)
+                .where(
+                    JobRun.kind == "file_scan",
+                    JobRun.resource_type == "file",
+                    _claimable_scan_job(current),
+                )
+                .limit(1)
+            ).scalar_one_or_none()
+            is not None
+        )
+
+
+def _claim_next_file_scan_job() -> tuple[str, str, str, int] | None:
+    current = now()
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(
+                JobRun.kind == "file_scan",
+                JobRun.resource_type == "file",
+                _claimable_scan_job(current),
+            )
+            .order_by(JobRun.created_at, JobRun.id)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        ).scalar_one_or_none()
+        if job is None:
+            return None
+        file_row = session.execute(
+            select(FileRecord)
+            .where(
+                FileRecord.tenant_id == job.tenant_id,
+                FileRecord.id == job.resource_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if file_row is None or file_row.status not in {"scanning", "retrying"}:
+            job.status = "cancelled"
+            job.error_code = "FILE_SCAN_RESOURCE_INVALID"
+            job.lease_until = None
+            job.updated_at = current
+            job.version += 1
+            session.commit()
+            return None
+
+        # 作业租约与 generation 同时推进；过时 worker 即使晚到也不能写 File 终态。
+        job.status = "running"
+        job.attempt += 1
+        job.lease_generation += 1
+        job.lease_until = current + _SCAN_LEASE
+        job.next_retry_at = None
+        job.updated_at = current
+        job.version += 1
+        file_row.status = "scanning"
+        file_row.updated_at = current
+        file_row.version += 1
+        session.commit()
+        return (
+            str(job.tenant_id),
+            str(job.resource_id),
+            str(job.id),
+            job.lease_generation,
+        )
+
+
+def _scan_member_allowed(
+    session: Session,
+    tenant_id: str,
+    member_id: str,
+) -> bool:
+    member = session.get(Membership, (tenant_id, member_id))
+    return (
+        member is not None
+        and member.status == "active"
+        and "files.write" in permissions(session, tenant_id, member_id)
+    )
+
+
+def _fail_scan(
+    *,
+    file_row: FileRecord,
+    job: JobRun,
+    current: datetime,
+    code: str,
+) -> None:
+    file_row.status = "failed"
+    file_row.error_code = code
+    file_row.updated_at = current
+    file_row.version += 1
+    job.status = "failed"
+    job.processed = 1
+    job.succeeded = 0
+    job.failed = 1
+    job.error_code = code
+    job.lease_until = None
+    job.next_retry_at = None
+    job.result_resource_type = "file"
+    job.result_resource_id = file_row.id
+    job.updated_at = current
+    job.version += 1
+
+
+def process_file_scan_job(
+    tenant_id: str,
+    file_id: str,
+    job_id: str,
+    generation: int,
+    *,
+    settings: Settings | None = None,
+    scanner: MalwareScanner | None = None,
+) -> bool:
+    resolved = settings or Settings()
+    current = now()
+    storage_key: str
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        file_row = session.execute(
+            select(FileRecord)
+            .where(FileRecord.tenant_id == tenant_id, FileRecord.id == file_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if (
+            job is None
+            or file_row is None
+            or job.status != "running"
+            or job.lease_generation != generation
+            or job.lease_until is None
+            or job.lease_until <= current
+        ):
+            return False
+        # 扫描开始前及最终落状态前都按当前角色重新验权，撤权后不得把文件推成 ready。
+        if not _scan_member_allowed(session, tenant_id, file_row.created_by):
+            _fail_scan(
+                file_row=file_row,
+                job=job,
+                current=current,
+                code=FILE_PERMISSION_REVOKED,
+            )
+            session.commit()
+            return True
+        storage_key = file_row.storage_key
+
+    storage_error: str | None = None
+    try:
+        size, digest = _quarantine_digest(storage_key, resolved)
+        with db.session() as session:
+            expected = session.execute(
+                select(FileRecord.size_bytes, FileRecord.sha256).where(
+                    FileRecord.tenant_id == tenant_id,
+                    FileRecord.id == file_id,
+                )
+            ).one()
+        if size != expected[0] or digest != expected[1]:
+            storage_error = FILE_HASH_MISMATCH
+    except (FileNotFoundError, OSError):
+        storage_error = FILE_SCAN_UNAVAILABLE
+
+    if storage_error is not None:
+        scan_result = ScanResult(
+            status="error",
+            error_code=storage_error,
+            engine="storage",
+        )
+    else:
+        active_scanner = scanner or ClamAVScanner(
+            host=resolved.clamav_host,
+            port=resolved.clamav_port,
+            timeout=resolved.clamav_timeout_seconds,
+        )
+        try:
+            storage = LocalPrivateStorage(resolved.files_private_dir)
+            with storage.open_quarantine(storage_key) as stream:
+                scan_result = active_scanner.scan(stream)
+        except Exception:
+            scan_result = ScanResult(
+                status="error",
+                error_code=FILE_SCAN_UNAVAILABLE,
+                engine="clamav",
+            )
+
+    current = now()
+    delete_quarantine = False
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        file_row = session.execute(
+            select(FileRecord)
+            .where(FileRecord.tenant_id == tenant_id, FileRecord.id == file_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if (
+            job is None
+            or file_row is None
+            or job.status != "running"
+            or job.lease_generation != generation
+            or job.lease_until is None
+            or job.lease_until <= current
+        ):
+            return False
+        # 扫描耗时期间可能已被新租约接管；最终写入前再次比较 generation 和租约期限。
+        if not _scan_member_allowed(session, tenant_id, file_row.created_by):
+            _fail_scan(
+                file_row=file_row,
+                job=job,
+                current=current,
+                code=FILE_PERMISSION_REVOKED,
+            )
+            session.commit()
+            return True
+
+        file_row.scan_engine = scan_result.engine
+        file_row.scan_checked_at = current
+        file_row.updated_at = current
+        file_row.version += 1
+        job.processed = 1
+        job.lease_until = None
+        job.updated_at = current
+        job.version += 1
+        job.result_resource_type = "file"
+        job.result_resource_id = file_id
+
+        if scan_result.status == "clean":
+            file_row.status = "ready"
+            file_row.error_code = None
+            job.status = "succeeded"
+            job.succeeded = 1
+            job.failed = 0
+            job.error_code = None
+            job.next_retry_at = None
+        elif scan_result.status == "infected":
+            # 感染文件保留可审计元数据，但字节立即移出隔离区且永远不能满足 ready 交接。
+            file_row.status = "rejected"
+            file_row.error_code = FILE_INFECTED
+            job.status = "succeeded"
+            job.succeeded = 0
+            job.failed = 1
+            job.error_code = FILE_INFECTED
+            job.next_retry_at = None
+            delete_quarantine = True
+        else:
+            # 扫描器或隔离存储不可用按固定次数退避重试，耗尽后 failed，绝不降级放行。
+            error_code = scan_result.error_code or FILE_SCAN_UNAVAILABLE
+            job.error_code = error_code
+            job.succeeded = 0
+            job.failed = 1
+            if job.attempt >= _SCAN_MAX_ATTEMPTS:
+                file_row.status = "failed"
+                file_row.error_code = error_code
+                job.status = "failed"
+                job.next_retry_at = None
+            else:
+                file_row.status = "retrying"
+                file_row.error_code = error_code
+                job.status = "retrying"
+                job.next_retry_at = current + _SCAN_RETRY_DELAY
+        session.commit()
+
+    if delete_quarantine:
+        try:
+            LocalPrivateStorage(resolved.files_private_dir).delete(storage_key)
+        except (FileNotFoundError, OSError):
+            pass
+    return True

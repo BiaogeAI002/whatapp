@@ -62,6 +62,11 @@ class LocalPrivateStorage:
             raise FileNotFoundError("temporary upload does not exist")
         os.replace(temporary, final_path)
         os.chmod(final_path, 0o600)
+        directory_fd = os.open(final_path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
 
     def open_quarantine(self, storage_key: str) -> BinaryIO:
         path = self._path(storage_key)
