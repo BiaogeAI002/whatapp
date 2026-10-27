@@ -15,6 +15,7 @@ from app.modules.contacts.api import router as contacts_router
 from app.modules.conversations.api import router as conversations_router
 from app.modules.developer.api import router as developer_router
 from app.modules.developer.request_log import KRequestMiddleware
+from app.modules.exports.api import router as exports_router
 from app.modules.files.api import router as files_router
 from app.modules.identity.api import org_router as identity_org_router
 from app.modules.identity.api import router as identity_router
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # API05 路由骨架：M-only；业务实现完成前统一 501，不伪装 connected
     app.include_router(connections_router, prefix="/api/v1")
     app.include_router(contact_imports_router, prefix="/api/v1")
+    app.include_router(exports_router, prefix="/api/v1")
     app.include_router(contacts_router, prefix="/api/v1")
     # API06 F06.01 会话与消息读取：M-only
     app.include_router(conversations_router, prefix="/api/v1")

@@ -10,6 +10,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
+pytest_plugins = ("tests.integration.contact_imports.conftest",)
+
 
 @pytest.fixture(scope="module")
 def isolated_rev23_engine():
@@ -48,3 +50,59 @@ def isolated_rev23_engine():
                 f"DROP DATABASE IF EXISTS `{database_name}`"
             )
         server_engine.dispose()
+
+
+@pytest.fixture()
+def import_with_errors(client, import_setup):
+    admin = import_setup["switch"]("admin")
+    response = client.post(
+        "/api/v1/contact-imports/manual",
+        json={
+            "rows": [
+                {
+                    "phone": "13900009901",
+                    "display_name": "=SUM(1,1)",
+                    "variables": {"first_name": "Alice"},
+                },
+                {
+                    "phone": "13900009901",
+                    "display_name": "Alice B",
+                    "variables": {"first_name": "Alicia"},
+                },
+                {
+                    "phone": "13900009902",
+                    "display_name": "Valid Contact",
+                    "variables": {"first_name": "Valid"},
+                },
+                {
+                    "phone": "bad",
+                    "display_name": "Bad phone",
+                    "variables": {"first_name": "Error"},
+                },
+            ],
+            "default_region": "CN",
+        },
+        headers={
+            "Origin": "http://testserver",
+            "X-CSRF-Token": admin["csrf"],
+            "Idempotency-Key": "f1001c-export-fixture",
+        },
+    )
+    assert response.status_code == 202, response.text
+    import_id = response.json()["data"]["resource"]["id"]
+
+    from app.workers.contact_import_worker import run_once as run_import_once
+
+    assert run_import_once() is True
+    detail = client.get(
+        f"/api/v1/contact-imports/{import_id}",
+        headers={"Origin": "http://testserver"},
+    ).json()["data"]
+    assert detail["status"] == "ready"
+    assert detail["counts"]["error"] == 1
+    assert detail["counts"]["conflict"] == 1
+    return {
+        **detail,
+        "actor": admin,
+        "setup": import_setup,
+    }

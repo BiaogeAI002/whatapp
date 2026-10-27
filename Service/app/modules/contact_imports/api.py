@@ -94,6 +94,7 @@ def create_manual_import(
         _member_id(actor),
         body,
         idempotency_key=_require_idempotency_key(request),
+        settings=request.app.state.settings,
     )
     return SingleEnvelope(data=data, trace_id=get_request_id())
 

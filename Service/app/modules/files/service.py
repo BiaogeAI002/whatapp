@@ -25,7 +25,7 @@ from app.modules.files.scanner import (
     MalwareScanner,
     ScanResult,
 )
-from app.modules.files.storage import LocalPrivateStorage
+from app.modules.files.storage import LocalPrivateStorage, StorageSecurityError
 from app.modules.identity import security as sec
 from app.modules.identity.models import JobRun, Membership
 from app.modules.identity.repository import (
@@ -55,6 +55,76 @@ _SCAN_LEASE = timedelta(seconds=60)
 _SCAN_RETRY_DELAY = timedelta(seconds=5)
 _SCAN_MAX_ATTEMPTS = 3
 _FILE_NOT_FOUND = "文件不存在"
+
+
+def stage_generated_export_file(
+    session: Session,
+    tenant_id: str,
+    member_id: str,
+    *,
+    filename: str,
+    content: bytes,
+    expires_at: datetime,
+    settings: Settings,
+) -> FileRecord:
+    """Write an internally generated CSV and stage its tenant-private File row."""
+
+    timestamp = now()
+    file_id = str(uuid.uuid4())
+    storage_key = f"tenants/{tenant_id}/exports/{file_id}.csv"
+    storage = LocalPrivateStorage(settings.files_private_dir)
+    try:
+        temporary = storage.temporary_upload_path(storage_key)
+        with temporary.open("wb") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        storage.commit_quarantine(storage_key)
+    except Exception:
+        storage.delete(storage_key)
+        raise
+    row = FileRecord(
+        tenant_id=tenant_id,
+        id=file_id,
+        purpose="export",
+        storage_key=storage_key,
+        filename=filename,
+        declared_mime="text/csv",
+        detected_mime="text/csv",
+        size_bytes=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        status="ready",
+        upload_token_hash=None,
+        upload_expires_at=None,
+        uploaded_at=timestamp,
+        expires_at=expires_at,
+        scan_engine="internal_csv",
+        scan_checked_at=timestamp,
+        error_code=None,
+        created_by=member_id,
+        created_at=timestamp,
+        updated_at=timestamp,
+        version=1,
+    )
+    session.add(row)
+    try:
+        session.flush()
+    except Exception:
+        storage.delete(storage_key)
+        raise
+    return row
+
+
+def delete_generated_export_file(
+    storage_key: str,
+    settings: Settings,
+) -> None:
+    """Best-effort cleanup for a generated File after a failed DB transaction."""
+
+    try:
+        LocalPrivateStorage(settings.files_private_dir).delete(storage_key)
+    except (OSError, StorageSecurityError):
+        pass
 
 
 def _request_hash(body: sch.UploadIntentRequest) -> str:

@@ -729,6 +729,38 @@ def list_import_rows(
         ], next_cursor
 
 
+def list_import_error_export_rows(
+    tenant_id: str,
+    import_id: str,
+    *,
+    settings: Settings,
+    limit: int = 1001,
+) -> list[dict[str, Any]]:
+    """Return the bounded masked row snapshots used by F10.01-C CSV generation."""
+
+    with db.session() as session:
+        rows = list(
+            session.execute(
+                select(ContactImportRow)
+                .where(
+                    ContactImportRow.tenant_id == tenant_id,
+                    ContactImportRow.import_id == import_id,
+                    ContactImportRow.disposition.in_(
+                        ("error", "duplicate", "conflict")
+                    ),
+                )
+                .order_by(ContactImportRow.row_number)
+                .limit(limit)
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            _row_view(row, full_phone=False, settings=settings)
+            for row in rows
+        ]
+
+
 def _claim_next_job(kind: str) -> tuple[str, str, str, int] | None:
     current = now()
     with db.session() as session:
