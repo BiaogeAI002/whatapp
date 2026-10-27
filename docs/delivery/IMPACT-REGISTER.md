@@ -540,3 +540,66 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 自动化覆盖 PII 创建拒绝、worker 撤权失败、ticket PII 撤销、跨租户 404、幂等/CAS 与行列上限。
 - 最终门禁：Service 808 passed，line 93.12% / branch 80.19%；API Client 40/40，Admin 215/215，OpenAPI lock 4/4，Ruff、mypy 135 文件、Compose 和 diff check 通过。
 - 证据见 `docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md`；独立 GPT 复查仍 pending，不合并 `main`。
+
+<a id="impact-015"></a>
+
+## IMPACT-015：F20.02-A 私有文件引用保护与安全删除（2026-10-26）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f20.02a-file-safe-delete` |
+| 基线 | `6de2938`，堆叠在 F10.03-A 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | F20.02-A 引用保护、异步安全删除和真实 `/files` 页面 |
+| 功能状态 | F20.02-A `connected` |
+| 独立技术复查 | REV-022 local accepted；独立 GPT 复查 pending |
+
+### 直接影响
+
+| 编号 | 功能 | 变更前 | 变更后 | 边界 |
+| --- | --- | --- | --- | --- |
+| F20 File DTO | 文件读取 | 无引用信息 | 返回 `references:[{type,id,status}]`；Contact Import 使用 Import 状态，Export 使用 `export_generate` Job 状态 | 不返回 filters、正文、storage key 或任意路径 |
+| F20 File list | 文件列表 | 仅接受 `contact_import` purpose | 接受 `contact_import/export`、status 和 cursor | 不提供全租户外文件搜索 |
+| F20.02-A delete | 文件删除 | 无 HTTP 删除 | `DELETE /files/{id}` 返回 `202 file_delete` Job | 只允许 ready/rejected/failed、无引用 File |
+| F20.02-A worker | 私有字节清理 | 仅扫描/导出 worker | 独立 file delete worker 清字节、保留 metadata 并置 `deleted` | 不物理删 File 行，不恢复已发送字节 |
+| F10.01-B import | ready File handoff | 单次读取 ready File | 读取与最终落库都拒绝活动删除 Job；落库锁 File 复验版本/hash/MIME | 不允许删除与 Import 引用竞态形成悬空引用 |
+| F20 UI | `/files` | 固定演示数据 | 真实列表、引用、权限、CAS 删除、Job 轮询和错误 trace | 不在本页上传；上传仍由联系人导入页控制 |
+
+### 跨层影响
+
+- 复用 `files`、`contact_imports.file_id`、`export_jobs.file_id` 与 `job_runs`；本批无 Alembic revision，验收库保持 rev24。
+- 新增 `kind=file_delete` Job、租约/generation、expected File version 和独立 worker；Job 版本与 File 版本分开读取。
+- 普通删除只识别 Contact Import 与 Export 两个白名单引用，不建立通用多态引用平台。
+- 删除要求当前 `files.write`；读取和引用 DTO 继续要求 `files.read`；跨租户仍 404。
+- DELETE 要求 CSRF、If-Match、持久 Idempotency-Key；同键同意图继承 Job，异意图 409。
+- worker 在字节删除前后均检查 Job generation/租约、File 版本、当前权限、状态和引用；最终状态由第二次锁提交。
+- `FileNotFound` 幂等成功；其他存储错误 fail Job 并保留 File metadata，不伪造删除完成。
+- Contact Import 在读取和最终落库阶段拒绝活动删除 Job；已解析请求在 File 版本/状态变化后不能落库存引用。
+- API Client 新增 `deletePrivateFile`，`listPrivateFiles` 接受 `export` purpose；生成类型包含 references。
+- `/files` 从 F20 通用 demo 行移出，F20.02-A 单独登记 `connected`；runtime OpenAPI、生成 TS 和 Markdown 契约同步。
+- 被 Export Job 引用的 File 删除返回 `RESOURCE_IN_USE`；到期下载拒绝和批量物理清理由后续处理。
+
+### 明确不受影响
+
+- Contact Import parser、加密行快照、validation/apply 和联系人合并语义。
+- Export dataset policy、CSV 编码、ticket 绑定、GET/HEAD/Range 网关及到期拒绝。
+- K/P/S 身份面、provider/Evolution 连接、消息发送、回执和额度。
+- 公告、字典、品牌素材、通用媒体上传和任意 File 下载票据。
+- `main` 合并和独立 GPT 技术复查结论。
+
+### 验证证据
+
+- 真实 Chrome：引用/扫描阻断、跨租户 404、同键同 Job、UI/API 删除、metadata 状态刷新和 connected banner。
+- 磁盘核对：两个删除对象消失，Contact Import 引用与 scanning 对象保留。
+- API Client/Admin：headers、真实列表、引用、read-only 隐藏、Job 轮询和 409/trace 展示。
+- Service 全量 821 passed，line 92.78% / branch 83.71%；API Client 41/41，Admin 219/219；Ruff、mypy 137 文件、Compose、OpenAPI 双跑和 Admin build 通过。
+- 详细记录：[F20.02A-FILE-SAFE-DELETE-TEST.md](F20.02A-FILE-SAFE-DELETE-TEST.md)。
+- 证据：[验收 JSON](artifacts/f20.02a/acceptance-result.json)、[Chrome 截图](artifacts/f20.02a/01-file-delete.png)。
+
+### 未关闭门禁
+
+- REV-022 独立 GPT 技术复查 pending。
+- F20.02-B 自动到期、批量保留清理、隐私擦除和运维恢复演练未实施。
+- 当前堆叠分支不合并 `main`。

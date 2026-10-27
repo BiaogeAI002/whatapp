@@ -18,7 +18,7 @@
 | F12/F13/F14 | 市场、审核、配置、发布、公开预览 | API12/API13/API14 |
 | F15/F16 | 分析、访问、透视、访客 | API15/API16 |
 | F17/F18 | 套餐、订阅、账单、条件出口 | API17/API18 |
-| F19/F20 | 品牌/分类设置、通用文件、公告、字典仍为演示；F20.01-A 私有文件核心与 F20.01-B 同会话下载票据/字节网关已接入 | API19/API20 |
+| F19/F20 | 品牌/分类设置、公告、字典仍为演示；F20.01-A/B 与 F20.02-A 私有文件、下载票据和引用保护/安全删除已接入 | API19/API20 |
 | F21/F22 | 日志、任务、隐私恢复入口、沙箱商品订单 | API21/API22 |
 
 ## 占位标准
@@ -42,7 +42,7 @@
 - 确认结果明确显示营销同意新增数为 0；导入不能覆盖退订或屏蔽，也不判断号码注册或活跃状态。
 - 错误清单可生成 UTF-8 BOM CSV，只含 error/duplicate/conflict 行，号码遮罩并对公式前缀做转义；60 秒票据仍要求当前 M member/session 和 `contacts.import`，支持同会话 HEAD/Range。
 - 联系人导出现在支持 tag/source/suppressed 过滤，默认遮罩；只有显式选择并当前具备 `contacts.pii.read` 时才输出完整 E.164。
-- 通用 F20 `/files` 页、任意 File 下载和物理清理不在本切片。
+- `/files` 由 F20.02-A 接入真实列表和引用保护；Contact Import 创建会拒绝活动删除 Job。任意 File 下载、批量到期清理和隐私擦除仍不在本切片。
 
 ## 模板市场与发布专项页面（2026-10-15）
 
@@ -115,19 +115,20 @@
 
 ## 文件、公告与字典专项页面（2026-10-15）
 
-`/files`、`/announcements` 和 `/dictionaries` 已由通用资源页替换为 F20 专项视图：
+`/files` 已接入 F20.02-A，公告与字典仍为 F20 演示视图：
 
-- 文件页只读取名称、浏览器 MIME 和大小，创建本地隔离区元数据；不会上传或保留文件字节。
-- 普通文件限制为批准的 PNG/JPEG/WebP/PDF/MP4，最大 20 MiB；SVG/ICO 仅允许品牌用途并限制 2 MiB，演示派生 PNG 元数据。
-- 文件状态遵循 quarantined、scanning、ready/rejected 终态；只有 ready 文件可申请私有下载或删除。
-- 私有下载入口不生成对象存储地址或虚假票据；被引用文件删除会明确冲突。
+- 文件页读取真实 tenant-private File、purpose、状态、版本和 Contact Import/Export 白名单引用，不返回 storage key 或任意路径。
+- `files.read` 可读取列表与详情；`files.write` 才能看到并提交符合条件的安全删除。
+- 只有 ready/rejected/failed 且无引用 File 可删除；scanning/retrying 显示处理中，被引用行显示“被引用，不能删除”。
+- 删除使用精确 `If-Match` 和每请求 `Idempotency-Key`，提交后轮询独立 `file_delete` Job，完成再刷新真实状态。
+- 页面保留 HTTP status、业务 code 和 trace_id；API 失败不回退演示数据。
 - 公告必须选择至少一个授权组织，空范围不解释为全租户；正文按安全文本展示并拒绝危险脚本模式。
 - 公告发布和停用使用版本校验，到期时间由固定演示服务端时间判断；普通租户页面不提供平台全局公告。
 - 字典类别固定，类别内代码唯一且创建后不可修改；标签和启用状态可更新。
 - 停用字典值只影响后续选择，不改写已有业务历史快照。
 - F20.01-A 已提供 API Client 的私有文件 intent/PUT/complete/detail/list、服务端字节/MIME/hash 复核、ClamAV 扫描和 F10.01-B ready handoff。
 - F20.01-B 已提供 import_errors 与 contacts 导出 File 的 60 秒 member/M 会话票据和 GET/HEAD/Range 字节网关；票据不是 bearer 权限，跨会话、dataset 对应权限撤销或到期均拒绝。
-- 本页仍为演示，不读取这些真实文件；后续 API20 仍需接入通用 `/files` 产品页、引用事务、组织授权、删除/保留编排、持久化公告/字典与其余文件用途。
+- F20.02-A 已提供真实 `/files` 页、异步安全删除、引用竞态保护和 registry connected；自动到期、批量保留、隐私擦除、组织授权文件用途和持久化公告/字典仍待后续。
 
 ## 日志、任务与隐私恢复专项页面（2026-10-15）
 

@@ -126,9 +126,10 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F19.03 | GET head -> PUT key 得 candidate/base -> validate -> GET revision -> activate If-Match | configuration head/revisions，passed 且 base 一致才原子激活 | 另一人抢先激活 409；失败不改现用；rollback 新候选重测秘密，不能直返旧无效 secret | AC19.03；闭合 |
 | F20.01-A | upload intent -> 一次性 PUT -> complete -> scan Job -> ready/handoff | 隔离字节、服务端 hash/MIME、独立 worker、租约 generation；F10.01-B 仅拿 ready File ID/hash/status | MIME/感染/未 ready/跨租户拒绝；token 重放拒绝；DTO 无 storage/path；下载由 F20.01-B 单独绑定会话和权限 | AC20.01A；本地真实 ClamAV/Chrome 已通过 |
 | F20.01-B | export File -> 60 秒 download ticket -> 同会话 GET/HEAD/Range 字节网关 | 下载绑定同 tenant/member/M auth session；import_errors 重验 contacts.import，contacts 重验 contacts.read（完整号码额外 PII）；ticket 只存 SHA-256，每次重验 export/File 状态与到期 | 跨会话/撤权 403，到期/撤销 410，未知/跨租户 404；S/任意 File ticket、公开资产和对象存储 302 仍未开放 | AC20.01 租户 M 下载子链通过；P/G 目录与通用文件后续 |
+| F20.02-A | M `files.write` DELETE ready/rejected/failed File -> file_delete Job -> 锁内复验 -> 清字节 -> deleted | 引用先阻断；Job generation/租约、当前权限、If-Match 和 File 状态在字节删除前复核；Contact Import 读取和最终落库拒绝活动删除 Job，并锁定 File 校验解析时版本/hash/MIME | 409 `RESOURCE_IN_USE`/`FILE_STATE_CONFLICT`，跨租户 404，同键重放同 Job；元数据保留，存储错误不伪装成功；不做批量到期清理 | AC20.02A；真实 Chrome、独立 worker、磁盘移除和引用/扫描保留已通过 |
 
 2026-10-26 F20.01-B 实现证据：rev23 新增 `export_jobs`、`download_tickets`，独立 export worker 生成 24 小时内部 CSV File，票据 URL 支持 HEAD 与单段 Range 且不属于 bearer 权限。真实 Chrome 下载、同会话 Range、跨会话拒绝，以及自动化撤权、过期、撤销、跨租户和权限撤销测试均通过；证据见[API10 F10.01-C 本地验收](../delivery/API10-F1001C-LOCAL-MANUAL-TEST.md)。
-| F20.02 | 用户删被引用文件或发 privacy request -> 审批 -> 作业 | 普通删 RESOURCE_IN_USE；批准擦除协调引用/缓存/导出/备份到期 | 不删其他租户、不删必要不可识别金额；已发字节不承诺收回；擦除记录可审计 | AC20.02；内部闭合，保留 DEC05 |
+| F20.02 | 用户删除无业务引用 File，或未来申请 privacy erase -> 审批 -> 作业 | F20.02-A 普通删仅清私有字节并保留元数据；privacy erase 仍需协调引用、缓存、导出和备份到期 | 不删其他租户；活动引用不删；擦除记录可审计；批量到期/隐私擦除不在 A 切片 | AC20.02A 本地验收；AC20.02 隐私擦除仍待 DEC05/后续 |
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
 | F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | tenant 审计与未识别/平台拒绝分 T/G，日志脱敏，范围只读 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | AC21.01；闭合 |
 | F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | 持久 generation、initiator_type/id、expected_resource_version，T/G Job 独立 | stale worker 不再新发，但已有可信结果仍合并；unknown 发送不通用 retry；权限撤销拒绝 | AC21.02；闭合 |

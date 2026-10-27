@@ -36,6 +36,9 @@
 | `files/test_upload_intents.py` | 一次 intent/PUT：权限、CSRF、幂等轮换、类型/大小、私有权限、token 重放/过期和跨租户 |
 | `files/test_upload_complete_scan.py` | complete hash、file-scan 租约/generation、clean/感染/重试、权限撤销与安全 File 读取 |
 | `files/test_file_handoff.py` | F10.01-B 只消费 ready 同租户 File，scanning/rejected/跨租户拒绝 |
+| `files/test_file_references.py` | F20.02-A Contact Import/Export 白名单引用、purpose 过滤与敏感存储字段缺席 |
+| `files/test_file_delete_api.py` | F20.02-A 删除 precondition、状态/引用阻断、幂等重放、跨租户和失败 Job 重建 |
+| `files/test_file_delete_worker.py` | file_delete 租约/generation、权限/版本/引用复验、存储错误与真实字节删除 |
 
 ## 必要流程
 

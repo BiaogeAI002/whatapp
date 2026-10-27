@@ -1027,23 +1027,28 @@
       "id": "F20",
       "maintenance": {
         "date": "2026-10-26",
-        "review": "REV-018; REV-020; REV-021 local pending independent review",
-        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B provides member/M-auth-session-bound 60-second download tickets and GET/HEAD/Range gateway checks for import_errors and bounded contacts export Files with dataset-specific permissions",
+        "review": "REV-018; REV-020; REV-021; REV-022 local pending independent review",
+        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B provides member/M-auth-session-bound 60-second download tickets and GET/HEAD/Range gateway checks; F20.02-A adds guarded asynchronous deletion for unreferenced ready/rejected/failed Files while preserving metadata",
         "tests": [
           "Service/tests/unit/files/test_scanner.py",
           "Service/tests/unit/files/test_storage.py",
           "Service/tests/integration/files/test_upload_intents.py",
           "Service/tests/integration/files/test_upload_complete_scan.py",
           "Service/tests/integration/files/test_file_handoff.py",
+          "Service/tests/integration/files/test_file_references.py",
+          "Service/tests/integration/files/test_file_delete_api.py",
+          "Service/tests/integration/files/test_file_delete_worker.py",
+          "Service/tests/integration/contact_imports/test_file_import_api.py",
           "Service/tests/integration/exports/test_rev23_migration.py",
           "Service/tests/integration/exports/test_rev24_migration.py",
           "Service/tests/integration/exports/test_contact_export_worker.py",
           "Service/tests/integration/exports/test_download_tickets.py",
           "docs/delivery/F20.01A-OVERDESIGN-REVIEW.md",
           "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md",
-          "docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md"
+          "docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md",
+          "docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md"
         ],
-        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md"
+        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md; docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md; docs/delivery/artifacts/f20.02a/acceptance-result.json"
       },
       "requirements": [
         "F20.01",
@@ -1055,7 +1060,7 @@
         "A20",
         "B22"
       ],
-      "disposition": "f20_01a_private_file_core_and_f20_01b_export_download_connected_generic_f20_planned",
+      "disposition": "f20_01a_private_file_core_f20_01b_export_download_and_f20_02a_safe_delete_connected_generic_f20_remaining_planned",
       "flows": [
         "WF11"
       ],

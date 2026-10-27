@@ -742,3 +742,16 @@
 - 真实 Chrome 使用遮罩成员下载 369-byte CSV、PII 管理员下载 375-byte CSV，验证公式防护、擦除/lead 排除、HEAD 200、Range 206 和跨会话 403。种子脚本首次因 User→Membership 插入顺序触发 FK，修正为先写 User 后重跑通过。
 - 最终门禁：Service **808 passed**，line **93.12%** / branch **80.19%**；API Client 40/40，Admin 215/215，OpenAPI lock 4/4 与双跑 SHA-256 `553d6a06de2ec262849159375e57397addae41092a5a5497e208a619350f9e8b`，Ruff、mypy 135 文件、Compose 与 diff check 通过。
 - 证据见 `docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md`、验收 JSON 与真实 Chrome 截图。F10.03-A 转 connected；F20.02 物理清理/引用删除和通用 `/files` 页面仍为后续，当前堆叠分支不合并 `main`。
+
+## 2026-10-26 F20.02-A 私有文件引用保护与安全删除
+
+- 用户批准 F20.02-A。File DTO 增加 Contact Import/Export 白名单引用；`GET /files` 接受 `contact_import/export`、状态和 cursor，不暴露 storage key、路径、filters 或行内容。
+- `DELETE /files/{id}` 要求当前 `files.write`、CSRF、If-Match 和持久 Idempotency-Key；只允许 ready/rejected/failed 且无引用 File，处理中返回 `FILE_STATE_CONFLICT`，活动引用返回 `RESOURCE_IN_USE`。
+- 同一键与同 File/version 返回同一 `file_delete` Job，异意图 409；失败 Job 不被后续新请求复用。该命令只返回 202，真实完成由独立 worker 决定。
+- 新 `file_delete_worker` 使用 Job 租约 generation，在字节删除前后重验成员权限、File 版本、状态和引用；文件系统 I/O 不占数据库事务，最终 File/Job 状态在第二次锁后提交。FileNotFound 幂等成功，其他存储错误 fail Job 且保留 metadata。
+- Contact Import 在 ready handoff 时拒绝活动删除 Job；最终落库事务再锁定 File、复验解析时版本/hash/MIME，关闭删除与引用创建竞态。
+- `/files` 从固定演示替换为真实列表、引用、权限、CAS 删除、Job 轮询、加载更多和 trace 错误页；无 demo fallback。F20.02-A 独立登记 connected，F20 通用行只保留公告/字典 demo。
+- 真实 Chrome 通过 Contact Import/Export 引用阻断、scanning 409、跨租户 404、同键同 Job、API 与 UI 删除、connected banner 和“已删除”状态；磁盘核对确认两个目标字节消失、引用和 scanning 对象保留。
+- 首轮全量误与定向 MySQL 测试并发，`clean_tables` 互相清库导致结果无效；停止残留 pytest 后串行重跑。首轮干净套件 820 passed + 1 条审核台账旧分支断言失败，更新为 F20.02-A 后最终 **821 passed**。
+- 最终门禁：Service **821 passed**，line **92.78%** / branch **83.71%**；F20.02-A 定向删除 API/worker 10 passed；rev24 无 schema 变更，`alembic check` 无新操作；OpenAPI 双跑 SHA-256 `14cc93025da71da9a1df019217a487de4d9aa05dba68d1fe1127cc466ba0cbb5`；API Client **41/41**、Admin **219/219**、typecheck/lint/build、Ruff、mypy 137 文件、Compose 与 diff check 通过。
+- 证据见 `docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md`、验收 JSON 和真实 Chrome 截图。F20.02-A 转 connected；F20.02-B 自动到期/批量保留/隐私擦除继续后续，REV-022 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。
