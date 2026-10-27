@@ -3,7 +3,7 @@
 from typing import Any, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 
 from app.contracts.schemas import ErrorBody, SingleEnvelope
 from app.core.errors import AUTH_REQUIRED
@@ -81,3 +81,26 @@ def get_export(id: UUID, request: Request):
         data=service.get_export(tenant_id, str(id)),
         trace_id=get_request_id(),
     )
+
+
+@router.post(
+    "/exports/{id}/download-tickets",
+    response_model=SingleEnvelope[sch.DownloadTicketView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def create_export_download_ticket(
+    id: UUID,
+    request: Request,
+    response: Response,
+):
+    tenant_id, member_id = _guard(request, mutation=True)
+    _, session_id = _actor(request)
+    data = service.issue_export_download_ticket(
+        tenant_id,
+        member_id,
+        session_id,
+        str(id),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())

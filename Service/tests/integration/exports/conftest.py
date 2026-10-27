@@ -106,3 +106,44 @@ def import_with_errors(client, import_setup):
         "actor": admin,
         "setup": import_setup,
     }
+
+
+@pytest.fixture()
+def completed_export(client, import_with_errors):
+    from app.workers.export_worker import run_once as run_export_once
+
+    actor = import_with_errors["setup"]["switch"]("admin")
+    response = client.post(
+        "/api/v1/exports",
+        json={
+            "dataset": "import_errors",
+            "filters": {"import_id": import_with_errors["id"]},
+            "fields": [
+                "row_number",
+                "disposition",
+                "error_codes",
+                "phone_masked",
+                "display_name",
+                "variables",
+            ],
+        },
+        headers={
+            "Origin": "http://testserver",
+            "X-CSRF-Token": actor["csrf"],
+            "Idempotency-Key": "f1001c-ticket-export",
+        },
+    )
+    assert response.status_code == 202, response.text
+    export_id = response.json()["data"]["resource"]["id"]
+    assert run_export_once(settings=client.app.state.settings) is True
+    detail = client.get(
+        f"/api/v1/exports/{export_id}",
+        headers={"Origin": "http://testserver"},
+    ).json()["data"]
+    assert detail["status"] == "succeeded"
+    return {
+        **detail,
+        "actor": actor,
+        "import": import_with_errors,
+        "setup": import_with_errors["setup"],
+    }

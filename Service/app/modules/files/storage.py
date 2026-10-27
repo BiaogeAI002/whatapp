@@ -16,6 +16,8 @@ class PrivateStorage(Protocol):
 
     def open_quarantine(self, storage_key: str) -> BinaryIO: ...
 
+    def resolve_quarantine_path(self, storage_key: str) -> Path: ...
+
     def delete(self, storage_key: str) -> None: ...
 
 
@@ -73,6 +75,12 @@ class LocalPrivateStorage:
         if path.is_symlink() or not path.is_file():
             raise FileNotFoundError("quarantine object does not exist")
         return path.open("rb")
+
+    def resolve_quarantine_path(self, storage_key: str) -> Path:
+        path = self._path(storage_key)
+        if path.is_symlink() or not path.is_file():
+            raise FileNotFoundError("quarantine object does not exist")
+        return path
 
     def delete(self, storage_key: str) -> None:
         path = self._path(storage_key)

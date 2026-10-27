@@ -4,6 +4,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import FileResponse
 
 from app.contracts.schemas import (
     ErrorBody,
@@ -15,6 +16,7 @@ from app.core.errors import AUTH_REQUIRED, INVALID_REQUEST
 from app.core.request_id import get_request_id
 from app.modules.files import schemas as sch
 from app.modules.files import service
+from app.modules.files.downloads import authorize_export_download
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
@@ -45,6 +47,36 @@ def _guard(
     if not isinstance(member, dict) or not isinstance(member.get("id"), str):
         raise ServiceError(AUTH_REQUIRED, "会话缺少成员身份", status_code=401)
     return _tenant_id(session_id), member["id"]
+
+
+@router.api_route(
+    "/file-downloads/{ticket}",
+    methods=["GET", "HEAD"],
+    response_class=FileResponse,
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def download_private_file(ticket: str, request: Request):
+    actor, session_id = _actor(request)
+    member = actor.get("member")
+    if not isinstance(member, dict) or not isinstance(member.get("id"), str):
+        raise ServiceError(AUTH_REQUIRED, "会话缺少成员身份", status_code=401)
+    download = authorize_export_download(
+        _tenant_id(session_id),
+        member["id"],
+        session_id,
+        ticket,
+        settings=request.app.state.settings,
+    )
+    return FileResponse(
+        download.path,
+        media_type="text/csv",
+        filename=download.filename,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post(
