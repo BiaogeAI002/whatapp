@@ -9,6 +9,7 @@ from app import db
 from app.core.config import Settings
 from app.core.errors import RESOURCE_NOT_FOUND
 from app.modules.exports.models import DownloadTicket, ExportJob
+from app.modules.exports.policy import required_export_permissions
 from app.modules.files.models import FileRecord
 from app.modules.files.storage import LocalPrivateStorage
 from app.modules.identity import security as sec
@@ -72,12 +73,27 @@ def authorize_export_download(
         file_row = session.get(FileRecord, (tenant_id, ticket_row.file_id))
         member = session.get(Membership, (tenant_id, member_id))
         current_permissions = permissions(session, tenant_id, member_id)
+        required_permissions = (
+            set(
+                required_export_permissions(
+                    export_row.dataset,
+                    bool(
+                        export_row.filters.get(
+                            "include_full_phone",
+                            False,
+                        )
+                    ),
+                )
+            )
+            if export_row is not None
+            else set()
+        )
         if (
             export_row is None
             or file_row is None
             or member is None
             or member.status != "active"
-            or "contacts.import" not in current_permissions
+            or not required_permissions.issubset(current_permissions)
         ):
             raise ServiceError(
                 "DOWNLOAD_SUBJECT_MISMATCH",

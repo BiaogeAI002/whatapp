@@ -276,3 +276,57 @@ def test_ticket_issue_rejects_non_succeeded_export_job(
     denied = _issue(client, completed_export)
     assert denied.status_code == 409
     assert denied.json()["error"]["code"] == "STATE_CONFLICT"
+
+
+def test_masked_contact_export_ticket_uses_contacts_read(
+    client,
+    completed_masked_contact_export,
+):
+    issued = _issue(client, completed_masked_contact_export)
+    ticket_url = _token_url(issued)
+
+    downloaded = client.get(ticket_url, headers={"Range": "bytes=0-9"})
+    assert downloaded.status_code == 206
+    assert len(downloaded.content) == 10
+
+
+def test_full_contact_export_ticket_rechecks_current_pii_permission(
+    client,
+    completed_full_contact_export,
+):
+    issued = _issue(client, completed_full_contact_export)
+    ticket_url = _token_url(issued)
+    with completed_full_contact_export["setup"]["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "DELETE rp FROM role_permissions rp "
+                "JOIN member_roles mr ON mr.tenant_id=rp.tenant_id "
+                "AND mr.role_id=rp.role_id "
+                "WHERE mr.tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND mr.membership_id=UNHEX(REPLACE(:member,'-','')) "
+                "AND rp.permission_code='contacts.pii.read'"
+            ),
+            {
+                "tenant": completed_full_contact_export["setup"]["tenant"]["id"],
+                "member": completed_full_contact_export["actor"]["member_id"],
+            },
+        )
+
+    denied = client.get(ticket_url)
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "DOWNLOAD_SUBJECT_MISMATCH"
+
+
+def test_contact_export_ticket_issue_requires_contacts_read(
+    client,
+    completed_masked_contact_export,
+):
+    denied_actor = completed_masked_contact_export["setup"]["switch"](
+        completed_masked_contact_export["setup"]["actors"]["no_permission"]
+    )
+    denied = _issue(
+        client,
+        {**completed_masked_contact_export, "actor": denied_actor},
+    )
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "DOWNLOAD_SUBJECT_MISMATCH"
