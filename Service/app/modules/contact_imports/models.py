@@ -25,6 +25,8 @@ class ContactImport(Base, TenantIDMixin, IDMixin):
 
     __tablename__ = "contact_imports"
     source_kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    file_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    mapping: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     source_hash: Mapped[str] = mapped_column(
         VARCHAR(64, collation="ascii_bin"),
         nullable=False,
@@ -42,8 +44,14 @@ class ContactImport(Base, TenantIDMixin, IDMixin):
     confirmed_by: Mapped[str | None] = mapped_column(UUIDBinary())
     __table_args__ = (
         CheckConstraint(
-            "source_kind='manual'",
+            "source_kind in ('manual','csv','xls','xlsx')",
             name="chk_contact_imports_source_kind",
+        ),
+        CheckConstraint(
+            "(source_kind='manual' AND file_id IS NULL AND mapping IS NULL) OR "
+            "(source_kind IN ('csv','xls','xlsx') "
+            "AND file_id IS NOT NULL AND mapping IS NOT NULL)",
+            name="chk_contact_imports_source_shape",
         ),
         CheckConstraint(
             "status in "
@@ -55,6 +63,16 @@ class ContactImport(Base, TenantIDMixin, IDMixin):
             "tenant_id",
             "status",
             "created_at",
+        ),
+        Index(
+            "ix_contact_imports_tenant_file",
+            "tenant_id",
+            "file_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "file_id"],
+            ["files.tenant_id", "files.id"],
+            name="fk_contact_imports_file",
         ),
         ForeignKeyConstraint(
             ["tenant_id", "initiator_member_id"],

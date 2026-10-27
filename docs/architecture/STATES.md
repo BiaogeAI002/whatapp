@@ -85,9 +85,9 @@ F06.02A 只实现上述状态机中的 M 成员、纯文本、service/inbound_re
 
 ## SM05 联系人导入
 
-枚举：`uploaded / validating / ready / processing / completed / failed / cancelled`。F10.01-A 手工来源从 `validating` 开始，不经过 uploaded；uploaded 仅留后续文件来源。
+枚举：`uploaded / validating / ready / processing / completed / failed / cancelled`。F10.01-A 手工来源从 `validating` 开始；F10.01-B 文件必须先在同租户 F20 `file.ready`，创建 Import 时直接进入 `validating`，`uploaded` 仍不使用，避免把文件域状态复制进 SM05。
 
-uploaded -> validating 需通用文件扫描通过（F10.01-B）；手工请求 -> validating 在 Import 与 validation Job 同事务落库后发生。validating -> ready 必须有行错误、重复、冲突和预览摘要；ready -> validating 由有 If-Match 的冲突选择触发；ready -> processing 需用户确认同一 source/config hash；processing -> completed 可包含行级失败；不可恢复异常转 failed。重复确认不重复写联系人，同意不是联系人 upsert 的副作用。
+手工请求或 scan-clean 文件 -> validating 在 Import 与 validation Job 同事务落库后发生。validating -> ready 必须有行错误、重复、冲突和预览摘要；ready -> validating 由有 If-Match 的冲突选择触发；ready -> processing 需用户确认同一 source/config hash；processing -> completed 可包含行级失败；不可恢复异常转 failed。重复确认不重复写联系人，同意不是联系人 upsert 的副作用。
 
 ready -> validating 仅由有 If-Match 的冲突选择或后续 mapping/default_region 修改触发，替换 validation_job_id 并使旧 hash/version 无效；processing/completed 不再修改输入。failed 的输入修改新建导入，不偷偷复活原记录。
 

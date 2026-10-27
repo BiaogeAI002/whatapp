@@ -124,7 +124,13 @@
 
 **support_sessions**（T，事件/可变）：grant_id（复合 FK）、platform_session_id FK platform_sessions（G→单列 FK）、token_hash V(64) ASCII_BIN !（uq）、status CHAR(12) chk active/revoked/expired、expires_at !；不冒充成员、禁发送/改密/授权限（服务层）。
 
-### 3.3 F19 基础：配置族（T+G 五表）
+### 3.3 F10.01 联系人导入
+
+**contact_imports**（T）：source_kind VARCHAR(12) chk manual/csv/xls/xlsx、file_id BINARY(16)?、mapping JSON?、source_hash/config_hash VARCHAR(64) ascii_bin !、default_region VARCHAR(2)?、status VARCHAR(12) chk SM05、counts JSON !、validation_job_id/processing_job_id BINARY(16)?、initiator_member_id !、confirmed_by?；tenant+file_id 复合 FK files、tenant+member/job/confirmed_by 复合 FK；manual 要求 file/mapping 均空，csv/xls/xlsx 要求二者均非空；ix (tenant_id,status,created_at) 与 (tenant_id,file_id)。
+
+**contact_import_rows**（T）：import_id !、row_number INT UNSIGNED !、normalized_contact_ref VARCHAR(64)?、phone_ciphertext VARCHAR(512)?、display_name VARCHAR(80)?、variables JSON !、disposition chk valid/error/duplicate/conflict、selected BOOL !、error_codes JSON !、contact_id?；tenant+import+row_number 唯一；有效号码使用 AES-GCM 快照，非法原文不落库。
+
+### 3.4 F19 基础：配置族（T+G 五表）
 
 **settings**（T，可变）：namespace VARCHAR(40) !、key VARCHAR(80) !、value JSON?、secret_ref VARCHAR(255)? → uq_tenant_namespace_key；只物化已激活版本；(tenant,namespace) CAS 由 heads 管（§4 L4）；无 namespace head 的读取按"合法默认快照（秘密空、服务禁用）"，不以不存在配置返回全权（§8）。
 
@@ -136,11 +142,11 @@
 
 **platform_settings/platform_configuration_heads/platform_configuration_revisions**（G）：同构，作用域去 tenant；uq 相应调整为 (namespace,key)/(namespace)/(namespace,revision)/(namespace,active_key)；platform_settings 仅物化现用快照，不借 null tenant 提权。
 
-### 3.4 F20.01-A 私有文件
+### 3.5 F20.01-A 私有文件
 
 **files**（T）：purpose VARCHAR(32) chk contact_import、storage_key VARCHAR(255) ascii_bin uq、filename VARCHAR(255)、declared_mime VARCHAR(100)、detected_mime VARCHAR(100)?、size_bytes BIGINT、sha256 VARCHAR(64) ascii_bin?、status CHAR(20) chk SM12.file、upload_token_hash VARCHAR(255) ascii_bin? uq、upload_expires_at DATETIME(6)、uploaded_at DATETIME(6)?、expires_at DATETIME(6)?、scan_engine VARCHAR(80)?、scan_checked_at DATETIME(6)?、error_code VARCHAR(80)?、created_by !；tenant+created_by 复合 FK、tenant FK；pending_upload 仅 upload_token_hash 非空且 sha 为空，其他状态 sha 非空且 token hash 为空；ix (tenant_id,status,created_at)；storage key/token/path 永不进 DTO。
 
-### 3.5 F21 基础：审计/通知/作业/Outbox
+### 3.6 F21 基础：审计/通知/作业/Outbox
 
 **audit_logs**（T，只增）：actor_id BINARY(16) !、action VARCHAR(100) !、resource_type VARCHAR(40) !、resource_id !、result CHAR(8) chk allow/deny/success/failure、trace_id !、redacted_diff JSON?；ix (tenant_id, created_at)；fmt=1024? 不设——VARCHAR 有限列即可；访问独立权限。
 

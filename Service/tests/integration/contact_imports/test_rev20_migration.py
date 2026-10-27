@@ -36,7 +36,7 @@ def isolated_rev20_engine():
         "sqlalchemy.url",
         isolated_url.render_as_string(hide_password=False),
     )
-    command.upgrade(config, "head")
+    command.upgrade(config, "f7ca0b2d4e61")
     engine = create_engine(isolated_url, pool_pre_ping=True)
     try:
         yield engine, config

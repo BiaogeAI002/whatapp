@@ -269,7 +269,9 @@ F10.01-A 手工导入：POST `/contact-imports/manual` M（contacts.import）+CS
 
 PATCH `/contact-imports/{id}/row-resolutions` M+CSRF+If-Match 只允许 ready 状态提交 `{choices:[{normalized_contact_ref,row_id}]}`，每个变量冲突组必须明确选择一行；保存后 incremented version、重算 config_hash、进入 validating 并创建新的 validation Job。POST `/contact-imports/{id}/confirm` M+CSRF+If-Match+Idempotency-Key `{source_hash,config_hash}` -> 202 `contact_import_apply` Job；旧版本/hash、未解决冲突或非 ready 状态 409。导入校验和确认均不得创建同意事件；确认复用既有联系人，不覆盖姓名、标签、source、同意、退订、suppression 或擦除状态。
 
-F10.01-A 不包含文件上传/扫描/存储、错误清单下载、联系人导出、公开订阅确认、营销发送或供应商号码注册检查。后续 F10.01-B 的 POST `/contact-imports` 文件路径必须只在通用文件域返回 tenant-bound `file.ready` 后进入同一 row/validation/apply 内核；POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单留后续文件域实现。
+F10.01-B 文件导入冻结：POST `/contact-imports` M（`contacts.import`+`files.read`）+CSRF+Idempotency-Key，`{file_id,mapping,default_region?}` -> 202 Job；File 必须同租户、`purpose=contact_import`、`status=ready`。`mapping` 使用 `{phone,display_name?,first_name?,last_name?,other?,custom?}`；phone 必填，物理列不可重复，每行变量键最多 20 个。GET `/contact-imports/files/{file_id}/columns` M（`contacts.import`+`files.read`）返回 `{file_id,columns[],suggested_mapping}`，只读取表头且不创建导入。文件来源进入同一 row/validation/conflict/apply 内核；scanning/rejected/跨租户文件拒绝。
+
+F10.01-B 仍不包含错误清单下载、联系人导出、公开订阅确认、营销发送、供应商号码注册检查或通用文件下载。POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单留后续文件域实现。
 
 ### API11 消息模板和营销（F11）
 
