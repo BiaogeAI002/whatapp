@@ -24,6 +24,8 @@ vi.mock('../src/features/auth/authStore', async () => {
 const importId = '11111111-1111-4111-8111-111111111111'
 const jobId = '22222222-2222-4222-8222-222222222222'
 const fileId = '77777777-7777-4777-8777-777777777777'
+const exportId = '88888888-8888-4888-8888-888888888888'
+const exportJobId = '99999999-9999-4999-8999-999999999999'
 
 const pendingJob: JobView = {
   id: jobId,
@@ -110,8 +112,8 @@ function selectFile(wrapper: ReturnType<typeof mount>, file: File) {
 }
 
 const wrappers: ReturnType<typeof mount>[] = []
-function render() {
-  window.history.replaceState({}, '', '/contact-imports')
+function render(path = '/contact-imports') {
+  window.history.replaceState({}, '', path)
   const wrapper = mount(ContactImportView, {
     attachTo: document.body,
     global: { plugins: [ElementPlus] },
@@ -371,6 +373,122 @@ describe('ContactImportView', () => {
     expect(wrapper.text()).toContain(
       'HTTP 403 · FORBIDDEN · 缺少导入权限 · trace_id=trace-import',
     )
+  })
+
+  it('creates and opens a session-bound import error report', async () => {
+    vi.mocked(api.getContactImport).mockResolvedValue({
+      data: {
+        ...importView,
+        counts: { total: 2, valid: 1, error: 1, duplicate: 0, conflict: 0 },
+      },
+      trace_id: 'import-with-errors',
+    })
+    vi.mocked(api.listContactImportRows).mockResolvedValue({
+      data: [
+        row,
+        {
+          ...row,
+          id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          row_number: 2,
+          phone: null,
+          phone_masked: null,
+          disposition: 'error',
+          selected: false,
+          error_codes: ['PHONE_INVALID'],
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'import-error-rows',
+    })
+    const exportJob: JobView = {
+      ...pendingJob,
+      id: exportJobId,
+      kind: 'export_generate',
+      resource: {
+        type: 'export',
+        id: exportId,
+        url: `/api/v1/exports/${exportId}`,
+      },
+      status_url: `/api/v1/jobs/${exportJobId}`,
+    }
+    vi.spyOn(api, 'createImportErrorExport').mockResolvedValue({
+      data: exportJob,
+      trace_id: 'export-create',
+    })
+    vi.mocked(api.getJob).mockImplementation(async id => ({
+      data: id === exportJobId
+        ? {
+            ...exportJob,
+            status: 'succeeded',
+            processed: 1,
+            succeeded: 1,
+            result_resource: {
+              type: 'export',
+              id: exportId,
+              url: `/api/v1/exports/${exportId}`,
+            },
+          }
+        : {
+            ...pendingJob,
+            status: 'succeeded',
+            processed: 1,
+            succeeded: 1,
+          },
+      trace_id: 'job-export',
+    }))
+    vi.spyOn(api, 'getExport').mockResolvedValue({
+      data: {
+        id: exportId,
+        dataset: 'import_errors',
+        status: 'succeeded',
+        file_id: fileId,
+        expires_at: '2026-10-27T10:00:00Z',
+        created_at: '2026-10-26T10:00:00Z',
+        version: 2,
+      },
+      trace_id: 'export-detail',
+    })
+    vi.spyOn(api, 'createExportDownloadTicket').mockResolvedValue({
+      data: {
+        ticket_url: '/api/v1/file-downloads/session-ticket',
+        expires_at: '2026-10-26T10:01:00Z',
+      },
+      trace_id: 'download-ticket',
+    })
+    let openedUrl = ''
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      openedUrl = this.href
+    })
+
+    const wrapper = render(`/contact-imports?import_id=${importId}`)
+    await flushPromises()
+    const download = bodyButton('下载错误清单')
+    expect(download).toBeTruthy()
+    download?.click()
+    await vi.waitFor(() => {
+      expect(api.createExportDownloadTicket).toHaveBeenCalledWith(exportId)
+    })
+    await vi.waitFor(() => {
+      expect(openedUrl).toContain('/api/v1/file-downloads/session-ticket')
+    })
+    expect(api.createImportErrorExport).toHaveBeenCalledWith(
+      {
+        dataset: 'import_errors',
+        filters: { import_id: importId },
+        fields: [
+          'row_number',
+          'disposition',
+          'error_codes',
+          'phone_masked',
+          'display_name',
+          'variables',
+        ],
+      },
+      expect.any(String),
+    )
+    expect(wrapper.text()).toContain('1 条错误行')
   })
 
   it('uploads, scans, maps and creates a file contact import', async () => {

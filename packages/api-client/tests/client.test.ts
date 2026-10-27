@@ -640,6 +640,100 @@ describe('ApiClient', () => {
     })
   })
 
+  it('creates, reads and downloads F10.01-C import error exports', async () => {
+    const importId = '99999999-9999-4999-8999-999999999999'
+    const exportId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const job = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      kind: 'export_generate',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'export',
+        id: exportId,
+        url: `/api/v1/exports/${exportId}`,
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      version: 1,
+    }
+    const details = {
+      id: exportId,
+      dataset: 'import_errors' as const,
+      status: 'succeeded' as const,
+      file_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      expires_at: '2026-10-27T10:00:00Z',
+      created_at: '2026-10-26T10:00:00Z',
+      version: 2,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-export' },
+            trace_id: 'csrf-export',
+          })
+        }
+        if (path === '/api/v1/exports' && init?.method === 'POST') {
+          return jsonResponse(202, { data: job, trace_id: 'export-create' })
+        }
+        if (path === `/api/v1/exports/${exportId}`) {
+          return jsonResponse(200, { data: details, trace_id: 'export-read' })
+        }
+        if (path === `/api/v1/exports/${exportId}/download-tickets`) {
+          return jsonResponse(200, {
+            data: {
+              ticket_url: '/api/v1/file-downloads/session-ticket',
+              expires_at: '2026-10-26T10:01:00Z',
+            },
+            trace_id: 'download-ticket',
+          })
+        }
+        return jsonResponse(500, {
+          error: { code: 'unexpected', message: path },
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createImportErrorExport(
+      {
+        dataset: 'import_errors',
+        filters: { import_id: importId },
+        fields: ['row_number', 'error_codes', 'phone_masked'],
+      },
+      'import-error-export-0001',
+    )
+    const read = await client.getExport(exportId)
+    const ticket = await client.createExportDownloadTicket(exportId)
+
+    expect(created.data.kind).toBe('export_generate')
+    expect(read.data.status).toBe('succeeded')
+    expect(ticket.data.ticket_url).toBe('/api/v1/file-downloads/session-ticket')
+    expect(requests[1]?.input).toBe('/api/v1/exports')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-export',
+      'Idempotency-Key': 'import-error-export-0001',
+    })
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({
+      dataset: 'import_errors',
+      filters: { import_id: importId },
+      fields: ['row_number', 'error_codes', 'phone_masked'],
+    })
+    expect(requests[3]?.input).toBe(
+      `/api/v1/exports/${exportId}/download-tickets`,
+    )
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-export',
+    })
+  })
+
   it('manages F07.01-A web-support conversations and member message cursors', async () => {
     const conversation = {
       id: '11111111-1111-4111-8111-111111111111',

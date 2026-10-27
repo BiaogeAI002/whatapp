@@ -42,6 +42,7 @@ const filePhase = ref<
   'idle' | 'uploading' | 'scanning' | 'mapping' | 'creating'
 >('idle')
 const fileInputVersion = ref(0)
+const exportBusy = ref(false)
 const importData = ref<ContactImportView>()
 const rows = ref<ContactImportRowView[]>([])
 const job = ref<JobView>()
@@ -146,6 +147,24 @@ const canConfirm = computed(
     && importData.value?.status === 'ready'
     && (importData.value.counts.conflict ?? 0) === 0
     && !busy.value,
+)
+
+const nonValidCount = computed(() => {
+  if (!importData.value) return 0
+  return (
+    importData.value.counts.error
+    + importData.value.counts.duplicate
+    + importData.value.counts.conflict
+  )
+})
+
+const canDownloadErrors = computed(
+  () =>
+    canImport.value
+    && nonValidCount.value > 0
+    && ['ready', 'processing', 'completed'].includes(importData.value?.status ?? '')
+    && !busy.value
+    && !exportBusy.value,
 )
 
 function describe(caught: unknown) {
@@ -535,6 +554,57 @@ async function confirmImport() {
   }
 }
 
+async function downloadErrors() {
+  if (!importData.value || !canDownloadErrors.value) return
+  exportBusy.value = true
+  error.value = ''
+  try {
+    const created = await api.createImportErrorExport(
+      {
+        dataset: 'import_errors',
+        filters: { import_id: importData.value.id },
+        fields: [
+          'row_number',
+          'disposition',
+          'error_codes',
+          'phone_masked',
+          'display_name',
+          'variables',
+        ],
+      },
+      idempotencyKey(),
+    )
+    let exportJob = created.data
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      if (exportJob.status === 'failed') {
+        throw new Error(
+          `错误清单生成失败${exportJob.error_code ? ` · ${exportJob.error_code}` : ''}`,
+        )
+      }
+      if (exportJob.status === 'succeeded') break
+      await wait(500)
+      exportJob = (await api.getJob(exportJob.id)).data
+    }
+    if (exportJob.status !== 'succeeded') {
+      throw new Error('错误清单生成超时，请稍后重试')
+    }
+    const exported = await api.getExport(exportJob.resource.id)
+    if (exported.data.status !== 'succeeded' || !exported.data.file_id) {
+      throw new Error('错误清单文件尚未就绪')
+    }
+    const ticket = await api.createExportDownloadTicket(exported.data.id)
+    const link = globalThis.document.createElement('a')
+    link.href = ticket.data.ticket_url
+    link.rel = 'noopener'
+    link.click()
+    ElMessage.success('错误清单下载已开始')
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    exportBusy.value = false
+  }
+}
+
 async function loadMore() {
   await loadRows(false)
 }
@@ -551,6 +621,7 @@ function resetWorkflow() {
   customMappings.value = []
   filePhase.value = 'idle'
   fileInputVersion.value += 1
+  exportBusy.value = false
   importData.value = undefined
   rows.value = []
   job.value = undefined
@@ -881,6 +952,17 @@ onBeforeUnmount(clearPoll)
 
       <div class="import-actions">
         <el-button @click="resetWorkflow">开始新的导入</el-button>
+        <el-button
+          v-if="nonValidCount > 0"
+          :disabled="!canDownloadErrors"
+          :loading="exportBusy"
+          @click="downloadErrors"
+        >
+          下载错误清单
+        </el-button>
+        <span v-if="nonValidCount > 0" class="field-help">
+          {{ nonValidCount }} 条错误行
+        </span>
         <el-button
           type="primary"
           :disabled="!canConfirm"

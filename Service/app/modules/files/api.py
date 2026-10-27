@@ -49,14 +49,7 @@ def _guard(
     return _tenant_id(session_id), member["id"]
 
 
-@router.api_route(
-    "/file-downloads/{ticket}",
-    methods=["GET", "HEAD"],
-    response_class=FileResponse,
-    dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
-)
-def download_private_file(ticket: str, request: Request):
+def _download_private_file(ticket: str, request: Request) -> FileResponse:
     actor, session_id = _actor(request)
     member = actor.get("member")
     if not isinstance(member, dict) or not isinstance(member.get("id"), str):
@@ -77,6 +70,26 @@ def download_private_file(ticket: str, request: Request):
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get(
+    "/file-downloads/{ticket}",
+    response_class=FileResponse,
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def download_private_file(ticket: str, request: Request):
+    return _download_private_file(ticket, request)
+
+
+@router.head(
+    "/file-downloads/{ticket}",
+    response_class=FileResponse,
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def inspect_private_download(ticket: str, request: Request):
+    return _download_private_file(ticket, request)
 
 
 @router.post(

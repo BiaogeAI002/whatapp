@@ -61,6 +61,9 @@ export type CreateManualImportRequest =
   components['schemas']['CreateManualImportRequest']
 export type CreateFileImportRequest =
   components['schemas']['CreateFileImportRequest']
+export type CreateExportRequest = components['schemas']['CreateExportRequest']
+export type ExportView = components['schemas']['ExportView']
+export type DownloadTicketView = components['schemas']['DownloadTicketView']
 export type ResolveContactImportRequest =
   components['schemas']['ResolveContactImportRequest']
 export type ConfirmContactImportRequest =
@@ -494,6 +497,37 @@ export class ApiClient {
         body: JSON.stringify(body),
       },
       { csrf: true, idempotencyKey },
+    )
+  }
+
+  createImportErrorExport(
+    body: CreateExportRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      '/api/v1/exports',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  getExport(id: string): Promise<Envelope<ExportView>> {
+    return this.request<Envelope<ExportView>>(
+      `/api/v1/exports/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createExportDownloadTicket(
+    id: string,
+  ): Promise<Envelope<DownloadTicketView>> {
+    return this.request<Envelope<DownloadTicketView>>(
+      `/api/v1/exports/${encodeURIComponent(id)}/download-tickets`,
+      { method: 'POST' },
+      { csrf: true },
     )
   }
 
