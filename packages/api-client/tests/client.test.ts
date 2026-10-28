@@ -2391,4 +2391,61 @@ describe('F20.03-B dictionary transport', () => {
       'If-Match': '"1"',
     })
   })
+
+  it('retries a failed internal Job with CSRF, exact If-Match and idempotency key', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-job-retry' },
+            trace_id: 'csrf-job-retry',
+          })
+        }
+        return jsonResponse(202, {
+          data: {
+            id: '60000000-0000-4000-8000-000000000003',
+            kind: 'file_scan',
+            status: 'pending',
+            processed: 0,
+            succeeded: 0,
+            failed: 0,
+            resource: {
+              type: 'file',
+              id: '70000000-0000-4000-8000-000000000003',
+              url: '/api/v1/files/70000000-0000-4000-8000-000000000003',
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-21T10:00:00Z',
+            status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000003',
+            version: 1,
+            retry_of_job_id: '60000000-0000-4000-8000-000000000001',
+          },
+          trace_id: 'job-retry',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.retryJob(
+      '60000000-0000-4000-8000-000000000001',
+      3,
+      'job-retry-client-key-0001',
+    )
+
+    expect(result.data.retry_of_job_id).toBe(
+      '60000000-0000-4000-8000-000000000001',
+    )
+    expect(requests[1]?.input).toBe(
+      '/api/v1/jobs/60000000-0000-4000-8000-000000000001/retry',
+    )
+    expect(requests[1]?.init?.method).toBe('POST')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-job-retry',
+      'If-Match': '"3"',
+      'Idempotency-Key': 'job-retry-client-key-0001',
+    })
+  })
 })

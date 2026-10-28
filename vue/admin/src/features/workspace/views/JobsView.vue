@@ -14,6 +14,10 @@ const detail = ref<JobView>()
 const cancelTarget = ref<JobView>()
 const cancelDialog = ref(false)
 const cancelling = ref(false)
+const retryTarget = ref<JobView>()
+const retryDialog = ref(false)
+const retrying = ref(false)
+const retryIdempotencyKey = ref('')
 const range = ref<[string, string]>()
 const filters = reactive({
   kind: '',
@@ -22,6 +26,14 @@ const filters = reactive({
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canRead = computed(() => permissions.value.has('jobs.read'))
 const canCancel = computed(() => permissions.value.has('jobs.cancel'))
+const canRetry = computed(() => permissions.value.has('jobs.retry'))
+const retryableKinds = new Set([
+  'file_scan',
+  'contact_import_validate',
+  'contact_import_apply',
+  'export_generate',
+  'keyword_scan',
+])
 
 function describe(caught: unknown) {
   return caught instanceof ApiError
@@ -128,6 +140,37 @@ async function confirmCancel() {
   }
 }
 
+function canRetryRow(row: JobView) {
+  return canRetry.value && row.status === 'failed' && retryableKinds.has(row.kind)
+}
+
+function openRetry(row: JobView) {
+  retryTarget.value = row
+  retryIdempotencyKey.value = globalThis.crypto.randomUUID()
+  retryDialog.value = true
+}
+
+async function confirmRetry() {
+  if (!retryTarget.value) return
+  retrying.value = true
+  error.value = ''
+  try {
+    const result = await api.retryJob(
+      retryTarget.value.id,
+      retryTarget.value.version,
+      retryIdempotencyKey.value,
+    )
+    detail.value = result.data
+    retryDialog.value = false
+    retryTarget.value = undefined
+    ElMessage.success(`已创建重试任务 ${result.data.id}`)
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    retrying.value = false
+  }
+}
+
 function formatTime(value: string) {
   return new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric',
@@ -160,13 +203,14 @@ onMounted(() => {
     <div class="page-heading">
       <div>
         <h1>任务调度</h1>
-        <p>查看当前租户持久 Job 的状态、资源、处理计数和错误；本页不会执行或重试任务。</p>
+        <p>查看当前租户持久 Job 的状态、资源、处理计数和错误；重试只创建新的 pending 子 Job。</p>
       </div>
       <el-tag type="success" effect="plain">F21.02-A/B · connected</el-tag>
+      <el-tag type="warning" effect="plain">F21.02-C · adapter-ready</el-tag>
     </div>
 
     <el-alert
-      title="具备 jobs.cancel 的成员可取消尚未被 worker 领取的 pending Job；running/retrying 取消、重试、租约接管、unknown 外部结果核对和平台 Job 不在本切片。"
+      title="jobs.cancel 可取消未领取的 pending Job；jobs.retry 只对五类安全本地 failed Job 创建新子 Job，原 failed 历史保留。running/retrying 取消、外部 unknown 重放、租约接管和平台 Job 不在本切片。"
       type="info"
       :closable="false"
       show-icon
@@ -254,6 +298,14 @@ onMounted(() => {
             >
               取消任务
             </el-button>
+            <el-button
+              v-if="canRetryRow(row)"
+              link
+              type="primary"
+              @click="openRetry(row)"
+            >
+              重试任务
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -284,6 +336,9 @@ onMounted(() => {
           <el-descriptions-item label="错误码">{{ detail.error_code || '无' }}</el-descriptions-item>
           <el-descriptions-item label="时间">{{ formatTime(detail.created_at) }}</el-descriptions-item>
           <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
+          <el-descriptions-item label="重试来源">
+            {{ detail.retry_of_job_id || '无' }}
+          </el-descriptions-item>
         </el-descriptions>
       </template>
     </el-drawer>
@@ -300,6 +355,22 @@ onMounted(() => {
         <el-button @click="cancelDialog = false">返回</el-button>
         <el-button type="warning" :loading="cancelling" @click="confirmCancel">
           确认取消
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="retryDialog"
+      title="确认重试任务"
+      width="min(520px, 94vw)"
+    >
+      <p>
+        只为五类安全本地 failed Job 创建新的 pending Job；原 Job 保留 failed 历史和版本，不会重放未知外部结果。
+      </p>
+      <template #footer>
+        <el-button @click="retryDialog = false">返回</el-button>
+        <el-button type="primary" :loading="retrying" @click="confirmRetry">
+          确认重试
         </el-button>
       </template>
     </el-dialog>

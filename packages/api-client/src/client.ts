@@ -736,6 +736,18 @@ export class ApiClient {
     )
   }
 
+  retryJob(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/jobs/${encodeURIComponent(id)}/retry`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
   getJob(id: string): Promise<Envelope<JobView>> {
     return this.request<Envelope<JobView>>(
       `/api/v1/jobs/${encodeURIComponent(id)}`,

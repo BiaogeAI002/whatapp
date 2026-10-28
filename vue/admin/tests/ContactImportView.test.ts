@@ -44,6 +44,7 @@ const pendingJob: JobView = {
   created_at: '2026-10-26T10:00:00Z',
   status_url: `/api/v1/jobs/${jobId}`,
   version: 1,
+  retry_of_job_id: null,
 }
 
 const importView: ContactImportData = {

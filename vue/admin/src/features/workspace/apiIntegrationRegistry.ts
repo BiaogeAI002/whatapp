@@ -271,6 +271,14 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     apiMethods: ['cancelJob'],
     reason: '无租约 pending Job 的权限、CSRF/If-Match 取消和确认 UI 已接入。',
   },
+  {
+    feature: 'F21.02-C',
+    apiGroup: 'API21',
+    state: 'adapter-ready',
+    pageIds: [],
+    apiMethods: ['retryJob'],
+    reason: '五类安全内部 failed Job 的子 Job 重试适配器已接入，等待浏览器验收。',
+  },
   { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志、通知记录和隐私审批仍未接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]

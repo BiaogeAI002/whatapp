@@ -91,6 +91,16 @@ describe('frontend API integration registry', () => {
     expect(cancel?.apiMethods).toEqual(['cancelJob'])
   })
 
+  it('marks safe internal Job retry as a separate adapter-ready action', () => {
+    const retry = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.02-C',
+    )
+
+    expect(retry?.state).toBe('adapter-ready')
+    expect(retry?.pageIds).toEqual([])
+    expect(retry?.apiMethods).toEqual(['retryJob'])
+  })
+
   it('marks API06 connected after browser acceptance', () => {
     const api06 = frontendIntegrationRegistry.find(item => item.feature === 'F06')
     expect(api06?.pageIds).toEqual(['conversations'])

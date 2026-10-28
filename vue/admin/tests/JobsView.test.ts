@@ -33,6 +33,7 @@ const job: JobView = {
   created_at: '2026-10-21T10:00:00Z',
   status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000001',
   version: 1,
+  retry_of_job_id: null,
 }
 const pendingJob: JobView = {
   ...job,
@@ -47,6 +48,29 @@ const pendingJob: JobView = {
     url: '/api/v1/files/70000000-0000-4000-8000-000000000002',
   },
   status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000002',
+  retry_of_job_id: null,
+}
+const failedJob: JobView = {
+  ...job,
+  id: '60000000-0000-4000-8000-000000000003',
+  kind: 'file_scan',
+  status: 'failed',
+  processed: 1,
+  succeeded: 0,
+  failed: 1,
+  error_code: 'FILE_SCAN_UNAVAILABLE',
+  resource: {
+    type: 'file',
+    id: '70000000-0000-4000-8000-000000000003',
+    url: '/api/v1/files/70000000-0000-4000-8000-000000000003',
+  },
+  status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000003',
+}
+const retryChild: JobView = {
+  ...pendingJob,
+  id: '60000000-0000-4000-8000-000000000004',
+  retry_of_job_id: failedJob.id,
+  status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000004',
 }
 
 const wrappers: ReturnType<typeof mount>[] = []
@@ -66,7 +90,7 @@ beforeEach(() => {
     Object.assign(authStore, {
       status: 'authenticated',
       session: {
-        permissions: ['jobs.read', 'jobs.cancel'],
+        permissions: ['jobs.read', 'jobs.cancel', 'jobs.retry'],
         member: { id: 'member-jobs' },
       },
     })
@@ -84,6 +108,10 @@ beforeEach(() => {
     data: { ...pendingJob, status: 'cancelled', version: 2 },
     trace_id: 'job-cancel',
   })
+  vi.spyOn(api, 'retryJob').mockResolvedValue({
+    data: retryChild,
+    trace_id: 'job-retry',
+  })
 })
 
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
@@ -99,7 +127,10 @@ describe('JobsView', () => {
     expect(wrapper.text()).toContain('succeeded')
     expect(wrapper.text()).toContain(job.id)
     expect(wrapper.text()).toContain(
-      '具备 jobs.cancel 的成员可取消尚未被 worker 领取的 pending Job',
+      'jobs.cancel 可取消未领取的 pending Job',
+    )
+    expect(wrapper.text()).toContain(
+      'jobs.retry 只对五类安全本地 failed Job 创建新子 Job',
     )
     expect(wrapper.text()).not.toContain('Job 列表与详情只读。取消、重试')
     expect(wrapper.text()).not.toContain('活动任务')
@@ -252,5 +283,69 @@ describe('JobsView', () => {
     const succeeded = render()
     await flushPromises()
     expect(succeeded.findAll('button').map(button => button.text())).not.toContain('取消任务')
+  })
+
+  it('retries a failed allowlisted Job by creating a pending child', async () => {
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [failedJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-failed-retryable',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '重试任务')!.trigger('click')
+    expect(wrapper.text()).toContain('创建新的 pending Job')
+    expect(wrapper.text()).toContain('不会重放未知外部结果')
+    await wrapper.findAll('button').find(button => button.text() === '确认重试')!.trigger('click')
+    await flushPromises()
+
+    expect(api.retryJob).toHaveBeenCalledWith(
+      failedJob.id,
+      failedJob.version,
+      expect.any(String),
+    )
+    expect(vi.mocked(api.retryJob).mock.calls[0]?.[2]).toHaveLength(36)
+    expect(wrapper.text()).toContain('failed')
+    expect(wrapper.text()).toContain(retryChild.id)
+    expect(wrapper.text()).toContain('重试来源')
+    expect(wrapper.text()).toContain(failedJob.id)
+  })
+
+  it('hides retry for readers, nonfailed Jobs and unsupported failed kinds', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['jobs.read'],
+          member: { id: 'member-jobs' },
+        },
+      })
+    })
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [failedJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-retry-reader',
+    })
+    const reader = render()
+    await flushPromises()
+    expect(reader.findAll('button').map(button => button.text())).not.toContain('重试任务')
+    reader.unmount()
+
+    Object.assign(authStore, {
+      status: 'authenticated',
+      session: {
+        permissions: ['jobs.read', 'jobs.retry'],
+        member: { id: 'member-jobs' },
+      },
+    })
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [{ ...failedJob, kind: 'connection_revoke' }],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-retry-unsupported',
+    })
+    const unsupported = render()
+    await flushPromises()
+    expect(unsupported.findAll('button').map(button => button.text())).not.toContain('重试任务')
   })
 })
