@@ -213,3 +213,13 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 真实 Chrome：邀请发放生成 succeeded Job；列表过滤/详情正常；无 jobs.read 的成员仍可读取旧 status_url；列表 403、跨租户空列表/404；无 mutation 控件。
 - [x] Service 完整运行 888 passed；旧审核台账断言更新后单项通过，当前总计 889。line 92.91% / branch 80.23%；rev29 往返、OpenAPI 双跑、API Client 46/46、Admin 241/241、全 workspace 门禁、Ruff、mypy 153 文件和 Compose 通过。
 - [ ] AC21.02 的重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销继续后续；REV-028 独立复查 pending；不合并 `main`。
+
+## F21.02-B 待领取 Job 取消（2026-10-27）
+
+- [x] rev30 `f4c9b2d6e831` 新增 `jobs.cancel`，纳入管理员 MFA 语义并从 restricted 允许集排除。
+- [x] M-only `POST /jobs/{id}/cancel` 要求 CSRF、精确 If-Match、tenant-bound 行锁和 pending/no-lease 双条件。
+- [x] 成功只把 Job 迁移为 cancelled 并递增 version；stale、非 pending、已租约和跨租户拒绝路径均有测试。
+- [x] `/jobs` 只对有权限的 pending 行显示取消入口，确认文案限定为 worker 领取前，并以服务端响应更新行。
+- [x] 真实 Chrome：pending file_scan -> cancelled v2；worker claim 为空、File 不变、stale 409、reader 403、跨租户 404、无 retry 入口。
+- [x] Service 894 passed；API Client 47/47、Admin 244/244、全 workspace 构建和类型检查通过；全量 coverage line 92.98% / branch 80.31%。
+- [ ] AC21.02 的 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续；REV-029 独立复查 pending；不合并 `main`。

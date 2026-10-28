@@ -938,3 +938,59 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - AC21.02 尚缺重复领取、租约失效、retry/cancel、unknown 外部结果和权限撤销证据。
 - F21 运行日志、通知记录、隐私审批、平台 Job 和运维恢复仍未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-022"></a>
+
+## IMPACT-022：F21.02-B 待领取 Job 取消（2026-10-27）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02b-pending-job-cancel` |
+| 基线 | `a49307b`，堆叠在 F21.02-A 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 批准 F21.02-B 计划并要求快速解决后继续开发 |
+| 功能状态 | F21.02-B `connected`；AC21.02 仍部分 |
+| 独立技术复查 | REV-029 local accepted；独立 GPT pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev30 `f4c9b2d6e831` 新增 `jobs.cancel` 权限 | 无新表、列、索引或菜单 |
+| 权限 | `jobs.cancel` 命中管理员 MFA 语义 | restricted 会话不保留该权限 |
+| API | M-only `POST /jobs/{id}/cancel`，CSRF + 精确 If-Match | 无 retry、通用状态修改或批量取消 |
+| 状态机 | `pending + lease_until IS NULL -> cancelled`，version +1 | running/retrying/已租约 pending 返回 409，不设置假终态 |
+| 资源完整性 | 只修改 Job status/version 和时间戳 | 不改 File、计数、result resource、error code 或调用者 |
+| Admin UI | `/jobs` 的权限感知 pending-only 取消确认 | 以服务端响应更新行，不做乐观取消 |
+| Registry | F21.02-B 单独标记 `connected`，方法为 `cancelJob` | F21.02-A 保持列表/详情读取边界 |
+
+### 跨层影响
+
+- API Contract、OpenAPI lock、生成 TypeScript、API Client、frontend registry 和 `/jobs` 同步同一条取消命令。
+- tenant 从 M 会话取得；行锁同时约束 tenant 与 Job ID，跨租户统一 404。
+- stale version 返回 `VERSION_CONFLICT`；非 pending 或已租约 pending 返回 `STATE_CONFLICT`，避免 worker 与取消同时获胜时覆盖状态。
+- cancelled Job 不再满足 file scan worker 的 pending/retrying 领取条件，真实 Chrome 后 one-shot claim 返回空。
+- 页面明确取消只适用于 worker 领取前且不撤回既有副作用；retry 与 in-flight cancel 保持独立后续切片。
+
+### 明确不受影响
+
+- retry、running/retrying 取消、cancel-requested 协议、租约丢失注入和 unknown 外部结果。
+- 平台 Job、运行日志、通知记录、隐私审批、运维和恢复。
+- 邀请、文件、导出、连接和消息业务自身的 Job 创建与 status polling。
+- F20 内容管理、F10 导入导出、开发者 API 和计费额度。
+
+### 验证证据
+
+- 真实 Chrome：pending file_scan `657839c9-298b-4c60-b535-a9f8e6c1e799` 取消为 cancelled/version 2；worker claim 为空、File 不变、stale 409、reader 403、跨租户 404、retry path 404 且无按钮。
+- rev30 权限/迁移 2 passed；Cancel API 3 passed，与 OpenAPI 合计 7 passed；旧只读路由更新后定向复跑 4 passed。
+- 完整 Service 894 passed；coverage line 92.98% / branch 80.31%；API Client 47/47、Admin 244/244、全 workspace lint/typecheck/build 通过。
+- 详细记录：[F21.02B-PENDING-JOB-CANCEL-TEST.md](F21.02B-PENDING-JOB-CANCEL-TEST.md)。
+
+### 未关闭门禁
+
+- REV-029 独立 GPT 技术复查 pending。
+- AC21.02 尚缺 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销证据。
+- F21 运行日志、通知记录、隐私审批、平台 Job 和运维恢复仍未实施。
+- 当前堆叠分支不合并 `main`。

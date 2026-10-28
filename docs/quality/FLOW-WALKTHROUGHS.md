@@ -136,7 +136,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F20.02 | 用户删除无业务引用 File，或未来申请 privacy erase -> 审批 -> 作业 | F20.02-A 普通删仅清私有字节并保留元数据；privacy erase 仍需协调引用、缓存、导出和备份到期 | 不删其他租户；活动引用不删；擦除记录可审计；批量到期/隐私擦除不在 A 切片 | AC20.02A 本地验收；AC20.02 隐私擦除仍待 DEC05/后续 |
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
 | F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | F21.01-A 已实现 M 租户审计只读查询；tenant 审计与未识别/平台拒绝仍分 T/G，查询侧再次丢弃秘密键 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | F21.01-A connected；AC21.01 部分，登录失败/角色撤销/通知重试证据待补 |
-| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | F21.02-A 实现列表/详情；F21.02-B 只允许无租约 pending Job 在 jobs.cancel+If-Match 下迁移 cancelled，worker 领取条件因此不再命中 | stale worker 不再新发，但已有可信结果仍合并；unknown 发送不通用 retry；权限撤销拒绝；running/retrying 取消和 retry 尚未实现 | F21.02-A/B 为部分；AC21.02 未通过 |
+| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | F21.02-A 实现列表/详情；F21.02-B 只允许无租约 pending Job 在 jobs.cancel+If-Match 下迁移 cancelled，worker 领取条件因此不再命中；真实 Chrome 与 claim 验证通过 | stale worker 不再新发，但已有可信结果仍合并；unknown 发送不通用 retry；权限撤销拒绝；running/retrying 取消和 retry 尚未实现 | F21.02-A/B connected；AC21.02 仍部分 |
 | F21.03 | 在独立环境恢复库/对象 -> 对账 -> 启用任务 | 行数/媒体 hash/权限/额度/Outbox 核对；未知外发先查证 | 不从备份恢复他人账号凭据；不盲目重放发送；RPO/RTO 需实际演练，当前没有环境 | AC21.03；运行验证条件 DEC05/DOC03 |
 | F22.01 | 商店展示商户/固定规格/须知，选择单价 250 数量 2 | 快照商品名/规格/介绍，subtotal=500；不扩展 SKU/库存/真实物流 | 改价版本不一致 409 重确认；负/超限数量拒绝；截图品牌/个人数据不用作种子 | AC22.01；沙箱候选闭合，DEC06 |
 | F22.02 | GET 虚构配送 profiles -> POST order，运费 80 -> 结果页/换 token | shipping=80、amount=580，delivery/notice/merchant 固定快照；同 V token 可轮换 | 不接真实地址/客户端金额；新 token 不延长订单时间；另一 V 无法换，production 无模拟付款 | AC22.02；沙箱候选闭合，DEC06 |

@@ -260,3 +260,17 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 - Service 完整运行 888 passed；运行开始后仍加载的旧审核台账断言更新为 F21.02-A 后单项通过，当前总计 889。coverage line 92.91% / branch 80.23%。
 - 证据：[F21.02A-JOB-READ-TEST.md](../delivery/F21.02A-JOB-READ-TEST.md)、验收 JSON 和 Chrome 截图。
 - F21.02-A 转 connected；AC21.02 仍缺重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销。REV-028 独立复查 pending。
+
+## 2026-10-27 F21.02-B 待领取 Job 取消
+
+范围：F21.02、F21.02-B、API21 的 worker 领取前 pending Job 取消子切片；不把 AC21.02 整体标为通过。
+
+- rev30 `f4c9b2d6e831` 在真实 MySQL 验证 `jobs.cancel`、管理员 MFA 语义和 restricted 裁剪。
+- `POST /jobs/{id}/cancel` 要求 M 会话、CSRF、精确 If-Match 和 tenant-bound 行锁；只允许无租约 pending Job 迁移到 cancelled/version +1。
+- stale version 409、running/retrying/已租约 pending 409、未知或跨租户 404；失败路径不写状态，成功不改 File、计数、result resource 或 error code。
+- cancelled Job 不再满足 file scan worker 领取条件；本切片不提供 retry，running/retrying cancel 仍需后续 cancel-requested 协议。
+- `/jobs` 只对有 `jobs.cancel` 的 pending 行显示取消入口，确认文案明确 worker 领取前边界，以服务端响应更新行。
+- 真实 Chrome：`be338de1-96d2-43a5-bd51-d3e640df890d` 对应 Job 从 pending 变为 cancelled v2；worker claim 为空、File 不变、stale 409、reader 403、跨租户 404、retry path 404 且无按钮。
+- 完整 Service 894 passed；coverage line 92.98% / branch 80.31%；API Client 47/47、Admin 244/244、全 workspace 门禁通过。
+- 证据：[F21.02B-PENDING-JOB-CANCEL-TEST.md](../delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.02-B 转 connected；AC21.02 仍缺 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销。REV-029 独立复查 pending。

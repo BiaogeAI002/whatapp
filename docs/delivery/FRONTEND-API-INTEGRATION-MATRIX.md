@@ -107,6 +107,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F20.03-B 字典值管理 | API20 | 固定类别、code 归一化/不可变、幂等创建、label/启停 CAS、cursor | `DictionariesView.vue` | `listDictionaries`、`getDictionary`、`createDictionaryValue`、`updateDictionaryValue` | `connected` | 真实 Chrome `Offline_Event→offline_event`、改名与启停、重复/旧版本 409、只读隐藏、跨租户 404；无伪引用计数 |
 | F21.01-A 租户审计只读查询 | API21 | `audit.read`、MFA、actor/action/time/result 过滤、cursor、白名单 DTO 与读侧脱敏 | `AuditLogsView.vue` | `listAuditLogs` | `connected` | 真实 Chrome 审批事件、UI 过滤、只读控件、403 和跨租户 0 行通过；无修改/删除/清空/导出入口 |
 | F21.02-A 租户 Job 只读查询 | API21 | `jobs.read`、MFA、status/kind/time 过滤、cursor、会话范围详情、白名单 Job DTO | `JobsView.vue` | `listJobs`、`getJob` | `connected` | 真实 Chrome 邀请 Job、UI 过滤、详情、403/空列表/跨租户 404 通过；无 cancel/retry/delete/clear |
+| F21.02-B 待领取 Job 取消 | API21 | `jobs.cancel`、MFA、CSRF、精确 If-Match、pending/no-lease 状态门、tenant-bound 行锁 | `JobsView.vue` | `cancelJob` | `connected` | 真实 Chrome pending file_scan -> cancelled v2；worker 不再领取、File 不变、stale 409、reader 403、跨租户 404、retry 404/无按钮 |
 | F21 剩余运行日志、通知与隐私 | API21 | 运行日志、通知记录、隐私审批与恢复 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于运行日志、通知和隐私 API |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 

@@ -162,11 +162,11 @@ onMounted(() => {
         <h1>任务调度</h1>
         <p>查看当前租户持久 Job 的状态、资源、处理计数和错误；本页不会执行或重试任务。</p>
       </div>
-      <el-tag type="success" effect="plain">F21.02-A · connected</el-tag>
+      <el-tag type="success" effect="plain">F21.02-A/B · connected</el-tag>
     </div>
 
     <el-alert
-      title="Job 列表与详情只读。取消、重试、租约接管、unknown 外部结果核对和平台 Job 不在本切片。"
+      title="具备 jobs.cancel 的成员可取消尚未被 worker 领取的 pending Job；running/retrying 取消、重试、租约接管、unknown 外部结果核对和平台 Job 不在本切片。"
       type="info"
       :closable="false"
       show-icon

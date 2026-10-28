@@ -820,3 +820,13 @@
 - 完整 Service 首跑 888 passed，唯一失败是运行开始后仍加载的旧审核台账断言继续期待 F21.01-A；更新为 F21.02-A 后单项复跑通过，当前总计 889。line 92.91% / branch 80.23%。
 - OpenAPI 双跑 SHA-256 `b9f463f3cd8618684fe7461e22627d717581740395cecc66b6b6115cc75350a5`；API Client 46/46、Admin 241/241，全 workspace、Ruff、mypy 153 文件、Compose 和 diff check 通过。
 - 本切片只关闭 F21.02-A；AC21.02 的重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销继续后续。
+
+## 2026-10-27 F21.02-B 待领取 Job 取消
+
+- 用户批准 F21.02-B 计划并要求快速收口。契约冻结 M-only `POST /jobs/{id}/cancel`、`jobs.cancel`、CSRF/If-Match、tenant-bound 行锁和 `pending + lease_until IS NULL -> cancelled`。
+- rev30 `f4c9b2d6e831` 新增管理员 MFA 权限 `jobs.cancel`，不新增菜单或索引；restricted 会话不保留该权限。
+- 取消只修改 Job status/version，不修改 File、计数、result resource、error code 或调用者；stale 版本 409、running/retrying/已租约 pending 409、未知或跨租户 404。
+- `/jobs` 增加权限感知的 pending-only 取消确认，使用服务端响应替换行；页面明确说明不会撤回既有副作用，并提供 retry、in-flight cancel 和 unknown 结果未接入的边界。
+- 真实 Chrome 使用真实私有 CSV 上传生成 pending `file_scan`，取消后为 cancelled/version 2；worker claim 为空、File 不变、stale 409、reader 无按钮且直接请求 403、跨租户 404、retry path 404 且无 retry 按钮。
+- 全量首跑 893 passed，唯一失败是旧 `GET /jobs/{id}/cancel` 断言仍期待 404；新增 POST 路由后正确结果为 405。更新断言后最终全量复跑 **894 passed**，line 92.98% / branch 80.31%；OpenAPI 双跑 SHA-256 `ec3ee83f380dde28abc6379f8ca19fdff3763cf6dfc15b353ae938527e1563b7`。
+- 证据见 `docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md`、验收 JSON 和 Chrome 截图。F21.02-B 转 connected；AC21.02 的 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续，REV-029 独立复查 pending，不合并 `main`。

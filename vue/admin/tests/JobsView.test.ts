@@ -94,10 +94,14 @@ describe('JobsView', () => {
     await flushPromises()
 
     expect(api.listJobs).toHaveBeenCalledWith({ limit: 20 })
-    expect(wrapper.text()).toContain('F21.02-A · connected')
+    expect(wrapper.text()).toContain('F21.02-A/B · connected')
     expect(wrapper.text()).toContain('member_invitation')
     expect(wrapper.text()).toContain('succeeded')
     expect(wrapper.text()).toContain(job.id)
+    expect(wrapper.text()).toContain(
+      '具备 jobs.cancel 的成员可取消尚未被 worker 领取的 pending Job',
+    )
+    expect(wrapper.text()).not.toContain('Job 列表与详情只读。取消、重试')
     expect(wrapper.text()).not.toContain('活动任务')
     expect(wrapper.text()).not.toContain('模拟领取')
     const labels = wrapper.findAll('button').map(button => button.text())
