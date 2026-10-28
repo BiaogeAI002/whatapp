@@ -164,14 +164,12 @@ onMounted(() => {
           v-model="filters.actor"
           aria-label="审计主体 ID"
           placeholder="主体 UUID（精确匹配）"
-          clearable
           maxlength="36"
         />
         <el-input
           v-model="filters.action"
           aria-label="审计动作"
           placeholder="动作（精确匹配）"
-          clearable
           maxlength="100"
         />
         <el-date-picker
@@ -186,7 +184,6 @@ onMounted(() => {
           v-model="filters.result"
           aria-label="审计结果"
           placeholder="全部结果"
-          clearable
         >
           <el-option label="成功" value="success" />
           <el-option label="失败" value="failure" />

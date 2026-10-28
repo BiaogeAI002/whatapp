@@ -1120,7 +1120,21 @@
         "B18",
         "B22"
       ],
-      "disposition": "proposed_business_data_ops_not_credential_restore",
+      "disposition": "f21_01a_tenant_audit_read_connected_f21_remaining_planned",
+      "maintenance": {
+        "date": "2026-10-27",
+        "review": "REV-027 local pending independent review",
+        "scope": "F21.01-A adds M-only tenant audit read with audit.read/MFA, action index, tenant/filter-bound cursor, read-side redaction, and a real /audit-logs page; platform audit, jobs, runtime logs, notifications, privacy, operations and full AC21.01 remain outside this slice",
+        "tests": [
+          "Service/tests/unit/identity/test_identity_security.py",
+          "Service/tests/integration/audit_logs/test_rev28_audit_read_migration.py",
+          "Service/tests/integration/audit_logs/test_audit_logs_api.py",
+          "vue/admin/tests/AuditLogsView.test.ts",
+          "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md",
+          "docs/delivery/artifacts/f21.01a/acceptance-result.json"
+        ],
+        "evidence": "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md; docs/delivery/artifacts/f21.01a/acceptance-result.json; docs/delivery/artifacts/f21.01a/01-audit-logs.png"
+      },
       "flows": [
         "WF11"
       ],

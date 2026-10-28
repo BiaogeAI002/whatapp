@@ -824,3 +824,61 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - REV-026 独立 GPT 技术复查 pending。
 - 真实消费方历史快照、平台全局字典、任意类别和层级字典未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-020"></a>
+
+## IMPACT-020：F21.01-A 租户审计只读查询（2026-10-27）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.01a-audit-log-read` |
+| 基线 | `5b0923a`，堆叠在 F20.03-B 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 批准 F21.01-A 计划并回复“开始任务” |
+| 功能状态 | F21.01-A `connected`；F21 其余页面仍 `demo-only` |
+| 独立技术复查 | REV-027 local accepted；独立 GPT pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev28 `d2a7f9c4e610` 新增 `(tenant_id,action,created_at,id)` 索引 | audit 行仍只增；不新增查询表 |
+| 权限 | 新增 `audit.read` 和审计菜单；权限属于管理员 MFA 语义 | 不加入 restricted 会话允许集 |
+| API | M-only `GET /audit-logs`，actor/action/from/to/result/limit/cursor | 无 POST/PATCH/DELETE、详情、导出或 clear |
+| 查询范围 | tenant 取自 M 会话；cursor 绑定 tenant 与完整过滤条件 | 跨租户过滤返回空结果 |
+| DTO | 只返回 id、时间、actor、action、resource、result、trace 和脱敏差异 | 读侧再次丢弃遗留 JSON 禁止键 |
+| Admin UI | `/audit-logs` 使用真实 API、服务端过滤和 cursor | 无伪造总数、成功/失败 KPI 或 demo fallback |
+| Registry | F21.01-A connected；F21 剩余页面独立 demo-only | 不宣称 F21/API21/AC21.01 完成 |
+
+### 跨层影响
+
+- API Contract、DATA-MODEL、DATA-MODEL-SPEC、OpenAPI lock、生成 TypeScript 和 API Client 同步审计查询契约。
+- `audit.read` 命中 `ADMIN_PERMISSIONS`，因此持有该权限的成员登录必须完成 MFA；受限租户会话不会保留该权限。
+- action 精确过滤使用新索引；result 仍为低基数字段，按 tenant+created 和时间窗有界扫描。
+- 时间参数必须带时区并转换为 UTC；`from > to`、非法 cursor、篡改过滤或已消失锚点返回 400/422。
+- 读侧 `_sanitize_json` 是写入校验之外的防御层；legacy 行中的 token/cookie/authorization/secret 等键不会进入响应。
+- 审计页面只显示当前页结果，不计算全租户总数；无 `audit.read` 时停在权限错误，不回退演示数据。
+
+### 明确不受影响
+
+- `platform_audit_logs`、平台 P 查询和平台 Job。
+- `GET /jobs` 列表、cancel/retry、运行日志、通知记录、online members。
+- 隐私请求、审批、擦除、恢复手册、外部日志采集和生产备份演练。
+- 审计写入白名单；本切片不扩展登录失败、角色撤销或通知重试的新审计事件。
+- F20 文件、联系人、消息发送、连接 worker 和账单额度。
+
+### 验证证据
+
+- 真实 Chrome：支持审批返回 201 并写入 `support_access.approve`；页面按 actor/action/result 查询 1 行；只读成员可见；无权限 403；跨租户 0 行；无可见 mutation 按钮；秘密值缺席。
+- rev28 权限/菜单/索引 upgrade→downgrade→upgrade→check 通过。
+- 完整 Service 套件、line/branch coverage、OpenAPI 双跑、Ruff、mypy、API Client、Admin 和全 workspace 门禁通过。
+- 详细记录：[F21.01A-AUDIT-LOG-READ-TEST.md](F21.01A-AUDIT-LOG-READ-TEST.md)。
+
+### 未关闭门禁
+
+- REV-027 独立 GPT 技术复查 pending。
+- AC21.01 尚缺登录失败、角色撤销、通知重试和完整跨日志追踪证据。
+- F21 运行日志、通知记录、Job 管理、隐私审批、运维和恢复仍未实施。
+- 当前堆叠分支不合并 `main`。

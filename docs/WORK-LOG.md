@@ -797,3 +797,15 @@
 - 全量首跑功能 870 passed，但 branch 79.77% 未达门禁；补齐 missing row、PATCH 输入、enabled filter、陈旧 cursor anchor 和缺 member identity 分支后达到 **873 passed / line 92.83% / branch 80.11%**，未降低阈值。
 - 最终门禁：rev27 head/check、OpenAPI 双跑 SHA-256 `5471bd8522fbe17907392bd604bd9a82efcfb3d161bf9f4f4c43c590fb10be82`、API Client 44/44、Admin 233/233、全 workspace typecheck/lint/test/build、Ruff、mypy 149 文件、Compose 与 diff check 通过。
 - 证据见 `docs/delivery/F20.03B-DICTIONARIES-TEST.md`、验收 JSON 和 Chrome 截图。F20.03-B 转 connected；真实消费方历史快照、平台全局字典、任意/层级类别继续后续，REV-026 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。
+
+## 2026-10-27 F21.01-A 租户审计只读查询
+
+- 用户批准 F21.01-A 计划并要求开始。先修正漂移：审计数据模型补齐 `actor_type`、可空 `resource_id` 与 `success/failure`；审核登记改用连续 `REV-027`；前端只描述已冻结的 actor/action/time/result 过滤。
+- rev28 `d2a7f9c4e610` 新增 `(tenant_id,action,created_at,id)` 索引、`audit.read` 和审计菜单。`audit.read` 命中 `ADMIN_PERMISSIONS`，持有者登录必须 MFA；restricted 会话不保留该权限。
+- M-only `GET /audit-logs` 从当前 M 会话取得 tenant，支持 actor/action/from/to/result/limit/cursor；actor/action/result 精确过滤，时间窗为 UTC 且包含边界，cursor 绑定 tenant 与完整过滤条件。
+- DTO 只输出白名单字段；读侧再次清理 legacy JSON 中的 token/cookie/authorization/secret 等禁止键。跨租户返回空结果，无权限 403，无会话 401。
+- `/audit-logs` 从演示页替换为真实 API 页面，支持服务端过滤、分页和详情；无伪造全量计数、修改、删除、审计清空、导出或 demo fallback。F21 其余日志/任务/隐私页面继续 demo-only。
+- 真实 Chrome 使用真实支持审批产生 `support_access.approve`。审批返回 201，页面过滤 1 行；trace、actor、result 和脱敏差异匹配；`Cache-Control: private, no-store`；只读成员可见；无权限 403；跨租户 0 行；口令、TOTP、Cookie 和 CSRF 值未出现。
+- 浏览器首轮将 `el-date-picker` 关闭面板中的隐藏“清空”按钮误判为页面 mutation。验收脚本改为只统计可见按钮，页面输入移除易混淆的 clearable，明确保留“重置”筛选动作。
+- 最终门禁：Service **882 passed**，line **92.88%** / branch **80.15%**；rev28 upgrade→downgrade→upgrade→check 通过；OpenAPI 双跑 SHA-256 `0bbee5bb93c9d08496979a20d14b279069642d3268527f228a698df602d8eaf2`；API Client **45/45**、Admin **238/238**、全 workspace lint/typecheck/test/build、Ruff、mypy 153 文件、Compose 和 diff check 通过。
+- 证据见 `docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md`、acceptance JSON 和 Chrome 截图。F21.01-A 转 connected；AC21.01 的登录失败、角色撤销、通知重试，以及 F21 运行日志/Job/隐私/运维仍为后续。REV-027 独立复查 pending，不合并 `main`。

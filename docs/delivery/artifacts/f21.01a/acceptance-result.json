@@ -1,0 +1,20 @@
+{
+  "tenant_code": "acme-f2101a",
+  "approver_username": "f2101a-approver",
+  "approver_member_id": "8dcc0e11-5e14-47b2-8c13-3bd5d5893a1a",
+  "support_request_id": "81297aff-023f-4a93-a6f0-b75405d3148a",
+  "approval_status": 201,
+  "audit_id": "7072c3a6-a63b-4a80-9a31-fc0a13d3166f",
+  "audit_trace_id": "b15869b4-bc99-435e-9d05-0d264046e9b4",
+  "audit_action": "support_access.approve",
+  "audit_result": "success",
+  "audit_cache_control": "private, no-store",
+  "ui_filter_rows": 1,
+  "mutation_buttons": [],
+  "reader_page_visible": true,
+  "no_permission_api_status": 403,
+  "cross_tenant_row_count": 0,
+  "forbidden_values_absent": true,
+  "screenshot": "docs/delivery/artifacts/f21.01a/01-audit-logs.png",
+  "screenshot_sha256": "1586bafc4ecc732c5b75fa88f5e031a4fc7757ae3e66e7245e18acfe1c1f549f"
+}

@@ -92,13 +92,20 @@ describe('AuditLogsView', () => {
 
     await wrapper.find('[aria-label="审计主体 ID"]').setValue(audit.actor_id)
     await wrapper.find('[aria-label="审计动作"]').setValue('support_access.approve')
+    wrapper.findComponent({ name: 'ElDatePicker' }).vm.$emit(
+      'update:modelValue',
+      ['2026-10-01T00:00:00Z', '2026-10-31T23:59:59Z'],
+    )
     wrapper.findAllComponents({ name: 'ElSelect' }).at(0)!.vm.$emit('update:modelValue', 'success')
+    expect(wrapper.findAll('button').map(button => button.text())).not.toContain('清空')
     await wrapper.findAll('button').find(button => button.text() === '查询')!.trigger('click')
     await flushPromises()
 
     expect(api.listAuditLogs).toHaveBeenLastCalledWith({
       actor: audit.actor_id,
       action: 'support_access.approve',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
       result: 'success',
       limit: 20,
     })
@@ -113,10 +120,16 @@ describe('AuditLogsView', () => {
     expect(api.listAuditLogs).toHaveBeenLastCalledWith({
       actor: audit.actor_id,
       action: 'support_access.approve',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
       result: 'success',
       limit: 20,
       cursor: 'next-page',
     })
+
+    await wrapper.findAll('button').find(button => button.text() === '重置')!.trigger('click')
+    await flushPromises()
+    expect(api.listAuditLogs).toHaveBeenLastCalledWith({ limit: 20 })
   })
 
   it('keeps the page empty without audit.read and never calls the API', async () => {
@@ -146,5 +159,26 @@ describe('AuditLogsView', () => {
     )
     expect(wrapper.text()).not.toContain('role.update')
     expect(wrapper.text()).not.toContain('租户演示范围')
+  })
+
+  it('renders an explicit empty state and a 401 trace', async () => {
+    vi.mocked(api.listAuditLogs).mockResolvedValueOnce({
+      data: [],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'audit-empty',
+    })
+    const empty = render()
+    await flushPromises()
+    expect(empty.text()).toContain('当前筛选范围没有审计事件')
+    empty.unmount()
+
+    vi.mocked(api.listAuditLogs).mockRejectedValueOnce(
+      new ApiError('AUTH_REQUIRED', '未认证', 401, undefined, 'trace-audit-401'),
+    )
+    const unauthorized = render()
+    await flushPromises()
+    expect(unauthorized.text()).toContain(
+      'HTTP 401 · AUTH_REQUIRED · 未认证 · trace_id=trace-audit-401',
+    )
   })
 })

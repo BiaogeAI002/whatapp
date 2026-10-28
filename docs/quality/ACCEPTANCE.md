@@ -231,3 +231,15 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 状态：本地开发范围通过；远程采集、生产保留策略、跨进程聚合和告警保持未实施。
 
 证据：`Service/tests/unit` 122 passed；ruff/mypy 通过；`wa-logs check` 通过；真实开发请求写入 `/home/agent/.local/share/wa-dev/app-logs`，`wa-logs request` 按 request_id 查询成功；目录/文件权限为 0700/0600。OpenAPI 导出无业务契约变化。前端 TS 生成因环境缺少 `openapi-typescript` 未执行，不将该项记为通过。
+
+## 2026-10-27 F21.01-A 租户审计只读查询
+
+范围：F21.01、F21.01-A、API21 的租户审计查询子切片；不把 AC21.01 整体标为通过。
+
+- rev28 `d2a7f9c4e610` 在真实 MySQL 完成权限/菜单/action 索引验收和 upgrade→downgrade→upgrade→`alembic check`。
+- `audit.read` 属于管理员 MFA 权限且不在 restricted 允许集；无权限返回 403，无 M 会话返回 401，跨租户 actor 查询返回空结果。
+- API 测试覆盖稳定倒序、同时间 id 次序、cursor 过滤绑定、篡改/删除锚点、UTC 时区与反序时间、无效 limit/result/actor、ACTION 精确匹配和读侧 legacy 秘密键清理。
+- `/audit-logs` 真实 Chrome 使用支持审批产生 `support_access.approve`；页面过滤返回 1 行，只读成员可见，无权限 403，跨租户 0 行，无 mutation 按钮，口令/TOTP/Cookie/CSRF 值未进入页面或响应。
+- 完整 Service **882 passed**，line **92.88%** / branch **80.15%**；OpenAPI 双跑 SHA-256 `0bbee5bb93c9d08496979a20d14b279069642d3268527f228a698df602d8eaf2`；API Client 45/45、Admin 238/238、Ruff、mypy 153 文件、全 workspace 门禁和 Compose 通过。
+- 证据：[F21.01A-AUDIT-LOG-READ-TEST.md](../delivery/F21.01A-AUDIT-LOG-READ-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.01-A 转 connected；AC21.01 仍缺登录失败、角色撤销、通知重试和完整跨日志追踪。F21 运行日志、Job、通知、隐私审批和运维继续后续；REV-027 独立复查 pending。
