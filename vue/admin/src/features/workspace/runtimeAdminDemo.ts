@@ -21,23 +21,6 @@ export interface NotificationLog {
   requestId: string
   providerReference?: string
 }
-export type JobStatus = 'pending' | 'running' | 'retrying' | 'succeeded' | 'failed' | 'cancelled'
-export interface RuntimeJob {
-  id: string
-  kind: string
-  resourceLabel: string
-  status: JobStatus
-  processed: number
-  succeeded: number
-  failed: number
-  total: number
-  attempt: number
-  retrySafe: boolean
-  externalOutcome?: 'accepted' | 'rejected' | 'unknown'
-  expectedResourceVersion: number
-  version: number
-  createdAt: string
-}
 export interface PrivacyRequest {
   id: string
   subjectType: 'contact' | 'visitor' | 'member'
@@ -61,12 +44,6 @@ const notificationSeeds: NotificationLog[] = [
   { id: 'notification-2', occurredAt: '2026-10-15 10:06:40', channel: 'sms', kind: 'security_notice', destinationMasked: '+1 *** *** 0188', acceptance: 'accepted', delivery: 'unknown', retryable: false, requestId: 'req-notify-002' },
   { id: 'notification-3', occurredAt: '2026-10-15 10:12:09', channel: 'email', kind: 'report_ready', destinationMasked: 'o***@example.test', acceptance: 'rejected', delivery: 'failed', retryable: true, requestId: 'req-notify-003' },
 ]
-const jobSeeds: RuntimeJob[] = [
-  { id: 'job-file-scan', kind: 'file.scan', resourceLabel: 'campaign-intro.mp4', status: 'pending', processed: 0, succeeded: 0, failed: 0, total: 1, attempt: 0, retrySafe: true, expectedResourceVersion: 1, version: 1, createdAt: '2026-10-15 10:20' },
-  { id: 'job-report-export', kind: 'analytics.export', resourceLabel: '分析报表 export-18', status: 'failed', processed: 240, succeeded: 239, failed: 1, total: 240, attempt: 2, retrySafe: true, externalOutcome: 'rejected', expectedResourceVersion: 3, version: 3, createdAt: '2026-10-15 09:40' },
-  { id: 'job-file-derived', kind: 'file.derive', resourceLabel: 'brand-logo.png', status: 'succeeded', processed: 1, succeeded: 1, failed: 0, total: 1, attempt: 1, retrySafe: true, expectedResourceVersion: 2, version: 2, createdAt: '2026-10-15 08:30' },
-  { id: 'job-notification-unknown', kind: 'notification.send', resourceLabel: '安全通知 notification-2', status: 'failed', processed: 1, succeeded: 0, failed: 1, total: 1, attempt: 1, retrySafe: false, externalOutcome: 'unknown', expectedResourceVersion: 1, version: 2, createdAt: '2026-10-15 10:06' },
-]
 const privacySeeds: PrivacyRequest[] = [
   { id: 'privacy-1', subjectType: 'contact', subjectId: 'contact-demo-12', action: 'export', reason: '主体请求获取平台保存的数据副本', decision: 'pending', executionStatus: 'not_started', version: 1, createdAt: '2026-10-15 09:55' },
 ]
@@ -81,7 +58,6 @@ export function createRuntimeAdminDemo() {
   const state = reactive({
     runtimeLogs: runtimeSeeds.map(item => ({ ...item, metadata: { ...item.metadata } })),
     notificationLogs: notificationSeeds.map(item => ({ ...item })),
-    jobs: jobSeeds.map(item => ({ ...item })),
     privacyRequests: privacySeeds.map(item => ({ ...item })),
     recoveryRunbook: recoveryRunbook.map(item => ({ ...item })),
   })
@@ -96,40 +72,6 @@ export function createRuntimeAdminDemo() {
       const item = state.notificationLogs.find(log => log.id === id)
       if (!item) throw new Error('通知记录不存在')
       return item.acceptance === 'rejected' && item.delivery === 'failed' && item.retryable
-    },
-    cancelJob(id: string, expectedVersion: number) {
-      const job = findJob(id)
-      if (job.version !== expectedVersion) throw new Error('任务版本已变化')
-      if (!['pending', 'running', 'retrying'].includes(job.status)) throw new Error('当前任务状态不能取消')
-      job.status = 'cancelled'
-      job.version += 1
-      return job
-    },
-    retryJob(id: string, expectedVersion: number) {
-      const job = findJob(id)
-      if (job.version !== expectedVersion) throw new Error('任务版本已变化')
-      if (job.externalOutcome === 'unknown') throw new Error('unknown 外部结果禁止通用重试')
-      if (job.status !== 'failed' || !job.retrySafe) throw new Error('当前任务不允许重试')
-      job.status = 'retrying'
-      job.attempt += 1
-      job.version += 1
-      return job
-    },
-    advanceJob(id: string, expectedVersion: number, result?: 'succeeded' | 'failed') {
-      const job = findJob(id)
-      if (job.version !== expectedVersion) throw new Error('任务版本已变化')
-      if (['succeeded', 'failed', 'cancelled'].includes(job.status)) throw new Error('终态任务不能再次推进')
-      if (job.status === 'pending' || job.status === 'retrying') {
-        job.status = 'running'
-        job.attempt += 1
-      } else {
-        job.status = result ?? 'succeeded'
-        job.processed = job.total
-        job.succeeded = job.status === 'succeeded' ? job.total : 0
-        job.failed = job.status === 'failed' ? job.total : 0
-      }
-      job.version += 1
-      return job
     },
     createPrivacyRequest(input: { subjectType: PrivacyRequest['subjectType']; subjectId: string; action: PrivacyRequest['action']; reason: string }) {
       if (!input.subjectId.trim()) throw new Error('请填写隐私请求主体')
@@ -161,13 +103,11 @@ export function createRuntimeAdminDemo() {
     reset() {
       state.runtimeLogs = runtimeSeeds.map(item => ({ ...item, metadata: { ...item.metadata } }))
       state.notificationLogs = notificationSeeds.map(item => ({ ...item }))
-      state.jobs = jobSeeds.map(item => ({ ...item }))
       state.privacyRequests = privacySeeds.map(item => ({ ...item }))
       state.recoveryRunbook = recoveryRunbook.map(item => ({ ...item }))
     },
   })
 
-  function findJob(id: string) { const job = state.jobs.find(item => item.id === id); if (!job) throw new Error('任务不存在'); return job }
   function findPrivacyRequest(id: string) { const request = state.privacyRequests.find(item => item.id === id); if (!request) throw new Error('隐私请求不存在'); return request }
   return api
 }

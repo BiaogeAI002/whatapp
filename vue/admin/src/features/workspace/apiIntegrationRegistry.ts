@@ -255,6 +255,14 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     apiMethods: ['listAuditLogs'],
     reason: '租户审计只读查询、独立权限/MFA、过滤游标、读侧脱敏和真实页面已接入。',
   },
-  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs', 'jobs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志、通知记录、作业与隐私审批仍未接入。' },
+  {
+    feature: 'F21.02-A',
+    apiGroup: 'API21',
+    state: 'connected',
+    pageIds: ['jobs'],
+    apiMethods: ['listJobs', 'getJob'],
+    reason: '租户 Job 只读列表、会话范围详情、过滤游标和真实页面已接入。',
+  },
+  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志、通知记录和隐私审批仍未接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]

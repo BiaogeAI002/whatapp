@@ -2293,4 +2293,51 @@ describe('F20.03-B dictionary transport', () => {
     )
     expect(requests[0]?.init?.method).toBeUndefined()
   })
+
+  it('lists tenant jobs with the frozen filter and cursor query', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: [{
+            id: '60000000-0000-4000-8000-000000000001',
+            kind: 'member_invitation',
+            status: 'succeeded',
+            processed: 1,
+            succeeded: 1,
+            failed: 0,
+            resource: {
+              type: 'invitation',
+              id: '70000000-0000-4000-8000-000000000001',
+              url: '/api/v1/members/invitations/70000000-0000-4000-8000-000000000001',
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-21T10:00:00Z',
+            status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000001',
+            version: 1,
+          }],
+          page: { limit: 20, next_cursor: 'job-next' },
+          trace_id: 'job-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listJobs({
+      status: 'succeeded',
+      kind: 'member_invitation',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
+      limit: 20,
+      cursor: 'job-prev',
+    })
+
+    expect(result.data[0]?.kind).toBe('member_invitation')
+    expect(result.page.next_cursor).toBe('job-next')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/jobs?status=succeeded&kind=member_invitation&from=2026-10-01T00%3A00%3A00Z&to=2026-10-31T23%3A59%3A59Z&limit=20&cursor=job-prev',
+    )
+    expect(requests[0]?.init?.method).toBeUndefined()
+  })
 })

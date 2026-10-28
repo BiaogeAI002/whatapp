@@ -34,37 +34,13 @@ describe('read-only operations logs', () => {
   })
 })
 
-describe('job state demo', () => {
-  it('supports versioned cancel and safe retry without reviving terminal success', () => {
+describe('job demo removal', () => {
+  it('keeps Job state out of the runtime demo store after API connection', () => {
     const store = createRuntimeAdminDemo()
-    const pending = store.jobs.find(job => job.status === 'pending')!
-    const failed = store.jobs.find(job => job.status === 'failed' && job.retrySafe)!
-    const succeeded = store.jobs.find(job => job.status === 'succeeded')!
-
-    expect(() => store.cancelJob(pending.id, 0)).toThrow('版本')
-    store.cancelJob(pending.id, pending.version)
-    expect(pending.status).toBe('cancelled')
-    store.retryJob(failed.id, failed.version)
-    expect(failed.status).toBe('retrying')
-    expect(() => store.retryJob(succeeded.id, succeeded.version)).toThrow('重试')
-  })
-
-  it('blocks generic retries for jobs with unknown external outcomes', () => {
-    const store = createRuntimeAdminDemo()
-    const unknown = store.jobs.find(job => job.externalOutcome === 'unknown')!
-
-    expect(() => store.retryJob(unknown.id, unknown.version)).toThrow('unknown')
-  })
-
-  it('advances only legal non-terminal job states', () => {
-    const store = createRuntimeAdminDemo()
-    const job = store.jobs.find(item => item.status === 'pending')!
-
-    store.advanceJob(job.id, job.version)
-    expect(job.status).toBe('running')
-    store.advanceJob(job.id, job.version, 'succeeded')
-    expect(job.status).toBe('succeeded')
-    expect(() => store.advanceJob(job.id, job.version)).toThrow('终态')
+    expect('jobs' in store).toBe(false)
+    expect('cancelJob' in store).toBe(false)
+    expect('retryJob' in store).toBe(false)
+    expect('advanceJob' in store).toBe(false)
   })
 })
 
@@ -73,13 +49,11 @@ describe('privacy and recovery demo', () => {
     const store = createRuntimeAdminDemo()
     expect(() => store.createPrivacyRequest({ subjectType: 'contact', subjectId: '', action: 'erase', reason: '请求删除' })).toThrow('主体')
     const request = store.createPrivacyRequest({ subjectType: 'contact', subjectId: 'contact-demo-88', action: 'erase', reason: '客户提出删除请求' })
-    const jobCount = store.jobs.length
-
     store.approvePrivacyRequest(request.id, request.version)
 
     expect(request.decision).toBe('approved')
     expect(request.executionStatus).toBe('waiting_for_api')
-    expect(store.jobs).toHaveLength(jobCount)
+    expect('jobs' in store).toBe(false)
   })
 
   it('exposes a read-only recovery checklist without shell or credential recovery', () => {

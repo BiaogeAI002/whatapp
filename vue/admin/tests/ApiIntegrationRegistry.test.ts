@@ -32,6 +32,7 @@ describe('frontend API integration registry', () => {
       'F20.03-A',
       'F20.03-B',
       'F21.01-A',
+      'F21.02-A',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -53,12 +54,30 @@ describe('frontend API integration registry', () => {
     expect(remainingRuntime?.pageIds).toEqual([
       'runtime-logs',
       'notification-logs',
-      'jobs',
       'privacy',
     ])
     expect(
       frontendIntegrationRegistry.find(item => item.feature === 'F22')?.state,
     ).toBe('demo-only')
+  })
+
+  it('connects the read-only Job sub-slice without enabling Job commands', () => {
+    const jobs = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.02-A',
+    )
+    const remainingRuntime = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21',
+    )
+
+    expect(jobs?.state).toBe('connected')
+    expect(jobs?.pageIds).toEqual(['jobs'])
+    expect(jobs?.apiMethods).toEqual(['listJobs', 'getJob'])
+    expect(remainingRuntime?.state).toBe('demo-only')
+    expect(remainingRuntime?.pageIds).toEqual([
+      'runtime-logs',
+      'notification-logs',
+      'privacy',
+    ])
   })
 
   it('marks API06 connected after browser acceptance', () => {

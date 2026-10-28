@@ -23,6 +23,14 @@ export type PatchTenantRequest = components['schemas']['PatchTenantRequest']
 export type CreateDomainRequest = components['schemas']['CreateDomainRequest']
 export type DomainCreateView = components['schemas']['DomainCreateView']
 export type JobView = components['schemas']['JobView']
+export interface JobQuery {
+  status?: JobView['status']
+  kind?: string
+  from?: string
+  to?: string
+  limit?: number
+  cursor?: string
+}
 export type PlatformLoginRequest = components['schemas']['PlatformLoginRequest']
 export type PlatformSessionView = components['schemas']['PlatformSessionView']
 export type CreateRoleRequest = components['schemas']['CreateRoleRequest']
@@ -189,6 +197,7 @@ export type VisitorConversationListEnvelope = components['schemas']['ListEnvelop
 export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_VisitorMessageView_']
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
 export type KeywordHitListEnvelope = components['schemas']['ListEnvelope_KeywordHitView_']
+export type JobListEnvelope = components['schemas']['ListEnvelope_JobView_']
 
 export interface Envelope<T> {
   data: T
@@ -703,6 +712,19 @@ export class ApiClient {
   } = {}): Promise<FileListEnvelope> {
     return this.request<FileListEnvelope>(
       `/api/v1/files${observationQueryString(input)}`,
+    )
+  }
+
+  listJobs(input: JobQuery = {}): Promise<JobListEnvelope> {
+    return this.request<JobListEnvelope>(
+      `/api/v1/jobs${observationQueryString({
+        status: input.status,
+        kind: input.kind,
+        from: input.from,
+        to: input.to,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
     )
   }
 

@@ -102,6 +102,8 @@ export {
   type OrganizationView,
   type PatchConversationRequest,
   type JobView,
+  type JobListEnvelope,
+  type JobQuery,
   type ApproveSupportAccessRequest,
   type MemberListEnvelope,
   type MenuListEnvelope,
