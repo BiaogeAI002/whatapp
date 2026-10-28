@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f20.02b2a-private-file-download` |
-| 当前审核输入 | REV-001–REV-024；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f20.03a-announcements` |
+| 当前审核输入 | REV-001–REV-025；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -48,6 +48,7 @@
 | REV-022 | F20.02-A 私有文件引用保护与安全删除合入前 | File references、CAS/幂等命令、独立 worker lease/generation、当前权限/引用复验、Import 竞态双闸和真实 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F20.02-A 范围并要求开始实施 | 无 schema 变更；Service 821 passed、line 92.78% / branch 83.71%、OpenAPI 双跑、API Client 41/41、Admin 219/219、Chrome 与磁盘证据 | **local accepted 2026-10-26；independent review pending；not merged** |
 | REV-023 | F20.02-B1 到期 Export File 自动清理合入前 | rev25 索引、File/Export 双到期与 owner 成功选择、系统 Job 分支、有界 scheduler/CLI、retention worker、expiry UI 和 Chrome/磁盘检查完成；独立 GPT 复查待额度恢复 | 用户批准 F20.02-B1 范围并要求开始实施 | rev25 往返/check、Service 836 passed、line 92.80% / branch 83.51%、OpenAPI 双跑、API Client 41/41、Admin 221/221、Chrome、CLI 与磁盘保留证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | REV-024 | F20.02-B2A 私有 File 下载票据合入前 | DEC16 purpose-aware policy、共享 ticket issue/gateway、Contact Import PII 门、Export dataset 回归、session/tenant/active-delete checks 和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 DEC16/F20.02-B2A 并要求开始 | 私有 File/Export ticket 定向 9 passed、Service 845 passed / line 92.85% / branch 80.10%、OpenAPI/Client/Admin、Chrome 与权限/会话拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
+| REV-025 | F20.03-A 公告发布核心合入前 | rev26、幂等草稿、显式组织 audience、安全纯文本、发布/编辑/停用 CAS、cursor/filter 和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户回复“规划后开始”批准 F20.03-A 计划并实施 | rev26 往返、Service 859 passed / line 92.87% / branch 80.09%、OpenAPI/Client/Admin、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -285,6 +286,21 @@ API Client typecheck/test
 - S/P/K 下载、preview、对象存储 302 和任意 storage key 是否仍不可用。
 
 当前证据：`docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md`、真实 Chrome 截图/JSON、私有 File/Export 定向回归、Service 845 passed / line 92.85% / branch 80.10%、OpenAPI 双跑和前后端全量门禁。独立复查仍为 pending，不授权合并 `main`。
+
+### REV-025 F20.03-A 公告发布核心
+
+独立复查应重点确认：
+
+- rev26 公告/audience 表、复合租户外键、唯一约束、权限/菜单 seed 和 downgrade/upgrade/check。
+- 创建是否始终是 draft，持久 Idempotency-Key 同请求复用、异请求 409，过期记录可安全复用。
+- audience 是否始终非空、去重、同租户且 enabled；空集合是否绝不解释为全租户。
+- title/body 边界、纯文本展示、naive/aware UTC 到期处理、发布时未来到期校验。
+- PATCH/DELETE 是否要求精确 If-Match，陈旧版本 409，DELETE 是否只停用并保留历史。
+- cursor 是否绑定 tenant/q/published 筛选，LIKE 元字符是否保持字面匹配。
+- `/announcements` 是否只使用真实 API、按权限隐藏写入口、显示 trace、无 demo fallback。
+- 平台全局公告、附件、公开投递、通知、字典和公告分析是否仍不可用。
+
+当前证据：`docs/delivery/F20.03A-ANNOUNCEMENTS-TEST.md`、真实 Chrome 截图/JSON、rev26 往返、Service 859 passed / line 92.87% / branch 80.09%、OpenAPI 双跑和前后端全量门禁。独立复查仍为 pending，不授权合并 `main`。
 
 ## 关闭规则
 

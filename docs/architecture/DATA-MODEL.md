@@ -176,7 +176,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `files` retention | rev25 增加 `(purpose,status,expires_at,id)` 索引 | F20.02-B1 系统扫描只处理到期成功的 Export File；索引不改变 upload token、租户或文件状态语义 |
 | `download_tickets` T | file_id:Id!、ticket_hash:V(255)!、subject_type:member!、subject_id:Id!、auth_session_id:Id!、expires_at:Time!、revoked_at:Time? | rev23 仅开放 M member；60 秒票据不是 bearer 权限，网关逐请求校验同 member/session/当前权限；允许同会话 Range 重试，禁止 302 到对象存储签名链接 |
 | `file_references` T | file_id:Id!、resource_type:V(40)!、resource_id:Id! | 多态类型与同租户校验；被引用删除受限 |
-| `announcements` T | title:V(120)!、body:Text(20000)!、published:Bool=false、expires_at:Time? | 内容转义/消毒；可见组织范围独立校验 |
+| `announcements` T | title:V(120)!、body:Text(20000)!、published:Bool=false、expires_at:Time?、created_by:Id! | 正文只按纯文本展示；`created_by` 绑定同租户成员；`(tenant_id,published,expires_at,created_at,id)` 支撑状态/到期列表 |
 | `announcement_audiences` T | announcement_id:Id!、organization_id:Id! | tenant+announcement+organization 唯一；空范围不代表全租户，创建必须至少一授权组织 |
 | `dictionaries` T | category:V(40)!、code:V(80)!、label:V(120)!、enabled:Bool=true | tenant+category+code 唯一；被引用值停用不删除 |
 | `webhook_inbox` T | provider:V(40)!、connection_id:Id!、external_event_id:V(255)!、payload:Json!、received_at:Time!、processed_at:Time? | provider+connection+event 唯一；验证成功才写；敏感必要载荷加密短留 |

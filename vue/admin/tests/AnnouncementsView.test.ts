@@ -99,6 +99,23 @@ describe('AnnouncementsView', () => {
     expect(wrapper.find('script').exists()).toBe(false)
   })
 
+  it('renders a published announcement with a past deadline as expired', async () => {
+    vi.mocked(api.listAnnouncements).mockResolvedValueOnce({
+      data: [
+        {
+          ...announcement,
+          expires_at: '2026-10-27T12:00:00.000000Z',
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'announcement-expired',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('已到期')
+  })
+
   it('creates a draft with idempotency and selected organization IDs', async () => {
     const wrapper = render()
     await flushPromises()

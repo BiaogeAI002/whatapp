@@ -711,3 +711,60 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - REV-024 独立 GPT 技术复查 pending。
 - Preview、配额、隐私擦除和任意公开分享未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-018"></a>
+
+## IMPACT-018：F20.03-A 公告发布核心（2026-10-27）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f20.03a-announcements` |
+| 基线 | `b88cb12`，堆叠在 F20.02-B2A 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 用户要求“规划后开始”并批准 F20.03-A 公告计划 |
+| 功能状态 | F20.03-A `connected` |
+| 独立技术复查 | REV-025 local accepted；独立 GPT pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev26 `a4d7e9c1b260` 新增 `announcements`、`announcement_audiences` | 无平台全局公告、字典、附件或公开内容表 |
+| 权限 | 新增 `announcements.read/write` 和公告菜单 | M-only；P/S/K 不可读写 |
+| 创建 | POST 使用持久 Idempotency-Key，始终 draft | 同键同内容复用，异内容 409 |
+| audience | 每公告至少一个显式同租户组织 | 空范围、重复、disabled、跨租户均 422 |
+| 生命周期 | PATCH/DELETE 使用 If-Match；DELETE 只停用 | 保留历史；陈旧版本 409 |
+| 内容 | title/body 安全纯文本 | 不执行 HTML；不将客户端声明当可执行富文本 |
+| Admin UI | `/announcements` 接入真实 API | 权限控制、状态、trace、无 demo fallback |
+| Registry | F20.03-A connected；F20 通用行只剩字典 demo | 不扩大为 F20.03-B |
+
+### 跨层影响
+
+- OpenAPI、生成 TypeScript、API Client 新增公告列表/组织选择/创建/更新/停用方法。
+- 公告 audience 使用租户复合 FK；跨租户组织不能写入。
+- `published` 与 `expires_at` 派生 draft/published/expired 展示，DELETE 不改写到期时间。
+- 发布与停用共用资源 version；前端不自动猜测新版本，所有写操作使用服务端返回版本。
+- 搜索仅匹配标题/正文文本，cursor 绑定 tenant、q、published。
+- F20.03-B 字典成为 `/dictionaries` 独立后续切片。
+
+### 明确不受影响
+
+- Contact import/export、私有 File ticket、删除、retention 与 PII 权限。
+- Content template、publication、public preview、页面客服和订单。
+- 平台 P 全局公告、附件/媒体、通知、分析、字典和公开端投递。
+- 品牌素材、Object storage 生命周期和生产部署。
+
+### 验证证据
+
+- 真实 Chrome：草稿→发布 v2→编辑 v3→停用 v4；只读成员无写入口；跨租户 404；HTML 按文本显示。
+- Service 859 passed，line 92.87% / branch 80.09%；rev26 current/check 与 downgrade/upgrade 通过。
+- OpenAPI 双跑、API Client 43/43、Admin 229/229、typecheck/lint/build、Ruff、mypy 144、Compose 与 diff check 通过。
+- 详细记录：[F20.03A-ANNOUNCEMENTS-TEST.md](F20.03A-ANNOUNCEMENTS-TEST.md)。
+
+### 未关闭门禁
+
+- REV-025 独立 GPT 技术复查 pending。
+- F20.03-B 字典、平台全局公告、附件、公开投递、通知和分析未实施。
+- 当前堆叠分支不合并 `main`。

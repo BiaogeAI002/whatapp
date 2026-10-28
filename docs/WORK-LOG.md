@@ -776,3 +776,13 @@
 - 首轮全量发现既有 developer fixture 在 TOTP 30 秒边界生成/校验跨窗；改用安全区 `_totp_now` 并复跑单例通过，生产零漂移校验保持。分支覆盖首跑 79.86%，通过补齐未知 File/用途、无效 Export ownership 和缺少 member identity 分支升至 80.10%，未降低门槛。
 - 最终门禁：Service **845 passed**，line **92.85%** / branch **80.10%**；rev25 current/check、OpenAPI 双跑 SHA-256 `9408a82dca2321b149d0208413ae3f25a5df75b8ebb26d3c7cb2cb2d321bce21`、API Client **42/42**、Admin **224/224**、typecheck/lint/build、Ruff、mypy 139 文件、Compose 与 diff check 通过。
 - 证据见 `docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md`、验收 JSON 和真实 Chrome 截图。F20.02-B2A 转 connected；隐私擦除、配额、preview/缩略图、公开分享和 S/P/K 下载仍待后续，REV-024 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。
+
+## 2026-10-27 F20.03-A 公告发布核心
+
+- 用户要求“规划后开始”；按 superpowers 先提交 docs-only TDD 计划，再完成公告发布核心。字典继续独立归 F20.03-B，未混入本批。
+- rev26 `a4d7e9c1b260` 新增 `announcements`、`announcement_audiences`、`announcements.read/write` 权限和公告菜单。Create 始终为 draft，使用持久 Idempotency-Key；PATCH/DELETE 使用精确 If-Match。
+- 每条公告要求至少一个去重、同租户、enabled 组织；空 audience 不表示全租户。正文只按安全纯文本展示，不执行 HTML；发布要求到期时间晚于服务端当前时间，DELETE 只停用并保留历史。
+- `/announcements` 从固定演示替换为真实列表、组织选择、草稿创建、编辑、发布、停用、过期状态和 trace 错误；只读成员无写入口。API Client、OpenAPI 和生成类型同步。
+- 真实 Chrome：草稿 `v1` → 发布 `v2` → 编辑 `v3` → 停用 `v4`；两个显式组织 audience 正确、HTML 以文本显示、只读成员无写入口、另一租户读取返回 404。
+- 定向公告 API/rev26 13 passed；最终 Service **859 passed**，line **92.87%** / branch **80.09%**；rev26 head/check 与 downgrade/upgrade、OpenAPI 双跑 SHA-256 `82c2d72d3f1fbc670c5934949b1e6bb9696f06bc4dcd2da4ef1fcc0cd313b2d8`、API Client **43/43**、Admin **229/229**、Ruff、mypy 144 文件、全 workspace typecheck/lint/test/build 和 Compose 通过。
+- 证据见 `docs/delivery/F20.03A-ANNOUNCEMENTS-TEST.md`、验收 JSON 和真实 Chrome 截图。F20.03-A 转 connected；F20.03-B 字典、平台全局公告、附件、公开投递/通知/分析继续后续，REV-025 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。

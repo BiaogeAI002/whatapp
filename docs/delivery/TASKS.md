@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention done/connected；其余 F18/F19/F20 隐私擦除/F21 planned；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除和 retention | AC18-20、AC21.01、AC01.03；F20 后续为隐私擦除、配额、preview/derived assets、公告/字典 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A 公告 done/connected；F20.03-B 字典、隐私擦除、配额和 preview 等后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention 和公告生命周期 | AC18-20、AC21.01、AC01.03；F20 后续为字典、隐私擦除、配额、preview/derived assets |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -170,3 +170,13 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 真实 Chrome：42-byte 完整下载、Range 206、缺 PII 403、新会话复用 403。
 - [x] 最终门禁：Service 845 passed，line 92.85% / branch 80.10%；rev25 check、OpenAPI 双跑、API Client 42/42、Admin 224/224、typecheck/lint/build、Ruff、mypy 139 文件和 Compose 通过。
 - [ ] 隐私擦除、文件配额、preview/缩略图、公开分享和 K/S/P 下载仍待后续；不合并 `main`。
+
+## F20.03-A 公告发布核心（2026-10-27）
+
+- [x] rev26 `a4d7e9c1b260` 新增 `announcements`、`announcement_audiences`、`announcements.read/write` 权限和公告菜单；upgrade→downgrade→upgrade→check 通过。
+- [x] M-only 公告列表/详情/组织选择、幂等草稿创建、CAS 编辑、发布和停用；正文按安全纯文本展示。
+- [x] 每条公告要求至少一个去重、同租户、启用组织；发布要求到期时间晚于服务端当前时间，DELETE 只停用并保留历史。
+- [x] `/announcements` 从演示页切换为真实 API 页面，支持权限控制、草稿/发布/到期状态、trace 错误和无 demo fallback。
+- [x] 真实 Chrome：草稿→发布 v2→编辑 v3→停用 v4；只读成员无写入口；跨租户 404；HTML 只作为文本显示。
+- [x] 最终门禁：Service 859 passed，line 92.87% / branch 80.09%；rev26 check、OpenAPI 双跑、API Client 43/43、Admin 229/229、Ruff、mypy 144 文件和 Compose 通过。
+- [ ] F20.03-B 字典、平台全局公告、附件、公开投递和公告分析继续后续；不合并 `main`。

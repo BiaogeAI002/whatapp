@@ -18,7 +18,7 @@
 | F12/F13/F14 | 市场、审核、配置、发布、公开预览 | API12/API13/API14 |
 | F15/F16 | 分析、访问、透视、访客 | API15/API16 |
 | F17/F18 | 套餐、订阅、账单、条件出口 | API17/API18 |
-| F19/F20 | 品牌/分类设置、公告、字典仍为演示；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载票据、引用保护、删除和到期 retention 已接入 | API19/API20 |
+| F19/F20 | 品牌/分类设置和字典仍为演示；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载票据、引用保护、删除和到期 retention、F20.03-A 公告已接入 | API19/API20 |
 | F21/F22 | 日志、任务、隐私恢复入口、沙箱商品订单 | API21/API22 |
 
 ## 占位标准
@@ -131,6 +131,7 @@
 - F20.01-A 已提供 API Client 的私有文件 intent/PUT/complete/detail/list、服务端字节/MIME/hash 复核、ClamAV 扫描和 F10.01-B ready handoff。
 - F20.01-B 已提供 import_errors 与 contacts 导出 File 的 60 秒 member/M 会话票据和 GET/HEAD/Range 字节网关；票据不是 bearer 权限，跨会话、dataset 对应权限撤销或到期均拒绝。
 - F20.02-A/B1/B2A 已提供真实 `/files` 页、异步安全删除、引用竞态保护、到期 retention 和 session-bound 私有下载；隐私擦除、配额、preview 和组织授权文件用途仍待后续。
+- F20.03-A 已提供真实 `/announcements` 页、幂等草稿、显式组织范围、发布/编辑/停用 CAS 和安全纯文本；字典继续由 F20.03-B 后续实现。
 
 ## 日志、任务与隐私恢复专项页面（2026-10-15）
 

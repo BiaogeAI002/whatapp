@@ -153,6 +153,8 @@ pending -> running 领取租约；临时明确失败 -> retrying -> running（�
 
 DEC16 后 `download_tickets` 同时服务 Contact Import 原文件和 Export File：每次读取按当前 File/owner 重新推导权限，ticket 只固定 tenant/member/M auth session 和短时窗口。File 非 ready 或存在活动 file_delete 时即使 ticket 未到期也不可下载。
 
+F20.03-A 公告状态由 `published` 与 `expires_at` 派生：创建为 draft；PATCH 显式发布后为 published，超过到期时间为 expired；DELETE 设置为未发布以停用，不物理删除历史。组织 audience 每行显式关联同租户组织，空集合不代表全租户。发布和停用均使用资源 version/If-Match，陈旧写入不得覆盖新状态。
+
 F20.02-B1 在有界 retention 扫描中把“成功生成的 Export File 且 File/Export 均到期”从 ready 迁移到 deleted；系统 Job 不冒充成员权限，必须再次校验唯一 Export 所有权和 generation。未到期、Export 未成功、Contact Import 或额外引用的 File 保持原状态。deleted 保留审计元数据，不代表隐私擦除或备份删除已完成。
 
 ## SM13 沙箱订单

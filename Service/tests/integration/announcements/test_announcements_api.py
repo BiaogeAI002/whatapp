@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 
 from tests.integration.announcements.conftest import ORIGIN
 
@@ -282,3 +283,135 @@ def test_organization_picker_returns_only_same_tenant_organizations(
     assert announcement_setup["org_b"]["id"] in ids
     assert announcement_setup["disabled_org"]["id"] in ids
     assert announcement_setup["other_org"]["id"] not in ids
+
+
+def test_patch_content_keeps_audience_and_stopping_draft_is_idempotent(
+    client,
+    announcement_setup,
+    switch_actor,
+):
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    created = _create(client, writer, _body(announcement_setup)).json()["data"]
+
+    updated = client.patch(
+        f"/api/v1/announcements/{created['id']}",
+        json={
+            "title": "更新后的草稿",
+            "body": "新的安全正文",
+            "expires_at": None,
+        },
+        headers=_headers(writer, version=1),
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["data"]["title"] == "更新后的草稿"
+    assert updated.json()["data"]["expires_at"] is None
+    assert updated.json()["data"]["organizations"] == created["organizations"]
+    assert updated.json()["data"]["version"] == 2
+
+    stopped = client.delete(
+        f"/api/v1/announcements/{created['id']}",
+        headers=_headers(writer, version=2),
+    )
+    assert stopped.status_code == 204
+    detail = client.get(f"/api/v1/announcements/{created['id']}")
+    assert detail.json()["data"]["version"] == 2
+
+
+def test_expired_idempotency_record_can_be_reused(
+    client,
+    announcement_setup,
+    switch_actor,
+):
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    first = _create(
+        client,
+        writer,
+        _body(announcement_setup, title="第一次公告"),
+        key="announcement-expired-idempotency",
+    )
+    assert first.status_code == 201
+    with announcement_setup["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE idempotency_records SET expires_at=UTC_TIMESTAMP(6)-"
+                    "INTERVAL 1 SECOND WHERE `key`=:key"
+            ),
+            {"key": "announcement-expired-idempotency"},
+        )
+    second = _create(
+        client,
+        writer,
+        _body(announcement_setup, title="过期后新公告"),
+        key="announcement-expired-idempotency",
+    )
+    assert second.status_code == 201
+    assert second.json()["data"]["id"] != first.json()["data"]["id"]
+
+
+def test_missing_audience_and_malformed_cursor_fail_closed(
+    client,
+    announcement_setup,
+    switch_actor,
+):
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    missing = _create(
+        client,
+        writer,
+        _body(
+            announcement_setup,
+            organization_ids=["ffffffff-ffff-4fff-8fff-ffffffffffff"],
+        ),
+        key="announcement-missing-organization",
+    )
+    assert missing.status_code == 422
+
+    invalid_cursor = client.get(
+        "/api/v1/announcements",
+        params={"cursor": "not-a-valid-cursor"},
+    )
+    assert invalid_cursor.status_code == 400
+
+
+def test_naive_expiry_and_patch_validation_fail_closed(
+    client,
+    announcement_setup,
+    switch_actor,
+):
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    created = _create(
+        client,
+        writer,
+        _body(
+            announcement_setup,
+            expires_at="2026-10-30T12:00:00",
+        ),
+        key="announcement-naive-expiry",
+    )
+    assert created.status_code == 201, created.text
+
+    empty_patch = client.patch(
+        f"/api/v1/announcements/{created.json()['data']['id']}",
+        json={},
+        headers=_headers(writer, version=1),
+    )
+    assert empty_patch.status_code == 422
+
+    null_title = client.patch(
+        f"/api/v1/announcements/{created.json()['data']['id']}",
+        json={"title": None},
+        headers=_headers(writer, version=1),
+    )
+    assert null_title.status_code == 422
+
+    drafts = client.get(
+        "/api/v1/announcements",
+        params={"published": "false"},
+    )
+    assert [row["id"] for row in drafts.json()["data"]] == [
+        created.json()["data"]["id"]
+    ]
+    published = client.get(
+        "/api/v1/announcements",
+        params={"published": "true"},
+    )
+    assert published.json()["data"] == []

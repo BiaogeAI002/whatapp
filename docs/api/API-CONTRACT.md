@@ -361,6 +361,8 @@ F20.02-A 安全删除：DELETE `/files/{id}` M `files.write`+CSRF+`If-Match`+`Id
 
 F20.02-B1 到期保留：仅 `purpose=export`、`status=ready`、File 与 owning ExportJob 均已到期、对应 `export_generate` JobRun 为 succeeded 的 File 可进入系统 `file_delete`。系统 initiator 固定为 `system`，`initiator_id` 保存原 Export requester 供追溯；Contact Import、未到期 File、missing/non-succeeded owner 和额外引用均不得删除。内部调度以 `(purpose,status,expires_at,id)` 索引有界扫描，创建或复用活动 Job；不得开放任意 system delete HTTP 入口。worker 在字节删除前后复核 File version、到期时间、Export 所有权和 Job generation。成功后 File 变 `deleted`、私有字节移除，File/Export/Job 元数据保留；下载继续按到期规则拒绝。该清理不包含隐私擦除、批量删除任意文件或备份删除。
 
+F20.03-A 公告发布核心：M-only `GET /announcements`、GET `/announcements/organizations`、GET `/announcements/{id}`、POST `/announcements`、PATCH `/announcements/{id}`、DELETE `/announcements/{id}`。Create `{title,body,organization_ids,expires_at?}` 要求 `announcements.write`、CSRF 和持久 Idempotency-Key，始终创建 `published=false`；title 1–120、body 1–20,000，正文只按安全纯文本展示，不接受 HTML 执行。`organization_ids` 必须非空、去重、同租户且全部 enabled，空范围不代表全租户。PATCH/DELETE 要求精确 `If-Match`；PATCH 可替换组织集合、编辑正文/到期并发布，发布时 `expires_at` 必须晚于服务端当前时间；DELETE 只停用并保留历史。读取要求 `announcements.read`，按 `(created_at,id)` cursor 排序，q 只做标题/正文字面子串匹配；跨租户/未知 404，缺失权限 403，陈旧版本 409。本切片不包含平台全局公告、富 HTML、附件、公开端投递、通知、字典或公告分析。
+
 公开页面只公开经批准发布的静态资产，不能使用上述私有 ticket 绕过发布审核。上传 URL 是受限单对象写能力，与下载身份校验不是同一协议。
 
 GET/POST `/announcements`、PATCH/DELETE `/announcements/{id}` M；Create={title,body,organization_ids[],published=false,expires_at?}；GET/POST `/dictionaries`、PATCH `/dictionaries/{id}` M；Create={category,code,label,enabled=true}。平台发布到租户需独立 P 操作，不默认让普通租户写全局公告。

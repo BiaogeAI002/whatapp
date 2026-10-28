@@ -43,6 +43,8 @@
 | `files/test_file_retention_worker.py` | 系统 retention Job 的到期/所有权/Import/版本复验和真实字节删除 |
 | `files/test_rev25_file_retention_migration.py` | rev25 文件保留索引升级、降级和 metadata 零漂移 |
 | `files/test_private_file_downloads.py` | DEC16 purpose-aware File tickets、URL 字节/Range、权限/session/tenant/active-delete checks |
+| `announcements/test_announcements_api.py` | F20.03-A 公告幂等草稿、组织范围、cursor、发布/编辑/停用 CAS 和租户隔离 |
+| `announcements/test_rev26_announcements_migration.py` | rev26 公告/audience schema、权限菜单 seed 和 downgrade/upgrade/check |
 
 ## 必要流程
 
