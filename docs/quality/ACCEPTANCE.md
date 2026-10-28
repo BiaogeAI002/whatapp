@@ -245,3 +245,16 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 - 完整 Service **882 passed**，line **92.88%** / branch **80.15%**；OpenAPI 双跑 SHA-256 `0bbee5bb93c9d08496979a20d14b279069642d3268527f228a698df602d8eaf2`；API Client 45/45、Admin 238/238、Ruff、mypy 153 文件、全 workspace 门禁和 Compose 通过。
 - 证据：[F21.01A-AUDIT-LOG-READ-TEST.md](../delivery/F21.01A-AUDIT-LOG-READ-TEST.md)、验收 JSON 和 Chrome 截图。
 - F21.01-A 转 connected；AC21.01 仍缺登录失败、角色撤销、通知重试和完整跨日志追踪。F21 运行日志、Job、通知、隐私审批和运维继续后续；REV-027 独立复查 pending。
+
+## 2026-10-27 F21.02-A 租户 Job 只读查询
+
+范围：F21.02、F21.02-A、API21 的租户 Job 列表/详情读取子切片；不把 AC21.02 整体标为通过。
+
+- rev29 `e3b8a1c5d720` 在真实 MySQL 完成权限/菜单/三索引验收和 upgrade→downgrade→upgrade→`alembic check`。
+- `jobs.read` 属于管理员 MFA 权限且不在 restricted 允许集；无权限列表 403，跨租户列表为空，跨租户详情 404。
+- API 测试覆盖精确 status/kind、倒序、同时间 ID 次序、cursor 过滤绑定、篡改/删除锚点、UTC 时区、反序时间和无效 limit/status。
+- 既有 `GET /jobs/{id}` 继续允许当前租户 M 会话读取，自动化与真实 Chrome 都验证无 `jobs.read` 的成员仍能使用旧 `status_url`。
+- `/jobs` 真实 Chrome 使用邀请发放生成 succeeded Job；过滤和详情通过，页面没有 cancel/retry/delete/clear、伪总数或伪进度。
+- Service 完整运行 888 passed；运行开始后仍加载的旧审核台账断言更新为 F21.02-A 后单项通过，当前总计 889。coverage line 92.91% / branch 80.23%。
+- 证据：[F21.02A-JOB-READ-TEST.md](../delivery/F21.02A-JOB-READ-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.02-A 转 connected；AC21.02 仍缺重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销。REV-028 独立复查 pending。

@@ -1120,20 +1120,25 @@
         "B18",
         "B22"
       ],
-      "disposition": "f21_01a_tenant_audit_read_connected_f21_remaining_planned",
+      "disposition": "f21_01a_tenant_audit_read_and_f21_02a_job_read_connected_f21_remaining_planned",
       "maintenance": {
         "date": "2026-10-27",
-        "review": "REV-027 local pending independent review",
-        "scope": "F21.01-A adds M-only tenant audit read with audit.read/MFA, action index, tenant/filter-bound cursor, read-side redaction, and a real /audit-logs page; platform audit, jobs, runtime logs, notifications, privacy, operations and full AC21.01 remain outside this slice",
+        "review": "REV-027; REV-028 local accepted pending independent review",
+        "scope": "F21.01-A adds M-only tenant audit read with audit.read/MFA and a real /audit-logs page; F21.02-A adds M-only tenant Job enumeration with jobs.read/MFA, cursor filters, session-scoped detail compatibility and a real /jobs page; platform audit/jobs, Job commands, runtime logs, notifications, privacy, operations and full AC21.01/AC21.02 remain outside these slices",
         "tests": [
           "Service/tests/unit/identity/test_identity_security.py",
           "Service/tests/integration/audit_logs/test_rev28_audit_read_migration.py",
           "Service/tests/integration/audit_logs/test_audit_logs_api.py",
+          "Service/tests/integration/jobs/test_rev29_job_read_migration.py",
+          "Service/tests/integration/jobs/test_job_list_api.py",
           "vue/admin/tests/AuditLogsView.test.ts",
+          "vue/admin/tests/JobsView.test.ts",
           "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md",
-          "docs/delivery/artifacts/f21.01a/acceptance-result.json"
+          "docs/delivery/F21.02A-JOB-READ-TEST.md",
+          "docs/delivery/artifacts/f21.01a/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02a/acceptance-result.json"
         ],
-        "evidence": "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md; docs/delivery/artifacts/f21.01a/acceptance-result.json; docs/delivery/artifacts/f21.01a/01-audit-logs.png"
+        "evidence": "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md; docs/delivery/F21.02A-JOB-READ-TEST.md; docs/delivery/artifacts/f21.01a/acceptance-result.json; docs/delivery/artifacts/f21.01a/01-audit-logs.png; docs/delivery/artifacts/f21.02a/acceptance-result.json; docs/delivery/artifacts/f21.02a/01-jobs.png"
       },
       "flows": [
         "WF11"

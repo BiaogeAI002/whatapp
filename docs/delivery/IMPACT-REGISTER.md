@@ -882,3 +882,59 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - AC21.01 尚缺登录失败、角色撤销、通知重试和完整跨日志追踪证据。
 - F21 运行日志、通知记录、Job 管理、隐私审批、运维和恢复仍未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-021"></a>
+
+## IMPACT-021：F21.02-A 租户 Job 只读查询（2026-10-27）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02a-job-read` |
+| 基线 | `9780937`，堆叠在 F21.01-A 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 批准 F21.02-A 计划并回复“开始实施” |
+| 功能状态 | F21.02-A `connected`；AC21.02 仍部分 |
+| 独立技术复查 | REV-028 local accepted；独立 GPT pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev29 `e3b8a1c5d720` 新增三个 `job_runs` 列表索引 | 不新增 Job 表或状态 |
+| 权限 | 新增 `jobs.read` 和 Job 菜单；权限属于管理员 MFA 语义 | 不加入 restricted 会话允许集 |
+| API | M-only `GET /jobs`，status/kind/from/to/limit/cursor | 无 POST/DELETE、cancel、retry、clear |
+| 详情兼容 | 现有 `GET /jobs/{id}` 保持当前租户 M 会话可读 | 用于既有 202 `status_url` 轮询 |
+| 查询范围 | tenant 取自 M 会话；cursor 绑定 tenant、status、kind 和时间窗 | 跨租户列表为空，详情 404 |
+| DTO | 复用现有 Job DTO | 无 tenant、initiator、lease、payload 或 secret |
+| Admin UI | `/jobs` 使用真实列表、过滤、cursor 和详情 | 不伪造总数、进度或 mutation 命令 |
+| Registry | F21.02-A connected；F21 其余页面独立 demo-only | 不宣称 F21.02/AC21.02 完成 |
+
+### 跨层影响
+
+- API Contract、DATA-MODEL、DATA-MODEL-SPEC、OpenAPI lock、生成 TypeScript 与 API Client 同步 Job 列表查询。
+- `jobs.read` 只约束可枚举列表；详情继续支持任何当前租户 M 会话通过已知 UUID 读取，避免破坏领域状态轮询。
+- 新索引分别支撑 tenant 时间序、status+时间和 kind+时间查询；既有租约索引保留。
+- invalid status、naive time、反向时间、limit 越界由路由/服务层拒绝；cursor 篡改或锚点消失返回 400。
+- `/jobs` 不计算页面级总数或百分比，避免在 JobView 无 `total` 字段时制造伪指标。
+
+### 明确不受影响
+
+- Job cancel/retry、worker 重复领取、租约失效、unknown 外部结果和权限撤销。
+- 平台 Job、运行日志、通知记录、在线成员、隐私请求、擦除和恢复。
+- 邀请、导出、文件、连接和消息业务自身的 202 Job 轮询。
+- F20 内容管理、F10 导入导出、开发者 API 和计费额度。
+
+### 验证证据
+
+- 真实 Chrome：邀请发放生成 succeeded `member_invitation`；列表过滤和详情通过；无 `jobs.read` 的旧 detail URL 仍 200；列表 403；跨租户列表 0 行、详情 404；无 mutation 控件。
+- rev29 权限/菜单/索引 upgrade→downgrade→upgrade→check 通过。
+- 详细记录：[F21.02A-JOB-READ-TEST.md](F21.02A-JOB-READ-TEST.md)。
+
+### 未关闭门禁
+
+- REV-028 独立 GPT 技术复查 pending。
+- AC21.02 尚缺重复领取、租约失效、retry/cancel、unknown 外部结果和权限撤销证据。
+- F21 运行日志、通知记录、隐私审批、平台 Job 和运维恢复仍未实施。
+- 当前堆叠分支不合并 `main`。

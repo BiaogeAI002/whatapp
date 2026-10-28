@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 租户审计查询 done/connected；隐私擦除、配额、preview、运行日志、任务和运维后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典和审计查询 | AC18-20、F21.01-A、AC01.03；AC21.01 剩余登录失败/角色撤销/通知重试与运维证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A Job 查询 done/connected；隐私擦除、配额、preview、运行日志、Job 命令和运维后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计和 Job 查询 | AC18-20、F21.01-A、F21.02-A、AC01.03；AC21.01/21.02 剩余事件和租约证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -201,3 +201,15 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 真实 Chrome：审批 201 → audit 页面过滤 1 行；只读成员可见；无权限 403；跨租户 0 行；敏感值缺席；截图与 JSON 已归档。
 - [x] 完整 Service 882 passed，line 92.88% / branch 80.15%；rev28 往返、OpenAPI 双跑、API Client 45/45、Admin 238/238、全 workspace 门禁、Ruff、mypy 153 文件和 Compose 通过。
 - [ ] AC21.01 的登录失败、角色撤销、通知重试和 F21 其余页面继续后续；REV-027 独立复查 pending；不合并 `main`。
+
+## F21.02-A 租户 Job 只读查询（2026-10-27）
+
+- [x] rev29 `e3b8a1c5d720` 新增三个 Job 列表索引、`jobs.read` 和 Job 菜单；权限纳入管理员 MFA，restricted 会话裁剪。
+- [x] M-only `GET /jobs` 支持 status/kind/from/to/limit/cursor；tenant 从会话取得，cursor 绑定 tenant 与过滤条件。
+- [x] 现有 `GET /jobs/{id}` 保持当前租户会话可读，不因新增 `jobs.read` 破坏邀请、导出、文件和连接流程的 `status_url`。
+- [x] Job DTO 继续使用白名单，不返回 tenant/initiator/lease/payload/secret；本切片无 cancel/retry/delete/clear。
+- [x] `/jobs` 从演示页切换为真实列表、过滤、分页和详情；不伪造 total 或进度百分比，无权限不回退演示数据。
+- [x] API Client、OpenAPI lock、生成 TypeScript、frontend registry 和 runtime demo 同步；F21 运行日志/通知/隐私保持 demo-only。
+- [x] 真实 Chrome：邀请发放生成 succeeded Job；列表过滤/详情正常；无 jobs.read 的成员仍可读取旧 status_url；列表 403、跨租户空列表/404；无 mutation 控件。
+- [x] Service 完整运行 888 passed；旧审核台账断言更新后单项通过，当前总计 889。line 92.91% / branch 80.23%；rev29 往返、OpenAPI 双跑、API Client 46/46、Admin 241/241、全 workspace 门禁、Ruff、mypy 153 文件和 Compose 通过。
+- [ ] AC21.02 的重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销继续后续；REV-028 独立复查 pending；不合并 `main`。

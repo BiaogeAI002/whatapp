@@ -809,3 +809,14 @@
 - 浏览器首轮将 `el-date-picker` 关闭面板中的隐藏“清空”按钮误判为页面 mutation。验收脚本改为只统计可见按钮，页面输入移除易混淆的 clearable，明确保留“重置”筛选动作。
 - 最终门禁：Service **882 passed**，line **92.88%** / branch **80.15%**；rev28 upgrade→downgrade→upgrade→check 通过；OpenAPI 双跑 SHA-256 `0bbee5bb93c9d08496979a20d14b279069642d3268527f228a698df602d8eaf2`；API Client **45/45**、Admin **238/238**、全 workspace lint/typecheck/test/build、Ruff、mypy 153 文件、Compose 和 diff check 通过。
 - 证据见 `docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md`、acceptance JSON 和 Chrome 截图。F21.01-A 转 connected；AC21.01 的登录失败、角色撤销、通知重试，以及 F21 运行日志/Job/隐私/运维仍为后续。REV-027 独立复查 pending，不合并 `main`。
+
+## 2026-10-27 F21.02-A 租户 Job 只读查询
+
+- 用户批准 F21.02-A 计划并要求开始。契约冻结新增 `jobs.read`，同时明确现有 `GET /jobs/{id}` 保持会话租户可读，避免破坏邀请、导出、文件和连接流程的 `status_url`。
+- rev29 `e3b8a1c5d720` 新增 `(tenant_id,created_at,id)`、`(tenant_id,status,created_at,id)`、`(tenant_id,kind,created_at,id)` 三个索引、`jobs.read` 和 Job 菜单；权限纳入管理员 MFA。
+- M-only `GET /jobs` 支持 status/kind/from/to/limit/cursor；tenant 从当前会话取得，cursor 绑定 tenant、status、kind 和 UTC 时间窗，按 `(created_at,id)` 倒序。
+- `/jobs` 从本地状态机演示替换为真实列表、过滤、分页和详情；服务端 Job DTO 不返回 tenant、initiator、租约、payload 或 secret，页面无 cancel/retry/delete/clear，也不伪造 total/进度。
+- 真实 Chrome 通过邀请发放生成 succeeded `member_invitation` Job。列表过滤与详情正常；无 jobs.read 的成员仍可读取旧 status_url；列表 403；跨租户列表 0 行、详情 404；页面无 mutation 控件。
+- 完整 Service 首跑 888 passed，唯一失败是运行开始后仍加载的旧审核台账断言继续期待 F21.01-A；更新为 F21.02-A 后单项复跑通过，当前总计 889。line 92.91% / branch 80.23%。
+- OpenAPI 双跑 SHA-256 `b9f463f3cd8618684fe7461e22627d717581740395cecc66b6b6115cc75350a5`；API Client 46/46、Admin 241/241，全 workspace、Ruff、mypy 153 文件、Compose 和 diff check 通过。
+- 本切片只关闭 F21.02-A；AC21.02 的重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销继续后续。
