@@ -1,16 +1,4 @@
 import { reactive } from 'vue'
-
-export interface AuditLog {
-  id: string
-  occurredAt: string
-  actorType: 'member' | 'api_key' | 'system'
-  actorLabel: string
-  action: string
-  result: 'success' | 'denied' | 'failure'
-  requestId: string
-  resourceLabel: string
-  summary: string
-}
 export interface RuntimeLog {
   id: string
   occurredAt: string
@@ -63,11 +51,6 @@ export interface PrivacyRequest {
   createdAt: string
 }
 
-const auditSeeds: AuditLog[] = [
-  { id: 'audit-1', occurredAt: '2026-10-15 09:14:20', actorType: 'member', actorLabel: '管理员 · demo@example.test', action: 'member.invite', result: 'success', requestId: 'req-audit-001', resourceLabel: '成员邀请 invitation-21', summary: '创建邀请草稿并提交授权范围。' },
-  { id: 'audit-2', occurredAt: '2026-10-15 09:28:05', actorType: 'member', actorLabel: '管理员 · demo@example.test', action: 'role.update', result: 'success', requestId: 'req-audit-002', resourceLabel: '角色 role-service', summary: '角色动作权限版本更新。' },
-  { id: 'audit-3', occurredAt: '2026-10-15 10:02:11', actorType: 'api_key', actorLabel: 'API Key · api_***91', action: 'files.download', result: 'denied', requestId: 'req-audit-003', resourceLabel: '文件 file-brand-logo', summary: '当前主体与下载票据范围不匹配。' },
-]
 const runtimeSeeds: RuntimeLog[] = [
   { id: 'runtime-1', occurredAt: '2026-10-15 10:04:12', level: 'info', event: 'request.completed', component: 'identity', requestId: 'req-runtime-001', summary: '请求完成，状态码 200。', metadata: { status_code: 200, duration_ms: 84 } },
   { id: 'runtime-2', occurredAt: '2026-10-15 10:06:40', level: 'warning', event: 'provider.timeout', component: 'notifications', requestId: 'req-runtime-002', summary: '供应商响应超时，结果需要后续核对。', metadata: { timeout_ms: 5000, outcome: 'unknown' } },
@@ -96,7 +79,6 @@ const recoveryRunbook = [
 
 export function createRuntimeAdminDemo() {
   const state = reactive({
-    auditLogs: auditSeeds.map(item => ({ ...item })),
     runtimeLogs: runtimeSeeds.map(item => ({ ...item, metadata: { ...item.metadata } })),
     notificationLogs: notificationSeeds.map(item => ({ ...item })),
     jobs: jobSeeds.map(item => ({ ...item })),
@@ -105,10 +87,6 @@ export function createRuntimeAdminDemo() {
   })
 
   const api = Object.assign(state, {
-    filterAuditLogs(filters: { query?: string; result?: string }) {
-      const query = filters.query?.trim().toLowerCase() ?? ''
-      return state.auditLogs.filter(item => (!query || `${item.actorLabel}${item.action}${item.requestId}${item.resourceLabel}`.toLowerCase().includes(query)) && (!filters.result || item.result === filters.result))
-    },
     appendRuntimeLog(input: { level: RuntimeLog['level']; event: string; component: string; requestId: string; summary: string; metadata: Record<string, unknown> }) {
       const log: RuntimeLog = { id: `runtime-${state.runtimeLogs.length + 1}`, occurredAt: '本地演示时间', level: input.level, event: input.event, component: input.component, requestId: input.requestId, summary: sanitizeText(input.summary), metadata: sanitizeMetadata(input.metadata) }
       state.runtimeLogs.unshift(log)
@@ -181,7 +159,6 @@ export function createRuntimeAdminDemo() {
       return request
     },
     reset() {
-      state.auditLogs = auditSeeds.map(item => ({ ...item }))
       state.runtimeLogs = runtimeSeeds.map(item => ({ ...item, metadata: { ...item.metadata } }))
       state.notificationLogs = notificationSeeds.map(item => ({ ...item }))
       state.jobs = jobSeeds.map(item => ({ ...item }))

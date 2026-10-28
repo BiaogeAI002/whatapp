@@ -140,6 +140,17 @@ export type CreateDictionaryValueRequest =
   components['schemas']['CreateDictionaryValueRequest']
 export type PatchDictionaryValueRequest =
   components['schemas']['PatchDictionaryValueRequest']
+export type AuditLogView = components['schemas']['AuditLogView']
+
+export interface AuditLogQuery {
+  actor?: string
+  action?: string
+  from?: string
+  to?: string
+  result?: 'success' | 'failure'
+  limit?: number
+  cursor?: string
+}
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -163,6 +174,8 @@ export type AnnouncementOrganizationListEnvelope =
   components['schemas']['ListEnvelope_AnnouncementOrganizationView_']
 export type DictionaryValueListEnvelope =
   components['schemas']['ListEnvelope_DictionaryValueView_']
+export type AuditLogListEnvelope =
+  components['schemas']['ListEnvelope_AuditLogView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
 export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
 export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
@@ -871,6 +884,20 @@ export class ApiClient {
         body: JSON.stringify(body),
       },
       { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listAuditLogs(input: AuditLogQuery = {}): Promise<AuditLogListEnvelope> {
+    return this.request<AuditLogListEnvelope>(
+      `/api/v1/audit-logs${observationQueryString({
+        actor: input.actor,
+        action: input.action,
+        from: input.from,
+        to: input.to,
+        result: input.result,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
     )
   }
 

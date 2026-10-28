@@ -31,16 +31,34 @@ describe('frontend API integration registry', () => {
       'F20.02-B2A',
       'F20.03-A',
       'F20.03-B',
+      'F21.01-A',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F03' && item.pageIds.includes('roles'))?.state).toBe('connected')
   })
 
-  it('keeps runtime and sandbox commerce pages demo-only', () => {
-    for (const feature of ['F21', 'F22']) {
-      expect(frontendIntegrationRegistry.find(item => item.feature === feature)?.state).toBe('demo-only')
-    }
+  it('connects only the audited F21 sub-slice and keeps sandbox commerce demo-only', () => {
+    const auditLogs = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.01-A',
+    )
+    const remainingRuntime = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21',
+    )
+
+    expect(auditLogs?.state).toBe('connected')
+    expect(auditLogs?.pageIds).toEqual(['audit-logs'])
+    expect(auditLogs?.apiMethods).toEqual(['listAuditLogs'])
+    expect(remainingRuntime?.state).toBe('demo-only')
+    expect(remainingRuntime?.pageIds).toEqual([
+      'runtime-logs',
+      'notification-logs',
+      'jobs',
+      'privacy',
+    ])
+    expect(
+      frontendIntegrationRegistry.find(item => item.feature === 'F22')?.state,
+    ).toBe('demo-only')
   })
 
   it('marks API06 connected after browser acceptance', () => {

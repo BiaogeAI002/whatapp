@@ -247,6 +247,14 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   { feature: 'F17', apiGroup: 'API17', state: 'demo-only', pageIds: ['plans', 'subscription', 'billing'], demoStore: 'commerceDemo.ts', apiMethods: [], reason: '套餐、订阅和账单 API 未完成。' },
   { feature: 'F18', apiGroup: 'API18', state: 'demo-only', pageIds: ['egress'], demoStore: 'operationsDemo.ts', apiMethods: [], reason: '受控出口仍受 DEC07 和后端执行能力约束。' },
   { feature: 'F19', apiGroup: 'API19', state: 'demo-only', pageIds: ['settings'], demoStore: 'operationsDemo.ts', apiMethods: [], reason: '系统设置 API 未完成。' },
-  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['audit-logs', 'runtime-logs', 'notification-logs', 'jobs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '日志文件和 wa-logs 不等于 API21 查询、任务和隐私接口。' },
+  {
+    feature: 'F21.01-A',
+    apiGroup: 'API21',
+    state: 'connected',
+    pageIds: ['audit-logs'],
+    apiMethods: ['listAuditLogs'],
+    reason: '租户审计只读查询、独立权限/MFA、过滤游标、读侧脱敏和真实页面已接入。',
+  },
+  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs', 'jobs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志、通知记录、作业与隐私审批仍未接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]

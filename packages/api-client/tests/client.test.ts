@@ -2249,4 +2249,48 @@ describe('F20.03-B dictionary transport', () => {
       'If-Match': '"1"',
     })
   })
+
+  it('reads tenant audit logs with the frozen filter and cursor query', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: [{
+            id: '40000000-0000-4000-8000-000000000003',
+            created_at: '2026-10-20T11:00:00Z',
+            actor_type: 'member',
+            actor_id: '50000000-0000-4000-8000-000000000001',
+            action: 'support_access.approve',
+            resource_type: 'support_access_request',
+            resource_id: '41000000-0000-4000-8000-000000000003',
+            result: 'success',
+            trace_id: 'trace-audit',
+            redacted_diff: {
+              decision: { from: 'pending', to: 'approved' },
+            },
+          }],
+          page: { limit: 20, next_cursor: 'audit-next' },
+          trace_id: 'audit-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listAuditLogs({
+      actor: '50000000-0000-4000-8000-000000000001',
+      action: 'support_access.approve',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
+      result: 'success',
+      limit: 20,
+      cursor: 'audit-prev',
+    })
+
+    expect(result.data[0]?.action).toBe('support_access.approve')
+    expect(result.page.next_cursor).toBe('audit-next')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/audit-logs?actor=50000000-0000-4000-8000-000000000001&action=support_access.approve&from=2026-10-01T00%3A00%3A00Z&to=2026-10-31T23%3A59%3A59Z&result=success&limit=20&cursor=audit-prev',
+    )
+    expect(requests[0]?.init?.method).toBeUndefined()
+  })
 })

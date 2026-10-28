@@ -3,14 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { createRuntimeAdminDemo } from '../src/features/workspace/runtimeAdminDemo'
 
 describe('read-only operations logs', () => {
-  it('filters append-only audit events without exposing mutation commands', () => {
+  it('keeps audit logs out of the demo store after the real API connection', () => {
     const store = createRuntimeAdminDemo()
-    const results = store.filterAuditLogs({ query: 'role.update', result: 'success' })
 
-    expect(results).toHaveLength(1)
-    expect(results[0]?.requestId).toBe('req-audit-002')
-    expect('deleteAuditLog' in store).toBe(false)
-    expect('clearAuditLogs' in store).toBe(false)
+    expect('auditLogs' in store).toBe(false)
+    expect('filterAuditLogs' in store).toBe(false)
   })
 
   it('redacts secrets and message bodies from runtime metadata', () => {
