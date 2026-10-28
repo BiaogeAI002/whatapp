@@ -59,6 +59,21 @@ AUTH_ERROR_RESPONSES[429] = {
         }
     },
 }
+RETRY_JOB_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **AUTH_ERROR_RESPONSES,
+    200: {
+        "model": SingleEnvelope[sch.JobView],
+        "description": "Idempotent replay of the same retry request",
+    },
+    202: {
+        "model": SingleEnvelope[sch.JobView],
+        "description": "A new retry child was created",
+    },
+    428: {
+        "model": ErrorBody,
+        "description": "If-Match is required",
+    },
+}
 
 
 # M 面组织域路由：与 /auth 同一 M Cookie/CSRF 守卫，但不挂 /auth 前缀（API02 路径组）
@@ -786,7 +801,7 @@ def cancel_pending_job(job_id: UUID, request: Request, response: Response):
     "/jobs/{job_id}/retry",
     status_code=202,
     response_model=SingleEnvelope[sch.JobView],
-    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], RETRY_JOB_RESPONSES),
     dependencies=[Depends(M_SESSION)],
 )
 def retry_failed_job(job_id: UUID, request: Request, response: Response):

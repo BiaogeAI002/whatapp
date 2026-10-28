@@ -20844,6 +20844,16 @@
           }
         ],
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_JobView_"
+                }
+              }
+            },
+            "description": "Idempotent replay of the same retry request"
+          },
           "202": {
             "content": {
               "application/json": {
@@ -20852,7 +20862,7 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "A new retry child was created"
           },
           "400": {
             "content": {
@@ -20913,6 +20923,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "If-Match is required"
           },
           "429": {
             "content": {

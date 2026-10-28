@@ -33,6 +33,12 @@ def test_lock_contains_contract_surfaces():
     ]["$ref"].endswith("/ErrorBody")
     assert "VersionInfo" in schema["components"]["schemas"]
     assert "HealthStatus" in schema["components"]["schemas"]
+    retry = schema["paths"]["/api/v1/jobs/{job_id}/retry"]["post"]
+    assert {"200", "202", "428"}.issubset(retry["responses"])
+    assert (
+        retry["responses"]["200"]["content"]["application/json"]["schema"]
+        == retry["responses"]["202"]["content"]["application/json"]["schema"]
+    )
 
 
 def test_openapi_info_version_matches_version_endpoint():
