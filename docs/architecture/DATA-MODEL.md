@@ -186,7 +186,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `platform_outbox_events` G | event_id:Id!、type:V(80)!、resource_id:Id!、payload:Json!、dispatched_at:Time? | 全局业务事务专用，不假造租户 id |
 | `platform_idempotency_records` G | platform_membership_id:Id!、operation:V(100)!、key:V(128)!、request_hash:V(64)!、resource_id:Id?、http_status:Int?、expires_at:Time! | 平台创建租户等操作唯一键与 T 的记录隔离 |
 | `socket_tickets` T | subject_type:member/support/visitor_tab!、subject_id:Id!、token_hash:V(255)!、audience:manage/visitor!、expires_at:Time!、consumed_at:Time? | 单次 60 秒；握手校验父会话/grant/tab，禁止任意 tenant 订阅 |
-| `audit_logs` T | actor_id:Id!、action:V(100)!、resource_type:V(40)!、resource_id:Id!、result:allow/deny/success/failure!、trace_id:Id!、redacted_diff:Json? | 只增、访问独立权限；安全拒绝需保留必要范围 |
+| `audit_logs` T | actor_id:Id!、actor_type:member/api_key/system!、action:V(100)!、resource_type:V(40)!、resource_id:Id?、result:success/failure!、trace_id:Id!、redacted_diff:Json? | 只增、`audit.read` 独立权限；索引 `(tenant_id,action,created_at,id)` 支撑动作过滤；安全拒绝待独立写入策略冻结 |
 | `platform_audit_logs` G | actor_id:Id?、action:V(100)!、target_tenant_id:Id?、resource_id:Id?、result:V(20)!、trace_id:Id!、redacted_metadata:Json! | 记录平台操作/尚无可信租户的登录拒绝；不含业务正文；P 专用只读 |
 | `notification_logs` T | kind:email/sms!、destination_masked:V(255)!、status:SM12!、provider_id:V(255)? | 不存验证码/正文秘密 |
 | `export_jobs` T | job_id:Id!、dataset:import_errors|contacts!、requested_by:Id!、filters:Json!、fields:Json!、file_id:Id?、expires_at:Time! | job 唯一；固定数据集/列/过滤白名单；执行与下载按 dataset 重验授权；contacts 导出最多 10,000 行并排除擦除联系人 |

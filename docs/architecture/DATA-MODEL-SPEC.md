@@ -152,7 +152,7 @@
 
 ### 3.6 F21 基础：审计/通知/作业/Outbox
 
-**audit_logs**（T，只增）：actor_id BINARY(16) !、action VARCHAR(100) !、resource_type VARCHAR(40) !、resource_id !、result CHAR(8) chk allow/deny/success/failure、trace_id !、redacted_diff JSON?；ix (tenant_id, created_at)；fmt=1024? 不设——VARCHAR 有限列即可；访问独立权限。
+**audit_logs**（T，只增）：actor_id BINARY(16) !、actor_type VARCHAR(16) chk member/api_key/system、action VARCHAR(100) !、resource_type VARCHAR(40) !、resource_id BINARY(16)?、result CHAR(8) chk success/failure、trace_id VARCHAR(64) !、redacted_diff JSON?；ix (tenant_id, created_at, id)、ix (tenant_id, actor_id, created_at, id)、ix (tenant_id, resource_type, resource_id, created_at, id)、ix (tenant_id, action, created_at, id)；读取要求独立 `audit.read`，只返回白名单字段和脱敏差异；安全拒绝写入策略继续独立冻结。
 
 **platform_audit_logs**（G，只增）：actor_id BINARY(16)?、action VARCHAR(100) !、target_tenant_id BINARY(16)?、resource_id?、result VARCHAR(20) !、trace_id !、redacted_metadata JSON !；P 专用只读；无业务正文。
 

@@ -136,9 +136,9 @@
 
 ## 日志、任务与隐私恢复专项页面（2026-10-15）
 
-`/audit-logs`、`/runtime-logs`、`/notification-logs`、`/jobs` 和 `/privacy` 已由通用资源页替换为 F21 专项视图：
+`/audit-logs`、`/runtime-logs`、`/notification-logs`、`/jobs` 和 `/privacy` 已由通用资源页替换为 F21 专项视图。当前这些页面仍是本地演示；F21.01-A 实现后只把 `/audit-logs` 转为真实只读接口：
 
-- 审计日志为追加式只读视图，可按主体、动作、结果、资源和请求 ID 筛选，不提供编辑、删除或清空入口。
+- 审计日志冻结为追加式只读视图：按 actor UUID、动作、UTC 时间窗和 `success/failure` 结果筛选，以 cursor 分页；不提供资源/请求 ID 自由搜索、编辑、删除、清空或导出入口。
 - 运行日志只展示批准的结构化字段和安全摘要；秘密、验证码、消息正文、授权头和完整异常正文均不进入页面数据。
 - 通知记录将平台受理与供应商实际投递分开；目标地址脱敏，unknown 外部结果明确禁止通用重试。
 - 任务页演示 pending、running、retrying、succeeded、failed、cancelled 状态，所有推进、取消和重试均使用本地版本检查。

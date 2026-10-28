@@ -2,7 +2,7 @@
 
 本次控件补全修订：0.4.0-draft。第 5 节明确替换所列旧 DTO/行为；未涉及部分保留。所有新增规则仍为待评审候选，不代表外部能力已经验证。
 
-版本：0.3.0-draft。日期：2026-09-14（实现状态说明更新 2026-10-23）。本文仍包含大量 planned/conditional 契约，不能整体视为已实现或官方提供商文档。已验收子集以对应 T/API/AC 和验收记录为准；当前运行时快照在 `Service/contracts/openapi.lock.json`，文档 OpenAPI 在 `docs/api/OPENAPI-31.json`，生成客户端类型不得手工替代契约。完整 schema、错误/示例和 SDK 仍由 DOC04 与[审核与批准登记](../delivery/REVIEW-APPROVAL-REGISTER.md)控制。所有 API 组在追踪矩阵中对应 F/AC/T。
+版本：0.3.0-draft。日期：2026-09-14（实现状态说明更新 2026-10-27）。本文仍包含大量 planned/conditional 契约，不能整体视为已实现或官方提供商文档。已验收子集以对应 T/API/AC 和验收记录为准；当前运行时快照在 `Service/contracts/openapi.lock.json`，文档 OpenAPI 在 `docs/api/OPENAPI-31.json`，生成客户端类型不得手工替代契约。完整 schema、错误/示例和 SDK 仍由 DOC04 与[审核与批准登记](../delivery/REVIEW-APPROVAL-REGISTER.md)控制。所有 API 组在追踪矩阵中对应 F/AC/T。
 
 ## 1. 全局合同
 
@@ -369,7 +369,9 @@ F20.03-B 字典值管理冻结为 M-only `GET /dictionaries`、`GET /dictionarie
 
 ### API21 审计、作业与运行（F21）
 
-GET `/audit-logs` M query actor/action/from/to/result -> 脱敏只读日志；GET `/jobs`、`/jobs/{id}` M -> Job；POST `/jobs/{id}/cancel`、`/retry` M+If-Match -> Job，只有允许类型/状态且不会未知重发的作业支持 retry。GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
+F21.01-A 租户审计只读查询：M `GET /audit-logs` 要求 `audit.read`，按当前会话租户收口，按 `(created_at,id)` 倒序 cursor 分页。可选过滤 `actor`（actor UUID 精确匹配）、`action`（最多 100 字符精确匹配）、`from`、`to`、`result=success|failure`；`limit` 默认 20、范围 1–100。`from/to` 必须是带时区的 RFC3339 时间，统一转换为 UTC，反序返回 422。DTO 仅返回 `id/created_at/actor_type/actor_id/action/resource_type/resource_id/result/trace_id/redacted_diff`。跨租户无数据，缺少权限或无会话分别 403/401；无修改、删除、清空、导出、平台审计、通知日志、运行日志和 Job 命令。读取响应 `Cache-Control: private, no-store`。
+
+GET `/jobs`、`/jobs/{id}` M -> Job；POST `/jobs/{id}/cancel`、`/retry` M+If-Match -> Job，只有允许类型/状态且不会未知重发的作业支持 retry。GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
 
