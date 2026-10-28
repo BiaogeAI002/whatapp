@@ -33,6 +33,7 @@ describe('frontend API integration registry', () => {
       'F20.03-B',
       'F21.01-A',
       'F21.02-A',
+      'F21.02-B',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -78,6 +79,16 @@ describe('frontend API integration registry', () => {
       'notification-logs',
       'privacy',
     ])
+  })
+
+  it('marks pending-only Job cancel as a separate connected action', () => {
+    const cancel = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.02-B',
+    )
+
+    expect(cancel?.state).toBe('connected')
+    expect(cancel?.pageIds).toEqual([])
+    expect(cancel?.apiMethods).toEqual(['cancelJob'])
   })
 
   it('marks API06 connected after browser acceptance', () => {

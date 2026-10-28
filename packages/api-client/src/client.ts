@@ -728,6 +728,14 @@ export class ApiClient {
     )
   }
 
+  cancelJob(id: string, version: number): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/jobs/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
   getJob(id: string): Promise<Envelope<JobView>> {
     return this.request<Envelope<JobView>>(
       `/api/v1/jobs/${encodeURIComponent(id)}`,

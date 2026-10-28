@@ -2340,4 +2340,55 @@ describe('F20.03-B dictionary transport', () => {
     )
     expect(requests[0]?.init?.method).toBeUndefined()
   })
+
+  it('cancels a pending Job with CSRF and exact If-Match', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-job-cancel' },
+            trace_id: 'csrf-job-cancel',
+          })
+        }
+        return jsonResponse(200, {
+          data: {
+            id: '60000000-0000-4000-8000-000000000001',
+            kind: 'file_scan',
+            status: 'cancelled',
+            processed: 0,
+            succeeded: 0,
+            failed: 0,
+            resource: {
+              type: 'file',
+              id: '70000000-0000-4000-8000-000000000001',
+              url: '/api/v1/files/70000000-0000-4000-8000-000000000001',
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-21T10:00:00Z',
+            status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000001',
+            version: 2,
+          },
+          trace_id: 'job-cancel',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.cancelJob(
+      '60000000-0000-4000-8000-000000000001',
+      1,
+    )
+    expect(result.data.status).toBe('cancelled')
+    expect(result.data.version).toBe(2)
+    expect(requests[1]?.input).toBe(
+      '/api/v1/jobs/60000000-0000-4000-8000-000000000001/cancel',
+    )
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-job-cancel',
+      'If-Match': '"1"',
+    })
+  })
 })

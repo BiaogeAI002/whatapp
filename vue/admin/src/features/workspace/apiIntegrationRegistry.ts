@@ -263,6 +263,14 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     apiMethods: ['listJobs', 'getJob'],
     reason: '租户 Job 只读列表、会话范围详情、过滤游标和真实页面已接入。',
   },
+  {
+    feature: 'F21.02-B',
+    apiGroup: 'API21',
+    state: 'connected',
+    pageIds: [],
+    apiMethods: ['cancelJob'],
+    reason: '无租约 pending Job 的权限、CSRF/If-Match 取消和确认 UI 已接入。',
+  },
   { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志、通知记录和隐私审批仍未接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]

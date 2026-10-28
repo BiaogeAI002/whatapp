@@ -34,6 +34,20 @@ const job: JobView = {
   status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000001',
   version: 1,
 }
+const pendingJob: JobView = {
+  ...job,
+  id: '60000000-0000-4000-8000-000000000002',
+  kind: 'file_scan',
+  status: 'pending',
+  processed: 0,
+  succeeded: 0,
+  resource: {
+    type: 'file',
+    id: '70000000-0000-4000-8000-000000000002',
+    url: '/api/v1/files/70000000-0000-4000-8000-000000000002',
+  },
+  status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000002',
+}
 
 const wrappers: ReturnType<typeof mount>[] = []
 function render() {
@@ -52,7 +66,7 @@ beforeEach(() => {
     Object.assign(authStore, {
       status: 'authenticated',
       session: {
-        permissions: ['jobs.read'],
+        permissions: ['jobs.read', 'jobs.cancel'],
         member: { id: 'member-jobs' },
       },
     })
@@ -65,6 +79,10 @@ beforeEach(() => {
   vi.spyOn(api, 'getJob').mockResolvedValue({
     data: job,
     trace_id: 'job-detail',
+  })
+  vi.spyOn(api, 'cancelJob').mockResolvedValue({
+    data: { ...pendingJob, status: 'cancelled', version: 2 },
+    trace_id: 'job-cancel',
   })
 })
 
@@ -175,5 +193,60 @@ describe('JobsView', () => {
     expect(forbidden.text()).toContain(
       'HTTP 403 · FORBIDDEN · 权限不足 · trace_id=trace-jobs-denied',
     )
+  })
+
+  it('cancels only a pending Job after confirmation', async () => {
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [pendingJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-pending',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '取消任务')!.trigger('click')
+    expect(wrapper.text()).toContain('只停止尚未被 worker 领取的 pending Job')
+
+    await wrapper.findAll('button').find(button => button.text() === '确认取消')!.trigger('click')
+    await flushPromises()
+    expect(api.cancelJob).toHaveBeenCalledWith(pendingJob.id, 1)
+    expect(wrapper.text()).toContain('cancelled')
+  })
+
+  it('hides cancel for readers and for nonpending Jobs', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['jobs.read'],
+          member: { id: 'member-jobs' },
+        },
+      })
+    })
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [pendingJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-pending-readonly',
+    })
+    const reader = render()
+    await flushPromises()
+    expect(reader.findAll('button').map(button => button.text())).not.toContain('取消任务')
+    reader.unmount()
+
+    Object.assign(authStore, {
+      status: 'authenticated',
+      session: {
+        permissions: ['jobs.read', 'jobs.cancel'],
+        member: { id: 'member-jobs' },
+      },
+    })
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [job],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-succeeded',
+    })
+    const succeeded = render()
+    await flushPromises()
+    expect(succeeded.findAll('button').map(button => button.text())).not.toContain('取消任务')
   })
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { ApiError, api, type JobQuery, type JobView } from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
 
@@ -10,6 +11,9 @@ const error = ref('')
 const nextCursor = ref<string | null>(null)
 const currentCursor = ref('')
 const detail = ref<JobView>()
+const cancelTarget = ref<JobView>()
+const cancelDialog = ref(false)
+const cancelling = ref(false)
 const range = ref<[string, string]>()
 const filters = reactive({
   kind: '',
@@ -17,6 +21,7 @@ const filters = reactive({
 })
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canRead = computed(() => permissions.value.has('jobs.read'))
+const canCancel = computed(() => permissions.value.has('jobs.cancel'))
 
 function describe(caught: unknown) {
   return caught instanceof ApiError
@@ -90,6 +95,36 @@ async function openDetail(row: JobView) {
     error.value = describe(caught)
   } finally {
     detailLoading.value = false
+  }
+}
+
+function replaceRow(row: JobView) {
+  rows.value = rows.value.map(item => (item.id === row.id ? row : item))
+  if (detail.value?.id === row.id) detail.value = row
+}
+
+function openCancel(row: JobView) {
+  cancelTarget.value = row
+  cancelDialog.value = true
+}
+
+async function confirmCancel() {
+  if (!cancelTarget.value) return
+  cancelling.value = true
+  error.value = ''
+  try {
+    const updated = await api.cancelJob(
+      cancelTarget.value.id,
+      cancelTarget.value.version,
+    )
+    replaceRow(updated.data)
+    cancelDialog.value = false
+    cancelTarget.value = undefined
+    ElMessage.success('待领取任务已取消')
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    cancelling.value = false
   }
 }
 
@@ -206,10 +241,18 @@ onMounted(() => {
           <template #default="{ row }">{{ row.error_code || '—' }}</template>
         </el-table-column>
         <el-table-column prop="id" label="Job ID" min-width="220" />
-        <el-table-column label="操作" width="80">
+        <el-table-column label="操作" width="180">
           <template #default="{ row }">
             <el-button link type="primary" :loading="detailLoading" @click="openDetail(row)">
               详情
+            </el-button>
+            <el-button
+              v-if="canCancel && row.status === 'pending'"
+              link
+              type="warning"
+              @click="openCancel(row)"
+            >
+              取消任务
             </el-button>
           </template>
         </el-table-column>
@@ -244,6 +287,22 @@ onMounted(() => {
         </el-descriptions>
       </template>
     </el-drawer>
+
+    <el-dialog
+      v-model="cancelDialog"
+      title="确认取消任务"
+      width="min(520px, 94vw)"
+    >
+      <p>
+        只停止尚未被 worker 领取的 pending Job。取消不会撤回任何已经发生的外部副作用，也不会删除资源或 Job 历史。
+      </p>
+      <template #footer>
+        <el-button @click="cancelDialog = false">返回</el-button>
+        <el-button type="warning" :loading="cancelling" @click="confirmCancel">
+          确认取消
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
