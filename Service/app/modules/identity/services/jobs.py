@@ -68,6 +68,7 @@ def _view(run: JobRun) -> dict[str, Any]:
         "created_at": iso(run.created_at),
         "status_url": f"/api/v1/jobs/{run.id}",
         "version": run.version,
+        "retry_of_job_id": run.retry_of_job_id,
     }
 
 

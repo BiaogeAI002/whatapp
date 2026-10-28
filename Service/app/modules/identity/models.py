@@ -535,6 +535,7 @@ class JobRun(Base, TenantIDMixin, IDMixin):
     # ——pending 意图行=0、同步完成行=1；本 ORM default=1 只是客户端兜底（三方口径 2026-09-23 对齐）
     attempt: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=1)
     lease_until: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    retry_of_job_id: Mapped[str | None] = mapped_column(UUIDBinary())
     lease_generation: Mapped[int] = mapped_column(
         MySQLInteger(unsigned=True), nullable=False, default=0
     )
@@ -565,6 +566,16 @@ class JobRun(Base, TenantIDMixin, IDMixin):
             "id",
         ),
         Index("ix_job_runs_tenant_status_retry", "tenant_id", "status", "next_retry_at"),
+        UniqueConstraint(
+            "tenant_id",
+            "retry_of_job_id",
+            name="uq_job_runs_tenant_retry_of",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "retry_of_job_id"],
+            ["job_runs.tenant_id", "job_runs.id"],
+            name="fk_job_runs_retry_of",
+        ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_job_runs_tenant"),
     )
 
