@@ -761,6 +761,26 @@ def get_jobs(
     )
 
 
+@org_router.post(
+    "/jobs/{job_id}/cancel",
+    response_model=SingleEnvelope[sch.JobView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def cancel_pending_job(job_id: UUID, request: Request, response: Response):
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "jobs.cancel")
+    check_csrf(request, session_id)
+    data = job_svc.cancel_pending_job(
+        _tenant_id(session_id),
+        str(job_id),
+        expected_version=_if_match_version(request),
+    )
+    response.headers["ETag"] = f'"{data["version"]}"'
+    response.headers["Cache-Control"] = "private, no-store"
+    return _envelope(data)
+
+
 @org_router.get(
     "/jobs/{job_id}",
     response_model=SingleEnvelope[sch.JobView],

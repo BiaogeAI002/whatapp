@@ -17,7 +17,13 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import db
-from app.core.errors import INVALID_REQUEST, RESOURCE_NOT_FOUND, VALIDATION_FAILED
+from app.core.errors import (
+    INVALID_REQUEST,
+    RESOURCE_NOT_FOUND,
+    STATE_CONFLICT,
+    VALIDATION_FAILED,
+    VERSION_CONFLICT,
+)
 from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import ServiceError, iso
 
@@ -300,3 +306,38 @@ def list_jobs(
             else None
         )
         return [_view(row) for row in page], next_cursor
+
+
+def cancel_pending_job(
+    tenant_id: str,
+    job_id: str,
+    *,
+    expected_version: int,
+) -> dict[str, Any]:
+    """Cancel one unleased pending Job under a tenant-bound row lock."""
+
+    with db.session() as session:
+        run = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if run is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _JOB_NOT_FOUND_MSG, status_code=404)
+        if run.version != expected_version:
+            raise ServiceError(
+                VERSION_CONFLICT,
+                "作业版本已变化",
+                status_code=409,
+            )
+        if run.status != "pending" or run.lease_until is not None:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "只有未领取的等待中作业可以取消",
+                status_code=409,
+            )
+        run.status = "cancelled"
+        run.version += 1
+        session.flush()
+        session.commit()
+        return _view(run)

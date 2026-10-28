@@ -84,6 +84,7 @@ def _insert_job(
     kind: str,
     status: str,
     resource_type: str,
+    lease_until: datetime | None = None,
 ) -> None:
     with db_engine.begin() as connection:
         connection.execute(
@@ -97,7 +98,7 @@ def _insert_job(
                 ":created,:created,1,:kind,:resource_type,"
                 "UNHEX(REPLACE(:resource_id,'-','')),'member',"
                 "UNHEX(REPLACE(:actor,'-','')),1,NULL,NULL,:processed,"
-                ":succeeded,:failed,:status,1,NULL,0,NULL,:error_code)"
+                ":succeeded,:failed,:status,1,:lease_until,0,NULL,:error_code)"
             ),
             {
                 "tenant": tenant_id,
@@ -111,6 +112,7 @@ def _insert_job(
                 "succeeded": 1 if status == "succeeded" else 0,
                 "failed": 1 if status == "failed" else 0,
                 "status": status,
+                "lease_until": lease_until,
                 "error_code": "JOB_FAILED" if status == "failed" else None,
             },
         )
@@ -165,11 +167,21 @@ def job_setup(
 
     actors = {
         "reader": make_actor(tenant, "job-reader", ("jobs.read",)),
+        "cancel_operator": make_actor(
+            tenant,
+            "job-cancel-operator",
+            ("jobs.read", "jobs.cancel"),
+        ),
         "detail_only": make_actor(tenant, "job-detail-only", ()),
         "other_reader": make_actor(
             other_tenant,
             "job-other-reader",
             ("jobs.read",),
+        ),
+        "other_cancel_operator": make_actor(
+            other_tenant,
+            "job-other-cancel",
+            ("jobs.read", "jobs.cancel"),
         ),
     }
 
@@ -238,6 +250,51 @@ def job_setup(
         "jobs": jobs,
         "base": base,
         "db_engine": db_engine,
+    }
+
+
+@pytest.fixture()
+def job_cancel_setup(job_setup, db_engine):
+    base = job_setup["base"]
+    pending_id = "60000000-0000-4000-8000-000000000006"
+    retrying_id = "60000000-0000-4000-8000-000000000007"
+    leased_id = "60000000-0000-4000-8000-000000000008"
+    _insert_job(
+        db_engine,
+        tenant_id=job_setup["tenant"]["id"],
+        actor_id=job_setup["actors"]["cancel_operator"]["member_id"],
+        job_id=pending_id,
+        created_at=base.replace(hour=13),
+        kind="file_scan",
+        status="pending",
+        resource_type="file",
+    )
+    _insert_job(
+        db_engine,
+        tenant_id=job_setup["tenant"]["id"],
+        actor_id=job_setup["actors"]["cancel_operator"]["member_id"],
+        job_id=retrying_id,
+        created_at=base.replace(hour=14),
+        kind="contact_import_apply",
+        status="retrying",
+        resource_type="contact_import",
+    )
+    _insert_job(
+        db_engine,
+        tenant_id=job_setup["tenant"]["id"],
+        actor_id=job_setup["actors"]["cancel_operator"]["member_id"],
+        job_id=leased_id,
+        created_at=base.replace(hour=15),
+        kind="file_scan",
+        status="pending",
+        resource_type="file",
+        lease_until=base.replace(hour=16),
+    )
+    return {
+        **job_setup,
+        "pending_id": pending_id,
+        "retrying_id": retrying_id,
+        "leased_id": leased_id,
     }
 
 
