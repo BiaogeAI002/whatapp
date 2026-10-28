@@ -371,7 +371,9 @@ F20.03-B 字典值管理冻结为 M-only `GET /dictionaries`、`GET /dictionarie
 
 F21.01-A 租户审计只读查询：M `GET /audit-logs` 要求 `audit.read`，按当前会话租户收口，按 `(created_at,id)` 倒序 cursor 分页。可选过滤 `actor`（actor UUID 精确匹配）、`action`（最多 100 字符精确匹配）、`from`、`to`、`result=success|failure`；`limit` 默认 20、范围 1–100。`from/to` 必须是带时区的 RFC3339 时间，统一转换为 UTC，反序返回 422。DTO 仅返回 `id/created_at/actor_type/actor_id/action/resource_type/resource_id/result/trace_id/redacted_diff`。跨租户无数据，缺少权限或无会话分别 403/401；无修改、删除、清空、导出、平台审计、通知日志、运行日志和 Job 命令。读取响应 `Cache-Control: private, no-store`。
 
-GET `/jobs`、`/jobs/{id}` M -> Job；POST `/jobs/{id}/cancel`、`/retry` M+If-Match -> Job，只有允许类型/状态且不会未知重发的作业支持 retry。GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
+F21.02-A 租户 Job 只读列表：M `GET /jobs` 要求 `jobs.read`，按当前会话租户收口。可选过滤 `status`、`kind`（最多 80 字符，精确匹配）、`from`、`to`；分页为 `limit` 默认 20、范围 1–100 和绑定 tenant/filter 的 cursor。排序固定 `(created_at DESC,id DESC)`。时间必须带时区并转换为 UTC，边界包含，反序返回 422。响应复用 Job DTO，不返回 tenant_id、initiator、租约、payload 或 secret。M `GET /jobs/{id}` 继续作为当前租户会话可读的领域 `status_url`，本切片不增加 `jobs.read` 门槛，以保持邀请、导出、文件和连接流程的 202 轮询兼容。本切片无 POST/PATCH/DELETE、cancel、retry、clear 或任意状态推进。列表响应 `Cache-Control: private, no-store`。
+
+POST `/jobs/{id}/cancel`、`/retry` M+If-Match -> Job，只有允许类型/状态且不会未知重发的作业支持 retry。这些命令和 AC21.02 的租约/unknown 语义不属于 F21.02-A。GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
 

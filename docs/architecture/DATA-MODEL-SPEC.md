@@ -158,7 +158,7 @@
 
 **notification_logs**（T，只增）：kind CHAR(5) chk email/sms、destination_masked VARCHAR(255) !、status CHAR(12) chk SM12.job 枚举、provider_id VARCHAR(255)?；不存验证码/正文秘密。
 
-**job_runs**（T，事件）：kind VARCHAR(80) !、resource_type VARCHAR(40) !、resource_id !、initiator_type CHAR(12) chk member/api_key/system、initiator_id !、expected_resource_version INT UNSIGNED !、result_resource_type VARCHAR(40)?、result_resource_id?、processed/succeeded/failed INT UNSIGNED !=0、status CHAR(12) chk（SM12.job）、attempt INT UNSIGNED !（无 DB 默认、无 server_default：语义=已尝试次数，由调用点显式赋值——pending 意图行=0、同步完成行=1，裸 SQL 插入必须显式给值；ORM default=1 仅客户端兜底）、lease_until DATETIME(6)?、lease_generation INT UNSIGNED !=0、next_retry_at?、error_code VARCHAR(80)?；system 必须是批准的服务身份；ix (tenant_id,status,next_retry_at)；租约 CAS §4 L5。
+**job_runs**（T，事件）：kind VARCHAR(80) !、resource_type VARCHAR(40) !、resource_id !、initiator_type CHAR(12) chk member/api_key/system、initiator_id !、expected_resource_version INT UNSIGNED !、result_resource_type VARCHAR(40)?、result_resource_id?、processed/succeeded/failed INT UNSIGNED !=0、status CHAR(12) chk（SM12.job）、attempt INT UNSIGNED !（无 DB 默认、无 server_default：语义=已尝试次数，由调用点显式赋值——pending 意图行=0、同步完成行=1，裸 SQL 插入必须显式给值；ORM default=1 仅客户端兜底）、lease_until DATETIME(6)?、lease_generation INT UNSIGNED !=0、next_retry_at?、error_code VARCHAR(80)?；system 必须是批准的服务身份；租约查询 ix (tenant_id,status,next_retry_at)；只读列表 ix (tenant_id,created_at,id)/(tenant_id,status,created_at,id)/(tenant_id,kind,created_at,id)；租约 CAS §4 L5。
 
 **platform_job_runs**（G）：同构去 tenant，initiator_type chk platform_member/system。
 
