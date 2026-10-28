@@ -97,7 +97,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F16 实时访客 | API16 | 实时访客 | `visitorDemo.ts` | 无 | `demo-only` | 心跳、WebSocket、邀请票据和 ETag API 未完成 |
 | F17 商业管理 | API17 | 套餐、订阅、账单 | `commerceDemo.ts` | 无 | `demo-only` | 套餐、额度、账单后端未完成 |
 | F18 受控出口 | API18 | 受控网络出口 | `operationsDemo.ts` | 无 | `demo-only` | DEC07 和真实受控执行未完成 |
-| F19/F20 设置和内容 | API19/API20 | 系统设置、通用文件、公告、字典 | `operationsDemo.ts` / `contentAdminDemo.ts` | 无 | `demo-only` | 配置、通用文件产品页、公告、字典、删除/引用/保留和其余持久化 API 未完成 |
+| F19 设置与内容 | API19 | 系统设置 | `operationsDemo.ts` | 无 | `demo-only` | 配置候选、验证和激活 API 未完成 |
 | F20.01-A 私有联系人文件核心 | API20 | upload intent、一次性 PUT、complete、隔离扫描、File 读取、ready handoff | `ContactImportView.vue` 文件模式 | `createFileUploadIntent`、`uploadPrivateFile`、`completePrivateFile`、`getPrivateFile`、`listPrivateFiles` | `connected` | 真实 M 会话、ClamAV clean/EICAR、token 重放、MIME 不符、租户隔离与敏感字段不泄露已通过；通用 `/files` 页由 F20.02-A 接入 |
 | F20.01-B 下载票据与字节网关 | API20 | 60 秒 member/M 会话 ticket、GET/HEAD/Range、逐请求 dataset 权限与到期校验 | 联系人导入错误清单和联系人导出 | `createExportDownloadTicket` | `connected` | 同会话 Range、跨会话 403、撤权、到期/撤销 410、跨租户 404、无重定向/对象地址和日志路径脱敏均已覆盖；仅服务受控 export File |
 | F20.02-A 私有文件引用保护与安全删除 | API20 | 真实 File 列表/详情、白名单引用、CAS/幂等删除命令、独立 worker、Job 轮询 | `FilesView.vue` | `listPrivateFiles`、`getPrivateFile`、`deletePrivateFile`、`getJob` | `connected` | 真实 Chrome 验证引用/扫描阻断、跨租户 404、同键同 Job、UI/API 删除、磁盘字节移除和引用/扫描对象保留；批量到期清理由 F20.02-B 后续 |

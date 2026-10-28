@@ -178,7 +178,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `file_references` T | file_id:Id!、resource_type:V(40)!、resource_id:Id! | 多态类型与同租户校验；被引用删除受限 |
 | `announcements` T | title:V(120)!、body:Text(20000)!、published:Bool=false、expires_at:Time?、created_by:Id! | 正文只按纯文本展示；`created_by` 绑定同租户成员；`(tenant_id,published,expires_at,created_at,id)` 支撑状态/到期列表 |
 | `announcement_audiences` T | announcement_id:Id!、organization_id:Id! | tenant+announcement+organization 唯一；空范围不代表全租户，创建必须至少一授权组织 |
-| `dictionaries` T | category:V(40)!、code:V(80)!、label:V(120)!、enabled:Bool=true | tenant+category+code 唯一；被引用值停用不删除 |
+| `dictionaries` T | category:V(40)!、code:V(80)!、label:V(120)!、enabled:Bool=true | tenant+category+code 唯一；category/code 不可变；索引 `(tenant_id,category,enabled,created_at,id)` 支撑管理列表；停用只影响后续选择，业务消费者保存自己的历史标签快照 |
 | `webhook_inbox` T | provider:V(40)!、connection_id:Id!、external_event_id:V(255)!、payload:Json!、received_at:Time!、processed_at:Time? | provider+connection+event 唯一；验证成功才写；敏感必要载荷加密短留 |
 | `outbox_events` T | event_id:Id!、type:V(80)!、resource_id:Id!、payload:Json!、dispatched_at:Time? | event_id 唯一；只装必要 ID/DTO，不含 secret |
 | `job_runs` T | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:member/api_key/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int!、lease_until:Time?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | T 作业不能由无 tenant 的 P 裸身份执行；system 标识必须是批准的服务身份；计数总量和结果资源可查询；attempt 无 DB 默认、调用点显式赋值（意图行 0/完成行 1） |

@@ -365,7 +365,7 @@ F20.03-A 公告发布核心：M-only `GET /announcements`、GET `/announcements/
 
 公开页面只公开经批准发布的静态资产，不能使用上述私有 ticket 绕过发布审核。上传 URL 是受限单对象写能力，与下载身份校验不是同一协议。
 
-GET/POST `/announcements`、PATCH/DELETE `/announcements/{id}` M；Create={title,body,organization_ids[],published=false,expires_at?}；GET/POST `/dictionaries`、PATCH `/dictionaries/{id}` M；Create={category,code,label,enabled=true}。平台发布到租户需独立 P 操作，不默认让普通租户写全局公告。
+F20.03-B 字典值管理冻结为 M-only `GET /dictionaries`、`GET /dictionaries/{id}`、`POST /dictionaries`、`PATCH /dictionaries/{id}`。Category 固定为 `contact_source/service_region/customer_tier`；其中 `service_region` 只是地区显示标签注册表，不替代 F13 `service_regions` 的 ISO2 约束或访问控制。Create={category,code,label,enabled=true}，要求 `dictionaries.write`+CSRF+持久 Idempotency-Key；code trim 后转小写并匹配 `^[a-z0-9][a-z0-9_-]{1,79}$`，category/code 创建后不可修改；label 1–120。PATCH 只接受 label/enabled，要求 `dictionaries.write`+CSRF+精确 If-Match。读取要求 `dictionaries.read`，列表以 `(created_at,id)` cursor 排序并绑定 q/category/enabled；跨租户/未知 404，重复 code 409。无 DELETE；停用只影响后续选择，不提供通用引用表、伪造 reference_count 或历史 API。平台全局字典不在本切片。
 
 ### API21 审计、作业与运行（F21）
 
