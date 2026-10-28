@@ -10,6 +10,7 @@ from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging
 from app.core.request_logging import RequestLoggingMiddleware
 from app.modules.announcements.api import router as announcements_router
+from app.modules.audit_logs.api import router as audit_logs_router
 from app.modules.connections.api import router as connections_router
 from app.modules.contact_imports.api import router as contact_imports_router
 from app.modules.contacts.api import router as contacts_router
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # M 面工作台/目录（API04）：与 /auth 同一 M Cookie 守卫，独立路径组
     app.include_router(workspace_router, prefix="/api/v1")
     app.include_router(announcements_router, prefix="/api/v1")
+    app.include_router(audit_logs_router, prefix="/api/v1")
     app.include_router(dictionaries_router, prefix="/api/v1")
     # API05 路由骨架：M-only；业务实现完成前统一 501，不伪装 connected
     app.include_router(connections_router, prefix="/api/v1")
