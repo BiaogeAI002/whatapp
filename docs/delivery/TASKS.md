@@ -223,3 +223,13 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 真实 Chrome：pending file_scan -> cancelled v2；worker claim 为空、File 不变、stale 409、reader 403、跨租户 404、无 retry 入口。
 - [x] Service 894 passed；API Client 47/47、Admin 244/244、全 workspace 构建和类型检查通过；全量 coverage line 92.98% / branch 80.31%。
 - [ ] AC21.02 的 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续；REV-029 独立复查 pending；不合并 `main`。
+
+## F21.02-C 安全内部 Job 重试（2026-10-27，in progress）
+
+- [x] 用户批准计划并要求记录并开始；冻结不可变源 Job、子 Job 谱系、五个本地 kind 白名单和外部 unknown 排除边界。
+- [ ] rev31 新增 `jobs.retry`、`retry_of_job_id`、唯一 lineage 约束和 DTO 字段。
+- [ ] 实现五类资源重置、原发起人权限复验、job.retry 审计和失败终态归一化。
+- [ ] 实现带 CSRF、If-Match 和 Idempotency-Key 的 `POST /jobs/{id}/retry`。
+- [ ] 接入 API Client、`/jobs` 确认 UI 和 frontend registry。
+- [ ] 完成真实 Chrome、全量测试、coverage、迁移往返和 OpenAPI 双跑。
+- [ ] AC21.02 的外部重试、running/retrying cancel、unknown 外部结果、租约丢失和平台 Job 继续后续；不合并 `main`。

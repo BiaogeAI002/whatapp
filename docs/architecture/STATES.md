@@ -145,6 +145,8 @@ T05-A 只启用 key 生命周期和 K `connections.read`：轮换原子替换 pr
 
 pending -> running 领取租约；临时明确失败 -> retrying -> running（延迟且未超上限）；永久错误或次数耗尽 -> failed；成功 -> succeeded。F21.02-B 只开放 `pending + lease_until IS NULL -> cancelled`，要求 `jobs.cancel` 与精确 If-Match；running/retrying -> cancelled 尚未开放，后续必须通过 cancel-requested 协议和 worker 检查。租约过期重新领取前核对副作用，不自动重做 unknown 外部发送。
 
+F21.02-C 对安全内部 failed Job 增加显式补救：M 使用 `jobs.retry`、源 Job 精确 If-Match 和 Idempotency-Key，创建 `retry_of_job_id=源 Job` 的新 pending Job。源 Job 终态和版本不变；新 Job 沿用 tenant/kind/resource/原 member initiator，attempt 从 0 开始。仅 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 可按各自资源前置条件重试；外部写、unknown 结果、`file_delete`、连接撤销、域名验证、通知和平台 Job 不允许使用该命令。
+
 文件 pending_upload -> quarantined -> scanning -> ready/rejected；扫描器或存储暂时不可用 -> retrying，次数耗尽 -> failed。`ready`/`rejected`/`failed` 且无 Contact Import 或 Export 引用时可提交 `file_delete` Job；worker 在 File 锁内重新校验当前权限、版本、状态和引用后，将私有字节删除并把 metadata 迁移到 `deleted`。活动删除 Job 同时阻止新的 Contact Import 引用；Import 最终落库锁定同一 File 并重验解析时的版本/hash/MIME。处理中状态不能进入删除；被引用时拒绝且状态不变。rejected/failed 不允许下载、发布或交给 F10.01-B。文件扫描“成功”不同于模板审核“通过”。
 
 文件/导入/验证 Job 成功仅表示该阶段完成，result_resource 必须指出领域对象；Job.version 与资源版本分别读取，不能用 Job ETag 提交 Import 或 Publication 的 If-Match。privacy_requests 未批准不执行 erase，系统任务不得绕过同一批准记录。

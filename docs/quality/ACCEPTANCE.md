@@ -184,6 +184,8 @@ F21.02-A 只覆盖 M 租户 Job 列表/详情读取、`jobs.read`、cursor 过�
 
 F21.02-B 只覆盖尚未领取 pending Job 的取消、`jobs.cancel`、CSRF/If-Match、无租约状态门和 worker 不再领取。running/retrying 取消、retry、unknown 外部结果、租约丢失和权限撤销仍归 AC21.02，F21.02-B 不能关闭该验收。
 
+F21.02-C 只覆盖五类本地内部 failed Job 的人工重试、`jobs.retry`、不可变源 Job、`retry_of_job_id` 谱系、Idempotency-Key、资源重置和原发起人权限复验。外部写、unknown 结果重放、running/retrying 取消、`file_delete`/连接撤销重试、租约丢失和平台 Job 仍归 AC21.02，F21.02-C 不能关闭该验收。
+
 ## DEC05 分域保留运行验收
 
 | 编号 | 输入 | 预期 |

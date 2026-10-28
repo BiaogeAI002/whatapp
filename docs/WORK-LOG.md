@@ -830,3 +830,10 @@
 - 真实 Chrome 使用真实私有 CSV 上传生成 pending `file_scan`，取消后为 cancelled/version 2；worker claim 为空、File 不变、stale 409、reader 无按钮且直接请求 403、跨租户 404、retry path 404 且无 retry 按钮。
 - 全量首跑 893 passed，唯一失败是旧 `GET /jobs/{id}/cancel` 断言仍期待 404；新增 POST 路由后正确结果为 405。更新断言后最终全量复跑 **894 passed**，line 92.98% / branch 80.31%；OpenAPI 双跑 SHA-256 `ec3ee83f380dde28abc6379f8ca19fdff3763cf6dfc15b353ae938527e1563b7`。
 - 证据见 `docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md`、验收 JSON 和 Chrome 截图。F21.02-B 转 connected；AC21.02 的 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续，REV-029 独立复查 pending，不合并 `main`。
+
+## 2026-10-27 F21.02-C 安全内部 Job 重试
+
+- 用户要求记录并开始执行已批准计划。范围冻结为不可变 failed 源 Job、`jobs.retry`、精确 If-Match、持久 Idempotency-Key 和 `retry_of_job_id` 子 Job 谱系。
+- 首批只允许 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`；外部写、unknown 结果、file_delete、连接撤销、域名验证、通知和平台 Job 明确排除。
+- 预计新增 rev31 `jobs.retry`、retry lineage 唯一约束、五类资源重置策略、`job.retry` 审计、API Client 与 `/jobs` 权限感知入口。
+- F21.02-C 实施中；AC21.02 保持部分，完成前不声明 connected，不合并 `main`。

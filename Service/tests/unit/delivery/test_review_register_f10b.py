@@ -3,14 +3,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 
 
-def test_review_register_records_current_pending_cancel_slice_as_local_accepted():
+def test_review_register_records_current_safe_retry_slice_as_in_progress():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
-    assert "`feat/f21.02b-pending-job-cancel`" in text
+    assert "`feat/f21.02c-safe-internal-job-retry`" in text
+    assert "REV-030" in text
+    assert "F21.02-C" in text
     assert "REV-029" in text
     assert "F21.02-B" in text
     assert "REV-028" in text
     assert "F21.02-A" in text
+    assert "in progress 2026-10-27" in text
     assert "local accepted 2026-10-27" in text
     assert "not merged" in text

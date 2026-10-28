@@ -994,3 +994,43 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - AC21.02 尚缺 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销证据。
 - F21 运行日志、通知记录、隐私审批、平台 Job 和运维恢复仍未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-023"></a>
+
+## IMPACT-023：F21.02-C 安全内部 Job 重试（2026-10-27，in progress）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02c-safe-internal-job-retry` |
+| 基线 | `6ed8353`，堆叠在 F21.02-B 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 审阅计划后要求“记录并开始” |
+| 功能状态 | F21.02-C in progress；AC21.02 仍部分 |
+| 独立技术复查 | REV-030 in progress |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | 计划 rev31 新增 `jobs.retry` 与 `retry_of_job_id` 唯一谱系 | 不重开源 Job，不建立通用状态修改 |
+| API | 计划 `POST /jobs/{id}/retry`，CSRF + If-Match + Idempotency-Key | 只接白名单内 failed 本地 Job |
+| Job 状态 | 创建新 pending 子 Job，attempt 从 0 开始 | 源 failed Job status/version/result/error/initiator 不变 |
+| 业务资源 | file/import/export/keyword 按 kind 重置到可领取状态 | 不重放外部写，不延长 export 到期，不改规则快照 |
+| 权限 | `jobs.retry` + 原 member initiator 当前权限复验 | 调用者权限不能替代原发起人权限 |
+| 审计 | 计划 `job.retry` 记录源/子 Job 关系 | 不记录秘密、正文或调用者可控事务 ID |
+| Admin UI | `/jobs` 对白名单 failed Job 提供确认重试 | 原 failed 行保留；外部 unknown 与破坏性 Job 无入口 |
+
+### 跨层影响
+
+- F20.01 `file_scan`、F10.01 validate/apply、F10.03 export、F09.03 keyword scan 将获得失败恢复入口。
+- F21.01 审计新增 `job.retry` action，可按 actor/action/time 查询重试链。
+- F21.03 恢复对账获得“旧 Job 不可变、显式新 Job、原发起人仍授权”的内部任务恢复原语。
+- running/retrying cancel、外部 unknown 对账和平台 Job 重试仍不包含。
+
+### 未关闭门禁
+
+- rev31、五类策略、API、UI 和真实 Chrome 尚未完成。
+- AC21.02 仍缺外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销证据。
+- REV-030 独立复查 pending；当前堆叠分支不合并 `main`。
