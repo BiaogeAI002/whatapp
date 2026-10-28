@@ -1,0 +1,18 @@
+{
+  "tenant_code": "f2002b2a-85148287",
+  "admin_username": "f2002b2a-admin",
+  "reader_username": "f2002b2a-reader",
+  "file_id": "641af4cf-018b-424d-884a-fa8a244876ac",
+  "ticket_issue_status": 200,
+  "ticket_expires_at": "2026-10-28T01:33:52.459764Z",
+  "full_download_bytes": 42,
+  "range_status": 206,
+  "range_bytes": 10,
+  "ui_open_target": "_blank",
+  "ui_ticket_url_template": "/api/v1/file-downloads/{ticket}",
+  "reader_status": 403,
+  "reader_error": "DOWNLOAD_SUBJECT_MISMATCH",
+  "new_session_status": 403,
+  "new_session_error": "DOWNLOAD_SUBJECT_MISMATCH",
+  "admin_csrf_present": true
+}

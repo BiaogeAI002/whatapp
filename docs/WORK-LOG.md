@@ -765,3 +765,14 @@
 - 真实 Chrome/CLI 验收：dry-run 候选 1、正式入队/处理 1；到期对象字节消失，未到期、Contact Import、owner pending 三个对象及状态保留。常驻 worker 验收期间短暂停止以固定预清理状态，完成后重新启动。
 - 首轮全量复现旧 File DTO 精确字段断言缺少 `expires_at`；补入字段后干净重跑。最终 Service **836 passed**，line **92.80%** / branch **83.51%**；rev25 current/check、OpenAPI 双跑 SHA-256 `99461af8b69a5c8d8a271a10921057bcfb0062a70ce499d5a981786892d54781`、API Client 41/41、Admin 221/221、typecheck/lint/build、Ruff、mypy 139 文件、Compose 与 diff check 通过。
 - 证据见 `docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md`、验收 JSON 和真实 Chrome 截图。F20.02-B1 转 connected；F20.02-B2 隐私擦除、文件配额、任意 File 下载/预览和备份删除继续后续，REV-023 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。
+
+## 2026-10-27 F20.02-B2A 私有 File 下载票据
+
+- 用户批准 DEC16 与 F20.02-B2A。Contact Import 原文件下载要求当前 `files.read + contacts.import + contacts.pii.read`；Export 继续按 owning dataset 要求 `contacts.import` 或 `contacts.read`，完整号码模式额外要求 PII。
+- 复用 `download_tickets`，无新 migration。新增 `POST /files/{id}/download-tickets`，票据最长 60 秒、只存 SHA-256、绑定 tenant/member/M auth session；既有 Export ticket 和 GET/HEAD/Range 网关委托同一 purpose-aware issuer/policy。
+- 签发和每次读取都复核 ready File、活动 `file_delete`、唯一 Export owner、成功的 `export_generate` JobRun、Export/File 到期和当前成员权限；Contact Import 的 upload token 过期不影响已上传 ready File。
+- `/files` 增加真实“私有下载”；页面只打开服务端返回的 `/api/v1/file-downloads/{ticket}`，不构造 storage path、公开分享或固定下载 URL。API Client 与 OpenAPI/生成类型同步。
+- 真实 Chrome 完成 42-byte 全量下载、HEAD、Range 206/10 bytes；缺 PII 成员和同成员新认证会话复用旧 ticket 均返回 403 `DOWNLOAD_SUBJECT_MISMATCH`。
+- 首轮全量发现既有 developer fixture 在 TOTP 30 秒边界生成/校验跨窗；改用安全区 `_totp_now` 并复跑单例通过，生产零漂移校验保持。分支覆盖首跑 79.86%，通过补齐未知 File/用途、无效 Export ownership 和缺少 member identity 分支升至 80.10%，未降低门槛。
+- 最终门禁：Service **845 passed**，line **92.85%** / branch **80.10%**；rev25 current/check、OpenAPI 双跑 SHA-256 `9408a82dca2321b149d0208413ae3f25a5df75b8ebb26d3c7cb2cb2d321bce21`、API Client **42/42**、Admin **224/224**、typecheck/lint/build、Ruff、mypy 139 文件、Compose 与 diff check 通过。
+- 证据见 `docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md`、验收 JSON 和真实 Chrome 截图。F20.02-B2A 转 connected；隐私擦除、配额、preview/缩略图、公开分享和 S/P/K 下载仍待后续，REV-024 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。

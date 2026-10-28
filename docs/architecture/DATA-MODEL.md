@@ -197,6 +197,8 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `demo_order_items` T | order_id:Id!、product_id:Id!、quantity:Int!、unit_price_minor:Money!、name_snapshot:V(120)!、specification_snapshot:V(120)! | quantity 1-99；价格/规格/购买须知不可因商品后改价变化；不跨商户币种混单 |
 | `demo_payment_events` T | order_id:Id!、event_id:Id!、outcome:success/failure!、occurred_at:Time! | tenant+event 唯一；只有受控模拟来源 |
 
+F20.02-B2A 复用上述 `files` 与 `download_tickets` 表，不新增列：下载策略从 File purpose 和 owning ExportJob 动态推导，避免把权限快照固化进 ticket。
+
 ## 8. 数据生命周期与迁移
 
 DEC05 默认保留：M/P 终态会话与认证挑战 30 天，支持申请/grant/session 终态 90 天，审计 365 天，关键词 hit/scan 90 天，规则版本至少 365 天且不早于引用数据；业务消息/会话不按时间自动删除。上述是产品默认值，法定期限和客户合同仍按部署环境核验。rev17 `c4f7a9b1d2e3` 增加各终态时间索引；`scripts/purge_dec05_retention.py` 已按域实现有界清理。身份清理不会删除仍被支持会话引用的平台会话；支持域按 session→request→grant 删除且 pending 申请永久排除；关键词先删 hit，再删除 365 天前且不被当前规则或 hit 引用的版本，最后删除终态扫描。审计清理只能通过该运维入口执行。隐私删除覆盖联系人、正文、媒体、缓存、导出和备份到期策略，保留必要不可识别的业务流水，不改写金额事实。

@@ -659,3 +659,55 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - REV-023 独立 GPT 技术复查 pending。
 - F20.02-B2 隐私擦除、文件配额和备份删除未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-017"></a>
+
+## IMPACT-017：F20.02-B2A 私有 File 下载票据（2026-10-27）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f20.02b2a-private-file-download` |
+| 基线 | `5045546`，堆叠在 F20.02-B1 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | DEC16 推荐权限策略和 F20.02-B2A |
+| 功能状态 | F20.02-B2A `connected` |
+| 独立技术复查 | REV-024 local accepted；独立 GPT pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| Contact Import File | 新增私有 ticket 下载 | 必须 files.read + contacts.import + contacts.pii.read |
+| Export File | 既有下载改走共享策略 | 继续 dataset-specific contacts.import/read/PII |
+| Ticket API | POST `/files/{id}/download-tickets` | M + CSRF，60 秒同 member/session |
+| Gateway | 泛化 GET/HEAD/Range | 每次重验 File/owner/active-delete/permissions/expiry |
+| Admin UI | `/files` 增加“私有下载” | 只打开服务端 ticket URL，不构造固定路径 |
+| Registry | API-only F20.02-B2A connected | `/files` 页面仍由 F20.02-A 唯一拥有 |
+
+### 跨层影响
+
+- 无数据库 revision；复用 `download_tickets`，权限从 File/Export 动态推导。
+- 既有 `/exports/{id}/download-tickets` 保留，内部委托共享 ticket issuer，错误码兼容。
+- Contact Import 的 `upload_expires_at` 不再被误当 File 到期；row 已上传 ready 后 token 过期不影响下载。
+- 活动 file_delete 在签发和读取两侧阻断；retention 删除后文件不可下载。
+- 所有 ticket 仍不可 bearer 使用，跨 member/session 和新租户拒绝。
+
+### 明确不受影响
+
+- Contact data model、Export CSV 内容、RBAC 表结构和公开页面。
+- P 平台 catalog assets、品牌素材、模板包、S/P/K 下载。
+- 隐私擦除、文件配额、preview/缩略图、对象存储签名 URL。
+
+### 验证证据
+
+- 真实 Chrome：完整 42-byte 下载、Range 206/10 bytes、UI ticket open、缺 PII 403、新会话 403。
+- 私有 File/Export ticket 定向 9 passed；Service 全量 845 passed，line 92.85% / branch 80.10%；rev25 check、OpenAPI 双跑、API Client 42/42、Admin 224/224、typecheck/lint/build、Ruff、mypy 139 文件和 Compose 通过。
+- 详细记录：[F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md](F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md)。
+
+### 未关闭门禁
+
+- REV-024 独立 GPT 技术复查 pending。
+- Preview、配额、隐私擦除和任意公开分享未实施。
+- 当前堆叠分支不合并 `main`。

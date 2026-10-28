@@ -151,6 +151,8 @@ pending -> running 领取租约；临时明确失败 -> retrying -> running（�
 
 内部 `purpose=export` File 由 `export_generate` Job 直接生成 ready CSV，不重新经过用户上传 capability；生成失败不得留下 succeeded Job，File 写入成功但事务失败时尽力删除对象。import_errors 与 contacts 使用固定 dataset policy；contacts 默认遮罩，完整号码模式在创建、worker、ticket 和网关均重验 contacts.pii.read。Export File 到期后保持数据库状态，但下载网关拒绝。Download ticket 只有 active -> expired/revoked 的读取时判定，不把 ticket 是否打开等同于 File 是否仍有效。
 
+DEC16 后 `download_tickets` 同时服务 Contact Import 原文件和 Export File：每次读取按当前 File/owner 重新推导权限，ticket 只固定 tenant/member/M auth session 和短时窗口。File 非 ready 或存在活动 file_delete 时即使 ticket 未到期也不可下载。
+
 F20.02-B1 在有界 retention 扫描中把“成功生成的 Export File 且 File/Export 均到期”从 ready 迁移到 deleted；系统 Job 不冒充成员权限，必须再次校验唯一 Export 所有权和 generation。未到期、Export 未成功、Contact Import 或额外引用的 File 保持原状态。deleted 保留审计元数据，不代表隐私擦除或备份删除已完成。
 
 ## SM13 沙箱订单

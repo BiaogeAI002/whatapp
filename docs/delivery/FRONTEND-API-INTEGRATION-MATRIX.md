@@ -102,6 +102,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F20.01-B 下载票据与字节网关 | API20 | 60 秒 member/M 会话 ticket、GET/HEAD/Range、逐请求 dataset 权限与到期校验 | 联系人导入错误清单和联系人导出 | `createExportDownloadTicket` | `connected` | 同会话 Range、跨会话 403、撤权、到期/撤销 410、跨租户 404、无重定向/对象地址和日志路径脱敏均已覆盖；仅服务受控 export File |
 | F20.02-A 私有文件引用保护与安全删除 | API20 | 真实 File 列表/详情、白名单引用、CAS/幂等删除命令、独立 worker、Job 轮询 | `FilesView.vue` | `listPrivateFiles`、`getPrivateFile`、`deletePrivateFile`、`getJob` | `connected` | 真实 Chrome 验证引用/扫描阻断、跨租户 404、同键同 Job、UI/API 删除、磁盘字节移除和引用/扫描对象保留；批量到期清理由 F20.02-B 后续 |
 | F20.02-B1 到期 Export File 自动清理 | API20 | File/Export 双到期、owner succeeded、system file_delete、独立 retention worker、dry-run CLI、expires_at UI | `/files` 状态展示（API-only registry） | `listPrivateFiles`、`getPrivateFile` | `connected` | 真实 Chrome/磁盘验证 dry-run 只选到期成功导出、正式清理 1 个、未到期/Contact Import/owner pending 均保留；隐私擦除仍为 B2 |
+| F20.02-B2A 私有 File 下载票据 | API20 | 60 秒 member/M session ticket、Contact Import PII 门、Export dataset 回归、GET/HEAD/Range | `FilesView.vue` 下载入口 | `listPrivateFiles`、`getPrivateFile`、`createPrivateFileDownloadTicket` | `connected` | 真实 Chrome 下载 42 bytes、Range 206；跨成员/新会话和缺 PII 均 403；无固定/公开下载 URL |
 | F21 日志、任务、隐私恢复 | API21 | 日志、任务、隐私恢复 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于 API21 查询、任务和隐私 API |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 

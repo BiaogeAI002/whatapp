@@ -42,6 +42,7 @@
 | `files/test_file_retention.py` | F20.02-B1 到期成功 Export 选择、dry-run、批次排序、活动 Job 排除与 owner/Import 保护 |
 | `files/test_file_retention_worker.py` | 系统 retention Job 的到期/所有权/Import/版本复验和真实字节删除 |
 | `files/test_rev25_file_retention_migration.py` | rev25 文件保留索引升级、降级和 metadata 零漂移 |
+| `files/test_private_file_downloads.py` | DEC16 purpose-aware File tickets、URL 字节/Range、权限/session/tenant/active-delete checks |
 
 ## 必要流程
 
