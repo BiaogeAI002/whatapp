@@ -15,6 +15,7 @@ if not settings.database_url:
 config.set_main_option("sqlalchemy.url", settings.database_url)
 
 from app import db  # noqa: E402
+from app.modules.announcements import models as _announcement_models  # noqa: E402,F401
 from app.modules.connections import models as _connection_models  # noqa: E402,F401
 from app.modules.contact_imports import models as _contact_import_models  # noqa: E402,F401
 from app.modules.contacts import models as _contact_models  # noqa: E402,F401
@@ -29,7 +30,9 @@ from app.modules.keywords import models as _keyword_models  # noqa: E402,F401
 from app.modules.quick_replies import models as _quick_reply_models  # noqa: E402,F401
 from app.modules.web_support import models as _web_support_models  # noqa: E402,F401
 
-target_metadata = db.Base.metadata  # T02+：迁移以模型 metadata 为准；后续每引入业务域，须在此 import 其 models 注册进 metadata，否则 autogenerate 误报删表
+# T02+：迁移以模型 metadata 为准；后续每引入业务域，须在此 import 其 models
+# 注册进 metadata，否则 autogenerate 误报删表。
+target_metadata = db.Base.metadata
 
 
 def run_migrations_offline() -> None:

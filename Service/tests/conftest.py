@@ -21,6 +21,8 @@ from app.main import create_app
 _TABLES = (
     "auth_failure_counters",
     "auth_sessions",
+    "announcement_audiences",
+    "announcements",
     "member_roles",
     "role_permissions",
     "roles",

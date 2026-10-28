@@ -1,0 +1,1 @@
+"""Tenant announcement management."""
