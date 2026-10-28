@@ -23,6 +23,7 @@ _TABLES = (
     "auth_sessions",
     "announcement_audiences",
     "announcements",
+    "dictionaries",
     "member_roles",
     "role_permissions",
     "roles",

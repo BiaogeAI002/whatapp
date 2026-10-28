@@ -21,6 +21,7 @@ from app.modules.contact_imports import models as _contact_import_models  # noqa
 from app.modules.contacts import models as _contact_models  # noqa: E402,F401
 from app.modules.conversations import models as _conversation_models  # noqa: E402,F401
 from app.modules.developer import models as _developer_models  # noqa: E402,F401
+from app.modules.dictionaries import models as _dictionary_models  # noqa: E402,F401
 from app.modules.exports import models as _export_models  # noqa: E402,F401
 from app.modules.files import models as _file_models  # noqa: E402,F401
 from app.modules.identity import (  # noqa: E402,F401  模型注册进 Base.metadata
