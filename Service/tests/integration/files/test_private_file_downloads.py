@@ -260,3 +260,20 @@ def test_gateway_rechecks_file_state_and_active_delete(
     blocked = client.get(ticket_url)
     assert blocked.status_code == 409
     assert blocked.json()["error"]["code"] == "FILE_DELETE_IN_PROGRESS"
+
+
+def test_unknown_file_and_orphan_export_are_not_downloadable(
+    client,
+    file_setup,
+    ready_file_factory,
+):
+    admin = file_setup["switch"]("admin")
+
+    missing = _issue(client, admin, str(uuid.uuid4()))
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+    orphan_export_id = ready_file_factory(purpose="export")
+    orphan = _issue(client, admin, orphan_export_id)
+    assert orphan.status_code == 409
+    assert orphan.json()["error"]["code"] == "DOWNLOAD_FILE_NOT_READY"
