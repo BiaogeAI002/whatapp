@@ -19,7 +19,12 @@ from app.modules.identity import security as sec
 from app.modules.identity.models import JobRun
 
 ORIGIN = {"Origin": "http://testserver"}
-FILE_PERMISSIONS = ("files.read", "files.write")
+FILE_PERMISSIONS = (
+    "files.read",
+    "files.write",
+    "contacts.import",
+    "contacts.pii.read",
+)
 
 
 def _now() -> datetime:

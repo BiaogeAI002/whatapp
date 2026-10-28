@@ -14,9 +14,13 @@ from app.contracts.schemas import (
 )
 from app.core.errors import AUTH_REQUIRED, INVALID_REQUEST
 from app.core.request_id import get_request_id
+from app.modules.exports.schemas import DownloadTicketView
 from app.modules.files import schemas as sch
 from app.modules.files import service
-from app.modules.files.downloads import authorize_export_download
+from app.modules.files.downloads import (
+    authorize_private_file_download,
+    issue_private_file_download_ticket,
+)
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
@@ -55,7 +59,7 @@ def _download_private_file(ticket: str, request: Request) -> FileResponse:
     member = actor.get("member")
     if not isinstance(member, dict) or not isinstance(member.get("id"), str):
         raise ServiceError(AUTH_REQUIRED, "会话缺少成员身份", status_code=401)
-    download = authorize_export_download(
+    download = authorize_private_file_download(
         _tenant_id(session_id),
         member["id"],
         session_id,
@@ -64,7 +68,7 @@ def _download_private_file(ticket: str, request: Request) -> FileResponse:
     )
     return FileResponse(
         download.path,
-        media_type="text/csv",
+        media_type=download.media_type,
         filename=download.filename,
         headers={
             "Cache-Control": "private, no-store",
@@ -91,6 +95,29 @@ def download_private_file(ticket: str, request: Request):
 )
 def inspect_private_download(ticket: str, request: Request):
     return _download_private_file(ticket, request)
+
+
+@router.post(
+    "/files/{id}/download-tickets",
+    response_model=SingleEnvelope[DownloadTicketView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def create_private_file_download_ticket(
+    id: UUID,
+    request: Request,
+    response: Response,
+):
+    tenant_id, member_id = _guard(request, "files.read", mutation=True)
+    _, session_id = _actor(request)
+    data = issue_private_file_download_ticket(
+        tenant_id,
+        member_id,
+        session_id,
+        str(id),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())
 
 
 @router.post(

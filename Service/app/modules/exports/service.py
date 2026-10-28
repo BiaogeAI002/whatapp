@@ -24,17 +24,17 @@ from app.modules.exports.contact_export import (
     list_contact_export_rows,
 )
 from app.modules.exports.csv_export import encode_csv
-from app.modules.exports.models import DownloadTicket, ExportJob
+from app.modules.exports.models import ExportJob
 from app.modules.exports.policy import (
     export_operation,
     required_export_permissions,
 )
+from app.modules.files.downloads import issue_private_file_download_ticket
 from app.modules.files.models import FileRecord
 from app.modules.files.service import (
     delete_generated_export_file,
     stage_generated_export_file,
 )
-from app.modules.identity import security as sec
 from app.modules.identity.models import JobRun, Membership
 from app.modules.identity.repository import permissions
 from app.modules.identity.services import jobs as job_svc
@@ -44,7 +44,6 @@ _EXPORT_NOT_FOUND = "导出任务不存在"
 _EXPORT_LIFETIME = timedelta(hours=24)
 _MAX_EXPORT_BYTES = 10 * 1024 * 1024
 _MAX_EXPORT_ROWS = 1_000
-_DOWNLOAD_TICKET_TTL = timedelta(seconds=60)
 
 
 @dataclass(frozen=True)
@@ -466,7 +465,6 @@ def issue_export_download_ticket(
     auth_session_id: str,
     export_id: str,
 ) -> dict[str, str]:
-    current = now()
     with db.session() as session:
         row = session.execute(
             select(ExportJob).where(
@@ -476,64 +474,22 @@ def issue_export_download_ticket(
         ).scalar_one_or_none()
         if row is None or row.file_id is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _EXPORT_NOT_FOUND, status_code=404)
-        job = session.get(JobRun, (tenant_id, row.job_id))
-        file_row = session.get(FileRecord, (tenant_id, row.file_id))
-        member = session.get(Membership, (tenant_id, member_id))
-        current_permissions = permissions(session, tenant_id, member_id)
-        if (
-            job is None
-            or job.status != "succeeded"
-            or file_row is None
-            or file_row.purpose != "export"
-            or file_row.status != "ready"
-        ):
+        file_id = row.file_id
+    try:
+        return issue_private_file_download_ticket(
+            tenant_id,
+            member_id,
+            auth_session_id,
+            file_id,
+        )
+    except ServiceError as exc:
+        if exc.code == "DOWNLOAD_FILE_NOT_READY":
             raise ServiceError(
                 STATE_CONFLICT,
                 "导出文件尚未就绪",
                 status_code=409,
-            )
-        if member is None or member.status != "active":
-            raise ServiceError(
-                "DOWNLOAD_SUBJECT_MISMATCH",
-                "下载权限已失效",
-                status_code=403,
-            )
-        _require_permissions(
-            current_permissions,
-            dataset=row.dataset,
-            include_full_phone=bool(row.filters.get("include_full_phone", False)),
-            code="DOWNLOAD_SUBJECT_MISMATCH",
-        )
-        if row.expires_at <= current or (
-            file_row.expires_at is not None and file_row.expires_at <= current
-        ):
-            raise ServiceError(
-                "DOWNLOAD_EXPORT_EXPIRED",
-                "导出文件已过期",
-                status_code=410,
-            )
-        token = sec.new_session_token()
-        expires_at = current + _DOWNLOAD_TICKET_TTL
-        session.add(
-            DownloadTicket(
-                tenant_id=tenant_id,
-                file_id=file_row.id,
-                ticket_hash=sec.token_hash(token),
-                subject_type="member",
-                subject_id=member_id,
-                auth_session_id=auth_session_id,
-                expires_at=expires_at,
-                revoked_at=None,
-                created_at=current,
-                updated_at=current,
-                version=1,
-            )
-        )
-        session.commit()
-        return {
-            "ticket_url": f"/api/v1/file-downloads/{token}",
-            "expires_at": iso(expires_at),
-        }
+            ) from exc
+        raise
 
 
 def _row_values(row: ExportImportErrorRow) -> dict[str, str | int | None]:
