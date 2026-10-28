@@ -84,7 +84,9 @@ def _insert_job(
     kind: str,
     status: str,
     resource_type: str,
+    resource_id: str | None = None,
     lease_until: datetime | None = None,
+    next_retry_at: datetime | None = None,
 ) -> None:
     with db_engine.begin() as connection:
         connection.execute(
@@ -98,7 +100,7 @@ def _insert_job(
                 ":created,:created,1,:kind,:resource_type,"
                 "UNHEX(REPLACE(:resource_id,'-','')),'member',"
                 "UNHEX(REPLACE(:actor,'-','')),1,NULL,NULL,:processed,"
-                ":succeeded,:failed,:status,1,:lease_until,0,NULL,:error_code)"
+                ":succeeded,:failed,:status,1,:lease_until,0,:next_retry_at,:error_code)"
             ),
             {
                 "tenant": tenant_id,
@@ -106,16 +108,22 @@ def _insert_job(
                 "created": created_at,
                 "kind": kind,
                 "resource_type": resource_type,
-                "resource_id": str(uuid.uuid4()),
+                "resource_id": resource_id or str(uuid.uuid4()),
                 "actor": actor_id,
                 "processed": 1,
                 "succeeded": 1 if status == "succeeded" else 0,
                 "failed": 1 if status == "failed" else 0,
                 "status": status,
                 "lease_until": lease_until,
+                "next_retry_at": next_retry_at,
                 "error_code": "JOB_FAILED" if status == "failed" else None,
             },
         )
+
+
+@pytest.fixture()
+def insert_job():
+    return _insert_job
 
 
 @pytest.fixture()
@@ -172,6 +180,11 @@ def job_setup(
             "job-cancel-operator",
             ("jobs.read", "jobs.cancel"),
         ),
+        "retry_operator": make_actor(
+            tenant,
+            "job-retry-operator",
+            ("jobs.read", "jobs.retry"),
+        ),
         "detail_only": make_actor(tenant, "job-detail-only", ()),
         "other_reader": make_actor(
             other_tenant,
@@ -182,6 +195,11 @@ def job_setup(
             other_tenant,
             "job-other-cancel",
             ("jobs.read", "jobs.cancel"),
+        ),
+        "other_retry_operator": make_actor(
+            other_tenant,
+            "job-other-retry",
+            ("jobs.read", "jobs.retry"),
         ),
     }
 
@@ -295,6 +313,28 @@ def job_cancel_setup(job_setup, db_engine):
         "pending_id": pending_id,
         "retrying_id": retrying_id,
         "leased_id": leased_id,
+    }
+
+
+@pytest.fixture()
+def job_retry_setup(job_setup, db_engine):
+    owner = job_setup["actors"]["reader"]
+    _seed_role(
+        db_engine,
+        job_setup["tenant"]["id"],
+        member_id=owner["member_id"],
+        codes=(
+            "files.read",
+            "files.write",
+            "contacts.import",
+            "contacts.read",
+            "keyword_scan.run",
+        ),
+    )
+    return {
+        **job_setup,
+        "owner": owner,
+        "retry_operator": job_setup["actors"]["retry_operator"],
     }
 
 

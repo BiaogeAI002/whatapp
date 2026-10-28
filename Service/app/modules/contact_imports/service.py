@@ -999,7 +999,12 @@ def process_validation_job(
             row.version += 1
             row.updated_at = current
             job.status = "failed"
+            job.processed = 1
+            job.succeeded = 0
+            job.failed = 1
             job.error_code = "IMPORT_PERMISSION_REVOKED"
+            job.lease_until = None
+            job.next_retry_at = None
             job.updated_at = current
             job.version += 1
             session.commit()
@@ -1370,7 +1375,12 @@ def process_apply_job(
             row.version += 1
             row.updated_at = current
             job.status = "failed"
+            job.processed = 1
+            job.succeeded = 0
+            job.failed = 1
             job.error_code = "IMPORT_PERMISSION_REVOKED"
+            job.lease_until = None
+            job.next_retry_at = None
             job.updated_at = current
             job.version += 1
             session.commit()

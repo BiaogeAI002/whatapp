@@ -115,6 +115,64 @@ def test_validation_marks_error_duplicate_and_conflict_without_contacts(
     assert validation_job.json()["data"]["processed"] == 5
 
 
+def test_validation_permission_revocation_leaves_clean_failed_job(
+    client,
+    import_setup,
+):
+    admin = import_setup["switch"]("admin")
+    job = _create(
+        client,
+        admin,
+        [{"phone": "13900001991"}],
+        key="manual-validation-revoked-0001",
+    )
+    with import_setup["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "DELETE rp FROM role_permissions rp "
+                "JOIN member_roles mr ON mr.tenant_id=rp.tenant_id "
+                "AND mr.role_id=rp.role_id "
+                "WHERE mr.tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND mr.membership_id=UNHEX(REPLACE(:member,'-','')) "
+                "AND rp.permission_code='contacts.import'"
+            ),
+            {
+                "tenant": import_setup["tenant"]["id"],
+                "member": admin["member_id"],
+            },
+        )
+
+    assert run_once(settings=client.app.state.settings) is True
+    with import_setup["db_engine"].connect() as connection:
+        import_row = connection.execute(
+            text(
+                "SELECT status FROM contact_imports "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": import_setup["tenant"]["id"],
+                "id": job["resource"]["id"],
+            },
+        ).one()
+        row = connection.execute(
+            text(
+                "SELECT status,error_code,lease_until,next_retry_at "
+                "FROM job_runs WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": import_setup["tenant"]["id"],
+                "id": job["id"],
+            },
+        ).one()
+    assert import_row.status == "failed"
+    assert row.status == "failed"
+    assert row.error_code == "IMPORT_PERMISSION_REVOKED"
+    assert row.lease_until is None
+    assert row.next_retry_at is None
+
+
 def test_resolution_selects_one_row_and_revalidates(client, import_setup):
     admin = import_setup["switch"]("admin")
     job = _create(

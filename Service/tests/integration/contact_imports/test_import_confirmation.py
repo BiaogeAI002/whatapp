@@ -127,6 +127,61 @@ def test_confirm_requires_current_hashes_and_is_idempotent(client, import_setup)
     assert changed.status_code == 409
 
 
+def test_apply_permission_revocation_leaves_clean_failed_job(
+    client,
+    import_setup,
+):
+    admin = import_setup["switch"]("admin")
+    ready = _ready_import(
+        client,
+        admin,
+        [{"phone": "13900002991"}],
+        key="manual-apply-revoked-ready",
+    )
+    confirmed = _confirm(
+        client,
+        admin,
+        ready,
+        key="manual-apply-revoked-confirm",
+        if_match=f'"{ready["version"]}"',
+    )
+    assert confirmed.status_code == 202, confirmed.text
+    job = confirmed.json()["data"]
+    with import_setup["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "DELETE rp FROM role_permissions rp "
+                "JOIN member_roles mr ON mr.tenant_id=rp.tenant_id "
+                "AND mr.role_id=rp.role_id "
+                "WHERE mr.tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND mr.membership_id=UNHEX(REPLACE(:member,'-','')) "
+                "AND rp.permission_code='contacts.import'"
+            ),
+            {
+                "tenant": import_setup["tenant"]["id"],
+                "member": admin["member_id"],
+            },
+        )
+
+    assert run_once(settings=client.app.state.settings) is True
+    with import_setup["db_engine"].connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT status,error_code,lease_until,next_retry_at "
+                "FROM job_runs WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": import_setup["tenant"]["id"],
+                "id": job["id"],
+            },
+        ).one()
+    assert row.status == "failed"
+    assert row.error_code == "IMPORT_PERMISSION_REVOKED"
+    assert row.lease_until is None
+    assert row.next_retry_at is None
+
+
 def test_apply_creates_and_reuses_without_mutating_existing_contact(
     client,
     import_setup,

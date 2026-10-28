@@ -106,6 +106,18 @@ def test_worker_marks_export_failed_when_permission_revoked(
     with import_with_errors["setup"]["db_engine"].begin() as connection:
         connection.execute(
             text(
+                "UPDATE job_runs SET next_retry_at=UTC_TIMESTAMP(6) "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": import_with_errors["setup"]["tenant"]["id"],
+                "id": created["id"],
+            },
+        )
+    with import_with_errors["setup"]["db_engine"].begin() as connection:
+        connection.execute(
+            text(
                 "DELETE rp FROM role_permissions rp "
                 "JOIN member_roles mr ON mr.tenant_id=rp.tenant_id "
                 "AND mr.role_id=rp.role_id "
@@ -123,3 +135,17 @@ def test_worker_marks_export_failed_when_permission_revoked(
     detail = client.get(f"/api/v1/exports/{export_id}", headers=ORIGIN)
     assert detail.status_code == 200
     assert detail.json()["data"]["status"] == "failed"
+    with import_with_errors["setup"]["db_engine"].connect() as connection:
+        failed_job = connection.execute(
+            text(
+                "SELECT lease_until,next_retry_at FROM job_runs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": import_with_errors["setup"]["tenant"]["id"],
+                "id": created["id"],
+            },
+        ).one()
+    assert failed_job.lease_until is None
+    assert failed_job.next_retry_at is None

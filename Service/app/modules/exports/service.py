@@ -594,8 +594,12 @@ def _fail_export_job(
     ):
         return False
     job.status = "failed"
+    job.processed = 1
+    job.succeeded = 0
+    job.failed = 1
     job.error_code = code
     job.lease_until = None
+    job.next_retry_at = None
     job.updated_at = now()
     job.version += 1
     session.commit()
