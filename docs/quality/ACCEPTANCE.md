@@ -276,3 +276,17 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 - 完整 Service 894 passed；coverage line 92.98% / branch 80.31%；API Client 47/47、Admin 244/244、全 workspace 门禁通过。
 - 证据：[F21.02B-PENDING-JOB-CANCEL-TEST.md](../delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md)、验收 JSON 和 Chrome 截图。
 - F21.02-B 转 connected；AC21.02 仍缺 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销。REV-029 独立复查 pending。
+
+## 2026-10-28 F21.02-C 安全内部 Job 重试
+
+范围：F21.02、F21.02-C、API21 的五类本地 failed Job 人工重试子切片；不把 AC21.02 整体标为通过。
+
+- rev31 `a6f1c8d2e947` 在真实 MySQL 验证 `jobs.retry`、`retry_of_job_id` 唯一 lineage、自关联外键和 round-trip。
+- 命令要求 M 会话、CSRF、源 Job 精确 If-Match 和持久 Idempotency-Key；源 failed Job 完全不可变，child 使用新 Job 和 attempt 0。
+- 只允许 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`；外部写、unknown、file_delete、连接撤销、域名验证、通知和平台 Job 全部拒绝。
+- 原 member initiator 必须 active 且保有业务权限；File/Import/Export/Keyword Scan 资源按各自规则重置，Export 不延长到期、Keyword 保留范围与规则快照。
+- 真实 Chrome 制造三次扫描失败后从页面创建 child：源 Job 保持 failed/version 7，File retrying，child pending 并可被 worker 领取。
+- 幂等重放 200 同一 child；不同 key 409；unsupported kind 409 且无按钮；reader 0 按钮/403；跨租户 404。
+- 完整 Service 922 passed；coverage line 93.17% / branch 80.39%；API Client 48/48、Admin 247/247、全 workspace、Ruff、mypy、Alembic 和 Compose 通过。
+- 证据：[F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md](../delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.02-C 转 connected；AC21.02 仍缺外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销。REV-030 独立复查 pending。

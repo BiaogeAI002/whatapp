@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A Job 查询 done/connected；隐私擦除、配额、preview、运行日志、Job 命令和运维后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计和 Job 查询 | AC18-20、F21.01-A、F21.02-A、AC01.03；AC21.01/21.02 剩余事件和租约证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C Job 查询/取消/安全内部重试 done/connected；隐私擦除、配额、preview、运行日志、外部 Job 命令和运维后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、pending cancel 和 safe internal retry | AC18-20、F21.01-A、F21.02-A/B/C、AC01.03；AC21.01/21.02 剩余事件和租约证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -224,12 +224,12 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] Service 894 passed；API Client 47/47、Admin 244/244、全 workspace 构建和类型检查通过；全量 coverage line 92.98% / branch 80.31%。
 - [ ] AC21.02 的 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续；REV-029 独立复查 pending；不合并 `main`。
 
-## F21.02-C 安全内部 Job 重试（2026-10-27，in progress）
+## F21.02-C 安全内部 Job 重试（2026-10-28）
 
 - [x] 用户批准计划并要求记录并开始；冻结不可变源 Job、子 Job 谱系、五个本地 kind 白名单和外部 unknown 排除边界。
-- [ ] rev31 新增 `jobs.retry`、`retry_of_job_id`、唯一 lineage 约束和 DTO 字段。
-- [ ] 实现五类资源重置、原发起人权限复验、job.retry 审计和失败终态归一化。
-- [ ] 实现带 CSRF、If-Match 和 Idempotency-Key 的 `POST /jobs/{id}/retry`。
-- [ ] 接入 API Client、`/jobs` 确认 UI 和 frontend registry。
-- [ ] 完成真实 Chrome、全量测试、coverage、迁移往返和 OpenAPI 双跑。
+- [x] rev31 `a6f1c8d2e947` 新增 `jobs.retry`、`retry_of_job_id`、唯一 lineage 约束和 DTO 字段。
+- [x] 实现五类资源重置、原发起人权限复验、job.retry 审计和失败终态归一化。
+- [x] 实现带 CSRF、If-Match 和 Idempotency-Key 的 `POST /jobs/{id}/retry`。
+- [x] 接入 API Client、`/jobs` 确认 UI 和 frontend registry。
+- [x] 完成真实 Chrome、Service 922 passed、coverage line 93.17% / branch 80.39%、迁移往返和 OpenAPI 双跑。
 - [ ] AC21.02 的外部重试、running/retrying cancel、unknown 外部结果、租约丢失和平台 Job 继续后续；不合并 `main`。

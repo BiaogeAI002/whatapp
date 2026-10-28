@@ -206,7 +206,7 @@ onMounted(() => {
         <p>查看当前租户持久 Job 的状态、资源、处理计数和错误；重试只创建新的 pending 子 Job。</p>
       </div>
       <el-tag type="success" effect="plain">F21.02-A/B · connected</el-tag>
-      <el-tag type="warning" effect="plain">F21.02-C · adapter-ready</el-tag>
+      <el-tag type="success" effect="plain">F21.02-C · connected</el-tag>
     </div>
 
     <el-alert

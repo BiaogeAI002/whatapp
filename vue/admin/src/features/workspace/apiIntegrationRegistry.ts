@@ -274,10 +274,10 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   {
     feature: 'F21.02-C',
     apiGroup: 'API21',
-    state: 'adapter-ready',
+    state: 'connected',
     pageIds: [],
     apiMethods: ['retryJob'],
-    reason: '五类安全内部 failed Job 的子 Job 重试适配器已接入，等待浏览器验收。',
+    reason: '五类安全内部 failed Job 的子 Job 重试、确认 UI 和真实 Chrome 验收已接入。',
   },
   { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志、通知记录和隐私审批仍未接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },

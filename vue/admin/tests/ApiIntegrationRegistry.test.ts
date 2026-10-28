@@ -34,6 +34,7 @@ describe('frontend API integration registry', () => {
       'F21.01-A',
       'F21.02-A',
       'F21.02-B',
+      'F21.02-C',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -91,12 +92,12 @@ describe('frontend API integration registry', () => {
     expect(cancel?.apiMethods).toEqual(['cancelJob'])
   })
 
-  it('marks safe internal Job retry as a separate adapter-ready action', () => {
+  it('marks safe internal Job retry as a separate connected action', () => {
     const retry = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.02-C',
     )
 
-    expect(retry?.state).toBe('adapter-ready')
+    expect(retry?.state).toBe('connected')
     expect(retry?.pageIds).toEqual([])
     expect(retry?.apiMethods).toEqual(['retryJob'])
   })

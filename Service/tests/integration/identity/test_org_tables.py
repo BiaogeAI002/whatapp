@@ -55,6 +55,7 @@ def test_resource_grants_and_job_runs_shapes(db_engine, migrated):
         "lease_generation",
         "next_retry_at",
         "error_code",
+        "retry_of_job_id",
     }
 
 

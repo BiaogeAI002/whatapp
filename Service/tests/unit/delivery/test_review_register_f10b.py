@@ -3,7 +3,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 
 
-def test_review_register_records_current_safe_retry_slice_as_in_progress():
+def test_review_register_records_current_safe_retry_slice_as_local_accepted():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
@@ -14,6 +14,6 @@ def test_review_register_records_current_safe_retry_slice_as_in_progress():
     assert "F21.02-B" in text
     assert "REV-028" in text
     assert "F21.02-A" in text
-    assert "in progress 2026-10-27" in text
+    assert "local accepted 2026-10-28" in text
     assert "local accepted 2026-10-27" in text
     assert "not merged" in text

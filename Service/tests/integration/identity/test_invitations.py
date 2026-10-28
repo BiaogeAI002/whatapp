@@ -42,6 +42,7 @@ _JOB_COLUMNS = {
     "created_at",
     "status_url",
     "version",
+    "retry_of_job_id",
 }
 
 

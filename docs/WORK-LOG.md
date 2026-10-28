@@ -831,9 +831,13 @@
 - 全量首跑 893 passed，唯一失败是旧 `GET /jobs/{id}/cancel` 断言仍期待 404；新增 POST 路由后正确结果为 405。更新断言后最终全量复跑 **894 passed**，line 92.98% / branch 80.31%；OpenAPI 双跑 SHA-256 `ec3ee83f380dde28abc6379f8ca19fdff3763cf6dfc15b353ae938527e1563b7`。
 - 证据见 `docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md`、验收 JSON 和 Chrome 截图。F21.02-B 转 connected；AC21.02 的 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续，REV-029 独立复查 pending，不合并 `main`。
 
-## 2026-10-27 F21.02-C 安全内部 Job 重试
+## 2026-10-27–28 F21.02-C 安全内部 Job 重试
 
 - 用户要求记录并开始执行已批准计划。范围冻结为不可变 failed 源 Job、`jobs.retry`、精确 If-Match、持久 Idempotency-Key 和 `retry_of_job_id` 子 Job 谱系。
 - 首批只允许 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`；外部写、unknown 结果、file_delete、连接撤销、域名验证、通知和平台 Job 明确排除。
-- 预计新增 rev31 `jobs.retry`、retry lineage 唯一约束、五类资源重置策略、`job.retry` 审计、API Client 与 `/jobs` 权限感知入口。
-- F21.02-C 实施中；AC21.02 保持部分，完成前不声明 connected，不合并 `main`。
+- rev31 `a6f1c8d2e947` 新增 `jobs.retry`、`retry_of_job_id`、唯一 lineage 和自关联外键。五类资源均按 kind 行锁重置；Export 不延长到期、Keyword Scan 保留窗口和规则快照、Import 更新对应 Job 指针。
+- 重试命令要求 CSRF、源 If-Match 和持久 Idempotency-Key；源 failed Job 不可变，child Job、资源重置、`job.retry` 审计和幂等记录同事务提交。
+- `/jobs` 对白名单 failed Job 提供权限感知确认入口，成功后打开 pending 子 Job 并显示重试来源；外部 unknown、破坏性类型和非白名单类型无入口。
+- 真实 Chrome 制造三次扫描失败后从页面重试：源 Job 保持 failed/version 7，child pending，File retrying；重放 200、重复 key 409、unsupported 409、reader 403、跨租户 404，child 可被 worker 领取。
+- 完整 Service **922 passed**，line **93.17%** / branch **80.39%**；OpenAPI 双跑 SHA-256 `36bd857a095eb6e909016cd564578fd6604201ec7447c5c3afd134a94aa82286`；API Client 48/48、Admin 247/247、全 workspace、Ruff、mypy 154 文件、Alembic 和 Compose 通过。
+- 证据见 `docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md`、验收 JSON 和 Chrome 截图。F21.02-C 转 connected；AC21.02 的外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续，REV-030 独立复查 pending，不合并 `main`。

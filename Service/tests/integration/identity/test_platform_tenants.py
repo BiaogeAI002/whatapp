@@ -48,6 +48,7 @@ _JOB_KEYS = {
     "created_at",
     "status_url",
     "version",
+    "retry_of_job_id",
 }
 _TENANT_KEYS = {"id", "code", "name", "description", "status", "timezone", "expires_at", "version"}
 _DOMAIN_KEYS = {"id", "host", "verified_at", "enabled", "version"}

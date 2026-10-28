@@ -56,6 +56,7 @@ _JOB_KEYS = {
     "created_at",
     "status_url",
     "version",
+    "retry_of_job_id",
 }
 _DOMAIN_KEYS = {"id", "host", "verified_at", "enabled", "version"}
 _MEMBER_VIEW_KEYS = {"id", "display_name", "organization_id", "status", "role_ids", "version"}

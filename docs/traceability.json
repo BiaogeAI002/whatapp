@@ -1120,11 +1120,11 @@
         "B18",
         "B22"
       ],
-      "disposition": "f21_01a_tenant_audit_read_f21_02a_job_read_f21_02b_pending_cancel_connected_f21_02c_safe_retry_in_progress",
+      "disposition": "f21_01a_tenant_audit_read_f21_02a_job_read_f21_02b_pending_cancel_f21_02c_safe_retry_connected",
       "maintenance": {
-        "date": "2026-10-27",
-        "review": "REV-027; REV-028; REV-029 local accepted pending independent review; REV-030 in progress",
-        "scope": "F21.01-A adds M-only tenant audit read with audit.read/MFA and a real /audit-logs page; F21.02-A adds M-only tenant Job enumeration; F21.02-B adds jobs.cancel/MFA pending-only cancellation; F21.02-C is implementing jobs.retry/MFA for an explicit allowlist of five local repeat-safe failed kinds with immutable source Jobs, child retry lineage, idempotency, current initiator authorization and audit; external retry, running/retrying cancellation, platform audit/jobs, runtime logs, notifications, privacy, operations and full AC21.01/AC21.02 remain outside these slices",
+        "date": "2026-10-28",
+        "review": "REV-027; REV-028; REV-029; REV-030 local accepted pending independent review",
+        "scope": "F21.01-A adds M-only tenant audit read; F21.02-A adds M-only tenant Job enumeration; F21.02-B adds jobs.cancel/MFA pending-only cancellation; F21.02-C adds jobs.retry/MFA for an explicit allowlist of five local repeat-safe failed kinds with immutable source Jobs, one-child retry lineage, idempotency, current initiator authorization, resource reset and job.retry audit; external retry, running/retrying cancellation, platform audit/jobs, runtime logs, notifications, privacy, operations and full AC21.01/AC21.02 remain outside these slices",
         "tests": [
           "Service/tests/unit/identity/test_identity_security.py",
           "Service/tests/integration/audit_logs/test_rev28_audit_read_migration.py",
@@ -1141,12 +1141,14 @@
           "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md",
           "docs/delivery/F21.02A-JOB-READ-TEST.md",
           "docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md",
+          "docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md",
           "docs/delivery/artifacts/f21.01a/acceptance-result.json",
           "docs/delivery/artifacts/f21.02a/acceptance-result.json",
           "docs/delivery/artifacts/f21.02b/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02c/acceptance-result.json",
           "docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md"
         ],
-        "evidence": "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md; docs/delivery/F21.02A-JOB-READ-TEST.md; docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md; docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md; docs/delivery/artifacts/f21.01a/acceptance-result.json; docs/delivery/artifacts/f21.01a/01-audit-logs.png; docs/delivery/artifacts/f21.02a/acceptance-result.json; docs/delivery/artifacts/f21.02a/01-jobs.png; docs/delivery/artifacts/f21.02b/acceptance-result.json; docs/delivery/artifacts/f21.02b/01-jobs-cancelled.png"
+        "evidence": "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md; docs/delivery/F21.02A-JOB-READ-TEST.md; docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md; docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md; docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md; docs/delivery/artifacts/f21.01a/acceptance-result.json; docs/delivery/artifacts/f21.01a/01-audit-logs.png; docs/delivery/artifacts/f21.02a/acceptance-result.json; docs/delivery/artifacts/f21.02a/01-jobs.png; docs/delivery/artifacts/f21.02b/acceptance-result.json; docs/delivery/artifacts/f21.02b/01-jobs-cancelled.png; docs/delivery/artifacts/f21.02c/acceptance-result.json; docs/delivery/artifacts/f21.02c/01-job-retry.png"
       },
       "flows": [
         "WF11"

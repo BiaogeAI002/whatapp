@@ -130,4 +130,4 @@ def test_nonpending_leased_stale_and_cross_tenant_cancels_fail_cleanly(
     assert client.post(
         f"/api/v1/jobs/{job_cancel_setup['pending_id']}/retry",
         headers={**ORIGIN, "X-CSRF-Token": operator["csrf"]},
-    ).status_code == 404
+    ).status_code == 403
