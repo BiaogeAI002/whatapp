@@ -31,6 +31,7 @@ from app.modules.identity import security as sec
 from app.modules.identity import service
 from app.modules.identity.models import AuthSession
 from app.modules.identity.services import invitations as invitation_svc
+from app.modules.identity.services import job_retry as job_retry_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
@@ -776,6 +777,32 @@ def cancel_pending_job(job_id: UUID, request: Request, response: Response):
         str(job_id),
         expected_version=_if_match_version(request),
     )
+    response.headers["ETag"] = f'"{data["version"]}"'
+    response.headers["Cache-Control"] = "private, no-store"
+    return _envelope(data)
+
+
+@org_router.post(
+    "/jobs/{job_id}/retry",
+    status_code=202,
+    response_model=SingleEnvelope[sch.JobView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def retry_failed_job(job_id: UUID, request: Request, response: Response):
+    # 重试命令创建新的子 Job；源 failed Job 保持不可变，持久幂等键防止重复派生。
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "jobs.retry")
+    check_csrf(request, session_id)
+    data, created = job_retry_svc.create_retry_job(
+        _tenant_id(session_id),
+        str(job_id),
+        str(cast(dict[str, Any], actor_view["member"])["id"]),
+        expected_version=_if_match_version(request),
+        idempotency_key=_require_idempotency_key(request),
+    )
+    if not created:
+        response.status_code = 200
     response.headers["ETag"] = f'"{data["version"]}"'
     response.headers["Cache-Control"] = "private, no-store"
     return _envelope(data)

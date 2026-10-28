@@ -1,7 +1,7 @@
 """F21.02-A tenant Job list fixtures."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pyotp
 import pytest
@@ -335,6 +335,57 @@ def job_retry_setup(job_setup, db_engine):
         **job_setup,
         "owner": owner,
         "retry_operator": job_setup["actors"]["retry_operator"],
+    }
+
+
+@pytest.fixture()
+def failed_file_scan(db_engine, insert_job, job_retry_setup):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    file_id = str(uuid.uuid4())
+    job_id = str(uuid.uuid4())
+    timestamp = datetime.now(UTC).replace(tzinfo=None)
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO files "
+                "(tenant_id,id,created_at,updated_at,version,purpose,storage_key,"
+                "filename,declared_mime,detected_mime,size_bytes,sha256,status,"
+                "upload_token_hash,upload_expires_at,uploaded_at,expires_at,"
+                "scan_engine,scan_checked_at,error_code,created_by) "
+                "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
+                "UNHEX(REPLACE(:id,'-','')),:now,:now,3,'contact_import',:key,"
+                "'retry.csv','text/csv','text/csv',12,:sha,'failed',NULL,:expiry,"
+                ":now,NULL,NULL,NULL,'FILE_SCAN_UNAVAILABLE',"
+                "UNHEX(REPLACE(:owner,'-','')))"
+            ),
+            {
+                "tenant": tenant_id,
+                "id": file_id,
+                "now": timestamp,
+                "key": f"retry/{uuid.uuid4().hex}.csv",
+                "sha": "d" * 64,
+                "expiry": timestamp + timedelta(days=1),
+                "owner": owner_id,
+            },
+        )
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=job_id,
+        created_at=timestamp - timedelta(minutes=5),
+        kind="file_scan",
+        status="failed",
+        resource_type="file",
+        resource_id=file_id,
+    )
+    return {
+        **job_retry_setup,
+        "tenant_id": tenant_id,
+        "owner_id": owner_id,
+        "file_id": file_id,
+        "source_job_id": job_id,
     }
 
 
