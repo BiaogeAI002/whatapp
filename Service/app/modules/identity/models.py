@@ -549,6 +549,21 @@ class JobRun(Base, TenantIDMixin, IDMixin):
             "initiator_type in ('member','api_key','system')",
             name="chk_job_runs_initiator",
         ),
+        Index("ix_job_runs_tenant_created", "tenant_id", "created_at", "id"),
+        Index(
+            "ix_job_runs_tenant_status_created",
+            "tenant_id",
+            "status",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "ix_job_runs_tenant_kind_created",
+            "tenant_id",
+            "kind",
+            "created_at",
+            "id",
+        ),
         Index("ix_job_runs_tenant_status_retry", "tenant_id", "status", "next_retry_at"),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_job_runs_tenant"),
     )

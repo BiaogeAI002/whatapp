@@ -71,3 +71,8 @@ def test_tenant_suspension_restricts_existing_admin_session_without_restoring_pr
 def test_audit_read_requires_administrator_mfa():
     assert "audit.read" in sec.ADMIN_PERMISSIONS
     assert "audit.read" not in sec.RESTRICTED_ALLOWED_PERMISSIONS
+
+
+def test_jobs_read_requires_administrator_mfa():
+    assert "jobs.read" in sec.ADMIN_PERMISSIONS
+    assert "jobs.read" not in sec.RESTRICTED_ALLOWED_PERMISSIONS
