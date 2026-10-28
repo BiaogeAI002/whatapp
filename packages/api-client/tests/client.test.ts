@@ -2050,3 +2050,113 @@ describe('API05 connection transport', () => {
     })
   })
 })
+
+describe('F20.03-A announcement transport', () => {
+  it('uses tenant routes, idempotency and exact announcement CAS versions', async () => {
+    const announcement = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      title: '维护公告',
+      body: '本周六维护。',
+      published: false,
+      expires_at: '2026-10-30T12:00:00.000000Z',
+      organizations: [
+        {
+          id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          name: '客服部',
+          enabled: true,
+        },
+      ],
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-announcements' },
+            trace_id: 'csrf-announcements',
+          })
+        }
+        if (path === '/api/v1/announcements/organizations') {
+          return jsonResponse(200, {
+            data: announcement.organizations,
+            page: { limit: 1, next_cursor: null },
+            trace_id: 'announcement-organizations',
+          })
+        }
+        if (path === '/api/v1/announcements' && init?.method === 'POST') {
+          return jsonResponse(201, {
+            data: announcement,
+            trace_id: 'announcement-create',
+          })
+        }
+        if (
+          path === `/api/v1/announcements/${announcement.id}` &&
+          init?.method === 'PATCH'
+        ) {
+          return jsonResponse(200, {
+            data: { ...announcement, published: true, version: 2 },
+            trace_id: 'announcement-patch',
+          })
+        }
+        if (
+          path === `/api/v1/announcements/${announcement.id}` &&
+          init?.method === 'DELETE'
+        ) {
+          return jsonResponse(204, null)
+        }
+        return jsonResponse(200, {
+          data: [announcement],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'announcement-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const organizations = await client.listAnnouncementOrganizations()
+    const listed = await client.listAnnouncements({
+      q: '维护',
+      published: false,
+      limit: 20,
+    })
+    const created = await client.createAnnouncement(
+      {
+        title: '维护公告',
+        body: '本周六维护。',
+        organization_ids: [announcement.organizations[0]!.id],
+        expires_at: announcement.expires_at,
+      },
+      'announcement-create-123456',
+    )
+    const published = await client.updateAnnouncement(
+      announcement.id,
+      { published: true },
+      1,
+    )
+    await client.stopAnnouncement(announcement.id, 2)
+
+    expect(organizations.data[0]?.name).toBe('客服部')
+    expect(listed.data[0]?.title).toBe('维护公告')
+    expect(created.data.version).toBe(1)
+    expect(published.data.published).toBe(true)
+    expect(requests[0]?.input).toBe('/api/v1/announcements/organizations')
+    expect(requests[1]?.input).toBe(
+      '/api/v1/announcements?q=%E7%BB%B4%E6%8A%A4&published=false&limit=20',
+    )
+    expect(requests[2]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-announcements',
+      'Idempotency-Key': 'announcement-create-123456',
+    })
+    expect(requests[4]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-announcements',
+      'If-Match': '"1"',
+    })
+    expect(requests[5]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-announcements',
+      'If-Match': '"2"',
+    })
+  })
+})

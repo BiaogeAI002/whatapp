@@ -127,6 +127,13 @@ export type ApiKeyIssueView = components['schemas']['ApiKeyIssueView']
 export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest']
 export type ApiRequestView = components['schemas']['ApiRequestView']
 export type ApiUsageView = components['schemas']['ApiUsageView']
+export type AnnouncementView = components['schemas']['AnnouncementView']
+export type AnnouncementOrganizationView =
+  components['schemas']['AnnouncementOrganizationView']
+export type CreateAnnouncementRequest =
+  components['schemas']['CreateAnnouncementRequest']
+export type PatchAnnouncementRequest =
+  components['schemas']['PatchAnnouncementRequest']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -144,6 +151,10 @@ export type ConnectionListEnvelope = components['schemas']['ListEnvelope_Connect
 export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_ConnectionEventView_']
 export type ApiKeyListEnvelope = components['schemas']['ListEnvelope_ApiKeyView_']
 export type ApiRequestListEnvelope = components['schemas']['ListEnvelope_ApiRequestView_']
+export type AnnouncementListEnvelope =
+  components['schemas']['ListEnvelope_AnnouncementView_']
+export type AnnouncementOrganizationListEnvelope =
+  components['schemas']['ListEnvelope_AnnouncementOrganizationView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
 export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
 export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
@@ -739,6 +750,68 @@ export class ApiClient {
   disableQuickReply(id: string, version: number): Promise<void> {
     return this.request<void>(
       `/api/v1/quick-replies/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listAnnouncementOrganizations(): Promise<AnnouncementOrganizationListEnvelope> {
+    return this.request<AnnouncementOrganizationListEnvelope>(
+      '/api/v1/announcements/organizations',
+    )
+  }
+
+  listAnnouncements(input: {
+    q?: string
+    published?: boolean
+    limit?: number
+    cursor?: string
+  } = {}): Promise<AnnouncementListEnvelope> {
+    return this.request<AnnouncementListEnvelope>(
+      `/api/v1/announcements${observationQueryString(input)}`,
+    )
+  }
+
+  getAnnouncement(id: string): Promise<Envelope<AnnouncementView>> {
+    return this.request<Envelope<AnnouncementView>>(
+      `/api/v1/announcements/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createAnnouncement(
+    body: CreateAnnouncementRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<AnnouncementView>> {
+    return this.request<Envelope<AnnouncementView>>(
+      '/api/v1/announcements',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  updateAnnouncement(
+    id: string,
+    body: PatchAnnouncementRequest,
+    version: number,
+  ): Promise<Envelope<AnnouncementView>> {
+    return this.request<Envelope<AnnouncementView>>(
+      `/api/v1/announcements/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  stopAnnouncement(id: string, version: number): Promise<void> {
+    return this.request<void>(
+      `/api/v1/announcements/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       { csrf: true, ifMatch: `"${version}"` },
     )
