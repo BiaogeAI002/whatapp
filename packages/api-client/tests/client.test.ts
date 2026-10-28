@@ -693,6 +693,47 @@ describe('ApiClient', () => {
     })
   })
 
+  it('creates F20.02-B2A session-bound private file download tickets', async () => {
+    const fileId = '12121212-1212-4212-8212-121212121212'
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-private-download' },
+            trace_id: 'csrf',
+          })
+        }
+        return jsonResponse(200, {
+          data: {
+            ticket_url: '/api/v1/file-downloads/session-ticket',
+            expires_at: '2026-10-27T10:01:00Z',
+          },
+          trace_id: 'file-ticket',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const ticket = await client.createPrivateFileDownloadTicket(fileId)
+
+    expect(ticket.data.ticket_url).toBe(
+      '/api/v1/file-downloads/session-ticket',
+    )
+    expect(requests[1]?.input).toBe(
+      `/api/v1/files/${fileId}/download-tickets`,
+    )
+    expect(requests[1]?.init?.method).toBe('POST')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-private-download',
+    })
+    expect(
+      (requests[1]?.init?.headers as Record<string, string>)[
+        'Idempotency-Key'
+      ],
+    ).toBeUndefined()
+  })
+
   it('creates, reads and downloads F10.01-C import error exports', async () => {
     const importId = '99999999-9999-4999-8999-999999999999'
     const exportId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

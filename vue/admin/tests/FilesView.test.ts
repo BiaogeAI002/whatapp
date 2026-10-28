@@ -59,7 +59,14 @@ beforeEach(() => {
   vi.mocked(authStore.initialize).mockImplementation(async () => {
     Object.assign(authStore, {
       status: 'authenticated',
-      session: { permissions: ['files.read', 'files.write'] },
+      session: {
+        permissions: [
+          'files.read',
+          'files.write',
+          'contacts.import',
+          'contacts.pii.read',
+        ],
+      },
     })
   })
 })
@@ -256,5 +263,77 @@ describe('FilesView', () => {
 
     expect(wrapper.text()).not.toContain('已到期，等待清理')
     expect(wrapper.text()).toContain('被引用，不能删除')
+  })
+
+  it('requests a session ticket and opens only the returned URL', async () => {
+    vi.spyOn(api, 'listPrivateFiles').mockResolvedValue(fileList([readyFile]))
+    vi.spyOn(api, 'createPrivateFileDownloadTicket').mockResolvedValue({
+      data: {
+        ticket_url: '/api/v1/file-downloads/session-ticket',
+        expires_at: '2026-10-27T10:01:00Z',
+      },
+      trace_id: 'file-ticket',
+    })
+    const open = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+
+    const wrapper = render()
+    await flushPromises()
+    const download = wrapper.findAll('button').find(
+      button => button.text() === '私有下载',
+    )
+    expect(download).toBeTruthy()
+    await download!.trigger('click')
+    await flushPromises()
+
+    expect(api.createPrivateFileDownloadTicket).toHaveBeenCalledWith(
+      readyFile.id,
+    )
+    expect(open).toHaveBeenCalledWith(
+      '/api/v1/file-downloads/session-ticket',
+      '_blank',
+      'noopener,noreferrer',
+    )
+    expect(wrapper.text()).not.toContain('/files/' + readyFile.id + '/download')
+  })
+
+  it('hides Contact Import download without import and PII permissions', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: { permissions: ['files.read'] },
+      })
+    })
+    vi.spyOn(api, 'listPrivateFiles').mockResolvedValue(fileList([readyFile]))
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(
+      wrapper.findAll('button').some(button => button.text() === '私有下载'),
+    ).toBe(false)
+  })
+
+  it('shows ticket creation errors with HTTP code and trace id', async () => {
+    vi.spyOn(api, 'listPrivateFiles').mockResolvedValue(fileList([readyFile]))
+    vi.spyOn(api, 'createPrivateFileDownloadTicket').mockRejectedValue(
+      new ApiError(
+        'FILE_DELETE_IN_PROGRESS',
+        '文件正在删除',
+        409,
+        null,
+        'trace-download-file',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+    const download = wrapper.findAll('button').find(
+      button => button.text() === '私有下载',
+    )
+    await download!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('HTTP 409')
+    expect(wrapper.text()).toContain('FILE_DELETE_IN_PROGRESS')
+    expect(wrapper.text()).toContain('trace-download-file')
   })
 })

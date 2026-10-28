@@ -198,6 +198,18 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     apiMethods: ['listPrivateFiles', 'getPrivateFile'],
     reason: '到期 Export File 的有界系统清理、dry-run CLI、独立 retention worker、rev25 索引和真实 Chrome/磁盘验收已完成；隐私擦除仍归 F20.02-B2。',
   },
+  {
+    feature: 'F20.02-B2A',
+    apiGroup: 'API20',
+    state: 'connected',
+    pageIds: [],
+    apiMethods: [
+      'listPrivateFiles',
+      'getPrivateFile',
+      'createPrivateFileDownloadTicket',
+    ],
+    reason: 'DEC16 私有 File 下载策略、60 秒同会话票据、Contact Import 原文件 PII 门、Export dataset 回归和 `/files` 下载入口已接入。',
+  },
   { feature: 'F11', apiGroup: 'API11', state: 'demo-only', pageIds: ['campaigns', 'message-templates'], apiMethods: [], reason: '活动和消息模板 API 未完成。' },
   { feature: 'F12', apiGroup: 'API12', state: 'demo-only', pageIds: ['template-market', 'template-review'], demoStore: 'pagePublishingDemo.ts', apiMethods: [], reason: '模板市场和审核 API 未完成。' },
   { feature: 'F13', apiGroup: 'API13', state: 'demo-only', pageIds: ['page-configs', 'publications'], demoStore: 'pagePublishingDemo.ts', apiMethods: [], reason: '页面配置和发布 API 未完成。' },

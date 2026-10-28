@@ -82,6 +82,22 @@ function expiredForRetention(file: FileView): boolean {
   )
 }
 
+function canDownload(file: FileView): boolean {
+  if (file.status !== 'ready' || expiredForRetention(file)) return false
+  const granted = authStore.session?.permissions ?? []
+  if (!granted.includes('files.read')) return false
+  if (file.purpose === 'contact_import') {
+    return (
+      granted.includes('contacts.import')
+      && granted.includes('contacts.pii.read')
+    )
+  }
+  return (
+    granted.includes('contacts.import')
+    || granted.includes('contacts.read')
+  )
+}
+
 function setDeleting(id: string, deleting: boolean) {
   const next = new Set(deletingIds.value)
   if (deleting) next.add(id)
@@ -136,6 +152,24 @@ async function removeFile(file: FileView) {
     actionError.value = describeError(caught)
   } finally {
     setDeleting(file.id, false)
+  }
+}
+
+async function downloadFile(file: FileView) {
+  if (!canDownload(file)) return
+  actionError.value = ''
+  try {
+    const ticket = await api.createPrivateFileDownloadTicket(file.id)
+    const opened = globalThis.open(
+      ticket.data.ticket_url,
+      '_blank',
+      'noopener,noreferrer',
+    )
+    if (opened === null) {
+      throw new Error('浏览器阻止了私有下载窗口，请允许弹窗后重试')
+    }
+  } catch (caught) {
+    actionError.value = describeError(caught)
   }
 }
 
@@ -298,6 +332,12 @@ onMounted(() => { void loadFiles() })
         <el-table-column label="操作" width="210" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="detail = row">详情</el-button>
+            <el-button
+              v-if="canDownload(row)"
+              link
+              type="primary"
+              @click="downloadFile(row)"
+            >私有下载</el-button>
             <span
               v-if="expiredForRetention(row)"
               class="table-secondary"

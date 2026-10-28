@@ -653,6 +653,16 @@ export class ApiClient {
     )
   }
 
+  createPrivateFileDownloadTicket(
+    id: string,
+  ): Promise<Envelope<DownloadTicketView>> {
+    return this.request<Envelope<DownloadTicketView>>(
+      `/api/v1/files/${encodeURIComponent(id)}/download-tickets`,
+      { method: 'POST' },
+      { csrf: true },
+    )
+  }
+
   listPrivateFiles(input: {
     purpose?: 'contact_import' | 'export'
     status?: FileView['status']
