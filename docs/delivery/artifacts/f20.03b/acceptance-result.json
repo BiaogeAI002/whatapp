@@ -1,0 +1,17 @@
+{
+  "tenant_code": "f2003b-58e44c11",
+  "writer_username": "f2003b-writer",
+  "reader_username": "f2003b-reader",
+  "dictionary_id": "a5a7437a-e90c-4080-a854-561a1b2fcc6b",
+  "normalized_code": "offline_event",
+  "created_version": 1,
+  "duplicate_status": 409,
+  "stale_patch_status": 409,
+  "final_label": "线下会议",
+  "final_enabled": true,
+  "final_version": 4,
+  "reader_mutations_hidden": true,
+  "cross_tenant_status": 404,
+  "fabricated_reference_count_absent": true,
+  "screenshot": "docs/delivery/artifacts/f20.03b/01-dictionaries.png"
+}

@@ -768,3 +768,59 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - REV-025 独立 GPT 技术复查 pending。
 - F20.03-B 字典、平台全局公告、附件、公开投递、通知和分析未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-019"></a>
+
+## IMPACT-019：F20.03-B 字典值管理（2026-10-27）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f20.03b-dictionaries` |
+| 基线 | `23aacce`，堆叠在 F20.03-A 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 漂移分析后回复“开始”批准修正版 F20.03-B |
+| 功能状态 | F20.03-B `connected` |
+| 独立技术复查 | REV-026 local accepted；独立 GPT pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev27 `b5e8f0d2c361` 新增 `dictionaries` | 无通用引用表 |
+| 权限 | 新增 `dictionaries.read/write` 和菜单 | M-only |
+| 类别 | 固定 contact_source/service_region/customer_tier | service_region 仅为显示标签 |
+| code | trim/lower、2-80 pattern、创建后不可变 | tenant+category+code 唯一 |
+| 创建 | 持久 Idempotency-Key | 同内容复用、异内容/重复 409 |
+| 更新 | PATCH 只改 label/enabled + If-Match | 无 DELETE，停用保留历史 |
+| Admin UI | `/dictionaries` 真实 API | 移除 referenceCount/伪历史 |
+| Registry | F20.03-B connected；删除 F20 通用 demo 行 | 不扩张为任意 CMS |
+
+### 跨层影响
+
+- OpenAPI、生成 TypeScript 与 API Client 增加字典列表/详情/创建/更新。
+- 固定 category 在 Pydantic 枚举、UI 选项和 migration seed 契约中一致。
+- F13 `service_regions` 继续负责 ISO2 和访问说明；字典不构成地区权限。
+- 业务消费者继续保存自身标签快照；当前不计算真实引用数量。
+- cursor 绑定 q/category/enabled，陈旧锚点返回 400。
+
+### 明确不受影响
+
+- Contact source 现有自由字符串字段和导入/导出语义。
+- F13 页面地区配置、权限和公开访问行为。
+- 公告、文件、隐私擦除、配额、preview 和对象存储。
+- 平台全局字典、层级字典和物理删除。
+
+### 验证证据
+
+- 真实 Chrome：`Offline_Event→offline_event`、改名、停用/启用 v4、重复 code/旧版本 409、只读隐藏、跨租户 404。
+- Service 873 passed，line 92.83% / branch 80.11%；rev27 current/check。
+- OpenAPI 双跑、API Client 44/44、Admin 233/233、全 workspace 门禁、Ruff、mypy 149、Compose 与 diff check 通过。
+- 详细记录：[F20.03B-DICTIONARIES-TEST.md](F20.03B-DICTIONARIES-TEST.md)。
+
+### 未关闭门禁
+
+- REV-026 独立 GPT 技术复查 pending。
+- 真实消费方历史快照、平台全局字典、任意类别和层级字典未实施。
+- 当前堆叠分支不合并 `main`。

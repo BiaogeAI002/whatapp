@@ -104,6 +104,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F20.02-B1 到期 Export File 自动清理 | API20 | File/Export 双到期、owner succeeded、system file_delete、独立 retention worker、dry-run CLI、expires_at UI | `/files` 状态展示（API-only registry） | `listPrivateFiles`、`getPrivateFile` | `connected` | 真实 Chrome/磁盘验证 dry-run 只选到期成功导出、正式清理 1 个、未到期/Contact Import/owner pending 均保留；隐私擦除仍为 B2 |
 | F20.02-B2A 私有 File 下载票据 | API20 | 60 秒 member/M session ticket、Contact Import PII 门、Export dataset 回归、GET/HEAD/Range | `FilesView.vue` 下载入口 | `listPrivateFiles`、`getPrivateFile`、`createPrivateFileDownloadTicket` | `connected` | 真实 Chrome 下载 42 bytes、Range 206；跨成员/新会话和缺 PII 均 403；无固定/公开下载 URL |
 | F20.03-A 公告发布核心 | API20 | 幂等草稿、显式组织 audience、发布/编辑/停用 CAS、安全纯文本、cursor | `AnnouncementsView.vue` | `listAnnouncements`、`listAnnouncementOrganizations`、`createAnnouncement`、`updateAnnouncement`、`stopAnnouncement` | `connected` | 真实 Chrome 草稿→发布→编辑→停用；只读隐藏、跨租户 404、HTML 不执行；字典仍 demo-only |
+| F20.03-B 字典值管理 | API20 | 固定类别、code 归一化/不可变、幂等创建、label/启停 CAS、cursor | `DictionariesView.vue` | `listDictionaries`、`getDictionary`、`createDictionaryValue`、`updateDictionaryValue` | `connected` | 真实 Chrome `Offline_Event→offline_event`、改名与启停、重复/旧版本 409、只读隐藏、跨租户 404；无伪引用计数 |
 | F21 日志、任务、隐私恢复 | API21 | 日志、任务、隐私恢复 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于 API21 查询、任务和隐私 API |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 

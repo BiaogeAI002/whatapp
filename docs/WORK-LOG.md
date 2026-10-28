@@ -786,3 +786,14 @@
 - 真实 Chrome：草稿 `v1` → 发布 `v2` → 编辑 `v3` → 停用 `v4`；两个显式组织 audience 正确、HTML 以文本显示、只读成员无写入口、另一租户读取返回 404。
 - 定向公告 API/rev26 13 passed；最终 Service **859 passed**，line **92.87%** / branch **80.09%**；rev26 head/check 与 downgrade/upgrade、OpenAPI 双跑 SHA-256 `82c2d72d3f1fbc670c5934949b1e6bb9696f06bc4dcd2da4ef1fcc0cd313b2d8`、API Client **43/43**、Admin **229/229**、Ruff、mypy 144 文件、全 workspace typecheck/lint/test/build 和 Compose 通过。
 - 证据见 `docs/delivery/F20.03A-ANNOUNCEMENTS-TEST.md`、验收 JSON 和真实 Chrome 截图。F20.03-A 转 connected；F20.03-B 字典、平台全局公告、附件、公开投递/通知/分析继续后续，REV-025 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。
+
+## 2026-10-27 F20.03-B 字典值管理
+
+- 用户审阅漂移分析后要求开始。先修正前端矩阵/接入图中公告与文件状态过期描述，冻结固定类别、code 不可变、无伪引用计数和历史抽屉的边界。
+- rev27 `b5e8f0d2c361` 新增 `dictionaries`、`dictionaries.read/write` 和字典菜单。`tenant+category+code` 唯一；PATCH 只允许 label/enabled，code 与 category 创建后不可修改。
+- `contact_source/service_region/customer_tier` 为固定类别；其中 service_region 仅是显示标签，不替代 F13 ISO2 地区规则。Create 使用持久 Idempotency-Key，code 统一小写；列表 q/category/enabled 使用筛选绑定 cursor。
+- `/dictionaries` 从演示页替换为真实列表、创建、编辑、启停、分页、权限控制和 trace 错误。旧演示 pseudo-referenceCount 与“历史引用”抽屉移除，页面明确说明业务消费者自行保存历史标签快照。
+- 真实 Chrome：`Offline_Event` 归一化为 `offline_event`；编辑 v2、停用/启用至 v4；重复 code 和旧 If-Match 均 409；只读成员无写入口；另一租户 404。
+- 全量首跑功能 870 passed，但 branch 79.77% 未达门禁；补齐 missing row、PATCH 输入、enabled filter、陈旧 cursor anchor 和缺 member identity 分支后达到 **873 passed / line 92.83% / branch 80.11%**，未降低阈值。
+- 最终门禁：rev27 head/check、OpenAPI 双跑 SHA-256 `5471bd8522fbe17907392bd604bd9a82efcfb3d161bf9f4f4c43c590fb10be82`、API Client 44/44、Admin 233/233、全 workspace typecheck/lint/test/build、Ruff、mypy 149 文件、Compose 与 diff check 通过。
+- 证据见 `docs/delivery/F20.03B-DICTIONARIES-TEST.md`、验收 JSON 和 Chrome 截图。F20.03-B 转 connected；真实消费方历史快照、平台全局字典、任意/层级类别继续后续，REV-026 独立 GPT 复查 pending，当前堆叠分支不合并 `main`。

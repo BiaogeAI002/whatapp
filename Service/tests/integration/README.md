@@ -45,6 +45,8 @@
 | `files/test_private_file_downloads.py` | DEC16 purpose-aware File tickets、URL 字节/Range、权限/session/tenant/active-delete checks |
 | `announcements/test_announcements_api.py` | F20.03-A 公告幂等草稿、组织范围、cursor、发布/编辑/停用 CAS 和租户隔离 |
 | `announcements/test_rev26_announcements_migration.py` | rev26 公告/audience schema、权限菜单 seed 和 downgrade/upgrade/check |
+| `dictionaries/test_dictionaries_api.py` | F20.03-B 固定类别、code 归一化、幂等创建、PATCH CAS、cursor 和租户隔离 |
+| `dictionaries/test_rev27_dictionaries_migration.py` | rev27 字典 schema、唯一索引、权限菜单 seed 和 downgrade/upgrade/check |
 
 ## 必要流程
 

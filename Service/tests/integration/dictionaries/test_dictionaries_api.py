@@ -173,6 +173,15 @@ def test_patch_only_changes_label_enabled_and_uses_exact_version(
     assert enabled.json()["data"]["enabled"] is True
     assert enabled.json()["data"]["version"] == 3
 
+    relabeled = client.patch(
+        f"/api/v1/dictionaries/{created['id']}",
+        json={"label": "最终标签"},
+        headers=_headers(writer, version=3),
+    )
+    assert relabeled.status_code == 200
+    assert relabeled.json()["data"]["label"] == "最终标签"
+    assert relabeled.json()["data"]["version"] == 4
+
 
 def test_list_search_cursor_and_tenant_isolation(
     client,
@@ -258,3 +267,94 @@ def test_detail_etag_no_delete_and_expired_idempotency_reuse(
     )
     assert second.status_code == 201
     assert second.json()["data"]["id"] != first.json()["data"]["id"]
+
+
+def test_patch_missing_row_and_invalid_patch_shapes(
+    client,
+    dictionary_setup,
+    switch_dictionary_actor,
+):
+    writer = switch_dictionary_actor(dictionary_setup["actors"]["writer"])
+    missing = client.patch(
+        "/api/v1/dictionaries/ffffffff-ffff-4fff-8fff-ffffffffffff",
+        json={"label": "不存在"},
+        headers=_headers(writer, version=1),
+    )
+    assert missing.status_code == 404
+
+    created = _create(
+        client,
+        writer,
+        _body(code="validation_source"),
+        key="dictionary-validation-source",
+    ).json()["data"]
+    empty = client.patch(
+        f"/api/v1/dictionaries/{created['id']}",
+        json={},
+        headers=_headers(writer, version=1),
+    )
+    assert empty.status_code == 422
+    null_label = client.patch(
+        f"/api/v1/dictionaries/{created['id']}",
+        json={"label": None},
+        headers=_headers(writer, version=1),
+    )
+    assert null_label.status_code == 422
+
+
+def test_filters_and_cursor_anchor_revalidation(
+    client,
+    dictionary_setup,
+    switch_dictionary_actor,
+):
+    writer = switch_dictionary_actor(dictionary_setup["actors"]["writer"])
+    first = _create(
+        client,
+        writer,
+        _body(code="disabled_source"),
+        key="dictionary-filter-disabled",
+    ).json()["data"]
+    second = _create(
+        client,
+        writer,
+        _body(code="enabled_source"),
+        key="dictionary-filter-enabled",
+    ).json()["data"]
+    disabled = client.patch(
+        f"/api/v1/dictionaries/{first['id']}",
+        json={"enabled": False},
+        headers=_headers(writer, version=1),
+    )
+    assert disabled.status_code == 200
+
+    disabled_rows = client.get(
+        "/api/v1/dictionaries",
+        params={"enabled": "false"},
+    )
+    assert [row["id"] for row in disabled_rows.json()["data"]] == [first["id"]]
+    enabled_rows = client.get(
+        "/api/v1/dictionaries",
+        params={"enabled": "true"},
+    )
+    assert [row["id"] for row in enabled_rows.json()["data"]] == [second["id"]]
+
+    page = client.get("/api/v1/dictionaries", params={"limit": 1})
+    cursor = page.json()["page"]["next_cursor"]
+    anchor_id = page.json()["data"][0]["id"]
+    with dictionary_setup["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM dictionaries "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": dictionary_setup["tenant"]["id"],
+                "id": anchor_id,
+            },
+        )
+    stale_anchor = client.get(
+        "/api/v1/dictionaries",
+        params={"limit": 1, "cursor": cursor},
+    )
+    assert stale_anchor.status_code == 400

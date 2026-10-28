@@ -18,7 +18,7 @@
 | F12/F13/F14 | 市场、审核、配置、发布、公开预览 | API12/API13/API14 |
 | F15/F16 | 分析、访问、透视、访客 | API15/API16 |
 | F17/F18 | 套餐、订阅、账单、条件出口 | API17/API18 |
-| F19/F20 | 品牌/分类设置和字典仍为演示；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载票据、引用保护、删除和到期 retention、F20.03-A 公告已接入 | API19/API20 |
+| F19/F20 | 品牌/分类设置仍为演示；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载票据、引用保护、删除和到期 retention、F20.03-A/B 公告与字典已接入 | API19/API20 |
 | F21/F22 | 日志、任务、隐私恢复入口、沙箱商品订单 | API21/API22 |
 
 ## 占位标准
@@ -115,7 +115,7 @@
 
 ## 文件、公告与字典专项页面（2026-10-15）
 
-`/files` 已接入 F20.02-A，`/announcements` 已接入 F20.03-A；`/dictionaries` 在 F20.03-B 完成前继续使用演示视图：
+`/files` 已接入 F20.02-A，`/announcements` 已接入 F20.03-A，`/dictionaries` 已接入 F20.03-B：
 
 - 文件页读取真实 tenant-private File、purpose、状态、版本和 Contact Import/Export 白名单引用，不返回 storage key 或任意路径。
 - `files.read` 可读取列表与详情；`files.write` 才能看到并提交符合条件的安全删除。
@@ -126,12 +126,13 @@
 - 页面保留 HTTP status、业务 code 和 trace_id；API 失败不回退演示数据。
 - 公告必须选择至少一个授权组织，空范围不解释为全租户；正文按安全文本展示并拒绝危险脚本模式。
 - 公告发布和停用使用真实服务端时间、版本校验和 If-Match；普通租户页面不提供平台全局公告。
-- 字典类别固定，类别内代码唯一且创建后不可修改；标签和启用状态可更新。
+- 字典类别固定，类别内代码唯一且创建后不可修改；标签和启用状态使用 If-Match。
 - 停用字典值只影响后续选择；不展示没有后端来源的引用数量或伪历史记录。
 - F20.01-A 已提供 API Client 的私有文件 intent/PUT/complete/detail/list、服务端字节/MIME/hash 复核、ClamAV 扫描和 F10.01-B ready handoff。
 - F20.01-B 已提供 import_errors 与 contacts 导出 File 的 60 秒 member/M 会话票据和 GET/HEAD/Range 字节网关；票据不是 bearer 权限，跨会话、dataset 对应权限撤销或到期均拒绝。
 - F20.02-A/B1/B2A 已提供真实 `/files` 页、异步安全删除、引用竞态保护、到期 retention 和 session-bound 私有下载；隐私擦除、配额、preview 和组织授权文件用途仍待后续。
-- F20.03-A 已提供真实 `/announcements` 页、幂等草稿、显式组织范围、发布/编辑/停用 CAS 和安全纯文本；字典继续由 F20.03-B 后续实现。
+- F20.03-A 已提供真实 `/announcements` 页、幂等草稿、显式组织范围、发布/编辑/停用 CAS 和安全纯文本。
+- F20.03-B 已提供真实 `/dictionaries` 页、固定类别、幂等 code、标签/启停 CAS 和租户隔离。
 
 ## 日志、任务与隐私恢复专项页面（2026-10-15）
 
