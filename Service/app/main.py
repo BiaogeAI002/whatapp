@@ -16,6 +16,7 @@ from app.modules.contacts.api import router as contacts_router
 from app.modules.conversations.api import router as conversations_router
 from app.modules.developer.api import router as developer_router
 from app.modules.developer.request_log import KRequestMiddleware
+from app.modules.dictionaries.api import router as dictionaries_router
 from app.modules.exports.api import router as exports_router
 from app.modules.files.api import router as files_router
 from app.modules.identity.api import org_router as identity_org_router
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # M 面工作台/目录（API04）：与 /auth 同一 M Cookie 守卫，独立路径组
     app.include_router(workspace_router, prefix="/api/v1")
     app.include_router(announcements_router, prefix="/api/v1")
+    app.include_router(dictionaries_router, prefix="/api/v1")
     # API05 路由骨架：M-only；业务实现完成前统一 501，不伪装 connected
     app.include_router(connections_router, prefix="/api/v1")
     app.include_router(contact_imports_router, prefix="/api/v1")
