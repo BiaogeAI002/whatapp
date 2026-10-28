@@ -76,3 +76,8 @@ def test_audit_read_requires_administrator_mfa():
 def test_jobs_read_requires_administrator_mfa():
     assert "jobs.read" in sec.ADMIN_PERMISSIONS
     assert "jobs.read" not in sec.RESTRICTED_ALLOWED_PERMISSIONS
+
+
+def test_jobs_cancel_requires_administrator_mfa():
+    assert "jobs.cancel" in sec.ADMIN_PERMISSIONS
+    assert "jobs.cancel" not in sec.RESTRICTED_ALLOWED_PERMISSIONS
