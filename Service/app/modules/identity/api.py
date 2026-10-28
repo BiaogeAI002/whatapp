@@ -2,7 +2,8 @@
 
 import hmac
 import ipaddress
-from typing import Any, cast
+from datetime import datetime
+from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -711,6 +712,53 @@ def accept_invitation(body: sch.AcceptInvitationRequest, request: Request, respo
     )
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)
+
+
+@org_router.get(
+    "/jobs",
+    response_model=ListEnvelope[sch.JobView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_jobs(
+    request: Request,
+    response: Response,
+    status: Annotated[
+        Literal[
+            "pending",
+            "running",
+            "retrying",
+            "succeeded",
+            "failed",
+            "cancelled",
+        ]
+        | None,
+        Query(),
+    ] = None,
+    kind: Annotated[str | None, Query(max_length=80)] = None,
+    from_: Annotated[datetime | None, Query(alias="from")] = None,
+    to: Annotated[datetime | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+):
+    # 列表要求独立 jobs.read；详情仍保持会话租户读取，供既有 status_url 轮询。
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "jobs.read")
+    rows, next_cursor = job_svc.list_jobs(
+        _tenant_id(session_id),
+        status=status,
+        kind=kind.strip() if kind and kind.strip() else None,
+        from_at=from_,
+        to_at=to,
+        limit=limit,
+        cursor=cursor,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=_trace(),
+    )
 
 
 @org_router.get(
