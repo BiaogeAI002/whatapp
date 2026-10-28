@@ -11,8 +11,8 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.02a-job-read` |
-| 当前审核输入 | REV-001–REV-028；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.02b-pending-job-cancel` |
+| 当前审核输入 | REV-001–REV-029；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A 本地实现，F21.02-B 实施中；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
 | 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A 切片 done |
@@ -52,6 +52,7 @@
 | REV-026 | F20.03-B 字典值管理合入前 | rev27、固定类别、code 归一化/不可变、幂等创建、label/enabled CAS、cursor/filter 和 Chrome 检查完成；移除伪引用计数/历史抽屉；独立 GPT 复查待额度恢复 | 用户在漂移分析后回复“开始”批准修正版 F20.03-B | rev27 往返、Service 873 passed / line 92.83% / branch 80.11%、OpenAPI/Client/Admin、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | REV-027 | F21.01-A 租户审计只读查询合入前 | rev28 action 索引、独立 `audit.read`/MFA、cursor 过滤、读侧脱敏、租户隔离、真实页面和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F21.01-A 计划并要求开始 | Service 882 passed / line 92.88% / branch 80.15%、OpenAPI、API Client 45/45、Admin 238/238、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | REV-028 | F21.02-A 租户 Job 只读查询合入前 | rev29 三索引、独立 `jobs.read`/MFA、cursor 过滤、会话范围详情兼容、租户隔离、真实页面和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F21.02-A 计划并要求开始实施 | Service 888 passed + updated register assertion passed / total 889、line 92.91% / branch 80.23%、OpenAPI/Client/Admin、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
+| REV-029 | F21.02-B pending Job 取消合入前 | 审查独立 `jobs.cancel`/MFA、If-Match CAS、pending/no-lease 状态门、worker 不再领取、租户隔离和确认 UI | 用户批准 F21.02-B 计划并要求快速解决后继续开发 | 待本切片 API/worker/UI/Chrome 证据 | **in progress 2026-10-27；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -346,6 +347,20 @@ API Client typecheck/test
 - AC21.02、F21 运行日志、通知、隐私和平台 Job 是否仍明确未完成。
 
 当前证据：`docs/delivery/F21.02A-JOB-READ-TEST.md`、验收 JSON、真实 Chrome 截图、rev29 往返、Service 888 passed + updated review-register assertion passed（当前总计 889）、line 92.91% / branch 80.23%、OpenAPI 双跑及前后端全量门禁。独立复查仍为 pending，不授权合并 `main`。
+
+### REV-029 F21.02-B pending Job 取消
+
+独立复查应重点确认：
+
+- `jobs.cancel` 是否只授予 M 会话，命中 `ADMIN_PERMISSIONS`，并从 restricted 会话移除。
+- Route 是否要求 CSRF、精确 If-Match、tenant-bound 行锁和 pending/no-lease 双条件。
+- stale version、running/retrying、leased pending、未知和跨租户是否返回规定错误且零状态写入。
+- 成功是否只改 status/version，不修改资源、计数、result resource、error code 或调用者。
+- worker 的 pending/retrying 领取条件是否无法再领取已 cancelled Job。
+- `/jobs` 是否只向有权限成员显示 pending 取消入口，并明确不撤回副作用。
+- retry、running/retrying cancel、unknown 结果和平台 Job 是否仍未实现。
+
+本项在实现和浏览器验收完成前保持 `in_progress`，不授权合并 `main`。
 
 ## 关闭规则
 

@@ -373,7 +373,9 @@ F21.01-A 租户审计只读查询：M `GET /audit-logs` 要求 `audit.read`，�
 
 F21.02-A 租户 Job 只读列表：M `GET /jobs` 要求 `jobs.read`，按当前会话租户收口。可选过滤 `status`、`kind`（最多 80 字符，精确匹配）、`from`、`to`；分页为 `limit` 默认 20、范围 1–100 和绑定 tenant/filter 的 cursor。排序固定 `(created_at DESC,id DESC)`。时间必须带时区并转换为 UTC，边界包含，反序返回 422。响应复用 Job DTO，不返回 tenant_id、initiator、租约、payload 或 secret。M `GET /jobs/{id}` 继续作为当前租户会话可读的领域 `status_url`，本切片不增加 `jobs.read` 门槛，以保持邀请、导出、文件和连接流程的 202 轮询兼容。本切片无 POST/PATCH/DELETE、cancel、retry、clear 或任意状态推进。列表响应 `Cache-Control: private, no-store`。
 
-POST `/jobs/{id}/cancel`、`/retry` M+If-Match -> Job，只有允许类型/状态且不会未知重发的作业支持 retry。这些命令和 AC21.02 的租约/unknown 语义不属于 F21.02-A。GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
+F21.02-B 待领取 Job 取消：M `POST /jobs/{id}/cancel` 要求 `jobs.cancel`、CSRF 和精确 `If-Match`。服务端在 tenant-bound 行锁内只允许 `status=pending` 且 `lease_until IS NULL` 的 Job 迁移到 `cancelled`，version +1；running/retrying 返回 409 `STATE_CONFLICT`，陈旧版本返回 409 `VERSION_CONFLICT`，未知/跨租户 404。取消不改写领域资源、计数、result_resource、error_code 或调用者，不撤回任何既有外部副作用。本切片不提供 retry；取消 running/retrying 需要后续 cancel-requested 协议和 worker 检查。
+
+`POST /jobs/{id}/retry` 继续未实现；只有允许类型/状态且不会未知重发的作业才可在后续切片支持 retry。GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
 

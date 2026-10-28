@@ -182,6 +182,8 @@ F21.01-A 只覆盖 M 租户审计查询、独立 `audit.read`/MFA、cursor 过�
 
 F21.02-A 只覆盖 M 租户 Job 列表/详情读取、`jobs.read`、cursor 过滤、租户隔离和只读 UI。重复领取、租约失效、超限重试、权限撤销、cancel/retry 和 unknown 外部结果仍归 AC21.02，F21.02-A 不能关闭该验收。
 
+F21.02-B 只覆盖尚未领取 pending Job 的取消、`jobs.cancel`、CSRF/If-Match、无租约状态门和 worker 不再领取。running/retrying 取消、retry、unknown 外部结果、租约丢失和权限撤销仍归 AC21.02，F21.02-B 不能关闭该验收。
+
 ## DEC05 分域保留运行验收
 
 | 编号 | 输入 | 预期 |
