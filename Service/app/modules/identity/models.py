@@ -729,6 +729,13 @@ class AuditLog(Base, TenantIDMixin):
             "created_at",
             "id",
         ),
+        Index(
+            "ix_audit_logs_tenant_action_created",
+            "tenant_id",
+            "action",
+            "created_at",
+            "id",
+        ),
         # 运维清理按绝对创建时间跨租户领取；业务查询索引仍保留租户前缀。
         Index("ix_audit_logs_retention_created", "created_at", "id"),
     )

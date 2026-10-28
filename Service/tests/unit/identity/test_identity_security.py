@@ -66,3 +66,8 @@ def test_tenant_suspension_restricts_existing_admin_session_without_restoring_pr
     assert effective_session_mode("active", {"members.update"}, "restricted") == "restricted"
     assert effective_session_mode("archived", {"members.update"}, "normal") is None
     assert effective_session_mode("archived", {"members.update"}, "restricted") is None
+
+
+def test_audit_read_requires_administrator_mfa():
+    assert "audit.read" in sec.ADMIN_PERMISSIONS
+    assert "audit.read" not in sec.RESTRICTED_ALLOWED_PERMISSIONS
