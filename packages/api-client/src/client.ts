@@ -134,6 +134,12 @@ export type CreateAnnouncementRequest =
   components['schemas']['CreateAnnouncementRequest']
 export type PatchAnnouncementRequest =
   components['schemas']['PatchAnnouncementRequest']
+export type DictionaryValueView = components['schemas']['DictionaryValueView']
+export type DictionaryCategory = DictionaryValueView['category']
+export type CreateDictionaryValueRequest =
+  components['schemas']['CreateDictionaryValueRequest']
+export type PatchDictionaryValueRequest =
+  components['schemas']['PatchDictionaryValueRequest']
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -155,6 +161,8 @@ export type AnnouncementListEnvelope =
   components['schemas']['ListEnvelope_AnnouncementView_']
 export type AnnouncementOrganizationListEnvelope =
   components['schemas']['ListEnvelope_AnnouncementOrganizationView_']
+export type DictionaryValueListEnvelope =
+  components['schemas']['ListEnvelope_DictionaryValueView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
 export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
 export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
@@ -813,6 +821,55 @@ export class ApiClient {
     return this.request<void>(
       `/api/v1/announcements/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listDictionaries(input: {
+    q?: string
+    category?: DictionaryCategory
+    enabled?: boolean
+    limit?: number
+    cursor?: string
+  } = {}): Promise<DictionaryValueListEnvelope> {
+    return this.request<DictionaryValueListEnvelope>(
+      `/api/v1/dictionaries${observationQueryString(input)}`,
+    )
+  }
+
+  getDictionary(id: string): Promise<Envelope<DictionaryValueView>> {
+    return this.request<Envelope<DictionaryValueView>>(
+      `/api/v1/dictionaries/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createDictionaryValue(
+    body: CreateDictionaryValueRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<DictionaryValueView>> {
+    return this.request<Envelope<DictionaryValueView>>(
+      '/api/v1/dictionaries',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  updateDictionaryValue(
+    id: string,
+    body: PatchDictionaryValueRequest,
+    version: number,
+  ): Promise<Envelope<DictionaryValueView>> {
+    return this.request<Envelope<DictionaryValueView>>(
+      `/api/v1/dictionaries/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
       { csrf: true, ifMatch: `"${version}"` },
     )
   }

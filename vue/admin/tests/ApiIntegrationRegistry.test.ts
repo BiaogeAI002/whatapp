@@ -30,6 +30,7 @@ describe('frontend API integration registry', () => {
       'F20.02-B1',
       'F20.02-B2A',
       'F20.03-A',
+      'F20.03-B',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -168,7 +169,7 @@ describe('frontend API integration registry', () => {
     const genericF20 = frontendIntegrationRegistry.find(
       item => item.feature === 'F20',
     )
-    expect(genericF20?.pageIds).toEqual(['dictionaries'])
+    expect(genericF20).toBeUndefined()
     const announcements = frontendIntegrationRegistry.find(
       item => item.feature === 'F20.03-A',
     )
@@ -181,6 +182,17 @@ describe('frontend API integration registry', () => {
       'createAnnouncement',
       'updateAnnouncement',
       'stopAnnouncement',
+    ])
+    const dictionaries = frontendIntegrationRegistry.find(
+      item => item.feature === 'F20.03-B',
+    )
+    expect(dictionaries?.state).toBe('connected')
+    expect(dictionaries?.pageIds).toEqual(['dictionaries'])
+    expect(dictionaries?.apiMethods).toEqual([
+      'listDictionaries',
+      'getDictionary',
+      'createDictionaryValue',
+      'updateDictionaryValue',
     ])
     const retention = frontendIntegrationRegistry.find(
       item => item.feature === 'F20.02-B1',

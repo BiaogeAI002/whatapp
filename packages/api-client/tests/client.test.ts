@@ -2160,3 +2160,93 @@ describe('F20.03-A announcement transport', () => {
     })
   })
 })
+
+describe('F20.03-B dictionary transport', () => {
+  it('uses fixed dictionary filters, idempotency and exact CAS versions', async () => {
+    const dictionary = {
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      category: 'contact_source' as const,
+      code: 'offline_event',
+      label: '线下活动',
+      enabled: true,
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-dictionaries' },
+            trace_id: 'csrf-dictionaries',
+          })
+        }
+        if (path === '/api/v1/dictionaries' && init?.method === 'POST') {
+          return jsonResponse(201, {
+            data: dictionary,
+            trace_id: 'dictionary-create',
+          })
+        }
+        if (
+          path === `/api/v1/dictionaries/${dictionary.id}` &&
+          init?.method === 'PATCH'
+        ) {
+          return jsonResponse(200, {
+            data: { ...dictionary, label: '线下会议', version: 2 },
+            trace_id: 'dictionary-patch',
+          })
+        }
+        if (path === `/api/v1/dictionaries/${dictionary.id}`) {
+          return jsonResponse(200, {
+            data: dictionary,
+            trace_id: 'dictionary-detail',
+          })
+        }
+        return jsonResponse(200, {
+          data: [dictionary],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'dictionary-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listDictionaries({
+      q: '线下',
+      category: 'contact_source',
+      enabled: true,
+      limit: 20,
+    })
+    const created = await client.createDictionaryValue(
+      {
+        category: 'contact_source',
+        code: 'offline_event',
+        label: '线下活动',
+        enabled: true,
+      },
+      'dictionary-create-123456',
+    )
+    const updated = await client.updateDictionaryValue(
+      dictionary.id,
+      { label: '线下会议' },
+      1,
+    )
+    const detail = await client.getDictionary(dictionary.id)
+
+    expect(listed.data[0]?.code).toBe('offline_event')
+    expect(created.data.category).toBe('contact_source')
+    expect(updated.data.version).toBe(2)
+    expect(detail.data.id).toBe(dictionary.id)
+    expect(requests[0]?.input).toBe(
+      '/api/v1/dictionaries?q=%E7%BA%BF%E4%B8%8B&category=contact_source&enabled=true&limit=20',
+    )
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-dictionaries',
+      'Idempotency-Key': 'dictionary-create-123456',
+    })
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-dictionaries',
+      'If-Match': '"1"',
+    })
+  })
+})
