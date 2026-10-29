@@ -65,17 +65,23 @@ def _existing_retry(
     caller_member_id: str,
     idempotency_key: str,
     request_hash: str,
+    current: bool = False,
 ) -> JobRun | None:
+    lookup = select(IdempotencyRecord).where(
+        IdempotencyRecord.tenant_id == tenant_id,
+        IdempotencyRecord.actor_type == "member",
+        IdempotencyRecord.actor_id == caller_member_id,
+        IdempotencyRecord.operation == _OPERATION,
+        IdempotencyRecord.key == idempotency_key,
+    )
     record = session.execute(
-        select(IdempotencyRecord).where(
-            IdempotencyRecord.tenant_id == tenant_id,
-            IdempotencyRecord.actor_type == "member",
-            IdempotencyRecord.actor_id == caller_member_id,
-            IdempotencyRecord.operation == _OPERATION,
-            IdempotencyRecord.key == idempotency_key,
-        )
+        lookup.with_for_update() if current else lookup
     ).scalar_one_or_none()
     if record is None:
+        return None
+    if record.expires_at <= now():
+        session.delete(record)
+        session.flush()
         return None
     if record.request_hash != request_hash:
         raise _conflict("Idempotency-Key 已用于不同的重试请求")
@@ -402,5 +408,18 @@ def create_retry_job(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
+            existing = _existing_retry(
+                session,
+                tenant_id=tenant_id,
+                caller_member_id=caller_member_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                current=True,
+            )
+            if existing is not None:
+                return _view(existing), False
+            # 过期记录在唯一约束回滚后重新可见；提交恢复查询中的删除，
+            # 避免每次重放都保留一条永远无法命中的幂等记录。
+            session.commit()
             raise _conflict("该失败作业已创建过重试任务") from exc
         return _view(child), True

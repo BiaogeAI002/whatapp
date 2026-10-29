@@ -1,7 +1,9 @@
 """F21.02-C local retry policy and resource reset rules."""
 
 import json
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -532,6 +534,134 @@ def test_retry_is_idempotent_and_rejects_key_reuse(
             key="job-retry-replay-0002",
         )
     assert duplicate.value.code == STATE_CONFLICT
+
+
+def test_concurrent_same_key_replay_returns_one_child(
+    db_engine,
+    insert_job,
+    job_retry_setup,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    caller_id = job_retry_setup["retry_operator"]["member_id"]
+    file_id = _insert_file(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+    )
+    source_id = "60000000-0000-4000-8000-000000000108"
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=source_id,
+        created_at=_now(),
+        kind="file_scan",
+        status="failed",
+        resource_type="file",
+        resource_id=file_id,
+    )
+    barrier = threading.Barrier(2)
+
+    def call_retry():
+        barrier.wait(timeout=5)
+        return _retry(
+            tenant_id=tenant_id,
+            source_job_id=source_id,
+            caller_id=caller_id,
+            key="job-retry-concurrent-0001",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [
+            future.result(timeout=10)
+            for future in [pool.submit(call_retry), pool.submit(call_retry)]
+        ]
+
+    assert len({result[0]["id"] for result in results}) == 1
+    assert sorted(result[1] for result in results) == [False, True]
+    with db_engine.connect() as connection:
+        child_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM job_runs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND retry_of_job_id=UNHEX(REPLACE(:source,'-',''))"
+            ),
+            {"tenant": tenant_id, "source": source_id},
+        ).scalar_one()
+    assert child_count == 1
+
+
+def test_expired_retry_key_is_removed_and_cannot_create_another_child(
+    db_engine,
+    insert_job,
+    job_retry_setup,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    caller_id = job_retry_setup["retry_operator"]["member_id"]
+    file_id = _insert_file(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+    )
+    source_id = "60000000-0000-4000-8000-000000000109"
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=source_id,
+        created_at=_now(),
+        kind="file_scan",
+        status="failed",
+        resource_type="file",
+        resource_id=file_id,
+    )
+    first, created = _retry(
+        tenant_id=tenant_id,
+        source_job_id=source_id,
+        caller_id=caller_id,
+        key="job-retry-expired-0001",
+    )
+    assert created is True
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE idempotency_records SET expires_at=UTC_TIMESTAMP(6) - "
+                "INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND `key`='job-retry-expired-0001'"
+            ),
+            {"tenant": tenant_id},
+        )
+
+    with pytest.raises(ServiceError) as expired:
+        _retry(
+            tenant_id=tenant_id,
+            source_job_id=source_id,
+            caller_id=caller_id,
+            key="job-retry-expired-0001",
+        )
+    assert expired.value.code == STATE_CONFLICT
+    with db_engine.connect() as connection:
+        records = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND `key`='job-retry-expired-0001'"
+            ),
+            {"tenant": tenant_id},
+        ).scalar_one()
+        children = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM job_runs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND retry_of_job_id=UNHEX(REPLACE(:source,'-',''))"
+            ),
+            {"tenant": tenant_id, "source": source_id},
+        ).scalar_one()
+    assert records == 0
+    assert children == 1
 
 
 @pytest.mark.parametrize(
