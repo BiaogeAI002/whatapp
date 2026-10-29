@@ -369,11 +369,13 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   before/after；空 PATCH 不写，审计失败回滚角色变化。
 - [x] 成员 role_ids/status 实际变化写独立审计；同时变化共享 request trace；
   display_name/organization-only 修改不写；审计失败回滚成员和角色绑定。
+- [x] 邀请接受授予角色写 `member.roles_changed`；审计失败回滚邀请消费、
+  成员、用户和角色绑定。
 - [x] `/audit-logs` 继续用原查询、权限、cursor 和读侧脱敏边界，无新 API。
 - [x] 真实 Chrome 清除 `files.write` 并停用角色后，role.update 安全差异可见；
   JOB 权限撤销执行证据继续引用文件、Import、Export 和 Keyword worker 回归。
-- [x] 角色/成员完整集成 77 passed；全量 Service 1047 passed；coverage
-  line 92.77% / branch 80.27%。
+- [x] 角色/成员完整集成 77 passed、邀请 19 passed；全量 Service 1048
+  passed；coverage line 92.77% / branch 80.28%。
 - [x] F21.01-B 转 done/connected。
 - [ ] 登录失败、MFA 失败、未知主体安全事件、通知重试、平台审计/Job 和
   角色历史恢复继续后续；REV-037 独立复查 pending；不合并 `main`。

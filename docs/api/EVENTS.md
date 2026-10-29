@@ -85,6 +85,8 @@ failure 不能覆盖已 delivered/read，也不重复释放额度。unknown 永�
 F21.01-B 的租户权限审计事件固定为 `role.create`、`role.update`、
 `member.roles_changed`、`member.status_changed`。HTTP 路由传入当前 M actor；
 审计 INSERT 与角色/成员权限、`authz_version`、member_roles 在同一事务。
+邀请接受事务首次绑定角色时也写 `member.roles_changed`，actor 为接受后的成员；
+审计失败必须回滚邀请消费、用户、成员和角色绑定。
 redacted diff 只含 role name/permission_codes/enabled 或 member role UUID/status
 的 before/after，不记录身份凭据、请求正文或联系方式。审计写失败时业务变更
 回滚，不能出现已撤销权限但无审计记录的结果。

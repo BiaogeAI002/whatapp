@@ -418,8 +418,10 @@ AC21.03。
   member_roles 在同一事务。
 - 空 PATCH、display_name/organization-only 修改不写权限审计。
 - 审计 writer 故障时角色、成员版本、authz_version 和角色绑定均回滚。
-- 角色/成员完整集成 77 passed；完整 Service 1047 passed，coverage
-  line 92.77% / branch 80.27%。
+- 邀请接受授予角色写 `member.roles_changed`；审计失败回滚邀请消费、成员、
+  用户和角色绑定。
+- 角色/成员完整集成 77 passed、邀请 19 passed；完整 Service 1048 passed，
+  coverage line 92.77% / branch 80.28%。
 - 真实 Chrome 清除 `files.write`、停用角色后，`role.update` 的 before/after
   在审计页可过滤并查看；无口令、TOTP、Cookie、CSRF 或 session token。
 - F21.01-B 转 connected。登录失败、MFA 失败、通知重试、平台审计/Job 和

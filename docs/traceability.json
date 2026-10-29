@@ -1140,6 +1140,7 @@
           "Service/tests/integration/audit_logs/test_audit_logs_api.py",
           "Service/tests/integration/identity/test_roles.py",
           "Service/tests/integration/identity/test_members.py",
+          "Service/tests/integration/identity/test_invitations.py",
           "Service/tests/integration/jobs/test_rev29_job_read_migration.py",
           "Service/tests/integration/jobs/test_job_list_api.py",
           "Service/tests/integration/jobs/test_rev30_job_cancel_migration.py",

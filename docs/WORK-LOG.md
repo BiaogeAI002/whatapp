@@ -1083,12 +1083,14 @@
 - Task 3 接入成员角色/状态变化：同一 PATCH 同时改 role_ids/status 时写两条
   审计并共享 request trace；空 PATCH、仅 display_name/organization 变化不写；
   审计故障回滚成员版本、authz_version 和 member_roles。
+- 独立复查发现邀请接受也会创建 member_roles：补 `member.roles_changed`，
+  actor 为接受后的成员本人；审计故障时邀请消费、成员、用户和角色绑定整体回滚。
 - 角色/成员完整集成 **77 passed**；新增 action、角色、成员和回滚场景均先
   RED 后 GREEN。既有授权天花板、CAS、SM02 和改权即掉线行为保持。
 - 真实 Chrome 在 `acme-f2101b-384c00` 清除目标角色 `files.write` 并停用，
   `/audit-logs?action=role.update` 展示 actor、角色 UUID、trace 和安全差异；
   before/after 权限码与 enabled 精确，页面无口令、TOTP、Cookie 或 CSRF。
-- 完整 Service **1047 passed**；coverage **line 92.77% / branch 80.27%**；
+- 完整 Service **1048 passed**；coverage **line 92.77% / branch 80.28%**；
   Ruff、mypy 170 files、Alembic、`pnpm check`、Compose、JSON 和 diff check
   通过。
 - 证据见 `docs/delivery/F21.01B-PERMISSION-AUDIT-TEST.md`、

@@ -1402,8 +1402,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 验证证据
 
-- 角色/成员完整集成 **77 passed**；完整 Service **1047 passed**。
-- Coverage **line 92.77% / branch 80.27%**。
+- 角色/成员完整集成 **77 passed**、邀请完整回归 **19 passed**；
+  完整 Service **1048 passed**。
+- Coverage **line 92.77% / branch 80.28%**。
 - 真实 Chrome 清除 `files.write` 并停用角色后，role.update before/after
   在审计页可见；无秘密值。
 - 详细记录：
