@@ -98,13 +98,13 @@ function formatTime(value: string | null) {
 function statusLabel(value: string | null | undefined) {
   const labels: Record<string, string> = {
     queued: '队列中',
-    submitting: '发送中',
+    submitting: '提交中',
     retry_wait: '等待重试',
     accepted: '已接受',
     delivered: '已送达',
     read: '已读',
     failed: '失败',
-    unknown: '结果未知',
+    unknown: '待对账',
     cancelled: '已取消',
   }
   return value ? labels[value] ?? value : ''
@@ -576,6 +576,12 @@ onMounted(() => {
                     · {{ statusLabel(message.status) }}
                   </template>
                 </small>
+                <small
+                  v-if="message.status === 'unknown'"
+                  class="conversation-reconcile-note"
+                >
+                  不会自动重发，等待可信回执或 external ID
+                </small>
               </article>
             </template>
           </div>
@@ -765,5 +771,11 @@ onMounted(() => {
   border-radius: var(--el-border-radius-base);
   padding: 0 0.6rem;
   background: var(--el-fill-color-blank);
+}
+
+.conversation-reconcile-note {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--el-color-warning);
 }
 </style>

@@ -7,6 +7,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app import db
+from app.modules.connections.models import BusinessConnection  # noqa: F401
 from app.modules.conversations.models import (
     DeliveryAttempt,
     Message,

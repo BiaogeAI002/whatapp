@@ -3,11 +3,13 @@
 import uuid
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.conversations.message_reconciliation import (
     recover_stale_submitting_messages,
+    resolve_message_reservation,
 )
 from app.modules.conversations.models import (
     DeliveryAttempt,
@@ -193,3 +195,24 @@ def test_stale_recovery_honors_cutoff_generation_and_terminal_attempt(
     assert fresh_message is not None and fresh_message.status == "submitting"
     assert mismatched_message is not None and mismatched_message.status == "submitting"
     assert ended_message is not None and ended_message.status == "submitting"
+
+
+def test_recovery_rejects_unbounded_inputs_and_scans_all_tenants_when_empty(
+    clean_tables,
+):
+    with pytest.raises(ValueError, match="older_than_seconds"):
+        recover_stale_submitting_messages(older_than_seconds=29)
+    with pytest.raises(ValueError, match="batch_size"):
+        recover_stale_submitting_messages(batch_size=0)
+    with pytest.raises(ValueError, match="target"):
+        resolve_message_reservation(
+            Session(),
+            tenant_id=str(uuid.uuid4()),
+            message_id=str(uuid.uuid4()),
+            target="retry",
+        )
+
+    assert recover_stale_submitting_messages(
+        tenant_id=None,
+        older_than_seconds=120,
+    ) == {"scanned": 0, "recovered": 0}

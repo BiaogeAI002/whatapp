@@ -88,6 +88,30 @@ def test_development_signing_secret_is_environment_scoped():
     assert Settings(app_env="test").signing_secret == "dev-insecure-test"
 
 
+def test_message_recovery_delay_is_bounded():
+    assert Settings(app_env="test").message_recovery_delay_seconds == 120
+    assert (
+        Settings(
+            app_env="test",
+            message_recovery_delay_seconds=30,
+        ).message_recovery_delay_seconds
+        == 30
+    )
+    assert (
+        Settings(
+            app_env="test",
+            message_recovery_delay_seconds=3600,
+        ).message_recovery_delay_seconds
+        == 3600
+    )
+    for invalid in (29, 3601):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                message_recovery_delay_seconds=invalid,
+            )
+
+
 def test_configured_signing_secret_is_used():
     assert Settings(app_env="test", secret_key="session-key").signing_secret == "session-key"
 
