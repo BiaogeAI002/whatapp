@@ -279,6 +279,14 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     apiMethods: ['retryJob'],
     reason: '五类安全内部 failed Job 的子 Job 重试、确认 UI 和真实 Chrome 验收已接入。',
   },
+  {
+    feature: 'F21.02-D',
+    apiGroup: 'API21',
+    state: 'adapter-ready',
+    pageIds: [],
+    apiMethods: ['cancelJob'],
+    reason: '五类本地 Job 的 retrying 立即取消、running 持久停止请求和 worker 检查点已接入；等待真实 Chrome 验收后转 connected。',
+  },
   { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志、通知记录和隐私审批仍未接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]

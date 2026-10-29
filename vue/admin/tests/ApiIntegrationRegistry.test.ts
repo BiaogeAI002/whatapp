@@ -102,6 +102,16 @@ describe('frontend API integration registry', () => {
     expect(retry?.apiMethods).toEqual(['retryJob'])
   })
 
+  it('keeps local in-flight Job cancel adapter-ready until browser acceptance', () => {
+    const cancel = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.02-D',
+    )
+
+    expect(cancel?.state).toBe('adapter-ready')
+    expect(cancel?.pageIds).toEqual([])
+    expect(cancel?.apiMethods).toEqual(['cancelJob'])
+  })
+
   it('marks API06 connected after browser acceptance', () => {
     const api06 = frontendIntegrationRegistry.find(item => item.feature === 'F06')
     expect(api06?.pageIds).toEqual(['conversations'])

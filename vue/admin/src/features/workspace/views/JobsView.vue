@@ -27,13 +27,14 @@ const permissions = computed(() => new Set(authStore.session?.permissions ?? [])
 const canRead = computed(() => permissions.value.has('jobs.read'))
 const canCancel = computed(() => permissions.value.has('jobs.cancel'))
 const canRetry = computed(() => permissions.value.has('jobs.retry'))
-const retryableKinds = new Set([
+const localCancellableKinds = new Set([
   'file_scan',
   'contact_import_validate',
   'contact_import_apply',
   'export_generate',
   'keyword_scan',
 ])
+const retryableKinds = localCancellableKinds
 
 function describe(caught: unknown) {
   return caught instanceof ApiError
@@ -120,6 +121,15 @@ function openCancel(row: JobView) {
   cancelDialog.value = true
 }
 
+function cancelLabel(row: JobView): string | null {
+  if (!canCancel.value || row.cancel_requested_at) return null
+  if (row.status === 'pending') return '取消任务'
+  if (!localCancellableKinds.has(row.kind)) return null
+  if (row.status === 'running') return '请求取消'
+  if (row.status === 'retrying') return '取消任务'
+  return null
+}
+
 async function confirmCancel() {
   if (!cancelTarget.value) return
   cancelling.value = true
@@ -132,7 +142,11 @@ async function confirmCancel() {
     replaceRow(updated.data)
     cancelDialog.value = false
     cancelTarget.value = undefined
-    ElMessage.success('待领取任务已取消')
+    ElMessage.success(
+      updated.data.cancel_requested_at
+        ? '取消请求已提交'
+        : '任务已取消',
+    )
   } catch (caught) {
     error.value = describe(caught)
   } finally {
@@ -189,6 +203,10 @@ function statusType(value: JobView['status']) {
   return 'warning'
 }
 
+function statusLabel(row: JobView) {
+  return row.cancel_requested_at ? '取消请求已提交' : row.status
+}
+
 function resourceLabel(row: JobView) {
   return `${row.resource.type} · ${row.resource.id}`
 }
@@ -207,10 +225,11 @@ onMounted(() => {
       </div>
       <el-tag type="success" effect="plain">F21.02-A/B · connected</el-tag>
       <el-tag type="success" effect="plain">F21.02-C · connected</el-tag>
+      <el-tag type="warning" effect="plain">F21.02-D · adapter-ready</el-tag>
     </div>
 
     <el-alert
-      title="jobs.cancel 可取消未领取的 pending Job；jobs.retry 只对五类安全本地 failed Job 创建新子 Job，原 failed 历史保留。running/retrying 取消、外部 unknown 重放、租约接管和平台 Job 不在本切片。"
+      title="pending/retrying 立即取消；running 请求取消并返回 202，由本地 worker 在不可逆提交前完成；jobs.retry 只对五类安全本地 failed Job 创建新子 Job。外部 unknown 重放、外部 Job 取消、租约接管和平台 Job 不在本切片。"
       type="info"
       :closable="false"
       show-icon
@@ -273,7 +292,7 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
-            <el-tag :type="statusType(row.status)" effect="plain">{{ row.status }}</el-tag>
+            <el-tag :type="statusType(row.status)" effect="plain">{{ statusLabel(row) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="计数" min-width="145">
@@ -291,12 +310,12 @@ onMounted(() => {
               详情
             </el-button>
             <el-button
-              v-if="canCancel && row.status === 'pending'"
+              v-if="cancelLabel(row)"
               link
               type="warning"
               @click="openCancel(row)"
             >
-              取消任务
+              {{ cancelLabel(row) }}
             </el-button>
             <el-button
               v-if="canRetryRow(row)"
@@ -339,6 +358,9 @@ onMounted(() => {
           <el-descriptions-item label="重试来源">
             {{ detail.retry_of_job_id || '无' }}
           </el-descriptions-item>
+          <el-descriptions-item label="取消请求">
+            {{ detail.cancel_requested_at ? formatTime(detail.cancel_requested_at) : '无' }}
+          </el-descriptions-item>
         </el-descriptions>
       </template>
     </el-drawer>
@@ -348,13 +370,19 @@ onMounted(() => {
       title="确认取消任务"
       width="min(520px, 94vw)"
     >
-      <p>
-        只停止尚未被 worker 领取的 pending Job。取消不会撤回任何已经发生的外部副作用，也不会删除资源或 Job 历史。
+      <p v-if="cancelTarget?.status === 'pending'">
+        该 pending Job 会立即取消。取消不会撤回任何已经发生的外部副作用，也不会删除资源或 Job 历史。
+      </p>
+      <p v-else-if="cancelTarget?.status === 'retrying'">
+        该 retrying Job 会立即取消，并停止后续重试领取；已提交的业务事实按对应资源规则保留。
+      </p>
+      <p v-else>
+        只提交停止请求，不会伪装成已撤回副作用。接口返回 202 后由本地 worker 在下一次检查点完成。若 worker 已先提交完成，取消会返回 409。
       </p>
       <template #footer>
         <el-button @click="cancelDialog = false">返回</el-button>
         <el-button type="warning" :loading="cancelling" @click="confirmCancel">
-          确认取消
+          {{ cancelTarget?.status === 'running' ? '确认请求取消' : '确认取消' }}
         </el-button>
       </template>
     </el-dialog>

@@ -2392,6 +2392,56 @@ describe('F20.03-B dictionary transport', () => {
     })
   })
 
+  it('accepts a 202 running Job cancellation request', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-job-cancel-request' },
+            trace_id: 'csrf-job-cancel-request',
+          })
+        }
+        return jsonResponse(202, {
+          data: {
+            id: '60000000-0000-4000-8000-000000000008',
+            kind: 'contact_import_apply',
+            status: 'running',
+            processed: 0,
+            succeeded: 0,
+            failed: 0,
+            resource: {
+              type: 'contact_import',
+              id: '70000000-0000-4000-8000-000000000008',
+              url: '/api/v1/contact-imports/70000000-0000-4000-8000-000000000008',
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-21T10:00:00Z',
+            status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000008',
+            version: 2,
+            cancel_requested_at: '2026-10-29T02:30:00Z',
+          },
+          trace_id: 'job-cancel-request',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.cancelJob(
+      '60000000-0000-4000-8000-000000000008',
+      1,
+    )
+
+    expect(result.data.status).toBe('running')
+    expect(result.data.cancel_requested_at).toBe('2026-10-29T02:30:00Z')
+    expect(result.data.version).toBe(2)
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-job-cancel-request',
+      'If-Match': '"1"',
+    })
+  })
+
   it('retries a failed internal Job with CSRF, exact If-Match and idempotency key', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

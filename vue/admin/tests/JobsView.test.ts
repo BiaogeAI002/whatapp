@@ -72,6 +72,37 @@ const retryChild: JobView = {
   retry_of_job_id: failedJob.id,
   status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000004',
 }
+const runningJob: JobView = {
+  ...pendingJob,
+  id: '60000000-0000-4000-8000-000000000005',
+  kind: 'contact_import_apply',
+  status: 'running',
+  resource: {
+    type: 'contact_import',
+    id: '70000000-0000-4000-8000-000000000005',
+    url: '/api/v1/contact-imports/70000000-0000-4000-8000-000000000005',
+  },
+  status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000005',
+  cancel_requested_at: null,
+}
+const retryingJob: JobView = {
+  ...runningJob,
+  id: '60000000-0000-4000-8000-000000000006',
+  status: 'retrying',
+  status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000006',
+}
+const externalRunningJob: JobView = {
+  ...runningJob,
+  id: '60000000-0000-4000-8000-000000000007',
+  kind: 'connection_check',
+  resource: { type: 'connection', id: 'connection-7', url: null },
+  status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000007',
+}
+const requestedJob: JobView = {
+  ...runningJob,
+  cancel_requested_at: '2026-10-29T02:30:00Z',
+  version: 2,
+}
 
 const wrappers: ReturnType<typeof mount>[] = []
 function render() {
@@ -124,12 +155,12 @@ describe('JobsView', () => {
     expect(api.listJobs).toHaveBeenCalledWith({ limit: 20 })
     expect(wrapper.text()).toContain('F21.02-A/B · connected')
     expect(wrapper.text()).toContain('F21.02-C · connected')
+    expect(wrapper.text()).toContain('F21.02-D · adapter-ready')
     expect(wrapper.text()).toContain('member_invitation')
     expect(wrapper.text()).toContain('succeeded')
     expect(wrapper.text()).toContain(job.id)
-    expect(wrapper.text()).toContain(
-      'jobs.cancel 可取消未领取的 pending Job',
-    )
+    expect(wrapper.text()).toContain('pending/retrying 立即取消')
+    expect(wrapper.text()).toContain('running 请求取消并返回 202')
     expect(wrapper.text()).toContain(
       'jobs.retry 只对五类安全本地 failed Job 创建新子 Job',
     )
@@ -241,12 +272,103 @@ describe('JobsView', () => {
     await flushPromises()
 
     await wrapper.findAll('button').find(button => button.text() === '取消任务')!.trigger('click')
-    expect(wrapper.text()).toContain('只停止尚未被 worker 领取的 pending Job')
+    expect(wrapper.text()).toContain('该 pending Job 会立即取消')
 
     await wrapper.findAll('button').find(button => button.text() === '确认取消')!.trigger('click')
     await flushPromises()
     expect(api.cancelJob).toHaveBeenCalledWith(pendingJob.id, 1)
     expect(wrapper.text()).toContain('cancelled')
+  })
+
+  it('requests cancellation for local running Jobs and keeps idempotent state visible', async () => {
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [runningJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-running',
+    })
+    vi.mocked(api.cancelJob).mockResolvedValueOnce({
+      data: requestedJob,
+      trace_id: 'job-cancel-request',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '请求取消')!.trigger('click')
+    expect(wrapper.text()).toContain('只提交停止请求，不会伪装成已撤回副作用')
+    await wrapper.findAll('button').find(button => button.text() === '确认请求取消')!.trigger('click')
+    await flushPromises()
+
+    expect(api.cancelJob).toHaveBeenCalledWith(runningJob.id, 1)
+    expect(wrapper.text()).toContain('取消请求已提交')
+    expect(wrapper.findAll('button').map(button => button.text())).not.toContain('请求取消')
+  })
+
+  it('cancels retrying local Jobs immediately', async () => {
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [retryingJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-retrying',
+    })
+    vi.mocked(api.cancelJob).mockResolvedValueOnce({
+      data: {
+        ...retryingJob,
+        status: 'cancelled',
+        version: 2,
+        error_code: 'JOB_CANCELLED',
+      },
+      trace_id: 'job-retrying-cancelled',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '取消任务')!.trigger('click')
+    expect(wrapper.text()).toContain('该 retrying Job 会立即取消')
+    await wrapper.findAll('button').find(button => button.text() === '确认取消')!.trigger('click')
+    await flushPromises()
+
+    expect(api.cancelJob).toHaveBeenCalledWith(retryingJob.id, 1)
+    expect(wrapper.text()).toContain('cancelled')
+  })
+
+  it('offers no cancel action for external running Jobs', async () => {
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [externalRunningJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-external-running',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    const labels = wrapper.findAll('button').map(button => button.text())
+    expect(labels).not.toContain('请求取消')
+    expect(labels).not.toContain('取消任务')
+  })
+
+  it('shows completion-race 409 with trace id', async () => {
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [runningJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-running-race',
+    })
+    vi.mocked(api.cancelJob).mockRejectedValueOnce(
+      new ApiError(
+        'STATE_CONFLICT',
+        '该作业当前不可取消',
+        409,
+        undefined,
+        'trace-job-completed-first',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '请求取消')!.trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '确认请求取消')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(
+      'HTTP 409 · STATE_CONFLICT · 该作业当前不可取消 · trace_id=trace-job-completed-first',
+    )
   })
 
   it('hides cancel for readers and for nonpending Jobs', async () => {
@@ -260,13 +382,15 @@ describe('JobsView', () => {
       })
     })
     vi.mocked(api.listJobs).mockResolvedValueOnce({
-      data: [pendingJob],
+      data: [pendingJob, runningJob, retryingJob],
       page: { limit: 20, next_cursor: null },
       trace_id: 'job-pending-readonly',
     })
     const reader = render()
     await flushPromises()
-    expect(reader.findAll('button').map(button => button.text())).not.toContain('取消任务')
+    const readerLabels = reader.findAll('button').map(button => button.text())
+    expect(readerLabels).not.toContain('取消任务')
+    expect(readerLabels).not.toContain('请求取消')
     reader.unmount()
 
     Object.assign(authStore, {
