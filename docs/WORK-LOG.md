@@ -969,3 +969,7 @@
   关键词/Import 行与 File 清单；未知外发、非文本媒体、active Import、
   active privacy export、跨租户主体和超过 200 Files fail-closed；Inbox
   仅按 remote JID/external message ID 精确匹配。真实 MySQL 5 passed。
+- Task 3 新增 tenant+receipt 双绑定 File 清理：成功删除字节、File 迁
+  `deleted`、撤销同 File ticket；FileNotFound 幂等，存储失败保留 ready 并写
+  稳定错误；跨租户或错误 receipt 不处理。真实 MySQL 4 passed，ruff 和
+  mypy 165 files 通过。
