@@ -986,3 +986,17 @@
   `getPrivacyErase` 和 `/privacy` 擦除状态/计数/远端副本提示；页面不提供
   retry/cancel。API+OpenAPI 8 passed、API Client 52 passed、Admin 260
   passed，Ruff 和 mypy 168 files 通过。
+- Task 7 在干净 `acme-f2103b2`、MySQL、独立 worker、Admin 5175 和 Chrome
+  19226 完成真实验收：请求
+  `49480204-a7a8-44e2-ab0d-3d66c426c961` 成功；删除 2 个派生 File，
+  Contact 404，reason/Import/Inbox 脱敏，非主体 File/Inbox 保留，跨租户
+  404，页面无 retry/cancel。Receipt evidence SHA-256
+  `dc789ce41e21f137e311860689f448f9d247173cbbf8b26c47614a0675994957`。
+- 最终门禁：Service 完整 1012 passed；完整套件另加 2 个 File 分支回归后
+  coverage line 92.87% / branch 80.07%；API Client 52、Admin 260、
+  `pnpm check`、Ruff、mypy 168 files、Alembic rev35 零漂移和 Compose
+  通过。OpenAPI lock/TypeScript 双跑 SHA-256 分别为
+  `35b4a7e7c90c9aa66194c56d549d398c2c9c875a270fa65f7aeda2135aad6fff`
+  和 `18f657a32978ea949027b4286115d19387fb19c50ba6c4e7499a91b3f7c74925`。
+  F21.03-B2 转 connected；provider 远端副本、备份改写、visitor/site
+  identity 和 T14 恢复重放仍未完成，REV-034 pending，不合并 `main`。

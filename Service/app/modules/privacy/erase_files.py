@@ -21,7 +21,14 @@ def ensure_erase_file_tasks(
 ) -> int:
     """Create one idempotent File task for each preflighted candidate."""
 
-    existing = set(
+    existing = {
+        row.file_id
+        for row in session.new
+        if isinstance(row, PrivacyEraseFile)
+        and row.tenant_id == receipt.tenant_id
+        and row.receipt_id == receipt.id
+    }
+    existing.update(
         session.scalars(
             select(PrivacyEraseFile.file_id).where(
                 PrivacyEraseFile.tenant_id == receipt.tenant_id,
@@ -51,6 +58,7 @@ def ensure_erase_file_tasks(
                 error_code=None,
             )
         )
+        existing.add(candidate.file_id)
         created += 1
     receipt.counts = plan.counts
     receipt.files_total = len(plan.files)

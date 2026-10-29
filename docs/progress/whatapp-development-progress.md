@@ -504,3 +504,21 @@ flowchart LR
   双跑、API Client 51、Admin 259、Ruff、mypy、Alembic 和 Compose 通过。
 - Contact erase、附件字节、visitor/site identity、平台请求、缓存/对象/
   备份处理和恢复演练仍未完成；独立复查 pending，不合并 `main`。
+
+### 2026-10-28 F21.03-B2 Contact 隐私擦除执行
+
+- rev35 新增 erase receipt/file task，冻结 preflight、File、database 和
+  succeeded/failed 证据；succeeded receipt 存在时拒绝 downgrade。
+- 独立 `privacy_erase_worker` 删除 identities、同意、会话、文本消息、消息
+  子记录和关键词；Import 行与匹配 Inbox payload 脱敏；Contact 保留无 PII
+  tombstone。
+- privacy/contact/Import 派生 File 字节先删除并撤销 ticket；非主体 File、
+  Inbox、审计、Job、额度和金额事实保留。
+- `/privacy`、API Client 和 OpenAPI 接入只读 erase 状态/计数/远端副本提示，
+  无 retry/cancel/download。
+- 真实 Chrome + MySQL：2 Files 删除、主体 404、reason/Import/Inbox 脱敏、
+  跨租户 404、非主体保留；F21.03-B2 转 connected。
+- Service 完整 1012 passed，最终 coverage line 92.87% / branch 80.07%；
+  API Client 52、Admin 260、OpenAPI 双跑、Ruff、mypy、Alembic 和 Compose
+  通过。Provider/备份改写/visitor/site identity/恢复演练仍未完成，
+  REV-034 pending，不合并 `main`。

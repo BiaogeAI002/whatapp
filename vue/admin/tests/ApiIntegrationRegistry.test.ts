@@ -38,6 +38,7 @@ describe('frontend API integration registry', () => {
       'F21.02-D',
       'F21.03-A',
       'F21.03-B1',
+      'F21.03-B2',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -114,7 +115,7 @@ describe('frontend API integration registry', () => {
       'getPrivacyExport',
       'createPrivacyExportDownloadTicket',
     ])
-    expect(privacyErase?.state).toBe('adapter-ready')
+    expect(privacyErase?.state).toBe('connected')
     expect(privacyErase?.pageIds).toEqual(['privacy'])
     expect(privacyErase?.apiMethods).toEqual([
       'listPrivacyRequests',

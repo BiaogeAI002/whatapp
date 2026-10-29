@@ -88,7 +88,7 @@ describe('PrivacyView', () => {
   it('loads real requests and approves into a pending privacy Job', async () => {
     const wrapper = render()
     await flushPromises()
-    expect(wrapper.text()).toContain('F21.03-B2 · adapter-ready')
+    expect(wrapper.text()).toContain('F21.03-B2 · connected')
     expect(wrapper.text()).toContain('主体要求删除数据')
     await wrapper.findAll('button').find(button => button.text() === '批准')!.trigger('click')
     await wrapper.findAll('button').find(button => button.text() === '确认批准')!.trigger('click')

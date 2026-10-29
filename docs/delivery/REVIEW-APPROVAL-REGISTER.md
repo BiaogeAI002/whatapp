@@ -12,11 +12,11 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `feat/f21.03b1-contact-privacy-export` |
-| 当前审核输入 | REV-001–REV-033；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D、F21.03-A/B1 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前审核输入 | REV-001–REV-034；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D/F21.03-A/B1 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/F21.03-A/B1 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/F21.03-A/B1 stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D/F21.03-A/B1/B2 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/F21.03-A/B1/B2 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/F21.03-A/B1/B2 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -57,6 +57,7 @@
 | REV-031 | F21.02-D 本地 running/retrying Job 取消 | rev32 取消请求状态、五类本地白名单、retrying 立即取消、running 202 持久请求、worker 检查点、完成/取消竞态、过期租约最终化和 UI 权限门均已本地验证；独立 GPT 复查待额度恢复 | 用户批准 `2026-10-28-f21.02c-hardening-and-f21.02d-local-inflight-cancel.md` 并要求开始计划 | rev32 往返、worker 12 passed、四域 137 passed、Service 961 passed / line 93.18% / branch 80.68%、OpenAPI/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-032 | F21.03-A 隐私请求复核与 pending Job 事务合入前 | rev33、Contact-only 主体、持久创建幂等、列表/详情 tenant scope、自审批拒绝、审批行锁与单 Job 事务、驳回不建 Job、审计、restricted/MFA 权限和真实页面已本地复查；独立 GPT 复查待额度恢复 | 用户要求开始并尽量快；范围来自已冻结 F21.03-A 计划 | privacy API 6 passed、rev33 往返 2 passed、Service 970 passed / line 93.03% / branch 80.36%、OpenAPI/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-033 | F21.03-B1 Contact 隐私导出执行合入前 | rev34、Contact 报告数据清单/上限、独立 worker、approved/permission/lease 复核、private JSON、requester/approver 下载、通用 File 隐藏和 retention 已本地复查；复查发现并修复生成文件后的降级元数据孤立风险；独立复查 pending | 用户明确要求完成 F21.03-B1 | rev34 3 passed、报告 4 passed、worker/retention 10 passed、API 4 passed、Service 992 passed / line 93.02% / branch 80.22%、OpenAPI 6 passed、API Client 51、Admin 259、真实 Chrome 文件下载与权限隔离证据 | **local accepted 2026-10-28；independent review pending；not merged** |
+| REV-034 | F21.03-B2 Contact 隐私擦除执行合入前 | rev35 receipt/file schema、无 PII tombstone、preflight fail-closed、File/数据库顺序、Inbox/Import 脱敏、独立 worker、状态 API/UI 和真实 Chrome 已本地复查 | 用户确认本地生命周期完成口径并要求开始实施 | Service 1012 passed / line 92.87% / branch 80.07%、API Client 52、Admin 260、真实 Chrome/磁盘/MySQL、OpenAPI 双跑、Ruff/mypy/Alembic/Compose | **local accepted 2026-10-28；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -434,6 +435,32 @@ API 4 passed、Service 992 passed / line 93.02% / branch 80.22%、OpenAPI
 双跑、API Client 51/51、Admin 259/259、Ruff、mypy 163 files、Alembic
 check 和 Compose。本项为 local accepted，独立复查仍 pending，不授权合并
 `main`。
+
+### REV-034 F21.03-B2 Contact 隐私擦除执行
+
+独立复查应重点确认：
+
+- `succeeded` 是否严格代表当前本地域完成，且明确不撤回 provider/备份副本。
+- preflight 是否在写操作前拒绝跨租户、active Import/export、未知外发、
+  非文本媒体、未知 File 和超过 200 Files。
+- File 阶段是否 tenant+receipt 双绑定，FileNotFound 幂等，存储失败保留
+  ready，成功删除字节并撤销 ticket。
+- 数据库删除顺序是否覆盖 keyword、消息子表、消息、成员状态、会话、同意和
+  identity，并只保留无 PII Contact tombstone。
+- Import 行、匹配 Inbox payload 和同主体 PrivacyRequest reason 是否脱敏，
+  非主体与跨租户数据、审计、Job、额度和金额事实是否保留。
+- worker 是否复核 approver 当前权限、lease/generation；审计失败是否回滚
+  数据库擦除；成功后重复 worker 是否零写。
+- API/UI 是否只返回无 PII counts，跨租户 404、reader 403、错误 action
+  409，且无 retry/cancel/download。
+- rev35 downgrade 是否在 succeeded receipt 存在时拒绝，避免丢失擦除证据。
+- 备份 30 天保留和恢复重放是否仍明确归 T14，不虚报 AC21.03。
+
+当前证据：`docs/delivery/F21.03B2-CONTACT-PRIVACY-ERASE-TEST.md`、验收 JSON、
+真实 Chrome 截图、Service 1012 passed / line 92.87% / branch 80.07%、
+API Client 52/52、Admin 260/260、OpenAPI 双跑、Ruff、mypy 168 files、
+Alembic rev35 零漂移和 Compose。本项为 local accepted，独立复查仍 pending，
+不授权合并 `main`。
 
 ## 关闭规则
 

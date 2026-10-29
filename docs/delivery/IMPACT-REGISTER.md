@@ -1208,3 +1208,53 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - Contact erase、附件字节、visitor/site identity、平台请求、缓存/对象/
   备份处理和恢复演练。
 - F21.03/AC21.03 不整体关闭；独立复查 pending；当前分支不合并 `main`。
+
+<a id="impact-027"></a>
+
+## IMPACT-027：F21.03-B2 Contact 隐私擦除执行（2026-10-28）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.03b2-contact-privacy-erase` |
+| 基线 | F21.03-B1 `b3a6a47` |
+| `main` | 未合并本分支 |
+| 功能状态 | F21.03-B2 `connected`；F21.03/AC21.03 仍部分 |
+| 独立技术复查 | REV-034 pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev35 新增 erase receipt/file task | 有 succeeded receipt 时拒绝 downgrade |
+| Contact | 清空电话/姓名/标签和 identities，保留 tombstone | 不伪造远端删除 |
+| Consent | privacy erase 删除历史 | append-only 仅对普通写入继续生效 |
+| 会话/消息 | 删除正文、消息子记录、会话成员状态 | 日期自动清理策略不变 |
+| Import/Inbox | Import 行清 PII；provider payload 固定 redaction | dedupe/hash/运行状态保留 |
+| File | 删除 privacy/contact/Import 派生字节并撤销 ticket | 非主体 File 保留 |
+| API/UI | 只读 erase 状态和远端副本提示 | 无 retry/cancel/download |
+
+### 跨层影响
+
+- F21.02 Job 可读取 `privacy_erase` 终态；该 kind 不加入通用 retry 白名单。
+- F21.01 新增 `privacy_erase.complete/fail` 脱敏审计。
+- F20 File/下载网关增加 privacy erase 字节清理消费，不改变公开下载规则。
+- F10-A/F10.01/F09 provider import、同意和关键词需遵守 tombstone 与擦除结果。
+- T14 恢复必须重放 succeeded erase receipt，再开放恢复批次。
+
+### 验证证据
+
+- 真实 Chrome：erase succeeded；identities/consent/conversation/messages/
+  keyword/Import/File 全部按范围清理；Contact 404；reason/Import/Inbox 脱敏。
+- 2 个派生 File 字节删除，非主体 File 保留；跨租户 404；页面无 retry/cancel。
+- Service 完整 1012 passed；最终 coverage line 92.87% / branch 80.07%。
+- API Client 52、Admin 260、OpenAPI 双跑、Ruff、mypy 168、Alembic、Compose。
+- 详细记录：
+  [F21.03B2-CONTACT-PRIVACY-ERASE-TEST.md](F21.03B2-CONTACT-PRIVACY-ERASE-TEST.md)。
+
+### 未关闭门禁
+
+- Provider 远端副本、既有备份物理改写、对象存储/缓存和真实恢复演练。
+- visitor/site identity 与平台主体。
+- F21.03/AC21.03 不整体关闭；REV-034 独立复查 pending；不合并 `main`。

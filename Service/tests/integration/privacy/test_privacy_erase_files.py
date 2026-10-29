@@ -4,6 +4,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import select
 
 from app import db
@@ -13,7 +14,7 @@ from app.modules.exports.models import DownloadTicket
 from app.modules.files.models import FileRecord
 from app.modules.files.storage import LocalPrivateStorage
 from app.modules.identity.models import AuthSession, Membership
-from app.modules.identity.services.common import now
+from app.modules.identity.services.common import ServiceError, now
 from app.modules.privacy import service as privacy_service
 from app.modules.privacy.erase_data import (
     EraseFileCandidate,
@@ -327,6 +328,125 @@ def test_erase_file_tasks_are_scoped_by_tenant_and_receipt(
         receipt_id=first.id,
         settings=Settings(app_env="test", files_private_dir=str(root)),
     ) == 0
+
+
+def test_erase_file_tasks_are_idempotent_and_missing_file_fails(
+    privacy_setup,
+    tmp_path,
+):
+    approved = _approved_erase(privacy_setup)
+    receipt = _receipt(approved)
+    root = tmp_path / "private"
+    file_row, _, _ = _file_and_ticket(privacy_setup, root)
+    plan = _plan(
+        privacy_setup["tenant"]["id"],
+        privacy_setup["contact_id"],
+        file_row.id,
+    )
+    with db.session() as session:
+        stored_receipt = session.get(
+            PrivacyEraseReceipt,
+            (receipt.tenant_id, receipt.id),
+        )
+        assert stored_receipt is not None
+        assert ensure_erase_file_tasks(session, stored_receipt, plan) == 1
+        assert ensure_erase_file_tasks(session, stored_receipt, plan) == 0
+        assert stored_receipt.phase == "files"
+        session.commit()
+
+    missing = ErasePlan(
+        tenant_id=privacy_setup["tenant"]["id"],
+        contact_id=privacy_setup["contact_id"],
+        conversation_ids=(),
+        message_ids=(),
+        external_message_ids=(),
+        import_ids=(),
+        files=(
+            EraseFileCandidate(str(uuid.uuid4()), "privacy_export"),
+        ),
+        inbox_event_ids=(),
+        counts={"files": 1},
+    )
+    with db.session() as session:
+        stored_receipt = session.get(
+            PrivacyEraseReceipt,
+            (receipt.tenant_id, receipt.id),
+        )
+        assert stored_receipt is not None
+        with pytest.raises(ServiceError) as error:
+            ensure_erase_file_tasks(session, stored_receipt, missing)
+    assert error.value.code == "PRIVACY_ERASE_FILE_MISSING"
+
+
+def test_deleted_file_is_idempotent_and_unscannable_state_fails(
+    privacy_setup,
+    tmp_path,
+):
+    approved = _approved_erase(privacy_setup)
+    receipt = _receipt(approved)
+    root = tmp_path / "private"
+    deleted_file, _, _ = _file_and_ticket(
+        privacy_setup,
+        root,
+        storage_key_suffix="deleted",
+    )
+    blocked_file, _, _ = _file_and_ticket(
+        privacy_setup,
+        root,
+        storage_key_suffix="blocked",
+    )
+    with db.session() as session:
+        first = session.get(FileRecord, (deleted_file.tenant_id, deleted_file.id))
+        second = session.get(FileRecord, (blocked_file.tenant_id, blocked_file.id))
+        assert first is not None and second is not None
+        first.status = "deleted"
+        second.status = "scanning"
+        session.commit()
+
+    plan = ErasePlan(
+        tenant_id=privacy_setup["tenant"]["id"],
+        contact_id=privacy_setup["contact_id"],
+        conversation_ids=(),
+        message_ids=(),
+        external_message_ids=(),
+        import_ids=(),
+        files=(
+            EraseFileCandidate(deleted_file.id, "privacy_export"),
+            EraseFileCandidate(blocked_file.id, "privacy_export"),
+        ),
+        inbox_event_ids=(),
+        counts={"files": 2},
+    )
+    with db.session() as session:
+        stored_receipt = session.get(
+            PrivacyEraseReceipt,
+            (receipt.tenant_id, receipt.id),
+        )
+        assert stored_receipt is not None
+        ensure_erase_file_tasks(session, stored_receipt, plan)
+        session.commit()
+
+    assert process_pending_erase_files(
+        tenant_id=privacy_setup["tenant"]["id"],
+        receipt_id=receipt.id,
+        settings=Settings(app_env="test", files_private_dir=str(root)),
+    ) == 1
+    with db.session() as session:
+        tasks = {
+            row.file_id: row
+            for row in session.scalars(
+                select(PrivacyEraseFile).where(
+                    PrivacyEraseFile.tenant_id == privacy_setup["tenant"]["id"],
+                    PrivacyEraseFile.receipt_id == receipt.id,
+                )
+            )
+        }
+    assert tasks[deleted_file.id].status == "deleted"
+    assert tasks[blocked_file.id].status == "failed"
+    assert (
+        tasks[blocked_file.id].error_code
+        == "PRIVACY_ERASE_FILE_STATE_CONFLICT"
+    )
     assert process_pending_erase_files(
         tenant_id=privacy_setup["tenant"]["id"],
         receipt_id=str(uuid.uuid4()),

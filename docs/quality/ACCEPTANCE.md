@@ -200,6 +200,12 @@ worker 生成有界 JSON、24 小时私有 File 和状态元数据；只有原 r
 approver 可获取 60 秒同 M session ticket。附件字节、erase、
 visitor/site identity、平台请求、缓存/对象/备份处理和恢复演练仍不包含。
 
+F21.03-B2 只覆盖 approved Contact `privacy_erase` 的企业平台本地生命周期：
+删除 identities/同意/会话/消息/消息子记录/关键词；Import 行与匹配 Inbox
+payload 脱敏；删除隐私/联系人/Import 派生 File 字节；保留无 PII Contact
+tombstone、receipt、审计、Job、额度和金额事实。Provider/WhatsApp 远端副本、
+既有备份改写、visitor/site identity、平台主体和恢复演练仍不包含。
+
 ## DEC05 分域保留运行验收
 
 | 编号 | 输入 | 预期 |
@@ -361,3 +367,24 @@ AC21.03 整体标为通过。
   F21.03-B1 转 connected。
 - 附件字节、erase、visitor/site identity、平台请求、缓存/对象/备份处理和
   恢复演练继续后续；独立复查 pending。
+
+## 2026-10-28 F21.03-B2 Contact 隐私擦除执行
+
+范围：F21.03-B2 的 Contact 本地生命周期擦除；不关闭完整 F21.03 或
+AC21.03。
+
+- rev35 新增无 PII erase receipt/file task；存在 succeeded receipt 时拒绝
+  downgrade。
+- preflight 汇总 tenant-bound Contact 域、Import、Inbox 和 File，活动
+  Import/export、未知外发、非文本媒体、未知 File 或超过 200 Files
+  fail-closed。
+- 独立 worker 删除派生 File 字节、撤销 ticket，再按子表到父表顺序删除
+  identities/同意/会话/消息/消息子记录/关键词；Import 行、Inbox payload 和
+  PrivacyRequest reason 脱敏，Contact 保留无 PII tombstone。
+- 真实 Chrome 与 MySQL：2 Files 删除、主体 404、Import/Inbox/reason
+  脱敏、非主体 File/Inbox 保留、跨租户 404、页面无 retry/cancel。
+- Service 完整 1012 passed；最终 coverage line 92.87% / branch 80.07%；
+  API Client 52/52、Admin 260/260、OpenAPI、Ruff、mypy 168 files、Alembic
+  rev35 和 Compose 通过。
+- F21.03-B2 转 connected；provider 远端副本、备份改写、visitor/site
+  identity 和 T14 恢复重放继续后续。REV-034 独立复查 pending。

@@ -280,7 +280,7 @@ onUnmounted(clearStatusPoll)
         <h1>隐私请求</h1>
         <p>申请审批、Contact 数据导出和本地生命周期擦除已接入；执行结果以服务端状态为准。</p>
       </div>
-      <el-tag type="warning" effect="plain">F21.03-B2 · adapter-ready</el-tag>
+      <el-tag type="success" effect="plain">F21.03-B2 · connected</el-tag>
     </div>
     <el-alert
       title="仅开放 Contact 主体。擦除清除当前本地业务数据与派生文件，但不会撤回 WhatsApp/Evolution 远端副本；备份按保留期淘汰。"

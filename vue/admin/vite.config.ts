@@ -4,7 +4,10 @@ import UnoCSS from 'unocss/vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const apiTarget = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8100'
+  const apiTarget =
+    process.env.VITE_API_PROXY_TARGET ||
+    env.VITE_API_PROXY_TARGET ||
+    'http://127.0.0.1:8100'
   return {
     plugins: [vue(), UnoCSS()],
     resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },

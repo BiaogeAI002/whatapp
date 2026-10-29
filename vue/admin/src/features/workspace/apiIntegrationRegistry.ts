@@ -320,7 +320,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   {
     feature: 'F21.03-B2',
     apiGroup: 'API21',
-    state: 'adapter-ready',
+    state: 'connected',
     pageIds: ['privacy'],
     apiMethods: [
       'listPrivacyRequests',
