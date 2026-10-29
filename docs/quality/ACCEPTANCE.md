@@ -186,6 +186,8 @@ F21.02-B 只覆盖尚未领取 pending Job 的取消、`jobs.cancel`、CSRF/If-M
 
 F21.02-C 只覆盖五类本地内部 failed Job 的人工重试、`jobs.retry`、不可变源 Job、`retry_of_job_id` 谱系、Idempotency-Key、资源重置和原发起人权限复验。外部写、unknown 结果重放、running/retrying 取消、`file_delete`/连接撤销重试、租约丢失和平台 Job 仍归 AC21.02，F21.02-C 不能关闭该验收。
 
+F21.02-D 只覆盖 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 五类本地 Job 的 retrying 立即取消和 running 持久停止请求：pending/retrying 返回 200 cancelled，running 首次请求返回 202 且携带 `cancel_requested_at`，worker 在不可逆提交前完成领域清理。完成先提交保持 succeeded 并令后续取消 409；取消先提交后 worker 不得重跑业务；过期租约只能完成取消。外部写、连接检查/撤销、文件删除、域名验证、通知和平台 Job 仍归 AC21.02 后续，不能由本切片关闭完整取消/unknown/恢复验收。
+
 ## DEC05 分域保留运行验收
 
 | 编号 | 输入 | 预期 |

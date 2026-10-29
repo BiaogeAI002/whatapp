@@ -310,6 +310,7 @@ class JobView(BaseModel):
     status_url: str
     version: int = Field(ge=1)
     retry_of_job_id: str | None = None
+    cancel_requested_at: str | None = None
 
 
 class InvitationView(BaseModel):

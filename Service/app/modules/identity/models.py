@@ -536,6 +536,10 @@ class JobRun(Base, TenantIDMixin, IDMixin):
     attempt: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False, default=1)
     lease_until: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     retry_of_job_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    # running 本地作业只记录取消意图，由 worker 在下一次检查点完成 cancelled；
+    # 两列同事务写入且绑定同租户请求成员，调度器据此区分执行完成与取消竞态。
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    cancel_requested_by: Mapped[str | None] = mapped_column(UUIDBinary())
     lease_generation: Mapped[int] = mapped_column(
         MySQLInteger(unsigned=True), nullable=False, default=0
     )
@@ -575,6 +579,11 @@ class JobRun(Base, TenantIDMixin, IDMixin):
             ["tenant_id", "retry_of_job_id"],
             ["job_runs.tenant_id", "job_runs.id"],
             name="fk_job_runs_retry_of",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "cancel_requested_by"],
+            ["memberships.tenant_id", "memberships.id"],
+            name="fk_job_runs_cancel_requested_by",
         ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_job_runs_tenant"),
     )

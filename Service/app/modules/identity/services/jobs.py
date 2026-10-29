@@ -69,6 +69,11 @@ def _view(run: JobRun) -> dict[str, Any]:
         "status_url": f"/api/v1/jobs/{run.id}",
         "version": run.version,
         "retry_of_job_id": run.retry_of_job_id,
+        "cancel_requested_at": (
+            iso(run.cancel_requested_at)
+            if run.cancel_requested_at is not None
+            else None
+        ),
     }
 
 

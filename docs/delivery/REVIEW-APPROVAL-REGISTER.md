@@ -12,7 +12,7 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `feat/f21.02c-safe-internal-job-retry` |
-| 当前审核输入 | REV-001–REV-030；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前审核输入 | REV-001–REV-031；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C 本地实现、F21.02-D 本地实施中；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
 | 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C 切片 done |
@@ -54,6 +54,7 @@
 | REV-028 | F21.02-A 租户 Job 只读查询合入前 | rev29 三索引、独立 `jobs.read`/MFA、cursor 过滤、会话范围详情兼容、租户隔离、真实页面和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F21.02-A 计划并要求开始实施 | Service 888 passed + updated register assertion passed / total 889、line 92.91% / branch 80.23%、OpenAPI/Client/Admin、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | REV-029 | F21.02-B pending Job 取消合入前 | 独立 `jobs.cancel`/MFA、If-Match CAS、pending/no-lease 状态门、worker 不再领取、租户隔离和确认 UI 已本地复查；独立 GPT 复查待额度恢复 | 用户批准 F21.02-B 计划并要求快速解决后继续开发 | Service 894 passed、line 92.98% / branch 80.31%、OpenAPI 双跑、API Client 47/47、Admin 244/244、真实 Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | REV-030 | F21.02-C 安全内部 Job 重试合入前 | `jobs.retry`/MFA、不可变源 Job、子 Job 谱系、五类本地重试白名单、原发起人权限复验、Idempotency-Key、审计和确认 UI 已本地复查；硬化已补并发同 key 恢复、24 小时过期清理、资源指针/状态/到期、原发起人停用、审计失败回滚及 API 输入边界；独立 GPT 复查待额度恢复 | 用户要求记录并开始实施批准计划 | rev31 往返、retry policy/API 42 passed、并发 MySQL 幂等与过期限界、Service 941 passed / line 93.21% / branch 80.56%、OpenAPI 双跑/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
+| REV-031 | F21.02-D 本地 running/retrying Job 取消 | 五类本地白名单、retrying 立即取消、running 持久停止请求、完成/取消单胜者、过期租约只完成取消和外部 Job 排除均需在 API、worker、UI 与真实 Chrome 中验证 | 用户批准 `2026-10-28-f21.02c-hardening-and-f21.02d-local-inflight-cancel.md` 并要求开始计划 | rev32 nullable cancel request/fixture roundtrip 已验证；其余证据待实现 | **in_progress 2026-10-28；not ready for review；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包

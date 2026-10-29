@@ -377,6 +377,8 @@ F21.02-B 待领取 Job 取消：M `POST /jobs/{id}/cancel` 要求 `jobs.cancel`�
 
 F21.02-C 安全内部 Job 重试：M `POST /jobs/{id}/retry` 要求 `jobs.retry`、CSRF、源 Job 精确 `If-Match` 和持久 `Idempotency-Key`，不接受请求体。只允许 failed、无租约、无 `next_retry_at` 的 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`。服务端不重开源 Job，而是创建 `retry_of_job_id` 指向源 Job 的新 pending Job；源 Job 的 status/version/counters/result/error/initiator 保持不变。原 member 发起人必须仍 active 且保有对应业务权限；任一资源、指针、权限、到期或唯一性条件不满足时 409 并零写入。相同 Idempotency-Key 与相同 source id/version 在 24 小时幂等窗口内返回同一子 Job（200），不同请求 409；不同 key 或窗口过期后重复创建 409。成功首次创建返回 202、子 Job ETag 和 `Cache-Control: private, no-store`。本切片不调用外部写副作用，不包含 connection_check/revoke、file_delete、domain_verification、通知、平台 Job、running/retrying cancel 或 unknown 外部结果重放。
 
+F21.02-D 本地 running/retrying Job 取消：继续使用 M `POST /jobs/{id}/cancel`、`jobs.cancel`、CSRF 和精确 `If-Match`。`pending + lease_until IS NULL` 与白名单内 `retrying` 立即迁移到 `cancelled` 并返回 200；白名单恰好为 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`。白名单内 `running` 首次请求在 tenant-bound 行锁内写入 `cancel_requested_at/cancel_requested_by`、version +1 并返回 202，字段只表示已接受停止请求，不代表副作用已撤回；同一当前版本重复请求幂等返回当前 Job。worker 在不可逆提交前检查该状态并完成领域清理，先提交的完成保持 succeeded，随后取消返回 409；取消请求先提交则 worker 不再推进业务并最终落 cancelled。请求后 worker 死亡时，过期租约只能被领取用于完成取消，不能重跑业务。Job DTO 只增加 `cancel_requested_at`；请求成员 ID 与租约继续不对外。外部写、connection_check/revoke、file_delete、domain_verification、通知和平台 Job 即使处于 running/retrying 仍返回 409。
+
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
