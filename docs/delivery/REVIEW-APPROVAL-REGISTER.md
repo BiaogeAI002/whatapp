@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.02fa-job-recovery-evidence` |
-| 当前审核输入 | REV-001–REV-036；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.01b-permission-audit` |
+| 当前审核输入 | REV-001–REV-037；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -60,6 +60,7 @@
 | REV-034 | F21.03-B2 Contact 隐私擦除执行合入前 | rev35 receipt/file schema、无 PII tombstone、preflight fail-closed、File/数据库顺序、Inbox/Import 脱敏、独立 worker、状态 API/UI 和真实 Chrome 已本地复查 | 用户确认本地生命周期完成口径并要求开始实施 | Service 1012 passed / line 92.87% / branch 80.07%、API Client 52、Admin 260、真实 Chrome/磁盘/MySQL、OpenAPI 双跑、Ruff/mypy/Alembic/Compose | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-035 | F21.02-E unknown 消息对账合入前 | 复用既有 Message/Attempt/Receipt/Quota 机件；stale cutoff+generation 收敛、可信 external ID/UUID correlation、失败/成功配额结算、迟到回执单调性、独立 worker、UI 无重发和真实 Chrome 已本地复查 | 用户要求先漂移评估再开始；范围收敛后要求继续 | 1030 full + 3 boundary passed / line 92.73% / branch 80.02%、真实 Chrome/MySQL、Ruff/mypy 170/Alembic/pnpm/Compose | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-036 | F21.02-F-A AC21.02 本地 Job 恢复证据合入前 | 五类本地 Job 真实双 Session 领取、Contact/Export stale generation、既有权限撤销/取消/replay 矩阵、无迁移/API/worker 扩展和真实 Chrome 已本地复查 | 用户要求开始修正版 AC21.02 证据收口 | 20 targeted passed；full 1038 passed + stale register assertion；coverage line 92.75% / branch 80.15%；真实 Chrome/MySQL | **local accepted 2026-10-28；independent review pending；not merged** |
+| REV-037 | F21.01-B 权限变更审计合入前 | 角色创建/修改、成员角色/状态变化使用现有审计表同事务写入；安全 before/after、空修改零审计、审计失败回滚、actor/trace 与真实 Chrome 已本地复查 | 用户回复“F21.01-B开始 superpower” | 角色/成员 77 passed；角色降权 Chrome/MySQL；Ruff/mypy 与全量门禁 | **local accepted 2026-10-28；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -509,6 +510,25 @@ branch 80.02%、Ruff、mypy 170 files、Alembic check、`pnpm check`、Compose
 当前证据：[F21.02FA-LOCAL-JOB-RECOVERY-TEST.md](F21.02FA-LOCAL-JOB-RECOVERY-TEST.md)、
 验收 JSON、真实 Chrome 截图、目标文件 20 passed、全量首跑 1038 passed +
 旧台账断言、更新后断言 passed、coverage line 92.75% / branch 80.15%。本项为
+local accepted，独立复查 pending，不授权合并 `main`。
+
+### REV-037 F21.01-B 权限变更审计
+
+独立复查应重点确认：
+
+- `role.create`、`role.update`、`member.roles_changed` 和
+  `member.status_changed` 是否只从当前 M 会话 actor 写入。
+- 角色和成员业务变更、`authz_version` 更新与审计 INSERT 是否同一事务，审计
+  失败是否零业务落库。
+- role diff 是否完整保留 before/after 的安全名称、权限码和 enabled；member
+  diff 是否只含角色 UUID/status。
+- 空 PATCH、仅 display_name/organization 修改是否不冒充权限审计。
+- 权限天花板、CAS 和状态机失败是否仍零审计。
+- 查询是否继续按 tenant/action/actor/time/result 精确过滤并再次脱敏。
+- 登录失败、通知重试、平台审计/Job 和角色历史恢复是否仍明确排除。
+
+当前证据：`docs/delivery/F21.01B-PERMISSION-AUDIT-TEST.md`、验收 JSON、
+真实 Chrome 截图、角色/成员 77 passed、全量门禁和安全差异测试。本项为
 local accepted，独立复查 pending，不授权合并 `main`。
 
 ## 关闭规则

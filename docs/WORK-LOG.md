@@ -1069,3 +1069,29 @@
   F21.02-F-A 转 connected；REV-036 pending，不合并 `main`。
 - 提交 `f3876f0`、`63a327c` 推送到
   `origin/feat/f21.02fa-job-recovery-evidence`；分支保留供独立复查。
+
+## 2026-10-28 F21.01-B 权限变更审计
+
+- 用户明确要求“F21.01-B开始 superpower”。设计冻结为复用现有租户审计表，
+  审计 `role.create/update`、`member.roles_changed/status_changed`；
+  不新增 migration、API、权限、页面或通知能力。
+- Task 1 扩展审计 action/resource allowlist。角色和成员审计继续使用现有
+  JSON 深度、字符串长度和秘密键拒绝规则。
+- Task 2 接入角色创建/修改：HTTP 路由显式传当前 M actor；role.name、
+  permission_codes、enabled 的实际变化写安全 before/after；空 PATCH 不写；
+  审计故障回滚角色、权限码和版本。
+- Task 3 接入成员角色/状态变化：同一 PATCH 同时改 role_ids/status 时写两条
+  审计并共享 request trace；空 PATCH、仅 display_name/organization 变化不写；
+  审计故障回滚成员版本、authz_version 和 member_roles。
+- 角色/成员完整集成 **77 passed**；新增 action、角色、成员和回滚场景均先
+  RED 后 GREEN。既有授权天花板、CAS、SM02 和改权即掉线行为保持。
+- 真实 Chrome 在 `acme-f2101b-384c00` 清除目标角色 `files.write` 并停用，
+  `/audit-logs?action=role.update` 展示 actor、角色 UUID、trace 和安全差异；
+  before/after 权限码与 enabled 精确，页面无口令、TOTP、Cookie 或 CSRF。
+- 完整 Service **1047 passed**；coverage **line 92.77% / branch 80.27%**；
+  Ruff、mypy 170 files、Alembic、`pnpm check`、Compose、JSON 和 diff check
+  通过。
+- 证据见 `docs/delivery/F21.01B-PERMISSION-AUDIT-TEST.md`、
+  `docs/delivery/artifacts/f21.01b/acceptance-result.json` 和 Chrome 截图
+  SHA-256 `1ff6ac12ace543f64047f91dbb4f29d9f827f4d87f08ca08682a43a7759f8a88`。
+  F21.01-B 转 connected；REV-037 pending，不合并 `main`。

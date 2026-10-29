@@ -82,6 +82,13 @@ failure 不能覆盖已 delivered/read，也不重复释放额度。unknown 永�
 
 任务类别：message_delivery、provider_sync、contact_import、campaign_dispatch、keyword_scan、translation、template_validation、analytics_aggregate、data_export、file_scan、privacy_export、privacy_erase、notification、billing_aggregate、egress_check、demo_payment。`privacy_export` 与 `privacy_erase` 使用独立 worker 和资源配额；erase 的 File 阶段失败可重试同一 receipt，数据库最终擦除与幂等审计在同一事务完成，不能因文件已删而提前宣布成功。
 
+F21.01-B 的租户权限审计事件固定为 `role.create`、`role.update`、
+`member.roles_changed`、`member.status_changed`。HTTP 路由传入当前 M actor；
+审计 INSERT 与角色/成员权限、`authz_version`、member_roles 在同一事务。
+redacted diff 只含 role name/permission_codes/enabled 或 member role UUID/status
+的 before/after，不记录身份凭据、请求正文或联系方式。审计写失败时业务变更
+回滚，不能出现已撤销权限但无审计记录的结果。
+
 ## 6. 重复、乱序、恢复验收
 
 同 event_id 重放 10 次，消息/命中/使用流水不增加；read 后到 delivered 不回退；重新连接后能通过 REST 找到已提交但未通知的数据；权限撤销后历史重放也不可读取；恢复备份后先核对外部发送/额度，不把所有作业重新发送。

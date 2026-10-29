@@ -135,7 +135,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 2026-10-26 F20.01-B 实现证据：rev23 新增 `export_jobs`、`download_tickets`，独立 export worker 生成 24 小时内部 CSV File，票据 URL 支持 HEAD 与单段 Range 且不属于 bearer 权限。真实 Chrome 下载、同会话 Range、跨会话拒绝，以及自动化撤权、过期、撤销、跨租户和权限撤销测试均通过；证据见[API10 F10.01-C 本地验收](../delivery/API10-F1001C-LOCAL-MANUAL-TEST.md)。
 | F20.02 | 用户删除无业务引用 File，或未来申请 privacy erase -> 审批 -> 作业 | F20.02-A 普通删仅清私有字节并保留元数据；privacy erase 仍需协调引用、缓存、导出和备份到期 | 不删其他租户；活动引用不删；擦除记录可审计；批量到期/隐私擦除不在 A 切片 | AC20.02A 本地验收；AC20.02 隐私擦除仍待 DEC05/后续 |
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
-| F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | F21.01-A 已实现 M 租户审计只读查询；tenant 审计与未识别/平台拒绝仍分 T/G，查询侧再次丢弃秘密键 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | F21.01-A connected；AC21.01 部分，登录失败/角色撤销/通知重试证据待补 |
+| F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | A 实现 M 租户审计查询；B 在角色创建/修改、成员角色/状态变化时同事务写安全审计，空修改不写，审计失败回滚 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | F21.01-A/B connected；AC21.01 部分，登录失败/通知重试证据待补 |
 | F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | A 实现列表/详情；B 取消无租约 pending；C 对五类本地 failed Job 创建 retry lineage；D 支持 running/retrying 停止请求；E 收敛 unknown 消息并结算可信回执；F-A 用双 Session 竞争和 stale-generation 回归证明五类本地 Job 单领取、零旧写回 | 完成先提交则 succeeded；旧 generation 不写资源；permission revoked 失败且清租约；外部 Job、平台 Job 和 AC21.03 恢复演练仍排除 | F21.02-A/B/C/D/E/F-A connected；AC21.02 外部部分仍待后续 |
 | F21.03 | Contact 隐私请求 -> 独立审批 -> approved export/erase | F21.03-A 创建/审批；B1 生成有界 Contact JSON + 私有时限下载；B2 清理 identities/同意/会话/消息/关键词、Import/Inbox PII 和派生 File，保留无 PII tombstone/receipt；跨租户和 unknown/active 状态 fail-closed | Provider/WhatsApp 远端副本、既有备份改写、对象存储/缓存和恢复演练不在本地擦除内；visitor/site identity 等 T09 | F21.03-A/B1/B2 connected；AC21.03 仍部分 |
 | F22.01 | 商店展示商户/固定规格/须知，选择单价 250 数量 2 | 快照商品名/规格/介绍，subtotal=500；不扩展 SKU/库存/真实物流 | 改价版本不一致 409 重确认；负/超限数量拒绝；截图品牌/个人数据不用作种子 | AC22.01；沙箱候选闭合，DEC06 |
@@ -143,6 +143,12 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F22.03 | pending -> pay 模拟 -> paid/failed，或 cancel/expire | SM13 终态不复活，可信模拟 event 去重 | 重复 success 幂等；cancelled 后 success 冲突；无真实支付/履约行为，页面明确模拟 | AC22.03；沙箱候选闭合，DEC06 |
 
 F21.01-A 实现证据：真实 M 支持审批同事务写入 `support_access.approve`，随后通过 `GET /api/v1/audit-logs` 和 `/audit-logs` 页面按 actor/action/result 查询；响应只含白名单字段和脱敏差异，无权限 403、跨租户 0 行，页面无修改/删除/清空/导出入口。证据见[F21.01A-AUDIT-LOG-READ-TEST](../delivery/F21.01A-AUDIT-LOG-READ-TEST.md)。
+
+F21.01-B 实现证据：角色清除 `files.write` 并停用后写
+`role.update`，审计页可精确过滤 actor/action/resource/trace 和安全
+before/after；成员 roles/status 同时变化写两条审计并共享 trace，审计失败
+回滚业务。证据见
+[F21.01B-PERMISSION-AUDIT-TEST](../delivery/F21.01B-PERMISSION-AUDIT-TEST.md)。
 
 F21.03-A 实现证据：真实 Chrome 创建两条 Contact 请求均为 pending/零 Job；
 另一审批人批准后仅创建一个 pending `privacy_erase` Job，驳回请求保持

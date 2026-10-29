@@ -407,3 +407,20 @@ AC21.03。
 - F21.02-F-A 转 connected。AC21.02 外部 Job unknown/cancel/retry、
   平台 Job 和 AC21.03 备份恢复仍留给后续；REV-036 independent review
   pending。
+
+## 2026-10-28 F21.01-B 权限变更审计
+
+范围：角色创建/修改、成员角色/状态变化的租户审计；不关闭 AC21.01。
+
+- `role.create`、`role.update`、`member.roles_changed`、
+  `member.status_changed` 复用现有租户审计表和 `/audit-logs`。
+- HTTP 路由显式传当前 M actor；审计与角色/成员更新、`authz_version` 和
+  member_roles 在同一事务。
+- 空 PATCH、display_name/organization-only 修改不写权限审计。
+- 审计 writer 故障时角色、成员版本、authz_version 和角色绑定均回滚。
+- 角色/成员完整集成 77 passed；完整 Service 1047 passed，coverage
+  line 92.77% / branch 80.27%。
+- 真实 Chrome 清除 `files.write`、停用角色后，`role.update` 的 before/after
+  在审计页可过滤并查看；无口令、TOTP、Cookie、CSRF 或 session token。
+- F21.01-B 转 connected。登录失败、MFA 失败、通知重试、平台审计/Job 和
+  角色历史恢复仍待后续；REV-037 independent review pending。

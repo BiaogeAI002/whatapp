@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2、AC01.03；AC21.01 剩余事件、外部 Job 命令和 AC21.03 恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.01-B 权限变更审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、权限变更审计、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2、AC01.03；AC21.01 登录失败/通知重试、外部 Job 命令和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -360,3 +360,20 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] F21.02-F-A 转 done/connected（证据收口，不是新运行时功能）。
 - [ ] 外部 provider unknown/cancel/retry、平台 Job、通知/运行日志和
   AC21.03 备份恢复演练继续后续；REV-036 独立复查 pending；不合并 `main`。
+
+## F21.01-B 权限变更审计（2026-10-28）
+
+- [x] 复用现有 `audit_logs`，新增 `role.create`、`role.update`、
+  `member.roles_changed`、`member.status_changed` 写侧 allowlist。
+- [x] 角色创建/修改由当前 M actor 写安全 name/permission_codes/enabled
+  before/after；空 PATCH 不写，审计失败回滚角色变化。
+- [x] 成员 role_ids/status 实际变化写独立审计；同时变化共享 request trace；
+  display_name/organization-only 修改不写；审计失败回滚成员和角色绑定。
+- [x] `/audit-logs` 继续用原查询、权限、cursor 和读侧脱敏边界，无新 API。
+- [x] 真实 Chrome 清除 `files.write` 并停用角色后，role.update 安全差异可见；
+  JOB 权限撤销执行证据继续引用文件、Import、Export 和 Keyword worker 回归。
+- [x] 角色/成员完整集成 77 passed；全量 Service 1047 passed；coverage
+  line 92.77% / branch 80.27%。
+- [x] F21.01-B 转 done/connected。
+- [ ] 登录失败、MFA 失败、未知主体安全事件、通知重试、平台审计/Job 和
+  角色历史恢复继续后续；REV-037 独立复查 pending；不合并 `main`。

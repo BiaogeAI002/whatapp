@@ -1365,3 +1365,52 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 外部 Job unknown/cancel/retry、平台 Job、通知与远程运行日志。
 - AC21.03 备份恢复、RPO/RTO 和恢复后 unknown 不重放演练。
 - REV-036 独立技术复查 pending；不合并 `main`。
+
+<a id="impact-030"></a>
+
+## IMPACT-030：F21.01-B 权限变更审计（2026-10-28）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.01b-permission-audit` |
+| 基线 | F21.02-F-A `130a689` |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 用户明确要求开始 F21.01-B superpower 流程 |
+| 功能状态 | F21.01-B `connected`；AC21.01 的登录失败/通知重试仍部分 |
+| 独立技术复查 | REV-037 pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | 无 migration，复用 `audit_logs` | 不新增权限/action 表 |
+| Role API | create/update 写 `role.create/update` 安全差异 | 现有权限天花板/CAS 不变 |
+| Member API | role_ids/status 写独立审计并共享 trace | display/org-only 修改不写 |
+| 事务 | 业务变化 + authz_version + audit 同事务 | audit 失败整批回滚 |
+| Job 执行 | 权限撤销 worker 失败证据继续复用现有回归 | 不新增 worker/recovery 机制 |
+| UI | `/audit-logs` 按 action 过滤和安全详情 | 无新页面/写控件 |
+
+### 跨层影响
+
+- F03 角色/成员权限变更现在可在 F21.01-A 审计页追溯。
+- F21.02-A/C/D 的权限撤销和 retry 判断可关联 actor 与变更时间。
+- 文件、联系人导入/导出和关键词 worker 的 revoked-permission 错误继续作为
+  执行侧事实，不复制审计事实到 Job DTO。
+- 登录失败、MFA 失败、通知重试、平台审计/Job 和角色历史恢复不在本切片。
+
+### 验证证据
+
+- 角色/成员完整集成 **77 passed**；完整 Service **1047 passed**。
+- Coverage **line 92.77% / branch 80.27%**。
+- 真实 Chrome 清除 `files.write` 并停用角色后，role.update before/after
+  在审计页可见；无秘密值。
+- 详细记录：
+  [F21.01B-PERMISSION-AUDIT-TEST.md](F21.01B-PERMISSION-AUDIT-TEST.md)。
+
+### 未关闭门禁
+
+- 登录失败/MFA 失败/未知主体安全审计。
+- 通知重试/通知日志、平台审计查询和平台 Job。
+- AC21.01 不整体关闭；REV-037 independent review pending；不合并 `main`。
