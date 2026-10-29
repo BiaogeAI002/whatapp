@@ -287,7 +287,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   仅 requester/approver 可下载。
 - [x] 真实 Chrome：worker 生成 2,692-byte JSON，2 条消息、1 个命中，
   跨租户数据排除；requester/approver 200，其他 reviewer/新会话 403。
-- [x] Service 全量 991 passed，line 93.02% / branch 80.22%；rev34 2、
+- [x] Service 全量 992 passed，line 93.02% / branch 80.22%；rev34 3、
   报告 4、worker/retention 10、API 4、OpenAPI/Client/Admin、Ruff、mypy、
   Alembic 和 Compose 门禁通过。
 - [x] F21.03-B1 转 done/connected。

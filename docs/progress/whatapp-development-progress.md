@@ -500,7 +500,7 @@ flowchart LR
   新会话和跨租户拒绝。`/privacy`、API Client 和 OpenAPI 已同步状态/下载。
 - 真实 Chrome 下载 2,692-byte JSON，2 条消息/1 个命中，其他租户 secret
   缺席。F21.03-B1 转 connected。
-- 最终 Service 全量 991 passed，line 93.02% / branch 80.22%；OpenAPI
+- 最终 Service 全量 992 passed，line 93.02% / branch 80.22%；OpenAPI
   双跑、API Client 51、Admin 259、Ruff、mypy、Alembic 和 Compose 通过。
 - Contact erase、附件字节、visitor/site identity、平台请求、缓存/对象/
   备份处理和恢复演练仍未完成；独立复查 pending，不合并 `main`。

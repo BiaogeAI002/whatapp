@@ -7,6 +7,7 @@ Create Date: 2026-10-28
 
 from collections.abc import Sequence
 
+import sqlalchemy as sa
 from alembic import op
 
 revision: str = "d9e4f1a2b603"
@@ -51,6 +52,15 @@ def upgrade() -> None:
 def downgrade() -> None:
     """Remove privacy export artifacts before narrowing the dataset enum."""
 
+    generated_files = op.get_bind().execute(
+        sa.text(
+            "SELECT COUNT(*) FROM export_jobs "
+            "WHERE dataset='privacy_contact' AND file_id IS NOT NULL"
+        )
+    ).scalar_one()
+    if generated_files:
+        # 降级 SQL 无权删除私有文件字节；先删元数据会让完整 PII 文件失去追踪。
+        raise RuntimeError("请先清理已生成的隐私导出文件，再降级 rev34")
     op.execute("DELETE FROM export_jobs WHERE dataset='privacy_contact'")
     op.drop_constraint(
         "chk_export_jobs_dataset",

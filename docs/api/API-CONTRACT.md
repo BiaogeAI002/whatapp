@@ -397,6 +397,9 @@ Contact、approver 当前有效权限和 lease generation，生成 UTF-8 JSON
 10,000 关键词命中和 10 MiB，超限 failed，不截断。结果复用私有
 `purpose=export` File 和 24 小时到期。
 
+rev34 的 downgrade 在存在已生成 `privacy_contact` File 时失败并要求先清理
+私有字节；迁移不得只删除 ExportJob 元数据而留下无法追踪的完整 PII 文件。
+
 GET `/privacy-requests/{id}/export` 要求 `privacy.review`，返回 request_id、
 Job status、file 元数据和 `download_available`。POST
 `/privacy-requests/{id}/download-tickets` 还要求 CSRF，并只允许原 requester

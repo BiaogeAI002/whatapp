@@ -1195,9 +1195,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 - 真实 Chrome 生成 2,692-byte JSON，2 条消息、1 个命中；
   requester/approver 200，其他 reviewer/跨会话 403，通用 File/跨租户 404。
-- rev34 往返与回填 2 passed、报告 4 passed、worker/retention 10 passed、
+- rev34 往返、回填与生成文件降级保护 3 passed、报告 4 passed、
+  worker/retention 10 passed、
   API 4 passed，OpenAPI lock/TypeScript 连续双跑哈希一致。
-- Service 真实 MySQL 全量 991 passed；line 93.02% / branch 80.22%。
+- Service 真实 MySQL 全量 992 passed；line 93.02% / branch 80.22%。
   API Client 51/51、Admin 259/259、`pnpm check`、Ruff、mypy 163 files、
   Alembic `d9e4f1a2b603 (head)` 零漂移和 Compose 通过。
 - 详细记录：[F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md](F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md)。

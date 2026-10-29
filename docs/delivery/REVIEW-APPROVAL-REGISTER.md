@@ -56,7 +56,7 @@
 | REV-030 | F21.02-C 安全内部 Job 重试合入前 | `jobs.retry`/MFA、不可变源 Job、子 Job 谱系、五类本地重试白名单、原发起人权限复验、Idempotency-Key、审计和确认 UI 已本地复查；硬化已补并发同 key 恢复、24 小时过期清理、资源指针/状态/到期、原发起人停用、审计失败回滚及 API 输入边界；独立 GPT 复查待额度恢复 | 用户要求记录并开始实施批准计划 | rev31 往返、retry policy/API 42 passed、并发 MySQL 幂等与过期限界、Service 941 passed / line 93.21% / branch 80.56%、OpenAPI 双跑/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-031 | F21.02-D 本地 running/retrying Job 取消 | rev32 取消请求状态、五类本地白名单、retrying 立即取消、running 202 持久请求、worker 检查点、完成/取消竞态、过期租约最终化和 UI 权限门均已本地验证；独立 GPT 复查待额度恢复 | 用户批准 `2026-10-28-f21.02c-hardening-and-f21.02d-local-inflight-cancel.md` 并要求开始计划 | rev32 往返、worker 12 passed、四域 137 passed、Service 961 passed / line 93.18% / branch 80.68%、OpenAPI/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-032 | F21.03-A 隐私请求复核与 pending Job 事务合入前 | rev33、Contact-only 主体、持久创建幂等、列表/详情 tenant scope、自审批拒绝、审批行锁与单 Job 事务、驳回不建 Job、审计、restricted/MFA 权限和真实页面已本地复查；独立 GPT 复查待额度恢复 | 用户要求开始并尽量快；范围来自已冻结 F21.03-A 计划 | privacy API 6 passed、rev33 往返 2 passed、Service 970 passed / line 93.03% / branch 80.36%、OpenAPI/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
-| REV-033 | F21.03-B1 Contact 隐私导出执行合入前 | rev34、Contact 报告数据清单/上限、独立 worker、approved/permission/lease 复核、private JSON、requester/approver 下载、通用 File 隐藏和 retention 已本地复查；独立复查 pending | 用户明确要求完成 F21.03-B1 | rev34 2 passed、报告 4 passed、worker/retention 10 passed、API 4 passed、Service 991 passed / line 93.02% / branch 80.22%、OpenAPI 6 passed、API Client 51、Admin 259、真实 Chrome 文件下载与权限隔离证据 | **local accepted 2026-10-28；independent review pending；not merged** |
+| REV-033 | F21.03-B1 Contact 隐私导出执行合入前 | rev34、Contact 报告数据清单/上限、独立 worker、approved/permission/lease 复核、private JSON、requester/approver 下载、通用 File 隐藏和 retention 已本地复查；复查发现并修复生成文件后的降级元数据孤立风险；独立复查 pending | 用户明确要求完成 F21.03-B1 | rev34 3 passed、报告 4 passed、worker/retention 10 passed、API 4 passed、Service 992 passed / line 93.02% / branch 80.22%、OpenAPI 6 passed、API Client 51、Admin 259、真实 Chrome 文件下载与权限隔离证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -429,8 +429,8 @@ API Client typecheck/test
 - 本切片是否明确保留 erase、附件、visitor/site identity、平台请求和备份恢复。
 
 当前证据：`docs/delivery/F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md`、验收 JSON、
-真实 Chrome 截图、rev34 2 passed、报告 4 passed、worker/retention 10 passed、
-API 4 passed、Service 991 passed / line 93.02% / branch 80.22%、OpenAPI
+真实 Chrome 截图、rev34 3 passed、报告 4 passed、worker/retention 10 passed、
+API 4 passed、Service 992 passed / line 93.02% / branch 80.22%、OpenAPI
 双跑、API Client 51/51、Admin 259/259、Ruff、mypy 163 files、Alembic
 check 和 Compose。本项为 local accepted，独立复查仍 pending，不授权合并
 `main`。

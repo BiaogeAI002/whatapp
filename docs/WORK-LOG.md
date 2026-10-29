@@ -929,7 +929,7 @@
   复用 ticket 403，通用 File 与跨租户 404。
 - 全量首跑发现本地容器遗留的 `Service/runtime/private-files` 为
   `nobody:nogroup`/`0700`，导致既有 exports 组 3 failed + 14 errors；
-  隔离 `FILES_PRIVATE_DIR` 后该组 31/31，通过真实 MySQL 全量 991 passed。
+  隔离 `FILES_PRIVATE_DIR` 后该组 31/31，当时通过真实 MySQL 全量 991 passed。
   coverage line 93.02% / branch 80.22%；OpenAPI lock/TypeScript 双跑、
   API Client 51/51、Admin 259/259、`pnpm check`、Ruff、mypy 163 files、
   Alembic `d9e4f1a2b603 (head)`/check 和 Compose 均通过。
@@ -941,3 +941,8 @@
 - 验收提交 `ab8667d` 已推送到
   `origin/feat/f21.03b1-contact-privacy-export`；分支保留供独立复查，
   未合并 `main`。
+- REV-033 本地二次复查发现：rev34 downgrade 在 privacy File 已生成时会删除
+  ExportJob 元数据但无法清理私有字节，遗留不可追踪 PII。新增真实 MySQL
+  RED→GREEN：存在 `privacy_contact.file_id` 时拒绝 downgrade 并保留工件；
+  先清理文件后方可降级。修复后 Service 全量 992 passed，coverage
+  line 93.02% / branch 80.22%，Ruff 和 mypy 通过。

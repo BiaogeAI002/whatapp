@@ -352,8 +352,10 @@ AC21.03 整体标为通过。
   跨租户及通用 File 请求拒绝。
 - 真实 Chrome 下载 2,692-byte JSON，包含 2 条消息和 1 条命中，不含另一
   租户数据。
-- Service 真实 MySQL 全量 991 passed，line 93.02% / branch 80.22%；rev34
-  2 passed、报告 4 passed、worker/retention 10 passed、API 4 passed。
+- rev34 在存在已生成 privacy File 时拒绝 downgrade，避免遗留不可追踪 PII
+  字节。
+- Service 真实 MySQL 全量 992 passed，line 93.02% / branch 80.22%；rev34
+  3 passed、报告 4 passed、worker/retention 10 passed、API 4 passed。
 - OpenAPI lock/TypeScript 双跑幂等、API Client 51/51、Admin 259/259、
   `pnpm check`、Ruff、mypy 163 files、Alembic head/check 和 Compose 通过后，
   F21.03-B1 转 connected。
