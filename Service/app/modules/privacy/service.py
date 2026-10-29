@@ -22,6 +22,8 @@ from app.core.errors import (
 from app.modules.conversations.models import Contact
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.exports.models import ExportJob
+from app.modules.files.downloads import issue_private_file_download_ticket
+from app.modules.files.models import FileRecord
 from app.modules.identity import audit
 from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import ServiceError, now
@@ -431,3 +433,108 @@ def approve_request(
         )
         session.commit()
         return _view(row), job_view(job)
+
+
+def _export_artifact(
+    session: Session,
+    tenant_id: str,
+    request_id: str,
+    *,
+    member_id: str,
+    can_review: bool,
+) -> tuple[PrivacyRequest, JobRun, ExportJob, FileRecord | None]:
+    request = session.get(PrivacyRequest, (tenant_id, request_id))
+    if request is None or (not can_review and request.requested_by != member_id):
+        raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+    if request.action != "export":
+        raise _conflict("该隐私请求不是导出请求")
+    if request.job_id is None:
+        raise _conflict("隐私导出尚未进入执行队列")
+    job = session.get(JobRun, (tenant_id, request.job_id))
+    export = session.execute(
+        select(ExportJob).where(
+            ExportJob.tenant_id == tenant_id,
+            ExportJob.job_id == request.job_id,
+            ExportJob.dataset == "privacy_contact",
+        )
+    ).scalar_one_or_none()
+    if job is None or export is None:
+        raise _conflict("隐私导出工件不可用")
+    file_row = (
+        session.get(FileRecord, (tenant_id, export.file_id))
+        if export.file_id is not None
+        else None
+    )
+    return request, job, export, file_row
+
+
+def get_export_request(
+    tenant_id: str,
+    request_id: str,
+    *,
+    member_id: str,
+    can_review: bool,
+) -> dict[str, Any]:
+    with db.session() as session:
+        request, job, export, file_row = _export_artifact(
+            session,
+            tenant_id,
+            request_id,
+            member_id=member_id,
+            can_review=can_review,
+        )
+        available = bool(
+            job.status == "succeeded"
+            and file_row is not None
+            and file_row.status == "ready"
+            and export.expires_at > now()
+        )
+        return {
+            "request_id": request.id,
+            "status": job.status,
+            "file_id": export.file_id,
+            "filename": file_row.filename if file_row is not None else None,
+            "size_bytes": file_row.size_bytes if file_row is not None else None,
+            "sha256": file_row.sha256 if file_row is not None else None,
+            "expires_at": export.expires_at,
+            "error_code": job.error_code,
+            "download_available": available,
+        }
+
+
+def issue_export_request_download_ticket(
+    tenant_id: str,
+    request_id: str,
+    *,
+    member_id: str,
+    auth_session_id: str,
+) -> dict[str, str]:
+    with db.session() as session:
+        request, job, export, file_row = _export_artifact(
+            session,
+            tenant_id,
+            request_id,
+            member_id=member_id,
+            can_review=True,
+        )
+        if member_id not in {request.requested_by, request.decided_by}:
+            raise ServiceError(
+                "FORBIDDEN",
+                "只有原申请人与审批人可以下载隐私导出",
+                status_code=403,
+            )
+        if (
+            job.status != "succeeded"
+            or export.file_id is None
+            or file_row is None
+            or file_row.status != "ready"
+            or export.expires_at <= now()
+        ):
+            raise _conflict("隐私导出文件尚未就绪或已经过期")
+        file_id = export.file_id
+    return issue_private_file_download_ticket(
+        tenant_id,
+        member_id,
+        auth_session_id,
+        file_id,
+    )

@@ -118,6 +118,11 @@ def privacy_setup(
         "privacy-approver",
         ("privacy.review", "privacy.approve"),
     )
+    reviewer = actor(
+        tenant,
+        "privacy-reviewer",
+        ("privacy.review", "files.read"),
+    )
     reader = actor(tenant, "privacy-reader", ())
     other = actor(
         other_tenant,
@@ -142,6 +147,7 @@ def privacy_setup(
         "other_tenant": other_tenant,
         "requester": requester,
         "approver": approver,
+        "reviewer": reviewer,
         "reader": reader,
         "other": other,
         "contact_id": contact_id,

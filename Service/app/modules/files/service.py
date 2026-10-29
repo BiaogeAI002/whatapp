@@ -23,6 +23,7 @@ from app.core.errors import (
     VERSION_CONFLICT,
 )
 from app.modules.developer.models import IdempotencyRecord
+from app.modules.exports.models import ExportJob
 from app.modules.files import schemas as sch
 from app.modules.files.models import FileRecord
 from app.modules.files.references import (
@@ -829,6 +830,13 @@ def get_file(tenant_id: str, file_id: str) -> dict[str, Any]:
             select(FileRecord).where(
                 FileRecord.tenant_id == tenant_id,
                 FileRecord.id == file_id,
+                ~select(ExportJob.id)
+                .where(
+                    ExportJob.tenant_id == tenant_id,
+                    ExportJob.file_id == file_id,
+                    ExportJob.dataset == "privacy_contact",
+                )
+                .exists(),
             )
         ).scalar_one_or_none()
         if row is None:
@@ -847,7 +855,15 @@ def list_files(
     limit: int,
     cursor: str | None,
 ) -> tuple[list[dict[str, Any]], str | None]:
-    conditions = []
+    conditions = [
+        ~select(ExportJob.id)
+        .where(
+            ExportJob.tenant_id == tenant_id,
+            ExportJob.file_id == FileRecord.id,
+            ExportJob.dataset == "privacy_contact",
+        )
+        .exists()
+    ]
     if purpose is not None:
         conditions.append(FileRecord.purpose == purpose)
     if status is not None:

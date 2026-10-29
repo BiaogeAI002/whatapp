@@ -18,6 +18,7 @@ from app.modules.identity import security as sec
 from app.modules.identity.models import JobRun, Membership
 from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError, iso, now
+from app.modules.privacy.models import PrivacyRequest
 
 _DOWNLOAD_TICKET_TTL = timedelta(seconds=60)
 _ACTIVE_DELETE_STATUSES = ("pending", "running", "retrying")
@@ -28,6 +29,7 @@ class DownloadPolicy:
     file_row: FileRecord
     export_row: ExportJob | None
     permissions: frozenset[str]
+    allowed_member_ids: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,36 @@ def resolve_private_file_download_policy(
             "导出文件已过期",
             status_code=410,
         )
+    if export_row.dataset == "privacy_contact":
+        privacy_request = session.execute(
+            select(PrivacyRequest).where(
+                PrivacyRequest.tenant_id == tenant_id,
+                PrivacyRequest.job_id == job.id,
+                PrivacyRequest.decision == "approved",
+                PrivacyRequest.action == "export",
+            )
+        ).scalar_one_or_none()
+        if (
+            job.kind != "privacy_export"
+            or privacy_request is None
+            or privacy_request.decided_by is None
+        ):
+            raise ServiceError(
+                "DOWNLOAD_FILE_NOT_READY",
+                "隐私导出文件归属无效",
+                status_code=409,
+            )
+        return DownloadPolicy(
+            file_row=file_row,
+            export_row=export_row,
+            permissions=frozenset({"privacy.review"}),
+            allowed_member_ids=frozenset(
+                {
+                    privacy_request.requested_by,
+                    privacy_request.decided_by,
+                }
+            ),
+        )
     include_full_phone = bool(
         export_row.filters.get("include_full_phone", False)
     )
@@ -166,6 +198,10 @@ def issue_private_file_download_ticket(
             member is None
             or member.status != "active"
             or not policy.permissions.issubset(current_permissions)
+            or (
+                policy.allowed_member_ids is not None
+                and member_id not in policy.allowed_member_ids
+            )
         ):
             raise ServiceError(
                 "DOWNLOAD_SUBJECT_MISMATCH",
@@ -246,6 +282,10 @@ def authorize_private_file_download(
             member is None
             or member.status != "active"
             or not policy.permissions.issubset(current_permissions)
+            or (
+                policy.allowed_member_ids is not None
+                and member_id not in policy.allowed_member_ids
+            )
         ):
             raise ServiceError(
                 "DOWNLOAD_SUBJECT_MISMATCH",

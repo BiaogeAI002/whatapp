@@ -12,6 +12,7 @@ from app.contracts.schemas import (
     SingleEnvelope,
 )
 from app.core.request_id import get_request_id
+from app.modules.exports.schemas import DownloadTicketView
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
@@ -181,3 +182,50 @@ def approve_privacy_request(
         data={"request": privacy_request, "job": job},
         trace_id=get_request_id(),
     )
+
+
+@router.get(
+    "/privacy-requests/{request_id}/export",
+    response_model=SingleEnvelope[sch.PrivacyExportView],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_privacy_export(
+    request_id: UUID,
+    request: Request,
+    response: Response,
+):
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "privacy.review")
+    data = service.get_export_request(
+        _tenant_id(session_id),
+        str(request_id),
+        member_id=str(_member(actor_view)["id"]),
+        can_review=True,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.post(
+    "/privacy-requests/{request_id}/download-tickets",
+    response_model=SingleEnvelope[DownloadTicketView],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def create_privacy_export_download_ticket(
+    request_id: UUID,
+    request: Request,
+    response: Response,
+):
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "privacy.review")
+    check_csrf(request, session_id)
+    data = service.issue_export_request_download_ticket(
+        _tenant_id(session_id),
+        str(request_id),
+        member_id=str(_member(actor_view)["id"]),
+        auth_session_id=session_id,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())

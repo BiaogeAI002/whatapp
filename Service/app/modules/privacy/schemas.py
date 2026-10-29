@@ -45,3 +45,22 @@ class PrivacyRequestView(BaseModel):
 class PrivacyApprovalView(BaseModel):
     request: PrivacyRequestView
     job: dict
+
+
+class PrivacyExportView(BaseModel):
+    request_id: UUID
+    status: Literal[
+        "pending",
+        "running",
+        "retrying",
+        "succeeded",
+        "failed",
+        "cancelled",
+    ]
+    file_id: UUID | None
+    filename: str | None
+    size_bytes: int | None = Field(default=None, ge=1)
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    expires_at: datetime | None
+    error_code: str | None
+    download_available: bool

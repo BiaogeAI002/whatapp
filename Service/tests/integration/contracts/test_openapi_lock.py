@@ -82,3 +82,26 @@ def test_privacy_request_contract_exposes_review_and_approval_outcomes():
         approve["responses"]["202"]["content"]["application/json"]["schema"]["$ref"]
         .endswith("/SingleEnvelope_PrivacyApprovalView_")
     )
+
+
+def test_privacy_export_contract_exposes_status_and_ticket_surfaces():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    status = schema["paths"]["/api/v1/privacy-requests/{request_id}/export"]["get"]
+    ticket = schema["paths"][
+        "/api/v1/privacy-requests/{request_id}/download-tickets"
+    ]["post"]
+
+    assert {"200", "403", "404", "409", "422", "428"}.issubset(
+        status["responses"]
+    )
+    assert {"200", "403", "404", "409", "422", "428"}.issubset(
+        ticket["responses"]
+    )
+    assert (
+        status["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        .endswith("/SingleEnvelope_PrivacyExportView_")
+    )
+    assert (
+        ticket["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        .endswith("/SingleEnvelope_DownloadTicketView_")
+    )
