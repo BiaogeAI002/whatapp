@@ -899,6 +899,7 @@ def post_role(body: sch.CreateRoleRequest, request: Request, response: Response)
         permission_codes=list(body.permission_codes),
         enabled=body.enabled,
         actor_permissions=_effective_permissions(actor_view),
+        actor_id=str(cast(dict[str, object], actor_view["member"])["id"]),
     )
     # 201+Location 指向新资源；ETag 给后续 If-Match CAS 的初始版本
     response.headers["Location"] = f"/api/v1/roles/{data['id']}"
@@ -959,6 +960,7 @@ def patch_role(
         expected_version=expected_version,
         changes=changes,
         actor_permissions=_effective_permissions(actor_view),
+        actor_id=str(cast(dict[str, object], actor_view["member"])["id"]),
     )
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)

@@ -24,7 +24,7 @@ from app.core.errors import (
     STATE_CONFLICT,
     VERSION_CONFLICT,
 )
-from app.modules.identity import repository
+from app.modules.identity import audit, repository
 from app.modules.identity.models import (
     JobRun,
     MemberInvitation,
@@ -181,6 +181,7 @@ def create_role(
     permission_codes: list[str],
     enabled: bool,
     actor_permissions: set[str],
+    actor_id: str | None = None,
 ) -> dict[str, Any]:
     """创建角色：授权天花板先于落库；同租户同名 409 预检 + 唯一键 TOCTOU 兜底。"""
     cleaned = _clean_name(name)
@@ -201,6 +202,20 @@ def create_role(
                         permission_code=code,
                     )
                 )
+            if actor_id is not None:
+                audit.record_tenant_audit(
+                    session,
+                    tenant_id=tenant_id,
+                    actor_id=actor_id,
+                    action="role.create",
+                    resource_type="role",
+                    resource_id=role.id,
+                    redacted_diff={
+                        "name": cleaned,
+                        "permission_codes": requested,
+                        "enabled": enabled,
+                    },
+                )
             session.commit()
         except IntegrityError as exc:
             # 预检到落库之间他者抢先：唯一键兜底，回滚后与预检同语义同文案
@@ -216,6 +231,7 @@ def update_role(
     expected_version: int,
     changes: dict[str, Any],
     actor_permissions: set[str],
+    actor_id: str | None = None,
 ) -> dict[str, Any]:
     """修改角色：If-Match 版本 CAS + 授权天花板 + 改权即掉线（F03.01）。
 
@@ -262,6 +278,7 @@ def update_role(
             raise ServiceError(STATE_CONFLICT, _ROLE_NAME_TAKEN_MSG, status_code=409)
 
         codes_changed = new_codes is not None and new_codes != current_codes
+        name_changed = "name" in changes and new_name != role.name
         enabled_changed = "enabled" in changes and new_enabled != role.enabled
 
         values: dict[str, Any] = {"version": expected_version + 1}
@@ -320,6 +337,39 @@ def update_role(
                     )
                     .values(authz_version=Membership.authz_version + 1)
                     .execution_options(synchronize_session=False)
+                )
+            changed_fields = []
+            if name_changed:
+                changed_fields.append("name")
+            if codes_changed:
+                changed_fields.append("permission_codes")
+            if enabled_changed:
+                changed_fields.append("enabled")
+            if actor_id is not None and changed_fields:
+                audit.record_tenant_audit(
+                    session,
+                    tenant_id=tenant_id,
+                    actor_id=actor_id,
+                    action="role.update",
+                    resource_type="role",
+                    resource_id=role_id,
+                    redacted_diff={
+                        "changed_fields": changed_fields,
+                        "before": {
+                            "name": role.name,
+                            "permission_codes": current_codes,
+                            "enabled": role.enabled,
+                        },
+                        "after": {
+                            "name": new_name,
+                            "permission_codes": (
+                                new_codes
+                                if new_codes is not None
+                                else current_codes
+                            ),
+                            "enabled": new_enabled,
+                        },
+                    },
                 )
             session.commit()
         except IntegrityError as exc:

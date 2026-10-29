@@ -1251,6 +1251,132 @@ def test_patch_role_route_cas_and_authz_invalidation(
     assert _viewer_me(401) is None
 
 
+def test_role_changes_write_safe_tenant_audit(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    mfa_keyring,
+):
+    _, csrf = _seed_operator(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="roleauditor",
+        codes=(
+            "roles.create",
+            "roles.update",
+            "roles.read",
+            "members.read",
+            "audit.read",
+        ),
+    )
+    actor_id = client.get("/api/v1/auth/me").json()["data"]["member"]["id"]
+    created = client.post(
+        "/api/v1/roles",
+        json={
+            "name": "审计角色",
+            "permission_codes": ["members.read"],
+            "enabled": True,
+        },
+        headers=_write_headers(csrf),
+    )
+    assert created.status_code == 201, created.text
+    role = created.json()["data"]
+
+    updated = client.patch(
+        f"/api/v1/roles/{role['id']}",
+        json={"permission_codes": [], "enabled": False},
+        headers=_write_headers(csrf, **{"If-Match": '"1"'}),
+    )
+    assert updated.status_code == 200, updated.text
+
+    create_rows = client.get(
+        "/api/v1/audit-logs",
+        params={"action": "role.create"},
+    ).json()["data"]
+    update_rows = client.get(
+        "/api/v1/audit-logs",
+        params={"action": "role.update"},
+    ).json()["data"]
+    assert len(create_rows) == 1
+    assert len(update_rows) == 1
+    assert create_rows[0]["actor_id"] == actor_id
+    assert create_rows[0]["resource_id"] == role["id"]
+    assert create_rows[0]["redacted_diff"] == {
+        "name": "审计角色",
+        "permission_codes": ["members.read"],
+        "enabled": True,
+    }
+    assert update_rows[0]["resource_id"] == role["id"]
+    assert update_rows[0]["redacted_diff"] == {
+        "changed_fields": ["permission_codes", "enabled"],
+        "before": {
+            "name": "审计角色",
+            "permission_codes": ["members.read"],
+            "enabled": True,
+        },
+        "after": {
+            "name": "审计角色",
+            "permission_codes": [],
+            "enabled": False,
+        },
+    }
+
+    empty = client.patch(
+        f"/api/v1/roles/{role['id']}",
+        json={},
+        headers=_write_headers(csrf, **{"If-Match": '"2"'}),
+    )
+    assert empty.status_code == 200, empty.text
+    assert len(
+        client.get(
+            "/api/v1/audit-logs",
+            params={"action": "role.update"},
+        ).json()["data"]
+    ) == 1
+
+
+def test_role_audit_failure_rolls_back_role(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    mfa_keyring,
+    monkeypatch,
+):
+    from app.modules.identity import audit
+
+    _, csrf = _seed_operator(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="roleauditfail",
+        codes=("roles.create", "roles.read"),
+    )
+
+    def fail(*args, **kwargs):
+        del args, kwargs
+        raise ServiceError("INTERNAL", "audit failed", status_code=500)
+
+    monkeypatch.setattr(audit, "record_tenant_audit", fail)
+    response = client.post(
+        "/api/v1/roles",
+        json={"name": "不能落库", "permission_codes": []},
+        headers=_write_headers(csrf),
+    )
+    assert response.status_code == 500
+    with db_engine.connect() as connection:
+        count = connection.execute(
+            text("SELECT COUNT(*) FROM roles WHERE name='不能落库'")
+        ).scalar_one()
+    assert count == 0
+
+
 # ---- 路由：字典读取与 restricted 裁剪（与 /auth/me 同口径） ----
 
 
