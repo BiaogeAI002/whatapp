@@ -978,3 +978,7 @@
   payload 替换为固定 redaction，所有同主体 PrivacyRequest reason 脱敏；
   Contact 只保留无 PII tombstone。其他联系人/租户和审计事实保留。真实
   MySQL 场景、ruff、mypy 166 files 通过。
+- Task 5 新增独立 privacy erase worker：lease/generation、approved/approver
+  权限复核、receipt 分阶段、File 内部重试、最终数据库事务、成功/失败审计和
+  Compose 服务。权限撤销、陈旧 generation、pending cancel 和审计失败回滚
+  真实 MySQL 5 passed；审计注册 privacy_erase.complete/fail。

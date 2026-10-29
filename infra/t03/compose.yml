@@ -218,6 +218,30 @@ services:
     networks:
       - infra_default
 
+  privacy-erase-worker:
+    image: infra-backend:latest
+    container_name: wa-api-t03-privacy-erase-worker-test
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    volumes:
+      - ../../:/work
+      - ${SERVICE_VENV:-../../Service/.venv}:/work/Service/.venv:ro
+      - ${UV_PYTHON_ROOT:-/home/biaogeai002/.local/share/uv/python}:/uvpy:ro
+    working_dir: /work/Service
+    command:
+      - /uvpy/cpython-3.12.12-linux-x86_64-gnu/bin/python3
+      - -m
+      - app.workers.privacy_erase_worker
+      - --interval
+      - "2"
+    environment:
+      FILES_PRIVATE_DIR: /work/Service/runtime/private-files
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /work/Service/.venv/lib/python3.12/site-packages:/work/Service
+    networks:
+      - infra_default
+
   file-delete-worker:
     image: infra-backend:latest
     container_name: wa-api-t03-file-delete-worker-test

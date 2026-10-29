@@ -71,7 +71,7 @@ job payload 仅 scope/job_id/tenant_id（tenant scope）/resource_type/resource_
 
 回执早于 HTTP 结果时，先入 Inbox/message_receipts。可用可信外部 ID/correlation 匹配则允许 submitting -> delivered/read/failed；暂时无法匹配时 message_id=null，后续匹配任务补齐，禁止靠号码/时间猜测。晚到 accepted 或 timeout 不能覆盖已经 delivered/read；一直未知进入核对，不放回正常派发队列。
 
-任务类别：message_delivery、provider_sync、contact_import、campaign_dispatch、keyword_scan、translation、template_validation、analytics_aggregate、data_export、file_scan、privacy_export、privacy_erase、notification、billing_aggregate、egress_check、demo_payment。每类独立并发/资源配额，避免大导出阻塞收发。
+任务类别：message_delivery、provider_sync、contact_import、campaign_dispatch、keyword_scan、translation、template_validation、analytics_aggregate、data_export、file_scan、privacy_export、privacy_erase、notification、billing_aggregate、egress_check、demo_payment。`privacy_export` 与 `privacy_erase` 使用独立 worker 和资源配额；erase 的 File 阶段失败可重试同一 receipt，数据库最终擦除与幂等审计在同一事务完成，不能因文件已删而提前宣布成功。
 
 ## 6. 重复、乱序、恢复验收
 
