@@ -1003,3 +1003,40 @@
 - 验收提交 `17ef226` 已推送到
   `origin/feat/f21.03b2-contact-privacy-erase`；分支保留供独立复查，
   未合并 `main`。
+
+## 2026-10-28 F21.02-E unknown 消息对账
+
+- 用户要求先做漂移评估再开始。漂移结论是原“把 unknown 发送当 Job”方向
+  错误：已有 `dispatch_generation`、`delivery_attempts`、`message_receipts`
+  和 quota reservation 已构成完整机件，本切片应收敛为 stale submitting
+  恢复与可信回执对账，不新增 migration、Job kind、表或 retry API。
+- Task 1 新增 `message_reconciliation_worker`、Compose 独立服务、默认 120 秒
+  `message_recovery_delay_seconds` 和批量恢复。只处理 stale same-generation
+  未完成 attempt；Message/Attempt 原子转 `unknown/worker_lease_lost`，
+  reservation 转 `reconciliation_required`，bucket reserved 保持占用，
+  重复扫描和 provider 调用均为零。
+- Task 2 接受同 tenant+connection 的精确 external ID，或合法 UUID 精确匹配
+  `client_message_id` 的 correlation。accepted/delivered/read 消耗预留，
+  confirmed failed 释放；submitting 在途回执会封口 attempt；迟到 failure
+  不覆盖 read、不重复释放。跨 connection/tenant、queued 误推进、非法 UUID
+  和 replay 均有真实 MySQL 回归。
+- `/conversations` 将 `submitting` 显示为“提交中”，`unknown` 显示为
+  “待对账”；说明“不会自动重发，等待可信回执或 external ID”，页面没有
+  retry/重发入口。
+- 真实 Chrome 使用 `acme-f2102e-77aedc` 创建两条回复，暂停真实 message
+  worker 后制造 stale submitting，再由独立 CLI `--once` 对账为两个待对账。
+  注入一条可信 UUID correlation `READ` 回执后，一条为 read/consumed，
+  另一条保持 unknown/reconciliation_required；最终 bucket
+  `reserved=1 / consumed=1`，receipt 1、attempt 2、重试按钮 0。
+- 浏览器首轮暴露两个环境/实现问题并修复：原生 8101 必须由 5175 Vite 代理
+  才能通过开发态 Origin 校验；独立 CLI 原先未注册
+  `business_connections` 外键元数据，现由 `message_reconciliation` 显式导入，
+  并新增独立进程回归。
+- 完整 Service **1030 passed**；新增边界回归 **3 passed**，累计 **1033**；
+  聚合 coverage **line 92.73% / branch 80.02%**，门禁通过。Ruff、mypy
+  **170 source files**、Alembic check、`pnpm check`、Compose 和 diff check
+  通过。
+- 证据见 `docs/delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md`、
+  `docs/delivery/artifacts/f21.02e/acceptance-result.json` 和 Chrome 截图
+  SHA-256 `dc923eaa4f4ef30ee996c354cec4d70f241a11e6bd7a3f2ad1d4ad4090cfbaf6`。
+  F21.02-E 转 connected；REV-035 独立复查 pending，不合并 `main`。

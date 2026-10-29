@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.03b1-contact-privacy-export` |
-| 当前审核输入 | REV-001–REV-034；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.02e-message-unknown-reconciliation` |
+| 当前审核输入 | REV-001–REV-035；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D/E、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/F21.03-A/B1/B2 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/F21.03-A/B1/B2 stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D/E/F21.03-A/B1/B2 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/E/F21.03-A/B1/B2 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/E/F21.03-A/B1/B2 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -58,6 +58,7 @@
 | REV-032 | F21.03-A 隐私请求复核与 pending Job 事务合入前 | rev33、Contact-only 主体、持久创建幂等、列表/详情 tenant scope、自审批拒绝、审批行锁与单 Job 事务、驳回不建 Job、审计、restricted/MFA 权限和真实页面已本地复查；独立 GPT 复查待额度恢复 | 用户要求开始并尽量快；范围来自已冻结 F21.03-A 计划 | privacy API 6 passed、rev33 往返 2 passed、Service 970 passed / line 93.03% / branch 80.36%、OpenAPI/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-033 | F21.03-B1 Contact 隐私导出执行合入前 | rev34、Contact 报告数据清单/上限、独立 worker、approved/permission/lease 复核、private JSON、requester/approver 下载、通用 File 隐藏和 retention 已本地复查；复查发现并修复生成文件后的降级元数据孤立风险；独立复查 pending | 用户明确要求完成 F21.03-B1 | rev34 3 passed、报告 4 passed、worker/retention 10 passed、API 4 passed、Service 992 passed / line 93.02% / branch 80.22%、OpenAPI 6 passed、API Client 51、Admin 259、真实 Chrome 文件下载与权限隔离证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-034 | F21.03-B2 Contact 隐私擦除执行合入前 | rev35 receipt/file schema、无 PII tombstone、preflight fail-closed、File/数据库顺序、Inbox/Import 脱敏、独立 worker、状态 API/UI 和真实 Chrome 已本地复查 | 用户确认本地生命周期完成口径并要求开始实施 | Service 1012 passed / line 92.87% / branch 80.07%、API Client 52、Admin 260、真实 Chrome/磁盘/MySQL、OpenAPI 双跑、Ruff/mypy/Alembic/Compose | **local accepted 2026-10-28；independent review pending；not merged** |
+| REV-035 | F21.02-E unknown 消息对账合入前 | 复用既有 Message/Attempt/Receipt/Quota 机件；stale cutoff+generation 收敛、可信 external ID/UUID correlation、失败/成功配额结算、迟到回执单调性、独立 worker、UI 无重发和真实 Chrome 已本地复查 | 用户要求先漂移评估再开始；范围收敛后要求继续 | 1030 full + 3 boundary passed / line 92.73% / branch 80.02%、真实 Chrome/MySQL、Ruff/mypy 170/Alembic/pnpm/Compose | **local accepted 2026-10-28；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -461,6 +462,33 @@ check 和 Compose。本项为 local accepted，独立复查仍 pending，不授�
 API Client 52/52、Admin 260/260、OpenAPI 双跑、Ruff、mypy 168 files、
 Alembic rev35 零漂移和 Compose。本项为 local accepted，独立复查仍 pending，
 不授权合并 `main`。
+
+### REV-035 F21.02-E unknown 消息对账
+
+独立复查应重点确认：
+
+- stale 条件是否同时要求 Message 仍 `submitting`、attempt outcome null、
+  started_at 到 cutoff 且 dispatch generation 精确一致。
+- Message、DeliveryAttempt 和 QuotaReservation 是否在单事务收敛；unknown
+  是否保留 bucket reserved 且不触发 provider 调用或重新入队。
+- external ID/correlation 是否只匹配同 tenant+connection outbound；UUID 是否
+  合法且 correlation 只用于已领取的 submitting/unknown intent。
+- accepted/delivered/read 是否消耗待对账预留，confirmed failed 是否只释放
+  未投递事实；delivered/read 后迟到 failure 是否零回退、零重复释放。
+- submitting 在途回执是否封口当前 attempt，queued intent 是否拒绝被 provider
+  correlation 提前推进。
+- 独立 CLI 是否能加载所有外键 metadata，Compose 是否与 outbound message
+  worker 分离，`--once/--interval/--older-than-seconds` 边界是否有效。
+- `/conversations` 是否只显示“提交中/待对账”和不可自动重发说明，无任何
+  retry/重发/人工成功控件。
+- 外部 provider 主动查询、人工补账、通知重试、外部 Job/平台 Job 和 T14
+  恢复演练是否仍明确排除。
+
+当前证据：`docs/delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md`、验收 JSON、
+真实 Chrome 截图、Service 1030 full + 3 boundary passed / line 92.73% /
+branch 80.02%、Ruff、mypy 170 files、Alembic check、`pnpm check`、Compose
+和 diff check。本项为 local accepted，独立复查仍 pending，不授权合并
+`main`。
 
 ## 关闭规则
 

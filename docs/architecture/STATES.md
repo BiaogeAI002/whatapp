@@ -81,7 +81,14 @@ invited 成员接受有效邀请转 active；active -> disabled -> active 需管
 
 暂停的承诺边界是下一次派发资格检查：queued/retry_wait 停止新派发；已经进入 submitting 的外部请求可能完成，不能承诺原子撤回。相同 message 的租约 generation 只用于防止旧 worker 新发请求，不用于丢弃它实际收到的可靠投递证据。
 
-F06.02A 只实现上述状态机中的 M 成员、纯文本、service/inbound_reply 子路径：`queued -> submitting -> accepted|failed|unknown`，可信回执可继续推进 `delivered/read`；不开放人为 retry，网络不确定一律 `unknown` 并保留额度待对账。媒体、模板、营销和 K 发送继续沿用完整规则，但在独立批次实现。
+F06.02A 只实现上述状态机中的 M 成员、纯文本、service/inbound_reply 子路径：
+`queued -> submitting -> accepted|failed|unknown`，可信回执可继续推进
+`delivered/read`；不开放人为 retry，网络不确定一律 `unknown` 并保留额度待
+对账。F21.02-E 补齐 worker 死亡恢复：相同 generation 的 stale submitting
+收敛为 unknown/worker_lease_lost，reservation 转 reconciliation_required；
+后续 exact external ID/UUID correlation 可结算 consumed/released，已
+delivered/read 的状态和额度不会被迟到 failure 回退。媒体、模板、营销和 K
+发送继续沿用完整规则，但在独立批次实现。
 
 ## SM05 联系人导入
 

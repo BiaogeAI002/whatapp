@@ -1,0 +1,38 @@
+{
+  "tenant_code": "acme-f2102e-77aedc",
+  "username": "f2102e-operator",
+  "conversation_id": "7167d963-5ec4-4664-a603-b4de23bb6902",
+  "resolved_message_id": "38c33f6d-042c-417d-9f94-07caf315cad8",
+  "unresolved_message_id": "65bbfe41-6857-4f74-817b-49aff89d74a2",
+  "worker_cli": "--once --older-than-seconds 30",
+  "unknown_rendered": true,
+  "reconciliation_explanation_rendered": true,
+  "retry_buttons": 0,
+  "trusted_correlation_status": 200,
+  "resolved_state": {
+    "status": "read",
+    "external_message_id": "wamid.f2102e.cb0d91b0f29c4f438aac6a9643722525",
+    "error_code": null,
+    "version": 4
+  },
+  "unresolved_state": {
+    "status": "unknown",
+    "external_message_id": null,
+    "error_code": "worker_lease_lost",
+    "version": 3
+  },
+  "reservation_states": {
+    "resolved": "consumed",
+    "unresolved": "reconciliation_required"
+  },
+  "quota_bucket": {
+    "reserved": 1,
+    "consumed": 1,
+    "limit": 20
+  },
+  "message_receipts": 1,
+  "delivery_attempts": 2,
+  "forbidden_values_absent": true,
+  "screenshot": "../docs/delivery/artifacts/f21.02e/01-message-reconciliation.png",
+  "screenshot_sha256": "dc923eaa4f4ef30ee996c354cec4d70f241a11e6bd7a3f2ad1d4ad4090cfbaf6"
+}

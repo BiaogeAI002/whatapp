@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、取消/重试、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A、F21.02-A/B/C/D、F21.03-A/B1/B2、AC01.03；AC21.01/21.02 剩余事件、外部对账和恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A、F21.02-A/B/C/D/E、F21.03-A/B1/B2、AC01.03；AC21.01/21.02 剩余事件、外部 Job 命令和恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -316,3 +316,28 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] F21.03-B2 转 done/connected。
 - [ ] Provider 远端副本、备份改写、visitor/site identity、对象存储/缓存和
   T14 恢复重放继续后续；REV-034 独立复查 pending；不合并 `main`。
+
+## F21.02-E unknown 消息对账（2026-10-28）
+
+- [x] 漂移评估后收敛范围：不新增 migration、Job kind、对账表、retry 或人工
+  标记发送接口。
+- [x] 新增 `message_reconciliation` 与独立 `message_reconciliation_worker`；
+  默认 120 秒、batch 200，支持 `--once`、`--interval` 和
+  `--older-than-seconds`，并加入 Compose。
+- [x] stale same-generation `submitting` 原子转 unknown/`worker_lease_lost`；
+  attempt 封口，reservation 转 `reconciliation_required`，bucket 保持预留。
+- [x] 可信 external ID 或合法 UUID correlation 精确匹配
+  tenant+connection+outbound intent；成功证据 consumed，确认失败 released。
+- [x] submitting 在途回执封口 attempt；delivered/read 后迟到 failure 不回退；
+  跨 connection/tenant、非法 correlation、queued 误推进和 replay 均零越界。
+- [x] `/conversations` 显示“提交中/待对账”，提示不会自动重发，且无 retry
+  或重发控件。
+- [x] 真实 Chrome/MySQL：两个 stale submitting → 两个待对账；一条可信 READ
+  回执后 read/consumed，另一条保持 unknown/reconciliation_required；
+  最终 bucket `reserved=1 / consumed=1`。
+- [x] Service 全量 1030 passed + 3 边界回归；聚合 coverage
+  line 92.73% / branch 80.02%；Ruff、mypy 170、Alembic、`pnpm check`、
+  Compose 和 diff check 通过。
+- [x] F21.02-E 转 done/connected。
+- [ ] Provider 主动查询、人工补账运维、通用 retry、外部 Job/平台 Job 和 T14
+  恢复演练继续后续；REV-035 独立复查 pending；不合并 `main`。

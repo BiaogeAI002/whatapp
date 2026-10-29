@@ -69,7 +69,16 @@ job payload 仅 scope/job_id/tenant_id（tenant scope）/resource_type/resource_
 
 明确暂态失败：最多 5 次候选，指数退避和上游 Retry-After；外部明确未接受才从 submitting -> retry_wait -> queued，unknown 不自动 retry。作业租约建议 60 秒且长作业续租；失去租约禁止旧 generation 新发请求，但已经取得的可信结果仍交由状态合并器记录，不能丢弃证据后再次发送。
 
-回执早于 HTTP 结果时，先入 Inbox/message_receipts。可用可信外部 ID/correlation 匹配则允许 submitting -> delivered/read/failed；暂时无法匹配时 message_id=null，后续匹配任务补齐，禁止靠号码/时间猜测。晚到 accepted 或 timeout 不能覆盖已经 delivered/read；一直未知进入核对，不放回正常派发队列。
+回执早于 HTTP 结果时，先入 Inbox/message_receipts。F21.02-E 只接受同
+tenant+connection 的精确 external message ID，或合法 UUID 且精确匹配
+outbound client_message_id 的 correlation；禁止靠号码/正文/时间猜测。可信
+回执允许 submitting -> delivered/read/failed，并封口当前 attempt。暂无法
+匹配时 message_id=null。stale submitting 超过 120 秒由独立
+message_reconciliation_worker 收为 unknown/worker_lease_lost，reservation
+转 reconciliation_required 且 bucket reserved 保持。之后
+accepted/delivered/read 结算 consumed，confirmed failed 结算 released；晚到
+failure 不能覆盖已 delivered/read，也不重复释放额度。unknown 永不回到正常
+派发队列。
 
 任务类别：message_delivery、provider_sync、contact_import、campaign_dispatch、keyword_scan、translation、template_validation、analytics_aggregate、data_export、file_scan、privacy_export、privacy_erase、notification、billing_aggregate、egress_check、demo_payment。`privacy_export` 与 `privacy_erase` 使用独立 worker 和资源配额；erase 的 File 阶段失败可重试同一 receipt，数据库最终擦除与幂等审计在同一事务完成，不能因文件已删而提前宣布成功。
 

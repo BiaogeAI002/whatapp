@@ -191,6 +191,16 @@ POST `/conversations/{id}/messages` M（messages.send）+CSRF+Idempotency-Key ->
 
 独立 message worker 每次领取 queued 消息后重新校验 tenant、成员当前 messages.send、连接、联系人、同会话依据和 intent 字段，先写 message_policy_checks allow/deny 与 delivery_attempts（submitting 前 outcome=null），再调用 Evolution `POST /message/sendText/{instance}`。明确接受 -> accepted 并保存 external_message_id/attempt accepted/额度 consumed；明确 4xx 拒绝 -> failed 并释放预留；超时、网络异常、5xx 或成功响应缺 external ID -> unknown、额度 reservation 转 reconciliation_required，不自动重发。请求前权限撤销/依据或连接失效 -> cancelled 并释放尚未使用额度。
 
+F21.02-E 增加同一消息机件的恢复与对账语义，不改变上述 HTTP 契约。独立
+`message_reconciliation_worker` 默认把超过 120 秒、attempt 未结束且
+same-generation 仍为 `submitting` 的消息收敛为
+`unknown/worker_lease_lost`；reservation 转 `reconciliation_required`，
+bucket reserved 保持占用。可信 webhook 仅按同 tenant+connection 的精确
+external message ID，或合法 UUID 且精确匹配 outbound `client_message_id`
+的 correlation 绑定。accepted/delivered/read 把待对账预留结算为 consumed；
+confirmed failed 结算为 released；delivered/read 后的迟到 failure 不回退、
+不释放已消费额度。unknown 永不重新入队或自动重发。
+
 SEND_MESSAGE_UPDATE 与 MESSAGES_UPDATE 回执先进入耐久 receipt 记录，只按 tenant+connection+external_message_id 关联消息，不按号码或时间猜。状态映射 PENDING/SERVER_ACK→accepted、DELIVERY_ACK→delivered、READ/PLAYED→read、ERROR/FAILED→failed；accepted<delivered<read 单调合并，late failed 不覆盖已投递事实。早到未匹配回执 message_id=null，发送响应拿到 external ID 后再绑定。没有通用 retry 接口。
 
 以下会话创建、媒体/模板、营销依据和 K 发送段落是远期候选契约，不属于 T04-B/T05-C 已冻结运行时能力；当前 runtime 仍以以上冻结子集和 OpenAPI 为准，K 只读且不能 ensure、reply-bases 或发送。
@@ -209,7 +219,7 @@ GET `/conversations/{id}/messages` M/K-read 游标 -> Message[]；POST 同路径
 
 发送事务保存不可变 recipient/intent/content、purpose、initiator_type/id、business_basis、policy_version；客户端不得覆盖这些服务端确认值。worker 每次从持久 message 加载并重新查询当前成员/key、退订/同意/服务窗口，写 message_policy_checks；重启不能默认用途为 service。POST `/service-requests` M 专用权限 {contact_id,connection_id,evidence_ref,expires_at} -> 201 已审核依据，查核行为留审计；不能由未认证访客凭空创建 verified_request。
 
-GET `/messages/{id}` -> Message（含 version），用于 unknown 核对；不提供不受约束的 retry 发送接口。迟到/乱序证据合并依 SM04，暂停后已经 submitting 的请求可能完成；accepted/delivered/read 不回退。GET `/conversations/{id}/reply-bases` M/K-read -> 当前允许用途和最小依据 id/type/expiry，敏感证明内容不返回；没有有效依据则拒绝发送。
+GET `/messages/{id}` -> Message（含 version），用于 unknown 核对；不提供不受约束的 retry 发送接口，F21.02-E 也不增加人工补账端点。迟到/乱序证据合并依 SM04；stale submitting 由独立 worker 收敛为 unknown，可信 external ID/UUID correlation 才可继续推进并结算额度。accepted/delivered/read 不回退。GET `/conversations/{id}/reply-bases` M/K-read -> 当前允许用途和最小依据 id/type/expiry，敏感证明内容不返回；没有有效依据则拒绝发送。
 
 ### API07 客服话术翻译（F07）
 

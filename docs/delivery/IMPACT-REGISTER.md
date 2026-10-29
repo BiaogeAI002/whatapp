@@ -1258,3 +1258,57 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - Provider 远端副本、既有备份物理改写、对象存储/缓存和真实恢复演练。
 - visitor/site identity 与平台主体。
 - F21.03/AC21.03 不整体关闭；REV-034 独立复查 pending；不合并 `main`。
+
+<a id="impact-028"></a>
+
+## IMPACT-028：F21.02-E unknown 消息对账（2026-10-28）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02e-message-unknown-reconciliation` |
+| 基线 | F21.03-B2 `9f535e4` |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 先完成漂移评估，再按 F21.02-E 收敛范围开始 |
+| 功能状态 | F21.02-E `connected`；AC21.02 external unknown 子项补充 |
+| 独立技术复查 | REV-035 pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | 无 migration、无新表、无新 Job kind | 复用 messages/delivery_attempts/message_receipts/quota reservations |
+| 恢复 | stale `submitting` -> `unknown/worker_lease_lost` | 只处理同 generation、未结束、超过 cutoff 的 attempt |
+| 额度 | reservation -> `reconciliation_required`，bucket reserved 保持 | 不从 created_at/expiry 猜测释放 |
+| 回执 | external ID 或合法 UUID correlation 精确绑定 | 同 tenant+connection；不做电话/正文/时间模糊匹配 |
+| 配额结算 | accepted/delivered/read -> consumed；confirmed failed -> released | delivered/read 后迟到 failure 不回退或重复释放 |
+| worker | 独立 10 秒调度，CLI 支持 once/interval/cutoff | 不与 outbound message worker 混用，不调用 provider |
+| UI | submitting“提交中”，unknown“待对账”及解释 | 无 retry、重发或人工标记成功控件 |
+
+### 跨层影响
+
+- F06.02A 的 sending intent、attempt、receipt 和额度机件获得本地 unknown
+  恢复闭环，不改变既有 queued/sending/provider API。
+- F21.02 后续仍不包含 provider 主动查询、人工补账运维、外部 Job/平台 Job
+  命令；本切片只接受可信 webhook evidence。
+- `/conversations` 仅调整状态文案和说明，不重设计页面。
+- 独立 worker 启动时显式注册 business connection 外键元数据，避免 CLI
+  单独运行时报 `NoReferencedTableError`。
+
+### 验证证据
+
+- Service 全量 **1030 passed** + 新增边界回归 **3 passed**；聚合
+  coverage **line 92.73% / branch 80.02%**。
+- Ruff、mypy **170 source files**、Alembic check、`pnpm check`、Compose 和
+  diff check 通过。
+- 真实 Chrome：两条 stale submitting → 两个“待对账”；可信 READ correlation
+  后一条 read/consumed，另一条 unknown/reconciliation_required；最终 bucket
+  `reserved=1 / consumed=1`，receipt 1、attempt 2、retry button 0。
+- 详细记录：[F21.02E-MESSAGE-RECONCILIATION-TEST.md](F21.02E-MESSAGE-RECONCILIATION-TEST.md)。
+
+### 未关闭门禁
+
+- Provider 主动状态查询、人工补账运维流程和 T14 恢复重放。
+- 外部 Job/平台 Job 命令、通知重试与运行日志。
+- REV-035 独立 GPT 技术复查 pending；当前分支不合并 `main`。

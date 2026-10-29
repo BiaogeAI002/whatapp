@@ -100,6 +100,13 @@ erDiagram
 
 F06.02A 的 rev10 物理约束进一步固定为：`messages` 增加 client_message_id、purpose、initiator_type/id、business_basis_type/id、policy_version、recipient_snapshot_ciphertext、intent_hash、dispatch_generation、next_attempt_at；inbound 行的外发字段必须为空，outbound 行的这些意图字段、status 与 recipient snapshot 必须非空。`(tenant_id,initiator_type,initiator_id,client_message_id)` 唯一；message_policy_checks 与 delivery_attempts 均按 tenant+message+attempt 唯一。quota_buckets 用 tenant+metric+period_start 唯一并以 `reserved + consumed <= limit` 防止超额，quota_reservations 用 tenant+metric+operation_id 唯一；unknown 只转 reconciliation_required，不直接释放。
 
+F21.02-E 不增加字段、索引或表：stale recovery 在同一事务更新 messages、
+delivery_attempts 与 quota_reservations；message_receipts.correlation_ref
+只保存规范化的合法 UUID，并要求 exact external ID 或 exact UUID
+client_message_id 才可绑定。reservation 从 reserved/
+reconciliation_required 只可向 consumed/released 结算；bucket 计数按
+reservation 的原 metric/period 行锁同步，晚到失败不得重复结算。
+
 ## 5. 客服、营销与开发接口（F07-F11）
 
 | 实体 / 作用域 | 领域字段 | 约束 |
