@@ -965,3 +965,7 @@
   reason/status、无 PII counts、tenant-bound 唯一/FK 和有成功 receipt 时拒绝
   downgrade。真实 MySQL 往返 3 passed，Ruff、mypy 163 files 和 Alembic
   head/check 通过。
+- Task 2 新增 tenant-bound erase preflight：汇总 identity/consent/会话/消息/
+  关键词/Import 行与 File 清单；未知外发、非文本媒体、active Import、
+  active privacy export、跨租户主体和超过 200 Files fail-closed；Inbox
+  仅按 remote JID/external message ID 精确匹配。真实 MySQL 5 passed。
