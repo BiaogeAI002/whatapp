@@ -1312,3 +1312,56 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - Provider 主动状态查询、人工补账运维流程和 T14 恢复重放。
 - 外部 Job/平台 Job 命令、通知重试与运行日志。
 - REV-035 独立 GPT 技术复查 pending；当前分支不合并 `main`。
+
+<a id="impact-029"></a>
+
+## IMPACT-029：F21.02-F-A AC21.02 本地 Job 恢复证据（2026-10-28）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02fa-job-recovery-evidence` |
+| 基线 | F21.02-E `d13eb32` |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 漂移与影响分析后回复“开始” |
+| 功能状态 | F21.02-F-A 本地恢复证据 connected；AC21.02 外部部分仍待后续 |
+| 独立技术复查 | REV-036 pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | 无 migration、无字段、无状态 | 复用 `job_runs.lease_generation` |
+| API | 无路由、权限或 OpenAPI 变化 | 复用 `/jobs` |
+| Worker | 无 runtime 行为变化 | 新增并发/stale 测试；缺陷未暴露 |
+| File scan | 双领取测试和已有 stale/permission/cancel 证据 | 不调整三次扫描上限 |
+| Contact Import | validation/apply 双领取和 generation fence | 不改变 ready/processing/completed |
+| Export | 双领取和 generation fence，旧 worker 不生成 File | 不改变 ticket/retention |
+| Keyword | 双领取；引用已有 stale/permission/cancel/replay 证据 | 不推进未成功 watermark |
+| UI | 五类 succeeded Job 只读展示 | 无新控件、registry 或 demo 回退 |
+
+### 跨层影响
+
+- F21.02-A Job 查询继续复用同一 DTO；不增加 tenant/lease/payload 字段。
+- F21.02-B/C/D 的取消、重试和终态生命周期获得真实并发领取佐证。
+- F10.01/B/C、F10.03-A、F20.01/B1 和 F09 的资源提交点保持原版本、权限和
+  幂等规则。
+- 外部 provider Job、平台 Job、通知、远程运行日志和 AC21.03 恢复演练不属于
+  本切片。
+
+### 验证证据
+
+- 目标本地 Job 并发/取消文件 **20 passed**。
+- 完整 Service 首跑 **1038 passed + 1 stale register assertion**；更新
+  REV-036 后该断言复跑通过。
+- Coverage **line 92.75% / branch 80.15%**。
+- 真实 Chrome 五类 succeeded Job、无 mutation 控件、无敏感值、无跨租户行。
+- 详细记录：
+  [F21.02FA-LOCAL-JOB-RECOVERY-TEST.md](F21.02FA-LOCAL-JOB-RECOVERY-TEST.md)。
+
+### 未关闭门禁
+
+- 外部 Job unknown/cancel/retry、平台 Job、通知与远程运行日志。
+- AC21.03 备份恢复、RPO/RTO 和恢复后 unknown 不重放演练。
+- REV-036 独立技术复查 pending；不合并 `main`。

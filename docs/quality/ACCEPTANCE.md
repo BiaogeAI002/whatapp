@@ -388,3 +388,22 @@ AC21.03。
   rev35 和 Compose 通过。
 - F21.03-B2 转 connected；provider 远端副本、备份改写、visitor/site
   identity 和 T14 恢复重放继续后续。REV-034 独立复查 pending。
+
+## 2026-10-28 F21.02-F-A AC21.02 本地 Job 恢复证据
+
+范围：AC21.02 的五类已支持本地 Job 恢复证据；外部 provider Job、
+平台 Job、通知和 AC21.03 恢复演练不进入本切片。
+
+- 五类 Job 各自使用两个线程和独立数据库 Session 竞争一个过期 running
+  Job；每例只有一个 claim 成功，attempt 与 lease_generation 只递增一次。
+- Contact validation、Contact apply 和 Export 在 generation 被推进后，
+  旧 worker 返回 false，且不写 ready/completed、不生成 Export File。
+- 已有权限撤销、cancel-requested、过期租约、replay、retry lineage 和终态
+  不可领取测试通过证据矩阵复用，没有增加统一五次重试或运行时恢复 worker。
+- 目标本地 Job 文件 20 passed。真实 Chrome 读取五类 succeeded Job，
+  状态/计数/ID 来自服务端，succeeded 行无取消/重试控件。
+- Full 首跑 1038 passed + 旧审核台账断言；更新 REV-036 后断言通过。
+  Coverage line 92.75% / branch 80.15%。
+- F21.02-F-A 转 connected。AC21.02 外部 Job unknown/cancel/retry、
+  平台 Job 和 AC21.03 备份恢复仍留给后续；REV-036 independent review
+  pending。

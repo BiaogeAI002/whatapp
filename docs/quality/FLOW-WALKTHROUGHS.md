@@ -136,7 +136,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F20.02 | 用户删除无业务引用 File，或未来申请 privacy erase -> 审批 -> 作业 | F20.02-A 普通删仅清私有字节并保留元数据；privacy erase 仍需协调引用、缓存、导出和备份到期 | 不删其他租户；活动引用不删；擦除记录可审计；批量到期/隐私擦除不在 A 切片 | AC20.02A 本地验收；AC20.02 隐私擦除仍待 DEC05/后续 |
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
 | F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | F21.01-A 已实现 M 租户审计只读查询；tenant 审计与未识别/平台拒绝仍分 T/G，查询侧再次丢弃秘密键 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | F21.01-A connected；AC21.01 部分，登录失败/角色撤销/通知重试证据待补 |
-| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | F21.02-A 实现列表/详情；F21.02-B 允许无租约 pending Job 取消；F21.02-C 对五类本地 failed Job 创建带 retry lineage 的新 pending Job；F21.02-D 对同一五类本地 Job 支持 retrying 立即取消和 running 持久停止请求，worker 在不可逆提交前检查 | stale worker 不再新发，但已有可信结果仍合并；unknown 发送不通用 retry；完成先提交则 succeeded 且取消 409；权限撤销拒绝；外部写、unknown 和平台 Job 不进入本地取消协议 | F21.02-A/B/C/D connected；AC21.02 仍部分 |
+| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | A 实现列表/详情；B 取消无租约 pending；C 对五类本地 failed Job 创建 retry lineage；D 支持 running/retrying 停止请求；E 收敛 unknown 消息并结算可信回执；F-A 用双 Session 竞争和 stale-generation 回归证明五类本地 Job 单领取、零旧写回 | 完成先提交则 succeeded；旧 generation 不写资源；permission revoked 失败且清租约；外部 Job、平台 Job 和 AC21.03 恢复演练仍排除 | F21.02-A/B/C/D/E/F-A connected；AC21.02 外部部分仍待后续 |
 | F21.03 | Contact 隐私请求 -> 独立审批 -> approved export/erase | F21.03-A 创建/审批；B1 生成有界 Contact JSON + 私有时限下载；B2 清理 identities/同意/会话/消息/关键词、Import/Inbox PII 和派生 File，保留无 PII tombstone/receipt；跨租户和 unknown/active 状态 fail-closed | Provider/WhatsApp 远端副本、既有备份改写、对象存储/缓存和恢复演练不在本地擦除内；visitor/site identity 等 T09 | F21.03-A/B1/B2 connected；AC21.03 仍部分 |
 | F22.01 | 商店展示商户/固定规格/须知，选择单价 250 数量 2 | 快照商品名/规格/介绍，subtotal=500；不扩展 SKU/库存/真实物流 | 改价版本不一致 409 重确认；负/超限数量拒绝；截图品牌/个人数据不用作种子 | AC22.01；沙箱候选闭合，DEC06 |
 | F22.02 | GET 虚构配送 profiles -> POST order，运费 80 -> 结果页/换 token | shipping=80、amount=580，delivery/notice/merchant 固定快照；同 V token 可轮换 | 不接真实地址/客户端金额；新 token 不延长订单时间；另一 V 无法换，production 无模拟付款 | AC22.02；沙箱候选闭合，DEC06 |
@@ -166,6 +166,12 @@ F21.02-E 实现证据：真实 Chrome/MySQL 创建两条 stale `submitting` 消�
 一条变 read/consumed，另一条保持 unknown/reconciliation_required，最终
 bucket `reserved=1 / consumed=1`，页面无 retry/重发控件。证据见
 [F21.02E-MESSAGE-RECONCILIATION-TEST](../delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md)。
+
+F21.02-F-A 实现证据：五类本地 Job 各自用两个独立数据库 Session 竞争同一
+过期 running Job，每例只有一个 claim 成功；Contact validation/apply 和
+Export 的旧 generation 均零业务写回。真实 Chrome 读取五类 succeeded Job，
+无错误 mutation 控件。证据见
+[F21.02FA-LOCAL-JOB-RECOVERY-TEST](../delivery/F21.02FA-LOCAL-JOB-RECOVERY-TEST.md)。
 
 ## 4. 依然不能视为完成的事项
 

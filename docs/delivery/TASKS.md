@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A、F21.02-A/B/C/D/E、F21.03-A/B1/B2、AC01.03；AC21.01/21.02 剩余事件、外部 Job 命令和恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2、AC01.03；AC21.01 剩余事件、外部 Job 命令和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -341,3 +341,22 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] F21.02-E 转 done/connected。
 - [ ] Provider 主动查询、人工补账运维、通用 retry、外部 Job/平台 Job 和 T14
   恢复演练继续后续；REV-035 独立复查 pending；不合并 `main`。
+
+## F21.02-F-A AC21.02 本地 Job 恢复证据（2026-10-28）
+
+- [x] 漂移修正后不新增 migration、API、权限、状态、worker 或统一五次重试；
+  只补五类已支持本地 Job 的恢复证据。
+- [x] `file_scan`、Contact validation/apply、`export_generate`、
+  `keyword_scan` 各用两个独立 Session 竞争过期 Job；每例仅一个 claim 成功，
+  attempt/generation 只递增一次。
+- [x] Contact validation/apply 与 Export 在 generation 被推进后，旧 worker
+  返回 false 且零 ready/completed/File 写入。
+- [x] 权限撤销、取消先到、replay、retry lineage 和终态不可重新领取引用既有
+  回归矩阵，不重复开发同一机制。
+- [x] 目标本地 Job 文件 20 passed；真实 Chrome 读取五类 succeeded Job，
+  计数正确、无 mutation 控件、无敏感值。
+- [x] Full 首跑 1038 passed + 旧审核台账断言；更新 REV-036 后断言复跑通过；
+  coverage line 92.75% / branch 80.15%。
+- [x] F21.02-F-A 转 done/connected（证据收口，不是新运行时功能）。
+- [ ] 外部 provider unknown/cancel/retry、平台 Job、通知/运行日志和
+  AC21.03 备份恢复演练继续后续；REV-036 独立复查 pending；不合并 `main`。

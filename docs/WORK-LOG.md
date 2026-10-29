@@ -1042,3 +1042,28 @@
   F21.02-E 转 connected；REV-035 独立复查 pending，不合并 `main`。
 - 实现与验收提交：`62eaf40`、`5be7e15`、`af382ca`、`e53f0e0`；分支推送到
   `origin/feat/f21.02e-message-unknown-reconciliation`，不合并 `main`。
+
+## 2026-10-28 F21.02-F-A 本地 Job 恢复证据
+
+- 用户要求先做漂移与影响分析，再回复“开始”。分析确认原 F21.02-F 若扩成
+  五域 runtime 硬化会重复已有机制并改变未经冻结的重试语义，因此收敛为
+  AC21.02 本地证据收口，不新增 migration、API、权限、状态、worker 或统一
+  五次重试。
+- 新增真实双 Session 并发测试：`file_scan`、Contact validation/apply、
+  `export_generate`、`keyword_scan` 各自竞争同一过期 Job，均只有一个 claim
+  成功，最终 attempt/generation 只递增一次。
+- 新增 Contact validation/apply 与 Export stale-generation 回归：新
+  generation 接管后，旧 worker 返回 false，不写 ready/completed，也不生成
+  Export File。
+- 已有权限撤销、cancel-requested、过期租约、replay、retry lineage 和终态
+  不可领取测试纳入证据矩阵，没有复制生产分支。目标本地 Job 文件 **20 passed**。
+- 真实 Chrome 在 `acme-f2102fa-f4d553` 读取五类 succeeded Job；API
+  `private, no-store`，状态/计数/ID 来自服务端，succeeded 行无取消/重试
+  控件，页面无口令、TOTP、Cookie 或 CSRF。
+- 完整 Service 首跑 **1038 passed + 1 failed**；唯一失败是审核台账仍期待旧
+  分支。更新当前分支与 REV-036 后该断言复跑通过。Coverage
+  **line 92.75% / branch 80.15%**。
+- 证据见 `docs/delivery/F21.02FA-LOCAL-JOB-RECOVERY-TEST.md`、
+  `docs/delivery/artifacts/f21.02fa/acceptance-result.json` 和 Chrome 截图
+  SHA-256 `57e49d2ba0813ca562c80de3fbb65e2d429117cc5858d7a191dba7db8a2bb186`。
+  F21.02-F-A 转 connected；REV-036 pending，不合并 `main`。

@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.02e-message-unknown-reconciliation` |
-| 当前审核输入 | REV-001–REV-035；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D/E、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.02fa-job-recovery-evidence` |
+| 当前审核输入 | REV-001–REV-036；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D/E/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/E/F21.03-A/B1/B2 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/E/F21.03-A/B1/B2 stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -59,6 +59,7 @@
 | REV-033 | F21.03-B1 Contact 隐私导出执行合入前 | rev34、Contact 报告数据清单/上限、独立 worker、approved/permission/lease 复核、private JSON、requester/approver 下载、通用 File 隐藏和 retention 已本地复查；复查发现并修复生成文件后的降级元数据孤立风险；独立复查 pending | 用户明确要求完成 F21.03-B1 | rev34 3 passed、报告 4 passed、worker/retention 10 passed、API 4 passed、Service 992 passed / line 93.02% / branch 80.22%、OpenAPI 6 passed、API Client 51、Admin 259、真实 Chrome 文件下载与权限隔离证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-034 | F21.03-B2 Contact 隐私擦除执行合入前 | rev35 receipt/file schema、无 PII tombstone、preflight fail-closed、File/数据库顺序、Inbox/Import 脱敏、独立 worker、状态 API/UI 和真实 Chrome 已本地复查 | 用户确认本地生命周期完成口径并要求开始实施 | Service 1012 passed / line 92.87% / branch 80.07%、API Client 52、Admin 260、真实 Chrome/磁盘/MySQL、OpenAPI 双跑、Ruff/mypy/Alembic/Compose | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-035 | F21.02-E unknown 消息对账合入前 | 复用既有 Message/Attempt/Receipt/Quota 机件；stale cutoff+generation 收敛、可信 external ID/UUID correlation、失败/成功配额结算、迟到回执单调性、独立 worker、UI 无重发和真实 Chrome 已本地复查 | 用户要求先漂移评估再开始；范围收敛后要求继续 | 1030 full + 3 boundary passed / line 92.73% / branch 80.02%、真实 Chrome/MySQL、Ruff/mypy 170/Alembic/pnpm/Compose | **local accepted 2026-10-28；independent review pending；not merged** |
+| REV-036 | F21.02-F-A AC21.02 本地 Job 恢复证据合入前 | 五类本地 Job 真实双 Session 领取、Contact/Export stale generation、既有权限撤销/取消/replay 矩阵、无迁移/API/worker 扩展和真实 Chrome 已本地复查 | 用户要求开始修正版 AC21.02 证据收口 | 20 targeted passed；full 1038 passed + stale register assertion；coverage line 92.75% / branch 80.15%；真实 Chrome/MySQL | **local accepted 2026-10-28；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -489,6 +490,26 @@ Alembic rev35 零漂移和 Compose。本项为 local accepted，独立复查仍 
 branch 80.02%、Ruff、mypy 170 files、Alembic check、`pnpm check`、Compose
 和 diff check。本项为 local accepted，独立复查仍 pending，不授权合并
 `main`。
+
+### REV-036 F21.02-F-A AC21.02 本地 Job 恢复证据
+
+独立复查应重点确认：
+
+- 五类本地 Job 的双线程测试是否使用独立 Session 和真实行锁，而非串行模拟。
+- 每个领取点只允许一个 generation 成功，最终 `attempt` 和
+  `lease_generation` 只递增一次。
+- Contact validation/apply 与 Export 的旧 generation 是否零业务写入。
+- 权限撤销、取消先到、replay、retry lineage 与终态不可重新领取是否引用已有
+  证据而没有重复造机制。
+- 是否确实没有新增 migration、API、权限、状态、worker 或统一重试次数。
+- 浏览器是否只读取五类真实 succeeded Job，没有伪数据、跨租户行或错误 mutation
+  控件。
+- 外部 provider Job、平台 Job、通知和 AC21.03 恢复演练是否仍明确排除。
+
+当前证据：[F21.02FA-LOCAL-JOB-RECOVERY-TEST.md](F21.02FA-LOCAL-JOB-RECOVERY-TEST.md)、
+验收 JSON、真实 Chrome 截图、目标文件 20 passed、全量首跑 1038 passed +
+旧台账断言、更新后断言 passed、coverage line 92.75% / branch 80.15%。本项为
+local accepted，独立复查 pending，不授权合并 `main`。
 
 ## 关闭规则
 
