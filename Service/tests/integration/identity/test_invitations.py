@@ -43,6 +43,7 @@ _JOB_COLUMNS = {
     "status_url",
     "version",
     "retry_of_job_id",
+    "cancel_requested_at",
 }
 
 

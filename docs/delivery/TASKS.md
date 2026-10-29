@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C Job 查询/取消/安全内部重试 done/connected；隐私擦除、配额、preview、运行日志、外部 Job 命令和运维后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、pending cancel 和 safe internal retry | AC18-20、F21.01-A、F21.02-A/B/C、AC01.03；AC21.01/21.02 剩余事件和租约证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel done/connected；隐私擦除、配额、preview、运行日志、外部 Job 命令和运维后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、pending/retrying cancel、running cancel request 和 safe internal retry | AC18-20、F21.01-A、F21.02-A/B/C/D、AC01.03；AC21.01/21.02 剩余事件、外部对账与租约故障证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -235,4 +235,15 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] F21.02-C-H 修正 200/202/428 契约与 24 小时重放窗口，并发同 key 收敛到同一 child，过期 key 清理但仍拒绝第二 child。
 - [x] 补齐五类资源指针/状态/到期、原发起人停用、审计失败回滚、API 头格式、不同 source version、unknown source 和 restricted 会话回归；retry policy/API 42 passed。
 - [x] 硬化最终门禁：Service 941 passed，line 93.21% / branch 80.56%；OpenAPI 双跑 SHA-256 `e611bff01fbd7f167a9babc0d2af651b0c7c17f01ce320e2d075eb6cae43d090`；Ruff、mypy 154 文件、Alembic、`pnpm check`、Compose 和 diff check 通过。
-- [ ] AC21.02 的外部重试、running/retrying cancel、unknown 外部结果、租约丢失和平台 Job 继续后续；不合并 `main`。
+- [ ] AC21.02 的外部重试、unknown 外部结果、租约丢失故障注入、权限撤销恢复和平台 Job 继续后续；不合并 `main`。
+
+## F21.02-D 本地 running/retrying Job 取消（2026-10-28）
+
+- [x] rev32 `b7c2d9e3f104` 新增 `cancel_requested_at/by`、本租户成员复合 FK、Job DTO 字段和迁移往返。
+- [x] pending/retrying 立即取消；五类本地 running Job 返回 202 并持久化停止请求；重复当前版本不增加 version。
+- [x] file/import/export/keyword worker 在领取和处理提交前检查取消；到期租约只完成取消；contact apply 回滚未提交联系人。
+- [x] `/jobs`、API Client、生成类型和 frontend registry 接入权限感知取消、202 提示和 `cancel_requested_at` 状态。
+- [x] 真实 Chrome：running v1 → 请求 v2；重复 202 v2；worker 后 cancelled；File failed/`FILE_SCAN_CANCELLED`；无 retry child；外部 409、reader 403、跨租户 404。
+- [x] 完整 Service 961 passed，line 93.18% / branch 80.68%；API Client 49/49、Admin 252/252、Ruff、mypy 155 文件、Alembic、全 workspace、Compose 和 OpenAPI 双跑通过。
+- [x] F21.02-D 转 done/connected。
+- [ ] AC21.02 的外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job 继续后续；REV-031 独立复查 pending；不合并 `main`。

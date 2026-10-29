@@ -844,3 +844,15 @@
 - `DATA-MODEL.md` 与 `DATA-MODEL-SPEC.md` 已明确 `job_runs.retry_of_job_id` 的复合自关联 FK 和 `(tenant_id,retry_of_job_id)` 唯一约束；源 Job 最多一个直接 child，child 可继续形成谱系，源行保持不可变。
 - 硬化最终门禁：隔离 MySQL `wa_f2102ch_full_test` 上 Service **941 passed**，line **93.21%** / branch **80.56%**；retry policy/API **42 passed**；Ruff、mypy 154 文件、Alembic head `a6f1c8d2e947` / check、`pnpm check`、Compose 和 diff check 通过；OpenAPI 连续两次导出 SHA-256 均为 `e611bff01fbd7f167a9babc0d2af651b0c7c17f01ce320e2d075eb6cae43d090`。
 - 证据见 `docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md`、验收 JSON、Chrome 截图和 `docs/superpowers/plans/2026-10-28-f21.02c-hardening-and-f21.02d-local-inflight-cancel.md`。F21.02-C 保持 connected；AC21.02 的外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续，REV-030 独立复查仍 pending，不合并 `main`。
+
+## 2026-10-28 F21.02-D 本地 running/retrying Job 取消
+
+- 用户批准 hardening/F21.02-D 合并计划并要求开始。`c50094c` 新增 rev32 `cancel_requested_at/by`、会员复合 FK、Job DTO 字段、迁移往返和契约文档；原 pending-only `jobs.cancel` 扩展为 retrying 立即取消与 running 持久停止请求。
+- `4c5bf85` 建立独立 `job_cancel` 服务：pending/retrying 返回 200 cancelled；白名单 running 只写取消请求并返回 202；重复当前版本保持 version 不变；外部 Job 409；立即取消写 `job.cancel`，running 请求写 `job.cancel_request`。
+- `ca97c10` 为 file scan、contact import validate/apply、export generate、keyword scan 增加领取和提交前检查。取消先提交时 worker 不执行成功结果；contact apply 在最终 Job 锁观察到取消会回滚本事务联系人；过期租约只完成取消；keyword 保留已提交命中且不推进水位。
+- `7c839a1` 接入 `/jobs` 权限感知入口、running 202 提示、`取消请求已提交` 状态、详情时间和 adapter-ready registry；API Client 类型同步 cancel 202 与 `cancel_requested_at`。
+- F21.02-D 定向证据：rev32 2 passed；Job/取消/重试/OpenAPI 66 passed；worker 竞态 12 passed；文件、导入、导出、关键词四域 137 passed。
+- 真实 Chrome 使用合成 `acme-f2102d`：Job `7b7ef17f-81c9-4381-94a2-23053b98ffe2` 从 running v1 接受取消请求为 running v2；重复请求 202 仍为 v2；worker 后为 cancelled，File `1dd1736e-d6b6-42f4-9914-535ad630a4a7` 为 failed/`FILE_SCAN_CANCELLED`，无 retry child；外部 running 无按钮/直接 409、reader 无按钮/直接 403、跨租户 404，秘密值缺席。
+- 完整 Service 首跑 956 passed + 5 个旧 Job 精确白名单断言失败；补入 `cancel_requested_at/by` 后定向 5 passed，干净全量 **961 passed**，line **93.18%** / branch **80.68%**。Ruff、mypy 155 文件、Alembic head `b7c2d9e3f104` / check、`pnpm check`、Compose 和 diff check 通过。
+- OpenAPI 最终双跑 SHA-256 为 `2ea929d641322b842086e006bca8bc1f118f6d738052283d4c2669eef2a4e8ea`；API Client 49/49、Admin 252/252、全 workspace build 通过。截图 SHA-256 `bb19aded673d786ca988455248a2c1b392fe7a065a00eed4f4ccd3878d5e4abe`。
+- 证据见 `docs/delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md`、`docs/delivery/artifacts/f21.02d/acceptance-result.json` 和 Chrome 截图。F21.02-D 转 connected；AC21.02 的外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job 仍待后续。REV-031 独立复查 pending，不合并 `main`。

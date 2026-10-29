@@ -1035,3 +1035,61 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 完整 Service 922 passed；coverage line 93.17% / branch 80.39%；API Client 48/48；Admin 247/247。
 - AC21.02 仍缺外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销证据。
 - REV-030 独立复查 pending；当前堆叠分支不合并 `main`。
+
+<a id="impact-024"></a>
+
+## IMPACT-024：F21.02-D 本地 running/retrying Job 取消（2026-10-28）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02d-local-inflight-cancel` |
+| 基线 | `8dc8370`，堆叠在 F21.02-C hardening 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 批准 F21.02-C hardening 与 F21.02-D 合并计划并要求开始 |
+| 功能状态 | F21.02-D `connected`；AC21.02 仍部分 |
+| 独立技术复查 | REV-031 local accepted；独立 GPT pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev32 `b7c2d9e3f104` 新增 `cancel_requested_at/by` 和同租户成员复合 FK | 不新增通用取消表、计划表或消息协议 |
+| API | 复用 `POST /jobs/{id}/cancel`，新增 202 running request 响应位 | 不支持 force cancel、批量 cancel 或外部 Job cancel |
+| 状态机 | pending/retrying 立即 cancelled；running 持久停止请求 | 完成先提交保持 succeeded；取消先提交后 worker 不再推进成功 |
+| worker | file/import/export/keyword 在领取和最终提交前检查取消 | connection/message/notification/platform worker 不进入该协议 |
+| 资源完整性 | Contact apply 回滚未提交联系人；Export 不产 File；Keyword 不推进水位 | 已提交事实和资产不会伪装撤回 |
+| Job DTO | 只新增 `cancel_requested_at` | `cancel_requested_by`、lease、CSRF 和会话秘密不对外 |
+| Admin UI | retrying 显示“取消任务”，running 显示“请求取消”，请求后显示“取消请求已提交” | 外部 Job 和 reader 没有入口 |
+| Registry | F21.02-D 独立标记 connected | F21 运行日志/通知/隐私仍 demo-only |
+
+### 跨层影响
+
+- F20 文件、F10.01 Import、F10.03 Export、F09 Keyword Scan 的本地 Job 获得停止原语。
+- F21.01 audit 新增 `job.cancel` / `job.cancel_request` action。
+- API Contract、OpenAPI、生成 TypeScript、API Client 和 `/jobs` 同步 200/202 取消语义。
+- contact import worker 在权限门后释放 Job 锁，业务事务最终重新加锁检查取消，允许取消请求在长处理中先提交。
+- keyword worker 使用逐消息租约事务检查取消，保留已提交命中并停止后续批次。
+
+### 明确不受影响
+
+- 外部消息发送 unknown 对账、连接检查/撤销、file_delete、域名验证、通知和平台 Job 取消。
+- 外部 Job cancel、租约丢失故障注入、权限撤销恢复和运维恢复演练。
+- 邀请、文件、导出、连接和消息的其他成功路径及 Job status polling。
+- F20 内容管理、开发者 API、计费额度和其他非本地 Job 域。
+
+### 验证证据
+
+- 真实 Chrome：running file_scan v1 → request v2，重复 202/v2；worker 后 cancelled，File failed/`FILE_SCAN_CANCELLED`，无 retry child；外部 409、reader 403、跨租户 404。
+- rev32 往返 2 passed；worker 取消竞态 12 passed；文件/联系人/导出/关键词四域 137 passed。
+- 完整 Service 961 passed；coverage line 93.18% / branch 80.68%；API Client 49/49、Admin 252/252、全 workspace、Ruff、mypy 155 文件和 Alembic 通过。
+- OpenAPI 双跑 SHA-256 `2ea929d641322b842086e006bca8bc1f118f6d738052283d4c2669eef2a4e8ea`。
+- 详细记录：[F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md](F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md)。
+
+### 未关闭门禁
+
+- REV-031 独立 GPT 技术复查 pending。
+- AC21.02 尚缺外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job 证据。
+- F21 运行日志、通知、隐私审批和运维恢复仍未实施。
+- 当前堆叠分支不合并 `main`。

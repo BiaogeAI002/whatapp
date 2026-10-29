@@ -109,6 +109,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F21.02-A 租户 Job 只读查询 | API21 | `jobs.read`、MFA、status/kind/time 过滤、cursor、会话范围详情、白名单 Job DTO | `JobsView.vue` | `listJobs`、`getJob` | `connected` | 真实 Chrome 邀请 Job、UI 过滤、详情、403/空列表/跨租户 404 通过；无 cancel/retry/delete/clear |
 | F21.02-B 待领取 Job 取消 | API21 | `jobs.cancel`、MFA、CSRF、精确 If-Match、pending/no-lease 状态门、tenant-bound 行锁 | `JobsView.vue` | `cancelJob` | `connected` | 真实 Chrome pending file_scan -> cancelled v2；worker 不再领取、File 不变、stale 409、reader 403、跨租户 404、retry 404/无按钮 |
 | F21.02-C 安全内部 Job 重试 | API21 | `jobs.retry`、MFA、CSRF、源 If-Match、Idempotency-Key、五类白名单、child lineage、原发起人权限复验 | `JobsView.vue` | `retryJob` | `connected` | 真实 Chrome failed file_scan -> 新 pending child；源 Job 不变、File retrying、幂等 200、重复 key/unsupported 409、reader 403、跨租户 404 |
+| F21.02-D 本地 running/retrying Job 取消 | API21 | `jobs.cancel`、MFA、CSRF、精确 If-Match、rev32 `cancel_requested_at/by`、五类本地白名单、worker 检查点、完成/取消单胜者 | `JobsView.vue` | `cancelJob` | `connected` | 真实 Chrome running Job v1 → cancel request v2、重复 202/v2、worker 后 cancelled/File failed、无 retry child；外部 409、reader 403、跨租户 404 |
 | F21 剩余运行日志、通知与隐私 | API21 | 运行日志、通知记录、隐私审批与恢复 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于运行日志、通知和隐私 API |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 

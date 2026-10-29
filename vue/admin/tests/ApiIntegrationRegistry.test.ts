@@ -35,6 +35,7 @@ describe('frontend API integration registry', () => {
       'F21.02-A',
       'F21.02-B',
       'F21.02-C',
+      'F21.02-D',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -102,12 +103,12 @@ describe('frontend API integration registry', () => {
     expect(retry?.apiMethods).toEqual(['retryJob'])
   })
 
-  it('keeps local in-flight Job cancel adapter-ready until browser acceptance', () => {
+  it('marks local in-flight Job cancel connected after browser acceptance', () => {
     const cancel = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.02-D',
     )
 
-    expect(cancel?.state).toBe('adapter-ready')
+    expect(cancel?.state).toBe('connected')
     expect(cancel?.pageIds).toEqual([])
     expect(cancel?.apiMethods).toEqual(['cancelJob'])
   })

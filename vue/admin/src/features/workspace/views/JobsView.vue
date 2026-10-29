@@ -204,7 +204,9 @@ function statusType(value: JobView['status']) {
 }
 
 function statusLabel(row: JobView) {
-  return row.cancel_requested_at ? '取消请求已提交' : row.status
+  return row.cancel_requested_at && row.status === 'running'
+    ? '取消请求已提交'
+    : row.status
 }
 
 function resourceLabel(row: JobView) {
@@ -225,7 +227,7 @@ onMounted(() => {
       </div>
       <el-tag type="success" effect="plain">F21.02-A/B · connected</el-tag>
       <el-tag type="success" effect="plain">F21.02-C · connected</el-tag>
-      <el-tag type="warning" effect="plain">F21.02-D · adapter-ready</el-tag>
+      <el-tag type="success" effect="plain">F21.02-D · connected</el-tag>
     </div>
 
     <el-alert

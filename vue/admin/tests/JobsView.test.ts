@@ -155,7 +155,7 @@ describe('JobsView', () => {
     expect(api.listJobs).toHaveBeenCalledWith({ limit: 20 })
     expect(wrapper.text()).toContain('F21.02-A/B · connected')
     expect(wrapper.text()).toContain('F21.02-C · connected')
-    expect(wrapper.text()).toContain('F21.02-D · adapter-ready')
+    expect(wrapper.text()).toContain('F21.02-D · connected')
     expect(wrapper.text()).toContain('member_invitation')
     expect(wrapper.text()).toContain('succeeded')
     expect(wrapper.text()).toContain(job.id)

@@ -293,3 +293,15 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 - 硬化最终门禁：Service 941 passed；coverage line 93.21% / branch 80.56%；retry policy/API 42 passed；API Client 48/48、Admin 247/247、全 workspace、Ruff、mypy、Alembic、Compose 和 OpenAPI 双跑通过。
 - 证据：[F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md](../delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md)、验收 JSON 和 Chrome 截图。
 - F21.02-C 转 connected；AC21.02 仍缺外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销。REV-030 独立复查 pending。
+
+## 2026-10-28 F21.02-D 本地 running/retrying Job 取消
+
+范围：F21.02、F21.02-D、API21 的五类本地 Job 取消子切片；不把 AC21.02 整体标为通过。
+
+- rev32 `b7c2d9e3f104` 增加 nullable `cancel_requested_at/by`、同租户成员复合 FK 和 Job DTO `cancel_requested_at`，真实 MySQL 迁移往返通过。
+- `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 的 pending/retrying 可立即取消；running 首次请求返回 202 并持久化停止请求，同一当前版本重复请求不增加 version。
+- worker 在领取、业务处理前和最终提交前检查取消；过期租约只完成取消；contact validation/apply、export 和 keyword 在最终锁内避免取消后继续提交成功结果。
+- 真实 Chrome：running file_scan v1 → 请求后仍 running v2；重复请求 202/v2；worker 后 Job cancelled、File failed/`FILE_SCAN_CANCELLED`、无 retry child；外部 running 无按钮/直接 409、reader 0 按钮/直接 403、跨租户 404、秘密值缺席。
+- 完整 Service 961 passed；coverage line 93.18% / branch 80.68%；API Client 49/49、Admin 252/252、Ruff、mypy 155 文件、Alembic、全 workspace、Compose 和 OpenAPI 双跑通过。
+- 证据：[F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md](../delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.02-D 转 connected；AC21.02 仍缺外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job。REV-031 独立复查 pending。

@@ -57,6 +57,7 @@ _JOB_KEYS = {
     "status_url",
     "version",
     "retry_of_job_id",
+    "cancel_requested_at",
 }
 _DOMAIN_KEYS = {"id", "host", "verified_at", "enabled", "version"}
 _MEMBER_VIEW_KEYS = {"id", "display_name", "organization_id", "status", "role_ids", "version"}
