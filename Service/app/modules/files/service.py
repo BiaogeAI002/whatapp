@@ -72,21 +72,28 @@ _DELETE_LEASE = timedelta(seconds=60)
 _FILE_NOT_FOUND = "文件不存在"
 
 
-def stage_generated_export_file(
+def stage_generated_file(
     session: Session,
     tenant_id: str,
     member_id: str,
     *,
+    purpose: str,
     filename: str,
     content: bytes,
     expires_at: datetime,
+    suffix: str,
+    declared_mime: str,
+    detected_mime: str,
+    scan_engine: str,
     settings: Settings,
 ) -> FileRecord:
-    """Write an internally generated CSV and stage its tenant-private File row."""
+    """Write a generated private object and stage its tenant-scoped metadata."""
 
     timestamp = now()
     file_id = str(uuid.uuid4())
-    storage_key = f"tenants/{tenant_id}/exports/{file_id}.csv"
+    if not suffix.startswith(".") or "/" in suffix:
+        raise ValueError("generated file suffix must be a local extension")
+    storage_key = f"tenants/{tenant_id}/exports/{file_id}{suffix}"
     storage = LocalPrivateStorage(settings.files_private_dir)
     try:
         temporary = storage.temporary_upload_path(storage_key)
@@ -101,11 +108,11 @@ def stage_generated_export_file(
     row = FileRecord(
         tenant_id=tenant_id,
         id=file_id,
-        purpose="export",
+        purpose=purpose,
         storage_key=storage_key,
         filename=filename,
-        declared_mime="text/csv",
-        detected_mime="text/csv",
+        declared_mime=declared_mime,
+        detected_mime=detected_mime,
         size_bytes=len(content),
         sha256=hashlib.sha256(content).hexdigest(),
         status="ready",
@@ -113,7 +120,7 @@ def stage_generated_export_file(
         upload_expires_at=None,
         uploaded_at=timestamp,
         expires_at=expires_at,
-        scan_engine="internal_csv",
+        scan_engine=scan_engine,
         scan_checked_at=timestamp,
         error_code=None,
         created_by=member_id,
@@ -128,6 +135,34 @@ def stage_generated_export_file(
         storage.delete(storage_key)
         raise
     return row
+
+
+def stage_generated_export_file(
+    session: Session,
+    tenant_id: str,
+    member_id: str,
+    *,
+    filename: str,
+    content: bytes,
+    expires_at: datetime,
+    settings: Settings,
+) -> FileRecord:
+    """Compatibility wrapper for existing CSV export callers."""
+
+    return stage_generated_file(
+        session,
+        tenant_id,
+        member_id,
+        purpose="export",
+        filename=filename,
+        content=content,
+        expires_at=expires_at,
+        suffix=".csv",
+        declared_mime="text/csv",
+        detected_mime="text/csv",
+        scan_engine="internal_csv",
+        settings=settings,
+    )
 
 
 def delete_generated_export_file(

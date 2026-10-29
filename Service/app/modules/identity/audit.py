@@ -19,6 +19,8 @@ SUPPORTED_ACTIONS = frozenset(
         "privacy_request.create",
         "privacy_request.approve",
         "privacy_request.reject",
+        "privacy_export.complete",
+        "privacy_export.fail",
     }
 )
 SUPPORTED_RESOURCE_TYPES = frozenset(

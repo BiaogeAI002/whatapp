@@ -22,6 +22,8 @@ def _seed_export(
     file_expires_at: datetime,
     export_expires_at: datetime | None = None,
     owner_status: str = "succeeded",
+    owner_kind: str = "export_generate",
+    dataset: str = "contacts",
 ) -> dict[str, str]:
     file_id = ready_file_factory(
         purpose="export",
@@ -36,7 +38,7 @@ def _seed_export(
 
         owner_job = JobRun(
             tenant_id=tenant_id,
-            kind="export_generate",
+            kind=owner_kind,
             resource_type="export",
             resource_id=export_id,
             initiator_type="member",
@@ -58,7 +60,7 @@ def _seed_export(
                 tenant_id=tenant_id,
                 id=export_id,
                 job_id=owner_job.id,
-                dataset="contacts",
+                dataset=dataset,
                 requested_by=file_setup["actors"]["admin"]["member_id"],
                 filters={},
                 fields=["contact_id"],
@@ -245,3 +247,28 @@ def test_missing_export_ownership_is_skipped(
     result = enqueue_expired_export_files(batch_size=10, now=NOW)
     assert result["candidates"] == 0
     assert _delete_jobs(file_setup) == []
+
+
+def test_expired_privacy_export_file_is_eligible(
+    file_setup,
+    ready_file_factory,
+):
+    privacy_export = _seed_export(
+        file_setup,
+        ready_file_factory,
+        label="privacy",
+        file_expires_at=NOW - timedelta(minutes=1),
+        owner_kind="privacy_export",
+        dataset="privacy_contact",
+    )
+
+    result = enqueue_expired_export_files(batch_size=10, now=NOW)
+
+    jobs = _delete_jobs(file_setup)
+    assert result == {
+        "candidates": 1,
+        "enqueued": 1,
+        "reused": 0,
+        "skipped": 0,
+    }
+    assert [job.resource_id for job in jobs] == [privacy_export["file_id"]]

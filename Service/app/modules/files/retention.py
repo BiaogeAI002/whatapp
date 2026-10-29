@@ -44,7 +44,7 @@ def retention_delete_error(
         .where(
             ExportJob.tenant_id == tenant_id,
             ExportJob.file_id == file_row.id,
-            JobRun.kind == "export_generate",
+            JobRun.kind.in_(("export_generate", "privacy_export")),
             JobRun.status == "succeeded",
         )
     ).scalars().all()
@@ -94,7 +94,7 @@ def enqueue_expired_export_files(
                 ExportJob.tenant_id == FileRecord.tenant_id,
                 ExportJob.file_id == FileRecord.id,
                 ExportJob.expires_at <= current,
-                JobRun.kind == "export_generate",
+                JobRun.kind.in_(("export_generate", "privacy_export")),
                 JobRun.status == "succeeded",
             )
             .exists()
@@ -148,7 +148,7 @@ def enqueue_expired_export_files(
                     ExportJob.tenant_id == candidate.tenant_id,
                     ExportJob.file_id == candidate.id,
                     ExportJob.expires_at <= current,
-                    JobRun.kind == "export_generate",
+                    JobRun.kind.in_(("export_generate", "privacy_export")),
                     JobRun.status == "succeeded",
                 )
                 .with_for_update()
