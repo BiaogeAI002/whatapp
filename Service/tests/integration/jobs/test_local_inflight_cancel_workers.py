@@ -895,3 +895,269 @@ def test_apply_worker_rolls_back_uncommitted_contacts_on_cancel(
         ).scalar_one()
     assert row == "cancelled"
     assert contacts == 0
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "file_scan",
+        "contact_import_validate",
+        "contact_import_apply",
+        "export_generate",
+        "keyword_scan",
+    ],
+)
+def test_two_workers_claim_each_local_job_once(
+    db_engine,
+    job_retry_setup,
+    kind,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    resource_id = str(uuid.uuid4())
+    job_id = str(uuid.uuid4())
+    expired = _now() - timedelta(seconds=1)
+    resource_type = {
+        "file_scan": "file",
+        "contact_import_validate": "contact_import",
+        "contact_import_apply": "contact_import",
+        "export_generate": "export",
+        "keyword_scan": "keyword_scan",
+    }[kind]
+    _insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+        job_id=job_id,
+        kind=kind,
+        status="running",
+        resource_type=resource_type,
+        resource_id=resource_id,
+        lease_until=expired,
+        lease_generation=1,
+    )
+
+    if kind == "file_scan":
+        from app.modules.files.service import _claim_next_file_scan_job
+
+        _insert_file(
+            db_engine,
+            tenant_id=tenant_id,
+            owner_id=owner_id,
+            file_id=resource_id,
+            storage_key=f"recovery/{job_id}.csv",
+            content=b"name,phone\nAlice,+8613800138000\n",
+            status="scanning",
+        )
+        claim_function = _claim_next_file_scan_job
+    elif kind.startswith("contact_import_"):
+        from app.modules.contact_imports.service import (
+            _claim_next_apply_job,
+            _claim_next_validation_job,
+        )
+
+        _insert_contact_import(
+            db_engine,
+            tenant_id=tenant_id,
+            owner_id=owner_id,
+            import_id=resource_id,
+            job_id=job_id,
+            kind=kind,
+        )
+        claim_function = (
+            _claim_next_validation_job
+            if kind.endswith("validate")
+            else _claim_next_apply_job
+        )
+    elif kind == "export_generate":
+        from app.modules.exports.service import _claim_next_export_job
+
+        _insert_export(
+            db_engine,
+            tenant_id=tenant_id,
+            owner_id=owner_id,
+            export_id=resource_id,
+            job_id=job_id,
+        )
+        claim_function = _claim_next_export_job
+    else:
+        from app.modules.keywords.service import _claim_keyword_scan
+
+        _insert_keyword_scan(
+            db_engine,
+            tenant_id=tenant_id,
+            owner_id=owner_id,
+            scan_id=resource_id,
+            job_id=job_id,
+        )
+        claim_function = _claim_keyword_scan
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = list(pool.map(lambda _: claim_function(), range(2)))
+
+    assert sum(claim is not None for claim in claims) == 1, claims
+    winning_generation = next(
+        claim[-2] if kind == "keyword_scan" else claim[-1]
+        for claim in claims
+        if claim is not None
+    )
+    assert winning_generation == 2
+    with db_engine.connect() as connection:
+        job = connection.execute(
+            text(
+                "SELECT status,attempt,lease_generation,lease_until "
+                "FROM job_runs WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": job_id},
+        ).one()
+    assert tuple(job[:3]) == ("running", 2, 2)
+    assert job.lease_until > _now()
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "contact_import_validate",
+        "contact_import_apply",
+        "export_generate",
+    ],
+)
+def test_stale_generation_cannot_commit_import_or_export_job(
+    db_engine,
+    job_retry_setup,
+    tmp_path,
+    kind,
+):
+    from app.modules.contact_imports.service import (
+        _claim_next_apply_job,
+        _claim_next_validation_job,
+        process_apply_job,
+        process_validation_job,
+    )
+    from app.modules.exports.service import (
+        _claim_next_export_job,
+        process_export_job,
+    )
+
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    resource_id = str(uuid.uuid4())
+    job_id = str(uuid.uuid4())
+    resource_type = (
+        "contact_import"
+        if kind.startswith("contact_import_")
+        else "export"
+    )
+    _insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+        job_id=job_id,
+        kind=kind,
+        status="running",
+        resource_type=resource_type,
+        resource_id=resource_id,
+        lease_until=_now() - timedelta(seconds=1),
+        lease_generation=1,
+    )
+
+    if kind.startswith("contact_import_"):
+        _insert_contact_import(
+            db_engine,
+            tenant_id=tenant_id,
+            owner_id=owner_id,
+            import_id=resource_id,
+            job_id=job_id,
+            kind=kind,
+        )
+        claim_function = (
+            _claim_next_validation_job
+            if kind.endswith("validate")
+            else _claim_next_apply_job
+        )
+    else:
+        _insert_export(
+            db_engine,
+            tenant_id=tenant_id,
+            owner_id=owner_id,
+            export_id=resource_id,
+            job_id=job_id,
+        )
+        claim_function = _claim_next_export_job
+    claim = claim_function()
+    assert claim is not None
+    claimed_tenant, claimed_resource, claimed_job, stale_generation = claim
+    assert claimed_tenant == tenant_id
+    assert claimed_resource == resource_id
+    assert claimed_job == job_id
+
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs "
+                "SET lease_generation=lease_generation+1,lease_until=:future "
+                "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": job_id, "future": _now() + timedelta(minutes=2)},
+        )
+
+    if kind == "contact_import_validate":
+        processed = process_validation_job(
+            tenant_id,
+            resource_id,
+            job_id,
+            stale_generation,
+        )
+    elif kind == "contact_import_apply":
+        processed = process_apply_job(
+            tenant_id,
+            resource_id,
+            job_id,
+            stale_generation,
+            settings=Settings(app_env="test"),
+        )
+    else:
+        processed = process_export_job(
+            tenant_id,
+            resource_id,
+            job_id,
+            stale_generation,
+            settings=Settings(
+                app_env="test",
+                files_private_dir=str(tmp_path),
+            ),
+        )
+
+    assert processed is False
+    with db_engine.connect() as connection:
+        job = connection.execute(
+            text(
+                "SELECT status,attempt,lease_generation "
+                "FROM job_runs WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": job_id},
+        ).one()
+        if kind.startswith("contact_import_"):
+            resource = connection.execute(
+                text(
+                    "SELECT status FROM contact_imports "
+                    "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+                ),
+                {"id": resource_id},
+            ).scalar_one()
+        else:
+            resource = connection.execute(
+                text(
+                    "SELECT file_id FROM export_jobs "
+                    "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+                ),
+                {"id": resource_id},
+            ).scalar_one()
+    assert tuple(job) == ("running", 2, 3)
+    assert resource == (
+        "validating"
+        if kind == "contact_import_validate"
+        else "processing"
+        if kind == "contact_import_apply"
+        else None
+    )
