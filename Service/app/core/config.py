@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     evolution_api_key: str | None = None
     evolution_webhook_token: str | None = None
     public_service_base_url: str = "http://127.0.0.1:8100"
+    message_recovery_delay_seconds: int = 120
     files_private_dir: str = "runtime/private-files"
     file_upload_max_bytes: int = 10 * 1024 * 1024
     clamav_host: str = "127.0.0.1"
@@ -91,6 +92,13 @@ class Settings(BaseSettings):
     def _clamav_timeout_must_be_bounded(cls, value: float) -> float:
         if not 0.1 <= value <= 300:
             raise ValueError("clamav_timeout_seconds must be between 0.1 and 300")
+        return value
+
+    @field_validator("message_recovery_delay_seconds")
+    @classmethod
+    def _message_recovery_delay_must_be_bounded(cls, value: int) -> int:
+        if not 30 <= value <= 3600:
+            raise ValueError("message_recovery_delay_seconds must be between 30 and 3600")
         return value
 
     @model_validator(mode="after")
