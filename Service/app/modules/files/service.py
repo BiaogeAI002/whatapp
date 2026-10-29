@@ -42,6 +42,7 @@ from app.modules.identity.repository import (
     created_at_cursor_page,
     permissions,
 )
+from app.modules.identity.services import job_cancel as job_cancel_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services.common import ServiceError, iso, now
 
@@ -1141,56 +1142,66 @@ def has_pending_file_scan() -> bool:
 
 
 def _claim_next_file_scan_job() -> tuple[str, str, str, int] | None:
-    current = now()
-    with db.session() as session:
-        job = session.execute(
-            select(JobRun)
-            .where(
-                JobRun.kind == "file_scan",
-                JobRun.resource_type == "file",
-                _claimable_scan_job(current),
-            )
-            .order_by(JobRun.created_at, JobRun.id)
-            .with_for_update(skip_locked=True)
-            .limit(1)
-        ).scalar_one_or_none()
-        if job is None:
-            return None
-        file_row = session.execute(
-            select(FileRecord)
-            .where(
-                FileRecord.tenant_id == job.tenant_id,
-                FileRecord.id == job.resource_id,
-            )
-            .with_for_update()
-        ).scalar_one_or_none()
-        if file_row is None or file_row.status not in {"scanning", "retrying"}:
-            job.status = "cancelled"
-            job.error_code = "FILE_SCAN_RESOURCE_INVALID"
-            job.lease_until = None
+    while True:
+        current = now()
+        with db.session() as session:
+            job = session.execute(
+                select(JobRun)
+                .where(
+                    JobRun.kind == "file_scan",
+                    JobRun.resource_type == "file",
+                    _claimable_scan_job(current),
+                )
+                .order_by(JobRun.created_at, JobRun.id)
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            ).scalar_one_or_none()
+            if job is None:
+                return None
+            file_row = session.execute(
+                select(FileRecord)
+                .where(
+                    FileRecord.tenant_id == job.tenant_id,
+                    FileRecord.id == job.resource_id,
+                )
+                .with_for_update()
+            ).scalar_one_or_none()
+            if job.cancel_requested_at is not None:
+                job_cancel_svc.finalize_cancelled_job(
+                    session,
+                    job,
+                    file_row,
+                    reason_code="FILE_SCAN_CANCELLED",
+                )
+                session.commit()
+                continue
+            if file_row is None or file_row.status not in {"scanning", "retrying"}:
+                job.status = "cancelled"
+                job.error_code = "FILE_SCAN_RESOURCE_INVALID"
+                job.lease_until = None
+                job.updated_at = current
+                job.version += 1
+                session.commit()
+                continue
+
+            # 作业租约与 generation 同时推进；过时 worker 即使晚到也不能写 File 终态。
+            job.status = "running"
+            job.attempt += 1
+            job.lease_generation += 1
+            job.lease_until = current + _SCAN_LEASE
+            job.next_retry_at = None
             job.updated_at = current
             job.version += 1
+            file_row.status = "scanning"
+            file_row.updated_at = current
+            file_row.version += 1
             session.commit()
-            return None
-
-        # 作业租约与 generation 同时推进；过时 worker 即使晚到也不能写 File 终态。
-        job.status = "running"
-        job.attempt += 1
-        job.lease_generation += 1
-        job.lease_until = current + _SCAN_LEASE
-        job.next_retry_at = None
-        job.updated_at = current
-        job.version += 1
-        file_row.status = "scanning"
-        file_row.updated_at = current
-        file_row.version += 1
-        session.commit()
-        return (
-            str(job.tenant_id),
-            str(job.resource_id),
-            str(job.id),
-            job.lease_generation,
-        )
+            return (
+                str(job.tenant_id),
+                str(job.resource_id),
+                str(job.id),
+                job.lease_generation,
+            )
 
 
 def _scan_member_allowed(
@@ -1262,6 +1273,15 @@ def process_file_scan_job(
             or job.lease_until <= current
         ):
             return False
+        if job.cancel_requested_at is not None:
+            job_cancel_svc.finalize_cancelled_job(
+                session,
+                job,
+                file_row,
+                reason_code="FILE_SCAN_CANCELLED",
+            )
+            session.commit()
+            return True
         # 扫描开始前及最终落状态前都按当前角色重新验权，撤权后不得把文件推成 ready。
         if not _scan_member_allowed(session, tenant_id, file_row.created_by):
             _fail_scan(
@@ -1334,6 +1354,15 @@ def process_file_scan_job(
             or job.lease_until <= current
         ):
             return False
+        if job.cancel_requested_at is not None:
+            job_cancel_svc.finalize_cancelled_job(
+                session,
+                job,
+                file_row,
+                reason_code="FILE_SCAN_CANCELLED",
+            )
+            session.commit()
+            return True
         # 扫描耗时期间可能已被新租约接管；最终写入前再次比较 generation 和租约期限。
         if not _scan_member_allowed(session, tenant_id, file_row.created_by):
             _fail_scan(

@@ -37,6 +37,7 @@ from app.modules.files.service import (
 )
 from app.modules.identity.models import JobRun, Membership
 from app.modules.identity.repository import permissions
+from app.modules.identity.services import job_cancel as job_cancel_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services.common import ServiceError, iso, now
 
@@ -525,47 +526,65 @@ def export_import_error_csv(
 
 
 def _claim_next_export_job() -> tuple[str, str, str, int] | None:
-    current = now()
-    with db.session() as session:
-        job = session.execute(
-            select(JobRun)
-            .where(
-                JobRun.kind == "export_generate",
-                or_(
-                    JobRun.status == "pending",
-                    and_(
-                        JobRun.status == "retrying",
-                        or_(
-                            JobRun.next_retry_at.is_(None),
-                            JobRun.next_retry_at <= current,
+    while True:
+        current = now()
+        with db.session() as session:
+            job = session.execute(
+                select(JobRun)
+                .where(
+                    JobRun.kind == "export_generate",
+                    or_(
+                        JobRun.status == "pending",
+                        and_(
+                            JobRun.status == "retrying",
+                            or_(
+                                JobRun.next_retry_at.is_(None),
+                                JobRun.next_retry_at <= current,
+                            ),
+                        ),
+                        and_(
+                            JobRun.status == "running",
+                            JobRun.lease_until.is_not(None),
+                            JobRun.lease_until <= current,
                         ),
                     ),
-                    and_(
-                        JobRun.status == "running",
-                        JobRun.lease_until.is_not(None),
-                        JobRun.lease_until <= current,
-                    ),
-                ),
+                )
+                .order_by(JobRun.created_at, JobRun.id)
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            ).scalar_one_or_none()
+            if job is None:
+                return None
+            export_row = session.execute(
+                select(ExportJob)
+                .where(
+                    ExportJob.tenant_id == job.tenant_id,
+                    ExportJob.id == job.resource_id,
+                )
+                .with_for_update()
+            ).scalar_one_or_none()
+            if job.cancel_requested_at is not None:
+                job_cancel_svc.finalize_cancelled_job(
+                    session,
+                    job,
+                    export_row,
+                    reason_code="EXPORT_CANCELLED",
+                )
+                session.commit()
+                continue
+            job.status = "running"
+            job.attempt += 1
+            job.lease_generation += 1
+            job.lease_until = current + timedelta(seconds=60)
+            job.updated_at = current
+            job.version += 1
+            session.commit()
+            return (
+                str(job.tenant_id),
+                str(job.resource_id),
+                str(job.id),
+                job.lease_generation,
             )
-            .order_by(JobRun.created_at, JobRun.id)
-            .with_for_update(skip_locked=True)
-            .limit(1)
-        ).scalar_one_or_none()
-        if job is None:
-            return None
-        job.status = "running"
-        job.attempt += 1
-        job.lease_generation += 1
-        job.lease_until = current + timedelta(seconds=60)
-        job.updated_at = current
-        job.version += 1
-        session.commit()
-        return (
-            str(job.tenant_id),
-            str(job.resource_id),
-            str(job.id),
-            job.lease_generation,
-        )
 
 
 def _fail_export_job(
@@ -635,6 +654,15 @@ def process_export_job(
             or job.lease_until <= current
         ):
             return False
+        if job.cancel_requested_at is not None:
+            job_cancel_svc.finalize_cancelled_job(
+                session,
+                job,
+                row,
+                reason_code="EXPORT_CANCELLED",
+            )
+            session.commit()
+            return True
 
         member = session.get(Membership, (tenant_id, row.requested_by))
         current_permissions = permissions(session, tenant_id, row.requested_by)
@@ -745,6 +773,15 @@ def process_export_job(
                 or job.lease_until <= now()
             ):
                 return False
+            if job.cancel_requested_at is not None:
+                job_cancel_svc.finalize_cancelled_job(
+                    session,
+                    job,
+                    row,
+                    reason_code="EXPORT_CANCELLED",
+                )
+                session.commit()
+                return True
             generated = stage_generated_export_file(
                 session,
                 tenant_id,

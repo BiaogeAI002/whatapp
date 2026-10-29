@@ -45,6 +45,7 @@ from app.modules.files.handoff import (
 from app.modules.files.models import FileRecord
 from app.modules.identity.models import JobRun, Membership
 from app.modules.identity.repository import permissions
+from app.modules.identity.services import job_cancel as job_cancel_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services.common import ServiceError, iso, now
 
@@ -801,48 +802,66 @@ def list_import_error_export_rows(
 
 
 def _claim_next_job(kind: str) -> tuple[str, str, str, int] | None:
-    current = now()
-    with db.session() as session:
-        job = session.execute(
-            select(JobRun)
-            .where(
-                JobRun.kind == kind,
-                or_(
-                    JobRun.status == "pending",
-                    and_(
-                        JobRun.status == "retrying",
-                        or_(
-                            JobRun.next_retry_at.is_(None),
-                            JobRun.next_retry_at <= current,
+    while True:
+        current = now()
+        with db.session() as session:
+            job = session.execute(
+                select(JobRun)
+                .where(
+                    JobRun.kind == kind,
+                    or_(
+                        JobRun.status == "pending",
+                        and_(
+                            JobRun.status == "retrying",
+                            or_(
+                                JobRun.next_retry_at.is_(None),
+                                JobRun.next_retry_at <= current,
+                            ),
+                        ),
+                        and_(
+                            JobRun.kind == kind,
+                            JobRun.status == "running",
+                            JobRun.lease_until.is_not(None),
+                            JobRun.lease_until <= current,
                         ),
                     ),
-                    and_(
-                        JobRun.kind == kind,
-                        JobRun.status == "running",
-                        JobRun.lease_until.is_not(None),
-                        JobRun.lease_until <= current,
-                    ),
-                ),
+                )
+                .order_by(JobRun.created_at, JobRun.id)
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            ).scalar_one_or_none()
+            if job is None:
+                return None
+            import_row = session.execute(
+                select(ContactImport)
+                .where(
+                    ContactImport.tenant_id == job.tenant_id,
+                    ContactImport.id == job.resource_id,
+                )
+                .with_for_update()
+            ).scalar_one_or_none()
+            if job.cancel_requested_at is not None:
+                job_cancel_svc.finalize_cancelled_job(
+                    session,
+                    job,
+                    import_row,
+                    reason_code="CONTACT_IMPORT_CANCELLED",
+                )
+                session.commit()
+                continue
+            job.status = "running"
+            job.attempt += 1
+            job.lease_generation += 1
+            job.lease_until = current + timedelta(seconds=60)
+            job.updated_at = current
+            job.version += 1
+            session.commit()
+            return (
+                str(job.tenant_id),
+                str(job.resource_id),
+                str(job.id),
+                job.lease_generation,
             )
-            .order_by(JobRun.created_at, JobRun.id)
-            .with_for_update(skip_locked=True)
-            .limit(1)
-        ).scalar_one_or_none()
-        if job is None:
-            return None
-        job.status = "running"
-        job.attempt += 1
-        job.lease_generation += 1
-        job.lease_until = current + timedelta(seconds=60)
-        job.updated_at = current
-        job.version += 1
-        session.commit()
-        return (
-            str(job.tenant_id),
-            str(job.resource_id),
-            str(job.id),
-            job.lease_generation,
-        )
 
 
 def _claim_next_validation_job() -> tuple[str, str, str, int] | None:
@@ -949,6 +968,36 @@ def _validate_rows(
     }
 
 
+def _finalize_import_cancellation(
+    tenant_id: str,
+    import_id: str,
+    job_id: str,
+) -> None:
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        row = session.execute(
+            select(ContactImport)
+            .where(
+                ContactImport.tenant_id == tenant_id,
+                ContactImport.id == import_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if job is None or row is None or job.status != "running":
+            return
+        job_cancel_svc.finalize_cancelled_job(
+            session,
+            job,
+            row,
+            reason_code="CONTACT_IMPORT_CANCELLED",
+        )
+        session.commit()
+
+
 def process_validation_job(
     tenant_id: str,
     import_id: str,
@@ -979,6 +1028,15 @@ def process_validation_job(
             or job.lease_until <= current
         ):
             return False
+        if job.cancel_requested_at is not None:
+            job_cancel_svc.finalize_cancelled_job(
+                session,
+                job,
+                row,
+                reason_code="CONTACT_IMPORT_CANCELLED",
+            )
+            session.commit()
+            return True
 
         member = session.execute(
             select(Membership).where(
@@ -1010,6 +1068,8 @@ def process_validation_job(
             session.commit()
             return True
 
+        # 权限门通过后释放 Job 锁；随后行校验事务允许取消请求独立提交。
+        session.commit()
         rows = list(
             session.execute(
                 select(ContactImportRow)
@@ -1039,6 +1099,28 @@ def process_validation_job(
         row.status = "ready"
         row.version += 1
         row.updated_at = current
+
+        # 最终提交前重新读取 Job；取消先到则回滚整批行状态并单独落取消终态。
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        current = now()
+        if (
+            job is None
+            or job.status != "running"
+            or job.lease_generation != generation
+            or job.lease_until is None
+            or job.lease_until <= current
+        ):
+            session.rollback()
+            return False
+        if job.cancel_requested_at is not None:
+            session.rollback()
+            _finalize_import_cancellation(tenant_id, import_id, job_id)
+            return True
         job.status = "succeeded"
         job.processed = len(rows)
         job.succeeded = len(rows)
@@ -1355,6 +1437,15 @@ def process_apply_job(
             or job.lease_until <= current
         ):
             return False
+        if job.cancel_requested_at is not None:
+            job_cancel_svc.finalize_cancelled_job(
+                session,
+                job,
+                row,
+                reason_code="CONTACT_IMPORT_CANCELLED",
+            )
+            session.commit()
+            return True
 
         member = session.execute(
             select(Membership).where(
@@ -1386,6 +1477,8 @@ def process_apply_job(
             session.commit()
             return True
 
+        # 权限门通过后释放 Job 锁；联系人写入仍在同一未提交事务中等待最终取消检查。
+        session.commit()
         rows = list(
             session.execute(
                 select(ContactImportRow)
@@ -1486,6 +1579,28 @@ def process_apply_job(
         row.status = "completed"
         row.version += 1
         row.updated_at = current
+
+        # 最终 Job 锁观察到取消时回滚全部未提交联系人，再以独立事务完成资源取消。
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        current = now()
+        if (
+            job is None
+            or job.status != "running"
+            or job.lease_generation != generation
+            or job.lease_until is None
+            or job.lease_until <= current
+        ):
+            session.rollback()
+            return False
+        if job.cancel_requested_at is not None:
+            session.rollback()
+            _finalize_import_cancellation(tenant_id, import_id, job_id)
+            return True
         job.status = "succeeded"
         job.processed = len(rows)
         job.succeeded = succeeded

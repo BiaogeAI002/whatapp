@@ -32,6 +32,56 @@ def _trace_id() -> str:
     return trace_id if trace_id != "-" else str(uuid.uuid4())
 
 
+def is_cancel_requested(session: Session, tenant_id: str, job_id: str) -> bool:
+    """Read the durable stop flag without changing lock or lease state."""
+
+    return (
+        session.execute(
+            select(JobRun.cancel_requested_at).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.id == job_id,
+            )
+        ).scalar_one_or_none()
+        is not None
+    )
+
+
+def finalize_cancelled_job(
+    session: Session,
+    job: JobRun,
+    resource: object | None,
+    *,
+    reason_code: str,
+) -> None:
+    """Apply the terminal cancellation state and kind-specific safe cleanup."""
+
+    current = now()
+    if isinstance(resource, FileRecord):
+        resource.status = "failed"
+        resource.error_code = reason_code
+        resource.updated_at = current
+        resource.version += 1
+    elif isinstance(resource, ContactImport):
+        resource.status = "cancelled"
+        resource.updated_at = current
+        resource.version += 1
+    elif isinstance(resource, ExportJob):
+        # 未提交结果 File 的导出无需生成替代资源；推进版本使旧请求立即失效。
+        resource.updated_at = current
+        resource.version += 1
+    elif isinstance(resource, KeywordScanRun):
+        # 已提交的命中保留；取消不推进成功水位，也不把本次范围标为扫描成功。
+        resource.finished_at = current
+        resource.updated_at = current
+        resource.version += 1
+    job.status = "cancelled"
+    job.error_code = "JOB_CANCELLED"
+    job.lease_until = None
+    job.next_retry_at = None
+    job.updated_at = current
+    job.version += 1
+
+
 def _lock_file_resource(
     session: Session,
     run: JobRun,
@@ -52,10 +102,12 @@ def _lock_file_resource(
     ):
         raise _conflict("文件扫描资源当前不可取消")
     # 重试尚未重新领取时取消不会触碰私有字节，只把资源明确落为可重试的失败终态。
-    file_row.status = "failed"
-    file_row.error_code = "FILE_SCAN_CANCELLED"
-    file_row.updated_at = current
-    file_row.version += 1
+    finalize_cancelled_job(
+        session,
+        run,
+        file_row,
+        reason_code="FILE_SCAN_CANCELLED",
+    )
 
 
 def _lock_contact_import_resource(
@@ -88,9 +140,12 @@ def _lock_contact_import_resource(
     if not pointer_matches or import_row.initiator_member_id != run.initiator_id:
         raise _conflict("联系人导入资源当前不可取消")
     # 尚未重新领取的导入没有在途事务可回滚；只停止后续批次并保留已生成的行快照。
-    import_row.status = "cancelled"
-    import_row.updated_at = current
-    import_row.version += 1
+    finalize_cancelled_job(
+        session,
+        run,
+        import_row,
+        reason_code="CONTACT_IMPORT_CANCELLED",
+    )
 
 
 def _lock_export_resource(
@@ -115,8 +170,12 @@ def _lock_export_resource(
     ):
         raise _conflict("导出资源当前不可取消")
     # Export 没有独立状态列；推进资源版本使持有旧版本的后续命令失效，且不产生结果 File。
-    export_row.updated_at = current
-    export_row.version += 1
+    finalize_cancelled_job(
+        session,
+        run,
+        export_row,
+        reason_code="EXPORT_CANCELLED",
+    )
 
 
 def _lock_keyword_resource(
@@ -139,9 +198,12 @@ def _lock_keyword_resource(
     ):
         raise _conflict("关键词扫描资源当前不可取消")
     # 已提交的命中与成功水位保留；取消只结束本次扫描，不伪造扫描成功。
-    scan.finished_at = current
-    scan.updated_at = current
-    scan.version += 1
+    finalize_cancelled_job(
+        session,
+        run,
+        scan,
+        reason_code="KEYWORD_SCAN_CANCELLED",
+    )
 
 
 def _cancel_retrying_resource(
@@ -207,12 +269,6 @@ def cancel_job(
             and run.kind in RETRYABLE_INTERNAL_JOB_KINDS
         ):
             _cancel_retrying_resource(session, run, current)
-            run.status = "cancelled"
-            run.error_code = "JOB_CANCELLED"
-            run.lease_until = None
-            run.next_retry_at = None
-            run.updated_at = current
-            run.version += 1
             audit.record_tenant_audit(
                 session,
                 tenant_id=tenant_id,
