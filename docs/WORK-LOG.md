@@ -946,3 +946,17 @@
   RED→GREEN：存在 `privacy_contact.file_id` 时拒绝 downgrade 并保留工件；
   先清理文件后方可降级。修复后 Service 全量 992 passed，coverage
   line 93.02% / branch 80.22%，Ruff 和 mypy 通过。
+
+## 2026-10-28 F21.03-B2 设计与计划
+
+- 用户确认采用本地生命周期完成口径：数据库可识别内容、正文及当前本地派生
+  文件完成清理后才算成功；备份按 DEC05 30 天保留淘汰，恢复重放归 T14；
+  不声称删除 WhatsApp/Evolution 远端副本。
+- 冻结数据清单：Contact 只保留无 PII tombstone；删除 identities、consent、
+  会话、消息和消息子记录；Import 行清 PII；provider Inbox 保留 dedupe 并
+  抹除 payload；隐私/联系人/Import 派生 File 进入删除清单；审计、Job、
+  额度与金额事实保留。
+- append-only consent 将 privacy erase 定为唯一已批准生命周期例外；
+  PrivacyRequest reason 完成后脱敏，最小计数与 hash 写入专用 erase receipt。
+- 已创建 proposed design 与完整 TDD implementation plan；本轮不写 B2 产品
+  代码，等待设计审阅后再按计划实施。
