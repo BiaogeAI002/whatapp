@@ -1067,3 +1067,5 @@
   `docs/delivery/artifacts/f21.02fa/acceptance-result.json` 和 Chrome 截图
   SHA-256 `57e49d2ba0813ca562c80de3fbb65e2d429117cc5858d7a191dba7db8a2bb186`。
   F21.02-F-A 转 connected；REV-036 pending，不合并 `main`。
+- 提交 `f3876f0`、`63a327c` 推送到
+  `origin/feat/f21.02fa-job-recovery-evidence`；分支保留供独立复查。
