@@ -10,7 +10,14 @@ from app.core.request_id import get_request_id
 from app.modules.identity.models import AuditLog, PlatformAuditLog
 from app.modules.identity.services.common import ServiceError
 
-SUPPORTED_ACTIONS = frozenset({"support_access.approve", "job.retry"})
+SUPPORTED_ACTIONS = frozenset(
+    {
+        "support_access.approve",
+        "job.cancel",
+        "job.cancel_request",
+        "job.retry",
+    }
+)
 SUPPORTED_RESOURCE_TYPES = frozenset({"support_access_request", "job"})
 _FORBIDDEN_KEYS = frozenset(
     {

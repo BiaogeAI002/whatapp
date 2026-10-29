@@ -95,14 +95,21 @@ def test_pending_job_cancel_changes_only_job_and_blocks_claim(
     assert _claim_next_file_scan_job() is None
 
 
-def test_nonpending_leased_stale_and_cross_tenant_cancels_fail_cleanly(
+def test_leased_retrying_stale_and_cross_tenant_cancels_follow_state_gate(
     client,
     job_cancel_setup,
     switch_job_actor,
 ):
     operator = switch_job_actor(job_cancel_setup["actors"]["cancel_operator"])
+    running_request = _cancel(
+        client,
+        job_cancel_setup["jobs"]["running"],
+        csrf=operator["csrf"],
+    )
+    assert running_request.status_code == 202
+    assert running_request.json()["data"]["cancel_requested_at"] is not None
+
     for job_id, expected_code in (
-        (job_cancel_setup["jobs"]["running"], "STATE_CONFLICT"),
         (job_cancel_setup["retrying_id"], "STATE_CONFLICT"),
         (job_cancel_setup["leased_id"], "STATE_CONFLICT"),
     ):

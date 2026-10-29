@@ -31,6 +31,7 @@ from app.modules.identity import security as sec
 from app.modules.identity import service
 from app.modules.identity.models import AuthSession
 from app.modules.identity.services import invitations as invitation_svc
+from app.modules.identity.services import job_cancel as job_cancel_svc
 from app.modules.identity.services import job_retry as job_retry_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
@@ -68,6 +69,21 @@ RETRY_JOB_RESPONSES: dict[int | str, dict[str, Any]] = {
     202: {
         "model": SingleEnvelope[sch.JobView],
         "description": "A new retry child was created",
+    },
+    428: {
+        "model": ErrorBody,
+        "description": "If-Match is required",
+    },
+}
+CANCEL_JOB_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **AUTH_ERROR_RESPONSES,
+    200: {
+        "model": SingleEnvelope[sch.JobView],
+        "description": "Job cancelled immediately",
+    },
+    202: {
+        "model": SingleEnvelope[sch.JobView],
+        "description": "Running Job cancellation request accepted",
     },
     428: {
         "model": ErrorBody,
@@ -780,18 +796,22 @@ def get_jobs(
 @org_router.post(
     "/jobs/{job_id}/cancel",
     response_model=SingleEnvelope[sch.JobView],
-    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], CANCEL_JOB_RESPONSES),
     dependencies=[Depends(M_SESSION)],
 )
-def cancel_pending_job(job_id: UUID, request: Request, response: Response):
+def cancel_job(job_id: UUID, request: Request, response: Response):
+    # pending/retrying 立即 cancelled；running 只持久化停止请求，由 worker 在检查点完成。
     actor_view, session_id = _actor(request)
     _require_permission(actor_view, "jobs.cancel")
     check_csrf(request, session_id)
-    data = job_svc.cancel_pending_job(
+    data, accepted = job_cancel_svc.cancel_job(
         _tenant_id(session_id),
         str(job_id),
+        actor_id=str(cast(dict[str, Any], actor_view["member"])["id"]),
         expected_version=_if_match_version(request),
     )
+    if accepted:
+        response.status_code = 202
     response.headers["ETag"] = f'"{data["version"]}"'
     response.headers["Cache-Control"] = "private, no-store"
     return _envelope(data)

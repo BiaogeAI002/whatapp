@@ -39,6 +39,13 @@ def test_lock_contains_contract_surfaces():
         retry["responses"]["200"]["content"]["application/json"]["schema"]
         == retry["responses"]["202"]["content"]["application/json"]["schema"]
     )
+    cancel = schema["paths"]["/api/v1/jobs/{job_id}/cancel"]["post"]
+    assert {"200", "202", "428"}.issubset(cancel["responses"])
+    assert (
+        cancel["responses"]["200"]["content"]["application/json"]["schema"]
+        == cancel["responses"]["202"]["content"]["application/json"]["schema"]
+    )
+    assert "cancel_requested_at" in schema["components"]["schemas"]["JobView"]["properties"]
 
 
 def test_openapi_info_version_matches_version_endpoint():

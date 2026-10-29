@@ -20705,7 +20705,7 @@
     },
     "/api/v1/jobs/{job_id}/cancel": {
       "post": {
-        "operationId": "cancel_pending_job_api_v1_jobs__job_id__cancel_post",
+        "operationId": "cancel_job_api_v1_jobs__job_id__cancel_post",
         "parameters": [
           {
             "in": "path",
@@ -20727,7 +20727,17 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Job cancelled immediately"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_JobView_"
+                }
+              }
+            },
+            "description": "Running Job cancellation request accepted"
           },
           "400": {
             "content": {
@@ -20789,6 +20799,16 @@
             },
             "description": "Unprocessable Entity"
           },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "If-Match is required"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -20833,7 +20853,7 @@
             "M": []
           }
         ],
-        "summary": "Cancel Pending Job",
+        "summary": "Cancel Job",
         "tags": [
           "identity"
         ]
