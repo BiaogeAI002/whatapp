@@ -666,6 +666,7 @@ def patch_member(
         # 授权天花板用会话读侧算好的有效权限集：role_ids 变更只能指向
         # 权限码并集 ⊆ 本集合的目标角色（否则低权管理员可自我提权）
         actor_permissions=_effective_permissions(actor_view),
+        actor_id=str(cast(dict[str, object], actor_view["member"])["id"]),
     )
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)

@@ -19,7 +19,7 @@ from app.core.errors import (
     VALIDATION_FAILED,
     VERSION_CONFLICT,
 )
-from app.modules.identity import repository
+from app.modules.identity import audit, repository
 from app.modules.identity.models import (
     MemberRole,
     Membership,
@@ -229,6 +229,7 @@ def patch_member(
     expected_version: int,
     changes: dict[str, Any],
     actor_permissions: set[str] | None = None,
+    actor_id: str | None = None,
 ) -> dict[str, Any]:
     """修改成员：If-Match 版本 CAS + SM02 状态迁移 + 改权即掉线的单条 UPDATE。
 
@@ -352,6 +353,32 @@ def patch_member(
                             role_id=role_id,
                         )
                     )
+            if actor_id is not None and roles_changed:
+                audit.record_tenant_audit(
+                    session,
+                    tenant_id=tenant_id,
+                    actor_id=actor_id,
+                    action="member.roles_changed",
+                    resource_type="member",
+                    resource_id=member_id,
+                    redacted_diff={
+                        "before_role_ids": current_role_ids,
+                        "after_role_ids": new_role_ids,
+                    },
+                )
+            if actor_id is not None and status_changed:
+                audit.record_tenant_audit(
+                    session,
+                    tenant_id=tenant_id,
+                    actor_id=actor_id,
+                    action="member.status_changed",
+                    resource_type="member",
+                    resource_id=member_id,
+                    redacted_diff={
+                        "before_status": member.status,
+                        "after_status": new_status,
+                    },
+                )
             session.commit()
         except IntegrityError as exc:
             session.rollback()
