@@ -5,8 +5,10 @@ from datetime import UTC, datetime
 
 import pyotp
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
+from app import db
+from app.modules.exports.models import ExportJob
 from app.modules.identity import security as sec
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -290,6 +292,41 @@ def test_approve_creates_one_pending_privacy_job_and_audit(client, privacy_setup
         ).scalar_one()
     assert job_count == 1
     assert audit_count == 1
+
+
+def test_export_approval_creates_one_linked_export_artifact(
+    client,
+    privacy_setup,
+):
+    requester_csrf = _login(client, privacy_setup["requester"])
+    created = _create(
+        client,
+        privacy_setup,
+        requester_csrf,
+        action="export",
+    ).json()["data"]
+    approver_csrf = _login(client, privacy_setup["approver"])
+    approved = client.post(
+        f"/api/v1/privacy-requests/{created['id']}/approve",
+        headers=_headers(approver_csrf, version=1),
+    )
+    assert approved.status_code == 202, approved.text
+    approved_data = approved.json()["data"]
+
+    with db.session() as session:
+        rows = list(
+            session.scalars(
+                select(ExportJob).where(
+                    ExportJob.tenant_id == privacy_setup["tenant"]["id"],
+                    ExportJob.job_id == approved_data["job"]["id"],
+                )
+            )
+        )
+    assert len(rows) == 1
+    assert rows[0].dataset == "privacy_contact"
+    assert rows[0].requested_by == privacy_setup["requester"]["member_id"]
+    assert rows[0].filters["subject_type"] == "contact"
+    assert rows[0].filters["subject_id"] == privacy_setup["contact_id"]
 
 
 def test_self_approval_scope_and_unsupported_subject_are_rejected(client, privacy_setup):

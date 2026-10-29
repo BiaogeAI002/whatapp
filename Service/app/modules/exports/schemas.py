@@ -114,7 +114,7 @@ CreateExportRequest = Annotated[
     ImportErrorsExportRequest | ContactsExportRequest,
     Field(discriminator="dataset"),
 ]
-ExportDataset = Literal["import_errors", "contacts"]
+ExportDataset = Literal["import_errors", "contacts", "privacy_contact"]
 
 
 class ExportView(BaseModel):

@@ -21,6 +21,7 @@ from app.core.errors import (
 )
 from app.modules.conversations.models import Contact
 from app.modules.developer.models import IdempotencyRecord
+from app.modules.exports.models import ExportJob
 from app.modules.identity import audit
 from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import ServiceError, now
@@ -30,6 +31,7 @@ from app.modules.privacy.schemas import CreatePrivacyRequest
 
 _NOT_FOUND = "隐私请求不存在"
 _CURSOR_ERROR = "cursor 无效或已失效"
+_EXPORT_LIFETIME = timedelta(hours=24)
 
 
 def _conflict(message: str) -> ServiceError:
@@ -392,6 +394,23 @@ def approve_request(
         )
         session.add(job)
         session.flush()
+        if row.action == "export":
+            session.add(
+                ExportJob(
+                    tenant_id=tenant_id,
+                    id=str(uuid.uuid4()),
+                    job_id=job.id,
+                    dataset="privacy_contact",
+                    requested_by=row.requested_by,
+                    filters={
+                        "subject_type": row.subject_type,
+                        "subject_id": row.subject_id,
+                    },
+                    fields=["report"],
+                    file_id=None,
+                    expires_at=now() + _EXPORT_LIFETIME,
+                )
+            )
         row.decision = "approved"
         row.decided_by = member_id
         row.decided_at = now()
