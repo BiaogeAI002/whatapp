@@ -12,6 +12,7 @@ from app import db
 from app.core.config import Settings
 from app.core.errors import RATE_LIMITED
 from app.modules.identity import security as sec
+from app.modules.identity.auth_failure_audit import record_auth_failure
 from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import PlatformMembership, PlatformSession, User
 from app.modules.identity.services import throttle
@@ -37,6 +38,15 @@ def platform_login(email: str, password: str) -> LoginResult:
         # 以提交邮箱为节流身份：账号不存在同样计数，锁定行为不泄露账号存在性
         retry_after = throttle.check(session, "platform", identity)
         if retry_after is not None:
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="password",
+                reason="throttle_locked",
+                target_tenant_id=None,
+                rate_limited=True,
+            )
+            session.commit()
             raise ServiceError(
                 RATE_LIMITED,
                 "尝试次数过多，请稍后再试",
@@ -62,7 +72,25 @@ def platform_login(email: str, password: str) -> LoginResult:
             or user.disabled
             or not password_ok
         ):
-            throttle.record_failure(session, "platform", identity)
+            if user is None:
+                reason = "user_not_found"
+            elif user.disabled:
+                reason = "user_disabled"
+            elif membership is None:
+                reason = "membership_not_found"
+            elif membership.status != "active":
+                reason = "membership_inactive"
+            else:
+                reason = "invalid_password"
+            throttle.record_failure(session, "platform", identity, commit=False)
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="password",
+                reason=reason,
+                target_tenant_id=None,
+            )
+            session.commit()
             raise ServiceError(sec.INVALID_CREDENTIALS, "邮箱或密码不正确", status_code=401)
         throttle.reset(session, "platform", identity)
         # P 始终需要 MFA：已绑定走 login 挑战，未绑定只允许 enrollment（WF01/SM01）

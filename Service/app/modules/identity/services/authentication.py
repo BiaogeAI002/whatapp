@@ -11,6 +11,7 @@ from app import db
 from app.core.config import Settings
 from app.core.errors import RATE_LIMITED
 from app.modules.identity import security as sec
+from app.modules.identity.auth_failure_audit import record_auth_failure
 from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import AuthChallenge, Membership, Tenant, User
 from app.modules.identity.repository import permissions
@@ -72,6 +73,18 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
         identity = f"{tenant_code}|{username.strip().lower()}"
         retry_after = throttle.check(session, "tenant", identity)
         if retry_after is not None:
+            tenant = session.execute(
+                select(Tenant).where(Tenant.code == tenant_code)
+            ).scalar_one_or_none()
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="password",
+                reason="throttle_locked",
+                target_tenant_id=tenant.id if tenant is not None else None,
+                rate_limited=True,
+            )
+            session.commit()
             raise ServiceError(
                 RATE_LIMITED,
                 "尝试次数过多，请稍后再试",
@@ -122,17 +135,61 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
         password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
         password_ok = sec.verify_password(password_hash, password)
         if tenant is None or user is None or user.disabled or not password_ok:
-            throttle.record_failure(session, "tenant", identity)
+            if tenant is None:
+                reason = "tenant_not_found"
+            elif user is None:
+                reason = "user_not_found"
+            elif user.disabled:
+                reason = "user_disabled"
+            else:
+                reason = "invalid_password"
+            throttle.record_failure(session, "tenant", identity, commit=False)
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="password",
+                reason=reason,
+                target_tenant_id=tenant.id if tenant is not None else None,
+            )
+            session.commit()
             raise ServiceError(sec.INVALID_CREDENTIALS, "用户名或密码不正确", status_code=401)
         if member is None or member.status != "active":
-            throttle.record_failure(session, "tenant", identity)
+            throttle.record_failure(session, "tenant", identity, commit=False)
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="password",
+                reason=(
+                    "member_not_found"
+                    if member is None
+                    else "member_inactive"
+                ),
+                target_tenant_id=tenant.id,
+            )
+            session.commit()
             raise ServiceError(sec.INVALID_CREDENTIALS, "用户名或密码不正确", status_code=401)
 
         current_permissions = permissions(session, tenant.id, member.id)
         is_admin = bool(current_permissions & sec.ADMIN_PERMISSIONS)
         if tenant.status == "archived":
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="password",
+                reason="tenant_archived",
+                target_tenant_id=tenant.id,
+            )
+            session.commit()
             raise ServiceError(sec.TENANT_DISABLED, "租户不可用", status_code=403)
         if tenant.status in {"suspended", "expired"} and not is_admin:
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="password",
+                reason=f"tenant_{tenant.status}",
+                target_tenant_id=tenant.id,
+            )
+            session.commit()
             raise ServiceError(sec.TENANT_DISABLED, "租户不可用", status_code=403)
         if is_admin:
             purpose = "login" if user.mfa_secret_ref else "mfa_enrollment"
