@@ -23,6 +23,10 @@ export type PatchTenantRequest = components['schemas']['PatchTenantRequest']
 export type CreateDomainRequest = components['schemas']['CreateDomainRequest']
 export type DomainCreateView = components['schemas']['DomainCreateView']
 export type JobView = components['schemas']['JobView']
+export type PrivacyRequestView = components['schemas']['PrivacyRequestView']
+export type CreatePrivacyRequest = components['schemas']['CreatePrivacyRequest']
+export type RejectPrivacyRequest = components['schemas']['RejectPrivacyRequest']
+export type PrivacyApprovalView = components['schemas']['PrivacyApprovalView']
 export interface JobQuery {
   status?: JobView['status']
   kind?: string
@@ -198,6 +202,8 @@ export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_Vis
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
 export type KeywordHitListEnvelope = components['schemas']['ListEnvelope_KeywordHitView_']
 export type JobListEnvelope = components['schemas']['ListEnvelope_JobView_']
+export type PrivacyRequestListEnvelope =
+  components['schemas']['ListEnvelope_PrivacyRequestView_']
 
 export interface Envelope<T> {
   data: T
@@ -751,6 +757,68 @@ export class ApiClient {
   getJob(id: string): Promise<Envelope<JobView>> {
     return this.request<Envelope<JobView>>(
       `/api/v1/jobs/${encodeURIComponent(id)}`,
+    )
+  }
+
+  listPrivacyRequests(input: {
+    decision?: PrivacyRequestView['decision']
+    limit?: number
+    cursor?: string
+  } = {}): Promise<PrivacyRequestListEnvelope> {
+    return this.request<PrivacyRequestListEnvelope>(
+      `/api/v1/privacy-requests${observationQueryString({
+        decision: input.decision,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  getPrivacyRequest(id: string): Promise<Envelope<PrivacyRequestView>> {
+    return this.request<Envelope<PrivacyRequestView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createPrivacyRequest(
+    body: CreatePrivacyRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<PrivacyRequestView>> {
+    return this.request<Envelope<PrivacyRequestView>>(
+      '/api/v1/privacy-requests',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  approvePrivacyRequest(
+    id: string,
+    version: number,
+  ): Promise<Envelope<PrivacyApprovalView>> {
+    return this.request<Envelope<PrivacyApprovalView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/approve`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  rejectPrivacyRequest(
+    id: string,
+    version: number,
+    body: RejectPrivacyRequest,
+  ): Promise<Envelope<PrivacyRequestView>> {
+    return this.request<Envelope<PrivacyRequestView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
     )
   }
 

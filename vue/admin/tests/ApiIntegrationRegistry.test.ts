@@ -57,7 +57,6 @@ describe('frontend API integration registry', () => {
     expect(remainingRuntime?.pageIds).toEqual([
       'runtime-logs',
       'notification-logs',
-      'privacy',
     ])
     expect(
       frontendIntegrationRegistry.find(item => item.feature === 'F22')?.state,
@@ -79,7 +78,22 @@ describe('frontend API integration registry', () => {
     expect(remainingRuntime?.pageIds).toEqual([
       'runtime-logs',
       'notification-logs',
-      'privacy',
+    ])
+  })
+
+  it('tracks F21.03-A privacy review as a separate integration slice', () => {
+    const privacy = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.03-A',
+    )
+
+    expect(privacy?.state).toBe('adapter-ready')
+    expect(privacy?.pageIds).toEqual(['privacy'])
+    expect(privacy?.apiMethods).toEqual([
+      'listPrivacyRequests',
+      'getPrivacyRequest',
+      'createPrivacyRequest',
+      'approvePrivacyRequest',
+      'rejectPrivacyRequest',
     ])
   })
 

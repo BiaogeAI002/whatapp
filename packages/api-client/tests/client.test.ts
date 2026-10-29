@@ -1959,6 +1959,107 @@ describe('ApiClient', () => {
   })
 })
 
+describe('F21.03-A privacy request client', () => {
+  it('creates, lists, approves and rejects privacy requests', async () => {
+    const privacy = {
+      id: '80000000-0000-4000-8000-000000000001',
+      subject_type: 'contact' as const,
+      subject_id: '70000000-0000-4000-8000-000000000001',
+      action: 'erase' as const,
+      reason: 'synthetic privacy request',
+      decision: 'pending' as const,
+      requested_by: '90000000-0000-4000-8000-000000000001',
+      job_id: null,
+      decided_by: null,
+      decided_at: null,
+      decision_reason: null,
+      created_at: '2026-10-28T12:00:00Z',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-privacy' },
+            trace_id: 'csrf-privacy',
+          })
+        }
+        if (path.endsWith('/approve')) {
+          return jsonResponse(202, {
+            data: {
+              request: { ...privacy, decision: 'approved', version: 2 },
+              job: {
+                id: 'a0000000-0000-4000-8000-000000000001',
+                kind: 'privacy_erase',
+                status: 'pending',
+                processed: 0,
+                succeeded: 0,
+                failed: 0,
+                resource: { type: 'privacy_request', id: privacy.id, url: null },
+                result_resource: null,
+                error_code: null,
+                created_at: '2026-10-28T12:00:00Z',
+                status_url: `/api/v1/jobs/${privacy.id}`,
+                version: 1,
+                retry_of_job_id: null,
+                cancel_requested_at: null,
+              },
+            },
+            trace_id: 'privacy-approve',
+          })
+        }
+        if (path.endsWith('/reject')) {
+          return jsonResponse(200, {
+            data: {
+              ...privacy,
+              decision: 'rejected',
+              decision_reason: 'insufficient evidence',
+              version: 2,
+            },
+            trace_id: 'privacy-reject',
+          })
+        }
+        if (init?.method === 'POST') {
+          return jsonResponse(201, { data: privacy, trace_id: 'privacy-create' })
+        }
+        return jsonResponse(200, {
+          data: [privacy],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'privacy-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listPrivacyRequests({ decision: 'pending', limit: 20 })
+    const created = await client.createPrivacyRequest(
+      {
+        subject_type: 'contact',
+        subject_id: privacy.subject_id,
+        action: 'erase',
+        reason: privacy.reason,
+      },
+      'privacy-create-key-0001',
+    )
+    const approved = await client.approvePrivacyRequest(privacy.id, 1)
+    const rejected = await client.rejectPrivacyRequest(
+      privacy.id,
+      1,
+      { reason: 'insufficient evidence' },
+    )
+
+    expect(listed.data[0]?.decision).toBe('pending')
+    expect(created.data.id).toBe(privacy.id)
+    expect(approved.data.job.status).toBe('pending')
+    expect(rejected.data.decision).toBe('rejected')
+    expect(requests.map(call => call.input)).toContain(
+      '/api/v1/privacy-requests?decision=pending&limit=20',
+    )
+  })
+})
+
 describe('API03 grant and support transport', () => {
   it('restores the current S view through its dedicated authenticated endpoint', async () => {
     const calls: unknown[] = []

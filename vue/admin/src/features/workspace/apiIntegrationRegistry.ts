@@ -287,6 +287,20 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     apiMethods: ['cancelJob'],
     reason: '五类本地 Job 的 retrying 立即取消、running 持久停止请求、worker 检查点和真实 Chrome 验收已接入。',
   },
-  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs', 'privacy'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志、通知记录和隐私审批仍未接入。' },
+  {
+    feature: 'F21.03-A',
+    apiGroup: 'API21',
+    state: 'adapter-ready',
+    pageIds: ['privacy'],
+    apiMethods: [
+      'listPrivacyRequests',
+      'getPrivacyRequest',
+      'createPrivacyRequest',
+      'approvePrivacyRequest',
+      'rejectPrivacyRequest',
+    ],
+    reason: 'Contact 隐私请求、审批 Job 事务和真实页面已接入；等待真实 Chrome 验收后转 connected。',
+  },
+  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志和通知记录仍未接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]
