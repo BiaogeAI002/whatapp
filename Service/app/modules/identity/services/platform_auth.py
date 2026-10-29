@@ -128,23 +128,73 @@ def verify_platform_mfa(
 ) -> dict[str, Any]:
     with db.session() as session:
         # platform 受众的 login 挑战才能过守卫；tenant 挑战在这里被 audience 检查拒绝
-        challenge = pending_challenge(
-            session, challenge_id, audience="platform", purpose="login"
-        )
+        try:
+            challenge = pending_challenge(
+                session, challenge_id, audience="platform", purpose="login"
+            )
+        except ServiceError as exc:
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="mfa",
+                reason=exc.code,
+                target_tenant_id=None,
+            )
+            session.commit()
+            raise
         user = session.execute(select(User).where(User.id == challenge.user_id)).scalar_one()
         membership = session.execute(
             select(PlatformMembership).where(PlatformMembership.id == challenge.subject_id)
         ).scalar_one_or_none()
         if user.disabled or membership is None or membership.status != "active":
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="mfa",
+                reason="identity_unavailable",
+                target_tenant_id=None,
+            )
+            session.commit()
             raise ServiceError(sec.INVALID_CREDENTIALS, "身份不可用", status_code=403)
         try:
             secret = keyring(settings).decrypt(
                 user.mfa_secret_ref or "", context=f"user-mfa:{user.id}"
             )
         except SecretKeyError as exc:
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="mfa",
+                reason="mfa_credential_unavailable",
+                target_tenant_id=None,
+            )
+            session.commit()
             raise ServiceError(sec.SERVICE_UNAVAILABLE, "MFA 凭据不可用", status_code=503) from exc
         if not sec.totp_verify(secret, code):
-            record_challenge_failure(session, challenge)
+            locked = record_challenge_failure(session, challenge, commit=False)
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="mfa",
+                reason="invalid_code",
+                target_tenant_id=None,
+            )
+            if locked:
+                record_auth_failure(
+                    session,
+                    realm="platform",
+                    stage="mfa",
+                    reason="challenge_locked",
+                    target_tenant_id=None,
+                    rate_limited=True,
+                )
+            session.commit()
+            if locked:
+                raise ServiceError(
+                    sec.CHALLENGE_LOCKED,
+                    "错误次数过多，请重新登录",
+                    status_code=409,
+                )
             raise ServiceError(sec.MFA_CODE_INVALID, "验证码不正确", status_code=401)
         # 挑战消费与平台会话签发同一事务：CAS 同时限定 platform/login 受众，
         # 防止并发下挑战被重复消费或被其他受众的验证路径误消费

@@ -227,7 +227,12 @@ def expire_challenge(session: Session, challenge: AuthChallenge) -> None:
     session.commit()
 
 
-def record_challenge_failure(session: Session, challenge: AuthChallenge) -> None:
+def record_challenge_failure(
+    session: Session,
+    challenge: AuthChallenge,
+    *,
+    commit: bool = True,
+) -> bool:
     current_time = now()
     updated = session.execute(
         text(
@@ -242,10 +247,13 @@ def record_challenge_failure(session: Session, challenge: AuthChallenge) -> None
     if rowcount(updated) != 1:
         session.rollback()
         raise ServiceError(sec.CHALLENGE_CONSUMED, "挑战已被处理", status_code=409)
-    session.commit()
+    if commit:
+        session.commit()
     session.refresh(challenge)
-    if challenge.attempts >= 5:
+    locked = challenge.attempts >= 5
+    if commit and locked:
         raise ServiceError(sec.CHALLENGE_LOCKED, "错误次数过多，请重新登录", status_code=409)
+    return locked
 
 
 def pending_challenge(
@@ -276,9 +284,28 @@ def verify_mfa(
     challenge_id: str, code: str, *, settings: Settings | None = None
 ) -> dict[str, Any]:
     with db.session() as session:
-        challenge = pending_challenge(
-            session, challenge_id, audience="tenant", purpose="login"
+        challenge_row = session.execute(
+            select(AuthChallenge).where(
+                AuthChallenge.challenge_hash == sec.token_hash(challenge_id)
+            )
+        ).scalar_one_or_none()
+        target_tenant_id = (
+            challenge_row.tenant_id if challenge_row is not None else None
         )
+        try:
+            challenge = pending_challenge(
+                session, challenge_id, audience="tenant", purpose="login"
+            )
+        except ServiceError as exc:
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="mfa",
+                reason=exc.code,
+                target_tenant_id=target_tenant_id,
+            )
+            session.commit()
+            raise
         user = session.execute(select(User).where(User.id == challenge.user_id)).scalar_one()
         member = session.execute(
             select(Membership).where(
@@ -290,15 +317,54 @@ def verify_mfa(
             select(Tenant).where(Tenant.id == challenge.tenant_id)
         ).scalar_one_or_none()
         if user.disabled or member is None or member.status != "active" or tenant is None:
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="mfa",
+                reason="identity_unavailable",
+                target_tenant_id=challenge.tenant_id,
+            )
+            session.commit()
             raise ServiceError(sec.INVALID_CREDENTIALS, "身份不可用", status_code=403)
         try:
             secret = keyring(settings).decrypt(
                 user.mfa_secret_ref or "", context=f"user-mfa:{user.id}"
             )
         except SecretKeyError as exc:
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="mfa",
+                reason="mfa_credential_unavailable",
+                target_tenant_id=challenge.tenant_id,
+            )
+            session.commit()
             raise ServiceError(sec.SERVICE_UNAVAILABLE, "MFA 凭据不可用", status_code=503) from exc
         if not sec.totp_verify(secret, code):
-            record_challenge_failure(session, challenge)
+            locked = record_challenge_failure(session, challenge, commit=False)
+            record_auth_failure(
+                session,
+                realm="tenant",
+                stage="mfa",
+                reason="invalid_code",
+                target_tenant_id=challenge.tenant_id,
+            )
+            if locked:
+                record_auth_failure(
+                    session,
+                    realm="tenant",
+                    stage="mfa",
+                    reason="challenge_locked",
+                    target_tenant_id=challenge.tenant_id,
+                    rate_limited=True,
+                )
+            session.commit()
+            if locked:
+                raise ServiceError(
+                    sec.CHALLENGE_LOCKED,
+                    "错误次数过多，请重新登录",
+                    status_code=409,
+                )
             raise ServiceError(sec.MFA_CODE_INVALID, "验证码不正确", status_code=401)
         consumed = session.execute(
             text(
