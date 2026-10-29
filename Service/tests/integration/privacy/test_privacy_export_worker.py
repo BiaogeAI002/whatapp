@@ -13,7 +13,9 @@ from app.modules.conversations.models import Contact
 from app.modules.exports.models import ExportJob
 from app.modules.files.models import FileRecord
 from app.modules.identity.models import AuditLog, JobRun, Membership
+from app.modules.identity.services.common import ServiceError, now
 from app.modules.privacy import service as privacy_service
+from app.modules.privacy import worker_service
 from app.modules.privacy.schemas import CreatePrivacyRequest
 from app.modules.privacy.worker_service import (
     _claim_next_privacy_export_job,
@@ -214,3 +216,100 @@ def test_worker_records_storage_failure(privacy_setup, tmp_path):
     assert job.error_code == "PRIVACY_EXPORT_GENERATION_FAILED"
     assert export.file_id is None
     assert files == []
+
+
+def test_worker_claim_finalizes_pending_cancel_request(privacy_setup, tmp_path):
+    approved = _approved_export(privacy_setup)
+    with db.session() as session:
+        job = session.get(JobRun, (approved["tenant"]["id"], approved["job_id"]))
+        assert job is not None
+        job.cancel_requested_at = now()
+        job.cancel_requested_by = approved["approver"]["member_id"]
+        job.version += 1
+        session.commit()
+
+    assert run_once(
+        settings=Settings(
+            app_env="test",
+            files_private_dir=str(tmp_path / "private"),
+        )
+    ) is False
+    job, export, _ = _state(approved["tenant"]["id"], approved["job_id"])
+    assert job.status == "cancelled"
+    assert job.error_code == "JOB_CANCELLED"
+    assert export.file_id is None
+
+
+def test_worker_rejects_job_changed_after_report_generation(
+    privacy_setup,
+    tmp_path,
+    monkeypatch,
+):
+    approved = _approved_export(privacy_setup)
+    original = worker_service.build_contact_privacy_export
+
+    def generate_then_invalidate(session, tenant_id, subject_id):
+        result = original(session, tenant_id, subject_id)
+        with db.session() as invalidator:
+            job = invalidator.get(
+                JobRun,
+                (approved["tenant"]["id"], approved["job_id"]),
+            )
+            assert job is not None
+            job.status = "failed"
+            job.error_code = "TEST_INVALIDATED"
+            job.version += 1
+            invalidator.commit()
+        return result
+
+    monkeypatch.setattr(
+        worker_service,
+        "build_contact_privacy_export",
+        generate_then_invalidate,
+    )
+    claim = _claim_next_privacy_export_job()
+    assert claim is not None
+    assert process_privacy_export_job(
+        *claim,
+        settings=Settings(
+            app_env="test",
+            files_private_dir=str(tmp_path / "private"),
+        ),
+    ) is False
+    _, export, _ = _state(approved["tenant"]["id"], approved["job_id"])
+    assert export.file_id is None
+
+
+def test_worker_cleans_staged_file_when_audit_write_fails(
+    privacy_setup,
+    tmp_path,
+    monkeypatch,
+):
+    approved = _approved_export(privacy_setup)
+    original_audit = worker_service._audit
+    calls = 0
+
+    def fail_first_audit(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ServiceError(
+                "PRIVACY_EXPORT_AUDIT_FAILED",
+                "synthetic audit failure",
+                status_code=500,
+            )
+        return original_audit(*args, **kwargs)
+
+    monkeypatch.setattr(worker_service, "_audit", fail_first_audit)
+    private_root = tmp_path / "private"
+    result = process_privacy_export_job(
+        *_claim_next_privacy_export_job(),
+        settings=Settings(app_env="test", files_private_dir=str(private_root)),
+    )
+    assert result is True
+    job, export, _ = _state(approved["tenant"]["id"], approved["job_id"])
+    assert job.status == "failed"
+    assert job.error_code == "PRIVACY_EXPORT_AUDIT_FAILED"
+    assert export.file_id is None
+    if private_root.exists():
+        assert [path for path in private_root.rglob("*") if path.is_file()] == []

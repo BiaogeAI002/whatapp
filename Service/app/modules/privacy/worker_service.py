@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import timedelta
+from typing import Literal
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
@@ -87,7 +88,7 @@ def _audit(
     actor_id: str,
     request_id: str,
     action: str,
-    result: str,
+    result: Literal["success", "failure"],
     diff: dict[str, object],
 ) -> None:
     audit.record_tenant_audit(

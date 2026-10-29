@@ -896,3 +896,45 @@
   F21.03-A 转 connected；F21.03 实际 export/erase execution、worker、
   visitor/site identity、平台请求、缓存/对象/备份处理和恢复演练仍未完成。
   REV-032 独立复查 pending，不合并 `main`。
+
+## 2026-10-28 F21.03-B1 Contact 隐私导出执行
+
+- 用户要求完成 F21.03-B1。先冻结 JSON 数据范围、上限、24 小时 File、
+  requester/approver 下载和通用 File 隐藏，再按 TDD 拆分 rev34、报告、
+  worker、状态/票据、前端和 Chrome。
+- rev34 `d9e4f1a2b603` 扩展 `export_jobs.dataset=privacy_contact` 并回填
+ 既有 approved export。批准导出时同事务创建 privacy Job 和唯一 ExportJob；
+  擦除仍不创建导出工件。
+- 新增 `contact-privacy-export-v1` 报告：Contact 资料、identities、同意、
+  会话、文本消息和关键词命中；排除附件字节、其他租户、成员内部信息、
+  审计/账单/备份。上限 1,000 会话、10,000 消息、10,000 命中、10 MiB，
+  超限失败且不截断。
+- 独立 `privacy_worker` 以 lease/generation 领取 `privacy_export`，执行前
+  核对 approved 请求、Job、ExportJob、Contact 和 approver 当前
+  `privacy.approve`；生成私有 JSON File 并写 complete/fail 审计。
+- 新增 `GET /privacy-requests/{id}/export` 与
+  `POST /privacy-requests/{id}/download-tickets`。状态要求
+  `privacy.review`；ticket 还要求 CSRF，只允许原 requester/approver，
+  仍绑定 60 秒 tenant/member/M session。通用 `/files` 和 File detail
+  隐藏隐私导出产物。
+- 现有 retention worker 扩展识别 succeeded `privacy_export` owner；到期
+  隐私导出 File 使用同一 file_delete 链路，未到期或失败 owner 保留。
+- `/privacy`、API Client 和 OpenAPI 同步状态、文件大小/hash/到期和下载入口；
+  页面轮询 pending/running/retrying，终态停止。
+- 真实 Chrome 在干净 `acme-f2103b1` 生成请求
+  `d81cd873-3409-4ec7-a72d-d220f1189035`、Job
+  `65704de4-7fad-438f-bb7a-cd3f616c4d60` 和 2,692-byte
+  `contact-privacy-d81cd873.json`；包含 2 条消息、1 个关键词命中，排除
+  另一租户 secret。requester/approver 下载 200，其他 reviewer 和跨会话
+  复用 ticket 403，通用 File 与跨租户 404。
+- 全量首跑发现本地容器遗留的 `Service/runtime/private-files` 为
+  `nobody:nogroup`/`0700`，导致既有 exports 组 3 failed + 14 errors；
+  隔离 `FILES_PRIVATE_DIR` 后该组 31/31，通过真实 MySQL 全量 991 passed。
+  coverage line 93.02% / branch 80.22%；OpenAPI lock/TypeScript 双跑、
+  API Client 51/51、Admin 259/259、`pnpm check`、Ruff、mypy 163 files、
+  Alembic `d9e4f1a2b603 (head)`/check 和 Compose 均通过。
+- 证据见 `docs/delivery/F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md`、
+  `docs/delivery/artifacts/f21.03b1/acceptance-result.json` 和 Chrome 截图。
+  F21.03-B1 转 connected；erase、附件字节、visitor/site identity、平台
+  请求、缓存/对象/备份处理和恢复演练仍未完成。独立复查 pending，
+  不合并 `main`。

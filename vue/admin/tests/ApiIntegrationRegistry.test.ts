@@ -37,6 +37,7 @@ describe('frontend API integration registry', () => {
       'F21.02-C',
       'F21.02-D',
       'F21.03-A',
+      'F21.03-B1',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -82,19 +83,33 @@ describe('frontend API integration registry', () => {
     ])
   })
 
-  it('tracks F21.03-A privacy review as a separate integration slice', () => {
-    const privacy = frontendIntegrationRegistry.find(
+  it('tracks privacy review and export execution as separate integration slices', () => {
+    const review = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.03-A',
     )
+    const privacyExport = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.03-B1',
+    )
 
-    expect(privacy?.state).toBe('connected')
-    expect(privacy?.pageIds).toEqual(['privacy'])
-    expect(privacy?.apiMethods).toEqual([
+    expect(review?.state).toBe('connected')
+    expect(review?.pageIds).toEqual([])
+    expect(review?.apiMethods).toEqual([
       'listPrivacyRequests',
       'getPrivacyRequest',
       'createPrivacyRequest',
       'approvePrivacyRequest',
       'rejectPrivacyRequest',
+    ])
+    expect(privacyExport?.state).toBe('connected')
+    expect(privacyExport?.pageIds).toEqual(['privacy'])
+    expect(privacyExport?.apiMethods).toEqual([
+      'listPrivacyRequests',
+      'getPrivacyRequest',
+      'createPrivacyRequest',
+      'approvePrivacyRequest',
+      'rejectPrivacyRequest',
+      'getPrivacyExport',
+      'createPrivacyExportDownloadTicket',
     ])
   })
 

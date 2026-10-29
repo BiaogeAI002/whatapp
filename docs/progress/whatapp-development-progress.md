@@ -486,3 +486,21 @@ flowchart LR
 - F21.03 实际导出/擦除执行、worker、visitor/site identity、平台请求、
   缓存/对象/备份处理和恢复演练仍未完成；REV-032 独立复查 pending，不合并
   `main`。
+
+### 2026-10-28 F21.03-B1 Contact 隐私导出执行
+
+- rev34 `d9e4f1a2b603` 扩展 `export_jobs.dataset=privacy_contact` 并回填
+  既有 approved export；批准导出同事务创建 privacy Job 和 ExportJob。
+- 独立 privacy worker 生成 `contact-privacy-export-v1` JSON，包含 Contact、
+  identities、同意、会话、文本和关键词命中；排除附件字节、其他租户、
+  内部负责人/已读、秘密、审计和备份。
+- 报告上限 1,000 会话、10,000 消息、10,000 命中、10 MiB；结果 File 24h
+  到期并纳入 retention。通用 `/files` 隐藏隐私导出产物。
+- requester/approver 可获取 60 秒同 M session ticket；其他 reviewer、
+  新会话和跨租户拒绝。`/privacy`、API Client 和 OpenAPI 已同步状态/下载。
+- 真实 Chrome 下载 2,692-byte JSON，2 条消息/1 个命中，其他租户 secret
+  缺席。F21.03-B1 转 connected。
+- 最终 Service 全量 991 passed，line 93.02% / branch 80.22%；OpenAPI
+  双跑、API Client 51、Admin 259、Ruff、mypy、Alembic 和 Compose 通过。
+- Contact erase、附件字节、visitor/site identity、平台请求、缓存/对象/
+  备份处理和恢复演练仍未完成；独立复查 pending，不合并 `main`。

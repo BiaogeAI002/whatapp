@@ -1155,3 +1155,55 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - F21.03 实际 export/erase execution、worker、visitor/site identity、平台请求、
   缓存/对象/备份处理和恢复演练仍未完成。
 - F21 运行日志、通知和运维恢复仍待后续；当前堆叠分支不合并 `main`。
+
+<a id="impact-026"></a>
+
+## IMPACT-026：F21.03-B1 Contact 隐私导出执行（2026-10-28）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.03b1-contact-privacy-export` |
+| 基线 | F21.03-A `81ce7a3` |
+| `main` | 未合并本分支 |
+| 功能状态 | F21.03-B1 `connected`；F21.03/AC21.03 仍部分 |
+| 独立技术复查 | pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev34 扩展 dataset `privacy_contact`，回填既有 approved export | 不新增隐私导出表或附件字节 |
+| 审批事务 | export approval 同时创建 Job 和 ExportJob | erase 不创建导出工件 |
+| worker | 独立 `privacy_worker` 执行 approved Contact export | 不消费 erase，不执行备份/缓存/对象处理 |
+| 报告 | 有界 JSON：Contact、身份、同意、会话、文本、关键词命中 | 10,000 消息/10 MiB 等超限失败，不截断 |
+| File | 复用 private export File、24 小时到期和 retention | 通用 `/files` 列表/详情隐藏 |
+| 下载 | requester/approver 可签发 60 秒同 M session ticket | 其他 reviewer、跨会话、跨租户拒绝 |
+| UI | `/privacy` 显示生成状态、元数据和下载 | 不伪造导出执行或恢复完成 |
+
+### 跨层影响
+
+- F21.02 Job 列表可读取 `privacy_export` 状态；本切片不增加 privacy Job
+  retry，pending 仍可由既有 cancel 取消。
+- F21.01 审计新增 `privacy_export.complete/fail`，不记录正文或 File 内容。
+- F20 File 下载/retention 增加 privacy_contact 策略，复用短时票据和
+  `file_delete` worker。
+- API Client、OpenAPI、Vue 和 Compose 新增 privacy worker。
+
+### 验证证据
+
+- 真实 Chrome 生成 2,692-byte JSON，2 条消息、1 个命中；
+  requester/approver 200，其他 reviewer/跨会话 403，通用 File/跨租户 404。
+- rev34 往返与回填 2 passed、报告 4 passed、worker/retention 10 passed、
+  API 4 passed，OpenAPI lock/TypeScript 连续双跑哈希一致。
+- Service 真实 MySQL 全量 991 passed；line 93.02% / branch 80.22%。
+  API Client 51/51、Admin 259/259、`pnpm check`、Ruff、mypy 163 files、
+  Alembic `d9e4f1a2b603 (head)` 零漂移和 Compose 通过。
+- 详细记录：[F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md](F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md)。
+
+### 未关闭门禁
+
+- Contact erase、附件字节、visitor/site identity、平台请求、缓存/对象/
+  备份处理和恢复演练。
+- F21.03/AC21.03 不整体关闭；独立复查 pending；当前分支不合并 `main`。

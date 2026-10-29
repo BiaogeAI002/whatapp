@@ -88,7 +88,7 @@ describe('PrivacyView', () => {
   it('loads real requests and approves into a pending privacy Job', async () => {
     const wrapper = render()
     await flushPromises()
-    expect(wrapper.text()).toContain('F21.03-A · connected')
+    expect(wrapper.text()).toContain('F21.03-B1 · connected')
     expect(wrapper.text()).toContain('主体要求删除数据')
     await wrapper.findAll('button').find(button => button.text() === '批准')!.trigger('click')
     await wrapper.findAll('button').find(button => button.text() === '确认批准')!.trigger('click')
@@ -135,5 +135,103 @@ describe('PrivacyView', () => {
     const firstStep = wrapper.find('.recovery-runbook li')
     expect(firstStep.find('span').text()).toBe('1')
     expect(firstStep.find('p').text()).toContain('验证加密备份清单')
+  })
+
+  it('shows export execution status and downloads only for the requester', async () => {
+    const exportRequest: PrivacyRequestView = {
+      ...request,
+      action: 'export',
+      decision: 'approved',
+      requested_by: '90000000-0000-4000-8000-000000000099',
+      decided_by: '90000000-0000-4000-8000-000000000098',
+      job_id: 'a0000000-0000-4000-8000-000000000001',
+      version: 2,
+    }
+    vi.mocked(api.listPrivacyRequests).mockResolvedValue({
+      data: [exportRequest],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'privacy-list',
+    })
+    vi.spyOn(api, 'getPrivacyExport').mockResolvedValue({
+      data: {
+        request_id: exportRequest.id,
+        status: 'succeeded',
+        file_id: 'b0000000-0000-4000-8000-000000000001',
+        filename: 'contact-privacy.json',
+        size_bytes: 512,
+        sha256: 'a'.repeat(64),
+        expires_at: '2026-10-29T12:00:00Z',
+        error_code: null,
+        download_available: true,
+      },
+      trace_id: 'privacy-export',
+    })
+    vi.spyOn(api, 'createPrivacyExportDownloadTicket').mockResolvedValue({
+      data: {
+        ticket_url: '/api/v1/file-downloads/privacy-ticket',
+        expires_at: '2026-10-28T12:01:00Z',
+      },
+      trace_id: 'privacy-ticket',
+    })
+    const clickedHrefs: string[] = []
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clickedHrefs.push(this.href)
+      })
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.getPrivacyExport).toHaveBeenCalledWith(exportRequest.id)
+    expect(wrapper.text()).toContain('导出成功')
+    expect(wrapper.text()).toContain('contact-privacy.json')
+    await wrapper.findAll('button').find(button => button.text() === '下载数据副本')!.trigger('click')
+    await flushPromises()
+    expect(api.createPrivacyExportDownloadTicket).toHaveBeenCalledWith(
+      exportRequest.id,
+    )
+    expect(click).toHaveBeenCalled()
+    expect(clickedHrefs[0]).toContain(
+      '/api/v1/file-downloads/privacy-ticket',
+    )
+  })
+
+  it('shows export status without a download action for another reviewer', async () => {
+    const exportRequest: PrivacyRequestView = {
+      ...request,
+      action: 'export',
+      decision: 'approved',
+      requested_by: '90000000-0000-4000-8000-000000000097',
+      decided_by: '90000000-0000-4000-8000-000000000098',
+      job_id: 'a0000000-0000-4000-8000-000000000001',
+      version: 2,
+    }
+    vi.mocked(api.listPrivacyRequests).mockResolvedValue({
+      data: [exportRequest],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'privacy-list',
+    })
+    vi.spyOn(api, 'getPrivacyExport').mockResolvedValue({
+      data: {
+        request_id: exportRequest.id,
+        status: 'succeeded',
+        file_id: 'b0000000-0000-4000-8000-000000000001',
+        filename: 'contact-privacy.json',
+        size_bytes: 512,
+        sha256: 'a'.repeat(64),
+        expires_at: '2026-10-29T12:00:00Z',
+        error_code: null,
+        download_available: true,
+      },
+      trace_id: 'privacy-export',
+    })
+
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('导出成功')
+    expect(
+      wrapper.findAll('button').some(button => button.text() === '下载数据副本'),
+    ).toBe(false)
   })
 })

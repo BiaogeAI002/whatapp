@@ -3,11 +3,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 
 
-def test_review_register_records_current_safe_retry_slice_as_local_accepted():
+def test_review_register_records_current_privacy_export_slice_as_local_accepted():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
-    assert "`feat/f21.02c-safe-internal-job-retry`" in text
+    assert "`feat/f21.03b1-contact-privacy-export`" in text
+    assert "REV-033" in text
+    assert "F21.03-B1" in text
     assert "REV-030" in text
     assert "F21.02-C" in text
     assert "REV-029" in text

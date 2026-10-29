@@ -139,7 +139,8 @@
 `/audit-logs`、`/runtime-logs`、`/notification-logs`、`/jobs` 和 `/privacy`
 已由通用资源页替换为 F21 专项视图。`/audit-logs` 已完成真实只读查询，
 `/jobs` 已接入查询、取消和安全内部 retry，`/privacy` 已接入 Contact
-隐私请求复核与 pending Job 事务；运行日志和通知记录仍为本地演示：
+隐私请求复核、pending Job 和 Contact JSON 导出执行；运行日志和通知记录
+仍为本地演示：
 
 - 审计日志按 actor UUID、动作、UTC 时间窗和 `success/failure` 结果筛选，以 cursor 分页；主体、资源、trace ID、结果和脱敏摘要直接来自服务端，不提供编辑、删除、审计数据清空或导出入口。
 - 运行日志只展示批准的结构化字段和安全摘要；秘密、验证码、消息正文、授权头和完整异常正文均不进入页面数据。
@@ -150,11 +151,14 @@
   `privacy.approve` 成员批准后同事务创建一个 pending `privacy_export` 或
   `privacy_erase` Job；驳回零 Job；申请人不能审批自己的请求。visitor/site
   identity 在 T09 来源完成前返回 409。
+- F21.03-B1 的 `privacy_worker` 执行 approved `privacy_export`，生成有界
+  Contact JSON、24 小时私有 File 和状态元数据。只有原 requester/approver
+  可获取 60 秒同 M session ticket；其他 reviewer 与通用 `/files` 不可读取。
 - 恢复区域仅展示只读运行手册，不提供数据库上传、任意命令、账号凭据恢复或一键恢复动作。
 - 现有后端 JSON 日志和 `wa-logs` CLI 没有与这些页面对接；它们不能替代已接入的租户审计查询，也不能据此宣称 API21 已完成。
 - 后续 API21 仍需接入运行日志、外部 Job 取消与外部结果核对、通知结果核对、
-  租约丢失故障注入以及独立环境恢复演练证据。F21.03 的实际 export/erase
-  worker、visitor/site identity、平台请求和备份/缓存处理仍需后续。
+  租约丢失故障注入以及独立环境恢复演练证据。F21.03 的 erase、附件字节、
+  visitor/site identity、平台请求和备份/缓存处理仍需后续。
 
 ## 沙箱商店专项页面（2026-10-15）
 

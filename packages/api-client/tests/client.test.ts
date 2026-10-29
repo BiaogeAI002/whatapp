@@ -2060,6 +2060,68 @@ describe('F21.03-A privacy request client', () => {
   })
 })
 
+describe('F21.03-B1 privacy export client', () => {
+  it('reads export status and requests a session-bound download ticket', async () => {
+    const calls: Array<{ input: unknown; init?: RequestInit }> = []
+    const exportView = {
+      request_id: '80000000-0000-4000-8000-000000000001',
+      status: 'succeeded' as const,
+      file_id: 'a0000000-0000-4000-8000-000000000001',
+      filename: 'contact-privacy.json',
+      size_bytes: 512,
+      sha256: 'a'.repeat(64),
+      expires_at: '2026-10-29T12:00:00Z',
+      error_code: null,
+      download_available: true,
+    }
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        calls.push({ input, init })
+        if (input === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-privacy' },
+            trace_id: 'csrf-privacy',
+          })
+        }
+        if (String(input).endsWith('/download-tickets')) {
+          return jsonResponse(200, {
+            data: {
+              ticket_url: '/api/v1/file-downloads/privacy-ticket',
+              expires_at: '2026-10-28T12:01:00Z',
+            },
+            trace_id: 'privacy-ticket',
+          })
+        }
+        return jsonResponse(200, {
+          data: exportView,
+          trace_id: 'privacy-export',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const status = await client.getPrivacyExport(exportView.request_id)
+    const ticket = await client.createPrivacyExportDownloadTicket(
+      exportView.request_id,
+    )
+
+    expect(status.data.download_available).toBe(true)
+    expect(ticket.data.ticket_url).toBe(
+      '/api/v1/file-downloads/privacy-ticket',
+    )
+    expect(calls.map(call => call.input)).toContain(
+      `/api/v1/privacy-requests/${exportView.request_id}/export`,
+    )
+    const ticketCall = calls.find(
+      call => call.input ===
+        `/api/v1/privacy-requests/${exportView.request_id}/download-tickets`,
+    )
+    expect(ticketCall?.init?.method).toBe('POST')
+    expect(
+      (ticketCall?.init?.headers as Record<string, string>)['X-CSRF-Token'],
+    ).toBe('csrf-privacy')
+  })
+})
+
 describe('API03 grant and support transport', () => {
   it('restores the current S view through its dedicated authenticated endpoint', async () => {
     const calls: unknown[] = []

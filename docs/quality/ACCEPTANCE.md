@@ -195,6 +195,11 @@ pending 且零 Job；另一 `privacy.approve` 成员批准后同事务创建唯�
 visitor/site identity、实际导出/擦除执行、平台请求、缓存/对象/备份处理和
 恢复演练仍归 F21.03/T09/T14/AC21.03，不能由本切片关闭。
 
+F21.03-B1 只覆盖 approved Contact `privacy_export` 的执行和下载：独立
+worker 生成有界 JSON、24 小时私有 File 和状态元数据；只有原 requester/
+approver 可获取 60 秒同 M session ticket。附件字节、erase、
+visitor/site identity、平台请求、缓存/对象/备份处理和恢复演练仍不包含。
+
 ## DEC05 分域保留运行验收
 
 | 编号 | 输入 | 预期 |
@@ -332,3 +337,25 @@ AC21.03 整体标为通过。
 - F21.03-A 转 connected；实际 export/erase execution、worker、visitor/site
   identity、平台请求、缓存/对象/备份处理和恢复演练继续后续。REV-032 独立
   复查 pending。
+
+## 2026-10-28 F21.03-B1 Contact 隐私导出执行
+
+范围：F21.03-B1 的 Contact JSON 导出；不关闭完整 F21.03 或 AC21.03。
+
+- approved export 创建 privacy Job 和 `privacy_contact` ExportJob；erase
+  不创建导出工件。
+- 独立 worker 复核 approved/Contact/approver 权限和 lease，生成 Contact、
+  identities、同意、会话、文本消息和关键词命中 JSON，限制在
+  1,000/10,000/10,000/10 MiB。
+- 结果 File 24 小时到期并可由 retention 清理；通用 `/files` 隐藏隐私产物。
+- requester/approver 获得 60 秒同 M session ticket；其他 reviewer、新会话、
+  跨租户及通用 File 请求拒绝。
+- 真实 Chrome 下载 2,692-byte JSON，包含 2 条消息和 1 条命中，不含另一
+  租户数据。
+- Service 真实 MySQL 全量 991 passed，line 93.02% / branch 80.22%；rev34
+  2 passed、报告 4 passed、worker/retention 10 passed、API 4 passed。
+- OpenAPI lock/TypeScript 双跑幂等、API Client 51/51、Admin 259/259、
+  `pnpm check`、Ruff、mypy 163 files、Alembic head/check 和 Compose 通过后，
+  F21.03-B1 转 connected。
+- 附件字节、erase、visitor/site identity、平台请求、缓存/对象/备份处理和
+  恢复演练继续后续；独立复查 pending。

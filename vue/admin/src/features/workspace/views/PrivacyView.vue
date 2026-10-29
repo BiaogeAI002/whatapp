@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   ApiError,
   api,
+  type PrivacyExportView,
   type PrivacyRequestView,
 } from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
@@ -18,8 +19,10 @@ const approvedJobs = reactive<
   Record<string, { kind: string; status: string }>
 >({})
 const rejecting = ref<PrivacyRequestView>()
+const exportStates = reactive<Record<string, PrivacyExportView>>({})
 const rejectOpen = ref(false)
 const rejectReason = ref('')
+let exportPollTimer: ReturnType<typeof globalThis.setTimeout> | undefined
 const draft = reactive({
   subject_type: 'contact' as const,
   subject_id: '',
@@ -48,6 +51,44 @@ function describe(caught: unknown) {
       : '隐私请求操作失败'
 }
 
+function clearExportPoll() {
+  if (exportPollTimer !== undefined) {
+    globalThis.clearTimeout(exportPollTimer)
+    exportPollTimer = undefined
+  }
+}
+
+function scheduleExportPoll() {
+  clearExportPoll()
+  if (
+    !canReview.value ||
+    !Object.values(exportStates).some(state =>
+      ['pending', 'running', 'retrying'].includes(state.status),
+    )
+  ) {
+    return
+  }
+  exportPollTimer = globalThis.setTimeout(() => {
+    void loadExportStates()
+  }, 2000)
+}
+
+async function loadExportStates() {
+  const exports = rows.value.filter(
+    item => item.action === 'export' && item.decision === 'approved',
+  )
+  await Promise.all(
+    exports.map(async item => {
+      try {
+        exportStates[item.id] = (await api.getPrivacyExport(item.id)).data
+      } catch (caught) {
+        error.value = describe(caught)
+      }
+    }),
+  )
+  scheduleExportPoll()
+}
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -59,6 +100,7 @@ async function load() {
       return
     }
     rows.value = (await api.listPrivacyRequests({ limit: 20 })).data
+    await loadExportStates()
   } catch (caught) {
     rows.value = []
     error.value = describe(caught)
@@ -79,6 +121,32 @@ function openCreate() {
 
 function replace(row: PrivacyRequestView) {
   rows.value = rows.value.map(item => (item.id === row.id ? row : item))
+}
+
+function canDownloadExport(item: PrivacyRequestView) {
+  const memberId = authStore.session?.member?.id
+  return memberId === item.requested_by || memberId === item.decided_by
+}
+
+function exportStatusLabel(status: PrivacyExportView['status']) {
+  return {
+    pending: '等待生成',
+    running: '正在生成',
+    retrying: '等待重试',
+    succeeded: '导出成功',
+    failed: '导出失败',
+    cancelled: '已取消',
+  }[status]
+}
+
+function exportStatusType(status: PrivacyExportView['status']) {
+  if (status === 'succeeded') return 'success'
+  if (status === 'failed' || status === 'cancelled') return 'danger'
+  return 'warning'
+}
+
+function formatSize(value: number | null | undefined) {
+  return value == null ? '' : `${value.toLocaleString()} bytes`
 }
 
 async function createRequest() {
@@ -121,9 +189,29 @@ async function approve() {
       status: String(result.data.job.status),
     }
     approveTarget.value = undefined
+    if (result.data.request.action === 'export') {
+      await loadExportStates()
+    }
     ElMessage.success(
       `已创建 ${result.data.job.kind} · ${result.data.job.status}`,
     )
+  } catch (caught) {
+    error.value = describe(caught)
+  }
+}
+
+async function downloadExport(item: PrivacyRequestView) {
+  error.value = ''
+  try {
+    const result = await api.createPrivacyExportDownloadTicket(item.id)
+    const anchor = globalThis.document.createElement('a')
+    anchor.href = result.data.ticket_url
+    anchor.download = ''
+    anchor.rel = 'noopener'
+    anchor.style.display = 'none'
+    globalThis.document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
   } catch (caught) {
     error.value = describe(caught)
   }
@@ -156,6 +244,8 @@ function decisionType(value: PrivacyRequestView['decision']) {
 onMounted(() => {
   void load()
 })
+
+onUnmounted(clearExportPoll)
 </script>
 
 <template>
@@ -163,12 +253,12 @@ onMounted(() => {
     <div class="page-heading">
       <div>
         <h1>隐私请求</h1>
-        <p>申请与审批事务接入真实 API；批准只创建 pending Job，不伪装导出或擦除已经执行。</p>
+        <p>申请审批与 Contact 隐私导出已接入；批准后由独立 worker 生成短期私有 JSON 数据副本。</p>
       </div>
-      <el-tag type="success" effect="plain">F21.03-A · connected</el-tag>
+      <el-tag type="success" effect="plain">F21.03-B1 · connected</el-tag>
     </div>
     <el-alert
-      title="F21.03-A 仅开放 Contact 主体。visitor/site_identity 等待 T09；申请人不能审批自己的请求；本页不执行数据删除、导出或备份恢复。"
+      title="仅开放 Contact 主体。导出包含联系人、同意、会话、文本和关键词命中，不包含附件字节；擦除、访客主体和备份恢复仍未开放。"
       type="warning"
       :closable="false"
       show-icon
@@ -242,6 +332,44 @@ onMounted(() => {
           >
             驳回
           </el-button>
+        </div>
+        <div
+          v-if="canReview && item.action === 'export' && item.decision === 'approved'"
+          class="privacy-export-state"
+        >
+          <template v-if="exportStates[item.id]">
+            <el-tag
+              :type="exportStatusType(exportStates[item.id]!.status)"
+              effect="plain"
+            >
+              {{ exportStatusLabel(exportStates[item.id]!.status) }}
+            </el-tag>
+            <small v-if="exportStates[item.id]!.filename">
+              {{ exportStates[item.id]!.filename }} ·
+              {{ formatSize(exportStates[item.id]!.size_bytes) }}
+            </small>
+            <small v-if="exportStates[item.id]!.expires_at">
+              到期 {{ new Date(exportStates[item.id]!.expires_at!).toLocaleString() }}
+            </small>
+            <small v-if="exportStates[item.id]!.error_code">
+              {{ exportStates[item.id]!.error_code }}
+            </small>
+            <small v-if="exportStates[item.id]!.sha256">
+              SHA-256 {{ exportStates[item.id]!.sha256 }}
+            </small>
+            <el-button
+              v-if="
+                exportStates[item.id]!.download_available &&
+                  canDownloadExport(item)
+              "
+              type="primary"
+              plain
+              @click="downloadExport(item)"
+            >
+              下载数据副本
+            </el-button>
+          </template>
+          <small v-else>正在读取导出状态…</small>
         </div>
       </el-card>
     </div>
@@ -334,5 +462,18 @@ onMounted(() => {
   display: flex;
   gap: 8px;
   margin-top: 12px;
+}
+.privacy-export-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--el-border-color);
+}
+.privacy-export-state small {
+  color: #909399;
+  overflow-wrap: anywhere;
 }
 </style>

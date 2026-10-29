@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.03-A 隐私请求审批事务 done/connected；实际隐私执行、配额、preview、运行日志、外部 Job 命令和运维后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、取消/重试、隐私请求复核与 pending Job 事务 | AC18-20、F21.01-A、F21.02-A/B/C/D、F21.03-A、AC01.03；AC21.01/21.02 剩余事件、外部对账、隐私执行与恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.03-A 隐私请求审批、F21.03-B1 Contact 隐私导出执行 done/connected；隐私擦除、配额、preview、运行日志、外部 Job 命令和运维后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、审计、Job 查询、取消/重试、隐私请求复核、pending Job 和 Contact JSON 导出 | AC18-20、F21.01-A、F21.02-A/B/C/D、F21.03-A/B1、AC01.03；AC21.01/21.02 剩余事件、外部对账、隐私擦除与恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -270,3 +270,26 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [ ] F21.03 实际 export/erase execution、worker、visitor/site identity、平台请求、
   缓存/对象/备份处理和恢复演练继续后续；REV-032 独立复查 pending；不合并
   `main`。
+
+## F21.03-B1 Contact 隐私导出执行（2026-10-28）
+
+- [x] rev34 `d9e4f1a2b603` 将 `export_jobs.dataset` 扩展为
+  `privacy_contact`，并回填既有 approved privacy export 工件。
+- [x] approved export 请求同事务创建 `privacy_export` Job 和唯一
+  `ExportJob`；erase 保持无导出工件。
+- [x] 独立 `privacy_worker` 使用 lease/generation、approved/Job/Export/
+  Contact/approver 权限复核，失败落稳定 error_code。
+- [x] 生成有界 `contact-privacy-export-v1` JSON：Contact、identities、同意、
+  会话、文本和关键词命中；上限 1,000/10,000/10,000/10 MiB。
+- [x] File 复用私有存储、24 小时到期、60 秒同 M session ticket 和 retention；
+  通用 `/files` 隐藏隐私导出文件。
+- [x] 新增导出状态与 ticket API、API Client 和 `/privacy` 状态/下载 UI；
+  仅 requester/approver 可下载。
+- [x] 真实 Chrome：worker 生成 2,692-byte JSON，2 条消息、1 个命中，
+  跨租户数据排除；requester/approver 200，其他 reviewer/新会话 403。
+- [x] Service 全量 991 passed，line 93.02% / branch 80.22%；rev34 2、
+  报告 4、worker/retention 10、API 4、OpenAPI/Client/Admin、Ruff、mypy、
+  Alembic 和 Compose 门禁通过。
+- [x] F21.03-B1 转 done/connected。
+- [ ] Contact 擦除、附件字节、visitor/site identity、平台请求、备份处理和
+  恢复演练继续后续；REV-033 独立复查 pending；不合并 `main`。

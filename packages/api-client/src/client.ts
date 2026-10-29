@@ -24,6 +24,7 @@ export type CreateDomainRequest = components['schemas']['CreateDomainRequest']
 export type DomainCreateView = components['schemas']['DomainCreateView']
 export type JobView = components['schemas']['JobView']
 export type PrivacyRequestView = components['schemas']['PrivacyRequestView']
+export type PrivacyExportView = components['schemas']['PrivacyExportView']
 export type CreatePrivacyRequest = components['schemas']['CreatePrivacyRequest']
 export type RejectPrivacyRequest = components['schemas']['RejectPrivacyRequest']
 export type PrivacyApprovalView = components['schemas']['PrivacyApprovalView']
@@ -819,6 +820,22 @@ export class ApiClient {
         body: JSON.stringify(body),
       },
       { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  getPrivacyExport(id: string): Promise<Envelope<PrivacyExportView>> {
+    return this.request<Envelope<PrivacyExportView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/export`,
+    )
+  }
+
+  createPrivacyExportDownloadTicket(
+    id: string,
+  ): Promise<Envelope<DownloadTicketView>> {
+    return this.request<Envelope<DownloadTicketView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/download-tickets`,
+      { method: 'POST' },
+      { csrf: true },
     )
   }
 

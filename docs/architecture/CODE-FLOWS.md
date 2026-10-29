@@ -143,6 +143,8 @@ PV/UV 只在 granted 事件上计算；当前可计算窗口内 UV 使用 analyt
 
 作业租约/attempt/重试上限持久化。重试前重验资源版本和权限；恢复库/对象后核对账单、Outbox、发送 unknown，不能全部重新发送。恢复只涵盖企业平台业务数据，不实施他人账号凭据恢复。
 
+Contact privacy export：approved `privacy_export` Job -> privacy worker 领取并复核 Contact/approver/lease -> 有界读取 Contact、identities、同意、会话、文本消息和关键词命中 -> 生成 private JSON File -> requester/approver 获取 60 秒同 M 会话 ticket -> GET/HEAD/Range 重验权限和到期 -> 24 小时后 retention 清理。报告超限 failed，不截断；erase、附件字节和备份处理仍走独立后续。
+
 ## WF12 沙箱商品与订单
 
 对应 F22；API22；SM13。发布测试商品 -> 服务端读取价格/数量规则 -> 幂等创建订单及价格快照 -> 返回 expires_at -> 用户选择模拟方式 -> 服务器沙箱事件 -> 订单 CAS 转移 -> 结果页。

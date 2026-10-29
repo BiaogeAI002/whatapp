@@ -385,7 +385,25 @@ P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST
 
 POST `/socket-tickets` M/S {audience:"manage"} -> 201 {ticket,expires_at}；POST `/public/socket-tickets` V {audience:"visitor"} 同输出，绑定父会话及资源范围，60 秒单次使用。握手和后续订阅依 EVENTS，不能创建任意 tenant ticket。
 
-备份/恢复由受控运行手册和专用运维身份执行，不暴露网页任意 shell/数据库导入端点。F21.03-A 隐私请求使用 `privacy.review` 创建、tenant-review 列表和读取；原始申请人可读取自己的请求。POST `/privacy-requests` {subject_type,subject_id,action:"export"或"erase",reason}，要求 CSRF 和持久 Idempotency-Key，首次返回 201、同意图重放返回 200，始终为 pending 且不创建 Job。F21.03-A 只开放已有模型的 `subject_type=contact`；`visitor/site_identity` 写入表枚举但接口返回 409，等待 T09。GET 列表/详情和创建成功响应返回 version/ETag。POST `/privacy-requests/{id}/approve` 和 `/{id}/reject` 要求 `privacy.approve`、CSRF 和精确 If-Match；申请人不能审批自己的请求。批准在请求行锁内同事务创建唯一 pending `privacy_export`/`privacy_erase` Job 并写入 `job_id/decided_by/decided_at`，返回 202 `{request,job}`；驳回写 reason 且不创建 Job，返回 200。重复决定 409、陈旧版本 409、跨租户 404。F21.03-A 不执行实际导出、删除、缓存/对象存储清理或备份操作。
+备份/恢复由受控运行手册和专用运维身份执行，不暴露网页任意 shell/数据库导入端点。F21.03-A 隐私请求使用 `privacy.review` 创建、tenant-review 列表和读取；原始申请人可读取自己的请求。POST `/privacy-requests` {subject_type,subject_id,action:"export"或"erase",reason}，要求 CSRF 和持久 Idempotency-Key，首次返回 201、同意图重放返回 200，始终为 pending 且不创建 Job。F21.03-A 只开放已有模型的 `subject_type=contact`；`visitor/site_identity` 写入表枚举但接口返回 409，等待 T09。GET 列表/详情和创建成功响应返回 version/ETag。POST `/privacy-requests/{id}/approve` 和 `/{id}/reject` 要求 `privacy.approve`、CSRF 和精确 If-Match；申请人不能审批自己的请求。批准在请求行锁内同事务创建唯一 pending `privacy_export`/`privacy_erase` Job 并写入 `job_id/decided_by/decided_at`，返回 202 `{request,job}`；驳回写 reason 且不创建 Job，返回 200。重复决定 409、陈旧版本 409、跨租户 404。
+
+F21.03-B1 Contact 隐私导出执行：批准 `action=export` 时同事务创建
+`ExportJob(dataset="privacy_contact")`。独立 privacy worker 领取
+`kind="privacy_export"` Job，重新核对 approved 请求、Job、ExportJob、
+Contact、approver 当前有效权限和 lease generation，生成 UTF-8 JSON
+`contact-privacy-export-v1`。报告只含 Contact 资料、identities、同意记录、
+会话、文本消息及关键词命中；不含附件字节、其他联系人/租户、成员负责人/
+已读游标、秘密、审计或备份。上限为 1,000 会话、10,000 文本消息、
+10,000 关键词命中和 10 MiB，超限 failed，不截断。结果复用私有
+`purpose=export` File 和 24 小时到期。
+
+GET `/privacy-requests/{id}/export` 要求 `privacy.review`，返回 request_id、
+Job status、file 元数据和 `download_available`。POST
+`/privacy-requests/{id}/download-tickets` 还要求 CSRF，并只允许原 requester
+或 approver 获取 60 秒 tenant/member/M auth session 绑定 ticket；其他
+reviewer 403。ticket 每次 GET/HEAD/Range 继续重验主体、权限、File、
+owner Job 和到期。隐私 export File 不出现在通用 `/files` 列表/详情。
+F21.03-B1 不执行 erase、缓存/对象存储/备份处理或恢复演练。
 
 撤回可选分析同意是访客本人即时动作，不等待上述管理员批准；API15 对单条访问明细的授权删除可以直接创建清理 Job，涉及整主体跨模块 erase 才走 privacy_requests 审批。两者不能混用导致撤回继续追踪。
 
