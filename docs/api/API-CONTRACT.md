@@ -400,6 +400,22 @@ Contact、approver 当前有效权限和 lease generation，生成 UTF-8 JSON
 rev34 的 downgrade 在存在已生成 `privacy_contact` File 时失败并要求先清理
 私有字节；迁移不得只删除 ExportJob 元数据而留下无法追踪的完整 PII 文件。
 
+F21.03-B2 Contact 隐私擦除冻结：approved `privacy_erase` 由独立 worker 执行。
+receipt phase 为 `preflight -> files -> database -> succeeded`；可恢复的存储
+或租约问题内部 retrying，权限撤销、活动 Import/导出、未知外发、File 超限
+或不可恢复存储错误为 failed。succeeded 表示当前企业平台本地域完成：
+Contact 仅保留无 PII tombstone，identities/同意/会话/文本消息/消息子记录/
+关键词命中已删除，Import 行 PII 和匹配 Inbox payload 已脱敏，隐私/联系人/
+Import 派生 File 字节已删除。金额、额度、审计和 Job 事实保留。备份按
+DEC05 30 天保留淘汰，供应商/WhatsApp 远端副本不在删除承诺内。
+
+GET `/privacy-requests/{id}/erase` M `privacy.review` 返回 request_id、Job
+status、无 PII counts、files_deleted、completed_at、error_code 和固定
+remote-copy notice。仅支持 Contact action=erase；其他 action 409、跨租户
+404、无权限 403。不提供 erase retry、cancel、clear 或下载。
+rev35 新增 tenant-bound `privacy_erase_receipts` 与 `privacy_erase_files`；
+存在 succeeded receipt 时迁移拒绝 downgrade。
+
 GET `/privacy-requests/{id}/export` 要求 `privacy.review`，返回 request_id、
 Job status、file 元数据和 `download_available`。POST
 `/privacy-requests/{id}/download-tickets` 还要求 CSRF，并只允许原 requester

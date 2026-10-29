@@ -958,5 +958,10 @@
   额度与金额事实保留。
 - append-only consent 将 privacy erase 定为唯一已批准生命周期例外；
   PrivacyRequest reason 完成后脱敏，最小计数与 hash 写入专用 erase receipt。
-- 已创建 proposed design 与完整 TDD implementation plan；本轮不写 B2 产品
-  代码，等待设计审阅后再按计划实施。
+- 已创建 proposed design 与完整 TDD implementation plan；设计审阅前未写
+  B2 产品代码。
+- 用户确认开始实施。Task 1 新增 rev35 `b7e2c4d6f8a1`
+  `privacy_erase_receipts` / `privacy_erase_files`，冻结合法 phase、File
+  reason/status、无 PII counts、tenant-bound 唯一/FK 和有成功 receipt 时拒绝
+  downgrade。真实 MySQL 往返 3 passed，Ruff、mypy 163 files 和 Alembic
+  head/check 通过。

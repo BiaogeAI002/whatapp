@@ -159,6 +159,13 @@ succeeded；worker 发现主体缺失、approver 撤权、超限或存储失败�
 24 小时到期和 ExportJob.file_id；报告不截断。File 到期/删除后不可下载；
 本切片不改变 approved PrivacyRequest，不执行 erase。
 
+F21.03-B2 擦除执行状态：approved `privacy_erase` Job pending -> running；
+receipt `preflight -> files -> database -> succeeded`。File 或数据库阶段出现
+可恢复存储/租约问题时 Job 可内部 retrying，但始终重跑同一 Job 与 receipt；
+权限撤销、活动导出/Import、未知外发、文件超限或存储失败进入 failed。只有
+文件字节、当前本地数据库内容、Inbox redaction 和 Contact tombstone 全部
+完成后 receipt 才 succeeded；任何失败都不得单独推进 succeeded。
+
 内部 `purpose=export` File 由 `export_generate` Job 直接生成 ready CSV，不重新经过用户上传 capability；生成失败不得留下 succeeded Job，File 写入成功但事务失败时尽力删除对象。import_errors 与 contacts 使用固定 dataset policy；contacts 默认遮罩，完整号码模式在创建、worker、ticket 和网关均重验 contacts.pii.read。Export File 到期后保持数据库状态，但下载网关拒绝。Download ticket 只有 active -> expired/revoked 的读取时判定，不把 ticket 是否打开等同于 File 是否仍有效。
 
 DEC16 后 `download_tickets` 同时服务 Contact Import 原文件和 Export File：每次读取按当前 File/owner 重新推导权限，ticket 只固定 tenant/member/M auth session 和短时窗口。File 非 ready 或存在活动 file_delete 时即使 ticket 未到期也不可下载。

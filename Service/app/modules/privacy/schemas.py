@@ -64,3 +64,20 @@ class PrivacyExportView(BaseModel):
     expires_at: datetime | None
     error_code: str | None
     download_available: bool
+
+
+class PrivacyEraseView(BaseModel):
+    request_id: UUID
+    status: Literal[
+        "pending",
+        "running",
+        "retrying",
+        "succeeded",
+        "failed",
+        "cancelled",
+    ]
+    counts: dict[str, int]
+    files_deleted: int = Field(ge=0)
+    completed_at: datetime | None
+    error_code: str | None
+    remote_copy_notice: str
