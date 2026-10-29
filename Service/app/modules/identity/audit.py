@@ -16,9 +16,14 @@ SUPPORTED_ACTIONS = frozenset(
         "job.cancel",
         "job.cancel_request",
         "job.retry",
+        "privacy_request.create",
+        "privacy_request.approve",
+        "privacy_request.reject",
     }
 )
-SUPPORTED_RESOURCE_TYPES = frozenset({"support_access_request", "job"})
+SUPPORTED_RESOURCE_TYPES = frozenset(
+    {"support_access_request", "job", "privacy_request"}
+)
 _FORBIDDEN_KEYS = frozenset(
     {
         "password", "token", "secret", "cookie", "authorization", "mfa",

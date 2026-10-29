@@ -29,6 +29,7 @@ from app.modules.identity.platform_tenants_api import (
 from app.modules.identity.platform_tenants_api import router as platform_tenants_router
 from app.modules.identity.support_api import router as support_router
 from app.modules.keywords.api import router as keywords_router
+from app.modules.privacy.api import router as privacy_router
 from app.modules.quick_replies.api import router as quick_replies_router
 from app.modules.web_support.api import router as web_support_router
 from app.modules.workspace.api import router as workspace_router
@@ -81,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # API06 F06.01 会话与消息读取：M-only
     app.include_router(conversations_router, prefix="/api/v1")
     app.include_router(keywords_router, prefix="/api/v1")
+    app.include_router(privacy_router, prefix="/api/v1")
     app.include_router(quick_replies_router, prefix="/api/v1")
     app.include_router(web_support_router, prefix="/api/v1")
     app.include_router(developer_router, prefix="/api/v1")

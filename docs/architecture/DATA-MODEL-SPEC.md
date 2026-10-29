@@ -162,6 +162,8 @@
 
 **platform_job_runs**（G）：同构去 tenant，initiator_type chk platform_member/system。
 
+**privacy_requests**（T，可变）：subject_type chk contact/visitor/site_identity、subject_id UUID !、action chk export/erase、reason VARCHAR(500) !、decision chk pending/approved/rejected、requested_by UUID !、job_id UUID?、decided_by UUID?、decided_at DATETIME(6)?、decision_reason VARCHAR(500)?；requested_by/decided_by 使用 tenant+memberships 复合 FK，job_id 使用 tenant+job_runs 复合 FK 且有 UNIQUE (tenant_id,job_id)。CHECK 约束 decision shape：pending 无决定字段；approved 必须有 decided/job 且无原因；rejected 必须有 decided/reason 且无 job。列表索引 `(tenant_id,created_at,id)` 与 `(tenant_id,decision,created_at,id)`。
+
 **outbox_events**（T，只增）：event_id !、type VARCHAR(80) !、resource_id !、payload JSON !、dispatched_at DATETIME(6)? → uq_event_id；只装必要 ID/DTO。
 
 **platform_outbox_events**（G）：同构；不假造租户 id。
