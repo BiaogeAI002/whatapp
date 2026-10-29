@@ -1124,7 +1124,7 @@
       "maintenance": {
         "date": "2026-10-28",
         "review": "REV-027; REV-028; REV-029; REV-030 local accepted pending independent review",
-        "scope": "F21.01-A adds M-only tenant audit read; F21.02-A adds M-only tenant Job enumeration; F21.02-B adds jobs.cancel/MFA pending-only cancellation; F21.02-C adds jobs.retry/MFA for an explicit allowlist of five local repeat-safe failed kinds with immutable source Jobs, one-child retry lineage, idempotency, current initiator authorization, resource reset and job.retry audit; external retry, running/retrying cancellation, platform audit/jobs, runtime logs, notifications, privacy, operations and full AC21.01/AC21.02 remain outside these slices",
+        "scope": "F21.01-A adds M-only tenant audit read; F21.02-A adds M-only tenant Job enumeration; F21.02-B adds jobs.cancel/MFA pending-only cancellation; F21.02-C adds jobs.retry/MFA for an explicit allowlist of five local repeat-safe failed kinds with immutable source Jobs, one-child retry lineage, idempotency, current initiator authorization, resource reset and job.retry audit; F21.02-C-H hardens the retry transport contract, concurrent replay, expiry, resource preconditions and rollback evidence; external retry, running/retrying cancellation, platform audit/jobs, runtime logs, notifications, privacy, operations and full AC21.01/AC21.02 remain outside these slices",
         "tests": [
           "Service/tests/unit/identity/test_identity_security.py",
           "Service/tests/integration/audit_logs/test_rev28_audit_read_migration.py",
@@ -1146,7 +1146,8 @@
           "docs/delivery/artifacts/f21.02a/acceptance-result.json",
           "docs/delivery/artifacts/f21.02b/acceptance-result.json",
           "docs/delivery/artifacts/f21.02c/acceptance-result.json",
-          "docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md"
+          "docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md",
+          "docs/superpowers/plans/2026-10-28-f21.02c-hardening-and-f21.02d-local-inflight-cancel.md"
         ],
         "evidence": "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md; docs/delivery/F21.02A-JOB-READ-TEST.md; docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md; docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md; docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md; docs/delivery/artifacts/f21.01a/acceptance-result.json; docs/delivery/artifacts/f21.01a/01-audit-logs.png; docs/delivery/artifacts/f21.02a/acceptance-result.json; docs/delivery/artifacts/f21.02a/01-jobs.png; docs/delivery/artifacts/f21.02b/acceptance-result.json; docs/delivery/artifacts/f21.02b/01-jobs-cancelled.png; docs/delivery/artifacts/f21.02c/acceptance-result.json; docs/delivery/artifacts/f21.02c/01-job-retry.png"
       },

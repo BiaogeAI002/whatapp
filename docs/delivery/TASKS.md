@@ -232,4 +232,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 实现带 CSRF、If-Match 和 Idempotency-Key 的 `POST /jobs/{id}/retry`。
 - [x] 接入 API Client、`/jobs` 确认 UI 和 frontend registry。
 - [x] 完成真实 Chrome、Service 922 passed、coverage line 93.17% / branch 80.39%、迁移往返和 OpenAPI 双跑。
+- [x] F21.02-C-H 修正 200/202/428 契约与 24 小时重放窗口，并发同 key 收敛到同一 child，过期 key 清理但仍拒绝第二 child。
+- [x] 补齐五类资源指针/状态/到期、原发起人停用、审计失败回滚、API 头格式、不同 source version、unknown source 和 restricted 会话回归；retry policy/API 42 passed。
+- [x] 硬化最终门禁：Service 941 passed，line 93.21% / branch 80.56%；OpenAPI 双跑 SHA-256 `e611bff01fbd7f167a9babc0d2af651b0c7c17f01ce320e2d075eb6cae43d090`；Ruff、mypy 154 文件、Alembic、`pnpm check`、Compose 和 diff check 通过。
 - [ ] AC21.02 的外部重试、running/retrying cancel、unknown 外部结果、租约丢失和平台 Job 继续后续；不合并 `main`。

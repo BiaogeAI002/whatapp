@@ -53,7 +53,7 @@
 | REV-027 | F21.01-A 租户审计只读查询合入前 | rev28 action 索引、独立 `audit.read`/MFA、cursor 过滤、读侧脱敏、租户隔离、真实页面和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F21.01-A 计划并要求开始 | Service 882 passed / line 92.88% / branch 80.15%、OpenAPI、API Client 45/45、Admin 238/238、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | REV-028 | F21.02-A 租户 Job 只读查询合入前 | rev29 三索引、独立 `jobs.read`/MFA、cursor 过滤、会话范围详情兼容、租户隔离、真实页面和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F21.02-A 计划并要求开始实施 | Service 888 passed + updated register assertion passed / total 889、line 92.91% / branch 80.23%、OpenAPI/Client/Admin、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | REV-029 | F21.02-B pending Job 取消合入前 | 独立 `jobs.cancel`/MFA、If-Match CAS、pending/no-lease 状态门、worker 不再领取、租户隔离和确认 UI 已本地复查；独立 GPT 复查待额度恢复 | 用户批准 F21.02-B 计划并要求快速解决后继续开发 | Service 894 passed、line 92.98% / branch 80.31%、OpenAPI 双跑、API Client 47/47、Admin 244/244、真实 Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
-| REV-030 | F21.02-C 安全内部 Job 重试合入前 | `jobs.retry`/MFA、不可变源 Job、子 Job 谱系、五类本地重试白名单、原发起人权限复验、Idempotency-Key、审计和确认 UI 已本地复查；硬化已补并发同 key 恢复、24 小时过期清理、资源指针/状态/到期、原发起人停用、审计失败回滚及 API 输入边界；独立 GPT 复查待额度恢复 | 用户要求记录并开始实施批准计划 | rev31 往返、retry policy/API 42 passed、并发 MySQL 幂等与过期限界、Service 922 passed / line 93.17% / branch 80.39% 基线、OpenAPI/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
+| REV-030 | F21.02-C 安全内部 Job 重试合入前 | `jobs.retry`/MFA、不可变源 Job、子 Job 谱系、五类本地重试白名单、原发起人权限复验、Idempotency-Key、审计和确认 UI 已本地复查；硬化已补并发同 key 恢复、24 小时过期清理、资源指针/状态/到期、原发起人停用、审计失败回滚及 API 输入边界；独立 GPT 复查待额度恢复 | 用户要求记录并开始实施批准计划 | rev31 往返、retry policy/API 42 passed、并发 MySQL 幂等与过期限界、Service 941 passed / line 93.21% / branch 80.56%、OpenAPI 双跑/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -377,7 +377,7 @@ API Client typecheck/test
 - 重试创建、资源重置、审计和幂等记录是否同事务提交，worker 是否能领取 child 而不能领取源 Job。
 - `/jobs` 是否只向有权限白名单 failed 行显示重试入口，并明确原 Job 历史保留。
 
-当前证据：`docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md`、验收 JSON、真实 Chrome 截图、rev31 往返、Service 922 passed / line 93.17% / branch 80.39%、OpenAPI 双跑及前后端全量门禁。本项为 local accepted，独立复查仍 pending，不授权合并 `main`。
+当前证据：`docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md`、验收 JSON、真实 Chrome 截图、rev31 往返、retry policy/API 42 passed、并发 MySQL 幂等与过期限界、Service 941 passed / line 93.21% / branch 80.56%、OpenAPI 双跑及前后端全量门禁。本项为 local accepted，独立复查仍 pending，不授权合并 `main`。
 
 ## 关闭规则
 

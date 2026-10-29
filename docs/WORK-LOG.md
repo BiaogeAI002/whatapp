@@ -839,5 +839,8 @@
 - 重试命令要求 CSRF、源 If-Match 和持久 Idempotency-Key；源 failed Job 不可变，child Job、资源重置、`job.retry` 审计和幂等记录同事务提交。
 - `/jobs` 对白名单 failed Job 提供权限感知确认入口，成功后打开 pending 子 Job 并显示重试来源；外部 unknown、破坏性类型和非白名单类型无入口。
 - 真实 Chrome 制造三次扫描失败后从页面重试：源 Job 保持 failed/version 7，child pending，File retrying；重放 200、重复 key 409、unsupported 409、reader 403、跨租户 404，child 可被 worker 领取。
-- 完整 Service **922 passed**，line **93.17%** / branch **80.39%**；OpenAPI 双跑 SHA-256 `36bd857a095eb6e909016cd564578fd6604201ec7447c5c3afd134a94aa82286`；API Client 48/48、Admin 247/247、全 workspace、Ruff、mypy 154 文件、Alembic 和 Compose 通过。
-- 证据见 `docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md`、验收 JSON 和 Chrome 截图。F21.02-C 转 connected；AC21.02 的外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续，REV-030 独立复查 pending，不合并 `main`。
+- 切片验收时完整 Service **922 passed**，line **93.17%** / branch **80.39%**；OpenAPI 双跑 SHA-256 `36bd857a095eb6e909016cd564578fd6604201ec7447c5c3afd134a94aa82286`；API Client 48/48、Admin 247/247、全 workspace、Ruff、mypy 154 文件、Alembic 和 Compose 通过。
+- F21.02-C-H 从 `c337851` 建立独立硬化分支：`98ca607` 修正 retry OpenAPI 的 200/202/428 契约并冻结 24 小时 Idempotency-Key 窗口；`eef427d` 让并发同 key 输家锁定并返回同一 child，过期记录删除后仍由源 Job 唯一 lineage 阻止第二个 child；`b7c18b7` 补齐资源指针/状态/到期、原发起人停用、审计失败回滚、If-Match/幂等键边界和 restricted 会话证据。
+- `DATA-MODEL.md` 与 `DATA-MODEL-SPEC.md` 已明确 `job_runs.retry_of_job_id` 的复合自关联 FK 和 `(tenant_id,retry_of_job_id)` 唯一约束；源 Job 最多一个直接 child，child 可继续形成谱系，源行保持不可变。
+- 硬化最终门禁：隔离 MySQL `wa_f2102ch_full_test` 上 Service **941 passed**，line **93.21%** / branch **80.56%**；retry policy/API **42 passed**；Ruff、mypy 154 文件、Alembic head `a6f1c8d2e947` / check、`pnpm check`、Compose 和 diff check 通过；OpenAPI 连续两次导出 SHA-256 均为 `e611bff01fbd7f167a9babc0d2af651b0c7c17f01ce320e2d075eb6cae43d090`。
+- 证据见 `docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md`、验收 JSON、Chrome 截图和 `docs/superpowers/plans/2026-10-28-f21.02c-hardening-and-f21.02d-local-inflight-cancel.md`。F21.02-C 保持 connected；AC21.02 的外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续，REV-030 独立复查仍 pending，不合并 `main`。

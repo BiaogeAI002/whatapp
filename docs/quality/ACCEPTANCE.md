@@ -287,6 +287,7 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 - 原 member initiator 必须 active 且保有业务权限；File/Import/Export/Keyword Scan 资源按各自规则重置，Export 不延长到期、Keyword 保留范围与规则快照。
 - 真实 Chrome 制造三次扫描失败后从页面创建 child：源 Job 保持 failed/version 7，File retrying，child pending 并可被 worker 领取。
 - 幂等重放 200 同一 child；不同 key 409；unsupported kind 409 且无按钮；reader 0 按钮/403；跨租户 404。
-- 完整 Service 922 passed；coverage line 93.17% / branch 80.39%；API Client 48/48、Admin 247/247、全 workspace、Ruff、mypy、Alembic 和 Compose 通过。
+- F21.02-C-H 补齐 200/202/428 契约、24 小时重放窗口、并发同 key 同 child、过期 key 清理、五类资源指针/状态/到期、原发起人停用、审计失败回滚、API 输入边界和 restricted 会话；源 Job 唯一 lineage 未放宽。
+- 硬化最终门禁：Service 941 passed；coverage line 93.21% / branch 80.56%；retry policy/API 42 passed；API Client 48/48、Admin 247/247、全 workspace、Ruff、mypy、Alembic、Compose 和 OpenAPI 双跑通过。
 - 证据：[F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md](../delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md)、验收 JSON 和 Chrome 截图。
 - F21.02-C 转 connected；AC21.02 仍缺外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销。REV-030 独立复查 pending。
