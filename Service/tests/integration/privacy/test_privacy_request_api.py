@@ -339,3 +339,31 @@ def test_requester_can_read_own_request_but_not_review_tenant_list(client, priva
     assert own.status_code == 200
     assert own.json()["data"]["id"] == created["id"]
     assert client.get("/api/v1/privacy-requests", headers=ORIGIN).status_code == 200
+
+
+def test_restricted_session_cannot_review_or_create_privacy_requests(
+    client,
+    privacy_setup,
+):
+    csrf = _login(client, privacy_setup["approver"])
+    with privacy_setup["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE auth_sessions SET access_mode='restricted' "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND membership_id=UNHEX(REPLACE(:member,'-','')) "
+                "AND status='active'"
+            ),
+            {
+                "tenant": privacy_setup["tenant"]["id"],
+                "member": privacy_setup["approver"]["member_id"],
+            },
+        )
+
+    listed = client.get("/api/v1/privacy-requests", headers=ORIGIN)
+    assert listed.status_code == 403, listed.text
+    assert listed.json()["error"]["code"] == "FORBIDDEN"
+
+    created = _create(client, privacy_setup, csrf)
+    assert created.status_code == 403, created.text
+    assert created.json()["error"]["code"] == "FORBIDDEN"

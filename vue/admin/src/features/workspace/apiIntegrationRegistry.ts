@@ -290,7 +290,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   {
     feature: 'F21.03-A',
     apiGroup: 'API21',
-    state: 'adapter-ready',
+    state: 'connected',
     pageIds: ['privacy'],
     apiMethods: [
       'listPrivacyRequests',
@@ -299,7 +299,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
       'approvePrivacyRequest',
       'rejectPrivacyRequest',
     ],
-    reason: 'Contact 隐私请求、审批 Job 事务和真实页面已接入；等待真实 Chrome 验收后转 connected。',
+    reason: 'Contact 隐私请求、审批 Job 事务和真实页面已通过 Chrome 权限、隔离、幂等与状态验收。',
   },
   { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志和通知记录仍未接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },

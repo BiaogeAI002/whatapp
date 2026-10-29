@@ -385,7 +385,7 @@ P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST
 
 POST `/socket-tickets` M/S {audience:"manage"} -> 201 {ticket,expires_at}；POST `/public/socket-tickets` V {audience:"visitor"} 同输出，绑定父会话及资源范围，60 秒单次使用。握手和后续订阅依 EVENTS，不能创建任意 tenant ticket。
 
-备份/恢复由受控运行手册和专用运维身份执行，不暴露网页任意 shell/数据库导入端点。F21.03-A 隐私请求使用 `privacy.review` 创建、tenant-review 列表和读取；原始申请人可读取自己的请求。POST `/privacy-requests` {subject_type,subject_id,action:"export"或"erase",reason}，要求 CSRF 和持久 Idempotency-Key，始终创建 pending 且不创建 Job。F21.03-A 只开放已有模型的 `subject_type=contact`；`visitor/site_identity` 写入表枚举但接口返回 409，等待 T09。POST `/privacy-requests/{id}/approve` 和 `/{id}/reject` 要求 `privacy.approve`、CSRF 和精确 If-Match；申请人不能审批自己的请求。批准在请求行锁内同事务创建唯一 pending `privacy_export`/`privacy_erase` Job 并写入 `job_id/decided_by/decided_at`，返回 202 `{request,job}`；驳回写 reason 且不创建 Job，返回 200。重复决定 409、陈旧版本 409、跨租户 404。F21.03-A 不执行实际导出、删除、缓存/对象存储清理或备份操作。
+备份/恢复由受控运行手册和专用运维身份执行，不暴露网页任意 shell/数据库导入端点。F21.03-A 隐私请求使用 `privacy.review` 创建、tenant-review 列表和读取；原始申请人可读取自己的请求。POST `/privacy-requests` {subject_type,subject_id,action:"export"或"erase",reason}，要求 CSRF 和持久 Idempotency-Key，首次返回 201、同意图重放返回 200，始终为 pending 且不创建 Job。F21.03-A 只开放已有模型的 `subject_type=contact`；`visitor/site_identity` 写入表枚举但接口返回 409，等待 T09。GET 列表/详情和创建成功响应返回 version/ETag。POST `/privacy-requests/{id}/approve` 和 `/{id}/reject` 要求 `privacy.approve`、CSRF 和精确 If-Match；申请人不能审批自己的请求。批准在请求行锁内同事务创建唯一 pending `privacy_export`/`privacy_erase` Job 并写入 `job_id/decided_by/decided_at`，返回 202 `{request,job}`；驳回写 reason 且不创建 Job，返回 200。重复决定 409、陈旧版本 409、跨租户 404。F21.03-A 不执行实际导出、删除、缓存/对象存储清理或备份操作。
 
 撤回可选分析同意是访客本人即时动作，不等待上述管理员批准；API15 对单条访问明细的授权删除可以直接创建清理 Job，涉及整主体跨模块 erase 才走 privacy_requests 审批。两者不能混用导致撤回继续追踪。
 

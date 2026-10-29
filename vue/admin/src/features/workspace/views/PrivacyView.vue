@@ -165,7 +165,7 @@ onMounted(() => {
         <h1>隐私请求</h1>
         <p>申请与审批事务接入真实 API；批准只创建 pending Job，不伪装导出或擦除已经执行。</p>
       </div>
-      <el-tag type="warning" effect="plain">F21.03-A · adapter-ready</el-tag>
+      <el-tag type="success" effect="plain">F21.03-A · connected</el-tag>
     </div>
     <el-alert
       title="F21.03-A 仅开放 Contact 主体。visitor/site_identity 等待 T09；申请人不能审批自己的请求；本页不执行数据删除、导出或备份恢复。"
@@ -255,7 +255,8 @@ onMounted(() => {
       </template>
       <ol>
         <li v-for="(step, index) in recoverySteps" :key="step">
-          {{ index + 1 }}. {{ step }}
+          <span>{{ index + 1 }}</span>
+          <p>{{ step }}</p>
         </li>
       </ol>
       <el-alert

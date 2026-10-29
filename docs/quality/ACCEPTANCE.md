@@ -188,6 +188,13 @@ F21.02-C 只覆盖五类本地内部 failed Job 的人工重试、`jobs.retry`�
 
 F21.02-D 只覆盖 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 五类本地 Job 的 retrying 立即取消和 running 持久停止请求：pending/retrying 返回 200 cancelled，running 首次请求返回 202 且携带 `cancel_requested_at`，worker 在不可逆提交前完成领域清理。完成先提交保持 succeeded 并令后续取消 409；取消先提交后 worker 不得重跑业务；过期租约只能完成取消。外部写、连接检查/撤销、文件删除、域名验证、通知和平台 Job 仍归 AC21.02 后续，不能由本切片关闭完整取消/unknown/恢复验收。
 
+F21.03-A 只覆盖 Contact 隐私请求的创建、读取、批准和驳回事务：创建始终
+pending 且零 Job；另一 `privacy.approve` 成员批准后同事务创建唯一 pending
+`privacy_export` 或 `privacy_erase` Job；驳回零 Job；申请人不能自审批。
+`privacy.review/approve` 都要求管理员 MFA，restricted 会话不保留。
+visitor/site identity、实际导出/擦除执行、平台请求、缓存/对象/备份处理和
+恢复演练仍归 F21.03/T09/T14/AC21.03，不能由本切片关闭。
+
 ## DEC05 分域保留运行验收
 
 | 编号 | 输入 | 预期 |
@@ -305,3 +312,23 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 - 完整 Service 961 passed；coverage line 93.18% / branch 80.68%；API Client 49/49、Admin 252/252、Ruff、mypy 155 文件、Alembic、全 workspace、Compose 和 OpenAPI 双跑通过。
 - 证据：[F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md](../delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md)、验收 JSON 和 Chrome 截图。
 - F21.02-D 转 connected；AC21.02 仍缺外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job。REV-031 独立复查 pending。
+
+## 2026-10-28 F21.03-A 隐私请求复核与 pending Job 事务
+
+范围：F21.03、F21.03-A、API21 的隐私请求审批事务；不把 F21.03 或
+AC21.03 整体标为通过。
+
+- 有 `privacy.review` 的 M 成员可创建/读取 Contact 请求；创建持久幂等，
+  首次 201、同意图重放 200，任何申请阶段都不创建 Job。
+- 有 `privacy.approve` 的不同成员可在精确 If-Match 下批准或驳回；批准在
+  请求行锁与同一事务中创建唯一 pending privacy Job，驳回保存原因且零 Job。
+- self-approval 403、stale 409、unsupported visitor/site identity 409、
+  跨租户 404、reader/restricted 403；两项权限均要求 MFA。
+- 真实 Chrome 使用 Contact 请求完成申请、他人批准、pending Job 展示、
+  驳回、权限和租户边界；页面无执行入口且不泄露秘密。
+- 自动化：privacy API 6 passed、rev33 往返 2 passed、Service 970 passed、
+  line 93.03% / branch 80.36%；OpenAPI、API Client 50、Admin 257、
+  `pnpm check`、Ruff、mypy、Alembic 和 Compose 通过。
+- F21.03-A 转 connected；实际 export/erase execution、worker、visitor/site
+  identity、平台请求、缓存/对象/备份处理和恢复演练继续后续。REV-032 独立
+  复查 pending。

@@ -88,7 +88,7 @@ describe('PrivacyView', () => {
   it('loads real requests and approves into a pending privacy Job', async () => {
     const wrapper = render()
     await flushPromises()
-    expect(wrapper.text()).toContain('F21.03-A · adapter-ready')
+    expect(wrapper.text()).toContain('F21.03-A · connected')
     expect(wrapper.text()).toContain('主体要求删除数据')
     await wrapper.findAll('button').find(button => button.text() === '批准')!.trigger('click')
     await wrapper.findAll('button').find(button => button.text() === '确认批准')!.trigger('click')
@@ -126,5 +126,14 @@ describe('PrivacyView', () => {
     await flushPromises()
     expect(api.listPrivacyRequests).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('缺少 privacy.review 权限')
+  })
+
+  it('keeps the read-only recovery steps in the shared numbered layout', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    const firstStep = wrapper.find('.recovery-runbook li')
+    expect(firstStep.find('span').text()).toBe('1')
+    expect(firstStep.find('p').text()).toContain('验证加密备份清单')
   })
 })

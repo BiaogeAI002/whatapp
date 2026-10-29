@@ -1,6 +1,8 @@
 """F21.03-A privacy request schema, permissions and menu."""
 
 import os
+import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -105,4 +107,14 @@ def test_rev33_adds_privacy_table_permissions_menu_and_roundtrips(
     downgraded = inspect(engine)
     assert "privacy_requests" not in downgraded.get_table_names()
     command.upgrade(config, "head")
-    command.check(config)
+    # CLI 必须在 fresh process 注册 privacy models，避免测试已导入模型而掩盖 metadata 漏注册。
+    cli_check = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", "alembic.ini", "check"],
+        cwd=Path(__file__).resolve().parents[3],
+        env=os.environ.copy(),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert cli_check.returncode == 0, cli_check.stderr + cli_check.stdout

@@ -137,12 +137,18 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
 | F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | F21.01-A 已实现 M 租户审计只读查询；tenant 审计与未识别/平台拒绝仍分 T/G，查询侧再次丢弃秘密键 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | F21.01-A connected；AC21.01 部分，登录失败/角色撤销/通知重试证据待补 |
 | F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | F21.02-A 实现列表/详情；F21.02-B 允许无租约 pending Job 取消；F21.02-C 对五类本地 failed Job 创建带 retry lineage 的新 pending Job；F21.02-D 对同一五类本地 Job 支持 retrying 立即取消和 running 持久停止请求，worker 在不可逆提交前检查 | stale worker 不再新发，但已有可信结果仍合并；unknown 发送不通用 retry；完成先提交则 succeeded 且取消 409；权限撤销拒绝；外部写、unknown 和平台 Job 不进入本地取消协议 | F21.02-A/B/C/D connected；AC21.02 仍部分 |
-| F21.03 | 在独立环境恢复库/对象 -> 对账 -> 启用任务 | 行数/媒体 hash/权限/额度/Outbox 核对；未知外发先查证 | 不从备份恢复他人账号凭据；不盲目重放发送；RPO/RTO 需实际演练，当前没有环境 | AC21.03；运行验证条件 DEC05/DOC03 |
+| F21.03 | Contact 隐私请求 -> 独立审批 -> pending privacy Job；未来在独立环境对账/恢复 | F21.03-A 创建始终 pending/零 Job；`privacy.approve` 不同成员在 If-Match 下行锁批准，同事务创建唯一 `privacy_export/erase` pending Job；驳回零 Job，self/stale/跨租户/restricted 拒绝 | 不执行真实导出、擦除、缓存/对象/备份处理；visitor/site identity 等 T09；未知外发和恢复仍需行数/hash/权限/额度/Outbox 核对及 RPO/RTO 演练 | F21.03-A connected；AC21.03 仍部分，实际执行/T14 恢复未完成 |
 | F22.01 | 商店展示商户/固定规格/须知，选择单价 250 数量 2 | 快照商品名/规格/介绍，subtotal=500；不扩展 SKU/库存/真实物流 | 改价版本不一致 409 重确认；负/超限数量拒绝；截图品牌/个人数据不用作种子 | AC22.01；沙箱候选闭合，DEC06 |
 | F22.02 | GET 虚构配送 profiles -> POST order，运费 80 -> 结果页/换 token | shipping=80、amount=580，delivery/notice/merchant 固定快照；同 V token 可轮换 | 不接真实地址/客户端金额；新 token 不延长订单时间；另一 V 无法换，production 无模拟付款 | AC22.02；沙箱候选闭合，DEC06 |
 | F22.03 | pending -> pay 模拟 -> paid/failed，或 cancel/expire | SM13 终态不复活，可信模拟 event 去重 | 重复 success 幂等；cancelled 后 success 冲突；无真实支付/履约行为，页面明确模拟 | AC22.03；沙箱候选闭合，DEC06 |
 
 F21.01-A 实现证据：真实 M 支持审批同事务写入 `support_access.approve`，随后通过 `GET /api/v1/audit-logs` 和 `/audit-logs` 页面按 actor/action/result 查询；响应只含白名单字段和脱敏差异，无权限 403、跨租户 0 行，页面无修改/删除/清空/导出入口。证据见[F21.01A-AUDIT-LOG-READ-TEST](../delivery/F21.01A-AUDIT-LOG-READ-TEST.md)。
+
+F21.03-A 实现证据：真实 Chrome 创建两条 Contact 请求均为 pending/零 Job；
+另一审批人批准后仅创建一个 pending `privacy_erase` Job，驳回请求保持
+`job_id=null`；stale 409、self 403、unsupported 409、跨租户 404、
+reader/restricted 403。页面无执行入口且秘密值缺席。证据见
+[F21.03A-PRIVACY-REQUEST-REVIEW-TEST](../delivery/F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md)。
 
 ## 4. 依然不能视为完成的事项
 

@@ -179,6 +179,7 @@
 | L5 | job_runs 租约（lease_until/lease_generation） | 选择性悲观 | 领取：`SELECT ... FOR UPDATE` 或单条 CAS UPDATE `SET lease_until=?, lease_generation=lease_generation+1 WHERE id=? AND (lease_until IS NULL OR lease_until<utc)`；重试不覆盖结果行（SM12） |
 | L6 | support_access 审批 | 短事务行锁 | request 行 `FOR UPDATE`→校验子集→创建 grant+改 decision+记 audit 同事务；申请人与批准人不同（服务层） |
 | L7 | platform_role_permissions / permissions 种子 | 部署初始化只读 | 运行时不开放角色/权限自建（DEC11），无并发写路径 |
+| L8 | privacy_requests 批准/驳回 | 短事务行锁 + 精确 CAS | request 行 `FOR UPDATE`→复核 tenant/status/version/self-approval；批准创建唯一 pending privacy Job、改 decision 和写 audit 同事务，驳回原因与 decision 同事务；rowcount/version 不符 409 |
 
 非矩阵点默认全部按 D10 乐观 CAS 处理；任何 `SELECT...FOR UPDATE` 必须注释业务理由（行锁顺序：先 T 后 G、按 id 升序，防死锁）。
 

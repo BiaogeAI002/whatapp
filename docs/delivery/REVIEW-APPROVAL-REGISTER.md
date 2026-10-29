@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.02c-safe-internal-job-retry` |
-| 当前审核输入 | REV-001–REV-031；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.03a-privacy-request-review` |
+| 当前审核输入 | REV-001–REV-032；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A、F21.02-A/B/C/D、F21.03-A 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/F21.02-A/B/C/D/F21.03-A |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/F21.03-A 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/F21.02-A/B/C/D/F21.03-A stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -55,6 +55,7 @@
 | REV-029 | F21.02-B pending Job 取消合入前 | 独立 `jobs.cancel`/MFA、If-Match CAS、pending/no-lease 状态门、worker 不再领取、租户隔离和确认 UI 已本地复查；独立 GPT 复查待额度恢复 | 用户批准 F21.02-B 计划并要求快速解决后继续开发 | Service 894 passed、line 92.98% / branch 80.31%、OpenAPI 双跑、API Client 47/47、Admin 244/244、真实 Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；not merged** |
 | REV-030 | F21.02-C 安全内部 Job 重试合入前 | `jobs.retry`/MFA、不可变源 Job、子 Job 谱系、五类本地重试白名单、原发起人权限复验、Idempotency-Key、审计和确认 UI 已本地复查；硬化已补并发同 key 恢复、24 小时过期清理、资源指针/状态/到期、原发起人停用、审计失败回滚及 API 输入边界；独立 GPT 复查待额度恢复 | 用户要求记录并开始实施批准计划 | rev31 往返、retry policy/API 42 passed、并发 MySQL 幂等与过期限界、Service 941 passed / line 93.21% / branch 80.56%、OpenAPI 双跑/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-031 | F21.02-D 本地 running/retrying Job 取消 | rev32 取消请求状态、五类本地白名单、retrying 立即取消、running 202 持久请求、worker 检查点、完成/取消竞态、过期租约最终化和 UI 权限门均已本地验证；独立 GPT 复查待额度恢复 | 用户批准 `2026-10-28-f21.02c-hardening-and-f21.02d-local-inflight-cancel.md` 并要求开始计划 | rev32 往返、worker 12 passed、四域 137 passed、Service 961 passed / line 93.18% / branch 80.68%、OpenAPI/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
+| REV-032 | F21.03-A 隐私请求复核与 pending Job 事务合入前 | rev33、Contact-only 主体、持久创建幂等、列表/详情 tenant scope、自审批拒绝、审批行锁与单 Job 事务、驳回不建 Job、审计、restricted/MFA 权限和真实页面已本地复查；独立 GPT 复查待额度恢复 | 用户要求开始并尽量快；范围来自已冻结 F21.03-A 计划 | privacy API 6 passed、rev33 往返 2 passed、Service 970 passed / line 93.03% / branch 80.36%、OpenAPI/Client/Admin、真实 Chrome 与权限拒绝证据 | **local accepted 2026-10-28；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -394,6 +395,22 @@ API Client typecheck/test
 - `/jobs` 是否只向有权限本地 Job 显示正确动作，cancel-requested 是否无重复按钮，reader 是否无入口。
 
 当前证据：`docs/delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md`、验收 JSON、真实 Chrome 截图、rev32 往返、worker 竞态 12 passed、四域 137 passed、Service 961 passed / line 93.18% / branch 80.68%、OpenAPI 双跑及前后端全量门禁。本项为 local accepted，独立复查仍 pending，不授权合并 `main`。
+
+### REV-032 F21.03-A 隐私请求复核与 pending Job 事务
+
+独立复查应重点确认：
+
+- `privacy.review` 是否只控制申请/列表/详情，`privacy.approve` 是否只控制批准/驳回，且两项都要求 MFA并从 restricted 会话裁剪。
+- 创建是否持久化 Idempotency-Key，首次 201、同意图重放 200，且申请阶段绝不能创建 Job。
+- requester 自审批是否 403；精确 If-Match 陈旧时是否 409；跨租户详情/批准是否统一 404。
+- 批准是否在请求行锁内复核 pending/version/self-approval，并在同一事务只创建一个 pending `privacy_export` 或 `privacy_erase` Job。
+- 驳回是否只保存原因和 terminal decision，不创建 Job；批准与驳回审计是否同事务提交。
+- DTO 是否只返回白名单字段，不泄露 tenant、权限、Cookie、CSRF 或受限会话信息。
+- `visitor` 与 `site_identity` 是否在 T09 来源存在前明确 409，未用假主体或占位数据冒充支持。
+- `/privacy` 是否无 demo fallback、无实际导出/擦除/恢复执行入口，并正确处理权限、trace、pending Job 和只读手册。
+- Alembic fresh-process metadata 是否注册 `privacy_requests`，避免 CLI `alembic check` 误报删表。
+
+当前证据：`docs/delivery/F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md`、验收 JSON、真实 Chrome 截图、privacy API 6 passed、rev33 往返 2 passed、Service 970 passed / line 93.03% / branch 80.36%、OpenAPI 双跑及前后端全量门禁。本项为 local accepted，独立复查仍 pending，不授权合并 `main`。
 
 ## 关闭规则
 

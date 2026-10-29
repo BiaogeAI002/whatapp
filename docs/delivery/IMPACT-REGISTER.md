@@ -1093,3 +1093,65 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - AC21.02 尚缺外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job 证据。
 - F21 运行日志、通知、隐私审批和运维恢复仍未实施。
 - 当前堆叠分支不合并 `main`。
+
+<a id="impact-025"></a>
+
+## IMPACT-025：F21.03-A 隐私请求复核与 pending Job 事务（2026-10-28）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.03a-privacy-request-review` |
+| 基线 | `ccc7cf3`，堆叠在 F21.02-D 之后 |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 用户要求开始 F21.03-A 并尽量快；按已冻结计划执行 |
+| 功能状态 | F21.03-A `connected`；F21.03 与 AC21.03 仍部分 |
+| 独立技术复查 | REV-032 local accepted；独立 GPT pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 数据库 | rev33 `c8d3e0f2a501` 新增 `privacy_requests`、decision shape CHECK、同租户 member/Job FK 和查询索引 | 不支持平台请求、批量审批或计划删除表 |
+| 权限 | 新增 `privacy.review`、`privacy.approve` 与 `menu.privacy` | 两项均 MFA，restricted 会话不保留；S/K 无权 |
+| API | 新增创建、列表、详情、批准、驳回；创建幂等且批准 202 | visitor/site_identity 在来源完成前 409 |
+| 事务 | 批准锁请求并原子创建唯一 pending privacy Job | 创建/驳回/拒绝路径零 Job；实际执行不在本切片 |
+| 审计 | 新增 create/approve/reject action | 不记录正文秘密、Cookie、CSRF 或 MFA secret |
+| Admin UI | `/privacy` 从演示替换为真实 Contact 请求、审批和 pending Job 状态 | 保留只读恢复手册；无 shell、上传、任意恢复或执行按钮 |
+| Registry | F21.03-A 独立 `connected` | F21 运行日志/通知仍 `demo-only` |
+
+### 跨层影响
+
+- F21.02 Job 查询可按前端返回的 Job ID读取本切片创建的 pending Job；本切片
+  worker 尚不消费 `privacy_export` / `privacy_erase`。
+- F21.01 审计可按 `privacy_request.create/approve/reject` 查询操作记录。
+- F20.02-B2A 的私有文件删除与未来 privacy erase 仍是不同执行域；批准请求不会
+  直接删除文件、缓存、对象或备份。
+- OpenAPI、生成 TypeScript、API Client、`/privacy` 和 registry 同步；
+  `migrations/env.py` 注册 privacy models，CLI 零漂移检查通过。
+
+### 明确不受影响
+
+- 实际隐私导出、擦除、缓存/对象存储/备份删除和恢复演练。
+- visitor/site identity、平台隐私请求、批量审批和调度删除。
+- 消息、连接、联系人、文件、任务、通知和计费的既有成功/拒绝路径。
+
+### 验证证据
+
+- privacy API 真实 MySQL **6 passed**；rev33 往返 **2 passed**。
+- Service **970 passed**；coverage line **93.03%** / branch **80.36%**。
+- OpenAPI lock **5 passed**，连续双跑 SHA-256
+  `565c899a30db1ccd397eba51dc800c18948732630c46a03faf92e4b519d73895`。
+- API Client **50 passed**、Admin **257 passed**、`pnpm check`、Ruff、mypy 160
+  文件和 Compose 通过；Alembic head `c8d3e0f2a501` 且 check 无新操作。
+- 真实 Chrome：申请零 Job；他人批准一 pending `privacy_erase`；驳回零 Job；
+  stale 409、self 403、unsupported 409、跨租户 404、reader/restricted 403。
+- 详细记录：[F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md](F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md)。
+
+### 未关闭门禁
+
+- REV-032 独立 GPT 技术复查 pending。
+- F21.03 实际 export/erase execution、worker、visitor/site identity、平台请求、
+  缓存/对象/备份处理和恢复演练仍未完成。
+- F21 运行日志、通知和运维恢复仍待后续；当前堆叠分支不合并 `main`。

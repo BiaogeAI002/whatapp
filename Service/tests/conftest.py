@@ -77,6 +77,7 @@ _TABLES = (
     "support_access_requests",
     "support_access_grants",
     "support_sessions",
+    "privacy_requests",
     "audit_logs",
     "platform_audit_logs",
 )

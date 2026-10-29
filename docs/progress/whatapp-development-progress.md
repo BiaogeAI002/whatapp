@@ -468,3 +468,21 @@ flowchart LR
 - REV-002 冻结权限分层：`api_requests.read` 可看租户内明细及内部 UUID/trace；仅 `api_usage.read` 时默认且只允许 route 聚合，不显示身份筛选；观测不承担完整审计或计费事实。
 - DEC05 已批准分域保留、单区域显式选择、每日备份保留 30 天及 RPO/RTO 目标。rev16 与清理 CLI 已实现 `api_requests` 90 天物理清理；其他域只冻结策略，仍需逐域实现。
 - REV-002、REV-014、REV-005 已转 passed；REV-005 百万行本地代表性容量证据见 `docs/delivery/REV005-API-REQUEST-CAPACITY-REVIEW.md`。已审核功能已合入并推送 `main`=`58ae02d`；OPS-001 仍等待生产部署地区、机器规格、慢查询采集、备份和恢复演练。
+
+### 2026-10-28 F21.03-A 隐私请求复核与 pending Job 事务
+
+- rev33 `c8d3e0f2a501` 新增 `privacy_requests`、decision shape CHECK、
+  requester/decider/Job 复合外键、唯一 Job 关联和列表索引。
+- 新增 `privacy.review` / `privacy.approve`；创建使用持久幂等键并始终
+  pending/零 Job；不同审批人在 If-Match 下行锁批准并同事务创建一个
+  pending `privacy_export/erase` Job；驳回保存原因且零 Job。
+- Contact-only 范围、self-approval 403、stale 409、跨租户 404、
+  reader/restricted 403 和 create/approve/reject 审计已实现。
+- `/privacy`、API Client、OpenAPI 和生成类型同步。真实 Chrome 完成申请、
+  他人批准、驳回、Job 展示和全部权限/租户边界验证，F21.03-A 转 connected。
+- Service **970 passed**，line **93.03%** / branch **80.36%**；API Client
+  **50 passed**、Admin **257 passed**、`pnpm check`、Ruff、mypy 160 文件、
+  Alembic head/check 和 OpenAPI 双跑通过。
+- F21.03 实际导出/擦除执行、worker、visitor/site identity、平台请求、
+  缓存/对象/备份处理和恢复演练仍未完成；REV-032 独立复查 pending，不合并
+  `main`。

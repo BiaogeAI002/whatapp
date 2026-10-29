@@ -856,3 +856,43 @@
 - 完整 Service 首跑 956 passed + 5 个旧 Job 精确白名单断言失败；补入 `cancel_requested_at/by` 后定向 5 passed，干净全量 **961 passed**，line **93.18%** / branch **80.68%**。Ruff、mypy 155 文件、Alembic head `b7c2d9e3f104` / check、`pnpm check`、Compose 和 diff check 通过。
 - OpenAPI 最终双跑 SHA-256 为 `2ea929d641322b842086e006bca8bc1f118f6d738052283d4c2669eef2a4e8ea`；API Client 49/49、Admin 252/252、全 workspace build 通过。截图 SHA-256 `bb19aded673d786ca988455248a2c1b392fe7a065a00eed4f4ccd3878d5e4abe`。
 - 证据见 `docs/delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md`、`docs/delivery/artifacts/f21.02d/acceptance-result.json` 和 Chrome 截图。F21.02-D 转 connected；AC21.02 的外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job 仍待后续。REV-031 独立复查 pending，不合并 `main`。
+
+## 2026-10-28 F21.03-A 隐私请求复核与 pending Job 事务
+
+- 用户要求开始 F21.03-A 并尽量快。rev33 `c8d3e0f2a501` 新增
+  `privacy_requests`、decision shape CHECK、同租户 requester/decider/Job
+  复合外键、唯一 Job 关联和查询索引；新增 `privacy.review`、
+  `privacy.approve` 和 `menu.privacy`。
+- 创建请求始终 pending 且零 Job；持久 Idempotency-Key 同意图首次 201、
+  重放 200。列表/详情按 tenant 和 decision cursor 读取；批准行锁内拒绝
+  self-approval，并同事务创建唯一 pending `privacy_export` /
+  `privacy_erase` Job；驳回保存原因且零 Job。
+- 两项权限均要求管理员 MFA，restricted 会话裁剪；Contact 主体之外的
+  visitor/site_identity 在 T09 来源完成前明确 409。create/approve/reject
+  写租户审计。
+- API Client、OpenAPI、生成 TypeScript 和 `/privacy` 真实页面同步；页面支持
+  Contact 选择、权限感知列表、批准/驳回、pending Job 状态和 trace 错误，
+  recovery runbook 只读且无 shell、上传、执行或 demo fallback。
+- 首轮前端测试发现批准成功后只显示 Job ID；补页面断言 RED→GREEN，明确展示
+  `privacy_erase/export` 和 `pending`。截图复查又发现恢复手册沿用旧三列
+  CSS 导致窄列；组件结构测试 RED→GREEN 后重新验收。
+- OpenAPI 测试发现创建幂等重放实际返回 200 但 contract 只声明 201；新增
+  200/201 路由断言并同步 lock/生成类型。Alembic CLI 随后发现 fresh process
+  未注册 privacy models，补 `migrations/env.py` import 后零漂移检查通过。
+- 定向证据：privacy API 真实 MySQL 6 passed；rev33 upgrade→downgrade→upgrade
+  →head/check 2 passed；OpenAPI lock 5 passed。完整 Service **970 passed**，
+  line **93.03%** / branch **80.36%**；OpenAPI 双跑 SHA-256
+  `565c899a30db1ccd397eba51dc800c18948732630c46a03faf92e4b519d73895`。
+- API Client **50 passed**、Admin **257 passed**、`pnpm check`、Ruff、mypy
+  160 文件、Alembic head/check 和 Compose 通过。首次全量使用的默认私有目录
+  属于 `nobody:nogroup 700`，导致导出 fixture 无法落盘；改用专用 `/tmp`
+  可写目录后同一失败域 2 passed，再从干净 MySQL 完整复跑通过。
+- 真实 Chrome 使用合成 `acme-f2103a`：两条申请均 pending/零 Job；另一审批人
+  批准后只有一个 pending `privacy_erase` Job `aee78027-140a-4409-91a2-8a9b65248dee`；
+  驳回零 Job；stale 409、self 403、visitor 409、跨租户 404、
+  reader/restricted 403，秘密值缺席。
+- 证据见 `docs/delivery/F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md`、
+  `docs/delivery/artifacts/f21.03a/acceptance-result.json` 和 Chrome 截图。
+  F21.03-A 转 connected；F21.03 实际 export/erase execution、worker、
+  visitor/site identity、平台请求、缓存/对象/备份处理和恢复演练仍未完成。
+  REV-032 独立复查 pending，不合并 `main`。
