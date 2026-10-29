@@ -1,6 +1,6 @@
 # Review and Approval Register
 
-日期：2026-10-28。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
+日期：2026-10-29。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
 
 - GPT/独立技术复查是用户要求的代码、安全、契约和上线前质量门。
 - 产品 DEC、任务范围和生产操作仍由对应用户角色批准。
@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.01b-permission-audit` |
-| 当前审核输入 | REV-001–REV-037；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.01c-auth-failure-audit` |
+| 当前审核输入 | REV-001–REV-038；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2 本地实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -61,6 +61,7 @@
 | REV-035 | F21.02-E unknown 消息对账合入前 | 复用既有 Message/Attempt/Receipt/Quota 机件；stale cutoff+generation 收敛、可信 external ID/UUID correlation、失败/成功配额结算、迟到回执单调性、独立 worker、UI 无重发和真实 Chrome 已本地复查 | 用户要求先漂移评估再开始；范围收敛后要求继续 | 1030 full + 3 boundary passed / line 92.73% / branch 80.02%、真实 Chrome/MySQL、Ruff/mypy 170/Alembic/pnpm/Compose | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-036 | F21.02-F-A AC21.02 本地 Job 恢复证据合入前 | 五类本地 Job 真实双 Session 领取、Contact/Export stale generation、既有权限撤销/取消/replay 矩阵、无迁移/API/worker 扩展和真实 Chrome 已本地复查 | 用户要求开始修正版 AC21.02 证据收口 | 20 targeted passed；full 1038 passed + stale register assertion；coverage line 92.75% / branch 80.15%；真实 Chrome/MySQL | **local accepted 2026-10-28；independent review pending；not merged** |
 | REV-037 | F21.01-B 权限变更审计合入前 | 角色创建/修改、成员角色/状态和邀请授予使用现有审计表同事务写入；安全 before/after、空修改零审计、审计失败回滚、actor/trace 与真实 Chrome 已本地复查 | 用户回复“F21.01-B开始 superpower” | 角色/成员 77、邀请 19、全量 1048 passed；角色降权 Chrome/MySQL；Ruff/mypy 与全量门禁 | **local accepted 2026-10-29；independent review pending；not merged** |
+| REV-038 | F21.01-C 认证失败审计合入前 | 租户/P 密码、MFA、限流失败使用固定 system actor 与 realm/stage/reason；计数/challenge 与审计同事务；P 专用过滤/cursor/读侧脱敏和 rev36 索引已本地复查 | 用户要求继续 F21.01-C 计划并开始 | Service 1067 passed / line 92.77% / branch 80.30%；writer 5、认证/MFA 54、API/migration 与真实 P MFA Chrome 通过；Ruff/mypy/Alembic/pnpm/Compose | **local accepted 2026-10-29；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包

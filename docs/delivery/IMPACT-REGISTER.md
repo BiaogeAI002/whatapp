@@ -1415,3 +1415,54 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 登录失败/MFA 失败/未知主体安全审计。
 - 通知重试/通知日志、平台审计查询和平台 Job。
 - AC21.01 不整体关闭；REV-037 independent review pending；不合并 `main`。
+
+<a id="impact-031"></a>
+
+## IMPACT-031：F21.01-C 认证失败审计（2026-10-29）
+
+### 基线
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.01c-auth-failure-audit` |
+| 基线 | F21.01-B `a7401b1` |
+| `main` | `29cd54a`，未合并本分支 |
+| 用户批准范围 | 用户要求继续 F21.01-C 计划并开始 |
+| 功能状态 | F21.01-C `connected`；AC21.01 仅剩通知重试/通知日志 |
+| 独立技术复查 | REV-038 pending |
+
+### 直接影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 平台审计 | 新增 `auth.login_failed`、`auth.mfa_failed`、`auth.rate_limited` | actor 固定 system，metadata 仅 realm/stage/reason |
+| 租户/P 登录 | 失败与 throttle 同事务写审计 | 外部错误码/文案不变；审计失败回滚计数 |
+| MFA | 无效码、失效/消费/锁定 challenge 写审计 | 第五次错误同时写失败与限流事件；attempts 可回滚 |
+| 数据库 | rev36 新增 platform action/time/index | 无新表、无业务字段扩张 |
+| API | P `GET /platform-audit-logs` | M/S/K 拒绝；`private, no-store` |
+| UI | P `/platform-audit-logs` | 只读；无删除、清空、导出或登录重试 |
+
+### 跨层影响
+
+- F01 的租户/P 认证失败从仅返回错误升级为可追溯、脱敏的平台审计。
+- API21 的 P 审计查询与 M 租户审计共享 cursor、时区与读侧脱敏口径，但使用
+  独立 Cookie、权限和表，不把 null tenant 当作超权。
+- F03 权限变更审计保持租户表；本切片不复制角色/成员事件。
+- 成功登录、通知重试/日志、平台 Job、审计导出/物理删除仍排除。
+
+### 验证证据
+
+- writer 单测 5 passed；认证失败集成、平台审计 API、M/S/K 隔离和 rev36
+  迁移定向测试通过。
+- 最终 Service 全量 **1067 passed**；coverage **line 92.77% / branch
+  80.30%**；Ruff、mypy 174 source files、Alembic、`pnpm check`、Compose、
+  JSON 和 diff check 通过。
+- 真实 Chrome/MySQL 生成租户密码、租户 MFA、P 密码与限流事件；P MFA
+  页面登录、过滤、trace、`private, no-store` 和敏感值缺席通过。
+- 详细记录：
+  [F21.01C-AUTH-FAILURE-AUDIT-TEST.md](F21.01C-AUTH-FAILURE-AUDIT-TEST.md)。
+
+### 未关闭门禁
+
+- 成功登录审计、通知重试/通知日志、平台 Job、审计导出和证据包执行。
+- AC21.01 不整体关闭；REV-038 independent review pending；不合并 `main`。

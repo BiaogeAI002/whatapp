@@ -7,7 +7,9 @@ def test_review_register_records_current_job_recovery_slice_as_local_accepted():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
-    assert "`feat/f21.01b-permission-audit`" in text
+    assert "`feat/f21.01c-auth-failure-audit`" in text
+    assert "REV-038" in text
+    assert "F21.01-C" in text
     assert "REV-037" in text
     assert "F21.01-B" in text
     assert "REV-036" in text

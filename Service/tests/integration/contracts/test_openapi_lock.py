@@ -105,3 +105,26 @@ def test_privacy_export_contract_exposes_status_and_ticket_surfaces():
         ticket["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
         .endswith("/SingleEnvelope_DownloadTicketView_")
     )
+
+
+def test_platform_audit_contract_is_p_only_and_sanitized():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    operation = schema["paths"]["/api/v1/platform-audit-logs"]["get"]
+    view = schema["components"]["schemas"]["PlatformAuditLogView"]
+
+    assert operation["security"] == [{"P": []}]
+    assert {
+        parameter["name"] for parameter in operation["parameters"]
+    } == {
+        "action",
+        "target_tenant_id",
+        "from",
+        "to",
+        "result",
+        "limit",
+        "cursor",
+    }
+    assert view["properties"]["redacted_metadata"]["additionalProperties"] is True
+    assert "username" not in view["properties"]
+    assert "email" not in view["properties"]
+    assert "password" not in view["properties"]

@@ -21,3 +21,17 @@ class AuditLogView(BaseModel):
     result: AuditResult
     trace_id: str
     redacted_diff: dict[str, Any] | None
+
+
+class PlatformAuditLogView(BaseModel):
+    id: UUID
+    created_at: datetime
+    actor_type: Literal["platform_member", "system"]
+    actor_id: UUID | None
+    action: str
+    target_tenant_id: UUID | None
+    resource_type: str
+    resource_id: UUID | None
+    result: AuditResult
+    trace_id: str
+    redacted_metadata: dict[str, Any]

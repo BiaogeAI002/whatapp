@@ -32,6 +32,13 @@ _FORBIDDEN_KEYS = frozenset(
         "body",
         "query",
         "sql",
+        "username",
+        "email",
+        "phone",
+        "totp",
+        "csrf",
+        "identity_hash",
+        "session",
     }
 )
 _MAX_DEPTH = 20

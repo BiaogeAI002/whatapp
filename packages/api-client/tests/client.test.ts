@@ -2499,6 +2499,60 @@ describe('F20.03-B dictionary transport', () => {
     expect(requests[0]?.init?.method).toBeUndefined()
   })
 
+  it('reads platform authentication failures with the frozen P query', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: [{
+            id: '40000000-0000-4000-8000-000000000004',
+            created_at: '2026-10-29T10:00:00Z',
+            actor_type: 'system',
+            actor_id: null,
+            action: 'auth.login_failed',
+            target_tenant_id: '10000000-0000-4000-8000-000000000001',
+            resource_type: 'auth',
+            resource_id: null,
+            result: 'failure',
+            trace_id: 'trace-platform-auth-failure',
+            redacted_metadata: {
+              realm: 'tenant',
+              stage: 'password',
+              reason: 'invalid_password',
+            },
+          }],
+          page: { limit: 20, next_cursor: 'platform-audit-next' },
+          trace_id: 'platform-audit-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listPlatformAuditLogs({
+      action: 'auth.login_failed',
+      target_tenant_id: '10000000-0000-4000-8000-000000000001',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
+      result: 'failure',
+      limit: 20,
+      cursor: 'platform-audit-prev',
+    })
+
+    expect(result.data[0]?.target_tenant_id).toBe(
+      '10000000-0000-4000-8000-000000000001',
+    )
+    expect(result.data[0]?.redacted_metadata).toEqual({
+      realm: 'tenant',
+      stage: 'password',
+      reason: 'invalid_password',
+    })
+    expect(result.page.next_cursor).toBe('platform-audit-next')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/platform-audit-logs?action=auth.login_failed&target_tenant_id=10000000-0000-4000-8000-000000000001&from=2026-10-01T00%3A00%3A00Z&to=2026-10-31T23%3A59%3A59Z&result=failure&limit=20&cursor=platform-audit-prev',
+    )
+    expect(requests[0]?.init?.method).toBeUndefined()
+  })
+
   it('lists tenant jobs with the frozen filter and cursor query', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

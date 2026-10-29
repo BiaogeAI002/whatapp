@@ -1099,3 +1099,36 @@
   F21.01-B 转 connected；REV-037 pending，不合并 `main`。
 - 提交 `4a0ea86`、`2d175cf`、`7f1e3c0`、`05f575d`、`2f82ca1` 推送到
   `origin/feat/f21.01b-permission-audit`；分支保留供独立复查。
+
+## 2026-10-29 F21.01-C 登录与 MFA 失败审计
+
+- 用户要求继续未完成计划并开始。设计与实现收敛为复用
+  `platform_audit_logs`：租户/P 密码失败、MFA 失败和锁定后拒绝写
+  `auth.login_failed`、`auth.mfa_failed`、`auth.rate_limited`。
+- audit writer 固定 system actor，只接受 realm/stage/reason；不接收原始
+  identity、密码、TOTP、Cookie、CSRF 或身份哈希。租户只在已解析时写入
+  `target_tenant_id`。
+- 租户/P 登录 throttle、challenge attempts 与审计同一事务。真实 MySQL
+  覆写 writer 故障，确认失败计数/challenge attempts 和审计均回滚，外部
+  401/403/409/429 文案保持不变。
+- rev36 `e2101c8f4a2b` 增加 `platform_audit_logs(action,created_at,id)`，
+  隔离库完成 head→rev35→head 与 Alembic zero drift。
+- P `GET /platform-audit-logs` 使用独立 Cookie 与
+  `platform.audit.read`，实现 action/target tenant/time/result/cursor、
+  白名单 DTO、读侧敏感键二次过滤和 `private, no-store`；M/S/K 均 401。
+- API Client 新增 `listPlatformAuditLogs`，Admin 新增 P 专用
+  `/platform-audit-logs` 页面和 P MFA 登录面板；页面只读，无删除、清空、
+  导出或登录重试。
+- 结构门禁暴露认证服务超过 320 行；将 challenge 签发、过期和 audience/
+  purpose 守卫拆到 `services/challenges.py`，保留原导入面与共享行为。
+- 真实 Chrome/MySQL：租户密码 401、租户 MFA 401、P 未知主体连续五个
+  401 后 429；页面内完成 P MFA 登录，按 MFA 失败和目标租户过滤并看到
+  服务端 trace。页面/API 无原始账号、密码、TOTP、Cookie、CSRF 或哈希，
+  清 Cookie 后 401。
+- 证据见 `docs/delivery/F21.01C-AUTH-FAILURE-AUDIT-TEST.md`、验收 JSON
+  和截图 SHA-256
+  `e2bce266bdf319931df22913cc77d0bd6364e4211e9d75390e8f4e819803f009`。
+- 最终 Service **1067 passed**；coverage **line 92.77% / branch 80.30%**；
+  Ruff、mypy 174 source files、Alembic、`pnpm check`、Compose、JSON 与
+  diff check 通过。F21.01-C 转 connected；AC21.01 仅剩通知重试/通知日志；
+  REV-038 pending，不合并 `main`。

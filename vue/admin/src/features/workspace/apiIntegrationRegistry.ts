@@ -256,6 +256,14 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     reason: '租户审计只读查询、独立权限/MFA、过滤游标、读侧脱敏和真实页面已接入。',
   },
   {
+    feature: 'F21.01-C',
+    apiGroup: 'API21',
+    state: 'connected',
+    pageIds: ['platform-audit-logs'],
+    apiMethods: ['listPlatformAuditLogs'],
+    reason: '租户/P 登录、MFA 与限流失败以脱敏审计写入；P 专用过滤游标查询和只读页面已接入。',
+  },
+  {
     feature: 'F21.02-A',
     apiGroup: 'API21',
     state: 'connected',

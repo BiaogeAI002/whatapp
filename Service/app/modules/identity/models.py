@@ -829,4 +829,11 @@ class PlatformAuditLog(Base):
             "created_at",
             "id",
         ),
+        # 平台审计页按事件类型筛选全局身份失败，需避免与 P 管理动作混淆。
+        Index(
+            "ix_platform_audit_logs_action_created",
+            "action",
+            "created_at",
+            "id",
+        ),
     )

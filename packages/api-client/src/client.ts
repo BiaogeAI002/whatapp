@@ -155,10 +155,22 @@ export type CreateDictionaryValueRequest =
 export type PatchDictionaryValueRequest =
   components['schemas']['PatchDictionaryValueRequest']
 export type AuditLogView = components['schemas']['AuditLogView']
+export type PlatformAuditLogView =
+  components['schemas']['PlatformAuditLogView']
 
 export interface AuditLogQuery {
   actor?: string
   action?: string
+  from?: string
+  to?: string
+  result?: 'success' | 'failure'
+  limit?: number
+  cursor?: string
+}
+
+export interface PlatformAuditLogQuery {
+  action?: string
+  target_tenant_id?: string
   from?: string
   to?: string
   result?: 'success' | 'failure'
@@ -190,6 +202,8 @@ export type DictionaryValueListEnvelope =
   components['schemas']['ListEnvelope_DictionaryValueView_']
 export type AuditLogListEnvelope =
   components['schemas']['ListEnvelope_AuditLogView_']
+export type PlatformAuditLogListEnvelope =
+  components['schemas']['ListEnvelope_PlatformAuditLogView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
 export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
 export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
@@ -1026,6 +1040,22 @@ export class ApiClient {
       `/api/v1/audit-logs${observationQueryString({
         actor: input.actor,
         action: input.action,
+        from: input.from,
+        to: input.to,
+        result: input.result,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  listPlatformAuditLogs(
+    input: PlatformAuditLogQuery = {},
+  ): Promise<PlatformAuditLogListEnvelope> {
+    return this.request<PlatformAuditLogListEnvelope>(
+      `/api/v1/platform-audit-logs${observationQueryString({
+        action: input.action,
+        target_tenant_id: input.target_tenant_id,
         from: input.from,
         to: input.to,
         result: input.result,

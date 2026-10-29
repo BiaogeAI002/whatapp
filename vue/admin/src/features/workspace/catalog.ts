@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'contacts' | 'consents' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'contacts' | 'consents' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'platform-audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -65,6 +65,7 @@ export const pages: PageDefinition[] = [
   page('announcements', '公告', '系统与运行', 'F20', '组织范围、有效期、草稿与发布。', ['范围', '正文', '有效期'], [], 'announcements'),
   page('dictionaries', '字典', '系统与运行', 'F20', '固定类别、代码、标签和启停。', ['类别', '代码', '标签'], [], 'dictionaries'),
   page('audit-logs', '审计日志', '日志与任务', 'F21', '追加式审计只读筛选、主体、动作、结果和请求关联。', ['主体', '动作', '请求 ID'], [], 'audit-logs'),
+  page('platform-audit-logs', '平台认证失败审计', '日志与任务', 'F21', 'P 会话只读查询租户/P 登录、MFA 和限流失败；不保存原始身份或秘密。', ['事件类型', '阶段', '原因'], [], 'platform-audit-logs', { platform: true }),
   page('runtime-logs', '运行日志', '日志与任务', 'F21', '等级、事件、请求关联；无原始秘密或异常正文。', ['等级', '事件', '请求 ID'], [], 'runtime-logs'),
   page('notification-logs', '通知记录', '日志与任务', 'F21', '通知受理与实际投递区分；外发供应商未接入。', ['渠道', '投递结果', '请求 ID'], [], 'notification-logs'),
   page('jobs', '任务调度', '日志与任务', 'F21', '任务进度、结果、重试、取消；演示不创建真实作业。', ['类型', '进度', '结果'], [], 'jobs'),

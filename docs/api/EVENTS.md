@@ -91,6 +91,14 @@ redacted diff 只含 role name/permission_codes/enabled 或 member role UUID/sta
 的 before/after，不记录身份凭据、请求正文或联系方式。审计写失败时业务变更
 回滚，不能出现已撤销权限但无审计记录的结果。
 
+F21.01-C 的认证拒绝事件固定为 `auth.login_failed`、`auth.mfa_failed`、
+`auth.rate_limited`，写入平台审计并把 actor 固定为不可归因的 `system`。
+`target_tenant_id` 只在租户已经解析时写入；未知租户、未知平台主体与 MFA
+challenge 失效不得通过元数据反推原始 identity。元数据只含 `realm`、`stage`、
+`reason`。密码失败计数或 challenge attempts 与审计同一事务；审计 INSERT
+失败时整个拒绝路径回滚，不能留下计数已增加但无审计的事件。P 查询使用独立
+`platform.audit.read`，M/S/K audience 均不可读取。
+
 ## 6. 重复、乱序、恢复验收
 
 同 event_id 重放 10 次，消息/命中/使用流水不增加；read 后到 delivered 不回退；重新连接后能通过 REST 找到已提交但未通知的数据；权限撤销后历史重放也不可读取；恢复备份后先核对外部发送/额度，不把所有作业重新发送。

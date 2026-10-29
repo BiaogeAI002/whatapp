@@ -1,4 +1,4 @@
-"""F21.01-C tenant/platform login failure audit."""
+"""F21.01-C tenant/platform login and MFA failure integration audit."""
 
 import uuid
 

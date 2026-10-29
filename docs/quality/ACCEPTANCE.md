@@ -178,7 +178,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
 | AC22.03 | 重复成功事件、取消后成功、模拟失败 | 同事件幂等；冲突 409；终态不复活；沙箱标识贯穿 |
 
-F21.01-A 只覆盖 M 租户审计查询、独立 `audit.read`/MFA、cursor 过滤、租户隔离、响应脱敏和只读 UI。登录失败、角色撤销、通知重试及完整审计查询闭环仍归 AC21.01，只有对应证据齐全后才能把 AC21.01 标为通过。
+F21.01-A 覆盖 M 租户审计查询、独立 `audit.read`/MFA、cursor 过滤、租户隔离、响应脱敏和只读 UI；F21.01-B 覆盖角色/成员权限变更审计；F21.01-C 覆盖租户/P 登录、MFA 与限流失败的脱敏平台审计和 P 查询。AC21.01 仍保留通知重试/通知日志闭环，只有对应证据齐全后才能整体通过。
 
 F21.02-A 只覆盖 M 租户 Job 列表/详情读取、`jobs.read`、cursor 过滤、租户隔离和只读 UI。重复领取、租约失效、超限重试、权限撤销、cancel/retry 和 unknown 外部结果仍归 AC21.02，F21.02-A 不能关闭该验收。
 
@@ -426,3 +426,27 @@ AC21.03。
   在审计页可过滤并查看；无口令、TOTP、Cookie、CSRF 或 session token。
 - F21.01-B 转 connected。登录失败、MFA 失败、通知重试、平台审计/Job 和
   角色历史恢复仍待后续；REV-037 independent review pending。
+
+## 2026-10-29 F21.01-C 登录与 MFA 失败审计
+
+范围：租户/P 密码失败、MFA 失败、限流锁定及 P 专用只读查询；不关闭
+AC21.01 的通知重试/通知日志部分。
+
+- writer 固定 `actor_type=system`，metadata 仅含 realm/stage/reason；
+  不接收用户名、邮箱、密码、TOTP、Cookie、CSRF 或身份哈希。
+- 登录失败计数、challenge attempts 和审计写入同事务；writer 失败时在
+  真实 MySQL 中验证计数与 attempts 回滚，外部错误码/文案保持原样。
+- rev36 `e2101c8f4a2b` 新增 `(action,created_at,id)` 索引；确认索引存在、
+  downgrade 移除、upgrade 恢复且 `alembic check` 零漂移。
+- P `GET /platform-audit-logs` 验证权限/Cookie、M/S/K 拒绝、过滤/cursor、
+  读侧秘密键过滤和 `Cache-Control: private, no-store`。
+- API Client 53 passed；Admin 页面与 registry 定向 19 passed，全工作区
+  `pnpm check` 通过。
+- 最终 Service 全量 **1067 passed**；coverage **line 92.77% / branch
+  80.30%**；Ruff、mypy 174 source files、Alembic、Compose、JSON 和 diff
+  check 通过。
+- 真实 Chrome/MySQL：租户密码 401、租户 MFA 401、P 失败序列
+  5×401+429；页面内 P MFA 登录后按 MFA/目标租户过滤并显示 trace，页面
+  无 mutation 控件、无原始 identity/秘密，清除 Cookie 后 API 401。
+- F21.01-C 转 connected；AC21.01 仅剩通知重试/通知日志。
+  REV-038 independent review pending；不合并 `main`。

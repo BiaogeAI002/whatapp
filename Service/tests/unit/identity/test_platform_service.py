@@ -136,6 +136,10 @@ def test_tenant_challenge_rejected_on_platform_verify(monkeypatch):
     )
 
     class FakeSession:
+        def __init__(self):
+            self.added = []
+            self.committed = False
+
         def execute(self, statement, _params=None):
             entity = statement.column_descriptions[0]["entity"]
             if entity is AuthChallenge:
@@ -143,18 +147,36 @@ def test_tenant_challenge_rejected_on_platform_verify(monkeypatch):
             # audience 守卫之后不应再触达用户/成员查询
             raise AssertionError(f"unexpected entity after audience guard: {entity}")
 
+        def add(self, value):
+            self.added.append(value)
+
+        def flush(self):
+            return None
+
+        def commit(self):
+            self.committed = True
+
         def __enter__(self):
             return self
 
         def __exit__(self, *_args):
             return False
 
-    _patch_session(monkeypatch, FakeSession())
+    fake_session = FakeSession()
+    _patch_session(monkeypatch, fake_session)
 
     with pytest.raises(ServiceError) as err:
         platform_auth.verify_platform_mfa(capability, "123456")
     assert err.value.code == "CHALLENGE_EXPIRED"
     assert err.value.status_code == 409
+    assert fake_session.committed is True
+    assert len(fake_session.added) == 1
+    assert fake_session.added[0].action == "auth.mfa_failed"
+    assert fake_session.added[0].redacted_metadata == {
+        "realm": "platform",
+        "stage": "mfa",
+        "reason": "CHALLENGE_EXPIRED",
+    }
 
 
 def test_enrollment_start_keeps_binding_challenge_wording(monkeypatch):

@@ -32,6 +32,7 @@ describe('frontend API integration registry', () => {
       'F20.03-A',
       'F20.03-B',
       'F21.01-A',
+      'F21.01-C',
       'F21.02-A',
       'F21.02-B',
       'F21.02-C',
@@ -64,6 +65,19 @@ describe('frontend API integration registry', () => {
     expect(
       frontendIntegrationRegistry.find(item => item.feature === 'F22')?.state,
     ).toBe('demo-only')
+  })
+
+  it('connects the P-only authentication failure audit slice', () => {
+    const platformAudit = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.01-C',
+    )
+
+    expect(platformAudit?.state).toBe('connected')
+    expect(platformAudit?.pageIds).toEqual(['platform-audit-logs'])
+    expect(platformAudit?.apiMethods).toEqual(['listPlatformAuditLogs'])
+    expect(
+      pages.find(page => page.id === 'platform-audit-logs')?.platform,
+    ).toBe(true)
   })
 
   it('connects the read-only Job sub-slice without enabling Job commands', () => {

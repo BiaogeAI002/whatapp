@@ -381,6 +381,8 @@ F20.03-B 字典值管理冻结为 M-only `GET /dictionaries`、`GET /dictionarie
 
 F21.01-A 租户审计只读查询：M `GET /audit-logs` 要求 `audit.read`，按当前会话租户收口，按 `(created_at,id)` 倒序 cursor 分页。可选过滤 `actor`（actor UUID 精确匹配）、`action`（最多 100 字符精确匹配）、`from`、`to`、`result=success|failure`；`limit` 默认 20、范围 1–100。`from/to` 必须是带时区的 RFC3339 时间，统一转换为 UTC，反序返回 422。DTO 仅返回 `id/created_at/actor_type/actor_id/action/resource_type/resource_id/result/trace_id/redacted_diff`。跨租户无数据，缺少权限或无会话分别 403/401；无修改、删除、清空、导出、平台审计、通知日志、运行日志和 Job 命令。读取响应 `Cache-Control: private, no-store`。
 
+F21.01-C 认证失败审计：租户/P 密码失败写 `auth.login_failed`，MFA 失败写 `auth.mfa_failed`，连续失败锁定后的拒绝写 `auth.rate_limited`。事件写到独立 `platform_audit_logs`，固定 `actor_type=system`、`actor_id=null`；仅当租户已解析时填写 `target_tenant_id`。`redacted_metadata` 只含 `realm=tenant|platform`、`stage=password|mfa`、`reason`，不接收或保存用户名、邮箱、电话、密码、TOTP、Cookie、CSRF 或身份哈希。失败计数/challenge attempts 与审计同一事务，审计失败整体回滚且不改变既有外部错误码与文案。P `GET /platform-audit-logs` 要求 `platform.audit.read`，支持 `action`、`target_tenant_id`、带时区的 `from/to`、`result`、`limit` 和绑定筛选的 cursor；M/S/K 不可访问。DTO 仅返回 `id/created_at/actor_type/actor_id/action/target_tenant_id/resource_type/resource_id/result/trace_id/redacted_metadata`，响应 `Cache-Control: private, no-store`，读侧再次过滤敏感键。只读，不提供删除、清空、导出或登录重试。
+
 F21.02-A 租户 Job 只读列表：M `GET /jobs` 要求 `jobs.read`，按当前会话租户收口。可选过滤 `status`、`kind`（最多 80 字符，精确匹配）、`from`、`to`；分页为 `limit` 默认 20、范围 1–100 和绑定 tenant/filter 的 cursor。排序固定 `(created_at DESC,id DESC)`。时间必须带时区并转换为 UTC，边界包含，反序返回 422。响应复用 Job DTO，不返回 tenant_id、initiator、租约、payload 或 secret。M `GET /jobs/{id}` 继续作为当前租户会话可读的领域 `status_url`，本切片不增加 `jobs.read` 门槛，以保持邀请、导出、文件和连接流程的 202 轮询兼容。本切片无 POST/PATCH/DELETE、cancel、retry、clear 或任意状态推进。列表响应 `Cache-Control: private, no-store`。
 
 F21.02-B 待领取 Job 取消：M `POST /jobs/{id}/cancel` 要求 `jobs.cancel`、CSRF 和精确 `If-Match`。服务端在 tenant-bound 行锁内只允许 `status=pending` 且 `lease_until IS NULL` 的 Job 迁移到 `cancelled`，version +1；running/retrying 返回 409 `STATE_CONFLICT`，陈旧版本返回 409 `VERSION_CONFLICT`，未知/跨租户 404。取消不改写领域资源、计数、result_resource、error_code 或调用者，不撤回任何既有外部副作用。本切片不提供 retry；取消 running/retrying 需要后续 cancel-requested 协议和 worker 检查。
@@ -391,7 +393,7 @@ F21.02-D 本地 running/retrying Job 取消：继续使用 M `POST /jobs/{id}/ca
 
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
-P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
+P GET `/platform-jobs`、`/platform-jobs/{id}`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。`GET /platform-audit-logs` 已由 F21.01-C 单独冻结。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
 
 POST `/socket-tickets` M/S {audience:"manage"} -> 201 {ticket,expires_at}；POST `/public/socket-tickets` V {audience:"visitor"} 同输出，绑定父会话及资源范围，60 秒单次使用。握手和后续订阅依 EVENTS，不能创建任意 tenant ticket。
 

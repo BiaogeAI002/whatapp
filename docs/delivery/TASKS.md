@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A 审计查询、F21.01-B 权限变更审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、权限变更审计、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2、AC01.03；AC21.01 登录失败/通知重试、外部 Job 命令和 AC21.03 恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C 租户/权限/认证失败审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、通知重试/运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败审计、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B/C、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2、AC01.03；AC21.01 通知重试、外部 Job 命令和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -379,3 +379,23 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] F21.01-B 转 done/connected。
 - [ ] 登录失败、MFA 失败、未知主体安全事件、通知重试、平台审计/Job 和
   角色历史恢复继续后续；REV-037 独立复查 pending；不合并 `main`。
+
+## F21.01-C 认证失败审计（2026-10-29）
+
+- [x] 平台审计 writer 新增 `auth.login_failed`、`auth.mfa_failed`、
+  `auth.rate_limited`；actor 固定为 system，metadata 仅含 realm/stage/reason。
+- [x] 租户/P 密码失败、停用/锁定原因和 MFA 无效码/挑战失效写入审计；
+  计数或 challenge attempts 与审计同事务，审计失败整体回滚。
+- [x] rev36 `e2101c8f4a2b` 新增 `platform_audit_logs(action,created_at,id)`
+  索引并完成 downgrade/upgrade/check。
+- [x] P `GET /platform-audit-logs` 实现 `platform.audit.read`、过滤/游标、
+  白名单 DTO、读侧秘密键过滤、M/S/K 拒绝和 `private, no-store`。
+- [x] API Client、`/platform-audit-logs` P 页面、registry 和只读
+  action/tenant/time/result 过滤接入；无删除、清空、导出或登录重试。
+- [x] 真实 Chrome/MySQL 生成租户密码、租户 MFA、P 密码和限流事件，P MFA
+  登录后完成页面过滤与 trace 验证；页面/API 无原始身份或秘密。
+- [x] Service 全量 1067 passed；coverage line 92.77% / branch 80.30%；
+  Ruff、mypy 174 source files、Alembic、`pnpm check`、Compose、JSON 和
+  diff check 通过。
+- [x] F21.01-C 转 done/connected；AC21.01 的通知重试和通知日志继续后续；
+  REV-038 独立复查 pending；不合并 `main`。

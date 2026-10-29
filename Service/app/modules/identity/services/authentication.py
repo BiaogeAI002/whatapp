@@ -1,7 +1,5 @@
 """Tenant credential resolution, MFA challenges, and login verification."""
 
-import uuid
-from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select, text
@@ -16,6 +14,10 @@ from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import AuthChallenge, Membership, Tenant, User
 from app.modules.identity.repository import permissions
 from app.modules.identity.services import throttle
+from app.modules.identity.services.challenges import (
+    create_challenge,
+    pending_challenge,
+)
 from app.modules.identity.services.common import (
     _ZERO_ID,
     LoginResult,
@@ -27,44 +29,6 @@ from app.modules.identity.services.common import (
 from app.modules.identity.services.sessions import issue_session
 
 DUMMY_PASSWORD_HASH = sec.hash_password("not-a-real-user-password")
-
-
-def create_challenge(
-    session: Session,
-    *,
-    user_id: str,
-    subject_id: str,
-    purpose: str,
-    audience: str = "tenant",
-    tenant_id: str | None = None,
-) -> tuple[str, Any]:
-    """签发 5 分钟一次性挑战，返回 (capability, expires_at)。
-    配对不变量：audience="tenant" ⇔ tenant_id 非空（租户域挑战）；
-    audience="platform" ⇔ tenant_id 为 NULL（模型列注释约定，platform 不归属租户）。
-    主体身份统一记 subject_id——tenant 受众是 Membership 主键，platform 受众是
-    PlatformMembership 主键，服务层按 audience 解释该列。"""
-    challenge_token = str(uuid.uuid4())
-    current_time = now()
-    expires_at = current_time + timedelta(minutes=5)
-    session.add(
-        AuthChallenge(
-            id=str(uuid.uuid4()),
-            user_id=user_id,
-            audience=audience,
-            tenant_id=tenant_id,
-            subject_id=subject_id,
-            challenge_hash=sec.token_hash(challenge_token),
-            purpose=purpose,
-            status="pending",
-            attempts=0,
-            expires_at=expires_at,
-            created_at=current_time,
-            updated_at=current_time,
-            version=1,
-        )
-    )
-    session.commit()
-    return challenge_token, expires_at
 
 
 def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
@@ -216,17 +180,6 @@ def login_tenant(username: str, password: str, tenant_code: str) -> LoginResult:
         )
 
 
-def expire_challenge(session: Session, challenge: AuthChallenge) -> None:
-    session.execute(
-        text(
-            "UPDATE auth_challenges SET status='expired',pending_secret_ref=NULL,updated_at=:now "
-            "WHERE id=UNHEX(REPLACE(:id,'-','')) AND status='pending'"
-        ),
-        {"id": challenge.id, "now": now()},
-    )
-    session.commit()
-
-
 def record_challenge_failure(
     session: Session,
     challenge: AuthChallenge,
@@ -254,30 +207,6 @@ def record_challenge_failure(
     if commit and locked:
         raise ServiceError(sec.CHALLENGE_LOCKED, "错误次数过多，请重新登录", status_code=409)
     return locked
-
-
-def pending_challenge(
-    session: Session, capability: str, *, audience: str, purpose: str, label: str = "挑战"
-) -> AuthChallenge:
-    """按 capability 哈希取挑战并统一做 audience/purpose/状态/过期守卫。
-    tenant 登录验证（verify_mfa）、platform 登录验证（verify_platform_mfa）与
-    tenant/platform 绑定验证（start/confirm_enrollment）共用同一条守卫链，拒绝语义和
-    状态码完全一致；label 只保留各入口既有对外文案（登录验证“挑战…”，绑定“绑定挑战…”）。"""
-    challenge = session.execute(
-        select(AuthChallenge).where(AuthChallenge.challenge_hash == sec.token_hash(capability))
-    ).scalar_one_or_none()
-    if challenge is None or challenge.audience != audience or challenge.purpose != purpose:
-        raise ServiceError(sec.CHALLENGE_EXPIRED, f"{label}不存在或已过期", status_code=409)
-    if challenge.status == "locked":
-        raise ServiceError(sec.CHALLENGE_LOCKED, "错误次数过多，请重新登录", status_code=409)
-    if challenge.status == "consumed":
-        raise ServiceError(sec.CHALLENGE_CONSUMED, f"{label}已被处理", status_code=409)
-    if challenge.status != "pending":
-        raise ServiceError(sec.CHALLENGE_EXPIRED, f"{label}不存在或已过期", status_code=409)
-    if challenge.expires_at <= now():
-        expire_challenge(session, challenge)
-        raise ServiceError(sec.CHALLENGE_EXPIRED, f"{label}不存在或已过期", status_code=409)
-    return challenge
 
 
 def verify_mfa(

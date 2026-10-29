@@ -154,7 +154,7 @@
 
 **audit_logs**（T，只增）：actor_id BINARY(16) !、actor_type VARCHAR(16) chk member/api_key/system、action VARCHAR(100) !、resource_type VARCHAR(40) !、resource_id BINARY(16)?、result CHAR(8) chk success/failure、trace_id VARCHAR(64) !、redacted_diff JSON?；ix (tenant_id, created_at, id)、ix (tenant_id, actor_id, created_at, id)、ix (tenant_id, resource_type, resource_id, created_at, id)、ix (tenant_id, action, created_at, id)；读取要求独立 `audit.read`，只返回白名单字段和脱敏差异；安全拒绝写入策略继续独立冻结。
 
-**platform_audit_logs**（G，只增）：actor_id BINARY(16)?、action VARCHAR(100) !、target_tenant_id BINARY(16)?、resource_id?、result VARCHAR(20) !、trace_id !、redacted_metadata JSON !；P 专用只读；无业务正文。
+**platform_audit_logs**（G，只增）：actor_id BINARY(16)?、action VARCHAR(100) !、target_tenant_id BINARY(16)?、resource_id?、result VARCHAR(20) !、trace_id !、redacted_metadata JSON !；P 专用只读；无业务正文。rev36 增加 `(action,created_at,id)` 索引，认证失败查询按 action 过滤后沿用稳定倒序 cursor。
 
 **notification_logs**（T，只增）：kind CHAR(5) chk email/sms、destination_masked VARCHAR(255) !、status CHAR(12) chk SM12.job 枚举、provider_id VARCHAR(255)?；不存验证码/正文秘密。
 
@@ -192,7 +192,7 @@
 | tenants | archived 不级联删业务；恢复需迁移规格而非改状态 |
 | users | 禁用不删凭据；身份审计链依赖其 id |
 | memberships | removed 保留历史 actor 记录（SM02） |
-| audit_logs / platform_audit_logs | 只增，候选保留 180 天（DEC05） |
+| audit_logs / platform_audit_logs | 只增，保留 365 天（DEC05） |
 | notification_logs | 不存正文秘密；按 job 保留窗清理 |
 | job_runs / outbox_events | 终态保留至结果资源不再被引用；outbox dispatched 后按窗口清理 |
 | settings/versions/revisions | 历史 revisions 不物理删；secret_refs 随秘密轮换清空引用 |
