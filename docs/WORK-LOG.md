@@ -1000,3 +1000,6 @@
   和 `18f657a32978ea949027b4286115d19387fb19c50ba6c4e7499a91b3f7c74925`。
   F21.03-B2 转 connected；provider 远端副本、备份改写、visitor/site
   identity 和 T14 恢复重放仍未完成，REV-034 pending，不合并 `main`。
+- 验收提交 `17ef226` 已推送到
+  `origin/feat/f21.03b2-contact-privacy-erase`；分支保留供独立复查，
+  未合并 `main`。
