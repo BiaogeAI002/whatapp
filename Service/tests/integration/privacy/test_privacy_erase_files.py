@@ -150,8 +150,9 @@ def _file_and_ticket(
         return file_row, str(path), ticket
 
 
-def _plan(contact_id: str, file_id: str) -> ErasePlan:
+def _plan(tenant_id: str, contact_id: str, file_id: str) -> ErasePlan:
     return ErasePlan(
+        tenant_id=tenant_id,
         contact_id=contact_id,
         conversation_ids=(),
         message_ids=(),
@@ -181,7 +182,11 @@ def test_file_stage_deletes_bytes_marks_file_and_revokes_ticket(
         ensure_erase_file_tasks(
             session,
             stored_receipt,
-            _plan(privacy_setup["contact_id"], file_row.id),
+            _plan(
+                privacy_setup["tenant"]["id"],
+                privacy_setup["contact_id"],
+                file_row.id,
+            ),
         )
         session.commit()
 
@@ -226,7 +231,11 @@ def test_missing_file_bytes_is_idempotent(privacy_setup, tmp_path):
         ensure_erase_file_tasks(
             session,
             stored_receipt,
-            _plan(privacy_setup["contact_id"], file_row.id),
+            _plan(
+                privacy_setup["tenant"]["id"],
+                privacy_setup["contact_id"],
+                file_row.id,
+            ),
         )
         session.commit()
 
@@ -260,7 +269,11 @@ def test_storage_failure_marks_task_failed_and_keeps_file_ready(
         ensure_erase_file_tasks(
             session,
             stored_receipt,
-            _plan(privacy_setup["contact_id"], file_row.id),
+            _plan(
+                privacy_setup["tenant"]["id"],
+                privacy_setup["contact_id"],
+                file_row.id,
+            ),
         )
         session.commit()
 
@@ -301,7 +314,11 @@ def test_erase_file_tasks_are_scoped_by_tenant_and_receipt(
         ensure_erase_file_tasks(
             session,
             first_row,
-            _plan(privacy_setup["contact_id"], file_row.id),
+            _plan(
+                privacy_setup["tenant"]["id"],
+                privacy_setup["contact_id"],
+                file_row.id,
+            ),
         )
         session.commit()
 

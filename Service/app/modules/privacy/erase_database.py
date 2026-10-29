@@ -1,0 +1,193 @@
+"""Delete Contact domain content and persist a PII-free tombstone."""
+
+from sqlalchemy import delete, or_, update
+from sqlalchemy.orm import Session
+
+from app.modules.connections.models import ConnectionEventInbox
+from app.modules.contact_imports.models import ContactImportRow
+from app.modules.contacts.models import ConsentEvent
+from app.modules.conversations.models import (
+    Contact,
+    ContactIdentity,
+    Conversation,
+    ConversationAssignment,
+    ConversationRead,
+    DeliveryAttempt,
+    Message,
+    MessagePolicyCheck,
+    MessageReceipt,
+)
+from app.modules.identity.services.common import now
+from app.modules.keywords.models import KeywordHit
+from app.modules.privacy.erase_data import ErasePlan
+from app.modules.privacy.models import PrivacyRequest
+
+_REDACTED_REASON = "[redacted after privacy erase]"
+_INBOX_PAYLOAD = {"redacted": "privacy_erase-v1"}
+
+
+def _result_count(result) -> int:
+    return max(int(result.rowcount or 0), 0)
+
+
+def erase_contact_database(
+    session: Session,
+    plan: ErasePlan,
+) -> dict[str, int]:
+    """Erase the plan inside the caller's transaction and return exact counts."""
+
+    tenant_id = plan.tenant_id
+    contact = session.get(Contact, (tenant_id, plan.contact_id))
+    if contact is None:
+        raise ValueError("erase plan Contact does not exist")
+
+    conversation_ids = plan.conversation_ids
+    message_ids = plan.message_ids
+    external_ids = plan.external_message_ids
+
+    counts: dict[str, int] = {}
+    counts["keyword_hits"] = _result_count(
+        session.execute(
+            delete(KeywordHit).where(
+                KeywordHit.tenant_id == tenant_id,
+                KeywordHit.message_id.in_(message_ids),
+            )
+        )
+    )
+    counts["messages"] = 0
+    if message_ids:
+        session.execute(
+            delete(MessagePolicyCheck).where(
+                MessagePolicyCheck.tenant_id == tenant_id,
+                MessagePolicyCheck.message_id.in_(message_ids),
+            )
+        )
+        session.execute(
+            delete(DeliveryAttempt).where(
+                DeliveryAttempt.tenant_id == tenant_id,
+                DeliveryAttempt.message_id.in_(message_ids),
+            )
+        )
+        receipt_conditions = [MessageReceipt.message_id.in_(message_ids)]
+        if external_ids:
+            receipt_conditions.append(
+                MessageReceipt.external_message_id.in_(external_ids)
+            )
+        session.execute(
+            delete(MessageReceipt).where(
+                MessageReceipt.tenant_id == tenant_id,
+                or_(*receipt_conditions),
+            )
+        )
+        counts["messages"] = _result_count(
+            session.execute(
+                delete(Message).where(
+                    Message.tenant_id == tenant_id,
+                    Message.id.in_(message_ids),
+                )
+            )
+        )
+
+    if conversation_ids:
+        session.execute(
+            delete(ConversationAssignment).where(
+                ConversationAssignment.tenant_id == tenant_id,
+                ConversationAssignment.conversation_id.in_(conversation_ids),
+            )
+        )
+        session.execute(
+            delete(ConversationRead).where(
+                ConversationRead.tenant_id == tenant_id,
+                ConversationRead.conversation_id.in_(conversation_ids),
+            )
+        )
+    counts["conversations"] = _result_count(
+        session.execute(
+            delete(Conversation).where(
+                Conversation.tenant_id == tenant_id,
+                Conversation.id.in_(conversation_ids),
+            )
+        )
+    )
+
+    counts["identities"] = _result_count(
+        session.execute(
+            delete(ContactIdentity).where(
+                ContactIdentity.tenant_id == tenant_id,
+                ContactIdentity.contact_id == plan.contact_id,
+            )
+        )
+    )
+    counts["consents"] = _result_count(
+        session.execute(
+            delete(ConsentEvent).where(
+                ConsentEvent.tenant_id == tenant_id,
+                ConsentEvent.contact_id == plan.contact_id,
+            )
+        )
+    )
+
+    counts["import_rows"] = 0
+    if plan.import_ids:
+        counts["import_rows"] = _result_count(
+            session.execute(
+                update(ContactImportRow)
+                .where(
+                    ContactImportRow.tenant_id == tenant_id,
+                    ContactImportRow.contact_id == plan.contact_id,
+                )
+                .values(
+                    normalized_contact_ref=None,
+                    phone_ciphertext=None,
+                    display_name=None,
+                    variables={},
+                    updated_at=now(),
+                    version=ContactImportRow.version + 1,
+                )
+            )
+        )
+
+    counts["inbox_events"] = 0
+    if plan.inbox_event_ids:
+        counts["inbox_events"] = _result_count(
+            session.execute(
+                update(ConnectionEventInbox)
+                .where(
+                    ConnectionEventInbox.tenant_id == tenant_id,
+                    ConnectionEventInbox.id.in_(plan.inbox_event_ids),
+                )
+                .values(
+                    payload=_INBOX_PAYLOAD,
+                    updated_at=now(),
+                    version=ConnectionEventInbox.version + 1,
+                )
+            )
+        )
+
+    counts["privacy_requests"] = _result_count(
+        session.execute(
+            update(PrivacyRequest)
+            .where(
+                PrivacyRequest.tenant_id == tenant_id,
+                PrivacyRequest.subject_type == "contact",
+                PrivacyRequest.subject_id == plan.contact_id,
+            )
+            .values(
+                reason=_REDACTED_REASON,
+                updated_at=now(),
+                version=PrivacyRequest.version + 1,
+            )
+        )
+    )
+
+    current = now()
+    contact.phone_e164 = None
+    contact.display_name = None
+    contact.tags = []
+    contact.source = "privacy_erase"
+    contact.suppressed = True
+    contact.erased_at = current
+    contact.updated_at = current
+    contact.version += 1
+    session.flush()
+    return counts

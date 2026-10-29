@@ -973,3 +973,8 @@
   `deleted`、撤销同 File ticket；FileNotFound 幂等，存储失败保留 ready 并写
   稳定错误；跨租户或错误 receipt 不处理。真实 MySQL 4 passed，ruff 和
   mypy 165 files 通过。
+- Task 4 实现单事务数据库擦除：按子表/父表顺序删除 keyword、消息子表、
+  消息、成员会话状态、同意和 identity；Import 行清空 PII，精确匹配 Inbox
+  payload 替换为固定 redaction，所有同主体 PrivacyRequest reason 脱敏；
+  Contact 只保留无 PII tombstone。其他联系人/租户和审计事实保留。真实
+  MySQL 场景、ruff、mypy 166 files 通过。

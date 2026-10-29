@@ -36,6 +36,7 @@ class EraseFileCandidate:
 
 @dataclass(frozen=True)
 class ErasePlan:
+    tenant_id: str
     contact_id: str
     conversation_ids: tuple[str, ...]
     message_ids: tuple[str, ...]
@@ -377,6 +378,7 @@ def preflight_contact_erase(
         else 0
     )
     return ErasePlan(
+        tenant_id=tenant_id,
         contact_id=contact_id,
         conversation_ids=conversation_ids,
         message_ids=message_ids,
