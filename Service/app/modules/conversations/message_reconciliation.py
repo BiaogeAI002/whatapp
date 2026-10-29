@@ -1,13 +1,16 @@
 """F21.02-E stale outbound recovery and trusted reservation resolution."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import and_, select
+from sqlalchemy.orm import Session
 
 from app import db
 from app.modules.conversations.models import (
     DeliveryAttempt,
     Message,
+    QuotaBucket,
     QuotaReservation,
 )
 
@@ -84,3 +87,47 @@ def recover_stale_submitting_messages(
                 reservation.version += 1
         session.commit()
         return {"scanned": len(rows), "recovered": len(rows)}
+
+
+def resolve_message_reservation(
+    session: Session,
+    *,
+    tenant_id: str,
+    message_id: str,
+    target: Literal["consumed", "released"],
+) -> bool:
+    """用可信 provider 事实结算待对账预留，并同步原额度桶计数。"""
+
+    if target not in {"consumed", "released"}:
+        raise ValueError("target must be consumed or released")
+    reservation = session.execute(
+        select(QuotaReservation)
+        .where(
+            QuotaReservation.tenant_id == tenant_id,
+            QuotaReservation.metric == MESSAGE_METRIC,
+            QuotaReservation.operation_id == message_id,
+            QuotaReservation.status.in_(("reserved", "reconciliation_required")),
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if reservation is None:
+        return False
+    bucket = session.execute(
+        select(QuotaBucket)
+        .where(
+            QuotaBucket.tenant_id == tenant_id,
+            QuotaBucket.metric == reservation.metric,
+            QuotaBucket.period_start == reservation.period_start,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if bucket is None or bucket.reserved < reservation.units:
+        return False
+
+    bucket.reserved -= reservation.units
+    if target == "consumed":
+        bucket.consumed += reservation.units
+    bucket.version += 1
+    reservation.status = target
+    reservation.version += 1
+    return True
