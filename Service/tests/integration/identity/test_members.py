@@ -412,6 +412,24 @@ def test_member_role_and_status_changes_write_safe_audit(
             params={"action": "member.status_changed"},
         ).json()["data"]
     ) == 1
+    renamed = client.patch(
+        f"/api/v1/members/{target['id']}",
+        json={"display_name": "仅改名成员"},
+        headers={**_write_headers(csrf), "If-Match": '"2"'},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert len(
+        client.get(
+            "/api/v1/audit-logs",
+            params={"action": "member.roles_changed"},
+        ).json()["data"]
+    ) == 1
+    assert len(
+        client.get(
+            "/api/v1/audit-logs",
+            params={"action": "member.status_changed"},
+        ).json()["data"]
+    ) == 1
 
 
 def test_member_audit_failure_rolls_back_member_and_roles(
