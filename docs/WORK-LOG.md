@@ -1040,3 +1040,5 @@
   `docs/delivery/artifacts/f21.02e/acceptance-result.json` 和 Chrome 截图
   SHA-256 `dc923eaa4f4ef30ee996c354cec4d70f241a11e6bd7a3f2ad1d4ad4090cfbaf6`。
   F21.02-E 转 connected；REV-035 独立复查 pending，不合并 `main`。
+- 实现与验收提交：`62eaf40`、`5be7e15`、`af382ca`、`e53f0e0`；分支推送到
+  `origin/feat/f21.02e-message-unknown-reconciliation`，不合并 `main`。
