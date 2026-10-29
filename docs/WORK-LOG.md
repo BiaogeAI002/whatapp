@@ -938,3 +938,6 @@
   F21.03-B1 转 connected；erase、附件字节、visitor/site identity、平台
   请求、缓存/对象/备份处理和恢复演练仍未完成。独立复查 pending，
   不合并 `main`。
+- 验收提交 `ab8667d` 已推送到
+  `origin/feat/f21.03b1-contact-privacy-export`；分支保留供独立复查，
+  未合并 `main`。
