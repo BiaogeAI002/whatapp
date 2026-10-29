@@ -55,6 +55,28 @@ def test_writer_flushes_but_does_not_commit():
     session.rollback.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("action", "resource_type"),
+    [
+        ("role.create", "role"),
+        ("role.update", "role"),
+        ("member.roles_changed", "member"),
+        ("member.status_changed", "member"),
+    ],
+)
+def test_permission_change_actions_are_registered(action, resource_type):
+    row = record_tenant_audit(
+        **writer(
+            session=Mock(),
+            action=action,
+            resource_type=resource_type,
+            redacted_diff={"safe": True},
+        )
+    )
+    assert row.action == action
+    assert row.resource_type == resource_type
+
+
 def test_writer_uses_request_trace_id_and_requires_explicit_non_http_trace():
     session = Mock()
     token = request_id_var.set("trace-context")
