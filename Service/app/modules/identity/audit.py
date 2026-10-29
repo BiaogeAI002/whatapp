@@ -20,6 +20,9 @@ SUPPORTED_ACTIONS = frozenset(
         "role.update",
         "member.roles_changed",
         "member.status_changed",
+        "auth.login_failed",
+        "auth.mfa_failed",
+        "auth.rate_limited",
         "privacy_request.create",
         "privacy_request.approve",
         "privacy_request.reject",
@@ -30,7 +33,7 @@ SUPPORTED_ACTIONS = frozenset(
     }
 )
 SUPPORTED_RESOURCE_TYPES = frozenset(
-    {"support_access_request", "job", "role", "member", "privacy_request"}
+    {"support_access_request", "job", "role", "member", "auth", "privacy_request"}
 )
 _FORBIDDEN_KEYS = frozenset(
     {
