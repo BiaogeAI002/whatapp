@@ -28,12 +28,16 @@ from app.modules.identity import audit
 from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.identity.services.jobs import _view as job_view
-from app.modules.privacy.models import PrivacyRequest
+from app.modules.privacy.models import PrivacyEraseReceipt, PrivacyRequest
 from app.modules.privacy.schemas import CreatePrivacyRequest
 
 _NOT_FOUND = "隐私请求不存在"
 _CURSOR_ERROR = "cursor 无效或已失效"
 _EXPORT_LIFETIME = timedelta(hours=24)
+_REMOTE_COPY_NOTICE = (
+    "本地业务记录及派生文件已清除；WhatsApp/Evolution 远端副本和既有备份"
+    "不由此操作撤回，备份按保留期淘汰。"
+)
 
 
 def _conflict(message: str) -> ServiceError:
@@ -538,3 +542,44 @@ def issue_export_request_download_ticket(
         auth_session_id,
         file_id,
     )
+
+
+def get_erase_request(
+    tenant_id: str,
+    request_id: str,
+) -> dict[str, Any]:
+    with db.session() as session:
+        request = session.get(PrivacyRequest, (tenant_id, request_id))
+        if request is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        if request.action != "erase":
+            raise _conflict("该隐私请求不是擦除请求")
+        if request.job_id is None:
+            raise _conflict("隐私擦除尚未进入执行队列")
+        job = session.get(JobRun, (tenant_id, request.job_id))
+        if job is None:
+            raise _conflict("隐私擦除 Job 不可用")
+        receipt = session.execute(
+            select(PrivacyEraseReceipt).where(
+                PrivacyEraseReceipt.tenant_id == tenant_id,
+                PrivacyEraseReceipt.request_id == request.id,
+                PrivacyEraseReceipt.job_id == job.id,
+            )
+        ).scalar_one_or_none()
+        return {
+            "request_id": request.id,
+            "status": job.status,
+            "counts": receipt.counts if receipt is not None else {},
+            "files_deleted": (
+                receipt.files_deleted if receipt is not None else 0
+            ),
+            "completed_at": (
+                receipt.completed_at if receipt is not None else None
+            ),
+            "error_code": (
+                receipt.error_code
+                if receipt is not None and receipt.error_code is not None
+                else job.error_code
+            ),
+            "remote_copy_notice": _REMOTE_COPY_NOTICE,
+        }

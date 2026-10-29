@@ -154,11 +154,15 @@
 - F21.03-B1 的 `privacy_worker` 执行 approved `privacy_export`，生成有界
   Contact JSON、24 小时私有 File 和状态元数据。只有原 requester/approver
   可获取 60 秒同 M session ticket；其他 reviewer 与通用 `/files` 不可读取。
+- F21.03-B2 的 `privacy_erase_worker` 执行 approved Contact erase：清除
+  identities、同意、会话/消息、关键词命中和 Import 行 PII，删除关联私有
+  File，并保留无 PII tombstone/receipt。页面只展示真实状态和远端副本限制，
+  不提供擦除 retry 或 cancel。
 - 恢复区域仅展示只读运行手册，不提供数据库上传、任意命令、账号凭据恢复或一键恢复动作。
 - 现有后端 JSON 日志和 `wa-logs` CLI 没有与这些页面对接；它们不能替代已接入的租户审计查询，也不能据此宣称 API21 已完成。
 - 后续 API21 仍需接入运行日志、外部 Job 取消与外部结果核对、通知结果核对、
-  租约丢失故障注入以及独立环境恢复演练证据。F21.03 的 erase、附件字节、
-  visitor/site identity、平台请求和备份/缓存处理仍需后续。
+  租约丢失故障注入以及独立环境恢复演练证据。F21.03 的 visit/site
+  identity、平台请求和恢复重放仍需后续。
 
 ## 沙箱商店专项页面（2026-10-15）
 

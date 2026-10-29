@@ -83,12 +83,15 @@ describe('frontend API integration registry', () => {
     ])
   })
 
-  it('tracks privacy review and export execution as separate integration slices', () => {
+  it('tracks privacy review, export and erase as separate integration slices', () => {
     const review = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.03-A',
     )
     const privacyExport = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.03-B1',
+    )
+    const privacyErase = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.03-B2',
     )
 
     expect(review?.state).toBe('connected')
@@ -101,7 +104,7 @@ describe('frontend API integration registry', () => {
       'rejectPrivacyRequest',
     ])
     expect(privacyExport?.state).toBe('connected')
-    expect(privacyExport?.pageIds).toEqual(['privacy'])
+    expect(privacyExport?.pageIds).toEqual([])
     expect(privacyExport?.apiMethods).toEqual([
       'listPrivacyRequests',
       'getPrivacyRequest',
@@ -110,6 +113,18 @@ describe('frontend API integration registry', () => {
       'rejectPrivacyRequest',
       'getPrivacyExport',
       'createPrivacyExportDownloadTicket',
+    ])
+    expect(privacyErase?.state).toBe('adapter-ready')
+    expect(privacyErase?.pageIds).toEqual(['privacy'])
+    expect(privacyErase?.apiMethods).toEqual([
+      'listPrivacyRequests',
+      'getPrivacyRequest',
+      'createPrivacyRequest',
+      'approvePrivacyRequest',
+      'rejectPrivacyRequest',
+      'getPrivacyExport',
+      'createPrivacyExportDownloadTicket',
+      'getPrivacyErase',
     ])
   })
 

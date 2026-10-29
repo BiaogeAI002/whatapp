@@ -140,6 +140,7 @@ export {
   type SupportSessionView,
   type PatchTenantRequest,
   type PrivacyApprovalView,
+  type PrivacyEraseView,
   type PrivacyExportView,
   type PrivacyRequestListEnvelope,
   type PrivacyRequestView,

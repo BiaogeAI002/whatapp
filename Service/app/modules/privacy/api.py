@@ -207,6 +207,27 @@ def get_privacy_export(
     return SingleEnvelope(data=data, trace_id=get_request_id())
 
 
+@router.get(
+    "/privacy-requests/{request_id}/erase",
+    response_model=SingleEnvelope[sch.PrivacyEraseView],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_privacy_erase(
+    request_id: UUID,
+    request: Request,
+    response: Response,
+):
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "privacy.review")
+    data = service.get_erase_request(
+        _tenant_id(session_id),
+        str(request_id),
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
 @router.post(
     "/privacy-requests/{request_id}/download-tickets",
     response_model=SingleEnvelope[DownloadTicketView],

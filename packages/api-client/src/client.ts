@@ -25,6 +25,7 @@ export type DomainCreateView = components['schemas']['DomainCreateView']
 export type JobView = components['schemas']['JobView']
 export type PrivacyRequestView = components['schemas']['PrivacyRequestView']
 export type PrivacyExportView = components['schemas']['PrivacyExportView']
+export type PrivacyEraseView = components['schemas']['PrivacyEraseView']
 export type CreatePrivacyRequest = components['schemas']['CreatePrivacyRequest']
 export type RejectPrivacyRequest = components['schemas']['RejectPrivacyRequest']
 export type PrivacyApprovalView = components['schemas']['PrivacyApprovalView']
@@ -826,6 +827,12 @@ export class ApiClient {
   getPrivacyExport(id: string): Promise<Envelope<PrivacyExportView>> {
     return this.request<Envelope<PrivacyExportView>>(
       `/api/v1/privacy-requests/${encodeURIComponent(id)}/export`,
+    )
+  }
+
+  getPrivacyErase(id: string): Promise<Envelope<PrivacyEraseView>> {
+    return this.request<Envelope<PrivacyEraseView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/erase`,
     )
   }
 

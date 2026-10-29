@@ -88,7 +88,7 @@ describe('PrivacyView', () => {
   it('loads real requests and approves into a pending privacy Job', async () => {
     const wrapper = render()
     await flushPromises()
-    expect(wrapper.text()).toContain('F21.03-B1 · connected')
+    expect(wrapper.text()).toContain('F21.03-B2 · adapter-ready')
     expect(wrapper.text()).toContain('主体要求删除数据')
     await wrapper.findAll('button').find(button => button.text() === '批准')!.trigger('click')
     await wrapper.findAll('button').find(button => button.text() === '确认批准')!.trigger('click')
@@ -232,6 +232,55 @@ describe('PrivacyView', () => {
     expect(wrapper.text()).toContain('导出成功')
     expect(
       wrapper.findAll('button').some(button => button.text() === '下载数据副本'),
+    ).toBe(false)
+  })
+
+  it('shows PII-free erase completion, counts and remote-copy notice', async () => {
+    const eraseRequest: PrivacyRequestView = {
+      ...request,
+      action: 'erase',
+      decision: 'approved',
+      job_id: 'c0000000-0000-4000-8000-000000000001',
+      version: 2,
+    }
+    vi.mocked(api.listPrivacyRequests).mockResolvedValue({
+      data: [eraseRequest],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'privacy-list',
+    })
+    vi.spyOn(api, 'getPrivacyErase').mockResolvedValue({
+      data: {
+        request_id: eraseRequest.id,
+        status: 'succeeded',
+        counts: {
+          consents: 1,
+          conversations: 1,
+          files: 0,
+          identities: 1,
+          import_rows: 1,
+          keyword_hits: 1,
+          messages: 2,
+        },
+        files_deleted: 0,
+        completed_at: '2026-10-28T12:10:00Z',
+        error_code: null,
+        remote_copy_notice:
+          '本地数据已清除；WhatsApp 远端副本和既有备份不由此操作撤回。',
+      },
+      trace_id: 'privacy-erase',
+    })
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.getPrivacyErase).toHaveBeenCalledWith(eraseRequest.id)
+    expect(wrapper.text()).toContain('擦除成功')
+    expect(wrapper.text()).toContain('2 条消息')
+    expect(wrapper.text()).toContain('WhatsApp 远端副本')
+    expect(
+      wrapper.findAll('button').some(button =>
+        ['重试擦除', '取消擦除'].includes(button.text()),
+      ),
     ).toBe(false)
   })
 })

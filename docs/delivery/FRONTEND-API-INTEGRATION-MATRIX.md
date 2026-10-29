@@ -112,6 +112,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F21.02-D 本地 running/retrying Job 取消 | API21 | `jobs.cancel`、MFA、CSRF、精确 If-Match、rev32 `cancel_requested_at/by`、五类本地白名单、worker 检查点、完成/取消单胜者 | `JobsView.vue` | `cancelJob` | `connected` | 真实 Chrome running Job v1 → cancel request v2、重复 202/v2、worker 后 cancelled/File failed、无 retry child；外部 409、reader 403、跨租户 404 |
 | F21.03-A 隐私请求复核与 pending Job 事务 | API21 | `privacy.review/approve`、MFA、Contact 主体、持久创建幂等、self-approval/CAS、批准单 Job 事务 | `PrivacyView.vue` | `listPrivacyRequests`、`getPrivacyRequest`、`createPrivacyRequest`、`approvePrivacyRequest`、`rejectPrivacyRequest` | `connected` | 真实 Chrome 申请零 Job、他人批准一 pending erase Job、驳回零 Job；stale 409、self 403、跨租户 404、reader/restricted 403 |
 | F21.03-B1 Contact 隐私导出执行 | API21 | Contact JSON 报告、独立 worker、24h 私有 File、retention、requester/approver ticket | `PrivacyView.vue` | `getPrivacyExport`、`createPrivacyExportDownloadTicket` | `connected` | 真实 Chrome 2,692-byte JSON、2 消息/1 命中；其他租户排除，requester/approver 200，reviewer/新会话 403，通用 File 404 |
+| F21.03-B2 Contact 隐私擦除执行 | API21 | approved erase、数据库内容清理、派生 File、无 PII receipt、Inbox redaction、独立 worker | `PrivacyView.vue` | `getPrivacyErase` | `adapter-ready` | 真实 MySQL worker/File/database 测试、API/Client/Admin 通过；真实 Chrome 待 Task 7，暂不宣称 connected |
 | F21 剩余运行日志与通知 | API21 | 运行日志、通知记录 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于运行日志和通知 API；隐私申请/审批和 Contact 导出已独立接入 |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 

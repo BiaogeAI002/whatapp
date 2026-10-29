@@ -982,3 +982,7 @@
   权限复核、receipt 分阶段、File 内部重试、最终数据库事务、成功/失败审计和
   Compose 服务。权限撤销、陈旧 generation、pending cancel 和审计失败回滚
   真实 MySQL 5 passed；审计注册 privacy_erase.complete/fail。
+- Task 6 新增 `GET /privacy-requests/{id}/erase`、API Client
+  `getPrivacyErase` 和 `/privacy` 擦除状态/计数/远端副本提示；页面不提供
+  retry/cancel。API+OpenAPI 8 passed、API Client 52 passed、Admin 260
+  passed，Ruff 和 mypy 168 files 通过。

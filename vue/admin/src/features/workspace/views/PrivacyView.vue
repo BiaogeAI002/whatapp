@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import {
   ApiError,
   api,
+  type PrivacyEraseView,
   type PrivacyExportView,
   type PrivacyRequestView,
 } from '@wa/api-client'
@@ -20,9 +21,10 @@ const approvedJobs = reactive<
 >({})
 const rejecting = ref<PrivacyRequestView>()
 const exportStates = reactive<Record<string, PrivacyExportView>>({})
+const eraseStates = reactive<Record<string, PrivacyEraseView>>({})
 const rejectOpen = ref(false)
 const rejectReason = ref('')
-let exportPollTimer: ReturnType<typeof globalThis.setTimeout> | undefined
+let statusPollTimer: ReturnType<typeof globalThis.setTimeout> | undefined
 const draft = reactive({
   subject_type: 'contact' as const,
   subject_id: '',
@@ -51,42 +53,54 @@ function describe(caught: unknown) {
       : '隐私请求操作失败'
 }
 
-function clearExportPoll() {
-  if (exportPollTimer !== undefined) {
-    globalThis.clearTimeout(exportPollTimer)
-    exportPollTimer = undefined
+function clearStatusPoll() {
+  if (statusPollTimer !== undefined) {
+    globalThis.clearTimeout(statusPollTimer)
+    statusPollTimer = undefined
   }
 }
 
-function scheduleExportPoll() {
-  clearExportPoll()
+function scheduleStatusPoll() {
+  clearStatusPoll()
   if (
     !canReview.value ||
-    !Object.values(exportStates).some(state =>
+    ![...Object.values(exportStates), ...Object.values(eraseStates)].some(state =>
       ['pending', 'running', 'retrying'].includes(state.status),
     )
   ) {
     return
   }
-  exportPollTimer = globalThis.setTimeout(() => {
-    void loadExportStates()
+  statusPollTimer = globalThis.setTimeout(() => {
+    void loadStatusStates()
   }, 2000)
 }
 
-async function loadExportStates() {
+async function loadStatusStates() {
   const exports = rows.value.filter(
     item => item.action === 'export' && item.decision === 'approved',
   )
-  await Promise.all(
-    exports.map(async item => {
-      try {
-        exportStates[item.id] = (await api.getPrivacyExport(item.id)).data
-      } catch (caught) {
-        error.value = describe(caught)
-      }
-    }),
+  const erases = rows.value.filter(
+    item => item.action === 'erase' && item.decision === 'approved',
   )
-  scheduleExportPoll()
+  await Promise.all(
+    [
+      ...exports.map(async item => {
+        try {
+          exportStates[item.id] = (await api.getPrivacyExport(item.id)).data
+        } catch (caught) {
+          error.value = describe(caught)
+        }
+      }),
+      ...erases.map(async item => {
+        try {
+          eraseStates[item.id] = (await api.getPrivacyErase(item.id)).data
+        } catch (caught) {
+          error.value = describe(caught)
+        }
+      }),
+    ],
+  )
+  scheduleStatusPoll()
 }
 
 async function load() {
@@ -100,7 +114,7 @@ async function load() {
       return
     }
     rows.value = (await api.listPrivacyRequests({ limit: 20 })).data
-    await loadExportStates()
+    await loadStatusStates()
   } catch (caught) {
     rows.value = []
     error.value = describe(caught)
@@ -139,7 +153,18 @@ function exportStatusLabel(status: PrivacyExportView['status']) {
   }[status]
 }
 
-function exportStatusType(status: PrivacyExportView['status']) {
+function eraseStatusLabel(status: PrivacyEraseView['status']) {
+  return {
+    pending: '等待擦除',
+    running: '正在擦除',
+    retrying: '等待重试',
+    succeeded: '擦除成功',
+    failed: '擦除失败',
+    cancelled: '已取消',
+  }[status]
+}
+
+function statusType(status: PrivacyExportView['status']) {
   if (status === 'succeeded') return 'success'
   if (status === 'failed' || status === 'cancelled') return 'danger'
   return 'warning'
@@ -189,8 +214,8 @@ async function approve() {
       status: String(result.data.job.status),
     }
     approveTarget.value = undefined
-    if (result.data.request.action === 'export') {
-      await loadExportStates()
+    if (result.data.request.decision === 'approved') {
+      await loadStatusStates()
     }
     ElMessage.success(
       `已创建 ${result.data.job.kind} · ${result.data.job.status}`,
@@ -245,7 +270,7 @@ onMounted(() => {
   void load()
 })
 
-onUnmounted(clearExportPoll)
+onUnmounted(clearStatusPoll)
 </script>
 
 <template>
@@ -253,12 +278,12 @@ onUnmounted(clearExportPoll)
     <div class="page-heading">
       <div>
         <h1>隐私请求</h1>
-        <p>申请审批与 Contact 隐私导出已接入；批准后由独立 worker 生成短期私有 JSON 数据副本。</p>
+        <p>申请审批、Contact 数据导出和本地生命周期擦除已接入；执行结果以服务端状态为准。</p>
       </div>
-      <el-tag type="success" effect="plain">F21.03-B1 · connected</el-tag>
+      <el-tag type="warning" effect="plain">F21.03-B2 · adapter-ready</el-tag>
     </div>
     <el-alert
-      title="仅开放 Contact 主体。导出包含联系人、同意、会话、文本和关键词命中，不包含附件字节；擦除、访客主体和备份恢复仍未开放。"
+      title="仅开放 Contact 主体。擦除清除当前本地业务数据与派生文件，但不会撤回 WhatsApp/Evolution 远端副本；备份按保留期淘汰。"
       type="warning"
       :closable="false"
       show-icon
@@ -339,7 +364,7 @@ onUnmounted(clearExportPoll)
         >
           <template v-if="exportStates[item.id]">
             <el-tag
-              :type="exportStatusType(exportStates[item.id]!.status)"
+              :type="statusType(exportStates[item.id]!.status)"
               effect="plain"
             >
               {{ exportStatusLabel(exportStates[item.id]!.status) }}
@@ -370,6 +395,34 @@ onUnmounted(clearExportPoll)
             </el-button>
           </template>
           <small v-else>正在读取导出状态…</small>
+        </div>
+        <div
+          v-if="canReview && item.action === 'erase' && item.decision === 'approved'"
+          class="privacy-export-state"
+        >
+          <template v-if="eraseStates[item.id]">
+            <el-tag
+              :type="statusType(eraseStates[item.id]!.status)"
+              effect="plain"
+            >
+              {{ eraseStatusLabel(eraseStates[item.id]!.status) }}
+            </el-tag>
+            <small>
+              {{ eraseStates[item.id]!.counts.messages ?? 0 }} 条消息 ·
+              {{ eraseStates[item.id]!.counts.conversations ?? 0 }} 个会话 ·
+              {{ eraseStates[item.id]!.files_deleted }} 个文件
+            </small>
+            <small v-if="eraseStates[item.id]!.completed_at">
+              完成 {{ new Date(eraseStates[item.id]!.completed_at!).toLocaleString() }}
+            </small>
+            <small v-if="eraseStates[item.id]!.error_code">
+              {{ eraseStates[item.id]!.error_code }}
+            </small>
+            <p class="privacy-remote-notice">
+              {{ eraseStates[item.id]!.remote_copy_notice }}
+            </p>
+          </template>
+          <small v-else>正在读取擦除状态…</small>
         </div>
       </el-card>
     </div>
@@ -475,5 +528,11 @@ onUnmounted(clearExportPoll)
 .privacy-export-state small {
   color: #909399;
   overflow-wrap: anywhere;
+}
+.privacy-remote-notice {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 </style>

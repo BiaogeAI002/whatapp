@@ -2122,6 +2122,48 @@ describe('F21.03-B1 privacy export client', () => {
   })
 })
 
+describe('F21.03-B2 privacy erase client', () => {
+  it('reads PII-free erase status and the remote-copy notice', async () => {
+    const requestId = '80000000-0000-4000-8000-000000000001'
+    const calls: unknown[] = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        calls.push(input)
+        return jsonResponse(200, {
+          data: {
+            request_id: requestId,
+            status: 'succeeded',
+            counts: {
+              consents: 1,
+              conversations: 1,
+              files: 2,
+              identities: 1,
+              import_rows: 1,
+              keyword_hits: 1,
+              messages: 2,
+            },
+            files_deleted: 2,
+            completed_at: '2026-10-28T12:10:00Z',
+            error_code: null,
+            remote_copy_notice:
+              'WhatsApp/Evolution 远端副本不由此操作撤回，备份按保留期淘汰。',
+          },
+          trace_id: 'privacy-erase',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.getPrivacyErase(requestId)
+
+    expect(calls).toEqual([
+      `/api/v1/privacy-requests/${requestId}/erase`,
+    ])
+    expect(result.data.status).toBe('succeeded')
+    expect(result.data.files_deleted).toBe(2)
+    expect(result.data.remote_copy_notice).toContain('WhatsApp')
+  })
+})
+
 describe('API03 grant and support transport', () => {
   it('restores the current S view through its dedicated authenticated endpoint', async () => {
     const calls: unknown[] = []
