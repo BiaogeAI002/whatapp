@@ -25,7 +25,7 @@ from app.core.errors import (
     TOKEN_EXPIRED,
     VALIDATION_FAILED,
 )
-from app.modules.identity import repository
+from app.modules.identity import audit, repository
 from app.modules.identity import security as sec
 from app.modules.identity.models import (
     MemberInvitation,
@@ -302,6 +302,20 @@ def accept_invitation(
                         membership_id=member.id,
                         role_id=role_id,
                     )
+                )
+            if role_ids:
+                # 邀请接受是成员首次获得角色的事实；接受者就是本次授权 actor。
+                audit.record_tenant_audit(
+                    session,
+                    tenant_id=tenant_id,
+                    actor_id=member.id,
+                    action="member.roles_changed",
+                    resource_type="member",
+                    resource_id=member.id,
+                    redacted_diff={
+                        "before_role_ids": [],
+                        "after_role_ids": role_ids,
+                    },
                 )
             session.commit()
         except IntegrityError as exc:
