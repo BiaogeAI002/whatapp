@@ -1095,3 +1095,5 @@
   `docs/delivery/artifacts/f21.01b/acceptance-result.json` 和 Chrome 截图
   SHA-256 `1ff6ac12ace543f64047f91dbb4f29d9f827f4d87f08ca08682a43a7759f8a88`。
   F21.01-B 转 connected；REV-037 pending，不合并 `main`。
+- 提交 `4a0ea86`、`2d175cf`、`7f1e3c0`、`05f575d`、`2f82ca1` 推送到
+  `origin/feat/f21.01b-permission-audit`；分支保留供独立复查。
