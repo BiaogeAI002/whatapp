@@ -56,3 +56,29 @@ def test_openapi_info_version_matches_version_endpoint():
     runtime = app.openapi()
     resp = TestClient(app).get("/version")
     assert resp.json()["api_version"] == runtime["info"]["version"]
+
+
+def test_privacy_request_contract_exposes_review_and_approval_outcomes():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    collection = schema["paths"]["/api/v1/privacy-requests"]
+    detail = schema["paths"]["/api/v1/privacy-requests/{request_id}"]["get"]
+    approve = schema["paths"]["/api/v1/privacy-requests/{request_id}/approve"]["post"]
+    reject = schema["paths"]["/api/v1/privacy-requests/{request_id}/reject"]["post"]
+
+    assert {"200", "409", "422", "428"}.issubset(
+        collection["get"]["responses"]
+    )
+    assert {"200", "201", "409", "422", "428"}.issubset(
+        collection["post"]["responses"]
+    )
+    assert {"200", "404", "422", "428"}.issubset(detail["responses"])
+    assert {"202", "403", "404", "409", "422", "428"}.issubset(
+        approve["responses"]
+    )
+    assert {"200", "403", "404", "409", "422", "428"}.issubset(
+        reject["responses"]
+    )
+    assert (
+        approve["responses"]["202"]["content"]["application/json"]["schema"]["$ref"]
+        .endswith("/SingleEnvelope_PrivacyApprovalView_")
+    )

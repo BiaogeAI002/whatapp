@@ -30,6 +30,10 @@ ERROR_RESPONSES = {
     **AUTH_ERROR_RESPONSES,
     428: {"model": ErrorBody},
 }
+CREATE_RESPONSES = {
+    200: {"model": SingleEnvelope[sch.PrivacyRequestView]},
+    **ERROR_RESPONSES,
+}
 
 
 def _member(actor_view: dict[str, object]) -> dict[str, Any]:
@@ -40,7 +44,7 @@ def _member(actor_view: dict[str, object]) -> dict[str, Any]:
     "/privacy-requests",
     status_code=201,
     response_model=SingleEnvelope[sch.PrivacyRequestView],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], CREATE_RESPONSES),
     dependencies=[Depends(M_SESSION)],
 )
 def create_privacy_request(
