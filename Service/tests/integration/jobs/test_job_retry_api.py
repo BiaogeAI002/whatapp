@@ -1,5 +1,7 @@
 """F21.02-C tenant safe internal Job retry command."""
 
+import uuid
+
 from sqlalchemy import text
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -144,6 +146,121 @@ def test_retry_requires_session_permission_csrf_headers_and_tenant(
         _headers(actor["csrf"], key="job-retry-api-no-session"),
     )
     assert no_session.status_code == 401
+
+
+def test_retry_rejects_malformed_if_match_and_short_idempotency_key(
+    client,
+    failed_file_scan,
+    switch_job_actor,
+):
+    actor = switch_job_actor(failed_file_scan["retry_operator"])
+    source_id = failed_file_scan["source_job_id"]
+    malformed = _retry(
+        client,
+        source_id,
+        {
+            **ORIGIN,
+            "X-CSRF-Token": actor["csrf"],
+            "If-Match": "not-a-version",
+            "Idempotency-Key": "job-retry-invalid-version-0001",
+        },
+    )
+    assert malformed.status_code == 400
+    assert malformed.json()["error"]["code"] == "INVALID_REQUEST"
+
+    short_key = _retry(
+        client,
+        source_id,
+        {
+            **ORIGIN,
+            "X-CSRF-Token": actor["csrf"],
+            "If-Match": '"1"',
+            "Idempotency-Key": "123456789012345",
+        },
+    )
+    assert short_key.status_code == 400
+    assert short_key.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_restricted_session_cannot_retry(
+    client,
+    failed_file_scan,
+    switch_job_actor,
+):
+    actor = switch_job_actor(failed_file_scan["retry_operator"])
+    with failed_file_scan["db_engine"].begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE auth_sessions SET access_mode='restricted' "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND membership_id=UNHEX(REPLACE(:actor,'-','')) "
+                "AND status='active'"
+            ),
+            {
+                "tenant": failed_file_scan["tenant_id"],
+                "actor": failed_file_scan["retry_operator"]["member_id"],
+            },
+        )
+
+    response = _retry(
+        client,
+        failed_file_scan["source_job_id"],
+        _headers(actor["csrf"], key="job-retry-restricted-0001"),
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+def test_same_retry_key_with_different_source_version_is_rejected(
+    client,
+    failed_file_scan,
+    switch_job_actor,
+):
+    actor = switch_job_actor(failed_file_scan["retry_operator"])
+    source_id = failed_file_scan["source_job_id"]
+    key = "job-retry-version-bound-0001"
+    first = _retry(client, source_id, _headers(actor["csrf"], key=key))
+    assert first.status_code == 202
+
+    changed_version = _retry(
+        client,
+        source_id,
+        _headers(actor["csrf"], key=key, version=2),
+    )
+
+    assert changed_version.status_code == 409
+    assert changed_version.json()["error"]["code"] == "STATE_CONFLICT"
+    with failed_file_scan["db_engine"].connect() as connection:
+        child_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM job_runs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND retry_of_job_id=UNHEX(REPLACE(:source,'-',''))"
+            ),
+            {
+                "tenant": failed_file_scan["tenant_id"],
+                "source": source_id,
+            },
+        ).scalar_one()
+    assert child_count == 1
+
+
+def test_unknown_source_returns_not_found_before_resource_lookup(
+    client,
+    failed_file_scan,
+    switch_job_actor,
+):
+    actor = switch_job_actor(failed_file_scan["retry_operator"])
+
+    response = _retry(
+        client,
+        str(uuid.uuid4()),
+        _headers(actor["csrf"], key="job-retry-unknown-source-0001"),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
 
 
 def test_retry_rejects_method_unsupported_kind_and_duplicate_request(

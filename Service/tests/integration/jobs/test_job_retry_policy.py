@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.modules.identity import audit as audit_module
 from app.modules.identity.services.common import ServiceError
 
 try:
@@ -28,6 +29,7 @@ def _insert_file(
     tenant_id: str,
     owner_id: str,
     status: str = "failed",
+    created_by_id: str | None = None,
 ) -> str:
     file_id = str(uuid.uuid4())
     current = _now()
@@ -53,7 +55,7 @@ def _insert_file(
                 "status": status,
                 "upload_expiry": current + timedelta(days=1),
                 "error": "FILE_SCAN_UNAVAILABLE" if status == "failed" else None,
-                "owner": owner_id,
+                "owner": created_by_id or owner_id,
             },
         )
     return file_id
@@ -67,6 +69,7 @@ def _insert_contact_import(
     import_id: str,
     validation_job_id: str | None,
     processing_job_id: str | None,
+    status: str = "failed",
 ) -> None:
     current = _now()
     with db_engine.begin() as connection:
@@ -78,7 +81,7 @@ def _insert_contact_import(
                 "validation_job_id,processing_job_id,initiator_member_id,confirmed_by) "
                 "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
                 "UNHEX(REPLACE(:id,'-','')),:now,:now,4,'manual',NULL,NULL,"
-                ":source_hash,:config_hash,NULL,'failed',:counts,"
+                ":source_hash,:config_hash,NULL,:status,:counts,"
                 "UNHEX(REPLACE(:validation_job,'-','')),"
                 "UNHEX(REPLACE(:processing_job,'-','')),"
                 "UNHEX(REPLACE(:owner,'-','')),"
@@ -91,6 +94,7 @@ def _insert_contact_import(
                 "now": current,
                 "source_hash": "b" * 64,
                 "config_hash": "c" * 64,
+                "status": status,
                 "counts": '{"total":1,"valid":1,"error":0,"duplicate":0,"conflict":0}',
                 "validation_job": validation_job_id,
                 "processing_job": processing_job_id,
@@ -107,6 +111,7 @@ def _insert_export(
     export_id: str,
     job_id: str,
     expires_at: datetime | None = None,
+    file_id: str | None = None,
 ) -> None:
     current = _now()
     with db_engine.begin() as connection:
@@ -118,7 +123,8 @@ def _insert_export(
                 "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
                 "UNHEX(REPLACE(:id,'-','')),:now,:now,2,"
                 "UNHEX(REPLACE(:job,'-','')),'import_errors',"
-                "UNHEX(REPLACE(:owner,'-','')),:filters,:fields,NULL,:expires)"
+                "UNHEX(REPLACE(:owner,'-','')),:filters,:fields,"
+                "UNHEX(REPLACE(:file,'-','')),:expires)"
             ),
             {
                 "tenant": tenant_id,
@@ -128,6 +134,7 @@ def _insert_export(
                 "owner": owner_id,
                 "filters": json.dumps({"import_id": str(uuid.uuid4())}),
                 "fields": json.dumps(["row_number", "disposition"]),
+                "file": file_id,
                 "expires": expires_at or current + timedelta(hours=1),
             },
         )
@@ -185,6 +192,46 @@ def _retry(
         expected_version=version,
         idempotency_key=key,
     )
+
+
+def _assert_retry_conflict_without_child(
+    db_engine,
+    *,
+    tenant_id: str,
+    source_job_id: str,
+    caller_id: str,
+    key: str,
+    expected_code: str = STATE_CONFLICT,
+) -> None:
+    with pytest.raises(ServiceError) as caught:
+        _retry(
+            tenant_id=tenant_id,
+            source_job_id=source_job_id,
+            caller_id=caller_id,
+            key=key,
+        )
+    assert caught.value.code == expected_code
+    with db_engine.connect() as connection:
+        child_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM job_runs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND retry_of_job_id=UNHEX(REPLACE(:source,'-',''))"
+            ),
+            {"tenant": tenant_id, "source": source_job_id},
+        ).scalar_one()
+        idempotency_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND actor_type='member' "
+                "AND actor_id=UNHEX(REPLACE(:actor,'-','')) "
+                "AND operation='job.retry' AND `key`=:key"
+            ),
+            {"tenant": tenant_id, "actor": caller_id, "key": key},
+        ).scalar_one()
+    assert child_count == 0
+    assert idempotency_count == 0
 
 
 def test_file_scan_retry_creates_child_and_preserves_source(
@@ -472,6 +519,279 @@ def test_keyword_scan_retry_reuses_snapshot_and_clears_run_timestamps(
     assert json.loads(row["rule_versions"]) == {}
     assert row["started_at"] is None
     assert row["finished_at"] is None
+
+
+@pytest.mark.parametrize("defect", ["missing", "wrong_status", "wrong_creator"])
+def test_file_scan_retry_rejects_invalid_resource_preconditions(
+    db_engine,
+    insert_job,
+    job_retry_setup,
+    defect,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    caller_id = job_retry_setup["retry_operator"]["member_id"]
+    file_id = str(uuid.uuid4())
+    if defect != "missing":
+        file_id = _insert_file(
+            db_engine,
+            tenant_id=tenant_id,
+            owner_id=owner_id,
+            status="ready" if defect == "wrong_status" else "failed",
+            created_by_id=caller_id if defect == "wrong_creator" else None,
+        )
+    source_id = str(uuid.uuid4())
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=source_id,
+        created_at=_now(),
+        kind="file_scan",
+        status="failed",
+        resource_type="file",
+        resource_id=file_id,
+    )
+    key = f"job-retry-file-{defect}-0001"
+
+    _assert_retry_conflict_without_child(
+        db_engine,
+        tenant_id=tenant_id,
+        source_job_id=source_id,
+        caller_id=caller_id,
+        key=key,
+    )
+    if defect != "missing":
+        with db_engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT status,version,error_code FROM files "
+                    "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+                ),
+                {"id": file_id},
+            ).mappings().one()
+        assert row["status"] == ("ready" if defect == "wrong_status" else "failed")
+        assert row["version"] == 3
+        assert row["error_code"] == (None if defect == "wrong_status" else "FILE_SCAN_UNAVAILABLE")
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["contact_import_validate", "contact_import_apply"],
+)
+@pytest.mark.parametrize("defect", ["wrong_pointer", "wrong_status"])
+def test_contact_import_retry_rejects_invalid_pointer_and_status(
+    db_engine,
+    insert_job,
+    job_retry_setup,
+    kind,
+    defect,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    caller_id = job_retry_setup["retry_operator"]["member_id"]
+    source_id = str(uuid.uuid4())
+    import_id = str(uuid.uuid4())
+    pointer_job_id = source_id
+    if defect == "wrong_pointer":
+        pointer_job_id = str(uuid.uuid4())
+        insert_job(
+            db_engine,
+            tenant_id=tenant_id,
+            actor_id=owner_id,
+            job_id=pointer_job_id,
+            created_at=_now() - timedelta(minutes=1),
+            kind="file_scan",
+            status="failed",
+            resource_type="file",
+        )
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=source_id,
+        created_at=_now(),
+        kind=kind,
+        status="failed",
+        resource_type="contact_import",
+        resource_id=import_id,
+    )
+    is_validation = kind == "contact_import_validate"
+    _insert_contact_import(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+        import_id=import_id,
+        validation_job_id=pointer_job_id if is_validation else None,
+        processing_job_id=None if is_validation else pointer_job_id,
+        status="ready" if defect == "wrong_status" else "failed",
+    )
+    key = f"job-retry-{kind}-{defect}-0001"
+
+    _assert_retry_conflict_without_child(
+        db_engine,
+        tenant_id=tenant_id,
+        source_job_id=source_id,
+        caller_id=caller_id,
+        key=key,
+    )
+    with db_engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT status,version,"
+                "LOWER(HEX(validation_job_id)) validation_job_hex,"
+                "LOWER(HEX(processing_job_id)) processing_job_hex "
+                "FROM contact_imports WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": import_id},
+        ).mappings().one()
+    assert row["status"] == ("ready" if defect == "wrong_status" else "failed")
+    assert row["version"] == 4
+    assert row[
+        "validation_job_hex" if is_validation else "processing_job_hex"
+    ] == pointer_job_id.replace("-", "")
+
+
+@pytest.mark.parametrize("defect", ["wrong_pointer", "result_file", "expired"])
+def test_export_retry_rejects_invalid_pointer_result_and_expiry(
+    db_engine,
+    insert_job,
+    job_retry_setup,
+    defect,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    caller_id = job_retry_setup["retry_operator"]["member_id"]
+    source_id = str(uuid.uuid4())
+    export_id = str(uuid.uuid4())
+    export_job_id = source_id
+    result_file_id = None
+    expires_at = _now() + timedelta(minutes=30)
+    if defect == "wrong_pointer":
+        export_job_id = str(uuid.uuid4())
+        insert_job(
+            db_engine,
+            tenant_id=tenant_id,
+            actor_id=owner_id,
+            job_id=export_job_id,
+            created_at=_now() - timedelta(minutes=1),
+            kind="file_scan",
+            status="failed",
+            resource_type="file",
+        )
+    elif defect == "result_file":
+        result_file_id = _insert_file(
+            db_engine,
+            tenant_id=tenant_id,
+            owner_id=owner_id,
+            status="ready",
+        )
+    else:
+        expires_at = _now() - timedelta(seconds=1)
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=source_id,
+        created_at=_now(),
+        kind="export_generate",
+        status="failed",
+        resource_type="export",
+        resource_id=export_id,
+    )
+    _insert_export(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+        export_id=export_id,
+        job_id=export_job_id,
+        expires_at=expires_at,
+        file_id=result_file_id,
+    )
+
+    _assert_retry_conflict_without_child(
+        db_engine,
+        tenant_id=tenant_id,
+        source_job_id=source_id,
+        caller_id=caller_id,
+        key=f"job-retry-export-{defect}-0001",
+    )
+    with db_engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT LOWER(HEX(job_id)) job_id_hex,version,"
+                "LOWER(HEX(file_id)) file_id_hex,expires_at "
+                "FROM export_jobs WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": export_id},
+        ).mappings().one()
+    assert row["job_id_hex"] == export_job_id.replace("-", "")
+    assert row["version"] == 2
+    assert row["file_id_hex"] == (
+        result_file_id.replace("-", "") if result_file_id is not None else None
+    )
+    assert row["expires_at"] == expires_at
+
+
+def test_keyword_scan_retry_rejects_wrong_job_pointer(
+    db_engine,
+    insert_job,
+    job_retry_setup,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    caller_id = job_retry_setup["retry_operator"]["member_id"]
+    source_id = str(uuid.uuid4())
+    pointer_job_id = str(uuid.uuid4())
+    scan_id = str(uuid.uuid4())
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=pointer_job_id,
+        created_at=_now() - timedelta(minutes=1),
+        kind="file_scan",
+        status="failed",
+        resource_type="file",
+    )
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=source_id,
+        created_at=_now(),
+        kind="keyword_scan",
+        status="failed",
+        resource_type="keyword_scan",
+        resource_id=scan_id,
+    )
+    _insert_keyword_scan(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+        scan_id=scan_id,
+        job_id=pointer_job_id,
+    )
+
+    _assert_retry_conflict_without_child(
+        db_engine,
+        tenant_id=tenant_id,
+        source_job_id=source_id,
+        caller_id=caller_id,
+        key="job-retry-keyword-pointer-0001",
+    )
+    with db_engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT LOWER(HEX(job_id)) job_id_hex,version,started_at,finished_at "
+                "FROM keyword_scan_runs WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": scan_id},
+        ).mappings().one()
+    assert row["job_id_hex"] == pointer_job_id.replace("-", "")
+    assert row["version"] == 3
+    assert row["started_at"] is not None
+    assert row["finished_at"] is not None
 
 
 def test_retry_is_idempotent_and_rejects_key_reuse(
@@ -814,3 +1134,141 @@ def test_retry_rejects_revoked_original_permission_and_unknown_source(
             key="job-retry-missing-0001",
         )
     assert missing.value.code == RESOURCE_NOT_FOUND
+
+
+def test_retry_rejects_inactive_original_initiator(
+    db_engine,
+    insert_job,
+    job_retry_setup,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    caller_id = job_retry_setup["retry_operator"]["member_id"]
+    file_id = _insert_file(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+    )
+    source_id = str(uuid.uuid4())
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=source_id,
+        created_at=_now(),
+        kind="file_scan",
+        status="failed",
+        resource_type="file",
+        resource_id=file_id,
+    )
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE memberships SET status='disabled' "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:owner,'-',''))"
+            ),
+            {"tenant": tenant_id, "owner": owner_id},
+        )
+
+    _assert_retry_conflict_without_child(
+        db_engine,
+        tenant_id=tenant_id,
+        source_job_id=source_id,
+        caller_id=caller_id,
+        key="job-retry-inactive-owner-0001",
+    )
+    with db_engine.connect() as connection:
+        file_row = connection.execute(
+            text(
+                "SELECT status,version,error_code FROM files "
+                "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": file_id},
+        ).mappings().one()
+    assert file_row == {
+        "status": "failed",
+        "version": 3,
+        "error_code": "FILE_SCAN_UNAVAILABLE",
+    }
+
+
+def test_audit_failure_rolls_back_child_and_resource_reset(
+    db_engine,
+    insert_job,
+    job_retry_setup,
+    monkeypatch,
+):
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    caller_id = job_retry_setup["retry_operator"]["member_id"]
+    file_id = _insert_file(
+        db_engine,
+        tenant_id=tenant_id,
+        owner_id=owner_id,
+    )
+    source_id = str(uuid.uuid4())
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=source_id,
+        created_at=_now(),
+        kind="file_scan",
+        status="failed",
+        resource_type="file",
+        resource_id=file_id,
+    )
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(audit_module, "record_tenant_audit", fail_audit)
+    with pytest.raises(RuntimeError, match="audit unavailable"):
+        _retry(
+            tenant_id=tenant_id,
+            source_job_id=source_id,
+            caller_id=caller_id,
+            key="job-retry-audit-failure-0001",
+        )
+
+    with db_engine.connect() as connection:
+        child_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM job_runs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND retry_of_job_id=UNHEX(REPLACE(:source,'-',''))"
+            ),
+            {"tenant": tenant_id, "source": source_id},
+        ).scalar_one()
+        idempotency_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='job.retry' "
+                "AND `key`='job-retry-audit-failure-0001'"
+            ),
+            {"tenant": tenant_id},
+        ).scalar_one()
+        audit_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM audit_logs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-',''))"
+            ),
+            {"tenant": tenant_id},
+        ).scalar_one()
+        file_row = connection.execute(
+            text(
+                "SELECT status,version,error_code FROM files "
+                "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": file_id},
+        ).mappings().one()
+    assert child_count == 0
+    assert idempotency_count == 0
+    assert audit_count == 0
+    assert file_row == {
+        "status": "failed",
+        "version": 3,
+        "error_code": "FILE_SCAN_UNAVAILABLE",
+    }
