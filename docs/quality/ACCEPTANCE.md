@@ -472,3 +472,22 @@ AC21.01 的通知重试/通知日志部分。
   `private, no-store`。
 - AC21.01 的本地通知日志/重试闭环完成；真实 SMTP 仍为 not_run。
 - F21.01-D 转 connected；REV-039 independent review pending。
+
+## 2026-10-29 T14-A 本地加密备份与隔离恢复
+
+范围：单个 `_test` MySQL schema、私有文件目录、AES-256-GCM 加密归档和
+全新隔离目标恢复；不关闭 AC21.03 的生产 RPO/RTO。
+
+- manifest v1 记录 migration revision、数据库 dump hash、排序文件 hash、
+  关键表计数与 notification/message/job external state。
+- backup 前后核对 source 状态，期间业务状态变化即拒绝生成备份。
+- restore 要求新 schema、空目录和显式 workers stopped；逐层校验密文、
+  安全路径、dump hash、文件集和文件 hash。
+- restored counts、migration head 与 external state 必须完全匹配；失败时
+  删除新建 schema，不自动启动 worker/provider。
+- 真实 Docker MySQL/文件验收：两个租户及 accepted/pending/unknown 保持，
+  unknown `next_attempt_at=null`；1 个私有文件 hash 保持；2.239 秒完成本地往返。
+- 截断密文和已存在目标均被拒绝；生产 RPO/RTO 保持 not_run。
+- Full 首跑 1111 passed + 一条旧审核台账断言；更新后当前审核/备份定向
+  22 passed；聚合 coverage line 92.72% / branch 80.05% 通过。
+- T14-A local accepted；REV-040 independent review pending。

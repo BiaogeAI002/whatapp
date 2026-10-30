@@ -1,0 +1,28 @@
+{
+  "source_database": "wa_f2101d_acceptance_test",
+  "target_database": "wa_t14a_restore_test",
+  "migration_revision": "f2101d5e8b02",
+  "table_counts": {
+    "tenants": 2,
+    "users": 1,
+    "memberships": 1,
+    "audit_logs": 2,
+    "notification_deliveries": 3,
+    "notification_attempts": 1,
+    "job_runs": 0,
+    "files": 0,
+    "messages": 0
+  },
+  "notification_states": {
+    "accepted": 1,
+    "pending": 1,
+    "unknown": 1
+  },
+  "unknown_next_attempt": 0,
+  "private_file_count": 1,
+  "encrypted_backup_bytes": 19116,
+  "restore_seconds": 2.239,
+  "corruption_rejected": true,
+  "existing_target_rejected": true,
+  "production_rpo_rto_claimed": false
+}

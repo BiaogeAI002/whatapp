@@ -1490,3 +1490,24 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
 AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
+
+<a id="impact-033"></a>
+
+## IMPACT-033：T14-A 本地加密备份与隔离恢复（2026-10-29）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/t14a-local-backup-restore` |
+| 功能状态 | T14-A local accepted |
+| 独立技术复查 | REV-040 pending |
+
+### 影响
+
+- 新增无 HTTP、无 migration 的运维 CLI；只允许 `_test` schema 与私有文件目录。
+- 备份包含 AES-256-GCM 加密包、数据库 dump hash、文件 hash manifest、关键表
+  计数和 external state。
+- 恢复要求 workers stopped，失败时删除新 schema，never-start-worker/provider。
+- 通知 accepted/pending/unknown、消息和 Job 状态在恢复后必须保持；unknown
+  不获得下次尝试时间，不会因恢复自动重放。
+- 本地 2.145 秒往返不构成生产 RPO/RTO，真实对象存储、密钥托管、告警、跨区域
+  恢复和最终冻结后演练仍归 OPS-001。

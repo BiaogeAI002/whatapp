@@ -13,7 +13,8 @@ remain OPS-001 evidence.
 
 - MySQL logical dump of one explicitly named test schema.
 - Private-file snapshot plus per-file SHA-256.
-- Authenticated encrypted archive using GPG symmetric AES-256.
+- Authenticated encrypted archive using chunked AES-256-GCM with a
+  passphrase-derived key.
 - Manifest with schema version, database hash, file hashes, table counts and
   external-side-effect state.
 - Restore into a new `_test` schema and empty private directory.
@@ -42,7 +43,7 @@ Manifest format v1 contains:
 - selected table row counts;
 - external-effect counts for notifications, messages and jobs.
 
-The manifest never contains database passwords, GPG passphrases, encrypted
+The manifest never contains database passwords, backup passphrases, encrypted
 notification payloads, cookies, MFA secrets or file contents.
 
 ## Commands

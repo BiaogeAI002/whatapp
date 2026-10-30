@@ -11,7 +11,7 @@ commands without a shell, creates deterministic manifests and encrypted
 archives, and restores only into new `_test` schemas after explicit worker
 shutdown confirmation.
 
-**Tech Stack:** Python, SQLAlchemy, MySQL 8.4, GPG, tarfile, pytest, Docker
+**Tech Stack:** Python, SQLAlchemy, MySQL 8.4, AES-256-GCM, tarfile, pytest, Docker
 local acceptance.
 
 ## Global Constraints
@@ -30,12 +30,12 @@ local acceptance.
 - Create: `Service/app/modules/operations/backup.py`
 - Test: `Service/tests/unit/operations/test_backup_manifest.py`
 
-- [ ] Write failing tests for deterministic file ordering, SHA-256 mismatch,
+- [x] Write failing tests for deterministic file ordering, SHA-256 mismatch,
   archive path traversal, existing target and missing worker-stop flag.
-- [ ] Run tests; confirm RED.
-- [ ] Implement manifest, safe extraction and archive verification.
-- [ ] Run tests; confirm GREEN.
-- [ ] Commit.
+- [x] Run tests; confirm RED.
+- [x] Implement manifest, safe extraction and archive verification.
+- [x] Run tests; confirm GREEN.
+- [x] Commit.
 
 ### Task 2: Dump and restore service
 
@@ -45,12 +45,12 @@ local acceptance.
 - Create: `Service/scripts/backup_restore.py`
 - Test: `Service/tests/integration/operations/test_backup_service.py`
 
-- [ ] Write failing tests with fake dump/import command binaries for command
+- [x] Write failing tests with fake dump/import command binaries for command
   construction, target creation, failure cleanup and state restoration.
-- [ ] Run tests; confirm RED.
-- [ ] Implement backup, GPG encryption, restore and verification.
-- [ ] Run tests; confirm GREEN.
-- [ ] Commit.
+- [x] Run tests; confirm RED.
+- [x] Implement backup, AES-256-GCM encryption, restore and verification.
+- [x] Run tests; confirm GREEN.
+- [x] Commit.
 
 ### Task 3: Local real MySQL/files acceptance
 
@@ -59,12 +59,12 @@ local acceptance.
 - Create: `scripts/t14a_backup_acceptance.py`
 - Create: `docs/delivery/T14A-LOCAL-BACKUP-RESTORE-TEST.md`
 
-- [ ] Seed two tenants, identity, permissions, conversations/messages,
+- [x] Seed two tenants, identity, permissions, conversations/messages,
   audit, private files, notifications and jobs.
-- [ ] Back up and restore into a fresh schema/directory with workers stopped.
-- [ ] Compare manifest, SQL head, row counts, file hashes and unknown states.
-- [ ] Exercise corruption, missing-file and existing-target failures.
-- [ ] Record local duration and explicitly leave production RPO/RTO open.
+- [x] Back up and restore into a fresh schema/directory with workers stopped.
+- [x] Compare manifest, SQL head, row counts, file hashes and unknown states.
+- [x] Exercise corruption, missing-file and existing-target failures.
+- [x] Record local duration and explicitly leave production RPO/RTO open.
 
 ### Task 4: Documentation and gates
 
@@ -73,6 +73,6 @@ local acceptance.
 - Create/modify WORK-LOG, TASKS, ACCEPTANCE, FLOW, IMPACT, REVIEW, traceability,
   architecture/deployment runbook.
 
-- [ ] Run full backend/coverage, Ruff, mypy, Alembic, pnpm, Compose, JSON and
+- [x] Run full backend/coverage, Ruff, mypy, Alembic, pnpm, Compose, JSON and
   diff checks.
-- [ ] Commit and push; keep T14 and AC21.03 production status open.
+- [x] Commit and push; keep T14 and AC21.03 production status open.

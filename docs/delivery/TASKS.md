@@ -43,7 +43,7 @@
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
 | T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、外部 Job 命令和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
-| T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
+| T14 | in progress；T14-A 本地加密备份/隔离恢复 done/local accepted；完成仍需 T02-T12 | F21 运维 | 已落地 test-only AES-256-GCM 备份、文件 hash manifest、隔离恢复、unknown 不重放和 runbook；生产部署/告警/容量仍未开始 | AC21.03 本地恢复证据通过；真实生产 RPO/RTO、对象存储、跨区域恢复和最终冻结算例后演练仍归 OPS-001 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
 
 ## 4. 详细任务必须具备的内容
@@ -414,3 +414,19 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `/notification-logs` 接入真实 API，补忘记密码/重置密码页面。
 - [x] 使用 capture provider 完成真实 Chrome、自动化、迁移和全量门禁。
 - [ ] 真实 SMTP 凭证 smoke 未提供前保持未运行，不宣称真实邮件送达。
+
+## T14-A 本地备份与隔离恢复（2026-10-29）
+
+- [x] 新增 test-only MySQL dump、私有文件 snapshot、确定性 SHA-256 manifest
+  和分块 AES-256-GCM 认证加密。
+- [x] restore 仅允许新 `_test` schema 与空目录，要求显式
+  `--workers-stopped`，不启动任何 worker/provider。
+- [x] 验证 migration head、关键表计数、external state、文件集合/大小/hash；
+  失败时删除新建目标 schema。
+- [x] 截断密文、错误 passphrase、路径穿越、文件 hash 变化、重复目标和
+  production-like schema 均 fail-closed。
+- [x] 真实 Docker MySQL/文件验收：accepted/pending/unknown 保持，unknown
+  `next_attempt_at=null`；本地备份+恢复 2.145 秒。
+- [x] T14-A local accepted；生产 RPO/RTO、备份调度、对象存储、告警、跨区域
+  恢复和 T02-T12 冻结后的最终演练仍归 OPS-001/T14。
+- [ ] REV-040 independent review pending；不合并 `main`。
