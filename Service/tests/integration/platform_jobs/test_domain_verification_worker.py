@@ -1,0 +1,301 @@
+"""F21.02-H1C-A Platform Job DNS TXT verification."""
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import timedelta
+
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.integrations.dns.client import DnsResolutionError
+from app.modules.identity import security as sec
+from app.modules.identity.models import TenantDomain
+from app.modules.identity.services.common import now
+from app.modules.platform_jobs.domain_verification import (
+    DOMAIN_TXT_PREFIX,
+    DOMAIN_VERIFICATION_KIND,
+    process_next_domain_verification,
+)
+from app.modules.platform_jobs.models import PlatformJobRun
+
+
+@dataclass
+class _Resolver:
+    values: tuple[str, ...] = ()
+    error: DnsResolutionError | None = None
+    calls: list[str] = field(default_factory=list)
+
+    def resolve_txt(self, host: str) -> tuple[str, ...]:
+        self.calls.append(host)
+        if self.error is not None:
+            raise self.error
+        return self.values
+
+
+def _seed_job(
+    db_engine,
+    tenant_id: str,
+    *,
+    host: str,
+    target: str,
+    status: str = "pending",
+    attempt: int = 0,
+    next_retry_at=None,
+) -> tuple[str, str]:
+    domain_id = str(uuid.uuid4())
+    job_id = str(uuid.uuid4())
+    with Session(db_engine) as session:
+        domain = TenantDomain(
+            tenant_id=tenant_id,
+            id=domain_id,
+            host=host,
+            verification_hash=sec.token_hash(f"{DOMAIN_TXT_PREFIX}{target}"),
+            verified_at=None,
+            enabled=False,
+        )
+        session.add(domain)
+        session.flush()
+        job = PlatformJobRun(
+            id=job_id,
+            kind=DOMAIN_VERIFICATION_KIND,
+            resource_type="domain",
+            resource_id=domain_id,
+            initiator_type="platform_member",
+            initiator_id=str(uuid.uuid4()),
+            expected_resource_version=domain.version,
+            status=status,
+            processed=0,
+            succeeded=0,
+            failed=0,
+            attempt=attempt,
+            lease_until=None,
+            lease_generation=attempt,
+            next_retry_at=next_retry_at,
+            error_code=None,
+        )
+        session.add(job)
+        session.commit()
+    return job_id, domain_id
+
+
+def _state(db_engine, tenant_id: str, job_id: str, domain_id: str):
+    with Session(db_engine) as session:
+        job = session.get(PlatformJobRun, job_id)
+        domain = session.get(TenantDomain, (tenant_id, domain_id))
+        assert job is not None and domain is not None
+        return job, domain
+
+
+def test_worker_verifies_matching_txt_and_activates_domain(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="verify.example",
+        target="abc123",
+    )
+    resolver = _Resolver(
+        values=(
+            "unrelated",
+            f"{DOMAIN_TXT_PREFIX}abc123",
+        )
+    )
+
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert resolver.calls == ["verify.example"]
+    assert job.status == "succeeded"
+    assert (job.processed, job.succeeded, job.failed) == (1, 1, 0)
+    assert job.attempt == 1
+    assert job.error_code is None
+    assert job.result_resource_type == "domain"
+    assert job.result_resource_id == domain_id
+    assert domain.verified_at is not None
+    assert domain.enabled is True
+    assert domain.version == 2
+
+
+def test_missing_txt_retries_without_activating_domain(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    observed_at = now()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="retry.example",
+        target="expected",
+    )
+
+    assert process_next_domain_verification(
+        resolver=_Resolver(values=("unrelated",)),
+        settings=Settings(app_env="test"),
+        now=observed_at,
+        retry_delay_seconds=60,
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert job.status == "retrying"
+    assert job.attempt == 1
+    assert job.error_code == "DNS_TXT_NOT_FOUND"
+    assert job.next_retry_at == observed_at + timedelta(seconds=60)
+    assert job.lease_until is None
+    assert (job.processed, job.succeeded, job.failed) == (0, 0, 0)
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_fifth_dns_failure_exhausts_without_activating_domain(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    observed_at = now()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="exhausted.example",
+        target="expected",
+        status="retrying",
+        attempt=4,
+        next_retry_at=observed_at - timedelta(seconds=1),
+    )
+
+    assert process_next_domain_verification(
+        resolver=_Resolver(error=DnsResolutionError("DNS_TIMEOUT")),
+        settings=Settings(app_env="test"),
+        now=observed_at,
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert job.status == "failed"
+    assert job.attempt == 5
+    assert job.error_code == "DNS_RETRY_EXHAUSTED"
+    assert (job.processed, job.succeeded, job.failed) == (1, 0, 1)
+    assert job.next_retry_at is None
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_second_worker_finds_no_second_job_after_success(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, _domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="once.example",
+        target="once",
+    )
+    resolver = _Resolver(values=(f"{DOMAIN_TXT_PREFIX}once",))
+    settings = Settings(app_env="test")
+
+    assert process_next_domain_verification(resolver=resolver, settings=settings)
+    assert not process_next_domain_verification(resolver=resolver, settings=settings)
+    with Session(db_engine) as session:
+        job = session.get(PlatformJobRun, job_id)
+        assert job is not None and job.succeeded == 1
+    assert len(resolver.calls) == 1
+
+
+def test_stale_generation_cannot_write_verified_state(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="stale-generation.example",
+        target="stale",
+    )
+
+    class MutatingResolver(_Resolver):
+        def resolve_txt(self, host: str) -> tuple[str, ...]:
+            with Session(db_engine) as session:
+                current = session.get(PlatformJobRun, job_id)
+                assert current is not None
+                current.lease_generation += 1
+                current.version += 1
+                session.commit()
+            return (f"{DOMAIN_TXT_PREFIX}stale",)
+
+    assert process_next_domain_verification(
+        resolver=MutatingResolver(),
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert job.status == "running"
+    assert job.succeeded == 0
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_changed_domain_version_fails_without_activating(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="changed-domain.example",
+        target="changed",
+    )
+
+    class MutatingResolver(_Resolver):
+        def resolve_txt(self, host: str) -> tuple[str, ...]:
+            with Session(db_engine) as session:
+                domain = session.get(TenantDomain, (tenant["id"], domain_id))
+                assert domain is not None
+                domain.version += 1
+                session.commit()
+            return (f"{DOMAIN_TXT_PREFIX}changed",)
+
+    assert process_next_domain_verification(
+        resolver=MutatingResolver(),
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert job.status == "failed"
+    assert job.error_code == "DOMAIN_VERSION_CHANGED"
+    assert (job.processed, job.succeeded, job.failed) == (1, 0, 1)
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_inactive_tenant_fails_without_dns_query(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant(status="suspended")
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="inactive.example",
+        target="inactive",
+    )
+    resolver = _Resolver(values=(f"{DOMAIN_TXT_PREFIX}inactive",))
+
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert job.status == "failed"
+    assert job.error_code == "TENANT_NOT_ACTIVE"
+    assert resolver.calls == []
+    assert domain.verified_at is None
+    assert domain.enabled is False
