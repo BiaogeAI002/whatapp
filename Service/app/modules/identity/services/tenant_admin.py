@@ -6,10 +6,10 @@ pending），admin_email 的初始管理员开通语义（密码/登录名/角�
 两者在入口按 schema 校验格式后不校验存在性、不落库（存储与开通语义拟建），
 同 code 冲突零部分写入（AC02.01 不生成部分成员/套餐）。命名空间 head 初始化依赖
 settings 域（configuration_heads 未建）——拟建，本轮不假装初始化。
-域名创建只登记验证意图：host 落库、库存 verification_hash（sha256），明文 TXT
-目标值仅 201 响应返回一次；verified_at/enabled 保持未验证态，全程不发起任何对
-用户 host/URL 的网络请求。verify 只落 job_runs pending 意图行——真实 DNS TXT
-核验与启用属 DEC04/DEC07 边界外（拟建），因此绝不把作业标成 succeeded。
+域名创建只登记验证意图：host 落库、库存 token 的 sha256，明文 TXT 目标值仅
+201 响应返回一次；verified_at/enabled 保持未验证态，创建入口不发起任何对用户
+host/URL 的网络请求。verify 创建或复用 platform_job_runs；独立 worker 只查询
+精确 host 的 TXT，持有可信证据后才启用域名并完成任务。
 """
 
 import secrets
@@ -55,8 +55,8 @@ _CHANGE_KEYS = frozenset(
     {"name", "description", "timezone", "expires_at", "status", "plan_id"}
 )
 _DOMAIN_JOB_KIND = "domain_verification"
-# TXT 目标值格式是本实现选择（契约只约束"目标值由创建响应提供"）：前缀让核验查询
-# 能从宿主 TXT 集合里唯一定位；记录发布于 host 自身（@）。比对核验逻辑拟建（DEC04/DEC07）
+# TXT 目标值格式是本实现选择（契约只约束"目标值由创建响应提供"）：前缀让 worker
+# 能从宿主 TXT 集合里唯一定位，数据库只保存去掉前缀后 token 的 sha256。
 _DNS_TARGET_PREFIX = "wa-domain-verification="
 _DOMAIN_ALREADY_VERIFIED_MSG = "域名已验证"
 

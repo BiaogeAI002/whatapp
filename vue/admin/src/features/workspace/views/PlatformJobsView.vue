@@ -157,10 +157,11 @@ onMounted(() => {
         <h1>平台任务</h1>
         <p>
           平台 P 会话只读查看全局作业；不提供创建、取消、重试或删除，也不展示发起人、租约或秘密。
+          域名验证由独立 worker 执行真实 DNS TXT 查询，成功后才会更新域名状态。
         </p>
       </div>
       <div class="table-actions">
-        <el-tag type="success" effect="plain">F21.02-H1B · connected</el-tag>
+        <el-tag type="success" effect="plain">F21.02-H1C-A · connected</el-tag>
         <PlatformAuthPanel @authenticated="onAuthenticated" />
       </div>
     </div>

@@ -4,6 +4,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+import pytest
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -299,3 +300,147 @@ def test_inactive_tenant_fails_without_dns_query(
     assert resolver.calls == []
     assert domain.verified_at is None
     assert domain.enabled is False
+
+
+def test_dns_timeout_retry_preserves_error_and_domain(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="timeout.example",
+        target="timeout",
+    )
+
+    assert process_next_domain_verification(
+        resolver=_Resolver(error=DnsResolutionError("DNS_TIMEOUT")),
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert job.status == "retrying"
+    assert job.error_code == "DNS_TIMEOUT"
+    assert job.attempt == 1
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_already_verified_domain_completes_idempotently(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="already.example",
+        target="already",
+    )
+    with Session(db_engine) as session:
+        domain = session.get(TenantDomain, (tenant["id"], domain_id))
+        assert domain is not None
+        domain.verified_at = now()
+        domain.enabled = True
+        domain.version += 1
+        session.commit()
+
+    resolver = _Resolver()
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert job.status == "succeeded"
+    assert job.succeeded == 1
+    assert resolver.calls == []
+    assert domain.enabled is True
+    assert domain.version == 2
+
+
+def test_missing_domain_is_terminal_failure(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="deleted.example",
+        target="deleted",
+    )
+    with Session(db_engine) as session:
+        domain = session.get(TenantDomain, (tenant["id"], domain_id))
+        assert domain is not None
+        session.delete(domain)
+        session.commit()
+
+    assert process_next_domain_verification(
+        resolver=_Resolver(),
+        settings=Settings(app_env="test"),
+    )
+
+    with Session(db_engine) as session:
+        job = session.get(PlatformJobRun, job_id)
+        assert job is not None
+        assert job.status == "failed"
+        assert job.error_code == "DOMAIN_NOT_FOUND"
+
+
+def test_invalid_job_resource_is_terminal_failure(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="resource.example",
+        target="resource",
+    )
+    with Session(db_engine) as session:
+        job = session.get(PlatformJobRun, job_id)
+        assert job is not None
+        job.resource_type = "template_version"
+        session.commit()
+
+    assert process_next_domain_verification(
+        resolver=_Resolver(),
+        settings=Settings(app_env="test"),
+    )
+
+    with Session(db_engine) as session:
+        job = session.get(PlatformJobRun, job_id)
+        domain = session.get(TenantDomain, (tenant["id"], domain_id))
+        assert job is not None and domain is not None
+        assert job.status == "failed"
+        assert job.error_code == "DOMAIN_RESOURCE_INVALID"
+        assert domain.verified_at is None
+
+
+def test_worker_rejects_unbounded_lease_and_retry_values(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    _seed_job(
+        db_engine,
+        tenant["id"],
+        host="bounds.example",
+        target="bounds",
+    )
+    settings = Settings(app_env="test")
+    with pytest.raises(ValueError, match="lease_seconds"):
+        process_next_domain_verification(
+            resolver=_Resolver(),
+            settings=settings,
+            lease_seconds=29,
+        )
+    with pytest.raises(ValueError, match="retry_delay_seconds"):
+        process_next_domain_verification(
+            resolver=_Resolver(),
+            settings=settings,
+            retry_delay_seconds=0,
+        )

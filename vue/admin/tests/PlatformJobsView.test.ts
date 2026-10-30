@@ -95,11 +95,12 @@ describe('PlatformJobsView', () => {
     await flushPromises()
 
     expect(api.listPlatformJobs).toHaveBeenCalledWith({ limit: 20 })
-    expect(wrapper.text()).toContain('F21.02-H1B · connected')
+    expect(wrapper.text()).toContain('F21.02-H1C-A · connected')
     expect(wrapper.text()).toContain('template_validation')
     expect(wrapper.text()).toContain('PROVIDER_REJECTED')
     expect(wrapper.text()).toContain(job.id)
     expect(wrapper.text()).toContain('不提供创建、取消、重试或删除')
+    expect(wrapper.text()).toContain('域名验证由独立 worker 执行真实 DNS TXT 查询')
     const labels = wrapper.findAll('button').map(button => button.text())
     expect(labels).not.toEqual(
       expect.arrayContaining(['新建任务', '取消任务', '重试任务', '删除']),

@@ -38,7 +38,7 @@ describe('frontend API integration registry', () => {
       'F21.02-B',
       'F21.02-C',
       'F21.02-D',
-      'F21.02-H1B',
+      'F21.02-H1C-A',
       'F21.03-A',
       'F21.03-B1',
       'F21.03-B2',
@@ -83,7 +83,7 @@ describe('frontend API integration registry', () => {
 
   it('connects the P-only platform Jobs read page', () => {
     const platformJobs = frontendIntegrationRegistry.find(
-      item => item.feature === 'F21.02-H1B',
+      item => item.feature === 'F21.02-H1C-A',
     )
 
     expect(platformJobs?.state).toBe('connected')
