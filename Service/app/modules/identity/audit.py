@@ -30,10 +30,19 @@ SUPPORTED_ACTIONS = frozenset(
         "privacy_export.fail",
         "privacy_erase.complete",
         "privacy_erase.fail",
+        "notification.retry",
     }
 )
 SUPPORTED_RESOURCE_TYPES = frozenset(
-    {"support_access_request", "job", "role", "member", "auth", "privacy_request"}
+    {
+        "support_access_request",
+        "job",
+        "role",
+        "member",
+        "auth",
+        "privacy_request",
+        "notification",
+    }
 )
 _FORBIDDEN_KEYS = frozenset(
     {

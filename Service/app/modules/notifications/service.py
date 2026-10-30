@@ -1,15 +1,32 @@
-"""Queue short-lived encrypted notification deliveries."""
+"""Notification enqueue, read and controlled retry services."""
 
+import hashlib
+import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from app import db
 from app.core.config import Settings
-from app.modules.identity.services.common import now
-from app.modules.notifications.models import NotificationDelivery
+from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT, VERSION_CONFLICT
+from app.modules.audit_logs.service import (
+    _decode_cursor,
+    _encode_cursor,
+    _invalid,
+    _normalize_time,
+    _validation,
+)
+from app.modules.developer.models import IdempotencyRecord
+from app.modules.identity import audit
+from app.modules.identity.services.common import ServiceError, now
+from app.modules.notifications.models import NotificationAttempt, NotificationDelivery
 from app.modules.notifications.secrets import NotificationSecretStore
+
+_RETRY_OPERATION = "notification.retry"
+_IDEMPOTENCY_TTL = timedelta(hours=24)
 
 
 def mask_email(value: str) -> str:
@@ -62,4 +79,266 @@ def enqueue_notification(
         "tenant_id": delivery.tenant_id,
         "kind": delivery.kind,
         "channel": delivery.channel,
+    }
+
+
+def list_notifications(
+    tenant_id: str,
+    *,
+    kind: str | None,
+    channel: str | None,
+    status: str | None,
+    from_at: datetime | None,
+    to_at: datetime | None,
+    limit: int,
+    cursor: str | None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    normalized_from = _normalize_time(from_at, "from")
+    normalized_to = _normalize_time(to_at, "to")
+    if (
+        normalized_from is not None
+        and normalized_to is not None
+        and normalized_from > normalized_to
+    ):
+        raise _validation("from 不能晚于 to")
+    conditions = [NotificationDelivery.tenant_id == tenant_id]
+    if kind is not None:
+        conditions.append(NotificationDelivery.kind == kind)
+    if channel is not None:
+        conditions.append(NotificationDelivery.channel == channel)
+    if status is not None:
+        conditions.append(NotificationDelivery.status == status)
+    if normalized_from is not None:
+        conditions.append(NotificationDelivery.created_at >= normalized_from)
+    if normalized_to is not None:
+        conditions.append(NotificationDelivery.created_at <= normalized_to)
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "tenant": tenant_id,
+                "kind": kind,
+                "channel": channel,
+                "status": status,
+                "from": (
+                    normalized_from.isoformat()
+                    if normalized_from is not None
+                    else None
+                ),
+                "to": normalized_to.isoformat() if normalized_to is not None else None,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    with db.session() as session:
+        if cursor is not None:
+            anchor_time, anchor_id, cursor_filters = _decode_cursor(cursor)
+            if cursor_filters != fingerprint:
+                raise _invalid("cursor 无效或已失效", status_code=400)
+            anchor = session.execute(
+                select(NotificationDelivery.id).where(
+                    *conditions,
+                    NotificationDelivery.id == anchor_id,
+                    NotificationDelivery.created_at == anchor_time,
+                )
+            ).scalar_one_or_none()
+            if anchor is None:
+                raise _invalid("cursor 无效或已失效", status_code=400)
+            conditions.append(
+                or_(
+                    NotificationDelivery.created_at < anchor_time,
+                    and_(
+                        NotificationDelivery.created_at == anchor_time,
+                        NotificationDelivery.id < anchor_id,
+                    ),
+                )
+            )
+        rows = list(
+            session.execute(
+                select(NotificationDelivery)
+                .where(*conditions)
+                .order_by(
+                    NotificationDelivery.created_at.desc(),
+                    NotificationDelivery.id.desc(),
+                )
+                .limit(limit + 1)
+            ).scalars()
+        )
+        page = rows[:limit]
+        next_cursor = (
+            _encode_cursor(
+                created_at=page[-1].created_at,
+                anchor_id=page[-1].id,
+                fingerprint=fingerprint,
+            )
+            if len(rows) > limit and page
+            else None
+        )
+        return [_view(session, row) for row in page], next_cursor
+
+
+def get_notification(tenant_id: str, notification_id: str) -> dict[str, Any]:
+    with db.session() as session:
+        row = session.execute(
+            select(NotificationDelivery).where(
+                NotificationDelivery.tenant_id == tenant_id,
+                NotificationDelivery.id == notification_id,
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                "通知记录不存在",
+                status_code=404,
+            )
+        return _view(session, row)
+
+
+def retry_notification(
+    tenant_id: str,
+    notification_id: str,
+    *,
+    actor_id: str,
+    expected_version: int,
+    idempotency_key: str,
+) -> dict[str, Any]:
+    request_hash = hashlib.sha256(
+        json.dumps(
+            {
+                "notification_id": notification_id,
+                "version": expected_version,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    with db.session() as session:
+        existing = session.execute(
+            select(IdempotencyRecord).where(
+                IdempotencyRecord.tenant_id == tenant_id,
+                IdempotencyRecord.actor_type == "member",
+                IdempotencyRecord.actor_id == actor_id,
+                IdempotencyRecord.operation == _RETRY_OPERATION,
+                IdempotencyRecord.key == idempotency_key,
+            )
+        ).scalar_one_or_none()
+        if existing is not None and existing.expires_at > now():
+            if existing.request_hash != request_hash:
+                raise ServiceError(
+                    STATE_CONFLICT,
+                    "Idempotency-Key 已用于不同的重试请求",
+                    status_code=409,
+                )
+            row = session.get(
+                NotificationDelivery,
+                (tenant_id, existing.resource_id),
+            )
+            if row is not None:
+                return _view(session, row)
+
+        row = session.execute(
+            select(NotificationDelivery)
+            .where(
+                NotificationDelivery.tenant_id == tenant_id,
+                NotificationDelivery.id == notification_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if row is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                "通知记录不存在",
+                status_code=404,
+            )
+        if row.version != expected_version:
+            raise ServiceError(
+                VERSION_CONFLICT,
+                "通知记录版本已变化",
+                status_code=409,
+            )
+        if (
+            row.status != "failed"
+            or not row.retryable
+            or not row.payload_ciphertext
+            or row.payload_expires_at <= now()
+        ):
+            raise ServiceError(
+                STATE_CONFLICT,
+                "通知当前不可重试",
+                status_code=409,
+            )
+        row.status = "pending"
+        row.next_attempt_at = now()
+        row.lease_until = None
+        row.version += 1
+        row.updated_at = now()
+        audit.record_tenant_audit(
+            session,
+            tenant_id=tenant_id,
+            actor_id=actor_id,
+            action="notification.retry",
+            resource_type="notification",
+            resource_id=notification_id,
+            redacted_diff={
+                "previous_status": "failed",
+                "previous_error_code": row.last_error_code,
+                "attempt_count": row.attempt_count,
+            },
+        )
+        session.add(
+            IdempotencyRecord(
+                tenant_id=tenant_id,
+                actor_type="member",
+                actor_id=actor_id,
+                operation=_RETRY_OPERATION,
+                key=idempotency_key,
+                request_hash=request_hash,
+                resource_id=notification_id,
+                http_status=202,
+                expires_at=now() + _IDEMPOTENCY_TTL,
+            )
+        )
+        session.commit()
+        return _view(session, row)
+
+
+def _view(session: Session, row: NotificationDelivery) -> dict[str, Any]:
+    attempts = list(
+        session.execute(
+            select(NotificationAttempt)
+            .where(
+                NotificationAttempt.tenant_id == row.tenant_id,
+                NotificationAttempt.notification_id == row.id,
+            )
+            .order_by(
+                NotificationAttempt.attempt_no.desc(),
+                NotificationAttempt.created_at.desc(),
+            )
+        ).scalars()
+    )
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "channel": row.channel,
+        "destination_masked": row.recipient_masked,
+        "status": row.status,
+        "attempt_count": row.attempt_count,
+        "retryable": row.retryable,
+        "next_attempt_at": row.next_attempt_at,
+        "provider_id": row.provider_id,
+        "last_error_code": row.last_error_code,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "version": row.version,
+        "attempts": [
+            {
+                "attempt_no": attempt.attempt_no,
+                "outcome": attempt.outcome,
+                "provider_id": attempt.provider_id,
+                "error_code": attempt.error_code,
+                "trace_id": attempt.trace_id,
+                "created_at": attempt.created_at,
+            }
+            for attempt in attempts
+        ],
     }

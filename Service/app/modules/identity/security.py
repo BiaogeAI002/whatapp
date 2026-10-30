@@ -102,5 +102,7 @@ ADMIN_PERMISSIONS = frozenset(
         "jobs.retry",
         "privacy.review",
         "privacy.approve",
+        "notifications.read",
+        "notifications.retry",
     }
 )
