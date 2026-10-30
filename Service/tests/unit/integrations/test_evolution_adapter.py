@@ -5,7 +5,11 @@ import json
 import httpx
 import pytest
 
-from app.integrations.providers.base import ProviderError, ProviderSendResult
+from app.integrations.providers.base import (
+    ProviderError,
+    ProviderMessageEvidence,
+    ProviderSendResult,
+)
 from app.integrations.providers.evolution import EvolutionAdapter
 
 _BASE_URL = "http://evolution.test"
@@ -151,3 +155,106 @@ def test_send_text_exposes_http_status_for_definite_rejection():
     with pytest.raises(ProviderError) as exc_info:
         adapter.send_text("wa-instance", "8613800000000", "hello")
     assert exc_info.value.http_status == 400
+
+
+def test_fetch_message_evidence_queries_exact_id_and_projects_only_statuses():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "messages": {
+                    "total": 1,
+                    "records": [
+                        {
+                            "key": {
+                                "id": "wamid.outbound",
+                                "fromMe": True,
+                                "remoteJid": "8613800000000@s.whatsapp.net",
+                            },
+                            "pushName": "Sensitive contact",
+                            "message": {"conversation": "sensitive body"},
+                            "contextInfo": {"participant": "sensitive@s.whatsapp.net"},
+                            "MessageUpdate": [
+                                {"status": "SERVER_ACK"},
+                                {"status": "DELIVERY_ACK"},
+                                {"status": "READ"},
+                            ],
+                        }
+                    ],
+                }
+            },
+        )
+
+    evidence = _adapter(handler).fetch_message_evidence(
+        "wa-instance",
+        "wamid.outbound",
+    )
+
+    assert evidence == ProviderMessageEvidence(
+        external_message_id="wamid.outbound",
+        statuses=("accepted", "delivered", "read"),
+    )
+    assert requests[0].url.path == "/chat/findMessages/wa-instance"
+    assert json.loads(requests[0].content) == {
+        "where": {"key": {"id": "wamid.outbound", "fromMe": True}}
+    }
+    assert "8613800000000" not in repr(evidence)
+    assert "sensitive body" not in repr(evidence)
+
+
+def test_fetch_message_evidence_returns_none_for_empty_provider_result():
+    adapter = _adapter(
+        lambda request: httpx.Response(
+            200,
+            json={
+                "messages": {
+                    "total": 0,
+                    "currentPage": 1,
+                    "pages": 0,
+                    "records": [],
+                }
+            },
+        )
+    )
+
+    assert (
+        adapter.fetch_message_evidence("wa-instance", "wamid.unknown") is None
+    )
+
+
+def test_fetch_message_evidence_rejects_empty_or_mismatched_lookup():
+    calls = 0
+
+    def mismatched_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "messages": {
+                    "total": 1,
+                    "records": [
+                        {
+                            "key": {
+                                "id": "wamid.other",
+                                "fromMe": True,
+                            },
+                            "MessageUpdate": [{"status": "READ"}],
+                        }
+                    ],
+                }
+            },
+        )
+
+    adapter = _adapter(mismatched_handler)
+    with pytest.raises(ProviderError) as empty_exc:
+        adapter.fetch_message_evidence("wa-instance", "")
+    assert empty_exc.value.code == "provider_invalid_lookup"
+    assert calls == 0
+
+    with pytest.raises(ProviderError) as mismatch_exc:
+        adapter.fetch_message_evidence("wa-instance", "wamid.outbound")
+    assert mismatch_exc.value.code == "provider_invalid_response"
