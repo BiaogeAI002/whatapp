@@ -343,6 +343,39 @@ def test_stale_check_version_does_not_call_provider(
     )
 
 
+def test_check_finish_is_fenced_by_version_changed_during_provider_call(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    tenant, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    job_id = _enqueue_check(client, csrf, connection_id)
+    claim = _claim_next_connection_job(tenant["id"], connection_id)
+    assert isinstance(claim, ConnectionJobClaim)
+
+    revoked = client.post(
+        f"/api/v1/connections/{connection_id}/revoke",
+        headers=headers(csrf, "connection-job-recovery-check-version-fence"),
+    )
+    assert revoked.status_code == 202, revoked.text
+
+    finished = _finish_connection_claim(
+        claim,
+        outcome="succeeded",
+        provider_state="open",
+    )
+
+    assert finished is True
+    state = _job_state(db_engine, job_id)
+    assert state["status"] == "failed"
+    assert state["error_code"] == "CONNECTION_VERSION_CHANGED"
+    assert (
+        _connection_state(db_engine, tenant["id"], connection_id)["status"]
+        == "disabled"
+    )
+
+
 def test_check_rejects_terminal_connection_without_provider_call(
     client,
     seed_operator,
@@ -442,6 +475,25 @@ def test_successful_check_increments_connection_version(
     assert _job_state(db_engine, job_id)["status"] == "succeeded"
     assert after["status"] == "active"
     assert after["version"] > before["version"]
+
+
+def test_open_provider_state_marks_connection_active(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    fake.status = "open"
+    tenant, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    job_id = _enqueue_check(client, csrf, connection_id)
+
+    assert run_once(settings=client.app.state.settings, adapter=fake) is True
+
+    assert _job_state(db_engine, job_id)["status"] == "succeeded"
+    assert (
+        _connection_state(db_engine, tenant["id"], connection_id)["status"]
+        == "active"
+    )
 
 
 def test_check_retry_exhaustion_is_terminal(

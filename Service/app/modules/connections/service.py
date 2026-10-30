@@ -703,6 +703,18 @@ def _finish_connection_claim(
             session.commit()
             return True
 
+        if (
+            claim.kind == "connection_check"
+            and connection.version != claim.expected_connection_version
+        ):
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="CONNECTION_VERSION_CHANGED",
+            )
+            session.commit()
+            return True
+
         if outcome == "succeeded":
             if claim.kind == "connection_check":
                 _apply_provider_check(
@@ -742,9 +754,9 @@ def _apply_provider_check(
     provider_state: str,
     current: datetime,
 ) -> None:
-    if provider_state not in {"active", "connecting", "close"}:
+    if provider_state not in {"open", "active", "connecting", "close"}:
         raise ProviderError("provider_invalid_status")
-    if provider_state == "active":
+    if provider_state in {"open", "active"}:
         if connection.status in {"pending_authorization", "verifying"}:
             _transition(session, connection, "verifying", "provider_check")
         if connection.status in {"verifying", "degraded"}:
@@ -1181,6 +1193,14 @@ def ingest_webhook(
             session.rollback()
             return
 
+        business_before = (
+            connection.status,
+            connection.external_number_id,
+            connection.phone_e164,
+            connection.authorized_at,
+            connection.last_checked_at,
+            connection.last_error_code,
+        )
         if event.event == "connection.update":
             event_data = event.payload.get("data")
             # revoked/archived 只有显式重新授权才能离开终态；迟到的 provider
@@ -1217,4 +1237,14 @@ def ingest_webhook(
                         )
         ingest_inbound_text(session, connection.tenant_id, connection, event)
         ingest_message_receipt(session, connection.tenant_id, connection, event)
+        if business_before != (
+            connection.status,
+            connection.external_number_id,
+            connection.phone_e164,
+            connection.authorized_at,
+            connection.last_checked_at,
+            connection.last_error_code,
+        ):
+            connection.version += 1
+            connection.updated_at = now
         session.commit()
