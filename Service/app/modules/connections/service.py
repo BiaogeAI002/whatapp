@@ -501,6 +501,22 @@ def _claim_next_connection_job(
             session.commit()
             return True
 
+        active_job_id = session.execute(
+            select(JobRun.id)
+            .where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.resource_type == "connection",
+                JobRun.resource_id == connection_id,
+                JobRun.status == "running",
+                JobRun.id != run.id,
+                JobRun.lease_until.is_not(None),
+                JobRun.lease_until > current,
+            )
+            .limit(1)
+        ).scalar_one_or_none()
+        if active_job_id is not None:
+            return False
+
         if run.status == "running" and run.kind == "connection_revoke":
             _fail_connection_job(
                 run,

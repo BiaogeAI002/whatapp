@@ -45,10 +45,16 @@ def _connection_state(db_engine, tenant_id: str, connection_id: str) -> dict:
         )
 
 
-def _enqueue_check(client, csrf: str, connection_id: str) -> str:
+def _enqueue_check(
+    client,
+    csrf: str,
+    connection_id: str,
+    *,
+    key: str = "connection-job-recovery-check",
+) -> str:
     response = client.post(
         f"/api/v1/connections/{connection_id}/check",
-        headers=headers(csrf, "connection-job-recovery-check"),
+        headers=headers(csrf, key),
     )
     assert response.status_code == 202, response.text
     return response.json()["data"]["id"]
@@ -218,6 +224,35 @@ def test_two_sessions_race_for_one_connection_job(
     assert state["status"] == "running"
     assert state["attempt"] == 1
     assert state["lease_generation"] == 1
+
+
+def test_connection_allows_only_one_active_job_lease(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    tenant, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    first_id = _enqueue_check(
+        client,
+        csrf,
+        connection_id,
+        key="connection-job-recovery-first-active",
+    )
+    second_id = _enqueue_check(
+        client,
+        csrf,
+        connection_id,
+        key="connection-job-recovery-second-active",
+    )
+
+    first = _claim_next_connection_job(tenant["id"], connection_id)
+    second = _claim_next_connection_job(tenant["id"], connection_id)
+
+    assert isinstance(first, ConnectionJobClaim)
+    assert second is False
+    assert _job_state(db_engine, first_id)["status"] == "running"
+    assert _job_state(db_engine, second_id)["status"] == "pending"
 
 
 def test_disabled_initiator_is_rejected_before_provider_io(
