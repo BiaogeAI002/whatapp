@@ -1,5 +1,6 @@
 """F21.02-H1C-A trusted DNS TXT verification for Platform Jobs."""
 
+import hmac
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -311,7 +312,18 @@ def process_next_domain_verification(
             )
         return True
 
-    matched = any(sec.token_hash(value) == context.verification_hash for value in values)
+    matched = False
+    for value in values:
+        cleaned = value.strip()
+        if not cleaned.startswith(DOMAIN_TXT_PREFIX):
+            continue
+        token = cleaned[len(DOMAIN_TXT_PREFIX) :]
+        if token and hmac.compare_digest(
+            sec.token_hash(token),
+            context.verification_hash,
+        ):
+            matched = True
+            break
     if matched:
         _finalize_success(claim, context, now=observed_at)
         return True

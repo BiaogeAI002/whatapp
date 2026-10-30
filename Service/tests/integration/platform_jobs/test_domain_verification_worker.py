@@ -49,7 +49,7 @@ def _seed_job(
             tenant_id=tenant_id,
             id=domain_id,
             host=host,
-            verification_hash=sec.token_hash(f"{DOMAIN_TXT_PREFIX}{target}"),
+            verification_hash=sec.token_hash(target),
             verified_at=None,
             enabled=False,
         )
