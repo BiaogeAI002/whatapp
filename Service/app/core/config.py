@@ -28,6 +28,19 @@ class Settings(BaseSettings):
     evolution_webhook_token: str | None = None
     public_service_base_url: str = "http://127.0.0.1:8100"
     message_recovery_delay_seconds: int = 120
+    public_app_base_url: str = "http://127.0.0.1:5173"
+    notification_provider: str = "disabled"
+    notification_capture_dir: str | None = None
+    notification_lease_seconds: int = 120
+    notification_retry_delay_seconds: int = 60
+    notification_max_attempts: int = 3
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_security: str = "starttls"
+    smtp_timeout_seconds: float = 20.0
     files_private_dir: str = "runtime/private-files"
     file_upload_max_bytes: int = 10 * 1024 * 1024
     clamav_host: str = "127.0.0.1"
@@ -99,6 +112,39 @@ class Settings(BaseSettings):
     def _message_recovery_delay_must_be_bounded(cls, value: int) -> int:
         if not 30 <= value <= 3600:
             raise ValueError("message_recovery_delay_seconds must be between 30 and 3600")
+        return value
+
+    @field_validator("notification_provider")
+    @classmethod
+    def _notification_provider_must_be_known(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"disabled", "capture", "smtp"}:
+            raise ValueError("notification_provider must be disabled/capture/smtp")
+        return normalized
+
+    @field_validator("smtp_security")
+    @classmethod
+    def _smtp_security_must_be_known(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"none", "starttls", "ssl"}:
+            raise ValueError("smtp_security must be none/starttls/ssl")
+        return normalized
+
+    @field_validator(
+        "notification_lease_seconds",
+        "notification_retry_delay_seconds",
+    )
+    @classmethod
+    def _notification_timing_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 3600:
+            raise ValueError("notification timing must be between 1 and 3600 seconds")
+        return value
+
+    @field_validator("notification_max_attempts")
+    @classmethod
+    def _notification_attempts_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 10:
+            raise ValueError("notification_max_attempts must be between 1 and 10")
         return value
 
     @model_validator(mode="after")
