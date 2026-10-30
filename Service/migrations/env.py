@@ -28,6 +28,9 @@ from app.modules.identity import (  # noqa: E402,F401  模型注册进 Base.meta
     models as _identity_models,
 )
 from app.modules.keywords import models as _keyword_models  # noqa: E402,F401
+from app.modules.notifications import (  # noqa: E402,F401
+    models as _notification_models,
+)
 from app.modules.privacy import models as _privacy_models  # noqa: E402,F401
 from app.modules.quick_replies import models as _quick_reply_models  # noqa: E402,F401
 from app.modules.web_support import models as _web_support_models  # noqa: E402,F401

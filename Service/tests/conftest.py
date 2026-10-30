@@ -80,6 +80,8 @@ _TABLES = (
     "privacy_requests",
     "audit_logs",
     "platform_audit_logs",
+    "notification_attempts",
+    "notification_deliveries",
 )
 
 
