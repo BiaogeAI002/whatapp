@@ -1,13 +1,14 @@
 """F21.02-E stale outbound recovery and trusted reservation resolution."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Literal, Sequence
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import db
-from app.modules.connections.models import BusinessConnection  # noqa: F401
+from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.models import (
     DeliveryAttempt,
     Message,
@@ -17,6 +18,16 @@ from app.modules.conversations.models import (
 
 MESSAGE_METRIC = "messages"
 WORKER_LEASE_LOST = "worker_lease_lost"
+PROVIDER_ACTIVE_FAILED = "provider_active_evidence_failed"
+
+
+@dataclass(frozen=True)
+class ProviderReconciliationCandidate:
+    tenant_id: str
+    connection_id: str
+    message_id: str
+    instance: str
+    external_message_id: str
 
 
 def _now() -> datetime:
@@ -88,6 +99,133 @@ def recover_stale_submitting_messages(
                 reservation.version += 1
         session.commit()
         return {"scanned": len(rows), "recovered": len(rows)}
+
+
+def claim_provider_reconciliation_candidates(
+    *,
+    now: datetime | None = None,
+    batch_size: int = 20,
+    retry_after_seconds: int = 300,
+) -> list[ProviderReconciliationCandidate]:
+    """领取有精确 provider 消息 ID 的待对账消息，先用现有字段退避避免重复查询。"""
+
+    if not 1 <= batch_size <= 100:
+        raise ValueError("batch_size must be between 1 and 100")
+    if not 30 <= retry_after_seconds <= 86_400:
+        raise ValueError("retry_after_seconds must be between 30 and 86400")
+    observed_at = now or _now()
+    statement = (
+        select(Message, BusinessConnection)
+        .join(
+            BusinessConnection,
+            and_(
+                BusinessConnection.tenant_id == Message.tenant_id,
+                BusinessConnection.id == Message.connection_id,
+            ),
+        )
+        .where(
+            Message.direction == "outbound",
+            Message.kind == "text",
+            Message.status == "unknown",
+            Message.external_message_id.is_not(None),
+            or_(
+                Message.next_attempt_at.is_(None),
+                Message.next_attempt_at <= observed_at,
+            ),
+            BusinessConnection.provider == "evolution",
+            BusinessConnection.status == "active",
+        )
+        .order_by(Message.occurred_at, Message.id)
+        .limit(batch_size)
+        .with_for_update(skip_locked=True)
+    )
+    next_attempt_at = observed_at + timedelta(seconds=retry_after_seconds)
+    with db.session() as session:
+        rows = session.execute(statement).all()
+        candidates: list[ProviderReconciliationCandidate] = []
+        for message, connection in rows:
+            instance = connection.external_business_id or ""
+            external_message_id = message.external_message_id or ""
+            if not instance or not external_message_id:
+                continue
+            message.next_attempt_at = next_attempt_at
+            candidates.append(
+                ProviderReconciliationCandidate(
+                    tenant_id=message.tenant_id,
+                    connection_id=message.connection_id,
+                    message_id=message.id,
+                    instance=instance,
+                    external_message_id=external_message_id,
+                )
+            )
+        session.commit()
+        return candidates
+
+
+def _strongest_provider_evidence(statuses: Sequence[str]) -> str | None:
+    allowed = {"accepted", "delivered", "read", "failed"}
+    if any(status not in allowed for status in statuses):
+        raise ValueError("provider evidence contains an unsupported status")
+    for status in ("read", "delivered", "accepted"):
+        if status in statuses:
+            return status
+    return "failed" if "failed" in statuses else None
+
+
+def apply_provider_message_evidence(
+    candidate: ProviderReconciliationCandidate,
+    statuses: Sequence[str],
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """在租户和连接锁内应用主动查询证据；空结果和竞争后的新状态保持原样。"""
+
+    target = _strongest_provider_evidence(statuses)
+    if target is None:
+        return False
+    finished_at = now or _now()
+    with db.session() as session:
+        row = session.execute(
+            select(Message, BusinessConnection)
+            .join(
+                BusinessConnection,
+                and_(
+                    BusinessConnection.tenant_id == Message.tenant_id,
+                    BusinessConnection.id == Message.connection_id,
+                ),
+            )
+            .where(
+                Message.tenant_id == candidate.tenant_id,
+                Message.connection_id == candidate.connection_id,
+                Message.id == candidate.message_id,
+                Message.direction == "outbound",
+                Message.status == "unknown",
+                Message.external_message_id == candidate.external_message_id,
+                BusinessConnection.provider == "evolution",
+                BusinessConnection.status == "active",
+            )
+            .with_for_update()
+        ).one_or_none()
+        if row is None:
+            return False
+
+        message, _connection = row
+        from app.modules.conversations.receipts import apply_receipt_status
+
+        if not apply_receipt_status(message, target):
+            return False
+        if target == "failed":
+            message.error_code = PROVIDER_ACTIVE_FAILED
+        message.next_attempt_at = None
+        resolve_message_reservation(
+            session,
+            tenant_id=message.tenant_id,
+            message_id=message.id,
+            target="released" if target == "failed" else "consumed",
+        )
+        message.updated_at = finished_at
+        session.commit()
+        return True
 
 
 def resolve_message_reservation(
