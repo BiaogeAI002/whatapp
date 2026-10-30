@@ -3,11 +3,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 
 
-def test_review_register_records_current_job_recovery_slice_as_local_accepted():
+def test_review_register_records_current_reconciliation_slice_as_local_accepted():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
-    assert "`feat/f21.02h1b-platform-jobs-page`" in text
+    assert "`feat/f21.02i-provider-active-reconciliation`" in text
+    assert "REV-043" in text
+    assert "F21.02-I" in text
     assert "REV-040" in text
     assert "REV-041" in text
     assert "F21.02-G" in text

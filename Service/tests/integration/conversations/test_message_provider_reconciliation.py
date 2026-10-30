@@ -3,6 +3,7 @@
 import uuid
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +12,7 @@ from app.modules.conversations.message_reconciliation import (
     ProviderReconciliationCandidate,
     apply_provider_message_evidence,
     claim_provider_reconciliation_candidates,
+    resolve_message_reservation,
 )
 from app.modules.conversations.models import Message, QuotaBucket, QuotaReservation
 from app.modules.identity.services.common import now
@@ -253,3 +255,92 @@ def test_empty_and_stale_evidence_preserve_newer_state(
     assert reservation.status == "consumed"
     assert bucket.reserved == 0
     assert bucket.consumed == 1
+
+
+def test_provider_reconciliation_rejects_invalid_bounds_and_evidence(
+    client,
+    outbound_ready,
+    db_engine,
+):
+    with pytest.raises(ValueError, match="batch_size"):
+        claim_provider_reconciliation_candidates(batch_size=0)
+    with pytest.raises(ValueError, match="retry_after_seconds"):
+        claim_provider_reconciliation_candidates(retry_after_seconds=29)
+
+    message = _send(client, outbound_ready, "invalid provider evidence")
+    _make_unknown(db_engine, outbound_ready, message["id"], "wamid.invalid")
+    candidate = _candidate(outbound_ready, message, "wamid.invalid")
+    with pytest.raises(ValueError, match="unsupported status"):
+        apply_provider_message_evidence(candidate, statuses=("guessed",))
+
+
+def test_inactive_connection_after_claim_prevents_evidence_application(
+    client,
+    outbound_ready,
+    db_engine,
+):
+    message = _send(client, outbound_ready, "connection changed after claim")
+    _make_unknown(db_engine, outbound_ready, message["id"], "wamid.changed")
+    candidate = _candidate(outbound_ready, message, "wamid.changed")
+    with Session(db_engine) as session:
+        connection = session.get(
+            BusinessConnection,
+            (
+                outbound_ready["tenant"]["id"],
+                outbound_ready["connection_id"],
+            ),
+        )
+        assert connection is not None
+        connection.status = "degraded"
+        session.commit()
+
+    assert apply_provider_message_evidence(
+        candidate,
+        statuses=("read",),
+    ) is False
+
+
+def test_claim_skips_missing_instance_and_reservation_requires_bucket_capacity(
+    client,
+    outbound_ready,
+    db_engine,
+):
+    message = _send(client, outbound_ready, "missing provider instance")
+    _make_unknown(db_engine, outbound_ready, message["id"], "wamid.instance")
+    with Session(db_engine) as session:
+        connection = session.get(
+            BusinessConnection,
+            (
+                outbound_ready["tenant"]["id"],
+                outbound_ready["connection_id"],
+            ),
+        )
+        assert connection is not None
+        connection.external_business_id = None
+        reservation = session.execute(
+            select(QuotaReservation).where(
+                QuotaReservation.tenant_id == outbound_ready["tenant"]["id"],
+                QuotaReservation.operation_id == message["id"],
+            )
+        ).scalar_one()
+        bucket = session.execute(
+            select(QuotaBucket).where(
+                QuotaBucket.tenant_id == outbound_ready["tenant"]["id"],
+                QuotaBucket.metric == "messages",
+                QuotaBucket.period_start == reservation.period_start,
+            )
+        ).scalar_one()
+        bucket.reserved = 0
+        session.commit()
+        assert (
+            resolve_message_reservation(
+                session,
+                tenant_id=outbound_ready["tenant"]["id"],
+                message_id=message["id"],
+                target="consumed",
+            )
+            is False
+        )
+        session.rollback()
+
+    assert claim_provider_reconciliation_candidates(batch_size=10) == []

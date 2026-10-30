@@ -132,3 +132,62 @@ def test_worker_with_no_candidates_does_not_build_a_provider(monkeypatch):
     )
 
     assert worker.run_once(settings=Settings(app_env="test")) is False
+
+
+def test_worker_handles_provider_configuration_failure_without_resend(monkeypatch):
+    monkeypatch.setattr(
+        worker,
+        "recover_stale_submitting_messages",
+        lambda **kwargs: {"scanned": 0, "recovered": 0},
+    )
+    monkeypatch.setattr(
+        worker,
+        "claim_provider_reconciliation_candidates",
+        lambda **kwargs: [_candidate("configured")],
+    )
+    monkeypatch.setattr(
+        worker,
+        "build_provider_adapter",
+        lambda settings: (_ for _ in ()).throw(
+            ProviderError("provider_not_configured")
+        ),
+    )
+
+    assert worker.run_once(settings=Settings(app_env="test")) is True
+
+
+def test_worker_none_result_skips_apply_and_closes_internal_adapter(monkeypatch):
+    closed: list[bool] = []
+
+    class Adapter:
+        def fetch_message_evidence(
+            self,
+            external_id: str,
+            external_message_id: str,
+        ) -> None:
+            return None
+
+        def close(self) -> None:
+            closed.append(True)
+
+    monkeypatch.setattr(
+        worker,
+        "recover_stale_submitting_messages",
+        lambda **kwargs: {"scanned": 0, "recovered": 0},
+    )
+    monkeypatch.setattr(
+        worker,
+        "claim_provider_reconciliation_candidates",
+        lambda **kwargs: [_candidate("none")],
+    )
+    monkeypatch.setattr(worker, "build_provider_adapter", lambda settings: Adapter())
+    monkeypatch.setattr(
+        worker,
+        "apply_provider_message_evidence",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("empty evidence must not be applied")
+        ),
+    )
+
+    assert worker.run_once(settings=Settings(app_env="test")) is True
+    assert closed == [True]

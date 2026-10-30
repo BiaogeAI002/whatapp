@@ -1,8 +1,9 @@
 """F21.02-E stale outbound recovery and trusted reservation resolution."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Sequence
+from typing import Literal
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
