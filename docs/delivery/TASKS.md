@@ -399,3 +399,18 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   diff check 通过。
 - [x] F21.01-C 转 done/connected；AC21.01 的通知重试和通知日志继续后续；
   REV-038 独立复查 pending；不合并 `main`。
+
+## F21.01-D 通知记录与受控重试（2026-10-29）
+
+- [ ] DEC07-A 冻结邮件优先、SMTP 协议适配器、开发/测试 capture provider；
+  短信/OAuth/翻译/出口继续延期。
+- [ ] rev37 新增 `notification_deliveries` 与 `notification_attempts`，
+  分离可变投递状态和不可变尝试事实。
+- [ ] 邀请和密码重置同事务写入短时加密通知载荷；载荷不进入 API、审计或普通日志。
+- [ ] 独立 `notification_worker` 区分 accepted/failed/unknown；最多三次自动尝试，
+  unknown 与过期载荷禁止重发。
+- [ ] `GET /notification-logs`、详情和受控 retry API；retry 要求 MFA 权限、
+  CSRF、If-Match 与 Idempotency-Key。
+- [ ] `/notification-logs` 接入真实 API，补忘记密码/重置密码页面。
+- [ ] 使用 capture provider 完成真实 Chrome、自动化、迁移和全量门禁。
+- [ ] 真实 SMTP 凭证 smoke 未提供前保持未运行，不宣称真实邮件送达。
