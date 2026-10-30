@@ -206,7 +206,7 @@ async function openDetail(row: ConnectionView) {
     }
     if (events.status === 'fulfilled') {
       detailEvents.value = events.value.data
-      detailCursor.value = events.value.page.next_cursor
+      detailCursor.value = events.value.page.next_cursor ?? null
     }
     const failure = [capabilities, events].find(item => item.status === 'rejected')
     if (failure?.status === 'rejected') detailError.value = describe(failure.reason)
@@ -225,7 +225,7 @@ async function loadOlderEvents() {
       cursor: detailCursor.value,
     })
     detailEvents.value = [...detailEvents.value, ...result.data]
-    detailCursor.value = result.page.next_cursor
+    detailCursor.value = result.page.next_cursor ?? null
   } catch (caught) {
     detailError.value = describe(caught)
   } finally {

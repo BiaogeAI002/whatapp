@@ -69,7 +69,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     state: 'connected',
     pageIds: ['connections', 'provider-configs'],
     apiMethods: ['listProviderConfigs', 'createProviderConfig', 'deleteProviderConfig', 'listConnections', 'createConnection', 'updateConnection', 'startConnectionOnboarding', 'assignConnection', 'checkConnection', 'revokeConnection', 'archiveConnection', 'getConnectionCapabilities', 'listConnectionEvents'],
-    reason: 'Evolution 连接、扫码、能力、组织分配、健康检查、撤销和归档已完成真实浏览器验收；F05 正式 connected。',
+    reason: 'Evolution 连接、扫码、能力、组织分配、健康检查、撤销和归档已接入；F05.03-A 连接详情、能力、事件分页和健康检查 Job 终态刷新已通过真实浏览器验收。',
   },
   {
     feature: 'F06',
