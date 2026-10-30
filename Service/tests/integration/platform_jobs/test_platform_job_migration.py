@@ -53,7 +53,11 @@ def test_rev39_platform_job_shape_permission_indexes_and_roundtrip(
 ):
     engine, config = isolated_platform_jobs_engine
     inspector = inspect(engine)
-    columns = {row["name"] for row in inspector.get_columns("platform_job_runs")}
+    column_rows = {
+        row["name"]: row
+        for row in inspector.get_columns("platform_job_runs")
+    }
+    columns = set(column_rows)
     assert columns == {
         "id",
         "created_at",
@@ -83,6 +87,7 @@ def test_rev39_platform_job_shape_permission_indexes_and_roundtrip(
         "cancel_requested_at",
         "cancel_requested_by",
     } & columns
+    assert column_rows["initiator_type"]["type"].length == 20
 
     assert {
         row["name"] for row in inspector.get_check_constraints("platform_job_runs")

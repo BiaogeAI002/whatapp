@@ -11,8 +11,8 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.02g-connection-job-recovery` |
-| 当前审核输入 | REV-001–REV-041；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.02h1a-platform-jobs-read` |
+| 当前审核输入 | REV-001–REV-042；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
 | 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 切片 done |
@@ -65,6 +65,7 @@
 | REV-039 | F21.01-D 通知记录与受控重试合入前 | rev37 delivery/attempt、短时加密载荷、租约 worker、accepted/failed/unknown、rev38 权限、M-only API、CAS/幂等 retry 和真实页面已本地复查；SMTP 明确未做真实凭证 smoke | 用户回复“开始，注意漂移”批准 DEC07-A/F21.01-D | Service 1103 passed / line 92.76% / branch 80.01%；capture Chrome；Ruff/mypy 184/Alembic/pnpm/Compose | **local accepted 2026-10-29；independent review pending；not merged；real SMTP not_run** |
 | REV-040 | T14-A 本地加密备份与隔离恢复合入前 | test-only AES-256-GCM archive、原子 output/0600、根与成员符号链接/非普通文件拒绝、严格 schema 标识符、显式源写入停止、新 schema restore、NULL 状态归一化、hash/count/state verification 和失败清理已本地复查 | 用户回复“开始”批准 T14-A 计划 | Docker MySQL/文件双租户真实恢复：2 会话/2 消息、1 FileRecord+私有字节、1 pending Job、3 类通知；2.296 秒；corruption/existing-target fail-closed；production RPO/RTO not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-041 | F21.02-G 外部连接 Job 恢复合入前 | generation 围栏、单连接 live lease、发起人权限复验、check 五次上界、revoke unknown 不重放、open/close provider 映射、Jobs 页面无外部 mutation 和真实 Evolution 只读 smoke 已本地复查 | 用户回复“开始”批准 F21.02-G 计划 | 真实 MySQL 并发/权限/unknown/耗尽证据；真实 Chrome；Evolution v2.3.7 只读 check；平台 Job 与主动对账 not_run | **local accepted 2026-10-29；independent review pending；not merged** |
+| REV-042 | F21.02-H1A Platform Job 只读基础合入前 | global `platform_job_runs` 与 tenant `job_runs` 物理分离、精确字段、P-only `platform.jobs.read`、cursor 白名单 DTO、同 UUID 隔离和命令未挂载已本地复查 | 用户要求推进功能开发 | rev39 往返；全量产品 1166 passed + 修复旧台账断言后定向 37 passed；coverage line 92.72% / branch 80.20%；真实 MySQL artifact；Workers/commands/H1B not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包

@@ -1491,6 +1491,24 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
 AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
+<a id="impact-035"></a>
+
+## IMPACT-035：F21.02-H1A Platform Job 只读基础（2026-10-29）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02h1a-platform-jobs-read` |
+| 功能状态 | H1A backend local accepted |
+| 独立技术复查 | REV-042 pending |
+
+- 新增 global `platform_job_runs`，与 tenant `job_runs` 物理分离；不迁移现有
+  `domain_verification`。
+- `platform.jobs.read` 只开放 P 列表/详情，DTO 不包含 tenant、initiator、
+  lease、payload 或秘密。
+- 平台资源 URL 在存在真实 P-readable 路由前保持 null。
+- 本切片不新增 worker、创建、cancel、retry、delete 或 H1B 页面；完整
+  AC21.02 不因只读 API 关闭。
+
 <a id="impact-034"></a>
 
 ## IMPACT-034：F21.02-G 外部连接 Job 恢复（2026-10-29）

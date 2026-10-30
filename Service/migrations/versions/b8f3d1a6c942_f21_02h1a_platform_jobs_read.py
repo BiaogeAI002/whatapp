@@ -34,7 +34,7 @@ def upgrade() -> None:
         ),
         sa.Column(
             "initiator_type",
-            sa.String(length=12),
+            sa.String(length=20),
             nullable=False,
         ),
         sa.Column(

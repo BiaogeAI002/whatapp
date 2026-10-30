@@ -383,6 +383,23 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [ ] 完整 AC21.02 的平台 Job、provider 主动对账和人工 unknown 补账后续；
   REV-041 independent review pending；不合并 `main`。
 
+## F21.02-H1A Platform Job 只读基础（2026-10-29）
+
+- [x] rev39 `b8f3d1a6c942` 新建 global `platform_job_runs`，不包含 tenant、
+  retry 或 cancel 字段，并增加 created/status/kind 三个列表索引。
+- [x] 新增 `platform.jobs.read` 并授予内置 `platform_admin`。
+- [x] P-only `GET /platform-jobs`、`GET /platform-jobs/{id}` 支持 status/kind/
+  time/limit/cursor；DTO 不返回发起人、租约或秘密。
+- [x] tenant/platform Job 使用相同 UUID 仍按物理表隔离；M/S/K 访问 401，
+  P 缺权限 403，未知 ID 404，命令路径未挂载。
+- [x] OpenAPI 锁与生成 TypeScript 已更新，仅新增两条 P GET。
+- [x] 全量产品测试 1166 passed；唯一旧审核分支断言独立修复后，最终
+  审核/Platform-Job/契约定向 37 passed。Coverage line 92.72% / branch
+  80.20%；Ruff、mypy 191、Alembic、`pnpm check`、Compose、JSON 和 diff
+  check 通过。
+- [ ] H1B 页面、平台 worker、创建/cancel/retry/delete 和 provider 主动对账继续
+  后续；REV-042 independent review pending；不合并 `main`。
+
 ## F21.01-B 权限变更审计（2026-10-28）
 
 - [x] 复用现有 `audit_logs`，新增 `role.create`、`role.update`、

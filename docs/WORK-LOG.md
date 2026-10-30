@@ -1199,3 +1199,19 @@
   `pnpm check`、Compose、JSON 和 diff check 通过。F21.02-G local
   accepted/connected；完整 AC21.02、平台 Job 和主动对账仍开放，
   REV-041 independent review pending；不合并 `main`。
+
+## 2026-10-29 F21.02-H1A Platform Job 只读基础
+
+- 用户要求加快功能推进。H1A 新增 global `platform_job_runs`，严格使用当前
+  DATA-MODEL 字段，不加入 tenant、retry 或 cancel 列，并新增三个只读索引。
+- 新增 P-only `platform.jobs.read`、`GET /platform-jobs` 和
+  `/platform-jobs/{id}`。P/M/S/K 隔离、cursor 绑定、DTO 白名单和
+  `private, no-store` 已测。
+- tenant/platform Job 使用同一 UUID 仍按物理表隔离；资源 URL 在真实
+  P-readable 路由存在前保持 null；命令端点未挂载，H1B/worker 保持后续。
+- 真实 MySQL `wa_f2102h1a_acceptance_test` 验证 rev39、权限 grant、分页和
+  同 UUID 隔离。OpenAPI/TypeScript 仅新增两条 P GET。
+- 全量产品测试 1166 passed；唯一旧审核分支断言修复后，最终
+  审核/Platform-Job/契约定向 37 passed。Coverage line 92.72% / branch
+  80.20%；Ruff、mypy 191、Alembic、`pnpm check`、Compose、JSON 和 diff
+  check 通过。H1A backend local accepted；REV-042 pending；不合并 `main`。

@@ -204,6 +204,20 @@ F21.02-H1A 只覆盖 global `platform_job_runs` 和 P 只读列表/详情：
 tenant/platform Job 物理分离。它不实现平台 worker、创建、cancel、retry、
 delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
 
+## 2026-10-29 F21.02-H1A Platform Job 只读基础
+
+- rev39 建 global `platform_job_runs`，字段严格限定为当前 DATA-MODEL；
+  initiator_type 支持完整的 `platform_member`。
+- `platform.jobs.read` 只授予 P；平台与租户 Job 即使用相同 UUID 也物理隔离。
+- P 列表/详情、cursor、时间/状态/类型筛选和无 store 响应通过；
+  M/S/K 401、P 缺权限 403、未知 ID 404。
+- 本切片没有 worker、任务创建、cancel、retry、delete 或 H1B 页面。
+- 证据：[F21.02H1A-PLATFORM-JOBS-READ-TEST.md](../delivery/F21.02H1A-PLATFORM-JOBS-READ-TEST.md)。
+- 全量产品测试 1166 passed；旧审核断言修复后最终定向 37 passed；coverage
+  line 92.72% / branch 80.20%；Ruff、mypy 191、Alembic、`pnpm check`、
+  Compose、JSON 和 diff check 通过。
+- H1A backend local accepted；REV-042 independent review pending。
+
 F21.03-A 只覆盖 Contact 隐私请求的创建、读取、批准和驳回事务：创建始终
 pending 且零 Job；另一 `privacy.approve` 成员批准后同事务创建唯一 pending
 `privacy_export` 或 `privacy_erase` Job；驳回零 Job；申请人不能自审批。
