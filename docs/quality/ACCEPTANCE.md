@@ -120,6 +120,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC05.01 | 自有账号经内核 provider（Evolution 首发）扫码接入成功、二维码过期、重复/乱序事件、已撤销 | 正确状态和可信绑定；过期二维码刷新但不重复创建意图；重复/错误实例事件拒绝且不回退状态；不提供面向他人账号的配对/恢复接口；扫码收发/撤销真实联调另存证 |
 | AC05.02 | 代理筛选已分配连接后猜 B 连接 ID；归档有消息连接 | 只看到授权资源；越权 404/403；归档不级联删除消息/费用 |
 | AC05.03 | 上游断开/恢复/返回不支持能力 | active/degraded 等状态真实，秘密不回显；不支持明确拒绝，不伪造空成功 |
+| AC05.03A | 打开连接详情、三种能力、事件 cursor、健康检查 running→succeeded 和 failed 终态 | 能力原值/说明真实；事件 20+5 分页无伪总数；202 不显示 healthy；Job succeeded 但 provider degraded 时页面显示异常 |
 | AC06.01 | 首次联系人无会话时两次并发 ensure；两名客服独立读消息 | 一个私聊线程，外部 ID 初始 null，建线程不打开服务窗口；已读按成员，未授权联系人拒绝 |
 | AC06.02 | 营销意图入队后重启/退订；限流、回执先到、迟到 accepted/timeout、重复 10 次及失租约 | purpose/basis/initiator 从库恢复并重新查权；退订取消。明确未接受才 retry_wait，保持同意图；早到事件可持久待匹配/直接合并；read 不回退，unknown 不自动重发；客户端自称 service 无依据拒绝 |
 | AC06.02A | M 成员选择同会话真实 inbound 消息，发送纯文本 service 回复；重放同一 client_message_id、重启 worker；随后收到 delivery/read 回执；再模拟明确拒绝与响应丢失 | 首次 202 queued，同 ID+hash 不重复 provider 调用/额度；worker 重验当前权限/依据/连接；明确接受后 accepted→delivered→read，late delivered/failure 不回退；明确 4xx 为 failed 并释放尚未使用额度；超时/5xx 为 unknown、reservation=reconciliation_required，后续 worker 不再重发 |
@@ -249,6 +250,23 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   页面无 mutation controls。证据：
   [F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
 - F21.02-H1C-A connected；REV-044 pending。
+
+## 2026-10-29 F05.03-A 连接详情与状态事件
+
+范围：F05.03 的现有 API05 capabilities/events 读取和健康检查 Job 终态刷新。
+本切片没有 migration、公开 API、权限或后端业务变化。
+
+- 详情抽屉只读展示号码 mask、状态、最近检查、error code、version、能力和事件。
+- supported/unsupported/unverified 原值与中文标签同时显示；secret、
+  instanceName、apikey 和原始 provider payload 不出现。
+- 事件首屏 20 条，cursor 原样续页；页面不渲染总数或伪进度。
+- health check 202 后轮询 Job，succeeded/failed/cancelled 才刷新；
+  failed/unknown 显示 error_code。
+- Admin 全量 286 passed。
+- 真实 Evolution check Job succeeded，provider 状态 degraded；
+  Chrome 显示“异常”，事件 20+5 条。证据：
+  [F05.03A-CONNECTION-OBSERVABILITY-TEST.md](../delivery/F05.03A-CONNECTION-OBSERVABILITY-TEST.md)。
+- F05.03-A connected；REV-045 pending。
 
 ## 2026-10-29 F21.02-I Provider 主动消息对账
 

@@ -32,7 +32,7 @@
 | --- | --- | --- | --- | --- |
 | T01 | done；DEC01/02/10、DOC06 | 工程与工具链（骨架实施完毕，CI 证据见 WORK-LOG） | 候选 `Service/`、`vue/`、`packages/`、`infra/`、测试/锁文件/CI；Java 路线需重新定结构 | 新环境启动/健康/三端构建；秘密/fake 生产禁用；未装工具不称通过 |
 | T02 | done（P1-P5 + P5b 全相位：P1 2026-09-21，P2/P3/P4 2026-09-23，P5 2026-09-24，P5b MFA step-up 2026-09-27） | P1：F01 tenant M 面闭环及 G/T 身份物理地基；P2：P 平台身份闭环（bootstrap CLI、`/platform-auth` 路由组、audience 隔离、登录节流 rev4）；P3：F02/F03 组织·成员·角色·菜单·资源授权 + P 面租户元数据/域名验证 Platform Job 与 DNS worker（F21.02-H1C-A） + `GET /jobs/{id}` 作业读取；P4：F03.03 支持访问 S 面——P 申请、M 审批（L6 行锁+子集+非自批）生成限时 grant、P 换独立 S 只读会话（三重绑定）、S 注册表白名单只读（AC03.03 S 面）；P5：F01 密码重置（O 面防枚举 202 + L3 一次性消费 + 改密吊销跨租户 M/P 全会话、S 连带惰性失效）、切换租户（必须已属于目标租户、换上下文撤旧发新、restricted 降级）、会话列表与撤销（本人/授权管理员、列表四键白名单不回 token）；P1-P5 全相位收官；P5b：DEC11 ② 切换进管理员上下文 MFA step-up——`POST /auth/mfa/step-up` 验 TOTP 置会话标记、switch 目标权限命中 `ADMIN_PERMISSIONS` 时要求该标记（403 固定文案指路）、rev7 加 `auth_sessions.mfa_verified` | `Service/app/modules/identity/`、rev6（support_access_requests/support_access_grants/support_sessions）、rev7（auth_sessions.mfa_verified）、隔离 MySQL tests | P5b MFA step-up CI [run 36310989590](https://github.com/BiaogeAI002/whatapp/actions/runs/36310989590)：442 passed，line 97.44%、branch 91.87%；P5 CI [run 35998049328](https://github.com/BiaogeAI002/whatapp/actions/runs/35998049328)：419 passed，line 97.40%、branch 91.71%；P4 CI [run 35967428891](https://github.com/BiaogeAI002/whatapp/actions/runs/35967428891)：383 passed，line 97.24%、branch 91.12%；P3 CI [run 35882747148](https://github.com/BiaogeAI002/whatapp/actions/runs/35882747148)：321 passed，line 96.78%、branch 89.63%；P2 CI [run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584)：166 passed，line 95.95%、branch 86.59%；P1 CI：122 passed，line 94.76%、branch 82.32%；AC01.03、AC02.03 队列停发、套餐不在 P1-P5；AC03.03 下载面属 T12 |
-| T03 | done；T02、DEC04（已批）；rev8 + 浏览器 AC05 已完成 | F05，F04/19 连接部分 | connections、provider adapter（Evolution 首发、WAHA 备选）、onboarding、连接管理页 | AC05，自有账号内核扫码接入与撤销真实证明，能力不虚报 |
+| T03 | done；T02、DEC04（已批）；rev8 + 浏览器 AC05 与 F05.03-A 连接可观测性已完成 | F05，F04/19 连接部分 | connections、provider adapter（Evolution 首发、WAHA 备选）、onboarding、连接详情/能力/事件、健康检查 Job 轮询 | AC05 + AC05.03A，自有账号内核扫码接入与撤销真实证明，能力不虚报 |
 | T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F10.01-C error download done/connected；F20.01-A/B private-file and download core、F20.02-A/B1/B2A done/connected；其余 F06.02/F06.03 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files/exports、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A、AC20.02A、F20.02-B1/B2A 已通过；AC06.02/06.03、AC10.02/03、隐私擦除后续 |
 | T05 | in progress；T05-A/B/C done/connected；T04、DEC09；计费型 F08.02B、F08.03、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测和 K 会话只读已接入；计费用量、开发者文档、沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 已通过；AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
 | T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；F07.01-A done/connected；F07.01-B/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | A1/A1H/A2F 已落地话术和关键词；F07.01-A 已落地 rev18 管理端会话、消息、成员 view、CAS 状态流转和管理页 | AC07.02、AC09.01-03、AC07.01A 已通过；公开访客入口/邀请 AC07.01 全域与 AC07.03 后续 |
@@ -82,6 +82,21 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `scripts/purge_dec05_retention.py` 支持 identity/support/audit/keywords/all、batch/run 上限和 dry-run。
 - [x] 真实 MySQL 合并套件 15 passed；全量后端 693 passed，line 94.69% / branch 83.10%；隔离库 rev16→rev17→check、Ruff、mypy 通过。
 - [ ] 生产调度频率、部署地区、备份与恢复演练仍归 OPS-001/T14。
+
+## F05.03-A 连接详情与状态事件（2026-10-29）
+
+- [x] 复用既有 capabilities/events API，在 `/connections` 增加只读详情抽屉，
+  展示 mask 号码、状态、最近检查、错误码、version、能力和分页事件。
+- [x] supported/unsupported/unverified 原值和中文说明同时展示；error 不回退
+  demo，不显示 secret、instanceName、apikey 或原始 provider payload。
+- [x] 事件首屏 limit=20，下一页精确复用服务端 cursor；不伪造总数或进度。
+- [x] 健康检查 202 后轮询 Job，仅在终态刷新连接/详情；failed/unknown 显示
+  error_code，不把 202 或 Job succeeded 错当连接 healthy。
+- [x] Admin 全量 286 passed；真实 Evolution `connection_check` Job succeeded，
+  provider normalized status=degraded 页面如实显示异常，事件 20+5 条。
+- [x] F05.03-A 转 done/connected。
+- [ ] 后端事件实时推送、运行日志、外部主动轮询及 connection cancel/retry
+  仍后续；REV-045 independent review pending；不合并 `main`。
 
 ## F10-A 联系人与同意内核（2026-10-25）
 

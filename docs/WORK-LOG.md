@@ -1275,3 +1275,19 @@
 - 证据见 `docs/delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md` 和
   `docs/delivery/artifacts/f21.02h1ca/acceptance-result.json`。F21.02-H1C-A
   connected；REV-044 pending；不合并 `main`。
+
+## 2026-10-29 F05.03-A 连接详情与状态事件
+
+- 复用既有 capabilities/events API，在 `/connections` 增加只读详情抽屉；
+  展示号码 mask、状态、最近检查、错误码、version、能力和 cursor 分页事件。
+- supported/unsupported/unverified 原值与中文说明同时显示，不泄露
+  secret、instanceName、apikey 或 provider payload，不虚构事件总数。
+- health check 202 改为 Job 终态轮询，只有 succeeded/failed/cancelled 后刷新；
+  failed/unknown 显示 error_code，不把 202 或 Job succeeded 当连接 healthy。
+- ConnectionsView/Admin 全量 286 passed。真实 Evolution read-only check Job
+  succeeded，provider 当前为 degraded，页面如实显示“异常”；事件 20+5 条。
+  截图 SHA-256
+  `0a5da63d8a74f9973486f36b7257e1c9cd58cfd99b36b000bff53cd84ea717eb`。
+- 证据见 `docs/delivery/F05.03A-CONNECTION-OBSERVABILITY-TEST.md` 和
+  `docs/delivery/artifacts/f05.03a/acceptance-result.json`。F05.03-A
+  connected；REV-045 pending；不合并 `main`。

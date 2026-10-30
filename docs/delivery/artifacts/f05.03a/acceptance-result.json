@@ -1,0 +1,22 @@
+{
+  "status": "passed",
+  "database": "wa_f0503a_acceptance_test",
+  "connection_id": "b9bd72cc-486d-484a-b190-8836d60f71b3",
+  "instance_fingerprint": "01c755ad3b32cd18",
+  "capabilities": {
+    "whatsapp_business_messaging": "supported",
+    "analytics": "unverified",
+    "templates": "unsupported"
+  },
+  "event_page_1": 20,
+  "event_page_2": 5,
+  "event_total": 25,
+  "health_check_job_id": "4b5eb865-5556-4dd7-90c7-7066b6a43c29",
+  "health_check_status": "succeeded",
+  "normalized_connection_status": "degraded",
+  "last_checked_at_present": true,
+  "provider_write_performed": false,
+  "mutation_controls_present": true,
+  "screenshot": "../docs/delivery/artifacts/f05.03a/01-connection-observability.png",
+  "screenshot_sha256": "0a5da63d8a74f9973486f36b7257e1c9cd58cfd99b36b000bff53cd84ea717eb"
+}

@@ -248,13 +248,16 @@
     {
       "id": "F05",
       "maintenance": {
-        "date": "2026-10-25",
-        "review": "REV-001",
-        "scope": "Retrying connection jobs honor next_retry_at and tenant scope; late provider states cannot revive revoked or archived connections",
+        "date": "2026-10-29",
+        "review": "REV-001; REV-045 local accepted pending independent review",
+        "scope": "Retrying connection jobs honor next_retry_at and tenant scope; late provider states cannot revive revoked or archived connections; F05.03-A exposes existing capability maps and cursor-paged state events in a read-only detail drawer, keeps supported/unsupported/unverified truthful, and polls health-check Jobs to terminal state before refreshing so 202 or job success never overrides a degraded provider",
         "tests": [
           "Service/tests/integration/connections/test_assignments_lifecycle.py",
           "Service/tests/integration/connections/test_onboarding_webhook.py",
-          "Service/tests/integration/test_feature_migration_roundtrip.py"
+          "Service/tests/integration/test_feature_migration_roundtrip.py",
+          "vue/admin/tests/ConnectionsView.test.ts",
+          "docs/delivery/F05.03A-CONNECTION-OBSERVABILITY-TEST.md",
+          "docs/delivery/artifacts/f05.03a/acceptance-result.json"
         ]
       },
       "requirements": [
@@ -277,7 +280,7 @@
         "B11",
         "B12"
       ],
-      "disposition": "kernel_first_provider_adapter_onboarding",
+      "disposition": "kernel_first_provider_adapter_onboarding_f05_03a_connection_observability_connected",
       "flows": [
         "WF03"
       ],
@@ -297,7 +300,8 @@
       "acceptance": [
         "AC05.01",
         "AC05.02",
-        "AC05.03"
+        "AC05.03",
+        "AC05.03A"
       ],
       "tasks": [
         "T03"

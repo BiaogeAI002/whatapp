@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.02h1c-domain-verification-worker` |
-| 当前审核输入 | REV-001–REV-044；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A/H1B/H1C-A/I、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f05.03a-connection-observability` |
+| 当前审核输入 | REV-001–REV-045；F05.03-A、F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A/H1B/H1C-A/I、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 stacked 分支尚未合并 |
+| 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F05.03-A/F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -68,6 +68,7 @@
 | REV-042 | F21.02-H1A、F21.02-H1B Platform Job 只读链路合入前 | global `platform_job_runs` 与 tenant `job_runs` 物理分离、精确字段、P-only `platform.jobs.read`、cursor 白名单 DTO、同 UUID 隔离、P 页面权限门和命令未挂载已本地复查 | 用户要求推进功能开发 | rev39 往返；全量产品 1166 passed + 修复旧台账断言后定向 37 passed；Client 55、页面/registry 24；coverage line 92.72% / branch 80.20%；真实 MySQL/Chrome；Workers/commands not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-043 | F21.02-I Provider 主动消息对账合入前 | 精确 external ID-only adapter、响应字段投影、bounded next_attempt_at claim/backoff、tenant+connection 后置锁、状态优先级、额度结算、空结果/故障/连接失效 fail-closed 和真实 Chrome 已本地复查 | 用户要求加快；回复“能快点吗？”后直接实施已提出的 F21.02-I 计划 | Evolution v2.3.7 真实 known/unknown ID；Service 定向 63 + affected-domain 91 passed；line 93.58% / branch 88.78%；真实 Chrome；无 external ID not_recoverable | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-044 | F21.02-H1C-A 域名验证 Platform Job worker 合入前 | verify→platform_job_runs 复用、精确 host TXT、标准库 UDP bounds、token hash 前缀剥离、lease/generation、domain version fence、五次耗尽和 mutation-free 页面已本地复查 | 用户要求继续下一个开发计划并回复“开始” | 真实 UDP DNS + Chrome success/failure；72 passed；line 90.60% / branch 83.33%；Admin 281；Ruff/mypy 195/Compose | **local accepted 2026-10-29；independent review pending；not merged** |
+| REV-045 | F05.03-A 连接详情、能力与状态事件合入前 | 复用 capabilities/events API、三种能力真值、事件 cursor、health-check Job 终态轮询、failed/unknown 不乐观成功和只读详情已本地复查 | 用户回复“开始”批准 F05.03-A 计划 | Admin 286 passed；真实 Evolution read-only check Job succeeded + provider degraded；真实 Chrome；事件 20+5；无 secret | **local accepted 2026-10-29；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -589,6 +590,25 @@ coverage line 93.58% / branch 88.78%、Evolution v2.3.7 known/unknown ID。
 [F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)、
 验收 JSON、截图、定向 72 passed、coverage line 90.60% / branch 83.33%、
 Admin 281 passed。本项为 local accepted，独立复查 pending，不授权合并 `main`。
+
+### REV-045 F05.03-A 连接详情与状态事件
+
+独立复查应重点确认：
+
+- 页面是否只经当前 tenant/M/`connections.read` 读取 capabilities/events，
+  是否没有新 API 或越权 fallback。
+- supported/unsupported/unverified 是否保持原值且不作为“已启用”；
+  secret、instanceName、apikey、provider payload 是否不出现在 DOM。
+- event cursor 是否原样续页、API 顺序不被前端重排，且没有伪造总数。
+- health check 202 是否进入 Job 轮询；succeeded/failed/cancelled 后才刷新，
+  unknown/failed 是否展示 error_code 而不是 healthy。
+- 真实 provider 为 degraded 时，Job succeeded 是否仍被页面如实显示为异常。
+- read-only 场景是否没有 mutation 控件，外部 cancel/retry 是否仍排除在本切片。
+
+当前证据：
+[F05.03A-CONNECTION-OBSERVABILITY-TEST.md](F05.03A-CONNECTION-OBSERVABILITY-TEST.md)、
+验收 JSON、截图、Admin 286 passed、真实 Evolution read-only check 与 Chrome。
+本项为 local accepted，独立复查 pending，不授权合并 `main`。
 
 ## 关闭规则
 

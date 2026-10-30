@@ -1491,6 +1491,25 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
 AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
+<a id="impact-038"></a>
+
+## IMPACT-038：F05.03-A 连接详情与状态事件（2026-10-29）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f05.03a-connection-observability` |
+| 功能状态 | F05.03-A local accepted / connected |
+| 独立技术复查 | REV-045 pending |
+
+- `/connections` 复用现有 capabilities/events API 增加只读详情，无 migration、
+  API、权限或后端业务变化。
+- 能力原值 supported/unsupported/unverified 与中文说明同时显示；不泄露 secret、
+  instanceName、apikey 或 provider payload。
+- 事件使用现有 cursor 分页；首屏 20、第二页 5，不渲染伪总数。
+- health check 202 只触发 Job 轮询，终态后才刷新连接和详情。真实 Job
+  succeeded 但 provider 为 degraded 时，页面如实显示“异常”。
+- Admin 全量 286 passed；真实 Evolution + Chrome 通过。
+
 <a id="impact-037"></a>
 
 ## IMPACT-037：F21.02-H1C-A 域名验证 Platform Job worker（2026-10-29）
