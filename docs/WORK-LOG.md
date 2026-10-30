@@ -1175,3 +1175,27 @@
 - 漂移修复后 Service 1142 passed；审核/备份定向 38 passed；聚合 coverage
   line 92.70% / branch 80.11%；Ruff、mypy 186、Alembic、
   `pnpm check`、Compose、JSON 和 diff check 通过。
+
+## 2026-10-29 F21.02-G 外部连接 Job 恢复
+
+- 用户批准外部连接 Job 恢复与并发硬化。`connection_check/revoke` 使用
+  60 秒租约、generation 围栏和单连接 live-lease 串行化；旧 worker 不得提交
+  结果，provider 调用窗口内的 connection version 变化同样阻止 stale check。
+- worker 在外部 I/O 前复核发起成员 active 与当前
+  `connections.update/revoke`。check 最多五次且 4xx 终止；revoke 的网络、
+  5xx、408/429、无效响应和 running worker 死亡均落 unknown，不自动重放
+  logout。
+- Evolution `open/active` 归一到 active，`connecting/close` 归一到
+  verifying/degraded；webhook 与 worker 的实际状态变化均推进 connection
+  version。`/jobs` 只显示安全错误文案，不开放外部 cancel/retry。
+- 真实 MySQL：并发 claim 1/1、unknown revoke 单次外部调用、权限撤销零调用、
+  check 恰好五次耗尽、跨租户隔离。真实 Evolution v2.3.7 smoke 完成只读
+  connection check，provider 写操作 0。
+- 真实 Chrome：unknown 文案/错误码可见，外部 Job 只有详情按钮，cancel/retry
+  直调均 409，跨租户 Job 不出现；截图 SHA-256
+  `9f4c65a1717beb876c6ea8f47ae8fc5f11db646da971c6b5753bb4a701c2b1de`。
+- 最终 Service 1162 passed；connection 集成 37 passed、JobsView 13 passed；
+  coverage line 92.68% / branch 80.20%；Ruff、mypy 186、Alembic、
+  `pnpm check`、Compose、JSON 和 diff check 通过。F21.02-G local
+  accepted/connected；完整 AC21.02、平台 Job 和主动对账仍开放，
+  REV-041 independent review pending；不合并 `main`。

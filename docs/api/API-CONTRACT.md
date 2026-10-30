@@ -400,7 +400,8 @@ F21.02-G 外部连接 Job 恢复：`connection_check` 与
 `connections.revoke`。check 是只读操作，HTTP 408/429、5xx、网络错误和
 无效响应可重试，最多五次，耗尽后 Job 为
 `failed/PROVIDER_RETRY_EXHAUSTED`；明确 4xx 为
-`failed/PROVIDER_REJECTED`。revoke 在提交时已把连接置为 `disabled`，除明确
+`failed/PROVIDER_REJECTED`。Evolution `open/active` 统一映射为 active，
+`connecting/close` 映射为待验证或降级状态。revoke 在提交时已把连接置为 `disabled`，除明确
 4xx `PROVIDER_REJECTED` 和 2xx 成功外，网络断开、超时、408/429、5xx、无效
 响应或 running worker 死亡均落 `failed/EXTERNAL_RESULT_UNKNOWN`，不得自动
 再次调用 provider logout。check 版本陈旧时落

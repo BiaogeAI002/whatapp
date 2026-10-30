@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、外部 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、外部 Job 命令和 AC21.03 恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.02-G 外部连接 Job 恢复、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、provider 主动对账、平台 Job、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、外部 connection check/revoke 租约与 unknown 边界、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、平台 Job/主动对账和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | in progress；T14-A 本地加密备份/隔离恢复 done/local accepted；完成仍需 T02-T12 | F21 运维 | 已落地 test-only AES-256-GCM 备份、文件 hash manifest、隔离恢复、unknown 不重放和 runbook；生产部署/告警/容量仍未开始 | AC21.03 本地恢复证据通过；真实生产 RPO/RTO、对象存储、跨区域恢复和最终冻结算例后演练仍归 OPS-001 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -360,6 +360,28 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] F21.02-F-A 转 done/connected（证据收口，不是新运行时功能）。
 - [ ] 外部 provider unknown/cancel/retry、平台 Job、通知/运行日志和
   AC21.03 备份恢复演练继续后续；REV-036 独立复查 pending；不合并 `main`。
+
+## F21.02-G 外部连接 Job 恢复（2026-10-29）
+
+- [x] 用户批准“外部连接 Job 恢复与并发硬化”计划，范围只覆盖
+  `connection_check` / `connection_revoke`，不新增外部 cancel/retry API。
+- [x] Job claim 提交 60 秒租约、`lease_generation` 和 version；旧 generation
+  不得提交结果，同一连接只允许一个 live lease。
+- [x] 领取和 provider I/O 前复核发起成员 active 与当前
+  `connections.update/revoke` 权限。
+- [x] check 暂态失败最多五次；明确 4xx 终止；revoke 网络/5xx/无效响应和
+  running 死亡落 `EXTERNAL_RESULT_UNKNOWN`，不自动二次 logout。
+- [x] Evolution `open/active` 归一到 active，`connecting/close` 归一到
+  verifying/degraded；后台连接状态变化递增 connection version。
+- [x] `/jobs` 展示安全错误文案且对外部 connection Job 不提供 cancel/retry。
+- [x] 真实 Chrome 验证 unknown 文案、无 mutation 控件、跨租户隔离和
+  cancel/retry 直调均 409。
+- [x] 真实 Evolution smoke 完成只读 connection check，provider 写调用为 0。
+- [x] 最终 Service 1162 passed；connection 集成 37 passed、JobsView 13 passed；
+  coverage line 92.68% / branch 80.20%；Ruff、mypy 186、Alembic、
+  `pnpm check`、Compose、JSON 和 diff check 通过。
+- [ ] 完整 AC21.02 的平台 Job、provider 主动对账和人工 unknown 补账后续；
+  REV-041 independent review pending；不合并 `main`。
 
 ## F21.01-B 权限变更审计（2026-10-28）
 

@@ -7,8 +7,10 @@ def test_review_register_records_current_job_recovery_slice_as_local_accepted():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
-    assert "`feat/t14a-drift-fixes`" in text
+    assert "`feat/f21.02g-connection-job-recovery`" in text
     assert "REV-040" in text
+    assert "REV-041" in text
+    assert "F21.02-G" in text
     assert "T14-A" in text
     assert "REV-039" in text
     assert "F21.01-D" in text

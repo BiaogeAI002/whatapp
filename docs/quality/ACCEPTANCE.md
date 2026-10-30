@@ -418,6 +418,32 @@ AC21.03。
   平台 Job 和 AC21.03 备份恢复仍留给后续；REV-036 independent review
   pending。
 
+## 2026-10-29 F21.02-G 外部连接 Job 恢复
+
+范围：`connection_check` / `connection_revoke` 的租约、权限复验、有界 check
+重试和 revoke unknown 边界；不关闭完整 AC21.02。
+
+- 两个 Session 竞争同一 Job 时只有一次 claim；同一连接存在 live lease 时
+  第二个 Job 保持 pending。
+- check 恰好在第五次 provider 失败后落
+  `failed/PROVIDER_RETRY_EXHAUSTED`；明确 4xx 落
+  `failed/PROVIDER_REJECTED`。
+- revoke 网络失败落 `failed/EXTERNAL_RESULT_UNKNOWN`，Job 不再被领取，
+  connection 保持 disabled；running worker 死亡后同样不二次调用 logout。
+- 发起人停用或撤权时零 provider 调用；陈旧 check 落
+  `CONNECTION_VERSION_CHANGED`。
+- 真实 Evolution smoke 的 `open/close` 状态正确处理，Job succeeded，
+  connection 按 `close` 进入 verifying，provider 写操作为 0。
+- 真实 Chrome 显示 unknown 说明与错误码，外部 Job 只有详情按钮；
+  cancel/retry 直调均 409 STATE_CONFLICT，跨租户 Job 不出现。
+- 证据：[F21.02G-EXTERNAL-CONNECTION-JOB-RECOVERY-TEST.md](../delivery/F21.02G-EXTERNAL-CONNECTION-JOB-RECOVERY-TEST.md)、
+  acceptance JSON 和 Chrome 截图。
+- F21.02-G 转 connected；平台 Job、provider 主动对账、人工 unknown 补账和
+  完整 AC21.02 仍待后续；REV-041 independent review pending。
+- 最终 Service 1162 passed；connection 集成 37 passed、JobsView 13 passed；
+  coverage line 92.68% / branch 80.20%；Ruff、mypy 186、Alembic、
+  `pnpm check`、Compose、JSON 和 diff check 通过。
+
 ## 2026-10-28 F21.01-B 权限变更审计
 
 范围：角色创建/修改、成员角色/状态变化的租户审计；不关闭 AC21.01。

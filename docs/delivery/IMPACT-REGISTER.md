@@ -1491,6 +1491,27 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
 AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
+<a id="impact-034"></a>
+
+## IMPACT-034：F21.02-G 外部连接 Job 恢复（2026-10-29）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02g-connection-job-recovery` |
+| 功能状态 | F21.02-G local accepted / connected |
+| 独立技术复查 | REV-041 pending |
+
+- `connection_check` / `connection_revoke` 的 Job claim 增加 60 秒租约、
+  单调 generation 和单连接 live-lease 串行化。
+- check 暂态失败最多五次；4xx 直接失败。revoke 的网络、5xx、408/429、
+  无效响应和 running worker 死亡均落 unknown，不自动重放 logout。
+- worker 在主执行前复核发起成员 active 与当前连接权限；权限撤销时零外部调用。
+- Evolution `open` 映射 active，`connecting/close` 映射 verifying/degraded；
+  后台实际状态变化推进 connection version。
+- `/jobs` 展示固定安全错误文案，外部 connection Job 不进入本地 cancel/retry
+  白名单；平台 Job、provider 主动对账和人工 unknown 补账仍在后续。
+- 真实 Evolution smoke 只执行只读 connection check，没有执行 provider logout。
+
 <a id="impact-033"></a>
 
 ## IMPACT-033：T14-A 本地加密备份与隔离恢复（2026-10-29）
