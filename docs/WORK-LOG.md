@@ -1255,3 +1255,23 @@
   `docs/delivery/artifacts/f21.02i/acceptance-result.json`。F21.02-I
   connected；人工补账、H1C、无 external ID 响应丢失恢复仍开放；REV-043
   pending；不合并 `main`。
+
+## 2026-10-29 F21.02-H1C-A 域名验证 Platform Job worker
+
+- 用户要求继续并回复“开始”。verify 从租户 `job_runs` 占位行切到 global
+  `platform_job_runs`；domain 行锁内复用同域同版本 active Job，已验证域 409，
+  `status_url` 指向 `/platform-jobs/{id}`，现有 Client 保持兼容。
+- 增加标准库 UDP DNS TXT adapter，只查询精确 host；nameserver fallback、
+  timeout、4096-byte response、100 records、1024-char value 均有界，不访问
+  用户 HTTP URL。独立 `platform_job_worker` 以 60 秒 lease/generation 执行，
+  DNS I/O 前后分事务，成功才启用 domain。
+- 真实验收发现生产库保存的是 token SHA-256，不带展示前缀；worker 修复为先
+  剥离 `wa-domain-verification=`，再做 constant-time hash 比较。
+- 定向 72 passed，coverage line 90.60% / branch 83.33%；Admin 全量 281 passed；
+  Ruff、mypy 195、Compose 通过。
+- 真实回环 UDP DNS + Chrome：success Job/domain 完成，五次无目标后 failure Job
+  `DNS_RETRY_EXHAUSTED` 且 domain 保持未验证；截图 SHA-256
+  `4ff64fb33ec9a283787959fa6bc4a0af79abf92be8bff7bd7d02b3e763e5d907`。
+- 证据见 `docs/delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md` 和
+  `docs/delivery/artifacts/f21.02h1ca/acceptance-result.json`。F21.02-H1C-A
+  connected；REV-044 pending；不合并 `main`。

@@ -166,6 +166,15 @@ failed/EXTERNAL_RESULT_UNKNOWN。过期 running check 可重新领取并再次�
 两者的 cancel/retry 命令继续拒绝。后台实际改变 connection 状态时递增资源
 version，旧 check generation/version 不得覆盖较新的连接命令。
 
+F21.02-H1C-A 的 `domain_verification` 使用 global Platform Job：
+pending/retrying 到期或过期 running -> running，attempt/generation+1；
+TXT 暂未传播或解析暂态失败且未满五次的 running -> retrying；
+第五次仍无匹配或 DNS 失败 -> failed/DNS_RETRY_EXHAUSTED；持有当前 generation
+且宿主 TXT 精确匹配 token 哈希 -> succeeded。成功提交同时设置 domain
+verified_at/enabled 并递增 domain version。域名版本变化、tenant 非 active、
+domain 不存在或 resource 类型异常均 failed 且不得启用 domain。已验证 domain
+被重复执行时 Job 可直接 succeeded，不再发送 DNS 查询。
+
 F21.02-C 对安全内部 failed Job 增加显式补救：M 使用 `jobs.retry`、源 Job 精确 If-Match 和 Idempotency-Key，创建 `retry_of_job_id=源 Job` 的新 pending Job。源 Job 终态和版本不变；新 Job 沿用 tenant/kind/resource/原 member initiator，attempt 从 0 开始。仅 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 可按各自资源前置条件重试；外部写、unknown 结果、`file_delete`、连接撤销、域名验证、通知和平台 Job 不允许使用该命令。
 
 文件 pending_upload -> quarantined -> scanning -> ready/rejected；扫描器或存储暂时不可用 -> retrying，次数耗尽 -> failed。`ready`/`rejected`/`failed` 且无 Contact Import 或 Export 引用时可提交 `file_delete` Job；worker 在 File 锁内重新校验当前权限、版本、状态和引用后，将私有字节删除并把 metadata 迁移到 `deleted`。活动删除 Job 同时阻止新的 Contact Import 引用；Import 最终落库锁定同一 File 并重验解析时的版本/hash/MIME。处理中状态不能进入删除；被引用时拒绝且状态不变。rejected/failed 不允许下载、发布或交给 F10.01-B。文件扫描“成功”不同于模板审核“通过”。

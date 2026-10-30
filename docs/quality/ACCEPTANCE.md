@@ -56,6 +56,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC02.02 组织树/跨租户/邀请一次性子范围 | 同上 | 建树 root→child→grandchild + 环移动 409 且无部分变更（树/version 原样）+ O2 单根兜底 409 + 跨租户父/组织关联 404；SM02 全迁移（invited→active 仅 accept 指路 409、active⇄disabled、*→removed、removed 终态 409）；邀请全流程：发放 202 Job→accept 新用户 201 active+argon2 设密+角色同事务→重放 409→过期 410→跨租户角色 422 零插入→已存在 user 携密 422 / 缺归属证明 401 / 错误证明 401 / 正确证明 201 且密码哈希逐字节不变；`test_ac0202_*` ×3 + `test_sm02_transitions_and_authz_version_invalidation`，包含在 321 passed | pass |
 | AC03.01 授权/掉线子范围 | 同上 | 授权天花板三处（角色创建、角色修改、成员改权、邀请发放）403 FORBIDDEN details 逐码且零写入、窗内放行 201/200/202；改权即掉线：status/role_ids 变更后旧会话 `/auth/me` 401（仅改名对照组 200 钉住 token 切换有效）；零权成员 PATCH 自己 role_ids 403（自提权链回归 HIGH-1）+ 菜单可见 ≠ API 授权（无码菜单 200、`GET /members` 403）；`test_ac0301_*` ×2 + 掉线写侧用例，包含在 321 passed | pass |
 | AC03.02 授权面子范围（O9 resource-grants） | 同上 | 越租户 subject/resource 双侧与跨租户 DELETE 统一 404 且零落库；同租户 201→DELETE 204→重复 DELETE 404；`test_ac0302_resource_grants_cross_tenant_rejected_404`，包含在 321 passed | pass |
+| AC02.01-H1CA | 域名 verify 重复/并发、TXT matched/unmatched、DNS timeout、五次耗尽、generation/domain version 变化 | active 域版本只产生一个 Platform Job；精确 TXT token 成功才启用域；失败/超时/耗尽保持未验证；旧 generation/版本零写；页面无 mutation controls | local pass |
 | AC02.01 P 面租户 CRUD + M/P 凭据互斥 + 真实 Job 读取 | 同上 | P 租户 201 Location/ETag → GET 200 → 缺 If-Match 428 → 白名单外 422 → CAS 200（v2）→ 陈旧 409 VERSION_CONFLICT；M Cookie 打 P 与 P Cookie 打 M 双 401（`AUTH_REQUIRED`）；`GET /jobs/{id}` 与发放响应同形相等、ETag、resource.url 真实可读、域名 verify 作业 url=null 如实形状；`test_p_tenant_crud_and_m_p_credential_mutual_exclusion` + 邀请用例内 Job 断言，包含在 321 passed | pass |
 | AC02.03 停用/到期后队列停发；AC03.02 完整（套餐禁用交集、父子消息授权）；AC03.03 S 面只读与撤销 | 不在 T02-P3（消息/套餐/S 支持面属 T04/T11/P4-P5） | 未运行，不由 P3 结果推断 | not_run |
 
@@ -228,6 +229,26 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
 - 页面无创建、取消、重试、删除入口；P Cookie 访问 tenant `/jobs` 返回 401，
   缺权限 P 账号显示明确提示。
 - 真实 Chrome 与全 workspace 门禁通过；REV-042 pending。
+
+## 2026-10-29 F21.02-H1C-A 域名验证 Platform Job worker
+
+范围：F02/API02 的 domain verify 意图、`platform_job_runs` 与独立 DNS worker。
+
+- verify 在 domain 行锁内复用同域同版本 pending/running/retrying Job；已验证域
+  返回 409，不创建租户 `job_runs` 占位行。
+- Job `status_url=/api/v1/platform-jobs/{id}`；现有 `JobView` 与
+  `verifyDomain()` Client 签名保持兼容。
+- 标准库 UDP DNS 只查询精确 host TXT；响应上限 4096 bytes、100 records、
+  1024 chars/value，nameserver、端口和 0.1–30 秒超时可配置。
+- worker claim 提交 60 秒租约和 generation；DNS I/O 后重新锁 Job/domain。
+  库里 token SHA-256 与剥离固定前缀后的 TXT token 常量时间比较。
+- 成功设置 verified_at/enabled 并递增 domain version；五次失败
+  `DNS_RETRY_EXHAUSTED` 且 domain 保持未验证；旧 generation/版本零写。
+- 定向 72 passed，coverage line 90.60% / branch 83.33%；Admin 281 passed。
+- 真实回环 UDP DNS + Chrome：success Job/domain 成功，failure Job 五次失败，
+  页面无 mutation controls。证据：
+  [F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
+- F21.02-H1C-A connected；REV-044 pending。
 
 ## 2026-10-29 F21.02-I Provider 主动消息对账
 

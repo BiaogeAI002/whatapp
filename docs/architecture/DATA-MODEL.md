@@ -206,9 +206,12 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 
 rev39 落库 `platform_job_runs` 的上述冻结字段，并增加
 `(created_at,id)`、`(status,created_at,id)`、`(kind,created_at,id)` 三个只读
-索引。H1A 不增加 retry/cancel 列，不迁移现有租户 `domain_verification`，
-也不实现平台 worker；`platform_member` 的 initiator 为平台成员 UUID，
-`system` 为批准的服务身份 UUID，二者均不对外返回。
+索引。H1A 不增加 retry/cancel 列；F21.02-H1C-A 让新的域名验证入口直接使用
+该表，不再创建租户 `job_runs` 占位行。H1C-A 不增加表或列：
+`expected_resource_version` 绑定待验证 domain version，lease、generation、
+attempt、next_retry_at 支撑有界 DNS worker，resource/result resource 均指向
+domain UUID。`platform_member` 的 initiator 为平台成员 UUID，`system` 为批准的
+服务身份 UUID，二者均不对外返回。
 | `notification_deliveries` T | kind:member_invitation/password_reset!、channel:email!、recipient_masked、payload_ciphertext?、payload_expires_at、status:SM14.notification!、attempt_count、lease/generation、retryable、provider_id?、last_error_code? | rev37；可变当前状态，payload 仅短时加密保存，过期清除；unknown 永不重发 |
 | `notification_attempts` T | notification_id:Id!、attempt_no:Int!、outcome:accepted/failed/unknown!、provider_id?、error_code?、trace_id! | rev37；只追加；tenant+notification+attempt_no 唯一；不存正文、令牌或原始 provider 响应 |
 | `notification` permission/menu | `notifications.read`、`notifications.retry`、`menu.notification-logs` | rev38；两项均属管理员 MFA 权限；retry 另需 CSRF/If-Match/Idempotency-Key |

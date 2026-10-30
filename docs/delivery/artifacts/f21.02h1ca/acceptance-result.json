@@ -1,0 +1,18 @@
+{
+  "status": "passed",
+  "database": "wa_f2102h1c_acceptance_test",
+  "dns_transport": "udp",
+  "dns_port": 60488,
+  "success_job_id": "a56cdf87-e014-4513-8daa-22722fe9d924",
+  "failure_job_id": "edc432cc-c0e0-4fc5-b5f2-fe29dc4d8dd0",
+  "success_domain_id": "a1da4a9a-9e85-45cb-8ceb-a456c5799bfe",
+  "failure_domain_id": "582972e3-eb21-456f-bb37-37dbc94c37b5",
+  "success_job_status": "succeeded",
+  "failure_job_status": "failed",
+  "failure_error_code": "DNS_RETRY_EXHAUSTED",
+  "verified_domain_enabled": true,
+  "failed_domain_enabled": false,
+  "mutation_controls_present": false,
+  "screenshot": "../docs/delivery/artifacts/f21.02h1ca/01-domain-verified.png",
+  "screenshot_sha256": "4ff64fb33ec9a283787959fa6bc4a0af79abf92be8bff7bd7d02b3e763e5d907"
+}

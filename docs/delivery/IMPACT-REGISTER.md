@@ -1491,6 +1491,29 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
 AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
+<a id="impact-037"></a>
+
+## IMPACT-037：F21.02-H1C-A 域名验证 Platform Job worker（2026-10-29）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02h1c-domain-verification-worker` |
+| 功能状态 | F21.02-H1C-A local accepted / connected |
+| 独立技术复查 | REV-044 pending |
+
+- P `verify` 在 domain 行锁内复用当前 domain version 的 active Platform Job；
+  已验证域 409，不再创建租户 `job_runs` 占位行。
+- `JobView.status_url` 指向 `/api/v1/platform-jobs/{id}`，现有 Client 与页面
+  DTO 兼容；`/platform-jobs` 真实显示域名任务但无 create/cancel/retry/delete。
+- 标准库 UDP DNS adapter 只查询精确 host TXT；无 HTTP URL 探测，响应、
+  record、value、timeout 和 nameserver fallback 都有界。
+- worker 使用 60 秒 lease/generation；DNS I/O 后重新锁 Job/domain。成功才
+  设置 verified_at/enabled 并递增 domain version；五次失败保持 domain 未验证。
+- 真实验收发现并修复 token 哈希口径：库存是 token SHA-256，worker 必须先
+  剥离 `wa-domain-verification=` 展示前缀。
+- 定向 72 passed，coverage line 90.60% / branch 83.33%；Admin 281 passed；
+  真实 UDP DNS + Chrome success/failure 通过。
+
 <a id="impact-036"></a>
 
 ## IMPACT-036：F21.02-I Provider 主动消息对账（2026-10-29）

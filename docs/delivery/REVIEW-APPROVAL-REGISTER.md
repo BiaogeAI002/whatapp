@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.02i-provider-active-reconciliation` |
-| 当前审核输入 | REV-001–REV-043；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A/H1B/I、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.02h1c-domain-verification-worker` |
+| 当前审核输入 | REV-001–REV-044；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A/H1B/H1C-A/I、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/I/H1B/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/I/H1B/F21.03-A/B1/B2 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/I/H1B/F21.03-A/B1/B2 stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -67,6 +67,7 @@
 | REV-041 | F21.02-G 外部连接 Job 恢复合入前 | generation 围栏、单连接 live lease、发起人权限复验、check 五次上界、revoke unknown 不重放、open/close provider 映射、Jobs 页面无外部 mutation 和真实 Evolution 只读 smoke 已本地复查 | 用户回复“开始”批准 F21.02-G 计划 | 真实 MySQL 并发/权限/unknown/耗尽证据；真实 Chrome；Evolution v2.3.7 只读 check；平台 Job 与主动对账 not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-042 | F21.02-H1A、F21.02-H1B Platform Job 只读链路合入前 | global `platform_job_runs` 与 tenant `job_runs` 物理分离、精确字段、P-only `platform.jobs.read`、cursor 白名单 DTO、同 UUID 隔离、P 页面权限门和命令未挂载已本地复查 | 用户要求推进功能开发 | rev39 往返；全量产品 1166 passed + 修复旧台账断言后定向 37 passed；Client 55、页面/registry 24；coverage line 92.72% / branch 80.20%；真实 MySQL/Chrome；Workers/commands not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-043 | F21.02-I Provider 主动消息对账合入前 | 精确 external ID-only adapter、响应字段投影、bounded next_attempt_at claim/backoff、tenant+connection 后置锁、状态优先级、额度结算、空结果/故障/连接失效 fail-closed 和真实 Chrome 已本地复查 | 用户要求加快；回复“能快点吗？”后直接实施已提出的 F21.02-I 计划 | Evolution v2.3.7 真实 known/unknown ID；Service 定向 63 + affected-domain 91 passed；line 93.58% / branch 88.78%；真实 Chrome；无 external ID not_recoverable | **local accepted 2026-10-29；independent review pending；not merged** |
+| REV-044 | F21.02-H1C-A 域名验证 Platform Job worker 合入前 | verify→platform_job_runs 复用、精确 host TXT、标准库 UDP bounds、token hash 前缀剥离、lease/generation、domain version fence、五次耗尽和 mutation-free 页面已本地复查 | 用户要求继续下一个开发计划并回复“开始” | 真实 UDP DNS + Chrome success/failure；72 passed；line 90.60% / branch 83.33%；Admin 281；Ruff/mypy 195/Compose | **local accepted 2026-10-29；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -565,6 +566,29 @@ coverage line 92.77% / branch 80.28% 和安全差异测试。本项为 local acc
 真实 Chrome 截图、定向 63 passed、affected-domain 91 passed、
 coverage line 93.58% / branch 88.78%、Evolution v2.3.7 known/unknown ID。
 本项为 local accepted，独立复查 pending，不授权合并 `main`。
+
+### REV-044 F21.02-H1C-A 域名验证 Platform Job worker
+
+独立复查应重点确认：
+
+- verify 是否在 domain 行锁内只创建/复用同域同版本 active Platform Job，
+  已验证域返回 409，且不再写 tenant `job_runs`。
+- `JobView` 与 `verifyDomain()` 兼容时，`status_url` 是否只指向真实
+  `/platform-jobs/{id}`，页面是否没有任何 create/cancel/retry/delete。
+- DNS adapter 是否只查精确 host TXT，不访问 HTTP URL，并对 nameserver、
+  timeout、response bytes、TXT record/value count 做有界限制。
+- database token hash 是否与剥离固定前缀后的 TXT token 比较，比较是否使用
+  constant-time primitive，未知/无关 TXT 是否不落库。
+- worker claim 是否先提交 lease/generation 再 DNS I/O，finalize 是否重新锁
+  Job/domain 并验证 generation、attempt、tenant active 与 domain version。
+- 成功是否同事务设置 verified_at/enabled/version 和 Job result；五次失败是否
+  `DNS_RETRY_EXHAUSTED` 且 domain 保持未验证；已验证域的重复执行是否零 DNS。
+- 真实 UDP DNS、成功/失败 Chrome、Ruff/mypy/Compose 证据是否一致。
+
+当前证据：
+[F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)、
+验收 JSON、截图、定向 72 passed、coverage line 90.60% / branch 83.33%、
+Admin 281 passed。本项为 local accepted，独立复查 pending，不授权合并 `main`。
 
 ## 关闭规则
 

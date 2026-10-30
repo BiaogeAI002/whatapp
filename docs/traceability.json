@@ -91,7 +91,7 @@
         "B20",
         "B22"
       ],
-      "disposition": "proposed_tenancy_boundary",
+      "disposition": "proposed_tenancy_boundary_f21_02h1ca_domain_verification_worker_connected",
       "flows": [
         "WF02"
       ],
@@ -110,6 +110,7 @@
       ],
       "acceptance": [
         "AC02.01",
+        "AC02.01-H1CA",
         "AC02.02",
         "AC02.03"
       ],
@@ -119,7 +120,20 @@
       "decisions": [
         "DEC01",
         "DEC03"
-      ]
+      ],
+      "maintenance": {
+        "date": "2026-10-29",
+        "review": "REV-044 local accepted pending independent review",
+        "scope": "F21.02-H1C-A moves domain verification intents into global platform_job_runs, reuses one active job per domain version, runs an independent generation-fenced DNS TXT worker, compares the stored token hash after stripping the display prefix, activates the domain only on exact evidence and leaves it unverified after five bounded failures",
+        "tests": [
+          "Service/tests/unit/integrations/test_dns_txt_client.py",
+          "Service/tests/unit/platform_jobs/test_platform_job_worker.py",
+          "Service/tests/integration/platform_jobs/test_domain_verification_worker.py",
+          "Service/tests/integration/identity/test_platform_tenants.py",
+          "docs/delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md",
+          "docs/delivery/artifacts/f21.02h1ca/acceptance-result.json"
+        ]
+      }
     },
     {
       "id": "F03",
@@ -1134,11 +1148,11 @@
         "B18",
         "B22"
       ],
-      "disposition": "f21_01a_tenant_audit_read_f21_01b_permission_change_audit_f21_01c_auth_failure_audit_f21_01d_notification_logs_retry_f21_02a_job_read_f21_02b_pending_cancel_f21_02c_safe_retry_f21_02d_local_inflight_cancel_f21_02e_unknown_message_reconciliation_f21_02fa_local_job_recovery_evidence_f21_02g_external_connection_job_recovery_connected_f21_02h1a_platform_jobs_read_connected_f21_02h1b_platform_jobs_page_connected_f21_02i_provider_active_reconciliation_connected_f21_03a_privacy_request_review_f21_03b1_contact_privacy_export_f21_03b2_contact_privacy_erase_connected",
+      "disposition": "f21_01a_tenant_audit_read_f21_01b_permission_change_audit_f21_01c_auth_failure_audit_f21_01d_notification_logs_retry_f21_02a_job_read_f21_02b_pending_cancel_f21_02c_safe_retry_f21_02d_local_inflight_cancel_f21_02e_unknown_message_reconciliation_f21_02fa_local_job_recovery_evidence_f21_02g_external_connection_job_recovery_connected_f21_02h1a_platform_jobs_read_connected_f21_02h1b_platform_jobs_page_connected_f21_02h1ca_domain_verification_worker_connected_f21_02i_provider_active_reconciliation_connected_f21_03a_privacy_request_review_f21_03b1_contact_privacy_export_f21_03b2_contact_privacy_erase_connected",
       "maintenance": {
         "date": "2026-10-29",
-        "review": "REV-027; REV-028; REV-029; REV-030; REV-031; REV-032; REV-033; REV-034; REV-035; REV-036; REV-037; REV-038; REV-039; REV-041; REV-042; REV-043 local accepted pending independent review",
-        "scope": "F21.01-A adds M-only tenant audit read; F21.01-B records role create/update, member role/status changes and actor/trace-safe before/after diffs in the same tenant-audit transaction, with audit failure rolling back authorization changes; F21.01-C records tenant/platform password, MFA and rate-limit failures as fixed sanitized system events, uses the same transaction for counters/challenge attempts and audit, and exposes a P-only filtered cursor read with read-side secret-key filtering; F21.02-A adds M-only tenant Job enumeration; F21.02-B adds jobs.cancel/MFA pending-only cancellation; F21.02-C adds jobs.retry/MFA for an explicit allowlist of five local repeat-safe failed kinds with immutable source Jobs, one-child retry lineage, idempotency, current initiator authorization, resource reset and job.retry audit; F21.02-C-H hardens retry transport, replay, expiry and rollback; F21.02-D adds persisted cancel requests for five local running/retrying kinds, immediate retrying cancellation, worker checkpoints, contact rollback and expired-lease finalization; F21.02-E recovers stale same-generation submitting messages to unknown without resend, binds only exact external IDs or UUID correlations, settles reconciliation_required quota on trusted receipts and exposes no resend control; F21.02-F-A adds real two-session duplicate-claim evidence for the five supported local kinds plus Contact validation/apply and Export stale-generation write fences without adding a runtime mechanism, migration, permission or API; F21.02-G hardens external connection check/revoke Jobs with generation-fenced leases, current initiator authorization, bounded read-only checks and terminal unknown handling that never repeats an ambiguous logout; F21.02-H1A adds a physically separate P-only platform Job read foundation with platform.jobs.read, cursor-bound filters and no workers or commands; F21.02-H1B adds the P-only Platform Jobs list/detail page, API Client methods, P permission gate and mutation-free UI; F21.02-I actively polls unknown outbound messages only when an exact external message ID is stored, projects only provider delivery statuses, persists bounded retry timing through existing next_attempt_at, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends; F21.03-A adds Contact-only privacy request creation, tenant review, MFA permissions, persistent create idempotency, reject without Job and row-locked approval into one pending privacy_export/privacy_erase Job; F21.03-B1 executes approved Contact export through a dedicated worker into bounded private JSON with requester/approver-only session tickets and retention; F21.03-B2 executes approved Contact erase through a dedicated worker, removes local identity/content/message/keyword/import-PII, deletes derived File bytes, redacts matching Inbox payloads and retains a PII-free tombstone/receipt while leaving provider copies and backups to separate operations; successful login audit, notification retry/logs, external retry/cancel, manual unknown reconciliation for messages without stored external IDs, platform job workers/commands, runtime logs, provider-side deletion, attachment bytes beyond current local derived files, visitor/site identity privacy requests, restore drills and full AC21.01/AC21.02/AC21.03 remain outside these slices",
+        "review": "REV-027; REV-028; REV-029; REV-030; REV-031; REV-032; REV-033; REV-034; REV-035; REV-036; REV-037; REV-038; REV-039; REV-041; REV-042; REV-043; REV-044 local accepted pending independent review",
+        "scope": "F21.01-A adds M-only tenant audit read; F21.01-B records role create/update, member role/status changes and actor/trace-safe before/after diffs in the same tenant-audit transaction, with audit failure rolling back authorization changes; F21.01-C records tenant/platform password, MFA and rate-limit failures as fixed sanitized system events, uses the same transaction for counters/challenge attempts and audit, and exposes a P-only filtered cursor read with read-side secret-key filtering; F21.02-A adds M-only tenant Job enumeration; F21.02-B adds jobs.cancel/MFA pending-only cancellation; F21.02-C adds jobs.retry/MFA for an explicit allowlist of five local repeat-safe failed kinds with immutable source Jobs, one-child retry lineage, idempotency, current initiator authorization, resource reset and job.retry audit; F21.02-C-H hardens retry transport, replay, expiry and rollback; F21.02-D adds persisted cancel requests for five local running/retrying kinds, immediate retrying cancellation, worker checkpoints, contact rollback and expired-lease finalization; F21.02-E recovers stale same-generation submitting messages to unknown without resend, binds only exact external IDs or UUID correlations, settles reconciliation_required quota on trusted receipts and exposes no resend control; F21.02-F-A adds real two-session duplicate-claim evidence for the five supported local kinds plus Contact validation/apply and Export stale-generation write fences without adding a runtime mechanism, migration, permission or API; F21.02-G hardens external connection check/revoke Jobs with generation-fenced leases, current initiator authorization, bounded read-only checks and terminal unknown handling that never repeats an ambiguous logout; F21.02-H1A adds a physically separate P-only platform Job read foundation with platform.jobs.read, cursor-bound filters and no workers or commands; F21.02-H1B adds the P-only Platform Jobs list/detail page, API Client methods, P permission gate and mutation-free UI; F21.02-H1C-A implements the first real Platform Job worker for exact domain TXT verification with bounded DNS, token-hash matching, lease/generation fencing and atomic domain activation; F21.02-I actively polls unknown outbound messages only when an exact external message ID is stored, projects only provider delivery statuses, persists bounded retry timing through existing next_attempt_at, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends; F21.03-A adds Contact-only privacy request creation, tenant review, MFA permissions, persistent create idempotency, reject without Job and row-locked approval into one pending privacy_export/privacy_erase Job; F21.03-B1 executes approved Contact export through a dedicated worker into bounded private JSON with requester/approver-only session tickets and retention; F21.03-B2 executes approved Contact erase through a dedicated worker, removes local identity/content/message/keyword/import-PII, deletes derived File bytes, redacts matching Inbox payloads and retains a PII-free tombstone/receipt while leaving provider copies and backups to separate operations; successful login audit, notification retry/logs, external retry/cancel, manual unknown reconciliation for messages without stored external IDs, platform job create/delete/cancel/retry commands, runtime logs, provider-side deletion, attachment bytes beyond current local derived files, visitor/site identity privacy requests, restore drills and full AC21.01/AC21.02/AC21.03 remain outside these slices",
         "tests": [
           "Service/tests/unit/identity/test_identity_security.py",
           "Service/tests/unit/identity/test_audit.py",
@@ -1236,6 +1250,11 @@
           "docs/superpowers/plans/2026-10-29-f21.02h1a-platform-jobs-read.md",
           "Service/tests/integration/platform_jobs/test_platform_job_migration.py",
           "Service/tests/integration/platform_jobs/test_platform_jobs_api.py",
+          "Service/tests/integration/platform_jobs/test_domain_verification_worker.py",
+          "Service/tests/unit/platform_jobs/test_platform_job_worker.py",
+          "Service/tests/unit/integrations/test_dns_txt_client.py",
+          "docs/delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md",
+          "docs/delivery/artifacts/f21.02h1ca/acceptance-result.json",
           "Service/tests/unit/integrations/test_evolution_adapter.py",
           "Service/tests/unit/conversations/test_message_provider_reconciliation_worker.py",
           "Service/tests/integration/conversations/test_message_provider_reconciliation.py",
