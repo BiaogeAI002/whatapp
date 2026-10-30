@@ -310,6 +310,14 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     reason: '五类本地 Job 的 retrying 立即取消、running 持久停止请求、worker 检查点和真实 Chrome 验收已接入。',
   },
   {
+    feature: 'F21.02-H1B',
+    apiGroup: 'API21',
+    state: 'connected',
+    pageIds: ['platform-jobs'],
+    apiMethods: ['listPlatformJobs', 'getPlatformJob'],
+    reason: 'P 会话只读平台任务列表与详情已接入；没有创建、取消、重试或删除入口。',
+  },
+  {
     feature: 'F21.03-A',
     apiGroup: 'API21',
     state: 'connected',

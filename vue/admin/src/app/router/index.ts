@@ -32,6 +32,7 @@ export const workspaceViews = {
   dictionaries: () => import('../../features/workspace/views/DictionariesView.vue'),
   'audit-logs': () => import('../../features/workspace/views/AuditLogsView.vue'),
   'platform-audit-logs': () => import('../../features/workspace/views/PlatformAuditLogsView.vue'),
+  'platform-jobs': () => import('../../features/workspace/views/PlatformJobsView.vue'),
   'runtime-logs': () => import('../../features/workspace/views/RuntimeLogsView.vue'),
   'notification-logs': () => import('../../features/workspace/views/NotificationLogsView.vue'),
   jobs: () => import('../../features/workspace/views/JobsView.vue'),
