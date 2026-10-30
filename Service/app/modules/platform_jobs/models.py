@@ -19,7 +19,7 @@ class PlatformJobRun(Base, IDMixin):
     kind: Mapped[str] = mapped_column(String(80), nullable=False)
     resource_type: Mapped[str] = mapped_column(String(40), nullable=False)
     resource_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
-    initiator_type: Mapped[str] = mapped_column(String(12), nullable=False)
+    initiator_type: Mapped[str] = mapped_column(String(20), nullable=False)
     initiator_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     expected_resource_version: Mapped[int] = mapped_column(
         MySQLInteger(unsigned=True),
