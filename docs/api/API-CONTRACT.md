@@ -410,6 +410,17 @@ F21.02-G 外部连接 Job 恢复：`connection_check` 与
 connection version。两者继续拒绝 `jobs.cancel` 与 `jobs.retry`，不新增外部
 重试/取消 HTTP 端点。
 
+F21.02-H1A Platform Job 只读基础：新增 P-only
+`GET /platform-jobs` 与 `GET /platform-jobs/{id}`，要求
+`platform.jobs.read`。列表支持 `status`、`kind`、`from`、`to`、`limit`、
+`cursor`，固定按 `(created_at DESC,id DESC)`；cursor 绑定状态、类型和时间
+筛选。DTO 仅返回
+`id/kind/status/processed/succeeded/failed/resource/result_resource/error_code/created_at/status_url/version`，
+不返回 tenant、发起人、租约、payload 或秘密。资源 URL 只有存在真实
+P-readable 路由时才返回，否则为 null。平台 Job 与租户 `/jobs` 物理隔离。
+本切片不挂载平台 Job 创建、cancel、retry 或 delete；完整契约中的命令端点
+仍归后续 H1B/H1C。
+
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。`GET /platform-audit-logs` 已由 F21.01-C 单独冻结。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。

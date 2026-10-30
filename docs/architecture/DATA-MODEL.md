@@ -195,6 +195,12 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `socket_tickets` T | subject_type:member/support/visitor_tab!、subject_id:Id!、token_hash:V(255)!、audience:manage/visitor!、expires_at:Time!、consumed_at:Time? | 单次 60 秒；握手校验父会话/grant/tab，禁止任意 tenant 订阅 |
 | `audit_logs` T | actor_id:Id!、actor_type:member/api_key/system!、action:V(100)!、resource_type:V(40)!、resource_id:Id?、result:success/failure!、trace_id:Id!、redacted_diff:Json? | 只增、`audit.read` 独立权限；索引 `(tenant_id,action,created_at,id)` 支撑动作过滤；安全拒绝待独立写入策略冻结 |
 | `platform_audit_logs` G | actor_id:Id?、action:V(100)!、target_tenant_id:Id?、resource_id:Id?、result:V(20)!、trace_id:Id!、redacted_metadata:Json! | 记录平台操作/认证拒绝；不含业务正文；P 专用只读；rev36 `(action,created_at,id)` 支撑认证失败过滤 |
+
+rev39 落库 `platform_job_runs` 的上述冻结字段，并增加
+`(created_at,id)`、`(status,created_at,id)`、`(kind,created_at,id)` 三个只读
+索引。H1A 不增加 retry/cancel 列，不迁移现有租户 `domain_verification`，
+也不实现平台 worker；`platform_member` 的 initiator 为平台成员 UUID，
+`system` 为批准的服务身份 UUID，二者均不对外返回。
 | `notification_deliveries` T | kind:member_invitation/password_reset!、channel:email!、recipient_masked、payload_ciphertext?、payload_expires_at、status:SM14.notification!、attempt_count、lease/generation、retryable、provider_id?、last_error_code? | rev37；可变当前状态，payload 仅短时加密保存，过期清除；unknown 永不重发 |
 | `notification_attempts` T | notification_id:Id!、attempt_no:Int!、outcome:accepted/failed/unknown!、provider_id?、error_code?、trace_id! | rev37；只追加；tenant+notification+attempt_no 唯一；不存正文、令牌或原始 provider 响应 |
 | `notification` permission/menu | `notifications.read`、`notifications.retry`、`menu.notification-logs` | rev38；两项均属管理员 MFA 权限；retry 另需 CSRF/If-Match/Idempotency-Key |
