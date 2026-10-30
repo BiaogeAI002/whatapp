@@ -67,6 +67,14 @@
 
 job payload 仅 scope/job_id/tenant_id（tenant scope）/resource_type/resource_id/initiator_type/initiator_id/expected_resource_version/trace_id；名称与 JobContext、job_runs 对齐。平台任务读取 platform_job_runs，租户任务读取 job_runs；不能因 user_id 相同就把 P 当 M。发送任务以 message_id 重建持久 SendIntent，并重新检查 purpose/basis/当前主体权限/同意/窗口，逐次记录 message_policy_checks。
 
+F21.02-G 的 connection check/revoke worker 在 provider 调用前先提交 Job
+claim：`running`、`attempt+1`、`lease_until=now+60s`、
+`lease_generation+1`，并重新核对原发起成员和当前权限。provider 调用不占用
+数据库事务；结果只允许由相同 generation 提交。check 最多尝试五次并可安全
+重试暂态读失败。revoke 除明确 2xx 或 4xx 外，网络/5xx/无效响应以及过期
+running 均落 `failed/EXTERNAL_RESULT_UNKNOWN`，后续 worker 不得再次调用
+logout。该契约不增加新事件、接口或平台 Job。
+
 明确暂态失败：最多 5 次候选，指数退避和上游 Retry-After；外部明确未接受才从 submitting -> retry_wait -> queued，unknown 不自动 retry。作业租约建议 60 秒且长作业续租；失去租约禁止旧 generation 新发请求，但已经取得的可信结果仍交由状态合并器记录，不能丢弃证据后再次发送。
 
 回执早于 HTTP 结果时，先入 Inbox/message_receipts。F21.02-E 只接受同

@@ -172,7 +172,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC20.02 | 删除仍被发布引用文件和执行隐私擦除 | 普通删除 409；合法擦除协调引用、缓存、导出和保留，无误删其他租户 |
 | AC20.03 | 发布公告到授权范围；字典创建、重命名和停用 | 公告范围与富文本安全由 F20.03-A 验证；字典 category/code 不可变、启停 CAS 和新增选择过滤由 F20.03-B 验证。真实消费方是否保存自身历史快照在其接入验收中检查，不用虚构 reference_count 代替 |
 | AC21.01 | 登录失败、角色撤销、通知重试和审计查询 | 事件可追踪、范围只读、秘密/验证码/正文不入日志 |
-| AC21.02 | 作业重复领取、租约失效、超限重试、权限撤销 | 不重复副作用；有失败/取消/告警；unknown 发送禁止通用 retry |
+| AC21.02 | 本地与外部 Job 重复领取、租约失效、超限重试、权限撤销、取消与 unknown | 本地安全 Job 不重复副作用；connection_check 最多五次安全只读重试；connection_revoke 的未知/5xx/网络结果禁止自动 logout 重放；失去 generation 的 worker 不写回；有失败/取消/告警；unknown 发送禁止通用 retry；平台 Job 与 provider 主动对账仍单列 |
 | AC21.03 | 从干净环境和加密备份恢复后重启任务 | 核对行数/文件 hash/权限/账单，未知发送不重放；真实耗时达批准 RPO/RTO |
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
@@ -187,6 +187,16 @@ F21.02-B 只覆盖尚未领取 pending Job 的取消、`jobs.cancel`、CSRF/If-M
 F21.02-C 只覆盖五类本地内部 failed Job 的人工重试、`jobs.retry`、不可变源 Job、`retry_of_job_id` 谱系、Idempotency-Key、资源重置和原发起人权限复验。外部写、unknown 结果重放、running/retrying 取消、`file_delete`/连接撤销重试、租约丢失和平台 Job 仍归 AC21.02，F21.02-C 不能关闭该验收。
 
 F21.02-D 只覆盖 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 五类本地 Job 的 retrying 立即取消和 running 持久停止请求：pending/retrying 返回 200 cancelled，running 首次请求返回 202 且携带 `cancel_requested_at`，worker 在不可逆提交前完成领域清理。完成先提交保持 succeeded 并令后续取消 409；取消先提交后 worker 不得重跑业务；过期租约只能完成取消。外部写、连接检查/撤销、文件删除、域名验证、通知和平台 Job 仍归 AC21.02 后续，不能由本切片关闭完整取消/unknown/恢复验收。
+
+F21.02-G 只覆盖外部 `connection_check` / `connection_revoke` 的 Job 恢复：
+领取使用 60 秒租约和 generation；两 Session 仅一次 provider 调用；原发起人
+active 且当前权限有效才可执行。check 可对暂态读失败安全重试最多五次；
+revoke 网络/5xx/无效响应或 running worker 死亡为
+`failed/EXTERNAL_RESULT_UNKNOWN`，禁止自动二次 logout，连接保持 disabled。
+明确 4xx 为 `PROVIDER_REJECTED`；陈旧 check 为
+`CONNECTION_VERSION_CHANGED`；权限撤销为
+`INITIATOR_PERMISSION_REVOKED`。两者不开放通用 cancel/retry。平台 Job、
+provider 主动对账和人工 unknown 补账仍不包含。
 
 F21.03-A 只覆盖 Contact 隐私请求的创建、读取、批准和驳回事务：创建始终
 pending 且零 Job；另一 `privacy.approve` 成员批准后同事务创建唯一 pending

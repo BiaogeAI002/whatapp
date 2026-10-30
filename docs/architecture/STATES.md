@@ -152,6 +152,14 @@ T05-A 只启用 key 生命周期和 K `connections.read`：轮换原子替换 pr
 
 pending -> running 领取租约；临时明确失败 -> retrying -> running（延迟且未超上限）；永久错误或次数耗尽 -> failed；成功 -> succeeded。F21.02-B 开放 `pending + lease_until IS NULL -> cancelled`，要求 `jobs.cancel` 与精确 If-Match。F21.02-D 对 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 扩展取消：retrying 立即 -> cancelled；running 首次取消只写入 `cancel_requested_at/by` 并返回 202，worker 在不可逆提交前检查并完成领域清理后 -> cancelled。完成先提交则保持 succeeded，之后取消 409；取消请求先提交则 worker 不得继续业务。带取消请求的 worker 死亡后，过期租约只能用于完成 cancelled，不能重跑。外部写、file_delete、连接检查/撤销、域名验证、通知和平台 Job 禁止进入该协议。租约过期重新领取前仍须核对副作用，不自动重做 unknown 外部发送。
 
+F21.02-G 对 `connection_check` / `connection_revoke` 使用独立外部作业恢复：
+领取提交 `running + lease + generation`。check 的暂态读失败进入 retrying，
+第五次失败后 failed；revoke 不允许 retrying，任何无法证明未执行的失败直接
+failed/EXTERNAL_RESULT_UNKNOWN。过期 running check 可重新领取并再次只读
+查询；过期 running revoke 只能被收束为 unknown，绝不能再次调用外部 logout。
+两者的 cancel/retry 命令继续拒绝。后台实际改变 connection 状态时递增资源
+version，旧 check generation/version 不得覆盖较新的连接命令。
+
 F21.02-C 对安全内部 failed Job 增加显式补救：M 使用 `jobs.retry`、源 Job 精确 If-Match 和 Idempotency-Key，创建 `retry_of_job_id=源 Job` 的新 pending Job。源 Job 终态和版本不变；新 Job 沿用 tenant/kind/resource/原 member initiator，attempt 从 0 开始。仅 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 可按各自资源前置条件重试；外部写、unknown 结果、`file_delete`、连接撤销、域名验证、通知和平台 Job 不允许使用该命令。
 
 文件 pending_upload -> quarantined -> scanning -> ready/rejected；扫描器或存储暂时不可用 -> retrying，次数耗尽 -> failed。`ready`/`rejected`/`failed` 且无 Contact Import 或 Export 引用时可提交 `file_delete` Job；worker 在 File 锁内重新校验当前权限、版本、状态和引用后，将私有字节删除并把 metadata 迁移到 `deleted`。活动删除 Job 同时阻止新的 Contact Import 引用；Import 最终落库锁定同一 File 并重验解析时的版本/hash/MIME。处理中状态不能进入删除；被引用时拒绝且状态不变。rejected/failed 不允许下载、发布或交给 F10.01-B。文件扫描“成功”不同于模板审核“通过”。

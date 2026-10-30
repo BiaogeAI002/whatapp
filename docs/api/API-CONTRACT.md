@@ -393,6 +393,22 @@ F21.02-C 安全内部 Job 重试：M `POST /jobs/{id}/retry` 要求 `jobs.retry`
 
 F21.02-D 本地 running/retrying Job 取消：继续使用 M `POST /jobs/{id}/cancel`、`jobs.cancel`、CSRF 和精确 `If-Match`。`pending + lease_until IS NULL` 与白名单内 `retrying` 立即迁移到 `cancelled` 并返回 200；白名单恰好为 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`。白名单内 `running` 首次请求在 tenant-bound 行锁内写入 `cancel_requested_at/cancel_requested_by`、version +1 并返回 202，字段只表示已接受停止请求，不代表副作用已撤回；同一当前版本重复请求幂等返回当前 Job。worker 在不可逆提交前检查该状态并完成领域清理，先提交的完成保持 succeeded，随后取消返回 409；取消请求先提交则 worker 不再推进业务并最终落 cancelled。请求后 worker 死亡时，过期租约只能被领取用于完成取消，不能重跑业务。Job DTO 只增加 `cancel_requested_at`；请求成员 ID 与租约继续不对外。外部写、connection_check/revoke、file_delete、domain_verification、通知和平台 Job 即使处于 running/retrying 仍返回 409。
 
+F21.02-G 外部连接 Job 恢复：`connection_check` 与
+`connection_revoke` 的 worker 领取使用 60 秒 `lease_until` 和单调
+`lease_generation`；旧 generation 不得提交结果。领取和外部 I/O 前重新核对
+原发起成员仍为 active，check 仍具备 `connections.update`，revoke 仍具备
+`connections.revoke`。check 是只读操作，HTTP 408/429、5xx、网络错误和
+无效响应可重试，最多五次，耗尽后 Job 为
+`failed/PROVIDER_RETRY_EXHAUSTED`；明确 4xx 为
+`failed/PROVIDER_REJECTED`。revoke 在提交时已把连接置为 `disabled`，除明确
+4xx `PROVIDER_REJECTED` 和 2xx 成功外，网络断开、超时、408/429、5xx、无效
+响应或 running worker 死亡均落 `failed/EXTERNAL_RESULT_UNKNOWN`，不得自动
+再次调用 provider logout。check 版本陈旧时落
+`failed/CONNECTION_VERSION_CHANGED` 且零外部调用；发起人权限失效时落
+`failed/INITIATOR_PERMISSION_REVOKED`。连接状态因后台结果实际变化时递增
+connection version。两者继续拒绝 `jobs.cancel` 与 `jobs.retry`，不新增外部
+重试/取消 HTTP 端点。
+
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。`GET /platform-audit-logs` 已由 F21.01-C 单独冻结。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
