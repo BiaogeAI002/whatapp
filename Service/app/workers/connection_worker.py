@@ -20,8 +20,9 @@ def run_once(
     settings: Settings | None = None,
     adapter: ProviderAdapter | None = None,
 ) -> bool:
-    """Process at most one pending check/revoke job."""
+    """Process one due check/revoke Job, including an expired running lease."""
 
+    current = datetime.now(UTC).replace(tzinfo=None)
     with db.session() as session:
         job_target = session.execute(
             select(JobRun.tenant_id, JobRun.resource_id)
@@ -34,9 +35,13 @@ def run_once(
                         JobRun.status == "retrying",
                         or_(
                             JobRun.next_retry_at.is_(None),
-                            JobRun.next_retry_at
-                            <= datetime.now(UTC).replace(tzinfo=None),
+                            JobRun.next_retry_at <= current,
                         ),
+                    ),
+                    and_(
+                        JobRun.status == "running",
+                        JobRun.lease_until.is_not(None),
+                        JobRun.lease_until <= current,
                     ),
                 ),
             )

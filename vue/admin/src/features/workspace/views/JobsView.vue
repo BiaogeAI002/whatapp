@@ -35,6 +35,14 @@ const localCancellableKinds = new Set([
   'keyword_scan',
 ])
 const retryableKinds = localCancellableKinds
+const errorLabels: Record<string, string> = {
+  EXTERNAL_RESULT_UNKNOWN:
+    '外部结果未知，需核对 provider 后再决定是否重新发起',
+  PROVIDER_RETRY_EXHAUSTED: '连接检查已达五次上限',
+  PROVIDER_REJECTED: 'provider 明确拒绝该操作',
+  INITIATOR_PERMISSION_REVOKED: '发起人当前权限已失效',
+  CONNECTION_VERSION_CHANGED: '连接版本已变化，旧检查结果被丢弃',
+}
 
 function describe(caught: unknown) {
   return caught instanceof ApiError
@@ -213,6 +221,12 @@ function resourceLabel(row: JobView) {
   return `${row.resource.type} · ${row.resource.id}`
 }
 
+function errorLabel(code: string | null | undefined) {
+  if (!code) return '—'
+  const label = errorLabels[code]
+  return label ? `${label}（${code}）` : code
+}
+
 onMounted(() => {
   void load()
 })
@@ -228,10 +242,11 @@ onMounted(() => {
       <el-tag type="success" effect="plain">F21.02-A/B · connected</el-tag>
       <el-tag type="success" effect="plain">F21.02-C · connected</el-tag>
       <el-tag type="success" effect="plain">F21.02-D · connected</el-tag>
+      <el-tag type="success" effect="plain">F21.02-G · connected</el-tag>
     </div>
 
     <el-alert
-      title="pending/retrying 立即取消；running 请求取消并返回 202，由本地 worker 在不可逆提交前完成；jobs.retry 只对五类安全本地 failed Job 创建新子 Job。外部 unknown 重放、外部 Job 取消、租约接管和平台 Job 不在本切片。"
+      title="pending/retrying 立即取消；running 请求取消并返回 202，由本地 worker 在不可逆提交前完成；jobs.retry 只对五类安全本地 failed Job 创建新子 Job。connection_check/revoke 使用租约和 generation，不开放取消或重试；外部 revoke 的 unknown 不会自动重放，平台 Job 与主动对账仍属后续。"
       type="info"
       :closable="false"
       show-icon
@@ -303,7 +318,7 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="error_code" label="错误码" min-width="130">
-          <template #default="{ row }">{{ row.error_code || '—' }}</template>
+          <template #default="{ row }">{{ errorLabel(row.error_code) }}</template>
         </el-table-column>
         <el-table-column prop="id" label="Job ID" min-width="220" />
         <el-table-column label="操作" width="180">
@@ -354,7 +369,9 @@ onMounted(() => {
           <el-descriptions-item label="处理计数">
             {{ detail.processed }} processed · {{ detail.succeeded }} succeeded · {{ detail.failed }} failed
           </el-descriptions-item>
-          <el-descriptions-item label="错误码">{{ detail.error_code || '无' }}</el-descriptions-item>
+          <el-descriptions-item label="错误码">
+            {{ detail.error_code ? errorLabel(detail.error_code) : '无' }}
+          </el-descriptions-item>
           <el-descriptions-item label="时间">{{ formatTime(detail.created_at) }}</el-descriptions-item>
           <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
           <el-descriptions-item label="重试来源">

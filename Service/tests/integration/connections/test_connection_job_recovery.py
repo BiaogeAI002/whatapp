@@ -559,3 +559,47 @@ def test_expired_running_revoke_is_unknown_without_second_provider_call(
     assert state["status"] == "failed"
     assert state["error_code"] == "EXTERNAL_RESULT_UNKNOWN"
     assert state["lease_generation"] == 2
+
+
+def test_worker_reclaims_expired_running_check(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    _, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    calls = _count_status_calls(fake)
+    job_id = _enqueue_check(client, csrf, connection_id)
+    _make_running_lease_expired(db_engine, job_id)
+
+    assert run_once(settings=client.app.state.settings, adapter=fake) is True
+
+    state = _job_state(db_engine, job_id)
+    assert len(calls) == 1
+    assert state["status"] == "succeeded"
+    assert state["attempt"] == 2
+    assert state["lease_generation"] == 2
+
+
+def test_worker_finalizes_expired_running_revoke_without_provider_call(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    _, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    response = client.post(
+        f"/api/v1/connections/{connection_id}/revoke",
+        headers=headers(csrf, "connection-job-recovery-worker-expired-revoke"),
+    )
+    assert response.status_code == 202, response.text
+    job_id = response.json()["data"]["id"]
+    _make_running_lease_expired(db_engine, job_id)
+
+    assert run_once(settings=client.app.state.settings, adapter=fake) is True
+
+    assert fake.revoked == []
+    state = _job_state(db_engine, job_id)
+    assert state["status"] == "failed"
+    assert state["error_code"] == "EXTERNAL_RESULT_UNKNOWN"
+    assert state["lease_generation"] == 2

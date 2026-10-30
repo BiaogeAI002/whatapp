@@ -98,6 +98,17 @@ const externalRunningJob: JobView = {
   resource: { type: 'connection', id: 'connection-7', url: null },
   status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000007',
 }
+const externalUnknownJob: JobView = {
+  ...externalRunningJob,
+  id: '60000000-0000-4000-8000-000000000008',
+  kind: 'connection_revoke',
+  status: 'failed',
+  processed: 1,
+  succeeded: 0,
+  failed: 1,
+  error_code: 'EXTERNAL_RESULT_UNKNOWN',
+  status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000008',
+}
 const requestedJob: JobView = {
   ...runningJob,
   cancel_requested_at: '2026-10-29T02:30:00Z',
@@ -156,6 +167,7 @@ describe('JobsView', () => {
     expect(wrapper.text()).toContain('F21.02-A/B · connected')
     expect(wrapper.text()).toContain('F21.02-C · connected')
     expect(wrapper.text()).toContain('F21.02-D · connected')
+    expect(wrapper.text()).toContain('F21.02-G · connected')
     expect(wrapper.text()).toContain('member_invitation')
     expect(wrapper.text()).toContain('succeeded')
     expect(wrapper.text()).toContain(job.id)
@@ -164,6 +176,7 @@ describe('JobsView', () => {
     expect(wrapper.text()).toContain(
       'jobs.retry 只对五类安全本地 failed Job 创建新子 Job',
     )
+    expect(wrapper.text()).toContain('外部 revoke 的 unknown 不会自动重放')
     expect(wrapper.text()).not.toContain('Job 列表与详情只读。取消、重试')
     expect(wrapper.text()).not.toContain('活动任务')
     expect(wrapper.text()).not.toContain('模拟领取')
@@ -342,6 +355,24 @@ describe('JobsView', () => {
     const labels = wrapper.findAll('button').map(button => button.text())
     expect(labels).not.toContain('请求取消')
     expect(labels).not.toContain('取消任务')
+  })
+
+  it('renders external unknown guidance without retry controls', async () => {
+    vi.mocked(api.listJobs).mockResolvedValueOnce({
+      data: [externalUnknownJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'job-external-unknown',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(
+      '外部结果未知，需核对 provider 后再决定是否重新发起',
+    )
+    expect(wrapper.text()).toContain('EXTERNAL_RESULT_UNKNOWN')
+    expect(wrapper.findAll('button').map(button => button.text())).not.toContain(
+      '重试任务',
+    )
   })
 
   it('shows completion-race 409 with trace id', async () => {
