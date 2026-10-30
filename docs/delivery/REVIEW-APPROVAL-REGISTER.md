@@ -11,7 +11,7 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/t14a-local-backup-restore` |
+| 当前分支 | `feat/t14a-drift-fixes` |
 | 当前审核输入 | REV-001–REV-040；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
 | 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 |
@@ -63,7 +63,7 @@
 | REV-037 | F21.01-B 权限变更审计合入前 | 角色创建/修改、成员角色/状态和邀请授予使用现有审计表同事务写入；安全 before/after、空修改零审计、审计失败回滚、actor/trace 与真实 Chrome 已本地复查 | 用户回复“F21.01-B开始 superpower” | 角色/成员 77、邀请 19、全量 1048 passed；角色降权 Chrome/MySQL；Ruff/mypy 与全量门禁 | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-038 | F21.01-C 认证失败审计合入前 | 租户/P 密码、MFA、限流失败使用固定 system actor 与 realm/stage/reason；计数/challenge 与审计同事务；P 专用过滤/cursor/读侧脱敏和 rev36 索引已本地复查 | 用户要求继续 F21.01-C 计划并开始 | Service 1067 passed / line 92.77% / branch 80.30%；writer 5、认证/MFA 54、API/migration 与真实 P MFA Chrome 通过；Ruff/mypy/Alembic/pnpm/Compose | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-039 | F21.01-D 通知记录与受控重试合入前 | rev37 delivery/attempt、短时加密载荷、租约 worker、accepted/failed/unknown、rev38 权限、M-only API、CAS/幂等 retry 和真实页面已本地复查；SMTP 明确未做真实凭证 smoke | 用户回复“开始，注意漂移”批准 DEC07-A/F21.01-D | Service 1103 passed / line 92.76% / branch 80.01%；capture Chrome；Ruff/mypy 184/Alembic/pnpm/Compose | **local accepted 2026-10-29；independent review pending；not merged；real SMTP not_run** |
-| REV-040 | T14-A 本地加密备份与隔离恢复合入前 | test-only AES-256-GCM archive、确定性 manifest、源状态稳定性、新 schema restore、workers stopped、hash/count/state verification 和失败清理已本地复查 | 用户回复“开始”批准 T14-A 计划 | Docker MySQL/文件双租户真实恢复 2.239 秒；corruption/existing-target fail-closed；production RPO/RTO not_run | **local accepted 2026-10-29；independent review pending；not merged** |
+| REV-040 | T14-A 本地加密备份与隔离恢复合入前 | test-only AES-256-GCM archive、原子 output/0600、根与成员符号链接/非普通文件拒绝、严格 schema 标识符、显式源写入停止、新 schema restore、NULL 状态归一化、hash/count/state verification 和失败清理已本地复查 | 用户回复“开始”批准 T14-A 计划 | Docker MySQL/文件双租户真实恢复：2 会话/2 消息、1 FileRecord+私有字节、1 pending Job、3 类通知；2.296 秒；corruption/existing-target fail-closed；production RPO/RTO not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包

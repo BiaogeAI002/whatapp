@@ -49,6 +49,25 @@ def test_archive_extraction_rejects_parent_path(tmp_path: Path):
         safe_extract_archive(archive, tmp_path / "out")
 
 
+@pytest.mark.parametrize(
+    "member_type",
+    [tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.CHRTYPE],
+)
+def test_archive_extraction_rejects_links_and_devices(
+    tmp_path: Path,
+    member_type: bytes,
+):
+    archive = tmp_path / "unsafe-member.tar.gz"
+    with tarfile.open(archive, "w:gz") as bundle:
+        info = tarfile.TarInfo("member")
+        info.type = member_type
+        info.linkname = "/tmp/outside"
+        bundle.addfile(info)
+
+    with pytest.raises(BackupError, match="unsafe archive member type"):
+        safe_extract_archive(archive, tmp_path / "out")
+
+
 def test_archive_encryption_roundtrip_and_manifest(tmp_path: Path):
     root = tmp_path / "snapshot"
     root.mkdir()
@@ -103,6 +122,28 @@ def test_manifest_rejects_missing_root_and_reserved_names(tmp_path: Path):
     (reserved / "manifest.json").write_text("{}", encoding="utf-8")
     with pytest.raises(BackupError, match="reserved"):
         build_file_manifest(reserved)
+
+
+def test_file_manifest_rejects_symlinks(tmp_path: Path):
+    private = tmp_path / "private"
+    private.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside", encoding="utf-8")
+    (private / "linked.txt").symlink_to(outside)
+
+    with pytest.raises(BackupError, match="symbolic link"):
+        build_file_manifest(private)
+
+
+def test_file_manifest_rejects_symlink_root(tmp_path: Path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("outside", encoding="utf-8")
+    private = tmp_path / "private"
+    private.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(BackupError, match="symbolic link"):
+        build_file_manifest(private)
 
 
 def test_encryption_requires_passphrase(tmp_path: Path):

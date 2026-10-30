@@ -1163,14 +1163,15 @@
   空目录和显式 `--workers-stopped`，失败时删除新建目标 schema。
 - 恢复比较 migration head、关键表计数、external state、文件集合/大小/hash；
   不启动 worker、SMTP 或 Evolution，unknown 通知保持不可重放。
-- 真实 Docker MySQL/文件验收：两个租户、`accepted=1`、`pending=1`、
-  `unknown=1`，unknown next attempt 为空，1 个私有文件 hash 保持；
-  本地往返 2.239 秒。
+- 真实 Docker MySQL/文件验收：两个租户、2 会话/2 消息、1 个 FileRecord 与
+  私有字节、1 个 pending Job、`accepted=1`、`pending=1`、`unknown=1`；
+  unknown next attempt 为空，文件 storage key/size/SHA-256 保持；源写入停止
+  为显式人工确认，本地往返 2.296 秒。
 - 截断密文和已存在目标被拒绝；生产备份调度、对象存储、告警、跨区域 RPO/RTO
   和 T02-T12 冻结后的最终演练继续归 OPS-001/T14。
 - 证据见 `docs/delivery/T14A-LOCAL-BACKUP-RESTORE-TEST.md`、
   `docs/delivery/BACKUP-RESTORE-RUNBOOK.md` 和 acceptance JSON。
   T14-A local accepted；REV-040 pending，不合并 `main`。
-- Full 首跑 1111 passed + 一条旧审核台账断言；更新后审核/备份定向 22 passed；
-  聚合 coverage line 92.72% / branch 80.05%；Ruff、mypy 186、Alembic、
+- 漂移修复后 Service 1142 passed；审核/备份定向 38 passed；聚合 coverage
+  line 92.70% / branch 80.11%；Ruff、mypy 186、Alembic、
   `pnpm check`、Compose、JSON 和 diff check 通过。

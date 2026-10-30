@@ -17,10 +17,12 @@ Service/.venv/bin/python Service/scripts/backup_restore.py backup \
   --database-url 'mysql+pymysql://root:<password>@127.0.0.1:3306/<source>_test' \
   --private-dir /path/to/private-files \
   --output /secure/path/snapshot.waenc \
-  --dump-command 'mysqldump'
+  --dump-command 'mysqldump' \
+  --source-writes-stopped
 ```
 
-The command fails if the source changes during the backup window.
+`--source-writes-stopped` is an operator attestation. Count/state comparison is
+a supplemental sanity check and does not detect every possible UPDATE.
 
 ## Restore
 

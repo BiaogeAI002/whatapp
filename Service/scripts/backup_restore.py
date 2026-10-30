@@ -29,6 +29,7 @@ def main() -> int:
         "--dump-command",
         default=os.environ.get("BACKUP_DUMP_COMMAND", "mysqldump"),
     )
+    create.add_argument("--source-writes-stopped", action="store_true")
 
     recover = subparsers.add_parser("restore")
     recover.add_argument("--encrypted", required=True, type=Path)
@@ -52,6 +53,7 @@ def main() -> int:
                 output=args.output,
                 passphrase=passphrase,
                 dump_command=_command(args.dump_command, "mysqldump"),
+                source_writes_stopped=args.source_writes_stopped,
             )
         else:
             result = restore(

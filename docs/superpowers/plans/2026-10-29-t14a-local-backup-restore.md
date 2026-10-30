@@ -57,10 +57,13 @@ local acceptance.
 **Files:**
 
 - Create: `scripts/t14a_backup_acceptance.py`
+- Create: `scripts/t14a_acceptance_seed.py`
 - Create: `docs/delivery/T14A-LOCAL-BACKUP-RESTORE-TEST.md`
 
 - [x] Seed two tenants, identity, permissions, conversations/messages,
   audit, private files, notifications and jobs.
+- [x] Require restored `FileRecord` metadata to match actual private bytes
+  through seed evidence rather than relying on nonzero aggregate counts.
 - [x] Back up and restore into a fresh schema/directory with workers stopped.
 - [x] Compare manifest, SQL head, row counts, file hashes and unknown states.
 - [x] Exercise corruption, missing-file and existing-target failures.

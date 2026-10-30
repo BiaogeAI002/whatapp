@@ -52,6 +52,8 @@ notification payloads, cookies, MFA secrets or file contents.
 
 - requires a `_test` database URL;
 - requires the private-file source directory;
+- requires explicit `--source-writes-stopped`; this is an operator attestation,
+  with count/state comparison used only as a supplemental sanity check;
 - runs an injected `mysqldump` command with no shell;
 - writes a temporary staging directory;
 - creates and encrypts the archive only after all hashes pass.

@@ -425,8 +425,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   失败时删除新建目标 schema。
 - [x] 截断密文、错误 passphrase、路径穿越、文件 hash 变化、重复目标和
   production-like schema 均 fail-closed。
-- [x] 真实 Docker MySQL/文件验收：accepted/pending/unknown 保持，unknown
-  `next_attempt_at=null`；本地备份+恢复 2.145 秒。
+- [x] 真实 Docker MySQL/文件验收：2 会话/2 消息、1 FileRecord+私有字节和
+  1 pending Job 保持；accepted/pending/unknown 保持，unknown
+  `next_attempt_at=null`；源写入停止显式确认；本地备份+恢复 2.296 秒。
 - [x] T14-A local accepted；生产 RPO/RTO、备份调度、对象存储、告警、跨区域
   恢复和 T02-T12 冻结后的最终演练仍归 OPS-001/T14。
 - [ ] REV-040 independent review pending；不合并 `main`。

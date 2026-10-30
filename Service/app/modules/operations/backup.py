@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import struct
@@ -57,10 +58,19 @@ def sha256_file(path: Path) -> str:
 
 
 def build_file_manifest(root: Path) -> list[FileEntry]:
+    # 根目录本身可能指向私有目录之外；先拒绝链接，避免递归时静默打包外部文件。
+    if root.is_symlink():
+        raise BackupError(f"private files directory is a symbolic link: {root}")
     if not root.exists() or not root.is_dir():
         raise BackupError("private files directory does not exist")
     entries = []
-    for path in sorted(item for item in root.rglob("*") if item.is_file()):
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise BackupError(f"private files contain symbolic link: {path}")
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise BackupError(f"private files contain non-regular file: {path}")
         relative = path.relative_to(root).as_posix()
         if relative == MANIFEST_NAME or relative == DATABASE_NAME:
             raise BackupError("private files contain reserved backup names")
@@ -75,12 +85,18 @@ def build_file_manifest(root: Path) -> list[FileEntry]:
 
 
 def verify_file_manifest(root: Path, entries: list[FileEntry]) -> None:
+    if root.is_symlink():
+        raise BackupError(f"private files directory is a symbolic link: {root}")
     expected = {entry.path: entry for entry in entries}
-    actual = {
-        path.relative_to(root).as_posix()
-        for path in root.rglob("*")
-        if path.is_file()
-    }
+    actual = set()
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            raise BackupError(f"private files contain symbolic link: {path}")
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise BackupError(f"private files contain non-regular file: {path}")
+        actual.add(path.relative_to(root).as_posix())
     if actual != set(expected):
         missing = sorted(set(expected) - actual)
         extra = sorted(actual - set(expected))
@@ -93,8 +109,13 @@ def verify_file_manifest(root: Path, entries: list[FileEntry]) -> None:
 
 def _ensure_test_database(url: URL, *, field: str) -> str:
     database = url.database or ""
-    if not database.endswith("_test"):
-        raise BackupError(f"{field} must target an isolated _test schema")
+    if len(database) > 64 or re.fullmatch(
+        r"[A-Za-z0-9_]+_test",
+        database,
+    ) is None:
+        raise BackupError(
+            f"{field} test schema identifier is invalid"
+        )
     return database
 
 
@@ -131,10 +152,17 @@ def _external_state(engine) -> dict[str, dict[str, int]]:
             if table not in available:
                 continue
             result[table] = {
-                str(status): int(count)
+                _state_key(status): int(count)
                 for status, count in connection.execute(text(query)).all()
             }
     return result
+
+
+def _state_key(value: Any) -> str:
+    # SQLAlchemy 返回 NULL，而 MySQL batch CLI 输出字面量 NULL；统一成同一键后再比较。
+    if value is None or value == "NULL":
+        return "NULL"
+    return str(value)
 
 
 def dump_database(
@@ -275,6 +303,10 @@ def safe_extract_archive(archive: Path, destination: Path) -> None:
             member_path = Path(member.name)
             if member_path.is_absolute() or ".." in member_path.parts:
                 raise BackupError(f"unsafe archive path: {member.name}")
+            if member.issym() or member.islnk() or member.isdev():
+                raise BackupError(
+                    f"unsafe archive member type: {member.name}"
+                )
             target = destination / member_path
             try:
                 target.resolve().relative_to(destination.resolve())
@@ -314,48 +346,84 @@ def backup(
     output: Path,
     passphrase: str,
     dump_command: list[str],
+    source_writes_stopped: bool,
 ) -> dict[str, Any]:
+    if not source_writes_stopped:
+        raise BackupError(
+            "backup requires explicit source writes stopped confirmation"
+        )
+    # schema 校验先于任何数据库连接，避免只读计数阶段无意指向 production。
+    _ensure_test_database(
+        make_url(database_url),
+        field="source database",
+    )
+    if private_dir.is_symlink():
+        raise BackupError(
+            f"private files directory is a symbolic link: {private_dir}"
+        )
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         raise BackupError("backup output already exists")
-    engine = create_engine(database_url, pool_pre_ping=True)
-    with tempfile.TemporaryDirectory(prefix="wa-t14a-backup-") as temp:
-        root = Path(temp)
-        counts_before = _counts(engine)
-        external_before = _external_state(engine)
-        database_dump = root / DATABASE_NAME
-        dump_database(database_url, database_dump, dump_command=dump_command)
-        files_root = root / PRIVATE_FILES_NAME
-        shutil.copytree(private_dir, files_root)
-        files = build_file_manifest(files_root)
-        counts_after = _counts(engine)
-        external_after = _external_state(engine)
-        if counts_before != counts_after or external_before != external_after:
-            raise BackupError("source state changed during backup")
-        source = make_url(database_url)
-        manifest = {
-            "format_version": 1,
-            "created_at": datetime.now(UTC).isoformat(),
-            "source_database": source.database,
-            "migration_revision": _migration_revision(engine),
-            "database": {
-                "size": database_dump.stat().st_size,
-                "sha256": sha256_file(database_dump),
-            },
-            "files": [asdict(entry) for entry in files],
-            "table_counts": counts_after,
-            "external_state": external_after,
-        }
-        engine.dispose()
-        _write_manifest(root, manifest)
-        plain_archive = root.parent / f"{root.name}-snapshot.tar.gz"
-        create_archive(root, plain_archive)
-        # The plaintext archive is only temporary and never leaves the staging dir.
-        try:
-            encrypt_archive(plain_archive, output, passphrase)
-        finally:
-            plain_archive.unlink(missing_ok=True)
-    return manifest
+    lock_path = output.with_name(output.name + ".lock")
+    try:
+        lock_fd = os.open(
+            lock_path,
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+            0o600,
+        )
+    except FileExistsError as exc:
+        raise BackupError("backup output is already in progress") from exc
+    partial_output = output.with_name(
+        f".{output.name}.partial-{secrets.token_hex(8)}"
+    )
+    engine = None
+    try:
+        engine = create_engine(database_url, pool_pre_ping=True)
+        with tempfile.TemporaryDirectory(prefix="wa-t14a-backup-") as temp:
+            root = Path(temp)
+            counts_before = _counts(engine)
+            external_before = _external_state(engine)
+            database_dump = root / DATABASE_NAME
+            dump_database(database_url, database_dump, dump_command=dump_command)
+            files_root = root / PRIVATE_FILES_NAME
+            # 保留链接形态交给 manifest 拒绝，避免 copytree 解引用后把外部内容打包。
+            shutil.copytree(private_dir, files_root, symlinks=True)
+            files = build_file_manifest(files_root)
+            counts_after = _counts(engine)
+            external_after = _external_state(engine)
+            if counts_before != counts_after or external_before != external_after:
+                raise BackupError("source state changed during backup")
+            source = make_url(database_url)
+            manifest = {
+                "format_version": 1,
+                "created_at": datetime.now(UTC).isoformat(),
+                "source_database": source.database,
+                "migration_revision": _migration_revision(engine),
+                "database": {
+                    "size": database_dump.stat().st_size,
+                    "sha256": sha256_file(database_dump),
+                },
+                "files": [asdict(entry) for entry in files],
+                "table_counts": counts_after,
+                "external_state": external_after,
+            }
+            engine.dispose()
+            _write_manifest(root, manifest)
+            plain_archive = root.parent / f"{root.name}-snapshot.tar.gz"
+            create_archive(root, plain_archive)
+            try:
+                encrypt_archive(plain_archive, partial_output, passphrase)
+                os.chmod(partial_output, 0o600)
+                os.replace(partial_output, output)
+            finally:
+                plain_archive.unlink(missing_ok=True)
+        return manifest
+    finally:
+        partial_output.unlink(missing_ok=True)
+        if engine is not None:
+            engine.dispose()
+        os.close(lock_fd)
+        lock_path.unlink(missing_ok=True)
 
 
 def _migration_revision(engine) -> str | None:
@@ -535,18 +603,27 @@ def _restored_external_state(
     mysql_command: list[str],
     database: str,
 ) -> dict[str, dict[str, int]]:
+    available = {
+        row[0]
+        for row in _mysql_query(
+            url,
+            mysql_command,
+            "SELECT TABLE_NAME FROM information_schema.TABLES "
+            f"WHERE TABLE_SCHEMA='{database}'",
+            "mysql",
+        )
+    }
     result: dict[str, dict[str, int]] = {}
     for table in ("notification_deliveries", "messages", "job_runs"):
-        try:
-            rows = _mysql_query(
-                url,
-                mysql_command,
-                f"SELECT status,COUNT(*) FROM `{table}` GROUP BY status",
-                database,
-            )
-        except BackupError:
+        if table not in available:
             continue
-        result[table] = {row[0]: int(row[1]) for row in rows}
+        rows = _mysql_query(
+            url,
+            mysql_command,
+            f"SELECT status,COUNT(*) FROM `{table}` GROUP BY status",
+            database,
+        )
+        result[table] = {_state_key(row[0]): int(row[1]) for row in rows}
     return result
 
 

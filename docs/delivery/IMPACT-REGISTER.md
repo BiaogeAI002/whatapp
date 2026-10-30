@@ -1497,7 +1497,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
 | 项 | 当前值 |
 | --- | --- |
-| 功能分支 | `feat/t14a-local-backup-restore` |
+| 功能分支 | `feat/t14a-drift-fixes` |
 | 功能状态 | T14-A local accepted |
 | 独立技术复查 | REV-040 pending |
 
@@ -1509,5 +1509,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 - 恢复要求 workers stopped，失败时删除新 schema，never-start-worker/provider。
 - 通知 accepted/pending/unknown、消息和 Job 状态在恢复后必须保持；unknown
   不获得下次尝试时间，不会因恢复自动重放。
-- 本地 2.145 秒往返不构成生产 RPO/RTO，真实对象存储、密钥托管、告警、跨区域
+- 本地 2.296 秒往返覆盖 2 租户、2 会话/消息、1 FileRecord+私有字节、
+  1 pending Job 和 3 类通知状态，但不构成生产 RPO/RTO；真实对象存储、
+  密钥托管、告警、跨区域
   恢复和最终冻结后演练仍归 OPS-001。

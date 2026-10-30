@@ -485,9 +485,11 @@ AC21.01 的通知重试/通知日志部分。
   安全路径、dump hash、文件集和文件 hash。
 - restored counts、migration head 与 external state 必须完全匹配；失败时
   删除新建 schema，不自动启动 worker/provider。
-- 真实 Docker MySQL/文件验收：两个租户及 accepted/pending/unknown 保持，
-  unknown `next_attempt_at=null`；1 个私有文件 hash 保持；2.239 秒完成本地往返。
+- 真实 Docker MySQL/文件验收：两个租户、2 会话/2 消息、accepted/pending/unknown
+  和 1 个 pending Job 保持；unknown `next_attempt_at=null`；1 个 FileRecord
+  的 storage key、size、SHA-256 与私有字节保持；源写入停止为显式人工确认；
+  2.296 秒完成本地往返。
 - 截断密文和已存在目标均被拒绝；生产 RPO/RTO 保持 not_run。
-- Full 首跑 1111 passed + 一条旧审核台账断言；更新后当前审核/备份定向
-  22 passed；聚合 coverage line 92.72% / branch 80.05% 通过。
+- 最终 Service 1142 passed；审核/备份定向 38 passed；聚合 coverage
+  line 92.70% / branch 80.11% 通过。
 - T14-A local accepted；REV-040 independent review pending。
