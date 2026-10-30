@@ -201,6 +201,18 @@ external message ID，或合法 UUID 且精确匹配 outbound `client_message_id
 confirmed failed 结算为 released；delivered/read 后的迟到 failure 不回退、
 不释放已消费额度。unknown 永不重新入队或自动重发。
 
+F21.02-I 不增加 HTTP API 或权限，只为有非空 `external_message_id` 的 outbound
+`unknown` 消息增加 provider 主动只读对账。Evolution v2.3.7 按精确
+`POST /chat/findMessages/{instance}` `where.key.id` 查询；adapter 只返回外部
+ID 和归一化 accepted/delivered/read/failed 状态，正文、remote JID、push name、
+context 和原始响应不进入领域记录或日志。worker 使用既有
+`messages.next_attempt_at` 做有界领取和退避，重新锁定同 tenant+connection
+未知消息后应用最强正向证据；read > delivered > accepted，只有无正向证据的
+纯 failed 才释放额度。空集合、未知 ID、超时、5xx、无效响应和 connection
+不 active 保持 unknown/reconciliation_required。Evolution v2.3.7 `sendText`
+没有客户端 correlation 字段，因此数据库从未保存 external ID 的消息禁止按
+号码、正文、时间或 provider DB 内部行 ID 猜测，也不提供 retry/人工成功接口。
+
 SEND_MESSAGE_UPDATE 与 MESSAGES_UPDATE 回执先进入耐久 receipt 记录，只按 tenant+connection+external_message_id 关联消息，不按号码或时间猜。状态映射 PENDING/SERVER_ACK→accepted、DELIVERY_ACK→delivered、READ/PLAYED→read、ERROR/FAILED→failed；accepted<delivered<read 单调合并，late failed 不覆盖已投递事实。早到未匹配回执 message_id=null，发送响应拿到 external ID 后再绑定。没有通用 retry 接口。
 
 以下会话创建、媒体/模板、营销依据和 K 发送段落是远期候选契约，不属于 T04-B/T05-C 已冻结运行时能力；当前 runtime 仍以以上冻结子集和 OpenAPI 为准，K 只读且不能 ensure、reply-bases 或发送。

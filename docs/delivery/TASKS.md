@@ -41,7 +41,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-F-A 本地 Job 恢复证据、F21.02-G 外部连接 Job 恢复、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、provider 主动对账、平台 Job、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、可信回执配额结算、双 Session Job 领取与 generation fence、外部 connection check/revoke 租约与 unknown 边界、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、平台 Job/主动对账和 AC21.03 恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-I Provider 主动对账、F21.02-F-A 本地 Job 恢复证据、F21.02-G 外部连接 Job 恢复、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、人工补账、平台 Job、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、精确 provider 外部 ID 主动对账、可信回执配额结算、双 Session Job 领取与 generation fence、外部 connection check/revoke 租约与 unknown 边界、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/I、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、平台 Job/人工补账和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | in progress；T14-A 本地加密备份/隔离恢复 done/local accepted；完成仍需 T02-T12 | F21 运维 | 已落地 test-only AES-256-GCM 备份、文件 hash manifest、隔离恢复、unknown 不重放和 runbook；生产部署/告警/容量仍未开始 | AC21.03 本地恢复证据通过；真实生产 RPO/RTO、对象存储、跨区域恢复和最终冻结算例后演练仍归 OPS-001 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
@@ -397,8 +397,8 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   审核/Platform-Job/契约定向 37 passed。Coverage line 92.72% / branch
   80.20%；Ruff、mypy 191、Alembic、`pnpm check`、Compose、JSON 和 diff
   check 通过。
-- [ ] H1B 页面、平台 worker、创建/cancel/retry/delete 和 provider 主动对账继续
-  后续；REV-042 independent review pending；不合并 `main`。
+- [ ] H1B 页面、平台 worker、创建/cancel/retry/delete 继续后续；
+  REV-042 independent review pending；不合并 `main`。
 
 ## F21.02-H1B Platform 任务页面（2026-10-29）
 
@@ -412,8 +412,33 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   页面/registry/route 24 passed。
 - [x] 真实 Chrome 完成 P 登录、列表/详情、无权限提示、P→M 401 和无 mutation
   控件验证；全 workspace、Ruff、mypy 191、Alembic、Compose、JSON、diff 通过。
-- [ ] H1C worker、创建/cancel/retry/delete 和 provider 主动对账继续后续；
-  REV-042 independent review pending；不合并 `main`。
+- [ ] H1C worker、创建/cancel/retry/delete 继续后续；REV-042 independent
+  review pending；不合并 `main`。
+
+## F21.02-I Provider 主动消息对账（2026-10-29）
+
+- [x] 真实 Evolution v2.3.7 能力探测确认可按精确 provider message key ID
+  查询 `MessageUpdate`；空条件和无效请求可能返回最近 50 条，adapter 必须
+  拒绝空外部 ID 并校验唯一匹配 record。
+- [x] `sendText` 无客户端 correlation 字段；本切片只处理数据库已有
+  `external_message_id` 的 unknown outbound 文本，禁止按号码、正文、时间或
+  provider DB 内部行 ID 猜测。
+- [x] adapter 只投影外部 ID 和 accepted/delivered/read/failed 状态；正文、
+  remote JID、push name、context 和原始响应不进入领域结果或日志。
+- [x] 复用 `messages.next_attempt_at` 做 batch≤100、默认 20、300 秒退避的
+  `FOR UPDATE SKIP LOCKED` 领取；无 migration、API、权限或 Job kind。
+- [x] provider 证据在 tenant+connection 锁内应用；read > delivered >
+  accepted，纯 failed 才释放 reservation，空结果/故障/连接失效保持
+  `reconciliation_required`，永不重发。
+- [x] 受影响域回归 91 passed；定向行/分支覆盖 63 passed，
+  line 93.58% / branch 88.78%；Ruff、mypy 191 和真实 MySQL 通过。
+- [x] 真实 Evolution 只读查询把已知外部 ID 推进为 read/consumed；未知 ID
+  保持 unknown/reconciliation_required；provider 写 0。
+- [x] 真实 Chrome：已读/待对账状态正确，无 retry/重发按钮，截图与 JSON
+  已归档。
+- [x] F21.02-I 转 done/connected。
+- [ ] 人工 unknown 补账、平台 Job、没有 external ID 的响应丢失恢复和通用
+  retry 继续后续；REV-043 independent review pending；不合并 `main`。
 
 ## F21.01-B 权限变更审计（2026-10-28）
 

@@ -1230,3 +1230,28 @@
   mypy 191、Alembic、Compose、JSON 和 diff check 通过。F21.02-H1B
   connected；H1C worker/commands、provider 主动对账和完整 AC21.02 仍开放；
   REV-042 pending；不合并 `main`。
+
+## 2026-10-29 F21.02-I Provider 主动消息对账
+
+- 用户要求加快后直接进入 F21.02-I。真实 Evolution v2.3.7 探测确认
+  `findMessages` 可按精确 provider message key ID 返回
+  `DELIVERY_ACK/READ`；空条件会返回最近 50 条，因此 adapter 拒绝空外部 ID
+  并校验唯一 `key.id/fromMe` 匹配。
+- Evolution `sendText` DTO 不存在客户端 correlation 字段，范围因此冻结为
+  “已有 external ID 的 unknown outbound 文本”；发送响应丢失且无外部 ID
+  的消息不得按号码、正文、时间或 provider DB 行 ID 猜测。
+- adapter 只投影状态，丢弃正文、JID、姓名和 context。worker 复用
+  `next_attempt_at` 做 bounded claim/backoff，无 migration/API/权限/Job kind；
+  正向证据 consume，纯 failed release，空结果/故障/连接失效保持
+  reconciliation_required，永不重发。
+- 受影响域回归 91 passed；定向门禁 63 passed，coverage line 93.58% /
+  branch 88.78%；Ruff、mypy 191 通过。完整 coverage 插桩运行曾到 152
+  passed，因本机 MySQL 预计超过 20 分钟而中止，未写成全量通过。
+- 真实 Evolution：已知 ID -> read/consumed，未知 ID ->
+  unknown/reconciliation_required，bucket `reserved=1 / consumed=1`，
+  provider write 0。真实 Chrome 显示“已读/待对账”，无 retry/重发控件；
+  截图 SHA-256 `fc1eab8a97993d4e83034d06b417ca6a8bc77827bbbeea8d404c5999a55e844c`。
+- 证据见 `docs/delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md` 和
+  `docs/delivery/artifacts/f21.02i/acceptance-result.json`。F21.02-I
+  connected；人工补账、H1C、无 external ID 响应丢失恢复仍开放；REV-043
+  pending；不合并 `main`。

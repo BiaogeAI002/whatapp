@@ -107,6 +107,14 @@ client_message_id 才可绑定。reservation 从 reserved/
 reconciliation_required 只可向 consumed/released 结算；bucket 计数按
 reservation 的原 metric/period 行锁同步，晚到失败不得重复结算。
 
+F21.02-I 同样不增加字段、索引或表。active reconciliation 复用
+`messages.next_attempt_at` 作为下一次 provider 只读查询时间；候选条件绑定
+tenant、active evolution connection、outbound unknown text 与非空
+`external_message_id`。provider 查询结果只投影状态，不把正文、JID、联系人
+字段或原始响应写入数据库。空结果与 provider 故障只消耗退避时间，不改变
+Message、reservation 或 bucket；可信正向状态 consume，纯 confirmed failed
+release。
+
 ## 5. 客服、营销与开发接口（F07-F11）
 
 | 实体 / 作用域 | 领域字段 | 约束 |

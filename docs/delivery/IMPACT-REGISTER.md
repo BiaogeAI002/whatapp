@@ -1491,6 +1491,32 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
 AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
+<a id="impact-036"></a>
+
+## IMPACT-036：F21.02-I Provider 主动消息对账（2026-10-29）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.02i-provider-active-reconciliation` |
+| 功能状态 | F21.02-I local accepted / connected |
+| 独立技术复查 | REV-043 pending |
+
+- Evolution adapter 新增精确 message key ID 只读查询，只投影
+  accepted/delivered/read/failed；正文、JID、push name、context 和原始响应
+  不进入领域对象或日志。
+- unknown worker 复用 `messages.next_attempt_at`，batch 1–100、默认 20、
+  retry 30–86400 秒、默认 300；无 migration、公共 API、权限或 Job kind。
+- 应用证据重新锁 tenant+connection+message；正向状态 consume reservation，
+  纯 failed release，空结果/故障/连接失效保持 reconciliation_required。
+- Evolution v2.3.7 `sendText` 无客户端 correlation 字段；没有 external ID
+  的发送响应丢失恢复仍不可安全实现，禁止按号码、正文、时间或 provider DB
+  内部行 ID 猜测。
+- 真实 Evolution known ID -> read/consumed，unknown ID ->
+  unknown/reconciliation_required，bucket `reserved=1 / consumed=1`，
+  provider write 0。
+- 真实 Chrome“已读/待对账”和无 retry/重发控件通过；受影响域 91 passed，
+  定向 coverage line 93.58% / branch 88.78%。
+
 <a id="impact-035"></a>
 
 ## IMPACT-035：F21.02-H1A Platform Job 只读基础（2026-10-29）

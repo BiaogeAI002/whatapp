@@ -186,6 +186,13 @@ F21.02-E 实现证据：真实 Chrome/MySQL 创建两条 stale `submitting` 消�
 bucket `reserved=1 / consumed=1`，页面无 retry/重发控件。证据见
 [F21.02E-MESSAGE-RECONCILIATION-TEST](../delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md)。
 
+F21.02-I 在 F21.02-E 之后增加真实 provider 主动查询：只对已保存 exact
+external ID 的 unknown 文本调用 Evolution `findMessages`。真实
+DELIVERY_ACK/READ 推进 read/consumed；provider 无结果的另一条保持
+unknown/reconciliation_required。adapter 丢弃正文和联系人字段，worker 永不
+重发。证据见
+[F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST](../delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md)。
+
 F21.02-F-A 实现证据：五类本地 Job 各自用两个独立数据库 Session 竞争同一
 过期 running Job，每例只有一个 claim 成功；Contact validation/apply 和
 Export 的旧 generation 均零业务写回。真实 Chrome 读取五类 succeeded Job，

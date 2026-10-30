@@ -174,6 +174,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC21.01 | 登录失败、角色撤销、通知重试和审计查询 | 事件可追踪、范围只读、秘密/验证码/正文不入日志 |
 | AC21.02 | 本地与外部 Job 重复领取、租约失效、超限重试、权限撤销、取消与 unknown | 本地安全 Job 不重复副作用；connection_check 最多五次安全只读重试；connection_revoke 的未知/5xx/网络结果禁止自动 logout 重放；失去 generation 的 worker 不写回；有失败/取消/告警；unknown 发送禁止通用 retry；平台 Job 与 provider 主动对账仍单列 |
 | AC21.02-H1A | P 读取 global Platform Job；M/S/K 访问；cursor 跨筛选复用；tenant/platform Job 使用相同 UUID 查询 | P 具备 `platform.jobs.read` 可列表/详情；缺权限 403，M/S/K 401；无效时间/cursor 400，未知 ID 404；DTO 无 tenant/initiator/lease/payload/secret；两种 Job 物理隔离；平台命令路径 404 |
+| AC21.02-I | 已有/未知 Provider external ID、真实 delivered/read、空集合、故障、连接失效与并发新状态 | 已有精确 ID 可推进并结算额度；未知、空集合、故障和连接失效保持 unknown/reconciliation_required；正文/JID 不进入 adapter 结果；不按号码/正文/时间猜 ID；启用 message worker 时零重发 |
 | AC21.03 | 从干净环境和加密备份恢复后重启任务 | 核对行数/文件 hash/权限/账单，未知发送不重放；真实耗时达批准 RPO/RTO |
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
@@ -227,6 +228,32 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
 - 页面无创建、取消、重试、删除入口；P Cookie 访问 tenant `/jobs` 返回 401，
   缺权限 P 账号显示明确提示。
 - 真实 Chrome 与全 workspace 门禁通过；REV-042 pending。
+
+## 2026-10-29 F21.02-I Provider 主动消息对账
+
+范围：F06.02/AC06.02A 的 outbound unknown 消息、AC21.02-I 和 API06 内部
+provider evidence。客户端 HTTP 契约不变化。
+
+- Evolution v2.3.7 `findMessages` 必须使用非空精确 `where.key.id`；空条件
+  可能返回最近 50 条，adapter 在发请求前拒绝空 ID，并要求恰一条
+  `key.id`、`key.fromMe=true` 匹配 record。
+- adapter 只返回规范化状态，丢弃正文、remote JID、push name、context 和
+  原始 provider 响应；真实 `DELIVERY_ACK/READ` 归一到 delivered/read。
+- bounded selector 只领取 active evolution connection 下、有 external ID、
+  due 的 outbound unknown 文本，batch 1–100、默认 20；使用既有
+  `messages.next_attempt_at` 退避 30–86400 秒、默认 300。
+- 应用证据重新锁 tenant+connection+message，要求 external ID 与 unknown
+  仍当前；read > delivered > accepted，纯 failed 才 release reservation，
+  正向证据 consume；空证据与失效连接零写。
+- F21.02-I core/worker/E regression **63 passed**；受影响域完整回归
+  **91 passed**；定向 coverage line **93.58%** / branch **88.78%**。
+- 真实 Evolution：精确外部 ID -> read；未知 ID -> 保持 unknown；bucket
+  `reserved=1 / consumed=1`，provider write 0。
+- 真实 Chrome：一条“已读”、一条“待对账”，无 retry/重发按钮；截图
+  `fc1eab8a97993d4e83034d06b417ca6a8bc77827bbbeea8d404c5999a55e844c`。
+- 证据：[F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md](../delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md)。
+- F21.02-I connected；没有 external ID 的响应丢失恢复、人工补账和平台 Job
+  仍开放；REV-043 independent review pending。
 
 F21.03-A 只覆盖 Contact 隐私请求的创建、读取、批准和驳回事务：创建始终
 pending 且零 Job；另一 `privacy.approve` 成员批准后同事务创建唯一 pending

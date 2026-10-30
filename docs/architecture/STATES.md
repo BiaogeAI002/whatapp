@@ -90,6 +90,12 @@ F06.02A 只实现上述状态机中的 M 成员、纯文本、service/inbound_re
 delivered/read 的状态和额度不会被迟到 failure 回退。媒体、模板、营销和 K
 发送继续沿用完整规则，但在独立批次实现。
 
+F21.02-I 对已有非空 external ID 的 outbound unknown 增加主动只读证据：
+provider read/delivered/accepted 分别推进对应状态并 consume reservation；
+只在没有任何正向状态且存在 confirmed failed 时 release。空集合、超时、5xx、
+无效响应、connection 非 active 或数据库没有 external ID 均保持 unknown 与
+reconciliation_required，不允许重发或人工成功。
+
 ## SM05 联系人导入
 
 枚举：`uploaded / validating / ready / processing / completed / failed / cancelled`。F10.01-A 手工来源从 `validating` 开始；F10.01-B 文件必须先在同租户 F20 `file.ready`，创建 Import 时直接进入 `validating`，`uploaded` 仍不使用，避免把文件域状态复制进 SM05。

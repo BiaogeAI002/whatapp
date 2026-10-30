@@ -11,12 +11,12 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f21.02h1b-platform-jobs-page` |
-| 当前审核输入 | REV-001–REV-042；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A/H1B、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f21.02i-provider-active-reconciliation` |
+| 当前审核输入 | REV-001–REV-043；F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A/H1B/I、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
-| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/H1B/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/H1B/F21.03-A/B1/B2 切片 done |
-| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/F21.03-A/B1/B2 stacked 分支尚未合并 |
+| 已接入范围 | T03；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/I/H1B/F21.03-A/B1/B2 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/I/H1B/F21.03-A/B1/B2 切片 done |
+| `main` 合并 | 最近一次用户批准合并为 `feat/t06-a2f-keywords`；当前 F07.01-A/F10-A/F10.01-A/B/C/F10.03-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/I/H1B/F21.03-A/B1/B2 stacked 分支尚未合并 |
 
 ## 审核登记
 
@@ -66,6 +66,7 @@
 | REV-040 | T14-A 本地加密备份与隔离恢复合入前 | test-only AES-256-GCM archive、原子 output/0600、根与成员符号链接/非普通文件拒绝、严格 schema 标识符、显式源写入停止、新 schema restore、NULL 状态归一化、hash/count/state verification 和失败清理已本地复查 | 用户回复“开始”批准 T14-A 计划 | Docker MySQL/文件双租户真实恢复：2 会话/2 消息、1 FileRecord+私有字节、1 pending Job、3 类通知；2.296 秒；corruption/existing-target fail-closed；production RPO/RTO not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-041 | F21.02-G 外部连接 Job 恢复合入前 | generation 围栏、单连接 live lease、发起人权限复验、check 五次上界、revoke unknown 不重放、open/close provider 映射、Jobs 页面无外部 mutation 和真实 Evolution 只读 smoke 已本地复查 | 用户回复“开始”批准 F21.02-G 计划 | 真实 MySQL 并发/权限/unknown/耗尽证据；真实 Chrome；Evolution v2.3.7 只读 check；平台 Job 与主动对账 not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-042 | F21.02-H1A、F21.02-H1B Platform Job 只读链路合入前 | global `platform_job_runs` 与 tenant `job_runs` 物理分离、精确字段、P-only `platform.jobs.read`、cursor 白名单 DTO、同 UUID 隔离、P 页面权限门和命令未挂载已本地复查 | 用户要求推进功能开发 | rev39 往返；全量产品 1166 passed + 修复旧台账断言后定向 37 passed；Client 55、页面/registry 24；coverage line 92.72% / branch 80.20%；真实 MySQL/Chrome；Workers/commands not_run | **local accepted 2026-10-29；independent review pending；not merged** |
+| REV-043 | F21.02-I Provider 主动消息对账合入前 | 精确 external ID-only adapter、响应字段投影、bounded next_attempt_at claim/backoff、tenant+connection 后置锁、状态优先级、额度结算、空结果/故障/连接失效 fail-closed 和真实 Chrome 已本地复查 | 用户要求加快；回复“能快点吗？”后直接实施已提出的 F21.02-I 计划 | Evolution v2.3.7 真实 known/unknown ID；Service 定向 63 + affected-domain 91 passed；line 93.58% / branch 88.78%；真实 Chrome；无 external ID not_recoverable | **local accepted 2026-10-29；independent review pending；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -538,6 +539,32 @@ local accepted，独立复查 pending，不授权合并 `main`。
 真实 Chrome 截图、角色/成员 77 passed、邀请 19 passed、全量 1048 passed、
 coverage line 92.77% / branch 80.28% 和安全差异测试。本项为 local accepted，
 独立复查 pending，不授权合并 `main`。
+
+### REV-043 F21.02-I Provider 主动消息对账
+
+独立复查应重点确认：
+
+- adapter 是否只接受非空精确 provider message key ID；空条件、空响应、
+  多 record、record/key 不匹配和 `fromMe` 非 true 是否 fail-closed。
+- provider 响应中的正文、remote JID、push name、context 和原始 payload
+  是否全部被丢弃，不进入领域对象、DTO 或日志。
+- candidate selector 是否只选择 active evolution connection 下、有外部 ID、
+  due 的 outbound unknown 文本，并使用既有 `next_attempt_at` 做有界退避。
+- claim 提交后 provider I/O、应用阶段 tenant+connection 后置锁和
+  status/external ID 当前性检查是否阻止新 webhook/旧 worker 覆盖。
+- read > delivered > accepted、纯 failed release、正向证据 consume、空结果/
+  超时/5xx/无效响应/连接失效保持 reconciliation_required 是否一致。
+- 是否完全不重发 unknown，也没有人工成功、通用 retry 或平台 Job 命令。
+- Evolution v2.3.7 无客户端 correlation 字段的边界是否真实记录，并阻止按
+  手机号、正文、时间或 provider DB 行 ID 猜测。
+- 真实 Chrome 是否只反映“已读/待对账”状态且无重发控件。
+
+当前证据：
+[F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md](F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md)、
+[provider capability probe](F21.02I-PROVIDER-CAPABILITY-PROBE.md)、验收 JSON、
+真实 Chrome 截图、定向 63 passed、affected-domain 91 passed、
+coverage line 93.58% / branch 88.78%、Evolution v2.3.7 known/unknown ID。
+本项为 local accepted，独立复查 pending，不授权合并 `main`。
 
 ## 关闭规则
 
