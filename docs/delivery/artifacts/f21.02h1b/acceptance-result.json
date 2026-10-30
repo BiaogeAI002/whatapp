@@ -1,0 +1,16 @@
+{
+  "database": "wa_f2102h1a_acceptance_test",
+  "failed_job_id": "b628abe8-98c5-4864-bda1-e91865380d31",
+  "succeeded_job_id": "aef06460-ab9e-4aab-8669-645f7c00f3f4",
+  "pending_job_id": "dc79183d-8dd8-4a7c-b88f-0f35499c2b1b",
+  "row_actions": [
+    "详情"
+  ],
+  "list_cache_control": "private, no-store",
+  "resource_url_is_null": true,
+  "m_jobs_status_from_p_cookie": 401,
+  "missing_permission_message_visible": true,
+  "screenshot": "../docs/delivery/artifacts/f21.02h1b/01-platform-jobs.png",
+  "screenshot_sha256": "555239ffa62cd4c9a6321e8e17bcebbbebc8b88b3e74074610734926e1be0c02",
+  "mutation_controls_present": false
+}

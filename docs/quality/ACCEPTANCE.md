@@ -218,6 +218,16 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   Compose、JSON 和 diff check 通过。
 - H1A backend local accepted；REV-042 independent review pending。
 
+## 2026-10-29 F21.02-H1B Platform 任务页面
+
+- API Client 新增 P-only Platform Job list/detail，完整 Client 55 passed。
+- `/platform-jobs` 使用平台 P Session 和 `platform.jobs.read`，支持筛选、分页、
+  详情和 trace 错误；无 M/S/K fallback。
+- null resource URL 不生成链接，页面不显示 tenant、发起人、lease 或秘密。
+- 页面无创建、取消、重试、删除入口；P Cookie 访问 tenant `/jobs` 返回 401，
+  缺权限 P 账号显示明确提示。
+- 真实 Chrome 与全 workspace 门禁通过；REV-042 pending。
+
 F21.03-A 只覆盖 Contact 隐私请求的创建、读取、批准和驳回事务：创建始终
 pending 且零 Job；另一 `privacy.approve` 成员批准后同事务创建唯一 pending
 `privacy_export` 或 `privacy_erase` Job；驳回零 Job；申请人不能自审批。

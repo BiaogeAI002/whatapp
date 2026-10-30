@@ -1215,3 +1215,18 @@
   审核/Platform-Job/契约定向 37 passed。Coverage line 92.72% / branch
   80.20%；Ruff、mypy 191、Alembic、`pnpm check`、Compose、JSON 和 diff
   check 通过。H1A backend local accepted；REV-042 pending；不合并 `main`。
+
+## 2026-10-29 F21.02-H1B Platform 任务页面
+
+- API Client 新增 `listPlatformJobs/getPlatformJob`，完整 Client 55 passed。
+- 新增 P-only `/platform-jobs` 页面，使用 `platformAuthStore` 与
+  `platform.jobs.read`；列表、筛选、cursor、详情和 trace 错误已接入。
+- catalog/router/registry 注册“平台任务”；页面无创建、取消、重试或删除，
+  null resource URL 只显示文本。
+- 真实 Chrome：P MFA 登录、列表/详情、P Cookie 访问 tenant `/jobs` 401、
+  无权限提示和无 mutation 控件通过。截图 SHA-256
+  `555239ffa62cd4c9a6321e8e17bcebbbebc8b88b3e74074610734926e1be0c02`。
+- API Client 55、页面/registry/route 24、全 workspace `pnpm check`、Ruff、
+  mypy 191、Alembic、Compose、JSON 和 diff check 通过。F21.02-H1B
+  connected；H1C worker/commands、provider 主动对账和完整 AC21.02 仍开放；
+  REV-042 pending；不合并 `main`。

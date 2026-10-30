@@ -1508,6 +1508,8 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 - 平台资源 URL 在存在真实 P-readable 路由前保持 null。
 - 本切片不新增 worker、创建、cancel、retry、delete 或 H1B 页面；完整
   AC21.02 不因只读 API 关闭。
+- H1B 已补齐 P 只读 `/platform-jobs` 页面、Client 方法和路由/catalog；
+  页面仍不提供任何命令，H1C worker/commands 保持后续。
 
 <a id="impact-034"></a>
 

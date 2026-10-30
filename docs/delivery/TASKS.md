@@ -400,6 +400,21 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [ ] H1B 页面、平台 worker、创建/cancel/retry/delete 和 provider 主动对账继续
   后续；REV-042 independent review pending；不合并 `main`。
 
+## F21.02-H1B Platform 任务页面（2026-10-29）
+
+- [x] API Client 新增 `listPlatformJobs` / `getPlatformJob`，完整 Client
+  55 passed。
+- [x] 新增 P-only `/platform-jobs` 页面，使用 `platformAuthStore` 和
+  `platform.jobs.read`；无 M/S/K fallback。
+- [x] 列表、状态/类型/时间筛选、cursor 分页、详情和 trace 错误已接入；
+  null resource URL 只显示非链接文本。
+- [x] catalog、router、integration registry 转 F21.02-H1B connected；
+  页面/registry/route 24 passed。
+- [x] 真实 Chrome 完成 P 登录、列表/详情、无权限提示、P→M 401 和无 mutation
+  控件验证；全 workspace、Ruff、mypy 191、Alembic、Compose、JSON、diff 通过。
+- [ ] H1C worker、创建/cancel/retry/delete 和 provider 主动对账继续后续；
+  REV-042 independent review pending；不合并 `main`。
+
 ## F21.01-B 权限变更审计（2026-10-28）
 
 - [x] 复用现有 `audit_logs`，新增 `role.create`、`role.update`、
