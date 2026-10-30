@@ -30,9 +30,10 @@ from app.core.errors import (
 )
 from app.modules.identity import repository
 from app.modules.identity import security as sec
-from app.modules.identity.models import JobRun, Tenant, TenantDomain
-from app.modules.identity.services import jobs as job_svc
+from app.modules.identity.models import Tenant, TenantDomain
 from app.modules.identity.services.common import ServiceError, iso, rowcount
+from app.modules.platform_jobs import service as platform_job_svc
+from app.modules.platform_jobs.models import PlatformJobRun
 
 _TENANT_NOT_FOUND_MSG = "租户不存在"
 _DOMAIN_NOT_FOUND_MSG = "域名不存在"
@@ -57,6 +58,7 @@ _DOMAIN_JOB_KIND = "domain_verification"
 # TXT 目标值格式是本实现选择（契约只约束"目标值由创建响应提供"）：前缀让核验查询
 # 能从宿主 TXT 集合里唯一定位；记录发布于 host 自身（@）。比对核验逻辑拟建（DEC04/DEC07）
 _DNS_TARGET_PREFIX = "wa-domain-verification="
+_DOMAIN_ALREADY_VERIFIED_MSG = "域名已验证"
 
 _VERSION_STALE_DETAILS = [{"field": "version", "reason": "stale"}]
 
@@ -381,39 +383,54 @@ def create_domain(tenant_id: str, host: str) -> dict[str, Any]:
 def request_domain_verification(
     tenant_id: str, domain_id: str, *, actor_id: str
 ) -> dict[str, Any]:
-    """验证所有权意图（POST .../verify → 202 Job）：只落 job_runs pending 意图行——
-    DNS 核验 worker 属 DEC04/DEC07 边界外（拟建），没有任何 DNS 查询、不改
-    verified_at/enabled；标 succeeded 会谎报验证通过，故保持 pending 与零计数。
-    P 操作者不是租户成员：T 表 job_runs 的 CHECK 无 platform_member 枚举
-    （platform_job_runs 未建），按已批准运维初始化的平台身份记 initiator_type=system
-    并保留平台成员 id 作追溯。"""
+    """创建或复用域版本对应的 Platform Job；真实 DNS 结果只由独立 worker 写入。"""
     with db.session() as session:
         domain = session.execute(
             select(TenantDomain).where(
                 TenantDomain.tenant_id == tenant_id, TenantDomain.id == domain_id
-            )
+            ).with_for_update()
         ).scalar_one_or_none()
         if domain is None:
             raise ServiceError(
                 RESOURCE_NOT_FOUND, _DOMAIN_NOT_FOUND_MSG, status_code=404
             )
-        run = JobRun(
-            tenant_id=tenant_id,
-            kind=_DOMAIN_JOB_KIND,
-            resource_type="domain",
-            resource_id=domain.id,
-            initiator_type="system",
-            initiator_id=actor_id,
-            expected_resource_version=domain.version,
-            status="pending",
-            processed=0,
-            succeeded=0,
-            failed=0,
-            attempt=0,  # 从未被领取（DATA-MODEL-SPEC job_runs.attempt 初始 =0）
-        )
-        session.add(run)
-        session.flush()
-        job_id = run.id
+        if domain.verified_at is not None:
+            raise ServiceError(
+                STATE_CONFLICT,
+                _DOMAIN_ALREADY_VERIFIED_MSG,
+                status_code=409,
+            )
+        run = session.execute(
+            select(PlatformJobRun)
+            .where(
+                PlatformJobRun.kind == _DOMAIN_JOB_KIND,
+                PlatformJobRun.resource_type == "domain",
+                PlatformJobRun.resource_id == domain.id,
+                PlatformJobRun.expected_resource_version == domain.version,
+                PlatformJobRun.status.in_(("pending", "running", "retrying")),
+            )
+            .order_by(PlatformJobRun.created_at.desc(), PlatformJobRun.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if run is None:
+            run = PlatformJobRun(
+                kind=_DOMAIN_JOB_KIND,
+                resource_type="domain",
+                resource_id=domain.id,
+                initiator_type="platform_member",
+                initiator_id=actor_id,
+                expected_resource_version=domain.version,
+                status="pending",
+                processed=0,
+                succeeded=0,
+                failed=0,
+                attempt=0,
+                lease_until=None,
+                lease_generation=0,
+                next_retry_at=None,
+                error_code=None,
+            )
+            session.add(run)
+            session.flush()
         session.commit()
-    # Job DTO 单源于 jobs 读取面：status_url/resource 口径不复制
-    return job_svc.get_job(tenant_id, job_id)
+        return platform_job_svc.job_view(run)

@@ -33,7 +33,7 @@ def _ref(resource_type: str | None, resource_id: str | None) -> dict[str, Any] |
     }
 
 
-def _view(row: PlatformJobRun) -> dict[str, Any]:
+def job_view(row: PlatformJobRun) -> dict[str, Any]:
     return {
         "id": row.id,
         "kind": row.kind,
@@ -47,7 +47,7 @@ def _view(row: PlatformJobRun) -> dict[str, Any]:
             row.result_resource_id,
         ),
         "error_code": row.error_code,
-        "created_at": row.created_at,
+        "created_at": row.created_at.isoformat(),
         "status_url": f"/api/v1/platform-jobs/{row.id}",
         "version": row.version,
     }
@@ -153,7 +153,7 @@ def list_platform_jobs(
             if page and len(rows) > limit
             else None
         )
-        return [_view(row) for row in page], next_cursor
+        return [job_view(row) for row in page], next_cursor
 
 
 def get_platform_job(job_id: str) -> dict[str, Any]:
@@ -165,4 +165,4 @@ def get_platform_job(job_id: str) -> dict[str, Any]:
                 _NOT_FOUND,
                 status_code=404,
             )
-        return _view(row)
+        return job_view(row)
