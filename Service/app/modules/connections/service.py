@@ -32,8 +32,8 @@ from app.modules.connections.models import (
 from app.modules.conversations.receipts import ingest_message_receipt
 from app.modules.conversations.service import ingest_inbound_text
 from app.modules.identity import security as sec
-from app.modules.identity.models import JobRun, Organization
-from app.modules.identity.repository import created_at_cursor_page
+from app.modules.identity.models import JobRun, Membership, Organization
+from app.modules.identity.repository import created_at_cursor_page, permissions
 from app.modules.identity.services.common import ServiceError, iso
 
 _PROVIDER_NOT_FOUND = "渠道配置不存在"
@@ -55,6 +55,12 @@ class ConnectionJobClaim:
     instance: str
     expected_connection_version: int
     attempt: int
+
+
+class _ConnectionJobRejected(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 def _now() -> datetime:
@@ -506,6 +512,28 @@ def _claim_next_connection_job(
             session.commit()
             return True
 
+        run.lease_generation += 1
+        try:
+            _require_connection_job_actor(session, run, connection)
+            _require_connection_job_state(
+                run,
+                connection,
+            )
+        except _ConnectionJobRejected as exc:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code=exc.code,
+                connection=connection,
+            )
+            session.commit()
+            return True
+
+        if run.kind == "connection_revoke" and connection.status == "revoked":
+            _succeed_connection_job_without_provider(run, connection, current)
+            session.commit()
+            return True
+
         if run.attempt >= _CONNECTION_CHECK_MAX_ATTEMPTS:
             _fail_connection_job(
                 run,
@@ -520,7 +548,6 @@ def _claim_next_connection_job(
         run.status = "running"
         run.attempt += 1
         run.lease_until = current + timedelta(seconds=_CONNECTION_JOB_LEASE_SECONDS)
-        run.lease_generation += 1
         run.next_retry_at = None
         run.error_code = None
         run.updated_at = current
@@ -536,6 +563,65 @@ def _claim_next_connection_job(
             expected_connection_version=run.expected_resource_version,
             attempt=run.attempt,
         )
+
+
+def _require_connection_job_actor(
+    session,
+    run: JobRun,
+    connection: BusinessConnection,
+) -> None:
+    del connection
+    if run.initiator_type != "member":
+        raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
+    member = session.get(Membership, (run.tenant_id, run.initiator_id))
+    required = (
+        "connections.update"
+        if run.kind == "connection_check"
+        else "connections.revoke"
+    )
+    if (
+        member is None
+        or member.status != "active"
+        or required not in permissions(session, run.tenant_id, run.initiator_id)
+    ):
+        raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
+
+
+def _require_connection_job_state(
+    run: JobRun,
+    connection: BusinessConnection,
+) -> None:
+    if run.kind == "connection_check":
+        if connection.version != run.expected_resource_version:
+            raise _ConnectionJobRejected("CONNECTION_VERSION_CHANGED")
+        if connection.status not in {
+            "pending_authorization",
+            "verifying",
+            "active",
+            "degraded",
+        }:
+            raise _ConnectionJobRejected("CONNECTION_STATE_INVALID")
+        return
+    if connection.status not in {"disabled", "revoked"}:
+        raise _ConnectionJobRejected("CONNECTION_STATE_INVALID")
+
+
+def _succeed_connection_job_without_provider(
+    run: JobRun,
+    connection: BusinessConnection,
+    current: datetime,
+) -> None:
+    run.status = "succeeded"
+    run.processed = 1
+    run.succeeded = 1
+    run.lease_until = None
+    run.next_retry_at = None
+    run.error_code = None
+    run.updated_at = current
+    run.version += 1
+    connection.last_error_code = None
+    connection.updated_at = current
+    connection.version += 1
 
 
 def _fail_connection_job(
