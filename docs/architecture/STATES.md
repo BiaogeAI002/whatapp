@@ -189,6 +189,17 @@ F20.02-B1 在有界 retention 扫描中把“成功生成的 Export File 且 Fil
 
 服务器创建 pending；模拟付款请求有效 -> paying；可信沙箱结果 -> paid/failed；pending/paying 到期 -> expired；待付状态取消 -> cancelled。paid/failed/cancelled/expired 为终态，重新支付创建新订单；终态重复相同事件返回原结果，冲突事件 409 并审计。无真实收费行为。
 
+## SM14 通知投递
+
+枚举：`pending / processing / retrying / accepted / failed / unknown`。
+
+pending 和 retrying 在计划时间可被 worker 以租约领取并进入 processing。
+供应商明确受理 -> accepted；发送前或明确可重试失败 -> retrying，达到次数上限后
+failed；永久拒绝 -> failed；调用开始后结果无法证明 -> unknown。accepted、
+unknown 和过期载荷不可重发。failed 只有在 `retryable=true` 时可由具备
+`notifications.retry` 的 M 管理员通过 CAS + Idempotency-Key 重新置为 pending。
+SMTP accepted 不代表收件人最终送达。
+
 ## 控件子状态补充
 
 | 控件对象 | 合法状态/动作 | 不允许的行为 |

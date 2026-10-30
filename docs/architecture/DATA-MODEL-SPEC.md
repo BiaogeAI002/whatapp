@@ -156,7 +156,9 @@
 
 **platform_audit_logs**（G，只增）：actor_id BINARY(16)?、action VARCHAR(100) !、target_tenant_id BINARY(16)?、resource_id?、result VARCHAR(20) !、trace_id !、redacted_metadata JSON !；P 专用只读；无业务正文。rev36 增加 `(action,created_at,id)` 索引，认证失败查询按 action 过滤后沿用稳定倒序 cursor。
 
-**notification_logs**（T，只增）：kind CHAR(5) chk email/sms、destination_masked VARCHAR(255) !、status CHAR(12) chk SM12.job 枚举、provider_id VARCHAR(255)?；不存验证码/正文秘密。
+**notification_deliveries**（T，可变）：kind chk member_invitation/password_reset、channel chk email、recipient_masked、payload_ciphertext?、payload_expires_at、status pending/processing/retrying/accepted/failed/unknown、attempt_count、next_attempt_at?、lease_until?、lease_generation、provider_id?、last_error_code?、retryable；tenant+id 主键；claim 和 payload expiry 索引。短时载荷加密，过期清除。
+
+**notification_attempts**（T，只增）：tenant_id、id、notification_id、attempt_no、outcome accepted/failed/unknown、provider_id?、error_code?、trace_id、created_at；复合 FK 指向 delivery；tenant+notification+attempt_no 唯一；不存正文、令牌或原始响应。
 
 **job_runs**（T，事件）：kind VARCHAR(80) !、resource_type VARCHAR(40) !、resource_id !、initiator_type CHAR(12) chk member/api_key/system、initiator_id !、expected_resource_version INT UNSIGNED !、result_resource_type VARCHAR(40)?、result_resource_id?、processed/succeeded/failed INT UNSIGNED !=0、status CHAR(12) chk（SM12.job）、attempt INT UNSIGNED !（无 DB 默认、无 server_default：语义=已尝试次数，由调用点显式赋值——pending 意图行=0、同步完成行=1，裸 SQL 插入必须显式给值；ORM default=1 仅客户端兜底）、lease_until DATETIME(6)?、retry_of_job_id UUID?、cancel_requested_at DATETIME(6)?、cancel_requested_by UUID?、lease_generation INT UNSIGNED !=0、next_retry_at?、error_code VARCHAR(80)?；system 必须是批准的服务身份；FK (tenant_id,retry_of_job_id) → job_runs(tenant_id,id)，UNIQUE (tenant_id,retry_of_job_id)，每个源 Job 至多一个直接重试 child，child 可继续形成谱系且源行保持不可变；FK (tenant_id,cancel_requested_by) → memberships(tenant_id,id)，两列同事务写入，仅用于白名单本地 running Job 的持久取消请求；租约查询 ix (tenant_id,status,next_retry_at)；只读列表 ix (tenant_id,created_at,id)/(tenant_id,status,created_at,id)/(tenant_id,kind,created_at,id)；租约 CAS §4 L5。
 

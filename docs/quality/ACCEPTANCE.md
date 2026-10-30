@@ -450,3 +450,25 @@ AC21.01 的通知重试/通知日志部分。
   无 mutation 控件、无原始 identity/秘密，清除 Cookie 后 API 401。
 - F21.01-C 转 connected；AC21.01 仅剩通知重试/通知日志。
   REV-038 independent review pending；不合并 `main`。
+
+## 2026-10-29 F21.01-D 通知记录与受控重试
+
+范围：email 通知入队、投递状态、attempts、M-only 查询和受控 retry；
+短信/OAuth/翻译/出口与真实 SMTP smoke 不在本地证据内。
+
+- DEC07-A 冻结 email 优先、SMTP 协议适配器、开发/测试 capture provider。
+- rev37 分离可变 delivery 与不可变 attempts；邀请/重置令牌进入短时加密载荷，
+  API、审计和普通日志不暴露 recipient、正文、令牌或 ciphertext。
+- worker 区分 accepted/failed/unknown；失败三次停止自动重试，unknown 和
+  payload expiry 不调用 provider。
+- rev38 新增 `notifications.read/retry` 和菜单；read/retry 均为 MFA 管理员
+  权限，retry 要求 CSRF、If-Match 和 Idempotency-Key。
+- API Client 54 passed；Admin 真实页面、registry、登录回归通过；全工作区
+  `pnpm check` 通过。
+- 最终 Service 全量 1103 passed；聚合 coverage line 92.76% / branch 80.01%；
+  Ruff、mypy 184 source files、Alembic、Compose、JSON 和 diff check 通过。
+- 真实 Chrome 使用 capture provider 展示 accepted/failed/unknown；failed→
+  pending retry 成功，unknown `retryable=false` 无重试入口，响应
+  `private, no-store`。
+- AC21.01 的本地通知日志/重试闭环完成；真实 SMTP 仍为 not_run。
+- F21.01-D 转 connected；REV-039 independent review pending。

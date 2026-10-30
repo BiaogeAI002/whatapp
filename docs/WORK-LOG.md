@@ -1132,3 +1132,25 @@
   Ruff、mypy 174 source files、Alembic、`pnpm check`、Compose、JSON 与
   diff check 通过。F21.01-C 转 connected；AC21.01 仅剩通知重试/通知日志；
   REV-038 pending，不合并 `main`。
+
+## 2026-10-29 F21.01-D 通知记录与受控重试
+
+- 用户回复“开始，注意漂移”，批准 DEC07-A/F21.01-D。漂移审计将原单表
+  notification log 修正为可变 delivery + 不可变 attempts，并停止把未投递的
+  密码重置 Job 写成 succeeded。
+- rev37 新增两表和租约/到期索引；邀请、密码重置与 AES-GCM 短时载荷同事务
+  入队，失败整体回滚。rev38 新增 MFA 管理员权限与通知菜单。
+- 独立 notification worker 区分 accepted/failed/unknown；有界三次自动尝试，
+  unknown 和过期载荷不重发；M-only 查询和 CAS/幂等受控 retry 已接入。
+- `/notification-logs` 替换演示页，新增忘记密码/重置密码入口；真实 SMTP
+  边界用 stdlib SMTP 实现，未提供凭证故真实 SMTP smoke not_run。
+- capture provider 真实 Chrome：accepted、failed、unknown 三类可见；
+  failed 重试后为 pending，unknown `retryable=false`，API
+  `private, no-store`，页面无明文载荷。
+- 证据见 `docs/delivery/F21.01D-NOTIFICATION-LOGS-RETRY-TEST.md`、验收 JSON
+  和截图 SHA-256
+  `9bf2bb8d09753f6619124c97b5b60234036a37c48d0cf16710c2c839ae41c27f`。
+- F21.01-D 转 connected，AC21.01 本地通过；REV-039 pending，不合并
+  `main`。最终 Service **1103 passed**；聚合 coverage line 92.76% / branch
+  80.01%；Ruff、mypy 184 source files、Alembic、`pnpm check`、Compose、
+  JSON 和 diff check 通过。

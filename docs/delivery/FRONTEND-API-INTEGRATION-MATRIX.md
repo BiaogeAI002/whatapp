@@ -108,6 +108,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F21.01-A 租户审计只读查询 | API21 | `audit.read`、MFA、actor/action/time/result 过滤、cursor、白名单 DTO 与读侧脱敏 | `AuditLogsView.vue` | `listAuditLogs` | `connected` | 真实 Chrome 审批事件、UI 过滤、只读控件、403 和跨租户 0 行通过；无修改/删除/清空/导出入口 |
 | F21.01-B 权限变更审计 | API21 | role create/update、member roles/status 同事务审计、actor/trace 和安全 before/after | `AuditLogsView.vue` | 既有 `listAuditLogs` | `connected` | 真实 Chrome 角色清除 `files.write` 并停用后，`role.update` 过滤和详情可见；空修改不写，审计失败回滚 |
 | F21.01-C 登录与 MFA 失败审计 | API21 | P Cookie、`platform.audit.read`、action/tenant/time/result/cursor、白名单 DTO 和读侧脱敏 | `PlatformAuditLogsView.vue` | `listPlatformAuditLogs` | `connected` | 真实 Chrome 生成租户密码、租户 MFA、P 密码与限流事件；页面 MFA 登录、过滤、trace、禁止 mutation 和敏感值缺席通过 |
+| F21.01-D 通知记录与受控重试 | API21 | email delivery/attempt、`notifications.read|retry`、filter/cursor、CAS/幂等 retry、unknown 禁止重发 | `NotificationLogsView.vue`、忘记/重置密码页 | `listNotificationLogs`、`getNotification`、`retryNotification`、`requestPasswordReset`、`confirmPasswordReset` | `connected` | capture provider 真实 Chrome accepted/failed/unknown、failed→pending 重试和 unknown 禁止重试通过；真实 SMTP smoke not_run |
 | F21.02-A 租户 Job 只读查询 | API21 | `jobs.read`、MFA、status/kind/time 过滤、cursor、会话范围详情、白名单 Job DTO | `JobsView.vue` | `listJobs`、`getJob` | `connected` | 真实 Chrome 邀请 Job、UI 过滤、详情、403/空列表/跨租户 404 通过；无 cancel/retry/delete/clear |
 | F21.02-B 待领取 Job 取消 | API21 | `jobs.cancel`、MFA、CSRF、精确 If-Match、pending/no-lease 状态门、tenant-bound 行锁 | `JobsView.vue` | `cancelJob` | `connected` | 真实 Chrome pending file_scan -> cancelled v2；worker 不再领取、File 不变、stale 409、reader 403、跨租户 404、retry 404/无按钮 |
 | F21.02-C 安全内部 Job 重试 | API21 | `jobs.retry`、MFA、CSRF、源 If-Match、Idempotency-Key、五类白名单、child lineage、原发起人权限复验 | `JobsView.vue` | `retryJob` | `connected` | 真实 Chrome failed file_scan -> 新 pending child；源 Job 不变、File retrying、幂等 200、重复 key/unsupported 409、reader 403、跨租户 404 |
@@ -116,7 +117,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F21.03-B1 Contact 隐私导出执行 | API21 | Contact JSON 报告、独立 worker、24h 私有 File、retention、requester/approver ticket | `PrivacyView.vue` | `getPrivacyExport`、`createPrivacyExportDownloadTicket` | `connected` | 真实 Chrome 2,692-byte JSON、2 消息/1 命中；其他租户排除，requester/approver 200，reviewer/新会话 403，通用 File 404 |
 | F21.03-B2 Contact 隐私擦除执行 | API21 | approved erase、数据库内容清理、派生 File、无 PII receipt、Inbox redaction、独立 worker | `PrivacyView.vue` | `getPrivacyErase` | `connected` | 真实 Chrome 与 MySQL：2 文件删除、主体 404、reason/Import/Inbox 脱敏、跨租户 404、非主体保留；页面无 retry/cancel |
 | F21.02-E unknown 消息对账 | API06 | stale submitting 恢复、trusted external ID/UUID correlation、reservation consumed/released、无自动重发 | `ConversationsView.vue` | 既有 `listConversationMessages` 状态展示 | `connected` | 真实 Chrome/MySQL：两条待对账；可信 READ 后一条 read/consumed，另一条保持 reconciliation_required；无 retry 控件 |
-| F21 剩余运行日志与通知 | API21 | 运行日志、通知记录 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于运行日志和通知 API；隐私申请/审批和 Contact 导出已独立接入 |
+| F21 剩余运行日志 | API21 | 运行日志 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于运行日志 API；通知记录已由 F21.01-D 独立接入 |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 
 ## 页面数据流

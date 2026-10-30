@@ -61,3 +61,26 @@ def test_notification_payload_rejects_wrong_tenant_or_delivery_context():
             tenant_id="10000000-0000-4000-8000-000000000001",
             delivery_id="20000000-0000-4000-8000-000000000002",
         )
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [
+        "not-an-envelope",
+        "enc:v1:bad:bad",
+        "enc:v2:AAAA:AAAA",
+        "enc:v1:AAAA:not-base64",
+    ],
+)
+def test_notification_payload_rejects_malformed_envelopes(envelope: str):
+    with pytest.raises(NotificationSecretError):
+        _store().decrypt(
+            envelope,
+            tenant_id="10000000-0000-4000-8000-000000000001",
+            delivery_id="20000000-0000-4000-8000-000000000001",
+        )
+
+
+def test_notification_secret_requires_configured_secret():
+    with pytest.raises(NotificationSecretError):
+        NotificationSecretStore("")

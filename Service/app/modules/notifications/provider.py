@@ -111,10 +111,10 @@ class SmtpEmailProvider:
             )
         except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused):
             return ProviderResult("failed", None, "SMTP_RECIPIENT_REJECTED", False)
-        except (smtplib.SMTPAuthenticationError, smtplib.SMTPConnectError, OSError):
-            return ProviderResult("failed", None, "SMTP_UNAVAILABLE", True)
         except (smtplib.SMTPServerDisconnected, TimeoutError):
             return ProviderResult("unknown", None, "SMTP_RESULT_UNKNOWN", False)
+        except (smtplib.SMTPAuthenticationError, smtplib.SMTPConnectError, OSError):
+            return ProviderResult("failed", None, "SMTP_UNAVAILABLE", True)
         finally:
             if client is not None:
                 try:

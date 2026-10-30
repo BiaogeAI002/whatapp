@@ -1,0 +1,11 @@
+{
+  "tenant_code": "acme-f2101d",
+  "accepted_status": "accepted",
+  "failed_after_retry": "pending",
+  "unknown_status": "unknown",
+  "unknown_retryable": false,
+  "cache_control": "private, no-store",
+  "screenshot": "../docs/delivery/artifacts/f21.01d/01-notification-logs.png",
+  "screenshot_sha256": "9bf2bb8d09753f6619124c97b5b60234036a37c48d0cf16710c2c839ae41c27f",
+  "sensitive_values_absent": true
+}

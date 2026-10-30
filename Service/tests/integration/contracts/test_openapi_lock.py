@@ -128,3 +128,21 @@ def test_platform_audit_contract_is_p_only_and_sanitized():
     assert "username" not in view["properties"]
     assert "email" not in view["properties"]
     assert "password" not in view["properties"]
+
+
+def test_notification_contract_exposes_logs_and_controlled_retry():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    collection = schema["paths"]["/api/v1/notification-logs"]["get"]
+    retry = schema["paths"]["/api/v1/notification-logs/{notification_id}/retry"]["post"]
+    view = schema["components"]["schemas"]["NotificationLogView"]
+
+    assert collection["security"] == [{"M": []}]
+    assert {"200", "401", "403", "422", "429", "503"}.issubset(
+        collection["responses"]
+    )
+    assert {"202", "401", "403", "409", "422", "428", "429", "503"}.issubset(
+        retry["responses"]
+    )
+    assert "payload_ciphertext" not in view["properties"]
+    assert "destination_masked" in view["properties"]
+    assert "attempts" in view["properties"]

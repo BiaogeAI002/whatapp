@@ -262,3 +262,71 @@ def test_notification_permissions_and_unknown_retry_are_denied(
     with Session(db_engine) as session:
         row = session.get(NotificationDelivery, (actor["tenant"]["id"], unknown_id))
         assert row is not None and row.status == "unknown"
+
+
+def test_notification_retry_rejects_stale_version_and_unknown_with_permission(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_membership,
+):
+    actor = _tenant_actor(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        make_membership,
+        permissions=("notifications.read", "notifications.retry"),
+    )
+    failed_id = _seed_notification(db_engine, actor["tenant"]["id"])
+    stale = client.post(
+        f"/api/v1/notification-logs/{failed_id}/retry",
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": actor["csrf"],
+            "If-Match": '"1"',
+            "Idempotency-Key": "notification-retry-key-stale",
+        },
+    )
+    assert stale.status_code == 409
+
+    unknown_id = _seed_notification(
+        db_engine,
+        actor["tenant"]["id"],
+        status="unknown",
+        retryable=False,
+    )
+    unknown = client.post(
+        f"/api/v1/notification-logs/{unknown_id}/retry",
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": actor["csrf"],
+            "If-Match": '"2"',
+            "Idempotency-Key": "notification-retry-key-unknown",
+        },
+    )
+    assert unknown.status_code == 409
+
+
+def test_notification_detail_is_tenant_isolated(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_membership,
+):
+    _tenant_actor(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        make_membership,
+        permissions=("notifications.read",),
+    )
+    other = make_tenant(code="acme-notification-other")
+    other_id = _seed_notification(db_engine, other["id"])
+
+    response = client.get(f"/api/v1/notification-logs/{other_id}")
+
+    assert response.status_code == 404

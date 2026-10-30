@@ -1466,3 +1466,27 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 - 成功登录审计、通知重试/通知日志、平台 Job、审计导出和证据包执行。
 - AC21.01 不整体关闭；REV-038 independent review pending；不合并 `main`。
+
+<a id="impact-032"></a>
+
+## IMPACT-032：F21.01-D 通知记录与受控重试（2026-10-29）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f21.01d-notification-logs-retry` |
+| 基线 | F21.01-C `b0946b3` |
+| 功能状态 | F21.01-D `connected`；真实 SMTP smoke `not_run` |
+| 独立技术复查 | REV-039 pending |
+
+### 影响
+
+| 范围 | 变化 | 边界 |
+| --- | --- | --- |
+| 身份通知 | 邀请和密码重置事务写加密通知载荷 | 失败回滚；令牌不进入 DTO/日志 |
+| 数据库 | rev37 delivery/attempt，rev38 权限/菜单 | unknown 永不重发；载荷到期清除 |
+| Worker | 独立 notification worker 与 Compose 服务 | accepted 仅表示供应商受理 |
+| API | M-only list/detail/retry | retry 需 MFA 权限、CSRF、If-Match、幂等键 |
+| UI | 真实通知页与找回/重置密码页 | unknown 无重试控件 |
+
+真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
+AC21.01 本地通知部分通过，但不等于真实供应商生产验收。

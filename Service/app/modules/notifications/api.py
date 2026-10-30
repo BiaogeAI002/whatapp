@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
 from app.core.request_id import get_request_id
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
@@ -101,7 +101,10 @@ def get_notification_log(
     "/{notification_id}/retry",
     status_code=202,
     response_model=SingleEnvelope[NotificationLogView],
-    responses=cast(dict[int | str, dict[str, object]], AUTH_ERROR_RESPONSES),
+    responses=cast(
+        dict[int | str, dict[str, object]],
+        {**AUTH_ERROR_RESPONSES, 428: {"model": ErrorBody}},
+    ),
     dependencies=[Depends(M_SESSION)],
 )
 def retry_notification_log(
