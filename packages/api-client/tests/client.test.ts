@@ -2553,6 +2553,71 @@ describe('F20.03-B dictionary transport', () => {
     expect(requests[0]?.init?.method).toBeUndefined()
   })
 
+  it('reads and retries notification logs with CAS and idempotency', async () => {
+    const notification = {
+      id: '70000000-0000-4000-8000-000000000001',
+      kind: 'member_invitation' as const,
+      channel: 'email' as const,
+      destination_masked: 'm***@example.com',
+      status: 'failed' as const,
+      attempt_count: 2,
+      retryable: true,
+      next_attempt_at: null,
+      provider_id: null,
+      last_error_code: 'SMTP_UNAVAILABLE',
+      created_at: '2026-10-29T10:00:00Z',
+      updated_at: '2026-10-29T10:01:00Z',
+      version: 2,
+      attempts: [],
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-test' },
+            trace_id: 'csrf-notification',
+          })
+        }
+        if (String(input).endsWith('/retry')) {
+          return jsonResponse(202, {
+            data: { ...notification, status: 'pending', version: 3 },
+            trace_id: 'notification-retry',
+          })
+        }
+        return jsonResponse(200, {
+          data: [notification],
+          page: { limit: 20, next_cursor: 'notification-next' },
+          trace_id: 'notification-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listNotificationLogs({
+      kind: 'member_invitation',
+      status: 'failed',
+      limit: 20,
+    })
+    const retried = await client.retryNotification(
+      notification.id,
+      2,
+      'notification-retry-key-0001',
+    )
+
+    expect(listed.data[0]?.destination_masked).toBe('m***@example.com')
+    expect(listed.page.next_cursor).toBe('notification-next')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/notification-logs?kind=member_invitation&status=failed&limit=20',
+    )
+    expect(retried.data.status).toBe('pending')
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-test',
+      'If-Match': '"2"',
+      'Idempotency-Key': 'notification-retry-key-0001',
+    })
+  })
+
   it('lists tenant jobs with the frozen filter and cursor query', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

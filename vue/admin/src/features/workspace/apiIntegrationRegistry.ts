@@ -264,6 +264,20 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     reason: '租户/P 登录、MFA 与限流失败以脱敏审计写入；P 专用过滤游标查询和只读页面已接入。',
   },
   {
+    feature: 'F21.01-D',
+    apiGroup: 'API21',
+    state: 'connected',
+    pageIds: ['notification-logs'],
+    apiMethods: [
+      'listNotificationLogs',
+      'getNotification',
+      'retryNotification',
+      'requestPasswordReset',
+      'confirmPasswordReset',
+    ],
+    reason: '邮件邀请/密码重置、投递尝试、明确失败、unknown 禁止重发和受控 retry 已接入；真实 SMTP smoke 仍待凭证。',
+  },
+  {
     feature: 'F21.02-A',
     apiGroup: 'API21',
     state: 'connected',
@@ -342,6 +356,6 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     ],
     reason: 'Contact 本地生命周期擦除、私有派生文件清理、无 PII receipt 和真实页面状态已接入。',
   },
-  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs', 'notification-logs'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志和通知记录仍未接入。' },
+  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志仍未接入；通知记录已由 F21.01-D 独立接入。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]

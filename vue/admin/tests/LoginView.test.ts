@@ -4,7 +4,7 @@ import LoginView from '../src/features/auth/views/LoginView.vue'
 import { api } from '@wa/api-client'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const router = () => createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/register', component: { template: '<div />' } }] })
+const router = () => createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/register', component: { template: '<div />' } }, { path: '/forgot-password', component: { template: '<div />' } }] })
 
 describe('LoginView shell', () => {
   it('renders an accessible tenant login form', () => {

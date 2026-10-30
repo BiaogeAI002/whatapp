@@ -33,6 +33,7 @@ describe('frontend API integration registry', () => {
       'F20.03-B',
       'F21.01-A',
       'F21.01-C',
+      'F21.01-D',
       'F21.02-A',
       'F21.02-B',
       'F21.02-C',
@@ -60,7 +61,6 @@ describe('frontend API integration registry', () => {
     expect(remainingRuntime?.state).toBe('demo-only')
     expect(remainingRuntime?.pageIds).toEqual([
       'runtime-logs',
-      'notification-logs',
     ])
     expect(
       frontendIntegrationRegistry.find(item => item.feature === 'F22')?.state,
@@ -80,6 +80,22 @@ describe('frontend API integration registry', () => {
     ).toBe(true)
   })
 
+  it('connects notification delivery logs and controlled retry', () => {
+    const notifications = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.01-D',
+    )
+
+    expect(notifications?.state).toBe('connected')
+    expect(notifications?.pageIds).toEqual(['notification-logs'])
+    expect(notifications?.apiMethods).toEqual([
+      'listNotificationLogs',
+      'getNotification',
+      'retryNotification',
+      'requestPasswordReset',
+      'confirmPasswordReset',
+    ])
+  })
+
   it('connects the read-only Job sub-slice without enabling Job commands', () => {
     const jobs = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.02-A',
@@ -94,7 +110,6 @@ describe('frontend API integration registry', () => {
     expect(remainingRuntime?.state).toBe('demo-only')
     expect(remainingRuntime?.pageIds).toEqual([
       'runtime-logs',
-      'notification-logs',
     ])
   })
 

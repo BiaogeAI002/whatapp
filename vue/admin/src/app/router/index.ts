@@ -54,6 +54,8 @@ export const workspaceViews = {
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('../../features/auth/views/LoginView.vue') },
   { path: '/register', name: 'register', component: () => import('../../features/auth/views/RegisterView.vue') },
+  { path: '/forgot-password', name: 'forgot-password', component: () => import('../../features/auth/views/ForgotPasswordView.vue') },
+  { path: '/reset-password', name: 'reset-password', component: () => import('../../features/auth/views/ResetPasswordView.vue') },
   {
     path: '/',
     component: () => import('../layout/LayoutView.vue'),

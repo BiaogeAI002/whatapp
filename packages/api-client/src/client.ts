@@ -157,6 +157,7 @@ export type PatchDictionaryValueRequest =
 export type AuditLogView = components['schemas']['AuditLogView']
 export type PlatformAuditLogView =
   components['schemas']['PlatformAuditLogView']
+export type NotificationLogView = components['schemas']['NotificationLogView']
 
 export interface AuditLogQuery {
   actor?: string
@@ -174,6 +175,16 @@ export interface PlatformAuditLogQuery {
   from?: string
   to?: string
   result?: 'success' | 'failure'
+  limit?: number
+  cursor?: string
+}
+
+export interface NotificationLogQuery {
+  kind?: 'member_invitation' | 'password_reset'
+  channel?: 'email'
+  status?: NotificationLogView['status']
+  from?: string
+  to?: string
   limit?: number
   cursor?: string
 }
@@ -204,6 +215,8 @@ export type AuditLogListEnvelope =
   components['schemas']['ListEnvelope_AuditLogView_']
 export type PlatformAuditLogListEnvelope =
   components['schemas']['ListEnvelope_PlatformAuditLogView_']
+export type NotificationLogListEnvelope =
+  components['schemas']['ListEnvelope_NotificationLogView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
 export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
 export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
@@ -1062,6 +1075,71 @@ export class ApiClient {
         limit: input.limit,
         cursor: input.cursor,
       })}`,
+    )
+  }
+
+  listNotificationLogs(
+    input: NotificationLogQuery = {},
+  ): Promise<NotificationLogListEnvelope> {
+    return this.request<NotificationLogListEnvelope>(
+      `/api/v1/notification-logs${observationQueryString({
+        kind: input.kind,
+        channel: input.channel,
+        status: input.status,
+        from: input.from,
+        to: input.to,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  getNotification(id: string): Promise<Envelope<NotificationLogView>> {
+    return this.request<Envelope<NotificationLogView>>(
+      `/api/v1/notification-logs/${encodeURIComponent(id)}`,
+    )
+  }
+
+  retryNotification(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<NotificationLogView>> {
+    return this.request<Envelope<NotificationLogView>>(
+      `/api/v1/notification-logs/${encodeURIComponent(id)}/retry`,
+      { method: 'POST' },
+      {
+        csrf: true,
+        ifMatch: `"${version}"`,
+        idempotencyKey,
+      },
+    )
+  }
+
+  requestPasswordReset(body: {
+    tenant_code: string
+    email: string
+  }): Promise<
+    Envelope<components['schemas']['PasswordResetAccepted']>
+  > {
+    return this.request('/api/v1/auth/password-resets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
+
+  confirmPasswordReset(body: {
+    token: string
+    new_password: string
+  }): Promise<void> {
+    return this.request<void>(
+      '/api/v1/auth/password-resets/confirm',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
     )
   }
 
