@@ -38,6 +38,7 @@ class _DomainContext:
     host: str
     verification_hash: str
     expected_version: int
+    already_verified: bool
 
 
 def _claim_next(
@@ -111,6 +112,7 @@ def _load_context(claim: _Claim) -> tuple[_DomainContext | None, str | None]:
                 host=domain.host,
                 verification_hash=domain.verification_hash,
                 expected_version=job.expected_resource_version,
+                already_verified=domain.verified_at is not None,
             ),
             None,
         )
@@ -292,6 +294,15 @@ def process_next_domain_verification(
         )
         return True
     assert context is not None
+    if context.already_verified:
+        _finish_job(
+            claim,
+            now=observed_at,
+            failed=False,
+            error_code=None,
+            result_domain=True,
+        )
+        return True
 
     try:
         values = resolver.resolve_txt(context.host)

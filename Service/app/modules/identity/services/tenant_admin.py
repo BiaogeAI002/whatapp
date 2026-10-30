@@ -33,6 +33,7 @@ from app.modules.identity import security as sec
 from app.modules.identity.models import Tenant, TenantDomain
 from app.modules.identity.services.common import ServiceError, iso, rowcount
 from app.modules.platform_jobs import service as platform_job_svc
+from app.modules.platform_jobs.domain_verification import DOMAIN_TXT_PREFIX
 from app.modules.platform_jobs.models import PlatformJobRun
 
 _TENANT_NOT_FOUND_MSG = "租户不存在"
@@ -55,9 +56,6 @@ _CHANGE_KEYS = frozenset(
     {"name", "description", "timezone", "expires_at", "status", "plan_id"}
 )
 _DOMAIN_JOB_KIND = "domain_verification"
-# TXT 目标值格式是本实现选择（契约只约束"目标值由创建响应提供"）：前缀让 worker
-# 能从宿主 TXT 集合里唯一定位，数据库只保存去掉前缀后 token 的 sha256。
-_DNS_TARGET_PREFIX = "wa-domain-verification="
 _DOMAIN_ALREADY_VERIFIED_MSG = "域名已验证"
 
 _VERSION_STALE_DETAILS = [{"field": "version", "reason": "stale"}]
@@ -376,7 +374,7 @@ def create_domain(tenant_id: str, host: str) -> dict[str, Any]:
             raise _conflict_from_domain_integrity(exc) from exc
         return {
             **_domain_view(domain),
-            "dns_verification_target": f"{_DNS_TARGET_PREFIX}{token}",
+            "dns_verification_target": f"{DOMAIN_TXT_PREFIX}{token}",
         }
 
 

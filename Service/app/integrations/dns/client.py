@@ -100,7 +100,11 @@ def _parse_txt_rdata(rdata: bytes) -> str:
         raise DnsResolutionError("DNS_INVALID_RESPONSE") from exc
 
 
-def _parse_response(message: bytes, query_id: int) -> tuple[str, ...]:
+def _parse_response(
+    message: bytes,
+    query_id: int,
+    expected_host: str,
+) -> tuple[str, ...]:
     if len(message) < 12:
         raise DnsResolutionError("DNS_INVALID_RESPONSE")
     response_id, flags, question_count, answer_count, authority_count, extra_count = (
@@ -124,8 +128,9 @@ def _parse_response(message: bytes, query_id: int) -> tuple[str, ...]:
         offset += 4
 
     values: list[str] = []
+    normalized_host = expected_host.rstrip(".").lower()
     for _ in range(answer_count + authority_count + extra_count):
-        _, offset = _read_name(message, offset)
+        owner, offset = _read_name(message, offset)
         if offset + 10 > len(message):
             raise DnsResolutionError("DNS_INVALID_RESPONSE")
         record_type, record_class, _ttl, data_length = struct.unpack(
@@ -137,7 +142,11 @@ def _parse_response(message: bytes, query_id: int) -> tuple[str, ...]:
             raise DnsResolutionError("DNS_INVALID_RESPONSE")
         rdata = message[offset : offset + data_length]
         offset += data_length
-        if record_type != _DNS_TYPE_TXT or record_class != _DNS_CLASS_IN:
+        if (
+            owner.rstrip(".").lower() != normalized_host
+            or record_type != _DNS_TYPE_TXT
+            or record_class != _DNS_CLASS_IN
+        ):
             continue
         value = _parse_txt_rdata(rdata)
         if not value:
@@ -220,8 +229,9 @@ class SystemDnsTxtResolver:
         query_id = secrets.randbits(16)
         try:
             packet = _build_query(host, query_id)
-            response = self._query(host.strip().rstrip("."), packet)
-            return _parse_response(response, query_id)
+            normalized_host = host.strip().rstrip(".")
+            response = self._query(normalized_host, packet)
+            return _parse_response(response, query_id, normalized_host)
         except DnsResolutionError:
             raise
         except TimeoutError as exc:

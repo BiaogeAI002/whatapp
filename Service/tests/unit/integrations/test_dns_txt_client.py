@@ -1,7 +1,7 @@
 """F21.02-H1C-A bounded DNS TXT resolver."""
 
-import struct
 import socket
+import struct
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,12 +27,18 @@ def _txt_rdata(*chunks: bytes) -> bytes:
     return b"".join(bytes((len(chunk),)) + chunk for chunk in chunks)
 
 
-def _response(query: bytes, records: list[_TxtRecord], *, rcode: int = 0) -> bytes:
+def _response(
+    query: bytes,
+    records: list[_TxtRecord],
+    *,
+    rcode: int = 0,
+    owner: str = "verify.example",
+) -> bytes:
     query_id = query[:2]
     flags = 0x8180 | rcode
     question = _dns_name("verify.example") + struct.pack("!HH", 16, 1)
     answers = b"".join(
-        b"\xc0\x0c"
+        (b"\xc0\x0c" if owner == "verify.example" else _dns_name(owner))
         + struct.pack("!HHIH", 16, 1, 60, len(_txt_rdata(*record.strings)))
         + _txt_rdata(*record.strings)
         for record in records
@@ -115,6 +121,17 @@ def test_txt_resolver_validates_host_and_bounds_output():
 def test_txt_resolver_treats_nxdomain_as_empty():
     resolver = SystemDnsTxtResolver(
         query_callable=lambda name, query: _response(query, [], rcode=3)
+    )
+    assert resolver.resolve_txt("verify.example") == ()
+
+
+def test_txt_resolver_ignores_txt_records_for_other_owners():
+    resolver = SystemDnsTxtResolver(
+        query_callable=lambda name, query: _response(
+            query,
+            [_TxtRecord((b"wa-domain-verification=attacker",))],
+            owner="other.example",
+        )
     )
     assert resolver.resolve_txt("verify.example") == ()
 
