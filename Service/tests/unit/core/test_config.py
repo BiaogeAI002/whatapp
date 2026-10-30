@@ -131,6 +131,26 @@ def test_provider_message_reconciliation_settings_are_bounded():
             )
 
 
+def test_domain_verification_dns_settings_are_bounded():
+    defaults = Settings(app_env="test")
+    assert defaults.domain_verification_dns_nameservers is None
+    assert defaults.domain_verification_dns_port == 53
+    assert defaults.domain_verification_dns_timeout_seconds == 5.0
+
+    for invalid in (0, 65_536):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                domain_verification_dns_port=invalid,
+            )
+    for invalid in (0.09, 30.01):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                domain_verification_dns_timeout_seconds=invalid,
+            )
+
+
 def test_configured_signing_secret_is_used():
     assert Settings(app_env="test", secret_key="session-key").signing_secret == "session-key"
 

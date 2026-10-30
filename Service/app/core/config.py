@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     message_recovery_delay_seconds: int = 120
     message_provider_reconciliation_batch_size: int = 20
     message_provider_reconciliation_retry_seconds: int = 300
+    domain_verification_dns_nameservers: str | None = None
+    domain_verification_dns_port: int = 53
+    domain_verification_dns_timeout_seconds: float = 5.0
     public_app_base_url: str = "http://127.0.0.1:5173"
     notification_provider: str = "disabled"
     notification_capture_dir: str | None = None
@@ -132,6 +135,22 @@ class Settings(BaseSettings):
             raise ValueError(
                 "message_provider_reconciliation_retry_seconds must be between "
                 "30 and 86400"
+            )
+        return value
+
+    @field_validator("domain_verification_dns_port")
+    @classmethod
+    def _domain_dns_port_must_be_valid(cls, value: int) -> int:
+        if not 1 <= value <= 65_535:
+            raise ValueError("domain_verification_dns_port must be between 1 and 65535")
+        return value
+
+    @field_validator("domain_verification_dns_timeout_seconds")
+    @classmethod
+    def _domain_dns_timeout_must_be_bounded(cls, value: float) -> float:
+        if not 0.1 <= value <= 30:
+            raise ValueError(
+                "domain_verification_dns_timeout_seconds must be between 0.1 and 30"
             )
         return value
 
