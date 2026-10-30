@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     evolution_webhook_token: str | None = None
     public_service_base_url: str = "http://127.0.0.1:8100"
     message_recovery_delay_seconds: int = 120
+    message_provider_reconciliation_batch_size: int = 20
+    message_provider_reconciliation_retry_seconds: int = 300
     public_app_base_url: str = "http://127.0.0.1:5173"
     notification_provider: str = "disabled"
     notification_capture_dir: str | None = None
@@ -112,6 +114,25 @@ class Settings(BaseSettings):
     def _message_recovery_delay_must_be_bounded(cls, value: int) -> int:
         if not 30 <= value <= 3600:
             raise ValueError("message_recovery_delay_seconds must be between 30 and 3600")
+        return value
+
+    @field_validator("message_provider_reconciliation_batch_size")
+    @classmethod
+    def _message_provider_batch_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 100:
+            raise ValueError(
+                "message_provider_reconciliation_batch_size must be between 1 and 100"
+            )
+        return value
+
+    @field_validator("message_provider_reconciliation_retry_seconds")
+    @classmethod
+    def _message_provider_retry_must_be_bounded(cls, value: int) -> int:
+        if not 30 <= value <= 86_400:
+            raise ValueError(
+                "message_provider_reconciliation_retry_seconds must be between "
+                "30 and 86400"
+            )
         return value
 
     @field_validator("notification_provider")

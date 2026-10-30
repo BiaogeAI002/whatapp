@@ -112,6 +112,25 @@ def test_message_recovery_delay_is_bounded():
             )
 
 
+def test_provider_message_reconciliation_settings_are_bounded():
+    defaults = Settings(app_env="test")
+    assert defaults.message_provider_reconciliation_batch_size == 20
+    assert defaults.message_provider_reconciliation_retry_seconds == 300
+
+    for invalid in (0, 101):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                message_provider_reconciliation_batch_size=invalid,
+            )
+    for invalid in (29, 86_401):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                message_provider_reconciliation_retry_seconds=invalid,
+            )
+
+
 def test_configured_signing_secret_is_used():
     assert Settings(app_env="test", secret_key="session-key").signing_secret == "session-key"
 

@@ -93,7 +93,7 @@ services:
       - -m
       - app.workers.message_reconciliation_worker
       - --interval
-      - "10"
+      - "30"
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONPATH: /work/Service/.venv/lib/python3.12/site-packages:/work/Service
