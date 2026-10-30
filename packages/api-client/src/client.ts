@@ -23,6 +23,7 @@ export type PatchTenantRequest = components['schemas']['PatchTenantRequest']
 export type CreateDomainRequest = components['schemas']['CreateDomainRequest']
 export type DomainCreateView = components['schemas']['DomainCreateView']
 export type JobView = components['schemas']['JobView']
+export type PlatformJobView = components['schemas']['PlatformJobView']
 export type PrivacyRequestView = components['schemas']['PrivacyRequestView']
 export type PrivacyExportView = components['schemas']['PrivacyExportView']
 export type PrivacyEraseView = components['schemas']['PrivacyEraseView']
@@ -31,6 +32,14 @@ export type RejectPrivacyRequest = components['schemas']['RejectPrivacyRequest']
 export type PrivacyApprovalView = components['schemas']['PrivacyApprovalView']
 export interface JobQuery {
   status?: JobView['status']
+  kind?: string
+  from?: string
+  to?: string
+  limit?: number
+  cursor?: string
+}
+export interface PlatformJobQuery {
+  status?: PlatformJobView['status']
   kind?: string
   from?: string
   to?: string
@@ -231,6 +240,8 @@ export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_Vis
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
 export type KeywordHitListEnvelope = components['schemas']['ListEnvelope_KeywordHitView_']
 export type JobListEnvelope = components['schemas']['ListEnvelope_JobView_']
+export type PlatformJobListEnvelope =
+  components['schemas']['ListEnvelope_PlatformJobView_']
 export type PrivacyRequestListEnvelope =
   components['schemas']['ListEnvelope_PrivacyRequestView_']
 
@@ -760,6 +771,27 @@ export class ApiClient {
         limit: input.limit,
         cursor: input.cursor,
       })}`,
+    )
+  }
+
+  listPlatformJobs(
+    input: PlatformJobQuery = {},
+  ): Promise<PlatformJobListEnvelope> {
+    return this.request<PlatformJobListEnvelope>(
+      `/api/v1/platform-jobs${observationQueryString({
+        status: input.status,
+        kind: input.kind,
+        from: input.from,
+        to: input.to,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  getPlatformJob(id: string): Promise<Envelope<PlatformJobView>> {
+    return this.request<Envelope<PlatformJobView>>(
+      `/api/v1/platform-jobs/${encodeURIComponent(id)}`,
     )
   }
 

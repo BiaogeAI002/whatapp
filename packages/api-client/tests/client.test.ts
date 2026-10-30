@@ -2665,6 +2665,65 @@ describe('F20.03-B dictionary transport', () => {
     expect(requests[0]?.init?.method).toBeUndefined()
   })
 
+  it('lists and reads P-only platform jobs', async () => {
+    const platformJob = {
+      id: '60000000-0000-4000-8000-000000000099',
+      kind: 'template_validation',
+      status: 'failed' as const,
+      processed: 1,
+      succeeded: 0,
+      failed: 1,
+      resource: {
+        type: 'template_version',
+        id: '70000000-0000-4000-8000-000000000099',
+        url: null,
+      },
+      result_resource: null,
+      error_code: 'PROVIDER_REJECTED',
+      created_at: '2026-10-21T10:00:00Z',
+      status_url:
+        '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000099',
+      version: 2,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input).startsWith('/api/v1/platform-jobs?')) {
+          return jsonResponse(200, {
+            data: [platformJob],
+            page: { limit: 20, next_cursor: 'platform-job-next' },
+            trace_id: 'platform-job-list',
+          })
+        }
+        return jsonResponse(200, {
+          data: platformJob,
+          trace_id: 'platform-job-detail',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listPlatformJobs({
+      status: 'failed',
+      kind: 'template_validation',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
+      limit: 20,
+      cursor: 'platform-job-prev',
+    })
+    const detail = await client.getPlatformJob(platformJob.id)
+
+    expect(listed.data[0]?.resource.url).toBeNull()
+    expect(listed.page.next_cursor).toBe('platform-job-next')
+    expect(detail.data.kind).toBe('template_validation')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/platform-jobs?status=failed&kind=template_validation&from=2026-10-01T00%3A00%3A00Z&to=2026-10-31T23%3A59%3A59Z&limit=20&cursor=platform-job-prev',
+    )
+    expect(requests[1]?.input).toBe(
+      `/api/v1/platform-jobs/${platformJob.id}`,
+    )
+  })
+
   it('cancels a pending Job with CSRF and exact If-Match', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({
