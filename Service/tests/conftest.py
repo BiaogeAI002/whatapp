@@ -82,6 +82,7 @@ _TABLES = (
     "platform_audit_logs",
     "notification_attempts",
     "notification_deliveries",
+    "platform_job_runs",
 )
 
 
