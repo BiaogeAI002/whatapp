@@ -882,30 +882,47 @@ def _finish_provider_failure(
             )
             session.commit()
             return True
-        if claim.kind == "connection_check" and claim.attempt < 5:
-            run.status = "retrying"
-            run.failed += 1
-            run.lease_until = None
-            run.next_retry_at = current + timedelta(minutes=1)
-            run.error_code = exc.code
-            run.updated_at = current
-            run.version += 1
-            connection.last_error_code = exc.code
-            connection.updated_at = current
-            connection.version += 1
+        definite_rejection = _provider_failure_is_definite_rejection(exc)
+        if claim.kind == "connection_check" and not definite_rejection:
+            if claim.attempt >= _CONNECTION_CHECK_MAX_ATTEMPTS:
+                _fail_connection_job(
+                    run,
+                    current=current,
+                    error_code="PROVIDER_RETRY_EXHAUSTED",
+                    connection=connection,
+                )
+            else:
+                run.status = "retrying"
+                run.failed += 1
+                run.lease_until = None
+                run.next_retry_at = current + timedelta(minutes=1)
+                run.error_code = "PROVIDER_RETRY_PENDING"
+                run.updated_at = current
+                run.version += 1
+        elif definite_rejection:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="PROVIDER_REJECTED",
+                connection=connection,
+            )
         else:
             _fail_connection_job(
                 run,
                 current=current,
-                error_code=(
-                    exc.code
-                    if claim.kind == "connection_check"
-                    else "EXTERNAL_RESULT_UNKNOWN"
-                ),
+                error_code="EXTERNAL_RESULT_UNKNOWN",
                 connection=connection,
             )
         session.commit()
         return True
+
+
+def _provider_failure_is_definite_rejection(exc: ProviderError) -> bool:
+    return bool(
+        exc.http_status
+        and 400 <= exc.http_status < 500
+        and exc.http_status not in {408, 429}
+    )
 
 
 def update_connection(

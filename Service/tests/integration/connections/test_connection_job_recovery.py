@@ -1,10 +1,12 @@
 """F21.02-G external connection Job lease and recovery behavior."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 
 from helpers import FakeAdapter, headers, setup_connection
 from sqlalchemy import text
 
+from app.integrations.providers.base import ProviderError
 from app.modules.connections.service import (
     ConnectionJobClaim,
     _claim_next_connection_job,
@@ -113,6 +115,42 @@ def _set_connection_state(
                 "id": connection_id,
                 "status": status,
                 "increment": 1 if increment_version else 0,
+            },
+        )
+
+
+def _make_retry_due(db_engine, job_id: str) -> None:
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET next_retry_at=:due "
+                "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "id": job_id,
+                "due": datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1),
+            },
+        )
+
+
+def _make_running_lease_expired(
+    db_engine,
+    job_id: str,
+    *,
+    attempt: int = 1,
+) -> None:
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET status='running',attempt=:attempt,"
+                "lease_until=:expired,lease_generation=1,next_retry_at=NULL "
+                "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "id": job_id,
+                "attempt": attempt,
+                "expired": datetime.now(UTC).replace(tzinfo=None)
+                - timedelta(seconds=1),
             },
         )
 
@@ -369,3 +407,155 @@ def test_successful_check_increments_connection_version(
     assert _job_state(db_engine, job_id)["status"] == "succeeded"
     assert after["status"] == "active"
     assert after["version"] > before["version"]
+
+
+def test_check_retry_exhaustion_is_terminal(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    _, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    job_id = _enqueue_check(client, csrf, connection_id)
+    calls: list[str] = []
+
+    def unavailable(external_id: str) -> str:
+        calls.append(external_id)
+        raise ProviderError("provider_unavailable")
+
+    fake.fetch_status = unavailable  # type: ignore[method-assign]
+    for _ in range(5):
+        assert run_once(settings=client.app.state.settings, adapter=fake) is True
+        _make_retry_due(db_engine, job_id)
+
+    state = _job_state(db_engine, job_id)
+    assert len(calls) == 5
+    assert state["status"] == "failed"
+    assert state["attempt"] == 5
+    assert state["error_code"] == "PROVIDER_RETRY_EXHAUSTED"
+    assert run_once(settings=client.app.state.settings, adapter=fake) is False
+
+
+def test_check_definite_rejection_is_terminal(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    _, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    job_id = _enqueue_check(client, csrf, connection_id)
+
+    def rejected(_external_id: str) -> str:
+        raise ProviderError("provider_request_failed_400", http_status=400)
+
+    fake.fetch_status = rejected  # type: ignore[method-assign]
+    assert run_once(settings=client.app.state.settings, adapter=fake) is True
+
+    state = _job_state(db_engine, job_id)
+    assert state["status"] == "failed"
+    assert state["error_code"] == "PROVIDER_REJECTED"
+
+
+def test_ambiguous_revoke_is_terminal_unknown_without_retry(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    tenant, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    response = client.post(
+        f"/api/v1/connections/{connection_id}/revoke",
+        headers=headers(csrf, "connection-job-recovery-unknown"),
+    )
+    assert response.status_code == 202, response.text
+    job_id = response.json()["data"]["id"]
+    calls: list[str] = []
+
+    def unavailable(external_id: str) -> None:
+        calls.append(external_id)
+        raise ProviderError("provider_unavailable")
+
+    fake.revoke_session = unavailable  # type: ignore[method-assign]
+    assert run_once(settings=client.app.state.settings, adapter=fake) is True
+    assert run_once(settings=client.app.state.settings, adapter=fake) is False
+
+    state = _job_state(db_engine, job_id)
+    assert len(calls) == 1
+    assert state["status"] == "failed"
+    assert state["error_code"] == "EXTERNAL_RESULT_UNKNOWN"
+    assert (
+        _connection_state(db_engine, tenant["id"], connection_id)["status"]
+        == "disabled"
+    )
+
+
+def test_definite_revoke_rejection_is_terminal_without_retry(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    tenant, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    response = client.post(
+        f"/api/v1/connections/{connection_id}/revoke",
+        headers=headers(csrf, "connection-job-recovery-rejected"),
+    )
+    assert response.status_code == 202, response.text
+    job_id = response.json()["data"]["id"]
+
+    def rejected(_external_id: str) -> None:
+        raise ProviderError("provider_request_failed_400", http_status=400)
+
+    fake.revoke_session = rejected  # type: ignore[method-assign]
+    assert run_once(settings=client.app.state.settings, adapter=fake) is True
+    assert run_once(settings=client.app.state.settings, adapter=fake) is False
+
+    state = _job_state(db_engine, job_id)
+    assert state["status"] == "failed"
+    assert state["error_code"] == "PROVIDER_REJECTED"
+    assert (
+        _connection_state(db_engine, tenant["id"], connection_id)["status"]
+        == "disabled"
+    )
+
+
+def test_expired_running_check_is_reclaimed_with_new_generation(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    tenant, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    job_id = _enqueue_check(client, csrf, connection_id)
+    _make_running_lease_expired(db_engine, job_id)
+
+    claim = _claim_next_connection_job(tenant["id"], connection_id)
+
+    assert isinstance(claim, ConnectionJobClaim)
+    assert claim.generation == 2
+    assert claim.attempt == 2
+
+
+def test_expired_running_revoke_is_unknown_without_second_provider_call(
+    client,
+    seed_operator,
+    db_engine,
+):
+    fake = FakeAdapter()
+    tenant, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    response = client.post(
+        f"/api/v1/connections/{connection_id}/revoke",
+        headers=headers(csrf, "connection-job-recovery-expired-revoke"),
+    )
+    assert response.status_code == 202, response.text
+    job_id = response.json()["data"]["id"]
+    _make_running_lease_expired(db_engine, job_id)
+
+    claim = _claim_next_connection_job(tenant["id"], connection_id)
+
+    assert claim is True
+    assert fake.revoked == []
+    state = _job_state(db_engine, job_id)
+    assert state["status"] == "failed"
+    assert state["error_code"] == "EXTERNAL_RESULT_UNKNOWN"
+    assert state["lease_generation"] == 2
