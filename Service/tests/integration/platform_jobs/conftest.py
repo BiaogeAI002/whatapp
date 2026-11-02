@@ -131,6 +131,47 @@ def platform_csrf(client, platform_actor) -> str:
 
 
 @pytest.fixture()
+def identity_client(
+    client,
+    make_tenant,
+    make_user,
+    make_membership,
+) -> Callable[[str], dict[str, str]]:
+    def _prepare(identity: str) -> dict[str, str]:
+        client.cookies.clear()
+        if identity == "anonymous":
+            return {}
+        if identity == "tenant_m":
+            tenant = make_tenant()
+            user = make_user(password_hash=sec.hash_password(PASSWORD))
+            make_membership(
+                tenant_id=tenant["id"],
+                user_id=user["id"],
+                login_name="h1c-command-m",
+                status="active",
+            )
+            response = client.post(
+                "/api/v1/auth/login",
+                json={
+                    "tenant_code": tenant["code"],
+                    "username": "h1c-command-m",
+                    "password": PASSWORD,
+                },
+                headers=ORIGIN,
+            )
+            assert response.status_code == 200, response.text
+            return {}
+        if identity == "support_s":
+            client.cookies.set("wa_support_session", "invalid")
+            return {}
+        if identity == "api_key":
+            return {"X-API-Key": "invalid"}
+        raise AssertionError(f"unknown identity fixture: {identity}")
+
+    return _prepare
+
+
+@pytest.fixture()
 def platform_job_factory(db_engine, platform_actor):
     def _make(
         *,

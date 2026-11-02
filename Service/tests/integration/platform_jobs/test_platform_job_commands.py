@@ -13,6 +13,7 @@ from app.modules.identity.models import (
     PlatformAuditLog,
     PlatformMembership,
     PlatformRolePermission,
+    Tenant,
     TenantDomain,
 )
 from app.modules.platform_jobs import commands
@@ -543,6 +544,166 @@ def test_retry_unknown_and_cross_namespace_do_not_touch_tenant_job(
     )
     assert response.status_code == 409
 
+    with Session(db_engine) as session:
+        tenant_job = session.get(
+            JobRun,
+            (shared_job_ids["tenant"]["id"], shared_job_ids["id"]),
+        )
+    assert tenant_job is not None
+    assert tenant_job.status == "pending"
+    assert tenant_job.version == 1
+
+
+@pytest.mark.parametrize("identity", ["anonymous", "tenant_m", "support_s", "api_key"])
+def test_platform_commands_reject_non_p_identities(
+    client,
+    identity_client,
+    platform_job_factory,
+    identity,
+):
+    job_id = platform_job_factory(status="pending")
+    headers = identity_client(identity)
+    cancel = client.post(
+        f"/api/v1/platform-jobs/{job_id}/cancel",
+        headers={
+            **headers,
+            **ORIGIN,
+            "X-CSRF-Token": "not-a-platform-csrf",
+            "If-Match": '"1"',
+        },
+    )
+    retry = client.post(
+        f"/api/v1/platform-jobs/{job_id}/retry",
+        headers={
+            **headers,
+            **ORIGIN,
+            "X-CSRF-Token": "not-a-platform-csrf",
+            "If-Match": '"1"',
+            "Idempotency-Key": f"h1c-{identity}-retry",
+        },
+    )
+    assert cancel.status_code == 401
+    assert retry.status_code == 401
+
+
+def test_current_p_command_permissions_are_rechecked_before_mutation(
+    client,
+    db_engine,
+    platform_actor,
+    platform_csrf,
+    failed_domain_job,
+):
+    job_id, _ = failed_domain_job
+    with Session(db_engine) as session:
+        for grant in session.execute(
+            select(PlatformRolePermission).where(
+                PlatformRolePermission.role_id == platform_actor["role_id"],
+                PlatformRolePermission.permission_code.in_(
+                    ("platform.jobs.cancel", "platform.jobs.retry")
+                ),
+            )
+        ).scalars():
+            session.delete(grant)
+        session.commit()
+
+    cancel = client.post(
+        f"/api/v1/platform-jobs/{job_id}/cancel",
+        headers=_headers(platform_csrf, 1),
+    )
+    retry = client.post(
+        f"/api/v1/platform-jobs/{job_id}/retry",
+        headers=_retry_headers(platform_csrf, 1, "h1c-permission-revoked"),
+    )
+    assert cancel.status_code == 403
+    assert retry.status_code == 403
+    with Session(db_engine) as session:
+        source = session.get(PlatformJobRun, job_id)
+        assert source is not None
+        assert source.status == "failed"
+        assert source.version == 1
+        assert session.execute(
+            select(PlatformJobRun).where(PlatformJobRun.retry_of_job_id == job_id)
+        ).scalar_one_or_none() is None
+
+
+def test_cross_tenant_domain_isolation_for_retry_and_cancel(
+    client,
+    db_engine,
+    platform_csrf,
+    domain_factory,
+    platform_job_factory,
+):
+    domain_a = domain_factory()
+    domain_b = domain_factory()
+    retry_source = platform_job_factory(
+        status="failed",
+        resource_id=domain_a["id"],
+        error_code="DNS_RETRY_EXHAUSTED",
+    )
+    cancel_source = platform_job_factory(status="pending", resource_id=domain_a["id"])
+
+    retry = client.post(
+        f"/api/v1/platform-jobs/{retry_source}/retry",
+        headers=_retry_headers(platform_csrf, 1, "h1c-cross-tenant-retry"),
+    )
+    cancel = client.post(
+        f"/api/v1/platform-jobs/{cancel_source}/cancel",
+        headers=_headers(platform_csrf, 1),
+    )
+    assert retry.status_code in {200, 202}, retry.text
+    assert cancel.status_code == 200, cancel.text
+    with Session(db_engine) as session:
+        domain_b_row = session.get(
+            TenantDomain,
+            (domain_b["tenant_id"], domain_b["id"]),
+        )
+    assert domain_b_row is not None
+    assert domain_b_row.version == 1
+    assert domain_b_row.verified_at is None
+
+
+def test_retry_rejects_inactive_source_tenant(
+    client,
+    db_engine,
+    platform_csrf,
+    domain_factory,
+    platform_job_factory,
+):
+    domain = domain_factory()
+    source_id = platform_job_factory(
+        status="failed",
+        resource_id=domain["id"],
+        error_code="DNS_RETRY_EXHAUSTED",
+    )
+    with Session(db_engine) as session:
+        tenant = session.get(Tenant, domain["tenant_id"])
+        assert tenant is not None
+        tenant.status = "suspended"
+        session.commit()
+    response = client.post(
+        f"/api/v1/platform-jobs/{source_id}/retry",
+        headers=_retry_headers(platform_csrf, 1, "h1c-inactive-tenant"),
+    )
+    assert response.status_code == 409
+    with Session(db_engine) as session:
+        assert session.execute(
+            select(PlatformJobRun).where(
+                PlatformJobRun.retry_of_job_id == source_id
+            )
+        ).scalar_one_or_none() is None
+
+
+def test_cancel_same_uuid_does_not_mutate_tenant_job(
+    client,
+    db_engine,
+    platform_csrf,
+    shared_job_ids,
+):
+    response = client.post(
+        f"/api/v1/platform-jobs/{shared_job_ids['id']}/cancel",
+        headers=_headers(platform_csrf, 1),
+    )
+    assert response.status_code == 200, response.text
     with Session(db_engine) as session:
         tenant_job = session.get(
             JobRun,
