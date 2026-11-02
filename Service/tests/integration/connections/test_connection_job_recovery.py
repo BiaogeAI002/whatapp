@@ -690,3 +690,19 @@ def test_worker_finalizes_expired_running_revoke_without_provider_call(
     assert state["status"] == "failed"
     assert state["error_code"] == "EXTERNAL_RESULT_UNKNOWN"
     assert state["lease_generation"] == 2
+
+
+def test_connection_worker_refuses_suspended_tenant(client, seed_operator, db_engine):
+    fake = FakeAdapter()
+    tenant, csrf, connection_id = setup_connection(client, seed_operator, fake)
+    job_id = _enqueue_check(client, csrf, connection_id)
+    calls = _count_status_calls(fake)
+    with db_engine.begin() as connection:
+        connection.execute(
+            text("UPDATE tenants SET status='suspended' WHERE id=UNHEX(REPLACE(:id,'-',''))"),
+            {"id": tenant["id"]},
+        )
+    assert run_once(adapter=fake) is True
+    assert calls == []
+    assert _job_state(db_engine, job_id)["status"] == "failed"
+    assert _connection_state(db_engine, tenant["id"], connection_id)["last_checked_at"] is None

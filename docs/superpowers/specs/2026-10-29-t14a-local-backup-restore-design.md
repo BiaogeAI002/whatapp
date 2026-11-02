@@ -89,3 +89,7 @@ notification payloads, cookies, MFA secrets or file contents.
 - restored app can be read without enabling SMTP or Evolution;
 - measured local duration is recorded, with production RPO/RTO explicitly
   not claimed.
+
+## Stream completion correction (2026-11-01)
+
+The envelope is now WABK2: data chunk AAD is `WABK2`, and an authenticated empty terminal chunk uses `WABK2:end`. Decryption requires that terminal followed by EOF and rejects oversized chunks. Manifest remains v1. The current restore path rejects WABK1; preserve historical packages and regenerate from an available source. See [review](../../delivery/REV-025-042-TECHNICAL-REVIEW.md) for regressions and the fresh real MySQL drill.

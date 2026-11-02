@@ -546,3 +546,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] T14-A local accepted；生产 RPO/RTO、备份调度、对象存储、告警、跨区域
   恢复和 T02-T12 冻结后的最终演练仍归 OPS-001/T14。
 - [ ] REV-040 independent review pending；不合并 `main`。
+
+## 2026-11-01 REV-025–042 技术补审
+
+本批覆盖公告/字典、审计、Job 读取/取消/重试/恢复、隐私导出/擦除、通知、备份、连接/平台 Job 共 18 项。逐项发现与最终门禁见[技术补审报告](REV-025-042-TECHNICAL-REVIEW.md)，当前状态以[审核登记表](REVIEW-APPROVAL-REGISTER.md)为准。历史 local accepted、independent review pending 和未合并说明仅记录当时状态，不覆盖本次结论；完整 T12/T14、真实 SMTP 与 OPS-001 不由技术补审自动转 done。

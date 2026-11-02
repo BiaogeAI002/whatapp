@@ -12,6 +12,9 @@ import { authStore } from '../../auth/authStore'
 
 const rows = ref<PrivacyRequestView[]>([])
 const loading = ref(false)
+const nextCursor = ref<string | null>(null)
+let disposed = false
+let listGeneration = 0
 const error = ref('')
 const createOpen = ref(false)
 const creating = ref(false)
@@ -63,7 +66,7 @@ function clearStatusPoll() {
 function scheduleStatusPoll() {
   clearStatusPoll()
   if (
-    !canReview.value ||
+    disposed || !canReview.value ||
     ![...Object.values(exportStates), ...Object.values(eraseStates)].some(state =>
       ['pending', 'running', 'retrying'].includes(state.status),
     )
@@ -76,6 +79,8 @@ function scheduleStatusPoll() {
 }
 
 async function loadStatusStates() {
+  if (disposed) return
+  const generation = listGeneration
   const exports = rows.value.filter(
     item => item.action === 'export' && item.decision === 'approved',
   )
@@ -86,24 +91,29 @@ async function loadStatusStates() {
     [
       ...exports.map(async item => {
         try {
-          exportStates[item.id] = (await api.getPrivacyExport(item.id)).data
+          const result = await api.getPrivacyExport(item.id)
+          if (!disposed && generation === listGeneration) exportStates[item.id] = result.data
         } catch (caught) {
-          error.value = describe(caught)
+          if (!disposed && generation === listGeneration) error.value = describe(caught)
         }
       }),
       ...erases.map(async item => {
         try {
-          eraseStates[item.id] = (await api.getPrivacyErase(item.id)).data
+          const result = await api.getPrivacyErase(item.id)
+          if (!disposed && generation === listGeneration) eraseStates[item.id] = result.data
         } catch (caught) {
-          error.value = describe(caught)
+          if (!disposed && generation === listGeneration) error.value = describe(caught)
         }
       }),
     ],
   )
-  scheduleStatusPoll()
+  if (!disposed && generation === listGeneration) scheduleStatusPoll()
 }
 
-async function load() {
+async function load(more = false) {
+  if (loading.value || disposed) return
+  const generation = ++listGeneration
+  clearStatusPoll()
   loading.value = true
   error.value = ''
   try {
@@ -113,10 +123,21 @@ async function load() {
       error.value = '缺少 privacy.review 权限'
       return
     }
-    rows.value = (await api.listPrivacyRequests({ limit: 20 })).data
+    const result = await api.listPrivacyRequests({
+      limit: 20,
+      ...(more && nextCursor.value ? { cursor: nextCursor.value } : {}),
+    })
+    if (disposed || generation !== listGeneration) return
+    // 游标分页保留已展示的申请；刷新后只轮询当前列表中的执行状态。
+    rows.value = more ? [...rows.value, ...result.data] : result.data
+    nextCursor.value = result.page.next_cursor ?? null
+    if (!more) {
+      for (const key of Object.keys(exportStates)) delete exportStates[key]
+      for (const key of Object.keys(eraseStates)) delete eraseStates[key]
+    }
     await loadStatusStates()
   } catch (caught) {
-    rows.value = []
+    if (!more) rows.value = []
     error.value = describe(caught)
   } finally {
     loading.value = false
@@ -270,7 +291,11 @@ onMounted(() => {
   void load()
 })
 
-onUnmounted(clearStatusPoll)
+onUnmounted(() => {
+  disposed = true
+  listGeneration += 1
+  clearStatusPoll()
+})
 </script>
 
 <template>
@@ -306,7 +331,7 @@ onUnmounted(clearStatusPoll)
         >
           新建隐私请求
         </el-button>
-        <el-button :loading="loading" @click="load">刷新</el-button>
+        <el-button :loading="loading" @click="load()">刷新</el-button>
       </div>
     </el-card>
 
@@ -426,6 +451,10 @@ onUnmounted(clearStatusPoll)
         </div>
       </el-card>
     </div>
+
+    <el-button v-if="nextCursor && canReview" :loading="loading" @click="load(true)">
+      加载更多
+    </el-button>
 
     <el-card shadow="never" class="recovery-runbook">
       <template #header>

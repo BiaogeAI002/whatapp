@@ -15,7 +15,7 @@ from app.modules.files.service import (
     stage_generated_file,
 )
 from app.modules.identity import audit
-from app.modules.identity.models import JobRun, Membership
+from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.privacy.export_data import build_contact_privacy_export
@@ -203,10 +203,14 @@ def process_privacy_export_job(
             or export.requested_by != request.requested_by
         ):
             return False
+        tenant = session.get(Tenant, tenant_id)
         member = session.get(Membership, (tenant_id, job.initiator_id))
         current_permissions = permissions(session, tenant_id, job.initiator_id)
         if (
-            member is None
+            tenant is None
+            or tenant.status != "active"
+            or (tenant.expires_at is not None and tenant.expires_at <= now())
+            or member is None
             or member.status != "active"
             or "privacy.approve" not in current_permissions
         ):
@@ -257,6 +261,20 @@ def process_privacy_export_job(
                 or job.lease_until <= now()
             ):
                 return False
+            # 报告生成可能耗时；发布私有文件前重新验证租户与审批人，避免撤权后产出 PII。
+            tenant = session.get(Tenant, tenant_id, with_for_update=True)
+            member = session.get(Membership, (tenant_id, job.initiator_id), with_for_update=True)
+            if (
+                tenant is None
+                or tenant.status != "active"
+                or (tenant.expires_at is not None and tenant.expires_at <= now())
+                or member is None
+                or member.status != "active"
+                or "privacy.approve" not in permissions(session, tenant_id, job.initiator_id)
+            ):
+                raise ServiceError(
+                    "PRIVACY_EXPORT_PERMISSION_REVOKED", "隐私导出审批权限已失效", status_code=403
+                )
             file_row = stage_generated_file(
                 session,
                 tenant_id,

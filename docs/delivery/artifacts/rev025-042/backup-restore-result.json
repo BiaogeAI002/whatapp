@@ -1,0 +1,37 @@
+{
+  "source_database": "wa_rev040_wabk2_20261101_test",
+  "target_database": "wa_rev040_restore_20261101_test",
+  "migration_revision": "b8f3d1a6c942",
+  "table_counts": {
+    "tenants": 2,
+    "users": 2,
+    "memberships": 2,
+    "audit_logs": 2,
+    "notification_deliveries": 3,
+    "notification_attempts": 1,
+    "job_runs": 1,
+    "files": 1,
+    "messages": 2
+  },
+  "notification_states": {
+    "accepted": 1,
+    "pending": 1,
+    "unknown": 1
+  },
+  "unknown_next_attempt": 0,
+  "private_file_count": 1,
+  "encrypted_backup_bytes": 19362,
+  "restore_seconds": 2.893,
+  "corruption_rejected": true,
+  "existing_target_rejected": true,
+  "source_writes_stopped_self_attested": true,
+  "seeded_restore": {
+    "tenants": 2,
+    "conversations": 2,
+    "messages": 2,
+    "files": 1,
+    "jobs": 1,
+    "notifications": 3
+  },
+  "production_rpo_rto_claimed": false
+}

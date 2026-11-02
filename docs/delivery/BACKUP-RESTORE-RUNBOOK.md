@@ -55,3 +55,9 @@ Service/.venv/bin/python Service/scripts/backup_restore.py restore \
 On archive/authentication/hash failure, do not import any data. On import or
 verification failure, the tool drops the newly created target schema. Never
 repair a restore by editing manifest hashes.
+
+## WABK2 technical review (2026-11-01)
+
+Current encrypted streams use `WABK2` with an authenticated terminal block. Missing terminal blocks, trailing bytes and oversized chunks are rejected. The manifest remains version 1. The current CLI rejects historical `WABK1` packages; preserve them and regenerate a WABK2 snapshot from an available source before relying on the current restore path. There is no legacy converter.
+
+The fresh isolated MySQL drill at revision `b8f3d1a6c942` restored two tenants and private bytes in 2.893 seconds without starting workers/providers. See [machine result](artifacts/rev025-042/backup-restore-result.json) and [review](REV-025-042-TECHNICAL-REVIEW.md). Production RPO/RTO remains outside this command’s authorization.

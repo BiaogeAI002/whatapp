@@ -415,3 +415,29 @@ def test_naive_expiry_and_patch_validation_fail_closed(
         params={"published": "true"},
     )
     assert published.json()["data"] == []
+
+
+def test_publish_revalidates_existing_audience_after_organization_disabled(
+    client,
+    announcement_setup,
+    switch_actor,
+    db_engine,
+):
+    from sqlalchemy.orm import Session
+
+    from app.modules.identity.models import Organization
+
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    created = _create(client, writer, _body(announcement_setup)).json()["data"]
+    with Session(db_engine) as session:
+        org = session.get(
+            Organization, (announcement_setup["tenant"]["id"], announcement_setup["org_a"]["id"])
+        )
+        org.enabled = False
+        session.commit()
+    response = client.patch(
+        f"/api/v1/announcements/{created['id']}",
+        json={"published": True},
+        headers=_headers(writer, version=created["version"]),
+    )
+    assert response.status_code == 422, response.text

@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.modules.identity import security as sec
 from app.modules.identity.mfa_secrets import SecretKeyring
 from app.modules.identity.models import (
+    MemberInvitation,
     MemberRole,
     Role,
     RolePermission,
@@ -49,9 +50,9 @@ def _tenant_actor(
     with Session(db_engine) as session:
         user_row = session.get(User, user_id)
         assert user_row is not None
-        user_row.mfa_secret_ref = SecretKeyring.from_settings(
-            Settings(app_env="test")
-        ).encrypt(secret, context=f"user-mfa:{user_id}")
+        user_row.mfa_secret_ref = SecretKeyring.from_settings(Settings(app_env="test")).encrypt(
+            secret, context=f"user-mfa:{user_id}"
+        )
         role = Role(
             tenant_id=tenant["id"],
             name=f"notification-{uuid.uuid4().hex[:8]}",
@@ -111,7 +112,8 @@ def _seed_notification(
     status: str = "failed",
     retryable: bool = True,
 ) -> str:
-    settings = Settings(app_env="test", secret_key="notification-api-secret")
+    settings = Settings(app_env="test")
+    capability_token = uuid.uuid4().hex
     with Session(db_engine) as session:
         delivery = enqueue_notification(
             session,
@@ -120,12 +122,17 @@ def _seed_notification(
             recipient="member@example.com",
             payload={
                 "recipient": "member@example.com",
-                "token": "invite-token",
+                "token": capability_token,
                 "login_name": "new-member",
             },
             expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
             settings=settings,
         )
+        session.add(MemberInvitation(
+            tenant_id=tenant_id, email="member@example.com", login_name="new-member",
+            role_ids=[], token_hash=sec.token_hash(capability_token),
+            expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
+        ))
         row = session.get(NotificationDelivery, (tenant_id, delivery["id"]))
         assert row is not None
         row.status = status
@@ -330,3 +337,73 @@ def test_notification_detail_is_tenant_isolated(
     response = client.get(f"/api/v1/notification-logs/{other_id}")
 
     assert response.status_code == 404
+
+
+def test_retry_reuses_expired_idempotency_key_without_integrity_error(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_membership,
+):
+    from sqlalchemy import select
+
+    from app.modules.developer.models import IdempotencyRecord
+
+    actor = _tenant_actor(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        make_membership,
+        permissions=("notifications.read", "notifications.retry"),
+    )
+    tenant_id = actor["tenant"]["id"]
+    delivery_id = _seed_notification(db_engine, tenant_id)
+    headers = {
+        **ORIGIN,
+        "X-CSRF-Token": actor["csrf"],
+        "If-Match": '"2"',
+        "Idempotency-Key": "notification-expired-retry-01",
+    }
+    response = client.post(f"/api/v1/notification-logs/{delivery_id}/retry", headers=headers)
+    assert response.status_code == 202
+    with Session(db_engine) as session:
+        record = session.scalar(
+            select(IdempotencyRecord).where(IdempotencyRecord.key == headers["Idempotency-Key"])
+        )
+        record.expires_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1)
+        row = session.get(NotificationDelivery, (tenant_id, delivery_id))
+        row.status = "failed"
+        row.retryable = True
+        row.version += 1
+        headers["If-Match"] = f'"{row.version}"'
+        session.commit()
+    retry = client.post(f"/api/v1/notification-logs/{delivery_id}/retry", headers=headers)
+    assert retry.status_code == 202, retry.text
+
+
+def test_manual_retry_refuses_consumed_capability(
+    client, db_engine, make_tenant, make_user, make_membership,
+):
+    from sqlalchemy import select
+
+    actor = _tenant_actor(
+        client, db_engine, make_tenant, make_user, make_membership,
+        permissions=("notifications.read", "notifications.retry"),
+    )
+    notification_id = _seed_notification(db_engine, actor["tenant"]["id"])
+    with Session(db_engine) as session:
+        invite = session.scalar(select(MemberInvitation))
+        invite.consumed_at = datetime.now(UTC).replace(tzinfo=None)
+        session.commit()
+    response = client.post(
+        f"/api/v1/notification-logs/{notification_id}/retry",
+        headers={**ORIGIN, "X-CSRF-Token": actor["csrf"], "If-Match": '"2"',
+                 "Idempotency-Key": "consumed-capability-retry"},
+    )
+    assert response.status_code == 409, response.text
+    with Session(db_engine) as session:
+        row = session.get(NotificationDelivery, (actor["tenant"]["id"], notification_id))
+        assert row.status == "failed"
+        assert row.version == 2

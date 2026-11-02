@@ -581,3 +581,17 @@ GET `/analytics/visits`、`/visitors/online` 增加 ip_network、referrer_origin
 GET 访客详情增加 started_at、last_seen_at、page_view_count、current_path（仅路径）、source_kind、referrer_origin?、device_type?、browser_family?、network_prefix?，均按同意/权限脱敏；“原始数据”是此白名单 DTO 和聚合 engagement，并非原 Webhook/body。拒绝/撤回分析时不保存/清除来源、网段、画像字段，必要客服仍可用；默认最多保留 30 天且 DEC05 可缩短。
 
 导出只允许当前用户有权读取的同一过滤字段集合；IP筛选失权时 403 而非忽略条件导出全表。网络画像不同于服务地区说明，两者不能混用。访客统计不按此网段合并 UV/用户。
+
+## 2026-11-01 技术补审：既有执行边界澄清
+
+本批不新增路由或 DTO，以下约束在异步执行和重复请求中继续适用：
+
+- 公告 PATCH/publish 省略 audience 时也须重验原组织仍同租户、非空且 enabled，不能沿用已停用组织发布。
+- Privacy cursor 必须是规定对象结构；数组/标量 JSON 为 400。前端支持既有 next_cursor 继续加载。
+- Contact 隐私导出最终发布、擦除文件阶段须保持有效租户、审批成员当前权限和当前 Job 租约/generation；排队不永久授予执行资格。
+- 通知 retry 有效幂等重放返回原结果，过期记录可清理复用；通知行锁后重读幂等事实，冲突事务的状态/审计一起回滚。
+- 邀请/重置通知的实际发送和新一次手动 retry 均须对应未消费、未过期的一次性 capability；新重试遇无效载荷/失效 capability 返回 409。
+- SMTP 开始提交后断连、processing 租约遗失或提交后租约丢失均为 unknown，禁止自动重发；发送前租约失效或租户不可用不调用 provider。
+- 全部连接 Job 在 provider I/O 前重验租户；revoke unknown 继续禁止自动重放。
+
+实际验证与外部证据限制见[技术补审报告](../delivery/REV-025-042-TECHNICAL-REVIEW.md)。

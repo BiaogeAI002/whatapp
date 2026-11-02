@@ -85,6 +85,47 @@ beforeEach(() => {
 })
 
 describe('PrivacyView', () => {
+  it('loads the next cursor page so requests after the first twenty remain reviewable', async () => {
+    vi.mocked(api.listPrivacyRequests)
+      .mockResolvedValueOnce({ data: [request], page: { limit: 20, next_cursor: 'older-page' }, trace_id: 'page-1' })
+      .mockResolvedValueOnce({ data: [{ ...request, id: 'older-request', reason: '第二页待审批' }], page: { limit: 20, next_cursor: null }, trace_id: 'page-2' })
+    const wrapper = render()
+    await flushPromises()
+    const more = wrapper.findAll('button').find(button => button.text() === '加载更多')
+    expect(more).toBeDefined()
+    await more!.trigger('click')
+    await flushPromises()
+    expect(api.listPrivacyRequests).toHaveBeenLastCalledWith({ limit: 20, cursor: 'older-page' })
+    expect(wrapper.text()).toContain('主体要求删除数据')
+    expect(wrapper.text()).toContain('第二页待审批')
+    expect(wrapper.findAll('button').some(button => button.text() === '加载更多')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('does not restart polling when a status response arrives after unmount', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(api.listPrivacyRequests).mockResolvedValue({
+        data: [{ ...request, action: 'export', decision: 'approved' }],
+        page: { limit: 20, next_cursor: null }, trace_id: 'page-1',
+      })
+      let resolveStatus!: (value: Awaited<ReturnType<typeof api.getPrivacyExport>>) => void
+      vi.spyOn(api, 'getPrivacyExport').mockImplementation(() => new Promise(resolve => { resolveStatus = resolve }))
+      const wrapper = render()
+      await flushPromises()
+      wrapper.unmount()
+      resolveStatus({ data: {
+        request_id: request.id, status: 'running', file_id: null, filename: null,
+        size_bytes: null, sha256: null, expires_at: null, error_code: null, download_available: false,
+      }, trace_id: 'late-status' })
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(2100)
+      expect(api.getPrivacyExport).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('loads real requests and approves into a pending privacy Job', async () => {
     const wrapper = render()
     await flushPromises()

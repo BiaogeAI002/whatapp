@@ -13,7 +13,7 @@ from app import db
 from app.core.config import Settings
 from app.modules.conversations.models import Contact
 from app.modules.identity import audit
-from app.modules.identity.models import JobRun, Membership
+from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.privacy.erase_data import preflight_contact_erase
@@ -133,9 +133,13 @@ def _approver_has_permission(
     tenant_id: str,
     member_id: str,
 ) -> bool:
-    member = session.get(Membership, (tenant_id, member_id))
+    tenant = session.get(Tenant, tenant_id, with_for_update=True)
+    member = session.get(Membership, (tenant_id, member_id), with_for_update=True)
     return bool(
-        member is not None
+        tenant is not None
+        and tenant.status == "active"
+        and (tenant.expires_at is None or tenant.expires_at > now())
+        and member is not None
         and member.status == "active"
         and "privacy.approve" in permissions(session, tenant_id, member_id)
     )
@@ -163,9 +167,7 @@ def _validate_live_claim(
             .with_for_update()
         ).scalar_one_or_none()
         contact = (
-            session.get(Contact, (tenant_id, request.subject_id))
-            if request is not None
-            else None
+            session.get(Contact, (tenant_id, request.subject_id)) if request is not None else None
         )
         if (
             job is None
@@ -285,10 +287,7 @@ def _set_retrying(
             .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
             .with_for_update()
         ).scalar_one_or_none()
-        if (
-            job is None
-            or not _claim_is_current(job, generation=generation, current=current)
-        ):
+        if job is None or not _claim_is_current(job, generation=generation, current=current):
             return False
         job.status = "retrying"
         job.error_code = error_code
@@ -538,6 +537,7 @@ def process_privacy_erase_job(
         process_pending_erase_files(
             tenant_id=tenant_id,
             receipt_id=receipt_id,
+            generation=generation,
             settings=settings,
         )
         states = _file_state(tenant_id, receipt_id)

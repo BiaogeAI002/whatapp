@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import db
@@ -21,9 +22,11 @@ from app.modules.audit_logs.service import (
 )
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity import audit
+from app.modules.identity.models import MemberInvitation, PasswordResetToken
+from app.modules.identity.security import token_hash
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.notifications.models import NotificationAttempt, NotificationDelivery
-from app.modules.notifications.secrets import NotificationSecretStore
+from app.modules.notifications.secrets import NotificationSecretError, NotificationSecretStore
 
 _RETRY_OPERATION = "notification.retry"
 _IDEMPOTENCY_TTL = timedelta(hours=24)
@@ -119,11 +122,7 @@ def list_notifications(
                 "kind": kind,
                 "channel": channel,
                 "status": status,
-                "from": (
-                    normalized_from.isoformat()
-                    if normalized_from is not None
-                    else None
-                ),
+                "from": (normalized_from.isoformat() if normalized_from is not None else None),
                 "to": normalized_to.isoformat() if normalized_to is not None else None,
             },
             sort_keys=True,
@@ -194,6 +193,55 @@ def get_notification(tenant_id: str, notification_id: str) -> dict[str, Any]:
         return _view(session, row)
 
 
+
+def capability_available(
+    session: Session, *, tenant_id: str, kind: str, payload: dict[str, Any],
+) -> bool:
+    token = payload.get("token")
+    if not isinstance(token, str) or not token:
+        return False
+    if kind == "member_invitation":
+        return session.scalar(select(MemberInvitation.id).where(
+            MemberInvitation.tenant_id == tenant_id,
+            MemberInvitation.token_hash == token_hash(token),
+            MemberInvitation.consumed_at.is_(None),
+            MemberInvitation.expires_at > now(),
+        )) is not None
+    if kind == "password_reset":
+        return session.scalar(select(PasswordResetToken.id).where(
+            PasswordResetToken.token_hash == token_hash(token),
+            PasswordResetToken.consumed_at.is_(None),
+            PasswordResetToken.expires_at > now(),
+        )) is not None
+    return False
+
+
+def _retry_record(session, tenant_id, actor_id, key, *, current=False):
+    query = select(IdempotencyRecord).where(
+        IdempotencyRecord.tenant_id == tenant_id,
+        IdempotencyRecord.actor_type == "member",
+        IdempotencyRecord.actor_id == actor_id,
+        IdempotencyRecord.operation == _RETRY_OPERATION,
+        IdempotencyRecord.key == key,
+    )
+    return session.scalar(query.with_for_update() if current else query)
+
+
+def _retry_replay(session, existing, request_hash):
+    if existing is None:
+        return None
+    if existing.expires_at <= now():
+        session.delete(existing)
+        session.flush()
+        return None
+    if existing.request_hash != request_hash:
+        raise ServiceError(STATE_CONFLICT, "Idempotency-Key 已用于不同的重试请求", status_code=409)
+    row = session.get(NotificationDelivery, (existing.tenant_id, existing.resource_id))
+    if row is None:
+        raise ServiceError(STATE_CONFLICT, "重试幂等结果已失效", status_code=409)
+    return _view(session, row)
+
+
 def retry_notification(
     tenant_id: str,
     notification_id: str,
@@ -201,6 +249,43 @@ def retry_notification(
     actor_id: str,
     expected_version: int,
     idempotency_key: str,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    try:
+        return _retry_notification(
+            tenant_id,
+            notification_id,
+            actor_id=actor_id,
+            expected_version=expected_version,
+            idempotency_key=idempotency_key,
+            settings=settings,
+        )
+    except IntegrityError as exc:
+        # 并发请求复用同 key 时，失败事务包含状态和审计的写入全部回滚。
+        with db.session() as session:
+            record = _retry_record(session, tenant_id, actor_id, idempotency_key)
+            if record is not None and record.expires_at > now():
+                intent = hashlib.sha256(
+                    json.dumps(
+                        {"notification_id": notification_id, "version": expected_version},
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ).encode()
+                ).hexdigest()
+                replay = _retry_replay(session, record, intent)
+                if replay is not None:
+                    return replay
+        raise ServiceError(STATE_CONFLICT, "通知重试发生并发冲突", status_code=409) from exc
+
+
+def _retry_notification(
+    tenant_id: str,
+    notification_id: str,
+    *,
+    actor_id: str,
+    expected_version: int,
+    idempotency_key: str,
+    settings: Settings | None = None,
 ) -> dict[str, Any]:
     request_hash = hashlib.sha256(
         json.dumps(
@@ -213,28 +298,10 @@ def retry_notification(
         ).encode()
     ).hexdigest()
     with db.session() as session:
-        existing = session.execute(
-            select(IdempotencyRecord).where(
-                IdempotencyRecord.tenant_id == tenant_id,
-                IdempotencyRecord.actor_type == "member",
-                IdempotencyRecord.actor_id == actor_id,
-                IdempotencyRecord.operation == _RETRY_OPERATION,
-                IdempotencyRecord.key == idempotency_key,
-            )
-        ).scalar_one_or_none()
-        if existing is not None and existing.expires_at > now():
-            if existing.request_hash != request_hash:
-                raise ServiceError(
-                    STATE_CONFLICT,
-                    "Idempotency-Key 已用于不同的重试请求",
-                    status_code=409,
-                )
-            row = session.get(
-                NotificationDelivery,
-                (tenant_id, existing.resource_id),
-            )
-            if row is not None:
-                return _view(session, row)
+        existing = _retry_record(session, tenant_id, actor_id, idempotency_key)
+        replay = _retry_replay(session, existing, request_hash)
+        if replay is not None:
+            return replay
 
         row = session.execute(
             select(NotificationDelivery)
@@ -250,6 +317,11 @@ def retry_notification(
                 "通知记录不存在",
                 status_code=404,
             )
+        # 等待同一通知行锁后读取最新幂等事实，两个同 key 请求都返回首次结果。
+        existing = _retry_record(session, tenant_id, actor_id, idempotency_key, current=True)
+        replay = _retry_replay(session, existing, request_hash)
+        if replay is not None:
+            return replay
         if row.version != expected_version:
             raise ServiceError(
                 VERSION_CONFLICT,
@@ -267,6 +339,15 @@ def retry_notification(
                 "通知当前不可重试",
                 status_code=409,
             )
+        # 手动重试不能重新排队已消费或失效的邀请/重置链接；载荷始终留在服务端。
+        try:
+            payload = NotificationSecretStore.from_settings(settings or Settings()).decrypt(
+                row.payload_ciphertext, tenant_id=tenant_id, delivery_id=row.id,
+            )
+        except NotificationSecretError as exc:
+            raise ServiceError(STATE_CONFLICT, "通知当前不可重试", status_code=409) from exc
+        if not capability_available(session, tenant_id=tenant_id, kind=row.kind, payload=payload):
+            raise ServiceError(STATE_CONFLICT, "通知当前不可重试", status_code=409)
         row.status = "pending"
         row.next_attempt_at = now()
         row.lease_until = None

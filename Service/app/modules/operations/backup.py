@@ -243,16 +243,21 @@ def encrypt_archive(archive: Path, encrypted: Path, passphrase: str) -> None:
     base_nonce = secrets.token_bytes(8)
     key = _backup_key(passphrase, salt)
     with archive.open("rb") as source, encrypted.open("wb") as output:
-        output.write(b"WABK1")
+        output.write(b"WABK2")
         output.write(salt)
         output.write(base_nonce)
         counter = 0
         while chunk := source.read(1024 * 1024):
             nonce = base_nonce + counter.to_bytes(4, "big")
-            encrypted_chunk = AESGCM(key).encrypt(nonce, chunk, b"WABK1")
+            encrypted_chunk = AESGCM(key).encrypt(nonce, chunk, b"WABK2")
             output.write(struct.pack(">I", len(encrypted_chunk)))
             output.write(encrypted_chunk)
             counter += 1
+        # 认证结束块绑定完整流；在数据块边界截断也不能被识别为完整备份。
+        nonce = base_nonce + counter.to_bytes(4, "big")
+        terminal = AESGCM(key).encrypt(nonce, b"", b"WABK2:end")
+        output.write(struct.pack(">I", len(terminal)))
+        output.write(terminal)
 
 
 def decrypt_archive(encrypted: Path, archive: Path, passphrase: str) -> None:
@@ -260,7 +265,7 @@ def decrypt_archive(encrypted: Path, archive: Path, passphrase: str) -> None:
         raise BackupError("backup passphrase is required")
     try:
         with encrypted.open("rb") as source, archive.open("wb") as output:
-            if source.read(5) != b"WABK1":
+            if source.read(5) != b"WABK2":
                 raise BackupError("encrypted backup header is invalid")
             salt = source.read(16)
             base_nonce = source.read(8)
@@ -268,24 +273,34 @@ def decrypt_archive(encrypted: Path, archive: Path, passphrase: str) -> None:
                 raise BackupError("encrypted backup header is truncated")
             key = _backup_key(passphrase, salt)
             counter = 0
+            finished = False
             while header := source.read(4):
                 if len(header) != 4:
                     raise BackupError("encrypted backup chunk is truncated")
                 length = struct.unpack(">I", header)[0]
+                if not 16 <= length <= 1024 * 1024 + 16:
+                    raise BackupError("encrypted backup chunk length is invalid")
                 encrypted_chunk = source.read(length)
-                if len(encrypted_chunk) != length or length < 16:
+                if len(encrypted_chunk) != length:
                     raise BackupError("encrypted backup chunk is truncated")
                 nonce = base_nonce + counter.to_bytes(4, "big")
                 try:
                     cleartext = AESGCM(key).decrypt(
                         nonce,
                         encrypted_chunk,
-                        b"WABK1",
+                        b"WABK2:end" if length == 16 else b"WABK2",
                     )
                 except Exception as exc:
                     raise BackupError("backup authentication failed") from exc
+                if length == 16:
+                    if source.read(1):
+                        raise BackupError("encrypted backup has trailing data")
+                    finished = True
+                    break
                 output.write(cleartext)
                 counter += 1
+            if not finished:
+                raise BackupError("encrypted backup end authentication is missing")
     except OSError as exc:
         raise BackupError("backup encryption file cannot be read") from exc
 

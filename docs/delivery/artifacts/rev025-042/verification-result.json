@@ -1,0 +1,66 @@
+{
+  "baseline": "27ce5fdaf5fbc3389928162f7ad5633b94fcd1e9",
+  "review_ids": [
+    "REV-025",
+    "REV-026",
+    "REV-027",
+    "REV-028",
+    "REV-029",
+    "REV-030",
+    "REV-031",
+    "REV-032",
+    "REV-033",
+    "REV-034",
+    "REV-035",
+    "REV-036",
+    "REV-037",
+    "REV-038",
+    "REV-039",
+    "REV-040",
+    "REV-041",
+    "REV-042"
+  ],
+  "reviewer": "current GPT direct code review; no valid second agent report",
+  "backend": {
+    "passed": 1305,
+    "warnings": 2,
+    "duration_seconds": 1193.18,
+    "line_percent": 92.92,
+    "branch_percent": 80.93,
+    "coverage_totals": {
+      "covered_lines": 13864,
+      "num_statements": 14920,
+      "percent_covered": 90.53009979611546,
+      "percent_covered_display": "91",
+      "missing_lines": 1056,
+      "excluded_lines": 55,
+      "percent_statements_covered": 92.92225201072387,
+      "percent_statements_covered_display": "93",
+      "num_branches": 3718,
+      "num_partial_branches": 571,
+      "covered_branches": 3009,
+      "missing_branches": 709,
+      "percent_branches_covered": 80.93060785368478,
+      "percent_branches_covered_display": "81"
+    },
+    "frozen_source_files": 398,
+    "frozen_source_hashes_unchanged": true
+  },
+  "frontend": {
+    "admin_passed": 299,
+    "client_passed": 56,
+    "features_passed": 1,
+    "ui_passed": 1,
+    "admin_lint_typecheck_build": "passed",
+    "client_typecheck": "passed"
+  },
+  "static": {
+    "ruff": "passed",
+    "mypy_source_files": 196,
+    "delivery_contract_tests_passed": 15,
+    "runtime_openapi_sha256": "b107fdf256c57d3c7e2c05de279be60cd98b4387291ea73470f39f21cbae8d78"
+  },
+  "fresh_real_smtp": false,
+  "fresh_chrome": false,
+  "production_rpo_rto_claimed": false
+}

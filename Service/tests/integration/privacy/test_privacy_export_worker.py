@@ -313,3 +313,38 @@ def test_worker_cleans_staged_file_when_audit_write_fails(
     assert export.file_id is None
     if private_root.exists():
         assert [path for path in private_root.rglob("*") if path.is_file()] == []
+
+
+def test_worker_rechecks_approver_after_build(privacy_setup, tmp_path, monkeypatch):
+    approved = _approved_export(privacy_setup)
+    original = worker_service.build_contact_privacy_export
+
+    def build_then_revoke(session, tenant_id, subject_id):
+        result = original(session, tenant_id, subject_id)
+        with db.session() as writer:
+            member = writer.get(Membership, (tenant_id, approved["approver"]["member_id"]))
+            member.status = "disabled"
+            writer.commit()
+        return result
+
+    monkeypatch.setattr(worker_service, "build_contact_privacy_export", build_then_revoke)
+    assert run_once(settings=Settings(app_env="test", files_private_dir=str(tmp_path)))
+    job, export, files = _state(approved["tenant"]["id"], approved["job_id"])
+    assert job.status == "failed"
+    assert job.error_code == "PRIVACY_EXPORT_PERMISSION_REVOKED"
+    assert export.file_id is None
+    assert files == []
+
+
+def test_worker_refuses_inactive_tenant(privacy_setup, tmp_path):
+    from app.modules.identity.models import Tenant
+
+    approved = _approved_export(privacy_setup)
+    with db.session() as session:
+        session.get(Tenant, approved["tenant"]["id"]).status = "suspended"
+        session.commit()
+    assert run_once(settings=Settings(app_env="test", files_private_dir=str(tmp_path)))
+    job, export, files = _state(approved["tenant"]["id"], approved["job_id"])
+    assert job.status == "failed"
+    assert export.file_id is None
+    assert files == []

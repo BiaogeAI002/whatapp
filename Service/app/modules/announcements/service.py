@@ -534,8 +534,11 @@ def patch_announcement(
                 tenant_id,
                 [str(value) for value in organization_ids],
             )
-        elif _audience_ids(session, tenant_id, row.id) == []:
-            raise _invalid("公告必须选择至少一个组织")
+        else:
+            # 发布或编辑也会使公告生效，既有受众在本次写入时仍须启用。
+            _validate_organizations(
+                session, tenant_id, _audience_ids(session, tenant_id, row.id)
+            )
 
         expires_at = (
             _utc_naive(changes["expires_at"])

@@ -271,3 +271,13 @@ def test_restricted_session_cannot_review_or_create_privacy_requests(
     created = _create(client, privacy_setup, csrf)
     assert created.status_code == 403, created.text
     assert created.json()["error"]["code"] == "FORBIDDEN"
+
+
+def test_privacy_list_rejects_non_object_cursor(client, privacy_setup):
+    import base64
+
+    csrf = _login(client, privacy_setup["requester"])
+    assert csrf
+    cursor = base64.urlsafe_b64encode(b"[]").decode()
+    response = client.get("/api/v1/privacy-requests", params={"cursor": cursor})
+    assert response.status_code == 400, response.text

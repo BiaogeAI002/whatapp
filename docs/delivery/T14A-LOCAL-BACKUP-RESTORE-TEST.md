@@ -63,3 +63,9 @@ The final Service suite passed **1142 tests**. The review/backup targeted set
 passed **38 tests**. Coverage passed at **line 92.70% / branch 80.11%**; Ruff,
 mypy 186 source files, Alembic, `pnpm check`, Compose, JSON and diff checks
 passed.
+
+## Technical review rerun (2026-11-01)
+
+The 2026-10-29 results above remain historical evidence. The current WABK2 stream requires an authenticated end marker; whole-block truncation and header-only input are rejected. Legacy WABK1 packages must be regenerated from an available source.
+
+A fresh real MySQL drill restored `wa_rev040_wabk2_20261101_test` into `wa_rev040_restore_20261101_test`, revision `b8f3d1a6c942`. Two tenants, two conversations/messages, one private file, one pending Job and accepted/pending/unknown notification states matched. Unknown had no next attempt; corruption and existing targets were rejected. Restore took 2.893 seconds. No worker/provider was started; production RPO/RTO is not claimed. See [result](artifacts/rev025-042/backup-restore-result.json) and [review](REV-025-042-TECHNICAL-REVIEW.md).

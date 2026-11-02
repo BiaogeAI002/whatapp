@@ -7,9 +7,11 @@ from app.core.config import Settings
 from app.modules.exports.models import DownloadTicket
 from app.modules.files.models import FileRecord
 from app.modules.files.storage import LocalPrivateStorage, StorageSecurityError
+from app.modules.identity.models import JobRun, Membership, Tenant
+from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.privacy.erase_data import ErasePlan
-from app.modules.privacy.models import PrivacyEraseFile, PrivacyEraseReceipt
+from app.modules.privacy.models import PrivacyEraseFile, PrivacyEraseReceipt, PrivacyRequest
 
 _DELETEABLE_FILE_STATUSES = {"ready", "rejected", "failed"}
 
@@ -85,6 +87,7 @@ def process_pending_erase_files(
     *,
     tenant_id: str,
     receipt_id: str,
+    generation: int,
     settings: Settings,
 ) -> int:
     """Delete pending private File bytes for one tenant-bound erase receipt."""
@@ -94,6 +97,38 @@ def process_pending_erase_files(
         receipt = session.get(PrivacyEraseReceipt, (tenant_id, receipt_id))
         if receipt is None:
             return 0
+        # 文件不可逆删除与 Job 领取使用同一行锁，旧 worker 不能越过新的 generation。
+        job = session.get(JobRun, (tenant_id, receipt.job_id), with_for_update=True)
+        request = session.get(PrivacyRequest, (tenant_id, receipt.request_id), with_for_update=True)
+        tenant = session.get(Tenant, tenant_id, with_for_update=True)
+        if (
+            job is None
+            or request is None
+            or tenant is None
+            or job.kind != "privacy_erase"
+            or job.status != "running"
+            or job.lease_generation != generation
+            or job.lease_until is None
+            or job.lease_until <= now()
+            or request.decision != "approved"
+            or request.action != "erase"
+            or request.job_id != job.id
+            or request.subject_id != receipt.contact_id
+            or tenant.status != "active"
+            or (tenant.expires_at is not None and tenant.expires_at <= now())
+        ):
+            raise ServiceError(
+                "PRIVACY_ERASE_CLAIM_INVALID", "隐私擦除执行资格已失效", status_code=409
+            )
+        member = session.get(Membership, (tenant_id, job.initiator_id), with_for_update=True)
+        if (
+            member is None
+            or member.status != "active"
+            or "privacy.approve" not in permissions(session, tenant_id, job.initiator_id)
+        ):
+            raise ServiceError(
+                "PRIVACY_ERASE_PERMISSION_REVOKED", "隐私擦除审批人权限已失效", status_code=403
+            )
         tasks = list(
             session.scalars(
                 select(PrivacyEraseFile)
@@ -109,6 +144,8 @@ def process_pending_erase_files(
         )
         storage = LocalPrivateStorage(settings.files_private_dir)
         for task in tasks:
+            if job.lease_until <= now():
+                break
             task.attempt += 1
             task.updated_at = now()
             task.version += 1

@@ -217,3 +217,13 @@ def test_notification_configuration_rejects_unknown_provider_values(
 ):
     with pytest.raises(ValueError):
         Settings(app_env="test", **{field: value})
+
+
+def test_smtp_oserror_after_submission_is_unknown_without_retry():
+    client = _FakeSmtp(error=OSError("socket write lost"))
+    result = SmtpEmailProvider(
+        _smtp_settings(),
+        smtp_factory=lambda *_args, **_kwargs: client,
+    ).send(_message())
+    assert result.outcome == "unknown"
+    assert result.retryable is False

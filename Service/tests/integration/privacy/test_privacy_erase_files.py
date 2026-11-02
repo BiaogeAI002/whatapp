@@ -13,7 +13,7 @@ from app.core.request_id import request_id_var, set_request_id
 from app.modules.exports.models import DownloadTicket
 from app.modules.files.models import FileRecord
 from app.modules.files.storage import LocalPrivateStorage
-from app.modules.identity.models import AuthSession, Membership
+from app.modules.identity.models import AuthSession, JobRun, Membership, Tenant
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.privacy import service as privacy_service
 from app.modules.privacy.erase_data import (
@@ -74,6 +74,10 @@ def _receipt(
             error_code=None,
         )
         session.add(row)
+        job = session.get(JobRun, (approved["tenant"]["id"], approved["job"]["id"]))
+        job.status = "running"
+        job.lease_generation = 1
+        job.lease_until = now() + timedelta(seconds=60)
         session.commit()
         session.expunge(row)
         return row
@@ -191,11 +195,15 @@ def test_file_stage_deletes_bytes_marks_file_and_revokes_ticket(
         )
         session.commit()
 
-    assert process_pending_erase_files(
-        tenant_id=privacy_setup["tenant"]["id"],
-        receipt_id=receipt.id,
-        settings=Settings(app_env="test", files_private_dir=str(root)),
-    ) == 1
+    assert (
+        process_pending_erase_files(
+            tenant_id=privacy_setup["tenant"]["id"],
+            receipt_id=receipt.id,
+            generation=1,
+            settings=Settings(app_env="test", files_private_dir=str(root)),
+        )
+        == 1
+    )
 
     assert not path.exists()
     with db.session() as session:
@@ -240,16 +248,24 @@ def test_missing_file_bytes_is_idempotent(privacy_setup, tmp_path):
         )
         session.commit()
 
-    assert process_pending_erase_files(
-        tenant_id=privacy_setup["tenant"]["id"],
-        receipt_id=receipt.id,
-        settings=Settings(app_env="test", files_private_dir=str(root)),
-    ) == 1
-    assert process_pending_erase_files(
-        tenant_id=privacy_setup["tenant"]["id"],
-        receipt_id=receipt.id,
-        settings=Settings(app_env="test", files_private_dir=str(root)),
-    ) == 0
+    assert (
+        process_pending_erase_files(
+            tenant_id=privacy_setup["tenant"]["id"],
+            receipt_id=receipt.id,
+            generation=1,
+            settings=Settings(app_env="test", files_private_dir=str(root)),
+        )
+        == 1
+    )
+    assert (
+        process_pending_erase_files(
+            tenant_id=privacy_setup["tenant"]["id"],
+            receipt_id=receipt.id,
+            generation=1,
+            settings=Settings(app_env="test", files_private_dir=str(root)),
+        )
+        == 0
+    )
 
 
 def test_storage_failure_marks_task_failed_and_keeps_file_ready(
@@ -282,11 +298,15 @@ def test_storage_failure_marks_task_failed_and_keeps_file_ready(
         raise OSError("synthetic storage failure")
 
     monkeypatch.setattr(LocalPrivateStorage, "delete", fail_delete)
-    assert process_pending_erase_files(
-        tenant_id=privacy_setup["tenant"]["id"],
-        receipt_id=receipt.id,
-        settings=Settings(app_env="test", files_private_dir=str(root)),
-    ) == 0
+    assert (
+        process_pending_erase_files(
+            tenant_id=privacy_setup["tenant"]["id"],
+            receipt_id=receipt.id,
+            generation=1,
+            settings=Settings(app_env="test", files_private_dir=str(root)),
+        )
+        == 0
+    )
     with db.session() as session:
         stored_file = session.get(FileRecord, (file_row.tenant_id, file_row.id))
         task = session.execute(
@@ -323,11 +343,15 @@ def test_erase_file_tasks_are_scoped_by_tenant_and_receipt(
         )
         session.commit()
 
-    assert process_pending_erase_files(
-        tenant_id=privacy_setup["other_tenant"]["id"],
-        receipt_id=first.id,
-        settings=Settings(app_env="test", files_private_dir=str(root)),
-    ) == 0
+    assert (
+        process_pending_erase_files(
+            tenant_id=privacy_setup["other_tenant"]["id"],
+            receipt_id=first.id,
+            generation=1,
+            settings=Settings(app_env="test", files_private_dir=str(root)),
+        )
+        == 0
+    )
 
 
 def test_erase_file_tasks_are_idempotent_and_missing_file_fails(
@@ -361,9 +385,7 @@ def test_erase_file_tasks_are_idempotent_and_missing_file_fails(
         message_ids=(),
         external_message_ids=(),
         import_ids=(),
-        files=(
-            EraseFileCandidate(str(uuid.uuid4()), "privacy_export"),
-        ),
+        files=(EraseFileCandidate(str(uuid.uuid4()), "privacy_export"),),
         inbox_event_ids=(),
         counts={"files": 1},
     )
@@ -426,11 +448,15 @@ def test_deleted_file_is_idempotent_and_unscannable_state_fails(
         ensure_erase_file_tasks(session, stored_receipt, plan)
         session.commit()
 
-    assert process_pending_erase_files(
-        tenant_id=privacy_setup["tenant"]["id"],
-        receipt_id=receipt.id,
-        settings=Settings(app_env="test", files_private_dir=str(root)),
-    ) == 1
+    assert (
+        process_pending_erase_files(
+            tenant_id=privacy_setup["tenant"]["id"],
+            receipt_id=receipt.id,
+            generation=1,
+            settings=Settings(app_env="test", files_private_dir=str(root)),
+        )
+        == 1
+    )
     with db.session() as session:
         tasks = {
             row.file_id: row
@@ -443,12 +469,57 @@ def test_deleted_file_is_idempotent_and_unscannable_state_fails(
         }
     assert tasks[deleted_file.id].status == "deleted"
     assert tasks[blocked_file.id].status == "failed"
+    assert tasks[blocked_file.id].error_code == "PRIVACY_ERASE_FILE_STATE_CONFLICT"
     assert (
-        tasks[blocked_file.id].error_code
-        == "PRIVACY_ERASE_FILE_STATE_CONFLICT"
+        process_pending_erase_files(
+            tenant_id=privacy_setup["tenant"]["id"],
+            receipt_id=str(uuid.uuid4()),
+            generation=1,
+            settings=Settings(app_env="test", files_private_dir=str(root)),
+        )
+        == 0
     )
-    assert process_pending_erase_files(
-        tenant_id=privacy_setup["tenant"]["id"],
-        receipt_id=str(uuid.uuid4()),
-        settings=Settings(app_env="test", files_private_dir=str(root)),
-    ) == 0
+
+
+@pytest.mark.parametrize("invalidation", ["lease", "generation", "tenant", "approver"])
+def test_file_stage_rechecks_live_claim_before_deleting_bytes(
+    privacy_setup,
+    tmp_path,
+    invalidation,
+):
+    approved = _approved_erase(privacy_setup)
+    receipt = _receipt(approved)
+    root = tmp_path / "private"
+    file_row, path_text, _ = _file_and_ticket(privacy_setup, root)
+    with db.session() as session:
+        stored = session.get(PrivacyEraseReceipt, (receipt.tenant_id, receipt.id))
+        ensure_erase_file_tasks(
+            session, stored, _plan(receipt.tenant_id, approved["contact_id"], file_row.id)
+        )
+        job = session.get(JobRun, (receipt.tenant_id, approved["job"]["id"]))
+        job.status = "running"
+        job.lease_generation = 1
+        job.lease_until = now() + timedelta(seconds=60)
+        if invalidation == "lease":
+            job.lease_until = now() - timedelta(seconds=1)
+        elif invalidation == "generation":
+            job.lease_generation = 2
+        elif invalidation == "tenant":
+            session.get(Tenant, receipt.tenant_id).status = "suspended"
+        else:
+            session.get(
+                Membership, (receipt.tenant_id, approved["approver"]["member_id"])
+            ).status = "disabled"
+        session.commit()
+    try:
+        process_pending_erase_files(
+            tenant_id=receipt.tenant_id,
+            receipt_id=receipt.id,
+            generation=1,
+            settings=Settings(app_env="test", files_private_dir=str(root)),
+        )
+    except ServiceError:
+        pass
+    assert Path(path_text).exists()
+    with db.session() as session:
+        assert session.get(FileRecord, (receipt.tenant_id, file_row.id)).status == "ready"

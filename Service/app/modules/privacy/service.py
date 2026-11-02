@@ -105,7 +105,13 @@ def _decode_cursor(cursor: str) -> tuple[str, str, str]:
                 validate=True,
             )
         )
-        if payload.get("v") != 1:
+        if (
+            not isinstance(payload, dict)
+            or payload.get("v") != 1
+            or not isinstance(payload.get("created_at"), str)
+            or not isinstance(payload.get("id"), str)
+            or not isinstance(payload.get("filters"), str)
+        ):
             raise ValueError
         created_at = str(payload["created_at"])
         anchor = str(uuid.UUID(payload["id"]))

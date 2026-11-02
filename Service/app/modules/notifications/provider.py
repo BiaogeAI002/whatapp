@@ -81,6 +81,7 @@ class SmtpEmailProvider:
         email["X-WA-Notification-Kind"] = message.kind
         email.set_content(message.text)
         client = None
+        submission_started = False
         try:
             client = (
                 self.smtp_ssl_factory(
@@ -102,6 +103,7 @@ class SmtpEmailProvider:
                     self.settings.smtp_username,
                     self.settings.smtp_password or "",
                 )
+            submission_started = True
             client.send_message(email)
             return ProviderResult(
                 outcome="accepted",
@@ -113,7 +115,12 @@ class SmtpEmailProvider:
             return ProviderResult("failed", None, "SMTP_RECIPIENT_REJECTED", False)
         except (smtplib.SMTPServerDisconnected, TimeoutError):
             return ProviderResult("unknown", None, "SMTP_RESULT_UNKNOWN", False)
-        except (smtplib.SMTPAuthenticationError, smtplib.SMTPConnectError, OSError):
+        except (smtplib.SMTPAuthenticationError, smtplib.SMTPConnectError):
+            return ProviderResult("failed", None, "SMTP_UNAVAILABLE", True)
+        except OSError:
+            # 提交邮件后的断线无法证明服务器没有接收，保留未知结果以阻止重复投递。
+            if submission_started:
+                return ProviderResult("unknown", None, "SMTP_RESULT_UNKNOWN", False)
             return ProviderResult("failed", None, "SMTP_UNAVAILABLE", True)
         finally:
             if client is not None:

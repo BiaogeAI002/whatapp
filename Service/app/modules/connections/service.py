@@ -595,7 +595,14 @@ def _require_connection_job_actor(
     run: JobRun,
     connection: BusinessConnection,
 ) -> None:
-    if run.initiator_type != "member":
+    tenant = session.get(Tenant, run.tenant_id)
+    # API 入队时的授权不延续到后台执行；停用或到期租户不能继续调用 provider。
+    if (
+        tenant is None
+        or tenant.status != "active"
+        or (tenant.expires_at is not None and tenant.expires_at <= _now())
+        or run.initiator_type != "member"
+    ):
         raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
     member = session.get(Membership, (run.tenant_id, run.initiator_id))
     if run.kind == API_TEST_READ_CONNECTION_KIND:

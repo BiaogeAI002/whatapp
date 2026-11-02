@@ -105,7 +105,7 @@ def test_backup_orchestrates_dump_files_and_manifest(monkeypatch, tmp_path: Path
         source_writes_stopped=True,
     )
 
-    assert output.read_bytes().startswith(b"WABK1")
+    assert output.read_bytes().startswith(b"WABK2")
     assert manifest["migration_revision"] == "rev-test"
     assert manifest["files"][0]["path"] == "a.txt"
     assert engine.disposed is True

@@ -179,3 +179,26 @@ def test_encrypted_archive_rejects_wrong_passphrase(tmp_path: Path):
 
     with pytest.raises(BackupError, match="authentication failed"):
         decrypt_archive(encrypted, restored, "wrong-passphrase")
+
+
+def test_encrypted_archive_rejects_missing_final_authentication(tmp_path):
+    import struct
+    source = tmp_path / "source.bin"
+    source.write_bytes(b"bounded backup bytes")
+    encrypted = tmp_path / "source.waenc"
+    encrypt_archive(source, encrypted, "backup-passphrase")
+    envelope = encrypted.read_bytes()
+    first_length = struct.unpack(">I", envelope[29:33])[0]
+    encrypted.write_bytes(envelope[:33 + first_length])
+    with pytest.raises(BackupError):
+        decrypt_archive(encrypted, tmp_path / "restored.bin", "backup-passphrase")
+
+
+def test_encrypted_archive_rejects_header_only(tmp_path):
+    source = tmp_path / "source.bin"
+    source.write_bytes(b"backup content")
+    encrypted = tmp_path / "source.waenc"
+    encrypt_archive(source, encrypted, "backup-passphrase")
+    encrypted.write_bytes(encrypted.read_bytes()[:29])
+    with pytest.raises(BackupError):
+        decrypt_archive(encrypted, tmp_path / "restored.bin", "backup-passphrase")

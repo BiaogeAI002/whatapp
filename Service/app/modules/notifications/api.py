@@ -124,6 +124,7 @@ def retry_notification_log(
         actor_id=str(member["id"]),
         expected_version=expected_version,
         idempotency_key=idempotency_key,
+        settings=request.app.state.settings,
     )
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["ETag"] = f'"{data["version"]}"'

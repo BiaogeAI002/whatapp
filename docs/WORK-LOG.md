@@ -1320,3 +1320,12 @@
   `docs/delivery/artifacts/f05.03a/acceptance-result.json`。F05.03-A
   connected；REV-045 已于 2026-11-01 经当前 GPT 修正复查关闭为 passed；
   不合并 `main`。
+
+## 2026-11-01 REV-025–042 技术补审与边界修复
+
+- 用户要求“push 然后开始”，首批 REV-016–024 已推送 main 27ce5fd；本批继续全部剩余 18 项，不将合并状态等同技术复查。
+- 当前 GPT 直接审阅公告/字典、审计、Job、隐私、通知、备份和连接/平台 Job。没有有效第二子代理报告，不声称多代理独立一致。
+- 对确认问题先观察失败测试再修复：停用 audience、非法 privacy cursor、导出生成期间撤权、擦除旧租约/generation、通知不明投递/失效 capability/幂等，以及备份认证结束缺失。PrivacyView 接通既有分页并阻断卸载后轮询。
+- 通知最终 46 passed；Admin 299、API Client 56，lint/typecheck/build、Ruff/mypy 196、OpenAPI 无漂移。最终专用 MySQL 后端 1305 passed（1193.18 秒），line 92.92% / branch 80.93%，398 个冻结源码哈希不变。18 项技术补审通过，合并和推送随后按用户授权执行。
+- 新 WABK2 真实 MySQL/私有文件恢复 2.893 秒，精确保存双租户数据、pending Job、accepted/pending/unknown 通知，unknown 无重试时间；无 provider/worker 启动。旧 WABK1 不兼容当前恢复路径，需重新生成。
+- 证据：docs/delivery/REV-025-042-TECHNICAL-REVIEW.md、docs/delivery/artifacts/rev025-042/backup-restore-result.json，影响 IMPACT-040。真实 SMTP、生产恢复及未批准 DEC 不因本批补审自动关闭。
