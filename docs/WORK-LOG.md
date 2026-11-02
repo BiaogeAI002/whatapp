@@ -1,5 +1,11 @@
 # 文档工作记录
 
+## 2026-11-01：累计功能栈合并至本地 main
+
+- 用户授权当前 GPT 在技术门禁满足时直接合并。修正组织验收测试对旧 tenant `job_runs` 的断言后，真实 MySQL 全量 **1251 passed**；覆盖率门禁 line **92.84%**、branch **80.72%**；迁移往返与 `alembic check`、Ruff、mypy、compileall、前端 workspace lint/typecheck/test/build、JSON/diff check 均通过。
+- `feat/f08.03a-developer-spec-readonly-sandbox` 最终提交为 `321120a`，累计功能栈以 merge commit `67646435c61e0c61f16a7d16bd42c6b595a0e8bb` 合入本地 `main`。`origin/main` 仍为 `29cd54a0c33dca0e678b07377c462cb8eca584c4`，本次未推送。
+- REV-043/044/045 为 passed and merged，REV-046 为 reviewed/connected/merged。完整 F08.03 仍因 `sandbox_send` 延期而未完成；请求账单、额度管理 UI 和 K 消息发送未在本批扩张。
+
 ## 2026-11-01：F08.03-A 开发者契约与只读测试实现
 
 - 完成版本控制内的 OpenAPI 3.1 与占位示例下载：M 会话要求 `api_keys.read`，响应为 JSON attachment、`private, no-store`、SHA-256/ETag；示例不含真实 secret、Cookie、号码或租户数据。
@@ -12,7 +18,7 @@
 
 - 当前 GPT 技术复查发现并修正三项最近切片的实现缺口：F21.02-I 将额度预留结算置于消息终态更新之前并要求同事务成功，SQL 在 LIMIT 前过滤空 external ID/connection instance；F21.02-H1C-A 连接 UDP socket、校验唯一 question、只接受 answer section、最终事务锁定 active tenant，并在第五次租约耗尽时直接终结而不再发 DNS；F05.03-A 详情和列表号码统一 mask，能力/事件请求使用 request generation 与 connection ID 丢弃旧响应，health-check 只刷新仍打开的同一连接，补只读成员按钮回归。
 - 修正后验证：REV-044 真实回环 UDP DNS 23 passed，确认 connected UDP、唯一 TXT/IN question、只接收 answer section TXT 和第五次耗尽零额外 DNS；受影响后端与 F08.03-A 组合回归 62 passed。REV-045 真实 Chrome/Evolution 复验通过：health-check Job succeeded、页面显示 degraded、能力三态和 25 条分页事件一致、provider write 为 0；截图 SHA-256 `3ec3739ecd17c9d0a2ead78a6ed9338dd528a2361d94d3c86717468b91ff5591`。
-- REV-043/044/045 当前 GPT 技术复查均于 2026-11-01 关闭为 passed；代码与证据仍在功能工作树，未提交、未推送、未合并 `main`。F08.03-A 已按最小范围实现；`sandbox_send`、请求账单、额度管理 UI 继续延期。
+- REV-043/044/045 当前 GPT 技术复查均于 2026-11-01 关闭为 passed；代码与证据随后以 `321120a` 提交，并随累计功能栈合入本地 `main`。F08.03-A 已按最小范围实现；`sandbox_send`、请求账单、额度管理 UI 继续延期。
 
 ## 2026-10-19：MAN08 成员页权限提示回归
 

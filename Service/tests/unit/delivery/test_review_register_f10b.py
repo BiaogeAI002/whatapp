@@ -7,7 +7,10 @@ def test_review_register_records_current_reviewed_slices():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
-    assert "`feat/f08.03a-developer-spec-readonly-sandbox`" in text
+    assert "| 当前分支 | `main` |" in text
+    assert "67646435c61e0c61f16a7d16bd42c6b595a0e8bb" in text
+    assert "origin/main" in text
+    assert "尚未推送" in text
     assert "REV-046" in text
     assert "F08.03-A" in text
     assert "REV-045" in text
@@ -41,4 +44,4 @@ def test_review_register_records_current_reviewed_slices():
     assert "F21.02-A" in text
     assert "local accepted 2026-10-28" in text
     assert "local accepted 2026-10-27" in text
-    assert "not merged" in text
+    assert "merged to local main 2026-11-01" in text
