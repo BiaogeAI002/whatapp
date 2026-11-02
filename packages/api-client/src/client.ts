@@ -831,6 +831,38 @@ export class ApiClient {
     )
   }
 
+  cancelPlatformJob(
+    id: string,
+    version: number,
+  ): Promise<Envelope<PlatformJobView>> {
+    return this.request<Envelope<PlatformJobView>>(
+      `/api/v1/platform-jobs/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST' },
+      {
+        csrf: true,
+        csrfScope: 'platform',
+        ifMatch: `"${version}"`,
+      },
+    )
+  }
+
+  retryPlatformJob(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<PlatformJobView>> {
+    return this.request<Envelope<PlatformJobView>>(
+      `/api/v1/platform-jobs/${encodeURIComponent(id)}/retry`,
+      { method: 'POST' },
+      {
+        csrf: true,
+        csrfScope: 'platform',
+        ifMatch: `"${version}"`,
+        idempotencyKey,
+      },
+    )
+  }
+
   cancelJob(id: string, version: number): Promise<Envelope<JobView>> {
     return this.request<Envelope<JobView>>(
       `/api/v1/jobs/${encodeURIComponent(id)}/cancel`,
