@@ -56,6 +56,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC02.02 组织树/跨租户/邀请一次性子范围 | 同上 | 建树 root→child→grandchild + 环移动 409 且无部分变更（树/version 原样）+ O2 单根兜底 409 + 跨租户父/组织关联 404；SM02 全迁移（invited→active 仅 accept 指路 409、active⇄disabled、*→removed、removed 终态 409）；邀请全流程：发放 202 Job→accept 新用户 201 active+argon2 设密+角色同事务→重放 409→过期 410→跨租户角色 422 零插入→已存在 user 携密 422 / 缺归属证明 401 / 错误证明 401 / 正确证明 201 且密码哈希逐字节不变；`test_ac0202_*` ×3 + `test_sm02_transitions_and_authz_version_invalidation`，包含在 321 passed | pass |
 | AC03.01 授权/掉线子范围 | 同上 | 授权天花板三处（角色创建、角色修改、成员改权、邀请发放）403 FORBIDDEN details 逐码且零写入、窗内放行 201/200/202；改权即掉线：status/role_ids 变更后旧会话 `/auth/me` 401（仅改名对照组 200 钉住 token 切换有效）；零权成员 PATCH 自己 role_ids 403（自提权链回归 HIGH-1）+ 菜单可见 ≠ API 授权（无码菜单 200、`GET /members` 403）；`test_ac0301_*` ×2 + 掉线写侧用例，包含在 321 passed | pass |
 | AC03.02 授权面子范围（O9 resource-grants） | 同上 | 越租户 subject/resource 双侧与跨租户 DELETE 统一 404 且零落库；同租户 201→DELETE 204→重复 DELETE 404；`test_ac0302_resource_grants_cross_tenant_rejected_404`，包含在 321 passed | pass |
+| AC02.01-H1CA | 域名 verify 重复/并发、TXT matched/unmatched、DNS timeout、五次耗尽、generation/domain version 变化 | active 域版本只产生一个 Platform Job；精确 TXT token 成功才启用域；失败/超时/耗尽保持未验证；旧 generation/版本零写；页面无 mutation controls | local pass |
 | AC02.01 P 面租户 CRUD + M/P 凭据互斥 + 真实 Job 读取 | 同上 | P 租户 201 Location/ETag → GET 200 → 缺 If-Match 428 → 白名单外 422 → CAS 200（v2）→ 陈旧 409 VERSION_CONFLICT；M Cookie 打 P 与 P Cookie 打 M 双 401（`AUTH_REQUIRED`）；`GET /jobs/{id}` 与发放响应同形相等、ETag、resource.url 真实可读、域名 verify 作业 url=null 如实形状；`test_p_tenant_crud_and_m_p_credential_mutual_exclusion` + 邀请用例内 Job 断言，包含在 321 passed | pass |
 | AC02.03 停用/到期后队列停发；AC03.02 完整（套餐禁用交集、父子消息授权）；AC03.03 S 面只读与撤销 | 不在 T02-P3（消息/套餐/S 支持面属 T04/T11/P4-P5） | 未运行，不由 P3 结果推断 | not_run |
 
@@ -119,11 +120,13 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC05.01 | 自有账号经内核 provider（Evolution 首发）扫码接入成功、二维码过期、重复/乱序事件、已撤销 | 正确状态和可信绑定；过期二维码刷新但不重复创建意图；重复/错误实例事件拒绝且不回退状态；不提供面向他人账号的配对/恢复接口；扫码收发/撤销真实联调另存证 |
 | AC05.02 | 代理筛选已分配连接后猜 B 连接 ID；归档有消息连接 | 只看到授权资源；越权 404/403；归档不级联删除消息/费用 |
 | AC05.03 | 上游断开/恢复/返回不支持能力 | active/degraded 等状态真实，秘密不回显；不支持明确拒绝，不伪造空成功 |
+| AC05.03A | 打开连接详情、三种能力、事件 cursor、健康检查 running→succeeded 和 failed 终态 | 能力原值/说明真实；事件 20+5 分页无伪总数；202 不显示 healthy；Job succeeded 但 provider degraded 时页面显示异常 |
 | AC06.01 | 首次联系人无会话时两次并发 ensure；两名客服独立读消息 | 一个私聊线程，外部 ID 初始 null，建线程不打开服务窗口；已读按成员，未授权联系人拒绝 |
 | AC06.02 | 营销意图入队后重启/退订；限流、回执先到、迟到 accepted/timeout、重复 10 次及失租约 | purpose/basis/initiator 从库恢复并重新查权；退订取消。明确未接受才 retry_wait，保持同意图；早到事件可持久待匹配/直接合并；read 不回退，unknown 不自动重发；客户端自称 service 无依据拒绝 |
 | AC06.02A | M 成员选择同会话真实 inbound 消息，发送纯文本 service 回复；重放同一 client_message_id、重启 worker；随后收到 delivery/read 回执；再模拟明确拒绝与响应丢失 | 首次 202 queued，同 ID+hash 不重复 provider 调用/额度；worker 重验当前权限/依据/连接；明确接受后 accepted→delivered→read，late delivered/failure 不回退；明确 4xx 为 failed 并释放尚未使用额度；超时/5xx 为 unknown、reservation=reconciliation_required，后续 worker 不再重发 |
 | AC06.03 | 请求尚未验证的群组/历史全量/在线资料 | 返回 unsupported/unverified 的明确原因；只有真实联调证明才标 supported |
 | AC07.01 | 两位客服CAS接手；V2猜V1对话；A读取seq2后seq3同时到达 | 一人接手；越权拒绝；A未读保留seq3，B原未读不变；后台刷新/hide/close不标read；visitor游标另算；BC020-BC026逐实例执行 |
+| AC07.01A | F07.01-A：两名 M 客服对待接手会话 claim；A 显式已读并 hide；A 发送与转交；B 登录同一会话；B 等待/解决/关闭 | 陈旧 claim 409；A 接手不自动已读；A read=1/hide=1 仅影响 A，A 仅见后续 seq2；B 初始未读 1 且仍见 seq1；消息 client ID 重放不增 seq；状态按 assigned→waiting→resolved→closed；公开 V 端不在本 AC |
 | AC07.02 | 使用话术插入、编辑、禁用、跨组织访问 | 插入不自动发送；替换非空草稿需确认；停用不可再次使用；范围外不可读取。T06-A1 已通过 API 测试、真实浏览器和消息数不变证据 |
 | AC07.03 | 翻译超时/错误或成功后未人工确认 | 原文不丢、不自动外发；成功译文待确认；日志无供应商密钥 |
 | AC08.01 | 创建/重放创建/撤销/过期/scope 越权 key | secret 仅一次返回；重放只元数据；撤销和过期立即拒绝，不能重新读取 secret |
@@ -135,6 +138,8 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC09.01 | 创建相同词不同模式、修改规则、停用后新消息到达 | 校验词长/模式，变更递增版本；停用规则不产生新命中 |
 | AC09.02 | 同消息重放；基准seq10后新hit11/12；普通刷新与开关only_new | 一次命中；新增为11/12，GET不推进基准；显式重设基准才归零；旧消息补扫生成新hit算新增；其他成员基准不变；模糊ID/内容筛选分别生效 |
 | AC09.03 | 扫描失败、并发重复范围、自动刷新、超保留范围 | last_scan展示真实失败而非成功；失败不推进扫描水印；同范围在途复用；10/30/60秒自动只GET，后台标签暂停，不生成无限Job |
+| AC10.01A | F10-A：创建、搜索、标签筛选、CAS 编辑联系人；登记 marketing grant/withdraw/opt-out；双成员访问 | 号码规范化 E.164，重放不覆盖既有联系人；默认遮罩，只有 PII 权限见完整号码；标签与联系人 CAS 生效；同意历史只追加，乱序旧 grant 不覆盖较晚 withdraw；opt-out 立即抑制；只读成员无写入口；不出现导入、公开订阅或营销发送入口 |
+| AC10.01B | F10.01-A：手工号码列表/结构化行；坏号码、完全重复、变量冲突；冲突选择后重新校验并确认 | 1,000 行上限；校验不创建联系人；缺 import 权拒绝；跨租户 404；默认遮罩、PII 权限见完整号码；旧 hash/If-Match 409；确认复用既有联系人且不覆盖名称/标签/同意/suppression；重复确认和 worker 重试不重复创建 |
 | AC10.01 | 导入姓名/自定义变量、同号码不同值、修改映射、旧hash确认 | 变量逐行保存且需明确冲突行选择；无选择禁止确认；新hash包含映射/行选择，旧版本409；纯手工和Excel同规则；不覆盖营销同意 |
 | AC10.02 | 导入已退订联系人，再用 CSV 宣称 subscribed；陌生人提交他人手机号订阅 | 不覆盖退订；无可信来源/号码归属证明不授予营销资格 |
 | AC10.03 | 导出含公式前缀；同 URL 被 B/匿名使用；A 撤权后新 Range 请求 | CSV/Excel 转义；export 返回 file_id，ticket 网关同 A 会话才可读；B/匿名拒绝；撤权后拒绝，不发生对象存储 302；不承诺撤回已收到字节 |
@@ -167,13 +172,152 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC19.03 | 两人同时改配置，候选测试失败后尝试激活/回滚 | 版本冲突；失败不破坏现用配置；回滚有审计与新版本 |
 | AC20.01 | MIME 不符/感染/未 ready；A ticket 被 B/S 超范围重用；P 处理目录包 | 私有下载网关逐次校验主体/范围且不公开对象地址；P 只写 catalog_assets/G job，不读取租户 files；扫描通过才能使用 |
 | AC20.02 | 删除仍被发布引用文件和执行隐私擦除 | 普通删除 409；合法擦除协调引用、缓存、导出和保留，无误删其他租户 |
-| AC20.03 | 发布公告到授权范围、停用被引用字典 | 范围生效、富文本安全；历史字典不破坏、不自动改数据 |
+| AC20.03 | 发布公告到授权范围；字典创建、重命名和停用 | 公告范围与富文本安全由 F20.03-A 验证；字典 category/code 不可变、启停 CAS 和新增选择过滤由 F20.03-B 验证。真实消费方是否保存自身历史快照在其接入验收中检查，不用虚构 reference_count 代替 |
 | AC21.01 | 登录失败、角色撤销、通知重试和审计查询 | 事件可追踪、范围只读、秘密/验证码/正文不入日志 |
-| AC21.02 | 作业重复领取、租约失效、超限重试、权限撤销 | 不重复副作用；有失败/取消/告警；unknown 发送禁止通用 retry |
+| AC21.02 | 本地与外部 Job 重复领取、租约失效、超限重试、权限撤销、取消与 unknown | 本地安全 Job 不重复副作用；connection_check 最多五次安全只读重试；connection_revoke 的未知/5xx/网络结果禁止自动 logout 重放；失去 generation 的 worker 不写回；有失败/取消/告警；unknown 发送禁止通用 retry；平台 Job 与 provider 主动对账仍单列 |
+| AC21.02-H1A | P 读取 global Platform Job；M/S/K 访问；cursor 跨筛选复用；tenant/platform Job 使用相同 UUID 查询 | P 具备 `platform.jobs.read` 可列表/详情；缺权限 403，M/S/K 401；无效时间/cursor 400，未知 ID 404；DTO 无 tenant/initiator/lease/payload/secret；两种 Job 物理隔离；平台命令路径 404 |
+| AC21.02-I | 已有/未知 Provider external ID、真实 delivered/read、空集合、故障、连接失效与并发新状态 | 已有精确 ID 可推进并结算额度；未知、空集合、故障和连接失效保持 unknown/reconciliation_required；正文/JID 不进入 adapter 结果；不按号码/正文/时间猜 ID；启用 message worker 时零重发 |
 | AC21.03 | 从干净环境和加密备份恢复后重启任务 | 核对行数/文件 hash/权限/账单，未知发送不重放；真实耗时达批准 RPO/RTO |
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
 | AC22.03 | 重复成功事件、取消后成功、模拟失败 | 同事件幂等；冲突 409；终态不复活；沙箱标识贯穿 |
+
+F21.01-A 覆盖 M 租户审计查询、独立 `audit.read`/MFA、cursor 过滤、租户隔离、响应脱敏和只读 UI；F21.01-B 覆盖角色/成员权限变更审计；F21.01-C 覆盖租户/P 登录、MFA 与限流失败的脱敏平台审计和 P 查询。AC21.01 仍保留通知重试/通知日志闭环，只有对应证据齐全后才能整体通过。
+
+F21.02-A 只覆盖 M 租户 Job 列表/详情读取、`jobs.read`、cursor 过滤、租户隔离和只读 UI。重复领取、租约失效、超限重试、权限撤销、cancel/retry 和 unknown 外部结果仍归 AC21.02，F21.02-A 不能关闭该验收。
+
+F21.02-B 只覆盖尚未领取 pending Job 的取消、`jobs.cancel`、CSRF/If-Match、无租约状态门和 worker 不再领取。running/retrying 取消、retry、unknown 外部结果、租约丢失和权限撤销仍归 AC21.02，F21.02-B 不能关闭该验收。
+
+F21.02-C 只覆盖五类本地内部 failed Job 的人工重试、`jobs.retry`、不可变源 Job、`retry_of_job_id` 谱系、Idempotency-Key、资源重置和原发起人权限复验。外部写、unknown 结果重放、running/retrying 取消、`file_delete`/连接撤销重试、租约丢失和平台 Job 仍归 AC21.02，F21.02-C 不能关闭该验收。
+
+F21.02-D 只覆盖 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 五类本地 Job 的 retrying 立即取消和 running 持久停止请求：pending/retrying 返回 200 cancelled，running 首次请求返回 202 且携带 `cancel_requested_at`，worker 在不可逆提交前完成领域清理。完成先提交保持 succeeded 并令后续取消 409；取消先提交后 worker 不得重跑业务；过期租约只能完成取消。外部写、连接检查/撤销、文件删除、域名验证、通知和平台 Job 仍归 AC21.02 后续，不能由本切片关闭完整取消/unknown/恢复验收。
+
+F21.02-G 只覆盖外部 `connection_check` / `connection_revoke` 的 Job 恢复：
+领取使用 60 秒租约和 generation；两 Session 仅一次 provider 调用；原发起人
+active 且当前权限有效才可执行。check 可对暂态读失败安全重试最多五次；
+revoke 网络/5xx/无效响应或 running worker 死亡为
+`failed/EXTERNAL_RESULT_UNKNOWN`，禁止自动二次 logout，连接保持 disabled。
+明确 4xx 为 `PROVIDER_REJECTED`；陈旧 check 为
+`CONNECTION_VERSION_CHANGED`；权限撤销为
+`INITIATOR_PERMISSION_REVOKED`。两者不开放通用 cancel/retry。平台 Job、
+provider 主动对账和人工 unknown 补账仍不包含。
+
+F21.02-H1A 只覆盖 global `platform_job_runs` 和 P 只读列表/详情：
+`platform.jobs.read`、稳定 cursor、白名单 DTO、P/M/S/K 身份隔离以及
+tenant/platform Job 物理分离。它不实现平台 worker、创建、cancel、retry、
+delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
+
+## 2026-10-29 F21.02-H1A Platform Job 只读基础
+
+- rev39 建 global `platform_job_runs`，字段严格限定为当前 DATA-MODEL；
+  initiator_type 支持完整的 `platform_member`。
+- `platform.jobs.read` 只授予 P；平台与租户 Job 即使用相同 UUID 也物理隔离。
+- P 列表/详情、cursor、时间/状态/类型筛选和无 store 响应通过；
+  M/S/K 401、P 缺权限 403、未知 ID 404。
+- 本切片没有 worker、任务创建、cancel、retry、delete 或 H1B 页面。
+- 证据：[F21.02H1A-PLATFORM-JOBS-READ-TEST.md](../delivery/F21.02H1A-PLATFORM-JOBS-READ-TEST.md)。
+- 全量产品测试 1166 passed；旧审核断言修复后最终定向 37 passed；coverage
+  line 92.72% / branch 80.20%；Ruff、mypy 191、Alembic、`pnpm check`、
+  Compose、JSON 和 diff check 通过。
+- H1A backend local accepted；REV-042 independent review pending。
+
+## 2026-10-29 F21.02-H1B Platform 任务页面
+
+- API Client 新增 P-only Platform Job list/detail，完整 Client 55 passed。
+- `/platform-jobs` 使用平台 P Session 和 `platform.jobs.read`，支持筛选、分页、
+  详情和 trace 错误；无 M/S/K fallback。
+- null resource URL 不生成链接，页面不显示 tenant、发起人、lease 或秘密。
+- 页面无创建、取消、重试、删除入口；P Cookie 访问 tenant `/jobs` 返回 401，
+  缺权限 P 账号显示明确提示。
+- 真实 Chrome 与全 workspace 门禁通过；REV-042 pending。
+
+## 2026-10-29 F21.02-H1C-A 域名验证 Platform Job worker
+
+范围：F02/API02 的 domain verify 意图、`platform_job_runs` 与独立 DNS worker。
+
+- verify 在 domain 行锁内复用同域同版本 pending/running/retrying Job；已验证域
+  返回 409，不创建租户 `job_runs` 占位行。
+- Job `status_url=/api/v1/platform-jobs/{id}`；现有 `JobView` 与
+  `verifyDomain()` Client 签名保持兼容。
+- 标准库 UDP DNS 只查询精确 host TXT；响应上限 4096 bytes、100 records、
+  1024 chars/value，nameserver、端口和 0.1–30 秒超时可配置。
+- worker claim 提交 60 秒租约和 generation；DNS I/O 后重新锁 Job/domain。
+  库里 token SHA-256 与剥离固定前缀后的 TXT token 常量时间比较。
+- 成功设置 verified_at/enabled 并递增 domain version；五次失败
+  `DNS_RETRY_EXHAUSTED` 且 domain 保持未验证；旧 generation/版本零写。
+- 定向 72 passed，coverage line 90.60% / branch 83.33%；Admin 281 passed。
+- 真实回环 UDP DNS + Chrome：success Job/domain 成功，failure Job 五次失败，
+  页面无 mutation controls。证据：
+  [F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
+- F21.02-H1C-A connected；REV-044 pending。
+
+## 2026-10-29 F05.03-A 连接详情与状态事件
+
+范围：F05.03 的现有 API05 capabilities/events 读取和健康检查 Job 终态刷新。
+本切片没有 migration、公开 API、权限或后端业务变化。
+
+- 详情抽屉只读展示号码 mask、状态、最近检查、error code、version、能力和事件。
+- supported/unsupported/unverified 原值与中文标签同时显示；secret、
+  instanceName、apikey 和原始 provider payload 不出现。
+- 事件首屏 20 条，cursor 原样续页；页面不渲染总数或伪进度。
+- health check 202 后轮询 Job，succeeded/failed/cancelled 才刷新；
+  failed/unknown 显示 error_code。
+- Admin 全量 286 passed。
+- 真实 Evolution check Job succeeded，provider 状态 degraded；
+  Chrome 显示“异常”，事件 20+5 条。证据：
+  [F05.03A-CONNECTION-OBSERVABILITY-TEST.md](../delivery/F05.03A-CONNECTION-OBSERVABILITY-TEST.md)。
+- F05.03-A connected；REV-045 pending。
+
+## 2026-10-29 F21.02-I Provider 主动消息对账
+
+范围：F06.02/AC06.02A 的 outbound unknown 消息、AC21.02-I 和 API06 内部
+provider evidence。客户端 HTTP 契约不变化。
+
+- Evolution v2.3.7 `findMessages` 必须使用非空精确 `where.key.id`；空条件
+  可能返回最近 50 条，adapter 在发请求前拒绝空 ID，并要求恰一条
+  `key.id`、`key.fromMe=true` 匹配 record。
+- adapter 只返回规范化状态，丢弃正文、remote JID、push name、context 和
+  原始 provider 响应；真实 `DELIVERY_ACK/READ` 归一到 delivered/read。
+- bounded selector 只领取 active evolution connection 下、有 external ID、
+  due 的 outbound unknown 文本，batch 1–100、默认 20；使用既有
+  `messages.next_attempt_at` 退避 30–86400 秒、默认 300。
+- 应用证据重新锁 tenant+connection+message，要求 external ID 与 unknown
+  仍当前；read > delivered > accepted，纯 failed 才 release reservation，
+  正向证据 consume；空证据与失效连接零写。
+- F21.02-I core/worker/E regression **63 passed**；受影响域完整回归
+  **91 passed**；定向 coverage line **93.58%** / branch **88.78%**。
+- 真实 Evolution：精确外部 ID -> read；未知 ID -> 保持 unknown；bucket
+  `reserved=1 / consumed=1`，provider write 0。
+- 真实 Chrome：一条“已读”、一条“待对账”，无 retry/重发按钮；截图
+  `fc1eab8a97993d4e83034d06b417ca6a8bc77827bbbeea8d404c5999a55e844c`。
+- 证据：[F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md](../delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md)。
+- F21.02-I connected；没有 external ID 的响应丢失恢复、人工补账和平台 Job
+  仍开放；REV-043 independent review pending。
+
+F21.03-A 只覆盖 Contact 隐私请求的创建、读取、批准和驳回事务：创建始终
+pending 且零 Job；另一 `privacy.approve` 成员批准后同事务创建唯一 pending
+`privacy_export` 或 `privacy_erase` Job；驳回零 Job；申请人不能自审批。
+`privacy.review/approve` 都要求管理员 MFA，restricted 会话不保留。
+visitor/site identity、实际导出/擦除执行、平台请求、缓存/对象/备份处理和
+恢复演练仍归 F21.03/T09/T14/AC21.03，不能由本切片关闭。
+
+F21.03-B1 只覆盖 approved Contact `privacy_export` 的执行和下载：独立
+worker 生成有界 JSON、24 小时私有 File 和状态元数据；只有原 requester/
+approver 可获取 60 秒同 M session ticket。附件字节、erase、
+visitor/site identity、平台请求、缓存/对象/备份处理和恢复演练仍不包含。
+
+F21.03-B2 只覆盖 approved Contact `privacy_erase` 的企业平台本地生命周期：
+删除 identities/同意/会话/消息/消息子记录/关键词；Import 行与匹配 Inbox
+payload 脱敏；删除隐私/联系人/Import 派生 File 字节；保留无 PII Contact
+tombstone、receipt、审计、Job、额度和金额事实。Provider/WhatsApp 远端副本、
+既有备份改写、visitor/site identity、平台主体和恢复演练仍不包含。
+
+## DEC05 分域保留运行验收
+
+| 编号 | 输入 | 预期 |
+| --- | --- | --- |
+| AC-DEC05.01 | 在 cutoff、cutoff 前 1 微秒、当前时间的身份/支持/审计/关键词数据；active session、future challenge、pending support request、running scan job、current/referenced rule version；支持会话引用平台会话 | 身份 30 天、支持 90 天、审计 365 天、hit/scan 90 天严格按 `< cutoff`；cutoff、active/pending/running/current/referenced 保留；支持删除顺序 session→request→grant；关键词顺序 hit→version→scan；被其他批次子记录引用的 grant/平台会话留待后续收敛 |
+| AC-DEC05.02 | batch_size 2、max-batches 上限、重复运行、dry-run | 每表每批最多 10,000；dry-run 不写入并模拟同批子记录删除；重复运行收敛；CLI 输出结构化 JSON，非法参数或 DB 错误返回 2；审计不新增清理审计行 |
 
 ## 3. 发布级验收
 
@@ -219,3 +363,265 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 状态：本地开发范围通过；远程采集、生产保留策略、跨进程聚合和告警保持未实施。
 
 证据：`Service/tests/unit` 122 passed；ruff/mypy 通过；`wa-logs check` 通过；真实开发请求写入 `/home/agent/.local/share/wa-dev/app-logs`，`wa-logs request` 按 request_id 查询成功；目录/文件权限为 0700/0600。OpenAPI 导出无业务契约变化。前端 TS 生成因环境缺少 `openapi-typescript` 未执行，不将该项记为通过。
+
+## 2026-10-27 F21.01-A 租户审计只读查询
+
+范围：F21.01、F21.01-A、API21 的租户审计查询子切片；不把 AC21.01 整体标为通过。
+
+- rev28 `d2a7f9c4e610` 在真实 MySQL 完成权限/菜单/action 索引验收和 upgrade→downgrade→upgrade→`alembic check`。
+- `audit.read` 属于管理员 MFA 权限且不在 restricted 允许集；无权限返回 403，无 M 会话返回 401，跨租户 actor 查询返回空结果。
+- API 测试覆盖稳定倒序、同时间 id 次序、cursor 过滤绑定、篡改/删除锚点、UTC 时区与反序时间、无效 limit/result/actor、ACTION 精确匹配和读侧 legacy 秘密键清理。
+- `/audit-logs` 真实 Chrome 使用支持审批产生 `support_access.approve`；页面过滤返回 1 行，只读成员可见，无权限 403，跨租户 0 行，无 mutation 按钮，口令/TOTP/Cookie/CSRF 值未进入页面或响应。
+- 完整 Service **882 passed**，line **92.88%** / branch **80.15%**；OpenAPI 双跑 SHA-256 `0bbee5bb93c9d08496979a20d14b279069642d3268527f228a698df602d8eaf2`；API Client 45/45、Admin 238/238、Ruff、mypy 153 文件、全 workspace 门禁和 Compose 通过。
+- 证据：[F21.01A-AUDIT-LOG-READ-TEST.md](../delivery/F21.01A-AUDIT-LOG-READ-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.01-A 转 connected；AC21.01 仍缺登录失败、角色撤销、通知重试和完整跨日志追踪。F21 运行日志、Job、通知、隐私审批和运维继续后续；REV-027 独立复查 pending。
+
+## 2026-10-27 F21.02-A 租户 Job 只读查询
+
+范围：F21.02、F21.02-A、API21 的租户 Job 列表/详情读取子切片；不把 AC21.02 整体标为通过。
+
+- rev29 `e3b8a1c5d720` 在真实 MySQL 完成权限/菜单/三索引验收和 upgrade→downgrade→upgrade→`alembic check`。
+- `jobs.read` 属于管理员 MFA 权限且不在 restricted 允许集；无权限列表 403，跨租户列表为空，跨租户详情 404。
+- API 测试覆盖精确 status/kind、倒序、同时间 ID 次序、cursor 过滤绑定、篡改/删除锚点、UTC 时区、反序时间和无效 limit/status。
+- 既有 `GET /jobs/{id}` 继续允许当前租户 M 会话读取，自动化与真实 Chrome 都验证无 `jobs.read` 的成员仍能使用旧 `status_url`。
+- `/jobs` 真实 Chrome 使用邀请发放生成 succeeded Job；过滤和详情通过，页面没有 cancel/retry/delete/clear、伪总数或伪进度。
+- Service 完整运行 888 passed；运行开始后仍加载的旧审核台账断言更新为 F21.02-A 后单项通过，当前总计 889。coverage line 92.91% / branch 80.23%。
+- 证据：[F21.02A-JOB-READ-TEST.md](../delivery/F21.02A-JOB-READ-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.02-A 转 connected；AC21.02 仍缺重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销。REV-028 独立复查 pending。
+
+## 2026-10-27 F21.02-B 待领取 Job 取消
+
+范围：F21.02、F21.02-B、API21 的 worker 领取前 pending Job 取消子切片；不把 AC21.02 整体标为通过。
+
+- rev30 `f4c9b2d6e831` 在真实 MySQL 验证 `jobs.cancel`、管理员 MFA 语义和 restricted 裁剪。
+- `POST /jobs/{id}/cancel` 要求 M 会话、CSRF、精确 If-Match 和 tenant-bound 行锁；只允许无租约 pending Job 迁移到 cancelled/version +1。
+- stale version 409、running/retrying/已租约 pending 409、未知或跨租户 404；失败路径不写状态，成功不改 File、计数、result resource 或 error code。
+- cancelled Job 不再满足 file scan worker 领取条件；本切片不提供 retry，running/retrying cancel 仍需后续 cancel-requested 协议。
+- `/jobs` 只对有 `jobs.cancel` 的 pending 行显示取消入口，确认文案明确 worker 领取前边界，以服务端响应更新行。
+- 真实 Chrome：`be338de1-96d2-43a5-bd51-d3e640df890d` 对应 Job 从 pending 变为 cancelled v2；worker claim 为空、File 不变、stale 409、reader 403、跨租户 404、retry path 404 且无按钮。
+- 完整 Service 894 passed；coverage line 92.98% / branch 80.31%；API Client 47/47、Admin 244/244、全 workspace 门禁通过。
+- 证据：[F21.02B-PENDING-JOB-CANCEL-TEST.md](../delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.02-B 转 connected；AC21.02 仍缺 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销。REV-029 独立复查 pending。
+
+## 2026-10-28 F21.02-C 安全内部 Job 重试
+
+范围：F21.02、F21.02-C、API21 的五类本地 failed Job 人工重试子切片；不把 AC21.02 整体标为通过。
+
+- rev31 `a6f1c8d2e947` 在真实 MySQL 验证 `jobs.retry`、`retry_of_job_id` 唯一 lineage、自关联外键和 round-trip。
+- 命令要求 M 会话、CSRF、源 Job 精确 If-Match 和持久 Idempotency-Key；源 failed Job 完全不可变，child 使用新 Job 和 attempt 0。
+- 只允许 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`；外部写、unknown、file_delete、连接撤销、域名验证、通知和平台 Job 全部拒绝。
+- 原 member initiator 必须 active 且保有业务权限；File/Import/Export/Keyword Scan 资源按各自规则重置，Export 不延长到期、Keyword 保留范围与规则快照。
+- 真实 Chrome 制造三次扫描失败后从页面创建 child：源 Job 保持 failed/version 7，File retrying，child pending 并可被 worker 领取。
+- 幂等重放 200 同一 child；不同 key 409；unsupported kind 409 且无按钮；reader 0 按钮/403；跨租户 404。
+- F21.02-C-H 补齐 200/202/428 契约、24 小时重放窗口、并发同 key 同 child、过期 key 清理、五类资源指针/状态/到期、原发起人停用、审计失败回滚、API 输入边界和 restricted 会话；源 Job 唯一 lineage 未放宽。
+- 硬化最终门禁：Service 941 passed；coverage line 93.21% / branch 80.56%；retry policy/API 42 passed；API Client 48/48、Admin 247/247、全 workspace、Ruff、mypy、Alembic、Compose 和 OpenAPI 双跑通过。
+- 证据：[F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md](../delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.02-C 转 connected；AC21.02 仍缺外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销。REV-030 独立复查 pending。
+
+## 2026-10-28 F21.02-D 本地 running/retrying Job 取消
+
+范围：F21.02、F21.02-D、API21 的五类本地 Job 取消子切片；不把 AC21.02 整体标为通过。
+
+- rev32 `b7c2d9e3f104` 增加 nullable `cancel_requested_at/by`、同租户成员复合 FK 和 Job DTO `cancel_requested_at`，真实 MySQL 迁移往返通过。
+- `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 的 pending/retrying 可立即取消；running 首次请求返回 202 并持久化停止请求，同一当前版本重复请求不增加 version。
+- worker 在领取、业务处理前和最终提交前检查取消；过期租约只完成取消；contact validation/apply、export 和 keyword 在最终锁内避免取消后继续提交成功结果。
+- 真实 Chrome：running file_scan v1 → 请求后仍 running v2；重复请求 202/v2；worker 后 Job cancelled、File failed/`FILE_SCAN_CANCELLED`、无 retry child；外部 running 无按钮/直接 409、reader 0 按钮/直接 403、跨租户 404、秘密值缺席。
+- 完整 Service 961 passed；coverage line 93.18% / branch 80.68%；API Client 49/49、Admin 252/252、Ruff、mypy 155 文件、Alembic、全 workspace、Compose 和 OpenAPI 双跑通过。
+- 证据：[F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md](../delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md)、验收 JSON 和 Chrome 截图。
+- F21.02-D 转 connected；AC21.02 仍缺外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job。REV-031 独立复查 pending。
+
+## 2026-10-28 F21.03-A 隐私请求复核与 pending Job 事务
+
+范围：F21.03、F21.03-A、API21 的隐私请求审批事务；不把 F21.03 或
+AC21.03 整体标为通过。
+
+- 有 `privacy.review` 的 M 成员可创建/读取 Contact 请求；创建持久幂等，
+  首次 201、同意图重放 200，任何申请阶段都不创建 Job。
+- 有 `privacy.approve` 的不同成员可在精确 If-Match 下批准或驳回；批准在
+  请求行锁与同一事务中创建唯一 pending privacy Job，驳回保存原因且零 Job。
+- self-approval 403、stale 409、unsupported visitor/site identity 409、
+  跨租户 404、reader/restricted 403；两项权限均要求 MFA。
+- 真实 Chrome 使用 Contact 请求完成申请、他人批准、pending Job 展示、
+  驳回、权限和租户边界；页面无执行入口且不泄露秘密。
+- 自动化：privacy API 6 passed、rev33 往返 2 passed、Service 970 passed、
+  line 93.03% / branch 80.36%；OpenAPI、API Client 50、Admin 257、
+  `pnpm check`、Ruff、mypy、Alembic 和 Compose 通过。
+- F21.03-A 转 connected；实际 export/erase execution、worker、visitor/site
+  identity、平台请求、缓存/对象/备份处理和恢复演练继续后续。REV-032 独立
+  复查 pending。
+
+## 2026-10-28 F21.03-B1 Contact 隐私导出执行
+
+范围：F21.03-B1 的 Contact JSON 导出；不关闭完整 F21.03 或 AC21.03。
+
+- approved export 创建 privacy Job 和 `privacy_contact` ExportJob；erase
+  不创建导出工件。
+- 独立 worker 复核 approved/Contact/approver 权限和 lease，生成 Contact、
+  identities、同意、会话、文本消息和关键词命中 JSON，限制在
+  1,000/10,000/10,000/10 MiB。
+- 结果 File 24 小时到期并可由 retention 清理；通用 `/files` 隐藏隐私产物。
+- requester/approver 获得 60 秒同 M session ticket；其他 reviewer、新会话、
+  跨租户及通用 File 请求拒绝。
+- 真实 Chrome 下载 2,692-byte JSON，包含 2 条消息和 1 条命中，不含另一
+  租户数据。
+- rev34 在存在已生成 privacy File 时拒绝 downgrade，避免遗留不可追踪 PII
+  字节。
+- Service 真实 MySQL 全量 992 passed，line 93.02% / branch 80.22%；rev34
+  3 passed、报告 4 passed、worker/retention 10 passed、API 4 passed。
+- OpenAPI lock/TypeScript 双跑幂等、API Client 51/51、Admin 259/259、
+  `pnpm check`、Ruff、mypy 163 files、Alembic head/check 和 Compose 通过后，
+  F21.03-B1 转 connected。
+- 附件字节、erase、visitor/site identity、平台请求、缓存/对象/备份处理和
+  恢复演练继续后续；独立复查 pending。
+
+## 2026-10-28 F21.03-B2 Contact 隐私擦除执行
+
+范围：F21.03-B2 的 Contact 本地生命周期擦除；不关闭完整 F21.03 或
+AC21.03。
+
+- rev35 新增无 PII erase receipt/file task；存在 succeeded receipt 时拒绝
+  downgrade。
+- preflight 汇总 tenant-bound Contact 域、Import、Inbox 和 File，活动
+  Import/export、未知外发、非文本媒体、未知 File 或超过 200 Files
+  fail-closed。
+- 独立 worker 删除派生 File 字节、撤销 ticket，再按子表到父表顺序删除
+  identities/同意/会话/消息/消息子记录/关键词；Import 行、Inbox payload 和
+  PrivacyRequest reason 脱敏，Contact 保留无 PII tombstone。
+- 真实 Chrome 与 MySQL：2 Files 删除、主体 404、Import/Inbox/reason
+  脱敏、非主体 File/Inbox 保留、跨租户 404、页面无 retry/cancel。
+- Service 完整 1012 passed；最终 coverage line 92.87% / branch 80.07%；
+  API Client 52/52、Admin 260/260、OpenAPI、Ruff、mypy 168 files、Alembic
+  rev35 和 Compose 通过。
+- F21.03-B2 转 connected；provider 远端副本、备份改写、visitor/site
+  identity 和 T14 恢复重放继续后续。REV-034 独立复查 pending。
+
+## 2026-10-28 F21.02-F-A AC21.02 本地 Job 恢复证据
+
+范围：AC21.02 的五类已支持本地 Job 恢复证据；外部 provider Job、
+平台 Job、通知和 AC21.03 恢复演练不进入本切片。
+
+- 五类 Job 各自使用两个线程和独立数据库 Session 竞争一个过期 running
+  Job；每例只有一个 claim 成功，attempt 与 lease_generation 只递增一次。
+- Contact validation、Contact apply 和 Export 在 generation 被推进后，
+  旧 worker 返回 false，且不写 ready/completed、不生成 Export File。
+- 已有权限撤销、cancel-requested、过期租约、replay、retry lineage 和终态
+  不可领取测试通过证据矩阵复用，没有增加统一五次重试或运行时恢复 worker。
+- 目标本地 Job 文件 20 passed。真实 Chrome 读取五类 succeeded Job，
+  状态/计数/ID 来自服务端，succeeded 行无取消/重试控件。
+- Full 首跑 1038 passed + 旧审核台账断言；更新 REV-036 后断言通过。
+  Coverage line 92.75% / branch 80.15%。
+- F21.02-F-A 转 connected。AC21.02 外部 Job unknown/cancel/retry、
+  平台 Job 和 AC21.03 备份恢复仍留给后续；REV-036 independent review
+  pending。
+
+## 2026-10-29 F21.02-G 外部连接 Job 恢复
+
+范围：`connection_check` / `connection_revoke` 的租约、权限复验、有界 check
+重试和 revoke unknown 边界；不关闭完整 AC21.02。
+
+- 两个 Session 竞争同一 Job 时只有一次 claim；同一连接存在 live lease 时
+  第二个 Job 保持 pending。
+- check 恰好在第五次 provider 失败后落
+  `failed/PROVIDER_RETRY_EXHAUSTED`；明确 4xx 落
+  `failed/PROVIDER_REJECTED`。
+- revoke 网络失败落 `failed/EXTERNAL_RESULT_UNKNOWN`，Job 不再被领取，
+  connection 保持 disabled；running worker 死亡后同样不二次调用 logout。
+- 发起人停用或撤权时零 provider 调用；陈旧 check 落
+  `CONNECTION_VERSION_CHANGED`。
+- 真实 Evolution smoke 的 `open/close` 状态正确处理，Job succeeded，
+  connection 按 `close` 进入 verifying，provider 写操作为 0。
+- 真实 Chrome 显示 unknown 说明与错误码，外部 Job 只有详情按钮；
+  cancel/retry 直调均 409 STATE_CONFLICT，跨租户 Job 不出现。
+- 证据：[F21.02G-EXTERNAL-CONNECTION-JOB-RECOVERY-TEST.md](../delivery/F21.02G-EXTERNAL-CONNECTION-JOB-RECOVERY-TEST.md)、
+  acceptance JSON 和 Chrome 截图。
+- F21.02-G 转 connected；平台 Job、provider 主动对账、人工 unknown 补账和
+  完整 AC21.02 仍待后续；REV-041 independent review pending。
+- 最终 Service 1162 passed；connection 集成 37 passed、JobsView 13 passed；
+  coverage line 92.68% / branch 80.20%；Ruff、mypy 186、Alembic、
+  `pnpm check`、Compose、JSON 和 diff check 通过。
+
+## 2026-10-28 F21.01-B 权限变更审计
+
+范围：角色创建/修改、成员角色/状态变化的租户审计；不关闭 AC21.01。
+
+- `role.create`、`role.update`、`member.roles_changed`、
+  `member.status_changed` 复用现有租户审计表和 `/audit-logs`。
+- HTTP 路由显式传当前 M actor；审计与角色/成员更新、`authz_version` 和
+  member_roles 在同一事务。
+- 空 PATCH、display_name/organization-only 修改不写权限审计。
+- 审计 writer 故障时角色、成员版本、authz_version 和角色绑定均回滚。
+- 邀请接受授予角色写 `member.roles_changed`；审计失败回滚邀请消费、成员、
+  用户和角色绑定。
+- 角色/成员完整集成 77 passed、邀请 19 passed；完整 Service 1048 passed，
+  coverage line 92.77% / branch 80.28%。
+- 真实 Chrome 清除 `files.write`、停用角色后，`role.update` 的 before/after
+  在审计页可过滤并查看；无口令、TOTP、Cookie、CSRF 或 session token。
+- F21.01-B 转 connected。登录失败、MFA 失败、通知重试、平台审计/Job 和
+  角色历史恢复仍待后续；REV-037 independent review pending。
+
+## 2026-10-29 F21.01-C 登录与 MFA 失败审计
+
+范围：租户/P 密码失败、MFA 失败、限流锁定及 P 专用只读查询；不关闭
+AC21.01 的通知重试/通知日志部分。
+
+- writer 固定 `actor_type=system`，metadata 仅含 realm/stage/reason；
+  不接收用户名、邮箱、密码、TOTP、Cookie、CSRF 或身份哈希。
+- 登录失败计数、challenge attempts 和审计写入同事务；writer 失败时在
+  真实 MySQL 中验证计数与 attempts 回滚，外部错误码/文案保持原样。
+- rev36 `e2101c8f4a2b` 新增 `(action,created_at,id)` 索引；确认索引存在、
+  downgrade 移除、upgrade 恢复且 `alembic check` 零漂移。
+- P `GET /platform-audit-logs` 验证权限/Cookie、M/S/K 拒绝、过滤/cursor、
+  读侧秘密键过滤和 `Cache-Control: private, no-store`。
+- API Client 53 passed；Admin 页面与 registry 定向 19 passed，全工作区
+  `pnpm check` 通过。
+- 最终 Service 全量 **1067 passed**；coverage **line 92.77% / branch
+  80.30%**；Ruff、mypy 174 source files、Alembic、Compose、JSON 和 diff
+  check 通过。
+- 真实 Chrome/MySQL：租户密码 401、租户 MFA 401、P 失败序列
+  5×401+429；页面内 P MFA 登录后按 MFA/目标租户过滤并显示 trace，页面
+  无 mutation 控件、无原始 identity/秘密，清除 Cookie 后 API 401。
+- F21.01-C 转 connected；AC21.01 仅剩通知重试/通知日志。
+  REV-038 independent review pending；不合并 `main`。
+
+## 2026-10-29 F21.01-D 通知记录与受控重试
+
+范围：email 通知入队、投递状态、attempts、M-only 查询和受控 retry；
+短信/OAuth/翻译/出口与真实 SMTP smoke 不在本地证据内。
+
+- DEC07-A 冻结 email 优先、SMTP 协议适配器、开发/测试 capture provider。
+- rev37 分离可变 delivery 与不可变 attempts；邀请/重置令牌进入短时加密载荷，
+  API、审计和普通日志不暴露 recipient、正文、令牌或 ciphertext。
+- worker 区分 accepted/failed/unknown；失败三次停止自动重试，unknown 和
+  payload expiry 不调用 provider。
+- rev38 新增 `notifications.read/retry` 和菜单；read/retry 均为 MFA 管理员
+  权限，retry 要求 CSRF、If-Match 和 Idempotency-Key。
+- API Client 54 passed；Admin 真实页面、registry、登录回归通过；全工作区
+  `pnpm check` 通过。
+- 最终 Service 全量 1103 passed；聚合 coverage line 92.76% / branch 80.01%；
+  Ruff、mypy 184 source files、Alembic、Compose、JSON 和 diff check 通过。
+- 真实 Chrome 使用 capture provider 展示 accepted/failed/unknown；failed→
+  pending retry 成功，unknown `retryable=false` 无重试入口，响应
+  `private, no-store`。
+- AC21.01 的本地通知日志/重试闭环完成；真实 SMTP 仍为 not_run。
+- F21.01-D 转 connected；REV-039 independent review pending。
+
+## 2026-10-29 T14-A 本地加密备份与隔离恢复
+
+范围：单个 `_test` MySQL schema、私有文件目录、AES-256-GCM 加密归档和
+全新隔离目标恢复；不关闭 AC21.03 的生产 RPO/RTO。
+
+- manifest v1 记录 migration revision、数据库 dump hash、排序文件 hash、
+  关键表计数与 notification/message/job external state。
+- backup 前后核对 source 状态，期间业务状态变化即拒绝生成备份。
+- restore 要求新 schema、空目录和显式 workers stopped；逐层校验密文、
+  安全路径、dump hash、文件集和文件 hash。
+- restored counts、migration head 与 external state 必须完全匹配；失败时
+  删除新建 schema，不自动启动 worker/provider。
+- 真实 Docker MySQL/文件验收：两个租户、2 会话/2 消息、accepted/pending/unknown
+  和 1 个 pending Job 保持；unknown `next_attempt_at=null`；1 个 FileRecord
+  的 storage key、size、SHA-256 与私有字节保持；源写入停止为显式人工确认；
+  2.296 秒完成本地往返。
+- 截断密文和已存在目标均被拒绝；生产 RPO/RTO 保持 not_run。
+- 最终 Service 1142 passed；审核/备份定向 38 passed；聚合 coverage
+  line 92.70% / branch 80.11% 通过。
+- T14-A local accepted；REV-040 independent review pending。

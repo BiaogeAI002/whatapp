@@ -124,7 +124,13 @@
 
 **support_sessions**（T，事件/可变）：grant_id（复合 FK）、platform_session_id FK platform_sessions（G→单列 FK）、token_hash V(64) ASCII_BIN !（uq）、status CHAR(12) chk active/revoked/expired、expires_at !；不冒充成员、禁发送/改密/授权限（服务层）。
 
-### 3.3 F19 基础：配置族（T+G 五表）
+### 3.3 F10.01 联系人导入
+
+**contact_imports**（T）：source_kind VARCHAR(12) chk manual/csv/xls/xlsx、file_id BINARY(16)?、mapping JSON?、source_hash/config_hash VARCHAR(64) ascii_bin !、default_region VARCHAR(2)?、status VARCHAR(12) chk SM05、counts JSON !、validation_job_id/processing_job_id BINARY(16)?、initiator_member_id !、confirmed_by?；tenant+file_id 复合 FK files、tenant+member/job/confirmed_by 复合 FK；manual 要求 file/mapping 均空，csv/xls/xlsx 要求二者均非空；ix (tenant_id,status,created_at) 与 (tenant_id,file_id)。
+
+**contact_import_rows**（T）：import_id !、row_number INT UNSIGNED !、normalized_contact_ref VARCHAR(64)?、phone_ciphertext VARCHAR(512)?、display_name VARCHAR(80)?、variables JSON !、disposition chk valid/error/duplicate/conflict、selected BOOL !、error_codes JSON !、contact_id?；tenant+import+row_number 唯一；有效号码使用 AES-GCM 快照，非法原文不落库。
+
+### 3.4 F19 基础：配置族（T+G 五表）
 
 **settings**（T，可变）：namespace VARCHAR(40) !、key VARCHAR(80) !、value JSON?、secret_ref VARCHAR(255)? → uq_tenant_namespace_key；只物化已激活版本；(tenant,namespace) CAS 由 heads 管（§4 L4）；无 namespace head 的读取按"合法默认快照（秘密空、服务禁用）"，不以不存在配置返回全权（§8）。
 
@@ -136,17 +142,29 @@
 
 **platform_settings/platform_configuration_heads/platform_configuration_revisions**（G）：同构，作用域去 tenant；uq 相应调整为 (namespace,key)/(namespace)/(namespace,revision)/(namespace,active_key)；platform_settings 仅物化现用快照，不借 null tenant 提权。
 
-### 3.4 F21 基础：审计/通知/作业/Outbox
+### 3.5 F20.01-A/B 私有文件与下载票据
 
-**audit_logs**（T，只增）：actor_id BINARY(16) !、action VARCHAR(100) !、resource_type VARCHAR(40) !、resource_id !、result CHAR(8) chk allow/deny/success/failure、trace_id !、redacted_diff JSON?；ix (tenant_id, created_at)；fmt=1024? 不设——VARCHAR 有限列即可；访问独立权限。
+**files**（T）：purpose VARCHAR(32) chk contact_import/export、storage_key VARCHAR(255) ascii_bin uq、filename VARCHAR(255)、declared_mime VARCHAR(100)、detected_mime VARCHAR(100)?、size_bytes BIGINT、sha256 VARCHAR(64) ascii_bin?、status CHAR(20) chk SM12.file、upload_token_hash VARCHAR(255) ascii_bin? uq、upload_expires_at DATETIME(6)?、uploaded_at DATETIME(6)?、expires_at DATETIME(6)?、scan_engine VARCHAR(80)?、scan_checked_at DATETIME(6)?、error_code VARCHAR(80)?、created_by !；tenant+created_by 复合 FK、tenant FK；pending_upload 仅 contact_import 且 upload_token_hash 非空、sha/expiry 按 source shape 约束；export 为非 pending 内部 File 且 upload token/expiry 为空；ix (tenant_id,status,created_at)；rev25 增加 ix (purpose,status,expires_at,id) 供到期 Export File 有界扫描；storage key/token/path 永不进 DTO。
 
-**platform_audit_logs**（G，只增）：actor_id BINARY(16)?、action VARCHAR(100) !、target_tenant_id BINARY(16)?、resource_id?、result VARCHAR(20) !、trace_id !、redacted_metadata JSON !；P 专用只读；无业务正文。
+**download_tickets**（T）：file_id !、ticket_hash VARCHAR(255) ascii_bin ! uq、subject_type chk member、subject_id !、auth_session_id !、expires_at !、revoked_at?；tenant+file/subject/auth_session 复合 FK；ix (tenant_id,file_id,expires_at) 与 (tenant_id,auth_session_id,expires_at)。URL 能力必须同时匹配当前 M member/session 和当前领域权限。
 
-**notification_logs**（T，只增）：kind CHAR(5) chk email/sms、destination_masked VARCHAR(255) !、status CHAR(12) chk SM12.job 枚举、provider_id VARCHAR(255)?；不存验证码/正文秘密。
+**export_jobs**（T，可变）：job_id !、dataset chk import_errors/contacts、requested_by !、filters JSON !、fields JSON !、file_id?、expires_at !；tenant+job 唯一；tenant+job/requested_by/file 复合 FK；ix (tenant_id,created_at,id)。import_errors 导出 Import 非 valid 行；contacts 导出固定字段并排除擦除联系人，最多 10,000 行/10 MiB；File 和 Job result 同事务完成。
 
-**job_runs**（T，事件）：kind VARCHAR(80) !、resource_type VARCHAR(40) !、resource_id !、initiator_type CHAR(12) chk member/api_key/system、initiator_id !、expected_resource_version INT UNSIGNED !、result_resource_type VARCHAR(40)?、result_resource_id?、processed/succeeded/failed INT UNSIGNED !=0、status CHAR(12) chk（SM12.job）、attempt INT UNSIGNED !（无 DB 默认、无 server_default：语义=已尝试次数，由调用点显式赋值——pending 意图行=0、同步完成行=1，裸 SQL 插入必须显式给值；ORM default=1 仅客户端兜底）、lease_until DATETIME(6)?、lease_generation INT UNSIGNED !=0、next_retry_at?、error_code VARCHAR(80)?；system 必须是批准的服务身份；ix (tenant_id,status,next_retry_at)；租约 CAS §4 L5。
+### 3.6 F21 基础：审计/通知/作业/Outbox
+
+**audit_logs**（T，只增）：actor_id BINARY(16) !、actor_type VARCHAR(16) chk member/api_key/system、action VARCHAR(100) !、resource_type VARCHAR(40) !、resource_id BINARY(16)?、result CHAR(8) chk success/failure、trace_id VARCHAR(64) !、redacted_diff JSON?；ix (tenant_id, created_at, id)、ix (tenant_id, actor_id, created_at, id)、ix (tenant_id, resource_type, resource_id, created_at, id)、ix (tenant_id, action, created_at, id)；读取要求独立 `audit.read`，只返回白名单字段和脱敏差异；安全拒绝写入策略继续独立冻结。
+
+**platform_audit_logs**（G，只增）：actor_id BINARY(16)?、action VARCHAR(100) !、target_tenant_id BINARY(16)?、resource_id?、result VARCHAR(20) !、trace_id !、redacted_metadata JSON !；P 专用只读；无业务正文。rev36 增加 `(action,created_at,id)` 索引，认证失败查询按 action 过滤后沿用稳定倒序 cursor。
+
+**notification_deliveries**（T，可变）：kind chk member_invitation/password_reset、channel chk email、recipient_masked、payload_ciphertext?、payload_expires_at、status pending/processing/retrying/accepted/failed/unknown、attempt_count、next_attempt_at?、lease_until?、lease_generation、provider_id?、last_error_code?、retryable；tenant+id 主键；claim 和 payload expiry 索引。短时载荷加密，过期清除。
+
+**notification_attempts**（T，只增）：tenant_id、id、notification_id、attempt_no、outcome accepted/failed/unknown、provider_id?、error_code?、trace_id、created_at；复合 FK 指向 delivery；tenant+notification+attempt_no 唯一；不存正文、令牌或原始响应。
+
+**job_runs**（T，事件）：kind VARCHAR(80) !、resource_type VARCHAR(40) !、resource_id !、initiator_type CHAR(12) chk member/api_key/system、initiator_id !、expected_resource_version INT UNSIGNED !、result_resource_type VARCHAR(40)?、result_resource_id?、processed/succeeded/failed INT UNSIGNED !=0、status CHAR(12) chk（SM12.job）、attempt INT UNSIGNED !（无 DB 默认、无 server_default：语义=已尝试次数，由调用点显式赋值——pending 意图行=0、同步完成行=1，裸 SQL 插入必须显式给值；ORM default=1 仅客户端兜底）、lease_until DATETIME(6)?、retry_of_job_id UUID?、cancel_requested_at DATETIME(6)?、cancel_requested_by UUID?、lease_generation INT UNSIGNED !=0、next_retry_at?、error_code VARCHAR(80)?；system 必须是批准的服务身份；FK (tenant_id,retry_of_job_id) → job_runs(tenant_id,id)，UNIQUE (tenant_id,retry_of_job_id)，每个源 Job 至多一个直接重试 child，child 可继续形成谱系且源行保持不可变；FK (tenant_id,cancel_requested_by) → memberships(tenant_id,id)，两列同事务写入，仅用于白名单本地 running Job 的持久取消请求；租约查询 ix (tenant_id,status,next_retry_at)；只读列表 ix (tenant_id,created_at,id)/(tenant_id,status,created_at,id)/(tenant_id,kind,created_at,id)；租约 CAS §4 L5。
 
 **platform_job_runs**（G）：同构去 tenant，initiator_type chk platform_member/system。
+
+**privacy_requests**（T，可变）：subject_type chk contact/visitor/site_identity、subject_id UUID !、action chk export/erase、reason VARCHAR(500) !、decision chk pending/approved/rejected、requested_by UUID !、job_id UUID?、decided_by UUID?、decided_at DATETIME(6)?、decision_reason VARCHAR(500)?；requested_by/decided_by 使用 tenant+memberships 复合 FK，job_id 使用 tenant+job_runs 复合 FK 且有 UNIQUE (tenant_id,job_id)。CHECK 约束 decision shape：pending 无决定字段；approved 必须有 decided/job 且无原因；rejected 必须有 decided/reason 且无 job。列表索引 `(tenant_id,created_at,id)` 与 `(tenant_id,decision,created_at,id)`。
 
 **outbox_events**（T，只增）：event_id !、type VARCHAR(80) !、resource_id !、payload JSON !、dispatched_at DATETIME(6)? → uq_event_id；只装必要 ID/DTO。
 
@@ -163,6 +181,7 @@
 | L5 | job_runs 租约（lease_until/lease_generation） | 选择性悲观 | 领取：`SELECT ... FOR UPDATE` 或单条 CAS UPDATE `SET lease_until=?, lease_generation=lease_generation+1 WHERE id=? AND (lease_until IS NULL OR lease_until<utc)`；重试不覆盖结果行（SM12） |
 | L6 | support_access 审批 | 短事务行锁 | request 行 `FOR UPDATE`→校验子集→创建 grant+改 decision+记 audit 同事务；申请人与批准人不同（服务层） |
 | L7 | platform_role_permissions / permissions 种子 | 部署初始化只读 | 运行时不开放角色/权限自建（DEC11），无并发写路径 |
+| L8 | privacy_requests 批准/驳回 | 短事务行锁 + 精确 CAS | request 行 `FOR UPDATE`→复核 tenant/status/version/self-approval；批准创建唯一 pending privacy Job、改 decision 和写 audit 同事务，驳回原因与 decision 同事务；rowcount/version 不符 409 |
 
 非矩阵点默认全部按 D10 乐观 CAS 处理；任何 `SELECT...FOR UPDATE` 必须注释业务理由（行锁顺序：先 T 后 G、按 id 升序，防死锁）。
 
@@ -175,7 +194,7 @@
 | tenants | archived 不级联删业务；恢复需迁移规格而非改状态 |
 | users | 禁用不删凭据；身份审计链依赖其 id |
 | memberships | removed 保留历史 actor 记录（SM02） |
-| audit_logs / platform_audit_logs | 只增，候选保留 180 天（DEC05） |
+| audit_logs / platform_audit_logs | 只增，保留 365 天（DEC05） |
 | notification_logs | 不存正文秘密；按 job 保留窗清理 |
 | job_runs / outbox_events | 终态保留至结果资源不再被引用；outbox dispatched 后按窗口清理 |
 | settings/versions/revisions | 历史 revisions 不物理删；secret_refs 随秘密轮换清空引用 |

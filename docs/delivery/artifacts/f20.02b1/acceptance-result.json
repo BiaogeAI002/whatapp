@@ -1,0 +1,33 @@
+{
+  "tenant_code": "f2002b1-6d1b4da2",
+  "username": "f2002b1-admin",
+  "dry_run": {
+    "candidates": 1,
+    "dry_run": true,
+    "enqueued": 0,
+    "process_jobs": false,
+    "processed": 0,
+    "reused": 0,
+    "runs": 1,
+    "skipped": 0
+  },
+  "cleanup": {
+    "candidates": 1,
+    "dry_run": false,
+    "enqueued": 1,
+    "process_jobs": true,
+    "processed": 1,
+    "reused": 0,
+    "runs": 2,
+    "skipped": 0
+  },
+  "due_label_rows_before_cleanup": 1,
+  "expired_file_status": "deleted",
+  "unexpired_file_status": "ready",
+  "contact_import_file_status": "ready",
+  "unfinished_owner_file_status": "ready",
+  "expired_storage_key": false,
+  "unexpired_storage_key": true,
+  "contact_import_storage_key": true,
+  "unfinished_storage_key": true
+}

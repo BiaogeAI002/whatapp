@@ -449,4 +449,33 @@ describe('ConversationsView', () => {
       'HTTP 500 · SOURCE_FAILED · 话术加载失败 · trace_id=trace-quick-failed',
     )
   })
+
+  it('shows unknown outbound messages as pending reconciliation without retry', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [{ ...messages[1]!, status: 'unknown' }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'unknown-message',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('待对账')
+    expect(wrapper.text()).toContain('不会自动重发，等待可信回执或 external ID')
+    expect(
+      wrapper.findAll('button').some(button => button.text() === '重试发送'),
+    ).toBe(false)
+  })
+
+  it('labels a claimed outbound message as submitting', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [{ ...messages[1]!, status: 'submitting' }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'submitting-message',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('提交中')
+    expect(wrapper.text()).not.toContain('发送中')
+  })
 })

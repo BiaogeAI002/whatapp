@@ -453,9 +453,72 @@ flowchart LR
 - REV-002 已修 usage-only 页面并明确尽力观测口径；全租户明细/UUID 可见性及保留清理仍待产品批准和 DEC05。
 - 本轮不改变 T04/T05/T06 功能接入状态，不合并 `main`。
 
+### F07.01-A 网站客服管理端
+
+- rev18 新增网站客服会话、消息和成员独立 view 三表，以及读/写/转交权限和菜单。
+- M-only API 实现 claim/transfer/wait/resolve/close、消息幂等、本人 read/hide；A 阶段 publication_id 可空且不开放公开访客入口。
+- `/customer-service` 已由演示页替换为真实管理页，F07.01-A 注册表转 connected。
+- 真实 Chrome 双客服验收：A 接手/已读/隐藏/回复/转交，B 独立未读仍为 1；B 完成等待/解决/关闭。
+- 验证：web-support+contract tests 9 passed，API Client 34 passed，Admin 195 passed，typecheck/lint/build 通过；OpenAPI lock 哈希 `4c3a6b77…8164cd`。
+- F07.01-B 公开访客入口/邀请与 publication 绑定、F07.03 翻译继续未完成。
+
 ### 2026-10-25 REV-002/014 与 DEC05 收口
 
 - REV-014 采用受控部署 bootstrap：只对现有租户角色追加已存在权限，先完整校验后原子写入；实际变化递增成员 `authz_version` 并写 system actor 平台审计，重复执行保持幂等。
 - REV-002 冻结权限分层：`api_requests.read` 可看租户内明细及内部 UUID/trace；仅 `api_usage.read` 时默认且只允许 route 聚合，不显示身份筛选；观测不承担完整审计或计费事实。
 - DEC05 已批准分域保留、单区域显式选择、每日备份保留 30 天及 RPO/RTO 目标。rev16 与清理 CLI 已实现 `api_requests` 90 天物理清理；其他域只冻结策略，仍需逐域实现。
 - REV-002、REV-014、REV-005 已转 passed；REV-005 百万行本地代表性容量证据见 `docs/delivery/REV005-API-REQUEST-CAPACITY-REVIEW.md`。已审核功能已合入并推送 `main`=`58ae02d`；OPS-001 仍等待生产部署地区、机器规格、慢查询采集、备份和恢复演练。
+
+### 2026-10-28 F21.03-A 隐私请求复核与 pending Job 事务
+
+- rev33 `c8d3e0f2a501` 新增 `privacy_requests`、decision shape CHECK、
+  requester/decider/Job 复合外键、唯一 Job 关联和列表索引。
+- 新增 `privacy.review` / `privacy.approve`；创建使用持久幂等键并始终
+  pending/零 Job；不同审批人在 If-Match 下行锁批准并同事务创建一个
+  pending `privacy_export/erase` Job；驳回保存原因且零 Job。
+- Contact-only 范围、self-approval 403、stale 409、跨租户 404、
+  reader/restricted 403 和 create/approve/reject 审计已实现。
+- `/privacy`、API Client、OpenAPI 和生成类型同步。真实 Chrome 完成申请、
+  他人批准、驳回、Job 展示和全部权限/租户边界验证，F21.03-A 转 connected。
+- Service **970 passed**，line **93.03%** / branch **80.36%**；API Client
+  **50 passed**、Admin **257 passed**、`pnpm check`、Ruff、mypy 160 文件、
+  Alembic head/check 和 OpenAPI 双跑通过。
+- F21.03 实际导出/擦除执行、worker、visitor/site identity、平台请求、
+  缓存/对象/备份处理和恢复演练仍未完成；REV-032 独立复查 pending，不合并
+  `main`。
+
+### 2026-10-28 F21.03-B1 Contact 隐私导出执行
+
+- rev34 `d9e4f1a2b603` 扩展 `export_jobs.dataset=privacy_contact` 并回填
+  既有 approved export；批准导出同事务创建 privacy Job 和 ExportJob。
+- 独立 privacy worker 生成 `contact-privacy-export-v1` JSON，包含 Contact、
+  identities、同意、会话、文本和关键词命中；排除附件字节、其他租户、
+  内部负责人/已读、秘密、审计和备份。
+- 报告上限 1,000 会话、10,000 消息、10,000 命中、10 MiB；结果 File 24h
+  到期并纳入 retention。通用 `/files` 隐藏隐私导出产物。
+- requester/approver 可获取 60 秒同 M session ticket；其他 reviewer、
+  新会话和跨租户拒绝。`/privacy`、API Client 和 OpenAPI 已同步状态/下载。
+- 真实 Chrome 下载 2,692-byte JSON，2 条消息/1 个命中，其他租户 secret
+  缺席。F21.03-B1 转 connected。
+- 最终 Service 全量 992 passed，line 93.02% / branch 80.22%；OpenAPI
+  双跑、API Client 51、Admin 259、Ruff、mypy、Alembic 和 Compose 通过。
+- Contact erase、附件字节、visitor/site identity、平台请求、缓存/对象/
+  备份处理和恢复演练仍未完成；独立复查 pending，不合并 `main`。
+
+### 2026-10-28 F21.03-B2 Contact 隐私擦除执行
+
+- rev35 新增 erase receipt/file task，冻结 preflight、File、database 和
+  succeeded/failed 证据；succeeded receipt 存在时拒绝 downgrade。
+- 独立 `privacy_erase_worker` 删除 identities、同意、会话、文本消息、消息
+  子记录和关键词；Import 行与匹配 Inbox payload 脱敏；Contact 保留无 PII
+  tombstone。
+- privacy/contact/Import 派生 File 字节先删除并撤销 ticket；非主体 File、
+  Inbox、审计、Job、额度和金额事实保留。
+- `/privacy`、API Client 和 OpenAPI 接入只读 erase 状态/计数/远端副本提示，
+  无 retry/cancel/download。
+- 真实 Chrome + MySQL：2 Files 删除、主体 404、reason/Import/Inbox 脱敏、
+  跨租户 404、非主体保留；F21.03-B2 转 connected。
+- Service 完整 1012 passed，最终 coverage line 92.87% / branch 80.07%；
+  API Client 52、Admin 260、OpenAPI 双跑、Ruff、mypy、Alembic 和 Compose
+  通过。Provider/备份改写/visitor/site identity/恢复演练仍未完成，
+  REV-034 pending，不合并 `main`。

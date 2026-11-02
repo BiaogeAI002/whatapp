@@ -1,0 +1,100 @@
+"""Tenant-private file metadata and upload capability state."""
+
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.mysql import DATETIME as MySQLDateTime
+from sqlalchemy.dialects.mysql import VARCHAR
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db_types import UUIDBinary
+from app.db import Base
+from app.modules.identity.models import IDMixin, TenantIDMixin
+
+
+class FileRecord(Base, TenantIDMixin, IDMixin):
+    """One tenant file whose bytes remain unusable until scan completion."""
+
+    __tablename__ = "files"
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
+    storage_key: Mapped[str] = mapped_column(
+        VARCHAR(255, collation="ascii_bin"),
+        nullable=False,
+    )
+    filename: Mapped[str] = mapped_column(VARCHAR(255), nullable=False)
+    declared_mime: Mapped[str] = mapped_column(String(100), nullable=False)
+    detected_mime: Mapped[str | None] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str | None] = mapped_column(
+        VARCHAR(64, collation="ascii_bin")
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    upload_token_hash: Mapped[str | None] = mapped_column(
+        VARCHAR(255, collation="ascii_bin")
+    )
+    upload_expires_at: Mapped[datetime | None] = mapped_column(
+        MySQLDateTime(fsp=6),
+    )
+    uploaded_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    expires_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    scan_engine: Mapped[str | None] = mapped_column(String(80))
+    scan_checked_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    created_by: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    __table_args__ = (
+        UniqueConstraint("storage_key", name="uq_files_storage_key"),
+        UniqueConstraint(
+            "upload_token_hash",
+            name="uq_files_upload_token_hash",
+        ),
+        CheckConstraint(
+            "purpose IN ('contact_import','export')",
+            name="chk_files_purpose",
+        ),
+        CheckConstraint(
+            "status in "
+            "('pending_upload','quarantined','scanning','ready','rejected',"
+            "'retrying','failed','deleted')",
+            name="chk_files_status",
+        ),
+        CheckConstraint(
+            "(status='pending_upload' AND purpose='contact_import' "
+            "AND sha256 IS NULL AND upload_token_hash IS NOT NULL "
+            "AND upload_expires_at IS NOT NULL) OR "
+            "(status<>'pending_upload' AND sha256 IS NOT NULL "
+            "AND upload_token_hash IS NULL AND "
+            "((purpose='contact_import' AND upload_expires_at IS NOT NULL) "
+            "OR (purpose='export' AND upload_expires_at IS NULL)))",
+            name="chk_files_upload_terminal_shape",
+        ),
+        Index(
+            "ix_files_tenant_status_created",
+            "tenant_id",
+            "status",
+            "created_at",
+        ),
+        Index(
+            "ix_files_retention_expiry",
+            "purpose",
+            "status",
+            "expires_at",
+            "id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by"],
+            ["memberships.tenant_id", "memberships.id"],
+            name="fk_files_created_by",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenants.id"],
+            name="fk_files_tenant",
+        ),
+    )

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -31,14 +32,40 @@ from app.modules.connections.models import (
 from app.modules.conversations.receipts import ingest_message_receipt
 from app.modules.conversations.service import ingest_inbound_text
 from app.modules.identity import security as sec
-from app.modules.identity.models import JobRun, Organization
-from app.modules.identity.repository import created_at_cursor_page
+from app.modules.identity.models import JobRun, Membership, Organization, Tenant
+from app.modules.identity.repository import created_at_cursor_page, permissions
 from app.modules.identity.services.common import ServiceError, iso
 
 _PROVIDER_NOT_FOUND = "渠道配置不存在"
 _CONNECTION_NOT_FOUND = "连接不存在"
 _PROVIDER_UNAVAILABLE = "provider 服务不可用"
 _ASSIGNMENT_ACTIONS = {"connections.read", "messages.read", "messages.send"}
+API_TEST_READ_CONNECTION_KIND = "api_test_read_connection"
+_CONNECTION_JOB_KINDS = (
+    "connection_check",
+    "connection_revoke",
+    API_TEST_READ_CONNECTION_KIND,
+)
+_CONNECTION_JOB_LEASE_SECONDS = 60
+_CONNECTION_CHECK_MAX_ATTEMPTS = 5
+
+
+@dataclass(frozen=True)
+class ConnectionJobClaim:
+    tenant_id: str
+    job_id: str
+    connection_id: str
+    generation: int
+    kind: str
+    instance: str
+    expected_connection_version: int
+    attempt: int
+
+
+class _ConnectionJobRejected(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 def _now() -> datetime:
@@ -392,6 +419,7 @@ def _job_view(run: JobRun) -> dict[str, Any]:
         "created_at": iso(run.created_at),
         "status_url": f"/api/v1/jobs/{run.id}",
         "version": run.version,
+        "retry_of_job_id": run.retry_of_job_id,
     }
 
 
@@ -421,6 +449,370 @@ def _enqueue_job(
     return run
 
 
+def _claim_next_connection_job(
+    tenant_id: str,
+    connection_id: str,
+    *,
+    now: datetime | None = None,
+) -> ConnectionJobClaim | bool:
+    """Commit one due check/revoke claim and return its provider-call token."""
+
+    current = now or _now()
+    with db.session() as session:
+        run = session.execute(
+            select(JobRun)
+            .where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.resource_type == "connection",
+                JobRun.resource_id == connection_id,
+                JobRun.kind.in_(_CONNECTION_JOB_KINDS),
+                or_(
+                    JobRun.status == "pending",
+                    and_(
+                        JobRun.status == "retrying",
+                        or_(
+                            JobRun.next_retry_at.is_(None),
+                            JobRun.next_retry_at <= current,
+                        ),
+                    ),
+                    and_(
+                        JobRun.status == "running",
+                        JobRun.lease_until.is_not(None),
+                        JobRun.lease_until <= current,
+                    ),
+                ),
+            )
+            .order_by(JobRun.created_at, JobRun.id)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        ).scalar_one_or_none()
+        if run is None:
+            return False
+
+        connection = session.execute(
+            select(BusinessConnection)
+            .where(
+                BusinessConnection.tenant_id == tenant_id,
+                BusinessConnection.id == connection_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if connection is None:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="CONNECTION_NOT_FOUND",
+            )
+            session.commit()
+            return True
+
+        active_job_id = session.execute(
+            select(JobRun.id)
+            .where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.resource_type == "connection",
+                JobRun.resource_id == connection_id,
+                JobRun.status == "running",
+                JobRun.id != run.id,
+                JobRun.lease_until.is_not(None),
+                JobRun.lease_until > current,
+            )
+            .limit(1)
+        ).scalar_one_or_none()
+        if active_job_id is not None:
+            return False
+
+        if run.status == "running" and run.kind == "connection_revoke":
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="EXTERNAL_RESULT_UNKNOWN",
+                connection=connection,
+            )
+            run.lease_generation += 1
+            session.commit()
+            return True
+
+        run.lease_generation += 1
+        try:
+            _require_connection_job_actor(session, run, connection)
+            _require_connection_job_state(
+                run,
+                connection,
+            )
+        except _ConnectionJobRejected as exc:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code=exc.code,
+                connection=(
+                    None if run.kind == API_TEST_READ_CONNECTION_KIND else connection
+                ),
+            )
+            session.commit()
+            return True
+
+        if run.kind == "connection_revoke" and connection.status == "revoked":
+            _succeed_connection_job_without_provider(run, connection, current)
+            session.commit()
+            return True
+
+        if run.attempt >= _CONNECTION_CHECK_MAX_ATTEMPTS:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="PROVIDER_RETRY_EXHAUSTED",
+                connection=(
+                    None if run.kind == API_TEST_READ_CONNECTION_KIND else connection
+                ),
+            )
+            run.lease_generation += 1
+            session.commit()
+            return True
+
+        run.status = "running"
+        run.attempt += 1
+        run.lease_until = current + timedelta(seconds=_CONNECTION_JOB_LEASE_SECONDS)
+        run.next_retry_at = None
+        run.error_code = None
+        run.updated_at = current
+        run.version += 1
+        session.commit()
+        return ConnectionJobClaim(
+            tenant_id=tenant_id,
+            job_id=run.id,
+            connection_id=connection_id,
+            generation=run.lease_generation,
+            kind=run.kind,
+            instance=connection.external_business_id or "",
+            expected_connection_version=run.expected_resource_version,
+            attempt=run.attempt,
+        )
+
+
+def _require_connection_job_actor(
+    session,
+    run: JobRun,
+    connection: BusinessConnection,
+) -> None:
+    if run.initiator_type != "member":
+        raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
+    member = session.get(Membership, (run.tenant_id, run.initiator_id))
+    if run.kind == API_TEST_READ_CONNECTION_KIND:
+        tenant = session.get(Tenant, run.tenant_id)
+        required_permissions = {"api_keys.read", "connections.read"}
+        current_permissions = permissions(session, run.tenant_id, run.initiator_id)
+        if (
+            tenant is None
+            or tenant.status != "active"
+            or member is None
+            or member.status != "active"
+            or not required_permissions.issubset(current_permissions)
+        ):
+            raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
+        return
+    required_permission = (
+        "connections.update"
+        if run.kind == "connection_check"
+        else "connections.revoke"
+    )
+    if (
+        member is None
+        or member.status != "active"
+        or required_permission not in permissions(
+            session, run.tenant_id, run.initiator_id
+        )
+    ):
+        raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
+
+
+def _require_connection_job_state(
+    run: JobRun,
+    connection: BusinessConnection,
+) -> None:
+    if run.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}:
+        if connection.version != run.expected_resource_version:
+            raise _ConnectionJobRejected("CONNECTION_VERSION_CHANGED")
+        if run.kind == API_TEST_READ_CONNECTION_KIND:
+            if connection.status != "active" or not connection.external_business_id:
+                raise _ConnectionJobRejected("CONNECTION_STATE_INVALID")
+            return
+        if connection.status not in {
+            "pending_authorization",
+            "verifying",
+            "active",
+            "degraded",
+        }:
+            raise _ConnectionJobRejected("CONNECTION_STATE_INVALID")
+        return
+    if connection.status not in {"disabled", "revoked"}:
+        raise _ConnectionJobRejected("CONNECTION_STATE_INVALID")
+
+
+def _succeed_connection_job_without_provider(
+    run: JobRun,
+    connection: BusinessConnection,
+    current: datetime,
+) -> None:
+    run.status = "succeeded"
+    run.processed = 1
+    run.succeeded = 1
+    run.lease_until = None
+    run.next_retry_at = None
+    run.error_code = None
+    run.updated_at = current
+    run.version += 1
+    connection.last_error_code = None
+    connection.updated_at = current
+    connection.version += 1
+
+
+def _fail_connection_job(
+    run: JobRun,
+    *,
+    current: datetime,
+    error_code: str,
+    connection: BusinessConnection | None = None,
+) -> None:
+    run.status = "failed"
+    run.processed = 1
+    run.failed += 1
+    run.lease_until = None
+    run.next_retry_at = None
+    run.error_code = error_code
+    run.updated_at = current
+    run.version += 1
+    if connection is not None:
+        connection.last_error_code = error_code
+        connection.updated_at = current
+        connection.version += 1
+
+
+def _finish_connection_claim(
+    claim: ConnectionJobClaim,
+    *,
+    outcome: str,
+    provider_state: str | None = None,
+    error_code: str | None = None,
+) -> bool:
+    """Commit a provider result only when the claim generation is still current."""
+
+    current = _now()
+    with db.session() as session:
+        run = session.execute(
+            select(JobRun)
+            .where(
+                JobRun.tenant_id == claim.tenant_id,
+                JobRun.id == claim.job_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if (
+            run is None
+            or run.status != "running"
+            or run.lease_generation != claim.generation
+        ):
+            return False
+        connection = session.execute(
+            select(BusinessConnection)
+            .where(
+                BusinessConnection.tenant_id == claim.tenant_id,
+                BusinessConnection.id == claim.connection_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if connection is None:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="CONNECTION_NOT_FOUND",
+            )
+            session.commit()
+            return True
+
+        if (
+            claim.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}
+            and connection.version != claim.expected_connection_version
+        ):
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="CONNECTION_VERSION_CHANGED",
+            )
+            session.commit()
+            return True
+
+        if outcome == "succeeded":
+            if claim.kind == "connection_check":
+                _apply_provider_check(
+                    session,
+                    connection,
+                    provider_state or "",
+                    current,
+                )
+            elif claim.kind == "connection_revoke":
+                if connection.status != "revoked":
+                    _transition(session, connection, "revoked", "provider_logout")
+                    connection.version += 1
+                connection.last_error_code = None
+                connection.updated_at = current
+            else:
+                # 开发者只读测试只证明 provider 可读；连接事实和健康时间保持原样。
+                run.result_resource_type = "connection"
+                run.result_resource_id = connection.id
+            run.status = "succeeded"
+            run.processed = 1
+            run.succeeded = 1
+            run.error_code = None
+            run.lease_until = None
+            run.next_retry_at = None
+            run.updated_at = current
+            run.version += 1
+        else:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code=error_code or "EXTERNAL_RESULT_UNKNOWN",
+                connection=connection,
+            )
+        session.commit()
+        return True
+
+
+def _apply_provider_check(
+    session,
+    connection: BusinessConnection,
+    provider_state: str,
+    current: datetime,
+) -> None:
+    if provider_state not in {"open", "active", "connecting", "close"}:
+        raise ProviderError("provider_invalid_status")
+    if provider_state in {"open", "active"}:
+        if connection.status in {"pending_authorization", "verifying"}:
+            _transition(session, connection, "verifying", "provider_check")
+        if connection.status in {"verifying", "degraded"}:
+            _transition(session, connection, "active", "provider_check_ok")
+    elif provider_state in {"connecting", "close"}:
+        if connection.status in {"active", "degraded"}:
+            _transition(
+                session,
+                connection,
+                "degraded",
+                "provider_check_degraded",
+            )
+        elif connection.status in {"pending_authorization", "verifying"}:
+            _transition(
+                session,
+                connection,
+                "verifying",
+                "provider_check_pending",
+            )
+    connection.last_checked_at = current
+    connection.last_error_code = None
+    connection.updated_at = current
+    connection.version += 1
+
+
 def check_connection(
     tenant_id: str, connection_id: str, *, initiator_id: str
 ) -> dict[str, Any]:
@@ -435,6 +827,30 @@ def check_connection(
             raise ServiceError(RESOURCE_NOT_FOUND, _CONNECTION_NOT_FOUND, status_code=404)
         run = _enqueue_job(
             session, connection, initiator_id=initiator_id, kind="connection_check"
+        )
+        session.commit()
+        return _job_view(run)
+
+
+def create_read_connection_api_test(
+    tenant_id: str, connection_id: str, *, initiator_id: str
+) -> dict[str, Any]:
+    with db.session() as session:
+        connection = session.execute(
+            select(BusinessConnection).where(
+                BusinessConnection.tenant_id == tenant_id,
+                BusinessConnection.id == connection_id,
+            )
+        ).scalar_one_or_none()
+        if connection is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _CONNECTION_NOT_FOUND, status_code=404)
+        if connection.status != "active" or not connection.external_business_id:
+            raise ServiceError(STATE_CONFLICT, "连接当前不可执行只读测试", status_code=409)
+        run = _enqueue_job(
+            session,
+            connection,
+            initiator_id=initiator_id,
+            kind=API_TEST_READ_CONNECTION_KIND,
         )
         session.commit()
         return _job_view(run)
@@ -493,83 +909,116 @@ def process_next_connection_job(
     settings: Settings,
     adapter: ProviderAdapter,
 ) -> bool:
-    """Process one pending connection job and preserve terminal states on failure."""
+    """Claim one connection Job, call the provider, then commit by generation."""
 
     del settings
+    claim = _claim_next_connection_job(tenant_id, connection_id)
+    if not isinstance(claim, ConnectionJobClaim):
+        return claim
+    try:
+        if claim.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}:
+            provider_state = adapter.fetch_status(claim.instance)
+            if provider_state not in {"open", "active", "connecting", "close"}:
+                raise ProviderError("provider_invalid_status")
+            return _finish_connection_claim(
+                claim,
+                outcome="succeeded",
+                provider_state=provider_state,
+            )
+        adapter.revoke_session(claim.instance)
+        return _finish_connection_claim(claim, outcome="succeeded")
+    except ProviderError as exc:
+        return _finish_provider_failure(claim, exc)
+
+
+def _finish_provider_failure(
+    claim: ConnectionJobClaim,
+    exc: ProviderError,
+) -> bool:
+    current = _now()
     with db.session() as session:
         run = session.execute(
             select(JobRun)
             .where(
-                JobRun.tenant_id == tenant_id,
-                JobRun.resource_type == "connection",
-                JobRun.resource_id == connection_id,
-                JobRun.kind.in_(("connection_check", "connection_revoke")),
-                or_(
-                    JobRun.status == "pending",
-                    and_(
-                        JobRun.status == "retrying",
-                        or_(
-                            JobRun.next_retry_at.is_(None),
-                            JobRun.next_retry_at <= _now(),
-                        ),
-                    ),
-                ),
+                JobRun.tenant_id == claim.tenant_id,
+                JobRun.id == claim.job_id,
             )
-            .order_by(JobRun.created_at, JobRun.id)
-            .with_for_update(skip_locked=True)
-            .limit(1)
+            .with_for_update()
         ).scalar_one_or_none()
-        if run is None:
+        if (
+            run is None
+            or run.status != "running"
+            or run.lease_generation != claim.generation
+        ):
             return False
         connection = session.execute(
             select(BusinessConnection)
             .where(
-                BusinessConnection.tenant_id == tenant_id,
-                BusinessConnection.id == connection_id,
+                BusinessConnection.tenant_id == claim.tenant_id,
+                BusinessConnection.id == claim.connection_id,
             )
             .with_for_update()
-        ).scalar_one()
-        run.status = "running"
-        run.attempt += 1
-        session.flush()
-        try:
-            if run.kind == "connection_check":
-                provider_state = adapter.fetch_status(connection.external_business_id or "")
-                connection.last_checked_at = _now()
-                if provider_state == "active":
-                    if connection.status in {"pending_authorization", "verifying"}:
-                        _transition(
-                            session, connection, "verifying", "provider_check"
-                        )
-                    if connection.status in {"verifying", "degraded"}:
-                        _transition(
-                            session, connection, "active", "provider_check_ok"
-                        )
-                elif provider_state in {"connecting", "close"}:
-                    if connection.status in {"active", "degraded"}:
-                        _transition(
-                            session,
-                            connection,
-                            "degraded",
-                            "provider_check_degraded",
-                        )
-                    elif connection.status in {"pending_authorization", "verifying"}:
-                        _transition(
-                            session, connection, "verifying", "provider_check_pending"
-                        )
+        ).scalar_one_or_none()
+        if connection is None:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="CONNECTION_NOT_FOUND",
+            )
+            session.commit()
+            return True
+        definite_rejection = _provider_failure_is_definite_rejection(exc)
+        if (
+            claim.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}
+            and not definite_rejection
+        ):
+            if claim.attempt >= _CONNECTION_CHECK_MAX_ATTEMPTS:
+                _fail_connection_job(
+                    run,
+                    current=current,
+                    error_code="PROVIDER_RETRY_EXHAUSTED",
+                    connection=(
+                        None
+                        if claim.kind == API_TEST_READ_CONNECTION_KIND
+                        else connection
+                    ),
+                )
             else:
-                adapter.revoke_session(connection.external_business_id or "")
-                _transition(session, connection, "revoked", "provider_logout")
-            run.status = "succeeded"
-            run.processed = 1
-            run.succeeded = 1
-        except ProviderError as exc:
-            run.status = "retrying"
-            run.failed += 1
-            run.next_retry_at = _now() + timedelta(minutes=1)
-            run.error_code = exc.code
+                run.status = "retrying"
+                run.failed += 1
+                run.lease_until = None
+                run.next_retry_at = current + timedelta(minutes=1)
+                run.error_code = "PROVIDER_RETRY_PENDING"
+                run.updated_at = current
+                run.version += 1
+        elif definite_rejection:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="PROVIDER_REJECTED",
+                connection=(
+                    None if claim.kind == API_TEST_READ_CONNECTION_KIND else connection
+                ),
+            )
+        else:
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="EXTERNAL_RESULT_UNKNOWN",
+                connection=(
+                    None if claim.kind == API_TEST_READ_CONNECTION_KIND else connection
+                ),
+            )
         session.commit()
         return True
+
+
+def _provider_failure_is_definite_rejection(exc: ProviderError) -> bool:
+    return bool(
+        exc.http_status
+        and 400 <= exc.http_status < 500
+        and exc.http_status not in {408, 429}
+    )
 
 
 def update_connection(
@@ -812,6 +1261,14 @@ def ingest_webhook(
             session.rollback()
             return
 
+        business_before = (
+            connection.status,
+            connection.external_number_id,
+            connection.phone_e164,
+            connection.authorized_at,
+            connection.last_checked_at,
+            connection.last_error_code,
+        )
         if event.event == "connection.update":
             event_data = event.payload.get("data")
             # revoked/archived 只有显式重新授权才能离开终态；迟到的 provider
@@ -848,4 +1305,14 @@ def ingest_webhook(
                         )
         ingest_inbound_text(session, connection.tenant_id, connection, event)
         ingest_message_receipt(session, connection.tenant_id, connection, event)
+        if business_before != (
+            connection.status,
+            connection.external_number_id,
+            connection.phone_e164,
+            connection.authorized_at,
+            connection.last_checked_at,
+            connection.last_error_code,
+        ):
+            connection.version += 1
+            connection.updated_at = now
         session.commit()

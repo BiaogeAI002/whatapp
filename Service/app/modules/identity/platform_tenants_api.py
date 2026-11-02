@@ -212,8 +212,7 @@ def post_domain(
     dependencies=[Depends(P_SESSION)],
 )
 def verify_domain(tenant_id: UUID, id: UUID, request: Request):
-    # 验证意图：platform.tenant.update 门 + Origin/CSRF；202 Job——只落 pending
-    # 意图行，真实 DNS TXT 核验拟建（DEC04/DEC07 边界外），不触网不改域名状态
+    # 验证入口只排队 Platform Job；DNS 查询与域名启用由独立 worker 在持有可信证据后执行。
     actor_view, session_id = p_actor(request)
     _require_permission(actor_view, "platform.tenant.update")
     check_csrf(request, session_id)

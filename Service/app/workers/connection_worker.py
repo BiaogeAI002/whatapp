@@ -11,7 +11,10 @@ from app import db
 from app.core.config import Settings
 from app.integrations.providers.base import ProviderAdapter
 from app.integrations.providers.registry import build_provider_adapter
-from app.modules.connections.service import process_next_connection_job
+from app.modules.connections.service import (
+    API_TEST_READ_CONNECTION_KIND,
+    process_next_connection_job,
+)
 from app.modules.identity.models import JobRun
 
 
@@ -20,23 +23,34 @@ def run_once(
     settings: Settings | None = None,
     adapter: ProviderAdapter | None = None,
 ) -> bool:
-    """Process at most one pending check/revoke job."""
+    """Process one due check/revoke Job, including an expired running lease."""
 
+    current = datetime.now(UTC).replace(tzinfo=None)
     with db.session() as session:
         job_target = session.execute(
             select(JobRun.tenant_id, JobRun.resource_id)
             .where(
                 JobRun.resource_type == "connection",
-                JobRun.kind.in_(("connection_check", "connection_revoke")),
+                JobRun.kind.in_(
+                    (
+                        "connection_check",
+                        "connection_revoke",
+                        API_TEST_READ_CONNECTION_KIND,
+                    )
+                ),
                 or_(
                     JobRun.status == "pending",
                     and_(
                         JobRun.status == "retrying",
                         or_(
                             JobRun.next_retry_at.is_(None),
-                            JobRun.next_retry_at
-                            <= datetime.now(UTC).replace(tzinfo=None),
+                            JobRun.next_retry_at <= current,
                         ),
+                    ),
+                    and_(
+                        JobRun.status == "running",
+                        JobRun.lease_until.is_not(None),
+                        JobRun.lease_until <= current,
                     ),
                 ),
             )

@@ -47,7 +47,13 @@ def check(session: Session, scope: str, raw: str) -> int | None:
     return max(1, int((row.locked_until - current).total_seconds()))
 
 
-def record_failure(session: Session, scope: str, raw: str) -> None:
+def record_failure(
+    session: Session,
+    scope: str,
+    raw: str,
+    *,
+    commit: bool = True,
+) -> None:
     """失败 +1；达到阈值置 15 分钟锁定窗。单条 UPSERT 原子完成，无并发竞态。"""
     current = now()
     # ON DUPLICATE KEY UPDATE 赋值从左到右求值：CASE 读到的是 +1 后的新 failures，
@@ -69,7 +75,8 @@ def record_failure(session: Session, scope: str, raw: str) -> None:
             "lock_until": current + timedelta(seconds=LOCK_SECONDS),
         },
     )
-    session.commit()
+    if commit:
+        session.commit()
 
 
 def reset(session: Session, scope: str, raw: str, *, commit: bool = True) -> None:

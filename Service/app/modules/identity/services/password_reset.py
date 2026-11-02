@@ -2,8 +2,7 @@
 
 发起：命中与否对调用方完全同形——恒 202 {"received": true}（契约"不返回实际用户/
 通知结果"）；命中才落 password_reset_tokens 行（明文 token 只存 sha256）与
-job_runs 通知意图行。通知外发通道 DEC07 仍 pending：本轮只同步落 succeeded 意图行
-不做假 worker、不发真实邮件/短信（docs/delivery/LOGGING-GAP-REPORT.md #8）。
+短时加密通知投递行。邮件 worker 的 accepted/failed/unknown 才代表外发事实。
 确认：L3 原子 UPDATE 消费（token_hash + consumed_at IS NULL + expires_at>now），
 rowcount!=1 再查行定性——已消费 409 STATE_CONFLICT、过期 410 TOKEN_EXPIRED、
 未知 404；消费成功后 argon2 重设全局密码，并在**同一事务**吊销该 user 名下全部
@@ -24,9 +23,9 @@ from app.modules.identity.models import (
     Tenant,
     User,
 )
-from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import throttle
 from app.modules.identity.services.common import ServiceError, now, rowcount
+from app.modules.notifications.service import enqueue_notification
 
 # 候选值：DEC11/DEC05 冻结前的工程默认，非契约事实——调整只改本常量；
 # confirm 分型按 expires_at 列值判定，不做二次 TTL 推算（与邀请 _INVITATION_TTL 同口径）
@@ -88,19 +87,19 @@ def request_reset(tenant_code: str, email: str) -> None:
         )
         session.add(reset)
         session.flush()
-        # 通知意图行与令牌同事务落 succeeded 作业（SM12 同步发放口径）：
-        # 外发通道 DEC07 pending，只记账不投递（LOGGING-GAP-REPORT #8）；
-        # 匿名 O 面请求没有会话成员可记账——归属 system 身份（tenant_admin 域验证
-        # 同款口径），initiator_id 保留命中 user_id 作追溯
-        job_svc.complete_job(
+        # 重置令牌与邮件载荷同事务入队。匿名请求无法读取通知结果，调用方响应
+        # 仍完全同形；worker 后续区分受理、明确失败与结果未知。
+        enqueue_notification(
             session,
-            tenant_id,
-            user_id,
-            kind="password_reset_notice",
-            resource_type="password_reset",
-            resource_id=reset.id,
-            expected_resource_version=reset.version,
-            initiator_type="system",
+            tenant_id=tenant_id,
+            kind="password_reset",
+            recipient=normalized_email,
+            payload={
+                "recipient": normalized_email,
+                "token": token,
+                "tenant_code": tenant_code,
+            },
+            expires_at=reset.expires_at,
         )
         session.commit()
 

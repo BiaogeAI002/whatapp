@@ -2,7 +2,8 @@
 
 import hmac
 import ipaddress
-from typing import Any, cast
+from datetime import datetime
+from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -30,6 +31,8 @@ from app.modules.identity import security as sec
 from app.modules.identity import service
 from app.modules.identity.models import AuthSession
 from app.modules.identity.services import invitations as invitation_svc
+from app.modules.identity.services import job_cancel as job_cancel_svc
+from app.modules.identity.services import job_retry as job_retry_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import organizations as orgs
@@ -55,6 +58,36 @@ AUTH_ERROR_RESPONSES[429] = {
             "description": "Seconds to wait before retrying",
             "schema": {"type": "integer"},
         }
+    },
+}
+RETRY_JOB_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **AUTH_ERROR_RESPONSES,
+    200: {
+        "model": SingleEnvelope[sch.JobView],
+        "description": "Idempotent replay of the same retry request",
+    },
+    202: {
+        "model": SingleEnvelope[sch.JobView],
+        "description": "A new retry child was created",
+    },
+    428: {
+        "model": ErrorBody,
+        "description": "If-Match is required",
+    },
+}
+CANCEL_JOB_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **AUTH_ERROR_RESPONSES,
+    200: {
+        "model": SingleEnvelope[sch.JobView],
+        "description": "Job cancelled immediately",
+    },
+    202: {
+        "model": SingleEnvelope[sch.JobView],
+        "description": "Running Job cancellation request accepted",
+    },
+    428: {
+        "model": ErrorBody,
+        "description": "If-Match is required",
     },
 }
 
@@ -633,6 +666,7 @@ def patch_member(
         # 授权天花板用会话读侧算好的有效权限集：role_ids 变更只能指向
         # 权限码并集 ⊆ 本集合的目标角色（否则低权管理员可自我提权）
         actor_permissions=_effective_permissions(actor_view),
+        actor_id=str(cast(dict[str, object], actor_view["member"])["id"]),
     )
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)
@@ -714,6 +748,103 @@ def accept_invitation(body: sch.AcceptInvitationRequest, request: Request, respo
 
 
 @org_router.get(
+    "/jobs",
+    response_model=ListEnvelope[sch.JobView],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_jobs(
+    request: Request,
+    response: Response,
+    status: Annotated[
+        Literal[
+            "pending",
+            "running",
+            "retrying",
+            "succeeded",
+            "failed",
+            "cancelled",
+        ]
+        | None,
+        Query(),
+    ] = None,
+    kind: Annotated[str | None, Query(max_length=80)] = None,
+    from_: Annotated[datetime | None, Query(alias="from")] = None,
+    to: Annotated[datetime | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+):
+    # 列表要求独立 jobs.read；详情仍保持会话租户读取，供既有 status_url 轮询。
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "jobs.read")
+    rows, next_cursor = job_svc.list_jobs(
+        _tenant_id(session_id),
+        status=status,
+        kind=kind.strip() if kind and kind.strip() else None,
+        from_at=from_,
+        to_at=to,
+        limit=limit,
+        cursor=cursor,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=_trace(),
+    )
+
+
+@org_router.post(
+    "/jobs/{job_id}/cancel",
+    response_model=SingleEnvelope[sch.JobView],
+    responses=cast(dict[int | str, dict[str, Any]], CANCEL_JOB_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def cancel_job(job_id: UUID, request: Request, response: Response):
+    # pending/retrying 立即 cancelled；running 只持久化停止请求，由 worker 在检查点完成。
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "jobs.cancel")
+    check_csrf(request, session_id)
+    data, accepted = job_cancel_svc.cancel_job(
+        _tenant_id(session_id),
+        str(job_id),
+        actor_id=str(cast(dict[str, Any], actor_view["member"])["id"]),
+        expected_version=_if_match_version(request),
+    )
+    if accepted:
+        response.status_code = 202
+    response.headers["ETag"] = f'"{data["version"]}"'
+    response.headers["Cache-Control"] = "private, no-store"
+    return _envelope(data)
+
+
+@org_router.post(
+    "/jobs/{job_id}/retry",
+    status_code=202,
+    response_model=SingleEnvelope[sch.JobView],
+    responses=cast(dict[int | str, dict[str, Any]], RETRY_JOB_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def retry_failed_job(job_id: UUID, request: Request, response: Response):
+    # 重试命令创建新的子 Job；源 failed Job 保持不可变，持久幂等键防止重复派生。
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "jobs.retry")
+    check_csrf(request, session_id)
+    data, created = job_retry_svc.create_retry_job(
+        _tenant_id(session_id),
+        str(job_id),
+        str(cast(dict[str, Any], actor_view["member"])["id"]),
+        expected_version=_if_match_version(request),
+        idempotency_key=_require_idempotency_key(request),
+    )
+    if not created:
+        response.status_code = 200
+    response.headers["ETag"] = f'"{data["version"]}"'
+    response.headers["Cache-Control"] = "private, no-store"
+    return _envelope(data)
+
+
+@org_router.get(
     "/jobs/{job_id}",
     response_model=SingleEnvelope[sch.JobView],
     responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
@@ -769,6 +900,7 @@ def post_role(body: sch.CreateRoleRequest, request: Request, response: Response)
         permission_codes=list(body.permission_codes),
         enabled=body.enabled,
         actor_permissions=_effective_permissions(actor_view),
+        actor_id=str(cast(dict[str, object], actor_view["member"])["id"]),
     )
     # 201+Location 指向新资源；ETag 给后续 If-Match CAS 的初始版本
     response.headers["Location"] = f"/api/v1/roles/{data['id']}"
@@ -829,6 +961,7 @@ def patch_role(
         expected_version=expected_version,
         changes=changes,
         actor_permissions=_effective_permissions(actor_view),
+        actor_id=str(cast(dict[str, object], actor_view["member"])["id"]),
     )
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)

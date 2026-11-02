@@ -21,6 +21,9 @@ from app.main import create_app
 _TABLES = (
     "auth_failure_counters",
     "auth_sessions",
+    "announcement_audiences",
+    "announcements",
+    "dictionaries",
     "member_roles",
     "role_permissions",
     "roles",
@@ -48,6 +51,9 @@ _TABLES = (
     "connection_events",
     "connection_event_inbox",
     "quick_replies",
+    "contact_import_rows",
+    "contact_imports",
+    "files",
     "contacts",
     "contact_identities",
     "conversations",
@@ -71,8 +77,12 @@ _TABLES = (
     "support_access_requests",
     "support_access_grants",
     "support_sessions",
+    "privacy_requests",
     "audit_logs",
     "platform_audit_logs",
+    "notification_attempts",
+    "notification_deliveries",
+    "platform_job_runs",
 )
 
 
@@ -123,6 +133,8 @@ def clean_tables(db_engine, migrated):
     with db_engine.connect() as conn:
         conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
         try:
+            conn.exec_driver_sql("DELETE FROM download_tickets")
+            conn.exec_driver_sql("DELETE FROM export_jobs")
             for t in _TABLES:
                 conn.exec_driver_sql(f"TRUNCATE TABLE {t}")
         finally:

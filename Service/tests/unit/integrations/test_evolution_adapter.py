@@ -5,7 +5,11 @@ import json
 import httpx
 import pytest
 
-from app.integrations.providers.base import ProviderError, ProviderSendResult
+from app.integrations.providers.base import (
+    ProviderError,
+    ProviderMessageEvidence,
+    ProviderSendResult,
+)
 from app.integrations.providers.evolution import EvolutionAdapter
 
 _BASE_URL = "http://evolution.test"
@@ -74,6 +78,7 @@ def test_webhook_token_is_checked_and_event_metadata_is_normalized():
         "instance": "wa-connection-1",
         "date_time": "2026-10-22T05:17:58.605Z",
         "apikey": "provider-secret",
+        "nested": [{"code": "provider-secret"}],
         "data": {"state": "open"},
     }
 
@@ -92,6 +97,7 @@ def test_webhook_token_is_checked_and_event_metadata_is_normalized():
     assert event.event == "connection.update"
     assert event.provider_event_at.isoformat() == "2026-10-22T05:17:58.605000"
     assert event.payload["apikey"] == "<redacted>"
+    assert event.payload["nested"] == [{"code": "<redacted>"}]
 
 
 def test_provider_errors_do_not_echo_api_key():
@@ -151,3 +157,242 @@ def test_send_text_exposes_http_status_for_definite_rejection():
     with pytest.raises(ProviderError) as exc_info:
         adapter.send_text("wa-instance", "8613800000000", "hello")
     assert exc_info.value.http_status == 400
+
+
+def test_fetch_message_evidence_queries_exact_id_and_projects_only_statuses():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "messages": {
+                    "total": 1,
+                    "records": [
+                        {
+                            "key": {
+                                "id": "wamid.outbound",
+                                "fromMe": True,
+                                "remoteJid": "8613800000000@s.whatsapp.net",
+                            },
+                            "pushName": "Sensitive contact",
+                            "message": {"conversation": "sensitive body"},
+                            "contextInfo": {"participant": "sensitive@s.whatsapp.net"},
+                            "MessageUpdate": [
+                                {"status": "SERVER_ACK"},
+                                {"status": "DELIVERY_ACK"},
+                                {"status": "READ"},
+                            ],
+                        }
+                    ],
+                }
+            },
+        )
+
+    evidence = _adapter(handler).fetch_message_evidence(
+        "wa-instance",
+        "wamid.outbound",
+    )
+
+    assert evidence == ProviderMessageEvidence(
+        external_message_id="wamid.outbound",
+        statuses=("accepted", "delivered", "read"),
+    )
+    assert requests[0].url.path == "/chat/findMessages/wa-instance"
+    assert json.loads(requests[0].content) == {
+        "where": {"key": {"id": "wamid.outbound", "fromMe": True}}
+    }
+    assert "8613800000000" not in repr(evidence)
+    assert "sensitive body" not in repr(evidence)
+
+
+def test_fetch_message_evidence_returns_none_for_empty_provider_result():
+    adapter = _adapter(
+        lambda request: httpx.Response(
+            200,
+            json={
+                "messages": {
+                    "total": 0,
+                    "currentPage": 1,
+                    "pages": 0,
+                    "records": [],
+                }
+            },
+        )
+    )
+
+    assert (
+        adapter.fetch_message_evidence("wa-instance", "wamid.unknown") is None
+    )
+
+
+def test_fetch_message_evidence_rejects_empty_or_mismatched_lookup():
+    calls = 0
+
+    def mismatched_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "messages": {
+                    "total": 1,
+                    "records": [
+                        {
+                            "key": {
+                                "id": "wamid.other",
+                                "fromMe": True,
+                            },
+                            "MessageUpdate": [{"status": "READ"}],
+                        }
+                    ],
+                }
+            },
+        )
+
+    adapter = _adapter(mismatched_handler)
+    with pytest.raises(ProviderError) as empty_exc:
+        adapter.fetch_message_evidence("wa-instance", "")
+    assert empty_exc.value.code == "provider_invalid_lookup"
+    assert calls == 0
+
+    with pytest.raises(ProviderError) as mismatch_exc:
+        adapter.fetch_message_evidence("wa-instance", "wamid.outbound")
+    assert mismatch_exc.value.code == "provider_invalid_response"
+
+
+def test_adapter_wraps_transport_and_invalid_json_failures():
+    def transport_error(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("offline", request=request)
+
+    with pytest.raises(ProviderError) as transport_exc:
+        _adapter(transport_error).create_session("wa-instance")
+    assert transport_exc.value.code == "provider_unavailable"
+
+    with pytest.raises(ProviderError) as json_exc:
+        _adapter(lambda request: httpx.Response(200, text="not-json")).create_session(
+            "wa-instance"
+        )
+    assert json_exc.value.code == "provider_invalid_response"
+
+    with pytest.raises(ProviderError) as shape_exc:
+        _adapter(lambda request: httpx.Response(200, json=[])).create_session(
+            "wa-instance"
+        )
+    assert shape_exc.value.code == "provider_invalid_response"
+
+
+def test_qr_status_revoke_and_non_string_send_status_branches():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/instance/connect/wa-instance":
+            return httpx.Response(200, json={})
+        if request.url.path == "/instance/connectionState/wa-instance":
+            return httpx.Response(200, json={"instance": {"state": ""}})
+        if request.url.path == "/instance/logout/wa-instance":
+            return httpx.Response(200, json={"status": "SUCCESS"})
+        if request.url.path == "/message/sendText/wa-instance":
+            return httpx.Response(
+                201,
+                json={"key": {"id": "wamid.outbound"}, "status": 123},
+            )
+        raise AssertionError(request.url.path)
+
+    adapter = _adapter(handler)
+    assert adapter.fetch_qr("wa-instance") is None
+    with pytest.raises(ProviderError) as status_exc:
+        adapter.fetch_status("wa-instance")
+    assert status_exc.value.code == "provider_invalid_status"
+
+    adapter.revoke_session("wa-instance")
+    assert adapter.send_text("wa-instance", "8613800000000", "hello") == (
+        ProviderSendResult(external_message_id="wamid.outbound", status=None)
+    )
+    adapter.close()
+
+
+@pytest.mark.parametrize(
+    "response_payload",
+    [
+        {"messages": {}},
+        {
+            "messages": {
+                "records": [
+                    {"key": {"id": "wamid.outbound", "fromMe": True}},
+                    {"key": {"id": "wamid.outbound", "fromMe": True}},
+                ]
+            }
+        },
+        {"messages": {"records": ["not-a-record"]}},
+        {
+            "messages": {
+                "records": [
+                    {
+                        "key": {"id": "wamid.outbound", "fromMe": True},
+                        "MessageUpdate": {"status": "READ"},
+                    }
+                ]
+            }
+        },
+    ],
+)
+def test_fetch_message_evidence_rejects_invalid_response_shapes(response_payload):
+    adapter = _adapter(lambda request: httpx.Response(200, json=response_payload))
+    with pytest.raises(ProviderError) as exc_info:
+        adapter.fetch_message_evidence("wa-instance", "wamid.outbound")
+    assert exc_info.value.code == "provider_invalid_response"
+
+
+def test_fetch_message_evidence_ignores_non_string_unknown_and_duplicate_statuses():
+    adapter = _adapter(
+        lambda request: httpx.Response(
+            200,
+            json={
+                "messages": {
+                    "records": [
+                        {
+                            "key": {"id": "wamid.outbound", "fromMe": True},
+                            "MessageUpdate": [
+                                "not-an-update",
+                                {"status": 4},
+                                {"status": "UNRECOGNIZED"},
+                                {"status": "DELIVERY_ACK"},
+                                {"status": "DELIVERY_ACK"},
+                            ],
+                        }
+                    ]
+                }
+            },
+        )
+    )
+
+    assert adapter.fetch_message_evidence(
+        "wa-instance",
+        "wamid.outbound",
+    ) == ProviderMessageEvidence(
+        external_message_id="wamid.outbound",
+        statuses=("delivered",),
+    )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"instance": "wa-instance", "date_time": "2026-10-22T05:17:58Z"},
+        {"event": "messages.upsert", "date_time": "2026-10-22T05:17:58Z"},
+        {"event": "messages.upsert", "instance": "wa-instance"},
+        {
+            "event": "messages.upsert",
+            "instance": "wa-instance",
+            "date_time": "not-a-date",
+        },
+    ],
+)
+def test_webhook_validation_rejects_missing_or_invalid_fields(payload):
+    adapter = _adapter(lambda request: httpx.Response(500))
+    with pytest.raises(ProviderError):
+        adapter.verify_webhook(
+            headers={"x-wa-webhook-token": "expected"},
+            payload=payload,
+            expected_token="expected",
+        )

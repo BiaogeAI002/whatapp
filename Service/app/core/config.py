@@ -27,6 +27,30 @@ class Settings(BaseSettings):
     evolution_api_key: str | None = None
     evolution_webhook_token: str | None = None
     public_service_base_url: str = "http://127.0.0.1:8100"
+    message_recovery_delay_seconds: int = 120
+    message_provider_reconciliation_batch_size: int = 20
+    message_provider_reconciliation_retry_seconds: int = 300
+    domain_verification_dns_nameservers: str | None = None
+    domain_verification_dns_port: int = 53
+    domain_verification_dns_timeout_seconds: float = 5.0
+    public_app_base_url: str = "http://127.0.0.1:5173"
+    notification_provider: str = "disabled"
+    notification_capture_dir: str | None = None
+    notification_lease_seconds: int = 120
+    notification_retry_delay_seconds: int = 60
+    notification_max_attempts: int = 3
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_security: str = "starttls"
+    smtp_timeout_seconds: float = 20.0
+    files_private_dir: str = "runtime/private-files"
+    file_upload_max_bytes: int = 10 * 1024 * 1024
+    clamav_host: str = "127.0.0.1"
+    clamav_port: int = 3310
+    clamav_timeout_seconds: float = 20.0
     mfa_encryption_keys: dict[str, str] = Field(default_factory=dict)
     mfa_active_key_id: str | None = None
 
@@ -67,12 +91,110 @@ class Settings(BaseSettings):
             raise ValueError("log_backup_count must be between 1 and 100")
         return value
 
+    @field_validator("file_upload_max_bytes")
+    @classmethod
+    def _upload_limit_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 10 * 1024 * 1024:
+            raise ValueError("file_upload_max_bytes must be between 1 and 10485760")
+        return value
+
+    @field_validator("clamav_port")
+    @classmethod
+    def _clamav_port_must_be_valid(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("clamav_port must be between 1 and 65535")
+        return value
+
+    @field_validator("clamav_timeout_seconds")
+    @classmethod
+    def _clamav_timeout_must_be_bounded(cls, value: float) -> float:
+        if not 0.1 <= value <= 300:
+            raise ValueError("clamav_timeout_seconds must be between 0.1 and 300")
+        return value
+
+    @field_validator("message_recovery_delay_seconds")
+    @classmethod
+    def _message_recovery_delay_must_be_bounded(cls, value: int) -> int:
+        if not 30 <= value <= 3600:
+            raise ValueError("message_recovery_delay_seconds must be between 30 and 3600")
+        return value
+
+    @field_validator("message_provider_reconciliation_batch_size")
+    @classmethod
+    def _message_provider_batch_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 100:
+            raise ValueError(
+                "message_provider_reconciliation_batch_size must be between 1 and 100"
+            )
+        return value
+
+    @field_validator("message_provider_reconciliation_retry_seconds")
+    @classmethod
+    def _message_provider_retry_must_be_bounded(cls, value: int) -> int:
+        if not 30 <= value <= 86_400:
+            raise ValueError(
+                "message_provider_reconciliation_retry_seconds must be between "
+                "30 and 86400"
+            )
+        return value
+
+    @field_validator("domain_verification_dns_port")
+    @classmethod
+    def _domain_dns_port_must_be_valid(cls, value: int) -> int:
+        if not 1 <= value <= 65_535:
+            raise ValueError("domain_verification_dns_port must be between 1 and 65535")
+        return value
+
+    @field_validator("domain_verification_dns_timeout_seconds")
+    @classmethod
+    def _domain_dns_timeout_must_be_bounded(cls, value: float) -> float:
+        if not 0.1 <= value <= 30:
+            raise ValueError(
+                "domain_verification_dns_timeout_seconds must be between 0.1 and 30"
+            )
+        return value
+
+    @field_validator("notification_provider")
+    @classmethod
+    def _notification_provider_must_be_known(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"disabled", "capture", "smtp"}:
+            raise ValueError("notification_provider must be disabled/capture/smtp")
+        return normalized
+
+    @field_validator("smtp_security")
+    @classmethod
+    def _smtp_security_must_be_known(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"none", "starttls", "ssl"}:
+            raise ValueError("smtp_security must be none/starttls/ssl")
+        return normalized
+
+    @field_validator(
+        "notification_lease_seconds",
+        "notification_retry_delay_seconds",
+    )
+    @classmethod
+    def _notification_timing_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 3600:
+            raise ValueError("notification timing must be between 1 and 3600 seconds")
+        return value
+
+    @field_validator("notification_max_attempts")
+    @classmethod
+    def _notification_attempts_must_be_bounded(cls, value: int) -> int:
+        if not 1 <= value <= 10:
+            raise ValueError("notification_max_attempts must be between 1 and 10")
+        return value
+
     @model_validator(mode="after")
     def _production_requires_runtime_config(self) -> "Settings":
         # 生产缺 secret / 数据库地址直接拒绝启动
         if self.app_env == "production":
             if "file" in self.log_output and not os.path.isabs(self.log_dir):
                 raise ValueError("production log_dir must be absolute")
+            if not os.path.isabs(self.files_private_dir):
+                raise ValueError("production files_private_dir must be absolute")
             missing = [
                 name
                 for name, val in (

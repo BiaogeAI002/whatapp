@@ -1,0 +1,21 @@
+{
+  "tenant_code": "acme-f2101b-384c00",
+  "username": "f2101b-auditor",
+  "actor_id": "bc0ee8e1-0cd3-41ee-af4c-88325c55306d",
+  "target_role_id": "0f2be758-ee75-430b-ae3f-628c5598b9c5",
+  "target_member_id": "f8c29a0e-7eac-48e0-b359-0760df3efa5e",
+  "action": "role.update",
+  "result": "success",
+  "trace_id": "ad1ae6e2-a74e-4ed3-bde9-77075571de81",
+  "changed_fields": [
+    "permission_codes",
+    "enabled"
+  ],
+  "permission_before": [
+    "files.write"
+  ],
+  "permission_after": [],
+  "forbidden_values_absent": true,
+  "screenshot": "../docs/delivery/artifacts/f21.01b/01-permission-audit.png",
+  "screenshot_sha256": "1ff6ac12ace543f64047f91dbb4f29d9f827f4d87f08ca08682a43a7759f8a88"
+}

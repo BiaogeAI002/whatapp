@@ -17,6 +17,7 @@ from app.modules.conversations.models import Conversation, Message
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import created_at_cursor_page, permissions
+from app.modules.identity.services import job_cancel as job_cancel_svc
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.keywords.models import (
     KeywordHit,
@@ -616,72 +617,69 @@ def _claim_keyword_scan() -> tuple[
     int,
     str,
 ] | None:
-    current = now()
-    with db.session() as session:
-        candidate_id = session.execute(
-            select(JobRun.resource_id)
-            .where(
-                JobRun.kind == "keyword_scan",
-                or_(
-                    JobRun.status.in_(("pending", "retrying")),
-                    (JobRun.status == "running") & (JobRun.lease_until < current),
-                ),
-            )
-            .order_by(JobRun.created_at, JobRun.id)
-            .limit(1)
-        ).scalar_one_or_none()
-        if candidate_id is None:
-            return None
-        pair = session.execute(
-            select(KeywordScanRun, JobRun)
-            .join(
-                JobRun,
-                (JobRun.tenant_id == KeywordScanRun.tenant_id)
-                & (JobRun.id == KeywordScanRun.job_id),
-            )
-            .where(
-                KeywordScanRun.id == candidate_id,
-                JobRun.kind == "keyword_scan",
-            )
-            .with_for_update()
-        ).first()
-        if pair is None:
-            return None
-        scan, job = pair
-        claimable = job.status in {"pending", "retrying"} or (
-            job.status == "running" and job.lease_until and job.lease_until < current
-        )
-        if not claimable:
-            return None
-        job.status = "running"
-        job.attempt += 1
-        job.lease_generation += 1
-        job.lease_until = current + _SCAN_LEASE
-        job.next_retry_at = None
-        job.version += 1
-        if scan.started_at is None:
-            scan.started_at = current
-            scan.version += 1
-        active_rule_ids = set(
-            session.execute(
-                select(KeywordRule.id).where(
-                    KeywordRule.tenant_id == scan.tenant_id,
-                    KeywordRule.enabled.is_(True),
+    while True:
+        current = now()
+        with db.session() as session:
+            pair = session.execute(
+                select(KeywordScanRun, JobRun)
+                .join(
+                    JobRun,
+                    (JobRun.tenant_id == KeywordScanRun.tenant_id)
+                    & (JobRun.id == KeywordScanRun.job_id),
                 )
-            ).scalars()
-        )
-        session.commit()
-        return (
-            scan.id,
-            job.id,
-            scan.tenant_id,
-            scan.from_at,
-            scan.to_at,
-            dict(scan.rule_versions),
-            active_rule_ids,
-            job.lease_generation,
-            scan.requested_by,
-        )
+                .where(
+                    JobRun.kind == "keyword_scan",
+                    or_(
+                        JobRun.status.in_(("pending", "retrying")),
+                        (JobRun.status == "running")
+                        & (JobRun.lease_until < current),
+                    ),
+                )
+                .order_by(JobRun.created_at, JobRun.id)
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            ).first()
+            if pair is None:
+                return None
+            scan, job = pair
+            if job.cancel_requested_at is not None:
+                job_cancel_svc.finalize_cancelled_job(
+                    session,
+                    job,
+                    scan,
+                    reason_code="KEYWORD_SCAN_CANCELLED",
+                )
+                session.commit()
+                continue
+            job.status = "running"
+            job.attempt += 1
+            job.lease_generation += 1
+            job.lease_until = current + _SCAN_LEASE
+            job.next_retry_at = None
+            job.version += 1
+            if scan.started_at is None:
+                scan.started_at = current
+                scan.version += 1
+            active_rule_ids = set(
+                session.execute(
+                    select(KeywordRule.id).where(
+                        KeywordRule.tenant_id == scan.tenant_id,
+                        KeywordRule.enabled.is_(True),
+                    )
+                ).scalars()
+            )
+            session.commit()
+            return (
+                scan.id,
+                job.id,
+                scan.tenant_id,
+                scan.from_at,
+                scan.to_at,
+                dict(scan.rule_versions),
+                active_rule_ids,
+                job.lease_generation,
+                scan.requested_by,
+            )
 
 
 def _finish_keyword_scan(
@@ -712,6 +710,15 @@ def _finish_keyword_scan(
             job.status != "running"
             or job.lease_generation != lease_generation
         ):
+            return
+        if job.cancel_requested_at is not None:
+            job_cancel_svc.finalize_cancelled_job(
+                session,
+                job,
+                scan,
+                reason_code="KEYWORD_SCAN_CANCELLED",
+            )
+            session.commit()
             return
         job.processed = max(processed, 0)
         job.succeeded = max(succeeded, 0)
@@ -756,6 +763,23 @@ def _renew_keyword_scan_lease(
         or job.lease_until is None
         or job.lease_until < current
     ):
+        return False
+    if job.cancel_requested_at is not None:
+        scan = session.execute(
+            select(KeywordScanRun)
+            .where(
+                KeywordScanRun.tenant_id == tenant_id,
+                KeywordScanRun.id == job.resource_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        job_cancel_svc.finalize_cancelled_job(
+            session,
+            job,
+            scan,
+            reason_code="KEYWORD_SCAN_CANCELLED",
+        )
+        session.commit()
         return False
     # 每条消息与续租在同一事务；接管者无法在本次命中提交前越过 Job 行锁。
     job.lease_until = current + _SCAN_LEASE

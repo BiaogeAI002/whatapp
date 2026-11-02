@@ -15,6 +15,7 @@
 | `rotate_mfa_secrets.py` | 转发 `rotate_mfa_secrets_cli()`：批量重封装 MFA 信封到当前密钥，打印轮换量与剩余量 |
 | `bootstrap_tenant_role_permissions.py` | REV-014 受控部署入口：为现有租户角色幂等追加已注册权限，失效受影响成员旧会话并写 system actor 平台审计 |
 | `purge_api_requests.py` | 按 DEC05 90 天默认值分批清理原始 API 请求观测，可限制每批和单次运行批数 |
+| `purge_dec05_retention.py` | DEC05 统一运维入口：按身份 30 天、支持 90 天、审计 365 天、关键词 hit/scan 90 天分批清理；支持单域、all 和 dry-run |
 
 ## 必要流程
 
@@ -45,6 +46,10 @@ uv run python scripts/bootstrap_tenant_role_permissions.py --tenant acme --role 
 # 每次最多清理 10 批，每批 1000 行；边界日数据保留
 uv run python scripts/purge_api_requests.py --retain-days 90 --batch-size 1000 --max-batches 10
 
+# 其余 DEC05 域：先用 dry-run 查看各表候选数，再按域执行
+uv run python scripts/purge_dec05_retention.py --domain all --batch-size 1000 --max-batches 10 --dry-run
+uv run python scripts/purge_dec05_retention.py --domain identity --batch-size 1000 --max-batches 10
+
 uv run ruff check scripts
 ```
 
@@ -53,6 +58,7 @@ uv run ruff check scripts
 - 本目录脚本只依赖 Python 标准库与 `app/` 内部模块，不引入第三方依赖：`coverage_gate`/`check_coverage` 必须保持可被 unit 测试离线 import。
 - 覆盖率失败统一走 `check_coverage.py`（退出码 1、缺项打 stderr），不要在别处另写一份门槛逻辑。
 - 运维类脚本的退出码要稳定可判：bootstrap 脚本 0=成功、2=配置/环境错误、3=业务拒绝；`rotate_mfa_secrets_cli` 0=剩余归零、2=仍有剩余需重跑；清理脚本 0=成功、2=失败。
+- `purge_dec05_retention.py` 的 dry-run 每个所选域只模拟一个批次；实跑最多执行 `--max-batches` 批并在空批停止。关键词规则版本固定至少 365 天，`--retain-days` 只覆盖所选域的主要保留期。
 - 密码、密钥等机密只经隐藏输入或环境注入，禁止出现在命令行参数与日志输出里。
 - 改动契约相关代码后必须重跑 `export_openapi.py`，并让 `tests/integration/contracts/test_openapi_lock.py` 复核，禁止手改锁工件。
 - `ruff`/`mypy` 口径覆盖本目录（`uv run ruff check app tests scripts`）。

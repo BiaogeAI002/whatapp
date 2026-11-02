@@ -1,0 +1,42 @@
+{
+  "database": "wa_f2102g_acceptance_test",
+  "tenant_id": "bb239edb-c50f-48cc-996c-67951ad2d4a5",
+  "tenant_code": "f2102g-f8e2c0db",
+  "operator_username": "f2102g-operator",
+  "unknown_revoke_job_id": "5aa172f7-d2c2-48f1-8d9c-97346efd8c91",
+  "permission_failed_job_id": "2a1cbd2c-07cc-416d-99c7-b6e940144c7b",
+  "retry_exhausted_job_id": "721b4993-b083-4441-9411-2515c8c092c6",
+  "other_tenant_job_id": "6c64fa94-6681-4fde-9182-8a732238dd2a",
+  "concurrent_claims": 1,
+  "concurrent_nonclaims": 1,
+  "success_check_generation": 1,
+  "revoke_provider_calls": 1,
+  "retry_provider_calls": 5,
+  "permission_provider_calls": 0,
+  "browser": {
+    "base_url": "http://127.0.0.1:5175",
+    "unknown_label_visible": true,
+    "unknown_error_code_visible": true,
+    "row_actions": [
+      "详情"
+    ],
+    "cross_tenant_job_absent": true,
+    "cancel_status": 409,
+    "retry_status": 409,
+    "screenshot": "../docs/delivery/artifacts/f21.02g/01-external-unknown.png",
+    "screenshot_sha256": "9f4c65a1717beb876c6ea8f47ae8fc5f11db646da971c6b5753bb4a701c2b1de"
+  },
+  "real_provider_check": {
+    "status": "passed",
+    "container": "wa-evolution-smoke",
+    "instance_fingerprint": "01c755ad3b32cd18",
+    "provider_state_after_check": "close",
+    "normalized_connection_status": "verifying",
+    "job_id": "9a0c5d3a-eea8-4111-90ac-eac1ed4bdad2",
+    "job_status": "succeeded",
+    "provider_write_performed": false
+  },
+  "full_ac2102_closed": false,
+  "platform_jobs_covered": false,
+  "provider_active_reconciliation_covered": false
+}

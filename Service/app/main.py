@@ -9,10 +9,18 @@ from app.core.config import Settings
 from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging
 from app.core.request_logging import RequestLoggingMiddleware
+from app.modules.announcements.api import router as announcements_router
+from app.modules.audit_logs.api import router as audit_logs_router
+from app.modules.audit_logs.platform_api import router as platform_audit_router
 from app.modules.connections.api import router as connections_router
+from app.modules.contact_imports.api import router as contact_imports_router
+from app.modules.contacts.api import router as contacts_router
 from app.modules.conversations.api import router as conversations_router
 from app.modules.developer.api import router as developer_router
 from app.modules.developer.request_log import KRequestMiddleware
+from app.modules.dictionaries.api import router as dictionaries_router
+from app.modules.exports.api import router as exports_router
+from app.modules.files.api import router as files_router
 from app.modules.identity.api import org_router as identity_org_router
 from app.modules.identity.api import router as identity_router
 from app.modules.identity.platform_api import router as platform_router
@@ -22,7 +30,11 @@ from app.modules.identity.platform_tenants_api import (
 from app.modules.identity.platform_tenants_api import router as platform_tenants_router
 from app.modules.identity.support_api import router as support_router
 from app.modules.keywords.api import router as keywords_router
+from app.modules.notifications.api import router as notifications_router
+from app.modules.platform_jobs.api import router as platform_jobs_router
+from app.modules.privacy.api import router as privacy_router
 from app.modules.quick_replies.api import router as quick_replies_router
+from app.modules.web_support.api import router as web_support_router
 from app.modules.workspace.api import router as workspace_router
 
 
@@ -57,16 +69,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(platform_router, prefix="/api/v1")
     # P 面租户/域名（API02）与 M 面 /domains：同前缀，P 走独立 Cookie 守卫
     app.include_router(platform_tenants_router, prefix="/api/v1")
+    app.include_router(platform_audit_router, prefix="/api/v1")
+    app.include_router(platform_jobs_router, prefix="/api/v1")
     app.include_router(identity_m_domains_router, prefix="/api/v1")
     # S 面支持会话（API03）：独立 Cookie 守卫、非业务写例外与白名单读路由同前缀
     app.include_router(support_router, prefix="/api/v1")
     # M 面工作台/目录（API04）：与 /auth 同一 M Cookie 守卫，独立路径组
     app.include_router(workspace_router, prefix="/api/v1")
+    app.include_router(announcements_router, prefix="/api/v1")
+    app.include_router(audit_logs_router, prefix="/api/v1")
+    app.include_router(dictionaries_router, prefix="/api/v1")
     # API05 路由骨架：M-only；业务实现完成前统一 501，不伪装 connected
     app.include_router(connections_router, prefix="/api/v1")
+    app.include_router(contact_imports_router, prefix="/api/v1")
+    app.include_router(exports_router, prefix="/api/v1")
+    app.include_router(contacts_router, prefix="/api/v1")
     # API06 F06.01 会话与消息读取：M-only
     app.include_router(conversations_router, prefix="/api/v1")
     app.include_router(keywords_router, prefix="/api/v1")
+    app.include_router(privacy_router, prefix="/api/v1")
+    app.include_router(notifications_router, prefix="/api/v1")
     app.include_router(quick_replies_router, prefix="/api/v1")
+    app.include_router(web_support_router, prefix="/api/v1")
     app.include_router(developer_router, prefix="/api/v1")
+    app.include_router(files_router, prefix="/api/v1")
     return app

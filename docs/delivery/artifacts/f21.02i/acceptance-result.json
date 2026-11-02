@@ -1,0 +1,39 @@
+{
+  "status": "passed",
+  "provider": "evolution-v2.3.7",
+  "instance_fingerprint": "01c755ad3b32cd18",
+  "external_id_fingerprint": "4bb9dea31eb46613",
+  "resolved_message_id": "301af844-c175-403b-b29d-a98f24ed8a59",
+  "missing_message_id": "dd1e1d43-ce80-4e01-adef-135250fd8565",
+  "worker_pass": true,
+  "state": {
+    "resolved_status": "read",
+    "resolved_error_code": null,
+    "missing_status": "unknown",
+    "missing_error_code": "worker_lease_lost",
+    "resolved_reservation": "consumed",
+    "missing_reservation": "reconciliation_required",
+    "bucket_reserved": 1,
+    "bucket_consumed": 1,
+    "bucket_limit": 20
+  },
+  "provider_write_performed": false,
+  "unknown_without_external_result_preserved": true,
+  "browser_acceptance": {
+    "status": "passed",
+    "base_url": "http://127.0.0.1:5175",
+    "read_status_rendered": true,
+    "unknown_status_rendered": true,
+    "reconciliation_copy_rendered": true,
+    "retry_buttons": 0,
+    "forbidden_values_absent": true,
+    "forbidden_value_checks": {
+      "password": false,
+      "csrf": false,
+      "provider_external_id_prefix": false,
+      "csrf_header_name": false
+    },
+    "screenshot": "../docs/delivery/artifacts/f21.02i/01-provider-reconciliation.png",
+    "screenshot_sha256": "fc1eab8a97993d4e83034d06b417ca6a8bc77827bbbeea8d404c5999a55e844c"
+  }
+}

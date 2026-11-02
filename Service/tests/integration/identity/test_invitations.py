@@ -42,6 +42,8 @@ _JOB_COLUMNS = {
     "created_at",
     "status_url",
     "version",
+    "retry_of_job_id",
+    "cancel_requested_at",
 }
 
 
@@ -544,7 +546,12 @@ def test_accept_new_identity_activates_membership_and_binds_roles(
     client, db_engine, make_tenant, make_user, mfa_keyring
 ):
     tenant, csrf = _seed_operator(
-        client, db_engine, make_tenant, make_user, mfa_keyring
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        codes=("members.invite", "audit.read"),
     )
     role_id = _seed_plain_role(db_engine, tenant["id"])
     created = _invite(client, csrf, login_name="newbie", role_ids=(role_id,))
@@ -608,6 +615,19 @@ def test_accept_new_identity_activates_membership_and_binds_roles(
         ).scalar_one()
     assert bound == 1
     assert _invitation_row(db_engine, invitation_id)["consumed_at"] is not None
+    audit_rows = client.get(
+        "/api/v1/audit-logs",
+        params={"action": "member.roles_changed"},
+    ).json()["data"]
+    matched = [
+        row for row in audit_rows if row["resource_id"] == member["id"]
+    ]
+    assert len(matched) == 1
+    assert matched[0]["actor_id"] == member["id"]
+    assert matched[0]["redacted_diff"] == {
+        "before_role_ids": [],
+        "after_role_ids": [role_id],
+    }
 
     # 新身份凭本人设置的密码直接登录（角色无管理码，不触发 MFA 门槛）
     client.cookies.clear()
@@ -621,6 +641,57 @@ def test_accept_new_identity_activates_membership_and_binds_roles(
         headers=_ORIGIN,
     )
     assert login.status_code == 200, login.text
+
+
+def test_accept_invitation_audit_failure_rolls_back_token_member_and_roles(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    mfa_keyring,
+    monkeypatch,
+):
+    from app.modules.identity import audit
+
+    tenant, csrf = _seed_operator(
+        client, db_engine, make_tenant, make_user, mfa_keyring
+    )
+    role_id = _seed_plain_role(db_engine, tenant["id"])
+    created = _invite(
+        client,
+        csrf,
+        login_name="auditrollback",
+        role_ids=(role_id,),
+    )
+    token = created.json()["invitation_token"]
+    invitation_id = created.json()["data"]["resource"]["id"]
+
+    def fail(*args, **kwargs):
+        del args, kwargs
+        raise ServiceError("INTERNAL", "audit failed", status_code=500)
+
+    monkeypatch.setattr(audit, "record_tenant_audit", fail)
+    accepted = client.post(
+        "/api/v1/invitations/accept",
+        json={
+            "invitation_token": token,
+            "login_name": "auditrollback",
+            "new_password": "set-by-invitee-2",
+        },
+        headers=_ORIGIN,
+    )
+    assert accepted.status_code == 500
+    assert _invitation_row(db_engine, invitation_id)["consumed_at"] is None
+    with db_engine.connect() as connection:
+        member_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM memberships "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND login_name='auditrollback'"
+            ),
+            {"tenant": tenant["id"]},
+        ).scalar_one()
+    assert member_count == 0
 
 
 # ---- 接受：重放 409 / 未知 404 / 过期 410 分开报 ----

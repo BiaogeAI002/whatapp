@@ -1,0 +1,19 @@
+{
+  "tenant_code": "acme-f2102a",
+  "operator_username": "f2102a-operator",
+  "job_id": "21a08b3a-52b3-44ef-8264-f76667c6fab5",
+  "job_kind": "member_invitation",
+  "job_status": "succeeded",
+  "job_resource_type": "invitation",
+  "list_status": 200,
+  "list_cache_control": "private, no-store",
+  "status_url": "/api/v1/jobs/21a08b3a-52b3-44ef-8264-f76667c6fab5",
+  "detail_without_jobs_read_status": 200,
+  "no_permission_list_status": 403,
+  "cross_tenant_list_count": 0,
+  "cross_tenant_detail_status": 404,
+  "mutation_buttons": [],
+  "forbidden_values_absent": true,
+  "screenshot": "docs/delivery/artifacts/f21.02a/01-jobs.png",
+  "screenshot_sha256": "4dbb0aaa1adf1679cb6a341dbfb1fc05a17abc033a88267594146ecd86684631"
+}

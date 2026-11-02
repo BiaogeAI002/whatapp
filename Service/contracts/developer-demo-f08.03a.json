@@ -1,0 +1,22 @@
+{
+  "version": "f08.03a",
+  "base_url": "/api/v1",
+  "authentication": {
+    "scheme": "ApiKey",
+    "header": "Authorization",
+    "placeholder": "Bearer wa_live_REPLACE_WITH_YOUR_KEY"
+  },
+  "read_connection": {
+    "method": "GET",
+    "path": "/connections/00000000-0000-4000-8000-000000000000",
+    "expected_success_status": 200
+  },
+  "error_envelope": {
+    "error": {
+      "code": "FORBIDDEN",
+      "message": "权限不足",
+      "details": null
+    },
+    "trace_id": "00000000-0000-4000-8000-000000000000"
+  }
+}

@@ -96,5 +96,13 @@ ADMIN_PERMISSIONS = frozenset(
         "api_keys.revoke",
         "api_requests.read",
         "api_usage.read",
+        "audit.read",
+        "jobs.read",
+        "jobs.cancel",
+        "jobs.retry",
+        "privacy.review",
+        "privacy.approve",
+        "notifications.read",
+        "notifications.retry",
     }
 )

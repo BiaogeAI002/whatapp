@@ -31,19 +31,19 @@
 | 编号 | 状态 / 依赖 | 覆盖 | 拟改动边界（均尚不存在） | 验收出口 |
 | --- | --- | --- | --- | --- |
 | T01 | done；DEC01/02/10、DOC06 | 工程与工具链（骨架实施完毕，CI 证据见 WORK-LOG） | 候选 `Service/`、`vue/`、`packages/`、`infra/`、测试/锁文件/CI；Java 路线需重新定结构 | 新环境启动/健康/三端构建；秘密/fake 生产禁用；未装工具不称通过 |
-| T02 | done（P1-P5 + P5b 全相位：P1 2026-09-21，P2/P3/P4 2026-09-23，P5 2026-09-24，P5b MFA step-up 2026-09-27） | P1：F01 tenant M 面闭环及 G/T 身份物理地基；P2：P 平台身份闭环（bootstrap CLI、`/platform-auth` 路由组、audience 隔离、登录节流 rev4）；P3：F02/F03 组织·成员·角色·菜单·资源授权 + P 面租户元数据/域名验证意图 + `GET /jobs/{id}` 作业读取；P4：F03.03 支持访问 S 面——P 申请、M 审批（L6 行锁+子集+非自批）生成限时 grant、P 换独立 S 只读会话（三重绑定）、S 注册表白名单只读（AC03.03 S 面）；P5：F01 密码重置（O 面防枚举 202 + L3 一次性消费 + 改密吊销跨租户 M/P 全会话、S 连带惰性失效）、切换租户（必须已属于目标租户、换上下文撤旧发新、restricted 降级）、会话列表与撤销（本人/授权管理员、列表四键白名单不回 token）；P1-P5 全相位收官；P5b：DEC11 ② 切换进管理员上下文 MFA step-up——`POST /auth/mfa/step-up` 验 TOTP 置会话标记、switch 目标权限命中 `ADMIN_PERMISSIONS` 时要求该标记（403 固定文案指路）、rev7 加 `auth_sessions.mfa_verified` | `Service/app/modules/identity/`、rev6（support_access_requests/support_access_grants/support_sessions）、rev7（auth_sessions.mfa_verified）、隔离 MySQL tests | P5b MFA step-up CI [run 36310989590](https://github.com/BiaogeAI002/whatapp/actions/runs/36310989590)：442 passed，line 97.44%、branch 91.87%；P5 CI [run 35998049328](https://github.com/BiaogeAI002/whatapp/actions/runs/35998049328)：419 passed，line 97.40%、branch 91.71%；P4 CI [run 35967428891](https://github.com/BiaogeAI002/whatapp/actions/runs/35967428891)：383 passed，line 97.24%、branch 91.12%；P3 CI [run 35882747148](https://github.com/BiaogeAI002/whatapp/actions/runs/35882747148)：321 passed，line 96.78%、branch 89.63%；P2 CI [run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584)：166 passed，line 95.95%、branch 86.59%；P1 CI：122 passed，line 94.76%、branch 82.32%；AC01.03、AC02.03 队列停发、套餐不在 P1-P5；AC03.03 下载面属 T12 |
-| T03 | done；T02、DEC04（已批）；rev8 + 浏览器 AC05 已完成 | F05，F04/19 连接部分 | connections、provider adapter（Evolution 首发、WAHA 备选）、onboarding、连接管理页 | AC05，自有账号内核扫码接入与撤销真实证明，能力不虚报 |
-| T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；其余 F06.02/F06.03 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展已通过；AC06.02/06.03、AC10.02、AC20.01 后续 |
-| T05 | in progress；T05-A/B/C done/connected；T04、DEC09；计费型 F08.02B、F08.03、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测和 K 会话只读已接入；计费用量、开发者文档、沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 已通过；AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
-| T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；T04；F07.01/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | T06-A1 已落地 quick_replies、组织范围、会话草稿插入；A1H 已补 filter-bound cursor、管理页分页和会话服务端搜索/故障隔离；T06-A2F 已落地 rev14 关键词规则版本、双方文本命中、成员新增基准、有界扫描 worker 和真实管理页 | AC07.02、AC09.01-03 已通过；AC07.01/07.03 后续；真实公开双端仍由 T09 验收 |
-| T07 | planned；T04/T05 | F10/F11 | imports/campaigns/message_templates/worker、导入/活动/报告页 | AC10/11；行错误/同意/退订/暂停/unknown/重启 |
+| T02 | done（P1-P5 + P5b 全相位：P1 2026-09-21，P2/P3/P4 2026-09-23，P5 2026-09-24，P5b MFA step-up 2026-09-27） | P1：F01 tenant M 面闭环及 G/T 身份物理地基；P2：P 平台身份闭环（bootstrap CLI、`/platform-auth` 路由组、audience 隔离、登录节流 rev4）；P3：F02/F03 组织·成员·角色·菜单·资源授权 + P 面租户元数据/域名验证 Platform Job 与 DNS worker（F21.02-H1C-A） + `GET /jobs/{id}` 作业读取；P4：F03.03 支持访问 S 面——P 申请、M 审批（L6 行锁+子集+非自批）生成限时 grant、P 换独立 S 只读会话（三重绑定）、S 注册表白名单只读（AC03.03 S 面）；P5：F01 密码重置（O 面防枚举 202 + L3 一次性消费 + 改密吊销跨租户 M/P 全会话、S 连带惰性失效）、切换租户（必须已属于目标租户、换上下文撤旧发新、restricted 降级）、会话列表与撤销（本人/授权管理员、列表四键白名单不回 token）；P1-P5 全相位收官；P5b：DEC11 ② 切换进管理员上下文 MFA step-up——`POST /auth/mfa/step-up` 验 TOTP 置会话标记、switch 目标权限命中 `ADMIN_PERMISSIONS` 时要求该标记（403 固定文案指路）、rev7 加 `auth_sessions.mfa_verified` | `Service/app/modules/identity/`、rev6（support_access_requests/support_access_grants/support_sessions）、rev7（auth_sessions.mfa_verified）、隔离 MySQL tests | P5b MFA step-up CI [run 36310989590](https://github.com/BiaogeAI002/whatapp/actions/runs/36310989590)：442 passed，line 97.44%、branch 91.87%；P5 CI [run 35998049328](https://github.com/BiaogeAI002/whatapp/actions/runs/35998049328)：419 passed，line 97.40%、branch 91.71%；P4 CI [run 35967428891](https://github.com/BiaogeAI002/whatapp/actions/runs/35967428891)：383 passed，line 97.24%、branch 91.12%；P3 CI [run 35882747148](https://github.com/BiaogeAI002/whatapp/actions/runs/35882747148)：321 passed，line 96.78%、branch 89.63%；P2 CI [run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584)：166 passed，line 95.95%、branch 86.59%；P1 CI：122 passed，line 94.76%、branch 82.32%；AC01.03、AC02.03 队列停发、套餐不在 P1-P5；AC03.03 下载面属 T12 |
+| T03 | done；T02、DEC04（已批）；rev8 + 浏览器 AC05 与 F05.03-A 连接可观测性已完成 | F05，F04/19 连接部分 | connections、provider adapter（Evolution 首发、WAHA 备选）、onboarding、连接详情/能力/事件、健康检查 Job 轮询 | AC05 + AC05.03A，自有账号内核扫码接入与撤销真实证明，能力不虚报 |
+| T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F10.01-C error download done/connected；F20.01-A/B private-file and download core、F20.02-A/B1/B2A done/connected；其余 F06.02/F06.03 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files/exports、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A、AC20.02A、F20.02-B1/B2A 已通过；AC06.02/06.03、AC10.02/03、隐私擦除后续 |
+| T05 | in progress；T05-A/B/C 与 F08.03-A done/connected；T04、DEC09；计费型 F08.02B、sandbox_send、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08.03-A 评审工件与 read_connection Job、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测、K 会话只读、固定契约/示例下载和只读 provider 测试已接入；计费用量、发送沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 与 F08.03-A 已通过；完整 AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
+| T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；F07.01-A done/connected；F07.01-B/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | A1/A1H/A2F 已落地话术和关键词；F07.01-A 已落地 rev18 管理端会话、消息、成员 view、CAS 状态流转和管理页 | AC07.02、AC09.01-03、AC07.01A 已通过；公开访客入口/邀请 AC07.01 全域与 AC07.03 后续 |
+| T07 | in progress；F10.01-A/B/C 与 F10.03-A 联系人导出 done/connected；活动、模板和公开订阅核验 planned；T04/T05 | F10/F11 导入、导出与营销剩余面 | contact imports/exports、campaigns/message_templates/worker、导入/活动/报告页 | AC10.01A/B 与 F10.03-A 已通过；AC10.02/03、AC11 后续 |
 | T08 | planned；T02/T04、DEC08 模板范围 | F12/F13 | template registry/schema/review/install/publications、模板/配置/预览 | AC12/13；恶意包拒绝，版本固定，原子发布/回滚 |
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | planned；T02/T04、DEC07 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/ops | AC18-20、AC21.01、AC01.03；SSRF、秘密、配置/文件生命周期 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-I Provider 主动对账、F21.02-H1C-A 域名验证 Platform Job、F21.02-F-A 本地 Job 恢复证据、F21.02-G 外部连接 Job 恢复、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、人工补账、平台 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、精确 provider 外部 ID 主动对账、可信回执配额结算、双 Session Job 领取与 generation fence、外部 connection check/revoke 租约与 unknown 边界、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/I/H1C-A、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、平台 Job/人工补账和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
-| T14 | planned；T01 后可准备，完成需 T02-T12 | F21 运维 | 部署/告警/备份恢复手册、运行配置、压测 | AC21.02/.03；干净部署/恢复、真实 RPO/RTO 记录 |
+| T14 | in progress；T14-A 本地加密备份/隔离恢复 done/local accepted；完成仍需 T02-T12 | F21 运维 | 已落地 test-only AES-256-GCM 备份、文件 hash manifest、隔离恢复、unknown 不重放和 runbook；生产部署/告警/容量仍未开始 | AC21.03 本地恢复证据通过；真实生产 RPO/RTO、对象存储、跨区域恢复和最终冻结算例后演练仍归 OPS-001 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
 
 ## 4. 详细任务必须具备的内容
@@ -71,3 +71,478 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 范围：日志缺口报告 LOG01，T01 横切设施维护、T14 诊断基础准备；不完成 T14 的生产/监控/恢复验收。当前本地实现已具备字段白名单访问日志、错误分类、请求关联和等级配置；执行证据与最终状态见 WORK-LOG 的 LOG01 条目。新增不改变 T01-T15、DEC 和既有 AC 的业务范围。
 
 后续 LOG02-LOG04 仍按日志报告的前置决策单独推进。
+
+## DEC05 分域保留清理（2026-10-25）
+
+- [x] rev17 `c4f7a9b1d2e3` 增加身份、支持、审计、关键词终态时间索引，模型 metadata 与迁移零漂移。
+- [x] identity：M/P sessions 30 天、auth challenges 30 天；自然过期、撤销、消费、锁定分别按真实终态时间，被 S 会话引用的平台会话延后删除。
+- [x] support：`support_sessions`、已决申请、terminal grants 90 天；删除顺序 session→request→grant，pending 申请不清理。
+- [x] audit：租户和平台审计 365 天，只允许由运维 CLI 清理，不开放 HTTP 删除。
+- [x] keywords：hit/scan 90 天，规则版本至少 365 天且保护当前版本与仍被 hit 引用的版本。
+- [x] `scripts/purge_dec05_retention.py` 支持 identity/support/audit/keywords/all、batch/run 上限和 dry-run。
+- [x] 真实 MySQL 合并套件 15 passed；全量后端 693 passed，line 94.69% / branch 83.10%；隔离库 rev16→rev17→check、Ruff、mypy 通过。
+- [ ] 生产调度频率、部署地区、备份与恢复演练仍归 OPS-001/T14。
+
+## F05.03-A 连接详情与状态事件（2026-10-29）
+
+- [x] 复用既有 capabilities/events API，在 `/connections` 增加只读详情抽屉，
+  展示 mask 号码、状态、最近检查、错误码、version、能力和分页事件。
+- [x] supported/unsupported/unverified 原值和中文说明同时展示；error 不回退
+  demo，不显示 secret、instanceName、apikey 或原始 provider payload。
+- [x] 事件首屏 limit=20，下一页精确复用服务端 cursor；不伪造总数或进度。
+- [x] 健康检查 202 后轮询 Job，仅在终态刷新连接/详情；failed/unknown 显示
+  error_code，不把 202 或 Job succeeded 错当连接 healthy。
+- [x] Admin 全量 286 passed；真实 Evolution `connection_check` Job succeeded，
+  provider normalized status=degraded 页面如实显示异常，事件 20+5 条。
+- [x] F05.03-A 转 done/connected。
+- [ ] 后端事件实时推送、运行日志、外部主动轮询及 connection cancel/retry
+  仍后续；REV-045 independent review pending；不合并 `main`。
+
+## F10-A 联系人与同意内核（2026-10-25）
+
+- [x] rev19 `e6b9c1d3f5a7` 增加 `contacts.tags`、`consent_events`、四项 contacts 权限和联系人/同意菜单。
+- [x] M-only 联系人列表、创建、详情和 If-Match CAS 编辑；E.164 规范化、租户边界、号码遮罩与 `contacts.pii.read` 完整号码边界已实现。
+- [x] 追加式同意历史、未来时间拒绝、grant/withdraw、乱序最终状态推导和 opt-out 抑制已实现。
+- [x] API Client 七方法与 `/contacts`、`/consents` 真实页面已接入。
+- [x] 真实 Chrome 验证管理员创建/编辑/搜索/标签、grant→withdraw→opt-out，以及只读成员遮罩和隐藏写入口。
+- [ ] 导出、公开订阅确认、营销发送、供应商号码注册检查继续归后续工作包。
+
+## F10.01-A 联系人手工导入（2026-10-26）
+
+- [x] rev20 `f7ca0b2d4e61` 新增 `contact_imports`、`contact_import_rows`、`contacts.import` 权限和联系人手工导入菜单；不建立占位 `file_id`。
+- [x] M-only 手工创建、版本化 Import/rows、加密有效 E.164、非法原文不落库、PII 双权限和 cursor 已实现。
+- [x] 独立 contact import worker 实现校验/应用 Job、租约 generation、权限重验、错误/重复/冲突分类和中途恢复。
+- [x] `infra/t03/compose.yml` 增加独立常驻 `contact-import-worker` 服务。
+- [x] 冲突决议使用 If-Match；确认使用 source/config hash、If-Match 和持久 Idempotency-Key。
+- [x] 应用阶段复用既有联系人，不覆盖名称、标签、source、同意、退订、suppression 或擦除状态；重复确认不重复创建。
+- [x] `/contact-imports` 替换固定演示为真实手工导入页；文件上传保持禁用并指向 F10.01-B。
+- [x] 真实 Chrome 通过 6 行混合输入、冲突选择、processing 刷新、完成结果和非 PII 遮罩。
+- [x] F10.01-C 错误清单下载已由后续切片完成；F10.03 联系人全量导出仍为后续。
+
+## F10.01-B 文件联系人导入（2026-10-26）
+
+- [x] rev22 `b41f7c9d2e10` 为 `contact_imports` 增加 tenant-bound `file_id`、持久 mapping、source shape 约束和 tenant/file 索引。
+- [x] CSV/XLS/XLSX 有界解析：10 MiB、1,000 行、50 列、ZIP 解压预算、公式拒绝、UTF-8 与稳定行级错误码。
+- [x] POST `/contact-imports` 与 GET `/contact-imports/files/{id}/columns` 要求 M 会话、`contacts.import`、`files.read`、CSRF 和持久幂等；文件必须同租户、purpose 正确且扫描 ready。
+- [x] 文件来源与手工来源共享加密行快照、validation/conflict/apply Job；manual-v1 与 csv/xls/xlsx-v1 hash 分离，旧手工 hash 不漂移。
+- [x] `/contact-imports` 增加真实上传、扫描等待、列映射、自定义变量、权限控制和 trace 展示，并保留原 validation/冲突/确认 UI。
+- [x] 真实 Chrome 对 CSV、XLS、XLSX 分别完成上传→ClamAV ready→映射→冲突选择→确认→completed→刷新恢复；pending File 返回 `409 FILE_NOT_READY`。
+- [x] 最终门禁：Service 763 passed，line 93.14% / branch 80.06%；rev22 往返/check、Ruff、mypy、OpenAPI lock、API Client 38/38、Admin 212/212、typecheck/lint/build 和 Compose 通过。
+- [x] F10.01-C 错误清单下载已由后续切片完成；F10.03 联系人全量导出、通用 F20 `/files` 产品页、删除/引用/保留继续后续。
+- [ ] 不合并 `main`，等待独立 GPT 技术复查。
+
+## F10.01-C / F20.01-B Import 错误清单下载（2026-10-26）
+
+- [x] rev23 `c52a8e0f3d21` 新增 `export_jobs`、`download_tickets`、内部 `files.purpose=export` 和 tenant-bound 索引/外键；迁移 `version` 列延续 MySQL `UNSIGNED`。
+- [x] POST `/exports`、GET `/exports/{id}` 和独立 export worker 生成固定 `import_errors` CSV；只导出 error/duplicate/conflict，最多 1,000 行/10 MiB，号码遮罩、UTF-8 BOM、公式前缀转义。
+- [x] 导出 File 保留 24 小时；POST `/exports/{id}/download-tickets` 生成最长 60 秒 member/M auth session 绑定 ticket，数据库只保存 SHA-256。
+- [x] GET/HEAD `/file-downloads/{ticket}` 每次重验当前租户、成员、认证会话、`contacts.import`、export/File 状态和到期；支持单段 Range，禁止 302、对象存储地址和日志明文 ticket。
+- [x] `/contact-imports` 增加真实错误清单下载、Job 轮询、ticket 获取和 trace 错误展示；页面标识更新为 `F10.01-B/C · connected`。
+- [x] 真实 Chrome 对 4 行合成 Import 完成 239-byte CSV 下载、BOM/公式防护、HEAD 200、同会话 Range 206 和跨会话 403。
+- [x] 自动测试覆盖撤权 403、ticket/export 过期与撤销 410、未知/跨租户 404、worker 权限撤销失败、租约/generation 和 rev23 往返。
+- [x] 最终门禁：Service 790 passed，line 93.07% / branch 80.07%；export/ticket 定向 26 passed；OpenAPI、API Client、Admin、Ruff、mypy 和 Compose 通过。
+- [ ] F10.03 联系人全量导出、通用 `/files` 页面、任意 File ticket、公开下载和物理清理继续后续。
+
+## F10.03-A 授权联系人导出（2026-10-26）
+
+- [x] DEC15 冻结 `dataset=contacts`：`contacts.read` 必需，完整号码显式模式额外要求当前 `contacts.pii.read`。
+- [x] rev24 `e14b8c7d925a` 将 `export_jobs.dataset` CHECK 扩展为 `import_errors/contacts`，down/up/check 通过。
+- [x] 固定字段、tag/source/suppressed 过滤、擦除排除、稳定排序、10,000 行/10 MiB 和 UTF-8 BOM/公式防护已实现。
+- [x] Export worker 按 dataset 加载和重验权限；完整号码在创建、worker、ticket、GET/HEAD/Range 都要求当前 PII 权限。
+- [x] `/contacts` 增加导出对话框和完整号码权限开关；API Client 增加通用 `createExport`。
+- [x] 真实 Chrome 通过遮罩/PII CSV、公式防护、擦除/过滤排除、HEAD 200、Range 206 和跨会话 403。
+- [x] 最终门禁：Service 808 passed，line 93.12% / branch 80.19%；API Client 40/40、Admin 215/215、OpenAPI、Ruff、mypy 和 Compose 通过。
+- [ ] File 物理清理、引用删除和通用 `/files` 页面继续归 F20.02 后续；不合并 `main`。
+
+## F20.02-A 私有文件引用保护与安全删除（2026-10-26）
+
+- [x] 冻结 `DELETE /files/{id}`：`files.write`、CSRF、`If-Match`、`Idempotency-Key`，返回 `202 file_delete` Job。
+- [x] File DTO 增加 Contact Import/Export 白名单引用；列表支持 `contact_import/export` purpose 与状态过滤。
+- [x] 请求阶段拒绝处理中状态和活动引用；同键同 File/version 复用 Job，失败 Job 不被复用。
+- [x] 独立 file delete worker 按 Job 租约 generation 复验当前权限、File 版本、状态和引用，再删除私有字节并保留 metadata。
+- [x] Contact Import 在读取和最终落库阶段拒绝活动删除 Job，并锁定 File 复验解析时版本/hash/MIME。
+- [x] `FilesView.vue` 接入真实列表、引用、权限、CAS 删除、Job 轮询、刷新和 trace 错误；registry 转 F20.02-A connected。
+- [x] OpenAPI 锁与生成 TS 类型同步 `FileReferenceView.references` 和 DELETE 路由。
+- [x] 真实 Chrome 通过 Contact Import/Export 引用阻断、扫描状态 409、跨租户 404、幂等重放、UI/API 删除和磁盘字节移除。
+- [ ] F20.02-B 自动到期、批量保留清理、隐私擦除和 OPS 策略后续实施；不合并 `main`。
+
+## F20.02-B1 到期 Export File 自动清理（2026-10-26）
+
+- [x] rev25 `f2002b1a` 增加 `(purpose,status,expires_at,id)` 索引和 `FileView.expires_at`；upgrade/downgrade/check 通过。
+- [x] 有界选择只处理 File/Export 均到期、owner `export_generate` Job succeeded、状态 ready 的 Export File。
+- [x] 系统 `file_delete` Job 使用 `initiator_type=system`，在原 worker 中重验版本、到期、唯一 Export 所有权和引用，不复用成员权限旁路。
+- [x] 独立 `file-retention-worker`、dry-run/max-runs/process-jobs CLI 和 Compose 调度已实现。
+- [x] `/files` 显示 `expires_at`；只有成功 Export 且到期时显示“已到期，等待清理”，owner pending 不误报。
+- [x] 真实 Chrome/CLI：dry-run 选 1；正式清理 1；到期对象字节消失；未到期、Contact Import、owner pending 对象均保留。
+- [ ] F20.02-B2 隐私擦除、文件存储配额、preview/缩略图和备份删除仍待后续；任意 File 下载由后续 B2A 完成；不合并 `main`。
+
+## F20.02-B2A 私有 File 下载票据（2026-10-27）
+
+- [x] DEC16：Contact Import raw File 要求 files/import/PII；Export 继续按 owning dataset 权限。
+- [x] 复用 `download_tickets`，统一 File ticket 签发和 GET/HEAD/Range 授权，无新 migration。
+- [x] 新增 `POST /files/{id}/download-tickets`、`api.createPrivateFileDownloadTicket` 和 `/files` 私有下载入口。
+- [x] 跨 member/session、跨租户、撤权、非 ready、活动删除、到期和存储缺失均有测试。
+- [x] 真实 Chrome：42-byte 完整下载、Range 206、缺 PII 403、新会话复用 403。
+- [x] 最终门禁：Service 845 passed，line 92.85% / branch 80.10%；rev25 check、OpenAPI 双跑、API Client 42/42、Admin 224/224、typecheck/lint/build、Ruff、mypy 139 文件和 Compose 通过。
+- [ ] 隐私擦除、文件配额、preview/缩略图、公开分享和 K/S/P 下载仍待后续；不合并 `main`。
+
+## F20.03-A 公告发布核心（2026-10-27）
+
+- [x] rev26 `a4d7e9c1b260` 新增 `announcements`、`announcement_audiences`、`announcements.read/write` 权限和公告菜单；upgrade→downgrade→upgrade→check 通过。
+- [x] M-only 公告列表/详情/组织选择、幂等草稿创建、CAS 编辑、发布和停用；正文按安全纯文本展示。
+- [x] 每条公告要求至少一个去重、同租户、启用组织；发布要求到期时间晚于服务端当前时间，DELETE 只停用并保留历史。
+- [x] `/announcements` 从演示页切换为真实 API 页面，支持权限控制、草稿/发布/到期状态、trace 错误和无 demo fallback。
+- [x] 真实 Chrome：草稿→发布 v2→编辑 v3→停用 v4；只读成员无写入口；跨租户 404；HTML 只作为文本显示。
+- [x] 最终门禁：Service 859 passed，line 92.87% / branch 80.09%；rev26 check、OpenAPI 双跑、API Client 43/43、Admin 229/229、Ruff、mypy 144 文件和 Compose 通过。
+- [ ] F20.03-B 字典、平台全局公告、附件、公开投递和公告分析继续后续；不合并 `main`。
+
+## F20.03-B 字典值管理（2026-10-27）
+
+- [x] rev27 `b5e8f0d2c361` 新增 `dictionaries` 表、`dictionaries.read/write` 权限和字典菜单；upgrade→downgrade→upgrade→check 通过。
+- [x] 固定 `contact_source/service_region/customer_tier` 类别；code 归一化小写且 category/code 创建后不可修改。
+- [x] M-only 列表/详情、幂等创建和 label/enabled CAS；tenant+category+code 唯一，跨租户/未知 404，旧版本/重复 code 409。
+- [x] `/dictionaries` 从演示页切换为真实 API 页面；移除伪 referenceCount 和“历史引用”抽屉。
+- [x] 真实 Chrome：`Offline_Event→offline_event`、改名、停用/启用 v4、重复 code/旧版本 409、只读隐藏和跨租户 404。
+- [x] 最终门禁：Service 873 passed，line 92.83% / branch 80.11%；rev27 check、OpenAPI 双跑、API Client 44/44、Admin 233/233、Ruff、mypy 149 文件和 Compose 通过。
+- [ ] 真实消费方历史快照、平台全局字典和任意类别继续后续；不合并 `main`。
+
+## F21.01-A 租户审计只读查询（2026-10-27）
+
+- [x] rev28 `d2a7f9c4e610` 新增 action 查询索引、`audit.read` 和审计菜单；`audit.read` 纳入管理员 MFA 语义，restricted 会话裁剪。
+- [x] M-only `GET /audit-logs` 支持 actor/action/from/to/result/limit/cursor；tenant 从会话取得，cursor 绑定 tenant 与过滤条件。
+- [x] DTO 只返回白名单字段；读侧对 legacy JSON 再次丢弃 token/cookie/authorization/secret 等禁止键。
+- [x] `/audit-logs` 从演示页切换为真实 API 页面；无修改、删除、审计清空或导出入口，无权限不回退演示数据。
+- [x] API Client、OpenAPI lock、生成 TypeScript、frontend registry 和 runtime demo 清理同步；F21 其余页面保持 demo-only。
+- [x] 真实 Chrome：审批 201 → audit 页面过滤 1 行；只读成员可见；无权限 403；跨租户 0 行；敏感值缺席；截图与 JSON 已归档。
+- [x] 完整 Service 882 passed，line 92.88% / branch 80.15%；rev28 往返、OpenAPI 双跑、API Client 45/45、Admin 238/238、全 workspace 门禁、Ruff、mypy 153 文件和 Compose 通过。
+- [ ] AC21.01 的登录失败、角色撤销、通知重试和 F21 其余页面继续后续；REV-027 独立复查 pending；不合并 `main`。
+
+## F21.02-A 租户 Job 只读查询（2026-10-27）
+
+- [x] rev29 `e3b8a1c5d720` 新增三个 Job 列表索引、`jobs.read` 和 Job 菜单；权限纳入管理员 MFA，restricted 会话裁剪。
+- [x] M-only `GET /jobs` 支持 status/kind/from/to/limit/cursor；tenant 从会话取得，cursor 绑定 tenant 与过滤条件。
+- [x] 现有 `GET /jobs/{id}` 保持当前租户会话可读，不因新增 `jobs.read` 破坏邀请、导出、文件和连接流程的 `status_url`。
+- [x] Job DTO 继续使用白名单，不返回 tenant/initiator/lease/payload/secret；本切片无 cancel/retry/delete/clear。
+- [x] `/jobs` 从演示页切换为真实列表、过滤、分页和详情；不伪造 total 或进度百分比，无权限不回退演示数据。
+- [x] API Client、OpenAPI lock、生成 TypeScript、frontend registry 和 runtime demo 同步；F21 运行日志/通知/隐私保持 demo-only。
+- [x] 真实 Chrome：邀请发放生成 succeeded Job；列表过滤/详情正常；无 jobs.read 的成员仍可读取旧 status_url；列表 403、跨租户空列表/404；无 mutation 控件。
+- [x] Service 完整运行 888 passed；旧审核台账断言更新后单项通过，当前总计 889。line 92.91% / branch 80.23%；rev29 往返、OpenAPI 双跑、API Client 46/46、Admin 241/241、全 workspace 门禁、Ruff、mypy 153 文件和 Compose 通过。
+- [ ] AC21.02 的重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销继续后续；REV-028 独立复查 pending；不合并 `main`。
+
+## F21.02-B 待领取 Job 取消（2026-10-27）
+
+- [x] rev30 `f4c9b2d6e831` 新增 `jobs.cancel`，纳入管理员 MFA 语义并从 restricted 允许集排除。
+- [x] M-only `POST /jobs/{id}/cancel` 要求 CSRF、精确 If-Match、tenant-bound 行锁和 pending/no-lease 双条件。
+- [x] 成功只把 Job 迁移为 cancelled 并递增 version；stale、非 pending、已租约和跨租户拒绝路径均有测试。
+- [x] `/jobs` 只对有权限的 pending 行显示取消入口，确认文案限定为 worker 领取前，并以服务端响应更新行。
+- [x] 真实 Chrome：pending file_scan -> cancelled v2；worker claim 为空、File 不变、stale 409、reader 403、跨租户 404、无 retry 入口。
+- [x] Service 894 passed；API Client 47/47、Admin 244/244、全 workspace 构建和类型检查通过；全量 coverage line 92.98% / branch 80.31%。
+- [ ] AC21.02 的 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续；REV-029 独立复查 pending；不合并 `main`。
+
+## F21.02-C 安全内部 Job 重试（2026-10-28）
+
+- [x] 用户批准计划并要求记录并开始；冻结不可变源 Job、子 Job 谱系、五个本地 kind 白名单和外部 unknown 排除边界。
+- [x] rev31 `a6f1c8d2e947` 新增 `jobs.retry`、`retry_of_job_id`、唯一 lineage 约束和 DTO 字段。
+- [x] 实现五类资源重置、原发起人权限复验、job.retry 审计和失败终态归一化。
+- [x] 实现带 CSRF、If-Match 和 Idempotency-Key 的 `POST /jobs/{id}/retry`。
+- [x] 接入 API Client、`/jobs` 确认 UI 和 frontend registry。
+- [x] 完成真实 Chrome、Service 922 passed、coverage line 93.17% / branch 80.39%、迁移往返和 OpenAPI 双跑。
+- [x] F21.02-C-H 修正 200/202/428 契约与 24 小时重放窗口，并发同 key 收敛到同一 child，过期 key 清理但仍拒绝第二 child。
+- [x] 补齐五类资源指针/状态/到期、原发起人停用、审计失败回滚、API 头格式、不同 source version、unknown source 和 restricted 会话回归；retry policy/API 42 passed。
+- [x] 硬化最终门禁：Service 941 passed，line 93.21% / branch 80.56%；OpenAPI 双跑 SHA-256 `e611bff01fbd7f167a9babc0d2af651b0c7c17f01ce320e2d075eb6cae43d090`；Ruff、mypy 154 文件、Alembic、`pnpm check`、Compose 和 diff check 通过。
+- [ ] AC21.02 的外部重试、unknown 外部结果、租约丢失故障注入、权限撤销恢复和平台 Job 继续后续；不合并 `main`。
+
+## F21.02-D 本地 running/retrying Job 取消（2026-10-28）
+
+- [x] rev32 `b7c2d9e3f104` 新增 `cancel_requested_at/by`、本租户成员复合 FK、Job DTO 字段和迁移往返。
+- [x] pending/retrying 立即取消；五类本地 running Job 返回 202 并持久化停止请求；重复当前版本不增加 version。
+- [x] file/import/export/keyword worker 在领取和处理提交前检查取消；到期租约只完成取消；contact apply 回滚未提交联系人。
+- [x] `/jobs`、API Client、生成类型和 frontend registry 接入权限感知取消、202 提示和 `cancel_requested_at` 状态。
+- [x] 真实 Chrome：running v1 → 请求 v2；重复 202 v2；worker 后 cancelled；File failed/`FILE_SCAN_CANCELLED`；无 retry child；外部 409、reader 403、跨租户 404。
+- [x] 完整 Service 961 passed，line 93.18% / branch 80.68%；API Client 49/49、Admin 252/252、Ruff、mypy 155 文件、Alembic、全 workspace、Compose 和 OpenAPI 双跑通过。
+- [x] F21.02-D 转 done/connected。
+- [ ] AC21.02 的外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job 继续后续；REV-031 独立复查 pending；不合并 `main`。
+
+## F21.03-A 隐私请求复核与 pending Job 事务（2026-10-28）
+
+- [x] rev33 `c8d3e0f2a501` 新增 `privacy_requests`、decision shape CHECK、
+  requester/decider/Job 复合外键、唯一 Job 关联和列表索引。
+- [x] 新增 `privacy.review`、`privacy.approve` 和 `menu.privacy`；两项权限要求
+  MFA，restricted 会话不保留。
+- [x] M-only 创建/列表/详情/批准/驳回；创建使用持久幂等键，同意图重放 200。
+- [x] 批准在请求行锁内拒绝 self-approval，并同事务创建唯一 pending
+  `privacy_export` / `privacy_erase` Job；驳回只记录原因且零 Job。
+- [x] 审计 create/approve/reject；Contact-only 主体，visitor/site_identity
+  在 T09 来源完成前返回 409。
+- [x] API Client、OpenAPI、生成 TypeScript、`/privacy` 真实页面和 registry
+  同步；页面保留只读恢复手册，无 demo fallback 或执行入口。
+- [x] 真实 Chrome：申请零 Job；他人批准一 pending 擦除 Job；驳回零 Job；
+  stale 409、self 403、unsupported 409、跨租户 404、reader/restricted 403。
+- [x] privacy API 6 passed、rev33 往返 2 passed、Service 970 passed、
+  coverage line 93.03% / branch 80.36%、OpenAPI/Client/Admin、Ruff、mypy、
+  Alembic、Compose 和 `pnpm check` 通过。
+- [x] F21.03-A 转 done/connected。
+- [ ] F21.03 实际 export/erase execution、worker、visitor/site identity、平台请求、
+  缓存/对象/备份处理和恢复演练继续后续；REV-032 独立复查 pending；不合并
+  `main`。
+
+## F21.03-B1 Contact 隐私导出执行（2026-10-28）
+
+- [x] rev34 `d9e4f1a2b603` 将 `export_jobs.dataset` 扩展为
+  `privacy_contact`，并回填既有 approved privacy export 工件。
+- [x] approved export 请求同事务创建 `privacy_export` Job 和唯一
+  `ExportJob`；erase 保持无导出工件。
+- [x] 独立 `privacy_worker` 使用 lease/generation、approved/Job/Export/
+  Contact/approver 权限复核，失败落稳定 error_code。
+- [x] 生成有界 `contact-privacy-export-v1` JSON：Contact、identities、同意、
+  会话、文本和关键词命中；上限 1,000/10,000/10,000/10 MiB。
+- [x] File 复用私有存储、24 小时到期、60 秒同 M session ticket 和 retention；
+  通用 `/files` 隐藏隐私导出文件。
+- [x] 新增导出状态与 ticket API、API Client 和 `/privacy` 状态/下载 UI；
+  仅 requester/approver 可下载。
+- [x] 真实 Chrome：worker 生成 2,692-byte JSON，2 条消息、1 个命中，
+  跨租户数据排除；requester/approver 200，其他 reviewer/新会话 403。
+- [x] Service 全量 992 passed，line 93.02% / branch 80.22%；rev34 3、
+  报告 4、worker/retention 10、API 4、OpenAPI/Client/Admin、Ruff、mypy、
+  Alembic 和 Compose 门禁通过。
+- [x] F21.03-B1 转 done/connected。
+- [ ] Contact 擦除、附件字节、visitor/site identity、平台请求、备份处理和
+  恢复演练继续后续；REV-033 独立复查 pending；不合并 `main`。
+
+## F21.03-B2 Contact 隐私擦除执行（2026-10-28）
+
+- [x] rev35 `b7e2c4d6f8a1` 新增 erased receipt/file task、tenant-bound
+  FK/unique、phase/status 约束和有成功 receipt 时拒绝 downgrade。
+- [x] tenant-bound preflight 汇总 Contact 域/Import/Inbox/File；active
+  Import/export、未知外发、非文本媒体、未知 File 和超过 200 Files
+  fail-closed。
+- [x] File 阶段删除派生字节、迁 `deleted`、撤销 ticket；FileNotFound
+  幂等，存储失败保留 ready 并写稳定错误。
+- [x] 数据库事务删除 identities/同意/会话/消息子表/关键词；Import 行、
+  Inbox payload 和 PrivacyRequest reason 脱敏；Contact 保留无 PII tombstone。
+- [x] 独立 `privacy_erase_worker` 实现 lease/generation、权限复核、内部 File
+  重试、最终事务、成功/失败审计和 Compose 服务。
+- [x] `GET /privacy-requests/{id}/erase`、API Client、`/privacy` 状态/计数/
+  远端副本提示和 registry 接入；无 retry/cancel/download。
+- [x] 真实 Chrome/MySQL/磁盘：2 Files 删除、主体 404、Import/Inbox/reason
+  脱敏、非主体保留、跨租户 404、页面无 mutation controls。
+- [x] Service 完整 1012 passed，最终 coverage line 92.87% / branch 80.07%；
+  API Client 52、Admin 260、OpenAPI 双跑、Ruff、mypy 168、Alembic、Compose。
+- [x] F21.03-B2 转 done/connected。
+- [ ] Provider 远端副本、备份改写、visitor/site identity、对象存储/缓存和
+  T14 恢复重放继续后续；REV-034 独立复查 pending；不合并 `main`。
+
+## F21.02-E unknown 消息对账（2026-10-28）
+
+- [x] 漂移评估后收敛范围：不新增 migration、Job kind、对账表、retry 或人工
+  标记发送接口。
+- [x] 新增 `message_reconciliation` 与独立 `message_reconciliation_worker`；
+  默认 120 秒、batch 200，支持 `--once`、`--interval` 和
+  `--older-than-seconds`，并加入 Compose。
+- [x] stale same-generation `submitting` 原子转 unknown/`worker_lease_lost`；
+  attempt 封口，reservation 转 `reconciliation_required`，bucket 保持预留。
+- [x] 可信 external ID 或合法 UUID correlation 精确匹配
+  tenant+connection+outbound intent；成功证据 consumed，确认失败 released。
+- [x] submitting 在途回执封口 attempt；delivered/read 后迟到 failure 不回退；
+  跨 connection/tenant、非法 correlation、queued 误推进和 replay 均零越界。
+- [x] `/conversations` 显示“提交中/待对账”，提示不会自动重发，且无 retry
+  或重发控件。
+- [x] 真实 Chrome/MySQL：两个 stale submitting → 两个待对账；一条可信 READ
+  回执后 read/consumed，另一条保持 unknown/reconciliation_required；
+  最终 bucket `reserved=1 / consumed=1`。
+- [x] Service 全量 1030 passed + 3 边界回归；聚合 coverage
+  line 92.73% / branch 80.02%；Ruff、mypy 170、Alembic、`pnpm check`、
+  Compose 和 diff check 通过。
+- [x] F21.02-E 转 done/connected。
+- [ ] Provider 主动查询、人工补账运维、通用 retry、外部 Job/平台 Job 和 T14
+  恢复演练继续后续；REV-035 独立复查 pending；不合并 `main`。
+
+## F21.02-F-A AC21.02 本地 Job 恢复证据（2026-10-28）
+
+- [x] 漂移修正后不新增 migration、API、权限、状态、worker 或统一五次重试；
+  只补五类已支持本地 Job 的恢复证据。
+- [x] `file_scan`、Contact validation/apply、`export_generate`、
+  `keyword_scan` 各用两个独立 Session 竞争过期 Job；每例仅一个 claim 成功，
+  attempt/generation 只递增一次。
+- [x] Contact validation/apply 与 Export 在 generation 被推进后，旧 worker
+  返回 false 且零 ready/completed/File 写入。
+- [x] 权限撤销、取消先到、replay、retry lineage 和终态不可重新领取引用既有
+  回归矩阵，不重复开发同一机制。
+- [x] 目标本地 Job 文件 20 passed；真实 Chrome 读取五类 succeeded Job，
+  计数正确、无 mutation 控件、无敏感值。
+- [x] Full 首跑 1038 passed + 旧审核台账断言；更新 REV-036 后断言复跑通过；
+  coverage line 92.75% / branch 80.15%。
+- [x] F21.02-F-A 转 done/connected（证据收口，不是新运行时功能）。
+- [ ] 外部 provider unknown/cancel/retry、平台 Job、通知/运行日志和
+  AC21.03 备份恢复演练继续后续；REV-036 独立复查 pending；不合并 `main`。
+
+## F21.02-G 外部连接 Job 恢复（2026-10-29）
+
+- [x] 用户批准“外部连接 Job 恢复与并发硬化”计划，范围只覆盖
+  `connection_check` / `connection_revoke`，不新增外部 cancel/retry API。
+- [x] Job claim 提交 60 秒租约、`lease_generation` 和 version；旧 generation
+  不得提交结果，同一连接只允许一个 live lease。
+- [x] 领取和 provider I/O 前复核发起成员 active 与当前
+  `connections.update/revoke` 权限。
+- [x] check 暂态失败最多五次；明确 4xx 终止；revoke 网络/5xx/无效响应和
+  running 死亡落 `EXTERNAL_RESULT_UNKNOWN`，不自动二次 logout。
+- [x] Evolution `open/active` 归一到 active，`connecting/close` 归一到
+  verifying/degraded；后台连接状态变化递增 connection version。
+- [x] `/jobs` 展示安全错误文案且对外部 connection Job 不提供 cancel/retry。
+- [x] 真实 Chrome 验证 unknown 文案、无 mutation 控件、跨租户隔离和
+  cancel/retry 直调均 409。
+- [x] 真实 Evolution smoke 完成只读 connection check，provider 写调用为 0。
+- [x] 最终 Service 1162 passed；connection 集成 37 passed、JobsView 13 passed；
+  coverage line 92.68% / branch 80.20%；Ruff、mypy 186、Alembic、
+  `pnpm check`、Compose、JSON 和 diff check 通过。
+- [ ] 完整 AC21.02 的平台 Job、provider 主动对账和人工 unknown 补账后续；
+  REV-041 independent review pending；不合并 `main`。
+
+## F21.02-H1A Platform Job 只读基础（2026-10-29）
+
+- [x] rev39 `b8f3d1a6c942` 新建 global `platform_job_runs`，不包含 tenant、
+  retry 或 cancel 字段，并增加 created/status/kind 三个列表索引。
+- [x] 新增 `platform.jobs.read` 并授予内置 `platform_admin`。
+- [x] P-only `GET /platform-jobs`、`GET /platform-jobs/{id}` 支持 status/kind/
+  time/limit/cursor；DTO 不返回发起人、租约或秘密。
+- [x] tenant/platform Job 使用相同 UUID 仍按物理表隔离；M/S/K 访问 401，
+  P 缺权限 403，未知 ID 404，命令路径未挂载。
+- [x] OpenAPI 锁与生成 TypeScript 已更新，仅新增两条 P GET。
+- [x] 全量产品测试 1166 passed；唯一旧审核分支断言独立修复后，最终
+  审核/Platform-Job/契约定向 37 passed。Coverage line 92.72% / branch
+  80.20%；Ruff、mypy 191、Alembic、`pnpm check`、Compose、JSON 和 diff
+  check 通过。
+- [ ] H1B 页面、平台 worker、创建/cancel/retry/delete 继续后续；
+  REV-042 independent review pending；不合并 `main`。
+
+## F21.02-H1B Platform 任务页面（2026-10-29）
+
+- [x] API Client 新增 `listPlatformJobs` / `getPlatformJob`，完整 Client
+  55 passed。
+- [x] 新增 P-only `/platform-jobs` 页面，使用 `platformAuthStore` 和
+  `platform.jobs.read`；无 M/S/K fallback。
+- [x] 列表、状态/类型/时间筛选、cursor 分页、详情和 trace 错误已接入；
+  null resource URL 只显示非链接文本。
+- [x] catalog、router、integration registry 转 F21.02-H1B connected；
+  页面/registry/route 24 passed。
+- [x] 真实 Chrome 完成 P 登录、列表/详情、无权限提示、P→M 401 和无 mutation
+  控件验证；全 workspace、Ruff、mypy 191、Alembic、Compose、JSON、diff 通过。
+- [ ] H1C worker、创建/cancel/retry/delete 继续后续；REV-042 independent
+  review pending；不合并 `main`。
+
+## F21.02-I Provider 主动消息对账（2026-10-29）
+
+- [x] 真实 Evolution v2.3.7 能力探测确认可按精确 provider message key ID
+  查询 `MessageUpdate`；空条件和无效请求可能返回最近 50 条，adapter 必须
+  拒绝空外部 ID 并校验唯一匹配 record。
+- [x] `sendText` 无客户端 correlation 字段；本切片只处理数据库已有
+  `external_message_id` 的 unknown outbound 文本，禁止按号码、正文、时间或
+  provider DB 内部行 ID 猜测。
+- [x] adapter 只投影外部 ID 和 accepted/delivered/read/failed 状态；正文、
+  remote JID、push name、context 和原始响应不进入领域结果或日志。
+- [x] 复用 `messages.next_attempt_at` 做 batch≤100、默认 20、300 秒退避的
+  `FOR UPDATE SKIP LOCKED` 领取；无 migration、API、权限或 Job kind。
+- [x] provider 证据在 tenant+connection 锁内应用；read > delivered >
+  accepted，纯 failed 才释放 reservation，空结果/故障/连接失效保持
+  `reconciliation_required`，永不重发。
+- [x] 受影响域回归 91 passed；定向行/分支覆盖 63 passed，
+  line 93.58% / branch 88.78%；Ruff、mypy 191 和真实 MySQL 通过。
+- [x] 真实 Evolution 只读查询把已知外部 ID 推进为 read/consumed；未知 ID
+  保持 unknown/reconciliation_required；provider 写 0。
+- [x] 真实 Chrome：已读/待对账状态正确，无 retry/重发按钮，截图与 JSON
+  已归档。
+- [x] F21.02-I 转 done/connected。
+- [ ] 人工 unknown 补账、平台 Job、没有 external ID 的响应丢失恢复和通用
+  retry 继续后续；REV-043 independent review pending；不合并 `main`。
+
+## F21.02-H1C-A 域名验证 Platform Job worker（2026-10-29）
+
+- [x] P verify 端点从租户 `job_runs` 占位行迁移到 global
+  `platform_job_runs`；同域同版本 active Job 复用，已验证域 409。
+- [x] `JobView.status_url` 切到 `/api/v1/platform-jobs/{id}`，现有 Client
+  方法保持兼容；平台页面真实展示 pending/running/retrying/succeeded/failed。
+- [x] 标准库 UDP DNS adapter 只查询精确 host TXT，限制 nameserver fallback、
+  timeout、response/record/value 大小，不访问 HTTP URL。
+- [x] DB 保存 token SHA-256；worker 剥离 `wa-domain-verification=` 后常量时间
+  比较。真实验收发现并修复了完整展示值误参与哈希的问题。
+- [x] 独立 `platform_job_worker` 以 60 秒租约和 generation/fence 领取，DNS
+  I/O 前后分事务；成功原子启用 domain，五次失败耗尽落
+  `DNS_RETRY_EXHAUSTED`。
+- [x] 自动化：定向 72 passed，line 90.60% / branch 83.33%；Admin 全量
+  281 passed；Ruff、mypy 195、Compose 通过。
+- [x] 真实回环 UDP DNS + Chrome：success job/domain 成功启用，failure job
+  五次耗尽且 domain 保持未验证；页面无 mutation 控件。
+- [x] F21.02-H1C-A 转 done/connected。
+- [ ] H1C create/delete/cancel/retry 命令、域名删除/公开发布和租户自定义
+  nameserver 继续后续；REV-044 independent review pending；不合并 `main`。
+
+## F21.01-B 权限变更审计（2026-10-28）
+
+- [x] 复用现有 `audit_logs`，新增 `role.create`、`role.update`、
+  `member.roles_changed`、`member.status_changed` 写侧 allowlist。
+- [x] 角色创建/修改由当前 M actor 写安全 name/permission_codes/enabled
+  before/after；空 PATCH 不写，审计失败回滚角色变化。
+- [x] 成员 role_ids/status 实际变化写独立审计；同时变化共享 request trace；
+  display_name/organization-only 修改不写；审计失败回滚成员和角色绑定。
+- [x] 邀请接受授予角色写 `member.roles_changed`；审计失败回滚邀请消费、
+  成员、用户和角色绑定。
+- [x] `/audit-logs` 继续用原查询、权限、cursor 和读侧脱敏边界，无新 API。
+- [x] 真实 Chrome 清除 `files.write` 并停用角色后，role.update 安全差异可见；
+  JOB 权限撤销执行证据继续引用文件、Import、Export 和 Keyword worker 回归。
+- [x] 角色/成员完整集成 77 passed、邀请 19 passed；全量 Service 1048
+  passed；coverage line 92.77% / branch 80.28%。
+- [x] F21.01-B 转 done/connected。
+- [ ] 登录失败、MFA 失败、未知主体安全事件、通知重试、平台审计/Job 和
+  角色历史恢复继续后续；REV-037 独立复查 pending；不合并 `main`。
+
+## F21.01-C 认证失败审计（2026-10-29）
+
+- [x] 平台审计 writer 新增 `auth.login_failed`、`auth.mfa_failed`、
+  `auth.rate_limited`；actor 固定为 system，metadata 仅含 realm/stage/reason。
+- [x] 租户/P 密码失败、停用/锁定原因和 MFA 无效码/挑战失效写入审计；
+  计数或 challenge attempts 与审计同事务，审计失败整体回滚。
+- [x] rev36 `e2101c8f4a2b` 新增 `platform_audit_logs(action,created_at,id)`
+  索引并完成 downgrade/upgrade/check。
+- [x] P `GET /platform-audit-logs` 实现 `platform.audit.read`、过滤/游标、
+  白名单 DTO、读侧秘密键过滤、M/S/K 拒绝和 `private, no-store`。
+- [x] API Client、`/platform-audit-logs` P 页面、registry 和只读
+  action/tenant/time/result 过滤接入；无删除、清空、导出或登录重试。
+- [x] 真实 Chrome/MySQL 生成租户密码、租户 MFA、P 密码和限流事件，P MFA
+  登录后完成页面过滤与 trace 验证；页面/API 无原始身份或秘密。
+- [x] Service 全量 1067 passed；coverage line 92.77% / branch 80.30%；
+  Ruff、mypy 174 source files、Alembic、`pnpm check`、Compose、JSON 和
+  diff check 通过。
+- [x] F21.01-C 转 done/connected；AC21.01 的通知重试和通知日志继续后续；
+  REV-038 独立复查 pending；不合并 `main`。
+
+## F21.01-D 通知记录与受控重试（2026-10-29）
+
+- [x] DEC07-A 冻结邮件优先、SMTP 协议适配器、开发/测试 capture provider；
+  短信/OAuth/翻译/出口继续延期。
+- [x] rev37 新增 `notification_deliveries` 与 `notification_attempts`，
+  分离可变投递状态和不可变尝试事实。
+- [x] 邀请和密码重置同事务写入短时加密通知载荷；载荷不进入 API、审计或普通日志。
+- [x] 独立 `notification_worker` 区分 accepted/failed/unknown；最多三次自动尝试，
+  unknown 与过期载荷禁止重发。
+- [x] `GET /notification-logs`、详情和受控 retry API；retry 要求 MFA 权限、
+  CSRF、If-Match 与 Idempotency-Key。
+- [x] `/notification-logs` 接入真实 API，补忘记密码/重置密码页面。
+- [x] 使用 capture provider 完成真实 Chrome、自动化、迁移和全量门禁。
+- [ ] 真实 SMTP 凭证 smoke 未提供前保持未运行，不宣称真实邮件送达。
+
+## T14-A 本地备份与隔离恢复（2026-10-29）
+
+- [x] 新增 test-only MySQL dump、私有文件 snapshot、确定性 SHA-256 manifest
+  和分块 AES-256-GCM 认证加密。
+- [x] restore 仅允许新 `_test` schema 与空目录，要求显式
+  `--workers-stopped`，不启动任何 worker/provider。
+- [x] 验证 migration head、关键表计数、external state、文件集合/大小/hash；
+  失败时删除新建目标 schema。
+- [x] 截断密文、错误 passphrase、路径穿越、文件 hash 变化、重复目标和
+  production-like schema 均 fail-closed。
+- [x] 真实 Docker MySQL/文件验收：2 会话/2 消息、1 FileRecord+私有字节和
+  1 pending Job 保持；accepted/pending/unknown 保持，unknown
+  `next_attempt_at=null`；源写入停止显式确认；本地备份+恢复 2.296 秒。
+- [x] T14-A local accepted；生产 RPO/RTO、备份调度、对象存储、告警、跨区域
+  恢复和 T02-T12 冻结后的最终演练仍归 OPS-001/T14。
+- [ ] REV-040 independent review pending；不合并 `main`。

@@ -1,0 +1,31 @@
+{
+  "tenant_code": "acme-f2101c",
+  "tenant_password_failure_status": 401,
+  "tenant_mfa_failure_status": 401,
+  "platform_attempt_statuses": [
+    401,
+    401,
+    401,
+    401,
+    401,
+    429
+  ],
+  "platform_ui_login": true,
+  "audit_row_count": 8,
+  "audit_actions": [
+    "auth.login_failed",
+    "auth.mfa_failed",
+    "auth.rate_limited"
+  ],
+  "tenant_failure_audit_id": "07fa4ed4-605b-4bcb-8899-5d755f9a3cd2",
+  "mfa_failure_audit_id": "c1581606-fc03-4b59-ad07-969712c7a392",
+  "rate_limited_audit_id": "ccb52cd6-2dec-4325-8eb9-b9838703cad2",
+  "mfa_failure_trace_id": "0304db6f-743d-4c80-998e-1ee35d5f7e43",
+  "audit_cache_control": "private, no-store",
+  "ui_filter_rows_visible": true,
+  "mutation_buttons": [],
+  "forbidden_values_absent": true,
+  "unauthorized_after_cookie_clear": 401,
+  "screenshot": "../docs/delivery/artifacts/f21.01c/01-platform-audit.png",
+  "screenshot_sha256": "e2bce266bdf319931df22913cc77d0bd6364e4211e9d75390e8f4e819803f009"
+}

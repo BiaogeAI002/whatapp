@@ -1,0 +1,15 @@
+{
+  "tenant_code": "f2003a-f3f529a4",
+  "writer_username": "f2003a-writer",
+  "reader_username": "f2003a-reader",
+  "announcement_id": "4fe82d44-7d93-46fe-9824-606c233bf09e",
+  "created_published": false,
+  "published_version": 2,
+  "edited_version": 3,
+  "stopped_published": false,
+  "stopped_version": 4,
+  "reader_mutations_hidden": true,
+  "cross_tenant_status": 404,
+  "safe_text_rendered_literally": true,
+  "screenshot": "docs/delivery/artifacts/f20.03a/01-announcements.png"
+}

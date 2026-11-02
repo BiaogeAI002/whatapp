@@ -1,0 +1,25 @@
+{
+  "tenant_code": "acme-f2102fa-f4d553",
+  "username": "f2102fa-operator",
+  "job_kinds": [
+    "file_scan",
+    "contact_import_validate",
+    "contact_import_apply",
+    "export_generate",
+    "keyword_scan"
+  ],
+  "job_ids": [
+    "160ebe06-c910-4ce2-9df9-c0a84c1965b4",
+    "a0a7d93e-a52e-4828-8851-efbce3c42ee2",
+    "6e0d950e-60d0-4d12-94e6-190c098f9885",
+    "1d3ea9d1-5ae0-4c69-a596-899056995809",
+    "07b2e7a6-b4f6-4f19-91e0-6cb22e4a928d"
+  ],
+  "duplicate_claim_cases": 5,
+  "stale_generation_cases": 3,
+  "listed_count": 5,
+  "mutation_buttons": [],
+  "forbidden_values_absent": true,
+  "screenshot": "../docs/delivery/artifacts/f21.02fa/01-local-job-recovery.png",
+  "screenshot_sha256": "57e49d2ba0813ca562c80de3fbb65e2d429117cc5858d7a191dba7db8a2bb186"
+}

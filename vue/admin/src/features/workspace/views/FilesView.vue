@@ -1,43 +1,438 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import type { UploadFile } from 'element-plus'
-import { contentAdminDemo, type FilePurpose, type FileResource } from '../contentAdminDemo'
+import { ApiError, api, type FileView, type JobView } from '@wa/api-client'
+import { authStore } from '../../auth/authStore'
 
-const store = contentAdminDemo
-const query = ref('')
-const status = ref('')
-const purpose = ref('')
-const state = ref<'data' | 'loading' | 'error' | 'empty'>('data')
-const uploadOpen = ref(false)
-const detail = ref<FileResource>()
-const uploadDraft = reactive({ filename: '', mime: '', sizeBytes: 0, purpose: 'media' as FilePurpose })
-const files = computed(() => state.value === 'empty' ? [] : store.files.filter(file => file.status !== 'deleted' && (!query.value.trim() || file.filename.toLowerCase().includes(query.value.trim().toLowerCase())) && (!status.value || file.status === status.value) && (!purpose.value || file.purpose === purpose.value)))
-const summary = computed(() => ({ ready: store.files.filter(file => file.status === 'ready').length, processing: store.files.filter(file => ['quarantined', 'scanning'].includes(file.status)).length, referenced: store.files.filter(file => file.references.length).length, used: store.files.filter(file => file.status !== 'deleted').reduce((total, file) => total + file.sizeBytes, 0) }))
+const files = ref<FileView[]>([])
+const loading = ref(false)
+const ready = ref(false)
+const readError = ref('')
+const actionError = ref('')
+const purpose = ref<FileView['purpose'] | ''>('')
+const status = ref<FileView['status'] | ''>('')
+const nextCursor = ref<string | null>(null)
+const detail = ref<FileView>()
+const deletingIds = ref<Set<string>>(new Set())
 
-function chooseFile(uploadFile: UploadFile) { if (!uploadFile.raw) return; uploadDraft.filename = uploadFile.name; uploadDraft.mime = uploadFile.raw.type || 'application/octet-stream'; uploadDraft.sizeBytes = uploadFile.size ?? uploadFile.raw.size }
-function openUpload() { Object.assign(uploadDraft, { filename: '', mime: '', sizeBytes: 0, purpose: 'media' }); uploadOpen.value = true }
-function createIntent() { try { store.createFileIntent(uploadDraft); uploadOpen.value = false; ElMessage.success('已创建本地隔离区元数据，不会上传文件字节') } catch (error) { ElMessage.warning(message(error)) } }
-function advance(file: FileResource, outcome?: 'ready' | 'rejected') { try { store.advanceFileScan(file.id, outcome); ElMessage.success('已推进本地扫描状态') } catch (error) { ElMessage.warning(message(error)) } }
-function remove(file: FileResource) { try { store.deleteFile(file.id, file.version); ElMessage.success('已标记本地文件为删除') } catch (error) { ElMessage.warning(message(error)) } }
-function download(file: FileResource) { try { store.requestPrivateDownload(file.id); ElMessage.info('真实同身份下载票据等待 API20，不生成虚假地址') } catch (error) { ElMessage.warning(message(error)) } }
-function formatBytes(value: number) { return value >= 1024 * 1024 ? `${(value / 1024 / 1024).toFixed(1)} MiB` : `${Math.ceil(value / 1024)} KiB` }
-function purposeLabel(value: FilePurpose) { return ({ media: '业务媒体', document: '业务文档', brand_asset: '品牌素材' } as const)[value] }
-function statusLabel(value: FileResource['status']) { return ({ quarantined: '隔离区', scanning: '扫描中', ready: '可使用', rejected: '已拒绝', deleted: '已删除' } as const)[value] }
-function statusType(value: FileResource['status']) { return value === 'ready' ? 'success' : value === 'rejected' ? 'danger' : value === 'scanning' ? 'warning' : 'info' }
-function message(error: unknown) { return error instanceof Error ? error.message : '操作失败' }
+const canWrite = computed(
+  () => authStore.session?.permissions.includes('files.write') ?? false,
+)
+const summary = computed(() => ({
+  ready: files.value.filter(file => file.status === 'ready').length,
+  processing: files.value.filter(file =>
+    ['pending_upload', 'quarantined', 'scanning', 'retrying'].includes(file.status),
+  ).length,
+  referenced: files.value.filter(file => file.references.length > 0).length,
+  stored: files.value
+    .filter(file => file.status !== 'deleted')
+    .reduce((total, file) => total + file.size_bytes, 0),
+}))
+
+function describeError(caught: unknown): string {
+  if (caught instanceof ApiError) {
+    return `HTTP ${caught.status} · ${caught.code} · ${caught.message}${caught.traceId ? ` · trace_id=${caught.traceId}` : ''}`
+  }
+  return caught instanceof Error ? caught.message : '文件 API 请求失败，请重试。'
+}
+
+async function loadFiles(reset = true) {
+  actionError.value = ''
+  if (reset) {
+    loading.value = true
+    readError.value = ''
+    nextCursor.value = null
+  }
+  try {
+    await authStore.initialize()
+    if (authStore.status !== 'authenticated') return
+    const result = await api.listPrivateFiles({
+      purpose: purpose.value || undefined,
+      status: status.value || undefined,
+      limit: 20,
+      cursor: reset ? undefined : nextCursor.value || undefined,
+    })
+    files.value = reset ? result.data : [...files.value, ...result.data]
+    nextCursor.value = result.page.next_cursor ?? null
+  } catch (caught) {
+    readError.value = describeError(caught)
+  } finally {
+    ready.value = true
+    loading.value = false
+  }
+}
+
+function deletable(file: FileView): boolean {
+  return (
+    canWrite.value
+    && ['ready', 'rejected', 'failed'].includes(file.status)
+    && file.references.length === 0
+  )
+}
+
+function expiredForRetention(file: FileView): boolean {
+  return (
+    file.purpose === 'export'
+    && file.status === 'ready'
+    && !!file.expires_at
+    && Date.parse(file.expires_at) <= Date.now()
+    && file.references.some(reference =>
+      reference.type === 'export' && reference.status === 'succeeded',
+    )
+  )
+}
+
+function canDownload(file: FileView): boolean {
+  if (file.status !== 'ready' || expiredForRetention(file)) return false
+  const granted = authStore.session?.permissions ?? []
+  if (!granted.includes('files.read')) return false
+  if (file.purpose === 'contact_import') {
+    return (
+      granted.includes('contacts.import')
+      && granted.includes('contacts.pii.read')
+    )
+  }
+  return (
+    granted.includes('contacts.import')
+    || granted.includes('contacts.read')
+  )
+}
+
+function setDeleting(id: string, deleting: boolean) {
+  const next = new Set(deletingIds.value)
+  if (deleting) next.add(id)
+  else next.delete(id)
+  deletingIds.value = next
+}
+
+function newIdempotencyKey(): string {
+  if (
+    typeof globalThis.crypto !== 'undefined'
+    && typeof globalThis.crypto.randomUUID === 'function'
+  ) {
+    return `file-delete-${globalThis.crypto.randomUUID()}`
+  }
+  return `file-delete-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+function terminalJob(job: JobView): boolean {
+  return ['succeeded', 'failed', 'cancelled'].includes(job.status)
+}
+
+async function waitForDeleteJob(initial: JobView): Promise<JobView> {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const job = (await api.getJob(initial.id)).data
+    if (terminalJob(job)) return job
+    await new Promise(resolve => globalThis.setTimeout(resolve, 500))
+  }
+  throw new Error('删除作业等待超时，请稍后刷新')
+}
+
+async function removeFile(file: FileView) {
+  if (!deletable(file) || deletingIds.value.has(file.id)) return
+  actionError.value = ''
+  setDeleting(file.id, true)
+  try {
+    const accepted = await api.deletePrivateFile(
+      file.id,
+      file.version,
+      newIdempotencyKey(),
+    )
+    const completed = await waitForDeleteJob(accepted.data)
+    if (completed.status !== 'succeeded') {
+      throw new Error(
+        completed.error_code
+          ? `删除作业 ${completed.status} · ${completed.error_code}`
+          : `删除作业 ${completed.status}`,
+      )
+    }
+    await loadFiles()
+    ElMessage.success('私有文件字节已删除，审计元数据已保留')
+  } catch (caught) {
+    actionError.value = describeError(caught)
+  } finally {
+    setDeleting(file.id, false)
+  }
+}
+
+async function downloadFile(file: FileView) {
+  if (!canDownload(file)) return
+  actionError.value = ''
+  try {
+    const ticket = await api.createPrivateFileDownloadTicket(file.id)
+    const opened = globalThis.open(
+      ticket.data.ticket_url,
+      '_blank',
+      'noopener,noreferrer',
+    )
+    if (opened === null) {
+      throw new Error('浏览器阻止了私有下载窗口，请允许弹窗后重试')
+    }
+  } catch (caught) {
+    actionError.value = describeError(caught)
+  }
+}
+
+function resetFilters() {
+  purpose.value = ''
+  status.value = ''
+  void loadFiles()
+}
+
+function formatBytes(value: number) {
+  if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MiB`
+  if (value >= 1024) return `${Math.ceil(value / 1024)} KiB`
+  return `${value} B`
+}
+
+function purposeLabel(value: FileView['purpose']) {
+  return value === 'contact_import' ? '联系人导入' : '导出文件'
+}
+
+function statusLabel(value: FileView['status']) {
+  return ({
+    pending_upload: '待上传',
+    quarantined: '隔离区',
+    scanning: '扫描中',
+    ready: '可使用',
+    rejected: '已拒绝',
+    retrying: '重试中',
+    failed: '失败',
+    deleted: '已删除',
+  } as const)[value]
+}
+
+function statusType(value: FileView['status']) {
+  if (value === 'ready') return 'success'
+  if (['rejected', 'failed'].includes(value)) return 'danger'
+  if (['pending_upload', 'quarantined', 'scanning', 'retrying'].includes(value)) {
+    return 'warning'
+  }
+  return 'info'
+}
+
+function referenceLabel(reference: FileView['references'][number]) {
+  return reference.type === 'contact_import' ? '联系人导入' : '导出'
+}
+
+onMounted(() => { void loadFiles() })
 </script>
 
 <template>
   <section class="workspace-page files-page">
-    <div class="page-heading"><div><h1>文件资源</h1><p>展示隔离上传、扫描、派生资源、引用保护和私有下载边界。</p></div><el-tag effect="plain">F20 · 前端演示</el-tag></div>
-    <el-alert title="浏览器只读取文件名、MIME 和大小，不上传文件字节；下载入口不会生成对象存储或虚假票据地址。" type="warning" :closable="false" show-icon />
-    <div class="content-kpis"><el-card shadow="never"><span>可使用</span><strong>{{ summary.ready }}</strong><small>扫描完成</small></el-card><el-card shadow="never"><span>处理中</span><strong>{{ summary.processing }}</strong><small>隔离或扫描中</small></el-card><el-card shadow="never"><span>有引用</span><strong>{{ summary.referenced }}</strong><small>普通删除受阻</small></el-card><el-card shadow="never"><span>演示用量</span><strong>{{ formatBytes(summary.used) }}</strong><small>不代表真实配额</small></el-card></div>
-    <el-card shadow="never" class="content-toolbar"><div class="content-filters"><el-input v-model="query" aria-label="搜索文件" placeholder="搜索文件名" clearable /><el-select v-model="purpose" aria-label="文件用途筛选" placeholder="全部用途" clearable><el-option label="业务媒体" value="media" /><el-option label="业务文档" value="document" /><el-option label="品牌素材" value="brand_asset" /></el-select><el-select v-model="status" aria-label="扫描状态筛选" placeholder="全部状态" clearable><el-option v-for="item in ['quarantined','scanning','ready','rejected']" :key="item" :label="statusLabel(item as FileResource['status'])" :value="item" /></el-select><el-button @click="query = ''; purpose = ''; status = ''">重置</el-button></div><div class="content-state-actions"><el-select v-model="state" aria-label="预览文件页面状态"><el-option label="示例数据" value="data" /><el-option label="空状态" value="empty" /><el-option label="加载状态" value="loading" /><el-option label="失败状态" value="error" /></el-select><el-button type="primary" @click="openUpload">选择文件</el-button></div></el-card>
-    <el-skeleton v-if="state === 'loading'" :rows="8" animated />
-    <el-result v-else-if="state === 'error'" icon="error" title="文件列表读取失败（演示）" sub-title="查询条件已保留；真实重试等待 API20。"><template #extra><el-button type="primary" @click="state = 'data'">重试</el-button></template></el-result>
-    <el-card v-else shadow="never" class="content-table-card"><template #header><div class="market-section-heading"><h2>租户私有文件</h2><span>{{ files.length }} 个资源</span></div></template><el-empty v-if="!files.length" description="当前范围没有文件"><el-button @click="state = 'data'; query = ''; purpose = ''; status = ''">查看示例数据</el-button></el-empty><el-table v-else :data="files" stripe><el-table-column label="文件" min-width="210"><template #default="{ row }"><strong>{{ row.filename }}</strong><small class="table-secondary">{{ row.mime }} · {{ row.createdAt }}</small></template></el-table-column><el-table-column label="用途" width="115"><template #default="{ row }">{{ purposeLabel(row.purpose) }}</template></el-table-column><el-table-column label="大小" width="100"><template #default="{ row }">{{ formatBytes(row.sizeBytes) }}</template></el-table-column><el-table-column label="扫描状态" width="105"><template #default="{ row }"><el-tag :type="statusType(row.status)" effect="plain">{{ statusLabel(row.status) }}</el-tag></template></el-table-column><el-table-column label="派生资源" min-width="145"><template #default="{ row }">{{ row.derived ? `${row.derived.filename} · ready` : '无' }}</template></el-table-column><el-table-column label="引用" width="90"><template #default="{ row }">{{ row.references.length }}</template></el-table-column><el-table-column label="操作" width="260" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="detail = row">详情</el-button><el-button v-if="row.status === 'quarantined'" link type="primary" @click="advance(row)">开始扫描</el-button><template v-if="row.status === 'scanning'"><el-button link type="success" @click="advance(row, 'ready')">模拟通过</el-button><el-button link type="danger" @click="advance(row, 'rejected')">模拟拒绝</el-button></template><el-button v-if="row.status === 'ready'" link type="primary" @click="download(row)">私有下载</el-button><el-button v-if="row.status === 'ready'" link type="danger" @click="remove(row)">删除</el-button></template></el-table-column></el-table></el-card>
-    <el-dialog v-model="uploadOpen" title="创建隔离上传意图" width="min(580px, 94vw)"><el-upload drag :auto-upload="false" :show-file-list="false" accept=".png,.jpg,.jpeg,.webp,.pdf,.mp4,.svg,.ico" :on-change="chooseFile"><div class="upload-copy"><strong>拖放文件到这里，或点击选择</strong><span>仅读取名称、MIME 和大小；不会上传字节</span></div></el-upload><el-form label-position="top" class="dialog-form"><el-form-item label="用途"><el-select v-model="uploadDraft.purpose"><el-option label="业务媒体" value="media" /><el-option label="业务文档" value="document" /><el-option label="品牌素材" value="brand_asset" /></el-select></el-form-item><el-descriptions v-if="uploadDraft.filename" :column="1" border><el-descriptions-item label="文件名">{{ uploadDraft.filename }}</el-descriptions-item><el-descriptions-item label="浏览器 MIME">{{ uploadDraft.mime }}</el-descriptions-item><el-descriptions-item label="大小">{{ formatBytes(uploadDraft.sizeBytes) }}</el-descriptions-item></el-descriptions></el-form><el-alert title="普通文件最大 20 MiB；品牌素材最大 2 MiB。SVG/ICO 仅允许品牌用途并必须派生为 PNG。" type="info" :closable="false" /><template #footer><el-button @click="uploadOpen = false">取消</el-button><el-button type="primary" :disabled="!uploadDraft.filename" @click="createIntent">创建本地元数据</el-button></template></el-dialog>
-    <el-drawer :model-value="!!detail" title="文件资源详情" size="min(600px, 95vw)" @close="detail = undefined"><template v-if="detail"><el-descriptions :column="1" border><el-descriptions-item label="文件名">{{ detail.filename }}</el-descriptions-item><el-descriptions-item label="MIME">{{ detail.mime }}</el-descriptions-item><el-descriptions-item label="扫描状态">{{ statusLabel(detail.status) }}</el-descriptions-item><el-descriptions-item label="SHA-256">{{ detail.sha256 || '扫描完成后由服务端核验' }}</el-descriptions-item><el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item></el-descriptions><h3>资源引用</h3><el-empty v-if="!detail.references.length" description="没有资源引用" /><div v-else class="file-reference-list"><article v-for="reference in detail.references" :key="`${reference.type}-${reference.label}`"><strong>{{ reference.type }}</strong><span>{{ reference.label }}</span></article></div><el-alert title="私有下载必须由 API20 创建绑定当前主体和会话的短时票据，并由网关逐次校验。" type="info" :closable="false" class="page-notice" /></template></el-drawer>
+    <div class="page-heading">
+      <div>
+        <h1>文件资源</h1>
+        <p>按服务端状态检查私有文件引用；只有满足权限、版本和引用条件时才允许异步删除。</p>
+      </div>
+      <el-tag effect="plain">F20.02-A · API20 已接入</el-tag>
+    </div>
+
+    <el-alert
+      v-if="readError"
+      type="error"
+      :title="readError"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="actionError"
+      type="error"
+      :title="actionError"
+      :closable="false"
+      show-icon
+    />
+
+    <div class="content-kpis">
+      <el-card shadow="never"><span>可使用</span><strong>{{ summary.ready }}</strong><small>已加载记录</small></el-card>
+      <el-card shadow="never"><span>处理中</span><strong>{{ summary.processing }}</strong><small>上传、隔离或扫描</small></el-card>
+      <el-card shadow="never"><span>有引用</span><strong>{{ summary.referenced }}</strong><small>禁止删除</small></el-card>
+      <el-card shadow="never"><span>未删除大小</span><strong>{{ formatBytes(summary.stored) }}</strong><small>当前已加载记录</small></el-card>
+    </div>
+
+    <el-card shadow="never" class="content-toolbar">
+      <div class="content-filters">
+        <el-select
+          v-model="purpose"
+          aria-label="文件用途筛选"
+          placeholder="全部用途"
+          clearable
+          @change="loadFiles()"
+        >
+          <el-option label="联系人导入" value="contact_import" />
+          <el-option label="导出文件" value="export" />
+        </el-select>
+        <el-select
+          v-model="status"
+          aria-label="文件状态筛选"
+          placeholder="全部状态"
+          clearable
+          @change="loadFiles()"
+        >
+          <el-option
+            v-for="item in ['pending_upload','quarantined','scanning','ready','rejected','retrying','failed','deleted']"
+            :key="item"
+            :label="statusLabel(item as FileView['status'])"
+            :value="item"
+          />
+        </el-select>
+        <el-button @click="resetFilters">重置</el-button>
+      </div>
+      <span class="table-secondary">
+        {{ canWrite ? '具备 files.write，可提交符合条件的安全删除' : '只读：缺少 files.write，删除入口不可用' }}
+      </span>
+    </el-card>
+
+    <el-skeleton v-if="loading" :rows="8" animated />
+    <el-card v-else-if="ready && !readError" shadow="never" class="content-table-card">
+      <template #header>
+        <div class="market-section-heading">
+          <h2>租户私有文件</h2>
+          <span>{{ files.length }} 个资源</span>
+        </div>
+      </template>
+      <el-empty v-if="!files.length" description="当前筛选范围没有文件" />
+      <el-table v-else :data="files" stripe>
+        <el-table-column label="文件" min-width="230">
+          <template #default="{ row }">
+            <strong>{{ row.filename }}</strong>
+            <small class="table-secondary">
+              {{ row.detected_mime || row.declared_mime }} · {{ row.created_at }}
+            </small>
+            <small v-if="expiredForRetention(row)" class="table-secondary">
+              已到期，等待清理
+            </small>
+          </template>
+        </el-table-column>
+        <el-table-column label="用途" width="120">
+          <template #default="{ row }">{{ purposeLabel(row.purpose) }}</template>
+        </el-table-column>
+        <el-table-column label="大小" width="100">
+          <template #default="{ row }">{{ formatBytes(row.size_bytes) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <span
+              class="file-status"
+              :class="`is-${statusType(row.status)}`"
+            >
+              {{ statusLabel(row.status) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="引用" min-width="190">
+          <template #default="{ row }">
+            <span v-if="!row.references.length">无</span>
+            <span v-else>
+              {{ row.references.length }} 项 ·
+              {{ row.references.map(referenceLabel).join('、') }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="210" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="detail = row">详情</el-button>
+            <el-button
+              v-if="canDownload(row)"
+              link
+              type="primary"
+              @click="downloadFile(row)"
+            >私有下载</el-button>
+            <span
+              v-if="expiredForRetention(row)"
+              class="table-secondary"
+            >已到期，等待清理</span>
+            <span
+              v-else-if="row.references.length"
+              class="table-secondary"
+            >被引用，不能删除</span>
+            <el-button
+              v-else-if="deletable(row)"
+              link
+              type="danger"
+              :loading="deletingIds.has(row.id)"
+              :disabled="deletingIds.has(row.id)"
+              @click="removeFile(row)"
+            >
+              {{ deletingIds.has(row.id) ? '删除中' : '删除' }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-if="nextCursor" class="page-notice">
+        <el-button :loading="loading" @click="loadFiles(false)">加载更多</el-button>
+      </div>
+    </el-card>
+
+    <el-drawer
+      :model-value="!!detail"
+      title="私有文件详情"
+      size="min(640px, 95vw)"
+      @close="detail = undefined"
+    >
+      <template v-if="detail">
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="文件名">{{ detail.filename }}</el-descriptions-item>
+          <el-descriptions-item label="用途">{{ purposeLabel(detail.purpose) }}</el-descriptions-item>
+          <el-descriptions-item label="声明 MIME">{{ detail.declared_mime }}</el-descriptions-item>
+          <el-descriptions-item label="检测 MIME">{{ detail.detected_mime || '未检测' }}</el-descriptions-item>
+          <el-descriptions-item label="大小">{{ formatBytes(detail.size_bytes) }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ statusLabel(detail.status) }}</el-descriptions-item>
+          <el-descriptions-item label="SHA-256">{{ detail.sha256 || '不可用' }}</el-descriptions-item>
+          <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
+        </el-descriptions>
+        <h3>资源引用</h3>
+        <el-empty v-if="!detail.references.length" description="没有资源引用" />
+        <div v-else class="file-reference-list">
+          <article
+            v-for="reference in detail.references"
+            :key="`${reference.type}-${reference.id}`"
+          >
+            <strong>{{ referenceLabel(reference) }}</strong>
+            <span>{{ reference.id }}</span>
+            <el-tag effect="plain">{{ reference.status }}</el-tag>
+          </article>
+        </div>
+        <el-alert
+          title="页面不会展示 storage key、绝对路径或任意下载地址。"
+          type="info"
+          :closable="false"
+          class="page-notice"
+        />
+      </template>
+    </el-drawer>
   </section>
 </template>
+
+<style scoped>
+.file-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 20px;
+  color: #475467;
+  background: #f2f4f7;
+}
+
+.file-status.is-success {
+  color: #067647;
+  background: #ecfdf3;
+}
+
+.file-status.is-warning {
+  color: #b54708;
+  background: #fffaeb;
+}
+
+.file-status.is-danger {
+  color: #b42318;
+  background: #fef3f2;
+}
+
+.file-status.is-info {
+  color: #344054;
+  background: #f2f4f7;
+}
+</style>

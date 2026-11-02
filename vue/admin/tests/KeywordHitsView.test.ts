@@ -147,7 +147,9 @@ describe('KeywordHitsView', () => {
     const endInput = document.body.querySelector(
       '[aria-label="扫描结束时间"]',
     ) as HTMLInputElement | null
-    expect(endInput?.value).toMatch(/T\d{2}:\d{2}:\d{2}(?:\.\d{3})?$/)
+    // HTML datetime-local omits :00 seconds at exact minute boundaries; either canonical
+    // form still preserves the minute-level window the user selected.
+    expect(endInput?.value).toMatch(/T\d{2}:\d{2}(?::\d{2}(?:\.\d{3})?)?$/)
     const submit = Array.from(document.body.querySelectorAll('button')).find(
       button => button.textContent?.trim() === '提交扫描',
     ) as HTMLButtonElement | undefined

@@ -3,8 +3,8 @@
 钉住契约要点：POST /auth/password-resets 命中/未命中对调用方完全同形——恒 202
 {"received": true}（契约"不返回实际用户/通知结果"），规范化响应字节级相等（剥离
 per-request trace_id 后逐字节比对），响应体不含明文 token；命中才落
-password_reset_tokens 行（token 只存 sha256）+ job_runs 通知意图行，未命中零
-令牌/作业写入（防枚举钉死，连令牌明文都不生成；节流计数行两分支同写、不构成
+password_reset_tokens 行（token 只存 sha256）+ 加密邮件投递行，未命中零
+令牌/投递写入（防枚举钉死，连令牌明文都不生成；节流计数行两分支同写、不构成
 存在性信号）；O 面最小节流（P5 记账 2 按 P2 先例裁决落地）：同 tenant|email
 恒计数 5 次后 429 RATE_LIMITED + Retry-After，命中/未命中对 429 行为同形；
 TTL 候选 30 分钟按 expires_at 列值生效；
@@ -168,16 +168,15 @@ def _reset_rows(db_engine, user_id: str | None = None) -> list[dict]:
         return [dict(row) for row in connection.execute(text(query), params).mappings()]
 
 
-def _notice_jobs(db_engine, tenant_id: str) -> list[tuple]:
+def _notice_deliveries(db_engine, tenant_id: str) -> list[tuple]:
     with db_engine.connect() as connection:
         return connection.execute(
             text(
-                "SELECT kind,status,processed,succeeded,failed,attempt,initiator_type,"
-                " resource_type,"
-                f" {_hex_id('resource_id')},"
-                f" {_hex_id('initiator_id')}"
-                " FROM job_runs WHERE tenant_id=UNHEX(REPLACE(:t,'-',''))"
-                " AND kind='password_reset_notice'"
+                "SELECT kind,status,attempt_count,recipient_masked,"
+                "payload_ciphertext IS NOT NULL,retryable"
+                " FROM notification_deliveries"
+                " WHERE tenant_id=UNHEX(REPLACE(:t,'-',''))"
+                " AND kind='password_reset'"
             ),
             {"t": tenant_id},
         ).fetchall()
@@ -318,31 +317,25 @@ def test_request_reset_hit_and_miss_share_identical_202_body(
     token = captured[0]
     assert token not in hit.text
 
-    # 命中落库：1 行令牌 + 1 行通知意图作业
+    # 命中落库：1 行令牌 + 1 行待投递加密通知
     rows = _reset_rows(db_engine, user["id"])
     assert len(rows) == 1
     assert rows[0]["token_hash"] == sec.token_hash(token)
     assert rows[0]["consumed_at"] is None
-    jobs = _notice_jobs(db_engine, tenant["id"])
-    assert len(jobs) == 1
-    job = jobs[0]
-    assert job[0] == "password_reset_notice"
-    assert job[1:5] == ("succeeded", 1, 1, 0)
-    # 匿名 O 面通知作业归属系统身份（member=memberships.id 语义不适用 O 面）
-    assert job[5] == 1 and job[6] == "system" and job[7] == "password_reset"
-    with db_engine.connect() as connection:
-        token_row_id = connection.execute(
-            text(f"SELECT {_hex_id('id')} FROM password_reset_tokens WHERE token_hash=:h"),
-            {"h": sec.token_hash(token)},
-        ).scalar_one()
-    # 作业意图行挂回令牌行与目标 user（复用 complete_job，外发缺口归 DEC07）
-    assert job[8] == token_row_id
-    assert job[9] == user["id"]
+    deliveries = _notice_deliveries(db_engine, tenant["id"])
+    assert len(deliveries) == 1
+    delivery = deliveries[0]
+    assert delivery[0] == "password_reset"
+    assert delivery[1] == "pending"
+    assert delivery[2] == 0
+    assert delivery[3].startswith("r***@")
+    assert delivery[4] == 1
+    assert delivery[5] == 0
 
     # 未命中三分支（用户不存在 / 租户不存在 / 邮箱错）+ 成员未激活分支：
-    # 全部同码同文同形 202，且相对命中零令牌/作业增量写入
+    # 全部同码同文同形 202，且相对命中零令牌/投递增量写入
     baseline_rows = len(_reset_rows(db_engine))
-    baseline_jobs = len(_notice_jobs(db_engine, tenant["id"]))
+    baseline_deliveries = len(_notice_deliveries(db_engine, tenant["id"]))
     misses = [
         (tenant["code"], _GHOST_EMAIL, "用户不存在"),
         (_UNKNOWN_TENANT, user["email_normalized"], "租户不存在"),
@@ -357,12 +350,12 @@ def test_request_reset_hit_and_miss_share_identical_202_body(
         assert _canonical_body(miss) == _canonical_body(hit), reason
         assert token not in miss.text
 
-    # 未命中零令牌/作业写入：不建令牌行不发作业，连令牌明文都不生成（防枚举
-    # oracle 封死）；节流计数行两分支同写——仅断言令牌/作业表，不构成存在性信号
+    # 未命中零令牌/投递写入：不建令牌行、不生成邮件载荷；节流计数行两分支
+    # 同写，仅断言业务表，不构成存在性信号
     assert len(captured) == 1
     assert len(_reset_rows(db_engine)) == baseline_rows
-    assert len(_notice_jobs(db_engine, tenant["id"])) == baseline_jobs
-    assert baseline_rows == 1 and baseline_jobs == 1
+    assert len(_notice_deliveries(db_engine, tenant["id"])) == baseline_deliveries
+    assert baseline_rows == 1 and baseline_deliveries == 1
 
 
 # ---- 发起：same_origin 守卫 + DTO 校验，全部拒绝且零写入 ----
@@ -402,9 +395,9 @@ def test_request_reset_guards_origin_and_validates_dto_without_writes(
     assert extra_field.status_code == 422, extra_field.text
     assert extra_field.json()["error"]["code"] == "VALIDATION_FAILED"
 
-    # 守卫与校验全部先于服务层：零令牌行、零通知作业
+    # 守卫与校验全部先于服务层：零令牌行、零通知投递
     assert _reset_rows(db_engine) == []
-    assert _notice_jobs(db_engine, tenant["id"]) == []
+    assert _notice_deliveries(db_engine, tenant["id"]) == []
 
 
 # ---- 发起：TTL 30 分钟 + INSERT 冒烟（sha256 回读、ascii_bin 大小写不折叠） ----

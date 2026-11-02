@@ -12,6 +12,7 @@ from app import db
 from app.core.config import Settings
 from app.core.errors import RATE_LIMITED
 from app.modules.identity import security as sec
+from app.modules.identity.auth_failure_audit import record_auth_failure
 from app.modules.identity.mfa_secrets import SecretKeyError
 from app.modules.identity.models import PlatformMembership, PlatformSession, User
 from app.modules.identity.services import throttle
@@ -37,6 +38,15 @@ def platform_login(email: str, password: str) -> LoginResult:
         # 以提交邮箱为节流身份：账号不存在同样计数，锁定行为不泄露账号存在性
         retry_after = throttle.check(session, "platform", identity)
         if retry_after is not None:
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="password",
+                reason="throttle_locked",
+                target_tenant_id=None,
+                rate_limited=True,
+            )
+            session.commit()
             raise ServiceError(
                 RATE_LIMITED,
                 "尝试次数过多，请稍后再试",
@@ -62,7 +72,25 @@ def platform_login(email: str, password: str) -> LoginResult:
             or user.disabled
             or not password_ok
         ):
-            throttle.record_failure(session, "platform", identity)
+            if user is None:
+                reason = "user_not_found"
+            elif user.disabled:
+                reason = "user_disabled"
+            elif membership is None:
+                reason = "membership_not_found"
+            elif membership.status != "active":
+                reason = "membership_inactive"
+            else:
+                reason = "invalid_password"
+            throttle.record_failure(session, "platform", identity, commit=False)
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="password",
+                reason=reason,
+                target_tenant_id=None,
+            )
+            session.commit()
             raise ServiceError(sec.INVALID_CREDENTIALS, "邮箱或密码不正确", status_code=401)
         throttle.reset(session, "platform", identity)
         # P 始终需要 MFA：已绑定走 login 挑战，未绑定只允许 enrollment（WF01/SM01）
@@ -100,23 +128,73 @@ def verify_platform_mfa(
 ) -> dict[str, Any]:
     with db.session() as session:
         # platform 受众的 login 挑战才能过守卫；tenant 挑战在这里被 audience 检查拒绝
-        challenge = pending_challenge(
-            session, challenge_id, audience="platform", purpose="login"
-        )
+        try:
+            challenge = pending_challenge(
+                session, challenge_id, audience="platform", purpose="login"
+            )
+        except ServiceError as exc:
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="mfa",
+                reason=exc.code,
+                target_tenant_id=None,
+            )
+            session.commit()
+            raise
         user = session.execute(select(User).where(User.id == challenge.user_id)).scalar_one()
         membership = session.execute(
             select(PlatformMembership).where(PlatformMembership.id == challenge.subject_id)
         ).scalar_one_or_none()
         if user.disabled or membership is None or membership.status != "active":
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="mfa",
+                reason="identity_unavailable",
+                target_tenant_id=None,
+            )
+            session.commit()
             raise ServiceError(sec.INVALID_CREDENTIALS, "身份不可用", status_code=403)
         try:
             secret = keyring(settings).decrypt(
                 user.mfa_secret_ref or "", context=f"user-mfa:{user.id}"
             )
         except SecretKeyError as exc:
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="mfa",
+                reason="mfa_credential_unavailable",
+                target_tenant_id=None,
+            )
+            session.commit()
             raise ServiceError(sec.SERVICE_UNAVAILABLE, "MFA 凭据不可用", status_code=503) from exc
         if not sec.totp_verify(secret, code):
-            record_challenge_failure(session, challenge)
+            locked = record_challenge_failure(session, challenge, commit=False)
+            record_auth_failure(
+                session,
+                realm="platform",
+                stage="mfa",
+                reason="invalid_code",
+                target_tenant_id=None,
+            )
+            if locked:
+                record_auth_failure(
+                    session,
+                    realm="platform",
+                    stage="mfa",
+                    reason="challenge_locked",
+                    target_tenant_id=None,
+                    rate_limited=True,
+                )
+            session.commit()
+            if locked:
+                raise ServiceError(
+                    sec.CHALLENGE_LOCKED,
+                    "错误次数过多，请重新登录",
+                    status_code=409,
+                )
             raise ServiceError(sec.MFA_CODE_INVALID, "验证码不正确", status_code=401)
         # 挑战消费与平台会话签发同一事务：CAS 同时限定 platform/login 受众，
         # 防止并发下挑战被重复消费或被其他受众的验证路径误消费

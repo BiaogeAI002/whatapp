@@ -23,6 +23,29 @@ export type PatchTenantRequest = components['schemas']['PatchTenantRequest']
 export type CreateDomainRequest = components['schemas']['CreateDomainRequest']
 export type DomainCreateView = components['schemas']['DomainCreateView']
 export type JobView = components['schemas']['JobView']
+export type PlatformJobView = components['schemas']['PlatformJobView']
+export type PrivacyRequestView = components['schemas']['PrivacyRequestView']
+export type PrivacyExportView = components['schemas']['PrivacyExportView']
+export type PrivacyEraseView = components['schemas']['PrivacyEraseView']
+export type CreatePrivacyRequest = components['schemas']['CreatePrivacyRequest']
+export type RejectPrivacyRequest = components['schemas']['RejectPrivacyRequest']
+export type PrivacyApprovalView = components['schemas']['PrivacyApprovalView']
+export interface JobQuery {
+  status?: JobView['status']
+  kind?: string
+  from?: string
+  to?: string
+  limit?: number
+  cursor?: string
+}
+export interface PlatformJobQuery {
+  status?: PlatformJobView['status']
+  kind?: string
+  from?: string
+  to?: string
+  limit?: number
+  cursor?: string
+}
 export type PlatformLoginRequest = components['schemas']['PlatformLoginRequest']
 export type PlatformSessionView = components['schemas']['PlatformSessionView']
 export type CreateRoleRequest = components['schemas']['CreateRoleRequest']
@@ -46,6 +69,44 @@ export type ProductCatalogItem = components['schemas']['ProductCatalogItem']
 export type QuickReplyView = components['schemas']['QuickReplyView']
 export type CreateQuickReplyRequest = components['schemas']['CreateQuickReplyRequest']
 export type PatchQuickReplyRequest = components['schemas']['PatchQuickReplyRequest']
+export type ContactView = components['schemas']['ContactView']
+export type CreateContactRequest = components['schemas']['CreateContactRequest']
+export type PatchContactRequest = components['schemas']['PatchContactRequest']
+export type ConsentEventView = components['schemas']['ConsentEventView']
+export type ConsentEventRequest = components['schemas']['ConsentEventRequest']
+export type OptOutRequest = components['schemas']['OptOutRequest']
+export type ContactImportView = components['schemas']['ContactImportView']
+export type ContactImportRowView = components['schemas']['ContactImportRowView']
+export type ContactImportFileColumns =
+  components['schemas']['ContactImportFileColumns']
+export type ImportMapping = components['schemas']['ImportMapping']
+export type CreateManualImportRequest =
+  components['schemas']['CreateManualImportRequest']
+export type CreateFileImportRequest =
+  components['schemas']['CreateFileImportRequest']
+export type ImportErrorsExportRequest =
+  components['schemas']['ImportErrorsExportRequest']
+export type ContactsExportFilters =
+  components['schemas']['ContactsExportFilters']
+export type ContactsExportRequest =
+  components['schemas']['ContactsExportRequest']
+export type CreateExportRequest =
+  ImportErrorsExportRequest | ContactsExportRequest
+export type ExportView = components['schemas']['ExportView']
+export type DownloadTicketView = components['schemas']['DownloadTicketView']
+export type ResolveContactImportRequest =
+  components['schemas']['ResolveContactImportRequest']
+export type ConfirmContactImportRequest =
+  components['schemas']['ConfirmContactImportRequest']
+export type UploadIntentRequest = components['schemas']['UploadIntentRequest']
+export type UploadIntentView = components['schemas']['UploadIntentView']
+export type CompleteFileRequest = components['schemas']['CompleteFileRequest']
+export type FileView = components['schemas']['FileView']
+export type VisitorConversationView = components['schemas']['VisitorConversationView']
+export type VisitorMessageView = components['schemas']['VisitorMessageView']
+export type TransferConversationRequest = components['schemas']['TransferConversationRequest']
+export type CreateMemberMessageRequest = components['schemas']['CreateMemberMessageRequest']
+export type MessageCursorRequest = components['schemas']['MessageCursorRequest']
 export type KeywordRuleView = components['schemas']['KeywordRuleView']
 export type CreateKeywordRuleRequest = components['schemas']['CreateKeywordRuleRequest']
 export type PatchKeywordRuleRequest = components['schemas']['PatchKeywordRuleRequest']
@@ -87,8 +148,56 @@ export type SendTextMessageRequest = components['schemas']['SendTextMessageReque
 export type ApiKeyView = components['schemas']['ApiKeyView']
 export type ApiKeyIssueView = components['schemas']['ApiKeyIssueView']
 export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest']
+export type CreateApiTestRequest = components['schemas']['CreateApiTestRequest']
 export type ApiRequestView = components['schemas']['ApiRequestView']
 export type ApiUsageView = components['schemas']['ApiUsageView']
+export type AnnouncementView = components['schemas']['AnnouncementView']
+export type AnnouncementOrganizationView =
+  components['schemas']['AnnouncementOrganizationView']
+export type CreateAnnouncementRequest =
+  components['schemas']['CreateAnnouncementRequest']
+export type PatchAnnouncementRequest =
+  components['schemas']['PatchAnnouncementRequest']
+export type DictionaryValueView = components['schemas']['DictionaryValueView']
+export type DictionaryCategory = DictionaryValueView['category']
+export type CreateDictionaryValueRequest =
+  components['schemas']['CreateDictionaryValueRequest']
+export type PatchDictionaryValueRequest =
+  components['schemas']['PatchDictionaryValueRequest']
+export type AuditLogView = components['schemas']['AuditLogView']
+export type PlatformAuditLogView =
+  components['schemas']['PlatformAuditLogView']
+export type NotificationLogView = components['schemas']['NotificationLogView']
+
+export interface AuditLogQuery {
+  actor?: string
+  action?: string
+  from?: string
+  to?: string
+  result?: 'success' | 'failure'
+  limit?: number
+  cursor?: string
+}
+
+export interface PlatformAuditLogQuery {
+  action?: string
+  target_tenant_id?: string
+  from?: string
+  to?: string
+  result?: 'success' | 'failure'
+  limit?: number
+  cursor?: string
+}
+
+export interface NotificationLogQuery {
+  kind?: 'member_invitation' | 'password_reset'
+  channel?: 'email'
+  status?: NotificationLogView['status']
+  from?: string
+  to?: string
+  limit?: number
+  cursor?: string
+}
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
@@ -106,9 +215,36 @@ export type ConnectionListEnvelope = components['schemas']['ListEnvelope_Connect
 export type ConnectionEventListEnvelope = components['schemas']['ListEnvelope_ConnectionEventView_']
 export type ApiKeyListEnvelope = components['schemas']['ListEnvelope_ApiKeyView_']
 export type ApiRequestListEnvelope = components['schemas']['ListEnvelope_ApiRequestView_']
+export type AnnouncementListEnvelope =
+  components['schemas']['ListEnvelope_AnnouncementView_']
+export type AnnouncementOrganizationListEnvelope =
+  components['schemas']['ListEnvelope_AnnouncementOrganizationView_']
+export type DictionaryValueListEnvelope =
+  components['schemas']['ListEnvelope_DictionaryValueView_']
+export type AuditLogListEnvelope =
+  components['schemas']['ListEnvelope_AuditLogView_']
+export type PlatformAuditLogListEnvelope =
+  components['schemas']['ListEnvelope_PlatformAuditLogView_']
+export type NotificationLogListEnvelope =
+  components['schemas']['ListEnvelope_NotificationLogView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
+export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
+export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
+export type ContactImportRowListEnvelope = {
+  data: ContactImportRowView[]
+  page: components['schemas']['PageMeta']
+  trace_id: string
+}
+export type FileListEnvelope = components['schemas']['ListEnvelope_FileView_']
+export type VisitorConversationListEnvelope = components['schemas']['ListEnvelope_VisitorConversationView_']
+export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_VisitorMessageView_']
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
 export type KeywordHitListEnvelope = components['schemas']['ListEnvelope_KeywordHitView_']
+export type JobListEnvelope = components['schemas']['ListEnvelope_JobView_']
+export type PlatformJobListEnvelope =
+  components['schemas']['ListEnvelope_PlatformJobView_']
+export type PrivacyRequestListEnvelope =
+  components['schemas']['ListEnvelope_PrivacyRequestView_']
 
 export interface Envelope<T> {
   data: T
@@ -184,6 +320,11 @@ export interface ApiUsageQuery {
   limit?: number
 }
 
+export interface DeveloperArtifactDownload {
+  blob: Blob
+  filename: string
+}
+
 export class ApiClient {
   private csrfToken: string | undefined
   private platformCsrfToken: string | undefined
@@ -244,6 +385,34 @@ export class ApiClient {
       )
     }
     return body as T
+  }
+
+  private async downloadDeveloperArtifact(
+    path: '/api/v1/developer/specification' | '/api/v1/developer/demo',
+  ): Promise<DeveloperArtifactDownload> {
+    const fetchFn = this.options.fetchImpl ?? fetch
+    const res = await fetchFn(`${this.options.baseUrl ?? ''}${path}`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) {
+      let body: unknown
+      try { body = await res.json() } catch { body = null }
+      const error = isRecord(body) && isRecord(body.error) ? body.error : null
+      throw new ApiError(
+        error && typeof error.code === 'string' ? error.code : 'internal',
+        error && typeof error.message === 'string' ? error.message : `HTTP ${res.status}`,
+        res.status,
+        error?.details,
+        isRecord(body) && typeof body.trace_id === 'string' ? body.trace_id : undefined,
+      )
+    }
+    const disposition = res.headers.get('Content-Disposition') ?? ''
+    const match = /filename="?([^";]+)"?/i.exec(disposition)
+    return {
+      blob: await res.blob(),
+      filename: match?.[1] ?? (path.endsWith('/demo') ? 'developer-demo.json' : 'openapi.json'),
+    }
   }
 
   async getCsrf(): Promise<Envelope<CsrfView>> {
@@ -343,6 +512,433 @@ export class ApiClient {
     return this.request<Envelope<ProductCatalogItem[]>>('/api/v1/products')
   }
 
+  listContacts(input: {
+    q?: string
+    tag?: string
+    limit?: number
+    cursor?: string
+  } = {}): Promise<ContactListEnvelope> {
+    return this.request<ContactListEnvelope>(
+      `/api/v1/contacts${observationQueryString(input)}`,
+    )
+  }
+
+  createContact(body: CreateContactRequest): Promise<Envelope<ContactView>> {
+    return this.request<Envelope<ContactView>>(
+      '/api/v1/contacts',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  getContact(id: string): Promise<Envelope<ContactView>> {
+    return this.request<Envelope<ContactView>>(
+      `/api/v1/contacts/${encodeURIComponent(id)}`,
+    )
+  }
+
+  updateContact(
+    id: string,
+    body: PatchContactRequest,
+    version: number,
+  ): Promise<Envelope<ContactView>> {
+    return this.request<Envelope<ContactView>>(
+      `/api/v1/contacts/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listConsents(id: string): Promise<ConsentEventListEnvelope> {
+    return this.request<ConsentEventListEnvelope>(
+      `/api/v1/contacts/${encodeURIComponent(id)}/consents`,
+    )
+  }
+
+  createConsent(
+    id: string,
+    body: ConsentEventRequest,
+  ): Promise<Envelope<ConsentEventView>> {
+    return this.request<Envelope<ConsentEventView>>(
+      `/api/v1/contacts/${encodeURIComponent(id)}/consents`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  optOutContact(id: string, body: OptOutRequest): Promise<void> {
+    return this.request<void>(
+      `/api/v1/contacts/${encodeURIComponent(id)}/opt-out`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  createManualContactImport(
+    body: CreateManualImportRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      '/api/v1/contact-imports/manual',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  inspectContactImportFile(
+    fileId: string,
+  ): Promise<Envelope<ContactImportFileColumns>> {
+    return this.request<Envelope<ContactImportFileColumns>>(
+      `/api/v1/contact-imports/files/${encodeURIComponent(fileId)}/columns`,
+    )
+  }
+
+  createFileContactImport(
+    body: CreateFileImportRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      '/api/v1/contact-imports',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  createImportErrorExport(
+    body: ImportErrorsExportRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.createExport(body, idempotencyKey)
+  }
+
+  createExport(
+    body: CreateExportRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      '/api/v1/exports',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  getExport(id: string): Promise<Envelope<ExportView>> {
+    return this.request<Envelope<ExportView>>(
+      `/api/v1/exports/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createExportDownloadTicket(
+    id: string,
+  ): Promise<Envelope<DownloadTicketView>> {
+    return this.request<Envelope<DownloadTicketView>>(
+      `/api/v1/exports/${encodeURIComponent(id)}/download-tickets`,
+      { method: 'POST' },
+      { csrf: true },
+    )
+  }
+
+  getContactImport(id: string): Promise<Envelope<ContactImportView>> {
+    return this.request<Envelope<ContactImportView>>(
+      `/api/v1/contact-imports/${encodeURIComponent(id)}`,
+    )
+  }
+
+  listContactImportRows(
+    id: string,
+    input: {
+      disposition?: 'valid' | 'error' | 'duplicate' | 'conflict'
+      limit?: number
+      cursor?: string
+    } = {},
+  ): Promise<ContactImportRowListEnvelope> {
+    return this.request<ContactImportRowListEnvelope>(
+      `/api/v1/contact-imports/${encodeURIComponent(id)}/rows${observationQueryString(input)}`,
+    )
+  }
+
+  resolveContactImport(
+    id: string,
+    body: ResolveContactImportRequest,
+    version: number,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/contact-imports/${encodeURIComponent(id)}/row-resolutions`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  confirmContactImport(
+    id: string,
+    body: ConfirmContactImportRequest,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/contact-imports/${encodeURIComponent(id)}/confirm`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
+  createFileUploadIntent(
+    body: UploadIntentRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<UploadIntentView>> {
+    return this.request<Envelope<UploadIntentView>>(
+      '/api/v1/files/upload-intents',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  uploadPrivateFile(uploadUrl: string, body: BodyInit): Promise<void> {
+    return this.request<void>(
+      uploadUrl,
+      { method: 'PUT', body },
+      { csrf: true },
+    )
+  }
+
+  completePrivateFile(
+    id: string,
+    body: CompleteFileRequest,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/files/${encodeURIComponent(id)}/complete`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  deletePrivateFile(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/files/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
+  getPrivateFile(id: string): Promise<Envelope<FileView>> {
+    return this.request<Envelope<FileView>>(
+      `/api/v1/files/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createPrivateFileDownloadTicket(
+    id: string,
+  ): Promise<Envelope<DownloadTicketView>> {
+    return this.request<Envelope<DownloadTicketView>>(
+      `/api/v1/files/${encodeURIComponent(id)}/download-tickets`,
+      { method: 'POST' },
+      { csrf: true },
+    )
+  }
+
+  listPrivateFiles(input: {
+    purpose?: 'contact_import' | 'export'
+    status?: FileView['status']
+    limit?: number
+    cursor?: string
+  } = {}): Promise<FileListEnvelope> {
+    return this.request<FileListEnvelope>(
+      `/api/v1/files${observationQueryString(input)}`,
+    )
+  }
+
+  listJobs(input: JobQuery = {}): Promise<JobListEnvelope> {
+    return this.request<JobListEnvelope>(
+      `/api/v1/jobs${observationQueryString({
+        status: input.status,
+        kind: input.kind,
+        from: input.from,
+        to: input.to,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  listPlatformJobs(
+    input: PlatformJobQuery = {},
+  ): Promise<PlatformJobListEnvelope> {
+    return this.request<PlatformJobListEnvelope>(
+      `/api/v1/platform-jobs${observationQueryString({
+        status: input.status,
+        kind: input.kind,
+        from: input.from,
+        to: input.to,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  getPlatformJob(id: string): Promise<Envelope<PlatformJobView>> {
+    return this.request<Envelope<PlatformJobView>>(
+      `/api/v1/platform-jobs/${encodeURIComponent(id)}`,
+    )
+  }
+
+  cancelJob(id: string, version: number): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/jobs/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  retryJob(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/jobs/${encodeURIComponent(id)}/retry`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
+  getJob(id: string): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/jobs/${encodeURIComponent(id)}`,
+    )
+  }
+
+  listPrivacyRequests(input: {
+    decision?: PrivacyRequestView['decision']
+    limit?: number
+    cursor?: string
+  } = {}): Promise<PrivacyRequestListEnvelope> {
+    return this.request<PrivacyRequestListEnvelope>(
+      `/api/v1/privacy-requests${observationQueryString({
+        decision: input.decision,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  getPrivacyRequest(id: string): Promise<Envelope<PrivacyRequestView>> {
+    return this.request<Envelope<PrivacyRequestView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createPrivacyRequest(
+    body: CreatePrivacyRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<PrivacyRequestView>> {
+    return this.request<Envelope<PrivacyRequestView>>(
+      '/api/v1/privacy-requests',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  approvePrivacyRequest(
+    id: string,
+    version: number,
+  ): Promise<Envelope<PrivacyApprovalView>> {
+    return this.request<Envelope<PrivacyApprovalView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/approve`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  rejectPrivacyRequest(
+    id: string,
+    version: number,
+    body: RejectPrivacyRequest,
+  ): Promise<Envelope<PrivacyRequestView>> {
+    return this.request<Envelope<PrivacyRequestView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  getPrivacyExport(id: string): Promise<Envelope<PrivacyExportView>> {
+    return this.request<Envelope<PrivacyExportView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/export`,
+    )
+  }
+
+  getPrivacyErase(id: string): Promise<Envelope<PrivacyEraseView>> {
+    return this.request<Envelope<PrivacyEraseView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/erase`,
+    )
+  }
+
+  createPrivacyExportDownloadTicket(
+    id: string,
+  ): Promise<Envelope<DownloadTicketView>> {
+    return this.request<Envelope<DownloadTicketView>>(
+      `/api/v1/privacy-requests/${encodeURIComponent(id)}/download-tickets`,
+      { method: 'POST' },
+      { csrf: true },
+    )
+  }
+
   listQuickReplies(input: {
     q?: string
     enabled?: boolean
@@ -404,6 +1000,343 @@ export class ApiClient {
       `/api/v1/quick-replies/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listAnnouncementOrganizations(): Promise<AnnouncementOrganizationListEnvelope> {
+    return this.request<AnnouncementOrganizationListEnvelope>(
+      '/api/v1/announcements/organizations',
+    )
+  }
+
+  listAnnouncements(input: {
+    q?: string
+    published?: boolean
+    limit?: number
+    cursor?: string
+  } = {}): Promise<AnnouncementListEnvelope> {
+    return this.request<AnnouncementListEnvelope>(
+      `/api/v1/announcements${observationQueryString(input)}`,
+    )
+  }
+
+  getAnnouncement(id: string): Promise<Envelope<AnnouncementView>> {
+    return this.request<Envelope<AnnouncementView>>(
+      `/api/v1/announcements/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createAnnouncement(
+    body: CreateAnnouncementRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<AnnouncementView>> {
+    return this.request<Envelope<AnnouncementView>>(
+      '/api/v1/announcements',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  updateAnnouncement(
+    id: string,
+    body: PatchAnnouncementRequest,
+    version: number,
+  ): Promise<Envelope<AnnouncementView>> {
+    return this.request<Envelope<AnnouncementView>>(
+      `/api/v1/announcements/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  stopAnnouncement(id: string, version: number): Promise<void> {
+    return this.request<void>(
+      `/api/v1/announcements/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listDictionaries(input: {
+    q?: string
+    category?: DictionaryCategory
+    enabled?: boolean
+    limit?: number
+    cursor?: string
+  } = {}): Promise<DictionaryValueListEnvelope> {
+    return this.request<DictionaryValueListEnvelope>(
+      `/api/v1/dictionaries${observationQueryString(input)}`,
+    )
+  }
+
+  getDictionary(id: string): Promise<Envelope<DictionaryValueView>> {
+    return this.request<Envelope<DictionaryValueView>>(
+      `/api/v1/dictionaries/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createDictionaryValue(
+    body: CreateDictionaryValueRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<DictionaryValueView>> {
+    return this.request<Envelope<DictionaryValueView>>(
+      '/api/v1/dictionaries',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  updateDictionaryValue(
+    id: string,
+    body: PatchDictionaryValueRequest,
+    version: number,
+  ): Promise<Envelope<DictionaryValueView>> {
+    return this.request<Envelope<DictionaryValueView>>(
+      `/api/v1/dictionaries/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listAuditLogs(input: AuditLogQuery = {}): Promise<AuditLogListEnvelope> {
+    return this.request<AuditLogListEnvelope>(
+      `/api/v1/audit-logs${observationQueryString({
+        actor: input.actor,
+        action: input.action,
+        from: input.from,
+        to: input.to,
+        result: input.result,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  listPlatformAuditLogs(
+    input: PlatformAuditLogQuery = {},
+  ): Promise<PlatformAuditLogListEnvelope> {
+    return this.request<PlatformAuditLogListEnvelope>(
+      `/api/v1/platform-audit-logs${observationQueryString({
+        action: input.action,
+        target_tenant_id: input.target_tenant_id,
+        from: input.from,
+        to: input.to,
+        result: input.result,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  listNotificationLogs(
+    input: NotificationLogQuery = {},
+  ): Promise<NotificationLogListEnvelope> {
+    return this.request<NotificationLogListEnvelope>(
+      `/api/v1/notification-logs${observationQueryString({
+        kind: input.kind,
+        channel: input.channel,
+        status: input.status,
+        from: input.from,
+        to: input.to,
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  getNotification(id: string): Promise<Envelope<NotificationLogView>> {
+    return this.request<Envelope<NotificationLogView>>(
+      `/api/v1/notification-logs/${encodeURIComponent(id)}`,
+    )
+  }
+
+  retryNotification(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<NotificationLogView>> {
+    return this.request<Envelope<NotificationLogView>>(
+      `/api/v1/notification-logs/${encodeURIComponent(id)}/retry`,
+      { method: 'POST' },
+      {
+        csrf: true,
+        ifMatch: `"${version}"`,
+        idempotencyKey,
+      },
+    )
+  }
+
+  requestPasswordReset(body: {
+    tenant_code: string
+    email: string
+  }): Promise<
+    Envelope<components['schemas']['PasswordResetAccepted']>
+  > {
+    return this.request('/api/v1/auth/password-resets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
+
+  confirmPasswordReset(body: {
+    token: string
+    new_password: string
+  }): Promise<void> {
+    return this.request<void>(
+      '/api/v1/auth/password-resets/confirm',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    )
+  }
+
+  listVisitorConversations(input: {
+    status?: 'open' | 'assigned' | 'waiting' | 'resolved' | 'closed'
+    assignee_id?: string
+    limit?: number
+    cursor?: string
+  } = {}): Promise<VisitorConversationListEnvelope> {
+    return this.request<VisitorConversationListEnvelope>(
+      `/api/v1/visitor-conversations${observationQueryString(input)}`,
+    )
+  }
+
+  getVisitorConversation(id: string): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}`,
+    )
+  }
+
+  claimVisitorConversation(
+    id: string,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/claim`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  transferVisitorConversation(
+    id: string,
+    body: TransferConversationRequest,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/transfer`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  waitVisitorConversation(
+    id: string,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/wait`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  resolveVisitorConversation(
+    id: string,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/resolve`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  closeVisitorConversation(
+    id: string,
+    version: number,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/close`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  listVisitorMessages(
+    id: string,
+    input: { after_seq?: number; limit?: number } = {},
+  ): Promise<VisitorMessageListEnvelope> {
+    return this.request<VisitorMessageListEnvelope>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/messages${observationQueryString(input)}`,
+    )
+  }
+
+  sendVisitorMessage(
+    id: string,
+    body: CreateMemberMessageRequest,
+  ): Promise<Envelope<VisitorMessageView>> {
+    return this.request<Envelope<VisitorMessageView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/messages`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  markVisitorConversationRead(
+    id: string,
+    body: MessageCursorRequest,
+  ): Promise<Envelope<VisitorConversationView>> {
+    return this.request<Envelope<VisitorConversationView>>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/read`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  hideVisitorMessages(
+    id: string,
+    body: MessageCursorRequest,
+  ): Promise<void> {
+    return this.request<void>(
+      `/api/v1/visitor-conversations/${encodeURIComponent(id)}/hide-before`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
     )
   }
 
@@ -608,6 +1541,22 @@ export class ApiClient {
 
   listApiKeys(input: { limit?: number; cursor?: string } = {}): Promise<ApiKeyListEnvelope> {
     return this.request<ApiKeyListEnvelope>(`/api/v1/api-keys${queryString(input)}`)
+  }
+
+  downloadDeveloperSpecification(): Promise<DeveloperArtifactDownload> {
+    return this.downloadDeveloperArtifact('/api/v1/developer/specification')
+  }
+
+  downloadDeveloperDemo(): Promise<DeveloperArtifactDownload> {
+    return this.downloadDeveloperArtifact('/api/v1/developer/demo')
+  }
+
+  createApiTest(body: CreateApiTestRequest): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>('/api/v1/api-tests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true })
   }
 
   createApiKey(

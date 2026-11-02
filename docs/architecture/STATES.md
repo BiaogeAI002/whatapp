@@ -81,15 +81,28 @@ invited 成员接受有效邀请转 active；active -> disabled -> active 需管
 
 暂停的承诺边界是下一次派发资格检查：queued/retry_wait 停止新派发；已经进入 submitting 的外部请求可能完成，不能承诺原子撤回。相同 message 的租约 generation 只用于防止旧 worker 新发请求，不用于丢弃它实际收到的可靠投递证据。
 
-F06.02A 只实现上述状态机中的 M 成员、纯文本、service/inbound_reply 子路径：`queued -> submitting -> accepted|failed|unknown`，可信回执可继续推进 `delivered/read`；不开放人为 retry，网络不确定一律 `unknown` 并保留额度待对账。媒体、模板、营销和 K 发送继续沿用完整规则，但在独立批次实现。
+F06.02A 只实现上述状态机中的 M 成员、纯文本、service/inbound_reply 子路径：
+`queued -> submitting -> accepted|failed|unknown`，可信回执可继续推进
+`delivered/read`；不开放人为 retry，网络不确定一律 `unknown` 并保留额度待
+对账。F21.02-E 补齐 worker 死亡恢复：相同 generation 的 stale submitting
+收敛为 unknown/worker_lease_lost，reservation 转 reconciliation_required；
+后续 exact external ID/UUID correlation 可结算 consumed/released，已
+delivered/read 的状态和额度不会被迟到 failure 回退。媒体、模板、营销和 K
+发送继续沿用完整规则，但在独立批次实现。
+
+F21.02-I 对已有非空 external ID 的 outbound unknown 增加主动只读证据：
+provider read/delivered/accepted 分别推进对应状态并 consume reservation；
+只在没有任何正向状态且存在 confirmed failed 时 release。空集合、超时、5xx、
+无效响应、connection 非 active 或数据库没有 external ID 均保持 unknown 与
+reconciliation_required，不允许重发或人工成功。
 
 ## SM05 联系人导入
 
-枚举：`uploaded / validating / ready / processing / completed / failed / cancelled`。
+枚举：`uploaded / validating / ready / processing / completed / failed / cancelled`。F10.01-A 手工来源从 `validating` 开始；F10.01-B 文件必须先在同租户 F20 `file.ready`，创建 Import 时直接进入 `validating`，`uploaded` 仍不使用，避免把文件域状态复制进 SM05。
 
-uploaded -> validating 需文件扫描通过；validating -> ready 必须有行错误和预览摘要；ready -> processing 需用户确认同一文件 hash/映射版本；processing -> completed 可包含行级失败；解析/不可恢复异常转 failed。开始前可取消，处理中取消停止后续批次并保留已提交结果。重复确认不重复写联系人，同意不是联系人 upsert 的副作用。
+手工请求或 scan-clean 文件 -> validating 在 Import 与 validation Job 同事务落库后发生。validating -> ready 必须有行错误、重复、冲突和预览摘要；ready -> validating 由有 If-Match 的冲突选择触发；ready -> processing 需用户确认同一 source/config hash；processing -> completed 可包含行级失败；不可恢复异常转 failed。重复确认不重复写联系人，同意不是联系人 upsert 的副作用。
 
-ready -> validating 仅由有 If-Match 的 mapping/default_region 修改触发，替换 validation_job_id 并使旧 hash/version 无效；processing/completed 不再改映射。failed 的输入修改新建导入，不偷偷复活原记录。
+ready -> validating 仅由有 If-Match 的冲突选择或后续 mapping/default_region 修改触发，替换 validation_job_id 并使旧 hash/version 无效；processing/completed 不再修改输入。failed 的输入修改新建导入，不偷偷复活原记录。
 
 ## SM06 营销活动
 
@@ -104,6 +117,8 @@ scheduled -> running 需租户/连接/额度仍有效；scheduled/running -> pau
 枚举：`open / assigned / waiting / resolved / closed`。
 
 访客新咨询 -> open；客服接手 version CAS -> assigned；等待访客回复 -> waiting；访客回复 -> assigned（负责人仍有效）否则 open；处理完成 -> resolved；明确关闭/归档 -> closed。resolved 收到新消息可重开 open；closed 新咨询创建新对话并保留关联，不复活关闭记录。转交只变负责人/version，不虚构新消息。
+
+F07.01-A 只实现管理端已存在会话的状态迁移：claim 仅 open；transfer 仅 assigned/waiting 且目标为同租户 active 成员；wait 仅 assigned；resolve 接受 assigned/waiting；close 接受已分配的非 closed 状态。所有迁移要求 If-Match 且通过 `VERSION_CONFLICT` 拒绝陈旧版本。公开访客新消息导致的 waiting→assigned/open 与 closed 新会话接续属 F07.01-B。read/hide 是成员 view 游标，不是 SM07 状态。
 
 ## SM08 页面模板版本
 
@@ -139,19 +154,74 @@ T05-A 只启用 key 生命周期和 K `connections.read`：轮换原子替换 pr
 
 ## SM12 通用作业与文件
 
-作业枚举：`pending / running / retrying / succeeded / failed / cancelled`；文件枚举：`quarantined / scanning / ready / rejected / deleted`。
+作业枚举：`pending / running / retrying / succeeded / failed / cancelled`；文件枚举：`pending_upload / quarantined / scanning / ready / rejected / retrying / failed / deleted`。
 
-pending -> running 领取租约；临时明确失败 -> retrying -> running（延迟且未超上限）；永久错误或次数耗尽 -> failed；成功 -> succeeded；pending/retrying 或可安全中止 running -> cancelled。租约过期重新领取前核对副作用，不自动重做 unknown 外部发送。
+pending -> running 领取租约；临时明确失败 -> retrying -> running（延迟且未超上限）；永久错误或次数耗尽 -> failed；成功 -> succeeded。F21.02-B 开放 `pending + lease_until IS NULL -> cancelled`，要求 `jobs.cancel` 与精确 If-Match。F21.02-D 对 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 扩展取消：retrying 立即 -> cancelled；running 首次取消只写入 `cancel_requested_at/by` 并返回 202，worker 在不可逆提交前检查并完成领域清理后 -> cancelled。完成先提交则保持 succeeded，之后取消 409；取消请求先提交则 worker 不得继续业务。带取消请求的 worker 死亡后，过期租约只能用于完成 cancelled，不能重跑。外部写、file_delete、连接检查/撤销、域名验证、通知和平台 Job 禁止进入该协议。租约过期重新领取前仍须核对副作用，不自动重做 unknown 外部发送。
 
-文件 quarantined -> scanning -> ready/rejected；ready 且引用/保留校验通过 -> deleted。rejected 不允许下载或发布。文件扫描“成功”不同于模板审核“通过”。
+F21.02-G 对 `connection_check` / `connection_revoke` 使用独立外部作业恢复：
+领取提交 `running + lease + generation`。check 的暂态读失败进入 retrying，
+第五次失败后 failed；revoke 不允许 retrying，任何无法证明未执行的失败直接
+failed/EXTERNAL_RESULT_UNKNOWN。过期 running check 可重新领取并再次只读
+查询；过期 running revoke 只能被收束为 unknown，绝不能再次调用外部 logout。
+两者的 cancel/retry 命令继续拒绝。后台实际改变 connection 状态时递增资源
+version，旧 check generation/version 不得覆盖较新的连接命令。
+
+F21.02-H1C-A 的 `domain_verification` 使用 global Platform Job：
+pending/retrying 到期或过期 running -> running，attempt/generation+1；
+TXT 暂未传播或解析暂态失败且未满五次的 running -> retrying；
+第五次仍无匹配或 DNS 失败 -> failed/DNS_RETRY_EXHAUSTED；持有当前 generation
+且宿主 TXT 精确匹配 token 哈希 -> succeeded。成功提交同时设置 domain
+verified_at/enabled 并递增 domain version。域名版本变化、tenant 非 active、
+domain 不存在或 resource 类型异常均 failed 且不得启用 domain。已验证 domain
+被重复执行时 Job 可直接 succeeded，不再发送 DNS 查询。
+
+F21.02-C 对安全内部 failed Job 增加显式补救：M 使用 `jobs.retry`、源 Job 精确 If-Match 和 Idempotency-Key，创建 `retry_of_job_id=源 Job` 的新 pending Job。源 Job 终态和版本不变；新 Job 沿用 tenant/kind/resource/原 member initiator，attempt 从 0 开始。仅 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 可按各自资源前置条件重试；外部写、unknown 结果、`file_delete`、连接撤销、域名验证、通知和平台 Job 不允许使用该命令。
+
+文件 pending_upload -> quarantined -> scanning -> ready/rejected；扫描器或存储暂时不可用 -> retrying，次数耗尽 -> failed。`ready`/`rejected`/`failed` 且无 Contact Import 或 Export 引用时可提交 `file_delete` Job；worker 在 File 锁内重新校验当前权限、版本、状态和引用后，将私有字节删除并把 metadata 迁移到 `deleted`。活动删除 Job 同时阻止新的 Contact Import 引用；Import 最终落库锁定同一 File 并重验解析时的版本/hash/MIME。处理中状态不能进入删除；被引用时拒绝且状态不变。rejected/failed 不允许下载、发布或交给 F10.01-B。文件扫描“成功”不同于模板审核“通过”。
 
 文件/导入/验证 Job 成功仅表示该阶段完成，result_resource 必须指出领域对象；Job.version 与资源版本分别读取，不能用 Job ETag 提交 Import 或 Publication 的 If-Match。privacy_requests 未批准不执行 erase，系统任务不得绕过同一批准记录。
+
+F21.03-A 隐私请求状态：创建 -> `pending`，不生成 Job；有 `privacy.approve` 的另一成员批准 -> `approved` 并同事务创建 pending `privacy_export/privacy_erase` Job；审批人驳回 -> `rejected`，不生成 Job。申请人与审批人必须不同；pending 之外的重复决定和陈旧 If-Match 返回 409。批准仅代表可进入后续执行队列，不代表导出生成、主体擦除或备份删除已完成。
+
+F21.03-B1 导出执行状态：approved `privacy_export` Job pending -> running ->
+succeeded；worker 发现主体缺失、approver 撤权、超限或存储失败时 -> failed
+并记录稳定 error_code。succeeded 必须关联同一 tenant 的 ready private File、
+24 小时到期和 ExportJob.file_id；报告不截断。File 到期/删除后不可下载；
+本切片不改变 approved PrivacyRequest，不执行 erase。
+
+F21.03-B2 擦除执行状态：approved `privacy_erase` Job pending -> running；
+receipt `preflight -> files -> database -> succeeded`。File 或数据库阶段出现
+可恢复存储/租约问题时 Job 可内部 retrying，但始终重跑同一 Job 与 receipt；
+权限撤销、活动导出/Import、未知外发、文件超限或存储失败进入 failed。只有
+文件字节、当前本地数据库内容、Inbox redaction 和 Contact tombstone 全部
+完成后 receipt 才 succeeded；任何失败都不得单独推进 succeeded。
+
+内部 `purpose=export` File 由 `export_generate` Job 直接生成 ready CSV，不重新经过用户上传 capability；生成失败不得留下 succeeded Job，File 写入成功但事务失败时尽力删除对象。import_errors 与 contacts 使用固定 dataset policy；contacts 默认遮罩，完整号码模式在创建、worker、ticket 和网关均重验 contacts.pii.read。Export File 到期后保持数据库状态，但下载网关拒绝。Download ticket 只有 active -> expired/revoked 的读取时判定，不把 ticket 是否打开等同于 File 是否仍有效。
+
+DEC16 后 `download_tickets` 同时服务 Contact Import 原文件和 Export File：每次读取按当前 File/owner 重新推导权限，ticket 只固定 tenant/member/M auth session 和短时窗口。File 非 ready 或存在活动 file_delete 时即使 ticket 未到期也不可下载。
+
+F20.03-A 公告状态由 `published` 与 `expires_at` 派生：创建为 draft；PATCH 显式发布后为 published，超过到期时间为 expired；DELETE 设置为未发布以停用，不物理删除历史。组织 audience 每行显式关联同租户组织，空集合不代表全租户。发布和停用均使用资源 version/If-Match，陈旧写入不得覆盖新状态。
+
+F20.03-B 字典值只有 enabled/disabled 两个选择状态；category 和 code 创建后不可变，PATCH 只更新 label/enabled 并按 version CAS。停用不修改消费者已保存的历史标签，不建立通用引用计数或级联状态。`service_region` 字典仅是显示标签，不改变 F13 `service_regions` 的事实源和访问行为。
+
+F20.02-B1 在有界 retention 扫描中把“成功生成的 Export File 且 File/Export 均到期”从 ready 迁移到 deleted；系统 Job 不冒充成员权限，必须再次校验唯一 Export 所有权和 generation。未到期、Export 未成功、Contact Import 或额外引用的 File 保持原状态。deleted 保留审计元数据，不代表隐私擦除或备份删除已完成。
 
 ## SM13 沙箱订单
 
 枚举：`pending / paying / paid / failed / cancelled / expired`。
 
 服务器创建 pending；模拟付款请求有效 -> paying；可信沙箱结果 -> paid/failed；pending/paying 到期 -> expired；待付状态取消 -> cancelled。paid/failed/cancelled/expired 为终态，重新支付创建新订单；终态重复相同事件返回原结果，冲突事件 409 并审计。无真实收费行为。
+
+## SM14 通知投递
+
+枚举：`pending / processing / retrying / accepted / failed / unknown`。
+
+pending 和 retrying 在计划时间可被 worker 以租约领取并进入 processing。
+供应商明确受理 -> accepted；发送前或明确可重试失败 -> retrying，达到次数上限后
+failed；永久拒绝 -> failed；调用开始后结果无法证明 -> unknown。accepted、
+unknown 和过期载荷不可重发。failed 只有在 `retryable=true` 时可由具备
+`notifications.retry` 的 M 管理员通过 CAS + Idempotency-Key 重新置为 pending。
+SMTP accepted 不代表收件人最终送达。
 
 ## 控件子状态补充
 

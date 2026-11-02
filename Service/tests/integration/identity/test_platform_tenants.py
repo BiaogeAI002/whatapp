@@ -5,8 +5,8 @@
 （多余字段 422；SM02 archived 终态 409）、If-Match 428/409 CAS、CreateTenant 必填
 字段 plan_id/admin_email 边界接收（套餐列与初始管理员开通语义未建，DEC09）且同
 code 冲突零部分写入（AC02.01）、域名创建只登记意图（DB verified_at NULL/enabled=0，
-明文 TXT 目标值仅 201 一次、库存 sha256，不探测任何用户 URL）、verify→202 Job
-且 job_runs 只落 pending 意图行（核验拟建，不假装成功）、M GET /domains 脱敏
+明文 TXT 目标值仅 201 一次、库存 sha256，不探测任何用户 URL）、verify→202
+Platform Job 且同域版本复用 pending/running/retrying 意图、M GET /domains 脱敏
 且按租户隔离（domains.read 门）。全部为虚构合成数据。
 """
 
@@ -32,6 +32,7 @@ _BOOTSTRAP_PERMISSIONS = (
     "platform.tenant.update",
     "platform.support.request",
     "platform.audit.read",
+    "platform.jobs.read",
 )
 _ORIGIN = {"Origin": "http://testserver"}
 
@@ -48,6 +49,8 @@ _JOB_KEYS = {
     "created_at",
     "status_url",
     "version",
+    "retry_of_job_id",
+    "cancel_requested_at",
 }
 _TENANT_KEYS = {"id", "code", "name", "description", "status", "timezone", "expires_at", "version"}
 _DOMAIN_KEYS = {"id", "host", "verified_at", "enabled", "version"}
@@ -623,7 +626,7 @@ def test_domain_create_intent_not_effective_and_masked(
     assert url_shaped.status_code == 422
 
 
-def test_domain_verify_records_pending_intent_job(
+def test_domain_verify_records_and_reuses_platform_job(
     client, db_engine, make_tenant, seeded_platform_admin_role
 ):
     tenant = make_tenant()
@@ -644,26 +647,25 @@ def test_domain_verify_records_pending_intent_job(
     job = verify.json()["data"]
     assert set(job) == _JOB_KEYS
     assert job["kind"] == "domain_verification"
-    # 意图行：核验拟建（DEC04/DEC07 边界外），不假装 succeeded
+    # 创建后只排队，worker 取得真实 TXT 证据前不假装 succeeded。
     assert job["status"] == "pending"
     assert (job["processed"], job["succeeded"], job["failed"]) == (0, 0, 0)
     assert job["resource"]["type"] == "domain"
     assert job["resource"]["id"] == domain["id"]
     assert job["resource"]["url"] is None  # 单资源 GET 面契约未定义，不谎报读取地址
-    assert job["status_url"] == f"/api/v1/jobs/{job['id']}"
+    assert job["status_url"] == f"/api/v1/platform-jobs/{job['id']}"
     assert job["version"] >= 1
 
-    # job_runs 落 pending 意图行，按租户收口；域名状态仍未生效
+    # P 操作者是 platform_member；域名状态仍未生效。
     with db_engine.connect() as conn:
         run = conn.execute(
             text(
                 "SELECT kind, status, processed, succeeded, failed, attempt,"
-                " initiator_type, resource_type"
-                " FROM job_runs"
-                " WHERE tenant_id=UNHEX(REPLACE(:t,'-',''))"
-                " AND id=UNHEX(REPLACE(:i,'-',''))"
+                " initiator_type, resource_type, expected_resource_version"
+                " FROM platform_job_runs"
+                " WHERE id=UNHEX(REPLACE(:i,'-',''))"
             ),
-            {"t": tenant["id"], "i": job["id"]},
+            {"i": job["id"]},
         ).one()
         domain_row = conn.execute(
             text(
@@ -675,10 +677,38 @@ def test_domain_verify_records_pending_intent_job(
     assert run.status == "pending"
     assert (run.processed, run.succeeded, run.failed) == (0, 0, 0)
     assert run.attempt == 0
-    assert run.initiator_type == "system"  # P 操作者非租户成员（T 表 CHECK 无 platform_member）
+    assert run.initiator_type == "platform_member"
     assert run.resource_type == "domain"
+    assert run.expected_resource_version == domain["version"]
     assert domain_row.verified_at is None
-    assert domain_row.enabled == 0  # 裸 SQL 走 TINYINT，驱动回 int；核验拟建不启用
+    assert domain_row.enabled == 0
+
+    repeated = client.post(
+        f"/api/v1/tenants/{tenant['id']}/domains/{domain['id']}/verify",
+        json={},
+        headers=headers,
+    )
+    assert repeated.status_code == 202, repeated.text
+    assert repeated.json()["data"]["id"] == job["id"]
+
+    platform_detail = client.get(f"/api/v1/platform-jobs/{job['id']}")
+    assert platform_detail.status_code == 200, platform_detail.text
+    assert platform_detail.json()["data"]["kind"] == "domain_verification"
+
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE tenant_domains SET verified_at=UTC_TIMESTAMP(6),"
+                " enabled=1, version=version+1 WHERE host='verify.example'"
+            )
+        )
+    already_verified = client.post(
+        f"/api/v1/tenants/{tenant['id']}/domains/{domain['id']}/verify",
+        json={},
+        headers=headers,
+    )
+    assert already_verified.status_code == 409
+    assert already_verified.json()["error"]["code"] == "STATE_CONFLICT"
 
     # 他租户路径下的域名 id → 404（域名单归属过滤，防跨租户指认）
     other = make_tenant()

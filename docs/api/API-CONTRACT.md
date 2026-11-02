@@ -2,7 +2,7 @@
 
 本次控件补全修订：0.4.0-draft。第 5 节明确替换所列旧 DTO/行为；未涉及部分保留。所有新增规则仍为待评审候选，不代表外部能力已经验证。
 
-版本：0.3.0-draft。日期：2026-09-14（实现状态说明更新 2026-10-23）。本文仍包含大量 planned/conditional 契约，不能整体视为已实现或官方提供商文档。已验收子集以对应 T/API/AC 和验收记录为准；当前运行时快照在 `Service/contracts/openapi.lock.json`，文档 OpenAPI 在 `docs/api/OPENAPI-31.json`，生成客户端类型不得手工替代契约。完整 schema、错误/示例和 SDK 仍由 DOC04 与[审核与批准登记](../delivery/REVIEW-APPROVAL-REGISTER.md)控制。所有 API 组在追踪矩阵中对应 F/AC/T。
+版本：0.3.0-draft。日期：2026-09-14（实现状态说明更新 2026-10-27）。本文仍包含大量 planned/conditional 契约，不能整体视为已实现或官方提供商文档。已验收子集以对应 T/API/AC 和验收记录为准；当前运行时快照在 `Service/contracts/openapi.lock.json`，文档 OpenAPI 在 `docs/api/OPENAPI-31.json`，生成客户端类型不得手工替代契约。完整 schema、错误/示例和 SDK 仍由 DOC04 与[审核与批准登记](../delivery/REVIEW-APPROVAL-REGISTER.md)控制。所有 API 组在追踪矩阵中对应 F/AC/T。
 
 ## 1. 全局合同
 
@@ -49,7 +49,7 @@ message 可本地化，code 不可变；details 仅白名单字段/原因，不�
 | 403 | `FORBIDDEN`、`TENANT_DISABLED`、`CONSENT_REQUIRED` | 修正授权/合法依据；不自动重试 |
 | 403 | `BUSINESS_BASIS_REQUIRED`、`DOWNLOAD_SUBJECT_MISMATCH`、`ANALYTICS_CONSENT_REQUIRED` | 服务端拒绝不完整依据、错误下载身份或未同意统计，不降级绕过 |
 | 404 | `RESOURCE_NOT_FOUND` | 私有资源越租户可统一 404 防枚举 |
-| 409 | `STATE_CONFLICT`、`VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`、`RESOURCE_IN_USE` | 重查状态或修改命令，不覆盖新版本 |
+| 409 | `STATE_CONFLICT`、`VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`、`RESOURCE_IN_USE`、`FILE_STATE_CONFLICT`、`FILE_DELETE_IN_PROGRESS` | 重查状态或修改命令，不覆盖新版本 |
 | 410 | `PUBLICATION_UNAVAILABLE`、`TOKEN_EXPIRED` | 公开发布/能力失效；不能回退他人默认页面 |
 | 413 | `PAYLOAD_TOO_LARGE` | 减小/拆分输入 |
 | 422 | `VALIDATION_FAILED`、`PROVIDER_CAPABILITY_UNSUPPORTED` | 修正字段或移除不支持功能 |
@@ -96,7 +96,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 | `VisitorConversation` | id、status(SM07)、assignee_id?、last_message_at?、message_count、unread_count、last_message_seq、my_read_seq、visitor_presence、transport_status、version；未读按当前主体，公开端不返回成员资料 |
 | `Metrics` | from、to、timezone、definitions_version、values、dimensions；无数据为 null，绝不伪造零 |
 | `Plan` | id、code、name、enabled、plan_version、entitlements[]、version |
-| `File` | id、filename、mime、size_bytes、status(SM12)、expires_at?；无 storage_key/secret |
+| `File` | id、purpose、filename、declared_mime、detected_mime?、size_bytes、sha256?、status(SM12.file)、scan_engine?、scan_checked_at?、error_code?、references:[{type:"contact_import"/"export",id,status}]、expires_at?、created_at、updated_at、version；无 storage_key、upload token/hash、绝对路径或对象 URL |
 | `SettingView` | namespace、key、value?、secret_configured、version；秘密字段 value 不返回 |
 | `DemoOrder` | id、items（名称/规格/数量/单价快照）、subtotal_minor、shipping_minor、amount_minor、currency、merchant_snapshot、delivery_snapshot（虚构收件人/脱敏电话/虚构地址）、purchase_notice_snapshot、status(SM13)、expires_at、version、sandbox=true；order_token 创建/同 V 恢复时返回，No-store |
 
@@ -139,7 +139,7 @@ P：GET/POST `/tenants`，GET/PATCH `/tenants/{tenant_id}`。CreateTenant={code:
 
 M：GET `/organizations`（organizations.read 权限），POST `/organizations`（organizations.create 权限），PATCH `/organizations/{id}`、POST `/organizations/{id}/disable`（organizations.update 权限；disable 为 POST 停用动作，不带 If-Match——以行级 rowcount CAS 兜竞态，是 §1"可变对象更新需 If-Match"总则的路径级例外，2026-09-23 记账）；restricted 会话按 RESTRICTED_ALLOWED_PERMISSIONS 裁剪后缺码一律 403。输入 name,parent_id?,kind，输出 id/name/parent_id/kind/enabled/version。变更父节点必须防环/同租户。成员 GET `/members`（members.read 权限），POST `/members/invitations`（members.invite 权限，restricted 会话裁剪后 403）{email,login_name,organization_id?,role_ids[]} -> 202 Job，resource 指向 invitation：Job `resource.url` 指向 `GET /members/invitations/{id}`（脱敏详情），`status_url` 指向 `GET /jobs/{id}`；202 响应信封另携 `invitation_token` 明文——仅此一次展示，库存 sha256，任何读取面不再回显。GET `/members/invitations/{id}` M（members.invite 权限）-> 200 脱敏视图（email_masked 不回全址，不含令牌与 token_hash）。PATCH `/members/{id}`（members.update 权限；role_ids 变更受授权天花板——目标角色权限码并集须为调用者可授予集，越权 403 FORBIDDEN、details 逐码列出，member_roles 零写入；display_name/organization_id/status 变更不触发天花板） {display_name?,organization_id?,status?,role_ids?} -> Member。POST `/invitations/accept` O {invitation_token,login_name?,new_password?,current_password?}：新身份可设置密码（不设密 422 VALIDATION_FAILED）；已存在 user 必须携带 current_password 完成本人归属证明（缺失或错误 401 INVALID_CREDENTIALS），不能凭其他租户管理员发出的邀请覆盖全局密码（请求携 new_password 一律 422 VALIDATION_FAILED，归属证明通过也不写入）。原子消费邀请并绑定仍有效角色，201 Member；重放 409 STATE_CONFLICT，过期 410 TOKEN_EXPIRED，未知令牌 404。邀请有效期 TTL=7 天为工程默认值（实现常量 `_INVITATION_TTL`，2026-09-23 记账防环境漂移——契约未冻结该值，调整只改常量，读取面如实回显列值）。
 
-M GET `/domains` -> 当前租户域名 id/host/verified_at/enabled/version；P GET `/tenants/{tenant_id}/domains` 同 DTO。P POST `/tenants/{tenant_id}/domains/{id}/verify` {} -> 202 Job，通过服务器验证所有权后启用；M 不能自行设置 verified_at。验证 DNS TXT 的目标值由域名创建响应提供，不探测用户任意 URL。
+M GET `/domains` -> 当前租户域名 id/host/verified_at/enabled/version；P GET `/tenants/{tenant_id}/domains` 同 DTO。P POST `/tenants/{tenant_id}/domains/{id}/verify` {} -> 202 JobView；Job 写入 global `platform_job_runs` 且 `status_url=/api/v1/platform-jobs/{id}`。同域同版本已有 pending/running/retrying Job 时返回同一 Job；域已验证返回 409 STATE_CONFLICT。独立 worker 只查询精确 host 的 TXT，剥离 `wa-domain-verification=` 后与库存 token SHA-256 常量时间比较；成功才设置 verified_at/enabled 并递增 domain version。DNS 未传播/瞬时错误最多五次，耗尽落 `DNS_RETRY_EXHAUSTED`。M 不能自行设置 verified_at；任何验证入口都不探测用户 HTTP URL。
 
 禁用角色/成员/租户后任务和 API 同步失权。删除已引用资源用 disable/removed/archived，不生成物理级联删除。
 
@@ -191,6 +191,28 @@ POST `/conversations/{id}/messages` M（messages.send）+CSRF+Idempotency-Key ->
 
 独立 message worker 每次领取 queued 消息后重新校验 tenant、成员当前 messages.send、连接、联系人、同会话依据和 intent 字段，先写 message_policy_checks allow/deny 与 delivery_attempts（submitting 前 outcome=null），再调用 Evolution `POST /message/sendText/{instance}`。明确接受 -> accepted 并保存 external_message_id/attempt accepted/额度 consumed；明确 4xx 拒绝 -> failed 并释放预留；超时、网络异常、5xx 或成功响应缺 external ID -> unknown、额度 reservation 转 reconciliation_required，不自动重发。请求前权限撤销/依据或连接失效 -> cancelled 并释放尚未使用额度。
 
+F21.02-E 增加同一消息机件的恢复与对账语义，不改变上述 HTTP 契约。独立
+`message_reconciliation_worker` 默认把超过 120 秒、attempt 未结束且
+same-generation 仍为 `submitting` 的消息收敛为
+`unknown/worker_lease_lost`；reservation 转 `reconciliation_required`，
+bucket reserved 保持占用。可信 webhook 仅按同 tenant+connection 的精确
+external message ID，或合法 UUID 且精确匹配 outbound `client_message_id`
+的 correlation 绑定。accepted/delivered/read 把待对账预留结算为 consumed；
+confirmed failed 结算为 released；delivered/read 后的迟到 failure 不回退、
+不释放已消费额度。unknown 永不重新入队或自动重发。
+
+F21.02-I 不增加 HTTP API 或权限，只为有非空 `external_message_id` 的 outbound
+`unknown` 消息增加 provider 主动只读对账。Evolution v2.3.7 按精确
+`POST /chat/findMessages/{instance}` `where.key.id` 查询；adapter 只返回外部
+ID 和归一化 accepted/delivered/read/failed 状态，正文、remote JID、push name、
+context 和原始响应不进入领域记录或日志。worker 使用既有
+`messages.next_attempt_at` 做有界领取和退避，重新锁定同 tenant+connection
+未知消息后应用最强正向证据；read > delivered > accepted，只有无正向证据的
+纯 failed 才释放额度。空集合、未知 ID、超时、5xx、无效响应和 connection
+不 active 保持 unknown/reconciliation_required。Evolution v2.3.7 `sendText`
+没有客户端 correlation 字段，因此数据库从未保存 external ID 的消息禁止按
+号码、正文、时间或 provider DB 内部行 ID 猜测，也不提供 retry/人工成功接口。
+
 SEND_MESSAGE_UPDATE 与 MESSAGES_UPDATE 回执先进入耐久 receipt 记录，只按 tenant+connection+external_message_id 关联消息，不按号码或时间猜。状态映射 PENDING/SERVER_ACK→accepted、DELIVERY_ACK→delivered、READ/PLAYED→read、ERROR/FAILED→failed；accepted<delivered<read 单调合并，late failed 不覆盖已投递事实。早到未匹配回执 message_id=null，发送响应拿到 external ID 后再绑定。没有通用 retry 接口。
 
 以下会话创建、媒体/模板、营销依据和 K 发送段落是远期候选契约，不属于 T04-B/T05-C 已冻结运行时能力；当前 runtime 仍以以上冻结子集和 OpenAPI 为准，K 只读且不能 ensure、reply-bases 或发送。
@@ -209,17 +231,19 @@ GET `/conversations/{id}/messages` M/K-read 游标 -> Message[]；POST 同路径
 
 发送事务保存不可变 recipient/intent/content、purpose、initiator_type/id、business_basis、policy_version；客户端不得覆盖这些服务端确认值。worker 每次从持久 message 加载并重新查询当前成员/key、退订/同意/服务窗口，写 message_policy_checks；重启不能默认用途为 service。POST `/service-requests` M 专用权限 {contact_id,connection_id,evidence_ref,expires_at} -> 201 已审核依据，查核行为留审计；不能由未认证访客凭空创建 verified_request。
 
-GET `/messages/{id}` -> Message（含 version），用于 unknown 核对；不提供不受约束的 retry 发送接口。迟到/乱序证据合并依 SM04，暂停后已经 submitting 的请求可能完成；accepted/delivered/read 不回退。GET `/conversations/{id}/reply-bases` M/K-read -> 当前允许用途和最小依据 id/type/expiry，敏感证明内容不返回；没有有效依据则拒绝发送。
+GET `/messages/{id}` -> Message（含 version），用于 unknown 核对；不提供不受约束的 retry 发送接口，F21.02-E 也不增加人工补账端点。迟到/乱序证据合并依 SM04；stale submitting 由独立 worker 收敛为 unknown，可信 external ID/UUID correlation 才可继续推进并结算额度。accepted/delivered/read 不回退。GET `/conversations/{id}/reply-bases` M/K-read -> 当前允许用途和最小依据 id/type/expiry，敏感证明内容不返回；没有有效依据则拒绝发送。
 
 ### API07 客服话术翻译（F07）
 
 GET `/visitor-conversations` M，query status/assignee_id；GET `/visitor-conversations/{id}` -> VisitorConversation；POST `/visitor-conversations/{id}/claim` { } +If-Match，`/transfer` {membership_id}，`/resolve` {}，`/close` {} -> VisitorConversation。GET/POST `/visitor-conversations/{id}/messages` M，POST {client_message_id,text} -> 201 站内消息；不接受 channel 或目标企业连接替换为外部发送。
 
+F07.01-A 管理端冻结子集：VisitorConversation={id,visitor_session_id,visitor_label,publication_id?,previous_conversation_id?,assignee_id?,status,last_message_seq,last_message_at?,unread_count,my_read_seq,hidden_before_seq,version}；status=open/assigned/waiting/resolved/closed。`visitor_session_id` 和 `publication_id` 在 A 只是内部 UUID，不声明公开域 FK，也不开放公开访客创建。claim 只接受 open；transfer/wait/resolve/close 只由当前负责人执行，transfer 目标必须是同租户 active 成员，closed 不允许回复、转交或重开。GET messages 仅返回该成员 `seq>hidden_before_seq` 的消息，按 seq 升序；POST 同负责人 client_message_id 同正文返回原消息且不新增 seq，异正文 409。POST `/visitor-conversations/{id}/read` M {message_id} 更新该成员 read_seq 到该消息 seq 的最大值，claim/transfer/close/hide/列表轮询均不代标已读。公开访客入口、邀请和发布页绑定属于 F07.01-B/T09，不因本冻结子集获准。
+
 GET/POST `/quick-replies`、PATCH `/quick-replies/{id}`、DELETE `/quick-replies/{id}` M；Create={title,category?,body,enabled?}；输出同字段+id/version。POST `/translations` M {source_channel:"web"或"whatsapp",message_id,target_locale} -> 202 Job；GET `/translations/{id}` -> {id,status,translated_text?,error_code?}，不自动调用发送。
 
 T06-A1 F07.02 话术冻结子集：新增 M-only `GET /quick-replies`、`POST /quick-replies`、`GET/PATCH/DELETE /quick-replies/{id}`。`QuickReplyView={id,organization_id?,title,category?,body,enabled,version}`；`organization_id=null` 表示租户公共，非空表示仅同组织成员可见，创建后不可修改。读操作要求 `quick_replies.read`，创建/编辑/停用要求显式 `quick_replies.write`；创建使用 MFA 管理员语义之外的普通成员权限组合。POST 同时要求 CSRF 与 `Idempotency-Key`，PATCH/DELETE 同时要求 CSRF 与 `If-Match`；DELETE 只软停用并递增 version。列表 query 支持 `q/enabled/organization_id/limit/cursor`；cursor 为 opaque token，绑定 tenant、当前可见组织、q、enabled、请求组织与锚点，改变筛选、锚点越出当前范围或格式非法统一 400。跨组织或跨租户详情统一 404。话术只用于插入草稿，任何选择/读取动作不得自动调用消息发送接口。翻译仍按 DEC07 延期。
 
-客服补充：POST `/visitor-conversations/{id}/wait` {}+If-Match -> waiting；V 发往 closed 对话返回 409，前端重新 POST public/inquiries，新对话 previous_conversation_id 指旧记录。POST `/public/service-invitations/{id}/accept` V {} -> 200 VisitorConversation，仅匹配邀请的 V 且未过期；DELETE `/public/service-invitations/{id}` V -> 204 表示拒绝。POST `/visitor-conversations/{id}/hide-before` M {message_id} -> 204，只改变该成员的 visitor_conversation_views，不删消息/审计；真正擦除走 API21 审批。
+客服补充：POST `/visitor-conversations/{id}/wait` {}+If-Match -> waiting；POST `/visitor-conversations/{id}/read` M {message_id} 只推进当前成员已达消息的已读游标。POST `/visitor-conversations/{id}/hide-before` M {message_id} -> 204，只改变该成员的 visitor_conversation_views，不删消息/审计、不改变 read_seq；真正擦除走 API21 审批。V 发往 closed 对话返回 409、公开邀请接受/拒绝属 F07.01-B/T09。
 
 POST `/service-invitations` M {visitor_session_id} -> 201 {id,expires_at}；访客是否打开/接受由本人操作，不远程操控。
 
@@ -229,7 +253,7 @@ GET/POST `/api-keys` M；Create={name:V(80),scopes:string[],resource_scope:{conn
 
 创建密钥的重复幂等请求返回同 key 元数据和 `secret:null, secret_available:false`，避免再次暴露；如果客户端未收到原 secret，只能明确撤销并重建，不能为了幂等长期存明文。POST `/api-keys/{id}/rotate` -> 新 key+一次 secret，必须明确旧 key 撤销时间；DELETE `/api-keys/{id}` -> 204 revoked。
 
-GET `/api-requests`（from/to/key_id/actor_id/route/status_code）、`/api-usage`（from/to/actor_id/key_id/group_by:"actor"或"route"）M -> 脱敏记录/Metrics，actor 只可选当前授权范围；POST `/api-tests` M {connection_id,scenario:"read_connection"或"sandbox_send"} -> 202 Job，受控沙箱联系人由服务端配置，不接受 arbitrary recipient/url。GET `/developer/specification`、`/developer/demo` M -> 经审核契约/示例下载，生成依赖 DOC04。
+GET `/api-requests`（from/to/key_id/actor_id/route/status_code）、`/api-usage`（from/to/actor_id/key_id/group_by:"actor"或"route"）M -> 脱敏记录/Metrics，actor 只可选当前授权范围。F08.03-A 冻结 `POST /api-tests` M {connection_id,scenario:"read_connection"} -> 202 Job；要求已完成 MFA 且同时具备 `api_keys.read`、`connections.read`，worker 领取前复验租户、成员、权限、连接状态和版本，只读取 provider 状态，不更新连接事实。`GET /developer/specification`、`/developer/demo` M（`api_keys.read`）返回版本控制内的评审工件，`private, no-store`、固定 SHA-256/ETag。`sandbox_send`、任意 recipient/url/header/body 继续延期，不因 A 切片开放。
 
 T05-A/C 冻结子集：开放 API key 生命周期、K `connections.read` 和 K `messages.read` 只读。创建要求 `Idempotency-Key`，轮换同时要求 `If-Match` 与 `Idempotency-Key`；`DELETE /api-keys/{id}` 撤销 active key，重复删除保持 204。scopes 只允许 `connections.read`、`messages.read`，且必须是创建人当前有效权限子集；resource_scope.connection_ids 必须非空、去重且全部属于当前 tenant。key 格式为 `wak_<prefix>_<random-secret>`；只存 prefix 和 SHA-256 hash。
 
@@ -257,11 +281,21 @@ POST `/keyword-scans` M {mode:"range"|"gap_fill",from_at,to_at} -> 202 KeywordSc
 
 ### API10 联系人与导入（F10）
 
-GET/POST `/contacts` M/K-approved，Create={phone:V(32),default_region:V(2)?,display_name:V(80)?,source:V(80)} -> 201 Contact；PATCH `/contacts/{id}` 仅 display_name/tags，不直接修改同意。GET `/contacts/{id}` 默认脱敏，完整号码需单独 contacts.pii.read；POST `/contacts/{id}/consents` M {purpose,action,channel,source,evidence_ref,policy_version,occurred_at} -> 201 同意事件；伪造未来/过旧证明拒绝或待审。
+F10-A 联系人与同意内核已实现，均为 M-only。GET `/contacts`（`contacts.read`）支持 `q`、`tag`、`limit`、`cursor`，返回 `ListEnvelope<ContactView>`；租户过滤和 cursor 筛选指纹先于分页。POST `/contacts`（`contacts.write`）+CSRF，请求为 `{phone:V(32),default_region:V(2)?,display_name:V(80)?,source:V(80),tags:V(40)[]}`；号码经成熟库规范化为 E.164，同 tenant+phone 重放返回既有联系人，创建返回 201、重放返回 200。号码格式有效不代表 WhatsApp 账号注册或活跃。
 
-POST `/contacts/{id}/opt-out` M/K-authorized {channel,reason} -> 204；O 的公开撤回必须签名 purpose token，不提供仅凭手机号就改他人状态的接口。
+ContactView={id,phone?,phone_masked?,display_name?,tags[],source,suppressed,version}。默认只返回遮罩 `phone` 与 `phone_masked`；仅 `contacts.pii.read` 可在同一字段 `phone` 得到规范化完整号码。GET `/contacts/{id}`（`contacts.read`）与 PATCH `/contacts/{id}`（`contacts.write`）同租户绑定；PATCH 仅接受 `display_name`、`tags`，要求 If-Match+CSRF，跨租户/擦除联系人统一 404。
 
-POST `/contact-imports` M {file_id,mapping:{phone,display_name?,first_name?,last_name?,other?,custom?},default_region?} -> 202 Job(resource=contact_import)，变量/冲突见第5节。GET `/contact-imports/{id}` -> ImportView+Import ETag，ready 提供 file_hash/mapping_hash/version；POST `/contact-imports/{id}/confirm` +If-Match {file_hash,mapping_hash} -> 202 Job，同值且冲突已解决才确认。PATCH `/contact-imports/{id}` {mapping,default_region?}+If-Match 回 validating，旧hash失效；Job ETag不可替代Import ETag。POST `/exports` M {dataset:"contacts"或"import_errors",filters,fields[]} -> 202 Job，私有列白名单。
+GET `/contacts/{id}/consents`（`contacts.read`）返回按 `occurred_at DESC,id DESC` 排序的追加式 `ListEnvelope<ConsentEventView>`；POST `/contacts/{id}/consents`（`contacts.consent`）+CSRF 接受 `{channel,purpose:service/marketing,action:grant/withdraw,source,evidence_ref,policy_version,occurred_at}`。事件时间晚于服务器时间 5 分钟返回 400；历史只追加，不提供修改或删除。`contacts.suppressed` 由该联系人 marketing purpose 的最新有效事件重新推导，较早乱序 grant 不覆盖较晚 withdraw。POST `/contacts/{id}/opt-out`（`contacts.consent`）+CSRF `{channel,reason}` -> 204，等价于追加营销 withdraw，不能删除历史。
+
+F10.01-A 手工导入：POST `/contact-imports/manual` M（contacts.import）+CSRF+Idempotency-Key，`{rows:[{phone,display_name?,variables?}],default_region?}`，最多 1,000 行 -> 202 Job；Import 与 `contact_import_validate` Job 同事务创建。`variables` 键匹配 `[a-z][a-z0-9_]{0,31}`，保留键 phone/display_name/whatsapp_number 禁止，值最长 500，单行最多 20 项。GET `/contact-imports/{id}` -> ImportView+ETag，包含 source_kind、status、counts、source_hash、config_hash、validation/processing Job ID 与 version。GET `/contact-imports/{id}/rows` M 支持 disposition/limit/cursor，返回脱敏 ImportRowView；完整号码需 contacts.pii.read。
+
+PATCH `/contact-imports/{id}/row-resolutions` M+CSRF+If-Match 只允许 ready 状态提交 `{choices:[{normalized_contact_ref,row_id}]}`，每个变量冲突组必须明确选择一行；保存后 incremented version、重算 config_hash、进入 validating 并创建新的 validation Job。POST `/contact-imports/{id}/confirm` M+CSRF+If-Match+Idempotency-Key `{source_hash,config_hash}` -> 202 `contact_import_apply` Job；旧版本/hash、未解决冲突或非 ready 状态 409。导入校验和确认均不得创建同意事件；确认复用既有联系人，不覆盖姓名、标签、source、同意、退订、suppression 或擦除状态。
+
+F10.01-B 文件导入已实现：POST `/contact-imports` M（`contacts.import`+`files.read`）+CSRF+Idempotency-Key，`{file_id,mapping,default_region?}` -> 202 Job；File 必须同租户、`purpose=contact_import`、`status=ready`。`mapping` 使用 `{phone,display_name?,first_name?,last_name?,other?,custom?}`；phone 必填，物理列不可重复，每行变量键最多 20 个。GET `/contact-imports/files/{file_id}/columns` M（`contacts.import`+`files.read`）返回 `{file_id,columns[],suggested_mapping}`，只读取表头且不创建导入。文件来源进入同一 row/validation/conflict/apply 内核；scanning/rejected/跨租户文件拒绝。CSV/XLS/XLSX 已通过真实 ClamAV 与 Chrome 验收，证据见 `docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md`。
+
+F10.01-C 错误清单导出：POST `/exports` M `contacts.import`+CSRF+Idempotency-Key {dataset:"import_errors",filters:{import_id},fields?} -> 202 Job(resource=export)；只允许 ready/processing/completed Import，fields 限 row_number/disposition/error_codes/phone_masked/display_name/variables 白名单，禁止 valid 行和完整号码。GET `/exports/{id}` M 返回 dataset/status/file_id?/expires_at/version。POST `/exports/{id}/download-tickets` M+CSRF -> 200 {ticket_url,expires_at}，票据最长 60 秒并绑定同一 member/M auth session。GET|HEAD `/file-downloads/{ticket}` 每次重验 Cookie 会话、member、tenant、`contacts.import`、导出/File 状态与到期，支持同一会话 Range 重试，禁止 302 或对象存储签名 URL。导出 File 为内部 purpose=export CSV，24 小时到期。联系人导出、公开订阅确认、营销发送、供应商号码注册检查仍不在本切片。
+
+F10.03-A 授权联系人导出：POST `/exports` 增加 `dataset="contacts"`，要求当前 `contacts.read`+CSRF+Idempotency-Key；filters 仅允许可选 exact `tag/source` 与 Boolean `suppressed`，fields 限 contact_id/phone/phone_masked/display_name/tags/source/suppressed/version/created_at。默认 `include_full_phone=false`，phone/phone_masked 均为遮罩；仅当显式 true 且当前具备 `contacts.pii.read` 时 phone 为完整 E.164。已擦除联系人永不导出。稳定按 created_at,id 升序，最多 10,000 行/10 MiB，CSV 使用 UTF-8 BOM 和公式前缀防护。联系人 export 的 detail、ticket 和每次 GET/HEAD/Range 都重验 contacts.read；完整号码模式额外重验 contacts.pii.read。File 仍保留 24 小时、ticket 最长 60 秒且绑定同 member/M auth session。
 
 ### API11 消息模板和营销（F11）
 
@@ -333,23 +367,116 @@ namespace 只允许 branding/security/messaging/translation/email/sms/storage。
 
 ### API20 文件、公告、字典（F20）
 
-POST `/files/upload-intents` M {filename,mime,size_bytes,purpose} -> 201 {file_id,upload_url,expires_at}；POST `/files/{id}/complete` M {sha256} -> 202 Job(resource=file)，服务端核对对象实际字节；GET `/files`/`/{id}` -> File；DELETE `/files/{id}` -> 204 或 409 RESOURCE_IN_USE。
+F20.01-A 冻结私有联系人文件核心：POST `/files/upload-intents` M `files.write`+CSRF+Idempotency-Key `{filename,mime,size_bytes,purpose:"contact_import"}`，仅允许 `text/csv`、`application/vnd.ms-excel`、XLSX MIME 且不超过 10 MiB -> 201 `{file_id,upload_url,expires_at,version}`。`upload_url` 是 15 分钟、单对象、单次写入的 `/api/v1/file-uploads/{256-bit-token}`；服务端只存 token SHA-256，明文不接受客户端 storage key。响应丢失后的同内容幂等重试复用 File 并轮换尚未消费的 capability；已消费 token 重放 404 `UPLOAD_TOKEN_INVALID`，过期 410 `UPLOAD_TOKEN_EXPIRED`。
 
-POST `/files/{id}/download-tickets` M，或 grant 明确允许 files.download 的 S，{} -> 201 {download_url:"/api/v1/downloads/{ticket}",expires_at}（No-store，候选 60 秒）。GET `/downloads/{ticket}` 必须携带创建时同一 M/S 会话；网关核对 ticket hash、租户、subject/session、当前文件/来源导出范围、权限、扫描状态与到期，然后代理流式返回字节，禁止 302 到对象存储预签名 URL。B 或匿名即使拿到 URL 仍 403；A 登出/撤权后也拒绝。Range 每次重验，发起后的单次传输按连接取消事件尽力中止；不宣称能收回已下载字节。
+PUT `/file-uploads/{token}` 仍要求同一 M 会话、`files.write`、CSRF 和 File 创建人；要求 Content-Length，流式限长、计算 SHA-256、以字节探测 CSV/XLS/XLSX，全部通过后原子移入私有隔离区并返回 204。声明类型不符返回 `FILE_TYPE_NOT_ALLOWED`，超限返回 `FILE_TOO_LARGE`；失败不留下 `.part` 或半对象。
+
+POST `/files/{id}/complete` M+CSRF `{sha256}` -> 202 `file_scan` Job(resource=file)。服务端重读隔离对象核对大小/hash 后创建 Job；重复 complete 返回现 Job，客户端 hash 不符 409 `FILE_HASH_MISMATCH`。独立 worker 使用租约 generation，扫描前后均重验成员与 `files.write`；clean 才进入 ready，感染进入 rejected/`FILE_INFECTED` 并尽力删除隔离字节，扫描器不可用按 3 次上限 retrying→failed，永不降级放行。
+
+GET `/files`/`/{id}` M `files.read` 返回租户内 File DTO，列表使用 cursor，可按 `contact_import`/`export` purpose 与文件状态过滤；other tenant 统一 404 或空列表。DTO 的 `references` 只返回受保护引用的白名单类型、ID 和状态：Contact Import 使用 Import 状态，Export 使用对应 `export_generate` Job 状态；不返回 filters、行内容或存储定位。F10.01-B 只通过内部 handoff 获取同租户、`purpose=contact_import`、`status=ready`、允许格式且 hash 完整的 `{file_id,sha256,status}`；scanning/rejected/跨租户均拒绝。
+
+F20.01-B 下载票据服务 F10.01-C 与 F10.03-A 的 export File：POST `/exports/{id}/download-tickets` 创建 60 秒、same-session 的 `/api/v1/file-downloads/{ticket}`；URL 不是 bearer 权限，网关逐请求核对 ticket SHA-256、M 会话、member、tenant、export dataset 当前所需权限、export/File ready 与到期。import_errors 要求 contacts.import；contacts 要求 contacts.read，完整号码模式额外要求 contacts.pii.read。缺失或跨租户 404，跨会话/撤权 403 `DOWNLOAD_SUBJECT_MISMATCH`，过期 410。响应 `Cache-Control: private,no-store`、`X-Content-Type-Options:nosniff`，支持单段 Range/HEAD；日志只记录 `/file-downloads/{ticket}` 路由模板。S 支持身份下载和公开下载仍未开放。
+
+F20.02-B2A 任意 File private ticket：POST `/files/{id}/download-tickets` M `files.read`+CSRF -> 200 `{ticket_url,expires_at}`。Contact Import 原始文件在签发和每次 GET/HEAD/Range 都要求当前 `files.read`、`contacts.import`、`contacts.pii.read`；upload token 到期不影响已上传 ready 源文件。Export File 必须恰好有一个 owning ExportJob、`export_generate` succeeded，并按 dataset 重验 `contacts.import` 或 `contacts.read`/PII。File 非 ready、活动 file_delete、缺失 storage 返回 409；Export 到期或 ticket 到期 410；缺失/跨租户 404；跨 member/session 或当前权限失效 403 `DOWNLOAD_SUBJECT_MISMATCH`。ticket 最长 60 秒、数据库只存 SHA-256，URL 仍是身份绑定能力而非 bearer；无公开分享、S/P/K 下载、对象存储 302 或任意 storage path。
+
+F20.02-A 安全删除：DELETE `/files/{id}` M `files.write`+CSRF+`If-Match`+`Idempotency-Key` -> 202 `file_delete` Job(resource=file)。只有 `ready`/`rejected`/`failed` File 可提交；仍在 `pending_upload`/`quarantined`/`scanning`/`retrying` 返回 409 `FILE_STATE_CONFLICT`。被 `contact_imports.file_id` 或 `export_jobs.file_id` 引用时返回 409 `RESOURCE_IN_USE`，details 只含白名单引用；已有活动 `file_delete` Job 时，Contact Import 创建返回 409 `FILE_DELETE_IN_PROGRESS`。Contact Import 在读取和最终落库时都检查活动删除 Job，并在落库事务内锁定 File、重验解析时的版本/hash/MIME。同一幂等键与同 File/version 返回同一 Job，改变意图 409；已删除 File 返回最新成功删除 Job。worker 在 File 锁内重验租户、当前权限、版本、状态与引用，删除私有字节后再次按租约 generation 锁定并置为 `deleted`；File 行保留审计，不开放物理行删除、公开 URL 或通用引用。
+
+F20.02-B1 到期保留：仅 `purpose=export`、`status=ready`、File 与 owning ExportJob 均已到期、对应 `export_generate` JobRun 为 succeeded 的 File 可进入系统 `file_delete`。系统 initiator 固定为 `system`，`initiator_id` 保存原 Export requester 供追溯；Contact Import、未到期 File、missing/non-succeeded owner 和额外引用均不得删除。内部调度以 `(purpose,status,expires_at,id)` 索引有界扫描，创建或复用活动 Job；不得开放任意 system delete HTTP 入口。worker 在字节删除前后复核 File version、到期时间、Export 所有权和 Job generation。成功后 File 变 `deleted`、私有字节移除，File/Export/Job 元数据保留；下载继续按到期规则拒绝。该清理不包含隐私擦除、批量删除任意文件或备份删除。
+
+F20.03-A 公告发布核心：M-only `GET /announcements`、GET `/announcements/organizations`、GET `/announcements/{id}`、POST `/announcements`、PATCH `/announcements/{id}`、DELETE `/announcements/{id}`。Create `{title,body,organization_ids,expires_at?}` 要求 `announcements.write`、CSRF 和持久 Idempotency-Key，始终创建 `published=false`；title 1–120、body 1–20,000，正文只按安全纯文本展示，不接受 HTML 执行。`organization_ids` 必须非空、去重、同租户且全部 enabled，空范围不代表全租户。PATCH/DELETE 要求精确 `If-Match`；PATCH 可替换组织集合、编辑正文/到期并发布，发布时 `expires_at` 必须晚于服务端当前时间；DELETE 只停用并保留历史。读取要求 `announcements.read`，按 `(created_at,id)` cursor 排序，q 只做标题/正文字面子串匹配；跨租户/未知 404，缺失权限 403，陈旧版本 409。本切片不包含平台全局公告、富 HTML、附件、公开端投递、通知、字典或公告分析。
 
 公开页面只公开经批准发布的静态资产，不能使用上述私有 ticket 绕过发布审核。上传 URL 是受限单对象写能力，与下载身份校验不是同一协议。
 
-GET/POST `/announcements`、PATCH/DELETE `/announcements/{id}` M；Create={title,body,organization_ids[],published=false,expires_at?}；GET/POST `/dictionaries`、PATCH `/dictionaries/{id}` M；Create={category,code,label,enabled=true}。平台发布到租户需独立 P 操作，不默认让普通租户写全局公告。
+F20.03-B 字典值管理冻结为 M-only `GET /dictionaries`、`GET /dictionaries/{id}`、`POST /dictionaries`、`PATCH /dictionaries/{id}`。Category 固定为 `contact_source/service_region/customer_tier`；其中 `service_region` 只是地区显示标签注册表，不替代 F13 `service_regions` 的 ISO2 约束或访问控制。Create={category,code,label,enabled=true}，要求 `dictionaries.write`+CSRF+持久 Idempotency-Key；code trim 后转小写并匹配 `^[a-z0-9][a-z0-9_-]{1,79}$`，category/code 创建后不可修改；label 1–120。PATCH 只接受 label/enabled，要求 `dictionaries.write`+CSRF+精确 If-Match。读取要求 `dictionaries.read`，列表以 `(created_at,id)` cursor 排序并绑定 q/category/enabled；跨租户/未知 404，重复 code 409。无 DELETE；停用只影响后续选择，不提供通用引用表、伪造 reference_count 或历史 API。平台全局字典不在本切片。
 
 ### API21 审计、作业与运行（F21）
 
-GET `/audit-logs` M query actor/action/from/to/result -> 脱敏只读日志；GET `/jobs`、`/jobs/{id}` M -> Job；POST `/jobs/{id}/cancel`、`/retry` M+If-Match -> Job，只有允许类型/状态且不会未知重发的作业支持 retry。GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
+F21.01-A 租户审计只读查询：M `GET /audit-logs` 要求 `audit.read`，按当前会话租户收口，按 `(created_at,id)` 倒序 cursor 分页。可选过滤 `actor`（actor UUID 精确匹配）、`action`（最多 100 字符精确匹配）、`from`、`to`、`result=success|failure`；`limit` 默认 20、范围 1–100。`from/to` 必须是带时区的 RFC3339 时间，统一转换为 UTC，反序返回 422。DTO 仅返回 `id/created_at/actor_type/actor_id/action/resource_type/resource_id/result/trace_id/redacted_diff`。跨租户无数据，缺少权限或无会话分别 403/401；无修改、删除、清空、导出、平台审计、通知日志、运行日志和 Job 命令。读取响应 `Cache-Control: private, no-store`。
 
-P GET `/platform-jobs`、`/platform-jobs/{id}`、`/platform-audit-logs`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
+F21.01-C 认证失败审计：租户/P 密码失败写 `auth.login_failed`，MFA 失败写 `auth.mfa_failed`，连续失败锁定后的拒绝写 `auth.rate_limited`。事件写到独立 `platform_audit_logs`，固定 `actor_type=system`、`actor_id=null`；仅当租户已解析时填写 `target_tenant_id`。`redacted_metadata` 只含 `realm=tenant|platform`、`stage=password|mfa`、`reason`，不接收或保存用户名、邮箱、电话、密码、TOTP、Cookie、CSRF 或身份哈希。失败计数/challenge attempts 与审计同一事务，审计失败整体回滚且不改变既有外部错误码与文案。P `GET /platform-audit-logs` 要求 `platform.audit.read`，支持 `action`、`target_tenant_id`、带时区的 `from/to`、`result`、`limit` 和绑定筛选的 cursor；M/S/K 不可访问。DTO 仅返回 `id/created_at/actor_type/actor_id/action/target_tenant_id/resource_type/resource_id/result/trace_id/redacted_metadata`，响应 `Cache-Control: private, no-store`，读侧再次过滤敏感键。只读，不提供删除、清空、导出或登录重试。
+
+F21.01-D 通知记录与受控重试：首发仅 email。邀请和密码重置与短时加密通知载荷同事务入队；M `GET /notification-logs` 要求 `notifications.read`，支持 kind/channel/status/from/to/limit/cursor，`GET /notification-logs/{id}` 返回脱敏状态和不可变 attempts。DTO 不返回目标全址、邮件正文、邀请/重置令牌、加密载荷、SMTP secret 或供应商原始响应。`POST /notification-logs/{id}/retry` 要求 `notifications.retry`、MFA、CSRF、If-Match 和 24 小时 Idempotency-Key，仅允许 `failed + retryable=true` 且载荷未过期；accepted 与 unknown 永久禁止通用重试。SMTP accepted 只代表供应商受理，不代表收件人已阅读。读取和重试响应 `Cache-Control: private, no-store`。
+
+F21.02-A 租户 Job 只读列表：M `GET /jobs` 要求 `jobs.read`，按当前会话租户收口。可选过滤 `status`、`kind`（最多 80 字符，精确匹配）、`from`、`to`；分页为 `limit` 默认 20、范围 1–100 和绑定 tenant/filter 的 cursor。排序固定 `(created_at DESC,id DESC)`。时间必须带时区并转换为 UTC，边界包含，反序返回 422。响应复用 Job DTO，不返回 tenant_id、initiator、租约、payload 或 secret。M `GET /jobs/{id}` 继续作为当前租户会话可读的领域 `status_url`，本切片不增加 `jobs.read` 门槛，以保持邀请、导出、文件和连接流程的 202 轮询兼容。本切片无 POST/PATCH/DELETE、cancel、retry、clear 或任意状态推进。列表响应 `Cache-Control: private, no-store`。
+
+F21.02-B 待领取 Job 取消：M `POST /jobs/{id}/cancel` 要求 `jobs.cancel`、CSRF 和精确 `If-Match`。服务端在 tenant-bound 行锁内只允许 `status=pending` 且 `lease_until IS NULL` 的 Job 迁移到 `cancelled`，version +1；running/retrying 返回 409 `STATE_CONFLICT`，陈旧版本返回 409 `VERSION_CONFLICT`，未知/跨租户 404。取消不改写领域资源、计数、result_resource、error_code 或调用者，不撤回任何既有外部副作用。本切片不提供 retry；取消 running/retrying 需要后续 cancel-requested 协议和 worker 检查。
+
+F21.02-C 安全内部 Job 重试：M `POST /jobs/{id}/retry` 要求 `jobs.retry`、CSRF、源 Job 精确 `If-Match` 和持久 `Idempotency-Key`，不接受请求体。只允许 failed、无租约、无 `next_retry_at` 的 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`。服务端不重开源 Job，而是创建 `retry_of_job_id` 指向源 Job 的新 pending Job；源 Job 的 status/version/counters/result/error/initiator 保持不变。原 member 发起人必须仍 active 且保有对应业务权限；任一资源、指针、权限、到期或唯一性条件不满足时 409 并零写入。相同 Idempotency-Key 与相同 source id/version 在 24 小时幂等窗口内返回同一子 Job（200），不同请求 409；不同 key 或窗口过期后重复创建 409。成功首次创建返回 202、子 Job ETag 和 `Cache-Control: private, no-store`。本切片不调用外部写副作用，不包含 connection_check/revoke、file_delete、domain_verification、通知、平台 Job、running/retrying cancel 或 unknown 外部结果重放。
+
+F21.02-D 本地 running/retrying Job 取消：继续使用 M `POST /jobs/{id}/cancel`、`jobs.cancel`、CSRF 和精确 `If-Match`。`pending + lease_until IS NULL` 与白名单内 `retrying` 立即迁移到 `cancelled` 并返回 200；白名单恰好为 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan`。白名单内 `running` 首次请求在 tenant-bound 行锁内写入 `cancel_requested_at/cancel_requested_by`、version +1 并返回 202，字段只表示已接受停止请求，不代表副作用已撤回；同一当前版本重复请求幂等返回当前 Job。worker 在不可逆提交前检查该状态并完成领域清理，先提交的完成保持 succeeded，随后取消返回 409；取消请求先提交则 worker 不再推进业务并最终落 cancelled。请求后 worker 死亡时，过期租约只能被领取用于完成取消，不能重跑业务。Job DTO 只增加 `cancel_requested_at`；请求成员 ID 与租约继续不对外。外部写、connection_check/revoke、file_delete、domain_verification、通知和平台 Job 即使处于 running/retrying 仍返回 409。
+
+F21.02-G 外部连接 Job 恢复：`connection_check` 与
+`connection_revoke` 的 worker 领取使用 60 秒 `lease_until` 和单调
+`lease_generation`；旧 generation 不得提交结果。领取和外部 I/O 前重新核对
+原发起成员仍为 active，check 仍具备 `connections.update`，revoke 仍具备
+`connections.revoke`。check 是只读操作，HTTP 408/429、5xx、网络错误和
+无效响应可重试，最多五次，耗尽后 Job 为
+`failed/PROVIDER_RETRY_EXHAUSTED`；明确 4xx 为
+`failed/PROVIDER_REJECTED`。Evolution `open/active` 统一映射为 active，
+`connecting/close` 映射为待验证或降级状态。revoke 在提交时已把连接置为 `disabled`，除明确
+4xx `PROVIDER_REJECTED` 和 2xx 成功外，网络断开、超时、408/429、5xx、无效
+响应或 running worker 死亡均落 `failed/EXTERNAL_RESULT_UNKNOWN`，不得自动
+再次调用 provider logout。check 版本陈旧时落
+`failed/CONNECTION_VERSION_CHANGED` 且零外部调用；发起人权限失效时落
+`failed/INITIATOR_PERMISSION_REVOKED`。连接状态因后台结果实际变化时递增
+connection version。两者继续拒绝 `jobs.cancel` 与 `jobs.retry`，不新增外部
+重试/取消 HTTP 端点。
+
+F21.02-H1A Platform Job 只读基础：新增 P-only
+`GET /platform-jobs` 与 `GET /platform-jobs/{id}`，要求
+`platform.jobs.read`。列表支持 `status`、`kind`、`from`、`to`、`limit`、
+`cursor`，固定按 `(created_at DESC,id DESC)`；cursor 绑定状态、类型和时间
+筛选。DTO 仅返回
+`id/kind/status/processed/succeeded/failed/resource/result_resource/error_code/created_at/status_url/version`，
+不返回 tenant、发起人、租约、payload 或秘密。资源 URL 只有存在真实
+P-readable 路由时才返回，否则为 null。平台 Job 与租户 `/jobs` 物理隔离。
+本切片不挂载平台 Job 创建、cancel、retry 或 delete；完整契约中的命令端点
+仍归后续 H1B/H1C。
+
+GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
+
+P GET `/platform-jobs`、`/platform-jobs/{id}`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。`GET /platform-audit-logs` 已由 F21.01-C 单独冻结。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
 
 POST `/socket-tickets` M/S {audience:"manage"} -> 201 {ticket,expires_at}；POST `/public/socket-tickets` V {audience:"visitor"} 同输出，绑定父会话及资源范围，60 秒单次使用。握手和后续订阅依 EVENTS，不能创建任意 tenant ticket。
 
-备份/恢复由受控运行手册和专用运维身份执行，不暴露网页任意 shell/数据库导入端点。POST `/privacy-requests` M {subject_type,subject_id,action:"export"或"erase",reason} -> 201 {id,decision:"pending",version}；GET `/privacy-requests`/`/{id}` 有 privacy.review 权的 M 或原申请者按范围查询。POST `/privacy-requests/{id}/approve` M（privacy.approve）{}+If-Match -> 202 Job，批准和 Job 同事务；POST `/{id}/reject` {reason}+If-Match -> 200 rejected，无作业。subject 和批准者均验证当前权限；未批准绝不执行 erase。
+备份/恢复由受控运行手册和专用运维身份执行，不暴露网页任意 shell/数据库导入端点。F21.03-A 隐私请求使用 `privacy.review` 创建、tenant-review 列表和读取；原始申请人可读取自己的请求。POST `/privacy-requests` {subject_type,subject_id,action:"export"或"erase",reason}，要求 CSRF 和持久 Idempotency-Key，首次返回 201、同意图重放返回 200，始终为 pending 且不创建 Job。F21.03-A 只开放已有模型的 `subject_type=contact`；`visitor/site_identity` 写入表枚举但接口返回 409，等待 T09。GET 列表/详情和创建成功响应返回 version/ETag。POST `/privacy-requests/{id}/approve` 和 `/{id}/reject` 要求 `privacy.approve`、CSRF 和精确 If-Match；申请人不能审批自己的请求。批准在请求行锁内同事务创建唯一 pending `privacy_export`/`privacy_erase` Job 并写入 `job_id/decided_by/decided_at`，返回 202 `{request,job}`；驳回写 reason 且不创建 Job，返回 200。重复决定 409、陈旧版本 409、跨租户 404。
+
+F21.03-B1 Contact 隐私导出执行：批准 `action=export` 时同事务创建
+`ExportJob(dataset="privacy_contact")`。独立 privacy worker 领取
+`kind="privacy_export"` Job，重新核对 approved 请求、Job、ExportJob、
+Contact、approver 当前有效权限和 lease generation，生成 UTF-8 JSON
+`contact-privacy-export-v1`。报告只含 Contact 资料、identities、同意记录、
+会话、文本消息及关键词命中；不含附件字节、其他联系人/租户、成员负责人/
+已读游标、秘密、审计或备份。上限为 1,000 会话、10,000 文本消息、
+10,000 关键词命中和 10 MiB，超限 failed，不截断。结果复用私有
+`purpose=export` File 和 24 小时到期。
+
+rev34 的 downgrade 在存在已生成 `privacy_contact` File 时失败并要求先清理
+私有字节；迁移不得只删除 ExportJob 元数据而留下无法追踪的完整 PII 文件。
+
+F21.03-B2 Contact 隐私擦除冻结：approved `privacy_erase` 由独立 worker 执行。
+receipt phase 为 `preflight -> files -> database -> succeeded`；可恢复的存储
+或租约问题内部 retrying，权限撤销、活动 Import/导出、未知外发、File 超限
+或不可恢复存储错误为 failed。succeeded 表示当前企业平台本地域完成：
+Contact 仅保留无 PII tombstone，identities/同意/会话/文本消息/消息子记录/
+关键词命中已删除，Import 行 PII 和匹配 Inbox payload 已脱敏，隐私/联系人/
+Import 派生 File 字节已删除。金额、额度、审计和 Job 事实保留。备份按
+DEC05 30 天保留淘汰，供应商/WhatsApp 远端副本不在删除承诺内。
+
+GET `/privacy-requests/{id}/erase` M `privacy.review` 返回 request_id、Job
+status、无 PII counts、files_deleted、completed_at、error_code 和固定
+remote-copy notice。仅支持 Contact action=erase；其他 action 409、跨租户
+404、无权限 403。不提供 erase retry、cancel、clear 或下载。
+rev35 新增 tenant-bound `privacy_erase_receipts` 与 `privacy_erase_files`；
+存在 succeeded receipt 时迁移拒绝 downgrade。
+
+GET `/privacy-requests/{id}/export` 要求 `privacy.review`，返回 request_id、
+Job status、file 元数据和 `download_available`。POST
+`/privacy-requests/{id}/download-tickets` 还要求 CSRF，并只允许原 requester
+或 approver 获取 60 秒 tenant/member/M auth session 绑定 ticket；其他
+reviewer 403。ticket 每次 GET/HEAD/Range 继续重验主体、权限、File、
+owner Job 和到期。隐私 export File 不出现在通用 `/files` 列表/详情。
+F21.03-B1 不执行 erase、缓存/对象存储/备份处理或恢复演练。
 
 撤回可选分析同意是访客本人即时动作，不等待上述管理员批准；API15 对单条访问明细的授权删除可以直接创建清理 Job，涉及整主体跨模块 erase 才走 privacy_requests 审批。两者不能混用导致撤回继续追踪。
 
@@ -407,9 +534,9 @@ GET/PATCH `/content-presets/{id}` M（PATCH If-Match）；DELETE `/{id}` -> 204 
 
 VisitorConversation 增加 message_count、unread_count、last_message_seq、my_read_seq、visitor_presence、transport_status（后者由本站连接层推导，不等同访客在线）。visitor_messages 加服务器会话内严格递增 seq；同 client_message_id 重放不得增加 seq/count。
 
-GET `/visitor-conversations` 增加 q（同意范围内显示名或精确会话 ID）、presence=all|online|offline、unread_only。read_seq 按 membership 独立持久化；unread_count 为当前用户可读且 sender=visitor 且 seq>my_read_seq 的未删除消息数。未打开、后台隐藏标签和列表轮询不标已读。
+F07.01-A read_seq 按 membership 独立持久化；unread_count 为当前用户可读且 sender=visitor 且 seq>my_read_seq 的未删除消息数。未打开、后台隐藏标签和列表轮询不标已读。GET `/visitor-conversations` 在 A 只支持 status/assignee_id/limit/cursor；q/presence/unread_only 的高级筛选属 B 候选。
 
-POST `/visitor-conversations/{id}/read` M（visitor.message.read）{through_seq:Int} -> 200 {my_read_seq,unread_count}；through_seq 必须是已展示给该会话当前成员的合法序号，服务器拒绝超过 last_message_seq，原子 max 更新，旧游标/重复请求不回退。UI 在会话获得焦点且消息成功呈现后提交可见消息最大序号，而不是发送请求前盲目清零；同时到达的新消息仍未读。
+POST `/visitor-conversations/{id}/read` M {message_id} -> 200 VisitorConversation；message_id 必须属于同一租户和会话，服务器读取其 seq 并原子 max 更新，不接受客户端任意 through_seq，旧游标/重复请求不回退。UI 在消息成功呈现后由明确操作提交该消息 ID，不在发送请求前盲目清零；同时到达的新消息仍未读。
 
 V POST `/public/conversations/{id}/read` {through_seq} 同规则，只更新该 visitor_session 的独立游标，计入 sender=member 的未读；不同 tab 共用访客游标。成员 A 已读不改变成员 B；转交不自动清新负责人的未读。hide-before 仅显示隐藏，不改变任何 read_seq；清空输入仅清编辑框。删除消息从计数中排除但已读游标不回退，关对话不等于已读。
 

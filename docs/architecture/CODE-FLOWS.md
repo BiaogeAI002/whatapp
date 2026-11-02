@@ -75,11 +75,13 @@ sequenceDiagram
 
 ## WF05 联系人导入、同意与导出
 
-对应 F10；API10；SM05。选择手工/文件 -> 安全上传/扫描 -> 解析列和 E.164 -> 行错误/重复预览 -> 用户确认 -> 单次导入作业 -> 按租户唯一联系人 upsert -> 同意证明另行写入 -> 导出结果。
+对应 F10；API10；SM05。联系人内核可先单独创建/编辑并登记追加式同意；导入路径为选择手工/文件 -> 安全上传/扫描 -> 解析列和 E.164 -> 行错误/重复预览 -> 用户确认 -> 单次导入作业 -> 按租户唯一联系人 upsert -> 同意证明另行写入 -> 导出结果。
 
 POST contact-imports 返回验证 Job 和 resource.import_id -> 轮询 Job -> GET ImportView 获取 ready/file_hash/mapping_hash/version -> confirm 原样回传两个服务器 hash 和 Import ETag -> 处理 Job。mapping 变动 ready -> validating，使旧确认无效；Job ETag 不能代替 Import ETag。任务结果使用 result_resource URL，不让前端猜 Job ID 等于 Import ID。
 
 号码为合法格式不代表已有 WhatsApp 或当前活跃。导入重复联系人不能覆盖退订；同意需要来源/用途/版本/时间证据。重新订阅必须显式新事件，不让 CSV 的 `subscribed=true` 自动恢复。
+
+F10-A 的当前决定按 tenant+contact+purpose 的 `occurred_at,id` 倒序取最新事件；乱序旧 grant 只保留历史，不覆盖较晚 withdraw。opt-out 追加 marketing withdraw；联系人 upsert、标签编辑和导入都不得清除 suppression。
 
 导出执行时重验权限，输出脱敏/授权列并防公式注入；Job -> export -> file_id -> download-ticket -> 同 M/S 身份 GET downloads 流式网关。网关每次检查当前权限/会话/文件范围，不重定向对象存储 URL；另一租户即使复制 ticket URL 仍拒绝。文件已下载到用户设备的字节不可撤回，不作过度保证。
 
@@ -140,6 +142,8 @@ PV/UV 只在 granted 事件上计算；当前可计算窗口内 UV 使用 analyt
 配置 GET namespace head -> 写 key 生成 candidate_version/base_version -> Job validate -> GET revision 看到 passed -> activate If-Match 当前 head.version；另一个人先激活则 409，原版本仍有效。rollback 产生新候选并重测 secret 引用，不直接激活无效旧秘密。P 使用独立 G 配置 head/revision/job。
 
 作业租约/attempt/重试上限持久化。重试前重验资源版本和权限；恢复库/对象后核对账单、Outbox、发送 unknown，不能全部重新发送。恢复只涵盖企业平台业务数据，不实施他人账号凭据恢复。
+
+Contact privacy export：approved `privacy_export` Job -> privacy worker 领取并复核 Contact/approver/lease -> 有界读取 Contact、identities、同意、会话、文本消息和关键词命中 -> 生成 private JSON File -> requester/approver 获取 60 秒同 M 会话 ticket -> GET/HEAD/Range 重验权限和到期 -> 24 小时后 retention 清理。报告超限 failed，不截断；erase、附件字节和备份处理仍走独立后续。
 
 ## WF12 沙箱商品与订单
 

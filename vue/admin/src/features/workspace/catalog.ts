@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'contacts' | 'consents' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'developer' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'platform-audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'platform-jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -39,12 +39,12 @@ export const pages: PageDefinition[] = [
   page('translations', '翻译任务', '客户运营', 'F07', '原文与译文对照，人工确认后才允许发送。', ['目标语言', '原文', '译文'], ['创建翻译', '详情']),
   page('api-keys', 'API 密钥', '开发者', 'F08', '创建最小权限、限定连接范围且可轮换的租户 API 密钥。', ['Scope', '资源范围', '到期时间'], ['创建密钥', '轮换', '吊销'], 'api-keys'),
   page('api-requests', '调用记录', '开发者', 'F08', '请求关联、路由、状态、时间和授权范围。', ['请求 ID', '路由', 'HTTP状态'], [], 'api-requests'),
-  page('developer', '文档与沙箱', '开发者', 'F08', '契约、示例及固定场景沙箱测试。', ['场景', 'API路径', '请求方法'], ['查看契约', '本地测试']),
+  page('developer', '文档与只读测试', '开发者', 'F08', '下载评审契约和示例，并对已连接渠道运行固定只读测试。', ['场景', '连接', '任务状态'], ['下载契约', '运行只读测试'], 'developer'),
   page('keyword-rules', '关键词规则', '客户运营', 'F09', '精确/包含匹配、规则版本、启停与归档。', ['短语', '匹配方式', '版本'], ['新建规则', '编辑', '停用'], 'keyword-rules'),
   page('keyword-hits', '命中与扫描', '客户运营', 'F09', '本人新增基准、命中筛选、有限范围补扫和查询刷新。', ['规则', '对话', '命中时间'], ['立即扫描', '从现在起看新增', '详情'], 'keyword-hits'),
-  page('contacts', '联系人', '客户运营', 'F10', '联系人、标签与合法来源；格式有效不代表账号注册。', ['号码（脱敏）', '标签', '来源']),
-  page('contact-imports', '导入与导出', '客户运营', 'F10', '文件列映射、逐行变量、重复冲突与错误清单。', ['文件', '有效行', '错误行'], [], 'contact-import'),
-  page('consents', '同意与退订', '客户运营', 'F10', '同意证据、目的、政策版本、退订及屏蔽。', ['目的', '证明引用', '政策版本'], ['登记证据', '退订', '详情']),
+  page('contacts', '联系人', '客户运营', 'F10', '联系人、标签与合法来源；格式有效不代表账号注册。', ['号码（脱敏）', '标签', '来源'], ['新建联系人', '编辑'], 'contacts'),
+  page('contact-imports', '联系人导入', '客户运营', 'F10', '手工行与扫描通过的 CSV/XLS/XLSX 共用校验、冲突选择和确认流程；错误导出仍属后续切片。', ['输入方式', '有效行', '错误行'], [], 'contact-import'),
+  page('consents', '同意与退订', '客户运营', 'F10', '同意证据、目的、政策版本、退订及屏蔽。', ['目的', '证明引用', '政策版本'], ['登记证据', '退订'], 'consents'),
   page('campaigns', '营销活动', '营销与内容', 'F11', '模板、受众、逐人变量、预检、计划、暂停与报告。', ['模板', '受众', '计划时间'], [], 'campaign'),
   page('message-templates', '消息模板', '营销与内容', 'F11', '审批模板与本地内容预设区分展示。', ['语言', '审批状态', '变量'], ['新增预设', '同步审批状态', '归档']),
   page('template-market', '模板市场', '页面与发布', 'F12', '目录、版本、设备、语言、安装与无副作用预览。', ['设备', '语言', '版本'], [], 'template-market'),
@@ -65,8 +65,10 @@ export const pages: PageDefinition[] = [
   page('announcements', '公告', '系统与运行', 'F20', '组织范围、有效期、草稿与发布。', ['范围', '正文', '有效期'], [], 'announcements'),
   page('dictionaries', '字典', '系统与运行', 'F20', '固定类别、代码、标签和启停。', ['类别', '代码', '标签'], [], 'dictionaries'),
   page('audit-logs', '审计日志', '日志与任务', 'F21', '追加式审计只读筛选、主体、动作、结果和请求关联。', ['主体', '动作', '请求 ID'], [], 'audit-logs'),
+  page('platform-audit-logs', '平台认证失败审计', '日志与任务', 'F21', 'P 会话只读查询租户/P 登录、MFA 和限流失败；不保存原始身份或秘密。', ['事件类型', '阶段', '原因'], [], 'platform-audit-logs', { platform: true }),
+  page('platform-jobs', '平台任务', '日志与任务', 'F21', 'P 会话只读查询全局平台作业；不显示发起人、租约或秘密，不提供命令入口。', ['任务类型', '状态', '错误码'], [], 'platform-jobs', { platform: true }),
   page('runtime-logs', '运行日志', '日志与任务', 'F21', '等级、事件、请求关联；无原始秘密或异常正文。', ['等级', '事件', '请求 ID'], [], 'runtime-logs'),
-  page('notification-logs', '通知记录', '日志与任务', 'F21', '通知受理与实际投递区分；外发供应商未接入。', ['渠道', '投递结果', '请求 ID'], [], 'notification-logs'),
+  page('notification-logs', '通知记录', '日志与任务', 'F21', '邮件受理、明确失败与结果未知分开呈现；unknown 禁止通用重发。', ['渠道', '投递结果', '请求 ID'], [], 'notification-logs'),
   page('jobs', '任务调度', '日志与任务', 'F21', '任务进度、结果、重试、取消；演示不创建真实作业。', ['类型', '进度', '结果'], [], 'jobs'),
   page('privacy', '隐私与恢复', '日志与任务', 'F21', '隐私导出/擦除审批与备份恢复手册；不提供网页执行 shell。', ['主体', '申请目的', '审批人'], [], 'privacy'),
   page('demo-shop', '沙箱商店', '商业管理', 'F22', '虚构商品、订单金额快照、倒计时和模拟付款；不会收费或发货。', [], [], 'demo-shop', { reason: 'DEC06 仅批准明确标识的沙箱展示；真实支付与履约另立规格' }),

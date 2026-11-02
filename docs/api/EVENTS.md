@@ -67,11 +67,51 @@
 
 job payload 仅 scope/job_id/tenant_id（tenant scope）/resource_type/resource_id/initiator_type/initiator_id/expected_resource_version/trace_id；名称与 JobContext、job_runs 对齐。平台任务读取 platform_job_runs，租户任务读取 job_runs；不能因 user_id 相同就把 P 当 M。发送任务以 message_id 重建持久 SendIntent，并重新检查 purpose/basis/当前主体权限/同意/窗口，逐次记录 message_policy_checks。
 
+F21.02-G 的 connection check/revoke worker 在 provider 调用前先提交 Job
+claim：`running`、`attempt+1`、`lease_until=now+60s`、
+`lease_generation+1`，并重新核对原发起成员和当前权限。provider 调用不占用
+数据库事务；结果只允许由相同 generation 提交。check 最多尝试五次并可安全
+重试暂态读失败。revoke 除明确 2xx 或 4xx 外，网络/5xx/无效响应以及过期
+running 均落 `failed/EXTERNAL_RESULT_UNKNOWN`，后续 worker 不得再次调用
+logout。该契约不增加新事件、接口或平台 Job。
+
 明确暂态失败：最多 5 次候选，指数退避和上游 Retry-After；外部明确未接受才从 submitting -> retry_wait -> queued，unknown 不自动 retry。作业租约建议 60 秒且长作业续租；失去租约禁止旧 generation 新发请求，但已经取得的可信结果仍交由状态合并器记录，不能丢弃证据后再次发送。
 
-回执早于 HTTP 结果时，先入 Inbox/message_receipts。可用可信外部 ID/correlation 匹配则允许 submitting -> delivered/read/failed；暂时无法匹配时 message_id=null，后续匹配任务补齐，禁止靠号码/时间猜测。晚到 accepted 或 timeout 不能覆盖已经 delivered/read；一直未知进入核对，不放回正常派发队列。
+回执早于 HTTP 结果时，先入 Inbox/message_receipts。F21.02-E 只接受同
+tenant+connection 的精确 external message ID，或合法 UUID 且精确匹配
+outbound client_message_id 的 correlation；禁止靠号码/正文/时间猜测。可信
+回执允许 submitting -> delivered/read/failed，并封口当前 attempt。暂无法
+匹配时 message_id=null。stale submitting 超过 120 秒由独立
+message_reconciliation_worker 收为 unknown/worker_lease_lost，reservation
+转 reconciliation_required 且 bucket reserved 保持。之后
+accepted/delivered/read 结算 consumed，confirmed failed 结算 released；晚到
+failure 不能覆盖已 delivered/read，也不重复释放额度。unknown 永不回到正常
+派发队列。
 
-任务类别：message_delivery、provider_sync、contact_import、campaign_dispatch、keyword_scan、translation、template_validation、analytics_aggregate、data_export、file_scan、privacy_erase、notification、billing_aggregate、egress_check、demo_payment。每类独立并发/资源配额，避免大导出阻塞收发。
+任务类别：message_delivery、provider_sync、contact_import、campaign_dispatch、keyword_scan、translation、template_validation、analytics_aggregate、data_export、file_scan、privacy_export、privacy_erase、notification、billing_aggregate、egress_check、demo_payment。`privacy_export` 与 `privacy_erase` 使用独立 worker 和资源配额；erase 的 File 阶段失败可重试同一 receipt，数据库最终擦除与幂等审计在同一事务完成，不能因文件已删而提前宣布成功。
+
+F21.01-B 的租户权限审计事件固定为 `role.create`、`role.update`、
+`member.roles_changed`、`member.status_changed`。HTTP 路由传入当前 M actor；
+审计 INSERT 与角色/成员权限、`authz_version`、member_roles 在同一事务。
+邀请接受事务首次绑定角色时也写 `member.roles_changed`，actor 为接受后的成员；
+审计失败必须回滚邀请消费、用户、成员和角色绑定。
+redacted diff 只含 role name/permission_codes/enabled 或 member role UUID/status
+的 before/after，不记录身份凭据、请求正文或联系方式。审计写失败时业务变更
+回滚，不能出现已撤销权限但无审计记录的结果。
+
+F21.01-C 的认证拒绝事件固定为 `auth.login_failed`、`auth.mfa_failed`、
+`auth.rate_limited`，写入平台审计并把 actor 固定为不可归因的 `system`。
+`target_tenant_id` 只在租户已经解析时写入；未知租户、未知平台主体与 MFA
+challenge 失效不得通过元数据反推原始 identity。元数据只含 `realm`、`stage`、
+`reason`。密码失败计数或 challenge attempts 与审计同一事务；审计 INSERT
+失败时整个拒绝路径回滚，不能留下计数已增加但无审计的事件。P 查询使用独立
+`platform.audit.read`，M/S/K audience 均不可读取。
+
+F21.01-D 通知投递事件由邀请和密码重置事务创建工作项，worker 只追加
+`accepted/failed/unknown` attempt。accepted 是供应商受理，不是最终送达；
+unknown 可能已外发，自动任务和通用 retry 均禁止再次调用供应商。失败计数
+有上限，人工 retry 只作用于明确失败且仍可用的加密载荷。载荷过期后清除，
+保留无身份通知状态和稳定错误码。
 
 ## 6. 重复、乱序、恢复验收
 

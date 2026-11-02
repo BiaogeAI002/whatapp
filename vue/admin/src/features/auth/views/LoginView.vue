@@ -82,7 +82,7 @@ async function verifyMfa() {
           <ElButton type="primary" :loading="busy" @click="verifyMfa">验证并登录</ElButton>
         </template>
         <ElButton native-type="submit" type="primary" :loading="busy">登录</ElButton>
-        <RouterLink class="text-center text-sm text-blue-600" to="/register">使用邀请注册</RouterLink>
+        <div class="flex justify-center gap-4 text-sm"><RouterLink class="text-blue-600" to="/forgot-password">忘记密码</RouterLink><RouterLink class="text-blue-600" to="/register">使用邀请注册</RouterLink></div>
         <RouterLink class="auth-demo-link" to="/">进入前端演示（无需后端）</RouterLink>
       </form></ElCard></section>
   </main>

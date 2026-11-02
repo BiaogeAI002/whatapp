@@ -28,6 +28,12 @@ class ProviderSendResult:
     status: str | None = None
 
 
+@dataclass(frozen=True)
+class ProviderMessageEvidence:
+    external_message_id: str
+    statuses: tuple[str, ...]
+
+
 class ProviderAdapter(Protocol):
     def create_session(self, external_id: str) -> None: ...
 
@@ -47,6 +53,12 @@ class ProviderAdapter(Protocol):
         recipient: str,
         text: str,
     ) -> ProviderSendResult: ...
+
+    def fetch_message_evidence(
+        self,
+        external_id: str,
+        external_message_id: str,
+    ) -> ProviderMessageEvidence | None: ...
 
     def verify_webhook(
         self,

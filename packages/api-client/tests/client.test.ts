@@ -144,6 +144,860 @@ describe('ApiClient', () => {
     })
   })
 
+  it('manages F10 contacts, consent history and opt-out mutations', async () => {
+    const contact = {
+      id: '11111111-1111-4111-8111-111111111111',
+      phone: null,
+      phone_masked: '+86****8000',
+      display_name: '客户 A',
+      tags: ['lead', 'vip'],
+      source: 'manual',
+      suppressed: true,
+      version: 2,
+    }
+    const consent = {
+      id: '22222222-2222-4222-8222-222222222222',
+      contact_id: contact.id,
+      channel: 'whatsapp',
+      purpose: 'marketing' as const,
+      action: 'withdraw' as const,
+      source: 'member_request',
+      evidence_ref: 'request-1',
+      policy_version: 'policy-v1',
+      occurred_at: '2026-10-25T12:00:00Z',
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-contacts' },
+            trace_id: 'csrf-contacts',
+          })
+        }
+        if (path === '/api/v1/contacts' && init?.method === 'POST') {
+          return jsonResponse(201, { data: contact, trace_id: 'contact-create' })
+        }
+        if (path === `/api/v1/contacts/${contact.id}` && init?.method === 'PATCH') {
+          return jsonResponse(200, {
+            data: { ...contact, display_name: '客户 A2', version: 3 },
+            trace_id: 'contact-update',
+          })
+        }
+        if (
+          path === `/api/v1/contacts/${contact.id}/consents`
+          && init?.method === 'POST'
+        ) {
+          return jsonResponse(201, { data: consent, trace_id: 'consent-create' })
+        }
+        if (path === `/api/v1/contacts/${contact.id}/opt-out`) {
+          return jsonResponse(204, null)
+        }
+        if (path === `/api/v1/contacts/${contact.id}/consents`) {
+          return jsonResponse(200, {
+            data: [consent],
+            trace_id: 'consent-list',
+          })
+        }
+        if (path === `/api/v1/contacts/${contact.id}`) {
+          return jsonResponse(200, { data: contact, trace_id: 'contact-read' })
+        }
+        return jsonResponse(200, {
+          data: [contact],
+          page: { limit: 20, next_cursor: 'cursor-contacts' },
+          trace_id: 'contact-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listContacts({
+      q: '客户',
+      tag: 'vip',
+      limit: 20,
+      cursor: 'cursor-1',
+    })
+    const created = await client.createContact({
+      phone: '13800138000',
+      default_region: 'CN',
+      display_name: '客户 A',
+      source: 'manual',
+      tags: ['lead', 'vip'],
+    })
+    const read = await client.getContact(contact.id)
+    const updated = await client.updateContact(
+      contact.id,
+      { display_name: '客户 A2', tags: ['customer'] },
+      2,
+    )
+    const history = await client.listConsents(contact.id)
+    const createdConsent = await client.createConsent(contact.id, {
+      channel: 'whatsapp',
+      purpose: 'marketing',
+      action: 'withdraw',
+      source: 'member_request',
+      evidence_ref: 'request-1',
+      policy_version: 'policy-v1',
+      occurred_at: '2026-10-25T12:00:00Z',
+    })
+    await client.optOutContact(contact.id, {
+      channel: 'whatsapp',
+      reason: 'requested',
+    })
+
+    expect(listed.data[0]?.phone).toBeNull()
+    expect(listed.page.next_cursor).toBe('cursor-contacts')
+    expect(created.data.tags).toEqual(['lead', 'vip'])
+    expect(read.data.phone_masked).toBe('+86****8000')
+    expect(updated.data.version).toBe(3)
+    expect(history.data[0]?.action).toBe('withdraw')
+    expect(createdConsent.data.purpose).toBe('marketing')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/contacts?q=%E5%AE%A2%E6%88%B7&tag=vip&limit=20&cursor=cursor-1',
+    )
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contacts',
+    })
+    expect(requests[4]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contacts',
+      'If-Match': '"2"',
+    })
+    expect(requests[6]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contacts',
+    })
+    expect(JSON.parse(String(requests[6]?.init?.body))).toMatchObject({
+      purpose: 'marketing',
+      action: 'withdraw',
+    })
+    expect(requests[7]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contacts',
+    })
+    expect(JSON.parse(String(requests[7]?.init?.body))).toEqual({
+      channel: 'whatsapp',
+      reason: 'requested',
+    })
+  })
+
+  it('manages F10.01A manual imports, rows, resolutions and confirmation', async () => {
+    const importId = '11111111-1111-4111-8111-111111111111'
+    const job = {
+      id: '22222222-2222-4222-8222-222222222222',
+      kind: 'contact_import_validate',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'contact_import',
+        id: importId,
+        url: `/api/v1/contact-imports/${importId}`,
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/22222222-2222-4222-8222-222222222222',
+      version: 1,
+    }
+    const contactImport = {
+      id: importId,
+      source_kind: 'manual' as const,
+      status: 'ready' as const,
+      counts: {
+        total: 2,
+        valid: 1,
+        error: 0,
+        duplicate: 0,
+        conflict: 1,
+      },
+      default_region: 'CN',
+      source_hash: 'a'.repeat(64),
+      config_hash: 'b'.repeat(64),
+      validation_job_id: job.id,
+      processing_job_id: null,
+      confirmed_by: null,
+      created_at: '2026-10-26T10:00:00Z',
+      version: 2,
+    }
+    const row = {
+      id: '33333333-3333-4333-8333-333333333333',
+      row_number: 1,
+      normalized_contact_ref: 'c'.repeat(64),
+      phone: '+86****1234',
+      phone_masked: '+86****1234',
+      display_name: '客户 A',
+      variables: { first_name: 'A' },
+      disposition: 'conflict' as const,
+      selected: false,
+      error_codes: ['VARIABLE_CONFLICT'],
+      contact_id: null,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-import' },
+            trace_id: 'csrf-import',
+          })
+        }
+        if (path === '/api/v1/contact-imports/manual') {
+          return jsonResponse(202, { data: job, trace_id: 'import-create' })
+        }
+        if (path === `/api/v1/contact-imports/${importId}/row-resolutions`) {
+          return jsonResponse(202, { data: job, trace_id: 'import-resolve' })
+        }
+        if (path === `/api/v1/contact-imports/${importId}/confirm`) {
+          return jsonResponse(202, {
+            data: { ...job, kind: 'contact_import_apply' },
+            trace_id: 'import-confirm',
+          })
+        }
+        if (path.startsWith(`/api/v1/contact-imports/${importId}/rows`)) {
+          return jsonResponse(200, {
+            data: [row],
+            page: { limit: 20, next_cursor: 'row-cursor' },
+            trace_id: 'import-rows',
+          })
+        }
+        if (path === `/api/v1/contact-imports/${importId}`) {
+          return jsonResponse(200, {
+            data: contactImport,
+            trace_id: 'import-detail',
+          })
+        }
+        if (path === `/api/v1/jobs/${job.id}`) {
+          return jsonResponse(200, { data: job, trace_id: 'job-read' })
+        }
+        return jsonResponse(500, { error: { code: 'unexpected', message: path } })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createManualContactImport(
+      {
+        rows: [
+          {
+            phone: '13900001234',
+            display_name: '客户 A',
+            variables: { first_name: 'A' },
+          },
+        ],
+        default_region: 'CN',
+      },
+      'manual-import-create-0001',
+    )
+    const detail = await client.getContactImport(importId)
+    const rows = await client.listContactImportRows(importId, {
+      disposition: 'conflict',
+      limit: 20,
+    })
+    const resolved = await client.resolveContactImport(
+      importId,
+      {
+        choices: [
+          {
+            normalized_contact_ref: row.normalized_contact_ref,
+            row_id: row.id,
+          },
+        ],
+      },
+      2,
+    )
+    const confirmed = await client.confirmContactImport(
+      importId,
+      {
+        source_hash: contactImport.source_hash,
+        config_hash: contactImport.config_hash,
+      },
+      2,
+      'manual-import-confirm-0001',
+    )
+    const readJob = await client.getJob(job.id)
+
+    expect(created.data.resource.id).toBe(importId)
+    expect(detail.data.counts.conflict).toBe(1)
+    expect(rows.data[0]?.phone).toBe('+86****1234')
+    expect(rows.page.next_cursor).toBe('row-cursor')
+    expect(resolved.data.kind).toBe('contact_import_validate')
+    expect(confirmed.data.kind).toBe('contact_import_apply')
+    expect(readJob.data.id).toBe(job.id)
+    expect(requests[1]?.input).toBe('/api/v1/contact-imports/manual')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-import',
+      'Idempotency-Key': 'manual-import-create-0001',
+    })
+    expect(requests[3]?.input).toBe(
+      `/api/v1/contact-imports/${importId}/rows?disposition=conflict&limit=20`,
+    )
+    expect(requests[4]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-import',
+      'If-Match': '"2"',
+    })
+    expect(requests[5]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-import',
+      'If-Match': '"2"',
+      'Idempotency-Key': 'manual-import-confirm-0001',
+    })
+  })
+
+  it('manages F20.01-A private uploads without exposing storage metadata', async () => {
+    const fileId = '33333333-3333-4333-8333-333333333333'
+    const intent = {
+      file_id: fileId,
+      upload_url: '/api/v1/file-uploads/private-capability',
+      expires_at: '2026-10-27T02:15:00.000000Z',
+      version: 1,
+    }
+    const file = {
+      id: fileId,
+      purpose: 'contact_import' as const,
+      filename: 'contacts.csv',
+      declared_mime: 'text/csv',
+      detected_mime: 'text/csv',
+      size_bytes: 42,
+      sha256: 'a'.repeat(64),
+      status: 'ready' as const,
+      scan_engine: 'clamav',
+      scan_checked_at: '2026-10-27T02:00:01.000000Z',
+      error_code: null,
+      created_at: '2026-10-27T02:00:00.000000Z',
+      updated_at: '2026-10-27T02:00:01.000000Z',
+      version: 4,
+    }
+    const job = {
+      id: '44444444-4444-4444-8444-444444444444',
+      kind: 'file_scan',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: { type: 'file', id: fileId, url: `/api/v1/files/${fileId}` },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-27T02:00:00.000000Z',
+      status_url: '/api/v1/jobs/44444444-4444-4444-8444-444444444444',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-files' },
+            trace_id: 'csrf-files',
+          })
+        }
+        if (path === '/api/v1/files/upload-intents') {
+          return jsonResponse(201, { data: intent, trace_id: 'file-intent' })
+        }
+        if (path === intent.upload_url) {
+          return { ok: true, status: 204 } as unknown as Response
+        }
+        if (path === `/api/v1/files/${fileId}/complete`) {
+          return jsonResponse(202, { data: job, trace_id: 'file-complete' })
+        }
+        if (path === `/api/v1/files/${fileId}`) {
+          return jsonResponse(200, { data: file, trace_id: 'file-detail' })
+        }
+        return jsonResponse(200, {
+          data: [file],
+          page: { limit: 20, next_cursor: 'file-cursor' },
+          trace_id: 'file-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createFileUploadIntent(
+      {
+        filename: 'contacts.csv',
+        mime: 'text/csv',
+        size_bytes: 42,
+        purpose: 'contact_import',
+      },
+      'file-intent-create-123456',
+    )
+    await client.uploadPrivateFile(intent.upload_url, new Uint8Array([1, 2, 3]))
+    const completed = await client.completePrivateFile(fileId, {
+      sha256: file.sha256,
+    })
+    const detail = await client.getPrivateFile(fileId)
+    const listed = await client.listPrivateFiles({
+      purpose: 'contact_import',
+      status: 'ready',
+      limit: 20,
+    })
+
+    expect(created.data.upload_url).toBe(intent.upload_url)
+    expect(completed.data.kind).toBe('file_scan')
+    expect(detail.data.status).toBe('ready')
+    expect(listed.page.next_cursor).toBe('file-cursor')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-files',
+      'Idempotency-Key': 'file-intent-create-123456',
+    })
+    expect(requests[2]?.init).toMatchObject({
+      method: 'PUT',
+    })
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-files',
+    })
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-files',
+    })
+    expect(requests[5]?.input).toBe(
+      '/api/v1/files?purpose=contact_import&status=ready&limit=20',
+    )
+  })
+
+  it('inspects and creates F10.01-B imports from ready files', async () => {
+    const fileId = '77777777-7777-4777-8777-777777777777'
+    const importId = '88888888-8888-4888-8888-888888888888'
+    const mapping = {
+      phone: 'Phone',
+      display_name: 'Name',
+      first_name: null,
+      last_name: null,
+      other: null,
+      custom: { company: 'Company' },
+    }
+    const job = {
+      id: '99999999-9999-4999-8999-999999999999',
+      kind: 'contact_import_validate',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'contact_import',
+        id: importId,
+        url: `/api/v1/contact-imports/${importId}`,
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/99999999-9999-4999-8999-999999999999',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-f10b' },
+            trace_id: 'csrf-f10b',
+          })
+        }
+        if (path === `/api/v1/contact-imports/files/${fileId}/columns`) {
+          return jsonResponse(200, {
+            data: {
+              file_id: fileId,
+              columns: ['Phone', 'Name', 'Company'],
+              suggested_mapping: mapping,
+            },
+            trace_id: 'file-columns',
+          })
+        }
+        if (path === '/api/v1/contact-imports') {
+          return jsonResponse(202, { data: job, trace_id: 'file-import' })
+        }
+        return jsonResponse(500, {
+          error: { code: 'unexpected', message: path },
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const inspected = await client.inspectContactImportFile(fileId)
+    const created = await client.createFileContactImport(
+      {
+        file_id: fileId,
+        mapping,
+        default_region: 'CN',
+      },
+      'f10b-file-import-create-0001',
+    )
+
+    expect(inspected.data.columns).toEqual(['Phone', 'Name', 'Company'])
+    expect(inspected.data.suggested_mapping.custom?.company).toBe('Company')
+    expect(created.data.kind).toBe('contact_import_validate')
+    expect(requests[0]?.input).toBe(
+      `/api/v1/contact-imports/files/${fileId}/columns`,
+    )
+    expect(requests[2]?.input).toBe('/api/v1/contact-imports')
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-f10b',
+      'Idempotency-Key': 'f10b-file-import-create-0001',
+    })
+    expect(JSON.parse(String(requests[2]?.init?.body))).toEqual({
+      file_id: fileId,
+      mapping,
+      default_region: 'CN',
+    })
+  })
+
+  it('requests F20.02-A private file deletion with CAS and idempotency', async () => {
+    const fileId = '99999999-9999-4999-8999-999999999999'
+    const jobId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-file-delete' },
+            trace_id: 'csrf-file-delete',
+          })
+        }
+        return jsonResponse(202, {
+          data: {
+            id: jobId,
+            kind: 'file_delete',
+            status: 'pending',
+            processed: 0,
+            succeeded: 0,
+            failed: 0,
+            resource: {
+              type: 'file',
+              id: fileId,
+              url: `/api/v1/files/${fileId}`,
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-26T10:00:00Z',
+            status_url: `/api/v1/jobs/${jobId}`,
+            version: 1,
+          },
+          trace_id: 'file-delete',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.deletePrivateFile(
+      fileId,
+      3,
+      'file-delete-request-0001',
+    )
+
+    expect(result.data.kind).toBe('file_delete')
+    expect(requests[1]?.input).toBe(`/api/v1/files/${fileId}`)
+    expect(requests[1]?.init?.method).toBe('DELETE')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'If-Match': '"3"',
+      'Idempotency-Key': 'file-delete-request-0001',
+      'X-CSRF-Token': 'csrf-file-delete',
+    })
+  })
+
+  it('creates F20.02-B2A session-bound private file download tickets', async () => {
+    const fileId = '12121212-1212-4212-8212-121212121212'
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-private-download' },
+            trace_id: 'csrf',
+          })
+        }
+        return jsonResponse(200, {
+          data: {
+            ticket_url: '/api/v1/file-downloads/session-ticket',
+            expires_at: '2026-10-27T10:01:00Z',
+          },
+          trace_id: 'file-ticket',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const ticket = await client.createPrivateFileDownloadTicket(fileId)
+
+    expect(ticket.data.ticket_url).toBe(
+      '/api/v1/file-downloads/session-ticket',
+    )
+    expect(requests[1]?.input).toBe(
+      `/api/v1/files/${fileId}/download-tickets`,
+    )
+    expect(requests[1]?.init?.method).toBe('POST')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-private-download',
+    })
+    expect(
+      (requests[1]?.init?.headers as Record<string, string>)[
+        'Idempotency-Key'
+      ],
+    ).toBeUndefined()
+  })
+
+  it('creates, reads and downloads F10.01-C import error exports', async () => {
+    const importId = '99999999-9999-4999-8999-999999999999'
+    const exportId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const job = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      kind: 'export_generate',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'export',
+        id: exportId,
+        url: `/api/v1/exports/${exportId}`,
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      version: 1,
+    }
+    const details = {
+      id: exportId,
+      dataset: 'import_errors' as const,
+      status: 'succeeded' as const,
+      file_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      expires_at: '2026-10-27T10:00:00Z',
+      created_at: '2026-10-26T10:00:00Z',
+      version: 2,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-export' },
+            trace_id: 'csrf-export',
+          })
+        }
+        if (path === '/api/v1/exports' && init?.method === 'POST') {
+          return jsonResponse(202, { data: job, trace_id: 'export-create' })
+        }
+        if (path === `/api/v1/exports/${exportId}`) {
+          return jsonResponse(200, { data: details, trace_id: 'export-read' })
+        }
+        if (path === `/api/v1/exports/${exportId}/download-tickets`) {
+          return jsonResponse(200, {
+            data: {
+              ticket_url: '/api/v1/file-downloads/session-ticket',
+              expires_at: '2026-10-26T10:01:00Z',
+            },
+            trace_id: 'download-ticket',
+          })
+        }
+        return jsonResponse(500, {
+          error: { code: 'unexpected', message: path },
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createImportErrorExport(
+      {
+        dataset: 'import_errors',
+        filters: { import_id: importId },
+        fields: ['row_number', 'error_codes', 'phone_masked'],
+      },
+      'import-error-export-0001',
+    )
+    const read = await client.getExport(exportId)
+    const ticket = await client.createExportDownloadTicket(exportId)
+
+    expect(created.data.kind).toBe('export_generate')
+    expect(read.data.status).toBe('succeeded')
+    expect(ticket.data.ticket_url).toBe('/api/v1/file-downloads/session-ticket')
+    expect(requests[1]?.input).toBe('/api/v1/exports')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-export',
+      'Idempotency-Key': 'import-error-export-0001',
+    })
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({
+      dataset: 'import_errors',
+      filters: { import_id: importId },
+      fields: ['row_number', 'error_codes', 'phone_masked'],
+    })
+    expect(requests[3]?.input).toBe(
+      `/api/v1/exports/${exportId}/download-tickets`,
+    )
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-export',
+    })
+  })
+
+  it('creates F10.03-A authorized contact exports', async () => {
+    const exportId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const job = {
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      kind: 'export_generate',
+      status: 'pending' as const,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      resource: {
+        type: 'export',
+        id: exportId,
+        url: `/api/v1/exports/${exportId}`,
+      },
+      result_resource: null,
+      error_code: null,
+      created_at: '2026-10-26T10:00:00Z',
+      status_url: '/api/v1/jobs/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-contact-export' },
+            trace_id: 'csrf-contact-export',
+          })
+        }
+        if (path === '/api/v1/exports' && init?.method === 'POST') {
+          return jsonResponse(202, {
+            data: job,
+            trace_id: 'contact-export-create',
+          })
+        }
+        return jsonResponse(500, {
+          error: { code: 'unexpected', message: path },
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const created = await client.createExport(
+      {
+        dataset: 'contacts',
+        filters: { tag: 'vip', source: 'manual', suppressed: false },
+        include_full_phone: true,
+      },
+      'contact-export-0001',
+    )
+
+    expect(created.data.kind).toBe('export_generate')
+    expect(requests[1]?.input).toBe('/api/v1/exports')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-contact-export',
+      'Idempotency-Key': 'contact-export-0001',
+    })
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({
+      dataset: 'contacts',
+      filters: { tag: 'vip', source: 'manual', suppressed: false },
+      include_full_phone: true,
+    })
+  })
+
+  it('manages F07.01-A web-support conversations and member message cursors', async () => {
+    const conversation = {
+      id: '11111111-1111-4111-8111-111111111111',
+      visitor_session_id: '22222222-2222-4222-8222-222222222222',
+      visitor_label: '访客 22222222',
+      publication_id: null,
+      previous_conversation_id: null,
+      assignee_id: null,
+      status: 'open' as const,
+      last_message_seq: 1,
+      last_message_at: '2026-10-25T12:00:00Z',
+      unread_count: 1,
+      my_read_seq: 0,
+      hidden_before_seq: 0,
+      version: 1,
+    }
+    const message = {
+      id: '33333333-3333-4333-8333-333333333333',
+      conversation_id: conversation.id,
+      sender_type: 'visitor' as const,
+      sender_id: conversation.visitor_session_id,
+      client_message_id: '44444444-4444-4444-8444-444444444444',
+      seq: 1,
+      text: '请问怎么购买？',
+      occurred_at: '2026-10-25T12:00:00Z',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-web-support' },
+            trace_id: 'csrf-web-support',
+          })
+        }
+        if (path === `/api/v1/visitor-conversations/${conversation.id}/messages`) {
+          return jsonResponse(init?.method === 'POST' ? 201 : 200, {
+            data: init?.method === 'POST'
+              ? {
+                  ...message,
+                  id: '55555555-5555-4555-8555-555555555555',
+                  sender_type: 'member',
+                  sender_id: 'member-1',
+                  seq: 2,
+                  text: '您好，请讲。',
+                }
+              : [message],
+            page: init?.method === 'POST'
+              ? undefined
+              : { limit: 100, next_cursor: null },
+            trace_id: 'web-support-messages',
+          })
+        }
+        if (path.endsWith('/hide-before')) return jsonResponse(204, null)
+        return jsonResponse(200, {
+          data: path === '/api/v1/visitor-conversations'
+            ? [conversation]
+            : { ...conversation, status: 'assigned', version: 2 },
+          page: path === '/api/v1/visitor-conversations'
+            ? { limit: 20, next_cursor: null }
+            : undefined,
+          trace_id: 'web-support',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    await client.listVisitorConversations({ status: 'open', limit: 20 })
+    await client.getVisitorConversation(conversation.id)
+    await client.claimVisitorConversation(conversation.id, 1)
+    await client.listVisitorMessages(conversation.id, { limit: 100 })
+    await client.sendVisitorMessage(
+      conversation.id,
+      {
+        client_message_id: '66666666-6666-4666-8666-666666666666',
+        text: '您好，请讲。',
+      },
+    )
+    await client.markVisitorConversationRead(conversation.id, {
+      message_id: message.id,
+    })
+    await client.hideVisitorMessages(conversation.id, {
+      message_id: message.id,
+    })
+
+    expect(requests[0]?.input).toBe(
+      '/api/v1/visitor-conversations?status=open&limit=20',
+    )
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-web-support',
+      'If-Match': '"1"',
+    })
+    expect(JSON.parse(String(requests[5]?.init?.body))).toMatchObject({
+      text: '您好，请讲。',
+    })
+    expect(requests[6]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-web-support',
+    })
+    expect(requests[7]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-web-support',
+    })
+  })
+
   it('manages F09 keyword rules, hits, baselines and scans', async () => {
     const rule = {
       id: '11111111-1111-4111-8111-111111111111',
@@ -945,6 +1799,40 @@ describe('ApiClient', () => {
     )
   })
 
+  it('creates only the fixed F08.03-A read_connection API test', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, { data: { token: 'csrf-api-test' }, trace_id: 'csrf' })
+        }
+        return jsonResponse(202, {
+          data: {
+            id: 'job-1', kind: 'api_test_read_connection', status: 'pending',
+            processed: 0, succeeded: 0, failed: 0,
+            resource: { type: 'connection', id: 'connection-1', url: '/api/v1/connections/connection-1' },
+            result_resource: null, error_code: null, created_at: '2026-10-30T00:00:00Z',
+            status_url: '/api/v1/jobs/job-1', version: 1, retry_of_job_id: null, cancel_requested_at: null,
+          },
+          trace_id: 'api-test',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.createApiTest({
+      connection_id: 'connection-1',
+      scenario: 'read_connection',
+    })
+
+    expect(result.data.kind).toBe('api_test_read_connection')
+    expect(requests[1]?.input).toBe('/api/v1/api-tests')
+    expect(requests[1]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'csrf-api-test' })
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({
+      connection_id: 'connection-1', scenario: 'read_connection',
+    })
+  })
+
   it('gets T05 API usage grouped by route without inventing metrics', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({
@@ -1105,6 +1993,211 @@ describe('ApiClient', () => {
   })
 })
 
+describe('F21.03-A privacy request client', () => {
+  it('creates, lists, approves and rejects privacy requests', async () => {
+    const privacy = {
+      id: '80000000-0000-4000-8000-000000000001',
+      subject_type: 'contact' as const,
+      subject_id: '70000000-0000-4000-8000-000000000001',
+      action: 'erase' as const,
+      reason: 'synthetic privacy request',
+      decision: 'pending' as const,
+      requested_by: '90000000-0000-4000-8000-000000000001',
+      job_id: null,
+      decided_by: null,
+      decided_at: null,
+      decision_reason: null,
+      created_at: '2026-10-28T12:00:00Z',
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-privacy' },
+            trace_id: 'csrf-privacy',
+          })
+        }
+        if (path.endsWith('/approve')) {
+          return jsonResponse(202, {
+            data: {
+              request: { ...privacy, decision: 'approved', version: 2 },
+              job: {
+                id: 'a0000000-0000-4000-8000-000000000001',
+                kind: 'privacy_erase',
+                status: 'pending',
+                processed: 0,
+                succeeded: 0,
+                failed: 0,
+                resource: { type: 'privacy_request', id: privacy.id, url: null },
+                result_resource: null,
+                error_code: null,
+                created_at: '2026-10-28T12:00:00Z',
+                status_url: `/api/v1/jobs/${privacy.id}`,
+                version: 1,
+                retry_of_job_id: null,
+                cancel_requested_at: null,
+              },
+            },
+            trace_id: 'privacy-approve',
+          })
+        }
+        if (path.endsWith('/reject')) {
+          return jsonResponse(200, {
+            data: {
+              ...privacy,
+              decision: 'rejected',
+              decision_reason: 'insufficient evidence',
+              version: 2,
+            },
+            trace_id: 'privacy-reject',
+          })
+        }
+        if (init?.method === 'POST') {
+          return jsonResponse(201, { data: privacy, trace_id: 'privacy-create' })
+        }
+        return jsonResponse(200, {
+          data: [privacy],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'privacy-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listPrivacyRequests({ decision: 'pending', limit: 20 })
+    const created = await client.createPrivacyRequest(
+      {
+        subject_type: 'contact',
+        subject_id: privacy.subject_id,
+        action: 'erase',
+        reason: privacy.reason,
+      },
+      'privacy-create-key-0001',
+    )
+    const approved = await client.approvePrivacyRequest(privacy.id, 1)
+    const rejected = await client.rejectPrivacyRequest(
+      privacy.id,
+      1,
+      { reason: 'insufficient evidence' },
+    )
+
+    expect(listed.data[0]?.decision).toBe('pending')
+    expect(created.data.id).toBe(privacy.id)
+    expect(approved.data.job.status).toBe('pending')
+    expect(rejected.data.decision).toBe('rejected')
+    expect(requests.map(call => call.input)).toContain(
+      '/api/v1/privacy-requests?decision=pending&limit=20',
+    )
+  })
+})
+
+describe('F21.03-B1 privacy export client', () => {
+  it('reads export status and requests a session-bound download ticket', async () => {
+    const calls: Array<{ input: unknown; init?: RequestInit }> = []
+    const exportView = {
+      request_id: '80000000-0000-4000-8000-000000000001',
+      status: 'succeeded' as const,
+      file_id: 'a0000000-0000-4000-8000-000000000001',
+      filename: 'contact-privacy.json',
+      size_bytes: 512,
+      sha256: 'a'.repeat(64),
+      expires_at: '2026-10-29T12:00:00Z',
+      error_code: null,
+      download_available: true,
+    }
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        calls.push({ input, init })
+        if (input === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-privacy' },
+            trace_id: 'csrf-privacy',
+          })
+        }
+        if (String(input).endsWith('/download-tickets')) {
+          return jsonResponse(200, {
+            data: {
+              ticket_url: '/api/v1/file-downloads/privacy-ticket',
+              expires_at: '2026-10-28T12:01:00Z',
+            },
+            trace_id: 'privacy-ticket',
+          })
+        }
+        return jsonResponse(200, {
+          data: exportView,
+          trace_id: 'privacy-export',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const status = await client.getPrivacyExport(exportView.request_id)
+    const ticket = await client.createPrivacyExportDownloadTicket(
+      exportView.request_id,
+    )
+
+    expect(status.data.download_available).toBe(true)
+    expect(ticket.data.ticket_url).toBe(
+      '/api/v1/file-downloads/privacy-ticket',
+    )
+    expect(calls.map(call => call.input)).toContain(
+      `/api/v1/privacy-requests/${exportView.request_id}/export`,
+    )
+    const ticketCall = calls.find(
+      call => call.input ===
+        `/api/v1/privacy-requests/${exportView.request_id}/download-tickets`,
+    )
+    expect(ticketCall?.init?.method).toBe('POST')
+    expect(
+      (ticketCall?.init?.headers as Record<string, string>)['X-CSRF-Token'],
+    ).toBe('csrf-privacy')
+  })
+})
+
+describe('F21.03-B2 privacy erase client', () => {
+  it('reads PII-free erase status and the remote-copy notice', async () => {
+    const requestId = '80000000-0000-4000-8000-000000000001'
+    const calls: unknown[] = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        calls.push(input)
+        return jsonResponse(200, {
+          data: {
+            request_id: requestId,
+            status: 'succeeded',
+            counts: {
+              consents: 1,
+              conversations: 1,
+              files: 2,
+              identities: 1,
+              import_rows: 1,
+              keyword_hits: 1,
+              messages: 2,
+            },
+            files_deleted: 2,
+            completed_at: '2026-10-28T12:10:00Z',
+            error_code: null,
+            remote_copy_notice:
+              'WhatsApp/Evolution 远端副本不由此操作撤回，备份按保留期淘汰。',
+          },
+          trace_id: 'privacy-erase',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.getPrivacyErase(requestId)
+
+    expect(calls).toEqual([
+      `/api/v1/privacy-requests/${requestId}/erase`,
+    ])
+    expect(result.data.status).toBe('succeeded')
+    expect(result.data.files_deleted).toBe(2)
+    expect(result.data.remote_copy_notice).toContain('WhatsApp')
+  })
+})
+
 describe('API03 grant and support transport', () => {
   it('restores the current S view through its dedicated authenticated endpoint', async () => {
     const calls: unknown[] = []
@@ -1193,6 +2286,633 @@ describe('API05 connection transport', () => {
     expect(calls[4]?.headers).toMatchObject({
       'X-CSRF-Token': 'csrf-connections',
       'Idempotency-Key': 'connection-revoke-123456',
+    })
+  })
+})
+
+describe('F20.03-A announcement transport', () => {
+  it('uses tenant routes, idempotency and exact announcement CAS versions', async () => {
+    const announcement = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      title: '维护公告',
+      body: '本周六维护。',
+      published: false,
+      expires_at: '2026-10-30T12:00:00.000000Z',
+      organizations: [
+        {
+          id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          name: '客服部',
+          enabled: true,
+        },
+      ],
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-announcements' },
+            trace_id: 'csrf-announcements',
+          })
+        }
+        if (path === '/api/v1/announcements/organizations') {
+          return jsonResponse(200, {
+            data: announcement.organizations,
+            page: { limit: 1, next_cursor: null },
+            trace_id: 'announcement-organizations',
+          })
+        }
+        if (path === '/api/v1/announcements' && init?.method === 'POST') {
+          return jsonResponse(201, {
+            data: announcement,
+            trace_id: 'announcement-create',
+          })
+        }
+        if (
+          path === `/api/v1/announcements/${announcement.id}` &&
+          init?.method === 'PATCH'
+        ) {
+          return jsonResponse(200, {
+            data: { ...announcement, published: true, version: 2 },
+            trace_id: 'announcement-patch',
+          })
+        }
+        if (
+          path === `/api/v1/announcements/${announcement.id}` &&
+          init?.method === 'DELETE'
+        ) {
+          return jsonResponse(204, null)
+        }
+        return jsonResponse(200, {
+          data: [announcement],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'announcement-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const organizations = await client.listAnnouncementOrganizations()
+    const listed = await client.listAnnouncements({
+      q: '维护',
+      published: false,
+      limit: 20,
+    })
+    const created = await client.createAnnouncement(
+      {
+        title: '维护公告',
+        body: '本周六维护。',
+        organization_ids: [announcement.organizations[0]!.id],
+        expires_at: announcement.expires_at,
+      },
+      'announcement-create-123456',
+    )
+    const published = await client.updateAnnouncement(
+      announcement.id,
+      { published: true },
+      1,
+    )
+    await client.stopAnnouncement(announcement.id, 2)
+
+    expect(organizations.data[0]?.name).toBe('客服部')
+    expect(listed.data[0]?.title).toBe('维护公告')
+    expect(created.data.version).toBe(1)
+    expect(published.data.published).toBe(true)
+    expect(requests[0]?.input).toBe('/api/v1/announcements/organizations')
+    expect(requests[1]?.input).toBe(
+      '/api/v1/announcements?q=%E7%BB%B4%E6%8A%A4&published=false&limit=20',
+    )
+    expect(requests[2]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-announcements',
+      'Idempotency-Key': 'announcement-create-123456',
+    })
+    expect(requests[4]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-announcements',
+      'If-Match': '"1"',
+    })
+    expect(requests[5]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-announcements',
+      'If-Match': '"2"',
+    })
+  })
+})
+
+describe('F20.03-B dictionary transport', () => {
+  it('uses fixed dictionary filters, idempotency and exact CAS versions', async () => {
+    const dictionary = {
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      category: 'contact_source' as const,
+      code: 'offline_event',
+      label: '线下活动',
+      enabled: true,
+      version: 1,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-dictionaries' },
+            trace_id: 'csrf-dictionaries',
+          })
+        }
+        if (path === '/api/v1/dictionaries' && init?.method === 'POST') {
+          return jsonResponse(201, {
+            data: dictionary,
+            trace_id: 'dictionary-create',
+          })
+        }
+        if (
+          path === `/api/v1/dictionaries/${dictionary.id}` &&
+          init?.method === 'PATCH'
+        ) {
+          return jsonResponse(200, {
+            data: { ...dictionary, label: '线下会议', version: 2 },
+            trace_id: 'dictionary-patch',
+          })
+        }
+        if (path === `/api/v1/dictionaries/${dictionary.id}`) {
+          return jsonResponse(200, {
+            data: dictionary,
+            trace_id: 'dictionary-detail',
+          })
+        }
+        return jsonResponse(200, {
+          data: [dictionary],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'dictionary-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listDictionaries({
+      q: '线下',
+      category: 'contact_source',
+      enabled: true,
+      limit: 20,
+    })
+    const created = await client.createDictionaryValue(
+      {
+        category: 'contact_source',
+        code: 'offline_event',
+        label: '线下活动',
+        enabled: true,
+      },
+      'dictionary-create-123456',
+    )
+    const updated = await client.updateDictionaryValue(
+      dictionary.id,
+      { label: '线下会议' },
+      1,
+    )
+    const detail = await client.getDictionary(dictionary.id)
+
+    expect(listed.data[0]?.code).toBe('offline_event')
+    expect(created.data.category).toBe('contact_source')
+    expect(updated.data.version).toBe(2)
+    expect(detail.data.id).toBe(dictionary.id)
+    expect(requests[0]?.input).toBe(
+      '/api/v1/dictionaries?q=%E7%BA%BF%E4%B8%8B&category=contact_source&enabled=true&limit=20',
+    )
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-dictionaries',
+      'Idempotency-Key': 'dictionary-create-123456',
+    })
+    expect(requests[3]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-dictionaries',
+      'If-Match': '"1"',
+    })
+  })
+
+  it('reads tenant audit logs with the frozen filter and cursor query', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: [{
+            id: '40000000-0000-4000-8000-000000000003',
+            created_at: '2026-10-20T11:00:00Z',
+            actor_type: 'member',
+            actor_id: '50000000-0000-4000-8000-000000000001',
+            action: 'support_access.approve',
+            resource_type: 'support_access_request',
+            resource_id: '41000000-0000-4000-8000-000000000003',
+            result: 'success',
+            trace_id: 'trace-audit',
+            redacted_diff: {
+              decision: { from: 'pending', to: 'approved' },
+            },
+          }],
+          page: { limit: 20, next_cursor: 'audit-next' },
+          trace_id: 'audit-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listAuditLogs({
+      actor: '50000000-0000-4000-8000-000000000001',
+      action: 'support_access.approve',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
+      result: 'success',
+      limit: 20,
+      cursor: 'audit-prev',
+    })
+
+    expect(result.data[0]?.action).toBe('support_access.approve')
+    expect(result.page.next_cursor).toBe('audit-next')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/audit-logs?actor=50000000-0000-4000-8000-000000000001&action=support_access.approve&from=2026-10-01T00%3A00%3A00Z&to=2026-10-31T23%3A59%3A59Z&result=success&limit=20&cursor=audit-prev',
+    )
+    expect(requests[0]?.init?.method).toBeUndefined()
+  })
+
+  it('reads platform authentication failures with the frozen P query', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: [{
+            id: '40000000-0000-4000-8000-000000000004',
+            created_at: '2026-10-29T10:00:00Z',
+            actor_type: 'system',
+            actor_id: null,
+            action: 'auth.login_failed',
+            target_tenant_id: '10000000-0000-4000-8000-000000000001',
+            resource_type: 'auth',
+            resource_id: null,
+            result: 'failure',
+            trace_id: 'trace-platform-auth-failure',
+            redacted_metadata: {
+              realm: 'tenant',
+              stage: 'password',
+              reason: 'invalid_password',
+            },
+          }],
+          page: { limit: 20, next_cursor: 'platform-audit-next' },
+          trace_id: 'platform-audit-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listPlatformAuditLogs({
+      action: 'auth.login_failed',
+      target_tenant_id: '10000000-0000-4000-8000-000000000001',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
+      result: 'failure',
+      limit: 20,
+      cursor: 'platform-audit-prev',
+    })
+
+    expect(result.data[0]?.target_tenant_id).toBe(
+      '10000000-0000-4000-8000-000000000001',
+    )
+    expect(result.data[0]?.redacted_metadata).toEqual({
+      realm: 'tenant',
+      stage: 'password',
+      reason: 'invalid_password',
+    })
+    expect(result.page.next_cursor).toBe('platform-audit-next')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/platform-audit-logs?action=auth.login_failed&target_tenant_id=10000000-0000-4000-8000-000000000001&from=2026-10-01T00%3A00%3A00Z&to=2026-10-31T23%3A59%3A59Z&result=failure&limit=20&cursor=platform-audit-prev',
+    )
+    expect(requests[0]?.init?.method).toBeUndefined()
+  })
+
+  it('reads and retries notification logs with CAS and idempotency', async () => {
+    const notification = {
+      id: '70000000-0000-4000-8000-000000000001',
+      kind: 'member_invitation' as const,
+      channel: 'email' as const,
+      destination_masked: 'm***@example.com',
+      status: 'failed' as const,
+      attempt_count: 2,
+      retryable: true,
+      next_attempt_at: null,
+      provider_id: null,
+      last_error_code: 'SMTP_UNAVAILABLE',
+      created_at: '2026-10-29T10:00:00Z',
+      updated_at: '2026-10-29T10:01:00Z',
+      version: 2,
+      attempts: [],
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-test' },
+            trace_id: 'csrf-notification',
+          })
+        }
+        if (String(input).endsWith('/retry')) {
+          return jsonResponse(202, {
+            data: { ...notification, status: 'pending', version: 3 },
+            trace_id: 'notification-retry',
+          })
+        }
+        return jsonResponse(200, {
+          data: [notification],
+          page: { limit: 20, next_cursor: 'notification-next' },
+          trace_id: 'notification-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listNotificationLogs({
+      kind: 'member_invitation',
+      status: 'failed',
+      limit: 20,
+    })
+    const retried = await client.retryNotification(
+      notification.id,
+      2,
+      'notification-retry-key-0001',
+    )
+
+    expect(listed.data[0]?.destination_masked).toBe('m***@example.com')
+    expect(listed.page.next_cursor).toBe('notification-next')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/notification-logs?kind=member_invitation&status=failed&limit=20',
+    )
+    expect(retried.data.status).toBe('pending')
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-test',
+      'If-Match': '"2"',
+      'Idempotency-Key': 'notification-retry-key-0001',
+    })
+  })
+
+  it('lists tenant jobs with the frozen filter and cursor query', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: [{
+            id: '60000000-0000-4000-8000-000000000001',
+            kind: 'member_invitation',
+            status: 'succeeded',
+            processed: 1,
+            succeeded: 1,
+            failed: 0,
+            resource: {
+              type: 'invitation',
+              id: '70000000-0000-4000-8000-000000000001',
+              url: '/api/v1/members/invitations/70000000-0000-4000-8000-000000000001',
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-21T10:00:00Z',
+            status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000001',
+            version: 1,
+          }],
+          page: { limit: 20, next_cursor: 'job-next' },
+          trace_id: 'job-list',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listJobs({
+      status: 'succeeded',
+      kind: 'member_invitation',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
+      limit: 20,
+      cursor: 'job-prev',
+    })
+
+    expect(result.data[0]?.kind).toBe('member_invitation')
+    expect(result.page.next_cursor).toBe('job-next')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/jobs?status=succeeded&kind=member_invitation&from=2026-10-01T00%3A00%3A00Z&to=2026-10-31T23%3A59%3A59Z&limit=20&cursor=job-prev',
+    )
+    expect(requests[0]?.init?.method).toBeUndefined()
+  })
+
+  it('lists and reads P-only platform jobs', async () => {
+    const platformJob = {
+      id: '60000000-0000-4000-8000-000000000099',
+      kind: 'template_validation',
+      status: 'failed' as const,
+      processed: 1,
+      succeeded: 0,
+      failed: 1,
+      resource: {
+        type: 'template_version',
+        id: '70000000-0000-4000-8000-000000000099',
+        url: null,
+      },
+      result_resource: null,
+      error_code: 'PROVIDER_REJECTED',
+      created_at: '2026-10-21T10:00:00Z',
+      status_url:
+        '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000099',
+      version: 2,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input).startsWith('/api/v1/platform-jobs?')) {
+          return jsonResponse(200, {
+            data: [platformJob],
+            page: { limit: 20, next_cursor: 'platform-job-next' },
+            trace_id: 'platform-job-list',
+          })
+        }
+        return jsonResponse(200, {
+          data: platformJob,
+          trace_id: 'platform-job-detail',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const listed = await client.listPlatformJobs({
+      status: 'failed',
+      kind: 'template_validation',
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-31T23:59:59Z',
+      limit: 20,
+      cursor: 'platform-job-prev',
+    })
+    const detail = await client.getPlatformJob(platformJob.id)
+
+    expect(listed.data[0]?.resource.url).toBeNull()
+    expect(listed.page.next_cursor).toBe('platform-job-next')
+    expect(detail.data.kind).toBe('template_validation')
+    expect(requests[0]?.input).toBe(
+      '/api/v1/platform-jobs?status=failed&kind=template_validation&from=2026-10-01T00%3A00%3A00Z&to=2026-10-31T23%3A59%3A59Z&limit=20&cursor=platform-job-prev',
+    )
+    expect(requests[1]?.input).toBe(
+      `/api/v1/platform-jobs/${platformJob.id}`,
+    )
+  })
+
+  it('cancels a pending Job with CSRF and exact If-Match', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-job-cancel' },
+            trace_id: 'csrf-job-cancel',
+          })
+        }
+        return jsonResponse(200, {
+          data: {
+            id: '60000000-0000-4000-8000-000000000001',
+            kind: 'file_scan',
+            status: 'cancelled',
+            processed: 0,
+            succeeded: 0,
+            failed: 0,
+            resource: {
+              type: 'file',
+              id: '70000000-0000-4000-8000-000000000001',
+              url: '/api/v1/files/70000000-0000-4000-8000-000000000001',
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-21T10:00:00Z',
+            status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000001',
+            version: 2,
+          },
+          trace_id: 'job-cancel',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.cancelJob(
+      '60000000-0000-4000-8000-000000000001',
+      1,
+    )
+    expect(result.data.status).toBe('cancelled')
+    expect(result.data.version).toBe(2)
+    expect(requests[1]?.input).toBe(
+      '/api/v1/jobs/60000000-0000-4000-8000-000000000001/cancel',
+    )
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-job-cancel',
+      'If-Match': '"1"',
+    })
+  })
+
+  it('accepts a 202 running Job cancellation request', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-job-cancel-request' },
+            trace_id: 'csrf-job-cancel-request',
+          })
+        }
+        return jsonResponse(202, {
+          data: {
+            id: '60000000-0000-4000-8000-000000000008',
+            kind: 'contact_import_apply',
+            status: 'running',
+            processed: 0,
+            succeeded: 0,
+            failed: 0,
+            resource: {
+              type: 'contact_import',
+              id: '70000000-0000-4000-8000-000000000008',
+              url: '/api/v1/contact-imports/70000000-0000-4000-8000-000000000008',
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-21T10:00:00Z',
+            status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000008',
+            version: 2,
+            cancel_requested_at: '2026-10-29T02:30:00Z',
+          },
+          trace_id: 'job-cancel-request',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.cancelJob(
+      '60000000-0000-4000-8000-000000000008',
+      1,
+    )
+
+    expect(result.data.status).toBe('running')
+    expect(result.data.cancel_requested_at).toBe('2026-10-29T02:30:00Z')
+    expect(result.data.version).toBe(2)
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-job-cancel-request',
+      'If-Match': '"1"',
+    })
+  })
+
+  it('retries a failed internal Job with CSRF, exact If-Match and idempotency key', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-job-retry' },
+            trace_id: 'csrf-job-retry',
+          })
+        }
+        return jsonResponse(202, {
+          data: {
+            id: '60000000-0000-4000-8000-000000000003',
+            kind: 'file_scan',
+            status: 'pending',
+            processed: 0,
+            succeeded: 0,
+            failed: 0,
+            resource: {
+              type: 'file',
+              id: '70000000-0000-4000-8000-000000000003',
+              url: '/api/v1/files/70000000-0000-4000-8000-000000000003',
+            },
+            result_resource: null,
+            error_code: null,
+            created_at: '2026-10-21T10:00:00Z',
+            status_url: '/api/v1/jobs/60000000-0000-4000-8000-000000000003',
+            version: 1,
+            retry_of_job_id: '60000000-0000-4000-8000-000000000001',
+          },
+          trace_id: 'job-retry',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.retryJob(
+      '60000000-0000-4000-8000-000000000001',
+      3,
+      'job-retry-client-key-0001',
+    )
+
+    expect(result.data.retry_of_job_id).toBe(
+      '60000000-0000-4000-8000-000000000001',
+    )
+    expect(requests[1]?.input).toBe(
+      '/api/v1/jobs/60000000-0000-4000-8000-000000000001/retry',
+    )
+    expect(requests[1]?.init?.method).toBe('POST')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-job-retry',
+      'If-Match': '"3"',
+      'Idempotency-Key': 'job-retry-client-key-0001',
     })
   })
 })

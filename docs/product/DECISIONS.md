@@ -1,6 +1,6 @@
 # 决策与假设登记
 
-版本：0.3.0-draft。日期：2026-09-14（批准记录更新 2026-10-25）。DEC01、DEC02、DEC03、DEC04、DEC05、DEC10（仓库部分）与 DEC11 已批准（见文末批准记录）；其余 DEC 仍 pending。本次批准不解除品牌/素材许可（DEC10 其余部分）及其他 DEC 的评审要求。
+版本：0.3.0-draft。日期：2026-09-14（批准记录更新 2026-10-29）。DEC01、DEC02、DEC03、DEC04、DEC05、DEC07-A、DEC10（仓库部分）、DEC11、DEC14、DEC15 与 DEC16 已批准（见文末批准记录）；DEC07 其余渠道仍 pending，其他 DEC 也待批准。本次批准不解除品牌/素材许可（DEC10 其余部分）及其他 DEC 的评审要求。
 
 ## 组织方式比较
 
@@ -19,12 +19,16 @@
 | DEC05 | 目标容量、部署地区、保留、可用性 | 原始 API 观测 90 天；M/P 终态会话与认证挑战 30 天；支持申请/grant/session 终态 90 天；审计 365 天；关键词 hit/scan 90 天、规则版本至少 365 天且不早于引用数据；业务消息/会话不按时间自动删除；备份每日快照或等效方案保留 30 天；每环境显式选择单区域；RPO 目标不超过 24h、RTO 目标不超过 8h | 运维/法务/产品 | 各域清理任务、T10、T14 上线与恢复演练 |
 | DEC06 | 收银台真实业务范围 | 演示沙箱保留固定规格/虚构配送/运费/须知快照，运费候选取商品最大值；真实支付/履约另规格 | 业务负责人 | T13 |
 | DEC07 | 邮件/短信/OAuth/翻译/出口供应商 | 正规邮件和翻译优先；其他按成本/合同启用 | 产品/安全负责人 | T06、T12 可选能力 |
+| DEC07-A | 通知首个外发渠道与技术边界 | 邮件优先；生产使用协议中立的 SMTP 适配器，开发/测试可用私有 capture provider；短信/OAuth/翻译/出口仍 pending | 产品/安全负责人 | F21.01-D、AC21.01 |
 | DEC08 | 公共模板、本站会员与互动 | 帮助浅/深、服务、信息流、画廊；互动须本站身份和审核 | 产品负责人 | T08-T09 条件能力 |
 | DEC09 | 套餐与费用计量单位 | 功能/额度+不可变用量；不含分润/钱包/真实支付 | 财务/产品负责人 | T05 配额参数、T11 |
 | DEC10 | 产品仓库、正式品牌和素材许可 | 独立仓库，不操作主目录父仓库；取得合法素材 | 项目负责人 | T01、T09、发布 |
 | DEC11 | 管理身份机制与会话范围 | P/M/S 会话和权限边界分离；运维初始化 P；管理员本应用 MFA；restricted 租户会话保留受控通道 | 安全/技术负责人 | API01、SM01、T02 |
 | DEC12 | 是否支持群组、历史全量、在线资料、其他平台/AI | 首先 `unverified`；不假装支持；分别核实并补规格 | 产品/集成负责人 | F06.03、扩展范围 |
 | DEC13 | 原图控件的具体行为及简化边界（0.4候选） | 地区仅服务范围说明；预览只已保存配置、可分享只读公开快照；SVG/ICO隔离转PNG；IP改网段且来源仅origin；验证码六字符；逐人变量与本地内容预设 | 产品/安全负责人 | T02/T06-T10/T12控件实现及相关schema冻结 |
+| DEC14 | Import 错误清单如何私有生成和下载 | 首版只导出 `import_errors` 非 valid 行；固定字段、遮罩号码、CSV 公式防护；生成 File 保留 24 小时；下载票据 60 秒且绑定同一 M member/session；不返回对象存储 URL，不包含联系人全量导出 | 产品/安全负责人 | F10.01-C、F20.01-B |
+| DEC15 | 授权联系人导出字段、PII 权限和上限 | `dataset=contacts` 要求 `contacts.read`；默认同时输出遮罩 `phone/phone_masked`，仅当 `include_full_phone=true` 且当前具备 `contacts.pii.read` 时 `phone` 为完整 E.164；固定过滤 tag/source/suppressed 和字段白名单；排除擦除联系人；最多 10,000 行/10 MiB，沿用 24 小时 File 与 60 秒同会话 ticket | 产品/安全负责人 | F10.03-A、API10/API20、rev24 |
+| DEC16 | 任意 tenant-private File 的私有下载策略 | Contact Import 原始文件要求 `files.read + contacts.import + contacts.pii.read`；Export File 继续按 owning dataset 重验 `contacts.import` 或 `contacts.read`/PII；ticket 60 秒并绑定同 member/M auth session | 产品/安全负责人 | F20.02-B2A、API20、F20/F10 文件页面 |
 
 ## 确定的事实与设计假设
 
@@ -51,4 +55,8 @@
 | DEC03 | 企业为租户，内部代理为组织；跨企业代理独立租户 | 用户 | 2026-09-17 | 确认文档候选；租户复合关联、擦除与隔离语义按此冻结 | T02、DOC03 数据模型冻结 | 0.3.0-draft |
 | DEC11 | P/M/S 会话与权限边界分离；运维初始化 P；管理员本应用 MFA；restricted 租户会话保留受控通道 | 用户 | 2026-09-17 | 确认文档候选；身份/会话/权限表结构与 SM01 按此冻结 | API01、SM01、T02 | 0.3.0-draft |
 | DEC04 | 内核 provider 首发路线：Evolution API 为首发 provider，WAHA 为备选适配器，Baileys 不直接引入；provider 适配层保留官方 Cloud API 后续接入位 | 用户 | 2026-10-21 | 提速与多租户 SaaS 形态：客户自有账号扫码即用，Evolution 每实例独立代理满足多租户风控隔离；接受非官方协议的账号封禁运营风险；具体版本、许可原文、事件合同与扫码收发链路须在 T03 契约冻结前实测核实 | F05/API05/T03-T07、EVENTS、CODE-FLOWS、AC05 同步；领域模型不变 | 0.3.0-draft |
-| DEC05 | 采用分域保留默认值、单区域显式部署选择、每日备份 30 天与 RPO/RTO 目标；超保留窗口没有不可识别聚合时返回不可计算 | 用户 | 2026-10-25 | 关闭观测访问与清理、关键词长期保留以及身份/支持终态数据的悬置口径；将目标和已验证能力分开 | REV-002、REV-005、REV-011、F08/F09、T10/T14、OPS-001；本次仅 `api_requests` 已实现物理清理，其他域另排实施 | 0.3.0-draft（设计见 docs/superpowers/specs/2026-10-25-rev002-rev014-dec05-closure-design.md） |
+| DEC05 | 采用分域保留默认值、单区域显式部署选择、每日备份 30 天与 RPO/RTO 目标；超保留窗口没有不可识别聚合时返回不可计算 | 用户 | 2026-10-25 | 关闭观测访问与清理、关键词长期保留以及身份/支持终态数据的悬置口径；将目标和已验证能力分开 | REV-002、REV-005、REV-011、F08/F09、T10/T14、OPS-001；`api_requests`、身份/支持终态、审计及关键词 hit/scan 已实现物理清理；备份与恢复仍为部署证据 | 0.3.0-draft（清理设计见 docs/superpowers/specs/2026-10-25-dec05-domain-retention-design.md） |
+| DEC14 | Import 错误清单采用 24 小时内部 CSV、60 秒同会话 M 下载票据和固定脱敏字段白名单 | 用户 | 2026-10-26 | 用户明确要求开始 F20.01-B/F10.01-C 计划；在不开放通用文件下载、联系人全量导出或 bearer URL 的前提下闭合错误清单自取流程 | F10.01-C/F20.01-B、API10/API20、rev23、export worker、download gateway；F10.03 联系人导出仍另立计划 | 0.3.0-draft（实施计划见 docs/superpowers/plans/2026-10-26-f20.01b-f10.01c-import-error-download.md） |
+| DEC15 | 授权联系人导出采用遮罩默认、完整号码显式 PII 模式、固定字段/过滤和 10,000 行/10 MiB 上限 | 用户 | 2026-10-26 | 用户审阅 F10.03-A 开发计划后明确要求开始；继续复用现有导出 Job、私有 File 和同会话下载票据 | F10.03-A、API10/API20、rev24、export worker、download gateway | 0.3.0-draft（实施计划见 docs/superpowers/plans/2026-10-26-f10.03a-contact-export.md） |
+| DEC16 | Contact Import 原文件下载要求 `files.read + contacts.import + contacts.pii.read`；Export 继续按 dataset 当前权限；统一使用 60 秒同 member/M session ticket | 用户 | 2026-10-27 | 用户回复“开始”批准推荐方案；原始导入文件可能包含完整电话号码，普通 metadata 读取权限不足以开放 raw bytes | F20.02-B2A、API20、文件页、Export ticket 回归 | 0.3.0-draft（实施计划见 docs/superpowers/plans/2026-10-27-f20.02b2a-private-file-download.md） |
+| DEC07-A | 邮件作为首个通知渠道；生产采用 SMTP 协议适配器，开发/测试采用私有 capture provider；短信、OAuth、翻译和出口继续延期 | 用户 | 2026-10-29 | 用户要求“开始，注意漂移”，批准 F21.01-D 的邮件优先与受控重试方案 | F21.01-D、API21、T12、AC21.01；真实 SMTP 仍须凭证 smoke | 0.3.0-draft（设计见 docs/superpowers/specs/2026-10-29-f21.01d-notification-logs-retry-design.md） |

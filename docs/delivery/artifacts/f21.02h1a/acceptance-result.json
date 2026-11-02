@@ -1,0 +1,17 @@
+{
+  "database": "wa_f2102h1a_acceptance_test",
+  "migration_revision": "b8f3d1a6c942",
+  "platform_jobs_read_permission": 1,
+  "platform_admin_grants": 1,
+  "template_validation_page_1": [
+    "53de0528-179c-40d0-bf3c-ddced2474206"
+  ],
+  "template_validation_page_2": [
+    "be368de2-0bbe-4d97-893f-313fe88286fa"
+  ],
+  "same_uuid_platform_kind": "template_validation",
+  "same_uuid_tenant_kind": "file_scan",
+  "resource_url_is_null": true,
+  "physical_separation_verified": true,
+  "command_endpoints_exposed": false
+}

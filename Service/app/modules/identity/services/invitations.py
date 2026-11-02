@@ -25,7 +25,7 @@ from app.core.errors import (
     TOKEN_EXPIRED,
     VALIDATION_FAILED,
 )
-from app.modules.identity import repository
+from app.modules.identity import audit, repository
 from app.modules.identity import security as sec
 from app.modules.identity.models import (
     MemberInvitation,
@@ -39,6 +39,7 @@ from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
 from app.modules.identity.services import roles as roles_svc
 from app.modules.identity.services.common import ServiceError, iso, now, rowcount
+from app.modules.notifications.service import enqueue_notification
 
 # DATA-MODEL 只要求邀请 expires_at 非空、契约未冻结有效期，7 天是工程默认值
 # （不是契约事实；调整只改这里，读取面如实回显列值不做二次判定）
@@ -172,6 +173,20 @@ def create_invitation(
         session.add(invitation)
         try:
             session.flush()
+            # 邀请邮件与邀请令牌同事务入队：任一步失败都不能留下不可投递的邀请。
+            # 明文令牌只存在于短时加密通知载荷，不进入普通日志或查询 DTO。
+            enqueue_notification(
+                session,
+                tenant_id=tenant_id,
+                kind="member_invitation",
+                recipient=email,
+                payload={
+                    "recipient": email,
+                    "token": token,
+                    "login_name": cleaned_login,
+                },
+                expires_at=invitation.expires_at,
+            )
             # 同步完成的发放直接落 succeeded 作业行（SM12）：与邀请 INSERT 同一事务
             job = job_svc.complete_job(
                 session,
@@ -302,6 +317,20 @@ def accept_invitation(
                         membership_id=member.id,
                         role_id=role_id,
                     )
+                )
+            if role_ids:
+                # 邀请接受是成员首次获得角色的事实；接受者就是本次授权 actor。
+                audit.record_tenant_audit(
+                    session,
+                    tenant_id=tenant_id,
+                    actor_id=member.id,
+                    action="member.roles_changed",
+                    resource_type="member",
+                    resource_id=member.id,
+                    redacted_diff={
+                        "before_role_ids": [],
+                        "after_role_ids": role_ids,
+                    },
                 )
             session.commit()
         except IntegrityError as exc:

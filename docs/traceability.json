@@ -91,7 +91,7 @@
         "B20",
         "B22"
       ],
-      "disposition": "proposed_tenancy_boundary",
+      "disposition": "proposed_tenancy_boundary_f21_02h1ca_domain_verification_worker_connected",
       "flows": [
         "WF02"
       ],
@@ -110,6 +110,7 @@
       ],
       "acceptance": [
         "AC02.01",
+        "AC02.01-H1CA",
         "AC02.02",
         "AC02.03"
       ],
@@ -119,7 +120,20 @@
       "decisions": [
         "DEC01",
         "DEC03"
-      ]
+      ],
+      "maintenance": {
+        "date": "2026-10-29",
+        "review": "REV-044 local accepted pending independent review",
+        "scope": "F21.02-H1C-A moves domain verification intents into global platform_job_runs, reuses one active job per domain version, runs an independent generation-fenced DNS TXT worker, compares the stored token hash after stripping the display prefix, activates the domain only on exact evidence and leaves it unverified after five bounded failures",
+        "tests": [
+          "Service/tests/unit/integrations/test_dns_txt_client.py",
+          "Service/tests/unit/platform_jobs/test_platform_job_worker.py",
+          "Service/tests/integration/platform_jobs/test_domain_verification_worker.py",
+          "Service/tests/integration/identity/test_platform_tenants.py",
+          "docs/delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md",
+          "docs/delivery/artifacts/f21.02h1ca/acceptance-result.json"
+        ]
+      }
     },
     {
       "id": "F03",
@@ -234,13 +248,16 @@
     {
       "id": "F05",
       "maintenance": {
-        "date": "2026-10-25",
-        "review": "REV-001",
-        "scope": "Retrying connection jobs honor next_retry_at and tenant scope; late provider states cannot revive revoked or archived connections",
+        "date": "2026-10-29",
+        "review": "REV-001; REV-045 local accepted pending independent review",
+        "scope": "Retrying connection jobs honor next_retry_at and tenant scope; late provider states cannot revive revoked or archived connections; F05.03-A exposes existing capability maps and cursor-paged state events in a read-only detail drawer, keeps supported/unsupported/unverified truthful, and polls health-check Jobs to terminal state before refreshing so 202 or job success never overrides a degraded provider",
         "tests": [
           "Service/tests/integration/connections/test_assignments_lifecycle.py",
           "Service/tests/integration/connections/test_onboarding_webhook.py",
-          "Service/tests/integration/test_feature_migration_roundtrip.py"
+          "Service/tests/integration/test_feature_migration_roundtrip.py",
+          "vue/admin/tests/ConnectionsView.test.ts",
+          "docs/delivery/F05.03A-CONNECTION-OBSERVABILITY-TEST.md",
+          "docs/delivery/artifacts/f05.03a/acceptance-result.json"
         ]
       },
       "requirements": [
@@ -263,7 +280,7 @@
         "B11",
         "B12"
       ],
-      "disposition": "kernel_first_provider_adapter_onboarding",
+      "disposition": "kernel_first_provider_adapter_onboarding_f05_03a_connection_observability_connected",
       "flows": [
         "WF03"
       ],
@@ -283,7 +300,8 @@
       "acceptance": [
         "AC05.01",
         "AC05.02",
-        "AC05.03"
+        "AC05.03",
+        "AC05.03A"
       ],
       "tasks": [
         "T03"
@@ -297,11 +315,23 @@
     {
       "id": "F06",
       "maintenance": {
-        "date": "2026-10-25",
-        "review": "REV-001",
-        "scope": "F06.02A browser acceptance only succeeds after idempotent queueing and a delivered or read provider state",
+        "date": "2026-10-29",
+        "review": "REV-001; REV-035; REV-043 local accepted pending independent review",
+        "scope": "F06.02A browser acceptance only succeeds after idempotent queueing and a delivered or read provider state; F21.02-E adds stale submitting recovery to unknown, exact external-ID or UUID-correlation receipt binding, quota consumed/released reconciliation and a no-resend conversation status; F21.02-I adds exact stored external-ID provider polling that projects only accepted/delivered/read/failed, uses existing next_attempt_at backoff, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends",
         "tests": [
-          "Service/tests/unit/scripts/test_f0602a_browser_acceptance.py"
+          "Service/tests/unit/scripts/test_f0602a_browser_acceptance.py",
+          "Service/tests/unit/conversations/test_message_reconciliation_metadata.py",
+          "Service/tests/unit/conversations/test_message_provider_reconciliation_worker.py",
+          "Service/tests/unit/integrations/test_evolution_adapter.py",
+          "Service/tests/integration/conversations/test_message_reconciliation_worker.py",
+          "Service/tests/integration/conversations/test_message_unknown_reconciliation.py",
+          "Service/tests/integration/conversations/test_message_provider_reconciliation.py",
+          "vue/admin/tests/ConversationsView.test.ts",
+          "docs/delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md",
+          "docs/delivery/artifacts/f21.02e/acceptance-result.json",
+          "docs/delivery/F21.02I-PROVIDER-CAPABILITY-PROBE.md",
+          "docs/delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md",
+          "docs/delivery/artifacts/f21.02i/acceptance-result.json"
         ]
       },
       "requirements": [
@@ -314,7 +344,7 @@
         "A05",
         "D06"
       ],
-      "disposition": "proposed_subject_to_official_capabilities",
+      "disposition": "f06_01_connected_f06_02a_connected_subject_to_official_capabilities",
       "flows": [
         "WF04"
       ],
@@ -355,10 +385,13 @@
       "id": "F07",
       "maintenance": {
         "date": "2026-10-25",
-        "review": "REV-014",
-        "scope": "Controlled deployment bootstrap closes first grant for T06 tenant role permissions",
+        "review": "REV-007, REV-014",
+        "scope": "F07.01-A management-side web support conversations, CAS lifecycle, idempotent member messages, and per-member read/hide; public visitor entry remains F07.01-B",
         "tests": [
-          "Service/tests/integration/identity/test_tenant_permission_bootstrap.py"
+          "Service/tests/integration/identity/test_tenant_permission_bootstrap.py",
+          "Service/tests/integration/web_support",
+          "vue/admin/tests/CustomerServiceView.test.ts",
+          "scripts/f0701a_browser_acceptance.py"
         ]
       },
       "requirements": [
@@ -409,16 +442,22 @@
     {
       "id": "F08",
       "maintenance": {
-        "date": "2026-10-25",
-        "review": "REV-001, REV-002, DEC05",
-        "scope": "K identity separation, usage-only route aggregation, detail identity permission boundary and 90-day bounded raw telemetry cleanup",
+        "date": "2026-11-01",
+        "review": "REV-001, REV-002, DEC05, REV-046",
+        "scope": "K identity separation, usage-only route aggregation, bounded raw telemetry cleanup, and F08.03-A reviewed artifact downloads plus read_connection Job",
         "tests": [
           "Service/tests/integration/developer/test_k_connection_api.py",
           "Service/tests/integration/developer/test_api_observability_api.py",
           "Service/tests/integration/developer/test_rev16_migration.py",
           "Service/tests/unit/scripts/test_t05a_browser_acceptance.py",
           "Service/tests/integration/test_feature_migration_roundtrip.py",
-          "vue/admin/tests/ApiRequestsView.test.ts"
+          "vue/admin/tests/ApiRequestsView.test.ts",
+          "Service/tests/integration/developer/test_f0803a_contract.py",
+          "Service/tests/integration/developer/test_f0803a_read_connection_job.py",
+          "Service/tests/unit/developer/test_artifacts.py",
+          "scripts/f0803a_browser_acceptance.py",
+          "packages/api-client/tests/client.test.ts",
+          "vue/admin/tests/DeveloperView.test.ts"
         ]
       },
       "requirements": [
@@ -473,7 +512,7 @@
       "maintenance": {
         "date": "2026-10-25",
         "decision": "DEC05",
-        "scope": "Keyword hits and scan runs retain 90 days; rule versions retain at least 365 days and no earlier than referenced data; physical cleanup remains deferred"
+        "scope": "Keyword hits and scan runs retain 90 days; rule versions retain at least 365 days and no earlier than referenced data; bounded physical cleanup implemented with current/reference protection"
       },
       "requirements": [
         "F09.01",
@@ -530,7 +569,7 @@
         "A08",
         "D09"
       ],
-      "disposition": "redesigned_contact_validation_not_enumeration",
+      "disposition": "contact_consent_import_and_bounded_contact_export_connected_file_retention_planned",
       "flows": [
         "WF05"
       ],
@@ -540,16 +579,20 @@
       ],
       "models": [
         "contacts",
-        "contact_tags",
         "consent_events",
         "suppression_entries",
         "contact_imports",
-        "files"
+        "contact_import_rows",
+        "files",
+        "export_jobs",
+        "download_tickets"
       ],
       "api": [
         "API10"
       ],
       "acceptance": [
+        "AC10.01A",
+        "AC10.01B",
         "AC10.01",
         "AC10.02",
         "AC10.03"
@@ -562,7 +605,24 @@
         "DEC01",
         "DEC04",
         "DEC05"
-      ]
+      ],
+      "maintenance": {
+        "date": "2026-10-26",
+        "scope": "F10.01-B/C imports and downloads import errors; F10.03-A exports bounded tenant contacts with fixed filters/fields, masked phone by default, optional current contacts.pii.read full-phone mode, and dataset-aware member/M-session-bound download tickets; F20.02-B1 now physically cleans expired generated Export File bytes",
+        "tests": [
+          "Service/tests/integration/contact_imports",
+          "Service/tests/unit/contact_imports",
+          "Service/tests/integration/exports",
+          "Service/tests/unit/exports",
+          "packages/api-client/tests/client.test.ts",
+          "vue/admin/tests/ContactImportView.test.ts",
+          "vue/admin/tests/ContactsView.test.ts",
+          "scripts/f1001b_browser_acceptance.py",
+          "scripts/f1001c_browser_acceptance.py",
+          "scripts/f1003a_browser_acceptance.py"
+        ],
+        "evidence": "docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md"
+      }
     },
     {
       "id": "F11",
@@ -1001,6 +1061,44 @@
     },
     {
       "id": "F20",
+      "maintenance": {
+        "date": "2026-10-27",
+        "review": "REV-018; REV-020; REV-021; REV-022; REV-023; REV-024; REV-025; REV-026 local pending independent review",
+        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B and F20.02-B2A provide member/M-auth-session-bound 60-second tickets and purpose-aware GET/HEAD/Range; F20.02-A adds guarded asynchronous deletion; F20.02-B1 retains expired Export bytes safely; F20.03-A adds M-only draft/publish/stop announcements with explicit organization audiences; F20.03-B adds fixed-category immutable-code dictionary selection values without fabricated reference counts",
+        "tests": [
+          "Service/tests/unit/files/test_scanner.py",
+          "Service/tests/unit/files/test_storage.py",
+          "Service/tests/integration/files/test_upload_intents.py",
+          "Service/tests/integration/files/test_upload_complete_scan.py",
+          "Service/tests/integration/files/test_file_handoff.py",
+          "Service/tests/integration/files/test_file_references.py",
+          "Service/tests/integration/files/test_file_delete_api.py",
+          "Service/tests/integration/files/test_file_delete_worker.py",
+          "Service/tests/integration/files/test_file_retention.py",
+          "Service/tests/integration/files/test_file_retention_worker.py",
+          "Service/tests/integration/files/test_private_file_downloads.py",
+          "Service/tests/integration/announcements/test_announcements_api.py",
+          "Service/tests/integration/announcements/test_rev26_announcements_migration.py",
+          "Service/tests/integration/dictionaries/test_dictionaries_api.py",
+          "Service/tests/integration/dictionaries/test_rev27_dictionaries_migration.py",
+          "Service/tests/unit/files/test_cleanup_expired_files.py",
+          "Service/tests/unit/files/test_file_retention_worker_loop.py",
+          "Service/tests/integration/contact_imports/test_file_import_api.py",
+          "Service/tests/integration/exports/test_rev23_migration.py",
+          "Service/tests/integration/exports/test_rev24_migration.py",
+          "Service/tests/integration/exports/test_contact_export_worker.py",
+          "Service/tests/integration/exports/test_download_tickets.py",
+          "docs/delivery/F20.01A-OVERDESIGN-REVIEW.md",
+          "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md",
+          "docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md",
+          "docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md",
+          "docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md",
+          "docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md",
+          "docs/delivery/F20.03A-ANNOUNCEMENTS-TEST.md",
+          "docs/delivery/F20.03B-DICTIONARIES-TEST.md"
+        ],
+        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md; docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md; docs/delivery/artifacts/f20.02a/acceptance-result.json; docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md; docs/delivery/artifacts/f20.02b1/acceptance-result.json; docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md; docs/delivery/artifacts/f20.02b2a/acceptance-result.json; docs/delivery/F20.03A-ANNOUNCEMENTS-TEST.md; docs/delivery/artifacts/f20.03a/acceptance-result.json; docs/delivery/F20.03B-DICTIONARIES-TEST.md; docs/delivery/artifacts/f20.03b/acceptance-result.json"
+      },
       "requirements": [
         "F20.01",
         "F20.02",
@@ -1011,7 +1109,7 @@
         "A20",
         "B22"
       ],
-      "disposition": "proposed_private_assets_and_content_admin",
+      "disposition": "f20_01a_private_file_core_f20_01b_export_download_f20_02a_safe_delete_f20_02b1_expired_export_retention_f20_02b2a_private_download_f20_03a_announcement_publishing_and_f20_03b_dictionary_management_connected_generic_f20_remaining_planned",
       "flows": [
         "WF11"
       ],
@@ -1025,7 +1123,9 @@
         "announcements",
         "announcement_audiences",
         "dictionaries",
-        "privacy_requests"
+        "privacy_requests",
+        "privacy_erase_receipts",
+        "privacy_erase_files"
       ],
       "api": [
         "API20"
@@ -1041,6 +1141,7 @@
       ],
       "decisions": [
         "DEC01",
+        "DEC16",
         "DEC05",
         "DEC07"
       ]
@@ -1057,13 +1158,144 @@
         "B18",
         "B22"
       ],
-      "disposition": "proposed_business_data_ops_not_credential_restore",
+      "disposition": "f21_01a_tenant_audit_read_f21_01b_permission_change_audit_f21_01c_auth_failure_audit_f21_01d_notification_logs_retry_f21_02a_job_read_f21_02b_pending_cancel_f21_02c_safe_retry_f21_02d_local_inflight_cancel_f21_02e_unknown_message_reconciliation_f21_02fa_local_job_recovery_evidence_f21_02g_external_connection_job_recovery_connected_f21_02h1a_platform_jobs_read_connected_f21_02h1b_platform_jobs_page_connected_f21_02h1ca_domain_verification_worker_connected_f21_02i_provider_active_reconciliation_connected_f21_03a_privacy_request_review_f21_03b1_contact_privacy_export_f21_03b2_contact_privacy_erase_connected",
+      "maintenance": {
+        "date": "2026-10-29",
+        "review": "REV-027; REV-028; REV-029; REV-030; REV-031; REV-032; REV-033; REV-034; REV-035; REV-036; REV-037; REV-038; REV-039; REV-041; REV-042; REV-043; REV-044 local accepted pending independent review",
+        "scope": "F21.01-A adds M-only tenant audit read; F21.01-B records role create/update, member role/status changes and actor/trace-safe before/after diffs in the same tenant-audit transaction, with audit failure rolling back authorization changes; F21.01-C records tenant/platform password, MFA and rate-limit failures as fixed sanitized system events, uses the same transaction for counters/challenge attempts and audit, and exposes a P-only filtered cursor read with read-side secret-key filtering; F21.02-A adds M-only tenant Job enumeration; F21.02-B adds jobs.cancel/MFA pending-only cancellation; F21.02-C adds jobs.retry/MFA for an explicit allowlist of five local repeat-safe failed kinds with immutable source Jobs, one-child retry lineage, idempotency, current initiator authorization, resource reset and job.retry audit; F21.02-C-H hardens retry transport, replay, expiry and rollback; F21.02-D adds persisted cancel requests for five local running/retrying kinds, immediate retrying cancellation, worker checkpoints, contact rollback and expired-lease finalization; F21.02-E recovers stale same-generation submitting messages to unknown without resend, binds only exact external IDs or UUID correlations, settles reconciliation_required quota on trusted receipts and exposes no resend control; F21.02-F-A adds real two-session duplicate-claim evidence for the five supported local kinds plus Contact validation/apply and Export stale-generation write fences without adding a runtime mechanism, migration, permission or API; F21.02-G hardens external connection check/revoke Jobs with generation-fenced leases, current initiator authorization, bounded read-only checks and terminal unknown handling that never repeats an ambiguous logout; F21.02-H1A adds a physically separate P-only platform Job read foundation with platform.jobs.read, cursor-bound filters and no workers or commands; F21.02-H1B adds the P-only Platform Jobs list/detail page, API Client methods, P permission gate and mutation-free UI; F21.02-H1C-A implements the first real Platform Job worker for exact domain TXT verification with bounded DNS, token-hash matching, lease/generation fencing and atomic domain activation; F21.02-I actively polls unknown outbound messages only when an exact external message ID is stored, projects only provider delivery statuses, persists bounded retry timing through existing next_attempt_at, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends; F21.03-A adds Contact-only privacy request creation, tenant review, MFA permissions, persistent create idempotency, reject without Job and row-locked approval into one pending privacy_export/privacy_erase Job; F21.03-B1 executes approved Contact export through a dedicated worker into bounded private JSON with requester/approver-only session tickets and retention; F21.03-B2 executes approved Contact erase through a dedicated worker, removes local identity/content/message/keyword/import-PII, deletes derived File bytes, redacts matching Inbox payloads and retains a PII-free tombstone/receipt while leaving provider copies and backups to separate operations; successful login audit, notification retry/logs, external retry/cancel, manual unknown reconciliation for messages without stored external IDs, platform job create/delete/cancel/retry commands, runtime logs, provider-side deletion, attachment bytes beyond current local derived files, visitor/site identity privacy requests, restore drills and full AC21.01/AC21.02/AC21.03 remain outside these slices",
+        "tests": [
+          "Service/tests/unit/identity/test_identity_security.py",
+          "Service/tests/unit/identity/test_audit.py",
+          "Service/tests/integration/audit_logs/test_rev28_audit_read_migration.py",
+          "Service/tests/integration/audit_logs/test_audit_logs_api.py",
+          "Service/tests/unit/identity/test_auth_failure_audit.py",
+          "Service/tests/integration/identity/test_auth_failure_audit_integration.py",
+          "Service/tests/integration/audit_logs/test_platform_audit_api.py",
+          "Service/tests/integration/audit_logs/test_platform_audit_migration.py",
+          "Service/tests/integration/notifications/test_rev37_notification_migration.py",
+          "Service/tests/integration/notifications/test_notification_enqueue.py",
+          "Service/tests/integration/notifications/test_notification_worker.py",
+          "Service/tests/integration/notifications/test_rev38_notification_permissions.py",
+          "Service/tests/integration/notifications/test_notification_api.py",
+          "Service/tests/unit/notifications/test_notification_secrets.py",
+          "Service/tests/unit/notifications/test_notification_provider.py",
+          "Service/tests/integration/identity/test_roles.py",
+          "Service/tests/integration/identity/test_members.py",
+          "Service/tests/integration/identity/test_invitations.py",
+          "Service/tests/integration/jobs/test_rev29_job_read_migration.py",
+          "Service/tests/integration/jobs/test_job_list_api.py",
+          "Service/tests/integration/jobs/test_rev30_job_cancel_migration.py",
+          "Service/tests/integration/jobs/test_job_cancel_api.py",
+          "Service/tests/integration/jobs/test_rev31_job_retry_migration.py",
+          "Service/tests/integration/jobs/test_job_retry_policy.py",
+          "Service/tests/integration/jobs/test_job_retry_api.py",
+          "Service/tests/integration/jobs/test_rev32_local_cancel_migration.py",
+          "Service/tests/integration/jobs/test_local_inflight_cancel_api.py",
+          "Service/tests/integration/jobs/test_local_inflight_cancel_workers.py",
+          "Service/tests/unit/conversations/test_message_reconciliation_metadata.py",
+          "Service/tests/integration/conversations/test_message_reconciliation_worker.py",
+          "Service/tests/integration/conversations/test_message_unknown_reconciliation.py",
+          "Service/tests/integration/connections/test_connection_job_recovery.py",
+          "scripts/f2102g_acceptance_seed.py",
+          "scripts/f2102g_browser_acceptance.py",
+          "scripts/f2102g_real_provider_check.py",
+          "Service/tests/integration/privacy/test_rev33_privacy_request_migration.py",
+          "Service/tests/integration/privacy/test_privacy_request_api.py",
+          "Service/tests/integration/privacy/test_rev34_privacy_export_migration.py",
+          "Service/tests/integration/privacy/test_privacy_export_data.py",
+          "Service/tests/integration/privacy/test_privacy_export_worker.py",
+          "Service/tests/integration/privacy/test_privacy_export_api.py",
+          "Service/tests/integration/privacy/test_rev35_privacy_erase_migration.py",
+          "Service/tests/integration/privacy/test_privacy_erase_preflight.py",
+          "Service/tests/integration/privacy/test_privacy_erase_files.py",
+          "Service/tests/integration/privacy/test_privacy_erase_database.py",
+          "Service/tests/integration/privacy/test_privacy_erase_worker.py",
+          "Service/tests/integration/privacy/test_privacy_erase_api.py",
+          "vue/admin/tests/AuditLogsView.test.ts",
+          "vue/admin/tests/PlatformAuditLogsView.test.ts",
+          "vue/admin/tests/NotificationLogsView.test.ts",
+          "vue/admin/tests/JobsView.test.ts",
+          "vue/admin/tests/ConversationsView.test.ts",
+          "vue/admin/tests/PrivacyView.test.ts",
+          "vue/admin/tests/ApiIntegrationRegistry.test.ts",
+          "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md",
+          "docs/delivery/F21.01B-PERMISSION-AUDIT-TEST.md",
+          "docs/delivery/F21.01C-AUTH-FAILURE-AUDIT-TEST.md",
+          "docs/delivery/F21.01D-NOTIFICATION-LOGS-RETRY-TEST.md",
+          "docs/delivery/F21.02A-JOB-READ-TEST.md",
+          "docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md",
+          "docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md",
+          "docs/delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md",
+          "docs/delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md",
+          "docs/delivery/F21.02FA-LOCAL-JOB-RECOVERY-TEST.md",
+          "docs/delivery/F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md",
+          "docs/delivery/F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md",
+          "docs/delivery/F21.03B2-CONTACT-PRIVACY-ERASE-TEST.md",
+          "docs/delivery/artifacts/f21.01a/acceptance-result.json",
+          "docs/delivery/artifacts/f21.01b/acceptance-result.json",
+          "docs/delivery/artifacts/f21.01c/acceptance-result.json",
+          "docs/delivery/artifacts/f21.01d/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02a/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02b/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02c/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02d/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02e/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02fa/acceptance-result.json",
+          "docs/delivery/artifacts/f21.03a/acceptance-result.json",
+          "docs/delivery/artifacts/f21.03b1/acceptance-result.json",
+          "docs/delivery/artifacts/f21.03b2/acceptance-result.json",
+          "docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md",
+          "docs/superpowers/specs/2026-10-28-f21.01b-permission-audit-design.md",
+          "docs/superpowers/plans/2026-10-28-f21.01b-permission-audit.md",
+          "docs/superpowers/specs/2026-10-29-f21.01c-auth-failure-audit-design.md",
+          "docs/superpowers/plans/2026-10-29-f21.01c-auth-failure-audit.md",
+          "docs/superpowers/specs/2026-10-29-f21.01d-notification-logs-retry-design.md",
+          "docs/superpowers/plans/2026-10-29-f21.01d-notification-logs-retry.md",
+          "docs/superpowers/plans/2026-10-28-f21.02c-hardening-and-f21.02d-local-inflight-cancel.md",
+          "docs/superpowers/plans/2026-10-28-f21.03a-privacy-request-review.md",
+          "docs/superpowers/specs/2026-10-28-f21.02e-message-unknown-reconciliation-design.md",
+          "docs/superpowers/plans/2026-10-28-f21.02e-message-unknown-reconciliation.md",
+          "docs/superpowers/plans/2026-10-28-f21.02fa-job-recovery-evidence.md",
+          "docs/superpowers/plans/2026-10-29-f21.02g-external-connection-job-recovery.md",
+          "docs/superpowers/plans/2026-10-29-f21.02h1a-platform-jobs-read.md",
+          "Service/tests/integration/platform_jobs/test_platform_job_migration.py",
+          "Service/tests/integration/platform_jobs/test_platform_jobs_api.py",
+          "Service/tests/integration/platform_jobs/test_domain_verification_worker.py",
+          "Service/tests/unit/platform_jobs/test_platform_job_worker.py",
+          "Service/tests/unit/integrations/test_dns_txt_client.py",
+          "docs/delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md",
+          "docs/delivery/artifacts/f21.02h1ca/acceptance-result.json",
+          "Service/tests/unit/integrations/test_evolution_adapter.py",
+          "Service/tests/unit/conversations/test_message_provider_reconciliation_worker.py",
+          "Service/tests/integration/conversations/test_message_provider_reconciliation.py",
+          "docs/delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md",
+          "docs/delivery/artifacts/f21.02i/acceptance-result.json",
+          "scripts/f2102h1a_acceptance.py",
+          "vue/admin/tests/PlatformJobsView.test.ts",
+          "scripts/f2102h1b_browser_acceptance.py",
+          "docs/delivery/F21.02H1B-PLATFORM-JOBS-PAGE-TEST.md",
+          "docs/delivery/artifacts/f21.02h1b/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02h1b/01-platform-jobs.png",
+          "docs/delivery/F21.02H1A-PLATFORM-JOBS-READ-TEST.md",
+          "docs/delivery/artifacts/f21.02h1a/acceptance-result.json",
+          "docs/delivery/F21.02G-EXTERNAL-CONNECTION-JOB-RECOVERY-TEST.md",
+          "docs/delivery/artifacts/f21.02g/acceptance-result.json",
+          "docs/delivery/artifacts/f21.02g/01-external-unknown.png",
+          "docs/superpowers/specs/2026-10-28-f21.03b1-contact-privacy-export-design.md",
+          "docs/superpowers/plans/2026-10-28-f21.03b1-contact-privacy-export.md",
+          "docs/superpowers/specs/2026-10-28-f21.03b2-contact-privacy-erase-design.md",
+          "docs/superpowers/plans/2026-10-28-f21.03b2-contact-privacy-erase.md"
+        ],
+        "evidence": "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md; docs/delivery/F21.01B-PERMISSION-AUDIT-TEST.md; docs/delivery/F21.01C-AUTH-FAILURE-AUDIT-TEST.md; docs/delivery/F21.01D-NOTIFICATION-LOGS-RETRY-TEST.md; docs/delivery/F21.02A-JOB-READ-TEST.md; docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md; docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md; docs/delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md; docs/delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md; docs/delivery/F21.02FA-LOCAL-JOB-RECOVERY-TEST.md; docs/delivery/F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md; docs/delivery/F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md; docs/delivery/F21.03B2-CONTACT-PRIVACY-ERASE-TEST.md; docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md; docs/delivery/artifacts/f21.01a/acceptance-result.json; docs/delivery/artifacts/f21.01a/01-audit-logs.png; docs/delivery/artifacts/f21.01b/acceptance-result.json; docs/delivery/artifacts/f21.01b/01-permission-audit.png; docs/delivery/artifacts/f21.01c/acceptance-result.json; docs/delivery/artifacts/f21.01c/01-platform-audit.png; docs/delivery/artifacts/f21.01d/acceptance-result.json; docs/delivery/artifacts/f21.01d/01-notification-logs.png; docs/delivery/artifacts/f21.02a/acceptance-result.json; docs/delivery/artifacts/f21.02a/01-jobs.png; docs/delivery/artifacts/f21.02b/acceptance-result.json; docs/delivery/artifacts/f21.02b/01-jobs-cancelled.png; docs/delivery/artifacts/f21.02c/acceptance-result.json; docs/delivery/artifacts/f21.02c/01-job-retry.png; docs/delivery/artifacts/f21.02d/acceptance-result.json; docs/delivery/artifacts/f21.02d/01-running-cancel.png; docs/delivery/artifacts/f21.02e/acceptance-result.json; docs/delivery/artifacts/f21.02e/01-message-reconciliation.png; docs/delivery/artifacts/f21.02fa/acceptance-result.json; docs/delivery/artifacts/f21.02fa/01-local-job-recovery.png; docs/delivery/artifacts/f21.03a/acceptance-result.json; docs/delivery/artifacts/f21.03a/01-privacy-approved.png; docs/delivery/artifacts/f21.03b1/acceptance-result.json; docs/delivery/artifacts/f21.03b1/01-privacy-export-download.png; docs/delivery/artifacts/f21.03b2/acceptance-result.json; docs/delivery/artifacts/f21.03b2/01-privacy-erase-complete.png"
+      },
       "flows": [
+        "WF04",
         "WF11"
       ],
       "states": [
         "SM01",
-        "SM12"
+        "SM12",
+        "SM04"
       ],
       "models": [
         "audit_logs",
@@ -1075,7 +1307,14 @@
         "outbox_events",
         "platform_outbox_events",
         "socket_tickets",
-        "privacy_requests"
+        "privacy_requests",
+        "privacy_erase_receipts",
+        "privacy_erase_files",
+        "messages",
+        "message_receipts",
+        "delivery_attempts",
+        "quota_buckets",
+        "quota_reservations"
       ],
       "api": [
         "API21"
@@ -1327,6 +1566,16 @@
         "F22"
       ],
       "resolution": "Screenshot field disposition and sandbox order snapshots"
+    },
+    {
+      "id": "R09",
+      "features": [
+        "F01",
+        "F03",
+        "F08",
+        "F09"
+      ],
+      "resolution": "Bounded DEC05 terminal-time cleanup with FK order, dry-run, and keyword-version reference protection"
     }
   ]
 }

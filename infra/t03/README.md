@@ -5,6 +5,7 @@
 - `wa-api-t03-test`：API05 后端，发布 `127.0.0.1:8100`
 - `wa-api-t03-worker-test`：常驻 connection worker，每 2 秒领取 check/revoke Job
 - `wa-api-t03-message-worker-test`：独立 outbound message worker，每 1 秒领取 queued 文本消息
+- `wa-api-t03-message-reconciliation-worker-test`：独立 F21.02-E worker，每 10 秒把租约丢失的 stale submitting 消息收敛为待对账
 - `wa-api-t03-keyword-worker-test`：独立 F09 keyword worker，每 2 秒领取最长 24 小时的本地关键词扫描 Job
 
 两个容器同时连接：

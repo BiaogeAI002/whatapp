@@ -33,6 +33,19 @@ def test_lock_contains_contract_surfaces():
     ]["$ref"].endswith("/ErrorBody")
     assert "VersionInfo" in schema["components"]["schemas"]
     assert "HealthStatus" in schema["components"]["schemas"]
+    retry = schema["paths"]["/api/v1/jobs/{job_id}/retry"]["post"]
+    assert {"200", "202", "428"}.issubset(retry["responses"])
+    assert (
+        retry["responses"]["200"]["content"]["application/json"]["schema"]
+        == retry["responses"]["202"]["content"]["application/json"]["schema"]
+    )
+    cancel = schema["paths"]["/api/v1/jobs/{job_id}/cancel"]["post"]
+    assert {"200", "202", "428"}.issubset(cancel["responses"])
+    assert (
+        cancel["responses"]["200"]["content"]["application/json"]["schema"]
+        == cancel["responses"]["202"]["content"]["application/json"]["schema"]
+    )
+    assert "cancel_requested_at" in schema["components"]["schemas"]["JobView"]["properties"]
 
 
 def test_openapi_info_version_matches_version_endpoint():
@@ -43,3 +56,93 @@ def test_openapi_info_version_matches_version_endpoint():
     runtime = app.openapi()
     resp = TestClient(app).get("/version")
     assert resp.json()["api_version"] == runtime["info"]["version"]
+
+
+def test_privacy_request_contract_exposes_review_and_approval_outcomes():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    collection = schema["paths"]["/api/v1/privacy-requests"]
+    detail = schema["paths"]["/api/v1/privacy-requests/{request_id}"]["get"]
+    approve = schema["paths"]["/api/v1/privacy-requests/{request_id}/approve"]["post"]
+    reject = schema["paths"]["/api/v1/privacy-requests/{request_id}/reject"]["post"]
+
+    assert {"200", "409", "422", "428"}.issubset(
+        collection["get"]["responses"]
+    )
+    assert {"200", "201", "409", "422", "428"}.issubset(
+        collection["post"]["responses"]
+    )
+    assert {"200", "404", "422", "428"}.issubset(detail["responses"])
+    assert {"202", "403", "404", "409", "422", "428"}.issubset(
+        approve["responses"]
+    )
+    assert {"200", "403", "404", "409", "422", "428"}.issubset(
+        reject["responses"]
+    )
+    assert (
+        approve["responses"]["202"]["content"]["application/json"]["schema"]["$ref"]
+        .endswith("/SingleEnvelope_PrivacyApprovalView_")
+    )
+
+
+def test_privacy_export_contract_exposes_status_and_ticket_surfaces():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    status = schema["paths"]["/api/v1/privacy-requests/{request_id}/export"]["get"]
+    ticket = schema["paths"][
+        "/api/v1/privacy-requests/{request_id}/download-tickets"
+    ]["post"]
+
+    assert {"200", "403", "404", "409", "422", "428"}.issubset(
+        status["responses"]
+    )
+    assert {"200", "403", "404", "409", "422", "428"}.issubset(
+        ticket["responses"]
+    )
+    assert (
+        status["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        .endswith("/SingleEnvelope_PrivacyExportView_")
+    )
+    assert (
+        ticket["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        .endswith("/SingleEnvelope_DownloadTicketView_")
+    )
+
+
+def test_platform_audit_contract_is_p_only_and_sanitized():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    operation = schema["paths"]["/api/v1/platform-audit-logs"]["get"]
+    view = schema["components"]["schemas"]["PlatformAuditLogView"]
+
+    assert operation["security"] == [{"P": []}]
+    assert {
+        parameter["name"] for parameter in operation["parameters"]
+    } == {
+        "action",
+        "target_tenant_id",
+        "from",
+        "to",
+        "result",
+        "limit",
+        "cursor",
+    }
+    assert view["properties"]["redacted_metadata"]["additionalProperties"] is True
+    assert "username" not in view["properties"]
+    assert "email" not in view["properties"]
+    assert "password" not in view["properties"]
+
+
+def test_notification_contract_exposes_logs_and_controlled_retry():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    collection = schema["paths"]["/api/v1/notification-logs"]["get"]
+    retry = schema["paths"]["/api/v1/notification-logs/{notification_id}/retry"]["post"]
+    view = schema["components"]["schemas"]["NotificationLogView"]
+
+    assert collection["security"] == [{"M": []}]
+    assert {"200", "401", "403", "422", "429", "503"}.issubset(
+        collection["responses"]
+    )
+    assert {"202", "401", "403", "409", "422", "428", "429", "503"}.issubset(
+        retry["responses"]
+    )
+    assert "payload_ciphertext" not in view["properties"]
+    assert "destination_masked" in view["properties"]
+    assert "attempts" in view["properties"]

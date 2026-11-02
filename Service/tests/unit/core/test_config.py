@@ -40,6 +40,7 @@ def test_production_complete_is_ok():
         app_env="production",
         secret_key="x",
         database_url="mysql+pymysql://u:p@h/db",
+        files_private_dir="/srv/wa/private-files",
         mfa_encryption_keys={"active": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
         mfa_active_key_id="active",
     )
@@ -51,10 +52,25 @@ def test_production_stdout_logging_does_not_require_absolute_log_dir():
         app_env="production",
         secret_key="x",
         database_url="mysql+pymysql://u:p@h/db",
+        files_private_dir="/srv/wa/private-files",
         mfa_encryption_keys={"active": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
         mfa_active_key_id="active",
     )
     assert s.log_output == "stdout"
+
+
+def test_production_requires_absolute_private_file_dir():
+    with pytest.raises(ValidationError, match="files_private_dir must be absolute"):
+        Settings(
+            app_env="production",
+            secret_key="x",
+            database_url="mysql+pymysql://u:p@h/db",
+            files_private_dir="runtime/private-files",
+            mfa_encryption_keys={
+                "active": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            },
+            mfa_active_key_id="active",
+        )
 
 
 def test_production_requires_active_mfa_encryption_key():
@@ -70,6 +86,69 @@ def test_production_requires_active_mfa_encryption_key():
 
 def test_development_signing_secret_is_environment_scoped():
     assert Settings(app_env="test").signing_secret == "dev-insecure-test"
+
+
+def test_message_recovery_delay_is_bounded():
+    assert Settings(app_env="test").message_recovery_delay_seconds == 120
+    assert (
+        Settings(
+            app_env="test",
+            message_recovery_delay_seconds=30,
+        ).message_recovery_delay_seconds
+        == 30
+    )
+    assert (
+        Settings(
+            app_env="test",
+            message_recovery_delay_seconds=3600,
+        ).message_recovery_delay_seconds
+        == 3600
+    )
+    for invalid in (29, 3601):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                message_recovery_delay_seconds=invalid,
+            )
+
+
+def test_provider_message_reconciliation_settings_are_bounded():
+    defaults = Settings(app_env="test")
+    assert defaults.message_provider_reconciliation_batch_size == 20
+    assert defaults.message_provider_reconciliation_retry_seconds == 300
+
+    for invalid in (0, 101):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                message_provider_reconciliation_batch_size=invalid,
+            )
+    for invalid in (29, 86_401):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                message_provider_reconciliation_retry_seconds=invalid,
+            )
+
+
+def test_domain_verification_dns_settings_are_bounded():
+    defaults = Settings(app_env="test")
+    assert defaults.domain_verification_dns_nameservers is None
+    assert defaults.domain_verification_dns_port == 53
+    assert defaults.domain_verification_dns_timeout_seconds == 5.0
+
+    for invalid in (0, 65_536):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                domain_verification_dns_port=invalid,
+            )
+    for invalid in (0.09, 30.01):
+        with pytest.raises(ValidationError):
+            Settings(
+                app_env="test",
+                domain_verification_dns_timeout_seconds=invalid,
+            )
 
 
 def test_configured_signing_secret_is_used():

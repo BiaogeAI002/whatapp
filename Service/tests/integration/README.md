@@ -32,6 +32,21 @@
 | `identity/test_mfa_step_up.py` | MFA step-up（DEC11 ②）：rev7 列规格与 INSERT 显式 0/1 回读、登录两路径赋值、switch 管理员闸固定文案（restricted 同形）、step-up 验码/节流 429/无绑定 403/守卫与 DTO/撤销与 CAS 分型、只升当前会话行 |
 | `identity/test_mfa_step_up_acceptance.py` | 验收矩阵：DEC11 ② 全链路（闸 403 → step-up → 切管理员继承标记）+ 非管理员目标/管理员直登旁路 + 429/无绑定拒绝面 + L5 同账号跨会话共享节流预算 |
 | `integration/identity/support_fixtures.py` | support 面共享登录夹具（`p_login`/`m_login`，评审记账 13b 收敛三文件重复实现） |
+| `files/test_rev21_migration.py` | F20.01-A rev21 `files` 列/FK/CHECK/索引、权限/菜单 seed 与 downgrade/upgrade/check |
+| `files/test_upload_intents.py` | 一次 intent/PUT：权限、CSRF、幂等轮换、类型/大小、私有权限、token 重放/过期和跨租户 |
+| `files/test_upload_complete_scan.py` | complete hash、file-scan 租约/generation、clean/感染/重试、权限撤销与安全 File 读取 |
+| `files/test_file_handoff.py` | F10.01-B 只消费 ready 同租户 File，scanning/rejected/跨租户拒绝 |
+| `files/test_file_references.py` | F20.02-A Contact Import/Export 白名单引用、purpose 过滤与敏感存储字段缺席 |
+| `files/test_file_delete_api.py` | F20.02-A 删除 precondition、状态/引用阻断、幂等重放、跨租户和失败 Job 重建 |
+| `files/test_file_delete_worker.py` | file_delete 租约/generation、权限/版本/引用复验、存储错误与真实字节删除 |
+| `files/test_file_retention.py` | F20.02-B1 到期成功 Export 选择、dry-run、批次排序、活动 Job 排除与 owner/Import 保护 |
+| `files/test_file_retention_worker.py` | 系统 retention Job 的到期/所有权/Import/版本复验和真实字节删除 |
+| `files/test_rev25_file_retention_migration.py` | rev25 文件保留索引升级、降级和 metadata 零漂移 |
+| `files/test_private_file_downloads.py` | DEC16 purpose-aware File tickets、URL 字节/Range、权限/session/tenant/active-delete checks |
+| `announcements/test_announcements_api.py` | F20.03-A 公告幂等草稿、组织范围、cursor、发布/编辑/停用 CAS 和租户隔离 |
+| `announcements/test_rev26_announcements_migration.py` | rev26 公告/audience schema、权限菜单 seed 和 downgrade/upgrade/check |
+| `dictionaries/test_dictionaries_api.py` | F20.03-B 固定类别、code 归一化、幂等创建、PATCH CAS、cursor 和租户隔离 |
+| `dictionaries/test_rev27_dictionaries_migration.py` | rev27 字典 schema、唯一索引、权限菜单 seed 和 downgrade/upgrade/check |
 
 ## 必要流程
 

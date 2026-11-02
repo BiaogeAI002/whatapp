@@ -6,6 +6,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.mysql import DATETIME as MySQLDateTime
 from sqlalchemy.dialects.mysql import VARCHAR
@@ -31,6 +33,12 @@ class Contact(Base, TenantIDMixin, IDMixin):
     __tablename__ = "contacts"
     phone_e164: Mapped[str | None] = mapped_column(String(16))
     display_name: Mapped[str | None] = mapped_column(String(80))
+    tags: Mapped[list[str]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+        server_default=text("(JSON_ARRAY())"),
+    )
     source: Mapped[str] = mapped_column(String(80), nullable=False)
     suppressed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     erased_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))

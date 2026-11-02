@@ -10,8 +10,40 @@ from app.core.request_id import get_request_id
 from app.modules.identity.models import AuditLog, PlatformAuditLog
 from app.modules.identity.services.common import ServiceError
 
-SUPPORTED_ACTIONS = frozenset({"support_access.approve"})
-SUPPORTED_RESOURCE_TYPES = frozenset({"support_access_request"})
+SUPPORTED_ACTIONS = frozenset(
+    {
+        "support_access.approve",
+        "job.cancel",
+        "job.cancel_request",
+        "job.retry",
+        "role.create",
+        "role.update",
+        "member.roles_changed",
+        "member.status_changed",
+        "auth.login_failed",
+        "auth.mfa_failed",
+        "auth.rate_limited",
+        "privacy_request.create",
+        "privacy_request.approve",
+        "privacy_request.reject",
+        "privacy_export.complete",
+        "privacy_export.fail",
+        "privacy_erase.complete",
+        "privacy_erase.fail",
+        "notification.retry",
+    }
+)
+SUPPORTED_RESOURCE_TYPES = frozenset(
+    {
+        "support_access_request",
+        "job",
+        "role",
+        "member",
+        "auth",
+        "privacy_request",
+        "notification",
+    }
+)
 _FORBIDDEN_KEYS = frozenset(
     {
         "password", "token", "secret", "cookie", "authorization", "mfa",

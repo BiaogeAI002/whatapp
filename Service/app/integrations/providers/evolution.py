@@ -9,6 +9,7 @@ import httpx
 from app.integrations.providers.base import (
     ProviderError,
     ProviderEvent,
+    ProviderMessageEvidence,
     ProviderSendResult,
 )
 
@@ -24,6 +25,20 @@ _WEBHOOK_EVENTS = [
     "STATUS_INSTANCE",
 ]
 _REDACTED_KEYS = {"apikey", "authorization", "base64", "code", "pairingcode", "qrcode"}
+_MESSAGE_EVIDENCE_STATUS = {
+    "PENDING": "accepted",
+    "SERVER_ACK": "accepted",
+    "1": "accepted",
+    "2": "accepted",
+    "DELIVERY_ACK": "delivered",
+    "3": "delivered",
+    "READ": "read",
+    "PLAYED": "read",
+    "4": "read",
+    "ERROR": "failed",
+    "FAILED": "failed",
+    "0": "failed",
+}
 
 
 def _redact(value: Any) -> Any:
@@ -141,6 +156,63 @@ class EvolutionAdapter:
         return ProviderSendResult(
             external_message_id=message_id,
             status=status if isinstance(status, str) else None,
+        )
+
+    def fetch_message_evidence(
+        self,
+        external_id: str,
+        external_message_id: str,
+    ) -> ProviderMessageEvidence | None:
+        """按精确外部消息 ID 读取回执状态，并丢弃供应商响应中的正文与联系人字段。"""
+
+        if not external_id or not external_message_id:
+            raise ProviderError("provider_invalid_lookup")
+        response = self._request(
+            "POST",
+            f"/chat/findMessages/{external_id}",
+            json={
+                "where": {
+                    "key": {
+                        "id": external_message_id,
+                        "fromMe": True,
+                    }
+                }
+            },
+        )
+        messages = response.get("messages")
+        records = messages.get("records") if isinstance(messages, dict) else None
+        if not isinstance(records, list):
+            raise ProviderError("provider_invalid_response")
+        if not records:
+            return None
+        if len(records) != 1 or not isinstance(records[0], dict):
+            raise ProviderError("provider_invalid_response")
+
+        record = records[0]
+        key = record.get("key")
+        if (
+            not isinstance(key, dict)
+            or key.get("id") != external_message_id
+            or key.get("fromMe") is not True
+        ):
+            raise ProviderError("provider_invalid_response")
+
+        updates = record.get("MessageUpdate")
+        if updates is None:
+            updates = []
+        if not isinstance(updates, list):
+            raise ProviderError("provider_invalid_response")
+        statuses: list[str] = []
+        for update in updates:
+            raw_status = update.get("status") if isinstance(update, dict) else None
+            if not isinstance(raw_status, str):
+                continue
+            normalized = _MESSAGE_EVIDENCE_STATUS.get(raw_status.strip().upper())
+            if normalized is not None and normalized not in statuses:
+                statuses.append(normalized)
+        return ProviderMessageEvidence(
+            external_message_id=external_message_id,
+            statuses=tuple(statuses),
         )
 
     def verify_webhook(

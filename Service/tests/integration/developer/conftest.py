@@ -1,7 +1,9 @@
 """T05-A developer-domain integration fixtures."""
 
+import sys
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pyotp
 import pytest
@@ -10,6 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.identity import security as sec
+
+_IDENTITY_DIR = Path(__file__).resolve().parents[1] / "identity"
+if str(_IDENTITY_DIR) not in sys.path:
+    sys.path.insert(0, str(_IDENTITY_DIR))
+
+from totp_helpers import _totp_now  # noqa: E402
 
 ORIGIN = {"Origin": "http://testserver"}
 API_KEY_PERMISSIONS = (
@@ -133,7 +141,7 @@ def login_mfa_member(
             "/api/v1/auth/mfa/verify",
             json={
                 "challenge_id": challenge["challenge_id"],
-                "code": pyotp.TOTP(secret).now(),
+                "code": _totp_now(secret),
             },
             headers=ORIGIN,
         )

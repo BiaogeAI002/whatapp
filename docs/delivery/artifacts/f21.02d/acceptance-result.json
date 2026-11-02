@@ -1,0 +1,23 @@
+{
+  "tenant_code": "acme-f2102d",
+  "operator_username": "f2102d-operator",
+  "file_id": "1dd1736e-d6b6-42f4-9914-535ad630a4a7",
+  "job_id": "7b7ef17f-81c9-4381-94a2-23053b98ffe2",
+  "running_status_after_request": "running",
+  "cancel_requested_at_present": true,
+  "cancel_request_version": 2,
+  "repeated_cancel_status": 202,
+  "repeated_cancel_version": 2,
+  "worker_final_status": "cancelled",
+  "file_final_status": "failed",
+  "file_final_error_code": "FILE_SCAN_CANCELLED",
+  "retry_children": 0,
+  "external_cancel_buttons": 0,
+  "external_direct_cancel_status": 409,
+  "reader_cancel_buttons": 0,
+  "reader_direct_cancel_status": 403,
+  "cross_tenant_cancel_status": 404,
+  "forbidden_values_absent": true,
+  "screenshot": "../docs/delivery/artifacts/f21.02d/01-running-cancel.png",
+  "screenshot_sha256": "bb19aded673d786ca988455248a2c1b392fe7a065a00eed4f4ccd3878d5e4abe"
+}

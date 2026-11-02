@@ -1,0 +1,36 @@
+{
+  "status": "passed",
+  "database": "wa_f0803a_test",
+  "tenant_code": "f0803a-c6c73e32",
+  "connection_id": "5734650d-a7e5-4407-8893-3b2e9f612508",
+  "instance_fingerprint": "01c755ad3b32cd18",
+  "job_id": "5ecf4236-65f6-47a1-894e-f7610ea82670",
+  "job_kind": "api_test_read_connection",
+  "job_status": "succeeded",
+  "artifact_downloads": {
+    "specification": 200,
+    "demo": 200,
+    "clicked_files": [
+      "whatsapp-platform-openapi-3.1.json",
+      "whatsapp-platform-demo-f08.03a.json"
+    ]
+  },
+  "connection_facts_before": {
+    "status": "active",
+    "version": 1,
+    "last_checked_at": "2026-11-02T01:50:03.581244",
+    "last_error_code": "ACCEPTANCE_SENTINEL"
+  },
+  "connection_facts_after": {
+    "status": "active",
+    "version": 1,
+    "last_checked_at": "2026-11-02T01:50:03.581244",
+    "last_error_code": "ACCEPTANCE_SENTINEL"
+  },
+  "provider_write_performed": false,
+  "denied_get_status": 403,
+  "denied_post_status": 403,
+  "denied_trace_ids_present": true,
+  "screenshot": "/tmp/f0803a-developer-final.png",
+  "screenshot_sha256": "888d607c11b5f01bd0f0f0302db65fc64600cdc8cf7c54a0c08234e46f3a879e"
+}

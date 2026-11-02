@@ -1,0 +1,177 @@
+"""F07.01-A web-support management API acceptance."""
+
+ORIGIN = {"Origin": "http://testserver"}
+
+
+def _headers(csrf: str, *, version: int | None = None) -> dict:
+    headers = {**ORIGIN, "X-CSRF-Token": csrf}
+    if version is not None:
+        headers["If-Match"] = f'"{version}"'
+    return headers
+
+
+def test_web_support_requires_session_and_read_permission(client, web_support_setup):
+    client.cookies.clear()
+    assert client.get("/api/v1/visitor-conversations").status_code == 401
+
+    reader = web_support_setup["switch"](web_support_setup["actors"]["reader"])
+    listed = client.get("/api/v1/visitor-conversations", headers=ORIGIN)
+    denied = client.post(
+        f"/api/v1/visitor-conversations/{web_support_setup['conversations'][0]}/claim",
+        headers=_headers(reader["csrf"], version=1),
+    )
+    assert listed.status_code == 200
+    assert len(listed.json()["data"]) == 2
+    assert denied.status_code == 403
+
+
+def test_web_support_list_detail_and_tenant_isolation(client, web_support_setup):
+    actor = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
+    listed = client.get(
+        "/api/v1/visitor-conversations?status=open&limit=1",
+        headers=ORIGIN,
+    )
+    assert listed.status_code == 200
+    assert listed.json()["page"]["next_cursor"]
+    detail = client.get(
+        f"/api/v1/visitor-conversations/{web_support_setup['conversations'][0]}",
+        headers=ORIGIN,
+    )
+    cross = client.get(
+        f"/api/v1/visitor-conversations/{web_support_setup['other_conversation']}",
+        headers=ORIGIN,
+    )
+    assert detail.status_code == 200
+    assert detail.headers["etag"] == '"1"'
+    assert detail.json()["data"]["unread_count"] == 1
+    assert cross.status_code == 404
+    assert actor["member_id"]
+
+
+def test_claim_is_cas_and_transfer_wait_resolve_close(client, web_support_setup):
+    conversation_id = web_support_setup["conversations"][0]
+    member_a = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
+    claim = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/claim",
+        headers=_headers(member_a["csrf"], version=1),
+    )
+    assert claim.status_code == 200
+    assert claim.json()["data"]["status"] == "assigned"
+    assert claim.json()["data"]["assignee_id"] == member_a["member_id"]
+    assert claim.json()["data"]["unread_count"] == 1
+    assert claim.json()["data"]["my_read_seq"] == 0
+
+    member_b = web_support_setup["switch"](web_support_setup["actors"]["member_b"])
+    stale = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/claim",
+        headers=_headers(member_b["csrf"], version=1),
+    )
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+
+    member_a = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
+    transfer = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/transfer",
+        json={"membership_id": member_b["member_id"]},
+        headers=_headers(member_a["csrf"], version=2),
+    )
+    assert transfer.status_code == 200
+    assert transfer.json()["data"]["assignee_id"] == member_b["member_id"]
+
+    member_b = web_support_setup["switch"](web_support_setup["actors"]["member_b"])
+    waiting = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/wait",
+        headers=_headers(member_b["csrf"], version=3),
+    )
+    resolved = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/resolve",
+        headers=_headers(member_b["csrf"], version=4),
+    )
+    closed = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/close",
+        headers=_headers(member_b["csrf"], version=5),
+    )
+    assert waiting.json()["data"]["status"] == "waiting"
+    assert resolved.json()["data"]["status"] == "resolved"
+    assert closed.json()["data"]["status"] == "closed"
+    denied = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/wait",
+        headers=_headers(member_b["csrf"], version=6),
+    )
+    transfer_closed = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/transfer",
+        json={"membership_id": member_a["member_id"]},
+        headers=_headers(member_b["csrf"], version=6),
+    )
+    assert denied.status_code == 409
+    assert transfer_closed.status_code == 409
+
+
+def test_message_idempotency_read_and_hide_are_member_independent(
+    client,
+    web_support_setup,
+):
+    conversation_id = web_support_setup["conversations"][0]
+    message_id = web_support_setup["messages"][0]
+    member_a = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
+    claim = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/claim",
+        headers=_headers(member_a["csrf"], version=1),
+    )
+    assert claim.status_code == 200
+
+    client_id = "11111111-1111-4111-8111-111111111111"
+    payload = {"client_message_id": client_id, "text": "您好，请讲。"}
+    first = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/messages",
+        json=payload,
+        headers=_headers(member_a["csrf"]),
+    )
+    replay = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/messages",
+        json=payload,
+        headers=_headers(member_a["csrf"]),
+    )
+    conflict = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/messages",
+        json={"client_message_id": client_id, "text": "不同正文"},
+        headers=_headers(member_a["csrf"]),
+    )
+    assert (first.status_code, replay.status_code, conflict.status_code) == (
+        201,
+        200,
+        409,
+    )
+    assert replay.json()["data"]["id"] == first.json()["data"]["id"]
+
+    read = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/read",
+        json={"message_id": message_id},
+        headers=_headers(member_a["csrf"]),
+    )
+    hidden = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/hide-before",
+        json={"message_id": message_id},
+        headers=_headers(member_a["csrf"]),
+    )
+    a_messages = client.get(
+        f"/api/v1/visitor-conversations/{conversation_id}/messages",
+        headers=ORIGIN,
+    )
+    assert read.json()["data"]["unread_count"] == 0
+    assert hidden.status_code == 204
+    assert [row["seq"] for row in a_messages.json()["data"]] == [2]
+
+    member_b = web_support_setup["switch"](web_support_setup["actors"]["member_b"])
+    b_detail = client.get(
+        f"/api/v1/visitor-conversations/{conversation_id}",
+        headers=ORIGIN,
+    )
+    b_messages = client.get(
+        f"/api/v1/visitor-conversations/{conversation_id}/messages",
+        headers=ORIGIN,
+    )
+    assert b_detail.json()["data"]["unread_count"] == 1
+    assert b_detail.json()["data"]["my_read_seq"] == 0
+    assert [row["seq"] for row in b_messages.json()["data"]] == [1, 2]
+    assert member_b["member_id"]

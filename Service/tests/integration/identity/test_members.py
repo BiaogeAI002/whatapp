@@ -338,6 +338,160 @@ def test_list_members_empty_tenant_returns_empty_page(make_tenant):
     assert next_cursor is None
 
 
+def test_member_role_and_status_changes_write_safe_audit(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_membership,
+    mfa_keyring,
+):
+    tenant, _ = _seed_login(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="memberauditor",
+        codes=("members.read", "members.update", "audit.read"),
+    )
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+    actor_id = client.get("/api/v1/auth/me").json()["data"]["member"]["id"]
+    target = make_membership(
+        tenant_id=tenant["id"],
+        display_name="被审计成员",
+        status="active",
+    )
+    role_id = _seed_role(db_engine, tenant["id"], "审计目标角色")
+
+    response = client.patch(
+        f"/api/v1/members/{target['id']}",
+        json={"role_ids": [role_id], "status": "disabled"},
+        headers={**_write_headers(csrf), "If-Match": '"1"'},
+    )
+    assert response.status_code == 200, response.text
+
+    role_rows = client.get(
+        "/api/v1/audit-logs",
+        params={"action": "member.roles_changed"},
+    ).json()["data"]
+    status_rows = client.get(
+        "/api/v1/audit-logs",
+        params={"action": "member.status_changed"},
+    ).json()["data"]
+    assert len(role_rows) == 1 and len(status_rows) == 1
+    assert role_rows[0]["actor_id"] == actor_id
+    assert status_rows[0]["actor_id"] == actor_id
+    assert role_rows[0]["resource_id"] == target["id"]
+    assert status_rows[0]["resource_id"] == target["id"]
+    assert role_rows[0]["trace_id"] == status_rows[0]["trace_id"]
+    assert role_rows[0]["redacted_diff"] == {
+        "before_role_ids": [],
+        "after_role_ids": [role_id],
+    }
+    assert status_rows[0]["redacted_diff"] == {
+        "before_status": "active",
+        "after_status": "disabled",
+    }
+
+    empty = client.patch(
+        f"/api/v1/members/{target['id']}",
+        json={},
+        headers={**_write_headers(csrf), "If-Match": '"2"'},
+    )
+    assert empty.status_code == 200, empty.text
+    assert len(
+        client.get(
+            "/api/v1/audit-logs",
+            params={"action": "member.roles_changed"},
+        ).json()["data"]
+    ) == 1
+    assert len(
+        client.get(
+            "/api/v1/audit-logs",
+            params={"action": "member.status_changed"},
+        ).json()["data"]
+    ) == 1
+    renamed = client.patch(
+        f"/api/v1/members/{target['id']}",
+        json={"display_name": "仅改名成员"},
+        headers={**_write_headers(csrf), "If-Match": '"2"'},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert len(
+        client.get(
+            "/api/v1/audit-logs",
+            params={"action": "member.roles_changed"},
+        ).json()["data"]
+    ) == 1
+    assert len(
+        client.get(
+            "/api/v1/audit-logs",
+            params={"action": "member.status_changed"},
+        ).json()["data"]
+    ) == 1
+
+
+def test_member_audit_failure_rolls_back_member_and_roles(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_membership,
+    mfa_keyring,
+    monkeypatch,
+):
+    from app.modules.identity import audit
+
+    tenant, _ = _seed_login(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="memberauditfail",
+        codes=("members.read", "members.update"),
+    )
+    csrf = client.get("/api/v1/auth/csrf").json()["data"]["token"]
+    target = make_membership(
+        tenant_id=tenant["id"],
+        display_name="不能审计成员",
+        status="active",
+    )
+    role_id = _seed_role(db_engine, tenant["id"], "不能绑定角色")
+
+    def fail(*args, **kwargs):
+        del args, kwargs
+        raise ServiceError("INTERNAL", "audit failed", status_code=500)
+
+    monkeypatch.setattr(audit, "record_tenant_audit", fail)
+    response = client.patch(
+        f"/api/v1/members/{target['id']}",
+        json={"role_ids": [role_id]},
+        headers={**_write_headers(csrf), "If-Match": '"1"'},
+    )
+    assert response.status_code == 500
+    with db_engine.connect() as connection:
+        member = connection.execute(
+            text(
+                "SELECT version,authz_version FROM memberships "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:member,'-',''))"
+            ),
+            {"tenant": tenant["id"], "member": target["id"]},
+        ).one()
+        role_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM member_roles "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND membership_id=UNHEX(REPLACE(:member,'-',''))"
+            ),
+            {"tenant": tenant["id"], "member": target["id"]},
+        ).scalar_one()
+    assert tuple(member) == (1, 1)
+    assert role_count == 0
+
+
 # ---- 服务层：SM02 迁移表（每个允许边精确落值） ----
 
 

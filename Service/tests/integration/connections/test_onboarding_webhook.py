@@ -66,15 +66,21 @@ def test_webhook_is_deduplicated_and_drives_pending_to_active(
     first = client.post(
         f"/api/v1/webhooks/provider/{connection_id}", json=payload, headers=headers
     )
+    assert first.status_code == 200, first.text
+    after_first = client.get(
+        f"/api/v1/connections/{connection_id}"
+    ).json()["data"]
+    assert after_first["version"] > 1
+
     duplicate = client.post(
         f"/api/v1/webhooks/provider/{connection_id}", json=payload, headers=headers
     )
-    assert first.status_code == 200, first.text
     assert duplicate.status_code == 200
 
     current = client.get(f"/api/v1/connections/{connection_id}").json()["data"]
     assert current["status"] == "active"
     assert current["phone_e164"] == "+8613800000000"
+    assert current["version"] == after_first["version"]
 
     settled = client.post(
         f"/api/v1/connections/{connection_id}/onboarding",

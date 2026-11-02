@@ -56,6 +56,8 @@ _JOB_KEYS = {
     "created_at",
     "status_url",
     "version",
+    "retry_of_job_id",
+    "cancel_requested_at",
 }
 _DOMAIN_KEYS = {"id", "host", "verified_at", "enabled", "version"}
 _MEMBER_VIEW_KEYS = {"id", "display_name", "organization_id", "status", "role_ids", "version"}
@@ -516,7 +518,7 @@ def test_ac0201_tenant_code_conflict_domain_intent_and_m_visibility(
             == 1
         )
 
-    # verify 只落 pending+attempt=0 意图行：不触网、不翻转域名状态（核验拟建）
+    # 域名验证属于平台作业：只落 pending+attempt=0，不触网也不提前翻转域名状态。
     verify = client.post(
         f"/api/v1/tenants/{tenant_id}/domains/{domain_data['id']}/verify",
         headers=headers,
@@ -530,15 +532,14 @@ def test_ac0201_tenant_code_conflict_domain_intent_and_m_visibility(
     assert job["resource"]["id"] == domain_data["id"]
     # P 侧域名作业无 M 读取路由映射：url=null 是如实形状（契约 Job.resource.url 可空）
     assert job["resource"]["url"] is None
-    assert job["status_url"] == f"/api/v1/jobs/{job['id']}"
+    assert job["status_url"] == f"/api/v1/platform-jobs/{job['id']}"
     with db_engine.connect() as conn:
         run = conn.execute(
             text(
-                "SELECT status, processed, attempt FROM job_runs"
-                " WHERE tenant_id=UNHEX(REPLACE(:t,'-',''))"
-                " AND id=UNHEX(REPLACE(:j,'-',''))"
+                "SELECT status, processed, attempt FROM platform_job_runs"
+                " WHERE id=UNHEX(REPLACE(:j,'-',''))"
             ),
-            {"t": tenant_id, "j": job["id"]},
+            {"j": job["id"]},
         ).one()
         dom = conn.execute(
             text(

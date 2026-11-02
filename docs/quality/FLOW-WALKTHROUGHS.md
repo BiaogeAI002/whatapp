@@ -62,11 +62,11 @@ S 页后续回归：直接打开/刷新必须先 GET support-auth/csrf 重验 S/
 | F05.02 | M/K GET connections 过滤 -> M 分配/修改 note/归档 | connection_assignments 不改变企业所有权；归档保留消息/费用引用 | 越租户 ID 拒绝；有未终任务不归档；重分配后原成员新读写失权，非删除数据 | AC05.02；闭合 |
 | F05.03 | M POST check -> GET Job -> capability/events | SM03 active -> degraded -> active；Job.result 指向连接，错误码脱敏 | 接口暂不可用不当 revoked；返回 unverified 不当 supported；未经 provider 实测能力不编造 | AC05.03；内部闭合，能力 DEC04/12 |
 | F06.01 | M 建会话/本人 read；T05-C K 按 messages.read 读取授权连接内会话与消息 | tenant+connection+contact 唯一，201/200；K 视图无成员未读/负责人/原始 JID，消息无供应商 ID/媒体内部引用，连接范围和 cursor 锚点均按 SQL 授权过滤 | 两个并发 M 请求只一线程；K 范围外404、未读筛选403、写/reply-bases401；K的`q`仅匹配显示名，手机号/外部JID不能枚举 | AC06.01、AC08.01K；M+K只读通过 |
-| F06.02 | GET reply-bases -> POST messages -> worker -> 回执 -> GET message | messages 保存 SendIntent；policy_checks 重验；queued -> submitting -> accepted/delivered/read | 重启仍按原 purpose+新资格检查；无依据 service 拒绝；限流 retry_wait；早到回执待匹配或推进；迟到 timeout 不回退；unknown 不自动重发 | AC06.02；闭合，外部匹配能力 DEC04 |
+| F06.02 | GET reply-bases -> POST messages -> worker -> 回执 -> GET message | messages 保存 SendIntent；policy_checks 重验；queued -> submitting -> accepted/delivered/read；F21.02-E 将 stale submitting 收敛为 unknown | 重启仍按原 purpose+新资格检查；可信 external ID/UUID correlation 结算额度；迟到 failure 不回退；unknown 不自动重发 | AC06.02；F21.02-E connected |
 | F06.03 | 用户尝试群组/历史全量/联系人外部资料 | 读取 capabilities 和对应受限实现；不将 null/空列表当已支持 | 内部私聊模型不偷偷承担群组；未核实功能返回理由并阻止执行，等待独立协议/模型 | AC06.03；条件 DEC12 |
 
 F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本人已读、同租户双成员独立游标、跨租户 404 和 webhook 重放去重，状态转 `connected`。实时验收消息为 MSISDN 发件人回复“收到消息”，webhook trace `e82c25fa…`；另有真实 LID 入库与重放覆盖。证据见 `docs/delivery/API06-LOCAL-MANUAL-TEST.md`。
-| F07.01 | V inquiries -> M list/detail -> claim -> reply -> transfer/resolve/close | visitor_conversations/messages，claim CAS；SM07 open -> assigned -> resolved/closed | 两人 claim 只一成功；V2 猜 V1 拒绝；closed 新消息建新对话关联旧记录，不复活；来自网站的回复不走 WhatsApp | AC07.01；闭合 |
+| F07.01 | A：M list/detail -> claim -> read/reply/hide -> transfer/wait/resolve/close；B/T09：V inquiry 与公开消息/邀请 | A 已落地三表、消息 seq、CAS 和成员独立 view；V 身份与 publication 绑定保持待建 | A：两人 claim 只一成功、hide 不标读、消息幂等、A/B 未读独立；B：V2 猜 V1、closed 新咨询关联旧记录尚待 T09 | AC07.01A passed；AC07.01 full 继续 T09 |
 | F07.02 | M CRUD quick-replies -> 编辑框插入 -> 显式发送 | organization_id 空为租户公共、非空仅同组织可见；话术只用于草稿，发送由正常消息服务处理 | 停用/越租户/越组织读取拒绝；插入不形成外发副作用；替换已有草稿需确认，不自动发送；首次授权通过受控部署 bootstrap 完成 | AC07.02；REV-014 passed 2026-10-25 |
 | F07.03 | M translations {source_channel,message_id,target_locale} -> Job -> 结果 -> 人工确认 | translation_jobs 保存译文，原文不覆盖；用户发送时走正常接口 | 超时 failed 原文可用；翻译无权限消息拒绝；未配置正规供应商不启用，生成式自动客服不在范围 | AC07.03；内部闭合，供应商 DEC07 |
 | F08.01 | M create key -> 列表 -> rotate -> revoke | api_keys 只存 hash/prefix，secret 首次返回；key.active -> revoked/expired | 丢首次 secret 不能 GET 找回，幂等重放仅元数据；旧 key 按明示撤销时间失效；scope 越权拒绝；K 与 M/P/S 任一 Cookie 混用统一 401 | AC08.01；闭合 |
@@ -77,15 +77,22 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F09.03 | M POST keyword-scans 合法日期范围 -> Job -> results | 固定规则版本、授权历史范围和游标，异步补扫可恢复 | 超保留/越权拒绝或显式缩小范围；轮询不再触发扫描；重复作业不重复命中 | AC09.03；闭合，保留 DEC05 |
 
 2026-10-24 实现与浏览器证据：F09.01–F09.03 已接入 M-only API、rev14 数据表、独立 keyword worker 和两个真实页面；AC09.01–AC09.03 通过，证据见[API09 本地验收](../delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md)。DEC05 已冻结 hit/scan 90 天、规则版本至少 365 天；关键词数据物理清理仍未实现。
-| F10.01 | upload -> file.ready -> import Job -> GET ImportView -> confirm | ready 提供 file_hash/mapping_hash/ETag；确认 202 返回处理 Job，资源始终是同 import | 改映射使 hash/version 更新；旧确认 409；Job ETag 不可替代 Import；文件/解析错误有行结果不猜号码 | AC10.01；闭合 |
+| F10.00A | M 创建/搜索/标签编辑联系人；登记 marketing grant、withdraw、opt-out | 默认显示遮罩；PII 权限显示完整号码；旧 grant 只追加历史，later withdraw 保持 suppressed | 重放不清退订；只读成员无写入口；导入/发送不入本切片 | AC10.01A；内部闭合 |
+| F10.00B | M 手工号码/结构化行 → validation Job → 预览 → 冲突选择 → confirm Job | 规范行快照先落库；ready 固定 source/config hash；apply 复用既有联系人并忽略原字段 | 校验不建联系人；坏行不扩散；未选 conflict 行变 duplicate；suppression 不被覆盖 | AC10.01B；内部闭合 |
+| F10.01 | upload -> file.ready -> import Job -> GET ImportView -> confirm -> error export/ticket | ready 提供 file_hash/mapping_hash/ETag；确认 202 返回处理 Job，资源始终是同 import；error/duplicate/conflict 行可生成脱敏 CSV | 改映射使 hash/version 更新；旧确认 409；导出不含 valid 行；ticket 跨会话、撤权或到期拒绝；联系人全量导出仍另立范围 | AC10.01B 与 F10.01-C 本地链路通过；F10.03 联系人导出仍待 |
 | F10.02 | M 按已核验来源登记同意或 V 提交待核验订阅；之后 opt-out | consent_events 与 suppression 独立于 contacts upsert；最新资格执行时查询 | CSV 重导入不覆盖退订；V 只证明网站会话不证明号码；未核验不生成营销 grant | AC10.02；内部闭合，公开核验条件 DOC04 |
-| F10.03 | M exports -> Job -> export/file_id -> download ticket -> GET gateway | 身份绑定票据，网关读取文件并代理字节；导出列白名单/防公式注入 | B/匿名复制 URL 403；A 登出/撤权后 Range 拒绝；不 302 对象存储，已下载字节不可收回 | AC10.03；闭合 |
+| F10.03 | M contacts export -> Job -> export/file_id -> ticket -> GET gateway | contacts.read 必需；完整号码模式额外重验 contacts.pii.read；固定字段/过滤、擦除排除、遮罩默认、公式防护 | B/匿名复制 URL 403；A 登出/撤权或 PII 撤权后拒绝；不 302 对象存储；超行/字节失败 | AC10.03；F10.03-A 本地通过，物理清理后续 |
+
+2026-10-26 实现与浏览器证据：F10.01-B 已接入同租户 ready File、CSV/XLS/XLSX 有界解析、列映射、validation/conflict/apply 内核和 `/contact-imports` 文件模式；三种格式均通过真实 ClamAV 与 Chrome。F10.01-C 已接入有界、脱敏、公式防护的错误清单 CSV 与同会话票据下载；真实 Chrome 验证 BOM、仅非 valid 行、HEAD/Range 和跨会话拒绝。联系人全量导出仍归 F10.03，证据见 [F10.01-B](../delivery/API10-F1001B-LOCAL-MANUAL-TEST.md) 与 [F10.01-C](../delivery/API10-F1001C-LOCAL-MANUAL-TEST.md)。
+
+2026-10-26 F10.03-A 证据：`/contacts` 已接入 tag/source/suppressed 过滤和遮罩/PII 导出。真实 Chrome 使用 `contacts.read` 成员下载 369-byte 遮罩 CSV，使用 PII 管理员下载 375-byte 完整号码 CSV；公式防护、擦除/过滤排除、HEAD/Range 和跨会话拒绝均通过。证据见[F10.03-A 本地验收](../delivery/API10-F1003A-LOCAL-MANUAL-TEST.md)。
 
 ### 活动、模板、发布与公开页面
 
 | 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
 | --- | --- | --- | --- | --- |
 | F11.01 | M 选审批模板/标签建 draft -> validate Job -> result_resource -> schedule | campaign_validations 返回 token/hash/expiry/campaign_version，authorized_by 固定；受众/内容快照 | 改配置后旧 token 拒绝；标签用字符串；首次受众 ensure_conversation 后统一发送，不另造旁路 | AC11.01；闭合，官方模板 DEC04 |
+
 | F11.02 | 到时 running -> pause/resume/cancel；期间客户 opt-out | 领取和派发前查询活动状态、当前 authorized_by 与资格；未派发停止 | already submitting 可能完成，UI 明示边界；unknown 不重发；重启不重复 accepted，权限撤销不换管理员 | AC11.02；闭合 |
 | F11.03 | GET report/recipients 与作业时间线 | 按 selected/eligible/suppressed/queued/retry_wait/accepted/delivered/read/failed/unknown/cancelled 分列 | completed 只代表处理完成，不虚报投递；回执迟到继续更新统计并可追溯明细 | AC11.03；闭合 |
 | F12.01 | P 目录 upload-intents -> uploads -> platform Job -> 版本 draft | catalog_assets 隔离全局素材，扫描/manifest/许可检查通过再生成版本 | 非法路径/压缩炸弹/未知布局拒绝；P 不扫描租户 files；没有可用半安装 | AC12.01；闭合，manifest schema DOC04 |
@@ -117,21 +124,94 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F19.01 | M 编辑 branding，P 验证域名，上传 Logo -> 候选激活 | 品牌/域名/文件引用分模块关联；前台取安全公开快照 | 未审素材/未验证域名拒绝发布；长中英文走五视口；恢复默认也新候选 | AC19.01；闭合 |
 | F19.02 | M/P 提交 secret_input 后查询配置/测试 Job | 分别 T/G secret 引用，GET 仅 configured/masked | 未配置 provider 明确不可用；日志/错误/导出无 secret，平台不借 null tenant 读业务 | AC19.02；内部闭合，供应商 DEC07 |
 | F19.03 | GET head -> PUT key 得 candidate/base -> validate -> GET revision -> activate If-Match | configuration head/revisions，passed 且 base 一致才原子激活 | 另一人抢先激活 409；失败不改现用；rollback 新候选重测秘密，不能直返旧无效 secret | AC19.03；闭合 |
-| F20.01 | upload intent -> complete -> Job/file.ready -> ticket/gateway | 上传隔离扫描；下载绑定同主体/会话且范围校验，公开资产审核后另发布 | MIME/感染/未 ready 拒绝；B/S 越范围拒绝；P 目录用 G namespace，不读取租户 files | AC20.01；闭合 |
-| F20.02 | 用户删被引用文件或发 privacy request -> 审批 -> 作业 | 普通删 RESOURCE_IN_USE；批准擦除协调引用/缓存/导出/备份到期 | 不删其他租户、不删必要不可识别金额；已发字节不承诺收回；擦除记录可审计 | AC20.02；内部闭合，保留 DEC05 |
+| F20.01-A | upload intent -> 一次性 PUT -> complete -> scan Job -> ready/handoff | 隔离字节、服务端 hash/MIME、独立 worker、租约 generation；F10.01-B 仅拿 ready File ID/hash/status | MIME/感染/未 ready/跨租户拒绝；token 重放拒绝；DTO 无 storage/path；下载由 F20.01-B 单独绑定会话和权限 | AC20.01A；本地真实 ClamAV/Chrome 已通过 |
+| F20.01-B | export File -> 60 秒 download ticket -> 同会话 GET/HEAD/Range 字节网关 | 下载绑定同 tenant/member/M auth session；import_errors 重验 contacts.import，contacts 重验 contacts.read（完整号码额外 PII）；ticket 只存 SHA-256，每次重验 export/File 状态与到期 | 跨会话/撤权 403，到期/撤销 410，未知/跨租户 404；本切片不开放 S ticket、公开资产或对象存储 302 | AC20.01 租户 M 下载子链通过；通用 File ticket 由 F20.02-B2A 后续完成 |
+| F20.02-A | M `files.write` DELETE ready/rejected/failed File -> file_delete Job -> 锁内复验 -> 清字节 -> deleted | 引用先阻断；Job generation/租约、当前权限、If-Match 和 File 状态在字节删除前复核；Contact Import 读取和最终落库拒绝活动删除 Job，并锁定 File 校验解析时版本/hash/MIME | 409 `RESOURCE_IN_USE`/`FILE_STATE_CONFLICT`，跨租户 404，同键重放同 Job；元数据保留，存储错误不伪装成功；不做批量到期清理 | AC20.02A；真实 Chrome、独立 worker、磁盘移除和引用/扫描保留已通过 |
+| F20.02-B1 | retention scanner -> due succeeded Export File -> system file_delete -> 清字节 -> deleted | File/Export 双到期、唯一成功 owner、无 Contact Import/额外引用；有界排序/索引、活动 Job 复用、系统类型复验和 generation | 未到期/owner pending/Import File 保持 ready；元数据保留；FileNotFound 成功、存储错误 fail；不做隐私擦除/配额/备份删除 | 真实 Chrome、CLI dry-run/process、磁盘与保留对象证据通过 |
+| F20.02-B2A | ready File -> POST File ticket -> same-session GET/HEAD/Range | Contact Import raw 要求 files/import/PII；Export 继续 dataset policy；ticket 60 秒只存 hash，所有读取重验 File/owner/权限 | 跨成员/session 403，跨租户/未知 404，非 ready/活动删除 409，到期 410；固定路径/公开 URL 不开放 | 真实 Chrome 42-byte 下载、Range 206、缺 PII/新会话拒绝 |
+| F20.03-A | M create draft -> explicit organization audiences -> publish/edit/stop with If-Match | 正文按安全纯文本；create 持久幂等；组织必须非空、同租户、去重、enabled；发布要求未来到期；DELETE 只停用保留历史 | 空范围、重复/停用/跨租户组织 422；跨租户/未知 404；陈旧版本 409；不执行 HTML、平台全局公告或公开投递 | AC20.03；真实 Chrome 草稿→发布→编辑→停用、只读隐藏和跨租户 404 通过 |
+| F20.03-B | M create dictionary value -> optional relabel/disable -> consumers select enabled values | 固定类别、code 小写不可变、tenant+category+code 唯一、幂等创建、label/enabled CAS；业务消费者保存自己的历史标签快照 | 重复 code/旧版本 409；非法类别/code/label 422；跨租户/未知 404；无 DELETE、伪 reference_count 或通用引用表 | AC20.03 字典生命周期；真实 Chrome 归一化、改名、停用/启用、只读和跨租户隔离通过 |
+
+2026-10-26 F20.01-B 实现证据：rev23 新增 `export_jobs`、`download_tickets`，独立 export worker 生成 24 小时内部 CSV File，票据 URL 支持 HEAD 与单段 Range 且不属于 bearer 权限。真实 Chrome 下载、同会话 Range、跨会话拒绝，以及自动化撤权、过期、撤销、跨租户和权限撤销测试均通过；证据见[API10 F10.01-C 本地验收](../delivery/API10-F1001C-LOCAL-MANUAL-TEST.md)。
+| F20.02 | 用户删除无业务引用 File，或未来申请 privacy erase -> 审批 -> 作业 | F20.02-A 普通删仅清私有字节并保留元数据；privacy erase 仍需协调引用、缓存、导出和备份到期 | 不删其他租户；活动引用不删；擦除记录可审计；批量到期/隐私擦除不在 A 切片 | AC20.02A 本地验收；AC20.02 隐私擦除仍待 DEC05/后续 |
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
-| F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | tenant 审计与未识别/平台拒绝分 T/G，日志脱敏，范围只读 | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文不写日志；消息权限与审计权限独立 | AC21.01；闭合 |
-| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | 持久 generation、initiator_type/id、expected_resource_version，T/G Job 独立 | stale worker 不再新发，但已有可信结果仍合并；unknown 发送不通用 retry；权限撤销拒绝 | AC21.02；闭合 |
-| F21.03 | 在独立环境恢复库/对象 -> 对账 -> 启用任务 | 行数/媒体 hash/权限/额度/Outbox 核对；未知外发先查证 | 不从备份恢复他人账号凭据；不盲目重放发送；RPO/RTO 需实际演练，当前没有环境 | AC21.03；运行验证条件 DEC05/DOC03 |
+| F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | A M 租户审计查询；B 权限变化同事务审计；C 登录/MFA/限流失败脱敏平台审计；D email 通知载荷、accepted/failed/unknown、日志和受控 retry | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文/令牌不写查询面；unknown 永不通用重发 | F21.01-A/B/C/D connected；AC21.01 本地通过，真实 SMTP smoke 未运行 |
+| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | A 实现列表/详情；B 取消无租约 pending；C 对五类本地 failed Job 创建 retry lineage；D 支持 running/retrying 停止请求；E 收敛 unknown 消息并结算可信回执；F-A 用双 Session 竞争和 stale-generation 回归证明五类本地 Job 单领取、零旧写回 | 完成先提交则 succeeded；旧 generation 不写资源；permission revoked 失败且清租约；外部 Job、平台 Job 和 AC21.03 恢复演练仍排除 | F21.02-A/B/C/D/E/F-A connected；AC21.02 外部部分仍待后续 |
+| F21.03 | Contact 隐私请求 -> 独立审批 -> approved export/erase | F21.03-A 创建/审批；B1 生成有界 Contact JSON + 私有时限下载；B2 清理 identities/同意/会话/消息/关键词、Import/Inbox PII 和派生 File，保留无 PII tombstone/receipt；跨租户和 unknown/active 状态 fail-closed | Provider/WhatsApp 远端副本、既有备份改写、对象存储/缓存和恢复演练不在本地擦除内；visitor/site identity 等 T09 | F21.03-A/B1/B2 connected；AC21.03 仍部分 |
 | F22.01 | 商店展示商户/固定规格/须知，选择单价 250 数量 2 | 快照商品名/规格/介绍，subtotal=500；不扩展 SKU/库存/真实物流 | 改价版本不一致 409 重确认；负/超限数量拒绝；截图品牌/个人数据不用作种子 | AC22.01；沙箱候选闭合，DEC06 |
 | F22.02 | GET 虚构配送 profiles -> POST order，运费 80 -> 结果页/换 token | shipping=80、amount=580，delivery/notice/merchant 固定快照；同 V token 可轮换 | 不接真实地址/客户端金额；新 token 不延长订单时间；另一 V 无法换，production 无模拟付款 | AC22.02；沙箱候选闭合，DEC06 |
 | F22.03 | pending -> pay 模拟 -> paid/failed，或 cancel/expire | SM13 终态不复活，可信模拟 event 去重 | 重复 success 幂等；cancelled 后 success 冲突；无真实支付/履约行为，页面明确模拟 | AC22.03；沙箱候选闭合，DEC06 |
+
+F21.01-A 实现证据：真实 M 支持审批同事务写入 `support_access.approve`，随后通过 `GET /api/v1/audit-logs` 和 `/audit-logs` 页面按 actor/action/result 查询；响应只含白名单字段和脱敏差异，无权限 403、跨租户 0 行，页面无修改/删除/清空/导出入口。证据见[F21.01A-AUDIT-LOG-READ-TEST](../delivery/F21.01A-AUDIT-LOG-READ-TEST.md)。
+
+F21.01-B 实现证据：角色清除 `files.write` 并停用后写
+`role.update`，审计页可精确过滤 actor/action/resource/trace 和安全
+before/after；成员 roles/status 同时变化写两条审计并共享 trace，审计失败
+回滚业务。证据见
+[F21.01B-PERMISSION-AUDIT-TEST](../delivery/F21.01B-PERMISSION-AUDIT-TEST.md)。
+
+F21.01-C 实现证据：真实租户错误密码、MFA 错误码、P 未知主体连续失败和
+限流锁定分别写 `auth.login_failed`、`auth.mfa_failed`、
+`auth.rate_limited`；P 通过页面 MFA 登录后按动作和目标租户过滤，响应为
+`private, no-store`，M/S/K 被 API 拒绝，页面与 JSON 均无原始账号、密码、
+TOTP、Cookie、CSRF 或身份哈希。证据见
+[F21.01C-AUTH-FAILURE-AUDIT-TEST](../delivery/F21.01C-AUTH-FAILURE-AUDIT-TEST.md)。
+
+F21.01-D 实现证据：capture provider 在真实 Chrome/MySQL 中产生 accepted、
+明确 failed 和 unknown；failed 经受控 CAS/幂等 retry 进入 pending，
+unknown `retryable=false` 且无重试控件。邀请和密码重置载荷与业务事务同写，
+API 不返回令牌、正文或 ciphertext。证据见
+[F21.01D-NOTIFICATION-LOGS-RETRY-TEST](../delivery/F21.01D-NOTIFICATION-LOGS-RETRY-TEST.md)。
+
+F21.03-A 实现证据：真实 Chrome 创建两条 Contact 请求均为 pending/零 Job；
+另一审批人批准后仅创建一个 pending `privacy_erase` Job，驳回请求保持
+`job_id=null`；stale 409、self 403、unsupported 409、跨租户 404、
+reader/restricted 403。页面无执行入口且秘密值缺席。证据见
+[F21.03A-PRIVACY-REQUEST-REVIEW-TEST](../delivery/F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md)。
+
+F21.03-B1 实现证据：真实 Chrome 批准 Contact export 后，独立 worker 生成
+2,692-byte JSON，包含 2 条消息和 1 个关键词命中，另一租户 secret 被排除。
+requester/approver 下载 200；其他 reviewer、新 M 会话 ticket 403；通用 File
+与跨租户 404。证据见
+[F21.03B1-CONTACT-PRIVACY-EXPORT-TEST](../delivery/F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md)。
+
+F21.03-B2 实现证据：真实 Chrome 创建并批准 Contact erase 后，独立 worker
+删除 identity/同意/会话/2 条消息/关键词/Import PII 和 2 个派生 File，Contact
+仅保留无 PII tombstone；非主体 File/Inbox 保留，跨租户 404。证据见
+[F21.03B2-CONTACT-PRIVACY-ERASE-TEST](../delivery/F21.03B2-CONTACT-PRIVACY-ERASE-TEST.md)。
+
+F21.02-E 实现证据：真实 Chrome/MySQL 创建两条 stale `submitting` 消息，
+独立 worker CLI 将两者收敛为“待对账”；可信 UUID correlation `READ` 回执让
+一条变 read/consumed，另一条保持 unknown/reconciliation_required，最终
+bucket `reserved=1 / consumed=1`，页面无 retry/重发控件。证据见
+[F21.02E-MESSAGE-RECONCILIATION-TEST](../delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md)。
+
+F21.02-I 在 F21.02-E 之后增加真实 provider 主动查询：只对已保存 exact
+external ID 的 unknown 文本调用 Evolution `findMessages`。真实
+DELIVERY_ACK/READ 推进 read/consumed；provider 无结果的另一条保持
+unknown/reconciliation_required。adapter 丢弃正文和联系人字段，worker 永不
+重发。证据见
+[F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST](../delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md)。
+
+F21.02-H1C-A 将域名 verify 意图切到 Platform Job：worker 只查询精确 host 的
+TXT，剥离展示前缀后与库存 token 哈希比较。真实回环 DNS 成功启用 domain，
+无目标连续五次后 Job failed 且 domain 保持未验证；真实 Chrome 只在平台任务页
+显示状态，不开放 mutation。证据见
+[F21.02H1CA-DOMAIN-VERIFICATION-TEST](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
+
+F21.02-F-A 实现证据：五类本地 Job 各自用两个独立数据库 Session 竞争同一
+过期 running Job，每例只有一个 claim 成功；Contact validation/apply 和
+Export 的旧 generation 均零业务写回。真实 Chrome 读取五类 succeeded Job，
+无错误 mutation 控件。证据见
+[F21.02FA-LOCAL-JOB-RECOVERY-TEST](../delivery/F21.02FA-LOCAL-JOB-RECOVERY-TEST.md)。
 
 ## 4. 依然不能视为完成的事项
 
 真实供应商版本/能力/授权回调、公开订阅电话号码归属验证、短信/OAuth/翻译合同、条件互动身份/审核、具体 schema/DDL、真实并发与浏览器测试、容量/法律保留和生产恢复全部仍需对应 DEC/DOC/AC。推演已将条件明确暴露，没有把它们写成 pass。
 
 本轮只修正设计文档和证据映射。无产品代码、无真实消息发送、无依赖安装或 Git 提交。结构检查和修订回归检查的实际结果记录在 WORK-LOG，不能取代这里列出的运行验收。
+
+DEC05 域保留已于 2026-10-25 另行实现和验收：终态按真实时间字段判断；支持与关键词分别依赖有序子记录删除；dry-run 和重复运行均有真实 MySQL 证据。该实现不关闭生产备份、恢复演练或其他业务数据的隐私擦除。
 
 ## 5. 推演发现的附带修正
 

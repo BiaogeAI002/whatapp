@@ -11,14 +11,14 @@
 | F01 | 登录/邀请注册、账号安全、会话 | API01；现有真实登录保留，新增安全页是演示占位 |
 | F02/F03 | 组织、成员、租户、域名、角色、菜单、资源授权已接入；支持访问和 S 会话已通过浏览器人工验收并接入（connected） | API02/API03 |
 | F04/F05 | 功能目录、工作台概览已接入 API04；Evolution 连接与渠道配置已接入 API05 并通过真实浏览器/AC05 验收 | API04/API05 |
-| F06/F07 | 消息工作台、客服、话术、翻译 | API06/API07 |
+| F06/F07 | 消息工作台（含 F21.02-E stale unknown 对账状态）、F07.01-A 网站客服管理端、F07.02 话术已接入；F07.01-B 公开访客端与 F07.03 翻译待后续 | API06/API07 |
 | F08 | 密钥、调用、文档与沙箱 | API08 |
 | F09 | 规则、命中、扫描入口 | API09 |
-| F10/F11 | 联系人、导入、同意、活动、模板 | API10/API11 |
+| F10/F11 | F10-A 联系人/同意、F10.01-A/B/C 导入与错误下载、F10.03-A 遮罩/PII 联系人导出已接入；F11 活动、模板待后续 | API10/API11 |
 | F12/F13/F14 | 市场、审核、配置、发布、公开预览 | API12/API13/API14 |
 | F15/F16 | 分析、访问、透视、访客 | API15/API16 |
 | F17/F18 | 套餐、订阅、账单、条件出口 | API17/API18 |
-| F19/F20 | 品牌/分类设置、文件、公告、字典 | API19/API20 |
+| F19/F20 | 品牌/分类设置仍为演示；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载票据、引用保护、删除和到期 retention、F20.03-A/B 公告与字典已接入 | API19/API20 |
 | F21/F22 | 日志、任务、隐私恢复入口、沙箱商品订单 | API21/API22 |
 
 ## 占位标准
@@ -34,13 +34,15 @@
 
 ## 联系人导入专项页面（2026-10-15）
 
-`/contact-imports` 已由通用资源页替换为四步专项视图：
+`/contact-imports` 已由通用资源页替换为真实手工与文件导入专项视图：
 
-- 选择 CSV/XLSX 文件并校验扩展名和 10 MB 前端限制；当前只读取文件名和大小，预览使用固定虚构数据，不上传文件内容。
-- 显式映射号码、显示名称及逐人变量列，防止同一源列重复映射；真实规范化仍由后端成熟号码库负责。
+- 号码列表、结构化行和 CSV/XLS/XLSX 文件共用同一页面；文件先经租户私有 intent、一次性 PUT、SHA-256、ClamAV 扫描和 ready handoff。
+- 文件列映射支持号码、显示名称、姓名、其他固定变量和自定义变量；同一物理列不得重复映射，真实号码规范化由后端完成。
 - 展示可导入、完全重复、变量冲突和格式错误行；变量冲突必须明确选择保留行后才能确认。
 - 确认结果明确显示营销同意新增数为 0；导入不能覆盖退订或屏蔽，也不判断号码注册或活跃状态。
-- 后续 API10 仍需提供安全文件上传/扫描、ImportView、Import ETag、file/mapping hash、行冲突决议、异步 Job、错误结果文件和主体绑定下载。
+- 错误清单可生成 UTF-8 BOM CSV，只含 error/duplicate/conflict 行，号码遮罩并对公式前缀做转义；60 秒票据仍要求当前 M member/session 和 `contacts.import`，支持同会话 HEAD/Range。
+- 联系人导出现在支持 tag/source/suppressed 过滤，默认遮罩；只有显式选择并当前具备 `contacts.pii.read` 时才输出完整 E.164。
+- `/files` 由 F20.02-A 接入真实列表和引用保护；Contact Import 创建会拒绝活动删除 Job。任意 File 下载、批量到期清理和隐私擦除仍不在本切片。
 
 ## 模板市场与发布专项页面（2026-10-15）
 
@@ -113,31 +115,57 @@
 
 ## 文件、公告与字典专项页面（2026-10-15）
 
-`/files`、`/announcements` 和 `/dictionaries` 已由通用资源页替换为 F20 专项视图：
+`/files` 已接入 F20.02-A，`/announcements` 已接入 F20.03-A，`/dictionaries` 已接入 F20.03-B：
 
-- 文件页只读取名称、浏览器 MIME 和大小，创建本地隔离区元数据；不会上传或保留文件字节。
-- 普通文件限制为批准的 PNG/JPEG/WebP/PDF/MP4，最大 20 MiB；SVG/ICO 仅允许品牌用途并限制 2 MiB，演示派生 PNG 元数据。
-- 文件状态遵循 quarantined、scanning、ready/rejected 终态；只有 ready 文件可申请私有下载或删除。
-- 私有下载入口不生成对象存储地址或虚假票据；被引用文件删除会明确冲突。
+- 文件页读取真实 tenant-private File、purpose、状态、版本和 Contact Import/Export 白名单引用，不返回 storage key 或任意路径。
+- `files.read` 可读取列表与详情；`files.write` 才能看到并提交符合条件的安全删除。
+- 只有 ready/rejected/failed 且无引用 File 可删除；scanning/retrying 显示处理中，被引用行显示“被引用，不能删除”。
+- 删除使用精确 `If-Match` 和每请求 `Idempotency-Key`，提交后轮询独立 `file_delete` Job，完成再刷新真实状态。
+- Export File 仅在 File/Export 均到期且 owner Job succeeded 时显示“已到期，等待清理”；独立 retention worker 删除字节并保留元数据。
+- ready Contact Import 原文件在 files/import/PII 权限齐全时显示“私有下载”；点击后才申请 60 秒票据。
+- 页面保留 HTTP status、业务 code 和 trace_id；API 失败不回退演示数据。
 - 公告必须选择至少一个授权组织，空范围不解释为全租户；正文按安全文本展示并拒绝危险脚本模式。
-- 公告发布和停用使用版本校验，到期时间由固定演示服务端时间判断；普通租户页面不提供平台全局公告。
-- 字典类别固定，类别内代码唯一且创建后不可修改；标签和启用状态可更新。
-- 停用字典值只影响后续选择，不改写已有业务历史快照。
-- 后续 API20 仍需实现隔离对象存储、实际字节/MIME/hash 核验、恶意文件扫描、主体绑定下载票据、引用事务、组织授权和持久化版本控制。
+- 公告发布和停用使用真实服务端时间、版本校验和 If-Match；普通租户页面不提供平台全局公告。
+- 字典类别固定，类别内代码唯一且创建后不可修改；标签和启用状态使用 If-Match。
+- 停用字典值只影响后续选择；不展示没有后端来源的引用数量或伪历史记录。
+- F20.01-A 已提供 API Client 的私有文件 intent/PUT/complete/detail/list、服务端字节/MIME/hash 复核、ClamAV 扫描和 F10.01-B ready handoff。
+- F20.01-B 已提供 import_errors 与 contacts 导出 File 的 60 秒 member/M 会话票据和 GET/HEAD/Range 字节网关；票据不是 bearer 权限，跨会话、dataset 对应权限撤销或到期均拒绝。
+- F20.02-A/B1/B2A 已提供真实 `/files` 页、异步安全删除、引用竞态保护、到期 retention 和 session-bound 私有下载；隐私擦除、配额、preview 和组织授权文件用途仍待后续。
+- F20.03-A 已提供真实 `/announcements` 页、幂等草稿、显式组织范围、发布/编辑/停用 CAS 和安全纯文本。
+- F20.03-B 已提供真实 `/dictionaries` 页、固定类别、幂等 code、标签/启停 CAS 和租户隔离。
 
 ## 日志、任务与隐私恢复专项页面（2026-10-15）
 
-`/audit-logs`、`/runtime-logs`、`/notification-logs`、`/jobs` 和 `/privacy` 已由通用资源页替换为 F21 专项视图：
+`/audit-logs`、`/runtime-logs`、`/notification-logs`、`/jobs` 和 `/privacy`
+已由通用资源页替换为 F21 专项视图。`/audit-logs` 已完成真实只读查询，
+`/jobs` 已接入查询、取消和安全内部 retry，`/privacy` 已接入 Contact
+隐私请求复核、pending Job 和 Contact JSON 导出执行；运行日志和通知记录
+仍为本地演示：
 
-- 审计日志为追加式只读视图，可按主体、动作、结果、资源和请求 ID 筛选，不提供编辑、删除或清空入口。
+- 审计日志按 actor UUID、动作、UTC 时间窗和 `success/failure` 结果筛选，以 cursor 分页；主体、资源、trace ID、结果和脱敏摘要直接来自服务端，不提供编辑、删除、审计数据清空或导出入口。
 - 运行日志只展示批准的结构化字段和安全摘要；秘密、验证码、消息正文、授权头和完整异常正文均不进入页面数据。
 - 通知记录将平台受理与供应商实际投递分开；目标地址脱敏，unknown 外部结果明确禁止通用重试。
-- 任务页演示 pending、running、retrying、succeeded、failed、cancelled 状态，所有推进、取消和重试均使用本地版本检查。
+- 任务页在 F21.02-A 展示服务端 Job 列表、状态、资源、计数、错误和详情；F21.02-B 允许有 `jobs.cancel` 的成员取消无租约 pending Job；F21.02-C 只对五类本地 failed Job 提供创建新 pending 子 Job 的重试入口，原 failed 行保持不可变。F21.02-D 页面已接入 pending/retrying 立即取消、running 的“请求取消”、`cancel_requested_at` 状态和权限判断，并通过真实 Chrome，状态为 connected。外部 unknown、外部 Job 取消、任务推进、删除和清空仍不提供。
 - 成功、失败和取消终态不可复活；只有明确失败且标记安全的任务可进入 retrying。
-- 隐私导出和主体擦除请求必须先审批；批准只记录 `waiting_for_api`，不会创建或执行真实作业。
+- `/privacy` 只接受数据库已有的 Contact 主体；创建始终 pending 且零 Job。
+  `privacy.approve` 成员批准后同事务创建一个 pending `privacy_export` 或
+  `privacy_erase` Job；驳回零 Job；申请人不能审批自己的请求。visitor/site
+  identity 在 T09 来源完成前返回 409。
+- F21.03-B1 的 `privacy_worker` 执行 approved `privacy_export`，生成有界
+  Contact JSON、24 小时私有 File 和状态元数据。只有原 requester/approver
+  可获取 60 秒同 M session ticket；其他 reviewer 与通用 `/files` 不可读取。
+- F21.03-B2 的 `privacy_erase_worker` 执行 approved Contact erase：清除
+  identities、同意、会话/消息、关键词命中和 Import 行 PII，删除关联私有
+  File，并保留无 PII tombstone/receipt。页面只展示真实状态和远端副本限制，
+  不提供擦除 retry 或 cancel。
+- F21.02-E 将超过租约阈值的 `submitting` 消息收敛为“待对账”，说明不会自动
+  重发并等待可信 external ID/UUID correlation。页面只展示服务端状态，不提供
+  retry、重发或人工标记成功入口。
 - 恢复区域仅展示只读运行手册，不提供数据库上传、任意命令、账号凭据恢复或一键恢复动作。
-- 现有后端 JSON 日志和 `wa-logs` CLI 没有与这些页面对接，不能据此宣称 API21 已完成。
-- 后续 API21 仍需接入租户范围日志查询、持久任务租约与版本、通知结果核对、隐私权限审批事务以及独立环境恢复演练证据。
+- 现有后端 JSON 日志和 `wa-logs` CLI 没有与这些页面对接；它们不能替代已接入的租户审计查询，也不能据此宣称 API21 已完成。
+- 后续 API21 仍需接入运行日志、外部 Job 取消与外部结果核对、通知结果核对、
+  租约丢失故障注入以及独立环境恢复演练证据。F21.03 的 visit/site
+  identity、平台请求和恢复重放仍需后续。
 
 ## 沙箱商店专项页面（2026-10-15）
 

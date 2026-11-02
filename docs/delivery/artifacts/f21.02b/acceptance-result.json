@@ -1,0 +1,20 @@
+{
+  "tenant_code": "acme-f2102b",
+  "operator_username": "f2102b-operator",
+  "file_id": "be338de1-96d2-43a5-bd51-d3e640df890d",
+  "job_id": "657839c9-298b-4c60-b535-a9f8e6c1e799",
+  "initial_status": "pending",
+  "final_status": "cancelled",
+  "final_version": 2,
+  "stale_cancel_status": 409,
+  "reader_cancel_buttons": 0,
+  "reader_direct_cancel_status": 403,
+  "cross_tenant_cancel_status": 404,
+  "worker_claim_after_cancel": null,
+  "resource_unchanged": true,
+  "retry_endpoint_status": 404,
+  "retry_buttons": 0,
+  "forbidden_values_absent": true,
+  "screenshot": "docs/delivery/artifacts/f21.02b/01-jobs-cancelled.png",
+  "screenshot_sha256": "2a260f6b2cf20bcaa349a1160070dce4586976e0bc22a48ccb3bf45d0b544380"
+}
