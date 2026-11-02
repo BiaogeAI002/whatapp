@@ -1329,3 +1329,9 @@
 - 通知最终 46 passed；Admin 299、API Client 56，lint/typecheck/build、Ruff/mypy 196、OpenAPI 无漂移。最终专用 MySQL 后端 1305 passed（1193.18 秒），line 92.92% / branch 80.93%，398 个冻结源码哈希不变。18 项技术补审通过，合并和推送随后按用户授权执行。
 - 新 WABK2 真实 MySQL/私有文件恢复 2.893 秒，精确保存双租户数据、pending Job、accepted/pending/unknown 通知，unknown 无重试时间；无 provider/worker 启动。旧 WABK1 不兼容当前恢复路径，需重新生成。
 - 证据：docs/delivery/REV-025-042-TECHNICAL-REVIEW.md、docs/delivery/artifacts/rev025-042/backup-restore-result.json，影响 IMPACT-040。真实 SMTP、生产恢复及未批准 DEC 不因本批补审自动关闭。
+
+## 2026-11-01 REV-025–042 合并与推送
+
+- 修复提交 c6389ac0489227a5999d29b4677861a45d7ac31d 已快进 main；合并后干净 main 67 项回归通过（23.79 秒）。
+- push 成功：27ce5fd..c6389ac main -> main。原 27 项债务均完成当前 GPT 技术补审，不声称第二代理结论；产品和生产门槛保持原边界。
+- 原 13 个用户修改路径已备份、按路径保存并恢复，未进入本次提交；备份和命名 stash 保留。

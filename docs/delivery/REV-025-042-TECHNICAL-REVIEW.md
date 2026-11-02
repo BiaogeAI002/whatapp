@@ -82,3 +82,7 @@ pnpm --filter @wa/api-client test
 ```
 
 台账/契约补验 15 passed；features/ui 各 1 passed。features/ui 的独立 worktree 未安装本包依赖，首次命令因找不到 vitest 未运行；随后复用既有依赖运行通过，未将启动失败算作测试通过。备份演练使用现有 t14a_acceptance_seed.py 和 t14a_backup_acceptance.py，口令只在进程内生成，未写入报告。
+
+## 合并与推送结果
+
+修复提交 `c6389ac0489227a5999d29b4677861a45d7ac31d` 已快进合入 main。合并后的干净 main 复验通知、备份、契约和台账共 67 passed（23.79 秒），随后 push 成功：`27ce5fd..c6389ac main -> main`。原有用户未提交改动已按路径备份/保存并恢复，没有进入修复提交。原 27 项债务均完成当前 GPT 技术补审；外部和产品门槛仍按登记表保留。[最终机器汇总](artifacts/rev025-042/verification-result.json)。

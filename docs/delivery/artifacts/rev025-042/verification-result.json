@@ -62,5 +62,13 @@
   },
   "fresh_real_smtp": false,
   "fresh_chrome": false,
-  "production_rpo_rto_claimed": false
+  "production_rpo_rto_claimed": false,
+  "integration": {
+    "fix_commit": "c6389ac0489227a5999d29b4677861a45d7ac31d",
+    "main_fast_forward": true,
+    "post_merge_tests_passed": 67,
+    "post_merge_duration_seconds": 23.79,
+    "push": "27ce5fd..c6389ac main -> main",
+    "user_uncommitted_changes_in_commit": false
+  }
 }
