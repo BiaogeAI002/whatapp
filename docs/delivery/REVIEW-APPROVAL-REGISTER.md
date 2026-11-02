@@ -13,7 +13,7 @@
 | --- | --- |
 | 当前分支 | `main` |
 | 当前审核输入 | REV-001–REV-046；累计功能栈已在完整门禁通过后合入本地 `main` |
-| `main` / `origin/main` | `833aab6`（本次文档同步前核验）；两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
+| `main` / `origin/main` | `f9c190c`（本次进度更新开始前已推送的文档基线；代码修复基线仍为 `c6389ac`）；两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
@@ -35,7 +35,7 @@
 | REV-003 | 每次运行时 OpenAPI 变化 | 核对 Markdown 手写契约、`OPENAPI-31.json`、`openapi.lock.json` 与生成 TypeScript 类型一致 | 契约范围变化需批准 | 无 | **required per change** |
 | REV-004 | T05-C K 消息正文开放 | 独立技术复查完成；修复 scope 外 cursor、移除原始 JID 与供应商/媒体内部字段、澄清未来候选契约，补轮换保持 scope 回归 | 用户已批准消息正文只读与最小字段范围 | 定向 MySQL 与 OpenAPI/生成类型门禁 | **passed 2026-10-25**；不包含 main 合并 |
 | REV-005 | `api_requests` 生产容量与清理前 | 百万行代表性数据完成查询计划、延迟、有界清理、中断续跑和并发影响复核 | DEC05 已批准 | [本地容量审核](REV005-API-REQUEST-CAPACITY-REVIEW.md)；生产机器与慢查询监控仍归 OPS-001 | **passed 2026-10-25** |
-| REV-006 | F08.03 开发者文档和沙箱前 | 审查固定 scenario、受控连接/联系人、无任意 URL/recipient、Job 副作用和下载内容 | 批准沙箱可执行行为 | DOC04 完整 schema | blocked by DOC04 |
+| REV-006 | F08.03 开发者文档和沙箱前 | 只读工件与 read_connection 已由 REV-046 技术复查并验收；发送沙箱仍需审查固定 scenario、受控连接/联系人及 Job 副作用 | 只读范围已批准；sandbox_send 行为待批准 | 已实现只读范围有验收；发送沙箱需对应 DOC04 契约 | **只读范围见 REV-046；sandbox_send planned / 待范围与契约** |
 | DEC09 | F08.02B 计费型用量、额度 UI、T11 账单 | 做计量单位、ledger、幂等去重、价格版本和并发预留的结构复核 | 财务/产品批准 | 费用与供应商账单规则 | pending |
 | DEC05 | 观测/审计/会话保留、容量、部署地区和 RPO/RTO | 分域终态时间、FK 删除顺序、dry-run 与引用保护已实现；identity/support/audit/keywords 合并套件 15 passed | 用户批准 2026-10-25 | 生产机器容量、慢查询、地区、备份/恢复实测仍待部署环境 | **approved and implemented 2026-10-25；OPS-001 blocked** |
 | REV-007 | T06-A 网站客服、话术和关键词批次 | F07.01-A 的 M-only 租户范围、CAS、消息幂等和成员独立 view 已通过自动化/浏览器；公开 V 身份待 B | 批准 T06-A 分批范围与 AC | A 本地浏览器证据见 API07-F0701A；B/T09 仍待 | **A accepted 2026-10-25；B planned** |
@@ -43,7 +43,7 @@
 | REV-009 | T07 导入、营销和模板发送 | 审查同意/退订、逐人变量、快照、额度、暂停/unknown/retry | 批准 T07 计划和发送范围 | DEC09；真实 provider 能力 | blocked |
 | REV-010 | T08/T09 模板、发布和公开互动 | 审查恶意包、版本固定、上传者不自批、素材许可和本站身份/审核 | DEC08；品牌/素材许可 | DEC10 素材与许可 | blocked |
 | REV-011 | T10 分析、实时访客和导出 | 审查同意、Cookie、PV/UV、数据擦除、导出授权和保留窗口 | DEC05 前置已解决；仍需 T10 指标口径与计划批准 | 容量/保留证据 | planned |
-| REV-012 | T12 邮件、短信、OAuth、翻译和受控出口 | 审查供应商秘密、SSRF、固定目标和配置回滚 | DEC07 | 合同、端点清单和许可 | blocked |
+| REV-012 | T12 邮件、短信、OAuth、翻译和受控出口 | 邮件通知实现已由 REV-039 补审；其他渠道仍需秘密、SSRF、固定目标及配置回滚复查 | DEC07-A 邮件已批准；DEC07 其他渠道 pending | capture/适配器已有本地证据，真实 SMTP smoke not_run；其他合同/端点/许可待补 | **邮件本地实现已审；真实 SMTP 待验，其他渠道 blocked** |
 | REV-013 | T13 模拟商店和服务端订单 | 审查服务端算价、快照、过期、模拟支付和 production 禁用 | DEC06 | 固定虚构商品/配送资料 | blocked |
 | REV-014 | T06-A1/A1H F07.02 话术库 | 缺陷复查完成；受控部署 bootstrap 可原子追加权限、失效旧会话并写系统审计，重复执行不重复失效 | 用户批准受控 bootstrap 方案 | 定向 MySQL 与全 Admin 门禁 | **passed 2026-10-25** |
 | REV-015 | T06-A2F F09 关键词规则与本地扫描 | 独立 `gpt-6-sol` 四轮复查完成；发现并修复无效 PATCH 生成规则版本、gap-fill 信任客户端终点、24h 消息 ID 全量载入、超 24h 积压无法恢复、缺少 keyset 索引、未来水位阻断补扫；每项均有 RED→GREEN 回归，第四轮无可执行问题 | 用户已批准 T06-A2F 范围；F07.01 明确暂缓 | 无 | **passed 2026-10-25**；user-approved；implementation accepted |

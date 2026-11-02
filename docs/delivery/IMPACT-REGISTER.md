@@ -2,7 +2,7 @@
 
 日期：2026-10-23；状态同步：2026-11-01。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
 
-> 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次同步前 `main` / `origin/main = 833aab6`。
+> 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = f9c190c`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
 ## IMPACT-040：REV-025–042 公告、隐私、通知、备份和 Job 补审（2026-11-01）
@@ -1542,7 +1542,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | --- | --- |
 | 功能分支 | `feat/f05.03a-connection-observability` |
 | 功能状态 | F05.03-A local accepted / connected |
-| 独立技术复查 | REV-045 pending |
+| 独立技术复查 | REV-045 技术复查与修复已通过，2026-11-01 已合并并推送；逐项证据见审核登记 |
 
 - `/connections` 复用现有 capabilities/events API 增加只读详情，无 migration、
   API、权限或后端业务变化。
@@ -1561,7 +1561,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | --- | --- |
 | 功能分支 | `feat/f21.02h1c-domain-verification-worker` |
 | 功能状态 | F21.02-H1C-A local accepted / connected |
-| 独立技术复查 | REV-044 pending |
+| 独立技术复查 | REV-044 技术复查与修复已通过，2026-11-01 已合并并推送；逐项证据见审核登记 |
 
 - P `verify` 在 domain 行锁内复用当前 domain version 的 active Platform Job；
   已验证域 409，不再创建租户 `job_runs` 占位行。
@@ -1584,7 +1584,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | --- | --- |
 | 功能分支 | `feat/f21.02i-provider-active-reconciliation` |
 | 功能状态 | F21.02-I local accepted / connected |
-| 独立技术复查 | REV-043 pending |
+| 独立技术复查 | REV-043 技术复查与修复已通过，2026-11-01 已合并并推送；逐项证据见审核登记 |
 
 - Evolution adapter 新增精确 message key ID 只读查询，只投影
   accepted/delivered/read/failed；正文、JID、push name、context 和原始响应

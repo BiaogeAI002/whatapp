@@ -53,6 +53,10 @@
 | T14 | in progress；T14-A 本地加密备份/隔离恢复 done/local accepted；完成仍需 T02-T12 | F21 运维 | 已落地 test-only AES-256-GCM 备份、文件 hash manifest、隔离恢复、unknown 不重放和 runbook；生产部署/告警/容量仍未开始 | AC21.03 本地恢复证据通过；真实生产 RPO/RTO、对象存储、跨区域恢复和最终冻结算例后演练仍归 OPS-001 |
 | T15 | planned；全部获批任务+DOC06 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；只提交明确任务文件 |
 
+### 当前工作包汇总（2026-11-01）
+
+T01–T15 共 15 个工作包：**done 3 个**（T01/T02/T03），**in progress 6 个**（T04/T05/T06/T07/T12/T14），**planned 6 个**（T08/T09/T10/T11/T13/T15）。已完成的子切片不自动关闭整个工作包；T14-A 仅本地恢复验收通过，生产门槛仍属 OPS-001。按功能域归纳的能力、剩余范围与证据见[整体开发进度](../progress/whatapp-development-progress.md)。
+
 ## 4. 详细任务必须具备的内容
 
 任务引用 F、WF、SM、表名、API、AC；写清 consumes/produces 数据合同、精确拟建/修改/测试路径、前置权限、并发/幂等和外部条件。每个步骤一个动作，先写失败测试并实际确认失败原因，再写最小代码、跑测试、审查、提交当前任务文件。
