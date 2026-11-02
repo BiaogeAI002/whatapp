@@ -30,23 +30,16 @@ jobs:
       - name: select impacted suites
         id: impact
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             git diff --check "$BASE_SHA" "$HEAD_SHA"
           fi
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            python3 scripts/test_impact.py \
-              --changed-file __manual_full_ci__ \
-              --github-output "$GITHUB_OUTPUT"
-          else
-            python3 scripts/test_impact.py \
-              --base "$BASE_SHA" \
-              --head "$HEAD_SHA" \
-              --github-output "$GITHUB_OUTPUT"
-          fi
+          python3 scripts/test_impact.py \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --github-output "$GITHUB_OUTPUT"
 
   backend:
     needs: plan
