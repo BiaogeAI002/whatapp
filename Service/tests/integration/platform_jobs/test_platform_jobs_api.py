@@ -417,4 +417,4 @@ def test_read_only_platform_actor_cannot_mutate_jobs(
     assert client.post(f"/api/v1/platform-jobs/{job_id}/cancel").status_code == 403
     assert client.post("/api/v1/platform-jobs", json={}).status_code == 405
     assert client.delete(f"/api/v1/platform-jobs/{job_id}").status_code == 405
-    assert client.post(f"/api/v1/platform-jobs/{job_id}/retry").status_code == 404
+    assert client.post(f"/api/v1/platform-jobs/{job_id}/retry").status_code == 403

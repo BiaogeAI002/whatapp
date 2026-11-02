@@ -23,6 +23,20 @@ def test_openapi_matches_lock():
     )
 
 
+def test_platform_job_command_contract_is_p_only_and_has_no_create_delete():
+    schema = create_app(Settings(app_env="test")).openapi()
+    collection = schema["paths"]["/api/v1/platform-jobs"]
+    detail = schema["paths"]["/api/v1/platform-jobs/{id}"]
+    assert "post" not in collection
+    assert "delete" not in detail
+
+    cancel = schema["paths"]["/api/v1/platform-jobs/{id}/cancel"]["post"]
+    retry = schema["paths"]["/api/v1/platform-jobs/{id}/retry"]["post"]
+    assert {"200", "202", "403", "404", "409", "428"}.issubset(cancel["responses"])
+    assert {"200", "202", "403", "404", "409", "428"}.issubset(retry["responses"])
+    assert cancel["security"] and retry["security"]
+
+
 def test_lock_contains_contract_surfaces():
     schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
     paths = schema["paths"]

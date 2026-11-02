@@ -444,6 +444,17 @@ F21.02-H1C Platform Job 取消：P `POST /platform-jobs/{id}/cancel` 要求
 DTO；审计写 `platform.job.cancel` 或 `platform.job.cancel_request` 与
 `platform_job` 资源。通用 Platform Job POST create 和 DELETE 物理删除仍不开放。
 
+F21.02-H1C Platform Job retry：P `POST /platform-jobs/{id}/retry` 要求
+`platform.jobs.retry`、P 会话、CSRF/Origin、精确 `If-Match` 和持久
+`Idempotency-Key`，不接受请求体。只允许 failed、无租约/`next_retry_at`、
+`error_code=DNS_RETRY_EXHAUSTED` 的 `domain_verification`；其他错误码和
+unknown 全部 409。原发起人必须是 active `platform_member` 且当前仍有
+`platform.tenant.update`；tenant/domain 仍 active 且 domain version 等于源
+expected version。成功创建唯一 pending child，`retry_of_job_id` 指向源 Job，
+source 不可变，child 继承源发起人/domain/version、attempt=0。首次 202；
+24 小时内同 actor+key+request hash 返回同一 child 200，同 key 不同 hash 或
+不同 key 再派生均 409。审计写 `platform.job.retry` 与 `platform_job` 资源。
+
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。`GET /platform-audit-logs` 已由 F21.01-C 单独冻结。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
