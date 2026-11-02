@@ -20,7 +20,7 @@ from app.modules.identity.models import IDMixin
 
 
 class PlatformJobRun(Base, IDMixin):
-    """A P-scoped global Job; it has no tenant or future command columns."""
+    """A P-scoped global Job with rev40 cancel/retry command metadata."""
 
     __tablename__ = "platform_job_runs"
     kind: Mapped[str] = mapped_column(String(80), nullable=False)

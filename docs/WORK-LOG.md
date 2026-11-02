@@ -1,5 +1,31 @@
 # 文档工作记录
 
+## 2026-11-02：F21.02-H1C Platform Job 命令闭环
+
+- 在独立 `feat/f21.02h1c-platform-job-commands` 分支完成 rev40：全局
+  `platform_idempotency_records`、retry lineage、成对取消字段、两项独立 P
+  权限、平台审计 allowlist 和迁移。tenant Job 表与通用 create/delete 均未
+  扩张。
+- P-only cancel 支持 pending/retrying 立即取消、running 持久停止请求及当前
+  版本同结果重放；worker 在 DNS 前后、活动租约和过期租约路径响应取消，取消
+  先提交时 domain 保持未启用。仅 `DNS_RETRY_EXHAUSTED` 可创建唯一不可变
+  child；24 小时幂等、原发起人 active/`platform.tenant.update`、tenant 与
+  domain version 在首次请求和 replay 时均复验。
+- 最终技术复查先复现 replay 撤权仍返回 200 的失败，再调整为先锁源 Job、
+  复验源状态/发起人/tenant/domain，最后查询幂等结果。另锁定缺失 If-Match
+  428、缺失平台 CSRF/Origin 403、retry 缺幂等键 400，以及 retry 审计失败
+  child/幂等记录零落库。
+- 真实 Chrome/MySQL 已完成 pending 取消、current-version replay、
+  DNS_RETRY_EXHAUSTED 单 child 重试、unknown 无重试入口、POST create/DELETE
+  405 和 P Cookie 访问 tenant `/jobs` 401；截图与机器结果已提交。
+- 最终门禁：隔离 MySQL 后端 1351 passed（21:15），coverage line 92.84% /
+  branch 80.83%；H1C 定向 66 passed；rev40 往返 2 passed 与
+  `alembic check` 通过；workspace lint/typecheck/test/build、验收脚本 14
+  passed、OpenAPI/TypeScript 无漂移、Ruff、mypy 197 files、compileall、
+  JSON 和 diff check 通过。
+- 证据见 `docs/delivery/F21.02H1C-COMMANDS-TEST.md`、验收 JSON 和两张真实
+  Chrome 截图。REV-047 技术复查通过；功能分支待推送，未合并 `main`。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成

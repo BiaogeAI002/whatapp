@@ -196,6 +196,69 @@ def test_cancel_rejects_wrong_kind_permission_csrf_and_unknown_id(
     assert denied.status_code == 403, denied.text
 
 
+@pytest.mark.parametrize("command", ["cancel", "retry"])
+def test_platform_commands_require_if_match(
+    client,
+    platform_csrf,
+    platform_job_factory,
+    command,
+):
+    job_id = platform_job_factory(status="pending", version=1)
+    response = client.post(
+        f"/api/v1/platform-jobs/{job_id}/{command}",
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": platform_csrf,
+            **(
+                {"Idempotency-Key": "h1c-missing-if-match"}
+                if command == "retry"
+                else {}
+            ),
+        },
+    )
+    assert response.status_code == 428, response.text
+
+
+@pytest.mark.parametrize("command", ["cancel", "retry"])
+@pytest.mark.parametrize("guard", ["origin", "csrf"])
+def test_platform_commands_require_platform_csrf_and_origin(
+    client,
+    platform_csrf,
+    platform_job_factory,
+    command,
+    guard,
+):
+    job_id = platform_job_factory(status="pending", version=1)
+    headers = {
+        "If-Match": '"1"',
+        "X-CSRF-Token": platform_csrf,
+        **ORIGIN,
+    }
+    if command == "retry":
+        headers["Idempotency-Key"] = f"h1c-missing-{guard}"
+    headers.pop("Origin" if guard == "origin" else "X-CSRF-Token")
+
+    response = client.post(
+        f"/api/v1/platform-jobs/{job_id}/{command}",
+        headers=headers,
+    )
+    assert response.status_code == 403, response.text
+
+
+def test_retry_requires_idempotency_key(
+    client,
+    platform_csrf,
+    failed_domain_job,
+):
+    job_id, _ = failed_domain_job
+    response = client.post(
+        f"/api/v1/platform-jobs/{job_id}/retry",
+        headers=_headers(platform_csrf, 1),
+    )
+    assert response.status_code == 400, response.text
+    assert "Idempotency-Key" in response.json()["error"]["message"]
+
+
 def test_cancel_audit_failure_rolls_back_job(
     client,
     db_engine,
@@ -349,6 +412,78 @@ def test_retry_same_key_and_hash_returns_existing_child(
             ).scalars()
         )
     assert len(children) == 1
+
+
+def test_retry_replay_still_revalidates_original_initiator(
+    client,
+    db_engine,
+    platform_actor,
+    platform_csrf,
+    failed_domain_job,
+):
+    job_id, _ = failed_domain_job
+    key = "h1c-retry-replay-revoked"
+    first = client.post(
+        f"/api/v1/platform-jobs/{job_id}/retry",
+        headers=_retry_headers(platform_csrf, 1, key),
+    )
+    assert first.status_code == 202, first.text
+    with Session(db_engine) as session:
+        grant = session.execute(
+            select(PlatformRolePermission).where(
+                PlatformRolePermission.role_id == platform_actor["role_id"],
+                PlatformRolePermission.permission_code == "platform.tenant.update",
+            )
+        ).scalar_one()
+        session.delete(grant)
+        session.commit()
+
+    replay = client.post(
+        f"/api/v1/platform-jobs/{job_id}/retry",
+        headers=_retry_headers(platform_csrf, 1, key),
+    )
+    assert replay.status_code == 409, replay.text
+
+
+def test_retry_audit_failure_rolls_back_child_and_idempotency(
+    client,
+    db_engine,
+    platform_csrf,
+    failed_domain_job,
+    monkeypatch,
+):
+    job_id, _ = failed_domain_job
+    key = "h1c-retry-audit-rollback"
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(
+        "app.modules.platform_jobs.commands.audit.record_platform_audit",
+        fail_audit,
+    )
+    with pytest.raises(RuntimeError, match="audit unavailable"):
+        client.post(
+            f"/api/v1/platform-jobs/{job_id}/retry",
+            headers=_retry_headers(platform_csrf, 1, key),
+        )
+
+    with Session(db_engine) as session:
+        source = session.get(PlatformJobRun, job_id)
+        child = session.execute(
+            select(PlatformJobRun).where(PlatformJobRun.retry_of_job_id == job_id)
+        ).scalar_one_or_none()
+        record = session.execute(
+            select(PlatformIdempotencyRecord).where(
+                PlatformIdempotencyRecord.operation == "platform_job.retry",
+                PlatformIdempotencyRecord.key == key,
+            )
+        ).scalar_one_or_none()
+    assert source is not None
+    assert source.status == "failed"
+    assert source.version == 1
+    assert child is None
+    assert record is None
 
 
 def test_retry_concurrent_same_key_creates_one_child(

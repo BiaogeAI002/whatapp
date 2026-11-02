@@ -143,6 +143,12 @@ def cancel_platform_job(
     """Cancel immediately, persist a running request, or replay its current result."""
 
     with db.session() as session:
+        _require_permission(
+            session,
+            actor_id,
+            "platform.jobs.cancel",
+            "缺少 platform.jobs.cancel 权限",
+        )
         row = session.execute(
             select(PlatformJobRun)
             .where(PlatformJobRun.id == job_id)
@@ -299,15 +305,6 @@ def create_retry_job(
             "platform.jobs.retry",
             "缺少 platform.jobs.retry 权限",
         )
-        existing = _existing_retry(
-            session,
-            actor_id=actor_id,
-            idempotency_key=idempotency_key,
-            request_hash=request_hash,
-        )
-        if existing is not None:
-            return job_view(existing), False
-
         source = session.execute(
             select(PlatformJobRun)
             .where(PlatformJobRun.id == source_job_id)
@@ -317,6 +314,11 @@ def create_retry_job(
             raise ServiceError(RESOURCE_NOT_FOUND, _JOB_NOT_FOUND, status_code=404)
         if source.version != expected_version:
             raise ServiceError(VERSION_CONFLICT, "作业版本已变化", status_code=409)
+
+        # 重放也必须经过原发起人和资源现状复验，避免撤权后继续返回旧 child。
+        _require_retry_source(source)
+        _require_initiator(session, source)
+        domain = _load_retry_domain(session, source)
 
         existing = _existing_retry(
             session,
@@ -328,9 +330,6 @@ def create_retry_job(
         if existing is not None:
             return job_view(existing), False
 
-        _require_retry_source(source)
-        _require_initiator(session, source)
-        domain = _load_retry_domain(session, source)
         existing_child = session.execute(
             select(PlatformJobRun)
             .where(PlatformJobRun.retry_of_job_id == source.id)
