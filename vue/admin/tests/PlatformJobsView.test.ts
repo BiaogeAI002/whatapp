@@ -327,6 +327,23 @@ describe('PlatformJobsView', () => {
     const wrapper = render()
     await flushPromises()
 
+    vi.mocked(api.listPlatformJobs).mockResolvedValueOnce({
+      data: [
+        failedDomainJob,
+        {
+          ...failedDomainJob,
+          id: '60000000-0000-4000-8000-000000000202',
+          status: 'pending',
+          processed: 0,
+          failed: 0,
+          error_code: null,
+          retry_of_job_id: failedDomainJob.id,
+          version: 1,
+        },
+      ],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'platform-domain-retry-list',
+    })
     await wrapper.findAll('button').find(button => button.text() === '重试任务')!.trigger('click')
     expect(wrapper.text()).toContain('DNS_RETRY_EXHAUSTED')
     const success = vi.spyOn(ElMessage, 'success')
@@ -341,6 +358,10 @@ describe('PlatformJobsView', () => {
     expect(vi.mocked(api.retryPlatformJob).mock.calls[0]?.[2]).toHaveLength(36)
     expect(success).toHaveBeenCalledWith(
       expect.stringContaining('已创建重试任务'),
+    )
+    const sourceRow = wrapper.findAll('tr').find(row => row.text().includes(failedDomainJob.id))
+    expect(sourceRow?.findAll('button').map(button => button.text())).not.toContain(
+      '重试任务',
     )
   })
 })

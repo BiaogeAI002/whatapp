@@ -24,6 +24,7 @@ const retryTarget = ref<PlatformJobView>()
 const retryDialog = ref(false)
 const retrying = ref(false)
 const retryIdempotencyKey = ref('')
+const retriedSources = reactive(new Set<string>())
 const range = ref<[string, string]>()
 const filters = reactive({
   status: '' as '' | PlatformJobView['status'],
@@ -180,6 +181,8 @@ function canRetryRow(row: PlatformJobView) {
     && row.kind === 'domain_verification'
     && row.status === 'failed'
     && row.error_code === 'DNS_RETRY_EXHAUSTED'
+    && !retriedSources.has(row.id)
+    && !rows.value.some(item => item.retry_of_job_id === row.id)
   )
 }
 
@@ -199,6 +202,7 @@ async function confirmRetry() {
       retryTarget.value.version,
       retryIdempotencyKey.value,
     )
+    retriedSources.add(retryTarget.value.id)
     retryDialog.value = false
     retryTarget.value = undefined
     ElMessage.success(`已创建重试任务 ${result.data.id}`)
