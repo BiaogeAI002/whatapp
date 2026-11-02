@@ -374,6 +374,122 @@ def test_expired_fifth_attempt_is_failed_without_sixth_dns_query(
     assert domain.enabled is False
 
 
+def test_active_running_cancel_request_skips_dns_and_cancels(
+    db_engine,
+    make_tenant,
+    platform_actor,
+):
+    tenant = make_tenant()
+    observed_at = now()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="cancel-active.example",
+        target="cancelled",
+        status="running",
+        attempt=1,
+    )
+    with Session(db_engine) as session:
+        job = session.get(PlatformJobRun, job_id)
+        assert job is not None
+        job.lease_until = observed_at + timedelta(minutes=5)
+        job.cancel_requested_at = observed_at
+        job.cancel_requested_by = platform_actor["membership_id"]
+        session.commit()
+    resolver = _Resolver(values=(f"{DOMAIN_TXT_PREFIX}cancelled",))
+
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+        now=observed_at,
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert resolver.calls == []
+    assert job.status == "cancelled"
+    assert (job.processed, job.succeeded, job.failed) == (1, 0, 1)
+    assert job.cancel_requested_at == observed_at
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_cancel_during_dns_prevents_domain_activation(
+    db_engine,
+    make_tenant,
+    platform_actor,
+):
+    tenant = make_tenant()
+    observed_at = now()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="cancel-after-dns.example",
+        target="after-dns",
+    )
+
+    class CancellingResolver(_Resolver):
+        def resolve_txt(self, host: str) -> tuple[str, ...]:
+            self.calls.append(host)
+            with Session(db_engine) as session:
+                job = session.get(PlatformJobRun, job_id)
+                assert job is not None
+                job.cancel_requested_at = observed_at
+                job.cancel_requested_by = platform_actor["membership_id"]
+                job.version += 1
+                session.commit()
+            return (f"{DOMAIN_TXT_PREFIX}after-dns",)
+
+    resolver = CancellingResolver()
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+        now=observed_at,
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert resolver.calls == ["cancel-after-dns.example"]
+    assert job.status == "cancelled"
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_expired_cancel_requested_lease_cancels_without_dns(
+    db_engine,
+    make_tenant,
+    platform_actor,
+):
+    tenant = make_tenant()
+    observed_at = now()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="cancel-expired.example",
+        target="expired-cancel",
+        status="running",
+        attempt=3,
+    )
+    with Session(db_engine) as session:
+        job = session.get(PlatformJobRun, job_id)
+        assert job is not None
+        job.lease_until = observed_at - timedelta(seconds=1)
+        job.cancel_requested_at = observed_at - timedelta(seconds=2)
+        job.cancel_requested_by = platform_actor["membership_id"]
+        session.commit()
+
+    resolver = _Resolver(values=(f"{DOMAIN_TXT_PREFIX}expired-cancel",))
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+        now=observed_at,
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert resolver.calls == []
+    assert job.status == "cancelled"
+    assert job.lease_until is None
+    assert domain.verified_at is None
+
+
 def test_dns_timeout_retry_preserves_error_and_domain(
     db_engine,
     make_tenant,

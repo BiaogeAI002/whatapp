@@ -30,6 +30,7 @@ class _Claim:
     generation: int
     attempt: int
     exhausted: bool = False
+    cancelled: bool = False
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,37 @@ class _DomainContext:
     verification_hash: str
     expected_version: int
     already_verified: bool
+
+
+def _mark_cancelled(job: PlatformJobRun, *, now: datetime) -> None:
+    job.status = "cancelled"
+    job.processed = 1
+    job.succeeded = 0
+    job.failed = 1
+    job.error_code = None
+    job.lease_until = None
+    job.next_retry_at = None
+    job.version += 1
+    job.updated_at = now
+
+
+def _cancel_if_requested(claim: _Claim, *, now: datetime) -> bool:
+    with db.session() as session:
+        job = session.execute(
+            select(PlatformJobRun)
+            .where(
+                PlatformJobRun.id == claim.job_id,
+                PlatformJobRun.status == "running",
+                PlatformJobRun.lease_generation == claim.generation,
+                PlatformJobRun.attempt == claim.attempt,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if job is None or job.cancel_requested_at is None:
+            return False
+        _mark_cancelled(job, now=now)
+        session.commit()
+        return True
 
 
 def _claim_next(
@@ -53,6 +85,10 @@ def _claim_next(
             .where(
                 PlatformJobRun.kind == DOMAIN_VERIFICATION_KIND,
                 or_(
+                    and_(
+                        PlatformJobRun.status == "running",
+                        PlatformJobRun.cancel_requested_at.is_not(None),
+                    ),
                     PlatformJobRun.status == "pending",
                     and_(
                         PlatformJobRun.status == "retrying",
@@ -74,6 +110,15 @@ def _claim_next(
         ).scalar_one_or_none()
         if job is None:
             return None
+        if job.cancel_requested_at is not None:
+            _mark_cancelled(job, now=now)
+            session.commit()
+            return _Claim(
+                job_id=job.id,
+                generation=job.lease_generation,
+                attempt=job.attempt,
+                cancelled=True,
+            )
         if job.status == "running" and job.attempt >= MAX_DNS_ATTEMPTS:
             # 租约在第五次 I/O 后过期时直接终结，避免崩溃恢复触发第六次 DNS 查询。
             job.status = "failed"
@@ -158,6 +203,10 @@ def _finish_job(
         ).scalar_one_or_none()
         if job is None:
             return False
+        if job.cancel_requested_at is not None:
+            _mark_cancelled(job, now=now)
+            session.commit()
+            return True
         job.status = "failed" if failed else "succeeded"
         job.processed = 1
         job.succeeded = 0 if failed else 1
@@ -194,6 +243,10 @@ def _retry_job(
         ).scalar_one_or_none()
         if job is None:
             return False
+        if job.cancel_requested_at is not None:
+            _mark_cancelled(job, now=now)
+            session.commit()
+            return True
         job.status = "retrying"
         job.error_code = error_code
         job.next_retry_at = now + timedelta(seconds=retry_delay_seconds)
@@ -223,6 +276,10 @@ def _finalize_success(
         ).scalar_one_or_none()
         if job is None:
             return False
+        if job.cancel_requested_at is not None:
+            _mark_cancelled(job, now=now)
+            session.commit()
+            return True
         domain = session.execute(
             select(TenantDomain)
             .where(
@@ -320,7 +377,9 @@ def process_next_domain_verification(
     claim = _claim_next(now=observed_at, lease_seconds=lease_seconds)
     if claim is None:
         return False
-    if claim.exhausted:
+    if claim.exhausted or claim.cancelled:
+        return True
+    if _cancel_if_requested(claim, now=observed_at):
         return True
     context, permanent_error = _load_context(claim)
     if permanent_error is not None:
