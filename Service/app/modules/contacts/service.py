@@ -10,6 +10,7 @@ from typing import Any
 
 import phonenumbers
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.core.errors import (
@@ -94,7 +95,13 @@ def _decode_cursor(cursor: str) -> tuple[str, str]:
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded))
-        if payload.get("v") != _CURSOR_VERSION:
+        # 游标只接受带版本的对象；合法 JSON 标量同样属于无效分页请求。
+        if (
+            not isinstance(payload, dict)
+            or payload.get("v") != _CURSOR_VERSION
+            or not isinstance(payload.get("anchor"), str)
+            or not isinstance(payload.get("filters"), str)
+        ):
             raise ValueError
         return str(uuid.UUID(payload["anchor"])), str(payload["filters"])
     except (
@@ -221,7 +228,22 @@ def create_contact(
             version=1,
         )
         session.add(row)
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError:
+            # 并发请求可能同时通过预检；唯一键是最终仲裁，竞争失败方回读
+            # 已提交的同租户联系人，保持 ensure 语义而不把正常竞争暴露为 500。
+            session.rollback()
+            existing = session.execute(
+                select(Contact).where(
+                    Contact.tenant_id == tenant_id,
+                    Contact.phone_e164 == normalized,
+                    Contact.erased_at.is_(None),
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                raise
+            return _view(existing, full_phone=full_phone), False
         return _view(row, full_phone=full_phone), True
 
 
@@ -247,18 +269,37 @@ def patch_contact(
         return _view(row, full_phone=full_phone)
 
 
-def list_consents(tenant_id: str, contact_id: str) -> list[dict[str, Any]]:
+def list_consents(
+    tenant_id: str, contact_id: str, *, limit: int = 100, cursor: str | None = None,
+) -> tuple[list[dict[str, Any]], str | None]:
     with db.session() as session:
         _row(session, tenant_id, contact_id)
-        rows = session.execute(
-            select(ConsentEvent)
-            .where(
-                ConsentEvent.tenant_id == tenant_id,
-                ConsentEvent.contact_id == contact_id,
+        conditions = [
+            ConsentEvent.tenant_id == tenant_id,
+            ConsentEvent.contact_id == contact_id,
+        ]
+        statement = select(ConsentEvent).where(*conditions)
+        if cursor is not None:
+            try:
+                anchor_id = str(uuid.UUID(cursor))
+            except ValueError as exc:
+                raise ServiceError(INVALID_REQUEST, _INVALID_CURSOR, status_code=400) from exc
+            # 锚点必须属于当前联系人和租户，不能拿另一个人的事件作为翻页依据。
+            anchor = session.scalar(
+                select(ConsentEvent).where(*conditions, ConsentEvent.id == anchor_id)
             )
-            .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
-        ).scalars()
-        return [_consent_view(row) for row in rows]
+            if anchor is None:
+                raise ServiceError(INVALID_REQUEST, _INVALID_CURSOR, status_code=400)
+            statement = statement.where(or_(
+                ConsentEvent.occurred_at < anchor.occurred_at,
+                (ConsentEvent.occurred_at == anchor.occurred_at) & (ConsentEvent.id < anchor.id),
+            ))
+        rows = list(session.scalars(statement.order_by(
+            ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc(),
+        ).limit(limit + 1)))
+        page = rows[:limit]
+        next_cursor = page[-1].id if len(rows) > limit and page else None
+        return [_consent_view(row) for row in page], next_cursor
 
 
 def create_consent(

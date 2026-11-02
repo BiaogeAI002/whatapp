@@ -51,3 +51,15 @@ def test_clamav_scanner_is_fail_closed(monkeypatch):
     result = ClamAVScanner(host="clamav", port=3310).scan(BytesIO(b"bytes"))
     assert result.status == "error"
     assert result.error_code == "FILE_SCAN_UNAVAILABLE"
+
+
+def test_clamav_scanner_rejects_empty_response(monkeypatch):
+    class Client:
+        def instream(self, stream):
+            assert stream.read() == b"bytes"
+            return None
+
+    monkeypatch.setattr(clamd, "ClamdNetworkSocket", lambda **kwargs: Client())
+    result = ClamAVScanner(host="clamav").scan(BytesIO(b"bytes"))
+    assert result.status == "error"
+    assert result.error_code == "FILE_SCAN_INVALID_RESPONSE"

@@ -623,7 +623,7 @@ describe('ApiClient', () => {
     )
 
     expect(inspected.data.columns).toEqual(['Phone', 'Name', 'Company'])
-    expect(inspected.data.suggested_mapping.custom?.company).toBe('Company')
+    expect(inspected.data.suggested_mapping?.custom?.company).toBe('Company')
     expect(created.data.kind).toBe('contact_import_validate')
     expect(requests[0]?.input).toBe(
       `/api/v1/contact-imports/files/${fileId}/columns`,

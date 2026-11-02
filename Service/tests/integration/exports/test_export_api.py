@@ -2,6 +2,8 @@
 
 from sqlalchemy import text
 
+from tests.integration.contact_imports.conftest import _seed_role
+
 ORIGIN = {"Origin": "http://testserver"}
 FIELDS = [
     "row_number",
@@ -31,6 +33,28 @@ def _create(client, actor: dict, import_id: str, *, key: str = "f1001c-export-cr
         },
         headers=_headers(actor, key),
     )
+
+
+def test_cancelled_export_detail_remains_readable(client, import_with_errors):
+    setup = import_with_errors["setup"]
+    actor = setup["switch"]("admin")
+    _seed_role(
+        setup["db_engine"], setup["tenant"]["id"],
+        member_id=actor["member_id"], codes=("jobs.cancel",),
+    )
+    created = _create(client, actor, import_with_errors["id"])
+    assert created.status_code == 202, created.text
+    job = created.json()["data"]
+    cancelled = client.post(
+        f"/api/v1/jobs/{job['id']}/cancel",
+        headers={**ORIGIN, "X-CSRF-Token": actor["csrf"], "If-Match": '"1"'},
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    response = client.get(
+        f"/api/v1/exports/{job['resource']['id']}", headers=ORIGIN,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["status"] == "cancelled"
 
 
 def test_export_create_requires_permission_csrf_and_idempotency(

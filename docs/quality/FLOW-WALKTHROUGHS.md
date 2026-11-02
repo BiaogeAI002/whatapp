@@ -85,6 +85,8 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 
 2026-10-26 实现与浏览器证据：F10.01-B 已接入同租户 ready File、CSV/XLS/XLSX 有界解析、列映射、validation/conflict/apply 内核和 `/contact-imports` 文件模式；三种格式均通过真实 ClamAV 与 Chrome。F10.01-C 已接入有界、脱敏、公式防护的错误清单 CSV 与同会话票据下载；真实 Chrome 验证 BOM、仅非 valid 行、HEAD/Range 和跨会话拒绝。联系人全量导出仍归 F10.03，证据见 [F10.01-B](../delivery/API10-F1001B-LOCAL-MANUAL-TEST.md) 与 [F10.01-C](../delivery/API10-F1001C-LOCAL-MANUAL-TEST.md)。
 
+2026-11-01 REV-016–024 补审：并发联系人 ensure、同意历史有界分页与切换对象竞态、导入显式映射、停用租户 worker 拒绝、取消导出 DTO 和全部 owner 引用保护已补回归。逐项检查、实际结果及未重跑的浏览器/扫描证据见[补审报告](../delivery/REV-016-024-TECHNICAL-REVIEW.md)。本批不扩大 F10/F20 的功能状态。
+
 2026-10-26 F10.03-A 证据：`/contacts` 已接入 tag/source/suppressed 过滤和遮罩/PII 导出。真实 Chrome 使用 `contacts.read` 成员下载 369-byte 遮罩 CSV，使用 PII 管理员下载 375-byte 完整号码 CSV；公式防护、擦除/过滤排除、HEAD/Range 和跨会话拒绝均通过。证据见[F10.03-A 本地验收](../delivery/API10-F1003A-LOCAL-MANUAL-TEST.md)。
 
 ### 活动、模板、发布与公开页面

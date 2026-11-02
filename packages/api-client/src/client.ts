@@ -557,9 +557,11 @@ export class ApiClient {
     )
   }
 
-  listConsents(id: string): Promise<ConsentEventListEnvelope> {
+  listConsents(
+    id: string, input: { limit?: number; cursor?: string } = {},
+  ): Promise<ConsentEventListEnvelope> {
     return this.request<ConsentEventListEnvelope>(
-      `/api/v1/contacts/${encodeURIComponent(id)}/consents`,
+      `/api/v1/contacts/${encodeURIComponent(id)}/consents${observationQueryString(input)}`,
     )
   }
 

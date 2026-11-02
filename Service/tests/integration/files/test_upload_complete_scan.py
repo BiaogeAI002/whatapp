@@ -5,11 +5,40 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import text
 
 from tests.integration.files.conftest import ORIGIN
 
 CSV_BODY = b"name,phone\nAlice,+8613800138000\n"
+
+
+@pytest.mark.parametrize("status", ["suspended", "expired", "archived"])
+def test_scan_stops_when_tenant_is_no_longer_active(client, file_setup, status, monkeypatch):
+    from app import db
+    from app.modules.files.scanner import FakeScanner
+    from app.modules.files.service import _claim_next_file_scan_job, process_file_scan_job
+    from app.modules.identity.models import Tenant
+
+    actor = file_setup["switch"]("admin")
+    file_id = _create_and_upload(client, actor)
+    completed = _complete(client, actor, file_id)
+    assert completed.status_code == 202
+    with db.session() as session:
+        tenant = session.get(Tenant, file_setup["tenant"]["id"])
+        assert tenant is not None
+        tenant.status = status
+        session.commit()
+    claim = _claim_next_file_scan_job()
+    assert claim is not None
+    scanner = FakeScanner("clean")
+    from unittest.mock import Mock
+
+    scan = Mock(wraps=scanner.scan)
+    monkeypatch.setattr(scanner, "scan", scan)
+    assert process_file_scan_job(*claim, scanner=scanner) is True
+    assert _file_row(file_setup["db_engine"], file_id)["status"] == "failed"
+    scan.assert_not_called()
 
 
 def _headers(csrf: str, *, key: str | None = None) -> dict[str, str]:
@@ -366,3 +395,29 @@ def test_stale_generation_and_revoked_permission_cannot_finalize(client, file_se
     assert _file_row(file_setup["db_engine"], revoked_file)["error_code"] == (
         "FILE_PERMISSION_REVOKED"
     )
+
+
+def test_empty_clamav_response_does_not_release_private_file(client, file_setup, monkeypatch):
+    import clamd
+
+    from app.modules.files.scanner import ClamAVScanner
+    from app.modules.files.service import _claim_next_file_scan_job, process_file_scan_job
+
+    class EmptyScannerClient:
+        def instream(self, stream):
+            assert stream.read() == CSV_BODY
+            return None
+
+    monkeypatch.setattr(clamd, "ClamdNetworkSocket", lambda **kwargs: EmptyScannerClient())
+    admin = file_setup["switch"]("admin")
+    file_id = _create_and_upload(client, admin)
+    job_id = _complete(client, admin, file_id).json()["data"]["id"]
+    claim = _claim_next_file_scan_job()
+    assert claim is not None
+    assert process_file_scan_job(*claim, scanner=ClamAVScanner(host="clamav"))
+    file_row = _file_row(file_setup["db_engine"], file_id)
+    job_row = _job_row(file_setup["db_engine"], job_id)
+    assert file_row["status"] == "retrying"
+    assert file_row["error_code"] == "FILE_SCAN_INVALID_RESPONSE"
+    assert job_row["status"] == "retrying"
+    assert job_row["error_code"] == "FILE_SCAN_INVALID_RESPONSE"

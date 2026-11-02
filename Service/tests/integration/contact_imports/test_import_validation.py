@@ -1,5 +1,6 @@
 """F10.01A validation worker and conflict resolution."""
 
+import pytest
 from sqlalchemy import text
 
 from app.workers.contact_import_worker import run_once
@@ -42,6 +43,49 @@ def _detail(client, import_id: str) -> dict:
     )
     assert response.status_code == 200, response.text
     return response.json()["data"]
+
+
+@pytest.mark.parametrize("cursor", [
+    "W10", "bnVsbA", "MQ",
+    "eyJ2IjogMSwgImFuY2hvciI6IDEyMywgInJvd19pZCI6IDEyMywgInJvd19u"
+    "dW1iZXIiOiAxLCAiZmlsdGVycyI6ICJ4In0",
+])
+def test_import_row_cursor_requires_an_object(client, import_setup, cursor):
+    admin = import_setup["switch"]("admin")
+    job = _create(
+        client, admin, [{"phone": "13900001001"}], key="import-invalid-cursor-0001",
+    )
+    import_id = job["resource"]["id"]
+    response = client.get(
+        f"/api/v1/contact-imports/{import_id}/rows",
+        params={"cursor": cursor}, headers=ORIGIN,
+    )
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+@pytest.mark.parametrize("status", ["suspended", "expired", "archived"])
+def test_validation_stops_when_tenant_is_no_longer_active(client, import_setup, status):
+    from app import db
+    from app.modules.contact_imports.models import ContactImport
+    from app.modules.identity.models import JobRun, Tenant
+
+    admin = import_setup["switch"]("admin")
+    job = _create(
+        client, admin, [{"phone": "13900001001"}], key="import-tenant-stop-0001",
+    )
+    tenant_id = import_setup["tenant"]["id"]
+    with db.session() as session:
+        tenant = session.get(Tenant, tenant_id)
+        assert tenant is not None
+        tenant.status = status
+        session.commit()
+    assert run_once(settings=client.app.state.settings) is True
+    with db.session() as session:
+        row = session.get(ContactImport, (tenant_id, job["resource"]["id"]))
+        stored_job = session.get(JobRun, (tenant_id, job["id"]))
+        assert row is not None and row.status == "failed"
+        assert stored_job is not None and stored_job.status == "failed"
 
 
 def test_validation_marks_error_duplicate_and_conflict_without_contacts(

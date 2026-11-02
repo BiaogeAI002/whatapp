@@ -186,7 +186,7 @@ class ContactImportView(BaseModel):
 class ContactImportFileColumns(BaseModel):
     file_id: UUID
     columns: list[str]
-    suggested_mapping: ImportMapping
+    suggested_mapping: ImportMapping | None
 
 
 class ContactImportRowView(BaseModel):

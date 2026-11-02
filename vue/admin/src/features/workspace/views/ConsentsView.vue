@@ -13,9 +13,12 @@ const contacts = ref<ContactView[]>([])
 const selectedId = ref('')
 const selectedContact = ref<ContactView>()
 const history = ref<ConsentEventView[]>([])
+const historyCursor = ref<string | null>(null)
+const loadingHistory = ref(false)
 const loading = ref(false)
 const submitting = ref(false)
 const error = ref('')
+let selectionGeneration = 0
 const consentForm = reactive({
   channel: 'whatsapp',
   purpose: 'marketing' as 'service' | 'marketing',
@@ -59,7 +62,12 @@ function formatTime(value: string) {
 }
 
 async function selectContact(id: string) {
+  const generation = ++selectionGeneration
   selectedId.value = id
+  selectedContact.value = undefined
+  history.value = []
+  historyCursor.value = null
+  loadingHistory.value = false
   if (!id) {
     selectedContact.value = undefined
     history.value = []
@@ -72,14 +80,34 @@ async function selectContact(id: string) {
       api.getContact(id),
       api.listConsents(id),
     ])
+    // 切换联系人后，旧请求不能覆盖当前对象，避免把 A 的证据展示在 B 的操作入口下。
+    if (generation !== selectionGeneration) return
     selectedContact.value = contactResult.data
     history.value = historyResult.data
+    historyCursor.value = historyResult.page.next_cursor ?? null
   } catch (caught) {
+    if (generation !== selectionGeneration) return
     selectedContact.value = undefined
     history.value = []
     error.value = describe(caught)
   } finally {
-    loading.value = false
+    if (generation === selectionGeneration) loading.value = false
+  }
+}
+
+async function loadMoreHistory() {
+  if (!historyCursor.value || loadingHistory.value) return
+  const generation = selectionGeneration
+  loadingHistory.value = true
+  try {
+    const result = await api.listConsents(selectedId.value, { cursor: historyCursor.value })
+    if (generation !== selectionGeneration) return
+    history.value = [...history.value, ...result.data]
+    historyCursor.value = result.page.next_cursor ?? null
+  } catch (caught) {
+    if (generation === selectionGeneration) error.value = describe(caught)
+  } finally {
+    if (generation === selectionGeneration) loadingHistory.value = false
   }
 }
 
@@ -156,6 +184,9 @@ async function optOut() {
     error.value = '请填写退订渠道和原因'
     return
   }
+  const contactId = selectedId.value
+  const generation = selectionGeneration
+  const payload = { channel: optOutForm.channel.trim(), reason: optOutForm.reason.trim() }
   try {
     await ElMessageBox.confirm(
       '退订会追加一条不可删除的营销撤回事件，并立即阻止后续营销资格。',
@@ -165,13 +196,12 @@ async function optOut() {
   } catch {
     return
   }
+  // 确认框只确认打开时的联系人；中途切换对象必须重新确认，不能把退订落到另一个人。
+  if (generation !== selectionGeneration || selectedId.value !== contactId) return
   submitting.value = true
   error.value = ''
   try {
-    await api.optOutContact(selectedId.value, {
-      channel: optOutForm.channel.trim(),
-      reason: optOutForm.reason.trim(),
-    })
+    await api.optOutContact(contactId, payload)
     ElMessage.success('退订已登记')
     optOutForm.reason = ''
     await selectContact(selectedId.value)
@@ -275,6 +305,9 @@ onMounted(() => {
             <template #default="{ row }">{{ formatTime(row.occurred_at) }}</template>
           </el-table-column>
         </el-table>
+        <el-button v-if="historyCursor" :loading="loadingHistory" @click="loadMoreHistory">
+          加载更多同意事件
+        </el-button>
       </el-card>
 
       <div v-if="canConsent" class="consent-forms">

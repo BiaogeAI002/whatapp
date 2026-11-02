@@ -2,11 +2,33 @@
 
 from pathlib import Path
 
+import pytest
 from sqlalchemy import text
 
 from app.workers.export_worker import run_once
 
 ORIGIN = {"Origin": "http://testserver"}
+
+
+@pytest.mark.parametrize("status", ["suspended", "expired", "archived"])
+def test_export_stops_when_tenant_is_no_longer_active(client, import_with_errors, status):
+    from app import db
+    from app.modules.exports.models import ExportJob
+    from app.modules.identity.models import JobRun, Tenant
+
+    created = _create_export(client, import_with_errors)
+    tenant_id = import_with_errors["setup"]["tenant"]["id"]
+    with db.session() as session:
+        tenant = session.get(Tenant, tenant_id)
+        assert tenant is not None
+        tenant.status = status
+        session.commit()
+    assert run_once(settings=client.app.state.settings) is True
+    with db.session() as session:
+        row = session.get(ExportJob, (tenant_id, created["resource"]["id"]))
+        job = session.get(JobRun, (tenant_id, created["id"]))
+        assert row is not None and row.file_id is None
+        assert job is not None and job.status == "failed"
 
 
 def _create_export(client, fixture: dict) -> dict:

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import ElementPlus, { ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox, ElSelect } from 'element-plus'
 import {
   api,
   type ConsentEventView,
@@ -95,6 +95,65 @@ beforeEach(() => {
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
 
 describe('ConsentsView', () => {
+  it('loads the next consent page for the selected contact', async () => {
+    vi.mocked(api.listConsents).mockResolvedValueOnce({
+      data: [consent], page: { limit: 100, next_cursor: consent.id }, trace_id: 'first',
+    }).mockResolvedValueOnce({
+      data: [{ ...consent, id: '44444444-4444-4444-8444-444444444444', evidence_ref: 'older-event' }],
+      page: { limit: 100, next_cursor: null }, trace_id: 'second',
+    })
+    const wrapper = render()
+    await flushPromises()
+    bodyButton('加载更多同意事件')?.click()
+    await flushPromises()
+    expect(api.listConsents).toHaveBeenLastCalledWith(contact.id, { cursor: consent.id })
+    expect(wrapper.text()).toContain('older-event')
+    expect(wrapper.text()).toContain('request-1')
+    expect(bodyButton('加载更多同意事件')).toBeUndefined()
+  })
+
+  it('keeps the current contact when an older detail request completes last', async () => {
+    const other = { ...contact, id: '33333333-3333-4333-8333-333333333333', display_name: '客户 B' }
+    vi.mocked(api.listContacts).mockResolvedValue({
+      data: [contact, other], page: { limit: 100, next_cursor: null }, trace_id: 'list',
+    })
+    let finishFirst!: (value: Awaited<ReturnType<typeof api.getContact>>) => void
+    vi.mocked(api.getContact).mockImplementationOnce(() => new Promise(resolve => {
+      finishFirst = resolve
+    })).mockResolvedValueOnce({ data: other, trace_id: 'other' })
+    const wrapper = render()
+    await flushPromises()
+    wrapper.findComponent(ElSelect).vm.$emit('update:modelValue', other.id)
+    wrapper.findComponent(ElSelect).vm.$emit('change', other.id)
+    await flushPromises()
+    finishFirst({ data: contact, trace_id: 'late' })
+    await flushPromises()
+    expect(wrapper.find('.contact-summary').text()).toContain('客户 B')
+    expect(wrapper.find('.contact-summary').text()).not.toContain('客户 A')
+  })
+
+  it('binds opt-out confirmation to the contact that opened it', async () => {
+    const other = { ...contact, id: '33333333-3333-4333-8333-333333333333', display_name: '客户 B' }
+    vi.mocked(api.listContacts).mockResolvedValue({
+      data: [contact, other], page: { limit: 100, next_cursor: null }, trace_id: 'list',
+    })
+    let confirm!: () => void
+    vi.spyOn(ElMessageBox, 'confirm').mockImplementation(() => new Promise(resolve => {
+      confirm = () => resolve('confirm' as never)
+    }))
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="退订原因"]').setValue('requested')
+    bodyButton('登记退订')?.click()
+    await flushPromises()
+    wrapper.findComponent(ElSelect).vm.$emit('update:modelValue', other.id)
+    wrapper.findComponent(ElSelect).vm.$emit('change', other.id)
+    await flushPromises()
+    confirm()
+    await flushPromises()
+    expect(api.optOutContact).not.toHaveBeenCalled()
+  })
+
   it('selects a contact and renders append-only consent history', async () => {
     const wrapper = render()
     await flushPromises()

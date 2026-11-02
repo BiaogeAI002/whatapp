@@ -498,6 +498,22 @@ describe('ContactImportView', () => {
     expect(wrapper.text()).toContain('1 条错误行')
   })
 
+  it('keeps unrecognized headers available for manual mapping', async () => {
+    vi.mocked(api.inspectContactImportFile).mockResolvedValueOnce({
+      data: { file_id: fileId, columns: ['手机号', '姓名'], suggested_mapping: null },
+      trace_id: 'custom-columns',
+    })
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="file-mode"]').trigger('click')
+    await selectFile(wrapper, new File(['手机号,姓名\n13800138000,Alice\n'], 'contacts.csv', { type: 'text/csv' }))
+    bodyButton('上传并扫描')?.click()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('映射列'))
+    expect(wrapper.find('[aria-label="号码列映射"]').exists()).toBe(true)
+    expect(bodyButton('创建文件导入')?.disabled).toBe(true)
+    expect(api.createFileContactImport).not.toHaveBeenCalled()
+  })
+
   it('uploads, scans, maps and creates a file contact import', async () => {
     const wrapper = render()
     await flushPromises()

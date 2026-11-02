@@ -38,7 +38,7 @@ from app.modules.files.scanner import (
 )
 from app.modules.files.storage import LocalPrivateStorage, StorageSecurityError
 from app.modules.identity import security as sec
-from app.modules.identity.models import JobRun, Membership
+from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import (
     created_at_cursor_page,
     permissions,
@@ -1260,9 +1260,13 @@ def _scan_member_allowed(
     tenant_id: str,
     member_id: str,
 ) -> bool:
+    # 已排队的扫描和成员删除也受租户停用约束，不能凭排队时的权限继续执行。
+    tenant = session.get(Tenant, tenant_id, populate_existing=True)
     member = session.get(Membership, (tenant_id, member_id))
     return (
-        member is not None
+        tenant is not None
+        and tenant.status == "active"
+        and member is not None
         and member.status == "active"
         and "files.write" in permissions(session, tenant_id, member_id)
     )

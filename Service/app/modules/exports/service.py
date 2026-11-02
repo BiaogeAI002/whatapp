@@ -35,7 +35,7 @@ from app.modules.files.service import (
     delete_generated_export_file,
     stage_generated_export_file,
 )
-from app.modules.identity.models import JobRun, Membership
+from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.identity.services import job_cancel as job_cancel_svc
 from app.modules.identity.services import jobs as job_svc
@@ -664,6 +664,7 @@ def process_export_job(
             session.commit()
             return True
 
+        tenant = session.get(Tenant, tenant_id)
         member = session.get(Membership, (tenant_id, row.requested_by))
         current_permissions = permissions(session, tenant_id, row.requested_by)
         dataset = row.dataset
@@ -675,7 +676,9 @@ def process_export_job(
             required_export_permissions(dataset, include_full_phone)
         )
         if (
-            member is None
+            tenant is None
+            or tenant.status != "active"
+            or member is None
             or member.status != "active"
             or not required_permissions.issubset(current_permissions)
         ):

@@ -56,8 +56,13 @@ class ClamAVScanner:
                 timeout=self.timeout,
             )
             result = client.instream(stream)
+            # 只有明确的 OK 才能释放隔离文件；空响应表示未取得扫描结论。
             if result is None:
-                return ScanResult(status="clean", engine="clamav")
+                return ScanResult(
+                    status="error",
+                    error_code="FILE_SCAN_INVALID_RESPONSE",
+                    engine="clamav",
+                )
             values = list(result.values()) if isinstance(result, dict) else [result]
             for value in values:
                 if isinstance(value, tuple) and len(value) >= 2:

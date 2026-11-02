@@ -4,6 +4,7 @@ import hashlib
 import uuid
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import text
 
 from app import db
@@ -14,10 +15,28 @@ from app.modules.files.service import (
     process_file_delete_job,
 )
 from app.modules.files.storage import LocalPrivateStorage
-from app.modules.identity.models import JobRun
+from app.modules.identity.models import JobRun, Tenant
 from app.modules.identity.services.common import now
 from app.workers.file_delete_worker import run_once
 from tests.integration.files.conftest import ORIGIN
+
+
+@pytest.mark.parametrize("status", ["suspended", "expired", "archived"])
+def test_member_delete_stops_when_tenant_is_no_longer_active(
+    client, file_setup, ready_file_factory, status,
+):
+    actor = file_setup["switch"]("admin")
+    file_id = ready_file_factory()
+    job_id = _delete_request(client, actor, file_id, key="delete-inactive-tenant-001")
+    with db.session() as session:
+        tenant = session.get(Tenant, file_setup["tenant"]["id"])
+        assert tenant is not None
+        tenant.status = status
+        session.commit()
+    assert run_once(settings=client.app.state.settings) is True
+    assert _file_path(file_setup, file_id).is_file()
+    assert _file_row(file_setup, file_id).status == "ready"
+    assert _job_row(file_setup, job_id).status == "failed"
 
 
 def _delete_request(

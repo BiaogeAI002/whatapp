@@ -120,7 +120,8 @@ ExportDataset = Literal["import_errors", "contacts", "privacy_contact"]
 class ExportView(BaseModel):
     id: UUID
     dataset: ExportDataset
-    status: Literal["pending", "running", "retrying", "succeeded", "failed"]
+    # 取消只终结生成 Job，导出资源仍可查询且不会获得下载资格。
+    status: Literal["pending", "running", "retrying", "succeeded", "failed", "cancelled"]
     file_id: UUID | None
     expires_at: str
     created_at: str

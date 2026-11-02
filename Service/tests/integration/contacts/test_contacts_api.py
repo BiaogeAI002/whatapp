@@ -1,8 +1,70 @@
 """F10-A contact and consent API acceptance."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Barrier, local
+
+import pytest
+from sqlalchemy import event, func, select
+
+from app import db
+from app.modules.contacts import service
+from app.modules.contacts.models import ConsentEvent
+from app.modules.conversations.models import Contact
 
 ORIGIN = {"Origin": "http://testserver"}
+
+
+@pytest.mark.parametrize("cursor", [
+    "W10", "bnVsbA", "MQ",
+    "eyJ2IjogMSwgImFuY2hvciI6IDEyMywgInJvd19pZCI6IDEyMywgInJvd19u"
+    "dW1iZXIiOiAxLCAiZmlsdGVycyI6ICJ4In0",
+])
+def test_contact_cursor_requires_an_object(client, contact_setup, cursor):
+    contact_setup["switch"](contact_setup["actors"]["admin"])
+    response = client.get(
+        "/api/v1/contacts", params={"cursor": cursor}, headers=ORIGIN,
+    )
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_consent_history_is_bounded_and_cursor_stays_with_contact(client, contact_setup):
+    actor = contact_setup["switch"](contact_setup["actors"]["admin"])
+    contact_id = _create(client, actor).json()["data"]["id"]
+    other_id = _create(client, actor, phone="13800138001").json()["data"]["id"]
+    current = datetime.now(UTC).replace(tzinfo=None)
+    with db.session() as session:
+        session.add_all([
+            ConsentEvent(
+                tenant_id=contact_setup["tenant"]["id"], contact_id=contact_id,
+                channel="whatsapp", purpose="marketing", action="grant",
+                source="signed_form", evidence_ref=f"evidence-{index}",
+                policy_version="v1", occurred_at=current - timedelta(seconds=index),
+            )
+            for index in range(101)
+        ])
+        session.commit()
+    response = client.get(f"/api/v1/contacts/{contact_id}/consents")
+    assert response.status_code == 200, response.text
+    first = response.json()
+    assert len(first["data"]) <= first["page"]["limit"]
+    cursor = first["page"]["next_cursor"]
+    assert cursor
+    second = client.get(
+        f"/api/v1/contacts/{contact_id}/consents", params={"cursor": cursor},
+    )
+    assert second.status_code == 200, second.text
+    assert not ({item["id"] for item in first["data"]} & {
+        item["id"] for item in second.json()["data"]
+    })
+    assert client.get(
+        f"/api/v1/contacts/{other_id}/consents", params={"cursor": cursor},
+    ).status_code == 400
+    contact_setup["switch"](contact_setup["actors"]["other"])
+    assert client.get(
+        f"/api/v1/contacts/{contact_id}/consents", params={"cursor": cursor},
+    ).status_code == 404
 
 
 def _headers(csrf: str, *, version: int | None = None) -> dict:
@@ -185,3 +247,41 @@ def test_consent_history_latest_state_and_opt_out(client, contact_setup):
         headers=_headers(admin["csrf"]),
     )
     assert opt_out.status_code == 204
+
+
+def test_concurrent_contact_creation_returns_the_same_contact(contact_setup, monkeypatch):
+    tenant_id = contact_setup["tenant"]["id"]
+    barrier = Barrier(2)
+    thread_state = local()
+    original_session = db.session
+
+    def concurrent_session():
+        session = original_session()
+
+        def synchronize_first_lookup(execute_state):
+            if execute_state.is_select and not getattr(thread_state, "looked_up", False):
+                result = execute_state.invoke_statement()
+                thread_state.looked_up = True
+                barrier.wait(timeout=10)
+                return result
+
+        event.listen(session, "do_orm_execute", synchronize_first_lookup, retval=True)
+        return session
+
+    monkeypatch.setattr(db, "session", concurrent_session)
+
+    def create(name):
+        return service.create_contact(
+            tenant_id, phone="13800138000", default_region="CN",
+            display_name=name, source="manual", tags=[], full_phone=True,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(create, ("first", "second")))
+
+    assert results[0][0]["id"] == results[1][0]["id"]
+    assert sorted(created for _, created in results) == [False, True]
+    with original_session() as session:
+        assert session.scalar(
+            select(func.count()).select_from(Contact).where(Contact.tenant_id == tenant_id)
+        ) == 1

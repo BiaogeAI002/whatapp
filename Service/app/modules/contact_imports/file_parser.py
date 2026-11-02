@@ -5,7 +5,7 @@ import io
 import math
 import struct
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import BinaryIO
@@ -24,6 +24,7 @@ XLSX_MIME = (
 )
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 1_000
+MAX_PHYSICAL_ROWS = 10_001
 MAX_COLUMNS = 50
 MAX_CELL_CHARS = 4_096
 MAX_XLSX_ENTRIES = 200
@@ -258,7 +259,20 @@ def _xlsx_table(data: bytes) -> _Table:
         raise _service_error("FILE_FORMAT_INVALID", "XLSX 文件无法读取") from exc
     try:
         worksheet = workbook.worksheets[0]
-        iterator = worksheet.iter_rows(values_only=False)
+        # 空白占位行同样消耗解析资源，不能只用非空联系人行数限制工作量。
+        if (worksheet.max_row or 0) > MAX_PHYSICAL_ROWS:
+            raise _service_error("FILE_PARSE_BUDGET_EXCEEDED", "表格物理行数过多")
+        if (worksheet.max_column or 0) > MAX_COLUMNS:
+            raise _service_error("FILE_COLUMN_LIMIT", "表格最多支持 50 列")
+
+        def bounded_rows() -> Iterator[tuple]:
+            # 部分工作簿没有 dimension；实际迭代同样设限，不能只信任元数据。
+            for physical_index, cells in enumerate(worksheet.iter_rows(values_only=False), 1):
+                if physical_index > MAX_PHYSICAL_ROWS:
+                    raise _service_error("FILE_PARSE_BUDGET_EXCEEDED", "表格物理行数过多")
+                yield cells
+
+        iterator = bounded_rows()
         first = next((row for row in iterator if any(cell.value is not None for cell in row)), None)
         if first is None:
             raise _service_error("FILE_HEADER_INVALID", "文件缺少表头")
@@ -390,16 +404,27 @@ def parse_import_file(
     mapping: sch.ImportMapping,
 ) -> ParsedImportFile:
     table = _load_table(stream, detected_mime)
+    try:
+        suggested_mapping = _suggest_mapping(table.columns)
+    except ServiceError:
+        # 自定义表头可以由调用方显式映射；建议映射缺失不应否定已通过
+        # schema 校验的显式 mapping。
+        suggested_mapping = mapping
     return ParsedImportFile(
         rows=_mapped_rows(table, mapping),
         columns=table.columns,
-        suggested_mapping=_suggest_mapping(table.columns),
+        suggested_mapping=suggested_mapping,
     )
 
 
 def inspect_import_file(
     stream: BinaryIO,
     detected_mime: str,
-) -> tuple[list[str], sch.ImportMapping]:
+) -> tuple[list[str], sch.ImportMapping | None]:
     table = _load_table(stream, detected_mime)
-    return table.columns, _suggest_mapping(table.columns)
+    try:
+        suggested = _suggest_mapping(table.columns)
+    except ServiceError:
+        # 未识别的表头仍可供成员选择号码列，不猜测首列就是号码。
+        suggested = None
+    return table.columns, suggested

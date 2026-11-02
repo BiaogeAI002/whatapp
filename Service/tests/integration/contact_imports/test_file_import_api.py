@@ -205,6 +205,22 @@ def test_file_import_rejects_unready_missing_columns_and_bad_rows(
     assert invalid.json()["error"]["code"] == "FILE_FORMAT_INVALID"
 
 
+def test_custom_columns_can_be_inspected_and_explicitly_imported(
+    client, import_setup, make_ready_contact_file,
+):
+    admin = import_setup["switch"]("admin")
+    file_id = make_ready_contact_file(
+        actor=admin, content="手机号,姓名\n13800138000,Alice\n".encode(),
+    )
+    response = client.get(f"/api/v1/contact-imports/files/{file_id}/columns", headers=ORIGIN)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == {
+        "file_id": file_id, "columns": ["手机号", "姓名"], "suggested_mapping": None,
+    }
+    created = _create(client, admin, file_id, mapping={"phone": "手机号", "display_name": "姓名"})
+    assert created.status_code == 202, created.text
+
+
 def test_file_column_inspection_returns_header_only(
     client,
     import_setup,

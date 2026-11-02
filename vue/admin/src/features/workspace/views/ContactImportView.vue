@@ -261,8 +261,9 @@ async function inspectReadyFile(fileId: string) {
   const inspected = await api.inspectContactImportFile(fileId)
   fileColumns.value = inspected.data
   mapping.value = {
+    phone: '',
     ...inspected.data.suggested_mapping,
-    custom: { ...(inspected.data.suggested_mapping.custom ?? {}) },
+    custom: { ...(inspected.data.suggested_mapping?.custom ?? {}) },
   }
   customMappings.value = Object.entries(mapping.value.custom ?? {}).map(
     ([key, column]) => ({ key, column }),

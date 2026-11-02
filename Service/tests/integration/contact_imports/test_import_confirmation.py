@@ -1,6 +1,7 @@
 """F10.01A confirmation and idempotent contact apply."""
 
-from sqlalchemy import text
+import pytest
+from sqlalchemy import select, text
 
 from app.workers.contact_import_worker import run_once
 
@@ -58,6 +59,34 @@ def _confirm(
         },
         headers=headers,
     )
+
+
+@pytest.mark.parametrize("status", ["suspended", "expired", "archived"])
+def test_apply_stops_when_tenant_is_no_longer_active(client, import_setup, status):
+    from app import db
+    from app.modules.conversations.models import Contact
+    from app.modules.identity.models import JobRun, Tenant
+
+    admin = import_setup["switch"]("admin")
+    ready = _ready_import(
+        client, admin, [{"phone": "13900002001"}], key="import-apply-tenant-ready",
+    )
+    response = _confirm(
+        client, admin, ready, key="import-apply-tenant-confirm",
+        if_match=f'"{ready["version"]}"',
+    )
+    assert response.status_code == 202, response.text
+    tenant_id = import_setup["tenant"]["id"]
+    with db.session() as session:
+        tenant = session.get(Tenant, tenant_id)
+        assert tenant is not None
+        tenant.status = status
+        session.commit()
+    assert run_once(settings=client.app.state.settings) is True
+    with db.session() as session:
+        job = session.get(JobRun, (tenant_id, response.json()["data"]["id"]))
+        assert job is not None and job.status == "failed"
+        assert session.scalar(select(Contact.id).where(Contact.tenant_id == tenant_id)) is None
 
 
 def test_confirm_requires_current_hashes_and_is_idempotent(client, import_setup):

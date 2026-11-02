@@ -170,12 +170,16 @@ def patch_contact(
     dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
-def list_consents(id: UUID, request: Request):
+def list_consents(
+    id: UUID, request: Request,
+    limit: int = Query(default=100, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=1024),
+):
     tenant_id, _ = _guard(request, "contacts.read")
-    rows = service.list_consents(tenant_id, str(id))
+    rows, next_cursor = service.list_consents(tenant_id, str(id), limit=limit, cursor=cursor)
     return ListEnvelope(
         data=rows,
-        page=PageMeta(limit=100, next_cursor=None),
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
         trace_id=get_request_id(),
     )
 

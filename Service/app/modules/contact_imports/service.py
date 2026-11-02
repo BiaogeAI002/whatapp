@@ -43,7 +43,7 @@ from app.modules.files.handoff import (
     open_ready_contact_import_file,
 )
 from app.modules.files.models import FileRecord
-from app.modules.identity.models import JobRun, Membership
+from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.identity.services import job_cancel as job_cancel_svc
 from app.modules.identity.services import jobs as job_svc
@@ -643,7 +643,13 @@ def _decode_cursor(cursor: str) -> tuple[int, str, str]:
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded))
-        if payload.get("v") != _CURSOR_VERSION:
+        # 行游标必须携带版本和筛选指纹，不能把 JSON 数组或标量当成分页对象。
+        if (
+            not isinstance(payload, dict)
+            or payload.get("v") != _CURSOR_VERSION
+            or not isinstance(payload.get("row_id"), str)
+            or not isinstance(payload.get("filters"), str)
+        ):
             raise ValueError
         return (
             int(payload["row_number"]),
@@ -1044,12 +1050,15 @@ def process_validation_job(
                 Membership.id == row.initiator_member_id,
             )
         ).scalar_one_or_none()
+        tenant = session.get(Tenant, tenant_id)
         current_permissions = permissions(session, tenant_id, row.initiator_member_id)
         required_permissions = {"contacts.import"}
         if row.source_kind != "manual":
             required_permissions.add("files.read")
         if (
-            member is None
+            tenant is None
+            or tenant.status != "active"
+            or member is None
             or member.status != "active"
             or not required_permissions.issubset(current_permissions)
         ):
@@ -1453,12 +1462,15 @@ def process_apply_job(
                 Membership.id == row.initiator_member_id,
             )
         ).scalar_one_or_none()
+        tenant = session.get(Tenant, tenant_id)
         current_permissions = permissions(session, tenant_id, row.initiator_member_id)
         required_permissions = {"contacts.import"}
         if row.source_kind != "manual":
             required_permissions.add("files.read")
         if (
-            member is None
+            tenant is None
+            or tenant.status != "active"
+            or member is None
             or member.status != "active"
             or not required_permissions.issubset(current_permissions)
         ):

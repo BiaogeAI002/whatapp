@@ -2988,7 +2988,7 @@ export interface components {
              * Format: uuid
              */
             file_id: string;
-            suggested_mapping: components["schemas"]["ImportMapping"];
+            suggested_mapping: components["schemas"]["ImportMapping"] | null;
         };
         /** ContactImportRowView */
         ContactImportRowView: {
@@ -3687,7 +3687,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "running" | "retrying" | "succeeded" | "failed";
+            status: "pending" | "running" | "retrying" | "succeeded" | "failed" | "cancelled";
             /** Version */
             version: number;
         };
@@ -11323,7 +11323,10 @@ export interface operations {
     };
     list_consents_api_v1_contacts__id__consents_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
             header?: never;
             path: {
                 id: string;

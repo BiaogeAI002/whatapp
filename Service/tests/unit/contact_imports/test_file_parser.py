@@ -59,6 +59,46 @@ def test_csv_rejects_duplicate_headers_and_missing_mapped_column():
     assert missing.value.code == "FILE_MAPPING_INVALID"
 
 
+def test_explicit_mapping_accepts_custom_phone_column_name():
+    from app.modules.contact_imports.file_parser import parse_import_file
+
+    result = parse_import_file(
+        BytesIO("手机号,姓名\n13800138000,Alice\n".encode()),
+        CSV_MIME,
+        ImportMapping(phone="手机号", display_name="姓名"),
+    )
+    assert result.rows[0].phone == "13800138000"
+    assert result.rows[0].display_name == "Alice"
+    assert result.suggested_mapping.phone == "手机号"
+
+
+def test_column_inspection_keeps_custom_headers_available_for_manual_mapping():
+    from app.modules.contact_imports.file_parser import inspect_import_file
+
+    columns, suggestion = inspect_import_file(
+        BytesIO("手机号,姓名\n13800138000,Alice\n".encode()), CSV_MIME,
+    )
+    assert columns == ["手机号", "姓名"]
+    assert suggestion is None
+
+
+def test_sparse_xlsx_has_a_physical_row_budget():
+    from openpyxl import Workbook
+
+    from app.modules.contact_imports.file_parser import parse_import_file
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.cell(1, 1, "Phone")
+    sheet.cell(10_002, 1, "13800138000")
+    stream = BytesIO()
+    workbook.save(stream)
+    stream.seek(0)
+    with pytest.raises(ServiceError) as rejected:
+        parse_import_file(stream, XLSX_MIME, ImportMapping(phone="Phone"))
+    assert rejected.value.code == "FILE_PARSE_BUDGET_EXCEEDED"
+
+
 def test_csv_rejects_more_than_one_thousand_data_rows_and_blank_files():
     from app.modules.contact_imports.file_parser import parse_import_file
 

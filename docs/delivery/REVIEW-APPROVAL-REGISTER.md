@@ -1,6 +1,6 @@
 # Review and Approval Register
 
-日期：2026-10-29。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
+日期：2026-11-01。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
 
 - GPT/独立技术复查是用户要求的代码、安全、契约和上线前质量门。
 - 产品 DEC、任务范围和生产操作仍由对应用户角色批准。
@@ -13,10 +13,14 @@
 | --- | --- |
 | 当前分支 | `main` |
 | 当前审核输入 | REV-001–REV-046；累计功能栈已在完整门禁通过后合入本地 `main` |
-| `main` / `origin/main` | 本地 `main` 已包含 merge commit `67646435c61e0c61f16a7d16bd42c6b595a0e8bb` 及合并台账收口；`origin/main`=`29cd54a0c33dca0e678b07377c462cb8eca584c4`（尚未推送） |
+| `main` / `origin/main` | 本批审核输入与远端基线为 `d097554383eadbc91c5c8fc067a7f0cab01994a1`，包含历史 merge commit `67646435c61e0c61f16a7d16bd42c6b595a0e8bb`。本批修复已通过门禁，合并与推送分别以 Git 历史及补审报告记录为准 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
-| `main` 合并 | 用户授权当前 GPT 在技术门禁满足时直接合并；累计功能栈于 2026-11-01 以 merge commit `6764643` 合入本地 `main`，远端尚未推送 |
+| `main` 合并 | 用户授权当前 GPT 在技术门禁满足时直接合并；累计功能栈已合入并推送至 `d097554`；本批 REV-016–024 技术补审与修复门禁通过，按既有授权合入；远端推送另行记录 |
+
+### REV-016–024 补审批次（2026-11-01）
+
+原有 REV-016–042 共 27 项已合并而待补审。当前 GPT 已对首批 9 项实质审阅，修复 10 类问题，1283 项后端全量、独立 line 92.92% / branch 80.86% 门禁及扫描器最终 13 项补验通过。首批转为技术补审 passed；REV-025–042 的 18 项继续待审。逐项发现、修复、真实测试和复用证据见[技术补审报告](REV-016-024-TECHNICAL-REVIEW.md)。本批没有有效第二子代理报告，不声称多代理一致。
 
 ## 审核登记
 
@@ -39,15 +43,15 @@
 | REV-013 | T13 模拟商店和服务端订单 | 审查服务端算价、快照、过期、模拟支付和 production 禁用 | DEC06 | 固定虚构商品/配送资料 | blocked |
 | REV-014 | T06-A1/A1H F07.02 话术库 | 缺陷复查完成；受控部署 bootstrap 可原子追加权限、失效旧会话并写系统审计，重复执行不重复失效 | 用户批准受控 bootstrap 方案 | 定向 MySQL 与全 Admin 门禁 | **passed 2026-10-25** |
 | REV-015 | T06-A2F F09 关键词规则与本地扫描 | 独立 `gpt-6-sol` 四轮复查完成；发现并修复无效 PATCH 生成规则版本、gap-fill 信任客户端终点、24h 消息 ID 全量载入、超 24h 积压无法恢复、缺少 keyset 索引、未来水位阻断补扫；每项均有 RED→GREEN 回归，第四轮无可执行问题 | 用户已批准 T06-A2F 范围；F07.01 明确暂缓 | 无 | **passed 2026-10-25**；user-approved；implementation accepted |
-| REV-016 | F10-A 联系人与同意内核合入前 | 本地代码、权限、乱序同意、CAS、OpenAPI 与真实浏览器检查完成；独立 GPT 复查待额度恢复 | 用户要求继续开发，不等待 GPT 额度 | rev19 往返、真实 MySQL、API Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；merged to local main 2026-11-01** |
-| REV-017 | F10.01-A 手工导入合入前 | 本地 migration、worker、哈希/CAS、幂等、租户/PII、suppression 与浏览器检查完成；独立 GPT 复查待额度恢复 | 用户批准方案 2 并要求开始 | rev20 往返、真实 MySQL、Client/Admin 和 Chrome 证据 | **local accepted 2026-10-26；independent review pending；merged to local main 2026-11-01** |
-| REV-018 | F20.01-A 功能过度设计复查 | 本地代码、契约、状态机、worker、handoff 与验收证据复查完成；判断安全核心无明显过度设计，外围仅有轻度超前且不回滚 | F20.01-A 批准切片已实现；本次复查不新增产品批准，也不授权合并 | rev21 往返、Service 735 passed、真实 ClamAV/Chrome、OpenAPI/Client/Admin 门禁 | **local reviewed 2026-10-26；independent review pending；merged to local main 2026-11-01** |
-| REV-019 | F10.01-B 文件联系人导入合入前 | rev22、CSV/XLS/XLSX 有界解析、manual hash 兼容、ready-file API、文件映射 UI、冲突/apply 复用和真实 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户要求按计划继续开发，不等待 GPT 额度 | rev22 往返、Service 763 passed、line 93.14% / branch 80.06%、API Client/Admin、真实 ClamAV/Chrome | **local accepted 2026-10-26；independent review pending；merged to local main 2026-11-01** |
-| REV-020 | F20.01-B / F10.01-C Import 错误清单下载合入前 | rev23、固定 CSV 字段/非 valid 行、独立 export worker、撤权失败、60 秒 member/M session ticket、GET/HEAD/Range 逐请求重验和真实 Chrome 下载检查完成；独立 GPT 复查待额度恢复 | 用户批准 DEC14 并要求开始 F20.01-B/F10.01-C | rev23 往返、Service 790 passed、line 93.07% / branch 80.07%、OpenAPI/Client/Admin、真实 Chrome 与失败路径测试 | **local accepted 2026-10-26；independent review pending；merged to local main 2026-11-01** |
-| REV-021 | F10.03-A 授权联系人导出合入前 | rev24、dataset policy、遮罩/PII 权限、固定字段/过滤、擦除排除、worker、ticket/gateway 重验和真实 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 DEC15 并要求开始 F10.03-A | rev24 往返、Service 808 passed、line 93.12% / branch 80.19%、OpenAPI/Client/Admin、真实 Chrome | **local accepted 2026-10-26；independent review pending；merged to local main 2026-11-01** |
-| REV-022 | F20.02-A 私有文件引用保护与安全删除合入前 | File references、CAS/幂等命令、独立 worker lease/generation、当前权限/引用复验、Import 竞态双闸和真实 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F20.02-A 范围并要求开始实施 | 无 schema 变更；Service 821 passed、line 92.78% / branch 83.71%、OpenAPI 双跑、API Client 41/41、Admin 219/219、Chrome 与磁盘证据 | **local accepted 2026-10-26；independent review pending；merged to local main 2026-11-01** |
-| REV-023 | F20.02-B1 到期 Export File 自动清理合入前 | rev25 索引、File/Export 双到期与 owner 成功选择、系统 Job 分支、有界 scheduler/CLI、retention worker、expiry UI 和 Chrome/磁盘检查完成；独立 GPT 复查待额度恢复 | 用户批准 F20.02-B1 范围并要求开始实施 | rev25 往返/check、Service 836 passed、line 92.80% / branch 83.51%、OpenAPI 双跑、API Client 41/41、Admin 221/221、Chrome、CLI 与磁盘保留证据 | **local accepted 2026-10-27；independent review pending；merged to local main 2026-11-01** |
-| REV-024 | F20.02-B2A 私有 File 下载票据合入前 | DEC16 purpose-aware policy、共享 ticket issue/gateway、Contact Import PII 门、Export dataset 回归、session/tenant/active-delete checks 和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 DEC16/F20.02-B2A 并要求开始 | 私有 File/Export ticket 定向 9 passed、Service 845 passed / line 92.85% / branch 80.10%、OpenAPI/Client/Admin、Chrome 与权限/会话拒绝证据 | **local accepted 2026-10-27；independent review pending；merged to local main 2026-11-01** |
+| REV-016 | F10-A 联系人与同意内核合入前 | 当前 GPT 技术补审通过；修复并发 ensure、非法 cursor、同意历史分页和前端跨对象竞态，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | 用户要求继续开发，不等待 GPT 额度 | rev19 往返、真实 MySQL、API Client/Admin 和 Chrome 证据 | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
+| REV-017 | F10.01-A 手工导入合入前 | 当前 GPT 技术补审通过；核对 hash/CAS/幂等/快照；修复停用租户 validation/apply 和非法 cursor，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | 用户批准方案 2 并要求开始 | rev20 往返、真实 MySQL、Client/Admin 和 Chrome 证据 | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
+| REV-018 | F20.01-A 功能过度设计复查 | 当前 GPT 技术补审通过；核对私有上传/扫描/handoff；修复空扫描响应 fail-open 与租户停用边界，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | F20.01-A 批准切片已实现；本次不新增产品批准；用户后续已授权技术门禁通过后合并 | rev21 往返、Service 735 passed、真实 ClamAV/Chrome、OpenAPI/Client/Admin 门禁 | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
+| REV-019 | F10.01-B 文件联系人导入合入前 | 当前 GPT 技术补审通过；修复自定义列映射/nullable 建议及 XLSX 物理行预算，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | 用户要求按计划继续开发，不等待 GPT 额度 | rev22 往返、Service 763 passed、line 93.14% / branch 80.06%、API Client/Admin、真实 ClamAV/Chrome | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
+| REV-020 | F20.01-B / F10.01-C Import 错误清单下载合入前 | 当前 GPT 技术补审通过；核对 CSV/票据权限；修复 cancelled DTO 与导出前租户复验，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | 用户批准 DEC14 并要求开始 F20.01-B/F10.01-C | rev23 往返、Service 790 passed、line 93.07% / branch 80.07%、OpenAPI/Client/Admin、真实 Chrome 与失败路径测试 | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
+| REV-021 | F10.03-A 授权联系人导出合入前 | 当前 GPT 技术补审通过；核对数据集/PII/下载逐次授权；共享导出 worker 修复已回归，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | 用户批准 DEC15 并要求开始 F10.03-A | rev24 往返、Service 808 passed、line 93.12% / branch 80.19%、OpenAPI/Client/Admin、真实 Chrome | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
+| REV-022 | F20.02-A 私有文件引用保护与安全删除合入前 | 当前 GPT 技术补审通过；核对 CAS/引用/租约和文件删除前后检查；补停用租户拒绝，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | 用户批准 F20.02-A 范围并要求开始实施 | 无 schema 变更；Service 821 passed、line 92.78% / branch 83.71%、OpenAPI 双跑、API Client 41/41、Admin 219/219、Chrome 与磁盘证据 | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
+| REV-023 | F20.02-B1 到期 Export File 自动清理合入前 | 当前 GPT 技术补审通过；修复所有 Export owner 参与唯一引用判定，pending/未到期 owner 均保护文件，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | 用户批准 F20.02-B1 范围并要求开始实施 | rev25 往返/check、Service 836 passed、line 92.80% / branch 83.51%、OpenAPI 双跑、API Client 41/41、Admin 221/221、Chrome、CLI 与磁盘保留证据 | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
+| REV-024 | F20.02-B2A 私有 File 下载票据合入前 | 当前 GPT 技术补审通过；核对 purpose-aware/session-bound ticket、逐请求权限、状态和下载边界，详见 [逐项报告](REV-016-024-TECHNICAL-REVIEW.md) | 用户批准 DEC16/F20.02-B2A 并要求开始 | 私有 File/Export ticket 定向 9 passed、Service 845 passed / line 92.85% / branch 80.10%、OpenAPI/Client/Admin、Chrome 与权限/会话拒绝证据 | **technical review passed 2026-11-01；原实现已合并；本批修复按授权合入** |
 | REV-025 | F20.03-A 公告发布核心合入前 | rev26、幂等草稿、显式组织 audience、安全纯文本、发布/编辑/停用 CAS、cursor/filter 和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户回复“规划后开始”批准 F20.03-A 计划并实施 | rev26 往返、Service 859 passed / line 92.87% / branch 80.09%、OpenAPI/Client/Admin、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；merged to local main 2026-11-01** |
 | REV-026 | F20.03-B 字典值管理合入前 | rev27、固定类别、code 归一化/不可变、幂等创建、label/enabled CAS、cursor/filter 和 Chrome 检查完成；移除伪引用计数/历史抽屉；独立 GPT 复查待额度恢复 | 用户在漂移分析后回复“开始”批准修正版 F20.03-B | rev27 往返、Service 873 passed / line 92.83% / branch 80.11%、OpenAPI/Client/Admin、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；merged to local main 2026-11-01** |
 | REV-027 | F21.01-A 租户审计只读查询合入前 | rev28 action 索引、独立 `audit.read`/MFA、cursor 过滤、读侧脱敏、租户隔离、真实页面和 Chrome 检查完成；独立 GPT 复查待额度恢复 | 用户批准 F21.01-A 计划并要求开始 | Service 882 passed / line 92.88% / branch 80.15%、OpenAPI、API Client 45/45、Admin 238/238、Chrome 与跨租户拒绝证据 | **local accepted 2026-10-27；independent review pending；merged to local main 2026-11-01** |
@@ -185,7 +189,7 @@ API Client typecheck/test
 
 ### REV-016 F10-A 联系人与同意内核
 
-本地实现已按批准切片完成，独立复查应重点确认：
+本地实现已按批准切片完成，本次技术补审已逐项核对：
 
 - `contacts.tags` JSON 结构与唯一/长度边界，以及不存在独立 `contact_tags` 漂移。
 - `contacts.read/write/pii.read/consent` 的 route、菜单和前端入口是否一致，默认是否不授予既有角色。
@@ -194,11 +198,11 @@ API Client typecheck/test
 - append-only consent 的 `occurred_at,id` 最终状态、乱序 grant、跨 channel/purpose 语义和 opt-out。
 - 运行时/文档 OpenAPI、生成类型、API Client 和页面字段是否同批一致。
 
-当前证据：`docs/delivery/API10-F10A-LOCAL-MANUAL-TEST.md`、三张真实 Chrome 截图和本批自动化门禁。GPT 额度不健康时该项保持 `independent review pending`，不影响继续完成不依赖复审的实现与本地验收，也不授权合并。
+当前证据：`docs/delivery/API10-F10A-LOCAL-MANUAL-TEST.md`、三张真实 Chrome 截图和本批自动化门禁。本次技术补审 passed；修复与最终门禁见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)，按用户既有授权合入。
 
 ### REV-017 F10.01-A 联系人手工导入
 
-本地实现和浏览器验收已完成，独立复查应重点确认：
+本地实现和浏览器验收已完成，本次技术补审已逐项核对：
 
 - `contacts.import` 权限、菜单、CSRF、tenant 查询和 PII 双权限。
 - validation/apply Job 的领取、租约 generation、权限重验、失败恢复和终态单调性。
@@ -207,7 +211,7 @@ API Client typecheck/test
 - duplicate/error/conflict 分组与冲突解决后未选行语义。
 - apply 复用既有联系人且不覆盖标签、来源、同意、退订、suppression 或擦除状态。
 
-当前证据：`docs/delivery/API10-F1001A-LOCAL-MANUAL-TEST.md`、三张 Chrome 截图及本批门禁。独立复查仍为 pending，不授权合并 `main`。
+当前证据：`docs/delivery/API10-F1001A-LOCAL-MANUAL-TEST.md`、三张 Chrome 截图及本批门禁。本次当前 GPT 技术补审 passed；修复与真实回归见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)，按用户既有授权合入。
 
 ### REV-018 F20.01-A 功能过度设计复查
 
@@ -218,11 +222,11 @@ API Client typecheck/test
 - 隔离上传、单次 capability、服务端 hash/MIME、ClamAV、租约 generation、安全 DTO 和 ready handoff 均属于必要安全闭环。
 - `GET /files` cursor、capability 轮换幂等语义、`PrivateStorage` protocol、完整内部状态与未使用的 `expires_at` 是轻度超前，但当前代码规模可控，不建立通用文件平台。
 - F20.01-A 冻结：后续只允许 F10.01-B 通过 ready handoff 消费文件；不得把下载票据、删除/引用/保留、品牌素材、媒体或公告/字典塞入本切片。
-- 本复查为本地设计判断；独立 GPT 复查仍 pending，且不授权合并 `main`。
+- 本次当前 GPT 已完成技术补审，修复扫描空响应 fail-open 等问题；最终回归及边界见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。未新增产品批准。
 
 ### REV-019 F10.01-B 文件联系人导入
 
-本地实现和浏览器验收已完成，独立复查应重点确认：
+本地实现和浏览器验收已完成，本次技术补审已逐项核对：
 
 - rev22 的 `file_id/mapping` 可选列在 manual/file source 下是否严格保持 SQL NULL 与 source-shape 一致性。
 - CSV/XLS/XLSX 的字节、行、列、ZIP 条目、解压总量、压缩比和公式限制是否可以绕过。
@@ -232,11 +236,11 @@ API Client typecheck/test
 - 文件导入 worker 是否在 validation/apply 前同时重验 `contacts.import` 与 `files.read`。
 - `/contact-imports` 是否在缺失任一上传/读取/导入权限时隐藏文件模式，并保留 trace 错误。
 
-当前证据：`docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。独立复查仍为 pending，不授权合并 `main`。
+当前证据：`docs/delivery/API10-F1001B-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。本次当前 GPT 技术补审 passed；修复与真实回归见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)，按用户既有授权合入。
 
 ### REV-020 F20.01-B / F10.01-C Import 错误清单下载
 
-本地实现、远程检查输入和真实浏览器验收已完成，独立复查应重点确认：
+本地实现、远程检查输入和真实浏览器验收已完成，本次技术补审已逐项核对：
 
 - rev23 的 `export_jobs`、`download_tickets`、`files.purpose=export`、复合外键、索引和 `version UNSIGNED` 是否与模型及 rev22 回退兼容。
 - `dataset` 是否严格限定 `import_errors`，字段、过滤、行数和字节上限是否不可绕过，valid 行、完整号码、原始非法输入和存储键是否始终排除。
@@ -246,11 +250,11 @@ API Client typecheck/test
 - 跨会话与撤权 403、过期/撤销 410、未知/跨租户 404、无 302/对象地址、日志和前端状态不含 ticket 明文是否成立。
 - F10.01-C 与 F20.01-B connected 是否没有扩大为 F10.03 联系人导出、通用 `/files` 页面、任意 File ticket 或物理清理授权。
 
-当前证据：`docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。独立复查仍为 pending，不授权合并 `main`。
+当前证据：`docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。本次当前 GPT 技术补审 passed；修复与真实回归见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)，按用户既有授权合入。
 
 ### REV-021 F10.03-A 授权联系人导出
 
-独立复查应重点确认：
+本次技术补审已逐项核对：
 
 - rev24 dataset CHECK、模型 metadata、upgrade/downgrade/check，以及 downgrade 对 contact export ticket/File 的 FK 清理顺序。
 - `contacts.read` 与显式 `contacts.pii.read` 是否在创建、worker、detail、ticket 和每次 GET/HEAD/Range 全部生效。
@@ -260,11 +264,11 @@ API Client typecheck/test
 - worker lease/generation、权限撤销、失败 File 清理和 Job 单调终态是否保持。
 - `/contacts` 是否只显示与当前权限相符的导出入口，且没有扩张成公开下载、通用 File ticket 或任意导出。
 
-当前证据：`docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。独立复查仍为 pending，不授权合并 `main`。
+当前证据：`docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md`、验收 JSON、真实 Chrome 截图和本批门禁。本次当前 GPT 技术补审 passed；修复与真实回归见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)，按用户既有授权合入。
 
 ### REV-022 F20.02-A 私有文件引用保护与安全删除
 
-独立复查应重点确认：
+本次技术补审已逐项核对：
 
 - `DELETE /files/{id}` 是否始终要求当前 `files.write`、CSRF、`If-Match` 和持久 Idempotency-Key。
 - ready/rejected/failed 状态白名单、处理中 `FILE_STATE_CONFLICT` 和 Contact Import/Export `RESOURCE_IN_USE` 是否没有旁路。
@@ -277,11 +281,11 @@ API Client typecheck/test
 - `/files` 是否真实加载、按权限控制删除、轮询 Job、显示 HTTP/code/trace，且无 demo fallback。
 - `/files` 从 F20 通用 demo 行移出，只有 F20.02-A 登记 `connected`；OpenAPI、生成类型和手写契约无漂移。
 
-当前证据：`docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md`、验收 JSON、真实 Chrome 截图、磁盘删除/保留核对和本批门禁。独立复查仍为 pending，不授权合并 `main`。
+当前证据：`docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md`、验收 JSON、真实 Chrome 截图、磁盘删除/保留核对和本批门禁。本次当前 GPT 技术补审 passed；修复与真实回归见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)，按用户既有授权合入。
 
 ### REV-023 F20.02-B1 到期 Export File 自动清理
 
-独立复查应重点确认：
+本次技术补审已逐项核对：
 
 - rev25 `(purpose,status,expires_at,id)` 索引的 upgrade/downgrade/check 和模型 metadata 零漂移。
 - candidate 是否同时要求 File/Export 到期、File ready、owner `export_generate` Job succeeded。
@@ -292,11 +296,11 @@ API Client typecheck/test
 - `/files` 是否只在成功 Export 到期后显示待清理，owner pending 或 Contact Import 不误报。
 - privacy erase、配额、任意 File 下载、预览和备份删除是否仍明确不在本切片。
 
-当前证据：`docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md`、验收 JSON、真实 Chrome 截图、CLI 输出和容器内磁盘核对。独立复查仍为 pending，不授权合并 `main`。
+当前证据：`docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md`、验收 JSON、真实 Chrome 截图、CLI 输出和容器内磁盘核对。本次当前 GPT 技术补审 passed；修复与真实回归见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)，按用户既有授权合入。
 
 ### REV-024 F20.02-B2A 私有 File 下载票据
 
-独立复查应重点确认：
+本次技术补审已逐项核对：
 
 - Contact Import 原文件是否始终要求 `files.read + contacts.import + contacts.pii.read`，upload token 过期是否不误伤 ready File。
 - Export 是否继续要求唯一 owning ExportJob、成功 JobRun 和 dataset/PII 当前权限。
@@ -306,7 +310,7 @@ API Client typecheck/test
 - `/files` 是否只打开服务端 ticket URL，不构造固定下载路径、公开分享或 bearer URL。
 - S/P/K 下载、preview、对象存储 302 和任意 storage key 是否仍不可用。
 
-当前证据：`docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md`、真实 Chrome 截图/JSON、私有 File/Export 定向回归、Service 845 passed / line 92.85% / branch 80.10%、OpenAPI 双跑和前后端全量门禁。独立复查仍为 pending，不授权合并 `main`。
+当前证据：`docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md`、真实 Chrome 截图/JSON、私有 File/Export 定向回归、Service 845 passed / line 92.85% / branch 80.10%、OpenAPI 双跑和前后端全量门禁。本次当前 GPT 技术补审 passed；修复与真实回归见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)，按用户既有授权合入。
 
 ### REV-025 F20.03-A 公告发布核心
 

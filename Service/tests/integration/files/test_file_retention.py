@@ -3,12 +3,16 @@
 import uuid
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app import db
 from app.modules.exports.models import ExportJob
 from app.modules.files.models import FileRecord
-from app.modules.files.retention import enqueue_expired_export_files
+from app.modules.files.retention import (
+    enqueue_expired_export_files,
+    retention_delete_error,
+)
 from app.modules.identity.models import JobRun
 
 NOW = datetime(2026, 10, 26, 12, 0, 0)
@@ -92,6 +96,36 @@ def _delete_jobs(file_setup) -> list[JobRun]:
         for row in rows:
             session.expunge(row)
         return rows
+
+
+@pytest.mark.parametrize("owner_status", ["pending", "succeeded"])
+def test_retention_preserves_file_with_another_unexpired_owner(
+    file_setup, ready_file_factory, owner_status,
+):
+    expired = _seed_export(
+        file_setup, ready_file_factory, label="expired-owner",
+        file_expires_at=NOW - timedelta(hours=1),
+    )
+    other = _seed_export(
+        file_setup, ready_file_factory, label="live-owner",
+        file_expires_at=NOW + timedelta(hours=1), owner_status=owner_status,
+    )
+    tenant_id = file_setup["tenant"]["id"]
+    with db.session() as session:
+        owner = session.get(ExportJob, (tenant_id, other["export_id"]))
+        assert owner is not None
+        owner.file_id = expired["file_id"]
+        session.commit()
+    result = enqueue_expired_export_files(batch_size=10, now=NOW)
+    assert result["enqueued"] == 0
+    assert _delete_jobs(file_setup) == []
+    with db.session() as session:
+        file_row = session.get(FileRecord, (tenant_id, expired["file_id"]))
+        assert file_row is not None
+        assert retention_delete_error(
+            session, tenant_id=tenant_id, file_row=file_row,
+            expected_version=file_row.version, current=NOW,
+        ) == "RESOURCE_IN_USE"
 
 
 def test_enqueue_expired_export_files_selects_only_eligible_rows(

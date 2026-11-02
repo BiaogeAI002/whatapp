@@ -1,5 +1,12 @@
 # 文档工作记录
 
+## 2026-11-01：REV-016–024 实质代码补审与修正
+
+- 从 main d097554 建立隔离修复分支，审阅联系人/同意、手工与文件导入、私有文件、两类导出、删除、保留和票据共 9 项。当前 GPT 直接审查；子代理未返回有效报告，未计作第二审查证据。
+- 已复现并修复并发 ensure、非法 cursor 500、同意历史无界及跨对象竞态、自定义列建议阻断、XLSX 物理行预算、cancelled DTO、停用租户排队动作和 retention 多 owner 漏算。无新表/迁移，无范围扩张。
+- 专用 MySQL wa_rev016_024_review_test：首轮四域 202 passed（含 rev19–25 往返/check），最新 parser 12、Client 56、Admin 297、Ruff/mypy 通过。冻结源码后端全量 1283 passed / line 92.92% / branch 80.86%；扫描器空响应 fail-open 随后修正，scanner/MySQL 上传扫描补验 13 passed，最终 Ruff/mypy 通过。
+- 逐项证据/未重跑项见 docs/delivery/REV-016-024-TECHNICAL-REVIEW.md；REV-025–042 共 18 项继续待审。首批 9 项技术补审 passed，按用户既有授权合入 main；不声称存在有效第二审查人报告。
+
 ## 2026-11-01：累计功能栈合并至本地 main
 
 - 用户授权当前 GPT 在技术门禁满足时直接合并。修正组织验收测试对旧 tenant `job_runs` 的断言后，真实 MySQL 全量 **1251 passed**；覆盖率门禁 line **92.84%**、branch **80.72%**；迁移往返与 `alembic check`、Ruff、mypy、compileall、前端 workspace lint/typecheck/test/build、JSON/diff check 均通过。

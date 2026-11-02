@@ -44,11 +44,17 @@ def retention_delete_error(
         .where(
             ExportJob.tenant_id == tenant_id,
             ExportJob.file_id == file_row.id,
-            JobRun.kind.in_(("export_generate", "privacy_export")),
-            JobRun.status == "succeeded",
         )
     ).scalars().all()
+    # 所有引用都参与唯一 owner 判定；未完成或尚未到期的第二个导出也必须保护文件。
     if len(owners) != 1 or owners[0].expires_at > current:
+        return "RESOURCE_IN_USE"
+    owner_job = session.get(JobRun, (tenant_id, owners[0].job_id))
+    if (
+        owner_job is None
+        or owner_job.kind not in {"export_generate", "privacy_export"}
+        or owner_job.status != "succeeded"
+    ):
         return "RESOURCE_IN_USE"
     contact_reference = session.execute(
         select(ContactImport.id)
@@ -147,28 +153,15 @@ def enqueue_expired_export_files(
                 .where(
                     ExportJob.tenant_id == candidate.tenant_id,
                     ExportJob.file_id == candidate.id,
-                    ExportJob.expires_at <= current,
-                    JobRun.kind.in_(("export_generate", "privacy_export")),
-                    JobRun.status == "succeeded",
                 )
                 .with_for_update()
             ).scalars().all()
-            contact_reference = session.execute(
-                select(ContactImport.id)
-                .where(
-                    ContactImport.tenant_id == candidate.tenant_id,
-                    ContactImport.file_id == candidate.id,
-                )
-                .limit(1)
-            ).first()
             if (
                 file_row is None
-                or file_row.purpose != "export"
-                or file_row.status != "ready"
-                or file_row.expires_at is None
-                or file_row.expires_at > current
-                or len(owners) != 1
-                or contact_reference is not None
+                or retention_delete_error(
+                    session, tenant_id=candidate.tenant_id, file_row=file_row,
+                    expected_version=file_row.version, current=current,
+                ) is not None
             ):
                 result["skipped"] += 1
                 continue
