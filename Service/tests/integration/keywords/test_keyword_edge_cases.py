@@ -12,7 +12,7 @@ from app.modules.conversations.models import Message
 from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import ServiceError
 from app.modules.keywords import service as keyword_service
-from app.modules.keywords.models import KeywordRuleVersion, KeywordScanRun
+from app.modules.keywords.models import KeywordHit, KeywordRuleVersion, KeywordScanRun
 
 
 def test_non_text_messages_skip_current_and_snapshot_matching(
@@ -258,12 +258,15 @@ def test_scan_service_validates_window_mode_and_hit_filters(
         )
         assert message is not None
         message.body = "筛选命中"
+        message.occurred_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=1)
         keyword_service.record_message_keyword_hits(session, message)
         session.commit()
+        # 命中时间按实际记录时刻过滤；消息发生时间可在重放或延迟处理时与命中时间不同。
         matched_at = session.execute(
-            select(Message.occurred_at).where(
-                Message.tenant_id == tenant_id,
-                Message.id == message.id,
+            select(KeywordHit.matched_at).where(
+                KeywordHit.tenant_id == tenant_id,
+                KeywordHit.rule_id == rule_id,
+                KeywordHit.message_id == message.id,
             )
         ).scalar_one()
 
