@@ -1,4 +1,30 @@
 services:
+  smtp-capture:
+    image: python:3.12-alpine
+    container_name: wa-api-t03-smtp-capture-test
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+    command: python /app/smtp_capture.py
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import smtplib
+          client = smtplib.SMTP("127.0.0.1", 1025, timeout=3)
+          client.noop()
+          client.quit()
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - ../acceptance/smtp_capture.py:/app/smtp_capture.py:ro
+      - smtp-capture:/capture
+    networks:
+      - infra_default
+
   backend:
     image: infra-backend:latest
     container_name: wa-api-t03-test
@@ -371,3 +397,4 @@ networks:
 
 volumes:
   clamav-db: {}
+  smtp-capture: {}

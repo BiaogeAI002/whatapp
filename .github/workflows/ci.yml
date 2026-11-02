@@ -1,12 +1,56 @@
-name: ci
+name: ci-fast
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: ["feat/**"]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-fast-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      backend_mode: ${{ steps.impact.outputs.backend_mode }}
+      backend_paths: ${{ steps.impact.outputs.backend_paths }}
+      frontend_mode: ${{ steps.impact.outputs.frontend_mode }}
+      frontend_filters: ${{ steps.impact.outputs.frontend_filters }}
+      compose_changed: ${{ steps.impact.outputs.compose_changed }}
+      tooling_changed: ${{ steps.impact.outputs.tooling_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: select impacted suites
+        id: impact
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --check "$BASE_SHA" "$HEAD_SHA"
+          fi
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            python3 scripts/test_impact.py \
+              --changed-file __manual_full_ci__ \
+              --github-output "$GITHUB_OUTPUT"
+          else
+            python3 scripts/test_impact.py \
+              --base "$BASE_SHA" \
+              --head "$HEAD_SHA" \
+              --github-output "$GITHUB_OUTPUT"
+          fi
+
   backend:
+    needs: plan
+    if: needs.plan.outputs.backend_mode != 'none'
     runs-on: ubuntu-24.04
     services:
       mysql:
@@ -32,38 +76,38 @@ jobs:
           uv sync --locked
           uv run ruff check app tests scripts
           uv run mypy app
-      - name: migrations on real mysql
-        working-directory: Service
-        env:
-          DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test
-        run: |
-          uv run alembic upgrade head
-          uv run alembic downgrade 91fc1cc2c8c1
-          uv run alembic upgrade head
-      - name: backend integration tests on migrated mysql
+      - name: migrate and run selected suites
         working-directory: Service
         env:
           DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test
           REQUIRE_MYSQL_TESTS: "1"
           APP_ENV: test
+          BACKEND_MODE: ${{ needs.plan.outputs.backend_mode }}
+          BACKEND_PATHS: ${{ needs.plan.outputs.backend_paths }}
         run: |
-          uv run pytest -q --cov-report=json:coverage.json
-          uv run python scripts/check_coverage.py coverage.json
+          uv run alembic upgrade head
+          uv run alembic check
+          if [ "$BACKEND_MODE" = "full" ]; then
+            uv run pytest -q --cov-report=json:coverage.json
+            uv run python scripts/check_coverage.py coverage.json
+          else
+            uv run pytest -q --no-cov $BACKEND_PATHS
+          fi
       - name: boot and health smoke
         working-directory: Service
         run: |
           uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8100 &
-          PID=$!
-          # 服务冷启动慢于首个请求是常态：|| sleep 固定每次失败后的等待并继续轮询，
-          # 循环耗尽仍未就绪时，由下方独立断言在 bash -e 下让步骤失败
+          API_PID=$!
           for i in $(seq 1 60); do
             curl -fsS http://127.0.0.1:8100/health >/dev/null && break || sleep 1
           done
           curl -fsS http://127.0.0.1:8100/health >/dev/null
           test "$(curl -fsS http://127.0.0.1:8100/version | grep -c api_version)" -ge 1
-          kill $PID
+          kill "$API_PID"
 
   frontend:
+    needs: plan
+    if: needs.plan.outputs.frontend_mode != 'none'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -73,11 +117,50 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: generate api client from locked contract
-        run: pnpm --filter @wa/api-client run generate
-      - name: verify generation is clean
-        run: git diff --exit-code packages/api-client/src/generated
-      - run: pnpm -r run lint
-      - run: pnpm -r run typecheck
-      - run: pnpm -r test
-      - run: pnpm -r build
+      - name: verify generated API client
+        run: |
+          pnpm --filter @wa/api-client run generate
+          git diff --exit-code packages/api-client/src/generated
+      - name: run selected frontend suites
+        env:
+          FRONTEND_MODE: ${{ needs.plan.outputs.frontend_mode }}
+          FRONTEND_FILTERS: ${{ needs.plan.outputs.frontend_filters }}
+        run: |
+          if [ "$FRONTEND_MODE" = "full" ]; then
+            pnpm -r run lint
+            pnpm -r run typecheck
+            pnpm -r test
+            pnpm -r run build
+          else
+            for filter in $FRONTEND_FILTERS; do
+              pnpm --filter "$filter" run lint
+              pnpm --filter "$filter" run typecheck
+              pnpm --filter "$filter" test
+            done
+            pnpm --filter @wa/admin run build
+            pnpm --filter @wa/daili run build
+            pnpm --filter @wa/vuedemo run build
+          fi
+
+  compose-config:
+    needs: plan
+    if: needs.plan.outputs.compose_changed == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: validate compose definitions
+        run: |
+          cp infra/evolution-smoke/.env.example infra/evolution-smoke/.env.local
+          cp infra/t03/.env.example infra/t03/.env.local
+          docker compose -f infra/compose.yml config --quiet
+          docker compose -f infra/evolution-smoke/compose.yml --project-directory infra/evolution-smoke config --quiet
+          docker compose -f infra/t03/compose.yml --project-directory infra/t03 config --quiet
+
+  tooling:
+    needs: plan
+    if: needs.plan.outputs.tooling_changed == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: unit test CI tooling
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'

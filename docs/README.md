@@ -24,6 +24,7 @@
 | 9 | [API 契约](api/API-CONTRACT.md) | 方法/路径、认证、输入/输出、错误、幂等、并发 |
 | 10 | [实时与异步事件](api/EVENTS.md) | Webhook、WebSocket、事件格式、去重、重放与任务 |
 | 11 | [验收标准](quality/ACCEPTANCE.md) | 正例、反例、集成、真实联调、发布证据 |
+| 11.1 | [CI 与固定验收环境](quality/CI-AND-ACCEPTANCE.md) | 切片快速门禁、合并前全量、nightly 和持久外部依赖 |
 | 12 | [任务清单](delivery/TASKS.md) | 前置决策、工作包、依赖、完成定义、进度 |
 | 12.1 | [审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md) | GPT 技术复查、用户 DEC 批准、外部证据和生产上线门槛 |
 | 12.2 | [影响登记表](delivery/IMPACT-REGISTER.md) | 已完成批次对其他功能、契约、前端、数据、观测和审核状态的影响 |

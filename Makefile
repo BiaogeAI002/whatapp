@@ -1,4 +1,4 @@
-.PHONY: up down t03-up t03-down export-contract dev-backend dev-admin check check-db ci-status
+.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract dev-backend dev-admin check check-fast check-db ci-status
 
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
@@ -11,6 +11,41 @@ t03-up: ## 启动 API05 后端和常驻 connection worker
 
 t03-down: ## 停止 API05 测试后端和 worker
 	docker compose -f infra/t03/compose.yml --project-directory infra/t03 down
+
+acceptance-up: ## 启动复用的 Chrome/Evolution/SMTP/ClamAV/API 验收环境
+	test -f infra/evolution-smoke/.env.local
+	test -f infra/t03/.env.local
+	docker compose -f infra/compose.yml up -d
+	docker compose -f infra/evolution-smoke/compose.yml --project-directory infra/evolution-smoke up -d
+	docker compose -f infra/t03/compose.yml --project-directory infra/t03 up -d
+	python3 scripts/acceptance_browser.py start
+	for i in $$(seq 1 90); do $(MAKE) acceptance-health >/dev/null 2>&1 && exit 0; sleep 2; done; $(MAKE) acceptance-health
+
+acceptance-down: ## 停止验收容器和浏览器；保留持久卷
+	python3 scripts/acceptance_browser.py stop
+	docker compose -f infra/t03/compose.yml --project-directory infra/t03 down
+	docker compose -f infra/evolution-smoke/compose.yml --project-directory infra/evolution-smoke down
+	docker compose -f infra/compose.yml down
+
+acceptance-browser-up: ## 启动固定 19226 CDP 端口的无头 Chrome
+	python3 scripts/acceptance_browser.py start
+
+acceptance-browser-down: ## 停止固定验收浏览器
+	python3 scripts/acceptance_browser.py stop
+
+acceptance-status: ## 查看验收容器和浏览器状态
+	docker compose -f infra/t03/compose.yml --project-directory infra/t03 ps
+	docker compose -f infra/evolution-smoke/compose.yml --project-directory infra/evolution-smoke ps
+	docker compose -f infra/compose.yml ps
+	python3 scripts/acceptance_browser.py status
+
+acceptance-health: ## 检查固定验收环境的外部依赖
+	docker compose -f infra/compose.yml exec -T mysql mysqladmin ping -h 127.0.0.1 -proot
+	curl --noproxy '*' -fsS http://127.0.0.1:8100/health >/dev/null
+	set -a; . infra/evolution-smoke/.env.local; set +a; curl --noproxy '*' -fsS -H "apikey: $$AUTHENTICATION_API_KEY" http://127.0.0.1:8201/ >/dev/null
+	docker compose -f infra/t03/compose.yml --project-directory infra/t03 exec -T clamav clamdcheck.sh
+	python3 -c 'import smtplib; client=smtplib.SMTP("127.0.0.1", 1025, timeout=5); client.noop(); client.quit()'
+	python3 scripts/acceptance_browser.py status
 
 export-contract: ## 重新导出 OpenAPI 锁定工件
 	cd Service && uv run python scripts/export_openapi.py
@@ -27,6 +62,15 @@ check: ## 本地全绿判定集（对齐 CI）
 	pnpm -r run typecheck
 	pnpm -r test
 	pnpm -r build
+
+check-fast: ## 切片快速门禁：工具测试、无库后端单测和前端静态/单测
+	python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+	cd Service && uv run pytest -q --no-cov tests/unit
+	cd Service && uv run ruff check app tests scripts
+	cd Service && uv run mypy app
+	pnpm -r run lint
+	pnpm -r run typecheck
+	pnpm -r test
 
 ci-status: ## 查询 GitHub Actions 最新 CI 结果（私有仓库需 GITHUB_TOKEN 或 gh auth login）
 	python3 scripts/ci_status.py

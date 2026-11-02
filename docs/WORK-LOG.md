@@ -1,5 +1,26 @@
 # 文档工作记录
 
+## 2026-11-01：快速 CI 与固定验收环境
+
+- 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成
+  `ci-fast`、`ci-full`：切片按受影响领域运行，`merge_group`、main push、
+  nightly 和手工运行使用全量迁移往返、全量后端/覆盖率和全部前端门禁。
+- 新增 `scripts/test_impact.py` 及 14 个工具回归：领域源码映射到同名
+  unit/integration 目录，共享后端基础、迁移、契约、工作流和未知执行路径
+  自动回退全量；前端共享包变化覆盖所有依赖应用。
+- 固定验收环境复用现有 MySQL/Evolution/ClamAV 命名卷，并新增私有 SMTP
+  capture、固定 `127.0.0.1:19226` Chrome CDP 和一键 Make 入口。实际验证
+  Chrome 启动/状态/停止、SMTP 合成邮件落盘、ClamAV、MySQL、API、Evolution
+  健康；`make acceptance-health` 全部通过。
+- 验证：工具与协议单元测试 14 passed；SMTP 真实 SMTP 会话和文件落盘通过；
+  `tests/unit/files` 17 passed；Python Ruff/compileall、两份 workflow YAML、
+  三份 Compose config 和 diff check 通过。未重跑 1100+ 全量后端或发送真实
+  WhatsApp/邮件；这些由修复后的 full/merge/nightly 门禁承担。
+- 当前私有仓库未启用 GitHub Pro，分支保护/合并队列 API 返回 403；因此
+  `ci-full` 同时支持 `premerge` PR 标签和 merge_group。无标签时以本地
+  `make check` 作为可靠合并前门禁，main push 后仍执行全量复核。自托管
+  acceptance runner 未配置时 nightly 外部 job 保持 skipped。
+
 ## 2026-11-01：先行推送与整体进度更新
 
 - 按用户“push，然后更新 progress 整体进度，特别是工作记录”的顺序，先提交关联审核文档 `f9c190c`，实际 push 成功：`833aab6..f9c190c main -> main`。原两批修复 `27ce5fd` / `c6389ac` 与补审收口 `833aab6` 均已在远端。

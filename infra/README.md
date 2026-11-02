@@ -2,13 +2,25 @@
 
 ## 目录作用
 
-本地开发基础设施编排（Docker Compose）。当前仅包含 MySQL 8.4，供 `make dev-backend`、迁移演练与 `make check-db` 连接；compose 本身由根 `Makefile` 的 `up`/`down` 目标驱动。Redis 已在文件中预留注释位，待实时通知相位启用。此目录只服务本地开发，CI 的数据库由 GitHub Actions service container 提供，不使用本编排。
+本地开发与固定验收基础设施编排（Docker Compose）。`compose.yml` 提供
+MySQL 8.4 开发底座；`evolution-smoke/` 提供固定版本 Evolution；
+`t03/` 提供 API、worker、ClamAV、SMTP capture 和持久验收数据库连接。
+`acceptance/README.md` 说明如何通过 `make acceptance-up` 一次启动并跨切片
+复用。
+
+快速 CI 仍使用 GitHub Actions service container，不依赖开发机环境；全量
+CI、nightly 和自托管验收 runner 的边界见
+`docs/quality/CI-AND-ACCEPTANCE.md`。Redis 已在主 compose 中预留注释位，
+待实时通知相位启用。
 
 ## 文件列表与功能
 
 | 文件 | 功能 |
 | --- | --- |
 | `compose.yml` | MySQL 8.4 服务：root/root、开发库 `wa_skeleton`、宿主 3306 端口、`mysqladmin ping` 健康检查（5s×20 次）、持久卷 `mysql-data`；同文件内以注释预留 `redis:7`（6379，未启用） |
+| `evolution-smoke/compose.yml` | Evolution `v2.3.7`、Redis、Postgres 和持久实例卷 |
+| `t03/compose.yml` | API、各类 worker、ClamAV、私有 SMTP capture 及固定网络 |
+| `acceptance/README.md` | 固定验收环境启停、端点、复用和隔离规则 |
 
 ## 必要流程
 
@@ -39,11 +51,16 @@ docker compose -f infra/compose.yml exec mysql mysql -uroot -proot wa_local_test
 - `redis` 服务当前是注释预留，启用前不要删除注释块里的版本与端口约定，避免与后续实时通知接入漂移。
 - 3306 被宿主机既有 MySQL 占用时先停既有实例，不要把 compose 指向来路不明的数据库。
 - 修改 compose 后须重新 `make up` 验证健康检查通过，再宣称本地环境可用。
+- 跨切片浏览器/供应商验收使用 `make acceptance-up`；停止用
+  `make acceptance-down`，命名卷会保留，减少 Chrome/Evolution/ClamAV
+  重复准备成本。
 
 ## 业务逻辑
 
 - 镜像固定 `mysql:8.4`，与 CI service container 同大版本，减少 SQL 方言与行为差异导致的"本地绿 CI 红"。
 - 健康检查 `mysqladmin ping -h 127.0.0.1 -proot` 每 5 秒一次、超时 3 秒、最多重试 20 次：`make up` 返回后最多约 100 秒内就绪，连接过早失败属未就绪而非配置错误。
-- 数据卷 `mysql-data` 让 `make down` 保留数据（stop 容器不删卷），本地迁移与测试数据可跨启停复用。
+- 数据卷让 `make down` / `make acceptance-down` 保留数据（stop 容器不删卷），本地迁移与测试数据可跨启停复用。
+- 验收基础设施复用不等于业务数据复用：所有应用测试库仍必须以
+  `_test` 结尾，切片只使用自己的合成租户和允许名单。
 - 开发库 `wa_skeleton`、本地测试示例 `wa_local_test`、CI 测试库 `wa_t02_identity_test` 三者分离：开发数据、本地集成测试、流水线验收互不清库。
 - Redis 预留位对应架构中队列/缓存/在线状态的职责，明确不作为消息或账单的唯一事实库（`docs/architecture/ARCHITECTURE.md`）。
