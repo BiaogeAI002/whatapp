@@ -24,7 +24,9 @@
   passed、OpenAPI/TypeScript 无漂移、Ruff、mypy 197 files、compileall、
   JSON 和 diff check 通过。
 - 证据见 `docs/delivery/F21.02H1C-COMMANDS-TEST.md`、验收 JSON 和两张真实
-  Chrome 截图。REV-047 技术复查通过；功能分支待推送，未合并 `main`。
+  Chrome 截图。REV-047 技术复查通过；功能分支已推送 `b5aebf6`，
+  `ci-fast` [run 41464951824](https://github.com/BiaogeAI002/whatapp/actions/runs/41464951824)
+  通过（backend 32m55s、frontend 3m08s），未合并 `main`。
 
 ## 2026-11-01：快速 CI 与固定验收环境
 

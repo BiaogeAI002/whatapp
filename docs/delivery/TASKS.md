@@ -11,8 +11,8 @@
 - REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
 - F21.02-H1C 已在独立实现分支完成 rev40、P-only cancel/retry、worker 取消
-  检查点、前端、真实 Chrome/MySQL 和全量门禁；功能分支推送后等待用户对
-  后续合入的独立决定。
+  检查点、前端、真实 Chrome/MySQL 和全量门禁；功能分支 `b5aebf6` 已推送且
+  `ci-fast` 通过，等待用户对后续合入的独立决定。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务

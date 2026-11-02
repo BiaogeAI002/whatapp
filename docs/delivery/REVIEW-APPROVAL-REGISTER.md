@@ -78,7 +78,7 @@
 | REV-044 | F21.02-H1C-A 域名验证 Platform Job worker 合入前 | 当前 GPT 技术复查发现 DNS 响应来源/question/answer 边界、租户终态复验和第五次租约恢复缺口；已修复 connected UDP、question/answer 校验、最终 Tenant 行锁、耗尽任务终结并补回归 | 用户要求继续下一个开发计划并回复“开始” | 修复后真实回环 UDP DNS 23 passed；affected-domain 与 F08.03-A 组合回归、Ruff、mypy、compileall 和 diff check 通过 | **passed and merged 2026-11-01** |
 | REV-045 | F05.03-A 连接详情、能力与状态事件合入前 | 当前 GPT 技术复查发现详情号码未脱敏、请求/分页响应跨连接混入、health-check 终态可切换当前详情、只读成员证据缺失；已修复 mask、request generation、连接 ID fence 并补竞态与只读权限回归 | 用户回复“开始”批准 F05.03-A 计划 | Admin 竞态/权限回归；真实 Chrome/Evolution health-check、能力和 25 条分页事件复验通过，provider write 为 0 | **passed and merged 2026-11-01** |
 | REV-046 | F08.03-A 评审工件下载与 read_connection 只读 Job 合入前 | 当前 GPT 复查实现边界：M+MFA、`api_keys.read`+`connections.read` 双权限、租户/成员/连接版本领取复验、独立 Job kind、provider 只读、成功/失败零连接事实写入；前端无任意 URL/body、发送、账单或额度入口 | 用户明确要求当前 GPT 直接处理审核并继续推进既定 F08.03-A | 独立 MySQL；受影响后端 62 passed；Client/Admin 全 workspace lint/typecheck/test/build；真实 Evolution `fetch_status` + Chrome 按钮下载/轮询/权限拒绝；连接四项事实不变 | **reviewed, connected and merged 2026-11-01** |
-| REV-047 | F21.02-H1C Platform Job cancel/retry 合入前 | 当前 GPT/Codex 复查 rev40、P 权限、cancel 状态机、worker 取消检查点、retry lineage/幂等、审计回滚、P/M/S/K 与同 UUID 隔离；复现并修复 retry replay 在撤权后仍返回旧 child，命令头与审计回滚补负向测试 | 用户要求完成 F21.02-H1C 闭环并明确只推送功能分支、不合并 `main` | 隔离 MySQL：H1C 定向 66 passed、全量 1351 passed、line 92.84% / branch 80.83%；rev40 往返与 Alembic、OpenAPI/TS、workspace 全门禁、真实 Chrome/MySQL 通过 | **reviewed and connected on feature branch 2026-11-02；未合并 `main`** |
+| REV-047 | F21.02-H1C Platform Job cancel/retry 合入前 | 当前 GPT/Codex 复查 rev40、P 权限、cancel 状态机、worker 取消检查点、retry lineage/幂等、审计回滚、P/M/S/K 与同 UUID 隔离；复现并修复 retry replay 在撤权后仍返回旧 child，命令头与审计回滚补负向测试 | 用户要求完成 F21.02-H1C 闭环并明确只推送功能分支、不合并 `main` | 隔离 MySQL：H1C 定向 66 passed、全量 1351 passed、line 92.84% / branch 80.83%；rev40 往返与 Alembic、OpenAPI/TS、workspace 全门禁、真实 Chrome/MySQL 通过；[ci-fast 41464951824](https://github.com/BiaogeAI002/whatapp/actions/runs/41464951824) 通过 | **reviewed, connected and pushed on feature branch 2026-11-02；未合并 `main`** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -651,9 +651,12 @@ write 为 0；竞态栅栏、号码 mask 与只读成员由自动化回归覆盖
 [取消截图](artifacts/f21.02h1c/01-platform-job-cancel.png)、
 [重试截图](artifacts/f21.02h1c/02-platform-job-retry.png)、H1C 定向
 66 passed、隔离 MySQL 全量 1351 passed、coverage line 92.84% / branch
-80.83%、真实 Chrome/MySQL 与全套静态/前端/迁移/契约门禁。本项
-**technical review passed and connected on feature branch 2026-11-02**；
-按用户边界未合并 `main`。
+80.83%、真实 Chrome/MySQL 与全套静态/前端/迁移/契约门禁。提交
+`b5aebf6` 已推送到远端功能分支，
+[`ci-fast` run 41464951824](https://github.com/BiaogeAI002/whatapp/actions/runs/41464951824)
+通过（backend 32m55s、frontend 3m08s）。本项
+**technical review passed, connected and pushed on feature branch
+2026-11-02**；按用户边界未合并 `main`。
 
 ## 关闭规则
 
