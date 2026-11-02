@@ -251,6 +251,21 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   [F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
 - F21.02-H1C-A connected；REV-044 pending。
 
+## F21.02-H1C Platform Job commands
+
+- P-only cancel/retry require independent permissions, CSRF/Origin and exact
+  `If-Match`; retry additionally requires an idempotency key.
+- Cancel handles pending/retrying immediately, running by durable request,
+  current-version replay, and terminal-state 409 without domain mutation.
+- Retry accepts only failed
+  `domain_verification/DNS_RETRY_EXHAUSTED`, revalidates tenant/domain and the
+  active original `platform_member` with `platform.tenant.update`, and creates
+  one immutable child that inherits the original initiator.
+- P/M/S/K identity separation, current permission revocation, tenant/resource
+  isolation and Platform/tenant same-UUID isolation are mandatory.
+- Generic Platform Job POST create and DELETE remain absent; domain verification
+  intent remains the only creation path.
+
 ## 2026-10-29 F05.03-A 连接详情与状态事件
 
 范围：F05.03 的现有 API05 capabilities/events 读取和健康检查 Job 终态刷新。

@@ -435,6 +435,15 @@ P-readable 路由时才返回，否则为 null。平台 Job 与租户 `/jobs` �
 本切片不挂载平台 Job 创建、cancel、retry 或 delete；完整契约中的命令端点
 仍归后续 H1B/H1C。
 
+F21.02-H1C Platform Job 取消：P `POST /platform-jobs/{id}/cancel` 要求
+`platform.jobs.cancel`、P 会话、CSRF/Origin 和精确 `If-Match`，请求体为空。
+首版只允许 `kind=domain_verification`。pending/retrying 立即转 cancelled，
+当前版本重放返回同一 200；running 首版只写 `cancel_requested_at/by` 并返回
+202，当前版本重放返回同一 202。succeeded、failed、系统取消且无取消请求标记
+的 cancelled，以及其他所有终态请求返回 409。`cancel_requested_by` 不进入
+DTO；审计写 `platform.job.cancel` 或 `platform.job.cancel_request` 与
+`platform_job` 资源。通用 Platform Job POST create 和 DELETE 物理删除仍不开放。
+
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。`GET /platform-audit-logs` 已由 F21.01-C 单独冻结。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
