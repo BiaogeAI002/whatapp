@@ -22,6 +22,7 @@ describe('frontend API integration registry', () => {
       'F06',
       'F07',
       'F08',
+      'F08.03-A',
       'F09',
       'F10',
       'F20.01-A',
@@ -46,6 +47,24 @@ describe('frontend API integration registry', () => {
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F03' && item.pageIds.includes('roles'))?.state).toBe('connected')
+  })
+
+  it('connects only the F08.03-A reviewed downloads and read-only test', () => {
+    const developer = frontendIntegrationRegistry.find(
+      item => item.feature === 'F08.03-A',
+    )
+
+    expect(developer).toMatchObject({
+      state: 'connected',
+      pageIds: ['developer'],
+      apiMethods: [
+        'downloadDeveloperSpecification',
+        'downloadDeveloperDemo',
+        'createApiTest',
+        'getJob',
+      ],
+    })
+    expect(developer?.reason).toContain('sandbox_send 仍延期')
   })
 
   it('connects only the audited F21 sub-slice and keeps sandbox commerce demo-only', () => {

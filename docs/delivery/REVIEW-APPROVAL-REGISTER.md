@@ -11,8 +11,8 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前分支 | `feat/f05.03a-connection-observability` |
-| 当前审核输入 | REV-001–REV-045；F05.03-A、F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A/H1B/H1C-A/I、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
+| 当前分支 | `feat/f08.03a-developer-spec-readonly-sandbox` |
+| 当前审核输入 | REV-001–REV-046；F05.03-A、F08.03-A、F10-A、F10.01-A/B/C、F10.03-A、F20.01-A/B、F20.02-A/B1/B2A、F20.03-A/B、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/H1A/H1B/H1C-A/I、F21.03-A/B1/B2、T14-A 本地恢复实现；当前 `main` 基线 `29cd54a` |
 | `main` / `origin/main` | `29cd54a0c33dca0e678b07377c462cb8eca584c4` |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
@@ -66,9 +66,10 @@
 | REV-040 | T14-A 本地加密备份与隔离恢复合入前 | test-only AES-256-GCM archive、原子 output/0600、根与成员符号链接/非普通文件拒绝、严格 schema 标识符、显式源写入停止、新 schema restore、NULL 状态归一化、hash/count/state verification 和失败清理已本地复查 | 用户回复“开始”批准 T14-A 计划 | Docker MySQL/文件双租户真实恢复：2 会话/2 消息、1 FileRecord+私有字节、1 pending Job、3 类通知；2.296 秒；corruption/existing-target fail-closed；production RPO/RTO not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-041 | F21.02-G 外部连接 Job 恢复合入前 | generation 围栏、单连接 live lease、发起人权限复验、check 五次上界、revoke unknown 不重放、open/close provider 映射、Jobs 页面无外部 mutation 和真实 Evolution 只读 smoke 已本地复查 | 用户回复“开始”批准 F21.02-G 计划 | 真实 MySQL 并发/权限/unknown/耗尽证据；真实 Chrome；Evolution v2.3.7 只读 check；平台 Job 与主动对账 not_run | **local accepted 2026-10-29；independent review pending；not merged** |
 | REV-042 | F21.02-H1A、F21.02-H1B Platform Job 只读链路合入前 | global `platform_job_runs` 与 tenant `job_runs` 物理分离、精确字段、P-only `platform.jobs.read`、cursor 白名单 DTO、同 UUID 隔离、P 页面权限门和命令未挂载已本地复查 | 用户要求推进功能开发 | rev39 往返；全量产品 1166 passed + 修复旧台账断言后定向 37 passed；Client 55、页面/registry 24；coverage line 92.72% / branch 80.20%；真实 MySQL/Chrome；Workers/commands not_run | **local accepted 2026-10-29；independent review pending；not merged** |
-| REV-043 | F21.02-I Provider 主动消息对账合入前 | 精确 external ID-only adapter、响应字段投影、bounded next_attempt_at claim/backoff、tenant+connection 后置锁、状态优先级、额度结算、空结果/故障/连接失效 fail-closed 和真实 Chrome 已本地复查 | 用户要求加快；回复“能快点吗？”后直接实施已提出的 F21.02-I 计划 | Evolution v2.3.7 真实 known/unknown ID；Service 定向 63 + affected-domain 91 passed；line 93.58% / branch 88.78%；真实 Chrome；无 external ID not_recoverable | **local accepted 2026-10-29；independent review pending；not merged** |
-| REV-044 | F21.02-H1C-A 域名验证 Platform Job worker 合入前 | verify→platform_job_runs 复用、精确 host TXT、标准库 UDP bounds、token hash 前缀剥离、lease/generation、domain version fence、五次耗尽和 mutation-free 页面已本地复查 | 用户要求继续下一个开发计划并回复“开始” | 真实 UDP DNS + Chrome success/failure；72 passed；line 90.60% / branch 83.33%；Admin 281；Ruff/mypy 195/Compose | **local accepted 2026-10-29；independent review pending；not merged** |
-| REV-045 | F05.03-A 连接详情、能力与状态事件合入前 | 复用 capabilities/events API、三种能力真值、事件 cursor、health-check Job 终态轮询、failed/unknown 不乐观成功和只读详情已本地复查 | 用户回复“开始”批准 F05.03-A 计划 | Admin 286 passed；真实 Evolution read-only check Job succeeded + provider degraded；真实 Chrome；事件 20+5；无 secret | **local accepted 2026-10-29；independent review pending；not merged** |
+| REV-043 | F21.02-I Provider 主动消息对账合入前 | 当前 GPT 技术复查发现额度结算与消息终态可能半提交、空标识候选可造成合法消息饥饿；已修复为同事务先结算再推进、SQL 前置过滤外部 ID/实例，并补失败边界回归 | 用户要求加快；回复“能快点吗？”后直接实施已提出的 F21.02-I 计划 | 修复后纳入 affected-domain 与 F08.03-A 组合回归，Ruff、mypy、compileall 和 diff check 通过 | **passed 2026-11-01；not merged** |
+| REV-044 | F21.02-H1C-A 域名验证 Platform Job worker 合入前 | 当前 GPT 技术复查发现 DNS 响应来源/question/answer 边界、租户终态复验和第五次租约恢复缺口；已修复 connected UDP、question/answer 校验、最终 Tenant 行锁、耗尽任务终结并补回归 | 用户要求继续下一个开发计划并回复“开始” | 修复后真实回环 UDP DNS 23 passed；affected-domain 与 F08.03-A 组合回归、Ruff、mypy、compileall 和 diff check 通过 | **passed 2026-11-01；not merged** |
+| REV-045 | F05.03-A 连接详情、能力与状态事件合入前 | 当前 GPT 技术复查发现详情号码未脱敏、请求/分页响应跨连接混入、health-check 终态可切换当前详情、只读成员证据缺失；已修复 mask、request generation、连接 ID fence 并补竞态与只读权限回归 | 用户回复“开始”批准 F05.03-A 计划 | Admin 竞态/权限回归；真实 Chrome/Evolution health-check、能力和 25 条分页事件复验通过，provider write 为 0 | **passed 2026-11-01；not merged** |
+| REV-046 | F08.03-A 评审工件下载与 read_connection 只读 Job 合入前 | 当前 GPT 复查实现边界：M+MFA、`api_keys.read`+`connections.read` 双权限、租户/成员/连接版本领取复验、独立 Job kind、provider 只读、成功/失败零连接事实写入；前端无任意 URL/body、发送、账单或额度入口 | 用户明确要求当前 GPT 直接处理审核并继续推进既定 F08.03-A | 独立 MySQL；受影响后端 62 passed；Client/Admin 全 workspace lint/typecheck/test/build；真实 Evolution `fetch_status` + Chrome 按钮下载/轮询/权限拒绝；连接四项事实不变 | **GPT review completed；connected 2026-11-01；not merged** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -566,7 +567,9 @@ coverage line 92.77% / branch 80.28% 和安全差异测试。本项为 local acc
 [provider capability probe](F21.02I-PROVIDER-CAPABILITY-PROBE.md)、验收 JSON、
 真实 Chrome 截图、定向 63 passed、affected-domain 91 passed、
 coverage line 93.58% / branch 88.78%、Evolution v2.3.7 known/unknown ID。
-本项为 local accepted，独立复查 pending，不授权合并 `main`。
+当前 GPT 技术复查已完成：修复 SQL 候选过滤和 quota/message 同事务顺序后，
+纳入 affected-domain 与 F08.03-A 组合回归验证。本项 **passed 2026-11-01**，
+尚未合并 `main`。
 
 ### REV-044 F21.02-H1C-A 域名验证 Platform Job worker
 
@@ -589,7 +592,9 @@ coverage line 93.58% / branch 88.78%、Evolution v2.3.7 known/unknown ID。
 当前证据：
 [F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)、
 验收 JSON、截图、定向 72 passed、coverage line 90.60% / branch 83.33%、
-Admin 281 passed。本项为 local accepted，独立复查 pending，不授权合并 `main`。
+Admin 281 passed。当前 GPT 技术复查补充真实回环 UDP DNS 23 passed，并验证
+connected UDP、唯一 question、answer-only TXT、最终 Tenant 行锁和第五次耗尽
+不再发第六次 DNS。本项 **passed 2026-11-01**，尚未合并 `main`。
 
 ### REV-045 F05.03-A 连接详情与状态事件
 
@@ -607,8 +612,12 @@ Admin 281 passed。本项为 local accepted，独立复查 pending，不授权�
 
 当前证据：
 [F05.03A-CONNECTION-OBSERVABILITY-TEST.md](F05.03A-CONNECTION-OBSERVABILITY-TEST.md)、
-验收 JSON、截图、Admin 286 passed、真实 Evolution read-only check 与 Chrome。
-本项为 local accepted，独立复查 pending，不授权合并 `main`。
+原始验收 JSON、截图、Admin 286 passed、真实 Evolution read-only check 与 Chrome；
+修正后复验见 [REV-045 acceptance result](artifacts/rev045/acceptance-result.json)
+和 [Chrome screenshot](artifacts/rev045/01-connections-review.png)。真实 health-check
+Job succeeded，页面如实显示 degraded，能力三态和 25 条分页事件一致，provider
+write 为 0；竞态栅栏、号码 mask 与只读成员由自动化回归覆盖。本项
+**passed 2026-11-01**，尚未合并 `main`。
 
 ## 关闭规则
 

@@ -442,16 +442,22 @@
     {
       "id": "F08",
       "maintenance": {
-        "date": "2026-10-25",
-        "review": "REV-001, REV-002, DEC05",
-        "scope": "K identity separation, usage-only route aggregation, detail identity permission boundary and 90-day bounded raw telemetry cleanup",
+        "date": "2026-11-01",
+        "review": "REV-001, REV-002, DEC05, REV-046",
+        "scope": "K identity separation, usage-only route aggregation, bounded raw telemetry cleanup, and F08.03-A reviewed artifact downloads plus read_connection Job",
         "tests": [
           "Service/tests/integration/developer/test_k_connection_api.py",
           "Service/tests/integration/developer/test_api_observability_api.py",
           "Service/tests/integration/developer/test_rev16_migration.py",
           "Service/tests/unit/scripts/test_t05a_browser_acceptance.py",
           "Service/tests/integration/test_feature_migration_roundtrip.py",
-          "vue/admin/tests/ApiRequestsView.test.ts"
+          "vue/admin/tests/ApiRequestsView.test.ts",
+          "Service/tests/integration/developer/test_f0803a_contract.py",
+          "Service/tests/integration/developer/test_f0803a_read_connection_job.py",
+          "Service/tests/unit/developer/test_artifacts.py",
+          "scripts/f0803a_browser_acceptance.py",
+          "packages/api-client/tests/client.test.ts",
+          "vue/admin/tests/DeveloperView.test.ts"
         ]
       },
       "requirements": [

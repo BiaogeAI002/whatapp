@@ -58,3 +58,8 @@ class ApiKeyIssueView(BaseModel):
     key: ApiKeyView
     secret: str | None
     secret_available: bool
+
+
+class CreateApiTestRequest(StrictRequest):
+    connection_id: UUID
+    scenario: Literal["read_connection"]

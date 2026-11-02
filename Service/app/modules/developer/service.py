@@ -23,7 +23,7 @@ from app.core.errors import (
 from app.modules.connections.models import BusinessConnection
 from app.modules.developer.models import ApiKey, IdempotencyRecord
 from app.modules.identity import security as sec
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import AuthSession, Tenant
 from app.modules.identity.repository import created_at_cursor_page
 from app.modules.identity.services.common import ServiceError, iso
 
@@ -36,6 +36,23 @@ _AUTH_FAILED = "API key 无效或已过期"
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def require_mfa_verified(session_id: str) -> None:
+    with db.session() as session:
+        verified = session.execute(
+            select(AuthSession.mfa_verified).where(
+                AuthSession.id == session_id,
+                AuthSession.status == "active",
+                AuthSession.expires_at > _now(),
+            )
+        ).scalar_one_or_none()
+    if verified is not True:
+        raise ServiceError(
+            sec.MFA_REQUIRED,
+            "此操作需要先完成 MFA 验证",
+            status_code=403,
+        )
 
 
 def _normalized_expiry(value: datetime | None) -> datetime | None:

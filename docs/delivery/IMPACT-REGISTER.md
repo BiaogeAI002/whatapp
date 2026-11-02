@@ -2,6 +2,20 @@
 
 日期：2026-10-23。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
 
+## IMPACT-018：F08.03-A 评审工件与 read_connection Job
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| F08.03 开发者支持 | 新增固定 OpenAPI/示例下载和 `read_connection` 只读 Job | 完整 F08.03/AC08.03 未完成，`sandbox_send` 延期 |
+| M 身份 | 下载要求 `api_keys.read`；Job 还要求 MFA 与 `connections.read` | K/P/S 不可使用该入口 |
+| F05 连接 | worker 复用 Evolution `fetch_status` 只读调用 | 不更新 status/version/last_checked_at/last_error_code，不调用 revoke/send |
+| F21 Job | 新增独立 `api_test_read_connection` kind，复用既有 `job_runs` 与 connection worker | 无新表、列或迁移；不算作 `connection_check` |
+| API Client/Admin | 新增受控下载、固定 Job 创建和 `/developer` 页面 | 无通用任意 HTTP 执行器、recipient、header 或 body 输入 |
+| 契约 | 运行时锁、文档 OpenAPI、生成类型同步 | 示例只含占位值；响应 `private, no-store` |
+| 审核状态 | 当前 GPT 技术复查及真实 Chrome/Evolution 验收完成，F08.03-A 为 `connected` | 完整 F08.03 仍因 `sandbox_send` 延期而未完成；不合并 main |
+
+直接证据：[F08.03-A 验收手册](F08.03A-DEVELOPER-READONLY-TEST.md)、[实施计划](../superpowers/plans/2026-10-30-f08.03a-developer-contract-readonly-sandbox.md)、REV-046。
+
 <a id="impact-001"></a>
 
 ## IMPACT-001：T05-C K 会话与消息只读

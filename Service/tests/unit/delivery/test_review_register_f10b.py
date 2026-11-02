@@ -3,11 +3,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 
 
-def test_review_register_records_current_connection_observability_slice_as_local_accepted():
+def test_review_register_records_current_reviewed_slices():
     text = (ROOT / "docs/delivery/REVIEW-APPROVAL-REGISTER.md").read_text(
         encoding="utf-8"
     )
-    assert "`feat/f05.03a-connection-observability`" in text
+    assert "`feat/f08.03a-developer-spec-readonly-sandbox`" in text
+    assert "REV-046" in text
+    assert "F08.03-A" in text
     assert "REV-045" in text
     assert "F05.03-A" in text
     assert "REV-044" in text

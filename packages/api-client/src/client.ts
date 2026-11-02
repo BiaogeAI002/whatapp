@@ -148,6 +148,7 @@ export type SendTextMessageRequest = components['schemas']['SendTextMessageReque
 export type ApiKeyView = components['schemas']['ApiKeyView']
 export type ApiKeyIssueView = components['schemas']['ApiKeyIssueView']
 export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest']
+export type CreateApiTestRequest = components['schemas']['CreateApiTestRequest']
 export type ApiRequestView = components['schemas']['ApiRequestView']
 export type ApiUsageView = components['schemas']['ApiUsageView']
 export type AnnouncementView = components['schemas']['AnnouncementView']
@@ -319,6 +320,11 @@ export interface ApiUsageQuery {
   limit?: number
 }
 
+export interface DeveloperArtifactDownload {
+  blob: Blob
+  filename: string
+}
+
 export class ApiClient {
   private csrfToken: string | undefined
   private platformCsrfToken: string | undefined
@@ -379,6 +385,34 @@ export class ApiClient {
       )
     }
     return body as T
+  }
+
+  private async downloadDeveloperArtifact(
+    path: '/api/v1/developer/specification' | '/api/v1/developer/demo',
+  ): Promise<DeveloperArtifactDownload> {
+    const fetchFn = this.options.fetchImpl ?? fetch
+    const res = await fetchFn(`${this.options.baseUrl ?? ''}${path}`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) {
+      let body: unknown
+      try { body = await res.json() } catch { body = null }
+      const error = isRecord(body) && isRecord(body.error) ? body.error : null
+      throw new ApiError(
+        error && typeof error.code === 'string' ? error.code : 'internal',
+        error && typeof error.message === 'string' ? error.message : `HTTP ${res.status}`,
+        res.status,
+        error?.details,
+        isRecord(body) && typeof body.trace_id === 'string' ? body.trace_id : undefined,
+      )
+    }
+    const disposition = res.headers.get('Content-Disposition') ?? ''
+    const match = /filename="?([^";]+)"?/i.exec(disposition)
+    return {
+      blob: await res.blob(),
+      filename: match?.[1] ?? (path.endsWith('/demo') ? 'developer-demo.json' : 'openapi.json'),
+    }
   }
 
   async getCsrf(): Promise<Envelope<CsrfView>> {
@@ -1507,6 +1541,22 @@ export class ApiClient {
 
   listApiKeys(input: { limit?: number; cursor?: string } = {}): Promise<ApiKeyListEnvelope> {
     return this.request<ApiKeyListEnvelope>(`/api/v1/api-keys${queryString(input)}`)
+  }
+
+  downloadDeveloperSpecification(): Promise<DeveloperArtifactDownload> {
+    return this.downloadDeveloperArtifact('/api/v1/developer/specification')
+  }
+
+  downloadDeveloperDemo(): Promise<DeveloperArtifactDownload> {
+    return this.downloadDeveloperArtifact('/api/v1/developer/demo')
+  }
+
+  createApiTest(body: CreateApiTestRequest): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>('/api/v1/api-tests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, { csrf: true })
   }
 
   createApiKey(

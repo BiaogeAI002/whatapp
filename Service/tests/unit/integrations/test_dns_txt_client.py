@@ -51,6 +51,23 @@ def _response(
     )
 
 
+def _response_with_non_answer_txt(_name: str, query: bytes) -> bytes:
+    question = _dns_name("verify.example") + struct.pack("!HH", 16, 1)
+    rdata = _txt_rdata(b"wa-domain-verification=attacker")
+    record = (
+        b"\xc0\x0c"
+        + struct.pack("!HHIH", 16, 1, 60, len(rdata))
+        + rdata
+    )
+    return (
+        query[:2]
+        + struct.pack("!HHHHH", 0x8180, 1, 0, 1, 1)
+        + question
+        + record
+        + record
+    )
+
+
 def test_txt_resolver_normalizes_chunks_and_deduplicates():
     requested: list[str] = []
 
@@ -134,6 +151,24 @@ def test_txt_resolver_ignores_txt_records_for_other_owners():
         )
     )
     assert resolver.resolve_txt("verify.example") == ()
+
+
+def test_txt_resolver_ignores_authority_and_additional_txt_records():
+    resolver = SystemDnsTxtResolver(query_callable=_response_with_non_answer_txt)
+
+    assert resolver.resolve_txt("verify.example") == ()
+
+
+def test_txt_resolver_rejects_response_for_different_question():
+    def resolve(name: str, query: bytes) -> bytes:
+        response = _response(query, [])
+        expected = _dns_name("verify.example")
+        return response.replace(expected, _dns_name("attacker.test"), 1)
+
+    with pytest.raises(DnsResolutionError) as exc_info:
+        SystemDnsTxtResolver(query_callable=resolve).resolve_txt("verify.example")
+
+    assert exc_info.value.code == "DNS_INVALID_RESPONSE"
 
 
 def test_txt_resolver_performs_real_udp_query():

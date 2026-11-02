@@ -110,7 +110,7 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
   { feature: 'F07', apiGroup: 'API07', state: 'demo-only', pageIds: ['translations'], apiMethods: [], reason: '翻译 API 未完成并受 DEC07 限制。' },
   { feature: 'F08', apiGroup: 'API08', state: 'connected', pageIds: ['api-keys'], apiMethods: ['listApiKeys', 'createApiKey', 'rotateApiKey', 'revokeApiKey'], reason: 'F08.01A key 生命周期及 K 连接/消息只读 scope 已通过真实浏览器验收。' },
   { feature: 'F08', apiGroup: 'API08', state: 'connected', pageIds: ['api-requests'], apiMethods: ['listApiRequests', 'getApiUsage'], reason: 'F08.02A 调用记录与请求观测已通过真实 K 流量和浏览器验收。' },
-  { feature: 'F08', apiGroup: 'API08', state: 'demo-only', pageIds: ['developer'], apiMethods: [], reason: '开发者文档与沙箱尚未完成。' },
+  { feature: 'F08.03-A', apiGroup: 'API08', state: 'connected', pageIds: ['developer'], apiMethods: ['downloadDeveloperSpecification', 'downloadDeveloperDemo', 'createApiTest', 'getJob'], reason: '评审版契约/示例下载与 read_connection 只读 Job 已通过真实 Evolution 和 Chrome 验收；sandbox_send 仍延期。' },
   { feature: 'F09', apiGroup: 'API09', state: 'connected', pageIds: ['keyword-rules', 'keyword-hits'], apiMethods: ['listKeywordRules', 'getKeywordRule', 'createKeywordRule', 'updateKeywordRule', 'disableKeywordRule', 'getKeywordMonitorSummary', 'listKeywordHits', 'captureKeywordBaseline', 'createKeywordScan', 'getKeywordScan'], reason: 'T06-A2F 关键词规则、成员新增基准和有限范围扫描已接入。' },
   {
     feature: 'F10',

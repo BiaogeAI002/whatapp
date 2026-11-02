@@ -129,12 +129,15 @@ def claim_provider_reconciliation_candidates(
             Message.kind == "text",
             Message.status == "unknown",
             Message.external_message_id.is_not(None),
+            Message.external_message_id != "",
             or_(
                 Message.next_attempt_at.is_(None),
                 Message.next_attempt_at <= observed_at,
             ),
             BusinessConnection.provider == "evolution",
             BusinessConnection.status == "active",
+            BusinessConnection.external_business_id.is_not(None),
+            BusinessConnection.external_business_id != "",
         )
         .order_by(Message.occurred_at, Message.id)
         .limit(batch_size)
@@ -213,17 +216,19 @@ def apply_provider_message_evidence(
         message, _connection = row
         from app.modules.conversations.receipts import apply_receipt_status
 
+        # 先在同一事务内结算额度，再推进消息终态；额度缺失时保留 unknown，等待人工对账。
+        if not resolve_message_reservation(
+            session,
+            tenant_id=message.tenant_id,
+            message_id=message.id,
+            target="released" if target == "failed" else "consumed",
+        ):
+            return False
         if not apply_receipt_status(message, target):
             return False
         if target == "failed":
             message.error_code = PROVIDER_ACTIVE_FAILED
         message.next_attempt_at = None
-        resolve_message_reservation(
-            session,
-            tenant_id=message.tenant_id,
-            message_id=message.id,
-            target="released" if target == "failed" else "consumed",
-        )
         message.updated_at = finished_at
         session.commit()
         return True

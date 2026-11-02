@@ -344,3 +344,59 @@ def test_claim_skips_missing_instance_and_reservation_requires_bucket_capacity(
         session.rollback()
 
     assert claim_provider_reconciliation_candidates(batch_size=10) == []
+
+
+def test_empty_identifiers_do_not_starve_valid_candidate_before_limit(
+    client,
+    outbound_ready,
+    db_engine,
+):
+    invalid = _send(client, outbound_ready, "empty identifier candidate")
+    valid = _send(client, outbound_ready, "valid candidate after empty identifier")
+    _make_unknown(db_engine, outbound_ready, invalid["id"], "")
+    _make_unknown(db_engine, outbound_ready, valid["id"], "wamid.valid-after-empty")
+
+    candidates = claim_provider_reconciliation_candidates(batch_size=1)
+
+    assert candidates == [
+        _candidate(outbound_ready, valid, "wamid.valid-after-empty")
+    ]
+
+
+def test_quota_settlement_failure_preserves_unknown_message(
+    client,
+    outbound_ready,
+    db_engine,
+):
+    message = _send(client, outbound_ready, "quota failure remains unknown")
+    _make_unknown(db_engine, outbound_ready, message["id"], "wamid.quota-failure")
+    with Session(db_engine) as session:
+        reservation = session.execute(
+            select(QuotaReservation).where(
+                QuotaReservation.tenant_id == outbound_ready["tenant"]["id"],
+                QuotaReservation.operation_id == message["id"],
+            )
+        ).scalar_one()
+        bucket = session.execute(
+            select(QuotaBucket).where(
+                QuotaBucket.tenant_id == outbound_ready["tenant"]["id"],
+                QuotaBucket.metric == "messages",
+                QuotaBucket.period_start == reservation.period_start,
+            )
+        ).scalar_one()
+        bucket.reserved = 0
+        session.commit()
+
+    assert apply_provider_message_evidence(
+        _candidate(outbound_ready, message, "wamid.quota-failure"),
+        statuses=("read",),
+    ) is False
+
+    with Session(db_engine) as session:
+        stored = session.get(
+            Message,
+            (outbound_ready["tenant"]["id"], message["id"]),
+        )
+        assert stored is not None
+        assert stored.status == "unknown"
+        assert stored.error_code == "worker_lease_lost"

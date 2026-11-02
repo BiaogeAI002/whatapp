@@ -253,7 +253,7 @@ GET/POST `/api-keys` M；Create={name:V(80),scopes:string[],resource_scope:{conn
 
 创建密钥的重复幂等请求返回同 key 元数据和 `secret:null, secret_available:false`，避免再次暴露；如果客户端未收到原 secret，只能明确撤销并重建，不能为了幂等长期存明文。POST `/api-keys/{id}/rotate` -> 新 key+一次 secret，必须明确旧 key 撤销时间；DELETE `/api-keys/{id}` -> 204 revoked。
 
-GET `/api-requests`（from/to/key_id/actor_id/route/status_code）、`/api-usage`（from/to/actor_id/key_id/group_by:"actor"或"route"）M -> 脱敏记录/Metrics，actor 只可选当前授权范围；POST `/api-tests` M {connection_id,scenario:"read_connection"或"sandbox_send"} -> 202 Job，受控沙箱联系人由服务端配置，不接受 arbitrary recipient/url。GET `/developer/specification`、`/developer/demo` M -> 经审核契约/示例下载，生成依赖 DOC04。
+GET `/api-requests`（from/to/key_id/actor_id/route/status_code）、`/api-usage`（from/to/actor_id/key_id/group_by:"actor"或"route"）M -> 脱敏记录/Metrics，actor 只可选当前授权范围。F08.03-A 冻结 `POST /api-tests` M {connection_id,scenario:"read_connection"} -> 202 Job；要求已完成 MFA 且同时具备 `api_keys.read`、`connections.read`，worker 领取前复验租户、成员、权限、连接状态和版本，只读取 provider 状态，不更新连接事实。`GET /developer/specification`、`/developer/demo` M（`api_keys.read`）返回版本控制内的评审工件，`private, no-store`、固定 SHA-256/ETag。`sandbox_send`、任意 recipient/url/header/body 继续延期，不因 A 切片开放。
 
 T05-A/C 冻结子集：开放 API key 生命周期、K `connections.read` 和 K `messages.read` 只读。创建要求 `Idempotency-Key`，轮换同时要求 `If-Match` 与 `Idempotency-Key`；`DELETE /api-keys/{id}` 撤销 active key，重复删除保持 204。scopes 只允许 `connections.read`、`messages.read`，且必须是创建人当前有效权限子集；resource_scope.connection_ids 必须非空、去重且全部属于当前 tenant。key 格式为 `wak_<prefix>_<random-secret>`；只存 prefix 和 SHA-256 hash。
 

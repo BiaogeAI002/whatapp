@@ -29,6 +29,7 @@ class _Claim:
     job_id: str
     generation: int
     attempt: int
+    exhausted: bool = False
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,24 @@ def _claim_next(
         ).scalar_one_or_none()
         if job is None:
             return None
+        if job.status == "running" and job.attempt >= MAX_DNS_ATTEMPTS:
+            # 租约在第五次 I/O 后过期时直接终结，避免崩溃恢复触发第六次 DNS 查询。
+            job.status = "failed"
+            job.processed = 1
+            job.succeeded = 0
+            job.failed = 1
+            job.error_code = "DNS_RETRY_EXHAUSTED"
+            job.lease_until = None
+            job.next_retry_at = None
+            job.version += 1
+            job.updated_at = now
+            session.commit()
+            return _Claim(
+                job_id=job.id,
+                generation=job.lease_generation,
+                attempt=job.attempt,
+                exhausted=True,
+            )
         job.status = "running"
         job.attempt += 1
         job.lease_until = now + timedelta(seconds=lease_seconds)
@@ -220,6 +239,23 @@ def _finalize_success(
                 failed=True,
                 error_code="DOMAIN_NOT_FOUND",
             )
+        tenant = session.execute(
+            select(Tenant)
+            .where(Tenant.id == context.tenant_id, Tenant.status == "active")
+            .with_for_update()
+        ).scalar_one_or_none()
+        if tenant is None:
+            job.status = "failed"
+            job.processed = 1
+            job.succeeded = 0
+            job.failed = 1
+            job.error_code = "TENANT_NOT_ACTIVE"
+            job.lease_until = None
+            job.next_retry_at = None
+            job.version += 1
+            job.updated_at = now
+            session.commit()
+            return True
         if domain.verified_at is not None:
             job.status = "succeeded"
             job.processed = 1
@@ -284,6 +320,8 @@ def process_next_domain_verification(
     claim = _claim_next(now=observed_at, lease_seconds=lease_seconds)
     if claim is None:
         return False
+    if claim.exhausted:
+        return True
     context, permanent_error = _load_context(claim)
     if permanent_error is not None:
         _finish_job(

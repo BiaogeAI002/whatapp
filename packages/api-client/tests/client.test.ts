@@ -1799,6 +1799,40 @@ describe('ApiClient', () => {
     )
   })
 
+  it('creates only the fixed F08.03-A read_connection API test', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, { data: { token: 'csrf-api-test' }, trace_id: 'csrf' })
+        }
+        return jsonResponse(202, {
+          data: {
+            id: 'job-1', kind: 'api_test_read_connection', status: 'pending',
+            processed: 0, succeeded: 0, failed: 0,
+            resource: { type: 'connection', id: 'connection-1', url: '/api/v1/connections/connection-1' },
+            result_resource: null, error_code: null, created_at: '2026-10-30T00:00:00Z',
+            status_url: '/api/v1/jobs/job-1', version: 1, retry_of_job_id: null, cancel_requested_at: null,
+          },
+          trace_id: 'api-test',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.createApiTest({
+      connection_id: 'connection-1',
+      scenario: 'read_connection',
+    })
+
+    expect(result.data.kind).toBe('api_test_read_connection')
+    expect(requests[1]?.input).toBe('/api/v1/api-tests')
+    expect(requests[1]?.init?.headers).toMatchObject({ 'X-CSRF-Token': 'csrf-api-test' })
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({
+      connection_id: 'connection-1', scenario: 'read_connection',
+    })
+  })
+
   it('gets T05 API usage grouped by route without inventing metrics', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

@@ -1,5 +1,19 @@
 # 文档工作记录
 
+## 2026-11-01：F08.03-A 开发者契约与只读测试实现
+
+- 完成版本控制内的 OpenAPI 3.1 与占位示例下载：M 会话要求 `api_keys.read`，响应为 JSON attachment、`private, no-store`、SHA-256/ETag；示例不含真实 secret、Cookie、号码或租户数据。
+- 完成 `POST /api-tests` 的唯一场景 `read_connection`：要求 MFA 与 `api_keys.read`+`connections.read`，建立独立 `api_test_read_connection` Job；connection worker 领取前复验租户、成员、权限、连接状态和版本，只调用 provider `fetch_status`，Job 成功、拒绝、重试与耗尽均不更新连接状态、版本、健康时间或错误码。
+- 完成 `/developer` 最小页面和 API Client：下载两类工件、选择 active 连接、创建并轮询 Job、展示 `trace_id` 错误；未增加 `sandbox_send`、任意 recipient/url/header/body、请求账单、额度 UI 或 K 发送。
+- 最终验证：独立 `wa_f0803a_test` 的 F08.03-A、共享 connection Job 恢复、REV-043/044 与 OpenAPI 锁合计 62 passed；API Client 56 passed，Admin 完整 293 passed，workspace lint/typecheck/test/build、Ruff、mypy 196、compileall、OpenAPI 锁与生成类型同步。
+- 真实 Chrome/Evolution：页面点击下载的 OpenAPI/demo 两文件均实际落盘；`api_test_read_connection` Job `succeeded`；连接 status/version/last_checked_at/last_error_code 前后完全一致；缺权限页面隐藏控件且直调 GET/POST 均 403+trace_id。截图 SHA-256 `888d607c11b5f01bd0f0f0302db65fc64600cdc8cf7c54a0c08234e46f3a879e`。F08.03-A 转 `connected`；完整 F08.03/AC08.03 因 `sandbox_send` 延期保持未完成。
+
+## 2026-10-30：REV-043/044/045 GPT 技术复查与修正
+
+- 当前 GPT 技术复查发现并修正三项最近切片的实现缺口：F21.02-I 将额度预留结算置于消息终态更新之前并要求同事务成功，SQL 在 LIMIT 前过滤空 external ID/connection instance；F21.02-H1C-A 连接 UDP socket、校验唯一 question、只接受 answer section、最终事务锁定 active tenant，并在第五次租约耗尽时直接终结而不再发 DNS；F05.03-A 详情和列表号码统一 mask，能力/事件请求使用 request generation 与 connection ID 丢弃旧响应，health-check 只刷新仍打开的同一连接，补只读成员按钮回归。
+- 修正后验证：REV-044 真实回环 UDP DNS 23 passed，确认 connected UDP、唯一 TXT/IN question、只接收 answer section TXT 和第五次耗尽零额外 DNS；受影响后端与 F08.03-A 组合回归 62 passed。REV-045 真实 Chrome/Evolution 复验通过：health-check Job succeeded、页面显示 degraded、能力三态和 25 条分页事件一致、provider write 为 0；截图 SHA-256 `3ec3739ecd17c9d0a2ead78a6ed9338dd528a2361d94d3c86717468b91ff5591`。
+- REV-043/044/045 当前 GPT 技术复查均于 2026-11-01 关闭为 passed；代码与证据仍在功能工作树，未提交、未推送、未合并 `main`。F08.03-A 已按最小范围实现；`sandbox_send`、请求账单、额度管理 UI 继续延期。
+
 ## 2026-10-19：MAN08 成员页权限提示回归
 
 - 用户确认 MAN07 之前及 S 退出页面结果符合预期，MAN09 两条无痕 AUTH_REQUIRED 正常；MAN08 退出 S 后 /members 未提示权限不足。根因：成员页直接访问不恢复 M Cookie，自动退为演示；API 模式也未展示 403/500。后端 members.read 权限门保持正确，退出 S 保留 M 属既有行为。
@@ -1254,7 +1268,7 @@
 - 证据见 `docs/delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md` 和
   `docs/delivery/artifacts/f21.02i/acceptance-result.json`。F21.02-I
   connected；人工补账、H1C、无 external ID 响应丢失恢复仍开放；REV-043
-  pending；不合并 `main`。
+  已于 2026-11-01 经当前 GPT 修正复查关闭为 passed；不合并 `main`。
 
 ## 2026-10-29 F21.02-H1C-A 域名验证 Platform Job worker
 
@@ -1274,7 +1288,8 @@
   `4ff64fb33ec9a283787959fa6bc4a0af79abf92be8bff7bd7d02b3e763e5d907`。
 - 证据见 `docs/delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md` 和
   `docs/delivery/artifacts/f21.02h1ca/acceptance-result.json`。F21.02-H1C-A
-  connected；REV-044 pending；不合并 `main`。
+  connected；REV-044 已于 2026-11-01 经当前 GPT 修正复查关闭为 passed；
+  不合并 `main`。
 
 ## 2026-10-29 F05.03-A 连接详情与状态事件
 
@@ -1290,4 +1305,5 @@
   `0a5da63d8a74f9973486f36b7257e1c9cd58cfd99b36b000bff53cd84ea717eb`。
 - 证据见 `docs/delivery/F05.03A-CONNECTION-OBSERVABILITY-TEST.md` 和
   `docs/delivery/artifacts/f05.03a/acceptance-result.json`。F05.03-A
-  connected；REV-045 pending；不合并 `main`。
+  connected；REV-045 已于 2026-11-01 经当前 GPT 修正复查关闭为 passed；
+  不合并 `main`。

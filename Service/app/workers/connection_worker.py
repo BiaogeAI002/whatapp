@@ -11,7 +11,10 @@ from app import db
 from app.core.config import Settings
 from app.integrations.providers.base import ProviderAdapter
 from app.integrations.providers.registry import build_provider_adapter
-from app.modules.connections.service import process_next_connection_job
+from app.modules.connections.service import (
+    API_TEST_READ_CONNECTION_KIND,
+    process_next_connection_job,
+)
 from app.modules.identity.models import JobRun
 
 
@@ -28,7 +31,13 @@ def run_once(
             select(JobRun.tenant_id, JobRun.resource_id)
             .where(
                 JobRun.resource_type == "connection",
-                JobRun.kind.in_(("connection_check", "connection_revoke")),
+                JobRun.kind.in_(
+                    (
+                        "connection_check",
+                        "connection_revoke",
+                        API_TEST_READ_CONNECTION_KIND,
+                    )
+                ),
                 or_(
                     JobRun.status == "pending",
                     and_(

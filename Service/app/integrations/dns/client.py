@@ -121,15 +121,20 @@ def _parse_response(
         raise DnsResolutionError("DNS_UNAVAILABLE")
 
     offset = 12
+    questions: list[tuple[str, int, int]] = []
     for _ in range(question_count):
-        _, offset = _read_name(message, offset)
+        question_name, offset = _read_name(message, offset)
         if offset + 4 > len(message):
             raise DnsResolutionError("DNS_INVALID_RESPONSE")
+        question_type, question_class = struct.unpack("!HH", message[offset : offset + 4])
+        questions.append((question_name.rstrip(".").lower(), question_type, question_class))
         offset += 4
 
     values: list[str] = []
     normalized_host = expected_host.rstrip(".").lower()
-    for _ in range(answer_count + authority_count + extra_count):
+    if questions != [(normalized_host, _DNS_TYPE_TXT, _DNS_CLASS_IN)]:
+        raise DnsResolutionError("DNS_INVALID_RESPONSE")
+    for index in range(answer_count + authority_count + extra_count):
         owner, offset = _read_name(message, offset)
         if offset + 10 > len(message):
             raise DnsResolutionError("DNS_INVALID_RESPONSE")
@@ -142,7 +147,7 @@ def _parse_response(
             raise DnsResolutionError("DNS_INVALID_RESPONSE")
         rdata = message[offset : offset + data_length]
         offset += data_length
-        if (
+        if index >= answer_count or (
             owner.rstrip(".").lower() != normalized_host
             or record_type != _DNS_TYPE_TXT
             or record_class != _DNS_CLASS_IN
@@ -185,8 +190,10 @@ def _udp_query(nameserver: str, port: int, timeout_seconds: float, packet: bytes
     family, socktype, protocol, _canonical_name, address = addresses[0]
     with socket.socket(family, socktype, protocol) as sock:
         sock.settimeout(timeout_seconds)
-        sock.sendto(packet, address)
-        response, _source = sock.recvfrom(_MAX_RESPONSE_BYTES)
+        # 连接 socket 只接受配置 nameserver 的响应，避免仅凭 ID 信任伪造包。
+        sock.connect(address)
+        sock.send(packet)
+        response = sock.recv(_MAX_RESPONSE_BYTES)
         return response
 
 

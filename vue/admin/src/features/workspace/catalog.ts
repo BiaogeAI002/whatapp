@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'contacts' | 'consents' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'platform-audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'platform-jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'contacts' | 'consents' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'developer' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'platform-audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'platform-jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -39,7 +39,7 @@ export const pages: PageDefinition[] = [
   page('translations', '翻译任务', '客户运营', 'F07', '原文与译文对照，人工确认后才允许发送。', ['目标语言', '原文', '译文'], ['创建翻译', '详情']),
   page('api-keys', 'API 密钥', '开发者', 'F08', '创建最小权限、限定连接范围且可轮换的租户 API 密钥。', ['Scope', '资源范围', '到期时间'], ['创建密钥', '轮换', '吊销'], 'api-keys'),
   page('api-requests', '调用记录', '开发者', 'F08', '请求关联、路由、状态、时间和授权范围。', ['请求 ID', '路由', 'HTTP状态'], [], 'api-requests'),
-  page('developer', '文档与沙箱', '开发者', 'F08', '契约、示例及固定场景沙箱测试。', ['场景', 'API路径', '请求方法'], ['查看契约', '本地测试']),
+  page('developer', '文档与只读测试', '开发者', 'F08', '下载评审契约和示例，并对已连接渠道运行固定只读测试。', ['场景', '连接', '任务状态'], ['下载契约', '运行只读测试'], 'developer'),
   page('keyword-rules', '关键词规则', '客户运营', 'F09', '精确/包含匹配、规则版本、启停与归档。', ['短语', '匹配方式', '版本'], ['新建规则', '编辑', '停用'], 'keyword-rules'),
   page('keyword-hits', '命中与扫描', '客户运营', 'F09', '本人新增基准、命中筛选、有限范围补扫和查询刷新。', ['规则', '对话', '命中时间'], ['立即扫描', '从现在起看新增', '详情'], 'keyword-hits'),
   page('contacts', '联系人', '客户运营', 'F10', '联系人、标签与合法来源；格式有效不代表账号注册。', ['号码（脱敏）', '标签', '来源'], ['新建联系人', '编辑'], 'contacts'),

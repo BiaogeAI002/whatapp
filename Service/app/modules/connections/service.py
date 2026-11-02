@@ -32,7 +32,7 @@ from app.modules.connections.models import (
 from app.modules.conversations.receipts import ingest_message_receipt
 from app.modules.conversations.service import ingest_inbound_text
 from app.modules.identity import security as sec
-from app.modules.identity.models import JobRun, Membership, Organization
+from app.modules.identity.models import JobRun, Membership, Organization, Tenant
 from app.modules.identity.repository import created_at_cursor_page, permissions
 from app.modules.identity.services.common import ServiceError, iso
 
@@ -40,7 +40,12 @@ _PROVIDER_NOT_FOUND = "渠道配置不存在"
 _CONNECTION_NOT_FOUND = "连接不存在"
 _PROVIDER_UNAVAILABLE = "provider 服务不可用"
 _ASSIGNMENT_ACTIONS = {"connections.read", "messages.read", "messages.send"}
-_CONNECTION_JOB_KINDS = ("connection_check", "connection_revoke")
+API_TEST_READ_CONNECTION_KIND = "api_test_read_connection"
+_CONNECTION_JOB_KINDS = (
+    "connection_check",
+    "connection_revoke",
+    API_TEST_READ_CONNECTION_KIND,
+)
 _CONNECTION_JOB_LEASE_SECONDS = 60
 _CONNECTION_CHECK_MAX_ATTEMPTS = 5
 
@@ -540,7 +545,9 @@ def _claim_next_connection_job(
                 run,
                 current=current,
                 error_code=exc.code,
-                connection=connection,
+                connection=(
+                    None if run.kind == API_TEST_READ_CONNECTION_KIND else connection
+                ),
             )
             session.commit()
             return True
@@ -555,7 +562,9 @@ def _claim_next_connection_job(
                 run,
                 current=current,
                 error_code="PROVIDER_RETRY_EXHAUSTED",
-                connection=connection,
+                connection=(
+                    None if run.kind == API_TEST_READ_CONNECTION_KIND else connection
+                ),
             )
             run.lease_generation += 1
             session.commit()
@@ -586,11 +595,23 @@ def _require_connection_job_actor(
     run: JobRun,
     connection: BusinessConnection,
 ) -> None:
-    del connection
     if run.initiator_type != "member":
         raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
     member = session.get(Membership, (run.tenant_id, run.initiator_id))
-    required = (
+    if run.kind == API_TEST_READ_CONNECTION_KIND:
+        tenant = session.get(Tenant, run.tenant_id)
+        required_permissions = {"api_keys.read", "connections.read"}
+        current_permissions = permissions(session, run.tenant_id, run.initiator_id)
+        if (
+            tenant is None
+            or tenant.status != "active"
+            or member is None
+            or member.status != "active"
+            or not required_permissions.issubset(current_permissions)
+        ):
+            raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
+        return
+    required_permission = (
         "connections.update"
         if run.kind == "connection_check"
         else "connections.revoke"
@@ -598,7 +619,9 @@ def _require_connection_job_actor(
     if (
         member is None
         or member.status != "active"
-        or required not in permissions(session, run.tenant_id, run.initiator_id)
+        or required_permission not in permissions(
+            session, run.tenant_id, run.initiator_id
+        )
     ):
         raise _ConnectionJobRejected("INITIATOR_PERMISSION_REVOKED")
 
@@ -607,9 +630,13 @@ def _require_connection_job_state(
     run: JobRun,
     connection: BusinessConnection,
 ) -> None:
-    if run.kind == "connection_check":
+    if run.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}:
         if connection.version != run.expected_resource_version:
             raise _ConnectionJobRejected("CONNECTION_VERSION_CHANGED")
+        if run.kind == API_TEST_READ_CONNECTION_KIND:
+            if connection.status != "active" or not connection.external_business_id:
+                raise _ConnectionJobRejected("CONNECTION_STATE_INVALID")
+            return
         if connection.status not in {
             "pending_authorization",
             "verifying",
@@ -704,7 +731,7 @@ def _finish_connection_claim(
             return True
 
         if (
-            claim.kind == "connection_check"
+            claim.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}
             and connection.version != claim.expected_connection_version
         ):
             _fail_connection_job(
@@ -723,12 +750,16 @@ def _finish_connection_claim(
                     provider_state or "",
                     current,
                 )
-            else:
+            elif claim.kind == "connection_revoke":
                 if connection.status != "revoked":
                     _transition(session, connection, "revoked", "provider_logout")
                     connection.version += 1
                 connection.last_error_code = None
                 connection.updated_at = current
+            else:
+                # 开发者只读测试只证明 provider 可读；连接事实和健康时间保持原样。
+                run.result_resource_type = "connection"
+                run.result_resource_id = connection.id
             run.status = "succeeded"
             run.processed = 1
             run.succeeded = 1
@@ -801,6 +832,30 @@ def check_connection(
         return _job_view(run)
 
 
+def create_read_connection_api_test(
+    tenant_id: str, connection_id: str, *, initiator_id: str
+) -> dict[str, Any]:
+    with db.session() as session:
+        connection = session.execute(
+            select(BusinessConnection).where(
+                BusinessConnection.tenant_id == tenant_id,
+                BusinessConnection.id == connection_id,
+            )
+        ).scalar_one_or_none()
+        if connection is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _CONNECTION_NOT_FOUND, status_code=404)
+        if connection.status != "active" or not connection.external_business_id:
+            raise ServiceError(STATE_CONFLICT, "连接当前不可执行只读测试", status_code=409)
+        run = _enqueue_job(
+            session,
+            connection,
+            initiator_id=initiator_id,
+            kind=API_TEST_READ_CONNECTION_KIND,
+        )
+        session.commit()
+        return _job_view(run)
+
+
 def revoke_connection(
     tenant_id: str, connection_id: str, *, initiator_id: str
 ) -> dict[str, Any]:
@@ -861,8 +916,10 @@ def process_next_connection_job(
     if not isinstance(claim, ConnectionJobClaim):
         return claim
     try:
-        if claim.kind == "connection_check":
+        if claim.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}:
             provider_state = adapter.fetch_status(claim.instance)
+            if provider_state not in {"open", "active", "connecting", "close"}:
+                raise ProviderError("provider_invalid_status")
             return _finish_connection_claim(
                 claim,
                 outcome="succeeded",
@@ -911,13 +968,20 @@ def _finish_provider_failure(
             session.commit()
             return True
         definite_rejection = _provider_failure_is_definite_rejection(exc)
-        if claim.kind == "connection_check" and not definite_rejection:
+        if (
+            claim.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}
+            and not definite_rejection
+        ):
             if claim.attempt >= _CONNECTION_CHECK_MAX_ATTEMPTS:
                 _fail_connection_job(
                     run,
                     current=current,
                     error_code="PROVIDER_RETRY_EXHAUSTED",
-                    connection=connection,
+                    connection=(
+                        None
+                        if claim.kind == API_TEST_READ_CONNECTION_KIND
+                        else connection
+                    ),
                 )
             else:
                 run.status = "retrying"
@@ -932,14 +996,18 @@ def _finish_provider_failure(
                 run,
                 current=current,
                 error_code="PROVIDER_REJECTED",
-                connection=connection,
+                connection=(
+                    None if claim.kind == API_TEST_READ_CONNECTION_KIND else connection
+                ),
             )
         else:
             _fail_connection_job(
                 run,
                 current=current,
                 error_code="EXTERNAL_RESULT_UNKNOWN",
-                connection=connection,
+                connection=(
+                    None if claim.kind == API_TEST_READ_CONNECTION_KIND else connection
+                ),
             )
         session.commit()
         return True

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.integrations.dns.client import DnsResolutionError
 from app.modules.identity import security as sec
-from app.modules.identity.models import TenantDomain
+from app.modules.identity.models import Tenant, TenantDomain
 from app.modules.identity.services.common import now
 from app.modules.platform_jobs.domain_verification import (
     DOMAIN_TXT_PREFIX,
@@ -298,6 +298,78 @@ def test_inactive_tenant_fails_without_dns_query(
     assert job.status == "failed"
     assert job.error_code == "TENANT_NOT_ACTIVE"
     assert resolver.calls == []
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_tenant_suspended_during_dns_query_cannot_activate_domain(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="suspended-during-query.example",
+        target="suspended",
+    )
+
+    class SuspendingResolver(_Resolver):
+        def resolve_txt(self, host: str) -> tuple[str, ...]:
+            self.calls.append(host)
+            with Session(db_engine) as session:
+                current = session.get(Tenant, tenant["id"])
+                assert current is not None
+                current.status = "suspended"
+                session.commit()
+            return (f"{DOMAIN_TXT_PREFIX}suspended",)
+
+    resolver = SuspendingResolver()
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert resolver.calls == ["suspended-during-query.example"]
+    assert job.status == "failed"
+    assert job.error_code == "TENANT_NOT_ACTIVE"
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_expired_fifth_attempt_is_failed_without_sixth_dns_query(
+    db_engine,
+    make_tenant,
+):
+    tenant = make_tenant()
+    observed_at = now()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="crashed-after-fifth.example",
+        target="fifth",
+        status="running",
+        attempt=5,
+    )
+    with Session(db_engine) as session:
+        job = session.get(PlatformJobRun, job_id)
+        assert job is not None
+        job.lease_until = observed_at - timedelta(seconds=1)
+        session.commit()
+    resolver = _Resolver(values=(f"{DOMAIN_TXT_PREFIX}fifth",))
+
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+        now=observed_at,
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert resolver.calls == []
+    assert job.status == "failed"
+    assert job.attempt == 5
+    assert job.error_code == "DNS_RETRY_EXHAUSTED"
     assert domain.verified_at is None
     assert domain.enabled is False
 

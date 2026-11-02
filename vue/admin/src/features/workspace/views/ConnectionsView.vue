@@ -23,6 +23,7 @@ const detailCursor = ref<string | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
 const checkingConnectionId = ref<string | null>(null)
+const detailRequestGeneration = ref(0)
 const draft = ref({ name: '', providerConfigId: '' })
 let refreshTimer: number | undefined
 let jobPollTimer: number | undefined
@@ -45,6 +46,13 @@ function describe(caught: unknown) {
   return caught instanceof ApiError
     ? `HTTP ${caught.status} · ${caught.code} · ${caught.message}${caught.traceId ? ` · trace_id=${caught.traceId}` : ''}`
     : caught instanceof Error ? caught.message : '连接读取失败'
+}
+
+function maskPhone(value: string | null | undefined) {
+  if (!value) return '未绑定'
+  if (value.includes('*')) return value
+  if (value.length <= 7) return '***'
+  return value.slice(0, 3) + '****' + value.slice(-4)
 }
 
 async function load() {
@@ -114,11 +122,12 @@ async function action(id: string, name: 'check' | 'revoke' | 'archive') {
   if (name === 'check') checkingConnectionId.value = id
   try {
     if (name === 'check') {
+      const checkedConnectionId = id
       const started = await api.checkConnection(id, globalThis.crypto.randomUUID())
       const terminal = await waitForJob(started.data)
       await load()
       const refreshed = rows.value.find(row => row.id === id)
-      if (detailDrawer.value && refreshed) await openDetail(refreshed)
+      if (detailDrawer.value && detailConnection.value?.id === checkedConnectionId && refreshed) await openDetail(refreshed)
       if (terminal.status !== 'succeeded') {
         error.value = `检查任务 ${terminal.status} · ${terminal.error_code ?? 'NO_ERROR_CODE'}`
       }
@@ -189,6 +198,8 @@ function formatTime(value: string | null | undefined) {
 }
 
 async function openDetail(row: ConnectionView) {
+  const requestGeneration = detailRequestGeneration.value + 1
+  detailRequestGeneration.value = requestGeneration
   detailConnection.value = row
   detailCapabilities.value = {}
   detailEvents.value = []
@@ -201,6 +212,7 @@ async function openDetail(row: ConnectionView) {
       api.getConnectionCapabilities(row.id),
       api.listConnectionEvents(row.id, { limit: 20 }),
     ])
+    if (requestGeneration !== detailRequestGeneration.value || detailConnection.value?.id !== row.id) return
     if (capabilities.status === 'fulfilled') {
       detailCapabilities.value = capabilities.value.data
     }
@@ -220,10 +232,13 @@ async function loadOlderEvents() {
   detailLoading.value = true
   detailError.value = ''
   try {
-    const result = await api.listConnectionEvents(detailConnection.value.id, {
+    const connectionId = detailConnection.value.id
+    const requestGeneration = detailRequestGeneration.value
+    const result = await api.listConnectionEvents(connectionId, {
       limit: 20,
       cursor: detailCursor.value,
     })
+    if (requestGeneration !== detailRequestGeneration.value || detailConnection.value?.id !== connectionId) return
     detailEvents.value = [...detailEvents.value, ...result.data]
     detailCursor.value = result.page.next_cursor ?? null
   } catch (caught) {
@@ -256,7 +271,7 @@ onBeforeUnmount(stopRefresh)
       <el-table v-else :data="rows" stripe>
         <el-table-column prop="name" label="名称" min-width="160" />
         <el-table-column label="渠道" min-width="150"><template #default="{ row }">{{ providerName(row.provider_config_id) }}</template></el-table-column>
-        <el-table-column prop="phone_e164" label="号码" min-width="140"><template #default="{ row }">{{ row.phone_e164 ?? '未绑定' }}</template></el-table-column>
+        <el-table-column label="号码" min-width="140"><template #default="{ row }">{{ maskPhone(row.phone_e164) }}</template></el-table-column>
         <el-table-column label="状态" min-width="110"><template #default="{ row }"><el-tag :type="row.status === 'active' ? 'success' : row.status === 'error' ? 'danger' : 'warning'">{{ labels[row.status as ConnectionStatus] }}</el-tag></template></el-table-column>
         <el-table-column label="操作" min-width="250"><template #default="{ row }">
           <el-button v-if="canCreate && ['pending_authorization','error','disabled','revoked'].includes(row.status)" link type="primary" @click="scan(row)">扫码接入</el-button>
@@ -303,7 +318,7 @@ onBeforeUnmount(stopRefresh)
         <el-descriptions :column="2" border>
           <el-descriptions-item label="名称">{{ detailConnection.name }}</el-descriptions-item>
           <el-descriptions-item label="渠道">{{ providerName(detailConnection.provider_config_id) }}</el-descriptions-item>
-          <el-descriptions-item label="号码">{{ detailConnection.phone_e164 ?? '未绑定' }}</el-descriptions-item>
+          <el-descriptions-item label="号码">{{ maskPhone(detailConnection.phone_e164) }}</el-descriptions-item>
           <el-descriptions-item label="状态">{{ labels[detailConnection.status] }}</el-descriptions-item>
           <el-descriptions-item label="最近检查">{{ formatTime(detailConnection.last_checked_at) }}</el-descriptions-item>
           <el-descriptions-item label="错误码">{{ detailConnection.last_error_code ?? '—' }}</el-descriptions-item>

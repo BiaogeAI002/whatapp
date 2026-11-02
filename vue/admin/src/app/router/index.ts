@@ -11,6 +11,7 @@ export const workspaceViews = {
   'provider-configs': () => import('../../features/workspace/views/ProviderConfigsView.vue'),
   'api-keys': () => import('../../features/workspace/views/ApiKeysView.vue'),
   'api-requests': () => import('../../features/workspace/views/ApiRequestsView.vue'),
+  developer: () => import('../../features/workspace/views/DeveloperView.vue'),
   connections: () => import('../../features/workspace/views/ConnectionsView.vue'),
   conversations: () => import('../../features/workspace/views/ConversationsView.vue'),
   contacts: () => import('../../features/workspace/views/ContactsView.vue'),

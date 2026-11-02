@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
 from app.core.request_id import get_request_id
-from app.modules.developer import observability, service
+from app.modules.connections import service as connection_service
+from app.modules.developer import artifacts, observability, service
 from app.modules.developer import observability_schemas as obs_sch
 from app.modules.developer import schemas as sch
 from app.modules.identity.api import (
@@ -22,6 +23,7 @@ from app.modules.identity.api import (
     _tenant_id,
     check_csrf,
 )
+from app.modules.identity.schemas import JobView
 from app.modules.identity.services.common import ServiceError
 
 router = APIRouter(tags=["developer"])
@@ -52,6 +54,60 @@ def _member_id(actor: dict[str, object]) -> str:
     if not isinstance(value, str) or not value:
         raise ServiceError("AUTH_REQUIRED", "会话缺少成员身份", status_code=401)
     return value
+
+
+def _artifact_response(artifact: artifacts.DeveloperArtifact) -> Response:
+    return Response(
+        content=artifact.content,
+        media_type="application/json",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="{artifact.filename}"',
+            "ETag": artifact.etag,
+            "X-Content-SHA256": artifact.sha256,
+        },
+    )
+
+
+@router.get(
+    "/developer/specification",
+    response_class=Response,
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+)
+def download_developer_specification(request: Request) -> Response:
+    _guard(request, "api_keys.read")
+    return _artifact_response(artifacts.load_specification())
+
+
+@router.get(
+    "/developer/demo",
+    response_class=Response,
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+)
+def download_developer_demo(request: Request) -> Response:
+    _guard(request, "api_keys.read")
+    return _artifact_response(artifacts.load_demo())
+
+
+@router.post(
+    "/api-tests",
+    status_code=202,
+    response_model=SingleEnvelope[JobView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+)
+def create_api_test(body: sch.CreateApiTestRequest, request: Request):
+    actor, session_id = _guard(request, "api_keys.read", mutation=True)
+    _require_permission(actor, "connections.read")
+    service.require_mfa_verified(session_id)
+    row = connection_service.create_read_connection_api_test(
+        _tenant_id(session_id),
+        str(body.connection_id),
+        initiator_id=_member_id(actor),
+    )
+    return SingleEnvelope(data=row, trace_id=get_request_id())
 
 
 @router.get(
