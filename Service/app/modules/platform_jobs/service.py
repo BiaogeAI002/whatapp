@@ -50,6 +50,12 @@ def job_view(row: PlatformJobRun) -> dict[str, Any]:
         "created_at": row.created_at.isoformat(),
         "status_url": f"/api/v1/platform-jobs/{row.id}",
         "version": row.version,
+        "retry_of_job_id": row.retry_of_job_id,
+        "cancel_requested_at": (
+            row.cancel_requested_at.isoformat()
+            if row.cancel_requested_at is not None
+            else None
+        ),
     }
 
 

@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from app.core.request_id import request_id_var
-from app.modules.identity.audit import record_tenant_audit
+from app.modules.identity.audit import record_platform_audit, record_tenant_audit
 from app.modules.identity.services.common import ServiceError
 
 TENANT = "00000000-0000-0000-0000-000000000001"
@@ -53,6 +53,32 @@ def test_writer_flushes_but_does_not_commit():
     session.flush.assert_called_once_with()
     session.commit.assert_not_called()
     session.rollback.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "platform.job.cancel",
+        "platform.job.cancel_request",
+        "platform.job.retry",
+    ],
+)
+def test_platform_job_command_audit_actions_are_registered(action):
+    session = Mock()
+    row = record_platform_audit(
+        session=session,
+        actor_id=ACTOR,
+        actor_type="platform_member",
+        action=action,
+        target_tenant_id=None,
+        resource_type="platform_job",
+        resource_id=RESOURCE,
+        redacted_metadata={"kind": "domain_verification"},
+        trace_id="trace-platform-command",
+    )
+    assert row.action == action
+    assert row.resource_type == "platform_job"
+    session.flush.assert_called_once_with()
 
 
 @pytest.mark.parametrize(
