@@ -1,6 +1,9 @@
 # Impact Register
 
-日期：2026-10-23。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
+日期：2026-10-23；状态同步：2026-11-01。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
+
+> 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次同步前 `main` / `origin/main = 833aab6`。
+> 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
 ## IMPACT-040：REV-025–042 公告、隐私、通知、备份和 Job 补审（2026-11-01）
 
@@ -38,7 +41,7 @@
 | F21 Job | 新增独立 `api_test_read_connection` kind，复用既有 `job_runs` 与 connection worker | 无新表、列或迁移；不算作 `connection_check` |
 | API Client/Admin | 新增受控下载、固定 Job 创建和 `/developer` 页面 | 无通用任意 HTTP 执行器、recipient、header 或 body 输入 |
 | 契约 | 运行时锁、文档 OpenAPI、生成类型同步 | 示例只含占位值；响应 `private, no-store` |
-| 审核状态 | 当前 GPT 技术复查及真实 Chrome/Evolution 验收完成，F08.03-A 为 `connected`；累计功能栈已合入本地 `main` | 完整 F08.03 仍因 `sandbox_send` 延期而未完成；远端尚未推送 |
+| 审核状态 | 当前 GPT 技术复查及真实 Chrome/Evolution 验收完成，F08.03-A 为 `connected`；累计功能栈已合入本地 `main` | 完整 F08.03 仍因 `sandbox_send` 延期而未完成；累计栈和补审修复均已推送 |
 
 直接证据：[F08.03-A 验收手册](F08.03A-DEVELOPER-READONLY-TEST.md)、[实施计划](../superpowers/plans/2026-10-30-f08.03a-developer-contract-readonly-sandbox.md)、REV-046。
 
@@ -138,8 +141,8 @@
 | 分支 | `feat/t06a-quick-replies` |
 | 实现提交 | `46f350c` |
 | 功能状态 | F07.02 connected |
-| 独立技术复查 | REV-014 reviewed（2026-10-25）；发布被首次授权方案阻断 |
-| 合并状态 | 未合并 `main` |
+| 独立技术复查 | REV-014 passed（2026-10-25）；首次授权修复见审核登记表 |
+| 合并状态 | 现已合入并推送 `main`；原首次授权问题已由 REV-014 后续修复关闭 |
 
 ### 直接影响
 
@@ -518,7 +521,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - OpenAPI、生成 TS 类型和 API Client 增加 file columns 与 file import 两条路径；F10.01-B registry 转 `connected`。
 - 文件导入要求 `contacts.import` + `files.read`；UI 还要求 `files.write` 完成 F20 上传，worker 在文件导入的 validation/apply 重验 `files.read`。
 - 真实 Chrome 的 CSV、XLS、XLSX 各自完成 ClamAV ready、冲突选择、确认和刷新恢复；数据库只新增 3 个 Import、6 个联系人和 3 个 ready File，没有同意事件或消息。
-- F10.01-C 错误下载、F10.03 联系人导出、F20 通用文件页/下载票据/删除保留仍未实现；不合并 `main`。
+- F10.01-C 错误下载、F10.03 联系人导出、F20 通用文件页/下载票据/删除保留仍未实现；该状态为原验收时点，本切片现已合并并推送 `main`。
 - 最终门禁：Service 763 passed，line 93.14% / branch 80.06%；rev22 往返/check、Ruff、mypy 125 文件、OpenAPI lock、API Client 38/38、Admin 212/212、typecheck/lint/build 和 Compose 通过。
 - 后续由 IMPACT-013 取代本条的 F10.01-C 错误下载与 F20 下载票据 pending 状态；联系人全量导出、通用文件页和物理清理仍保持后续。
 
@@ -551,7 +554,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 真实 MySQL 自动化覆盖撤权 403、ticket/export 到期与撤销 410、未知/跨租户 404、Range/HEAD、权限撤销时 worker 失败和租约/generation。
 - 最终门禁：Service 790 passed，line 93.07% / branch 80.07%；export/ticket 定向 26 passed；rev23 往返、OpenAPI lock 4/4、API Client 39/39、Admin 213/213、typecheck/lint/build、Ruff、mypy、Compose 和 diff check 通过。
 - F10.01-C 与 F20.01-B 本地转 `connected`；证据见 `docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md`。
-- 独立 GPT 技术复查仍 pending，不授权合并 `main`。
+- REV-020 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## IMPACT-014：F10.03-A 授权联系人导出（2026-10-26）
 
@@ -579,7 +582,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 真实 Chrome 使用遮罩成员和管理员完成 369-byte 遮罩 CSV、375-byte PII CSV、过滤/擦除排除、HEAD 200、Range 206 与跨会话 403。
 - 自动化覆盖 PII 创建拒绝、worker 撤权失败、ticket PII 撤销、跨租户 404、幂等/CAS 与行列上限。
 - 最终门禁：Service 808 passed，line 93.12% / branch 80.19%；API Client 40/40，Admin 215/215，OpenAPI lock 4/4，Ruff、mypy 135 文件、Compose 和 diff check 通过。
-- 证据见 `docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md`；独立 GPT 复查仍 pending，不合并 `main`。
+- REV-021 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 <a id="impact-015"></a>
 
@@ -591,10 +594,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f20.02a-file-safe-delete` |
 | 基线 | `6de2938`，堆叠在 F10.03-A 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | F20.02-A 引用保护、异步安全删除和真实 `/files` 页面 |
 | 功能状态 | F20.02-A `connected` |
-| 独立技术复查 | REV-022 local accepted；独立 GPT 复查 pending |
+| 技术补审（当前） | REV-022 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -640,9 +643,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-022 独立 GPT 技术复查 pending。
+- REV-022 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 - F20.02-B 自动到期、批量保留清理、隐私擦除和运维恢复演练未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-016"></a>
 
@@ -654,10 +657,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f20.02b1-expired-file-retention` |
 | 基线 | `d403980`，堆叠在 F20.02-A 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | F20.02-B1 到期 Export File 字节清理 |
 | 功能状态 | F20.02-B1 `connected` |
-| 独立技术复查 | REV-023 local accepted；独立 GPT 复查 pending |
+| 技术补审（当前） | REV-023 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -696,9 +699,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-023 独立 GPT 技术复查 pending。
+- REV-023 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 - F20.02-B2 隐私擦除、文件配额和备份删除未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-017"></a>
 
@@ -710,10 +713,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f20.02b2a-private-file-download` |
 | 基线 | `5045546`，堆叠在 F20.02-B1 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | DEC16 推荐权限策略和 F20.02-B2A |
 | 功能状态 | F20.02-B2A `connected` |
-| 独立技术复查 | REV-024 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-024 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -748,9 +751,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-024 独立 GPT 技术复查 pending。
+- REV-024 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 - Preview、配额、隐私擦除和任意公开分享未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-018"></a>
 
@@ -762,10 +765,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f20.03a-announcements` |
 | 基线 | `b88cb12`，堆叠在 F20.02-B2A 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 用户要求“规划后开始”并批准 F20.03-A 公告计划 |
 | 功能状态 | F20.03-A `connected` |
-| 独立技术复查 | REV-025 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-025 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -805,9 +808,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-025 独立 GPT 技术复查 pending。
+- REV-025 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 - F20.03-B 字典、平台全局公告、附件、公开投递、通知和分析未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-019"></a>
 
@@ -819,10 +822,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f20.03b-dictionaries` |
 | 基线 | `23aacce`，堆叠在 F20.03-A 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 漂移分析后回复“开始”批准修正版 F20.03-B |
 | 功能状态 | F20.03-B `connected` |
-| 独立技术复查 | REV-026 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-026 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -861,9 +864,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-026 独立 GPT 技术复查 pending。
+- REV-026 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 - 真实消费方历史快照、平台全局字典、任意类别和层级字典未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-020"></a>
 
@@ -875,10 +878,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.01a-audit-log-read` |
 | 基线 | `5b0923a`，堆叠在 F20.03-B 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 批准 F21.01-A 计划并回复“开始任务” |
 | 功能状态 | F21.01-A `connected`；F21 其余页面仍 `demo-only` |
-| 独立技术复查 | REV-027 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-027 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -918,10 +921,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-027 独立 GPT 技术复查 pending。
+- REV-027 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 - AC21.01 尚缺登录失败、角色撤销、通知重试和完整跨日志追踪证据。
 - F21 运行日志、通知记录、Job 管理、隐私审批、运维和恢复仍未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-021"></a>
 
@@ -933,10 +936,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.02a-job-read` |
 | 基线 | `9780937`，堆叠在 F21.01-A 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 批准 F21.02-A 计划并回复“开始实施” |
 | 功能状态 | F21.02-A `connected`；AC21.02 仍部分 |
-| 独立技术复查 | REV-028 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-028 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -974,10 +977,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-028 独立 GPT 技术复查 pending。
+- REV-028 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 - AC21.02 尚缺重复领取、租约失效、retry/cancel、unknown 外部结果和权限撤销证据。
 - F21 运行日志、通知记录、隐私审批、平台 Job 和运维恢复仍未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-022"></a>
 
@@ -989,10 +992,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.02b-pending-job-cancel` |
 | 基线 | `a49307b`，堆叠在 F21.02-A 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 批准 F21.02-B 计划并要求快速解决后继续开发 |
 | 功能状态 | F21.02-B `connected`；AC21.02 仍部分 |
-| 独立技术复查 | REV-029 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-029 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1030,10 +1033,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-029 独立 GPT 技术复查 pending。
+- REV-029 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 - AC21.02 尚缺 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销证据。
 - F21 运行日志、通知记录、隐私审批、平台 Job 和运维恢复仍未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-023"></a>
 
@@ -1045,10 +1048,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.02c-safe-internal-job-retry` |
 | 基线 | `6ed8353`，堆叠在 F21.02-B 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 审阅计划后要求“记录并开始” |
 | 功能状态 | F21.02-C `connected`；AC21.02 仍部分 |
-| 独立技术复查 | REV-030 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-030 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1074,7 +1077,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 - 真实 Chrome 已完成：源 Job 不可变、File retrying、child 可领取、幂等 200、重复 key/unsupported 409、reader 403、跨租户 404。
 - 完整 Service 922 passed；coverage line 93.17% / branch 80.39%；API Client 48/48；Admin 247/247。
 - AC21.02 仍缺外部重试、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销证据。
-- REV-030 独立复查 pending；当前堆叠分支不合并 `main`。
+- REV-030 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 <a id="impact-024"></a>
 
@@ -1086,10 +1089,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.02d-local-inflight-cancel` |
 | 基线 | `8dc8370`，堆叠在 F21.02-C hardening 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 批准 F21.02-C hardening 与 F21.02-D 合并计划并要求开始 |
 | 功能状态 | F21.02-D `connected`；AC21.02 仍部分 |
-| 独立技术复查 | REV-031 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-031 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1129,10 +1132,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-031 独立 GPT 技术复查 pending。
+- REV-031 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 - AC21.02 尚缺外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job 证据。
 - F21 运行日志、通知、隐私审批和运维恢复仍未实施。
-- 当前堆叠分支不合并 `main`。
+- 本切片现已合并并推送 `main`。
 
 <a id="impact-025"></a>
 
@@ -1144,10 +1147,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.03a-privacy-request-review` |
 | 基线 | `ccc7cf3`，堆叠在 F21.02-D 之后 |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 用户要求开始 F21.03-A 并尽量快；按已冻结计划执行 |
 | 功能状态 | F21.03-A `connected`；F21.03 与 AC21.03 仍部分 |
-| 独立技术复查 | REV-032 local accepted；独立 GPT pending |
+| 技术补审（当前） | REV-032 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1191,10 +1194,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 ### 未关闭门禁
 
-- REV-032 独立 GPT 技术复查 pending。
+- REV-032 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 - F21.03 实际 export/erase execution、worker、visitor/site identity、平台请求、
   缓存/对象/备份处理和恢复演练仍未完成。
-- F21 运行日志、通知和运维恢复仍待后续；当前堆叠分支不合并 `main`。
+- F21 运行日志、通知和运维恢复仍待后续；本切片现已合并并推送 `main`。
 
 <a id="impact-026"></a>
 
@@ -1206,9 +1209,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.03b1-contact-privacy-export` |
 | 基线 | F21.03-A `81ce7a3` |
-| `main` | 未合并本分支 |
+| 验收时 `main` | 原记录未指定提交；现已合并并推送，见补审状态 |
 | 功能状态 | F21.03-B1 `connected`；F21.03/AC21.03 仍部分 |
-| 独立技术复查 | pending |
+| 技术补审（当前） | REV-033 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1247,7 +1250,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 - Contact erase、附件字节、visitor/site identity、平台请求、缓存/对象/
   备份处理和恢复演练。
-- F21.03/AC21.03 不整体关闭；独立复查 pending；当前分支不合并 `main`。
+- F21.03/AC21.03 不整体关闭；REV-033 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 <a id="impact-027"></a>
 
@@ -1259,9 +1262,9 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.03b2-contact-privacy-erase` |
 | 基线 | F21.03-B1 `b3a6a47` |
-| `main` | 未合并本分支 |
+| 验收时 `main` | 原记录未指定提交；现已合并并推送，见补审状态 |
 | 功能状态 | F21.03-B2 `connected`；F21.03/AC21.03 仍部分 |
-| 独立技术复查 | REV-034 pending |
+| 技术补审（当前） | REV-034 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1297,7 +1300,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 - Provider 远端副本、既有备份物理改写、对象存储/缓存和真实恢复演练。
 - visitor/site identity 与平台主体。
-- F21.03/AC21.03 不整体关闭；REV-034 独立复查 pending；不合并 `main`。
+- F21.03/AC21.03 不整体关闭；REV-034 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 <a id="impact-028"></a>
 
@@ -1309,10 +1312,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.02e-message-unknown-reconciliation` |
 | 基线 | F21.03-B2 `9f535e4` |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 先完成漂移评估，再按 F21.02-E 收敛范围开始 |
 | 功能状态 | F21.02-E `connected`；AC21.02 external unknown 子项补充 |
-| 独立技术复查 | REV-035 pending |
+| 技术补审（当前） | REV-035 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1351,7 +1354,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 - Provider 主动状态查询、人工补账运维流程和 T14 恢复重放。
 - 外部 Job/平台 Job 命令、通知重试与运行日志。
-- REV-035 独立 GPT 技术复查 pending；当前分支不合并 `main`。
+- REV-035 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 <a id="impact-029"></a>
 
@@ -1363,10 +1366,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.02fa-job-recovery-evidence` |
 | 基线 | F21.02-E `d13eb32` |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 漂移与影响分析后回复“开始” |
 | 功能状态 | F21.02-F-A 本地恢复证据 connected；AC21.02 外部部分仍待后续 |
-| 独立技术复查 | REV-036 pending |
+| 技术补审（当前） | REV-036 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1404,7 +1407,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 - 外部 Job unknown/cancel/retry、平台 Job、通知与远程运行日志。
 - AC21.03 备份恢复、RPO/RTO 和恢复后 unknown 不重放演练。
-- REV-036 独立技术复查 pending；不合并 `main`。
+- REV-036 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 <a id="impact-030"></a>
 
@@ -1416,10 +1419,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.01b-permission-audit` |
 | 基线 | F21.02-F-A `130a689` |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 用户明确要求开始 F21.01-B superpower 流程 |
 | 功能状态 | F21.01-B `connected`；AC21.01 的登录失败/通知重试仍部分 |
-| 独立技术复查 | REV-037 pending |
+| 技术补审（当前） | REV-037 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1454,7 +1457,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 
 - 登录失败/MFA 失败/未知主体安全审计。
 - 通知重试/通知日志、平台审计查询和平台 Job。
-- AC21.01 不整体关闭；REV-037 independent review pending；不合并 `main`。
+- AC21.01 不由本项补审整体关闭；REV-037 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 <a id="impact-031"></a>
 
@@ -1466,10 +1469,10 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | --- | --- |
 | 功能分支 | `feat/f21.01c-auth-failure-audit` |
 | 基线 | F21.01-B `a7401b1` |
-| `main` | `29cd54a`，未合并本分支 |
+| 验收时 `main` | `29cd54a`（原验收基线）；现已合并并推送，见补审状态 |
 | 用户批准范围 | 用户要求继续 F21.01-C 计划并开始 |
 | 功能状态 | F21.01-C `connected`；AC21.01 仅剩通知重试/通知日志 |
-| 独立技术复查 | REV-038 pending |
+| 技术补审（当前） | REV-038 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 直接影响
 
@@ -1505,7 +1508,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 ### 未关闭门禁
 
 - 成功登录审计、通知重试/通知日志、平台 Job、审计导出和证据包执行。
-- AC21.01 不整体关闭；REV-038 independent review pending；不合并 `main`。
+- AC21.01 不由本项补审整体关闭；REV-038 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 <a id="impact-032"></a>
 
@@ -1516,7 +1519,7 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 | 功能分支 | `feat/f21.01d-notification-logs-retry` |
 | 基线 | F21.01-C `b0946b3` |
 | 功能状态 | F21.01-D `connected`；真实 SMTP smoke `not_run` |
-| 独立技术复查 | REV-039 pending |
+| 技术补审（当前） | REV-039 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 影响
 
@@ -1607,7 +1610,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | --- | --- |
 | 功能分支 | `feat/f21.02h1a-platform-jobs-read` |
 | 功能状态 | H1A backend local accepted |
-| 独立技术复查 | REV-042 pending |
+| 技术补审（当前） | REV-042 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 - 新增 global `platform_job_runs`，与 tenant `job_runs` 物理分离；不迁移现有
   `domain_verification`。
@@ -1627,7 +1630,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | --- | --- |
 | 功能分支 | `feat/f21.02g-connection-job-recovery` |
 | 功能状态 | F21.02-G local accepted / connected |
-| 独立技术复查 | REV-041 pending |
+| 技术补审（当前） | REV-041 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 - `connection_check` / `connection_revoke` 的 Job claim 增加 60 秒租约、
   单调 generation 和单连接 live-lease 串行化。
@@ -1648,7 +1651,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | --- | --- |
 | 功能分支 | `feat/t14a-drift-fixes` |
 | 功能状态 | T14-A local accepted |
-| 独立技术复查 | REV-040 pending |
+| 技术补审（当前） | REV-040 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md) |
 
 ### 影响
 

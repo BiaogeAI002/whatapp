@@ -1,6 +1,6 @@
 # WhatsApp 运营与客服平台
 
-状态：0.3.0-draft，文档候选；T01 工程骨架已于 2026-09-16 验收，T02-P1 tenant-M 与身份物理基础已于 2026-09-21 通过真实 MySQL CI。T02 P2-P5、platform P、组织/角色/支持访问及其他产品 AC 尚未实施，不能由 P1 结果推断整个业务平台已完成。
+状态更新：2026-11-01。T01/T02/T03 已验收；F01–F03、F05、F09 当前批准范围完成，F04/F06/F07/F08/F10/F20/F21 已有真实切片，F11–F19/F22 的对应真实 API 页面尚未接入。REV-016–042 共 27 项已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。功能域和生产门槛分别跟踪，详见[开发进度](../progress/whatapp-development-progress.md)与[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)。
 
 ## 项目目的
 
@@ -27,6 +27,6 @@
 
 ## 开始开发的条件
 
-先批准产品基线、租户模式和技术栈，再确认首个子系统的模型/API/状态/测试计划。候选技术路线为 FastAPI + Vue/NaiveUI，另一候选为 Spring Boot + Vue/Arco；当前不固定版本、不安装组件、不提供无效启动命令。
+先批准产品基线、租户模式和技术栈，再确认首个子系统的模型/API/状态/测试计划。已批准技术路线为 FastAPI + Vue/NaiveUI + MySQL 8；Spring Boot + Vue/Arco 只保留为原始资料对照，不并行实施。
 
-当前获批的实现范围仅为 T02-P1 tenant M-face 与身份物理基础。真实 MySQL 测试只允许使用隔离 `_test` schema；CI 集成门禁已加入但尚待实际运行结果。其他任务、P 面和部署仍依其审批与合同门槛推进。
+当前实现和验收范围以 [TASKS](../delivery/TASKS.md)、[DECISIONS](DECISIONS.md) 和[工作记录](../WORK-LOG.md)为准，已包含 P/M/S 身份及后续获批业务切片。真实 MySQL 测试只允许使用隔离 `_test` schema；最新补审已记录 1305 项后端通过、独立 line/branch 门禁和合并后 67 项定向复验。尚未批准能力和生产部署仍依各自门槛推进。

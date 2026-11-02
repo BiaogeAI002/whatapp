@@ -86,3 +86,10 @@ pnpm --filter @wa/api-client test
 ## 合并与推送结果
 
 修复提交 `c6389ac0489227a5999d29b4677861a45d7ac31d` 已快进合入 main。合并后的干净 main 复验通知、备份、契约和台账共 67 passed（23.79 秒），随后 push 成功：`27ce5fd..c6389ac main -> main`。原有用户未提交改动已按路径备份/保存并恢复，没有进入修复提交。原 27 项债务均完成当前 GPT 技术补审；外部和产品门槛仍按登记表保留。[最终机器汇总](artifacts/rev025-042/verification-result.json)。
+
+## 关联文档同步后的 HTTP 补验（2026-11-01）
+
+- 本次为文档同步收尾复验，使用当前工作区代码与既有 t02-p5b Python 环境，无产品代码变更。
+- 沙箱内 HTTP TestClient 卡在 AnyIO BlockingPortal 的跨线程 future；不依赖应用的最小 socketpair.send 也返回 EPERM，portal.call 无法完成，确认是执行环境通信限制。
+- 相同测试组在沙箱外执行：Service 目录下 `python -m pytest tests/unit/delivery tests/unit/contracts --no-cov -q -o faulthandler_timeout=10`，**15 passed，2 个依赖弃用警告，0.66 秒**，HTTP 两项均通过。
+- 此前中断不计作通过；本次完整退出码为 0。无需为此修改应用、锁定新依赖或增加产品功能，也不构成新的浏览器/MySQL 全量/外部服务验收。

@@ -1,13 +1,22 @@
 # 文档工作记录
 
+## 2026-11-01：补审完成后的关联文档同步
+
+- 文档同步前核验 `main` / `origin/main = 833aab6`；REV-016–024 修复 `27ce5fd`、REV-025–042 修复 `c6389ac` 均已合并并推送。原 27 项审核债务已完成当前 GPT 直接技术补审；没有有效第二代理报告。
+- 同步审核登记、TASKS、IMPACT、进度与逐项验收报告；原日期、测试数字和截图保留为历史证据。主检出与 IDE 的 t02-p5b 文档分别精确更新，未同步分支或覆盖其他改动。
+- 最近代码证据为后端 1305 passed / line 92.92% / branch 80.93%、Admin 299、Client 56、合并后 67 项；本次未重跑全量或浏览器。生产 OPS-001、真实 SMTP、剩余 DEC 与产品范围仍按台账保留。
+- 验证：主检出与 IDE 副本合计 76 个 Markdown 路径、144 个新增相对链接、54 条审核行与 54 个任务补审完成标记检查通过；JSON 可解析，Mermaid 内容及保护的代码/PNG/SVG 哈希不变，两处 diff check 通过。
+- 定向台账/契约验证：先运行 delivery、schema 与直接 handler 测试 13 passed；完整组 HTTP TestClient 在沙箱中停滞。2026-11-01 定位根因：最小 socketpair.send 返回 EPERM，AnyIO BlockingPortal 跨线程唤醒无法完成；同一虚拟环境/代码在沙箱外完整组 15 passed / 2 个依赖弃用警告，耗时 0.66 秒。命令为 Service 目录下既有 t02-p5b Python 环境执行 python -m pytest tests/unit/delivery tests/unit/contracts --no-cov -q -o faulthandler_timeout=10。未修改产品代码或补装依赖；主检出原虚拟环境缺 xlrd 的问题独立保留。
+- 本条记录文档同步完成时的状态；后续提交与推送结果见文首追加记录。
+
 ## 2026-11-01：REV-016–024 实质代码补审与修正
 
 - 从 main d097554 建立隔离修复分支，审阅联系人/同意、手工与文件导入、私有文件、两类导出、删除、保留和票据共 9 项。当前 GPT 直接审查；子代理未返回有效报告，未计作第二审查证据。
 - 已复现并修复并发 ensure、非法 cursor 500、同意历史无界及跨对象竞态、自定义列建议阻断、XLSX 物理行预算、cancelled DTO、停用租户排队动作和 retention 多 owner 漏算。无新表/迁移，无范围扩张。
 - 专用 MySQL wa_rev016_024_review_test：首轮四域 202 passed（含 rev19–25 往返/check），最新 parser 12、Client 56、Admin 297、Ruff/mypy 通过。冻结源码后端全量 1283 passed / line 92.92% / branch 80.86%；扫描器空响应 fail-open 随后修正，scanner/MySQL 上传扫描补验 13 passed，最终 Ruff/mypy 通过。
-- 逐项证据/未重跑项见 docs/delivery/REV-016-024-TECHNICAL-REVIEW.md；REV-025–042 共 18 项继续待审。首批 9 项技术补审 passed，按用户既有授权合入 main；不声称存在有效第二审查人报告。
+- 逐项证据/未重跑项见 docs/delivery/REV-016-024-TECHNICAL-REVIEW.md；该首批完成时 REV-025–042 尚待审，现已由后续批次补审关闭。首批 9 项技术补审 passed，修复提交 27ce5fd 已快进合入 main；合并后 34 项针对性检查通过。首批当时未推送；后续 `27ce5fd` / `c6389ac` 及收口 `833aab6` 均已推送。不声称存在有效第二审查人报告。
 
-## 2026-11-01：累计功能栈合并至本地 main
+## 2026-11-01：累计功能栈合并至 main
 
 - 用户授权当前 GPT 在技术门禁满足时直接合并。修正组织验收测试对旧 tenant `job_runs` 的断言后，真实 MySQL 全量 **1251 passed**；覆盖率门禁 line **92.84%**、branch **80.72%**；迁移往返与 `alembic check`、Ruff、mypy、compileall、前端 workspace lint/typecheck/test/build、JSON/diff check 均通过。
 - `feat/f08.03a-developer-spec-readonly-sandbox` 最终提交为 `321120a`，累计功能栈以 merge commit `67646435c61e0c61f16a7d16bd42c6b595a0e8bb` 合入本地 `main`。`origin/main` 仍为 `29cd54a0c33dca0e678b07377c462cb8eca584c4`，本次未推送。

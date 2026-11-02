@@ -4,6 +4,13 @@
 
 > 执行阶段先用 `superpowers:writing-plans` 将已批准工作包转成包含实际测试代码、精确实现路径、预期失败/通过命令的小任务，再按 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 实施。本文是任务登记，不是已批准逐行代码计划。
 
+## 当前实施与补审状态（2026-11-01）
+
+- 本次文档同步前 `main` / `origin/main = 833aab6`；两批修复已合并并推送。
+- REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。
+- [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
+- 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
+
 ## 1. 本轮文档任务
 
 - [x] DOC00 建立文档中心、现状 README、功能/PRD/决策、AI 规则入口。
@@ -33,7 +40,7 @@
 | T01 | done；DEC01/02/10、DOC06 | 工程与工具链（骨架实施完毕，CI 证据见 WORK-LOG） | 候选 `Service/`、`vue/`、`packages/`、`infra/`、测试/锁文件/CI；Java 路线需重新定结构 | 新环境启动/健康/三端构建；秘密/fake 生产禁用；未装工具不称通过 |
 | T02 | done（P1-P5 + P5b 全相位：P1 2026-09-21，P2/P3/P4 2026-09-23，P5 2026-09-24，P5b MFA step-up 2026-09-27） | P1：F01 tenant M 面闭环及 G/T 身份物理地基；P2：P 平台身份闭环（bootstrap CLI、`/platform-auth` 路由组、audience 隔离、登录节流 rev4）；P3：F02/F03 组织·成员·角色·菜单·资源授权 + P 面租户元数据/域名验证 Platform Job 与 DNS worker（F21.02-H1C-A） + `GET /jobs/{id}` 作业读取；P4：F03.03 支持访问 S 面——P 申请、M 审批（L6 行锁+子集+非自批）生成限时 grant、P 换独立 S 只读会话（三重绑定）、S 注册表白名单只读（AC03.03 S 面）；P5：F01 密码重置（O 面防枚举 202 + L3 一次性消费 + 改密吊销跨租户 M/P 全会话、S 连带惰性失效）、切换租户（必须已属于目标租户、换上下文撤旧发新、restricted 降级）、会话列表与撤销（本人/授权管理员、列表四键白名单不回 token）；P1-P5 全相位收官；P5b：DEC11 ② 切换进管理员上下文 MFA step-up——`POST /auth/mfa/step-up` 验 TOTP 置会话标记、switch 目标权限命中 `ADMIN_PERMISSIONS` 时要求该标记（403 固定文案指路）、rev7 加 `auth_sessions.mfa_verified` | `Service/app/modules/identity/`、rev6（support_access_requests/support_access_grants/support_sessions）、rev7（auth_sessions.mfa_verified）、隔离 MySQL tests | P5b MFA step-up CI [run 36310989590](https://github.com/BiaogeAI002/whatapp/actions/runs/36310989590)：442 passed，line 97.44%、branch 91.87%；P5 CI [run 35998049328](https://github.com/BiaogeAI002/whatapp/actions/runs/35998049328)：419 passed，line 97.40%、branch 91.71%；P4 CI [run 35967428891](https://github.com/BiaogeAI002/whatapp/actions/runs/35967428891)：383 passed，line 97.24%、branch 91.12%；P3 CI [run 35882747148](https://github.com/BiaogeAI002/whatapp/actions/runs/35882747148)：321 passed，line 96.78%、branch 89.63%；P2 CI [run 35835149584](https://github.com/BiaogeAI002/whatapp/actions/runs/35835149584)：166 passed，line 95.95%、branch 86.59%；P1 CI：122 passed，line 94.76%、branch 82.32%；AC01.03、AC02.03 队列停发、套餐不在 P1-P5；AC03.03 下载面属 T12 |
 | T03 | done；T02、DEC04（已批）；rev8 + 浏览器 AC05 与 F05.03-A 连接可观测性已完成 | F05，F04/19 连接部分 | connections、provider adapter（Evolution 首发、WAHA 备选）、onboarding、连接详情/能力/事件、健康检查 Job 轮询 | AC05 + AC05.03A，自有账号内核扫码接入与撤销真实证明，能力不虚报 |
-| T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F10.01-C error download done/connected；F20.01-A/B private-file and download core、F20.02-A/B1/B2A done/connected；其余 F06.02/F06.03 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files/exports、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A、AC20.02A、F20.02-B1/B2A 已通过；AC06.02/06.03、AC10.02/03、隐私擦除后续 |
+| T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F10.01-C error download done/connected；F20.01-A/B private-file and download core、F20.02-A/B1/B2A done/connected；其余 F06.02/F06.03 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files/exports、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A、AC20.02A、F20.02-B1/B2A 已通过；AC06.02/06.03、完整 AC10.02/03 后续；Contact 本地隐私擦除已由 F21.03-B2 完成 |
 | T05 | in progress；T05-A/B/C 与 F08.03-A done/connected；T04、DEC09；计费型 F08.02B、sandbox_send、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08.03-A 评审工件与 read_connection Job、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测、K 会话只读、固定契约/示例下载和只读 provider 测试已接入；计费用量、发送沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 与 F08.03-A 已通过；完整 AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
 | T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；F07.01-A done/connected；F07.01-B/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | A1/A1H/A2F 已落地话术和关键词；F07.01-A 已落地 rev18 管理端会话、消息、成员 view、CAS 状态流转和管理页 | AC07.02、AC09.01-03、AC07.01A 已通过；公开访客入口/邀请 AC07.01 全域与 AC07.03 后续 |
 | T07 | in progress；F10.01-A/B/C 与 F10.03-A 联系人导出 done/connected；活动、模板和公开订阅核验 planned；T04/T05 | F10/F11 导入、导出与营销剩余面 | contact imports/exports、campaigns/message_templates/worker、导入/活动/报告页 | AC10.01A/B 与 F10.03-A 已通过；AC10.02/03、AC11 后续 |
@@ -62,7 +69,7 @@ T04 实施发送所必需的额度事务原语（bucket/reservation），T05 才
 
 工作包之间公共合同变化先更新 PRD/状态/模型/API/AC/traceability，评审影响再实施。不能同时改两个不相干模块逃避验收，也不能把别的任务输出加入本次提交。
 
-## 6. 本轮结束后
+## 6. 原文档冻结轮次结束时（历史记录）
 
 DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 tenant-M 子范围已通过隔离 MySQL gate 并标记 done（当时的阶段注记）；T02 后续 P2-P5 各自分批编写计划并已全部执行完毕——T02 overall 现为 done（P1-P5 全相位 2026-09-24 + P5b DEC11 ② MFA step-up 2026-09-27，见上表），未以任何单相位验收扩张范围。下一步为 T03+（业务域，DEC04 已批 2026-10-21，待 T03 契约实测钉版与任务计划）。
 
@@ -105,7 +112,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 追加式同意历史、未来时间拒绝、grant/withdraw、乱序最终状态推导和 opt-out 抑制已实现。
 - [x] API Client 七方法与 `/contacts`、`/consents` 真实页面已接入。
 - [x] 真实 Chrome 验证管理员创建/编辑/搜索/标签、grant→withdraw→opt-out，以及只读成员遮罩和隐藏写入口。
-- [ ] 导出、公开订阅确认、营销发送、供应商号码注册检查继续归后续工作包。
+- [ ] 公开订阅确认、营销发送和供应商号码注册检查仍未实现；联系人导出已由 F10.03-A 完成。
+
+- [x] REV-016 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## F10.01-A 联系人手工导入（2026-10-26）
 
@@ -117,7 +126,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 应用阶段复用既有联系人，不覆盖名称、标签、source、同意、退订、suppression 或擦除状态；重复确认不重复创建。
 - [x] `/contact-imports` 替换固定演示为真实手工导入页；文件上传保持禁用并指向 F10.01-B。
 - [x] 真实 Chrome 通过 6 行混合输入、冲突选择、processing 刷新、完成结果和非 PII 遮罩。
-- [x] F10.01-C 错误清单下载已由后续切片完成；F10.03 联系人全量导出仍为后续。
+- [x] F10.01-C 错误清单下载已由后续切片完成；F10.03-A 联系人导出也已由后续切片完成。
+
+- [x] REV-017 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## F10.01-B 文件联系人导入（2026-10-26）
 
@@ -128,8 +139,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `/contact-imports` 增加真实上传、扫描等待、列映射、自定义变量、权限控制和 trace 展示，并保留原 validation/冲突/确认 UI。
 - [x] 真实 Chrome 对 CSV、XLS、XLSX 分别完成上传→ClamAV ready→映射→冲突选择→确认→completed→刷新恢复；pending File 返回 `409 FILE_NOT_READY`。
 - [x] 最终门禁：Service 763 passed，line 93.14% / branch 80.06%；rev22 往返/check、Ruff、mypy、OpenAPI lock、API Client 38/38、Admin 212/212、typecheck/lint/build 和 Compose 通过。
-- [x] F10.01-C 错误清单下载已由后续切片完成；F10.03 联系人全量导出、通用 F20 `/files` 产品页、删除/引用/保留继续后续。
-- [ ] 不合并 `main`，等待独立 GPT 技术复查。
+- [x] F10.01-C 错误清单下载已由后续切片完成；F10.03-A 联系人导出、通用 `/files` 页面、删除/引用/保留也已由后续切片完成。
+
+- [x] REV-019 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## F10.01-C / F20.01-B Import 错误清单下载（2026-10-26）
 
@@ -141,7 +153,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 真实 Chrome 对 4 行合成 Import 完成 239-byte CSV 下载、BOM/公式防护、HEAD 200、同会话 Range 206 和跨会话 403。
 - [x] 自动测试覆盖撤权 403、ticket/export 过期与撤销 410、未知/跨租户 404、worker 权限撤销失败、租约/generation 和 rev23 往返。
 - [x] 最终门禁：Service 790 passed，line 93.07% / branch 80.07%；export/ticket 定向 26 passed；OpenAPI、API Client、Admin、Ruff、mypy 和 Compose 通过。
-- [ ] F10.03 联系人全量导出、通用 `/files` 页面、任意 File ticket、公开下载和物理清理继续后续。
+- [ ] 公开下载仍未开放；联系人导出、通用文件页、私有 File ticket、删除和到期清理已由后续切片完成。
+
+- [x] REV-020 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## F10.03-A 授权联系人导出（2026-10-26）
 
@@ -152,7 +166,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `/contacts` 增加导出对话框和完整号码权限开关；API Client 增加通用 `createExport`。
 - [x] 真实 Chrome 通过遮罩/PII CSV、公式防护、擦除/过滤排除、HEAD 200、Range 206 和跨会话 403。
 - [x] 最终门禁：Service 808 passed，line 93.12% / branch 80.19%；API Client 40/40、Admin 215/215、OpenAPI、Ruff、mypy 和 Compose 通过。
-- [ ] File 物理清理、引用删除和通用 `/files` 页面继续归 F20.02 后续；不合并 `main`。
+- [x] 通用文件页、引用保护、私有删除和到期清理已由 F20.02-A/B1/B2A 完成。
+
+- [x] REV-021 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## F20.02-A 私有文件引用保护与安全删除（2026-10-26）
 
@@ -164,7 +180,10 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `FilesView.vue` 接入真实列表、引用、权限、CAS 删除、Job 轮询、刷新和 trace 错误；registry 转 F20.02-A connected。
 - [x] OpenAPI 锁与生成 TS 类型同步 `FileReferenceView.references` 和 DELETE 路由。
 - [x] 真实 Chrome 通过 Contact Import/Export 引用阻断、扫描状态 409、跨租户 404、幂等重放、UI/API 删除和磁盘字节移除。
-- [ ] F20.02-B 自动到期、批量保留清理、隐私擦除和 OPS 策略后续实施；不合并 `main`。
+- [x] Export 到期清理由 F20.02-B1 完成，Contact 本地隐私擦除由 F21.03-B2 完成。
+- [ ] 生产清理调度和恢复门槛仍归 OPS-001。
+
+- [x] REV-022 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## F20.02-B1 到期 Export File 自动清理（2026-10-26）
 
@@ -174,7 +193,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 独立 `file-retention-worker`、dry-run/max-runs/process-jobs CLI 和 Compose 调度已实现。
 - [x] `/files` 显示 `expires_at`；只有成功 Export 且到期时显示“已到期，等待清理”，owner pending 不误报。
 - [x] 真实 Chrome/CLI：dry-run 选 1；正式清理 1；到期对象字节消失；未到期、Contact Import、owner pending 对象均保留。
-- [ ] F20.02-B2 隐私擦除、文件存储配额、preview/缩略图和备份删除仍待后续；任意 File 下载由后续 B2A 完成；不合并 `main`。
+- [ ] Contact 本地隐私擦除已由 F21.03-B2 完成；文件配额、preview/缩略图和备份副本删除仍未实现。
+
+- [x] REV-023 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## F20.02-B2A 私有 File 下载票据（2026-10-27）
 
@@ -184,7 +205,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 跨 member/session、跨租户、撤权、非 ready、活动删除、到期和存储缺失均有测试。
 - [x] 真实 Chrome：42-byte 完整下载、Range 206、缺 PII 403、新会话复用 403。
 - [x] 最终门禁：Service 845 passed，line 92.85% / branch 80.10%；rev25 check、OpenAPI 双跑、API Client 42/42、Admin 224/224、typecheck/lint/build、Ruff、mypy 139 文件和 Compose 通过。
-- [ ] 隐私擦除、文件配额、preview/缩略图、公开分享和 K/S/P 下载仍待后续；不合并 `main`。
+- [ ] Contact 本地隐私擦除已由 F21.03-B2 完成；文件配额、preview/缩略图、公开分享和 K/S/P 下载仍未开放。
+
+- [x] REV-024 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
 
 ## F20.03-A 公告发布核心（2026-10-27）
 
@@ -194,7 +217,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `/announcements` 从演示页切换为真实 API 页面，支持权限控制、草稿/发布/到期状态、trace 错误和无 demo fallback。
 - [x] 真实 Chrome：草稿→发布 v2→编辑 v3→停用 v4；只读成员无写入口；跨租户 404；HTML 只作为文本显示。
 - [x] 最终门禁：Service 859 passed，line 92.87% / branch 80.09%；rev26 check、OpenAPI 双跑、API Client 43/43、Admin 229/229、Ruff、mypy 144 文件和 Compose 通过。
-- [ ] F20.03-B 字典、平台全局公告、附件、公开投递和公告分析继续后续；不合并 `main`。
+- [ ] 字典已由 F20.03-B 完成；平台全局公告、附件、公开投递和公告分析仍未实现。
+
+- [x] REV-025 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F20.03-B 字典值管理（2026-10-27）
 
@@ -204,7 +229,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `/dictionaries` 从演示页切换为真实 API 页面；移除伪 referenceCount 和“历史引用”抽屉。
 - [x] 真实 Chrome：`Offline_Event→offline_event`、改名、停用/启用 v4、重复 code/旧版本 409、只读隐藏和跨租户 404。
 - [x] 最终门禁：Service 873 passed，line 92.83% / branch 80.11%；rev27 check、OpenAPI 双跑、API Client 44/44、Admin 233/233、Ruff、mypy 149 文件和 Compose 通过。
-- [ ] 真实消费方历史快照、平台全局字典和任意类别继续后续；不合并 `main`。
+- [ ] 真实消费方历史快照、平台全局字典和任意类别仍未实现。
+
+- [x] REV-026 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.01-A 租户审计只读查询（2026-10-27）
 
@@ -215,7 +242,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] API Client、OpenAPI lock、生成 TypeScript、frontend registry 和 runtime demo 清理同步；F21 其余页面保持 demo-only。
 - [x] 真实 Chrome：审批 201 → audit 页面过滤 1 行；只读成员可见；无权限 403；跨租户 0 行；敏感值缺席；截图与 JSON 已归档。
 - [x] 完整 Service 882 passed，line 92.88% / branch 80.15%；rev28 往返、OpenAPI 双跑、API Client 45/45、Admin 238/238、全 workspace 门禁、Ruff、mypy 153 文件和 Compose 通过。
-- [ ] AC21.01 的登录失败、角色撤销、通知重试和 F21 其余页面继续后续；REV-027 独立复查 pending；不合并 `main`。
+- [ ] 权限变更、认证失败及通知日志/重试已由 F21.01-B/C/D 完成；真实 SMTP smoke 和运行日志仍待完成。
+
+- [x] REV-027 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-A 租户 Job 只读查询（2026-10-27）
 
@@ -227,7 +256,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] API Client、OpenAPI lock、生成 TypeScript、frontend registry 和 runtime demo 同步；F21 运行日志/通知/隐私保持 demo-only。
 - [x] 真实 Chrome：邀请发放生成 succeeded Job；列表过滤/详情正常；无 jobs.read 的成员仍可读取旧 status_url；列表 403、跨租户空列表/404；无 mutation 控件。
 - [x] Service 完整运行 888 passed；旧审核台账断言更新后单项通过，当前总计 889。line 92.91% / branch 80.23%；rev29 往返、OpenAPI 双跑、API Client 46/46、Admin 241/241、全 workspace 门禁、Ruff、mypy 153 文件和 Compose 通过。
-- [ ] AC21.02 的重复领取、租约失效、cancel/retry、unknown 外部结果和权限撤销继续后续；REV-028 独立复查 pending；不合并 `main`。
+- [ ] 本地取消/重试/租约恢复、消息 unknown 对账和平台 Job 读取已由后续切片完成；外部取消/通用重试、人工补账和完整平台命令仍未开放。
+
+- [x] REV-028 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-B 待领取 Job 取消（2026-10-27）
 
@@ -237,7 +268,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `/jobs` 只对有权限的 pending 行显示取消入口，确认文案限定为 worker 领取前，并以服务端响应更新行。
 - [x] 真实 Chrome：pending file_scan -> cancelled v2；worker claim 为空、File 不变、stale 409、reader 403、跨租户 404、无 retry 入口。
 - [x] Service 894 passed；API Client 47/47、Admin 244/244、全 workspace 构建和类型检查通过；全量 coverage line 92.98% / branch 80.31%。
-- [ ] AC21.02 的 retry、running/retrying cancel、unknown 外部结果、租约丢失和权限撤销继续后续；REV-029 独立复查 pending；不合并 `main`。
+- [ ] 安全内部重试、在途取消和本地租约恢复已由 F21.02-C/D/F-A 完成；外部取消/通用重试和人工补账仍未开放。
+
+- [x] REV-029 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-C 安全内部 Job 重试（2026-10-28）
 
@@ -250,7 +283,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] F21.02-C-H 修正 200/202/428 契约与 24 小时重放窗口，并发同 key 收敛到同一 child，过期 key 清理但仍拒绝第二 child。
 - [x] 补齐五类资源指针/状态/到期、原发起人停用、审计失败回滚、API 头格式、不同 source version、unknown source 和 restricted 会话回归；retry policy/API 42 passed。
 - [x] 硬化最终门禁：Service 941 passed，line 93.21% / branch 80.56%；OpenAPI 双跑 SHA-256 `e611bff01fbd7f167a9babc0d2af651b0c7c17f01ce320e2d075eb6cae43d090`；Ruff、mypy 154 文件、Alembic、`pnpm check`、Compose 和 diff check 通过。
-- [ ] AC21.02 的外部重试、unknown 外部结果、租约丢失故障注入、权限撤销恢复和平台 Job 继续后续；不合并 `main`。
+- [ ] 本地在途取消/租约恢复和精确 ID 消息对账已由后续切片完成；外部通用重试、人工补账和剩余平台命令仍未开放。
+
+- [x] REV-030 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-D 本地 running/retrying Job 取消（2026-10-28）
 
@@ -261,7 +296,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 真实 Chrome：running v1 → 请求 v2；重复 202 v2；worker 后 cancelled；File failed/`FILE_SCAN_CANCELLED`；无 retry child；外部 409、reader 403、跨租户 404。
 - [x] 完整 Service 961 passed，line 93.18% / branch 80.68%；API Client 49/49、Admin 252/252、Ruff、mypy 155 文件、Alembic、全 workspace、Compose 和 OpenAPI 双跑通过。
 - [x] F21.02-D 转 done/connected。
-- [ ] AC21.02 的外部 unknown 对账、外部 Job 取消、租约丢失故障注入、权限撤销恢复和平台 Job 继续后续；REV-031 独立复查 pending；不合并 `main`。
+- [ ] 本地恢复、unknown 消息对账、外部连接恢复和平台只读链路已有后续验收；外部取消/通用重试、人工补账和剩余平台命令仍未开放。
+
+- [x] REV-031 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.03-A 隐私请求复核与 pending Job 事务（2026-10-28）
 
@@ -282,9 +319,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   coverage line 93.03% / branch 80.36%、OpenAPI/Client/Admin、Ruff、mypy、
   Alembic、Compose 和 `pnpm check` 通过。
 - [x] F21.03-A 转 done/connected。
-- [ ] F21.03 实际 export/erase execution、worker、visitor/site identity、平台请求、
-  缓存/对象/备份处理和恢复演练继续后续；REV-032 独立复查 pending；不合并
-  `main`。
+- [ ] Contact 本地导出/擦除 worker 已由 F21.03-B1/B2 完成；visitor/site identity、平台主体、对象存储/缓存及生产备份处理仍未完成。
+
+- [x] REV-032 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.03-B1 Contact 隐私导出执行（2026-10-28）
 
@@ -306,8 +343,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   报告 4、worker/retention 10、API 4、OpenAPI/Client/Admin、Ruff、mypy、
   Alembic 和 Compose 门禁通过。
 - [x] F21.03-B1 转 done/connected。
-- [ ] Contact 擦除、附件字节、visitor/site identity、平台请求、备份处理和
-  恢复演练继续后续；REV-033 独立复查 pending；不合并 `main`。
+- [ ] Contact 本地擦除已由 F21.03-B2 完成；附件字节导出、visitor/site identity、平台主体、对象存储/缓存和生产恢复仍未完成。
+
+- [x] REV-033 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.03-B2 Contact 隐私擦除执行（2026-10-28）
 
@@ -329,8 +367,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] Service 完整 1012 passed，最终 coverage line 92.87% / branch 80.07%；
   API Client 52、Admin 260、OpenAPI 双跑、Ruff、mypy 168、Alembic、Compose。
 - [x] F21.03-B2 转 done/connected。
-- [ ] Provider 远端副本、备份改写、visitor/site identity、对象存储/缓存和
-  T14 恢复重放继续后续；REV-034 独立复查 pending；不合并 `main`。
+- [ ] Provider 远端副本、备份物理改写、visitor/site identity 和生产恢复门槛仍未完成；T14-A 仅完成隔离测试库恢复。
+
+- [x] REV-034 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-E unknown 消息对账（2026-10-28）
 
@@ -354,8 +393,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   line 92.73% / branch 80.02%；Ruff、mypy 170、Alembic、`pnpm check`、
   Compose 和 diff check 通过。
 - [x] F21.02-E 转 done/connected。
-- [ ] Provider 主动查询、人工补账运维、通用 retry、外部 Job/平台 Job 和 T14
-  恢复演练继续后续；REV-035 独立复查 pending；不合并 `main`。
+- [ ] 精确 provider ID 主动对账、通知受控重试和 T14-A 本地恢复已有后续验收；无 external ID 的安全恢复、人工补账及生产恢复仍未完成。
+
+- [x] REV-035 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-F-A AC21.02 本地 Job 恢复证据（2026-10-28）
 
@@ -373,8 +413,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] Full 首跑 1038 passed + 旧审核台账断言；更新 REV-036 后断言复跑通过；
   coverage line 92.75% / branch 80.15%。
 - [x] F21.02-F-A 转 done/connected（证据收口，不是新运行时功能）。
-- [ ] 外部 provider unknown/cancel/retry、平台 Job、通知/运行日志和
-  AC21.03 备份恢复演练继续后续；REV-036 独立复查 pending；不合并 `main`。
+- [ ] 外部连接恢复、通知日志/受控重试、平台只读链路和 T14-A 本地恢复已有后续验收；外部取消/通用重试、运行日志及生产恢复仍未完成。
+
+- [x] REV-036 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-G 外部连接 Job 恢复（2026-10-29）
 
@@ -395,8 +436,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 最终 Service 1162 passed；connection 集成 37 passed、JobsView 13 passed；
   coverage line 92.68% / branch 80.20%；Ruff、mypy 186、Alembic、
   `pnpm check`、Compose、JSON 和 diff check 通过。
-- [ ] 完整 AC21.02 的平台 Job、provider 主动对账和人工 unknown 补账后续；
-  REV-041 independent review pending；不合并 `main`。
+- [ ] Provider 主动消息对账和平台只读/DNS worker 已由后续切片完成；人工 unknown 补账及剩余平台命令仍未开放。
+
+- [x] REV-041 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-H1A Platform Job 只读基础（2026-10-29）
 
@@ -412,8 +454,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   审核/Platform-Job/契约定向 37 passed。Coverage line 92.72% / branch
   80.20%；Ruff、mypy 191、Alembic、`pnpm check`、Compose、JSON 和 diff
   check 通过。
-- [ ] H1B 页面、平台 worker、创建/cancel/retry/delete 继续后续；
-  REV-042 independent review pending；不合并 `main`。
+- [ ] P 只读页面和域名验证 worker 已由 H1B/H1C-A 完成；通用平台创建/cancel/retry/delete 仍未开放。
+
+- [x] REV-042 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-H1B Platform 任务页面（2026-10-29）
 
@@ -427,8 +470,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   页面/registry/route 24 passed。
 - [x] 真实 Chrome 完成 P 登录、列表/详情、无权限提示、P→M 401 和无 mutation
   控件验证；全 workspace、Ruff、mypy 191、Alembic、Compose、JSON、diff 通过。
-- [ ] H1C worker、创建/cancel/retry/delete 继续后续；REV-042 independent
-  review pending；不合并 `main`。
+- [ ] 域名验证 worker 已由 H1C-A 完成；通用平台创建/cancel/retry/delete 仍未开放。
+
+- [x] REV-042 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.02-I Provider 主动消息对账（2026-10-29）
 
@@ -492,8 +536,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 角色/成员完整集成 77 passed、邀请 19 passed；全量 Service 1048
   passed；coverage line 92.77% / branch 80.28%。
 - [x] F21.01-B 转 done/connected。
-- [ ] 登录失败、MFA 失败、未知主体安全事件、通知重试、平台审计/Job 和
-  角色历史恢复继续后续；REV-037 独立复查 pending；不合并 `main`。
+- [ ] 认证失败审计、平台审计查询和通知日志/受控重试已由 F21.01-C/D 完成；真实 SMTP smoke、审计导出和角色历史恢复仍未完成。
+
+- [x] REV-037 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.01-C 认证失败审计（2026-10-29）
 
@@ -512,8 +557,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] Service 全量 1067 passed；coverage line 92.77% / branch 80.30%；
   Ruff、mypy 174 source files、Alembic、`pnpm check`、Compose、JSON 和
   diff check 通过。
-- [x] F21.01-C 转 done/connected；AC21.01 的通知重试和通知日志继续后续；
-  REV-038 独立复查 pending；不合并 `main`。
+- [x] F21.01-C 转 done/connected；通知日志和受控重试已由 F21.01-D 完成，真实 SMTP smoke 仍未运行。
+
+- [x] REV-038 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## F21.01-D 通知记录与受控重试（2026-10-29）
 
@@ -530,6 +576,8 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 使用 capture provider 完成真实 Chrome、自动化、迁移和全量门禁。
 - [ ] 真实 SMTP 凭证 smoke 未提供前保持未运行，不宣称真实邮件送达。
 
+- [x] REV-039 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
+
 ## T14-A 本地备份与隔离恢复（2026-10-29）
 
 - [x] 新增 test-only MySQL dump、私有文件 snapshot、确定性 SHA-256 manifest
@@ -545,7 +593,8 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   `next_attempt_at=null`；源写入停止显式确认；本地备份+恢复 2.296 秒。
 - [x] T14-A local accepted；生产 RPO/RTO、备份调度、对象存储、告警、跨区域
   恢复和 T02-T12 冻结后的最终演练仍归 OPS-001/T14。
-- [ ] REV-040 independent review pending；不合并 `main`。
+
+- [x] REV-040 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## 2026-11-01 REV-025–042 技术补审
 

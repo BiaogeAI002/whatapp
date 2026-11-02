@@ -4,6 +4,8 @@
 
 本文件规定 Vue 前端何时可以把本地演示替换为后端 JSON，避免仅凭页面入口或 OpenAPI 文档存在就宣称已经接入。接口返回字段以 `Service/contracts/openapi.lock.json` 生成的类型和 `docs/api/API-CONTRACT.md` 为准。
 
+审核状态同步（2026-11-01）：REV-016–042 技术补审均已通过，修复已合并并推送；见[审核登记](REVIEW-APPROVAL-REGISTER.md)。这不新增页面接入或扩大 `connected` 的切片含义；未实现产品范围仍按下表和任务清单登记。
+
 ## 统一 JSON 处理规则
 
 ### 成功响应

@@ -1,5 +1,8 @@
 # F10.01-C / F20.01-B Import 错误清单下载本地验收
 
+> 当前状态（2026-11-01）：REV-020 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。
+> 下文环境、步骤、测试数量和截图保留原验收时点；本次仅同步审核/合并状态，未重新运行浏览器或外部服务。未覆盖项指原切片边界，后续进展见[任务清单](TASKS.md)。
+
 日期：2026-10-26。范围：为已完成的联系人 Import 生成有界、脱敏的错误清单 CSV，并通过绑定当前 M 成员与当前认证会话的短时票据下载。
 
 ## 环境
@@ -80,4 +83,4 @@ F10.01-C 与 F20.01-B 标记 `connected`。本切片只支持固定数据集 `im
 - 不把 ticket 当 bearer token；复制 URL 不能脱离原 member/M auth session 使用。
 - 不返回 302、对象存储签名 URL、storage key 或完整号码。
 - 导出 File 到期后拒绝下载，但物理删除、引用与保留编排仍归后续 retention/OPS。
-- 不合并 `main`，独立 GPT 技术复查仍未完成。
+- REV-020 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`27ce5fd`）；见[补审报告](REV-016-024-TECHNICAL-REVIEW.md)。

@@ -1,5 +1,8 @@
 # T14-A Local Backup and Restore Acceptance
 
+> 当前状态（2026-11-01）：REV-040 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
+> 下文环境、步骤、测试数量和截图保留原验收时点；本次仅同步审核/合并状态，未重新运行浏览器或外部服务。未覆盖项指原切片边界，后续进展见[任务清单](TASKS.md)。
+
 Date: 2026-10-29
 Branch: `feat/t14a-drift-fixes`
 
@@ -55,7 +58,7 @@ Machine evidence:
 - cross-region restore and measured production RPO/RTO;
 - final restore drill after T02-T12 feature scope is frozen.
 
-REV-040 independent review pending; do not merge `main`.
+REV-040 当前 GPT 技术补审 passed（2026-11-01）；修复已合并并推送 `main`（`c6389ac`）；见[补审报告](REV-025-042-TECHNICAL-REVIEW.md)。
 
 ## Gate Note
 
