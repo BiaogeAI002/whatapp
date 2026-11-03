@@ -105,6 +105,8 @@ function levelType(value: RuntimeLogView['level']) {
 }
 
 function formatTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value || '未提供'
   return new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric',
     month: '2-digit',
@@ -112,7 +114,7 @@ function formatTime(value: string) {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-  }).format(new Date(value))
+  }).format(date)
 }
 
 onMounted(() => {

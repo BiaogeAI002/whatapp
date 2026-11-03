@@ -147,5 +147,8 @@ def read_runtime_logs(
             if request_id is not None and row["request_id"] != request_id:
                 continue
             rows.append(row)
-    rows.sort(key=lambda row: (row["occurred_at"],), reverse=True)
+    rows.sort(
+        key=lambda row: (row["occurred_at"], row["component"], row["request_id"] or ""),
+        reverse=True,
+    )
     return rows[:limit]

@@ -216,7 +216,8 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   active membership 会话，按 membership 去重并返回 session_count。
 - DTO 只含 id/display_name/last_seen_at/session_count；token、session id、user_id、
   email/login_name/phone、IP 与 authz_version 均不出网。
-- 真实 MySQL 定向 `4 passed`；路由覆盖 M 会话 200、缺 members.read 403、无会话 401。
+- 真实 MySQL 定向 `7 passed`；路由覆盖 M 会话 200、缺 members.read 403、无会话 401，
+  以及有效 S 会话、有效 API Key、跨租户隔离。
 - Admin `MembersView` 在线卡片只读，无 mutation；API Client `57 passed`、Admin
   `300 passed`，两处 typecheck 通过。
 - 未运行真实 Chrome；F21 运行日志与整体 AC21.01 仍未关闭。
@@ -626,7 +627,8 @@ AC21.01 的通知重试/通知日志部分。
 - rev41 新增 `platform.runtime_logs.read` 并只授 platform_admin，upgrade→downgrade→upgrade→check 通过。
 - 只读 parser 固定读取 `app.jsonl`/`error.jsonl` 及 1–9 数字轮转，跳过损坏行和符号链接，受行数/字节上限约束。
 - `GET /platform-runtime-logs` 要求 P 会话，支持 level/component/event/request_id 和 limit；响应 `private, no-store`；M/S/K 401，缺权限 403。
-- 单元 4 passed；迁移 1 passed；API 3 passed；Client 56 passed；RuntimeLogsView 3 passed；typecheck 通过。
+- 单元 6 passed；隔离 MySQL 集成 6 passed（迁移往返、OpenAPI、API、M/S/K）；
+  Client 56 passed；RuntimeLogsView 6 passed；typecheck 通过。
 - `RuntimeLogsView` 改为真实 P 页面，无 demo fallback；返回字段不包含 method/path/query/msg/异常帧/文件绝对路径。
 - 未做真实 Chrome/多实例采集；生产集中日志与长期保留仍归后续 OPS/T14。
 

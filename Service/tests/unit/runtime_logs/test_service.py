@@ -224,3 +224,36 @@ def test_global_line_budget_caps_total_scan(
     rows = read_runtime_logs(tmp_path)
 
     assert len(rows) == 1
+
+
+def test_same_timestamp_uses_stable_component_and_request_ordering(tmp_path: Path):
+    (tmp_path / "app.jsonl").write_text(
+        _line(
+            {
+                "ts": "2026-11-03T05:00:01+0000",
+                "level": "INFO",
+                "logger": "app.core.request_logging",
+                "event": "http_access",
+                "request_id": "req-a",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "error.jsonl").write_text(
+        _line(
+            {
+                "ts": "2026-11-03T05:00:01+0000",
+                "level": "ERROR",
+                "logger": "app.core.errors",
+                "event": "unhandled_error",
+                "request_id": "req-b",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    rows = read_runtime_logs(tmp_path)
+
+    assert [row["request_id"] for row in rows] == ["req-a", "req-b"]
