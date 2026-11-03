@@ -41,7 +41,19 @@ def _platform_job(
     status: str,
     error_code: str | None,
     current: datetime,
+    processed: int | None = None,
+    succeeded: int | None = None,
+    failed: int | None = None,
 ) -> PlatformJobRun:
+    # 计数默认值必须沿用 Job 状态的既有种子语义；只有取消计数验收显式覆盖
+    # pending 行，避免其余 fixture 被“全零默认”悄悄改成另一种业务事实。
+    processed = (
+        processed
+        if processed is not None
+        else 1 if status in {"failed", "succeeded"} else 0
+    )
+    succeeded = succeeded if succeeded is not None else 1 if status == "succeeded" else 0
+    failed = failed if failed is not None else 1 if status == "failed" else 0
     return PlatformJobRun(
         id=str(uuid.uuid4()),
         kind="domain_verification",
@@ -50,9 +62,9 @@ def _platform_job(
         initiator_type="platform_member",
         initiator_id=initiator_id,
         expected_resource_version=domain.version,
-        processed=1 if status in {"failed", "succeeded"} else 0,
-        succeeded=1 if status == "succeeded" else 0,
-        failed=1 if status == "failed" else 0,
+        processed=processed,
+        succeeded=succeeded,
+        failed=failed,
         status=status,
         attempt=1 if status != "pending" else 0,
         lease_until=None,
@@ -111,6 +123,9 @@ def seed() -> dict[str, Any]:
         status="pending",
         error_code=None,
         current=current,
+        processed=3,
+        succeeded=1,
+        failed=2,
     )
     failed = _platform_job(
         domain=domain_a,

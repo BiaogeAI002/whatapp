@@ -20,8 +20,11 @@
   通过后端 `1357 passed` / line 92.83% / branch 80.81% 与前端全量门禁；
   该集成分支尚未并入 `main`。
 - REV-003 已补齐 `docs/api/OPENAPI-31.json` 的 API21 覆盖，并加契约回归
-  测试核对路径/方法/P security/PlatformJobView 关键字段与 If-Match/幂等键；
-  该收口在 `docs/f21-h1c-openapi21-contract` 独立分支，尚未并入 `main`。
+  测试核对路径/方法/P security/PlatformJobView 关键字段与 If-Match/幂等键。
+- `test/f21-h1c-cancel-chrome` 已用真实 Chrome/MySQL 复验取消计数保持
+  `(3,1,2)`、`JOB_CANCELLED` 展示、current-version replay 与 retry-child
+  可见性；证据新增 `acceptance-result-cancel-semantics.json` 与两张截图。
+- 两项结果已进入独立批次集成分支，尚未并入 `main`。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务

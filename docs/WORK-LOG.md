@@ -12,8 +12,26 @@
   的 RED，再补齐文档转 GREEN；契约文件测试 `9 passed, 1 deselected`。
   沙箱内带 `TestClient` 的既有版本一致性用例因 AnyIO socketpair 限制单独
   跳过，不把跳过计为通过。
-- 本分支尚未并入 `main`，也未合入 `fix/f21.02h1c-integration`；真实 Chrome
-  的新取消计数展示仍由并行验收分支处理。
+- 本收口位于独立分支，不合并 `main`；真实 Chrome 的新取消计数展示由并行
+  验收分支完成。
+
+## 2026-11-02：F21.02-H1C 新版取消语义真实 Chrome 验收
+
+- 在 `test/f21-h1c-cancel-chrome` 用隔离 MySQL `wa_h1c_cancel_semantics_test`
+  和真实 Chrome 复验：pending 域名验证 Job 的
+  processed/succeeded/failed 从 `(3,1,2)` 取消后仍为 `(3,1,2)`，
+  `error_code=JOB_CANCELLED` 且页面同时显示错误码与计数。
+- current-version replay 200、`Cache-Control: private, no-store`、
+  retry child 可见性回归、`POST /platform-jobs` 405、
+  `DELETE /platform-jobs/{id}` 405、P Cookie 访问 tenant `/jobs` 401 均通过。
+- 证据新增
+  `docs/delivery/artifacts/f21.02h1c/acceptance-result-cancel-semantics.json`、
+  `03-platform-job-cancel-counter-preserved.png` 和
+  `04-platform-job-retry-regression.png`；截图 SHA-256 分别为
+  `c836ff73c855e445d8db60dcb3fb7e532d39631cb1f1bdd8c7db172657e7afc5` 与
+  `0675d44e34da9c787f3daaa5eac090112b42888bc0173cad480da9924f59758f`。
+- 仍不合并 `main`；REV-003 的 API21 `OPENAPI-31.json` 手写契约由并行分支
+  同步收口，两份结果统一进入本批独立集成分支。
 
 ## 2026-11-02：F21.02-H1C 集成分支收口与全量门禁
 
@@ -33,7 +51,7 @@
   health/version smoke 通过。
 - 本次后端语义收紧仍未重跑真实 Chrome；旧取消截图只能证明功能分支当时的
   页面，不足以证明新版 `JOB_CANCELLED` 业务计数展示。OPENAPI-31 手写工件
-  尚未覆盖 API21，REV-003 的该文档缺口需在合入 `main` 前独立收口。
+  当时尚未覆盖 API21；后续批次已分别补做真实 Chrome 验收与 API21 契约收口。
 
 ## 2026-11-02：F21.02-H1C 后端安全与并发加固
 
