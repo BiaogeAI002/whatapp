@@ -13,6 +13,10 @@
   M `GET /online-members` 复用 `members.read` 与最近 5 分钟 active 会话，
   DTO 只含 id/display_name/last_seen_at/session_count；该分支未并入 `main`。
 - `feat/f21.01e-runtime-logs-read` 已新增 P-only 运行日志只读 API、权限和页面，未合并 `main`；多实例聚合边界已写入契约。
+- E/F 已合并为 `feat/f21.01-observability-batch`，最终代码提交 `7401f62` 的
+  [ci-full 41596097317](https://github.com/BiaogeAI002/whatapp/actions/runs/41596097317)
+  通过后端 1328 passed / line 92.92% / branch 80.87% 与前端全量门禁；
+  尚未并入 `main`。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务

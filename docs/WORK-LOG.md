@@ -1,5 +1,17 @@
 # 文档工作记录
 
+## 2026-11-02：F21.01 E/F 可观测性批次最终门禁
+
+- 在线成员与运行日志两个独立分支已合并到
+  `feat/f21.01-observability-batch`，最终代码提交 `7401f62`；`origin/main`
+  仍为 `722a0da`，未合并。
+- [ci-full 41596097317](https://github.com/BiaogeAI002/whatapp/actions/runs/41596097317)
+  成功：后端 `1328 passed in 1962.61s`，line **92.92%** / branch
+  **80.87%**；前端 `3m18s`，lint/typecheck/test/build 与生成契约清洁检查
+  通过。迁移往返、`alembic check`、Ruff、mypy 和 health/version smoke 通过。
+- 最终独立复核无 Critical/Important：有效 S/K audience、租户隔离、日志
+  header/TOCTOU/预算/脱敏、稳定排序、页面状态和手写契约均已核对。
+
 ## 2026-11-02：F21.01-F 在线成员只读
 
 - 独立分支 `feat/f21.01f-online-members`（base `origin/main=722a0da`）新增
