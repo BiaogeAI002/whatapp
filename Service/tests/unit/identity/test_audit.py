@@ -62,6 +62,7 @@ def test_writer_flushes_but_does_not_commit():
         ("role.update", "role"),
         ("member.roles_changed", "member"),
         ("member.status_changed", "member"),
+        ("message.reconcile", "message"),
     ],
 )
 def test_permission_change_actions_are_registered(action, resource_type):

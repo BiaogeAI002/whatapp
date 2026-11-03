@@ -413,6 +413,52 @@ class MessageReceipt(Base, TenantIDMixin, IDMixin):
     )
 
 
+class MessageReconciliationRecord(Base, TenantIDMixin, IDMixin):
+    """人工 unknown 补账的不可变证据；不保存正文、联系方式或 provider payload。"""
+
+    __tablename__ = "message_reconciliation_records"
+    message_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    actor_membership_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    target_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    evidence_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    evidence_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
+    request_hash: Mapped[str] = mapped_column(
+        VARCHAR(64, collation="ascii_bin"),
+        nullable=False,
+    )
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "message_id",
+            name="uq_message_reconciliation_records_message",
+        ),
+        CheckConstraint(
+            "target_status in ('accepted','delivered','read','failed')",
+            name="chk_message_reconciliation_records_target",
+        ),
+        CheckConstraint(
+            "evidence_kind in ('provider_export','support_ticket')",
+            name="chk_message_reconciliation_records_evidence",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "message_id"],
+            ["messages.tenant_id", "messages.id"],
+            name="fk_message_reconciliation_records_message",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "actor_membership_id"],
+            ["memberships.tenant_id", "memberships.id"],
+            name="fk_message_reconciliation_records_actor",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenants.id"],
+            name="fk_message_reconciliation_records_tenant",
+        ),
+    )
+
+
 class QuotaBucket(Base, TenantIDMixin, IDMixin):
     """发送所需的最小额度桶；产品侧配额管理仍由 T05/T11 负责。"""
 
