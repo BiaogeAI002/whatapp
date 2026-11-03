@@ -45,6 +45,7 @@ const messages: MessageView[] = [
     external_message_id: 'wamid.1',
     occurred_at: '2026-10-23T08:00:00Z',
     status: null,
+    reconciliation_required: false,
     version: 1,
   },
   {
@@ -59,9 +60,18 @@ const messages: MessageView[] = [
     external_message_id: 'wamid.2',
     occurred_at: '2026-10-23T08:02:00Z',
     status: 'sent',
+    reconciliation_required: false,
     version: 1,
   },
 ]
+
+const unknownMessage: MessageView = {
+  ...messages[1]!,
+  body: '发送结果未知的消息',
+  status: 'unknown',
+  reconciliation_required: true,
+  version: 3,
+}
 
 const quickReply: QuickReplyView = {
   id: 'quick-1',
@@ -98,6 +108,7 @@ beforeEach(() => {
           'connections.read',
           'members.read',
           'quick_replies.read',
+          'messages.reconcile',
         ],
       },
     })
@@ -162,9 +173,29 @@ beforeEach(() => {
       external_message_id: null,
       occurred_at: '2026-10-23T08:03:00Z',
       status: 'queued',
+      reconciliation_required: false,
       version: 1,
     },
     trace_id: 'message-send',
+  })
+  vi.spyOn(api, 'reconcileMessage').mockResolvedValue({
+    data: {
+      message: {
+        ...unknownMessage,
+        status: 'delivered',
+        reconciliation_required: false,
+        version: 4,
+      },
+      reconciliation: {
+        id: 'record-1',
+        target_status: 'delivered',
+        evidence_kind: 'provider_export',
+        evidence_ref: 'export-1',
+        observed_at: '2026-11-02T12:00:00Z',
+        version: 1,
+      },
+    },
+    trace_id: 'reconcile-ok',
   })
   vi.spyOn(api, 'listMembers').mockResolvedValue({
     data: [{
@@ -477,5 +508,140 @@ describe('ConversationsView', () => {
 
     expect(wrapper.text()).toContain('提交中')
     expect(wrapper.text()).not.toContain('发送中')
+  })
+
+  it('shows manual reconciliation only for server-eligible unknown messages', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [unknownMessage],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'unknown-eligible',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="reconcile-message"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('重试发送')
+    expect(wrapper.text()).not.toContain('发送新消息')
+  })
+
+  it('does not show manual reconciliation without permission or server eligibility', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['messages.read', 'connections.read'],
+        },
+      })
+    })
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [unknownMessage],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'unknown-no-permission',
+    })
+    const first = render()
+    await flushPromises()
+    expect(first.find('[data-test="reconcile-message"]').exists()).toBe(false)
+    first.unmount()
+
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: [
+            'messages.read',
+            'messages.reconcile',
+            'connections.read',
+          ],
+        },
+      })
+    })
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [{ ...unknownMessage, reconciliation_required: false }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'unknown-not-eligible',
+    })
+    const second = render()
+    await flushPromises()
+    expect(second.find('[data-test="reconcile-message"]').exists()).toBe(false)
+  })
+
+  it('submits evidence with the opened message version and idempotency key', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [unknownMessage],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'unknown-submit',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="reconcile-message"]').trigger('click')
+    await flushPromises()
+    const evidenceRef = document.body.querySelector(
+      '[data-test="reconcile-evidence-ref"]',
+    ) as HTMLInputElement | null
+    expect(evidenceRef).not.toBeNull()
+    evidenceRef!.value = 'export-1'
+    evidenceRef!.dispatchEvent(new Event('input'))
+    const target = document.body.querySelector(
+      '[data-test="reconcile-target"]',
+    ) as HTMLSelectElement | null
+    target!.value = 'delivered'
+    target!.dispatchEvent(new Event('change'))
+    const submit = Array.from(document.body.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === '提交补账',
+    ) as HTMLButtonElement | undefined
+    expect(submit).toBeTruthy()
+    submit!.click()
+    await flushPromises()
+
+    expect(api.reconcileMessage).toHaveBeenCalledWith(
+      unknownMessage.id,
+      expect.objectContaining({
+        target_status: 'delivered',
+        evidence_kind: 'provider_export',
+        evidence_ref: 'export-1',
+        observed_at: expect.stringMatching(/Z$/),
+      }),
+      unknownMessage.version,
+      expect.stringMatching(/^.{16,128}$/),
+    )
+    expect(wrapper.text()).toContain('已送达')
+  })
+
+  it('keeps reconciliation evidence hidden and reports stale version conflicts', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [unknownMessage],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'unknown-stale',
+    })
+    vi.mocked(api.reconcileMessage).mockRejectedValueOnce(
+      new ApiError(
+        'VERSION_CONFLICT',
+        '消息版本已变化',
+        409,
+        undefined,
+        'trace-reconcile-stale',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="reconcile-message"]').trigger('click')
+    await flushPromises()
+    const evidenceRef = document.body.querySelector(
+      '[data-test="reconcile-evidence-ref"]',
+    ) as HTMLInputElement
+    evidenceRef.value = 'ticket-1'
+    evidenceRef.dispatchEvent(new Event('input'))
+    const submit = Array.from(document.body.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === '提交补账',
+    ) as HTMLButtonElement
+    submit.click()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(
+      'HTTP 409 · VERSION_CONFLICT · 消息版本已变化 · trace_id=trace-reconcile-stale',
+    )
+    expect(wrapper.text()).not.toContain('provider payload')
   })
 })
