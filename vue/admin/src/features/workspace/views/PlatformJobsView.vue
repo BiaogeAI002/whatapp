@@ -443,6 +443,15 @@ onMounted(() => {
         running 只提交停止请求；worker 会在 DNS 后和 domain 提交前再次检查，
         不会伪装成已经撤回副作用。
       </p>
+      <el-alert
+        v-if="error"
+        data-test="platform-cancel-dialog-error"
+        class="platform-job-dialog-error"
+        type="error"
+        :title="error"
+        :closable="false"
+        show-icon
+      />
       <template #footer>
         <el-button @click="cancelDialog = false">返回</el-button>
         <el-button type="warning" :loading="cancelling" @click="confirmCancel">
@@ -455,6 +464,15 @@ onMounted(() => {
       <p>
         仅为 DNS_RETRY_EXHAUSTED 创建新的 pending 子任务；源任务保持不变。
       </p>
+      <el-alert
+        v-if="error"
+        data-test="platform-retry-dialog-error"
+        class="platform-job-dialog-error"
+        type="error"
+        :title="error"
+        :closable="false"
+        show-icon
+      />
       <template #footer>
         <el-button @click="retryDialog = false">返回</el-button>
         <el-button type="primary" :loading="retrying" @click="confirmRetry">
@@ -475,6 +493,10 @@ onMounted(() => {
     minmax(330px, 1.4fr)
     auto
     auto;
+}
+
+.platform-job-dialog-error {
+  margin-top: 12px;
 }
 
 @media (max-width: 1000px) {

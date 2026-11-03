@@ -56,12 +56,22 @@ def test_platform_job_command_contract_is_p_only_and_has_no_create_delete():
     assert {"200", "202", "403", "404", "409", "428"}.issubset(cancel["responses"])
     assert {"200", "202", "403", "404", "409", "428"}.issubset(retry["responses"])
     assert cancel["security"] and retry["security"]
+    assert {
+        parameter["name"] for parameter in cancel["parameters"]
+    } == {"id", "If-Match"}
+    assert {
+        parameter["name"] for parameter in retry["parameters"]
+    } == {"id", "If-Match", "Idempotency-Key"}
 
 
 def test_handwritten_openapi31_covers_api21_platform_jobs():
     handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
     runtime = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
     handwritten_paths = handwritten["paths"]
+    assert (
+        f"端点总数：{len(handwritten_paths)} 路径"
+        in handwritten["info"]["description"]
+    )
 
     for path in (
         "/platform-jobs",

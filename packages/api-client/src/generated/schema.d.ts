@@ -19858,7 +19858,10 @@ export interface operations {
     cancel_platform_job_api_v1_platform_jobs__id__cancel_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current Platform Job version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 id: string;
             };
@@ -19981,7 +19984,12 @@ export interface operations {
     retry_platform_job_api_v1_platform_jobs__id__retry_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current Platform Job version as "<version>" */
+                "If-Match": string;
+                /** @description 16-128 ASCII characters */
+                "Idempotency-Key": string;
+            };
             path: {
                 id: string;
             };

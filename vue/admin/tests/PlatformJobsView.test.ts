@@ -366,6 +366,80 @@ describe('PlatformJobsView', () => {
     )
   })
 
+  it('shows cancellation conflicts inside the open confirmation dialog', async () => {
+    authenticate([
+      'platform.jobs.read',
+      'platform.jobs.cancel',
+    ])
+    vi.mocked(api.listPlatformJobs).mockResolvedValueOnce({
+      data: [pendingDomainJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'platform-domain-cancel-conflict',
+    })
+    vi.mocked(api.cancelPlatformJob).mockRejectedValueOnce(
+      new ApiError(
+        'VERSION_CONFLICT',
+        '平台任务版本已变化',
+        409,
+        undefined,
+        'trace-platform-cancel-stale',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button')
+      .find(button => button.text() === '取消任务')!
+      .trigger('click')
+    await wrapper.findAll('button')
+      .find(button => button.text() === '确认取消')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(
+      document.body.querySelector(
+        '[data-test="platform-cancel-dialog-error"]',
+      )?.textContent,
+    ).toContain('平台任务版本已变化')
+  })
+
+  it('shows retry conflicts inside the open confirmation dialog', async () => {
+    authenticate([
+      'platform.jobs.read',
+      'platform.jobs.retry',
+    ])
+    vi.mocked(api.listPlatformJobs).mockResolvedValueOnce({
+      data: [failedDomainJob],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'platform-domain-retry-conflict',
+    })
+    vi.mocked(api.retryPlatformJob).mockRejectedValueOnce(
+      new ApiError(
+        'VERSION_CONFLICT',
+        '源任务版本已变化',
+        409,
+        undefined,
+        'trace-platform-retry-stale',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button')
+      .find(button => button.text() === '重试任务')!
+      .trigger('click')
+    await wrapper.findAll('button')
+      .find(button => button.text() === '确认重试')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(
+      document.body.querySelector(
+        '[data-test="platform-retry-dialog-error"]',
+      )?.textContent,
+    ).toContain('源任务版本已变化')
+  })
+
   it('uses server retry-child state after a filtered reload', async () => {
     authenticate([
       'platform.jobs.read',

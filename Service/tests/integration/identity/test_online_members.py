@@ -23,6 +23,7 @@ def _insert_session(
     status: str,
     expires_at: datetime,
     last_seen_at: datetime,
+    authz_version: int = 1,
 ) -> None:
     conn.execute(
         text(
@@ -33,7 +34,7 @@ def _insert_session(
             "(UNHEX(REPLACE(UUID(),'-','')), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 1,"
             " UNHEX(REPLACE(:tenant,'-','')), UNHEX(REPLACE(:user,'-','')),"
             " UNHEX(REPLACE(:member,'-','')), :token, :status, :expires, :last_seen,"
-            " 1, 'normal', 0)"
+            " :authz_version, 'normal', 0)"
         ),
         {
             "tenant": tenant_id,
@@ -43,6 +44,7 @@ def _insert_session(
             "status": status,
             "expires": expires_at,
             "last_seen": last_seen_at,
+            "authz_version": authz_version,
         },
     )
 
@@ -147,6 +149,32 @@ def test_online_members_excludes_disabled_member_or_user(
         )
     rows = online_members.list_online_members(tenant["id"], limit=10)
     assert [row["id"] for row in rows] == [enabled_member["id"]]
+
+
+def test_online_members_excludes_authz_version_mismatch(
+    make_tenant, make_membership, db_engine
+):
+    tenant = make_tenant()
+    member = make_membership(
+        tenant_id=tenant["id"],
+        status="active",
+        display_name="Stale authorization",
+        authz_version=2,
+    )
+    now = _now()
+    with db_engine.begin() as conn:
+        _insert_session(
+            conn,
+            tenant_id=tenant["id"],
+            user_id=member["user_id"],
+            membership_id=member["id"],
+            status="active",
+            expires_at=now + timedelta(hours=1),
+            last_seen_at=now,
+            authz_version=1,
+        )
+
+    assert online_members.list_online_members(tenant["id"], limit=10) == []
 
 
 def _seed_m_login(

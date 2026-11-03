@@ -116,6 +116,17 @@ def get_platform_job(id: UUID, request: Request, response: Response):
     response_model=SingleEnvelope[PlatformJobView],
     responses=cast(dict[int | str, dict[str, object]], PLATFORM_CANCEL_RESPONSES),
     dependencies=[Depends(P_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": 'Current Platform Job version as "<version>"',
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def cancel_platform_job(id: UUID, request: Request, response: Response):
     actor, session_id = _actor(request)
@@ -139,6 +150,28 @@ def cancel_platform_job(id: UUID, request: Request, response: Response):
     response_model=SingleEnvelope[PlatformJobView],
     responses=cast(dict[int | str, dict[str, object]], PLATFORM_RETRY_RESPONSES),
     dependencies=[Depends(P_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": 'Current Platform Job version as "<version>"',
+                "schema": {"type": "string"},
+            },
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            },
+        ]
+    },
 )
 def retry_platform_job(id: UUID, request: Request, response: Response):
     actor, session_id = _actor(request)

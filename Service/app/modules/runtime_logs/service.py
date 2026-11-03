@@ -34,7 +34,7 @@ def _allowed_files(root: Path) -> list[Path]:
     real_root = root.resolve()
     if not real_root.exists() or not real_root.is_dir():
         return []
-    files: list[Path] = []
+    files: list[tuple[float, str, Path]] = []
     for candidate in real_root.iterdir():
         if not _ALLOWED_FILE.match(candidate.name):
             continue
@@ -43,8 +43,15 @@ def _allowed_files(root: Path) -> list[Path]:
         resolved = candidate.resolve()
         if resolved.parent != real_root:
             continue
-        files.append(candidate)
-    return files
+        try:
+            modified_at = candidate.stat().st_mtime
+        except OSError:
+            continue
+        files.append((modified_at, candidate.name, candidate))
+    # Summary views are incident-first: rotated files with the newest mtime are
+    # scanned before older files when the global query budget is constrained.
+    files.sort(key=lambda item: (-item[0], item[1]))
+    return [item[2] for item in files]
 
 
 def _read_lines(
@@ -63,11 +70,18 @@ def _read_lines(
             return [], 0
         consumed_bytes = 0
         lines: list[str] = []
-        with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as handle:
+        read_size = min(file_stat.st_size, remaining_bytes, _MAX_BYTES)
+        start = max(0, file_stat.st_size - read_size)
+        with os.fdopen(fd, "rb") as handle:
             fd = -1
-            for line in handle:
-                if len(lines) >= remaining_lines:
-                    break
+            handle.seek(start)
+            text = handle.read(read_size).decode("utf-8", errors="replace")
+            candidates = text.splitlines(keepends=True)
+            if start > 0 and candidates:
+                # A mid-file seek can begin inside a JSON line; that partial
+                # fragment is unsafe to parse and is discarded.
+                candidates = candidates[1:]
+            for line in reversed(candidates):
                 encoded = line.encode("utf-8")
                 if len(encoded) > _MAX_LINE_BYTES:
                     continue
@@ -75,6 +89,9 @@ def _read_lines(
                     break
                 consumed_bytes += len(encoded)
                 lines.append(line)
+                if len(lines) >= remaining_lines:
+                    break
+        lines.reverse()
         return lines, consumed_bytes
     finally:
         if fd >= 0:

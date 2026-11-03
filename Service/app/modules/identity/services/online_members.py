@@ -39,6 +39,7 @@ def list_online_members(tenant_id: str, *, limit: int) -> list[dict[str, Any]]:
                 Membership.status == "active",
                 User.disabled.is_(False),
                 AuthSession.status == "active",
+                AuthSession.authz_version == Membership.authz_version,
                 AuthSession.expires_at > current,
                 AuthSession.last_seen_at >= cutoff,
             )

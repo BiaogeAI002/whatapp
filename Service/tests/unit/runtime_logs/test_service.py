@@ -1,6 +1,7 @@
 """Unit tests for the read-only runtime log parser."""
 
 import json
+import os
 from pathlib import Path
 
 from app.modules.runtime_logs import service
@@ -200,21 +201,21 @@ def test_global_line_budget_caps_total_scan(
     (tmp_path / "app.jsonl").write_text(
         _line(
             {
-                "ts": "2026-11-03T05:00:02+0000",
-                "level": "INFO",
-                "logger": "app.core.request_logging",
-                "event": "http_access",
-                "request_id": "newest",
-            }
-        )
-        + "\n"
-        + _line(
-            {
                 "ts": "2026-11-03T05:00:01+0000",
                 "level": "INFO",
                 "logger": "app.core.request_logging",
                 "event": "http_access",
                 "request_id": "older",
+            }
+        )
+        + "\n"
+        + _line(
+            {
+                "ts": "2026-11-03T05:00:02+0000",
+                "level": "INFO",
+                "logger": "app.core.request_logging",
+                "event": "http_access",
+                "request_id": "newest",
             }
         )
         + "\n",
@@ -224,6 +225,48 @@ def test_global_line_budget_caps_total_scan(
     rows = read_runtime_logs(tmp_path)
 
     assert len(rows) == 1
+    assert rows[0]["request_id"] == "newest"
+
+
+def test_global_budget_prefers_newest_file(
+    monkeypatch,
+    tmp_path: Path,
+):
+    monkeypatch.setattr(service, "_MAX_TOTAL_LINES", 1)
+    old_path = tmp_path / "app.jsonl"
+    new_path = tmp_path / "error.jsonl"
+    old_path.write_text(
+        _line(
+            {
+                "ts": "2026-11-03T05:00:00+0000",
+                "level": "INFO",
+                "logger": "app.core.request_logging",
+                "event": "http_access",
+                "request_id": "old-file",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    new_path.write_text(
+        _line(
+            {
+                "ts": "2026-11-03T05:59:59+0000",
+                "level": "ERROR",
+                "logger": "app.core.errors",
+                "event": "unhandled_error",
+                "request_id": "new-file",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    os.utime(old_path, (1, 1))
+    os.utime(new_path, (2, 2))
+
+    rows = read_runtime_logs(tmp_path)
+
+    assert [row["request_id"] for row in rows] == ["new-file"]
 
 
 def test_same_timestamp_uses_stable_component_and_request_ordering(tmp_path: Path):
