@@ -7,6 +7,7 @@ import type {
   MemberInvitationRequest,
   MemberListEnvelope,
   MemberView,
+  OnlineMemberView,
   OrganizationListEnvelope,
   OrganizationView,
   PatchMemberRequest,
@@ -19,6 +20,7 @@ export interface OrganizationApiAdapterClient {
   updateOrganization(id: string, body: PatchOrganizationRequest, version: number, idempotencyKey: string): Promise<Envelope<OrganizationView>>
   disableOrganization(id: string, idempotencyKey: string): Promise<Envelope<OrganizationView>>
   listMembers(input?: { limit?: number; cursor?: string }): Promise<MemberListEnvelope>
+  listOnlineMembers(input?: { limit?: number }): Promise<Envelope<OnlineMemberView[]>>
   updateMember(id: string, body: PatchMemberRequest, version: number, idempotencyKey: string): Promise<Envelope<MemberView>>
   issueInvitation(body: MemberInvitationRequest, idempotencyKey: string): Promise<InvitationIssueEnvelope>
 }
@@ -29,6 +31,7 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
   const state = reactive({
     organizations: [] as OrganizationView[],
     members: [] as MemberView[],
+    onlineMembers: [] as OnlineMemberView[],
     organizationCursor: null as string | null,
     memberCursor: null as string | null,
     state: 'idle' as OrganizationApiState,
@@ -76,6 +79,17 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
       } catch (error) {
         replace(state.members, [])
         state.memberCursor = null
+        failure(error)
+        return undefined
+      }
+    },
+    async loadOnlineMembers(input: { limit?: number } = {}) {
+      try {
+        const result = await client.listOnlineMembers(input)
+        replace(state.onlineMembers, result.data)
+        return result.data
+      } catch (error) {
+        replace(state.onlineMembers, [])
         failure(error)
         return undefined
       }

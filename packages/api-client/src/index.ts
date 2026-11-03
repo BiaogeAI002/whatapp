@@ -102,6 +102,7 @@ export {
   type LoginRequest,
   type MemberInvitationRequest,
   type MemberView,
+  type OnlineMemberView,
   type MarkConversationReadRequest,
   type MessageCursorRequest,
   type MfaVerifyRequest,

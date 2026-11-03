@@ -437,6 +437,13 @@ P-readable 路由时才返回，否则为 null。平台 Job 与租户 `/jobs` �
 
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 
+F21.01-F 在线成员：M `GET /online-members` 要求 `members.read`，只按当前会话
+租户收口。只统计 `status=active`、`expires_at>now`、`last_seen_at>=now-5min`、
+成员 active 且 User 未停用的会话，按 membership 去重；`limit` 默认 100、
+范围 1-200，按 `last_seen_at DESC,id ASC` 稳定排序，不提供 cursor。DTO 只返回
+`id/display_name/last_seen_at/session_count`；不返回 token、session id、user_id、
+邮箱/登录名/电话/IP 或 authz_version。响应 `Cache-Control: private, no-store`。
+
 P GET `/platform-jobs`、`/platform-jobs/{id}`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。`GET /platform-audit-logs` 已由 F21.01-C 单独冻结。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
 
 POST `/socket-tickets` M/S {audience:"manage"} -> 201 {ticket,expires_at}；POST `/public/socket-tickets` V {audience:"visitor"} 同输出，绑定父会话及资源范围，60 秒单次使用。握手和后续订阅依 EVENTS，不能创建任意 tenant ticket。

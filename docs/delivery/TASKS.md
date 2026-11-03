@@ -9,6 +9,9 @@
 - 本次文档同步前 `main` / `origin/main = 833aab6`；两批修复已合并并推送。
 - REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
+- F21.01-F 在线成员只读已在独立 `feat/f21.01f-online-members` 分支落地：
+  M `GET /online-members` 复用 `members.read` 与最近 5 分钟 active 会话，
+  DTO 只含 id/display_name/last_seen_at/session_count；该分支未并入 `main`。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务

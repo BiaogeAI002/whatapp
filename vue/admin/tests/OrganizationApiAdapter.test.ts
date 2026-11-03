@@ -9,6 +9,7 @@ function fakeClient(overrides: Partial<OrganizationApiAdapterClient> = {}): Orga
   return {
     listOrganizations: async () => ({ data: [organization], page: { limit: 20, next_cursor: 'next-1' }, trace_id: 'org-list' }),
     listMembers: async () => ({ data: [member], page: { limit: 20, next_cursor: null }, trace_id: 'member-list' }),
+    listOnlineMembers: async () => ({ data: [{ id: 'member-1', display_name: '成员甲', last_seen_at: '2026-11-02T10:00:00.000000Z', session_count: 1 }], trace_id: 'online' }),
     createOrganization: async () => ({ data: organization, trace_id: 'org-create' }),
     updateOrganization: async () => ({ data: organization, trace_id: 'org-update' }),
     disableOrganization: async () => ({ data: { ...organization, enabled: false }, trace_id: 'org-disable' }),
