@@ -1,0 +1,84 @@
+{
+  "status": "passed",
+  "platform_jobs": {
+    "initial_control_labels": {
+      "pending": [
+        "详情",
+        "取消任务"
+      ],
+      "running": [
+        "详情",
+        "请求取消"
+      ],
+      "failed": [
+        "详情",
+        "重试任务"
+      ],
+      "succeeded": [
+        "详情"
+      ]
+    },
+    "pending_cancelled": true,
+    "retry_child_created": true,
+    "generic_create_status": 405,
+    "physical_delete_status": 405,
+    "screenshot": "/home/biaogeai002/desktop/worker-space/whatsapp/.worktrees/f21-wave2-acceptance/docs/delivery/artifacts/f21-wave2/01-platform-jobs.png",
+    "screenshot_sha256": "2759490b63dc3a61fff4a371a0ca1152a22e759d1ebcd2e3719c9d8ceb523869"
+  },
+  "observability": {
+    "runtime_status": 200,
+    "runtime_cache_control": "private, no-store",
+    "runtime_request_ids_visible": [
+      "req-ef-runtime-error",
+      "req-ef-runtime-info",
+      "req-ef-runtime-rejected"
+    ],
+    "runtime_secret_path_msg_absent": true,
+    "online_status": 200,
+    "online_cache_control": "private, no-store",
+    "online_member_ids": [
+      "4ca02eff-0643-462f-9866-f5e827a16678",
+      "ee942d4c-0f16-4408-8c50-790145b2b53b"
+    ],
+    "disabled_member_absent": true,
+    "demo_fallback_absent": true,
+    "runtime_screenshot": "/home/biaogeai002/desktop/worker-space/whatsapp/.worktrees/f21-wave2-acceptance/docs/delivery/artifacts/f21-wave2/02-runtime-logs.png",
+    "runtime_screenshot_sha256": "aa0e2fbb29040a45254168d91b493fa346e68671ffa9b4856b494c701f302da0",
+    "members_screenshot": "/home/biaogeai002/desktop/worker-space/whatsapp/.worktrees/f21-wave2-acceptance/docs/delivery/artifacts/f21-wave2/03-online-members.png",
+    "members_screenshot_sha256": "e773f9e46cf5143c66c08bed383dd8a2649e053fccadd286379dbff123e31529"
+  },
+  "manual_reconciliation": {
+    "flow": "unknown to delivered",
+    "message_id": "c446f61a-c6d1-4887-ae1e-d7272bdd967e",
+    "message_version_before": 1,
+    "message_version_after": 2,
+    "reconciliation_required_before": true,
+    "reconciliation_required_after": false,
+    "reservation_after": "consumed",
+    "bucket_after": {
+      "reserved": 0,
+      "consumed": 1,
+      "limit": 20
+    },
+    "evidence_kind": "provider_export",
+    "evidence_ref": "export-demo-001",
+    "audit_count": 1,
+    "idempotency_replay": true,
+    "stale_version_status": 409,
+    "cross_tenant_status": 404,
+    "provider_call": false,
+    "resend_control_present": false,
+    "tenant_b_zero_write": true,
+    "no_payload_leak": true,
+    "screenshot": "/home/biaogeai002/desktop/worker-space/whatsapp/.worktrees/f21-wave2-acceptance/docs/delivery/artifacts/f21-wave2/04-manual-reconciliation.png",
+    "screenshot_sha256": "ef246ac091be3d1a2a92df8986fa6cea1500a35b21cb36c69f1aa1e8c02e98f5"
+  },
+  "artifact_sha256": {
+    "01-platform-jobs.png": "2759490b63dc3a61fff4a371a0ca1152a22e759d1ebcd2e3719c9d8ceb523869",
+    "02-runtime-logs.png": "aa0e2fbb29040a45254168d91b493fa346e68671ffa9b4856b494c701f302da0",
+    "03-online-members.png": "e773f9e46cf5143c66c08bed383dd8a2649e053fccadd286379dbff123e31529",
+    "04-manual-reconciliation.png": "ef246ac091be3d1a2a92df8986fa6cea1500a35b21cb36c69f1aa1e8c02e98f5"
+  },
+  "no_demo_fallback": true,
+  "no_main_merge": true
+}
