@@ -606,6 +606,17 @@ AC21.01 的通知重试/通知日志部分。
 - AC21.01 的本地通知日志/重试闭环完成；真实 SMTP 仍为 not_run。
 - F21.01-D 转 connected；REV-039 independent review pending。
 
+## 2026-11-02 F21.01-E 运行日志只读
+
+范围：P-only 安全日志摘要查询与只读页面；多实例聚合、长期保留、告警和删除不包含。
+
+- rev41 新增 `platform.runtime_logs.read` 并只授 platform_admin，upgrade→downgrade→upgrade→check 通过。
+- 只读 parser 固定读取 `app.jsonl`/`error.jsonl` 及 1–9 数字轮转，跳过损坏行和符号链接，受行数/字节上限约束。
+- `GET /platform-runtime-logs` 要求 P 会话，支持 level/component/event/request_id 和 limit；响应 `private, no-store`；M/S/K 401，缺权限 403。
+- 单元 4 passed；迁移 1 passed；API 3 passed；Client 56 passed；RuntimeLogsView 3 passed；typecheck 通过。
+- `RuntimeLogsView` 改为真实 P 页面，无 demo fallback；返回字段不包含 method/path/query/msg/异常帧/文件绝对路径。
+- 未做真实 Chrome/多实例采集；生产集中日志与长期保留仍归后续 OPS/T14。
+
 ## 2026-10-29 T14-A 本地加密备份与隔离恢复
 
 范围：单个 `_test` MySQL schema、私有文件目录、AES-256-GCM 加密归档和

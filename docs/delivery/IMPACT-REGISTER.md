@@ -5,6 +5,19 @@
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = f9c190c`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
+## IMPACT-041：F21.01-E 运行日志只读（2026-11-02）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| 权限 | 新增 `platform.runtime_logs.read`，只授 platform_admin | M/S/K 不可用；缺权限 403 |
+| API | 新增 P-only `GET /platform-runtime-logs`，filter + limit | 无 cursor/mutation/导出；响应 private,no-store |
+| 数据 | 只读本地 `app.jsonl/error.jsonl` 及数字轮转 | 无新表；单进程文件源，多实例聚合不包含 |
+| DTO | `RuntimeLogView` 白名单字段与安全 metadata | 不返回 method/path/query/原始消息/异常栈/秘密 |
+| 前端 | `RuntimeLogsView` 由 demo 改真实 P 页面 | 权限不足不回退 demo |
+
+分支 `feat/f21.01e-runtime-logs-read` 未合并 `main`。证据见
+[ACCEPTANCE](../quality/ACCEPTANCE.md)与[工作记录](../WORK-LOG.md)。
+
 ## IMPACT-040：REV-025–042 公告、隐私、通知、备份和 Job 补审（2026-11-01）
 
 | 影响面 | 修正 | 边界 |
