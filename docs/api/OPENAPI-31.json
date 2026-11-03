@@ -1975,6 +1975,62 @@
         "operationId": "Postorganizations_id_disable"
       }
     },
+    "/online-members": {
+      "get": {
+        "summary": "在线成员",
+        "description": "身份：M。 需 members.read 权限；仅统计本租户最近五分钟 active 且未过期会话，按 membership 去重。响应不回 token、session id、user_id、联系方式或 IP。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "返回上限 [1,200]，默认 100",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "在线成员列表；响应 Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_list_OnlineMemberView__"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          }
+        },
+        "operationId": "Getonline_members"
+      }
+    },
     "/members": {
       "get": {
         "summary": "成员列表",
@@ -16788,6 +16844,52 @@
         ],
         "title": "ApiUsageView",
         "type": "object"
+      },
+      "OnlineMemberView": {
+        "description": "在线成员只读视图：不返回 token、session id、user_id、联系方式或 IP。",
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "last_seen_at",
+          "session_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "session_count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SingleEnvelope_list_OnlineMemberView__": {
+        "type": "object",
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineMemberView"
+            }
+          },
+          "trace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "PageMeta": {
         "description": "游标分页元数据：limit 1-100，next_cursor 为空表示没有下一页。",

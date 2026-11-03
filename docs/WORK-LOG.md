@@ -1,5 +1,21 @@
 # 文档工作记录
 
+## 2026-11-02：F21.01-F 在线成员只读
+
+- 独立分支 `feat/f21.01f-online-members`（base `origin/main=722a0da`）新增
+  M `GET /online-members`，复用 `members.read` 与 `auth_sessions`；只统计最近
+  5 分钟 active、未过期会话，按 membership 去重。
+- DTO 只返回 `id/display_name/last_seen_at/session_count`，不返回 token、
+  session id、user_id、email/login_name/phone、IP 或 authz_version；响应
+  `Cache-Control: private, no-store`。
+- 真实 MySQL 定向 `4 passed`；Admin `MembersView` 只读在线卡片接入；API Client
+  `57 passed`、Admin `300 passed`，两处 typecheck 通过。真实 Chrome 未重跑。
+- 独立复查后补齐：手写 OPENAPI-31 路径/schema、S session 与 K API key 路由级
+  拒绝、双租户响应隔离、disabled 对照成员，以及在线卡片失败不污染主状态。
+  复核门禁：在线成员 MySQL 定向 `7 passed`、契约 `9 passed`、Admin 定向
+  `10 passed` 与两处 typecheck 通过。
+- 本分支尚未推送/合并 `main`；F21 整体仍 partial，T12/T14 继续。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成

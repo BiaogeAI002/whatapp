@@ -9,6 +9,7 @@ function fakeClient(overrides: Partial<OrganizationApiAdapterClient> = {}): Orga
   return {
     listOrganizations: async () => ({ data: [organization], page: { limit: 20, next_cursor: 'next-1' }, trace_id: 'org-list' }),
     listMembers: async () => ({ data: [member], page: { limit: 20, next_cursor: null }, trace_id: 'member-list' }),
+    listOnlineMembers: async () => ({ data: [{ id: 'member-1', display_name: '成员甲', last_seen_at: '2026-11-02T10:00:00.000000Z', session_count: 1 }], trace_id: 'online' }),
     createOrganization: async () => ({ data: organization, trace_id: 'org-create' }),
     updateOrganization: async () => ({ data: organization, trace_id: 'org-update' }),
     disableOrganization: async () => ({ data: { ...organization, enabled: false }, trace_id: 'org-disable' }),
@@ -55,6 +56,19 @@ describe('organization and member API adapter', () => {
     expect(adapter.state).toBe('conflict')
     expect(adapter.draftDirty).toBe(true)
     expect(adapter.organizations).toEqual([])
+  })
+
+  it('keeps an online-members failure out of the main page state', async () => {
+    const adapter = createOrganizationApiAdapter(fakeClient({
+      listOnlineMembers: async () => { throw new ApiError('UNAVAILABLE', '在线成员读取失败', 503) },
+    }))
+
+    await adapter.loadOnlineMembers()
+
+    expect(adapter.onlineMembers).toEqual([])
+    expect(adapter.onlineMembersError?.code).toBe('UNAVAILABLE')
+    expect(adapter.state).toBe('idle')
+    expect(adapter.error).toBeUndefined()
   })
 
   it('uses a new cursor only when explicitly requested and exposes the one-time invitation token', async () => {

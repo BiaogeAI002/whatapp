@@ -151,6 +151,15 @@ class MemberView(BaseModel):
     version: int
 
 
+class OnlineMemberView(BaseModel):
+    """在线成员只读视图：不返回 token、session id、user_id、联系方式或 IP。"""
+
+    id: str
+    display_name: str
+    last_seen_at: str
+    session_count: int = Field(ge=1)
+
+
 class SessionView(BaseModel):
     member: MemberView
     tenant_code: str
