@@ -77,16 +77,14 @@ def test_rev39_platform_job_shape_permission_indexes_and_roundtrip(
         "status",
         "attempt",
         "lease_until",
+        "retry_of_job_id",
+        "cancel_requested_at",
+        "cancel_requested_by",
         "lease_generation",
         "next_retry_at",
         "error_code",
     }
-    assert not {
-        "tenant_id",
-        "retry_of_job_id",
-        "cancel_requested_at",
-        "cancel_requested_by",
-    } & columns
+    assert "tenant_id" not in columns
     assert column_rows["initiator_type"]["type"].length == 20
 
     assert {

@@ -6,6 +6,7 @@ export type SessionView = components['schemas']['SessionView']
 export type ChallengeView = components['schemas']['ChallengeView']
 export type AcceptInvitationRequest = components['schemas']['AcceptInvitationRequest']
 export type MemberView = components['schemas']['MemberView']
+export type OnlineMemberView = components['schemas']['OnlineMemberView']
 export type MfaVerifyRequest = components['schemas']['MfaVerifyRequest']
 export type CsrfView = components['schemas']['CsrfView']
 export type SessionListItemView = components['schemas']['SessionListItemView']
@@ -145,6 +146,10 @@ export type AssignConversationRequest = components['schemas']['AssignConversatio
 export type MarkConversationReadRequest = components['schemas']['MarkConversationReadRequest']
 export type ReplyBasesView = components['schemas']['ReplyBasesView']
 export type SendTextMessageRequest = components['schemas']['SendTextMessageRequest']
+export type ManualMessageReconciliationRequest =
+  components['schemas']['ManualMessageReconciliationRequest']
+export type MessageReconciliationResult =
+  components['schemas']['MessageReconciliationResult']
 export type ApiKeyView = components['schemas']['ApiKeyView']
 export type ApiKeyIssueView = components['schemas']['ApiKeyIssueView']
 export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest']
@@ -168,6 +173,7 @@ export type AuditLogView = components['schemas']['AuditLogView']
 export type PlatformAuditLogView =
   components['schemas']['PlatformAuditLogView']
 export type NotificationLogView = components['schemas']['NotificationLogView']
+export type RuntimeLogView = components['schemas']['RuntimeLogView']
 
 export interface AuditLogQuery {
   actor?: string
@@ -187,6 +193,14 @@ export interface PlatformAuditLogQuery {
   result?: 'success' | 'failure'
   limit?: number
   cursor?: string
+}
+
+export interface RuntimeLogQuery {
+  level?: RuntimeLogView['level']
+  component?: string
+  event?: string
+  request_id?: string
+  limit?: number
 }
 
 export interface NotificationLogQuery {
@@ -225,6 +239,8 @@ export type AuditLogListEnvelope =
   components['schemas']['ListEnvelope_AuditLogView_']
 export type PlatformAuditLogListEnvelope =
   components['schemas']['ListEnvelope_PlatformAuditLogView_']
+export type RuntimeLogListEnvelope =
+  components['schemas']['SingleEnvelope_list_RuntimeLogView__']
 export type NotificationLogListEnvelope =
   components['schemas']['ListEnvelope_NotificationLogView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
@@ -478,6 +494,13 @@ export class ApiClient {
     if (input.cursor) params.set('cursor', input.cursor)
     const query = params.toString()
     return this.request<MemberListEnvelope>(`/api/v1/members${query ? `?${query}` : ''}`)
+  }
+
+  listOnlineMembers(input: { limit?: number } = {}): Promise<Envelope<OnlineMemberView[]>> {
+    const params = new URLSearchParams()
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    const query = params.toString()
+    return this.request<Envelope<OnlineMemberView[]>>(`/api/v1/online-members${query ? `?${query}` : ''}`)
   }
 
   updateMember(id: string, body: PatchMemberRequest, version: number, idempotencyKey: string): Promise<Envelope<MemberView>> {
@@ -831,6 +854,38 @@ export class ApiClient {
     )
   }
 
+  cancelPlatformJob(
+    id: string,
+    version: number,
+  ): Promise<Envelope<PlatformJobView>> {
+    return this.request<Envelope<PlatformJobView>>(
+      `/api/v1/platform-jobs/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST' },
+      {
+        csrf: true,
+        csrfScope: 'platform',
+        ifMatch: `"${version}"`,
+      },
+    )
+  }
+
+  retryPlatformJob(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<PlatformJobView>> {
+    return this.request<Envelope<PlatformJobView>>(
+      `/api/v1/platform-jobs/${encodeURIComponent(id)}/retry`,
+      { method: 'POST' },
+      {
+        csrf: true,
+        csrfScope: 'platform',
+        ifMatch: `"${version}"`,
+        idempotencyKey,
+      },
+    )
+  }
+
   cancelJob(id: string, version: number): Promise<Envelope<JobView>> {
     return this.request<Envelope<JobView>>(
       `/api/v1/jobs/${encodeURIComponent(id)}/cancel`,
@@ -1142,6 +1197,20 @@ export class ApiClient {
         result: input.result,
         limit: input.limit,
         cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  listPlatformRuntimeLogs(
+    input: RuntimeLogQuery = {},
+  ): Promise<RuntimeLogListEnvelope> {
+    return this.request<RuntimeLogListEnvelope>(
+      `/api/v1/platform-runtime-logs${observationQueryString({
+        level: input.level,
+        component: input.component,
+        event: input.event,
+        request_id: input.request_id,
+        limit: input.limit,
       })}`,
     )
   }
@@ -1678,6 +1747,23 @@ export class ApiClient {
 
   getMessage(id: string): Promise<Envelope<MessageView>> {
     return this.request<Envelope<MessageView>>(`/api/v1/messages/${encodeURIComponent(id)}`)
+  }
+
+  reconcileMessage(
+    id: string,
+    body: ManualMessageReconciliationRequest,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<MessageReconciliationResult>> {
+    return this.request<Envelope<MessageReconciliationResult>>(
+      `/api/v1/messages/${encodeURIComponent(id)}/reconciliation`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
   }
 
   updateConversation(id: string, body: PatchConversationRequest, version: number): Promise<Envelope<ConversationView>> {

@@ -16,6 +16,9 @@ SUPPORTED_ACTIONS = frozenset(
         "job.cancel",
         "job.cancel_request",
         "job.retry",
+        "platform.job.cancel",
+        "platform.job.cancel_request",
+        "platform.job.retry",
         "role.create",
         "role.update",
         "member.roles_changed",
@@ -31,17 +34,20 @@ SUPPORTED_ACTIONS = frozenset(
         "privacy_erase.complete",
         "privacy_erase.fail",
         "notification.retry",
+        "message.reconcile",
     }
 )
 SUPPORTED_RESOURCE_TYPES = frozenset(
     {
         "support_access_request",
         "job",
+        "platform_job",
         "role",
         "member",
         "auth",
         "privacy_request",
         "notification",
+        "message",
     }
 )
 _FORBIDDEN_KEYS = frozenset(

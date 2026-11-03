@@ -174,6 +174,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `tenant_subscriptions` T | plan_id:Id!、starts_at:Time!、ends_at:Time!、status:active/expired/cancelled! | 当前有效订阅不能重叠；权益快照保留 |
 | `quota_reservations` T | metric:V(40)!、units:Int!、operation_id:Id!、period_start:Time!、status:SM11!、expires_at:Time! | tenant+metric+operation 唯一；units>0；并发锁额度桶 |
 | `quota_buckets` T | metric:V(40)!、period_start:Time!、limit:Int!、reserved:Int=0、consumed:Int=0 | tenant+metric+period 唯一；reserved/consumed 非负；原子 compare/update |
+| `message_reconciliation_records` T | message_id:Id!、actor_membership_id:Id!、target_status:accepted/delivered/read/failed!、evidence_kind:provider_export/support_ticket!、evidence_ref:V(255)!、observed_at:Time!、request_hash:V(64)! | rev42；tenant+message 唯一；只追加；message/actor 使用 tenant 复合 FK；不保存正文、联系方式或 provider 原始载荷 |
 | `usage_ledger` T | event_id:Id!、metric:V(40)!、units:Int!、price_version_id:Id!、amount_minor:Money!、currency:V(3)!、adjusts_entry_id:Id?、occurred_at:Time! | tenant+event_id 唯一；只增；负调整必须有被调整引用/理由 |
 | `price_versions` G | metric:V(40)!、currency:V(3)!、unit_price_minor:Money!、effective_at:Time! | 定价按 DEC09；不覆盖历史 |
 | `billing_statements` T | period_start:Time!、period_end:Time!、currency:V(3)!、amount_minor:Money!、ledger_digest:V(64)! | tenant+period+currency+版本；估算/实际来源区分 |
@@ -197,7 +198,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `webhook_inbox` T | provider:V(40)!、connection_id:Id!、external_event_id:V(255)!、payload:Json!、received_at:Time!、processed_at:Time? | provider+connection+event 唯一；验证成功才写；敏感必要载荷加密短留 |
 | `outbox_events` T | event_id:Id!、type:V(80)!、resource_id:Id!、payload:Json!、dispatched_at:Time? | event_id 唯一；只装必要 ID/DTO，不含 secret |
 | `job_runs` T | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:member/api_key/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int!、lease_until:Time?、retry_of_job_id:Id?、cancel_requested_at:Time?、cancel_requested_by:Id?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | `retry_of_job_id` 复合 FK `(tenant_id,retry_of_job_id) -> job_runs(tenant_id,id)`，并有 `UNIQUE (tenant_id,retry_of_job_id)`；每个源 Job 至多一个直接重试 child，child 可继续形成谱系且源行保持不可变；`cancel_requested_by` 复合 FK `(tenant_id,cancel_requested_by) -> memberships(tenant_id,id)`，两列同事务写入并仅用于白名单本地 running Job 的 worker 取消检查；T 作业不能由无 tenant 的 P 裸身份执行；system 标识必须是批准的服务身份；计数总量和结果资源可查询；attempt 无 DB 默认、调用点显式赋值（意图行 0/完成行 1）；列表索引 `(tenant_id,created_at,id)`、`(tenant_id,status,created_at,id)`、`(tenant_id,kind,created_at,id)` |
-| `platform_job_runs` G | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:platform_member/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int!、lease_until:Time?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | 全局模板审核/文件扫描等入本表，P 专用查询；不允许扫描任意租户数据 |
+| `platform_job_runs` G | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:platform_member/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int!、lease_until:Time?、retry_of_job_id:Id?、cancel_requested_at:Time?、cancel_requested_by:Id?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | `retry_of_job_id` 唯一自引用；`cancel_requested_at/by` 同空同有；全局模板审核/文件扫描等入本表，P 专用查询；不允许扫描任意租户数据 |
 | `platform_outbox_events` G | event_id:Id!、type:V(80)!、resource_id:Id!、payload:Json!、dispatched_at:Time? | 全局业务事务专用，不假造租户 id |
 | `platform_idempotency_records` G | platform_membership_id:Id!、operation:V(100)!、key:V(128)!、request_hash:V(64)!、resource_id:Id?、http_status:Int?、expires_at:Time! | 平台创建租户等操作唯一键与 T 的记录隔离 |
 | `socket_tickets` T | subject_type:member/support/visitor_tab!、subject_id:Id!、token_hash:V(255)!、audience:manage/visitor!、expires_at:Time!、consumed_at:Time? | 单次 60 秒；握手校验父会话/grant/tab，禁止任意 tenant 订阅 |
@@ -212,6 +213,19 @@ rev39 落库 `platform_job_runs` 的上述冻结字段，并增加
 attempt、next_retry_at 支撑有界 DNS worker，resource/result resource 均指向
 domain UUID。`platform_member` 的 initiator 为平台成员 UUID，`system` 为批准的
 服务身份 UUID，二者均不对外返回。
+
+F21.02 人工补账的 rev42 `message_reconciliation_records` 是 unknown 消息的
+不可变人工证据。记录、消息状态、quota 结算、租户审计和 `idempotency_records`
+必须同一事务提交；`messages.reconcile` 仅面向 MFA-managed M 会话。一个消息
+只能有一条人工补账记录，正向目标 consume、failed release，之后可信 provider
+证据仍可按 SM04 单调推进，不得把人工记录当成可修改的 provider 回执。
+
+rev40 为 Platform Job 命令增加 `retry_of_job_id`、`cancel_requested_at`、
+`cancel_requested_by`、唯一 child 谱系、成员撤销/取消引用以及成对 NULL
+CheckConstraint。新增 global `platform_idempotency_records`：以
+`(platform_membership_id,operation,key)` 唯一，request hash 使用
+`ascii_bin`，有效期 24 小时；字段集见本文件同名行。H1C 不创建 tenant
+幂等记录或平台 Job 物理删除 API。
 | `notification_deliveries` T | kind:member_invitation/password_reset!、channel:email!、recipient_masked、payload_ciphertext?、payload_expires_at、status:SM14.notification!、attempt_count、lease/generation、retryable、provider_id?、last_error_code? | rev37；可变当前状态，payload 仅短时加密保存，过期清除；unknown 永不重发 |
 | `notification_attempts` T | notification_id:Id!、attempt_no:Int!、outcome:accepted/failed/unknown!、provider_id?、error_code?、trace_id! | rev37；只追加；tenant+notification+attempt_no 唯一；不存正文、令牌或原始 provider 响应 |
 | `notification` permission/menu | `notifications.read`、`notifications.retry`、`menu.notification-logs` | rev38；两项均属管理员 MFA 权限；retry 另需 CSRF/If-Match/Idempotency-Key |

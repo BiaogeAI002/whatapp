@@ -137,7 +137,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 2026-10-26 F20.01-B 实现证据：rev23 新增 `export_jobs`、`download_tickets`，独立 export worker 生成 24 小时内部 CSV File，票据 URL 支持 HEAD 与单段 Range 且不属于 bearer 权限。真实 Chrome 下载、同会话 Range、跨会话拒绝，以及自动化撤权、过期、撤销、跨租户和权限撤销测试均通过；证据见[API10 F10.01-C 本地验收](../delivery/API10-F1001C-LOCAL-MANUAL-TEST.md)。
 | F20.02 | 用户删除无业务引用 File，或未来申请 privacy erase -> 审批 -> 作业 | F20.02-A 普通删仅清私有字节并保留元数据；privacy erase 仍需协调引用、缓存、导出和备份到期 | 不删其他租户；活动引用不删；擦除记录可审计；批量到期/隐私擦除不在 A 切片 | AC20.02A 本地验收；AC20.02 隐私擦除仍待 DEC05/后续 |
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
-| F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | A M 租户审计查询；B 权限变化同事务审计；C 登录/MFA/限流失败脱敏平台审计；D email 通知载荷、accepted/failed/unknown、日志和受控 retry | login 失败无法确定 tenant 不伪造 tenant；秘密/验证码/正文/令牌不写查询面；unknown 永不通用重发 | F21.01-A/B/C/D connected；AC21.01 本地通过，真实 SMTP smoke 未运行 |
+| F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | A M 租户审计；B 权限变化审计；C 认证失败脱敏平台审计；D 通知日志与受控 retry；E P-only 单进程安全日志摘要；F M-only 在线成员只读（最近 5 分钟 active 会话按 membership 去重） | 不伪造 tenant；秘密、验证码、正文、令牌不写查询面；unknown 不通用重发；运行日志不暴露原始消息/路径/查询/异常栈；在线成员不回 token/user_id/联系方式/IP | F21.01-A/B/C/D/E/F connected；AC21.01 本地通过，真实 SMTP smoke 未运行 |
 | F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | A 实现列表/详情；B 取消无租约 pending；C 对五类本地 failed Job 创建 retry lineage；D 支持 running/retrying 停止请求；E 收敛 unknown 消息并结算可信回执；F-A 用双 Session 竞争和 stale-generation 回归证明五类本地 Job 单领取、零旧写回 | 完成先提交则 succeeded；旧 generation 不写资源；permission revoked 失败且清租约；外部 Job、平台 Job 和 AC21.03 恢复演练仍排除 | F21.02-A/B/C/D/E/F-A connected；AC21.02 外部部分仍待后续 |
 | F21.03 | Contact 隐私请求 -> 独立审批 -> approved export/erase | F21.03-A 创建/审批；B1 生成有界 Contact JSON + 私有时限下载；B2 清理 identities/同意/会话/消息/关键词、Import/Inbox PII 和派生 File，保留无 PII tombstone/receipt；跨租户和 unknown/active 状态 fail-closed | Provider/WhatsApp 远端副本、既有备份改写、对象存储/缓存和恢复演练不在本地擦除内；visitor/site identity 等 T09 | F21.03-A/B1/B2 connected；AC21.03 仍部分 |
 | F22.01 | 商店展示商户/固定规格/须知，选择单价 250 数量 2 | 快照商品名/规格/介绍，subtotal=500；不扩展 SKU/库存/真实物流 | 改价版本不一致 409 重确认；负/超限数量拒绝；截图品牌/个人数据不用作种子 | AC22.01；沙箱候选闭合，DEC06 |
@@ -164,6 +164,11 @@ F21.01-D 实现证据：capture provider 在真实 Chrome/MySQL 中产生 accept
 unknown `retryable=false` 且无重试控件。邀请和密码重置载荷与业务事务同写，
 API 不返回令牌、正文或 ciphertext。证据见
 [F21.01D-NOTIFICATION-LOGS-RETRY-TEST](../delivery/F21.01D-NOTIFICATION-LOGS-RETRY-TEST.md)。
+
+F21.01-E 实现证据：`GET /platform-runtime-logs` 仅 P 会话读取当前进程
+`app.jsonl/error.jsonl` 及数字轮转的安全摘要；损坏行与符号链接跳过，响应
+`private, no-store`，M/S/K 401、缺权限 403。页面不包含 method/path/query/
+原始消息/异常栈。多实例聚合与长期保留仍未包含。
 
 F21.03-A 实现证据：真实 Chrome 创建两条 Contact 请求均为 pending/零 Job；
 另一审批人批准后仅创建一个 pending `privacy_erase` Job，驳回请求保持
@@ -200,6 +205,16 @@ TXT，剥离展示前缀后与库存 token 哈希比较。真实回环 DNS 成�
 无目标连续五次后 Job failed 且 domain 保持未验证；真实 Chrome 只在平台任务页
 显示状态，不开放 mutation。证据见
 [F21.02H1CA-DOMAIN-VERIFICATION-TEST](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
+
+F21.02-H1C 为同一 Platform Job 增加 P-only 取消和安全重试：pending/retrying
+立即 cancelled；running 写入取消请求，worker 在 DNS 前、DNS 后领域提交前和
+过期租约收束时检查，取消先提交则 domain 不启用。仅
+failed/DNS_RETRY_EXHAUSTED 可创建唯一 pending child；普通 verify 与 retry
+共用 domain 行锁，同域同版本最多一个活动 Job。原发起人的 membership/User
+必须 active 且仍有 `platform.tenant.update`，worker 在 DNS 前和 domain
+提交前再次复核；tenant/domain version 必须仍有效，24 小时幂等重放同一 child。
+取消保留业务计数并写 `JOB_CANCELLED`。通用 Platform Job create/delete 不开放。证据见
+[F21.02H1C-COMMANDS-TEST](../delivery/F21.02H1C-COMMANDS-TEST.md)。
 
 F21.02-F-A 实现证据：五类本地 Job 各自用两个独立数据库 Session 竞争同一
 过期 running Job，每例只有一个 claim 成功；Contact validation/apply 和

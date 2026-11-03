@@ -310,12 +310,17 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     reason: '五类本地 Job 的 retrying 立即取消、running 持久停止请求、worker 检查点和真实 Chrome 验收已接入。',
   },
   {
-    feature: 'F21.02-H1C-A',
+    feature: 'F21.02-H1C',
     apiGroup: 'API21',
     state: 'connected',
     pageIds: ['platform-jobs'],
-    apiMethods: ['listPlatformJobs', 'getPlatformJob'],
-    reason: 'P 会话只读平台任务列表与详情已接入；域名验证 Platform Job worker 已执行真实 DNS TXT 查询；没有创建、取消、重试或删除入口。',
+    apiMethods: [
+      'listPlatformJobs',
+      'getPlatformJob',
+      'cancelPlatformJob',
+      'retryPlatformJob',
+    ],
+    reason: 'P 会话平台任务列表与详情已接入；域名验证支持受控取消和 DNS_RETRY_EXHAUSTED 安全重试，没有通用创建或删除入口。',
   },
   {
     feature: 'F21.03-A',
@@ -364,6 +369,6 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     ],
     reason: 'Contact 本地生命周期擦除、私有派生文件清理、无 PII receipt 和真实页面状态已接入。',
   },
-  { feature: 'F21', apiGroup: 'API21', state: 'demo-only', pageIds: ['runtime-logs'], demoStore: 'runtimeAdminDemo.ts', apiMethods: [], reason: '运行日志仍未接入；通知记录已由 F21.01-D 独立接入。' },
+  { feature: 'F21.01-E', apiGroup: 'API21', state: 'connected', pageIds: ['runtime-logs'], apiMethods: ['listPlatformRuntimeLogs'], reason: '运行日志已接入 P-only 只读安全摘要；多实例聚合与长期保留未包含。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]

@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - T02 contract",
     "version": "0.3.0",
-    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面），以及 API04 工作台/目录、API05 DEC04 内核连接和 API06 F06.01 会话/入站冻结稿。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；provider 内核回调（DEC04 已批内核首发）、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：104 路径。"
+    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面），以及 API04 工作台/目录、API05 DEC04 内核连接和 API06 F06.01 会话/入站冻结稿。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；provider 内核回调（DEC04 已批内核首发）、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：116 路径。"
   },
   "servers": [
     {
@@ -6998,6 +6998,128 @@
         ]
       }
     },
+    "/messages/{id}/reconciliation": {
+      "post": {
+        "summary": "人工补账 unknown 消息",
+        "description": "身份：M（messages.reconcile，MFA 会话）。只接受带待对账预留的 outbound text unknown；用人工证据结算一次额度和消息状态，不调用 provider、不重发、不猜测 external ID。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前消息版本，格式为 \"<version>\"。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "16-128 位 ASCII 幂等键。",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualMessageReconciliationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "补账成功或同请求幂等重放",
+            "headers": {
+              "ETag": {
+                "description": "补账后的消息版本",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "固定 private, no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MessageReconciliationResult"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "reconcile_message",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
     "/api-requests": {
       "get": {
         "operationId": "list_api_requests",
@@ -13660,6 +13782,516 @@
           "developer"
         ]
       }
+    },
+    "/platform-jobs": {
+      "get": {
+        "summary": "平台任务列表",
+        "description": "身份：P，权限 platform.jobs.read。只读列表；无创建/删除入口。",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "running",
+                "retrying",
+                "succeeded",
+                "failed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "平台任务列表；响应 Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_PlatformJobView_"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "Listplatform_jobs"
+      }
+    },
+    "/platform-jobs/{id}": {
+      "get": {
+        "summary": "平台任务详情",
+        "description": "身份：P，权限 platform.jobs.read。id 始终是 platform_job_id；与租户 /jobs 物理隔离。",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "平台任务；响应 Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_PlatformJobView_"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "Getplatform_jobs_id"
+      }
+    },
+    "/platform-jobs/{id}/cancel": {
+      "post": {
+        "summary": "取消平台任务",
+        "description": "身份：P，权限 platform.jobs.cancel。要求 P 会话、CSRF/Origin 和精确 If-Match；空请求体。",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前 PlatformJobView.version",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "立即取消或同一当前版本重放",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_PlatformJobView_"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "已接受 running 取消请求",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_PlatformJobView_"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "Cancelplatform_jobs_id"
+      }
+    },
+    "/platform-jobs/{id}/retry": {
+      "post": {
+        "summary": "重试平台任务",
+        "description": "身份：P，权限 platform.jobs.retry。要求 P 会话、CSRF/Origin、精确 If-Match 和持久 Idempotency-Key；空请求体。",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前 PlatformJobView.version",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "24 小时幂等键",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "同一重试的幂等重放",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_PlatformJobView_"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "已创建唯一 pending retry child",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_PlatformJobView_"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "Retryplatform_jobs_id"
+      }
+    },
+    "/online-members": {
+      "get": {
+        "summary": "在线成员",
+        "description": "身份：M。 需 members.read 权限；仅统计本租户最近五分钟 active 且未过期会话，按 membership 去重。响应不回 token、session id、user_id、联系方式或 IP。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "返回上限 [1,200]，默认 100",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "在线成员列表；响应 Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_list_OnlineMemberView__"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          }
+        },
+        "operationId": "Getonline_members"
+      }
+    },
+    "/platform-runtime-logs": {
+      "get": {
+        "summary": "平台运行日志安全摘要",
+        "description": "身份：P，权限 platform.runtime_logs.read。只读查询单进程本地 JSON 日志的脱敏摘要；不接受租户 M、支持 S 或 API Key K。",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "info",
+                "warning",
+                "error"
+              ]
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "运行日志安全摘要；响应 Cache-Control 为 private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_list_RuntimeLogView__"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "Getplatform_runtime_logs"
+      }
     }
   },
   "components": {
@@ -16451,6 +17083,107 @@
           }
         }
       },
+      "ManualMessageReconciliationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target_status",
+          "evidence_kind",
+          "evidence_ref",
+          "observed_at"
+        ],
+        "properties": {
+          "target_status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "delivered",
+              "read",
+              "failed"
+            ]
+          },
+          "evidence_kind": {
+            "type": "string",
+            "enum": [
+              "provider_export",
+              "support_ticket"
+            ]
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^[A-Za-z0-9._:/=-]{1,255}$"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MessageReconciliationView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "target_status",
+          "evidence_kind",
+          "evidence_ref",
+          "observed_at",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "delivered",
+              "read",
+              "failed"
+            ]
+          },
+          "evidence_kind": {
+            "type": "string",
+            "enum": [
+              "provider_export",
+              "support_ticket"
+            ]
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "MessageReconciliationResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "message",
+          "reconciliation"
+        ],
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/MessageView"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/MessageReconciliationView"
+          }
+        }
+      },
       "MessageView": {
         "type": "object",
         "additionalProperties": false,
@@ -16527,6 +17260,10 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "reconciliation_required": {
+            "type": "boolean",
+            "default": false
           },
           "status": {
             "type": [
@@ -16814,6 +17551,183 @@
           "limit"
         ],
         "title": "PageMeta",
+        "type": "object"
+      },
+      "PlatformJobResourceView": {
+        "description": "平台任务资源引用：url 只在存在真实 P 可读路由时非空。",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "PlatformJobResourceView",
+        "type": "object"
+      },
+      "PlatformJobView": {
+        "description": "平台任务只读视图：不返回 tenant、发起人、租约、payload 或秘密。has_retry_child 是服务端权威直接 child 标记。",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "retrying",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "processed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "succeeded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resource": {
+            "$ref": "#/components/schemas/PlatformJobResourceView"
+          },
+          "result_resource": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlatformJobResourceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status_url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "retry_of_job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancel_requested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_retry_child": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "processed",
+          "succeeded",
+          "failed",
+          "resource",
+          "created_at",
+          "status_url",
+          "version"
+        ],
+        "title": "PlatformJobView",
+        "type": "object"
+      },
+      "ListEnvelope_PlatformJobView_": {
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformJobView"
+            }
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "page",
+          "trace_id"
+        ],
+        "title": "ListEnvelope[PlatformJobView]",
+        "type": "object"
+      },
+      "SingleEnvelope_PlatformJobView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlatformJobView"
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[PlatformJobView]",
         "type": "object"
       },
       "ListEnvelope_ApiRequestView_": {
@@ -19416,6 +20330,133 @@
         ],
         "title": "ErrorDetail",
         "type": "object"
+      },
+      "RuntimeLogView": {
+        "type": "object",
+        "required": [
+          "occurred_at",
+          "level",
+          "event",
+          "component",
+          "request_id",
+          "summary"
+        ],
+        "description": "运行日志白名单投影；不包含原始消息、请求方法/路径/query、异常栈、文件绝对路径、token、Cookie 或秘密。",
+        "properties": {
+          "occurred_at": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ]
+          },
+          "event": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "SingleEnvelope_list_RuntimeLogView__": {
+        "type": "object",
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeLogView"
+            }
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "OnlineMemberView": {
+        "description": "在线成员只读视图：不返回 token、session id、user_id、联系方式或 IP。",
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "last_seen_at",
+          "session_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "session_count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SingleEnvelope_list_OnlineMemberView__": {
+        "type": "object",
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineMemberView"
+            }
+          },
+          "trace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       }
     },
     "responses": {

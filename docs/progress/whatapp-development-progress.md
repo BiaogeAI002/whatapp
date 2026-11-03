@@ -1,6 +1,6 @@
 # WhatApp 前端 / 后端开发进度
 
-## 当前整体进度（2026-11-01）
+## 当前整体进度（2026-11-02）
 
 当前处于**核心业务切片已落地、继续完成功能域闭环**的阶段。原 REV-016–042 共 **27 / 27** 项技术补审债务已关闭，可以按产品功能继续推进；全部产品功能与生产发布仍有未完成范围。
 
@@ -8,7 +8,7 @@
 
 | 功能域 | 已有真实实现与验收 | 尚未完成的范围 | 当前结论 |
 | --- | --- | --- | --- |
-| F01–F03 身份、组织、权限 | M/P/S 身份、MFA、会话、组织、成员、角色、资源授权及支持访问 | 短信/OAuth 等未批准渠道 | 3 个功能域当前批准范围完成 |
+| F01–F03 身份、组织、权限 | M/P/S 身份、MFA、会话、组织、成员、角色、资源授权、支持访问及域名验证任务的活动版本串行化与执行前撤权复验 | 短信/OAuth 等未批准渠道 | 3 个功能域当前批准范围完成 |
 | F04 工作台 | 产品目录、显式 partial 聚合 | KPI、最近会话、排行和完整指标时间范围 | 部分完成，后续 T10 |
 | F05 企业连接 | Evolution 扫码、分配、检查、撤销、归档、能力及事件详情 | 实时推送和其他后续扩展 | 当前批准范围完成 |
 | F06 消息 | 入站归一化、会话/消息读取、成员独立已读、文本服务回复、回执与 unknown 对账；K 只读 | 媒体、模板、营销、K 发送、群组及历史全量 | 部分完成，后续 T04/T07 |
@@ -19,7 +19,7 @@
 | F11–F14 营销、模板、发布、公开页面 | 有历史 Demo 或设计资料 | 对应真实业务 API 与完整链路 | 尚未形成真实业务闭环，后续 T07–T09 |
 | F15–F19 分析、访客、套餐、出口、配置 | 有历史 Demo 或共用基础设施 | 对应独立功能的真实业务 API 与完整页面 | 尚未形成真实业务闭环，后续 T10–T12 |
 | F20 内容资源 | 私有文件扫描/下载票据/引用保护/删除/保留、公告及字典 | 配额、预览/缩略图、公开分享、平台全局内容 | 部分完成，后续 T12 |
-| F21 运维审计 | 审计、通知 capture/SMTP 适配、受控 Job 操作/恢复/对账、Contact 隐私审批/导出/本地擦除、本地加密备份及隔离恢复 | 真实 SMTP smoke、生产 RPO/RTO、对象存储/跨区恢复、人工补账及剩余平台命令 | 部分完成，后续 T12/T14 |
+| F21 运维审计 | 审计、通知 capture/SMTP 适配、P-only 单进程运行日志安全摘要、在线成员只读、受控 Job 操作/恢复/对账、Platform Job 域名验证取消/重试、人工 unknown 补账、同域活动 Job 唯一性与执行前撤权复验、Contact 隐私审批/导出/本地擦除、本地加密备份及隔离恢复 | 真实 SMTP smoke、生产 RPO/RTO、对象存储/跨区恢复、多实例日志聚合及剩余平台命令 | 部分完成，后续 T12/T14 |
 | F22 演示商店 | 历史本地 Demo | 服务端商品/订单与模拟支付闭环 | 尚未开始真实业务实现，后续 T13/DEC06 |
 
 按 F01–F22 统计：**5 个当前批准范围完成、7 个部分完成、10 个 Demo/尚无对应真实 API 页面**；共 12 个功能域有真实实现。这是范围分类，不是按工时加权的产品完成百分比。页面注册表中的 `connected` 只覆盖登记切片，不能据此把整个功能域标为完成。
@@ -36,11 +36,22 @@
 
 ### 审核、推送与证据
 
-- **已推送基线**：本次进度更新开始前 `main = origin/main = f9c190c`。`27ce5fd` / `c6389ac` 为两批代码修复，`833aab6` 为补审合并/推送收口记录，`f9c190c` 为关联文档和 HTTP 补验同步；本次后续 docs-only 提交编号以 Git 历史为准。
+- **已推送基线**：本次进度更新开始前 `main = origin/main = 722a0da`。`27ce5fd` / `c6389ac` 为两批代码修复，`833aab6` 为补审合并/推送收口记录；本次后续 docs-only 提交编号以 Git 历史为准。
 - **审核**：REV-016–042 的 27 项完成当前 GPT 直接代码补审；REV-043–046 已复查并合并。没有有效第二代理报告。REV-003 仍按契约变更触发；未实现能力的专项审查及生产 OPS-001 保留。
 - **最近已记录的代码门禁**：后端真实 MySQL **1305 passed**，line **92.92%** / branch **80.93%**；Admin **299**、Client **56**；合并后定向 **67 passed**。来自已保存报告，本次文档更新未重跑全量或浏览器。
 - **本次文档阶段补验**：delivery/contracts 共 **15 passed**；HTTP TestClient 沙箱内停滞已定位为 socketpair/AnyIO 通信受限，同环境沙箱外通过。没有为此修改产品代码或安装依赖。
 - **生产边界**：WABK2 已做真实隔离 MySQL 恢复，不代表生产 RPO/RTO 通过；当前 CLI 拒绝 WABK1。真实 SMTP smoke、跨区/对象存储恢复、生产部署及尚未批准的 DEC 均未因技术补审关闭。
+- **F21.02-H1C 集成分支**：后端 hardening 与前端 `has_retry_child`
+  权威状态已合并到 `fix/f21.02h1c-integration`，覆盖同域版本活动 Job
+  串行化、全局 User/角色/权限撤权、worker DNS/激活前复验、取消计数语义和
+  筛选刷新后的重试入口。[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+  通过后端 1357 passed / line 92.83% / branch 80.81% 和前端全量门禁。
+  该分支尚未并入 `main`；F21 整体仍是部分完成。API21 手写
+  `OPENAPI-31.json` 已由独立契约分支收口；真实 Chrome 已复验取消计数保持
+  `(3,1,2)`、`JOB_CANCELLED` 展示与 retry child。收口批次代码提交 `7c048e8`
+  的 [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
+  通过后端 1358 passed / line 92.83% / branch 80.81% 与前端全量门禁；
+  不改变 `main`。
 
 详细依据：[任务清单](../delivery/TASKS.md)、[前后端接入矩阵](../delivery/FRONTEND-API-INTEGRATION-MATRIX.md)、[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)、[首批补审](../delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批补审与机器结果](../delivery/REV-025-042-TECHNICAL-REVIEW.md)、[影响登记](../delivery/IMPACT-REGISTER.md)、[工作记录](../WORK-LOG.md)。文档进度与 PNG/SVG 图片分开维护；本次保留已有图片，不把旧图当作最新状态证据，也不以图片替换 Mermaid 源码。
 
@@ -570,3 +581,18 @@ flowchart LR
   API Client 52、Admin 260、OpenAPI 双跑、Ruff、mypy、Alembic 和 Compose
   通过。Provider/备份改写/visitor/site identity/恢复演练仍未完成，
   REV-034 pending，不合并 `main`。
+
+### 2026-11-03 F21.02 人工 unknown 消息补账
+
+- rev42 新增不可变人工补账记录和 `messages.reconcile`；M-only 命令仅处理
+  同租户 outbound text unknown 且存在 reconciliation_required 预留的消息。
+- accepted/delivered/read consume、failed release；消息、额度、记录、审计和
+  幂等同事务，K 不暴露资格字段，网页不开放通用修改/物理删除/批量补账。
+- OpenAPI、生成 Client、Conversations UI 和真实 Chrome/MySQL 验收已完成。
+  验收确认 version 1→2、消费 1、审计/记录/幂等各 1、跨租户零写入，
+  provider 调用和重发控件均为 0。
+- 最终 CI 隔离 MySQL 全量后端 1330 passed，line 92.89% / branch 80.94%；
+  Client 57、ConversationsView 17、全 workspace build、Ruff/mypy/Alembic
+  往返和 JSON/diff 门禁通过（run 41621249551）。
+- F21.02 人工补账 connected；REV-048 independent review pending，完整
+  AC21.02、provider 远端删除和备份回写仍未关闭；不合并 `main`。

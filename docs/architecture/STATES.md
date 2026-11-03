@@ -94,7 +94,11 @@ F21.02-I 对已有非空 external ID 的 outbound unknown 增加主动只读证�
 provider read/delivered/accepted 分别推进对应状态并 consume reservation；
 只在没有任何正向状态且存在 confirmed failed 时 release。空集合、超时、5xx、
 无效响应、connection 非 active 或数据库没有 external ID 均保持 unknown 与
-reconciliation_required，不允许重发或人工成功。
+reconciliation_required，不允许重发。没有 external ID 或主动查询仍无结论时，
+具备 `messages.reconcile` 的 MFA 管理员可提交一次人工补账：provider_export
+或 support_ticket 证据指向 accepted/delivered/read/failed，消息、quota、
+不可变记录、审计和幂等结果同事务提交；正向 consume、failed release。该命令
+不写入 external ID，不调用 provider，也不能覆盖已经确认的 delivered/read。
 
 ## SM05 联系人导入
 
@@ -173,7 +177,21 @@ TXT 暂未传播或解析暂态失败且未满五次的 running -> retrying；
 且宿主 TXT 精确匹配 token 哈希 -> succeeded。成功提交同时设置 domain
 verified_at/enabled 并递增 domain version。域名版本变化、tenant 非 active、
 domain 不存在或 resource 类型异常均 failed 且不得启用 domain。已验证 domain
-被重复执行时 Job 可直接 succeeded，不再发送 DNS 查询。
+被重复执行时 Job 可直接 succeeded，不再发送 DNS 查询。普通 verify 与 retry
+共用 domain 行锁，同域同版本最多一个 pending/running/retrying Job。worker 在
+DNS 前复核发起 membership、User 与 `platform.tenant.update`；撤权后
+failed/INITIATOR_PERMISSION_REVOKED 且不得启用 domain。取消保持业务计数不变，
+以 `error_code=JOB_CANCELLED` 表示非失败终态。
+
+F21.02-H1C 对 `domain_verification` Platform Job 开放显式命令：
+pending/retrying -> cancelled；running 首次取消只写
+`cancel_requested_at/by` 并返回 202，worker 在 DNS 前、DNS 后但领域提交前
+以及过期租约收束时转 cancelled。取消先提交则不得启用 domain；完成先提交则
+Job 保持 succeeded，后续取消 409。failed 且仅
+`error_code=DNS_RETRY_EXHAUSTED` 可创建唯一 pending retry child；源 Job
+不变，child 继承源 `platform_member` 发起人、domain/version，attempt 从 0
+开始。unknown、其他错误码、非 domain_verification、权限失效、domain/tenant
+失效均拒绝。当前版本重复取消返回同一 200/202；其他终态操作 409。
 
 F21.02-C 对安全内部 failed Job 增加显式补救：M 使用 `jobs.retry`、源 Job 精确 If-Match 和 Idempotency-Key，创建 `retry_of_job_id=源 Job` 的新 pending Job。源 Job 终态和版本不变；新 Job 沿用 tenant/kind/resource/原 member initiator，attempt 从 0 开始。仅 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 可按各自资源前置条件重试；外部写、unknown 结果、`file_delete`、连接撤销、域名验证、通知和平台 Job 不允许使用该命令。
 

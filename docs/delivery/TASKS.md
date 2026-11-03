@@ -4,11 +4,36 @@
 
 > 执行阶段先用 `superpowers:writing-plans` 将已批准工作包转成包含实际测试代码、精确实现路径、预期失败/通过命令的小任务，再按 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 实施。本文是任务登记，不是已批准逐行代码计划。
 
-## 当前实施与补审状态（2026-11-01）
+## 当前实施与补审状态（2026-11-02）
 
-- 本次文档同步前 `main` / `origin/main = 833aab6`；两批修复已合并并推送。
+- 本功能分支基于 `origin/main = 722a0da` 创建；H1C 只提交到独立功能分支，
+  不合入 `main`。
 - REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
+- F21.02-H1C 已在独立实现分支完成 rev40、P-only cancel/retry、worker 取消
+  检查点、前端、真实 Chrome/MySQL 和全量门禁；功能分支 `b5aebf6` 已推送且
+  `ci-fast` 通过，等待用户对后续合入的独立决定。
+- 后端 hardening 分支修复同域活动 Job 竞态、disabled User、DNS/激活前撤权
+  复验、取消计数与审计租户，提交 `85bd61c`；retry-child 可见性修复在独立
+  UI 分支 `83d6592`。两者已合并为 `fix/f21.02h1c-integration` 的
+  `286ca25`，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+  通过后端 `1357 passed` / line 92.83% / branch 80.81% 与前端全量门禁；
+  该集成分支尚未并入 `main`。
+- REV-003 已补齐 `docs/api/OPENAPI-31.json` 的 API21 覆盖，并加契约回归
+  测试核对路径/方法/P security/PlatformJobView 关键字段与 If-Match/幂等键。
+- `test/f21-h1c-cancel-chrome` 已用真实 Chrome/MySQL 复验取消计数保持
+  `(3,1,2)`、`JOB_CANCELLED` 展示、current-version replay 与 retry-child
+  可见性；证据新增 `acceptance-result-cancel-semantics.json` 与两张截图。
+- 两项结果已进入独立批次集成分支，最终代码提交 `7c048e8` 的
+  [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
+  通过后端 1358 passed 与前端全量门禁；尚未并入 `main`。
+- F21.01-F 在线成员只读已在独立 `feat/f21.01f-online-members` 分支落地：
+  M `GET /online-members` 复用 `members.read` 与最近 5 分钟 active 会话，
+  DTO 只含 id/display_name/last_seen_at/session_count。
+- F21.01-E 新增 P-only 运行日志只读 API、权限和页面；只读单进程本地 JSON
+  摘要，不包含多实例聚合、长期保留或告警。
+- E/F 合并分支 `feat/f21.01-observability-batch` 的代码提交 `7401f62` 通过
+  ci-full 41596097317；真实 Chrome 已补跑两页并归档截图/JSON。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务
@@ -48,7 +73,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-I Provider 主动对账、F21.02-H1C-A 域名验证 Platform Job、F21.02-F-A 本地 Job 恢复证据、F21.02-G 外部连接 Job 恢复、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、人工补账、平台 Job 命令、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、精确 provider 外部 ID 主动对账、可信回执配额结算、双 Session Job 领取与 generation fence、外部 connection check/revoke 租约与 unknown 边界、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/I/H1C-A、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、平台 Job/人工补账和 AC21.03 恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D/E/F 审计、通知、运行日志和在线成员、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02 人工 unknown 补账、F21.02-I Provider 主动对账、F21.02-H1C-A 域名验证 Platform Job、F21.02-H1C 平台 Job cancel/retry、同域活动 Job 唯一性、执行前撤权复验与权威 retry-child 可见性、F21.02-F-A 本地 Job 恢复证据、F21.02-G 外部连接 Job 恢复、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、多实例日志、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、P 运行日志摘要、在线成员、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、精确 provider 外部 ID 主动对账、可信回执配额结算、人工 unknown 补账、双 Session Job 领取与 generation fence、外部 connection check/revoke 租约与 unknown 边界、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase、平台 Job cancel/retry、P 审计、domain/version 活动 Job 串行化与 retry-child 权威状态 | AC18-20、F21.01-A/B/C/D/E/F、F21.02-A/B/C/D/E/F-A/G/I/H1C-A/H1C/人工补账、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、平台 Job 和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | in progress；T14-A 本地加密备份/隔离恢复 done/local accepted；完成仍需 T02-T12 | F21 运维 | 已落地 test-only AES-256-GCM 备份、文件 hash manifest、隔离恢复、unknown 不重放和 runbook；生产部署/告警/容量仍未开始 | AC21.03 本地恢复证据通过；真实生产 RPO/RTO、对象存储、跨区域恢复和最终冻结算例后演练仍归 OPS-001 |
 | T15 | planned；全部获批任务+DOC06；切片/全量/nightly 门禁与固定验收环境底座已于 2026-11-01 落地 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；合并队列和自托管 nightly runner 配置后完成发布门禁 |
@@ -521,8 +546,46 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 真实回环 UDP DNS + Chrome：success job/domain 成功启用，failure job
   五次耗尽且 domain 保持未验证；页面无 mutation 控件。
 - [x] F21.02-H1C-A 转 done/connected。
-- [ ] H1C create/delete/cancel/retry 命令、域名删除/公开发布和租户自定义
-  nameserver 继续后续；REV-044 independent review pending；不合并 `main`。
+- [x] H1C 新增 global `platform_idempotency_records`、独立
+  `platform.jobs.cancel/retry`、成对取消字段和唯一 child lineage。
+- [x] P-only cancel 支持 pending/retrying 立即取消、running 持久请求和当前版本
+  重放；worker 在 DNS 前后及过期租约路径响应取消。
+- [x] 仅 `DNS_RETRY_EXHAUSTED` 可安全重试；复验 active 原 P 发起人及
+  `platform.tenant.update`，child 继承原发起人/domain/version，24 小时幂等。
+- [x] API Client、`/platform-jobs` 取消/重试控件和真实 Chrome/MySQL 验收通过。
+- [x] ordinary verify 与 retry 共用 domain-first 锁和活动 Job 检查；disabled
+  User、撤权及 worker DNS/激活前复验 fail closed。
+- [x] 取消保持业务计数并以 `JOB_CANCELLED` 表示非失败终态；平台取消审计填写
+  可解析的租户。
+- [x] Platform Job 列表/详情返回服务端 `has_retry_child`，筛选/刷新不依赖当前页
+  是否包含 child。
+- [x] F21.02-H1C 转 done/connected。
+- [ ] 通用 Platform Job create/delete、域名删除/公开发布和租户自定义
+  nameserver 明确继续后续；REV-044 已于 2026-11-01 技术复查通过并合入 `main`。
+
+## F21.02 人工 unknown 消息补账（2026-11-03）
+
+- [x] rev42 新增不可变 `message_reconciliation_records`、tenant+message 唯一、
+  target/evidence CHECK、同 tenant message/actor 复合 FK 与
+  `messages.reconcile` 权限。
+- [x] M 消息视图从待对账预留批量派生 `reconciliation_required`；K
+  `ApiMessageView` 不暴露该字段。
+- [x] 事务服务覆盖 accepted/delivered/read/failed、consume/release、消息
+  version、observed_at 窗口、同 key/hash replay、不同 hash 409、审计回滚、
+  并发锁和跨租户 404。
+- [x] M-only HTTP 命令要求 MFA、CSRF/Origin、If-Match 和 Idempotency-Key；
+  成功返回 `private, no-store` 与当前消息 ETag。
+- [x] OpenAPI lock、手写 OPENAPI-31、API-CONTRACT、生成 TypeScript 和
+  `reconcileMessage` Client 方法同步；无契约漂移。
+- [x] `/conversations` 增加受控人工补账抽屉；只在服务器资格为 true 且具备
+  权限时显示，成功只替换响应消息，无重发、原始证据或 demo fallback。
+- [x] 定向 30 passed、Client 57 passed、ConversationsView 17 passed；
+  `pnpm check` 全 workspace 通过；真实 Chrome/MySQL 与截图证据完成。
+- [x] 最终 CI 隔离 MySQL 全量后端 1330 passed，line 92.89% / branch 80.94%；
+  frontend 2m09s；Ruff、mypy 197、Alembic 往返/check、JSON 和 diff check
+  通过，[run 41621249551](https://github.com/BiaogeAI002/whatapp/actions/runs/41621249551)。
+- [ ] REV-048 independent review；通用 Platform Job create/delete、provider
+  远端删除、备份回写和批量补账保持排除；不合并 `main`。
 
 ## F21.01-B 权限变更审计（2026-10-28）
 

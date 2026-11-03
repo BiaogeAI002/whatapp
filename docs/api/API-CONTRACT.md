@@ -139,7 +139,7 @@ P：GET/POST `/tenants`，GET/PATCH `/tenants/{tenant_id}`。CreateTenant={code:
 
 M：GET `/organizations`（organizations.read 权限），POST `/organizations`（organizations.create 权限），PATCH `/organizations/{id}`、POST `/organizations/{id}/disable`（organizations.update 权限；disable 为 POST 停用动作，不带 If-Match——以行级 rowcount CAS 兜竞态，是 §1"可变对象更新需 If-Match"总则的路径级例外，2026-09-23 记账）；restricted 会话按 RESTRICTED_ALLOWED_PERMISSIONS 裁剪后缺码一律 403。输入 name,parent_id?,kind，输出 id/name/parent_id/kind/enabled/version。变更父节点必须防环/同租户。成员 GET `/members`（members.read 权限），POST `/members/invitations`（members.invite 权限，restricted 会话裁剪后 403）{email,login_name,organization_id?,role_ids[]} -> 202 Job，resource 指向 invitation：Job `resource.url` 指向 `GET /members/invitations/{id}`（脱敏详情），`status_url` 指向 `GET /jobs/{id}`；202 响应信封另携 `invitation_token` 明文——仅此一次展示，库存 sha256，任何读取面不再回显。GET `/members/invitations/{id}` M（members.invite 权限）-> 200 脱敏视图（email_masked 不回全址，不含令牌与 token_hash）。PATCH `/members/{id}`（members.update 权限；role_ids 变更受授权天花板——目标角色权限码并集须为调用者可授予集，越权 403 FORBIDDEN、details 逐码列出，member_roles 零写入；display_name/organization_id/status 变更不触发天花板） {display_name?,organization_id?,status?,role_ids?} -> Member。POST `/invitations/accept` O {invitation_token,login_name?,new_password?,current_password?}：新身份可设置密码（不设密 422 VALIDATION_FAILED）；已存在 user 必须携带 current_password 完成本人归属证明（缺失或错误 401 INVALID_CREDENTIALS），不能凭其他租户管理员发出的邀请覆盖全局密码（请求携 new_password 一律 422 VALIDATION_FAILED，归属证明通过也不写入）。原子消费邀请并绑定仍有效角色，201 Member；重放 409 STATE_CONFLICT，过期 410 TOKEN_EXPIRED，未知令牌 404。邀请有效期 TTL=7 天为工程默认值（实现常量 `_INVITATION_TTL`，2026-09-23 记账防环境漂移——契约未冻结该值，调整只改常量，读取面如实回显列值）。
 
-M GET `/domains` -> 当前租户域名 id/host/verified_at/enabled/version；P GET `/tenants/{tenant_id}/domains` 同 DTO。P POST `/tenants/{tenant_id}/domains/{id}/verify` {} -> 202 JobView；Job 写入 global `platform_job_runs` 且 `status_url=/api/v1/platform-jobs/{id}`。同域同版本已有 pending/running/retrying Job 时返回同一 Job；域已验证返回 409 STATE_CONFLICT。独立 worker 只查询精确 host 的 TXT，剥离 `wa-domain-verification=` 后与库存 token SHA-256 常量时间比较；成功才设置 verified_at/enabled 并递增 domain version。DNS 未传播/瞬时错误最多五次，耗尽落 `DNS_RETRY_EXHAUSTED`。M 不能自行设置 verified_at；任何验证入口都不探测用户 HTTP URL。
+M GET `/domains` -> 当前租户域名 id/host/verified_at/enabled/version；P GET `/tenants/{tenant_id}/domains` 同 DTO。P POST `/tenants/{tenant_id}/domains/{id}/verify` {} -> 202 JobView；Job 写入 global `platform_job_runs` 且 `status_url=/api/v1/platform-jobs/{id}`。同域同版本已有 pending/running/retrying Job 时返回同一 Job；域已验证返回 409 STATE_CONFLICT。普通 verify 与 H1C retry 共用 domain 行锁和活动 Job 检查，同域同版本最多一个活动 Job。独立 worker 在 DNS 前重验发起 membership/User 仍 active 且具备 `platform.tenant.update`，只查询精确 host 的 TXT，剥离 `wa-domain-verification=` 后与库存 token SHA-256 常量时间比较；成功才设置 verified_at/enabled 并递增 domain version。DNS 未传播/瞬时错误最多五次，耗尽落 `DNS_RETRY_EXHAUSTED`。M 不能自行设置 verified_at；任何验证入口都不探测用户 HTTP URL。
 
 禁用角色/成员/租户后任务和 API 同步失权。删除已引用资源用 disable/removed/archived，不生成物理级联删除。
 
@@ -177,7 +177,7 @@ T04-A 冻结子集：本轮只开放 M 身份和 F06.01 的收消息/本地会�
 
 GET `/conversations` M/K-read query connection_id/q/archived/starred/unread；GET `/conversations/{id}` -> Conversation；PATCH `/conversations/{id}` M {archived?,starred?} -> Conversation；POST `/conversations/{id}/assign` M {membership_id} + If-Match -> Conversation；POST `/conversations/{id}/read` M {last_message_id} -> 204（本人游标）。
 
-T04-A 机读冻结：GET `/conversations` M（messages.read），query connection_id/q/archived/starred/unread/limit/cursor -> ListEnvelope<ConversationView>；POST `/conversations` M（conversations.create）{connection_id,contact_id}+Idempotency-Key -> 201 新会话/200 既存；GET `/conversations/{id}` M（messages.read）-> ConversationView；PATCH M（conversations.update）{archived?,starred?}+If-Match -> ConversationView；POST `/conversations/{id}/assign` M（conversations.assign）{membership_id}+If-Match -> ConversationView；POST `/conversations/{id}/read` M（messages.read）{last_message_id} -> 204；GET `/conversations/{id}/messages` M（messages.read）limit/cursor -> ListEnvelope<MessageView>；GET `/messages/{id}` M（messages.read）-> MessageView。ConversationView={id,connection_id,contact_id,contact_display_name,phone_masked,external_chat_id,last_message_at,last_inbound_at,unread_count,archived,starred,assigned_membership_id,version}；MessageView={id,conversation_id,connection_id,direction:inbound/outbound,kind:text/media/template,body,caption,file_id,external_message_id,occurred_at,status,version}。跨租户/无权资源统一 404 或 403，不返回正文。
+T04-A 机读冻结：GET `/conversations` M（messages.read），query connection_id/q/archived/starred/unread/limit/cursor -> ListEnvelope<ConversationView>；POST `/conversations` M（conversations.create）{connection_id,contact_id}+Idempotency-Key -> 201 新会话/200 既存；GET `/conversations/{id}` M（messages.read）-> ConversationView；PATCH M（conversations.update）{archived?,starred?}+If-Match -> ConversationView；POST `/conversations/{id}/assign` M（conversations.assign）{membership_id}+If-Match -> ConversationView；POST `/conversations/{id}/read` M（messages.read）{last_message_id} -> 204；GET `/conversations/{id}/messages` M（messages.read）limit/cursor -> ListEnvelope<MessageView>；GET `/messages/{id}` M（messages.read）-> MessageView。ConversationView={id,connection_id,contact_id,contact_display_name,phone_masked,external_chat_id,last_message_at,last_inbound_at,unread_count,archived,starred,assigned_membership_id,version}；MessageView={id,conversation_id,connection_id,direction:inbound/outbound,kind:text/media/template,body,caption,file_id,external_message_id,occurred_at,status,version,reconciliation_required?}。`reconciliation_required` 只供 M 视图按服务器待对账预留派生，默认 false；K `ApiMessageView` 不得暴露。跨租户/无权资源统一 404 或 403，不返回正文。
 
 T04-B F06.02A 冻结子集：本轮只开放 M 身份、纯文本、purpose=`service`、business_basis.type=`inbound_reply` 的外发闭环；K/API key、媒体、模板、营销、群组、历史全量与通用 retry 继续延期。
 
@@ -231,7 +231,9 @@ GET `/conversations/{id}/messages` M/K-read 游标 -> Message[]；POST 同路径
 
 发送事务保存不可变 recipient/intent/content、purpose、initiator_type/id、business_basis、policy_version；客户端不得覆盖这些服务端确认值。worker 每次从持久 message 加载并重新查询当前成员/key、退订/同意/服务窗口，写 message_policy_checks；重启不能默认用途为 service。POST `/service-requests` M 专用权限 {contact_id,connection_id,evidence_ref,expires_at} -> 201 已审核依据，查核行为留审计；不能由未认证访客凭空创建 verified_request。
 
-GET `/messages/{id}` -> Message（含 version），用于 unknown 核对；不提供不受约束的 retry 发送接口，F21.02-E 也不增加人工补账端点。迟到/乱序证据合并依 SM04；stale submitting 由独立 worker 收敛为 unknown，可信 external ID/UUID correlation 才可继续推进并结算额度。accepted/delivered/read 不回退。GET `/conversations/{id}/reply-bases` M/K-read -> 当前允许用途和最小依据 id/type/expiry，敏感证明内容不返回；没有有效依据则拒绝发送。
+GET `/messages/{id}` -> Message（含 version），用于 unknown 核对；不提供不受约束的 retry 发送接口。迟到/乱序证据合并依 SM04；stale submitting 由独立 worker 收敛为 unknown，可信 external ID/UUID correlation 才可继续推进并结算额度。accepted/delivered/read 不回退。GET `/conversations/{id}/reply-bases` M/K-read -> 当前允许用途和最小依据 id/type/expiry，敏感证明内容不返回；没有有效依据则拒绝发送。
+
+POST `/messages/{id}/reconciliation`：仅 M（`messages.reconcile`、MFA 会话、同 Origin、CSRF、精确 `If-Match`、16-128 ASCII `Idempotency-Key`）-> 200 `SingleEnvelope<MessageReconciliationResult>`，响应 `Cache-Control: private, no-store` 且 ETag 为补账后的消息版本。请求闭集 `{target_status,evidence_kind,evidence_ref,observed_at}`：target 仅 accepted/delivered/read/failed，evidence_kind 仅 provider_export/support_ticket，evidence_ref 为 1-255 位安全引用，observed_at 必须带时区且在消息发生时间前 5 分钟至服务器当前时间后 5 分钟窗口内。仅 `outbound`、`text`、`unknown` 且存在 `reconciliation_required` 消息额度预留的消息可执行；accepted/delivered/read 消费预留，failed 释放预留。消息、额度、不可变补账记录、审计与幂等记录同一事务；同一 key/hash 重放返回原结果，不同 hash 409。跨租户消息 404；缺 If-Match 428；陈旧版本/无待对账预留/已有补账记录 409；非法字段/窗口 422。该命令不调用 provider、不重发、不猜 external ID、不接收 URL/body/JID/手机号/原始 provider 证据，也不提供通用消息修改、物理删除或批量补账。
 
 ### API07 客服话术翻译（F07）
 
@@ -399,6 +401,8 @@ F21.01-C 认证失败审计：租户/P 密码失败写 `auth.login_failed`，MFA
 
 F21.01-D 通知记录与受控重试：首发仅 email。邀请和密码重置与短时加密通知载荷同事务入队；M `GET /notification-logs` 要求 `notifications.read`，支持 kind/channel/status/from/to/limit/cursor，`GET /notification-logs/{id}` 返回脱敏状态和不可变 attempts。DTO 不返回目标全址、邮件正文、邀请/重置令牌、加密载荷、SMTP secret 或供应商原始响应。`POST /notification-logs/{id}/retry` 要求 `notifications.retry`、MFA、CSRF、If-Match 和 24 小时 Idempotency-Key，仅允许 `failed + retryable=true` 且载荷未过期；accepted 与 unknown 永久禁止通用重试。SMTP accepted 只代表供应商受理，不代表收件人已阅读。读取和重试响应 `Cache-Control: private, no-store`。
 
+F21.01-E 运行日志只读：P `GET /platform-runtime-logs` 要求 `platform.runtime_logs.read`，仅读当前进程 `log_dir` 的 `app.jsonl`、`error.jsonl` 和数字轮转文件。可选 `level=info|warning|error`、`component`、`event`、`request_id`，`limit` 默认 50、范围 1–200；无 cursor、无 mutation。DTO 仅返回 `occurred_at/level/event/component/request_id/summary/metadata`，不返回原始消息、请求方法/路径/query、异常栈、文件绝对路径、token、Cookie 或秘密。本切片是单进程文件源；多实例聚合、长期保留、告警和删除不包含。
+
 F21.02-A 租户 Job 只读列表：M `GET /jobs` 要求 `jobs.read`，按当前会话租户收口。可选过滤 `status`、`kind`（最多 80 字符，精确匹配）、`from`、`to`；分页为 `limit` 默认 20、范围 1–100 和绑定 tenant/filter 的 cursor。排序固定 `(created_at DESC,id DESC)`。时间必须带时区并转换为 UTC，边界包含，反序返回 422。响应复用 Job DTO，不返回 tenant_id、initiator、租约、payload 或 secret。M `GET /jobs/{id}` 继续作为当前租户会话可读的领域 `status_url`，本切片不增加 `jobs.read` 门槛，以保持邀请、导出、文件和连接流程的 202 轮询兼容。本切片无 POST/PATCH/DELETE、cancel、retry、clear 或任意状态推进。列表响应 `Cache-Control: private, no-store`。
 
 F21.02-B 待领取 Job 取消：M `POST /jobs/{id}/cancel` 要求 `jobs.cancel`、CSRF 和精确 `If-Match`。服务端在 tenant-bound 行锁内只允许 `status=pending` 且 `lease_until IS NULL` 的 Job 迁移到 `cancelled`，version +1；running/retrying 返回 409 `STATE_CONFLICT`，陈旧版本返回 409 `VERSION_CONFLICT`，未知/跨租户 404。取消不改写领域资源、计数、result_resource、error_code 或调用者，不撤回任何既有外部副作用。本切片不提供 retry；取消 running/retrying 需要后续 cancel-requested 协议和 worker 检查。
@@ -429,13 +433,46 @@ F21.02-H1A Platform Job 只读基础：新增 P-only
 `platform.jobs.read`。列表支持 `status`、`kind`、`from`、`to`、`limit`、
 `cursor`，固定按 `(created_at DESC,id DESC)`；cursor 绑定状态、类型和时间
 筛选。DTO 仅返回
-`id/kind/status/processed/succeeded/failed/resource/result_resource/error_code/created_at/status_url/version`，
+`id/kind/status/processed/succeeded/failed/resource/result_resource/error_code/created_at/status_url/version/retry_of_job_id/cancel_requested_at/has_retry_child`，
 不返回 tenant、发起人、租约、payload 或秘密。资源 URL 只有存在真实
 P-readable 路由时才返回，否则为 null。平台 Job 与租户 `/jobs` 物理隔离。
 本切片不挂载平台 Job 创建、cancel、retry 或 delete；完整契约中的命令端点
 仍归后续 H1B/H1C。
 
+F21.02-H1C Platform Job 取消：P `POST /platform-jobs/{id}/cancel` 要求
+`platform.jobs.cancel`、P 会话、CSRF/Origin 和精确 `If-Match`，请求体为空。
+首版只允许 `kind=domain_verification`。pending/retrying 立即转 cancelled，
+当前版本重放返回同一 200；running 首版只写 `cancel_requested_at/by` 并返回
+202，当前版本重放返回同一 202。succeeded、failed、系统取消且无取消请求标记
+的 cancelled，以及其他所有终态请求返回 409。`cancel_requested_by` 不进入
+DTO；取消不伪造业务处理结果，processed/succeeded/failed 保持原值并写
+`error_code=JOB_CANCELLED`。审计写 `platform.job.cancel` 或
+`platform.job.cancel_request` 与 `platform_job` 资源；能解析 domain 时
+`target_tenant_id` 必须填写。通用 Platform Job POST create 和 DELETE 物理删除
+仍不开放。
+
+F21.02-H1C Platform Job retry：P `POST /platform-jobs/{id}/retry` 要求
+`platform.jobs.retry`、P 会话、CSRF/Origin、精确 `If-Match` 和持久
+`Idempotency-Key`，不接受请求体。只允许 failed、无租约/`next_retry_at`、
+`error_code=DNS_RETRY_EXHAUSTED` 的 `domain_verification`；其他错误码和
+unknown 全部 409。原发起人必须是 active `platform_member`、其全局 User 未
+禁用且当前仍有 `platform.tenant.update`；tenant/domain 仍 active、domain
+version 等于源 expected version，且同域同版本没有其他活动 Job。成功创建唯一
+pending child，`retry_of_job_id` 指向源 Job，
+source 不可变，child 继承源发起人/domain/version、attempt=0。首次 202；
+24 小时内同 actor+key+request hash 返回同一 child 200，同 key 不同 hash 或
+不同 key 再派生均 409。列表/详情用 `has_retry_child` 明确表示当前源 Job
+是否已有直接 child，状态筛选不影响该布尔值；页面不得仅凭当前页是否包含
+child 推断重试资格。审计写 `platform.job.retry` 与 `platform_job` 资源。
+
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
+
+F21.01-F 在线成员：M `GET /online-members` 要求 `members.read`，只按当前会话
+租户收口。只统计 `status=active`、`expires_at>now`、`last_seen_at>=now-5min`、
+成员 active 且 User 未停用的会话，按 membership 去重；`limit` 默认 100、
+范围 1-200，按 `last_seen_at DESC,id ASC` 稳定排序，不提供 cursor。DTO 只返回
+`id/display_name/last_seen_at/session_count`；不返回 token、session id、user_id、
+邮箱/登录名/电话/IP 或 authz_version。响应 `Cache-Control: private, no-store`。
 
 P GET `/platform-jobs`、`/platform-jobs/{id}`，P POST `/platform-jobs/{id}/cancel`、`/retry`，规则同 Job 但仅 G 资源。`GET /platform-audit-logs` 已由 F21.01-C 单独冻结。M/S 不可访问；P 不能把这组端点作为任意 tenant job 读取入口。
 

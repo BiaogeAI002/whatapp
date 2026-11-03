@@ -56,6 +56,92 @@ describe('ApiClient', () => {
     expect(result.trace_id).toBe('trace-products')
   })
 
+  it('lists online members with a bounded limit', async () => {
+    let requested = ''
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        requested = String(input)
+        return jsonResponse(200, {
+          data: [
+            { id: 'member-1', display_name: '在线成员甲', last_seen_at: '2026-11-02T10:00:00.000000Z', session_count: 2 },
+          ],
+          trace_id: 'trace-online',
+        })
+      }) as unknown as typeof fetch,
+    })
+    const result = await client.listOnlineMembers({ limit: 50 })
+    expect(requested).toBe('/api/v1/online-members?limit=50')
+    expect(result.data).toHaveLength(1)
+    expect(result.data[0]?.session_count).toBe(2)
+    expect(result.trace_id).toBe('trace-online')
+  })
+
+  it('sends manual reconciliation with CSRF, version and idempotency', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-reconcile' },
+            trace_id: 'csrf-reconcile',
+          })
+        }
+        return jsonResponse(200, {
+          data: {
+            message: {
+              id: 'message-1',
+              conversation_id: 'conversation-1',
+              connection_id: 'connection-1',
+              direction: 'outbound',
+              kind: 'text',
+              body: 'unknown message',
+              caption: null,
+              file_id: null,
+              external_message_id: null,
+              occurred_at: '2026-11-02T12:00:00Z',
+              status: 'delivered',
+              reconciliation_required: false,
+              version: 4,
+            },
+            reconciliation: {
+              id: 'record-1',
+              target_status: 'delivered',
+              evidence_kind: 'support_ticket',
+              evidence_ref: 'ticket-1',
+              observed_at: '2026-11-02T12:00:00Z',
+              version: 1,
+            },
+          },
+          trace_id: 'reconcile-ok',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.reconcileMessage(
+      'message-1',
+      {
+        target_status: 'delivered',
+        evidence_kind: 'support_ticket',
+        evidence_ref: 'ticket-1',
+        observed_at: '2026-11-02T12:00:00Z',
+      },
+      3,
+      'manual-reconcile-1234',
+    )
+
+    expect(result.data.message.status).toBe('delivered')
+    expect(requests[0]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[1]?.input).toBe(
+      '/api/v1/messages/message-1/reconciliation',
+    )
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-reconcile',
+      'If-Match': '"3"',
+      'Idempotency-Key': 'manual-reconcile-1234',
+    })
+  })
+
   it('manages F07 quick replies with scope, idempotency and CAS headers', async () => {
     const quickReply = {
       id: 'quick-1',
@@ -2756,6 +2842,96 @@ describe('F20.03-B dictionary transport', () => {
     expect(requests[1]?.input).toBe(
       `/api/v1/platform-jobs/${platformJob.id}`,
     )
+  })
+
+  it('cancels and retries Platform Jobs with P-scope guards', async () => {
+    const baseJob = {
+      kind: 'domain_verification',
+      processed: 1,
+      succeeded: 0,
+      failed: 1,
+      resource: {
+        type: 'domain',
+        id: '70000000-0000-4000-8000-000000000111',
+        url: null,
+      },
+      result_resource: null,
+      error_code: 'DNS_RETRY_EXHAUSTED',
+      created_at: '2026-11-02T10:00:00Z',
+      status_url: '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000111',
+      retry_of_job_id: null,
+      cancel_requested_at: null,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/platform-auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-platform-job' },
+            trace_id: 'csrf-platform-job',
+          })
+        }
+        if (path.endsWith('/retry')) {
+          return jsonResponse(202, {
+            data: {
+              ...baseJob,
+              id: '60000000-0000-4000-8000-000000000222',
+              status: 'pending',
+              processed: 0,
+              failed: 0,
+              error_code: null,
+              retry_of_job_id: '60000000-0000-4000-8000-000000000111',
+              version: 1,
+            },
+            trace_id: 'platform-retry',
+          })
+        }
+        return jsonResponse(200, {
+          data: {
+            ...baseJob,
+            id: '60000000-0000-4000-8000-000000000111',
+            status: 'cancelled',
+            cancel_requested_at: '2026-11-02T10:01:00Z',
+            version: 2,
+          },
+          trace_id: 'platform-cancel',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const cancelled = await client.cancelPlatformJob(
+      '60000000-0000-4000-8000-000000000111',
+      1,
+    )
+    const retried = await client.retryPlatformJob(
+      '60000000-0000-4000-8000-000000000111',
+      2,
+      'platform-retry-0001',
+    )
+
+    expect(cancelled.data.status).toBe('cancelled')
+    expect(retried.data.retry_of_job_id).toBe(
+      '60000000-0000-4000-8000-000000000111',
+    )
+    expect(requests[0]?.input).toBe('/api/v1/platform-auth/csrf')
+    expect(requests[1]?.input).toBe(
+      '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000111/cancel',
+    )
+    expect(requests[1]?.init?.method).toBe('POST')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-platform-job',
+      'If-Match': '"1"',
+    })
+    expect(requests[2]?.input).toBe(
+      '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000111/retry',
+    )
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-platform-job',
+      'If-Match': '"2"',
+      'Idempotency-Key': 'platform-retry-0001',
+    })
   })
 
   it('cancels a pending Job with CSRF and exact If-Match', async () => {

@@ -176,7 +176,9 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC21.01 | 登录失败、角色撤销、通知重试和审计查询 | 事件可追踪、范围只读、秘密/验证码/正文不入日志 |
 | AC21.02 | 本地与外部 Job 重复领取、租约失效、超限重试、权限撤销、取消与 unknown | 本地安全 Job 不重复副作用；connection_check 最多五次安全只读重试；connection_revoke 的未知/5xx/网络结果禁止自动 logout 重放；失去 generation 的 worker 不写回；有失败/取消/告警；unknown 发送禁止通用 retry；平台 Job 与 provider 主动对账仍单列 |
 | AC21.02-H1A | P 读取 global Platform Job；M/S/K 访问；cursor 跨筛选复用；tenant/platform Job 使用相同 UUID 查询 | P 具备 `platform.jobs.read` 可列表/详情；缺权限 403，M/S/K 401；无效时间/cursor 400，未知 ID 404；DTO 无 tenant/initiator/lease/payload/secret；两种 Job 物理隔离；平台命令路径 404 |
+| AC21.02-H1C | P cancel/retry Domain Verification Platform Job；current-version replay、cancel race、DNS retry exhaustion、撤权和同 UUID | pending/retrying 立即取消，running 停止请求由 worker 在 DNS 前后执行；仅 DNS_RETRY_EXHAUSTED 创建唯一 child，24h 同 key 重放，source 不可变；M/S/K 401、缺权限 403、跨租户/namespace 隔离；无通用 create/delete |
 | AC21.02-I | 已有/未知 Provider external ID、真实 delivered/read、空集合、故障、连接失效与并发新状态 | 已有精确 ID 可推进并结算额度；未知、空集合、故障和连接失效保持 unknown/reconciliation_required；正文/JID 不进入 adapter 结果；不按号码/正文/时间猜 ID；启用 message worker 时零重发 |
+| AC21.02-M | outbound text unknown 且存在 reconciliation_required 预留；M 提交可信人工证据；匿名/S/K、无权限、缺头、跨租户、陈旧版本、非法证据、重复 key | 仅 MFA M + messages.reconcile 可执行；消息、quota、不可变记录、审计和幂等同事务；accepted/delivered/read consume、failed release；K 不暴露资格；跨租户 404、缺 If-Match 428、冲突/陈旧 409、非法输入 422；不重发、不调 provider、不猜 external ID |
 | AC21.03 | 从干净环境和加密备份恢复后重启任务 | 核对行数/文件 hash/权限/账单，未知发送不重放；真实耗时达批准 RPO/RTO |
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
@@ -185,6 +187,12 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 F21.01-A 覆盖 M 租户审计查询、独立 `audit.read`/MFA、cursor 过滤、租户隔离、响应脱敏和只读 UI；F21.01-B 覆盖角色/成员权限变更审计；F21.01-C 覆盖租户/P 登录、MFA 与限流失败的脱敏平台审计和 P 查询。AC21.01 仍保留通知重试/通知日志闭环，只有对应证据齐全后才能整体通过。
 
 F21.02-A 只覆盖 M 租户 Job 列表/详情读取、`jobs.read`、cursor 过滤、租户隔离和只读 UI。重复领取、租约失效、超限重试、权限撤销、cancel/retry 和 unknown 外部结果仍归 AC21.02，F21.02-A 不能关闭该验收。
+
+F21.02-M 覆盖 outbound text unknown 的一次性人工补账。M 视图的
+`reconciliation_required` 只由同 tenant+message 的
+`QuotaReservation(reconciliation_required)` 派生，K 视图不暴露。补账成功后
+可信 provider 事实仍可依 SM04 单调推进；人工记录与 provider 回执是两个事实
+来源，不把人工证据复制成 external ID 或原始载荷。
 
 F21.02-B 只覆盖尚未领取 pending Job 的取消、`jobs.cancel`、CSRF/If-Match、无租约状态门和 worker 不再领取。running/retrying 取消、retry、unknown 外部结果、租约丢失和权限撤销仍归 AC21.02，F21.02-B 不能关闭该验收。
 
@@ -206,6 +214,24 @@ F21.02-H1A 只覆盖 global `platform_job_runs` 和 P 只读列表/详情：
 `platform.jobs.read`、稳定 cursor、白名单 DTO、P/M/S/K 身份隔离以及
 tenant/platform Job 物理分离。它不实现平台 worker、创建、cancel、retry、
 delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
+
+## 2026-11-02 F21.01-F 在线成员只读
+
+范围：F21.01 的在线成员只读子切片。无 migration、无新权限码；M `GET /online-members`
+复用现有 `members.read` 与 `auth_sessions.last_seen_at`。
+
+- 服务只统计当前租户内 status=active、expires_at>now、last_seen_at>=now-5min 的
+  active membership 会话，按 membership 去重并返回 session_count。
+- DTO 只含 id/display_name/last_seen_at/session_count；token、session id、user_id、
+  email/login_name/phone、IP 与 authz_version 均不出网。
+- 真实 MySQL 定向 `7 passed`；路由覆盖 M 会话 200、缺 members.read 403、无会话 401，
+  以及有效 S 会话、有效 API Key、跨租户隔离。
+- Admin `MembersView` 在线卡片只读，无 mutation；API Client `57 passed`、Admin
+  `300 passed`，两处 typecheck 通过。
+- 真实 Chrome 已验证在线卡片只显示 active 去重成员、停用成员和 demo fallback
+  均不出现；F21 运行日志与整体 AC21.01 仍未关闭。
+- E/F 合并批次代码 `7401f62` 的全量 CI 通过：后端 1328 passed / line 92.92% /
+  branch 80.87%，前端全量通过；仍未合并 `main`。
 
 ## 2026-10-29 F21.02-H1A Platform Job 只读基础
 
@@ -250,6 +276,24 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   页面无 mutation controls。证据：
   [F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
 - F21.02-H1C-A connected；REV-044 pending。
+
+## F21.02-H1C Platform Job commands
+
+- P-only cancel/retry require independent permissions, CSRF/Origin and exact
+  `If-Match`; retry additionally requires an idempotency key.
+- Cancel handles pending/retrying immediately, running by durable request,
+  current-version replay, and terminal-state 409 without domain mutation.
+  Cancellation preserves business counters and records `JOB_CANCELLED`.
+- Retry accepts only failed
+  `domain_verification/DNS_RETRY_EXHAUSTED`, enforces one active Job per
+  domain/version together with normal verify, revalidates tenant/domain and the
+  active original `platform_member`/User with `platform.tenant.update`, and
+  creates one immutable child that inherits the original initiator. Worker
+  rechecks that permission before DNS and before domain activation.
+- P/M/S/K identity separation, current permission revocation, tenant/resource
+  isolation and Platform/tenant same-UUID isolation are mandatory.
+- Generic Platform Job POST create and DELETE remain absent; domain verification
+  intent remains the only creation path.
 
 ## 2026-10-29 F05.03-A 连接详情与状态事件
 
@@ -604,6 +648,21 @@ AC21.01 的通知重试/通知日志部分。
   `private, no-store`。
 - AC21.01 的本地通知日志/重试闭环完成；真实 SMTP 仍为 not_run。
 - F21.01-D 转 connected；REV-039 independent review pending。
+
+## 2026-11-02 F21.01-E 运行日志只读
+
+范围：P-only 安全日志摘要查询与只读页面；多实例聚合、长期保留、告警和删除不包含。
+
+- rev41 新增 `platform.runtime_logs.read` 并只授 platform_admin，upgrade→downgrade→upgrade→check 通过。
+- 只读 parser 固定读取 `app.jsonl`/`error.jsonl` 及 1–9 数字轮转，跳过损坏行和符号链接，受行数/字节上限约束。
+- `GET /platform-runtime-logs` 要求 P 会话，支持 level/component/event/request_id 和 limit；响应 `private, no-store`；M/S/K 401，缺权限 403。
+- 单元 6 passed；隔离 MySQL 集成 6 passed（迁移往返、OpenAPI、API、M/S/K）；
+  Client 56 passed；RuntimeLogsView 6 passed；typecheck 通过。
+- `RuntimeLogsView` 改为真实 P 页面，无 demo fallback；返回字段不包含 method/path/query/msg/异常帧/文件绝对路径。
+- 真实 Chrome 已验证 P MFA 登录、200/`private,no-store`、安全摘要、秘密/
+  path/msg 缺席和无 mutation；生产多实例采集与长期保留仍归后续 OPS/T14。
+- E/F 合并批次代码 `7401f62` 的全量 CI 通过：后端 1328 passed / line 92.92% /
+  branch 80.87%，前端全量通过；仍未合并 `main`。
 
 ## 2026-10-29 T14-A 本地加密备份与隔离恢复
 

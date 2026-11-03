@@ -1,5 +1,6 @@
 """F06.01 会话与消息请求/响应 DTO。"""
 
+import re
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -79,6 +80,7 @@ class MessageView(BaseModel):
     occurred_at: datetime
     status: str | None = Field(default=None, max_length=40)
     version: int = Field(ge=1)
+    reconciliation_required: bool = False
 
 
 class ApiMessageView(BaseModel):
@@ -127,3 +129,41 @@ class ReplyBasesView(BaseModel):
     connection_ready: bool
     allowed_purposes: list[Literal["service"]]
     bases: list[ReplyBasisView]
+
+
+class ManualMessageReconciliationRequest(StrictRequest):
+    target_status: Literal["accepted", "delivered", "read", "failed"]
+    evidence_kind: Literal["provider_export", "support_ticket"]
+    evidence_ref: str = Field(min_length=1, max_length=255)
+    observed_at: datetime
+
+    @field_validator("evidence_ref")
+    @classmethod
+    def evidence_ref_must_be_safe(cls, value: str) -> str:
+        value = value.strip()
+        if "://" in value:
+            raise ValueError("evidence_ref must be an opaque reference, not a URL")
+        if not re.fullmatch(r"[A-Za-z0-9._:/=-]{1,255}", value):
+            raise ValueError("evidence_ref contains unsupported characters")
+        return value
+
+    @field_validator("observed_at")
+    @classmethod
+    def observed_at_must_have_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("observed_at must include timezone")
+        return value
+
+
+class MessageReconciliationView(BaseModel):
+    id: UUID
+    target_status: Literal["accepted", "delivered", "read", "failed"]
+    evidence_kind: Literal["provider_export", "support_ticket"]
+    evidence_ref: str = Field(min_length=1, max_length=255)
+    observed_at: datetime
+    version: int = Field(ge=1)
+
+
+class MessageReconciliationResult(BaseModel):
+    message: MessageView
+    reconciliation: MessageReconciliationView

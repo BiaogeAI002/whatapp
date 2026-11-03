@@ -1,0 +1,33 @@
+{
+  "database": "wa_h1c_commands_impl_test",
+  "pending_job_id": "25ffcc92-a461-4828-ad33-e391a44ea7aa",
+  "failed_job_id": "56f4ea38-f2d4-4e7c-98c9-e29c6c079b51",
+  "unknown_job_id": "e68ff685-d8da-4ccf-b782-17834a0d0585",
+  "retry_child_id": "793e072d-2b55-4c5c-8b69-cff8c8b58851",
+  "pending_actions": [
+    "详情",
+    "取消任务"
+  ],
+  "failed_actions": [
+    "详情",
+    "重试任务"
+  ],
+  "unknown_actions": [
+    "详情"
+  ],
+  "failed_actions_after_retry": [
+    "详情"
+  ],
+  "cancel_status": "cancelled",
+  "cancel_replay_status": 200,
+  "cancel_cache_control": "private, no-store",
+  "create_status": 405,
+  "delete_status": 405,
+  "p_cookie_to_tenant_jobs_status": 401,
+  "cancel_screenshot": "/tmp/f2102h1c-commands-cancel.png",
+  "cancel_screenshot_sha256": "470ffb18de5b73a64247df35d90e92a342261813724656dd3658b8d918aeb8f3",
+  "retry_screenshot": "/tmp/f2102h1c-commands-retry.png",
+  "retry_screenshot_sha256": "7bdba1a6c5ce708b34f0823f50dd8cc308422a11b264561cc5c0cb0fc6bd8429",
+  "generic_create_or_delete_exposed": false,
+  "unknown_retry_control_visible": false
+}

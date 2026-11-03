@@ -394,7 +394,7 @@ def test_platform_and_tenant_jobs_are_physically_separate(
     assert client.get(f"/api/v1/jobs/{shared_id}").status_code == 401
 
 
-def test_platform_job_commands_are_not_exposed(
+def test_read_only_platform_actor_cannot_mutate_jobs(
     client,
     db_engine,
     make_user,
@@ -414,5 +414,7 @@ def test_platform_job_commands_are_not_exposed(
         created_at=datetime(2026, 10, 29, 2, 0),
         initiator_id=actor["membership_id"],
     )
-    assert client.post(f"/api/v1/platform-jobs/{job_id}/cancel").status_code == 404
-    assert client.post(f"/api/v1/platform-jobs/{job_id}/retry").status_code == 404
+    assert client.post(f"/api/v1/platform-jobs/{job_id}/cancel").status_code == 403
+    assert client.post("/api/v1/platform-jobs", json={}).status_code == 405
+    assert client.delete(f"/api/v1/platform-jobs/{job_id}").status_code == 405
+    assert client.post(f"/api/v1/platform-jobs/{job_id}/retry").status_code == 403

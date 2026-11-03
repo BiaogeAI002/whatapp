@@ -121,7 +121,10 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F21.02-E unknown 消息对账 | API06 | stale submitting 恢复、trusted external ID/UUID correlation、reservation consumed/released、无自动重发 | `ConversationsView.vue` | 既有 `listConversationMessages` 状态展示 | `connected` | 真实 Chrome/MySQL：两条待对账；可信 READ 后一条 read/consumed，另一条保持 reconciliation_required；无 retry 控件 |
 | F21.02-I Provider 主动消息对账 | API06 | 精确 external ID 只读查询、状态投影、bounded backoff、connection/tenant 锁、额度结算 | `ConversationsView.vue` | 既有状态展示，无新 API Client 方法 | `connected` | 真实 Evolution v2.3.7 把已知 ID 推进到 read/consumed，未知 ID 保持 unknown/reconciliation_required；真实 Chrome 无 retry/重发控件 |
 | F21.02-H1C-A 域名验证 Platform Job | API02/API21 | platform_job_runs、DNS TXT worker、lease/generation、domain version fence | `PlatformJobsView.vue` | `listPlatformJobs`、`getPlatformJob`；domain verify 沿用 `verifyDomain` | `connected` | 真实回环 UDP DNS + Chrome：success Job/domain 成功，五次失败保持未验证；页面无 mutation controls |
-| F21 剩余运行日志 | API21 | 运行日志 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于运行日志 API；通知记录已由 F21.01-D 独立接入 |
+| F21.01-F 在线成员只读 | API02 | 最近 5 分钟 active 会话按 membership 去重、members.read、无 token/联系方式 | `MembersView.vue` | `listOnlineMembers` | `connected` | MySQL 定向 7 passed；真实 Chrome 在线卡片只显示去重成员，停用成员/demo fallback 不出现 |
+| F21.01-E 运行日志 | API21 | P-only 只读安全摘要、白名单 metadata | `RuntimeLogsView.vue` | `listPlatformRuntimeLogs` | `connected` | 真实 Chrome P MFA 登录后显示安全摘要；无 method/path/query/原始消息/异常栈；多实例聚合未包含 |
+| F21.02-H1C Platform Job 命令 | API21 | rev40 取消/重试字段、唯一 retry lineage、服务端 `has_retry_child`、P-only 权限、24h 幂等、P 审计 | `PlatformJobsView.vue` | `cancelPlatformJob`、`retryPlatformJob` | `connected` | 真实 Chrome/MySQL：pending 取消、current-version replay、DNS_RETRY_EXHAUSTED 单 child 重试、过滤/刷新后源行仍隐藏重试、unknown 无入口；计数 `(3,1,2)` 取消后保持、`JOB_CANCELLED` 可见；POST create/DELETE 405 |
+| F21 剩余能力 | API21 | 多实例日志聚合、长期保留与告警 | 无 | 无 | `planned` | 当前运行日志仅覆盖单进程本地文件安全摘要 |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 
 ## 页面数据流

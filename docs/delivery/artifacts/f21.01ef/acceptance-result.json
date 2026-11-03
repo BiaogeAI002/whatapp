@@ -1,0 +1,22 @@
+{
+  "runtime_status": 200,
+  "runtime_cache_control": "private, no-store",
+  "runtime_request_ids_visible": [
+    "req-ef-runtime-error",
+    "req-ef-runtime-info",
+    "req-ef-runtime-rejected"
+  ],
+  "runtime_secret_path_msg_absent": true,
+  "online_status": 200,
+  "online_cache_control": "private, no-store",
+  "online_member_ids": [
+    "9349e829-cbd3-44ab-84eb-92d908ce4261",
+    "fa5f3da4-3cdb-469b-a72b-7d637a7af604"
+  ],
+  "disabled_member_absent": true,
+  "demo_fallback_absent": true,
+  "runtime_screenshot": "docs/delivery/artifacts/f21.01ef/01-runtime-logs.png",
+  "runtime_screenshot_sha256": "f0ed7cc3d34e99993cf45ab3fa3fbf387cb4e2bbc3f16e9fd02577d3f0944458",
+  "members_screenshot": "docs/delivery/artifacts/f21.01ef/02-online-members.png",
+  "members_screenshot_sha256": "19a07cf5e94ec3f8ec6dc8d4ff52b5a43f5798eb2ff8cbe5db980d266a4e504b"
+}

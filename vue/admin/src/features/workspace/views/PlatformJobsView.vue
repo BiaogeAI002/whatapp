@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import {
   ApiError,
   api,
@@ -16,6 +17,14 @@ const error = ref('')
 const nextCursor = ref<string | null>(null)
 const currentCursor = ref('')
 const detail = ref<PlatformJobView>()
+const cancelTarget = ref<PlatformJobView>()
+const cancelDialog = ref(false)
+const cancelling = ref(false)
+const retryTarget = ref<PlatformJobView>()
+const retryDialog = ref(false)
+const retrying = ref(false)
+const retryIdempotencyKey = ref('')
+const retriedSources = reactive(new Set<string>())
 const range = ref<[string, string]>()
 const filters = reactive({
   status: '' as '' | PlatformJobView['status'],
@@ -26,6 +35,12 @@ const permissions = computed(
   () => new Set(platformAuthStore.session?.permissions ?? []),
 )
 const canRead = computed(() => permissions.value.has('platform.jobs.read'))
+const canCancel = computed(() =>
+  permissions.value.has('platform.jobs.cancel'),
+)
+const canRetry = computed(() =>
+  permissions.value.has('platform.jobs.retry'),
+)
 const authenticated = computed(
   () => platformAuthStore.status === 'authenticated',
 )
@@ -112,6 +127,94 @@ async function openDetail(row: PlatformJobView) {
   }
 }
 
+function replaceRow(row: PlatformJobView) {
+  rows.value = rows.value.map(item => (item.id === row.id ? row : item))
+  if (detail.value?.id === row.id) detail.value = row
+}
+
+function cancelLabel(row: PlatformJobView): string | null {
+  if (
+    !canCancel.value
+    || row.kind !== 'domain_verification'
+    || row.cancel_requested_at
+  ) {
+    return null
+  }
+  if (row.status === 'pending' || row.status === 'retrying') return '取消任务'
+  if (row.status === 'running') return '请求取消'
+  return null
+}
+
+function openCancel(row: PlatformJobView) {
+  cancelTarget.value = row
+  cancelDialog.value = true
+}
+
+async function confirmCancel() {
+  if (!cancelTarget.value) return
+  cancelling.value = true
+  error.value = ''
+  try {
+    const result = await api.cancelPlatformJob(
+      cancelTarget.value.id,
+      cancelTarget.value.version,
+    )
+    replaceRow(result.data)
+    detail.value = result.data
+    cancelDialog.value = false
+    cancelTarget.value = undefined
+    ElMessage.success(
+      result.data.cancel_requested_at && result.data.status === 'running'
+        ? '取消请求已提交'
+        : '任务已取消',
+    )
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    cancelling.value = false
+  }
+}
+
+function canRetryRow(row: PlatformJobView) {
+  return (
+    canRetry.value
+    && row.kind === 'domain_verification'
+    && row.status === 'failed'
+    && row.error_code === 'DNS_RETRY_EXHAUSTED'
+    && !row.has_retry_child
+    && !retriedSources.has(row.id)
+  )
+}
+
+function openRetry(row: PlatformJobView) {
+  retryTarget.value = row
+  retryIdempotencyKey.value = globalThis.crypto.randomUUID()
+  retryDialog.value = true
+}
+
+async function confirmRetry() {
+  if (!retryTarget.value) return
+  retrying.value = true
+  error.value = ''
+  try {
+    const result = await api.retryPlatformJob(
+      retryTarget.value.id,
+      retryTarget.value.version,
+      retryIdempotencyKey.value,
+    )
+    retriedSources.add(retryTarget.value.id)
+    retryDialog.value = false
+    retryTarget.value = undefined
+    ElMessage.success(`已创建重试任务 ${result.data.id}`)
+    await load(currentCursor.value)
+    detail.value = result.data
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    retrying.value = false
+  }
+}
+
 function formatTime(value: string) {
   return new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric',
@@ -140,6 +243,12 @@ function errorLabel(code: string | null | undefined) {
   return code || '—'
 }
 
+function statusLabel(row: PlatformJobView) {
+  return row.cancel_requested_at && row.status === 'running'
+    ? '取消请求已提交'
+    : row.status
+}
+
 function onAuthenticated() {
   error.value = ''
   void load()
@@ -156,12 +265,12 @@ onMounted(() => {
       <div>
         <h1>平台任务</h1>
         <p>
-          平台 P 会话只读查看全局作业；不提供创建、取消、重试或删除，也不展示发起人、租约或秘密。
+          平台 P 会话查看全局作业；仅域名验证支持受控取消与安全重试，不提供通用创建或删除，也不展示发起人、租约或秘密。
           域名验证由独立 worker 执行真实 DNS TXT 查询，成功后才会更新域名状态。
         </p>
       </div>
       <div class="table-actions">
-        <el-tag type="success" effect="plain">F21.02-H1C-A · connected</el-tag>
+        <el-tag type="success" effect="plain">F21.02-H1C · domain commands</el-tag>
         <PlatformAuthPanel @authenticated="onAuthenticated" />
       </div>
     </div>
@@ -242,7 +351,7 @@ onMounted(() => {
         <el-table-column label="状态" width="105">
           <template #default="{ row }">
             <el-tag :type="statusType(row.status)" effect="plain">
-              {{ row.status }}
+              {{ statusLabel(row) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -255,7 +364,7 @@ onMounted(() => {
           <template #default="{ row }">{{ errorLabel(row.error_code) }}</template>
         </el-table-column>
         <el-table-column prop="id" label="Job ID" min-width="220" />
-        <el-table-column label="操作" width="80">
+        <el-table-column label="操作" width="245">
           <template #default="{ row }">
             <el-button
               link
@@ -264,6 +373,22 @@ onMounted(() => {
               @click="openDetail(row)"
             >
               详情
+            </el-button>
+            <el-button
+              v-if="cancelLabel(row)"
+              link
+              type="warning"
+              @click="openCancel(row)"
+            >
+              {{ cancelLabel(row) }}
+            </el-button>
+            <el-button
+              v-if="canRetryRow(row)"
+              link
+              type="primary"
+              @click="openRetry(row)"
+            >
+              重试任务
             </el-button>
           </template>
         </el-table-column>
@@ -296,9 +421,65 @@ onMounted(() => {
           <el-descriptions-item label="创建时间">{{ formatTime(detail.created_at) }}</el-descriptions-item>
           <el-descriptions-item label="状态地址">{{ detail.status_url }}</el-descriptions-item>
           <el-descriptions-item label="版本">{{ detail.version }}</el-descriptions-item>
+          <el-descriptions-item label="重试来源">
+            {{ detail.retry_of_job_id || '无' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="取消请求时间">
+            {{
+              detail.cancel_requested_at
+                ? formatTime(detail.cancel_requested_at)
+                : '无'
+            }}
+          </el-descriptions-item>
         </el-descriptions>
       </template>
     </el-drawer>
+
+    <el-dialog v-model="cancelDialog" title="确认取消平台任务" width="min(520px, 94vw)">
+      <p v-if="cancelTarget?.status === 'pending' || cancelTarget?.status === 'retrying'">
+        pending/retrying 会立即取消，本次 DNS 验证不会继续。
+      </p>
+      <p v-else>
+        running 只提交停止请求；worker 会在 DNS 后和 domain 提交前再次检查，
+        不会伪装成已经撤回副作用。
+      </p>
+      <el-alert
+        v-if="error"
+        data-test="platform-cancel-dialog-error"
+        class="platform-job-dialog-error"
+        type="error"
+        :title="error"
+        :closable="false"
+        show-icon
+      />
+      <template #footer>
+        <el-button @click="cancelDialog = false">返回</el-button>
+        <el-button type="warning" :loading="cancelling" @click="confirmCancel">
+          确认取消
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="retryDialog" title="确认重试平台任务" width="min(520px, 94vw)">
+      <p>
+        仅为 DNS_RETRY_EXHAUSTED 创建新的 pending 子任务；源任务保持不变。
+      </p>
+      <el-alert
+        v-if="error"
+        data-test="platform-retry-dialog-error"
+        class="platform-job-dialog-error"
+        type="error"
+        :title="error"
+        :closable="false"
+        show-icon
+      />
+      <template #footer>
+        <el-button @click="retryDialog = false">返回</el-button>
+        <el-button type="primary" :loading="retrying" @click="confirmRetry">
+          确认重试
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -312,6 +493,10 @@ onMounted(() => {
     minmax(330px, 1.4fr)
     auto
     auto;
+}
+
+.platform-job-dialog-error {
+  margin-top: 12px;
 }
 
 @media (max-width: 1000px) {

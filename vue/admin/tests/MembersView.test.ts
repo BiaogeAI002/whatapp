@@ -19,9 +19,10 @@ function render() {
 beforeEach(() => {
   vi.restoreAllMocks()
   Object.assign(authStore, { status: 'unknown', session: undefined })
-  Object.assign(organizationApiAdapter, { members: [], organizations: [], state: 'idle', error: undefined })
+  Object.assign(organizationApiAdapter, { members: [], organizations: [], onlineMembers: [], state: 'idle', error: undefined })
   vi.mocked(authStore.initialize).mockImplementation(async () => { Object.assign(authStore, { status: 'authenticated', session: { permissions: ['support.approve', 'support.requests.read'] } }) })
   vi.spyOn(api, 'listMembers').mockRejectedValue(new ApiError('FORBIDDEN', '权限不足', 403, null, 'member-denied-trace'))
+  vi.spyOn(api, 'listOnlineMembers').mockResolvedValue({ data: [], trace_id: 'online' })
   vi.spyOn(api, 'listOrganizations').mockResolvedValue({ data: [], page: { limit: 20, next_cursor: null }, trace_id: 'orgs' })
 })
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
@@ -64,5 +65,16 @@ describe('member page authorization after S logout', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('真实读取成员')
     expect(wrapper.findAll('button').some(button => ['邀请成员', '编辑', '停用'].includes(button.text()))).toBe(false)
+  })
+
+  it('renders a read-only online member card when members.read is present', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => { Object.assign(authStore, { status: 'authenticated', session: { permissions: ['members.read'] } }) })
+    vi.spyOn(api, 'listMembers').mockResolvedValue({ data: [], page: { limit: 20, next_cursor: null }, trace_id: 'members' })
+    vi.spyOn(api, 'listOnlineMembers').mockResolvedValue({ data: [{ id: 'member-1', display_name: '在线成员甲', last_seen_at: '2026-11-02T10:00:00.000000Z', session_count: 2 }], trace_id: 'online' })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('在线成员')
+    expect(wrapper.text()).toContain('在线成员甲')
+    expect(wrapper.text()).not.toContain('member-1-token')
   })
 })

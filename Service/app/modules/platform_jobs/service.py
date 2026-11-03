@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
 
 from app import db
 from app.core.errors import RESOURCE_NOT_FOUND
@@ -20,6 +21,7 @@ from app.modules.identity.services.common import ServiceError
 from app.modules.platform_jobs.models import PlatformJobRun
 
 _NOT_FOUND = "平台作业不存在"
+DOMAIN_VERIFICATION_KIND = "domain_verification"
 
 
 def _ref(resource_type: str | None, resource_id: str | None) -> dict[str, Any] | None:
@@ -33,7 +35,11 @@ def _ref(resource_type: str | None, resource_id: str | None) -> dict[str, Any] |
     }
 
 
-def job_view(row: PlatformJobRun) -> dict[str, Any]:
+def job_view(
+    row: PlatformJobRun,
+    *,
+    has_retry_child: bool = False,
+) -> dict[str, Any]:
     return {
         "id": row.id,
         "kind": row.kind,
@@ -50,7 +56,36 @@ def job_view(row: PlatformJobRun) -> dict[str, Any]:
         "created_at": row.created_at.isoformat(),
         "status_url": f"/api/v1/platform-jobs/{row.id}",
         "version": row.version,
+        "retry_of_job_id": row.retry_of_job_id,
+        "cancel_requested_at": (
+            row.cancel_requested_at.isoformat()
+            if row.cancel_requested_at is not None
+            else None
+        ),
+        "has_retry_child": has_retry_child,
     }
+
+
+def find_active_domain_job(
+    session: Session,
+    *,
+    domain_id: str,
+    expected_version: int,
+) -> PlatformJobRun | None:
+    """Return the active verification for a domain version; caller holds domain lock."""
+
+    return session.execute(
+        select(PlatformJobRun)
+        .where(
+            PlatformJobRun.kind == DOMAIN_VERIFICATION_KIND,
+            PlatformJobRun.resource_type == "domain",
+            PlatformJobRun.resource_id == domain_id,
+            PlatformJobRun.expected_resource_version == expected_version,
+            PlatformJobRun.status.in_(("pending", "running", "retrying")),
+        )
+        .order_by(PlatformJobRun.created_at.desc(), PlatformJobRun.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
 
 
 def _fingerprint(
@@ -144,6 +179,18 @@ def list_platform_jobs(
             ).scalars()
         )
         page = rows[:limit]
+        page_ids = [row.id for row in page]
+        retry_sources = (
+            set(
+                session.execute(
+                    select(PlatformJobRun.retry_of_job_id).where(
+                        PlatformJobRun.retry_of_job_id.in_(page_ids)
+                    )
+                ).scalars()
+            )
+            if page_ids
+            else set()
+        )
         next_cursor = (
             _encode_cursor(
                 created_at=page[-1].created_at,
@@ -153,7 +200,13 @@ def list_platform_jobs(
             if page and len(rows) > limit
             else None
         )
-        return [job_view(row) for row in page], next_cursor
+        return [
+            job_view(
+                row,
+                has_retry_child=row.id in retry_sources,
+            )
+            for row in page
+        ], next_cursor
 
 
 def get_platform_job(job_id: str) -> dict[str, Any]:
@@ -165,4 +218,12 @@ def get_platform_job(job_id: str) -> dict[str, Any]:
                 _NOT_FOUND,
                 status_code=404,
             )
-        return job_view(row)
+        has_retry_child = (
+            session.execute(
+                select(PlatformJobRun.id)
+                .where(PlatformJobRun.retry_of_job_id == row.id)
+                .limit(1)
+            ).scalar_one_or_none()
+            is not None
+        )
+        return job_view(row, has_retry_child=has_retry_child)
