@@ -1,5 +1,136 @@
 # 文档工作记录
 
+## 2026-11-02：F21.02-H1C 收口批次最终门禁
+
+- API21 契约分支与真实 Chrome 验收分支已合并到
+  `fix/f21-h1c-closeout-batch`，最终代码提交 `7c048e8`；`origin/main`
+  仍为 `722a0da`，未合并。
+- [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
+  成功：后端 `1358 passed in 1838.47s`，line **92.83%** / branch
+  **80.81%**；前端 `2m28s`，lint/typecheck/test/build 与生成契约清洁检查
+  通过。迁移往返、`alembic check`、Ruff、mypy 和 health/version smoke 通过。
+- 最终审查无 Critical/Important；四个 Minor 已分别通过方法集合/无请求体断言、
+  低耦合页面计数片段、fixture-only 注释和 runtime lock/header 语义说明收口。
+
+## 2026-11-02：F21.02-H1C API21 手写 OpenAPI 收口（REV-003）
+
+- 在独立分支 `docs/f21-h1c-openapi21-contract` 补齐 `docs/api/OPENAPI-31.json`
+  的 P-only `/platform-jobs`、`/platform-jobs/{id}`、
+  `/platform-jobs/{id}/cancel`、`/platform-jobs/{id}/retry` 四条路径及
+  `PlatformJobView`、`PlatformJobResourceView` 和两种 envelope。
+- cancel 声明精确 `If-Match`，retry 声明 `If-Match` + 持久
+  `Idempotency-Key`；没有新增 collection POST create 或 DELETE。
+- 先加契约回归测试真实读取手写 OPENAPI-31 与 runtime lock，观察缺失 API21
+  的 RED，再补齐文档转 GREEN；契约文件测试 `9 passed, 1 deselected`。
+  沙箱内带 `TestClient` 的既有版本一致性用例因 AnyIO socketpair 限制单独
+  跳过，不把跳过计为通过。
+- 本收口位于独立分支，不合并 `main`；真实 Chrome 的新取消计数展示由并行
+  验收分支完成。
+
+## 2026-11-02：F21.02-H1C 新版取消语义真实 Chrome 验收
+
+- 在 `test/f21-h1c-cancel-chrome` 用隔离 MySQL `wa_h1c_cancel_semantics_test`
+  和真实 Chrome 复验：pending 域名验证 Job 的
+  processed/succeeded/failed 从 `(3,1,2)` 取消后仍为 `(3,1,2)`，
+  `error_code=JOB_CANCELLED` 且页面同时显示错误码与计数。
+- current-version replay 200、`Cache-Control: private, no-store`、
+  retry child 可见性回归、`POST /platform-jobs` 405、
+  `DELETE /platform-jobs/{id}` 405、P Cookie 访问 tenant `/jobs` 401 均通过。
+- 证据新增
+  `docs/delivery/artifacts/f21.02h1c/acceptance-result-cancel-semantics.json`、
+  `03-platform-job-cancel-counter-preserved.png` 和
+  `04-platform-job-retry-regression.png`；截图 SHA-256 分别为
+  `c836ff73c855e445d8db60dcb3fb7e532d39631cb1f1bdd8c7db172657e7afc5` 与
+  `0675d44e34da9c787f3daaa5eac090112b42888bc0173cad480da9924f59758f`。
+- 仍不合并 `main`；REV-003 的 API21 `OPENAPI-31.json` 手写契约由并行分支
+  同步收口，两份结果统一进入本批独立集成分支。
+
+## 2026-11-02：F21.02-H1C 集成分支收口与全量门禁
+
+- 将后端 hardening `85bd61c` 与前端权威 retry-child 状态 `83d6592` 合并为
+  `286ca25`，分支 `fix/f21.02h1c-integration` 已单独推送；`origin/main`
+  仍为 `722a0da`，未执行合并。
+- 冲突解消保留 hardening 的 domain-first 锁、发起人/worker 复验、取消计数
+  与审计语义，同时保留列表/详情服务端 `has_retry_child`；共享
+  `WORK-LOG`、H1C 验收文档和 traceability 记录三方合并。
+- 合并结果重新验证：Platform Jobs/worker/迁移/OpenAPI 定向 **80 passed**，
+  Admin 全量 **303 passed**，API Client **57 passed**，两处 typecheck、JSON
+  和冲突标记检查通过。
+- 集成分支 [ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+  通过：后端 job `33m03s`，测试 `1357 passed in 1902.65s`，line
+  **92.83%** / branch **80.81%**；前端 job `2m12s`，lint/typecheck/test/build
+  与生成契约清洁检查通过。后端迁移往返/`alembic check`、Ruff、mypy 和
+  health/version smoke 通过。
+- 本次后端语义收紧仍未重跑真实 Chrome；旧取消截图只能证明功能分支当时的
+  页面，不足以证明新版 `JOB_CANCELLED` 业务计数展示。OPENAPI-31 手写工件
+  当时尚未覆盖 API21；后续批次已分别补做真实 Chrome 验收与 API21 契约收口。
+
+## 2026-11-02：F21.02-H1C 后端安全与并发加固
+
+- 普通域名 verify 与 retry 统一 domain-first 锁顺序，并共享活动 Job 查询；
+  同域同版本在顺序 verify→retry 和双线程并发下都只保留一个
+  pending/running/retrying Job。
+- 原发起人权限统一查 active membership、未禁用 User、enabled role 和当前
+  `platform.tenant.update`；disabled User、撤权、源版本/domain/tenant 变化
+  均在 child 前 fail closed。worker 在 DNS 前和 domain 最终提交前再次复核，
+  `INITIATOR_PERMISSION_REVOKED` 时不查询/不启用 domain。
+- 取消不再伪造 `processed=1/failed=1`，保持业务计数并以
+  `error_code=JOB_CANCELLED` 表示非失败终态；平台取消审计在 domain 可解析时
+  写入 `target_tenant_id`。
+- TDD：新增顺序/并发活动 Job、disabled User、DNS 前撤权、DNS 后激活前撤权、
+  取消计数和审计租户测试；全部 Platform Jobs/API02/契约组合 **110 passed**。
+- 最终真实 MySQL 全量 **1356 passed**（21:23），line **92.83%**、branch
+  **80.81%**；Ruff、mypy 198 files、Alembic check 通过。Chrome 未因本次后端
+  语义调整重跑，历史截图不作为取消计数新语义证据。
+- 独立分支 [ci-full 41567688775](https://github.com/BiaogeAI002/whatapp/actions/runs/41567688775)
+  通过：前端 2m19s、后端 33m58s；后端日志确认 1356 passed 与覆盖率门槛。
+
+## 2026-11-02：F21.02-H1C 重试资格权威状态
+
+- 修复状态筛选后刷新页面会重新显示已存在 retry child 的源行重试按钮。
+  Platform Job 列表和详情新增服务端派生 `has_retry_child`，批量查询当前页源
+  Job 的直接 child；页面不再根据当前筛选结果是否包含 child 推断资格。
+- TDD 先验证列表缺少字段和后端筛选重载仍显示“重试任务”，再补平台读取聚合
+  与前端状态判断。新增真实 MySQL 测试覆盖 failed 筛选只返回源行时仍得到
+  `has_retry_child=true`；Admin 页面测试覆盖刷新后只显示“详情”。
+- 验证：Platform Jobs 后端/契约 `75 passed`，Admin `303 passed`、
+  typecheck/build 通过，API Client `57 passed`、typecheck 通过；OpenAPI
+  重导出后 TypeScript 生成双跑 SHA-256 均为
+  `4ee81f12308b3451e65c615d4097d6794dd5de9ee303b7945fe2ac82229987d1`。
+- 独立分支 [ci-full 41562695683](https://github.com/BiaogeAI002/whatapp/actions/runs/41562695683)
+  通过：前端 2m09s、后端 31m02s；后端 1352 passed，line 92.84% /
+  branch 80.83%。
+- 本项只修复重试入口展示权威性，不改变 retry API 本身的授权、同域活动 Job
+  唯一性或 worker 执行前复验；这些后端硬化由独立分支继续处理。
+
+## 2026-11-02：F21.02-H1C Platform Job 命令闭环
+
+- 在独立 `feat/f21.02h1c-platform-job-commands` 分支完成 rev40：全局
+  `platform_idempotency_records`、retry lineage、成对取消字段、两项独立 P
+  权限、平台审计 allowlist 和迁移。tenant Job 表与通用 create/delete 均未
+  扩张。
+- P-only cancel 支持 pending/retrying 立即取消、running 持久停止请求及当前
+  版本同结果重放；worker 在 DNS 前后、活动租约和过期租约路径响应取消，取消
+  先提交时 domain 保持未启用。仅 `DNS_RETRY_EXHAUSTED` 可创建唯一不可变
+  child；24 小时幂等、原发起人 active/`platform.tenant.update`、tenant 与
+  domain version 在首次请求和 replay 时均复验。
+- 最终技术复查先复现 replay 撤权仍返回 200 的失败，再调整为先锁源 Job、
+  复验源状态/发起人/tenant/domain，最后查询幂等结果。另锁定缺失 If-Match
+  428、缺失平台 CSRF/Origin 403、retry 缺幂等键 400，以及 retry 审计失败
+  child/幂等记录零落库。
+- 真实 Chrome/MySQL 已完成 pending 取消、current-version replay、
+  DNS_RETRY_EXHAUSTED 单 child 重试、unknown 无重试入口、POST create/DELETE
+  405 和 P Cookie 访问 tenant `/jobs` 401；截图与机器结果已提交。
+- 最终门禁：隔离 MySQL 后端 1351 passed（21:15），coverage line 92.84% /
+  branch 80.83%；H1C 定向 66 passed；rev40 往返 2 passed 与
+  `alembic check` 通过；workspace lint/typecheck/test/build、验收脚本 14
+  passed、OpenAPI/TypeScript 无漂移、Ruff、mypy 197 files、compileall、
+  JSON 和 diff check 通过。
+- 证据见 `docs/delivery/F21.02H1C-COMMANDS-TEST.md`、验收 JSON 和两张真实
+  Chrome 截图。REV-047 技术复查通过；功能分支已推送 `b5aebf6`，
+  `ci-fast` [run 41464951824](https://github.com/BiaogeAI002/whatapp/actions/runs/41464951824)
+  通过（backend 32m55s、frontend 3m08s），未合并 `main`。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成

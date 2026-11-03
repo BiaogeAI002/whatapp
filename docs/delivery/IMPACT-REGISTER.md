@@ -1,9 +1,49 @@
 # Impact Register
 
-日期：2026-10-23；状态同步：2026-11-01。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
+日期：2026-10-23；状态同步：2026-11-02。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
 
-> 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = f9c190c`（代码修复基线 `c6389ac`）。
+> 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = 722a0da`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
+
+## IMPACT-042：F21.02-H1C 并发、撤权与重试资格加固（2026-11-02）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| F02 域名验证 | ordinary verify 与 retry 共用 domain-first 锁和 active Job 查询 | 同 domain/version 最多一个 pending/running/retrying Job |
+| F21.02-H1C Retry | 原发起人同时校验 active membership、未禁用 User、enabled role 和当前 `platform.tenant.update` | disabled User、撤权、资源变化均零 child |
+| Worker | DNS 前和 domain 激活前再次复验发起人权限 | 撤权后 failed/`INITIATOR_PERMISSION_REVOKED`，domain 不启用 |
+| Cancel | 保持业务 processed/succeeded/failed，写 `JOB_CANCELLED`；审计补目标租户 | 不改已发生副作用，不新增通用取消 |
+| API/DTO | Platform Job 列表/详情增加服务端 `has_retry_child`，按页批量计算 | 字段只表示直接 child；不暴露 child 列表或任意 create/delete |
+| 前端 | failed 筛选/刷新后，已有 child 的源 Job 仍隐藏重试入口 | 不再根据当前筛选页是否包含 child 推断 |
+| 数据库 | 无新增 migration；复用 rev40 字段与全局幂等表 | 不向 tenant Job 表增加平台命令字段 |
+| OpenAPI/生成类型 | `has_retry_child` 已同步 API-CONTRACT、runtime lock、生成 TypeScript、API Client；后续在 `docs/f21-h1c-openapi21-contract` 补齐手写 `OPENAPI-31.json` API21 四路径 | REV-003 独立分支收口；集成分支与 `main` 均未合并 |
+
+集成分支由后端 hardening `85bd61c` 与前端权威状态 `83d6592` 合并，当前
+为 `286ca25`，仍为独立分支，不改变 `main`。集成
+[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+通过后端 1357 passed / line 92.83% / branch 80.81% 和前端全量门禁。
+证据见
+[F21.02H1C-COMMANDS-TEST](F21.02H1C-COMMANDS-TEST.md)和
+[工作记录](../WORK-LOG.md)。
+
+## IMPACT-041：F21.02-H1C Platform Job 命令（2026-11-02）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| Platform Job 数据 | rev40 增加 retry lineage、取消请求字段、成对 NULL 约束、成员撤销引用和 `platform_idempotency_records` | 不使用 tenant 幂等表；无 tenant 列 |
+| P 权限 | 新增 `platform.jobs.cancel`、`platform.jobs.retry`，与读权限分离 | `platform.jobs.read` 不隐式授权命令 |
+| Cancel | pending/retrying 立即 cancelled；running 持久停止请求；当前版本同结果 replay | 已完成、失败和无取消标记的 cancelled 为 409 |
+| Worker | DNS 前、DNS 后领域写前及过期租约路径响应取消，取消后 domain 零写 | 不把 202 当作副作用已撤回 |
+| Retry | 只接受 failed/`DNS_RETRY_EXHAUSTED`；复验 active 原 P 发起人、`platform.tenant.update`、tenant/domain/version | unknown、其他错误码、撤权和失效资源均拒绝 |
+| 幂等 | 同 P 成员+operation+key 24h 重放同一 child；唯一 `retry_of_job_id` 防并发双 child | 不同 key/hash 或已存在 child 为 409 |
+| 审计 | allowlist 增加 `platform.job.cancel`、`platform.job.cancel_request`、`platform.job.retry` 和 `platform_job` 资源 | 不记录 DNS token、正文、租约或秘密 |
+| API/契约 | 新增 P cancel/retry路径、200/202、If-Match、Idempotency-Key、OpenAPI 锁和生成类型 | 不增加 POST collection create 或 DELETE 物理删除 |
+| 前端 | `/platform-jobs` 只对域名 Job 显示权限/状态感知取消/重试；显示 retry lineage 和取消时间 | 页面不新增通用 create/delete；unknown 无重试入口 |
+| 身份隔离 | P/M/S/K 矩阵、跨租户 domain、Platform/tenant 同 UUID 均有回归 | 平台命令不 fallback 到 `job_runs` |
+
+真实 Chrome/MySQL 证据见
+[F21.02H1C-COMMANDS-TEST](F21.02H1C-COMMANDS-TEST.md)与
+[机器结果](artifacts/f21.02h1c/acceptance-result.json)。
 
 ## IMPACT-040：REV-025–042 公告、隐私、通知、备份和 Job 补审（2026-11-01）
 

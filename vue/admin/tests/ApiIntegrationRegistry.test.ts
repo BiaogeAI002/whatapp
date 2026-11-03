@@ -39,7 +39,7 @@ describe('frontend API integration registry', () => {
       'F21.02-B',
       'F21.02-C',
       'F21.02-D',
-      'F21.02-H1C-A',
+      'F21.02-H1C',
       'F21.03-A',
       'F21.03-B1',
       'F21.03-B2',
@@ -100,9 +100,9 @@ describe('frontend API integration registry', () => {
     ).toBe(true)
   })
 
-  it('connects the P-only platform Jobs read page', () => {
+  it('connects the P-only platform Jobs page and domain commands', () => {
     const platformJobs = frontendIntegrationRegistry.find(
-      item => item.feature === 'F21.02-H1C-A',
+      item => item.feature === 'F21.02-H1C',
     )
 
     expect(platformJobs?.state).toBe('connected')
@@ -110,6 +110,8 @@ describe('frontend API integration registry', () => {
     expect(platformJobs?.apiMethods).toEqual([
       'listPlatformJobs',
       'getPlatformJob',
+      'cancelPlatformJob',
+      'retryPlatformJob',
     ])
     expect(pages.find(page => page.id === 'platform-jobs')).toMatchObject({
       title: '平台任务',

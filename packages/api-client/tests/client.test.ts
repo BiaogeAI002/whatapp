@@ -2758,6 +2758,96 @@ describe('F20.03-B dictionary transport', () => {
     )
   })
 
+  it('cancels and retries Platform Jobs with P-scope guards', async () => {
+    const baseJob = {
+      kind: 'domain_verification',
+      processed: 1,
+      succeeded: 0,
+      failed: 1,
+      resource: {
+        type: 'domain',
+        id: '70000000-0000-4000-8000-000000000111',
+        url: null,
+      },
+      result_resource: null,
+      error_code: 'DNS_RETRY_EXHAUSTED',
+      created_at: '2026-11-02T10:00:00Z',
+      status_url: '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000111',
+      retry_of_job_id: null,
+      cancel_requested_at: null,
+    }
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/platform-auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-platform-job' },
+            trace_id: 'csrf-platform-job',
+          })
+        }
+        if (path.endsWith('/retry')) {
+          return jsonResponse(202, {
+            data: {
+              ...baseJob,
+              id: '60000000-0000-4000-8000-000000000222',
+              status: 'pending',
+              processed: 0,
+              failed: 0,
+              error_code: null,
+              retry_of_job_id: '60000000-0000-4000-8000-000000000111',
+              version: 1,
+            },
+            trace_id: 'platform-retry',
+          })
+        }
+        return jsonResponse(200, {
+          data: {
+            ...baseJob,
+            id: '60000000-0000-4000-8000-000000000111',
+            status: 'cancelled',
+            cancel_requested_at: '2026-11-02T10:01:00Z',
+            version: 2,
+          },
+          trace_id: 'platform-cancel',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const cancelled = await client.cancelPlatformJob(
+      '60000000-0000-4000-8000-000000000111',
+      1,
+    )
+    const retried = await client.retryPlatformJob(
+      '60000000-0000-4000-8000-000000000111',
+      2,
+      'platform-retry-0001',
+    )
+
+    expect(cancelled.data.status).toBe('cancelled')
+    expect(retried.data.retry_of_job_id).toBe(
+      '60000000-0000-4000-8000-000000000111',
+    )
+    expect(requests[0]?.input).toBe('/api/v1/platform-auth/csrf')
+    expect(requests[1]?.input).toBe(
+      '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000111/cancel',
+    )
+    expect(requests[1]?.init?.method).toBe('POST')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-platform-job',
+      'If-Match': '"1"',
+    })
+    expect(requests[2]?.input).toBe(
+      '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000111/retry',
+    )
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-platform-job',
+      'If-Match': '"2"',
+      'Idempotency-Key': 'platform-retry-0001',
+    })
+  })
+
   it('cancels a pending Job with CSRF and exact If-Match', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({

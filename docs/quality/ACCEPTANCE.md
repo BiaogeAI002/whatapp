@@ -176,6 +176,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC21.01 | 登录失败、角色撤销、通知重试和审计查询 | 事件可追踪、范围只读、秘密/验证码/正文不入日志 |
 | AC21.02 | 本地与外部 Job 重复领取、租约失效、超限重试、权限撤销、取消与 unknown | 本地安全 Job 不重复副作用；connection_check 最多五次安全只读重试；connection_revoke 的未知/5xx/网络结果禁止自动 logout 重放；失去 generation 的 worker 不写回；有失败/取消/告警；unknown 发送禁止通用 retry；平台 Job 与 provider 主动对账仍单列 |
 | AC21.02-H1A | P 读取 global Platform Job；M/S/K 访问；cursor 跨筛选复用；tenant/platform Job 使用相同 UUID 查询 | P 具备 `platform.jobs.read` 可列表/详情；缺权限 403，M/S/K 401；无效时间/cursor 400，未知 ID 404；DTO 无 tenant/initiator/lease/payload/secret；两种 Job 物理隔离；平台命令路径 404 |
+| AC21.02-H1C | P cancel/retry Domain Verification Platform Job；current-version replay、cancel race、DNS retry exhaustion、撤权和同 UUID | pending/retrying 立即取消，running 停止请求由 worker 在 DNS 前后执行；仅 DNS_RETRY_EXHAUSTED 创建唯一 child，24h 同 key 重放，source 不可变；M/S/K 401、缺权限 403、跨租户/namespace 隔离；无通用 create/delete |
 | AC21.02-I | 已有/未知 Provider external ID、真实 delivered/read、空集合、故障、连接失效与并发新状态 | 已有精确 ID 可推进并结算额度；未知、空集合、故障和连接失效保持 unknown/reconciliation_required；正文/JID 不进入 adapter 结果；不按号码/正文/时间猜 ID；启用 message worker 时零重发 |
 | AC21.03 | 从干净环境和加密备份恢复后重启任务 | 核对行数/文件 hash/权限/账单，未知发送不重放；真实耗时达批准 RPO/RTO |
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
@@ -250,6 +251,24 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   页面无 mutation controls。证据：
   [F21.02H1CA-DOMAIN-VERIFICATION-TEST.md](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
 - F21.02-H1C-A connected；REV-044 pending。
+
+## F21.02-H1C Platform Job commands
+
+- P-only cancel/retry require independent permissions, CSRF/Origin and exact
+  `If-Match`; retry additionally requires an idempotency key.
+- Cancel handles pending/retrying immediately, running by durable request,
+  current-version replay, and terminal-state 409 without domain mutation.
+  Cancellation preserves business counters and records `JOB_CANCELLED`.
+- Retry accepts only failed
+  `domain_verification/DNS_RETRY_EXHAUSTED`, enforces one active Job per
+  domain/version together with normal verify, revalidates tenant/domain and the
+  active original `platform_member`/User with `platform.tenant.update`, and
+  creates one immutable child that inherits the original initiator. Worker
+  rechecks that permission before DNS and before domain activation.
+- P/M/S/K identity separation, current permission revocation, tenant/resource
+  isolation and Platform/tenant same-UUID isolation are mandatory.
+- Generic Platform Job POST create and DELETE remain absent; domain verification
+  intent remains the only creation path.
 
 ## 2026-10-29 F05.03-A 连接详情与状态事件
 

@@ -201,6 +201,16 @@ TXT，剥离展示前缀后与库存 token 哈希比较。真实回环 DNS 成�
 显示状态，不开放 mutation。证据见
 [F21.02H1CA-DOMAIN-VERIFICATION-TEST](../delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md)。
 
+F21.02-H1C 为同一 Platform Job 增加 P-only 取消和安全重试：pending/retrying
+立即 cancelled；running 写入取消请求，worker 在 DNS 前、DNS 后领域提交前和
+过期租约收束时检查，取消先提交则 domain 不启用。仅
+failed/DNS_RETRY_EXHAUSTED 可创建唯一 pending child；普通 verify 与 retry
+共用 domain 行锁，同域同版本最多一个活动 Job。原发起人的 membership/User
+必须 active 且仍有 `platform.tenant.update`，worker 在 DNS 前和 domain
+提交前再次复核；tenant/domain version 必须仍有效，24 小时幂等重放同一 child。
+取消保留业务计数并写 `JOB_CANCELLED`。通用 Platform Job create/delete 不开放。证据见
+[F21.02H1C-COMMANDS-TEST](../delivery/F21.02H1C-COMMANDS-TEST.md)。
+
 F21.02-F-A 实现证据：五类本地 Job 各自用两个独立数据库 Session 竞争同一
 过期 running Job，每例只有一个 claim 成功；Contact validation/apply 和
 Export 的旧 generation 均零业务写回。真实 Chrome 读取五类 succeeded Job，

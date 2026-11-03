@@ -7,6 +7,9 @@ from app.core.config import Settings
 from app.main import create_app
 
 LOCK_PATH = Path(__file__).resolve().parents[3] / "contracts" / "openapi.lock.json"
+HANDWRITTEN_OPENAPI31_PATH = (
+    Path(__file__).resolve().parents[4] / "docs" / "api" / "OPENAPI-31.json"
+)
 
 
 def test_lock_file_exists():
@@ -21,6 +24,100 @@ def test_openapi_matches_lock():
     assert current == schema, (
         "openapi 与锁定工件不一致：先运行 scripts/export_openapi.py 再提交双端变更"
     )
+
+
+def test_platform_job_command_contract_is_p_only_and_has_no_create_delete():
+    schema = create_app(Settings(app_env="test")).openapi()
+    collection = schema["paths"]["/api/v1/platform-jobs"]
+    detail = schema["paths"]["/api/v1/platform-jobs/{id}"]
+    assert "post" not in collection
+    assert "delete" not in detail
+
+    cancel = schema["paths"]["/api/v1/platform-jobs/{id}/cancel"]["post"]
+    retry = schema["paths"]["/api/v1/platform-jobs/{id}/retry"]["post"]
+    assert {"200", "202", "403", "404", "409", "428"}.issubset(cancel["responses"])
+    assert {"200", "202", "403", "404", "409", "428"}.issubset(retry["responses"])
+    assert cancel["security"] and retry["security"]
+
+
+def test_handwritten_openapi31_covers_api21_platform_jobs():
+    handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
+    runtime = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    handwritten_paths = handwritten["paths"]
+
+    for path in (
+        "/platform-jobs",
+        "/platform-jobs/{id}",
+        "/platform-jobs/{id}/cancel",
+        "/platform-jobs/{id}/retry",
+    ):
+        assert path in handwritten_paths, path
+
+    collection = handwritten_paths["/platform-jobs"]
+    detail = handwritten_paths["/platform-jobs/{id}"]
+    cancel_path = handwritten_paths["/platform-jobs/{id}/cancel"]
+    retry_path = handwritten_paths["/platform-jobs/{id}/retry"]
+    cancel = cancel_path["post"]
+    retry = retry_path["post"]
+
+    assert set(collection) == {"get"}
+    assert set(detail) == {"get"}
+    assert set(cancel_path) == {"post"}
+    assert set(retry_path) == {"post"}
+    assert "requestBody" not in cancel
+    assert "requestBody" not in retry
+    assert collection["get"]["security"] == [{"P": []}]
+    assert detail["get"]["security"] == [{"P": []}]
+    assert cancel["security"] == [{"P": []}]
+    assert retry["security"] == [{"P": []}]
+
+    runtime_list_params = {
+        parameter["name"]
+        for parameter in runtime["paths"]["/api/v1/platform-jobs"]["get"]["parameters"]
+    }
+    handwritten_list_params = {
+        parameter["name"] for parameter in collection["get"]["parameters"]
+    }
+    assert handwritten_list_params == runtime_list_params
+
+    command_codes = {
+        "200",
+        "202",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "428",
+        "429",
+        "500",
+        "503",
+    }
+    assert command_codes.issubset(cancel["responses"])
+    assert command_codes.issubset(retry["responses"])
+
+    schemas = handwritten["components"]["schemas"]
+    view = schemas["PlatformJobView"]
+    assert view["properties"]["has_retry_child"]["type"] == "boolean"
+    assert view["properties"]["retry_of_job_id"]["anyOf"][0]["format"] == "uuid"
+    assert view["properties"]["cancel_requested_at"]["anyOf"][0]["format"] == "date-time"
+    assert "PlatformJobResourceView" in schemas
+    assert "ListEnvelope_PlatformJobView_" in schemas
+    assert "SingleEnvelope_PlatformJobView_" in schemas
+
+    cancel_headers = {
+        parameter["name"]
+        for parameter in cancel.get("parameters", [])
+        if parameter["in"] == "header"
+    }
+    retry_headers = {
+        parameter["name"]
+        for parameter in retry.get("parameters", [])
+        if parameter["in"] == "header"
+    }
+    assert "If-Match" in cancel_headers
+    assert {"If-Match", "Idempotency-Key"} <= retry_headers
 
 
 def test_lock_contains_contract_surfaces():
