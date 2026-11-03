@@ -1,0 +1,22 @@
+{
+  "runtime_status": 200,
+  "runtime_cache_control": "private, no-store",
+  "runtime_request_ids_visible": [
+    "req-ef-runtime-error",
+    "req-ef-runtime-info",
+    "req-ef-runtime-rejected"
+  ],
+  "runtime_secret_path_msg_absent": true,
+  "online_status": 200,
+  "online_cache_control": "private, no-store",
+  "online_member_ids": [
+    "4ca02eff-0643-462f-9866-f5e827a16678",
+    "ee942d4c-0f16-4408-8c50-790145b2b53b"
+  ],
+  "disabled_member_absent": true,
+  "demo_fallback_absent": true,
+  "runtime_screenshot": "/home/biaogeai002/desktop/worker-space/whatsapp/.worktrees/f21-wave2-acceptance/docs/delivery/artifacts/f21-wave2/02-runtime-logs.png",
+  "runtime_screenshot_sha256": "aa0e2fbb29040a45254168d91b493fa346e68671ffa9b4856b494c701f302da0",
+  "members_screenshot": "/home/biaogeai002/desktop/worker-space/whatsapp/.worktrees/f21-wave2-acceptance/docs/delivery/artifacts/f21-wave2/03-online-members.png",
+  "members_screenshot_sha256": "e773f9e46cf5143c66c08bed383dd8a2649e053fccadd286379dbff123e31529"
+}
