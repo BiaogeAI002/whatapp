@@ -43,6 +43,7 @@ describe('frontend API integration registry', () => {
       'F21.03-A',
       'F21.03-B1',
       'F21.03-B2',
+      'F21.01-E',
     ])
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
@@ -71,17 +72,18 @@ describe('frontend API integration registry', () => {
     const auditLogs = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.01-A',
     )
-    const remainingRuntime = frontendIntegrationRegistry.find(
-      item => item.feature === 'F21',
+    const runtimeLogs = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.01-E',
     )
 
     expect(auditLogs?.state).toBe('connected')
     expect(auditLogs?.pageIds).toEqual(['audit-logs'])
     expect(auditLogs?.apiMethods).toEqual(['listAuditLogs'])
-    expect(remainingRuntime?.state).toBe('demo-only')
-    expect(remainingRuntime?.pageIds).toEqual([
+    expect(runtimeLogs?.state).toBe('connected')
+    expect(runtimeLogs?.pageIds).toEqual([
       'runtime-logs',
     ])
+    expect(runtimeLogs?.apiMethods).toEqual(['listPlatformRuntimeLogs'])
     expect(
       frontendIntegrationRegistry.find(item => item.feature === 'F22')?.state,
     ).toBe('demo-only')
@@ -139,15 +141,15 @@ describe('frontend API integration registry', () => {
     const jobs = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.02-A',
     )
-    const remainingRuntime = frontendIntegrationRegistry.find(
-      item => item.feature === 'F21',
+    const runtimeLogs = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.01-E',
     )
 
     expect(jobs?.state).toBe('connected')
     expect(jobs?.pageIds).toEqual(['jobs'])
     expect(jobs?.apiMethods).toEqual(['listJobs', 'getJob'])
-    expect(remainingRuntime?.state).toBe('demo-only')
-    expect(remainingRuntime?.pageIds).toEqual([
+    expect(runtimeLogs?.state).toBe('connected')
+    expect(runtimeLogs?.pageIds).toEqual([
       'runtime-logs',
     ])
   })
