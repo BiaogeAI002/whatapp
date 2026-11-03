@@ -5,6 +5,23 @@
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = 722a0da`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
+<a id="impact-043"></a>
+
+## IMPACT-043：F21.01-E/F 运行日志与在线成员只读（2026-11-02）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| 权限 | 新增 `platform.runtime_logs.read`，只授 platform_admin | M/S/K 不可用；缺权限 403 |
+| API | 新增 P-only `GET /platform-runtime-logs`，filter + limit | 无 cursor/mutation/导出；响应 private,no-store |
+| 数据 | 只读本地 `app.jsonl/error.jsonl` 及数字轮转 | 无新表；单进程文件源，多实例聚合不包含 |
+| DTO | `RuntimeLogView` 白名单字段与安全 metadata | 不返回 method/path/query/原始消息/异常栈/秘密 |
+| 前端 | `RuntimeLogsView` 由 demo 改真实 P 页面 | 权限不足不回退 demo |
+| F21.01-F | M-only `GET /online-members`，最近 5 分钟 active 会话按 membership 去重 | 复用 members.read；无 token/session/user_id/联系方式/IP，无 migration/mutation |
+
+E/F 已合并为 `feat/f21.01-observability-batch`，代码 `7401f62` 的全量 CI
+通过；分支未合并 `main`。证据见
+[ACCEPTANCE](../quality/ACCEPTANCE.md)与[工作记录](../WORK-LOG.md)。
+
 ## IMPACT-042：F21.02-H1C 并发、撤权与重试资格加固（2026-11-02）
 
 | 影响面 | 实际变化 | 边界 |

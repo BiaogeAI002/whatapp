@@ -35,10 +35,10 @@ from app.modules.identity.services import job_cancel as job_cancel_svc
 from app.modules.identity.services import job_retry as job_retry_svc
 from app.modules.identity.services import jobs as job_svc
 from app.modules.identity.services import members as member_svc
+from app.modules.identity.services import online_members, session_admin, support_access
 from app.modules.identity.services import organizations as orgs
 from app.modules.identity.services import password_reset as reset_svc
 from app.modules.identity.services import roles as role_svc
-from app.modules.identity.services import session_admin, support_access
 from app.modules.identity.services import sessions as session_svc
 from app.modules.identity.services.common import iso
 
@@ -598,6 +598,26 @@ def disable_organization(organization_id: UUID, request: Request, response: Resp
     data = orgs.disable_organization(_tenant_id(session_id), str(organization_id))
     response.headers["ETag"] = f'"{data["version"]}"'
     return _envelope(data)
+
+
+@org_router.get(
+    "/online-members",
+    response_model=SingleEnvelope[list[sch.OnlineMemberView]],
+    responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+    dependencies=[Depends(M_SESSION)],
+)
+def get_online_members(
+    request: Request,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+):
+    # 在线成员与成员列表同用 members.read 权限门；租户只从当前 M 会话取得，
+    # 只读不校验 CSRF，响应不回 token/user_id/联系方式/ip。
+    actor_view, session_id = _actor(request)
+    _require_permission(actor_view, "members.read")
+    rows = online_members.list_online_members(_tenant_id(session_id), limit=limit)
+    response.headers["Cache-Control"] = "private, no-store"
+    return SingleEnvelope(data=rows, trace_id=_trace()).model_dump()
 
 
 @org_router.get(

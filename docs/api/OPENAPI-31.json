@@ -14016,6 +14016,160 @@
         },
         "operationId": "Retryplatform_jobs_id"
       }
+    },
+    "/online-members": {
+      "get": {
+        "summary": "在线成员",
+        "description": "身份：M。 需 members.read 权限；仅统计本租户最近五分钟 active 且未过期会话，按 membership 去重。响应不回 token、session id、user_id、联系方式或 IP。 ",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "返回上限 [1,200]，默认 100",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "在线成员列表；响应 Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_list_OnlineMemberView__"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          }
+        },
+        "operationId": "Getonline_members"
+      }
+    },
+    "/platform-runtime-logs": {
+      "get": {
+        "summary": "平台运行日志安全摘要",
+        "description": "身份：P，权限 platform.runtime_logs.read。只读查询单进程本地 JSON 日志的脱敏摘要；不接受租户 M、支持 S 或 API Key K。",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "info",
+                "warning",
+                "error"
+              ]
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "运行日志安全摘要；响应 Cache-Control 为 private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_list_RuntimeLogView__"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "Getplatform_runtime_logs"
+      }
     }
   },
   "components": {
@@ -19949,6 +20103,133 @@
         ],
         "title": "ErrorDetail",
         "type": "object"
+      },
+      "RuntimeLogView": {
+        "type": "object",
+        "required": [
+          "occurred_at",
+          "level",
+          "event",
+          "component",
+          "request_id",
+          "summary"
+        ],
+        "description": "运行日志白名单投影；不包含原始消息、请求方法/路径/query、异常栈、文件绝对路径、token、Cookie 或秘密。",
+        "properties": {
+          "occurred_at": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ]
+          },
+          "event": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "SingleEnvelope_list_RuntimeLogView__": {
+        "type": "object",
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeLogView"
+            }
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "OnlineMemberView": {
+        "description": "在线成员只读视图：不返回 token、session id、user_id、联系方式或 IP。",
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "last_seen_at",
+          "session_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "session_count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SingleEnvelope_list_OnlineMemberView__": {
+        "type": "object",
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnlineMemberView"
+            }
+          },
+          "trace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       }
     },
     "responses": {

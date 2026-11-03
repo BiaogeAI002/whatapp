@@ -1,5 +1,32 @@
 # 文档工作记录
 
+## 2026-11-02：F21.01 E/F 真实 Chrome 冒烟
+
+- 在 `feat/f21.01-observability-batch` 运行真实 Chrome/隔离 MySQL，验证
+  P MFA `/runtime-logs` 与 M `/members` 在线卡片。
+- 运行日志页面返回 200 与 `private, no-store`，只显示受控摘要；原始
+  path/msg/异常帧/秘密均未进入页面或响应。在线成员卡片只包含最近 5 分钟
+  active 去重成员，停用成员和 demo fallback 均未出现。
+- 证据新增
+  `docs/delivery/artifacts/f21.01ef/acceptance-result.json`、
+  `01-runtime-logs.png`、`02-online-members.png`；截图 SHA-256 分别为
+  `f0ed7cc3d34e99993cf45ab3fa3fbf387cb4e2bbc3f16e9fd02577d3f0944458` 与
+  `19a07cf5e94ec3f8ec6dc8d4ff52b5a43f5798eb2ff8cbe5db980d266a4e504b`。
+- 复现脚本 `scripts/f21_01ef_acceptance_seed.py`、
+  `scripts/f21_01ef_browser_acceptance.py` 已提交；临时 MySQL 库已清理。
+
+## 2026-11-02：F21.01 E/F 可观测性批次最终门禁
+
+- 在线成员与运行日志两个独立分支已合并到
+  `feat/f21.01-observability-batch`，最终代码提交 `7401f62`；`origin/main`
+  仍为 `722a0da`，未合并。
+- [ci-full 41596097317](https://github.com/BiaogeAI002/whatapp/actions/runs/41596097317)
+  成功：后端 `1328 passed in 1962.61s`，line **92.92%** / branch
+  **80.87%**；前端 `3m18s`，lint/typecheck/test/build 与生成契约清洁检查
+  通过。迁移往返、`alembic check`、Ruff、mypy 和 health/version smoke 通过。
+- 最终独立复核无 Critical/Important：有效 S/K audience、租户隔离、日志
+  header/TOCTOU/预算/脱敏、稳定排序、页面状态和手写契约均已核对。
+
 ## 2026-11-02：F21.02-H1C 收口批次最终门禁
 
 - API21 契约分支与真实 Chrome 验收分支已合并到

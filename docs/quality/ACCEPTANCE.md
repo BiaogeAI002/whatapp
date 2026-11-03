@@ -208,6 +208,24 @@ F21.02-H1A 只覆盖 global `platform_job_runs` 和 P 只读列表/详情：
 tenant/platform Job 物理分离。它不实现平台 worker、创建、cancel、retry、
 delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
 
+## 2026-11-02 F21.01-F 在线成员只读
+
+范围：F21.01 的在线成员只读子切片。无 migration、无新权限码；M `GET /online-members`
+复用现有 `members.read` 与 `auth_sessions.last_seen_at`。
+
+- 服务只统计当前租户内 status=active、expires_at>now、last_seen_at>=now-5min 的
+  active membership 会话，按 membership 去重并返回 session_count。
+- DTO 只含 id/display_name/last_seen_at/session_count；token、session id、user_id、
+  email/login_name/phone、IP 与 authz_version 均不出网。
+- 真实 MySQL 定向 `7 passed`；路由覆盖 M 会话 200、缺 members.read 403、无会话 401，
+  以及有效 S 会话、有效 API Key、跨租户隔离。
+- Admin `MembersView` 在线卡片只读，无 mutation；API Client `57 passed`、Admin
+  `300 passed`，两处 typecheck 通过。
+- 真实 Chrome 已验证在线卡片只显示 active 去重成员、停用成员和 demo fallback
+  均不出现；F21 运行日志与整体 AC21.01 仍未关闭。
+- E/F 合并批次代码 `7401f62` 的全量 CI 通过：后端 1328 passed / line 92.92% /
+  branch 80.87%，前端全量通过；仍未合并 `main`。
+
 ## 2026-10-29 F21.02-H1A Platform Job 只读基础
 
 - rev39 建 global `platform_job_runs`，字段严格限定为当前 DATA-MODEL；
@@ -623,6 +641,21 @@ AC21.01 的通知重试/通知日志部分。
   `private, no-store`。
 - AC21.01 的本地通知日志/重试闭环完成；真实 SMTP 仍为 not_run。
 - F21.01-D 转 connected；REV-039 independent review pending。
+
+## 2026-11-02 F21.01-E 运行日志只读
+
+范围：P-only 安全日志摘要查询与只读页面；多实例聚合、长期保留、告警和删除不包含。
+
+- rev41 新增 `platform.runtime_logs.read` 并只授 platform_admin，upgrade→downgrade→upgrade→check 通过。
+- 只读 parser 固定读取 `app.jsonl`/`error.jsonl` 及 1–9 数字轮转，跳过损坏行和符号链接，受行数/字节上限约束。
+- `GET /platform-runtime-logs` 要求 P 会话，支持 level/component/event/request_id 和 limit；响应 `private, no-store`；M/S/K 401，缺权限 403。
+- 单元 6 passed；隔离 MySQL 集成 6 passed（迁移往返、OpenAPI、API、M/S/K）；
+  Client 56 passed；RuntimeLogsView 6 passed；typecheck 通过。
+- `RuntimeLogsView` 改为真实 P 页面，无 demo fallback；返回字段不包含 method/path/query/msg/异常帧/文件绝对路径。
+- 真实 Chrome 已验证 P MFA 登录、200/`private,no-store`、安全摘要、秘密/
+  path/msg 缺席和无 mutation；生产多实例采集与长期保留仍归后续 OPS/T14。
+- E/F 合并批次代码 `7401f62` 的全量 CI 通过：后端 1328 passed / line 92.92% /
+  branch 80.87%，前端全量通过；仍未合并 `main`。
 
 ## 2026-10-29 T14-A 本地加密备份与隔离恢复
 

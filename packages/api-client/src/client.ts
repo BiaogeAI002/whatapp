@@ -6,6 +6,7 @@ export type SessionView = components['schemas']['SessionView']
 export type ChallengeView = components['schemas']['ChallengeView']
 export type AcceptInvitationRequest = components['schemas']['AcceptInvitationRequest']
 export type MemberView = components['schemas']['MemberView']
+export type OnlineMemberView = components['schemas']['OnlineMemberView']
 export type MfaVerifyRequest = components['schemas']['MfaVerifyRequest']
 export type CsrfView = components['schemas']['CsrfView']
 export type SessionListItemView = components['schemas']['SessionListItemView']
@@ -168,6 +169,7 @@ export type AuditLogView = components['schemas']['AuditLogView']
 export type PlatformAuditLogView =
   components['schemas']['PlatformAuditLogView']
 export type NotificationLogView = components['schemas']['NotificationLogView']
+export type RuntimeLogView = components['schemas']['RuntimeLogView']
 
 export interface AuditLogQuery {
   actor?: string
@@ -187,6 +189,14 @@ export interface PlatformAuditLogQuery {
   result?: 'success' | 'failure'
   limit?: number
   cursor?: string
+}
+
+export interface RuntimeLogQuery {
+  level?: RuntimeLogView['level']
+  component?: string
+  event?: string
+  request_id?: string
+  limit?: number
 }
 
 export interface NotificationLogQuery {
@@ -225,6 +235,8 @@ export type AuditLogListEnvelope =
   components['schemas']['ListEnvelope_AuditLogView_']
 export type PlatformAuditLogListEnvelope =
   components['schemas']['ListEnvelope_PlatformAuditLogView_']
+export type RuntimeLogListEnvelope =
+  components['schemas']['SingleEnvelope_list_RuntimeLogView__']
 export type NotificationLogListEnvelope =
   components['schemas']['ListEnvelope_NotificationLogView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
@@ -478,6 +490,13 @@ export class ApiClient {
     if (input.cursor) params.set('cursor', input.cursor)
     const query = params.toString()
     return this.request<MemberListEnvelope>(`/api/v1/members${query ? `?${query}` : ''}`)
+  }
+
+  listOnlineMembers(input: { limit?: number } = {}): Promise<Envelope<OnlineMemberView[]>> {
+    const params = new URLSearchParams()
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    const query = params.toString()
+    return this.request<Envelope<OnlineMemberView[]>>(`/api/v1/online-members${query ? `?${query}` : ''}`)
   }
 
   updateMember(id: string, body: PatchMemberRequest, version: number, idempotencyKey: string): Promise<Envelope<MemberView>> {
@@ -1174,6 +1193,20 @@ export class ApiClient {
         result: input.result,
         limit: input.limit,
         cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  listPlatformRuntimeLogs(
+    input: RuntimeLogQuery = {},
+  ): Promise<RuntimeLogListEnvelope> {
+    return this.request<RuntimeLogListEnvelope>(
+      `/api/v1/platform-runtime-logs${observationQueryString({
+        level: input.level,
+        component: input.component,
+        event: input.event,
+        request_id: input.request_id,
+        limit: input.limit,
       })}`,
     )
   }

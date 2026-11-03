@@ -16,6 +16,24 @@ def test_lock_file_exists():
     assert LOCK_PATH.exists()
 
 
+def test_handwritten_openapi31_covers_online_members():
+    handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
+    path = handwritten["paths"]["/online-members"]["get"]
+    assert path["security"] == [{"M": []}]
+    assert {p["name"] for p in path["parameters"]} == {"limit"}
+    schemas = handwritten["components"]["schemas"]
+    view = schemas["OnlineMemberView"]
+    assert set(view["required"]) == {
+        "id",
+        "display_name",
+        "last_seen_at",
+        "session_count",
+    }
+    assert set(view["properties"]) == set(view["required"])
+    envelope = schemas["SingleEnvelope_list_OnlineMemberView__"]
+    assert envelope["properties"]["data"]["items"]["$ref"].endswith("/OnlineMemberView")
+
+
 def test_openapi_matches_lock():
     schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
     app = create_app(Settings(app_env="test"))
