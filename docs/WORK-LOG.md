@@ -20,6 +20,24 @@
 - 独立分支 [ci-full 41567688775](https://github.com/BiaogeAI002/whatapp/actions/runs/41567688775)
   通过：前端 2m19s、后端 33m58s；后端日志确认 1356 passed 与覆盖率门槛。
 
+## 2026-11-02：F21.02-H1C 重试资格权威状态
+
+- 修复状态筛选后刷新页面会重新显示已存在 retry child 的源行重试按钮。
+  Platform Job 列表和详情新增服务端派生 `has_retry_child`，批量查询当前页源
+  Job 的直接 child；页面不再根据当前筛选结果是否包含 child 推断资格。
+- TDD 先验证列表缺少字段和后端筛选重载仍显示“重试任务”，再补平台读取聚合
+  与前端状态判断。新增真实 MySQL 测试覆盖 failed 筛选只返回源行时仍得到
+  `has_retry_child=true`；Admin 页面测试覆盖刷新后只显示“详情”。
+- 验证：Platform Jobs 后端/契约 `75 passed`，Admin `303 passed`、
+  typecheck/build 通过，API Client `57 passed`、typecheck 通过；OpenAPI
+  重导出后 TypeScript 生成双跑 SHA-256 均为
+  `4ee81f12308b3451e65c615d4097d6794dd5de9ee303b7945fe2ac82229987d1`。
+- 独立分支 [ci-full 41562695683](https://github.com/BiaogeAI002/whatapp/actions/runs/41562695683)
+  通过：前端 2m09s、后端 31m02s；后端 1352 passed，line 92.84% /
+  branch 80.83%。
+- 本项只修复重试入口展示权威性，不改变 retry API 本身的授权、同域活动 Job
+  唯一性或 worker 执行前复验；这些后端硬化由独立分支继续处理。
+
 ## 2026-11-02：F21.02-H1C Platform Job 命令闭环
 
 - 在独立 `feat/f21.02h1c-platform-job-commands` 分支完成 rev40：全局

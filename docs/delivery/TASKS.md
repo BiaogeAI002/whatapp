@@ -13,6 +13,9 @@
 - F21.02-H1C 已在独立实现分支完成 rev40、P-only cancel/retry、worker 取消
   检查点、前端、真实 Chrome/MySQL 和全量门禁；功能分支 `b5aebf6` 已推送且
   `ci-fast` 通过，等待用户对后续合入的独立决定。
+- 复审发现的同域活动 Job 竞态、disabled User/执行前撤权复验、取消计数和
+  retry-child 可见性已在独立 hardening 分支修复，并合并到
+  `fix/f21.02h1c-integration`；该集成分支尚未并入 `main`。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务
@@ -52,7 +55,7 @@
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
 | T11 | planned；T02/T05/T07、DEC09 | F17 | plans/subscriptions/quota/ledger/billing、套餐/账单页 | AC17；整数金额/价格版本/幂等用量，无默认真实支付 |
-| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-I Provider 主动对账、F21.02-H1C-A 域名验证 Platform Job、F21.02-H1C 平台 Job cancel/retry、F21.02-F-A 本地 Job 恢复证据、F21.02-G 外部连接 Job 恢复、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、人工补账、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、精确 provider 外部 ID 主动对账、可信回执配额结算、双 Session Job 领取与 generation fence、外部 connection check/revoke 租约与 unknown 边界、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase、平台 Job cancel/retry 与 P 审计 | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/I/H1C-A/H1C、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、平台 Job/人工补账和 AC21.03 恢复证据待补 |
+| T12 | in progress；F20.01-A/B、F20.02-A/B1/B2A 私有文件、下载、删除和 retention、F20.03-A/B 公告与字典、F21.01-A/B/C/D 租户/权限/认证失败/通知审计、F21.02-A/B/C/D Job 查询/取消/安全内部重试/本地 running cancel、F21.02-E unknown 消息对账、F21.02-I Provider 主动对账、F21.02-H1C-A 域名验证 Platform Job、F21.02-H1C 平台 Job cancel/retry、同域活动 Job 唯一性、执行前撤权复验与权威 retry-child 可见性、F21.02-F-A 本地 Job 恢复证据、F21.02-G 外部连接 Job 恢复、F21.03-A 隐私请求审批、F21.03-B1 导出、F21.03-B2 本地擦除 done/connected；配额、preview、运行日志、人工补账、provider 远端删除和运维恢复后续；T02/T04、DEC07 真实 SMTP/其他渠道 | F18/F19/F20/F21 UI，F01 外部渠道 | settings/files/notifications/egress/announcements/dictionaries/audit/jobs/conversations/privacy/ops；已落地 intent、扫描、handoff、export、下载票据、引用/删除、retention、公告、字典、租户/权限/认证失败/通知日志、email capture/SMTP 边界、受控通知重试、Job 查询、取消/重试、stale unknown 恢复、精确 provider 外部 ID 主动对账、可信回执配额结算、双 Session Job 领取与 generation fence、外部 connection check/revoke 租约与 unknown 边界、隐私请求复核、Contact JSON 导出、tombstone/receipt/File erase、平台 Job cancel/retry、P 审计、domain/version 活动 Job 串行化与 retry-child 权威状态 | AC18-20、F21.01-A/B/C/D、F21.02-A/B/C/D/E/F-A/G/I/H1C-A/H1C、F21.03-A/B1/B2、AC01.03；AC21.01 本地通过（真实 SMTP external smoke not_run）、平台 Job/人工补账和 AC21.03 恢复证据待补 |
 | T13 | planned；T09、DEC06 | F22（条件） | demo_commerce、商品/确认订单/沙箱付款 | AC22；服务端算价、越权/重复/过期、production 禁用模拟 |
 | T14 | in progress；T14-A 本地加密备份/隔离恢复 done/local accepted；完成仍需 T02-T12 | F21 运维 | 已落地 test-only AES-256-GCM 备份、文件 hash manifest、隔离恢复、unknown 不重放和 runbook；生产部署/告警/容量仍未开始 | AC21.03 本地恢复证据通过；真实生产 RPO/RTO、对象存储、跨区域恢复和最终冻结算例后演练仍归 OPS-001 |
 | T15 | planned；全部获批任务+DOC06；切片/全量/nightly 门禁与固定验收环境底座已于 2026-11-01 落地 | 全范围集成 | e2e/security/contracts/reports、真实项目根 README/操作手册 | 所有获批 AC、有证据的集成与发布；合并队列和自托管 nightly runner 配置后完成发布门禁 |
@@ -532,6 +535,12 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 仅 `DNS_RETRY_EXHAUSTED` 可安全重试；复验 active 原 P 发起人及
   `platform.tenant.update`，child 继承原发起人/domain/version，24 小时幂等。
 - [x] API Client、`/platform-jobs` 取消/重试控件和真实 Chrome/MySQL 验收通过。
+- [x] ordinary verify 与 retry 共用 domain-first 锁和活动 Job 检查；disabled
+  User、撤权及 worker DNS/激活前复验 fail closed。
+- [x] 取消保持业务计数并以 `JOB_CANCELLED` 表示非失败终态；平台取消审计填写
+  可解析的租户。
+- [x] Platform Job 列表/详情返回服务端 `has_retry_child`，筛选/刷新不依赖当前页
+  是否包含 child。
 - [x] F21.02-H1C 转 done/connected。
 - [ ] 通用 Platform Job create/delete、域名删除/公开发布和租户自定义
   nameserver 明确继续后续；REV-044 已于 2026-11-01 技术复查通过并合入 `main`。

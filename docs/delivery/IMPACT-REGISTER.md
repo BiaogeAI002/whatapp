@@ -5,6 +5,23 @@
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = f9c190c`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
+## IMPACT-042：F21.02-H1C 并发、撤权与重试资格加固（2026-11-02）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| F02 域名验证 | ordinary verify 与 retry 共用 domain-first 锁和 active Job 查询 | 同 domain/version 最多一个 pending/running/retrying Job |
+| F21.02-H1C Retry | 原发起人同时校验 active membership、未禁用 User、enabled role 和当前 `platform.tenant.update` | disabled User、撤权、资源变化均零 child |
+| Worker | DNS 前和 domain 激活前再次复验发起人权限 | 撤权后 failed/`INITIATOR_PERMISSION_REVOKED`，domain 不启用 |
+| Cancel | 保持业务 processed/succeeded/failed，写 `JOB_CANCELLED`；审计补目标租户 | 不改已发生副作用，不新增通用取消 |
+| API/DTO | Platform Job 列表/详情增加服务端 `has_retry_child`，按页批量计算 | 字段只表示直接 child；不暴露 child 列表或任意 create/delete |
+| 前端 | failed 筛选/刷新后，已有 child 的源 Job 仍隐藏重试入口 | 不再根据当前筛选页是否包含 child 推断 |
+| 数据库 | 无新增 migration；复用 rev40 字段与全局幂等表 | 不向 tenant Job 表增加平台命令字段 |
+
+集成分支由后端 hardening `85bd61c` 与前端权威状态 `83d6592` 合并，当前
+仍为独立分支，不改变 `main`。证据见
+[F21.02H1C-COMMANDS-TEST](F21.02H1C-COMMANDS-TEST.md)和
+[工作记录](../WORK-LOG.md)。
+
 ## IMPACT-041：F21.02-H1C Platform Job 命令（2026-11-02）
 
 | 影响面 | 实际变化 | 边界 |
