@@ -396,6 +396,34 @@ def test_manual_reconciliation_rejects_non_unknown_missing_reservation_and_bad_t
         )
     assert getattr(bad_time.value, "status_code", None) == 422
 
+    fourth = _add_unknown_message(db_engine, outbound_ready)
+    for index, overrides in enumerate(
+        (
+            {"target_status": "unknown"},
+            {"evidence_kind": "free_text"},
+            {"evidence_ref": "https://contains spaces"},
+            {"observed_at": datetime.now()},
+        )
+    ):
+        kwargs = {
+            "expected_version": fourth["version"],
+            "idempotency_key": f"manual-reconcile-invalid-{index}",
+            "target_status": "accepted",
+            "evidence_kind": "provider_export",
+            "evidence_ref": "export-invalid",
+            "observed_at": datetime.now(UTC),
+            "trace_id": f"manual-reconcile-invalid-{index}",
+            **overrides,
+        }
+        with pytest.raises(Exception) as invalid:
+            reconcile_unknown_message(
+                outbound_ready["tenant"]["id"],
+                outbound_ready["member_id"],
+                fourth["id"],
+                **kwargs,
+            )
+        assert getattr(invalid.value, "status_code", None) == 422
+
 
 def test_manual_reconciliation_is_tenant_bound_and_single_under_same_key(
     db_engine,

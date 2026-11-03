@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -161,6 +162,19 @@ def reconcile_unknown_message(
 ) -> dict[str, Any]:
     """用人工证据结算 unknown 消息；所有写入共享一个事务且只执行一次。"""
 
+    if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+        raise ServiceError(
+            VALIDATION_FAILED,
+            "observed_at 必须包含时区",
+            status_code=422,
+        )
+    evidence_ref = evidence_ref.strip()
+    if target_status not in {"accepted", "delivered", "read", "failed"}:
+        raise ServiceError(VALIDATION_FAILED, "target_status 非法", status_code=422)
+    if evidence_kind not in {"provider_export", "support_ticket"}:
+        raise ServiceError(VALIDATION_FAILED, "evidence_kind 非法", status_code=422)
+    if not re.fullmatch(r"[A-Za-z0-9._:/=-]{1,255}", evidence_ref):
+        raise ServiceError(VALIDATION_FAILED, "evidence_ref 非法", status_code=422)
     normalized_observed_at = observed_at.astimezone(UTC).replace(tzinfo=None)
     digest = _request_hash(
         message_id,
