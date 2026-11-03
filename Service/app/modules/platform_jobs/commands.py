@@ -19,16 +19,13 @@ from app.core.errors import (
 from app.core.request_id import get_request_id
 from app.modules.identity import audit
 from app.modules.identity.models import (
-    PlatformMemberRole,
-    PlatformMembership,
-    PlatformRole,
-    PlatformRolePermission,
     Tenant,
     TenantDomain,
 )
 from app.modules.identity.services.common import ServiceError
+from app.modules.platform_jobs.authorization import platform_member_has_permission
 from app.modules.platform_jobs.models import PlatformIdempotencyRecord, PlatformJobRun
-from app.modules.platform_jobs.service import job_view
+from app.modules.platform_jobs.service import find_active_domain_job, job_view
 
 DOMAIN_VERIFICATION_KIND = "domain_verification"
 RETRYABLE_ERROR_CODE = "DNS_RETRY_EXHAUSTED"
@@ -50,38 +47,13 @@ def _conflict(message: str) -> ServiceError:
     return ServiceError(STATE_CONFLICT, message, status_code=409)
 
 
-def _platform_permissions(session: Any, membership_id: str) -> set[str]:
-    return set(
-        session.execute(
-            select(PlatformRolePermission.permission_code)
-            .join(
-                PlatformMemberRole,
-                PlatformMemberRole.role_id == PlatformRolePermission.role_id,
-            )
-            .join(
-                PlatformRole,
-                PlatformRole.id == PlatformMemberRole.role_id,
-            )
-            .where(
-                PlatformMemberRole.platform_membership_id == membership_id,
-                PlatformRole.enabled.is_(True),
-            )
-        ).scalars()
-    )
-
-
 def _require_permission(
     session: Any,
     membership_id: str,
     permission: str,
     message: str,
 ) -> None:
-    membership = session.get(PlatformMembership, membership_id)
-    if (
-        membership is None
-        or membership.status != "active"
-        or permission not in _platform_permissions(session, membership_id)
-    ):
+    if not platform_member_has_permission(session, membership_id, permission):
         raise ServiceError(FORBIDDEN, message, status_code=403)
 
 
@@ -126,9 +98,7 @@ def _existing_retry(
     child_query = select(PlatformJobRun).where(
         PlatformJobRun.id == record.resource_id
     )
-    child = session.execute(
-        child_query.with_for_update() if current else child_query
-    ).scalar_one_or_none()
+    child = session.execute(child_query).scalar_one_or_none()
     if child is None:
         raise _conflict("平台重试幂等结果已失效")
     return child
@@ -176,12 +146,9 @@ def cancel_platform_job(
         row.version += 1
         if row.status in {"pending", "retrying"}:
             row.status = "cancelled"
-            row.processed = 1
-            row.succeeded = 0
-            row.failed = 1
             row.lease_until = None
             row.next_retry_at = None
-            row.error_code = None
+            row.error_code = "JOB_CANCELLED"
             action = "platform.job.cancel"
             accepted = False
         elif row.status == "running":
@@ -190,12 +157,21 @@ def cancel_platform_job(
         else:
             raise _conflict("该平台作业当前不可取消")
 
+        target_tenant_id = (
+            session.execute(
+                select(TenantDomain.tenant_id).where(
+                    TenantDomain.id == row.resource_id
+                )
+            ).scalar_one_or_none()
+            if row.resource_type == "domain"
+            else None
+        )
         audit.record_platform_audit(
             session,
             actor_id=actor_id,
             actor_type="platform_member",
             action=action,
-            target_tenant_id=None,
+            target_tenant_id=target_tenant_id,
             resource_type="platform_job",
             resource_id=row.id,
             redacted_metadata={
@@ -224,26 +200,22 @@ def _require_retry_source(source: PlatformJobRun) -> None:
 def _require_initiator(session: Any, source: PlatformJobRun) -> None:
     if source.initiator_type != "platform_member":
         raise _conflict("原发起人不是平台成员")
-    initiator = session.get(PlatformMembership, source.initiator_id)
-    if (
-        initiator is None
-        or initiator.status != "active"
-        or "platform.tenant.update"
-        not in _platform_permissions(session, source.initiator_id)
+    if not platform_member_has_permission(
+        session,
+        source.initiator_id,
+        "platform.tenant.update",
     ):
         raise _conflict("原发起人权限已失效")
 
 
-def _load_retry_domain(session: Any, source: PlatformJobRun) -> TenantDomain:
-    if source.resource_type != "domain":
-        raise _conflict("平台作业资源类型不支持重试")
-    domain = session.execute(
-        select(TenantDomain)
-        .where(TenantDomain.id == source.resource_id)
-        .with_for_update()
-    ).scalar_one_or_none()
+def _validate_retry_domain(
+    session: Any,
+    source: PlatformJobRun,
+    domain: TenantDomain,
+) -> None:
     if (
-        domain is None
+        source.resource_type != "domain"
+        or source.resource_id != domain.id
         or domain.version != source.expected_resource_version
         or domain.verified_at is not None
     ):
@@ -255,7 +227,6 @@ def _load_retry_domain(session: Any, source: PlatformJobRun) -> TenantDomain:
     ).scalar_one_or_none()
     if tenant is None:
         raise _conflict("租户当前不可重试")
-    return domain
 
 
 def _new_retry_child(source: PlatformJobRun, *, now: datetime) -> PlatformJobRun:
@@ -298,7 +269,37 @@ def create_retry_job(
 
     request_hash = _request_hash(source_job_id, expected_version)
     current = _now()
+    with db.session() as preflight:
+        _require_permission(
+            preflight,
+            actor_id,
+            "platform.jobs.retry",
+            "缺少 platform.jobs.retry 权限",
+        )
+        source_reference = preflight.execute(
+            select(PlatformJobRun).where(PlatformJobRun.id == source_job_id)
+        ).scalar_one_or_none()
+        if source_reference is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _JOB_NOT_FOUND, status_code=404)
+        reference = (
+            source_reference.kind,
+            source_reference.resource_type,
+            source_reference.resource_id,
+        )
+
+    kind, resource_type, resource_id = reference
+    if kind != DOMAIN_VERIFICATION_KIND or resource_type != "domain":
+        raise _conflict("该平台作业类型不支持重试")
+
     with db.session() as session:
+        # Domain 行锁先于 Job 行锁，和普通 verify 共用串行化点。
+        domain = session.execute(
+            select(TenantDomain)
+            .where(TenantDomain.id == resource_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if domain is None:
+            raise _conflict("域名已变化，不能重试")
         _require_permission(
             session,
             actor_id,
@@ -318,7 +319,7 @@ def create_retry_job(
         # 重放也必须经过原发起人和资源现状复验，避免撤权后继续返回旧 child。
         _require_retry_source(source)
         _require_initiator(session, source)
-        domain = _load_retry_domain(session, source)
+        _validate_retry_domain(session, source, domain)
 
         existing = _existing_retry(
             session,
@@ -337,6 +338,13 @@ def create_retry_job(
         ).scalar_one_or_none()
         if existing_child is not None:
             raise _conflict("该平台作业已创建重试任务")
+        active_job = find_active_domain_job(
+            session,
+            domain_id=source.resource_id,
+            expected_version=source.expected_resource_version,
+        )
+        if active_job is not None:
+            raise _conflict("该域名版本已有活动验证作业")
 
         child = _new_retry_child(source, now=current)
         session.add(child)

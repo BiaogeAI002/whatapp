@@ -1,5 +1,23 @@
 # 文档工作记录
 
+## 2026-11-02：F21.02-H1C 后端安全与并发加固
+
+- 普通域名 verify 与 retry 统一 domain-first 锁顺序，并共享活动 Job 查询；
+  同域同版本在顺序 verify→retry 和双线程并发下都只保留一个
+  pending/running/retrying Job。
+- 原发起人权限统一查 active membership、未禁用 User、enabled role 和当前
+  `platform.tenant.update`；disabled User、撤权、源版本/domain/tenant 变化
+  均在 child 前 fail closed。worker 在 DNS 前和 domain 最终提交前再次复核，
+  `INITIATOR_PERMISSION_REVOKED` 时不查询/不启用 domain。
+- 取消不再伪造 `processed=1/failed=1`，保持业务计数并以
+  `error_code=JOB_CANCELLED` 表示非失败终态；平台取消审计在 domain 可解析时
+  写入 `target_tenant_id`。
+- TDD：新增顺序/并发活动 Job、disabled User、DNS 前撤权、DNS 后激活前撤权、
+  取消计数和审计租户测试；全部 Platform Jobs/API02/契约组合 **110 passed**。
+- 最终真实 MySQL 全量 **1356 passed**（21:23），line **92.83%**、branch
+  **80.81%**；Ruff、mypy 198 files、Alembic check 通过。Chrome 未因本次后端
+  语义调整重跑，历史截图不作为取消计数新语义证据。
+
 ## 2026-11-02：F21.02-H1C Platform Job 命令闭环
 
 - 在独立 `feat/f21.02h1c-platform-job-commands` 分支完成 rev40：全局

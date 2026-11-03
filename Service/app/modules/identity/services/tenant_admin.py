@@ -398,18 +398,12 @@ def request_domain_verification(
                 _DOMAIN_ALREADY_VERIFIED_MSG,
                 status_code=409,
             )
-        run = session.execute(
-            select(PlatformJobRun)
-            .where(
-                PlatformJobRun.kind == _DOMAIN_JOB_KIND,
-                PlatformJobRun.resource_type == "domain",
-                PlatformJobRun.resource_id == domain.id,
-                PlatformJobRun.expected_resource_version == domain.version,
-                PlatformJobRun.status.in_(("pending", "running", "retrying")),
-            )
-            .order_by(PlatformJobRun.created_at.desc(), PlatformJobRun.id.desc())
-            .limit(1)
-        ).scalar_one_or_none()
+        # Domain 行锁同时串行化普通 verify 与平台 retry，避免同一版本出现双活动 Job。
+        run = platform_job_svc.find_active_domain_job(
+            session,
+            domain_id=domain.id,
+            expected_version=domain.version,
+        )
         if run is None:
             run = PlatformJobRun(
                 kind=_DOMAIN_JOB_KIND,

@@ -3,6 +3,7 @@
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Barrier
 
 import pytest
 from sqlalchemy import select
@@ -15,7 +16,9 @@ from app.modules.identity.models import (
     PlatformRolePermission,
     Tenant,
     TenantDomain,
+    User,
 )
+from app.modules.identity.services import tenant_admin
 from app.modules.platform_jobs import commands
 from app.modules.platform_jobs.models import (
     PlatformIdempotencyRecord,
@@ -48,8 +51,15 @@ def test_cancel_pending_domain_job_is_immediate_replayable_and_audited(
     platform_actor,
     platform_csrf,
     platform_job_factory,
+    domain_factory,
 ):
-    job_id = platform_job_factory(status="pending", version=1)
+    domain = domain_factory()
+    job_id = platform_job_factory(
+        status="pending",
+        resource_id=domain["id"],
+        expected_resource_version=domain["version"],
+        version=1,
+    )
 
     first = client.post(
         f"/api/v1/platform-jobs/{job_id}/cancel",
@@ -60,6 +70,8 @@ def test_cancel_pending_domain_job_is_immediate_replayable_and_audited(
     assert data["status"] == "cancelled"
     assert data["version"] == 2
     assert data["cancel_requested_at"] is not None
+    assert (data["processed"], data["succeeded"], data["failed"]) == (0, 0, 0)
+    assert data["error_code"] == "JOB_CANCELLED"
     assert first.headers["etag"] == '"2"'
     assert first.headers["cache-control"] == "private, no-store"
 
@@ -79,6 +91,7 @@ def test_cancel_pending_domain_job_is_immediate_replayable_and_audited(
         ).scalar_one()
     assert audit.actor_id == platform_actor["membership_id"]
     assert audit.actor_type == "platform_member"
+    assert audit.target_tenant_id == domain["tenant_id"]
     assert audit.resource_type == "platform_job"
     assert audit.redacted_metadata == {
         "kind": "domain_verification",
@@ -123,6 +136,12 @@ def test_cancel_retrying_job_is_immediate(
     assert response.status_code == 200, response.text
     assert response.json()["data"]["status"] == "cancelled"
     assert response.json()["data"]["version"] == 4
+    assert response.json()["data"]["error_code"] == "JOB_CANCELLED"
+    assert (
+        response.json()["data"]["processed"],
+        response.json()["data"]["succeeded"],
+        response.json()["data"]["failed"],
+    ) == (0, 0, 0)
 
 
 @pytest.mark.parametrize("status", ["succeeded", "failed", "cancelled"])
@@ -382,6 +401,101 @@ def test_retry_failed_domain_job_creates_one_immutable_child(
         "retried_job_id": child["id"],
         "source_version": 1,
     }
+
+
+def test_retry_rejects_an_already_active_verify_job(
+    client,
+    db_engine,
+    platform_actor,
+    platform_csrf,
+    platform_job_factory,
+    domain_factory,
+):
+    domain = domain_factory()
+    source_id = platform_job_factory(
+        status="failed",
+        resource_id=domain["id"],
+        expected_resource_version=domain["version"],
+        error_code="DNS_RETRY_EXHAUSTED",
+    )
+    active = tenant_admin.request_domain_verification(
+        domain["tenant_id"],
+        domain["id"],
+        actor_id=platform_actor["membership_id"],
+    )
+    assert active["status"] == "pending"
+
+    response = client.post(
+        f"/api/v1/platform-jobs/{source_id}/retry",
+        headers=_retry_headers(platform_csrf, 1, "h1c-retry-active-verify"),
+    )
+    assert response.status_code == 409, response.text
+    with Session(db_engine) as session:
+        active_jobs = list(
+            session.execute(
+                select(PlatformJobRun).where(
+                    PlatformJobRun.resource_id == domain["id"],
+                    PlatformJobRun.expected_resource_version == domain["version"],
+                    PlatformJobRun.status.in_(("pending", "running", "retrying")),
+                )
+            ).scalars()
+        )
+    assert [row.id for row in active_jobs] == [active["id"]]
+
+
+def test_concurrent_verify_and_retry_leave_one_active_job(
+    db_engine,
+    platform_actor,
+    platform_job_factory,
+    domain_factory,
+):
+    domain = domain_factory()
+    source_id = platform_job_factory(
+        status="failed",
+        resource_id=domain["id"],
+        expected_resource_version=domain["version"],
+        error_code="DNS_RETRY_EXHAUSTED",
+    )
+    barrier = Barrier(2)
+
+    def verify():
+        barrier.wait()
+        return tenant_admin.request_domain_verification(
+            domain["tenant_id"],
+            domain["id"],
+            actor_id=platform_actor["membership_id"],
+        )
+
+    def retry():
+        barrier.wait()
+        try:
+            return commands.create_retry_job(
+                source_id,
+                actor_id=platform_actor["membership_id"],
+                expected_version=1,
+                idempotency_key="h1c-retry-concurrent-verify",
+            )[0]
+        except Exception as exc:  # noqa: BLE001 - service conflict is part of the race oracle
+            return exc
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda fn: fn(), (verify, retry)))
+
+    with Session(db_engine) as session:
+        active_jobs = list(
+            session.execute(
+                select(PlatformJobRun).where(
+                    PlatformJobRun.resource_id == domain["id"],
+                    PlatformJobRun.expected_resource_version == domain["version"],
+                    PlatformJobRun.status.in_(("pending", "running", "retrying")),
+                )
+            ).scalars()
+        )
+    assert len(active_jobs) == 1
+    assert any(
+        isinstance(result, dict) and result["id"] == active_jobs[0].id
+        for result in results
+    )
 
 
 def test_retry_same_key_and_hash_returns_existing_child(
@@ -660,6 +774,48 @@ def test_retry_revalidates_original_initiator_domain_and_tenant(
     assert changed.status_code == 409
 
 
+def test_retry_rejects_disabled_source_user(
+    client,
+    db_engine,
+    platform_actor,
+    platform_actor_factory,
+    failed_domain_job,
+):
+    job_id, _ = failed_domain_job
+    caller = platform_actor_factory()
+    caller_csrf = client.get("/api/v1/platform-auth/csrf").json()["data"]["token"]
+    with Session(db_engine) as session:
+        membership = session.get(
+            PlatformMembership,
+            platform_actor["membership_id"],
+        )
+        assert membership is not None
+        user = session.get(User, membership.user_id)
+        assert user is not None
+        user.disabled = True
+        session.commit()
+
+    response = client.post(
+        f"/api/v1/platform-jobs/{job_id}/retry",
+        headers=_retry_headers(
+            caller_csrf,
+            1,
+            "h1c-retry-disabled-user-0001",
+        ),
+    )
+    assert response.status_code == 409, response.text
+    with Session(db_engine) as session:
+        assert session.execute(
+            select(PlatformJobRun).where(PlatformJobRun.retry_of_job_id == job_id)
+        ).scalar_one_or_none() is None
+        assert session.execute(
+            select(PlatformIdempotencyRecord).where(
+                PlatformIdempotencyRecord.platform_membership_id
+                == caller["membership_id"]
+            )
+        ).scalars().all() == []
+
+
 def test_retry_unknown_and_cross_namespace_do_not_touch_tenant_job(
     client,
     db_engine,
@@ -775,7 +931,11 @@ def test_cross_tenant_domain_isolation_for_retry_and_cancel(
         resource_id=domain_a["id"],
         error_code="DNS_RETRY_EXHAUSTED",
     )
-    cancel_source = platform_job_factory(status="pending", resource_id=domain_a["id"])
+    cancel_source = platform_job_factory(
+        status="pending",
+        resource_id=domain_b["id"],
+        expected_resource_version=domain_b["version"],
+    )
 
     retry = client.post(
         f"/api/v1/platform-jobs/{retry_source}/retry",

@@ -173,7 +173,11 @@ TXT 暂未传播或解析暂态失败且未满五次的 running -> retrying；
 且宿主 TXT 精确匹配 token 哈希 -> succeeded。成功提交同时设置 domain
 verified_at/enabled 并递增 domain version。域名版本变化、tenant 非 active、
 domain 不存在或 resource 类型异常均 failed 且不得启用 domain。已验证 domain
-被重复执行时 Job 可直接 succeeded，不再发送 DNS 查询。
+被重复执行时 Job 可直接 succeeded，不再发送 DNS 查询。普通 verify 与 retry
+共用 domain 行锁，同域同版本最多一个 pending/running/retrying Job。worker 在
+DNS 前复核发起 membership、User 与 `platform.tenant.update`；撤权后
+failed/INITIATOR_PERMISSION_REVOKED 且不得启用 domain。取消保持业务计数不变，
+以 `error_code=JOB_CANCELLED` 表示非失败终态。
 
 F21.02-H1C 对 `domain_verification` Platform Job 开放显式命令：
 pending/retrying -> cancelled；running 首次取消只写

@@ -258,10 +258,13 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   `If-Match`; retry additionally requires an idempotency key.
 - Cancel handles pending/retrying immediately, running by durable request,
   current-version replay, and terminal-state 409 without domain mutation.
+  Cancellation preserves business counters and records `JOB_CANCELLED`.
 - Retry accepts only failed
-  `domain_verification/DNS_RETRY_EXHAUSTED`, revalidates tenant/domain and the
-  active original `platform_member` with `platform.tenant.update`, and creates
-  one immutable child that inherits the original initiator.
+  `domain_verification/DNS_RETRY_EXHAUSTED`, enforces one active Job per
+  domain/version together with normal verify, revalidates tenant/domain and the
+  active original `platform_member`/User with `platform.tenant.update`, and
+  creates one immutable child that inherits the original initiator. Worker
+  rechecks that permission before DNS and before domain activation.
 - P/M/S/K identity separation, current permission revocation, tenant/resource
   isolation and Platform/tenant same-UUID isolation are mandatory.
 - Generic Platform Job POST create and DELETE remain absent; domain verification

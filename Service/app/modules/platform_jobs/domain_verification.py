@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.integrations.dns.client import DnsResolutionError, DnsTxtResolver
 from app.modules.identity import security as sec
 from app.modules.identity.models import Tenant, TenantDomain
+from app.modules.platform_jobs.authorization import platform_member_has_permission
 from app.modules.platform_jobs.models import PlatformJobRun
 
 DOMAIN_VERIFICATION_KIND = "domain_verification"
@@ -45,10 +46,7 @@ class _DomainContext:
 
 def _mark_cancelled(job: PlatformJobRun, *, now: datetime) -> None:
     job.status = "cancelled"
-    job.processed = 1
-    job.succeeded = 0
-    job.failed = 1
-    job.error_code = None
+    job.error_code = "JOB_CANCELLED"
     job.lease_until = None
     job.next_retry_at = None
     job.version += 1
@@ -159,6 +157,15 @@ def _load_context(claim: _Claim) -> tuple[_DomainContext | None, str | None]:
             return None, "PLATFORM_JOB_NOT_FOUND"
         if job.resource_type != "domain":
             return None, "DOMAIN_RESOURCE_INVALID"
+        if (
+            job.initiator_type != "platform_member"
+            or not platform_member_has_permission(
+                session,
+                job.initiator_id,
+                "platform.tenant.update",
+            )
+        ):
+            return None, "INITIATOR_PERMISSION_REVOKED"
         domain = session.execute(
             select(TenantDomain).where(TenantDomain.id == job.resource_id)
         ).scalar_one_or_none()
@@ -280,6 +287,21 @@ def _finalize_success(
             _mark_cancelled(job, now=now)
             session.commit()
             return True
+        if (
+            job.initiator_type != "platform_member"
+            or not platform_member_has_permission(
+                session,
+                job.initiator_id,
+                "platform.tenant.update",
+            )
+        ):
+            session.rollback()
+            return _finish_job(
+                claim,
+                now=now,
+                failed=True,
+                error_code="INITIATOR_PERMISSION_REVOKED",
+            )
         domain = session.execute(
             select(TenantDomain)
             .where(

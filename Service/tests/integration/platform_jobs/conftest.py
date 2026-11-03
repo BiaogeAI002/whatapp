@@ -197,15 +197,17 @@ def platform_job_factory(db_engine, platform_actor):
                     initiator_type="platform_member",
                     initiator_id=initiator_id or platform_actor["membership_id"],
                     expected_resource_version=expected_resource_version,
-                    processed=1 if status in {"succeeded", "failed", "cancelled"} else 0,
+                    processed=1 if status in {"succeeded", "failed"} else 0,
                     succeeded=1 if status == "succeeded" else 0,
-                    failed=1 if status in {"failed", "cancelled"} else 0,
+                    failed=1 if status == "failed" else 0,
                     status=status,
                     attempt=1,
                     lease_until=None,
                     lease_generation=1,
                     next_retry_at=None,
-                    error_code=error_code,
+                    error_code=(
+                        "JOB_CANCELLED" if status == "cancelled" else error_code
+                    ),
                     version=version,
                     cancel_requested_at=cancel_requested_at,
                     cancel_requested_by=(

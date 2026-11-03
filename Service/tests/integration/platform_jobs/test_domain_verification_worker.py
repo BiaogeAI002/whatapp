@@ -5,12 +5,21 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.integrations.dns.client import DnsResolutionError
 from app.modules.identity import security as sec
-from app.modules.identity.models import Tenant, TenantDomain
+from app.modules.identity.models import (
+    PlatformMemberRole,
+    PlatformMembership,
+    PlatformRole,
+    PlatformRolePermission,
+    Tenant,
+    TenantDomain,
+    User,
+)
 from app.modules.identity.services.common import now
 from app.modules.platform_jobs.domain_verification import (
     DOMAIN_TXT_PREFIX,
@@ -39,6 +48,7 @@ def _seed_job(
     *,
     host: str,
     target: str,
+    initiator_id: str | None = None,
     status: str = "pending",
     attempt: int = 0,
     next_retry_at=None,
@@ -46,6 +56,43 @@ def _seed_job(
     domain_id = str(uuid.uuid4())
     job_id = str(uuid.uuid4())
     with Session(db_engine) as session:
+        if initiator_id is None:
+            user_id = str(uuid.uuid4())
+            session.add(
+                User(
+                    id=user_id,
+                    email_normalized=f"worker-{uuid.uuid4().hex}@example.com",
+                    password_hash=sec.hash_password("worker-password"),
+                    disabled=False,
+                )
+            )
+            session.flush()
+            membership = PlatformMembership(
+                user_id=user_id,
+                display_name="Worker Initiator",
+                status="active",
+                authz_version=1,
+            )
+            role = PlatformRole(
+                code=f"worker-role-{uuid.uuid4().hex}",
+                name="Worker Role",
+                enabled=True,
+            )
+            session.add_all((membership, role))
+            session.flush()
+            session.add(
+                PlatformRolePermission(
+                    role_id=role.id,
+                    permission_code="platform.tenant.update",
+                )
+            )
+            session.add(
+                PlatformMemberRole(
+                    platform_membership_id=membership.id,
+                    role_id=role.id,
+                )
+            )
+            initiator_id = membership.id
         domain = TenantDomain(
             tenant_id=tenant_id,
             id=domain_id,
@@ -62,7 +109,7 @@ def _seed_job(
             resource_type="domain",
             resource_id=domain_id,
             initiator_type="platform_member",
-            initiator_id=str(uuid.uuid4()),
+            initiator_id=initiator_id,
             expected_resource_version=domain.version,
             status=status,
             processed=0,
@@ -121,6 +168,86 @@ def test_worker_verifies_matching_txt_and_activates_domain(
     assert domain.verified_at is not None
     assert domain.enabled is True
     assert domain.version == 2
+
+
+def test_worker_rechecks_initiator_permission_before_dns(
+    db_engine,
+    make_tenant,
+    platform_actor,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="revoked-initiator.example",
+        target="revoked",
+        initiator_id=platform_actor["membership_id"],
+    )
+    with Session(db_engine) as session:
+        grant = session.execute(
+            select(PlatformRolePermission).where(
+                PlatformRolePermission.role_id == platform_actor["role_id"],
+                PlatformRolePermission.permission_code == "platform.tenant.update",
+            )
+        ).scalar_one()
+        session.delete(grant)
+        session.commit()
+
+    resolver = _Resolver(values=(f"{DOMAIN_TXT_PREFIX}revoked",))
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert resolver.calls == []
+    assert job.status == "failed"
+    assert job.error_code == "INITIATOR_PERMISSION_REVOKED"
+    assert domain.verified_at is None
+    assert domain.enabled is False
+
+
+def test_worker_rechecks_initiator_permission_before_activation(
+    db_engine,
+    make_tenant,
+    platform_actor,
+):
+    tenant = make_tenant()
+    job_id, domain_id = _seed_job(
+        db_engine,
+        tenant["id"],
+        host="revoked-during-dns.example",
+        target="revoked-late",
+        initiator_id=platform_actor["membership_id"],
+    )
+
+    class RevokingResolver(_Resolver):
+        def resolve_txt(self, host: str) -> tuple[str, ...]:
+            self.calls.append(host)
+            with Session(db_engine) as session:
+                grant = session.execute(
+                    select(PlatformRolePermission).where(
+                        PlatformRolePermission.role_id == platform_actor["role_id"],
+                        PlatformRolePermission.permission_code
+                        == "platform.tenant.update",
+                    )
+                ).scalar_one()
+                session.delete(grant)
+                session.commit()
+            return (f"{DOMAIN_TXT_PREFIX}revoked-late",)
+
+    resolver = RevokingResolver()
+    assert process_next_domain_verification(
+        resolver=resolver,
+        settings=Settings(app_env="test"),
+    )
+
+    job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
+    assert resolver.calls == ["revoked-during-dns.example"]
+    assert job.status == "failed"
+    assert job.error_code == "INITIATOR_PERMISSION_REVOKED"
+    assert domain.verified_at is None
+    assert domain.enabled is False
 
 
 def test_missing_txt_retries_without_activating_domain(
@@ -407,7 +534,8 @@ def test_active_running_cancel_request_skips_dns_and_cancels(
     job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
     assert resolver.calls == []
     assert job.status == "cancelled"
-    assert (job.processed, job.succeeded, job.failed) == (1, 0, 1)
+    assert (job.processed, job.succeeded, job.failed) == (0, 0, 0)
+    assert job.error_code == "JOB_CANCELLED"
     assert job.cancel_requested_at == observed_at
     assert domain.verified_at is None
     assert domain.enabled is False
@@ -449,6 +577,7 @@ def test_cancel_during_dns_prevents_domain_activation(
     job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
     assert resolver.calls == ["cancel-after-dns.example"]
     assert job.status == "cancelled"
+    assert job.error_code == "JOB_CANCELLED"
     assert domain.verified_at is None
     assert domain.enabled is False
 
@@ -486,6 +615,7 @@ def test_expired_cancel_requested_lease_cancels_without_dns(
     job, domain = _state(db_engine, tenant["id"], job_id, domain_id)
     assert resolver.calls == []
     assert job.status == "cancelled"
+    assert job.error_code == "JOB_CANCELLED"
     assert job.lease_until is None
     assert domain.verified_at is None
 

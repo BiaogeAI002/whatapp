@@ -139,7 +139,7 @@ P：GET/POST `/tenants`，GET/PATCH `/tenants/{tenant_id}`。CreateTenant={code:
 
 M：GET `/organizations`（organizations.read 权限），POST `/organizations`（organizations.create 权限），PATCH `/organizations/{id}`、POST `/organizations/{id}/disable`（organizations.update 权限；disable 为 POST 停用动作，不带 If-Match——以行级 rowcount CAS 兜竞态，是 §1"可变对象更新需 If-Match"总则的路径级例外，2026-09-23 记账）；restricted 会话按 RESTRICTED_ALLOWED_PERMISSIONS 裁剪后缺码一律 403。输入 name,parent_id?,kind，输出 id/name/parent_id/kind/enabled/version。变更父节点必须防环/同租户。成员 GET `/members`（members.read 权限），POST `/members/invitations`（members.invite 权限，restricted 会话裁剪后 403）{email,login_name,organization_id?,role_ids[]} -> 202 Job，resource 指向 invitation：Job `resource.url` 指向 `GET /members/invitations/{id}`（脱敏详情），`status_url` 指向 `GET /jobs/{id}`；202 响应信封另携 `invitation_token` 明文——仅此一次展示，库存 sha256，任何读取面不再回显。GET `/members/invitations/{id}` M（members.invite 权限）-> 200 脱敏视图（email_masked 不回全址，不含令牌与 token_hash）。PATCH `/members/{id}`（members.update 权限；role_ids 变更受授权天花板——目标角色权限码并集须为调用者可授予集，越权 403 FORBIDDEN、details 逐码列出，member_roles 零写入；display_name/organization_id/status 变更不触发天花板） {display_name?,organization_id?,status?,role_ids?} -> Member。POST `/invitations/accept` O {invitation_token,login_name?,new_password?,current_password?}：新身份可设置密码（不设密 422 VALIDATION_FAILED）；已存在 user 必须携带 current_password 完成本人归属证明（缺失或错误 401 INVALID_CREDENTIALS），不能凭其他租户管理员发出的邀请覆盖全局密码（请求携 new_password 一律 422 VALIDATION_FAILED，归属证明通过也不写入）。原子消费邀请并绑定仍有效角色，201 Member；重放 409 STATE_CONFLICT，过期 410 TOKEN_EXPIRED，未知令牌 404。邀请有效期 TTL=7 天为工程默认值（实现常量 `_INVITATION_TTL`，2026-09-23 记账防环境漂移——契约未冻结该值，调整只改常量，读取面如实回显列值）。
 
-M GET `/domains` -> 当前租户域名 id/host/verified_at/enabled/version；P GET `/tenants/{tenant_id}/domains` 同 DTO。P POST `/tenants/{tenant_id}/domains/{id}/verify` {} -> 202 JobView；Job 写入 global `platform_job_runs` 且 `status_url=/api/v1/platform-jobs/{id}`。同域同版本已有 pending/running/retrying Job 时返回同一 Job；域已验证返回 409 STATE_CONFLICT。独立 worker 只查询精确 host 的 TXT，剥离 `wa-domain-verification=` 后与库存 token SHA-256 常量时间比较；成功才设置 verified_at/enabled 并递增 domain version。DNS 未传播/瞬时错误最多五次，耗尽落 `DNS_RETRY_EXHAUSTED`。M 不能自行设置 verified_at；任何验证入口都不探测用户 HTTP URL。
+M GET `/domains` -> 当前租户域名 id/host/verified_at/enabled/version；P GET `/tenants/{tenant_id}/domains` 同 DTO。P POST `/tenants/{tenant_id}/domains/{id}/verify` {} -> 202 JobView；Job 写入 global `platform_job_runs` 且 `status_url=/api/v1/platform-jobs/{id}`。同域同版本已有 pending/running/retrying Job 时返回同一 Job；域已验证返回 409 STATE_CONFLICT。普通 verify 与 H1C retry 共用 domain 行锁和活动 Job 检查，同域同版本最多一个活动 Job。独立 worker 在 DNS 前重验发起 membership/User 仍 active 且具备 `platform.tenant.update`，只查询精确 host 的 TXT，剥离 `wa-domain-verification=` 后与库存 token SHA-256 常量时间比较；成功才设置 verified_at/enabled 并递增 domain version。DNS 未传播/瞬时错误最多五次，耗尽落 `DNS_RETRY_EXHAUSTED`。M 不能自行设置 verified_at；任何验证入口都不探测用户 HTTP URL。
 
 禁用角色/成员/租户后任务和 API 同步失权。删除已引用资源用 disable/removed/archived，不生成物理级联删除。
 
@@ -441,16 +441,20 @@ F21.02-H1C Platform Job 取消：P `POST /platform-jobs/{id}/cancel` 要求
 当前版本重放返回同一 200；running 首版只写 `cancel_requested_at/by` 并返回
 202，当前版本重放返回同一 202。succeeded、failed、系统取消且无取消请求标记
 的 cancelled，以及其他所有终态请求返回 409。`cancel_requested_by` 不进入
-DTO；审计写 `platform.job.cancel` 或 `platform.job.cancel_request` 与
-`platform_job` 资源。通用 Platform Job POST create 和 DELETE 物理删除仍不开放。
+DTO；取消不伪造业务处理结果，processed/succeeded/failed 保持原值并写
+`error_code=JOB_CANCELLED`。审计写 `platform.job.cancel` 或
+`platform.job.cancel_request` 与 `platform_job` 资源；能解析 domain 时
+`target_tenant_id` 必须填写。通用 Platform Job POST create 和 DELETE 物理删除
+仍不开放。
 
 F21.02-H1C Platform Job retry：P `POST /platform-jobs/{id}/retry` 要求
 `platform.jobs.retry`、P 会话、CSRF/Origin、精确 `If-Match` 和持久
 `Idempotency-Key`，不接受请求体。只允许 failed、无租约/`next_retry_at`、
 `error_code=DNS_RETRY_EXHAUSTED` 的 `domain_verification`；其他错误码和
-unknown 全部 409。原发起人必须是 active `platform_member` 且当前仍有
-`platform.tenant.update`；tenant/domain 仍 active 且 domain version 等于源
-expected version。成功创建唯一 pending child，`retry_of_job_id` 指向源 Job，
+unknown 全部 409。原发起人必须是 active `platform_member`、其全局 User 未
+禁用且当前仍有 `platform.tenant.update`；tenant/domain 仍 active、domain
+version 等于源 expected version，且同域同版本没有其他活动 Job。成功创建唯一
+pending child，`retry_of_job_id` 指向源 Job，
 source 不可变，child 继承源发起人/domain/version、attempt=0。首次 202；
 24 小时内同 actor+key+request hash 返回同一 child 200，同 key 不同 hash 或
 不同 key 再派生均 409。审计写 `platform.job.retry` 与 `platform_job` 资源。
