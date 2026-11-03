@@ -34,6 +34,7 @@ SUPPORTED_ACTIONS = frozenset(
         "privacy_erase.complete",
         "privacy_erase.fail",
         "notification.retry",
+        "message.reconcile",
     }
 )
 SUPPORTED_RESOURCE_TYPES = frozenset(
@@ -46,6 +47,7 @@ SUPPORTED_RESOURCE_TYPES = frozenset(
         "auth",
         "privacy_request",
         "notification",
+        "message",
     }
 )
 _FORBIDDEN_KEYS = frozenset(

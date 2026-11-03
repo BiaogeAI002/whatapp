@@ -39,10 +39,25 @@ const unreadFilter = ref('')
 const nextCursor = ref<string | null>(null)
 const assignDialog = ref(false)
 const assignmentMembership = ref('')
+const reconcileDialog = ref(false)
+const reconcilingMessage = ref<MessageView>()
+const reconcileTarget = ref<'accepted' | 'delivered' | 'read' | 'failed'>(
+  'delivered',
+)
+const reconcileEvidenceKind = ref<'provider_export' | 'support_ticket'>(
+  'provider_export',
+)
+const reconcileEvidenceRef = ref('')
+const reconcileObservedAt = ref('')
+const reconcileIdempotencyKey = ref('')
+const submittingReconciliation = ref(false)
 const messageList = ref<{ scrollTop: number; scrollHeight: number }>()
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canUpdate = computed(() => permissions.value.has('conversations.update'))
 const canSend = computed(() => permissions.value.has('messages.send'))
+const canReconcile = computed(() =>
+  permissions.value.has('messages.reconcile'),
+)
 const canReadQuickReplies = computed(
   () => permissions.value.has('quick_replies.read'),
 )
@@ -108,6 +123,76 @@ function statusLabel(value: string | null | undefined) {
     cancelled: '已取消',
   }
   return value ? labels[value] ?? value : ''
+}
+
+function canOpenReconciliation(message: MessageView) {
+  return (
+    canReconcile.value &&
+    message.direction === 'outbound' &&
+    message.kind === 'text' &&
+    message.status === 'unknown' &&
+    message.reconciliation_required === true
+  )
+}
+
+function localDateTimeValue(date = new Date()) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
+
+function openReconciliation(message: MessageView) {
+  if (!canOpenReconciliation(message)) return
+  reconcilingMessage.value = message
+  reconcileTarget.value = 'delivered'
+  reconcileEvidenceKind.value = 'provider_export'
+  reconcileEvidenceRef.value = ''
+  reconcileObservedAt.value = localDateTimeValue()
+  reconcileIdempotencyKey.value = newClientMessageId()
+  error.value = ''
+  reconcileDialog.value = true
+}
+
+async function submitReconciliation() {
+  const message = reconcilingMessage.value
+  const evidenceRef = reconcileEvidenceRef.value.trim()
+  if (!message) return
+  if (!/^[A-Za-z0-9._:/=-]{1,255}$/.test(evidenceRef)) {
+    error.value = '证据引用只能包含字母、数字和 ._:/=-，长度 1-255'
+    return
+  }
+  const observed = new Date(reconcileObservedAt.value)
+  if (Number.isNaN(observed.getTime())) {
+    error.value = '请选择有效的证据观察时间'
+    return
+  }
+  if (!/^[\x21-\x7e]{16,128}$/.test(reconcileIdempotencyKey.value)) {
+    error.value = '补账幂等键无效，请关闭后重新打开'
+    return
+  }
+  submittingReconciliation.value = true
+  error.value = ''
+  try {
+    const result = await api.reconcileMessage(
+      message.id,
+      {
+        target_status: reconcileTarget.value,
+        evidence_kind: reconcileEvidenceKind.value,
+        evidence_ref: evidenceRef,
+        observed_at: observed.toISOString(),
+      },
+      message.version,
+      reconcileIdempotencyKey.value,
+    )
+    messages.value = messages.value.map(row =>
+      row.id === result.data.message.id ? result.data.message : row,
+    )
+    reconcileDialog.value = false
+    ElMessage.success('人工补账已记录，消息没有重发')
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    submittingReconciliation.value = false
+  }
 }
 
 function replaceConversation(row: ConversationView) {
@@ -582,6 +667,18 @@ onMounted(() => {
                 >
                   不会自动重发，等待可信回执或 external ID
                 </small>
+                <div
+                  v-if="canOpenReconciliation(message)"
+                  class="conversation-message-actions"
+                >
+                  <el-button
+                    data-test="reconcile-message"
+                    size="small"
+                    @click="openReconciliation(message)"
+                  >
+                    人工补账
+                  </el-button>
+                </div>
               </article>
             </template>
           </div>
@@ -729,10 +826,116 @@ onMounted(() => {
         <el-button type="primary" @click="saveAssignment">保存分配</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="reconcileDialog"
+      title="人工补账"
+      width="min(520px, 94vw)"
+      :close-on-click-modal="!submittingReconciliation"
+    >
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        title="该操作只结算这条 unknown 消息的额度与状态，不会调用 provider，也不会重发消息。"
+      />
+      <el-alert
+        v-if="error"
+        data-test="reconcile-error"
+        class="reconciliation-error"
+        type="error"
+        :title="error"
+        :closable="false"
+        show-icon
+      />
+      <el-form label-position="top" class="reconciliation-form">
+        <el-form-item label="目标状态" required>
+          <select v-model="reconcileTarget" data-test="reconcile-target">
+            <option value="accepted">已接受</option>
+            <option value="delivered">已送达</option>
+            <option value="read">已读</option>
+            <option value="failed">失败</option>
+          </select>
+        </el-form-item>
+        <el-form-item label="证据类型" required>
+          <select
+            v-model="reconcileEvidenceKind"
+            data-test="reconcile-evidence-kind"
+          >
+            <option value="provider_export">Provider 导出记录</option>
+            <option value="support_ticket">支持工单</option>
+          </select>
+        </el-form-item>
+        <el-form-item label="证据引用" required>
+          <input
+            v-model="reconcileEvidenceRef"
+            data-test="reconcile-evidence-ref"
+            type="text"
+            maxlength="255"
+            autocomplete="off"
+            placeholder="例如 export-demo-001"
+          >
+        </el-form-item>
+        <el-form-item label="证据观察时间" required>
+          <input
+            v-model="reconcileObservedAt"
+            data-test="reconcile-observed-at"
+            type="datetime-local"
+          >
+        </el-form-item>
+        <p class="reconciliation-boundary">
+          仅填写可审计的安全引用；不要粘贴 URL、消息正文、JID、手机号或原始 provider 载荷。
+        </p>
+      </el-form>
+      <template #footer>
+        <el-button
+          :disabled="submittingReconciliation"
+          @click="reconcileDialog = false"
+        >
+          取消
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submittingReconciliation"
+          @click="submitReconciliation"
+        >
+          提交补账
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
 <style scoped>
+.conversation-message-actions {
+  margin-top: 0.45rem;
+}
+
+.reconciliation-form {
+  margin-top: 1rem;
+}
+
+.reconciliation-error {
+  margin-top: 0.75rem;
+}
+
+.reconciliation-form select,
+.reconciliation-form input {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  padding: 0 0.7rem;
+  background: var(--el-fill-color-blank);
+}
+
+.reconciliation-boundary {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
 .conversation-quick-reply {
   display: flex;
   align-items: center;

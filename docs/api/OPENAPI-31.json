@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - T02 contract",
     "version": "0.3.0",
-    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面），以及 API04 工作台/目录、API05 DEC04 内核连接和 API06 F06.01 会话/入站冻结稿。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；provider 内核回调（DEC04 已批内核首发）、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：104 路径。"
+    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面），以及 API04 工作台/目录、API05 DEC04 内核连接和 API06 F06.01 会话/入站冻结稿。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；provider 内核回调（DEC04 已批内核首发）、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：105 路径。"
   },
   "servers": [
     {
@@ -6993,6 +6993,128 @@
           }
         ],
         "operationId": "get_message",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/messages/{id}/reconciliation": {
+      "post": {
+        "summary": "人工补账 unknown 消息",
+        "description": "身份：M（messages.reconcile，MFA 会话）。只接受带待对账预留的 outbound text unknown；用人工证据结算一次额度和消息状态，不调用 provider、不重发、不猜测 external ID。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前消息版本，格式为 \"<version>\"。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "16-128 位 ASCII 幂等键。",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualMessageReconciliationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "补账成功或同请求幂等重放",
+            "headers": {
+              "ETag": {
+                "description": "补账后的消息版本",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "固定 private, no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MessageReconciliationResult"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "reconcile_message",
         "tags": [
           "conversations"
         ]
@@ -16961,6 +17083,107 @@
           }
         }
       },
+      "ManualMessageReconciliationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target_status",
+          "evidence_kind",
+          "evidence_ref",
+          "observed_at"
+        ],
+        "properties": {
+          "target_status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "delivered",
+              "read",
+              "failed"
+            ]
+          },
+          "evidence_kind": {
+            "type": "string",
+            "enum": [
+              "provider_export",
+              "support_ticket"
+            ]
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^[A-Za-z0-9._:/=-]{1,255}$"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MessageReconciliationView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "target_status",
+          "evidence_kind",
+          "evidence_ref",
+          "observed_at",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "delivered",
+              "read",
+              "failed"
+            ]
+          },
+          "evidence_kind": {
+            "type": "string",
+            "enum": [
+              "provider_export",
+              "support_ticket"
+            ]
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "MessageReconciliationResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "message",
+          "reconciliation"
+        ],
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/MessageView"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/MessageReconciliationView"
+          }
+        }
+      },
       "MessageView": {
         "type": "object",
         "additionalProperties": false,
@@ -17037,6 +17260,10 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "reconciliation_required": {
+            "type": "boolean",
+            "default": false
           },
           "status": {
             "type": [

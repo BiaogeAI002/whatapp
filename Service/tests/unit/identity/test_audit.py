@@ -88,6 +88,7 @@ def test_platform_job_command_audit_actions_are_registered(action):
         ("role.update", "role"),
         ("member.roles_changed", "member"),
         ("member.status_changed", "member"),
+        ("message.reconcile", "message"),
     ],
 )
 def test_permission_change_actions_are_registered(action, resource_type):
