@@ -1,5 +1,25 @@
 # 文档工作记录
 
+## 2026-11-02：F21.02-H1C 集成分支收口与全量门禁
+
+- 将后端 hardening `85bd61c` 与前端权威 retry-child 状态 `83d6592` 合并为
+  `286ca25`，分支 `fix/f21.02h1c-integration` 已单独推送；`origin/main`
+  仍为 `722a0da`，未执行合并。
+- 冲突解消保留 hardening 的 domain-first 锁、发起人/worker 复验、取消计数
+  与审计语义，同时保留列表/详情服务端 `has_retry_child`；共享
+  `WORK-LOG`、H1C 验收文档和 traceability 记录三方合并。
+- 合并结果重新验证：Platform Jobs/worker/迁移/OpenAPI 定向 **80 passed**，
+  Admin 全量 **303 passed**，API Client **57 passed**，两处 typecheck、JSON
+  和冲突标记检查通过。
+- 集成分支 [ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+  通过：后端 job `33m03s`，测试 `1357 passed in 1902.65s`，line
+  **92.83%** / branch **80.81%**；前端 job `2m12s`，lint/typecheck/test/build
+  与生成契约清洁检查通过。后端迁移往返/`alembic check`、Ruff、mypy 和
+  health/version smoke 通过。
+- 本次后端语义收紧仍未重跑真实 Chrome；旧取消截图只能证明功能分支当时的
+  页面，不足以证明新版 `JOB_CANCELLED` 业务计数展示。OPENAPI-31 手写工件
+  尚未覆盖 API21，REV-003 的该文档缺口需在合入 `main` 前独立收口。
+
 ## 2026-11-02：F21.02-H1C 后端安全与并发加固
 
 - 普通域名 verify 与 retry 统一 domain-first 锁顺序，并共享活动 Job 查询；

@@ -8,7 +8,7 @@
 
 | 功能域 | 已有真实实现与验收 | 尚未完成的范围 | 当前结论 |
 | --- | --- | --- | --- |
-| F01–F03 身份、组织、权限 | M/P/S 身份、MFA、会话、组织、成员、角色、资源授权及支持访问 | 短信/OAuth 等未批准渠道 | 3 个功能域当前批准范围完成 |
+| F01–F03 身份、组织、权限 | M/P/S 身份、MFA、会话、组织、成员、角色、资源授权、支持访问及域名验证任务的活动版本串行化与执行前撤权复验 | 短信/OAuth 等未批准渠道 | 3 个功能域当前批准范围完成 |
 | F04 工作台 | 产品目录、显式 partial 聚合 | KPI、最近会话、排行和完整指标时间范围 | 部分完成，后续 T10 |
 | F05 企业连接 | Evolution 扫码、分配、检查、撤销、归档、能力及事件详情 | 实时推送和其他后续扩展 | 当前批准范围完成 |
 | F06 消息 | 入站归一化、会话/消息读取、成员独立已读、文本服务回复、回执与 unknown 对账；K 只读 | 媒体、模板、营销、K 发送、群组及历史全量 | 部分完成，后续 T04/T07 |
@@ -36,7 +36,7 @@
 
 ### 审核、推送与证据
 
-- **已推送基线**：本次进度更新开始前 `main = origin/main = f9c190c`。`27ce5fd` / `c6389ac` 为两批代码修复，`833aab6` 为补审合并/推送收口记录，`f9c190c` 为关联文档和 HTTP 补验同步；本次后续 docs-only 提交编号以 Git 历史为准。
+- **已推送基线**：本次进度更新开始前 `main = origin/main = 722a0da`。`27ce5fd` / `c6389ac` 为两批代码修复，`833aab6` 为补审合并/推送收口记录；本次后续 docs-only 提交编号以 Git 历史为准。
 - **审核**：REV-016–042 的 27 项完成当前 GPT 直接代码补审；REV-043–046 已复查并合并。没有有效第二代理报告。REV-003 仍按契约变更触发；未实现能力的专项审查及生产 OPS-001 保留。
 - **最近已记录的代码门禁**：后端真实 MySQL **1305 passed**，line **92.92%** / branch **80.93%**；Admin **299**、Client **56**；合并后定向 **67 passed**。来自已保存报告，本次文档更新未重跑全量或浏览器。
 - **本次文档阶段补验**：delivery/contracts 共 **15 passed**；HTTP TestClient 沙箱内停滞已定位为 socketpair/AnyIO 通信受限，同环境沙箱外通过。没有为此修改产品代码或安装依赖。
@@ -44,7 +44,11 @@
 - **F21.02-H1C 集成分支**：后端 hardening 与前端 `has_retry_child`
   权威状态已合并到 `fix/f21.02h1c-integration`，覆盖同域版本活动 Job
   串行化、全局 User/角色/权限撤权、worker DNS/激活前复验、取消计数语义和
-  筛选刷新后的重试入口。该分支尚未并入 `main`；F21 整体仍是部分完成。
+  筛选刷新后的重试入口。[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+  通过后端 1357 passed / line 92.83% / branch 80.81% 和前端全量门禁。
+  该分支尚未并入 `main`；F21 整体仍是部分完成。真实 Chrome 未按
+  `JOB_CANCELLED` 新计数语义复验；REV-003 的 API21 `OPENAPI-31.json`
+  文档缺口仍需在合入 `main` 前收口。
 
 详细依据：[任务清单](../delivery/TASKS.md)、[前后端接入矩阵](../delivery/FRONTEND-API-INTEGRATION-MATRIX.md)、[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)、[首批补审](../delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批补审与机器结果](../delivery/REV-025-042-TECHNICAL-REVIEW.md)、[影响登记](../delivery/IMPACT-REGISTER.md)、[工作记录](../WORK-LOG.md)。文档进度与 PNG/SVG 图片分开维护；本次保留已有图片，不把旧图当作最新状态证据，也不以图片替换 Mermaid 源码。
 

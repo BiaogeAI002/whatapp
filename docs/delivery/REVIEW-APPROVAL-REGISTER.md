@@ -12,10 +12,10 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `main` |
-| 当前审核输入 | REV-001–REV-047；REV-047 H1C 为独立功能分支审核，不计入 `main` 已接入范围 |
+| 当前审核输入 | REV-001–REV-047；REV-047 H1C 为独立集成分支审核，不计入 `main` 已接入范围 |
 | `main` / `origin/main` | `722a0da`（H1C 功能分支基线；H1C 尚未合入）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done；F21.02-H1C 在独立功能分支 reviewed/connected，未并入 `main` |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done；F21.02-H1C 在独立集成分支 reviewed/connected，REV-003 的 API21 OPENAPI-31 文档缺口和真实 Chrome 新计数展示复验须在合入 `main` 前处理 |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
 
 ### REV-016–024 补审批次（2026-11-01）
@@ -78,7 +78,7 @@
 | REV-044 | F21.02-H1C-A 域名验证 Platform Job worker 合入前 | 当前 GPT 技术复查发现 DNS 响应来源/question/answer 边界、租户终态复验和第五次租约恢复缺口；已修复 connected UDP、question/answer 校验、最终 Tenant 行锁、耗尽任务终结并补回归 | 用户要求继续下一个开发计划并回复“开始” | 修复后真实回环 UDP DNS 23 passed；affected-domain 与 F08.03-A 组合回归、Ruff、mypy、compileall 和 diff check 通过 | **passed and merged 2026-11-01** |
 | REV-045 | F05.03-A 连接详情、能力与状态事件合入前 | 当前 GPT 技术复查发现详情号码未脱敏、请求/分页响应跨连接混入、health-check 终态可切换当前详情、只读成员证据缺失；已修复 mask、request generation、连接 ID fence 并补竞态与只读权限回归 | 用户回复“开始”批准 F05.03-A 计划 | Admin 竞态/权限回归；真实 Chrome/Evolution health-check、能力和 25 条分页事件复验通过，provider write 为 0 | **passed and merged 2026-11-01** |
 | REV-046 | F08.03-A 评审工件下载与 read_connection 只读 Job 合入前 | 当前 GPT 复查实现边界：M+MFA、`api_keys.read`+`connections.read` 双权限、租户/成员/连接版本领取复验、独立 Job kind、provider 只读、成功/失败零连接事实写入；前端无任意 URL/body、发送、账单或额度入口 | 用户明确要求当前 GPT 直接处理审核并继续推进既定 F08.03-A | 独立 MySQL；受影响后端 62 passed；Client/Admin 全 workspace lint/typecheck/test/build；真实 Evolution `fetch_status` + Chrome 按钮下载/轮询/权限拒绝；连接四项事实不变 | **reviewed, connected and merged 2026-11-01** |
-| REV-047 | F21.02-H1C Platform Job cancel/retry 合入前 | 当前 GPT/Codex 复查 rev40、P 权限、cancel 状态机、worker 取消检查点、retry lineage/幂等、审计回滚、P/M/S/K 与同 UUID 隔离；复现并修复 retry replay 在撤权后仍返回旧 child，命令头与审计回滚补负向测试 | 用户要求完成 F21.02-H1C 闭环并明确只推送功能分支、不合并 `main` | 隔离 MySQL：H1C 定向 66 passed、全量 1351 passed、line 92.84% / branch 80.83%；rev40 往返与 Alembic、OpenAPI/TS、workspace 全门禁、真实 Chrome/MySQL 通过；[ci-fast 41464951824](https://github.com/BiaogeAI002/whatapp/actions/runs/41464951824) 通过 | **reviewed, connected and pushed on feature branch 2026-11-02；未合并 `main`** |
+| REV-047 | F21.02-H1C Platform Job cancel/retry 合入前 | 当前 GPT/Codex 复查 rev40、P 权限、cancel 状态机、worker 取消检查点、retry lineage/幂等、审计回滚与身份隔离；复现并修复 replay 撤权仍返回旧 child。后续复审补齐同域活动 Job 串行化、disabled User、DNS/激活前撤权、取消计数与审计租户，以及服务端 `has_retry_child` | 用户要求完成 F21.02-H1C 闭环并明确只推送功能分支、不合并 `main` | 原分支定向 66 / 全量 1351；hardening 全量 1356；集成分支 `286ca25` 定向 80、全量 1357、line 92.83% / branch 80.81%，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952) 通过。真实 Chrome 未按新取消计数语义复验；REV-003 的 API21 `OPENAPI-31.json` 文档缺口仍开放 | **reviewed and connected on `fix/f21.02h1c-integration` 2026-11-02；未合并 `main`** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -643,20 +643,32 @@ write 为 0；竞态栅栏、号码 mask 与只读成员由自动化回归覆盖
   物理隔离；平台命令是否从不 fallback 到 tenant Job。
 - OpenAPI、生成 TypeScript、API Client 和页面是否只开放 cancel/retry，
   unknown 无重试入口，且响应具备 ETag 与 `private, no-store`。
+- 普通 verify 与 retry 是否共用 domain-first 锁和活动 Job 查询；disabled
+  User、撤权、tenant/domain/version 变化是否在被领任务前 fail closed。
+- worker 是否在 DNS 查询前和 domain 激活前复验原发起人；取消是否保持业务
+  processed/succeeded/failed 不变、以 `JOB_CANCELLED` 表示非失败终态。
+- 列表/详情是否返回服务端权威 `has_retry_child`；筛选或刷新后，不得因当前页
+  不包含 child 而重新显示重试入口。
 
 复查先复现 retry replay 在原发起人撤销 `platform.tenant.update` 后仍返回
 200 旧 child，再调整为先锁源 Job、复验源状态/发起人/tenant/domain，最后
-查询幂等结果，回归转绿。当前证据：
+查询幂等结果，回归转绿。后续 hardening `85bd61c` 与 retry authority
+`83d6592` 已合并为集成提交 `286ca25`；当前证据：
 [F21.02H1C-COMMANDS-TEST.md](F21.02H1C-COMMANDS-TEST.md)、验收 JSON、
 [取消截图](artifacts/f21.02h1c/01-platform-job-cancel.png)、
 [重试截图](artifacts/f21.02h1c/02-platform-job-retry.png)、H1C 定向
 66 passed、隔离 MySQL 全量 1351 passed、coverage line 92.84% / branch
-80.83%、真实 Chrome/MySQL 与全套静态/前端/迁移/契约门禁。提交
-`b5aebf6` 已推送到远端功能分支，
-[`ci-fast` run 41464951824](https://github.com/BiaogeAI002/whatapp/actions/runs/41464951824)
-通过（backend 32m55s、frontend 3m08s）。本项
-**technical review passed, connected and pushed on feature branch
-2026-11-02**；按用户边界未合并 `main`。
+80.83%、真实 Chrome/MySQL 与全套静态/前端/迁移/契约门禁。集成后重新执行
+Platform Jobs/worker/迁移/OpenAPI 定向 80 passed、Admin 303、Client 57；
+[`ci-full` run 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+通过 backend 1357 passed / line 92.83% / branch 80.81%，frontend 2m12s。
+
+REV-003 本次已确认 API-CONTRACT、runtime lock、生成 TypeScript、API Client
+和 CI 重新生成结果一致；但手写 `docs/api/OPENAPI-31.json` 当前没有 API21
+`/platform-jobs` 路径。不能把本项写成四套契约工件全部同步，该缺口须在合入
+`main` 前补口或形成用户接受的独立决策。本项**reviewed and connected on
+`fix/f21.02h1c-integration` 2026-11-02**；真实 Chrome 的
+`JOB_CANCELLED` 新计数语义展示尚未复验，按用户边界未合并 `main`。
 
 ## 关闭规则
 

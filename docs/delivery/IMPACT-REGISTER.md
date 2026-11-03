@@ -1,8 +1,8 @@
 # Impact Register
 
-日期：2026-10-23；状态同步：2026-11-01。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
+日期：2026-10-23；状态同步：2026-11-02。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
 
-> 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = f9c190c`（代码修复基线 `c6389ac`）。
+> 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = 722a0da`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
 ## IMPACT-042：F21.02-H1C 并发、撤权与重试资格加固（2026-11-02）
@@ -16,9 +16,13 @@
 | API/DTO | Platform Job 列表/详情增加服务端 `has_retry_child`，按页批量计算 | 字段只表示直接 child；不暴露 child 列表或任意 create/delete |
 | 前端 | failed 筛选/刷新后，已有 child 的源 Job 仍隐藏重试入口 | 不再根据当前筛选页是否包含 child 推断 |
 | 数据库 | 无新增 migration；复用 rev40 字段与全局幂等表 | 不向 tenant Job 表增加平台命令字段 |
+| OpenAPI/生成类型 | `has_retry_child` 已同步 API-CONTRACT、runtime lock、生成 TypeScript、API Client，CI 重新生成无漂移 | 触发 REV-003；手写 `OPENAPI-31.json` 的 API21 覆盖缺口未由本切片补齐 |
 
 集成分支由后端 hardening `85bd61c` 与前端权威状态 `83d6592` 合并，当前
-仍为独立分支，不改变 `main`。证据见
+为 `286ca25`，仍为独立分支，不改变 `main`。集成
+[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+通过后端 1357 passed / line 92.83% / branch 80.81% 和前端全量门禁。
+证据见
 [F21.02H1C-COMMANDS-TEST](F21.02H1C-COMMANDS-TEST.md)和
 [工作记录](../WORK-LOG.md)。
 

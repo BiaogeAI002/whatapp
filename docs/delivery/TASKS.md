@@ -13,9 +13,15 @@
 - F21.02-H1C 已在独立实现分支完成 rev40、P-only cancel/retry、worker 取消
   检查点、前端、真实 Chrome/MySQL 和全量门禁；功能分支 `b5aebf6` 已推送且
   `ci-fast` 通过，等待用户对后续合入的独立决定。
-- 复审发现的同域活动 Job 竞态、disabled User/执行前撤权复验、取消计数和
-  retry-child 可见性已在独立 hardening 分支修复，并合并到
-  `fix/f21.02h1c-integration`；该集成分支尚未并入 `main`。
+- 后端 hardening 分支修复同域活动 Job 竞态、disabled User、DNS/激活前撤权
+  复验、取消计数与审计租户，提交 `85bd61c`；retry-child 可见性修复在独立
+  UI 分支 `83d6592`。两者已合并为 `fix/f21.02h1c-integration` 的
+  `286ca25`，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
+  通过后端 `1357 passed` / line 92.83% / branch 80.81% 与前端全量门禁；
+  该集成分支尚未并入 `main`。
+- REV-003 仍需补 `docs/api/OPENAPI-31.json` 的 API21 覆盖；在此之前只确认
+  API-CONTRACT、runtime lock、生成 TypeScript 和 Client 同步，不能宣称四套
+  契约工件全部闭合。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务
