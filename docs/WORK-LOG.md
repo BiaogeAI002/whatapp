@@ -1,5 +1,16 @@
 # 文档工作记录
 
+## 2026-11-02：F21.01-E 运行日志只读（独立分支）
+
+- 新增 P-only `GET /platform-runtime-logs` 与 `platform.runtime_logs.read`；
+  只读当前进程 `app.jsonl/error.jsonl` 及 1–9 数字轮转，符号链接/损坏行/超限
+  行跳过，不返回 method/path/query/原始消息/异常栈/秘密。
+- rev41 往返通过；单元 4 passed、迁移 1 passed、API 3 passed；
+  Client 56 passed、RuntimeLogsView 3 passed、typecheck 通过。
+- 前端 `RuntimeLogsView` 由 demo 改为真实 P 页面，无 demo fallback；
+  多实例聚合、长期保留、告警与删除仍未包含。
+- 分支 `feat/f21.01e-runtime-logs-read` 未合并 `main`。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成
