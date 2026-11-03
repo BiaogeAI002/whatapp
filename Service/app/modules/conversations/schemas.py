@@ -79,6 +79,7 @@ class MessageView(BaseModel):
     occurred_at: datetime
     status: str | None = Field(default=None, max_length=40)
     version: int = Field(ge=1)
+    reconciliation_required: bool = False
 
 
 class ApiMessageView(BaseModel):

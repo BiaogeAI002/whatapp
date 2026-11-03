@@ -430,6 +430,33 @@ def test_k_conversation_reads_are_audited(
     assert row.trace_id == response.json()["trace_id"]
 
 
+def test_k_message_view_does_not_expose_manual_reconciliation_eligibility(
+    client,
+    k_conversation_setup,
+):
+    client.cookies.clear()
+    setup = k_conversation_setup
+    message_id = setup["conversations"][0]["message_id"]
+
+    response = client.get(
+        f"/api/v1/messages/{message_id}",
+        headers=_k_headers(setup["messages_secret"]),
+    )
+
+    assert response.status_code == 200, response.text
+    assert set(response.json()["data"]) == {
+        "id",
+        "conversation_id",
+        "connection_id",
+        "direction",
+        "kind",
+        "body",
+        "occurred_at",
+        "status",
+        "version",
+    }
+
+
 def test_conversation_openapi_advertises_m_or_k_only_on_read_routes():
     schema = create_app(Settings(app_env="test")).openapi()
     for path in (

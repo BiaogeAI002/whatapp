@@ -29,6 +29,7 @@ from app.modules.conversations.models import (
     ConversationAssignment,
     ConversationRead,
     Message,
+    QuotaReservation,
 )
 from app.modules.identity.models import Membership
 from app.modules.identity.repository import created_at_cursor_page
@@ -491,7 +492,11 @@ def mark_read(
         session.commit()
 
 
-def message_view(row: Message) -> dict[str, Any]:
+def message_view(
+    row: Message,
+    *,
+    reconciliation_required: bool = False,
+) -> dict[str, Any]:
     return {
         "id": row.id,
         "conversation_id": row.conversation_id,
@@ -505,6 +510,7 @@ def message_view(row: Message) -> dict[str, Any]:
         "occurred_at": iso(row.occurred_at),
         "status": row.status,
         "version": row.version,
+        "reconciliation_required": reconciliation_required,
     }
 
 
@@ -522,6 +528,25 @@ def api_message_view(row: Message) -> dict[str, Any]:
         "status": row.status,
         "version": row.version,
     }
+
+
+def _reconciliation_required_ids(
+    session: Session,
+    tenant_id: str,
+    message_ids: list[str],
+) -> set[str]:
+    if not message_ids:
+        return set()
+    return set(
+        session.execute(
+            select(QuotaReservation.operation_id).where(
+                QuotaReservation.tenant_id == tenant_id,
+                QuotaReservation.metric == "messages",
+                QuotaReservation.operation_id.in_(message_ids),
+                QuotaReservation.status == "reconciliation_required",
+            )
+        ).scalars()
+    )
 
 
 def list_messages(
@@ -567,8 +592,20 @@ def list_messages(
         )
         page = rows[:limit]
         next_cursor = page[-1].id if len(rows) > limit else None
-        view = api_message_view if allowed_connection_ids is not None else message_view
-        return [view(row) for row in page], next_cursor
+        if allowed_connection_ids is not None:
+            return [api_message_view(row) for row in page], next_cursor
+        reconciliation_required = _reconciliation_required_ids(
+            session,
+            tenant_id,
+            [row.id for row in page],
+        )
+        return [
+            message_view(
+                row,
+                reconciliation_required=row.id in reconciliation_required,
+            )
+            for row in page
+        ], next_cursor
 
 
 def get_message(
@@ -589,10 +626,16 @@ def get_message(
         ).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _MESSAGE_NOT_FOUND, status_code=404)
-        return (
-            api_message_view(row)
-            if allowed_connection_ids is not None
-            else message_view(row)
+        if allowed_connection_ids is not None:
+            return api_message_view(row)
+        reconciliation_required = _reconciliation_required_ids(
+            session,
+            tenant_id,
+            [row.id],
+        )
+        return message_view(
+            row,
+            reconciliation_required=row.id in reconciliation_required,
         )
 
 
