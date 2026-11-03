@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import ElementPlus from 'element-plus'
+import { ApiError, api, type RuntimeLogView } from '@wa/api-client'
+import RuntimeLogsView from '../src/features/workspace/views/RuntimeLogsView.vue'
+import { platformAuthStore } from '../src/features/auth/platformAuthStore'
+
+vi.mock('../src/features/auth/platformAuthStore', async () => {
+  const { reactive } = await import('vue')
+  return {
+    platformAuthStore: reactive({
+      status: 'unknown',
+      session: undefined,
+      initialize: vi.fn(),
+    }),
+  }
+})
+
+const log: RuntimeLogView = {
+  occurred_at: '2026-11-03T05:00:01+0000',
+  level: 'warning',
+  event: 'business_error',
+  component: 'app.core.errors',
+  request_id: 'req-runtime-1',
+  summary: 'Business request rejected',
+  metadata: { status: 409, code: 'STATE_CONFLICT' },
+}
+
+const wrappers: ReturnType<typeof mount>[] = []
+function render() {
+  const wrapper = mount(RuntimeLogsView, {
+    attachTo: document.body,
+    global: {
+      plugins: [ElementPlus],
+      stubs: {
+        PlatformAuthPanel: {
+          template: '<button data-test="platform-login">平台登录</button>',
+        },
+      },
+    },
+  })
+  wrappers.push(wrapper)
+  return wrapper
+}
+
+function authenticate(permissions = ['platform.runtime_logs.read']) {
+  Object.assign(platformAuthStore, {
+    status: 'authenticated',
+    session: {
+      platform_member_id: '50000000-0000-4000-8000-000000000001',
+      display_name: '运行运维',
+      permissions,
+      authz_version: 1,
+      expires_at: '2026-10-30T10:00:00Z',
+    },
+  })
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+  Object.assign(platformAuthStore, { status: 'authenticated', session: undefined })
+  authenticate()
+  vi.spyOn(api, 'listPlatformRuntimeLogs').mockResolvedValue({
+    data: [log],
+    trace_id: 'runtime-list',
+  })
+})
+
+afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+
+describe('RuntimeLogsView', () => {
+  it('renders safe log summary without demo fallback', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listPlatformRuntimeLogs).toHaveBeenCalledWith({ limit: 50 })
+    expect(wrapper.text()).toContain('F21.01-E · connected')
+    expect(wrapper.text()).toContain('business_error')
+    expect(wrapper.text()).toContain('Business request rejected')
+    expect(wrapper.text()).not.toContain('本地演示')
+  })
+
+  it('requires a platform session', async () => {
+    Object.assign(platformAuthStore, { status: 'unauthenticated', session: undefined })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listPlatformRuntimeLogs).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('请先建立平台 P 会话')
+    expect(wrapper.text()).not.toContain('business_error')
+  })
+
+  it('keeps the page empty without the runtime log permission', async () => {
+    authenticate([])
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listPlatformRuntimeLogs).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('缺少 platform.runtime_logs.read 权限')
+    expect(wrapper.text()).not.toContain('business_error')
+  })
+
+  it('shows a loading skeleton while the request is in flight', async () => {
+    let resolve: (value: Awaited<ReturnType<typeof api.listPlatformRuntimeLogs>>) => void
+    vi.spyOn(api, 'listPlatformRuntimeLogs').mockReturnValue(
+      new Promise(r => {
+        resolve = r
+      }),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('.el-skeleton').exists()).toBe(true)
+
+    resolve!({ data: [log], trace_id: 'runtime-list' })
+    await flushPromises()
+    expect(wrapper.find('.el-skeleton').exists()).toBe(false)
+    expect(wrapper.text()).toContain('business_error')
+  })
+
+  it('shows an empty state for an empty result without demo fallback', async () => {
+    vi.spyOn(api, 'listPlatformRuntimeLogs').mockResolvedValue({
+      data: [],
+      trace_id: 'runtime-empty',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('当前筛选范围没有运行日志')
+    expect(wrapper.text()).not.toContain('本地演示')
+  })
+
+  it('shows a backend error without demo fallback', async () => {
+    vi.spyOn(api, 'listPlatformRuntimeLogs').mockRejectedValue(
+      new ApiError(
+        'INTERNAL',
+        '运行日志读取失败',
+        500,
+        undefined,
+        'trace-runtime-err',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('INTERNAL')
+    expect(wrapper.text()).toContain('trace-runtime-err')
+    expect(wrapper.text()).not.toContain('本地演示')
+    expect(wrapper.text()).not.toContain('business_error')
+  })
+})

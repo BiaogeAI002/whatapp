@@ -121,8 +121,8 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F21.02-E unknown 消息对账 | API06 | stale submitting 恢复、trusted external ID/UUID correlation、reservation consumed/released、无自动重发 | `ConversationsView.vue` | 既有 `listConversationMessages` 状态展示 | `connected` | 真实 Chrome/MySQL：两条待对账；可信 READ 后一条 read/consumed，另一条保持 reconciliation_required；无 retry 控件 |
 | F21.02-I Provider 主动消息对账 | API06 | 精确 external ID 只读查询、状态投影、bounded backoff、connection/tenant 锁、额度结算 | `ConversationsView.vue` | 既有状态展示，无新 API Client 方法 | `connected` | 真实 Evolution v2.3.7 把已知 ID 推进到 read/consumed，未知 ID 保持 unknown/reconciliation_required；真实 Chrome 无 retry/重发控件 |
 | F21.02-H1C-A 域名验证 Platform Job | API02/API21 | platform_job_runs、DNS TXT worker、lease/generation、domain version fence | `PlatformJobsView.vue` | `listPlatformJobs`、`getPlatformJob`；domain verify 沿用 `verifyDomain` | `connected` | 真实回环 UDP DNS + Chrome：success Job/domain 成功，五次失败保持未验证；页面无 mutation controls |
-| F21.01-F 在线成员只读 | API02 | 最近 5 分钟 active 会话按 membership 去重、members.read、无 token/联系方式 | `MembersView.vue` | `listOnlineMembers` | `connected` | 定向 MySQL 4 passed；MembersView 只读在线卡片；真实 Chrome 未在本切片重跑 |
-| F21 剩余运行日志 | API21 | 运行日志 | `runtimeAdminDemo.ts` | 无 | `demo-only` | JSON 日志与 `wa-logs` 不等于运行日志 API；通知记录已由 F21.01-D 独立接入 |
+| F21.01-F 在线成员只读 | API02 | 最近 5 分钟 active 会话按 membership 去重、members.read、无 token/联系方式 | `MembersView.vue` | `listOnlineMembers` | `connected` | 审查修复后 MySQL 定向 7 passed；MembersView 只读在线卡片；真实 Chrome 未在本切片重跑 |
+| F21.01-E 运行日志 | API21 | P-only 只读安全摘要、白名单 metadata | `RuntimeLogsView.vue` | `listPlatformRuntimeLogs` | `connected` | 单进程本地 JSON 日志的安全摘要；无 method/path/query/原始消息/异常栈；多实例聚合未包含 |
 | F22 沙箱商店 | API22 | 沙箱商品、订单、模拟收银台 | `shopDemo.ts` | 无 | `demo-only` | 页面状态机完成；服务端算价、订单 token、幂等和可信沙箱事件未完成 |
 
 ## 页面数据流

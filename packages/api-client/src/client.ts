@@ -169,6 +169,7 @@ export type AuditLogView = components['schemas']['AuditLogView']
 export type PlatformAuditLogView =
   components['schemas']['PlatformAuditLogView']
 export type NotificationLogView = components['schemas']['NotificationLogView']
+export type RuntimeLogView = components['schemas']['RuntimeLogView']
 
 export interface AuditLogQuery {
   actor?: string
@@ -188,6 +189,14 @@ export interface PlatformAuditLogQuery {
   result?: 'success' | 'failure'
   limit?: number
   cursor?: string
+}
+
+export interface RuntimeLogQuery {
+  level?: RuntimeLogView['level']
+  component?: string
+  event?: string
+  request_id?: string
+  limit?: number
 }
 
 export interface NotificationLogQuery {
@@ -226,6 +235,8 @@ export type AuditLogListEnvelope =
   components['schemas']['ListEnvelope_AuditLogView_']
 export type PlatformAuditLogListEnvelope =
   components['schemas']['ListEnvelope_PlatformAuditLogView_']
+export type RuntimeLogListEnvelope =
+  components['schemas']['SingleEnvelope_list_RuntimeLogView__']
 export type NotificationLogListEnvelope =
   components['schemas']['ListEnvelope_NotificationLogView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
@@ -1150,6 +1161,20 @@ export class ApiClient {
         result: input.result,
         limit: input.limit,
         cursor: input.cursor,
+      })}`,
+    )
+  }
+
+  listPlatformRuntimeLogs(
+    input: RuntimeLogQuery = {},
+  ): Promise<RuntimeLogListEnvelope> {
+    return this.request<RuntimeLogListEnvelope>(
+      `/api/v1/platform-runtime-logs${observationQueryString({
+        level: input.level,
+        component: input.component,
+        event: input.event,
+        request_id: input.request_id,
+        limit: input.limit,
       })}`,
     )
   }

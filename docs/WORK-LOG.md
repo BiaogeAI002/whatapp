@@ -8,13 +8,26 @@
 - DTO 只返回 `id/display_name/last_seen_at/session_count`，不返回 token、
   session id、user_id、email/login_name/phone、IP 或 authz_version；响应
   `Cache-Control: private, no-store`。
-- 真实 MySQL 定向 `4 passed`；Admin `MembersView` 只读在线卡片接入；API Client
-  `57 passed`、Admin `300 passed`，两处 typecheck 通过。真实 Chrome 未重跑。
+- Admin `MembersView` 只读在线卡片接入；API Client `57 passed`、Admin
+  `300 passed`，两处 typecheck 通过。真实 Chrome 未重跑。
 - 独立复查后补齐：手写 OPENAPI-31 路径/schema、S session 与 K API key 路由级
   拒绝、双租户响应隔离、disabled 对照成员，以及在线卡片失败不污染主状态。
   复核门禁：在线成员 MySQL 定向 `7 passed`、契约 `9 passed`、Admin 定向
   `10 passed` 与两处 typecheck 通过。
 - 本分支尚未推送/合并 `main`；F21 整体仍 partial，T12/T14 继续。
+
+## 2026-11-02：F21.01-E 运行日志只读（独立分支）
+
+- 新增 P-only `GET /platform-runtime-logs` 与 `platform.runtime_logs.read`；
+  只读当前进程 `app.jsonl/error.jsonl` 及 1–9 数字轮转，符号链接/损坏行/超限
+  行跳过，不返回 method/path/query/原始消息/异常栈/秘密。
+- rev41 往返通过；最终审查修复后单元 `6 passed`、隔离 MySQL 集成 `6 passed`
+  （迁移/OpenAPI/API/M/S/K）、Client `56 passed`、RuntimeLogsView
+  `6 passed`、两处 typecheck 通过。
+- 前端 `RuntimeLogsView` 由 demo 改为真实 P 页面，无 demo fallback；
+  多实例聚合、长期保留、告警与删除仍未包含。
+- 独立复查后补齐手写 OpenAPI 契约、M/S/K URL 级拒绝、轮转/全局预算/
+  symlink TOCTOU 与页面 loading/empty/error 测试。分支未合并 `main`。
 
 ## 2026-11-01：快速 CI 与固定验收环境
 
