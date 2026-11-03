@@ -1414,9 +1414,10 @@
   成功，跨租户 404、陈旧版本 409，tenant B 零写入，DeliveryAttempt/回执/
   provider 调用均为 0。截图 SHA-256
   `a005a2ca62a7ccd23767f2f7f074158ba263ef214889ca77414e09c698ac0297`。
-- 隔离 MySQL 全量后端 1329 passed（1247.97 秒），line 92.91% /
-  branch 80.97%；Ruff、mypy 197、compileall、Alembic 往返/check、
-  `pnpm check`、JSON 和 diff check 通过。
+- 最终 CI 隔离 MySQL 全量后端 1330 passed（1524.05 秒），line 92.89% /
+  branch 80.94%；frontend 2m09s；Ruff、mypy 197、compileall、Alembic
+  往返/check、`pnpm check`、JSON 和 diff check 通过。CI
+  [run 41621249551](https://github.com/BiaogeAI002/whatapp/actions/runs/41621249551)。
 - 证据见 `docs/delivery/F21.02-MANUAL-RECONCILIATION-TEST.md` 和
   `docs/delivery/artifacts/f2102-manual-reconciliation/`。人工补账切片
   local accepted/connected；REV-048 independent review pending，不合并 `main`。

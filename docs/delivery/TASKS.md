@@ -542,8 +542,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   权限时显示，成功只替换响应消息，无重发、原始证据或 demo fallback。
 - [x] 定向 30 passed、Client 57 passed、ConversationsView 17 passed；
   `pnpm check` 全 workspace 通过；真实 Chrome/MySQL 与截图证据完成。
-- [x] 隔离 MySQL 全量后端 1329 passed，line 92.91% / branch 80.97%；
-  Ruff、mypy 197、Alembic 往返/check、JSON 和 diff check 通过。
+- [x] 最终 CI 隔离 MySQL 全量后端 1330 passed，line 92.89% / branch 80.94%；
+  frontend 2m09s；Ruff、mypy 197、Alembic 往返/check、JSON 和 diff check
+  通过，[run 41621249551](https://github.com/BiaogeAI002/whatapp/actions/runs/41621249551)。
 - [ ] REV-048 independent review；通用 Platform Job create/delete、provider
   远端删除、备份回写和批量补账保持排除；不合并 `main`。
 

@@ -1161,7 +1161,7 @@
       "disposition": "f21_01a_tenant_audit_read_f21_01b_permission_change_audit_f21_01c_auth_failure_audit_f21_01d_notification_logs_retry_f21_02a_job_read_f21_02b_pending_cancel_f21_02c_safe_retry_f21_02d_local_inflight_cancel_f21_02e_unknown_message_reconciliation_f21_02fa_local_job_recovery_evidence_f21_02g_external_connection_job_recovery_connected_f21_02h1a_platform_jobs_read_connected_f21_02h1b_platform_jobs_page_connected_f21_02h1ca_domain_verification_worker_connected_f21_02i_provider_active_reconciliation_connected_f21_02_manual_unknown_reconciliation_connected_f21_03a_privacy_request_review_f21_03b1_contact_privacy_export_f21_03b2_contact_privacy_erase_connected",
       "maintenance": {
         "date": "2026-11-01",
-        "review": "REV-027–042 current GPT technical review passed 2026-11-01; full backend 1305 passed, line 92.92%, branch 80.93% (REV-025-042-TECHNICAL-REVIEW.md); REV-043/044 passed and merged 2026-11-01; F21.02 manual reconciliation is local accepted/connected and awaiting REV-048",
+        "review": "REV-027–042 current GPT technical review passed 2026-11-01; full backend 1305 passed, line 92.92%, branch 80.93% (REV-025-042-TECHNICAL-REVIEW.md); REV-043/044 passed and merged 2026-11-01; F21.02 manual reconciliation is local accepted/connected with CI run 41621249551 at 1330 passed, line 92.89%, branch 80.94%, and awaits REV-048",
         "manual_unknown_reconciliation": {
           "date": "2026-11-03",
           "review": "REV-048 pending",

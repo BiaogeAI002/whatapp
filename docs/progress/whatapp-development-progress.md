@@ -580,8 +580,8 @@ flowchart LR
 - OpenAPI、生成 Client、Conversations UI 和真实 Chrome/MySQL 验收已完成。
   验收确认 version 1→2、消费 1、审计/记录/幂等各 1、跨租户零写入，
   provider 调用和重发控件均为 0。
-- 隔离 MySQL 全量后端 1329 passed，line 92.91% / branch 80.97%；
+- 最终 CI 隔离 MySQL 全量后端 1330 passed，line 92.89% / branch 80.94%；
   Client 57、ConversationsView 17、全 workspace build、Ruff/mypy/Alembic
-  往返和 JSON/diff 门禁通过。
+  往返和 JSON/diff 门禁通过（run 41621249551）。
 - F21.02 人工补账 connected；REV-048 independent review pending，完整
   AC21.02、provider 远端删除和备份回写仍未关闭；不合并 `main`。
