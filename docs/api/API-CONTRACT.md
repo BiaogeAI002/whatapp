@@ -429,7 +429,7 @@ F21.02-H1A Platform Job 只读基础：新增 P-only
 `platform.jobs.read`。列表支持 `status`、`kind`、`from`、`to`、`limit`、
 `cursor`，固定按 `(created_at DESC,id DESC)`；cursor 绑定状态、类型和时间
 筛选。DTO 仅返回
-`id/kind/status/processed/succeeded/failed/resource/result_resource/error_code/created_at/status_url/version`，
+`id/kind/status/processed/succeeded/failed/resource/result_resource/error_code/created_at/status_url/version/retry_of_job_id/cancel_requested_at/has_retry_child`，
 不返回 tenant、发起人、租约、payload 或秘密。资源 URL 只有存在真实
 P-readable 路由时才返回，否则为 null。平台 Job 与租户 `/jobs` 物理隔离。
 本切片不挂载平台 Job 创建、cancel、retry 或 delete；完整契约中的命令端点
@@ -453,7 +453,9 @@ unknown 全部 409。原发起人必须是 active `platform_member` 且当前仍
 expected version。成功创建唯一 pending child，`retry_of_job_id` 指向源 Job，
 source 不可变，child 继承源发起人/domain/version、attempt=0。首次 202；
 24 小时内同 actor+key+request hash 返回同一 child 200，同 key 不同 hash 或
-不同 key 再派生均 409。审计写 `platform.job.retry` 与 `platform_job` 资源。
+不同 key 再派生均 409。列表/详情用 `has_retry_child` 明确表示当前源 Job
+是否已有直接 child，状态筛选不影响该布尔值；页面不得仅凭当前页是否包含
+child 推断重试资格。审计写 `platform.job.retry` 与 `platform_job` 资源。
 
 GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
 

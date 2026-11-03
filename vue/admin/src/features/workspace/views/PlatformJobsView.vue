@@ -181,8 +181,8 @@ function canRetryRow(row: PlatformJobView) {
     && row.kind === 'domain_verification'
     && row.status === 'failed'
     && row.error_code === 'DNS_RETRY_EXHAUSTED'
+    && !row.has_retry_child
     && !retriedSources.has(row.id)
-    && !rows.value.some(item => item.retry_of_job_id === row.id)
   )
 }
 

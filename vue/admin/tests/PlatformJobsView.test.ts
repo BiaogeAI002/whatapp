@@ -37,6 +37,7 @@ const job: PlatformJobView = {
   created_at: '2026-10-29T10:00:00Z',
   status_url: '/api/v1/platform-jobs/60000000-0000-4000-8000-000000000099',
   version: 2,
+  has_retry_child: false,
 }
 
 const pendingDomainJob: PlatformJobView = {
@@ -363,5 +364,27 @@ describe('PlatformJobsView', () => {
     expect(sourceRow?.findAll('button').map(button => button.text())).not.toContain(
       '重试任务',
     )
+  })
+
+  it('uses server retry-child state after a filtered reload', async () => {
+    authenticate([
+      'platform.jobs.read',
+      'platform.jobs.cancel',
+      'platform.jobs.retry',
+    ])
+    vi.mocked(api.listPlatformJobs).mockResolvedValueOnce({
+      data: [{ ...failedDomainJob, has_retry_child: true }],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'platform-domain-retried-source',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    const sourceRow = wrapper
+      .findAll('tr')
+      .find(row => row.text().includes(failedDomainJob.id))
+    expect(sourceRow?.findAll('button').map(button => button.text())).toEqual([
+      '详情',
+    ])
   })
 })

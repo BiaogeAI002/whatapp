@@ -4891,6 +4891,11 @@ export interface components {
             /** Failed */
             failed: number;
             /**
+             * Has Retry Child
+             * @default false
+             */
+            has_retry_child: boolean;
+            /**
              * Id
              * Format: uuid
              */

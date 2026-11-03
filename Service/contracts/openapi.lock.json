@@ -6385,6 +6385,11 @@
             "title": "Failed",
             "type": "integer"
           },
+          "has_retry_child": {
+            "default": false,
+            "title": "Has Retry Child",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",

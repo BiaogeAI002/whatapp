@@ -35,3 +35,4 @@ class PlatformJobView(BaseModel):
     version: int = Field(ge=1)
     retry_of_job_id: UUID | None = None
     cancel_requested_at: datetime | None = None
+    has_retry_child: bool = False

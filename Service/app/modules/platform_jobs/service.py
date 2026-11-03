@@ -33,7 +33,11 @@ def _ref(resource_type: str | None, resource_id: str | None) -> dict[str, Any] |
     }
 
 
-def job_view(row: PlatformJobRun) -> dict[str, Any]:
+def job_view(
+    row: PlatformJobRun,
+    *,
+    has_retry_child: bool = False,
+) -> dict[str, Any]:
     return {
         "id": row.id,
         "kind": row.kind,
@@ -56,6 +60,7 @@ def job_view(row: PlatformJobRun) -> dict[str, Any]:
             if row.cancel_requested_at is not None
             else None
         ),
+        "has_retry_child": has_retry_child,
     }
 
 
@@ -150,6 +155,18 @@ def list_platform_jobs(
             ).scalars()
         )
         page = rows[:limit]
+        page_ids = [row.id for row in page]
+        retry_sources = (
+            set(
+                session.execute(
+                    select(PlatformJobRun.retry_of_job_id).where(
+                        PlatformJobRun.retry_of_job_id.in_(page_ids)
+                    )
+                ).scalars()
+            )
+            if page_ids
+            else set()
+        )
         next_cursor = (
             _encode_cursor(
                 created_at=page[-1].created_at,
@@ -159,7 +176,13 @@ def list_platform_jobs(
             if page and len(rows) > limit
             else None
         )
-        return [job_view(row) for row in page], next_cursor
+        return [
+            job_view(
+                row,
+                has_retry_child=row.id in retry_sources,
+            )
+            for row in page
+        ], next_cursor
 
 
 def get_platform_job(job_id: str) -> dict[str, Any]:
@@ -171,4 +194,12 @@ def get_platform_job(job_id: str) -> dict[str, Any]:
                 _NOT_FOUND,
                 status_code=404,
             )
-        return job_view(row)
+        has_retry_child = (
+            session.execute(
+                select(PlatformJobRun.id)
+                .where(PlatformJobRun.retry_of_job_id == row.id)
+                .limit(1)
+            ).scalar_one_or_none()
+            is not None
+        )
+        return job_view(row, has_retry_child=has_retry_child)
