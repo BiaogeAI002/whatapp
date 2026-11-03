@@ -69,6 +69,10 @@
   `Cache-Control: private, no-store`。
 - 真实 MySQL 定向 `4 passed`；Admin `MembersView` 只读在线卡片接入；API Client
   `57 passed`、Admin `300 passed`，两处 typecheck 通过。真实 Chrome 未重跑。
+- 独立复查后补齐：手写 OPENAPI-31 路径/schema、S session 与 K API key 路由级
+  拒绝、双租户响应隔离、disabled 对照成员，以及在线卡片失败不污染主状态。
+  复核门禁：在线成员 MySQL 定向 `7 passed`、契约 `9 passed`、Admin 定向
+  `10 passed` 与两处 typecheck 通过。
 - 本分支尚未推送/合并 `main`；F21 整体仍 partial，T12/T14 继续。
 
 ## 2026-11-01：快速 CI 与固定验收环境

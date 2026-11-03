@@ -58,6 +58,19 @@ describe('organization and member API adapter', () => {
     expect(adapter.organizations).toEqual([])
   })
 
+  it('keeps an online-members failure out of the main page state', async () => {
+    const adapter = createOrganizationApiAdapter(fakeClient({
+      listOnlineMembers: async () => { throw new ApiError('UNAVAILABLE', '在线成员读取失败', 503) },
+    }))
+
+    await adapter.loadOnlineMembers()
+
+    expect(adapter.onlineMembers).toEqual([])
+    expect(adapter.onlineMembersError?.code).toBe('UNAVAILABLE')
+    expect(adapter.state).toBe('idle')
+    expect(adapter.error).toBeUndefined()
+  })
+
   it('uses a new cursor only when explicitly requested and exposes the one-time invitation token', async () => {
     const calls: Array<{ limit?: number; cursor?: string }> = []
     const adapter = createOrganizationApiAdapter(fakeClient({
