@@ -146,3 +146,32 @@ def test_notification_contract_exposes_logs_and_controlled_retry():
     assert "payload_ciphertext" not in view["properties"]
     assert "destination_masked" in view["properties"]
     assert "attempts" in view["properties"]
+
+
+def test_manual_reconciliation_contract_is_m_only_and_evidence_bounded():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    operation = schema["paths"]["/api/v1/messages/{id}/reconciliation"]["post"]
+    request = schema["components"]["schemas"]["ManualMessageReconciliationRequest"]
+    result = schema["components"]["schemas"]["MessageReconciliationResult"]
+    message = schema["components"]["schemas"]["MessageView"]
+
+    assert operation["security"] == [{"M": []}]
+    assert {
+        parameter["name"] for parameter in operation["parameters"]
+    } == {"id", "If-Match", "Idempotency-Key"}
+    assert request["additionalProperties"] is False
+    assert request["properties"]["target_status"]["enum"] == [
+        "accepted",
+        "delivered",
+        "read",
+        "failed",
+    ]
+    assert request["properties"]["evidence_kind"]["enum"] == [
+        "provider_export",
+        "support_ticket",
+    ]
+    assert set(result["properties"]) == {"message", "reconciliation"}
+    assert "reconciliation_required" in message["properties"]
+    assert {"401", "403", "404", "409", "422", "428"}.issubset(
+        operation["responses"]
+    )

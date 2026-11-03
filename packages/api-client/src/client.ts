@@ -145,6 +145,10 @@ export type AssignConversationRequest = components['schemas']['AssignConversatio
 export type MarkConversationReadRequest = components['schemas']['MarkConversationReadRequest']
 export type ReplyBasesView = components['schemas']['ReplyBasesView']
 export type SendTextMessageRequest = components['schemas']['SendTextMessageRequest']
+export type ManualMessageReconciliationRequest =
+  components['schemas']['ManualMessageReconciliationRequest']
+export type MessageReconciliationResult =
+  components['schemas']['MessageReconciliationResult']
 export type ApiKeyView = components['schemas']['ApiKeyView']
 export type ApiKeyIssueView = components['schemas']['ApiKeyIssueView']
 export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest']
@@ -1678,6 +1682,23 @@ export class ApiClient {
 
   getMessage(id: string): Promise<Envelope<MessageView>> {
     return this.request<Envelope<MessageView>>(`/api/v1/messages/${encodeURIComponent(id)}`)
+  }
+
+  reconcileMessage(
+    id: string,
+    body: ManualMessageReconciliationRequest,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<MessageReconciliationResult>> {
+    return this.request<Envelope<MessageReconciliationResult>>(
+      `/api/v1/messages/${encodeURIComponent(id)}/reconciliation`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
   }
 
   updateConversation(id: string, body: PatchConversationRequest, version: number): Promise<Envelope<ConversationView>> {

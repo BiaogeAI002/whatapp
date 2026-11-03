@@ -6998,6 +6998,128 @@
         ]
       }
     },
+    "/messages/{id}/reconciliation": {
+      "post": {
+        "summary": "人工补账 unknown 消息",
+        "description": "身份：M（messages.reconcile，MFA 会话）。只接受带待对账预留的 outbound text unknown；用人工证据结算一次额度和消息状态，不调用 provider、不重发、不猜测 external ID。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前消息版本，格式为 \"<version>\"。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "16-128 位 ASCII 幂等键。",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualMessageReconciliationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "补账成功或同请求幂等重放",
+            "headers": {
+              "ETag": {
+                "description": "补账后的消息版本",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "固定 private, no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MessageReconciliationResult"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "reconcile_message",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
     "/api-requests": {
       "get": {
         "operationId": "list_api_requests",
@@ -16451,6 +16573,107 @@
           }
         }
       },
+      "ManualMessageReconciliationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target_status",
+          "evidence_kind",
+          "evidence_ref",
+          "observed_at"
+        ],
+        "properties": {
+          "target_status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "delivered",
+              "read",
+              "failed"
+            ]
+          },
+          "evidence_kind": {
+            "type": "string",
+            "enum": [
+              "provider_export",
+              "support_ticket"
+            ]
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^[A-Za-z0-9._:/=-]{1,255}$"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MessageReconciliationView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "target_status",
+          "evidence_kind",
+          "evidence_ref",
+          "observed_at",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target_status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "delivered",
+              "read",
+              "failed"
+            ]
+          },
+          "evidence_kind": {
+            "type": "string",
+            "enum": [
+              "provider_export",
+              "support_ticket"
+            ]
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "MessageReconciliationResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "message",
+          "reconciliation"
+        ],
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/MessageView"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/MessageReconciliationView"
+          }
+        }
+      },
       "MessageView": {
         "type": "object",
         "additionalProperties": false,
@@ -16527,6 +16750,10 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "reconciliation_required": {
+            "type": "boolean",
+            "default": false
           },
           "status": {
             "type": [

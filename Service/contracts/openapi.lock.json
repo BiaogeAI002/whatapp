@@ -5068,6 +5068,48 @@
         "title": "ManualImportRowRequest",
         "type": "object"
       },
+      "ManualMessageReconciliationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_kind": {
+            "enum": [
+              "provider_export",
+              "support_ticket"
+            ],
+            "title": "Evidence Kind",
+            "type": "string"
+          },
+          "evidence_ref": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Evidence Ref",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "target_status": {
+            "enum": [
+              "accepted",
+              "delivered",
+              "read",
+              "failed"
+            ],
+            "title": "Target Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_status",
+          "evidence_kind",
+          "evidence_ref",
+          "observed_at"
+        ],
+        "title": "ManualMessageReconciliationRequest",
+        "type": "object"
+      },
       "MarkConversationReadRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5194,6 +5236,75 @@
         "title": "MessageCursorRequest",
         "type": "object"
       },
+      "MessageReconciliationResult": {
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/MessageView"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/MessageReconciliationView"
+          }
+        },
+        "required": [
+          "message",
+          "reconciliation"
+        ],
+        "title": "MessageReconciliationResult",
+        "type": "object"
+      },
+      "MessageReconciliationView": {
+        "properties": {
+          "evidence_kind": {
+            "enum": [
+              "provider_export",
+              "support_ticket"
+            ],
+            "title": "Evidence Kind",
+            "type": "string"
+          },
+          "evidence_ref": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Evidence Ref",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "target_status": {
+            "enum": [
+              "accepted",
+              "delivered",
+              "read",
+              "failed"
+            ],
+            "title": "Target Status",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "target_status",
+          "evidence_kind",
+          "evidence_ref",
+          "observed_at",
+          "version"
+        ],
+        "title": "MessageReconciliationView",
+        "type": "object"
+      },
       "MessageView": {
         "properties": {
           "body": {
@@ -5280,6 +5391,11 @@
             "format": "date-time",
             "title": "Occurred At",
             "type": "string"
+          },
+          "reconciliation_required": {
+            "default": false,
+            "title": "Reconciliation Required",
+            "type": "boolean"
           },
           "status": {
             "anyOf": [
@@ -7785,6 +7901,23 @@
           "trace_id"
         ],
         "title": "SingleEnvelope[MemberView]",
+        "type": "object"
+      },
+      "SingleEnvelope_MessageReconciliationResult_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MessageReconciliationResult"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[MessageReconciliationResult]",
         "type": "object"
       },
       "SingleEnvelope_MessageView_": {
@@ -24947,6 +25080,182 @@
           }
         ],
         "summary": "Get Message",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/api/v1/messages/{id}/reconciliation": {
+      "post": {
+        "operationId": "reconcile_message_api_v1_messages__id__reconciliation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current message version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "16-128 ASCII characters",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualMessageReconciliationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_MessageReconciliationResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "Reconcile Message",
         "tags": [
           "conversations"
         ]

@@ -56,6 +56,72 @@ describe('ApiClient', () => {
     expect(result.trace_id).toBe('trace-products')
   })
 
+  it('sends manual reconciliation with CSRF, version and idempotency', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-reconcile' },
+            trace_id: 'csrf-reconcile',
+          })
+        }
+        return jsonResponse(200, {
+          data: {
+            message: {
+              id: 'message-1',
+              conversation_id: 'conversation-1',
+              connection_id: 'connection-1',
+              direction: 'outbound',
+              kind: 'text',
+              body: 'unknown message',
+              caption: null,
+              file_id: null,
+              external_message_id: null,
+              occurred_at: '2026-11-02T12:00:00Z',
+              status: 'delivered',
+              reconciliation_required: false,
+              version: 4,
+            },
+            reconciliation: {
+              id: 'record-1',
+              target_status: 'delivered',
+              evidence_kind: 'support_ticket',
+              evidence_ref: 'ticket-1',
+              observed_at: '2026-11-02T12:00:00Z',
+              version: 1,
+            },
+          },
+          trace_id: 'reconcile-ok',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.reconcileMessage(
+      'message-1',
+      {
+        target_status: 'delivered',
+        evidence_kind: 'support_ticket',
+        evidence_ref: 'ticket-1',
+        observed_at: '2026-11-02T12:00:00Z',
+      },
+      3,
+      'manual-reconcile-1234',
+    )
+
+    expect(result.data.message.status).toBe('delivered')
+    expect(requests[0]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[1]?.input).toBe(
+      '/api/v1/messages/message-1/reconciliation',
+    )
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-reconcile',
+      'If-Match': '"3"',
+      'Idempotency-Key': 'manual-reconcile-1234',
+    })
+  })
+
   it('manages F07 quick replies with scope, idempotency and CAS headers', async () => {
     const quickReply = {
       id: 'quick-1',

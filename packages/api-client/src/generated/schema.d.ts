@@ -1434,6 +1434,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/messages/{id}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile Message */
+        post: operations["reconcile_message_api_v1_messages__id__reconciliation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notification-logs": {
         parameters: {
             query?: never;
@@ -4361,6 +4378,26 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** ManualMessageReconciliationRequest */
+        ManualMessageReconciliationRequest: {
+            /**
+             * Evidence Kind
+             * @enum {string}
+             */
+            evidence_kind: "provider_export" | "support_ticket";
+            /** Evidence Ref */
+            evidence_ref: string;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Target Status
+             * @enum {string}
+             */
+            target_status: "accepted" | "delivered" | "read" | "failed";
+        };
         /** MarkConversationReadRequest */
         MarkConversationReadRequest: {
             /**
@@ -4408,6 +4445,38 @@ export interface components {
              */
             message_id: string;
         };
+        /** MessageReconciliationResult */
+        MessageReconciliationResult: {
+            message: components["schemas"]["MessageView"];
+            reconciliation: components["schemas"]["MessageReconciliationView"];
+        };
+        /** MessageReconciliationView */
+        MessageReconciliationView: {
+            /**
+             * Evidence Kind
+             * @enum {string}
+             */
+            evidence_kind: "provider_export" | "support_ticket";
+            /** Evidence Ref */
+            evidence_ref: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Target Status
+             * @enum {string}
+             */
+            target_status: "accepted" | "delivered" | "read" | "failed";
+            /** Version */
+            version: number;
+        };
         /** MessageView */
         MessageView: {
             /** Body */
@@ -4448,6 +4517,11 @@ export interface components {
              * Format: date-time
              */
             occurred_at: string;
+            /**
+             * Reconciliation Required
+             * @default false
+             */
+            reconciliation_required: boolean;
             /** Status */
             status?: string | null;
             /** Version */
@@ -5377,6 +5451,12 @@ export interface components {
         /** SingleEnvelope[MemberView] */
         SingleEnvelope_MemberView_: {
             data: components["schemas"]["MemberView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[MessageReconciliationResult] */
+        SingleEnvelope_MessageReconciliationResult_: {
+            data: components["schemas"]["MessageReconciliationResult"];
             /** Trace Id */
             trace_id: string;
         };
@@ -17391,6 +17471,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SingleEnvelope_Union_MessageView__ApiMessageView__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reconcile_message_api_v1_messages__id__reconciliation_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current message version as "<version>" */
+                "If-Match": string;
+                /** @description 16-128 ASCII characters */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualMessageReconciliationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_MessageReconciliationResult_"];
                 };
             };
             /** @description Bad Request */
