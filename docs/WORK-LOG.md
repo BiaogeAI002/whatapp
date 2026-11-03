@@ -17,6 +17,8 @@
 - 最终真实 MySQL 全量 **1356 passed**（21:23），line **92.83%**、branch
   **80.81%**；Ruff、mypy 198 files、Alembic check 通过。Chrome 未因本次后端
   语义调整重跑，历史截图不作为取消计数新语义证据。
+- 独立分支 [ci-full 41567688775](https://github.com/BiaogeAI002/whatapp/actions/runs/41567688775)
+  通过：前端 2m19s、后端 33m58s；后端日志确认 1356 passed 与覆盖率门槛。
 
 ## 2026-11-02：F21.02-H1C Platform Job 命令闭环
 
