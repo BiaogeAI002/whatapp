@@ -13,6 +13,7 @@ const open = ref(false)
 const error = ref('')
 const ready = ref(false)
 const loading = ref(false)
+const onlineLoading = ref(false)
 const readError = ref('')
 const demoMode = ref(false)
 const editingId = ref('')
@@ -43,6 +44,10 @@ async function loadMembers() {
     if (!result) {
       readError.value = describeReadError(organizationApiAdapter.error)
       return
+    }
+    if (authStore.session?.permissions.includes('members.read')) {
+      onlineLoading.value = true
+      try { await organizationApiAdapter.loadOnlineMembers() } finally { onlineLoading.value = false }
     }
     // 组织过滤器另有读取权限，不允许它的成功响应覆盖成员接口的 403/500。
     if (authStore.session?.permissions.includes('organizations.read')) await organizationApiAdapter.loadOrganizations()
@@ -103,8 +108,9 @@ async function toggle(member: Member) {
     <el-alert v-if="loading" title="正在恢复租户会话并读取成员……" type="info" :closable="false" />
     <el-alert v-if="readError" :title="readError" type="error" :closable="false" role="alert" />
     <el-alert v-if="ready && !apiMode && !readError && !demoMode" title="请先登录租户 M 账号；本页不会把未认证或权限不足自动切换为演示数据。" type="info" :closable="false" />
-    <div class="table-actions section-space"><el-button :loading="loading" @click="loadMembers">重新检查成员权限</el-button><template v-if="ready && !apiMode && !readError"><a href="/login">租户登录</a><el-button v-if="!demoMode" @click="demoMode = true">查看本地演示</el-button></template></div>
+    <div class="table-actions section-space"><el-button :loading="loading || onlineLoading" @click="loadMembers">重新检查成员权限</el-button><template v-if="ready && !apiMode && !readError"><a href="/login">租户登录</a><el-button v-if="!demoMode" @click="demoMode = true">查看本地演示</el-button></template></div>
     <el-alert v-if="demoMode" title="当前为手动选择的本地演示，所有数据及修改均为虚构，不改变后端成员或权限。" type="warning" :closable="false" />
+    <el-card v-if="showData && organizationApiAdapter.onlineMembers.length" shadow="never" class="section-space"><template #header><div class="table-actions"><strong>在线成员</strong><el-tag type="success" effect="plain">{{ organizationApiAdapter.onlineMembers.length }} 人</el-tag></div></template><el-table :data="organizationApiAdapter.onlineMembers" size="small"><el-table-column prop="display_name" label="姓名" min-width="160" /><el-table-column prop="last_seen_at" label="最近活动" min-width="180" /><el-table-column prop="session_count" label="活动会话" width="100" /></el-table><el-alert title="仅显示最近五分钟内有活动会话的成员，不含联系方式、会话令牌或 IP。" type="info" :closable="false" /></el-card>
     <el-card v-if="showData" shadow="never"><el-tabs v-model="tab"><el-tab-pane label="成员列表" name="members" /><el-tab-pane :label="`邀请记录（${invitations.length}）`" name="invitations" /></el-tabs>
       <template v-if="tab === 'members'"><div class="resource-toolbar"><el-input v-model="query" aria-label="搜索成员" placeholder="姓名 / 邮箱" clearable /><el-select v-model="organization" placeholder="全部组织" clearable aria-label="成员组织筛选"><el-option v-for="item in organizations" :key="item.id" :value="item.id" :label="item.name" /></el-select><el-select v-model="status" placeholder="全部状态" clearable aria-label="成员状态筛选"><el-option value="正常" /><el-option value="已停用" /></el-select><el-button @click="query = ''; organization = ''; status = ''">重置</el-button></div>
       <el-table :data="rows" class="section-space"><el-table-column prop="name" label="姓名" min-width="140" /><el-table-column prop="email" label="邮箱" min-width="230" /><el-table-column label="组织" min-width="130"><template #default="{ row }">{{ org(row.organizationId) }}</template></el-table-column><el-table-column label="角色" min-width="150"><template #default="{ row }">{{ roles(row.roleIds) }}</template></el-table-column><el-table-column prop="status" label="状态" /><el-table-column label="操作" width="140"><template #default="{ row }"><el-button v-if="canUpdate" link type="primary" @click="edit(row)">编辑</el-button><el-button v-if="canUpdate" link @click="toggle(row)">{{ row.status === '正常' ? '停用' : '启用' }}</el-button></template></el-table-column></el-table></template>

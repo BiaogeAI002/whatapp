@@ -59,6 +59,18 @@
   多实例聚合、长期保留、告警与删除仍未包含。
 - 分支 `feat/f21.01e-runtime-logs-read-on-main` 待远端 CI 和最终独立复审，
   尚未合并 `main`。
+## 2026-11-02：F21.01-F 在线成员只读
+
+- 独立分支 `feat/f21.01f-online-members`（base `origin/main=722a0da`）新增
+  M `GET /online-members`，复用 `members.read` 与 `auth_sessions`；只统计最近
+  5 分钟 active、未过期会话，按 membership 去重。
+- DTO 只返回 `id/display_name/last_seen_at/session_count`，不返回 token、
+  session id、user_id、email/login_name/phone、IP 或 authz_version；响应
+  `Cache-Control: private, no-store`。
+- 真实 MySQL 定向 `4 passed`；Admin `MembersView` 只读在线卡片接入；API Client
+  `57 passed`、Admin `300 passed`，两处 typecheck 通过。真实 Chrome 未重跑。
+- 本分支尚未推送/合并 `main`；F21 整体仍 partial，T12/T14 继续。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成

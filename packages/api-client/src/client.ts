@@ -6,6 +6,7 @@ export type SessionView = components['schemas']['SessionView']
 export type ChallengeView = components['schemas']['ChallengeView']
 export type AcceptInvitationRequest = components['schemas']['AcceptInvitationRequest']
 export type MemberView = components['schemas']['MemberView']
+export type OnlineMemberView = components['schemas']['OnlineMemberView']
 export type MfaVerifyRequest = components['schemas']['MfaVerifyRequest']
 export type CsrfView = components['schemas']['CsrfView']
 export type SessionListItemView = components['schemas']['SessionListItemView']
@@ -496,6 +497,13 @@ export class ApiClient {
     if (input.cursor) params.set('cursor', input.cursor)
     const query = params.toString()
     return this.request<MemberListEnvelope>(`/api/v1/members${query ? `?${query}` : ''}`)
+  }
+
+  listOnlineMembers(input: { limit?: number } = {}): Promise<Envelope<OnlineMemberView[]>> {
+    const params = new URLSearchParams()
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    const query = params.toString()
+    return this.request<Envelope<OnlineMemberView[]>>(`/api/v1/online-members${query ? `?${query}` : ''}`)
   }
 
   updateMember(id: string, body: PatchMemberRequest, version: number, idempotencyKey: string): Promise<Envelope<MemberView>> {

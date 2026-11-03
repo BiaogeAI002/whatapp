@@ -56,6 +56,26 @@ describe('ApiClient', () => {
     expect(result.trace_id).toBe('trace-products')
   })
 
+  it('lists online members with a bounded limit', async () => {
+    let requested = ''
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        requested = String(input)
+        return jsonResponse(200, {
+          data: [
+            { id: 'member-1', display_name: '在线成员甲', last_seen_at: '2026-11-02T10:00:00.000000Z', session_count: 2 },
+          ],
+          trace_id: 'trace-online',
+        })
+      }) as unknown as typeof fetch,
+    })
+    const result = await client.listOnlineMembers({ limit: 50 })
+    expect(requested).toBe('/api/v1/online-members?limit=50')
+    expect(result.data).toHaveLength(1)
+    expect(result.data[0]?.session_count).toBe(2)
+    expect(result.trace_id).toBe('trace-online')
+  })
+
   it('manages F07 quick replies with scope, idempotency and CAS headers', async () => {
     const quickReply = {
       id: 'quick-1',

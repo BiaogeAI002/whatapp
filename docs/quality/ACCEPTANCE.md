@@ -208,6 +208,20 @@ F21.02-H1A 只覆盖 global `platform_job_runs` 和 P 只读列表/详情：
 tenant/platform Job 物理分离。它不实现平台 worker、创建、cancel、retry、
 delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
 
+## 2026-11-02 F21.01-F 在线成员只读
+
+范围：F21.01 的在线成员只读子切片。无 migration、无新权限码；M `GET /online-members`
+复用现有 `members.read` 与 `auth_sessions.last_seen_at`。
+
+- 服务只统计当前租户内 status=active、expires_at>now、last_seen_at>=now-5min 的
+  active membership 会话，按 membership 去重并返回 session_count。
+- DTO 只含 id/display_name/last_seen_at/session_count；token、session id、user_id、
+  email/login_name/phone、IP 与 authz_version 均不出网。
+- 真实 MySQL 定向 `4 passed`；路由覆盖 M 会话 200、缺 members.read 403、无会话 401。
+- Admin `MembersView` 在线卡片只读，无 mutation；API Client `57 passed`、Admin
+  `300 passed`，两处 typecheck 通过。
+- 未运行真实 Chrome；F21 运行日志与整体 AC21.01 仍未关闭。
+
 ## 2026-10-29 F21.02-H1A Platform Job 只读基础
 
 - rev39 建 global `platform_job_runs`，字段严格限定为当前 DATA-MODEL；

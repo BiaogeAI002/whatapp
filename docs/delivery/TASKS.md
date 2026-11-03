@@ -9,7 +9,11 @@
 - 本次文档同步前 `main` / `origin/main = 833aab6`；两批修复已合并并推送。
 - REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
-- `feat/f21.01e-runtime-logs-read` 已新增 P-only 运行日志只读 API、权限和页面，未合并 `main`；多实例聚合边界已写入契约。
+- `feat/f21.01e-runtime-logs-read-on-main` 已新增 P-only 运行日志只读 API、权限和页面；
+  多实例聚合边界已写入契约。
+- F21.01-F 在线成员只读正在重放到当前 `main`：
+  M `GET /online-members` 复用 `members.read` 与最近 5 分钟 active 会话，
+  DTO 只含 id/display_name/last_seen_at/session_count。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## F19.01-A 租户文本品牌设置（2026-11-22）
