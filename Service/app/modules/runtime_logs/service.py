@@ -8,6 +8,7 @@ frames; it only projects an explicit summary and metadata whitelist.
 import json
 import os
 import re
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,10 @@ _SUMMARIES = {
 _METADATA_KEYS = {"status", "duration_ms", "code", "completed"}
 _MAX_LINES = 10_000
 _MAX_BYTES = 20 * 1024 * 1024
+_MAX_TOTAL_LINES = 20_000
+_MAX_TOTAL_BYTES = 8 * 1024 * 1024
+_MAX_LINE_BYTES = 4096
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
 def _allowed_files(root: Path) -> list[Path]:
@@ -42,19 +47,38 @@ def _allowed_files(root: Path) -> list[Path]:
     return files
 
 
-def _read_lines(path: Path) -> list[str]:
-    stat = path.stat()
-    if stat.st_size > _MAX_BYTES:
-        return []
-    lines: list[str] = []
-    with path.open("r", encoding="utf-8", errors="replace") as handle:
-        for index, line in enumerate(handle):
-            if index >= _MAX_LINES:
-                break
-            if len(line) > 4096:
-                continue
-            lines.append(line)
-    return lines
+def _read_lines(
+    path: Path,
+    *,
+    remaining_bytes: int,
+    remaining_lines: int,
+) -> tuple[list[str], int]:
+    if remaining_bytes <= 0 or remaining_lines <= 0:
+        return [], 0
+    flags = os.O_RDONLY | _O_NOFOLLOW
+    fd = os.open(path, flags)
+    try:
+        file_stat = os.fstat(fd)
+        if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size > _MAX_BYTES:
+            return [], 0
+        consumed_bytes = 0
+        lines: list[str] = []
+        with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as handle:
+            fd = -1
+            for line in handle:
+                if len(lines) >= remaining_lines:
+                    break
+                encoded = line.encode("utf-8")
+                if len(encoded) > _MAX_LINE_BYTES:
+                    continue
+                if consumed_bytes + len(encoded) > remaining_bytes:
+                    break
+                consumed_bytes += len(encoded)
+                lines.append(line)
+        return lines, consumed_bytes
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 def _parse_line(line: str) -> dict[str, Any] | None:
@@ -100,8 +124,17 @@ def read_runtime_logs(
 ) -> list[dict[str, Any]]:
     root = Path(log_dir)
     rows: list[dict[str, Any]] = []
+    remaining_lines = _MAX_TOTAL_LINES
+    remaining_bytes = _MAX_TOTAL_BYTES
     for path in _allowed_files(root):
-        for line in _read_lines(path):
+        lines, consumed_bytes = _read_lines(
+            path,
+            remaining_bytes=remaining_bytes,
+            remaining_lines=remaining_lines,
+        )
+        remaining_bytes -= consumed_bytes
+        remaining_lines -= len(lines)
+        for line in lines:
             row = _parse_line(line)
             if row is None:
                 continue

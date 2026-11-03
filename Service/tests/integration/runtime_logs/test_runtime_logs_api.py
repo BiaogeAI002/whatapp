@@ -7,7 +7,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "identity"))
 from support_fixtures import p_login as _p_login
 
+from app.modules.identity import security as sec
+
 _URL = "/api/v1/platform-runtime-logs"
+_ORIGIN = {"Origin": "http://testserver"}
+_PASSWORD = "correct-password-123"
+_LOCK_PATH = (
+    Path(__file__).resolve().parents[3] / "contracts" / "openapi.lock.json"
+)
+_HANDWRITTEN_PATH = (
+    Path(__file__).resolve().parents[4] / "docs" / "api" / "OPENAPI-31.json"
+)
 
 
 def _write_log(tmp_path: Path) -> None:
@@ -80,3 +90,67 @@ def test_authorized_returns_redacted_logs(
     assert body["data"][0]["metadata"]["status"] == 200
     assert "path" not in body["data"][0]
     assert "method" not in body["data"][0]
+
+
+def test_handwritten_openapi_covers_runtime_logs():
+    handwritten = json.loads(_HANDWRITTEN_PATH.read_text(encoding="utf-8"))
+    runtime = json.loads(_LOCK_PATH.read_text(encoding="utf-8"))
+
+    path = "/platform-runtime-logs"
+    assert path in handwritten["paths"], path
+    written = handwritten["paths"][path]["get"]
+    runtime_path = runtime["paths"]["/api/v1" + path]["get"]
+
+    assert written["security"] == [{"P": []}]
+    assert runtime_path["security"] == [{"P": []}]
+    assert {
+        parameter["name"] for parameter in written["parameters"]
+    } == {
+        parameter["name"] for parameter in runtime_path["parameters"]
+    }
+    assert "RuntimeLogView" in handwritten["components"]["schemas"]
+    assert (
+        "SingleEnvelope_list_RuntimeLogView__"
+        in handwritten["components"]["schemas"]
+    )
+
+
+def test_m_s_and_k_audiences_are_rejected(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_membership,
+):
+    tenant = make_tenant()
+    user = make_user(password_hash=sec.hash_password(_PASSWORD))
+    make_membership(
+        tenant_id=tenant["id"],
+        user_id=user["id"],
+        login_name="runtime-m",
+        status="active",
+    )
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "tenant_code": tenant["code"],
+            "username": "runtime-m",
+            "password": _PASSWORD,
+        },
+        headers=_ORIGIN,
+    )
+    assert login.status_code == 200, login.text
+    assert client.get(_URL).status_code == 401
+
+    client.cookies.clear()
+    client.cookies.set("wa_support_session", "not-a-support-session")
+    assert client.get(_URL).status_code == 401
+
+    client.cookies.clear()
+    assert (
+        client.get(
+            _URL,
+            headers={"Authorization": "Bearer not-a-platform-key"},
+        ).status_code
+        == 401
+    )

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
-import { api, type RuntimeLogView } from '@wa/api-client'
+import { ApiError, api, type RuntimeLogView } from '@wa/api-client'
 import RuntimeLogsView from '../src/features/workspace/views/RuntimeLogsView.vue'
 import { platformAuthStore } from '../src/features/auth/platformAuthStore'
 
@@ -97,6 +97,55 @@ describe('RuntimeLogsView', () => {
 
     expect(api.listPlatformRuntimeLogs).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('缺少 platform.runtime_logs.read 权限')
+    expect(wrapper.text()).not.toContain('business_error')
+  })
+
+  it('shows a loading skeleton while the request is in flight', async () => {
+    let resolve: (value: Awaited<ReturnType<typeof api.listPlatformRuntimeLogs>>) => void
+    vi.spyOn(api, 'listPlatformRuntimeLogs').mockReturnValue(
+      new Promise(r => {
+        resolve = r
+      }),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('.el-skeleton').exists()).toBe(true)
+
+    resolve!({ data: [log], trace_id: 'runtime-list' })
+    await flushPromises()
+    expect(wrapper.find('.el-skeleton').exists()).toBe(false)
+    expect(wrapper.text()).toContain('business_error')
+  })
+
+  it('shows an empty state for an empty result without demo fallback', async () => {
+    vi.spyOn(api, 'listPlatformRuntimeLogs').mockResolvedValue({
+      data: [],
+      trace_id: 'runtime-empty',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('当前筛选范围没有运行日志')
+    expect(wrapper.text()).not.toContain('本地演示')
+  })
+
+  it('shows a backend error without demo fallback', async () => {
+    vi.spyOn(api, 'listPlatformRuntimeLogs').mockRejectedValue(
+      new ApiError(
+        'INTERNAL',
+        '运行日志读取失败',
+        500,
+        undefined,
+        'trace-runtime-err',
+      ),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('INTERNAL')
+    expect(wrapper.text()).toContain('trace-runtime-err')
+    expect(wrapper.text()).not.toContain('本地演示')
     expect(wrapper.text()).not.toContain('business_error')
   })
 })
