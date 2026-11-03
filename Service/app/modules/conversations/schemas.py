@@ -141,6 +141,8 @@ class ManualMessageReconciliationRequest(StrictRequest):
     @classmethod
     def evidence_ref_must_be_safe(cls, value: str) -> str:
         value = value.strip()
+        if "://" in value:
+            raise ValueError("evidence_ref must be an opaque reference, not a URL")
         if not re.fullmatch(r"[A-Za-z0-9._:/=-]{1,255}", value):
             raise ValueError("evidence_ref contains unsupported characters")
         return value

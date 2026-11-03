@@ -839,6 +839,15 @@ onMounted(() => {
         show-icon
         title="该操作只结算这条 unknown 消息的额度与状态，不会调用 provider，也不会重发消息。"
       />
+      <el-alert
+        v-if="error"
+        data-test="reconcile-error"
+        class="reconciliation-error"
+        type="error"
+        :title="error"
+        :closable="false"
+        show-icon
+      />
       <el-form label-position="top" class="reconciliation-form">
         <el-form-item label="目标状态" required>
           <select v-model="reconcileTarget" data-test="reconcile-target">
@@ -904,6 +913,10 @@ onMounted(() => {
 
 .reconciliation-form {
   margin-top: 1rem;
+}
+
+.reconciliation-error {
+  margin-top: 0.75rem;
 }
 
 .reconciliation-form select,

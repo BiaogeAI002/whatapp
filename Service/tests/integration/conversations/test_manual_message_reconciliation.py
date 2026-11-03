@@ -764,6 +764,7 @@ def test_manual_reconciliation_http_requires_idempotency_key(
         {"target_status": "sent"},
         {"evidence_kind": "chat_screenshot"},
         {"evidence_ref": "https://provider.example/export?id=1"},
+        {"evidence_ref": "https://provider.example/export"},
         {"observed_at": "2026-11-02T12:00:00"},
     ],
 )

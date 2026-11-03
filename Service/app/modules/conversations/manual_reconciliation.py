@@ -173,6 +173,12 @@ def reconcile_unknown_message(
         raise ServiceError(VALIDATION_FAILED, "target_status 非法", status_code=422)
     if evidence_kind not in {"provider_export", "support_ticket"}:
         raise ServiceError(VALIDATION_FAILED, "evidence_kind 非法", status_code=422)
+    if "://" in evidence_ref:
+        raise ServiceError(
+            VALIDATION_FAILED,
+            "evidence_ref 必须是不透明引用，不能是 URL",
+            status_code=422,
+        )
     if not re.fullmatch(r"[A-Za-z0-9._:/=-]{1,255}", evidence_ref):
         raise ServiceError(VALIDATION_FAILED, "evidence_ref 非法", status_code=422)
     normalized_observed_at = observed_at.astimezone(UTC).replace(tzinfo=None)

@@ -540,7 +540,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   `reconcileMessage` Client 方法同步；无契约漂移。
 - [x] `/conversations` 增加受控人工补账抽屉；只在服务器资格为 true 且具备
   权限时显示，成功只替换响应消息，无重发、原始证据或 demo fallback。
-- [x] 定向 29 passed、Client 57 passed、ConversationsView 17 passed；
+- [x] 定向 30 passed、Client 57 passed、ConversationsView 17 passed；
   `pnpm check` 全 workspace 通过；真实 Chrome/MySQL 与截图证据完成。
 - [x] 隔离 MySQL 全量后端 1329 passed，line 92.91% / branch 80.97%；
   Ruff、mypy 197、Alembic 往返/check、JSON 和 diff check 通过。

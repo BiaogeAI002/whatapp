@@ -642,6 +642,9 @@ describe('ConversationsView', () => {
     expect(wrapper.text()).toContain(
       'HTTP 409 · VERSION_CONFLICT · 消息版本已变化 · trace_id=trace-reconcile-stale',
     )
+    expect(
+      document.body.querySelector('[data-test="reconcile-error"]')?.textContent,
+    ).toContain('消息版本已变化')
     expect(wrapper.text()).not.toContain('provider payload')
   })
 })
