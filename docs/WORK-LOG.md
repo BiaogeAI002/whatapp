@@ -12,6 +12,9 @@
   typecheck/build 通过，API Client `57 passed`、typecheck 通过；OpenAPI
   重导出后 TypeScript 生成双跑 SHA-256 均为
   `4ee81f12308b3451e65c615d4097d6794dd5de9ee303b7945fe2ac82229987d1`。
+- 独立分支 [ci-full 41562695683](https://github.com/BiaogeAI002/whatapp/actions/runs/41562695683)
+  通过：前端 2m09s、后端 31m02s；后端 1352 passed，line 92.84% /
+  branch 80.83%。
 - 本项只修复重试入口展示权威性，不改变 retry API 本身的授权、同域活动 Job
   唯一性或 worker 执行前复验；这些后端硬化由独立分支继续处理。
 
