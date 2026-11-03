@@ -220,7 +220,8 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   以及有效 S 会话、有效 API Key、跨租户隔离。
 - Admin `MembersView` 在线卡片只读，无 mutation；API Client `57 passed`、Admin
   `300 passed`，两处 typecheck 通过。
-- 未运行真实 Chrome；F21 运行日志与整体 AC21.01 仍未关闭。
+- 真实 Chrome 已验证在线卡片只显示 active 去重成员、停用成员和 demo fallback
+  均不出现；F21 运行日志与整体 AC21.01 仍未关闭。
 - E/F 合并批次代码 `7401f62` 的全量 CI 通过：后端 1328 passed / line 92.92% /
   branch 80.87%，前端全量通过；仍未合并 `main`。
 
@@ -632,7 +633,8 @@ AC21.01 的通知重试/通知日志部分。
 - 单元 6 passed；隔离 MySQL 集成 6 passed（迁移往返、OpenAPI、API、M/S/K）；
   Client 56 passed；RuntimeLogsView 6 passed；typecheck 通过。
 - `RuntimeLogsView` 改为真实 P 页面，无 demo fallback；返回字段不包含 method/path/query/msg/异常帧/文件绝对路径。
-- 未做真实 Chrome/多实例采集；生产集中日志与长期保留仍归后续 OPS/T14。
+- 真实 Chrome 已验证 P MFA 登录、200/`private,no-store`、安全摘要、秘密/
+  path/msg 缺席和无 mutation；生产多实例采集与长期保留仍归后续 OPS/T14。
 - E/F 合并批次代码 `7401f62` 的全量 CI 通过：后端 1328 passed / line 92.92% /
   branch 80.87%，前端全量通过；仍未合并 `main`。
 

@@ -17,6 +17,8 @@
   [ci-full 41596097317](https://github.com/BiaogeAI002/whatapp/actions/runs/41596097317)
   通过后端 1328 passed / line 92.92% / branch 80.87% 与前端全量门禁；
   尚未并入 `main`。
+- 真实 Chrome 已补跑 E/F 两页并归档截图/JSON；运行日志无秘密/路径/msg
+  泄露，在线成员停用成员与 demo fallback 不出现。复现脚本已提交。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务
