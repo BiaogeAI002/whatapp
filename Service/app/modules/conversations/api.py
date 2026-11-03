@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
 from app.core.request_id import get_request_id
-from app.modules.conversations import outbound, service
+from app.modules.conversations import manual_reconciliation, outbound, service
 from app.modules.conversations import schemas as sch
 from app.modules.developer.auth import ReaderActor, resolve_message_reader
 from app.modules.identity.api import (
@@ -309,3 +309,57 @@ def get_message(
         allowed_connection_ids=allowed_connection_ids,
     )
     return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/messages/{id}/reconciliation",
+    response_model=SingleEnvelope[sch.MessageReconciliationResult],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": 'Current message version as "<version>"',
+                "schema": {"type": "string"},
+            },
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            },
+        ]
+    },
+)
+def reconcile_message(
+    id: UUID,
+    body: sch.ManualMessageReconciliationRequest,
+    request: Request,
+    response: Response,
+):
+    actor, session_id = _guard(request, "messages.reconcile", mutation=True)
+    version = _if_match_version(request)
+    idempotency_key = _require_idempotency_key(request)
+    result = manual_reconciliation.reconcile_unknown_message(
+        _tenant_id(session_id),
+        _member_id(actor),
+        str(id),
+        expected_version=version,
+        idempotency_key=idempotency_key,
+        target_status=body.target_status,
+        evidence_kind=body.evidence_kind,
+        evidence_ref=body.evidence_ref,
+        observed_at=body.observed_at,
+        trace_id=get_request_id(),
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["ETag"] = f'"{result["message"]["version"]}"'
+    return SingleEnvelope(data=result, trace_id=get_request_id())

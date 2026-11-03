@@ -4,8 +4,9 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
+import pyotp
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.modules.conversations import service
@@ -20,11 +21,119 @@ from app.modules.conversations.models import (
     QuotaReservation,
 )
 from app.modules.identity import audit
+from app.modules.identity import security as sec
 from app.modules.identity.models import AuditLog
 
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+@pytest.fixture()
+def login_reconcile_admin(
+    client,
+    db_engine,
+    make_user,
+    make_membership,
+    mfa_keyring,
+):
+    def _login(tenant: dict) -> dict:
+        username = f"reconcile-{uuid.uuid4().hex[:8]}"
+        user_id = str(uuid.uuid4())
+        secret = pyotp.random_base32()
+        make_user(
+            id=user_id,
+            password_hash=sec.hash_password("reconcile-password-123"),
+            mfa_secret_ref=mfa_keyring.encrypt(
+                secret,
+                context=f"user-mfa:{user_id}",
+            ),
+        )
+        member = make_membership(
+            tenant_id=tenant["id"],
+            user_id=user_id,
+            login_name=username,
+            display_name=username,
+            status="active",
+        )
+        role_id = str(uuid.uuid4())
+        with db_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO roles "
+                    "(tenant_id,id,created_at,updated_at,version,name,enabled) "
+                    "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
+                    "UNHEX(REPLACE(:role,'-','')),:now,:now,1,:name,1)"
+                ),
+                {
+                    "tenant": tenant["id"],
+                    "role": role_id,
+                    "now": _now(),
+                    "name": f"reconcile-{uuid.uuid4().hex[:8]}",
+                },
+            )
+            for code in ("messages.read", "messages.reconcile"):
+                connection.execute(
+                    text(
+                        "INSERT INTO role_permissions "
+                        "(tenant_id,id,created_at,updated_at,version,role_id,"
+                        "permission_code) VALUES "
+                        "(UNHEX(REPLACE(:tenant,'-','')),"
+                        "UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
+                        "UNHEX(REPLACE(:role,'-','')),:code)"
+                    ),
+                    {
+                        "tenant": tenant["id"],
+                        "id": str(uuid.uuid4()),
+                        "now": _now(),
+                        "role": role_id,
+                        "code": code,
+                    },
+                )
+            connection.execute(
+                text(
+                    "INSERT INTO member_roles "
+                    "(tenant_id,id,created_at,updated_at,version,membership_id,"
+                    "role_id) VALUES "
+                    "(UNHEX(REPLACE(:tenant,'-','')),"
+                    "UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
+                    "UNHEX(REPLACE(:member,'-','')),"
+                    "UNHEX(REPLACE(:role,'-','')))"
+                ),
+                {
+                    "tenant": tenant["id"],
+                    "id": str(uuid.uuid4()),
+                    "now": _now(),
+                    "member": member["id"],
+                    "role": role_id,
+                },
+            )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={
+                "tenant_code": tenant["code"],
+                "username": username,
+                "password": "reconcile-password-123",
+            },
+            headers={"Origin": "http://testserver"},
+        )
+        assert login.status_code == 202, login.text
+        challenge = login.json()["data"]
+        verify = client.post(
+            "/api/v1/auth/mfa/verify",
+            json={
+                "challenge_id": challenge["challenge_id"],
+                "code": pyotp.TOTP(secret).now(),
+            },
+            headers={"Origin": "http://testserver"},
+        )
+        assert verify.status_code == 200, verify.text
+        return {
+            "member_id": member["id"],
+            "csrf": client.get("/api/v1/auth/csrf").json()["data"]["token"],
+        }
+
+    return _login
 
 
 def _add_unknown_message(
@@ -485,3 +594,192 @@ def test_manual_reconciliation_is_tenant_bound_and_single_under_same_key(
         )
     assert len(records) == 1
     assert len(audits) == 1
+
+
+def _manual_reconcile_request(
+    version: int,
+    *,
+    key: str = "manual-reconcile-http-key",
+) -> tuple[dict, dict[str, str]]:
+    body = {
+        "target_status": "delivered",
+        "evidence_kind": "provider_export",
+        "evidence_ref": "export-http-001",
+        "observed_at": datetime.now(UTC).isoformat(),
+    }
+    headers = {
+        "Origin": "http://testserver",
+        "If-Match": f'"{version}"',
+        "Idempotency-Key": key,
+    }
+    return body, headers
+
+
+def test_manual_reconciliation_http_requires_headers_and_permission(
+    client,
+    db_engine,
+    outbound_ready,
+    login_reconcile_admin,
+    login_in_tenant,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    path = f"/api/v1/messages/{message['id']}/reconciliation"
+    body, headers = _manual_reconcile_request(message["version"])
+    admin = login_reconcile_admin(outbound_ready["tenant"])
+    assert (
+        client.post(path, json=body, headers={
+            **headers,
+            "X-CSRF-Token": "missing",
+        }).status_code
+        == 403
+    )
+
+    missing_match = client.post(
+        path,
+        json=body,
+        headers={
+            "Origin": "http://testserver",
+            "X-CSRF-Token": admin["csrf"],
+            "Idempotency-Key": "manual-reconcile-missing-match",
+        },
+    )
+    assert missing_match.status_code == 428
+
+    reader = login_in_tenant(outbound_ready["tenant"], codes=("messages.read",))
+    forbidden = client.post(
+        path,
+        json=body,
+        headers={
+            **headers,
+            "X-CSRF-Token": reader["csrf"],
+            "Idempotency-Key": "manual-reconcile-no-permission",
+        },
+    )
+    assert forbidden.status_code == 403
+
+
+def test_manual_reconciliation_http_settles_and_replays(
+    client,
+    db_engine,
+    outbound_ready,
+    login_reconcile_admin,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    admin = login_reconcile_admin(outbound_ready["tenant"])
+    path = f"/api/v1/messages/{message['id']}/reconciliation"
+    body, headers = _manual_reconcile_request(
+        message["version"],
+        key="manual-reconcile-http-success",
+    )
+    request_headers = {**headers, "X-CSRF-Token": admin["csrf"]}
+    success = client.post(path, json=body, headers=request_headers)
+    assert success.status_code == 200, success.text
+    assert success.headers["Cache-Control"] == "private, no-store"
+    assert success.headers["ETag"] == '"2"'
+    assert success.json()["data"]["message"]["status"] == "delivered"
+    assert success.json()["data"]["reconciliation"]["evidence_ref"] == "export-http-001"
+
+    replay = client.post(path, json=body, headers=request_headers)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["data"] == success.json()["data"]
+
+    stale = client.post(
+        path,
+        json={**body, "evidence_ref": "export-http-002"},
+        headers={
+            **headers,
+            "X-CSRF-Token": admin["csrf"],
+            "Idempotency-Key": "manual-reconcile-http-stale",
+        },
+    )
+    assert stale.status_code == 409
+
+
+def test_manual_reconciliation_http_rejects_non_m_identities(
+    client,
+    db_engine,
+    outbound_ready,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    path = f"/api/v1/messages/{message['id']}/reconciliation"
+    body, headers = _manual_reconcile_request(message["version"])
+
+    client.cookies.clear()
+    anonymous = client.post(path, json=body, headers=headers)
+    assert anonymous.status_code == 401
+
+    client.cookies.set("wa_support_session", "not-a-support-session")
+    support = client.post(path, json=body, headers=headers)
+    assert support.status_code == 401
+
+    client.cookies.clear()
+    api_key = client.post(
+        path,
+        json=body,
+        headers={**headers, "X-API-Key": "not-a-k-api-key"},
+    )
+    assert api_key.status_code == 401
+
+
+def test_manual_reconciliation_http_rejects_cross_tenant_message(
+    client,
+    db_engine,
+    outbound_ready,
+    login_reconcile_admin,
+    make_tenant,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    other_tenant = make_tenant()
+    admin = login_reconcile_admin(other_tenant)
+    body, headers = _manual_reconcile_request(message["version"])
+    response = client.post(
+        f"/api/v1/messages/{message['id']}/reconciliation",
+        json=body,
+        headers={**headers, "X-CSRF-Token": admin["csrf"]},
+    )
+    assert response.status_code == 404
+
+
+def test_manual_reconciliation_http_requires_idempotency_key(
+    client,
+    db_engine,
+    outbound_ready,
+    login_reconcile_admin,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    admin = login_reconcile_admin(outbound_ready["tenant"])
+    body, headers = _manual_reconcile_request(message["version"])
+    headers.pop("Idempotency-Key")
+    response = client.post(
+        f"/api/v1/messages/{message['id']}/reconciliation",
+        json=body,
+        headers={**headers, "X-CSRF-Token": admin["csrf"]},
+    )
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "invalid_body",
+    [
+        {"target_status": "sent"},
+        {"evidence_kind": "chat_screenshot"},
+        {"evidence_ref": "https://provider.example/export?id=1"},
+        {"observed_at": "2026-11-02T12:00:00"},
+    ],
+)
+def test_manual_reconciliation_http_rejects_invalid_evidence(
+    client,
+    db_engine,
+    outbound_ready,
+    login_reconcile_admin,
+    invalid_body,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    admin = login_reconcile_admin(outbound_ready["tenant"])
+    body, headers = _manual_reconcile_request(message["version"])
+    response = client.post(
+        f"/api/v1/messages/{message['id']}/reconciliation",
+        json={**body, **invalid_body},
+        headers={**headers, "X-CSRF-Token": admin["csrf"]},
+    )
+    assert response.status_code == 422
