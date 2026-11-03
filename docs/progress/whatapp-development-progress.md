@@ -605,8 +605,9 @@ flowchart LR
   运行日志预算旧值优先、online members 缺少 authz_version、Platform Job
   runtime OpenAPI 缺命令头、对话框错误和手写路径计数；全部修复后复评
   0 Critical / 0 Important / 0 Minor。
-- 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、
-  API Client 59、全 workspace lint/typecheck/test/build 通过。
+- CI 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、
+  API Client 59、frontend 2m52s、全 workspace lint/typecheck/test/build
+  通过（run 41642739119）。
 - 真实 Chrome/MySQL 组合验证 `/platform-jobs`、`/runtime-logs`、
   `/members` 和 `/conversations`；通用 Job create/physical delete 保持 405，
   人工补账保持零 provider 调用与 tenant-B 零写入。

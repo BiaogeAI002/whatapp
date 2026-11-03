@@ -55,12 +55,15 @@ b8f3d1a6c942
 
 全量门禁：
 
-- 隔离 MySQL 后端：**1408 passed**，耗时 **22 分 17 秒**
+- CI 隔离 MySQL 后端：**1408 passed**，耗时 **36 分 31 秒**
 - line **92.79%** / branch **80.77%**
 - Admin：**318 passed**
 - API Client：**59 passed**
 - 全 workspace lint/typecheck/test/build：通过
 - 组合验收 harness helper：**3 passed**
+- 最终集成分支 CI：
+  [run 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)；
+  frontend `2m52s`。
 
 ## 真实 Chrome / MySQL
 

@@ -15,9 +15,10 @@
 - 最终组合真实 Chrome/MySQL 使用隔离库、FastAPI 8101、Vite 5177 和 Chrome
   155：Platform Job cancel/retry 控件与 405 禁止面、runtime-log 脱敏、
   online-members 停用排除、人工补账与零 provider 调用全部通过。
-- 全量后端 **1408 passed / 22m17s**，line **92.79%** / branch **80.77%**；
-  Admin **318 passed**、API Client **59 passed**，全 workspace
-  lint/typecheck/test/build 通过。
+- CI 全量后端 **1408 passed / 36m31s**，line **92.79%** / branch
+  **80.77%**；Admin **318 passed**、API Client **59 passed**，frontend
+  `2m52s` 且全 workspace lint/typecheck/test/build 通过。CI
+  [run 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)。
 - 证据见 `docs/delivery/F21-WAVE2-INTEGRATION-TEST.md` 和
   `docs/delivery/artifacts/f21-wave2/`。集成分支不合并 `main`；
   `REV-049` 记录独立复核通过，仍等待后续 GPT 合并审查。

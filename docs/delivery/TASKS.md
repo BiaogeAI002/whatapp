@@ -8,7 +8,8 @@
 
 - F21 Wave-2 集成分支 `integration/f21-wave2` 已合并 H1C、F21.01-E/F 和
   人工 unknown 补账，修复独立审查 3 Important / 2 Minor 后，组合
-  Chrome/MySQL、全量后端 1408 passed 与全 workspace 门禁通过；
+  Chrome/MySQL、全量后端 1408 passed 与全 workspace 门禁通过
+  （[CI 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)）；
   `REV-049` 独立复核通过，尚未合并 `main`。
 - 本功能分支基于 `origin/main = 722a0da` 创建；H1C 只提交到独立功能分支，
   不合入 `main`。
