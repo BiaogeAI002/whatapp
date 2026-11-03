@@ -2,7 +2,7 @@
 
 日期：2026-11-03
 分支：`integration/f21-wave2`
-状态：**integration local accepted；REV-047/048 原状态不变；未合并 `main`**
+状态：**integration local accepted；REV-049 reviewed/connected；未合并 `main`**
 
 ## 集成范围
 
@@ -53,6 +53,15 @@ b8f3d1a6c942
 - 完整 OpenAPI contract：**12 passed**
 - PlatformJobsView：**12 passed**
 
+全量门禁：
+
+- 隔离 MySQL 后端：**1408 passed**，耗时 **22 分 17 秒**
+- line **92.79%** / branch **80.77%**
+- Admin：**318 passed**
+- API Client：**59 passed**
+- 全 workspace lint/typecheck/test/build：通过
+- 组合验收 harness helper：**3 passed**
+
 ## 真实 Chrome / MySQL
 
 环境：隔离 MySQL `wa_f21_wave2_acceptance_final_test`、FastAPI `8101`、
@@ -93,4 +102,5 @@ Vite `5177`、Chrome `155.0.8059.84` / CDP `19226`。
 - 本分支只做累计集成与审查修复，不新增上述功能之外的产品能力。
 - 通用 Platform Job 创建、网页物理删除 Job、provider 远端删除、批量补账
   和备份回写保持不开放。
-- 不合并或推送 `main`；`REV-047`、`REV-048` 的审核状态不因集成自动改变。
+- 不合并或推送 `main`；`REV-049` 只批准集成分支，后续 `main` 合并仍按
+  当前 GPT 审查与用户授权执行。

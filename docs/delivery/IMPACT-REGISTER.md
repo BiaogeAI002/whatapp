@@ -1591,6 +1591,30 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
 AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
+<a id="impact-050"></a>
+
+## IMPACT-050：F21 Wave-2 累计集成（2026-11-03）
+
+| 项 | 当前值 |
+| --- | --- |
+| 集成分支 | `integration/f21-wave2` |
+| 功能状态 | H1C + F21.01-E/F + 人工 unknown 补账组合 local accepted |
+| 独立技术复查 | REV-049 reviewed/connected；未合并 `main` |
+
+- 合并后只保留一条线性迁移链：
+  rev40 H1C → rev41 runtime logs → rev42 manual reconciliation。
+- Independent review 的三个 Important 已关闭：日志预算优先最新记录、
+  online members 校验 authz_version、Platform Job cancel/retry runtime
+  OpenAPI 声明必需头；两个 Minor 的对话框错误展示和路径计数也修复。
+- 通用 `POST /platform-jobs` 与物理 `DELETE /platform-jobs/{id}` 仍为 405；
+  Job 记录不开放网页物理删除。
+- 真实 Chrome/MySQL 组合验证四类页面；人工补账保持零 provider 调用和
+  tenant-B 零写入。
+- 全量后端 1408 passed、line 92.79% / branch 80.77%；Admin 318、
+  Client 59、全 workspace 构建通过。
+- 证据：[F21-WAVE2-INTEGRATION-TEST.md](F21-WAVE2-INTEGRATION-TEST.md)、
+  `artifacts/f21-wave2/acceptance-result.json` 与四张截图。
+
 <a id="impact-041"></a>
 
 ## IMPACT-041：F21.02 人工 unknown 消息补账（2026-11-03）

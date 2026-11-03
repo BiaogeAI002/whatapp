@@ -649,6 +649,26 @@ AC21.01 的通知重试/通知日志部分。
 - AC21.01 的本地通知日志/重试闭环完成；真实 SMTP 仍为 not_run。
 - F21.01-D 转 connected；REV-039 independent review pending。
 
+## 2026-11-03 F21 Wave-2 累计集成
+
+范围：H1C Platform Job 命令、F21.01-E/F 可观测性和 F21.02 人工 unknown
+补账的组合迁移、权限、契约、页面和真实 Chrome/MySQL；不关闭完整 AC21.02。
+
+- 合并后 Alembic 链为 rev40 H1C → rev41 runtime logs → rev42 manual，
+  单 head；定向 upgrade/downgrade/check 通过。
+- 独立审查首轮 3 Important / 2 Minor 全部修复并由复评关闭：
+  日志最新性、在线成员 authz_version、Platform Job runtime 命令头、
+  对话框错误可见性和手写路径计数。
+- Platform Job pending/running/failed 控件按状态与权限显示；
+  `POST /platform-jobs` 和物理 `DELETE /platform-jobs/{id}` 仍为 405。
+- Runtime logs 返回 3 条安全摘要且不泄露 path/message/stack/secret；
+  online members 只显示最近 5 分钟 active、同 authz_version 会话。
+- 人工补账 unknown→delivered、quota consumed、记录/审计/幂等各 1；
+  跨租户 404、陈旧 409、tenant B 零写入、provider 调用和重发控件均为 0。
+- 全量后端 1408 passed，line 92.79% / branch 80.77%；Admin 318、
+  API Client 59 和全 workspace build 通过。
+- 证据：[F21-WAVE2-INTEGRATION-TEST.md](../delivery/F21-WAVE2-INTEGRATION-TEST.md)。
+
 ## 2026-11-02 F21.01-E 运行日志只读
 
 范围：P-only 安全日志摘要查询与只读页面；多实例聚合、长期保留、告警和删除不包含。

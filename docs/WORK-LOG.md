@@ -1,5 +1,27 @@
 # 文档工作记录
 
+## 2026-11-03：F21 Wave-2 累计集成与独立复核
+
+- 从 `origin/main=722a0da` 建立 `integration/f21-wave2`，按
+  H1C `f1705cf` → F21.01-E/F `d84db82` → 人工补账 `f73752a` 顺序合并，
+  合并提交分别为 `affef5e`、`4481a12`、`4b90738`。
+- Alembic 线性链固定为
+  `b8f3d1a6c942 -> d4a1b7c9e2f0 -> f21_01e_runtime_logs_read -> c9e2f4a7b615`，
+  单一 head；定向迁移往返和 `alembic check` 通过。
+- 独立审查首轮发现 3 Important / 2 Minor：runtime logs 预算取旧值、
+  online members 未剔除 authz_version 失效会话、Platform Job runtime
+  OpenAPI 缺命令头、对话框错误被遮挡、手写路径总数过期。全部先写失败测试
+  再修复，提交 `dc2c0d6`；复评为 0 Critical / 0 Important / 0 Minor。
+- 最终组合真实 Chrome/MySQL 使用隔离库、FastAPI 8101、Vite 5177 和 Chrome
+  155：Platform Job cancel/retry 控件与 405 禁止面、runtime-log 脱敏、
+  online-members 停用排除、人工补账与零 provider 调用全部通过。
+- 全量后端 **1408 passed / 22m17s**，line **92.79%** / branch **80.77%**；
+  Admin **318 passed**、API Client **59 passed**，全 workspace
+  lint/typecheck/test/build 通过。
+- 证据见 `docs/delivery/F21-WAVE2-INTEGRATION-TEST.md` 和
+  `docs/delivery/artifacts/f21-wave2/`。集成分支不合并 `main`；
+  `REV-049` 记录独立复核通过，仍等待后续 GPT 合并审查。
+
 ## 2026-11-02：F21.01 E/F 真实 Chrome 冒烟
 
 - 在 `feat/f21.01-observability-batch` 运行真实 Chrome/隔离 MySQL，验证

@@ -19,7 +19,7 @@
 | F11–F14 营销、模板、发布、公开页面 | 有历史 Demo 或设计资料 | 对应真实业务 API 与完整链路 | 尚未形成真实业务闭环，后续 T07–T09 |
 | F15–F19 分析、访客、套餐、出口、配置 | 有历史 Demo 或共用基础设施 | 对应独立功能的真实业务 API 与完整页面 | 尚未形成真实业务闭环，后续 T10–T12 |
 | F20 内容资源 | 私有文件扫描/下载票据/引用保护/删除/保留、公告及字典 | 配额、预览/缩略图、公开分享、平台全局内容 | 部分完成，后续 T12 |
-| F21 运维审计 | 审计、通知 capture/SMTP 适配、P-only 单进程运行日志安全摘要、在线成员只读、受控 Job 操作/恢复/对账、Platform Job 域名验证取消/重试、人工 unknown 补账、同域活动 Job 唯一性与执行前撤权复验、Contact 隐私审批/导出/本地擦除、本地加密备份及隔离恢复 | 真实 SMTP smoke、生产 RPO/RTO、对象存储/跨区恢复、多实例日志聚合及剩余平台命令 | 部分完成，后续 T12/T14 |
+| F21 运维审计 | 审计、通知 capture/SMTP 适配、P-only 单进程运行日志安全摘要、在线成员只读、受控 Job 操作/恢复/对账、Platform Job 域名验证取消/重试、人工 unknown 补账、Wave-2 累计集成、同域活动 Job 唯一性与执行前撤权复验、Contact 隐私审批/导出/本地擦除、本地加密备份及隔离恢复 | 真实 SMTP smoke、生产 RPO/RTO、对象存储/跨区恢复、多实例日志聚合及剩余平台命令 | 部分完成，后续 T12/T14 |
 | F22 演示商店 | 历史本地 Demo | 服务端商品/订单与模拟支付闭环 | 尚未开始真实业务实现，后续 T13/DEC06 |
 
 按 F01–F22 统计：**5 个当前批准范围完成、7 个部分完成、10 个 Demo/尚无对应真实 API 页面**；共 12 个功能域有真实实现。这是范围分类，不是按工时加权的产品完成百分比。页面注册表中的 `connected` 只覆盖登记切片，不能据此把整个功能域标为完成。
@@ -596,3 +596,18 @@ flowchart LR
   往返和 JSON/diff 门禁通过（run 41621249551）。
 - F21.02 人工补账 connected；REV-048 independent review pending，完整
   AC21.02、provider 远端删除和备份回写仍未关闭；不合并 `main`。
+
+### 2026-11-03 F21 Wave-2 累计集成
+
+- `integration/f21-wave2` 合并 H1C、F21.01-E/F 与人工 unknown 补账，
+  形成 rev40 → rev41 → rev42 单迁移 head；未合并 `main`。
+- 独立审查首轮发现 3 Important / 2 Minor，均为组合后才暴露的问题：
+  运行日志预算旧值优先、online members 缺少 authz_version、Platform Job
+  runtime OpenAPI 缺命令头、对话框错误和手写路径计数；全部修复后复评
+  0 Critical / 0 Important / 0 Minor。
+- 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、
+  API Client 59、全 workspace lint/typecheck/test/build 通过。
+- 真实 Chrome/MySQL 组合验证 `/platform-jobs`、`/runtime-logs`、
+  `/members` 和 `/conversations`；通用 Job create/physical delete 保持 405，
+  人工补账保持零 provider 调用与 tenant-B 零写入。
+- REV-049 记录 reviewed/connected；仍等待后续 GPT 审查合并 `main`。
