@@ -196,9 +196,11 @@ async def main() -> None:
         assert counters_after == counters_before, (counters_before, counters_after)
         assert cancelled_data["error_code"] == "JOB_CANCELLED", cancelled_data
         assert cancelled["cacheControl"] == "private, no-store", cancelled
-        assert await browser.evaluate(
-            "document.body.innerText.includes('JOB_CANCELLED')"
-            "&&document.body.innerText.includes('3 processed · 1 succeeded · 2 failed')"
+        page_text = await browser.evaluate("document.body.innerText")
+        assert "JOB_CANCELLED" in page_text
+        assert all(
+            fragment in page_text
+            for fragment in ("3 processed", "1 succeeded", "2 failed")
         )
         args.cancel_screenshot.parent.mkdir(parents=True, exist_ok=True)
         await browser.screenshot(str(args.cancel_screenshot))

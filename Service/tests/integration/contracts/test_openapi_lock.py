@@ -55,11 +55,17 @@ def test_handwritten_openapi31_covers_api21_platform_jobs():
 
     collection = handwritten_paths["/platform-jobs"]
     detail = handwritten_paths["/platform-jobs/{id}"]
-    cancel = handwritten_paths["/platform-jobs/{id}/cancel"]["post"]
-    retry = handwritten_paths["/platform-jobs/{id}/retry"]["post"]
+    cancel_path = handwritten_paths["/platform-jobs/{id}/cancel"]
+    retry_path = handwritten_paths["/platform-jobs/{id}/retry"]
+    cancel = cancel_path["post"]
+    retry = retry_path["post"]
 
-    assert "post" not in collection
-    assert "delete" not in detail
+    assert set(collection) == {"get"}
+    assert set(detail) == {"get"}
+    assert set(cancel_path) == {"post"}
+    assert set(retry_path) == {"post"}
+    assert "requestBody" not in cancel
+    assert "requestBody" not in retry
     assert collection["get"]["security"] == [{"P": []}]
     assert detail["get"]["security"] == [{"P": []}]
     assert cancel["security"] == [{"P": []}]

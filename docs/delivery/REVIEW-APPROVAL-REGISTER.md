@@ -668,7 +668,10 @@ REV-003 本次已确认 API-CONTRACT、runtime lock、生成 TypeScript、API Cl
 `docs/api/OPENAPI-31.json` 的 API21 四路径、`PlatformJobView` 关键字段和
 cancel/retry 的 `If-Match`/`Idempotency-Key`，契约回归 RED→GREEN 通过。
 `test/f21-h1c-cancel-chrome` 另以真实 Chrome/MySQL 复验取消计数保持不变、
-`JOB_CANCELLED` 展示、replay 200 与 retry child。按用户边界未合并 `main`。
+`JOB_CANCELLED` 展示、replay 200 与 retry child。runtime lock 的生成 schema
+目前未声明命令 header 参数；手写 OpenAPI 按已批准的 API-CONTRACT 明确声明
+`If-Match`/`Idempotency-Key`，两者是语义一致而非字节级同形。按用户边界未
+合并 `main`。
 
 ## 关闭规则
 

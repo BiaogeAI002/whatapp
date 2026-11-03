@@ -123,6 +123,8 @@ def seed() -> dict[str, Any]:
         status="pending",
         error_code=None,
         current=current,
+        # 仅用于取消语义验收：人为注入非零计数，验证 cancel 不伪造或清零；
+        # 真实 pending Job 通常从 0/0/0 开始。
         processed=3,
         succeeded=1,
         failed=2,
