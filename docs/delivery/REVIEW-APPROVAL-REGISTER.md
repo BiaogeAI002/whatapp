@@ -661,7 +661,10 @@ write 为 0；竞态栅栏、号码 mask 与只读成员由自动化回归覆盖
 80.83%、真实 Chrome/MySQL 与全套静态/前端/迁移/契约门禁。集成后重新执行
 Platform Jobs/worker/迁移/OpenAPI 定向 80 passed、Admin 303、Client 57；
 [`ci-full` run 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
-通过 backend 1357 passed / line 92.83% / branch 80.81%，frontend 2m12s。
+通过 backend 1357 passed / line 92.83% / branch 80.81%，frontend 2m12s；
+收口批次代码提交 `7c048e8` 的
+[`ci-full` run 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
+再通过 backend 1358 passed / 同覆盖率门槛，frontend 2m28s。
 
 REV-003 本次已确认 API-CONTRACT、runtime lock、生成 TypeScript、API Client
 和 CI 重新生成结果一致；并在独立契约分支补齐手写

@@ -1,5 +1,17 @@
 # 文档工作记录
 
+## 2026-11-02：F21.02-H1C 收口批次最终门禁
+
+- API21 契约分支与真实 Chrome 验收分支已合并到
+  `fix/f21-h1c-closeout-batch`，最终代码提交 `7c048e8`；`origin/main`
+  仍为 `722a0da`，未合并。
+- [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
+  成功：后端 `1358 passed in 1838.47s`，line **92.83%** / branch
+  **80.81%**；前端 `2m28s`，lint/typecheck/test/build 与生成契约清洁检查
+  通过。迁移往返、`alembic check`、Ruff、mypy 和 health/version smoke 通过。
+- 最终审查无 Critical/Important；四个 Minor 已分别通过方法集合/无请求体断言、
+  低耦合页面计数片段、fixture-only 注释和 runtime lock/header 语义说明收口。
+
 ## 2026-11-02：F21.02-H1C API21 手写 OpenAPI 收口（REV-003）
 
 - 在独立分支 `docs/f21-h1c-openapi21-contract` 补齐 `docs/api/OPENAPI-31.json`

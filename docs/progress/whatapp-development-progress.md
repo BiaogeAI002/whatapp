@@ -48,7 +48,9 @@
   通过后端 1357 passed / line 92.83% / branch 80.81% 和前端全量门禁。
   该分支尚未并入 `main`；F21 整体仍是部分完成。API21 手写
   `OPENAPI-31.json` 已由独立契约分支收口；真实 Chrome 已复验取消计数保持
-  `(3,1,2)`、`JOB_CANCELLED` 展示与 retry child。两项结果进入独立批次分支，
+  `(3,1,2)`、`JOB_CANCELLED` 展示与 retry child。收口批次代码提交 `7c048e8`
+  的 [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
+  通过后端 1358 passed / line 92.83% / branch 80.81% 与前端全量门禁；
   不改变 `main`。
 
 详细依据：[任务清单](../delivery/TASKS.md)、[前后端接入矩阵](../delivery/FRONTEND-API-INTEGRATION-MATRIX.md)、[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)、[首批补审](../delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批补审与机器结果](../delivery/REV-025-042-TECHNICAL-REVIEW.md)、[影响登记](../delivery/IMPACT-REGISTER.md)、[工作记录](../WORK-LOG.md)。文档进度与 PNG/SVG 图片分开维护；本次保留已有图片，不把旧图当作最新状态证据，也不以图片替换 Mermaid 源码。
