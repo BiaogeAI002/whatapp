@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - implemented contract coverage",
     "version": "0.3.0",
-    "description": "Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
+    "description": "Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings and F21.01-E platform runtime-log reads. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
   },
   "servers": [
     {
@@ -15000,6 +15000,104 @@
           "settings"
         ]
       }
+    },
+    "/platform-runtime-logs": {
+      "get": {
+        "summary": "平台运行日志安全摘要",
+        "description": "身份：P，权限 platform.runtime_logs.read。只读查询单进程本地 JSON 日志的脱敏摘要；不接受租户 M、支持 S 或 API Key K。",
+        "security": [
+          {
+            "P": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "info",
+                "warning",
+                "error"
+              ]
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "运行日志安全摘要；响应 Cache-Control 为 private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_list_RuntimeLogView__"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          }
+        },
+        "operationId": "Getplatform_runtime_logs"
+      }
     }
   },
   "components": {
@@ -21106,6 +21204,87 @@
         ],
         "title": "SettingCandidateView",
         "type": "object"
+      },
+      "RuntimeLogView": {
+        "type": "object",
+        "required": [
+          "occurred_at",
+          "level",
+          "event",
+          "component",
+          "request_id",
+          "summary"
+        ],
+        "description": "运行日志白名单投影；不包含原始消息、请求方法/路径/query、异常栈、文件绝对路径、token、Cookie 或秘密。",
+        "properties": {
+          "occurred_at": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ]
+          },
+          "event": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "SingleEnvelope_list_RuntimeLogView__": {
+        "type": "object",
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeLogView"
+            }
+          },
+          "trace_id": {
+            "type": "string"
+          }
+        }
       }
     },
     "responses": {

@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from app.modules.runtime_logs import service
 from app.modules.runtime_logs.service import read_runtime_logs
 
 
@@ -140,3 +141,86 @@ def test_unknown_event_summary_is_fixed(tmp_path: Path):
     assert rows[0]["summary"] == "Unstructured log message omitted"
     assert rows[0]["event"] == ""
     assert rows[0]["metadata"] == {}
+
+
+def test_numeric_rotations_are_read_and_out_of_range_sibling_is_ignored(tmp_path: Path):
+    (tmp_path / "app.jsonl.1").write_text(
+        _line(
+            {
+                "ts": "2026-11-03T05:00:02+0000",
+                "level": "INFO",
+                "logger": "app.core.request_logging",
+                "event": "http_access",
+                "request_id": "rotated-app",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "error.jsonl.2").write_text(
+        _line(
+            {
+                "ts": "2026-11-03T05:00:03+0000",
+                "level": "ERROR",
+                "logger": "app.core.errors",
+                "event": "unhandled_error",
+                "request_id": "rotated-error",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app.jsonl.10").write_text(
+        _line(
+            {
+                "ts": "2026-11-03T05:00:04+0000",
+                "level": "INFO",
+                "logger": "app.core.request_logging",
+                "event": "http_access",
+                "request_id": "ignored-ten",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    rows = read_runtime_logs(tmp_path)
+
+    assert {row["request_id"] for row in rows} == {
+        "rotated-app",
+        "rotated-error",
+    }
+
+
+def test_global_line_budget_caps_total_scan(
+    monkeypatch,
+    tmp_path: Path,
+):
+    monkeypatch.setattr(service, "_MAX_TOTAL_LINES", 1)
+    (tmp_path / "app.jsonl").write_text(
+        _line(
+            {
+                "ts": "2026-11-03T05:00:02+0000",
+                "level": "INFO",
+                "logger": "app.core.request_logging",
+                "event": "http_access",
+                "request_id": "newest",
+            }
+        )
+        + "\n"
+        + _line(
+            {
+                "ts": "2026-11-03T05:00:01+0000",
+                "level": "INFO",
+                "logger": "app.core.request_logging",
+                "event": "http_access",
+                "request_id": "older",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    rows = read_runtime_logs(tmp_path)
+
+    assert len(rows) == 1
