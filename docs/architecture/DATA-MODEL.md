@@ -174,6 +174,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `tenant_subscriptions` T | plan_id:Id!、starts_at:Time!、ends_at:Time!、status:active/expired/cancelled! | 当前有效订阅不能重叠；权益快照保留 |
 | `quota_reservations` T | metric:V(40)!、units:Int!、operation_id:Id!、period_start:Time!、status:SM11!、expires_at:Time! | tenant+metric+operation 唯一；units>0；并发锁额度桶 |
 | `quota_buckets` T | metric:V(40)!、period_start:Time!、limit:Int!、reserved:Int=0、consumed:Int=0 | tenant+metric+period 唯一；reserved/consumed 非负；原子 compare/update |
+| `message_reconciliation_records` T | message_id:Id!、actor_membership_id:Id!、target_status:accepted/delivered/read/failed!、evidence_kind:provider_export/support_ticket!、evidence_ref:V(255)!、observed_at:Time!、request_hash:V(64)! | rev42；tenant+message 唯一；只追加；message/actor 使用 tenant 复合 FK；不保存正文、联系方式或 provider 原始载荷 |
 | `usage_ledger` T | event_id:Id!、metric:V(40)!、units:Int!、price_version_id:Id!、amount_minor:Money!、currency:V(3)!、adjusts_entry_id:Id?、occurred_at:Time! | tenant+event_id 唯一；只增；负调整必须有被调整引用/理由 |
 | `price_versions` G | metric:V(40)!、currency:V(3)!、unit_price_minor:Money!、effective_at:Time! | 定价按 DEC09；不覆盖历史 |
 | `billing_statements` T | period_start:Time!、period_end:Time!、currency:V(3)!、amount_minor:Money!、ledger_digest:V(64)! | tenant+period+currency+版本；估算/实际来源区分 |
@@ -212,6 +213,12 @@ rev39 落库 `platform_job_runs` 的上述冻结字段，并增加
 attempt、next_retry_at 支撑有界 DNS worker，resource/result resource 均指向
 domain UUID。`platform_member` 的 initiator 为平台成员 UUID，`system` 为批准的
 服务身份 UUID，二者均不对外返回。
+
+F21.02 人工补账的 rev42 `message_reconciliation_records` 是 unknown 消息的
+不可变人工证据。记录、消息状态、quota 结算、租户审计和 `idempotency_records`
+必须同一事务提交；`messages.reconcile` 仅面向 MFA-managed M 会话。一个消息
+只能有一条人工补账记录，正向目标 consume、failed release，之后可信 provider
+证据仍可按 SM04 单调推进，不得把人工记录当成可修改的 provider 回执。
 | `notification_deliveries` T | kind:member_invitation/password_reset!、channel:email!、recipient_masked、payload_ciphertext?、payload_expires_at、status:SM14.notification!、attempt_count、lease/generation、retryable、provider_id?、last_error_code? | rev37；可变当前状态，payload 仅短时加密保存，过期清除；unknown 永不重发 |
 | `notification_attempts` T | notification_id:Id!、attempt_no:Int!、outcome:accepted/failed/unknown!、provider_id?、error_code?、trace_id! | rev37；只追加；tenant+notification+attempt_no 唯一；不存正文、令牌或原始 provider 响应 |
 | `notification` permission/menu | `notifications.read`、`notifications.retry`、`menu.notification-logs` | rev38；两项均属管理员 MFA 权限；retry 另需 CSRF/If-Match/Idempotency-Key |

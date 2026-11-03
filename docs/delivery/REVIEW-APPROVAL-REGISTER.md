@@ -12,7 +12,7 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `main` |
-| 当前审核输入 | REV-001–REV-046；累计功能栈已在完整门禁通过后合入本地 `main` |
+| 当前审核输入 | REV-001–REV-046；REV-048 为人工 unknown 补账待审项；累计功能栈已在完整门禁通过后合入本地 `main` |
 | `main` / `origin/main` | `f9c190c`（本次进度更新开始前已推送的文档基线；代码修复基线仍为 `c6389ac`）；两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
@@ -78,6 +78,7 @@
 | REV-044 | F21.02-H1C-A 域名验证 Platform Job worker 合入前 | 当前 GPT 技术复查发现 DNS 响应来源/question/answer 边界、租户终态复验和第五次租约恢复缺口；已修复 connected UDP、question/answer 校验、最终 Tenant 行锁、耗尽任务终结并补回归 | 用户要求继续下一个开发计划并回复“开始” | 修复后真实回环 UDP DNS 23 passed；affected-domain 与 F08.03-A 组合回归、Ruff、mypy、compileall 和 diff check 通过 | **passed and merged 2026-11-01** |
 | REV-045 | F05.03-A 连接详情、能力与状态事件合入前 | 当前 GPT 技术复查发现详情号码未脱敏、请求/分页响应跨连接混入、health-check 终态可切换当前详情、只读成员证据缺失；已修复 mask、request generation、连接 ID fence 并补竞态与只读权限回归 | 用户回复“开始”批准 F05.03-A 计划 | Admin 竞态/权限回归；真实 Chrome/Evolution health-check、能力和 25 条分页事件复验通过，provider write 为 0 | **passed and merged 2026-11-01** |
 | REV-046 | F08.03-A 评审工件下载与 read_connection 只读 Job 合入前 | 当前 GPT 复查实现边界：M+MFA、`api_keys.read`+`connections.read` 双权限、租户/成员/连接版本领取复验、独立 Job kind、provider 只读、成功/失败零连接事实写入；前端无任意 URL/body、发送、账单或额度入口 | 用户明确要求当前 GPT 直接处理审核并继续推进既定 F08.03-A | 独立 MySQL；受影响后端 62 passed；Client/Admin 全 workspace lint/typecheck/test/build；真实 Evolution `fetch_status` + Chrome 按钮下载/轮询/权限拒绝；连接四项事实不变 | **reviewed, connected and merged 2026-11-01** |
+| REV-048 | F21.02 人工 unknown 消息补账合入前 | M-only permission/MFA/CSRF/If-Match/幂等、事务与并发 replay、observed_at 窗口、不可变记录、quota/消息/审计同事务、K 隔离和无重发/provider 调用已完成实现与真实 Chrome/MySQL 验收；独立技术复查待执行 | 用户批准人工补账契约并明确不新增通用 Platform Job create/delete、不开放 Job 物理删除 | 全量后端 1329 passed / line 92.91% / branch 80.97%；定向 29、Client 57、ConversationsView 17、全 workspace build；真实 Chrome/MySQL 证据 | **implementation local accepted；independent review pending；未合并 `main`** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -545,6 +546,32 @@ branch 80.02%、Ruff、mypy 170 files、Alembic check、`pnpm check`、Compose
 当前证据：`docs/delivery/F21.01B-PERMISSION-AUDIT-TEST.md`、验收 JSON、
 真实 Chrome 截图、角色/成员 77 passed、邀请 19 passed、全量 1048 passed、
 coverage line 92.77% / branch 80.28% 和安全差异测试。本次当前 GPT 技术补审与最终门禁通过；见[本批报告](REV-025-042-TECHNICAL-REVIEW.md)。
+
+### REV-048 F21.02 人工 unknown 消息补账
+
+技术复查待核对：
+
+- `messages.reconcile` 是否仅在 ADMIN_PERMISSIONS/MFA-managed M 会话可用，
+  K/S/匿名/普通 reader 是否在查找和写入前拒绝。
+- 仅 outbound text unknown 且存在 `reconciliation_required` 预留可执行；
+  accepted/delivered/read consume、failed release，且状态不可重开。
+- Message、QuotaReservation、MessageReconciliationRecord、AuditLog 与
+  IdempotencyRecord 是否在同一事务提交，任何 insert/audit 失败是否零业务写入。
+- MySQL REPEATABLE READ 下 preflight/current/replay 锁顺序是否阻止同 key
+  双记录，且过期 key、不同 hash、撤权后 replay 是否 fail-closed。
+- tenant/message/member 复合绑定、跨租户 404、同 UUID 跨表隔离、observed_at
+  窗口和 target/evidence 闭集是否以服务层为准而非只依赖 DTO。
+- HTTP 层 M-only security、CSRF/Origin、Idempotency-Key 400、If-Match 428、
+  陈旧 409、非法 422、no-store/ETag 是否与 OpenAPI/Client 一致。
+- K `ApiMessageView` 是否不泄露资格字段；Conversations UI 是否只依据服务端
+  `reconciliation_required=true` 展示，且无原始证据、重发、通用修改或删除面。
+- 真实 Chrome/MySQL 是否证明 provider attempt/receipt/call 为 0、tenant B
+  零写入，并保留截图、JSON 和 SHA 证据。
+
+当前证据：
+[F21.02-MANUAL-RECONCILIATION-TEST.md](F21.02-MANUAL-RECONCILIATION-TEST.md)、
+验收 JSON、截图、定向 29 passed、Client 57、ConversationsView 17。
+REV-048 保持 pending，等待后续 GPT 技术复查；本分支不合并 `main`。
 
 ### REV-043 F21.02-I Provider 主动消息对账
 

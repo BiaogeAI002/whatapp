@@ -1395,3 +1395,28 @@
 - 修复提交 c6389ac0489227a5999d29b4677861a45d7ac31d 已快进 main；合并后干净 main 67 项回归通过（23.79 秒）。
 - push 成功：27ce5fd..c6389ac main -> main。原 27 项债务均完成当前 GPT 技术补审，不声称第二代理结论；产品和生产门槛保持原边界。
 - 原 13 个用户修改路径已备份、按路径保存并恢复，未进入本次提交；备份和命名 stash 保留。
+
+## 2026-11-03 F21.02 人工 unknown 消息补账
+
+- 新增 rev42 `message_reconciliation_records` 与 `messages.reconcile`；记录按
+  tenant+message 唯一且只追加，message/actor 使用 tenant 复合外键。
+- M-only `POST /messages/{id}/reconciliation` 要求 MFA、CSRF/Origin、精确
+  If-Match、16-128 ASCII Idempotency-Key；仅 outbound text unknown 且存在
+  `reconciliation_required` 预留可执行。K 不暴露资格字段。
+- accepted/delivered/read consume、failed release；消息、quota、不可变记录、
+  审计和幂等同事务。同 key/hash 重放返回原结果，MySQL REPEATABLE READ 下
+  重放使用 locking read；跨租户/并发/撤权/审计失败均 fail-closed。
+- API Client、OpenAPI、生成 TypeScript 和 `/conversations` 受控抽屉已接入；
+  页面只依据服务器 `reconciliation_required=true` 展示，不显示原始证据，
+  不提供重发或 demo fallback。
+- 真实 Chrome 155 + 隔离 MySQL：unknown/version 1 -> delivered/version 2，
+  reservation consumed，bucket `0/1/20`，记录/审计/幂等各 1；同 key 重放
+  成功，跨租户 404、陈旧版本 409，tenant B 零写入，DeliveryAttempt/回执/
+  provider 调用均为 0。截图 SHA-256
+  `a005a2ca62a7ccd23767f2f7f074158ba263ef214889ca77414e09c698ac0297`。
+- 隔离 MySQL 全量后端 1329 passed（1247.97 秒），line 92.91% /
+  branch 80.97%；Ruff、mypy 197、compileall、Alembic 往返/check、
+  `pnpm check`、JSON 和 diff check 通过。
+- 证据见 `docs/delivery/F21.02-MANUAL-RECONCILIATION-TEST.md` 和
+  `docs/delivery/artifacts/f2102-manual-reconciliation/`。人工补账切片
+  local accepted/connected；REV-048 independent review pending，不合并 `main`。

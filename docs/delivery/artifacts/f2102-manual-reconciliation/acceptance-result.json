@@ -1,0 +1,26 @@
+{
+  "flow": "unknown to delivered",
+  "message_id": "c0f85e3c-3e9d-49f1-9ac6-87034e04a69d",
+  "message_version_before": 1,
+  "message_version_after": 2,
+  "reconciliation_required_before": true,
+  "reconciliation_required_after": false,
+  "reservation_after": "consumed",
+  "bucket_after": {
+    "reserved": 0,
+    "consumed": 1,
+    "limit": 20
+  },
+  "evidence_kind": "provider_export",
+  "evidence_ref": "export-demo-001",
+  "audit_count": 1,
+  "idempotency_replay": true,
+  "stale_version_status": 409,
+  "cross_tenant_status": 404,
+  "provider_call": false,
+  "resend_control_present": false,
+  "tenant_b_zero_write": true,
+  "no_payload_leak": true,
+  "screenshot": "docs/delivery/artifacts/f2102-manual-reconciliation/01-reconcile.png",
+  "screenshot_sha256": "a005a2ca62a7ccd23767f2f7f074158ba263ef214889ca77414e09c698ac0297"
+}

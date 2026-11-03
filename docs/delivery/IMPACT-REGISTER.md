@@ -1534,6 +1534,32 @@ T06-A1H 已关闭三项实现风险：filter-bound cursor、100 条以上话术�
 真实 SMTP、短信/OAuth/翻译/出口、最终送达回执和完整保留清理仍在后续。
 AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
+<a id="impact-041"></a>
+
+## IMPACT-041：F21.02 人工 unknown 消息补账（2026-11-03）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/f2102-manual-unknown-reconciliation` |
+| 功能状态 | F21.02 人工补账 local accepted / connected |
+| 独立技术复查 | REV-048 pending；未合并 `main` |
+
+- rev42 新增不可变 `message_reconciliation_records` 和
+  `messages.reconcile`。M 消息视图派生 `reconciliation_required`，K 视图不暴露。
+- M-only 命令只处理同租户 outbound text unknown 且仍有待对账预留的消息；
+  accepted/delivered/read consume，failed release。
+- 消息状态、quota、不可变记录、租户审计和持久幂等同事务；同 key/hash
+  replay 返回原 data，不同 hash、陈旧版本、无预留或跨租户均 fail-closed。
+- OpenAPI、API Client、生成 TypeScript 和 Conversations UI 同步。UI 仅按服务器
+  资格字段显示，不展示原始证据，不提供重发、通用修改、物理删除或 demo fallback。
+- 真实 Chrome/MySQL 完成 version 1→2、consume 1、记录/审计/幂等各 1、
+  replay 200、跨租户 404、陈旧 409；tenant B 零写入，
+  DeliveryAttempt/MessageReceipt/provider 调用和重发控件均为 0。
+- 证据：[F21.02-MANUAL-RECONCILIATION-TEST.md](F21.02-MANUAL-RECONCILIATION-TEST.md)、
+  `artifacts/f2102-manual-reconciliation/acceptance-result.json` 和截图。
+- 禁止面保持：通用 Platform Job create/delete、网页物理删除 Job、provider
+  远端删除、批量补账和备份回写均未开放。
+
 <a id="impact-038"></a>
 
 ## IMPACT-038：F05.03-A 连接详情与状态事件（2026-10-29）

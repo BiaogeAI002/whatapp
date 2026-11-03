@@ -94,7 +94,11 @@ F21.02-I 对已有非空 external ID 的 outbound unknown 增加主动只读证�
 provider read/delivered/accepted 分别推进对应状态并 consume reservation；
 只在没有任何正向状态且存在 confirmed failed 时 release。空集合、超时、5xx、
 无效响应、connection 非 active 或数据库没有 external ID 均保持 unknown 与
-reconciliation_required，不允许重发或人工成功。
+reconciliation_required，不允许重发。没有 external ID 或主动查询仍无结论时，
+具备 `messages.reconcile` 的 MFA 管理员可提交一次人工补账：provider_export
+或 support_ticket 证据指向 accepted/delivered/read/failed，消息、quota、
+不可变记录、审计和幂等结果同事务提交；正向 consume、failed release。该命令
+不写入 external ID，不调用 provider，也不能覆盖已经确认的 delivered/read。
 
 ## SM05 联系人导入
 

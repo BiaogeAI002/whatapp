@@ -1158,10 +1158,28 @@
         "B18",
         "B22"
       ],
-      "disposition": "f21_01a_tenant_audit_read_f21_01b_permission_change_audit_f21_01c_auth_failure_audit_f21_01d_notification_logs_retry_f21_02a_job_read_f21_02b_pending_cancel_f21_02c_safe_retry_f21_02d_local_inflight_cancel_f21_02e_unknown_message_reconciliation_f21_02fa_local_job_recovery_evidence_f21_02g_external_connection_job_recovery_connected_f21_02h1a_platform_jobs_read_connected_f21_02h1b_platform_jobs_page_connected_f21_02h1ca_domain_verification_worker_connected_f21_02i_provider_active_reconciliation_connected_f21_03a_privacy_request_review_f21_03b1_contact_privacy_export_f21_03b2_contact_privacy_erase_connected",
+      "disposition": "f21_01a_tenant_audit_read_f21_01b_permission_change_audit_f21_01c_auth_failure_audit_f21_01d_notification_logs_retry_f21_02a_job_read_f21_02b_pending_cancel_f21_02c_safe_retry_f21_02d_local_inflight_cancel_f21_02e_unknown_message_reconciliation_f21_02fa_local_job_recovery_evidence_f21_02g_external_connection_job_recovery_connected_f21_02h1a_platform_jobs_read_connected_f21_02h1b_platform_jobs_page_connected_f21_02h1ca_domain_verification_worker_connected_f21_02i_provider_active_reconciliation_connected_f21_02_manual_unknown_reconciliation_connected_f21_03a_privacy_request_review_f21_03b1_contact_privacy_export_f21_03b2_contact_privacy_erase_connected",
       "maintenance": {
         "date": "2026-11-01",
-        "review": "REV-027–042 current GPT technical review passed 2026-11-01; full backend 1305 passed, line 92.92%, branch 80.93% (REV-025-042-TECHNICAL-REVIEW.md); REV-043/044 passed and merged 2026-11-01",
+        "review": "REV-027–042 current GPT technical review passed 2026-11-01; full backend 1305 passed, line 92.92%, branch 80.93% (REV-025-042-TECHNICAL-REVIEW.md); REV-043/044 passed and merged 2026-11-01; F21.02 manual reconciliation is local accepted/connected and awaiting REV-048",
+        "manual_unknown_reconciliation": {
+          "date": "2026-11-03",
+          "review": "REV-048 pending",
+          "scope": "M-only messages.reconcile command for same-tenant outbound text unknown messages with a reconciliation_required reservation; MFA, CSRF/Origin, If-Match and Idempotency-Key are required; message status, quota settlement, immutable reconciliation record, tenant audit and idempotency record commit in one transaction; accepted/delivered/read consume and failed releases; no provider call, resend, external-ID inference, raw evidence exposure, generic message mutation, physical deletion or batch reconciliation",
+          "tests": [
+            "Service/tests/integration/conversations/test_manual_message_reconciliation.py",
+            "Service/tests/integration/conversations/test_rev42_manual_message_reconciliation.py",
+            "Service/tests/integration/contracts/test_openapi_lock.py",
+            "Service/tests/integration/developer/test_k_conversation_api.py",
+            "packages/api-client/tests/client.test.ts",
+            "vue/admin/tests/ConversationsView.test.ts",
+            "scripts/f2102_manual_reconciliation_acceptance_seed.py",
+            "scripts/f2102_manual_reconciliation_browser_acceptance.py",
+            "docs/delivery/F21.02-MANUAL-RECONCILIATION-TEST.md",
+            "docs/delivery/artifacts/f2102-manual-reconciliation/acceptance-result.json",
+            "docs/delivery/artifacts/f2102-manual-reconciliation/01-reconcile.png"
+          ]
+        },
         "scope": "F21.01-A adds M-only tenant audit read; F21.01-B records role create/update, member role/status changes and actor/trace-safe before/after diffs in the same tenant-audit transaction, with audit failure rolling back authorization changes; F21.01-C records tenant/platform password, MFA and rate-limit failures as fixed sanitized system events, uses the same transaction for counters/challenge attempts and audit, and exposes a P-only filtered cursor read with read-side secret-key filtering; F21.02-A adds M-only tenant Job enumeration; F21.02-B adds jobs.cancel/MFA pending-only cancellation; F21.02-C adds jobs.retry/MFA for an explicit allowlist of five local repeat-safe failed kinds with immutable source Jobs, one-child retry lineage, idempotency, current initiator authorization, resource reset and job.retry audit; F21.02-C-H hardens retry transport, replay, expiry and rollback; F21.02-D adds persisted cancel requests for five local running/retrying kinds, immediate retrying cancellation, worker checkpoints, contact rollback and expired-lease finalization; F21.02-E recovers stale same-generation submitting messages to unknown without resend, binds only exact external IDs or UUID correlations, settles reconciliation_required quota on trusted receipts and exposes no resend control; F21.02-F-A adds real two-session duplicate-claim evidence for the five supported local kinds plus Contact validation/apply and Export stale-generation write fences without adding a runtime mechanism, migration, permission or API; F21.02-G hardens external connection check/revoke Jobs with generation-fenced leases, current initiator authorization, bounded read-only checks and terminal unknown handling that never repeats an ambiguous logout; F21.02-H1A adds a physically separate P-only platform Job read foundation with platform.jobs.read, cursor-bound filters and no workers or commands; F21.02-H1B adds the P-only Platform Jobs list/detail page, API Client methods, P permission gate and mutation-free UI; F21.02-H1C-A implements the first real Platform Job worker for exact domain TXT verification with bounded DNS, token-hash matching, lease/generation fencing and atomic domain activation; F21.02-I actively polls unknown outbound messages only when an exact external message ID is stored, projects only provider delivery statuses, persists bounded retry timing through existing next_attempt_at, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends; F21.03-A adds Contact-only privacy request creation, tenant review, MFA permissions, persistent create idempotency, reject without Job and row-locked approval into one pending privacy_export/privacy_erase Job; F21.03-B1 executes approved Contact export through a dedicated worker into bounded private JSON with requester/approver-only session tickets and retention; F21.03-B2 executes approved Contact erase through a dedicated worker, removes local identity/content/message/keyword/import-PII, deletes derived File bytes, redacts matching Inbox payloads and retains a PII-free tombstone/receipt while leaving provider copies and backups to separate operations; successful login audit, external retry/cancel, manual unknown reconciliation for messages without stored external IDs, platform job create/delete/cancel/retry commands, runtime logs, provider-side deletion, attachment bytes beyond current local derived files, visitor/site identity privacy requests, restore drills and full AC21.01/AC21.02/AC21.03 remain outside these slices",
         "tests": [
           "Service/tests/unit/identity/test_identity_security.py",
@@ -1284,7 +1302,14 @@
           "docs/superpowers/specs/2026-10-28-f21.03b1-contact-privacy-export-design.md",
           "docs/superpowers/plans/2026-10-28-f21.03b1-contact-privacy-export.md",
           "docs/superpowers/specs/2026-10-28-f21.03b2-contact-privacy-erase-design.md",
-          "docs/superpowers/plans/2026-10-28-f21.03b2-contact-privacy-erase.md"
+          "docs/superpowers/plans/2026-10-28-f21.03b2-contact-privacy-erase.md",
+          "Service/tests/integration/conversations/test_manual_message_reconciliation.py",
+          "Service/tests/integration/conversations/test_rev42_manual_message_reconciliation.py",
+          "scripts/f2102_manual_reconciliation_acceptance_seed.py",
+          "scripts/f2102_manual_reconciliation_browser_acceptance.py",
+          "docs/delivery/F21.02-MANUAL-RECONCILIATION-TEST.md",
+          "docs/delivery/artifacts/f2102-manual-reconciliation/acceptance-result.json",
+          "docs/delivery/artifacts/f2102-manual-reconciliation/01-reconcile.png"
         ],
         "evidence": "docs/delivery/F21.01A-AUDIT-LOG-READ-TEST.md; docs/delivery/F21.01B-PERMISSION-AUDIT-TEST.md; docs/delivery/F21.01C-AUTH-FAILURE-AUDIT-TEST.md; docs/delivery/F21.01D-NOTIFICATION-LOGS-RETRY-TEST.md; docs/delivery/F21.02A-JOB-READ-TEST.md; docs/delivery/F21.02B-PENDING-JOB-CANCEL-TEST.md; docs/delivery/F21.02C-SAFE-INTERNAL-JOB-RETRY-TEST.md; docs/delivery/F21.02D-LOCAL-INFLIGHT-CANCEL-TEST.md; docs/delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md; docs/delivery/F21.02FA-LOCAL-JOB-RECOVERY-TEST.md; docs/delivery/F21.03A-PRIVACY-REQUEST-REVIEW-TEST.md; docs/delivery/F21.03B1-CONTACT-PRIVACY-EXPORT-TEST.md; docs/delivery/F21.03B2-CONTACT-PRIVACY-ERASE-TEST.md; docs/superpowers/plans/2026-10-27-f21.02c-safe-internal-job-retry.md; docs/delivery/artifacts/f21.01a/acceptance-result.json; docs/delivery/artifacts/f21.01a/01-audit-logs.png; docs/delivery/artifacts/f21.01b/acceptance-result.json; docs/delivery/artifacts/f21.01b/01-permission-audit.png; docs/delivery/artifacts/f21.01c/acceptance-result.json; docs/delivery/artifacts/f21.01c/01-platform-audit.png; docs/delivery/artifacts/f21.01d/acceptance-result.json; docs/delivery/artifacts/f21.01d/01-notification-logs.png; docs/delivery/artifacts/f21.02a/acceptance-result.json; docs/delivery/artifacts/f21.02a/01-jobs.png; docs/delivery/artifacts/f21.02b/acceptance-result.json; docs/delivery/artifacts/f21.02b/01-jobs-cancelled.png; docs/delivery/artifacts/f21.02c/acceptance-result.json; docs/delivery/artifacts/f21.02c/01-job-retry.png; docs/delivery/artifacts/f21.02d/acceptance-result.json; docs/delivery/artifacts/f21.02d/01-running-cancel.png; docs/delivery/artifacts/f21.02e/acceptance-result.json; docs/delivery/artifacts/f21.02e/01-message-reconciliation.png; docs/delivery/artifacts/f21.02fa/acceptance-result.json; docs/delivery/artifacts/f21.02fa/01-local-job-recovery.png; docs/delivery/artifacts/f21.03a/acceptance-result.json; docs/delivery/artifacts/f21.03a/01-privacy-approved.png; docs/delivery/artifacts/f21.03b1/acceptance-result.json; docs/delivery/artifacts/f21.03b1/01-privacy-export-download.png; docs/delivery/artifacts/f21.03b2/acceptance-result.json; docs/delivery/artifacts/f21.03b2/01-privacy-erase-complete.png; docs/delivery/REV-025-042-TECHNICAL-REVIEW.md; docs/delivery/artifacts/rev025-042/backup-restore-result.json"
       },
@@ -1314,7 +1339,9 @@
         "message_receipts",
         "delivery_attempts",
         "quota_buckets",
-        "quota_reservations"
+        "quota_reservations",
+        "message_reconciliation_records",
+        "idempotency_records"
       ],
       "api": [
         "API21"
@@ -1322,7 +1349,8 @@
       "acceptance": [
         "AC21.01",
         "AC21.02",
-        "AC21.03"
+        "AC21.03",
+        "AC21.02-M"
       ],
       "tasks": [
         "T02",
