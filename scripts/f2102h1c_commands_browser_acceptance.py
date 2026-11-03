@@ -160,6 +160,18 @@ async def main() -> None:
         assert failed_labels == ["详情", "重试任务"], failed_labels
         assert unknown_labels == ["详情"], unknown_labels
 
+        pending_before = await _api(
+            browser,
+            f"/api/v1/platform-jobs/{seed['pending_job_id']}",
+        )
+        assert pending_before["status"] == 200, pending_before
+        counters_before = (
+            pending_before["body"]["data"]["processed"],
+            pending_before["body"]["data"]["succeeded"],
+            pending_before["body"]["data"]["failed"],
+        )
+        assert counters_before == (3, 1, 2), counters_before
+
         await _click_row_action(browser, seed["pending_job_id"], "取消任务")
         await browser.wait(
             'document.body.innerText.includes("pending/retrying 会立即取消")'
@@ -174,8 +186,20 @@ async def main() -> None:
             f"/api/v1/platform-jobs/{seed['pending_job_id']}",
         )
         assert cancelled["status"] == 200, cancelled
-        assert cancelled["body"]["data"]["status"] == "cancelled", cancelled
+        cancelled_data = cancelled["body"]["data"]
+        assert cancelled_data["status"] == "cancelled", cancelled
+        counters_after = (
+            cancelled_data["processed"],
+            cancelled_data["succeeded"],
+            cancelled_data["failed"],
+        )
+        assert counters_after == counters_before, (counters_before, counters_after)
+        assert cancelled_data["error_code"] == "JOB_CANCELLED", cancelled_data
         assert cancelled["cacheControl"] == "private, no-store", cancelled
+        assert await browser.evaluate(
+            "document.body.innerText.includes('JOB_CANCELLED')"
+            "&&document.body.innerText.includes('3 processed · 1 succeeded · 2 failed')"
+        )
         args.cancel_screenshot.parent.mkdir(parents=True, exist_ok=True)
         await browser.screenshot(str(args.cancel_screenshot))
 
@@ -241,6 +265,17 @@ async def main() -> None:
             "unknown_actions": unknown_labels,
             "failed_actions_after_retry": failed_after,
             "cancel_status": cancelled["body"]["data"]["status"],
+            "cancel_error_code": cancelled_data["error_code"],
+            "pending_counters_before": {
+                "processed": counters_before[0],
+                "succeeded": counters_before[1],
+                "failed": counters_before[2],
+            },
+            "cancelled_counters_after": {
+                "processed": counters_after[0],
+                "succeeded": counters_after[1],
+                "failed": counters_after[2],
+            },
             "cancel_replay_status": replay["status"],
             "cancel_cache_control": cancelled["cacheControl"],
             "create_status": create["status"],

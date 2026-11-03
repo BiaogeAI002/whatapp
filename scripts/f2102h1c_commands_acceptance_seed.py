@@ -41,6 +41,9 @@ def _platform_job(
     status: str,
     error_code: str | None,
     current: datetime,
+    processed: int = 0,
+    succeeded: int = 0,
+    failed: int = 0,
 ) -> PlatformJobRun:
     return PlatformJobRun(
         id=str(uuid.uuid4()),
@@ -50,9 +53,9 @@ def _platform_job(
         initiator_type="platform_member",
         initiator_id=initiator_id,
         expected_resource_version=domain.version,
-        processed=1 if status in {"failed", "succeeded"} else 0,
-        succeeded=1 if status == "succeeded" else 0,
-        failed=1 if status == "failed" else 0,
+        processed=processed,
+        succeeded=succeeded,
+        failed=failed,
         status=status,
         attempt=1 if status != "pending" else 0,
         lease_until=None,
@@ -111,6 +114,9 @@ def seed() -> dict[str, Any]:
         status="pending",
         error_code=None,
         current=current,
+        processed=3,
+        succeeded=1,
+        failed=2,
     )
     failed = _platform_job(
         domain=domain_a,

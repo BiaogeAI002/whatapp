@@ -1,5 +1,23 @@
 # 文档工作记录
 
+## 2026-11-02：F21.02-H1C 新版取消语义真实 Chrome 验收
+
+- 在 `test/f21-h1c-cancel-chrome` 用隔离 MySQL `wa_h1c_cancel_semantics_test`
+  和真实 Chrome 复验：pending 域名验证 Job 的
+  processed/succeeded/failed 从 `(3,1,2)` 取消后仍为 `(3,1,2)`，
+  `error_code=JOB_CANCELLED` 且页面同时显示错误码与计数。
+- current-version replay 200、`Cache-Control: private, no-store`、
+  retry child 可见性回归、`POST /platform-jobs` 405、
+  `DELETE /platform-jobs/{id}` 405、P Cookie 访问 tenant `/jobs` 401 均通过。
+- 证据新增
+  `docs/delivery/artifacts/f21.02h1c/acceptance-result-cancel-semantics.json`、
+  `03-platform-job-cancel-counter-preserved.png` 和
+  `04-platform-job-retry-regression.png`；截图 SHA-256 分别为
+  `c836ff73c855e445d8db60dcb3fb7e532d39631cb1f1bdd8c7db172657e7afc5` 与
+  `0675d44e34da9c787f3daaa5eac090112b42888bc0173cad480da9924f59758f`。
+- 仍不合并 `main`；REV-003 的 API21 `OPENAPI-31.json` 手写契约缺口由并行
+  分支继续收口。
+
 ## 2026-11-02：F21.02-H1C 集成分支收口与全量门禁
 
 - 将后端 hardening `85bd61c` 与前端权威 retry-child 状态 `83d6592` 合并为

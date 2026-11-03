@@ -19,6 +19,9 @@
   `286ca25`，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
   通过后端 `1357 passed` / line 92.83% / branch 80.81% 与前端全量门禁；
   该集成分支尚未并入 `main`。
+- `test/f21-h1c-cancel-chrome` 已用真实 Chrome/MySQL 复验取消计数保持
+  `(3,1,2)`、`JOB_CANCELLED` 展示、current-version replay 与 retry-child
+  可见性；证据新增 `acceptance-result-cancel-semantics.json` 与两张截图。
 - REV-003 仍需补 `docs/api/OPENAPI-31.json` 的 API21 覆盖；在此之前只确认
   API-CONTRACT、runtime lock、生成 TypeScript 和 Client 同步，不能宣称四套
   契约工件全部闭合。
