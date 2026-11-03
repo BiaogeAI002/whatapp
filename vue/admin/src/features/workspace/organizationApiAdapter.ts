@@ -32,6 +32,7 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
     organizations: [] as OrganizationView[],
     members: [] as MemberView[],
     onlineMembers: [] as OnlineMemberView[],
+    onlineMembersError: undefined as ApiError | undefined,
     organizationCursor: null as string | null,
     memberCursor: null as string | null,
     state: 'idle' as OrganizationApiState,
@@ -87,10 +88,11 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
       try {
         const result = await client.listOnlineMembers(input)
         replace(state.onlineMembers, result.data)
+        state.onlineMembersError = undefined
         return result.data
       } catch (error) {
         replace(state.onlineMembers, [])
-        failure(error)
+        state.onlineMembersError = error instanceof ApiError ? error : undefined
         return undefined
       }
     },

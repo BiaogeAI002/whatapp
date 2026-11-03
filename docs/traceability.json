@@ -442,7 +442,7 @@
     {
       "id": "F08",
       "maintenance": {
-        "date": "2026-11-01",
+        "date": "2026-11-02",
         "review": "REV-001, REV-002, DEC05, REV-046",
         "scope": "K identity separation, usage-only route aggregation, bounded raw telemetry cleanup, and F08.03-A reviewed artifact downloads plus read_connection Job",
         "tests": [
