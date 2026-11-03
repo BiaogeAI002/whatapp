@@ -511,6 +511,7 @@ def test_manual_reconciliation_rejects_non_unknown_missing_reservation_and_bad_t
             {"target_status": "unknown"},
             {"evidence_kind": "free_text"},
             {"evidence_ref": "https://contains spaces"},
+            {"evidence_ref": "https://provider.example/export"},
             {"observed_at": datetime.now()},
         )
     ):
