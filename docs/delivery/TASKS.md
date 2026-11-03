@@ -19,9 +19,9 @@
   `286ca25`，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
   通过后端 `1357 passed` / line 92.83% / branch 80.81% 与前端全量门禁；
   该集成分支尚未并入 `main`。
-- REV-003 仍需补 `docs/api/OPENAPI-31.json` 的 API21 覆盖；在此之前只确认
-  API-CONTRACT、runtime lock、生成 TypeScript 和 Client 同步，不能宣称四套
-  契约工件全部闭合。
+- REV-003 已补齐 `docs/api/OPENAPI-31.json` 的 API21 覆盖，并加契约回归
+  测试核对路径/方法/P security/PlatformJobView 关键字段与 If-Match/幂等键；
+  该收口在 `docs/f21-h1c-openapi21-contract` 独立分支，尚未并入 `main`。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务

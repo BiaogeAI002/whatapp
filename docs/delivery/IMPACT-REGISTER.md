@@ -16,7 +16,7 @@
 | API/DTO | Platform Job 列表/详情增加服务端 `has_retry_child`，按页批量计算 | 字段只表示直接 child；不暴露 child 列表或任意 create/delete |
 | 前端 | failed 筛选/刷新后，已有 child 的源 Job 仍隐藏重试入口 | 不再根据当前筛选页是否包含 child 推断 |
 | 数据库 | 无新增 migration；复用 rev40 字段与全局幂等表 | 不向 tenant Job 表增加平台命令字段 |
-| OpenAPI/生成类型 | `has_retry_child` 已同步 API-CONTRACT、runtime lock、生成 TypeScript、API Client，CI 重新生成无漂移 | 触发 REV-003；手写 `OPENAPI-31.json` 的 API21 覆盖缺口未由本切片补齐 |
+| OpenAPI/生成类型 | `has_retry_child` 已同步 API-CONTRACT、runtime lock、生成 TypeScript、API Client；后续在 `docs/f21-h1c-openapi21-contract` 补齐手写 `OPENAPI-31.json` API21 四路径 | REV-003 独立分支收口；集成分支与 `main` 均未合并 |
 
 集成分支由后端 hardening `85bd61c` 与前端权威状态 `83d6592` 合并，当前
 为 `286ca25`，仍为独立分支，不改变 `main`。集成

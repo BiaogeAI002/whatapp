@@ -1,5 +1,20 @@
 # 文档工作记录
 
+## 2026-11-02：F21.02-H1C API21 手写 OpenAPI 收口（REV-003）
+
+- 在独立分支 `docs/f21-h1c-openapi21-contract` 补齐 `docs/api/OPENAPI-31.json`
+  的 P-only `/platform-jobs`、`/platform-jobs/{id}`、
+  `/platform-jobs/{id}/cancel`、`/platform-jobs/{id}/retry` 四条路径及
+  `PlatformJobView`、`PlatformJobResourceView` 和两种 envelope。
+- cancel 声明精确 `If-Match`，retry 声明 `If-Match` + 持久
+  `Idempotency-Key`；没有新增 collection POST create 或 DELETE。
+- 先加契约回归测试真实读取手写 OPENAPI-31 与 runtime lock，观察缺失 API21
+  的 RED，再补齐文档转 GREEN；契约文件测试 `9 passed, 1 deselected`。
+  沙箱内带 `TestClient` 的既有版本一致性用例因 AnyIO socketpair 限制单独
+  跳过，不把跳过计为通过。
+- 本分支尚未并入 `main`，也未合入 `fix/f21.02h1c-integration`；真实 Chrome
+  的新取消计数展示仍由并行验收分支处理。
+
 ## 2026-11-02：F21.02-H1C 集成分支收口与全量门禁
 
 - 将后端 hardening `85bd61c` 与前端权威 retry-child 状态 `83d6592` 合并为
