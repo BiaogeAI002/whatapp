@@ -1,5 +1,24 @@
 # 文档工作记录
 
+## 2026-11-02：F21.01-E/F Chrome 冒烟与 F21.02 人工补账设计
+
+- `F21.01-E/F` 在独立 `feat/f21.01-observability-batch` 分支完成真实 Chrome +
+  隔离 MySQL 冒烟，提交 `d84db82`。P 运行日志页读取真实安全摘要且不泄
+  原始 path/msg/异常栈/秘密；M 在线成员页显示最近 5 分钟 active 成员、
+  排除停用成员且无 demo fallback。验收 JSON 与两张截图已归档，脚本
+  Ruff/compileall 通过。
+- 人工 unknown 补账安全 spec 已提交为 `cb8795a`：M-only
+  `messages.reconcile`、管理员 MFA、CSRF/Origin、If-Match、24 小时幂等，
+  仅接受 outbound text `unknown + reconciliation_required`；人工证据闭集、
+  四目标状态、额度 consumed/released、不可变记录和同事务审计均已冻结。
+- 自审收紧：缺少 If-Match 为 428，陈旧版本 409；人工状态不得二次分步升级，
+  但可信 provider 证据仍可按 SM04 单调推进；无证据、猜测匹配和重发禁止。
+- 逐任务 TDD 计划已落盘
+  `docs/superpowers/plans/2026-11-02-f21.02-manual-unknown-reconciliation.md`，
+  覆盖迁移/权限、资格 DTO、事务服务、HTTP、OpenAPI/Client、前端和真实
+  Chrome/MySQL 验收。
+- 两者均未合并 `main`；人工补账仍等待计划逐任务执行。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成
