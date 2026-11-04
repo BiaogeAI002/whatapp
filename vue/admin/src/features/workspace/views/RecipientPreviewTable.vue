@@ -2,7 +2,6 @@
 import type { CampaignRecipientPreviewView } from '@wa/api-client'
 
 defineProps<{
-  campaignId: string
   source: CampaignRecipientPreviewView[]
   nextCursor: string | null
   loading: boolean

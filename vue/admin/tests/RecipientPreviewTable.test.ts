@@ -31,7 +31,6 @@ describe('RecipientPreviewTable', () => {
   it('renders masked snapshots and emits the server cursor', async () => {
     const wrapper = mount(RecipientPreviewTable, {
       props: {
-        campaignId: 'campaign-1',
         source: rows,
         nextCursor: 'preview-next',
         loading: false,
@@ -59,7 +58,6 @@ describe('RecipientPreviewTable', () => {
   it('shows an explicit empty state', () => {
     const wrapper = mount(RecipientPreviewTable, {
       props: {
-        campaignId: 'campaign-1',
         source: [],
         nextCursor: null,
         loading: false,

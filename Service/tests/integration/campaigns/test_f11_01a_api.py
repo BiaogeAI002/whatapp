@@ -7,6 +7,8 @@ from threading import Barrier
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from app.modules.campaigns import cursor as campaign_cursor
+from app.modules.campaigns import validation as campaign_validation_service
 from app.modules.campaigns.models import CampaignRecipient
 from app.modules.campaigns.validation import process_next_campaign_validation
 from app.modules.message_templates import service as message_template_service
@@ -427,6 +429,62 @@ def test_recipient_preview_requires_current_validation(client, campaign_setup):
     assert stale.status_code == 409
 
 
+def test_recipient_preview_hides_old_rows_after_failed_revalidation(
+    client,
+    campaign_setup,
+    db_engine,
+    monkeypatch,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    first = _run_campaign_validation(
+        client,
+        editor,
+        campaign,
+        "recipient-preview-first-success",
+    )
+    assert first["status"] == "succeeded"
+
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="recipient-preview-second-failure",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+
+    def fail_validation(*args, **kwargs):
+        raise ValueError("forced failure")
+
+    monkeypatch.setattr(
+        campaign_validation_service,
+        "_run_validation",
+        fail_validation,
+    )
+    assert process_next_campaign_validation() is True
+    failed = client.get(
+        queued.json()["data"]["status_url"],
+        headers=ORIGIN,
+    ).json()["data"]
+    assert failed["status"] == "failed"
+    assert client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews",
+        headers=ORIGIN,
+    ).status_code == 409
+    with db_engine.connect() as connection:
+        validation_hash = connection.execute(
+            text(
+                "SELECT validation_hash FROM campaigns "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"], "id": campaign["id"]},
+        ).scalar_one()
+    assert validation_hash is None
+
+
 def test_recipient_preview_permissions_and_tenant_scope(client, campaign_setup):
     editor = campaign_setup["switch"](campaign_setup["editor"])
     campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
@@ -507,6 +565,20 @@ def test_recipient_preview_contact_filter_and_bound_cursor(client, campaign_setu
     assert [row["contact_id"] for row in filtered.json()["data"]] == [
         campaign_setup["contacts"]["alice"]["id"]
     ]
+
+    forged = campaign_cursor.encode_recipient_preview_cursor(
+        str(uuid.uuid4()),
+        tenant_id=campaign_setup["tenant"]["id"],
+        campaign_id=campaign["id"],
+        config_hash=campaign["config_hash"],
+        contact_id=None,
+    )
+    forged_response = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews"
+        f"?limit=2&cursor={forged}",
+        headers=ORIGIN,
+    )
+    assert forged_response.status_code == 400
 
 
 def test_recipient_preview_tolerates_contact_without_phone(

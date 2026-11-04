@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - Implemented Contract",
     "version": "0.3.0",
-    "description": "DOC04 分层产物：以原 T02 API01–API06 契约基线为基础，持续补入已实施的 API07–API21 切片，当前包含 F21 Wave-2 的 Platform Job 命令、运行日志、在线成员和人工消息补账。业务语义以 docs/api/API-CONTRACT.md 为准；运行时完整路由与生成 TypeScript 以 Service/contracts/openapi.lock.json 为准。本文件仍保留 API10/API20 及若干历史 F21 路径的覆盖缺口，不冒充全产品完整 schema；DEC07、公开订阅号码归属验证、provider 远端删除和未批准渠道不在本文件内声明为可用。servers 为占位，无真实地址不造假。端点总数：123 路径。"
+    "description": "DOC04 分层产物：以原 T02 API01–API06 契约基线为基础，持续补入已实施的 API07–API21 切片，当前包含 F21 Wave-2 的 Platform Job 命令、运行日志、在线成员和人工消息补账。业务语义以 docs/api/API-CONTRACT.md 为准；运行时完整路由与生成 TypeScript 以 Service/contracts/openapi.lock.json 为准。本文件仍保留 API10/API20 及若干历史 F21 路径的覆盖缺口，不冒充全产品完整 schema；DEC07、公开订阅号码归属验证、provider 远端删除和未批准渠道不在本文件内声明为可用。servers 为占位，无真实地址不造假。端点总数：124 路径。"
   },
   "servers": [
     {
@@ -15774,6 +15774,198 @@
           "message-templates"
         ]
       }
+    },
+    "/campaigns/{id}/recipient-previews": {
+      "get": {
+        "operationId": "list_recipient_previews_api_v1_campaigns__campaign_id__recipient_previews_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contact_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contact Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_CampaignRecipientPreviewView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "List Recipient Previews",
+        "tags": [
+          "campaigns"
+        ]
+      }
     }
   },
   "components": {
@@ -22439,6 +22631,99 @@
           "trace_id"
         ],
         "title": "ListEnvelope[CampaignView]",
+        "type": "object"
+      },
+      "CampaignRecipientPreviewView": {
+        "additionalProperties": false,
+        "properties": {
+          "contact_id": {
+            "format": "uuid",
+            "title": "Contact Id",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "eligibility": {
+            "enum": [
+              "eligible",
+              "suppressed",
+              "pending"
+            ],
+            "title": "Eligibility",
+            "type": "string"
+          },
+          "missing_variables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Variables",
+            "type": "array"
+          },
+          "phone_masked": {
+            "title": "Phone Masked",
+            "type": "string"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "snapshot_hash": {
+            "title": "Snapshot Hash",
+            "type": "string"
+          },
+          "variables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Variables",
+            "type": "object"
+          }
+        },
+        "required": [
+          "contact_id",
+          "display_name",
+          "phone_masked",
+          "eligibility",
+          "reason_code",
+          "variables",
+          "missing_variables",
+          "snapshot_hash"
+        ],
+        "title": "CampaignRecipientPreviewView",
+        "type": "object"
+      },
+      "ListEnvelope_CampaignRecipientPreviewView_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignRecipientPreviewView"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "page",
+          "trace_id"
+        ],
+        "title": "ListEnvelope[CampaignRecipientPreviewView]",
         "type": "object"
       }
     },

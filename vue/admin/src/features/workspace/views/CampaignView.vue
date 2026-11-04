@@ -501,7 +501,6 @@ onMounted(() => {
           show-icon
         />
         <RecipientPreviewTable
-          :campaign-id="validation.campaign_id"
           :source="previewRows"
           :next-cursor="previewCursor"
           :loading="previewLoading"

@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app import db
 from app.core.errors import (
+    INVALID_REQUEST,
     RESOURCE_NOT_FOUND,
     STATE_CONFLICT,
     VALIDATION_FAILED,
@@ -373,6 +374,9 @@ def validate_campaign(
         run.result_resource_type = "campaign_validation"
         run.result_resource_id = validation.id
         row.status = "validating"
+        # 新 validation 一旦开始，旧成功结果立即失效；worker 即使随后失败，
+        # 也不能让上一轮预览或 token 重新变成“当前结果”。
+        row.validation_hash = None
         row.validation_expires_at = validation.expires_at
         session.add(
             IdempotencyRecord(
@@ -476,6 +480,19 @@ def list_recipient_previews(
             if cursor
             else None
         )
+        if anchor is not None:
+            anchor_conditions = [
+                CampaignRecipient.tenant_id == tenant_id,
+                CampaignRecipient.campaign_id == campaign_id,
+                CampaignRecipient.contact_id == anchor,
+            ]
+            if contact_id:
+                anchor_conditions.append(CampaignRecipient.contact_id == contact_id)
+            anchor_exists = session.execute(
+                select(CampaignRecipient.id).where(*anchor_conditions).limit(1)
+            ).scalar_one_or_none()
+            if anchor_exists is None:
+                raise ServiceError(INVALID_REQUEST, "cursor 无效", status_code=400)
         conditions = [
             CampaignRecipient.tenant_id == tenant_id,
             CampaignRecipient.campaign_id == campaign_id,
