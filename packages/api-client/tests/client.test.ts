@@ -3091,4 +3091,121 @@ describe('F20.03-B dictionary transport', () => {
       'Idempotency-Key': 'job-retry-client-key-0001',
     })
   })
+
+  it('manages F11.01-A templates and campaign validation with exact mutation headers', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-f11' },
+            trace_id: 'csrf-f11',
+          })
+        }
+        if (path === '/api/v1/message-templates/sync') {
+          return jsonResponse(202, {
+            data: {
+              id: 'job-sync',
+              kind: 'message_template_sync',
+              status: 'failed',
+              processed: 1,
+              succeeded: 0,
+              failed: 1,
+              resource: {
+                type: 'connection',
+                id: 'connection-1',
+                url: null,
+              },
+              result_resource: null,
+              error_code: 'PROVIDER_CAPABILITY_UNSUPPORTED',
+              created_at: '2026-11-03T00:00:00Z',
+              status_url: '/api/v1/jobs/job-sync',
+              version: 1,
+            },
+            trace_id: 'sync-f11',
+          })
+        }
+        if (path === '/api/v1/campaigns/campaign-1/validate') {
+          return jsonResponse(202, {
+            data: {
+              id: 'job-validate',
+              kind: 'campaign_validate',
+              status: 'pending',
+              processed: 0,
+              succeeded: 0,
+              failed: 0,
+              resource: { type: 'campaign', id: 'campaign-1', url: null },
+              result_resource: null,
+              error_code: null,
+              created_at: '2026-11-03T00:00:00Z',
+              status_url: '/api/v1/jobs/job-validate',
+              version: 1,
+            },
+            trace_id: 'validate-f11',
+          })
+        }
+        if (path === '/api/v1/campaigns/campaign-1/validations/validation-1') {
+          return jsonResponse(200, {
+            data: {
+              id: 'validation-1',
+              campaign_id: 'campaign-1',
+              campaign_version: 1,
+              config_hash: 'hash',
+              validation_token: 'signed-token',
+              expires_at: '2026-11-03T00:15:00Z',
+              eligible_count: 2,
+              suppressed_count: 1,
+              errors: [],
+              campaign: {
+                id: 'campaign-1',
+                connection_id: 'connection-1',
+                message_template_id: 'template-1',
+                name: 'Spring campaign',
+                locale: 'zh-CN',
+                variable_bindings: {
+                  first_name: {
+                    source: 'recipient.variables.first_name',
+                    fallback: 'customer',
+                  },
+                },
+                recipient_filter: { tags: ['vip'], contact_ids: [], import_id: null },
+                config_hash: 'hash',
+                status: 'draft',
+                version: 1,
+              },
+            },
+            trace_id: 'validation-f11',
+          })
+        }
+        return jsonResponse(200, {
+          data: [],
+          page: { limit: 20, next_cursor: null },
+          trace_id: 'list-f11',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    await client.syncMessageTemplates('connection-1', 'sync-key-0000000001')
+    await client.validateCampaign('campaign-1', 1, 'validate-key-00000001')
+    const validation = await client.getCampaignValidation(
+      'campaign-1',
+      'validation-1',
+    )
+
+    expect(requests[1]?.input).toBe('/api/v1/message-templates/sync')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-f11',
+      'Idempotency-Key': 'sync-key-0000000001',
+    })
+    expect(requests[2]?.input).toBe('/api/v1/campaigns/campaign-1/validate')
+    expect(requests[2]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-f11',
+      'If-Match': '"1"',
+      'Idempotency-Key': 'validate-key-00000001',
+    })
+    expect(validation.data.eligible_count).toBe(2)
+    expect(validation.data.campaign.status).toBe('draft')
+  })
 })

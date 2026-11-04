@@ -1,0 +1,370 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import ElementPlus from 'element-plus'
+import {
+  api,
+  type CampaignView,
+  type ConnectionView,
+  type MessageTemplateView,
+} from '@wa/api-client'
+import CampaignViewComponent from '../src/features/workspace/views/CampaignView.vue'
+import { authStore } from '../src/features/auth/authStore'
+
+vi.mock('../src/features/auth/authStore', async () => {
+  const { reactive } = await import('vue')
+  return {
+    authStore: reactive({
+      status: 'unknown',
+      session: undefined,
+      initialize: vi.fn(),
+    }),
+  }
+})
+
+const template: MessageTemplateView = {
+  id: 'template-1',
+  connection_id: 'connection-1',
+  name: 'Approved template',
+  locale: 'zh-CN',
+  template_version: 1,
+  approval: 'approved',
+  body_schema: { variables: { first_name: 'string' } },
+  version: 1,
+}
+
+const connection: ConnectionView = {
+  id: 'connection-1',
+  name: 'Main',
+  provider: 'evolution',
+  provider_config_id: 'provider-1',
+  organization_ids: [],
+  phone_e164: '+86138****5678',
+  status: 'active',
+  note: null,
+  authorized_at: '2026-11-03T00:00:00Z',
+  last_checked_at: '2026-11-03T00:00:00Z',
+  last_error_code: null,
+  version: 1,
+}
+
+const campaign: CampaignView = {
+  id: 'campaign-1',
+  connection_id: 'connection-1',
+  message_template_id: 'template-1',
+  name: 'Spring campaign',
+  locale: 'zh-CN',
+  variable_bindings: {
+    first_name: {
+      source: 'recipient.variables.first_name',
+      fallback: 'customer',
+    },
+  },
+  recipient_filter: { tags: ['vip'], contact_ids: [], import_id: null },
+  config_hash: 'hash',
+  status: 'draft',
+  version: 1,
+}
+
+const wrappers: ReturnType<typeof mount>[] = []
+
+function render() {
+  const wrapper = mount(CampaignViewComponent, {
+    attachTo: document.body,
+    global: { plugins: [ElementPlus] },
+  })
+  wrappers.push(wrapper)
+  return wrapper
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+  Object.assign(authStore, { status: 'unknown', session: undefined })
+  vi.mocked(authStore.initialize).mockImplementation(async () => {
+    Object.assign(authStore, {
+      status: 'authenticated',
+      session: {
+        permissions: [
+          'connections.read',
+          'message_templates.read',
+          'message_templates.sync',
+          'campaigns.read',
+          'campaigns.edit',
+        ],
+        member: { id: 'member-1', organization_id: null },
+      },
+    })
+  })
+  vi.spyOn(api, 'listMessageTemplates').mockResolvedValue({
+    data: [template],
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'templates',
+  })
+  vi.spyOn(api, 'listConnections').mockResolvedValue({
+    data: [connection],
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'connections',
+  })
+  vi.spyOn(api, 'listCampaigns').mockResolvedValue({
+    data: [campaign],
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'campaigns',
+  })
+  vi.spyOn(api, 'syncMessageTemplates').mockResolvedValue({
+    data: {
+      id: 'job-sync',
+      kind: 'message_template_sync',
+      status: 'failed',
+      processed: 1,
+      succeeded: 0,
+      failed: 1,
+      resource: { type: 'connection', id: 'connection-1', url: null },
+      result_resource: null,
+      error_code: 'PROVIDER_CAPABILITY_UNSUPPORTED',
+      created_at: '2026-11-03T00:00:00Z',
+      status_url: '/api/v1/jobs/job-sync',
+      version: 1,
+    },
+    trace_id: 'sync',
+  })
+  vi.spyOn(api, 'createCampaign').mockResolvedValue({
+    data: campaign,
+    trace_id: 'create',
+  })
+  vi.spyOn(api, 'updateCampaign').mockResolvedValue({
+    data: campaign,
+    trace_id: 'update',
+  })
+  vi.spyOn(api, 'validateCampaign').mockResolvedValue({
+    data: {
+      id: 'job-validate',
+      kind: 'campaign_validate',
+      status: 'succeeded',
+      processed: 1,
+      succeeded: 1,
+      failed: 0,
+      resource: { type: 'campaign', id: 'campaign-1', url: null },
+      result_resource: {
+        type: 'campaign_validation',
+        id: 'validation-1',
+        url: '/api/v1/campaigns/campaign-1/validations/validation-1',
+      },
+      error_code: null,
+      created_at: '2026-11-03T00:00:00Z',
+      status_url: '/api/v1/jobs/job-validate',
+      version: 1,
+    },
+    trace_id: 'validate',
+  })
+  vi.spyOn(api, 'getCampaignValidation').mockResolvedValue({
+    data: {
+      id: 'validation-1',
+      campaign_id: 'campaign-1',
+      campaign_version: 1,
+      config_hash: 'hash',
+      validation_token: 'signed-token',
+      expires_at: '2026-11-03T00:15:00Z',
+      eligible_count: 1,
+      suppressed_count: 0,
+      errors: [],
+      campaign,
+    },
+    trace_id: 'validation',
+  })
+  vi.spyOn(api, 'getJob').mockResolvedValue({
+    data: {
+      id: 'job-validate',
+      kind: 'campaign_validate',
+      status: 'succeeded',
+      processed: 1,
+      succeeded: 1,
+      failed: 0,
+      resource: { type: 'campaign', id: 'campaign-1', url: null },
+      result_resource: {
+        type: 'campaign_validation',
+        id: 'validation-1',
+        url: '/api/v1/campaigns/campaign-1/validations/validation-1',
+      },
+      error_code: null,
+      created_at: '2026-11-03T00:00:00Z',
+      status_url: '/api/v1/jobs/job-validate',
+      version: 1,
+    },
+    trace_id: 'job',
+  })
+})
+
+afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+
+describe('CampaignView', () => {
+  it('lists approved templates and draft campaigns without schedule/send controls', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listMessageTemplates).toHaveBeenCalled()
+    expect(api.listCampaigns).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Approved template')
+    expect(wrapper.text()).toContain('Spring campaign')
+    expect(wrapper.text()).not.toContain('计划发送')
+    expect(wrapper.text()).not.toContain('立即发送')
+  })
+
+  it('shows the explicit unsupported template-sync error', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="sync-templates"]').trigger('click')
+    await flushPromises()
+
+    expect(api.syncMessageTemplates).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('PROVIDER_CAPABILITY_UNSUPPORTED')
+  })
+
+  it('creates a draft with recipient filter and variable bindings', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="new-campaign"]').trigger('click')
+    await wrapper.find('[aria-label="活动名称"]').setValue('New campaign')
+    await wrapper.find('[aria-label="收件人标签"]').setValue('vip')
+    const save = Array.from(document.body.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === '保存活动',
+    ) as HTMLButtonElement | undefined
+    save?.click()
+    await flushPromises()
+
+    expect(api.createCampaign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'New campaign',
+        recipient_filter: expect.objectContaining({ tags: ['vip'] }),
+      }),
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+  })
+
+  it('validates a draft and polls the immutable result', async () => {
+    vi.useFakeTimers()
+    vi.mocked(api.getJob)
+      .mockResolvedValueOnce({
+        data: {
+          id: 'job-validate',
+          kind: 'campaign_validate',
+          status: 'running',
+          processed: 0,
+          succeeded: 0,
+          failed: 0,
+          resource: { type: 'campaign', id: 'campaign-1', url: null },
+          result_resource: null,
+          error_code: null,
+          created_at: '2026-11-03T00:00:00Z',
+          status_url: '/api/v1/jobs/job-validate',
+          version: 1,
+        },
+        trace_id: 'job-running',
+      })
+      .mockResolvedValueOnce({
+        data: {
+          id: 'job-validate',
+          kind: 'campaign_validate',
+          status: 'succeeded',
+          processed: 1,
+          succeeded: 1,
+          failed: 0,
+          resource: { type: 'campaign', id: 'campaign-1', url: null },
+          result_resource: {
+            type: 'campaign_validation',
+            id: 'validation-1',
+            url: '/api/v1/campaigns/campaign-1/validations/validation-1',
+          },
+          error_code: null,
+          created_at: '2026-11-03T00:00:00Z',
+          status_url: '/api/v1/jobs/job-validate',
+          version: 1,
+        },
+        trace_id: 'job-done',
+      })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="validate-campaign"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    expect(api.validateCampaign).toHaveBeenCalledWith(
+      'campaign-1',
+      1,
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+    expect(wrapper.text()).toContain('eligible_count')
+  })
+
+  it('renders contact-level validation errors', async () => {
+    vi.mocked(api.getCampaignValidation).mockResolvedValueOnce({
+      data: {
+        id: 'validation-1',
+        campaign_id: 'campaign-1',
+        campaign_version: 1,
+        config_hash: 'hash',
+        validation_token: 'signed-token',
+        expires_at: '2026-11-03T00:15:00Z',
+        eligible_count: 0,
+        suppressed_count: 0,
+        errors: [
+          {
+            code: 'VARIABLE_MISSING',
+            contact_id: 'contact-1',
+            variables: ['first_name'],
+          },
+        ],
+        campaign,
+      },
+      trace_id: 'validation-error',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="validate-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('VARIABLE_MISSING')
+    expect(wrapper.text()).toContain('contact-1')
+    expect(wrapper.text()).toContain('first_name')
+  })
+
+  it('updates an existing draft with its current version', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="edit-campaign"]').trigger('click')
+    const save = Array.from(document.body.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === '保存活动',
+    ) as HTMLButtonElement | undefined
+    save?.click()
+    await flushPromises()
+
+    expect(api.updateCampaign).toHaveBeenCalledWith(
+      'campaign-1',
+      expect.objectContaining({ name: 'Spring campaign' }),
+      1,
+    )
+  })
+
+  it('does not show edit or validation actions to a read-only member', async () => {
+    vi.mocked(authStore.initialize).mockImplementationOnce(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['connections.read', 'message_templates.read', 'campaigns.read'],
+          member: { id: 'reader-1', organization_id: null },
+        },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="new-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="edit-campaign"]').exists()).toBe(false)
+    expect(
+      wrapper.find('[data-test="validate-campaign"]').attributes('disabled'),
+    ).toBeDefined()
+  })
+})

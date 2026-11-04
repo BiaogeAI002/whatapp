@@ -1,16 +1,489 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-const form = reactive({ name: '', template: 'welcome', audience: 'new', locale: 'zh-CN', firstName: '', body: '您好 {{first_name}}，欢迎了解我们的服务。', scheduled: '' })
-const step = ref(0)
-const preview = computed(() => form.body.replaceAll('{{first_name}}', form.firstName || '示例客户'))
-const valid = computed(() => !!form.name.trim() && !!form.firstName.trim() && !!form.scheduled)
-function next() { if (!valid.value) { ElMessage.warning('请填写活动名称、变量和计划时间'); return }; step.value = 1 }
+import {
+  ApiError,
+  api,
+  type CampaignValidationView,
+  type CampaignView,
+  type ConnectionView,
+  type MessageTemplateView,
+  type VariableBinding,
+} from '@wa/api-client'
+import { authStore } from '../../auth/authStore'
+
+const connections = ref<ConnectionView[]>([])
+const templates = ref<MessageTemplateView[]>([])
+const campaigns = ref<CampaignView[]>([])
+const validation = ref<CampaignValidationView | null>(null)
+const loading = ref(false)
+const error = ref('')
+const syncing = ref(false)
+const submitting = ref(false)
+const draftOpen = ref(false)
+const connectionId = ref('')
+const selectedTemplateId = ref('')
+const editingCampaignId = ref<string | null>(null)
+const form = reactive({
+  name: '',
+  tags: '',
+  contactIds: '',
+  importId: '',
+})
+const bindings = reactive<Record<string, VariableBinding>>({})
+
+const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
+const canEdit = computed(() => permissions.value.has('campaigns.edit'))
+const canSync = computed(() => permissions.value.has('message_templates.sync'))
+const approvedTemplates = computed(() =>
+  templates.value.filter(template => template.approval === 'approved'),
+)
+const selectedTemplate = computed(() =>
+  approvedTemplates.value.find(template => template.id === selectedTemplateId.value),
+)
+
+function describe(caught: unknown) {
+  return caught instanceof ApiError
+    ? `HTTP ${caught.status} · ${caught.code} · ${caught.message}${
+        caught.traceId ? ` · trace_id=${caught.traceId}` : ''
+      }`
+    : caught instanceof Error
+      ? caught.message
+      : '活动操作失败'
+}
+
+function newIdempotencyKey() {
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.randomUUID === 'function'
+  ) {
+    return globalThis.crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => {
+    const value = Math.floor(Math.random() * 16)
+    return (char === 'x' ? value : (value & 0x3) | 0x8).toString(16)
+  })
+}
+
+function templateVariables(template: MessageTemplateView | undefined) {
+  const schema = template?.body_schema ?? {}
+  const variables =
+    schema && typeof schema === 'object' && 'variables' in schema
+      ? (schema.variables as Record<string, unknown>)
+      : {}
+  return Object.keys(variables)
+}
+
+function resetBindings(template: MessageTemplateView | undefined) {
+  for (const key of Object.keys(bindings)) delete bindings[key]
+  for (const key of templateVariables(template)) {
+    bindings[key] = {
+      source: `recipient.variables.${key}`,
+      fallback: '',
+    }
+  }
+}
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    await authStore.initialize()
+    if (authStore.status !== 'authenticated') return
+    if (!permissions.value.has('message_templates.read')) {
+      throw new ApiError('FORBIDDEN', '缺少模板读取权限', 403)
+    }
+    if (!permissions.value.has('campaigns.read')) {
+      throw new ApiError('FORBIDDEN', '缺少活动读取权限', 403)
+    }
+    const [connectionPage, campaignPage] = await Promise.all([
+      api.listConnections({ limit: 100 }),
+      api.listCampaigns({ limit: 100 }),
+    ])
+    connections.value = connectionPage.data
+    if (!connectionId.value) {
+      connectionId.value = connections.value[0]?.id ?? ''
+    }
+    campaigns.value = campaignPage.data
+    await loadTemplates()
+  } catch (caught) {
+    connections.value = []
+    templates.value = []
+    campaigns.value = []
+    error.value = describe(caught)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadTemplates() {
+  if (!connectionId.value) {
+    templates.value = []
+    selectedTemplateId.value = ''
+    resetBindings(undefined)
+    return
+  }
+  const templatePage = await api.listMessageTemplates({
+    connection_id: connectionId.value,
+    limit: 100,
+  })
+  templates.value = templatePage.data
+  if (!approvedTemplates.value.some(template => template.id === selectedTemplateId.value)) {
+    selectedTemplateId.value = approvedTemplates.value[0]?.id ?? ''
+  }
+  resetBindings(selectedTemplate.value)
+}
+
+async function syncTemplates() {
+  if (!connectionId.value) {
+    error.value = '请先选择连接'
+    return
+  }
+  syncing.value = true
+  error.value = ''
+  try {
+    const job = await api.syncMessageTemplates(
+      connectionId.value,
+      newIdempotencyKey(),
+    )
+    if (job.data.status === 'failed') {
+      error.value = `${job.data.kind} · ${job.data.error_code ?? 'SYNC_FAILED'}`
+    } else {
+      ElMessage.info('模板同步已提交')
+    }
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    syncing.value = false
+  }
+}
+
+function openCreate() {
+  if (!selectedTemplate.value) {
+    error.value = '没有可用 approved 模板，不能创建活动'
+    return
+  }
+  form.name = ''
+  form.tags = ''
+  form.contactIds = ''
+  form.importId = ''
+  editingCampaignId.value = null
+  validation.value = null
+  resetBindings(selectedTemplate.value)
+  draftOpen.value = true
+}
+
+function openEdit(campaign: CampaignView) {
+  const template = approvedTemplates.value.find(
+    item => item.id === campaign.message_template_id,
+  )
+  if (!template) {
+    error.value = '活动使用的模板当前不可用'
+    return
+  }
+  editingCampaignId.value = campaign.id
+  selectedTemplateId.value = template.id
+  form.name = campaign.name
+  form.tags = (campaign.recipient_filter.tags ?? []).join(',')
+  form.contactIds = (campaign.recipient_filter.contact_ids ?? []).join(',')
+  form.importId = campaign.recipient_filter.import_id ?? ''
+  resetBindings(template)
+  for (const [key, binding] of Object.entries(campaign.variable_bindings)) {
+    bindings[key] = { ...binding }
+  }
+  draftOpen.value = true
+}
+
+async function saveDraft() {
+  if (!selectedTemplate.value) return
+  if (!form.name.trim()) {
+    error.value = '请填写活动名称'
+    return
+  }
+  submitting.value = true
+  error.value = ''
+  const tags = form.tags
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean)
+  const contactIds = form.contactIds
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean)
+  const importId = form.importId.trim()
+  if (!tags.length && !contactIds.length && !importId) {
+    error.value = '标签、联系人 ID、导入 ID 至少选择一项'
+    return
+  }
+  const variableBindings = Object.fromEntries(
+    Object.entries(bindings).map(([key, binding]) => [
+      key,
+      {
+        source: binding.source,
+        ...(binding.fallback?.trim()
+          ? { fallback: binding.fallback.trim() }
+          : {}),
+      },
+    ]),
+  )
+  try {
+    const payload = {
+      name: form.name.trim(),
+      connection_id: selectedTemplate.value.connection_id,
+      message_template_id: selectedTemplate.value.id,
+      locale: selectedTemplate.value.locale,
+      variable_bindings: variableBindings,
+      recipient_filter: {
+        tags,
+        contact_ids: contactIds,
+        import_id: importId || null,
+      },
+    }
+    if (editingCampaignId.value) {
+      const current = campaigns.value.find(
+        campaign => campaign.id === editingCampaignId.value,
+      )
+      if (!current) throw new Error('活动草稿已变化，请刷新')
+      await api.updateCampaign(editingCampaignId.value, payload, current.version)
+    } else {
+      await api.createCampaign(payload, newIdempotencyKey())
+    }
+    ElMessage.success(editingCampaignId.value ? '活动草稿已更新' : '活动草稿已保存')
+    draftOpen.value = false
+    await load()
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function waitForJob(statusUrl: string) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const job = (await api.getJob(statusUrl)).data
+    if (['succeeded', 'failed', 'cancelled'].includes(job.status)) return job
+    await new Promise(resolve => globalThis.setTimeout(resolve, 1000))
+  }
+  throw new Error('验证任务超时，请刷新后重试')
+}
+
+async function validateDraft(campaign: CampaignView) {
+  if (!canEdit.value) return
+  submitting.value = true
+  error.value = ''
+  try {
+    const job = await api.validateCampaign(
+      campaign.id,
+      campaign.version,
+      newIdempotencyKey(),
+    )
+    const terminal = await waitForJob(job.data.status_url)
+    if (terminal.status !== 'succeeded') {
+      error.value = `${terminal.status} · ${terminal.error_code ?? 'CAMPAIGN_VALIDATION_FAILED'}`
+      return
+    }
+    const result = terminal.result_resource
+    if (!result?.url) {
+      error.value = '验证成功但缺少结果地址'
+      return
+    }
+    const match = /\/campaigns\/([^/]+)\/validations\/([^/]+)$/.exec(
+      result.url,
+    )
+    if (!match) return
+    validation.value = (
+      await api.getCampaignValidation(match[1] ?? '', match[2] ?? '')
+    ).data
+  } catch (caught) {
+    error.value = describe(caught)
+  } finally {
+    submitting.value = false
+  }
+}
+
+watch(connectionId, () => {
+  void loadTemplates().catch(caught => {
+    error.value = describe(caught)
+  })
+})
+
+watch(selectedTemplateId, () => {
+  resetBindings(selectedTemplate.value)
+})
+
+onMounted(() => {
+  void load()
+})
 </script>
+
 <template>
-  <section><div class="page-heading"><div><h1>营销活动</h1><p>编辑、受众、逐人变量、预检和计划入口；不创建真实发送任务。</p></div><el-tag>F11 · 前端演示</el-tag></div>
-    <el-steps :active="step" simple class="campaign-steps"><el-step title="配置活动" /><el-step title="预览与验证" /><el-step title="等待后端调度" /></el-steps>
-    <div class="two-columns"><el-card shadow="never"><template #header>活动草稿</template><el-form label-position="top"><el-form-item label="活动名称" required><el-input v-model="form.name" /></el-form-item><el-form-item label="连接"><el-select model-value="demo"><el-option value="demo" label="演示连接（未授权真实发送）" /></el-select></el-form-item><el-form-item label="消息模板"><el-select v-model="form.template"><el-option value="welcome" label="欢迎模板（演示，未取得上游审批）" /></el-select></el-form-item><el-form-item label="受众"><el-select v-model="form.audience"><el-option value="new" label="新客户示例" /><el-option value="import" label="导入名单示例" /></el-select></el-form-item><el-form-item label="first_name 示例变量" required><el-input v-model="form.firstName" /></el-form-item><el-form-item label="内容预设"><el-input v-model="form.body" type="textarea" :rows="4" /></el-form-item><el-form-item label="计划时间" required><el-date-picker v-model="form.scheduled" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" /></el-form-item><el-button type="primary" @click="next">检查本地预览</el-button><el-button @click="ElMessage.info('草稿仅保留在当前页面，后端保存待接入')">保存入口</el-button></el-form></el-card>
-    <el-card shadow="never"><template #header>收件人内容预览</template><div class="preview-message">{{ preview }}</div><el-descriptions :column="1" border><el-descriptions-item label="状态">{{ step ? '本地字段检查完成' : '等待填写' }}</el-descriptions-item><el-descriptions-item label="语言">{{ form.locale }}</el-descriptions-item><el-descriptions-item label="计划时间">{{ form.scheduled || '未设置' }}</el-descriptions-item><el-descriptions-item label="资格数量">待后端预检</el-descriptions-item></el-descriptions><el-alert class="page-notice" title="同意、模板审批、额度、幂等和发送资格必须由后端验证。" type="warning" :closable="false" /><div class="table-actions"><el-button disabled>计划发送</el-button><el-button disabled>暂停 / 继续</el-button><el-button disabled>报告</el-button></div></el-card></div>
+  <section class="workspace-page">
+    <div class="page-heading">
+      <div>
+        <h1>营销活动</h1>
+        <p>选择已审批模板、配置受众与逐人变量并执行预检；不排期、不发送。</p>
+      </div>
+      <el-tag type="warning" effect="plain">F11.01-A · draft/validate</el-tag>
+    </div>
+
+    <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
+
+    <el-card shadow="never">
+      <div class="resource-toolbar">
+        <el-select
+          v-model="connectionId"
+          aria-label="连接"
+          placeholder="选择连接"
+          data-test="connection-select"
+        >
+          <el-option
+            v-for="connection in connections"
+            :key="connection.id"
+            :label="connection.name"
+            :value="connection.id"
+          />
+        </el-select>
+        <el-select
+          v-model="selectedTemplateId"
+          aria-label="消息模板"
+          placeholder="选择 approved 模板"
+          data-test="template-select"
+        >
+          <el-option
+            v-for="template in approvedTemplates"
+            :key="template.id"
+            :label="`${template.name} · ${template.locale}`"
+            :value="template.id"
+          />
+        </el-select>
+        <el-button
+          v-if="canSync"
+          data-test="sync-templates"
+          :loading="syncing"
+          @click="syncTemplates"
+        >
+          同步模板
+        </el-button>
+        <el-button
+          v-if="canEdit"
+          type="primary"
+          data-test="new-campaign"
+          :disabled="!selectedTemplate"
+          @click="openCreate"
+        >
+          新建活动
+        </el-button>
+      </div>
+      <el-empty
+        v-if="!loading && !templates.length"
+        description="没有可用模板；当前 provider templates 能力不支持。"
+      />
+    </el-card>
+
+    <el-card shadow="never">
+      <el-skeleton v-if="loading" :rows="4" animated />
+      <el-empty v-else-if="!campaigns.length" description="没有活动草稿" />
+      <el-table v-else :data="campaigns" stripe>
+        <el-table-column prop="name" label="活动" min-width="160" />
+        <el-table-column prop="status" label="状态" width="110" />
+        <el-table-column prop="version" label="版本" width="80" />
+        <el-table-column label="操作" width="140">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              data-test="validate-campaign"
+              :disabled="row.status !== 'draft' || submitting || !canEdit"
+              @click="validateDraft(row)"
+            >
+              预检
+            </el-button>
+            <el-button
+              v-if="canEdit"
+              link
+              data-test="edit-campaign"
+              :disabled="row.status !== 'draft'"
+              @click="openEdit(row)"
+            >
+              编辑
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-card v-if="validation" shadow="never">
+      <template #header>最近预检结果</template>
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="eligible_count">
+          {{ validation.eligible_count }}
+        </el-descriptions-item>
+        <el-descriptions-item label="suppressed_count">
+          {{ validation.suppressed_count }}
+        </el-descriptions-item>
+        <el-descriptions-item label="errors">
+          {{ validation.errors.length }}
+        </el-descriptions-item>
+      </el-descriptions>
+      <el-table v-if="validation.errors.length" :data="validation.errors" size="small">
+        <el-table-column prop="contact_id" label="联系人" min-width="220" />
+        <el-table-column prop="code" label="错误" width="180" />
+        <el-table-column label="变量" min-width="180">
+          <template #default="{ row }">
+            {{ (row.variables ?? []).join(', ') }}
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-dialog v-model="draftOpen" title="新建活动草稿" width="min(520px, 94vw)">
+      <el-form label-position="top">
+        <el-form-item label="活动名称" required>
+          <el-input v-model="form.name" aria-label="活动名称" maxlength="80" />
+        </el-form-item>
+        <el-form-item label="收件人标签">
+          <el-input
+            v-model="form.tags"
+            aria-label="收件人标签"
+            placeholder="多个标签用逗号分隔"
+          />
+        </el-form-item>
+        <el-form-item label="联系人 ID">
+          <el-input
+            v-model="form.contactIds"
+            aria-label="联系人 ID"
+            placeholder="多个 UUID 用逗号分隔"
+          />
+        </el-form-item>
+        <el-form-item label="导入 ID">
+          <el-input v-model="form.importId" aria-label="导入 ID" />
+        </el-form-item>
+        <el-form-item
+          v-for="(binding, key) in bindings"
+          :key="key"
+          :label="`${key} 变量`"
+        >
+          <el-select v-model="binding.source" :aria-label="`${key} 来源`">
+            <el-option
+              :value="`recipient.variables.${key}`"
+              label="联系人导入变量"
+            />
+            <el-option value="recipient.display_name" label="联系人姓名" />
+            <el-option value="recipient.phone_masked" label="遮罩手机号" />
+          </el-select>
+          <el-input
+            v-model="binding.fallback"
+            :aria-label="`${key} fallback`"
+            placeholder="可选 fallback"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="draftOpen = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="saveDraft">
+          保存活动
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
