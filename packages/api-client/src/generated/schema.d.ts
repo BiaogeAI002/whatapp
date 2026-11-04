@@ -417,6 +417,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{campaign_id}/recipient-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Recipient Previews */
+        get: operations["list_recipient_previews_api_v1_campaigns__campaign_id__recipient_previews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{campaign_id}/validations/{validation_id}": {
         parameters: {
             query?: never;
@@ -3012,6 +3029,33 @@ export interface components {
                 [key: string]: components["schemas"]["VariableBinding"];
             } | null;
         };
+        /** CampaignRecipientPreviewView */
+        CampaignRecipientPreviewView: {
+            /**
+             * Contact Id
+             * Format: uuid
+             */
+            contact_id: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Eligibility
+             * @enum {string}
+             */
+            eligibility: "eligible" | "suppressed" | "pending";
+            /** Missing Variables */
+            missing_variables: string[];
+            /** Phone Masked */
+            phone_masked: string;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Snapshot Hash */
+            snapshot_hash: string;
+            /** Variables */
+            variables: {
+                [key: string]: string;
+            };
+        };
         /** CampaignValidationView */
         CampaignValidationView: {
             campaign: components["schemas"]["CampaignView"];
@@ -4392,6 +4436,14 @@ export interface components {
         ListEnvelope_AuditLogView_: {
             /** Data */
             data: components["schemas"]["AuditLogView"][];
+            page: components["schemas"]["PageMeta"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** ListEnvelope[CampaignRecipientPreviewView] */
+        ListEnvelope_CampaignRecipientPreviewView_: {
+            /** Data */
+            data: components["schemas"]["CampaignRecipientPreviewView"][];
             page: components["schemas"]["PageMeta"];
             /** Trace Id */
             trace_id: string;
@@ -9515,6 +9567,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SingleEnvelope_CampaignView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_recipient_previews_api_v1_campaigns__campaign_id__recipient_previews_get: {
+        parameters: {
+            query?: {
+                contact_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_CampaignRecipientPreviewView_"];
                 };
             };
             /** @description Bad Request */

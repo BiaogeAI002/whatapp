@@ -252,6 +252,23 @@ export interface CampaignValidationView {
   campaign: CampaignView
 }
 
+export interface CampaignRecipientPreviewView {
+  contact_id: string
+  display_name: string
+  phone_masked: string
+  eligibility: 'eligible' | 'suppressed' | 'pending'
+  reason_code: string | null
+  variables: Record<string, string>
+  missing_variables: string[]
+  snapshot_hash: string
+}
+
+export interface RecipientPreviewQuery {
+  contact_id?: string
+  limit?: number
+  cursor?: string
+}
+
 export interface AuditLogQuery {
   actor?: string
   action?: string
@@ -328,6 +345,11 @@ export type MessageTemplateListEnvelope = {
 }
 export type CampaignListEnvelope = {
   data: CampaignView[]
+  page: components['schemas']['PageMeta']
+  trace_id: string
+}
+export type CampaignRecipientPreviewListEnvelope = {
+  data: CampaignRecipientPreviewView[]
   page: components['schemas']['PageMeta']
   trace_id: string
 }
@@ -1180,6 +1202,20 @@ export class ApiClient {
   ): Promise<Envelope<CampaignValidationView>> {
     return this.request<Envelope<CampaignValidationView>>(
       `/api/v1/campaigns/${encodeURIComponent(campaignId)}/validations/${encodeURIComponent(validationId)}`,
+    )
+  }
+
+  listCampaignRecipientPreviews(
+    campaignId: string,
+    input: RecipientPreviewQuery = {},
+  ): Promise<CampaignRecipientPreviewListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.contact_id) params.set('contact_id', input.contact_id)
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<CampaignRecipientPreviewListEnvelope>(
+      `/api/v1/campaigns/${encodeURIComponent(campaignId)}/recipient-previews${query ? `?${query}` : ''}`,
     )
   }
 

@@ -41,6 +41,8 @@ F11_PERMISSIONS = (
     "message_templates.sync",
     "campaigns.read",
     "campaigns.edit",
+    "contacts.read",
+    "messages.read",
 )
 
 
@@ -208,7 +210,7 @@ def _add_contact(
     session.flush()
     return {
         "id": contact.id,
-        "phone_masked": "+86136****" + contact.phone_e164[-4:],
+        "phone_masked": contact.phone_e164[:3] + "****" + contact.phone_e164[-4:],
         "tags": list(contact.tags),
         "suppressed": contact.suppressed,
         "marketing_consent": marketing_consent,

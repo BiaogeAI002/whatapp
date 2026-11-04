@@ -277,16 +277,40 @@ async def main() -> None:
             'document.body.innerText.includes("营销活动") '
             '&& document.body.innerText.includes("approved-first-name")'
         )
-        await browser.click("预检")
+        # 验收数据库会保留历史运行；始终点击最新创建的活动，避免旧预检结果
+        # 被误当成当前 seed 的收件人事实。
+        await browser.evaluate(
+            'Array.from(document.querySelectorAll("button"))'
+            '.filter(button => button.textContent?.trim() === "预检")'
+            '.at(-1)?.click()'
+        )
         await browser.wait(
             'document.body.innerText.includes("eligible_count") '
             '&& document.body.innerText.includes("VARIABLE_MISSING") '
-            '&& document.body.innerText.includes("CONSENT_MISSING")'
+            '&& document.body.innerText.includes("CONSENT_MISSING") '
+            '&& document.body.innerText.includes("收件人预览")'
         )
+        body = await browser.evaluate("document.body.innerText")
+        masked_contacts = [
+            contact["phone_masked"]
+            for contact in seed["primary"]["contacts"].values()
+            if contact["phone_masked"] in body
+        ]
+        assert len(masked_contacts) >= 4, body
+        assert "计划发送" not in body
+        assert "立即发送" not in body
 
-        screenshot = await browser.command("Page.captureScreenshot", {})
+        screenshot = await browser.command(
+            "Page.captureScreenshot",
+            {"format": "png", "captureBeyondViewport": True},
+        )
         screenshot_bytes = base64.b64decode(screenshot["data"])
         Path(args.screenshot).write_bytes(screenshot_bytes)
+        evidence_validation = {
+            key: value
+            for key, value in result.items()
+            if key != "validation_token"
+        }
 
         evidence = {
             "status": "passed",
@@ -298,8 +322,14 @@ async def main() -> None:
             "campaign": {
                 "id": campaign_id,
                 "version": campaign["version"],
-                "validation": result,
+                "validation": evidence_validation,
                 "validation_cache_control": validation["cacheControl"],
+            },
+            "recipient_previews": {
+                "status": "passed",
+                "rows": len(masked_contacts),
+                "masked_contacts": masked_contacts,
+                "no_send_controls": True,
             },
             "screenshot_sha256": hashlib.sha256(screenshot_bytes).hexdigest(),
             "isolated_campaigns_zero": _database_counts(seed)["isolated_campaigns"] == 0,

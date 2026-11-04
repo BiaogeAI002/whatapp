@@ -34,6 +34,34 @@ def test_handwritten_openapi31_covers_online_members():
     assert envelope["properties"]["data"]["items"]["$ref"].endswith("/OnlineMemberView")
 
 
+def test_handwritten_openapi31_covers_recipient_previews():
+    handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
+    preview = handwritten["paths"]["/campaigns/{id}/recipient-previews"]["get"]
+    assert preview["security"] == [{"M": []}]
+    assert {parameter["name"] for parameter in preview["parameters"]} == {
+        "id",
+        "contact_id",
+        "limit",
+        "cursor",
+    }
+    schemas = handwritten["components"]["schemas"]
+    view = schemas["CampaignRecipientPreviewView"]
+    assert set(view["required"]) == {
+        "contact_id",
+        "display_name",
+        "phone_masked",
+        "eligibility",
+        "reason_code",
+        "variables",
+        "missing_variables",
+        "snapshot_hash",
+    }
+    envelope = schemas["ListEnvelope_CampaignRecipientPreviewView_"]
+    assert envelope["properties"]["data"]["items"]["$ref"].endswith(
+        "/CampaignRecipientPreviewView"
+    )
+
+
 def test_openapi_matches_lock():
     schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
     app = create_app(Settings(app_env="test"))
