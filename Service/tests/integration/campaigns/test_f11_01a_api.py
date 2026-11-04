@@ -509,6 +509,41 @@ def test_recipient_preview_contact_filter_and_bound_cursor(client, campaign_setu
     ]
 
 
+def test_recipient_preview_tolerates_contact_without_phone(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    _run_campaign_validation(
+        client,
+        editor,
+        campaign,
+        "recipient-preview-no-phone",
+    )
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE contacts SET phone_e164=NULL "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": campaign_setup["tenant"]["id"],
+                "id": campaign_setup["contacts"]["alice"]["id"],
+            },
+        )
+
+    response = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews"
+        f"?contact_id={campaign_setup['contacts']['alice']['id']}",
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["data"][0]["phone_masked"] == ""
+
+
 def test_expired_validation_result_is_rejected(client, campaign_setup, db_engine):
     editor = campaign_setup["switch"](campaign_setup["editor"])
     campaign = _create_campaign(client, editor, campaign_setup).json()["data"]

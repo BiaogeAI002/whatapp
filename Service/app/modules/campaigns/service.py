@@ -515,7 +515,7 @@ def list_recipient_previews(
                 {
                     "contact_id": recipient.contact_id,
                     "display_name": contact.display_name or "未命名联系人",
-                    "phone_masked": mask_phone(contact.phone_e164),
+                    "phone_masked": mask_phone(contact.phone_e164) or "",
                     "eligibility": recipient.eligibility,
                     "reason_code": recipient.reason_code,
                     "variables": recipient.variable_snapshot,
