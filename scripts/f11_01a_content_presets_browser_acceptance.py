@@ -151,10 +151,16 @@ async def main() -> None:
             "&&!row.enabled);"
             "})()"
         )
+        await browser.wait(
+            "[...document.querySelectorAll('tr')].some("
+            f"row=>row.textContent.includes({json.dumps(preset_name)})"
+            "&&row.textContent.includes('已归档'))"
+        )
         body = await browser.evaluate("document.body.innerText")
         assert "已归档" in body
         assert "计划发送" not in body
         assert "立即发送" not in body
+        await asyncio.sleep(2.5)
 
         screenshot = await browser.command(
             "Page.captureScreenshot",
