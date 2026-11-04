@@ -1,5 +1,43 @@
 # 文档工作记录
 
+## 2026-11-03：F11.01-A 营销资格、独立模板页与 API11 加固
+
+- 在 `integration/f11-wave1` 叠加四个隔离分支：Campaign 营销资格
+  `feat/t07-campaign-eligibility`、独立模板页
+  `feat/t07-message-templates-page`、API11 边界修复
+  `fix/t07-message-template-api-hardening` 和 Evolution 只读 probe
+  `test/t07-provider-template-probe`；未合并 `main`。
+- 营销资格先新增“聚合字段陈旧但最新 marketing 事件为 withdraw”失败回归，
+  修复为最新事件优先：withdraw 计 suppressed，无 grant 才产生
+  `CONSENT_MISSING`，最新 grant 仍可覆盖更早 withdraw；联系人物化事实和
+  eligible/suppressed/errors 计数保持可重验。
+- 独立 `/message-templates` 页面接入既有 list/sync API，展示 approved/
+  rejected、locale、模板/记录版本、变量和真实失败 Job `error_code`；补齐
+  loading/empty/error/无权限、只读隐藏同步、连接号码遮罩和畸形
+  `body_schema.variables` 回归。未新增后端 API、发送、排期、额度、媒体或
+  content preset。
+- API11 加固用真实 MySQL 复现并修复同一幂等键并发用于不同 connection 时的
+  唯一键 500：现在稳定一个 202/200 和一个 `409 STATE_CONFLICT`，只落一个
+  Job/幂等记录；同时补 detail 同租户/跨租户 404、`ETag` 和非法 approval
+  422。runtime OpenAPI、手写 OpenAPI、生成 TypeScript 无漂移。
+- Evolution v2.3.7 只读 probe 使用真实本地实例，仅发 GET：8 个 Baileys
+  实例中唯一 open 实例无 businessId，模板 find 正确认证仍返回
+  `400 UNKNOWN_ERROR/template_find`；Business loader 接受
+  `name/language/components`，Baileys loader 明确不支持。证据已脱敏并重跑
+  得到相同 JSON 哈希；schedule/send/quota/media 继续 blocked。
+- 集成分支验证：Campaign/OpenAPI 定向 **27 passed**；隔离 MySQL 全量后端
+  **1428 passed in 1405.04s（23:25）**，line **92.66%** / branch
+  **80.41%**；Admin **335 passed**，typecheck/lint/build 通过；工具测试
+  **26 passed**；Alembic upgrade/downgrade/upgrade 与 `check` 无漂移。
+- 真实 Chrome/MySQL：Campaign `eligible=1`、`suppressed=1`、
+  `VARIABLE_MISSING=1`、`CONSENT_MISSING=1`、tenant B Campaign 0；
+  模板页 approved/rejected 与 `PROVIDER_CAPABILITY_UNSUPPORTED` 可见，无
+  发送/排期/preset 控件。证据见 F11.01-A 两份验收文档及
+  `docs/delivery/artifacts/t07-*`。
+- F11.01-A 仅关闭 AC11.01-A；完整 F11.01/AC11.01 的 schedule/send、
+  recipients/report、媒体和 content preset 仍未完成。REV-050 等待后续
+  GPT 合并审查；不合并 `main`。
+
 ## 2026-11-03：F11.01-A 模板读取与 Campaign 草稿预检
 
 - 在 `origin/main=722a0da` 之上的独立集成分支

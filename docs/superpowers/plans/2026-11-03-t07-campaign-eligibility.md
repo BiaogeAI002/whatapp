@@ -108,12 +108,12 @@ assert {
 
 ### Task 5: Verification
 
-- [ ] Run focused campaign integration tests.
-- [ ] Run isolated MySQL full backend and coverage gates.
-- [ ] Run Alembic roundtrip/check.
-- [ ] Run full workspace frontend gates.
-- [ ] Run real Chrome/MySQL acceptance against a clean schema.
-- [ ] Confirm no provider call, campaign send, schedule or quota mutation
+- [x] Run focused campaign integration tests.
+- [x] Run isolated MySQL full backend and coverage gates.
+- [x] Run Alembic roundtrip/check.
+- [x] Run full workspace frontend gates.
+- [x] Run real Chrome/MySQL acceptance against a clean schema.
+- [x] Confirm no provider call, campaign send, schedule or quota mutation
       occurred.
-- [ ] Update F11.01-A test evidence, WORK-LOG, TASKS, IMPACT, REVIEW and
+- [x] Update F11.01-A test evidence, WORK-LOG, TASKS, IMPACT, REVIEW and
       progress.

@@ -5,6 +5,33 @@
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = 722a0da`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
+<a id="impact-047"></a>
+
+## IMPACT-047：F11.01-A 营销资格、模板页与 API11 边界加固（2026-11-03）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| Campaign 资格 | validation 以同一租户/联系人 WhatsApp marketing 最新 `occurred_at,id` 事件为准；最新 withdraw 即使联系人聚合字段陈旧也计入 suppressed，无 grant 产生 `CONSENT_MISSING` | 不缓存永久同意；不改变 service purpose 同意；没有 grant 或变量缺失均不进入 eligible |
+| 模板详情 | `GET /message-templates/{id}` 的 M 读取、同租户数据、跨租户 404 和 `ETag` 有 MySQL 回归 | 不增加模板写、审批或任意文件能力 |
+| 模板同步 | 同一幂等键用于不同 connection 的并发竞争由唯一键裁决后回读，稳定返回一个 202/200 与一个 409；只保留一个 Job 和一个幂等事实 | 不重放、不创建第二 Job、不透出数据库唯一键 500 |
+| 参数/契约 | `approval` 限定为 `unverified/pending/approved/rejected/disabled`，非法值 422；runtime OpenAPI、手写 OpenAPI、生成 TypeScript 同步 | provider 模板同步仍按真实 capability 失败，不伪造成功 |
+| 前端 | 独立 `/message-templates` 页面消费 list/sync，展示连接、审批、locale、模板/记录版本、变量和真实失败 Job code；Campaign 页面继续展示 `CONSENT_MISSING` | 无新建/编辑/归档预设、无排期、发送、额度、媒体、F19 或 F21 审计导出 |
+| Provider 证据 | 对本地 Evolution v2.3.7 仅 GET probe：8 个实例均为 Baileys，唯一 open 实例无 businessId；模板 find 正确认证仍 400 `UNKNOWN_ERROR/template_find`，send loader 明确不支持 | Meta Business 字段/审批/分页仍 unverified；send/schedule/quota/media 继续 blocked |
+| 身份隔离 | Campaign/validation/template 查询均 tenant-bound；跨租户 detail/Campaign 为 404；连接号码在页面遮罩 | 不以客户端字段替代服务端租户和权限判断 |
+
+真实 Chrome/MySQL：Campaign 同时显示 `VARIABLE_MISSING` 与
+`CONSENT_MISSING`，eligible 1、suppressed 1、tenant B Campaign 0；模板页
+显示 approved/rejected 和 `PROVIDER_CAPABILITY_UNSUPPORTED`，未出现发送
+或预设控件。证据见
+[Campaign 验收](F11.01A-CAMPAIGN-VALIDATION-TEST.md)、
+[模板页验收](F11.01A-MESSAGE-TEMPLATES-PAGE-TEST.md)和
+[Provider probe](artifacts/t07-provider-template-probe/README.md)。
+
+集成分支门禁：Campaign/OpenAPI 定向 27 passed；隔离 MySQL 全量后端 1428
+passed / 23:25，line 92.66% / branch 80.41%；Admin 335 passed 且
+typecheck/lint/build 通过；工具测试 26 passed；Alembic 往返与 check 无
+漂移。仅 `integration/f11-wave1` local accepted，不合并 `main`。
+
 <a id="impact-046"></a>
 
 ## IMPACT-046：F11.01-A 模板读取与 Campaign 草稿预检（2026-11-03）

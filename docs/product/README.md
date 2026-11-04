@@ -1,8 +1,8 @@
 # WhatsApp 运营与客服平台
 
-状态更新：2026-11-03。T01/T02/T03 已验收；F01–F03、F05、F09 当前批准范围完成，F04/F06/F07/F08/F10/F20/F21 已有真实切片，F11–F19/F22 的对应真实 API 页面尚未接入。F21 Wave-2 的 Platform Job 命令、运行日志、在线成员和人工 unknown 补账已在独立集成分支完成组合验收，尚未合并 `main`。REV-016–042 共 27 项已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。功能域和生产门槛分别跟踪，详见[开发进度](../progress/whatapp-development-progress.md)与[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)。
+状态更新：2026-11-03。T01/T02/T03 已验收；F01–F03、F05、F09 当前批准范围完成，F04/F06/F07/F08/F10/F11/F20/F21 已有真实切片，F12–F19/F22 的对应真实 API 页面尚未接入。F11.01-A 的 Campaign 草稿/预检、独立消息模板页、营销同意资格与 API11 并发边界已在独立集成分支通过真实 Chrome/MySQL 和全量门禁；F21 Wave-2 的 Platform Job 命令、运行日志、在线成员和人工 unknown 补账也已组合验收，均未合并 `main`。REV-016–042 共 27 项已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。功能域和生产门槛分别跟踪，详见[开发进度](../progress/whatapp-development-progress.md)与[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)。
 
-整体工作包仍有 6 个 in progress、6 个 planned；已完成 T01/T02/T03 不代表全产品交付。当前 `main` / `origin/main` 为 `722a0da`，F21 Wave-2 只存在于独立集成分支；剩余能力、外部验收和生产门槛见[整体进度](../progress/whatapp-development-progress.md)。
+整体工作包仍有 6 个 in progress、6 个 planned；已完成 T01/T02/T03 不代表全产品交付。当前 `main` / `origin/main` 为 `722a0da`，F11.01-A 与 F21 Wave-2 只存在于独立集成分支；剩余能力、外部验收和生产门槛见[整体进度](../progress/whatapp-development-progress.md)。
 
 ## 项目目的
 

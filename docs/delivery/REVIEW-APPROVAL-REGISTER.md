@@ -15,7 +15,7 @@
 | 当前审核输入 | REV-001–REV-050；REV-047/048/049/050 均为独立功能或集成分支审核，不计入 `main` 已接入范围 |
 | `main` / `origin/main` | `722a0da`（H1C 功能分支基线；H1C 尚未合入）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
-| 独立集成分支 | `integration/f21-wave2` 组合 F21.01-E/F、F21.02-H1C、F21.02 人工 unknown 补账及 Wave-2 审查修复；`integration/f11-wave1` 叠加 F11.01-A 模板读取与 Campaign 草稿预检；均不改变 `main` 已接入范围 |
+| 独立集成分支 | `integration/f21-wave2` 组合 F21.01-E/F、F21.02-H1C、F21.02 人工 unknown 补账及 Wave-2 审查修复；`integration/f11-wave1` 叠加 F11.01-A 模板读取、独立模板页、营销同意资格与 Campaign 草稿预检；均不改变 `main` 已接入范围 |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F11.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/E/F/F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/F21.03-A/B1/B2 切片 done；F11.01-A 与 F21 Wave-2 均只在独立集成分支完成本地验收，尚未合并 `main` |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
 
@@ -82,7 +82,7 @@
 | REV-047 | F21.02-H1C Platform Job cancel/retry 合入前 | 当前 GPT/Codex 复查 rev40、P 权限、cancel 状态机、worker 取消检查点、retry lineage/幂等、审计回滚与身份隔离；复现并修复 replay 撤权仍返回旧 child。后续复审补齐同域活动 Job 串行化、disabled User、DNS/激活前撤权、取消计数与审计租户、服务端 `has_retry_child` 和 API21 手写 OpenAPI 四条路径 | 用户要求完成 F21.02-H1C 闭环并明确只推送功能分支、不合并 `main` | 原分支定向 66 / 全量 1351；hardening 全量 1356；集成分支 `286ca25` 定向 80、全量 1357、line 92.83% / branch 80.81%，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952) 通过；API21 手写 OPENAPI-31 契约回归通过；真实 Chrome 复验取消计数 `(3,1,2)` 保持不变、`JOB_CANCELLED` 展示、replay 200 与 retry child | **reviewed and connected on independent batch branches 2026-11-02；未合并 `main`** |
 | REV-048 | F21.02 人工 unknown 消息补账合入前 | M-only permission/MFA/CSRF/If-Match/幂等、事务与并发 replay、observed_at 窗口、不可变记录、quota/消息/审计同事务、K 隔离和无重发/provider 调用已完成实现与真实 Chrome/MySQL 验收；独立技术复查待执行 | 用户批准人工补账契约并明确不新增通用 Platform Job create/delete、不开放 Job 物理删除 | 最终 CI 全量后端 1330 passed / line 92.89% / branch 80.94%、frontend 2m09s；定向 30、Client 57、ConversationsView 17、全 workspace build；真实 Chrome/MySQL 证据 | **implementation local accepted；independent review pending；未合并 `main`** |
 | REV-049 | F21 Wave-2 累计集成合入前 | 独立复核覆盖 P/M/S/K audience、rev40→41→42 链、Platform Job 命令头、runtime-log 最新性、online-member authz_version、对话框错误和组合 Chrome；首轮 3 Important / 2 Minor 已修复，复评 0/0/0 | 用户明确要求开始 Wave-2 多会话集成；不合并 `main` | CI 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、Client 59、frontend 2m52s、workspace build；组合 Chrome/MySQL 四页通过；迁移单 head；代码 HEAD run 41642739119、docs HEAD run 41648824369 | **reviewed and connected on integration branch 2026-11-03；未合并 `main`** |
-| REV-050 | F11.01-A 模板读取与 Campaign 草稿预检合入前 | 复查 provider 能力失败、approved/同连接模板、受众 AND 语义、Import selected、闭集变量、validation Job/HMAC/token hash、`private, no-store`、撤权复验、结果版本/hash/expiry、M-only/CSRF/If-Match/幂等与跨租户隔离；真实 Chrome 发现的 Job URL 误用与 result URL 反解已改为结构化 ID | 用户要求立即开始既定下一并行开发计划；不合并 `main`，合并交后续 GPT 审核决定 | 定向 F11.01-A + OpenAPI 27 passed；最终全量后端 1423 passed / line 92.61% / branch 80.40%；Admin 329、Client 60；真实 Chrome/MySQL eligible 1 / suppressed 1 / VARIABLE_MISSING 1 / tenant B 0；截图 SHA-256 `6b36d9475dfde3194e8076225a1eac4089f907d6c8fccded900a6f0bc7e13fbd`；[ci-full 41772235250](https://github.com/BiaogeAI002/whatapp/actions/runs/41772235250) 成功 | **implementation local accepted；independent review pending；未合并 `main`** |
+| REV-050 | F11.01-A 模板读取、独立模板页、营销资格与 Campaign 草稿预检合入前 | 复查 provider 能力失败、approved/同连接模板、受众 AND、Import selected、变量闭集、validation Job/HMAC/token hash、`private, no-store`、撤权复验、M-only/CSRF/If-Match/幂等与跨租户隔离；补审发现并修复 latest withdraw 被陈旧 suppressed 字段误判、模板 detail/非法 approval 边界，以及同键并发异连接唯一键 500；Evolution v2.3.7 只读 probe 确认 Baileys 模板能力不支持 | 用户要求立即并行开发；不合并 `main`，合并交后续 GPT 审核决定 | 集成分支 Campaign/OpenAPI 定向 27 passed；隔离 MySQL 全量后端 1428 passed / 23:25 / line 92.66% / branch 80.41%；Admin 335、工具测试 26、Alembic check 无漂移；真实 Chrome/MySQL Campaign eligible 1 / suppressed 1 / VARIABLE_MISSING 1 / CONSENT_MISSING 1 / tenant B 0，模板页 approved+rejected 与 `PROVIDER_CAPABILITY_UNSUPPORTED`；截图 SHA-256 `1c8f0670d71e479e8ce48a9e5a160550f7d5137607fa24ebafd8406c31c5ea42` 与 `66a96e68d64769862314f5489bdb89e679bbb90e499051818100904fed9333fd` | **reviewed and connected on independent integration branch；external GPT merge review pending；未合并 `main`** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -753,8 +753,23 @@ cancel/retry 的 `If-Match`/`Idempotency-Key`，契约回归 RED→GREEN 通过�
 `{campaign.id,result_resource.id}`；随后补齐空受众错误后按钮锁死回归。
 真实 Chrome/MySQL、截图与边界见
 [F11.01A-CAMPAIGN-VALIDATION-TEST.md](F11.01A-CAMPAIGN-VALIDATION-TEST.md)。
+后续并行审查补齐三项实质边界：
+
+- Campaign validation 对“联系人 suppressed 聚合字段陈旧、最新 marketing
+  action 已 withdraw”先写失败回归，再改为最新事件优先。
+- 独立模板页接入真实 list/sync，显示 approved/rejected、locale、版本、
+  变量、遮罩连接和失败 Job `error_code`；不增加预设、发送或排期控件。
+- 同一幂等键并发用于不同 connection 时，由唯一键竞争后的回读稳定返回
+  one Job / one idem / `409 STATE_CONFLICT`；同时补 detail 跨租户 404、
+  `ETag` 与非法 approval 422。
+
+Evolution v2.3.7 真实只读 probe 记录在
+[Provider probe](artifacts/t07-provider-template-probe/README.md)：当前
+Baileys 实例不支持模板读取/发送，Meta Business DTO/分页保持 unverified。
+因此 schedule/send/quota 仍 blocked。
+
 本项只批准独立集成分支的 F11.01-A 切片，不关闭完整 F11.01/AC11.01，不合并
-`main`；独立技术复查仍 pending。
+`main`；后续 GPT 合并审查仍 pending。
 
 ## 关闭规则
 
