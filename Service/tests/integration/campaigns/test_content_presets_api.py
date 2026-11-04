@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from app.modules.campaigns.models import Campaign
 from app.modules.content_presets.models import ContentPreset
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -183,3 +184,153 @@ def test_content_preset_name_is_tenant_scoped(db_engine, client, campaign_setup)
     with Session(db_engine) as session:
         rows = list(session.execute(select(ContentPreset)).scalars())
     assert len(rows) == 1
+
+
+def _create_preset(client, actor, *, name: str = "Campaign preset") -> dict:
+    response = client.post(
+        "/api/v1/content-presets",
+        json=_payload(name),
+        headers=_headers(actor),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["data"]
+
+
+def test_campaign_keeps_fixed_content_preset_snapshot(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    preset = _create_preset(client, editor)
+    created = client.post(
+        "/api/v1/campaigns",
+        json={
+            "name": "Preset campaign",
+            "connection_id": campaign_setup["connection_id"],
+            "message_template_id": campaign_setup["approved_template"],
+            "locale": "zh-CN",
+            "variable_bindings": {
+                "first_name": {
+                    "source": "recipient.variables.first_name",
+                }
+            },
+            "recipient_filter": {"tags": ["vip"]},
+            "content_preset_id": preset["id"],
+            "content_preset_version": preset["version"],
+        },
+        headers={
+            **_headers(editor),
+            "Idempotency-Key": "content-preset-campaign-create",
+        },
+    )
+    assert created.status_code == 201, created.text
+    campaign = created.json()["data"]
+    assert campaign["content_preset_id"] == preset["id"]
+    assert campaign["content_preset_version"] == 1
+
+    updated = client.patch(
+        f"/api/v1/content-presets/{preset['id']}",
+        json={"body": "Version two {{first_name}}"},
+        headers=_headers(editor, version=1),
+    )
+    assert updated.status_code == 200
+    assert updated.json()["data"]["version"] == 2
+
+    current = client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN)
+    assert current.json()["data"]["content_preset_version"] == 1
+    with Session(db_engine) as session:
+        row = session.get(Campaign, (campaign_setup["tenant"]["id"], campaign["id"]))
+        assert row is not None
+        assert row.content["content_preset"] == {
+            "id": preset["id"],
+            "version": 1,
+            "name": "Campaign preset",
+            "body": "Hello {{first_name}}, welcome.",
+            "locale": "zh-CN",
+            "variable_keys": ["first_name"],
+        }
+
+    archived = client.delete(
+        f"/api/v1/content-presets/{preset['id']}",
+        headers=_headers(editor),
+    )
+    assert archived.status_code == 204
+    unchanged_reference = client.patch(
+        f"/api/v1/campaigns/{campaign['id']}",
+        json={
+            "name": "Preset campaign renamed",
+            "content_preset_id": preset["id"],
+            "content_preset_version": 1,
+        },
+        headers=_headers(editor, version=1),
+    )
+    assert unchanged_reference.status_code == 200, unchanged_reference.text
+
+    archived_new = client.post(
+        "/api/v1/campaigns",
+        json={
+            "name": "Archived preset campaign",
+            "connection_id": campaign_setup["connection_id"],
+            "message_template_id": campaign_setup["approved_template"],
+            "locale": "zh-CN",
+            "variable_bindings": {
+                "first_name": {
+                    "source": "recipient.variables.first_name",
+                }
+            },
+            "recipient_filter": {"tags": ["vip"]},
+            "content_preset_id": preset["id"],
+            "content_preset_version": 1,
+        },
+        headers={
+            **_headers(editor),
+            "Idempotency-Key": "content-preset-campaign-archived",
+        },
+    )
+    assert archived_new.status_code == 422
+
+
+def test_campaign_content_preset_pair_and_tenant_validation(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    base = {
+        "name": "Preset validation",
+        "connection_id": campaign_setup["connection_id"],
+        "message_template_id": campaign_setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.variables.first_name",
+            }
+        },
+        "recipient_filter": {"tags": ["vip"]},
+    }
+    partial = client.post(
+        "/api/v1/campaigns",
+        json={**base, "content_preset_id": str(uuid.uuid4())},
+        headers={
+            **_headers(editor),
+            "Idempotency-Key": "content-preset-campaign-partial",
+        },
+    )
+    assert partial.status_code == 422
+
+    other = campaign_setup["switch"](campaign_setup["other_editor"])
+    other_preset = _create_preset(client, other, name="Other tenant preset")
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    cross_tenant = client.post(
+        "/api/v1/campaigns",
+        json={
+            **base,
+            "content_preset_id": other_preset["id"],
+            "content_preset_version": 1,
+        },
+        headers={
+            **_headers(editor),
+            "Idempotency-Key": "content-preset-campaign-cross-tenant",
+        },
+    )
+    assert cross_tenant.status_code == 404
