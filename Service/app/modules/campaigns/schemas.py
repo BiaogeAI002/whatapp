@@ -104,6 +104,17 @@ class CampaignPatchRequest(BaseModel):
         return self
 
 
+class CampaignContentPresetSnapshotView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    version: int = Field(ge=1)
+    name: str
+    body: str
+    locale: str
+    variable_keys: list[str]
+
+
 class CampaignView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -116,11 +127,10 @@ class CampaignView(BaseModel):
     recipient_filter: RecipientFilter
     content_preset_id: UUID | None
     content_preset_version: int | None
+    content_preset_snapshot: CampaignContentPresetSnapshotView | None
     config_hash: str
     status: str
     version: int = Field(ge=1)
-
-
 class CampaignValidationView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

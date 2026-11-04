@@ -22883,6 +22883,16 @@
             ],
             "title": "Content Preset Id"
           },
+          "content_preset_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CampaignContentPresetSnapshotView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content_preset_version": {
             "anyOf": [
               {
@@ -22942,6 +22952,7 @@
           "recipient_filter",
           "content_preset_id",
           "content_preset_version",
+          "content_preset_snapshot",
           "config_hash",
           "status",
           "version"
@@ -23491,6 +23502,50 @@
           "trace_id"
         ],
         "title": "SingleEnvelope[ContentPresetView]",
+        "type": "object"
+      },
+      "CampaignContentPresetSnapshotView": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "variable_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Variable Keys",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "name",
+          "body",
+          "locale",
+          "variable_keys"
+        ],
+        "title": "CampaignContentPresetSnapshotView",
         "type": "object"
       }
     },

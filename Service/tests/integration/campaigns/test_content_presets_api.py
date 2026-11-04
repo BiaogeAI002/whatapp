@@ -239,6 +239,14 @@ def test_campaign_keeps_fixed_content_preset_snapshot(
 
     current = client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN)
     assert current.json()["data"]["content_preset_version"] == 1
+    assert current.json()["data"]["content_preset_snapshot"] == {
+        "id": preset["id"],
+        "version": 1,
+        "name": "Campaign preset",
+        "body": "Hello {{first_name}}, welcome.",
+        "locale": "zh-CN",
+        "variable_keys": ["first_name"],
+    }
     with Session(db_engine) as session:
         row = session.get(Campaign, (campaign_setup["tenant"]["id"], campaign["id"]))
         assert row is not None
@@ -334,3 +342,21 @@ def test_campaign_content_preset_pair_and_tenant_validation(
         },
     )
     assert cross_tenant.status_code == 404
+
+
+def test_content_preset_variable_key_order_is_not_part_of_contract(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    response = client.post(
+        "/api/v1/content-presets",
+        json={
+            "name": "Order independent",
+            "body": "{{first_name}} {{last_name}}",
+            "locale": "zh-CN",
+            "variable_keys": ["last_name", "first_name"],
+        },
+        headers=_headers(editor),
+    )
+    assert response.status_code == 201, response.text

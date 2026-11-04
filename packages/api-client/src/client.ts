@@ -260,6 +260,15 @@ export interface CreateCampaignRequest {
 
 export type PatchCampaignRequest = Partial<CreateCampaignRequest>
 
+export interface CampaignContentPresetSnapshotView {
+  id: string
+  version: number
+  name: string
+  body: string
+  locale: string
+  variable_keys: string[]
+}
+
 export interface CampaignView {
   id: string
   connection_id: string
@@ -270,6 +279,7 @@ export interface CampaignView {
   recipient_filter: RecipientFilter
   content_preset_id: string | null
   content_preset_version: number | null
+  content_preset_snapshot: CampaignContentPresetSnapshotView | null
   config_hash: string
   status: string
   version: number

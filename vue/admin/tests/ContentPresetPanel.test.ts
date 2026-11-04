@@ -125,7 +125,13 @@ describe('ContentPresetPanel', () => {
 
   it('does not silently deduplicate variable keys', async () => {
     vi.mocked(api.createContentPreset).mockRejectedValueOnce(
-      new ApiError('VALIDATION_FAILED', 'variable_keys must be unique', 422),
+      new ApiError(
+        'VALIDATION_FAILED',
+        'variable_keys must be unique',
+        422,
+        undefined,
+        'trace-preset-duplicate',
+      ),
     )
     const wrapper = render()
     await flushPromises()
@@ -146,5 +152,38 @@ describe('ContentPresetPanel', () => {
       }),
     )
     expect(wrapper.text()).toContain('VALIDATION_FAILED')
+    expect(wrapper.text()).toContain('trace_id=trace-preset-duplicate')
+  })
+
+  it('loads later preset pages so the 101st preset remains selectable', async () => {
+    const later = {
+      ...preset,
+      id: 'preset-101',
+      name: 'Preset 101',
+    }
+    vi.mocked(api.listContentPresets)
+      .mockResolvedValueOnce({
+        data: [preset],
+        page: { limit: 20, next_cursor: 'preset-page-2' },
+        trace_id: 'presets-page-1',
+      })
+      .mockResolvedValueOnce({
+        data: [later],
+        page: { limit: 20, next_cursor: null },
+        trace_id: 'presets-page-2',
+      })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listContentPresets).toHaveBeenCalledWith({ limit: 20 })
+    await wrapper.find('[data-test="preset-load-more"]').trigger('click')
+    await flushPromises()
+
+    expect(api.listContentPresets).toHaveBeenLastCalledWith({
+      limit: 20,
+      cursor: 'preset-page-2',
+    })
+    expect(wrapper.text()).toContain('Preset 101')
+    expect(wrapper.find('[data-test="select-preset-101"]').exists()).toBe(true)
   })
 })

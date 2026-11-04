@@ -86,6 +86,7 @@ export {
   type CreateCampaignRequest,
   type PatchCampaignRequest,
   type CampaignView,
+  type CampaignContentPresetSnapshotView,
   type CampaignValidationView,
   type CampaignListEnvelope,
   type DashboardConversationRef,

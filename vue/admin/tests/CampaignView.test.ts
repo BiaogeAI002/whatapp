@@ -63,6 +63,7 @@ const campaign: CampaignView = {
   recipient_filter: { tags: ['vip'], contact_ids: [], import_id: null },
   content_preset_id: null,
   content_preset_version: null,
+  content_preset_snapshot: null,
   config_hash: 'hash',
   status: 'draft',
   version: 1,
@@ -429,6 +430,14 @@ describe('CampaignView', () => {
           ...campaign,
           content_preset_id: contentPreset.id,
           content_preset_version: 1,
+          content_preset_snapshot: {
+            id: contentPreset.id,
+            version: 1,
+            name: contentPreset.name,
+            body: 'Hello {{first_name}}',
+            locale: 'zh-CN',
+            variable_keys: ['first_name'],
+          },
         },
       ],
       page: { limit: 100, next_cursor: null },
@@ -443,6 +452,14 @@ describe('CampaignView', () => {
     await flushPromises()
 
     await wrapper.find('[data-test="edit-campaign"]').trigger('click')
+    expect(wrapper.text()).toContain('Welcome preset · v1')
+    expect(
+      (
+        wrapper.find(
+          '[aria-label="固定预设快照"]',
+        ).element as HTMLTextAreaElement
+      ).value,
+    ).toBe('Hello {{first_name}}')
     button('保存活动')?.click()
     await flushPromises()
 

@@ -305,7 +305,7 @@ API10/20 补审修正（REV-016–024）：同 tenant+phone 并发创建按唯�
 
 GET `/message-templates` M query connection_id/approval/locale -> 审批模板 DTO；POST `/message-templates/sync` M {connection_id} -> 202 Job，不伪造上游已审批。
 
-GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,variable_bindings,recipient_filter:{tags?:V(40)[],contact_ids?:Id[],import_id?:Id},content_preset_id?,content_preset_version?,scheduled_at?} -> 201 Campaign(draft)；逐人变量/预设见第5节，旧全局 variables 输入拒绝。tags 为当前联系人标签字符串；PATCH 仅 draft 同字段+If-Match；GET `/{id}` -> Campaign。
+GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,variable_bindings,recipient_filter:{tags?:V(40)[],contact_ids?:Id[],import_id?:Id},content_preset_id?,content_preset_version?,scheduled_at?} -> 201 Campaign(draft)；`CampaignView` 对本地预设返回 `content_preset_snapshot={id,version,name,body,locale,variable_keys}?`，该快照只读且不随后续预设编辑/归档变化。逐人变量/预设见第5节，旧全局 variables 输入拒绝。tags 为当前联系人标签字符串；PATCH 仅 draft 同字段+If-Match；GET `/{id}` -> Campaign。
 
 POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` -> 各项状态/原因/指标。调用返回成功不等于全部送达。
 
@@ -611,7 +611,7 @@ validate 绑定内容/模板版本、受众和每行变量快照的总 hash；�
 
 ### API11 本地内容预设：BC035-BC037
 
-截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaign.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[]} -> 201 {id,name,body,locale,variable_keys,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知或未声明占位符 422。首批不开放媒体：create/patch 出现 `media_file_id`、file/upload/URL 字段一律 422；带媒体预设另立冻结计划。
+截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaign.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[]} -> 201 {id,name,body,locale,variable_keys,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知或未声明占位符 422；variable_keys 最多 20 个唯一安全键，与正文占位符集合一致，键顺序不构成额外语义。首批不开放媒体：create/patch 出现 `media_file_id`、file/upload/URL 字段一律 422；带媒体预设另立冻结计划。
 
 GET/PATCH `/content-presets/{id}` M（PATCH If-Match）；DELETE `/{id}` -> 204 archived，旧活动引用快照不变。GET 列表支持搜索、分页；选择一项只是把该固定版本复制进当前内容编辑草稿，不自动发送、不覆盖已有未保存内容（需确认“替换”）。另存不修改活动状态。活动实际发送仍必须选择 approved message_template，并用其 schema 绑定变量；本地预设不匹配时标 TEMPLATE_NOT_APPROVED/422，不能把本地文本包装成已批准模板。
 

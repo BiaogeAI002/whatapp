@@ -20,6 +20,8 @@ const presets = ref<ContentPresetView[]>([])
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
+const nextCursor = ref<string | null>(null)
+const currentCursor = ref('')
 const editingId = ref<string | null>(null)
 const editingVersion = ref<number | null>(null)
 const form = reactive({
@@ -28,10 +30,16 @@ const form = reactive({
   locale: 'zh-CN',
   variableKeys: '',
 })
+const filters = reactive({
+  q: '',
+  enabled: '' as '' | 'true' | 'false',
+})
 
 function describe(caught: unknown) {
   return caught instanceof ApiError
-    ? `HTTP ${caught.status} · ${caught.code} · ${caught.message}`
+    ? `HTTP ${caught.status} · ${caught.code} · ${caught.message}${
+        caught.traceId ? ` · trace_id=${caught.traceId}` : ''
+      }`
     : caught instanceof Error
       ? caught.message
       : '内容预设操作失败'
@@ -44,19 +52,37 @@ function keys() {
     .filter(Boolean)
 }
 
-async function load() {
+async function load(cursor = '') {
   if (!props.canEdit) return
   loading.value = true
   error.value = ''
   try {
-    const page = await api.listContentPresets({ limit: 100 })
-    presets.value = page.data
-    emit('loaded', page.data)
+    const page = await api.listContentPresets({
+      ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
+      ...(filters.enabled
+        ? { enabled: filters.enabled === 'true' }
+        : {}),
+      limit: 20,
+      ...(cursor ? { cursor } : {}),
+    })
+    presets.value = cursor ? [...presets.value, ...page.data] : page.data
+    currentCursor.value = cursor
+    nextCursor.value = page.page.next_cursor ?? null
+    emit('loaded', presets.value)
   } catch (caught) {
     error.value = describe(caught)
   } finally {
     loading.value = false
   }
+}
+
+async function search() {
+  await load()
+}
+
+async function loadMore() {
+  if (!nextCursor.value) return
+  await load(nextCursor.value)
 }
 
 function resetForm() {
@@ -201,6 +227,34 @@ onMounted(() => {
       </el-table>
     </template>
 
+    <div class="preset-query-row">
+      <el-input
+        v-model="filters.q"
+        aria-label="预设搜索"
+        placeholder="搜索名称"
+        clearable
+      />
+      <el-select
+        v-model="filters.enabled"
+        aria-label="预设状态"
+        clearable
+        placeholder="全部状态"
+      >
+        <el-option label="可用" value="true" />
+        <el-option label="已归档" value="false" />
+      </el-select>
+      <el-button @click="search">查询预设</el-button>
+    </div>
+    <div v-if="nextCursor" class="preset-load-more">
+      <el-button
+        data-test="preset-load-more"
+        :loading="loading"
+        @click="loadMore"
+      >
+        加载更多
+      </el-button>
+    </div>
+
     <el-form v-if="canEdit" label-position="top" class="preset-form">
       <div class="preset-form-grid">
         <el-form-item label="名称">
@@ -250,6 +304,19 @@ onMounted(() => {
   gap: 12px;
 }
 
+.preset-query-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 150px auto;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.preset-load-more {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
 .preset-heading > div {
   display: grid;
   gap: 4px;
@@ -273,7 +340,8 @@ onMounted(() => {
 }
 
 @media (max-width: 720px) {
-  .preset-form-grid {
+  .preset-form-grid,
+  .preset-query-row {
     grid-template-columns: 1fr;
   }
 }

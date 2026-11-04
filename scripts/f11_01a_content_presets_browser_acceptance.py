@@ -136,6 +136,38 @@ async def main() -> None:
         await browser.evaluate(
             "(function(){"
             "const row=[...document.querySelectorAll('tr')].find("
+            f"row=>row.textContent.includes({json.dumps(campaign_name)}));"
+            'if(!row)throw Error("missing campaign row");'
+            'const button=[...row.querySelectorAll("button")].find('
+            'item=>item.textContent.trim()==="编辑");'
+            'if(!button)throw Error("missing campaign edit");button.click();'
+            "})()"
+        )
+        await browser.wait(
+            "(()=>{"
+            'const area=document.querySelector(\'textarea[aria-label="固定预设快照"]\');'
+            "return !!area&&area.value.includes('Hello {{first_name}} v1');"
+            "})()"
+        )
+        campaign_dialog_body = await browser.evaluate("document.body.innerText")
+        assert f"{preset_name} · v1" in campaign_dialog_body
+        fixed_screenshot = await browser.command(
+            "Page.captureScreenshot",
+            {"format": "png", "captureBeyondViewport": True},
+        )
+        fixed_screenshot_bytes = base64.b64decode(fixed_screenshot["data"])
+        Path(args.screenshot).write_bytes(fixed_screenshot_bytes)
+        await browser.evaluate(
+            "(function(){"
+            "const button=[...document.querySelectorAll('.el-dialog button')].find("
+            'item=>item.textContent.trim()==="取消");'
+            'if(button)button.click();'
+            "})()"
+        )
+
+        await browser.evaluate(
+            "(function(){"
+            "const row=[...document.querySelectorAll('tr')].find("
             f"row=>row.textContent.includes({json.dumps(preset_name)}));"
             'if(!row)throw Error("missing preset row");'
             'const button=[...row.querySelectorAll("button")].find('
@@ -162,12 +194,15 @@ async def main() -> None:
         assert "立即发送" not in body
         await asyncio.sleep(2.5)
 
-        screenshot = await browser.command(
+        archived_screenshot = await browser.command(
             "Page.captureScreenshot",
             {"format": "png", "captureBeyondViewport": True},
         )
-        screenshot_bytes = base64.b64decode(screenshot["data"])
-        Path(args.screenshot).write_bytes(screenshot_bytes)
+        archived_screenshot_bytes = base64.b64decode(archived_screenshot["data"])
+        archived_path = Path(args.screenshot).with_name(
+            f"{Path(args.screenshot).stem}-archived{Path(args.screenshot).suffix}"
+        )
+        archived_path.write_bytes(archived_screenshot_bytes)
         evidence = {
             "status": "passed",
             "preset": {
@@ -185,7 +220,12 @@ async def main() -> None:
                 "media_controls": False,
                 "schedule_or_send_controls": False,
             },
-            "screenshot_sha256": hashlib.sha256(screenshot_bytes).hexdigest(),
+            "fixed_snapshot_screenshot_sha256": hashlib.sha256(
+                fixed_screenshot_bytes
+            ).hexdigest(),
+            "archived_screenshot_sha256": hashlib.sha256(
+                archived_screenshot_bytes
+            ).hexdigest(),
         }
         Path(args.result).write_text(
             json.dumps(evidence, ensure_ascii=False, indent=2),

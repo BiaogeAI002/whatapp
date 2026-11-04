@@ -3033,6 +3033,24 @@ export interface components {
             /** Trace Id */
             trace_id: string;
         };
+        /** CampaignContentPresetSnapshotView */
+        CampaignContentPresetSnapshotView: {
+            /** Body */
+            body: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Locale */
+            locale: string;
+            /** Name */
+            name: string;
+            /** Variable Keys */
+            variable_keys: string[];
+            /** Version */
+            version: number;
+        };
         /** CampaignPatchRequest */
         CampaignPatchRequest: {
             /** Connection Id */
@@ -3097,6 +3115,7 @@ export interface components {
             connection_id: string;
             /** Content Preset Id */
             content_preset_id: string | null;
+            content_preset_snapshot: components["schemas"]["CampaignContentPresetSnapshotView"] | null;
             /** Content Preset Version */
             content_preset_version: number | null;
             /**

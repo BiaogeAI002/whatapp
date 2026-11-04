@@ -40,7 +40,7 @@ def _validate_body(body: str, variable_keys: list[str]) -> None:
     remainder = _PLACEHOLDER.sub("", body)
     if "{{" in remainder or "}}" in remainder:
         raise ServiceError(VALIDATION_FAILED, "占位符格式无效", status_code=422)
-    if found != variable_keys:
+    if set(found) != set(variable_keys):
         raise ServiceError(
             VALIDATION_FAILED,
             "variable_keys 必须与正文占位符完全一致",

@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ApiError,
   api,
+  type CampaignContentPresetSnapshotView,
   type CampaignValidationView,
   type CampaignView,
   type ConnectionView,
@@ -34,6 +35,7 @@ const form = reactive({
   importId: '',
   contentPresetId: '',
   contentPresetVersion: null as number | null,
+  contentPresetSnapshot: null as CampaignContentPresetSnapshotView | null,
 })
 const bindings = reactive<Record<string, VariableBinding>>({})
 
@@ -174,6 +176,7 @@ function openCreate() {
   form.importId = ''
   form.contentPresetId = ''
   form.contentPresetVersion = null
+  form.contentPresetSnapshot = null
   editingCampaignId.value = null
   validation.value = null
   resetBindings(selectedTemplate.value)
@@ -196,6 +199,7 @@ function openEdit(campaign: CampaignView) {
   form.importId = campaign.recipient_filter.import_id ?? ''
   form.contentPresetId = campaign.content_preset_id ?? ''
   form.contentPresetVersion = campaign.content_preset_version
+  form.contentPresetSnapshot = campaign.content_preset_snapshot
   resetBindings(template)
   for (const [key, binding] of Object.entries(campaign.variable_bindings)) {
     bindings[key] = { ...binding }
@@ -231,12 +235,41 @@ async function applyContentPreset(preset: ContentPresetView) {
   if (!draftOpen.value) openCreate()
   form.contentPresetId = preset.id
   form.contentPresetVersion = preset.version
+  form.contentPresetSnapshot = {
+    id: preset.id,
+    version: preset.version,
+    name: preset.name,
+    body: preset.body,
+    locale: preset.locale,
+    variable_keys: preset.variable_keys,
+  }
 }
 
 function syncContentPresetVersion(id: string | null | undefined) {
   form.contentPresetId = id ?? ''
-  form.contentPresetVersion =
-    contentPresets.value.find(preset => preset.id === id)?.version ?? null
+  const preset = contentPresets.value.find(item => item.id === id)
+  form.contentPresetVersion = preset?.version ?? null
+  form.contentPresetSnapshot = preset
+    ? {
+        id: preset.id,
+        version: preset.version,
+        name: preset.name,
+        body: preset.body,
+        locale: preset.locale,
+        variable_keys: preset.variable_keys,
+      }
+    : null
+}
+
+function presetOptionLabel(preset: ContentPresetView) {
+  if (
+    preset.id === form.contentPresetId &&
+    form.contentPresetSnapshot?.version !== null &&
+    form.contentPresetVersion !== null
+  ) {
+    return `${form.contentPresetSnapshot?.name ?? preset.name} · v${form.contentPresetVersion}`
+  }
+  return `${preset.name} · v${preset.version}`
 }
 
 async function saveDraft() {
@@ -520,13 +553,25 @@ onMounted(() => {
             <el-option
               v-for="preset in contentPresets"
               :key="preset.id"
-              :label="`${preset.name} · v${preset.version}${
+              :label="`${presetOptionLabel(preset)}${
                 preset.enabled ? '' : ' · 已归档'
               }`"
               :value="preset.id"
               :disabled="!preset.enabled && preset.id !== form.contentPresetId"
             />
           </el-select>
+        </el-form-item>
+        <el-form-item
+          v-if="form.contentPresetSnapshot"
+          label="固定预设快照（只读）"
+        >
+          <el-input
+            :model-value="form.contentPresetSnapshot.body"
+            type="textarea"
+            :rows="3"
+            disabled
+            aria-label="固定预设快照"
+          />
         </el-form-item>
         <el-form-item
           v-for="(binding, key) in bindings"

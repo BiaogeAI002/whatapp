@@ -34,6 +34,11 @@ _VALIDATION_TTL = timedelta(minutes=15)
 
 
 def _view(row: Campaign) -> dict[str, Any]:
+    preset_snapshot = (
+        row.content.get("content_preset")
+        if isinstance(row.content, dict)
+        else None
+    )
     return {
         "id": row.id,
         "connection_id": row.connection_id,
@@ -44,6 +49,7 @@ def _view(row: Campaign) -> dict[str, Any]:
         "recipient_filter": row.audience,
         "content_preset_id": row.content_preset_id,
         "content_preset_version": row.content_preset_version,
+        "content_preset_snapshot": preset_snapshot,
         "status": row.status,
         "config_hash": row.config_hash,
         "version": row.version,
