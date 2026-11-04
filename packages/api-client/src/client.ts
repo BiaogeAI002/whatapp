@@ -175,6 +175,83 @@ export type PlatformAuditLogView =
 export type NotificationLogView = components['schemas']['NotificationLogView']
 export type RuntimeLogView = components['schemas']['RuntimeLogView']
 
+export type MessageTemplateApproval =
+  | 'unverified'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'disabled'
+
+export interface MessageTemplateView {
+  id: string
+  connection_id: string
+  name: string
+  locale: string
+  template_version: number
+  approval: MessageTemplateApproval
+  body_schema: Record<string, unknown>
+  version: number
+}
+
+export interface MessageTemplateQuery {
+  connection_id?: string
+  approval?: MessageTemplateApproval
+  locale?: string
+  limit?: number
+  cursor?: string
+}
+
+export interface VariableBinding {
+  source:
+    | 'recipient.display_name'
+    | 'recipient.phone_masked'
+    | `recipient.variables.${string}`
+  fallback?: string
+}
+
+export interface RecipientFilter {
+  tags?: string[]
+  contact_ids?: string[]
+  import_id?: string | null
+}
+
+export interface CreateCampaignRequest {
+  name: string
+  connection_id: string
+  message_template_id: string
+  locale: string
+  variable_bindings: Record<string, VariableBinding>
+  recipient_filter: RecipientFilter
+}
+
+export type PatchCampaignRequest = Partial<CreateCampaignRequest>
+
+export interface CampaignView {
+  id: string
+  connection_id: string
+  message_template_id: string
+  name: string
+  locale: string
+  variable_bindings: Record<string, VariableBinding>
+  recipient_filter: RecipientFilter
+  config_hash: string
+  status: string
+  version: number
+}
+
+export interface CampaignValidationView {
+  id: string
+  campaign_id: string
+  campaign_version: number
+  config_hash: string
+  validation_token: string
+  expires_at: string
+  eligible_count: number
+  suppressed_count: number
+  errors: Array<Record<string, unknown>>
+  campaign: CampaignView
+}
+
 export interface AuditLogQuery {
   actor?: string
   action?: string
@@ -244,6 +321,16 @@ export type RuntimeLogListEnvelope =
 export type NotificationLogListEnvelope =
   components['schemas']['ListEnvelope_NotificationLogView_']
 export type QuickReplyListEnvelope = components['schemas']['ListEnvelope_QuickReplyView_']
+export type MessageTemplateListEnvelope = {
+  data: MessageTemplateView[]
+  page: components['schemas']['PageMeta']
+  trace_id: string
+}
+export type CampaignListEnvelope = {
+  data: CampaignView[]
+  page: components['schemas']['PageMeta']
+  trace_id: string
+}
 export type ContactListEnvelope = components['schemas']['ListEnvelope_ContactView_']
 export type ConsentEventListEnvelope = components['schemas']['ListEnvelope_ConsentEventView_']
 export type ContactImportRowListEnvelope = {
@@ -993,6 +1080,106 @@ export class ApiClient {
       `/api/v1/privacy-requests/${encodeURIComponent(id)}/download-tickets`,
       { method: 'POST' },
       { csrf: true },
+    )
+  }
+
+  listMessageTemplates(
+    input: MessageTemplateQuery = {},
+  ): Promise<MessageTemplateListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.connection_id) params.set('connection_id', input.connection_id)
+    if (input.approval) params.set('approval', input.approval)
+    if (input.locale) params.set('locale', input.locale)
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<MessageTemplateListEnvelope>(
+      `/api/v1/message-templates${query ? `?${query}` : ''}`,
+    )
+  }
+
+  getMessageTemplate(id: string): Promise<Envelope<MessageTemplateView>> {
+    return this.request<Envelope<MessageTemplateView>>(
+      `/api/v1/message-templates/${encodeURIComponent(id)}`,
+    )
+  }
+
+  syncMessageTemplates(
+    connectionId: string,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      '/api/v1/message-templates/sync',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ connection_id: connectionId }),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  listCampaigns(input: { limit?: number; cursor?: string } = {}): Promise<CampaignListEnvelope> {
+    return this.request<CampaignListEnvelope>(
+      `/api/v1/campaigns${queryString(input)}`,
+    )
+  }
+
+  getCampaign(id: string): Promise<Envelope<CampaignView>> {
+    return this.request<Envelope<CampaignView>>(
+      `/api/v1/campaigns/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createCampaign(
+    body: CreateCampaignRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<CampaignView>> {
+    return this.request<Envelope<CampaignView>>(
+      '/api/v1/campaigns',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  updateCampaign(
+    id: string,
+    body: PatchCampaignRequest,
+    version: number,
+  ): Promise<Envelope<CampaignView>> {
+    return this.request<Envelope<CampaignView>>(
+      `/api/v1/campaigns/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  validateCampaign(
+    id: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/campaigns/${encodeURIComponent(id)}/validate`,
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
+  getCampaignValidation(
+    campaignId: string,
+    validationId: string,
+  ): Promise<Envelope<CampaignValidationView>> {
+    return this.request<Envelope<CampaignValidationView>>(
+      `/api/v1/campaigns/${encodeURIComponent(campaignId)}/validations/${encodeURIComponent(validationId)}`,
     )
   }
 
