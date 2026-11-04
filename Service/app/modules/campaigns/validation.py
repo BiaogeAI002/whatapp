@@ -17,6 +17,7 @@ from app.modules.campaigns.models import (
     CampaignValidation,
 )
 from app.modules.contact_imports.models import ContactImportRow
+from app.modules.contacts.models import ConsentEvent
 from app.modules.contacts.service import mask_phone
 from app.modules.conversations.models import Contact
 from app.modules.identity.models import JobRun, Membership, User
@@ -176,6 +177,36 @@ def _run_validation(
         allowed = set(source_rows)
         contacts = [contact for contact in contacts if contact.id in allowed]
     deduped: dict[str, Contact] = {contact.id: contact for contact in contacts}
+    contact_ids = list(deduped)
+    latest_consent: dict[str, str] = {}
+    if contact_ids:
+        ranked_consent = (
+            select(
+                ConsentEvent.contact_id,
+                ConsentEvent.action,
+                func.row_number()
+                .over(
+                    partition_by=ConsentEvent.contact_id,
+                    order_by=(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc()),
+                )
+                .label("consent_rank"),
+            )
+            .where(
+                ConsentEvent.tenant_id == tenant_id,
+                ConsentEvent.contact_id.in_(contact_ids),
+                ConsentEvent.channel == "whatsapp",
+                ConsentEvent.purpose == "marketing",
+            )
+            .subquery()
+        )
+        latest_consent = {
+            contact_id: action
+            for contact_id, action in session.execute(
+                select(ranked_consent.c.contact_id, ranked_consent.c.action).where(
+                    ranked_consent.c.consent_rank == 1
+                )
+            )
+        }
     eligible = 0
     suppressed = 0
     errors: list[dict[str, Any]] = []
@@ -189,7 +220,9 @@ def _run_validation(
     )
     for contact in deduped.values():
         source_row = source_rows.get(contact.id)
-        if contact.suppressed:
+        # 同意事件是最终依据；联系人 suppressed 字段即使因历史写入短暂滞后，
+        # 最新 marketing withdraw 也必须阻止该收件人进入营销发送。
+        if contact.suppressed or latest_consent.get(contact.id) == "withdraw":
             suppressed += 1
             session.add(
                 CampaignRecipient(
@@ -199,6 +232,28 @@ def _run_validation(
                     step=1,
                     eligibility="suppressed",
                     reason_code="contact_suppressed",
+                    variable_snapshot={},
+                    source_row_id=source_row.id if source_row else None,
+                    rendered_hash="0" * 64,
+                )
+            )
+            continue
+        if latest_consent.get(contact.id) != "grant":
+            errors.append(
+                {
+                    "code": "CONSENT_MISSING",
+                    "contact_id": contact.id,
+                    "variables": [],
+                }
+            )
+            session.add(
+                CampaignRecipient(
+                    tenant_id=tenant_id,
+                    campaign_id=campaign.id,
+                    contact_id=contact.id,
+                    step=1,
+                    eligibility="pending",
+                    reason_code="consent_missing",
                     variable_snapshot={},
                     source_row_id=source_row.id if source_row else None,
                     rendered_hash="0" * 64,

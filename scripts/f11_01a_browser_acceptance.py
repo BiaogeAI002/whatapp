@@ -213,6 +213,7 @@ async def main() -> None:
                                 seed["primary"]["contacts"]["bob"]["id"],
                                 seed["primary"]["contacts"]["suppressed"]["id"],
                                 seed["primary"]["contacts"]["missing"]["id"],
+                                seed["primary"]["contacts"]["no_consent"]["id"],
                             ],
                         },
                         "variable_bindings": {
@@ -264,6 +265,9 @@ async def main() -> None:
         assert any(
             "first_name" in error.get("variables", []) for error in result["errors"]
         ), result
+        assert any(
+            error.get("code") == "CONSENT_MISSING" for error in result["errors"]
+        ), result
 
         await browser.command(
             "Page.navigate",
@@ -276,7 +280,8 @@ async def main() -> None:
         await browser.click("预检")
         await browser.wait(
             'document.body.innerText.includes("eligible_count") '
-            '&& document.body.innerText.includes("VARIABLE_MISSING")'
+            '&& document.body.innerText.includes("VARIABLE_MISSING") '
+            '&& document.body.innerText.includes("CONSENT_MISSING")'
         )
 
         screenshot = await browser.command("Page.captureScreenshot", {})

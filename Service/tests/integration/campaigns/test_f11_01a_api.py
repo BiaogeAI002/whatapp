@@ -127,6 +127,14 @@ def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
     data = result.json()["data"]
     assert data["eligible_count"] == 3
     assert data["suppressed_count"] == 1
+    assert {
+        error["code"] for error in data["errors"]
+    } == {"CONSENT_MISSING"}
+    consent_error = next(
+        error for error in data["errors"] if error["code"] == "CONSENT_MISSING"
+    )
+    assert consent_error["contact_id"] == campaign_setup["contacts"]["no_consent"]["id"]
+    assert consent_error["variables"] == []
     assert data["validation_token"]
     with db_engine.connect() as connection:
         token_hash = connection.execute(
@@ -168,7 +176,17 @@ def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
                 )
             ).scalars()
         )
-    assert len(rows) == 4
+    assert len(rows) == 5
+    rows_by_contact = {row.contact_id: row for row in rows}
+    assert rows_by_contact[
+        campaign_setup["contacts"]["no_consent"]["id"]
+    ].eligibility == "pending"
+    assert rows_by_contact[
+        campaign_setup["contacts"]["no_consent"]["id"]
+    ].reason_code == "consent_missing"
+    assert rows_by_contact[
+        campaign_setup["contacts"]["blocked"]["id"]
+    ].eligibility == "suppressed"
 
 
 def test_expired_validation_result_is_rejected(client, campaign_setup, db_engine):
@@ -203,6 +221,104 @@ def test_expired_validation_result_is_rejected(client, campaign_setup, db_engine
         )
     expired = client.get(job["result_resource"]["url"], headers=ORIGIN)
     assert expired.status_code == 409
+
+
+def test_latest_marketing_grant_overrides_earlier_withdraw(client, campaign_setup):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(
+        client,
+        editor,
+        campaign_setup,
+        recipient_filter={
+            "contact_ids": [campaign_setup["contacts"]["regranted"]["id"]]
+        },
+        variable_bindings={
+            "first_name": {
+                "source": "recipient.display_name",
+            }
+        },
+    ).json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="campaign-regranted-validation",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+    assert process_next_campaign_validation() is True
+    job = client.get(
+        queued.json()["data"]["status_url"],
+        headers=ORIGIN,
+    ).json()["data"]
+    result = client.get(job["result_resource"]["url"], headers=ORIGIN).json()["data"]
+    assert result["eligible_count"] == 1
+    assert result["errors"] == []
+
+
+def test_latest_marketing_withdraw_suppresses_even_when_contact_flag_is_stale(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE contacts SET suppressed=0 "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:contact,'-',''))"
+            ),
+            {
+                "tenant": campaign_setup["tenant"]["id"],
+                "contact": campaign_setup["contacts"]["blocked"]["id"],
+            },
+        )
+
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(
+        client,
+        editor,
+        campaign_setup,
+        recipient_filter={
+            "contact_ids": [campaign_setup["contacts"]["blocked"]["id"]]
+        },
+        variable_bindings={
+            "first_name": {
+                "source": "recipient.display_name",
+            }
+        },
+    ).json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="campaign-withdrawn-validation",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+    assert process_next_campaign_validation() is True
+    job = client.get(
+        queued.json()["data"]["status_url"],
+        headers=ORIGIN,
+    ).json()["data"]
+    result = client.get(job["result_resource"]["url"], headers=ORIGIN).json()["data"]
+    assert result["eligible_count"] == 0
+    assert result["suppressed_count"] == 1
+    assert result["errors"] == []
+
+    with Session(db_engine) as session:
+        recipient = session.execute(
+            select(CampaignRecipient).where(
+                CampaignRecipient.tenant_id == campaign_setup["tenant"]["id"],
+                CampaignRecipient.campaign_id == campaign["id"],
+                CampaignRecipient.contact_id
+                == campaign_setup["contacts"]["blocked"]["id"],
+            )
+        ).scalar_one()
+    assert recipient.eligibility == "suppressed"
+    assert recipient.reason_code == "contact_suppressed"
 
 
 def test_import_filter_uses_only_selected_rows_and_missing_variables(

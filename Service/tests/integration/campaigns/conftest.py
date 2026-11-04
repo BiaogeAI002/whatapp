@@ -200,6 +200,8 @@ def campaign_setup(
         ("bob", "Bob", ["lead"], False),
         ("blocked", "Blocked", ["vip"], True),
         ("missing", None, ["vip"], False),
+        ("no_consent", "No consent", ["vip"], False),
+        ("regranted", "Regranted", ["regranted"], False),
     ):
         contact_id = str(uuid.uuid4())
         contacts[key] = {
@@ -226,6 +228,39 @@ def campaign_setup(
                     "name": display_name,
                     "tags": json.dumps(tags),
                     "suppressed": suppressed,
+                },
+            )
+
+    consent_channel = "whatsapp"
+    consent_rows = (
+        ("alice", "grant", now.replace(microsecond=1)),
+        ("bob", "grant", now.replace(microsecond=2)),
+        ("blocked", "grant", now.replace(microsecond=3)),
+        ("blocked", "withdraw", now.replace(microsecond=4)),
+        ("missing", "grant", now.replace(microsecond=5)),
+        ("regranted", "withdraw", now.replace(microsecond=6)),
+        ("regranted", "grant", now.replace(microsecond=7)),
+    )
+    with db_engine.begin() as connection:
+        for key, action, occurred_at in consent_rows:
+            connection.execute(
+                text(
+                    "INSERT INTO consent_events "
+                    "(tenant_id,id,created_at,updated_at,version,contact_id,channel,"
+                    "purpose,action,source,evidence_ref,policy_version,occurred_at) "
+                    "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
+                    "UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
+                    "UNHEX(REPLACE(:contact,'-','')),:channel,'marketing',:action,"
+                    "'synthetic','fixture-evidence','campaign-fixture-v1',:occurred_at)"
+                ),
+                {
+                    "tenant": tenant["id"],
+                    "id": str(uuid.uuid4()),
+                    "now": now,
+                    "contact": contacts[key]["id"],
+                    "channel": consent_channel,
+                    "action": action,
+                    "occurred_at": occurred_at,
                 },
             )
 

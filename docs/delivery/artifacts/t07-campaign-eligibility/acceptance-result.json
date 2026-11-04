@@ -1,0 +1,42 @@
+{
+  "status": "passed",
+  "scope": {
+    "feature": "F11.01-A",
+    "task": "T07",
+    "surface": "campaign_marketing_eligibility"
+  },
+  "templates": {
+    "approved_present": true,
+    "rejected_present": true,
+    "sync_error_code": "PROVIDER_CAPABILITY_UNSUPPORTED"
+  },
+  "validation": {
+    "campaign_status": "draft",
+    "campaign_version": 1,
+    "eligible_count": 1,
+    "suppressed_count": 1,
+    "errors": [
+      {
+        "code": "VARIABLE_MISSING",
+        "variables": [
+          "first_name"
+        ]
+      },
+      {
+        "code": "CONSENT_MISSING",
+        "variables": []
+      }
+    ],
+    "cache_control": "private, no-store"
+  },
+  "tenant_isolation": {
+    "other_tenant_campaign_count": 0
+  },
+  "scope_guard": {
+    "schedule_or_send_control_observed": false
+  },
+  "screenshot": {
+    "path": "01-campaign-marketing-eligibility.png",
+    "sha256": "1c8f0670d71e479e8ce48a9e5a160550f7d5137607fa24ebafd8406c31c5ea42"
+  }
+}
