@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ApiError,
   api,
   type CampaignValidationView,
   type CampaignView,
   type ConnectionView,
+  type ContentPresetView,
   type MessageTemplateView,
   type VariableBinding,
 } from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
+import ContentPresetPanel from './ContentPresetPanel.vue'
 
 const connections = ref<ConnectionView[]>([])
 const templates = ref<MessageTemplateView[]>([])
 const campaigns = ref<CampaignView[]>([])
+const contentPresets = ref<ContentPresetView[]>([])
 const validation = ref<CampaignValidationView | null>(null)
 const loading = ref(false)
 const error = ref('')
@@ -29,6 +32,7 @@ const form = reactive({
   tags: '',
   contactIds: '',
   importId: '',
+  contentPresetId: '',
 })
 const bindings = reactive<Record<string, VariableBinding>>({})
 
@@ -40,6 +44,11 @@ const approvedTemplates = computed(() =>
 )
 const selectedTemplate = computed(() =>
   approvedTemplates.value.find(template => template.id === selectedTemplateId.value),
+)
+const selectedContentPreset = computed(() =>
+  contentPresets.value.find(
+    preset => preset.id === form.contentPresetId,
+  ),
 )
 
 function describe(caught: unknown) {
@@ -167,6 +176,7 @@ function openCreate() {
   form.tags = ''
   form.contactIds = ''
   form.importId = ''
+  form.contentPresetId = ''
   editingCampaignId.value = null
   validation.value = null
   resetBindings(selectedTemplate.value)
@@ -187,11 +197,41 @@ function openEdit(campaign: CampaignView) {
   form.tags = (campaign.recipient_filter.tags ?? []).join(',')
   form.contactIds = (campaign.recipient_filter.contact_ids ?? []).join(',')
   form.importId = campaign.recipient_filter.import_id ?? ''
+  form.contentPresetId = campaign.content_preset_id ?? ''
   resetBindings(template)
   for (const [key, binding] of Object.entries(campaign.variable_bindings)) {
     bindings[key] = { ...binding }
   }
   draftOpen.value = true
+}
+
+function contentPresetsLoaded(rows: ContentPresetView[]) {
+  contentPresets.value = rows
+}
+
+async function applyContentPreset(preset: ContentPresetView) {
+  const dirty =
+    Boolean(form.name.trim()) ||
+    Boolean(form.tags.trim()) ||
+    Boolean(form.contactIds.trim()) ||
+    Boolean(form.importId.trim())
+  if (
+    draftOpen.value &&
+    dirty &&
+    form.contentPresetId !== preset.id
+  ) {
+    try {
+      await ElMessageBox.confirm(
+        '替换当前草稿中的本地内容预设？',
+        '替换内容预设',
+        { type: 'warning' },
+      )
+    } catch {
+      return
+    }
+  }
+  if (!draftOpen.value) openCreate()
+  form.contentPresetId = preset.id
 }
 
 async function saveDraft() {
@@ -238,6 +278,8 @@ async function saveDraft() {
         contact_ids: contactIds,
         import_id: importId || null,
       },
+      content_preset_id: selectedContentPreset.value?.id ?? null,
+      content_preset_version: selectedContentPreset.value?.version ?? null,
     }
     if (editingCampaignId.value) {
       const current = campaigns.value.find(
@@ -323,6 +365,13 @@ onMounted(() => {
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
+
+    <ContentPresetPanel
+      v-if="canEdit"
+      :can-edit="canEdit"
+      @loaded="contentPresetsLoaded"
+      @select="applyContentPreset"
+    />
 
     <el-card shadow="never">
       <div class="resource-toolbar">
@@ -453,6 +502,25 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="导入 ID">
           <el-input v-model="form.importId" aria-label="导入 ID" />
+        </el-form-item>
+        <el-form-item label="本地内容预设">
+          <el-select
+            v-model="form.contentPresetId"
+            data-test="content-preset-select"
+            aria-label="本地内容预设"
+            clearable
+            placeholder="不使用本地预设"
+          >
+            <el-option
+              v-for="preset in contentPresets"
+              :key="preset.id"
+              :label="`${preset.name} · v${preset.version}${
+                preset.enabled ? '' : ' · 已归档'
+              }`"
+              :value="preset.id"
+              :disabled="!preset.enabled && preset.id !== form.contentPresetId"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item
           v-for="(binding, key) in bindings"

@@ -5,6 +5,7 @@ import {
   api,
   type CampaignView,
   type ConnectionView,
+  type ContentPresetView,
   type MessageTemplateView,
 } from '@wa/api-client'
 import CampaignViewComponent from '../src/features/workspace/views/CampaignView.vue'
@@ -60,12 +61,31 @@ const campaign: CampaignView = {
     },
   },
   recipient_filter: { tags: ['vip'], contact_ids: [], import_id: null },
+  content_preset_id: null,
+  content_preset_version: null,
   config_hash: 'hash',
   status: 'draft',
   version: 1,
 }
 
+const contentPreset: ContentPresetView = {
+  id: 'preset-1',
+  name: 'Welcome preset',
+  body: 'Hello {{first_name}}',
+  locale: 'zh-CN',
+  variable_keys: ['first_name'],
+  version: 1,
+  enabled: true,
+  provider_approved: false,
+}
+
 const wrappers: ReturnType<typeof mount>[] = []
+
+function button(text: string) {
+  return Array.from(document.body.querySelectorAll('button')).find(
+    item => item.textContent?.trim() === text,
+  ) as HTMLButtonElement | undefined
+}
 
 function render() {
   const wrapper = mount(CampaignViewComponent, {
@@ -125,6 +145,11 @@ beforeEach(() => {
       version: 1,
     },
     trace_id: 'sync',
+  })
+  vi.spyOn(api, 'listContentPresets').mockResolvedValue({
+    data: [contentPreset],
+    page: { limit: 100, next_cursor: null },
+    trace_id: 'content-presets',
   })
   vi.spyOn(api, 'createCampaign').mockResolvedValue({
     data: campaign,
@@ -374,6 +399,26 @@ describe('CampaignView', () => {
       'campaign-1',
       expect.objectContaining({ name: 'Spring campaign' }),
       1,
+    )
+  })
+
+  it('copies the selected content preset id and version into the campaign draft', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="select-preset-1"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="活动名称"]').setValue('Preset campaign')
+    await wrapper.find('[aria-label="收件人标签"]').setValue('vip')
+    button('保存活动')?.click()
+    await flushPromises()
+
+    expect(api.createCampaign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content_preset_id: 'preset-1',
+        content_preset_version: 1,
+      }),
+      expect.any(String),
     )
   })
 
