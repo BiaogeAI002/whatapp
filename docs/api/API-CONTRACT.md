@@ -349,9 +349,10 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
   `CampaignValidationView={id,campaign_id,campaign_version,config_hash,validation_token,expires_at,eligible_count,suppressed_count,errors,campaign}`。
   token 是绑定 campaign/version/hash/expiry 的 HMAC，有效期 15 分钟，数据库
   只存 SHA-256；响应 `Cache-Control: private, no-store`。
-- schedule、pause/resume/cancel、recipient/report 读取、发送、媒体和
+- schedule、pause/resume/cancel、recipient/report 读取、发送、媒体和带媒体
   content preset 不在 F11.01-A；出现这些字段返回 422，挂载对应命令路径时
-  必须等后续子切片冻结。
+  必须等后续子切片冻结。provider-independent 的收件人预览与无媒体本地
+  预设由 2026-11-03 两份冻结计划继续推进，仍属于 F11.01/AC11.01。
 
 ### API12 模板目录（F12）
 
@@ -603,15 +604,23 @@ GET `/contact-imports/template` M query format=xlsx|csv -> 安全文件内容，
 
 Campaign 创建以 `variable_bindings` 替换原全局 variables。形如 {"customer_name":{"source":"recipient","key":"first_name","fallback":"客户"},"campaign_label":{"source":"literal","value":"已订阅活动"}}；每个变量仅一个 source（recipient/literal），不能同时提供两类值。recipient 取指定 import_id 行快照，或 source="contact" 的明确 display_name 字段；系统 whatsapp_number 只服务器提供。可显式 fallback，未设置且值缺失为 VARIABLE_MISSING。不能将统一字符串误用作不同客户姓名。
 
-recipient_filter 增加 import_id?，只允许 completed 且属于当前租户的 import。纯 contact_ids/tag 受众没有未声明的导入变量；依赖不存在的 first_name 时必须 fallback 或校验失败。POST `/campaigns/{id}/validate` 为每个 eligible 收件人渲染变量，记录 unresolved_count/errors/recipient_snapshot_hash；有未解决变量则禁止 schedule（409 CAMPAIGN_NOT_READY）。GET `/campaigns/{id}/recipient-previews` M query contact_id?、cursor、limit -> 脱敏收件人、具体渲染结果、缺值原因、snapshot_hash（读取需要 contacts.read 和 message.read）。
+recipient_filter 增加 import_id?，只允许 completed 且属于当前租户的 import。纯 contact_ids/tag 受众没有未声明的导入变量；依赖不存在的 first_name 时必须 fallback 或校验失败。POST `/campaigns/{id}/validate` 为每个 eligible 收件人渲染变量，记录 unresolved_count/errors/recipient_snapshot_hash；有未解决变量则禁止 schedule（409 CAMPAIGN_NOT_READY）。GET `/campaigns/{id}/recipient-previews` M 要求当前 `campaigns.read`、`contacts.read`、`messages.read`，query contact_id?、cursor、limit∈[1,100]；只读取当前未过期且 hash 未失效的 validation 物化行，按 contact UUID 升序返回
+`CampaignRecipientPreviewView={contact_id,display_name,phone_masked,eligibility,reason_code,variables,missing_variables,snapshot_hash}`。不返回完整号码、密文、source row、provider/JID 或正文模板载荷；未知 contact/campaign 为 404，无当前 validation 或过期 409，错误 cursor 400。响应 `private, no-store`，读取不得调用 provider、schedule、send、quota 或任何 mutation。
 
 validate 绑定内容/模板版本、受众和每行变量快照的总 hash；修改绑定/行选择/受众必须使旧验证失效。schedule 固定该快照，执行后导入或联系人编辑不改变已计划内容；执行时同意/权限/审批状态仍重新验证。隐私擦除优先于快照，受影响未发送任务取消而不是恢复已删除变量。
 
 ### API11 本地内容预设：BC035-BC037
 
-截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaign.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[],media_file_id?:Id} -> 201 {id,name,body,locale,variable_keys,media_file_id?,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知占位符 422；媒体必须是当前租户 ready 文件。
+截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaign.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[]} -> 201 {id,name,body,locale,variable_keys,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知或未声明占位符 422。首批不开放媒体：create/patch 出现 `media_file_id`、file/upload/URL 字段一律 422；带媒体预设另立冻结计划。
 
 GET/PATCH `/content-presets/{id}` M（PATCH If-Match）；DELETE `/{id}` -> 204 archived，旧活动引用快照不变。GET 列表支持搜索、分页；选择一项只是把该固定版本复制进当前内容编辑草稿，不自动发送、不覆盖已有未保存内容（需确认“替换”）。另存不修改活动状态。活动实际发送仍必须选择 approved message_template，并用其 schema 绑定变量；本地预设不匹配时标 TEMPLATE_NOT_APPROVED/422，不能把本地文本包装成已批准模板。
+
+本地预设编辑原地递增公共 `version`，不删除旧内容；Campaign 选择时把当时
+的 id/version/name/body/locale/variable_keys 复制进自身 content snapshot，
+之后预设编辑或归档不得修改该 Campaign。Campaign create/patch 的
+`content_preset_id` 与 `content_preset_version` 必须同时提供或同时省略，
+版本不匹配 409、归档后新选 422；跨租户 404。两者进入 Campaign
+config/audience hash。
 
 ### API07 网站客服已读：BC020-BC023
 

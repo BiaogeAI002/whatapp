@@ -20,6 +20,12 @@
   approval/并发幂等边界。该切片 local accepted/connected；完整
   F11.01/AC11.01 的 schedule/send、report/recipients、媒体和 content
   preset 未实现，REV-050 等待后续 GPT 合并审查，不合并 `main`。
+- F11.01 下一批 provider-independent 主线已冻结两份计划：
+  [收件人预览](../superpowers/plans/2026-11-03-f11.01-recipient-previews.md)
+  与[无媒体本地内容预设](../superpowers/plans/2026-11-03-f11.01-content-presets.md)。
+  前者实现 BC034 的只读 validation 快照；后者实现 BC035-BC037，明确
+  `provider_approved=false`、版本递增、Campaign 固定快照，媒体、发送、
+  额度、report 和 provider write 继续排除。
 - F21 Wave-2 集成分支 `integration/f21-wave2` 已合并 H1C、F21.01-E/F 和
   人工 unknown 补账，修复独立审查 3 Important / 2 Minor 后，组合
   Chrome/MySQL、全量后端 1408 passed 与全 workspace 门禁通过
