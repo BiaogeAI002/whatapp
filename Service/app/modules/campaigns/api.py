@@ -20,6 +20,7 @@ from app.modules.identity.api import (
     _tenant_id,
     check_csrf,
 )
+from app.modules.identity.schemas import JobView
 from app.modules.identity.services.common import ServiceError
 
 router = APIRouter(tags=["campaigns"])
@@ -120,8 +121,11 @@ def create_campaign(
         connection_id=str(body.connection_id),
         template_id=str(body.message_template_id),
         locale=body.locale,
-        bindings={key: binding.model_dump() for key, binding in body.variable_bindings.items()},
-        recipient_filter=body.recipient_filter.model_dump(),
+        bindings={
+            key: binding.model_dump(mode="json")
+            for key, binding in body.variable_bindings.items()
+        },
+        recipient_filter=body.recipient_filter.model_dump(mode="json"),
         idempotency_key=_require_idempotency_key(request),
     )
     response.status_code = 201 if created else 200
@@ -161,7 +165,7 @@ def patch_campaign(
         tenant_id,
         str(id),
         expected_version=_if_match_version(request),
-        changes=body.model_dump(exclude_unset=True),
+        changes=body.model_dump(exclude_unset=True, mode="json"),
     )
     response.headers["ETag"] = f'"{row["version"]}"'
     return SingleEnvelope(data=row, trace_id=get_request_id())
@@ -169,11 +173,11 @@ def patch_campaign(
 
 @router.post(
     "/campaigns/{id}/validate",
-    response_model=SingleEnvelope[Any],
+    response_model=SingleEnvelope[JobView],
     dependencies=[Depends(M_SESSION)],
     responses=cast(
         dict[int | str, dict[str, Any]],
-        {200: {"model": SingleEnvelope[Any]}, **ERROR_RESPONSES},
+        {200: {"model": SingleEnvelope[JobView]}, **ERROR_RESPONSES},
     ),
     openapi_extra={
         "parameters": [

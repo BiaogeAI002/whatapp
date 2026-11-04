@@ -315,8 +315,6 @@ def validate_campaign(
         ).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
-        if row.status != "draft":
-            raise ServiceError(STATE_CONFLICT, "只有草稿可以验证", status_code=409)
         if row.version != expected_version:
             raise ServiceError(VERSION_CONFLICT, "活动版本已变化", status_code=409)
         request_hash = hashlib.sha256(
@@ -339,6 +337,8 @@ def validate_campaign(
             if existing.request_hash != request_hash:
                 raise ServiceError(STATE_CONFLICT, "幂等键已用于不同请求", status_code=409)
             return jobs_service.get_job(tenant_id, existing.resource_id or ""), False
+        if row.status != "draft":
+            raise ServiceError(STATE_CONFLICT, "只有草稿可以验证", status_code=409)
         run = JobRun(
             tenant_id=tenant_id,
             kind="campaign_validate",
@@ -362,6 +362,7 @@ def validate_campaign(
             campaign_version=row.version,
             config_hash=row.config_hash,
             expires_at=now() + _VALIDATION_TTL,
+            errors=[],
         )
         session.add(validation)
         session.flush()

@@ -17,6 +17,7 @@ from app.modules.identity.api import (
     _tenant_id,
     check_csrf,
 )
+from app.modules.identity.schemas import JobView
 from app.modules.identity.services.common import ServiceError
 from app.modules.message_templates import schemas as sch
 from app.modules.message_templates import service
@@ -79,11 +80,11 @@ def get_template(id: UUID, request: Request, response: Response):
 
 @router.post(
     "/message-templates/sync",
-    response_model=SingleEnvelope[Any],
+    response_model=SingleEnvelope[JobView],
     dependencies=[Depends(M_SESSION)],
     responses=cast(
         dict[int | str, dict[str, Any]],
-        {200: {"model": SingleEnvelope[Any]}, **ERROR_RESPONSES},
+        {200: {"model": SingleEnvelope[JobView]}, **ERROR_RESPONSES},
     ),
     openapi_extra={
         "parameters": [

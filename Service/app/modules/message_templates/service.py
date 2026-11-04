@@ -5,13 +5,14 @@ import json
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, select
+from sqlalchemy import select
 
 from app import db
-from app.core.errors import INVALID_REQUEST, RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun
+from app.modules.identity.repository import created_at_cursor_page
 from app.modules.identity.services import jobs as jobs_service
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.message_templates.models import MessageTemplate
@@ -49,30 +50,15 @@ def list_templates(
     if locale:
         conditions.append(MessageTemplate.locale == locale)
     with db.session() as session:
-        statement = select(MessageTemplate).where(*conditions)
-        if cursor:
-            anchor = session.get(MessageTemplate, (tenant_id, cursor))
-            if anchor is None:
-                raise ServiceError(
-                    INVALID_REQUEST,
-                    "cursor 无效或已失效",
-                    status_code=400,
-                )
-            statement = statement.where(
-                and_(
-                    MessageTemplate.created_at >= anchor.created_at,
-                    MessageTemplate.id != cursor,
-                )
-            )
-        rows = list(
-            session.execute(
-                statement.order_by(MessageTemplate.created_at, MessageTemplate.id).limit(limit + 1)
-            )
-            .scalars()
-            .all()
+        rows, next_cursor = created_at_cursor_page(
+            session,
+            MessageTemplate,
+            tenant_id,
+            limit=limit,
+            cursor=cursor,
+            extra_conditions=conditions[1:],
         )
-        page = rows[:limit]
-        next_cursor = page[-1].id if len(rows) > limit else None
+        page = rows
         return [_view(row) for row in page], next_cursor
 
 
@@ -134,8 +120,13 @@ def sync_templates(
             job = jobs_service.get_job(tenant_id, existing.resource_id or "")
             return job, False
 
-        # Evolution v2.3.7 实测 templates=unsupported；本切片只写失败作业，
-        # 不创建或改写模板，也不把本地数据伪装成上游审批。
+        # Evolution v2.3.7 实测 templates=unsupported；即使后续能力变为
+        # supported，本切片也尚无供应商模板拉取器，只落明确失败作业，不伪造审批。
+        error_code = (
+            "PROVIDER_CAPABILITY_UNSUPPORTED"
+            if _unsupported_capability(provider.capabilities)
+            else "PROVIDER_TEMPLATE_SYNC_NOT_IMPLEMENTED"
+        )
         run = JobRun(
             tenant_id=tenant_id,
             kind="message_template_sync",
@@ -149,7 +140,7 @@ def sync_templates(
             succeeded=0,
             failed=1,
             attempt=1,
-            error_code="PROVIDER_CAPABILITY_UNSUPPORTED",
+            error_code=error_code,
         )
         session.add(run)
         session.flush()

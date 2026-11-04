@@ -98,7 +98,7 @@ class CampaignValidation(Base, TenantIDMixin, IDMixin):
     campaign_version: Mapped[int] = mapped_column(MySQLInteger(unsigned=True), nullable=False)
     config_hash: Mapped[str] = mapped_column(VARCHAR(64, collation="ascii_bin"), nullable=False)
     validation_token_hash: Mapped[str] = mapped_column(
-        VARCHAR(255, collation="ascii_bin"), nullable=False
+        VARCHAR(255, collation="ascii_bin"), nullable=True
     )
     expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     eligible_count: Mapped[int] = mapped_column(

@@ -1,0 +1,255 @@
+"""F11.01-A template and campaign API behavior."""
+
+import uuid
+
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.modules.campaigns.models import CampaignRecipient
+from app.modules.campaigns.validation import process_next_campaign_validation
+
+ORIGIN = {"Origin": "http://testserver"}
+
+
+def _headers(actor: dict, *, key: str | None = None, version: int | None = None):
+    headers = {**ORIGIN, "X-CSRF-Token": actor["csrf"]}
+    if key is not None:
+        headers["Idempotency-Key"] = key
+    if version is not None:
+        headers["If-Match"] = f'"{version}"'
+    return headers
+
+
+def _create_campaign(client, actor: dict, setup: dict, **overrides):
+    payload = {
+        "name": "Spring campaign",
+        "connection_id": setup["connection_id"],
+        "message_template_id": setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.display_name",
+                "fallback": "customer",
+            }
+        },
+        "recipient_filter": {"tags": ["vip", "lead"]},
+    }
+    payload.update(overrides)
+    return client.post(
+        "/api/v1/campaigns",
+        json=payload,
+        headers=_headers(
+            actor,
+            key=f"campaign-create-{uuid.uuid4()}",
+        ),
+    )
+
+
+def test_template_read_and_sync_are_tenant_scoped(client, campaign_setup):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    listed = client.get(
+        f"/api/v1/message-templates?connection_id={campaign_setup['connection_id']}",
+        headers=ORIGIN,
+    )
+    assert listed.status_code == 200
+    assert {row["approval"] for row in listed.json()["data"]} == {"approved", "rejected"}
+
+    first = client.post(
+        "/api/v1/message-templates/sync",
+        json={"connection_id": campaign_setup["connection_id"]},
+        headers=_headers(editor, key="message-template-sync-key"),
+    )
+    replay = client.post(
+        "/api/v1/message-templates/sync",
+        json={"connection_id": campaign_setup["connection_id"]},
+        headers=_headers(editor, key="message-template-sync-key"),
+    )
+    assert first.status_code == 202
+    assert replay.status_code == 200
+    data = first.json()["data"]
+    assert data["kind"] == "message_template_sync"
+    assert data["status"] == "failed"
+    assert data["error_code"] == "PROVIDER_CAPABILITY_UNSUPPORTED"
+    assert data["resource"]["url"] == (
+        f"/api/v1/connections/{campaign_setup['connection_id']}"
+    )
+    assert replay.json()["data"]["id"] == data["id"]
+
+    reader = campaign_setup["switch"](campaign_setup["reader"])
+    denied = client.post(
+        "/api/v1/message-templates/sync",
+        json={"connection_id": campaign_setup["connection_id"]},
+        headers=_headers(reader, key="reader-template-sync-key"),
+    )
+    assert denied.status_code == 403
+
+
+def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    created = _create_campaign(client, editor, campaign_setup)
+    assert created.status_code == 201, created.text
+    campaign = created.json()["data"]
+
+    first = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="campaign-validate-first",
+            version=campaign["version"],
+        ),
+    )
+    assert first.status_code == 202, first.text
+    assert process_next_campaign_validation() is True
+    job = client.get(first.json()["data"]["status_url"], headers=ORIGIN).json()["data"]
+    assert job["status"] == "succeeded"
+    assert job["result_resource"]["type"] == "campaign_validation"
+    assert job["result_resource"]["url"].startswith(
+        f"/api/v1/campaigns/{campaign['id']}/validations/"
+    )
+
+    result = client.get(job["result_resource"]["url"], headers=ORIGIN)
+    assert result.status_code == 200
+    data = result.json()["data"]
+    assert data["eligible_count"] == 3
+    assert data["suppressed_count"] == 1
+    assert data["validation_token"]
+
+    campaign_now = client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN)
+    assert campaign_now.json()["data"]["status"] == "draft"
+    second = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="campaign-validate-second",
+            version=campaign_now.json()["data"]["version"],
+        ),
+    )
+    assert second.status_code == 202
+    assert process_next_campaign_validation() is True
+    with Session(db_engine) as session:
+        rows = list(
+            session.execute(
+                select(CampaignRecipient).where(
+                    CampaignRecipient.tenant_id == campaign_setup["tenant"]["id"],
+                    CampaignRecipient.campaign_id == campaign["id"],
+                )
+            ).scalars()
+        )
+    assert len(rows) == 4
+
+
+def test_import_filter_uses_only_selected_rows_and_missing_variables(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    payload = _create_campaign(
+        client,
+        editor,
+        campaign_setup,
+        recipient_filter={
+            "import_id": campaign_setup["import_id"],
+            "contact_ids": [
+                campaign_setup["contacts"]["alice"]["id"],
+                campaign_setup["contacts"]["bob"]["id"],
+                campaign_setup["contacts"]["missing"]["id"],
+            ],
+        },
+        variable_bindings={
+            "first_name": {
+                "source": "recipient.variables.first_name",
+            }
+        },
+    )
+    assert payload.status_code == 201, payload.text
+    campaign = payload.json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="campaign-import-validate",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+    assert process_next_campaign_validation() is True
+    result_url = client.get(
+        queued.json()["data"]["status_url"], headers=ORIGIN
+    ).json()["data"]["result_resource"]["url"]
+    result = client.get(result_url, headers=ORIGIN).json()["data"]
+    assert result["eligible_count"] == 1
+    assert any(error["code"] == "VARIABLE_MISSING" for error in result["errors"])
+
+
+def test_campaign_permissions_cross_tenant_and_duplicate_validation_replay(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    created = _create_campaign(client, editor, campaign_setup)
+    campaign = created.json()["data"]
+    validate_key = "campaign-replay-validation-key"
+    first = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(editor, key=validate_key, version=campaign["version"]),
+    )
+    replay = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(editor, key=validate_key, version=campaign["version"]),
+    )
+    assert (first.status_code, replay.status_code) == (202, 200)
+    assert replay.json()["data"]["id"] == first.json()["data"]["id"]
+
+    reader = campaign_setup["switch"](campaign_setup["reader"])
+    assert client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN).status_code == 200
+    assert client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(reader, key="reader-validation-key", version=campaign["version"]),
+    ).status_code == 403
+
+    campaign_setup["switch"](campaign_setup["other_editor"])
+    assert client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN).status_code == 404
+
+
+def test_patch_invalidates_validation_hash_and_requires_cas(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    created = _create_campaign(client, editor, campaign_setup)
+    campaign = created.json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(editor, key="patch-validation-key", version=campaign["version"]),
+    )
+    assert queued.status_code == 202
+    assert process_next_campaign_validation() is True
+
+    patched = client.patch(
+        f"/api/v1/campaigns/{campaign['id']}",
+        json={"name": "Updated campaign"},
+        headers=_headers(editor, version=campaign["version"]),
+    )
+    assert patched.status_code == 200
+    assert patched.json()["data"]["version"] == campaign["version"] + 1
+    stale = client.patch(
+        f"/api/v1/campaigns/{campaign['id']}",
+        json={"name": "Stale update"},
+        headers=_headers(editor, version=campaign["version"]),
+    )
+    assert stale.status_code == 409
+    with db_engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT validation_hash FROM campaigns "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"], "id": campaign["id"]},
+        ).one()
+    assert row[0] is None

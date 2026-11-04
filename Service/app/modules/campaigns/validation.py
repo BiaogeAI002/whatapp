@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import db
@@ -20,6 +20,7 @@ from app.modules.contact_imports.models import ContactImportRow
 from app.modules.contacts.service import mask_phone
 from app.modules.conversations.models import Contact
 from app.modules.identity.models import JobRun, Membership, User
+from app.modules.identity.repository import permissions
 
 _TOKEN_TTL = timedelta(minutes=15)
 
@@ -87,7 +88,7 @@ def _value_for_contact(
     return None
 
 
-def _claim_next_validation() -> tuple[str, str, str, int] | None:
+def _claim_next_validation() -> tuple[str, str, str, int, int] | None:
     with db.session() as session:
         job = session.execute(
             select(JobRun)
@@ -100,9 +101,16 @@ def _claim_next_validation() -> tuple[str, str, str, int] | None:
             return None
         job.status = "running"
         job.attempt += 1
-        job.lease_until = datetime.now(UTC).replace(tzinfo=None)
+        job.lease_generation += 1
+        job.lease_until = datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=60)
         session.commit()
-        return job.tenant_id, job.id, job.resource_id, job.expected_resource_version
+        return (
+            job.tenant_id,
+            job.id,
+            job.resource_id,
+            job.expected_resource_version,
+            job.lease_generation,
+        )
 
 
 def _recipient_conditions(tenant_id: str, audience: dict[str, Any]):
@@ -111,8 +119,15 @@ def _recipient_conditions(tenant_id: str, audience: dict[str, Any]):
         Contact.erased_at.is_(None),
     ]
     tags = audience.get("tags") or []
-    for tag in tags:
-        conditions.append(func.json_contains(Contact.tags, json.dumps(tag)) == 1)
+    if tags:
+        conditions.append(
+            or_(
+                *[
+                    func.json_contains(Contact.tags, json.dumps(tag)) == 1
+                    for tag in tags
+                ]
+            )
+        )
     contact_ids = audience.get("contact_ids") or []
     if contact_ids:
         conditions.append(Contact.id.in_(contact_ids))
@@ -127,9 +142,6 @@ def _run_validation(
     campaign: Campaign,
     validation: CampaignValidation,
 ) -> None:
-    template_variables = campaign.content.get("body_schema", {}).get("variables", {})
-    if not isinstance(template_variables, dict):
-        template_variables = {}
     conditions = _recipient_conditions(tenant_id, campaign.audience)
     contacts = list(session.execute(select(Contact).where(*conditions)).scalars().all())
     source_rows: dict[str, ContactImportRow] = {}
@@ -140,12 +152,16 @@ def _run_validation(
                     ContactImportRow.tenant_id == tenant_id,
                     ContactImportRow.import_id == campaign.source_import_id,
                     ContactImportRow.contact_id.is_not(None),
+                    ContactImportRow.selected.is_(True),
                 )
+                .order_by(ContactImportRow.row_number, ContactImportRow.id)
             )
             .scalars()
             .all()
         )
-        source_rows = {row.contact_id: row for row in rows if row.contact_id}
+        for row in rows:
+            if row.contact_id:
+                source_rows.setdefault(row.contact_id, row)
     if campaign.audience.get("import_id"):
         allowed = set(source_rows)
         contacts = [contact for contact in contacts if contact.id in allowed]
@@ -153,6 +169,14 @@ def _run_validation(
     eligible = 0
     suppressed = 0
     errors: list[dict[str, Any]] = []
+    # 每次 validation 都代表当前配置的完整事实集合；同一活动重新验证时
+    # 在事务内替换旧物化行，不能撞唯一键或把旧受众与新结果混合。
+    session.execute(
+        delete(CampaignRecipient).where(
+            CampaignRecipient.tenant_id == tenant_id,
+            CampaignRecipient.campaign_id == campaign.id,
+        )
+    )
     for contact in deduped.values():
         source_row = source_rows.get(contact.id)
         if contact.suppressed:
@@ -245,6 +269,7 @@ def _run_validation(
     campaign.validation_hash = campaign.config_hash
     campaign.validation_expires_at = validation.expires_at
     job.status = "succeeded"
+    job.lease_until = None
     job.processed = eligible + suppressed + len(errors)
     job.succeeded = eligible
     job.failed = len(errors)
@@ -256,7 +281,7 @@ def process_next_campaign_validation() -> bool:
     claimed = _claim_next_validation()
     if claimed is None:
         return False
-    tenant_id, job_id, campaign_id, expected_version = claimed
+    tenant_id, job_id, campaign_id, expected_version, generation = claimed
     try:
         with db.session() as session:
             job = session.execute(
@@ -264,6 +289,8 @@ def process_next_campaign_validation() -> bool:
                 .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
                 .with_for_update()
             ).scalar_one()
+            if job.lease_generation != generation or job.status != "running":
+                return True
             validation = session.execute(
                 select(CampaignValidation).where(
                     CampaignValidation.tenant_id == tenant_id,
@@ -289,6 +316,10 @@ def process_next_campaign_validation() -> bool:
             user = session.get(User, initiator.user_id)
             if user is None or user.disabled:
                 raise ValueError("initiator disabled")
+            if "campaigns.edit" not in permissions(
+                session, tenant_id, job.initiator_id
+            ):
+                raise PermissionError("initiator permission revoked")
             if (
                 campaign.status != "validating"
                 or campaign.version != expected_version
@@ -303,7 +334,7 @@ def process_next_campaign_validation() -> bool:
                 validation=validation,
             )
             session.commit()
-    except Exception:
+    except Exception as exc:
         with db.session() as session:
             job = session.execute(
                 select(JobRun)
@@ -316,7 +347,12 @@ def process_next_campaign_validation() -> bool:
                 .with_for_update()
             ).scalar_one()
             job.status = "failed"
-            job.error_code = "CAMPAIGN_VALIDATION_FAILED"
+            job.error_code = (
+                "INITIATOR_PERMISSION_REVOKED"
+                if isinstance(exc, PermissionError)
+                else "CAMPAIGN_VALIDATION_FAILED"
+            )
+            job.lease_until = None
             campaign.status = "draft"
             session.commit()
     return True

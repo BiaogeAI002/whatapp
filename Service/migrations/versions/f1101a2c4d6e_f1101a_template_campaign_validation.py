@@ -22,22 +22,22 @@ depends_on: str | Sequence[str] | None = None
 def _permission_rows() -> tuple[tuple[str, str, str], ...]:
     return (
         (
-            "00000000-0000-4000-8000-000000000180",
+            "00000000-0000-4000-8000-0000000001a0",
             "message_templates.read",
             "M 读取消息模板",
         ),
         (
-            "00000000-0000-4000-8000-000000000181",
+            "00000000-0000-4000-8000-0000000001a1",
             "message_templates.sync",
             "M 同步消息模板",
         ),
         (
-            "00000000-0000-4000-8000-000000000182",
+            "00000000-0000-4000-8000-0000000001a2",
             "campaigns.read",
             "M 读取营销活动",
         ),
         (
-            "00000000-0000-4000-8000-000000000183",
+            "00000000-0000-4000-8000-0000000001a3",
             "campaigns.edit",
             "M 编辑与验证营销活动",
         ),
@@ -186,7 +186,7 @@ def upgrade() -> None:
         sa.Column(
             "validation_token_hash",
             VARCHAR(255, collation="ascii_bin"),
-            nullable=False,
+            nullable=True,
         ),
         sa.Column("expires_at", MySQLDateTime(fsp=6), nullable=False),
         sa.Column(
@@ -319,10 +319,10 @@ def upgrade() -> None:
         "INSERT INTO menus "
         "(id,created_at,updated_at,version,code,parent_code,route_name,permission_code,sort) "
         "VALUES "
-        "(UNHEX(REPLACE('00000000-0000-4000-8000-000000000184','-','')),"
+        "(UNHEX(REPLACE('00000000-0000-4000-8000-0000000001a4','-','')),"
         "UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),1,'menu.message-templates',NULL,"
         "'message-templates','message_templates.read',70),"
-        "(UNHEX(REPLACE('00000000-0000-4000-8000-000000000185','-','')),"
+        "(UNHEX(REPLACE('00000000-0000-4000-8000-0000000001a5','-','')),"
         "UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),1,'menu.campaigns',NULL,"
         "'campaigns','campaigns.read',71)"
     )

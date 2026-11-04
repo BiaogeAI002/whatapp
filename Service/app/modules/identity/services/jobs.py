@@ -32,6 +32,7 @@ _CURSOR_VERSION = 1
 # resource 类型 → 读取 URL 模板：resource.url 必须落到真实可读路由。
 # invitation 对应 GET /members/invitations/{id}（T02-P3 契约补口新增的脱敏详情面）
 _RESOURCE_URL_TEMPLATES = {
+    "connection": "/api/v1/connections/{}",
     "invitation": "/api/v1/members/invitations/{}",
     "contact_import": "/api/v1/contact-imports/{}",
     "export": "/api/v1/exports/{}",
@@ -47,6 +48,21 @@ def _ref(resource_type: str, resource_id: str) -> dict[str, str | None]:
     return ref
 
 
+def _result_ref(run: JobRun) -> dict[str, str | None] | None:
+    if run.result_resource_type == "campaign_validation" and run.resource_type == "campaign":
+        return {
+            "type": "campaign_validation",
+            "id": run.result_resource_id,
+            "url": (
+                f"/api/v1/campaigns/{run.resource_id}/validations/"
+                f"{run.result_resource_id}"
+            ),
+        }
+    if run.result_resource_type and run.result_resource_id:
+        return _ref(run.result_resource_type, run.result_resource_id)
+    return None
+
+
 def _view(run: JobRun) -> dict[str, Any]:
     """Job DTO 白名单（OPENAPI-31 Job）：不序列化 tenant_id/发起人/租约列。"""
     return {
@@ -57,11 +73,7 @@ def _view(run: JobRun) -> dict[str, Any]:
         "succeeded": run.succeeded,
         "failed": run.failed,
         "resource": _ref(run.resource_type, run.resource_id),
-        "result_resource": (
-            _ref(run.result_resource_type, run.result_resource_id)
-            if run.result_resource_type and run.result_resource_id
-            else None
-        ),
+        "result_resource": _result_ref(run),
         "error_code": run.error_code,
         "created_at": iso(run.created_at),
         "status_url": f"/api/v1/jobs/{run.id}",
