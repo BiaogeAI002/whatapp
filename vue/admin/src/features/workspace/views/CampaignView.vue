@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   ApiError,
   api,
   type CampaignValidationView,
   type CampaignView,
+  type ConnectionView,
   type MessageTemplateView,
+  type VariableBinding,
 } from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
 
+const connections = ref<ConnectionView[]>([])
 const templates = ref<MessageTemplateView[]>([])
 const campaigns = ref<CampaignView[]>([])
 const validation = ref<CampaignValidationView | null>(null)
@@ -18,8 +21,16 @@ const error = ref('')
 const syncing = ref(false)
 const submitting = ref(false)
 const draftOpen = ref(false)
+const connectionId = ref('')
 const selectedTemplateId = ref('')
-const form = reactive({ name: '', tags: '' })
+const editingCampaignId = ref<string | null>(null)
+const form = reactive({
+  name: '',
+  tags: '',
+  contactIds: '',
+  importId: '',
+})
+const bindings = reactive<Record<string, VariableBinding>>({})
 
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canEdit = computed(() => permissions.value.has('campaigns.edit'))
@@ -54,23 +65,23 @@ function newIdempotencyKey() {
   })
 }
 
-function variableBindings(template: MessageTemplateView) {
-  const schema = template.body_schema ?? {}
+function templateVariables(template: MessageTemplateView | undefined) {
+  const schema = template?.body_schema ?? {}
   const variables =
     schema && typeof schema === 'object' && 'variables' in schema
       ? (schema.variables as Record<string, unknown>)
       : {}
-  return Object.fromEntries(
-    Object.keys(variables).map(key => [
-      key,
-      {
-        source: `recipient.variables.${key}` as
-          | 'recipient.display_name'
-          | 'recipient.phone_masked'
-          | `recipient.variables.${string}`,
-      },
-    ]),
-  )
+  return Object.keys(variables)
+}
+
+function resetBindings(template: MessageTemplateView | undefined) {
+  for (const key of Object.keys(bindings)) delete bindings[key]
+  for (const key of templateVariables(template)) {
+    bindings[key] = {
+      source: `recipient.variables.${key}`,
+      fallback: '',
+    }
+  }
 }
 
 async function load() {
@@ -85,16 +96,18 @@ async function load() {
     if (!permissions.value.has('campaigns.read')) {
       throw new ApiError('FORBIDDEN', '缺少活动读取权限', 403)
     }
-    const [templatePage, campaignPage] = await Promise.all([
-      api.listMessageTemplates({ limit: 100 }),
+    const [connectionPage, campaignPage] = await Promise.all([
+      api.listConnections({ limit: 100 }),
       api.listCampaigns({ limit: 100 }),
     ])
-    templates.value = templatePage.data
-    campaigns.value = campaignPage.data
-    if (!selectedTemplateId.value && approvedTemplates.value.length) {
-      selectedTemplateId.value = approvedTemplates.value[0]?.id ?? ''
+    connections.value = connectionPage.data
+    if (!connectionId.value) {
+      connectionId.value = connections.value[0]?.id ?? ''
     }
+    campaigns.value = campaignPage.data
+    await loadTemplates()
   } catch (caught) {
+    connections.value = []
     templates.value = []
     campaigns.value = []
     error.value = describe(caught)
@@ -103,17 +116,34 @@ async function load() {
   }
 }
 
+async function loadTemplates() {
+  if (!connectionId.value) {
+    templates.value = []
+    selectedTemplateId.value = ''
+    resetBindings(undefined)
+    return
+  }
+  const templatePage = await api.listMessageTemplates({
+    connection_id: connectionId.value,
+    limit: 100,
+  })
+  templates.value = templatePage.data
+  if (!approvedTemplates.value.some(template => template.id === selectedTemplateId.value)) {
+    selectedTemplateId.value = approvedTemplates.value[0]?.id ?? ''
+  }
+  resetBindings(selectedTemplate.value)
+}
+
 async function syncTemplates() {
-  const connectionId = selectedTemplate.value?.connection_id
-  if (!connectionId) {
-    error.value = '请先选择一个模板连接'
+  if (!connectionId.value) {
+    error.value = '请先选择连接'
     return
   }
   syncing.value = true
   error.value = ''
   try {
     const job = await api.syncMessageTemplates(
-      connectionId,
+      connectionId.value,
       newIdempotencyKey(),
     )
     if (job.data.status === 'failed') {
@@ -135,7 +165,32 @@ function openCreate() {
   }
   form.name = ''
   form.tags = ''
+  form.contactIds = ''
+  form.importId = ''
+  editingCampaignId.value = null
   validation.value = null
+  resetBindings(selectedTemplate.value)
+  draftOpen.value = true
+}
+
+function openEdit(campaign: CampaignView) {
+  const template = approvedTemplates.value.find(
+    item => item.id === campaign.message_template_id,
+  )
+  if (!template) {
+    error.value = '活动使用的模板当前不可用'
+    return
+  }
+  editingCampaignId.value = campaign.id
+  selectedTemplateId.value = template.id
+  form.name = campaign.name
+  form.tags = (campaign.recipient_filter.tags ?? []).join(',')
+  form.contactIds = (campaign.recipient_filter.contact_ids ?? []).join(',')
+  form.importId = campaign.recipient_filter.import_id ?? ''
+  resetBindings(template)
+  for (const [key, binding] of Object.entries(campaign.variable_bindings)) {
+    bindings[key] = { ...binding }
+  }
   draftOpen.value = true
 }
 
@@ -151,19 +206,49 @@ async function saveDraft() {
     .split(',')
     .map(value => value.trim())
     .filter(Boolean)
-  try {
-    await api.createCampaign(
+  const contactIds = form.contactIds
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean)
+  const importId = form.importId.trim()
+  if (!tags.length && !contactIds.length && !importId) {
+    error.value = '标签、联系人 ID、导入 ID 至少选择一项'
+    return
+  }
+  const variableBindings = Object.fromEntries(
+    Object.entries(bindings).map(([key, binding]) => [
+      key,
       {
-        name: form.name.trim(),
-        connection_id: selectedTemplate.value.connection_id,
-        message_template_id: selectedTemplate.value.id,
-        locale: selectedTemplate.value.locale,
-        variable_bindings: variableBindings(selectedTemplate.value),
-        recipient_filter: { tags },
+        source: binding.source,
+        ...(binding.fallback?.trim()
+          ? { fallback: binding.fallback.trim() }
+          : {}),
       },
-      newIdempotencyKey(),
-    )
-    ElMessage.success('活动草稿已保存')
+    ]),
+  )
+  try {
+    const payload = {
+      name: form.name.trim(),
+      connection_id: selectedTemplate.value.connection_id,
+      message_template_id: selectedTemplate.value.id,
+      locale: selectedTemplate.value.locale,
+      variable_bindings: variableBindings,
+      recipient_filter: {
+        tags,
+        contact_ids: contactIds,
+        import_id: importId || null,
+      },
+    }
+    if (editingCampaignId.value) {
+      const current = campaigns.value.find(
+        campaign => campaign.id === editingCampaignId.value,
+      )
+      if (!current) throw new Error('活动草稿已变化，请刷新')
+      await api.updateCampaign(editingCampaignId.value, payload, current.version)
+    } else {
+      await api.createCampaign(payload, newIdempotencyKey())
+    }
+    ElMessage.success(editingCampaignId.value ? '活动草稿已更新' : '活动草稿已保存')
     draftOpen.value = false
     await load()
   } catch (caught) {
@@ -173,7 +258,17 @@ async function saveDraft() {
   }
 }
 
+async function waitForJob(statusUrl: string) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const job = (await api.getJob(statusUrl)).data
+    if (['succeeded', 'failed', 'cancelled'].includes(job.status)) return job
+    await new Promise(resolve => globalThis.setTimeout(resolve, 1000))
+  }
+  throw new Error('验证任务超时，请刷新后重试')
+}
+
 async function validateDraft(campaign: CampaignView) {
+  if (!canEdit.value) return
   submitting.value = true
   error.value = ''
   try {
@@ -182,9 +277,14 @@ async function validateDraft(campaign: CampaignView) {
       campaign.version,
       newIdempotencyKey(),
     )
-    const result = job.data.result_resource
-    if (!result?.url || job.data.status !== 'succeeded') {
-      ElMessage.info(`验证任务 ${job.data.status}`)
+    const terminal = await waitForJob(job.data.status_url)
+    if (terminal.status !== 'succeeded') {
+      error.value = `${terminal.status} · ${terminal.error_code ?? 'CAMPAIGN_VALIDATION_FAILED'}`
+      return
+    }
+    const result = terminal.result_resource
+    if (!result?.url) {
+      error.value = '验证成功但缺少结果地址'
       return
     }
     const match = /\/campaigns\/([^/]+)\/validations\/([^/]+)$/.exec(
@@ -200,6 +300,16 @@ async function validateDraft(campaign: CampaignView) {
     submitting.value = false
   }
 }
+
+watch(connectionId, () => {
+  void loadTemplates().catch(caught => {
+    error.value = describe(caught)
+  })
+})
+
+watch(selectedTemplateId, () => {
+  resetBindings(selectedTemplate.value)
+})
 
 onMounted(() => {
   void load()
@@ -220,6 +330,19 @@ onMounted(() => {
 
     <el-card shadow="never">
       <div class="resource-toolbar">
+        <el-select
+          v-model="connectionId"
+          aria-label="连接"
+          placeholder="选择连接"
+          data-test="connection-select"
+        >
+          <el-option
+            v-for="connection in connections"
+            :key="connection.id"
+            :label="connection.name"
+            :value="connection.id"
+          />
+        </el-select>
         <el-select
           v-model="selectedTemplateId"
           aria-label="消息模板"
@@ -270,10 +393,19 @@ onMounted(() => {
               link
               type="primary"
               data-test="validate-campaign"
-              :disabled="row.status !== 'draft' || submitting"
+              :disabled="row.status !== 'draft' || submitting || !canEdit"
               @click="validateDraft(row)"
             >
               预检
+            </el-button>
+            <el-button
+              v-if="canEdit"
+              link
+              data-test="edit-campaign"
+              :disabled="row.status !== 'draft'"
+              @click="openEdit(row)"
+            >
+              编辑
             </el-button>
           </template>
         </el-table-column>
@@ -293,6 +425,15 @@ onMounted(() => {
           {{ validation.errors.length }}
         </el-descriptions-item>
       </el-descriptions>
+      <el-table v-if="validation.errors.length" :data="validation.errors" size="small">
+        <el-table-column prop="contact_id" label="联系人" min-width="220" />
+        <el-table-column prop="code" label="错误" width="180" />
+        <el-table-column label="变量" min-width="180">
+          <template #default="{ row }">
+            {{ (row.variables ?? []).join(', ') }}
+          </template>
+        </el-table-column>
+      </el-table>
     </el-card>
 
     <el-dialog v-model="draftOpen" title="新建活动草稿" width="min(520px, 94vw)">
@@ -305,6 +446,35 @@ onMounted(() => {
             v-model="form.tags"
             aria-label="收件人标签"
             placeholder="多个标签用逗号分隔"
+          />
+        </el-form-item>
+        <el-form-item label="联系人 ID">
+          <el-input
+            v-model="form.contactIds"
+            aria-label="联系人 ID"
+            placeholder="多个 UUID 用逗号分隔"
+          />
+        </el-form-item>
+        <el-form-item label="导入 ID">
+          <el-input v-model="form.importId" aria-label="导入 ID" />
+        </el-form-item>
+        <el-form-item
+          v-for="(binding, key) in bindings"
+          :key="key"
+          :label="`${key} 变量`"
+        >
+          <el-select v-model="binding.source" :aria-label="`${key} 来源`">
+            <el-option
+              :value="`recipient.variables.${key}`"
+              label="联系人导入变量"
+            />
+            <el-option value="recipient.display_name" label="联系人姓名" />
+            <el-option value="recipient.phone_masked" label="遮罩手机号" />
+          </el-select>
+          <el-input
+            v-model="binding.fallback"
+            :aria-label="`${key} fallback`"
+            placeholder="可选 fallback"
           />
         </el-form-item>
       </el-form>
