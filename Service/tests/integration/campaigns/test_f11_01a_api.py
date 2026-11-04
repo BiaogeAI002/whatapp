@@ -229,6 +229,25 @@ def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
     assert consent_error["variables"] == []
     assert data["validation_token"]
     with db_engine.connect() as connection:
+        side_effects = connection.execute(
+            text(
+                "SELECT "
+                "(SELECT COUNT(*) FROM messages) AS messages, "
+                "(SELECT COUNT(*) FROM delivery_attempts) AS delivery_attempts, "
+                "(SELECT COUNT(*) FROM quota_reservations) AS quota_reservations, "
+                "(SELECT COUNT(*) FROM job_runs "
+                " WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                " AND kind IN ('message_delivery','message_template_sync')) "
+                " AS provider_jobs"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).mappings().one()
+        assert dict(side_effects) == {
+            "messages": 0,
+            "delivery_attempts": 0,
+            "quota_reservations": 0,
+            "provider_jobs": 0,
+        }
         token_hash = connection.execute(
             text(
                 "SELECT validation_token_hash FROM campaign_validations "
