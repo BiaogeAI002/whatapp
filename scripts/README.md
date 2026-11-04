@@ -8,6 +8,7 @@
 
 | 文件 | 功能 |
 | --- | --- |
+| `check_documentation_consistency.py` | 读取全部 Markdown/JSON，校验相对链接、JSON、F/Fxx.yy/T 编号、traceability 路径和开发方向门禁 |
 | `test_impact.py` | 基于变更路径选择受影响后端测试和前端 workspace；共享代码、迁移、契约或未知路径自动回退全量 |
 | `acceptance_browser.py` | 在验收宿主启动、检查或停止固定 `127.0.0.1:19226` Chrome CDP |
 | `ci_status.py` | 查询 GitHub Actions 指定分支最近 5 次 run，打印 head_sha/结论/工作流名/时间/URL；可 `--wait` 轮询等待最新 run 结束（每 30s，最长 40 分钟）并按其结论退出 |

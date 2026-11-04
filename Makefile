@@ -1,4 +1,4 @@
-.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract dev-backend dev-admin check check-fast check-db ci-status
+.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract dev-backend dev-admin docs-check check check-fast check-db ci-status
 
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
@@ -56,7 +56,11 @@ dev-backend: ## 起后端 http://127.0.0.1:8100
 dev-admin: ## 起管理端 http://127.0.0.1:5173
 	pnpm --filter @wa/admin dev
 
+docs-check: ## 全量读取文档并检查方向门禁、链接、JSON 与追踪矩阵
+	python3 scripts/check_documentation_consistency.py
+
 check: ## 本地全绿判定集（对齐 CI）
+	$(MAKE) docs-check
 	$(MAKE) check-db
 	pnpm -r run lint
 	pnpm -r run typecheck

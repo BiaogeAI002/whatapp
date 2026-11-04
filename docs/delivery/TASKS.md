@@ -9,6 +9,10 @@
 以下历史切片小节保留各自验收时点；其中“后续开放”等结论可由更晚小节覆盖，
 当前完成状态以本顶部、最新切片和[进度文档](../progress/whatapp-development-progress.md)为准。
 
+- 下一开发任务必须先通过[开发方向门禁](DEVELOPMENT-DIRECTION-GUARD.md)。
+  F11.01-A 只关闭 AC11.01-A；T07 和完整 AC11.01 仍在进行。provider 模板能力
+  与 DEC09 额度口径未解决前不得实现 schedule/send/quota。F19 和 F21 审计
+  导出不属于下一开发批次。
 - F11.01-A 模板读取与 Campaign 草稿预检已在独立分支
   `integration/f11-wave1` 完成实现和真实 Chrome/MySQL 验收：approved 模板、
   诚实 provider 同步失败、draft CRUD、AND 受众、逐人变量和异步 validation。

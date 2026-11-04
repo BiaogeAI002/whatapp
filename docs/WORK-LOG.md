@@ -40,6 +40,32 @@
   成功：backend `1423 passed in 2212.58s（36:52）`，line 92.61% / branch
   80.40%；frontend `2m37s`。
 
+## 2026-11-03：开发方向误判纠正与全库文档审计
+
+- 事故：F11.01-A 完成后，我错误提出 F11.01-A2、F19.01-A 和
+  F21.01-G 作为下一并行开发批次。这些切片没有在 FEATURE-INVENTORY、
+  traceability、API-CONTRACT、ACCEPTANCE 或 TASKS 中登记。
+- 影响：该建议没有进入产品代码、迁移、API、测试或提交；但它错误地把
+  F19 系统设置和 F21 审计导出置于 T07 营销主线之前，构成了产品方向漂移。
+- 根因：把未来候选能力当成已批准任务；只看局部可开发性，没有先核对
+  PRD 主闭环、T 状态、DEC 阻塞、API 排除项和 T07 当前阶段。
+- 纠正：新增[开发方向门禁](delivery/DEVELOPMENT-DIRECTION-GUARD.md)，并在
+  [AI-RULES](AI-RULES.md)加入强制准入。任何下一任务必须同时具备登记的
+  F/Fxx.yy、AC、API/状态/错误、允许实施的 T、已批准 DEC 和冻结 TDD 计划。
+- 文档审计：纳入 267 个文件，其中 Markdown 175 个、JSON 43 个、PNG 48 个、
+  SVG 1 个。175 个 Markdown 共 46,924 行、1,988 个标题；43 个 JSON 全部
+  可解析；545 个相对 Markdown 文件链接全部存在；代码块中的示例括号不参与
+  链接判断。
+- 结构一致性：FEATURE-INVENTORY 与 traceability 均为 22 个 F、66 个
+  Fxx.yy，差集为空；TASKS 仅含 T01-T15；traceability 的 246 个实现和证据
+  路径全部存在。另复核 1,752 处状态、范围、禁止与依赖标记。
+- 当前方向：F11.01-A 只关闭 AC11.01-A；T07 与完整 AC11.01 仍在
+  in_progress。Evolution 模板能力、provider loader 和 DEC09 额度口径
+  未解决前，不实现 schedule/send/quota。F19 和 F21 审计导出不属于下一
+  开发批次；F21.01-A 当前契约明确不提供导出。
+- 新增可重复检查：`python3 scripts/check_documentation_consistency.py` 和
+  `python3 -m unittest discover -s scripts/tests -p 'test_documentation_direction.py'`。
+
 ## 2026-11-03：F21 Wave-2 交付物漂移收口
 
 - 在 `integration/f21-wave2@2c38e7c` 上建立
