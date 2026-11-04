@@ -3208,4 +3208,42 @@ describe('F20.03-B dictionary transport', () => {
     expect(validation.data.eligible_count).toBe(2)
     expect(validation.data.campaign.status).toBe('draft')
   })
+
+  it('lists campaign recipient previews with exact cursor query', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        return jsonResponse(200, {
+          data: [
+            {
+              contact_id: 'contact-1',
+              display_name: 'Alice',
+              phone_masked: '+15****0001',
+              eligibility: 'eligible',
+              reason_code: null,
+              variables: { first_name: 'Alice' },
+              missing_variables: [],
+              snapshot_hash: 'a'.repeat(64),
+            },
+          ],
+          page: { limit: 20, next_cursor: 'preview-next' },
+          trace_id: 'recipient-preview',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.listCampaignRecipientPreviews('campaign-1', {
+      contact_id: 'contact-1',
+      limit: 20,
+      cursor: 'preview-cursor',
+    })
+
+    expect(requests[0]?.input).toBe(
+      '/api/v1/campaigns/campaign-1/recipient-previews' +
+        '?contact_id=contact-1&limit=20&cursor=preview-cursor',
+    )
+    expect(result.data[0]?.phone_masked).toBe('+15****0001')
+    expect(result.page.next_cursor).toBe('preview-next')
+  })
 })
