@@ -131,6 +131,8 @@ class CampaignView(BaseModel):
     config_hash: str
     status: str
     version: int = Field(ge=1)
+
+
 class CampaignValidationView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
