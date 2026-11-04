@@ -8,7 +8,7 @@ export interface PageDefinition {
   columns: string[]
   fields: string[]
   actions: string[]
-  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'contacts' | 'consents' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'developer' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'platform-audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'platform-jobs' | 'privacy'
+  kind: 'resource' | 'conversation' | 'conversations' | 'quick-replies' | 'keyword-rules' | 'keyword-hits' | 'campaign' | 'message-templates' | 'settings' | 'public' | 'demo-shop' | 'tenants' | 'domains' | 'menus' | 'resource-grants' | 'support-access' | 'support-session' | 'auth' | 'organizations' | 'members' | 'roles' | 'contact-import' | 'contacts' | 'consents' | 'products' | 'provider-configs' | 'connections' | 'api-keys' | 'api-requests' | 'developer' | 'template-market' | 'publications' | 'analytics' | 'visitors' | 'plans' | 'subscription' | 'billing' | 'egress' | 'files' | 'announcements' | 'dictionaries' | 'audit-logs' | 'platform-audit-logs' | 'runtime-logs' | 'notification-logs' | 'jobs' | 'platform-jobs' | 'privacy'
   conditional?: boolean
   reason?: string
   platform?: boolean
@@ -46,7 +46,7 @@ export const pages: PageDefinition[] = [
   page('contact-imports', '联系人导入', '客户运营', 'F10', '手工行与扫描通过的 CSV/XLS/XLSX 共用校验、冲突选择和确认流程；错误导出仍属后续切片。', ['输入方式', '有效行', '错误行'], [], 'contact-import'),
   page('consents', '同意与退订', '客户运营', 'F10', '同意证据、目的、政策版本、退订及屏蔽。', ['目的', '证明引用', '政策版本'], ['登记证据', '退订'], 'consents'),
   page('campaigns', '营销活动', '营销与内容', 'F11', '模板、受众、逐人变量与不发送的异步预检；排期、发送和报告未实现。', ['模板', '受众', '预检结果'], [], 'campaign'),
-  page('message-templates', '消息模板', '营销与内容', 'F11', '审批模板与本地内容预设区分展示。', ['语言', '审批状态', '变量'], ['新增预设', '同步审批状态', '归档']),
+  page('message-templates', '消息模板', '营销与内容', 'F11', '只读查看供应商模板、审批状态、语言、版本和变量；本地内容预设不在本切片。', ['连接', '语言', '审批状态', '变量'], ['同步审批状态'], 'message-templates'),
   page('template-market', '模板市场', '页面与发布', 'F12', '目录、版本、设备、语言、安装与无副作用预览。', ['设备', '语言', '版本'], [], 'template-market'),
   page('template-review', '模板审核', '页面与发布', 'F12', '上传、安全校验、许可和非自审审批流程。', ['作者', '包版本', '校验结果'], ['上传', '批准', '退回'], 'resource', { platform: true }),
   page('page-configs', '我的页面配置', '页面与发布', 'F13', '品牌、内容、地区与已保存版本预览。', ['模板', '语言', '服务地区'], ['新增', '编辑', '预览']),

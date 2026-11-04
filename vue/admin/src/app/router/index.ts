@@ -41,6 +41,7 @@ export const workspaceViews = {
   resource: () => import('../../features/workspace/views/ResourceView.vue'),
   conversation: () => import('../../features/workspace/views/ConversationView.vue'),
   campaign: () => import('../../features/workspace/views/CampaignView.vue'),
+  'message-templates': () => import('../../features/workspace/views/MessageTemplatesView.vue'),
   settings: () => import('../../features/workspace/views/SettingsView.vue'),
   public: () => import('../../features/workspace/views/PublicView.vue'),
   'demo-shop': () => import('../../features/workspace/views/CommerceView.vue'),

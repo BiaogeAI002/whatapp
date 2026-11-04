@@ -250,13 +250,10 @@ describe('frontend API integration registry', () => {
     const campaigns = frontendIntegrationRegistry.find(
       item => item.feature === 'F11.01-A',
     )
-    const templatePage = frontendIntegrationRegistry.find(
-      item => item.feature === 'F11',
-    )
 
     expect(campaigns).toMatchObject({
       state: 'connected',
-      pageIds: ['campaigns'],
+      pageIds: ['campaigns', 'message-templates'],
     })
     expect(campaigns?.apiMethods).toEqual([
       'listMessageTemplates',
@@ -268,7 +265,6 @@ describe('frontend API integration registry', () => {
       'validateCampaign',
       'getCampaignValidation',
     ])
-    expect(templatePage?.state).toBe('demo-only')
   })
 
   it('records the manual reconciliation method used by the conversations page', () => {
