@@ -64,6 +64,7 @@ def test_f11_01a_schema_constraints_and_seed_roundtrip(isolated_f11_engine):
     tables = set(inspector.get_table_names())
     expected_tables = {
         "message_templates",
+        "content_presets",
         "campaigns",
         "campaign_validations",
         "campaign_recipients",
@@ -87,6 +88,21 @@ def test_f11_01a_schema_constraints_and_seed_roundtrip(isolated_f11_engine):
         ("tenant_id", "message_template_id"),
         "message_templates",
     )
+    assert campaign_fks["fk_campaigns_content_preset"] == (
+        ("tenant_id", "content_preset_id"),
+        "content_presets",
+    )
+    preset_uniques = {
+        tuple(row["column_names"])
+        for row in inspector.get_unique_constraints("content_presets")
+    }
+    assert ("tenant_id", "name") in preset_uniques
+    assert "chk_content_presets_version" in {
+        row["name"] for row in inspector.get_check_constraints("content_presets")
+    }
+    assert "chk_content_presets_body" in {
+        row["name"] for row in inspector.get_check_constraints("content_presets")
+    }
     validation_fks = _foreign_keys(inspector, "campaign_validations")
     assert validation_fks["fk_campaign_validations_campaign"] == (
         ("tenant_id", "campaign_id"),

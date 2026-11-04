@@ -86,6 +86,7 @@ _TABLES = (
     "platform_job_runs",
     "campaign_recipients",
     "campaign_validations",
+    "content_presets",
     "campaigns",
     "message_templates",
 )
