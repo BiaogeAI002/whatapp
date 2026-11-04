@@ -1,0 +1,60 @@
+{
+  "status": "passed",
+  "templates": {
+    "approved_present": true,
+    "rejected_present": true,
+    "sync_error_code": "PROVIDER_CAPABILITY_UNSUPPORTED"
+  },
+  "campaign": {
+    "id": "7e6508fb-7471-4cc5-9673-a9a16ad6298a",
+    "version": 1,
+    "validation": {
+      "id": "2b6dee38-4d38-40db-95eb-57fbe642c26e",
+      "campaign_id": "7e6508fb-7471-4cc5-9673-a9a16ad6298a",
+      "campaign_version": 1,
+      "config_hash": "a11839437933a9ffd56128606b2026f1f42ab22547489d6cec47ad91f13eda13",
+      "validation_token": "{\"campaign_id\":\"7e6508fb-7471-4cc5-9673-a9a16ad6298a\",\"campaign_version\":1,\"config_hash\":\"a11839437933a9ffd56128606b2026f1f42ab22547489d6cec47ad91f13eda13\",\"expires_at\":\"2026-11-04T04:29:17.938982Z\",\"v\":1,\"validation_id\":\"2b6dee38-4d38-40db-95eb-57fbe642c26e\"}.788aaf05047014f676e9c6c6b6c6658e761dbb88c29d7b1e375fd1164858cae3",
+      "expires_at": "2026-11-04T04:29:17.938982Z",
+      "eligible_count": 1,
+      "suppressed_count": 1,
+      "errors": [
+        {
+          "code": "VARIABLE_MISSING",
+          "variables": [
+            "first_name"
+          ],
+          "contact_id": "1f3469f6-b011-4d77-bde6-608958c5c2af"
+        }
+      ],
+      "campaign": {
+        "id": "7e6508fb-7471-4cc5-9673-a9a16ad6298a",
+        "connection_id": "007f5e65-129c-4681-a9c0-3dd376876ecd",
+        "message_template_id": "80d5702f-86e5-441f-baee-7c4811717455",
+        "name": "F11.01-A acceptance campaign",
+        "locale": "zh-CN",
+        "variable_bindings": {
+          "first_name": {
+            "source": "recipient.variables.first_name",
+            "fallback": null
+          }
+        },
+        "recipient_filter": {
+          "tags": [],
+          "contact_ids": [
+            "19ee396d-cf80-481d-850f-6561ebe02ed4",
+            "4072663b-1379-46d7-8d7c-ea250fb5f7f2",
+            "ff9cac34-1a0b-46c6-98b7-4f11fecfcbcf",
+            "1f3469f6-b011-4d77-bde6-608958c5c2af"
+          ],
+          "import_id": "dd1c12f7-f473-499a-9546-cd631d0b891c"
+        },
+        "config_hash": "a11839437933a9ffd56128606b2026f1f42ab22547489d6cec47ad91f13eda13",
+        "status": "draft",
+        "version": 1
+      }
+    },
+    "validation_cache_control": "private, no-store"
+  },
+  "screenshot_sha256": "6b36d9475dfde3194e8076225a1eac4089f907d6c8fccded900a6f0bc7e13fbd",
+  "isolated_campaigns_zero": true
+}

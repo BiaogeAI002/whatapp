@@ -17,6 +17,7 @@ from typing import Any
 import pyotp
 from app import db
 from app.core.config import Settings
+from app.main import create_app as _create_app  # noqa: F401
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.contact_imports.models import ContactImport, ContactImportRow
 from app.modules.conversations.models import Contact
@@ -34,6 +35,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 F11_PERMISSIONS = (
+    "connections.read",
     "message_templates.read",
     "message_templates.sync",
     "campaigns.read",
@@ -304,6 +306,12 @@ def main() -> None:
             tags=["vip"],
             suppressed=True,
         )
+        vip_missing = _add_contact(
+            session,
+            tenant_id=primary["tenant_id"],
+            label="Missing variable",
+            tags=["vip"],
+        )
         isolated_contact = _add_contact(
             session,
             tenant_id=isolated["tenant_id"],
@@ -318,7 +326,7 @@ def main() -> None:
             source_hash="f1101a-import-source",
             config_hash="f1101a-import-config",
             status="completed",
-            counts={"rows": 2, "valid": 2},
+            counts={"rows": 4, "valid": 4},
             initiator_member_id=primary["member_id"],
         )
         session.add(contact_import)
@@ -345,9 +353,33 @@ def main() -> None:
                     display_name="Bob",
                     variables={"first_name": "Bob"},
                     disposition="valid",
-                    selected=True,
+                    selected=False,
                     error_codes=[],
                     contact_id=vip_bob["id"],
+                ),
+                ContactImportRow(
+                    tenant_id=primary["tenant_id"],
+                    import_id=contact_import.id,
+                    row_number=3,
+                    phone_ciphertext=f"encrypted-{vip_missing['id'][:8]}",
+                    display_name="Missing variable",
+                    variables={},
+                    disposition="valid",
+                    selected=True,
+                    error_codes=[],
+                    contact_id=vip_missing["id"],
+                ),
+                ContactImportRow(
+                    tenant_id=primary["tenant_id"],
+                    import_id=contact_import.id,
+                    row_number=4,
+                    phone_ciphertext=f"encrypted-{vip_suppressed['id'][:8]}",
+                    display_name="Suppressed",
+                    variables={"first_name": "Suppressed"},
+                    disposition="valid",
+                    selected=True,
+                    error_codes=[],
+                    contact_id=vip_suppressed["id"],
                 ),
             ]
         )
@@ -366,6 +398,7 @@ def main() -> None:
                     "alice": vip_alice,
                     "bob": vip_bob,
                     "suppressed": vip_suppressed,
+                    "missing": vip_missing,
                 },
                 "import_id": contact_import.id,
             },

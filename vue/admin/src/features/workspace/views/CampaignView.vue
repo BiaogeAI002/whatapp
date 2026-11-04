@@ -200,7 +200,6 @@ async function saveDraft() {
     error.value = '请填写活动名称'
     return
   }
-  submitting.value = true
   error.value = ''
   const tags = form.tags
     .split(',')
@@ -215,6 +214,7 @@ async function saveDraft() {
     error.value = '标签、联系人 ID、导入 ID 至少选择一项'
     return
   }
+  submitting.value = true
   const variableBindings = Object.fromEntries(
     Object.entries(bindings).map(([key, binding]) => [
       key,
@@ -258,9 +258,9 @@ async function saveDraft() {
   }
 }
 
-async function waitForJob(statusUrl: string) {
+async function waitForJob(jobId: string) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const job = (await api.getJob(statusUrl)).data
+    const job = (await api.getJob(jobId)).data
     if (['succeeded', 'failed', 'cancelled'].includes(job.status)) return job
     await new Promise(resolve => globalThis.setTimeout(resolve, 1000))
   }
@@ -277,22 +277,18 @@ async function validateDraft(campaign: CampaignView) {
       campaign.version,
       newIdempotencyKey(),
     )
-    const terminal = await waitForJob(job.data.status_url)
+    const terminal = await waitForJob(job.data.id)
     if (terminal.status !== 'succeeded') {
       error.value = `${terminal.status} · ${terminal.error_code ?? 'CAMPAIGN_VALIDATION_FAILED'}`
       return
     }
     const result = terminal.result_resource
-    if (!result?.url) {
-      error.value = '验证成功但缺少结果地址'
+    if (!result?.id) {
+      error.value = '验证成功但缺少结果标识'
       return
     }
-    const match = /\/campaigns\/([^/]+)\/validations\/([^/]+)$/.exec(
-      result.url,
-    )
-    if (!match) return
     validation.value = (
-      await api.getCampaignValidation(match[1] ?? '', match[2] ?? '')
+      await api.getCampaignValidation(campaign.id, result.id)
     ).data
   } catch (caught) {
     error.value = describe(caught)

@@ -1,0 +1,50 @@
+"""F11.01-A validation token signing contract."""
+
+import hashlib
+import hmac
+import json
+from datetime import datetime, timedelta
+
+from app.modules.campaigns.validation import validation_token
+
+
+def test_validation_token_is_deterministic_hmac_bound_to_all_fences(monkeypatch):
+    secret = "f11-validation-unit-secret"
+    monkeypatch.setenv("SECRET_KEY", secret)
+    expires_at = datetime(2026, 11, 3, 0, 15)
+    values = {
+        "validation_id": "00000000-0000-4000-8000-000000000010",
+        "campaign_id": "00000000-0000-4000-8000-000000000020",
+        "campaign_version": 3,
+        "config_hash": "a" * 64,
+        "expires_at": expires_at,
+    }
+
+    token = validation_token(**values)
+    payload, signature = token.rsplit(".", 1)
+    expected = hmac.new(
+        secret.encode(),
+        payload.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    assert hmac.compare_digest(signature, expected)
+    assert token == validation_token(**values)
+    decoded = json.loads(payload)
+    assert {
+        "campaign_id": decoded["campaign_id"],
+        "campaign_version": decoded["campaign_version"],
+        "config_hash": decoded["config_hash"],
+    } == {
+        "campaign_id": values["campaign_id"],
+        "campaign_version": values["campaign_version"],
+        "config_hash": values["config_hash"],
+    }
+
+    variants = (
+        {**values, "validation_id": "00000000-0000-4000-8000-000000000011"},
+        {**values, "campaign_id": "00000000-0000-4000-8000-000000000021"},
+        {**values, "campaign_version": 4},
+        {**values, "config_hash": "b" * 64},
+        {**values, "expires_at": expires_at + timedelta(seconds=1)},
+    )
+    assert all(validation_token(**variant) != token for variant in variants)

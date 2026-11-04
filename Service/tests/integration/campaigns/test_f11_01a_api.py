@@ -123,10 +123,29 @@ def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
 
     result = client.get(job["result_resource"]["url"], headers=ORIGIN)
     assert result.status_code == 200
+    assert result.headers["Cache-Control"] == "private, no-store"
     data = result.json()["data"]
     assert data["eligible_count"] == 3
     assert data["suppressed_count"] == 1
     assert data["validation_token"]
+    with db_engine.connect() as connection:
+        token_hash = connection.execute(
+            text(
+                "SELECT validation_token_hash FROM campaign_validations "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": campaign_setup["tenant"]["id"],
+                "id": job["result_resource"]["id"],
+            },
+        ).scalar_one()
+    assert len(token_hash) == 64
+    assert token_hash != data["validation_token"]
+
+    campaign_setup["switch"](campaign_setup["other_editor"])
+    assert client.get(job["result_resource"]["url"], headers=ORIGIN).status_code == 404
+    editor = campaign_setup["switch"](campaign_setup["editor"])
 
     campaign_now = client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN)
     assert campaign_now.json()["data"]["status"] == "draft"
@@ -150,6 +169,40 @@ def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
             ).scalars()
         )
     assert len(rows) == 4
+
+
+def test_expired_validation_result_is_rejected(client, campaign_setup, db_engine):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="campaign-expired-validation",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+    assert process_next_campaign_validation() is True
+    job = client.get(
+        queued.json()["data"]["status_url"],
+        headers=ORIGIN,
+    ).json()["data"]
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE campaign_validations "
+                "SET expires_at=UTC_TIMESTAMP(6) - INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {
+                "tenant": campaign_setup["tenant"]["id"],
+                "id": job["result_resource"]["id"],
+            },
+        )
+    expired = client.get(job["result_resource"]["url"], headers=ORIGIN)
+    assert expired.status_code == 409
 
 
 def test_import_filter_uses_only_selected_rows_and_missing_variables(

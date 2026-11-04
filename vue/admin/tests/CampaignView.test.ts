@@ -241,6 +241,23 @@ describe('CampaignView', () => {
     )
   })
 
+  it('keeps the draft action usable after rejecting an empty audience', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="new-campaign"]').trigger('click')
+    await wrapper.find('[aria-label="活动名称"]').setValue('Missing audience')
+    const save = Array.from(document.body.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === '保存活动',
+    ) as HTMLButtonElement | undefined
+    save?.click()
+    await flushPromises()
+
+    expect(api.createCampaign).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('标签、联系人 ID、导入 ID 至少选择一项')
+    expect(save?.disabled).toBe(false)
+  })
+
   it('validates a draft and polls the immutable result', async () => {
     vi.useFakeTimers()
     vi.mocked(api.getJob)
@@ -273,7 +290,7 @@ describe('CampaignView', () => {
           result_resource: {
             type: 'campaign_validation',
             id: 'validation-1',
-            url: '/api/v1/campaigns/campaign-1/validations/validation-1',
+            url: '/api/v1/opaque-validation-result/validation-1',
           },
           error_code: null,
           created_at: '2026-11-03T00:00:00Z',
@@ -293,6 +310,11 @@ describe('CampaignView', () => {
       'campaign-1',
       1,
       expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+    expect(api.getJob).toHaveBeenCalledWith('job-validate')
+    expect(api.getCampaignValidation).toHaveBeenCalledWith(
+      'campaign-1',
+      'validation-1',
     )
     expect(wrapper.text()).toContain('eligible_count')
   })

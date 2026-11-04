@@ -32,6 +32,7 @@ describe('frontend API integration registry', () => {
       'F20.02-B2A',
       'F20.03-A',
       'F20.03-B',
+      'F11.01-A',
       'F21.01-A',
       'F21.01-C',
       'F21.01-D',
@@ -243,6 +244,31 @@ describe('frontend API integration registry', () => {
       'assignConversation',
       'markConversationRead',
     ]))
+  })
+
+  it('connects only the accepted F11.01-A campaign draft slice', () => {
+    const campaigns = frontendIntegrationRegistry.find(
+      item => item.feature === 'F11.01-A',
+    )
+    const templatePage = frontendIntegrationRegistry.find(
+      item => item.feature === 'F11',
+    )
+
+    expect(campaigns).toMatchObject({
+      state: 'connected',
+      pageIds: ['campaigns'],
+    })
+    expect(campaigns?.apiMethods).toEqual([
+      'listMessageTemplates',
+      'syncMessageTemplates',
+      'listCampaigns',
+      'getCampaign',
+      'createCampaign',
+      'updateCampaign',
+      'validateCampaign',
+      'getCampaignValidation',
+    ])
+    expect(templatePage?.state).toBe('demo-only')
   })
 
   it('records the manual reconciliation method used by the conversations page', () => {

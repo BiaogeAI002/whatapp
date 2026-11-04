@@ -300,3 +300,32 @@ def test_manual_reconciliation_contract_is_m_only_and_evidence_bounded():
     assert {"401", "403", "404", "409", "422", "428"}.issubset(
         operation["responses"]
     )
+
+
+def test_f11_01a_handwritten_contract_preserves_partial_scope_and_headers():
+    handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
+    paths = handwritten["paths"]
+    for path in (
+        "/message-templates",
+        "/message-templates/{id}",
+        "/message-templates/sync",
+        "/campaigns",
+        "/campaigns/{id}",
+        "/campaigns/{id}/validate",
+        "/campaigns/{campaign_id}/validations/{validation_id}",
+    ):
+        assert path in paths
+
+    assert paths["/message-templates"]["get"]["security"] == [{"M": []}]
+    assert paths["/message-templates/sync"]["post"]["security"] == [{"M": []}]
+    assert paths["/campaigns"]["get"]["security"] == [{"M": []}]
+    assert paths["/campaigns"]["post"]["security"] == [{"M": []}]
+    assert {
+        parameter["name"]
+        for parameter in paths["/campaigns/{id}/validate"]["post"]["parameters"]
+    } == {"id", "If-Match", "Idempotency-Key"}
+    schemas = handwritten["components"]["schemas"]
+    assert {"MessageTemplateView", "CampaignView", "CampaignValidationView"} <= set(
+        schemas
+    )
+    assert "schedule" not in paths["/campaigns"]

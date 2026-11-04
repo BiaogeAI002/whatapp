@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -56,9 +57,12 @@ async def _login(
     await browser.fill("#username", seed["username"])
     await browser.fill("#current-password", seed["password"])
     await browser.evaluate('document.querySelector("form").requestSubmit()')
-    await browser.wait('!!document.querySelector("#mfa-code")')
-    await browser.fill("#mfa-code", pyotp.TOTP(seed["totp_secret"]).now())
-    await browser.click("验证并登录")
+    await browser.wait(
+        '!!document.querySelector("#mfa-code") || location.pathname === "/"'
+    )
+    if await browser.evaluate('!!document.querySelector("#mfa-code")'):
+        await browser.fill("#mfa-code", pyotp.TOTP(seed["totp_secret"]).now())
+        await browser.click("验证并登录")
     await browser.wait('location.pathname === "/"')
 
 
@@ -154,7 +158,7 @@ async def main() -> None:
         csrf = await _csrf(browser, args.base_url)
         headers = {
             "X-CSRF-Token": csrf,
-            "Idempotency-Key": "f1101a-sync-key-123456",
+            "Idempotency-Key": f"f1101a-sync-{uuid.uuid4()}",
             "Content-Type": "application/json",
         }
 
@@ -194,7 +198,7 @@ async def main() -> None:
                 "method": "POST",
                 "headers": {
                     **headers,
-                    "Idempotency-Key": "f1101a-campaign-key-123456",
+                    "Idempotency-Key": f"f1101a-campaign-{uuid.uuid4()}",
                 },
                 "body": json.dumps(
                     {
@@ -202,7 +206,15 @@ async def main() -> None:
                         "connection_id": seed["primary"]["connection_id"],
                         "message_template_id": seed["primary"]["approved_template_id"],
                         "locale": "zh-CN",
-                        "recipient_filter": {"tags": ["vip"]},
+                        "recipient_filter": {
+                            "import_id": seed["primary"]["import_id"],
+                            "contact_ids": [
+                                seed["primary"]["contacts"]["alice"]["id"],
+                                seed["primary"]["contacts"]["bob"]["id"],
+                                seed["primary"]["contacts"]["suppressed"]["id"],
+                                seed["primary"]["contacts"]["missing"]["id"],
+                            ],
+                        },
                         "variable_bindings": {
                             "first_name": {
                                 "source": "recipient.variables.first_name"
@@ -223,7 +235,7 @@ async def main() -> None:
                 "method": "POST",
                 "headers": {
                     **headers,
-                    "Idempotency-Key": "f1101a-validation-key-123456",
+                    "Idempotency-Key": f"f1101a-validation-{uuid.uuid4()}",
                     "If-Match": f'"{campaign["version"]}"',
                 },
                 "body": "{}",
@@ -245,12 +257,27 @@ async def main() -> None:
             f"/validations/{result_resource['id']}",
         )
         assert validation["status"] == 200, validation
+        assert validation["cacheControl"] == "private, no-store", validation
         result = validation["body"]["data"]
         assert result["eligible_count"] == 1, result
         assert result["suppressed_count"] == 1, result
         assert any(
-            error.get("variable") == "first_name" for error in result["errors"]
+            "first_name" in error.get("variables", []) for error in result["errors"]
         ), result
+
+        await browser.command(
+            "Page.navigate",
+            {"url": f"{args.base_url}/campaigns"},
+        )
+        await browser.wait(
+            'document.body.innerText.includes("营销活动") '
+            '&& document.body.innerText.includes("approved-first-name")'
+        )
+        await browser.click("预检")
+        await browser.wait(
+            'document.body.innerText.includes("eligible_count") '
+            '&& document.body.innerText.includes("VARIABLE_MISSING")'
+        )
 
         screenshot = await browser.command("Page.captureScreenshot", {})
         screenshot_bytes = base64.b64decode(screenshot["data"])
@@ -267,6 +294,7 @@ async def main() -> None:
                 "id": campaign_id,
                 "version": campaign["version"],
                 "validation": result,
+                "validation_cache_control": validation["cacheControl"],
             },
             "screenshot_sha256": hashlib.sha256(screenshot_bytes).hexdigest(),
             "isolated_campaigns_zero": _database_counts(seed)["isolated_campaigns"] == 0,

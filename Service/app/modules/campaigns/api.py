@@ -227,6 +227,7 @@ def get_validation(
     campaign_id: UUID,
     validation_id: UUID,
     request: Request,
+    response: Response,
 ):
     tenant_id, _ = _member_context(request, "campaigns.read")
     row = service.get_validation(
@@ -234,4 +235,6 @@ def get_validation(
         str(campaign_id),
         str(validation_id),
     )
+    # validation token 是短期业务凭据，禁止浏览器或共享代理缓存结果。
+    response.headers["Cache-Control"] = "private, no-store"
     return SingleEnvelope(data=row, trace_id=get_request_id())
