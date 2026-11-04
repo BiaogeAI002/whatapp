@@ -220,7 +220,9 @@ def _run_validation(
     )
     for contact in deduped.values():
         source_row = source_rows.get(contact.id)
-        if contact.suppressed:
+        # 同意事件是最终依据；联系人 suppressed 字段即使因历史写入短暂滞后，
+        # 最新 marketing withdraw 也必须阻止该收件人进入营销发送。
+        if contact.suppressed or latest_consent.get(contact.id) == "withdraw":
             suppressed += 1
             session.add(
                 CampaignRecipient(
