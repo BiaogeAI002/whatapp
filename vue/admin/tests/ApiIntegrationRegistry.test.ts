@@ -264,6 +264,10 @@ describe('frontend API integration registry', () => {
       'updateCampaign',
       'validateCampaign',
       'getCampaignValidation',
+      'listContentPresets',
+      'createContentPreset',
+      'updateContentPreset',
+      'archiveContentPreset',
     ])
   })
 
