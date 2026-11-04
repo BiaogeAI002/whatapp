@@ -503,7 +503,7 @@ describe('CampaignView', () => {
 
     await wrapper.find('[data-test="edit-campaign"]').trigger('click')
 
-    expect(wrapper.text()).toContain('Welcome preset · v1 · 已归档')
+    expect(wrapper.text()).toContain('Welcome preset · v1 · 不在当前列表')
     expect(
       (
         wrapper.find(

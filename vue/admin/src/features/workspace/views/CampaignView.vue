@@ -48,8 +48,10 @@ const approvedTemplates = computed(() =>
 const selectedTemplate = computed(() =>
   approvedTemplates.value.find(template => template.id === selectedTemplateId.value),
 )
-const contentPresetOptions = computed(() => {
-  const rows = [...contentPresets.value]
+type ContentPresetOption = ContentPresetView & { offPage?: boolean }
+
+const contentPresetOptions = computed<ContentPresetOption[]>(() => {
+  const rows: ContentPresetOption[] = [...contentPresets.value]
   if (
     form.contentPresetId &&
     form.contentPresetSnapshot &&
@@ -59,6 +61,7 @@ const contentPresetOptions = computed(() => {
       ...form.contentPresetSnapshot,
       enabled: false,
       provider_approved: false,
+      offPage: true,
     })
   }
   return rows
@@ -569,7 +572,11 @@ onMounted(() => {
               v-for="preset in contentPresetOptions"
               :key="preset.id"
               :label="`${presetOptionLabel(preset)}${
-                preset.enabled ? '' : ' · 已归档'
+                preset.enabled
+                  ? ''
+                  : preset.offPage
+                    ? ' · 不在当前列表'
+                    : ' · 已归档'
               }`"
               :value="preset.id"
               :disabled="!preset.enabled && preset.id !== form.contentPresetId"
