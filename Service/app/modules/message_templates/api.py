@@ -26,9 +26,16 @@ router = APIRouter(tags=["message-templates"])
 ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES, 428: {"model": ErrorBody}}
 
 
-def _member_context(request: Request, permission: str) -> tuple[str, str]:
+def _member_context(
+    request: Request,
+    permission: str,
+    *,
+    mutation: bool = False,
+) -> tuple[str, str]:
     actor, session_id = _actor(request)
     _require_permission(actor, permission)
+    if mutation:
+        check_csrf(request, session_id)
     member = actor.get("member")
     if not isinstance(member, dict) or not isinstance(member.get("id"), str):
         raise ServiceError(AUTH_REQUIRED, "会话缺少成员身份", status_code=401)
@@ -106,8 +113,11 @@ def sync_templates(
     request: Request,
     response: Response,
 ):
-    tenant_id, member_id = _member_context(request, "message_templates.sync")
-    check_csrf(request, _actor(request)[1])
+    tenant_id, member_id = _member_context(
+        request,
+        "message_templates.sync",
+        mutation=True,
+    )
     row, created = service.sync_templates(
         tenant_id,
         member_id,

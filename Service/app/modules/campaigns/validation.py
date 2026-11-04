@@ -21,6 +21,7 @@ from app.modules.contacts.service import mask_phone
 from app.modules.conversations.models import Contact
 from app.modules.identity.models import JobRun, Membership, User
 from app.modules.identity.repository import permissions
+from app.modules.identity.services.common import ServiceError
 
 _TOKEN_TTL = timedelta(minutes=15)
 
@@ -58,7 +59,16 @@ def validation_token(
     config_hash: str,
     expires_at: datetime,
 ) -> str:
-    secret = Settings().secret_key or "dev-f11-secret"
+    settings = Settings()
+    secret = settings.secret_key
+    if not secret:
+        if settings.app_env == "production":
+            raise ServiceError(
+                "SERVICE_UNAVAILABLE",
+                "验证 token 签名密钥未配置",
+                status_code=503,
+            )
+        secret = "dev-f11-secret"
     return _validation_token(
         secret,
         validation_id=validation_id,
@@ -272,7 +282,8 @@ def _run_validation(
     job.lease_until = None
     job.processed = eligible + suppressed + len(errors)
     job.succeeded = eligible
-    job.failed = len(errors)
+    # Business validation issues are result facts, not an infrastructure failure.
+    job.failed = 0
     job.result_resource_type = "campaign_validation"
     job.result_resource_id = validation.id
 

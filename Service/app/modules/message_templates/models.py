@@ -2,7 +2,14 @@
 
 from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKeyConstraint, Index, String
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.mysql import INTEGER as MySQLInteger
 from sqlalchemy.dialects.mysql import VARCHAR
 from sqlalchemy.orm import Mapped, mapped_column
@@ -33,6 +40,12 @@ class MessageTemplate(Base, TenantIDMixin, IDMixin):
         CheckConstraint(
             "template_version >= 1",
             name="chk_message_templates_version",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "connection_id",
+            "external_id",
+            name="uq_message_templates_external",
         ),
         Index(
             "ix_message_templates_tenant_connection_approval",

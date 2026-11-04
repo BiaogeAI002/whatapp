@@ -57,6 +57,7 @@ def list_templates(
             limit=limit,
             cursor=cursor,
             extra_conditions=conditions[1:],
+            cursor_conditions=conditions[1:],
         )
         page = rows
         return [_view(row) for row in page], next_cursor
