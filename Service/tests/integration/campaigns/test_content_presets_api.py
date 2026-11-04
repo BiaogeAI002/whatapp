@@ -81,7 +81,7 @@ def test_content_preset_crud_version_archive_and_tenant_scope(
     assert detail.status_code == 200
     assert detail.json()["data"]["enabled"] is False
 
-    campaign_setup["switch"](campaign_setup["other_editor"])
+    other_editor = campaign_setup["switch"](campaign_setup["other_editor"])
     assert client.get(
         f"/api/v1/content-presets/{preset['id']}",
         headers=ORIGIN,
@@ -89,7 +89,7 @@ def test_content_preset_crud_version_archive_and_tenant_scope(
     assert client.patch(
         f"/api/v1/content-presets/{preset['id']}",
         json={"name": "Cross tenant"},
-        headers=_headers(campaign_setup["other_editor"], version=2),
+        headers=_headers(other_editor, version=2),
     ).status_code == 404
 
 
