@@ -89,6 +89,8 @@ beforeEach(() => {
           'message_templates.sync',
           'campaigns.read',
           'campaigns.edit',
+          'contacts.read',
+          'messages.read',
         ],
         member: { id: 'member-1', organization_id: null },
       },
@@ -190,6 +192,22 @@ beforeEach(() => {
       version: 1,
     },
     trace_id: 'job',
+  })
+  vi.spyOn(api, 'listCampaignRecipientPreviews').mockResolvedValue({
+    data: [
+      {
+        contact_id: 'contact-1',
+        display_name: 'Alice',
+        phone_masked: '+15****0001',
+        eligibility: 'eligible',
+        reason_code: null,
+        variables: { first_name: 'Alice' },
+        missing_variables: [],
+        snapshot_hash: 'a'.repeat(64),
+      },
+    ],
+    page: { limit: 20, next_cursor: 'preview-next' },
+    trace_id: 'recipient-preview',
   })
 })
 
@@ -316,7 +334,28 @@ describe('CampaignView', () => {
       'campaign-1',
       'validation-1',
     )
+    expect(api.listCampaignRecipientPreviews).toHaveBeenCalledWith(
+      'campaign-1',
+      { limit: 20 },
+    )
     expect(wrapper.text()).toContain('eligible_count')
+    expect(wrapper.text()).toContain('Alice')
+    expect(wrapper.text()).toContain('+15****0001')
+  })
+
+  it('loads the next recipient preview page with the server cursor', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="validate-campaign"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-test="preview-next"]').trigger('click')
+    await flushPromises()
+
+    expect(api.listCampaignRecipientPreviews).toHaveBeenLastCalledWith(
+      'campaign-1',
+      { limit: 20, cursor: 'preview-next' },
+    )
   })
 
   it('renders contact-level validation errors', async () => {
@@ -382,7 +421,11 @@ describe('CampaignView', () => {
       Object.assign(authStore, {
         status: 'authenticated',
         session: {
-          permissions: ['connections.read', 'message_templates.read', 'campaigns.read'],
+          permissions: [
+            'connections.read',
+            'message_templates.read',
+            'campaigns.read',
+          ],
           member: { id: 'reader-1', organization_id: null },
         },
       })
@@ -395,5 +438,6 @@ describe('CampaignView', () => {
     expect(
       wrapper.find('[data-test="validate-campaign"]').attributes('disabled'),
     ).toBeDefined()
+    expect(wrapper.find('[data-test="preview-next"]').exists()).toBe(false)
   })
 })

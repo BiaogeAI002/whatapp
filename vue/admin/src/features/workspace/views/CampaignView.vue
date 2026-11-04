@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import {
   ApiError,
   api,
+  type CampaignRecipientPreviewView,
   type CampaignValidationView,
   type CampaignView,
   type ConnectionView,
@@ -11,11 +12,16 @@ import {
   type VariableBinding,
 } from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
+import RecipientPreviewTable from './RecipientPreviewTable.vue'
 
 const connections = ref<ConnectionView[]>([])
 const templates = ref<MessageTemplateView[]>([])
 const campaigns = ref<CampaignView[]>([])
 const validation = ref<CampaignValidationView | null>(null)
+const previewRows = ref<CampaignRecipientPreviewView[]>([])
+const previewCursor = ref<string | null>(null)
+const previewLoading = ref(false)
+const previewError = ref('')
 const loading = ref(false)
 const error = ref('')
 const syncing = ref(false)
@@ -35,6 +41,11 @@ const bindings = reactive<Record<string, VariableBinding>>({})
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canEdit = computed(() => permissions.value.has('campaigns.edit'))
 const canSync = computed(() => permissions.value.has('message_templates.sync'))
+const canPreview = computed(
+  () =>
+    permissions.value.has('contacts.read') &&
+    permissions.value.has('messages.read'),
+)
 const approvedTemplates = computed(() =>
   templates.value.filter(template => template.approval === 'approved'),
 )
@@ -267,10 +278,50 @@ async function waitForJob(jobId: string) {
   throw new Error('验证任务超时，请刷新后重试')
 }
 
+function resetPreviews() {
+  previewRows.value = []
+  previewCursor.value = null
+  previewLoading.value = false
+  previewError.value = ''
+}
+
+async function loadRecipientPreviews(campaignId: string, cursor = '') {
+  if (!canPreview.value) {
+    previewError.value = '缺少 contacts.read 或 messages.read 权限，不能查看收件人预览'
+    return
+  }
+  previewLoading.value = true
+  previewError.value = ''
+  try {
+    const page = await api.listCampaignRecipientPreviews(campaignId, {
+      limit: 20,
+      ...(cursor ? { cursor } : {}),
+    })
+    previewRows.value = cursor
+      ? [...previewRows.value, ...page.data]
+      : page.data
+    previewCursor.value = page.page.next_cursor ?? null
+  } catch (caught) {
+    previewError.value = describe(caught)
+    if (!cursor) {
+      previewRows.value = []
+      previewCursor.value = null
+    }
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+async function loadMorePreviews() {
+  if (!validation.value || !previewCursor.value) return
+  await loadRecipientPreviews(validation.value.campaign_id, previewCursor.value)
+}
+
 async function validateDraft(campaign: CampaignView) {
   if (!canEdit.value) return
   submitting.value = true
   error.value = ''
+  resetPreviews()
   try {
     const job = await api.validateCampaign(
       campaign.id,
@@ -290,6 +341,7 @@ async function validateDraft(campaign: CampaignView) {
     validation.value = (
       await api.getCampaignValidation(campaign.id, result.id)
     ).data
+    await loadRecipientPreviews(campaign.id)
   } catch (caught) {
     error.value = describe(caught)
   } finally {
@@ -431,6 +483,32 @@ onMounted(() => {
         </el-table-column>
       </el-table>
     </el-card>
+
+    <template v-if="validation">
+      <el-alert
+        v-if="!canPreview"
+        title="缺少 contacts.read 或 messages.read 权限，不能查看收件人预览"
+        type="warning"
+        :closable="false"
+        show-icon
+      />
+      <template v-else>
+        <el-alert
+          v-if="previewError"
+          :title="previewError"
+          type="error"
+          :closable="false"
+          show-icon
+        />
+        <RecipientPreviewTable
+          :campaign-id="validation.campaign_id"
+          :source="previewRows"
+          :next-cursor="previewCursor"
+          :loading="previewLoading"
+          @load-next="loadMorePreviews"
+        />
+      </template>
+    </template>
 
     <el-dialog v-model="draftOpen" title="新建活动草稿" width="min(520px, 94vw)">
       <el-form label-position="top">
