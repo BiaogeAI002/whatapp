@@ -25,6 +25,7 @@ describe('frontend workspace coverage', () => {
     expect(pages.find(page => page.id === 'keyword-hits')?.kind).toBe('keyword-hits')
     expect(workspaceViews['keyword-rules']).toBeTypeOf('function')
     expect(workspaceViews['keyword-hits']).toBeTypeOf('function')
+    expect(workspaceViews['message-templates']).toBeTypeOf('function')
   })
   it('isolates local draft changes and supports search/reset', () => {
     const first = createDemoStore()
