@@ -82,6 +82,11 @@ class Campaign(Base, TenantIDMixin, IDMixin):
             name="fk_campaigns_source_import",
         ),
         ForeignKeyConstraint(
+            ["tenant_id", "content_preset_id"],
+            ["content_presets.tenant_id", "content_presets.id"],
+            name="fk_campaigns_content_preset",
+        ),
+        ForeignKeyConstraint(
             ["tenant_id"],
             ["tenants.id"],
             name="fk_campaigns_tenant",
