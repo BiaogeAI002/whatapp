@@ -332,7 +332,8 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
 - Marketing eligibility：`eligible_count` 只统计同时满足受众过滤、未擦除、
   未被显式 suppression、最新 WhatsApp marketing `ConsentEvent` 为 `grant`，
   且所有变量均可从 source 或 fallback 渲染的联系人。最新 `withdraw` 继续由
-  `contacts.suppressed` 表示并计入 `suppressed_count`。没有 marketing
+  `contacts.suppressed` 表示并计入 `suppressed_count`；即使联系人聚合字段
+  短暂陈旧，validation 仍以最新事件为准拒绝该收件人。没有 marketing
   `grant` 证据的联系人不计入 eligible，产生
   `{code:"CONSENT_MISSING",contact_id,variables:[]}`；缺变量继续产生
   `VARIABLE_MISSING`。两种错误均阻止后续 schedule。
