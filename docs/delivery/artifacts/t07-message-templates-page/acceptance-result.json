@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "page": "/message-templates",
+  "templates": {
+    "approved_visible": true,
+    "rejected_visible": true,
+    "locale_visible": true,
+    "variables_visible": true
+  },
+  "sync": {
+    "job_status": "failed",
+    "error_code": "PROVIDER_CAPABILITY_UNSUPPORTED",
+    "fabricated_success": false
+  },
+  "scope_guard": {
+    "schedule_or_send_controls": false,
+    "local_content_preset_controls": false
+  },
+  "screenshot_sha256": "66a96e68d64769862314f5489bdb89e679bbb90e499051818100904fed9333fd"
+}
