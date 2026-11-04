@@ -30,13 +30,20 @@ class F11AcceptanceCommonTests(unittest.TestCase):
 
     def test_expected_counts_separate_suppressed_missing_and_eligible(self):
         contacts = [
-            {"id": "a", "suppressed": True, "variables": {"first_name": "Alice"}},
-            {"id": "b", "suppressed": False, "variables": {}},
+            {
+                "id": "a",
+                "suppressed": True,
+                "marketing_consent": True,
+                "variables": {"first_name": "Alice"},
+            },
+            {"id": "b", "suppressed": False, "marketing_consent": True, "variables": {}},
             {
                 "id": "c",
                 "suppressed": False,
+                "marketing_consent": True,
                 "variables": {"first_name": "Carol"},
             },
+            {"id": "d", "suppressed": False, "marketing_consent": False, "variables": {}},
         ]
         variable_keys = ["first_name"]
         fallbacks = {"first_name": None}
@@ -48,14 +55,20 @@ class F11AcceptanceCommonTests(unittest.TestCase):
             {
                 "eligible": 1,
                 "suppressed": 1,
-                "errors": 1,
+                "errors": 2,
                 "missing_variable_contacts": {"b"},
+                "missing_consent_contacts": {"d"},
             },
         )
 
     def test_explicit_fallback_removes_missing_variable_error(self):
         contacts = [
-            {"id": "b", "suppressed": False, "variables": {}},
+            {
+                "id": "b",
+                "suppressed": False,
+                "marketing_consent": True,
+                "variables": {},
+            },
         ]
         result = f11_common.expected_counts(
             contacts,
@@ -69,6 +82,7 @@ class F11AcceptanceCommonTests(unittest.TestCase):
                 "suppressed": 0,
                 "errors": 0,
                 "missing_variable_contacts": set(),
+                "missing_consent_contacts": set(),
             },
         )
 

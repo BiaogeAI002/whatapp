@@ -37,9 +37,14 @@ def expected_counts(
     suppressed = 0
     errors = 0
     missing_variable_contacts: set[str] = set()
+    missing_consent_contacts: set[str] = set()
     for contact in contacts:
         if contact.get("suppressed") is True:
             suppressed += 1
+            continue
+        if contact.get("marketing_consent") is not True:
+            errors += 1
+            missing_consent_contacts.add(str(contact["id"]))
             continue
         missing = [
             key
@@ -57,6 +62,7 @@ def expected_counts(
         "suppressed": suppressed,
         "errors": errors,
         "missing_variable_contacts": missing_variable_contacts,
+        "missing_consent_contacts": missing_consent_contacts,
     }
 
 

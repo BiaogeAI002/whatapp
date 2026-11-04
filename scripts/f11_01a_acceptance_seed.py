@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +20,7 @@ from app.core.config import Settings
 from app.main import create_app as _create_app  # noqa: F401
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.contact_imports.models import ContactImport, ContactImportRow
+from app.modules.contacts.models import ConsentEvent
 from app.modules.conversations.models import Contact
 from app.modules.identity import security as sec
 from app.modules.identity.mfa_secrets import SecretKeyring
@@ -192,6 +193,7 @@ def _add_contact(
     label: str,
     suppressed: bool = False,
     tags: list[str] | None = None,
+    marketing_consent: bool = True,
 ) -> dict[str, Any]:
     suffix = uuid.uuid4().hex[:10]
     contact = Contact(
@@ -209,6 +211,7 @@ def _add_contact(
         "phone_masked": "+86136****" + contact.phone_e164[-4:],
         "tags": list(contact.tags),
         "suppressed": contact.suppressed,
+        "marketing_consent": marketing_consent,
     }
 
 
@@ -312,6 +315,13 @@ def main() -> None:
             label="Missing variable",
             tags=["vip"],
         )
+        vip_no_consent = _add_contact(
+            session,
+            tenant_id=primary["tenant_id"],
+            label="No consent",
+            tags=["vip"],
+            marketing_consent=False,
+        )
         isolated_contact = _add_contact(
             session,
             tenant_id=isolated["tenant_id"],
@@ -319,14 +329,73 @@ def main() -> None:
             tags=["vip"],
         )
 
-        import_now = now
+        session.add_all(
+            [
+                ConsentEvent(
+                    tenant_id=primary["tenant_id"],
+                    contact_id=vip_alice["id"],
+                    channel="whatsapp",
+                    purpose="marketing",
+                    action="grant",
+                    source="acceptance_fixture",
+                    evidence_ref="confirmation-alice",
+                    policy_version="fixture-v1",
+                    occurred_at=now - timedelta(minutes=5),
+                ),
+                ConsentEvent(
+                    tenant_id=primary["tenant_id"],
+                    contact_id=vip_bob["id"],
+                    channel="whatsapp",
+                    purpose="marketing",
+                    action="grant",
+                    source="acceptance_fixture",
+                    evidence_ref="confirmation-bob",
+                    policy_version="fixture-v1",
+                    occurred_at=now - timedelta(minutes=4),
+                ),
+                ConsentEvent(
+                    tenant_id=primary["tenant_id"],
+                    contact_id=vip_missing["id"],
+                    channel="whatsapp",
+                    purpose="marketing",
+                    action="grant",
+                    source="acceptance_fixture",
+                    evidence_ref="confirmation-missing",
+                    policy_version="fixture-v1",
+                    occurred_at=now - timedelta(minutes=3),
+                ),
+                ConsentEvent(
+                    tenant_id=primary["tenant_id"],
+                    contact_id=vip_suppressed["id"],
+                    channel="whatsapp",
+                    purpose="marketing",
+                    action="grant",
+                    source="acceptance_fixture",
+                    evidence_ref="confirmation-suppressed",
+                    policy_version="fixture-v1",
+                    occurred_at=now - timedelta(minutes=2),
+                ),
+                ConsentEvent(
+                    tenant_id=primary["tenant_id"],
+                    contact_id=vip_suppressed["id"],
+                    channel="whatsapp",
+                    purpose="marketing",
+                    action="withdraw",
+                    source="acceptance_fixture",
+                    evidence_ref="withdrawal-suppressed",
+                    policy_version="fixture-v1",
+                    occurred_at=now - timedelta(minutes=1),
+                ),
+            ]
+        )
+
         contact_import = ContactImport(
             tenant_id=primary["tenant_id"],
             source_kind="manual",
             source_hash="f1101a-import-source",
             config_hash="f1101a-import-config",
             status="completed",
-            counts={"rows": 4, "valid": 4},
+            counts={"rows": 5, "valid": 5},
             initiator_member_id=primary["member_id"],
         )
         session.add(contact_import)
@@ -381,6 +450,18 @@ def main() -> None:
                     error_codes=[],
                     contact_id=vip_suppressed["id"],
                 ),
+                ContactImportRow(
+                    tenant_id=primary["tenant_id"],
+                    import_id=contact_import.id,
+                    row_number=5,
+                    phone_ciphertext=f"encrypted-{vip_no_consent['id'][:8]}",
+                    display_name="No consent",
+                    variables={"first_name": "No consent"},
+                    disposition="valid",
+                    selected=True,
+                    error_codes=[],
+                    contact_id=vip_no_consent["id"],
+                ),
             ]
         )
 
@@ -399,6 +480,7 @@ def main() -> None:
                     "bob": vip_bob,
                     "suppressed": vip_suppressed,
                     "missing": vip_missing,
+                    "no_consent": vip_no_consent,
                 },
                 "import_id": contact_import.id,
             },

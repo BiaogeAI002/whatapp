@@ -336,6 +336,11 @@ describe('CampaignView', () => {
             contact_id: 'contact-1',
             variables: ['first_name'],
           },
+          {
+            code: 'CONSENT_MISSING',
+            contact_id: 'contact-2',
+            variables: [],
+          },
         ],
         campaign,
       },
@@ -350,6 +355,8 @@ describe('CampaignView', () => {
     expect(wrapper.text()).toContain('VARIABLE_MISSING')
     expect(wrapper.text()).toContain('contact-1')
     expect(wrapper.text()).toContain('first_name')
+    expect(wrapper.text()).toContain('CONSENT_MISSING')
+    expect(wrapper.text()).toContain('contact-2')
   })
 
   it('updates an existing draft with its current version', async () => {
