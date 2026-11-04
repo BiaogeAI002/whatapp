@@ -1,0 +1,109 @@
+{
+  "status": "observed",
+  "scope": {
+    "methods": [
+      "GET"
+    ],
+    "provider_writes_performed": false
+  },
+  "evolution": {
+    "version": "2.3.7",
+    "instance_count": 8,
+    "open_instance_count": 1
+  },
+  "target": {
+    "instance_name_sha256_12": "01c755ad3b32",
+    "connection_status": "open",
+    "integration": "WHATSAPP-BAILEYS",
+    "business_id_present": false
+  },
+  "checks": {
+    "root": {
+      "status": 200,
+      "error": null,
+      "message": "Welcome to the Evolution API, it is working!",
+      "provider_code": null,
+      "context": null
+    },
+    "no_auth": {
+      "status": 401,
+      "error": "Unauthorized",
+      "message": null,
+      "provider_code": null,
+      "context": null
+    },
+    "invalid_auth": {
+      "status": 401,
+      "error": "Unauthorized",
+      "message": null,
+      "provider_code": null,
+      "context": null
+    },
+    "valid_auth": {
+      "status": 400,
+      "error": "Bad Request",
+      "message": "Connection error: Error",
+      "provider_code": "UNKNOWN_ERROR",
+      "context": "template_find"
+    },
+    "missing_instance": {
+      "status": 404,
+      "error": "Not Found",
+      "message": null,
+      "provider_code": null,
+      "context": null
+    }
+  },
+  "capabilities": {
+    "template_read": "unsupported_on_baileys_instance",
+    "template_send": "unsupported_on_baileys_instance",
+    "template_sync": "not_exposed_by_v2.3.7",
+    "template_pagination": "not_exposed",
+    "template_response_fields": "unverified_without_whatsapp_business_instance"
+  },
+  "source_contract": {
+    "find": {
+      "method": "GET",
+      "path": "/template/find/{instanceName}",
+      "upstream": "GET {WA_BUSINESS.URL}/{WA_BUSINESS.VERSION}/{businessId}/message_templates",
+      "response": "response.data returned unchanged"
+    },
+    "send": {
+      "method": "POST",
+      "path": "/message/sendTemplate/{instanceName}",
+      "required": [
+        "name",
+        "language"
+      ],
+      "optional": [
+        "number",
+        "components",
+        "webhookUrl"
+      ]
+    },
+    "business_loader": {
+      "template": [
+        "name",
+        "language",
+        "components"
+      ],
+      "options": [
+        "delay",
+        "quoted",
+        "linkPreview",
+        "mentionsEveryOne",
+        "mentioned",
+        "webhookUrl"
+      ]
+    },
+    "baileys_loader": {
+      "result": "Method not available in the Baileys service"
+    },
+    "write_routes_not_called": [
+      "POST /template/create/{instanceName}",
+      "POST /template/edit/{instanceName}",
+      "DELETE /template/delete/{instanceName}",
+      "POST /message/sendTemplate/{instanceName}"
+    ]
+  }
+}
