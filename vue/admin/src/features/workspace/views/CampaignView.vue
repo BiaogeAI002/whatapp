@@ -48,6 +48,21 @@ const approvedTemplates = computed(() =>
 const selectedTemplate = computed(() =>
   approvedTemplates.value.find(template => template.id === selectedTemplateId.value),
 )
+const contentPresetOptions = computed(() => {
+  const rows = [...contentPresets.value]
+  if (
+    form.contentPresetId &&
+    form.contentPresetSnapshot &&
+    !rows.some(preset => preset.id === form.contentPresetId)
+  ) {
+    rows.push({
+      ...form.contentPresetSnapshot,
+      enabled: false,
+      provider_approved: false,
+    })
+  }
+  return rows
+})
 
 function describe(caught: unknown) {
   return caught instanceof ApiError
@@ -551,7 +566,7 @@ onMounted(() => {
             @change="syncContentPresetVersion"
           >
             <el-option
-              v-for="preset in contentPresets"
+              v-for="preset in contentPresetOptions"
               :key="preset.id"
               :label="`${presetOptionLabel(preset)}${
                 preset.enabled ? '' : ' · 已归档'

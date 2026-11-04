@@ -473,6 +473,46 @@ describe('CampaignView', () => {
     )
   })
 
+  it('keeps a campaign fixed preset visible after it leaves the first preset page', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce({
+      data: [
+        {
+          ...campaign,
+          content_preset_id: contentPreset.id,
+          content_preset_version: 1,
+          content_preset_snapshot: {
+            id: contentPreset.id,
+            version: 1,
+            name: contentPreset.name,
+            body: 'Hello {{first_name}}',
+            locale: 'zh-CN',
+            variable_keys: ['first_name'],
+          },
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'campaign-preset-outside-page',
+    })
+    vi.mocked(api.listContentPresets).mockResolvedValueOnce({
+      data: [{ ...contentPreset, id: 'preset-2', name: 'Another preset' }],
+      page: { limit: 20, next_cursor: 'next-page' },
+      trace_id: 'content-presets-first-page',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="edit-campaign"]').trigger('click')
+
+    expect(wrapper.text()).toContain('Welcome preset · v1 · 已归档')
+    expect(
+      (
+        wrapper.find(
+          '[aria-label="固定预设快照"]',
+        ).element as HTMLTextAreaElement
+      ).value,
+    ).toBe('Hello {{first_name}}')
+  })
+
   it('does not show edit or validation actions to a read-only member', async () => {
     vi.mocked(authStore.initialize).mockImplementationOnce(async () => {
       Object.assign(authStore, {
