@@ -1,6 +1,6 @@
 # 前端 API 接入矩阵
 
-更新日期：2026-10-26。
+更新日期：2026-11-03。
 
 本文件规定 Vue 前端何时可以把本地演示替换为后端 JSON，避免仅凭页面入口或 OpenAPI 文档存在就宣称已经接入。接口返回字段以 `Service/contracts/openapi.lock.json` 生成的类型和 `docs/api/API-CONTRACT.md` 为准。
 
@@ -120,6 +120,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F21.03-B2 Contact 隐私擦除执行 | API21 | approved erase、数据库内容清理、派生 File、无 PII receipt、Inbox redaction、独立 worker | `PrivacyView.vue` | `getPrivacyErase` | `connected` | 真实 Chrome 与 MySQL：2 文件删除、主体 404、reason/Import/Inbox 脱敏、跨租户 404、非主体保留；页面无 retry/cancel |
 | F21.02-E unknown 消息对账 | API06 | stale submitting 恢复、trusted external ID/UUID correlation、reservation consumed/released、无自动重发 | `ConversationsView.vue` | 既有 `listConversationMessages` 状态展示 | `connected` | 真实 Chrome/MySQL：两条待对账；可信 READ 后一条 read/consumed，另一条保持 reconciliation_required；无 retry 控件 |
 | F21.02-I Provider 主动消息对账 | API06 | 精确 external ID 只读查询、状态投影、bounded backoff、connection/tenant 锁、额度结算 | `ConversationsView.vue` | 既有状态展示，无新 API Client 方法 | `connected` | 真实 Evolution v2.3.7 把已知 ID 推进到 read/consumed，未知 ID 保持 unknown/reconciliation_required；真实 Chrome 无 retry/重发控件 |
+| F21.02-M 人工 unknown 消息补账 | API06 | M-only `messages.reconcile`、MFA/CSRF/If-Match/幂等、message/quota/audit/record 同事务 | `ConversationsView.vue` | `reconcileMessage` | `connected` | 真实 Chrome/MySQL：unknown v1 → delivered v2、quota consume、记录/审计/幂等各 1；跨租户 404、陈旧 409、provider 调用和重发控件均为 0 |
 | F21.02-H1C-A 域名验证 Platform Job | API02/API21 | platform_job_runs、DNS TXT worker、lease/generation、domain version fence | `PlatformJobsView.vue` | `listPlatformJobs`、`getPlatformJob`；domain verify 沿用 `verifyDomain` | `connected` | 真实回环 UDP DNS + Chrome：success Job/domain 成功，五次失败保持未验证；页面无 mutation controls |
 | F21.01-F 在线成员只读 | API02 | 最近 5 分钟 active 会话按 membership 去重、members.read、无 token/联系方式 | `MembersView.vue` | `listOnlineMembers` | `connected` | MySQL 定向 7 passed；真实 Chrome 在线卡片只显示去重成员，停用成员/demo fallback 不出现 |
 | F21.01-E 运行日志 | API21 | P-only 只读安全摘要、白名单 metadata | `RuntimeLogsView.vue` | `listPlatformRuntimeLogs` | `connected` | 真实 Chrome P MFA 登录后显示安全摘要；无 method/path/query/原始消息/异常栈；多实例聚合未包含 |

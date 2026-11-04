@@ -1,6 +1,6 @@
 # Review and Approval Register
 
-日期：2026-11-02。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
+日期：2026-11-03。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
 
 - GPT/独立技术复查是用户要求的代码、安全、契约和上线前质量门。
 - 产品 DEC、任务范围和生产操作仍由对应用户角色批准。
@@ -15,6 +15,7 @@
 | 当前审核输入 | REV-001–REV-049；REV-047/048/049 均为独立功能或集成分支审核，不计入 `main` 已接入范围 |
 | `main` / `origin/main` | `722a0da`（H1C 功能分支基线；H1C 尚未合入）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
+| 独立集成分支 | `integration/f21-wave2` 组合 F21.01-E/F、F21.02-H1C、F21.02 人工 unknown 补账及 Wave-2 审查修复；不改变 `main` 已接入范围 |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/E/F/F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/F21.03-A/B1/B2 切片 done；F21 Wave-2 在 `integration/f21-wave2` 完成组合验收和审查修复，尚未合并 `main` |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
 
@@ -80,7 +81,7 @@
 | REV-046 | F08.03-A 评审工件下载与 read_connection 只读 Job 合入前 | 当前 GPT 复查实现边界：M+MFA、`api_keys.read`+`connections.read` 双权限、租户/成员/连接版本领取复验、独立 Job kind、provider 只读、成功/失败零连接事实写入；前端无任意 URL/body、发送、账单或额度入口 | 用户明确要求当前 GPT 直接处理审核并继续推进既定 F08.03-A | 独立 MySQL；受影响后端 62 passed；Client/Admin 全 workspace lint/typecheck/test/build；真实 Evolution `fetch_status` + Chrome 按钮下载/轮询/权限拒绝；连接四项事实不变 | **reviewed, connected and merged 2026-11-01** |
 | REV-047 | F21.02-H1C Platform Job cancel/retry 合入前 | 当前 GPT/Codex 复查 rev40、P 权限、cancel 状态机、worker 取消检查点、retry lineage/幂等、审计回滚与身份隔离；复现并修复 replay 撤权仍返回旧 child。后续复审补齐同域活动 Job 串行化、disabled User、DNS/激活前撤权、取消计数与审计租户、服务端 `has_retry_child` 和 API21 手写 OpenAPI 四条路径 | 用户要求完成 F21.02-H1C 闭环并明确只推送功能分支、不合并 `main` | 原分支定向 66 / 全量 1351；hardening 全量 1356；集成分支 `286ca25` 定向 80、全量 1357、line 92.83% / branch 80.81%，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952) 通过；API21 手写 OPENAPI-31 契约回归通过；真实 Chrome 复验取消计数 `(3,1,2)` 保持不变、`JOB_CANCELLED` 展示、replay 200 与 retry child | **reviewed and connected on independent batch branches 2026-11-02；未合并 `main`** |
 | REV-048 | F21.02 人工 unknown 消息补账合入前 | M-only permission/MFA/CSRF/If-Match/幂等、事务与并发 replay、observed_at 窗口、不可变记录、quota/消息/审计同事务、K 隔离和无重发/provider 调用已完成实现与真实 Chrome/MySQL 验收；独立技术复查待执行 | 用户批准人工补账契约并明确不新增通用 Platform Job create/delete、不开放 Job 物理删除 | 最终 CI 全量后端 1330 passed / line 92.89% / branch 80.94%、frontend 2m09s；定向 30、Client 57、ConversationsView 17、全 workspace build；真实 Chrome/MySQL 证据 | **implementation local accepted；independent review pending；未合并 `main`** |
-| REV-049 | F21 Wave-2 累计集成合入前 | 独立复核覆盖 P/M/S/K audience、rev40→41→42 链、Platform Job 命令头、runtime-log 最新性、online-member authz_version、对话框错误和组合 Chrome；首轮 3 Important / 2 Minor 已修复，复评 0/0/0 | 用户明确要求开始 Wave-2 多会话集成；不合并 `main` | CI 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、Client 59、frontend 2m52s、workspace build；组合 Chrome/MySQL 四页通过；迁移单 head；run 41642739119 | **reviewed and connected on integration branch 2026-11-03；未合并 `main`** |
+| REV-049 | F21 Wave-2 累计集成合入前 | 独立复核覆盖 P/M/S/K audience、rev40→41→42 链、Platform Job 命令头、runtime-log 最新性、online-member authz_version、对话框错误和组合 Chrome；首轮 3 Important / 2 Minor 已修复，复评 0/0/0 | 用户明确要求开始 Wave-2 多会话集成；不合并 `main` | CI 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、Client 59、frontend 2m52s、workspace build；组合 Chrome/MySQL 四页通过；迁移单 head；代码 HEAD run 41642739119、docs HEAD run 41648824369 | **reviewed and connected on integration branch 2026-11-03；未合并 `main`** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包

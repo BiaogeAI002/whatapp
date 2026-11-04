@@ -1,6 +1,6 @@
 # Impact Register
 
-日期：2026-10-23；状态同步：2026-11-02。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
+日期：2026-10-23；状态同步：2026-11-03。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
 
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = 722a0da`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
@@ -88,7 +88,9 @@ E/F 已合并为 `feat/f21.01-observability-batch`，代码 `7401f62` 的全量 
 
 证据：[REV-016–024 补审报告](REV-016-024-TECHNICAL-REVIEW.md)。最终测试与合并结论以报告和审核登记表为准。
 
-## IMPACT-018：F08.03-A 评审工件与 read_connection Job
+## IMPACT-045：F08.03-A 评审工件与 read_connection Job
+
+历史编号 `IMPACT-018` 与 F20.03-A 条目冲突；本条目以 `IMPACT-045` 为当前唯一编号。
 
 | 影响面 | 实际变化 | 边界 |
 | --- | --- | --- |
@@ -1613,11 +1615,14 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 - 全量后端 1408 passed、line 92.79% / branch 80.77%；Admin 318、
   Client 59、全 workspace 构建通过。
 - 证据：[F21-WAVE2-INTEGRATION-TEST.md](F21-WAVE2-INTEGRATION-TEST.md)、
-  `artifacts/f21-wave2/acceptance-result.json` 与四张截图。
+  `artifacts/f21-wave2/acceptance-result.json` 与四张截图；代码 HEAD
+  [CI 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)、
+  最终 docs HEAD
+  [CI 41648824369](https://github.com/BiaogeAI002/whatapp/actions/runs/41648824369)。
 
-<a id="impact-041"></a>
+<a id="impact-044"></a>
 
-## IMPACT-041：F21.02 人工 unknown 消息补账（2026-11-03）
+## IMPACT-044：F21.02 人工 unknown 消息补账（2026-11-03）
 
 | 项 | 当前值 |
 | --- | --- |

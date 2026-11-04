@@ -1,5 +1,20 @@
 # 文档工作记录
 
+## 2026-11-03：F21 Wave-2 交付物漂移收口
+
+- 在 `integration/f21-wave2@2c38e7c` 上建立
+  `docs/f21-wave2-drift-closeout`，不修改运行时业务实现，不合并 `main`。
+- 修正 traceability 中 `f21.03b2` 与实际 `f2103b2` 的证据目录不一致，
+  并更新顶层实现状态、F21 scope、运行日志/人工补账的当前边界。
+- 前端 registry 补登记 `listOnlineMembers` 与 `reconcileMessage`，新增两条
+  精确回归断言；接入矩阵和流程推演补齐人工补账路径。
+- IMPACT 编号去重：F08.03-A 使用 `IMPACT-045`，人工补账使用
+  `IMPACT-044`；同步 README、手写 OpenAPI 范围说明、health/version 契约和
+  最终 docs HEAD CI 指针。
+- 校验：traceability 244 个实体路径无缺失，IMPACT 46 个编号唯一，变更
+  Markdown 相对链接 0 断链，JSON 与 diff check 通过；Admin 50 个测试文件
+  共 320 passed，typecheck、lint、全 workspace `pnpm check` 通过。
+
 ## 2026-11-03：F21 Wave-2 累计集成与独立复核
 
 - 从 `origin/main=722a0da` 建立 `integration/f21-wave2`，按
@@ -17,8 +32,11 @@
   online-members 停用排除、人工补账与零 provider 调用全部通过。
 - CI 全量后端 **1408 passed / 36m31s**，line **92.79%** / branch
   **80.77%**；Admin **318 passed**、API Client **59 passed**，frontend
-  `2m52s` 且全 workspace lint/typecheck/test/build 通过。CI
+  `2m52s` 且全 workspace lint/typecheck/test/build 通过。代码 HEAD CI
   [run 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)。
+- 最终 docs HEAD CI
+  [run 41648824369](https://github.com/BiaogeAI002/whatapp/actions/runs/41648824369)
+  同样通过，作为分支交付证据保留。
 - 证据见 `docs/delivery/F21-WAVE2-INTEGRATION-TEST.md` 和
   `docs/delivery/artifacts/f21-wave2/`。集成分支不合并 `main`；
   `REV-049` 记录独立复核通过，仍等待后续 GPT 合并审查。

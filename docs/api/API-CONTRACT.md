@@ -465,7 +465,9 @@ source 不可变，child 继承源发起人/domain/version、attempt=0。首次 
 是否已有直接 child，状态筛选不影响该布尔值；页面不得仅凭当前页是否包含
 child 推断重试资格。审计写 `platform.job.retry` 与 `platform_job` 资源。
 
-GET `/notification-logs`、`/online-members` M -> 授权元数据；GET `/health/live`、`/health/ready` 运维网络 -> 状态码，不公开内部依赖地址。
+GET `/notification-logs`、`/online-members` M -> 授权元数据。运维网络使用不带业务前缀的
+`GET /health` -> 进程存活状态，不依赖数据库；`GET /version` -> 当前 API 版本。
+两者不公开内部依赖地址；独立的 live/ready 探针仍属后续部署配置。
 
 F21.01-F 在线成员：M `GET /online-members` 要求 `members.read`，只按当前会话
 租户收口。只统计 `status=active`、`expires_at>now`、`last_seen_at>=now-5min`、

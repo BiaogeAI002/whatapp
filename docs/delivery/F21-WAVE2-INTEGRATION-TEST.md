@@ -61,9 +61,11 @@ b8f3d1a6c942
 - API Client：**59 passed**
 - 全 workspace lint/typecheck/test/build：通过
 - 组合验收 harness helper：**3 passed**
-- 最终集成分支 CI：
+- 代码 HEAD CI：
   [run 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)；
   frontend `2m52s`。
+- 最终 docs HEAD CI：
+  [run 41648824369](https://github.com/BiaogeAI002/whatapp/actions/runs/41648824369)。
 
 ## 真实 Chrome / MySQL
 

@@ -1,10 +1,10 @@
 # 产品文档中心
 
-版本：0.3.0-draft。日期：2026-11-01。T01、T02、T03 已验收；T04 的 F06.01/F06.02A、F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B、T05 的 F08.01A/F08.02A/F08.03-A/AC08.01K、T06-A1 的 F07.02、T06-A2F 的 F09.01–F09.03、F07.01-A 管理端会话、T07 的 F10.01-A/B/C/F10.03-A 及 T12 的 F21.01-A/F21.02-A/B/C/D/F21.03-A/B1/B2 已接入并验收，T04-T07/T12 整体仍在进行。F07.01-B 公开访客入口/邀请仍待 T09；F20/F21 已追加通知、连接/平台 Job、精确 ID 主动对账和 T14-A 本地备份/隔离恢复；配额、附件/media、provider 远端删除、运行日志及生产恢复仍未完成；REV-005 容量审核已通过，生产规格和恢复门槛归 OPS-001。后续契约、审核和生产上线门槛见[审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md)，跨功能影响见[影响登记表](delivery/IMPACT-REGISTER.md)。
+版本：0.3.0-draft。日期：2026-11-03。T01、T02、T03 已验收；T04 的 F06.01/F06.02A、F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B、T05 的 F08.01A/F08.02A/F08.03-A/AC08.01K、T06-A1 的 F07.02、T06-A2F 的 F09.01–F09.03、F07.01-A 管理端会话、T07 的 F10.01-A/B/C/F10.03-A 及 T12 的 F21.01-A/B/C/D/E/F、F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I、人工 unknown 补账和 F21.03-A/B1/B2 已接入并验收，T04-T07/T12 整体仍在进行。F21 Wave-2 已在独立集成分支完成组合验收，尚未合并 `main`；F07.01-B 公开访客入口/邀请仍待 T09。配额、附件/media、provider 远端删除、多实例日志、生产恢复及剩余平台命令仍未完成；REV-005 容量审核已通过，生产规格和恢复门槛归 OPS-001。后续契约、审核和生产上线门槛见[审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md)，跨功能影响见[影响登记表](delivery/IMPACT-REGISTER.md)。
 
 本目录将 2026-09-13 的总体方案拆成可追踪的产品、设计、契约、验收和执行文档。两组原始资料是否来自独立项目尚未证实；DEC01 已批准统一功能追踪，后续产品实现仅覆盖用户分批批准的范围，不能把来源截图的全部功能视为已批准或已实现。
 
-当前已推送文档基线（本次进度更新前）：`main` / `origin/main = f9c190c`；最近产品代码修复为 `c6389ac`。REV-016–042 原 27 项债务已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。见[首批报告](delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批报告](delivery/REV-025-042-TECHNICAL-REVIEW.md)与[当前进度](progress/whatapp-development-progress.md)。技术审核不等于全部产品范围或生产上线通过。
+当前已推送文档基线：`main` / `origin/main = 722a0da`；F21 Wave-2 位于独立集成分支，未合并 `main`。REV-016–042 原 27 项债务已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。见[首批报告](delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批报告](delivery/REV-025-042-TECHNICAL-REVIEW.md)与[当前进度](progress/whatapp-development-progress.md)。技术审核不等于全部产品范围或生产上线通过。
 
 整体工作包为 3 个 done、6 个 in progress、6 个 planned；22 个功能域为 5 个当前批准范围完成、7 个部分完成、10 个 Demo/未真实接入。完整范围与剩余工作见[整体进度](progress/whatapp-development-progress.md)，本次先行推送与同步记录见[工作记录](WORK-LOG.md)。
 
@@ -48,7 +48,7 @@
 - 功能基线：22 个功能组、66 条细分需求；观察事实、建议规则和条件范围分列。
 - 推演基线：66 条 F 各有 API/数据/状态/失败路径/AC 记录；全部 66 图另有业务字段处理行。来源覆盖不等于实现完成，条件功能不因纸面推演而变为已冻结。
 - 原文档冻结轮次只交付文档；当前已有获批功能实现与验收。自有业务契约不等于供应商 API，也不保证兼容旧截图接口。
-- API Markdown、文档 OpenAPI、运行时锁和生成类型按已实现范围同步；手写 `OPENAPI-31.json` 尚未覆盖 API10/API20 全部路径，不能声称它是全产品完整 schema。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
+- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；手写 `OPENAPI-31.json` 仍保留 API10/API20 及若干历史 F21 路径的覆盖缺口，不能声称它是全产品完整 schema。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
 - 未取得用户批准、外部能力核实和相应契约细化前，不创建产品骨架或运行旧部署命令。
 
 历史参考：[总体实施方案 V1](superpowers/plans/2026-09-13-whatsapp-platform-v1.md)。其技术栈、周期和合并建议均保留为历史候选，不升级为批准决定。

@@ -607,7 +607,7 @@ flowchart LR
   0 Critical / 0 Important / 0 Minor。
 - CI 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、
   API Client 59、frontend 2m52s、全 workspace lint/typecheck/test/build
-  通过（run 41642739119）。
+  通过。代码 HEAD 为 run 41642739119，最终 docs HEAD 为 run 41648824369。
 - 真实 Chrome/MySQL 组合验证 `/platform-jobs`、`/runtime-logs`、
   `/members` 和 `/conversations`；通用 Job create/physical delete 保持 405，
   人工补账保持零 provider 调用与 tenant-B 零写入。

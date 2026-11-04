@@ -245,6 +245,20 @@ describe('frontend API integration registry', () => {
     ]))
   })
 
+  it('records the manual reconciliation method used by the conversations page', () => {
+    const api06 = frontendIntegrationRegistry.find(item => item.feature === 'F06')
+
+    expect(api06?.apiMethods).toContain('reconcileMessage')
+  })
+
+  it('records the online members method used by the members page', () => {
+    const members = frontendIntegrationRegistry.find(
+      item => item.feature === 'F02' && item.pageIds.includes('members'),
+    )
+
+    expect(members?.apiMethods).toContain('listOnlineMembers')
+  })
+
   it('marks only F08.01A API keys connected', () => {
     const apiKeys = frontendIntegrationRegistry.find(item => item.pageIds.includes('api-keys'))
     const unfinished = frontendIntegrationRegistry.find(item => item.pageIds.includes('api-requests'))

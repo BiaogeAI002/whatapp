@@ -25,8 +25,8 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     state: 'connected',
     pageIds: ['members', 'organizations'],
     demoStore: 'organizationDemo.ts',
-    apiMethods: ['listOrganizations', 'createOrganization', 'updateOrganization', 'disableOrganization', 'listMembers', 'updateMember', 'issueInvitation', 'getInvitation'],
-    reason: '组织、成员和邀请页面已具备 API02 适配器；租户/域名页面仍为本地占位。',
+    apiMethods: ['listOrganizations', 'createOrganization', 'updateOrganization', 'disableOrganization', 'listMembers', 'listOnlineMembers', 'updateMember', 'issueInvitation', 'getInvitation'],
+    reason: '组织、成员、在线成员和邀请页面已具备 API02 适配器；租户/域名页面使用独立平台适配器。',
   },
   {
     feature: 'F02',
@@ -76,8 +76,8 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     apiGroup: 'API06',
     state: 'connected',
     pageIds: ['conversations'],
-    apiMethods: ['listConversations', 'getConversation', 'listConversationMessages', 'getConversationReplyBases', 'sendConversationText', 'updateConversation', 'assignConversation', 'markConversationRead'],
-    reason: 'F06.01 M 读取和 T05-C K `messages.read` 范围读取已通过验收；F06.02A 文本回复、独立 worker、幂等、额度与真实回执已通过浏览器验收。',
+    apiMethods: ['listConversations', 'getConversation', 'listConversationMessages', 'getConversationReplyBases', 'sendConversationText', 'updateConversation', 'assignConversation', 'markConversationRead', 'reconcileMessage'],
+    reason: 'F06.01 M 读取和 T05-C K `messages.read` 范围读取已通过验收；F06.02A 文本回复、独立 worker、幂等、额度与真实回执已通过浏览器验收；F21.02-M 人工补账仅在有服务器资格时开放。',
   },
   {
     feature: 'F07',

@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "WhatsApp Platform API - T02 contract",
+    "title": "WhatsApp Platform API - Implemented Contract",
     "version": "0.3.0",
-    "description": "DOC04 产物（2026-09-17）。范围：T02 域 = API01 身份、API02 租户组织成员、API03 角色菜单支持访问（含 platform-auth / support 面），以及 API04 工作台/目录、API05 DEC04 内核连接和 API06 F06.01 会话/入站冻结稿。依据 docs/api/API-CONTRACT.md（0.3.0-draft，批准范围参照 DEC01/03/11 已批准记录与 DOC06=T01 骨架例外说明）；DEC07 相关项（OAuth/短信登录、外部 identity_links）不在本文件内声明为可用；DEC13 验证码请求字段以 optional+candidate 标注；provider 内核回调（DEC04 已批内核首发）、公开订阅号码归属验证属于 T03/T12 域，本文不覆盖（登记为缺口，不冒充完成）。错误码双族：基础语义码（validation_error/not_found/conflict/forbidden/unauthenticated/rate_limited/bad_request/method_not_allowed/internal，源自 T01 骨架锁工件）与业务码（大写，如 STATE_CONFLICT/CHALLENGE_LOCKED/TENANT_DISABLED），按该约定迁移至实现错误处理器。servers 为占位，无真实地址不造假。 端点总数：116 路径。"
+    "description": "DOC04 分层产物：以原 T02 API01–API06 契约基线为基础，持续补入已实施的 API07–API21 切片，当前包含 F21 Wave-2 的 Platform Job 命令、运行日志、在线成员和人工消息补账。业务语义以 docs/api/API-CONTRACT.md 为准；运行时完整路由与生成 TypeScript 以 Service/contracts/openapi.lock.json 为准。本文件仍保留 API10/API20 及若干历史 F21 路径的覆盖缺口，不冒充全产品完整 schema；DEC07、公开订阅号码归属验证、provider 远端删除和未批准渠道不在本文件内声明为可用。servers 为占位，无真实地址不造假。端点总数：116 路径。"
   },
   "servers": [
     {

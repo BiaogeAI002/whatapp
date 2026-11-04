@@ -4,13 +4,19 @@
 
 > 执行阶段先用 `superpowers:writing-plans` 将已批准工作包转成包含实际测试代码、精确实现路径、预期失败/通过命令的小任务，再按 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 实施。本文是任务登记，不是已批准逐行代码计划。
 
-## 当前实施与补审状态（2026-11-02）
+## 当前实施与补审状态（2026-11-03）
+
+以下历史切片小节保留各自验收时点；其中“后续开放”等结论可由更晚小节覆盖，
+当前完成状态以本顶部、最新切片和[进度文档](../progress/whatapp-development-progress.md)为准。
 
 - F21 Wave-2 集成分支 `integration/f21-wave2` 已合并 H1C、F21.01-E/F 和
   人工 unknown 补账，修复独立审查 3 Important / 2 Minor 后，组合
   Chrome/MySQL、全量后端 1408 passed 与全 workspace 门禁通过
-  （[CI 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)）；
+  （代码 HEAD [CI 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)，
+  docs HEAD [CI 41648824369](https://github.com/BiaogeAI002/whatapp/actions/runs/41648824369)）；
   `REV-049` 独立复核通过，尚未合并 `main`。
+- `docs/f21-wave2-drift-closeout` 已收口 registry、traceability、OpenAPI
+  范围、IMPACT 编号、接入矩阵、流程和当前状态入口；不改变运行时边界。
 - 本功能分支基于 `origin/main = 722a0da` 创建；H1C 只提交到独立功能分支，
   不合入 `main`。
 - REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。

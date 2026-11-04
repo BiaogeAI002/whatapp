@@ -2,7 +2,7 @@
 
 控件补全修订：0.4.0-draft。旧66条F推演继续作业务骨架；第6节补充本轮实际控件演算及当前解释，旧“闭合”不表示跳过BC或完整schema/运行验证。
 
-版本：0.3.0-draft。日期：2026-09-14。性质：文档级桌面推演，不替代运行测试或产品批准。范围：前次 8 类问题、12 条 WF、66 条 Fxx.yy；仅 T02-P1 tenant-M 子范围有 2026-09-21 CI pass，其他产品 AC 仍 not_run。
+版本：0.3.0-draft。日期：2026-11-03。性质：业务流程推演与已实施切片的证据索引，不替代完整运行测试或产品批准。范围：前次 8 类问题、12 条 WF、66 条 Fxx.yy；各条当前阻塞和验收状态以本文状态列、[验收矩阵](ACCEPTANCE.md)及[任务清单](../delivery/TASKS.md)为准，未记录的扩展仍按 `not_run` 处理。
 
 ## 1. 推演方法与完成界限
 
@@ -138,7 +138,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 | F20.02 | 用户删除无业务引用 File，或未来申请 privacy erase -> 审批 -> 作业 | F20.02-A 普通删仅清私有字节并保留元数据；privacy erase 仍需协调引用、缓存、导出和备份到期 | 不删其他租户；活动引用不删；擦除记录可审计；批量到期/隐私擦除不在 A 切片 | AC20.02A 本地验收；AC20.02 隐私擦除仍待 DEC05/后续 |
 | F20.03 | M 创建公告可见组织；编辑/停用字典 | 公告范围关联同租户组织；字典历史值保留，新增选择只显示 enabled | 不允许租户写平台公告；富文本消毒；被引用字典停用不破坏历史 | AC20.03；闭合 |
 | F21.01 | 身份/权限/通知失败发生 -> M/P 查看各自日志 | A M 租户审计；B 权限变化审计；C 认证失败脱敏平台审计；D 通知日志与受控 retry；E P-only 单进程安全日志摘要；F M-only 在线成员只读（最近 5 分钟 active 会话按 membership 去重） | 不伪造 tenant；秘密、验证码、正文、令牌不写查询面；unknown 不通用重发；运行日志不暴露原始消息/路径/查询/异常栈；在线成员不回 token/user_id/联系方式/IP | F21.01-A/B/C/D/E/F connected；AC21.01 本地通过，真实 SMTP smoke 未运行 |
-| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源 | A 实现列表/详情；B 取消无租约 pending；C 对五类本地 failed Job 创建 retry lineage；D 支持 running/retrying 停止请求；E 收敛 unknown 消息并结算可信回执；F-A 用双 Session 竞争和 stale-generation 回归证明五类本地 Job 单领取、零旧写回 | 完成先提交则 succeeded；旧 generation 不写资源；permission revoked 失败且清租约；外部 Job、平台 Job 和 AC21.03 恢复演练仍排除 | F21.02-A/B/C/D/E/F-A connected；AC21.02 外部部分仍待后续 |
+| F21.02 | Job 领取/租约失效/retry/cancel -> 重新读资源；unknown 消息 -> 可信回执、provider 主动查询或人工证据结算 | A 实现列表/详情；B 取消无租约 pending；C 对五类本地 failed Job 创建 retry lineage；D 支持 running/retrying 停止请求；E 收敛 unknown 并结算可信回执；F-A 用双 Session 竞争和 stale-generation 回归证明五类本地 Job 单领取、零旧写回；G 隔离外部 connection Job 的未知副作用；H1C 为域名 Platform Job 提供 P-only cancel/retry；I 只按精确 external ID 主动查询 provider；M 用受控人工证据一次性补齐 outbound text unknown | 完成先提交则 succeeded；旧 generation 不写资源；permission revoked 失败且清租约；人工补账不调 provider、不重发、不猜 external ID；外部 tenant Job 的通用 cancel/retry 仍排除 | F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/M connected；AC21.02 的外部 tenant Job 和恢复演练仍待后续 |
 | F21.03 | Contact 隐私请求 -> 独立审批 -> approved export/erase | F21.03-A 创建/审批；B1 生成有界 Contact JSON + 私有时限下载；B2 清理 identities/同意/会话/消息/关键词、Import/Inbox PII 和派生 File，保留无 PII tombstone/receipt；跨租户和 unknown/active 状态 fail-closed | Provider/WhatsApp 远端副本、既有备份改写、对象存储/缓存和恢复演练不在本地擦除内；visitor/site identity 等 T09 | F21.03-A/B1/B2 connected；AC21.03 仍部分 |
 | F22.01 | 商店展示商户/固定规格/须知，选择单价 250 数量 2 | 快照商品名/规格/介绍，subtotal=500；不扩展 SKU/库存/真实物流 | 改价版本不一致 409 重确认；负/超限数量拒绝；截图品牌/个人数据不用作种子 | AC22.01；沙箱候选闭合，DEC06 |
 | F22.02 | GET 虚构配送 profiles -> POST order，运费 80 -> 结果页/换 token | shipping=80、amount=580，delivery/notice/merchant 固定快照；同 V token 可轮换 | 不接真实地址/客户端金额；新 token 不延长订单时间；另一 V 无法换，production 无模拟付款 | AC22.02；沙箱候选闭合，DEC06 |
@@ -199,6 +199,17 @@ DELIVERY_ACK/READ 推进 read/consumed；provider 无结果的另一条保持
 unknown/reconciliation_required。adapter 丢弃正文和联系人字段，worker 永不
 重发。证据见
 [F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST](../delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md)。
+
+F21.02-M 为仍缺少可信 provider 结果或 external ID 的 outbound text unknown
+提供一次性人工补账。MFA-M 必须同时具备 `messages.reconcile`、同 Origin、
+CSRF、精确 If-Match 和幂等键；目标只允许 accepted/delivered/read/failed，
+证据只允许 provider_export/support_ticket。消息、quota、不可变记录、租户
+审计和幂等在同一事务提交，accepted/delivered/read consume，failed release；
+不调用 provider、不重发、不猜测 external ID，也不开放批量、物理删除或原始
+证据回显。真实 Chrome/MySQL 验证未知消息 v1 → delivered v2、consume 1、
+记录/审计/幂等各 1，跨租户 404、陈旧版本 409，provider 调用和重发控件均为
+0。证据见
+[F21.02-MANUAL-RECONCILIATION-TEST](../delivery/F21.02-MANUAL-RECONCILIATION-TEST.md)。
 
 F21.02-H1C-A 将域名 verify 意图切到 Platform Job：worker 只查询精确 host 的
 TXT，剥离展示前缀后与库存 token 哈希比较。真实回环 DNS 成功启用 domain，
