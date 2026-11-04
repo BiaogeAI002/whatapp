@@ -20,6 +20,9 @@ from app.modules.campaigns import models as _campaign_models  # noqa: E402,F401
 from app.modules.connections import models as _connection_models  # noqa: E402,F401
 from app.modules.contact_imports import models as _contact_import_models  # noqa: E402,F401
 from app.modules.contacts import models as _contact_models  # noqa: E402,F401
+from app.modules.content_presets import (  # noqa: E402,F401
+    models as _content_preset_models,
+)
 from app.modules.conversations import models as _conversation_models  # noqa: E402,F401
 from app.modules.developer import models as _developer_models  # noqa: E402,F401
 from app.modules.dictionaries import models as _dictionary_models  # noqa: E402,F401

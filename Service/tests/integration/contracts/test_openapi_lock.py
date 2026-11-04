@@ -176,6 +176,20 @@ def test_handwritten_openapi31_covers_api21_platform_jobs():
     assert {"If-Match", "Idempotency-Key"} <= retry_headers
 
 
+def test_openapi_surfaces_cover_content_presets():
+    for source in (HANDWRITTEN_OPENAPI31_PATH, LOCK_PATH):
+        schema = json.loads(source.read_text(encoding="utf-8"))
+        collection = schema["paths"]["/api/v1/content-presets"]
+        detail = schema["paths"]["/api/v1/content-presets/{id}"]
+        assert set(collection) == {"get", "post"}
+        assert set(detail) == {"get", "patch", "delete"}
+        assert {
+            "ContentPresetView",
+            "ContentPresetCreateRequest",
+            "ContentPresetPatchRequest",
+        } <= set(schema["components"]["schemas"])
+
+
 def test_lock_contains_contract_surfaces():
     schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
     paths = schema["paths"]

@@ -1,0 +1,66 @@
+"""F11.01 local content preset DTOs."""
+
+import re
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+_SAFE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+
+
+def validate_variable_keys(keys: list[str]) -> list[str]:
+    if len(keys) > 20:
+        raise ValueError("variable_keys supports at most 20 entries")
+    if len(set(keys)) != len(keys):
+        raise ValueError("variable_keys must be unique")
+    if any(not _SAFE_KEY.fullmatch(key) for key in keys):
+        raise ValueError("variable_keys contains an invalid key")
+    return keys
+
+
+class ContentPresetCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    body: str = Field(min_length=1, max_length=4096)
+    locale: str = Field(min_length=1, max_length=16)
+    variable_keys: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def keys_are_valid(self) -> "ContentPresetCreateRequest":
+        validate_variable_keys(self.variable_keys)
+        return self
+
+
+class ContentPresetPatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    body: str | None = Field(default=None, min_length=1, max_length=4096)
+    locale: str | None = Field(default=None, min_length=1, max_length=16)
+    variable_keys: list[str] | None = None
+
+    @model_validator(mode="after")
+    def require_change(self) -> "ContentPresetPatchRequest":
+        if not self.model_fields_set:
+            raise ValueError("at least one field is required")
+        for field in ("name", "body", "locale", "variable_keys"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        if self.variable_keys is not None:
+            validate_variable_keys(self.variable_keys)
+        return self
+
+
+class ContentPresetView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    name: str
+    body: str
+    locale: str
+    variable_keys: list[str]
+    version: int = Field(ge=1)
+    enabled: bool
+    provider_approved: Literal[False] = False

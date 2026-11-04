@@ -3246,4 +3246,78 @@ describe('F20.03-B dictionary transport', () => {
     expect(result.data[0]?.phone_masked).toBe('+15****0001')
     expect(result.page.next_cursor).toBe('preview-next')
   })
+
+  it('manages local content presets with exact paths and CAS headers', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const preset = {
+      id: 'preset-1',
+      name: 'Welcome',
+      body: 'Hello {{first_name}}',
+      locale: 'zh-CN',
+      variable_keys: ['first_name'],
+      version: 1,
+      enabled: true,
+      provider_approved: false,
+    }
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        if (String(input) === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-presets' },
+            trace_id: 'csrf-presets',
+          })
+        }
+        if (init?.method === 'DELETE') {
+          return { ok: true, status: 204, json: async () => ({}) } as Response
+        }
+        if (init?.method === 'POST' || init?.method === 'PATCH') {
+          return jsonResponse(200, { data: preset, trace_id: 'preset' })
+        }
+        return jsonResponse(200, {
+          data: [preset],
+          page: { limit: 20, next_cursor: 'preset-next' },
+          trace_id: 'presets',
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    await client.listContentPresets({
+      q: 'Welcome',
+      enabled: true,
+      limit: 20,
+      cursor: 'preset-cursor',
+    })
+    await client.getContentPreset('preset-1')
+    await client.createContentPreset({
+      name: 'Welcome',
+      body: 'Hello {{first_name}}',
+      locale: 'zh-CN',
+      variable_keys: ['first_name'],
+    })
+    await client.updateContentPreset(
+      'preset-1',
+      { body: 'Hi {{first_name}}', variable_keys: ['first_name'] },
+      1,
+    )
+    await client.archiveContentPreset('preset-1')
+
+    expect(requests[0]?.input).toBe(
+      '/api/v1/content-presets?q=Welcome&enabled=true&limit=20&cursor=preset-cursor',
+    )
+    expect(requests[1]?.input).toBe('/api/v1/content-presets/preset-1')
+    const createRequest = requests.find(request => request.init?.method === 'POST')
+    const patchRequest = requests.find(request => request.init?.method === 'PATCH')
+    const deleteRequest = requests.find(request => request.init?.method === 'DELETE')
+    expect(createRequest?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-presets',
+    })
+    expect(patchRequest?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-presets',
+      'If-Match': '"1"',
+    })
+    expect(deleteRequest?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-presets',
+    })
+  })
 })

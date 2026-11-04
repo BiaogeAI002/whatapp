@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ApiError,
   api,
   type CampaignRecipientPreviewView,
+  type CampaignContentPresetSnapshotView,
   type CampaignValidationView,
   type CampaignView,
   type ConnectionView,
+  type ContentPresetView,
   type MessageTemplateView,
   type VariableBinding,
 } from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
 import RecipientPreviewTable from './RecipientPreviewTable.vue'
+import ContentPresetPanel from './ContentPresetPanel.vue'
 
 const connections = ref<ConnectionView[]>([])
 const templates = ref<MessageTemplateView[]>([])
 const campaigns = ref<CampaignView[]>([])
+const contentPresets = ref<ContentPresetView[]>([])
 const validation = ref<CampaignValidationView | null>(null)
 const previewRows = ref<CampaignRecipientPreviewView[]>([])
 const previewCursor = ref<string | null>(null)
@@ -35,6 +39,9 @@ const form = reactive({
   tags: '',
   contactIds: '',
   importId: '',
+  contentPresetId: '',
+  contentPresetVersion: null as number | null,
+  contentPresetSnapshot: null as CampaignContentPresetSnapshotView | null,
 })
 const bindings = reactive<Record<string, VariableBinding>>({})
 
@@ -52,6 +59,24 @@ const approvedTemplates = computed(() =>
 const selectedTemplate = computed(() =>
   approvedTemplates.value.find(template => template.id === selectedTemplateId.value),
 )
+type ContentPresetOption = ContentPresetView & { offPage?: boolean }
+
+const contentPresetOptions = computed<ContentPresetOption[]>(() => {
+  const rows: ContentPresetOption[] = [...contentPresets.value]
+  if (
+    form.contentPresetId &&
+    form.contentPresetSnapshot &&
+    !rows.some(preset => preset.id === form.contentPresetId)
+  ) {
+    rows.push({
+      ...form.contentPresetSnapshot,
+      enabled: false,
+      provider_approved: false,
+      offPage: true,
+    })
+  }
+  return rows
+})
 
 function describe(caught: unknown) {
   return caught instanceof ApiError
@@ -178,6 +203,9 @@ function openCreate() {
   form.tags = ''
   form.contactIds = ''
   form.importId = ''
+  form.contentPresetId = ''
+  form.contentPresetVersion = null
+  form.contentPresetSnapshot = null
   editingCampaignId.value = null
   validation.value = null
   resetBindings(selectedTemplate.value)
@@ -198,11 +226,79 @@ function openEdit(campaign: CampaignView) {
   form.tags = (campaign.recipient_filter.tags ?? []).join(',')
   form.contactIds = (campaign.recipient_filter.contact_ids ?? []).join(',')
   form.importId = campaign.recipient_filter.import_id ?? ''
+  form.contentPresetId = campaign.content_preset_id ?? ''
+  form.contentPresetVersion = campaign.content_preset_version
+  form.contentPresetSnapshot = campaign.content_preset_snapshot
   resetBindings(template)
   for (const [key, binding] of Object.entries(campaign.variable_bindings)) {
     bindings[key] = { ...binding }
   }
   draftOpen.value = true
+}
+
+function contentPresetsLoaded(rows: ContentPresetView[]) {
+  contentPresets.value = rows
+}
+
+async function applyContentPreset(preset: ContentPresetView) {
+  const dirty =
+    Boolean(form.name.trim()) ||
+    Boolean(form.tags.trim()) ||
+    Boolean(form.contactIds.trim()) ||
+    Boolean(form.importId.trim())
+  if (
+    draftOpen.value &&
+    dirty &&
+    form.contentPresetId !== preset.id
+  ) {
+    try {
+      await ElMessageBox.confirm(
+        '替换当前草稿中的本地内容预设？',
+        '替换内容预设',
+        { type: 'warning' },
+      )
+    } catch {
+      return
+    }
+  }
+  if (!draftOpen.value) openCreate()
+  form.contentPresetId = preset.id
+  form.contentPresetVersion = preset.version
+  form.contentPresetSnapshot = {
+    id: preset.id,
+    version: preset.version,
+    name: preset.name,
+    body: preset.body,
+    locale: preset.locale,
+    variable_keys: preset.variable_keys,
+  }
+}
+
+function syncContentPresetVersion(id: string | null | undefined) {
+  form.contentPresetId = id ?? ''
+  const preset = contentPresets.value.find(item => item.id === id)
+  form.contentPresetVersion = preset?.version ?? null
+  form.contentPresetSnapshot = preset
+    ? {
+        id: preset.id,
+        version: preset.version,
+        name: preset.name,
+        body: preset.body,
+        locale: preset.locale,
+        variable_keys: preset.variable_keys,
+      }
+    : null
+}
+
+function presetOptionLabel(preset: ContentPresetView) {
+  if (
+    preset.id === form.contentPresetId &&
+    form.contentPresetSnapshot?.version !== null &&
+    form.contentPresetVersion !== null
+  ) {
+    return `${form.contentPresetSnapshot?.name ?? preset.name} · v${form.contentPresetVersion}`
+  }
+  return `${preset.name} · v${preset.version}`
 }
 
 async function saveDraft() {
@@ -249,6 +345,8 @@ async function saveDraft() {
         contact_ids: contactIds,
         import_id: importId || null,
       },
+      content_preset_id: form.contentPresetId || null,
+      content_preset_version: form.contentPresetVersion,
     }
     if (editingCampaignId.value) {
       const current = campaigns.value.find(
@@ -375,6 +473,13 @@ onMounted(() => {
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
+
+    <ContentPresetPanel
+      v-if="canEdit"
+      :can-edit="canEdit"
+      @loaded="contentPresetsLoaded"
+      @select="applyContentPreset"
+    />
 
     <el-card shadow="never">
       <div class="resource-toolbar">
@@ -530,6 +635,42 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="导入 ID">
           <el-input v-model="form.importId" aria-label="导入 ID" />
+        </el-form-item>
+        <el-form-item label="本地内容预设">
+          <el-select
+            v-model="form.contentPresetId"
+            data-test="content-preset-select"
+            aria-label="本地内容预设"
+            clearable
+            placeholder="不使用本地预设"
+            @change="syncContentPresetVersion"
+          >
+            <el-option
+              v-for="preset in contentPresetOptions"
+              :key="preset.id"
+              :label="`${presetOptionLabel(preset)}${
+                preset.enabled
+                  ? ''
+                  : preset.offPage
+                    ? ' · 不在当前列表'
+                    : ' · 已归档'
+              }`"
+              :value="preset.id"
+              :disabled="!preset.enabled && preset.id !== form.contentPresetId"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item
+          v-if="form.contentPresetSnapshot"
+          label="固定预设快照（只读）"
+        >
+          <el-input
+            :model-value="form.contentPresetSnapshot.body"
+            type="textarea"
+            :rows="3"
+            disabled
+            aria-label="固定预设快照"
+          />
         </el-form-item>
         <el-form-item
           v-for="(binding, key) in bindings"

@@ -16,6 +16,7 @@ from app.modules.campaigns.api import router as campaigns_router
 from app.modules.connections.api import router as connections_router
 from app.modules.contact_imports.api import router as contact_imports_router
 from app.modules.contacts.api import router as contacts_router
+from app.modules.content_presets.api import router as content_presets_router
 from app.modules.conversations.api import router as conversations_router
 from app.modules.developer.api import router as developer_router
 from app.modules.developer.request_log import KRequestMiddleware
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit_logs_router, prefix="/api/v1")
     app.include_router(dictionaries_router, prefix="/api/v1")
     app.include_router(message_templates_router, prefix="/api/v1")
+    app.include_router(content_presets_router, prefix="/api/v1")
     app.include_router(campaigns_router, prefix="/api/v1")
     # API05 路由骨架：M-only；业务实现完成前统一 501，不伪装 connected
     app.include_router(connections_router, prefix="/api/v1")

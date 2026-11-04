@@ -25,6 +25,7 @@ from app.modules.campaigns.models import (
 from app.modules.connections.models import BusinessConnection
 from app.modules.contact_imports.models import ContactImport
 from app.modules.contacts.service import mask_phone
+from app.modules.content_presets.models import ContentPreset
 from app.modules.conversations.models import Contact
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun
@@ -38,6 +39,11 @@ _VALIDATION_TTL = timedelta(minutes=15)
 
 
 def _view(row: Campaign) -> dict[str, Any]:
+    preset_snapshot = (
+        row.content.get("content_preset")
+        if isinstance(row.content, dict)
+        else None
+    )
     return {
         "id": row.id,
         "connection_id": row.connection_id,
@@ -46,6 +52,9 @@ def _view(row: Campaign) -> dict[str, Any]:
         "locale": row.locale,
         "variable_bindings": row.variable_bindings,
         "recipient_filter": row.audience,
+        "content_preset_id": row.content_preset_id,
+        "content_preset_version": row.content_preset_version,
+        "content_preset_snapshot": preset_snapshot,
         "status": row.status,
         "config_hash": row.config_hash,
         "version": row.version,
@@ -116,6 +125,8 @@ def _canonical_payload(
     locale: str,
     bindings: dict[str, Any],
     recipient_filter: dict[str, Any],
+    content_preset_id: str | None,
+    content_preset_version: int | None,
 ) -> str:
     return json.dumps(
         {
@@ -125,6 +136,8 @@ def _canonical_payload(
             "locale": locale,
             "variable_bindings": bindings,
             "recipient_filter": recipient_filter,
+            "content_preset_id": content_preset_id,
+            "content_preset_version": content_preset_version,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -142,6 +155,30 @@ def _prepare_audience(recipient_filter: dict[str, Any]) -> dict[str, Any]:
     if "contact_ids" in audience:
         audience["contact_ids"] = [str(value) for value in audience["contact_ids"]]
     return audience
+
+
+def _resolve_content_preset(
+    session: Any,
+    *,
+    tenant_id: str,
+    preset_id: str,
+    preset_version: int,
+) -> dict[str, Any]:
+    preset = session.get(ContentPreset, (tenant_id, preset_id))
+    if preset is None:
+        raise ServiceError(RESOURCE_NOT_FOUND, "内容预设不存在", status_code=404)
+    if not preset.enabled:
+        raise ServiceError(VALIDATION_FAILED, "内容预设已归档", status_code=422)
+    if preset.version != preset_version:
+        raise ServiceError(STATE_CONFLICT, "内容预设版本已变化", status_code=409)
+    return {
+        "id": preset.id,
+        "version": preset.version,
+        "name": preset.name,
+        "body": preset.body,
+        "locale": preset.locale,
+        "variable_keys": preset.variable_keys,
+    }
 
 
 def list_campaigns(
@@ -179,6 +216,8 @@ def create_campaign(
     locale: str,
     bindings: dict[str, Any],
     recipient_filter: dict[str, Any],
+    content_preset_id: str | None,
+    content_preset_version: int | None,
     idempotency_key: str,
 ) -> tuple[dict[str, Any], bool]:
     payload = _canonical_payload(
@@ -188,6 +227,8 @@ def create_campaign(
         locale=locale,
         bindings=bindings,
         recipient_filter=recipient_filter,
+        content_preset_id=content_preset_id,
+        content_preset_version=content_preset_version,
     )
     request_hash = _config_hash(payload)
     audience = _prepare_audience(recipient_filter)
@@ -213,6 +254,21 @@ def create_campaign(
             if existing.request_hash != request_hash:
                 raise ServiceError(STATE_CONFLICT, "幂等键已用于不同请求", status_code=409)
             return get_campaign(tenant_id, existing.resource_id or ""), False
+        preset_snapshot = (
+            _resolve_content_preset(
+                session,
+                tenant_id=tenant_id,
+                preset_id=content_preset_id,
+                preset_version=content_preset_version,
+            )
+            if content_preset_id is not None and content_preset_version is not None
+            else None
+        )
+        campaign_content: dict[str, Any] = (
+            {"message_template": template_body, "content_preset": preset_snapshot}
+            if preset_snapshot
+            else template_body
+        )
         row = Campaign(
             tenant_id=tenant_id,
             connection_id=connection_id,
@@ -220,10 +276,12 @@ def create_campaign(
             created_by=member_id,
             name=name,
             locale=locale,
-            content=template_body,
+            content=campaign_content,
             audience=audience,
             variable_bindings=bindings,
             source_import_id=recipient_filter.get("import_id"),
+            content_preset_id=content_preset_id,
+            content_preset_version=content_preset_version,
             config_hash=request_hash,
             status="draft",
         )
@@ -271,6 +329,17 @@ def patch_campaign(
         locale = changes.get("locale", row.locale)
         bindings = changes.get("variable_bindings", row.variable_bindings)
         recipient_filter = changes.get("recipient_filter", row.audience)
+        preset_changed = (
+            "content_preset_id" in changes or "content_preset_version" in changes
+        )
+        content_preset_id = changes.get(
+            "content_preset_id",
+            row.content_preset_id,
+        )
+        content_preset_version = changes.get(
+            "content_preset_version",
+            row.content_preset_version,
+        )
         payload = _canonical_payload(
             name=name,
             connection_id=connection_id,
@@ -278,6 +347,8 @@ def patch_campaign(
             locale=locale,
             bindings=bindings,
             recipient_filter=recipient_filter,
+            content_preset_id=content_preset_id,
+            content_preset_version=content_preset_version,
         )
         audience = _prepare_audience(recipient_filter)
         template_body, import_audience = _validate_template_and_import(
@@ -288,14 +359,43 @@ def patch_campaign(
             bindings=bindings,
         )
         audience.update(import_audience)
+        preset_snapshot: dict[str, Any] | None = None
+        if content_preset_id is not None and content_preset_version is not None:
+            existing_snapshot = (
+                row.content.get("content_preset")
+                if isinstance(row.content, dict)
+                else None
+            )
+            if (
+                not preset_changed
+                or (
+                    content_preset_id == row.content_preset_id
+                    and content_preset_version == row.content_preset_version
+                )
+            ):
+                preset_snapshot = existing_snapshot
+            else:
+                preset_snapshot = _resolve_content_preset(
+                    session,
+                    tenant_id=tenant_id,
+                    preset_id=content_preset_id,
+                    preset_version=content_preset_version,
+                )
+        campaign_content: dict[str, Any] = (
+            {"message_template": template_body, "content_preset": preset_snapshot}
+            if preset_snapshot
+            else template_body
+        )
         row.name = name
         row.connection_id = connection_id
         row.message_template_id = template_id
         row.locale = locale
-        row.content = template_body
+        row.content = campaign_content
         row.audience = audience
         row.variable_bindings = bindings
         row.source_import_id = recipient_filter.get("import_id")
+        row.content_preset_id = content_preset_id
+        row.content_preset_version = content_preset_version
         row.config_hash = _config_hash(payload)
         row.validation_hash = None
         row.validation_expires_at = None

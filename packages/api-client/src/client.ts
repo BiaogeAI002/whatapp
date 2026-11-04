@@ -201,6 +201,38 @@ export interface MessageTemplateQuery {
   cursor?: string
 }
 
+export interface ContentPresetView {
+  id: string
+  name: string
+  body: string
+  locale: string
+  variable_keys: string[]
+  version: number
+  enabled: boolean
+  provider_approved: false
+}
+
+export interface ContentPresetQuery {
+  q?: string
+  enabled?: boolean
+  limit?: number
+  cursor?: string
+}
+
+export interface CreateContentPresetRequest {
+  name: string
+  body: string
+  locale: string
+  variable_keys: string[]
+}
+
+export interface PatchContentPresetRequest {
+  name?: string
+  body?: string
+  locale?: string
+  variable_keys?: string[]
+}
+
 export interface VariableBinding {
   source:
     | 'recipient.display_name'
@@ -222,9 +254,20 @@ export interface CreateCampaignRequest {
   locale: string
   variable_bindings: Record<string, VariableBinding>
   recipient_filter: RecipientFilter
+  content_preset_id?: string | null
+  content_preset_version?: number | null
 }
 
 export type PatchCampaignRequest = Partial<CreateCampaignRequest>
+
+export interface CampaignContentPresetSnapshotView {
+  id: string
+  version: number
+  name: string
+  body: string
+  locale: string
+  variable_keys: string[]
+}
 
 export interface CampaignView {
   id: string
@@ -234,6 +277,9 @@ export interface CampaignView {
   locale: string
   variable_bindings: Record<string, VariableBinding>
   recipient_filter: RecipientFilter
+  content_preset_id: string | null
+  content_preset_version: number | null
+  content_preset_snapshot: CampaignContentPresetSnapshotView | null
   config_hash: string
   status: string
   version: number
@@ -350,6 +396,11 @@ export type CampaignListEnvelope = {
 }
 export type CampaignRecipientPreviewListEnvelope = {
   data: CampaignRecipientPreviewView[]
+  page: components['schemas']['PageMeta']
+  trace_id: string
+}
+export type ContentPresetListEnvelope = {
+  data: ContentPresetView[]
   page: components['schemas']['PageMeta']
   trace_id: string
 }
@@ -1123,6 +1174,64 @@ export class ApiClient {
   getMessageTemplate(id: string): Promise<Envelope<MessageTemplateView>> {
     return this.request<Envelope<MessageTemplateView>>(
       `/api/v1/message-templates/${encodeURIComponent(id)}`,
+    )
+  }
+
+  listContentPresets(
+    input: ContentPresetQuery = {},
+  ): Promise<ContentPresetListEnvelope> {
+    const params = new URLSearchParams()
+    if (input.q) params.set('q', input.q)
+    if (input.enabled !== undefined) params.set('enabled', String(input.enabled))
+    if (input.limit !== undefined) params.set('limit', String(input.limit))
+    if (input.cursor) params.set('cursor', input.cursor)
+    const query = params.toString()
+    return this.request<ContentPresetListEnvelope>(
+      `/api/v1/content-presets${query ? `?${query}` : ''}`,
+    )
+  }
+
+  getContentPreset(id: string): Promise<Envelope<ContentPresetView>> {
+    return this.request<Envelope<ContentPresetView>>(
+      `/api/v1/content-presets/${encodeURIComponent(id)}`,
+    )
+  }
+
+  createContentPreset(
+    body: CreateContentPresetRequest,
+  ): Promise<Envelope<ContentPresetView>> {
+    return this.request<Envelope<ContentPresetView>>(
+      '/api/v1/content-presets',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true },
+    )
+  }
+
+  updateContentPreset(
+    id: string,
+    body: PatchContentPresetRequest,
+    version: number,
+  ): Promise<Envelope<ContentPresetView>> {
+    return this.request<Envelope<ContentPresetView>>(
+      `/api/v1/content-presets/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  archiveContentPreset(id: string): Promise<void> {
+    return this.request<void>(
+      `/api/v1/content-presets/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { csrf: true },
     )
   }
 

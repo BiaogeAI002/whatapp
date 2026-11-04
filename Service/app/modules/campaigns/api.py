@@ -126,6 +126,10 @@ def create_campaign(
             for key, binding in body.variable_bindings.items()
         },
         recipient_filter=body.recipient_filter.model_dump(mode="json"),
+        content_preset_id=(
+            str(body.content_preset_id) if body.content_preset_id is not None else None
+        ),
+        content_preset_version=body.content_preset_version,
         idempotency_key=_require_idempotency_key(request),
     )
     response.status_code = 201 if created else 200
