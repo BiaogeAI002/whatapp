@@ -125,6 +125,7 @@ def campaign_setup(
 
     provider_id = str(uuid.uuid4())
     connection_id = str(uuid.uuid4())
+    second_connection_id = str(uuid.uuid4())
     with db_engine.begin() as connection:
         connection.execute(
             text(
@@ -159,6 +160,25 @@ def campaign_setup(
             {
                 "tenant": tenant["id"],
                 "id": connection_id,
+                "provider": provider_id,
+                "now": now,
+            },
+        )
+        connection.execute(
+            text(
+                "INSERT INTO business_connections "
+                "(tenant_id,id,created_at,updated_at,version,provider_config_id,provider,"
+                "external_business_id,external_number_id,name,note,phone_e164,status,"
+                "authorized_at,last_checked_at,last_error_code) "
+                "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
+                "UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
+                "UNHEX(REPLACE(:provider,'-','')),'evolution','external-business-2',"
+                "'external-number-2','Synthetic connection 2',NULL,'+15550000002','active',"
+                ":now,:now,NULL)"
+            ),
+            {
+                "tenant": tenant["id"],
+                "id": second_connection_id,
                 "provider": provider_id,
                 "now": now,
             },
@@ -344,6 +364,7 @@ def campaign_setup(
         "reader": reader,
         "other_editor": other_editor,
         "connection_id": connection_id,
+        "second_connection_id": second_connection_id,
         "approved_template": approved_template,
         "rejected_template": rejected_template,
         "contacts": contacts,

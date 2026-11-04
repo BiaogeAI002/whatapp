@@ -1,12 +1,15 @@
 """F11.01-A template and campaign API behavior."""
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.modules.campaigns.models import CampaignRecipient
 from app.modules.campaigns.validation import process_next_campaign_validation
+from app.modules.message_templates import service as message_template_service
 
 ORIGIN = {"Origin": "http://testserver"}
 
@@ -89,6 +92,95 @@ def test_template_read_and_sync_are_tenant_scoped(client, campaign_setup):
         headers=_headers(reader, key="reader-template-sync-key"),
     )
     assert denied.status_code == 403
+
+
+def test_template_detail_is_readable_in_tenant_and_hidden_across_tenants(
+    client,
+    campaign_setup,
+):
+    campaign_setup["switch"](campaign_setup["reader"])
+    detail = client.get(
+        f"/api/v1/message-templates/{campaign_setup['approved_template']}",
+        headers=ORIGIN,
+    )
+    assert detail.status_code == 200
+    assert detail.headers["ETag"] == '"1"'
+    assert detail.json()["data"]["approval"] == "approved"
+
+    campaign_setup["switch"](campaign_setup["other_editor"])
+    hidden = client.get(
+        f"/api/v1/message-templates/{campaign_setup['approved_template']}",
+        headers=ORIGIN,
+    )
+    assert hidden.status_code == 404
+
+
+def test_template_list_rejects_unknown_approval(client, campaign_setup):
+    campaign_setup["switch"](campaign_setup["editor"])
+    response = client.get(
+        "/api/v1/message-templates?approval=unknown",
+        headers=ORIGIN,
+    )
+    assert response.status_code == 422
+
+
+def test_concurrent_sync_same_key_different_connections_returns_conflict(
+    client,
+    campaign_setup,
+    db_engine,
+    monkeypatch,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    barrier = Barrier(2)
+    original_capability_check = message_template_service._unsupported_capability
+
+    def synchronize_after_existing_lookup(capabilities):
+        barrier.wait(timeout=10)
+        return original_capability_check(capabilities)
+
+    monkeypatch.setattr(
+        message_template_service,
+        "_unsupported_capability",
+        synchronize_after_existing_lookup,
+    )
+    headers = _headers(editor, key="message-template-concurrent-key")
+
+    def sync(connection_id: str):
+        return client.post(
+            "/api/v1/message-templates/sync",
+            json={"connection_id": connection_id},
+            headers=headers,
+        )
+
+    connection_ids = (
+        campaign_setup["connection_id"],
+        campaign_setup["second_connection_id"],
+    )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(sync, connection_ids))
+
+    assert sorted(response.status_code for response in responses) == [202, 409]
+    conflict = next(response for response in responses if response.status_code == 409)
+    assert conflict.json()["error"]["code"] == "STATE_CONFLICT"
+    with db_engine.connect() as connection:
+        job_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM job_runs "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND kind='message_template_sync'"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).scalar_one()
+        idempotency_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='message_template.sync'"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).scalar_one()
+    assert job_count == 1
+    assert idempotency_count == 1
 
 
 def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(

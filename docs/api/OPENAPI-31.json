@@ -15278,6 +15278,13 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "unverified",
+                    "pending",
+                    "approved",
+                    "rejected",
+                    "disabled"
+                  ],
                   "maxLength": 16,
                   "type": "string"
                 },
