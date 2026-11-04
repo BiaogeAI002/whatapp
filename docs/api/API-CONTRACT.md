@@ -311,6 +311,35 @@ POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_
 
 验证 Job 的 result_resource 指向 GET `/campaigns/{id}/validations/{validation_id}`，返回上述验证结果+campaign_version；schedule 必须匹配完成验证后的当前版本和 hash。时间到期复核时固定 authorized_by 的当前授权。无对话受众先 ensure_conversation，再创建对应 marketing Message；不另走直接供应商发送路径。
 
+F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validation：
+
+- M `GET /message-templates` 要求 `message_templates.read`，按 `connection_id`、
+  `approval`、`locale`、`limit`、`cursor` 过滤，返回同租户
+  `MessageTemplateView={id,connection_id,name,locale,template_version,approval,body_schema,version}`。
+- M `POST /message-templates/sync` 要求 `message_templates.sync`、CSRF 和
+  Idempotency-Key，创建 `message_template_sync` Job。provider
+  `capabilities.templates != supported` 时 Job 明确 failed/
+  `PROVIDER_CAPABILITY_UNSUPPORTED`，不得写 approved 模板。
+- M `GET/POST /campaigns`、`GET/PATCH /campaigns/{id}` 分别要求
+  `campaigns.read`、`campaigns.edit`；创建和 PATCH 要求 CSRF，创建还要求
+  Idempotency-Key，PATCH 要求精确 If-Match。只有 draft 可以 PATCH。
+- 本子集 Create/PATCH 闭集为
+  `{name,connection_id,message_template_id,locale,variable_bindings,recipient_filter}`；
+  `recipient_filter` 至少提供 `tags`、`contact_ids`、`import_id` 之一，三类
+  条件按 AND 收口。模板必须同租户、同连接且 approved。
+- `variable_bindings` 的键必须来自模板 `body_schema.variables`；值结构为
+  `{source:"recipient.display_name"|"recipient.phone_masked"|"recipient.variables.<safe_key>",fallback?:V(500)}`。
+- M `POST /campaigns/{id}/validate` 要求 `campaigns.edit`、CSRF、精确
+  If-Match 和 Idempotency-Key，创建 `campaign_validate` Job；worker 固定当前
+  campaign version/config hash，按联系人资格和逐人变量生成一次性 validation。
+- M `GET /campaigns/{campaign_id}/validations/{validation_id}` 返回
+  `CampaignValidationView={id,campaign_id,campaign_version,config_hash,validation_token,expires_at,eligible_count,suppressed_count,errors,campaign}`。
+  token 是绑定 campaign/version/hash/expiry 的 HMAC，有效期 15 分钟，数据库
+  只存 SHA-256；响应 `Cache-Control: private, no-store`。
+- schedule、pause/resume/cancel、recipient/report 读取、发送、媒体和
+  content preset 不在 F11.01-A；出现这些字段返回 422，挂载对应命令路径时
+  必须等后续子切片冻结。
+
 ### API12 模板目录（F12）
 
 GET `/page-templates` M，query q/category/device/locale -> TemplateVersion[]；POST `/page-templates/upload-intents` P {filename,mime,size_bytes,purpose:"template_package"或"cover"或"media"} -> 201 {catalog_asset_id,upload_url,expires_at}；POST `/page-templates/uploads` P {catalog_asset_id,sha256} -> 202 Job。P 使用独立 catalog_assets namespace，不借 API20 读取任意租户私有文件。POST `/page-template-versions/{id}/submit` P {} -> reviewing；POST `/page-template-versions/{id}/review` P {decision:"approved"或"rejected",reason} -> TemplateVersion；上传者不能自批，策略在 DOC04 固定。
