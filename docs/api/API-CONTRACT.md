@@ -316,10 +316,15 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
 - M `GET /message-templates` 要求 `message_templates.read`，按 `connection_id`、
   `approval`、`locale`、`limit`、`cursor` 过滤，返回同租户
   `MessageTemplateView={id,connection_id,name,locale,template_version,approval,body_schema,version}`。
+- `approval` 只接受
+  `unverified/pending/approved/rejected/disabled`；其他值返回 422。
+- M `GET /message-templates/{id}` 同样要求 `message_templates.read`，只返回
+  当前租户模板并带 `ETag={version}`；不存在或跨租户统一 404。
 - M `POST /message-templates/sync` 要求 `message_templates.sync`、CSRF 和
   Idempotency-Key，创建 `message_template_sync` Job。provider
   `capabilities.templates != supported` 时 Job 明确 failed/
-  `PROVIDER_CAPABILITY_UNSUPPORTED`，不得写 approved 模板。
+  `PROVIDER_CAPABILITY_UNSUPPORTED`，不得写 approved 模板。同一幂等请求
+  重放返回原 Job；幂等键已用于不同连接时稳定返回 409，不能透出唯一键 500。
 - M `GET/POST /campaigns`、`GET/PATCH /campaigns/{id}` 分别要求
   `campaigns.read`、`campaigns.edit`；创建和 PATCH 要求 CSRF，创建还要求
   Idempotency-Key，PATCH 要求精确 If-Match。只有 draft 可以 PATCH。

@@ -18605,7 +18605,7 @@ export interface operations {
         parameters: {
             query?: {
                 connection_id?: string | null;
-                approval?: string | null;
+                approval?: ("unverified" | "pending" | "approved" | "rejected" | "disabled") | null;
                 locale?: string | null;
                 limit?: number;
                 cursor?: string | null;

@@ -51,7 +51,7 @@ def _member_context(
 def list_templates(
     request: Request,
     connection_id: Annotated[UUID | None, Query()] = None,
-    approval: str | None = Query(default=None, max_length=16),
+    approval: Annotated[sch.TemplateApproval | None, Query(max_length=16)] = None,
     locale: str | None = Query(default=None, max_length=16),
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=1024),
