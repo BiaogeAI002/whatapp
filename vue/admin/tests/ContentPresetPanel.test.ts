@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
-import { api, type ContentPresetView } from '@wa/api-client'
+import { ApiError, api, type ContentPresetView } from '@wa/api-client'
 import ContentPresetPanel from '../src/features/workspace/views/ContentPresetPanel.vue'
 
 const preset: ContentPresetView = {
@@ -121,5 +121,30 @@ describe('ContentPresetPanel', () => {
     expect(wrapper.find('[data-test="edit-preset-1"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="archive-preset-1"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('保存预设')
+  })
+
+  it('does not silently deduplicate variable keys', async () => {
+    vi.mocked(api.createContentPreset).mockRejectedValueOnce(
+      new ApiError('VALIDATION_FAILED', 'variable_keys must be unique', 422),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[aria-label="预设名称"]').setValue('Duplicate keys')
+    await wrapper.find('[aria-label="预设正文"]').setValue(
+      'Hello {{first_name}}',
+    )
+    await wrapper.find('[aria-label="预设变量"]').setValue(
+      'first_name,first_name',
+    )
+    button('保存预设')?.click()
+    await flushPromises()
+
+    expect(api.createContentPreset).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variable_keys: ['first_name', 'first_name'],
+      }),
+    )
+    expect(wrapper.text()).toContain('VALIDATION_FAILED')
   })
 })

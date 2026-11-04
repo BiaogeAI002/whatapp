@@ -38,14 +38,10 @@ function describe(caught: unknown) {
 }
 
 function keys() {
-  return Array.from(
-    new Set(
-      form.variableKeys
-        .split(',')
-        .map(value => value.trim())
-        .filter(Boolean),
-    ),
-  )
+  return form.variableKeys
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean)
 }
 
 async function load() {
