@@ -3,7 +3,7 @@
   "date": "2026-11-03",
   "approval_status": "partial",
   "product_implementation_status": "approved_slices_implemented_t04_t07_t12_t14_in_progress",
-  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01-T03 are accepted, and approved T04/T05/T06/T07/T12/T14 slices are implemented with recorded acceptance evidence. F21 Wave-2 combines H1C Platform Job commands, runtime logs/online members and manual unknown-message reconciliation on an independent integration branch; origin/main remains 722a0da and the integration is not merged. Remaining T04-T15 scope stays gated by its decisions, contracts, acceptance evidence and user approval.",
+  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01-T03 are accepted, and approved T04/T05/T06/T07/T12/T14 slices are implemented with recorded acceptance evidence. F11.01-A adds template read/honest sync failure, campaign draft and asynchronous validation on integration/f11-wave1; F21 Wave-2 combines H1C Platform Job commands, runtime logs/online members and manual unknown-message reconciliation on an independent integration branch. origin/main remains 722a0da and neither integration is merged. Remaining T04-T15 scope stays gated by its decisions, contracts, acceptance evidence and user approval.",
   "documents": {
     "evidence": "superpowers/specs/2026-09-13-whatsapp-source-audit.md",
     "inventory": "product/FEATURE-INVENTORY.md",
@@ -636,7 +636,7 @@
         "A08",
         "D09"
       ],
-      "disposition": "proposed_opt_in_campaigns",
+      "disposition": "proposed_opt_in_campaigns_f11_01a_connected",
       "flows": [
         "WF06",
         "WF04"
@@ -659,6 +659,7 @@
       ],
       "acceptance": [
         "AC11.01",
+        "AC11.01-A",
         "AC11.02",
         "AC11.03"
       ],
@@ -669,7 +670,24 @@
         "DEC01",
         "DEC04",
         "DEC09"
-      ]
+      ],
+      "maintenance": {
+        "date": "2026-11-03",
+        "review": "REV-050 independent review pending; branch not merged",
+        "scope": "F11.01-A adds same-tenant message-template read with honest provider-sync failure Jobs, campaign draft CRUD, AND-combined tag/contact/Import recipient filters, closed-set per-recipient variable bindings, asynchronous campaign_validate Jobs and a 15-minute HMAC validation result; schedule/send/report/media/content-preset behavior remains excluded",
+        "tests": [
+          "Service/tests/integration/campaigns",
+          "Service/tests/unit/campaigns",
+          "Service/tests/integration/contracts/test_openapi_lock.py",
+          "packages/api-client/tests/client.test.ts",
+          "vue/admin/tests/CampaignView.test.ts",
+          "vue/admin/tests/ApiIntegrationRegistry.test.ts",
+          "scripts/f11_01a_acceptance_seed.py",
+          "scripts/f11_01a_browser_acceptance.py",
+          "docs/delivery/F11.01A-CAMPAIGN-VALIDATION-TEST.md",
+          "docs/delivery/artifacts/f11.01a/acceptance-result.json"
+        ]
+      }
     },
     {
       "id": "F12",

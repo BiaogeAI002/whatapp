@@ -27,6 +27,11 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 
 版本：0.3.0-draft。T01 骨架已验收；T02-P1 tenant-M 子范围已通过真实 MySQL/HTTP CI，T02-P2 已补 AC01.01 的 P 子范围与 AC01.02 平台 audience 隔离（见下 T02-P2 运行记录），T02-P3 已补 AC02/AC03 的组织·成员·角色·授权与 P 面租户子范围（见下 T02-P3 运行记录），T02-P4 已补 AC03.03 的 S 面支持访问只读与撤销（见下 T02-P4 运行记录），T02-P5 已补 AC01.01 的 password reset/switch-tenant/sessions 管理子范围（见下 T02-P5 运行记录；password reset 与 sessions 管理两项自 P1 起挂 not_run，随本相位转 pass），T02-P5b 已补 AC01.01 的 DEC11 ② MFA step-up 子范围（见下 T02-P5b 运行记录）；其余未批准/未实施范围仍为 `not_run`。纸面推演和离线测试见[FLOW-WALKTHROUGHS](FLOW-WALKTHROUGHS.md)及 WORK-LOG，不能替代范围外验收。
 
+2026-11-03：F11.01-A 模板读取与 Campaign 草稿预检在独立集成分支完成
+真实 Chrome/MySQL 验收，状态为 local accepted/connected。该结果只对应
+AC11.01-A，不关闭完整 AC11.01 或 F11.02/F11.03；证据见
+[F11.01-A 验收](../delivery/F11.01A-CAMPAIGN-VALIDATION-TEST.md)。
+
 ### T02-P1 运行记录（2026-09-21）
 
 | 验收范围 | 环境 / 命令 | 实际证据 | 状态 |
@@ -144,6 +149,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC10.02 | 导入已退订联系人，再用 CSV 宣称 subscribed；陌生人提交他人手机号订阅 | 不覆盖退订；无可信来源/号码归属证明不授予营销资格 |
 | AC10.03 | 导出含公式前缀；同 URL 被 B/匿名使用；A 撤权后新 Range 请求 | CSV/Excel 转义；export 返回 file_id，ticket 网关同 A 会话才可读；B/匿名拒绝；撤权后拒绝，不发生对象存储 302；不承诺撤回已收到字节 |
 | AC11.01 | C1=Alice、C2=Bob、C3姓名空；选择recipient绑定；另存本地预设后复用 | 分别渲染Alice/Bob，无fallback时C3阻止schedule；显式fallback才可继续；预览不发送，计划后变量快照不随改联系人变化；预设provider_approved=false，不能绕上游审批；变更旧validation失效 |
+| AC11.01-A | approved/rejected 模板并存；Evolution `templates=unsupported`；Campaign 选择 tags/contact_ids/completed Import，C3缺姓名变量；点击预检后读取 Job 终态与 result_resource | 只允许 approved、同租户、同连接模板；同步返回 `PROVIDER_CAPABILITY_UNSUPPORTED` 失败 Job且不伪造审批；三类受众 AND、tags 内 OR、Import 仅 selected；`eligible/suppressed/VARIABLE_MISSING` 如实展示；跨租户 Campaign 为 0。仅 F11.01-A local accepted，不关闭完整 AC11.01，schedule/send/report/media/content preset 均未执行 |
 | AC11.02 | 活动运行时暂停/客户退订/取消/worker 重启 | 下一领取前生效；已 accepted 不假撤回；重启不重复已确认发送 |
 | AC11.03 | 部分 accepted、delivered、failed、unknown 后看报告 | 分别显示；completed 不等于全部 delivered；时间线和明细可对账 |
 | AC12.01 | 上传模板包缺 manifest/未知布局/恶意路径/压缩炸弹 | 拒绝且不执行脚本；审核员可见明确原因，不保留部分可用安装 |

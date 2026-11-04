@@ -1,5 +1,42 @@
 # 文档工作记录
 
+## 2026-11-03：F11.01-A 模板读取与 Campaign 草稿预检
+
+- 在 `origin/main=722a0da` 之上的独立集成分支
+  `integration/f11-wave1` 完成 F11.01-A；不合并 `main`，主检出的既有用户
+  修改未触碰。
+- 新增 rev `f1101a2c4d6e`：`message_templates`、`campaigns`、
+  `campaign_validations`、`campaign_recipients`、四项 M 权限和两个菜单。
+  独立临时 MySQL schema 验证复合主键/FK/唯一/CHECK、权限菜单种子与
+  downgrade→upgrade→`alembic check`。
+- Evolution v2.3.7 的 `templates=unsupported` 如实落 failed
+  `message_template_sync` Job / `PROVIDER_CAPABILITY_UNSUPPORTED`；不写模板、
+  不伪造 approved。Campaign 只接受同租户、同连接且 approved 模板。
+- Campaign draft 实现 tags 内 OR、tags/contact_ids/import_id 间 AND 和
+  completed Import `selected=true`；闭集逐人变量缺值形成
+  `VARIABLE_MISSING`。validation worker 使用 60 秒 lease/generation、
+  campaign version/hash fence 和发起人当前 `campaigns.edit` 复验。
+- validation token 为 campaign/version/hash/expiry 的 15 分钟 HMAC，数据库
+  只存 SHA-256；结果要求 Job succeeded、配置未变且未过期，响应
+  `private, no-store`。新增过期、跨租户、哈希和 HMAC 全字段绑定回归。
+- 修正真实 Chrome 发现的三个问题：`getJob(status_url)` 误传导致 404、
+  result URL 正则反解、空受众校验后按钮锁死；均补 RED→GREEN 回归。
+- 自动门禁：F11.01-A 后端/schema/token/OpenAPI **27 passed**；独立迁移
+  **1 passed**；Admin **329 passed**；API Client **60 passed**；
+  `pnpm check` 与生成契约双跑哈希通过。
+- 最终隔离 MySQL 全量后端：**1423 passed in 1463.31s（24:23）**，line
+  **92.61%** / branch **80.40%**；Ruff、mypy **217 files**、迁移单 head
+  与 `alembic check` 通过。
+- 真实 Chrome 155 + MySQL：approved/rejected 模板并存；sync failed
+  `PROVIDER_CAPABILITY_UNSUPPORTED`；Campaign validation 得到 eligible 1、
+  suppressed 1、`VARIABLE_MISSING(first_name)` 1；tenant B Campaign 0；
+  JSON 明确记录 `private, no-store`。截图 SHA-256
+  `6b36d9475dfde3194e8076225a1eac4089f907d6c8fccded900a6f0bc7e13fbd`。
+- 证据见 `docs/delivery/F11.01A-CAMPAIGN-VALIDATION-TEST.md` 和
+  `docs/delivery/artifacts/f11.01a/`。F11.01-A local accepted/connected；
+  完整 F11.01/AC11.01、schedule/send/report/media/content preset 与独立模板
+  页面未完成；REV-050 independent review pending；不合并 `main`。
+
 ## 2026-11-03：F21 Wave-2 交付物漂移收口
 
 - 在 `integration/f21-wave2@2c38e7c` 上建立

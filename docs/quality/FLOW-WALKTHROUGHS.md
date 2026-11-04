@@ -93,7 +93,14 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 
 | 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
 | --- | --- | --- | --- | --- |
-| F11.01 | M 选审批模板/标签建 draft -> validate Job -> result_resource -> schedule | campaign_validations 返回 token/hash/expiry/campaign_version，authorized_by 固定；受众/内容快照 | 改配置后旧 token 拒绝；标签用字符串；首次受众 ensure_conversation 后统一发送，不另造旁路 | AC11.01；闭合，官方模板 DEC04 |
+| F11.01 | M 选审批模板/标签建 draft -> validate Job -> result_resource；后续 schedule 仍待实现 | F11.01-A 已落 campaign_validations 的 token/hash/expiry/campaign_version、受众快照和逐人物化；provider 模板同步失败不伪造审批 | 改配置后旧结果拒绝；tags 内 OR、tags/contact_ids/import_id 间 AND；Import 只取 selected；当前发起人撤权时 worker fail closed | AC11.01-A local accepted；完整 AC11.01 的 schedule/send/媒体/content preset 未执行 |
+
+2026-11-03 F11.01-A 真实 Chrome/MySQL：approved/rejected 模板同时存在，
+Evolution v2.3.7 `templates=unsupported` 返回
+`PROVIDER_CAPABILITY_UNSUPPORTED` 失败 Job；Campaign 受众得到 eligible 1、
+suppressed 1、`VARIABLE_MISSING(first_name)` 1，租户 B Campaign 0。页面从
+Job ID 轮询终态并以 `{campaign.id,result_resource.id}` 读取结果，不用 URL
+字符串反解。证据见[F11.01-A 验收](../delivery/F11.01A-CAMPAIGN-VALIDATION-TEST.md)。
 
 | F11.02 | 到时 running -> pause/resume/cancel；期间客户 opt-out | 领取和派发前查询活动状态、当前 authorized_by 与资格；未派发停止 | already submitting 可能完成，UI 明示边界；unknown 不重发；重启不重复 accepted，权限撤销不换管理员 | AC11.02；闭合 |
 | F11.03 | GET report/recipients 与作业时间线 | 按 selected/eligible/suppressed/queued/retry_wait/accepted/delivered/read/failed/unknown/cancelled 分列 | completed 只代表处理完成，不虚报投递；回执迟到继续更新统计并可追溯明细 | AC11.03；闭合 |

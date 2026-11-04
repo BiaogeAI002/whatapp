@@ -5,6 +5,35 @@
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = 722a0da`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
+<a id="impact-046"></a>
+
+## IMPACT-046：F11.01-A 模板读取与 Campaign 草稿预检（2026-11-03）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| 数据 | 新增 `message_templates`、`campaigns`、`campaign_validations`、`campaign_recipients`；四个 tenant 复合主键表及复合 FK/唯一约束/CHECK | 不开放 schedule/send、recipient/report、media 或 content preset |
+| Provider 模板 | M 同步 API 创建 `message_template_sync` Job；Evolution `templates=unsupported` 返回 failed/`PROVIDER_CAPABILITY_UNSUPPORTED` | 不写模板行、不伪造 approved；supported 但无 loader 返回 `PROVIDER_TEMPLATE_SYNC_NOT_IMPLEMENTED` |
+| 权限 | 新增 `message_templates.read/sync`、`campaigns.read/edit` 和两个菜单 | M-only；MFA-managed 写会话要求同源 CSRF、If-Match 和持久 Idempotency-Key |
+| Campaign | draft create/get/list/patch；approved、同租户、同连接模板；tags 内 OR、filter 三类间 AND；completed Import 仅 selected | 跨租户/未知 404，非法模板/filter 422，陈旧版本 409，非 draft PATCH/validate 409 |
+| 预检 | `campaign_validate` worker 使用 60 秒 lease/generation、version/hash fence、发起人当前权限复验和原子 recipient 物化 | 缺变量形成 `VARIABLE_MISSING`，suppressed 单独计数，不发送消息或调用 provider |
+| Validation DTO | 15 分钟 HMAC token 绑定 campaign/version/hash/expiry，数据库只存 SHA-256；结果仅在 succeeded、未变、未过期时可读，响应 `private, no-store` | 结果不是 schedule 授权；后者的版本/token/授权复核仍待后续切片 |
+| 前端 | `/campaigns` 从 Demo 改为模板选择、诚实同步错误、draft 编辑、受众/变量和异步结果页面 | 独立 `/message-templates` 页面仍 demo-only；没有排期、发送、暂停、报告、媒体或 preset 控件 |
+| 契约 | runtime OpenAPI、手写 OPENAPI-31、生成 TypeScript、API Client 和 registry 同步 | API11 只登记 F11.01-A 子集；完整 F11/AC11.01 未完成 |
+| 身份隔离 | Campaign/validation/Import/模板均 tenant-bound；M-only 路由与跨租户 404 有回归 | 租户 B 真实 Campaign 计数为 0 |
+
+真实 Chrome/MySQL 结果：approved/rejected 模板并存，
+`PROVIDER_CAPABILITY_UNSUPPORTED` 失败 Job，Campaign validation
+`eligible_count=1`、`suppressed_count=1`、`VARIABLE_MISSING(first_name)=1`。
+验收中发现并修复 Job status URL 被当作 ID、validation result URL 被正则反解
+以及空受众校验后按钮锁死。证据见
+[F11.01A-CAMPAIGN-VALIDATION-TEST](F11.01A-CAMPAIGN-VALIDATION-TEST.md)和
+[机器结果](artifacts/f11.01a/acceptance-result.json)。
+最终门禁：F11.01-A 定向 **27 passed**、隔离 MySQL 全量后端 **1423 passed**
+（line 92.61% / branch 80.40%）、Admin **329**、API Client **60**，截图
+SHA-256 `6b36d9475dfde3194e8076225a1eac4089f907d6c8fccded900a6f0bc7e13fbd`。
+分支 `integration/f11-wave1` 只做 local accepted；REV-050 independent review
+pending，未合并 `main`。
+
 <a id="impact-043"></a>
 
 ## IMPACT-043：F21.01-E/F 运行日志与在线成员只读（2026-11-02）

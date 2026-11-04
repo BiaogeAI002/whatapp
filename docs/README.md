@@ -1,12 +1,12 @@
 # 产品文档中心
 
-版本：0.3.0-draft。日期：2026-11-03。T01、T02、T03 已验收；T04 的 F06.01/F06.02A、F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B、T05 的 F08.01A/F08.02A/F08.03-A/AC08.01K、T06-A1 的 F07.02、T06-A2F 的 F09.01–F09.03、F07.01-A 管理端会话、T07 的 F10.01-A/B/C/F10.03-A 及 T12 的 F21.01-A/B/C/D/E/F、F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I、人工 unknown 补账和 F21.03-A/B1/B2 已接入并验收，T04-T07/T12 整体仍在进行。F21 Wave-2 已在独立集成分支完成组合验收，尚未合并 `main`；F07.01-B 公开访客入口/邀请仍待 T09。配额、附件/media、provider 远端删除、多实例日志、生产恢复及剩余平台命令仍未完成；REV-005 容量审核已通过，生产规格和恢复门槛归 OPS-001。后续契约、审核和生产上线门槛见[审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md)，跨功能影响见[影响登记表](delivery/IMPACT-REGISTER.md)。
+版本：0.3.0-draft。日期：2026-11-03。T01、T02、T03 已验收；T04 的 F06.01/F06.02A、F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B、T05 的 F08.01A/F08.02A/F08.03-A/AC08.01K、T06-A1 的 F07.02、T06-A2F 的 F09.01–F09.03、F07.01-A 管理端会话、T07 的 F10.01-A/B/C/F10.03-A/F11.01-A 及 T12 的 F21.01-A/B/C/D/E/F、F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I、人工 unknown 补账和 F21.03-A/B1/B2 已接入并验收，T04-T07/T12 整体仍在进行。F11.01-A 与 F21 Wave-2 位于独立集成分支，尚未合并 `main`；F07.01-B 公开访客入口/邀请仍待 T09。完整 F11.01/AC11.01 的排期、发送、报告、媒体和 preset、配额、附件/media、provider 远端删除、多实例日志、生产恢复及剩余平台命令仍未完成；REV-005 容量审核已通过，生产规格和恢复门槛归 OPS-001。后续契约、审核和生产上线门槛见[审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md)，跨功能影响见[影响登记表](delivery/IMPACT-REGISTER.md)。
 
 本目录将 2026-09-13 的总体方案拆成可追踪的产品、设计、契约、验收和执行文档。两组原始资料是否来自独立项目尚未证实；DEC01 已批准统一功能追踪，后续产品实现仅覆盖用户分批批准的范围，不能把来源截图的全部功能视为已批准或已实现。
 
-当前已推送文档基线：`main` / `origin/main = 722a0da`；F21 Wave-2 位于独立集成分支，未合并 `main`。REV-016–042 原 27 项债务已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。见[首批报告](delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批报告](delivery/REV-025-042-TECHNICAL-REVIEW.md)与[当前进度](progress/whatapp-development-progress.md)。技术审核不等于全部产品范围或生产上线通过。
+当前已推送文档基线：`main` / `origin/main = 722a0da`；F11.01-A 与 F21 Wave-2 位于独立集成分支，未合并 `main`。REV-016–042 原 27 项债务已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。见[首批报告](delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批报告](delivery/REV-025-042-TECHNICAL-REVIEW.md)与[当前进度](progress/whatapp-development-progress.md)。技术审核不等于全部产品范围或生产上线通过。
 
-整体工作包为 3 个 done、6 个 in progress、6 个 planned；22 个功能域为 5 个当前批准范围完成、7 个部分完成、10 个 Demo/未真实接入。完整范围与剩余工作见[整体进度](progress/whatapp-development-progress.md)，本次先行推送与同步记录见[工作记录](WORK-LOG.md)。
+整体工作包为 3 个 done、6 个 in progress、6 个 planned；22 个功能域为 5 个当前批准范围完成、8 个部分完成、9 个 Demo/未真实接入。完整范围与剩余工作见[整体进度](progress/whatapp-development-progress.md)，本次先行推送与同步记录见[工作记录](WORK-LOG.md)。
 
 ## 阅读入口
 
