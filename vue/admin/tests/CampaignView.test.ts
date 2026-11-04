@@ -422,6 +422,40 @@ describe('CampaignView', () => {
     )
   })
 
+  it('preserves an existing campaign fixed preset version after preset edits', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce({
+      data: [
+        {
+          ...campaign,
+          content_preset_id: contentPreset.id,
+          content_preset_version: 1,
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'campaign-preset-v1',
+    })
+    vi.mocked(api.listContentPresets).mockResolvedValueOnce({
+      data: [{ ...contentPreset, version: 2, body: 'Updated {{first_name}}' }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'content-presets-v2',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="edit-campaign"]').trigger('click')
+    button('保存活动')?.click()
+    await flushPromises()
+
+    expect(api.updateCampaign).toHaveBeenCalledWith(
+      'campaign-1',
+      expect.objectContaining({
+        content_preset_id: contentPreset.id,
+        content_preset_version: 1,
+      }),
+      1,
+    )
+  })
+
   it('does not show edit or validation actions to a read-only member', async () => {
     vi.mocked(authStore.initialize).mockImplementationOnce(async () => {
       Object.assign(authStore, {

@@ -33,6 +33,7 @@ const form = reactive({
   contactIds: '',
   importId: '',
   contentPresetId: '',
+  contentPresetVersion: null as number | null,
 })
 const bindings = reactive<Record<string, VariableBinding>>({})
 
@@ -44,11 +45,6 @@ const approvedTemplates = computed(() =>
 )
 const selectedTemplate = computed(() =>
   approvedTemplates.value.find(template => template.id === selectedTemplateId.value),
-)
-const selectedContentPreset = computed(() =>
-  contentPresets.value.find(
-    preset => preset.id === form.contentPresetId,
-  ),
 )
 
 function describe(caught: unknown) {
@@ -177,6 +173,7 @@ function openCreate() {
   form.contactIds = ''
   form.importId = ''
   form.contentPresetId = ''
+  form.contentPresetVersion = null
   editingCampaignId.value = null
   validation.value = null
   resetBindings(selectedTemplate.value)
@@ -198,6 +195,7 @@ function openEdit(campaign: CampaignView) {
   form.contactIds = (campaign.recipient_filter.contact_ids ?? []).join(',')
   form.importId = campaign.recipient_filter.import_id ?? ''
   form.contentPresetId = campaign.content_preset_id ?? ''
+  form.contentPresetVersion = campaign.content_preset_version
   resetBindings(template)
   for (const [key, binding] of Object.entries(campaign.variable_bindings)) {
     bindings[key] = { ...binding }
@@ -232,6 +230,13 @@ async function applyContentPreset(preset: ContentPresetView) {
   }
   if (!draftOpen.value) openCreate()
   form.contentPresetId = preset.id
+  form.contentPresetVersion = preset.version
+}
+
+function syncContentPresetVersion(id: string | null | undefined) {
+  form.contentPresetId = id ?? ''
+  form.contentPresetVersion =
+    contentPresets.value.find(preset => preset.id === id)?.version ?? null
 }
 
 async function saveDraft() {
@@ -278,8 +283,8 @@ async function saveDraft() {
         contact_ids: contactIds,
         import_id: importId || null,
       },
-      content_preset_id: selectedContentPreset.value?.id ?? null,
-      content_preset_version: selectedContentPreset.value?.version ?? null,
+      content_preset_id: form.contentPresetId || null,
+      content_preset_version: form.contentPresetVersion,
     }
     if (editingCampaignId.value) {
       const current = campaigns.value.find(
@@ -510,6 +515,7 @@ onMounted(() => {
             aria-label="本地内容预设"
             clearable
             placeholder="不使用本地预设"
+            @change="syncContentPresetVersion"
           >
             <el-option
               v-for="preset in contentPresets"
