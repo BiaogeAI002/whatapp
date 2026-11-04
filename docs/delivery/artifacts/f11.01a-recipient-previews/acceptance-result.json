@@ -1,0 +1,76 @@
+{
+  "status": "passed",
+  "templates": {
+    "approved_present": true,
+    "rejected_present": true,
+    "sync_error_code": "PROVIDER_CAPABILITY_UNSUPPORTED"
+  },
+  "campaign": {
+    "id": "9d7e3f74-fb3e-46e6-a728-9d26c7d1bc57",
+    "version": 1,
+    "validation": {
+      "id": "001108ac-0a35-4d7a-b315-016af5db23a4",
+      "campaign_id": "9d7e3f74-fb3e-46e6-a728-9d26c7d1bc57",
+      "campaign_version": 1,
+      "config_hash": "0ebaa1963aca468dc9419312f72a27392d093e89550ffda2b67b533594555091",
+      "expires_at": "2026-11-04T09:30:57.094913Z",
+      "eligible_count": 1,
+      "suppressed_count": 1,
+      "errors": [
+        {
+          "code": "VARIABLE_MISSING",
+          "variables": [
+            "first_name"
+          ],
+          "contact_id": "b9fe5078-f8ca-4db0-a95d-e521dc4974c8"
+        },
+        {
+          "code": "CONSENT_MISSING",
+          "variables": [],
+          "contact_id": "e09cffdd-5f14-408f-bd4b-9fce86cba314"
+        }
+      ],
+      "campaign": {
+        "id": "9d7e3f74-fb3e-46e6-a728-9d26c7d1bc57",
+        "connection_id": "e2acc3ef-87a1-4c98-8f2b-4dfac9336580",
+        "message_template_id": "2534e2f7-ee92-4b22-8a93-2aa5a05e6a02",
+        "name": "F11.01-A acceptance campaign",
+        "locale": "zh-CN",
+        "variable_bindings": {
+          "first_name": {
+            "source": "recipient.variables.first_name",
+            "fallback": null
+          }
+        },
+        "recipient_filter": {
+          "tags": [],
+          "contact_ids": [
+            "4978ba30-80b0-4a78-a37f-e4be37bd0138",
+            "d98e3a0f-bc5d-45b9-93a4-29a759c6c962",
+            "1e9c39f4-eb25-4843-b9f3-925a6ec4bac0",
+            "b9fe5078-f8ca-4db0-a95d-e521dc4974c8",
+            "e09cffdd-5f14-408f-bd4b-9fce86cba314"
+          ],
+          "import_id": "5c0575d3-cc5d-4ae6-b5b6-9a23c9b6c909"
+        },
+        "config_hash": "0ebaa1963aca468dc9419312f72a27392d093e89550ffda2b67b533594555091",
+        "status": "draft",
+        "version": 1
+      }
+    },
+    "validation_cache_control": "private, no-store"
+  },
+  "recipient_previews": {
+    "status": "passed",
+    "rows": 4,
+    "masked_contacts": [
+      "+86****7b93",
+      "+86****3460",
+      "+86****21e7",
+      "+86****3c79"
+    ],
+    "no_send_controls": true
+  },
+  "screenshot_sha256": "0252f0b440ff36746be4bfccc00bdca4e791deaf1f7b9b48dd0897bbc816ba02",
+  "isolated_campaigns_zero": true
+}

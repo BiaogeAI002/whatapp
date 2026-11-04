@@ -12,12 +12,6 @@ const emit = defineEmits<{
   'load-next': []
 }>()
 
-function eligibilityType(value: CampaignRecipientPreviewView['eligibility']) {
-  if (value === 'eligible') return 'success'
-  if (value === 'suppressed') return 'danger'
-  return 'warning'
-}
-
 function variableEntries(row: CampaignRecipientPreviewView) {
   return Object.entries(row.variables)
 }
@@ -46,23 +40,25 @@ function variableEntries(row: CampaignRecipientPreviewView) {
       </el-table-column>
       <el-table-column label="资格" width="110">
         <template #default="{ row }">
-          <el-tag :type="eligibilityType(row.eligibility)" effect="plain">
+          <span
+            class="eligibility-pill"
+            :class="`is-${row.eligibility}`"
+          >
             {{ row.eligibility }}
-          </el-tag>
+          </span>
         </template>
       </el-table-column>
       <el-table-column prop="reason_code" label="原因" min-width="150" />
       <el-table-column label="固定变量" min-width="220">
         <template #default="{ row }">
           <div v-if="variableEntries(row).length" class="preview-vars">
-            <el-tag
+            <span
               v-for="[key, value] in variableEntries(row)"
               :key="key"
-              size="small"
-              effect="plain"
+              class="preview-var"
             >
               {{ key }}={{ value }}
-            </el-tag>
+            </span>
           </div>
           <span v-else>—</span>
         </template>
@@ -116,6 +112,37 @@ small {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.preview-var {
+  padding: 2px 7px;
+  border: 1px solid #93c5fd;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.eligibility-pill {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.eligibility-pill.is-eligible {
+  background: #15803d;
+}
+
+.eligibility-pill.is-suppressed {
+  background: #b91c1c;
+}
+
+.eligibility-pill.is-pending {
+  background: #b45309;
 }
 
 .preview-hash {
