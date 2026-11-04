@@ -51,6 +51,14 @@ class CampaignWriteRequest(BaseModel):
     locale: str = Field(min_length=1, max_length=16)
     variable_bindings: dict[str, VariableBinding]
     recipient_filter: RecipientFilter
+    content_preset_id: UUID | None = None
+    content_preset_version: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def validate_content_preset_pair(self) -> "CampaignWriteRequest":
+        if (self.content_preset_id is None) != (self.content_preset_version is None):
+            raise ValueError("content preset id and version must be supplied together")
+        return self
 
 
 class CampaignPatchRequest(BaseModel):
@@ -62,6 +70,8 @@ class CampaignPatchRequest(BaseModel):
     locale: str | None = Field(default=None, min_length=1, max_length=16)
     variable_bindings: dict[str, VariableBinding] | None = None
     recipient_filter: RecipientFilter | None = None
+    content_preset_id: UUID | None = None
+    content_preset_version: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def require_change(self) -> "CampaignPatchRequest":
@@ -77,6 +87,20 @@ class CampaignPatchRequest(BaseModel):
         ):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be null")
+        preset_fields = {
+            field
+            for field in ("content_preset_id", "content_preset_version")
+            if field in self.model_fields_set
+        }
+        if preset_fields and preset_fields != {
+            "content_preset_id",
+            "content_preset_version",
+        }:
+            raise ValueError("content preset id and version must be changed together")
+        if preset_fields and (self.content_preset_id is None) != (
+            self.content_preset_version is None
+        ):
+            raise ValueError("content preset id and version must both be set or cleared")
         return self
 
 
@@ -90,6 +114,8 @@ class CampaignView(BaseModel):
     locale: str
     variable_bindings: dict[str, VariableBinding]
     recipient_filter: RecipientFilter
+    content_preset_id: UUID | None
+    content_preset_version: int | None
     config_hash: str
     status: str
     version: int = Field(ge=1)
