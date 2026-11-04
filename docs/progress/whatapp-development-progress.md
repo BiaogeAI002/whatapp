@@ -57,8 +57,9 @@
   Campaign draft、受众/逐人变量和 validation Job；真实 Chrome/MySQL
   得到 eligible 1、suppressed 1、`VARIABLE_MISSING` 1、tenant B Campaign
   0。定向 27 passed、全量后端 1423 passed（line 92.61% / branch 80.40%）、
-  Admin 329、Client 60。完整 F11.01/AC11.01 与独立模板页面仍未完成，
-  REV-050 pending，不合并 `main`。
+  Admin 329、Client 60，[ci-full 41772235250](https://github.com/BiaogeAI002/whatapp/actions/runs/41772235250)
+  通过。完整 F11.01/AC11.01 与独立模板页面仍未完成，REV-050 pending，
+  不合并 `main`。
 
 详细依据：[任务清单](../delivery/TASKS.md)、[前后端接入矩阵](../delivery/FRONTEND-API-INTEGRATION-MATRIX.md)、[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)、[首批补审](../delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批补审与机器结果](../delivery/REV-025-042-TECHNICAL-REVIEW.md)、[影响登记](../delivery/IMPACT-REGISTER.md)、[工作记录](../WORK-LOG.md)。文档进度与 PNG/SVG 图片分开维护；本次保留已有图片，不把旧图当作最新状态证据，也不以图片替换 Mermaid 源码。
 

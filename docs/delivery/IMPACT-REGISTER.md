@@ -31,6 +31,8 @@
 最终门禁：F11.01-A 定向 **27 passed**、隔离 MySQL 全量后端 **1423 passed**
 （line 92.61% / branch 80.40%）、Admin **329**、API Client **60**，截图
 SHA-256 `6b36d9475dfde3194e8076225a1eac4089f907d6c8fccded900a6f0bc7e13fbd`。
+远端 [ci-full 41772235250](https://github.com/BiaogeAI002/whatapp/actions/runs/41772235250)
+backend 1423 passed / 36:52、frontend 2:37，均通过。
 分支 `integration/f11-wave1` 只做 local accepted；REV-050 independent review
 pending，未合并 `main`。
 

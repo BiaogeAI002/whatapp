@@ -36,6 +36,9 @@
   `docs/delivery/artifacts/f11.01a/`。F11.01-A local accepted/connected；
   完整 F11.01/AC11.01、schedule/send/report/media/content preset 与独立模板
   页面未完成；REV-050 independent review pending；不合并 `main`。
+- 远端 [ci-full 41772235250](https://github.com/BiaogeAI002/whatapp/actions/runs/41772235250)
+  成功：backend `1423 passed in 2212.58s（36:52）`，line 92.61% / branch
+  80.40%；frontend `2m37s`。
 
 ## 2026-11-03：F21 Wave-2 交付物漂移收口
 

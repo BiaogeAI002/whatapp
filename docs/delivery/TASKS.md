@@ -703,7 +703,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   `VARIABLE_MISSING(first_name)` 1、tenant B Campaign 0。
 - [x] 最终门禁：F11.01-A 定向 27 passed；隔离 MySQL 全量后端 1423 passed、
   line 92.61% / branch 80.40%；Admin 329、API Client 60；Ruff、mypy 217、
-  迁移单 head/check、`pnpm check` 和真实 Chrome/MySQL 通过。
+  迁移单 head/check、`pnpm check` 和真实 Chrome/MySQL 通过；
+  [ci-full 41772235250](https://github.com/BiaogeAI002/whatapp/actions/runs/41772235250)
+  backend 1423 passed / 36:52、frontend 2:37。
 - [x] F11.01-A 转 done/connected；完整 F11.01/AC11.01 未关闭。
 - [ ] schedule、send、pause/resume/cancel、recipient/report、媒体、
   content preset 和独立模板管理页继续后续；REV-050 independent review
