@@ -674,7 +674,7 @@
       "maintenance": {
         "date": "2026-11-03",
         "review": "REV-050 independent review pending; branch not merged",
-        "scope": "F11.01-A adds same-tenant message-template read with honest provider-sync failure Jobs, campaign draft CRUD, AND-combined tag/contact/Import recipient filters, closed-set per-recipient variable bindings, asynchronous campaign_validate Jobs and a 15-minute HMAC validation result; schedule/send/report/media/content-preset behavior remains excluded",
+    "scope": "F11.01-A adds same-tenant message-template read with honest provider-sync failure Jobs, campaign draft CRUD, AND-combined tag/contact/Import recipient filters, current marketing-consent eligibility, closed-set per-recipient variable bindings, asynchronous campaign_validate Jobs and a 15-minute HMAC validation result; schedule/send/report/media/content-preset behavior remains excluded",
         "tests": [
           "Service/tests/integration/campaigns",
           "Service/tests/unit/campaigns",

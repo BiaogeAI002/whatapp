@@ -329,6 +329,13 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
   条件按 AND 收口。模板必须同租户、同连接且 approved。
 - `variable_bindings` 的键必须来自模板 `body_schema.variables`；值结构为
   `{source:"recipient.display_name"|"recipient.phone_masked"|"recipient.variables.<safe_key>",fallback?:V(500)}`。
+- Marketing eligibility：`eligible_count` 只统计同时满足受众过滤、未擦除、
+  未被显式 suppression、最新 WhatsApp marketing `ConsentEvent` 为 `grant`，
+  且所有变量均可从 source 或 fallback 渲染的联系人。最新 `withdraw` 继续由
+  `contacts.suppressed` 表示并计入 `suppressed_count`。没有 marketing
+  `grant` 证据的联系人不计入 eligible，产生
+  `{code:"CONSENT_MISSING",contact_id,variables:[]}`；缺变量继续产生
+  `VARIABLE_MISSING`。两种错误均阻止后续 schedule。
 - M `POST /campaigns/{id}/validate` 要求 `campaigns.edit`、CSRF、精确
   If-Match 和 Idempotency-Key，创建 `campaign_validate` Job；worker 固定当前
   campaign version/config hash，按联系人资格和逐人变量生成一次性 validation。
