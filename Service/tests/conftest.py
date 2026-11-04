@@ -84,6 +84,10 @@ _TABLES = (
     "notification_attempts",
     "notification_deliveries",
     "platform_job_runs",
+    "campaign_recipients",
+    "campaign_validations",
+    "campaigns",
+    "message_templates",
 )
 
 

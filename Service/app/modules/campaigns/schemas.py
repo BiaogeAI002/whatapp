@@ -1,0 +1,110 @@
+"""F11.01-A campaign draft and validation DTOs."""
+
+import re
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+_SAFE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+
+
+class VariableBinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: str = Field(min_length=1, max_length=120)
+    fallback: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_source(self) -> "VariableBinding":
+        source = self.source
+        if source in {"recipient.display_name", "recipient.phone_masked"}:
+            return self
+        if source.startswith("recipient.variables."):
+            key = source.split(".", 2)[2]
+            if _SAFE_KEY.match(key):
+                return self
+        raise ValueError("variable binding source is not in the allowed set")
+
+
+class RecipientFilter(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tags: list[str] = Field(default_factory=list, max_length=20)
+    contact_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    import_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def require_filter(self) -> "RecipientFilter":
+        if not self.tags and not self.contact_ids and self.import_id is None:
+            raise ValueError("recipient_filter must contain at least one selector")
+        return self
+
+
+class CampaignWriteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    connection_id: UUID
+    message_template_id: UUID
+    locale: str = Field(min_length=1, max_length=16)
+    variable_bindings: dict[str, VariableBinding]
+    recipient_filter: RecipientFilter
+
+
+class CampaignPatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    connection_id: UUID | None = None
+    message_template_id: UUID | None = None
+    locale: str | None = Field(default=None, min_length=1, max_length=16)
+    variable_bindings: dict[str, VariableBinding] | None = None
+    recipient_filter: RecipientFilter | None = None
+
+    @model_validator(mode="after")
+    def require_change(self) -> "CampaignPatchRequest":
+        if not self.model_fields_set:
+            raise ValueError("at least one field is required")
+        for field in (
+            "name",
+            "connection_id",
+            "message_template_id",
+            "locale",
+            "variable_bindings",
+            "recipient_filter",
+        ):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
+
+
+class CampaignView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    connection_id: UUID
+    message_template_id: UUID
+    name: str
+    locale: str
+    variable_bindings: dict[str, VariableBinding]
+    recipient_filter: RecipientFilter
+    config_hash: str
+    status: str
+    version: int = Field(ge=1)
+
+
+class CampaignValidationView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    campaign_id: UUID
+    campaign_version: int = Field(ge=1)
+    config_hash: str
+    validation_token: str
+    expires_at: datetime
+    eligible_count: int = Field(ge=0)
+    suppressed_count: int = Field(ge=0)
+    errors: list[dict[str, Any]]
+    campaign: CampaignView

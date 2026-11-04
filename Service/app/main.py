@@ -12,6 +12,7 @@ from app.core.request_logging import RequestLoggingMiddleware
 from app.modules.announcements.api import router as announcements_router
 from app.modules.audit_logs.api import router as audit_logs_router
 from app.modules.audit_logs.platform_api import router as platform_audit_router
+from app.modules.campaigns.api import router as campaigns_router
 from app.modules.connections.api import router as connections_router
 from app.modules.contact_imports.api import router as contact_imports_router
 from app.modules.contacts.api import router as contacts_router
@@ -30,6 +31,7 @@ from app.modules.identity.platform_tenants_api import (
 from app.modules.identity.platform_tenants_api import router as platform_tenants_router
 from app.modules.identity.support_api import router as support_router
 from app.modules.keywords.api import router as keywords_router
+from app.modules.message_templates.api import router as message_templates_router
 from app.modules.notifications.api import router as notifications_router
 from app.modules.platform_jobs.api import router as platform_jobs_router
 from app.modules.privacy.api import router as privacy_router
@@ -80,6 +82,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(announcements_router, prefix="/api/v1")
     app.include_router(audit_logs_router, prefix="/api/v1")
     app.include_router(dictionaries_router, prefix="/api/v1")
+    app.include_router(message_templates_router, prefix="/api/v1")
+    app.include_router(campaigns_router, prefix="/api/v1")
     # API05 路由骨架：M-only；业务实现完成前统一 501，不伪装 connected
     app.include_router(connections_router, prefix="/api/v1")
     app.include_router(contact_imports_router, prefix="/api/v1")
