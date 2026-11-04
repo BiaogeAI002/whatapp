@@ -1,6 +1,6 @@
 """F11.01-A campaign M-only API."""
 
-from typing import Any, cast
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -238,3 +238,36 @@ def get_validation(
     # validation token 是短期业务凭据，禁止浏览器或共享代理缓存结果。
     response.headers["Cache-Control"] = "private, no-store"
     return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.get(
+    "/campaigns/{campaign_id}/recipient-previews",
+    response_model=ListEnvelope[sch.CampaignRecipientPreviewView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_recipient_previews(
+    campaign_id: UUID,
+    request: Request,
+    response: Response,
+    contact_id: Annotated[UUID | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+):
+    actor, session_id = _actor(request)
+    for permission in ("campaigns.read", "contacts.read", "messages.read"):
+        _require_permission(actor, permission)
+    tenant_id = _tenant_id(session_id)
+    rows, next_cursor = service.list_recipient_previews(
+        tenant_id,
+        str(campaign_id),
+        contact_id=str(contact_id) if contact_id else None,
+        limit=limit,
+        cursor=cursor,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )

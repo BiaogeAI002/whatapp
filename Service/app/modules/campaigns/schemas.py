@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -108,3 +108,16 @@ class CampaignValidationView(BaseModel):
     suppressed_count: int = Field(ge=0)
     errors: list[dict[str, Any]]
     campaign: CampaignView
+
+
+class CampaignRecipientPreviewView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    contact_id: UUID
+    display_name: str
+    phone_masked: str
+    eligibility: Literal["eligible", "suppressed", "pending"]
+    reason_code: str | None
+    variables: dict[str, str]
+    missing_variables: list[str]
+    snapshot_hash: str

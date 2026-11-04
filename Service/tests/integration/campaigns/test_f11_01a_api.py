@@ -319,7 +319,22 @@ def test_recipient_previews_are_masked_and_pinned_to_validation(
     db_engine,
 ):
     editor = campaign_setup["switch"](campaign_setup["editor"])
-    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    campaign = _create_campaign(
+        client,
+        editor,
+        campaign_setup,
+        recipient_filter={
+            "contact_ids": [
+                campaign_setup["contacts"][key]["id"]
+                for key in ("alice", "blocked", "missing", "no_consent")
+            ],
+        },
+        variable_bindings={
+            "first_name": {
+                "source": "recipient.variables.first_name",
+            }
+        },
+    ).json()["data"]
     job = _run_campaign_validation(
         client,
         editor,
@@ -350,7 +365,7 @@ def test_recipient_previews_are_masked_and_pinned_to_validation(
     assert response.status_code == 200, response.text
     assert response.headers["Cache-Control"] == "private, no-store"
     rows = response.json()["data"]
-    assert len(rows) == 5
+    assert len(rows) == 4
     assert all("phone" not in row for row in rows)
     assert all(row["phone_masked"].startswith("+") for row in rows)
     assert all(len(row["snapshot_hash"]) == 64 for row in rows)
@@ -422,7 +437,7 @@ def test_recipient_preview_permissions_and_tenant_scope(client, campaign_setup):
         "recipient-preview-permissions",
     )
 
-    reader = campaign_setup["switch"](campaign_setup["reader"])
+    campaign_setup["switch"](campaign_setup["reader"])
     denied = client.get(
         f"/api/v1/campaigns/{campaign['id']}/recipient-previews",
         headers=ORIGIN,

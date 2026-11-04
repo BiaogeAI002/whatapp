@@ -14,13 +14,17 @@ from app.core.errors import (
     VALIDATION_FAILED,
     VERSION_CONFLICT,
 )
+from app.modules.campaigns import cursor as campaign_cursor
 from app.modules.campaigns import validation as validation_service
 from app.modules.campaigns.models import (
     Campaign,
+    CampaignRecipient,
     CampaignValidation,
 )
 from app.modules.connections.models import BusinessConnection
 from app.modules.contact_imports.models import ContactImport
+from app.modules.contacts.service import mask_phone
+from app.modules.conversations.models import Contact
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun
 from app.modules.identity.repository import created_at_cursor_page
@@ -440,3 +444,94 @@ def get_validation(
             "errors": row.errors,
             "campaign": _view(campaign),
         }
+
+
+def list_recipient_previews(
+    tenant_id: str,
+    campaign_id: str,
+    *,
+    contact_id: str | None,
+    limit: int,
+    cursor: str | None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    with db.session() as session:
+        campaign = session.get(Campaign, (tenant_id, campaign_id))
+        if campaign is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        if (
+            campaign.status != "draft"
+            or campaign.validation_hash != campaign.config_hash
+            or campaign.validation_expires_at is None
+            or campaign.validation_expires_at <= now()
+        ):
+            raise ServiceError(STATE_CONFLICT, "当前没有可用预检结果", status_code=409)
+        anchor = (
+            campaign_cursor.decode_recipient_preview_cursor(
+                cursor,
+                tenant_id=tenant_id,
+                campaign_id=campaign_id,
+                config_hash=campaign.config_hash,
+                contact_id=contact_id,
+            )
+            if cursor
+            else None
+        )
+        conditions = [
+            CampaignRecipient.tenant_id == tenant_id,
+            CampaignRecipient.campaign_id == campaign_id,
+            Contact.erased_at.is_(None),
+        ]
+        if contact_id:
+            conditions.append(CampaignRecipient.contact_id == contact_id)
+        if anchor:
+            conditions.append(CampaignRecipient.contact_id > anchor)
+        rows = list(
+            session.execute(
+                select(CampaignRecipient, Contact)
+                .join(
+                    Contact,
+                    (Contact.tenant_id == CampaignRecipient.tenant_id)
+                    & (Contact.id == CampaignRecipient.contact_id),
+                )
+                .where(*conditions)
+                .order_by(CampaignRecipient.contact_id)
+                .limit(limit + 1)
+            ).all()
+        )
+        if contact_id and not rows:
+            raise ServiceError(RESOURCE_NOT_FOUND, "收件人不在当前预检结果中", status_code=404)
+        page = rows[:limit]
+        rendered = []
+        for recipient, contact in page:
+            missing = (
+                sorted(
+                    set(campaign.variable_bindings)
+                    - set(recipient.variable_snapshot)
+                )
+                if recipient.reason_code == "variable_missing"
+                else []
+            )
+            rendered.append(
+                {
+                    "contact_id": recipient.contact_id,
+                    "display_name": contact.display_name or "未命名联系人",
+                    "phone_masked": mask_phone(contact.phone_e164),
+                    "eligibility": recipient.eligibility,
+                    "reason_code": recipient.reason_code,
+                    "variables": recipient.variable_snapshot,
+                    "missing_variables": missing,
+                    "snapshot_hash": recipient.rendered_hash,
+                }
+            )
+        next_cursor = (
+            campaign_cursor.encode_recipient_preview_cursor(
+                page[-1][0].contact_id,
+                tenant_id=tenant_id,
+                campaign_id=campaign_id,
+                config_hash=campaign.config_hash,
+                contact_id=contact_id,
+            )
+            if len(rows) > limit
+            else None
+        )
+        return rendered, next_cursor

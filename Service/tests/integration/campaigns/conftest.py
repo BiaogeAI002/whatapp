@@ -159,8 +159,8 @@ def campaign_setup(
                 "authorized_at,last_checked_at,last_error_code) "
                 "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
                 "UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
-                "UNHEX(REPLACE(:provider,'-','')),'evolution','external-business',"
-                "'external-number','Synthetic connection',NULL,'+15550000001','active',"
+                "UNHEX(REPLACE(:provider,'-','')),'evolution',:external_business,"
+                ":external_number,'Synthetic connection',NULL,'+15550000001','active',"
                 ":now,:now,NULL)"
             ),
             {
@@ -168,6 +168,8 @@ def campaign_setup(
                 "id": connection_id,
                 "provider": provider_id,
                 "now": now,
+                "external_business": f"external-business-{uuid.uuid4()}",
+                "external_number": f"external-number-{uuid.uuid4()}",
             },
         )
         connection.execute(
@@ -178,8 +180,8 @@ def campaign_setup(
                 "authorized_at,last_checked_at,last_error_code) "
                 "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
                 "UNHEX(REPLACE(:id,'-','')),:now,:now,1,"
-                "UNHEX(REPLACE(:provider,'-','')),'evolution','external-business-2',"
-                "'external-number-2','Synthetic connection 2',NULL,'+15550000002','active',"
+                "UNHEX(REPLACE(:provider,'-','')),'evolution',:external_business,"
+                ":external_number,'Synthetic connection 2',NULL,'+15550000002','active',"
                 ":now,:now,NULL)"
             ),
             {
@@ -187,6 +189,8 @@ def campaign_setup(
                 "id": second_connection_id,
                 "provider": provider_id,
                 "now": now,
+                "external_business": f"external-business-{uuid.uuid4()}",
+                "external_number": f"external-number-{uuid.uuid4()}",
             },
         )
 
