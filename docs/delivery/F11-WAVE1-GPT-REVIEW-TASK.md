@@ -1,10 +1,10 @@
 # F11 Wave-1 GPT 审核任务
 
-日期：2026-11-03
+日期：2026-11-04
 审核项：`REV-050`
 状态：**ready for GPT review；禁止合并 `main`，等待审核结论**
 集成分支：`integration/f11-wave1`
-代码与验收基线：`b22fe52`
+代码基线：`337d469`
 
 ## 审核目标
 
@@ -18,13 +18,17 @@
 - API11 日志模板读取、模板 detail、模板 sync、Campaign draft/validation。
 - 最新 WhatsApp marketing consent 资格及 `CONSENT_MISSING`。
 - 独立 `/message-templates` 只读页面。
+- 验证后脱敏收件人预览：当前 validation fence、cursor anchor、三权限和
+  零发送/provider/quota 副作用。
+- 无媒体本地内容预设：版本、归档、Campaign 固定快照、tenant 隔离和无
+  media 字段。
 - Evolution API v2.3.7 消息模板能力只读 probe。
 - 同一幂等键并发用于不同连接时的稳定冲突语义。
 
 ## 明确未包含
 
 - schedule、send、pause/resume/cancel、recipient/report、quota。
-- media、content preset、公开页面、F19 系统设置、F21 审计导出。
+- media、带媒体 content preset、公开页面、F19 系统设置、F21 审计导出。
 - 通用 Platform Job `create/delete` 或 Job 物理删除。
 - Evolution/Meta 真实模板同步成功或真实模板发送。
 
@@ -36,24 +40,24 @@
 - `a2e7346`：合并 Evolution v2.3.7 只读能力证据。
 - `ebd8d16`：增加 validation 零发送副作用断言。
 - `b22fe52`：集成验收与进度文档收口。
+- `2bf8c9a`：收件人预览复核缺口修复。
+- 内容预设实现提交链 `27a65a9`→`62e6ddd`，并在 `85b4d53`、`8ce2728`、
+  `4e4bce7` 补齐固定快照、分页、变量顺序和 off-page 标签。
+- `c1ffade`：按能力并集合入预览与预设。
+- `337d469`：修复无预设 Campaign 误读模板同名 `content_preset` 字段，
+  并补齐租户/媒体/权限回归。
 
 ## 验证证据
 
-- 隔离 MySQL 全量后端：**1428 passed / 23:25**，line **92.66%**、
-  branch **80.41%**；Ruff 与 mypy 217 files 通过。
+- 最终唯一 MySQL 全量后端：**1445 passed / 24:30**，line **92.79%**、
+  branch **80.51%**；Ruff 与 mypy **222 files** 通过。
 - Alembic upgrade→downgrade→upgrade 与 `alembic check` 无漂移。
-- Admin 52 个测试文件 **335 passed**；全 workspace
-  lint/typecheck/test/build 通过。
+- Admin 54 个测试文件 **347 passed**；API Client **62 passed**；全
+  workspace lint/typecheck/test/build 通过。
 - 工具测试 **26 passed**；文档一致性检查 0 errors、0 缺链、0 JSON 错误。
 - 生成 TypeScript 重跑无漂移。
-- [ci-full 41792128484](https://github.com/BiaogeAI002/whatapp/actions/runs/41792128484)
-  成功：backend 1428 passed / 35:40，frontend 3m20s。
-- `feat/t07-campaign-eligibility` 的
-  [ci-fast 41792097398](https://github.com/BiaogeAI002/whatapp/actions/runs/41792097398)
-  成功。
-- `feat/t07-message-templates-page` 的
-  [ci-fast 41792099020](https://github.com/BiaogeAI002/whatapp/actions/runs/41792099020)
-  成功。
+- 当前预览/预设集成分支的最终 `ci-full` 将在 docs 提交推送后触发；
+  run 链接在完成时补入审核交接，不以本地通过替代远端 CI。
 
 ## 真实验收证据
 
@@ -62,13 +66,19 @@
   预检路径无消息、投递尝试、额度预留或 provider 发送 Job。
 - 模板页：真实 Chrome/MySQL 显示 approved/rejected、locale、版本与变量；
   sync failed 显示真实 `PROVIDER_CAPABILITY_UNSUPPORTED`。
+- 收件人预览：4 行，eligible 1、suppressed 1、`VARIABLE_MISSING` 1、
+  `CONSENT_MISSING` 1，tenant B Campaign 0，无发送/排期控件。
+- 内容预设：创建 v1、Campaign 固定 v1、升级 v2、归档后旧 Campaign 仍
+  显示固定 v1 和只读正文，无媒体控件。
 - Evolution v2.3.7：仅发 GET；8 个实例均为 Baileys，唯一 open 实例无
   businessId，模板 find 返回 `400 UNKNOWN_ERROR/template_find`；发送
   loader 在当前实例不可用。
 - 正式证据位于
   `docs/delivery/artifacts/t07-campaign-eligibility/`、
   `docs/delivery/artifacts/t07-message-templates-page/` 和
-  `docs/delivery/artifacts/t07-provider-template-probe/`。
+  `docs/delivery/artifacts/t07-provider-template-probe/`；预览与预设证据见
+  `docs/delivery/artifacts/f11.01a-recipient-previews/` 和
+  `docs/delivery/artifacts/f11.01a-content-presets/`。
 
 ## 已知漂移与限制
 
@@ -86,11 +96,15 @@
 4. **Provider 能力边界**：当前只有 Baileys 实例证据，Meta WhatsApp
    Business 模板字段、审批状态、分页和 loader 仍未验证。任何
    schedule/send/quota 继续 blocked。
+5. **最终门禁**：本地唯一 MySQL 库的 Alembic 往返、全后端、coverage、
+   Ruff、mypy、workspace 全量、tooling 和 docs-check 已通过。集成分支
+   远端 CI 在本次 docs 提交后执行；CI 通过不替代 GPT 审核。
 
 ## 请求 GPT 作出的结论
 
 1. 功能边界是否仍严格属于 F11.01-A / T07，无产品方向漂移。
-2. 营销资格、模板页面、API11 并发冲突和零发送副作用实现是否可接受。
+2. 营销资格、模板页面、API11 并发冲突、收件人预览 fence/cursor 和内容
+   预设固定快照实现是否可接受。
 3. 独立页面缺少预冻结 TDD 计划是否构成合并阻断，或允许记录流程例外。
 4. 是否要求补组合 Chrome/MySQL 复验后才能合并。
 5. 是否允许进入 `main` 合并审核；本次任务本身不执行合并。

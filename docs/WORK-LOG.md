@@ -1,5 +1,45 @@
 # 文档工作记录
 
+## 2026-11-04：F11.01-A 收件人预览与无媒体内容预设
+
+- 继续沿 `T07 / F11.01 / AC11.01` 主线实施两份已冻结计划，不进入
+  schedule/send、quota、report、媒体、F19 或 F21 审计导出。两条功能分支
+  `feat/f11.01-recipient-previews`、`feat/f11.01-content-presets` 已以能力
+  并集合入 `integration/f11-wave1`；不合并或推送 `main`。
+- 收件人预览新增 M-only
+  `GET /campaigns/{id}/recipient-previews`，要求当前 `campaigns.read +
+  contacts.read + messages.read`，只读取 draft、未过期且
+  `validation_hash=config_hash` 的 validation 物化结果。返回遮罩号码、固定
+  变量、缺失变量、原因和 snapshot_hash；cursor 绑定 tenant/campaign/config/
+  contact filter 与当前物化 anchor，不发送、不排期、不预留额度、不调用
+  provider。新 validation 启动即清空旧 hash，失败重验证不能让旧预览复活。
+- 无媒体内容预设新增 tenant-local `content_presets` 与 Campaign 复合外键。
+  名称租户内唯一，编辑递增 version，归档仅 `enabled=false` 且不物理删除；
+  API 拒绝 `media_file_id`/file/upload/URL，页面无媒体控件。Campaign 选择
+  时保存固定 id/version/name/body/locale/keys 快照，之后预设升级或归档不改
+  旧 Campaign；配置变化清空当前 validation。
+- 合并冲突覆盖 Campaign service、OpenAPI、API Client、registry 和
+  CampaignView；最终手写 OpenAPI 为 126 路径，预览与预设路径/schema 同时
+  存在，runtime OpenAPI 重导出及生成 TypeScript 无漂移。
+- 独立后端复核发现一个 Important：无预设 Campaign 若模板
+  `body_schema` 恰含顶层 `content_preset` 键，`_view()` 会误当预设快照。
+  已先补失败回归，再以 Campaign 的 preset ID/version 双非空作为读取条件修复；
+  同时补齐跨租户 DELETE、租户 B 同名创建、PATCH 媒体/file/URL 拒绝和
+  POST/PATCH/DELETE 权限断言。
+- 前端与契约门禁：合并后定向 **40 passed**，API Client **62 passed**，
+  Admin **347 passed**，全 workspace lint/typecheck/test/build 通过；
+  工具测试 **26 passed**，`make docs-check` 0 errors/0 缺链/0 JSON 错误。
+- 真实 Chrome/MySQL 已分别归档脱敏预览和内容预设证据：预览
+  eligible 1、suppressed 1、变量/同意缺失各 1、tenant B Campaign 0；预设
+  v1 绑定、升级 v2、归档后旧 Campaign 仍显示固定 v1 正文。截图和 JSON
+  哈希见两份验收文档，页面均无发送、排期或媒体控件。
+- 最终唯一 MySQL 库 `wa_f1101_wave2_final_test`：迁移
+  upgrade→downgrade→upgrade、全后端 **1445 passed in 1470.55s（24:30）**、
+  line **92.79%** / branch **80.51%**、Ruff 与 mypy **222 files** 通过；
+  随后 `alembic check` 输出 `No new upgrade operations detected`。
+- 结论：F11.01-A 本批 provider-independent 子集 local accepted/connected；
+  REV-050 仍等待 GPT 合并审查，不代表已批准合并 `main`。
+
 ## 2026-11-03：F11.01-A 营销资格、独立模板页与 API11 加固
 
 - 在 `integration/f11-wave1` 叠加四个隔离分支：Campaign 营销资格
@@ -35,8 +75,9 @@
   发送/排期/preset 控件。证据见 F11.01-A 两份验收文档及
   `docs/delivery/artifacts/t07-*`。
 - F11.01-A 仅关闭 AC11.01-A；完整 F11.01/AC11.01 的 schedule/send、
-  recipients/report、媒体和 content preset 仍未完成。REV-050 等待后续
-  GPT 合并审查；不合并 `main`。
+  recipients/report、媒体和带媒体预设仍未完成。后续 F11.01-A 子集已在
+  同一集成分支补入收件人预览与无媒体内容预设；REV-050 等待后续 GPT
+  合并审查，不合并 `main`。
 
 ## 2026-11-03：F11.01-A 模板读取与 Campaign 草稿预检
 

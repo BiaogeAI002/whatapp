@@ -611,7 +611,7 @@ validate 绑定内容/模板版本、受众和每行变量快照的总 hash；�
 
 ### API11 本地内容预设：BC035-BC037
 
-截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaign.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[]} -> 201 {id,name,body,locale,variable_keys,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知或未声明占位符 422；variable_keys 最多 20 个唯一安全键，与正文占位符集合一致，键顺序不构成额外语义。首批不开放媒体：create/patch 出现 `media_file_id`、file/upload/URL 字段一律 422；带媒体预设另立冻结计划。
+截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaigns.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[]} -> 201 {id,name,body,locale,variable_keys,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知或未声明占位符 422；variable_keys 最多 20 个唯一安全键，与正文占位符集合一致，键顺序不构成额外语义。首批不开放媒体：create/patch 出现 `media_file_id`、file/upload/URL 字段一律 422；带媒体预设另立冻结计划。
 
 GET/PATCH `/content-presets/{id}` M（PATCH If-Match）；DELETE `/{id}` -> 204 archived，旧活动引用快照不变。GET 列表支持搜索、分页；选择一项只是把该固定版本复制进当前内容编辑草稿，不自动发送、不覆盖已有未保存内容（需确认“替换”）。另存不修改活动状态。活动实际发送仍必须选择 approved message_template，并用其 schema 绑定变量；本地预设不匹配时标 TEMPLATE_NOT_APPROVED/422，不能把本地文本包装成已批准模板。
 

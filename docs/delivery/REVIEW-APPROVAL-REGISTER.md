@@ -1,6 +1,6 @@
 # Review and Approval Register
 
-日期：2026-11-03。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
+日期：2026-11-04。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
 
 - GPT/独立技术复查是用户要求的代码、安全、契约和上线前质量门。
 - 产品 DEC、任务范围和生产操作仍由对应用户角色批准。
@@ -15,8 +15,8 @@
 | 当前审核输入 | REV-001–REV-050；REV-047/048/049/050 均为独立功能或集成分支审核，不计入 `main` 已接入范围 |
 | `main` / `origin/main` | `722a0da`（H1C 功能分支基线；H1C 尚未合入）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
-| 独立集成分支 | `integration/f21-wave2` 组合 F21.01-E/F、F21.02-H1C、F21.02 人工 unknown 补账及 Wave-2 审查修复；`integration/f11-wave1` 叠加 F11.01-A 模板读取、独立模板页、营销同意资格与 Campaign 草稿预检；均不改变 `main` 已接入范围 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F11.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/E/F/F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/F21.03-A/B1/B2 切片 done；F11.01-A 与 F21 Wave-2 均只在独立集成分支完成本地验收，尚未合并 `main` |
+| 独立集成分支 | `integration/f21-wave2` 组合 F21.01-E/F、F21.02-H1C、F21.02 人工 unknown 补账及 Wave-2 审查修复；`integration/f11-wave1` 叠加 F11.01-A 模板读取、独立模板页、营销同意资格、Campaign 草稿预检、验证后收件人预览与无媒体内容预设；均不改变 `main` 已接入范围 |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F11.01-A provider-independent 子集/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/E/F/F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/F21.03-A/B1/B2 切片 done；F11.01-A 与 F21 Wave-2 均只在独立集成分支完成本地验收，尚未合并 `main` |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
 
 ### REV-016–024 补审批次（2026-11-01）
@@ -82,7 +82,7 @@
 | REV-047 | F21.02-H1C Platform Job cancel/retry 合入前 | 当前 GPT/Codex 复查 rev40、P 权限、cancel 状态机、worker 取消检查点、retry lineage/幂等、审计回滚与身份隔离；复现并修复 replay 撤权仍返回旧 child。后续复审补齐同域活动 Job 串行化、disabled User、DNS/激活前撤权、取消计数与审计租户、服务端 `has_retry_child` 和 API21 手写 OpenAPI 四条路径 | 用户要求完成 F21.02-H1C 闭环并明确只推送功能分支、不合并 `main` | 原分支定向 66 / 全量 1351；hardening 全量 1356；集成分支 `286ca25` 定向 80、全量 1357、line 92.83% / branch 80.81%，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952) 通过；API21 手写 OPENAPI-31 契约回归通过；真实 Chrome 复验取消计数 `(3,1,2)` 保持不变、`JOB_CANCELLED` 展示、replay 200 与 retry child | **reviewed and connected on independent batch branches 2026-11-02；未合并 `main`** |
 | REV-048 | F21.02 人工 unknown 消息补账合入前 | M-only permission/MFA/CSRF/If-Match/幂等、事务与并发 replay、observed_at 窗口、不可变记录、quota/消息/审计同事务、K 隔离和无重发/provider 调用已完成实现与真实 Chrome/MySQL 验收；独立技术复查待执行 | 用户批准人工补账契约并明确不新增通用 Platform Job create/delete、不开放 Job 物理删除 | 最终 CI 全量后端 1330 passed / line 92.89% / branch 80.94%、frontend 2m09s；定向 30、Client 57、ConversationsView 17、全 workspace build；真实 Chrome/MySQL 证据 | **implementation local accepted；independent review pending；未合并 `main`** |
 | REV-049 | F21 Wave-2 累计集成合入前 | 独立复核覆盖 P/M/S/K audience、rev40→41→42 链、Platform Job 命令头、runtime-log 最新性、online-member authz_version、对话框错误和组合 Chrome；首轮 3 Important / 2 Minor 已修复，复评 0/0/0 | 用户明确要求开始 Wave-2 多会话集成；不合并 `main` | CI 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、Client 59、frontend 2m52s、workspace build；组合 Chrome/MySQL 四页通过；迁移单 head；代码 HEAD run 41642739119、docs HEAD run 41648824369 | **reviewed and connected on integration branch 2026-11-03；未合并 `main`** |
-| REV-050 | F11.01-A 模板读取、独立模板页、营销资格与 Campaign 草稿预检合入前 | 复查 provider 能力失败、approved/同连接模板、受众 AND、Import selected、变量闭集、validation Job/HMAC/token hash、`private, no-store`、撤权复验、M-only/CSRF/If-Match/幂等与跨租户隔离；补审发现并修复 latest withdraw 被陈旧 suppressed 字段误判、模板 detail/非法 approval 边界，以及同键并发异连接唯一键 500；Evolution v2.3.7 只读 probe 确认 Baileys 模板能力不支持 | 用户要求立即并行开发并提交为 GPT 审核任务；不合并 `main` | 集成分支 Campaign/OpenAPI 定向 27 passed；隔离 MySQL 全量后端 1428 passed / 23:25 / line 92.66% / branch 80.41%；Admin 335、工具测试 26、Alembic check 无漂移；真实 Chrome/MySQL Campaign eligible 1 / suppressed 1 / VARIABLE_MISSING 1 / CONSENT_MISSING 1 / tenant B 0，模板页 approved+rejected 与 `PROVIDER_CAPABILITY_UNSUPPORTED`；审核任务见 [F11-WAVE1-GPT-REVIEW-TASK](F11-WAVE1-GPT-REVIEW-TASK.md) | **GPT review requested 2026-11-03；未合并 `main`** |
+| REV-050 | F11.01-A 模板读取、独立模板页、营销资格、Campaign 预检、收件人预览与无媒体内容预设合入前 | 已技术复查 provider 能力失败、approved/同连接模板、受众 AND、Import selected、变量闭集、validation Job/HMAC/token hash、`private, no-store`、撤权复验、M-only/CSRF/If-Match/幂等与跨租户隔离；本批独立后端复核再发现并修复无预设 Campaign 误读模板同名 `content_preset` 字段，补 stale preview、cursor anchor、null phone、固定快照、分页和变量顺序回归 | 用户要求 GPT 周末审核期间继续推进主线；不合并 `main` | 最终唯一库后端 **1445 passed / 24:30**，line **92.79%** / branch **80.51%**；Admin 347、API Client 62、workspace 全量、工具 26、Alembic 往返/check、Ruff、mypy 222；真实 Chrome/MySQL 预览 eligible 1 / suppressed 1 / 两类缺失各 1 / tenant B 0，预设 v1→v2→归档后旧 Campaign 固定 v1；审核任务见 [F11-WAVE1-GPT-REVIEW-TASK](F11-WAVE1-GPT-REVIEW-TASK.md) | **GPT merge review requested 2026-11-04；未合并 `main`** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包
@@ -722,7 +722,7 @@ cancel/retry 的 `If-Match`/`Idempotency-Key`，契约回归 RED→GREEN 通过�
 `If-Match`/`Idempotency-Key`，两者是语义一致而非字节级同形。按用户边界未
 合并 `main`。
 
-### REV-050 F11.01-A 模板读取与 Campaign 草稿预检
+### REV-050 F11.01-A 模板读取、Campaign 预检、收件人预览与内容预设
 
 技术复查核对清单：
 
@@ -746,7 +746,19 @@ cancel/retry 的 `If-Match`/`Idempotency-Key`，契约回归 RED→GREEN 通过�
 - 重复 validation 是否同事务替换 recipient facts；跨租户 Campaign/
   validation/Import/模板是否 404；同 UUID 身份与页面错误路径是否无泄漏。
 - 页面是否只开放 draft/template/filter/binding/preflight，不出现 schedule、
-  send、pause/resume/cancel、report、media、content preset 或 demo fallback。
+  send、pause/resume/cancel、report、media 或 demo fallback。
+- 收件人预览是否只读取当前 draft、未过期且 hash 未失效的 validation；
+  三权限是否同时要求，cursor 是否绑定 tenant/campaign/config/contact 与
+  当前 anchor，结果是否不泄露完整号码/provider payload。
+- 失败重验证是否清空旧 hash 并让旧预览 fail closed；预览是否零消息、
+  零投递、零额度预留和零 provider 调用。
+- 内容预设是否 tenant-local、无媒体、provider approval 永远 false；名称
+  租户内唯一；编辑递增 version；归档不物理删除；跨租户 GET/PATCH/DELETE
+  是否均 404。
+- Campaign 是否保存固定 preset 快照；后续编辑/归档是否不改旧 Campaign；
+  模板 `body_schema` 中同名 `content_preset` 字段是否不会被误识别为预设。
+- 页面是否同时保留脱敏预览与预设固定快照，且不增加发送、排期、媒体控件
+  或 demo fallback。
 
 实现期间先复现页面把 `getJob(status_url)` 当作 Job ID、再从 result URL
 反解 ID 的真实 404，改为使用 `job.data.id` 与
@@ -768,8 +780,10 @@ Evolution v2.3.7 真实只读 probe 记录在
 Baileys 实例不支持模板读取/发送，Meta Business DTO/分页保持 unverified。
 因此 schedule/send/quota 仍 blocked。
 
-本项只批准独立集成分支的 F11.01-A 切片，不关闭完整 F11.01/AC11.01，不合并
-`main`；后续 GPT 合并审查仍 pending。
+本项只登记独立集成分支的 F11.01-A provider-independent 切片，不关闭完整
+F11.01/AC11.01，不合并 `main`；GPT 合并审查仍 pending。预览与预设的独立
+验收见
+[F11.01A-PREVIEW-PRESETS-INTEGRATION-TEST.md](F11.01A-PREVIEW-PRESETS-INTEGRATION-TEST.md)。
 
 ## 关闭规则
 

@@ -1,6 +1,6 @@
 # WhatApp 前端 / 后端开发进度
 
-## 当前整体进度（2026-11-03）
+## 当前整体进度（2026-11-04）
 
 当前处于**核心业务切片已落地、继续完成功能域闭环**的阶段。原 REV-016–042 共 **27 / 27** 项技术补审债务已关闭，可以按产品功能继续推进；全部产品功能与生产发布仍有未完成范围。
 
@@ -16,7 +16,7 @@
 | F08 开发者 | Key 生命周期、请求记录/观测、K 只读、评审工件下载及 read_connection 测试 | sandbox_send、计费型用量/账单、额度 UI、K 发送 | 部分完成，后续 T05/DEC09 |
 | F09 关键词 | 规则版本、命中、本地有界扫描 | 不包含未来未批准扩展 | 当前批准范围完成 |
 | F10 联系人 | 联系人/同意/退订、手工与文件导入、错误清单、授权导出 | 活动受众及公开订阅来源等 | 部分完成，后续 T07/T09 |
-| F11 营销活动 | approved/rejected 模板读取、独立消息模板页、诚实同步失败、Campaign draft、最新 marketing consent 资格、AND 受众、逐人变量和异步预检 | schedule/send、recipient/report、媒体、content preset、上游模板同步成功 | 部分完成；F11.01-A local accepted |
+| F11 营销活动 | approved/rejected 模板读取、独立消息模板页、诚实同步失败、Campaign draft、最新 marketing consent 资格、AND 受众、逐人变量、异步预检、验证后脱敏收件人预览和无媒体本地内容预设 | schedule/send、recipient/report、带媒体预设、上游模板同步成功 | 部分完成；F11.01-A provider-independent 子集 local accepted |
 | F12–F14 模板、发布、公开页面 | 有历史 Demo 或设计资料 | 对应真实业务 API 与完整链路 | 尚未形成真实业务闭环，后续 T08–T09 |
 | F15–F19 分析、访客、套餐、出口、配置 | 有历史 Demo 或共用基础设施 | 对应独立功能的真实业务 API 与完整页面 | 尚未形成真实业务闭环，后续 T10–T12 |
 | F20 内容资源 | 私有文件扫描/下载票据/引用保护/删除/保留、公告及字典 | 配额、预览/缩略图、公开分享、平台全局内容 | 部分完成，后续 T12 |
@@ -36,9 +36,9 @@
 近期从未完成范围中选择获批切片，冻结契约和验收后执行；本次进度更新不新增功能批准。F07.01-B 随 T09 公开身份链路推进；营销/模板/计费、公开模板和商店分别保留 DEC09、DEC08/素材许可、DEC06 等前置条件。DEC05 分域清理已实现，业务会话和消息不按年龄自动删除。Contact 隐私导出与本地备份恢复已有实现，完整对话归档/迁移产品仍未完成。
 
 下一任务执行前必须先通过[开发方向门禁](../delivery/DEVELOPMENT-DIRECTION-GUARD.md)。
-当前 F11.01-A 只关闭 AC11.01-A，T07 和完整 AC11.01 未完成；provider
-模板能力与 DEC09 额度口径未解决前不得实现 schedule/send/quota。F19
-系统设置和 F21 审计导出不属于下一开发批次。
+当前 F11.01-A 只关闭 AC11.01-A provider-independent 子集，T07 和完整
+AC11.01 未完成；provider 模板能力与 DEC09 额度口径未解决前不得实现
+schedule/send/quota。F19 系统设置和 F21 审计导出不属于本批主线。
 
 ### 审核、推送与证据
 
@@ -59,15 +59,15 @@
   通过后端 1358 passed / line 92.83% / branch 80.81% 与前端全量门禁；
   不改变 `main`。
 - **F11.01-A 独立切片**：`integration/f11-wave1` 已接通模板读取/诚实失败、
-  Campaign draft、受众/逐人变量、最新 marketing consent 资格和 validation
-  Job，并新增独立消息模板页与 API11 detail/枚举/并发幂等边界。真实
-  Chrome/MySQL 得到 eligible 1、suppressed 1、`VARIABLE_MISSING` 1、
-  `CONSENT_MISSING` 1、tenant B Campaign 0；模板页显示 approved/rejected
-  与真实 `PROVIDER_CAPABILITY_UNSUPPORTED`。Campaign/OpenAPI 定向 27
-  passed、隔离 MySQL 全量后端 1428 passed（line 92.66% / branch 80.41%）、
-  Admin 335，工具测试 26 passed。完整 F11.01/AC11.01 的
-  schedule/send/report/media/preset 仍未完成；REV-050 等待后续 GPT 合并
-  审查，不合并 `main`。
+  Campaign draft、受众/逐人变量、最新 marketing consent 资格、validation
+  Job、验证后收件人预览和无媒体内容预设。收件人预览只读当前 hash 未变且
+  未过期的 validation 物化结果；内容预设支持版本编辑、归档及 Campaign
+  固定 v1 快照，后续编辑/归档不改旧 Campaign。真实 Chrome/MySQL 已分别
+  验证脱敏预览、缺失原因、tenant B 为空、固定快照和无发送控件。最终
+  唯一库全后端 **1445 passed / 24:30**，line **92.79%** / branch
+  **80.51%**，Admin 347、API Client 62、workspace 全量与迁移检查通过。完整
+  F11.01/AC11.01 的 schedule/send/report/media/带媒体预设仍未完成；
+  REV-050 等待 GPT 合并审查，不合并 `main`。
 
 详细依据：[任务清单](../delivery/TASKS.md)、[前后端接入矩阵](../delivery/FRONTEND-API-INTEGRATION-MATRIX.md)、[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)、[首批补审](../delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批补审与机器结果](../delivery/REV-025-042-TECHNICAL-REVIEW.md)、[影响登记](../delivery/IMPACT-REGISTER.md)、[工作记录](../WORK-LOG.md)。文档进度与 PNG/SVG 图片分开维护；本次保留已有图片，不把旧图当作最新状态证据，也不以图片替换 Mermaid 源码。
 

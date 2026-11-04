@@ -4,7 +4,7 @@
 
 > 执行阶段先用 `superpowers:writing-plans` 将已批准工作包转成包含实际测试代码、精确实现路径、预期失败/通过命令的小任务，再按 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 实施。本文是任务登记，不是已批准逐行代码计划。
 
-## 当前实施与补审状态（2026-11-03）
+## 当前实施与补审状态（2026-11-04）
 
 以下历史切片小节保留各自验收时点；其中“后续开放”等结论可由更晚小节覆盖，
 当前完成状态以本顶部、最新切片和[进度文档](../progress/whatapp-development-progress.md)为准。
@@ -17,15 +17,17 @@
   `integration/f11-wave1` 完成实现和真实 Chrome/MySQL 验收：approved/
   rejected 模板、诚实 provider 同步失败、最新 marketing consent 资格、
   draft CRUD、AND 受众、逐人变量、异步 validation，以及 detail/非法
-  approval/并发幂等边界。该切片 local accepted/connected；完整
-  F11.01/AC11.01 的 schedule/send、report/recipients、媒体和 content
-  preset 未实现，REV-050 等待后续 GPT 合并审查，不合并 `main`。
-- F11.01 下一批 provider-independent 主线已冻结两份计划：
+  approval/并发幂等边界。该集成分支又完成验证后收件人预览与无媒体本地
+  内容预设：预览只读当前 validation 物化结果；预设支持版本编辑、归档和
+  Campaign 固定快照，不调用 provider。完整 F11.01/AC11.01 的
+  schedule/send、report/recipients、媒体和带媒体预设仍未实现，
+  REV-050 等待 GPT 合并审查，不合并 `main`。
+- F11.01 本批两份已冻结计划已实施：
   [收件人预览](../superpowers/plans/2026-11-03-f11.01-recipient-previews.md)
   与[无媒体本地内容预设](../superpowers/plans/2026-11-03-f11.01-content-presets.md)。
-  前者实现 BC034 的只读 validation 快照；后者实现 BC035-BC037，明确
-  `provider_approved=false`、版本递增、Campaign 固定快照，媒体、发送、
-  额度、report 和 provider write 继续排除。
+  前者覆盖 BC034 的只读 validation 快照；后者覆盖 BC035-BC037，明确
+  `provider_approved=false`、版本递增、Campaign 固定快照。媒体、发送、
+  额度、report 和 provider write 继续排除，最终门禁与审核状态见本轮记录。
 - F21 Wave-2 集成分支 `integration/f21-wave2` 已合并 H1C、F21.01-E/F 和
   人工 unknown 补账，修复独立审查 3 Important / 2 Minor 后，组合
   Chrome/MySQL、全量后端 1408 passed 与全 workspace 门禁通过
@@ -96,7 +98,7 @@
 | T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F10.01-C error download done/connected；F20.01-A/B private-file and download core、F20.02-A/B1/B2A done/connected；其余 F06.02/F06.03 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files/exports、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A、AC20.02A、F20.02-B1/B2A 已通过；AC06.02/06.03、完整 AC10.02/03 后续；Contact 本地隐私擦除已由 F21.03-B2 完成 |
 | T05 | in progress；T05-A/B/C 与 F08.03-A done/connected；T04、DEC09；计费型 F08.02B、sandbox_send、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08.03-A 评审工件与 read_connection Job、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测、K 会话只读、固定契约/示例下载和只读 provider 测试已接入；计费用量、发送沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 与 F08.03-A 已通过；完整 AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
 | T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；F07.01-A done/connected；F07.01-B/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | A1/A1H/A2F 已落地话术和关键词；F07.01-A 已落地 rev18 管理端会话、消息、成员 view、CAS 状态流转和管理页 | AC07.02、AC09.01-03、AC07.01A 已通过；公开访客入口/邀请 AC07.01 全域与 AC07.03 后续 |
-| T07 | in progress；F10.01-A/B/C 与 F10.03-A 联系人导出 done/connected；F11.01-A 模板读取、独立消息模板页、营销同意资格与 Campaign 草稿预检 done/connected；排期发送、报告、媒体、preset 和公开订阅核验 planned；T04/T05 | F10/F11 导入、导出与营销剩余面 | contact imports/exports、campaigns/message_templates/worker、导入/活动/模板/报告页 | AC10.01A/B、F10.03-A 与 AC11.01-A 已通过；AC10.02/03、完整 AC11.01 及 AC11.02/03 后续 |
+| T07 | in progress；F10.01-A/B/C 与 F10.03-A 联系人导出 done/connected；F11.01-A 模板读取、独立模板页、Campaign 预检、收件人预览与无媒体内容预设 done/connected；排期发送、报告、媒体和公开订阅核验 planned；T04/T05 | F10/F11 导入、导出与营销剩余面 | contact imports/exports、campaigns/message_templates/content_presets/worker、导入/活动/模板/报告页 | AC10.01A/B、F10.03-A 与 AC11.01-A provider-independent 子集已通过；AC10.02/03、完整 AC11.01 及 AC11.02/03 后续 |
 | T08 | planned；T02/T04、DEC08 模板范围 | F12/F13 | template registry/schema/review/install/publications、模板/配置/预览 | AC12/13；恶意包拒绝，版本固定，原子发布/回滚 |
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
@@ -708,7 +710,8 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 15 分钟 HMAC validation token，数据库只存 SHA-256；Job succeeded、
   version/hash 未变且未过期时才允许读取结果。
 - [x] `/campaigns` 接入模板选择、诚实同步错误、draft、受众/变量和预检结果；
-  独立 `/message-templates` 页面仍 demo-only。
+  独立 `/message-templates` 页面接入真实 list/sync、审批、语言、版本、变量
+  与诚实失败 Job。
 - [x] 真实 Chrome/MySQL：approved/rejected 模板、sync failed
   `PROVIDER_CAPABILITY_UNSUPPORTED`、eligible 1、suppressed 1、
   `VARIABLE_MISSING(first_name)` 1、tenant B Campaign 0。
@@ -718,6 +721,30 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   [ci-full 41772235250](https://github.com/BiaogeAI002/whatapp/actions/runs/41772235250)
   backend 1423 passed / 36:52、frontend 2:37。
 - [x] F11.01-A 转 done/connected；完整 F11.01/AC11.01 未关闭。
-- [ ] schedule、send、pause/resume/cancel、recipient/report、媒体、
-  content preset 和独立模板管理页继续后续；REV-050 independent review
-  pending，不合并 `main`。
+- [ ] schedule、send、pause/resume/cancel、recipient/report、媒体和带媒体
+  预设继续后续；REV-050 GPT merge review pending，不合并 `main`。
+
+## F11.01-A 收件人预览与无媒体内容预设（2026-11-04）
+
+- [x] 合并 `feat/f11.01-recipient-previews` 与
+  `feat/f11.01-content-presets`；不新增 F/AC/Task 编号，不改 `main`。
+- [x] 收件人预览只读当前未过期、hash 未失效的 validation 物化结果；要求
+  `campaigns.read + contacts.read + messages.read`，输出脱敏号码、固定变量、
+  缺失原因和 snapshot_hash；cursor 绑定当前 tenant/campaign/config/filter
+  与物化 anchor。
+- [x] 新 validation 启动清空旧 hash；失败重验证不能让旧预览恢复；预览、
+  分页和错误路径不产生 message/delivery/quota/provider Job。
+- [x] rev `f1101c7d4e2a` 新增 tenant-local `content_presets` 与 Campaign
+  复合外键；预设无媒体、名称租户内唯一、编辑递增 version、归档不物理删除。
+- [x] Campaign 固定 preset id/version/name/body/locale/keys 快照；后续
+  预设编辑或归档不修改旧 Campaign。独立复核 Important 修复为只有 Campaign
+  preset ID/version 均非空时才读取 `content.content_preset`，并补模板同名
+  字段 RED→GREEN。
+- [x] API Client、registry、手写/runtime OpenAPI、生成 TypeScript 与
+  Campaign UI 同步；126 路径，两功能并存，无发送/排期/媒体控件。
+- [x] 真实 Chrome/MySQL 验收预览脱敏与原因、tenant B 隔离、预设 v1→v2→
+  归档后旧 Campaign 固定 v1；证据见
+  [集成验收](F11.01A-PREVIEW-PRESETS-INTEGRATION-TEST.md)。
+- [x] 最终唯一库 `make check-db`：全后端 **1445 passed / 24:30**，line
+  **92.79%** / branch **80.51%**，Ruff、mypy 222 通过；`alembic check`
+  无漂移。REV-050 GPT merge review 仍 pending。

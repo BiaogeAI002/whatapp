@@ -93,7 +93,7 @@ F06.01 已完成真实 Evolution 入站、浏览器展示、页面展示后本�
 
 | 需求 | 用户操作与 API 链 | 数据/状态及正常结果 | 失败、并发或恢复推演 | 验收 / 结论 |
 | --- | --- | --- | --- | --- |
-| F11.01 | M 选审批模板/标签建 draft -> validate Job -> result_resource；后续 schedule 仍待实现 | F11.01-A 已落 campaign_validations 的 token/hash/expiry/campaign_version、受众快照和逐人物化；provider 模板同步失败不伪造审批 | 改配置后旧结果拒绝；tags 内 OR、tags/contact_ids/import_id 间 AND；Import 只取 selected；当前发起人撤权时 worker fail closed | AC11.01-A local accepted；完整 AC11.01 的 schedule/send/媒体/content preset 未执行 |
+| F11.01 | M 选审批模板/标签建 draft -> validate Job -> result_resource -> 脱敏收件人预览；可选择本地内容预设并固定 v1 快照 | F11.01-A 已落 campaign_validations 的 token/hash/expiry/campaign_version、受众快照和逐人物化；预览只读当前 validation；无媒体预设版本编辑、归档不物理删除；provider 模板同步失败不伪造审批 | 改配置后旧结果拒绝；失败重验证不能复活旧预览；cursor 绑定 tenant/campaign/config/contact；tags 内 OR、tags/contact_ids/import_id 间 AND；Import 只取 selected；撤权 worker fail closed；预设升级/归档不改旧 Campaign | AC11.01-A provider-independent 子集 local accepted；完整 AC11.01 的 schedule/send/report/媒体和带媒体预设未执行 |
 
 2026-11-03 F11.01-A 真实 Chrome/MySQL：approved/rejected 模板同时存在，
 Evolution v2.3.7 `templates=unsupported` 返回

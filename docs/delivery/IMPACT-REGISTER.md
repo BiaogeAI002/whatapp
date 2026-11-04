@@ -1,9 +1,36 @@
 # Impact Register
 
-日期：2026-10-23；状态同步：2026-11-03。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
+日期：2026-10-23；状态同步：2026-11-04。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
 
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = 722a0da`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
+
+<a id="impact-048"></a>
+
+## IMPACT-048：F11.01-A 收件人预览与无媒体内容预设（2026-11-04）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| 收件人预览 | M-only `GET /campaigns/{id}/recipient-previews` 要求当前 `campaigns.read + contacts.read + messages.read`；只读取 draft、未过期且 `validation_hash=config_hash` 的 validation 物化结果 | 不发送、不排期、不预留额度、不调用 provider；无当前 validation 或过期返回 409 |
+| 预览数据 | 返回 contact UUID、display name、遮罩号码、eligibility、reason code、固定变量、缺失变量和 snapshot_hash；cursor 绑定 tenant/campaign/config/contact filter 与当前 Campaign anchor | 不返回完整号码、密文、source row、provider/JID 或正文载荷；伪造/跨 Campaign anchor 返回 400 |
+| 预览失效 | 新 validation 启动时清空旧 validation hash；相同配置但执行失败也不会使旧预览复活 | 失败 Job 不能作为新结果读取，历史物化行不自动成为当前授权 |
+| 内容预设 | 新增 tenant-local `content_presets` 表及 Campaign 复合外键；名称租户内唯一、正文/语言/变量键有界，`provider_approved` 永远为 false | 首批不开放 `media_file_id`、file/upload/URL 字段；出现即 422，页面无媒体控件 |
+| 版本/归档 | 编辑当前行递增 version；归档只设 `enabled=false`，GET 仍可读取状态且不物理删除 | 归档不能再绑定到新 Campaign；不支持物理 DELETE |
+| Campaign 快照 | Campaign 保存 preset ID/version 与正文、locale、variable_keys 的固定快照；之后预设升级或归档不重写旧 Campaign | Campaign 配置变化清空当前 validation；旧 validation 不能用于新配置 |
+| 权限/并发 | preset 读写统一要求 M 与当前 `campaigns.edit`；写请求要求同源 CSRF，PATCH 要求精确 If-Match；跨租户 404 | 不新增通用 Platform Job create/delete，不把本地预设当上游审批 |
+| 契约/前端 | runtime OpenAPI、手写 `OPENAPI-31.json`（126 路径）、生成 TypeScript、API Client、registry 同时包含预览与预设；Campaign 页面展示脱敏预览表、固定预设正文、分页和归档状态 | 排期、发送、报告、带媒体预设、F19 与 F21 审计导出未进入本批 |
+
+合并时按能力并集解决 Campaign service、OpenAPI、API Client、registry 和
+CampaignView 冲突。独立复核补齐 preview stale-hash、cursor anchor、
+null-phone、OpenAPI/registry 缺口，以及 fixed v1 snapshot、跨分页预设与
+变量顺序无语义等回归。详细证据见
+[收件人预览验收](F11.01A-RECIPIENT-PREVIEWS-TEST.md)和
+[内容预设验收](F11.01A-CONTENT-PRESETS-TEST.md)。
+
+最终唯一 MySQL 库门禁：后端 **1445 passed / 24:30**，line **92.79%** /
+branch **80.51%**；迁移往返、`alembic check`、Ruff 与 mypy 222 files
+通过。Admin 347、API Client 62、workspace 全量、工具 26 和 docs-check
+通过。分支仍未合并 `main`。
 
 <a id="impact-047"></a>
 
