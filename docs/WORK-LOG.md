@@ -53,7 +53,7 @@
   [AI-RULES](AI-RULES.md)加入强制准入。任何下一任务必须同时具备登记的
   F/Fxx.yy、AC、API/状态/错误、允许实施的 T、已批准 DEC 和冻结 TDD 计划。
 - 文档审计：纳入 267 个文件，其中 Markdown 175 个、JSON 43 个、PNG 48 个、
-  SVG 1 个。175 个 Markdown 共 46,924 行、1,988 个标题；43 个 JSON 全部
+  SVG 1 个。175 个 Markdown 共 46,926 行、1,988 个标题；43 个 JSON 全部
   可解析；545 个相对 Markdown 文件链接全部存在；代码块中的示例括号不参与
   链接判断。
 - 结构一致性：FEATURE-INVENTORY 与 traceability 均为 22 个 F、66 个
@@ -65,6 +65,8 @@
   开发批次；F21.01-A 当前契约明确不提供导出。
 - 新增可重复检查：`python3 scripts/check_documentation_consistency.py` 和
   `python3 -m unittest discover -s scripts/tests -p 'test_documentation_direction.py'`。
+- 首次远端 tooling 复验发现两个既有验收辅助测试违反根 scripts 标准库约束，
+  依赖未安装的 pytest；已改为 unittest，全部工具测试 **24 passed**。
 
 ## 2026-11-03：F21 Wave-2 交付物漂移收口
 
