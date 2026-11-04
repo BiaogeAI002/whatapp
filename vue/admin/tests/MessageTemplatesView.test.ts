@@ -165,6 +165,33 @@ describe('MessageTemplatesView', () => {
     expect(wrapper.text()).toContain('缺少 message_templates.read 权限')
   })
 
+  it('hides sync from read-only members', async () => {
+    authenticate(['connections.read', 'message_templates.read'])
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="sync-templates"]').exists()).toBe(false)
+  })
+
+  it('renders malformed body schema as no variables instead of failing', async () => {
+    vi.mocked(api.listMessageTemplates).mockResolvedValueOnce({
+      data: [
+        {
+          ...approved,
+          body_schema: { variables: ['not', 'an', 'object'] },
+        },
+      ],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'templates-malformed',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Approved welcome')
+    expect(wrapper.text()).toContain('无变量')
+    expect(wrapper.text()).not.toContain('消息模板读取失败')
+  })
+
   it('shows backend list errors and trace ids without demo fallback', async () => {
     vi.mocked(api.listMessageTemplates).mockRejectedValueOnce(
       new ApiError('FORBIDDEN', '权限不足', 403, undefined, 'trace-template-denied'),
