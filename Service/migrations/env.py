@@ -16,6 +16,7 @@ config.set_main_option("sqlalchemy.url", settings.database_url)
 
 from app import db  # noqa: E402
 from app.modules.announcements import models as _announcement_models  # noqa: E402,F401
+from app.modules.campaigns import models as _campaign_models  # noqa: E402,F401
 from app.modules.connections import models as _connection_models  # noqa: E402,F401
 from app.modules.contact_imports import models as _contact_import_models  # noqa: E402,F401
 from app.modules.contacts import models as _contact_models  # noqa: E402,F401
@@ -28,6 +29,7 @@ from app.modules.identity import (  # noqa: E402,F401  模型注册进 Base.meta
     models as _identity_models,
 )
 from app.modules.keywords import models as _keyword_models  # noqa: E402,F401
+from app.modules.message_templates import models as _message_template_models  # noqa: E402,F401
 from app.modules.notifications import (  # noqa: E402,F401
     models as _notification_models,
 )

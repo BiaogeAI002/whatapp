@@ -1,0 +1,322 @@
+"""Best-effort campaign validation worker for F11.01-A."""
+
+import hashlib
+import hmac
+import json
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import db
+from app.core.config import Settings
+from app.modules.campaigns.models import (
+    Campaign,
+    CampaignRecipient,
+    CampaignValidation,
+)
+from app.modules.contact_imports.models import ContactImportRow
+from app.modules.contacts.service import mask_phone
+from app.modules.conversations.models import Contact
+from app.modules.identity.models import JobRun, Membership, User
+
+_TOKEN_TTL = timedelta(minutes=15)
+
+
+def _validation_token(
+    secret: str,
+    *,
+    validation_id: str,
+    campaign_id: str,
+    campaign_version: int,
+    config_hash: str,
+    expires_at: datetime,
+) -> str:
+    payload = json.dumps(
+        {
+            "v": 1,
+            "validation_id": validation_id,
+            "campaign_id": campaign_id,
+            "campaign_version": campaign_version,
+            "config_hash": config_hash,
+            "expires_at": expires_at.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+    return f"{payload.decode()}.{signature}"
+
+
+def validation_token(
+    *,
+    validation_id: str,
+    campaign_id: str,
+    campaign_version: int,
+    config_hash: str,
+    expires_at: datetime,
+) -> str:
+    secret = Settings().secret_key or "dev-f11-secret"
+    return _validation_token(
+        secret,
+        validation_id=validation_id,
+        campaign_id=campaign_id,
+        campaign_version=campaign_version,
+        config_hash=config_hash,
+        expires_at=expires_at,
+    )
+
+
+def _value_for_contact(
+    contact: Contact,
+    *,
+    source: str,
+    source_row: ContactImportRow | None,
+) -> str | None:
+    if source == "recipient.display_name":
+        return contact.display_name
+    if source == "recipient.phone_masked":
+        return mask_phone(contact.phone_e164)
+    if source.startswith("recipient.variables."):
+        key = source.split(".", 2)[2]
+        if source_row is None:
+            return None
+        value = source_row.variables.get(key)
+        return value if isinstance(value, str) and value else None
+    return None
+
+
+def _claim_next_validation() -> tuple[str, str, str, int] | None:
+    with db.session() as session:
+        job = session.execute(
+            select(JobRun)
+            .where(JobRun.kind == "campaign_validate", JobRun.status == "pending")
+            .order_by(JobRun.created_at, JobRun.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        ).scalar_one_or_none()
+        if job is None:
+            return None
+        job.status = "running"
+        job.attempt += 1
+        job.lease_until = datetime.now(UTC).replace(tzinfo=None)
+        session.commit()
+        return job.tenant_id, job.id, job.resource_id, job.expected_resource_version
+
+
+def _recipient_conditions(tenant_id: str, audience: dict[str, Any]):
+    conditions = [
+        Contact.tenant_id == tenant_id,
+        Contact.erased_at.is_(None),
+    ]
+    tags = audience.get("tags") or []
+    for tag in tags:
+        conditions.append(func.json_contains(Contact.tags, json.dumps(tag)) == 1)
+    contact_ids = audience.get("contact_ids") or []
+    if contact_ids:
+        conditions.append(Contact.id.in_(contact_ids))
+    return conditions
+
+
+def _run_validation(
+    session: Session,
+    *,
+    tenant_id: str,
+    job: JobRun,
+    campaign: Campaign,
+    validation: CampaignValidation,
+) -> None:
+    template_variables = campaign.content.get("body_schema", {}).get("variables", {})
+    if not isinstance(template_variables, dict):
+        template_variables = {}
+    conditions = _recipient_conditions(tenant_id, campaign.audience)
+    contacts = list(session.execute(select(Contact).where(*conditions)).scalars().all())
+    source_rows: dict[str, ContactImportRow] = {}
+    if campaign.source_import_id is not None:
+        rows = list(
+            session.execute(
+                select(ContactImportRow).where(
+                    ContactImportRow.tenant_id == tenant_id,
+                    ContactImportRow.import_id == campaign.source_import_id,
+                    ContactImportRow.contact_id.is_not(None),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        source_rows = {row.contact_id: row for row in rows if row.contact_id}
+    if campaign.audience.get("import_id"):
+        allowed = set(source_rows)
+        contacts = [contact for contact in contacts if contact.id in allowed]
+    deduped: dict[str, Contact] = {contact.id: contact for contact in contacts}
+    eligible = 0
+    suppressed = 0
+    errors: list[dict[str, Any]] = []
+    for contact in deduped.values():
+        source_row = source_rows.get(contact.id)
+        if contact.suppressed:
+            suppressed += 1
+            session.add(
+                CampaignRecipient(
+                    tenant_id=tenant_id,
+                    campaign_id=campaign.id,
+                    contact_id=contact.id,
+                    step=1,
+                    eligibility="suppressed",
+                    reason_code="contact_suppressed",
+                    variable_snapshot={},
+                    source_row_id=source_row.id if source_row else None,
+                    rendered_hash="0" * 64,
+                )
+            )
+            continue
+        snapshot: dict[str, Any] = {}
+        missing: list[str] = []
+        for key, binding in campaign.variable_bindings.items():
+            if not isinstance(binding, dict):
+                missing.append(key)
+                continue
+            value = _value_for_contact(
+                contact,
+                source=binding.get("source", ""),
+                source_row=source_row,
+            )
+            if value is None:
+                fallback = binding.get("fallback")
+                if isinstance(fallback, str) and fallback:
+                    value = fallback
+            if value is None:
+                missing.append(key)
+                continue
+            snapshot[key] = value
+        rendered_hash = hashlib.sha256(
+            json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        if missing:
+            errors.append(
+                {
+                    "code": "VARIABLE_MISSING",
+                    "contact_id": contact.id,
+                    "variables": missing,
+                }
+            )
+            session.add(
+                CampaignRecipient(
+                    tenant_id=tenant_id,
+                    campaign_id=campaign.id,
+                    contact_id=contact.id,
+                    step=1,
+                    eligibility="pending",
+                    reason_code="variable_missing",
+                    variable_snapshot=snapshot,
+                    source_row_id=source_row.id if source_row else None,
+                    rendered_hash=rendered_hash,
+                )
+            )
+            continue
+        eligible += 1
+        session.add(
+            CampaignRecipient(
+                tenant_id=tenant_id,
+                campaign_id=campaign.id,
+                contact_id=contact.id,
+                step=1,
+                eligibility="eligible",
+                reason_code=None,
+                variable_snapshot=snapshot,
+                source_row_id=source_row.id if source_row else None,
+                rendered_hash=rendered_hash,
+            )
+        )
+    validation.eligible_count = eligible
+    validation.suppressed_count = suppressed
+    validation.errors = errors
+    validation.validation_token_hash = hashlib.sha256(
+        validation_token(
+            validation_id=validation.id,
+            campaign_id=campaign.id,
+            campaign_version=campaign.version,
+            config_hash=campaign.config_hash,
+            expires_at=validation.expires_at,
+        ).encode()
+    ).hexdigest()
+    campaign.status = "draft"
+    campaign.validation_hash = campaign.config_hash
+    campaign.validation_expires_at = validation.expires_at
+    job.status = "succeeded"
+    job.processed = eligible + suppressed + len(errors)
+    job.succeeded = eligible
+    job.failed = len(errors)
+    job.result_resource_type = "campaign_validation"
+    job.result_resource_id = validation.id
+
+
+def process_next_campaign_validation() -> bool:
+    claimed = _claim_next_validation()
+    if claimed is None:
+        return False
+    tenant_id, job_id, campaign_id, expected_version = claimed
+    try:
+        with db.session() as session:
+            job = session.execute(
+                select(JobRun)
+                .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+                .with_for_update()
+            ).scalar_one()
+            validation = session.execute(
+                select(CampaignValidation).where(
+                    CampaignValidation.tenant_id == tenant_id,
+                    CampaignValidation.job_id == job_id,
+                )
+            ).scalar_one()
+            campaign = session.execute(
+                select(Campaign)
+                .where(
+                    Campaign.tenant_id == tenant_id,
+                    Campaign.id == campaign_id,
+                )
+                .with_for_update()
+            ).scalar_one()
+            initiator = session.execute(
+                select(Membership).where(
+                    Membership.tenant_id == tenant_id,
+                    Membership.id == job.initiator_id,
+                )
+            ).scalar_one_or_none()
+            if initiator is None or initiator.status != "active":
+                raise ValueError("initiator unavailable")
+            user = session.get(User, initiator.user_id)
+            if user is None or user.disabled:
+                raise ValueError("initiator disabled")
+            if (
+                campaign.status != "validating"
+                or campaign.version != expected_version
+                or campaign.config_hash != validation.config_hash
+            ):
+                raise ValueError("campaign changed")
+            _run_validation(
+                session,
+                tenant_id=tenant_id,
+                job=job,
+                campaign=campaign,
+                validation=validation,
+            )
+            session.commit()
+    except Exception:
+        with db.session() as session:
+            job = session.execute(
+                select(JobRun)
+                .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+                .with_for_update()
+            ).scalar_one()
+            campaign = session.execute(
+                select(Campaign)
+                .where(Campaign.tenant_id == tenant_id, Campaign.id == campaign_id)
+                .with_for_update()
+            ).scalar_one()
+            job.status = "failed"
+            job.error_code = "CAMPAIGN_VALIDATION_FAILED"
+            campaign.status = "draft"
+            session.commit()
+    return True

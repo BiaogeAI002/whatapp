@@ -1,0 +1,427 @@
+"""F11.01-A campaign draft and validation domain service."""
+
+import hashlib
+import json
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import select
+
+from app import db
+from app.core.errors import (
+    RESOURCE_NOT_FOUND,
+    STATE_CONFLICT,
+    VALIDATION_FAILED,
+    VERSION_CONFLICT,
+)
+from app.modules.campaigns import validation as validation_service
+from app.modules.campaigns.models import (
+    Campaign,
+    CampaignValidation,
+)
+from app.modules.connections.models import BusinessConnection
+from app.modules.contact_imports.models import ContactImport
+from app.modules.developer.models import IdempotencyRecord
+from app.modules.identity.models import JobRun
+from app.modules.identity.repository import created_at_cursor_page
+from app.modules.identity.services import jobs as jobs_service
+from app.modules.identity.services.common import ServiceError, iso, now
+from app.modules.message_templates.models import MessageTemplate
+
+_NOT_FOUND = "活动不存在"
+_VALIDATION_TTL = timedelta(minutes=15)
+
+
+def _view(row: Campaign) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "connection_id": row.connection_id,
+        "message_template_id": row.message_template_id,
+        "name": row.name,
+        "locale": row.locale,
+        "variable_bindings": row.variable_bindings,
+        "recipient_filter": row.audience,
+        "status": row.status,
+        "config_hash": row.config_hash,
+        "version": row.version,
+    }
+
+
+def _canonical_tags(tags: list[str]) -> list[str]:
+    result: list[str] = []
+    for raw in tags:
+        value = raw.strip()
+        if not 1 <= len(value) <= 40:
+            raise ServiceError(
+                VALIDATION_FAILED,
+                "每个标签必须为 1-40 个字符",
+                status_code=422,
+            )
+        if value not in result:
+            result.append(value)
+    return result
+
+
+def _validate_template_and_import(
+    *,
+    tenant_id: str,
+    connection_id: str,
+    template_id: str,
+    import_id: str | None,
+    bindings: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    with db.session() as session:
+        connection = session.get(BusinessConnection, (tenant_id, connection_id))
+        if connection is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, "连接不存在", status_code=404)
+        template = session.get(MessageTemplate, (tenant_id, template_id))
+        if template is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, "消息模板不存在", status_code=404)
+        if template.connection_id != connection_id:
+            raise ServiceError(VALIDATION_FAILED, "模板不属于该连接", status_code=422)
+        if template.approval != "approved":
+            raise ServiceError(VALIDATION_FAILED, "消息模板未获上游批准", status_code=422)
+        template_keys = set(template.body_schema.get("variables", {}).keys())
+        if set(bindings.keys()) != template_keys:
+            raise ServiceError(
+                VALIDATION_FAILED,
+                "变量绑定必须与模板变量一致",
+                status_code=422,
+            )
+        audience: dict[str, Any] = {}
+        if import_id:
+            imported = session.get(ContactImport, (tenant_id, import_id))
+            if imported is None:
+                raise ServiceError(RESOURCE_NOT_FOUND, "导入记录不存在", status_code=404)
+            if imported.status != "completed":
+                raise ServiceError(
+                    VALIDATION_FAILED,
+                    "导入记录尚未完成",
+                    status_code=422,
+                )
+            audience["import_id"] = import_id
+        return template.body_schema, audience
+
+
+def _canonical_payload(
+    *,
+    name: str,
+    connection_id: str,
+    template_id: str,
+    locale: str,
+    bindings: dict[str, Any],
+    recipient_filter: dict[str, Any],
+) -> str:
+    return json.dumps(
+        {
+            "name": name,
+            "connection_id": connection_id,
+            "message_template_id": template_id,
+            "locale": locale,
+            "variable_bindings": bindings,
+            "recipient_filter": recipient_filter,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def _config_hash(payload: str) -> str:
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _prepare_audience(recipient_filter: dict[str, Any]) -> dict[str, Any]:
+    audience = dict(recipient_filter)
+    if "tags" in audience:
+        audience["tags"] = _canonical_tags(audience["tags"] or [])
+    if "contact_ids" in audience:
+        audience["contact_ids"] = [str(value) for value in audience["contact_ids"]]
+    return audience
+
+
+def list_campaigns(
+    tenant_id: str,
+    *,
+    limit: int,
+    cursor: str | None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    with db.session() as session:
+        rows, next_cursor = created_at_cursor_page(
+            session,
+            Campaign,
+            tenant_id,
+            limit=limit,
+            cursor=cursor,
+        )
+        return [_view(row) for row in rows], next_cursor
+
+
+def get_campaign(tenant_id: str, campaign_id: str) -> dict[str, Any]:
+    with db.session() as session:
+        row = session.get(Campaign, (tenant_id, campaign_id))
+        if row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        return _view(row)
+
+
+def create_campaign(
+    tenant_id: str,
+    member_id: str,
+    *,
+    name: str,
+    connection_id: str,
+    template_id: str,
+    locale: str,
+    bindings: dict[str, Any],
+    recipient_filter: dict[str, Any],
+    idempotency_key: str,
+) -> tuple[dict[str, Any], bool]:
+    payload = _canonical_payload(
+        name=name,
+        connection_id=connection_id,
+        template_id=template_id,
+        locale=locale,
+        bindings=bindings,
+        recipient_filter=recipient_filter,
+    )
+    request_hash = _config_hash(payload)
+    audience = _prepare_audience(recipient_filter)
+    template_body, import_audience = _validate_template_and_import(
+        tenant_id=tenant_id,
+        connection_id=connection_id,
+        template_id=template_id,
+        import_id=recipient_filter.get("import_id"),
+        bindings=bindings,
+    )
+    audience.update(import_audience)
+    with db.session() as session:
+        existing = session.execute(
+            select(IdempotencyRecord).where(
+                IdempotencyRecord.tenant_id == tenant_id,
+                IdempotencyRecord.actor_type == "member",
+                IdempotencyRecord.actor_id == member_id,
+                IdempotencyRecord.operation == "campaign.create",
+                IdempotencyRecord.key == idempotency_key,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            if existing.request_hash != request_hash:
+                raise ServiceError(STATE_CONFLICT, "幂等键已用于不同请求", status_code=409)
+            return get_campaign(tenant_id, existing.resource_id or ""), False
+        row = Campaign(
+            tenant_id=tenant_id,
+            connection_id=connection_id,
+            message_template_id=template_id,
+            created_by=member_id,
+            name=name,
+            locale=locale,
+            content=template_body,
+            audience=audience,
+            variable_bindings=bindings,
+            source_import_id=recipient_filter.get("import_id"),
+            config_hash=request_hash,
+            status="draft",
+        )
+        session.add(row)
+        session.flush()
+        session.add(
+            IdempotencyRecord(
+                tenant_id=tenant_id,
+                actor_type="member",
+                actor_id=member_id,
+                operation="campaign.create",
+                key=idempotency_key,
+                request_hash=request_hash,
+                resource_id=row.id,
+                http_status=201,
+                expires_at=now() + timedelta(hours=24),
+            )
+        )
+        session.commit()
+        return _view(row), True
+
+
+def patch_campaign(
+    tenant_id: str,
+    campaign_id: str,
+    *,
+    expected_version: int,
+    changes: dict[str, Any],
+) -> dict[str, Any]:
+    with db.session() as session:
+        row = session.execute(
+            select(Campaign)
+            .where(Campaign.tenant_id == tenant_id, Campaign.id == campaign_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        if row.status != "draft":
+            raise ServiceError(STATE_CONFLICT, "只有草稿可以修改", status_code=409)
+        if row.version != expected_version:
+            raise ServiceError(VERSION_CONFLICT, "活动版本已变化", status_code=409)
+        name = changes.get("name", row.name)
+        connection_id = str(changes.get("connection_id", row.connection_id))
+        template_id = str(changes.get("message_template_id", row.message_template_id))
+        locale = changes.get("locale", row.locale)
+        bindings = changes.get("variable_bindings", row.variable_bindings)
+        recipient_filter = changes.get("recipient_filter", row.audience)
+        payload = _canonical_payload(
+            name=name,
+            connection_id=connection_id,
+            template_id=template_id,
+            locale=locale,
+            bindings=bindings,
+            recipient_filter=recipient_filter,
+        )
+        audience = _prepare_audience(recipient_filter)
+        template_body, import_audience = _validate_template_and_import(
+            tenant_id=tenant_id,
+            connection_id=connection_id,
+            template_id=template_id,
+            import_id=recipient_filter.get("import_id"),
+            bindings=bindings,
+        )
+        audience.update(import_audience)
+        row.name = name
+        row.connection_id = connection_id
+        row.message_template_id = template_id
+        row.locale = locale
+        row.content = template_body
+        row.audience = audience
+        row.variable_bindings = bindings
+        row.source_import_id = recipient_filter.get("import_id")
+        row.config_hash = _config_hash(payload)
+        row.validation_hash = None
+        row.validation_expires_at = None
+        row.version += 1
+        session.commit()
+        return _view(row)
+
+
+def validate_campaign(
+    tenant_id: str,
+    member_id: str,
+    campaign_id: str,
+    *,
+    expected_version: int,
+    idempotency_key: str,
+) -> tuple[dict[str, Any], bool]:
+    with db.session() as session:
+        row = session.execute(
+            select(Campaign)
+            .where(Campaign.tenant_id == tenant_id, Campaign.id == campaign_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        if row.status != "draft":
+            raise ServiceError(STATE_CONFLICT, "只有草稿可以验证", status_code=409)
+        if row.version != expected_version:
+            raise ServiceError(VERSION_CONFLICT, "活动版本已变化", status_code=409)
+        request_hash = hashlib.sha256(
+            json.dumps(
+                {"campaign_id": campaign_id, "version": row.version},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+        existing = session.execute(
+            select(IdempotencyRecord).where(
+                IdempotencyRecord.tenant_id == tenant_id,
+                IdempotencyRecord.actor_type == "member",
+                IdempotencyRecord.actor_id == member_id,
+                IdempotencyRecord.operation == "campaign.validate",
+                IdempotencyRecord.key == idempotency_key,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            if existing.request_hash != request_hash:
+                raise ServiceError(STATE_CONFLICT, "幂等键已用于不同请求", status_code=409)
+            return jobs_service.get_job(tenant_id, existing.resource_id or ""), False
+        run = JobRun(
+            tenant_id=tenant_id,
+            kind="campaign_validate",
+            resource_type="campaign",
+            resource_id=campaign_id,
+            initiator_type="member",
+            initiator_id=member_id,
+            expected_resource_version=row.version,
+            status="pending",
+            processed=0,
+            succeeded=0,
+            failed=0,
+            attempt=0,
+        )
+        session.add(run)
+        session.flush()
+        validation = CampaignValidation(
+            tenant_id=tenant_id,
+            campaign_id=campaign_id,
+            job_id=run.id,
+            campaign_version=row.version,
+            config_hash=row.config_hash,
+            expires_at=now() + _VALIDATION_TTL,
+        )
+        session.add(validation)
+        session.flush()
+        run.result_resource_type = "campaign_validation"
+        run.result_resource_id = validation.id
+        row.status = "validating"
+        row.validation_expires_at = validation.expires_at
+        session.add(
+            IdempotencyRecord(
+                tenant_id=tenant_id,
+                actor_type="member",
+                actor_id=member_id,
+                operation="campaign.validate",
+                key=idempotency_key,
+                request_hash=request_hash,
+                resource_id=run.id,
+                http_status=202,
+                expires_at=now() + timedelta(hours=24),
+            )
+        )
+        session.commit()
+        return jobs_service.get_job(tenant_id, run.id), True
+
+
+def get_validation(
+    tenant_id: str,
+    campaign_id: str,
+    validation_id: str,
+) -> dict[str, Any]:
+    with db.session() as session:
+        row = session.execute(
+            select(CampaignValidation).where(
+                CampaignValidation.tenant_id == tenant_id,
+                CampaignValidation.campaign_id == campaign_id,
+                CampaignValidation.id == validation_id,
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, "验证结果不存在", status_code=404)
+        campaign = session.get(Campaign, (tenant_id, campaign_id))
+        if campaign is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        if row.expires_at <= now():
+            raise ServiceError(STATE_CONFLICT, "验证结果已过期", status_code=409)
+        token = validation_service.validation_token(
+            validation_id=row.id,
+            campaign_id=campaign_id,
+            campaign_version=row.campaign_version,
+            config_hash=row.config_hash,
+            expires_at=row.expires_at,
+        )
+        return {
+            "id": row.id,
+            "campaign_id": campaign_id,
+            "campaign_version": row.campaign_version,
+            "config_hash": row.config_hash,
+            "validation_token": token,
+            "expires_at": iso(row.expires_at),
+            "eligible_count": row.eligible_count,
+            "suppressed_count": row.suppressed_count,
+            "errors": row.errors,
+            "campaign": _view(campaign),
+        }
