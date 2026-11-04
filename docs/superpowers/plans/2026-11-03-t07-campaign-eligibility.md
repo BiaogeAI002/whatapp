@@ -51,20 +51,20 @@ without a marketing grant stays in the audience fact table as
 
 ### Task 1: Freeze the eligibility contract
 
-- [ ] Update API11 to state that `eligible_count` requires a current grant,
+- [x] Update API11 to state that `eligible_count` requires a current grant,
       that latest withdraw and explicit suppression count as suppressed, and
       that missing grant evidence produces `CONSENT_MISSING`.
-- [ ] Update AC11.01-A with isolated fixtures for granted, missing-consent and
+- [x] Update AC11.01-A with isolated fixtures for granted, missing-consent and
       withdrawn contacts.
-- [ ] Update traceability maintenance text without adding a new F ID.
-- [ ] Commit the contract changes.
+- [x] Update traceability maintenance text without adding a new F ID.
+- [x] Commit the contract changes.
 
 ### Task 2: Add RED tests and consent fixtures
 
-- [ ] Add marketing grant events to the existing campaign fixture for Alice,
+- [x] Add marketing grant events to the existing campaign fixture for Alice,
       Bob and the missing-variable contact.
-- [ ] Add a no-consent contact to the fixture.
-- [ ] Extend the API test to assert:
+- [x] Add a no-consent contact to the fixture.
+- [x] Extend the API test to assert:
 
 ```python
 assert result["eligible_count"] == 3
@@ -74,37 +74,37 @@ assert {
 } == {"CONSENT_MISSING", "VARIABLE_MISSING"}
 ```
 
-- [ ] Run the focused test and confirm it fails because the no-consent contact
+- [x] Run the focused test and confirm it fails because the no-consent contact
       is currently counted as eligible.
-- [ ] Commit the failing tests and fixtures.
+- [x] Commit the failing tests and fixtures.
 
 ### Task 3: Implement consent-aware recipient materialization
 
-- [ ] Query latest WhatsApp marketing `ConsentEvent` rows for the selected
+- [x] Query latest WhatsApp marketing `ConsentEvent` rows for the selected
       recipient IDs in one tenant-bound query.
-- [ ] Treat only latest action `grant` as marketing consent.
-- [ ] Keep latest withdraw and explicit contact suppression in
+- [x] Treat only latest action `grant` as marketing consent.
+- [x] Keep latest withdraw and explicit contact suppression in
       `suppressed_count`.
-- [ ] Insert a pending recipient row with reason code `consent_missing` for a
+- [x] Insert a pending recipient row with reason code `consent_missing` for a
       non-suppressed contact without a current grant.
-- [ ] Add one `CONSENT_MISSING` error per such contact and do not increment
+- [x] Add one `CONSENT_MISSING` error per such contact and do not increment
       `eligible_count`.
-- [ ] Preserve variable fallback and existing `VARIABLE_MISSING` semantics.
-- [ ] Run the focused API/worker tests and commit.
+- [x] Preserve variable fallback and existing `VARIABLE_MISSING` semantics.
+- [x] Run the focused API/worker tests and commit.
 
 ### Task 4: Update acceptance seed and UI regression
 
-- [ ] Seed current marketing-grant events for Alice, Bob and the
+- [x] Seed current marketing-grant events for Alice, Bob and the
       missing-variable contact.
-- [ ] Seed a latest withdraw for the suppressed contact.
-- [ ] Add a contact with no consent event.
-- [ ] Assert the real browser result shows:
+- [x] Seed a latest withdraw for the suppressed contact.
+- [x] Add a contact with no consent event.
+- [x] Assert the real browser result shows:
       `eligible_count=1`, `suppressed_count=1`, `VARIABLE_MISSING=1`,
       `CONSENT_MISSING=1`.
-- [ ] Extend `CampaignView.test.ts` to prove consent failure codes are rendered
+- [x] Extend `CampaignView.test.ts` to prove consent failure codes are rendered
       through the existing error table.
-- [ ] Run Admin tests, typecheck, lint and build.
-- [ ] Commit the acceptance/UI update.
+- [x] Run Admin tests; typecheck, lint and build remain part of Task 5.
+- [x] Commit the acceptance/UI update.
 
 ### Task 5: Verification
 
