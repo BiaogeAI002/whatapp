@@ -75,6 +75,13 @@ def test_template_read_and_sync_are_tenant_scoped(client, campaign_setup):
     )
     assert replay.json()["data"]["id"] == data["id"]
 
+    no_csrf = client.post(
+        "/api/v1/message-templates/sync",
+        json={"connection_id": campaign_setup["connection_id"]},
+        headers={**ORIGIN, "Idempotency-Key": "message-sync-no-csrf"},
+    )
+    assert no_csrf.status_code == 403
+
     reader = campaign_setup["switch"](campaign_setup["reader"])
     denied = client.post(
         "/api/v1/message-templates/sync",
@@ -103,9 +110,12 @@ def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
         ),
     )
     assert first.status_code == 202, first.text
+    pending_url = first.json()["data"]["result_resource"]["url"]
+    assert client.get(pending_url, headers=ORIGIN).status_code == 409
     assert process_next_campaign_validation() is True
     job = client.get(first.json()["data"]["status_url"], headers=ORIGIN).json()["data"]
     assert job["status"] == "succeeded"
+    assert job["failed"] == 0
     assert job["result_resource"]["type"] == "campaign_validation"
     assert job["result_resource"]["url"].startswith(
         f"/api/v1/campaigns/{campaign['id']}/validations/"
@@ -210,10 +220,24 @@ def test_campaign_permissions_cross_tenant_and_duplicate_validation_replay(
         f"/api/v1/campaigns/{campaign['id']}/validate",
         headers=_headers(reader, key="reader-validation-key", version=campaign["version"]),
     ).status_code == 403
-
     campaign_setup["switch"](campaign_setup["other_editor"])
-    assert client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN).status_code == 404
+    assert client.get(
+        f"/api/v1/campaigns/{campaign['id']}",
+        headers=ORIGIN,
+    ).status_code == 404
 
+
+def test_template_cursor_rejects_changed_filters(client, campaign_setup):
+    campaign_setup["switch"](campaign_setup["editor"])
+    first = client.get("/api/v1/message-templates?limit=1", headers=ORIGIN)
+    assert first.status_code == 200
+    cursor = first.json()["page"]["next_cursor"]
+    assert cursor
+    changed = client.get(
+        f"/api/v1/message-templates?limit=1&locale=zz&cursor={cursor}",
+        headers=ORIGIN,
+    )
+    assert changed.status_code == 400
 
 def test_patch_invalidates_validation_hash_and_requires_cas(
     client,
@@ -229,6 +253,10 @@ def test_patch_invalidates_validation_hash_and_requires_cas(
     )
     assert queued.status_code == 202
     assert process_next_campaign_validation() is True
+    job = client.get(
+        queued.json()["data"]["status_url"],
+        headers=ORIGIN,
+    ).json()["data"]
 
     patched = client.patch(
         f"/api/v1/campaigns/{campaign['id']}",
@@ -237,6 +265,8 @@ def test_patch_invalidates_validation_hash_and_requires_cas(
     )
     assert patched.status_code == 200
     assert patched.json()["data"]["version"] == campaign["version"] + 1
+    stale_result = client.get(job["result_resource"]["url"], headers=ORIGIN)
+    assert stale_result.status_code == 409
     stale = client.patch(
         f"/api/v1/campaigns/{campaign['id']}",
         json={"name": "Stale update"},
@@ -253,3 +283,46 @@ def test_patch_invalidates_validation_hash_and_requires_cas(
             {"tenant": campaign_setup["tenant"]["id"], "id": campaign["id"]},
         ).one()
     assert row[0] is None
+
+
+def test_validation_worker_fails_closed_after_permission_revocation(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="revoked-permission-validation",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM role_permissions "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND role_id=UNHEX(REPLACE(:role,'-','')) "
+                "AND permission_code='campaigns.edit'"
+            ),
+            {
+                "tenant": campaign_setup["tenant"]["id"],
+                "role": editor["role_id"],
+            },
+        )
+    assert process_next_campaign_validation() is True
+    job = client.get(
+        queued.json()["data"]["status_url"],
+        headers=ORIGIN,
+    ).json()["data"]
+    assert job["status"] == "failed"
+    assert job["error_code"] == "INITIATOR_PERMISSION_REVOKED"
+    campaign_now = client.get(
+        f"/api/v1/campaigns/{campaign['id']}",
+        headers=ORIGIN,
+    )
+    assert campaign_now.json()["data"]["status"] == "draft"

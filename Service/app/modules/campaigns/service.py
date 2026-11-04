@@ -405,6 +405,20 @@ def get_validation(
         campaign = session.get(Campaign, (tenant_id, campaign_id))
         if campaign is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.id == row.job_id,
+            )
+        ).scalar_one_or_none()
+        if job is None or job.status != "succeeded":
+            raise ServiceError(STATE_CONFLICT, "验证任务尚未成功完成", status_code=409)
+        if (
+            campaign.version != row.campaign_version
+            or campaign.config_hash != row.config_hash
+            or campaign.validation_hash != row.config_hash
+        ):
+            raise ServiceError(STATE_CONFLICT, "验证结果已因活动变化失效", status_code=409)
         if row.expires_at <= now():
             raise ServiceError(STATE_CONFLICT, "验证结果已过期", status_code=409)
         token = validation_service.validation_token(

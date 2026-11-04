@@ -78,6 +78,12 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_message_templates_tenant"),
         sa.PrimaryKeyConstraint("tenant_id", "id", name="pk_message_templates"),
+        sa.UniqueConstraint(
+            "tenant_id",
+            "connection_id",
+            "external_id",
+            name="uq_message_templates_external",
+        ),
         sa.CheckConstraint(
             "approval in ('unverified','pending','approved','rejected','disabled')",
             name="chk_message_templates_approval",
