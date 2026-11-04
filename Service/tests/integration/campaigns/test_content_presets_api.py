@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.campaigns.models import Campaign
 from app.modules.content_presets.models import ContentPreset
+from app.modules.message_templates.models import MessageTemplate
 
 ORIGIN = {"Origin": "http://testserver"}
 
@@ -92,6 +93,10 @@ def test_content_preset_crud_version_archive_and_tenant_scope(
         json={"name": "Cross tenant"},
         headers=_headers(other_editor, version=2),
     ).status_code == 404
+    assert client.delete(
+        f"/api/v1/content-presets/{preset['id']}",
+        headers=_headers(other_editor),
+    ).status_code == 404
 
 
 def test_content_preset_rejects_duplicate_invalid_and_media_inputs(
@@ -116,6 +121,15 @@ def test_content_preset_rejects_duplicate_invalid_and_media_inputs(
         {**_payload("Empty"), "body": ""},
         {**_payload("Malformed"), "body": "Hello {{first_name"},
         {**_payload("Undeclared"), "variable_keys": []},
+        {
+            **_payload("Duplicate keys"),
+            "variable_keys": ["first_name", "first_name"],
+        },
+        {
+            **_payload("Too many keys"),
+            "body": " ".join(f"{{{{v{index}}}}}" for index in range(21)),
+            "variable_keys": [f"v{index}" for index in range(21)],
+        },
         {**_payload("Media"), "media_file_id": str(uuid.uuid4())},
         {**_payload("URL"), "media_url": "https://example.test/a.png"},
     ):
@@ -133,11 +147,44 @@ def test_content_preset_rejects_duplicate_invalid_and_media_inputs(
     )
     assert no_csrf.status_code == 403
 
+    preset = client.post(
+        "/api/v1/content-presets",
+        json=_payload("Patch target"),
+        headers=_headers(editor),
+    ).json()["data"]
+    for field, value in (
+        ("media_file_id", str(uuid.uuid4())),
+        ("file_id", str(uuid.uuid4())),
+        ("media_url", "https://example.test/a.png"),
+    ):
+        patched = client.patch(
+            f"/api/v1/content-presets/{preset['id']}",
+            json={field: value},
+            headers=_headers(editor, version=1),
+        )
+        assert patched.status_code == 422, (field, patched.text)
+
 
 def test_content_preset_requires_edit_permission(client, campaign_setup):
-    campaign_setup["switch"](campaign_setup["reader"])
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    preset = _create_preset(client, editor, name="Permission target")
+    reader = campaign_setup["switch"](campaign_setup["reader"])
     denied = client.get("/api/v1/content-presets", headers=ORIGIN)
     assert denied.status_code == 403
+    assert client.post(
+        "/api/v1/content-presets",
+        json=_payload("Reader create"),
+        headers=ORIGIN,
+    ).status_code == 403
+    assert client.patch(
+        f"/api/v1/content-presets/{preset['id']}",
+        json={"name": "Reader patch"},
+        headers=_headers(reader, version=1),
+    ).status_code == 403
+    assert client.delete(
+        f"/api/v1/content-presets/{preset['id']}",
+        headers=_headers(reader),
+    ).status_code == 403
 
 
 def test_content_preset_patch_creates_no_send_or_provider_effects(
@@ -181,9 +228,17 @@ def test_content_preset_name_is_tenant_scoped(db_engine, client, campaign_setup)
         json=_payload("A only"),
         headers=_headers(editor),
     ).status_code == 201
+    other_editor = campaign_setup["switch"](campaign_setup["other_editor"])
+    assert client.post(
+        "/api/v1/content-presets",
+        json=_payload("A only"),
+        headers=_headers(other_editor),
+    ).status_code == 201
     with Session(db_engine) as session:
         rows = list(session.execute(select(ContentPreset)).scalars())
-    assert len(rows) == 1
+    assert len(rows) == 2
+    assert {row.name for row in rows} == {"A only"}
+    assert len({row.tenant_id for row in rows}) == 2
 
 
 def _create_preset(client, actor, *, name: str = "Campaign preset") -> dict:
@@ -342,6 +397,60 @@ def test_campaign_content_preset_pair_and_tenant_validation(
         },
     )
     assert cross_tenant.status_code == 404
+
+
+def test_campaign_without_preset_ignores_template_content_preset_key(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    with Session(db_engine) as session:
+        template = session.get(
+            MessageTemplate,
+            (
+                campaign_setup["tenant"]["id"],
+                campaign_setup["approved_template"],
+            ),
+        )
+        assert template is not None
+        template.body_schema = {
+            "variables": {},
+            "content_preset": {
+                "id": str(uuid.uuid4()),
+                "version": 99,
+                "name": "Template claim",
+                "body": "Not a preset",
+                "locale": "zh-CN",
+                "variable_keys": [],
+            },
+        }
+        session.commit()
+
+    created = client.post(
+        "/api/v1/campaigns",
+        json={
+            "name": "Template key campaign",
+            "connection_id": campaign_setup["connection_id"],
+            "message_template_id": campaign_setup["approved_template"],
+            "locale": "zh-CN",
+            "variable_bindings": {},
+            "recipient_filter": {"tags": ["vip"]},
+        },
+        headers={
+            **_headers(editor),
+            "Idempotency-Key": "template-content-preset-key",
+        },
+    )
+    assert created.status_code == 201, created.text
+    campaign = created.json()["data"]
+    assert campaign["content_preset_id"] is None
+    assert campaign["content_preset_version"] is None
+    assert campaign["content_preset_snapshot"] is None
+
+    current = client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN)
+    assert current.status_code == 200, current.text
+    assert current.json()["data"]["content_preset_snapshot"] is None
 
 
 def test_content_preset_variable_key_order_is_not_part_of_contract(
