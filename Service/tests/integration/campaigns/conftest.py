@@ -15,6 +15,8 @@ PERMISSIONS = (
     "message_templates.sync",
     "campaigns.read",
     "campaigns.edit",
+    "contacts.read",
+    "messages.read",
 )
 
 
@@ -115,7 +117,11 @@ def campaign_setup(
     reader = actor(
         selected_tenant=tenant,
         login_name="campaign-reader",
-        codes=("message_templates.read", "campaigns.read"),
+        codes=(
+            "message_templates.read",
+            "campaigns.read",
+            "contacts.read",
+        ),
     )
     other_editor = actor(
         selected_tenant=other_tenant,

@@ -300,6 +300,200 @@ def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
     ].eligibility == "suppressed"
 
 
+def _run_campaign_validation(client, actor, campaign, key):
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(actor, key=key, version=campaign["version"]),
+    )
+    assert queued.status_code == 202, queued.text
+    assert process_next_campaign_validation() is True
+    return client.get(
+        queued.json()["data"]["status_url"],
+        headers=ORIGIN,
+    ).json()["data"]
+
+
+def test_recipient_previews_are_masked_and_pinned_to_validation(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    job = _run_campaign_validation(
+        client,
+        editor,
+        campaign,
+        "recipient-preview-validation",
+    )
+    assert job["status"] == "succeeded"
+
+    with db_engine.connect() as connection:
+        before = connection.execute(
+            text(
+                "SELECT "
+                "(SELECT COUNT(*) FROM messages) AS messages, "
+                "(SELECT COUNT(*) FROM delivery_attempts) AS delivery_attempts, "
+                "(SELECT COUNT(*) FROM quota_reservations) AS quota_reservations, "
+                "(SELECT COUNT(*) FROM job_runs "
+                " WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                " AND kind IN ('message_delivery','message_template_sync')) "
+                " AS provider_jobs"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).mappings().one()
+
+    response = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews?limit=100",
+        headers=ORIGIN,
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["Cache-Control"] == "private, no-store"
+    rows = response.json()["data"]
+    assert len(rows) == 5
+    assert all("phone" not in row for row in rows)
+    assert all(row["phone_masked"].startswith("+") for row in rows)
+    assert all(len(row["snapshot_hash"]) == 64 for row in rows)
+    assert {
+        row["reason_code"] for row in rows if row["reason_code"] is not None
+    } >= {"consent_missing", "variable_missing"}
+    missing = next(row for row in rows if row["reason_code"] == "variable_missing")
+    assert missing["missing_variables"] == ["first_name"]
+    consent = next(row for row in rows if row["reason_code"] == "consent_missing")
+    assert consent["missing_variables"] == []
+
+    with db_engine.connect() as connection:
+        after = connection.execute(
+            text(
+                "SELECT "
+                "(SELECT COUNT(*) FROM messages) AS messages, "
+                "(SELECT COUNT(*) FROM delivery_attempts) AS delivery_attempts, "
+                "(SELECT COUNT(*) FROM quota_reservations) AS quota_reservations, "
+                "(SELECT COUNT(*) FROM job_runs "
+                " WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                " AND kind IN ('message_delivery','message_template_sync')) "
+                " AS provider_jobs"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).mappings().one()
+    assert dict(after) == dict(before) == {
+        "messages": 0,
+        "delivery_attempts": 0,
+        "quota_reservations": 0,
+        "provider_jobs": 0,
+    }
+
+
+def test_recipient_preview_requires_current_validation(client, campaign_setup):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    before = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews",
+        headers=ORIGIN,
+    )
+    assert before.status_code == 409
+
+    _run_campaign_validation(
+        client,
+        editor,
+        campaign,
+        "recipient-preview-expiry",
+    )
+    changed = client.patch(
+        f"/api/v1/campaigns/{campaign['id']}",
+        json={"name": "Changed after validation"},
+        headers=_headers(editor, version=campaign["version"]),
+    )
+    assert changed.status_code == 200
+    stale = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews",
+        headers=ORIGIN,
+    )
+    assert stale.status_code == 409
+
+
+def test_recipient_preview_permissions_and_tenant_scope(client, campaign_setup):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    _run_campaign_validation(
+        client,
+        editor,
+        campaign,
+        "recipient-preview-permissions",
+    )
+
+    reader = campaign_setup["switch"](campaign_setup["reader"])
+    denied = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews",
+        headers=ORIGIN,
+    )
+    assert denied.status_code == 403
+
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    assert client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews",
+        headers=ORIGIN,
+    ).status_code == 200
+
+    campaign_setup["switch"](campaign_setup["other_editor"])
+    assert client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews",
+        headers=ORIGIN,
+    ).status_code == 404
+    assert client.get(
+        "/api/v1/campaigns/"
+        f"{campaign['id']}/recipient-previews"
+        f"?contact_id={campaign_setup['contacts']['alice']['id']}",
+        headers=ORIGIN,
+    ).status_code == 404
+
+
+def test_recipient_preview_contact_filter_and_bound_cursor(client, campaign_setup):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    _run_campaign_validation(
+        client,
+        editor,
+        campaign,
+        "recipient-preview-cursor",
+    )
+
+    first = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews?limit=2",
+        headers=ORIGIN,
+    )
+    assert first.status_code == 200
+    cursor = first.json()["page"]["next_cursor"]
+    assert cursor
+    second = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews"
+        f"?limit=2&cursor={cursor}",
+        headers=ORIGIN,
+    )
+    assert second.status_code == 200
+    first_ids = {row["contact_id"] for row in first.json()["data"]}
+    second_ids = {row["contact_id"] for row in second.json()["data"]}
+    assert first_ids.isdisjoint(second_ids)
+
+    changed = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews"
+        f"?limit=2&contact_id={campaign_setup['contacts']['alice']['id']}"
+        f"&cursor={cursor}",
+        headers=ORIGIN,
+    )
+    assert changed.status_code == 400
+
+    filtered = client.get(
+        f"/api/v1/campaigns/{campaign['id']}/recipient-previews"
+        f"?contact_id={campaign_setup['contacts']['alice']['id']}",
+        headers=ORIGIN,
+    )
+    assert filtered.status_code == 200
+    assert [row["contact_id"] for row in filtered.json()["data"]] == [
+        campaign_setup["contacts"]["alice"]["id"]
+    ]
+
+
 def test_expired_validation_result_is_rejected(client, campaign_setup, db_engine):
     editor = campaign_setup["switch"](campaign_setup["editor"])
     campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
