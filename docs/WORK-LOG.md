@@ -1,5 +1,32 @@
 # 文档工作记录
 
+## 2026-11-04：F20.02 私有文件存储用量
+
+- GPT 额度不可用期间切换至既有的 `T12 / F20.02` 主线，不进入媒体、
+  campaign 发送或新的 F 编号。新分支从 `origin/main@722a0da` 创建。
+- 新增 M-only `GET /api/v1/files/usage`，要求当前 `files.read`，返回
+  `stored_file_count/stored_bytes/ready_file_count/ready_bytes/
+  processing_file_count/processing_bytes`。统计租户内已写入私有存储的
+  文件，排除 `pending_upload` 和 `deleted`；隐私流程隐藏文件只计入总量，
+  不返回 ID、文件名、storage key、路径或 URL。
+- 接口定位为准确用量读取，不设置额度、不执行配额、不调用 provider，
+  不包含预览/缩略图或计费。响应 `Cache-Control: private, no-store`。
+- `/files` 页面改用服务端全租户用量，非当前分页求和；用量失败不阻断文件
+  列表，删除成功后同时刷新列表与用量。
+- RED→GREEN：先证明 `/files/usage` 被 `/{id}` 当作 UUID 导致 422，再补
+  service/DTO/route；API Client、registry 和 FilesView 均先失败后通过。
+- 定向门禁：F20 文件域/OpenAPI **61 passed**，API Client **57 passed**，
+  FilesView/registry **28 passed**，Admin 全量 **301 passed**；Admin
+  typecheck/lint/build 通过。
+- 最终唯一库 `wa_f20_file_usage_test`：全后端 **1309 passed / 40:46**，
+  line **92.93%** / branch **80.93%**，Ruff、mypy 196 files 和
+  `alembic check` 通过。
+- 并行真实 Chrome/MySQL：默认 20 行、全量 27 行，KPI 为
+  `23 / 1 / 0 / 290 B`；pending/deleted 排除，tenant B 500 bytes 不混入，
+  无 demo fallback。截图 SHA-256
+  `75d661bfbe77bde23acfa81b7f99fe9ea602984d595ef2707daa599b0ede082b`。
+- 本切片不关闭完整文件配额验收，不合并 `main`。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成

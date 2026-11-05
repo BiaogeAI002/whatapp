@@ -5,6 +5,22 @@
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = f9c190c`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
+## IMPACT-041：F20.02 私有文件存储用量（2026-11-04）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| API | 新增 M-only `GET /files/usage`，要求 `files.read` 和 `private, no-store` | 不设置/执行额度，不新增写命令 |
+| 聚合 | tenant-bound `stored/ready/processing` 文件数与字节；`pending_upload`、`deleted` 不计入 | 聚合包含隐私隐藏文件，只返回总量，不暴露文件名/ID/路径 |
+| 前端 | `/files` 使用服务端全租户用量；用量读取失败不清空文件列表；删除后刷新用量 | 不新增媒体预览、缩略图、公开分享或批量删除 |
+| 契约 | runtime/手写 OpenAPI、生成 TypeScript、API Client 和 registry 同步 | 手写 OpenAPI 从 109 增至 110 路径 |
+| 数据 | 无表、列、索引或 migration 变化 | 文件上限和超限拒绝仍待后续批准 |
+| 安全 | 普通 M 权限读取、跨租户隔离、字段白名单和零 provider 调用 | 不把用量误称为账单、套餐或已执行配额 |
+
+证据见 [F20.02 文件存储用量验收](F20.02-FILE-STORAGE-USAGE-TEST.md)和
+[Chrome 验收](F20.02-FILE-STORAGE-USAGE-BROWSER-TEST.md)。最终全后端
+**1309 passed / 40:46**，line **92.93%** / branch **80.93%**；本分支
+不合并 `main`。
+
 ## IMPACT-040：REV-025–042 公告、隐私、通知、备份和 Job 补审（2026-11-01）
 
 | 影响面 | 修正 | 边界 |

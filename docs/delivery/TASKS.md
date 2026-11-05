@@ -4,11 +4,13 @@
 
 > 执行阶段先用 `superpowers:writing-plans` 将已批准工作包转成包含实际测试代码、精确实现路径、预期失败/通过命令的小任务，再按 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 实施。本文是任务登记，不是已批准逐行代码计划。
 
-## 当前实施与补审状态（2026-11-01）
+## 当前实施与补审状态（2026-11-04）
 
 - 本次文档同步前 `main` / `origin/main = 833aab6`；两批修复已合并并推送。
 - REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
+- F20.02 文件存储用量已在独立分支实现：M-only 读取租户私有文件聚合，
+  只展示全租户字节/ready/processing，不设置或执行额度；不包含媒体预览。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
 ## 1. 本轮文档任务
@@ -603,3 +605,20 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 ## 2026-11-01 REV-025–042 技术补审
 
 本批覆盖公告/字典、审计、Job 读取/取消/重试/恢复、隐私导出/擦除、通知、备份、连接/平台 Job 共 18 项。逐项发现与最终门禁见[技术补审报告](REV-025-042-TECHNICAL-REVIEW.md)，当前状态以[审核登记表](REVIEW-APPROVAL-REGISTER.md)为准。历史 local accepted、independent review pending 和未合并说明仅记录当时状态，不覆盖本次结论；完整 T12/T14、真实 SMTP 与 OPS-001 不由技术补审自动转 done。
+
+## F20.02 私有文件存储用量（2026-11-04）
+
+- [x] M-only `GET /api/v1/files/usage` 要求 `files.read`，返回
+  `stored_file_count/stored_bytes/ready_file_count/ready_bytes/
+  processing_file_count/processing_bytes`。
+- [x] 聚合按 tenant 隔离；排除 `pending_upload/deleted`，包含已写入私有
+  存储的其他状态，不返回文件 ID、名称、路径或 storage key。
+- [x] `/files` 改用服务端全租户用量，用量失败不回退 demo、不清空文件表；
+  删除完成后同时刷新列表和用量。
+- [x] API Client、Generate TypeScript、手写/runtime OpenAPI 和 registry
+  同步；端点只读且响应 `private, no-store`。
+- [x] 最终唯一 MySQL 全后端 **1309 passed / 40:46**，line **92.93%** /
+  branch **80.93%**；Ruff、mypy 196、`alembic check` 通过。
+- [x] 真实 Chrome/MySQL 显示全租户 KPI `23 / 1 / 0 / 290 B`，默认 20 行、
+  全量 27 行；pending/deleted 排除且无 demo fallback。
+- [ ] 文件额度上限、拒绝写入、预览/缩略图、公开分享和计费仍不在本切片。

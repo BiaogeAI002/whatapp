@@ -1,6 +1,6 @@
 {
   "version": "0.3.0-draft",
-  "date": "2026-09-24",
+  "date": "2026-11-04",
   "approval_status": "partial",
   "product_implementation_status": "t02_identity_p1_p5_done",
   "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01 skeleton was accepted (2026-09-16); T02-P1 tenant M-face (2026-09-21), T02-P2 platform P-face + login throttling (2026-09-23), T02-P3 orgs/members/roles/grants + P-face tenants (2026-09-23) and T02-P4 support-access S face (2026-09-23) and T02-P5 password reset / switch-tenant / sessions management (2026-09-24) passed real MySQL CI; T02 identity phases P1-P5 are complete. Business domains T03+ remain unimplemented.",
@@ -1062,9 +1062,9 @@
     {
       "id": "F20",
       "maintenance": {
-        "date": "2026-11-01",
-        "review": "REV-018/020/021/022/023/024 passed (REV-016-024-TECHNICAL-REVIEW.md); REV-025/026 current GPT technical review passed 2026-11-01 (REV-025-042-TECHNICAL-REVIEW.md)",
-        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B and F20.02-B2A provide member/M-auth-session-bound 60-second tickets and purpose-aware GET/HEAD/Range; F20.02-A adds guarded asynchronous deletion; F20.02-B1 retains expired Export bytes safely; F20.03-A adds M-only draft/publish/stop announcements with explicit organization audiences; F20.03-B adds fixed-category immutable-code dictionary selection values without fabricated reference counts",
+        "date": "2026-11-04",
+        "review": "REV-018/020/021/022/023/024 passed; REV-025/026 passed; F20.02 storage usage is local implementation pending independent review",
+        "scope": "F20.01-A private upload/scan/handoff core remains accepted; F20.01-B and F20.02-B2A provide member/M-auth-session-bound 60-second tickets and purpose-aware GET/HEAD/Range; F20.02-A adds guarded asynchronous deletion and tenant-wide file usage aggregation; F20.02-B1 retains expired Export bytes safely; F20.03-A adds M-only announcements; F20.03-B adds dictionary values; file quota limits remain unimplemented",
         "tests": [
           "Service/tests/unit/files/test_scanner.py",
           "Service/tests/unit/files/test_storage.py",
@@ -1077,6 +1077,9 @@
           "Service/tests/integration/files/test_file_retention.py",
           "Service/tests/integration/files/test_file_retention_worker.py",
           "Service/tests/integration/files/test_private_file_downloads.py",
+          "Service/tests/integration/files/test_file_usage_api.py",
+          "scripts/f2002_usage_acceptance_seed.py",
+          "scripts/f2002_usage_browser_acceptance.py",
           "Service/tests/integration/announcements/test_announcements_api.py",
           "Service/tests/integration/announcements/test_rev26_announcements_migration.py",
           "Service/tests/integration/dictionaries/test_dictionaries_api.py",
@@ -1094,10 +1097,12 @@
           "docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md",
           "docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md",
           "docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md",
+          "docs/delivery/F20.02-FILE-STORAGE-USAGE-TEST.md",
+          "docs/delivery/F20.02-FILE-STORAGE-USAGE-BROWSER-TEST.md",
           "docs/delivery/F20.03A-ANNOUNCEMENTS-TEST.md",
           "docs/delivery/F20.03B-DICTIONARIES-TEST.md"
         ],
-        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md; docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md; docs/delivery/artifacts/f20.02a/acceptance-result.json; docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md; docs/delivery/artifacts/f20.02b1/acceptance-result.json; docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md; docs/delivery/artifacts/f20.02b2a/acceptance-result.json; docs/delivery/F20.03A-ANNOUNCEMENTS-TEST.md; docs/delivery/artifacts/f20.03a/acceptance-result.json; docs/delivery/F20.03B-DICTIONARIES-TEST.md; docs/delivery/artifacts/f20.03b/acceptance-result.json; docs/delivery/REV-016-024-TECHNICAL-REVIEW.md; docs/delivery/REV-025-042-TECHNICAL-REVIEW.md"
+        "evidence": "docs/delivery/API10-F1001C-LOCAL-MANUAL-TEST.md; docs/delivery/API10-F1003A-LOCAL-MANUAL-TEST.md; docs/delivery/F20.02A-FILE-SAFE-DELETE-TEST.md; docs/delivery/artifacts/f20.02a/acceptance-result.json; docs/delivery/F20.02B1-EXPIRED-FILE-RETENTION-TEST.md; docs/delivery/artifacts/f20.02b1/acceptance-result.json; docs/delivery/F20.02B2A-PRIVATE-FILE-DOWNLOAD-TEST.md; docs/delivery/artifacts/f20.02b2a/acceptance-result.json; docs/delivery/F20.02-FILE-STORAGE-USAGE-TEST.md; docs/delivery/F20.02-FILE-STORAGE-USAGE-BROWSER-TEST.md; docs/delivery/artifacts/f20.02-file-usage/acceptance-result.json; docs/delivery/F20.03A-ANNOUNCEMENTS-TEST.md; docs/delivery/artifacts/f20.03a/acceptance-result.json; docs/delivery/F20.03B-DICTIONARIES-TEST.md; docs/delivery/artifacts/f20.03b/acceptance-result.json; docs/delivery/REV-016-024-TECHNICAL-REVIEW.md; docs/delivery/REV-025-042-TECHNICAL-REVIEW.md"
       },
       "requirements": [
         "F20.01",
@@ -1109,7 +1114,7 @@
         "A20",
         "B22"
       ],
-      "disposition": "f20_01a_private_file_core_f20_01b_export_download_f20_02a_safe_delete_f20_02b1_expired_export_retention_f20_02b2a_private_download_f20_03a_announcement_publishing_and_f20_03b_dictionary_management_connected_generic_f20_remaining_planned",
+      "disposition": "f20_01a_private_file_core_f20_01b_export_download_f20_02a_safe_delete_and_storage_usage_f20_02b1_expired_export_retention_f20_02b2a_private_download_f20_03a_announcement_publishing_and_f20_03b_dictionary_management_connected_generic_f20_quota_preview_remaining_planned",
       "flows": [
         "WF11"
       ],
