@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import filetype  # type: ignore[import-untyped]
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -845,6 +845,52 @@ def get_file(tenant_id: str, file_id: str) -> dict[str, Any]:
             row,
             references=list_file_references(session, tenant_id, file_id),
         )
+
+
+def file_usage(tenant_id: str) -> dict[str, int]:
+    """统计已占用私有存储的文件；未上传和已删除文件不占当前字节配额。"""
+
+    stored_statuses = {
+        "quarantined",
+        "scanning",
+        "ready",
+        "rejected",
+        "retrying",
+        "failed",
+    }
+    processing_statuses = {"quarantined", "scanning", "retrying"}
+    with db.session() as session:
+        rows = session.execute(
+            select(
+                FileRecord.status,
+                func.count(FileRecord.id),
+                func.coalesce(func.sum(FileRecord.size_bytes), 0),
+            )
+            .where(FileRecord.tenant_id == tenant_id)
+            .group_by(FileRecord.status)
+        ).all()
+    by_status = {
+        str(status): (int(count), int(total_bytes))
+        for status, count, total_bytes in rows
+    }
+
+    def totals(statuses: set[str]) -> tuple[int, int]:
+        return (
+            sum(by_status.get(status, (0, 0))[0] for status in statuses),
+            sum(by_status.get(status, (0, 0))[1] for status in statuses),
+        )
+
+    stored_count, stored_bytes = totals(stored_statuses)
+    ready_count, ready_bytes = totals({"ready"})
+    processing_count, processing_bytes = totals(processing_statuses)
+    return {
+        "stored_file_count": stored_count,
+        "stored_bytes": stored_bytes,
+        "ready_file_count": ready_count,
+        "ready_bytes": ready_bytes,
+        "processing_file_count": processing_count,
+        "processing_bytes": processing_bytes,
+    }
 
 
 def list_files(

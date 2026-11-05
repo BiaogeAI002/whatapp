@@ -87,6 +87,7 @@ export {
   type Envelope,
   type ExportView,
   type FileListEnvelope,
+  type FileUsageView,
   type FileView,
   type InvitationIssueEnvelope,
   type InvitationView,

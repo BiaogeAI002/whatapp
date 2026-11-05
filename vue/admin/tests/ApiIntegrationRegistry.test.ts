@@ -347,6 +347,7 @@ describe('frontend API integration registry', () => {
     expect(safeDelete?.apiMethods).toEqual([
       'listPrivateFiles',
       'getPrivateFile',
+      'getFileUsage',
       'deletePrivateFile',
       'getJob',
     ])

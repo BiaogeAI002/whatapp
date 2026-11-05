@@ -3186,6 +3186,50 @@
         "title": "FileReferenceView",
         "type": "object"
       },
+      "FileUsageView": {
+        "properties": {
+          "processing_bytes": {
+            "minimum": 0.0,
+            "title": "Processing Bytes",
+            "type": "integer"
+          },
+          "processing_file_count": {
+            "minimum": 0.0,
+            "title": "Processing File Count",
+            "type": "integer"
+          },
+          "ready_bytes": {
+            "minimum": 0.0,
+            "title": "Ready Bytes",
+            "type": "integer"
+          },
+          "ready_file_count": {
+            "minimum": 0.0,
+            "title": "Ready File Count",
+            "type": "integer"
+          },
+          "stored_bytes": {
+            "minimum": 0.0,
+            "title": "Stored Bytes",
+            "type": "integer"
+          },
+          "stored_file_count": {
+            "minimum": 0.0,
+            "title": "Stored File Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored_file_count",
+          "stored_bytes",
+          "ready_file_count",
+          "ready_bytes",
+          "processing_file_count",
+          "processing_bytes"
+        ],
+        "title": "FileUsageView",
+        "type": "object"
+      },
       "FileView": {
         "properties": {
           "created_at": {
@@ -7649,6 +7693,23 @@
           "trace_id"
         ],
         "title": "SingleEnvelope[ExportView]",
+        "type": "object"
+      },
+      "SingleEnvelope_FileUsageView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FileUsageView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[FileUsageView]",
         "type": "object"
       },
       "SingleEnvelope_FileView_": {
@@ -20943,6 +21004,150 @@
           }
         ],
         "summary": "Create Upload Intent",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/usage": {
+      "get": {
+        "operationId": "get_file_usage_api_v1_files_usage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_FileUsageView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "Get File Usage",
         "tags": [
           "files"
         ]

@@ -734,6 +734,34 @@ describe('ApiClient', () => {
     ).toBeUndefined()
   })
 
+  it('reads the exact F20.02 tenant file usage aggregate', async () => {
+    const calls: Array<{ input: unknown; init?: RequestInit }> = []
+    const usage = {
+      stored_file_count: 7,
+      stored_bytes: 10485760,
+      ready_file_count: 5,
+      ready_bytes: 8388608,
+      processing_file_count: 1,
+      processing_bytes: 524288,
+    }
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        calls.push({ input, init })
+        return jsonResponse(200, { data: usage, trace_id: 'file-usage' })
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.getFileUsage()
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.input).toBe('/api/v1/files/usage')
+    expect(calls[0]?.init?.method ?? 'GET').toBe('GET')
+    expect(calls[0]?.init?.headers).not.toHaveProperty('X-CSRF-Token')
+    expect(calls[0]?.init?.headers).not.toHaveProperty('If-Match')
+    expect(calls[0]?.init?.headers).not.toHaveProperty('Idempotency-Key')
+    expect(result.data).toEqual(usage)
+  })
+
   it('creates, reads and downloads F10.01-C import error exports', async () => {
     const importId = '99999999-9999-4999-8999-999999999999'
     const exportId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

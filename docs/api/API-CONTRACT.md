@@ -369,6 +369,9 @@ namespace 只允许 branding/security/messaging/translation/email/sms/storage。
 
 ### API20 文件、公告、字典（F20）
 
+F20.02 文件存储用量：GET `/files/usage` M（`files.read`）返回
+`FileUsageView={stored_file_count,stored_bytes,ready_file_count,ready_bytes,processing_file_count,processing_bytes}`。`stored` 统计已写入租户私有存储且状态不是 `pending_upload/deleted` 的文件；`ready` 仅统计 `ready`；`processing` 统计 `quarantined/scanning/retrying`。统计包含隐私流程隐藏文件的总量，但不返回文件 ID、名称、路径或其他可枚举字段。本读取不设置或执行配额，不调用 provider，不修改文件，响应 `Cache-Control: private, no-store`。
+
 F20.01-A 冻结私有联系人文件核心：POST `/files/upload-intents` M `files.write`+CSRF+Idempotency-Key `{filename,mime,size_bytes,purpose:"contact_import"}`，仅允许 `text/csv`、`application/vnd.ms-excel`、XLSX MIME 且不超过 10 MiB -> 201 `{file_id,upload_url,expires_at,version}`。`upload_url` 是 15 分钟、单对象、单次写入的 `/api/v1/file-uploads/{256-bit-token}`；服务端只存 token SHA-256，明文不接受客户端 storage key。响应丢失后的同内容幂等重试复用 File 并轮换尚未消费的 capability；已消费 token 重放 404 `UPLOAD_TOKEN_INVALID`，过期 410 `UPLOAD_TOKEN_EXPIRED`。
 
 PUT `/file-uploads/{token}` 仍要求同一 M 会话、`files.write`、CSRF 和 File 创建人；要求 Content-Length，流式限长、计算 SHA-256、以字节探测 CSV/XLS/XLSX，全部通过后原子移入私有隔离区并返回 204。声明类型不符返回 `FILE_TYPE_NOT_ALLOWED`，超限返回 `FILE_TOO_LARGE`；失败不留下 `.part` 或半对象。

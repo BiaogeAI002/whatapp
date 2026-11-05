@@ -69,11 +69,69 @@ beforeEach(() => {
       },
     })
   })
+  vi.spyOn(api, 'getFileUsage').mockResolvedValue({
+    data: {
+      stored_file_count: 1,
+      stored_bytes: readyFile.size_bytes,
+      ready_file_count: 1,
+      ready_bytes: readyFile.size_bytes,
+      processing_file_count: 0,
+      processing_bytes: 0,
+    },
+    trace_id: 'file-usage',
+  })
 })
 
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
 
 describe('FilesView', () => {
+  it('shows tenant-wide server usage instead of the current page sum', async () => {
+    vi.mocked(api.getFileUsage).mockResolvedValueOnce({
+      data: {
+        stored_file_count: 7,
+        stored_bytes: 10 * 1024 * 1024,
+        ready_file_count: 5,
+        ready_bytes: 8 * 1024 * 1024,
+        processing_file_count: 1,
+        processing_bytes: 512 * 1024,
+      },
+      trace_id: 'file-usage-server',
+    })
+    vi.spyOn(api, 'listPrivateFiles').mockResolvedValue(
+      fileList([readyFile]),
+    )
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.getFileUsage).toHaveBeenCalledTimes(1)
+    expect(
+      wrapper.findAll('.content-kpis strong').map(item => item.text()),
+    ).toEqual(['5', '1', '0', '10.0 MiB'])
+  })
+
+  it('keeps files usable when usage loading fails', async () => {
+    vi.mocked(api.getFileUsage).mockRejectedValueOnce(
+      new ApiError(
+        'internal',
+        '用量暂不可读取',
+        503,
+        null,
+        'trace-file-usage',
+      ),
+    )
+    vi.spyOn(api, 'listPrivateFiles').mockResolvedValue(
+      fileList([readyFile]),
+    )
+
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('contacts.csv')
+    expect(wrapper.text()).toContain('HTTP 503')
+    expect(wrapper.text()).toContain('trace-file-usage')
+  })
+
   it('renders real files, references and only allowed deletion actions', async () => {
     const referenced = {
       ...readyFile,
@@ -179,6 +237,7 @@ describe('FilesView', () => {
       '55555555-5555-4555-8555-555555555555',
     )
     expect(api.listPrivateFiles).toHaveBeenCalledTimes(2)
+    expect(api.getFileUsage).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('已删除')
   })
 

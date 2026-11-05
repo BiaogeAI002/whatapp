@@ -285,6 +285,21 @@ def list_private_files(
 
 
 @router.get(
+    "/files/usage",
+    response_model=SingleEnvelope[sch.FileUsageView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def get_file_usage(request: Request, response: Response):
+    tenant_id, _ = _guard(request, "files.read")
+    response.headers["Cache-Control"] = "private, no-store"
+    return SingleEnvelope(
+        data=service.file_usage(tenant_id),
+        trace_id=get_request_id(),
+    )
+
+
+@router.get(
     "/files/{id}",
     response_model=SingleEnvelope[sch.FileView],
     dependencies=[Depends(M_SESSION)],

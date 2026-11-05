@@ -58,6 +58,26 @@ def test_openapi_info_version_matches_version_endpoint():
     assert resp.json()["api_version"] == runtime["info"]["version"]
 
 
+def test_file_usage_contract_is_m_only_aggregate():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    operation = schema["paths"]["/api/v1/files/usage"]["get"]
+    view = schema["components"]["schemas"]["FileUsageView"]
+
+    assert operation["security"] == [{"M": []}]
+    assert operation["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/SingleEnvelope_FileUsageView_")
+    assert set(view["required"]) == {
+        "stored_file_count",
+        "stored_bytes",
+        "ready_file_count",
+        "ready_bytes",
+        "processing_file_count",
+        "processing_bytes",
+    }
+    assert set(view["properties"]) == set(view["required"])
+
+
 def test_privacy_request_contract_exposes_review_and_approval_outcomes():
     schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
     collection = schema["paths"]["/api/v1/privacy-requests"]

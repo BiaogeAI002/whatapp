@@ -102,6 +102,7 @@ export type UploadIntentRequest = components['schemas']['UploadIntentRequest']
 export type UploadIntentView = components['schemas']['UploadIntentView']
 export type CompleteFileRequest = components['schemas']['CompleteFileRequest']
 export type FileView = components['schemas']['FileView']
+export type FileUsageView = components['schemas']['FileUsageView']
 export type VisitorConversationView = components['schemas']['VisitorConversationView']
 export type VisitorMessageView = components['schemas']['VisitorMessageView']
 export type TransferConversationRequest = components['schemas']['TransferConversationRequest']
@@ -774,6 +775,10 @@ export class ApiClient {
     return this.request<Envelope<FileView>>(
       `/api/v1/files/${encodeURIComponent(id)}`,
     )
+  }
+
+  getFileUsage(): Promise<Envelope<FileUsageView>> {
+    return this.request<Envelope<FileUsageView>>('/api/v1/files/usage')
   }
 
   createPrivateFileDownloadTicket(

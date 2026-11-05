@@ -80,3 +80,12 @@ class FileView(BaseModel):
     created_at: str
     updated_at: str
     version: int = Field(ge=1)
+
+
+class FileUsageView(BaseModel):
+    stored_file_count: int = Field(ge=0)
+    stored_bytes: int = Field(ge=0)
+    ready_file_count: int = Field(ge=0)
+    ready_bytes: int = Field(ge=0)
+    processing_file_count: int = Field(ge=0)
+    processing_bytes: int = Field(ge=0)

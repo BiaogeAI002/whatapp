@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ApiError, api, type FileView, type JobView } from '@wa/api-client'
+import {
+  ApiError,
+  api,
+  type FileUsageView,
+  type FileView,
+  type JobView,
+} from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
 
 const files = ref<FileView[]>([])
 const loading = ref(false)
 const ready = ref(false)
 const readError = ref('')
+const usageError = ref('')
 const actionError = ref('')
+const usage = ref<FileUsageView | null>(null)
 const purpose = ref<FileView['purpose'] | ''>('')
 const status = ref<FileView['status'] | ''>('')
 const nextCursor = ref<string | null>(null)
@@ -19,14 +27,10 @@ const canWrite = computed(
   () => authStore.session?.permissions.includes('files.write') ?? false,
 )
 const summary = computed(() => ({
-  ready: files.value.filter(file => file.status === 'ready').length,
-  processing: files.value.filter(file =>
-    ['pending_upload', 'quarantined', 'scanning', 'retrying'].includes(file.status),
-  ).length,
+  ready: usage.value?.ready_file_count ?? 0,
+  processing: usage.value?.processing_file_count ?? 0,
   referenced: files.value.filter(file => file.references.length > 0).length,
-  stored: files.value
-    .filter(file => file.status !== 'deleted')
-    .reduce((total, file) => total + file.size_bytes, 0),
+  stored: usage.value?.stored_bytes ?? 0,
 }))
 
 function describeError(caught: unknown): string {
@@ -59,6 +63,15 @@ async function loadFiles(reset = true) {
   } finally {
     ready.value = true
     loading.value = false
+  }
+}
+
+async function loadUsage() {
+  usageError.value = ''
+  try {
+    usage.value = (await api.getFileUsage()).data
+  } catch (caught) {
+    usageError.value = describeError(caught)
   }
 }
 
@@ -146,7 +159,7 @@ async function removeFile(file: FileView) {
           : `删除作业 ${completed.status}`,
       )
     }
-    await loadFiles()
+    await Promise.all([loadFiles(), loadUsage()])
     ElMessage.success('私有文件字节已删除，审计元数据已保留')
   } catch (caught) {
     actionError.value = describeError(caught)
@@ -215,7 +228,10 @@ function referenceLabel(reference: FileView['references'][number]) {
   return reference.type === 'contact_import' ? '联系人导入' : '导出'
 }
 
-onMounted(() => { void loadFiles() })
+onMounted(() => {
+  void loadFiles()
+  void loadUsage()
+})
 </script>
 
 <template>
@@ -242,12 +258,19 @@ onMounted(() => { void loadFiles() })
       :closable="false"
       show-icon
     />
+    <el-alert
+      v-if="usageError"
+      type="error"
+      :title="usageError"
+      :closable="false"
+      show-icon
+    />
 
     <div class="content-kpis">
-      <el-card shadow="never"><span>可使用</span><strong>{{ summary.ready }}</strong><small>已加载记录</small></el-card>
-      <el-card shadow="never"><span>处理中</span><strong>{{ summary.processing }}</strong><small>上传、隔离或扫描</small></el-card>
-      <el-card shadow="never"><span>有引用</span><strong>{{ summary.referenced }}</strong><small>禁止删除</small></el-card>
-      <el-card shadow="never"><span>未删除大小</span><strong>{{ formatBytes(summary.stored) }}</strong><small>当前已加载记录</small></el-card>
+      <el-card shadow="never"><span>可使用</span><strong>{{ summary.ready }}</strong><small>全租户已就绪</small></el-card>
+      <el-card shadow="never"><span>处理中</span><strong>{{ summary.processing }}</strong><small>全租户上传、隔离或扫描</small></el-card>
+      <el-card shadow="never"><span>有引用</span><strong>{{ summary.referenced }}</strong><small>本页记录，禁止删除</small></el-card>
+      <el-card shadow="never"><span>已存储大小</span><strong>{{ formatBytes(summary.stored) }}</strong><small>全租户已存储字节</small></el-card>
     </div>
 
     <el-card shadow="never" class="content-toolbar">
