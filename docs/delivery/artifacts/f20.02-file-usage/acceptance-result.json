@@ -1,0 +1,31 @@
+{
+  "tenant_code": "f2002-usage-a-4117155b",
+  "username": "f2002-usage-admin",
+  "api_status": 200,
+  "api_usage": {
+    "stored_file_count": 25,
+    "stored_bytes": 290,
+    "ready_file_count": 23,
+    "ready_bytes": 230,
+    "processing_file_count": 1,
+    "processing_bytes": 40
+  },
+  "kpi_values": [
+    "23",
+    "1",
+    "0",
+    "290 B"
+  ],
+  "first_page_rows": 20,
+  "visible_total_rows": 27,
+  "pending_and_deleted_excluded": true,
+  "tenant_b_expected": {
+    "stored_file_count": 1,
+    "stored_bytes": 500,
+    "ready_file_count": 1,
+    "ready_bytes": 500,
+    "processing_file_count": 0,
+    "processing_bytes": 0
+  },
+  "demo_fallback_absent": true
+}
