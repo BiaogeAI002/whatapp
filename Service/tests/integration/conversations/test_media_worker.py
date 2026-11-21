@@ -171,3 +171,90 @@ def test_provider_timeout_retries_five_times_then_fails(
         )
     assert attachment.status == "failed"
     assert attachment.error_code == "MEDIA_FETCH_EXHAUSTED"
+
+
+def test_worker_scans_existing_quarantine_without_refetching(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    settings = Settings(
+        app_env="test",
+        files_private_dir=str(tmp_path / "private"),
+    )
+    adapter = _Adapter(
+        ProviderMedia(
+            content=b"\x89PNG\r\n\x1a\nimage",
+            declared_mime="image/png",
+            filename="photo.png",
+            provider_media_type="imageMessage",
+        )
+    )
+    assert media.run_once(
+        settings=settings,
+        adapter=adapter,
+        scanner=FakeScanner("clean"),
+    )
+    adapter.calls.clear()
+    assert media.run_once(
+        settings=settings,
+        adapter=adapter,
+        scanner=FakeScanner("clean"),
+    )
+    assert adapter.calls == []
+
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert attachment.status == "ready"
+    assert file_row.status == "ready"
+    assert file_row.scan_engine == "fake"
+
+
+def test_infected_media_becomes_rejected_and_bytes_are_removed(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    settings = Settings(
+        app_env="test",
+        files_private_dir=str(tmp_path / "private"),
+    )
+    adapter = _Adapter(
+        ProviderMedia(
+            content=b"\x89PNG\r\n\x1a\ninfected",
+            declared_mime="image/png",
+            filename="infected.png",
+            provider_media_type="imageMessage",
+        )
+    )
+    assert media.run_once(
+        settings=settings,
+        adapter=adapter,
+        scanner=FakeScanner("clean"),
+    )
+    assert media.run_once(
+        settings=settings,
+        adapter=_Adapter(),
+        scanner=FakeScanner("infected"),
+    )
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert attachment.status == "rejected"
+    assert file_row.status == "rejected"
+    assert not (tmp_path / "private" / file_row.storage_key).exists()

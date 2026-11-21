@@ -18,7 +18,7 @@ from app.integrations.providers.base import (
 from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.models import Message, MessageAttachment
 from app.modules.files.models import FileRecord
-from app.modules.files.scanner import MalwareScanner
+from app.modules.files.scanner import MalwareScanner, ScanResult
 from app.modules.files.storage import LocalPrivateStorage
 from app.modules.identity.models import Tenant
 from app.modules.identity.services.common import now
@@ -393,16 +393,130 @@ def fetch_claim(
     )
 
 
+def _finish_scan(
+    claim: MediaClaim,
+    *,
+    result: ScanResult,
+    settings: Settings,
+) -> bool:
+    current = now()
+    delete_bytes = False
+    with db.session() as session:
+        attachment = session.execute(
+            select(MessageAttachment)
+            .where(
+                MessageAttachment.tenant_id == claim.tenant_id,
+                MessageAttachment.id == claim.attachment_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        file_row = session.execute(
+            select(FileRecord)
+            .where(
+                FileRecord.tenant_id == claim.tenant_id,
+                FileRecord.id == claim.file_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if (
+            attachment is None
+            or file_row is None
+            or attachment.status != "scanning"
+            or attachment.lease_generation != claim.generation
+        ):
+            return False
+        file_row.scan_engine = result.engine
+        file_row.scan_checked_at = current
+        file_row.updated_at = current
+        file_row.version += 1
+        attachment.lease_until = None
+        attachment.updated_at = current
+        attachment.version += 1
+        if result.status == "clean":
+            file_row.status = "ready"
+            file_row.error_code = None
+            attachment.status = "ready"
+            attachment.error_code = None
+            attachment.next_retry_at = None
+        elif result.status == "infected":
+            file_row.status = "rejected"
+            file_row.error_code = "FILE_INFECTED"
+            attachment.status = "rejected"
+            attachment.error_code = "FILE_INFECTED"
+            attachment.next_retry_at = None
+            delete_bytes = True
+        else:
+            code = result.error_code or "FILE_SCAN_UNAVAILABLE"
+            file_row.error_code = code
+            attachment.error_code = code
+            if attachment.scan_attempt >= MAX_MEDIA_ATTEMPTS:
+                file_row.status = "failed"
+                attachment.status = "failed"
+                attachment.next_retry_at = None
+            else:
+                file_row.status = "retrying"
+                attachment.status = "retrying"
+                attachment.next_retry_at = current + MEDIA_RETRY_DELAY
+        session.commit()
+    if delete_bytes:
+        try:
+            LocalPrivateStorage(settings.files_private_dir).delete(
+                f"tenants/{claim.tenant_id}/message-media/{claim.attachment_id}"
+            )
+        except (FileNotFoundError, OSError):
+            pass
+    return True
+
+
+def scan_claim(
+    claim: MediaClaim,
+    *,
+    settings: Settings,
+    scanner: MalwareScanner,
+) -> bool:
+    storage_key = f"tenants/{claim.tenant_id}/message-media/{claim.attachment_id}"
+    try:
+        with db.session() as session:
+            expected_size, expected_hash = session.execute(
+                select(FileRecord.size_bytes, FileRecord.sha256).where(
+                    FileRecord.tenant_id == claim.tenant_id,
+                    FileRecord.id == claim.file_id,
+                )
+            ).one()
+        digest = hashlib.sha256()
+        actual_size = 0
+        storage = LocalPrivateStorage(settings.files_private_dir)
+        with storage.open_quarantine(storage_key) as stream:
+            while chunk := stream.read(1024 * 1024):
+                actual_size += len(chunk)
+                digest.update(chunk)
+        if actual_size != expected_size or digest.hexdigest() != expected_hash:
+            result = ScanResult(
+                status="error",
+                error_code="FILE_HASH_MISMATCH",
+                engine="storage",
+            )
+        else:
+            with storage.open_quarantine(storage_key) as stream:
+                result = scanner.scan(stream)
+    except Exception:
+        result = ScanResult(
+            status="error",
+            error_code="FILE_SCAN_UNAVAILABLE",
+            engine="storage",
+        )
+    return _finish_scan(claim, result=result, settings=settings)
+
+
 def run_once(
     *,
     settings: Settings,
     adapter: ProviderAdapter,
     scanner: MalwareScanner,
 ) -> bool:
-    del scanner
     claim = claim_next_media_attachment()
     if claim is None:
         return False
     if claim.file_id is None:
         return fetch_claim(claim, settings=settings, adapter=adapter)
-    return True
+    return scan_claim(claim, settings=settings, scanner=scanner)
