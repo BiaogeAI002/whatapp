@@ -258,3 +258,81 @@ def test_infected_media_becomes_rejected_and_bytes_are_removed(
     assert attachment.status == "rejected"
     assert file_row.status == "rejected"
     assert not (tmp_path / "private" / file_row.storage_key).exists()
+
+
+def test_stale_fetch_does_not_delete_newer_generation_bytes(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+):
+    _, external_id, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    settings = Settings(
+        app_env="test",
+        files_private_dir=str(tmp_path / "private"),
+    )
+    old_claim = media.claim_next_media_attachment()
+    assert old_claim is not None
+
+    newer_storage_key = (
+        f"tenants/{inbound_media_setup['tenant']['id']}"
+        f"/message-media/{attachment_id}"
+    )
+    newer_path = tmp_path / "private" / newer_storage_key
+    newer_path.parent.mkdir(parents=True, exist_ok=True)
+    newer_path.write_bytes(b"newer-media")
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        session.add(
+            FileRecord(
+                tenant_id=inbound_media_setup["tenant"]["id"],
+                id=attachment_id,
+                purpose="message_attachment",
+                storage_key=newer_storage_key,
+                filename="newer.png",
+                declared_mime="image/png",
+                detected_mime="image/png",
+                size_bytes=10,
+                sha256=hashlib.sha256(b"newer-media").hexdigest(),
+                status="ready",
+                upload_token_hash=None,
+                upload_expires_at=None,
+                uploaded_at=attachment.created_at,
+                expires_at=None,
+                scan_engine="test",
+                scan_checked_at=attachment.created_at,
+                error_code=None,
+                created_by=None,
+                created_at=attachment.created_at,
+                updated_at=attachment.updated_at,
+                version=1,
+            )
+        )
+        session.flush()
+        attachment.status = "ready"
+        attachment.file_id = attachment_id
+        attachment.lease_generation = old_claim.generation + 1
+        attachment.lease_until = None
+        session.commit()
+
+    assert media.fetch_claim(
+        old_claim,
+        settings=settings,
+        adapter=_Adapter(
+            ProviderMedia(
+                content=b"\x89PNG\r\n\x1a\nstale",
+                declared_mime="image/png",
+                filename="stale.png",
+                provider_media_type="imageMessage",
+            )
+        ),
+    ) is False
+    with Session(db_engine) as session:
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert file_row.storage_key == newer_storage_key
+    assert newer_path.read_bytes() == b"newer-media"

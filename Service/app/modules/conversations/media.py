@@ -244,12 +244,10 @@ def _fail_validation(claim: MediaClaim, code: str) -> None:
 
 
 def _write_quarantine(
-    tenant_id: str,
-    attachment_id: str,
+    storage_key: str,
     content: bytes,
     settings: Settings,
 ) -> str:
-    storage_key = f"tenants/{tenant_id}/message-media/{attachment_id}"
     storage = LocalPrivateStorage(settings.files_private_dir)
     temporary = storage.temporary_upload_path(storage_key)
     try:
@@ -271,11 +269,14 @@ def _finish_fetch(
     detected_mime: str,
     settings: Settings,
 ) -> bool:
+    storage_key = (
+        f"tenants/{claim.tenant_id}/message-media/"
+        f"{claim.attachment_id}-{claim.generation}"
+    )
     storage_key = _write_quarantine(
-        claim.tenant_id,
-        claim.attachment_id,
-        media.content,
-        settings,
+        storage_key,
+        content=media.content,
+        settings=settings,
     )
     current = now()
     try:
@@ -401,6 +402,7 @@ def _finish_scan(
 ) -> bool:
     current = now()
     delete_bytes = False
+    storage_key = ""
     with db.session() as session:
         attachment = session.execute(
             select(MessageAttachment)
@@ -425,6 +427,7 @@ def _finish_scan(
             or attachment.lease_generation != claim.generation
         ):
             return False
+        storage_key = file_row.storage_key
         file_row.scan_engine = result.engine
         file_row.scan_checked_at = current
         file_row.updated_at = current
@@ -460,9 +463,7 @@ def _finish_scan(
         session.commit()
     if delete_bytes:
         try:
-            LocalPrivateStorage(settings.files_private_dir).delete(
-                f"tenants/{claim.tenant_id}/message-media/{claim.attachment_id}"
-            )
+            LocalPrivateStorage(settings.files_private_dir).delete(storage_key)
         except (FileNotFoundError, OSError):
             pass
     return True
@@ -474,11 +475,14 @@ def scan_claim(
     settings: Settings,
     scanner: MalwareScanner,
 ) -> bool:
-    storage_key = f"tenants/{claim.tenant_id}/message-media/{claim.attachment_id}"
     try:
         with db.session() as session:
-            expected_size, expected_hash = session.execute(
-                select(FileRecord.size_bytes, FileRecord.sha256).where(
+            expected_size, expected_hash, storage_key = session.execute(
+                select(
+                    FileRecord.size_bytes,
+                    FileRecord.sha256,
+                    FileRecord.storage_key,
+                ).where(
                     FileRecord.tenant_id == claim.tenant_id,
                     FileRecord.id == claim.file_id,
                 )
