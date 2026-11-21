@@ -14,6 +14,7 @@
 | 当前分支 | `main` |
 | 审核功能分支 | `feat/f06.02b-inbound-media`（未合并） |
 | 当前审核输入 | REV-001–REV-046 已登记；REV-048 待 GPT 技术复查 |
+| REV-048 审核任务 | `01a1fca4-e1fd-78d0-ae6b-afe6a4b45d18`，submitted 2026-11-20，只读复核分支 `feat/f06.02b-inbound-media@6bb78fa` |
 | `main` / `origin/main` | `722a0da`；本轮功能分支未合并 `main` |
 | 已接入范围 | 既有 T03/T04/T05/T06/T07/T12 已登记切片，加 F06.02B 本地入站图片/文档实现 |
 | 整体状态 | T03 done；T04/T05/T06/T07/T12/T14 in progress；F06.02B `local accepted / external smoke not_run / technical review pending` |
