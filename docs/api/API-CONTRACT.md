@@ -307,15 +307,15 @@ GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,
 
 POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` -> 各项状态/原因/指标。调用返回成功不等于全部送达。
 
-Campaign draft、validation 和 edit 要求 `campaigns.edit`。Schedule、resume 与 cancel 都会影响后续消息创建或停止，必须同时具备 `campaigns.edit + messages.send`；不新增 `campaigns.send`。Aggregate report 只要求 `campaigns.read`；返回收件人联系方式细节时另需 `contacts.read`，返回模板变量或消息正文细节时另需 `messages.read`。
+Campaign draft、validation 和 edit 要求 `campaigns.edit`。Schedule 与 resume 都会授权后续消息创建，必须同时具备 `campaigns.edit + messages.send`。Cancel 只要求 `campaigns.edit`，使已失去 `messages.send` 的成员仍能停止继续发送；不新增 `campaigns.send`。Aggregate report 只要求 `campaigns.read`；返回收件人联系方式细节时另需 `contacts.read`，返回模板变量或消息正文细节时另需 `messages.read`。
 
 验证 Job 的 result_resource 指向 GET `/campaigns/{id}/validations/{validation_id}`，返回上述验证结果+campaign_version；schedule 必须匹配完成验证后的当前版本和 hash。时间到期复核时固定 authorized_by 的当前授权。无对话受众先 ensure_conversation，再创建对应 marketing Message；不另走直接供应商发送路径。
 
 Create/PATCH 的 `scheduled_at` 只是 draft preference，不触发排期。Schedule 请求提供权威 `scheduled_at`；当 `scheduled_at <= server now` 时直接进入 scheduled 并立即可运行。只有 resume 命令可以替换 `scheduled_at`。任何陈旧 If-Match 返回 409，且 Campaign、Job 和收件人均不改变。
 
-Schedule 在 Campaign 行锁内复核状态并复用已有 `campaign_dispatch` Job，只允许创建一个执行 Job；并发 schedule 不得创建第二个。Resume 锁定 Campaign 与 Job，递增 Campaign version，将同一 Job 的 `expected_resource_version` 更新为 resumed version，递增 `lease_generation`、清空 lease 并设置 `next_retry_at`。
+Schedule 在 Campaign 行锁内复核状态并复用已有 `campaign_dispatch` Job，只允许创建一个执行 Job；并发 schedule 不得创建第二个。Resume 锁定 Campaign 与 Job；即使旧 Job 仍为 running，也递增 Campaign version，将同一 Job 的 `expected_resource_version` 更新为 resumed version，递增 `lease_generation`、将 Job 设为 retrying、清空 lease、设置 `next_retry_at` 并清除 `CAMPAIGN_PAUSED`。旧 worker 的 generation 已失效，不得再写 Campaign 或 Job。
 
-Running Campaign 的 pause 由 worker 在完成当前有界批次后观察 paused 状态，将 `campaign_dispatch` Job 从 running 转为 retrying，写入 `error_code=CAMPAIGN_PAUSED` 并清空 lease/next retry；该 Job 在 resume 前不可领取。Campaign cancel 是独立业务命令，不要求 `jobs.cancel`，也不复用通用 Job cancel 端点：pending/retrying Job 立即转 cancelled；running Job 写入取消请求且 Campaign 转为 cancelled，worker 在下一有界批次检查点终结 Job；命令返回 200 Campaign。
+Running Campaign 的 pause 由 worker 在完成当前有界批次后观察 paused 状态，将 `campaign_dispatch` Job 从 running 转为 retrying，写入 `error_code=CAMPAIGN_PAUSED` 并清空 lease/next retry；该 Job 在 resume 前不可领取。Campaign cancel 是独立业务命令，只要求 `campaigns.edit`，不要求 `jobs.cancel`，也不复用通用 Job cancel 端点：pending/retrying Job 立即转 cancelled；running Job 写入取消请求且 Campaign 转为 cancelled，worker 在下一有界批次检查点终结 Job；命令返回 200 Campaign。Resume 成功运行、Campaign completed 与 Job cancelled 均清除 `CAMPAIGN_PAUSED`，终态不得保留该暂停错误。
 
 ### API12 模板目录（F12）
 

@@ -91,7 +91,7 @@ F10-A 的当前决定按 tenant+contact+purpose 的 `occurred_at,id` 倒序取�
 
 validation Job.result_resource -> GET campaign validation 取得 validation_token/config_hash/expiry/campaign_version -> schedule 绑定这些值；tags 采用联系人标签字符串，不使用无定义 tag ID。authorized_by 固定为提交计划的成员；执行重新查询其当前权。实际模板内容与版本快照固定，不因上游/本地模板后来变化偷偷改变已审核内容。
 
-每个发送步骤再次检查同意、tenant、连接、预算和暂停状态。Running pause 由 worker 完成当前有界批次后将 Job 转 retrying/`CAMPAIGN_PAUSED` 并清 lease/next retry，resume 前不领取。已经 accepted 的消息不撤回；resume 重新检查条件并复用同一 Job。Campaign cancel 独立于通用 Job cancel：未物化项在报告中显示 cancelled/unmaterialized，已物化消息按自身状态收口，CampaignRecipient.eligibility 不改写；已发记录保留。
+每个发送步骤再次检查同意、tenant、连接、预算和暂停状态。Running pause 由 worker 完成当前有界批次后将 Job 转 retrying/`CAMPAIGN_PAUSED` 并清 lease/next retry，resume 前不领取。已经 accepted 的消息不撤回；resume 在 Campaign+Job 锁内递增 generation、将旧 running Job 置 retrying 并清除暂停错误，旧 worker 不得写，后续复用同一 Job。Campaign cancel 只要求 `campaigns.edit`，独立于通用 Job cancel：未物化项在报告中显示 cancelled/unmaterialized，已物化消息按自身状态收口，CampaignRecipient.eligibility 不改写；已发记录保留。
 
 外部 429 遵循 Retry-After，明确可重试失败有限次数，unknown 单独核对。活动任务完成不代表所有人收到；报告保留 accepted/delivered/read/failed/unknown 差异。
 

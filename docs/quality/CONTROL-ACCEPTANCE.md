@@ -87,7 +87,7 @@ BC 编号保留间隔方便后续增加。`本地` 表示不需要业务 API 的
 | BC041 | 关键词数/启用数/命中数/新增数/上次扫描 | GET keyword-monitor/summary，计数同权限/筛选 | 无任务显示尚未扫描，失败时间不可伪成功；page_count与总count区别 | F09 |
 | BC042 | 只看新增开关 | GET hits only_new=true；阈值为本人baseline_seq | 开关/刷新不写基准；旧消息补扫产生新hit应算新增；切租户不混基准 | F09 |
 | BC043 | 从现在起看新增（新增候选控件） | POST keyword-view-baselines 捕获已提交hit_seq | 新增清零仅明确点击后；并发后提交hit仍算新；其他成员不受影响 | F09 |
-| BC044 | 关键词/聊天ID模糊/内容筛选 | rule_id/chat_id_query/content_query AND，字面子串无SQL通配 | `%`/`_`转义，内容筛选需要message.read；unknown参数422不忽略 | F09 |
+| BC044 | 关键词/聊天ID模糊/内容筛选 | rule_id/chat_id_query/content_query AND，字面子串无SQL通配 | `%`/`_`转义，内容筛选需要messages.read；unknown参数422不忽略 | F09 |
 | BC045 | 立即扫描/补扫/自动刷新间隔 | range/gap_fill有限日期Job；自动10/30/60秒只GET | 在途同范围复用；水印仅成功推进；隐藏页停轮询，失败保旧数据标stale | F09 |
 
 T06-A2F 状态：BC040–BC045 已完成自动化与真实浏览器验收；证据见 [API09 本地验收](../delivery/API09-T06A2F-LOCAL-MANUAL-TEST.md)。自动刷新“隐藏页暂停”和扫描 Job 状态由页面测试及浏览器流程验证，失败水印由集成测试验证。

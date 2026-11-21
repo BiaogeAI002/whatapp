@@ -8,7 +8,7 @@ def _input(**overrides):
         "wave1_merged_to_main": False,
         "business_instance_verified": True,
         "approved_template_verified": True,
-        "campaign_run_contract_frozen": True,
+        "campaign_dispatch_contract_frozen": True,
         "send_permissions_frozen": True,
     }
     values.update(overrides)
@@ -27,7 +27,7 @@ def test_business_provider_missing_blocks_phase1():
 
 def test_contract_decisions_must_be_frozen():
     assert classify_phase0(
-        _input(campaign_run_contract_frozen=False)
+        _input(campaign_dispatch_contract_frozen=False)
     ) == "blocked_contract_decision"
 
 
@@ -47,7 +47,7 @@ def test_blocker_precedence_follows_review_then_contract_then_provider():
     assert classify_phase0(
         _input(
             wave1_review="pending",
-            campaign_run_contract_frozen=False,
+            campaign_dispatch_contract_frozen=False,
             send_permissions_frozen=False,
             business_instance_verified=False,
             approved_template_verified=False,
@@ -55,7 +55,7 @@ def test_blocker_precedence_follows_review_then_contract_then_provider():
     ) == "blocked_wave1_review"
     assert classify_phase0(
         _input(
-            campaign_run_contract_frozen=False,
+            campaign_dispatch_contract_frozen=False,
             send_permissions_frozen=False,
             business_instance_verified=False,
             approved_template_verified=False,
@@ -74,7 +74,7 @@ def test_as_json_preserves_fields_and_phase0_status():
         "wave1_merged_to_main": False,
         "business_instance_verified": True,
         "approved_template_verified": True,
-        "campaign_run_contract_frozen": True,
+        "campaign_dispatch_contract_frozen": True,
         "send_permissions_frozen": True,
         "phase0_status": "ready_for_phase1",
     }

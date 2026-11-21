@@ -88,7 +88,7 @@ accepted/delivered/read 结算 consumed，confirmed failed 结算 released；晚
 failure 不能覆盖已 delivered/read，也不重复释放额度。unknown 永不回到正常
 派发队列。
 
-任务类别：message_delivery、provider_sync、contact_import、campaign_dispatch、keyword_scan、translation、template_validation、analytics_aggregate、data_export、file_scan、privacy_export、privacy_erase、notification、billing_aggregate、egress_check、demo_payment。`privacy_export` 与 `privacy_erase` 使用独立 worker 和资源配额；erase 的 File 阶段失败可重试同一 receipt，数据库最终擦除与幂等审计在同一事务完成，不能因文件已删而提前宣布成功。
+任务类别：message_delivery、provider_sync、contact_import、campaign_dispatch、keyword_scan、translation、template_validation、analytics_aggregate、data_export、file_scan、privacy_export、privacy_erase、notification、billing_aggregate、egress_check、demo_payment。`campaign_dispatch` 在 Campaign pause 时进入 retrying/`CAMPAIGN_PAUSED`，resume 更新同一 Job 的 generation、清除暂停错误并重新排队；Campaign cancel 走 `/campaigns/{id}/cancel`，不进入通用 `/jobs/{id}/cancel`。`privacy_export` 与 `privacy_erase` 使用独立 worker 和资源配额；erase 的 File 阶段失败可重试同一 receipt，数据库最终擦除与幂等审计在同一事务完成，不能因文件已删而提前宣布成功。
 
 F21.01-B 的租户权限审计事件固定为 `role.create`、`role.update`、
 `member.roles_changed`、`member.status_changed`。HTTP 路由传入当前 M actor；

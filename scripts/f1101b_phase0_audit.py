@@ -12,7 +12,7 @@ class AuditInput:
     wave1_merged_to_main: bool
     business_instance_verified: bool
     approved_template_verified: bool
-    campaign_run_contract_frozen: bool
+    campaign_dispatch_contract_frozen: bool
     send_permissions_frozen: bool
 
 
@@ -20,7 +20,7 @@ def classify_phase0(data: AuditInput) -> str:
     if data.wave1_review != "passed":
         return "blocked_wave1_review"
     if not (
-        data.campaign_run_contract_frozen
+        data.campaign_dispatch_contract_frozen
         and data.send_permissions_frozen
     ):
         return "blocked_contract_decision"
