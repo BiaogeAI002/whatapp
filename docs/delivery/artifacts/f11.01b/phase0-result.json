@@ -1,0 +1,35 @@
+{
+  "wave1_head": "ce5ac556c31d2d2cd306657cc59fd0fde7e01727",
+  "wave1_review": "pending",
+  "wave1_merged_to_main": false,
+  "business_instance_verified": false,
+  "approved_template_verified": false,
+  "campaign_dispatch_contract_frozen": true,
+  "send_permissions_frozen": true,
+  "phase0_status": "blocked_wave1_review",
+  "blocking_conditions": [
+    "blocked_wave1_review",
+    "blocked_business_provider"
+  ],
+  "dependency": {
+    "review_code_baseline": "337d469",
+    "merge_base_with_main": "722a0daf70116fdcc1014970f293a3a911e7805c",
+    "merge_decision": "not_approved",
+    "review_source": "integration/f11-wave1:docs/delivery/F11-WAVE1-GPT-REVIEW-TASK.md"
+  },
+  "provider_evidence": {
+    "source": "integration/f11-wave1:docs/delivery/artifacts/t07-provider-template-probe/acceptance-result.json",
+    "source_sha256": "5b9293893426e08ebade18dfe3f83bfce1779345bbcd9811fa4946110eee80e6",
+    "evolution_version": "2.3.7",
+    "integration": "WHATSAPP-BAILEYS",
+    "connection_state": "open",
+    "business_instance_found": false,
+    "template_read_status": 400,
+    "template_read": "unsupported_on_baileys_instance",
+    "template_send": "unverified",
+    "approved_template_verified": false,
+    "provider_writes_performed": false,
+    "controlled_recipient_evidence": "not_run"
+  },
+  "phase1_planning_allowed": false
+}

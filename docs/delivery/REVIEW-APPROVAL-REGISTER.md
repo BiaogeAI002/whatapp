@@ -12,10 +12,10 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `main` |
-| 当前审核输入 | REV-001–REV-046；累计功能栈已在完整门禁通过后合入本地 `main` |
+| 当前审核输入 | REV-001–REV-046；F11.01-B Phase 0 门禁 REV-051（依赖未合入的 REV-050） |
 | `main` / `origin/main` | `f9c190c`（本次进度更新开始前已推送的文档基线；代码修复基线仍为 `c6389ac`）；两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done；F11.01-B Phase 0 blocked_wave1_review |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
 
 ### REV-016–024 补审批次（2026-11-01）
@@ -27,6 +27,14 @@
 当前 GPT 已逐项实质审阅剩余 18 项并修复确认问题；最终后端 1305 passed，line 92.92% / branch 80.93%，Admin 299 / Client 56 及静态门禁通过。REV-025–042 转为技术补审 passed，原 27 项债务均已完成当前 GPT 补审。见[报告](REV-025-042-TECHNICAL-REVIEW.md)。没有有效第二代理报告。历史 local accepted 2026-10-27、local accepted 2026-10-28、merged to local main 2026-11-01 仅代表原验收/合并事实。
 
 ## 审核登记
+
+REV-047–REV-050 are maintained on their independent integration branches;
+REV-050 is the pending Wave-1 dependency referenced by REV-051.
+
+REV-051 uses exactly one top-level Phase 0 status from
+`ready_for_phase1`, `blocked_wave1_review`, `blocked_business_provider`, or
+`blocked_contract_decision`. Additional observed blockers remain listed
+beneath the deterministic top-level result.
 
 | ID | 触发事件 | GPT/技术复查 | 用户/产品批准 | 外部证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -78,6 +86,7 @@
 | REV-044 | F21.02-H1C-A 域名验证 Platform Job worker 合入前 | 当前 GPT 技术复查发现 DNS 响应来源/question/answer 边界、租户终态复验和第五次租约恢复缺口；已修复 connected UDP、question/answer 校验、最终 Tenant 行锁、耗尽任务终结并补回归 | 用户要求继续下一个开发计划并回复“开始” | 修复后真实回环 UDP DNS 23 passed；affected-domain 与 F08.03-A 组合回归、Ruff、mypy、compileall 和 diff check 通过 | **passed and merged 2026-11-01** |
 | REV-045 | F05.03-A 连接详情、能力与状态事件合入前 | 当前 GPT 技术复查发现详情号码未脱敏、请求/分页响应跨连接混入、health-check 终态可切换当前详情、只读成员证据缺失；已修复 mask、request generation、连接 ID fence 并补竞态与只读权限回归 | 用户回复“开始”批准 F05.03-A 计划 | Admin 竞态/权限回归；真实 Chrome/Evolution health-check、能力和 25 条分页事件复验通过，provider write 为 0 | **passed and merged 2026-11-01** |
 | REV-046 | F08.03-A 评审工件下载与 read_connection 只读 Job 合入前 | 当前 GPT 复查实现边界：M+MFA、`api_keys.read`+`connections.read` 双权限、租户/成员/连接版本领取复验、独立 Job kind、provider 只读、成功/失败零连接事实写入；前端无任意 URL/body、发送、账单或额度入口 | 用户明确要求当前 GPT 直接处理审核并继续推进既定 F08.03-A | 独立 MySQL；受影响后端 62 passed；Client/Admin 全 workspace lint/typecheck/test/build；真实 Evolution `fetch_status` + Chrome 按钮下载/轮询/权限拒绝；连接四项事实不变 | **reviewed, connected and merged 2026-11-01** |
+| REV-051 | F11.01-B Phase 0 readiness / provider gate | 核对 Phase 0 的 Wave-1 审核依赖、冻结合同与 provider 证据；按确定性优先级记录审核门先阻断 | 用户要求完成 Task 5 且明确不执行 provider 写入、不索取收件人 | Wave-1 HEAD `ce5ac55`，REV-050 无最终结论；现有 Evolution `2.3.7` 证据仅有 `WHATSAPP-BAILEYS`，无 `WHATSAPP-BUSINESS`，模板读取 unsupported、模板发送 unverified、provider writes 0、受控收件人检查 not_run；见[Phase 0 readiness](F11.01B-PHASE0-READINESS.md) | **blocked_wave1_review；同时存在 blocked_business_provider** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
 
 ## 当前立即需要提交的审核包

@@ -11,6 +11,20 @@
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
+## F11.01-B Phase 0 readiness（2026-11-20）
+
+- [x] Phase 0 readiness evidence recorded as
+  `blocked_wave1_review`; `blocked_business_provider` is also present.
+- [x] `integration/f11-wave1` remains at `ce5ac55` with REV-050 pending and
+  no approved merge into `main`.
+- [x] Existing provider evidence confirms Evolution `2.3.7` and a
+  `WHATSAPP-BAILEYS` instance, with no `WHATSAPP-BUSINESS` instance or
+  provider-approved template; provider writes remain 0 and the controlled
+  recipient check is `not_run`.
+- [ ] Phase 1 planning is prohibited until REV-050 passes and a
+  WhatsApp Business instance plus approved template are verified; see
+  [Phase 0 readiness](F11.01B-PHASE0-READINESS.md).
+
 ## 1. 本轮文档任务
 
 - [x] DOC00 建立文档中心、现状 README、功能/PRD/决策、AI 规则入口。
@@ -43,7 +57,7 @@
 | T04 | in progress；T03 done；F06.01 M/K-read done/connected；F06.02A done/connected；F10-A contact/consent core done/connected；F10.01-C error download done/connected；F20.01-A/B private-file and download core、F20.02-A/B1/B2A done/connected；其余 F06.02/F06.03 planned | F06、F10/20 基础 | conversations/messages/contacts/consent/files/exports、Outbox/Inbox、聊天 UI | AC06.01、AC06.02A、K只读扩展、AC10.01A、AC20.02A、F20.02-B1/B2A 已通过；AC06.02/06.03、完整 AC10.02/03 后续；Contact 本地隐私擦除已由 F21.03-B2 完成 |
 | T05 | in progress；T05-A/B/C 与 F08.03-A done/connected；T04、DEC09；计费型 F08.02B、sandbox_send、F17 与 K发送保持 planned | F08.01A、F08.02A、K消息读取 scope、F08.03-A 评审工件与 read_connection Job、F08后续、F17配额 | developer_api/keys/idempotency/api_requests；API key、调用观测、K 会话只读、固定契约/示例下载和只读 provider 测试已接入；计费用量、发送沙箱与额度管理待做 | AC08.01A/08.02A/08.01K 与 F08.03-A 已通过；完整 AC08.01/08.02/08.03、AC17.02 后续；DEC09 后再做计费口径与 100 并发额度 |
 | T06 | in progress；T06-A1/A1H F07.02 done/connected；T06-A2F F09.01-F09.03 done/connected；F07.01-A done/connected；F07.01-B/F07.03 planned；DEC07 只阻断翻译 | F07/F09 | A1/A1H/A2F 已落地话术和关键词；F07.01-A 已落地 rev18 管理端会话、消息、成员 view、CAS 状态流转和管理页 | AC07.02、AC09.01-03、AC07.01A 已通过；公开访客入口/邀请 AC07.01 全域与 AC07.03 后续 |
-| T07 | in progress；F10.01-A/B/C 与 F10.03-A 联系人导出 done/connected；活动、模板和公开订阅核验 planned；T04/T05 | F10/F11 导入、导出与营销剩余面 | contact imports/exports、campaigns/message_templates/worker、导入/活动/报告页 | AC10.01A/B 与 F10.03-A 已通过；AC10.02/03、AC11 后续 |
+| T07 | in progress；F10.01-A/B/C 与 F10.03-A 联系人导出 done/connected；F11.01-B Phase 0 blocked_wave1_review（同时 blocked_business_provider）；活动、模板和公开订阅核验 planned；T04/T05 | F10/F11 导入、导出与营销剩余面 | contact imports/exports、campaigns/message_templates/worker、导入/活动/报告页 | AC10.01A/B 与 F10.03-A 已通过；AC10.02/03、AC11 后续；Phase 0 证据见[readiness](F11.01B-PHASE0-READINESS.md) |
 | T08 | planned；T02/T04、DEC08 模板范围 | F12/F13 | template registry/schema/review/install/publications、模板/配置/预览 | AC12/13；恶意包拒绝，版本固定，原子发布/回滚 |
 | T09 | planned；T06/T08、DEC08 | F14、F07 公开端 | 公开 H5/PC、隐私同意、本站客服、条件互动 | AC14、AC07.01；五视口与真实本站客服，不关联消费者账号 |
 | T10 | planned；T05/T07/T09；DEC05 retention defaults approved 2026-10-25 | F04/F15/F16 | visitors/analytics/exports、KPI/透视/实时页 | AC04/15/16；指标可复算，PV/UV/在线去重和权限；REV-011 仍需专项计划/指标口径及容量证据 |
