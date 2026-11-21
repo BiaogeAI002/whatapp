@@ -24,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db_types import UUIDBinary
 from app.db import Base
+from app.modules.files import models as _file_models  # noqa: F401
 from app.modules.identity.models import IDMixin, TenantIDMixin
 
 
