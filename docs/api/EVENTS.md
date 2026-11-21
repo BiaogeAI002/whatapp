@@ -32,7 +32,7 @@
 | `permissions.changed` | permissions -> 授权缓存/用户端 | membership_id、authz_version | 后续动作重验，不传整租户权限表 |
 | `connection.status_changed` | connections -> 获授权管理端 | connection_id、status(SM03) | 不含 secret/完整外部响应 |
 | `conversation.updated` | messaging -> 对话订阅者 | conversation_id、changed_fields[] | 消费者重查授权 DTO |
-| `message.created` | messaging -> 对话订阅者 | message_id、conversation_id | 默认只 ID，正文需 message.read 获取 |
+| `message.created` | messaging -> 对话订阅者 | message_id、conversation_id | 默认只 ID，正文需 messages.read 获取 |
 | `message.status_changed` | receipt worker -> 对话订阅者 | message_id、conversation_id、status(SM04) | resource_version 不回退，事件可重复 |
 | `campaign.progress` | campaign worker -> 活动管理者 | campaign_id、counts | counts 区分 accepted/delivered/unknown |
 | `keyword.hit` | keyword worker -> 规则管理者 | hit_id、rule_id、message_id | 消息权限不因能看规则自动放开 |

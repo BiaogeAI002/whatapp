@@ -110,13 +110,25 @@ ready -> validating 仅由有 If-Match 的冲突选择或后续 mapping/default_
 
 draft -> validating -> draft，结果保存到 campaign_validations 并由 job.result_resource 关联；验证失败仍 draft 并有错误。只有对应 config_hash、当前 campaign.version、未过期且无错误的验证结果才能 draft -> scheduled；立即发送也是服务器时间到期的 scheduled。
 
-F11.01-B Phase 1 的执行租约复用 `job_runs.kind=campaign_run`，每个 Campaign
-只有一个执行 Job：`resource_type=campaign`、`resource_id=campaign.id`，
-`expected_resource_version` 固定为 schedule 时的 Campaign version，
-`next_retry_at` 为未来 `scheduled_at` 或立即执行的服务器当前时间，
-`lease_generation` 阻止旧 scheduler worker 推进。Pause 使 Job 留在
-pending/retrying 并阻止继续领取；Cancel 只通过既有 job cancel 语义请求取消
-并终结 Job。Campaign 不增加 lease 列，也不创建第二套 Campaign 队列。
+F11.01-B Phase 1 的执行复用 `job_runs.kind=campaign_dispatch`，每个 Campaign
+只有一个执行 Job。Schedule 锁定 Campaign 行、复核状态并复用既有 Job，因此
+并发 schedule 也只能创建一个 Job；固定 `resource_type=campaign`、
+`resource_id=campaign.id`，`expected_resource_version` 为 schedule 时的
+Campaign version，`next_retry_at` 为未来 `scheduled_at` 或立即执行的服务器
+当前时间，`lease_generation` 阻止旧 scheduler worker 推进。Campaign 不增加
+lease 列，也不创建第二套 Campaign 队列。
+
+Resume 同时锁定 Campaign 与 Job，递增 Campaign version，把同一 Job 的
+`expected_resource_version` 更新为 resumed version，递增
+`lease_generation`、清空 lease 并设置 `next_retry_at`；不创建第二个 Job。
+Running pause 由 worker 完成当前有界批次后观察 paused Campaign，将 Job 从
+running 转为 retrying，写入 `error_code=CAMPAIGN_PAUSED`、清空 lease 和
+next retry；Job 在 resume 前不可领取。
+
+Campaign cancel 是独立业务命令，不调用通用 Job cancel：pending/retrying Job
+立即转 cancelled；running Job 写入 cancel request 且 Campaign 先转 cancelled，
+worker 在下一有界批次检查点将 Job 终结为 cancelled。API 返回 200 Campaign
+并同时要求 `campaigns.edit + messages.send`。
 
 CampaignRecipient.eligibility 仍只有 eligible/suppressed/pending；取消不写入
 eligibility。收件人处理状态从 Message.status 推导为
@@ -177,6 +189,16 @@ T05-A 只启用 key 生命周期和 K `connections.read`：轮换原子替换 pr
 作业枚举：`pending / running / retrying / succeeded / failed / cancelled`；文件枚举：`pending_upload / quarantined / scanning / ready / rejected / retrying / failed / deleted`。
 
 pending -> running 领取租约；临时明确失败 -> retrying -> running（延迟且未超上限）；永久错误或次数耗尽 -> failed；成功 -> succeeded。F21.02-B 开放 `pending + lease_until IS NULL -> cancelled`，要求 `jobs.cancel` 与精确 If-Match。F21.02-D 对 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 扩展取消：retrying 立即 -> cancelled；running 首次取消只写入 `cancel_requested_at/by` 并返回 202，worker 在不可逆提交前检查并完成领域清理后 -> cancelled。完成先提交则保持 succeeded，之后取消 409；取消请求先提交则 worker 不得继续业务。带取消请求的 worker 死亡后，过期租约只能用于完成 cancelled，不能重跑。外部写、file_delete、连接检查/撤销、域名验证、通知和平台 Job 禁止进入该协议。租约过期重新领取前仍须核对副作用，不自动重做 unknown 外部发送。
+
+F11.01-B 对 `campaign_dispatch` 显式增加业务暂停与取消转换：Campaign 为
+paused 时，running worker 完成当前有界批次后 `running -> retrying`，
+`error_code=CAMPAIGN_PAUSED`、`lease_until=null`、`next_retry_at=null`，且
+worker 不领取该 Job，直到 Campaign resume 更新同一 Job。Campaign cancel 的
+pending/retrying Job 直接 `pending|retrying -> cancelled`；running Job 先写
+`cancel_requested_at/by` 并将 Campaign 转 cancelled，worker 在安全批次边界
+完成领域收口后 `running -> cancelled`。该转换由 Campaign cancel 管理和
+`campaigns.edit + messages.send` 授权，不属于上面的通用 `jobs.cancel` 白名单，
+也不把 `campaign_dispatch` 加入该通用白名单。
 
 F21.02-G 对 `connection_check` / `connection_revoke` 使用独立外部作业恢复：
 领取提交 `running + lease + generation`。check 的暂态读失败进入 retrying，

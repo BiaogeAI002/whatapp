@@ -501,7 +501,7 @@ class PlatformRole(Base, IDMixin):
 
 
 class PlatformRolePermission(Base, IDMixin):
-    """平台角色-权限（G）：不得授予 tenant.message.read 等租户正文权限。"""
+    """平台角色-权限（G）：不得授予 tenant.messages.read 等租户正文权限。"""
 
     __tablename__ = "platform_role_permissions"
     role_id: Mapped[str] = mapped_column(

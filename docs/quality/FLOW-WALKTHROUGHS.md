@@ -42,7 +42,7 @@
 | F02.02 | M 创建组织 -> 邀请成员 -> 用户接受邀请 -> GET members | organizations/memberships/member_invitations；invited -> active，role_ids 在消费事务内验证 | 自己作为后代父节点拒绝；跨租户 org/role 拒绝；已有全局 user 要求本人认证，不允许邀请覆盖密码 | AC02.02；闭合，组织业务 DEC03 |
 | F02.03 | M 禁用代理/成员或 P 更新租户期限 -> 后续命令与 worker 检查 | SM02 disabled/expired 使当前权限无效；资源只归档/停用不删历史 | 队列早已接受仍在派发前拒绝；已外发不可撤回；有权 restricted 管理员仍能查账/解除企业接入 | AC02.03；闭合 |
 | F03.01 | M GET roles/permissions/menus -> PATCH roles If-Match -> GET me | role_permissions/member_roles 更新（或角色停用=收回有效授权）并增加 authz_version，导航与服务器动作交集一致 | UI 隐藏后直接请求也拒绝；并发旧版本 409；不授予自己没有管理权的权限 | AC03.01；闭合 |
-| F03.02 | 为组织授权资源，成员角色与套餐分别计算 | resource_grants+entitlements+membership 状态产生允许/拒绝 | 角色允许但套餐禁用拒绝；父代理无明确 message.read 不能看子代理正文；统计/导出同范围 | AC03.02；闭合 |
+| F03.02 | 为组织授权资源，成员角色与套餐分别计算 | resource_grants+entitlements+membership 状态产生允许/拒绝 | 角色允许但套餐禁用拒绝；父代理无明确 messages.read 不能看子代理正文；统计/导出同范围 | AC03.02；闭合 |
 | F03.03 | P 申请范围 -> M GET 待办/approve -> P 换 S -> S 只读 -> revoke | support_access_requests/grants/sessions；实际平台身份保留审计，S 绑定 tenant | 申请者自批拒绝；S 写消息拒绝；grant/P 会话任一撤销即失效；S 无用户密码/管理员身份 | AC03.03；闭合 |
 
 2026-10-19 F03.03 页面回归：直接访问支持页先恢复 P/M 各自 Cookie；没有 P 时提供本页平台登录，不将未知状态误标为 M。M 列表权限与审批权限分别判断，失败显示错误和 trace_id。批准后显示 grant ID，由 P 显式提交目标租户 ID+grant ID 换 S，缺值提示且不发请求。桌面 Chrome 正向流程证据见 delivery/API03-LOCAL-MANUAL-TEST.md；S 刷新恢复、页面撤销及跨浏览器交接仍不推断完成。

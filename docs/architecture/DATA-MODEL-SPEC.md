@@ -79,7 +79,7 @@
 | name | VARCHAR(80) ! | |
 | enabled | BOOL !=true | |
 
-**platform_role_permissions**（G，只增删）：role_id FK platform_roles、permission_code VARCHAR(100) ! → `uq_role_permission (role_id, permission_code)`；CHECK 服务层禁授租户正文权限（tenant.message.read 类），DB 不表达。
+**platform_role_permissions**（G，只增删）：role_id FK platform_roles、permission_code VARCHAR(100) ! → `uq_role_permission (role_id, permission_code)`；CHECK 服务层禁授租户正文权限（tenant.messages.read 类），DB 不表达。
 
 **platform_member_roles**（G）：platform_membership_id FK、role_id FK → `uq_member_role`。
 

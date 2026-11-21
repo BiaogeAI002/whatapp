@@ -51,7 +51,7 @@ erDiagram
 | `users` G | email_normalized:V(254)!、password_hash:V(255)!、mfa_secret_ref:V(255)?、disabled:Bool=false | email 唯一；仅身份凭据，无隐式平台/租户权限；外部登录无密码账户规则须 DEC07 单独定稿 |
 | `platform_memberships` G | user_id:Id!、display_name:V(80)!、status:active/disabled!、authz_version:Int=1 | user 唯一；不绑定租户，只有显式平台角色能调用 P 接口 |
 | `platform_roles` G | code:V(80)!、name:V(80)!、enabled:Bool=true | code 唯一；部署初始化批准的平台权限集合 |
-| `platform_role_permissions` G | role_id:Id!、permission_code:V(100)! | role+permission 唯一；不得授予 tenant.message.read 等租户正文权限 |
+| `platform_role_permissions` G | role_id:Id!、permission_code:V(100)! | role+permission 唯一；不得授予 tenant.messages.read 等租户正文权限 |
 | `platform_member_roles` G | platform_membership_id:Id!、role_id:Id! | platform_member+role 唯一 |
 | `platform_sessions` G | platform_membership_id:Id!、token_hash:V(255)!、status:SM01.session!、expires_at:Time!、last_seen_at:Time!、authz_version:Int! | 独立平台 Cookie/audience，M Cookie 不能换成 P；无 tenant_id |
 | `memberships` T | user_id:Id!、login_name:V(80)!、organization_id:Id?、display_name:V(80)!、status:SM02.member!、authz_version:Int=1 | tenant+user 与 tenant+login_name 各自唯一；用户名或 email 登录都解析至同成员 |
@@ -137,12 +137,20 @@ release。
 | `campaign_recipients` T | campaign_id:Id!、contact_id:Id!、step:Int=1、message_id:Id?、eligibility:eligible/suppressed/pending!、reason_code:V(80)? | tenant+campaign+contact+step 唯一；不缓存同意为永久有效；eligibility 不增加 cancelled，处理状态从关联 Message.status 推导；Cancelled Campaign 下 message_id=null 的 eligible 行报告 cancelled/unmaterialized；suppressed 只能由新 validation/Campaign 重新评估 |
 
 F11.01-B Phase 1 不增加 Campaign lease 列或 Campaign 队列表。每个 Campaign
-复用一行租户 `job_runs.kind=campaign_run`，固定
+复用一行租户 `job_runs.kind=campaign_dispatch`。Schedule 在 Campaign 行锁内
+复核状态并复用既有 Job，确保并发 schedule 不会创建第二行；固定
 `resource_type=campaign`、`resource_id=campaign.id`、
 `expected_resource_version=Campaign.version at schedule` 和
 `next_retry_at=scheduled_at`（未来排期）或服务器当前时间（立即执行）。
-`lease_generation` 约束 scheduler 写入；pause 让 Job 留在 pending/retrying
-并阻止领取，cancel 仅通过既有 job cancel 语义请求取消并终结 Job。
+
+Resume 在同一事务锁定 Campaign 与 Job，递增 Campaign version，把 Job 的
+`expected_resource_version` 更新为 resumed version，递增
+`lease_generation`、清空 `lease_until` 并设置 `next_retry_at`。Running pause
+由 worker 在完成当前有界批次后将 Job 从 running 转 retrying，写入
+`error_code=CAMPAIGN_PAUSED` 并清空 lease/next retry；resume 前不可领取。
+Campaign cancel 不调用通用 Job cancel：pending/retrying 直接转 cancelled，
+running 写入现有 `cancel_requested_at/by` 且 Campaign 转 cancelled，worker 在
+检查点终结 Job。
 
 T05-A rev11 物理约束：`api_keys.prefix` 全局唯一并存储完整 key 的 SHA-256 hash；`idempotency_records` 以 tenant+actor_type+actor+operation+key 唯一；`api_requests` 只保存成功完成 K 鉴权与资源范围检查后的请求模板路由、状态、耗时和 correlation trace，不保存请求 header/正文。未知、撤销、过期、缺 scope、资源范围非法、M/K 混用和禁止路由因没有可信 K 身份而不写本表；写入失败也不改变业务响应，因此它是尽力而为的运行观测，不是完整安全审计或计费事实。有效 UUID 格式的 `X-Request-ID` 可由调用方指定和复用，`trace_id` 只用于关联，不能当唯一可信事件 ID。key 只可 active/revoked/expired；revoked/expired 只能创建新 key，不能重新激活。T05-B rev12 增加 `api_requests` 的 tenant+actor+created_at 与 tenant+route+created_at 索引，并 seed `api_requests.read`、`api_usage.read` 和调用记录菜单；观测查询按 UTC 半开时间窗和模板 route 聚合，不写费用/ledger。DEC05 将原始记录保留冻结为 90 天；rev16 增加 `(created_at,id)` 清理索引，运维任务按该顺序分批并严格删除 `< cutoff`，边界行保留。该清理只覆盖 `api_requests`。
 
@@ -204,7 +212,7 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `dictionaries` T | category:V(40)!、code:V(80)!、label:V(120)!、enabled:Bool=true | tenant+category+code 唯一；category/code 不可变；索引 `(tenant_id,category,enabled,created_at,id)` 支撑管理列表；停用只影响后续选择，业务消费者保存自己的历史标签快照 |
 | `webhook_inbox` T | provider:V(40)!、connection_id:Id!、external_event_id:V(255)!、payload:Json!、received_at:Time!、processed_at:Time? | provider+connection+event 唯一；验证成功才写；敏感必要载荷加密短留 |
 | `outbox_events` T | event_id:Id!、type:V(80)!、resource_id:Id!、payload:Json!、dispatched_at:Time? | event_id 唯一；只装必要 ID/DTO，不含 secret |
-| `job_runs` T | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:member/api_key/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int!、lease_until:Time?、retry_of_job_id:Id?、cancel_requested_at:Time?、cancel_requested_by:Id?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | `retry_of_job_id` 复合 FK `(tenant_id,retry_of_job_id) -> job_runs(tenant_id,id)`，并有 `UNIQUE (tenant_id,retry_of_job_id)`；每个源 Job 至多一个直接重试 child，child 可继续形成谱系且源行保持不可变；`cancel_requested_by` 复合 FK `(tenant_id,cancel_requested_by) -> memberships(tenant_id,id)`，两列同事务写入并仅用于白名单本地 running Job 的 worker 取消检查；T 作业不能由无 tenant 的 P 裸身份执行；system 标识必须是批准的服务身份；计数总量和结果资源可查询；attempt 无 DB 默认、调用点显式赋值（意图行 0/完成行 1）；列表索引 `(tenant_id,created_at,id)`、`(tenant_id,status,created_at,id)`、`(tenant_id,kind,created_at,id)` |
+| `job_runs` T | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:member/api_key/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int!、lease_until:Time?、retry_of_job_id:Id?、cancel_requested_at:Time?、cancel_requested_by:Id?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | `retry_of_job_id` 复合 FK `(tenant_id,retry_of_job_id) -> job_runs(tenant_id,id)`，并有 `UNIQUE (tenant_id,retry_of_job_id)`；每个源 Job 至多一个直接重试 child，child 可继续形成谱系且源行保持不可变；`cancel_requested_by` 复合 FK `(tenant_id,cancel_requested_by) -> memberships(tenant_id,id)`，两列同事务写入并用于白名单本地 running Job 的通用取消检查，以及 `campaign_dispatch` 的 Campaign 专用取消检查；T 作业不能由无 tenant 的 P 裸身份执行；system 标识必须是批准的服务身份；计数总量和结果资源可查询；attempt 无 DB 默认、调用点显式赋值（意图行 0/完成行 1）；列表索引 `(tenant_id,created_at,id)`、`(tenant_id,status,created_at,id)`、`(tenant_id,kind,created_at,id)` |
 | `platform_job_runs` G | kind:V(80)!、resource_type:V(40)!、resource_id:Id!、initiator_type:platform_member/system!、initiator_id:Id!、expected_resource_version:Int!、result_resource_type:V(40)?、result_resource_id:Id?、processed:Int=0、succeeded:Int=0、failed:Int=0、status:SM12.job!、attempt:Int!、lease_until:Time?、lease_generation:Int=0、next_retry_at:Time?、error_code:V(80)? | 全局模板审核/文件扫描等入本表，P 专用查询；不允许扫描任意租户数据 |
 | `platform_outbox_events` G | event_id:Id!、type:V(80)!、resource_id:Id!、payload:Json!、dispatched_at:Time? | 全局业务事务专用，不假造租户 id |
 | `platform_idempotency_records` G | platform_membership_id:Id!、operation:V(100)!、key:V(128)!、request_hash:V(64)!、resource_id:Id?、http_status:Int?、expires_at:Time! | 平台创建租户等操作唯一键与 T 的记录隔离 |

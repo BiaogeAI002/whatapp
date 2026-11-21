@@ -80,7 +80,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 | `SupportSessionView` | support_session_id、grant_id、tenant_code、allowed_actions[]、resource_scope、expires_at；不返回被支持成员身份凭据 |
 | `Connection` | id、name、note?、phone_masked?、status(SM03)、organization_ids[]、capabilities map、last_checked_at?、last_error_code?、version |
 | `Conversation` | id、connection_id、contact_id、display_name?、last_message_at?、unread_count、archived、starred、assignee_id?、version |
-| `Message` | id、conversation_id、direction、kind、body?、caption?、file_id?、message_template_id?、template_version?、locale?、purpose?、client_message_id?、status?(SM04)、next_attempt_at?、occurred_at、error_code?；内容需 message.read，业务依据/收件人快照不直接回前端 |
+| `Message` | id、conversation_id、direction、kind、body?、caption?、file_id?、message_template_id?、template_version?、locale?、purpose?、client_message_id?、status?(SM04)、next_attempt_at?、occurred_at、error_code?；内容需 messages.read，业务依据/收件人快照不直接回前端 |
 | `Contact` | id、display_name?、phone_masked、tags[]、marketing_eligible、suppressed、version；完整号码仅 contacts.pii.read 特权详情 |
 | `Job` | id、kind、status(SM12.job)、processed、succeeded、failed、resource:{type,id,url}、result_resource?:{type,id,url}、error_code?、created_at、status_url、version；无通用任意结果 JSON |
 | `ImportView` | id、status(SM05)、file_id、file_hash、mapping、mapping_hash、default_region?、counts、preview_rows（脱敏）、validation_job_id、processing_job_id?、version；ready 响应提供确认所需全部 hash 与 ETag |
@@ -307,11 +307,15 @@ GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,
 
 POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` -> 各项状态/原因/指标。调用返回成功不等于全部送达。
 
-Campaign draft、validation 和 edit 要求 `campaigns.edit`。Schedule 与 resume 都会授权后续消息创建，必须同时具备 `campaigns.edit + messages.send`；不新增 `campaigns.send`。Aggregate report 只要求 `campaigns.read`；返回收件人联系方式细节时另需 `contacts.read`，返回模板变量或消息正文细节时另需 `messages.read`。
+Campaign draft、validation 和 edit 要求 `campaigns.edit`。Schedule、resume 与 cancel 都会影响后续消息创建或停止，必须同时具备 `campaigns.edit + messages.send`；不新增 `campaigns.send`。Aggregate report 只要求 `campaigns.read`；返回收件人联系方式细节时另需 `contacts.read`，返回模板变量或消息正文细节时另需 `messages.read`。
 
 验证 Job 的 result_resource 指向 GET `/campaigns/{id}/validations/{validation_id}`，返回上述验证结果+campaign_version；schedule 必须匹配完成验证后的当前版本和 hash。时间到期复核时固定 authorized_by 的当前授权。无对话受众先 ensure_conversation，再创建对应 marketing Message；不另走直接供应商发送路径。
 
 Create/PATCH 的 `scheduled_at` 只是 draft preference，不触发排期。Schedule 请求提供权威 `scheduled_at`；当 `scheduled_at <= server now` 时直接进入 scheduled 并立即可运行。只有 resume 命令可以替换 `scheduled_at`。任何陈旧 If-Match 返回 409，且 Campaign、Job 和收件人均不改变。
+
+Schedule 在 Campaign 行锁内复核状态并复用已有 `campaign_dispatch` Job，只允许创建一个执行 Job；并发 schedule 不得创建第二个。Resume 锁定 Campaign 与 Job，递增 Campaign version，将同一 Job 的 `expected_resource_version` 更新为 resumed version，递增 `lease_generation`、清空 lease 并设置 `next_retry_at`。
+
+Running Campaign 的 pause 由 worker 在完成当前有界批次后观察 paused 状态，将 `campaign_dispatch` Job 从 running 转为 retrying，写入 `error_code=CAMPAIGN_PAUSED` 并清空 lease/next retry；该 Job 在 resume 前不可领取。Campaign cancel 是独立业务命令，不要求 `jobs.cancel`，也不复用通用 Job cancel 端点：pending/retrying Job 立即转 cancelled；running Job 写入取消请求且 Campaign 转为 cancelled，worker 在下一有界批次检查点终结 Job；命令返回 200 Campaign。
 
 ### API12 模板目录（F12）
 
@@ -526,13 +530,13 @@ GET `/contact-imports/template` M query format=xlsx|csv -> 安全文件内容，
 
 Campaign 创建以 `variable_bindings` 替换原全局 variables。形如 {"customer_name":{"source":"recipient","key":"first_name","fallback":"客户"},"campaign_label":{"source":"literal","value":"已订阅活动"}}；每个变量仅一个 source（recipient/literal），不能同时提供两类值。recipient 取指定 import_id 行快照，或 source="contact" 的明确 display_name 字段；系统 whatsapp_number 只服务器提供。可显式 fallback，未设置且值缺失为 VARIABLE_MISSING。不能将统一字符串误用作不同客户姓名。
 
-recipient_filter 增加 import_id?，只允许 completed 且属于当前租户的 import。纯 contact_ids/tag 受众没有未声明的导入变量；依赖不存在的 first_name 时必须 fallback 或校验失败。POST `/campaigns/{id}/validate` 为每个 eligible 收件人渲染变量，记录 unresolved_count/errors/recipient_snapshot_hash；有未解决变量则禁止 schedule（409 CAMPAIGN_NOT_READY）。GET `/campaigns/{id}/recipient-previews` M query contact_id?、cursor、limit -> 脱敏收件人、具体渲染结果、缺值原因、snapshot_hash（读取需要 contacts.read 和 message.read）。
+recipient_filter 增加 import_id?，只允许 completed 且属于当前租户的 import。纯 contact_ids/tag 受众没有未声明的导入变量；依赖不存在的 first_name 时必须 fallback 或校验失败。POST `/campaigns/{id}/validate` 为每个 eligible 收件人渲染变量，记录 unresolved_count/errors/recipient_snapshot_hash；有未解决变量则禁止 schedule（409 CAMPAIGN_NOT_READY）。GET `/campaigns/{id}/recipient-previews` M query contact_id?、cursor、limit -> 脱敏收件人、具体渲染结果、缺值原因、snapshot_hash（读取需要 contacts.read 和 messages.read）。
 
 validate 绑定内容/模板版本、受众和每行变量快照的总 hash；修改绑定/行选择/受众必须使旧验证失效。schedule 固定该快照，执行后导入或联系人编辑不改变已计划内容；执行时同意/权限/审批状态仍重新验证。隐私擦除优先于快照，受影响未发送任务取消而不是恢复已删除变量。
 
 ### API11 本地内容预设：BC035-BC037
 
-截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaign.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[],media_file_id?:Id} -> 201 {id,name,body,locale,variable_keys,media_file_id?,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知占位符 422；媒体必须是当前租户 ready 文件。
+截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaigns.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[],media_file_id?:Id} -> 201 {id,name,body,locale,variable_keys,media_file_id?,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知占位符 422；媒体必须是当前租户 ready 文件。
 
 GET/PATCH `/content-presets/{id}` M（PATCH If-Match）；DELETE `/{id}` -> 204 archived，旧活动引用快照不变。GET 列表支持搜索、分页；选择一项只是把该固定版本复制进当前内容编辑草稿，不自动发送、不覆盖已有未保存内容（需确认“替换”）。另存不修改活动状态。活动实际发送仍必须选择 approved message_template，并用其 schema 绑定变量；本地预设不匹配时标 TEMPLATE_NOT_APPROVED/422，不能把本地文本包装成已批准模板。
 
@@ -552,7 +556,7 @@ GET `/keyword-monitor/summary` M -> {rule_count,enabled_count,hit_count,new_coun
 
 keyword_hits 增加租户内单调 hit_seq；创建 hit 与推进 hit sequence 在同一事务锁租户计数器，保证基准捕获之前已提交序号构成前缀。首次 GET summary 读取已存在的 member baseline（不存在视为 0），绝不推进已看。POST `/keyword-view-baselines` M {} -> {baseline_seq,version} 捕获当前已提交最高 hit_seq，明确命令在 UI 名为“从现在起看新增”；只看新增开关仅设置 only_new=true，不写 baseline。重置一般筛选不改变 baseline，刷新也不改变；账号/租户不同基准独立。
 
-GET `/keyword-hits` 增加 only_new:Bool=false、chat_id_query:V(120)?、content_query:V(120)?。only_new 匹配 hit_seq>baseline；chat_id_query 对授权资源的内部 UUID 文本或已授权外部 chat ID 做转义字面子串匹配，`%`/`_` 不作 SQL 通配符；content_query 需 message.read，分别过滤而非共用含义不明的 q。其他 rule_id/from/to 与上述条件 AND，相同过滤用于列表/计数。
+GET `/keyword-hits` 增加 only_new:Bool=false、chat_id_query:V(120)?、content_query:V(120)?。only_new 匹配 hit_seq>baseline；chat_id_query 对授权资源的内部 UUID 文本或已授权外部 chat ID 做转义字面子串匹配，`%`/`_` 不作 SQL 通配符；content_query 需 messages.read，分别过滤而非共用含义不明的 q。其他 rule_id/from/to 与上述条件 AND，相同过滤用于列表/计数。
 
 POST `/keyword-scans` 增加 mode="range"|"gap_fill"，必须有明确 from/to；立即扫描取 UI 默认最近 24h。补扫仅采用不晚于当前服务器时间的最近成功 completed watermark，忽略未来 range 水位，并以当前服务器时间作为终点上限；积压超过 24h 时服务端生成连续的至多 24h 窗口，调用方重复请求直至追平。首次没有可用水位时使用调用方明确的有限起点。水印只在任务成功更新且不超过保留期；同范围/规则版本在途复用同 Job。自动扫描控件本期明确改称“自动刷新命中”，10/30/60 秒选项，只 GET；页面不可见时暂停，失败保留旧数据和过期提示，不无限创建 Job。
 

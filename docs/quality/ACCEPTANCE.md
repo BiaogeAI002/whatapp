@@ -144,7 +144,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC10.02 | 导入已退订联系人，再用 CSV 宣称 subscribed；陌生人提交他人手机号订阅 | 不覆盖退订；无可信来源/号码归属证明不授予营销资格 |
 | AC10.03 | 导出含公式前缀；同 URL 被 B/匿名使用；A 撤权后新 Range 请求 | CSV/Excel 转义；export 返回 file_id，ticket 网关同 A 会话才可读；B/匿名拒绝；撤权后拒绝，不发生对象存储 302；不承诺撤回已收到字节 |
 | AC11.01 | C1=Alice、C2=Bob、C3姓名空；选择recipient绑定；另存本地预设后复用 | 分别渲染Alice/Bob，无fallback时C3阻止schedule；显式fallback才可继续；预览不发送，计划后变量快照不随改联系人变化；预设provider_approved=false，不能绕上游审批；变更旧validation失效 |
-| AC11.02 | 活动运行时暂停/客户退订/取消/worker 重启 | 下一领取前生效；已 accepted 不假撤回；重启不重复已确认发送 |
+| AC11.02 | 活动运行时暂停/客户退订/取消/worker 重启 | Schedule 在 Campaign 行锁内只创建一个 `campaign_dispatch` Job；running pause 完成当前有界批次后 Job→retrying/`CAMPAIGN_PAUSED`，清 lease/next retry 且 resume 前不领取；resume 锁 Campaign+Job、递增 Campaign version 与 generation、更新 Job expected version、清 lease、设 next retry 并复用同一 Job；cancel 仅在同时具备 `campaigns.edit + messages.send` 时执行，缺任一权限拒绝，pending/retrying Job 立即 cancelled，running 写取消请求并先将 Campaign 置 cancelled，worker 在检查点终结 Job；未物化收件人报告 cancelled/unmaterialized 且不改 eligibility；已 accepted 不假撤回；重启不重复已确认发送 |
 | AC11.03 | 部分 accepted、delivered、failed、unknown 后看报告 | 分别显示；completed 不等于全部 delivered；时间线和明细可对账。<br>Aggregate report requires campaigns.read only.<br>Recipient detail additionally requires contacts.read.<br>Any template variables or message content additionally requires messages.read.<br>Stage counters are mutually exclusive.<br>Cumulative counters, if returned, must be named cumulative_* and cannot be summed with stage counters. |
 | AC12.01 | 上传模板包缺 manifest/未知布局/恶意路径/压缩炸弹 | 拒绝且不执行脚本；审核员可见明确原因，不保留部分可用安装 |
 | AC12.02 | 租户尝试安装 reviewing/withdrawn 版本或更改 approved 内容 | 拒绝；安装固定版本；变更内容必须新版本 |
