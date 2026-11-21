@@ -52,6 +52,11 @@
   F06.02B 保持 local accepted，不合并 `main`、不标 connected。
 - 第二轮回传复审发现官方响应兼容性和活动扫描等待问题；三项已再次
   RED→GREEN，并重新通过上述最终全量与静态门禁。
+- 同一 GPT 审核任务于 2026-11-20 对 `feat/f06.02b-inbound-media@3eaf08b`
+  做最终窄范围复审，明确未发现剩余合入阻断项并批准进入后续合并审查。
+  审核方接受最终全量结果；真实 Evolution/Chrome 仍为 `not_run`，F06.02B
+  继续保持 local accepted / technical review passed，未合并 `main`、未标
+  connected。
 
 ## 2026-11-01：快速 CI 与固定验收环境
 

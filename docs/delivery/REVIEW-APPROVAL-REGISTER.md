@@ -13,11 +13,11 @@
 | --- | --- |
 | 当前分支 | `main` |
 | 审核功能分支 | `feat/f06.02b-inbound-media`（未合并） |
-| 当前审核输入 | REV-001–REV-046 已登记；REV-048 首轮发现问题后已完成修正并回传同一 GPT 任务复审 |
-| REV-048 审核任务 | `01a1fca4-e1fd-78d0-ae6b-afe6a4b45d18`，submitted 2026-11-20；首轮不可合并，修正后 follow-up submitted |
+| 当前审核输入 | REV-001–REV-046 已登记；REV-048 经两轮问题修正后由同一 GPT 任务批准进入后续合并审查 |
+| REV-048 审核任务 | `01a1fca4-e1fd-78d0-ae6b-afe6a4b45d18`，submitted 2026-11-20；两轮修复后 technical review passed |
 | `main` / `origin/main` | `722a0da`；本轮功能分支未合并 `main` |
 | 已接入范围 | 既有 T03/T04/T05/T06/T07/T12 已登记切片，加 F06.02B 本地入站图片/文档实现 |
-| 整体状态 | T03 done；T04/T05/T06/T07/T12/T14 in progress；F06.02B `local accepted / external smoke not_run / technical re-review submitted` |
+| 整体状态 | T03 done；T04/T05/T06/T07/T12/T14 in progress；F06.02B `local accepted / technical review passed / external smoke not_run / merge pending GPT` |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
 
 ### REV-016–024 补审批次（2026-11-01）
@@ -648,8 +648,8 @@ write 为 0；竞态栅栏、号码 mask 与只读成员由自动化回归覆盖
 真实隔离 MySQL、审核修正后最终后端 1345 passed / 39m54s、line 92.42% /
 TOTAL 90%、真实 ClamAV clean/EICAR、API Client/Admin 全量门禁。
 真实 Evolution 收发和 Chrome 因当前无 `open` 实例为 `not_run`，本项保持
-**technical re-review submitted / external smoke not_run**，不得合并 `main`
-或标记 connected。
+**technical review passed / external smoke not_run / merge pending GPT**，
+不得在未获合并授权时修改 `main` 或标记 connected。
 
 首轮审核于 2026-11-20 判定不可合并。已修复两个 P1：真实 Contact
 `kind=media` 擦除链路及 `MessageAttachment` 删除顺序；感染字节删除失败不再
@@ -661,7 +661,13 @@ TOTAL 90%、真实 ClamAV clean/EICAR、API Client/Admin 全量门禁。
 `key.id`、活动媒体扫描期间隐私擦除短重试可能失败，以及 `<` 普通文本误拒绝。
 已删除响应 key 强校验，保留请求精确 ID 与响应 media type 绑定；隐私擦除
 在活动媒体扫描期间保持 retrying，扫描终态后完成；活动文档只按已知
-HTML/SVG 等根元素判定。三项均有直接回归，最终复审已再次提交。
+HTML/SVG 等根元素判定。三项均有直接回归。
+
+最终窄范围复审于 2026-11-20 批准
+`feat/f06.02b-inbound-media@3eaf08b` 进入后续 GPT 合并审查，未发现剩余
+合入阻断项。审核方接受最终隔离 MySQL `1345 passed / 39m54s`、line
+`92.42%`、TOTAL `90%`；真实 Evolution/Chrome 仍为 `not_run`，因此后续
+合并审查不等于 connected 或外部验收完成。
 
 ## 关闭规则
 

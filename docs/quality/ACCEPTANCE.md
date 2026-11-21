@@ -657,5 +657,5 @@ quarantine、ClamAV、附件 DTO/ticket、通用 File 隔离和隐私擦除；�
 - 最终审核修正后真实 MySQL 全量 **1345 passed / 39m54s**，line **92.42%**、
   TOTAL **90%**；Ruff、mypy 198 files、Alembic 往返和文档/契约回归通过。
 - 当前 Evolution 无 `open` 实例，真实图片/文档收发和 Chrome 外部截图
-  `not_run`；F06.02B 保持 local accepted、GPT re-review submitted，不标
-  connected。
+  `not_run`；F06.02B 保持 local accepted、GPT technical review passed、
+  merge pending，不标 connected。
