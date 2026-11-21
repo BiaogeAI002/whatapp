@@ -1258,9 +1258,11 @@ def _claim_next_file_scan_job() -> tuple[str, str, str, int] | None:
 def _scan_member_allowed(
     session: Session,
     tenant_id: str,
-    member_id: str,
+    member_id: str | None,
 ) -> bool:
     # 已排队的扫描和成员删除也受租户停用约束，不能凭排队时的权限继续执行。
+    if member_id is None:
+        return False
     tenant = session.get(Tenant, tenant_id, populate_existing=True)
     member = session.get(Membership, (tenant_id, member_id))
     return (
