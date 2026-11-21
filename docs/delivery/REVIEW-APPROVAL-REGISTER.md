@@ -645,7 +645,7 @@ write 为 0；竞态栅栏、号码 mask 与只读成员由自动化回归覆盖
 
 当前证据：
 [F06.02B-INBOUND-MEDIA-TEST.md](F06.02B-INBOUND-MEDIA-TEST.md)、定向后端测试、
-真实隔离 MySQL、审核修正后最终后端 1343 passed / 41m13s、line 92.33% /
+真实隔离 MySQL、审核修正后最终后端 1345 passed / 39m54s、line 92.42% /
 TOTAL 90%、真实 ClamAV clean/EICAR、API Client/Admin 全量门禁。
 真实 Evolution 收发和 Chrome 因当前无 `open` 实例为 `not_run`，本项保持
 **technical re-review submitted / external smoke not_run**，不得合并 `main`
@@ -654,8 +654,14 @@ TOTAL 90%、真实 ClamAV clean/EICAR、API Client/Admin 全量门禁。
 首轮审核于 2026-11-20 判定不可合并。已修复两个 P1：真实 Contact
 `kind=media` 擦除链路及 `MessageAttachment` 删除顺序；感染字节删除失败不再
 静默成功。同步关闭 HTML/SVG `text/plain`、408/425/429、Provider 流式限长和
-精确 key/type 绑定、迁移 downgrade fail-closed、`ProviderMedia` repr、
+请求精确 ID、响应 media type 绑定、迁移 downgrade fail-closed、`ProviderMedia` repr、
 附件 ticket 428 和结构化媒体日志问题。
+
+第二轮窄范围复审确认两个 P1 已关闭，但又发现 Evolution 官方响应不回显
+`key.id`、活动媒体扫描期间隐私擦除短重试可能失败，以及 `<` 普通文本误拒绝。
+已删除响应 key 强校验，保留请求精确 ID 与响应 media type 绑定；隐私擦除
+在活动媒体扫描期间保持 retrying，扫描终态后完成；活动文档只按已知
+HTML/SVG 等根元素判定。三项均有直接回归，最终复审已再次提交。
 
 ## 关闭规则
 

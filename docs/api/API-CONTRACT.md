@@ -189,7 +189,8 @@ F06.02B 入站媒体冻结子集：可信 Evolution 私聊 `imageMessage`/`docum
 `file_upload_max_bytes`（默认及上限 10 MiB）约束。字节进入私有隔离区后创建
 `files(purpose=message_attachment, created_by=null)`，真实 MIME 必须属于
 JPEG/PNG/WebP/PDF/TXT/DOC(X)/XLS(X)/PPT(X) 且与 provider 声明一致，ClamAV
-clean 后才可读。
+clean 后才可读。精确消息关联只使用请求体 `message.key.id`；Evolution 媒体
+响应不回显该 key，响应 `mediaType` 必须与 attachment 的 image/document 类型一致。
 
 `MessageAttachmentView={status,media_type:image/document,filename?,mime?,size_bytes?,downloadable,error_code?}`。M `MessageView` 返回嵌套 attachment，K `ApiMessageView` 不返回附件、caption、file_id 或供应商 ID。`POST /messages/{id}/attachment-tickets` 要求 M、`messages.read` 和 CSRF，返回 60 秒、同 member/M auth session 的 `ticket_url/expires_at`；实际字节继续走 `/file-downloads/{ticket}`，每次读取重验 session、member、tenant、`messages.read`、附件和 File ready。JPEG/PNG/WebP 可 inline，文档使用 attachment disposition。消息附件不出现在通用 `/files` 列表/详情/票据/删除中，只能由 Contact 隐私擦除删除字节。
 

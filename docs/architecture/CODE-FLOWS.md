@@ -77,7 +77,8 @@ F06.02B 的 image/document webhook 复用同一 Inbox 和会话序号，只额�
 `message_attachments(pending_fetch)`，不把媒体字节写入 webhook payload、日志
 或消息 DTO。独立 media worker 领取后按唯一 Message 的 tenant+connection 和
 精确 external message ID 调用 Evolution 媒体读取；解码前后均执行 10 MiB
-上限和声明/探测 MIME 校验。
+上限和声明/探测 MIME 校验。精确关联由请求体建立，响应 `mediaType` 必须与
+消息 attachment 类型一致；不要求 provider 回显 message key。
 
 成功字节写入私有 quarantine File 后进入 ClamAV，clean 才将 File/attachment
 置 ready；感染置 rejected 并移除字节，扫描暂态失败只重扫已有 File。fetch 和

@@ -37,17 +37,21 @@
 - 感染文件不再先提交终态：物理删除失败进入
   `MEDIA_QUARANTINE_DELETE_FAILED` 清理重试，重试不重新扫描，超过扫描
   上限后明确 `failed`，避免把同一字节重新“洗白”。
-- `text/plain` 的 HTML/SVG/XML 标记文档在隔离前拒绝；408/425/429 进入
-  有界重试；Evolution 媒体响应在 JSON/base64 解码前执行声明长度和流式
-  实际长度双限制，并校验精确消息 key 与 attachment/provider media type。
+- `text/plain` 的已知 HTML/SVG 等活动根元素在隔离前拒绝，普通 `<3` 和
+  `<customer note>` 文本保持可接收；408/425/429 进入有界重试；Evolution
+  媒体响应在 JSON/base64 解码前执行声明长度和流式实际长度双限制。精确
+  关联由请求体 message key 建立，响应不回显 key；响应 media type 仍须与
+  attachment 类型一致。
 - 迁移 downgrade 在存在 `message_attachments` 或 `message_attachment` File
   时于任何 DDL 前拒绝，避免丢失 File→物理对象映射；空 schema 往返和
   `alembic check` 通过。`ProviderMedia.content` repr 脱敏；手写 OpenAPI
   补齐附件 ticket 428；媒体创建与状态变更写白名单结构化日志。
-- 修复后真实隔离 MySQL 全量 **1343 passed / 41m13s**，line **92.33%**、
+- 最终真实隔离 MySQL 全量 **1345 passed / 39m54s**，line **92.42%**、
   TOTAL **90%**；Ruff 全量、mypy 198 files、compileall、JSON、diff check
   和 `alembic check` 通过。真实 Evolution/Chrome 仍为 `not_run`，
   F06.02B 保持 local accepted，不合并 `main`、不标 connected。
+- 第二轮回传复审发现官方响应兼容性和活动扫描等待问题；三项已再次
+  RED→GREEN，并重新通过上述最终全量与静态门禁。
 
 ## 2026-11-01：快速 CI 与固定验收环境
 
