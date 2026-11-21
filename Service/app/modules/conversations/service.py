@@ -31,6 +31,7 @@ from app.modules.conversations.models import (
     Message,
     MessageAttachment,
 )
+from app.modules.files.models import FileRecord
 from app.modules.identity.models import Membership
 from app.modules.identity.repository import created_at_cursor_page
 from app.modules.identity.services.common import ServiceError, iso
@@ -492,7 +493,80 @@ def mark_read(
         session.commit()
 
 
-def message_view(row: Message) -> dict[str, Any]:
+def _attachment_view(
+    attachment: MessageAttachment | None,
+    file_row: FileRecord | None,
+) -> dict[str, Any] | None:
+    if attachment is None:
+        return None
+    downloadable = bool(
+        attachment.status == "ready"
+        and file_row is not None
+        and file_row.status == "ready"
+    )
+    return {
+        "status": attachment.status,
+        "media_type": attachment.media_type,
+        "filename": file_row.filename if file_row else None,
+        "mime": (
+            file_row.detected_mime or file_row.declared_mime
+            if file_row
+            else None
+        ),
+        "size_bytes": file_row.size_bytes if file_row else None,
+        "downloadable": downloadable,
+        "error_code": attachment.error_code,
+    }
+
+
+def _attachment_views(
+    session: Session,
+    tenant_id: str,
+    messages: list[Message],
+) -> dict[str, dict[str, Any]]:
+    if not messages:
+        return {}
+    message_ids = [message.id for message in messages]
+    attachments = {
+        row.message_id: row
+        for row in session.execute(
+            select(MessageAttachment).where(
+                MessageAttachment.tenant_id == tenant_id,
+                MessageAttachment.message_id.in_(message_ids),
+            )
+        ).scalars()
+    }
+    file_ids = [
+        row.file_id
+        for row in attachments.values()
+        if row.file_id is not None
+    ]
+    files = {
+        row.id: row
+        for row in session.execute(
+            select(FileRecord).where(
+                FileRecord.tenant_id == tenant_id,
+                FileRecord.id.in_(file_ids),
+            )
+        ).scalars()
+    }
+    return {
+        message_id: view
+        for message_id, attachment in attachments.items()
+        if (
+            view := _attachment_view(
+                attachment,
+                files.get(attachment.file_id) if attachment.file_id else None,
+            )
+        )
+        is not None
+    }
+
+
+def message_view(
+    row: Message,
+    attachment: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     return {
         "id": row.id,
         "conversation_id": row.conversation_id,
@@ -506,6 +580,7 @@ def message_view(row: Message) -> dict[str, Any]:
         "occurred_at": iso(row.occurred_at),
         "status": row.status,
         "version": row.version,
+        "attachment": attachment,
     }
 
 
@@ -568,8 +643,13 @@ def list_messages(
         )
         page = rows[:limit]
         next_cursor = page[-1].id if len(rows) > limit else None
-        view = api_message_view if allowed_connection_ids is not None else message_view
-        return [view(row) for row in page], next_cursor
+        if allowed_connection_ids is not None:
+            return [api_message_view(row) for row in page], next_cursor
+        attachments = _attachment_views(session, tenant_id, page)
+        return [
+            message_view(row, attachments.get(row.id))
+            for row in page
+        ], next_cursor
 
 
 def get_message(
@@ -590,11 +670,10 @@ def get_message(
         ).scalar_one_or_none()
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _MESSAGE_NOT_FOUND, status_code=404)
-        return (
-            api_message_view(row)
-            if allowed_connection_ids is not None
-            else message_view(row)
-        )
+        if allowed_connection_ids is not None:
+            return api_message_view(row)
+        attachment = _attachment_views(session, tenant_id, [row]).get(row.id)
+        return message_view(row, attachment)
 
 
 def _normalize_remote_jid(remote_jid: str) -> tuple[str, str] | None:

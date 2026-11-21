@@ -1,7 +1,9 @@
 """T04-A 会话 API 集成夹具：M 会话、连接/联系人资源与合成成员。"""
 
+import hashlib
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select, text
@@ -13,8 +15,10 @@ from app.modules.conversations.models import (
     Contact,
     Conversation,
     Message,
+    MessageAttachment,
     QuotaBucket,
 )
+from app.modules.files.models import FileRecord
 from app.modules.identity import security as sec
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -452,3 +456,116 @@ def inbound_media_setup(
         "conversation_id": message.conversation_id,
         "message_id": message.id,
     }
+
+
+@pytest.fixture()
+def inbound_media_ready(
+    client,
+    conversation_setup,
+    login_in_tenant,
+    db_engine,
+    tmp_path,
+):
+    setup = conversation_setup
+    tenant_id = setup["tenant"]["id"]
+    content = b"\x89PNG\r\n\x1a\nimage"
+    timestamp = _now()
+    file_id = str(uuid.uuid4())
+    storage_key = f"tenants/{tenant_id}/message-media/{file_id}"
+    object.__setattr__(
+        client.app.state.settings,
+        "files_private_dir",
+        str(tmp_path / "private-files"),
+    )
+    path = Path(client.app.state.settings.files_private_dir) / storage_key
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.write_bytes(content)
+
+    with Session(db_engine) as session:
+        conversation = Conversation(
+            tenant_id=tenant_id,
+            connection_id=setup["connection_id"],
+            contact_id=setup["contact_id"],
+            external_chat_id="8613800000000@s.whatsapp.net",
+            last_message_at=timestamp,
+            last_inbound_at=timestamp,
+            last_message_seq=1,
+            archived=False,
+            starred=False,
+        )
+        session.add(conversation)
+        session.flush()
+        message = Message(
+            tenant_id=tenant_id,
+            conversation_id=conversation.id,
+            connection_id=setup["connection_id"],
+            seq=1,
+            direction="inbound",
+            kind="media",
+            body=None,
+            caption="现场照片",
+            file_id=file_id,
+            external_message_id=f"wamid.{uuid.uuid4().hex}",
+            occurred_at=timestamp,
+        )
+        session.add(message)
+        session.add(
+            FileRecord(
+                tenant_id=tenant_id,
+                id=file_id,
+                purpose="message_attachment",
+                storage_key=storage_key,
+                filename="photo.png",
+                declared_mime="image/png",
+                detected_mime="image/png",
+                size_bytes=len(content),
+                sha256=hashlib.sha256(content).hexdigest(),
+                status="ready",
+                upload_token_hash=None,
+                upload_expires_at=None,
+                uploaded_at=timestamp,
+                expires_at=None,
+                scan_engine="test",
+                scan_checked_at=timestamp,
+                error_code=None,
+                created_by=None,
+                created_at=timestamp,
+                updated_at=timestamp,
+                version=1,
+            )
+        )
+        session.flush()
+        attachment = MessageAttachment(
+            tenant_id=tenant_id,
+            message_id=message.id,
+            media_type="image",
+            status="ready",
+            file_id=file_id,
+            fetch_attempt=1,
+            scan_attempt=1,
+            next_retry_at=None,
+            lease_until=None,
+            lease_generation=2,
+            error_code=None,
+        )
+        session.add(attachment)
+        session.commit()
+        result = {
+            "tenant": setup["tenant"],
+            "connection_id": setup["connection_id"],
+            "conversation_id": conversation.id,
+            "message_id": message.id,
+            "attachment_id": attachment.id,
+            "file_id": file_id,
+            "content": content,
+            "csrf": setup["csrf"],
+        }
+
+    def switch_second_member() -> dict:
+        return login_in_tenant(
+            setup["tenant"],
+            codes=("messages.read",),
+            login_name=f"media-second-{uuid.uuid4().hex[:8]}",
+        )
+
+    return {**result, "switch_second_member": switch_second_member}

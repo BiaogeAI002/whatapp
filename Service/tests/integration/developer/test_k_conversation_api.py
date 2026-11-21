@@ -9,7 +9,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.main import create_app
-from app.modules.conversations.models import Contact, Conversation, Message
+from app.modules.conversations.models import (
+    Contact,
+    Conversation,
+    Message,
+    MessageAttachment,
+)
 from app.modules.developer.models import ApiRequest
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -269,6 +274,50 @@ def test_messages_key_reads_only_scoped_conversations_and_messages(
     assert outside_detail.status_code == 404
     assert outside_history.status_code == 404
     assert outside_message.status_code == 404
+
+
+def test_k_message_view_never_contains_attachment(
+    client,
+    k_conversation_setup,
+    db_engine,
+):
+    setup = k_conversation_setup
+    allowed = setup["conversations"][0]
+    with Session(db_engine) as session:
+        message = session.get(
+            Message,
+            (setup["tenant"]["id"], allowed["message_id"]),
+        )
+        assert message is not None
+        message.kind = "media"
+        message.body = None
+        message.caption = "K 不可见附件说明"
+        session.add(
+            MessageAttachment(
+                tenant_id=setup["tenant"]["id"],
+                message_id=message.id,
+                media_type="image",
+                status="pending_fetch",
+                file_id=None,
+                fetch_attempt=0,
+                scan_attempt=0,
+                next_retry_at=None,
+                lease_until=None,
+                lease_generation=0,
+                error_code=None,
+            )
+        )
+        session.commit()
+
+    client.cookies.clear()
+    response = client.get(
+        f"/api/v1/messages/{allowed['message_id']}",
+        headers=_k_headers(setup["messages_secret"]),
+    )
+    assert response.status_code == 200
+    assert "attachment" not in response.json()["data"]
+    assert "caption" not in response.json()["data"]
+    assert "file_id" not in response.json()["data"]
 
 
 def test_messages_key_rejects_cursor_outside_connection_scope(
