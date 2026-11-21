@@ -1,5 +1,7 @@
 """Evolution API v2.3.7 adapter pinned by DEC04 Phase A evidence."""
 
+import base64
+import binascii
 import hmac
 from datetime import datetime
 from typing import Any
@@ -9,6 +11,7 @@ import httpx
 from app.integrations.providers.base import (
     ProviderError,
     ProviderEvent,
+    ProviderMedia,
     ProviderMessageEvidence,
     ProviderSendResult,
 )
@@ -156,6 +159,55 @@ class EvolutionAdapter:
         return ProviderSendResult(
             external_message_id=message_id,
             status=status if isinstance(status, str) else None,
+        )
+
+    def fetch_inbound_media(
+        self,
+        external_id: str,
+        provider_message_id: str,
+        *,
+        max_bytes: int,
+    ) -> ProviderMedia:
+        if not external_id or not provider_message_id or max_bytes <= 0:
+            raise ProviderError("provider_invalid_lookup")
+        response = self._request(
+            "POST",
+            f"/chat/getBase64FromMediaMessage/{external_id}",
+            json={"message": {"key": {"id": provider_message_id}}},
+        )
+        encoded = response.get("base64")
+        declared_mime = response.get("mimetype")
+        filename = response.get("fileName")
+        media_type = response.get("mediaType")
+        if not isinstance(encoded, str) or not encoded:
+            raise ProviderError("provider_invalid_response")
+        if not isinstance(declared_mime, str) or not declared_mime:
+            raise ProviderError("provider_invalid_response")
+        if not isinstance(media_type, str) or not media_type:
+            raise ProviderError("provider_invalid_response")
+        if filename is not None and not isinstance(filename, str):
+            raise ProviderError("provider_invalid_response")
+        max_encoded = ((max_bytes + 2) // 3) * 4
+        if len(encoded) > max_encoded:
+            raise ProviderError("provider_media_too_large")
+        try:
+            content = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise ProviderError("provider_invalid_media") from exc
+        if not content or len(content) > max_bytes:
+            raise ProviderError("provider_media_too_large")
+        normalized_mime = declared_mime.strip().lower()
+        if (
+            not normalized_mime
+            or len(normalized_mime) > 100
+            or any(ord(char) < 32 for char in normalized_mime)
+        ):
+            raise ProviderError("provider_invalid_response")
+        return ProviderMedia(
+            content=content,
+            declared_mime=normalized_mime,
+            filename=filename,
+            provider_media_type=media_type,
         )
 
     def fetch_message_evidence(
