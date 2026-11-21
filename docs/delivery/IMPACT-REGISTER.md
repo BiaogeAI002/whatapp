@@ -5,6 +5,18 @@
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = f9c190c`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 
+## IMPACT-041：F06.02B 入站图片与文档（2026-11-20）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| F06 消息 | 新增 image/document webhook 归一化、`message_attachments`、精确 provider 媒体读取、ClamAV 扫描和 M UI | 不开放媒体外发、音频/视频/贴纸、模板、营销或群组 |
+| F20 私有 File | 新增 `purpose=message_attachment`，只允许系统创建人；复用私有存储、扫描和下载网关 | 不进入通用 `/files` 列表/详情/票据/删除，不公开 URL |
+| F21 隐私 | Contact 擦除可通过消息 file_id 删除附件字节并撤销下载票据 | 不改写 provider/WhatsApp 远端副本或既有备份 |
+| API/前端 | M `MessageView.attachment`、`POST /messages/{id}/attachment-tickets`、附件卡片 | K 不返回附件字段；票据绑定同 member/M auth session |
+| 数据/迁移 | 新增 `message_attachments`，挂接既有 messages/files | 没有通用 Platform Job 创建/删除 |
+
+F06.02B 关闭不等于 F06.02 完整关闭；媒体发送、模板、营销、K 发送、群组和历史全量仍在后续。
+
 ## IMPACT-040：REV-025–042 公告、隐私、通知、备份和 Job 补审（2026-11-01）
 
 | 影响面 | 修正 | 边界 |

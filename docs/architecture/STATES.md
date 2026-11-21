@@ -96,6 +96,27 @@ provider read/delivered/accepted 分别推进对应状态并 consume reservation
 无效响应、connection 非 active 或数据库没有 external ID 均保持 unknown 与
 reconciliation_required，不允许重发或人工成功。
 
+## SM04.mediaReceive 入站媒体接收
+
+枚举：`pending_fetch / fetching / retrying / scanning / ready / rejected / failed`。
+
+| 当前 | 事件 | 下一状态 | 条件 |
+| --- | --- | --- | --- |
+| 无 | 可信 image/document webhook | pending_fetch | 消息和 attachment 同事务，不保存媒体字节 |
+| pending_fetch/retrying | 到期 worker 领取 | fetching | tenant/connection active，fetch_attempt+1 且 generation 单调 |
+| fetching | provider 明确返回超限/永久拒绝/非法 MIME | failed | 固定 error_code，不创建 File |
+| fetching | provider 暂态失败且未满 5 次 | retrying | 有界 next_retry_at |
+| fetching | 暂态失败第 5 次 | failed | MEDIA_FETCH_EXHAUSTED |
+| fetching | 字节、大小、hash、MIME 校验通过 | scanning | 私有 quarantined File 与 message.file_id 同事务 |
+| scanning | ClamAV clean | ready | File ready 后才可签发下载票据 |
+| scanning | ClamAV infected | rejected | File rejected，私有字节移除 |
+| scanning | scanner 暂态失败且未满 5 次 | retrying | 只重扫已有 File，不重复 provider fetch |
+| scanning | scanner 第 5 次失败或永久失败 | failed | 不降级放行 |
+
+租约过期扫描只读 provider/私有字节，可安全重新领取；旧 generation 不得写 File、message
+或 attachment 终态。`ready/rejected/failed` 不因迟到 webhook 或旧 worker 结果倒退。
+音频、视频和贴纸不进入本状态机，仍按 F06.03 未验证能力处理。
+
 ## SM05 联系人导入
 
 枚举：`uploaded / validating / ready / processing / completed / failed / cancelled`。F10.01-A 手工来源从 `validating` 开始；F10.01-B 文件必须先在同租户 F20 `file.ready`，创建 Import 时直接进入 `validating`，`uploaded` 仍不使用，避免把文件域状态复制进 SM05。

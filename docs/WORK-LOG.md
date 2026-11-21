@@ -1,5 +1,30 @@
 # 文档工作记录
 
+## 2026-11-20 F06.02B 入站图片与文档
+
+- 用户批准首刀后，先落盘设计规格和 9-Task TDD 计划，再在
+  `feat/f06.02b-inbound-media` 独立分支实施；未合并 `main`。
+- 新增迁移 `f0602b1c3d4e`：`message_attachments`、File purpose
+  `message_attachment` 与系统创建人形状约束；迁移往返和 `alembic check`
+  零漂移。
+- Evolution image/document webhook 只落消息元数据和 pending attachment；
+  精确 message ID 由独立 worker 拉取，10 MiB/MIME/hash 校验后进入私有
+  quarantine，ClamAV clean 才 ready。
+- M `MessageView.attachment` + 60 秒同 member/M auth session ticket；图片
+  inline、文档下载；通用 `/files` 列表/详情/票据/删除隔离消息附件，
+  Contact 隐私擦除仍可删字节。
+- Vue 消息工作台显示接收/扫描/ready/rejected/failed 状态，不暴露 provider
+  URL 或自动重发。
+- 自审补了两项真实竞态：旧 fetch generation 不再删除新 generation 的私有
+  字节；扫描完成不再把隐私擦除后的 deleted File 复活为 ready。
+- 独立 reconciliation worker 的 metadata 测试发现 `message_attachments`
+  FK 依赖 media model 注册；已让 conversations model 注册 files metadata，
+  避免脱离 app factory 的 worker 建表排序失败。
+- 定向真实 MySQL、API Client、Admin、Ruff、mypy 和全 workspace 前端门禁通过；
+  最终后端 1329 passed、line 92.41% / branch 80.58%；真实 ClamAV
+  clean/EICAR 通过。当前 Evolution 无 open 实例，真实媒体 webhook/Chrome
+  外部 smoke 为 `not_run`，因此 F06.02B 不标 connected。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成

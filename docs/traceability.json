@@ -317,7 +317,7 @@
       "maintenance": {
         "date": "2026-10-29",
         "review": "REV-001; REV-035; REV-043 passed and merged 2026-11-01",
-        "scope": "F06.02A browser acceptance only succeeds after idempotent queueing and a delivered or read provider state; F21.02-E adds stale submitting recovery to unknown, exact external-ID or UUID-correlation receipt binding, quota consumed/released reconciliation and a no-resend conversation status; F21.02-I adds exact stored external-ID provider polling that projects only accepted/delivered/read/failed, uses existing next_attempt_at backoff, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends",
+        "scope": "F06.02A browser acceptance only succeeds after idempotent queueing and a delivered or read provider state; F06.02B adds M-only image/document webhook normalization, exact provider message-ID fetch, bounded private quarantine, ClamAV finalization, safe attachment views, same-session download tickets, generic File isolation and privacy-erase coverage; F21.02-E adds stale submitting recovery to unknown, exact external-ID or UUID-correlation receipt binding, quota consumed/released reconciliation and a no-resend conversation status; F21.02-I adds exact stored external-ID provider polling that projects only accepted/delivered/read/failed, uses existing next_attempt_at backoff, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends",
         "tests": [
           "Service/tests/unit/scripts/test_f0602a_browser_acceptance.py",
           "Service/tests/unit/conversations/test_message_reconciliation_metadata.py",
@@ -326,7 +326,14 @@
           "Service/tests/integration/conversations/test_message_reconciliation_worker.py",
           "Service/tests/integration/conversations/test_message_unknown_reconciliation.py",
           "Service/tests/integration/conversations/test_message_provider_reconciliation.py",
+          "Service/tests/integration/conversations/test_inbound_media.py",
+          "Service/tests/integration/conversations/test_media_schema.py",
+          "Service/tests/integration/conversations/test_media_worker.py",
+          "Service/tests/integration/conversations/test_media_download.py",
+          "Service/tests/integration/conversations/test_media_file_isolation.py",
           "vue/admin/tests/ConversationsView.test.ts",
+          "vue/admin/tests/MessageAttachmentView.test.ts",
+          "docs/delivery/F06.02B-INBOUND-MEDIA-TEST.md",
           "docs/delivery/F21.02E-MESSAGE-RECONCILIATION-TEST.md",
           "docs/delivery/artifacts/f21.02e/acceptance-result.json",
           "docs/delivery/F21.02I-PROVIDER-CAPABILITY-PROBE.md",
@@ -344,7 +351,7 @@
         "A05",
         "D06"
       ],
-      "disposition": "f06_01_connected_f06_02a_connected_subject_to_official_capabilities",
+      "disposition": "f06_01_connected_f06_02a_connected_f06_02b_local_accepted_external_media_smoke_not_run",
       "flows": [
         "WF04"
       ],
@@ -360,6 +367,7 @@
         "message_receipts",
         "delivery_attempts",
         "message_policy_checks",
+        "message_attachments",
         "service_requests",
         "message_content_snapshots"
       ],
@@ -370,10 +378,12 @@
         "AC06.01",
         "AC06.02",
         "AC06.02A",
+        "AC06.02B",
         "AC06.03"
       ],
       "tasks": [
-        "T04"
+        "T04",
+        "T12"
       ],
       "decisions": [
         "DEC01",

@@ -177,9 +177,23 @@ T04-A 冻结子集：本轮只开放 M 身份和 F06.01 的收消息/本地会�
 
 GET `/conversations` M/K-read query connection_id/q/archived/starred/unread；GET `/conversations/{id}` -> Conversation；PATCH `/conversations/{id}` M {archived?,starred?} -> Conversation；POST `/conversations/{id}/assign` M {membership_id} + If-Match -> Conversation；POST `/conversations/{id}/read` M {last_message_id} -> 204（本人游标）。
 
-T04-A 机读冻结：GET `/conversations` M（messages.read），query connection_id/q/archived/starred/unread/limit/cursor -> ListEnvelope<ConversationView>；POST `/conversations` M（conversations.create）{connection_id,contact_id}+Idempotency-Key -> 201 新会话/200 既存；GET `/conversations/{id}` M（messages.read）-> ConversationView；PATCH M（conversations.update）{archived?,starred?}+If-Match -> ConversationView；POST `/conversations/{id}/assign` M（conversations.assign）{membership_id}+If-Match -> ConversationView；POST `/conversations/{id}/read` M（messages.read）{last_message_id} -> 204；GET `/conversations/{id}/messages` M（messages.read）limit/cursor -> ListEnvelope<MessageView>；GET `/messages/{id}` M（messages.read）-> MessageView。ConversationView={id,connection_id,contact_id,contact_display_name,phone_masked,external_chat_id,last_message_at,last_inbound_at,unread_count,archived,starred,assigned_membership_id,version}；MessageView={id,conversation_id,connection_id,direction:inbound/outbound,kind:text/media/template,body,caption,file_id,external_message_id,occurred_at,status,version}。跨租户/无权资源统一 404 或 403，不返回正文。
+T04-A 机读冻结：GET `/conversations` M（messages.read），query connection_id/q/archived/starred/unread/limit/cursor -> ListEnvelope<ConversationView>；POST `/conversations` M（conversations.create）{connection_id,contact_id}+Idempotency-Key -> 201 新会话/200 既存；GET `/conversations/{id}` M（messages.read）-> ConversationView；PATCH M（conversations.update）{archived?,starred?}+If-Match -> ConversationView；POST `/conversations/{id}/assign` M（conversations.assign）{membership_id}+If-Match -> ConversationView；POST `/conversations/{id}/read` M（messages.read）{last_message_id} -> 204；GET `/conversations/{id}/messages` M（messages.read）limit/cursor -> ListEnvelope<MessageView>；GET `/messages/{id}` M（messages.read）-> MessageView。ConversationView={id,connection_id,contact_id,contact_display_name,phone_masked,external_chat_id,last_message_at,last_inbound_at,unread_count,archived,starred,assigned_membership_id,version}；MessageView={id,conversation_id,connection_id,direction:inbound/outbound,kind:text/media/template,body,caption,file_id,external_message_id,occurred_at,status,version,attachment?}。跨租户/无权资源统一 404 或 403，不返回正文。
 
 T04-B F06.02A 冻结子集：本轮只开放 M 身份、纯文本、purpose=`service`、business_basis.type=`inbound_reply` 的外发闭环；K/API key、媒体、模板、营销、群组、历史全量与通用 retry 继续延期。
+
+F06.02B 入站媒体冻结子集：可信 Evolution 私聊 `imageMessage`/`documentMessage`
+创建 `kind=media` 消息和一对一 `message_attachments`，状态为
+`pending_fetch/fetching/retrying/scanning/ready/rejected/failed`。独立 worker
+只按同 tenant+connection 的精确 `external_message_id` 调用
+`POST /chat/getBase64FromMediaMessage/{instance}`；解码前和真实字节均受
+`file_upload_max_bytes`（默认及上限 10 MiB）约束。字节进入私有隔离区后创建
+`files(purpose=message_attachment, created_by=null)`，真实 MIME 必须属于
+JPEG/PNG/WebP/PDF/TXT/DOC(X)/XLS(X)/PPT(X) 且与 provider 声明一致，ClamAV
+clean 后才可读。
+
+`MessageAttachmentView={status,media_type:image/document,filename?,mime?,size_bytes?,downloadable,error_code?}`。M `MessageView` 返回嵌套 attachment，K `ApiMessageView` 不返回附件、caption、file_id 或供应商 ID。`POST /messages/{id}/attachment-tickets` 要求 M、`messages.read` 和 CSRF，返回 60 秒、同 member/M auth session 的 `ticket_url/expires_at`；实际字节继续走 `/file-downloads/{ticket}`，每次读取重验 session、member、tenant、`messages.read`、附件和 File ready。JPEG/PNG/WebP 可 inline，文档使用 attachment disposition。消息附件不出现在通用 `/files` 列表/详情/票据/删除中，只能由 Contact 隐私擦除删除字节。
+
+本子集仍不开放媒体外发、模板、营销、K 发送、音频/视频/贴纸、公开 URL 或对象存储重定向。以下 MediaMessage 发送仍属远期候选。
 
 T05-C K 只读冻结子集：API key 可声明 `messages.read`。K 使用 `X-API-Key` 且无 M Cookie 时，只可 GET `/conversations`、`/conversations/{id}`、`/conversations/{id}/messages`、`/messages/{id}`；所有会话/消息必须属于 `resource_scope.connection_ids`，范围过滤在 SQL 分页前执行，cursor 锚点也必须仍在授权连接范围内。K 会话 DTO 不返回成员专属 `unread_count`、`assigned_membership_id` 或原始 `external_chat_id`，只返回联系人展示名、脱敏手机号和必要会话元数据；K 消息 DTO 返回正文、方向、类型、时间、状态和版本，不返回 `caption`、`file_id`、`external_message_id` 等供应商/媒体内部字段。K 的 `q` 仅匹配联系人显示名，不搜索完整或部分手机号、外部 JID。K 请求未读筛选返回 403；reply-bases、mark-read、PATCH、assign、ensure、POST messages、API key/auth 和其他写接口统一 401。M 的原读取行为不变。
 
@@ -215,7 +229,7 @@ context 和原始响应不进入领域记录或日志。worker 使用既有
 
 SEND_MESSAGE_UPDATE 与 MESSAGES_UPDATE 回执先进入耐久 receipt 记录，只按 tenant+connection+external_message_id 关联消息，不按号码或时间猜。状态映射 PENDING/SERVER_ACK→accepted、DELIVERY_ACK→delivered、READ/PLAYED→read、ERROR/FAILED→failed；accepted<delivered<read 单调合并，late failed 不覆盖已投递事实。早到未匹配回执 message_id=null，发送响应拿到 external ID 后再绑定。没有通用 retry 接口。
 
-以下会话创建、媒体/模板、营销依据和 K 发送段落是远期候选契约，不属于 T04-B/T05-C 已冻结运行时能力；当前 runtime 仍以以上冻结子集和 OpenAPI 为准，K 只读且不能 ensure、reply-bases 或发送。
+以下会话创建、媒体外发/模板、营销依据和 K 发送段落是远期候选契约，不属于 F06.02A/F06.02B/T05-C 已冻结运行时能力；当前 runtime 仍以以上冻结子集和 OpenAPI 为准，K 只读且不能 ensure、reply-bases 或发送。
 
 POST `/conversations` M/K-create {connection_id,contact_id} +幂等 -> 201 Conversation；若同 tenant+connection+contact 已存在则 200 原对话。先校验联系人来源、连接/联系人资源权限，创建仅本地空线程，不打开官方服务窗口、不自动发送。external_chat_id 允许 null，首次可信供应商事件再补齐。营销 worker 调用同一领域 ensure_conversation，不要求收件人先发过消息。
 

@@ -1,6 +1,6 @@
 # Review and Approval Register
 
-日期：2026-11-01。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
+日期：2026-11-20。本登记区分技术复查、产品批准和外部证据，避免把测试通过或 AI 复查误写成 DEC 已批准。
 
 - GPT/独立技术复查是用户要求的代码、安全、契约和上线前质量门。
 - 产品 DEC、任务范围和生产操作仍由对应用户角色批准。
@@ -12,10 +12,11 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `main` |
-| 当前审核输入 | REV-001–REV-046；累计功能栈已在完整门禁通过后合入本地 `main` |
-| `main` / `origin/main` | `f9c190c`（本次进度更新开始前已推送的文档基线；代码修复基线仍为 `c6389ac`）；两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
-| 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 切片 done |
+| 审核功能分支 | `feat/f06.02b-inbound-media`（未合并） |
+| 当前审核输入 | REV-001–REV-046 已登记；REV-048 待 GPT 技术复查 |
+| `main` / `origin/main` | `722a0da`；本轮功能分支未合并 `main` |
+| 已接入范围 | 既有 T03/T04/T05/T06/T07/T12 已登记切片，加 F06.02B 本地入站图片/文档实现 |
+| 整体状态 | T03 done；T04/T05/T06/T07/T12/T14 in progress；F06.02B `local accepted / external smoke not_run / technical review pending` |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
 
 ### REV-016–024 补审批次（2026-11-01）
@@ -621,6 +622,33 @@ connected UDP、唯一 question、answer-only TXT、最终 Tenant 行锁和第�
 Job succeeded，页面如实显示 degraded，能力三态和 25 条分页事件一致，provider
 write 为 0；竞态栅栏、号码 mask 与只读成员由自动化回归覆盖。本项
 **passed 2026-11-01**，并随累计功能栈合入本地 `main`。
+
+### REV-048 F06.02B 入站图片与文档
+
+技术审核待核对：
+
+- image/document webhook 是否只创建消息元数据和 pending attachment，
+  不把 base64 或 provider URL 写入 Inbox、日志或 DTO。
+- 媒体 worker 是否只按同 tenant+connection 的精确 external message ID 拉取，
+  在解码前和真实字节阶段均执行 10 MiB 上限，并校验声明/探测 MIME。
+- fetch/scan attempt、lease、generation 是否阻止旧 worker 覆盖；scan 重试是否
+  不重复 provider fetch，感染/未知/超限是否 fail-closed。
+- `files.created_by=null` 是否只允许 `message_attachment`，普通导入/导出
+  是否仍必须是成员创建人。
+- 附件 ticket 是否绑定同 member/M auth session，并在每次 GET/HEAD/Range
+  重验 `messages.read`、消息/attachment/File 状态。
+- 通用 File 列表/详情/票据/删除是否统一隔离消息附件；隐私擦除是否仍能删
+  字节、撤销 ticket 并保留无正文审计事实。
+- 共享 OpenAPI、生成 TS、API/DATA/STATES/AC/FLOW/TASKS/traceability 是否同步；
+  K 是否继续不返回 caption/file_id/attachment。
+
+当前证据：
+[F06.02B-INBOUND-MEDIA-TEST.md](F06.02B-INBOUND-MEDIA-TEST.md)、定向后端测试、
+真实隔离 MySQL、最终后端 1329 passed、line 92.41% / branch 80.58%、
+真实 ClamAV clean/EICAR、API Client/Admin 全量门禁。
+真实 Evolution 收发和 Chrome 因当前无 `open` 实例为 `not_run`，本项保持
+**technical review pending / external smoke not_run**，不得合并 `main` 或标记
+connected。
 
 ## 关闭规则
 

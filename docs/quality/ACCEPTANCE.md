@@ -124,6 +124,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC06.01 | 首次联系人无会话时两次并发 ensure；两名客服独立读消息 | 一个私聊线程，外部 ID 初始 null，建线程不打开服务窗口；已读按成员，未授权联系人拒绝 |
 | AC06.02 | 营销意图入队后重启/退订；限流、回执先到、迟到 accepted/timeout、重复 10 次及失租约 | purpose/basis/initiator 从库恢复并重新查权；退订取消。明确未接受才 retry_wait，保持同意图；早到事件可持久待匹配/直接合并；read 不回退，unknown 不自动重发；客户端自称 service 无依据拒绝 |
 | AC06.02A | M 成员选择同会话真实 inbound 消息，发送纯文本 service 回复；重放同一 client_message_id、重启 worker；随后收到 delivery/read 回执；再模拟明确拒绝与响应丢失 | 首次 202 queued，同 ID+hash 不重复 provider 调用/额度；worker 重验当前权限/依据/连接；明确接受后 accepted→delivered→read，late delivered/failure 不回退；明确 4xx 为 failed 并释放尚未使用额度；超时/5xx 为 unknown、reservation=reconciliation_required，后续 worker 不再重发 |
+| AC06.02B | Evolution 私聊图片和文档到达；重放、超时、非法 base64、超限、MIME 不符、感染、租约丢失、撤权和隐私擦除 | 消息与 pending attachment 同事务且重放不重复；worker 只按精确 external message ID 获取并可安全扫描重试；10 MiB 外、MIME 不符和感染不可 ready；M 使用 60 秒同会话票据读取，K/跨租户/撤权拒绝；通用 File API 不暴露附件；图片 inline、文档下载、真实 Chrome 与 ClamAV 证据齐全 |
 | AC06.03 | 请求尚未验证的群组/历史全量/在线资料 | 返回 unsupported/unverified 的明确原因；只有真实联调证明才标 supported |
 | AC07.01 | 两位客服CAS接手；V2猜V1对话；A读取seq2后seq3同时到达 | 一人接手；越权拒绝；A未读保留seq3，B原未读不变；后台刷新/hide/close不标read；visitor游标另算；BC020-BC026逐实例执行 |
 | AC07.01A | F07.01-A：两名 M 客服对待接手会话 claim；A 显式已读并 hide；A 发送与转交；B 登录同一会话；B 等待/解决/关闭 | 陈旧 claim 409；A 接手不自动已读；A read=1/hide=1 仅影响 A，A 仅见后续 seq2；B 初始未读 1 且仍见 seq1；消息 client ID 重放不增 seq；状态按 assigned→waiting→resolved→closed；公开 V 端不在本 AC |
@@ -625,3 +626,29 @@ AC21.01 的通知重试/通知日志部分。
 - 最终 Service 1142 passed；审核/备份定向 38 passed；聚合 coverage
   line 92.70% / branch 80.11% 通过。
 - T14-A local accepted；REV-040 independent review pending。
+
+## 2026-11-20 F06.02B 入站图片与文档
+
+范围：M-only Evolution image/document webhook、精确 provider 读取、私有
+quarantine、ClamAV、附件 DTO/ticket、通用 File 隔离和隐私擦除；不包含媒体
+外发、模板、营销、K 发送、群组、音频或视频。
+
+- rev `f0602b1c3d4e` 新增 `message_attachments` 和系统拥有的
+  `message_attachment` File；迁移 downgrade/upgrade 和 `alembic check`
+  通过。
+- webhook 只落消息/caption/attachment 元数据；重放不重复。worker 仅按精确
+  external message ID 拉取，base64 解码前后均受 10 MiB 限制，声明/探测
+  MIME 必须一致。
+- fetch/scan 各有五次上限与 lease/generation；generation 隔离私有存储，
+  旧 worker 不得删除新 worker 字节；scan retry 不重复 provider fetch，
+  且不得把隐私擦除后的 File 从 deleted 复活为 ready。
+- M `MessageView.attachment` 和 60 秒同 member/M auth session ticket 通过；
+  K 不返回 caption/file_id/attachment；通用 File API 对消息附件统一隔离。
+- 跨租户使用原 ticket 返回 404；跨 M session/撤权返回 403。
+- Contact 隐私擦除删除附件字节、撤销 ticket 并写无正文 File receipt。
+- 真实 ClamAV：普通内容 `clean`，完整 EICAR `infected`。API Client 57
+  passed；Admin 302 passed；Vue 附件组件和消息工作台定向 16 passed。
+- 最终真实 MySQL 全量 **1329 passed / 41m11s**，line **92.41%** /
+  branch **80.58%**；Ruff、mypy、Alembic 往返和文档/契约回归通过。
+- 当前 Evolution 无 `open` 实例，真实图片/文档收发和 Chrome 外部截图
+  `not_run`；F06.02B 保持 local accepted，不标 connected。

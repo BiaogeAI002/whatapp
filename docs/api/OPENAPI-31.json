@@ -6942,6 +6942,78 @@
         ]
       }
     },
+    "/messages/{id}/attachment-tickets": {
+      "post": {
+        "summary": "创建消息附件下载票据",
+        "description": "身份：M（messages.read）。票据最长 60 秒并绑定同 member/M auth session；不返回 provider URL、storage key 或永久公开地址。",
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "同会话私有下载票据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DownloadTicketView"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Err403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Err410"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Err500"
+          }
+        },
+        "operationId": "create_message_attachment_ticket",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
     "/messages/{id}": {
       "get": {
         "summary": "消息详情",
@@ -16451,6 +16523,84 @@
           }
         }
       },
+      "DownloadTicketView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticket_url",
+          "expires_at"
+        ],
+        "properties": {
+          "ticket_url": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MessageAttachmentView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "media_type",
+          "downloadable"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_fetch",
+              "fetching",
+              "retrying",
+              "scanning",
+              "ready",
+              "rejected",
+              "failed"
+            ]
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "document"
+            ]
+          },
+          "filename": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          },
+          "mime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "size_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "downloadable": {
+            "type": "boolean"
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80
+          }
+        }
+      },
       "MessageView": {
         "type": "object",
         "additionalProperties": false,
@@ -16538,6 +16688,16 @@
           "version": {
             "type": "integer",
             "minimum": 1
+          },
+          "attachment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageAttachmentView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
