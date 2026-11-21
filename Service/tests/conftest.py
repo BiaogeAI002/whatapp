@@ -62,6 +62,7 @@ _TABLES = (
     "message_policy_checks",
     "delivery_attempts",
     "message_receipts",
+    "message_attachments",
     "keyword_hits",
     "keyword_scan_runs",
     "keyword_view_baselines",
