@@ -71,6 +71,24 @@ sequenceDiagram
 
 入站 tenant 由已验证连接映射，不信任 payload 租户字段。消息/回执外部 ID 有唯一约束；先到 read 后到 delivered 不回退。网络响应丢失标记 unknown，等待回执/查询/人工核对；没有供应商幂等保证不自动重发。
 
+### WF04-B 入站图片与文档
+
+F06.02B 的 image/document webhook 复用同一 Inbox 和会话序号，只额外创建
+`message_attachments(pending_fetch)`，不把媒体字节写入 webhook payload、日志
+或消息 DTO。独立 media worker 领取后按唯一 Message 的 tenant+connection 和
+精确 external message ID 调用 Evolution 媒体读取；解码前后均执行 10 MiB
+上限和声明/探测 MIME 校验。
+
+成功字节写入私有 quarantine File 后进入 ClamAV，clean 才将 File/attachment
+置 ready；感染置 rejected 并移除字节，扫描暂态失败只重扫已有 File。fetch 和
+scan 分别有五次上限、租约和 generation；旧 generation 只能清理自己的存储
+对象，不能覆盖/删除新结果，已删除 File 也不能被迟到扫描复活。
+
+M `MessageView.attachment` 只返回安全元数据；字节由 60 秒同 member/M auth
+session ticket 经 `/file-downloads/{ticket}` 读取，图片可 inline、文档下载。
+通用 `/files` API 不暴露该 purpose；Contact 隐私擦除通过 `messages.file_id`
+删除字节并撤销 ticket。音频、视频、贴纸、媒体外发和模板不在本流程。
+
 回执先到 HTTP 结果：先耐久保存，能可信关联则 submitting 直接推进 delivered/read/failed；不能关联 message_id=null 等后续匹配，不能靠号码猜。晚到 accepted/timeout 只补 attempt 证据，不覆盖投递事实。明确未接受的限流 -> retry_wait -> 到期复核 -> queued，新 attempt 复用同意图；网络不确定不进入此路。租约丢失防旧 generation 再次派发，但不能丢弃其已经收到的可靠回执。
 
 ## WF05 联系人导入、同意与导出
