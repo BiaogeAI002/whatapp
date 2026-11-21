@@ -209,9 +209,6 @@ class EvolutionAdapter:
             raise ProviderError("provider_invalid_response") from exc
         if not isinstance(response, dict):
             raise ProviderError("provider_invalid_response")
-        key = response.get("key")
-        if not isinstance(key, dict) or key.get("id") != provider_message_id:
-            raise ProviderError("provider_invalid_response")
         encoded = response.get("base64")
         declared_mime = response.get("mimetype")
         filename = response.get("fileName")

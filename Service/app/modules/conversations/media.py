@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import os
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -31,6 +32,99 @@ MAX_MEDIA_ATTEMPTS = 5
 _INFECTED_CLEANUP_PENDING = "MEDIA_QUARANTINE_DELETE_FAILED"
 _RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429})
 logger = logging.getLogger(__name__)
+_ACTIVE_MARKUP_ROOTS = frozenset(
+    {
+        "a",
+        "applet",
+        "area",
+        "article",
+        "aside",
+        "audio",
+        "base",
+        "blockquote",
+        "body",
+        "br",
+        "button",
+        "canvas",
+        "caption",
+        "col",
+        "colgroup",
+        "dd",
+        "del",
+        "details",
+        "dialog",
+        "div",
+        "dl",
+        "dt",
+        "embed",
+        "fieldset",
+        "figcaption",
+        "figure",
+        "footer",
+        "form",
+        "frame",
+        "frameset",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "head",
+        "header",
+        "hr",
+        "html",
+        "iframe",
+        "img",
+        "input",
+        "ins",
+        "label",
+        "legend",
+        "li",
+        "link",
+        "main",
+        "map",
+        "mark",
+        "math",
+        "meta",
+        "nav",
+        "noscript",
+        "object",
+        "ol",
+        "optgroup",
+        "option",
+        "p",
+        "param",
+        "picture",
+        "pre",
+        "script",
+        "section",
+        "select",
+        "slot",
+        "small",
+        "source",
+        "span",
+        "strong",
+        "style",
+        "sub",
+        "summary",
+        "sup",
+        "svg",
+        "table",
+        "tbody",
+        "td",
+        "template",
+        "textarea",
+        "tfoot",
+        "th",
+        "thead",
+        "tr",
+        "track",
+        "ul",
+        "video",
+    }
+)
+_MARKUP_TAG = re.compile(r"<\s*([a-z][a-z0-9:_-]*)\b", re.IGNORECASE)
 IMAGE_MIMES = frozenset({"image/jpeg", "image/png", "image/webp"})
 DOCUMENT_MIMES = frozenset(
     {
@@ -86,12 +180,27 @@ def _looks_like_markup_document(content: bytes) -> bool:
         return False
     # HTML/SVG 常以注释或 XML 声明伪装成普通文本；去掉前导空内容后只要
     # 进入标记根，就不能继续按 text/plain 放行。
-    while text.startswith("<!--"):
-        comment_end = text.find("-->", 4)
-        if comment_end < 0:
-            return True
-        text = text[comment_end + 3 :].lstrip(" \t\r\n")
-    return text.startswith("<")
+    while True:
+        if text.startswith("<!--"):
+            comment_end = text.find("-->", 4)
+            if comment_end < 0:
+                return True
+            text = text[comment_end + 3 :].lstrip(" \t\r\n")
+            continue
+        if text.startswith("<?xml"):
+            declaration_end = text.find("?>", 5)
+            if declaration_end < 0:
+                return True
+            text = text[declaration_end + 2 :].lstrip(" \t\r\n")
+            continue
+        break
+    if text.startswith("<!doctype"):
+        return "html" in text[:64]
+    match = _MARKUP_TAG.match(text)
+    if match is None:
+        return False
+    root = match.group(1).lower().rsplit(":", 1)[-1]
+    return root in _ACTIVE_MARKUP_ROOTS
 
 
 def _detected_mime(content: bytes) -> str | None:

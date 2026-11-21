@@ -14,6 +14,7 @@ from app.modules.privacy.erase_data import ErasePlan
 from app.modules.privacy.models import PrivacyEraseFile, PrivacyEraseReceipt, PrivacyRequest
 
 _DELETEABLE_FILE_STATUSES = {"ready", "rejected", "failed"}
+_ACTIVE_MEDIA_FILE_STATUSES = {"quarantined", "scanning", "retrying"}
 
 
 def ensure_erase_file_tasks(
@@ -146,9 +147,6 @@ def process_pending_erase_files(
         for task in tasks:
             if job.lease_until <= now():
                 break
-            task.attempt += 1
-            task.updated_at = now()
-            task.version += 1
             file_row = session.get(
                 FileRecord,
                 (tenant_id, task.file_id),
@@ -164,6 +162,18 @@ def process_pending_erase_files(
                 task.error_code = None
                 processed += 1
                 continue
+            # 媒体扫描仍在持有租约时，擦除任务保持 pending 等待终态；否则
+            # 3 次短重试会早于 60 秒扫描租约失败，形成无法重试的合规阻断。
+            if (
+                file_row.purpose == "message_attachment"
+                and file_row.status in _ACTIVE_MEDIA_FILE_STATUSES
+            ):
+                task.updated_at = now()
+                task.version += 1
+                continue
+            task.attempt += 1
+            task.updated_at = now()
+            task.version += 1
             if file_row.status not in _DELETEABLE_FILE_STATUSES:
                 task.status = "failed"
                 task.error_code = "PRIVACY_ERASE_FILE_STATE_CONFLICT"

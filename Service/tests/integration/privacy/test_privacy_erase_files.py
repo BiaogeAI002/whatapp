@@ -184,6 +184,43 @@ def _plan(tenant_id: str, contact_id: str, file_id: str) -> ErasePlan:
     )
 
 
+def _media_erase_rows(privacy_setup, tmp_path):
+    seeded = _seed_database_erase(privacy_setup)
+    root = tmp_path / "private-files"
+    file_row, path_text, ticket = _file_and_ticket(
+        privacy_setup,
+        root,
+        purpose="message_attachment",
+    )
+    with db.session() as session:
+        message = session.get(
+            Message,
+            (privacy_setup["tenant"]["id"], seeded["message_id"]),
+        )
+        assert message is not None
+        message.kind = "media"
+        message.body = None
+        message.caption = "private media"
+        message.file_id = file_row.id
+        session.add(
+            MessageAttachment(
+                tenant_id=privacy_setup["tenant"]["id"],
+                message_id=message.id,
+                media_type="image",
+                status="ready",
+                file_id=file_row.id,
+                fetch_attempt=1,
+                scan_attempt=1,
+                next_retry_at=None,
+                lease_until=None,
+                lease_generation=2,
+                error_code=None,
+            )
+        )
+        session.commit()
+    return seeded, root, file_row, path_text, ticket
+
+
 def test_file_stage_deletes_bytes_marks_file_and_revokes_ticket(
     privacy_setup,
     tmp_path,
@@ -314,39 +351,10 @@ def test_full_privacy_erase_removes_media_attachment_and_bytes(
     privacy_setup,
     tmp_path,
 ):
-    seeded = _seed_database_erase(privacy_setup)
-    root = tmp_path / "private-files"
-    file_row, path_text, ticket = _file_and_ticket(
+    seeded, root, file_row, path_text, ticket = _media_erase_rows(
         privacy_setup,
-        root,
-        purpose="message_attachment",
+        tmp_path,
     )
-    with db.session() as session:
-        message = session.get(
-            Message,
-            (privacy_setup["tenant"]["id"], seeded["message_id"]),
-        )
-        assert message is not None
-        message.kind = "media"
-        message.body = None
-        message.caption = "private media"
-        message.file_id = file_row.id
-        session.add(
-            MessageAttachment(
-                tenant_id=privacy_setup["tenant"]["id"],
-                message_id=message.id,
-                media_type="image",
-                status="ready",
-                file_id=file_row.id,
-                fetch_attempt=1,
-                scan_attempt=1,
-                next_retry_at=None,
-                lease_until=None,
-                lease_generation=2,
-                error_code=None,
-            )
-        )
-        session.commit()
 
     approved = _approved_erase(privacy_setup)
     claim = _claim_next_privacy_erase_job()
@@ -385,6 +393,86 @@ def test_full_privacy_erase_removes_media_attachment_and_bytes(
     assert attachment is None
     assert stored_file is not None and stored_file.status == "deleted"
     assert stored_ticket is not None and stored_ticket.revoked_at is not None
+
+
+def test_privacy_erase_waits_for_active_media_scan_then_succeeds(
+    privacy_setup,
+    tmp_path,
+):
+    seeded, root, file_row, path_text, _ = _media_erase_rows(
+        privacy_setup,
+        tmp_path,
+    )
+    with db.session() as session:
+        stored_file = session.get(
+            FileRecord,
+            (privacy_setup["tenant"]["id"], file_row.id),
+        )
+        attachment = session.execute(
+            select(MessageAttachment).where(
+                MessageAttachment.tenant_id == privacy_setup["tenant"]["id"],
+                MessageAttachment.file_id == file_row.id,
+            )
+        ).scalar_one()
+        stored_file.status = "scanning"
+        attachment.status = "scanning"
+        attachment.lease_until = now() + timedelta(seconds=60)
+        session.commit()
+
+    approved = _approved_erase(privacy_setup)
+    settings = Settings(app_env="test", files_private_dir=str(root))
+    for _ in range(4):
+        claim = _claim_next_privacy_erase_job()
+        assert claim is not None
+        assert process_privacy_erase_job(*claim, settings=settings)
+        with db.session() as session:
+            job = session.get(
+                JobRun,
+                (privacy_setup["tenant"]["id"], approved["job"]["id"]),
+            )
+            assert job is not None and job.status == "retrying"
+            job.next_retry_at = None
+            session.commit()
+    assert Path(path_text).exists()
+
+    with db.session() as session:
+        stored_file = session.get(
+            FileRecord,
+            (privacy_setup["tenant"]["id"], file_row.id),
+        )
+        attachment = session.execute(
+            select(MessageAttachment).where(
+                MessageAttachment.tenant_id == privacy_setup["tenant"]["id"],
+                MessageAttachment.file_id == file_row.id,
+            )
+        ).scalar_one()
+        stored_file.status = "ready"
+        attachment.status = "ready"
+        attachment.lease_until = None
+        session.commit()
+
+    claim = _claim_next_privacy_erase_job()
+    assert claim is not None
+    assert process_privacy_erase_job(*claim, settings=settings)
+    assert not Path(path_text).exists()
+    with db.session() as session:
+        job = session.get(
+            JobRun,
+            (privacy_setup["tenant"]["id"], approved["job"]["id"]),
+        )
+        message = session.get(
+            Message,
+            (privacy_setup["tenant"]["id"], seeded["message_id"]),
+        )
+        attachment = session.execute(
+            select(MessageAttachment).where(
+                MessageAttachment.tenant_id == privacy_setup["tenant"]["id"],
+                MessageAttachment.message_id == seeded["message_id"],
+            )
+        ).scalar_one_or_none()
+    assert job is not None and job.status == "succeeded"
+    assert message is None
+    assert attachment is None
 
 
 def test_missing_file_bytes_is_idempotent(privacy_setup, tmp_path):

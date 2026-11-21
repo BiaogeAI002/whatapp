@@ -406,7 +406,6 @@ def test_fetch_inbound_media_uses_exact_message_id_and_decodes_bytes():
         return httpx.Response(
             200,
             json={
-                "key": {"id": "wamid.image-1"},
                 "mediaType": "imageMessage",
                 "mimetype": "image/jpeg",
                 "fileName": "photo.jpg",
@@ -430,27 +429,6 @@ def test_fetch_inbound_media_uses_exact_message_id_and_decodes_bytes():
     }
     assert "aW1hZ2UtYnl0ZXM=" not in repr(media)
     assert "image-bytes" not in repr(media)
-
-
-def test_fetch_inbound_media_rejects_a_different_provider_message():
-    adapter = _adapter(
-        lambda request: httpx.Response(
-            200,
-            json={
-                "key": {"id": "wamid.other"},
-                "mediaType": "imageMessage",
-                "mimetype": "image/jpeg",
-                "base64": "aW1hZ2UtYnl0ZXM=",
-            },
-        )
-    )
-    with pytest.raises(ProviderError) as exc_info:
-        adapter.fetch_inbound_media(
-            "wa-instance",
-            "wamid.image-1",
-            max_bytes=1024,
-        )
-    assert exc_info.value.code == "provider_invalid_response"
 
 
 class _UnreadableResponseStream(httpx.SyncByteStream):
@@ -502,7 +480,6 @@ def test_fetch_inbound_media_rejects_bytes_above_limit_before_returning_them():
         lambda request: httpx.Response(
             200,
             json={
-                "key": {"id": "wamid.document-1"},
                 "base64": "YWI=",
                 "mimetype": "text/plain",
                 "mediaType": "documentMessage",

@@ -214,6 +214,56 @@ def test_worker_rejects_active_documents_disguised_as_text_plain(
     assert file_row is None
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"<3 plain text",
+        b"<customer note>",
+    ],
+)
+def test_worker_accepts_plain_text_that_is_not_active_markup(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+    content,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        attachment.media_type = "document"
+        session.commit()
+    assert media.run_once(
+        settings=Settings(
+            app_env="test",
+            files_private_dir=str(tmp_path / "private"),
+        ),
+        adapter=_Adapter(
+            ProviderMedia(
+                content=content,
+                declared_mime="text/plain",
+                filename="note.txt",
+                provider_media_type="documentMessage",
+            )
+        ),
+        scanner=FakeScanner("clean"),
+    )
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert attachment.status == "scanning"
+    assert file_row is not None
+    assert file_row.detected_mime == "text/plain"
+
+
 def test_provider_timeout_retries_five_times_then_fails(
     inbound_media_setup,
     db_engine,
