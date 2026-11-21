@@ -1,4 +1,7 @@
+import http.client
 import json
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
@@ -111,3 +114,57 @@ def test_explicit_write_posts_template_and_sanitizes_evidence():
     assert "probe-secret" not in json.dumps(result)
     assert "10000000000" not in json.dumps(result)
     assert "Alice" not in json.dumps(result)
+
+
+def test_http_error_with_incomplete_read_returns_sanitized_evidence(monkeypatch):
+    secret = "probe-secret"
+    recipient = "10000000000"
+    variable = "Alice"
+    raw_response = "raw-provider-body"
+
+    class IncompleteReader:
+        def read(self, *_args):
+            raise http.client.IncompleteRead(raw_response.encode())
+
+        def close(self):
+            return
+
+    error = urllib.error.HTTPError(
+        "http://provider.invalid/message/sendTemplate/f11-test",
+        502,
+        "Bad Gateway",
+        hdrs=None,
+        fp=IncompleteReader(),
+    )
+
+    class FailingOpener:
+        def open(self, *_args, **_kwargs):
+            raise error
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_args: FailingOpener())
+
+    result = run_probe(
+        base_url="http://provider.invalid",
+        api_key=secret,
+        instance="f11-test",
+        test_recipient=recipient,
+        template_name="approved_hello",
+        language="zh_CN",
+        components=[
+            {
+                "type": "body",
+                "parameters": [{"type": "text", "text": variable}],
+            }
+        ],
+        allow_provider_write=True,
+    )
+
+    assert result["mode"] == "provider_write"
+    assert result["status"] == 502
+    assert result["external_message_id_present"] is False
+    assert result["provider_writes_performed"] is True
+    evidence = json.dumps(result)
+    assert secret not in evidence
+    assert recipient not in evidence
+    assert variable not in evidence
+    assert raw_response not in evidence

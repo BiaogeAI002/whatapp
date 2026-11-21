@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import urllib.error
@@ -82,6 +83,8 @@ def run_probe(
         method="POST",
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    status = 0
+    body = None
     try:
         with opener.open(request, timeout=30) as response:
             status = response.status
@@ -90,8 +93,22 @@ def run_probe(
         status = exc.code
         try:
             body = json.load(exc)
-        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        except (
+            json.JSONDecodeError,
+            UnicodeDecodeError,
+            http.client.HTTPException,
+            OSError,
+        ):
             body = None
+    except (
+        http.client.HTTPException,
+        urllib.error.URLError,
+        TimeoutError,
+        OSError,
+    ):
+        # The POST may already have reached the provider; keep the write result
+        # visible while reducing transport and read failures to status 0.
+        body = None
     key = (
         body.get("key")
         if isinstance(body, dict) and isinstance(body.get("key"), dict)
