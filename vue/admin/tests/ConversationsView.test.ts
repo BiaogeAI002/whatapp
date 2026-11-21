@@ -183,6 +183,16 @@ beforeEach(() => {
     page: { limit: 100, next_cursor: null },
     trace_id: 'quick-replies',
   })
+  vi.spyOn(api, 'createMessageAttachmentTicket').mockResolvedValue({
+    data: {
+      ticket_url: '/api/v1/file-downloads/ticket',
+      expires_at: '2026-11-20T10:01:00Z',
+    },
+    trace_id: 'media-ticket',
+  })
+  vi.spyOn(api, 'downloadPrivateBlob').mockResolvedValue(
+    new Blob(['media'], { type: 'image/png' }),
+  )
 })
 
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
@@ -477,5 +487,35 @@ describe('ConversationsView', () => {
 
     expect(wrapper.text()).toContain('提交中')
     expect(wrapper.text()).not.toContain('发送中')
+  })
+
+  it('renders safe media attachment state without a provider URL', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [{
+        ...messages[0]!,
+        kind: 'media',
+        body: null,
+        caption: '现场照片',
+        file_id: 'file-media-1',
+        attachment: {
+          status: 'scanning',
+          media_type: 'image',
+          filename: 'photo.png',
+          mime: 'image/png',
+          size_bytes: 128,
+          downloadable: false,
+          error_code: null,
+        },
+      }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'media-message',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('安全扫描中')
+    expect(wrapper.text()).toContain('现场照片')
+    expect(wrapper.text()).not.toContain('https://provider')
+    expect(api.createMessageAttachmentTicket).not.toHaveBeenCalled()
   })
 })

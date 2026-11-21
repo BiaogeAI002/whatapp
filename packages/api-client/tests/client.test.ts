@@ -1973,6 +1973,49 @@ describe('ApiClient', () => {
     })
   })
 
+  it('issues and downloads a session-bound message attachment ticket', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const content = new Blob(['image-bytes'], { type: 'image/png' })
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-media' },
+            trace_id: 'csrf-media',
+          })
+        }
+        if (path === '/api/v1/messages/message-media-1/attachment-tickets') {
+          return jsonResponse(200, {
+            data: {
+              ticket_url: '/api/v1/file-downloads/media-ticket',
+              expires_at: '2026-11-20T10:01:00Z',
+            },
+            trace_id: 'media-ticket',
+          })
+        }
+        if (path === '/api/v1/file-downloads/media-ticket') {
+          return new Response(content, {
+            status: 200,
+            headers: { 'Content-Type': 'image/png' },
+          })
+        }
+        return jsonResponse(500, {
+          error: { code: 'unexpected', message: path },
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const issued = await client.createMessageAttachmentTicket('message-media-1')
+    const blob = await client.downloadPrivateBlob(issued.data.ticket_url)
+    expect(await blob.text()).toBe('image-bytes')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-media',
+    })
+    expect(requests[2]?.init?.credentials).toBe('include')
+  })
+
   it('writes API03 roles with CSRF, idempotency and If-Match headers', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({
