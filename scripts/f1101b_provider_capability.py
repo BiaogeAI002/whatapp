@@ -6,7 +6,10 @@ import argparse
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
+
+_TRANSPORT_FAILURE_STATUS = 0
 
 
 def _get(base_url: str, api_key: str, path: str) -> tuple[int, object]:
@@ -18,25 +21,32 @@ def _get(base_url: str, api_key: str, path: str) -> tuple[int, object]:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(request, timeout=15) as response:
-            return response.status, json.load(response)
+            status = response.status
+            try:
+                return status, json.load(response)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return status, None
     except urllib.error.HTTPError as exc:
         try:
             payload = json.load(exc)
-        except Exception:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             payload = None
         return exc.code, payload
+    except (urllib.error.URLError, OSError):
+        return _TRANSPORT_FAILURE_STATUS, None
 
 
 def probe_provider(base_url: str, api_key: str, instance: str) -> dict[str, object]:
+    encoded_instance = urllib.parse.quote(instance, safe="")
     state_status, state_payload = _get(
         base_url,
         api_key,
-        f"/instance/connectionState/{instance}",
+        f"/instance/connectionState/{encoded_instance}",
     )
     template_status, template_payload = _get(
         base_url,
         api_key,
-        f"/template/find/{instance}",
+        f"/template/find/{encoded_instance}",
     )
 
     connection_state = None
