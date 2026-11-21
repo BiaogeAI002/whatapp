@@ -110,6 +110,26 @@ ready -> validating 仅由有 If-Match 的冲突选择或后续 mapping/default_
 
 draft -> validating -> draft，结果保存到 campaign_validations 并由 job.result_resource 关联；验证失败仍 draft 并有错误。只有对应 config_hash、当前 campaign.version、未过期且无错误的验证结果才能 draft -> scheduled；立即发送也是服务器时间到期的 scheduled。
 
+F11.01-B Phase 1 的执行租约复用 `job_runs.kind=campaign_run`，每个 Campaign
+只有一个执行 Job：`resource_type=campaign`、`resource_id=campaign.id`，
+`expected_resource_version` 固定为 schedule 时的 Campaign version，
+`next_retry_at` 为未来 `scheduled_at` 或立即执行的服务器当前时间，
+`lease_generation` 阻止旧 scheduler worker 推进。Pause 使 Job 留在
+pending/retrying 并阻止继续领取；Cancel 只通过既有 job cancel 语义请求取消
+并终结 Job。Campaign 不增加 lease 列，也不创建第二套 Campaign 队列。
+
+CampaignRecipient.eligibility 仍只有 eligible/suppressed/pending；取消不写入
+eligibility。收件人处理状态从 Message.status 推导为
+queued/retry_wait/submitting/accepted/delivered/read/failed/unknown/cancelled。
+Cancelled Campaign 下 message_id 为空的 eligible 收件人报告为
+cancelled/unmaterialized，而不是 eligible-for-send；suppressed 收件人只有通过
+新的 validation/Campaign 才可能重新获得资格。
+
+Create/PATCH 的 `scheduled_at` 只是 draft preference，不改变 SM06。只有
+schedule 命令提供权威 `scheduled_at`；其值不大于服务器当前时间时进入
+scheduled 并立即可领取。只有 resume 命令可以替换 `scheduled_at`。任何陈旧
+If-Match 返回 409，Campaign、Job 与收件人状态均不改变。
+
 scheduled -> running 需租户/连接/额度仍有效；scheduled/running -> paused；paused -> scheduled（未来时间）或 running（立即）须重新复核；非终态 -> cancelled 停止新领取，保留已发。所有收件人任务终结后 running -> completed，不代表全部 delivered；系统不可恢复故障 -> failed。completed/cancelled/failed 不重启，复制活动创建新 ID。
 
 ## SM07 客服对话

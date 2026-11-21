@@ -145,7 +145,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC10.03 | 导出含公式前缀；同 URL 被 B/匿名使用；A 撤权后新 Range 请求 | CSV/Excel 转义；export 返回 file_id，ticket 网关同 A 会话才可读；B/匿名拒绝；撤权后拒绝，不发生对象存储 302；不承诺撤回已收到字节 |
 | AC11.01 | C1=Alice、C2=Bob、C3姓名空；选择recipient绑定；另存本地预设后复用 | 分别渲染Alice/Bob，无fallback时C3阻止schedule；显式fallback才可继续；预览不发送，计划后变量快照不随改联系人变化；预设provider_approved=false，不能绕上游审批；变更旧validation失效 |
 | AC11.02 | 活动运行时暂停/客户退订/取消/worker 重启 | 下一领取前生效；已 accepted 不假撤回；重启不重复已确认发送 |
-| AC11.03 | 部分 accepted、delivered、failed、unknown 后看报告 | 分别显示；completed 不等于全部 delivered；时间线和明细可对账 |
+| AC11.03 | 部分 accepted、delivered、failed、unknown 后看报告 | 分别显示；completed 不等于全部 delivered；时间线和明细可对账。<br>Aggregate report requires campaigns.read only.<br>Recipient detail additionally requires contacts.read.<br>Any template variables or message content additionally requires messages.read.<br>Stage counters are mutually exclusive.<br>Cumulative counters, if returned, must be named cumulative_* and cannot be summed with stage counters. |
 | AC12.01 | 上传模板包缺 manifest/未知布局/恶意路径/压缩炸弹 | 拒绝且不执行脚本；审核员可见明确原因，不保留部分可用安装 |
 | AC12.02 | 租户尝试安装 reviewing/withdrawn 版本或更改 approved 内容 | 拒绝；安装固定版本；变更内容必须新版本 |
 | AC12.03 | 市场默认预览、我的已保存配置预览、分享给未登录手机、过期/撤销token | 两类内容明确区别；可分享token只读允许公开快照、无后台/secret；手机可看但不能用token发真实消息/订单；过期/撤销410；未登录分享不是私有管理鉴权漏洞 |

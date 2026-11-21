@@ -134,7 +134,15 @@ release。
 | `message_templates` T | connection_id:Id!、external_id:V(255)?、name:V(80)!、locale:V(16)!、template_version:Int=1、approval:unverified/pending/approved/rejected/disabled!、body_schema:Json! | 内容变化递增 template_version；已排队内容另存快照，不随此行变化；审批依上游 |
 | `campaigns` T | connection_id:Id!、message_template_id:Id!、created_by:Id!、authorized_by:Id?、name:V(80)!、locale:V(16)!、content:Json!、audience:Json!、config_hash:V(64)!、validation_hash:V(64)?、validation_expires_at:Time?、scheduled_at:Time?、status:SM06! | schedule 时 authorized_by 固定为获权成员；worker 以其当前权限复核；每收件人通过同一消息服务创建 purpose=marketing 的持久意图 |
 | `campaign_validations` T | campaign_id:Id!、job_id:Id!、campaign_version:Int!、config_hash:V(64)!、validation_token_hash:V(255)!、expires_at:Time!、eligible_count:Int!、suppressed_count:Int!、errors:Json! | campaign_version 是 validating 完成回 draft 后的版本；job.result_resource 指向结果；签名 token 可由固定结果生成，服务签名密钥不在该表；变化使 token 无效 |
-| `campaign_recipients` T | campaign_id:Id!、contact_id:Id!、step:Int=1、message_id:Id?、eligibility:eligible/suppressed/pending!、reason_code:V(80)? | tenant+campaign+contact+step 唯一；不缓存同意为永久有效 |
+| `campaign_recipients` T | campaign_id:Id!、contact_id:Id!、step:Int=1、message_id:Id?、eligibility:eligible/suppressed/pending!、reason_code:V(80)? | tenant+campaign+contact+step 唯一；不缓存同意为永久有效；eligibility 不增加 cancelled，处理状态从关联 Message.status 推导；Cancelled Campaign 下 message_id=null 的 eligible 行报告 cancelled/unmaterialized；suppressed 只能由新 validation/Campaign 重新评估 |
+
+F11.01-B Phase 1 不增加 Campaign lease 列或 Campaign 队列表。每个 Campaign
+复用一行租户 `job_runs.kind=campaign_run`，固定
+`resource_type=campaign`、`resource_id=campaign.id`、
+`expected_resource_version=Campaign.version at schedule` 和
+`next_retry_at=scheduled_at`（未来排期）或服务器当前时间（立即执行）。
+`lease_generation` 约束 scheduler 写入；pause 让 Job 留在 pending/retrying
+并阻止领取，cancel 仅通过既有 job cancel 语义请求取消并终结 Job。
 
 T05-A rev11 物理约束：`api_keys.prefix` 全局唯一并存储完整 key 的 SHA-256 hash；`idempotency_records` 以 tenant+actor_type+actor+operation+key 唯一；`api_requests` 只保存成功完成 K 鉴权与资源范围检查后的请求模板路由、状态、耗时和 correlation trace，不保存请求 header/正文。未知、撤销、过期、缺 scope、资源范围非法、M/K 混用和禁止路由因没有可信 K 身份而不写本表；写入失败也不改变业务响应，因此它是尽力而为的运行观测，不是完整安全审计或计费事实。有效 UUID 格式的 `X-Request-ID` 可由调用方指定和复用，`trace_id` 只用于关联，不能当唯一可信事件 ID。key 只可 active/revoked/expired；revoked/expired 只能创建新 key，不能重新激活。T05-B rev12 增加 `api_requests` 的 tenant+actor+created_at 与 tenant+route+created_at 索引，并 seed `api_requests.read`、`api_usage.read` 和调用记录菜单；观测查询按 UTC 半开时间窗和模板 route 聚合，不写费用/ledger。DEC05 将原始记录保留冻结为 90 天；rev16 增加 `(created_at,id)` 清理索引，运维任务按该顺序分批并严格删除 `< cutoff`，边界行保留。该清理只覆盖 `api_requests`。
 

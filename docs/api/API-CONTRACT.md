@@ -307,7 +307,11 @@ GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,
 
 POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` -> 各项状态/原因/指标。调用返回成功不等于全部送达。
 
+Campaign draft、validation 和 edit 要求 `campaigns.edit`。Schedule 与 resume 都会授权后续消息创建，必须同时具备 `campaigns.edit + messages.send`；不新增 `campaigns.send`。Aggregate report 只要求 `campaigns.read`；返回收件人联系方式细节时另需 `contacts.read`，返回模板变量或消息正文细节时另需 `messages.read`。
+
 验证 Job 的 result_resource 指向 GET `/campaigns/{id}/validations/{validation_id}`，返回上述验证结果+campaign_version；schedule 必须匹配完成验证后的当前版本和 hash。时间到期复核时固定 authorized_by 的当前授权。无对话受众先 ensure_conversation，再创建对应 marketing Message；不另走直接供应商发送路径。
+
+Create/PATCH 的 `scheduled_at` 只是 draft preference，不触发排期。Schedule 请求提供权威 `scheduled_at`；当 `scheduled_at <= server now` 时直接进入 scheduled 并立即可运行。只有 resume 命令可以替换 `scheduled_at`。任何陈旧 If-Match 返回 409，且 Campaign、Job 和收件人均不改变。
 
 ### API12 模板目录（F12）
 
