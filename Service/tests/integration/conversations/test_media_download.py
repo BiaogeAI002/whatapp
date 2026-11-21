@@ -54,3 +54,19 @@ def test_attachment_ticket_is_same_session_and_requires_messages_read(
     mismatch = client.get(ticket_url)
     assert mismatch.status_code == 403
     assert mismatch.json()["error"]["code"] == "DOWNLOAD_SUBJECT_MISMATCH"
+
+
+def test_attachment_ticket_hides_other_tenant_resource(
+    client,
+    inbound_media_ready,
+):
+    setup = inbound_media_ready
+    issued = client.post(
+        f"/api/v1/messages/{setup['message_id']}/attachment-tickets",
+        headers={**ORIGIN, "X-CSRF-Token": setup["csrf"]},
+    )
+    ticket_url = issued.json()["data"]["ticket_url"]
+
+    setup["switch_other_tenant"]()
+    hidden = client.get(ticket_url)
+    assert hidden.status_code == 404

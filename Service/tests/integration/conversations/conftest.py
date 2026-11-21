@@ -575,8 +575,16 @@ def inbound_media_ready(
             login_name=f"media-files-{uuid.uuid4().hex[:8]}",
         )
 
+    def switch_other_tenant() -> dict:
+        return login_in_tenant(
+            setup["other_tenant"],
+            codes=("messages.read",),
+            login_name=f"media-other-{uuid.uuid4().hex[:8]}",
+        )
+
     return {
         **result,
         "switch_second_member": switch_second_member,
         "switch_file_admin": switch_file_admin,
+        "switch_other_tenant": switch_other_tenant,
     }
