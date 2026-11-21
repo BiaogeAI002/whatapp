@@ -336,3 +336,48 @@ def test_stale_fetch_does_not_delete_newer_generation_bytes(
         )
     assert file_row.storage_key == newer_storage_key
     assert newer_path.read_bytes() == b"newer-media"
+
+
+def test_scan_does_not_revive_a_file_deleted_by_privacy(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    settings = Settings(
+        app_env="test",
+        files_private_dir=str(tmp_path / "private"),
+    )
+    assert media.run_once(
+        settings=settings,
+        adapter=_Adapter(
+            ProviderMedia(
+                content=b"\x89PNG\r\n\x1a\nimage",
+                declared_mime="image/png",
+                filename="photo.png",
+                provider_media_type="imageMessage",
+            )
+        ),
+        scanner=FakeScanner("clean"),
+    )
+    scan_claim = media.claim_next_media_attachment()
+    assert scan_claim is not None
+    with Session(db_engine) as session:
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        file_row.status = "deleted"
+        session.commit()
+
+    assert media.scan_claim(
+        scan_claim,
+        settings=settings,
+        scanner=FakeScanner("clean"),
+    ) is False
+    with Session(db_engine) as session:
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert file_row.status == "deleted"

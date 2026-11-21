@@ -165,8 +165,30 @@ def claim_next_media_attachment() -> MediaClaim | None:
             attachment.fetch_attempt += 1
             attachment.status = "fetching"
         else:
+            file_row = session.execute(
+                select(FileRecord)
+                .where(
+                    FileRecord.tenant_id == attachment.tenant_id,
+                    FileRecord.id == attachment.file_id,
+                )
+                .with_for_update()
+            ).scalar_one_or_none()
+            if (
+                file_row is None
+                or file_row.status == "deleted"
+                or file_row.status not in {"quarantined", "retrying", "scanning"}
+            ):
+                attachment.status = "failed"
+                attachment.error_code = "MEDIA_FILE_DELETED"
+                attachment.updated_at = current
+                attachment.version += 1
+                session.commit()
+                return None
             attachment.scan_attempt += 1
             attachment.status = "scanning"
+            file_row.status = "scanning"
+            file_row.updated_at = current
+            file_row.version += 1
         attachment.lease_generation += 1
         attachment.lease_until = current + MEDIA_LEASE
         attachment.next_retry_at = None
@@ -425,6 +447,7 @@ def _finish_scan(
             or file_row is None
             or attachment.status != "scanning"
             or attachment.lease_generation != claim.generation
+            or file_row.status != "scanning"
         ):
             return False
         storage_key = file_row.storage_key
