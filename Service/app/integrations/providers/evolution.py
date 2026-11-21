@@ -3,6 +3,7 @@
 import base64
 import binascii
 import hmac
+import json
 from datetime import datetime
 from typing import Any
 
@@ -28,6 +29,7 @@ _WEBHOOK_EVENTS = [
     "STATUS_INSTANCE",
 ]
 _REDACTED_KEYS = {"apikey", "authorization", "base64", "code", "pairingcode", "qrcode"}
+_MAX_MEDIA_RESPONSE_OVERHEAD = 64 * 1024
 _MESSAGE_EVIDENCE_STATUS = {
     "PENDING": "accepted",
     "SERVER_ACK": "accepted",
@@ -170,11 +172,46 @@ class EvolutionAdapter:
     ) -> ProviderMedia:
         if not external_id or not provider_message_id or max_bytes <= 0:
             raise ProviderError("provider_invalid_lookup")
-        response = self._request(
-            "POST",
-            f"/chat/getBase64FromMediaMessage/{external_id}",
-            json={"message": {"key": {"id": provider_message_id}}},
-        )
+        max_encoded = ((max_bytes + 2) // 3) * 4
+        max_response_bytes = max_encoded + _MAX_MEDIA_RESPONSE_OVERHEAD
+        body = bytearray()
+        try:
+            # 媒体响应包含接近 10 MiB 的 base64；先检查声明长度，再按块累积
+            # 实际字节，超限时在 JSON/base64 解码前终止，避免无界响应占满内存。
+            with self._client.stream(
+                "POST",
+                f"/chat/getBase64FromMediaMessage/{external_id}",
+                json={"message": {"key": {"id": provider_message_id}}},
+            ) as response:
+                if response.status_code >= 400:
+                    raise ProviderError(
+                        f"provider_request_failed_{response.status_code}",
+                        http_status=response.status_code,
+                    )
+                declared_length = response.headers.get("content-length")
+                if (
+                    declared_length is not None
+                    and declared_length.isdigit()
+                    and int(declared_length) > max_response_bytes
+                ):
+                    raise ProviderError("provider_media_too_large")
+                for chunk in response.iter_bytes():
+                    if len(body) + len(chunk) > max_response_bytes:
+                        raise ProviderError("provider_media_too_large")
+                    body.extend(chunk)
+        except ProviderError:
+            raise
+        except httpx.HTTPError as exc:
+            raise ProviderError("provider_unavailable") from exc
+        try:
+            response = json.loads(body)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ProviderError("provider_invalid_response") from exc
+        if not isinstance(response, dict):
+            raise ProviderError("provider_invalid_response")
+        key = response.get("key")
+        if not isinstance(key, dict) or key.get("id") != provider_message_id:
+            raise ProviderError("provider_invalid_response")
         encoded = response.get("base64")
         declared_mime = response.get("mimetype")
         filename = response.get("fileName")
@@ -187,7 +224,6 @@ class EvolutionAdapter:
             raise ProviderError("provider_invalid_response")
         if filename is not None and not isinstance(filename, str):
             raise ProviderError("provider_invalid_response")
-        max_encoded = ((max_bytes + 2) // 3) * 4
         if len(encoded) > max_encoded:
             raise ProviderError("provider_media_too_large")
         try:

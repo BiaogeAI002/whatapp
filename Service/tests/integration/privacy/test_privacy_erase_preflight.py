@@ -200,7 +200,7 @@ def test_preflight_rejects_active_import(privacy_setup):
     assert error.value.code == "PRIVACY_ERASE_ACTIVITY_CONFLICT"
 
 
-def test_preflight_rejects_unknown_outbound_and_non_text(privacy_setup):
+def test_preflight_rejects_unknown_outbound_but_collects_media(privacy_setup):
     seeded = _seed_domain(privacy_setup)
     tenant_id = privacy_setup["tenant"]["id"]
     now = _now()
@@ -244,12 +244,13 @@ def test_preflight_rejects_unknown_outbound_and_non_text(privacy_setup):
         media.kind = "media"
         session.commit()
 
-    with db.session() as session, pytest.raises(
-        ServiceError,
-        match="媒体",
-    ) as error:
-        preflight_contact_erase(session, tenant_id, privacy_setup["contact_id"])
-    assert error.value.code == "PRIVACY_ERASE_ACTIVITY_CONFLICT"
+    with db.session() as session:
+        plan = preflight_contact_erase(
+            session,
+            tenant_id,
+            privacy_setup["contact_id"],
+        )
+    assert seeded["message_ids"][1] in plan.message_ids
 
 
 def test_preflight_collects_export_import_and_exact_inbox_files(privacy_setup):

@@ -43,6 +43,7 @@ def test_image_and_document_create_pending_attachments(
     conversation_setup,
     configure_inbound_adapter,
     db_engine,
+    caplog,
 ):
     headers = {
         "Origin": "http://testserver",
@@ -79,6 +80,18 @@ def test_image_and_document_create_pending_attachments(
     assert [row.caption for row in messages] == ["现场照片", "合同附件"]
     assert [row.media_type for row in attachments] == ["image", "document"]
     assert [row.status for row in attachments] == ["pending_fetch", "pending_fetch"]
+    logs = [
+        row for row in caplog.records if getattr(row, "event", None) == "media_attachment"
+    ]
+    assert len(logs) == 2
+    assert {row.media_state for row in logs} == {"pending_fetch"}
+    assert {row.tenant_id for row in logs} == {conversation_setup["tenant"]["id"]}
+    assert {row.message_id for row in logs} == {row.id for row in messages}
+    assert {row.attachment_id for row in logs} == {row.id for row in attachments}
+    serialized = "\n".join(repr(row.__dict__) for row in logs)
+    assert "现场照片" not in serialized
+    assert "合同附件" not in serialized
+    assert "contract.pdf" not in serialized
 
 
 def test_media_webhook_replay_does_not_duplicate_attachment(

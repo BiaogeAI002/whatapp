@@ -2,6 +2,7 @@
 
 import hashlib
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -133,6 +134,86 @@ def test_worker_marks_mime_mismatch_failed_without_file(
     assert attachment.file_id is None
 
 
+def test_worker_rejects_provider_media_type_that_disagrees_with_attachment(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    assert media.run_once(
+        settings=Settings(
+            app_env="test",
+            files_private_dir=str(tmp_path / "private"),
+        ),
+        adapter=_Adapter(
+            ProviderMedia(
+                content=b"\xff\xd8\xff\xe0image",
+                declared_mime="image/jpeg",
+                filename="wrong.jpg",
+                provider_media_type="documentMessage",
+            )
+        ),
+        scanner=FakeScanner("clean"),
+    )
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert attachment.status == "failed"
+    assert attachment.error_code == "MEDIA_TYPE_NOT_ALLOWED"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"<!doctype html><html><script>alert(1)</script></html>",
+        b"<?xml version='1.0'?><svg><script>alert(1)</script></svg>",
+    ],
+)
+def test_worker_rejects_active_documents_disguised_as_text_plain(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+    content,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        attachment.media_type = "document"
+        session.commit()
+    assert media.run_once(
+        settings=Settings(
+            app_env="test",
+            files_private_dir=str(tmp_path / "private"),
+        ),
+        adapter=_Adapter(
+            ProviderMedia(
+                content=content,
+                declared_mime="text/plain",
+                filename="active.txt",
+                provider_media_type="documentMessage",
+            )
+        ),
+        scanner=FakeScanner("clean"),
+    )
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert attachment.status == "failed"
+    assert attachment.error_code == "MEDIA_TYPE_NOT_ALLOWED"
+    assert file_row is None
+
+
 def test_provider_timeout_retries_five_times_then_fails(
     inbound_media_setup,
     db_engine,
@@ -173,10 +254,42 @@ def test_provider_timeout_retries_five_times_then_fails(
     assert attachment.error_code == "MEDIA_FETCH_EXHAUSTED"
 
 
+@pytest.mark.parametrize("http_status", [408, 425, 429])
+def test_transient_http_failures_are_retried(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+    http_status,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    assert media.run_once(
+        settings=Settings(
+            app_env="test",
+            files_private_dir=str(tmp_path / "private"),
+        ),
+        adapter=_Adapter(
+            error=ProviderError(
+                f"provider_request_failed_{http_status}",
+                http_status=http_status,
+            )
+        ),
+        scanner=FakeScanner("clean"),
+    )
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert attachment.status == "retrying"
+    assert attachment.error_code == f"provider_request_failed_{http_status}"
+    assert attachment.next_retry_at is not None
+
+
 def test_worker_scans_existing_quarantine_without_refetching(
     inbound_media_setup,
     db_engine,
     tmp_path,
+    caplog,
 ):
     _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
     settings = Settings(
@@ -216,6 +329,19 @@ def test_worker_scans_existing_quarantine_without_refetching(
     assert attachment.status == "ready"
     assert file_row.status == "ready"
     assert file_row.scan_engine == "fake"
+    logs = [
+        row for row in caplog.records if getattr(row, "event", None) == "media_attachment"
+    ]
+    ready_logs = [row for row in logs if row.media_state == "ready"]
+    assert len(ready_logs) == 1
+    assert ready_logs[0].tenant_id == inbound_media_setup["tenant"]["id"]
+    assert ready_logs[0].message_id
+    assert ready_logs[0].attachment_id == attachment_id
+    assert ready_logs[0].error_code is None
+    serialized = repr(ready_logs[0].__dict__)
+    assert "photo.png" not in serialized
+    assert file_row.storage_key not in serialized
+    assert file_row.sha256 not in serialized
 
 
 def test_infected_media_becomes_rejected_and_bytes_are_removed(
@@ -258,6 +384,92 @@ def test_infected_media_becomes_rejected_and_bytes_are_removed(
     assert attachment.status == "rejected"
     assert file_row.status == "rejected"
     assert not (tmp_path / "private" / file_row.storage_key).exists()
+
+
+def test_infected_media_retries_byte_cleanup_without_rescanning(
+    inbound_media_setup,
+    db_engine,
+    tmp_path,
+    monkeypatch,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    settings = Settings(
+        app_env="test",
+        files_private_dir=str(tmp_path / "private"),
+    )
+    assert media.run_once(
+        settings=settings,
+        adapter=_Adapter(
+            ProviderMedia(
+                content=b"\x89PNG\r\n\x1a\ninfected",
+                declared_mime="image/png",
+                filename="infected.png",
+                provider_media_type="imageMessage",
+            )
+        ),
+        scanner=FakeScanner("clean"),
+    )
+    with Session(db_engine) as session:
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    storage_path = tmp_path / "private" / file_row.storage_key
+    original_delete = media.LocalPrivateStorage.delete
+
+    def fail_delete(self, storage_key):
+        raise OSError("synthetic cleanup outage")
+
+    monkeypatch.setattr(media.LocalPrivateStorage, "delete", fail_delete)
+    assert media.run_once(
+        settings=settings,
+        adapter=_Adapter(),
+        scanner=FakeScanner("infected"),
+    )
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert attachment.status == "retrying"
+    assert attachment.error_code == "MEDIA_QUARANTINE_DELETE_FAILED"
+    assert file_row.status == "retrying"
+    assert storage_path.exists()
+
+    monkeypatch.setattr(media.LocalPrivateStorage, "delete", original_delete)
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        attachment.next_retry_at = None
+        session.commit()
+
+    def scanner_must_not_run(self, stream):
+        raise AssertionError("infected cleanup retry must not rescan bytes")
+
+    monkeypatch.setattr(FakeScanner, "scan", scanner_must_not_run)
+    assert media.run_once(
+        settings=settings,
+        adapter=_Adapter(),
+        scanner=FakeScanner("clean"),
+    )
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+        file_row = session.get(
+            FileRecord,
+            (inbound_media_setup["tenant"]["id"], attachment_id),
+        )
+    assert attachment.status == "rejected"
+    assert file_row.status == "rejected"
+    assert not storage_path.exists()
 
 
 def test_stale_fetch_does_not_delete_newer_generation_bytes(

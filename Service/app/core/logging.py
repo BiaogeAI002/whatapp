@@ -24,9 +24,15 @@ _EVENTS = {
     "validation_error": "Request validation failed",
     "http_error": "HTTP request rejected",
     "unhandled_error": "Unhandled request failure",
+    "media_attachment": "Inbound media lifecycle changed",
 }
 _METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"}
-_STRUCTURED_LOGGERS = {"app.core.errors", "app.core.request_logging"}
+_STRUCTURED_LOGGERS = {
+    "app.core.errors",
+    "app.core.request_logging",
+    "app.modules.conversations.media",
+    "app.modules.conversations.service",
+}
 _OWNED_HANDLER = "_wa_log_owned"
 
 
@@ -58,7 +64,19 @@ class JsonFormatter(logging.Formatter):
         }
         if trusted:
             payload["event"] = event
-            for key in ("method", "path", "status", "duration_ms", "code", "completed"):
+            for key in (
+                "method",
+                "path",
+                "status",
+                "duration_ms",
+                "code",
+                "completed",
+                "tenant_id",
+                "message_id",
+                "attachment_id",
+                "media_state",
+                "error_code",
+            ):
                 if hasattr(record, key):
                     payload[key] = getattr(record, key)
         if record.exc_info:

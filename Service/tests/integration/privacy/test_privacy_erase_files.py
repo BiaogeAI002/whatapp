@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app import db
 from app.core.config import Settings
 from app.core.request_id import request_id_var, set_request_id
+from app.modules.conversations.models import Message, MessageAttachment
 from app.modules.exports.models import DownloadTicket
 from app.modules.files.models import FileRecord
 from app.modules.files.storage import LocalPrivateStorage
@@ -26,8 +27,15 @@ from app.modules.privacy.erase_files import (
     ensure_erase_file_tasks,
     process_pending_erase_files,
 )
+from app.modules.privacy.erase_worker_service import (
+    _claim_next_privacy_erase_job,
+    process_privacy_erase_job,
+)
 from app.modules.privacy.models import PrivacyEraseFile, PrivacyEraseReceipt
 from app.modules.privacy.schemas import CreatePrivacyRequest
+from tests.integration.privacy.test_privacy_erase_database import (
+    _seed_database_erase,
+)
 
 
 def _approved_erase(privacy_setup) -> dict:
@@ -300,6 +308,83 @@ def test_message_attachment_file_is_deleted_by_privacy_erase(
     assert stored_file is not None and stored_file.status == "deleted"
     assert stored_ticket is not None and stored_ticket.revoked_at is not None
     assert receipt_file.status == "deleted"
+
+
+def test_full_privacy_erase_removes_media_attachment_and_bytes(
+    privacy_setup,
+    tmp_path,
+):
+    seeded = _seed_database_erase(privacy_setup)
+    root = tmp_path / "private-files"
+    file_row, path_text, ticket = _file_and_ticket(
+        privacy_setup,
+        root,
+        purpose="message_attachment",
+    )
+    with db.session() as session:
+        message = session.get(
+            Message,
+            (privacy_setup["tenant"]["id"], seeded["message_id"]),
+        )
+        assert message is not None
+        message.kind = "media"
+        message.body = None
+        message.caption = "private media"
+        message.file_id = file_row.id
+        session.add(
+            MessageAttachment(
+                tenant_id=privacy_setup["tenant"]["id"],
+                message_id=message.id,
+                media_type="image",
+                status="ready",
+                file_id=file_row.id,
+                fetch_attempt=1,
+                scan_attempt=1,
+                next_retry_at=None,
+                lease_until=None,
+                lease_generation=2,
+                error_code=None,
+            )
+        )
+        session.commit()
+
+    approved = _approved_erase(privacy_setup)
+    claim = _claim_next_privacy_erase_job()
+    assert claim is not None
+    assert process_privacy_erase_job(
+        *claim,
+        settings=Settings(app_env="test", files_private_dir=str(root)),
+    )
+
+    assert not Path(path_text).exists()
+    with db.session() as session:
+        job = session.get(
+            JobRun,
+            (privacy_setup["tenant"]["id"], approved["job"]["id"]),
+        )
+        message = session.get(
+            Message,
+            (privacy_setup["tenant"]["id"], seeded["message_id"]),
+        )
+        attachment = session.execute(
+            select(MessageAttachment).where(
+                MessageAttachment.tenant_id == privacy_setup["tenant"]["id"],
+                MessageAttachment.message_id == seeded["message_id"],
+            )
+        ).scalar_one_or_none()
+        stored_file = session.get(
+            FileRecord,
+            (privacy_setup["tenant"]["id"], file_row.id),
+        )
+        stored_ticket = session.get(
+            DownloadTicket,
+            (privacy_setup["tenant"]["id"], ticket.id),
+        )
+    assert job is not None and job.status == "succeeded"
+    assert message is None
+    assert attachment is None
+    assert stored_file is not None and stored_file.status == "deleted"
+    assert stored_ticket is not None and stored_ticket.revoked_at is not None
 
 
 def test_missing_file_bytes_is_idempotent(privacy_setup, tmp_path):

@@ -1,6 +1,7 @@
 """F06.02B inbound media fetch and scan lifecycle."""
 
 import hashlib
+import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -10,6 +11,7 @@ from sqlalchemy import and_, or_, select
 
 from app import db
 from app.core.config import Settings
+from app.core.request_id import get_request_id
 from app.integrations.providers.base import (
     ProviderAdapter,
     ProviderError,
@@ -19,13 +21,16 @@ from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.models import Message, MessageAttachment
 from app.modules.files.models import FileRecord
 from app.modules.files.scanner import MalwareScanner, ScanResult
-from app.modules.files.storage import LocalPrivateStorage
+from app.modules.files.storage import LocalPrivateStorage, StorageSecurityError
 from app.modules.identity.models import Tenant
 from app.modules.identity.services.common import now
 
 MEDIA_LEASE = timedelta(seconds=60)
 MEDIA_RETRY_DELAY = timedelta(seconds=5)
 MAX_MEDIA_ATTEMPTS = 5
+_INFECTED_CLEANUP_PENDING = "MEDIA_QUARANTINE_DELETE_FAILED"
+_RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429})
+logger = logging.getLogger(__name__)
 IMAGE_MIMES = frozenset({"image/jpeg", "image/png", "image/webp"})
 DOCUMENT_MIMES = frozenset(
     {
@@ -51,6 +56,42 @@ class MediaClaim:
     provider_message_id: str
     media_type: str
     file_id: str | None
+    cleanup_only: bool
+
+
+def _log_media_state(
+    claim: MediaClaim,
+    *,
+    state: str,
+    error_code: str | None,
+) -> None:
+    logger.info(
+        "media_attachment",
+        extra={
+            "event": "media_attachment",
+            "request_id": get_request_id(),
+            "tenant_id": claim.tenant_id,
+            "message_id": claim.message_id,
+            "attachment_id": claim.attachment_id,
+            "media_state": state,
+            "error_code": error_code,
+        },
+    )
+
+
+def _looks_like_markup_document(content: bytes) -> bool:
+    try:
+        text = content.decode("utf-8").lstrip("\ufeff \t\r\n").lower()
+    except UnicodeDecodeError:
+        return False
+    # HTML/SVG 常以注释或 XML 声明伪装成普通文本；去掉前导空内容后只要
+    # 进入标记根，就不能继续按 text/plain 放行。
+    while text.startswith("<!--"):
+        comment_end = text.find("-->", 4)
+        if comment_end < 0:
+            return True
+        text = text[comment_end + 3 :].lstrip(" \t\r\n")
+    return text.startswith("<")
 
 
 def _detected_mime(content: bytes) -> str | None:
@@ -63,10 +104,21 @@ def _detected_mime(content: bytes) -> str | None:
         content.decode("utf-8")
     except UnicodeDecodeError:
         return None
+    if _looks_like_markup_document(content):
+        return None
     return "text/plain"
 
 
 def _validated_mime(media_type: str, media: ProviderMedia) -> str | None:
+    expected_provider_type = {
+        "image": "imageMessage",
+        "document": "documentMessage",
+    }.get(media_type)
+    if (
+        expected_provider_type is None
+        or media.provider_media_type != expected_provider_type
+    ):
+        return None
     detected = _detected_mime(media.content)
     allowed = IMAGE_MIMES if media_type == "image" else DOCUMENT_MIMES
     if detected not in allowed or detected != media.declared_mime:
@@ -154,6 +206,7 @@ def claim_next_media_attachment() -> MediaClaim | None:
             attachment.version += 1
             session.commit()
             return None
+        cleanup_only = False
         if attachment.file_id is None:
             if connection.status != "active":
                 attachment.status = "failed"
@@ -184,6 +237,11 @@ def claim_next_media_attachment() -> MediaClaim | None:
                 attachment.version += 1
                 session.commit()
                 return None
+            cleanup_only = (
+                attachment.status == "retrying"
+                and attachment.error_code == _INFECTED_CLEANUP_PENDING
+                and file_row.error_code == "FILE_INFECTED"
+            )
             attachment.scan_attempt += 1
             attachment.status = "scanning"
             file_row.status = "scanning"
@@ -204,6 +262,7 @@ def claim_next_media_attachment() -> MediaClaim | None:
             provider_message_id=message.external_message_id,
             media_type=attachment.media_type,
             file_id=attachment.file_id,
+            cleanup_only=cleanup_only,
         )
 
 
@@ -236,6 +295,11 @@ def _retry_fetch(claim: MediaClaim, code: str) -> None:
         attachment.updated_at = current
         attachment.version += 1
         session.commit()
+        _log_media_state(
+            claim,
+            state=attachment.status,
+            error_code=attachment.error_code,
+        )
 
 
 def _fail_validation(claim: MediaClaim, code: str) -> None:
@@ -263,6 +327,7 @@ def _fail_validation(claim: MediaClaim, code: str) -> None:
         attachment.updated_at = current
         attachment.version += 1
         session.commit()
+        _log_media_state(claim, state="failed", error_code=code)
 
 
 def _write_quarantine(
@@ -367,6 +432,7 @@ def _finish_fetch(
             message.updated_at = current
             message.version += 1
             session.commit()
+            _log_media_state(claim, state="scanning", error_code=None)
             return True
     except Exception:
         LocalPrivateStorage(settings.files_private_dir).delete(storage_key)
@@ -392,7 +458,7 @@ def fetch_claim(
         if (
             exc.http_status is not None
             and 400 <= exc.http_status < 500
-            and exc.http_status != 408
+            and exc.http_status not in _RETRYABLE_HTTP_STATUSES
         ):
             _fail_validation(claim, "MEDIA_FETCH_REJECTED")
             return True
@@ -423,8 +489,8 @@ def _finish_scan(
     settings: Settings,
 ) -> bool:
     current = now()
-    delete_bytes = False
-    storage_key = ""
+    logged_state: str | None = None
+    logged_error: str | None = None
     with db.session() as session:
         attachment = session.execute(
             select(MessageAttachment)
@@ -450,7 +516,6 @@ def _finish_scan(
             or file_row.status != "scanning"
         ):
             return False
-        storage_key = file_row.storage_key
         file_row.scan_engine = result.engine
         file_row.scan_checked_at = current
         file_row.updated_at = current
@@ -464,31 +529,55 @@ def _finish_scan(
             attachment.status = "ready"
             attachment.error_code = None
             attachment.next_retry_at = None
+            logged_state = "ready"
         elif result.status == "infected":
             file_row.status = "rejected"
             file_row.error_code = "FILE_INFECTED"
             attachment.status = "rejected"
             attachment.error_code = "FILE_INFECTED"
             attachment.next_retry_at = None
-            delete_bytes = True
+            logged_state = "rejected"
+            logged_error = "FILE_INFECTED"
+            try:
+                LocalPrivateStorage(settings.files_private_dir).delete(
+                    file_row.storage_key
+                )
+            except FileNotFoundError:
+                pass
+            except (OSError, StorageSecurityError):
+                # 感染字节只有在删除成功后才能进入 rejected；清理故障保留
+                # 可领取的重试状态，并禁止后续重试重新扫描而为同一字节翻案。
+                file_row.status = "retrying"
+                file_row.error_code = "FILE_INFECTED"
+                attachment.status = "retrying"
+                attachment.error_code = _INFECTED_CLEANUP_PENDING
+                logged_state = "retrying"
+                logged_error = _INFECTED_CLEANUP_PENDING
+                if attachment.scan_attempt >= MAX_MEDIA_ATTEMPTS:
+                    file_row.status = "failed"
+                    attachment.status = "failed"
+                    attachment.next_retry_at = None
+                    logged_state = "failed"
+                else:
+                    attachment.next_retry_at = current + MEDIA_RETRY_DELAY
         else:
             code = result.error_code or "FILE_SCAN_UNAVAILABLE"
             file_row.error_code = code
             attachment.error_code = code
+            logged_state = "retrying"
+            logged_error = code
             if attachment.scan_attempt >= MAX_MEDIA_ATTEMPTS:
                 file_row.status = "failed"
                 attachment.status = "failed"
                 attachment.next_retry_at = None
+                logged_state = "failed"
             else:
                 file_row.status = "retrying"
                 attachment.status = "retrying"
                 attachment.next_retry_at = current + MEDIA_RETRY_DELAY
         session.commit()
-    if delete_bytes:
-        try:
-            LocalPrivateStorage(settings.files_private_dir).delete(storage_key)
-        except (FileNotFoundError, OSError):
-            pass
+    if logged_state is not None:
+        _log_media_state(claim, state=logged_state, error_code=logged_error)
     return True
 
 
@@ -498,6 +587,12 @@ def scan_claim(
     settings: Settings,
     scanner: MalwareScanner,
 ) -> bool:
+    if claim.cleanup_only:
+        return _finish_scan(
+            claim,
+            result=ScanResult(status="infected", engine="cleanup"),
+            settings=settings,
+        )
     try:
         with db.session() as session:
             expected_size, expected_hash, storage_key = session.execute(

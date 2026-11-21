@@ -131,11 +131,21 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    connection = op.get_bind()
+    media_rows = connection.execute(
+        sa.text(
+            "SELECT "
+            "(SELECT COUNT(*) FROM message_attachments) + "
+            "(SELECT COUNT(*) FROM files WHERE purpose='message_attachment')"
+        )
+    ).scalar_one()
+    if media_rows:
+        raise RuntimeError(
+            "refusing to downgrade while message_attachment metadata or bytes exist"
+        )
     op.drop_constraint("chk_files_upload_terminal_shape", "files", type_="check")
     op.drop_constraint("chk_files_creator_shape", "files", type_="check")
     op.drop_constraint("chk_files_purpose", "files", type_="check")
-    op.execute("DELETE FROM message_attachments")
-    op.execute("DELETE FROM files WHERE purpose='message_attachment'")
     op.alter_column(
         "files",
         "created_by",

@@ -1,6 +1,6 @@
 """Provider boundary shared by connection services and tests."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -30,7 +30,7 @@ class ProviderSendResult:
 
 @dataclass(frozen=True)
 class ProviderMedia:
-    content: bytes
+    content: bytes = field(repr=False)
     declared_mime: str
     filename: str | None
     provider_media_type: str

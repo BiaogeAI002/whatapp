@@ -7004,6 +7004,9 @@
           "422": {
             "$ref": "#/components/responses/Err422"
           },
+          "428": {
+            "$ref": "#/components/responses/Err428"
+          },
           "500": {
             "$ref": "#/components/responses/Err500"
           }

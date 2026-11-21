@@ -1,6 +1,7 @@
 """F06.01 租户会话、消息读取与成员已读水位。"""
 
 import hashlib
+import logging
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -20,6 +21,7 @@ from app.core.errors import (
     STATE_CONFLICT,
     VERSION_CONFLICT,
 )
+from app.core.request_id import get_request_id
 from app.integrations.providers.base import ProviderEvent
 from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.models import (
@@ -38,6 +40,7 @@ from app.modules.identity.services.common import ServiceError, iso
 
 _CONVERSATION_NOT_FOUND = "会话不存在"
 _MESSAGE_NOT_FOUND = "消息不存在"
+logger = logging.getLogger(__name__)
 _CURSOR_INVALID = "cursor 无效或已失效"
 
 
@@ -964,20 +967,32 @@ def ingest_inbound_message(
     session.flush()
     if kind == "media":
         assert media_type is not None
-        session.add(
-            MessageAttachment(
-                tenant_id=tenant_id,
-                message_id=message.id,
-                media_type=media_type,
-                status="pending_fetch",
-                file_id=None,
-                fetch_attempt=0,
-                scan_attempt=0,
-                next_retry_at=None,
-                lease_until=None,
-                lease_generation=0,
-                error_code=None,
-            )
+        attachment = MessageAttachment(
+            tenant_id=tenant_id,
+            message_id=message.id,
+            media_type=media_type,
+            status="pending_fetch",
+            file_id=None,
+            fetch_attempt=0,
+            scan_attempt=0,
+            next_retry_at=None,
+            lease_until=None,
+            lease_generation=0,
+            error_code=None,
+        )
+        session.add(attachment)
+        session.flush()
+        logger.info(
+            "media_attachment",
+            extra={
+                "event": "media_attachment",
+                "request_id": get_request_id(),
+                "tenant_id": tenant_id,
+                "message_id": message.id,
+                "attachment_id": attachment.id,
+                "media_state": attachment.status,
+                "error_code": attachment.error_code,
+            },
         )
     else:
         # 入站正文落库后立即在同一事务生成关键词事实，failed webhook 重放不会留下半条规则命中。
