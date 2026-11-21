@@ -30,7 +30,7 @@ from app.modules.connections.models import (
     ProviderConfig,
 )
 from app.modules.conversations.receipts import ingest_message_receipt
-from app.modules.conversations.service import ingest_inbound_text
+from app.modules.conversations.service import ingest_inbound_message
 from app.modules.identity import security as sec
 from app.modules.identity.models import JobRun, Membership, Organization, Tenant
 from app.modules.identity.repository import created_at_cursor_page, permissions
@@ -1310,7 +1310,7 @@ def ingest_webhook(
                         _transition(
                             session, connection, "degraded", "provider_closed"
                         )
-        ingest_inbound_text(session, connection.tenant_id, connection, event)
+        ingest_inbound_message(session, connection.tenant_id, connection, event)
         ingest_message_receipt(session, connection.tenant_id, connection, event)
         if business_before != (
             connection.status,

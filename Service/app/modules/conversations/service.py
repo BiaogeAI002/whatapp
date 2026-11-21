@@ -29,6 +29,7 @@ from app.modules.conversations.models import (
     ConversationAssignment,
     ConversationRead,
     Message,
+    MessageAttachment,
 )
 from app.modules.identity.models import Membership
 from app.modules.identity.repository import created_at_cursor_page
@@ -635,18 +636,33 @@ def _provider_time(value: Any, fallback: datetime) -> datetime:
     return fallback
 
 
-def _inbound_text(data: dict[str, Any]) -> str | None:
+def _inbound_content(
+    data: dict[str, Any],
+) -> tuple[str, str | None, str | None, str | None] | None:
     message = data.get("message")
     if not isinstance(message, dict):
         return None
     text = message.get("conversation")
     if isinstance(text, str) and text.strip():
-        return text
+        return ("text", text, None, None)
     extended = message.get("extendedTextMessage")
     if isinstance(extended, dict):
         text = extended.get("text")
         if isinstance(text, str) and text.strip():
-            return text
+            return ("text", text, None, None)
+    for key, media_type in (
+        ("imageMessage", "image"),
+        ("documentMessage", "document"),
+    ):
+        media = message.get(key)
+        if not isinstance(media, dict):
+            continue
+        caption = media.get("caption")
+        if not isinstance(caption, str) or not caption.strip():
+            caption = None
+        elif len(caption) > 1024:
+            caption = caption[:1024]
+        return ("media", None, caption, media_type)
     return None
 
 
@@ -755,13 +771,13 @@ def _contact_for_identity(
         )
 
 
-def ingest_inbound_text(
+def ingest_inbound_message(
     session: Session,
     tenant_id: str,
     connection: BusinessConnection,
     event: ProviderEvent,
 ) -> dict[str, Any] | None:
-    """把一条 Evolution 私聊文本事件归一化为联系人、会话和消息。"""
+    """把一条 Evolution 私聊文本或媒体事件归一化为会话事实。"""
 
     if event.event.lower().replace("_", ".") != "messages.upsert":
         return None
@@ -778,8 +794,11 @@ def ingest_inbound_text(
     if not message_id or len(message_id) > 255:
         return None
     identity = _normalize_remote_jid(remote_jid)
-    text = _inbound_text(data)
-    if identity is None or text is None or len(text) > 4096:
+    content = _inbound_content(data)
+    if identity is None or content is None:
+        return None
+    kind, body, caption, media_type = content
+    if body is not None and len(body) > 4096:
         return None
     identity_type, external_id = identity
     if len(external_id) > 255:
@@ -856,15 +875,37 @@ def ingest_inbound_text(
         connection_id=connection.id,
         seq=conversation.last_message_seq,
         direction="inbound",
-        kind="text",
-        body=text,
+        kind=kind,
+        body=body,
+        caption=caption,
         external_message_id=message_id,
         occurred_at=occurred_at,
     )
     session.add(message)
     session.flush()
-    # 入站正文落库后立即在同一事务生成关键词事实，failed webhook 重放不会留下半条规则命中。
-    from app.modules.keywords.service import record_message_keyword_hits
+    if kind == "media":
+        assert media_type is not None
+        session.add(
+            MessageAttachment(
+                tenant_id=tenant_id,
+                message_id=message.id,
+                media_type=media_type,
+                status="pending_fetch",
+                file_id=None,
+                fetch_attempt=0,
+                scan_attempt=0,
+                next_retry_at=None,
+                lease_until=None,
+                lease_generation=0,
+                error_code=None,
+            )
+        )
+    else:
+        # 入站正文落库后立即在同一事务生成关键词事实，failed webhook 重放不会留下半条规则命中。
+        from app.modules.keywords.service import record_message_keyword_hits
 
-    record_message_keyword_hits(session, message)
+        record_message_keyword_hits(session, message)
     return message_view(message)
+
+
+ingest_inbound_text = ingest_inbound_message
