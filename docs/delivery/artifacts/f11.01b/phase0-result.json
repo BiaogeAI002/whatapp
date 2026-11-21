@@ -2,14 +2,23 @@
   "wave1_head": "ce5ac556c31d2d2cd306657cc59fd0fde7e01727",
   "wave1_review": "pending",
   "wave1_merged_to_main": false,
+  "wave1_main_merge_approved": false,
   "business_instance_verified": false,
   "approved_template_verified": false,
+  "controlled_recipient_authorized": false,
   "campaign_dispatch_contract_frozen": true,
   "send_permissions_frozen": true,
   "phase0_status": "blocked_wave1_review",
   "blocking_conditions": [
     "blocked_wave1_review",
     "blocked_business_provider"
+  ],
+  "blocking_reasons": [
+    "wave1_review_pending",
+    "wave1_main_handoff_not_approved",
+    "business_instance_not_verified",
+    "approved_template_not_verified",
+    "controlled_recipient_not_authorized"
   ],
   "dependency": {
     "review_code_baseline": "337d469",
@@ -28,6 +37,7 @@
     "template_read": "unsupported_on_baileys_instance",
     "template_send": "unverified",
     "approved_template_verified": false,
+    "controlled_recipient_authorized": false,
     "provider_writes_performed": false,
     "controlled_recipient_evidence": "not_run"
   },

@@ -36,8 +36,62 @@ def _get(base_url: str, api_key: str, path: str) -> tuple[int, object]:
         return _TRANSPORT_FAILURE_STATUS, None
 
 
+def _extract_instance(
+    payload: object,
+    instance: str,
+) -> dict[str, object] | None:
+    if isinstance(payload, list):
+        records = payload
+    elif isinstance(payload, dict) and isinstance(payload.get("data"), list):
+        records = payload["data"]
+    else:
+        return None
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        instance_details = record.get("instance")
+        if not isinstance(instance_details, dict):
+            continue
+        if instance_details.get("instanceName") == instance:
+            return instance_details
+    return None
+
+
+def _template_data_is_expected(payload: object) -> bool:
+    return isinstance(payload, list) or (
+        isinstance(payload, dict) and isinstance(payload.get("data"), list)
+    )
+
+
 def probe_provider(base_url: str, api_key: str, instance: str) -> dict[str, object]:
     encoded_instance = urllib.parse.quote(instance, safe="")
+    instance_status, instance_payload = _get(
+        base_url,
+        api_key,
+        "/instance/fetchInstances",
+    )
+    instance_details = _extract_instance(instance_payload, instance)
+    integration_value = (
+        instance_details.get("integration")
+        if instance_details is not None
+        else None
+    )
+    integration = (
+        integration_value
+        if isinstance(integration_value, str) and integration_value.strip()
+        else None
+    )
+    business_id_value = (
+        instance_details.get("businessId")
+        if instance_details is not None
+        else None
+    )
+    business_id_present = (
+        None
+        if instance_details is None
+        else isinstance(business_id_value, str)
+        and bool(business_id_value.strip())
+    )
     state_status, state_payload = _get(
         base_url,
         api_key,
@@ -62,6 +116,10 @@ def probe_provider(base_url: str, api_key: str, instance: str) -> dict[str, obje
         template_status == 200
         and isinstance(template_payload, dict)
         and "error" not in template_payload
+        and _template_data_is_expected(template_payload)
+    ) or (
+        template_status == 200
+        and isinstance(template_payload, list)
     ):
         template_read = "available"
     elif "baileys" in template_text or "not available" in template_text:
@@ -71,12 +129,14 @@ def probe_provider(base_url: str, api_key: str, instance: str) -> dict[str, obje
 
     return {
         "instance": instance,
+        "instance_fetch_status": instance_status,
         "connection_state": connection_state,
         "connection_state_status": state_status,
         "template_read_status": template_status,
         "template_read": template_read,
         "template_send": "unverified",
-        "integration": "unknown",
+        "integration": integration,
+        "business_id_present": business_id_present,
         "provider_writes_performed": False,
     }
 

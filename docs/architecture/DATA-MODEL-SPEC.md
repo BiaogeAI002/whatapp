@@ -162,7 +162,16 @@
 
 **job_runs**（T，事件）：kind VARCHAR(80) !、resource_type VARCHAR(40) !、resource_id !、initiator_type CHAR(12) chk member/api_key/system、initiator_id !、expected_resource_version INT UNSIGNED !、result_resource_type VARCHAR(40)?、result_resource_id?、processed/succeeded/failed INT UNSIGNED !=0、status CHAR(12) chk（SM12.job）、attempt INT UNSIGNED !（无 DB 默认、无 server_default：语义=已尝试次数，由调用点显式赋值——pending 意图行=0、同步完成行=1，裸 SQL 插入必须显式给值；ORM default=1 仅客户端兜底）、lease_until DATETIME(6)?、retry_of_job_id UUID?、cancel_requested_at DATETIME(6)?、cancel_requested_by UUID?、lease_generation INT UNSIGNED !=0、next_retry_at?、error_code VARCHAR(80)?；system 必须是批准的服务身份；FK (tenant_id,retry_of_job_id) → job_runs(tenant_id,id)，UNIQUE (tenant_id,retry_of_job_id)，每个源 Job 至多一个直接重试 child，child 可继续形成谱系且源行保持不可变；FK (tenant_id,cancel_requested_by) → memberships(tenant_id,id)，两列同事务写入并用于白名单本地 running Job 的通用取消请求；`campaign_dispatch` 的 running 取消同样写 `cancel_requested_at/by`，但只由 Campaign cancel 业务入口检查，通用 `POST /jobs/{id}/cancel` 明确排除该 kind；租约查询 ix (tenant_id,status,next_retry_at)；只读列表 ix (tenant_id,created_at,id)/(tenant_id,status,created_at,id)/(tenant_id,kind,created_at,id)；租约 CAS §4 L5。
 
-`campaign_dispatch` resume 使用 Campaign+Job 行锁，即使旧 Job 仍为 running，也更新 Campaign version、expected_resource_version、lease_generation 和 next_retry_at，并把 Job 置 retrying、清 lease 与 `CAMPAIGN_PAUSED`。旧 generation 不得写；成功完成、Campaign completed 与 cancel 终结都不得保留 `CAMPAIGN_PAUSED`。
+`campaign_dispatch` 的每个 worker-owned Campaign 变更都在同一事务取得
+Campaign+Job 行锁，要求 generation 未失效且
+`expected_resource_version=Campaign.version`；随后对
+`scheduled->running`、批量计数/状态、pause park、completion/failure 或 cancel
+终结递增 Campaign.version 并把 Job.expected_resource_version 刷为同一值。
+Resume 即使遇旧 Job 仍为 running，也保留同一 Job，同时更新 Campaign
+version、expected_resource_version、lease_generation 和 next_retry_at，并把
+Job 置 retrying、清 lease 与 `CAMPAIGN_PAUSED`。旧 generation/version 不得写；
+带 dispatch Job 的 API 状态变更也必须同事务刷新 expected version；成功完成、
+Campaign completed 与 cancel 终结都不得保留 `CAMPAIGN_PAUSED` 或陈旧 fence。
 
 **platform_job_runs**（G）：同构去 tenant，initiator_type chk platform_member/system。
 

@@ -143,17 +143,30 @@ F11.01-B Phase 1 不增加 Campaign lease 列或 Campaign 队列表。每个 Cam
 `expected_resource_version=Campaign.version at schedule` 和
 `next_retry_at=scheduled_at`（未来排期）或服务器当前时间（立即执行）。
 
+每个 worker 拥有的 Campaign 变更都在同一事务锁定 Campaign 行和对应
+`campaign_dispatch` Job，并要求处理上下文 generation 未失效且
+`expected_resource_version == Campaign.version`。在提交
+`scheduled -> running`、当前有界批次计数/状态、pause park、
+completion/failure 或 cancel 终结前，worker 递增 `campaigns.version` 并把
+`job_runs.expected_resource_version` 更新为同一版本；比较失败时两行均不写，
+旧 generation/version 不得推进业务。
+
 Resume 在同一事务锁定 Campaign 与 Job；即使旧 Job 仍为 running，也递增
 Campaign version，把 Job 的 `expected_resource_version` 更新为 resumed
 version，递增 `lease_generation`、将 Job 置为 retrying、清空 `lease_until`、
-设置 `next_retry_at` 并清除 `CAMPAIGN_PAUSED`。旧 generation 不得写 Campaign
-或 Job。Running pause
-由 worker 在完成当前有界批次后将 Job 从 running 转 retrying，写入
-`error_code=CAMPAIGN_PAUSED` 并清空 lease/next retry；resume 前不可领取。
-Campaign cancel 不调用通用 Job cancel：pending/retrying 直接转 cancelled，
-running 写入现有 `cancel_requested_at/by` 且 Campaign 转 cancelled，worker 在
-检查点终结 Job。Resume 后成功完成与取消终结均清除该暂停错误，终态不残留
-`CAMPAIGN_PAUSED`。
+设置 `next_retry_at` 并清除 `CAMPAIGN_PAUSED`。Resume 保留同一 Job 并同时
+刷新 generation/version；旧 generation/version 不得写 Campaign 或 Job。
+Running pause 由 worker 在完成当前有界批次后，按同一双行锁和 version 比较
+递增 Campaign.version、刷新 Job.expected_resource_version，再将 Job 从
+running 转 retrying，写入 `error_code=CAMPAIGN_PAUSED`、清空 lease/next retry；
+resume 前不可领取。任何改变带 dispatch Job 的 Campaign 状态的 API 命令也
+必须同事务刷新 Job expected version，不能让暂停/取消请求产生陈旧 fence。
+Campaign cancel 不调用通用 Job cancel：pending/retrying 直接转 cancelled；
+running 写入现有 `cancel_requested_at/by` 且 Campaign 转 cancelled。命令在
+同一事务推进 Campaign.version 和 Job.expected_resource_version，worker 在
+检查点按 version/generation fence 终结 Job 并再次同步最终值。Resume 后成功
+完成、失败与取消终结均清除暂停错误，终态不得残留 `CAMPAIGN_PAUSED` 或陈旧
+expected version。
 
 T05-A rev11 物理约束：`api_keys.prefix` 全局唯一并存储完整 key 的 SHA-256 hash；`idempotency_records` 以 tenant+actor_type+actor+operation+key 唯一；`api_requests` 只保存成功完成 K 鉴权与资源范围检查后的请求模板路由、状态、耗时和 correlation trace，不保存请求 header/正文。未知、撤销、过期、缺 scope、资源范围非法、M/K 混用和禁止路由因没有可信 K 身份而不写本表；写入失败也不改变业务响应，因此它是尽力而为的运行观测，不是完整安全审计或计费事实。有效 UUID 格式的 `X-Request-ID` 可由调用方指定和复用，`trace_id` 只用于关联，不能当唯一可信事件 ID。key 只可 active/revoked/expired；revoked/expired 只能创建新 key，不能重新激活。T05-B rev12 增加 `api_requests` 的 tenant+actor+created_at 与 tenant+route+created_at 索引，并 seed `api_requests.read`、`api_usage.read` 和调用记录菜单；观测查询按 UTC 半开时间窗和模板 route 聚合，不写费用/ledger。DEC05 将原始记录保留冻结为 90 天；rev16 增加 `(created_at,id)` 清理索引，运维任务按该顺序分批并严格删除 `< cutoff`，边界行保留。该清理只覆盖 `api_requests`。
 

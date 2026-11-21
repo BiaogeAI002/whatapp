@@ -118,19 +118,35 @@ Campaign version，`next_retry_at` 为未来 `scheduled_at` 或立即执行的�
 当前时间，`lease_generation` 阻止旧 scheduler worker 推进。Campaign 不增加
 lease 列，也不创建第二套 Campaign 队列。
 
+每个 worker 拥有的 Campaign 变更都在同一事务锁定 Campaign 行和对应 Job，
+要求处理上下文 generation 未失效且
+`expected_resource_version == Campaign.version`。在提交
+`scheduled -> running`、当前有界批次计数/状态、pause park、
+completion/failure 或 cancel 终结前，worker 递增 Campaign.version，并把
+Job.expected_resource_version 更新为同一新版本。旧 generation 或旧 version
+不得写 Campaign/Job；任一比较失败均回滚本次业务变更。
+
 Resume 同时锁定 Campaign 与 Job；即使旧 Job 仍为 running，也递增 Campaign
 version，把同一 Job 的 `expected_resource_version` 更新为 resumed version，
 递增 `lease_generation`、将 Job 置为 retrying、清空 lease、设置
-`next_retry_at` 并清除 `CAMPAIGN_PAUSED`。旧 worker 变为 generation-stale，
-不得再写 Campaign 或 Job；不创建第二个 Job。
-Running pause 由 worker 完成当前有界批次后观察 paused Campaign，将 Job 从
-running 转为 retrying，写入 `error_code=CAMPAIGN_PAUSED`、清空 lease 和
-next retry；Job 在 resume 前不可领取。
+`next_retry_at` 并清除 `CAMPAIGN_PAUSED`。Resume 保留同一 Job，并同时刷新
+generation 和 version；旧 worker 变为 generation-stale，不得再写 Campaign
+或 Job；不创建第二个 Job。
+Running pause 由 worker 完成当前有界批次后观察 paused Campaign；worker 仍须
+按上述双行锁和 version/generation 比较推进。它递增 Campaign.version、刷新
+Job.expected_resource_version，再将 Job 从 running 转为 retrying，写入
+`error_code=CAMPAIGN_PAUSED`、清空 lease 和 next retry；Job 在 resume 前不可
+领取。任何会改变带 dispatch Job 的 Campaign 状态的 API 命令也必须同事务
+刷新 Job expected version，不能让暂停或取消请求本身制造陈旧 fence。
 
 Campaign cancel 是独立业务命令，不调用通用 Job cancel：pending/retrying Job
-立即转 cancelled；running Job 写入 cancel request 且 Campaign 先转 cancelled，
-worker 在下一有界批次检查点将 Job 终结为 cancelled。API 返回 200 Campaign
-且只要求 `campaigns.edit`，因此失去 `messages.send` 的成员仍可停止继续发送。
+立即转 cancelled；running Job 写入 cancel request 且 Campaign 先转 cancelled。
+命令在同一事务递增 Campaign.version 并刷新 Job.expected_resource_version；
+worker 在下一有界批次检查点再次按 version/generation fence 将 Job 终结为
+cancelled，并同步推进最终 Campaign.version/Job expected version。成功完成、
+失败或取消终结不得留下陈旧 expected version 或 `CAMPAIGN_PAUSED`。API 返回
+200 Campaign 且只要求 `campaigns.edit`，因此失去 `messages.send` 的成员仍可
+停止继续发送。
 
 CampaignRecipient.eligibility 仍只有 eligible/suppressed/pending；取消不写入
 eligibility。收件人处理状态从 Message.status 推导为

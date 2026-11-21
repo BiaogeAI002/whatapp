@@ -16,13 +16,15 @@
 - [x] Phase 0 readiness evidence recorded as
   `blocked_wave1_review`; `blocked_business_provider` is also present.
 - [x] `integration/f11-wave1` remains at `ce5ac55` with REV-050 pending and
-  no approved merge into `main`.
+  no approved main handoff.
 - [x] Existing provider evidence confirms Evolution `2.3.7` and a
   `WHATSAPP-BAILEYS` instance, with no `WHATSAPP-BUSINESS` instance or
-  provider-approved template; provider writes remain 0 and the controlled
-  recipient check is `not_run`.
+  provider-approved template; provider writes remain 0, the controlled
+  recipient is not authorized, and its check is `not_run`.
 - [ ] Phase 1 planning is prohibited until REV-050 passes and a
-  WhatsApp Business instance plus approved template are verified; see
+  separate Wave-1 main handoff is approved, a WhatsApp Business instance plus
+  approved template are verified, and the controlled recipient is authorized;
+  see
   [Phase 0 readiness](F11.01B-PHASE0-READINESS.md).
 
 ## 1. 本轮文档任务

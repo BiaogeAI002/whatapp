@@ -315,7 +315,9 @@ Create/PATCH 的 `scheduled_at` 只是 draft preference，不触发排期。Sche
 
 Schedule 在 Campaign 行锁内复核状态并复用已有 `campaign_dispatch` Job，只允许创建一个执行 Job；并发 schedule 不得创建第二个。Resume 锁定 Campaign 与 Job；即使旧 Job 仍为 running，也递增 Campaign version，将同一 Job 的 `expected_resource_version` 更新为 resumed version，递增 `lease_generation`、将 Job 设为 retrying、清空 lease、设置 `next_retry_at` 并清除 `CAMPAIGN_PAUSED`。旧 worker 的 generation 已失效，不得再写 Campaign 或 Job。
 
-Running Campaign 的 pause 由 worker 在完成当前有界批次后观察 paused 状态，将 `campaign_dispatch` Job 从 running 转为 retrying，写入 `error_code=CAMPAIGN_PAUSED` 并清空 lease/next retry；该 Job 在 resume 前不可领取。Campaign cancel 是独立业务命令，只要求 `campaigns.edit`，不要求 `jobs.cancel`，也不复用通用 Job cancel 端点：pending/retrying Job 立即转 cancelled；running Job 写入取消请求且 Campaign 转为 cancelled，worker 在下一有界批次检查点终结 Job；命令返回 200 Campaign。Resume 成功运行、Campaign completed 与 Job cancelled 均清除 `CAMPAIGN_PAUSED`，终态不得保留该暂停错误。
+每个 worker-owned Campaign 变更在同一事务锁定 Campaign 与 Job，要求 generation 未失效且 `expected_resource_version=Campaign.version`；提交 `scheduled→running`、批量计数/状态、pause park、completion/failure 或 cancel 终结前，递增 Campaign.version 并把 Job.expected_resource_version 更新为同一新值。旧 generation/version 不得写；API pause/cancel 等状态命令也必须同事务刷新 expected version，不能制造使 worker 无法观察命令的陈旧 fence。
+
+Running Campaign 的 pause 由 worker 在完成当前有界批次后观察 paused 状态，按上述 fence 递增 Campaign version、刷新 Job expected version，再将 `campaign_dispatch` Job 从 running 转为 retrying，写入 `error_code=CAMPAIGN_PAUSED` 并清空 lease/next retry；该 Job 在 resume 前不可领取。Campaign cancel 是独立业务命令，只要求 `campaigns.edit`，不要求 `jobs.cancel`，也不复用通用 Job cancel 端点：pending/retrying Job 立即转 cancelled；running Job 写入取消请求且 Campaign 转为 cancelled，worker 在下一有界批次检查点终结 Job。命令返回 200 Campaign。Resume 成功运行、Campaign completed 与 Job cancelled 均清除 `CAMPAIGN_PAUSED`，终态不得保留暂停错误或陈旧 expected version。
 
 ### API12 模板目录（F12）
 
