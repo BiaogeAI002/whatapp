@@ -64,7 +64,16 @@ def test_image_and_document_create_pending_attachments(
         messages = list(
             session.execute(select(Message).order_by(Message.seq)).scalars()
         )
-        attachments = list(session.execute(select(MessageAttachment)).scalars())
+        attachments = list(
+            session.execute(
+                select(MessageAttachment)
+                .join(
+                    Message,
+                    Message.id == MessageAttachment.message_id,
+                )
+                .order_by(Message.seq)
+            ).scalars()
+        )
 
     assert [row.kind for row in messages] == ["media", "media"]
     assert [row.caption for row in messages] == ["现场照片", "合同附件"]
