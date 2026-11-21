@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.integrations.providers.base import ProviderEvent
@@ -401,3 +401,54 @@ def configure_inbound_adapter(client):
             return None
 
     client.app.state.provider_adapter_factory = lambda settings: _InboundAdapter()
+
+
+@pytest.fixture()
+def inbound_media_setup(
+    client,
+    conversation_setup,
+    configure_inbound_adapter,
+    db_engine,
+):
+    """Create one pending image attachment through the real webhook path."""
+
+    payload = {
+        "event": "messages.upsert",
+        "instance": conversation_setup["instance"],
+        "date_time": "2026-11-20T10:00:00.000Z",
+        "data": {
+            "key": {
+                "remoteJid": "8613800000000@s.whatsapp.net",
+                "fromMe": False,
+                "id": f"wamid.{uuid.uuid4().hex}",
+            },
+            "pushName": "Media Sender",
+            "message": {
+                "imageMessage": {
+                    "caption": "待接收图片",
+                    "mimetype": "image/jpeg",
+                }
+            },
+            "messageTimestamp": 1_763_632_800,
+        },
+    }
+    response = client.post(
+        f"/api/v1/webhooks/provider/{conversation_setup['connection_id']}",
+        json=payload,
+        headers={
+            "Origin": "http://testserver",
+            "X-WA-Webhook-Token": "webhook-secret",
+        },
+    )
+    assert response.status_code == 200, response.text
+    with Session(db_engine) as session:
+        message = session.execute(
+            select(Message).where(
+                Message.tenant_id == conversation_setup["tenant"]["id"]
+            )
+        ).scalar_one()
+    return {
+        **conversation_setup,
+        "conversation_id": message.conversation_id,
+        "message_id": message.id,
+    }
