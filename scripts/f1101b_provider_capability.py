@@ -50,10 +50,14 @@ def _extract_instance(
         if not isinstance(record, dict):
             continue
         instance_details = record.get("instance")
-        if not isinstance(instance_details, dict):
+        if isinstance(instance_details, dict):
+            if instance_details.get("instanceName") == instance:
+                return instance_details
             continue
-        if instance_details.get("instanceName") == instance:
-            return instance_details
+        # Evolution v2 deployments differ between flat Wave2 records
+        # (`name`) and older nested records (`instance.instanceName`).
+        if record.get("name") == instance:
+            return record
     return None
 
 

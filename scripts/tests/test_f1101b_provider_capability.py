@@ -113,6 +113,44 @@ def test_probe_uses_only_read_endpoints_and_sanitizes_evidence():
     assert raw_template_marker not in evidence
 
 
+def test_probe_extracts_top_level_instance_records():
+    secret = "top-level-secret"
+    business_id = "top-level-business-secret"
+    instance = "wave2-business-instance"
+    with _serve(
+        {
+            "/instance/fetchInstances": [
+                {
+                    "name": f"{instance}-backup",
+                    "integration": "WHATSAPP-BAILEYS",
+                    "businessId": "decoy-top-level-business-id",
+                },
+                {
+                    "name": instance,
+                    "integration": "WHATSAPP-BUSINESS",
+                    "businessId": business_id,
+                },
+            ],
+            f"/instance/connectionState/{instance}": {
+                "instance": {"state": "open"},
+            },
+            f"/template/find/{instance}": {"data": []},
+        }
+    ) as (server, _requests):
+        result = probe_provider(
+            f"http://127.0.0.1:{server.server_port}",
+            secret,
+            instance,
+        )
+
+    assert result["integration"] == "WHATSAPP-BUSINESS"
+    assert result["business_id_present"] is True
+    evidence = json.dumps(result)
+    assert secret not in evidence
+    assert business_id not in evidence
+    assert "decoy-top-level-business-id" not in evidence
+
+
 def test_probe_sanitizes_transport_failure():
     secret = "transport-secret"
     instance = "transport-instance"
