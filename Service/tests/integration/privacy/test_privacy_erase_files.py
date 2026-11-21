@@ -3,6 +3,7 @@
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -19,6 +20,7 @@ from app.modules.privacy import service as privacy_service
 from app.modules.privacy.erase_data import (
     EraseFileCandidate,
     ErasePlan,
+    _collect_erase_files,
 )
 from app.modules.privacy.erase_files import (
     ensure_erase_file_tasks,
@@ -88,6 +90,7 @@ def _file_and_ticket(
     root: Path,
     *,
     storage_key_suffix: str | None = None,
+    purpose: str = "export",
 ) -> tuple[FileRecord, str, DownloadTicket]:
     tenant_id = privacy_setup["tenant"]["id"]
     member_id = privacy_setup["requester"]["member_id"]
@@ -107,7 +110,7 @@ def _file_and_ticket(
         file_row = FileRecord(
             tenant_id=tenant_id,
             id=file_id,
-            purpose="export",
+            purpose=purpose,
             storage_key=storage_key,
             filename="privacy.json",
             declared_mime="application/json",
@@ -118,11 +121,15 @@ def _file_and_ticket(
             upload_token_hash=None,
             upload_expires_at=None,
             uploaded_at=timestamp,
-            expires_at=timestamp + timedelta(hours=24),
+            expires_at=(
+                None
+                if purpose == "message_attachment"
+                else timestamp + timedelta(hours=24)
+            ),
             scan_engine="test",
             scan_checked_at=timestamp,
             error_code=None,
-            created_by=member_id,
+            created_by=None if purpose == "message_attachment" else member_id,
         )
         auth_session = AuthSession(
             tenant_id=tenant_id,
@@ -223,6 +230,76 @@ def test_file_stage_deletes_bytes_marks_file_and_revokes_ticket(
     assert task.status == "deleted"
     assert task.attempt == 1
     assert stored_ticket is not None and stored_ticket.revoked_at is not None
+
+
+def test_message_attachment_file_is_deleted_by_privacy_erase(
+    privacy_setup,
+    tmp_path,
+):
+    root = tmp_path / "private-files"
+    file_row, path_text, ticket = _file_and_ticket(
+        privacy_setup,
+        root,
+        purpose="message_attachment",
+    )
+    with db.session() as session:
+        candidates = _collect_erase_files(
+            session,
+            tenant_id=privacy_setup["tenant"]["id"],
+            contact_id=privacy_setup["contact_id"],
+            import_ids=(),
+            messages=(SimpleNamespace(file_id=file_row.id),),
+        )
+    attachment_candidate = next(
+        item for item in candidates if item.file_id == file_row.id
+    )
+    assert attachment_candidate.reason == "message_attachment"
+
+    approved = _approved_erase(privacy_setup)
+    receipt = _receipt(approved)
+    plan = ErasePlan(
+        tenant_id=privacy_setup["tenant"]["id"],
+        contact_id=privacy_setup["contact_id"],
+        conversation_ids=(),
+        message_ids=(),
+        external_message_ids=(),
+        import_ids=(),
+        files=(attachment_candidate,),
+        inbox_event_ids=(),
+        counts={"files": 1},
+    )
+    with db.session() as session:
+        ensure_erase_file_tasks(session, receipt, plan)
+        session.commit()
+    process_pending_erase_files(
+        tenant_id=privacy_setup["tenant"]["id"],
+        receipt_id=receipt.id,
+        generation=1,
+        settings=Settings(
+            app_env="test",
+            files_private_dir=str(root),
+        ),
+    )
+    assert not Path(path_text).exists()
+    with db.session() as session:
+        stored_file = session.get(
+            FileRecord,
+            (privacy_setup["tenant"]["id"], file_row.id),
+        )
+        stored_ticket = session.get(
+            DownloadTicket,
+            (privacy_setup["tenant"]["id"], ticket.id),
+        )
+        receipt_file = session.execute(
+            select(PrivacyEraseFile).where(
+                PrivacyEraseFile.tenant_id == privacy_setup["tenant"]["id"],
+                PrivacyEraseFile.receipt_id == receipt.id,
+                PrivacyEraseFile.file_id == file_row.id,
+            )
+        ).scalar_one()
+    assert stored_file is not None and stored_file.status == "deleted"
+    assert stored_ticket is not None and stored_ticket.revoked_at is not None
+    assert receipt_file.status == "deleted"
 
 
 def test_missing_file_bytes_is_idempotent(privacy_setup, tmp_path):

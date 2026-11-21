@@ -315,6 +315,8 @@ def request_file_deletion(
         ).scalar_one_or_none()
         if file_row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _FILE_NOT_FOUND, status_code=404)
+        if file_row.purpose == "message_attachment":
+            raise ServiceError(RESOURCE_NOT_FOUND, _FILE_NOT_FOUND, status_code=404)
 
         existing_record = _idempotency_record(
             session,
@@ -830,6 +832,7 @@ def get_file(tenant_id: str, file_id: str) -> dict[str, Any]:
             select(FileRecord).where(
                 FileRecord.tenant_id == tenant_id,
                 FileRecord.id == file_id,
+                FileRecord.purpose != "message_attachment",
                 ~select(ExportJob.id)
                 .where(
                     ExportJob.tenant_id == tenant_id,
@@ -856,6 +859,7 @@ def list_files(
     cursor: str | None,
 ) -> tuple[list[dict[str, Any]], str | None]:
     conditions = [
+        FileRecord.purpose != "message_attachment",
         ~select(ExportJob.id)
         .where(
             ExportJob.tenant_id == tenant_id,
@@ -1003,6 +1007,8 @@ def _delete_preflight_error(
 ) -> str | None:
     if file_row.version != job.expected_resource_version:
         return VERSION_CONFLICT
+    if file_row.purpose == "message_attachment":
+        return RESOURCE_IN_USE
     if job.initiator_type == "system":
         return retention_delete_error(
             session,
