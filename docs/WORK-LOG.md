@@ -35,7 +35,11 @@
   最终独立 MySQL 全量后端 1328 passed（40m06s），coverage line 92.90% /
   branch 80.61%；Settings 21、Admin 306、Ruff、mypy 203、compileall、
   Alembic check、OpenAPI 和全 workspace lint/typecheck/test/build 通过。
-  分支 CI 和最终复核仍 pending。
+  两轮独立复审最终返回 READY，无剩余 Critical/Important。最终
+  `ci-fast` [run 45121886955](https://github.com/BiaogeAI002/whatapp/actions/runs/45121886955)
+  backend 21m33s / frontend 2m05s 通过；手动 `ci-full`
+  [run 45121458387](https://github.com/BiaogeAI002/whatapp/actions/runs/45121458387)
+  backend 25m08s / frontend 3m12s 通过。分支已推送，`main` 未合并。
 
 ## 2026-11-01：快速 CI 与固定验收环境
 

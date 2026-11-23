@@ -25,8 +25,8 @@
   请求可观察字段；租户改名后的同键重放与新键取新默认值均有真实 MySQL 回归。
 - [x] 记录 AC19.01-A；SVG/ICO 和 secret 的 AC19.01/19.02 继续保持 pending。
 - [x] 真实 Chrome/MySQL 完成候选、验证、激活、read-only 与租户隔离验收；
-  复审修复后已重跑并显示 `settings_validate` Job succeeded；分支 CI 完成后
-  更新最终 connected 状态；见
+  复审修复后已重跑并显示 `settings_validate` Job succeeded；`ci-fast` 与
+  `ci-full` 均通过，功能分支 connected；见
   [F19.01-A 证据](F19.01A-BRANDING-SETTINGS-TEST.md)。
 
 ## 1. 本轮文档任务
