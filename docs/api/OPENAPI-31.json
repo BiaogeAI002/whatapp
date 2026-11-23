@@ -15096,7 +15096,7 @@
             "$ref": "#/components/responses/Err503"
           }
         },
-        "operationId": "Getplatform_runtime_logs"
+        "operationId": "list_platform_runtime_logs_api_v1_platform_runtime_logs_get"
       }
     }
   },

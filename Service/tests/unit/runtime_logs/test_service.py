@@ -224,3 +224,66 @@ def test_global_line_budget_caps_total_scan(
     rows = read_runtime_logs(tmp_path)
 
     assert len(rows) == 1
+
+
+def test_latest_lines_survive_when_file_exceeds_byte_budget(
+    monkeypatch,
+    tmp_path: Path,
+):
+    monkeypatch.setattr(service, "_MAX_TOTAL_BYTES", 220)
+    lines = []
+    for index in range(1, 4):
+        lines.append(
+            _line(
+                {
+                    "ts": f"2026-11-03T05:00:0{index}+0000",
+                    "level": "INFO",
+                    "logger": "app.core.request_logging",
+                    "event": "http_access",
+                    "request_id": f"req-{index}",
+                    "status": 200,
+                }
+            )
+        )
+    (tmp_path / "app.jsonl").write_text("\n".join(lines) + "\n")
+
+    rows = read_runtime_logs(tmp_path)
+
+    assert rows[0]["request_id"] == "req-3"
+
+
+def test_invalid_timestamp_and_untrusted_text_fields_are_omitted(tmp_path: Path):
+    records = [
+        {
+            "ts": "not-a-date",
+            "level": "INFO",
+            "logger": "app.core.request_logging",
+            "event": "http_access",
+            "request_id": "invalid-time",
+        },
+        {
+            "ts": "2026-11-03T05:00:02+0000",
+            "level": "INFO",
+            "logger": "untrusted\nlogger",
+            "event": "http_access",
+            "request_id": "invalid-component",
+        },
+        {
+            "ts": "2026-11-03T05:00:03+0000",
+            "level": "INFO",
+            "logger": "app.core.request_logging",
+            "event": "unknown event",
+            "request_id": "bad request id",
+            "code": "TOO-LONG-" + "X" * 200,
+        },
+    ]
+    (tmp_path / "app.jsonl").write_text(
+        "\n".join(_line(record) for record in records) + "\n"
+    )
+
+    rows = read_runtime_logs(tmp_path)
+
+    assert len(rows) == 1
+    assert rows[0]["event"] == ""
+    assert rows[0]["request_id"] is None
+    assert rows[0]["metadata"] == {}

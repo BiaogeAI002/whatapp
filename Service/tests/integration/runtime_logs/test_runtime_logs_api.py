@@ -113,6 +113,7 @@ def test_handwritten_openapi_covers_runtime_logs():
         "SingleEnvelope_list_RuntimeLogView__"
         in handwritten["components"]["schemas"]
     )
+    assert written["operationId"] == runtime_path["operationId"]
 
 
 def test_m_s_and_k_audiences_are_rejected(
