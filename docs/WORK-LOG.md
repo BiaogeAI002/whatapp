@@ -1,5 +1,22 @@
 # 文档工作记录
 
+## 2026-11-23 F21.01-F 在线成员只读整合
+
+- 将 `feat/f21.01f-online-members` 的 API、Admin、契约和文档提交重放到含
+  F19.01-A 与 F21.01-E 的当前 `main`，保留两侧能力并保持 F19/F21-E 的单一
+  Alembic merge head `ca7036ede654`。
+- 手写 OpenAPI 的 `operationId` 已与运行时锁定工件对齐；在线成员集成登记
+  从旧运行日志 Demo 状态纠正为 F21.01-E/F21.01-F connected。
+- `MembersView` 的在线成员子读取失败会单独显示 HTTP、错误码和 trace_id，
+  不清空已成功读取的成员列表，也不回退演示数据；独立失败测试完成
+  RED→GREEN。
+- Agentflow 受管执行器运行项目官方 `make check` 成功，receipt 状态为
+  `COMMAND_OK_CLEANED`，无残留 PID 且 lifecycle 已释放；后端 `1350 passed`，
+  coverage line 92.90% / branch 80.58%，API Client 58；全量门禁 Admin 315，
+  UX 修复后最终 Admin 316，全部 workspace lint/typecheck/test/build 通过。
+- 本切片无 migration、无新权限码，仍不包含真实 Chrome 重跑；F21 整体和
+  AC21.01 继续保持部分完成。
+
 ## 2026-11-22 F19.01-A 租户文本品牌设置
 
 - 按已批准 spec 实现严格 API19 per-key 候选；拒绝旧计划的整 namespace PUT

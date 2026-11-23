@@ -293,6 +293,8 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     ],
     reason: '邮件邀请/密码重置、投递尝试、明确失败、unknown 禁止重发和受控 retry 已接入；真实 SMTP smoke 仍待凭证。',
   },
+  { feature: 'F21.01-E', apiGroup: 'API21', state: 'connected', pageIds: ['runtime-logs'], apiMethods: ['listPlatformRuntimeLogs'], reason: '运行日志已接入 P-only 只读安全摘要；多实例聚合与长期保留未包含。' },
+  { feature: 'F21.01-F', apiGroup: 'API02', state: 'connected', pageIds: [], apiMethods: ['listOnlineMembers'], reason: '成员页接入最近五分钟在线成员只读视图；不返回 token、用户标识、联系方式或 IP。' },
   {
     feature: 'F21.02-A',
     apiGroup: 'API21',
@@ -380,6 +382,5 @@ export const frontendIntegrationRegistry: readonly IntegrationRecord[] = [
     ],
     reason: 'Contact 本地生命周期擦除、私有派生文件清理、无 PII receipt 和真实页面状态已接入。',
   },
-  { feature: 'F21.01-E', apiGroup: 'API21', state: 'connected', pageIds: ['runtime-logs'], apiMethods: ['listPlatformRuntimeLogs'], reason: '运行日志已接入 P-only 只读安全摘要；多实例聚合与长期保留未包含。' },
   { feature: 'F22', apiGroup: 'API22', state: 'demo-only', pageIds: ['demo-shop'], demoStore: 'shopDemo.ts', apiMethods: [], reason: '沙箱商店页面已完成；服务端订单和可信模拟事件未完成。' },
 ]

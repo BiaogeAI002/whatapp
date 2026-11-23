@@ -222,6 +222,15 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
   `300 passed`，两处 typecheck 通过。
 - 未运行真实 Chrome；F21 运行日志与整体 AC21.01 仍未关闭。
 
+2026-11-23 集成复验：重放到含 F19.01-A/F21.01-E 的当前 `main` 后，在线成员
+与契约定向真实 MySQL `17 passed`；手写 OpenAPI operationId 与运行时锁一致，
+旧运行日志 Demo 注册和成员在线子读取错误均修正。Agentflow 受管
+`make check` 为 `COMMAND_OK_CLEANED`：后端 `1350 passed`，coverage line
+92.90% / branch 80.58%，API Client 58；全量门禁 Admin 315，UX 修复后最终
+Admin 316，Ruff、mypy、Alembic 往返及全部 workspace
+lint/typecheck/test/build 通过。真实 Chrome 仍未重跑，因此不升级 F21 整体或
+AC21.01 的验收状态。
+
 ## 2026-10-29 F21.02-H1A Platform Job 只读基础
 
 - rev39 建 global `platform_job_runs`，字段严格限定为当前 DATA-MODEL；

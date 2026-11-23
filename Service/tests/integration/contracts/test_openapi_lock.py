@@ -19,6 +19,11 @@ def test_lock_file_exists():
 def test_handwritten_openapi31_covers_online_members():
     handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
     path = handwritten["paths"]["/online-members"]["get"]
+    lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    assert (
+        path["operationId"]
+        == lock["paths"]["/api/v1/online-members"]["get"]["operationId"]
+    )
     assert path["security"] == [{"M": []}]
     assert {p["name"] for p in path["parameters"]} == {"limit"}
     schemas = handwritten["components"]["schemas"]

@@ -36,6 +36,8 @@ describe('frontend API integration registry', () => {
       'F21.01-A',
       'F21.01-C',
       'F21.01-D',
+      'F21.01-E',
+      'F21.01-F',
       'F21.02-A',
       'F21.02-B',
       'F21.02-C',
@@ -82,24 +84,29 @@ describe('frontend API integration registry', () => {
     expect(developer?.reason).toContain('sandbox_send 仍延期')
   })
 
-  it('connects only the audited F21 sub-slice and keeps sandbox commerce demo-only', () => {
+  it('connects audited F21 reads and keeps sandbox commerce demo-only', () => {
     const auditLogs = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.01-A',
-    )
-    const remainingRuntime = frontendIntegrationRegistry.find(
-      item => item.feature === 'F21',
     )
 
     expect(auditLogs?.state).toBe('connected')
     expect(auditLogs?.pageIds).toEqual(['audit-logs'])
     expect(auditLogs?.apiMethods).toEqual(['listAuditLogs'])
-    expect(remainingRuntime?.state).toBe('demo-only')
-    expect(remainingRuntime?.pageIds).toEqual([
-      'runtime-logs',
-    ])
     expect(
       frontendIntegrationRegistry.find(item => item.feature === 'F22')?.state,
     ).toBe('demo-only')
+  })
+
+  it('tracks the online-members read on the existing members page', () => {
+    const onlineMembers = frontendIntegrationRegistry.find(
+      item => item.feature === 'F21.01-F',
+    )
+
+    expect(onlineMembers).toMatchObject({
+      state: 'connected',
+      pageIds: [],
+      apiMethods: ['listOnlineMembers'],
+    })
   })
 
   it('connects the P-only authentication failure audit slice', () => {
@@ -154,17 +161,10 @@ describe('frontend API integration registry', () => {
     const jobs = frontendIntegrationRegistry.find(
       item => item.feature === 'F21.02-A',
     )
-    const remainingRuntime = frontendIntegrationRegistry.find(
-      item => item.feature === 'F21',
-    )
 
     expect(jobs?.state).toBe('connected')
     expect(jobs?.pageIds).toEqual(['jobs'])
     expect(jobs?.apiMethods).toEqual(['listJobs', 'getJob'])
-    expect(remainingRuntime?.state).toBe('demo-only')
-    expect(remainingRuntime?.pageIds).toEqual([
-      'runtime-logs',
-    ])
   })
 
   it('tracks privacy review, export and erase as separate integration slices', () => {

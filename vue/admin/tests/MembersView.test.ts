@@ -19,7 +19,7 @@ function render() {
 beforeEach(() => {
   vi.restoreAllMocks()
   Object.assign(authStore, { status: 'unknown', session: undefined })
-  Object.assign(organizationApiAdapter, { members: [], organizations: [], onlineMembers: [], state: 'idle', error: undefined })
+  Object.assign(organizationApiAdapter, { members: [], organizations: [], onlineMembers: [], onlineMembersError: undefined, state: 'idle', error: undefined })
   vi.mocked(authStore.initialize).mockImplementation(async () => { Object.assign(authStore, { status: 'authenticated', session: { permissions: ['support.approve', 'support.requests.read'] } }) })
   vi.spyOn(api, 'listMembers').mockRejectedValue(new ApiError('FORBIDDEN', '权限不足', 403, null, 'member-denied-trace'))
   vi.spyOn(api, 'listOnlineMembers').mockResolvedValue({ data: [], trace_id: 'online' })
@@ -76,5 +76,17 @@ describe('member page authorization after S logout', () => {
     expect(wrapper.text()).toContain('在线成员')
     expect(wrapper.text()).toContain('在线成员甲')
     expect(wrapper.text()).not.toContain('member-1-token')
+  })
+
+  it('shows an online-member failure without replacing the member read result', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => { Object.assign(authStore, { status: 'authenticated', session: { permissions: ['members.read'] } }) })
+    vi.spyOn(api, 'listMembers').mockResolvedValue({ data: [{ id: 'member-1', display_name: '成员读取成功', organization_id: null, role_ids: [], status: 'active', version: 1 }], page: { limit: 20, next_cursor: null }, trace_id: 'members' })
+    vi.spyOn(api, 'listOnlineMembers').mockRejectedValue(new ApiError('UNAVAILABLE', '在线成员读取失败', 503, null, 'online-trace'))
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('成员读取成功')
+    expect(wrapper.text()).toContain('在线成员读取失败')
+    expect(wrapper.text()).toContain('HTTP 503')
+    expect(wrapper.text()).toContain('online-trace')
   })
 })
