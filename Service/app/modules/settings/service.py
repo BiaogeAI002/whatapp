@@ -618,8 +618,6 @@ def restore_defaults(
                 "namespace": "branding",
                 "origin": "defaults",
                 "expected_version": expected_version,
-                "tenant_name": tenant.name,
-                "tenant_description": tenant.description,
             }
         )
         head = _require_head(session, tenant_id, "branding", lock=True)

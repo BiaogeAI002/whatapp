@@ -220,6 +220,20 @@ describe('SettingsView', () => {
     expect(wrapper.text()).toContain('succeeded')
   })
 
+  it('clears the validation job when opening another revision', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '查看')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '验证候选')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('验证作业')
+
+    await wrapper.findAll('button').find(button => button.text() === '查看')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('验证作业')
+  })
+
   it('hides write controls for settings.read', async () => {
     vi.mocked(authStore.initialize).mockImplementation(async () => {
       Object.assign(authStore, {

@@ -341,6 +341,66 @@ def test_permission_revocation_rejects_candidate_replay(
         ) == 2
 
 
+def test_defaults_replay_is_not_changed_by_tenant_metadata(
+    client,
+    db_engine,
+    settings_setup,
+    switch_settings_actor,
+):
+    writer = switch_settings_actor(settings_setup["writer"])
+    first = client.post(
+        "/api/v1/settings/branding/defaults",
+        headers=_headers(
+            writer,
+            **{
+                "If-Match": '"1"',
+                "Idempotency-Key": "defaults-metadata-replay-01",
+            },
+        ),
+    )
+    assert first.status_code == 201, first.text
+    first_candidate = first.json()["data"]["candidate_version"]
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE tenants SET name='品牌租户改名',description='品牌描述改名' "
+                "WHERE id=UNHEX(REPLACE(:tenant,'-',''))"
+            ),
+            {"tenant": settings_setup["tenant"]["id"]},
+        )
+
+    replay = client.post(
+        "/api/v1/settings/branding/defaults",
+        headers=_headers(
+            writer,
+            **{
+                "If-Match": '"1"',
+                "Idempotency-Key": "defaults-metadata-replay-01",
+            },
+        ),
+    )
+    assert replay.status_code == 200
+    assert replay.json()["data"]["candidate_version"] == first_candidate
+
+    fresh = client.post(
+        "/api/v1/settings/branding/defaults",
+        headers=_headers(
+            writer,
+            **{
+                "If-Match": '"1"',
+                "Idempotency-Key": "defaults-metadata-replay-02",
+            },
+        ),
+    )
+    assert fresh.status_code == 201, fresh.text
+    fresh_revision = client.get(
+        f"/api/v1/settings/branding/revisions/"
+        f"{fresh.json()['data']['candidate_version']}"
+    ).json()["data"]
+    assert fresh_revision["values"]["system_name"] == "品牌租户改名"
+    assert fresh_revision["values"]["description"] == "品牌描述改名"
+
+
 def test_audit_failure_rolls_back_candidate_creation(
     client,
     monkeypatch,

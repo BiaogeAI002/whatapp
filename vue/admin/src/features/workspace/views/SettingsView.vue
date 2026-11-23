@@ -175,6 +175,7 @@ function startEdit(key: string) {
   editingKey.value = key
   editValue.value = activeValues.value[key] ?? ''
   selected.value = undefined
+  validationJob.value = undefined
 }
 
 function cancelEdit() {
@@ -201,6 +202,7 @@ async function createCandidate() {
     selected.value = (
       await api.getSettingRevision('branding', created.data.candidate_version)
     ).data
+    validationJob.value = undefined
     editingKey.value = null
     editValue.value = ''
     ElMessage.success('候选已创建，当前生效配置未改变')
@@ -264,6 +266,7 @@ async function activateCandidate(revision = selected.value) {
     selected.value = (
       await api.getSettingRevision('branding', revision.candidate_version)
     ).data
+    validationJob.value = undefined
     await loadRevisions()
     ElMessage.success(`已激活修订 v${revision.candidate_version}`)
   } catch (caught) {
@@ -285,6 +288,7 @@ async function restoreDefaults() {
     selected.value = (
       await api.getSettingRevision('branding', created.data.candidate_version)
     ).data
+    validationJob.value = undefined
     await loadRevisions()
     ElMessage.success('默认值候选已创建，仍需验证和激活')
   } catch (caught) {
@@ -308,6 +312,7 @@ async function rollback(revision: SettingRevisionSummaryView) {
     selected.value = (
       await api.getSettingRevision('branding', created.data.candidate_version)
     ).data
+    validationJob.value = undefined
     await loadRevisions()
     ElMessage.success('回滚候选已创建，仍需验证和激活')
   } catch (caught) {
@@ -322,6 +327,7 @@ async function showRevision(revision: SettingRevisionSummaryView) {
     selected.value = (
       await api.getSettingRevision('branding', revision.candidate_version)
     ).data
+    validationJob.value = undefined
   } catch (caught) {
     error.value = describe(caught)
   }

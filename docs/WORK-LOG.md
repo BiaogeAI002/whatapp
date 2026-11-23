@@ -20,15 +20,19 @@
 - 复审另建议把 `origin=initial` 永久绑定 `active=true`。该约束会使首次激活
   无法停用初始修订，和已批准生命周期冲突，因此不采纳；其余 initial 形状约束
   保留，初始创建仍由服务层置 active。
+- 第二回复审又发现 defaults 请求 hash 混入可变租户名称/描述，改名后同键重放
+  会误报 409。已改为仅绑定 namespace、操作和 If-Match 版本，并补“改名后同键
+  返回原候选、新键读取新元数据”的回归；切换候选时也会清空旧验证 Job 提示。
 - 已完成 settings 域、API Client、SettingsView/registry、Admin typecheck/build、
   Ruff/mypy 和 OpenAPI 聚焦测试；复审修复后 Settings 域 20 passed、API Client
   57、Admin 305。复审后真实 Chrome/MySQL 重新完成候选 v2、Job succeeded、
   激活、只读成员 revision API 200 且无写按钮，以及其他租户隔离；最终请求
   ID `1179e70d-a205-4570-a5a7-9f0ecc5e26f7`，截图 SHA-256
   `391f1984ab77ce0bc82322cbc2aaf0a1d05853b74bf8693abea2894d826ef806`。
-  最终独立 MySQL 全量后端 1327 passed（39m48s），coverage line 92.88% /
-  branch 80.56%；Ruff、mypy 203、compileall、Alembic check、OpenAPI 9 和
-  全 workspace lint/typecheck/test/build 通过。分支 CI 和最终复核仍 pending。
+  最终独立 MySQL 全量后端 1328 passed（40m06s），coverage line 92.90% /
+  branch 80.61%；Settings 21、Admin 306、Ruff、mypy 203、compileall、
+  Alembic check、OpenAPI 和全 workspace lint/typecheck/test/build 通过。
+  分支 CI 和最终复核仍 pending。
 
 ## 2026-11-01：快速 CI 与固定验收环境
 

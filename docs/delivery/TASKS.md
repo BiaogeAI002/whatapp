@@ -19,8 +19,10 @@
 - [x] `settings.write` 纳入管理员 MFA，`settings.read` 保持只读。
 - [x] 首轮独立复审的并发 revision、validation 幂等、请求级 MFA、URL
   控制字符、审计回滚和 Job 状态轮询缺口已修复；真实 MySQL 并发与失败路径
-  回归通过；最终全量 1327 passed，line 92.88% / branch 80.56%。初版
+  回归通过；最终全量 1328 passed，line 92.90% / branch 80.61%。初版
   “initial 必须永久 active”建议因会阻断首次激活而不采纳。
+- [x] 第二回复审发现 defaults 幂等 hash 混入可变租户元数据，已收紧为仅使用
+  请求可观察字段；租户改名后的同键重放与新键取新默认值均有真实 MySQL 回归。
 - [x] 记录 AC19.01-A；SVG/ICO 和 secret 的 AC19.01/19.02 继续保持 pending。
 - [x] 真实 Chrome/MySQL 完成候选、验证、激活、read-only 与租户隔离验收；
   复审修复后已重跑并显示 `settings_validate` Job succeeded；分支 CI 完成后
