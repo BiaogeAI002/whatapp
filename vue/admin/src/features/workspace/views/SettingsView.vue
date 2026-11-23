@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import {
   ApiError,
   api,
+  type JobView,
   type SettingNamespaceView,
   type SettingRevisionSummaryView,
   type SettingRevisionView,
@@ -28,6 +29,7 @@ const nextCursor = ref<string | null>(null)
 const selected = ref<SettingRevisionView>()
 const editingKey = ref<string | null>(null)
 const editValue = ref('')
+const validationJob = ref<JobView>()
 
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canWrite = computed(() => permissions.value.has('settings.write'))
@@ -78,7 +80,7 @@ function originLabel(value: string) {
 
 function safeFooterLink(value: string) {
   try {
-    const url = new URL(value)
+    const url = new globalThis.URL(value)
     return ['http:', 'https:'].includes(url.protocol) &&
       Boolean(url.hostname) &&
       !url.username &&
@@ -88,6 +90,43 @@ function safeFooterLink(value: string) {
   } catch {
     return ''
   }
+}
+
+function jobIdFromStatusUrl(statusUrl: string) {
+  const id = statusUrl.split(/[?#]/, 1)[0]?.replace(/\/$/, '').split('/').pop()
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
+    throw new Error('验证作业缺少可读取的作业 ID')
+  }
+  return id
+}
+
+function terminalJobStatus(status: JobView['status']) {
+  return ['succeeded', 'failed', 'cancelled'].includes(status)
+}
+
+async function followValidationJob(initial: JobView) {
+  const jobId = jobIdFromStatusUrl(initial.status_url)
+  let current = initial
+  validationJob.value = current
+  for (let attempt = 0; attempt < 10 && !terminalJobStatus(current.status); attempt += 1) {
+    current = (await api.getJob(jobId)).data
+    validationJob.value = current
+    if (!terminalJobStatus(current.status)) {
+      await new Promise(resolve => globalThis.setTimeout(resolve, 500))
+    }
+  }
+  if (!terminalJobStatus(current.status)) {
+    throw new Error('验证作业仍在处理中，请稍后刷新')
+  }
+  return current
+}
+
+function jobAlertType(status: JobView['status']) {
+  return status === 'succeeded'
+    ? 'success'
+    : status === 'failed' || status === 'cancelled'
+      ? 'error'
+      : 'warning'
 }
 
 async function load() {
@@ -108,6 +147,7 @@ async function load() {
     nextCursor.value = revisionPage.page.next_cursor ?? null
     selected.value = undefined
     editingKey.value = null
+    validationJob.value = undefined
   } catch (caught) {
     active.value = undefined
     revisions.value = []
@@ -182,15 +222,17 @@ async function validateCandidate(revision = selected.value) {
   if (!revision || !active.value) return
   submitting.value = true
   error.value = ''
+  validationJob.value = undefined
   try {
-    const job = await api.validateSettingCandidate(
+    const response = await api.validateSettingCandidate(
       'branding',
       revision.candidate_version,
       newIdempotencyKey(),
     )
-    if (job.data.status === 'failed') {
+    const job = await followValidationJob(response.data)
+    if (job.status === 'failed') {
       throw new Error(
-        `验证作业失败${job.data.error_code ? `：${job.data.error_code}` : ''}`,
+        `验证作业失败${job.error_code ? `：${job.error_code}` : ''}`,
       )
     }
     selected.value = (
@@ -310,6 +352,14 @@ onMounted(() => {
       v-if="error"
       type="error"
       :title="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="validationJob"
+      :title="`验证作业 ${validationJob.status}`"
+      :description="`${validationJob.id} · 已处理 ${validationJob.processed} · 成功 ${validationJob.succeeded} · 失败 ${validationJob.failed}${validationJob.error_code ? ` · ${validationJob.error_code}` : ''}`"
+      :type="jobAlertType(validationJob.status)"
       :closable="false"
       show-icon
     />

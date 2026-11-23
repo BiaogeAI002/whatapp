@@ -18,7 +18,9 @@ from app.modules.identity.api import (
     check_csrf,
 )
 from app.modules.identity.schemas import JobView
+from app.modules.identity.security import ADMIN_PERMISSIONS
 from app.modules.identity.services.common import ServiceError
+from app.modules.identity.services.session_mfa import require_mfa_verified
 from app.modules.settings import schemas as sch
 from app.modules.settings import service
 from app.modules.settings.registry import namespace_spec
@@ -61,13 +63,16 @@ def _context(
     mutation: bool = False,
 ) -> tuple[str, str]:
     actor, session_id = _actor(request)
+    tenant_id = _tenant_id(session_id)
     _require_permission(actor, permission)
     if mutation:
         check_csrf(request, session_id)
+        if permission in ADMIN_PERMISSIONS:
+            require_mfa_verified(tenant_id, session_id)
     member = actor.get("member")
     if not isinstance(member, dict) or not isinstance(member.get("id"), str):
         raise ServiceError(AUTH_REQUIRED, "会话缺少成员身份", status_code=401)
-    return _tenant_id(session_id), member["id"]
+    return tenant_id, member["id"]
 
 
 def _etag(version: int) -> str:
@@ -197,12 +202,13 @@ def validate_setting_candidate(
         spec.write_permission,
         mutation=True,
     )
-    _require_idempotency_key(request)
+    idempotency_key = _require_idempotency_key(request)
     data = service.validate_candidate(
         tenant_id,
         member_id,
         namespace,
         body.candidate_version,
+        idempotency_key=idempotency_key,
     )
     return SingleEnvelope(data=data, trace_id=get_request_id())
 

@@ -378,9 +378,13 @@ F19.01-A tenant text branding 冻结子范围：
   `ListEnvelope<SettingRevisionSummaryView>`；cursor 绑定 tenant+namespace+
   查询，摘要不返回完整 values。
 - candidate/defaults/rollback 创建及 validate 必须带 `Idempotency-Key`；重复
-  validate 返回同一 `validation_job_id` Job。
+  validate 返回同一 `validation_job_id` Job；同一 key 绑定不同候选或请求时
+  返回 409 `IDEMPOTENCY_CONFLICT`。
 - `settings.write` 属于管理员 MFA 权限；`settings.read` 只读。GET
-  `/settings/{namespace}` 零写入，不因首次访问自愈配置。
+  `/settings/{namespace}` 零写入，不因首次访问自愈配置；每次
+  `settings.write` 请求都复验当前会话 MFA，角色后授不能绕过 step-up。
+- `footer_link` 只允许绝对 http/https URL，拒绝凭据、fragment-only、危险协议
+  以及 TAB/CR/LF/DEL 等全部控制字符。
 - `settings_validate` Job 的 succeeded 表示验证已执行；revision 的
   `validation=failed` 表示业务校验失败。
 - Logo/Favicon、secret、provider、其他 namespace 和 Platform Settings 继续

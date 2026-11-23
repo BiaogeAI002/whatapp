@@ -1179,7 +1179,7 @@
       },
       "post": {
         "summary": "创建租户",
-        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 初始化 namespace head/合法默认快照同事务（拟建——configuration_heads 属 T12 settings 域，本轮未实现；2026-09-23 红字标注，lock 无此描述，以本标注为准）。 ",
+        "description": "身份：P。 写操作必须 X-CSRF-Token 与 Origin 检查（缺失/不匹配 403）。 初始化 namespace head、初始 revision 和六条 branding settings 快照同事务。 ",
         "security": [
           {
             "P": []

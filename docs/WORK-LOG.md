@@ -12,10 +12,23 @@
   settings。
 - `/settings` 已由 Demo 替换为真实六字段页面；每次只创建一个字段候选，失败
   验证不可激活，默认值和历史回滚只创建 pending 候选。
+- 首轮独立复审命中 1 Critical / 4 Important：MySQL RR 快照下并发 revision
+  分配、validation 未落持久幂等、页脚 URL 控制字符、请求级 MFA/撤权/审计
+  失败证据和 Job 状态展示。已用失败测试驱动修复为 head 锁后 current read、
+  post-lock 幂等重读、候选绑定验证幂等、每次写请求 MFA 复验、严格 URL
+  控制字符和 bounded Job 轮询；真实 MySQL 并发、撤权重放和审计回滚回归通过。
+- 复审另建议把 `origin=initial` 永久绑定 `active=true`。该约束会使首次激活
+  无法停用初始修订，和已批准生命周期冲突，因此不采纳；其余 initial 形状约束
+  保留，初始创建仍由服务层置 active。
 - 已完成 settings 域、API Client、SettingsView/registry、Admin typecheck/build、
-  Ruff/mypy 和 OpenAPI 聚焦测试；真实 Chrome/MySQL 完成候选 v2、验证、激活、
-  只读成员无写按钮和其他租户隔离，截图/JSON 已归档。全量 coverage、分支 CI
-  和独立复审仍 pending。
+  Ruff/mypy 和 OpenAPI 聚焦测试；复审修复后 Settings 域 20 passed、API Client
+  57、Admin 305。复审后真实 Chrome/MySQL 重新完成候选 v2、Job succeeded、
+  激活、只读成员 revision API 200 且无写按钮，以及其他租户隔离；最终请求
+  ID `1179e70d-a205-4570-a5a7-9f0ecc5e26f7`，截图 SHA-256
+  `391f1984ab77ce0bc82322cbc2aaf0a1d05853b74bf8693abea2894d826ef806`。
+  最终独立 MySQL 全量后端 1327 passed（39m48s），coverage line 92.88% /
+  branch 80.56%；Ruff、mypy 203、compileall、Alembic check、OpenAPI 9 和
+  全 workspace lint/typecheck/test/build 通过。分支 CI 和最终复核仍 pending。
 
 ## 2026-11-01：快速 CI 与固定验收环境
 

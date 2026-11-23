@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
-import { api, type SettingNamespaceView, type SettingRevisionSummaryView, type SettingRevisionView } from '@wa/api-client'
+import {
+  api,
+  type JobView,
+  type SettingNamespaceView,
+  type SettingRevisionSummaryView,
+  type SettingRevisionView,
+} from '@wa/api-client'
 import SettingsView from '../src/features/workspace/views/SettingsView.vue'
 import { authStore } from '../src/features/auth/authStore'
 
@@ -60,6 +66,25 @@ const revision: SettingRevisionView = {
   version: 1,
 }
 
+const completedJob: JobView = {
+  id: '11111111-1111-4111-8111-111111111111',
+  kind: 'settings_validate',
+  status: 'succeeded',
+  processed: 1,
+  succeeded: 1,
+  failed: 0,
+  resource: {
+    type: 'setting_revision',
+    id: '22222222-2222-4222-8222-222222222222',
+    url: null,
+  },
+  result_resource: null,
+  error_code: null,
+  created_at: '2026-11-22T12:00:00Z',
+  status_url: '/api/v1/jobs/11111111-1111-4111-8111-111111111111',
+  version: 1,
+}
+
 const wrappers: ReturnType<typeof mount>[] = []
 function render() {
   const wrapper = mount(SettingsView, {
@@ -100,25 +125,12 @@ beforeEach(() => {
     trace_id: 'revision',
   })
   vi.spyOn(api, 'validateSettingCandidate').mockResolvedValue({
-    data: {
-      id: '11111111-1111-4111-8111-111111111111',
-      kind: 'settings_validate',
-      status: 'succeeded',
-      processed: 1,
-      succeeded: 1,
-      failed: 0,
-      resource: {
-        type: 'setting_revision',
-        id: '22222222-2222-4222-8222-222222222222',
-        url: null,
-      },
-      result_resource: null,
-      error_code: null,
-      created_at: '2026-11-22T12:00:00Z',
-      status_url: '/api/v1/jobs/11111111-1111-4111-8111-111111111111',
-      version: 1,
-    },
+    data: completedJob,
     trace_id: 'validate',
+  })
+  vi.spyOn(api, 'getJob').mockResolvedValue({
+    data: completedJob,
+    trace_id: 'job',
   })
   vi.spyOn(api, 'activateSettingCandidate').mockResolvedValue({
     data: { ...active, active_revision: 2, version: 2 },
@@ -134,7 +146,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+afterEach(() => {
+  vi.useRealTimers()
+  wrappers.splice(0).forEach(wrapper => wrapper.unmount())
+})
 
 describe('SettingsView', () => {
   it('renders only six branding fields and a safe active preview', async () => {
@@ -182,6 +197,27 @@ describe('SettingsView', () => {
       2,
       expect.any(String),
     )
+    expect(wrapper.text()).toContain('验证作业')
+    expect(wrapper.text()).toContain('succeeded')
+  })
+
+  it('polls a pending validation job through its bounded job endpoint', async () => {
+    vi.useFakeTimers()
+    vi.mocked(api.validateSettingCandidate).mockResolvedValueOnce({
+      data: { ...completedJob, status: 'pending', processed: 0, succeeded: 0 },
+      trace_id: 'validate-pending',
+    })
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '查看')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '验证候选')!.trigger('click')
+    await flushPromises()
+    expect(api.getJob).toHaveBeenCalledWith(completedJob.id)
+
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(wrapper.text()).toContain('succeeded')
   })
 
   it('hides write controls for settings.read', async () => {

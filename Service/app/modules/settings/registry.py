@@ -34,6 +34,7 @@ class NamespaceSpec:
     keys: tuple[str, ...]
     read_permission: str
     write_permission: str
+    validation_mode: str
     defaults: Callable[[str, str | None], dict[str, str]]
     normalize: Callable[[str, str], str]
     validate: Callable[[dict[str, str]], list[dict[str, str]]]
@@ -58,11 +59,20 @@ def _normalize(key: str, value: str) -> str:
 
 
 def _unsafe_control(value: str) -> bool:
-    return any(ord(char) < 32 and char not in "\n\r\t" for char in value)
+    return any(
+        (ord(char) < 32 and char not in "\n\r\t") or ord(char) == 127
+        for char in value
+    )
+
+
+def _unsafe_url_control(value: str) -> bool:
+    # URL 不承载多行正文：TAB/CR/LF 与 DEL 都不能作为页脚链接的一部分，
+    # 避免下游解析器忽略控制字符后把展示文本与真实跳转目标拆开。
+    return any(ord(char) < 32 or ord(char) == 127 for char in value)
 
 
 def _safe_http_link(value: str) -> bool:
-    if _unsafe_control(value):
+    if _unsafe_url_control(value):
         return False
     parsed = urlsplit(value)
     return (
@@ -80,7 +90,7 @@ def _branding_validate(values: dict[str, str]) -> list[dict[str, str]]:
         if not isinstance(value, str):
             errors.append({"field": key, "reason": "值必须是字符串"})
             continue
-        if _unsafe_control(value):
+        if key != "footer_link" and _unsafe_control(value):
             errors.append({"field": key, "reason": "包含不支持的控制字符"})
             continue
         if len(value) > _LIMITS[key]:
@@ -106,6 +116,7 @@ BRANDING = NamespaceSpec(
     keys=BRANDING_KEYS,
     read_permission="settings.read",
     write_permission="settings.write",
+    validation_mode="pure",
     defaults=_branding_defaults,
     normalize=_normalize,
     validate=_branding_validate,

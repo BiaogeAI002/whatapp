@@ -17,9 +17,14 @@
 - [x] 六字段 branding、configuration head/revision/settings、验证 Job、CAS
   activation、defaults、rollback 和 revision 列表已接入。
 - [x] `settings.write` 纳入管理员 MFA，`settings.read` 保持只读。
+- [x] 首轮独立复审的并发 revision、validation 幂等、请求级 MFA、URL
+  控制字符、审计回滚和 Job 状态轮询缺口已修复；真实 MySQL 并发与失败路径
+  回归通过；最终全量 1327 passed，line 92.88% / branch 80.56%。初版
+  “initial 必须永久 active”建议因会阻断首次激活而不采纳。
 - [x] 记录 AC19.01-A；SVG/ICO 和 secret 的 AC19.01/19.02 继续保持 pending。
 - [x] 真实 Chrome/MySQL 完成候选、验证、激活、read-only 与租户隔离验收；
-  分支 CI 完成后更新最终 connected 状态；见
+  复审修复后已重跑并显示 `settings_validate` Job succeeded；分支 CI 完成后
+  更新最终 connected 状态；见
   [F19.01-A 证据](F19.01A-BRANDING-SETTINGS-TEST.md)。
 
 ## 1. 本轮文档任务

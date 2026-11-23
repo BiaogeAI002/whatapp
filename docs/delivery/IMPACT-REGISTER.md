@@ -1676,6 +1676,9 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 - `settings.write` 属于管理员 MFA 权限，`settings.read` 只读。
 - `/settings` 从 Demo 接入真实六字段品牌页面；每次只保存一个 key，不支持
   整表单原子 PUT。
+- 复审加固：候选/验证幂等与 revision 分配使用 head 锁后的 current read；
+  `settings.write` 在每次请求重验会话 MFA；页脚 URL 拒绝全部控制字符；
+  前端显示并轮询 `settings_validate` Job；候选与激活审计失败均整体回滚。
 - 不新增媒体、secret、provider、其他 namespace 或 Platform Settings；
   `setting_versions` 本期不写入。
 - 影响 API19、SM12、configuration/settings 数据模型、API Client、OpenAPI、

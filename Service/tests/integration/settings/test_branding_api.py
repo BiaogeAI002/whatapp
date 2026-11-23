@@ -1,5 +1,15 @@
 """F19.01-A branding settings API behavior."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+from sqlalchemy import false, func, select, text
+
+from app import db
+from app.core.request_id import set_request_id
+from app.modules.settings import service
+from app.modules.settings.models import ConfigurationHead, ConfigurationRevision
 from tests.integration.settings.conftest import ORIGIN
 
 
@@ -39,6 +49,25 @@ def _activate(actor, client, candidate: int, version: int):
         json={"candidate_version": candidate},
         headers=_headers(actor, **{"If-Match": f'"{version}"'}),
     )
+
+
+def _parallel_sessions(monkeypatch):
+    original_session = db.session
+    barrier = Barrier(2)
+
+    def concurrent_session():
+        session = original_session()
+        # Establish the REPEATABLE READ snapshot before either request touches the
+        # head. The service must use current reads for revision allocation and a
+        # post-lock idempotency lookup instead of trusting this older snapshot.
+        session.execute(
+            select(ConfigurationRevision.id).where(false())
+        ).all()
+        barrier.wait(timeout=10)
+        return session
+
+    monkeypatch.setattr(db, "session", concurrent_session)
+    return original_session
 
 
 def test_default_branding_and_permissions(
@@ -88,6 +117,89 @@ def test_default_branding_and_permissions(
     assert missing.status_code == 403
 
 
+def test_concurrent_candidates_from_same_base_are_both_created(
+    settings_setup,
+    monkeypatch,
+):
+    tenant_id = settings_setup["tenant"]["id"]
+    writer = settings_setup["writer"]
+    original_session = _parallel_sessions(monkeypatch)
+
+    def create(args):
+        key, value, request_id = args
+        set_request_id(request_id)
+        return service.create_candidate(
+            tenant_id,
+            writer["member_id"],
+            "branding",
+            key,
+            value,
+            expected_version=1,
+            idempotency_key=f"concurrent-candidate-{key[:12]}",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(
+                create,
+                (
+                    ("footer_text", "第一候选", "concurrent-candidate-first"),
+                    ("copyright", "第二候选", "concurrent-candidate-second"),
+                ),
+            )
+        )
+
+    assert all(created for _, created in results)
+    assert {data["candidate_version"] for data, _ in results} == {2, 3}
+    with original_session() as session:
+        assert session.scalar(
+            select(func.count())
+            .select_from(ConfigurationRevision)
+            .where(
+                ConfigurationRevision.tenant_id == tenant_id,
+                ConfigurationRevision.namespace == "branding",
+            )
+        ) == 3
+
+
+def test_concurrent_same_key_candidate_replay_returns_original(
+    settings_setup,
+    monkeypatch,
+):
+    tenant_id = settings_setup["tenant"]["id"]
+    writer = settings_setup["writer"]
+    original_session = _parallel_sessions(monkeypatch)
+
+    def create(request_id):
+        set_request_id(request_id)
+        return service.create_candidate(
+            tenant_id,
+            writer["member_id"],
+            "branding",
+            "footer_text",
+            "并发重放",
+            expected_version=1,
+            idempotency_key="concurrent-replay-0001",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(create, ("concurrent-replay-first", "concurrent-replay-second"))
+        )
+
+    assert sorted(created for _, created in results) == [False, True]
+    assert len({data["candidate_version"] for data, _ in results}) == 1
+    with original_session() as session:
+        assert session.scalar(
+            select(func.count())
+            .select_from(ConfigurationRevision)
+            .where(
+                ConfigurationRevision.tenant_id == tenant_id,
+                ConfigurationRevision.namespace == "branding",
+            )
+        ) == 2
+
+
 def test_candidate_create_is_idempotent_and_does_not_change_active(
     client,
     settings_setup,
@@ -118,6 +230,16 @@ def test_candidate_create_is_idempotent_and_does_not_change_active(
     )
     assert replay.status_code == 200
     assert replay.json()["data"] == first.json()["data"]
+    conflict = _create(
+        writer,
+        client,
+        "footer_text",
+        "不同候选",
+        1,
+        "candidate-key-00001",
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
     active = client.get("/api/v1/settings/branding").json()["data"]
     assert active["version"] == 1
     assert next(
@@ -127,6 +249,167 @@ def test_candidate_create_is_idempotent_and_does_not_change_active(
     assert revision["values"]["footer_text"] == "页脚"
     assert revision["values"]["system_name"] == "品牌租户"
     assert revision["validation"] == "pending"
+
+
+def test_settings_write_requires_the_current_session_mfa_flag(
+    client,
+    db_engine,
+    settings_setup,
+    switch_settings_actor,
+):
+    writer = switch_settings_actor(settings_setup["writer"])
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE auth_sessions SET mfa_verified=0 "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND membership_id=UNHEX(REPLACE(:member,'-',''))"
+            ),
+            {
+                "tenant": settings_setup["tenant"]["id"],
+                "member": writer["member_id"],
+            },
+        )
+
+    assert client.get("/api/v1/settings/branding").status_code == 200
+    rejected = _create(
+        writer,
+        client,
+        "footer_text",
+        "未二次验证",
+        1,
+        "mfa-settings-key-0001",
+    )
+    assert rejected.status_code == 403
+    assert "step-up" in rejected.json()["error"]["message"]
+    with db.session() as session:
+        assert session.scalar(
+            select(func.count())
+            .select_from(ConfigurationRevision)
+            .where(ConfigurationRevision.tenant_id == settings_setup["tenant"]["id"])
+        ) == 1
+
+
+def test_permission_revocation_rejects_candidate_replay(
+    client,
+    db_engine,
+    settings_setup,
+    switch_settings_actor,
+):
+    writer = switch_settings_actor(settings_setup["writer"])
+    first = _create(
+        writer,
+        client,
+        "footer_text",
+        "撤权前",
+        1,
+        "revoked-replay-key-0001",
+    )
+    assert first.status_code == 201
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM role_permissions "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND permission_code='settings.write' "
+                "AND role_id IN ("
+                " SELECT role_id FROM member_roles "
+                " WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                " AND membership_id=UNHEX(REPLACE(:member,'-',''))"
+                ")"
+            ),
+            {
+                "tenant": settings_setup["tenant"]["id"],
+                "member": writer["member_id"],
+            },
+        )
+
+    replay = _create(
+        writer,
+        client,
+        "footer_text",
+        "撤权前",
+        1,
+        "revoked-replay-key-0001",
+    )
+    assert replay.status_code == 403
+    with db.session() as session:
+        assert session.scalar(
+            select(func.count())
+            .select_from(ConfigurationRevision)
+            .where(ConfigurationRevision.tenant_id == settings_setup["tenant"]["id"])
+        ) == 2
+
+
+def test_audit_failure_rolls_back_candidate_creation(
+    client,
+    monkeypatch,
+    settings_setup,
+    switch_settings_actor,
+):
+    writer = switch_settings_actor(settings_setup["writer"])
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(service.audit, "record_tenant_audit", fail_audit)
+    with pytest.raises(RuntimeError, match="audit unavailable"):
+        _create(
+            writer,
+            client,
+            "footer_text",
+            "审计失败候选",
+            1,
+            "audit-failure-key-0001",
+        )
+    with db.session() as session:
+        assert session.scalar(
+            select(func.count())
+            .select_from(ConfigurationRevision)
+            .where(ConfigurationRevision.tenant_id == settings_setup["tenant"]["id"])
+        ) == 1
+
+
+def test_audit_failure_rolls_back_activation(
+    client,
+    monkeypatch,
+    settings_setup,
+    switch_settings_actor,
+):
+    writer = switch_settings_actor(settings_setup["writer"])
+    candidate = _create(
+        writer,
+        client,
+        "footer_text",
+        "待激活",
+        1,
+        "audit-activation-candidate-01",
+    ).json()["data"]["candidate_version"]
+    _validate(writer, client, candidate, "audit-activation-validate-01")
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(service.audit, "record_tenant_audit", fail_audit)
+    with pytest.raises(RuntimeError, match="audit unavailable"):
+        _activate(writer, client, candidate, 1)
+    with db.session() as session:
+        head = session.execute(
+            select(ConfigurationHead).where(
+                ConfigurationHead.tenant_id == settings_setup["tenant"]["id"],
+                ConfigurationHead.namespace == "branding",
+            )
+        ).scalar_one()
+        revision = session.execute(
+            select(ConfigurationRevision).where(
+                ConfigurationRevision.tenant_id == settings_setup["tenant"]["id"],
+                ConfigurationRevision.namespace == "branding",
+                ConfigurationRevision.revision == candidate,
+            )
+        ).scalar_one()
+    assert head.active_revision == 1
+    assert head.version == 1
+    assert revision.active is False
 
 
 def test_validation_job_replay_and_failed_candidate_cannot_activate(
@@ -164,6 +447,45 @@ def test_validation_job_replay_and_failed_candidate_cannot_activate(
     assert denied.status_code == 409
 
 
+def test_validation_idempotency_key_is_bound_to_candidate(
+    client,
+    settings_setup,
+    switch_settings_actor,
+):
+    writer = switch_settings_actor(settings_setup["writer"])
+    first = _create(
+        writer,
+        client,
+        "footer_text",
+        "第一条验证",
+        1,
+        "validation-bound-candidate-01",
+    ).json()["data"]["candidate_version"]
+    second = _create(
+        writer,
+        client,
+        "copyright",
+        "第二条验证",
+        1,
+        "validation-bound-candidate-02",
+    ).json()["data"]["candidate_version"]
+
+    validated = _validate(writer, client, first, "validation-bound-key-0001")
+    assert validated.status_code == 202, validated.text
+    replay = _validate(writer, client, first, "validation-bound-key-0001")
+    assert replay.status_code == 202
+    assert replay.json()["data"]["id"] == validated.json()["data"]["id"]
+
+    conflict = _validate(writer, client, second, "validation-bound-key-0001")
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+    untouched = client.get(
+        f"/api/v1/settings/branding/revisions/{second}"
+    ).json()["data"]
+    assert untouched["validation"] == "pending"
+    assert untouched["validation_job_id"] is None
+
+
 def test_write_preconditions_and_unsafe_footer_link(
     client,
     settings_setup,
@@ -195,6 +517,43 @@ def test_write_preconditions_and_unsafe_footer_link(
         "unsafe-footer-key-01",
     ).json()["data"]["candidate_version"]
     _validate(writer, client, candidate, "unsafe-footer-val-01")
+    revision = client.get(
+        f"/api/v1/settings/branding/revisions/{candidate}"
+    ).json()["data"]
+    assert revision["validation"] == "failed"
+    assert revision["validation_errors"] == [
+        {
+            "field": "footer_link",
+            "reason": "必须是安全的 http 或 https URL",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "unsafe_link",
+    [
+        "https://example.test/path\tchild",
+        "https://example.test/path\rchild",
+        "https://example.test/path\nchild",
+        "https://example.test/path\x7fchild",
+    ],
+)
+def test_footer_link_rejects_every_control_character(
+    client,
+    settings_setup,
+    switch_settings_actor,
+    unsafe_link,
+):
+    writer = switch_settings_actor(settings_setup["writer"])
+    candidate = _create(
+        writer,
+        client,
+        "footer_link",
+        unsafe_link,
+        1,
+        "footer-control-key-0001",
+    ).json()["data"]["candidate_version"]
+    _validate(writer, client, candidate, "footer-control-val-0001")
     revision = client.get(
         f"/api/v1/settings/branding/revisions/{candidate}"
     ).json()["data"]

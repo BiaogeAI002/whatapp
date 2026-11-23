@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import db
 from app.core.errors import (
+    IDEMPOTENCY_CONFLICT,
     INVALID_REQUEST,
     RESOURCE_NOT_FOUND,
     STATE_CONFLICT,
@@ -243,7 +244,11 @@ def _idempotency(
         session.flush()
         return None
     if row.request_hash != request_hash:
-        raise _conflict("幂等键已用于不同配置请求")
+        raise ServiceError(
+            IDEMPOTENCY_CONFLICT,
+            "幂等键已用于不同配置请求",
+            status_code=409,
+        )
     return row
 
 
@@ -256,6 +261,7 @@ def _record_idempotency(
     key: str,
     request_hash: str,
     revision_id: str,
+    http_status: int = 201,
 ) -> None:
     session.add(
         IdempotencyRecord(
@@ -266,13 +272,16 @@ def _record_idempotency(
             key=key,
             request_hash=request_hash,
             resource_id=revision_id,
-            http_status=201,
+            http_status=http_status,
             expires_at=now() + _IDEMPOTENCY_TTL,
         )
     )
 
 
 def _next_revision(session: Session, tenant_id: str, namespace: str) -> int:
+    # Head 行锁只串行化配置写入；REPEATABLE READ 下普通 SELECT 仍可能读到
+    # 事务开始时的旧最大版本。这里必须使用 current read，让后到事务看到前一个
+    # 候选已提交的版本号，避免同 base 并发请求撞 revision 唯一键。
     current = session.execute(
         select(ConfigurationRevision.revision)
         .where(
@@ -281,6 +290,7 @@ def _next_revision(session: Session, tenant_id: str, namespace: str) -> int:
         )
         .order_by(ConfigurationRevision.revision.desc())
         .limit(1)
+        .with_for_update()
     ).scalar_one()
     return current + 1
 
@@ -334,6 +344,7 @@ def create_candidate(
         }
     )
     with db.session() as session:
+        head = _require_head(session, tenant_id, namespace, lock=True)
         existing = _idempotency(
             session,
             tenant_id,
@@ -341,13 +352,13 @@ def create_candidate(
             "settings.candidate_create",
             idempotency_key,
             request_hash,
+            lock=True,
         )
         if existing is not None:
             row = session.get(ConfigurationRevision, (tenant_id, existing.resource_id))
             if row is None:
                 raise _conflict("幂等候选结果已失效")
             return _candidate_view(row), False
-        head = _require_head(session, tenant_id, namespace, lock=True)
         if head.version != expected_version:
             raise ServiceError(VERSION_CONFLICT, "版本不匹配，请重新读取", status_code=409)
         values = _active_entries(session, tenant_id, namespace)
@@ -397,9 +408,47 @@ def validate_candidate(
     member_id: str,
     namespace: str,
     candidate_version: int,
+    *,
+    idempotency_key: str,
 ) -> dict[str, Any]:
     spec = namespace_spec(namespace)
+    request_hash = _hash(
+        {
+            "namespace": namespace,
+            "origin": "validate",
+            "candidate_version": candidate_version,
+        }
+    )
     with db.session() as session:
+        # 验证与候选创建共享 namespace head 锁：既避免验证幂等键并发穿透，
+        # 也保证同租户配置写入按单一日志顺序提交。
+        _require_head(session, tenant_id, namespace, lock=True)
+        existing = _idempotency(
+            session,
+            tenant_id,
+            member_id,
+            "settings.validate",
+            idempotency_key,
+            request_hash,
+            lock=True,
+        )
+        if existing is not None:
+            existing_revision = session.get(
+                ConfigurationRevision,
+                (tenant_id, existing.resource_id),
+            )
+            if (
+                existing_revision is None
+                or existing_revision.validation_job_id is None
+            ):
+                raise _conflict("幂等验证结果已失效")
+            existing_job = session.get(
+                JobRun,
+                (tenant_id, existing_revision.validation_job_id),
+            )
+            if existing_job is None:
+                raise _conflict("验证作业引用已失效")
+            return jobs_service._view(existing_job)
         revision = _revision(
             session,
             tenant_id,
@@ -414,6 +463,17 @@ def validate_candidate(
             )
             if existing_job is None:
                 raise _conflict("验证作业引用已失效")
+            _record_idempotency(
+                session,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation="settings.validate",
+                key=idempotency_key,
+                request_hash=request_hash,
+                revision_id=revision.id,
+                http_status=202,
+            )
+            session.commit()
             return jobs_service._view(existing_job)
         if revision.validation != "pending":
             raise _conflict("初始或终态候选不能重新验证")
@@ -434,6 +494,16 @@ def validate_candidate(
             result_resource_id=revision.id,
         )
         revision.validation_job_id = completed_job["id"]
+        _record_idempotency(
+            session,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation="settings.validate",
+            key=idempotency_key,
+            request_hash=request_hash,
+            revision_id=revision.id,
+            http_status=202,
+        )
         audit.record_tenant_audit(
             session,
             tenant_id=tenant_id,
@@ -552,6 +622,7 @@ def restore_defaults(
                 "tenant_description": tenant.description,
             }
         )
+        head = _require_head(session, tenant_id, "branding", lock=True)
         existing = _idempotency(
             session,
             tenant_id,
@@ -559,13 +630,13 @@ def restore_defaults(
             "settings.defaults_create",
             idempotency_key,
             request_hash,
+            lock=True,
         )
         if existing is not None:
             row = session.get(ConfigurationRevision, (tenant_id, existing.resource_id))
             if row is None:
                 raise _conflict("幂等候选结果已失效")
             return _candidate_view(row), False
-        head = _require_head(session, tenant_id, "branding", lock=True)
         if head.version != expected_version:
             raise ServiceError(VERSION_CONFLICT, "版本不匹配，请重新读取", status_code=409)
         revision = _new_revision(
@@ -622,6 +693,7 @@ def rollback_candidate(
         }
     )
     with db.session() as session:
+        head = _require_head(session, tenant_id, namespace, lock=True)
         existing = _idempotency(
             session,
             tenant_id,
@@ -629,13 +701,13 @@ def rollback_candidate(
             "settings.rollback_create",
             idempotency_key,
             request_hash,
+            lock=True,
         )
         if existing is not None:
             row = session.get(ConfigurationRevision, (tenant_id, existing.resource_id))
             if row is None:
                 raise _conflict("幂等候选结果已失效")
             return _candidate_view(row), False
-        head = _require_head(session, tenant_id, namespace, lock=True)
         if head.version != expected_version:
             raise ServiceError(VERSION_CONFLICT, "版本不匹配，请重新读取", status_code=409)
         target = _revision(session, tenant_id, namespace, target_version)

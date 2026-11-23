@@ -7,6 +7,8 @@
 - 新租户和迁移租户均初始化 tenant name/description 品牌；`settings.write`
   要求管理员 MFA，`settings.read` 保持只读。
 - `/settings` 已替换真实 API 页面，逐字段保存候选，不再使用演示配置。
+- 独立复审发现并修复并发 revision 分配、validation 幂等、请求级 MFA、
+  URL 控制字符和 Job 状态展示缺口；真实 MySQL 并发/失败路径已补回归。
 - Logo/Favicon、secret、provider、其他 namespace 和 Platform Settings 未开放。
 
 ## 当前整体进度（2026-11-01）

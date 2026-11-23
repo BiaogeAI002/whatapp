@@ -9,6 +9,12 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, text
 
+from app.modules.settings.registry import BRANDING
+
+
+def test_branding_registry_declares_its_validation_mode():
+    assert BRANDING.validation_mode == "pure"
+
 
 def test_migration_backfills_existing_tenant(db_engine, clean_tables):
     cfg = Config()

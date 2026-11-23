@@ -4,7 +4,6 @@ import argparse
 import asyncio
 import json
 import urllib.request
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +22,8 @@ async def _api(
         f"const response=await fetch({json.dumps(path)},{json.dumps(init or {})});"
         "const text=await response.text();"
         "let body=null;try{body=text?JSON.parse(text):null}catch{body=text}"
-        "return {status:response.status,body};"
+        "return {status:response.status,body,"
+        "request_id:response.headers.get('x-request-id')};"
         "})()"
     )
 
@@ -86,6 +86,14 @@ async def _click(browser: Browser, label: str, *, index: int = 0) -> None:
     )
 
 
+async def _wait_button(browser: Browser, label: str) -> None:
+    await browser.wait(
+        "[...document.querySelectorAll('button')]"
+        f".some(button=>button.textContent.trim()==={json.dumps(label)}"
+        "&&!button.disabled&&!button.classList.contains('is-disabled'))"
+    )
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:5174")
@@ -136,7 +144,7 @@ async def main() -> None:
             },
         )
 
-        csrf = await _login(browser, args.base_url, writer)
+        await _login(browser, args.base_url, writer)
         await browser.command("Page.navigate", {"url": f"{args.base_url}/settings"})
         await browser.wait(
             'document.body.innerText.includes("F19.01-A · branding")'
@@ -149,15 +157,14 @@ async def main() -> None:
         await _click(browser, "创建此字段候选")
         await browser.wait(
             'document.body.innerText.includes("候选 v2")'
-            '&&[...document.querySelectorAll("button")]'
-            '.some(button=>button.textContent.trim()==="验证候选")'
         )
+        await _wait_button(browser, "验证候选")
         await _click(browser, "验证候选")
         await browser.wait(
             'document.body.innerText.includes("验证通过")'
-            '&&[...document.querySelectorAll("button")]'
-            '.some(button=>button.textContent.trim()==="激活候选")'
+            '&&document.body.innerText.includes("验证作业 succeeded")'
         )
+        await _wait_button(browser, "激活候选")
         await _click(browser, "激活候选")
         await browser.wait(
             "fetch('/api/v1/settings/branding').then(r=>r.json())"
@@ -172,6 +179,7 @@ async def main() -> None:
             "/api/v1/settings/branding/revisions?limit=20",
         )
         assert active["status"] == 200, active
+        assert active["request_id"], active
         assert revisions["status"] == 200, revisions
         assert active["body"]["data"]["active_revision"] == 2
         assert revisions["body"]["data"][0]["candidate_version"] == 2
@@ -181,6 +189,7 @@ async def main() -> None:
         await browser.wait('document.body.innerText.includes("修订历史")')
         Path(args.screenshot).parent.mkdir(parents=True, exist_ok=True)
         await browser.screenshot(args.screenshot)
+        await _wait_button(browser, "创建回滚候选")
         await _click(browser, "创建回滚候选")
         await browser.wait(
             'document.body.innerText.includes("候选 v3")'
@@ -196,12 +205,31 @@ async def main() -> None:
 
         await _login(browser, args.base_url, reader)
         await browser.command("Page.navigate", {"url": f"{args.base_url}/settings"})
-        await browser.wait('document.body.innerText.includes("F19.01-A · branding")')
+        await browser.wait(
+            'document.body.innerText.includes("F19.01-A · branding")'
+            '&&document.body.innerText.includes("当前生效修订")'
+        )
         reader_buttons = await browser.evaluate(
             "[...document.querySelectorAll('button')].map(button=>button.textContent.trim())"
         )
-        assert "编辑此字段" not in reader_buttons
-        assert "恢复默认值候选" not in reader_buttons
+        reader_mutations = [
+            label
+            for label in (
+                "编辑此字段",
+                "创建此字段候选",
+                "验证候选",
+                "激活候选",
+                "恢复默认值候选",
+                "创建回滚候选",
+            )
+            if label in reader_buttons
+        ]
+        assert reader_mutations == [], reader_mutations
+        reader_revisions = await _api(
+            browser,
+            "/api/v1/settings/branding/revisions?limit=20",
+        )
+        assert reader_revisions["status"] == 200, reader_revisions
 
         await _login(browser, args.base_url, other)
         other_active = await _api(browser, "/api/v1/settings/branding")
@@ -220,9 +248,9 @@ async def main() -> None:
             "active_revision": active["body"]["data"]["active_revision"],
             "history_count": len(revisions["body"]["data"]),
             "rollback_candidate_version": 3,
-            "reader_mutation_buttons": 0,
+            "reader_mutation_buttons": len(reader_mutations),
             "other_tenant_isolated": True,
-            "request_id": str(uuid.uuid4()),
+            "request_id": active["request_id"],
         }
         Path(args.result).parent.mkdir(parents=True, exist_ok=True)
         Path(args.result).write_text(

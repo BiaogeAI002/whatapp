@@ -7,6 +7,8 @@ import secrets
 import uuid
 from pathlib import Path
 
+from sqlalchemy.engine import make_url
+
 from app import db
 from app.core.config import Settings
 from app.modules.identity import security as sec
@@ -20,7 +22,6 @@ from app.modules.identity.models import (
     User,
 )
 from app.modules.settings.service import initialize_namespace_defaults
-from sqlalchemy.engine import make_url
 
 
 def _actor(
