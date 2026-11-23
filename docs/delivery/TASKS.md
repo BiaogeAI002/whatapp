@@ -29,7 +29,9 @@
   Campaign 固定快照，不调用 provider。完整 F11.01/AC11.01 的
   schedule/send、report/recipients、媒体和带媒体预设仍未实现，
   REV-050 已完成并发幂等、canonical hash、validation lease/generation、
-  受众上限和前端最小权限修复，等待合并后全量与独立审核，不合并 `main`。
+  受众上限和前端最小权限修复；合并后唯一 MySQL 全量 1471 passed、line
+  92.80% / branch 80.37%，API Client 63、Admin 355 与 workspace build
+  通过。仍等待独立复审、组合 Chrome 与远端 CI，不合并 `main`。
 - F11.01 本批两份已冻结计划已实施：
   [收件人预览](../superpowers/plans/2026-11-03-f11.01-recipient-previews.md)
   与[无媒体本地内容预设](../superpowers/plans/2026-11-03-f11.01-content-presets.md)。

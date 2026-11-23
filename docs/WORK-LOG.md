@@ -12,8 +12,12 @@
 - REV-050 修复 Campaign 同键并发创建回读、规范化 audience hash、
   过期 validation 重领与 generation fence、10,000 受众上限及前端最小
   权限/编辑 fallback 回归。
-- 合并后的唯一门禁完成后补录准确数字；不把分支本地证据当作完整 F11/
-  AC11.01 或生产验收。
+- 合并后 Agentflow 受管门禁：全新 MySQL upgrade→downgrade→upgrade、
+  后端 **1471 passed**，line **92.80%** / branch **80.37%**；Ruff、mypy
+  229 files、单一 Alembic head、契约 16 passed；API Client 63、Admin
+  55 files / **355 passed**、全部 workspace test/build 通过。
+- 不把上述本地门禁当作完整 F11/AC11.01 或生产验收；真实组合 Chrome、
+  远端 CI 和独立 REV-050 复审仍需完成。
 
 ## 2026-11-04：F11.01-A 收件人预览与无媒体内容预设
 

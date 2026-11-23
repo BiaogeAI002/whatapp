@@ -247,6 +247,12 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
 - E/F 合并批次代码 `7401f62` 的全量 CI 通过：后端 1328 passed / line 92.92% /
   branch 80.87%，前端全量通过；仍未合并 `main`。
 
+2026-11-23 与当前主线合并复验：全新 MySQL 完成三头 merge revision
+`b7f11a0c9d21` 的 upgrade→downgrade→upgrade；后端 1471 passed，line
+92.80% / branch 80.37%；Ruff/mypy、契约 16、API Client 63、Admin 355、
+workspace test/build 通过。真实组合 Chrome、远端 CI 与 REV-050 独立复审
+仍待完成。
+
 ## 2026-10-29 F21.02-H1A Platform Job 只读基础
 
 - rev39 建 global `platform_job_runs`，字段严格限定为当前 DATA-MODEL；
