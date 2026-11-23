@@ -1,5 +1,6 @@
 """F08.03-A static developer artifacts contract."""
 
+import json
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
@@ -18,6 +19,9 @@ def test_specification_download_requires_permission_and_returns_fixed_artifact(
     assert response.headers["etag"]
     assert response.headers["x-content-sha256"] in response.headers["etag"]
     assert response.content == (REPOSITORY_ROOT / "docs/api/OPENAPI-31.json").read_bytes()
+    document = json.loads(response.content)
+    assert document["openapi"] == "3.1.0"
+    assert document["paths"]
 
 
 def test_demo_download_is_placeholder_only_and_requires_permission(
