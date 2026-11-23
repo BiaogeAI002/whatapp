@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 _SAFE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
@@ -40,6 +40,17 @@ class RecipientFilter(BaseModel):
         if not self.tags and not self.contact_ids and self.import_id is None:
             raise ValueError("recipient_filter must contain at least one selector")
         return self
+
+    @model_serializer
+    def serialize_filters(self) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        if self.tags:
+            result["tags"] = self.tags
+        if self.contact_ids:
+            result["contact_ids"] = [str(value) for value in self.contact_ids]
+        if self.import_id is not None:
+            result["import_id"] = str(self.import_id)
+        return result
 
 
 class CampaignWriteRequest(BaseModel):

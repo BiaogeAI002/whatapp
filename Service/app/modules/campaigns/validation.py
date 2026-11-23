@@ -25,6 +25,7 @@ from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError
 
 _TOKEN_TTL = timedelta(minutes=15)
+_AUDIENCE_LIMIT = 10_000
 
 
 def _validation_token(
@@ -101,9 +102,20 @@ def _value_for_contact(
 
 def _claim_next_validation() -> tuple[str, str, str, int, int] | None:
     with db.session() as session:
+        current = datetime.now(UTC).replace(tzinfo=None)
         job = session.execute(
             select(JobRun)
-            .where(JobRun.kind == "campaign_validate", JobRun.status == "pending")
+            .where(
+                JobRun.kind == "campaign_validate",
+                (JobRun.status == "pending")
+                | (
+                    (JobRun.status == "running")
+                    & (
+                        JobRun.lease_until.is_(None)
+                        | (JobRun.lease_until <= current)
+                    )
+                ),
+            )
             .order_by(JobRun.created_at, JobRun.id)
             .limit(1)
             .with_for_update(skip_locked=True)
@@ -113,7 +125,7 @@ def _claim_next_validation() -> tuple[str, str, str, int, int] | None:
         job.status = "running"
         job.attempt += 1
         job.lease_generation += 1
-        job.lease_until = datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=60)
+        job.lease_until = current + timedelta(seconds=60)
         session.commit()
         return (
             job.tenant_id,
@@ -178,6 +190,12 @@ def _run_validation(
         contacts = [contact for contact in contacts if contact.id in allowed]
     deduped: dict[str, Contact] = {contact.id: contact for contact in contacts}
     contact_ids = list(deduped)
+    if len(contact_ids) > _AUDIENCE_LIMIT:
+        raise ServiceError(
+            "CAMPAIGN_AUDIENCE_LIMIT_EXCEEDED",
+            "活动受众超过允许上限",
+            status_code=422,
+        )
     latest_consent: dict[str, str] = {}
     if contact_ids:
         ranked_consent = (
@@ -343,10 +361,9 @@ def _run_validation(
     job.result_resource_id = validation.id
 
 
-def process_next_campaign_validation() -> bool:
-    claimed = _claim_next_validation()
-    if claimed is None:
-        return False
+def _process_claimed_validation(
+    claimed: tuple[str, str, str, int, int],
+) -> bool:
     tenant_id, job_id, campaign_id, expected_version, generation = claimed
     try:
         with db.session() as session:
@@ -356,7 +373,7 @@ def process_next_campaign_validation() -> bool:
                 .with_for_update()
             ).scalar_one()
             if job.lease_generation != generation or job.status != "running":
-                return True
+                return False
             validation = session.execute(
                 select(CampaignValidation).where(
                     CampaignValidation.tenant_id == tenant_id,
@@ -413,12 +430,20 @@ def process_next_campaign_validation() -> bool:
                 .with_for_update()
             ).scalar_one()
             job.status = "failed"
-            job.error_code = (
-                "INITIATOR_PERMISSION_REVOKED"
-                if isinstance(exc, PermissionError)
-                else "CAMPAIGN_VALIDATION_FAILED"
-            )
+            if isinstance(exc, PermissionError):
+                job.error_code = "INITIATOR_PERMISSION_REVOKED"
+            elif isinstance(exc, ServiceError):
+                job.error_code = exc.code
+            else:
+                job.error_code = "CAMPAIGN_VALIDATION_FAILED"
             job.lease_until = None
             campaign.status = "draft"
             session.commit()
     return True
+
+
+def process_next_campaign_validation() -> bool:
+    claimed = _claim_next_validation()
+    if claimed is None:
+        return False
+    return _process_claimed_validation(claimed)

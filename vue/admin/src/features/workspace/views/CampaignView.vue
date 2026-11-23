@@ -47,6 +47,8 @@ const bindings = reactive<Record<string, VariableBinding>>({})
 
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canEdit = computed(() => permissions.value.has('campaigns.edit'))
+const canReadConnections = computed(() => permissions.value.has('connections.read'))
+const canReadTemplates = computed(() => permissions.value.has('message_templates.read'))
 const canSync = computed(() => permissions.value.has('message_templates.sync'))
 const canPreview = computed(
   () =>
@@ -120,20 +122,35 @@ function resetBindings(template: MessageTemplateView | undefined) {
   }
 }
 
+function reconcileBindings(template: MessageTemplateView | undefined) {
+  const current = Object.fromEntries(
+    Object.entries(bindings).map(([key, binding]) => [key, { ...binding }]),
+  )
+  resetBindings(template)
+  for (const key of templateVariables(template)) {
+    if (current[key]) bindings[key] = current[key]
+  }
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
     await authStore.initialize()
     if (authStore.status !== 'authenticated') return
-    if (!permissions.value.has('message_templates.read')) {
-      throw new ApiError('FORBIDDEN', '缺少模板读取权限', 403)
-    }
     if (!permissions.value.has('campaigns.read')) {
       throw new ApiError('FORBIDDEN', '缺少活动读取权限', 403)
     }
+    // 只读活动成员可以独立查看草稿；连接和模板数据只在具备对应权限时加载。
+    const connectionRequest = canReadConnections.value
+      ? api.listConnections({ limit: 100 })
+      : Promise.resolve({
+          data: [] as ConnectionView[],
+          page: { limit: 100, next_cursor: null },
+          trace_id: '',
+        })
     const [connectionPage, campaignPage] = await Promise.all([
-      api.listConnections({ limit: 100 }),
+      connectionRequest,
       api.listCampaigns({ limit: 100 }),
     ])
     connections.value = connectionPage.data
@@ -141,7 +158,8 @@ async function load() {
       connectionId.value = connections.value[0]?.id ?? ''
     }
     campaigns.value = campaignPage.data
-    await loadTemplates()
+    if (canReadTemplates.value) await loadTemplates()
+    else templates.value = []
   } catch (caught) {
     connections.value = []
     templates.value = []
@@ -454,7 +472,9 @@ watch(connectionId, () => {
 })
 
 watch(selectedTemplateId, () => {
-  resetBindings(selectedTemplate.value)
+  // 编辑草稿切换模板时保留同名变量绑定，避免 watcher 覆盖已保存的 fallback。
+  if (editingCampaignId.value) reconcileBindings(selectedTemplate.value)
+  else resetBindings(selectedTemplate.value)
 })
 
 onMounted(() => {
@@ -614,7 +634,11 @@ onMounted(() => {
       </template>
     </template>
 
-    <el-dialog v-model="draftOpen" title="新建活动草稿" width="min(520px, 94vw)">
+    <el-dialog
+      v-model="draftOpen"
+      :title="editingCampaignId ? '编辑活动草稿' : '新建活动草稿'"
+      width="min(520px, 94vw)"
+    >
       <el-form label-position="top">
         <el-form-item label="活动名称" required>
           <el-input v-model="form.name" aria-label="活动名称" maxlength="80" />

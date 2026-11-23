@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.core.errors import (
@@ -153,11 +154,18 @@ def _config_hash(payload: str) -> str:
 
 
 def _prepare_audience(recipient_filter: dict[str, Any]) -> dict[str, Any]:
-    audience = dict(recipient_filter)
-    if "tags" in audience:
-        audience["tags"] = _canonical_tags(audience["tags"] or [])
-    if "contact_ids" in audience:
-        audience["contact_ids"] = [str(value) for value in audience["contact_ids"]]
+    audience: dict[str, Any] = {}
+    tags = _canonical_tags(recipient_filter.get("tags") or [])
+    if tags:
+        audience["tags"] = tags
+    contact_ids = list(
+        dict.fromkeys(str(value) for value in recipient_filter.get("contact_ids") or [])
+    )
+    if contact_ids:
+        audience["contact_ids"] = contact_ids
+    import_id = recipient_filter.get("import_id")
+    if import_id:
+        audience["import_id"] = str(import_id)
     return audience
 
 
@@ -224,23 +232,23 @@ def create_campaign(
     content_preset_version: int | None,
     idempotency_key: str,
 ) -> tuple[dict[str, Any], bool]:
+    audience = _prepare_audience(recipient_filter)
     payload = _canonical_payload(
         name=name,
         connection_id=connection_id,
         template_id=template_id,
         locale=locale,
         bindings=bindings,
-        recipient_filter=recipient_filter,
+        recipient_filter=audience,
         content_preset_id=content_preset_id,
         content_preset_version=content_preset_version,
     )
     request_hash = _config_hash(payload)
-    audience = _prepare_audience(recipient_filter)
     template_body, import_audience = _validate_template_and_import(
         tenant_id=tenant_id,
         connection_id=connection_id,
         template_id=template_id,
-        import_id=recipient_filter.get("import_id"),
+        import_id=audience.get("import_id"),
         bindings=bindings,
     )
     audience.update(import_audience)
@@ -283,7 +291,7 @@ def create_campaign(
             content=campaign_content,
             audience=audience,
             variable_bindings=bindings,
-            source_import_id=recipient_filter.get("import_id"),
+            source_import_id=audience.get("import_id"),
             content_preset_id=content_preset_id,
             content_preset_version=content_preset_version,
             config_hash=request_hash,
@@ -304,7 +312,32 @@ def create_campaign(
                 expires_at=now() + timedelta(hours=24),
             )
         )
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            existing = session.execute(
+                select(IdempotencyRecord).where(
+                    IdempotencyRecord.tenant_id == tenant_id,
+                    IdempotencyRecord.actor_type == "member",
+                    IdempotencyRecord.actor_id == member_id,
+                    IdempotencyRecord.operation == "campaign.create",
+                    IdempotencyRecord.key == idempotency_key,
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                raise ServiceError(
+                    STATE_CONFLICT,
+                    "活动创建请求冲突",
+                    status_code=409,
+                ) from exc
+            if existing.request_hash != request_hash:
+                raise ServiceError(
+                    STATE_CONFLICT,
+                    "幂等键已用于不同请求",
+                    status_code=409,
+                ) from exc
+            return get_campaign(tenant_id, existing.resource_id or ""), False
         return _view(row), True
 
 
@@ -333,6 +366,7 @@ def patch_campaign(
         locale = changes.get("locale", row.locale)
         bindings = changes.get("variable_bindings", row.variable_bindings)
         recipient_filter = changes.get("recipient_filter", row.audience)
+        audience = _prepare_audience(recipient_filter)
         preset_changed = (
             "content_preset_id" in changes or "content_preset_version" in changes
         )
@@ -350,16 +384,15 @@ def patch_campaign(
             template_id=template_id,
             locale=locale,
             bindings=bindings,
-            recipient_filter=recipient_filter,
+            recipient_filter=audience,
             content_preset_id=content_preset_id,
             content_preset_version=content_preset_version,
         )
-        audience = _prepare_audience(recipient_filter)
         template_body, import_audience = _validate_template_and_import(
             tenant_id=tenant_id,
             connection_id=connection_id,
             template_id=template_id,
-            import_id=recipient_filter.get("import_id"),
+            import_id=audience.get("import_id"),
             bindings=bindings,
         )
         audience.update(import_audience)
@@ -397,7 +430,7 @@ def patch_campaign(
         row.content = campaign_content
         row.audience = audience
         row.variable_bindings = bindings
-        row.source_import_id = recipient_filter.get("import_id")
+        row.source_import_id = audience.get("import_id")
         row.content_preset_id = content_preset_id
         row.content_preset_version = content_preset_version
         row.config_hash = _config_hash(payload)

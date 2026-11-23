@@ -1,16 +1,21 @@
 """F11.01-A template and campaign API behavior."""
 
+import hashlib
+import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from threading import Barrier
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.modules.campaigns import cursor as campaign_cursor
+from app.modules.campaigns import service as campaign_service
 from app.modules.campaigns import validation as campaign_validation_service
-from app.modules.campaigns.models import CampaignRecipient
+from app.modules.campaigns.models import Campaign, CampaignRecipient, CampaignValidation
 from app.modules.campaigns.validation import process_next_campaign_validation
+from app.modules.identity.models import JobRun
 from app.modules.message_templates import service as message_template_service
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -183,6 +188,131 @@ def test_concurrent_sync_same_key_different_connections_returns_conflict(
         ).scalar_one()
     assert job_count == 1
     assert idempotency_count == 1
+
+
+def test_concurrent_campaign_create_same_key_returns_same_campaign(
+    client,
+    campaign_setup,
+    db_engine,
+    monkeypatch,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    barrier = Barrier(2)
+    original_prepare = campaign_service._prepare_audience
+
+    def synchronize_after_idempotency_lookup(recipient_filter):
+        audience = original_prepare(recipient_filter)
+        barrier.wait(timeout=10)
+        return audience
+
+    monkeypatch.setattr(
+        campaign_service,
+        "_prepare_audience",
+        synchronize_after_idempotency_lookup,
+    )
+    payload = {
+        "name": "Concurrent campaign",
+        "connection_id": campaign_setup["connection_id"],
+        "message_template_id": campaign_setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.display_name",
+                "fallback": "customer",
+            }
+        },
+        "recipient_filter": {"tags": ["vip"]},
+    }
+    headers = _headers(editor, key="campaign-concurrent-create-key")
+
+    def create():
+        return client.post("/api/v1/campaigns", json=payload, headers=headers)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _: create(), range(2)))
+
+    assert sorted(response.status_code for response in responses) == [200, 201]
+    campaign_ids = {response.json()["data"]["id"] for response in responses}
+    assert len(campaign_ids) == 1
+    with db_engine.connect() as connection:
+        campaign_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM campaigns "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND name='Concurrent campaign'"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).scalar_one()
+        idempotency_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='campaign.create' "
+                "AND `key`='campaign-concurrent-create-key'"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).scalar_one()
+    assert campaign_count == 1
+    assert idempotency_count == 1
+
+
+def test_campaign_hash_uses_canonical_audience_on_create_and_patch(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    created = _create_campaign(
+        client,
+        editor,
+        campaign_setup,
+        recipient_filter={"tags": [" vip ", "lead", "vip"]},
+    )
+    assert created.status_code == 201, created.text
+    campaign = created.json()["data"]
+    assert campaign["recipient_filter"] == {"tags": ["vip", "lead"]}
+    canonical_create = json.dumps(
+        {
+            "name": campaign["name"],
+            "connection_id": campaign["connection_id"],
+            "message_template_id": campaign["message_template_id"],
+            "locale": campaign["locale"],
+            "variable_bindings": campaign["variable_bindings"],
+            "recipient_filter": campaign["recipient_filter"],
+            "content_preset_id": None,
+            "content_preset_version": None,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    assert campaign["config_hash"] == hashlib.sha256(
+        canonical_create.encode()
+    ).hexdigest()
+
+    patched = client.patch(
+        f"/api/v1/campaigns/{campaign['id']}",
+        json={"recipient_filter": {"tags": [" lead ", "vip", "lead"]}},
+        headers=_headers(editor, version=campaign["version"]),
+    )
+    assert patched.status_code == 200, patched.text
+    changed = patched.json()["data"]
+    assert changed["recipient_filter"] == {"tags": ["lead", "vip"]}
+    canonical_patch = json.dumps(
+        {
+            "name": changed["name"],
+            "connection_id": changed["connection_id"],
+            "message_template_id": changed["message_template_id"],
+            "locale": changed["locale"],
+            "variable_bindings": changed["variable_bindings"],
+            "recipient_filter": changed["recipient_filter"],
+            "content_preset_id": None,
+            "content_preset_version": None,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    assert changed["config_hash"] == hashlib.sha256(
+        canonical_patch.encode()
+    ).hexdigest()
 
 
 def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
@@ -922,3 +1052,133 @@ def test_validation_worker_fails_closed_after_permission_revocation(
         headers=ORIGIN,
     )
     assert campaign_now.json()["data"]["status"] == "draft"
+
+
+def test_expired_running_validation_is_reclaimed_with_new_generation(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="expired-validation-reclaim",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+    first_claim = campaign_validation_service._claim_next_validation()
+    assert first_claim is not None
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET lease_until=:expired "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:job,'-',''))"
+            ),
+            {
+                "expired": datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1),
+                "tenant": first_claim[0],
+                "job": first_claim[1],
+            },
+        )
+
+    second_claim = campaign_validation_service._claim_next_validation()
+
+    assert second_claim is not None
+    assert second_claim[:4] == first_claim[:4]
+    assert second_claim[4] == first_claim[4] + 1
+
+
+def test_stale_validation_generation_cannot_complete_or_fail_new_result(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="stale-validation-generation",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+    stale_claim = campaign_validation_service._claim_next_validation()
+    assert stale_claim is not None
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET lease_until=:expired "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:job,'-',''))"
+            ),
+            {
+                "expired": datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1),
+                "tenant": stale_claim[0],
+                "job": stale_claim[1],
+            },
+        )
+    fresh_claim = campaign_validation_service._claim_next_validation()
+    assert fresh_claim is not None
+    assert campaign_validation_service._process_claimed_validation(fresh_claim) is True
+
+    assert campaign_validation_service._process_claimed_validation(stale_claim) is False
+    with Session(db_engine) as session:
+        job = session.get(JobRun, (fresh_claim[0], fresh_claim[1]))
+        current_campaign = session.get(Campaign, (fresh_claim[0], fresh_claim[2]))
+        validation = session.execute(
+            select(CampaignValidation).where(
+                CampaignValidation.tenant_id == fresh_claim[0],
+                CampaignValidation.job_id == fresh_claim[1],
+            )
+        ).scalar_one()
+    assert job is not None and job.status == "succeeded"
+    assert job.lease_generation == fresh_claim[4]
+    assert current_campaign is not None
+    assert current_campaign.validation_hash == current_campaign.config_hash
+    assert validation.validation_token_hash is not None
+
+
+def test_validation_fails_before_materializing_audience_over_limit(
+    client,
+    campaign_setup,
+    db_engine,
+    monkeypatch,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="campaign-audience-limit",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202
+    monkeypatch.setattr(campaign_validation_service, "_AUDIENCE_LIMIT", 2)
+
+    assert process_next_campaign_validation() is True
+
+    job = client.get(queued.json()["data"]["status_url"], headers=ORIGIN).json()["data"]
+    assert job["status"] == "failed"
+    assert job["error_code"] == "CAMPAIGN_AUDIENCE_LIMIT_EXCEEDED"
+    with db_engine.connect() as connection:
+        recipient_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM campaign_recipients "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND campaign_id=UNHEX(REPLACE(:campaign,'-',''))"
+            ),
+            {
+                "tenant": campaign_setup["tenant"]["id"],
+                "campaign": campaign["id"],
+            },
+        ).scalar_one()
+    assert recipient_count == 0

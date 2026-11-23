@@ -33,6 +33,12 @@ const template: MessageTemplateView = {
   version: 1,
 }
 
+const alternateTemplate: MessageTemplateView = {
+  ...template,
+  id: 'template-2',
+  name: 'Alternate approved template',
+}
+
 const connection: ConnectionView = {
   id: 'connection-1',
   name: 'Main',
@@ -240,6 +246,27 @@ beforeEach(() => {
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
 
 describe('CampaignView', () => {
+  it('loads campaigns for a minimal reader without requesting connections or templates', async () => {
+    vi.mocked(authStore.initialize).mockImplementationOnce(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['campaigns.read'],
+          member: { id: 'reader-1', organization_id: null },
+        },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listCampaigns).toHaveBeenCalledWith({ limit: 100 })
+    expect(api.listConnections).not.toHaveBeenCalled()
+    expect(api.listMessageTemplates).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Spring campaign')
+    expect(wrapper.text()).not.toContain('缺少连接读取权限')
+    expect(wrapper.text()).not.toContain('缺少模板读取权限')
+  })
+
   it('lists approved templates and draft campaigns without schedule/send controls', async () => {
     const wrapper = render()
     await flushPromises()
@@ -438,6 +465,35 @@ describe('CampaignView', () => {
     expect(api.updateCampaign).toHaveBeenCalledWith(
       'campaign-1',
       expect.objectContaining({ name: 'Spring campaign' }),
+      1,
+    )
+  })
+
+  it('preserves existing variable bindings while opening an edit with another template', async () => {
+    vi.mocked(api.listMessageTemplates).mockResolvedValue({
+      data: [alternateTemplate, template],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'templates-with-alternate-first',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="edit-campaign"]').trigger('click')
+    await flushPromises()
+
+    button('保存活动')?.click()
+    await flushPromises()
+
+    expect(api.updateCampaign).toHaveBeenCalledWith(
+      'campaign-1',
+      expect.objectContaining({
+        variable_bindings: {
+          first_name: {
+            source: 'recipient.variables.first_name',
+            fallback: 'customer',
+          },
+        },
+      }),
       1,
     )
   })
