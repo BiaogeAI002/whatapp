@@ -2,10 +2,10 @@
 
 日期：2026-11-04
 审核项：`REV-050`
-状态：**独立复审 changes_requested；Important 修复与组合 smoke 已完成，等待复评**
+状态：**独立复评通过；Ready to merge: Yes**
 集成分支：`integration/f11-wave1`
 代码基线：`337d469`；REV-050 修复 `a3d0a39`；当前主线合并 `7b5301b`；
-合并后前端契约修复 `933e9be`
+合并后前端契约修复 `933e9be`；复审修复与组合证据 `dab1f19`
 
 ## 审核目标
 
@@ -91,15 +91,15 @@
    `screenshots/f11-wave1/` 和 ZIP。正式产品证据已正确归档到
    `docs/delivery/artifacts/`；根目录副本不属于
    `PROJECT-STRUCTURE.md`，不得当作正式证据。
-3. **组合浏览器边界**：Campaign 页与模板页分别完成真实 Chrome/MySQL
-   验收；合入集成分支后没有再次执行一个包含两页面的组合浏览器脚本。
-   后端全量与前端全量 CI 已通过。请审核是否要求合并前补组合浏览器复验。
+3. **组合浏览器边界**：已在当前合并构建上完成 Campaign/validate、独立模板页、
+   内容预设、F19 Settings、F21 运行日志和在线成员的真实 Chrome/MySQL smoke；
+   证据位于 `artifacts/f11-wave1-merged/`。
 4. **Provider 能力边界**：当前只有 Baileys 实例证据，Meta WhatsApp
    Business 模板字段、审批状态、分页和 loader 仍未验证。任何
    schedule/send/quota 继续 blocked。
 5. **最终门禁**：本地唯一 MySQL 库的 Alembic 往返、全后端、coverage、
-   Ruff、mypy、workspace 全量、tooling 和 docs-check 已通过。集成分支
-   远端 CI 在本次 docs 提交后执行；CI 通过不替代 GPT 审核。
+   Ruff、mypy、workspace 全量、tooling 和 docs-check 已通过。集成分支远端
+   CI 仍需在最终推送后执行；CI 通过不替代已完成的独立审核。
 
 ## 请求 GPT 作出的结论
 
@@ -133,6 +133,11 @@ Important / 3 项 Minor。处理结果：
 仍为唯一 MySQL 后端 1471 passed，line 92.80% / branch 80.37%；API Client
 63、Admin 355、全部 workspace lint/typecheck/test/build 通过。请求独立
 reviewer 复评。
+
+复评基于 `dab1f19` 读取当前实现与证据，确认首轮 5 项 Important 全部关闭，
+无 Critical/Important，结论 **Ready to merge: Yes**。剩余 Minor 为
+IntegrityError 分类细化、worker 布尔语义和文档可读性，不阻断 F11 Wave-1
+技术合并。
 
 ## 审核输出要求
 
