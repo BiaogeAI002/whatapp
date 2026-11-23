@@ -23,6 +23,9 @@
 - 第二回复审又发现 defaults 请求 hash 混入可变租户名称/描述，改名后同键重放
   会误报 409。已改为仅绑定 namespace、操作和 If-Match 版本，并补“改名后同键
   返回原候选、新键读取新元数据”的回归；切换候选时也会清空旧验证 Job 提示。
+- 首次最终 `ci-fast` 暴露工作流路径缺陷：impact 输出带 `Service/` 前缀，
+  但 pytest 已在 `Service/` 目录，导致全链路查找 `Service/Service/...`。
+  已在该步骤把选定路径规整为仓库内相对路径，并用旧失败输入重放 shell 验证。
 - 已完成 settings 域、API Client、SettingsView/registry、Admin typecheck/build、
   Ruff/mypy 和 OpenAPI 聚焦测试；复审修复后 Settings 域 20 passed、API Client
   57、Admin 305。复审后真实 Chrome/MySQL 重新完成候选 v2、Job succeeded、
