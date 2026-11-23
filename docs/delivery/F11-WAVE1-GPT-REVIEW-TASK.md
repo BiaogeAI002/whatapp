@@ -143,6 +143,18 @@ IntegrityError 分类细化、worker 布尔语义和文档可读性，不阻断 
 外键/其他完整性错误保留失败；worker 遇到过期 generation 后继续领取下一
 pending validation。Campaign/Content Preset 全组 42 passed，Ruff/mypy 通过。
 
+## 2026-11-23 最终 main 全量验证
+
+当前 `main@ae8069c` 由 Agentflow 受管执行器运行官方 `make check`，结果为
+`COMMAND_OK_CLEANED`，命令退出码 0、残留 PID 为空、lifecycle 已释放。
+
+- 全新 MySQL：upgrade → downgrade → upgrade 通过，单一 head
+  `b7f11a0c9d21`。
+- 后端：1474 passed，coverage line 92.82% / branch 80.44%。
+- 契约、Ruff、mypy 与文档一致性检查通过。
+- API Client 63、Admin 55 files / 355 tests；全部 workspace
+  lint/typecheck/test/build 通过。
+
 ## 审核输出要求
 
 - 给出 `passed / changes_requested / blocked` 明确结论。
