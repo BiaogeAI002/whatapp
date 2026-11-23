@@ -40,16 +40,25 @@
   backend 21m33s / frontend 2m05s 通过；手动 `ci-full`
   [run 45121458387](https://github.com/BiaogeAI002/whatapp/actions/runs/45121458387)
   backend 25m08s / frontend 3m12s 通过。分支已推送，`main` 未合并。
-## 2026-11-02：F21.01-E 运行日志只读（独立分支）
+## 2026-11-02：F21.01-E 运行日志只读（集成分支）
 
 - 新增 P-only `GET /platform-runtime-logs` 与 `platform.runtime_logs.read`；
   只读当前进程 `app.jsonl/error.jsonl` 及 1–9 数字轮转，符号链接/损坏行/超限
   行跳过，不返回 method/path/query/原始消息/异常栈/秘密。
-- rev41 往返通过；单元 4 passed、迁移 1 passed、API 3 passed；
-  Client 56 passed、RuntimeLogsView 3 passed、typecheck 通过。
+- 候选提交已重放到含 F19.01-A 的当前 `main`；新增 merge revision
+  `ca7036ede654`，把 `f1901a2b3c4d` 与 `f21_01e_runtime_logs_read` 收束为
+  单一 Alembic head。
+- 根据独立复审加固：大文件在扫描预算内从尾部读取，优先保留最新日志；
+  timestamp、logger、request-id、event、字符串 metadata 均做格式、长度和
+  白名单校验；手写 OpenAPI operationId 与运行时锁对齐。
+- 验证：后端 unit 347 passed；Settings+Runtime logs 真实 MySQL 集成 27 passed，
+  包含 rev41 upgrade/downgrade/upgrade 和 F19/F21 merge head；API Client 57、
+  RuntimeLogsView 6、SettingsView 6；Admin lint/typecheck/build、Ruff、mypy
+  通过。
 - 前端 `RuntimeLogsView` 由 demo 改为真实 P 页面，无 demo fallback；
   多实例聚合、长期保留、告警与删除仍未包含。
-- 分支 `feat/f21.01e-runtime-logs-read` 未合并 `main`。
+- 分支 `feat/f21.01e-runtime-logs-read-on-main` 待远端 CI 和最终独立复审，
+  尚未合并 `main`。
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成
