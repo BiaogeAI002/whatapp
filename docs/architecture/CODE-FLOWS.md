@@ -141,6 +141,13 @@ PV/UV 只在 granted 事件上计算；当前可计算窗口内 UV 使用 analyt
 
 配置 GET namespace head -> 写 key 生成 candidate_version/base_version -> Job validate -> GET revision 看到 passed -> activate If-Match 当前 head.version；另一个人先激活则 409，原版本仍有效。rollback 产生新候选并重测 secret 引用，不直接激活无效旧秘密。P 使用独立 G 配置 head/revision/job。
 
+F19.01-A 的 branding 按 key 创建完整六字段快照候选；候选/验证/默认值/回滚都不改变
+active 或 head version。验证使用本地完成的 `settings_validate` Job，Job succeeded
+只表示执行完成，revision 保存 passed/failed。activation 锁 head，校验 If-Match、
+passed 和 base version 后，在同一事务替换 active entries、切换 active revision 并
+递增 head version；revision 列表按 `(created_at,id)` 有界分页。只有本期明确扩展的
+`GET /settings/{namespace}/revisions` 是新增读取面。
+
 作业租约/attempt/重试上限持久化。重试前重验资源版本和权限；恢复库/对象后核对账单、Outbox、发送 unknown，不能全部重新发送。恢复只涵盖企业平台业务数据，不实施他人账号凭据恢复。
 
 Contact privacy export：approved `privacy_export` Job -> privacy worker 领取并复核 Contact/approver/lease -> 有界读取 Contact、identities、同意、会话、文本消息和关键词命中 -> 生成 private JSON File -> requester/approver 获取 60 秒同 M 会话 ticket -> GET/HEAD/Range 重验权限和到期 -> 24 小时后 retention 清理。报告超限 failed，不截断；erase、附件字节和备份处理仍走独立后续。

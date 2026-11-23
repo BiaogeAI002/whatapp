@@ -158,6 +158,13 @@ T05-A 只启用 key 生命周期和 K `connections.read`：轮换原子替换 pr
 
 pending -> running 领取租约；临时明确失败 -> retrying -> running（延迟且未超上限）；永久错误或次数耗尽 -> failed；成功 -> succeeded。F21.02-B 开放 `pending + lease_until IS NULL -> cancelled`，要求 `jobs.cancel` 与精确 If-Match。F21.02-D 对 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 扩展取消：retrying 立即 -> cancelled；running 首次取消只写入 `cancel_requested_at/by` 并返回 202，worker 在不可逆提交前检查并完成领域清理后 -> cancelled。完成先提交则保持 succeeded，之后取消 409；取消请求先提交则 worker 不得继续业务。带取消请求的 worker 死亡后，过期租约只能用于完成 cancelled，不能重跑。外部写、file_delete、连接检查/撤销、域名验证、通知和平台 Job 禁止进入该协议。租约过期重新领取前仍须核对副作用，不自动重做 unknown 外部发送。
 
+F19.01-A `SM12.setting_revision`：初始 revision 为 `passed + active`；新候选、
+defaults 和 rollback 为 `pending`，验证后进入 `passed|failed`。只有 passed 且
+base_version 等于当前 configuration head version 的候选可激活。激活在 head 行锁
+内先撤销旧 active，再设置新 active、替换六条 settings 并递增 head version；
+failed/pending/stale 候选不得激活。rollback 只能从历史 passed revision 复制出新的
+pending 候选，不直接复活历史行。
+
 F21.02-G 对 `connection_check` / `connection_revoke` 使用独立外部作业恢复：
 领取提交 `running + lease + generation`。check 的暂态读失败进入 retrying，
 第五次失败后 failed；revoke 不允许 retrying，任何无法证明未执行的失败直接

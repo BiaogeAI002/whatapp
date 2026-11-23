@@ -180,10 +180,10 @@ F09 rev14 物理约束：新增 `keyword_rules`、`keyword_rule_versions`、`key
 | `egress_profiles` T | name:V(80)!、kind:direct/http/socks5!、endpoint_ref:V(255)!、secret_ref:V(255)?、enabled:Bool=false | 条件受控网络允许清单；不任意传 URL |
 | `egress_checks` T | egress_profile_id:Id!、target_id:V(80)!、result:healthy/unhealthy!、duration_ms:Int!、error_code:V(80)? | target_id 指向预批准目标 |
 | `egress_usage` T | egress_profile_id:Id!、connection_id:Id?、success:Bool!、occurred_at:Time! | 受控使用记录，无绕过风控策略 |
-| `settings` T | namespace:V(40)!、key:V(80)!、value:Json?、secret_ref:V(255)? | tenant+namespace+key 唯一；平台配置独立全局存储，不能 null tenant 全权 |
+| `settings` T | namespace:V(40)!、key:V(80)!、value:Json?、secret_ref:V(255)? | tenant+namespace+key 唯一；平台配置独立全局存储，不能 null tenant 全权；F19.01-A 只物化 branding 六文本 key |
 | `setting_versions` T | setting_id:Id!、setting_version:Int!、redacted_diff:Json!、changed_by:Id! | 不把 secret 原值记入差异 |
-| `configuration_heads` T | namespace:V(40)!、active_revision:Int! | tenant+namespace 唯一；公共 version 为 namespace CAS，不混用单 key version |
-| `configuration_revisions` T | namespace:V(40)!、revision:Int!、base_version:Int!、values:Json!、secret_refs:Json!、validation:pending/passed/failed!、active:Bool=false | tenant+namespace+revision 唯一；同 tenant/namespace 一项 active；候选内容不可原地改，变化新建版本 |
+| `configuration_heads` T | namespace:V(40)!、active_revision:Int! | tenant+namespace 唯一；公共 version 为 namespace CAS，不混用单 key version；F19.01-A active_revision 复合 FK 指向 revision |
+| `configuration_revisions` T | namespace:V(40)!、revision:Int!、base_version:Int!、values:Json!、validation:pending/passed/failed!、validation_errors:Json!、origin:initial/candidate/defaults/rollback!、active:Bool=false、created_by:Id?、validated_at:Time?、validation_job_id:Id? | tenant+namespace+revision 唯一；同 tenant/namespace 一项 active；候选内容不可原地改；initial 无 created_by 且 passed/active；失败必须有字段错误；validation Job 同租户唯一 |
 | `platform_settings` G | namespace:V(40)!、key:V(80)!、value:Json?、secret_ref:V(255)? | namespace+key 唯一；P 专用接口；候选/版本/审计遵守配置相同规则，不借 null tenant 提权 |
 | `platform_configuration_heads` G | namespace:V(40)!、active_revision:Int! | namespace 唯一，G version CAS |
 | `platform_configuration_revisions` G | namespace:V(40)!、revision:Int!、base_version:Int!、values:Json!、secret_refs:Json!、validation:pending/passed/failed!、active:Bool=false | namespace+revision 唯一；platform_settings 仅物化现用快照，激活时同事务更新 |

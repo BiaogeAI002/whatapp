@@ -31,6 +31,11 @@ SUPPORTED_ACTIONS = frozenset(
         "privacy_erase.complete",
         "privacy_erase.fail",
         "notification.retry",
+        "settings.candidate_create",
+        "settings.defaults_create",
+        "settings.rollback_create",
+        "settings.validate",
+        "settings.activate",
     }
 )
 SUPPORTED_RESOURCE_TYPES = frozenset(
@@ -42,6 +47,8 @@ SUPPORTED_RESOURCE_TYPES = frozenset(
         "auth",
         "privacy_request",
         "notification",
+        "setting_revision",
+        "setting_namespace",
     }
 )
 _FORBIDDEN_KEYS = frozenset(

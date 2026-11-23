@@ -32,6 +32,7 @@ describe('frontend API integration registry', () => {
       'F20.02-B2A',
       'F20.03-A',
       'F20.03-B',
+      'F19.01-A',
       'F21.01-A',
       'F21.01-C',
       'F21.01-D',
@@ -47,6 +48,20 @@ describe('frontend API integration registry', () => {
     expect(connected.every(item => item.apiMethods.length > 0)).toBe(true)
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F02' && item.pageIds.includes('members'))?.pageIds).toEqual(['members', 'organizations'])
     expect(frontendIntegrationRegistry.find(item => item.feature === 'F03' && item.pageIds.includes('roles'))?.state).toBe('connected')
+  })
+
+  it('connects only the F19.01-A text branding slice', () => {
+    const settings = frontendIntegrationRegistry.find(
+      item => item.feature === 'F19.01-A',
+    )
+
+    expect(settings).toMatchObject({
+      state: 'connected',
+      pageIds: ['settings'],
+    })
+    expect(settings?.apiMethods).toContain('createSettingCandidate')
+    expect(settings?.apiMethods).toContain('rollbackSettingRevision')
+    expect(settings?.reason).toContain('媒体、secret 和其他 namespace 仍未完成')
   })
 
   it('connects only the F08.03-A reviewed downloads and read-only test', () => {

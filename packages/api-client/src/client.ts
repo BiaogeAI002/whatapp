@@ -168,6 +168,13 @@ export type AuditLogView = components['schemas']['AuditLogView']
 export type PlatformAuditLogView =
   components['schemas']['PlatformAuditLogView']
 export type NotificationLogView = components['schemas']['NotificationLogView']
+export type SettingNamespaceView = components['schemas']['SettingNamespaceView']
+export type SettingCandidateView = components['schemas']['SettingCandidateView']
+export type SettingRevisionView = components['schemas']['SettingRevisionView']
+export type SettingRevisionSummaryView =
+  components['schemas']['SettingRevisionSummaryView']
+export type SettingRevisionListEnvelope =
+  components['schemas']['ListEnvelope_SettingRevisionSummaryView_']
 
 export interface AuditLogQuery {
   actor?: string
@@ -1064,6 +1071,108 @@ export class ApiClient {
       `/api/v1/announcements/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  getSettings(namespace: string): Promise<Envelope<SettingNamespaceView>> {
+    return this.request<Envelope<SettingNamespaceView>>(
+      `/api/v1/settings/${encodeURIComponent(namespace)}`,
+    )
+  }
+
+  createSettingCandidate(
+    namespace: string,
+    key: string,
+    value: string,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<SettingCandidateView>> {
+    return this.request<Envelope<SettingCandidateView>>(
+      `/api/v1/settings/${encodeURIComponent(namespace)}/${encodeURIComponent(key)}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value }),
+      },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
+  listSettingRevisions(
+    namespace: string,
+    input: { limit?: number; cursor?: string } = {},
+  ): Promise<SettingRevisionListEnvelope> {
+    return this.request<SettingRevisionListEnvelope>(
+      `/api/v1/settings/${encodeURIComponent(namespace)}/revisions${observationQueryString(input)}`,
+    )
+  }
+
+  getSettingRevision(
+    namespace: string,
+    candidateVersion: number,
+  ): Promise<Envelope<SettingRevisionView>> {
+    return this.request<Envelope<SettingRevisionView>>(
+      `/api/v1/settings/${encodeURIComponent(namespace)}/revisions/${candidateVersion}`,
+    )
+  }
+
+  validateSettingCandidate(
+    namespace: string,
+    candidateVersion: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<JobView>> {
+    return this.request<Envelope<JobView>>(
+      `/api/v1/settings/${encodeURIComponent(namespace)}/validate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ candidate_version: candidateVersion }),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  activateSettingCandidate(
+    namespace: string,
+    candidateVersion: number,
+    version: number,
+  ): Promise<Envelope<SettingNamespaceView>> {
+    return this.request<Envelope<SettingNamespaceView>>(
+      `/api/v1/settings/${encodeURIComponent(namespace)}/activate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ candidate_version: candidateVersion }),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
+    )
+  }
+
+  restoreBrandingDefaults(
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<SettingCandidateView>> {
+    return this.request<Envelope<SettingCandidateView>>(
+      '/api/v1/settings/branding/defaults',
+      { method: 'POST' },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
+    )
+  }
+
+  rollbackSettingRevision(
+    namespace: string,
+    targetVersion: number,
+    version: number,
+    idempotencyKey: string,
+  ): Promise<Envelope<SettingCandidateView>> {
+    return this.request<Envelope<SettingCandidateView>>(
+      `/api/v1/settings/${encodeURIComponent(namespace)}/rollback`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_version: targetVersion }),
+      },
+      { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
     )
   }
 

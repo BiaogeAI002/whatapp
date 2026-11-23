@@ -1045,6 +1045,7 @@
       ],
       "acceptance": [
         "AC19.01",
+        "AC19.01-A",
         "AC19.02",
         "AC19.03"
       ],
@@ -1057,7 +1058,19 @@
         "DEC01",
         "DEC07",
         "DEC10"
-      ]
+      ],
+      "maintenance": {
+        "date": "2026-11-22",
+        "review": "REV-052 local acceptance; independent review pending",
+        "scope": "F19.01-A implements only tenant branding text settings through API19 per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback; media, secrets, other namespaces and platform settings remain pending",
+        "tests": [
+          "Service/tests/integration/settings",
+          "packages/api-client/tests/client.test.ts",
+          "vue/admin/tests/SettingsView.test.ts",
+          "vue/admin/tests/ApiIntegrationRegistry.test.ts",
+          "docs/delivery/F19.01A-BRANDING-SETTINGS-TEST.md"
+        ]
+      }
     },
     {
       "id": "F20",

@@ -1665,3 +1665,18 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
   1 pending Job 和 3 类通知状态，但不构成生产 RPO/RTO；真实对象存储、
   密钥托管、告警、跨区域
   恢复和最终冻结后演练仍归 OPS-001。
+
+<a id="impact-f1901a"></a>
+
+## IMPACT-F19.01A：租户文本品牌设置（2026-11-22）
+
+- 新增 configuration head/revision、settings materialization、revision 列表、
+  `settings_validate` Job、activation/defaults/rollback。
+- 新租户同事务初始化；迁移按当前 tenant name/description 回填已有租户。
+- `settings.write` 属于管理员 MFA 权限，`settings.read` 只读。
+- `/settings` 从 Demo 接入真实六字段品牌页面；每次只保存一个 key，不支持
+  整表单原子 PUT。
+- 不新增媒体、secret、provider、其他 namespace 或 Platform Settings；
+  `setting_versions` 本期不写入。
+- 影响 API19、SM12、configuration/settings 数据模型、API Client、OpenAPI、
+  Admin 设置页、migration 和 T12/F19 验收。

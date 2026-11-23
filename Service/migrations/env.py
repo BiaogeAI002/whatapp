@@ -36,6 +36,7 @@ from app.modules.platform_jobs import (  # noqa: E402,F401
 )
 from app.modules.privacy import models as _privacy_models  # noqa: E402,F401
 from app.modules.quick_replies import models as _quick_reply_models  # noqa: E402,F401
+from app.modules.settings import models as _settings_models  # noqa: E402,F401
 from app.modules.web_support import models as _web_support_models  # noqa: E402,F401
 
 # T02+：迁移以模型 metadata 为准；后续每引入业务域，须在此 import 其 models

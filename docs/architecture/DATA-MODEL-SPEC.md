@@ -138,7 +138,7 @@
 
 **configuration_heads**（T，CAS 行）：namespace VARCHAR(40) !、active_revision INT UNSIGNED !=0 → uq_tenant_namespace。
 
-**configuration_revisions**（T，事件/可变）：namespace VARCHAR(40) !、revision INT UNSIGNED !、base_version INT UNSIGNED !、values JSON !、secret_refs JSON !、validation CHAR(10) chk pending/passed/failed、active BOOL !=false → uq (tenant_id,namespace,revision)；uq_namespace_active 生成列（O5）；激活同事务更新 head+物化 settings。
+**configuration_revisions**（T，事件/可变）：namespace VARCHAR(40) !、revision INT UNSIGNED !、base_version INT UNSIGNED !、values JSON !、secret_refs JSON !、validation CHAR(10) chk pending/passed/failed、validation_errors JSON !、origin CHAR(12) chk initial/candidate/defaults/rollback、active BOOL !=false、created_by BINARY(16)?、validated_at DATETIME(6)?、validation_job_id BINARY(16)? → uq (tenant_id,namespace,revision)；uq_namespace_active 生成列（O5）；FK (tenant_id,created_by)→memberships、FK (tenant_id,validation_job_id)→job_runs；validation Job 同 tenant 唯一；initial=created_by NULL+passed+active，非 initial created_by 非空；failed 错误非空，pending/passed 错误为空；active 仅 passed；激活同事务更新 head+物化 settings。
 
 **platform_settings/platform_configuration_heads/platform_configuration_revisions**（G）：同构，作用域去 tenant；uq 相应调整为 (namespace,key)/(namespace)/(namespace,revision)/(namespace,active_key)；platform_settings 仅物化现用快照，不借 null tenant 提权。
 
@@ -177,7 +177,7 @@
 | L1 | memberships.status/authz_version 变更（停用/移除传播） | 乐观 CAS | `UPDATE memberships SET authz_version=authz_version+1, ... WHERE id=? AND authz_version=?`；rowcount=0 → 409 STATE_CONFLICT。停用事务内连带吊销其 auth_sessions（L2） |
 | L2 | auth_sessions 吊销/过期 | 状态行锁+CAS 双保险 | `UPDATE ... WHERE id=? AND status IN ('active')`（按状态迁移）；expire 批任务按 (tenant_id,status,expires_at) 扫描逐行迁移，不整表锁 |
 | L3 | 一次性令牌消费（password_reset_tokens / member_invitations / auth_challenges） | 原子 UPDATE | `UPDATE ... SET consumed_at=utc(6) WHERE token_hash=? AND consumed_at IS NULL`；rowcount 判定成功，防重放无显式锁 |
-| L4 | configuration_heads.active_revision | 头行 CAS | `UPDATE configuration_heads SET active_revision=? WHERE tenant_id=? AND namespace=? AND active_revision=?`；revision 激活=「heads CAS + head 更新 + settings 物化」同事务 |
+| L4 | configuration_heads version/active_revision | 头行锁+CAS | 先 `SELECT ... FOR UPDATE` 锁定 tenant+namespace head，要求请求 If-Match=head.version、候选 base_version=head.version 且 passed；先撤销旧 active，再切 active revision、替换 settings 并递增 head.version，全部同事务 |
 | L5 | job_runs 租约（lease_until/lease_generation） | 选择性悲观 | 领取：`SELECT ... FOR UPDATE` 或单条 CAS UPDATE `SET lease_until=?, lease_generation=lease_generation+1 WHERE id=? AND (lease_until IS NULL OR lease_until<utc)`；重试不覆盖结果行（SM12） |
 | L6 | support_access 审批 | 短事务行锁 | request 行 `FOR UPDATE`→校验子集→创建 grant+改 decision+记 audit 同事务；申请人与批准人不同（服务层） |
 | L7 | platform_role_permissions / permissions 种子 | 部署初始化只读 | 运行时不开放角色/权限自建（DEC11），无并发写路径 |

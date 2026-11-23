@@ -1,5 +1,22 @@
 # 文档工作记录
 
+## 2026-11-22 F19.01-A 租户文本品牌设置
+
+- 按已批准 spec 实现严格 API19 per-key 候选；拒绝旧计划的整 namespace PUT
+  和同步验证端点，只新增 revision 列表只读端点。
+- migration `f1901a2b3c4d` 新增 configuration head/revision/settings、
+  settings.read/write 权限和 menu.settings；已有租户按 tenant name/description
+  回填，新租户创建同事务初始化。
+- `settings_validate` 使用同步完成 Job 保存真实验证结果；activation 锁 head
+  并重验 If-Match、passed、base version，同事务切换 active 和六条 materialized
+  settings。
+- `/settings` 已由 Demo 替换为真实六字段页面；每次只创建一个字段候选，失败
+  验证不可激活，默认值和历史回滚只创建 pending 候选。
+- 已完成 settings 域、API Client、SettingsView/registry、Admin typecheck/build、
+  Ruff/mypy 和 OpenAPI 聚焦测试；真实 Chrome/MySQL 完成候选 v2、验证、激活、
+  只读成员无写按钮和其他租户隔离，截图/JSON 已归档。全量 coverage、分支 CI
+  和独立复审仍 pending。
+
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成

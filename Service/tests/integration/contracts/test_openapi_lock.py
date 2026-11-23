@@ -146,3 +146,28 @@ def test_notification_contract_exposes_logs_and_controlled_retry():
     assert "payload_ciphertext" not in view["properties"]
     assert "destination_masked" in view["properties"]
     assert "attempts" in view["properties"]
+
+
+def test_branding_settings_contract_exposes_per_key_and_revision_surfaces():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    active = schema["paths"]["/api/v1/settings/{namespace}"]["get"]
+    candidate = schema["paths"]["/api/v1/settings/{namespace}/{key}"]["put"]
+    revisions = schema["paths"]["/api/v1/settings/{namespace}/revisions"]["get"]
+    validate = schema["paths"]["/api/v1/settings/{namespace}/validate"]["post"]
+    activate = schema["paths"]["/api/v1/settings/{namespace}/activate"]["post"]
+
+    assert active["security"] == [{"M": []}]
+    assert revisions["security"] == [{"M": []}]
+    assert candidate["responses"]["201"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/SingleEnvelope_SettingCandidateView_")
+    assert revisions["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/ListEnvelope_SettingRevisionSummaryView_")
+    assert validate["responses"]["202"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/SingleEnvelope_JobView_")
+    assert activate["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/SingleEnvelope_SettingNamespaceView_")
+    assert "/api/v1/settings/branding" not in schema["paths"]

@@ -1,5 +1,14 @@
 # WhatApp 前端 / 后端开发进度
 
+## 2026-11-22 F19.01-A 文本品牌设置本地接入
+
+- API19 只开放 branding 六字段、per-key 候选、settings_validate Job、revision
+  列表/详情、CAS activation、defaults 和 rollback。
+- 新租户和迁移租户均初始化 tenant name/description 品牌；`settings.write`
+  要求管理员 MFA，`settings.read` 保持只读。
+- `/settings` 已替换真实 API 页面，逐字段保存候选，不再使用演示配置。
+- Logo/Favicon、secret、provider、其他 namespace 和 Platform Settings 未开放。
+
 ## 当前整体进度（2026-11-01）
 
 当前处于**核心业务切片已落地、继续完成功能域闭环**的阶段。原 REV-016–042 共 **27 / 27** 项技术补审债务已关闭，可以按产品功能继续推进；全部产品功能与生产发布仍有未完成范围。
@@ -17,12 +26,13 @@
 | F09 关键词 | 规则版本、命中、本地有界扫描 | 不包含未来未批准扩展 | 当前批准范围完成 |
 | F10 联系人 | 联系人/同意/退订、手工与文件导入、错误清单、授权导出 | 活动受众及公开订阅来源等 | 部分完成，后续 T07/T09 |
 | F11–F14 营销、模板、发布、公开页面 | 有历史 Demo 或设计资料 | 对应真实业务 API 与完整链路 | 尚未形成真实业务闭环，后续 T07–T09 |
-| F15–F19 分析、访客、套餐、出口、配置 | 有历史 Demo 或共用基础设施 | 对应独立功能的真实业务 API 与完整页面 | 尚未形成真实业务闭环，后续 T10–T12 |
+| F15–F18 分析、访客、套餐、出口 | 有历史 Demo 或共用基础设施 | 对应独立功能的真实业务 API 与完整页面 | 尚未形成真实业务闭环，后续 T10–T12 |
+| F19 配置 | F19.01-A 六字段文本品牌候选/验证/激活/回滚 | 媒体、secret、其他 namespace、平台设置 | 部分完成，T12 后续 |
 | F20 内容资源 | 私有文件扫描/下载票据/引用保护/删除/保留、公告及字典 | 配额、预览/缩略图、公开分享、平台全局内容 | 部分完成，后续 T12 |
 | F21 运维审计 | 审计、通知 capture/SMTP 适配、受控 Job 操作/恢复/对账、Contact 隐私审批/导出/本地擦除、本地加密备份及隔离恢复 | 真实 SMTP smoke、生产 RPO/RTO、对象存储/跨区恢复、人工补账及剩余平台命令 | 部分完成，后续 T12/T14 |
 | F22 演示商店 | 历史本地 Demo | 服务端商品/订单与模拟支付闭环 | 尚未开始真实业务实现，后续 T13/DEC06 |
 
-按 F01–F22 统计：**5 个当前批准范围完成、7 个部分完成、10 个 Demo/尚无对应真实 API 页面**；共 12 个功能域有真实实现。这是范围分类，不是按工时加权的产品完成百分比。页面注册表中的 `connected` 只覆盖登记切片，不能据此把整个功能域标为完成。
+按 F01–F22 统计：**5 个当前批准范围完成、8 个部分完成、9 个 Demo/尚无对应真实 API 页面**；共 13 个功能域有真实实现。这是范围分类，不是按工时加权的产品完成百分比。页面注册表中的 `connected` 只覆盖登记切片，不能据此把整个功能域标为完成。
 
 ### 工作包与剩余阶段
 
@@ -130,7 +140,7 @@ flowchart TB
 | 实时访客 | `VisitorsView.vue` | `visitorDemo.ts` | `VisitorDemo.test.ts` |
 | 套餐、订阅、用量、账单 | `PlansView.vue`、`SubscriptionView.vue`、`BillingView.vue` | `commerceDemo.ts` | `CommerceDemo.test.ts` |
 | 受控网络出口 | `EgressView.vue` | `operationsDemo.ts` | `OperationsDemo.test.ts` |
-| 品牌与系统设置 | `SettingsView.vue` | `operationsDemo.ts` | `OperationsDemo.test.ts` |
+| 品牌与系统设置 | `SettingsView.vue` | `@wa/api-client` / `client.ts` | `SettingsView.test.ts` |
 | 文件、公告、字典 | `FilesView.vue`、`AnnouncementsView.vue`、`DictionariesView.vue` | `contentAdminDemo.ts` | `ContentAdminDemo.test.ts` |
 | 审计/运行/通知日志、任务、隐私恢复 | `AuditLogsView.vue`、`RuntimeLogsView.vue`、`NotificationLogsView.vue`、`JobsView.vue`、`PrivacyView.vue` | `runtimeAdminDemo.ts` | `RuntimeAdminDemo.test.ts` |
 | 沙箱商品、订单与模拟付款 | `CommerceView.vue` | `shopDemo.ts` | `ShopDemo.test.ts` |
@@ -217,7 +227,7 @@ flowchart LR
     F_VISITOR["实时访客 ✅"]
     F_COMMERCE["套餐、订阅与账单 ✅"]
     F_EGRESS["受控网络出口 ✅<br/>DEC07 条件功能"]
-    F_SETTINGS["系统设置 ✅"]
+    F_SETTINGS["文本品牌设置 ✅"]
     F_CONTENT["文件、公告、字典 ✅"]
     F_SHOP["沙箱商店 ✅<br/>DEC06 沙箱范围"]
   end
@@ -232,7 +242,7 @@ flowchart LR
     B_VISITOR["实时访客 API ❌"]
     B_COMMERCE["商业管理 API ❌"]
     B_EGRESS["受控出口 API ❌"]
-    B_SETTINGS["系统设置 API ❌"]
+    B_SETTINGS["品牌设置 API ✅"]
     B_CONTENT["文件、公告、字典 API ❌"]
     B_RUNTIME["任务、通知核对与隐私 API ❌"]
     B_SHOP["沙箱商店 API22 ❌"]
@@ -248,14 +258,14 @@ flowchart LR
   F_VISITOR -. 等待后端 .-> B_VISITOR
   F_COMMERCE -. 等待后端 .-> B_COMMERCE
   F_EGRESS -. DEC07 与 API18 待确认 .-> B_EGRESS
-  F_SETTINGS -. 等待后端 .-> B_SETTINGS
+  F_SETTINGS -->|六字段品牌已对接| B_SETTINGS
   F_CONTENT -. 等待 API20 .-> B_CONTENT
   F_SHOP -. 等待 API22 .-> B_SHOP
 
   classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
   classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
-  class F_AUTH,F_ORG,F_IMPORT,F_PAGE,F_ANALYTICS,F_VISITOR,F_COMMERCE,F_EGRESS,F_SETTINGS,F_CONTENT,F_LOG,F_SHOP,B_AUTH,B_ORG,B_LOG done;
-  class B_IMPORT,B_PAGE,B_ANALYTICS,B_VISITOR,B_COMMERCE,B_EGRESS,B_SETTINGS,B_CONTENT,B_RUNTIME,B_SHOP todo;
+  class F_AUTH,F_ORG,F_IMPORT,F_PAGE,F_ANALYTICS,F_VISITOR,F_COMMERCE,F_EGRESS,F_SETTINGS,F_CONTENT,F_LOG,F_SHOP,B_AUTH,B_ORG,B_LOG,B_SETTINGS done;
+  class B_IMPORT,B_PAGE,B_ANALYTICS,B_VISITOR,B_COMMERCE,B_EGRESS,B_CONTENT,B_RUNTIME,B_SHOP todo;
 ```
 
 ## 当前一句话进度

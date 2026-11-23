@@ -1,0 +1,9 @@
+{
+  "status": "pass",
+  "active_revision": 2,
+  "history_count": 2,
+  "rollback_candidate_version": 3,
+  "reader_mutation_buttons": 0,
+  "other_tenant_isolated": true,
+  "request_id": "4e311c13-b80b-4fd6-99cb-4040963dc2ca"
+}

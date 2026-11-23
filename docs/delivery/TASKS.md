@@ -11,6 +11,17 @@
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 
+## F19.01-A 租户文本品牌设置（2026-11-22）
+
+- [x] 按 API19 严格 per-key 候选实现，不新增整 namespace PUT 或同步验证端点。
+- [x] 六字段 branding、configuration head/revision/settings、验证 Job、CAS
+  activation、defaults、rollback 和 revision 列表已接入。
+- [x] `settings.write` 纳入管理员 MFA，`settings.read` 保持只读。
+- [x] 记录 AC19.01-A；SVG/ICO 和 secret 的 AC19.01/19.02 继续保持 pending。
+- [x] 真实 Chrome/MySQL 完成候选、验证、激活、read-only 与租户隔离验收；
+  分支 CI 完成后更新最终 connected 状态；见
+  [F19.01-A 证据](F19.01A-BRANDING-SETTINGS-TEST.md)。
+
 ## 1. 本轮文档任务
 
 - [x] DOC00 建立文档中心、现状 README、功能/PRD/决策、AI 规则入口。

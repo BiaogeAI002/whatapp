@@ -170,6 +170,7 @@ F09.01–F09.03 已在独立 MySQL 8.4 验收库和真实 Chrome 中完成规则
 | AC19.01 | 上传合法SVG/ICO、带script/外链SVG、损坏图片、转换超时；打开/复制未设置图标 | 合法输入隔离转扫描PNG后可激活；恶意/损坏拒绝，超时不覆盖active品牌；未设置按钮禁用；剪贴板失败不提示成功；五视口显示派生素材 |
 | AC19.02 | 配置邮件/翻译 secret 后 GET/导出/失败日志 | 只显示 configured/masked，不泄露秘密；无供应商时明确不可用 |
 | AC19.03 | 两人同时改配置，候选测试失败后尝试激活/回滚 | 版本冲突；失败不破坏现用配置；回滚有审计与新版本 |
+| AC19.01-A | F19.01-A 六字段文本品牌：迁移/新租户初始化、两候选并发、失败验证、陈旧 If-Match、默认值与历史回滚、revision 列表、只读成员、跨租户、缺 CSRF/幂等键/MFA | 初始六字段来自 tenant name/description 与空字符串；候选创建不改变 active/head version；并发首个激活获胜、后续 409；validation Job succeeded 与 revision failed 分开；failed/pending/stale 不得激活；defaults/rollback 仅建 pending 候选；列表按 (created_at,id) 有界分页且不返回 values；settings.write 属管理员 MFA，settings.read 只读；审计失败回滚；无 Logo/Favicon、secret、其他 namespace 或整表单 PUT |
 | AC20.01 | MIME 不符/感染/未 ready；A ticket 被 B/S 超范围重用；P 处理目录包 | 私有下载网关逐次校验主体/范围且不公开对象地址；P 只写 catalog_assets/G job，不读取租户 files；扫描通过才能使用 |
 | AC20.02 | 删除仍被发布引用文件和执行隐私擦除 | 普通删除 409；合法擦除协调引用、缓存、导出和保留，无误删其他租户 |
 | AC20.03 | 发布公告到授权范围；字典创建、重命名和停用 | 公告范围与富文本安全由 F20.03-A 验证；字典 category/code 不可变、启停 CAS 和新增选择过滤由 F20.03-B 验证。真实消费方是否保存自身历史快照在其接入验收中检查，不用虚构 reference_count 代替 |
