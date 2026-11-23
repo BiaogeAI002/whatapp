@@ -7,13 +7,16 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
 
+import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.campaigns import cursor as campaign_cursor
 from app.modules.campaigns import validation as campaign_validation_service
 from app.modules.campaigns.models import Campaign, CampaignRecipient, CampaignValidation
 from app.modules.campaigns.validation import process_next_campaign_validation
+from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun
 from app.modules.message_templates import service as message_template_service
 
@@ -347,6 +350,48 @@ def test_campaign_create_reordered_audience_replays_same_idempotent_campaign(
     assert replay.status_code == 200, replay.text
     assert replay.json()["data"]["id"] == first.json()["data"]["id"]
     assert replay.json()["data"]["config_hash"] == first.json()["data"]["config_hash"]
+
+
+def test_campaign_create_propagates_unrelated_integrity_errors(
+    client,
+    campaign_setup,
+    monkeypatch,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    original_commit = Session.commit
+
+    def fail_unrelated_integrity(session):
+        if any(
+            isinstance(item, IdempotencyRecord)
+            and item.operation == "campaign.create"
+            for item in session.new
+        ):
+            raise IntegrityError(
+                "INSERT campaigns",
+                {},
+                Exception("foreign key constraint failed"),
+            )
+        return original_commit(session)
+
+    monkeypatch.setattr(Session, "commit", fail_unrelated_integrity)
+    with pytest.raises(IntegrityError):
+        client.post(
+            "/api/v1/campaigns",
+            json={
+                "name": "Broken integrity",
+                "connection_id": campaign_setup["connection_id"],
+                "message_template_id": campaign_setup["approved_template"],
+                "locale": "zh-CN",
+                "variable_bindings": {
+                    "first_name": {
+                        "source": "recipient.display_name",
+                        "fallback": "customer",
+                    }
+                },
+                "recipient_filter": {"tags": ["vip"]},
+            },
+            headers=_headers(editor, key="campaign-unrelated-integrity-key"),
+        )
 
 
 def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(

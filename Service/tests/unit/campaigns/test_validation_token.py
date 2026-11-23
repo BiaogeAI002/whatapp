@@ -5,6 +5,7 @@ import hmac
 import json
 from datetime import datetime, timedelta
 
+from app.modules.campaigns import validation as campaign_validation
 from app.modules.campaigns.validation import validation_token
 
 
@@ -48,3 +49,23 @@ def test_validation_token_is_deterministic_hmac_bound_to_all_fences(monkeypatch)
         {**values, "expires_at": expires_at + timedelta(seconds=1)},
     )
     assert all(validation_token(**variant) != token for variant in variants)
+
+
+def test_process_next_validation_continues_after_stale_generation(monkeypatch):
+    stale = ("tenant", "job-stale", "campaign-1", 1, 1)
+    fresh = ("tenant", "job-fresh", "campaign-2", 1, 2)
+    claims = iter((stale, fresh))
+    processed = []
+    monkeypatch.setattr(
+        campaign_validation,
+        "_claim_next_validation",
+        lambda: next(claims, None),
+    )
+    monkeypatch.setattr(
+        campaign_validation,
+        "_process_claimed_validation",
+        lambda claim: processed.append(claim) or claim == fresh,
+    )
+
+    assert campaign_validation.process_next_campaign_validation() is True
+    assert processed == [stale, fresh]

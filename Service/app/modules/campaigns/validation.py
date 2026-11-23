@@ -489,7 +489,9 @@ def _process_claimed_validation(
 
 
 def process_next_campaign_validation() -> bool:
-    claimed = _claim_next_validation()
-    if claimed is None:
-        return False
-    return _process_claimed_validation(claimed)
+    while True:
+        claimed = _claim_next_validation()
+        if claimed is None:
+            return False
+        if _process_claimed_validation(claimed):
+            return True

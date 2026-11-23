@@ -153,6 +153,15 @@ def _config_hash(payload: str) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def _is_idempotency_scope_conflict(exc: IntegrityError) -> bool:
+    # 只有 campaign.create 幂等作用域唯一键可回读；外键和其他完整性错误必须保留 5xx。
+    original = exc.orig
+    args = getattr(original, "args", ())
+    if not isinstance(args, tuple) or len(args) < 2:
+        return False
+    return args[0] == 1062 and "uq_idempotency_records_scope" in str(args[1])
+
+
 def _prepare_audience(recipient_filter: dict[str, Any]) -> dict[str, Any]:
     audience: dict[str, Any] = {}
     tags = _canonical_tags(recipient_filter.get("tags") or [])
@@ -316,6 +325,8 @@ def create_campaign(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
+            if not _is_idempotency_scope_conflict(exc):
+                raise
             existing = session.execute(
                 select(IdempotencyRecord).where(
                     IdempotencyRecord.tenant_id == tenant_id,

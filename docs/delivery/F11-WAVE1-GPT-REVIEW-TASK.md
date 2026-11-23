@@ -139,6 +139,10 @@ reviewer 复评。
 IntegrityError 分类细化、worker 布尔语义和文档可读性，不阻断 F11 Wave-1
 技术合并。
 
+后续维护已关闭前两项：campaign.create 只对目标幂等唯一键执行冲突回读，
+外键/其他完整性错误保留失败；worker 遇到过期 generation 后继续领取下一
+pending validation。Campaign/Content Preset 全组 42 passed，Ruff/mypy 通过。
+
 ## 审核输出要求
 
 - 给出 `passed / changes_requested / blocked` 明确结论。
