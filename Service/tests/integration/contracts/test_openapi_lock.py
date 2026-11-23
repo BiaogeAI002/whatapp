@@ -19,6 +19,11 @@ def test_lock_file_exists():
 def test_handwritten_openapi31_covers_online_members():
     handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
     path = handwritten["paths"]["/online-members"]["get"]
+    lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    assert (
+        path["operationId"]
+        == lock["paths"]["/api/v1/online-members"]["get"]["operationId"]
+    )
     assert path["security"] == [{"M": []}]
     assert {p["name"] for p in path["parameters"]} == {"limit"}
     schemas = handwritten["components"]["schemas"]
@@ -371,3 +376,28 @@ def test_f11_01a_handwritten_contract_preserves_partial_scope_and_headers():
         schemas
     )
     assert "schedule" not in paths["/campaigns"]
+
+
+def test_branding_settings_contract_exposes_per_key_and_revision_surfaces():
+    schema = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    active = schema["paths"]["/api/v1/settings/{namespace}"]["get"]
+    candidate = schema["paths"]["/api/v1/settings/{namespace}/{key}"]["put"]
+    revisions = schema["paths"]["/api/v1/settings/{namespace}/revisions"]["get"]
+    validate = schema["paths"]["/api/v1/settings/{namespace}/validate"]["post"]
+    activate = schema["paths"]["/api/v1/settings/{namespace}/activate"]["post"]
+
+    assert active["security"] == [{"M": []}]
+    assert revisions["security"] == [{"M": []}]
+    assert candidate["responses"]["201"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/SingleEnvelope_SettingCandidateView_")
+    assert revisions["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/ListEnvelope_SettingRevisionSummaryView_")
+    assert validate["responses"]["202"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/SingleEnvelope_JobView_")
+    assert activate["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]["$ref"].endswith("/SingleEnvelope_SettingNamespaceView_")
+    assert "/api/v1/settings/branding" not in schema["paths"]

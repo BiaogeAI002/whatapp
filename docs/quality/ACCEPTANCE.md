@@ -718,3 +718,17 @@ AC21.01 的通知重试/通知日志部分。
 - 最终 Service 1142 passed；审核/备份定向 38 passed；聚合 coverage
   line 92.70% / branch 80.11% 通过。
 - T14-A local accepted；REV-040 independent review pending。
+
+## 2026-11-22 F19.01-A 租户文本品牌设置
+
+范围：API19 文本品牌六字段、per-key 候选、同步验证 Job、CAS 激活、
+defaults、revision 详情与 rollback。`settings.read` 只读，
+`settings.write` 纳入管理员 MFA；媒体、secret、其他 namespace 和平台设置
+不在本切片。
+
+- 真实 MySQL 覆盖并发 revision、validation/defaults 幂等、陈旧版本、
+  撤权、审计回滚和租户隔离。
+- 真实 Chrome 完成候选 v2→Job succeeded→激活→历史回滚、只读成员和租户隔离；
+  最终独立后端 1328 passed，line 92.90% / branch 80.61%。
+- 远端 ci-fast 与 ci-full 通过；完整 F19 和 AC19.01 仍部分，F19.01-B 继续
+  等待 DEC10/DEC13。

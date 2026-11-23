@@ -1,7 +1,6 @@
 """Unit tests for the read-only runtime log parser."""
 
 import json
-import os
 from pathlib import Path
 
 from app.modules.runtime_logs import service
@@ -201,21 +200,21 @@ def test_global_line_budget_caps_total_scan(
     (tmp_path / "app.jsonl").write_text(
         _line(
             {
-                "ts": "2026-11-03T05:00:01+0000",
-                "level": "INFO",
-                "logger": "app.core.request_logging",
-                "event": "http_access",
-                "request_id": "older",
-            }
-        )
-        + "\n"
-        + _line(
-            {
                 "ts": "2026-11-03T05:00:02+0000",
                 "level": "INFO",
                 "logger": "app.core.request_logging",
                 "event": "http_access",
                 "request_id": "newest",
+            }
+        )
+        + "\n"
+        + _line(
+            {
+                "ts": "2026-11-03T05:00:01+0000",
+                "level": "INFO",
+                "logger": "app.core.request_logging",
+                "event": "http_access",
+                "request_id": "older",
             }
         )
         + "\n",
@@ -225,78 +224,66 @@ def test_global_line_budget_caps_total_scan(
     rows = read_runtime_logs(tmp_path)
 
     assert len(rows) == 1
-    assert rows[0]["request_id"] == "newest"
 
 
-def test_global_budget_prefers_newest_file(
+def test_latest_lines_survive_when_file_exceeds_byte_budget(
     monkeypatch,
     tmp_path: Path,
 ):
-    monkeypatch.setattr(service, "_MAX_TOTAL_LINES", 1)
-    old_path = tmp_path / "app.jsonl"
-    new_path = tmp_path / "error.jsonl"
-    old_path.write_text(
-        _line(
-            {
-                "ts": "2026-11-03T05:00:00+0000",
-                "level": "INFO",
-                "logger": "app.core.request_logging",
-                "event": "http_access",
-                "request_id": "old-file",
-            }
+    monkeypatch.setattr(service, "_MAX_TOTAL_BYTES", 220)
+    lines = []
+    for index in range(1, 4):
+        lines.append(
+            _line(
+                {
+                    "ts": f"2026-11-03T05:00:0{index}+0000",
+                    "level": "INFO",
+                    "logger": "app.core.request_logging",
+                    "event": "http_access",
+                    "request_id": f"req-{index}",
+                    "status": 200,
+                }
+            )
         )
-        + "\n",
-        encoding="utf-8",
-    )
-    new_path.write_text(
-        _line(
-            {
-                "ts": "2026-11-03T05:59:59+0000",
-                "level": "ERROR",
-                "logger": "app.core.errors",
-                "event": "unhandled_error",
-                "request_id": "new-file",
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    os.utime(old_path, (1, 1))
-    os.utime(new_path, (2, 2))
+    (tmp_path / "app.jsonl").write_text("\n".join(lines) + "\n")
 
     rows = read_runtime_logs(tmp_path)
 
-    assert [row["request_id"] for row in rows] == ["new-file"]
+    assert rows[0]["request_id"] == "req-3"
 
 
-def test_same_timestamp_uses_stable_component_and_request_ordering(tmp_path: Path):
+def test_invalid_timestamp_and_untrusted_text_fields_are_omitted(tmp_path: Path):
+    records = [
+        {
+            "ts": "not-a-date",
+            "level": "INFO",
+            "logger": "app.core.request_logging",
+            "event": "http_access",
+            "request_id": "invalid-time",
+        },
+        {
+            "ts": "2026-11-03T05:00:02+0000",
+            "level": "INFO",
+            "logger": "untrusted\nlogger",
+            "event": "http_access",
+            "request_id": "invalid-component",
+        },
+        {
+            "ts": "2026-11-03T05:00:03+0000",
+            "level": "INFO",
+            "logger": "app.core.request_logging",
+            "event": "unknown event",
+            "request_id": "bad request id",
+            "code": "TOO-LONG-" + "X" * 200,
+        },
+    ]
     (tmp_path / "app.jsonl").write_text(
-        _line(
-            {
-                "ts": "2026-11-03T05:00:01+0000",
-                "level": "INFO",
-                "logger": "app.core.request_logging",
-                "event": "http_access",
-                "request_id": "req-a",
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    (tmp_path / "error.jsonl").write_text(
-        _line(
-            {
-                "ts": "2026-11-03T05:00:01+0000",
-                "level": "ERROR",
-                "logger": "app.core.errors",
-                "event": "unhandled_error",
-                "request_id": "req-b",
-            }
-        )
-        + "\n",
-        encoding="utf-8",
+        "\n".join(_line(record) for record in records) + "\n"
     )
 
     rows = read_runtime_logs(tmp_path)
 
-    assert [row["request_id"] for row in rows] == ["req-a", "req-b"]
+    assert len(rows) == 1
+    assert rows[0]["event"] == ""
+    assert rows[0]["request_id"] is None
+    assert rows[0]["metadata"] == {}

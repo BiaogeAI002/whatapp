@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "f21_01e_runtime_logs_read"
-down_revision: str | None = "d4a1b7c9e2f0"
+down_revision: str | None = "b8f3d1a6c942"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

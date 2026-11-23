@@ -2,6 +2,13 @@
 
 版本：0.3.0-draft，2026-09-14。文档任务与产品实现分别跟踪；只有获批范围和对应 AC 证据齐全才可标记完成。
 
+当前主线整合基线（2026-11-23）：
+
+- F19.01-A 文本品牌设置已连同配置迁移、验证 Job、CAS 激活、defaults、
+  revision 和 rollback 保留；媒体、secret、其他 namespace 仍归后续决策。
+- F21.01-E/F 采用当前加固版运行日志与在线成员实现；不关闭 F21 整体。
+- F11 Wave-1 继续 T07 主线；REV-050 修复完成后仍需合并后全量门禁与独立审核。
+
 > 执行阶段先用 `superpowers:writing-plans` 将已批准工作包转成包含实际测试代码、精确实现路径、预期失败/通过命令的小任务，再按 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 实施。本文是任务登记，不是已批准逐行代码计划。
 
 ## 当前实施与补审状态（2026-11-04）
@@ -21,7 +28,8 @@
   内容预设：预览只读当前 validation 物化结果；预设支持版本编辑、归档和
   Campaign 固定快照，不调用 provider。完整 F11.01/AC11.01 的
   schedule/send、report/recipients、媒体和带媒体预设仍未实现，
-  REV-050 等待 GPT 合并审查，不合并 `main`。
+  REV-050 已完成并发幂等、canonical hash、validation lease/generation、
+  受众上限和前端最小权限修复，等待合并后全量与独立审核，不合并 `main`。
 - F11.01 本批两份已冻结计划已实施：
   [收件人预览](../superpowers/plans/2026-11-03-f11.01-recipient-previews.md)
   与[无媒体本地内容预设](../superpowers/plans/2026-11-03-f11.01-content-presets.md)。

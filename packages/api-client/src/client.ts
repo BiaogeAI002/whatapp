@@ -173,6 +173,13 @@ export type AuditLogView = components['schemas']['AuditLogView']
 export type PlatformAuditLogView =
   components['schemas']['PlatformAuditLogView']
 export type NotificationLogView = components['schemas']['NotificationLogView']
+export type SettingNamespaceView = components['schemas']['SettingNamespaceView']
+export type SettingCandidateView = components['schemas']['SettingCandidateView']
+export type SettingRevisionView = components['schemas']['SettingRevisionView']
+export type SettingRevisionSummaryView =
+  components['schemas']['SettingRevisionSummaryView']
+export type SettingRevisionListEnvelope =
+  components['schemas']['ListEnvelope_SettingRevisionSummaryView_']
 export type RuntimeLogView = components['schemas']['RuntimeLogView']
 
 export type MessageTemplateApproval =

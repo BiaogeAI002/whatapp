@@ -1,5 +1,20 @@
 # 文档工作记录
 
+## 2026-11-23：F11 Wave-1 与当前主线整合
+
+- 将 `integration/f11-wave1` 从 `722a0da` 基线推进到含 F19.01-A、
+  F21.01-E、F21.01-F 的当前主线 `82e719c`，保留 F11.01-A 与
+  F21 Wave-2 增量。
+- F19.01-A 已保留：六字段文本品牌 per-key 候选、验证 Job、CAS 激活、
+  defaults、revision 和 rollback；媒体、secret、其他 namespace 仍不开放。
+- F21.01-E/F 采用当前主线加固版：运行日志尾部预算、字段白名单、
+  operationId 对齐、在线成员四键 DTO、M-only 与 `members.read` 权限门。
+- REV-050 修复 Campaign 同键并发创建回读、规范化 audience hash、
+  过期 validation 重领与 generation fence、10,000 受众上限及前端最小
+  权限/编辑 fallback 回归。
+- 合并后的唯一门禁完成后补录准确数字；不把分支本地证据当作完整 F11/
+  AC11.01 或生产验收。
+
 ## 2026-11-04：F11.01-A 收件人预览与无媒体内容预设
 
 - 继续沿 `T07 / F11.01 / AC11.01` 主线实施两份已冻结计划，不进入

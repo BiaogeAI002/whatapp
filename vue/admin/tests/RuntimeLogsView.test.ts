@@ -148,16 +148,4 @@ describe('RuntimeLogsView', () => {
     expect(wrapper.text()).not.toContain('本地演示')
     expect(wrapper.text()).not.toContain('business_error')
   })
-
-  it('renders an invalid timestamp as the raw value instead of Invalid Date', async () => {
-    vi.spyOn(api, 'listPlatformRuntimeLogs').mockResolvedValue({
-      data: [{ ...log, occurred_at: 'not-a-date' }],
-      trace_id: 'runtime-invalid-time',
-    })
-    const wrapper = render()
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('not-a-date')
-    expect(wrapper.text()).not.toContain('Invalid Date')
-  })
 })

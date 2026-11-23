@@ -2,6 +2,18 @@
 
 日期：2026-10-23；状态同步：2026-11-04。本文件集中记录已实施批次对其他功能、身份面、契约、前端、数据、观测和审核门禁的影响。这里记录的是影响范围，不替代 API 契约、验收标准或用户批准。
 
+## IMPACT-052：F19.01-A 租户文本品牌设置
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| 配置数据 | 新增 configuration head/revision/settings 与 `settings.read/write` 权限、`menu.settings` | 只开放 branding 六字段，不开放 secret、媒体或其他 namespace |
+| 生命周期 | per-key 候选创建、同步验证 Job、CAS 激活、defaults 和 revision rollback | 验证失败不能激活；旧 revision 不覆盖当前 active |
+| 身份/并发 | `settings.write` 纳入管理员 MFA；请求级 MFA、撤权和审计失败均 fail-closed | read 保持只读；不创建通用系统设置接口 |
+| 前端/契约 | `/settings` 接入真实 API；OpenAPI、Client、registry、SettingsView 和回滚提示同步 | Logo/Favicon 仍受 DEC10/DEC13 约束 |
+
+真实 Chrome/MySQL 已完成候选、验证、激活、只读、回滚与跨租户隔离；最终独立
+后端 1328 passed，line 92.90% / branch 80.61%，远端 ci-fast 与 ci-full 通过。
+
 > 当前状态：REV-016–042 共 27 项均已由当前 GPT 技术补审通过；修复 `27ce5fd` / `c6389ac` 已合并并推送，本次进度更新前 `main` / `origin/main = 722a0da`（代码修复基线 `c6389ac`）。
 > 各 IMPACT 的功能变化、测试数字和未覆盖范围记录该切片原始时点；当前后续功能状态见 [TASKS](TASKS.md) 与[进度文档](../progress/whatapp-development-progress.md)。完整产品/生产门槛不由补审自动关闭。
 

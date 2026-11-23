@@ -86,3 +86,8 @@ def test_jobs_cancel_requires_administrator_mfa():
 def test_jobs_retry_requires_administrator_mfa():
     assert "jobs.retry" in sec.ADMIN_PERMISSIONS
     assert "jobs.retry" not in sec.RESTRICTED_ALLOWED_PERMISSIONS
+
+
+def test_settings_write_requires_administrator_mfa():
+    assert "settings.write" in sec.ADMIN_PERMISSIONS
+    assert "settings.write" not in sec.RESTRICTED_ALLOWED_PERMISSIONS

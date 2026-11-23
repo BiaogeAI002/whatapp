@@ -35,6 +35,11 @@ SUPPORTED_ACTIONS = frozenset(
         "privacy_erase.fail",
         "notification.retry",
         "message.reconcile",
+        "settings.candidate_create",
+        "settings.defaults_create",
+        "settings.rollback_create",
+        "settings.validate",
+        "settings.activate",
     }
 )
 SUPPORTED_RESOURCE_TYPES = frozenset(
@@ -48,6 +53,8 @@ SUPPORTED_RESOURCE_TYPES = frozenset(
         "privacy_request",
         "notification",
         "message",
+        "setting_revision",
+        "setting_namespace",
     }
 )
 _FORBIDDEN_KEYS = frozenset(

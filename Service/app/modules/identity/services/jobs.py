@@ -97,6 +97,8 @@ def complete_job(
     resource_id: str,
     expected_resource_version: int,
     initiator_type: str = "member",
+    result_resource_type: str | None = None,
+    result_resource_id: str | None = None,
 ) -> dict[str, Any]:
     """同事务落一条 succeeded 作业行：发放邀请、重置通知这类同步工作保持契约 Job 形状
     （processed=succeeded=1、无失败计数、无租约），与领域 INSERT 一起提交或一起回滚。
@@ -113,6 +115,8 @@ def complete_job(
         initiator_type=initiator_type,
         initiator_id=initiator_id,
         expected_resource_version=expected_resource_version,
+        result_resource_type=result_resource_type,
+        result_resource_id=result_resource_id,
         status="succeeded",
         processed=1,
         succeeded=1,

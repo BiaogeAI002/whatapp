@@ -3321,3 +3321,165 @@ describe('F20.03-B dictionary transport', () => {
     })
   })
 })
+
+describe('F19.01-A branding settings transport', () => {
+  it('uses strict per-key, revision, validation and activation contracts', async () => {
+    const requests: Array<{ input: RequestInfo | URL; init?: RequestInit }> = []
+    const client = new ApiClient({
+      baseUrl: 'http://api.test',
+      fetchImpl: (async (input, init) => {
+        const path = String(input)
+        requests.push({ input, init })
+        if (path.endsWith('/auth/csrf')) {
+          return jsonResponse(200, {
+            data: { token: 'csrf-settings' },
+            trace_id: 'csrf',
+          })
+        }
+        if (path.endsWith('/settings/branding') && !init?.method) {
+          return jsonResponse(200, {
+            data: {
+              namespace: 'branding',
+              active_revision: 1,
+              version: 1,
+              entries: [{ key: 'system_name', value: 'ACME' }],
+            },
+            trace_id: 'settings',
+          })
+        }
+        if (path.includes('/settings/branding/footer_text')) {
+          return jsonResponse(201, {
+            data: {
+              candidate_version: 2,
+              base_version: 1,
+              validation: 'pending',
+            },
+            trace_id: 'candidate',
+          })
+        }
+        if (path.includes('/settings/branding/validate')) {
+          return jsonResponse(202, {
+            data: {
+              id: '11111111-1111-4111-8111-111111111111',
+              kind: 'settings_validate',
+              status: 'succeeded',
+              processed: 1,
+              succeeded: 1,
+              failed: 0,
+              resource: {
+                type: 'setting_revision',
+                id: '22222222-2222-4222-8222-222222222222',
+                url: null,
+              },
+              result_resource: null,
+              error_code: null,
+              created_at: '2026-11-22T12:00:00Z',
+              status_url: '/api/v1/jobs/11111111-1111-4111-8111-111111111111',
+              version: 1,
+            },
+            trace_id: 'validate',
+          })
+        }
+        if (path.includes('/settings/branding/revisions/2')) {
+          return jsonResponse(200, {
+            data: {
+              candidate_version: 2,
+              base_version: 1,
+              validation: 'passed',
+              validation_errors: [],
+              origin: 'candidate',
+              active: false,
+              values: { footer_text: '页脚' },
+              validation_job_id: '11111111-1111-4111-8111-111111111111',
+              created_at: '2026-11-22T12:00:00Z',
+              version: 2,
+            },
+            trace_id: 'revision',
+          })
+        }
+        if (path.includes('/settings/branding/revisions?')) {
+          return jsonResponse(200, {
+            data: [],
+            page: { limit: 20, next_cursor: null },
+            trace_id: 'revisions',
+          })
+        }
+        if (path.includes('/settings/branding/activate')) {
+          return jsonResponse(200, {
+            data: {
+              namespace: 'branding',
+              active_revision: 2,
+              version: 2,
+              entries: [],
+            },
+            trace_id: 'activate',
+          })
+        }
+        if (path.includes('/settings/branding/rollback')) {
+          return jsonResponse(201, {
+            data: {
+              candidate_version: 3,
+              base_version: 2,
+              validation: 'pending',
+            },
+            trace_id: 'rollback',
+          })
+        }
+        if (path.includes('/settings/branding/defaults')) {
+          return jsonResponse(201, {
+            data: {
+              candidate_version: 4,
+              base_version: 2,
+              validation: 'pending',
+            },
+            trace_id: 'defaults',
+          })
+        }
+        throw new Error(`unexpected request ${path}`)
+      }) as typeof fetch,
+    })
+
+    const active = await client.getSettings('branding')
+    const candidate = await client.createSettingCandidate(
+      'branding',
+      'footer_text',
+      '页脚',
+      1,
+      'settings-candidate-01',
+    )
+    const job = await client.validateSettingCandidate(
+      'branding',
+      2,
+      'settings-validate-001',
+    )
+    const revision = await client.getSettingRevision('branding', 2)
+    const listed = await client.listSettingRevisions('branding', { limit: 20 })
+    const activated = await client.activateSettingCandidate('branding', 2, 1)
+    const rollback = await client.rollbackSettingRevision(
+      'branding',
+      1,
+      2,
+      'settings-rollback-001',
+    )
+    const defaults = await client.restoreBrandingDefaults(
+      2,
+      'settings-defaults-001',
+    )
+
+    expect(active.data.active_revision).toBe(1)
+    expect(candidate.data.candidate_version).toBe(2)
+    expect(job.data.kind).toBe('settings_validate')
+    expect(revision.data.validation).toBe('passed')
+    expect(listed.page.next_cursor).toBeNull()
+    expect(activated.data.active_revision).toBe(2)
+    expect(rollback.data.candidate_version).toBe(3)
+    expect(defaults.data.candidate_version).toBe(4)
+    const writeHeaders = requests
+      .map(item => item.init?.headers)
+      .filter((headers): headers is HeadersInit => Boolean(headers))
+      .map(headers => new Headers(headers))
+    expect(writeHeaders.some(headers => headers.get('If-Match') === '"1"')).toBe(true)
+    expect(writeHeaders.some(headers => headers.get('Idempotency-Key') === 'settings-candidate-01')).toBe(true)
+    expect(writeHeaders.some(headers => headers.get('X-CSRF-Token') === 'csrf-settings')).toBe(true)
+  })
+})

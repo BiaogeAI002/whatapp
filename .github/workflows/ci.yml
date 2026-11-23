@@ -84,7 +84,11 @@ jobs:
             uv run pytest -q --cov-report=json:coverage.json
             uv run python scripts/check_coverage.py coverage.json
           else
-            uv run pytest -q --no-cov $BACKEND_PATHS
+            read -ra paths <<< "$BACKEND_PATHS"
+            for index in "${!paths[@]}"; do
+              paths[$index]="${paths[$index]#Service/}"
+            done
+            uv run pytest -q --no-cov "${paths[@]}"
           fi
       - name: boot and health smoke
         working-directory: Service

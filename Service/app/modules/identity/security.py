@@ -105,5 +105,6 @@ ADMIN_PERMISSIONS = frozenset(
         "notifications.read",
         "notifications.retry",
         "messages.reconcile",
+        "settings.write",
     }
 )

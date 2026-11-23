@@ -412,6 +412,32 @@ namespace 只允许 branding/security/messaging/translation/email/sms/storage。
 
 本轮明确 branding 的候选 key 白名单：system_name、description、logo_file_id、favicon_file_id、footer_text、footer_link、copyright、filing_number；Logo/Favicon 引用须已扫描/获授权发布，footer_link 仅允许 http(s) 且禁止 javascript/data 协议。服务端不因展示链接发起任意网络请求。恢复默认 POST `/settings/branding/defaults` M {}+If-Match -> 新 candidate_version，仍经校验/激活。
 
+F19.01-A tenant text branding 冻结子范围：
+
+- 只开放 `namespace=branding`，key 只允许 `system_name`、`description`、
+  `footer_text`、`footer_link`、`copyright`、`filing_number`。
+- 现有 per-key 候选、验证 Job、revision 详情、activate、rollback 和 branding
+  defaults 路径保持；不新增整 namespace PUT，也不提供同步验证端点。
+- 新增 `GET /settings/{namespace}/revisions` M（`settings.read`），query
+  `limit=20 [1,100]`、`cursor?`，按 `created_at DESC,id DESC` 返回
+  `ListEnvelope<SettingRevisionSummaryView>`；cursor 绑定 tenant+namespace+
+  查询，摘要不返回完整 values。
+- candidate/defaults/rollback 创建及 validate 必须带 `Idempotency-Key`；重复
+  validate 返回同一 `validation_job_id` Job；同一 key 绑定不同候选或请求时
+  返回 409 `IDEMPOTENCY_CONFLICT`。
+- `settings.write` 属于管理员 MFA 权限；`settings.read` 只读。GET
+  `/settings/{namespace}` 零写入，不因首次访问自愈配置；每次
+  `settings.write` 请求都复验当前会话 MFA，角色后授不能绕过 step-up。
+- `footer_link` 只允许绝对 http/https URL，拒绝凭据、fragment-only、危险协议
+  以及 TAB/CR/LF/DEL 等全部控制字符。
+- `settings_validate` Job 的 succeeded 表示验证已执行；revision 的
+  `validation=failed` 表示业务校验失败。
+- Logo/Favicon、secret、provider、其他 namespace 和 Platform Settings 继续
+  pending，不在 F19.01-A 开放。
+
+`SettingRevisionSummaryView={candidate_version,base_version,validation,origin,
+active,error_count,created_at}`。具体 values 通过 revision 详情读取。
+
 ### API20 文件、公告、字典（F20）
 
 F20.01-A 冻结私有联系人文件核心：POST `/files/upload-intents` M `files.write`+CSRF+Idempotency-Key `{filename,mime,size_bytes,purpose:"contact_import"}`，仅允许 `text/csv`、`application/vnd.ms-excel`、XLSX MIME 且不超过 10 MiB -> 201 `{file_id,upload_url,expires_at,version}`。`upload_url` 是 15 分钟、单对象、单次写入的 `/api/v1/file-uploads/{256-bit-token}`；服务端只存 token SHA-256，明文不接受客户端 storage key。响应丢失后的同内容幂等重试复用 File 并轮换尚未消费的 capability；已消费 token 重放 404 `UPLOAD_TOKEN_INVALID`，过期 410 `UPLOAD_TOKEN_EXPIRED`。

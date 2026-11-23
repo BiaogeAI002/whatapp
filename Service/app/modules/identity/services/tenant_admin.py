@@ -218,6 +218,15 @@ def create_tenant(
         )
         session.add(tenant)
         try:
+            session.flush()
+            from app.modules.settings.service import initialize_namespace_defaults
+
+            initialize_namespace_defaults(
+                session,
+                tenant.id,
+                tenant.name,
+                tenant.description,
+            )
             session.commit()
         except IntegrityError as exc:
             # 预检到落库之间他者抢先：唯一键兜底，回滚后与预检拒绝同语义同文案

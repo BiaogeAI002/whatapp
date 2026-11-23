@@ -9,10 +9,14 @@ import json
 import os
 import re
 import stat
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 _ALLOWED_FILE = re.compile(r"^(app|error)\.jsonl(?:\.([1-9]))?$")
+_COMPONENT = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+_METADATA_STRING = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
 _LEVELS = {"INFO": "info", "WARNING": "warning", "ERROR": "error", "CRITICAL": "error"}
 _SUMMARIES = {
     "http_access": "HTTP request finished",
@@ -34,7 +38,7 @@ def _allowed_files(root: Path) -> list[Path]:
     real_root = root.resolve()
     if not real_root.exists() or not real_root.is_dir():
         return []
-    files: list[tuple[float, str, Path]] = []
+    files: list[Path] = []
     for candidate in real_root.iterdir():
         if not _ALLOWED_FILE.match(candidate.name):
             continue
@@ -43,15 +47,8 @@ def _allowed_files(root: Path) -> list[Path]:
         resolved = candidate.resolve()
         if resolved.parent != real_root:
             continue
-        try:
-            modified_at = candidate.stat().st_mtime
-        except OSError:
-            continue
-        files.append((modified_at, candidate.name, candidate))
-    # Summary views are incident-first: rotated files with the newest mtime are
-    # scanned before older files when the global query budget is constrained.
-    files.sort(key=lambda item: (-item[0], item[1]))
-    return [item[2] for item in files]
+        files.append(candidate)
+    return files
 
 
 def _read_lines(
@@ -68,31 +65,31 @@ def _read_lines(
         file_stat = os.fstat(fd)
         if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_size > _MAX_BYTES:
             return [], 0
-        consumed_bytes = 0
+        read_size = min(file_stat.st_size, remaining_bytes)
+        offset = file_stat.st_size - read_size
+        os.lseek(fd, offset, os.SEEK_SET)
+        chunks: list[bytes] = []
+        remaining = read_size
+        while remaining:
+            chunk = os.read(fd, remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        raw = b"".join(chunks)
+        if offset > 0:
+            boundary = raw.find(b"\n")
+            if boundary < 0:
+                return [], read_size - remaining
+            raw = raw[boundary + 1 :]
         lines: list[str] = []
-        read_size = min(file_stat.st_size, remaining_bytes, _MAX_BYTES)
-        start = max(0, file_stat.st_size - read_size)
-        with os.fdopen(fd, "rb") as handle:
-            fd = -1
-            handle.seek(start)
-            text = handle.read(read_size).decode("utf-8", errors="replace")
-            candidates = text.splitlines(keepends=True)
-            if start > 0 and candidates:
-                # A mid-file seek can begin inside a JSON line; that partial
-                # fragment is unsafe to parse and is discarded.
-                candidates = candidates[1:]
-            for line in reversed(candidates):
-                encoded = line.encode("utf-8")
-                if len(encoded) > _MAX_LINE_BYTES:
-                    continue
-                if consumed_bytes + len(encoded) > remaining_bytes:
-                    break
-                consumed_bytes += len(encoded)
-                lines.append(line)
-                if len(lines) >= remaining_lines:
-                    break
-        lines.reverse()
-        return lines, consumed_bytes
+        for encoded in reversed(raw.splitlines()):
+            if len(lines) >= remaining_lines:
+                break
+            if len(encoded) > _MAX_LINE_BYTES:
+                continue
+            lines.append(encoded.decode("utf-8", errors="replace"))
+        return lines, read_size - remaining
     finally:
         if fd >= 0:
             os.close(fd)
@@ -108,23 +105,44 @@ def _parse_line(line: str) -> dict[str, Any] | None:
     level = _LEVELS.get(str(payload.get("level", "")).upper())
     if level is None:
         return None
+    occurred_at = payload.get("ts")
+    if not isinstance(occurred_at, str):
+        return None
+    try:
+        datetime.strptime(occurred_at, "%Y-%m-%dT%H:%M:%S%z")
+    except ValueError:
+        return None
+    component = payload.get("logger")
+    if not isinstance(component, str) or _COMPONENT.fullmatch(component) is None:
+        return None
     event = payload.get("event")
-    event = event if isinstance(event, str) else ""
+    event = event if isinstance(event, str) and event in _SUMMARIES else ""
     summary = _SUMMARIES.get(event, "Unstructured log message omitted")
     metadata: dict[str, Any] = {}
     for key in _METADATA_KEYS:
-        if key in payload and isinstance(payload[key], (str, int, float, bool)):
-            metadata[key] = payload[key]
+        value = payload.get(key)
+        if key in {"status", "duration_ms"} and type(value) is int:
+            metadata[key] = value
+        elif key == "completed" and type(value) is bool:
+            metadata[key] = value
+        elif key == "code" and isinstance(value, str) and _METADATA_STRING.fullmatch(value):
+            metadata[key] = value
     exc = payload.get("exc")
-    if isinstance(exc, dict) and isinstance(exc.get("type"), str):
-        metadata["exc_type"] = exc["type"]
+    exc_type = exc.get("type") if isinstance(exc, dict) else None
+    if isinstance(exc_type, str) and _METADATA_STRING.fullmatch(exc_type):
+        metadata["exc_type"] = exc_type
     request_id = payload.get("request_id")
+    request_id = (
+        request_id
+        if isinstance(request_id, str) and _REQUEST_ID.fullmatch(request_id)
+        else None
+    )
     return {
-        "occurred_at": str(payload.get("ts", "")),
+        "occurred_at": occurred_at,
         "level": level,
         "event": event,
-        "component": str(payload.get("logger", "external")),
-        "request_id": request_id if isinstance(request_id, str) else None,
+        "component": component,
+        "request_id": request_id,
         "summary": summary,
         "metadata": metadata,
     }
@@ -164,8 +182,5 @@ def read_runtime_logs(
             if request_id is not None and row["request_id"] != request_id:
                 continue
             rows.append(row)
-    rows.sort(
-        key=lambda row: (row["occurred_at"], row["component"], row["request_id"] or ""),
-        reverse=True,
-    )
+    rows.sort(key=lambda row: (row["occurred_at"],), reverse=True)
     return rows[:limit]
