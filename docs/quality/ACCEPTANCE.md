@@ -253,6 +253,11 @@ delete、H1B 页面或 provider 主动对账，不能关闭完整 AC21.02。
 workspace test/build 通过。真实组合 Chrome、远端 CI 与 REV-050 独立复审
 仍待完成。
 
+REV-050 复审修复后补充：audience tags/contact_ids 在哈希和持久化前稳定排序；
+同一幂等键的受众重排返回原 Campaign。validation 先以 `LIMIT 10,001` 读取
+去重 contact ID，超限时以 `CAMPAIGN_AUDIENCE_LIMIT_EXCEEDED` 在物化前失败，
+不再全量加载 Contact 或 Import 行。
+
 ## 2026-10-29 F21.02-H1A Platform Job 只读基础
 
 - rev39 建 global `platform_job_runs`，字段严格限定为当前 DATA-MODEL；

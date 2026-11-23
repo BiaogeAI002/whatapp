@@ -2,9 +2,10 @@
 
 日期：2026-11-04
 审核项：`REV-050`
-状态：**ready for GPT review；禁止合并 `main`，等待审核结论**
+状态：**独立复审 changes_requested；Important 修复与组合 smoke 已完成，等待复评**
 集成分支：`integration/f11-wave1`
-代码基线：`337d469`
+代码基线：`337d469`；REV-050 修复 `a3d0a39`；当前主线合并 `7b5301b`；
+合并后前端契约修复 `933e9be`
 
 ## 审核目标
 
@@ -108,6 +109,30 @@
 3. 独立页面缺少预冻结 TDD 计划是否构成合并阻断，或允许记录流程例外。
 4. 是否要求补组合 Chrome/MySQL 复验后才能合并。
 5. 是否允许进入 `main` 合并审核；本次任务本身不执行合并。
+
+## 2026-11-23 复审响应
+
+独立 reviewer 首轮结论为 `changes_requested`，无 Critical，提出 5 项
+Important / 3 项 Minor。处理结果：
+
+1. audience `tags`/`contact_ids` 在哈希和持久化前稳定排序；新增同一幂等键
+   下受众重排返回原 Campaign 的真实 MySQL 回归。
+2. API-CONTRACT/AC 登记 10,000 去重联系人上限；validation 先以
+   `LIMIT 10,001` 读取去重 contact ID，不在全量加载后才判断，超限在
+   `campaign_recipients` 物化前失败。
+3. 并发测试改为仅拦截包含新 Campaign 的 ORM flush，barrier 精确位于幂等
+   查询后、唯一键插入前，确定性覆盖 IntegrityError 回读路径。
+4. 同一合并构建完成 Campaign/validate、独立模板页、内容预设、F19 Settings、
+   F21 运行日志和在线成员真实 Chrome/MySQL smoke；证据位于
+   `docs/delivery/artifacts/f11-wave1-merged/`。
+5. 独立模板页缺少事前冻结 TDD 计划已记录在
+   [F11-WAVE1-PROCESS-CORRECTION](F11-WAVE1-PROCESS-CORRECTION.md)；
+   不追认事后计划，后续扩展继续受方向门禁约束。
+
+修复后 Campaign/Content Preset 全组 40 passed，Ruff/mypy 通过。合并后全量
+仍为唯一 MySQL 后端 1471 passed，line 92.80% / branch 80.37%；API Client
+63、Admin 355、全部 workspace lint/typecheck/test/build 通过。请求独立
+reviewer 复评。
 
 ## 审核输出要求
 

@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "preset": {
+    "id": "cb404a7e-02ab-4a00-ba08-da85f63ca77e",
+    "version": 2,
+    "provider_approved": false,
+    "archived": true
+  },
+  "campaign": {
+    "id": "f464a4b7-2227-46e6-b91f-9ef34c3c6a17",
+    "content_preset_id": "cb404a7e-02ab-4a00-ba08-da85f63ca77e",
+    "content_preset_version": 1
+  },
+  "scope_guard": {
+    "media_controls": false,
+    "schedule_or_send_controls": false
+  },
+  "fixed_snapshot_screenshot_sha256": "153053c4991b65d823c151bede7ff03bd6912b566c768673dc9fbacefe6a4e71",
+  "archived_screenshot_sha256": "3407608acd923e7373a40330c98671ebccc4ab10bb73b275943e1fab30b3b3c1"
+}

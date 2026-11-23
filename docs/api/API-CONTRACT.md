@@ -631,6 +631,7 @@ GET `/contact-imports/template` M query format=xlsx|csv -> 安全文件内容，
 Campaign 创建以 `variable_bindings` 替换原全局 variables。形如 {"customer_name":{"source":"recipient","key":"first_name","fallback":"客户"},"campaign_label":{"source":"literal","value":"已订阅活动"}}；每个变量仅一个 source（recipient/literal），不能同时提供两类值。recipient 取指定 import_id 行快照，或 source="contact" 的明确 display_name 字段；系统 whatsapp_number 只服务器提供。可显式 fallback，未设置且值缺失为 VARIABLE_MISSING。不能将统一字符串误用作不同客户姓名。
 
 recipient_filter 增加 import_id?，只允许 completed 且属于当前租户的 import。纯 contact_ids/tag 受众没有未声明的导入变量；依赖不存在的 first_name 时必须 fallback 或校验失败。POST `/campaigns/{id}/validate` 为每个 eligible 收件人渲染变量，记录 unresolved_count/errors/recipient_snapshot_hash；有未解决变量则禁止 schedule（409 CAMPAIGN_NOT_READY）。GET `/campaigns/{id}/recipient-previews` M 要求当前 `campaigns.read`、`contacts.read`、`messages.read`，query contact_id?、cursor、limit∈[1,100]；只读取当前未过期且 hash 未失效的 validation 物化行，按 contact UUID 升序返回
+Campaign validation 的受众最多 10,000 个去重联系人；服务以接触主键的有界查询判定，超限 Job 失败为 `CAMPAIGN_AUDIENCE_LIMIT_EXCEEDED`，在物化 `campaign_recipients` 前停止。
 `CampaignRecipientPreviewView={contact_id,display_name,phone_masked,eligibility,reason_code,variables,missing_variables,snapshot_hash}`。不返回完整号码、密文、source row、provider/JID 或正文模板载荷；未知 contact/campaign 为 404，无当前 validation 或过期 409，错误 cursor 400。响应 `private, no-store`，读取不得调用 provider、schedule、send、quota 或任何 mutation。
 
 validate 绑定内容/模板版本、受众和每行变量快照的总 hash；修改绑定/行选择/受众必须使旧验证失效。schedule 固定该快照，执行后导入或联系人编辑不改变已计划内容；执行时同意/权限/审批状态仍重新验证。隐私擦除优先于快照，受影响未发送任务取消而不是恢复已删除变量。

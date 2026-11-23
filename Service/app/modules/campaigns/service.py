@@ -157,12 +157,12 @@ def _prepare_audience(recipient_filter: dict[str, Any]) -> dict[str, Any]:
     audience: dict[str, Any] = {}
     tags = _canonical_tags(recipient_filter.get("tags") or [])
     if tags:
-        audience["tags"] = tags
+        audience["tags"] = sorted(tags)
     contact_ids = list(
         dict.fromkeys(str(value) for value in recipient_filter.get("contact_ids") or [])
     )
     if contact_ids:
-        audience["contact_ids"] = contact_ids
+        audience["contact_ids"] = sorted(contact_ids)
     import_id = recipient_filter.get("import_id")
     if import_id:
         audience["import_id"] = str(import_id)

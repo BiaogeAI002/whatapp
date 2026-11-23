@@ -166,18 +166,74 @@ def _run_validation(
     validation: CampaignValidation,
 ) -> None:
     conditions = _recipient_conditions(tenant_id, campaign.audience)
-    contacts = list(session.execute(select(Contact).where(*conditions)).scalars().all())
-    source_rows: dict[str, ContactImportRow] = {}
+    candidate_query = select(Contact.id)
     if campaign.source_import_id is not None:
+        candidate_query = candidate_query.join(
+            ContactImportRow,
+            ContactImportRow.contact_id == Contact.id,
+        ).where(
+            ContactImportRow.tenant_id == tenant_id,
+            ContactImportRow.import_id == campaign.source_import_id,
+            ContactImportRow.contact_id.is_not(None),
+            ContactImportRow.selected.is_(True),
+        )
+    contact_ids = list(
+        session.execute(
+            candidate_query.where(*conditions)
+            .distinct()
+            .order_by(Contact.id)
+            .limit(_AUDIENCE_LIMIT + 1)
+        )
+        .scalars()
+        .all()
+    )
+    if len(contact_ids) > _AUDIENCE_LIMIT:
+        raise ServiceError(
+            "CAMPAIGN_AUDIENCE_LIMIT_EXCEEDED",
+            "活动受众超过允许上限",
+            status_code=422,
+        )
+    contacts = (
+        list(
+            session.execute(
+                select(Contact)
+                .where(Contact.tenant_id == tenant_id, Contact.id.in_(contact_ids))
+                .order_by(Contact.id)
+            )
+            .scalars()
+            .all()
+        )
+        if contact_ids
+        else []
+    )
+    source_rows: dict[str, ContactImportRow] = {}
+    if campaign.source_import_id is not None and contact_ids:
+        ranked_rows = (
+            select(
+                ContactImportRow.id.label("id"),
+                func.row_number()
+                .over(
+                    partition_by=ContactImportRow.contact_id,
+                    order_by=(ContactImportRow.row_number, ContactImportRow.id),
+                )
+                .label("source_rank"),
+            )
+            .where(
+                ContactImportRow.tenant_id == tenant_id,
+                ContactImportRow.import_id == campaign.source_import_id,
+                ContactImportRow.contact_id.in_(contact_ids),
+                ContactImportRow.selected.is_(True),
+            )
+            .subquery()
+        )
+        first_source_ids = select(ranked_rows.c.id).where(
+            ranked_rows.c.source_rank == 1
+        )
         rows = list(
             session.execute(
-                select(ContactImportRow).where(
-                    ContactImportRow.tenant_id == tenant_id,
-                    ContactImportRow.import_id == campaign.source_import_id,
-                    ContactImportRow.contact_id.is_not(None),
-                    ContactImportRow.selected.is_(True),
-                )
-                .order_by(ContactImportRow.row_number, ContactImportRow.id)
+                select(ContactImportRow)
+                .where(ContactImportRow.id.in_(first_source_ids))
+                .order_by(ContactImportRow.contact_id)
             )
             .scalars()
             .all()
@@ -185,17 +241,7 @@ def _run_validation(
         for row in rows:
             if row.contact_id:
                 source_rows.setdefault(row.contact_id, row)
-    if campaign.audience.get("import_id"):
-        allowed = set(source_rows)
-        contacts = [contact for contact in contacts if contact.id in allowed]
     deduped: dict[str, Contact] = {contact.id: contact for contact in contacts}
-    contact_ids = list(deduped)
-    if len(contact_ids) > _AUDIENCE_LIMIT:
-        raise ServiceError(
-            "CAMPAIGN_AUDIENCE_LIMIT_EXCEEDED",
-            "活动受众超过允许上限",
-            status_code=422,
-        )
     latest_consent: dict[str, str] = {}
     if contact_ids:
         ranked_consent = (

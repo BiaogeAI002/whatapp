@@ -11,7 +11,6 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.modules.campaigns import cursor as campaign_cursor
-from app.modules.campaigns import service as campaign_service
 from app.modules.campaigns import validation as campaign_validation_service
 from app.modules.campaigns.models import Campaign, CampaignRecipient, CampaignValidation
 from app.modules.campaigns.validation import process_next_campaign_validation
@@ -198,17 +197,17 @@ def test_concurrent_campaign_create_same_key_returns_same_campaign(
 ):
     editor = campaign_setup["switch"](campaign_setup["editor"])
     barrier = Barrier(2)
-    original_prepare = campaign_service._prepare_audience
+    original_flush = Session.flush
 
-    def synchronize_after_idempotency_lookup(recipient_filter):
-        audience = original_prepare(recipient_filter)
-        barrier.wait(timeout=10)
-        return audience
+    def synchronize_before_campaign_insert(session):
+        if any(isinstance(item, Campaign) for item in session.new):
+            barrier.wait(timeout=10)
+        return original_flush(session)
 
     monkeypatch.setattr(
-        campaign_service,
-        "_prepare_audience",
-        synchronize_after_idempotency_lookup,
+        Session,
+        "flush",
+        synchronize_before_campaign_insert,
     )
     payload = {
         "name": "Concurrent campaign",
@@ -269,7 +268,7 @@ def test_campaign_hash_uses_canonical_audience_on_create_and_patch(
     )
     assert created.status_code == 201, created.text
     campaign = created.json()["data"]
-    assert campaign["recipient_filter"] == {"tags": ["vip", "lead"]}
+    assert campaign["recipient_filter"] == {"tags": ["lead", "vip"]}
     canonical_create = json.dumps(
         {
             "name": campaign["name"],
@@ -313,6 +312,41 @@ def test_campaign_hash_uses_canonical_audience_on_create_and_patch(
     assert changed["config_hash"] == hashlib.sha256(
         canonical_patch.encode()
     ).hexdigest()
+
+
+def test_campaign_create_reordered_audience_replays_same_idempotent_campaign(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    payload = {
+        "name": "Canonical replay",
+        "connection_id": campaign_setup["connection_id"],
+        "message_template_id": campaign_setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.display_name",
+                "fallback": "customer",
+            }
+        },
+    }
+    headers = _headers(editor, key="campaign-canonical-replay-key")
+    first = client.post(
+        "/api/v1/campaigns",
+        json={**payload, "recipient_filter": {"tags": ["vip", "lead"]}},
+        headers=headers,
+    )
+    replay = client.post(
+        "/api/v1/campaigns",
+        json={**payload, "recipient_filter": {"tags": ["lead", "vip"]}},
+        headers=headers,
+    )
+
+    assert first.status_code == 201, first.text
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["data"]["id"] == first.json()["data"]["id"]
+    assert replay.json()["data"]["config_hash"] == first.json()["data"]["config_hash"]
 
 
 def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(

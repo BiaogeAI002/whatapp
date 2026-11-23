@@ -16,8 +16,12 @@
   后端 **1471 passed**，line **92.80%** / branch **80.37%**；Ruff、mypy
   229 files、单一 Alembic head、契约 16 passed；API Client 63、Admin
   55 files / **355 passed**、全部 workspace test/build 通过。
-- 不把上述本地门禁当作完整 F11/AC11.01 或生产验收；真实组合 Chrome、
-  远端 CI 和独立 REV-050 复审仍需完成。
+- 同一合并构建完成真实 Chrome/MySQL 六面 smoke：Campaign 草稿/预检、
+  独立模板页、内容预设固定/归档、F19 Settings、F21 运行日志与在线成员；
+  证据见 `docs/delivery/artifacts/f11-wave1-merged/`。
+- 独立 REV-050 首轮复审无 Critical、5 Important；canonical audience、
+  有界受众查询、并发测试证明力、组合 Chrome 与流程纠正均已处理，等待复评。
+- 不把上述本地门禁当作完整 F11/AC11.01 或生产验收；远端 CI 和复评仍需完成。
 
 ## 2026-11-04：F11.01-A 收件人预览与无媒体内容预设
 

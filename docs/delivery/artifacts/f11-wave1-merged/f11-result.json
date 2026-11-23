@@ -1,0 +1,78 @@
+{
+  "status": "passed",
+  "templates": {
+    "approved_present": true,
+    "rejected_present": true,
+    "sync_error_code": "PROVIDER_CAPABILITY_UNSUPPORTED"
+  },
+  "campaign": {
+    "id": "49c59063-0fc7-4d06-8156-d40e54dc262d",
+    "version": 1,
+    "validation": {
+      "id": "98070c6d-46df-4ba4-b23f-a503852ca78a",
+      "campaign_id": "49c59063-0fc7-4d06-8156-d40e54dc262d",
+      "campaign_version": 1,
+      "config_hash": "e34e75dc1f3c760f2644e713033ee50445ed013548a7d5c616301c067c925dde",
+      "expires_at": "2026-11-23T12:42:36.157342Z",
+      "eligible_count": 1,
+      "suppressed_count": 1,
+      "errors": [
+        {
+          "code": "CONSENT_MISSING",
+          "variables": [],
+          "contact_id": "73b0828a-6675-4c27-bfb0-255e792b99b3"
+        },
+        {
+          "code": "VARIABLE_MISSING",
+          "variables": [
+            "first_name"
+          ],
+          "contact_id": "c70beb9a-15fb-4d7f-84af-5ec11a1b0b2a"
+        }
+      ],
+      "campaign": {
+        "id": "49c59063-0fc7-4d06-8156-d40e54dc262d",
+        "connection_id": "91be7b41-2d8f-4093-a7dd-85b50d11dda6",
+        "message_template_id": "17d36106-5bbb-4b93-946a-a902670610d2",
+        "name": "F11.01-A acceptance campaign",
+        "locale": "zh-CN",
+        "variable_bindings": {
+          "first_name": {
+            "source": "recipient.variables.first_name",
+            "fallback": null
+          }
+        },
+        "recipient_filter": {
+          "contact_ids": [
+            "14ec3022-fa91-4428-8c40-7f8e1dd49167",
+            "1c5fd65c-40b9-413e-84b1-1f36c89c7264",
+            "63f03a28-6f50-4379-93b9-b03b033b62ab",
+            "73b0828a-6675-4c27-bfb0-255e792b99b3",
+            "c70beb9a-15fb-4d7f-84af-5ec11a1b0b2a"
+          ],
+          "import_id": "9aeb3429-0576-494e-bbcf-a07b50a6fab6"
+        },
+        "content_preset_id": null,
+        "content_preset_version": null,
+        "content_preset_snapshot": null,
+        "config_hash": "e34e75dc1f3c760f2644e713033ee50445ed013548a7d5c616301c067c925dde",
+        "status": "draft",
+        "version": 1
+      }
+    },
+    "validation_cache_control": "private, no-store"
+  },
+  "recipient_previews": {
+    "status": "passed",
+    "rows": 4,
+    "masked_contacts": [
+      "+86****851c",
+      "+86****76df",
+      "+86****25e2",
+      "+86****a23a"
+    ],
+    "no_send_controls": true
+  },
+  "screenshot_sha256": "53bebc9a5c49f6789df261c5b1dd63ba809538c10f12cebb1a3dfd0f4a989cd4",
+  "isolated_campaigns_zero": true
+}
