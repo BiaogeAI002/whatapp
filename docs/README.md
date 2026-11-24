@@ -49,7 +49,7 @@
 - 功能基线：22 个功能组、66 条细分需求；观察事实、建议规则和条件范围分列。
 - 推演基线：66 条 F 各有 API/数据/状态/失败路径/AC 记录；全部 66 图另有业务字段处理行。来源覆盖不等于实现完成，条件功能不因纸面推演而变为已冻结。
 - 原文档冻结轮次只交付文档；当前已有获批功能实现与验收。自有业务契约不等于供应商 API，也不保证兼容旧截图接口。
-- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；手写 `OPENAPI-31.json` 仍保留 API10/API20 及若干历史 F21 路径的覆盖缺口，不能声称它是全产品完整 schema。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
+- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；AUD-04 已将手写 `OPENAPI-31.json` 对齐当前运行时（203 operations / 253 schemas），并由 `scripts/check_openapi_coverage.py` / `make check-contract-coverage` 防止再次漂移；REV-003 独立审核仍 pending。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
 - 未取得用户批准、外部能力核实和相应契约细化前，不创建产品骨架或运行旧部署命令。
 
 历史参考：[总体实施方案 V1](superpowers/plans/2026-09-13-whatsapp-platform-v1.md)。其技术栈、周期和合并建议均保留为历史候选，不升级为批准决定。

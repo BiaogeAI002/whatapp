@@ -155,6 +155,14 @@ API Client typecheck/test
 
 只有完成 REV-003，F08.03 才可开始 SDK/Demo 下载。
 
+#### REV-003 AUD-04 本地独立审查（2026-11-23）
+
+- 审查对象：`feat/aud04-rebaseline-20261123-180445`，基线 `8f7ef00`，复审 HEAD `92a4cfb`。
+- 3 轮全新只读 Codex 会话：Round 1 CHANGES_REQUESTED（1 High/2 Medium/1 Low）、Round 2 CHANGES_REQUESTED（1 Medium/1 Low）、Round 3 **PASS（0 findings）**。
+- 结论：手写 OpenAPI 203 operations / 253 schemas；platform-job 的 operationId/参数/响应表示按运行时锁对齐，旧中文说明恢复并由测试锁定；同步器未改写既有内容；权限/DTO/ErrorBody/敏感字段/产品边界未变。
+- 未验证：远端 CI **not_run**（Actions billing）、复审员未重跑全量测试、Chrome/全部 203 operation 运行时语义；最终本地门禁见 [AUD-04 交付记录](AUD04-OPENAPI-COVERAGE.md)。
+- 状态：**local independent review PASS；final human/main REV-003 decision pending**。见 [审查报告](AUD04-REV003-REVIEW.md)。
+
 ### REV-004 T05-C K 消息读取最终复查
 
 用户已批准 K 消息正文只读和最小字段范围，实现已在 `c28934b` 完成并通过本地验收。GPT/独立技术复查需要确认：

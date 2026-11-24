@@ -1,5 +1,43 @@
 # 文档工作记录
 
+## 2026-11-23：AUD-04 手写 OpenAPI 覆盖重基线
+
+- 用户要求开始 AUD-04；从 `main@8f7ef00` 新建
+  `feat/aud04-rebaseline-20261123-180445`，只移植冻结计划、checker/sync 与
+  快照测试，不移植旧分支的 `OPENAPI-31.json`。
+- 基线实测：运行时 203 operations / 293 schemas，手写文档 163 / 205，缺
+  40 operations / 48 schemas。
+- `sync_openapi_doc_coverage.py --write` 只补齐缺失项；语义对比确认同步器
+  未改写任何既有 path/operation/schema；仅 `GET /platform-jobs` 与
+  `GET /platform-jobs/{id}` 按当前运行时对齐 operationId/参数/响应表示，
+  并恢复旧中文响应说明（由快照测试锁定）。
+- 最终 checker：203 operations / 253 schemas；sync `--check` unchanged；
+  focused 33 tests passed；`make check-fast` 全绿（59 工具测试、357 后端
+  单测、Ruff、mypy 229、Admin 355、API Client 63）；JSON 与
+  `git diff --check` 通过。
+- 复审后最终全量 `make check-db`（schema
+  `wa_aud04_rebaseline_20261123_r3_test`）：迁移 upgrade→downgrade→upgrade
+  通过，**1474 passed**，coverage line **92.82% / branch 80.44%**，Ruff、
+  mypy 229，退出码 0；MySQL 开发产物测试包含在全量套件内，无 skip。
+- 门禁：`check-contract-coverage` 已接入 `make check` / `make check-fast`，
+  `ci.yml` 与 `ci-full.yml` 已接入。
+- 收尾：`make docs-check` 0 errors / 0 missing paths（257 路径核对）；
+  `pnpm --filter @wa/api-client run generate` 后 `git diff --exit-code`
+  无生成类型漂移；`pnpm -r run build` 通过（仅 chunk-size 警告）。
+- 本地首轮独立审查：CHANGES_REQUESTED（1 High/2 Medium/1 Low）。已修复
+  platform-job 响应说明（恢复中文 prose 并加锁定测试）、交付记录错误陈述、
+  `redacted_diff` 运行时测试引用和 docs/README 过期覆盖说明。
+- 第二轮独立复审：CHANGES_REQUESTED（1 Medium/1 Low：TASKS/IMPACT 仍未写明
+  响应表示对齐；冻结计划保留重基线前 42/52、175/249 和 ci-fast.yml 历史
+  口径）。已同步两份台账并在计划顶部标注历史快照。
+- 第三轮独立复审：**PASS，0 findings**；确认 203/253、platform-job 响应
+  语义、`redacted_diff` 运行时测试、门禁接线和产品边界；见
+  [审查报告](delivery/AUD04-REV003-REVIEW.md)。
+- 未运行：远端 CI（**not_run**，GitHub Actions 账户 billing/限额，不是代码
+  失败）；REV-003 独立审核待最终结论。
+- 未合并、未推送；REV-003 local independent review PASS（3 轮，0 findings），
+  最终人工/main 合并决定仍 pending。
+
 ## 2026-11-23：F11 Wave-1 与当前主线整合
 
 - 将 `integration/f11-wave1` 从 `722a0da` 基线推进到含 F19.01-A、

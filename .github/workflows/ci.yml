@@ -36,6 +36,7 @@ jobs:
           if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             git diff --check "$BASE_SHA" "$HEAD_SHA"
           fi
+          python3 scripts/check_openapi_coverage.py
           python3 scripts/test_impact.py \
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
