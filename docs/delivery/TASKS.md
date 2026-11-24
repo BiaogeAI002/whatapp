@@ -763,7 +763,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 - [x] 从 `main@8f7ef00` 新建 `feat/aud04-rebaseline-20261123-180445`，只移植冻结计划、checker/sync 与快照测试；不移植旧分支的 `OPENAPI-31.json`。
 - [x] 基线：运行时 203 operations / 293 schemas；手写文档 163 / 205；缺 40 operations / 48 schemas。
-- [x] `sync_openapi_doc_coverage.py --write` 只补齐 40/48；语义 diff 证明既有 operation/schema 未被改写；`GET /platform-jobs` 与 `GET /platform-jobs/{id}` 的 operationId/参数对齐当前运行时锁。
+- [x] `sync_openapi_doc_coverage.py --write` 只补齐 40/48；同步器未改写任何既有 operation/schema；`GET /platform-jobs` 与 `GET /platform-jobs/{id}` 的 operationId/参数/响应表示（inline ErrorBody、429 Retry-After）对齐当前运行时锁，旧中文响应说明已恢复。
 - [x] 结果：checker `203 operations, 253 schemas`；sync `--check` unchanged；33 项 focused tests passed；`make check-fast` 全绿（59 工具测试、357 后端单测、Ruff、mypy 229、Admin 355、API Client 63）；JSON/diff check passed。
 - [x] `check-contract-coverage` 接入 `make check` / `make check-fast`；`ci.yml` / `ci-full.yml` 接入。
 - [x] 全量 `make check-db`（schema `wa_aud04_rebaseline_20261123_r2_test`）：迁移往返通过，**1474 passed**，coverage line **92.82% / branch 80.44%**，Ruff、mypy 229、exit 0。

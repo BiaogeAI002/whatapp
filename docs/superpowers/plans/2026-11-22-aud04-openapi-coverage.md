@@ -1,5 +1,13 @@
 # AUD-04 OpenAPI Coverage Implementation Plan
 
+> **Rebaseline note (2026-11-23):** This plan was frozen against `722a0da`
+> (42 missing operations / 52 schemas; expected 175 / 249). The current-main
+> rebaseline actuals are **40 missing / 48** and **203 / 253 final**; see
+> `docs/delivery/AUD04-OPENAPI-COVERAGE.md`. The fast CI file is
+> `.github/workflows/ci.yml`; `ci-fast.yml` below is a historical name.
+> Counts and expected outputs below are historical and superseded by the
+> delivery record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the handwritten OpenAPI document cover every implemented HTTP operation, while preserving reviewed documentation-only semantics and failing CI on future path, method, schema or `$ref` drift.

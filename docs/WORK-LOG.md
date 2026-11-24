@@ -26,7 +26,10 @@
   无生成类型漂移；`pnpm -r run build` 通过（仅 chunk-size 警告）。
 - 本地首轮独立审查：CHANGES_REQUESTED（1 High/2 Medium/1 Low）。已修复
   platform-job 响应说明（恢复中文 prose 并加锁定测试）、交付记录错误陈述、
-  `redacted_diff` 运行时测试引用和 docs/README 过期覆盖说明；复审待跑。
+  `redacted_diff` 运行时测试引用和 docs/README 过期覆盖说明。
+- 第二轮独立复审：CHANGES_REQUESTED（1 Medium/1 Low：TASKS/IMPACT 仍未写明
+  响应表示对齐；冻结计划保留重基线前 42/52、175/249 和 ci-fast.yml 历史
+  口径）。已同步两份台账并在计划顶部标注历史快照；第三轮复审待跑。
 - 未运行：远端 CI（**not_run**，GitHub Actions 账户 billing/限额，不是代码
   失败）；REV-003 独立审核待最终结论。
 - 未合并、未推送；REV-003 independent review 仍 pending，覆盖通过不等于

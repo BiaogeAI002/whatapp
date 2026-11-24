@@ -1887,7 +1887,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 
 - 手写 OpenAPI 从 163 operations / 205 schemas 增至 203 / 253；运行时锁保持 203 / 293。
 - 新增 40 个已实现 operation 和 48 个依赖 schema；既有手写 operation/schema 未被同步器改写。
-- `GET /platform-jobs` 与 `GET /platform-jobs/{id}` 的 operationId/参数对齐当前运行时锁，保留手写说明。
+- `GET /platform-jobs` 与 `GET /platform-jobs/{id}` 的 operationId/参数/响应表示（inline ErrorBody、429 Retry-After）对齐当前运行时锁；旧中文响应说明已恢复并由快照测试锁定。
 - 新增标准库 checker/synchronizer、`check-contract-coverage` Make 目标、ci-fast/ci-full 门禁。
 - 不新增/修改产品 endpoint、权限、错误码、运行时 DTO、数据库模型、迁移或前端调用行为。
 - `make check-fast`、全量 `make check-db`（1474 passed，line 92.82% / branch 80.44%）、`make docs-check`、生成 TypeScript 无漂移、workspace build 均通过；远端 CI（not_run，Actions billing）与 REV-003 尚未完成。

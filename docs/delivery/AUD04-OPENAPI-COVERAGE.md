@@ -94,6 +94,13 @@ Not run in this worktree:
   all private-repo jobs at startup. Local `make check-fast` and `make check-db`
   are the current evidence; this is not a code or test failure.
 
+## Local Independent Review
+
+- Round 1 (2026-11-23): CHANGES_REQUESTED — 1 High / 2 Medium / 1 Low.
+- Round 2 (2026-11-23): CHANGES_REQUESTED — 1 Medium / 1 Low (ledger wording
+  and plan historical counts); fixed.
+- Round 3: pending.
+
 ## Residual Boundaries
 
 - FastAPI-generated descriptions are not a substitute for API owner review.
