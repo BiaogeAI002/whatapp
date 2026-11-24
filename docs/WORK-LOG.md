@@ -14,11 +14,14 @@
   focused 32 tests passed；`make check-fast` 全绿（58 工具测试、357 后端
   单测、Ruff、mypy 229、Admin 355、API Client 63）；JSON 与
   `git diff --check` 通过。
+- 全量 `make check-db`（schema `wa_aud04_rebaseline_20261123_r2_test`）：
+  迁移 upgrade→downgrade→upgrade 通过，**1474 passed**，coverage line
+  **92.82% / branch 80.44%**，Ruff、mypy 229，退出码 0；MySQL 开发产物
+  测试包含在全量套件内，无 skip。
 - 门禁：`check-contract-coverage` 已接入 `make check` / `make check-fast`，
   `ci.yml` 与 `ci-full.yml` 已接入。
-- 未运行：完整 `make check`（真实 MySQL/coverage）、MySQL 开发产物测试
-  （无 `DATABASE_URL`）、生成 TypeScript（运行时锁未变）、远端 CI（main
-  CI 当前启动失败）。
+- 未运行：生成 TypeScript（运行时锁未变）、远端 CI（**not_run**，GitHub
+  Actions 账户 billing/限额，不是代码失败）；REV-003 独立审核待申请。
 - 未合并、未推送；REV-003 independent review 仍 pending，覆盖通过不等于
   REV-003 passed。
 ## 2026-11-23：F11 Wave-1 与当前主线整合

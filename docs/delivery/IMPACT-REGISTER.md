@@ -1890,4 +1890,4 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 - `GET /platform-jobs` 与 `GET /platform-jobs/{id}` 的 operationId/参数对齐当前运行时锁，保留手写说明。
 - 新增标准库 checker/synchronizer、`check-contract-coverage` Make 目标、ci-fast/ci-full 门禁。
 - 不新增/修改产品 endpoint、权限、错误码、运行时 DTO、数据库模型、迁移或前端调用行为。
-- `make check-fast` 已通过（58 工具测试、357 后端单测、Ruff、mypy 229、Admin 355、API Client 63）；完整 `make check`、MySQL 开发产物测试、生成 TypeScript 与远端 CI 尚未在本分支验证；REV-003 仍 pending。
+- `make check-fast` 与全量 `make check-db` 已通过（1474 passed，line 92.82% / branch 80.44%，Ruff，mypy 229，exit 0）；生成 TypeScript、远端 CI（not_run，Actions billing）与 REV-003 尚未完成。
