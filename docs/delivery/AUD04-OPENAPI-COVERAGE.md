@@ -69,17 +69,20 @@ Executed on 2026-11-23 in
 - `make check-fast`: pass — OpenAPI coverage 203/253, 58 scripts tests, 357
   backend unit tests, Ruff passed, mypy 229 files, Admin 355 tests, API Client
   63 tests, all workspace lint/typecheck/test jobs exited 0.
+- `make check-db` (schema `wa_aud04_rebaseline_20261123_r2_test`): pass —
+  migration upgrade→downgrade→upgrade, **1474 passed**, coverage gate line
+  **92.82%** / branch **80.44%**, Ruff all checks, mypy 229 files, exit 0.
+  The full suite included the MySQL developer artifact tests; no skips.
 - `python3 -m json.tool docs/api/OPENAPI-31.json`: pass.
 - `git diff --check`: pass.
 
 Not run in this worktree:
 
-- Full `make check` with a real MySQL `_test` schema and full backend coverage.
-- MySQL developer artifact tests: no `DATABASE_URL` / isolated `_test` schema.
 - Generated TypeScript: the runtime lock did not change; regeneration is still
   required in the final merged gate.
-- Remote CI: `main` Actions jobs currently fail at startup; see
-  `docs/quality/CI-AND-ACCEPTANCE.md` and the latest Actions run.
+- Remote CI: **not_run** — GitHub Actions account billing/spending limit blocks
+  all private-repo jobs at startup. Local `make check-fast` and `make check-db`
+  are the current evidence; this is not a code or test failure.
 
 ## Residual Boundaries
 
