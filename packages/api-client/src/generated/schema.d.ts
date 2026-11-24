@@ -1609,6 +1609,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/messages/{id}/attachment-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Message Attachment Ticket */
+        post: operations["create_message_attachment_ticket_api_v1_messages__id__attachment_tickets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/messages/{id}/reconciliation": {
         parameters: {
             query?: never;
@@ -5066,6 +5083,29 @@ export interface components {
             /** Sort */
             sort: number;
         };
+        /** MessageAttachmentView */
+        MessageAttachmentView: {
+            /** Downloadable */
+            downloadable: boolean;
+            /** Error Code */
+            error_code?: string | null;
+            /** Filename */
+            filename?: string | null;
+            /**
+             * Media Type
+             * @enum {string}
+             */
+            media_type: "image" | "document";
+            /** Mime */
+            mime?: string | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_fetch" | "fetching" | "retrying" | "scanning" | "ready" | "rejected" | "failed";
+        };
         /** MessageCursorRequest */
         MessageCursorRequest: {
             /**
@@ -5138,6 +5178,7 @@ export interface components {
         };
         /** MessageView */
         MessageView: {
+            attachment?: components["schemas"]["MessageAttachmentView"] | null;
             /** Body */
             body?: string | null;
             /** Caption */
@@ -20205,6 +20246,120 @@ export interface operations {
             };
         };
     };
+    create_message_attachment_ticket_api_v1_messages__id__attachment_tickets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_DownloadTicketView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     reconcile_message_api_v1_messages__id__reconciliation_post: {
         parameters: {
             query?: never;
@@ -20228,6 +20383,10 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
+                    /** @description Current message version */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {

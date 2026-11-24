@@ -181,6 +181,19 @@ T04-A 机读冻结：GET `/conversations` M（messages.read），query connectio
 
 T04-B F06.02A 冻结子集：本轮只开放 M 身份、纯文本、purpose=`service`、business_basis.type=`inbound_reply` 的外发闭环；K/API key、媒体、模板、营销、群组、历史全量与通用 retry 继续延期。
 
+F06.02B 入站媒体冻结子集：可信 Evolution 私聊 `imageMessage`/`documentMessage`
+创建 `kind=media` 消息和一对一 `message_attachments`，状态为
+`pending_fetch/fetching/retrying/scanning/ready/rejected/failed`。独立 worker
+只按同 tenant+connection 的精确 `external_message_id` 调用
+`POST /chat/getBase64FromMediaMessage/{instance}`；解码前和真实字节均受
+`file_upload_max_bytes`（默认及上限 10 MiB）约束。字节进入私有隔离区后创建
+`files(purpose=message_attachment, created_by=null)`，真实 MIME 必须属于
+JPEG/PNG/WebP/PDF/TXT/DOC(X)/XLS(X)/PPT(X) 且与 provider 声明一致，ClamAV
+clean 后才可读。精确消息关联只使用请求体 `message.key.id`；Evolution 媒体
+响应不回显该 key，响应 `mediaType` 必须与 attachment 的 image/document 类型一致。
+
+`MessageAttachmentView={status,media_type:image/document,filename?,mime?,size_bytes?,downloadable,error_code?}`。M `MessageView` 返回嵌套 attachment，K `ApiMessageView` 不返回附件、caption、file_id 或供应商 ID。`POST /messages/{id}/attachment-tickets` 要求 M、`messages.read` 和 CSRF，返回 60 秒、同 member/M auth session 的 `ticket_url/expires_at`；实际字节继续走 `/file-downloads/{ticket}`，每次读取重验 session、member、tenant、`messages.read`、附件和 File ready。JPEG/PNG/WebP 可 inline，文档使用 attachment disposition。消息附件不出现在通用 `/files` 列表/详情/票据/删除中，只能由 Contact 隐私擦除删除字节。
+
 T05-C K 只读冻结子集：API key 可声明 `messages.read`。K 使用 `X-API-Key` 且无 M Cookie 时，只可 GET `/conversations`、`/conversations/{id}`、`/conversations/{id}/messages`、`/messages/{id}`；所有会话/消息必须属于 `resource_scope.connection_ids`，范围过滤在 SQL 分页前执行，cursor 锚点也必须仍在授权连接范围内。K 会话 DTO 不返回成员专属 `unread_count`、`assigned_membership_id` 或原始 `external_chat_id`，只返回联系人展示名、脱敏手机号和必要会话元数据；K 消息 DTO 返回正文、方向、类型、时间、状态和版本，不返回 `caption`、`file_id`、`external_message_id` 等供应商/媒体内部字段。K 的 `q` 仅匹配联系人显示名，不搜索完整或部分手机号、外部 JID。K 请求未读筛选返回 403；reply-bases、mark-read、PATCH、assign、ensure、POST messages、API key/auth 和其他写接口统一 401。M 的原读取行为不变。
 
 GET `/conversations/{id}/reply-bases` M（messages.read），query limit∈[1,50] 默认 20 -> SingleEnvelope<ReplyBasesView>。ReplyBasesView={conversation_id,connection_ready,allowed_purposes:["service"],bases:ReplyBasisView[]}；ReplyBasisView={type:"inbound_reply",id,body_preview≤160,occurred_at}。只返回同 tenant、同 conversation、direction=inbound、kind=text 且存在可信 external_message_id 的消息；按 seq 倒序；不返回凭据或业务证明全文。connection_ready 只表示发送前静态条件（active 连接、非空外部会话、未抑制联系人），不替代发送事务和 worker 的实时复核。

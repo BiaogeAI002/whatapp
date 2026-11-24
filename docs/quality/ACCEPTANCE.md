@@ -743,3 +743,36 @@ defaults、revision 详情与 rollback。`settings.read` 只读，
   最终独立后端 1328 passed，line 92.90% / branch 80.61%。
 - 远端 ci-fast 与 ci-full 通过；完整 F19 和 AC19.01 仍部分，F19.01-B 继续
   等待 DEC10/DEC13。
+
+## 2026-11-20 F06.02B 入站图片与文档
+
+范围：M-only Evolution image/document webhook、精确 provider 读取、私有
+quarantine、ClamAV、附件 DTO/ticket、通用 File 隔离和隐私擦除；不包含媒体
+外发、模板、营销、K 发送、群组、音频或视频。
+
+- rev `f0602b1c3d4e` 新增 `message_attachments` 和系统拥有的
+  `message_attachment` File；迁移 downgrade/upgrade 和 `alembic check`
+  通过；存在媒体 metadata/File 时 downgrade 在任何 DDL 前 fail-closed。
+- webhook 只落消息/caption/attachment 元数据；重放不重复。worker 仅按精确
+  external message ID 拉取，base64 解码前后均受 10 MiB 限制，声明/探测
+  MIME 必须一致；响应流有界，响应 mediaType 必须与 image/document
+  attachment 一致。Evolution 响应不回显 key，精确关联由请求体建立。
+- fetch/scan 各有五次上限与 lease/generation；generation 隔离私有存储，
+  旧 worker 不得删除新 worker 字节；scan retry 不重复 provider fetch，
+  且不得把隐私擦除后的 File 从 deleted 复活为 ready。感染字节删除失败进入
+  有界清理重试，不静默提交 rejected。
+- M `MessageView.attachment` 和 60 秒同 member/M auth session ticket 通过；
+  K 不返回 caption/file_id/attachment；通用 File API 对消息附件统一隔离。
+- 跨租户使用原 ticket 返回 404；跨 M session/撤权返回 403。
+- Contact 媒体消息可从真实预检完成到附件字节、ticket、attachment/message、
+  Job 和 receipt；不留外键失败或伪造成功。媒体仍在 scanning 等活动状态时
+  Job 保持 retrying，扫描终态后可继续完成。
+- HTML/SVG/XML 伪装 `text/plain`、408/425/429 永久化、Provider 无界响应、
+  repr 字节泄漏和媒体日志字段漂移均有回归。
+- 真实 ClamAV：普通内容 `clean`，完整 EICAR `infected`。API Client 57
+  passed；Admin 302 passed；Vue 附件组件和消息工作台定向 16 passed。
+- 最终审核修正后真实 MySQL 全量 **1345 passed / 39m54s**，line **92.42%**、
+  TOTAL **90%**；Ruff、mypy 198 files、Alembic 往返和文档/契约回归通过。
+- 当前 Evolution 无 `open` 实例，真实图片/文档收发和 Chrome 外部截图
+  `not_run`；F06.02B 保持 local accepted、GPT technical review passed、
+  merge pending，不标 connected。

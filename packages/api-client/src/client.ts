@@ -135,6 +135,8 @@ export type ConversationListEnvelope = {
   trace_id: string
 }
 export type MessageView = components['schemas']['MessageView']
+export type MessageAttachmentView =
+  components['schemas']['MessageAttachmentView']
 export type ApiMessageView = components['schemas']['ApiMessageView']
 export type MessageListEnvelope = {
   data: MessageView[]
@@ -2206,6 +2208,49 @@ export class ApiClient {
       { csrf: true, ifMatch: `"${version}"`, idempotencyKey },
     )
   }
+
+
+  createMessageAttachmentTicket(
+    messageId: string,
+  ): Promise<Envelope<DownloadTicketView>> {
+    return this.request<Envelope<DownloadTicketView>>(
+      `/api/v1/messages/${encodeURIComponent(messageId)}/attachment-tickets`,
+      { method: 'POST' },
+      { csrf: true },
+    )
+  }
+
+  async downloadPrivateBlob(ticketUrl: string): Promise<Blob> {
+    if (!ticketUrl.startsWith('/api/v1/file-downloads/')) {
+      throw new ApiError('internal', '无效的私有下载票据', 0)
+    }
+    const fetchFn = this.options.fetchImpl ?? fetch
+    const response = await fetchFn(`${this.options.baseUrl ?? ''}${ticketUrl}`, {
+      credentials: 'include',
+    })
+    if (!response.ok) {
+      let body: unknown
+      try {
+        body = await response.json()
+      } catch {
+        body = null
+      }
+      const error = isRecord(body) && isRecord(body.error) ? body.error : null
+      throw new ApiError(
+        error && typeof error.code === 'string' ? error.code : 'internal',
+        error && typeof error.message === 'string'
+          ? error.message
+          : `HTTP ${response.status}`,
+        response.status,
+        error?.details,
+        isRecord(body) && typeof body.trace_id === 'string'
+          ? body.trace_id
+          : undefined,
+      )
+    }
+    return response.blob()
+  }
+
 
   updateConversation(id: string, body: PatchConversationRequest, version: number): Promise<Envelope<ConversationView>> {
     return this.request<Envelope<ConversationView>>(`/api/v1/conversations/${encodeURIComponent(id)}`, {

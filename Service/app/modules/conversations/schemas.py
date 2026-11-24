@@ -67,6 +67,24 @@ class MarkConversationReadRequest(StrictRequest):
     last_message_id: UUID
 
 
+class MessageAttachmentView(BaseModel):
+    status: Literal[
+        "pending_fetch",
+        "fetching",
+        "retrying",
+        "scanning",
+        "ready",
+        "rejected",
+        "failed",
+    ]
+    media_type: Literal["image", "document"]
+    filename: str | None = Field(default=None, max_length=255)
+    mime: str | None = Field(default=None, max_length=100)
+    size_bytes: int | None = Field(default=None, ge=1)
+    downloadable: bool
+    error_code: str | None = Field(default=None, max_length=80)
+
+
 class MessageView(BaseModel):
     id: UUID
     conversation_id: UUID
@@ -81,6 +99,7 @@ class MessageView(BaseModel):
     status: str | None = Field(default=None, max_length=40)
     version: int = Field(ge=1)
     reconciliation_required: bool = False
+    attachment: MessageAttachmentView | None = None
 
 
 class ApiMessageView(BaseModel):

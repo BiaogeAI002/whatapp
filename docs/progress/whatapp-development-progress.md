@@ -15,7 +15,7 @@
 | F01–F03 身份、组织、权限 | M/P/S 身份、MFA、会话、组织、成员、角色、资源授权、支持访问及域名验证任务的活动版本串行化与执行前撤权复验 | 短信/OAuth 等未批准渠道 | 3 个功能域当前批准范围完成 |
 | F04 工作台 | 产品目录、显式 partial 聚合 | KPI、最近会话、排行和完整指标时间范围 | 部分完成，后续 T10 |
 | F05 企业连接 | Evolution 扫码、分配、检查、撤销、归档、能力及事件详情 | 实时推送和其他后续扩展 | 当前批准范围完成 |
-| F06 消息 | 入站归一化、会话/消息读取、成员独立已读、文本服务回复、回执与 unknown 对账；K 只读 | 媒体、模板、营销、K 发送、群组及历史全量 | 部分完成，后续 T04/T07 |
+| F06 消息 | 入站文本/图片/文档归一化、私有附件扫描与下载、会话/消息读取、成员独立已读、文本服务回复、回执与 unknown 对账；K 只读 | F06.02B 合并审查与真实 provider/Chrome smoke；媒体外发、模板、营销、K 发送、群组及历史全量 | 部分完成；F06.02B 本地实现 accepted、技术复查 passed，外部待补 |
 | F07 客服 | 管理端会话内核、claim/CAS、转交、状态流转、独立未读、话术 | 公开访客入口、邀请、发布页绑定及翻译 | 部分完成，F07.01-B 依赖 T09 |
 | F08 开发者 | Key 生命周期、请求记录/观测、K 只读、评审工件下载及 read_connection 测试 | sandbox_send、计费型用量/账单、额度 UI、K 发送 | 部分完成，后续 T05/DEC09 |
 | F09 关键词 | 规则版本、命中、本地有界扫描 | 不包含未来未批准扩展 | 当前批准范围完成 |
@@ -633,3 +633,15 @@ flowchart LR
   `/members` 和 `/conversations`；通用 Job create/physical delete 保持 405，
   人工补账保持零 provider 调用与 tenant-B 零写入。
 - REV-049 记录 reviewed/connected；仍等待后续 GPT 审查合并 `main`。
+
+### T04-B F06.02B：M-only 入站图片与文档
+
+- 可信 Evolution `imageMessage`/`documentMessage` 创建 `kind=media` 消息、caption 和一对一 `message_attachments`；重放不重复。
+- `message_media_worker` 按同 tenant/connection 的精确 `external_message_id` 调用 Evolution 媒体读取；解码前限长，真实字节上限 10 MiB。
+- JPEG/PNG/WebP/PDF/TXT/DOC(X)/XLS(X)/PPT(X) 需声明/探测 MIME 一致；字节进入私有 quarantine，ClamAV clean 后才 ready。
+- `files.purpose=message_attachment` 只允许系统创建人，不在通用 `/files` 列表、详情、票据、删除中暴露；Contact 隐私擦除继续可清字节。
+- M `MessageView.attachment` 返回安全元数据；`POST /messages/{id}/attachment-tickets` 返回 60 秒同会话票据，图片 inline、文档下载；K 无附件字段。
+- 消息工作台新增附件状态、图片、文档、扫描拒绝和失败展示；不提供 provider URL、公开链接或重发按钮。
+- GPT 两轮发现的问题已修复，最终窄范围复审批准 `3eaf08b` 进入后续合并审查且无剩余阻断项。最终全量 1345 passed。
+- F06.02B 本地真实 MySQL/ClamAV 与 UI 实现完成，真实 Evolution/Chrome 外部 smoke 为 `not_run`，不标 connected；也不表示媒体外发/模板/营销/K 发送/群组完成。
+- 真实浏览器已发送文本并由 Evolution 返回外部 ID，单一消息、单一 attempt、幂等重放、worker 重启不重发与额度 consumed 均已核对；目标设备随后产生真实 `DELIVERY_ACK → READ`，扁平事件以 `keyId` 正确关联外部消息，页面显示“已读”，目标手机还回复“111”经实时 webhook 入站。F06.02A 转 connected。证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。

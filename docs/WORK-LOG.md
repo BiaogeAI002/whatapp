@@ -62,6 +62,64 @@
   reviewer 基于 `dab1f19` 复评无 Critical/Important，结论 Ready to merge Yes。
 - 不把上述本地门禁当作完整 F11/AC11.01 或生产验收；远端 CI 和复评仍需完成。
 
+## 2026-11-20 F06.02B 入站图片与文档
+
+- 用户批准首刀后，先落盘设计规格和 9-Task TDD 计划，再在
+  `feat/f06.02b-inbound-media` 独立分支实施；未合并 `main`。
+- 新增迁移 `f0602b1c3d4e`：`message_attachments`、File purpose
+  `message_attachment` 与系统创建人形状约束；迁移往返和 `alembic check`
+  零漂移。
+- Evolution image/document webhook 只落消息元数据和 pending attachment；
+  精确 message ID 由独立 worker 拉取，10 MiB/MIME/hash 校验后进入私有
+  quarantine，ClamAV clean 才 ready。
+- M `MessageView.attachment` + 60 秒同 member/M auth session ticket；图片
+  inline、文档下载；通用 `/files` 列表/详情/票据/删除隔离消息附件，
+  Contact 隐私擦除仍可删字节。
+- Vue 消息工作台显示接收/扫描/ready/rejected/failed 状态，不暴露 provider
+  URL 或自动重发。
+- 自审补了两项真实竞态：旧 fetch generation 不再删除新 generation 的私有
+  字节；扫描完成不再把隐私擦除后的 deleted File 复活为 ready。
+- 独立 reconciliation worker 的 metadata 测试发现 `message_attachments`
+  FK 依赖 media model 注册；已让 conversations model 注册 files metadata，
+  避免脱离 app factory 的 worker 建表排序失败。
+- 定向真实 MySQL、API Client、Admin、Ruff、mypy 和全 workspace 前端门禁通过；
+  最终后端 1329 passed、line 92.41% / branch 80.58%；真实 ClamAV
+  clean/EICAR 通过。当前 Evolution 无 open 实例，真实媒体 webhook/Chrome
+  外部 smoke 为 `not_run`，因此 F06.02B 不标 connected。
+
+### 2026-11-20 F06.02B GPT 首轮阻断项修正
+
+- GPT 审核任务 `01a1fca4-e1fd-78d0-ae6b-afe6a4b45d18` 首轮结论为不可
+  合并：真实 Contact 媒体擦除不受支持且外键顺序缺失；感染字节删除失败被
+  静默忽略。另发现活动文档伪装、429 永久失败、Provider 响应无界读取、
+  迁移降级丢映射、repr 泄漏和契约/日志漂移。
+- 先观察到真实媒体擦除测试在预检短路，再推进到 `MessageAttachment` 外键
+  失败；最终按 File 字节/ticket -> attachment/message -> Job/audit/receipt
+  顺序通过真实 MySQL 端到端。附件行在消息删除前显式清理。
+- 感染文件不再先提交终态：物理删除失败进入
+  `MEDIA_QUARANTINE_DELETE_FAILED` 清理重试，重试不重新扫描，超过扫描
+  上限后明确 `failed`，避免把同一字节重新“洗白”。
+- `text/plain` 的已知 HTML/SVG 等活动根元素在隔离前拒绝，普通 `<3` 和
+  `<customer note>` 文本保持可接收；408/425/429 进入有界重试；Evolution
+  媒体响应在 JSON/base64 解码前执行声明长度和流式实际长度双限制。精确
+  关联由请求体 message key 建立，响应不回显 key；响应 media type 仍须与
+  attachment 类型一致。
+- 迁移 downgrade 在存在 `message_attachments` 或 `message_attachment` File
+  时于任何 DDL 前拒绝，避免丢失 File→物理对象映射；空 schema 往返和
+  `alembic check` 通过。`ProviderMedia.content` repr 脱敏；手写 OpenAPI
+  补齐附件 ticket 428；媒体创建与状态变更写白名单结构化日志。
+- 最终真实隔离 MySQL 全量 **1345 passed / 39m54s**，line **92.42%**、
+  TOTAL **90%**；Ruff 全量、mypy 198 files、compileall、JSON、diff check
+  和 `alembic check` 通过。真实 Evolution/Chrome 仍为 `not_run`，
+  F06.02B 保持 local accepted，不合并 `main`、不标 connected。
+- 第二轮回传复审发现官方响应兼容性和活动扫描等待问题；三项已再次
+  RED→GREEN，并重新通过上述最终全量与静态门禁。
+- 同一 GPT 审核任务于 2026-11-20 对 `feat/f06.02b-inbound-media@3eaf08b`
+  做最终窄范围复审，明确未发现剩余合入阻断项并批准进入后续合并审查。
+  审核方接受最终全量结果；真实 Evolution/Chrome 仍为 `not_run`，F06.02B
+  继续保持 local accepted / technical review passed，未合并 `main`、未标
+  connected。
+
 ## 2026-11-04：F11.01-A 收件人预览与无媒体内容预设
 
 - 继续沿 `T07 / F11.01 / AC11.01` 主线实施两份已冻结计划，不进入

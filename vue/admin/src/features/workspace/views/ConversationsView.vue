@@ -13,6 +13,7 @@ import {
 } from '@wa/api-client'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { authStore } from '../../auth/authStore'
+import MessageAttachmentView from '../components/MessageAttachmentView.vue'
 
 const conversations = ref<ConversationView[]>([])
 const connections = ref<ConnectionView[]>([])
@@ -653,7 +654,15 @@ onMounted(() => {
                 class="conversation-message"
                 :class="message.direction"
               >
-                <p>{{ message.body ?? message.caption ?? '非文本消息' }}</p>
+                <MessageAttachmentView
+                  v-if="message.attachment"
+                  :message-id="message.id"
+                  :attachment="message.attachment"
+                />
+                <p v-if="message.body || message.caption">
+                  {{ message.body ?? message.caption }}
+                </p>
+                <p v-else-if="!message.attachment">非文本消息</p>
                 <small>
                   {{ message.direction === 'inbound' ? '客户发送' : '成员发送' }}
                   · {{ formatTime(message.occurred_at) }}

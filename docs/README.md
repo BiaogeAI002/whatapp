@@ -1,6 +1,6 @@
 # 产品文档中心
 
-版本：0.3.0-draft。日期：2026-11-04。T01、T02、T03 已验收；T04 的 F06.01/F06.02A、F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B、T05 的 F08.01A/F08.02A/F08.03-A/AC08.01K、T06-A1 的 F07.02、T06-A2F 的 F09.01–F09.03、F07.01-A 管理端会话、T07 的 F10.01-A/B/C/F10.03-A/F11.01-A（含独立消息模板页、营销资格、收件人预览和无媒体内容预设）及 T12 的 F21.01-A/B/C/D/E/F、F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I、人工 unknown 补账和 F21.03-A/B1/B2 已接入并验收，T04-T07/T12 整体仍在进行。F11.01-A 与 F21 Wave-2 位于独立集成分支，尚未合并 `main`；F07.01-B 公开访客入口/邀请仍待 T09。完整 F11.01/AC11.01 的排期、发送、报告、带媒体预设、配额、附件/media、provider 远端删除、多实例日志、生产恢复及剩余平台命令仍未完成；REV-005 容量审核已通过，生产规格和恢复门槛归 OPS-001。后续契约、审核和生产上线门槛见[审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md)，跨功能影响见[影响登记表](delivery/IMPACT-REGISTER.md)。
+版本：0.3.0-draft。日期：2026-11-24。T01/T02/T03 已验收；T04-T07/T12/T14 进行中。F06.02B 入站图片/文档（M-only）本地实现、真实 MySQL/ClamAV、前端与 GPT 技术复审通过，已进入合并审查；真实 Evolution/Chrome smoke not_run，不标 connected。F11.01-A、F21 Wave-2、F19.01-A、AUD-04 与 REV-048 已合并 main；schedule/send/quota、媒体外发、模板、营销、K 发送、群组、provider 远端删除和生产恢复仍不开放；生产规格/恢复归 OPS-001。后续契约、审核和生产门槛见[审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md)，影响见[影响登记表](delivery/IMPACT-REGISTER.md)。
 
 本目录将 2026-09-13 的总体方案拆成可追踪的产品、设计、契约、验收和执行文档。两组原始资料是否来自独立项目尚未证实；DEC01 已批准统一功能追踪，后续产品实现仅覆盖用户分批批准的范围，不能把来源截图的全部功能视为已批准或已实现。
 

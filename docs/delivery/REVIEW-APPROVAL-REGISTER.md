@@ -804,3 +804,48 @@ F11.01/AC11.01，不合并 `main`；GPT 合并审查仍 pending。预览与预�
 4. 影响的 F/T/API/AC/DEC 文档同步完成。
 
 测试通过只关闭该次实现验证，不自动关闭上述任何审核或 DEC。
+
+### REV-048 F06.02B 入站图片与文档
+
+技术审核待核对：
+
+- image/document webhook 是否只创建消息元数据和 pending attachment，
+  不把 base64 或 provider URL 写入 Inbox、日志或 DTO。
+- 媒体 worker 是否只按同 tenant+connection 的精确 external message ID 拉取，
+  在解码前和真实字节阶段均执行 10 MiB 上限，并校验声明/探测 MIME。
+- fetch/scan attempt、lease、generation 是否阻止旧 worker 覆盖；scan 重试是否
+  不重复 provider fetch，感染/未知/超限是否 fail-closed。
+- `files.created_by=null` 是否只允许 `message_attachment`，普通导入/导出
+  是否仍必须是成员创建人。
+- 附件 ticket 是否绑定同 member/M auth session，并在每次 GET/HEAD/Range
+  重验 `messages.read`、消息/attachment/File 状态。
+- 通用 File 列表/详情/票据/删除是否统一隔离消息附件；隐私擦除是否仍能删
+  字节、撤销 ticket 并保留无正文审计事实。
+- 共享 OpenAPI、生成 TS、API/DATA/STATES/AC/FLOW/TASKS/traceability 是否同步；
+  K 是否继续不返回 caption/file_id/attachment。
+
+当前证据：
+[F06.02B-INBOUND-MEDIA-TEST.md](F06.02B-INBOUND-MEDIA-TEST.md)、定向后端测试、
+真实隔离 MySQL、审核修正后最终后端 1345 passed / 39m54s、line 92.42% /
+TOTAL 90%、真实 ClamAV clean/EICAR、API Client/Admin 全量门禁。
+真实 Evolution 收发和 Chrome 因当前无 `open` 实例为 `not_run`，本项保持
+**technical review passed / external smoke not_run / merge pending GPT**，
+不得在未获合并授权时修改 `main` 或标记 connected。
+
+首轮审核于 2026-11-20 判定不可合并。已修复两个 P1：真实 Contact
+`kind=media` 擦除链路及 `MessageAttachment` 删除顺序；感染字节删除失败不再
+静默成功。同步关闭 HTML/SVG `text/plain`、408/425/429、Provider 流式限长和
+请求精确 ID、响应 media type 绑定、迁移 downgrade fail-closed、`ProviderMedia` repr、
+附件 ticket 428 和结构化媒体日志问题。
+
+第二轮窄范围复审确认两个 P1 已关闭，但又发现 Evolution 官方响应不回显
+`key.id`、活动媒体扫描期间隐私擦除短重试可能失败，以及 `<` 普通文本误拒绝。
+已删除响应 key 强校验，保留请求精确 ID 与响应 media type 绑定；隐私擦除
+在活动媒体扫描期间保持 retrying，扫描终态后完成；活动文档只按已知
+HTML/SVG 等根元素判定。三项均有直接回归。
+
+最终窄范围复审于 2026-11-20 批准
+`feat/f06.02b-inbound-media@3eaf08b` 进入后续 GPT 合并审查，未发现剩余
+合入阻断项。审核方接受最终隔离 MySQL `1345 passed / 39m54s`、line
+`92.42%`、TOTAL `90%`；真实 Evolution/Chrome 仍为 `not_run`，因此后续
+合并审查不等于 connected 或外部验收完成。

@@ -73,10 +73,15 @@ def _reject_active_external_work(
     contact_id: str,
     messages: Sequence[Message],
 ) -> None:
-    if any(message.kind != "text" for message in messages):
+    # F06.02B 已纳入入站图片和文档；其字节仍由 messages.file_id 精确映射到
+    # 隐私 File 清理，模板等未获批消息类型继续在任何不可逆写入前阻断擦除。
+    unsupported_kinds = sorted(
+        {message.kind for message in messages if message.kind not in {"text", "media"}}
+    )
+    if unsupported_kinds:
         raise _conflict(
             "PRIVACY_ERASE_ACTIVITY_CONFLICT",
-            "隐私擦除暂不支持媒体消息",
+            "隐私擦除暂不支持当前消息类型",
         )
     if any(
         message.direction == "outbound"

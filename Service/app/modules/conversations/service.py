@@ -1,6 +1,7 @@
 """F06.01 租户会话、消息读取与成员已读水位。"""
 
 import hashlib
+import logging
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -20,6 +21,7 @@ from app.core.errors import (
     STATE_CONFLICT,
     VERSION_CONFLICT,
 )
+from app.core.request_id import get_request_id
 from app.integrations.providers.base import ProviderEvent
 from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.models import (
@@ -30,13 +32,16 @@ from app.modules.conversations.models import (
     ConversationRead,
     Message,
     QuotaReservation,
+    MessageAttachment,
 )
+from app.modules.files.models import FileRecord
 from app.modules.identity.models import Membership
 from app.modules.identity.repository import created_at_cursor_page
 from app.modules.identity.services.common import ServiceError, iso
 
 _CONVERSATION_NOT_FOUND = "会话不存在"
 _MESSAGE_NOT_FOUND = "消息不存在"
+logger = logging.getLogger(__name__)
 _CURSOR_INVALID = "cursor 无效或已失效"
 
 
@@ -492,10 +497,83 @@ def mark_read(
         session.commit()
 
 
+
+def _attachment_view(
+    attachment: MessageAttachment | None,
+    file_row: FileRecord | None,
+) -> dict[str, Any] | None:
+    if attachment is None:
+        return None
+    downloadable = bool(
+        attachment.status == "ready"
+        and file_row is not None
+        and file_row.status == "ready"
+    )
+    return {
+        "status": attachment.status,
+        "media_type": attachment.media_type,
+        "filename": file_row.filename if file_row else None,
+        "mime": (
+            file_row.detected_mime or file_row.declared_mime
+            if file_row
+            else None
+        ),
+        "size_bytes": file_row.size_bytes if file_row else None,
+        "downloadable": downloadable,
+        "error_code": attachment.error_code,
+    }
+
+
+def _attachment_views(
+    session: Session,
+    tenant_id: str,
+    messages: list[Message],
+) -> dict[str, dict[str, Any]]:
+    if not messages:
+        return {}
+    message_ids = [message.id for message in messages]
+    attachments = {
+        row.message_id: row
+        for row in session.execute(
+            select(MessageAttachment).where(
+                MessageAttachment.tenant_id == tenant_id,
+                MessageAttachment.message_id.in_(message_ids),
+            )
+        ).scalars()
+    }
+    file_ids = [
+        row.file_id
+        for row in attachments.values()
+        if row.file_id is not None
+    ]
+    files = {
+        row.id: row
+        for row in session.execute(
+            select(FileRecord).where(
+                FileRecord.tenant_id == tenant_id,
+                FileRecord.id.in_(file_ids),
+            )
+        ).scalars()
+    }
+    return {
+        message_id: view
+        for message_id, attachment in attachments.items()
+        if (
+            view := _attachment_view(
+                attachment,
+                files.get(attachment.file_id) if attachment.file_id else None,
+            )
+        )
+        is not None
+    }
+
+
 def message_view(
     row: Message,
     *,
     reconciliation_required: bool = False,
+    attachment: dict[str, Any] | None = None,
+
 ) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -511,6 +589,7 @@ def message_view(
         "status": row.status,
         "version": row.version,
         "reconciliation_required": reconciliation_required,
+        "attachment": attachment,
     }
 
 
@@ -599,10 +678,12 @@ def list_messages(
             tenant_id,
             [row.id for row in page],
         )
+        attachments = _attachment_views(session, tenant_id, page)
         return [
             message_view(
                 row,
                 reconciliation_required=row.id in reconciliation_required,
+                attachment=attachments.get(row.id),
             )
             for row in page
         ], next_cursor
@@ -633,9 +714,11 @@ def get_message(
             tenant_id,
             [row.id],
         )
+        attachment = _attachment_views(session, tenant_id, [row]).get(row.id)
         return message_view(
             row,
             reconciliation_required=row.id in reconciliation_required,
+            attachment=attachment,
         )
 
 
@@ -678,18 +761,33 @@ def _provider_time(value: Any, fallback: datetime) -> datetime:
     return fallback
 
 
-def _inbound_text(data: dict[str, Any]) -> str | None:
+def _inbound_content(
+    data: dict[str, Any],
+) -> tuple[str, str | None, str | None, str | None] | None:
     message = data.get("message")
     if not isinstance(message, dict):
         return None
     text = message.get("conversation")
     if isinstance(text, str) and text.strip():
-        return text
+        return ("text", text, None, None)
     extended = message.get("extendedTextMessage")
     if isinstance(extended, dict):
         text = extended.get("text")
         if isinstance(text, str) and text.strip():
-            return text
+            return ("text", text, None, None)
+    for key, media_type in (
+        ("imageMessage", "image"),
+        ("documentMessage", "document"),
+    ):
+        media = message.get(key)
+        if not isinstance(media, dict):
+            continue
+        caption = media.get("caption")
+        if not isinstance(caption, str) or not caption.strip():
+            caption = None
+        elif len(caption) > 1024:
+            caption = caption[:1024]
+        return ("media", None, caption, media_type)
     return None
 
 
@@ -798,13 +896,13 @@ def _contact_for_identity(
         )
 
 
-def ingest_inbound_text(
+def ingest_inbound_message(
     session: Session,
     tenant_id: str,
     connection: BusinessConnection,
     event: ProviderEvent,
 ) -> dict[str, Any] | None:
-    """把一条 Evolution 私聊文本事件归一化为联系人、会话和消息。"""
+    """把一条 Evolution 私聊文本或媒体事件归一化为会话事实。"""
 
     if event.event.lower().replace("_", ".") != "messages.upsert":
         return None
@@ -821,8 +919,11 @@ def ingest_inbound_text(
     if not message_id or len(message_id) > 255:
         return None
     identity = _normalize_remote_jid(remote_jid)
-    text = _inbound_text(data)
-    if identity is None or text is None or len(text) > 4096:
+    content = _inbound_content(data)
+    if identity is None or content is None:
+        return None
+    kind, body, caption, media_type = content
+    if body is not None and len(body) > 4096:
         return None
     identity_type, external_id = identity
     if len(external_id) > 255:
@@ -899,15 +1000,49 @@ def ingest_inbound_text(
         connection_id=connection.id,
         seq=conversation.last_message_seq,
         direction="inbound",
-        kind="text",
-        body=text,
+        kind=kind,
+        body=body,
+        caption=caption,
         external_message_id=message_id,
         occurred_at=occurred_at,
     )
     session.add(message)
     session.flush()
-    # 入站正文落库后立即在同一事务生成关键词事实，failed webhook 重放不会留下半条规则命中。
-    from app.modules.keywords.service import record_message_keyword_hits
+    if kind == "media":
+        assert media_type is not None
+        attachment = MessageAttachment(
+            tenant_id=tenant_id,
+            message_id=message.id,
+            media_type=media_type,
+            status="pending_fetch",
+            file_id=None,
+            fetch_attempt=0,
+            scan_attempt=0,
+            next_retry_at=None,
+            lease_until=None,
+            lease_generation=0,
+            error_code=None,
+        )
+        session.add(attachment)
+        session.flush()
+        logger.info(
+            "media_attachment",
+            extra={
+                "event": "media_attachment",
+                "request_id": get_request_id(),
+                "tenant_id": tenant_id,
+                "message_id": message.id,
+                "attachment_id": attachment.id,
+                "media_state": attachment.status,
+                "error_code": attachment.error_code,
+            },
+        )
+    else:
+        # 入站正文落库后立即在同一事务生成关键词事实，failed webhook 重放不会留下半条规则命中。
+        from app.modules.keywords.service import record_message_keyword_hits
 
-    record_message_keyword_hits(session, message)
+        record_message_keyword_hits(session, message)
     return message_view(message)
+
+
+ingest_inbound_text = ingest_inbound_message

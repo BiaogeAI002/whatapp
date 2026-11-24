@@ -80,7 +80,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F03 支持访问 | API03 | 支持访问审批、S 会话 | `authorizationSupportAdapters.ts` / `supportAuthStore.ts` | `listSupportAccessRequests`、`createSupportAccessRequest`、`approveSupportAccessRequest`、`createSupportSession`、`getSupportCsrf`、`listSupportMembers`、`listSupportOrganizations`、`logoutSupportSession` | `connected` | 支持请求/审批、独立 S 会话已接入，浏览器人工流程（MAN01–MAN09）已通过验收并正式转正 |
 | F04 工作台/功能目录 | API04 | 工作台概览、功能目录 | `DashboardView` / `ProductsView.vue` | `getDashboard`、`listProducts` | `connected` | 页面消费真实 API04；KPI 数据源按 T10 接入前返回显式 partial，目录未验证能力不显示已启用 |
 | F05 连接与渠道 | API05 | 企业连接、渠道配置、详情、能力、状态事件、健康检查 Job 终态 | `ConnectionsView` / `ProviderConfigsView.vue` | API05 客户端全量方法 | `connected` | Evolution CRUD、真实扫码、组织分配、撤销和归档通过；F05.03-A 详情、三种能力、20+5 事件 cursor 和真实 check Job 终态通过 |
-| F06 消息工作台 | API06 | 会话、消息、回复 | `ConversationsView.vue` | API06 读取/发送/归档/分配/已读 | `connected` | 真实 Evolution 入站、文本发送和回执已验收 |
+| F06 消息工作台 | API06 | 会话、文本回复、入站图片/文档附件 | `ConversationsView.vue` / `MessageAttachmentView.vue` | API06 读取/发送/归档/分配/已读、`createMessageAttachmentTicket` | `connected（文本）/ local accepted（F06.02B）` | 既有真实文本链路通过；F06.02B 本地 MySQL、ClamAV 和组件测试通过，真实 Evolution 媒体/Chrome 外部 smoke not_run |
 | F07.02 话术库 | API07 | 话术管理、会话草稿插入 | `QuickRepliesView.vue` / `ConversationsView.vue` | `list/get/create/update/disableQuickReply` | `connected` | 租户/组织范围、CAS、幂等、软停用和草稿插入不发送已通过浏览器验收 |
 | F07.01-A 网站客服管理端 | API07 | 会话、消息、状态、独立已读 | `ConversationView.vue` | web-support 11 个客户端方法 | `connected` | rev18 三表、claim/transfer/等状态 CAS、消息幂等、read/hide 和双成员真实浏览器验收通过 |
 | F07.01-B/F07.03 | API07 | 公开访客入口、邀请、翻译 | 通用 Demo | 无 | `demo-only` | 公开 V 身份/publication 绑定待 T09；翻译受 DEC07 |
