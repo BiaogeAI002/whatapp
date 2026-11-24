@@ -1,6 +1,7 @@
 """F06.02B provider fetch, MIME validation and private quarantine."""
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -643,3 +644,64 @@ def test_scan_does_not_revive_a_file_deleted_by_privacy(
             (inbound_media_setup["tenant"]["id"], attachment_id),
         )
     assert file_row.status == "deleted"
+
+
+def test_expired_fifth_fetch_claim_fails_instead_of_overflowing_attempt(
+    inbound_media_setup,
+    db_engine,
+):
+    _, _, attachment_id = _pending_media(db_engine, inbound_media_setup)
+    tenant_id = inbound_media_setup["tenant"]["id"]
+    with Session(db_engine) as session:
+        attachment = session.get(MessageAttachment, (tenant_id, attachment_id))
+        attachment.status = "fetching"
+        attachment.fetch_attempt = 5
+        attachment.lease_generation = 1
+        attachment.lease_until = (
+            datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1)
+        )
+        session.commit()
+
+    assert media.claim_next_media_attachment() is None
+
+    with Session(db_engine) as session:
+        attachment = session.get(MessageAttachment, (tenant_id, attachment_id))
+    assert attachment.status == "failed"
+    assert attachment.error_code == "MEDIA_FETCH_EXHAUSTED"
+    assert attachment.fetch_attempt == 5
+
+
+def test_expired_fifth_scan_claim_fails_instead_of_overflowing_attempt(
+    inbound_media_ready,
+    db_engine,
+):
+    setup = inbound_media_ready
+    tenant_id = setup["tenant"]["id"]
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (tenant_id, setup["attachment_id"]),
+        )
+        file_row = session.get(FileRecord, (tenant_id, setup["file_id"]))
+        attachment.status = "scanning"
+        attachment.scan_attempt = 5
+        attachment.lease_generation = 1
+        attachment.lease_until = (
+            datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1)
+        )
+        file_row.status = "scanning"
+        session.commit()
+
+    assert media.claim_next_media_attachment() is None
+
+    with Session(db_engine) as session:
+        attachment = session.get(
+            MessageAttachment,
+            (tenant_id, setup["attachment_id"]),
+        )
+        file_row = session.get(FileRecord, (tenant_id, setup["file_id"]))
+    assert attachment.status == "failed"
+    assert attachment.scan_attempt == 5
+    assert attachment.error_code == "FILE_SCAN_UNAVAILABLE"
+    assert file_row.status == "failed"
+    assert file_row.error_code == "FILE_SCAN_UNAVAILABLE"

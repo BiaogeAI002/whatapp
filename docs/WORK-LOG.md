@@ -13,9 +13,13 @@
   Evolution 媒体 webhook 的 URL/directPath/mediaKey/jpegThumbnail/fileSha256
   脱敏、`message-media-worker` 的 `CLAMAV_HOST=clamav`、F06.02B 审批编号
   REV-048→REV-051、通用 File ticket 的状态枚举，并补 worker/隔离回归。
+- 第二轮独立复审确认 9 项 finding 全部关闭，但发现 NEW-1：第 5 次
+  fetch/scan 租约过期后再次领取会把 attempt 增到 6，触发 MySQL CHECK 并
+  永久 crash-loop。claim 已在递增前 fail-closed，补 fetch/scan 租约过期
+  回归，并让 media worker 等待 ClamAV healthy。
 - 修复后全量 `make check`（schema `wa_f0602b_full_r4_20261124_test`）：
-  迁移 upgrade→downgrade→upgrade 通过，**1536 passed / 48m52s**，
-  line **92.53% / branch 80.23%**；Ruff、mypy 231 files、docs-check 264
+  迁移 upgrade→downgrade→upgrade 通过，**1538 passed / 49m44s**，
+  line **92.54% / branch 80.25%**；Ruff、mypy 231 files、docs-check 265
   paths、OpenAPI 204/254、Admin 358、API Client 64、workspace build 通过。
 - 未运行：真实 Evolution image/document 收发、真实 Chrome 截图、远端 CI
   （billing/限额）；main 合并待用户批准。崩溃孤儿字节列为残余风险。

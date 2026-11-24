@@ -109,6 +109,9 @@ services:
     restart: unless-stopped
     env_file:
       - .env.local
+    depends_on:
+      clamav:
+        condition: service_healthy
     volumes:
       - ../../:/work
       - ${SERVICE_VENV:-../../Service/.venv}:/work/Service/.venv:ro

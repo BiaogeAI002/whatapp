@@ -324,6 +324,18 @@ def claim_next_media_attachment() -> MediaClaim | None:
                 attachment.version += 1
                 session.commit()
                 return None
+            # A worker can crash after claiming the fifth attempt. Reclaiming
+            # the expired lease must fail closed instead of incrementing past
+            # the 0..5 CHECK and crash-looping every later worker cycle.
+            if attachment.fetch_attempt >= MAX_MEDIA_ATTEMPTS:
+                attachment.status = "failed"
+                attachment.error_code = "MEDIA_FETCH_EXHAUSTED"
+                attachment.lease_until = None
+                attachment.next_retry_at = None
+                attachment.updated_at = current
+                attachment.version += 1
+                session.commit()
+                return None
             attachment.fetch_attempt += 1
             attachment.status = "fetching"
         else:
@@ -351,6 +363,23 @@ def claim_next_media_attachment() -> MediaClaim | None:
                 and attachment.error_code == _INFECTED_CLEANUP_PENDING
                 and file_row.error_code == "FILE_INFECTED"
             )
+            # The same crash window exists for scan attempts. At the fifth
+            # claim, fail the attachment/File instead of overflowing the DB
+            # CHECK and blocking the worker on every subsequent poll.
+            if attachment.scan_attempt >= MAX_MEDIA_ATTEMPTS:
+                code = attachment.error_code or "FILE_SCAN_UNAVAILABLE"
+                attachment.status = "failed"
+                attachment.error_code = code
+                attachment.lease_until = None
+                attachment.next_retry_at = None
+                attachment.updated_at = current
+                attachment.version += 1
+                file_row.status = "failed"
+                file_row.error_code = file_row.error_code or code
+                file_row.updated_at = current
+                file_row.version += 1
+                session.commit()
+                return None
             attachment.scan_attempt += 1
             attachment.status = "scanning"
             file_row.status = "scanning"

@@ -1,6 +1,6 @@
 # 产品文档中心
 
-版本：0.3.0-draft。日期：2026-11-24。T01/T02/T03 已验收；T04-T07/T12/T14 进行中。F06.02B 入站图片/文档（M-only）在 integration/f06.02b-merge 完成本地集成，独立复审的 3 个 High 已修复、REV-051 二次复查 pending；真实 Evolution/Chrome smoke not_run，不标 connected。F11.01-A、F21 Wave-2、F19.01-A、AUD-04 已合并 main；REV-048 仍仅用于 F21.02 人工补账审核（pending），F06.02B 使用 REV-051；schedule/send/quota、媒体外发、模板、营销、K 发送、群组、provider 远端删除和生产恢复仍不开放；生产规格/恢复归 OPS-001。后续契约、审核和生产门槛见[审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md)，影响见[影响登记表](delivery/IMPACT-REGISTER.md)。
+版本：0.3.0-draft。日期：2026-11-24。T01/T02/T03 已验收；T04-T07/T12/T14 进行中。F06.02B 入站图片/文档（M-only）在 integration/f06.02b-merge 完成本地集成，独立复审的 3 个 High 与二次复审 NEW-1 均已修复，REV-051 窄范围复审 pending；真实 Evolution/Chrome smoke not_run，不标 connected。F11.01-A、F21 Wave-2、F19.01-A、AUD-04 已合并 main；REV-048 仍仅用于 F21.02 人工补账审核（pending），F06.02B 使用 REV-051；schedule/send/quota、媒体外发、模板、营销、K 发送、群组、provider 远端删除和生产恢复仍不开放；生产规格/恢复归 OPS-001。后续契约、审核和生产门槛见[审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md)，影响见[影响登记表](delivery/IMPACT-REGISTER.md)。
 
 本目录将 2026-09-13 的总体方案拆成可追踪的产品、设计、契约、验收和执行文档。两组原始资料是否来自独立项目尚未证实；DEC01 已批准统一功能追踪，后续产品实现仅覆盖用户分批批准的范围，不能把来源截图的全部功能视为已批准或已实现。
 
@@ -49,7 +49,7 @@
 - 功能基线：22 个功能组、66 条细分需求；观察事实、建议规则和条件范围分列。
 - 推演基线：66 条 F 各有 API/数据/状态/失败路径/AC 记录；全部 66 图另有业务字段处理行。来源覆盖不等于实现完成，条件功能不因纸面推演而变为已冻结。
 - 原文档冻结轮次只交付文档；当前已有获批功能实现与验收。自有业务契约不等于供应商 API，也不保证兼容旧截图接口。
-- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；AUD-04 已将手写 `OPENAPI-31.json` 对齐当前运行时（204 operations / 254 schemas），并由 `scripts/check_openapi_coverage.py` / `make check-contract-coverage` 防止再次漂移；REV-003 独立审核仍 pending。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
+- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；AUD-04 已将手写 `OPENAPI-31.json` 对齐到其合并时的 203 operations / 253 schemas；F06.02B 合并后当前为 204 operations / 254 schemas，并由 `scripts/check_openapi_coverage.py` / `make check-contract-coverage` 防止再次漂移；REV-003 独立审核仍 pending。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
 - 未取得用户批准、外部能力核实和相应契约细化前，不创建产品骨架或运行旧部署命令。
 
 历史参考：[总体实施方案 V1](superpowers/plans/2026-09-13-whatsapp-platform-v1.md)。其技术栈、周期和合并建议均保留为历史候选，不升级为批准决定。
