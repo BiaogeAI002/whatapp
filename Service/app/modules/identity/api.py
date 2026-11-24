@@ -2,6 +2,7 @@
 
 import hmac
 import ipaddress
+import re
 from datetime import datetime
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
@@ -113,23 +114,31 @@ def _tenant_id(session_id: str) -> str:
 
 
 def _if_match_version(request: Request) -> int:
-    # 可变对象更新必须带 If-Match：缺头 428 先读版本，版本不符由服务层 409，
-    # 格式无法解析 400（API-CONTRACT §1 分页、写入与版本）
-    raw = request.headers.get("if-match")
-    if raw is None:
+    # 可变对象更新必须带唯一的 If-Match：缺头 428 先读版本，版本不符由服务层 409；
+    # 多个独立字段会让代理与服务对 CAS 版本产生歧义，统一按非法请求 400。
+    raw_values = request.headers.getlist("if-match")
+    if not raw_values:
         raise service.ServiceError(
             PRECONDITION_REQUIRED, "缺少 If-Match 请求头", status_code=428
         )
-    value = raw.strip()
-    if value.startswith("W/"):
-        value = value[2:].strip()
-    if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
-        value = value[1:-1]
+    if len(raw_values) > 1:
+        raise service.ServiceError(
+            INVALID_REQUEST, "If-Match 只能包含一个版本", status_code=400
+        )
+    # 单个字段仍须是精确的 "正整数版本"；弱 ETag、裸版本、逗号列表和 wildcard
+    # 都不能降级为业务对象版本（API-CONTRACT §1 分页、写入与版本）。
+    raw = raw_values[0]
+    match = re.fullmatch(r'"([1-9][0-9]*)"', raw)
+    if match is None:
+        raise service.ServiceError(
+            INVALID_REQUEST, "If-Match 必须是带引号的正整数版本", status_code=400
+        )
+    # Python 会拒绝超出整数转换位数的十进制串；该输入仍是非法版本，不能泄漏 500。
     try:
-        return int(value)
+        return int(match.group(1))
     except ValueError as exc:
         raise service.ServiceError(
-            INVALID_REQUEST, "If-Match 必须是资源版本号", status_code=400
+            INVALID_REQUEST, "If-Match 必须是带引号的正整数版本", status_code=400
         ) from exc
 
 
