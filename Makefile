@@ -1,4 +1,4 @@
-.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract dev-backend dev-admin docs-check check check-fast check-db ci-status
+.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract check-contract-coverage dev-backend dev-admin docs-check check check-fast check-db ci-status
 
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
@@ -61,13 +61,18 @@ docs-check: ## 全量读取文档并检查方向门禁、链接、JSON 与追踪
 
 check: ## 本地全绿判定集（对齐 CI）
 	$(MAKE) docs-check
+	$(MAKE) check-contract-coverage
 	$(MAKE) check-db
 	pnpm -r run lint
 	pnpm -r run typecheck
 	pnpm -r test
 	pnpm -r build
 
+check-contract-coverage: ## 校验手写 OpenAPI 覆盖所有已实现 operation 与 schema 闭包
+	python3 scripts/check_openapi_coverage.py
+
 check-fast: ## 切片快速门禁：工具测试、无库后端单测和前端静态/单测
+	$(MAKE) check-contract-coverage
 	python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 	cd Service && uv run pytest -q --no-cov tests/unit
 	cd Service && uv run ruff check app tests scripts

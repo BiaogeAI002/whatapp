@@ -84,6 +84,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: verify handwritten OpenAPI coverage
+        run: python3 scripts/check_openapi_coverage.py
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

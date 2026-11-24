@@ -10,6 +10,9 @@
 | --- | --- |
 | `check_documentation_consistency.py` | 读取全部 Markdown/JSON，校验相对链接、JSON、F/Fxx.yy/T 编号、traceability 路径和开发方向门禁 |
 | `test_impact.py` | 基于变更路径选择受影响后端测试和前端 workspace；共享代码、迁移、契约或未知路径自动回退全量 |
+| `openapi_contract.py` | 规范化运行时与手写 OpenAPI 的 path/method/schema 集合，计算缺失 operation、文档多余 operation、schema 闭包和悬空内部 `$ref` |
+| `check_openapi_coverage.py` | 只读门禁：要求手写文档覆盖全部已实现 operation 及依赖 schema；发现漂移时退出 1 |
+| `sync_openapi_doc_coverage.py` | 开发辅助：只补齐手写文档缺失的运行时 operation/schema，不覆盖已有手写内容；`--check` 只检查是否已同步 |
 | `acceptance_browser.py` | 在验收宿主启动、检查或停止固定 `127.0.0.1:19226` Chrome CDP |
 | `ci_status.py` | 查询 GitHub Actions 指定分支最近 5 次 run，打印 head_sha/结论/工作流名/时间/URL；可 `--wait` 轮询等待最新 run 结束（每 30s，最长 40 分钟）并按其结论退出 |
 | `log_query.py` | 只读查询本地 `app.jsonl`/`error.jsonl` 及轮转文件，支持 tail、request、search、check；只输出固定安全字段 |
@@ -42,6 +45,20 @@ export GITHUB_TOKEN=<仅本仓库 Actions 只读的 PAT>
 # 判定示例：退出码 0 才能声称 CI 通过
 python3 scripts/ci_status.py --wait && echo CI_GREEN
 ```
+
+## OpenAPI 覆盖维护
+
+运行时锁工件由 `Service/scripts/export_openapi.py` 生成，手写文档必须覆盖同一
+operation/schema 集合。契约变更后先导出锁工件，再运行：
+
+```bash
+python3 scripts/check_openapi_coverage.py
+python3 scripts/sync_openapi_doc_coverage.py
+python3 scripts/check_openapi_coverage.py
+```
+
+`sync_openapi_doc_coverage.py` 只补缺失项，不重写已有手写 operation。任何由它
+补入的内容仍需按 API-CONTRACT 核对身份、权限、错误码和 DTO；同步器不是审核器。
 
 ## 开发指导规范
 

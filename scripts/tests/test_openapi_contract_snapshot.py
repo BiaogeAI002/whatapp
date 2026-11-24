@@ -384,7 +384,7 @@ class OpenAPIContractSnapshotTests(unittest.TestCase):
                 if not status.startswith(("4", "5")):
                     continue
                 refs = _schema_refs(response)
-                if "ErrorBody" not in refs:
+                if refs != {"ErrorBody"}:
                     mismatches[(key, status)] = sorted(refs)
         self.assertEqual(mismatches, {})
 

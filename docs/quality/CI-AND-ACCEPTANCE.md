@@ -63,3 +63,17 @@ runner.
 Local SMTP uses the private capture container. A real-provider smoke must override the SMTP
 configuration with the dedicated acceptance mailbox and record separate
 evidence. Capture delivery does not prove real delivery.
+
+### 手写 OpenAPI 覆盖门禁
+
+`ci-fast` 和 `ci-full` 都执行
+`python3 scripts/check_openapi_coverage.py`。门禁把 `/api/v1` server 前缀和
+path 参数名规范化后，同时要求：
+
+- 每个运行时 operation 都存在于 `docs/api/OPENAPI-31.json`；
+- 手写文档不声明运行时已不存在的 operation；
+- 每个新增 operation 引用的 schema 依赖闭包完整；
+- 所有内部 `$ref` 可解析。
+
+覆盖通过不代表权限和 DTO 语义已被独立审核；后者仍由
+`scripts/tests/test_openapi_contract_snapshot.py`、API 路由测试和 REV-003 负责。
