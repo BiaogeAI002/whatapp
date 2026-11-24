@@ -2,7 +2,7 @@
 
 Date: 2026-11-23
 
-Status: local connected; local independent review PASS (3 rounds, 0 findings); remote CI not_run; final human/main decision pending.
+Status: merged into main via PR #3 (merge commit bc3fed1); local independent review PASS (3 rounds, 0 findings); remote CI not_run.
 
 ## Scope
 

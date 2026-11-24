@@ -161,7 +161,7 @@ API Client typecheck/test
 - 3 轮全新只读 Codex 会话：Round 1 CHANGES_REQUESTED（1 High/2 Medium/1 Low）、Round 2 CHANGES_REQUESTED（1 Medium/1 Low）、Round 3 **PASS（0 findings）**。
 - 结论：手写 OpenAPI 203 operations / 253 schemas；platform-job 的 operationId/参数/响应表示按运行时锁对齐，旧中文说明恢复并由测试锁定；同步器未改写既有内容；权限/DTO/ErrorBody/敏感字段/产品边界未变。
 - 未验证：远端 CI **not_run**（Actions billing）、复审员未重跑全量测试、Chrome/全部 203 operation 运行时语义；最终本地门禁见 [AUD-04 交付记录](AUD04-OPENAPI-COVERAGE.md)。
-- 状态：**local independent review PASS；final human/main REV-003 decision pending**。见 [审查报告](AUD04-REV003-REVIEW.md)。
+- 状态：**local independent review PASS；merged into main via PR #3 (`bc3fed1`) on 2026-11-24；remote CI not_run**。见 [审查报告](AUD04-REV003-REVIEW.md)。
 
 ### REV-004 T05-C K 消息读取最终复查
 
