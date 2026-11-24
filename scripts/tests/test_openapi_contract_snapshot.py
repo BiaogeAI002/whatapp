@@ -450,5 +450,38 @@ class OpenAPIContractSnapshotTests(unittest.TestCase):
             self.assertEqual(exposed, set(), schema_name)
 
 
+    def test_platform_job_response_descriptions_preserved(self):
+        document = _document()
+        errors = {
+            "400": "坏请求（基础语义码 bad_request）",
+            "401": "未认证（unauthenticated）",
+            "403": "无权限（forbidden）",
+            "404": "不存在（not_found）",
+            "409": "状态冲突（STATE_CONFLICT 或业务冲突码，If-Match/幂等冲突）",
+            "422": "参数校验失败（validation_error）",
+            "429": "限流（rate_limited）",
+            "500": "内部错误（internal）",
+            "503": "服务暂不可用（SERVICE_UNAVAILABLE）",
+        }
+        expected = {
+            "/platform-jobs": {
+                "200": "平台任务列表；响应 Cache-Control: private, no-store",
+                **errors,
+            },
+            "/platform-jobs/{id}": {
+                "200": "平台任务；响应 Cache-Control: private, no-store",
+                **errors,
+            },
+        }
+        for path, responses in expected.items():
+            operation = document["paths"][path]["get"]
+            for code, description in responses.items():
+                self.assertEqual(
+                    operation["responses"][code]["description"],
+                    description,
+                    f"{path} {code}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

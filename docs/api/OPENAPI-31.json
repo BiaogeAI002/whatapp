@@ -13907,7 +13907,7 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "平台任务列表；响应 Cache-Control: private, no-store"
           },
           "400": {
             "content": {
@@ -13917,7 +13917,7 @@
                 }
               }
             },
-            "description": "Bad Request"
+            "description": "坏请求（基础语义码 bad_request）"
           },
           "401": {
             "content": {
@@ -13927,7 +13927,7 @@
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "未认证（unauthenticated）"
           },
           "403": {
             "content": {
@@ -13937,7 +13937,7 @@
                 }
               }
             },
-            "description": "Forbidden"
+            "description": "无权限（forbidden）"
           },
           "404": {
             "content": {
@@ -13947,7 +13947,7 @@
                 }
               }
             },
-            "description": "Not Found"
+            "description": "不存在（not_found）"
           },
           "409": {
             "content": {
@@ -13957,7 +13957,7 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "状态冲突（STATE_CONFLICT 或业务冲突码，If-Match/幂等冲突）"
           },
           "422": {
             "content": {
@@ -13967,7 +13967,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "参数校验失败（validation_error）"
           },
           "429": {
             "content": {
@@ -13977,7 +13977,7 @@
                 }
               }
             },
-            "description": "Too Many Requests",
+            "description": "限流（rate_limited）",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying",
@@ -13995,7 +13995,7 @@
                 }
               }
             },
-            "description": "Internal Server Error"
+            "description": "内部错误（internal）"
           },
           "503": {
             "content": {
@@ -14005,7 +14005,7 @@
                 }
               }
             },
-            "description": "Service Unavailable"
+            "description": "服务暂不可用（SERVICE_UNAVAILABLE）"
           }
         },
         "operationId": "list_platform_jobs_api_v1_platform_jobs_get"
@@ -14041,7 +14041,7 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "平台任务；响应 Cache-Control: private, no-store"
           },
           "400": {
             "content": {
@@ -14051,7 +14051,7 @@
                 }
               }
             },
-            "description": "Bad Request"
+            "description": "坏请求（基础语义码 bad_request）"
           },
           "401": {
             "content": {
@@ -14061,7 +14061,7 @@
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "未认证（unauthenticated）"
           },
           "403": {
             "content": {
@@ -14071,7 +14071,7 @@
                 }
               }
             },
-            "description": "Forbidden"
+            "description": "无权限（forbidden）"
           },
           "404": {
             "content": {
@@ -14081,7 +14081,7 @@
                 }
               }
             },
-            "description": "Not Found"
+            "description": "不存在（not_found）"
           },
           "409": {
             "content": {
@@ -14091,7 +14091,7 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "状态冲突（STATE_CONFLICT 或业务冲突码，If-Match/幂等冲突）"
           },
           "422": {
             "content": {
@@ -14101,7 +14101,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "参数校验失败（validation_error）"
           },
           "429": {
             "content": {
@@ -14111,7 +14111,7 @@
                 }
               }
             },
-            "description": "Too Many Requests",
+            "description": "限流（rate_limited）",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying",
@@ -14129,7 +14129,7 @@
                 }
               }
             },
-            "description": "Internal Server Error"
+            "description": "内部错误（internal）"
           },
           "503": {
             "content": {
@@ -14139,7 +14139,7 @@
                 }
               }
             },
-            "description": "Service Unavailable"
+            "description": "服务暂不可用（SERVICE_UNAVAILABLE）"
           }
         },
         "operationId": "get_platform_job_api_v1_platform_jobs__id__get"

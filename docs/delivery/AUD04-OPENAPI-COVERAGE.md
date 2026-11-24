@@ -31,10 +31,13 @@ but their operationId/parameters were stale against the current runtime lock.
 - `sync_openapi_doc_coverage.py` fills only missing operations and schema
   closure; existing handwritten operation bodies are preserved.
 - A semantic comparison of the old and new documents found 0 changed existing
-  paths/operations/schemas before the intentional platform-job alignment; the
-  only existing operations changed were `GET /platform-jobs` and
-  `GET /platform-jobs/{id}`, whose operationId/parameters now match the runtime
-  lock while their handwritten prose is preserved.
+  paths/operations/schemas other than `GET /platform-jobs` and
+  `GET /platform-jobs/{id}`. Those two reviewed operations had stale
+  operationId/parameters and response representation; they are now aligned to
+  the current runtime lock (inline ErrorBody, Retry-After header). Their old
+  Chinese response prose for 200/400/401/403/404/409/422/429/500/503 was
+  restored and is locked by `test_platform_job_response_descriptions_preserved`.
+  No other existing content changed.
 - Final document inventory: 203 operations / 253 schemas.
 
 ## Security And DTO Audit
@@ -53,6 +56,11 @@ newly covered operations plus the two platform-job reads.
 - Platform Job views are checked against tenant/initiator/lease/payload fields.
 - Privacy request/export/erase and audit views are checked against credential
   fields.
+- Runtime redaction of the free-form `AuditLogView.redacted_diff` object is
+  covered by
+  `Service/tests/integration/audit_logs/test_audit_logs_api.py::test_cross_tenant_rows_and_sensitive_legacy_values_are_not_returned`
+  (sensitive token/cookie/authorization keys are removed); the OpenAPI snapshot
+  only locks declared property names.
 
 These tests lock the document surface; route-level permission behavior remains
 covered by the existing API integration suites.
@@ -64,9 +72,9 @@ Executed on 2026-11-23 in
 
 - `python3 scripts/check_openapi_coverage.py`: pass, 203 operations / 253 schemas.
 - `python3 scripts/sync_openapi_doc_coverage.py --check`: pass, unchanged.
-- `python3 -m unittest scripts.tests.test_openapi_contract scripts.tests.test_openapi_contract_snapshot -v`: 32 passed.
+- `python3 -m unittest scripts.tests.test_openapi_contract scripts.tests.test_openapi_contract_snapshot -v`: 33 passed.
 - `make check-contract-coverage`: pass.
-- `make check-fast`: pass — OpenAPI coverage 203/253, 58 scripts tests, 357
+- `make check-fast`: pass — OpenAPI coverage 203/253, 59 scripts tests, 357
   backend unit tests, Ruff passed, mypy 229 files, Admin 355 tests, API Client
   63 tests, all workspace lint/typecheck/test jobs exited 0.
 - `make check-db` (schema `wa_aud04_rebaseline_20261123_r2_test`): pass —
