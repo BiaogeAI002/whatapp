@@ -31,8 +31,8 @@ from app.modules.conversations.models import (
     ConversationAssignment,
     ConversationRead,
     Message,
-    QuotaReservation,
     MessageAttachment,
+    QuotaReservation,
 )
 from app.modules.files.models import FileRecord
 from app.modules.identity.models import Membership
