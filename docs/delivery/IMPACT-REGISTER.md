@@ -1874,3 +1874,20 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
   1 pending Job 和 3 类通知状态，但不构成生产 RPO/RTO；真实对象存储、
   密钥托管、告警、跨区域
   恢复和最终冻结后演练仍归 OPS-001。
+
+<a id="impact-aud04"></a>
+
+## IMPACT-AUD04：手写 OpenAPI 覆盖与漂移门禁（2026-11-23）
+
+| 项 | 当前值 |
+| --- | --- |
+| 功能分支 | `feat/aud04-rebaseline-20261123-180445` |
+| 功能状态 | AUD-04 local connected；REV-003 independent review pending |
+| 技术审核 | 未申请；覆盖门禁通过不等于 REV-003 passed |
+
+- 手写 OpenAPI 从 163 operations / 205 schemas 增至 203 / 253；运行时锁保持 203 / 293。
+- 新增 40 个已实现 operation 和 48 个依赖 schema；既有手写 operation/schema 未被同步器改写。
+- `GET /platform-jobs` 与 `GET /platform-jobs/{id}` 的 operationId/参数对齐当前运行时锁，保留手写说明。
+- 新增标准库 checker/synchronizer、`check-contract-coverage` Make 目标、ci-fast/ci-full 门禁。
+- 不新增/修改产品 endpoint、权限、错误码、运行时 DTO、数据库模型、迁移或前端调用行为。
+- `make check-fast` 已通过（58 工具测试、357 后端单测、Ruff、mypy 229、Admin 355、API Client 63）；完整 `make check`、MySQL 开发产物测试、生成 TypeScript 与远端 CI 尚未在本分支验证；REV-003 仍 pending。

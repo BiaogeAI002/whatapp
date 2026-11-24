@@ -1,5 +1,26 @@
 # 文档工作记录
 
+## 2026-11-23：AUD-04 手写 OpenAPI 覆盖重基线
+
+- 用户要求开始 AUD-04；从 `main@8f7ef00` 新建
+  `feat/aud04-rebaseline-20261123-180445`，只移植冻结计划、checker/sync 与
+  快照测试，不移植旧分支的 `OPENAPI-31.json`。
+- 基线实测：运行时 203 operations / 293 schemas，手写文档 163 / 205，缺
+  40 operations / 48 schemas。
+- `sync_openapi_doc_coverage.py --write` 只补齐缺失项；语义对比确认既有
+  path/operation/schema 未被改写（0 处），仅 `GET /platform-jobs` 与
+  `GET /platform-jobs/{id}` 按当前运行时 operationId/参数做定向对齐。
+- 最终 checker：203 operations / 253 schemas；sync `--check` unchanged；
+  focused 32 tests passed；`make check-fast` 全绿（58 工具测试、357 后端
+  单测、Ruff、mypy 229、Admin 355、API Client 63）；JSON 与
+  `git diff --check` 通过。
+- 门禁：`check-contract-coverage` 已接入 `make check` / `make check-fast`，
+  `ci.yml` 与 `ci-full.yml` 已接入。
+- 未运行：完整 `make check`（真实 MySQL/coverage）、MySQL 开发产物测试
+  （无 `DATABASE_URL`）、生成 TypeScript（运行时锁未变）、远端 CI（main
+  CI 当前启动失败）。
+- 未合并、未推送；REV-003 independent review 仍 pending，覆盖通过不等于
+  REV-003 passed。
 ## 2026-11-23：F11 Wave-1 与当前主线整合
 
 - 将 `integration/f11-wave1` 从 `722a0da` 基线推进到含 F19.01-A、

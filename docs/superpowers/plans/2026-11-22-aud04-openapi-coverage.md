@@ -168,7 +168,7 @@ VersionInfo
   - `compare_operations(runtime: dict[str, object], document: dict[str, object]) -> CoverageReport`
   - `dangling_internal_refs(document: dict[str, object]) -> frozenset[str]`
 
-- [ ] **Step 1: Write the failing normalization and comparison tests**
+- [x] **Step 1: Write the failing normalization and comparison tests**
 
 Create `scripts/tests/test_openapi_contract.py`:
 
@@ -329,7 +329,7 @@ class OpenAPIContractTests(unittest.TestCase):
         self.assertEqual(dangling_internal_refs(document), frozenset())
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run:
 
@@ -339,7 +339,7 @@ python3 -m unittest scripts.tests.test_openapi_contract -v
 
 Expected: import failure because `scripts.openapi_contract` does not exist.
 
-- [ ] **Step 3: Implement the coverage model**
+- [x] **Step 3: Implement the coverage model**
 
 Create `scripts/openapi_contract.py`:
 
@@ -477,7 +477,7 @@ def dangling_internal_refs(document: dict[str, Any]) -> frozenset[str]:
     )
 ```
 
-- [ ] **Step 4: Run the focused tests**
+- [x] **Step 4: Run the focused tests**
 
 Run:
 
@@ -487,7 +487,7 @@ python3 -m unittest scripts.tests.test_openapi_contract -v
 
 Expected: 9 tests pass.
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add scripts/openapi_contract.py scripts/tests/test_openapi_contract.py
@@ -513,7 +513,7 @@ git commit -m "test(aud04): define openapi coverage model"
   - `scripts.check_openapi_coverage.main(argv: list[str] | None = None) -> int`
   - `scripts.sync_openapi_doc_coverage.main(argv: list[str] | None = None) -> int`
 
-- [ ] **Step 1: Add failing schema and synchronization tests**
+- [x] **Step 1: Add failing schema and synchronization tests**
 
 Extend the import block at the top of
 `scripts/tests/test_openapi_contract.py`:
@@ -671,7 +671,7 @@ same indentation as the Task 1 test methods:
         self.assertEqual(once, twice)
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run:
 
@@ -681,7 +681,7 @@ python3 -m unittest scripts.tests.test_openapi_contract -v
 
 Expected: import failure for `missing_schema_closure`, `relative_path` or `synchronized_document`.
 
-- [ ] **Step 3: Implement schema closure and synchronization**
+- [x] **Step 3: Implement schema closure and synchronization**
 
 Append to `scripts/openapi_contract.py`:
 
@@ -764,7 +764,7 @@ def synchronized_document(
     return synchronized
 ```
 
-- [ ] **Step 4: Create the read-only checker**
+- [x] **Step 4: Create the read-only checker**
 
 Create `scripts/check_openapi_coverage.py`:
 
@@ -851,7 +851,7 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-- [ ] **Step 5: Create the synchronization helper**
+- [x] **Step 5: Create the synchronization helper**
 
 Create `scripts/sync_openapi_doc_coverage.py`:
 
@@ -907,7 +907,7 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-- [ ] **Step 6: Run the tests**
+- [x] **Step 6: Run the tests**
 
 Run:
 
@@ -921,7 +921,7 @@ Expected:
 - 14 unit tests pass.
 - Checker exits 1 and reports exactly 42 missing operations and 52 missing schemas.
 
-- [ ] **Step 7: Commit Task 2**
+- [x] **Step 7: Commit Task 2**
 
 ```bash
 git add \
@@ -943,7 +943,7 @@ git commit -m "feat(aud04): add openapi coverage check and sync tools"
 - Consumes: Task 2 synchronization helper and current runtime lock.
 - Produces: a handwritten document whose operation and schema inventory matches the implemented runtime surface.
 
-- [ ] **Step 1: Capture the expected RED state**
+- [x] **Step 1: Capture the expected RED state**
 
 Run:
 
@@ -960,7 +960,7 @@ rg -c '^missing schema:' /tmp/aud04-before.txt
 
 Expected counts: `42` and `52`.
 
-- [ ] **Step 2: Apply the deterministic coverage synchronization**
+- [x] **Step 2: Apply the deterministic coverage synchronization**
 
 Run:
 
@@ -974,7 +974,7 @@ Expected:
 wrote /home/biaogeai002/desktop/worker-space/whatsapp/.worktrees/aud04-openapi-coverage-plan/docs/api/OPENAPI-31.json
 ```
 
-- [ ] **Step 3: Replace stale scope metadata**
+- [x] **Step 3: Replace stale scope metadata**
 
 In `docs/api/OPENAPI-31.json`, replace the current `info.title` and
 `info.description` values with:
@@ -986,7 +986,7 @@ In `docs/api/OPENAPI-31.json`, replace the current `info.title` and
 
 Do not retain the stale sentence `端点总数：104 路径。`; the executable gate is the source of truth.
 
-- [ ] **Step 4: Verify every expected operation and schema exists**
+- [x] **Step 4: Verify every expected operation and schema exists**
 
 Run:
 
@@ -1004,7 +1004,7 @@ openapi coverage ok: 175 operations, 249 schemas
 
 Both JSON and sync-check commands exit 0.
 
-- [ ] **Step 5: Inspect the diff for accidental semantic replacement**
+- [x] **Step 5: Inspect the diff for accidental semantic replacement**
 
 Run:
 
@@ -1019,7 +1019,7 @@ platform jobs, privacy requests, health and version. Existing reviewed
 `/auth`, `/tenants`, `/organizations`, `/members`, `/roles`, `/connections`
 and `/conversations` operation descriptions are not rewritten.
 
-- [ ] **Step 6: Commit Task 3**
+- [x] **Step 6: Commit Task 3**
 
 ```bash
 git add docs/api/OPENAPI-31.json
@@ -1038,7 +1038,7 @@ git commit -m "docs(aud04): cover implemented operations in openapi"
 - Consumes: final `docs/api/OPENAPI-31.json` and repository root paths.
 - Produces: repository-level assertions for all 42 newly covered operations.
 
-- [ ] **Step 1: Write the failing repository snapshot tests**
+- [x] **Step 1: Write the failing repository snapshot tests**
 
 Create `scripts/tests/test_openapi_contract_snapshot.py`:
 
@@ -1370,7 +1370,7 @@ class OpenAPIContractSnapshotTests(unittest.TestCase):
                 self.assertNotIn(f'"{field}"', serialized)
 ```
 
-- [ ] **Step 2: Run the tests to verify their current disposition**
+- [x] **Step 2: Run the tests to verify their current disposition**
 
 Run:
 
@@ -1381,7 +1381,7 @@ python3 -m unittest scripts.tests.test_openapi_contract_snapshot -v
 Expected before Task 3: failures from missing paths/schemas.
 Expected after Task 3: all 9 tests pass.
 
-- [ ] **Step 3: Correct any mismatch without changing runtime behavior**
+- [x] **Step 3: Correct any mismatch without changing runtime behavior**
 
 For each reported mismatch, inspect the corresponding API contract section and
 the runtime lock. Update only `docs/api/OPENAPI-31.json`. Never alter a route
@@ -1400,7 +1400,7 @@ assertion:
 This keeps the existing `private, no-store`, permission, checksum and exact
 file-byte checks while proving the downloaded artifact remains parseable JSON.
 
-- [ ] **Step 4: Re-run both contract suites**
+- [x] **Step 4: Re-run both contract suites**
 
 Run:
 
@@ -1414,7 +1414,7 @@ python3 scripts/check_openapi_coverage.py
 
 Expected: 23 tests pass and coverage reports 175 operations / 249 schemas.
 
-- [ ] **Step 5: Commit Task 4**
+- [x] **Step 5: Commit Task 4**
 
 ```bash
 git add \
@@ -1439,7 +1439,7 @@ git commit -m "test(aud04): lock implemented openapi contract surface"
 - Consumes: Task 2 checker.
 - Produces: unconditional local and remote coverage enforcement.
 
-- [ ] **Step 1: Add the Make targets**
+- [x] **Step 1: Add the Make targets**
 
 In `Makefile`, add `check-contract-coverage` to `.PHONY`, add this target before
 `check-fast`, and run it first in `check-fast`:
@@ -1465,7 +1465,7 @@ check-fast: ## 切片快速门禁：工具测试、无库后端单测和前端�
 	pnpm -r test
 ```
 
-- [ ] **Step 2: Enforce coverage in fast CI**
+- [x] **Step 2: Enforce coverage in fast CI**
 
 In `.github/workflows/ci-fast.yml`, inside the `plan` job's
 `select impacted suites` step, insert before `python3 scripts/test_impact.py`:
@@ -1476,7 +1476,7 @@ In `.github/workflows/ci-fast.yml`, inside the `plan` job's
 
 Keep the existing `git diff --check` and impact selector unchanged.
 
-- [ ] **Step 3: Enforce coverage in full CI**
+- [x] **Step 3: Enforce coverage in full CI**
 
 In `.github/workflows/ci-full.yml`, add a step immediately after checkout in
 the `frontend` job:
@@ -1486,7 +1486,7 @@ the `frontend` job:
         run: python3 scripts/check_openapi_coverage.py
 ```
 
-- [ ] **Step 4: Document the scripts**
+- [x] **Step 4: Document the scripts**
 
 Add these rows to the file table in `scripts/README.md`:
 
@@ -1514,7 +1514,7 @@ python3 scripts/check_openapi_coverage.py
 补入的内容仍需按 API-CONTRACT 核对身份、权限、错误码和 DTO；同步器不是审核器。
 ````
 
-- [ ] **Step 5: Document CI behavior**
+- [x] **Step 5: Document CI behavior**
 
 Append to `docs/quality/CI-AND-ACCEPTANCE.md`:
 
@@ -1534,7 +1534,7 @@ path 参数名规范化后，同时要求：
 `scripts/tests/test_openapi_contract_snapshot.py`、API 路由测试和 REV-003 负责。
 ```
 
-- [ ] **Step 6: Run the local gate**
+- [x] **Step 6: Run the local gate**
 
 Run:
 
@@ -1549,7 +1549,7 @@ git diff --check
 
 Expected: coverage succeeds, 23 tests pass and no whitespace errors are reported.
 
-- [ ] **Step 7: Commit Task 5**
+- [x] **Step 7: Commit Task 5**
 
 ```bash
 git add \
@@ -1575,7 +1575,7 @@ git commit -m "ci(aud04): enforce openapi coverage"
 - Consumes: Tasks 1–5.
 - Produces: an independently reviewable delivery record and verified handoff.
 
-- [ ] **Step 1: Run the complete focused verification**
+- [x] **Step 1: Run the complete focused verification**
 
 Run:
 
@@ -1616,7 +1616,7 @@ APP_ENV=test REQUIRE_MYSQL_TESTS=1 uv run pytest -q --no-cov \
 Expected: all 3 developer artifact tests pass, including JSON parsing of the
 downloaded OpenAPI artifact.
 
-- [ ] **Step 2: Run the project fast gate in a normal socket-enabled environment**
+- [x] **Step 2: Run the project fast gate in a normal socket-enabled environment**
 
 Run from the repository root:
 
@@ -1629,7 +1629,7 @@ lint/typecheck/tests all pass. If the current sandbox cannot bind sockets,
 re-run outside the sandbox and record that distinction; do not claim a skipped
 command passed.
 
-- [ ] **Step 3: Create the delivery record**
+- [x] **Step 3: Create the delivery record**
 
 Create `docs/delivery/AUD04-OPENAPI-COVERAGE.md`:
 
@@ -1704,7 +1704,7 @@ covered by the existing API integration suites.
 Replace the verification bullets with the actual command outputs observed in
 Steps 1 and 2. Never leave a claimed pass that was not executed.
 
-- [ ] **Step 4: Update the implementation ledger**
+- [x] **Step 4: Update the implementation ledger**
 
 In `docs/delivery/TASKS.md`, replace the AUD-04 row with:
 
@@ -1714,7 +1714,7 @@ In `docs/delivery/TASKS.md`, replace the AUD-04 row with:
 
 The final gate is always the executable 175-operation inventory.
 
-- [ ] **Step 5: Add the impact record**
+- [x] **Step 5: Add the impact record**
 
 At the end of the latest impact section in `docs/delivery/IMPACT-REGISTER.md`,
 add:
@@ -1733,7 +1733,7 @@ add:
 - REV-003 独立审核仍 pending；覆盖门禁通过不能替代语义复查。
 ```
 
-- [ ] **Step 6: Update the work log**
+- [x] **Step 6: Update the work log**
 
 Add a dated `2026-11-22 AUD-04` section to the top of `docs/WORK-LOG.md`:
 
@@ -1752,7 +1752,7 @@ Add a dated `2026-11-22 AUD-04` section to the top of `docs/WORK-LOG.md`:
 
 Append the actual commands and results from Step 1 below that prose.
 
-- [ ] **Step 7: Commit Task 6**
+- [x] **Step 7: Commit Task 6**
 
 ```bash
 git add \
