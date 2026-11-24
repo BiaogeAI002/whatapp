@@ -315,7 +315,25 @@ def get_message(
     "/messages/{id}/reconciliation",
     response_model=SingleEnvelope[sch.MessageReconciliationResult],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    # 补账成功后会返回当前消息版本和禁用缓存标记，OpenAPI 必须与客户端可依赖的响应头一致。
+    responses=cast(
+        dict[int | str, dict[str, Any]],
+        {
+            200: {
+                "headers": {
+                    "ETag": {
+                        "description": "Current message version",
+                        "schema": {"type": "string"},
+                    },
+                    "Cache-Control": {
+                        "description": "private, no-store",
+                        "schema": {"type": "string"},
+                    },
+                }
+            },
+            **ERROR_RESPONSES,
+        },
+    ),
     openapi_extra={
         "parameters": [
             {
