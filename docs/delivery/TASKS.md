@@ -768,5 +768,5 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `check-contract-coverage` 接入 `make check` / `make check-fast`；`ci.yml` / `ci-full.yml` 接入。
 - [x] 全量 `make check-db`（schema `wa_aud04_rebaseline_20261123_r2_test`）：迁移往返通过，**1474 passed**，coverage line **92.82% / branch 80.44%**，Ruff、mypy 229、exit 0。
 - [x] `make docs-check` 0 errors/0 missing paths；`pnpm --filter @wa/api-client run generate` + `git diff --exit-code` 无漂移；`pnpm -r run build` 通过（仅 chunk-size 警告）。
-- [ ] REV-003 independent review（本地首轮 CHANGES_REQUESTED：1 High/2 Medium/1 Low；修复已应用，等待复审）；远端 CI **not_run**（GitHub Actions billing/限额）。
+- [ ] REV-003 local independent review PASS（3 轮，0 findings）；远端 CI **not_run**（GitHub Actions billing/限额）；最终人工/main 合并决定 pending。证据：[审查报告](AUD04-REV003-REVIEW.md)。
 - 证据：[AUD-04 OpenAPI Coverage](AUD04-OPENAPI-COVERAGE.md)

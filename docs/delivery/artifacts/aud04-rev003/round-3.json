@@ -1,0 +1,39 @@
+{
+  "decision": "PASS",
+  "summary": "本轮独立复审确认第二轮两项问题均已真实关闭：TASKS/IMPACT 已准确记录 platform-job 的 operationId、参数和响应表示对齐；计划顶部已明确历史计数、旧 CI 文件名及当前权威证据。实跑覆盖检查为 203 operations / 253 schemas；未发现新的 critical、high、medium 或 low 问题。平台任务响应去引用后的 ErrorBody、429 Retry-After 和旧中文说明与旧有效语义等价，权限、DTO、敏感字段和产品边界未因本分支改变。",
+  "findings": [],
+  "verified": [
+    "复核基线为 8f7ef00、HEAD 为 92a4cfb，审查范围包含 14 个提交；除既有未跟踪的 Service/runtime/ 外，未发现工作区文件改动。",
+    "独立执行 PYTHONDONTWRITEBYTECODE=1 python3 scripts/check_openapi_coverage.py，结果为 openapi coverage ok: 203 operations, 253 schemas。",
+    "静态计数确认手写文档基线为 163 operations / 205 schemas，当前为 203 operations / 253 schemas、166 条 path；运行时锁为 203 operations / 293 schemas，计数与交付记录一致。",
+    "TASKS.md:766 已明确写明两个 platform-job GET 的 operationId、参数和响应表示（inline ErrorBody、429 Retry-After）均对齐运行时锁，并说明旧中文响应说明已恢复。",
+    "IMPACT-REGISTER.md:1890 已采用同样口径，直接说明响应表示对齐，不再只列 operationId/参数；与同步器未改写既有内容、两个 operation 随后人工校准的表述不冲突。",
+    "计划文件第 3-9 行的 Rebaseline note 清楚标明 42/52 与 175/249 是 722a0da 历史口径，当前为 40/48 与 203/253，并指向交付记录；正文旧计数因此有明确的历史和 superseded 限定。",
+    "计划文件第 7 行明确实际快速 CI 文件是 .github/workflows/ci.yml；该文件存在，ci-fast.yml 不存在，且正文中的 ci-fast.yml 已被顶部说明标为历史文件名。",
+    "当前 ci.yml 的 plan job 和 ci-full.yml 的 frontend job 都执行 scripts/check_openapi_coverage.py；Makefile 的 check 与 check-fast 也都经过 check-contract-coverage。",
+    "两个 platform-job 的当前失败响应已直接内联 ErrorBody，429 保留 Retry-After；逐项与基线 Err400/401/403/404/409/422/429/500/503 组件响应比较，schema、状态码、中文 description 和 header 语义一致，200 响应 DTO 未变。",
+    "test_openapi_contract_snapshot.py 仍对 42 个基线 operation 比较 operationId、parameters、requestBody、responses 和 security，并对 platform-job 的中文响应说明做精确锁定；未发现测试与当前文档口径不一致。",
+    "静态核对公开面仍只有 /health、/version，platform-job 读取仍为 P-only，其余 38 个新增面为 M-only；ErrorBody 统一检查、File/Export 存储字段排除、PlatformJobView 租户/租约/payload 排除及隐私/审计凭据字段排除均仍存在。",
+    "Service/app、Service/migrations、Service/contracts/openapi.lock.json、docs/api/API-CONTRACT.md 和 packages 相对基线无 diff；产品 endpoint、权限、运行时 DTO、迁移和前端调用行为未被本分支修改。",
+    "AuditLogView.redacted_diff 的自由对象仍由 Service/app/modules/audit_logs/service.py 的递归键过滤处理；对应集成测试确实注入顶层 token 与嵌套 cookie/authorization，并断言秘密值不出现在响应中。",
+    "WORK-LOG 已记录第一轮、第二轮审查结果和本轮修复；最终检查记录与 TASKS/IMPACT/AUD-04 交付记录的计数口径一致。",
+    "两个 JSON 文件均通过 python3 -m json.tool；git diff --check 8f7ef00..HEAD 通过；未发现重复 path、重复 schema 名或重复 operationId。",
+    "静态计数确认两个 focused 文件共 33 个测试方法、scripts/tests 共 59 个测试方法，与交付记录中的计数一致。",
+    "AUD-04 与相关 Markdown 中新增的本地文件链接均指向现有文件或明确标注为历史文件名，未发现新的断链或计数冲突。"
+  ],
+  "not_verified": [
+    "未运行 33 项 focused tests、59 项 scripts tests 或任何后端集成测试。",
+    "未运行 make docs-check、make check-fast、make check、make check-db、Ruff、mypy、TypeScript 生成或 workspace build。",
+    "未运行 audit_logs 运行时集成测试，只静态核对了测试数据、断言和脱敏实现。",
+    "未运行 Chrome 或路由级权限集成测试，也未逐项执行全部 203 个 operation 的真实权限/错误行为。",
+    "未运行远端 GitHub Actions，无法独立确认远端 CI 状态。",
+    "未覆盖全部 203 个 operation 的运行时 DTO 与错误可达性；42-operation 快照是本次限定范围的静态证据。"
+  ],
+  "residual_risks": [
+    "覆盖检查主要验证 operation 清单、缺失 operation 的 schema 闭包和内部 $ref；其余既有 operation 的结构一致性仍依赖仓库既有契约测试。",
+    "42-operation 快照锁定权限、成功 DTO 引用和错误 DTO 引用，但不等于全部 203 个 operation 的运行时鉴权、错误可达性或 DTO 语义验收。",
+    "两个 platform-job 的内联响应说明与 components.responses 中的 Err* 说明重复；后续若只修改一处，可能出现描述漂移。",
+    "AuditLogView.redacted_diff 仍是自由对象；读取时按预定义完整键名过滤，不扫描敏感值，也不自动识别 api_token 等未列入集合的复合键。",
+    "远端 CI 为 not_run，合并前仍需真实远端门禁和最终 REV-003 审核状态更新。"
+  ]
+}

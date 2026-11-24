@@ -1,0 +1,51 @@
+{
+  "decision": "CHANGES_REQUESTED",
+  "summary": "上一轮 4 项问题在产品契约、运行时脱敏和入口 README 层面基本已解决；两个 platform-job GET 的响应表示虽已改变，但去引用后与旧响应语义等价，200/400/401/403/404/409/422/429/500/503 说明也已恢复并由测试锁定。仍有一处 Medium：交付台账继续把既有变更概括为仅 operationId/参数，遗漏响应表示；另有一处 Low：冻结计划仍保留重基线前的错误计数和示意输出，并引用不存在的 ci-fast.yml。",
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "docs/delivery/TASKS.md",
+      "line": 766,
+      "issue": "交付台账仍声称语义 diff 证明既有 operation/schema 未被改写，随后只列出两个 platform-job GET 的 operationId/参数对齐，遗漏了响应表示已从组件响应引用改为内联 ErrorBody/Retry-After；IMPACT-REGISTER 的同一摘要也只列 operationId/参数。",
+      "evidence": "TASKS.md:766 写有“既有 operation/schema 未被改写；GET /platform-jobs ... 的 operationId/参数对齐”；IMPACT-REGISTER.md:1890 同样只列 operationId/参数。但 OPENAPI-31.json:13912-14009 和 14046-14143 实际把 400/401/403/404/409/422/429/500/503 的 `$ref: #/components/responses/Err*` 改为内联 ErrorBody，并为 429 内联 Retry-After；这与 AUD04-OPENAPI-COVERAGE.md:33-40 已修正的说明不一致。必须同步两份台账，明确响应表示也按运行时锁对齐，删除“既有内容未被改写”或只改参数的无条件表述。"
+    },
+    {
+      "severity": "low",
+      "file": "docs/superpowers/plans/2026-11-22-aud04-openapi-coverage.md",
+      "line": 19,
+      "issue": "冻结计划仍保留重基线前的债务、目标计数和已完成步骤的示意输出，与当前基线及实际完成结果冲突；同文件还引用不存在的 ci-fast.yml。",
+      "evidence": "计划第 19-20 行仍称缺口恰为 42 operations/52 schemas、最终应为 175 operations/249 schemas，第 1602 行仍把 175/249 写成预期输出，第 1770 行仍称 42/52 是实际债务；当前 check_openapi_coverage.py 实测及交付记录均为最终 203 operations/253 schemas、基线缺口 40/48。第 141 行和第 1470 行引用 `.github/workflows/ci-fast.yml`，但实际快速 CI 文件是 `.github/workflows/ci.yml`。应更新计划或明确标注其重基线前历史快照及替代证据，避免与 README、AUD-04 交付记录产生双重口径。"
+    }
+  ],
+  "verified": [
+    "独立确认 HEAD 为 4a4c0cd；8f7ef00..HEAD 包含 13 个提交，只有未跟踪的既有 Service/runtime/，未发现其他工作区改动。",
+    "独立执行 PYTHONDONTWRITEBYTECODE=1 python3 scripts/check_openapi_coverage.py，得到 openapi coverage ok: 203 operations, 253 schemas。",
+    "两个 platform-job GET 当前参数的 required、类型、枚举、默认值和限制与 runtime lock 一致；200 响应 DTO 未变。",
+    "旧 Err400/Err401/Err403/Err404/Err409/Err422/Err429/Err500/Err503 组件响应与当前内联响应内容相同，Err429 的 Retry-After 也保留；因此从 OpenAPI 引用语义看，响应表示归一化与旧有效响应语义等价。",
+    "平台任务 200/400/401/403/404/409/422/429/500/503 的中文说明已恢复，且与旧 Err 组件说明一致；新增测试仅断言这些 description，未改动 runtime 结构快照。",
+    "既有 test_baseline_operations_match_runtime_structure 仍对 operationId、parameters、requestBody、responses、security 做忽略 prose 的运行时比较，覆盖全部 42 个基线 operation，因此新增 prose 锁定不会替代或绕过结构校验。",
+    "Service/app/modules/audit_logs/service.py:64-95 的 _sanitize_json 递归遍历映射和列表并按大小写不敏感键名过滤禁止键；Service/tests/integration/audit_logs/conftest.py:239-246 确实插入顶层 token 及嵌套 cookie/authorization，测试在 test_audit_logs_api.py:127-138 断言最终仅为 {\"safe\": \"visible\"} 且秘密值不出现在响应文本中。",
+    "AUD-04 交付记录已明确 OpenAPI 快照只锁声明属性名，自由对象 redacted_diff 的运行时过滤由集成测试覆盖，不再把属性名快照当作敏感内容证明。",
+    "静态计数确认两个 focused 测试文件共 33 个 test 方法，scripts/tests 共 59 个 test 方法；这些计数与修复后交付记录一致，但本次未执行测试。",
+    "docs/README.md:52 已移除 API10/API20/F21 覆盖缺口陈述，改为当前 203/253 覆盖、门禁和 REV-003 pending；AUD-04 主交付记录也准确列出 40 operations/48 schemas 及 203/253 最终计数。",
+    "Makefile 的 check 和 check-fast 均调用 check-contract-coverage；ci.yml 和 ci-full.yml 均包含 check_openapi_coverage.py。",
+    "PlatformJobView 相对基线未变，并继续保持 tenant_id、initiator_id、lease_until、lease_generation、payload 不在公开属性中；平台任务 GET 仍为 P-only。",
+    "Service/app、Service/migrations、Service/contracts/openapi.lock.json、docs/api/API-CONTRACT.md 和 packages 相对基线无 diff；未发现本轮引入产品运行时、迁移、权限或前端行为变化。",
+    "两个 JSON 文件均通过 python3 -m json.tool，git diff --check 通过。"
+  ],
+  "not_verified": [
+    "未重跑 33 项 focused tests 或 59 项 scripts tests。",
+    "未重跑全量 make check-fast、make check-db、docs-check、sync_openapi_doc_coverage.py --check 或审计日志运行时集成测试。",
+    "未重跑 Ruff、mypy、Admin/API Client 测试、TypeScript 生成和 workspace build。",
+    "未运行远端 GitHub Actions，不能独立确认远端 CI 状态。",
+    "未运行 Chrome、路由级权限集成测试或全部 203 个 operation 的运行时 DTO/错误行为。",
+    "未独立重跑 sync 的 --write 临时文件及 os.replace 行为，只静态审查了实现和测试。"
+  ],
+  "residual_risks": [
+    "覆盖门禁验证 operation 清单、缺失 operation 的 schema 闭包和悬空内部 ref，不验证其余 161 个既有 operation 与 runtime lock 的结构一致性。",
+    "42-operation 快照仍是结构、权限和 DTO 引用层面的证据，不等于全部 203 个 operation 的运行时鉴权、错误可达性或 DTO 语义验收。",
+    "AuditLogView.redacted_diff 仍为自由对象；当前递归过滤按预定义完整键名进行，不扫描敏感值，也不自动识别 api_token 等未列入集合的复合键。",
+    "组件响应中仍保留 Err* 中文说明，而两个 platform-job GET 内联了一份相同说明；后续修改若只改一处可能产生描述漂移。"
+  ],
+  "verified_note": null
+}

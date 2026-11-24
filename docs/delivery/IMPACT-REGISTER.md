@@ -1883,7 +1883,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | --- | --- |
 | 功能分支 | `feat/aud04-rebaseline-20261123-180445` |
 | 功能状态 | AUD-04 local connected；REV-003 independent review pending |
-| 技术审核 | 未申请；覆盖门禁通过不等于 REV-003 passed |
+| 技术审核 | local independent review PASS 2026-11-23（3 轮，0 findings）；远端 CI not_run；最终人工/main 决定 pending |
 
 - 手写 OpenAPI 从 163 operations / 205 schemas 增至 203 / 253；运行时锁保持 203 / 293。
 - 新增 40 个已实现 operation 和 48 个依赖 schema；既有手写 operation/schema 未被同步器改写。

@@ -1,0 +1,68 @@
+{
+  "decision": "CHANGES_REQUESTED",
+  "summary": "覆盖数量、schema 闭包、内部 $ref、路径数、权限集合和门禁接线基本成立，但两个既有 platform-job 读 operation 的响应结构与响应说明被改写，超出“仅 operationId/参数对齐”的批准范围；交付记录对此作出了错误描述，审计敏感字段快照也未约束自由对象 redacted_diff。因此不能通过 REV-003。",
+  "findings": [
+    {
+      "severity": "high",
+      "file": "docs/api/OPENAPI-31.json",
+      "line": 13910,
+      "issue": "两个既有 platform-job 读 operation 不只对齐了 operationId/参数，还改写了成功响应说明、全部既有错误响应结构和新增了响应 header，违反了本批唯一允许的既有变更边界。",
+      "evidence": "git diff 8f7ef00..HEAD 显示 GET /platform-jobs 将原 200 说明“平台任务列表；响应 Cache-Control: private, no-store”替换为“Successful Response”，并把 400/401/403/404/409/422/429/500/503 从 `$ref: #/components/responses/Err*` 改为内联 ErrorBody，同时新增 Retry-After header；GET /platform-jobs/{id} 在 14014 起也被同样改写。交付记录第 33-37 行却声称只有 operationId/parameters 变化且手写 prose 保留。"
+    },
+    {
+      "severity": "medium",
+      "file": "docs/delivery/AUD04-OPENAPI-COVERAGE.md",
+      "line": 33,
+      "issue": "交付证据关于既有文档未被语义改写的结论与实际 diff 不一致，会误导合并审查。",
+      "evidence": "该行声称“0 changed existing paths/operations/schemas”，随后只承认两个 operation 的 operationId/parameters 变化；实际 diff 明确删除并替换了两个 platform-job operation 的响应描述和响应结构。",
+      "line_evidence": "docs/api/OPENAPI-31.json:13910-14145"
+    },
+    {
+      "severity": "medium",
+      "file": "scripts/tests/test_openapi_contract_snapshot.py",
+      "line": 446,
+      "issue": "Privacy/Audit 敏感字段测试只检查 schema 中声明的属性名，无法证明自由对象 redacted_diff 不携带敏感键或值。",
+      "evidence": "测试通过 `_property_names` 仅收集显式 `properties` 名称；但 AuditLogView.redacted_diff 在 docs/api/OPENAPI-31.json:32048 使用 `additionalProperties: true` 的任意对象，因此包含 password/token/secret 等运行时键值时该快照测试仍会通过。",
+      "line_evidence": "docs/api/OPENAPI-31.json:32048-32058"
+    },
+    {
+      "severity": "low",
+      "file": "docs/README.md",
+      "line": 52,
+      "issue": "项目入口文档仍声称手写 OpenAPI 保留 API10/API20 和历史 F21 路径缺口，与本次交付后的实际覆盖状态冲突。",
+      "evidence": "该行称手写 `OPENAPI-31.json` 仍有 API10/API20 及历史 F21 路径缺口；当前 checker 和独立基线对比显示缺口已从 40 operations/48 schemas 清零，文档入口未同步更新。"
+    }
+  ],
+  "verified": [
+    "审查范围包含 8f7ef00..HEAD 的 11 个提交和 17 个变更文件；HEAD 为 6a306b8，除既有未跟踪 Service/runtime/ 外没有工作区改动。",
+    "独立执行 check_openapi_coverage.py 得到 203 operations / 253 schemas，且没有缺失 operation、document-only operation、缺失 schema 或悬空内部 $ref。",
+    "以基线文档自身作为 runtime/document 独立运行 checker 得到 163 operations / 205 schemas；以基线文档对比当前运行时得到恰好 40 missing operations 和 48 missing schemas，且基线没有 document-only operation 或 dangling ref。",
+    "独立计数确认手写文档从 134 paths / 163 operations 增至 166 paths / 203 operations，最终路径数与声明一致。",
+    "两个 JSON 文件均通过 json.tool；检查器确认运行时与手写 operation inventory 一致。",
+    "旧文档中删除的 operationId 只有 Listplatform_jobs 和 Getplatform_jobs_id；但这并非语义差异的全部，响应结构和说明也被改写。",
+    "快照测试定义确认 /health、/version 无 security，两个 platform-job 读路由为 P-only，其余 38 个新增操作为 M-only。",
+    "成功响应映射覆盖 42 个 baseline operation；10 个请求承载 operation 有请求 schema 断言；baseline 的 4xx/5xx 断言要求 schema refs 恰为 ErrorBody。",
+    "PlatformJobView 保留 F21 字段 white-list，包括 retry_of_job_id、cancel_requested_at、has_retry_child，并与运行时锁字段集合一致；禁止 tenant_id、initiator_id、lease_until、lease_generation、payload。",
+    "syncer 源码和测试覆盖默认只读、--check 漂移、--write 使用临时文件加 os.replace，以及 document-only operation 拒绝且不覆盖原文件。",
+    "make check 和 check-fast 均调用 check-contract-coverage；ci.yml 和 ci-full.yml 均增加 check_openapi_coverage.py。",
+    "Service/contracts/openapi.lock.json、docs/api/API-CONTRACT.md、Service/app、迁移和前端包相对基线无 diff；Service 下只新增了 developer artifact 的 JSON 解析断言。",
+    "集中测试文件实际包含 32 个 test 方法，与交付记录数字一致；远端 CI 标为 not_run，REV-003 仍标为 pending。"
+  ],
+  "not_verified": [
+    "未独立重跑 1474 passed、92.82% line / 80.44% branch 的全量 make check-db。",
+    "未独立重跑 Ruff、mypy、make check-fast、make docs-check 或完整 32 项测试。",
+    "未重跑生成 TypeScript 及 workspace build，因此“无漂移”和 build 通过仅核对记录措辞，未验证实际结果。",
+    "远端 GitHub Actions 未运行；交付记录中的 not_run 与该状态一致。",
+    "未运行 sync_openapi_doc_coverage.py 的 --check/--write，只审查了实现和测试。",
+    "未执行 Chrome 或路由级权限集成测试；权限结论来自文档、运行时锁和快照断言源码。",
+    "未对全部 203 个 operation 的语义、所有 DTO 和所有敏感字段执行独立运行时验证。"
+  ],
+  "residual_risks": [
+    "同步器只做结构补齐，不审核新增 endpoint 的权限、错误、DTO 语义和产品边界。",
+    "42 项 baseline 快照只覆盖 40 个新增面加两个 platform-job 读路由，不覆盖其余 161 个既有 operation。",
+    "AuditLogView.redacted_diff 的自由对象结构不能由当前 OpenAPI 属性名断言约束敏感内容。",
+    "文档权限字段和结构不替代实际路由鉴权；P/M/S/K 运行时隔离仍需独立集成确认。",
+    "修改 platform-job 文档时需在不破坏 ErrorBody 要求的条件下恢复既有响应语义，或由用户明确扩大允许变更范围。",
+    "生成 TypeScript、远端 CI 和完整产品测试结果仍未由本次审查独立证明。"
+  ]
+}
