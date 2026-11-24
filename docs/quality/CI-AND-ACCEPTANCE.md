@@ -20,6 +20,14 @@ not run on every feature-branch update.
 - Vue app changes to the corresponding workspace;
 - shared UI/features/API client changes to their package and dependent apps.
 
+After the 2026-11-04 audit, backend test paths are relative to the CI `Service`
+working directory. Git deletion paths participate in selection. Module slices
+also include the existing runtime OpenAPI lock test; the API contract, events
+and downloadable OpenAPI files under `docs/api` trigger both full suites.
+Workflow changes enable tooling and Compose checks as well as both full suites.
+Same-domain selection still needs the cross-domain dependency work in AUD-05.
+See the [audit and development tasks](../delivery/2026-11-04-AUDIT-AND-DEVELOPMENT-TASKS.md).
+
 The following changes always run the full backend and/or frontend scope:
 
 - `Service/migrations/`, shared `Service/app` foundations and test fixtures;

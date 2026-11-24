@@ -118,6 +118,7 @@ pending，未合并 `main`。
 E/F 已合并为 `feat/f21.01-observability-batch`，代码 `7401f62` 的全量 CI
 通过；分支未合并 `main`。证据见
 [ACCEPTANCE](../quality/ACCEPTANCE.md)与[工作记录](../WORK-LOG.md)。
+## 2026-11-04：CI 与验收工具审核影响
 
 ## IMPACT-042：F21.02-H1C 并发、撤权与重试资格加固（2026-11-02）
 
@@ -159,6 +160,14 @@ E/F 已合并为 `feat/f21.01-observability-batch`，代码 `7401f62` 的全量 
 [F21.02H1C-COMMANDS-TEST](F21.02H1C-COMMANDS-TEST.md)与
 [机器结果](artifacts/f21.02h1c/acceptance-result.json)。
 
+本轮 AUD-01–03 仅修改 CI 影响选择、浏览器验收工具和 SMTP capture 的
+文件保护，没有修改产品 API、数据库、权限或运行时 OpenAPI。模块切片追加
+既有契约锁测试，API 文档工件变更触发双端 full；浏览器运行目录改为用户专属
+私有路径，旧 CDP 进程不会被自动接管；capture 本人已有目录在启动时收紧
+权限，但未新增 TTL/容量策略。44 项本地工具测试、`make check-fast`、三端前端
+build、专用 MySQL 迁移往返、后端全量 1305 passed 与 line 92.92% / branch
+80.93% 门槛通过；隔离端口真实本地 Chrome 和 SMTP TCP capture 通过。真实供应商
+SMTP 与生产恢复仍未执行。见[审核与开发任务](2026-11-04-AUDIT-AND-DEVELOPMENT-TASKS.md)。
 ## IMPACT-040：REV-025–042 公告、隐私、通知、备份和 Job 补审（2026-11-01）
 
 | 影响面 | 修正 | 边界 |

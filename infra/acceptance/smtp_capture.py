@@ -5,11 +5,58 @@ from __future__ import annotations
 import argparse
 import os
 import socketserver
+import stat
 import time
 import uuid
 from pathlib import Path
 
 MAX_MESSAGE_BYTES = 1024 * 1024
+
+
+def _prepare_message_dir(message_dir: Path) -> None:
+    message_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    flags = os.O_RDONLY | os.O_DIRECTORY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    directory_fd = os.open(message_dir, flags)
+    try:
+        directory_stat = os.fstat(directory_fd)
+        if not stat.S_ISDIR(directory_stat.st_mode):
+            raise NotADirectoryError(message_dir)
+        if directory_stat.st_uid != os.geteuid():
+            raise PermissionError(
+                f"SMTP capture directory must be owned by the current user: {message_dir}"
+            )
+        # 验收邮件可能包含重置链接；本人已有目录可原地收紧，避免挂载目录因旧权限泄露内容。
+        if stat.S_IMODE(directory_stat.st_mode) != 0o700:
+            os.fchmod(directory_fd, 0o700)
+    finally:
+        os.close(directory_fd)
+
+
+def _write_private_message(destination: Path, payload: bytes) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    file_descriptor = os.open(destination, flags, 0o600)
+    try:
+        remaining = memoryview(payload)
+        while remaining:
+            written = os.write(file_descriptor, remaining)
+            if written == 0:
+                raise OSError("SMTP capture message write made no progress")
+            remaining = remaining[written:]
+    except BaseException:
+        try:
+            os.close(file_descriptor)
+        finally:
+            destination.unlink(missing_ok=True)
+        raise
+    try:
+        os.close(file_descriptor)
+    except BaseException:
+        destination.unlink(missing_ok=True)
+        raise
 
 
 class CaptureSMTPServer(socketserver.ThreadingTCPServer):
@@ -18,7 +65,7 @@ class CaptureSMTPServer(socketserver.ThreadingTCPServer):
 
     def __init__(self, address: tuple[str, int], message_dir: Path) -> None:
         self.message_dir = message_dir
-        self.message_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        _prepare_message_dir(self.message_dir)
         super().__init__(address, CaptureSMTPHandler)
 
 
@@ -77,8 +124,8 @@ class CaptureSMTPHandler(socketserver.StreamRequestHandler):
         destination = self.server.message_dir / (
             f"{time.time_ns()}-{uuid.uuid4().hex}.eml"
         )
-        destination.write_bytes(b"".join(chunks))
-        destination.chmod(0o600)
+        # 邮件从首次写入起即为 owner-only；冲突或写盘失败时不保留可读或半成品文件。
+        _write_private_message(destination, b"".join(chunks))
         self._reply("250 Message accepted")
 
 

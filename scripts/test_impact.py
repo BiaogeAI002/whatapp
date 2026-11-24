@@ -54,6 +54,15 @@ def select_impact(
         if not path:
             continue
 
+        # API 文档包含对外契约和运行时下载工件，变更须验证双端完整门禁。
+        if path in {
+            "docs/api/API-CONTRACT.md",
+            "docs/api/EVENTS.md",
+            "docs/api/OPENAPI-31.json",
+        }:
+            backend_full = True
+            frontend_full = True
+            continue
         if (
             path.startswith("docs/")
             or path in {"README.md", "README.en.md", "AGENTS.md", "CLAUDE.md"}
@@ -73,6 +82,8 @@ def select_impact(
         if path.startswith(".github/workflows/"):
             backend_full = True
             frontend_full = True
+            compose_changed = True
+            tooling_changed = True
             continue
 
         if path.startswith("Service/app/modules/"):
@@ -86,6 +97,12 @@ def select_impact(
             if domain and matched:
                 for item in matched:
                     _append_unique(backend_paths, item)
+                contract_lock = _existing_path(
+                    root,
+                    "Service/tests/integration/contracts/test_openapi_lock.py",
+                )
+                if contract_lock:
+                    _append_unique(backend_paths, contract_lock)
             else:
                 backend_full = True
             continue
@@ -164,7 +181,8 @@ def select_impact(
 
     return TestImpact(
         backend_mode=backend_mode,
-        backend_paths=tuple(backend_paths),
+        # CI 在 Service 目录执行 pytest；候选存在性仍按仓库根检查。
+        backend_paths=tuple(path.removeprefix("Service/") for path in backend_paths),
         frontend_mode=frontend_mode,
         frontend_filters=tuple(frontend_filters),
         compose_changed=compose_changed,
@@ -180,7 +198,7 @@ def _git_changed_files(root: Path, base: str, head: str) -> list[str]:
             "git",
             "diff",
             "--name-only",
-            "--diff-filter=ACMRTUXB",
+            "--diff-filter=ACDMRTUXB",
             f"{base}...{head}",
         ],
         cwd=root,

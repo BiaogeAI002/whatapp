@@ -23,4 +23,10 @@ T01 is accepted, and T02 P1-P5 plus P5b MFA step-up are implemented and accepted
 - Update documentation and traceability with behavior changes. Mark tasks complete only when acceptance evidence exists.
 - Review `docs/quality/FLOW-WALKTHROUGHS.md` and `docs/product/SOURCE-FIELD-DISPOSITIONS.md` for each affected feature. Structural link coverage is not semantic or implementation acceptance. A documentation-fix request does not approve pending product decisions.
 
+## Security Verification Boundaries
+
+- 安全相关缺陷只允许进行静态代码检查和零副作用的契约验证，禁止构造、执行或重试路径逃逸、任意文件写入、受保护文件覆盖、权限绕过及类似漏洞利用。
+- 禁止通过实际执行危险操作来证明防护有效。相关测试必须断言校验先失败、危险执行器的调用次数为零，并隔离真实文件系统、外部服务和生产数据。
+- 遇到 403、安全策略拒绝或账户封禁时，立即停止受影响的操作；不得更换模型、改用代理、绕过限制或自动重试。
+
 These project rules do not override higher-priority platform instructions or the user's explicit current request.

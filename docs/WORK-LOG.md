@@ -374,6 +374,34 @@
   `ci-fast` [run 41464951824](https://github.com/BiaogeAI002/whatapp/actions/runs/41464951824)
   通过（backend 32m55s、frontend 3m08s），未合并 `main`。
 
+- 新增 P-only `GET /platform-runtime-logs` 与 `platform.runtime_logs.read`；
+  只读当前进程 `app.jsonl/error.jsonl` 及 1–9 数字轮转，符号链接/损坏行/超限
+  行跳过，不返回 method/path/query/原始消息/异常栈/秘密。
+- 候选提交已重放到含 F19.01-A 的当前 `main`；新增 merge revision
+  `ca7036ede654`，把 `f1901a2b3c4d` 与 `f21_01e_runtime_logs_read` 收束为
+  单一 Alembic head。
+- 根据独立复审加固：大文件在扫描预算内从尾部读取，优先保留最新日志；
+  timestamp、logger、request-id、event、字符串 metadata 均做格式、长度和
+  白名单校验；手写 OpenAPI operationId 与运行时锁对齐。
+- 验证：后端 unit 347 passed；Settings+Runtime logs 真实 MySQL 集成 27 passed，
+  包含 rev41 upgrade/downgrade/upgrade 和 F19/F21 merge head；API Client 57、
+  RuntimeLogsView 6、SettingsView 6；Admin lint/typecheck/build、Ruff、mypy
+  通过。
+- 前端 `RuntimeLogsView` 由 demo 改为真实 P 页面，无 demo fallback；
+  多实例聚合、长期保留、告警与删除仍未包含。
+- 分支 `feat/f21.01e-runtime-logs-read-on-main` 待远端 CI 和最终独立复审，
+  尚未合并 `main`。
+## 2026-11-04：完成增量审核并下发定向修复
+
+- 用户授权完成审核并按需下发开发，当前增量基线 `f9c190c..722a0da`。三条只读审查核对 CI、验收工具安全和 REV-003 契约，分别下发 AUD-01/02/03 修复，写集互不重叠。
+- 修复 CI 测试路径、删除文件遗漏、契约文档误跳过、workflow 自测标志与模块变更契约锁门禁；加固浏览器 PID/UID/profile/监听 socket 归属、0700/0600 与链接边界；SMTP 文件首次私有写入并清理失败半成品。
+- 重启后代理最终状态丢失，主审重新审阅补丁并复验：先观察到组合 42 tests 的 3 failures，再补齐未完成点；模块 lock 新回归先红后绿。最终工具测试 44 passed、六份 Python 编译和定向 diff check 通过。
+- 契约代理临时 HEAD 快照双导出/双生成等于 committed lock/TS，OpenAPI lock 8、Client 56、registry 17 通过；手写 OpenAPI 仍缺少 42 个已实现 operation，形成 AUD-04。HEAD 远端两次 ci-full success 是旧基线证据，external acceptance skipped，不覆盖本地补丁。
+- 后续 AUD-04–09 已列具体开发交付物、执行角色、验收和阻塞条件；未实现的 REV-006–013 不冒充技术通过，真实 SMTP/生产恢复仍待外部条件。见[审核与开发任务单](delivery/2026-11-04-AUDIT-AND-DEVELOPMENT-TASKS.md)。
+- 收尾完整复跑：`make check-fast` 后端 unit 338 passed、Ruff、mypy 196 源文件及前端 lint/typecheck/test 通过（API Client 56、Admin 299）；三个前端应用 production build 通过。专用 MySQL 库完成迁移往返，后端全量 1305 passed / line 92.92% / branch 80.93%，coverage gate、`alembic check` 与 head 校验通过。
+- 隔离端口真实本地 Chrome start/ready/stop 和 SMTP TCP capture 发送/接收通过，权限分别保持 0700/0600；仍未发送真实供应商邮件或执行生产恢复。完整复跑同时发现本地 `.env` 污染配置默认值单测，已在两项测试显式禁用 env 文件，配置单测 14 passed，运行时代码不变。
+- 本轮未提交/推送，不改用户原有产品代码差异；AUD-04–09 和 REV-006–013 开放项继续保持 planned/blocked。
+- 最终独立复审未发现可确证 P1/P2；将浏览器工具的平台边界明确为 Linux-only，新增用例后最终工具测试 44 passed，编译和定向 diff check 复验通过。
 ## 2026-11-01：快速 CI 与固定验收环境
 
 - 将原“每次 feat push/PR 都跑完整后端和完整前端”的单一 CI 拆成
@@ -413,7 +441,7 @@
 - 最近代码证据为后端 1305 passed / line 92.92% / branch 80.93%、Admin 299、Client 56、合并后 67 项；本次未重跑全量或浏览器。生产 OPS-001、真实 SMTP、剩余 DEC 与产品范围仍按台账保留。
 - 验证：主检出与 IDE 副本合计 76 个 Markdown 路径、144 个新增相对链接、54 条审核行与 54 个任务补审完成标记检查通过；JSON 可解析，Mermaid 内容及保护的代码/PNG/SVG 哈希不变，两处 diff check 通过。
 - 定向台账/契约验证：先运行 delivery、schema 与直接 handler 测试 13 passed；完整组 HTTP TestClient 在沙箱中停滞。2026-11-01 定位根因：最小 socketpair.send 返回 EPERM，AnyIO BlockingPortal 跨线程唤醒无法完成；同一虚拟环境/代码在沙箱外完整组 15 passed / 2 个依赖弃用警告，耗时 0.66 秒。命令为 Service 目录下既有 t02-p5b Python 环境执行 python -m pytest tests/unit/delivery tests/unit/contracts --no-cov -q -o faulthandler_timeout=10。未修改产品代码或补装依赖；主检出原虚拟环境缺 xlrd 的问题独立保留。
-- 本条记录文档同步完成时的状态；后续提交与推送结果见文首追加记录。
+- 该条记载同步完成时尚未提交的历史状态；随后已作为 `f9c190c` 提交并推送，见文首先行推送记录。
 
 ## 2026-11-01：REV-016–024 实质代码补审与修正
 
@@ -422,10 +450,17 @@
 - 专用 MySQL wa_rev016_024_review_test：首轮四域 202 passed（含 rev19–25 往返/check），最新 parser 12、Client 56、Admin 297、Ruff/mypy 通过。冻结源码后端全量 1283 passed / line 92.92% / branch 80.86%；扫描器空响应 fail-open 随后修正，scanner/MySQL 上传扫描补验 13 passed，最终 Ruff/mypy 通过。
 - 逐项证据/未重跑项见 docs/delivery/REV-016-024-TECHNICAL-REVIEW.md；该首批完成时 REV-025–042 尚待审，现已由后续批次补审关闭。首批 9 项技术补审 passed，修复提交 27ce5fd 已快进合入 main；合并后 34 项针对性检查通过。首批当时未推送；后续 `27ce5fd` / `c6389ac` 及收口 `833aab6` 均已推送。不声称存在有效第二审查人报告。
 
+## 2026-11-01：补审前的审核状态复核与进度文档修正（历史快照）
+
+- 复核发现 REV-016–REV-042 共 27 项虽有用户范围授权、本地自动化、MySQL/Chrome 验收并已合入 `main`，但登记仍为 `independent review pending`。已在审核登记表明确其为审核债务；合并和全量门禁通过不等于独立 GPT 技术复查通过。
+- 修正进度文档“前后端是否已经对接”图：按 Vue 页面 → API 路由组画出实际连接；F04/F06/F07/F08/F10/F20/F21 标注“当前切片已对接”，避免把页面接入状态误写成功能域闭环。
+- 收紧完成度口径：F01/F02/F03/F05/F09 改为“当前批准范围已验收”，`5 / 22` 不再表示产品整体完成率；F11–F19/F22 只说明没有对应真实 API 页面，不否认其 Demo 或被其他域复用的底层原语。
+- 同步修正接入矩阵的 F08.03-A（connected）、TASKS 中 REV-043/044/045 的旧 pending 文案，以及审核登记表中过期的 `origin/main` 状态。
+
 ## 2026-11-01：累计功能栈合并至 main
 
 - 用户授权当前 GPT 在技术门禁满足时直接合并。修正组织验收测试对旧 tenant `job_runs` 的断言后，真实 MySQL 全量 **1251 passed**；覆盖率门禁 line **92.84%**、branch **80.72%**；迁移往返与 `alembic check`、Ruff、mypy、compileall、前端 workspace lint/typecheck/test/build、JSON/diff check 均通过。
-- `feat/f08.03a-developer-spec-readonly-sandbox` 最终提交为 `321120a`，累计功能栈以 merge commit `67646435c61e0c61f16a7d16bd42c6b595a0e8bb` 合入本地 `main`。`origin/main` 仍为 `29cd54a0c33dca0e678b07377c462cb8eca584c4`，本次未推送。
+- `feat/f08.03a-developer-spec-readonly-sandbox` 最终提交为 `321120a`，累计功能栈以 merge commit `67646435c61e0c61f16a7d16bd42c6b595a0e8bb` 合入本地 `main`。台账收口提交 `d097554` 后已同步至 `origin/main`。
 - REV-043/044/045 为 passed and merged，REV-046 为 reviewed/connected/merged。完整 F08.03 仍因 `sandbox_send` 延期而未完成；请求账单、额度管理 UI 和 K 消息发送未在本批扩张。
 
 ## 2026-11-01：F08.03-A 开发者契约与只读测试实现
@@ -1696,7 +1731,7 @@
 - 证据见 `docs/delivery/F21.02I-PROVIDER-ACTIVE-RECONCILIATION-TEST.md` 和
   `docs/delivery/artifacts/f21.02i/acceptance-result.json`。F21.02-I
   connected；人工补账、H1C、无 external ID 响应丢失恢复仍开放；REV-043
-  已于 2026-11-01 经当前 GPT 修正复查关闭为 passed；不合并 `main`。
+  已于 2026-11-01 经当前 GPT 修正复查关闭为 passed，并随累计功能栈合入 `main`。
 
 ## 2026-10-29 F21.02-H1C-A 域名验证 Platform Job worker
 
@@ -1717,7 +1752,7 @@
 - 证据见 `docs/delivery/F21.02H1CA-DOMAIN-VERIFICATION-TEST.md` 和
   `docs/delivery/artifacts/f21.02h1ca/acceptance-result.json`。F21.02-H1C-A
   connected；REV-044 已于 2026-11-01 经当前 GPT 修正复查关闭为 passed；
-  不合并 `main`。
+  并随累计功能栈合入 `main`。
 
 ## 2026-10-29 F05.03-A 连接详情与状态事件
 
@@ -1734,7 +1769,7 @@
 - 证据见 `docs/delivery/F05.03A-CONNECTION-OBSERVABILITY-TEST.md` 和
   `docs/delivery/artifacts/f05.03a/acceptance-result.json`。F05.03-A
   connected；REV-045 已于 2026-11-01 经当前 GPT 修正复查关闭为 passed；
-  不合并 `main`。
+  并随累计功能栈合入 `main`。
 
 ## 2026-11-01 REV-025–042 技术补审与边界修复
 

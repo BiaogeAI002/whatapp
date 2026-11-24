@@ -85,7 +85,7 @@ Admin 工作台的状态标签由 `vue/admin/src/features/workspace/apiIntegrati
 | F07.01-A 网站客服管理端 | API07 | 会话、消息、状态、独立已读 | `ConversationView.vue` | web-support 11 个客户端方法 | `connected` | rev18 三表、claim/transfer/等状态 CAS、消息幂等、read/hide 和双成员真实浏览器验收通过 |
 | F07.01-B/F07.03 | API07 | 公开访客入口、邀请、翻译 | 通用 Demo | 无 | `demo-only` | 公开 V 身份/publication 绑定待 T09；翻译受 DEC07 |
 | F08.01A/02A 开发者中心 | API08 | API 密钥、调用记录、请求观测、K 连接/消息 scope | `ApiKeysView` / `ApiRequestsView.vue` | `list/create/rotate/revokeApiKey`、`listApiRequests`、`getApiUsage` | `connected` | secret 一次展示、K 连接/消息只读、模板化调用明细和 actor/route 观测已通过浏览器验收；计费额度和沙箱未接入 |
-| F08.03 开发者中心 | API08 | 契约文档、沙箱测试 | 通用 Demo | 无 | `demo-only` | DOC04 与固定沙箱场景契约未完成 |
+| F08.03-A 开发者中心 | API08 | 契约/示例工件下载、固定 read_connection 只读测试 Job | `DeveloperView.vue` | `downloadDeveloperSpecification`、`downloadDeveloperDemo`、`createApiTest`、`getJob` | `connected` | M+MFA、双权限、独立 Job、领取前复验、provider 只读和真实 Evolution/Chrome 已验收；sandbox_send、请求账单、额度 UI 和 K 发送仍未接入 |
 | F09 关键词 | API09 | 规则、命中、扫描 | `KeywordRulesView` / `KeywordHitsView.vue` | `list/get/create/update/disableKeywordRule`、`getKeywordMonitorSummary`、`listKeywordHits`、`captureKeywordBaseline`、`create/getKeywordScan` | `connected` | 规则版本、双方文本命中、成员独立新增基准、24 小时有界扫描与页面自动刷新已接入 |
 | F10-A 联系人与同意 | API10 | 联系人、标签、同意历史、退订 | `ContactsView.vue` / `ConsentsView.vue` | `list/create/get/updateContact`、`list/createConsent`、`optOutContact` | `connected` | 真实 Chrome 已验证 PII 双权限、CAS、grant/withdraw/opt-out |
 | F10.03-A 授权联系人导出 | API10 | 联系人与 tag/source/suppressed 过滤、遮罩/PII CSV、Job、ticket、Range | `ContactsView.vue` | `createExport`、`getExport`、`createExportDownloadTicket` | `connected` | 真实 Chrome 验证遮罩与 PII 导出、公式/擦除/过滤边界、HEAD/Range 和跨会话 403；物理清理仍待 F20.02 |

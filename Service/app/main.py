@@ -88,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(content_presets_router, prefix="/api/v1")
     app.include_router(campaigns_router, prefix="/api/v1")
     # API05 路由骨架：M-only；业务实现完成前统一 501，不伪装 connected
+    # API05 企业连接：M-only，承载 provider 配置、扫码接入、分配、撤销和状态观测
     app.include_router(connections_router, prefix="/api/v1")
     app.include_router(contact_imports_router, prefix="/api/v1")
     app.include_router(exports_router, prefix="/api/v1")

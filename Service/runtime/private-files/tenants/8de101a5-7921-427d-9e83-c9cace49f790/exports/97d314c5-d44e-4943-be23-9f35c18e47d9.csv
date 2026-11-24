@@ -1,0 +1,4 @@
+﻿row_number,disposition,error_codes,phone_masked,display_name,variables
+1,conflict,VARIABLE_CONFLICT,'+86****9901,"'=SUM(1,1)","{""first_name"":""Alice""}"
+2,conflict,VARIABLE_CONFLICT,'+86****9901,Alice B,"{""first_name"":""Alicia""}"
+4,error,PHONE_INVALID,,Bad phone,"{""first_name"":""Error""}"

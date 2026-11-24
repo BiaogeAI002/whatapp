@@ -172,7 +172,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   provider normalized status=degraded 页面如实显示异常，事件 20+5 条。
 - [x] F05.03-A 转 done/connected。
 - [ ] 后端事件实时推送、运行日志、外部主动轮询及 connection cancel/retry
-  仍后续；REV-045 independent review pending；不合并 `main`。
+  仍后续；REV-045 已于 2026-11-01 技术复查通过并合入 `main`。
 
 ## F10-A 联系人与同意内核（2026-10-25）
 
@@ -566,7 +566,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   已归档。
 - [x] F21.02-I 转 done/connected。
 - [ ] 人工 unknown 补账、平台 Job、没有 external ID 的响应丢失恢复和通用
-  retry 继续后续；REV-043 independent review pending；不合并 `main`。
+  retry 继续后续；REV-043 已于 2026-11-01 技术复查通过并合入 `main`。
 
 ## F21.02-H1C-A 域名验证 Platform Job worker（2026-10-29）
 
@@ -758,3 +758,11 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 最终唯一库 `make check-db`：全后端 **1445 passed / 24:30**，line
   **92.79%** / branch **80.51%**，Ruff、mypy 222 通过；`alembic check`
   无漂移。REV-050 GPT merge review 仍 pending。
+## 2026-11-04 增量审核与开发下发
+
+- [x] AUD-01：修复 CI 测试路径、删除路径遗漏、API 文档误跳过、workflow 自测标志及模块契约锁漏跑。
+- [x] AUD-02：浏览器受管端点归属验证，私有运行目录与 PID/log 链接保护。
+- [x] AUD-03：SMTP 文件首次写入 0600、目录 0700 与写/关闭失败清理。
+- [x] 三组补丁及 Linux 平台边界本地工具测试 44 passed、Python 编译、定向 diff check；`make check-fast`、三端前端 build、专用 MySQL 迁移往返、后端全量 1305 passed、line 92.92% / branch 80.93%、真实本地 Chrome 与 SMTP TCP capture 均通过；尚未提交或推送。
+- [ ] AUD-04–09：手写契约覆盖、跨域影响选择、合并保护、capture 保留/容量、真实 SMTP 与生产恢复，逐项前置和验收见[开发任务单](2026-11-04-AUDIT-AND-DEVELOPMENT-TASKS.md)。
+- [ ] REV-006–013 未实现部分保留 planned/blocked；本轮前置核对不解除产品 DEC 或外部证据。

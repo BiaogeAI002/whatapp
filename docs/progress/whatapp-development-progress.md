@@ -80,79 +80,52 @@ schedule/send/quota。F19 系统设置和 F21 审计导出不属于本批主线�
 
 > 下方图表保留原有源码，反映早期阶段，可能含已过期状态；当前进度以上方 2026-11-03 总表为准。
 >
-> 更新日期：2026-10-16
->
-> **绿色**表示已经有实际功能代码；**深灰**表示尚未开发或只有通用占位。
-> 前端完成不代表后端已接入，两部分必须分开判断。
+> **绿色**表示当前已批准范围完成真实 API、页面和验收；**琥珀色**表示已有真实切片但当前范围仍在推进；**深灰**表示只有 Demo、菜单占位或尚无对应真实 API 页面。
+> 绿色不表示该 F 功能域的所有未来扩展均已完成。前端页面存在不代表后端已接入；`connected` 也只证明登记切片已对接，不能直接换算为整个产品完成度。
 
 ## 一、前端功能进度
 
 ```mermaid
 flowchart TB
   FE["前端 Vue Admin"]
-
-  subgraph FE_AUTH["账号与权限"]
-    FE_LOGIN["登录页面<br/>租户登录 + MFA 状态"]
-    FE_REGISTER["注册页面<br/>邀请注册表单"]
-    FE_ORG["组织管理<br/>组织树 + 新增编辑 + 停用校验"]
-    FE_MEMBER["成员管理<br/>邀请 + 编辑 + 角色分配"]
-    FE_ROLE["角色权限<br/>权限树 + 保存保护"]
-    FE_SECURITY["账号安全 / 会话管理"]
-    FE_TENANT["租户 / 域名 / 支持访问"]
+  subgraph FE_DONE["当前批准范围已验收"]
+    FE_AUTH["F01–F03 账号、组织、权限<br/>登录 / MFA / 成员 / 角色 / 支持访问"]
+    FE_CONNECTION["F05 企业连接<br/>扫码 / 分配 / 检查 / 状态事件"]
+    FE_KEYWORD["F09 关键词<br/>规则 / 命中 / 本地扫描"]
   end
-
-  subgraph FE_CUSTOMER["客户与营销"]
-    FE_IMPORT["联系人导入<br/>文件 → 映射 → 冲突 → 确认"]
-    FE_CONTACT["联系人管理 / 标签"]
-    FE_CONSENT["同意与退订"]
-    FE_MESSAGE["消息工作台 / 网站客服"]
-    FE_CAMPAIGN["营销活动 / 消息模板"]
+  subgraph FE_PARTIAL["部分接入"]
+    FE_WORKSPACE["F04 功能目录<br/>产品目录已接入，KPI 待 T10"]
+    FE_MESSAGE["F06 消息工作台<br/>会话 / 入站 / 文本回复 / 回执"]
+    FE_SUPPORT["F07 客户服务<br/>管理端内核 / 话术库"]
+    FE_DEVELOPER["F08 开发者中心<br/>密钥 / 观测 / 只读测试"]
+    FE_CONTACT["F10 联系人<br/>导入 / 同意 / 授权导出"]
+    FE_CONTENT["F20 内容资源<br/>文件 / 公告 / 字典"]
+    FE_OPERATIONS["F21 运维审计<br/>审计 / Job / 通知 / 隐私"]
   end
-
-  subgraph FE_PAGE["页面与发布"]
-    FE_MARKET["模板市场<br/>筛选 + 设备预览 + 语言预览 + 安装"]
-    FE_PUBLISH["发布管理<br/>发布 + 停用 + 启用 + 回滚 + 分享占位"]
-    FE_REVIEW["模板上传与审核"]
-    FE_CONFIG["页面配置编辑器"]
-    FE_PUBLIC["公开站点完整页面"]
+  subgraph FE_TODO["未真实接入"]
+    FE_CAMPAIGN["F11 营销活动"]
+    FE_PAGE["F12–F14 模板 / 发布 / 公共页面"]
+    FE_ANALYTICS["F15–F16 分析 / 实时访客"]
+    FE_COMMERCE["F17 套餐费用"]
+    FE_SETTINGS["F18–F19 网络出口 / 系统配置"]
+    FE_SHOP["F22 演示商店"]
   end
-
-  subgraph FE_DATA["数据分析"]
-    FE_ANALYTICS["分析概览<br/>PV + UV + 咨询 + 转化率"]
-    FE_VISITS["访问明细<br/>同意过滤 + 脱敏网段"]
-    FE_PIVOT["数据透视<br/>固定维度与指标"]
-    FE_EXPORT["导出任务演示<br/>等待 → 运行 → 完成 / 取消"]
-    FE_VISITOR["实时访客<br/>在线 + 邀请客服 + 终止会话"]
-  end
-
-  subgraph FE_SYSTEM["商业与系统"]
-    FE_BILLING["套餐 / 订阅 / 账单"]
-    FE_EGRESS["受控网络出口<br/>批准端点 + 固定健康目标<br/>DEC07 条件功能"]
-    FE_SETTINGS["系统设置<br/>候选 + 验证 + 激活 + 回滚"]
-    FE_FILE["文件 / 公告 / 字典<br/>隔离扫描 + 组织范围 + 历史快照"]
-    FE_LOG_UI["日志 / 任务 / 隐私恢复<br/>只读脱敏 + 受限重试 + 审批"]
-    FE_SHOP["沙箱商店<br/>虚构商品 + 金额快照<br/>倒计时 + 模拟终态"]
-  end
-
-  FE --> FE_LOGIN & FE_REGISTER & FE_ORG & FE_MEMBER & FE_ROLE
-  FE --> FE_IMPORT & FE_MARKET & FE_PUBLISH
-  FE --> FE_ANALYTICS & FE_VISITS & FE_PIVOT & FE_EXPORT
-  FE --> FE_SECURITY & FE_TENANT & FE_CONTACT & FE_CONSENT & FE_MESSAGE & FE_CAMPAIGN
-  FE --> FE_REVIEW & FE_CONFIG & FE_PUBLIC & FE_VISITOR
-  FE --> FE_BILLING & FE_EGRESS & FE_SETTINGS & FE_FILE & FE_LOG_UI & FE_SHOP
-
+  FE --> FE_AUTH & FE_CONNECTION & FE_KEYWORD
+  FE --> FE_WORKSPACE & FE_MESSAGE & FE_SUPPORT & FE_DEVELOPER & FE_CONTACT & FE_CONTENT & FE_OPERATIONS
+  FE --> FE_CAMPAIGN & FE_PAGE & FE_ANALYTICS & FE_COMMERCE & FE_SETTINGS & FE_SHOP
   classDef root fill:#075e54,stroke:#25d366,color:#fff,stroke-width:3px;
   classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
+  classDef partial fill:#3a2d16,stroke:#f6b84a,color:#fff2d6,stroke-width:2px;
   classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
-
   class FE root;
-  class FE_LOGIN,FE_REGISTER,FE_ORG,FE_MEMBER,FE_ROLE,FE_IMPORT,FE_MARKET,FE_PUBLISH,FE_ANALYTICS,FE_VISITS,FE_PIVOT,FE_EXPORT,FE_VISITOR,FE_BILLING,FE_EGRESS,FE_SETTINGS,FE_FILE,FE_LOG_UI,FE_SHOP done;
-  class FE_SECURITY,FE_TENANT,FE_CONTACT,FE_CONSENT,FE_MESSAGE,FE_CAMPAIGN,FE_REVIEW,FE_CONFIG,FE_PUBLIC todo;
+  class FE_AUTH,FE_CONNECTION,FE_KEYWORD done;
+  class FE_WORKSPACE,FE_MESSAGE,FE_SUPPORT,FE_DEVELOPER,FE_CONTACT,FE_CONTENT,FE_OPERATIONS partial;
+  class FE_CAMPAIGN,FE_PAGE,FE_ANALYTICS,FE_COMMERCE,FE_SETTINGS,FE_SHOP todo;
 ```
 
-### 前端绿色代码在哪里
+### 前端真实接入代码在哪里
 
-| 前端功能 | 页面代码 | 功能状态代码 | 测试 |
+| 前端功能 | 页面代码 | API / 状态入口 | 测试 |
 |---|---|---|---|
 | 登录与注册 | `features/auth/views/LoginView.vue`、`RegisterView.vue` | `packages/api-client/src/client.ts` | `LoginView.test.ts`、`RegisterView.test.ts` |
 | 组织、成员、角色 | `OrganizationsView.vue`、`MembersView.vue`、`RolesView.vue` | `organizationDemo.ts` | `OrganizationDemo.test.ts` |
@@ -166,74 +139,60 @@ flowchart TB
 | 文件、公告、字典 | `FilesView.vue`、`AnnouncementsView.vue`、`DictionariesView.vue` | `contentAdminDemo.ts` | `ContentAdminDemo.test.ts` |
 | 审计/运行/通知日志、任务、隐私恢复 | `AuditLogsView.vue`、`RuntimeLogsView.vue`、`NotificationLogsView.vue`、`JobsView.vue`、`PrivacyView.vue` | `runtimeAdminDemo.ts` | `RuntimeAdminDemo.test.ts` |
 | 沙箱商品、订单与模拟付款 | `CommerceView.vue` | `shopDemo.ts` | `ShopDemo.test.ts` |
-
 ## 二、后端功能进度
 
 ```mermaid
 flowchart TB
   BE["后端 FastAPI Service"]
-
-  subgraph BE_IDENTITY["账号与身份 API · 已开发"]
-    BE_LOGIN["登录 / MFA / 退出<br/>login() · mfa_verify() · logout()"]
-    BE_SESSION["当前用户 / CSRF / 会话<br/>me() · csrf() · list_sessions()"]
-    BE_PASSWORD["MFA 绑定 / 密码重置<br/>start_enrollment() · request_password_reset()"]
-    BE_INVITE["成员邀请与接受<br/>post_member_invitation() · accept_invitation()"]
+  subgraph BE_DONE["当前批准范围已验收"]
+    BE_IDENTITY["F01–F03 身份、组织、权限<br/>认证 / MFA / 租户 / 角色 / 支持访问"]
+    BE_CONNECTION["F05 企业连接<br/>Evolution adapter / onboarding / 状态事件"]
+    BE_KEYWORDS["F09 关键词<br/>规则版本 / 命中 / 扫描 worker"]
   end
-
-  subgraph BE_PERMISSION["组织与权限 API · 已开发"]
-    BE_TENANT["租户与域名<br/>get_tenants() · post_tenants() · verify_domain()"]
-    BE_ORG["组织<br/>get/post/patch/disable organization"]
-    BE_MEMBER["成员<br/>get_members() · patch_member()"]
-    BE_ROLE["角色与权限<br/>get/post/patch role · get_permissions()"]
-    BE_MENU["菜单与资源授权<br/>get_menus() · resource grants"]
-    BE_SUPPORT["支持访问<br/>申请 · 批准 · 撤销"]
+  subgraph BE_PARTIAL["已有真实切片"]
+    BE_WORKSPACE["F04 工作台<br/>目录 + partial 聚合"]
+    BE_CONVERSATIONS["F06 消息<br/>会话 / 入站 / 文本外发 / 回执"]
+    BE_SUPPORT["F07 客服<br/>管理端会话 + 话术"]
+    BE_DEVELOPER["F08 开发者 API<br/>Key / 请求记录 / 观测 / 只读测试"]
+    BE_CONTACTS["F10 联系人<br/>同意 / 导入 / 导出"]
+    BE_FILES["F20 内容资源<br/>私有文件 / 公告 / 字典"]
+    BE_OPERATIONS["F21 运维审计<br/>审计 / Job / 隐私 / 本地恢复"]
   end
-
-  subgraph BE_LOG["日志基础设施 · 已开发"]
-    BE_JSON["JSON 文件日志<br/>app.jsonl + error.jsonl"]
-    BE_ROTATE["文件轮转<br/>_SecureRotatingFileHandler"]
-    BE_PERMISSION_FILE["文件权限<br/>目录 0700 / 文件 0600"]
-    BE_CLI["wa-logs 命令<br/>tail / errors / request / search / check"]
+  subgraph BE_TODO["尚无真实业务闭环"]
+    BE_CAMPAIGN["F11 营销活动"]
+    BE_PAGE["F12–F14 模板与页面"]
+    BE_ANALYTICS["F15–F16 分析与访客"]
+    BE_BILLING["F17 套餐费用"]
+    BE_CONFIG["F18–F19 出口与配置"]
+    BE_SHOP["F22 演示商店"]
   end
-
-  subgraph BE_BUSINESS["业务后端 · 尚未开发"]
-    BE_CONNECTION["企业连接 / 消息 / 网站客服 API"]
-    BE_CONTACT["联系人 / 导入 / 同意退订 API"]
-    BE_CAMPAIGN["营销活动 / 消息模板 API"]
-    BE_TEMPLATE["模板市场 / 审核 / 页面配置 API"]
-    BE_PUBLICATION["发布 / 域名绑定 / 公开站点 API"]
-    BE_ANALYTICS["分析采集 / 明细 / 透视 / 导出 API"]
-    BE_VISITOR["实时访客 / 客服邀请 / 会话终止 API"]
-    BE_COMMERCE["套餐 / 订阅 / 账单 API"]
-    BE_FILE["文件 / 公告 / 字典 / 任务 API"]
-  end
-
-  BE --> BE_LOGIN & BE_SESSION & BE_PASSWORD & BE_INVITE
-  BE --> BE_TENANT & BE_ORG & BE_MEMBER & BE_ROLE & BE_MENU & BE_SUPPORT
-  BE --> BE_JSON & BE_ROTATE & BE_PERMISSION_FILE & BE_CLI
-  BE --> BE_CONNECTION & BE_CONTACT & BE_CAMPAIGN & BE_TEMPLATE & BE_PUBLICATION
-  BE --> BE_ANALYTICS & BE_VISITOR & BE_COMMERCE & BE_FILE
-
+  BE --> BE_IDENTITY & BE_CONNECTION & BE_KEYWORDS
+  BE --> BE_WORKSPACE & BE_CONVERSATIONS & BE_SUPPORT & BE_DEVELOPER & BE_CONTACTS & BE_FILES & BE_OPERATIONS
+  BE --> BE_CAMPAIGN & BE_PAGE & BE_ANALYTICS & BE_BILLING & BE_CONFIG & BE_SHOP
   classDef root fill:#075e54,stroke:#25d366,color:#fff,stroke-width:3px;
   classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
+  classDef partial fill:#3a2d16,stroke:#f6b84a,color:#fff2d6,stroke-width:2px;
   classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
-
   class BE root;
-  class BE_LOGIN,BE_SESSION,BE_PASSWORD,BE_INVITE,BE_TENANT,BE_ORG,BE_MEMBER,BE_ROLE,BE_MENU,BE_SUPPORT,BE_JSON,BE_ROTATE,BE_PERMISSION_FILE,BE_CLI done;
-  class BE_CONNECTION,BE_CONTACT,BE_CAMPAIGN,BE_TEMPLATE,BE_PUBLICATION,BE_ANALYTICS,BE_VISITOR,BE_COMMERCE,BE_FILE todo;
+  class BE_IDENTITY,BE_CONNECTION,BE_KEYWORDS done;
+  class BE_WORKSPACE,BE_CONVERSATIONS,BE_SUPPORT,BE_DEVELOPER,BE_CONTACTS,BE_FILES,BE_OPERATIONS partial;
+  class BE_CAMPAIGN,BE_PAGE,BE_ANALYTICS,BE_BILLING,BE_CONFIG,BE_SHOP todo;
 ```
 
-### 后端绿色代码在哪里
+### 后端真实代码在哪里
 
 | 后端功能 | 代码入口 |
 |---|---|
-| 登录、MFA、会话、密码重置 | `Service/app/modules/identity/api.py`、`services/authentication.py`、`services/sessions.py` |
-| 平台管理员认证 | `platform_api.py`、`services/platform_auth.py` |
-| 租户和域名 | `platform_tenants_api.py` |
-| 组织、成员、邀请、角色、权限 | `identity/api.py`、`services/organizations.py`、`members.py`、`invitations.py`、`roles.py` |
-| 支持访问 | `services/support_access.py` |
-| 日志文件和轮转 | `Service/app/core/logging.py`、`config.py` |
-| 日志查询命令 | `scripts/log_query.py`、本地命令 `wa-logs` |
+| 身份、组织、角色与支持访问 | Service/app/modules/identity |
+| 工作台目录 | Service/app/modules/workspace |
+| 企业连接 | Service/app/modules/connections、provider integrations、connection worker |
+| 会话与消息 | Service/app/modules/conversations、message worker |
+| 网站客服与话术 | Service/app/modules/web_support、quick_replies |
+| 开发者 API | Service/app/modules/developer |
+| 关键词 | Service/app/modules/keywords、keyword worker |
+| 联系人、导入与导出 | Service/app/modules/contacts、contact_imports、exports |
+| 文件、公告与字典 | Service/app/modules/files、announcements、dictionaries |
+| 审计、通知、任务、隐私与恢复 | audit_logs、notifications、platform_jobs、privacy、operations、retention |
 
 ## 三、前后端是否已经对接
 
@@ -285,20 +244,49 @@ flowchart LR
   F_SHOP -. 等待 API22 .-> B_SHOP
 
   classDef done fill:#123c26,stroke:#25d366,color:#eafff1,stroke-width:2px;
+  classDef partial fill:#3a2d16,stroke:#f6b84a,color:#fff2d6,stroke-width:2px;
   classDef todo fill:#202522,stroke:#4b5751,color:#9aa69f,stroke-width:1px;
   class F_AUTH,F_ORG,F_IMPORT,F_PAGE,F_ANALYTICS,F_VISITOR,F_COMMERCE,F_EGRESS,F_SETTINGS,F_CONTENT,F_LOG,F_SHOP,B_AUTH,B_ORG,B_LOG done;
   class B_IMPORT,B_PAGE,B_ANALYTICS,B_VISITOR,B_COMMERCE,B_EGRESS,B_SETTINGS,B_CONTENT,B_RUNTIME,B_SHOP todo;
 ```
 
+这里的“已对接”或“当前切片已对接”只表示注册表中的页面适配器能够调用已经实现的 API 路由，并且相应范围有验收记录；不表示整个 F 功能域及其所有未来扩展完成。例如 F01 的短信/OAuth 仍受 DEC07 限制，F05 的实时推送和部分外部恢复能力仍在后续；F06 已接入会话读取和文本回复，但媒体、模板、群组和全量历史仍未实现；F07 已接入管理端和话术，但公开访客入口与翻译仍未实现。
+
+## 四、F01–F22 当前状态
+
+| 状态 | 数量 | 功能域 |
+|---|---:|---|
+| 当前批准范围完成 | 5 / 22 | F01、F02、F03、F05、F09 |
+| 部分接入 | 7 / 22（32%） | F04、F06、F07、F08、F10、F20、F21 |
+| Demo / 尚无对应真实 API 页面 | 10 / 22（45%） | F11–F19、F22 |
+
+> `5 / 22` 是“当前已经批准并验收的功能域范围数”，不是产品整体完成率；不同 F 的工作量差异很大，不能把该比例当作工期或代码完成百分比。
+
+### 部分接入的剩余边界
+
+| 功能域 | 已接入 | 仍待开发 |
+|---|---|---|
+| F04 | 产品目录、工作台 partial 状态 | KPI、最近会话、排行和完整时间范围 |
+| F06 | 会话读取、入站、文本服务回复、回执与 unknown 对账 | 媒体、模板、营销、群组、全量历史和 K 发送 |
+| F07 | 客服管理端内核、独立未读、话术库 | 公开访客入口、邀请、发布页绑定和翻译 |
+| F08 | API key、请求明细、观测、K 只读、契约/工件和只读测试 | sandbox_send、请求账单、额度 UI 和 K 消息发送 |
+| F10 | 联系人/同意、手工及文件导入、错误清单、授权导出 | 活动受众、公开订阅等后续来源和产品扩展 |
+| F20 | 文件扫描、下载、引用、删除、保留、公告、字典 | 文件配额、预览/缩略图、公开分享和平台全局内容 |
+| F21 | 审计、通知、Job、消息对账、隐私导出/擦除、本地恢复 | 生产 RPO/RTO、对象存储/跨区域恢复、人工补账和剩余平台命令 |
+
 ## 当前一句话进度
 
-- **前端**：既定 F15-F22 专项批次已经补齐到沙箱商店；商品、订单、运行管理和商业页面均有本地状态机与 API 接入位置。
-- **后端**：账号身份、租户组织权限、日志文件与查询命令已经实现。
-- **真正已前后端对接**：API01、API02、API03 全部已接入并完成前后端闭环，支持访问已正式转正为 connected。
-- **JSON 契约**：单资源使用 `data + trace_id`，列表使用 `data + page + trace_id`，错误使用 `error + trace_id`；具体接入状态见 `docs/delivery/FRONTEND-API-INTEGRATION-MATRIX.md`。
-- **当前 API 接入阶段**：统一 API Client、API01、API02、API03（含支持访问与 S 会话）已全量完成前后端对接并通过人工验收（MAN01–MAN09）。
-- **F01–F03 冻结**：功能代码、API 契约和测试正式冻结收口；不再对其做非必要扩展变更。
-- **浏览器验收交接**：另一台机器的验收步骤、请求检查点和预期错误见 `docs/delivery/API03-BROWSER-ACCEPTANCE-HANDOFF.md`。
+- **前端**：F01–F10、F20、F21 中已有多组真实 API 页面；F11–F19 和 F22 的既有页面主要仍是 Demo 或占位。
+- **后端**：身份权限、企业连接和关键词的当前批准范围已验收；消息、客服、开发者、联系人、内容与运维已有大量真实切片。
+- **当前批准范围已完成**：F01、F02、F03、F05、F09，共 5 个功能域；这不是全产品完成率。
+- **已有真实实现**：上述 5 个功能域加 7 个部分接入功能域，共 12 / 22；其余扩展仍按功能清单和任务台账推进。
+- **代码基线**：本次进度更新前 main 与 origin/main 均为 `f9c190c`；原累计栈以 `6764643` 合入，后续两批补审修复 `27ce5fd` / `c6389ac` 均已合并并推送。
+- **最近已记录的代码门禁**：REV-025–042 后端真实 MySQL 全量 **1305 passed**，line **92.92%** / branch **80.93%**；Admin **299**、Client **56**，静态检查通过；干净 main 合并后定向 **67 passed**。证据见[补审报告](../delivery/REV-025-042-TECHNICAL-REVIEW.md)，本次文档同步未重跑全量。
+- **技术审核债务**：REV-016–042 共 **27 / 27** 项已完成当前 GPT 技术补审；没有有效第二代理报告。审核通过不改变上方功能域完成度，也不关闭真实 SMTP、完整 F08/F20/F21 或生产 OPS-001。
+
+## 历史阶段记录
+
+以下按原验收日期保留实现范围、测试数字和当时未覆盖项；后续完成状态以上方当前进度和文末最新收口为准。
 
 ## 2026-10-16 前端 API 接入阶段
 
@@ -564,8 +552,7 @@ flowchart LR
   **50 passed**、Admin **257 passed**、`pnpm check`、Ruff、mypy 160 文件、
   Alembic head/check 和 OpenAPI 双跑通过。
 - F21.03 实际导出/擦除执行、worker、visitor/site identity、平台请求、
-  缓存/对象/备份处理和恢复演练仍未完成；REV-032 独立复查 pending，不合并
-  `main`。
+  缓存/对象/备份处理和恢复演练仍未完成；原验收时 REV-032 尚待补审；现已补审通过、合并并推送。
 
 ### 2026-10-28 F21.03-B1 Contact 隐私导出执行
 
@@ -583,7 +570,7 @@ flowchart LR
 - 最终 Service 全量 992 passed，line 93.02% / branch 80.22%；OpenAPI
   双跑、API Client 51、Admin 259、Ruff、mypy、Alembic 和 Compose 通过。
 - Contact erase、附件字节、visitor/site identity、平台请求、缓存/对象/
-  备份处理和恢复演练仍未完成；独立复查 pending，不合并 `main`。
+  备份处理和恢复演练仍未完成；原验收时尚待补审；REV-033 现已补审通过、合并并推送。
 
 ### 2026-10-28 F21.03-B2 Contact 隐私擦除执行
 

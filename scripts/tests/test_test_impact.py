@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ from acceptance_browser import (
     find_browser,
     process_command_matches,
 )
-from test_impact import select_impact
+from test_impact import _git_changed_files, select_impact
 
 
 class TestImpactSelectionTests(unittest.TestCase):
@@ -37,8 +38,8 @@ class TestImpactSelectionTests(unittest.TestCase):
         self.assertEqual(
             impact.backend_paths,
             (
-                "Service/tests/unit/files",
-                "Service/tests/integration/files",
+                "tests/unit/files",
+                "tests/integration/files",
             ),
         )
 
@@ -46,7 +47,20 @@ class TestImpactSelectionTests(unittest.TestCase):
         impact = select_impact(["Service/app/core/config.py"], root=self.root)
 
         self.assertEqual(impact.backend_mode, "full")
-        self.assertEqual(impact.backend_paths, ("Service/tests",))
+        self.assertEqual(impact.backend_paths, ("tests",))
+
+    def test_module_change_includes_openapi_lock_test(self) -> None:
+        contract = self.root / "Service/tests/integration/contracts/test_openapi_lock.py"
+        contract.parent.mkdir(parents=True)
+        contract.write_text("")
+
+        impact = select_impact(
+            ["Service/app/modules/identity/schemas.py"], root=self.root
+        )
+
+        self.assertIn(
+            "tests/integration/contracts/test_openapi_lock.py", impact.backend_paths
+        )
 
     def test_backend_test_change_selects_only_that_test_file(self) -> None:
         impact = select_impact(
@@ -57,8 +71,31 @@ class TestImpactSelectionTests(unittest.TestCase):
         self.assertEqual(impact.backend_mode, "affected")
         self.assertEqual(
             impact.backend_paths,
-            ("Service/tests/unit/files/test_upload.py",),
+            ("tests/unit/files/test_upload.py",),
         )
+
+    def test_backend_paths_resolve_from_service_cwd(self) -> None:
+        for changed_path in (
+            "Service/app/modules/files/scanner.py",
+            "Service/tests/unit/files/test_upload.py",
+            "Service/app/core/config.py",
+        ):
+            with self.subTest(changed_path=changed_path):
+                impact = select_impact([changed_path], root=self.root)
+                completed = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        "import sys; from pathlib import Path; "
+                        "sys.exit(not (sys.argv[1:] and "
+                        "all(Path(path).exists() for path in sys.argv[1:])))",
+                        *impact.backend_paths,
+                    ],
+                    cwd=self.root / "Service",
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(completed.returncode, 0, impact.backend_paths)
 
     def test_admin_change_selects_admin_filter(self) -> None:
         impact = select_impact(["vue/admin/src/App.vue"], root=self.root)
@@ -83,6 +120,71 @@ class TestImpactSelectionTests(unittest.TestCase):
         self.assertFalse(impact.compose_changed)
         self.assertFalse(impact.tooling_changed)
 
+    def test_api_contract_artifacts_force_full_backend_and_frontend(self) -> None:
+        for changed_path in (
+            "docs/api/API-CONTRACT.md",
+            "docs/api/EVENTS.md",
+            "docs/api/OPENAPI-31.json",
+        ):
+            with self.subTest(changed_path=changed_path):
+                impact = select_impact([changed_path], root=self.root)
+
+                self.assertEqual(impact.backend_mode, "full")
+                self.assertEqual(impact.backend_paths, ("tests",))
+                self.assertEqual(impact.frontend_mode, "full")
+
+    def test_deleted_shared_backend_file_is_included_with_docs_change(self) -> None:
+        repository = self.root / "repository"
+        (repository / "Service/app/core").mkdir(parents=True)
+        (repository / "docs").mkdir()
+        shared_file = repository / "Service/app/core/removed.py"
+        docs_file = repository / "docs/README.md"
+        shared_file.write_text("VALUE = 1\n")
+        docs_file.write_text("before\n")
+        subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "ci@example.invalid"],
+            cwd=repository,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "CI Test"], cwd=repository, check=True
+        )
+        subprocess.run(["git", "add", "."], cwd=repository, check=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "base"], cwd=repository, check=True
+        )
+        base = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repository,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+        shared_file.unlink()
+        docs_file.write_text("after\n")
+        subprocess.run(["git", "add", "-A"], cwd=repository, check=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "delete shared code"],
+            cwd=repository,
+            check=True,
+        )
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repository,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+        changed = _git_changed_files(repository, base, head)
+        impact = select_impact(changed, root=repository)
+
+        self.assertIn("Service/app/core/removed.py", changed)
+        self.assertEqual(impact.backend_mode, "full")
+        self.assertEqual(impact.frontend_mode, "none")
+
     def test_compose_change_is_reported_without_backend_suite(self) -> None:
         impact = select_impact(["infra/t03/compose.yml"], root=self.root)
 
@@ -106,6 +208,19 @@ class TestImpactSelectionTests(unittest.TestCase):
         self.assertEqual(impact.backend_mode, "none")
         self.assertEqual(impact.frontend_mode, "none")
         self.assertTrue(impact.tooling_changed)
+
+    def test_workflow_change_runs_tooling_and_compose_checks(self) -> None:
+        for changed_path in (
+            ".github/workflows/ci.yml",
+            ".github/workflows/ci-full.yml",
+        ):
+            with self.subTest(changed_path=changed_path):
+                impact = select_impact([changed_path], root=self.root)
+
+                self.assertEqual(impact.backend_mode, "full")
+                self.assertEqual(impact.frontend_mode, "full")
+                self.assertTrue(impact.tooling_changed)
+                self.assertTrue(impact.compose_changed)
 
     def test_unknown_code_path_fails_safe_to_full_both_sides(self) -> None:
         impact = select_impact(["new-runtime/bootstrap.py"], root=self.root)

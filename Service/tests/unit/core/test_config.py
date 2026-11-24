@@ -18,7 +18,8 @@ def test_mfa_rotation_has_an_operational_script_entrypoint():
 
 
 def test_settings_default_env_is_development():
-    s = Settings(app_env="development")
+    # 默认值测试不读取开发机 `.env`，避免本地密钥覆盖模型默认值。
+    s = Settings(app_env="development", _env_file=None)
     assert s.app_env == "development"
     assert s.secret_key is None  # 开发态不强制 secret
 
@@ -85,7 +86,10 @@ def test_production_requires_active_mfa_encryption_key():
 
 
 def test_development_signing_secret_is_environment_scoped():
-    assert Settings(app_env="test").signing_secret == "dev-insecure-test"
+    assert (
+        Settings(app_env="test", _env_file=None).signing_secret
+        == "dev-insecure-test"
+    )
 
 
 def test_message_recovery_delay_is_bounded():
