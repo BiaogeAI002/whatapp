@@ -7,11 +7,12 @@
   快照测试，不移植旧分支的 `OPENAPI-31.json`。
 - 基线实测：运行时 203 operations / 293 schemas，手写文档 163 / 205，缺
   40 operations / 48 schemas。
-- `sync_openapi_doc_coverage.py --write` 只补齐缺失项；语义对比确认既有
-  path/operation/schema 未被改写（0 处），仅 `GET /platform-jobs` 与
-  `GET /platform-jobs/{id}` 按当前运行时 operationId/参数做定向对齐。
+- `sync_openapi_doc_coverage.py --write` 只补齐缺失项；语义对比确认同步器
+  未改写任何既有 path/operation/schema；仅 `GET /platform-jobs` 与
+  `GET /platform-jobs/{id}` 按当前运行时对齐 operationId/参数/响应表示，
+  并恢复旧中文响应说明（由快照测试锁定）。
 - 最终 checker：203 operations / 253 schemas；sync `--check` unchanged；
-  focused 32 tests passed；`make check-fast` 全绿（58 工具测试、357 后端
+  focused 33 tests passed；`make check-fast` 全绿（59 工具测试、357 后端
   单测、Ruff、mypy 229、Admin 355、API Client 63）；JSON 与
   `git diff --check` 通过。
 - 全量 `make check-db`（schema `wa_aud04_rebaseline_20261123_r2_test`）：
@@ -23,10 +24,14 @@
 - 收尾：`make docs-check` 0 errors / 0 missing paths（257 路径核对）；
   `pnpm --filter @wa/api-client run generate` 后 `git diff --exit-code`
   无生成类型漂移；`pnpm -r run build` 通过（仅 chunk-size 警告）。
+- 本地首轮独立审查：CHANGES_REQUESTED（1 High/2 Medium/1 Low）。已修复
+  platform-job 响应说明（恢复中文 prose 并加锁定测试）、交付记录错误陈述、
+  `redacted_diff` 运行时测试引用和 docs/README 过期覆盖说明；复审待跑。
 - 未运行：远端 CI（**not_run**，GitHub Actions 账户 billing/限额，不是代码
-  失败）；REV-003 独立审核待申请。
+  失败）；REV-003 独立审核待最终结论。
 - 未合并、未推送；REV-003 independent review 仍 pending，覆盖通过不等于
   REV-003 passed。
+
 ## 2026-11-23：F11 Wave-1 与当前主线整合
 
 - 将 `integration/f11-wave1` 从 `722a0da` 基线推进到含 F19.01-A、
