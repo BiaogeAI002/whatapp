@@ -15,10 +15,10 @@
   focused 33 tests passed；`make check-fast` 全绿（59 工具测试、357 后端
   单测、Ruff、mypy 229、Admin 355、API Client 63）；JSON 与
   `git diff --check` 通过。
-- 全量 `make check-db`（schema `wa_aud04_rebaseline_20261123_r2_test`）：
-  迁移 upgrade→downgrade→upgrade 通过，**1474 passed**，coverage line
-  **92.82% / branch 80.44%**，Ruff、mypy 229，退出码 0；MySQL 开发产物
-  测试包含在全量套件内，无 skip。
+- 复审后最终全量 `make check-db`（schema
+  `wa_aud04_rebaseline_20261123_r3_test`）：迁移 upgrade→downgrade→upgrade
+  通过，**1474 passed**，coverage line **92.82% / branch 80.44%**，Ruff、
+  mypy 229，退出码 0；MySQL 开发产物测试包含在全量套件内，无 skip。
 - 门禁：`check-contract-coverage` 已接入 `make check` / `make check-fast`，
   `ci.yml` 与 `ci-full.yml` 已接入。
 - 收尾：`make docs-check` 0 errors / 0 missing paths（257 路径核对）；

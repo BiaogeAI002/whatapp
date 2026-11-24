@@ -81,6 +81,11 @@ Executed on 2026-11-23 in
   migration upgrade→downgrade→upgrade, **1474 passed**, coverage gate line
   **92.82%** / branch **80.44%**, Ruff all checks, mypy 229 files, exit 0.
   The full suite included the MySQL developer artifact tests; no skips.
+- Final `make check-db` after the independent review fixes (schema
+  `wa_aud04_rebaseline_20261123_r3_test`): pass — **1474 passed**, coverage
+  line **92.82%** / branch **80.44%**, Ruff, mypy 229, exit 0. The new
+  prose-lock test is scripts-only and is covered by `make check-fast`; the
+  backend count is unchanged.
 - `python3 -m json.tool docs/api/OPENAPI-31.json`: pass.
 - `git diff --check`: pass.
 - `make docs-check`: pass — 0 errors, 0 missing traceability paths, 257 paths checked.

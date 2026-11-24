@@ -766,7 +766,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] `sync_openapi_doc_coverage.py --write` 只补齐 40/48；同步器未改写任何既有 operation/schema；`GET /platform-jobs` 与 `GET /platform-jobs/{id}` 的 operationId/参数/响应表示（inline ErrorBody、429 Retry-After）对齐当前运行时锁，旧中文响应说明已恢复。
 - [x] 结果：checker `203 operations, 253 schemas`；sync `--check` unchanged；33 项 focused tests passed；`make check-fast` 全绿（59 工具测试、357 后端单测、Ruff、mypy 229、Admin 355、API Client 63）；JSON/diff check passed。
 - [x] `check-contract-coverage` 接入 `make check` / `make check-fast`；`ci.yml` / `ci-full.yml` 接入。
-- [x] 全量 `make check-db`（schema `wa_aud04_rebaseline_20261123_r2_test`）：迁移往返通过，**1474 passed**，coverage line **92.82% / branch 80.44%**，Ruff、mypy 229、exit 0。
+- [x] 复审后最终全量 `make check-db`（schema `wa_aud04_rebaseline_20261123_r3_test`）：迁移往返通过，**1474 passed**，coverage line **92.82% / branch 80.44%**，Ruff、mypy 229、exit 0。
 - [x] `make docs-check` 0 errors/0 missing paths；`pnpm --filter @wa/api-client run generate` + `git diff --exit-code` 无漂移；`pnpm -r run build` 通过（仅 chunk-size 警告）。
 - [ ] REV-003 local independent review PASS（3 轮，0 findings）；远端 CI **not_run**（GitHub Actions billing/限额）；最终人工/main 合并决定 pending。证据：[审查报告](AUD04-REV003-REVIEW.md)。
 - 证据：[AUD-04 OpenAPI Coverage](AUD04-OPENAPI-COVERAGE.md)

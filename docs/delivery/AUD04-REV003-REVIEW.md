@@ -51,8 +51,9 @@ Raw review outputs:
 
 ## Not Independently Verified
 
-- The reviewer did not rerun the full `make check-db` suite; see the delivery
-  record for the actual local gate result.
+- The reviewer did not rerun the full `make check-db` suite. A separate final
+  `make check-db` after the review fixes passed: 1474 passed, coverage line
+  92.82% / branch 80.44%, Ruff, mypy 229, exit 0; see the delivery record.
 - Remote GitHub Actions: **not_run** — account billing/spending limit blocks
   private-repo jobs at startup.
 - Chrome/routing-level permission integration and all 203 operations'
