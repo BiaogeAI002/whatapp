@@ -34,9 +34,9 @@
   语义、`redacted_diff` 运行时测试、门禁接线和产品边界；见
   [审查报告](delivery/AUD04-REV003-REVIEW.md)。
 - 未运行：远端 CI（**not_run**，GitHub Actions 账户 billing/限额，不是代码
-  失败）；REV-003 独立审核待最终结论。
-- 未合并、未推送；REV-003 local independent review PASS（3 轮，0 findings），
-  最终人工/main 合并决定仍 pending。
+  失败）；REV-003 local independent review PASS（3 轮，0 findings）。
+- PR #3 已合并到 `main`（merge commit `bc3fed1`，2026-11-24）；远程 feature
+  分支已删除；未推送其他内容。
 
 ## 2026-11-23：F11 Wave-1 与当前主线整合
 
