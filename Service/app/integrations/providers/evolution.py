@@ -28,7 +28,21 @@ _WEBHOOK_EVENTS = [
     "LOGOUT_INSTANCE",
     "STATUS_INSTANCE",
 ]
-_REDACTED_KEYS = {"apikey", "authorization", "base64", "code", "pairingcode", "qrcode"}
+# Provider media locators also act as fetch credentials; never persist them in
+# the Inbox, logs, or DTOs. Keep mimetype/caption available for normalization.
+_REDACTED_KEYS = {
+    "apikey",
+    "authorization",
+    "base64",
+    "code",
+    "directpath",
+    "filesha256",
+    "jpegthumbnail",
+    "mediakey",
+    "pairingcode",
+    "qrcode",
+    "url",
+}
 _MAX_MEDIA_RESPONSE_OVERHEAD = 64 * 1024
 _MESSAGE_EVIDENCE_STATUS = {
     "PENDING": "accepted",

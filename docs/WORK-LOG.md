@@ -1,5 +1,24 @@
 # 文档工作记录
 
+## 2026-11-24：F06.02B 集成合并与 REV-051 复审修正
+
+- 在 `integration/f06.02b-merge` 将 `feat/f06.02b-inbound-media@b57313d`
+  合入 `main@777f631`，解决与 F21.02 人工补账的会话视图、服务、前端测试、
+  契约和 Alembic head 冲突；`MessageView` 同时保留
+  `reconciliation_required` 与 `attachment`。
+- 重新导出运行时锁（204 operations / 294 schemas），手写
+  `docs/api/OPENAPI-31.json` 语义合并为 204/254；新增 merge revision
+  `0a863d6da2fb`。
+- 集成独立复审 CHANGES_REQUESTED（3 High + Medium/Low）：已修复
+  Evolution 媒体 webhook 的 URL/directPath/mediaKey/jpegThumbnail/fileSha256
+  脱敏、`message-media-worker` 的 `CLAMAV_HOST=clamav`、F06.02B 审批编号
+  REV-048→REV-051、通用 File ticket 的状态枚举，并补 worker/隔离回归。
+- 修复后全量 `make check`（schema `wa_f0602b_full_r4_20261124_test`）：
+  迁移 upgrade→downgrade→upgrade 通过，**1536 passed / 48m52s**，
+  line **92.53% / branch 80.23%**；Ruff、mypy 231 files、docs-check 264
+  paths、OpenAPI 204/254、Admin 358、API Client 64、workspace build 通过。
+- 未运行：真实 Evolution image/document 收发、真实 Chrome 截图、远端 CI
+  （billing/限额）；main 合并待用户批准。崩溃孤儿字节列为残余风险。
 ## 2026-11-23：AUD-04 手写 OpenAPI 覆盖重基线
 
 - 用户要求开始 AUD-04；从 `main@8f7ef00` 新建

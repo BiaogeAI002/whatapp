@@ -48,6 +48,7 @@ def resolve_private_file_download_policy(
     file_id: str,
     *,
     current_timestamp: datetime | None = None,
+    allow_message_attachment: bool = False,
 ) -> DownloadPolicy:
     file_row = session.execute(
         select(FileRecord)
@@ -58,6 +59,15 @@ def resolve_private_file_download_policy(
         .with_for_update()
     ).scalar_one_or_none()
     if file_row is None:
+        raise ServiceError(
+            RESOURCE_NOT_FOUND,
+            "文件不存在",
+            status_code=404,
+        )
+    # Message attachments are only reachable through the message-ticket
+    # gateway. Reject them before checking File status so the generic endpoint
+    # cannot be used as a status/existence oracle for non-ready attachments.
+    if file_row.purpose == "message_attachment" and not allow_message_attachment:
         raise ServiceError(
             RESOURCE_NOT_FOUND,
             "文件不存在",
@@ -246,12 +256,6 @@ def issue_private_file_download_ticket(
             file_id,
             current_timestamp=current,
         )
-        if policy.file_row.purpose == "message_attachment":
-            raise ServiceError(
-                RESOURCE_NOT_FOUND,
-                "文件不存在",
-                status_code=404,
-            )
         member = session.get(Membership, (tenant_id, member_id))
         current_permissions = permissions(session, tenant_id, member_id)
         if (
@@ -319,6 +323,7 @@ def issue_message_attachment_download_ticket(
             tenant_id,
             attachment.file_id,
             current_timestamp=current,
+            allow_message_attachment=True,
         )
         member = session.get(Membership, (tenant_id, member_id))
         current_permissions = permissions(session, tenant_id, member_id)
@@ -390,6 +395,7 @@ def authorize_private_file_download(
             tenant_id,
             ticket_row.file_id,
             current_timestamp=current,
+            allow_message_attachment=True,
         )
         member = session.get(Membership, (tenant_id, member_id))
         current_permissions = permissions(session, tenant_id, member_id)

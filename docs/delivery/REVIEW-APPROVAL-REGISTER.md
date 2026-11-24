@@ -12,12 +12,12 @@
 | 项 | 当前值 |
 | --- | --- |
 | 当前分支 | `main` |
-| 当前审核输入 | REV-001–REV-050；REV-047/048/049/050 均为独立功能或集成分支审核，不计入 `main` 已接入范围 |
-| `main` / `origin/main` | `722a0da`（H1C 功能分支基线；H1C 尚未合入）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
-| 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2 |
-| 独立集成分支 | `integration/f21-wave2` 组合 F21.01-E/F、F21.02-H1C、F21.02 人工 unknown 补账及 Wave-2 审查修复；`integration/f11-wave1` 叠加 F11.01-A 模板读取、独立模板页、营销同意资格、Campaign 草稿预检、验证后收件人预览与无媒体内容预设；均不改变 `main` 已接入范围 |
-| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F11.01-A provider-independent 子集/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/E/F/F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/F21.03-A/B1/B2 切片 done；F11.01-A 与 F21 Wave-2 均只在独立集成分支完成本地验收，尚未合并 `main` |
-| `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并，合并后 67 项通过并推送 origin/main |
+| 当前审核输入 | REV-001–REV-051；REV-047/048/049/050/051 均为独立功能或集成分支审核，REV-051 二次复查 pending，不计入 `main` 已接入范围 |
+| `main` / `origin/main` | `777f631`（PR #3–#7 已合并）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
+| 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A/F11.01-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2；F19.01-A、AUD-04 |
+| 独立集成分支 | F11.01-A、F21 Wave-2、F19.01-A、AUD-04 已合并 `main`；`integration/f06.02b-merge` 含 F06.02B 入站图片/文档本地合并与 REV-051 修复，二次复查/main 合并 pending |
+| 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F11.01-A provider-independent 子集/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/E/F/F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/F21.03-A/B1/B2 切片 done；F06.02B local accepted/integration merged locally，REV-051 二次复查 pending |
+| `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并；2026-11-24 main/origin/main=`777f631`（PR #3–#7） |
 
 ### REV-016–024 补审批次（2026-11-01）
 
@@ -159,7 +159,7 @@ API Client typecheck/test
 
 - 审查对象：`feat/aud04-rebaseline-20261123-180445`，基线 `8f7ef00`，复审 HEAD `92a4cfb`。
 - 3 轮全新只读 Codex 会话：Round 1 CHANGES_REQUESTED（1 High/2 Medium/1 Low）、Round 2 CHANGES_REQUESTED（1 Medium/1 Low）、Round 3 **PASS（0 findings）**。
-- 结论：手写 OpenAPI 203 operations / 253 schemas；platform-job 的 operationId/参数/响应表示按运行时锁对齐，旧中文说明恢复并由测试锁定；同步器未改写既有内容；权限/DTO/ErrorBody/敏感字段/产品边界未变。
+- 结论：AUD-04 当时手写 OpenAPI 203 operations / 253 schemas；platform-job 的 operationId/参数/响应表示按运行时锁对齐，旧中文说明恢复并由测试锁定；同步器未改写既有内容；权限/DTO/ErrorBody/敏感字段/产品边界未变。F06.02B 合并后当前为 204/254（见 README/交付记录）。
 - 未验证：远端 CI **not_run**（Actions billing）、复审员未重跑全量测试、Chrome/全部 203 operation 运行时语义；最终本地门禁见 [AUD-04 交付记录](AUD04-OPENAPI-COVERAGE.md)。
 - 状态：**local independent review PASS；merged into main via PR #3 (`bc3fed1`) on 2026-11-24；remote CI not_run**。见 [审查报告](AUD04-REV003-REVIEW.md)。
 
@@ -805,7 +805,7 @@ F11.01/AC11.01，不合并 `main`；GPT 合并审查仍 pending。预览与预�
 
 测试通过只关闭该次实现验证，不自动关闭上述任何审核或 DEC。
 
-### REV-048 F06.02B 入站图片与文档
+### REV-051 F06.02B 入站图片与文档
 
 技术审核待核对：
 
@@ -849,3 +849,32 @@ HTML/SVG 等根元素判定。三项均有直接回归。
 合入阻断项。审核方接受最终隔离 MySQL `1345 passed / 39m54s`、line
 `92.42%`、TOTAL `90%`；真实 Evolution/Chrome 仍为 `not_run`，因此后续
 合并审查不等于 connected 或外部验收完成。
+
+#### 2026-11-24 集成合并复审
+
+F06.02B 合入当前 `main@777f631` 后，独立复审结论为 CHANGES_REQUESTED，
+发现 3 个 High：媒体 webhook 未脱敏 provider URL/缩略图/mediaKey；
+`message-media-worker` 未配置 `CLAMAV_HOST`；审批台账复用了 REV-048。
+另有关联 Medium/Low：通用 File ticket 存在状态枚举、崩溃孤儿字节、
+TASKS/traceability/README/AC 状态未对齐。
+
+已修复并补回归：
+
+- Evolution webhook 对 `url`、`directPath`、`mediaKey`、`jpegThumbnail`、
+  `fileSha256` 递归脱敏；保留 `mimetype`/`caption` 供归一化。
+- t03 compose 的 `message-media-worker` 显式设置 `CLAMAV_HOST=clamav`。
+- F06.02B 审批编号改为 REV-051；REV-048 保持 F21.02 人工补账专用。
+- 通用 File ticket 在读取 File 状态前拒绝 `purpose=message_attachment`，
+  非 ready 附件统一 404，不再暴露 409/存在性差异；附件 ticket 仍走
+  message-ticket 网关。
+- 新增 worker CLI 生命周期、媒体定位符脱敏和非 ready 附件隔离回归。
+- 私有字节 finalize 与 FileRecord 提交之间的硬崩溃窗口仍无启动孤儿扫描；
+  已在验收记录中列为残余风险，不宣称强一致隐私擦除。
+
+修复后全量 `make check`（隔离 schema `wa_f0602b_full_r4_20261124_test`）：
+迁移 upgrade→downgrade→upgrade 通过，**1536 passed / 48m52s**，
+line **92.53% / branch 80.23%**，Ruff、mypy 231 files、docs-check 264 paths、
+OpenAPI **204/254**、Admin **358**、API Client **64**、workspace build 通过。
+
+当前状态：**integration/f06.02b-merge 本地合并 / REV-051 二次复查 pending /
+external smoke not_run / main merge pending**。未获用户批准前不合并 `main`。

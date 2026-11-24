@@ -122,6 +122,7 @@ services:
       - "2"
     environment:
       FILES_PRIVATE_DIR: /work/Service/runtime/private-files
+      CLAMAV_HOST: clamav
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONPATH: /work/Service/.venv/lib/python3.12/site-packages:/work/Service
     networks:

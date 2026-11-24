@@ -1903,3 +1903,8 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | 数据/迁移 | 新增 `message_attachments`，挂接既有 messages/files | 没有通用 Platform Job 创建/删除 |
 
 F06.02B 关闭不等于 F06.02 完整关闭；媒体发送、模板、营销、K 发送、群组和历史全量仍在后续。
+
+2026-11-24 集成合并后的 REV-051 复审修复了媒体定位符脱敏、worker 的
+`CLAMAV_HOST`、审批编号冲突和通用 File ticket 状态枚举；崩溃孤儿字节
+列为残余风险。全量门禁 1536 passed / line 92.53% / branch 80.23%；
+`main` 合并待批准。

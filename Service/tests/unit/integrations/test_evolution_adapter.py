@@ -100,6 +100,56 @@ def test_webhook_token_is_checked_and_event_metadata_is_normalized():
     assert event.payload["nested"] == [{"code": "<redacted>"}]
 
 
+def test_webhook_redacts_provider_media_locators_and_thumbnail():
+    adapter = _adapter(lambda request: httpx.Response(500))
+    payload = {
+        "event": "messages.upsert",
+        "instance": "wa-connection-1",
+        "date_time": "2026-10-22T05:17:58.605Z",
+        "data": {
+            "key": {"id": "wamid.image-1"},
+            "message": {
+                "imageMessage": {
+                    "url": "https://mmg.whatsapp.net/v/t62/secret",
+                    "directPath": "/v/t62.7118-24/secret",
+                    "mediaKey": "media-key-secret",
+                    "jpegThumbnail": "thumbnail-base64-secret",
+                    "fileSha256": "file-sha256-secret",
+                    "mimetype": "image/jpeg",
+                    "caption": "现场照片",
+                }
+            },
+        },
+    }
+
+    event = adapter.verify_webhook(
+        headers={"x-wa-webhook-token": "expected"},
+        payload=payload,
+        expected_token="expected",
+    )
+
+    image = event.payload["data"]["message"]["imageMessage"]
+    for field in (
+        "url",
+        "directPath",
+        "mediaKey",
+        "jpegThumbnail",
+        "fileSha256",
+    ):
+        assert image[field] == "<redacted>"
+    assert image["mimetype"] == "image/jpeg"
+    assert image["caption"] == "现场照片"
+    serialized = json.dumps(event.payload, ensure_ascii=False)
+    for secret in (
+        "mmg.whatsapp.net",
+        "t62.7118-24",
+        "media-key-secret",
+        "thumbnail-base64-secret",
+        "file-sha256-secret",
+    ):
+        assert secret not in serialized
+
+
 def test_provider_errors_do_not_echo_api_key():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500, text=f"upstream rejected {_API_KEY}")

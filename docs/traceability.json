@@ -1,9 +1,9 @@
 {
   "version": "0.3.0-draft",
-  "date": "2026-11-04",
+  "date": "2026-11-24",
   "approval_status": "partial",
   "product_implementation_status": "approved_slices_implemented_t04_t07_t12_t14_in_progress",
-  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01-T03 are accepted, and approved T04/T05/T06/T07/T12/T14 slices are implemented with recorded acceptance evidence. F11.01-A adds template read/honest sync failure, campaign draft, asynchronous validation, validated recipient previews and media-free content presets on integration/f11-wave1; F21 Wave-2 combines H1C Platform Job commands, runtime logs/online members and manual unknown-message reconciliation on an independent integration branch. origin/main remains 722a0da and neither integration is merged. Remaining T04-T15 scope stays gated by its decisions, contracts, acceptance evidence and user approval.",
+  "scope_note": "Unified design candidate, not an approved merge or proof of independent products. Excluded source uses are tracked but have no implementation support. T01-T03 are accepted, and approved T04/T05/T06/T07/T12/T14 slices are implemented with recorded acceptance evidence. F11.01-A adds template read/honest sync failure, campaign draft, asynchronous validation, validated recipient previews and media-free content presets; F21 Wave-2 adds H1C Platform Job commands, runtime logs/online members and manual unknown-message reconciliation; F19.01-A and AUD-04 are merged to main. origin/main is 777f631. F06.02B is locally integrated on integration/f06.02b-merge with REV-051 review fixes applied; its second technical review and main merge remain pending explicit approval. Remaining T04-T15 scope stays gated by its decisions, contracts, acceptance evidence and user approval.",
   "documents": {
     "evidence": "superpowers/specs/2026-09-13-whatsapp-source-audit.md",
     "inventory": "product/FEATURE-INVENTORY.md",
@@ -315,14 +315,15 @@
     {
       "id": "F06",
       "maintenance": {
-        "date": "2026-10-29",
-        "review": "REV-001; REV-035; REV-043 passed and merged 2026-11-01",
+        "date": "2026-11-24",
+        "review": "REV-001; REV-035; REV-043 passed and merged 2026-11-01; F06.02B REV-051 review fixes applied 2026-11-24, second review pending",
         "scope": "F06.02A browser acceptance only succeeds after idempotent queueing and a delivered or read provider state; F06.02B adds M-only image/document webhook normalization, exact provider message-ID fetch, bounded private quarantine, ClamAV finalization, safe attachment views, same-session download tickets, generic File isolation and privacy-erase coverage; F21.02-E adds stale submitting recovery to unknown, exact external-ID or UUID-correlation receipt binding, quota consumed/released reconciliation and a no-resend conversation status; F21.02-I adds exact stored external-ID provider polling that projects only accepted/delivered/read/failed, uses existing next_attempt_at backoff, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends",
         "tests": [
           "Service/tests/unit/scripts/test_f0602a_browser_acceptance.py",
           "Service/tests/unit/conversations/test_message_reconciliation_metadata.py",
           "Service/tests/unit/conversations/test_message_provider_reconciliation_worker.py",
           "Service/tests/unit/integrations/test_evolution_adapter.py",
+          "Service/tests/unit/workers/test_message_media_worker.py",
           "Service/tests/integration/conversations/test_message_reconciliation_worker.py",
           "Service/tests/integration/conversations/test_message_unknown_reconciliation.py",
           "Service/tests/integration/conversations/test_message_provider_reconciliation.py",

@@ -2,6 +2,9 @@
 
 import uuid
 
+import pytest
+from sqlalchemy import text
+
 from tests.integration.files.conftest import ORIGIN
 
 
@@ -30,3 +33,33 @@ def test_generic_file_routes_hide_message_attachment(
         },
     )
     assert deleted.status_code == 404
+
+
+@pytest.mark.parametrize("status", ["quarantined", "scanning", "rejected", "failed"])
+def test_generic_file_ticket_hides_non_ready_attachment(
+    client,
+    inbound_media_ready,
+    db_engine,
+    status,
+):
+    setup = inbound_media_ready
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE files SET status=:status "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:file,'-',''))"
+            ),
+            {
+                "status": status,
+                "tenant": setup["tenant"]["id"],
+                "file": setup["file_id"],
+            },
+        )
+    file_actor = setup["switch_file_admin"]()
+    issued = client.post(
+        f"/api/v1/files/{setup['file_id']}/download-tickets",
+        headers={**ORIGIN, "X-CSRF-Token": file_actor["csrf"]},
+    )
+    assert issued.status_code == 404
+    assert issued.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
