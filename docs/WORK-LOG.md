@@ -16,7 +16,8 @@
 - 第二轮独立复审确认 9 项 finding 全部关闭，但发现 NEW-1：第 5 次
   fetch/scan 租约过期后再次领取会把 attempt 增到 6，触发 MySQL CHECK 并
   永久 crash-loop。claim 已在递增前 fail-closed，补 fetch/scan 租约过期
-  回归，并让 media worker 等待 ClamAV healthy。
+  回归，并让 media worker 等待 ClamAV healthy。窄范围复审于 2026-11-24
+返回 **PASS，0 剩余 findings**，确认 NEW-1 与 LOW-1/2/3 全部关闭。
 - 修复后全量 `make check`（schema `wa_f0602b_full_r4_20261124_test`）：
   迁移 upgrade→downgrade→upgrade 通过，**1538 passed / 49m44s**，
   line **92.54% / branch 80.25%**；Ruff、mypy 231 files、docs-check 265
