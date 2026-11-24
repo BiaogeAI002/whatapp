@@ -649,6 +649,7 @@ describe('ConversationsView', () => {
   })
 
   it('renders safe media attachment state without a provider URL', async () => {
+    const ticketSpy = vi.spyOn(api, 'createMessageAttachmentTicket')
     vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
       data: [{
         ...messages[0]!,
@@ -675,6 +676,6 @@ describe('ConversationsView', () => {
     expect(wrapper.text()).toContain('安全扫描中')
     expect(wrapper.text()).toContain('现场照片')
     expect(wrapper.text()).not.toContain('https://provider')
-    expect(api.createMessageAttachmentTicket).not.toHaveBeenCalled()
+    expect(ticketSpy).not.toHaveBeenCalled()
   })
 })
