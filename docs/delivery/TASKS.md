@@ -767,5 +767,6 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 结果：checker `203 operations, 253 schemas`；sync `--check` unchanged；32 项 focused tests passed；`make check-fast` 全绿（58 工具测试、357 后端单测、Ruff、mypy 229、Admin 355、API Client 63）；JSON/diff check passed。
 - [x] `check-contract-coverage` 接入 `make check` / `make check-fast`；`ci.yml` / `ci-full.yml` 接入。
 - [x] 全量 `make check-db`（schema `wa_aud04_rebaseline_20261123_r2_test`）：迁移往返通过，**1474 passed**，coverage line **92.82% / branch 80.44%**，Ruff、mypy 229、exit 0。
-- [ ] REV-003 independent review；远端 CI **not_run**（GitHub Actions billing/限额）；生成 TypeScript 未跑（运行时锁未变）。
+- [x] `make docs-check` 0 errors/0 missing paths；`pnpm --filter @wa/api-client run generate` + `git diff --exit-code` 无漂移；`pnpm -r run build` 通过（仅 chunk-size 警告）。
+- [ ] REV-003 independent review；远端 CI **not_run**（GitHub Actions billing/限额）。
 - 证据：[AUD-04 OpenAPI Coverage](AUD04-OPENAPI-COVERAGE.md)

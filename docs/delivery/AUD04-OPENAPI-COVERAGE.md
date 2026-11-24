@@ -75,11 +75,13 @@ Executed on 2026-11-23 in
   The full suite included the MySQL developer artifact tests; no skips.
 - `python3 -m json.tool docs/api/OPENAPI-31.json`: pass.
 - `git diff --check`: pass.
+- `make docs-check`: pass — 0 errors, 0 missing traceability paths, 257 paths checked.
+- `pnpm --filter @wa/api-client run generate` + `git diff --exit-code
+  packages/api-client/src/generated`: no diff.
+- `pnpm -r run build`: pass — chunk-size warnings only, no build errors.
 
 Not run in this worktree:
 
-- Generated TypeScript: the runtime lock did not change; regeneration is still
-  required in the final merged gate.
 - Remote CI: **not_run** — GitHub Actions account billing/spending limit blocks
   all private-repo jobs at startup. Local `make check-fast` and `make check-db`
   are the current evidence; this is not a code or test failure.
@@ -89,7 +91,7 @@ Not run in this worktree:
 - FastAPI-generated descriptions are not a substitute for API owner review.
 - This does not close REV-003 by itself and does not approve any unimplemented
   product contract.
-- Full `make check-fast`, MySQL/Chrome acceptance where applicable, generated
-  TypeScript, remote CI and independent review remain required before a merge
+- AUD-04 changes no product behavior; Chrome acceptance is not applicable.
+- Remote CI and independent REV-003 review remain required before a merge
   decision.
 - Coverage is a structural gate, not semantic proof of permissions or DTOs.

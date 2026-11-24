@@ -20,8 +20,11 @@
   测试包含在全量套件内，无 skip。
 - 门禁：`check-contract-coverage` 已接入 `make check` / `make check-fast`，
   `ci.yml` 与 `ci-full.yml` 已接入。
-- 未运行：生成 TypeScript（运行时锁未变）、远端 CI（**not_run**，GitHub
-  Actions 账户 billing/限额，不是代码失败）；REV-003 独立审核待申请。
+- 收尾：`make docs-check` 0 errors / 0 missing paths（257 路径核对）；
+  `pnpm --filter @wa/api-client run generate` 后 `git diff --exit-code`
+  无生成类型漂移；`pnpm -r run build` 通过（仅 chunk-size 警告）。
+- 未运行：远端 CI（**not_run**，GitHub Actions 账户 billing/限额，不是代码
+  失败）；REV-003 独立审核待申请。
 - 未合并、未推送；REV-003 independent review 仍 pending，覆盖通过不等于
   REV-003 passed。
 ## 2026-11-23：F11 Wave-1 与当前主线整合
