@@ -842,6 +842,7 @@
       },
       "CampaignPatchRequest": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "connection_id": {
             "anyOf": [
@@ -853,6 +854,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Connection Id"
           },
           "content_preset_id": {
@@ -890,6 +894,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Locale"
           },
           "message_template_id": {
@@ -902,6 +909,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Message Template Id"
           },
           "name": {
@@ -915,6 +925,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Name"
           },
           "recipient_filter": {
@@ -925,7 +938,10 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "not": {
+              "type": "null"
+            }
           },
           "variable_bindings": {
             "anyOf": [
@@ -939,6 +955,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Variable Bindings"
           }
         },
@@ -8049,6 +8068,19 @@
       },
       "RecipientFilter-Input": {
         "additionalProperties": false,
+        "not": {
+          "properties": {
+            "contact_ids": {
+              "maxItems": 0
+            },
+            "import_id": {
+              "type": "null"
+            },
+            "tags": {
+              "maxItems": 0
+            }
+          }
+        },
         "properties": {
           "contact_ids": {
             "items": {
@@ -8073,6 +8105,8 @@
           },
           "tags": {
             "items": {
+              "maxLength": 40,
+              "minLength": 1,
               "type": "string"
             },
             "maxItems": 20,
@@ -10352,6 +10386,7 @@
           "source": {
             "maxLength": 120,
             "minLength": 1,
+            "pattern": "^(recipient\\.display_name|recipient\\.phone_masked|recipient\\.variables\\.[a-z][a-z0-9_]{0,31})$",
             "title": "Source",
             "type": "string"
           }
