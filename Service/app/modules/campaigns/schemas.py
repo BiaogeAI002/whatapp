@@ -2,18 +2,29 @@
 
 import re
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 _SAFE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+# 与 validate_source 的接受集合逐字对应；只写入 JSON Schema，不在 DTO 层重复校验。
+_SOURCE_PATTERN = (
+    r"^(recipient\.display_name|recipient\.phone_masked|"
+    r"recipient\.variables\.[a-z][a-z0-9_]{0,31})$"
+)
+# 运行时按 strip 后 1–40 字符校验标签；这里只发布声明，错误码仍由服务层产生。
+_Tag = Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 40})]
 
 
 class VariableBinding(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    source: str = Field(min_length=1, max_length=120)
+    source: str = Field(
+        min_length=1,
+        max_length=120,
+        json_schema_extra={"pattern": _SOURCE_PATTERN},
+    )
     fallback: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
@@ -29,9 +40,21 @@ class VariableBinding(BaseModel):
 
 
 class RecipientFilter(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        # 三者不能同时为空：与 require_filter 的“至少一个非空选择器”等价。
+        json_schema_extra={
+            "not": {
+                "properties": {
+                    "tags": {"maxItems": 0},
+                    "contact_ids": {"maxItems": 0},
+                    "import_id": {"type": "null"},
+                }
+            }
+        },
+    )
 
-    tags: list[str] = Field(default_factory=list, max_length=20)
+    tags: list[_Tag] = Field(default_factory=list, max_length=20)
     contact_ids: list[UUID] = Field(default_factory=list, max_length=100)
     import_id: UUID | None = None
 
@@ -73,14 +96,37 @@ class CampaignWriteRequest(BaseModel):
 
 
 class CampaignPatchRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        # 与 require_change 的“至少一项”等价；空对象在运行时仍是 422。
+        json_schema_extra={"minProperties": 1},
+    )
 
-    name: str | None = Field(default=None, min_length=1, max_length=80)
-    connection_id: UUID | None = None
-    message_template_id: UUID | None = None
-    locale: str | None = Field(default=None, min_length=1, max_length=16)
-    variable_bindings: dict[str, VariableBinding] | None = None
-    recipient_filter: RecipientFilter | None = None
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    connection_id: UUID | None = Field(
+        default=None, json_schema_extra={"not": {"type": "null"}}
+    )
+    message_template_id: UUID | None = Field(
+        default=None, json_schema_extra={"not": {"type": "null"}}
+    )
+    locale: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=16,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    variable_bindings: dict[str, VariableBinding] | None = Field(
+        default=None, json_schema_extra={"not": {"type": "null"}}
+    )
+    recipient_filter: RecipientFilter | None = Field(
+        default=None, json_schema_extra={"not": {"type": "null"}}
+    )
     content_preset_id: UUID | None = None
     content_preset_version: int | None = Field(default=None, ge=1)
 
