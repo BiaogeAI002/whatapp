@@ -1036,6 +1036,10 @@
         "additionalProperties": false,
         "properties": {
           "code": {
+            "enum": [
+              "CONSENT_MISSING",
+              "VARIABLE_MISSING"
+            ],
             "title": "Code",
             "type": "string"
           },
@@ -1194,6 +1198,16 @@
             "$ref": "#/components/schemas/RecipientFilterOutput"
           },
           "status": {
+            "enum": [
+              "draft",
+              "validating",
+              "scheduled",
+              "running",
+              "paused",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
             "title": "Status",
             "type": "string"
           },
