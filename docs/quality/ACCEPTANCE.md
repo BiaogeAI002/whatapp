@@ -183,6 +183,7 @@ schedule/send/quota/report 仍不属于该子集。
 | AC18.02 | 测试目标是 loopback/私网/云元数据/重定向危险地址 | 默认拒绝；批准固定服务例外受精确清单控制 |
 | AC18.03 | 固定出口成功/失败记录查看统计 | 仅当前租户、字段脱敏；不将网络统计命名为分销费用 |
 | AC19.01 | 上传合法SVG/ICO、带script/外链SVG、损坏图片、转换超时；打开/复制未设置图标 | 合法输入隔离转扫描PNG后可激活；恶意/损坏拒绝，超时不覆盖active品牌；未设置按钮禁用；剪贴板失败不提示成功；五视口显示派生素材 |
+| AC19.01-A | F19.01-A：租户文本品牌六字段 per-key 候选；同步验证 Job；并发 revision、陈旧版本、撤权；CAS 激活、defaults、revision 详情与 rollback；只读成员与跨租户访问 | 候选 v2 经 Job succeeded 后激活，历史回滚生成新 revision；并发/陈旧版本 409；验证失败不覆盖 active；`settings.read` 只读，`settings.write` 需管理员 MFA；媒体、secret、其他 namespace/平台设置不在本切片 |
 | AC19.02 | 配置邮件/翻译 secret 后 GET/导出/失败日志 | 只显示 configured/masked，不泄露秘密；无供应商时明确不可用 |
 | AC19.03 | 两人同时改配置，候选测试失败后尝试激活/回滚 | 版本冲突；失败不破坏现用配置；回滚有审计与新版本 |
 | AC20.01 | MIME 不符/感染/未 ready；A ticket 被 B/S 超范围重用；P 处理目录包 | 私有下载网关逐次校验主体/范围且不公开对象地址；P 只写 catalog_assets/G job，不读取租户 files；扫描通过才能使用 |
@@ -191,6 +192,7 @@ schedule/send/quota/report 仍不属于该子集。
 | AC21.01 | 登录失败、角色撤销、通知重试和审计查询 | 事件可追踪、范围只读、秘密/验证码/正文不入日志 |
 | AC21.02 | 本地与外部 Job 重复领取、租约失效、超限重试、权限撤销、取消与 unknown | 本地安全 Job 不重复副作用；connection_check 最多五次安全只读重试；connection_revoke 的未知/5xx/网络结果禁止自动 logout 重放；失去 generation 的 worker 不写回；有失败/取消/告警；unknown 发送禁止通用 retry；平台 Job 与 provider 主动对账仍单列 |
 | AC21.02-H1A | P 读取 global Platform Job；M/S/K 访问；cursor 跨筛选复用；tenant/platform Job 使用相同 UUID 查询 | P 具备 `platform.jobs.read` 可列表/详情；缺权限 403，M/S/K 401；无效时间/cursor 400，未知 ID 404；DTO 无 tenant/initiator/lease/payload/secret；两种 Job 物理隔离；平台命令路径 404 |
+| AC21.02-EF | F21.02-E/F-A：stale submitting 消息、外部回执 exact external ID/UUID、五类本地 Job 双会话、Contact validation/apply、Export 旧 generation 写入 | stale worker 转 unknown 且不重发；仅 exact external ID/UUID 结算 quota，accepted/delivered/read consume、failed release，未知/空/故障保持 unknown；五类本地 Job 双会话仅一个副作用；旧 generation 写入被 fence；不新增 runtime/API/migration |
 | AC21.02-H1C | P cancel/retry Domain Verification Platform Job；current-version replay、cancel race、DNS retry exhaustion、撤权和同 UUID | pending/retrying 立即取消，running 停止请求由 worker 在 DNS 前后执行；仅 DNS_RETRY_EXHAUSTED 创建唯一 child，24h 同 key 重放，source 不可变；M/S/K 401、缺权限 403、跨租户/namespace 隔离；无通用 create/delete |
 | AC21.02-I | 已有/未知 Provider external ID、真实 delivered/read、空集合、故障、连接失效与并发新状态 | 已有精确 ID 可推进并结算额度；未知、空集合、故障和连接失效保持 unknown/reconciliation_required；正文/JID 不进入 adapter 结果；不按号码/正文/时间猜 ID；启用 message worker 时零重发 |
 | AC21.02-M | outbound text unknown 且存在 reconciliation_required 预留；M 提交可信人工证据；匿名/S/K、无权限、缺头、跨租户、陈旧版本、非法证据、重复 key | 仅 MFA M + messages.reconcile 可执行；消息、quota、不可变记录、审计和幂等同事务；accepted/delivered/read consume、failed release；K 不暴露资格；跨租户 404、缺 If-Match 428、冲突/陈旧 409、非法输入 422；不重发、不调 provider、不猜 external ID |

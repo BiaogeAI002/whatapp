@@ -76,6 +76,18 @@ test('bad registry, bad config and symlinked watched folders are not silently ac
   assert.throws(() => snapshot(loadProject(f.registryPath, f.root)), /symlink/i);
 });
 
+test('snapshot hashes binary assets without decoding them as UTF-8', async () => {
+  const { loadProject, snapshot } = await api();
+  const f = fixture();
+  const image = join(f.root, 'docs/image.png');
+  writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff]));
+  const p = loadProject(f.registryPath, f.root);
+  const before = snapshot(p)['docs/image.png'];
+  assert.match(before, /^[a-f0-9]{64}$/);
+  writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xfe]));
+  assert.notEqual(snapshot(p)['docs/image.png'], before);
+});
+
 test('invalid UTF-8 is rejected instead of normalizing different bytes to the same digest', async () => {
   const { loadProject, readProject, snapshot } = await api();
   const f = fixture();

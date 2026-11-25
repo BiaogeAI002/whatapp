@@ -1,5 +1,21 @@
 # 文档工作记录
 
+## 2026-11-24：Agent Quality hook 停摆修复
+
+- 根因不是 Codex 自主停止，而是 Agent Quality `Stop` hook fail-closed：
+  `snapshot()` 对 `docs/` 下 PNG 二进制做 UTF-8 解码抛错，且 traceability
+  内置检查存在 F19/F21 缺口；异常被 catch-all 转成 `continue:false`。
+- `project.mjs` 对已知二进制扩展名只计算摘要、不做 UTF-8 校验；新增 binary
+  snapshot 回归。已同步到 `~/.local/share/agent-quality/v1/src/project.mjs`，
+  原文件备份为 `project.mjs.bak-20261125`。
+- traceability 修复：补 `AC19.01-A`、`AC21.02-EF` 正式验收行；F21 models
+  改为实际 `notification_deliveries`/`notification_attempts`；补 `AC21.02-EF`
+  对应 F21.02-E/F-A 的验收边界。
+- 验证：Agent Quality `check` 两项均 passed；真实 `SessionStart` hook 通过；
+  工具 32 tests passed，line 100% / branch 94.16%；`make docs-check` 265 paths
+  0 errors。未推送、未合并；修复分支
+  `fix/agent-quality-hook-blockers`。
+
 ## 2026-11-24：F06.02B 集成合并与 REV-051 复审修正
 
 - 在 `integration/f06.02b-merge` 将 `feat/f06.02b-inbound-media@b57313d`
