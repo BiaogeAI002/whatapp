@@ -212,7 +212,10 @@ def complete_private_file(
     status_code=202,
     response_model=SingleEnvelope[JobView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses={
+        **cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+        428: {"model": ErrorBody},
+    },
     openapi_extra={
         "parameters": [
             {

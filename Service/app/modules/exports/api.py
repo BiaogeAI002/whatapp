@@ -85,7 +85,10 @@ def get_export(id: UUID, request: Request):
     "/exports/{id}/download-tickets",
     response_model=SingleEnvelope[sch.DownloadTicketView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses={
+        **cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+        410: {"model": ErrorBody},
+    },
 )
 def create_export_download_ticket(
     id: UUID,

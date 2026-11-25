@@ -560,6 +560,17 @@ def post_organizations(
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current OrganizationView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_organization(
     organization_id: UUID,
@@ -662,6 +673,17 @@ def get_members(
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current MemberView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_member(
     member_id: UUID,
@@ -707,6 +729,21 @@ def patch_member(
     response_model=sch.InvitationIssueEnvelope,
     responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            }
+        ]
+    },
 )
 def post_member_invitation(
     body: sch.CreateMemberInvitationRequest, request: Request, response: Response
@@ -828,6 +865,17 @@ def get_jobs(
     response_model=SingleEnvelope[sch.JobView],
     responses=cast(dict[int | str, dict[str, Any]], CANCEL_JOB_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": 'Current Job version as "<version>"',
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def cancel_job(job_id: UUID, request: Request, response: Response):
     # pending/retrying 立即 cancelled；running 只持久化停止请求，由 worker 在检查点完成。
@@ -853,6 +901,28 @@ def cancel_job(job_id: UUID, request: Request, response: Response):
     response_model=SingleEnvelope[sch.JobView],
     responses=cast(dict[int | str, dict[str, Any]], RETRY_JOB_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": 'Current Job version as "<version>"',
+                "schema": {"type": "string"},
+            },
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            },
+        ]
+    },
 )
 def retry_failed_job(job_id: UUID, request: Request, response: Response):
     # 重试命令创建新的子 Job；源 failed Job 保持不可变，持久幂等键防止重复派生。
@@ -961,6 +1031,17 @@ def get_role(role_id: UUID, request: Request, response: Response):
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current RoleView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_role(
     role_id: UUID,
@@ -1130,6 +1211,17 @@ def get_support_access_requests(
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current request version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def approve_support_access_request(
     id: UUID,

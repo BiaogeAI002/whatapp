@@ -21,3 +21,6 @@ Service/.env
 
 # Local application log output
 /runtime/logs/
+
+# 本地私有运行/导出目录，不入库
+/Service/runtime/

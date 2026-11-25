@@ -2,19 +2,19 @@
 
 版本：0.3.0-draft，2026-09-14。文档任务与产品实现分别跟踪；只有获批范围和对应 AC 证据齐全才可标记完成。
 
-当前主线整合基线（2026-11-23）：
+接管时主线基线（`main@cbeba4f`）：
 
 - F19.01-A 文本品牌设置已连同配置迁移、验证 Job、CAS 激活、defaults、
   revision 和 rollback 保留；媒体、secret、其他 namespace 仍归后续决策。
 - F21.01-E/F 采用当前加固版运行日志与在线成员实现；不关闭 F21 整体。
-- F11 Wave-1 继续 T07 主线；REV-050 修复完成后仍需合并后全量门禁与独立审核。
+- F11 Wave-1 已入主线；REV-050 独立复评、组合 Chrome/MySQL 与最终主线全量本地门禁均有证据。远端 CI 未执行；T07 完整范围不变。
 
 > 执行阶段先用 `superpowers:writing-plans` 将已批准工作包转成包含实际测试代码、精确实现路径、预期失败/通过命令的小任务，再按 `superpowers:subagent-driven-development` 或 `superpowers:executing-plans` 实施。本文是任务登记，不是已批准逐行代码计划。
 
-## 当前实施与补审状态（2026-11-04）
+## 当前实施与补审状态
 
 以下历史切片小节保留各自验收时点；其中“后续开放”等结论可由更晚小节覆盖，
-当前完成状态以本顶部、最新切片和[进度文档](../progress/whatapp-development-progress.md)为准。
+F11 Wave-1 与 F21 H1C/Wave-2 早期验收文档中的「未合并 / 待复审」已被实际状态取代；当前状态以本节、[进度文档](../progress/whatapp-development-progress.md)及[审核登记](REVIEW-APPROVAL-REGISTER.md)为准。
 
 - 下一开发任务必须先通过[开发方向门禁](DEVELOPMENT-DIRECTION-GUARD.md)。
   F11.01-A 只关闭 AC11.01-A；T07 和完整 AC11.01 仍在进行。provider 模板能力
@@ -31,7 +31,7 @@
   REV-050 已完成并发幂等、canonical hash、validation lease/generation、
   受众上限和前端最小权限修复；合并后唯一 MySQL 全量 1471 passed、line
   92.80% / branch 80.37%，API Client 63、Admin 355 与 workspace build
-  通过。仍等待独立复审、组合 Chrome 与远端 CI，不合并 `main`。
+  通过。基于 `dab1f19` 的独立复评允许合入；六面真实 Chrome/MySQL 与随后 `main@ae8069c` 全量 1474 passed 均已完成；远端 CI 未执行。见[复审任务](F11-WAVE1-GPT-REVIEW-TASK.md)。
 - F11.01 本批两份已冻结计划已实施：
   [收件人预览](../superpowers/plans/2026-11-03-f11.01-recipient-previews.md)
   与[无媒体本地内容预设](../superpowers/plans/2026-11-03-f11.01-content-presets.md)。
@@ -43,22 +43,21 @@
   Chrome/MySQL、全量后端 1408 passed 与全 workspace 门禁通过
   （代码 HEAD [CI 41642739119](https://github.com/BiaogeAI002/whatapp/actions/runs/41642739119)，
   docs HEAD [CI 41648824369](https://github.com/BiaogeAI002/whatapp/actions/runs/41648824369)）；
-  `REV-049` 独立复核通过，尚未合并 `main`。
+  `REV-049` 独立复核通过，修复 `dc2c0d6` 和历史 CI 的两个提交均为当前 `main` 祖先。
 - `docs/f21-wave2-drift-closeout` 已收口 registry、traceability、OpenAPI
   范围、IMPACT 编号、接入矩阵、流程和当前状态入口；不改变运行时边界。
-- 本功能分支基于 `origin/main = 722a0da` 创建；H1C 只提交到独立功能分支，
-  不合入 `main`。
+- F21 H1C 最初基于 `origin/main = 722a0da`，仅在独立功能分支实施；后经 REV-047 技术复核并随 Wave-2 合入主线。
 - REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
 - F21.02-H1C 已在独立实现分支完成 rev40、P-only cancel/retry、worker 取消
   检查点、前端、真实 Chrome/MySQL 和全量门禁；功能分支 `b5aebf6` 已推送且
-  `ci-fast` 通过，等待用户对后续合入的独立决定。
+  `ci-fast` 通过（历史功能分支门禁）；后续随 Wave-2 入主线。
 - 后端 hardening 分支修复同域活动 Job 竞态、disabled User、DNS/激活前撤权
   复验、取消计数与审计租户，提交 `85bd61c`；retry-child 可见性修复在独立
   UI 分支 `83d6592`。两者已合并为 `fix/f21.02h1c-integration` 的
   `286ca25`，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
   通过后端 `1357 passed` / line 92.83% / branch 80.81% 与前端全量门禁；
-  该集成分支尚未并入 `main`。
+  该集成提交已是当前 `main` 祖先。
 - REV-003 已补齐 `docs/api/OPENAPI-31.json` 的 API21 覆盖，并加契约回归
   测试核对路径/方法/P security/PlatformJobView 关键字段与 If-Match/幂等键。
 - `test/f21-h1c-cancel-chrome` 已用真实 Chrome/MySQL 复验取消计数保持
@@ -66,7 +65,7 @@
   可见性；证据新增 `acceptance-result-cancel-semantics.json` 与两张截图。
 - 两项结果已进入独立批次集成分支，最终代码提交 `7c048e8` 的
   [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
-  通过后端 1358 passed 与前端全量门禁；尚未并入 `main`。
+  通过后端 1358 passed 与前端全量门禁；`7c048e8` 已是当前 `main` 祖先。
 - F21.01-F 在线成员只读已在独立 `feat/f21.01f-online-members` 分支落地：
   M `GET /online-members` 复用 `members.read` 与最近 5 分钟 active 会话，
   DTO 只含 id/display_name/last_seen_at/session_count。
@@ -624,9 +623,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 最终 CI 隔离 MySQL 全量后端 1330 passed，line 92.89% / branch 80.94%；
   frontend 2m09s；Ruff、mypy 197、Alembic 往返/check、JSON 和 diff check
   通过，[run 41621249551](https://github.com/BiaogeAI002/whatapp/actions/runs/41621249551)。
-- [ ] REV-048 independent review；实现已合并 `main`；通用 Platform Job
-  create/delete、provider 远端删除、备份回写和批量补账保持排除；
-  REV-048 CHANGES_REQUESTED → Important-1/2/3 与 Minor 修复 → 窄范围复审 PASS；merged `main` via PR #12 (`9ffd8ae`)。
+- [x] REV-048：CHANGES_REQUESTED → Important-1/2/3 与 Minor 修复 → 窄范围复审 PASS；PR #12（`9ffd8ae`）已合并 `main`。通用 Platform Job create/delete、provider 远端删除、备份回写和批量补账仍排除。
 
 ## F21.01-B 权限变更审计（2026-10-28）
 
@@ -733,7 +730,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   backend 1423 passed / 36:52、frontend 2:37。
 - [x] F11.01-A 转 done/connected；完整 F11.01/AC11.01 未关闭。
 - [ ] schedule、send、pause/resume/cancel、recipient/report、媒体和带媒体
-  预设继续后续；REV-050 GPT merge review pending，不合并 `main`。
+  预设继续后续。该切片历史验收后，REV-050 已独立复评通过并随 Wave-1 合入 `main`。
 
 ## F11.01-A 收件人预览与无媒体内容预设（2026-11-04）
 
@@ -758,7 +755,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   [集成验收](F11.01A-PREVIEW-PRESETS-INTEGRATION-TEST.md)。
 - [x] 最终唯一库 `make check-db`：全后端 **1445 passed / 24:30**，line
   **92.79%** / branch **80.51%**，Ruff、mypy 222 通过；`alembic check`
-  无漂移。REV-050 GPT merge review 仍 pending。
+  无漂移。此为集成分支历史证据；REV-050 及主线状态见本页顶部。
 
 ## AUD-04 手写 OpenAPI 覆盖重基线（2026-11-23）
 

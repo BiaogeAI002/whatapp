@@ -184,6 +184,13 @@ def create_api_key(
     openapi_extra={
         "parameters": [
             {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": 'Current API key version as "<version>"',
+                "schema": {"type": "string"},
+            },
+            {
                 "name": "Idempotency-Key",
                 "in": "header",
                 "required": True,
@@ -192,7 +199,7 @@ def create_api_key(
                     "minLength": 16,
                     "maxLength": 128,
                 },
-            }
+            },
         ]
     },
 )

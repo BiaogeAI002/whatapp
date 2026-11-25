@@ -418,3 +418,111 @@ def test_branding_settings_contract_exposes_per_key_and_revision_surfaces():
         "schema"
     ]["$ref"].endswith("/SingleEnvelope_SettingNamespaceView_")
     assert "/api/v1/settings/branding" not in schema["paths"]
+
+
+def test_rev003_implemented_headers_are_declared_in_lock_and_handwritten():
+    """REV-003：实现强制读取的 If-Match/幂等键必须在 lock 与手写契约声明。
+
+    这些头由 `_if_match_version`/`_require_idempotency_key` 在运行时强制，
+    但不声明进 OpenAPI 时生成的 SDK/类型不会要求调用方携带，属于“行为有、
+    契约无”的保真缺口；本测试锁住两源 header 的 in/required/schema 与缺头
+    可达响应码，防止回归成 required=false 或只留名字的假声明。
+    """
+    lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
+
+    def header(operation: dict, name: str) -> dict:
+        matches = [
+            parameter
+            for parameter in operation.get("parameters", [])
+            if parameter.get("in") == "header" and parameter.get("name") == name
+        ]
+        assert len(matches) == 1, (name, operation.get("parameters"))
+        return matches[0]
+
+    def assert_headers(
+        lock_operation: dict,
+        handwritten_operation: dict,
+        expected: set[str],
+    ) -> None:
+        lock_names = {
+            parameter["name"]
+            for parameter in lock_operation.get("parameters", [])
+            if parameter.get("in") == "header"
+        }
+        handwritten_names = {
+            parameter["name"]
+            for parameter in handwritten_operation.get("parameters", [])
+            if parameter.get("in") == "header"
+        }
+        assert lock_names == expected, lock_names
+        assert handwritten_names == expected, handwritten_names
+        for name in expected:
+            for operation in (lock_operation, handwritten_operation):
+                parameter = header(operation, name)
+                assert parameter["in"] == "header"
+                assert parameter["required"] is True
+                assert parameter["schema"]["type"] == "string"
+
+    def assert_idempotency_key(operation: dict) -> None:
+        schema = header(operation, "Idempotency-Key")["schema"]
+        assert schema["minLength"] == 16
+        assert schema["maxLength"] == 128
+
+    runtime_cancel = lock["paths"]["/api/v1/jobs/{job_id}/cancel"]["post"]
+    runtime_retry = lock["paths"]["/api/v1/jobs/{job_id}/retry"]["post"]
+    handwritten_cancel = handwritten["paths"]["/jobs/{job_id}/cancel"]["post"]
+    handwritten_retry = handwritten["paths"]["/jobs/{job_id}/retry"]["post"]
+
+    assert_headers(runtime_cancel, handwritten_cancel, {"If-Match"})
+    assert_headers(runtime_retry, handwritten_retry, {"If-Match", "Idempotency-Key"})
+
+    # 缺头可达码：cancel 缺 If-Match -> 428；retry 有版本头但缺幂等键 -> 400
+    for operation in (runtime_cancel, handwritten_cancel):
+        assert "428" in operation["responses"]
+    for operation in (runtime_retry, handwritten_retry):
+        assert "400" in operation["responses"]
+
+    # retry 与 rotate 的幂等键：两源都必须是 16-128 字符
+    for operation in (
+        runtime_retry,
+        handwritten_retry,
+        lock["paths"]["/api/v1/api-keys/{id}/rotate"]["post"],
+        handwritten["paths"]["/api-keys/{id}/rotate"]["post"],
+    ):
+        assert_idempotency_key(operation)
+
+    runtime_patch = lock["paths"]["/api/v1/connections/{id}"]["patch"]
+    handwritten_patch = handwritten["paths"]["/connections/{id}"]["patch"]
+    assert_headers(runtime_patch, handwritten_patch, {"If-Match"})
+    assert "428" in runtime_patch["responses"]
+    assert "428" in handwritten_patch["responses"]
+
+    runtime_onboarding = lock["paths"]["/api/v1/connections/{id}/onboarding"]["post"]
+    handwritten_onboarding = handwritten["paths"]["/connections/{id}/onboarding"]["post"]
+    assert "200" in runtime_onboarding["responses"]
+    assert "200" in handwritten_onboarding["responses"]
+
+    runtime_conversations = lock["paths"]["/api/v1/conversations"]["post"]
+    handwritten_conversations = handwritten["paths"]["/conversations"]["post"]
+    assert "200" in runtime_conversations["responses"]
+    assert "200" in handwritten_conversations["responses"]
+    # POST /conversations 不做 If-Match CAS：只此 operation 不声明 428
+    assert "428" not in runtime_conversations["responses"]
+    assert "428" not in handwritten_conversations["responses"]
+
+    runtime_file_delete = lock["paths"]["/api/v1/files/{id}"]["delete"]
+    handwritten_file_delete = handwritten["paths"]["/files/{id}"]["delete"]
+    assert_headers(
+        runtime_file_delete,
+        handwritten_file_delete,
+        {"If-Match", "Idempotency-Key"},
+    )
+    for operation in (runtime_file_delete, handwritten_file_delete):
+        assert "428" in operation["responses"]
+
+    assert_headers(
+        lock["paths"]["/api/v1/api-keys/{id}/rotate"]["post"],
+        handwritten["paths"]["/api-keys/{id}/rotate"]["post"],
+        {"If-Match", "Idempotency-Key"},
+    )
