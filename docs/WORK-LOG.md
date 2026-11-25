@@ -10,8 +10,12 @@
 - 新增 `test_f0602b_openapi_contract.py`，校验附件票据 response 集合、
   429/Retry-After 和 `MessageView`/`MessageAttachmentView` 的 required/
   properties 三源一致。
-- 验证：契约测试 **8 passed**；`check_openapi_coverage.py` 204/254；
-  `make docs-check` 通过。全量 `make check` 未运行。
+- 旧 `test_openapi_lock.py` 的媒体票据断言仍要求 runtime 不存在的 `410`，
+  已同步移除并补 `400/429/503`，避免新旧契约测试互相矛盾。
+- 验证：契约测试 **25 passed**；全量 `make check`（schema
+  `wa_f0602b_contract_full2_20261125_test`）：**1546 passed / 50m12s**，
+  line **92.53% / branch 80.21%**；Ruff、mypy 231 files、docs-check 266、
+  OpenAPI 204/254、Admin 358、API Client 64、workspace build 通过。
 - 分支 `fix/f0602b-openapi-contract`；未推送、未合并。
 
 ## 2026-11-25：REV-048 Minor 修复
