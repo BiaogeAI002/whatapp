@@ -25,6 +25,11 @@ _EVENTS = {
     "http_error": "HTTP request rejected",
     "unhandled_error": "Unhandled request failure",
     "media_attachment": "Inbound media lifecycle changed",
+    "worker_started": "Worker started",
+    "worker_singleton_blocked": "Worker singleton lock not acquired",
+    "worker_iteration_failed": "Worker iteration failed",
+    "worker_exiting": "Worker exiting after failure",
+    "campaign_validation_slow": "Campaign validation exceeded half lease",
 }
 _METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"}
 _STRUCTURED_LOGGERS = {
@@ -32,6 +37,8 @@ _STRUCTURED_LOGGERS = {
     "app.core.request_logging",
     "app.modules.conversations.media",
     "app.modules.conversations.service",
+    "app.modules.campaigns.validation",
+    "app.workers.campaign_worker",
 }
 _OWNED_HANDLER = "_wa_log_owned"
 
@@ -76,6 +83,12 @@ class JsonFormatter(logging.Formatter):
                 "attachment_id",
                 "media_state",
                 "error_code",
+                "worker",
+                "interval_seconds",
+                "consecutive_failures",
+                "job_id",
+                "campaign_id",
+                "elapsed_seconds",
             ):
                 if hasattr(record, key):
                     payload[key] = getattr(record, key)
