@@ -74,8 +74,11 @@ def test_process_next_validation_continues_after_stale_generation(monkeypatch):
     assert processed == [stale, fresh]
 
 
-def test_validation_token_without_signing_secret_maps_to_503(monkeypatch):
+def test_validation_token_without_signing_secret_maps_to_503(monkeypatch, tmp_path):
     monkeypatch.delenv("SECRET_KEY", raising=False)
+    # validation_token() 内部构造 Settings()，会读取当前工作目录的 .env；
+    # 切到空目录，避免开发机上真实存在的 Service/.env 把密钥补回来，导致用例只依赖 cwd 而假绿。
+    monkeypatch.chdir(tmp_path)
     with pytest.raises(ServiceError) as exc_info:
         validation_token(
             validation_id="00000000-0000-4000-8000-000000000030",
