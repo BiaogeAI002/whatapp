@@ -1402,6 +1402,15 @@
               "format": "uuid"
             },
             "description": "租户 id"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前资源 version",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "operationId": "Patchtenants_tenant_id"
@@ -1906,6 +1915,15 @@
               "format": "uuid"
             },
             "description": "组织 id"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前资源 version",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "operationId": "Patchorganizations_id"
@@ -2077,6 +2095,19 @@
         "security": [
           {
             "M": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "16-128 ASCII characters",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -2297,6 +2328,15 @@
               "format": "uuid"
             },
             "description": "成员 id"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前资源 version",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "operationId": "Patchmembers_id"
@@ -2763,6 +2803,15 @@
               "format": "uuid"
             },
             "description": "角色 id"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前资源 version",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "operationId": "Patchroles_id"
@@ -2950,6 +2999,9 @@
           }
         ],
         "responses": {
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
           "400": {
             "$ref": "#/components/responses/Err400"
           },
@@ -3475,6 +3527,15 @@
               "format": "uuid"
             },
             "description": "申请 id"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前资源 version",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "operationId": "Postsupport_access_requests_id_approve"
@@ -15318,6 +15379,16 @@
           }
         ],
         "responses": {
+          "202": {
+            "description": "已创建验证 Job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_JobView_"
+                }
+              }
+            }
+          },
           "200": {
             "content": {
               "application/json": {
@@ -15697,6 +15768,16 @@
           "required": true
         },
         "responses": {
+          "202": {
+            "description": "已创建同步 Job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_JobView_"
+                }
+              }
+            }
+          },
           "200": {
             "content": {
               "application/json": {
@@ -21904,6 +21985,19 @@
           },
           "required": true
         },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "16-128 ASCII characters",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -22857,6 +22951,9 @@
           }
         ],
         "responses": {
+          "410": {
+            "$ref": "#/components/responses/Err410"
+          },
           "200": {
             "content": {
               "application/json": {
@@ -23829,6 +23926,26 @@
               "title": "Notification Id",
               "type": "string"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前资源 version",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "16-128 ASCII characters",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -23973,6 +24090,15 @@
             "schema": {
               "format": "uuid",
               "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前资源 version",
+            "schema": {
               "type": "string"
             }
           }
@@ -24265,6 +24391,15 @@
             "schema": {
               "format": "uuid",
               "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前资源 version",
+            "schema": {
               "type": "string"
             }
           }

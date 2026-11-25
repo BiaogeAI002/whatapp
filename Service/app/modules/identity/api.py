@@ -560,6 +560,17 @@ def post_organizations(
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current OrganizationView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_organization(
     organization_id: UUID,
@@ -662,6 +673,17 @@ def get_members(
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current MemberView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_member(
     member_id: UUID,
@@ -707,6 +729,21 @@ def patch_member(
     response_model=sch.InvitationIssueEnvelope,
     responses=cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            }
+        ]
+    },
 )
 def post_member_invitation(
     body: sch.CreateMemberInvitationRequest, request: Request, response: Response
@@ -994,6 +1031,17 @@ def get_role(role_id: UUID, request: Request, response: Response):
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current RoleView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_role(
     role_id: UUID,
@@ -1163,6 +1211,17 @@ def get_support_access_requests(
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current request version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def approve_support_access_request(
     id: UUID,

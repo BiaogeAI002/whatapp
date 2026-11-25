@@ -162,6 +162,17 @@ def get_conversation(
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current ConversationView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_conversation(id: UUID, body: sch.PatchConversationRequest, request: Request):
     actor, session_id = _guard(request, "conversations.update", mutation=True)
@@ -181,6 +192,17 @@ def patch_conversation(id: UUID, body: sch.PatchConversationRequest, request: Re
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current ConversationView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def assign_conversation(id: UUID, body: sch.AssignConversationRequest, request: Request):
     actor, session_id = _guard(request, "conversations.assign", mutation=True)
