@@ -9,7 +9,7 @@
 | 文件 | 功能 |
 | --- | --- |
 | `__init__.py` | 包标记（空） |
-| `config.py` | `Settings`（pydantic-settings，读 `.env`）：`app_env` 限 development/test/production；`LOG_LEVEL` 支持 DEBUG/INFO/WARNING/ERROR/CRITICAL（默认 INFO，不区分输入大小写，非法值拒绝启动）；生产缺 `secret_key`/`database_url`/`mfa_encryption_keys`/`mfa_active_key_id` 拒绝启动，MFA 密钥须 URL-safe base64 解出 32 字节、key id 匹配 `^[a-z0-9-]{1,32}$` 且 active id 必须在密钥表内；`signing_secret` 非生产回退 `dev-insecure-<env>` |
+| `config.py` | `Settings`（pydantic-settings，读 `.env`）：`app_env` 限 development/test/production；`LOG_LEVEL` 支持 DEBUG/INFO/WARNING/ERROR/CRITICAL（默认 INFO，不区分输入大小写，非法值拒绝启动）；生产缺 `secret_key`/`database_url`/`mfa_encryption_keys`/`mfa_active_key_id` 拒绝启动，MFA 密钥须 URL-safe base64 解出 32 字节、key id 匹配 `^[a-z0-9-]{1,32}$` 且 active id 必须在密钥表内；`signing_secret` 必须由 `secret_key` 提供（生产与非生产一致，无固定后备） |
 | `errors.py` | `AppError`（code/message/status/details/headers）与通用错误码表（`INVALID_REQUEST`/`AUTH_REQUIRED`/`FORBIDDEN`/`RESOURCE_NOT_FOUND`/`METHOD_NOT_ALLOWED`/`STATE_CONFLICT`/`VALIDATION_FAILED`/`RATE_LIMITED`/`INTERNAL`）；`install_exception_handlers` 把 AppError、参数校验、HTTPException、未捕获异常统一转 `{error, trace_id}` 封套；参数校验 details 只留 field/reason，整体丢弃 pydantic 原生 input/ctx（防口令回显）；429 支持透传 `Retry-After` 响应头 |
 | `db_types.py` | `UUIDBinary`：BINARY(16) 大端落库、读出还原 36 位字符串（DATA-MODEL-SPEC D01）；入参接受 str/UUID/bytes/None，迁移回填的裸字节直接放行 |
 | `logging.py` | `JsonFormatter` 输出字段白名单 JSON，只有受控来源/事件可输出 method/path/status/duration_ms/code/completed；原始消息与参数省略，异常只留类型和末 20 个栈帧的文件名/行号/函数名；`configure_logging` 幂等装配 stdout handler，并统一 Uvicorn 日志出口 |

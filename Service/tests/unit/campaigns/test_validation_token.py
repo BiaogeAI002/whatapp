@@ -5,8 +5,11 @@ import hmac
 import json
 from datetime import datetime, timedelta
 
+import pytest
+
 from app.modules.campaigns import validation as campaign_validation
 from app.modules.campaigns.validation import validation_token
+from app.modules.identity.services.common import ServiceError
 
 
 def test_validation_token_is_deterministic_hmac_bound_to_all_fences(monkeypatch):
@@ -69,3 +72,17 @@ def test_process_next_validation_continues_after_stale_generation(monkeypatch):
 
     assert campaign_validation.process_next_campaign_validation() is True
     assert processed == [stale, fresh]
+
+
+def test_validation_token_without_signing_secret_maps_to_503(monkeypatch):
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    with pytest.raises(ServiceError) as exc_info:
+        validation_token(
+            validation_id="00000000-0000-4000-8000-000000000030",
+            campaign_id="00000000-0000-4000-8000-000000000040",
+            campaign_version=1,
+            config_hash="c" * 64,
+            expires_at=datetime(2026, 11, 3, 0, 15),
+        )
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.code == "SERVICE_UNAVAILABLE"

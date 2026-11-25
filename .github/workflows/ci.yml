@@ -76,6 +76,8 @@ jobs:
           DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/wa_t02_identity_test
           REQUIRE_MYSQL_TESTS: "1"
           APP_ENV: test
+          # 签名密钥显式注入：仓库不提供固定后备，pytest 必须覆盖真实配置路径
+          SECRET_KEY: ci-test-signing-secret
           BACKEND_MODE: ${{ needs.plan.outputs.backend_mode }}
           BACKEND_PATHS: ${{ needs.plan.outputs.backend_paths }}
         run: |
@@ -93,6 +95,8 @@ jobs:
           fi
       - name: boot and health smoke
         working-directory: Service
+        env:
+          SECRET_KEY: ci-test-signing-secret
         run: |
           uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8100 &
           API_PID=$!

@@ -228,4 +228,4 @@ class Settings(BaseSettings):
             return self.secret_key
         if self.app_env == "production":
             raise ValueError("production requires secret_key")
-        return f"dev-insecure-{self.app_env}"
+        raise ValueError("secret_key is required")
