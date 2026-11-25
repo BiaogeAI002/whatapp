@@ -36,6 +36,19 @@ _LEASE_RENEW_SECONDS = 20
 logger = logging.getLogger(__name__)
 
 
+class _LeaseLost(Exception):
+    """本次处理已不持有该作业：lease_generation/status 变了。
+
+    丢了单必须立刻中止且**不写终态**——旧持有者写 succeeded/failed 都会污染
+    赢家的结果行（终态污染，不是双计算）。`stage` 区分是在续期时发现的还是
+    在终态写时发现的，便于取证。
+    """
+
+    def __init__(self, stage: str) -> None:
+        super().__init__(stage)
+        self.stage = stage
+
+
 def _renew_lease(
     *,
     tenant_id: str,
@@ -49,7 +62,10 @@ def _renew_lease(
     的写入对外不可见。反过来，主事务也刻意不锁 job 行，否则这个独立的 UPDATE
     会一直等行锁（实测：`FOR UPDATE` 持有期间，另一连接的 UPDATE 阻塞到
     `innodb_lock_wait_timeout`）。租约 CAS 用 `lease_generation` 表达，和领取
-    路径同语义；单实例下 generation 不会在本次处理中途变化。
+    路径同语义。
+
+    返回值区分两种失败：瞬时 DB 错误返回 False（20s 后重试即可）；CAS 不中
+    （generation/status 变了）抛 `_LeaseLost`，调用方必须立即中止且不写终态。
     """
     current = datetime.now(UTC).replace(tzinfo=None)
     try:
@@ -78,17 +94,7 @@ def _renew_lease(
         )
         return False
     if rowcount(result) != 1:
-        # generation 或状态已变：本次处理不再持有该作业，别把它当自己的。
-        logger.warning(
-            "campaign validation lease renewal lost the job",
-            extra={
-                "event": "worker_lease_renewal_failed",
-                "job_id": job_id,
-                "campaign_id": campaign_id,
-                "lease_generation": generation,
-            },
-        )
-        return False
+        raise _LeaseLost("renewal")
     logger.info(
         "campaign validation lease renewed",
         extra={
@@ -236,6 +242,7 @@ def _run_validation(
     job: JobRun,
     campaign: Campaign,
     validation: CampaignValidation,
+    generation: int,
 ) -> None:
     validation_started = monotonic()
     conditions = _recipient_conditions(tenant_id, campaign.audience)
@@ -372,10 +379,12 @@ def _run_validation(
             )
         if elapsed - renewed_at >= _LEASE_RENEW_SECONDS:
             renewed_at = elapsed
+            # 瞬时 DB 失败返回 False：租约继续衰减，下一个 20s 再试。CAS 丢失会
+            # 抛 `_LeaseLost` 直接中止——继续跑只会把假降级再带回来。
             _renew_lease(
                 tenant_id=tenant_id,
                 job_id=job.id,
-                generation=job.lease_generation,
+                generation=generation,
                 campaign_id=campaign.id,
             )
         source_row = source_rows.get(contact.id)
@@ -489,17 +498,34 @@ def _run_validation(
             expires_at=validation.expires_at,
         ).encode()
     ).hexdigest()
+    # 终态写条件化：GET_LOCK 失效（wait_timeout 静默掉锁、部署重叠）时旧持有者
+    # 可能已经不是作业所有者；盲写会把赢家的有效结果覆盖成 failed 指向（终态污染）。
+    finished = session.execute(
+        update(JobRun)
+        .where(
+            JobRun.tenant_id == tenant_id,
+            JobRun.id == job.id,
+            JobRun.lease_generation == generation,
+            JobRun.status == "running",
+        )
+        .values(
+            status="succeeded",
+            lease_until=None,
+            processed=eligible + suppressed + len(errors),
+            succeeded=eligible,
+            # Business validation issues are result facts, not an infrastructure failure.
+            failed=0,
+            result_resource_type="campaign_validation",
+            result_resource_id=validation.id,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if rowcount(finished) != 1:
+        raise _LeaseLost("terminal")
+    # campaign 行自本事务开始就被 FOR UPDATE 持有，写它不会与赢家交错。
     campaign.status = "draft"
     campaign.validation_hash = campaign.config_hash
     campaign.validation_expires_at = validation.expires_at
-    job.status = "succeeded"
-    job.lease_until = None
-    job.processed = eligible + suppressed + len(errors)
-    job.succeeded = eligible
-    # Business validation issues are result facts, not an infrastructure failure.
-    job.failed = 0
-    job.result_resource_type = "campaign_validation"
-    job.result_resource_id = validation.id
 
 
 def _process_claimed_validation(
@@ -560,8 +586,22 @@ def _process_claimed_validation(
                 job=job,
                 campaign=campaign,
                 validation=validation,
+                generation=generation,
             )
             session.commit()
+    except _LeaseLost as lost:
+        # 丢了单：回滚本次物化行，不写任何终态，让赢家独占该作业行。
+        logger.warning(
+            "campaign validation lost its job lease",
+            extra={
+                "event": "worker_lease_lost",
+                "job_id": job_id,
+                "campaign_id": campaign_id,
+                "lease_generation": generation,
+                "lease_stage": lost.stage,
+            },
+        )
+        return False
     except Exception as exc:
         with db.session() as session:
             job = session.execute(
@@ -569,6 +609,9 @@ def _process_claimed_validation(
                 .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
                 .with_for_update()
             ).scalar_one()
+            if job.lease_generation != generation or job.status != "running":
+                # 已经不是我们的作业：旧持有者闭嘴，不写别人的终态。
+                return False
             campaign = session.execute(
                 select(Campaign)
                 .where(Campaign.tenant_id == tenant_id, Campaign.id == campaign_id)

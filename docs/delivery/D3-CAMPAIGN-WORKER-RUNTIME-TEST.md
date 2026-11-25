@@ -30,6 +30,19 @@
   `worker_lease_renewal_failed`。受众上限 10000，单次校验可能超过 60s 租约；
   续租后 `expired_leases` 才是真正的「worker 死了」信号，健康 worker 跑长作业
   不会被判降级。
+- **续期返回值必须看**：瞬时 DB 失败记 `worker_lease_renewal_failed`，20s 后重试；
+  CAS 不中（`lease_generation`/`status` 变了）= 丢了单，抛 `_LeaseLost`，立即中止、
+  回滚本次物化行并**不写终态**，记 `worker_lease_lost`（`lease_stage=renewal`）。
+  否则持续失败会让租约过期，`--status` 又翻成 `expired_leases>0`/`exit 1`，
+  这个修复本来要消灭的假降级就回来了。
+- **终态写条件化**：成功终态改成
+  `UPDATE job_runs ... WHERE tenant_id/id/lease_generation/status='running'`，
+  `rowcount != 1` 抛 `_LeaseLost`（`lease_stage=terminal`）；失败路径也先复检
+  generation/status，不是自己的作业就不写。定界：这**不是双计算**（campaign 行锁 +
+  「campaign changed」挡住了重算），而是**终态污染**——旧持有者盲写会把赢家的
+  有效结果覆盖成「failed 但 `result_resource_id` 指向有效结果」，`get_validation`
+  因 `job.status != 'succeeded'` 返 409。它只在 `GET_LOCK` 失效
+  （`wait_timeout` 静默掉锁、部署重叠）时出现，单副本下不触发。
 - **续租要求长事务不锁 job 行**：`_process_claimed_validation` 刻意去掉了
   `SELECT ... FOR UPDATE`。实测持有该行锁时，独立连接的续期 UPDATE 会阻塞到
   `innodb_lock_wait_timeout`（`BLOCKED after 2.0s` + `OperationalError`），续期永远
@@ -137,6 +150,7 @@ sha256sum "$E"/* > "$E/SHA256SUMS"
 | `--once` 入口 | **已复核（合并后由 Chief 执行）**：`exit 0`，stdout 一条 `worker_started` INFO JSON |
 | `降级（exit 1）` 分支 | **未用真实积压验证**：当时只有 BE 的 12 条单测覆盖。尝试造 120 秒前 pending 作业时，先缺 `lease_generation`、`version`，补齐后撞 `fk_job_runs_tenant` 外键（需先造租户行），停手。pending 积压证据待补，不得写成「三态都已验过」 |
 | `降级` 的真实过期租约（硬化分支补测） | **已用真实 MySQL 复核**：领取作业后把 `lease_until` 改到 5 秒前，`status.collect_status` 报 `expired_leases=1` 且 `status_exit_code=1`（与 `--status` 同一函数）；同一次运行内续租后 `expired_leases=0`、`exit 0`。见 `test_campaign_validation_renews_its_lease_during_a_long_run` |
+| 丢单 / 终态污染 | **已用真实 MySQL 复核（硬化分支第 4 个提交）**：①续期 CAS 不中（处理中途 generation +1）→ `_process_claimed_validation` 返回 False，作业保持赢家的 `running`/新 generation，`campaign.status` 仍 `validating`、`campaign_recipients` 0、`validation_token_hash` 仍 NULL；②终态写遇 generation 变化 → 拒绝写（同一组断言）。两条用例在 `53cd544` 上先失败（`assert True is False`，即盲写成功），改后转绿；瞬时续期失败返回 False 时重试后仍正常写字（第 3 条用例） |
 | 容器内 healthcheck 实跑 | **`not_run`**：t03 栈未启动（本机禁止再起 MySQL 验收/全量栈），需在授权窗口由验收执行者跑 |
 
 ## 回滚

@@ -652,7 +652,6 @@ def test_campaign_validation_renews_its_lease_during_a_long_run(
     campaign_setup,
     monkeypatch,
     db_engine,
-    caplog,
 ):
     editor = campaign_setup["switch"](campaign_setup["editor"])
     campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
@@ -665,21 +664,17 @@ def test_campaign_validation_renews_its_lease_during_a_long_run(
     tenant_id, claimed_job_id, campaign_id, _, generation = claimed
     assert claimed_job_id == job_id
 
-    # 续期是 CAS：generation 不符时不许改别人租约。
-    with caplog.at_level("WARNING", logger="app.modules.campaigns.validation"):
-        assert (
-            campaign_validation_service._renew_lease(
-                tenant_id=tenant_id,
-                job_id=job_id,
-                generation=generation + 1,
-                campaign_id=campaign_id,
-            )
-            is False
+    # 续期是 CAS：generation 不符时抛 `_LeaseLost`，且不许改别人租约。
+    lease_before_wrong_cas = _job_row(db_engine, job_id)["lease_until"]
+    with pytest.raises(campaign_validation_service._LeaseLost) as lost:
+        campaign_validation_service._renew_lease(
+            tenant_id=tenant_id,
+            job_id=job_id,
+            generation=generation + 1,
+            campaign_id=campaign_id,
         )
-    assert any(
-        getattr(record, "event", None) == "worker_lease_renewal_failed"
-        for record in caplog.records
-    )
+    assert lost.value.stage == "renewal"
+    assert _job_row(db_engine, job_id)["lease_until"] == lease_before_wrong_cas
 
     # 模拟「长校验已经跑过一个租约」：租约过期，但 worker 其实还在干活。
     with db_engine.begin() as connection:
@@ -730,6 +725,197 @@ def test_campaign_validation_renews_its_lease_during_a_long_run(
     assert finished["lease_until"] is None
     after = worker_status.collect_status("campaign_worker", "campaign_validate")
     assert worker_status.status_exit_code(after) == 0
+
+
+def _campaign_state(db_engine, tenant_id: str, campaign_id: str, job_id: str) -> dict:
+    with db_engine.connect() as connection:
+        campaign_status = connection.execute(
+            text(
+                "SELECT status FROM campaigns "
+                "WHERE tenant_id = UNHEX(REPLACE(:tenant, '-', '')) "
+                "AND id = UNHEX(REPLACE(:id, '-', ''))"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        ).scalar_one()
+        recipients = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM campaign_recipients "
+                "WHERE tenant_id = UNHEX(REPLACE(:tenant, '-', '')) "
+                "AND campaign_id = UNHEX(REPLACE(:id, '-', ''))"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        ).scalar_one()
+        validation_hash = connection.execute(
+            text(
+                "SELECT validation_token_hash FROM campaign_validations "
+                "WHERE tenant_id = UNHEX(REPLACE(:tenant, '-', '')) "
+                "AND job_id = UNHEX(REPLACE(:id, '-', ''))"
+            ),
+            {"tenant": tenant_id, "id": job_id},
+        ).scalar_one()
+    return {
+        "campaign_status": campaign_status,
+        "recipients": int(recipients),
+        "validation_token_hash": validation_hash,
+    }
+
+
+def test_lost_lease_aborts_without_writing_a_terminal_state(
+    client,
+    campaign_setup,
+    monkeypatch,
+    db_engine,
+    caplog,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    job_id = _claim_job(client, editor, campaign, key="campaign-lost-lease")
+    claimed = campaign_validation_service._claim_next_validation()
+    assert claimed is not None
+    tenant_id, _, campaign_id, _, generation = claimed
+    real_renew = campaign_validation_service._renew_lease
+
+    def taken_over_then_renew(**kwargs):
+        # 模拟 GET_LOCK 失效：另一个进程在本次运行中途领走作业（generation +1）。
+        with db_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE job_runs "
+                    "SET lease_generation = lease_generation + 1, "
+                    "lease_until = UTC_TIMESTAMP(6) + INTERVAL 60 SECOND "
+                    "WHERE id = UNHEX(REPLACE(:id, '-', ''))"
+                ),
+                {"id": job_id},
+            )
+        # 下一次续期用旧 generation 做 CAS 必然不中：`_LeaseLost`。
+        return real_renew(**kwargs)
+
+    monkeypatch.setattr(
+        campaign_validation_service, "_renew_lease", taken_over_then_renew
+    )
+    monkeypatch.setattr(campaign_validation_service, "_LEASE_RENEW_SECONDS", 0.0)
+
+    with caplog.at_level("WARNING", logger="app.modules.campaigns.validation"):
+        assert (
+            campaign_validation_service._process_claimed_validation(claimed) is False
+        )
+
+    # 不写终态：作业保持赢家的 running + 新 generation，物化行与结果整体回滚。
+    row = _job_row(db_engine, job_id)
+    assert row["status"] == "running"
+    assert row["lease_until"] is not None
+    assert row["lease_generation"] == generation + 1
+    state = _campaign_state(db_engine, tenant_id, campaign_id, job_id)
+    assert state["campaign_status"] == "validating"
+    assert state["recipients"] == 0
+    assert state["validation_token_hash"] is None
+
+    lost = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "worker_lease_lost"
+    ]
+    assert len(lost) == 1
+    assert lost[0].lease_stage == "renewal"
+    assert lost[0].lease_generation == generation
+
+
+def test_terminal_write_refuses_when_the_job_was_taken_over(
+    client,
+    campaign_setup,
+    monkeypatch,
+    db_engine,
+    caplog,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    job_id = _claim_job(client, editor, campaign, key="campaign-taken-over")
+    claimed = campaign_validation_service._claim_next_validation()
+    assert claimed is not None
+    tenant_id, _, campaign_id, _, generation = claimed
+
+    real_value_for_contact = campaign_validation_service._value_for_contact
+    taken: list[int] = []
+
+    def takeover_value_for_contact(contact, *, source, source_row):
+        if not taken:
+            # 模拟 GET_LOCK 失效：处理中途作业被另一个进程领走（generation +1）。
+            with db_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "UPDATE job_runs "
+                        "SET lease_generation = lease_generation + 1, "
+                        "lease_until = UTC_TIMESTAMP(6) + INTERVAL 60 SECOND "
+                        "WHERE id = UNHEX(REPLACE(:id, '-', ''))"
+                    ),
+                    {"id": job_id},
+                )
+            taken.append(1)
+        return real_value_for_contact(
+            contact, source=source, source_row=source_row
+        )
+
+    monkeypatch.setattr(
+        campaign_validation_service, "_value_for_contact", takeover_value_for_contact
+    )
+    # 隔离终态复检：续期假装一直成功，只看终态写能不能发现 generation 变了。
+    monkeypatch.setattr(
+        campaign_validation_service, "_renew_lease", lambda **kwargs: True
+    )
+    monkeypatch.setattr(campaign_validation_service, "_LEASE_RENEW_SECONDS", 0.0)
+
+    with caplog.at_level("WARNING", logger="app.modules.campaigns.validation"):
+        assert (
+            campaign_validation_service._process_claimed_validation(claimed) is False
+        )
+
+    row = _job_row(db_engine, job_id)
+    # 赢家的 running/G2 状态不许被旧持有者覆盖成 succeeded。
+    assert row["status"] == "running"
+    assert row["lease_generation"] == generation + 1
+    state = _campaign_state(db_engine, tenant_id, campaign_id, job_id)
+    assert state["campaign_status"] == "validating"
+    assert state["recipients"] == 0
+    lost = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "worker_lease_lost"
+    ]
+    assert len(lost) == 1
+    assert lost[0].lease_stage == "terminal"
+
+
+def test_transient_lease_renewal_failure_is_retried_not_aborted(
+    client,
+    campaign_setup,
+    monkeypatch,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    job_id = _claim_job(client, editor, campaign, key="campaign-renewal-transient")
+    claimed = campaign_validation_service._claim_next_validation()
+    assert claimed is not None
+
+    real_renew = campaign_validation_service._renew_lease
+    calls = {"count": 0}
+
+    def flaky_renewal(**kwargs):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            # 瞬时 DB 错误：`_renew_lease` 已记 worker_lease_renewal_failed，返回 False。
+            return False
+        return real_renew(**kwargs)
+
+    monkeypatch.setattr(campaign_validation_service, "_renew_lease", flaky_renewal)
+    monkeypatch.setattr(campaign_validation_service, "_LEASE_RENEW_SECONDS", 0.0)
+
+    assert campaign_validation_service._process_claimed_validation(claimed) is True
+
+    row = _job_row(db_engine, job_id)
+    assert row["status"] == "succeeded"
+    # 第一次失手不中止，后续续期成功后才写字。
+    assert calls["count"] >= 2
 
 
 def _run_campaign_validation(client, actor, campaign, key):

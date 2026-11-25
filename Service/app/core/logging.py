@@ -35,6 +35,7 @@ _EVENTS = {
     "campaign_validation_slow": "Campaign validation exceeded half lease",
     "worker_lease_renewed": "Campaign validation lease renewed",
     "worker_lease_renewal_failed": "Campaign validation lease renewal failed",
+    "worker_lease_lost": "Campaign validation lost its job lease",
 }
 _METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"}
 _STRUCTURED_LOGGERS = {
@@ -98,6 +99,7 @@ class JsonFormatter(logging.Formatter):
                 "elapsed_seconds",
                 "lease_seconds",
                 "lease_generation",
+                "lease_stage",
             ):
                 if hasattr(record, key):
                     payload[key] = getattr(record, key)

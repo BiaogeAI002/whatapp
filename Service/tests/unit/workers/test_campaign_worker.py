@@ -378,6 +378,27 @@ def test_lease_renewed_event_is_rendered_by_json_formatter():
     assert payload["lease_seconds"] == 60
 
 
+def test_lease_lost_event_is_rendered_by_json_formatter():
+    record = logging.LogRecord(
+        "app.modules.campaigns.validation",
+        logging.WARNING,
+        __file__,
+        1,
+        "ignored",
+        (),
+        None,
+    )
+    record.event = "worker_lease_lost"
+    record.job_id = "job-1"
+    record.campaign_id = "campaign-1"
+    record.lease_generation = 2
+    record.lease_stage = "terminal"
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["msg"] == "Campaign validation lost its job lease"
+    assert payload["lease_stage"] == "terminal"
+    assert payload["lease_generation"] == 2
+
+
 def test_half_lease_event_is_rendered_by_json_formatter():
     record = logging.LogRecord(
         "app.modules.campaigns.validation",
