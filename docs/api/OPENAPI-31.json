@@ -121,6 +121,9 @@
           }
         ],
         "responses": {
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
           "400": {
             "$ref": "#/components/responses/Err400"
           },
@@ -699,6 +702,9 @@
         "description": "身份：O（5 分钟单次 enrollment challenge；无 M session）。服务端校验 Origin、tenant audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store。T02-P1 仅支持首次绑定；已绑定 MFA 的变更需 M+CSRF，当前返回 STATE_CONFLICT。",
         "security": [],
         "responses": {
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
           "400": {
             "$ref": "#/components/responses/Err400"
           },
@@ -832,6 +838,12 @@
           }
         ],
         "responses": {
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
           "400": {
             "$ref": "#/components/responses/Err400"
           },
@@ -1046,6 +1058,12 @@
         "description": "身份：匿名 challenge-bound（bootstrap 发放的 5 分钟单次 enrollment capability；无 P session——首次绑定者尚不能登录换会话）。服务端校验 Origin、platform audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store；不绑定 CSRF token（无 session 可绑定），凭 Origin 同源检查防护。",
         "security": [],
         "responses": {
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
           "400": {
             "$ref": "#/components/responses/Err400"
           },
@@ -3962,6 +3980,9 @@
         "description": "身份：O（5 分钟单次 enrollment challenge；无 M session）。服务端校验 Origin、tenant audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store。T02-P1 仅支持首次绑定；已绑定 MFA 的变更需 M+CSRF，当前返回 STATE_CONFLICT。",
         "security": [],
         "responses": {
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
           "400": {
             "$ref": "#/components/responses/Err400"
           },
@@ -4021,6 +4042,12 @@
         "description": "身份：匿名 challenge-bound（bootstrap 发放的 5 分钟单次 enrollment capability；无 P session——首次绑定者尚不能登录换会话）。服务端校验 Origin、platform audience、purpose、期限与锁定状态；otpauth_uri 一次展示且 No-store；不绑定 CSRF token（无 session 可绑定），凭 Origin 同源检查防护。",
         "security": [],
         "responses": {
+          "503": {
+            "$ref": "#/components/responses/Err503"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
           "400": {
             "$ref": "#/components/responses/Err400"
           },

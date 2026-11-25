@@ -75,6 +75,19 @@ CODE_CASES = (
     ("/api/v1/resource-grants", "post", "/resource-grants", "404"),
 )
 
+# Arch 清单：6 个 MFA operation 的 9 处可达码，只补手写，锁不改（step-up 不补）。
+HANDWRITTEN_ONLY_CODE_CASES = (
+    ("/auth/mfa/verify", "post", "409"),
+    ("/auth/mfa/enrollments", "post", "409"),
+    ("/auth/mfa/enrollments/{enrollment_id}/confirm", "post", "409"),
+    ("/platform-auth/mfa/verify", "post", "409"),
+    ("/platform-auth/mfa/verify", "post", "503"),
+    ("/platform-auth/mfa/enrollments", "post", "409"),
+    ("/platform-auth/mfa/enrollments", "post", "503"),
+    ("/platform-auth/mfa/enrollments/{enrollment_id}/confirm", "post", "409"),
+    ("/platform-auth/mfa/enrollments/{enrollment_id}/confirm", "post", "503"),
+)
+
 
 def _load() -> tuple[dict, dict]:
     lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
@@ -124,5 +137,15 @@ def test_batch2_missing_codes_declared_in_lock_and_handwritten() -> None:
         assert code in handwritten["paths"][handwritten_path][method]["responses"], (
             "handwritten",
             handwritten_path,
+            code,
+        )
+
+
+def test_batch2_mfa_codes_declared_in_handwritten_only() -> None:
+    _, handwritten = _load()
+    for path, method, code in HANDWRITTEN_ONLY_CODE_CASES:
+        assert code in handwritten["paths"][path][method]["responses"], (
+            "handwritten",
+            path,
             code,
         )
