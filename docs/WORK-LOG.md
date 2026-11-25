@@ -12,7 +12,9 @@
   `counts_source`；历史验收 JSON 补录原运行已断言为 0 的两项计数并更新
   SHA-256，不再把未持久化字段留成无法重建的证据。
 - 二次复审发现并发快照竞态：回执检测改为 `FOR UPDATE` 当前读，并补双会话
-  回归；全量门禁因新增回归重新执行。
+  回归；全量门禁因新增回归重新执行。窄范围复审 **PASS，0 剩余 findings**；
+  复审独立跑了 race/sequential/receipts/privacy 10 项、OpenAPI 3 项和 docs-check，
+  未重跑完整 1541 项门禁。
 - 验证：三源 OpenAPI 合同测试 **3 passed**；`check_openapi_coverage.py`
   204/254；`make docs-check` 265 paths 0 errors。全量 `make check`（schema
   `wa_rev048_fix_full2_20261125_test`）：**1541 passed / 48m45s**，line

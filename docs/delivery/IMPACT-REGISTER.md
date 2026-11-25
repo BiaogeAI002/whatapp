@@ -1725,7 +1725,7 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 | --- | --- |
 | 功能分支 | `feat/f2102-manual-unknown-reconciliation` |
 | 功能状态 | F21.02 人工补账 implementation merged `main` / connected |
-| 独立技术复查 | REV-048 CHANGES_REQUESTED 2026-11-25；Important-1/2/3 与 Minor 本地修复，二次复审待完成 |
+| 独立技术复查 | REV-048 CHANGES_REQUESTED 2026-11-25；Important-1/2/3 与 Minor 修复后 narrow recheck PASS，待合并 |
 
 - rev42 新增不可变 `message_reconciliation_records` 和
   `messages.reconcile`。M 消息视图派生 `reconciliation_required`，K 视图不暴露。
