@@ -5,13 +5,25 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-ALLOWED_UPLOAD_MIMES = frozenset(
+# 上传 MIME 白名单按用途分支：联系人导入仍是 CSV/XLS/XLSX；出站媒体只收
+# image/document 闭集，权威判定在扫描后的 detected_mime（探测前 document 只放 PDF）。
+CONTACT_IMPORT_MIMES = frozenset(
     {
         "text/csv",
         "application/vnd.ms-excel",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }
 )
+MESSAGE_ATTACHMENT_IMAGE_MIMES = frozenset({"image/jpeg", "image/png", "image/webp"})
+MESSAGE_ATTACHMENT_DOCUMENT_MIMES = frozenset({"application/pdf"})
+MESSAGE_ATTACHMENT_MIMES = (
+    MESSAGE_ATTACHMENT_IMAGE_MIMES | MESSAGE_ATTACHMENT_DOCUMENT_MIMES
+)
+ALLOWED_UPLOAD_MIMES = CONTACT_IMPORT_MIMES  # 兼容旧引用：仍只代表联系人导入
+UPLOAD_MIMES_BY_PURPOSE = {
+    "contact_import": CONTACT_IMPORT_MIMES,
+    "message_attachment": MESSAGE_ATTACHMENT_MIMES,
+}
 
 
 class UploadIntentRequest(BaseModel):
@@ -20,7 +32,7 @@ class UploadIntentRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     mime: str = Field(min_length=1, max_length=100)
     size_bytes: int = Field(gt=0)
-    purpose: Literal["contact_import"]
+    purpose: Literal["contact_import", "message_attachment"]
 
     @field_validator("filename")
     @classmethod

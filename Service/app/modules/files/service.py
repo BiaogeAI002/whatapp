@@ -464,6 +464,12 @@ def _rotate_pending_intent(
     return _intent_view(row, token)
 
 
+def _upload_type_message(purpose: str) -> str:
+    if purpose == "message_attachment":
+        return "仅允许 JPEG/PNG/WebP 图片或 PDF 文档"
+    return "仅允许 CSV、XLS 或 XLSX 联系人文件"
+
+
 def create_upload_intent(
     tenant_id: str,
     member_id: str,
@@ -473,13 +479,13 @@ def create_upload_intent(
     settings: Settings | None = None,
 ) -> tuple[dict[str, Any], bool]:
     resolved = settings or Settings()
-    # rev21 只开放联系人导入：声明范围、字节上限和允许格式必须在创建凭据前收口。
+    # 声明范围、字节上限和允许格式必须在创建凭据前收口；格式白名单按用途分支。
     if body.size_bytes > resolved.file_upload_max_bytes:
         raise ServiceError(FILE_TOO_LARGE, "文件超过 10 MiB", status_code=400)
-    if body.mime not in sch.ALLOWED_UPLOAD_MIMES:
+    if body.mime not in sch.UPLOAD_MIMES_BY_PURPOSE[body.purpose]:
         raise ServiceError(
             FILE_TYPE_NOT_ALLOWED,
-            "仅允许 CSV、XLS 或 XLSX 联系人文件",
+            _upload_type_message(body.purpose),
             status_code=400,
         )
 
@@ -675,8 +681,16 @@ async def store_upload(
                         status_code=413 if code == FILE_TOO_LARGE else 400,
                     )
                 # 客户端 MIME 只是声明；落为 quarantined 前以字节前缀探测结果再次判定。
+                # 出站媒体以 detected_mime 落白名单（声明类型不参与终判）。
                 detected_mime = _detect_mime(bytes(prefix))
-                if detected_mime != file_row.declared_mime:
+                if file_row.purpose == "message_attachment":
+                    if detected_mime not in sch.MESSAGE_ATTACHMENT_MIMES:
+                        raise ServiceError(
+                            FILE_TYPE_NOT_ALLOWED,
+                            "文件内容不是受支持的图片或 PDF",
+                            status_code=400,
+                        )
+                elif detected_mime != file_row.declared_mime:
                     raise ServiceError(
                         FILE_TYPE_NOT_ALLOWED,
                         "文件内容与声明的 CSV/XLS/XLSX 类型不一致",
