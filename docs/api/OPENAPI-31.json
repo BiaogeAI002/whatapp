@@ -6854,7 +6854,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SendTextMessageRequest"
+                "discriminator": {
+                  "mapping": {
+                    "media": "#/components/schemas/SendMediaMessageRequest",
+                    "text": "#/components/schemas/SendTextMessageRequest"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SendTextMessageRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SendMediaMessageRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           }
@@ -27358,6 +27373,56 @@
             "format": "uuid"
           }
         }
+      },
+      "SendMediaMessageRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "business_basis": {
+            "$ref": "#/components/schemas/InboundReplyBasis"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "client_message_id": {
+            "format": "uuid",
+            "title": "Client Message Id",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "media",
+            "title": "Kind",
+            "type": "string"
+          },
+          "purpose": {
+            "const": "service",
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_message_id",
+          "kind",
+          "file_id",
+          "purpose",
+          "business_basis"
+        ],
+        "title": "SendMediaMessageRequest",
+        "type": "object"
       },
       "SendTextMessageRequest": {
         "type": "object",

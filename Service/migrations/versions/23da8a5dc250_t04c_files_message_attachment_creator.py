@@ -8,6 +8,9 @@ Create Date: 2026-11-25 13:37:31.582685
 `purpose='message_attachment' AND created_by=<member>`；入站仍允许
 `created_by IS NULL`。MySQL 不支持原地修改 CHECK，只能 drop + recreate。
 `chk_files_purpose` 与 `fk_files_created_by` 不动。
+
+已知限制：若已存在 `created_by` 非空的 `message_attachment` 行，`downgrade` 会在加回
+旧 CHECK 时失败（数据不可逆），这是设计取舍不是 bug。
 """
 from alembic import op
 

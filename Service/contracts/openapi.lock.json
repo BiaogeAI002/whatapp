@@ -8489,6 +8489,56 @@
         "title": "RuntimeLogView",
         "type": "object"
       },
+      "SendMediaMessageRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "business_basis": {
+            "$ref": "#/components/schemas/InboundReplyBasis"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "client_message_id": {
+            "format": "uuid",
+            "title": "Client Message Id",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "media",
+            "title": "Kind",
+            "type": "string"
+          },
+          "purpose": {
+            "const": "service",
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_message_id",
+          "kind",
+          "file_id",
+          "purpose",
+          "business_basis"
+        ],
+        "title": "SendMediaMessageRequest",
+        "type": "object"
+      },
       "SendTextMessageRequest": {
         "additionalProperties": false,
         "properties": {
@@ -10389,7 +10439,10 @@
             "type": "string"
           },
           "purpose": {
-            "const": "contact_import",
+            "enum": [
+              "contact_import",
+              "message_attachment"
+            ],
             "title": "Purpose",
             "type": "string"
           },
@@ -21770,7 +21823,7 @@
         ]
       },
       "post": {
-        "operationId": "send_conversation_text_api_v1_conversations__id__messages_post",
+        "operationId": "send_conversation_message_api_v1_conversations__id__messages_post",
         "parameters": [
           {
             "in": "path",
@@ -21798,7 +21851,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SendTextMessageRequest"
+                "discriminator": {
+                  "mapping": {
+                    "media": "#/components/schemas/SendMediaMessageRequest",
+                    "text": "#/components/schemas/SendTextMessageRequest"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SendTextMessageRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SendMediaMessageRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -21929,7 +21997,7 @@
             "M": []
           }
         ],
-        "summary": "Send Conversation Text",
+        "summary": "Send Conversation Message",
         "tags": [
           "conversations"
         ]
