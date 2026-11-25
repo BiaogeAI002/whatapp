@@ -5,9 +5,8 @@ import json
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 from app import db
 from app.core.errors import (
@@ -29,6 +28,7 @@ from app.modules.contact_imports.models import ContactImport
 from app.modules.contacts.service import mask_phone
 from app.modules.content_presets.models import ContentPreset
 from app.modules.conversations.models import Contact
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun
 from app.modules.identity.repository import created_at_cursor_page
@@ -163,38 +163,6 @@ def _is_idempotency_scope_conflict(exc: IntegrityError) -> bool:
     return args[0] == 1062 and "uq_idempotency_records_scope" in str(args[1])
 
 
-def _active_idempotency_record(
-    session: Session,
-    *,
-    tenant_id: str,
-    member_id: str,
-    operation: str,
-    key: str,
-) -> IdempotencyRecord | None:
-    """读取未过期的幂等记录；过期记录删除后视为未命中（24h 窗口不得复用）。"""
-    row = session.execute(
-        select(IdempotencyRecord).where(
-            IdempotencyRecord.tenant_id == tenant_id,
-            IdempotencyRecord.actor_type == "member",
-            IdempotencyRecord.actor_id == member_id,
-            IdempotencyRecord.operation == operation,
-            IdempotencyRecord.key == key,
-        )
-    ).scalar_one_or_none()
-    if row is not None and row.expires_at <= now():
-        # 并发过期重放时另一事务可能已删除同一行；按完整主键（tenant_id, id）条件删，
-        # 避免只按 id 误删其他租户同 id 的记录，也避免 ORM 行数告警。
-        session.execute(
-            delete(IdempotencyRecord).where(
-                IdempotencyRecord.tenant_id == tenant_id,
-                IdempotencyRecord.id == row.id,
-            )
-        )
-        session.flush()
-        return None
-    return row
-
-
 def _prepare_audience(recipient_filter: dict[str, Any]) -> dict[str, Any]:
     audience: dict[str, Any] = {}
     tags = _canonical_tags(recipient_filter.get("tags") or [])
@@ -296,18 +264,16 @@ def create_campaign(
     audience.update(import_audience)
     with db.session() as session:
         for attempt in range(2):
-            existing = _active_idempotency_record(
+            existing = find_idempotency_record(
                 session,
                 tenant_id=tenant_id,
                 member_id=member_id,
                 operation="campaign.create",
                 key=idempotency_key,
+                request_hash=request_hash,
+                conflict_message="幂等键已用于不同请求",
             )
             if existing is not None:
-                if existing.request_hash != request_hash:
-                    raise ServiceError(
-                        STATE_CONFLICT, "幂等键已用于不同请求", status_code=409
-                    )
                 return get_campaign(tenant_id, existing.resource_id or ""), False
             preset_snapshot = (
                 _resolve_content_preset(
@@ -361,12 +327,14 @@ def create_campaign(
                 session.rollback()
                 if not _is_idempotency_scope_conflict(exc):
                     raise
-                existing = _active_idempotency_record(
+                existing = find_idempotency_record(
                     session,
                     tenant_id=tenant_id,
                     member_id=member_id,
                     operation="campaign.create",
                     key=idempotency_key,
+                    request_hash=request_hash,
+                    conflict_message="幂等键已用于不同请求",
                 )
                 if existing is None:
                     if attempt == 0:
@@ -375,12 +343,6 @@ def create_campaign(
                     raise ServiceError(
                         STATE_CONFLICT,
                         "活动创建请求冲突",
-                        status_code=409,
-                    ) from exc
-                if existing.request_hash != request_hash:
-                    raise ServiceError(
-                        STATE_CONFLICT,
-                        "幂等键已用于不同请求",
                         status_code=409,
                     ) from exc
                 return get_campaign(tenant_id, existing.resource_id or ""), False
@@ -513,18 +475,16 @@ def validate_campaign(
                 separators=(",", ":"),
             ).encode()
         ).hexdigest()
-        existing = session.execute(
-            select(IdempotencyRecord).where(
-                IdempotencyRecord.tenant_id == tenant_id,
-                IdempotencyRecord.actor_type == "member",
-                IdempotencyRecord.actor_id == member_id,
-                IdempotencyRecord.operation == "campaign.validate",
-                IdempotencyRecord.key == idempotency_key,
-            )
-        ).scalar_one_or_none()
-        if existing:
-            if existing.request_hash != request_hash:
-                raise ServiceError(STATE_CONFLICT, "幂等键已用于不同请求", status_code=409)
+        existing = find_idempotency_record(
+            session,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation="campaign.validate",
+            key=idempotency_key,
+            request_hash=request_hash,
+            conflict_message="幂等键已用于不同请求",
+        )
+        if existing is not None:
             return jobs_service.get_job(tenant_id, existing.resource_id or ""), False
         if row.status != "draft":
             raise ServiceError(STATE_CONFLICT, "只有草稿可以验证", status_code=409)

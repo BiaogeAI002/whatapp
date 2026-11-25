@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import inspect, select
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -159,6 +159,31 @@ def test_create_rule_is_idempotent_and_snapshots_version(client, keyword_setup):
     )
     assert detail.status_code == 200
     assert detail.headers["etag"] == '"1"'
+
+
+def test_create_rule_expired_idempotency_key_creates_new_rule(
+    client,
+    keyword_setup,
+    db_engine,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    key = "keyword-expired-create"
+    first = _create_rule(client, actor, phrase="过期幂等", key=key)
+    assert first.status_code == 201, first.text
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE idempotency_records "
+                "SET expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='keyword_rule.create' AND `key`=:key"
+            ),
+            {"tenant": actor["tenant"]["id"], "key": key},
+        )
+
+    replay = _create_rule(client, actor, phrase="过期幂等", key=key)
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["data"]["id"] != first.json()["data"]["id"]
 
 
 def test_rule_patch_uses_cas_creates_version_and_delete_disables(
