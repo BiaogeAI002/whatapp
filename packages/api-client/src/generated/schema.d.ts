@@ -7899,6 +7899,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description Current API key version as "<version>" */
+                "If-Match": string;
                 "Idempotency-Key": string;
             };
             path: {
@@ -17868,7 +17870,10 @@ export interface operations {
     cancel_job_api_v1_jobs__job_id__cancel_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current Job version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 job_id: string;
             };
@@ -17991,7 +17996,12 @@ export interface operations {
     retry_failed_job_api_v1_jobs__job_id__retry_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current Job version as "<version>" */
+                "If-Match": string;
+                /** @description 16-128 ASCII characters */
+                "Idempotency-Key": string;
+            };
             path: {
                 job_id: string;
             };

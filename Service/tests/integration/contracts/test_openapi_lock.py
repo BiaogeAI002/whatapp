@@ -418,3 +418,68 @@ def test_branding_settings_contract_exposes_per_key_and_revision_surfaces():
         "schema"
     ]["$ref"].endswith("/SingleEnvelope_SettingNamespaceView_")
     assert "/api/v1/settings/branding" not in schema["paths"]
+
+
+def test_rev003_implemented_headers_are_declared_in_lock_and_handwritten():
+    """REV-003：实现强制读取的 If-Match/幂等键必须在 lock 与手写契约声明。
+
+    这些头由 `_if_match_version`/`_require_idempotency_key` 在运行时强制，
+    但不声明进 OpenAPI 时生成的 SDK/类型不会要求调用方携带，属于“行为有、
+    契约无”的保真缺口；本测试锁住两源参数集合与可达响应码，防止回归。
+    """
+    lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
+
+    runtime_jobs = {
+        "cancel": lock["paths"]["/api/v1/jobs/{job_id}/cancel"]["post"],
+        "retry": lock["paths"]["/api/v1/jobs/{job_id}/retry"]["post"],
+    }
+    handwritten_jobs = {
+        "cancel": handwritten["paths"]["/jobs/{job_id}/cancel"]["post"],
+        "retry": handwritten["paths"]["/jobs/{job_id}/retry"]["post"],
+    }
+    assert {p["name"] for p in runtime_jobs["cancel"]["parameters"]} == {
+        "job_id",
+        "If-Match",
+    }
+    assert {p["name"] for p in handwritten_jobs["cancel"]["parameters"]} == {
+        "job_id",
+        "If-Match",
+    }
+    for source in (runtime_jobs, handwritten_jobs):
+        assert {p["name"] for p in source["retry"]["parameters"]} == {
+            "job_id",
+            "If-Match",
+            "Idempotency-Key",
+        }
+
+    runtime_patch = lock["paths"]["/api/v1/connections/{id}"]["patch"]
+    handwritten_patch = handwritten["paths"]["/connections/{id}"]["patch"]
+    assert "428" in runtime_patch["responses"]
+    assert "428" in handwritten_patch["responses"]
+    assert {p["name"] for p in runtime_patch["parameters"]} == {"id", "If-Match"}
+    assert {p["name"] for p in handwritten_patch["parameters"]} == {"id", "If-Match"}
+
+    assert (
+        "200"
+        in lock["paths"]["/api/v1/connections/{id}/onboarding"]["post"]["responses"]
+    )
+    assert (
+        "200"
+        in handwritten["paths"]["/connections/{id}/onboarding"]["post"]["responses"]
+    )
+    assert "200" in lock["paths"]["/api/v1/conversations"]["post"]["responses"]
+    assert "200" in handwritten["paths"]["/conversations"]["post"]["responses"]
+
+    runtime_file_delete = lock["paths"]["/api/v1/files/{id}"]["delete"]
+    handwritten_file_delete = handwritten["paths"]["/files/{id}"]["delete"]
+    assert "428" in runtime_file_delete["responses"]
+    assert "428" in handwritten_file_delete["responses"]
+    assert {p["name"] for p in runtime_file_delete["parameters"]} == {
+        "id",
+        "If-Match",
+        "Idempotency-Key",
+    }
+
+    rotate = lock["paths"]["/api/v1/api-keys/{id}/rotate"]["post"]
+    assert "If-Match" in {p["name"] for p in rotate["parameters"]}

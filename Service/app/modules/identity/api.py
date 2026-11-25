@@ -828,6 +828,17 @@ def get_jobs(
     response_model=SingleEnvelope[sch.JobView],
     responses=cast(dict[int | str, dict[str, Any]], CANCEL_JOB_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": 'Current Job version as "<version>"',
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def cancel_job(job_id: UUID, request: Request, response: Response):
     # pending/retrying 立即 cancelled；running 只持久化停止请求，由 worker 在检查点完成。
@@ -853,6 +864,28 @@ def cancel_job(job_id: UUID, request: Request, response: Response):
     response_model=SingleEnvelope[sch.JobView],
     responses=cast(dict[int | str, dict[str, Any]], RETRY_JOB_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": 'Current Job version as "<version>"',
+                "schema": {"type": "string"},
+            },
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            },
+        ]
+    },
 )
 def retry_failed_job(job_id: UUID, request: Request, response: Response):
     # 重试命令创建新的子 Job；源 failed Job 保持不可变，持久幂等键防止重复派生。
