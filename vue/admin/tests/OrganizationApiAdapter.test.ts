@@ -87,3 +87,41 @@ describe('organization and member API adapter', () => {
     await expect(adapter.invite({ email: 'member@example.test', login_name: 'member', organization_id: null, role_ids: [] }, 'invite-123456')).resolves.toMatchObject({ invitation_token: 'once-token' })
   })
 })
+
+describe('online-member cache reset and plain-error normalization', () => {
+  it('normalizes a plain online-members failure into an independent error', async () => {
+    const adapter = createOrganizationApiAdapter(fakeClient({
+      listOnlineMembers: async () => { throw new TypeError('network down') },
+    }))
+    await adapter.loadOnlineMembers()
+    expect(adapter.onlineMembers).toEqual([])
+    expect(adapter.onlineMembersError?.code).toBe('NETWORK')
+    expect(adapter.onlineMembersError?.message).toBe('network down')
+    expect(adapter.state).toBe('idle')
+    expect(adapter.error).toBeUndefined()
+  })
+
+  it('normalizes a plain member-list failure instead of dropping it', async () => {
+    const adapter = createOrganizationApiAdapter(fakeClient({
+      listMembers: async () => { throw new TypeError('parse failed') },
+    }))
+    await adapter.loadMembers()
+    expect(adapter.members).toEqual([])
+    expect(adapter.state).toBe('error')
+    expect(adapter.error?.code).toBe('NETWORK')
+    expect(adapter.error?.message).toBe('parse failed')
+  })
+
+  it('clears cached organizations, members and online members on reset', async () => {
+    const adapter = createOrganizationApiAdapter(fakeClient())
+    await adapter.loadOrganizations()
+    await adapter.loadMembers()
+    await adapter.loadOnlineMembers()
+    adapter.reset()
+    expect(adapter.organizations).toEqual([])
+    expect(adapter.members).toEqual([])
+    expect(adapter.onlineMembers).toEqual([])
+    expect(adapter.onlineMembersError).toBeUndefined()
+    expect(adapter.state).toBe('idle')
+  })
+})
