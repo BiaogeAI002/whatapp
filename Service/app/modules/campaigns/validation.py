@@ -8,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 from time import monotonic
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import db
@@ -24,12 +25,80 @@ from app.modules.contacts.service import mask_phone
 from app.modules.conversations.models import Contact
 from app.modules.identity.models import JobRun, Membership, User
 from app.modules.identity.repository import permissions
-from app.modules.identity.services.common import ServiceError
+from app.modules.identity.services.common import ServiceError, rowcount
 
 _AUDIENCE_LIMIT = 10_000
 _LEASE_SECONDS = 60
+# 受众上限 10000，单次校验可能超过一个租约；按 ~1/3 租约续期，`--status` 的
+# expired_leases 才恢复成真正的「worker 死了」信号，而不是「这次校验比较久」。
+_LEASE_RENEW_SECONDS = 20
 
 logger = logging.getLogger(__name__)
+
+
+def _renew_lease(
+    *,
+    tenant_id: str,
+    job_id: str,
+    generation: int,
+    campaign_id: str,
+) -> bool:
+    """Renew this worker's own lease on a separate, immediately committed connection.
+
+    续期必须对 `--status`（另一条连接）可见，所以不能写进主事务：主事务提交前
+    的写入对外不可见。反过来，主事务也刻意不锁 job 行，否则这个独立的 UPDATE
+    会一直等行锁（实测：`FOR UPDATE` 持有期间，另一连接的 UPDATE 阻塞到
+    `innodb_lock_wait_timeout`）。租约 CAS 用 `lease_generation` 表达，和领取
+    路径同语义；单实例下 generation 不会在本次处理中途变化。
+    """
+    current = datetime.now(UTC).replace(tzinfo=None)
+    try:
+        with db.session() as session:
+            result = session.execute(
+                update(JobRun)
+                .where(
+                    JobRun.tenant_id == tenant_id,
+                    JobRun.id == job_id,
+                    JobRun.lease_generation == generation,
+                    JobRun.status == "running",
+                )
+                .values(lease_until=current + timedelta(seconds=_LEASE_SECONDS))
+                .execution_options(synchronize_session=False)
+            )
+            session.commit()
+    except SQLAlchemyError:
+        logger.warning(
+            "campaign validation lease renewal failed",
+            exc_info=True,
+            extra={
+                "event": "worker_lease_renewal_failed",
+                "job_id": job_id,
+                "campaign_id": campaign_id,
+            },
+        )
+        return False
+    if rowcount(result) != 1:
+        # generation 或状态已变：本次处理不再持有该作业，别把它当自己的。
+        logger.warning(
+            "campaign validation lease renewal lost the job",
+            extra={
+                "event": "worker_lease_renewal_failed",
+                "job_id": job_id,
+                "campaign_id": campaign_id,
+                "lease_generation": generation,
+            },
+        )
+        return False
+    logger.info(
+        "campaign validation lease renewed",
+        extra={
+            "event": "worker_lease_renewed",
+            "job_id": job_id,
+            "campaign_id": campaign_id,
+            "lease_seconds": _LEASE_SECONDS,
+        },
+    )
+    return True
 
 
 def _validation_token(
@@ -287,8 +356,10 @@ def _run_validation(
         )
     )
     slow_warned = False
+    renewed_at = 0.0
     for contact in deduped.values():
-        if not slow_warned and monotonic() - validation_started > _LEASE_SECONDS / 2:
+        elapsed = monotonic() - validation_started
+        if not slow_warned and elapsed > _LEASE_SECONDS / 2:
             slow_warned = True
             logger.warning(
                 "campaign validation exceeded half lease",
@@ -296,8 +367,16 @@ def _run_validation(
                     "event": "campaign_validation_slow",
                     "job_id": job.id,
                     "campaign_id": campaign.id,
-                    "elapsed_seconds": round(monotonic() - validation_started, 3),
+                    "elapsed_seconds": round(elapsed, 3),
                 },
+            )
+        if elapsed - renewed_at >= _LEASE_RENEW_SECONDS:
+            renewed_at = elapsed
+            _renew_lease(
+                tenant_id=tenant_id,
+                job_id=job.id,
+                generation=job.lease_generation,
+                campaign_id=campaign.id,
             )
         source_row = source_rows.get(contact.id)
         # 同意事件是最终依据；联系人 suppressed 字段即使因历史写入短暂滞后，
@@ -429,10 +508,14 @@ def _process_claimed_validation(
     tenant_id, job_id, campaign_id, expected_version, generation = claimed
     try:
         with db.session() as session:
+            # 长事务不锁 job 行：受众循环里要按 ~20s 用独立连接续租，行锁会让
+            # 那次 UPDATE 阻塞到 innodb_lock_wait_timeout，续租永远落不了地。
+            # 归属用领取时递增的 lease_generation 做 CAS；单实例（GET_LOCK）下
+            # 本次处理期间不会有别的进程改 generation。
             job = session.execute(
-                select(JobRun)
-                .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
-                .with_for_update()
+                select(JobRun).where(
+                    JobRun.tenant_id == tenant_id, JobRun.id == job_id
+                )
             ).scalar_one()
             if job.lease_generation != generation or job.status != "running":
                 return False

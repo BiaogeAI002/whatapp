@@ -359,6 +359,25 @@ def test_db_unavailable_event_is_rendered_by_json_formatter():
     assert payload["attempt"] == 1
 
 
+def test_lease_renewed_event_is_rendered_by_json_formatter():
+    record = logging.LogRecord(
+        "app.modules.campaigns.validation",
+        logging.INFO,
+        __file__,
+        1,
+        "ignored",
+        (),
+        None,
+    )
+    record.event = "worker_lease_renewed"
+    record.job_id = "job-1"
+    record.campaign_id = "campaign-1"
+    record.lease_seconds = 60
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["msg"] == "Campaign validation lease renewed"
+    assert payload["lease_seconds"] == 60
+
+
 def test_half_lease_event_is_rendered_by_json_formatter():
     record = logging.LogRecord(
         "app.modules.campaigns.validation",

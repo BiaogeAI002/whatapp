@@ -20,6 +20,7 @@ from app.modules.campaigns.validation import process_next_campaign_validation
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun
 from app.modules.message_templates import service as message_template_service
+from app.workers import status as worker_status
 
 ORIGIN = {"Origin": "http://testserver"}
 
@@ -624,6 +625,111 @@ def test_campaign_validation_warns_after_half_lease(
     ]
     assert len(warnings) == 1
     assert warnings[0].job_id == queued.json()["data"]["id"]
+
+
+def _claim_job(client, actor, campaign, *, key):
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(actor, key=key, version=campaign["version"]),
+    )
+    assert queued.status_code == 202, queued.text
+    return queued.json()["data"]["id"]
+
+
+def _job_row(db_engine, job_id: str):
+    with db_engine.connect() as connection:
+        return connection.execute(
+            text(
+                "SELECT status, lease_until, lease_generation FROM job_runs "
+                "WHERE id = UNHEX(REPLACE(:id, '-', ''))"
+            ),
+            {"id": job_id},
+        ).mappings().one()
+
+
+def test_campaign_validation_renews_its_lease_during_a_long_run(
+    client,
+    campaign_setup,
+    monkeypatch,
+    db_engine,
+    caplog,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    job_id = _claim_job(
+        client, editor, campaign, key="campaign-lease-renewal"
+    )
+
+    claimed = campaign_validation_service._claim_next_validation()
+    assert claimed is not None
+    tenant_id, claimed_job_id, campaign_id, _, generation = claimed
+    assert claimed_job_id == job_id
+
+    # 续期是 CAS：generation 不符时不许改别人租约。
+    with caplog.at_level("WARNING", logger="app.modules.campaigns.validation"):
+        assert (
+            campaign_validation_service._renew_lease(
+                tenant_id=tenant_id,
+                job_id=job_id,
+                generation=generation + 1,
+                campaign_id=campaign_id,
+            )
+            is False
+        )
+    assert any(
+        getattr(record, "event", None) == "worker_lease_renewal_failed"
+        for record in caplog.records
+    )
+
+    # 模拟「长校验已经跑过一个租约」：租约过期，但 worker 其实还在干活。
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET lease_until = UTC_TIMESTAMP(6) - INTERVAL 5 SECOND "
+                "WHERE id = UNHEX(REPLACE(:id, '-', ''))"
+            ),
+            {"id": job_id},
+        )
+    stale_lease = _job_row(db_engine, job_id)["lease_until"]
+    before = worker_status.collect_status("campaign_worker", "campaign_validate")
+    assert before["expired_leases"] == 1
+    assert worker_status.status_exit_code(before) == 1
+
+    real_value_for_contact = campaign_validation_service._value_for_contact
+    observed: dict[str, object] = {}
+
+    def observing_value_for_contact(contact, *, source, source_row):
+        if "during" not in observed:
+            observed["during"] = worker_status.collect_status(
+                "campaign_worker", "campaign_validate"
+            )
+            observed["lease_until"] = _job_row(db_engine, job_id)["lease_until"]
+        return real_value_for_contact(
+            contact, source=source, source_row=source_row
+        )
+
+    monkeypatch.setattr(
+        campaign_validation_service,
+        "_value_for_contact",
+        observing_value_for_contact,
+    )
+    # 强制首个收件人前就续期一次，不必真等 20s。
+    monkeypatch.setattr(campaign_validation_service, "_LEASE_RENEW_SECONDS", 0.0)
+
+    assert campaign_validation_service._process_claimed_validation(claimed) is True
+
+    during = observed["during"]
+    assert during["db_ok"] is True
+    assert during["expired_leases"] == 0
+    # 健康 worker 跑长作业期间 --status 不再判降级。
+    assert worker_status.status_exit_code(during) == 0
+    assert observed["lease_until"] > stale_lease
+
+    finished = _job_row(db_engine, job_id)
+    assert finished["status"] == "succeeded"
+    assert finished["lease_until"] is None
+    after = worker_status.collect_status("campaign_worker", "campaign_validate")
+    assert worker_status.status_exit_code(after) == 0
 
 
 def _run_campaign_validation(client, actor, campaign, key):
