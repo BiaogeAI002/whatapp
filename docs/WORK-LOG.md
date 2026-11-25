@@ -16,7 +16,7 @@
   `wa_f0602b_contract_full2_20261125_test`）：**1546 passed / 50m12s**，
   line **92.53% / branch 80.21%**；Ruff、mypy 231 files、docs-check 266、
   OpenAPI 204/254、Admin 358、API Client 64、workspace build 通过。
-- 分支 `fix/f0602b-openapi-contract`；未推送、未合并。
+- PR #14 已合并 `main@29cfedb`，远端功能分支已删除。
 
 ## 2026-11-25：REV-048 Minor 修复
 
