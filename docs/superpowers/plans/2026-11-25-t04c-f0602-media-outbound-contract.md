@@ -28,6 +28,7 @@
 - **没有静默降级路径。** 三态里只有 `supported` 放行；其余两态都在入队时同步 409 拒绝，不落一条注定失败的出站消息。
 - 唯一非硬失败的是异步 provider 结果（`accepted/delivered/read/failed/unknown`），复用现有文本发送语义：`unknown` → `reconciliation_required`、不自动重发。
 - `send_media` 初始 `unverified`，仅当 provider 探测成功才置 `supported`。本仓库 Evolution 集成目前只有 `fetch_inbound_media`，尚无 `sendMedia`，故在 BE 补齐集成＋探测前，所有连接对媒体外发都是 `unverified`（即全部 409）。
+- **探测未完成前媒体外发一律 409，是预期行为、不是缺陷**：`send_media` 默认 `unverified`（fail-closed），探测置 `supported` 之前，媒体发送 409 `PROVIDER_CAPABILITY_UNSUPPORTED` 是契约约定。FE/测试/台账不得把「未探测连接的媒体发送 409」当作 bug 上报或重新开 debt。
 
 ## 决策 2 · 发送 DTO 形状（逐字定）
 
@@ -87,10 +88,15 @@ SendMediaMessageRequest（oneOf 之一，kind="media" 判别）：
 2. **发送请求 schema**：新增 `SendMediaMessageRequest`；`POST /conversations/{id}/messages` 请求体改为按 `kind` 判别的 `oneOf`（`SendTextMessageRequest` | `SendMediaMessageRequest`），discriminator=`kind`。契约 prose（`docs/api/API-CONTRACT.md` §API06 与第 238 行候选）同步，`MediaMessage` 候选形态按本文 §2 定稿。
 3. **响应 schema**：`MessageView` **零字段变更**（复用 kind/caption/file_id/status/error_code/reconciliation_required）。无需新输出 schema。
 4. **错误码**：`core/errors.py` 与 `ERROR_RESPONSES` 增加 §3 四码；`POST /conversations/{id}/messages` 的 responses 声明补齐 409/422 两条媒体码。
-5. **File 用途约束（BE 需先裁决）**：出站媒体 File 由 M 成员上传，但现有 `message_attachment` 约束 `created_by IS NULL`（仅服务端拉取）。需**放宽该约束或新增用途**，并补上传→扫描→ready 的媒体上传路径；在迁移前由 BE 定夺，但媒体外发依赖 `purpose=message_attachment` 且 `status=ready`，不得另起炉灶。
+5. **File 用途约束（已裁决）**：**放宽 `created_by`，复用 `message_attachment`，不新增用途。** 把 `files` 表 CHECK 里「`purpose='message_attachment'` 要求 `created_by IS NULL`」改为允许 `created_by` 为 `NULL`（服务端拉取，入站）或上传成员（出站）。语义不变：仍是「消息的媒体，不进通用 /files 入口，仅隐私擦除删除字节」，入站/出站是消息方向不是 File 类别，加第二用途只会造第二套访问/下载/擦除规则。
 
-## 开放项（本阶段不阻塞契约冻结，但 BE 落地前须闭合）
+## §6 · 三处补充裁决（已定死，不再留 BE 猜）
 
-- 出站媒体上传路径（M 上传 → File → ClamAV/MIME 扫描 → ready）是否已有端点，还是本切片新开。
-- Evolution `sendMedia` 能力探测与 `send_media` 状态机的具体落地（含 provider 返回错误如何反推 unsupported）。
-- 各 media_type 的 provider 发送大小上限与 document MIME 白名单的权威来源（真实 Evolution 探测结果，不拍脑袋）。
+**A. File 用途**：放宽 `created_by`，复用 `message_attachment`（见 §5.5），不新增 `outbound_media`。落地要重建 `files` 表**两条 CHECK、共三处子句**（`Service/app/modules/files/models.py`）：① `chk_files_creator_shape` 的 message_attachment 分支去掉 `AND created_by IS NULL`；② `chk_files_upload_terminal_shape` 的 pending_upload 分支把 `purpose='contact_import'` 扩成 `purpose IN ('contact_import','message_attachment')`；③ 同一约束的 message_attachment 终态分支去掉 `AND created_by IS NULL`。`chk_files_purpose`（已含 message_attachment）与 `fk_files_created_by`（NULL 天然跳过）不动。MySQL 不支持原地改 CHECK，这条 revision 要 **drop + recreate** 两个约束。
+
+**B. 出站媒体上传端点**：**复用现有 `POST /files/upload-intents` → `PUT /file-uploads/{token}` → `POST /files/{id}/complete` 三件套**，给 `UploadIntentRequest.purpose` 增加 `message_attachment`（出站）取值；`complete` 对 media 用途走 ClamAV/MIME 扫描 → ready/rejected，而不是 contact_import 的 CSV 解析。不新开独立媒体上传端点，避免第二套上传/扫描表示。上传要求 `files.write` + `Idempotency-Key`，发送再要求 `messages.send` + CSRF + 幂等。上传声明的 MIME 白名单按用途分支：`contact_import` 仍是 CSV/xlsx；`message_attachment` 只收 image/document 闭集，权威判定在扫描后的 `detected_mime`（不信任客户端声明的 mime）。
+
+**C. `sendMedia` 探测与大小/MIME 上限的权威来源**：
+- **谁探**：BE 在落地阶段，用 t03 固定验收的 Evolution v2.3.7（入站媒体已用它做过 smoke）做一次真实 `sendMedia` 探测。
+- **探不到记什么**：只把「provider 明确返回不支持（4xx/feature-not-available）」记 `unsupported`；探测跑不起来、超时、结果模糊，一律记 `unverified`——**绝不因"没探"填成 `unsupported`，也不拍脑袋填成 `supported`**。两种状态在发送时都 409 fail-closed。
+- **大小/MIME 上限**：字节数和 document MIME 白名单**不在契约里硬编码**，写进 provider 适配器（`evolution.py`），数值来源是上面那次真实探测的观测结果。探测未完成前，仓库现有 `file_upload_max_bytes=10 MiB` 就是有效上限（上传早被它截住），`MEDIA_TOO_LARGE` 是防御性守卫，不是拍脑袋填的数字。
