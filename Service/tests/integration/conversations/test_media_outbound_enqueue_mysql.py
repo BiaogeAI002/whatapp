@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.connections.models import BusinessConnection, ProviderConfig
+from app.modules.conversations.models import Contact
 from app.modules.conversations.models import QuotaReservation
 from app.modules.files.models import FileRecord
 
@@ -221,3 +222,30 @@ def test_media_row_and_reservation_then_replay_after_downgrade(
         ),
     )
     assert conflict.status_code == 409, conflict.text
+
+
+def test_replay_wins_over_later_contact_block(client, outbound_ready, db_engine):
+    """入队后联系人被 block：同一 client_message_id 重放必须返回原消息，不是 409。"""
+    _set_send_media(db_engine, outbound_ready, "supported")
+    file_id = _add_file(db_engine, outbound_ready)
+    client_message_id = str(uuid.uuid4())
+    body = _body(
+        outbound_ready["basis_id"],
+        file_id,
+        client_message_id=client_message_id,
+    )
+    first = _post(client, outbound_ready, body)
+    assert first.status_code == 202, first.text
+    assert first.json()["data"]["id"]
+
+    with Session(db_engine) as session:
+        contact = session.get(
+            Contact,
+            (outbound_ready["tenant"]["id"], outbound_ready["contact_id"]),
+        )
+        contact.suppressed = True
+        session.commit()
+
+    replay = _post(client, outbound_ready, body)
+    assert replay.status_code in (200, 202), replay.text
+    assert replay.json()["data"]["id"] == first.json()["data"]["id"]

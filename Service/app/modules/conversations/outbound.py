@@ -490,26 +490,7 @@ def enqueue_media_message(
                 "回复依据不存在",
                 status_code=404,
             )
-        if not conversation.external_chat_id:
-            raise ServiceError(
-                STATE_CONFLICT,
-                "会话尚未建立外部收件人",
-                status_code=409,
-            )
-        if connection is None or connection.status != "active":
-            raise ServiceError(
-                STATE_CONFLICT,
-                "连接当前不可发送",
-                status_code=409,
-            )
-        if contact is None or contact.suppressed or contact.erased_at is not None:
-            raise ServiceError(
-                STATE_CONFLICT,
-                "联系人已停止接收消息",
-                status_code=409,
-            )
-
-        recipient = conversation.external_chat_id
+        recipient = conversation.external_chat_id or ""
         digest = _media_intent_hash(
             client_message_id=client_message_id,
             conversation_id=conversation_id,
@@ -528,6 +509,27 @@ def enqueue_media_message(
         )
         if existing is not None:
             return message_view(existing), False
+
+        # 以下三条是「能不能发」，不是「是不是你发的」：必须在重放之后，
+        # 否则联系人被 block / 连接掉线会把已接受消息的重放翻成 409。
+        if not conversation.external_chat_id:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "会话尚未建立外部收件人",
+                status_code=409,
+            )
+        if connection is None or connection.status != "active":
+            raise ServiceError(
+                STATE_CONFLICT,
+                "连接当前不可发送",
+                status_code=409,
+            )
+        if contact is None or contact.suppressed or contact.erased_at is not None:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "联系人已停止接收消息",
+                status_code=409,
+            )
 
         provider = session.get(
             ProviderConfig,
