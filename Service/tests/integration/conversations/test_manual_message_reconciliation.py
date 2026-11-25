@@ -785,3 +785,64 @@ def test_manual_reconciliation_http_rejects_invalid_evidence(
         headers={**headers, "X-CSRF-Token": admin["csrf"]},
     )
     assert response.status_code == 422
+
+
+def test_manual_failed_is_not_flipped_by_late_positive_receipt(
+    client,
+    db_engine,
+    outbound_ready,
+    configure_inbound_adapter,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    result = reconcile_unknown_message(
+        outbound_ready["tenant"]["id"],
+        outbound_ready["member_id"],
+        message["id"],
+        expected_version=message["version"],
+        idempotency_key="manual-failed-late-receipt",
+        target_status="failed",
+        evidence_kind="provider_export",
+        evidence_ref="export-failed-001",
+        observed_at=datetime.now(UTC),
+        trace_id="manual-failed-late-receipt",
+    )
+    assert result["message"]["status"] == "failed"
+
+    external_id = f"wamid.{uuid.uuid4().hex}"
+    with Session(db_engine) as session:
+        row = session.get(Message, (outbound_ready["tenant"]["id"], message["id"]))
+        row.external_message_id = external_id
+        row.version += 1
+        session.commit()
+        version_before_receipt = row.version
+
+    response = client.post(
+        f"/api/v1/webhooks/provider/{outbound_ready['connection_id']}",
+        json={
+            "event": "messages.update",
+            "instance": outbound_ready["instance"],
+            "date_time": "2026-11-25T03:00:00.000Z",
+            "data": [
+                {
+                    "key": {
+                        "id": external_id,
+                        "remoteJid": "8613800000000@s.whatsapp.net",
+                        "fromMe": True,
+                    },
+                    "update": {"status": 3},
+                }
+            ],
+        },
+        headers={"X-WA-Webhook-Token": "webhook-secret"},
+    )
+    assert response.status_code == 200, response.text
+
+    stored, reservation, bucket, _audit = _message_state(
+        db_engine, outbound_ready, message["id"]
+    )
+    assert stored.status == "failed"
+    assert stored.error_code == "provider_receipt_failed"
+    assert stored.version == version_before_receipt
+    assert reservation.status == "released"
+    assert bucket.consumed == 0
+    assert bucket.reserved == 0

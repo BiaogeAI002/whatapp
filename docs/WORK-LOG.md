@@ -1,5 +1,18 @@
 # 文档工作记录
 
+## 2026-11-25：REV-048 Important-3 修复
+
+- 修复人工 `failed` 后被迟到 provider 正向回执翻转的问题：receipt 绑定路径
+  检测到 `MessageReconciliationRecord.target_status=failed` 后只保留回执审计，
+  不再推进消息状态，也不再消费已释放额度。
+- 新增“人工 failed + 迟到 delivered”隔离 MySQL 回归；消息状态保持 failed、
+  version 不变、reservation 保持 released、bucket consumed/reserved 为 0。
+- 定向验证：人工补账/回执/rev42 **30 passed**；K/OpenAPI/If-Match/metadata
+  **24 passed**；API Client **64 passed**；Admin ConversationsView **18 passed**；
+  Ruff、mypy 通过。全量 `make check` 未运行。
+- 分支 `fix/rev048-manual-failed-receipt`；未推送、未合并。REV-048 仍 pending；
+  Important-1/2 与 Minor findings 未在本切片修复。
+
 ## 2026-11-24：Agent Quality hook 停摆修复
 
 - 根因不是 Codex 自主停止，而是 Agent Quality `Stop` hook fail-closed：
