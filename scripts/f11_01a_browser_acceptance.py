@@ -16,8 +16,12 @@ import pyotp
 import websockets
 from app import db
 from app.core.config import Settings
-from sqlalchemy import text
-from sqlalchemy.engine import make_url
+from f11_01a_acceptance_common import (
+    load_seed,
+    require_isolated_test_database,
+    validation_evidence,
+)
+from f11_01a_acceptance_db import verify_database_isolation
 from t03_browser_acceptance import Browser
 
 
@@ -62,7 +66,7 @@ async def _login(
 
 async def _csrf(browser: Browser, base_url: str) -> str:
     response = await _api(browser, f"{base_url}/api/v1/auth/csrf")
-    assert response["status"] == 200, response
+    assert response["status"] == 200
     return response["body"]["data"]["token"]
 
 
@@ -73,33 +77,12 @@ async def _poll_job(
 ) -> dict[str, Any]:
     for _ in range(30):
         response = await _api(browser, f"{base_url}/api/v1/jobs/{job_id}")
-        assert response["status"] == 200, response
+        assert response["status"] == 200
         job = response["body"]["data"]
         if job["status"] in {"succeeded", "failed", "cancelled"}:
             return job
         await asyncio.sleep(0.5)
-    raise AssertionError(f"job did not finish: {job_id}")
-
-
-def _database_counts(seed: dict[str, Any]) -> dict[str, int]:
-    with db.session() as session:
-        def count(table: str, tenant_id: str) -> int:
-            return session.execute(
-                text(
-                    f"SELECT COUNT(*) FROM {table} "
-                    "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-',''))"
-                ),
-                {"tenant": tenant_id},
-            ).scalar_one()
-
-        return {
-            "primary_campaigns": count(
-                "campaigns", seed["primary"].get("tenant_id", "")
-            ),
-            "isolated_campaigns": count(
-                "campaigns", seed["isolated"].get("tenant_id", "")
-            ),
-        }
+    raise AssertionError("job did not finish")
 
 
 async def main() -> None:
@@ -111,15 +94,8 @@ async def main() -> None:
     parser.add_argument("--screenshot", required=True)
     args = parser.parse_args()
 
-    database = make_url(Settings().database_url or "").database or ""
-    if not database.endswith("_test"):
-        raise SystemExit("DATABASE_URL must target an isolated _test schema")
-    seed = json.loads(Path(args.seed).read_text(encoding="utf-8"))
-    # The seed currently stores tenant codes but not tenant IDs; restore IDs
-    # from the browser-visible records only when needed. For the DB isolation
-    # assertion the seed loader fills tenant_id through the API responses below.
-    seed.setdefault("primary", {})
-    seed.setdefault("isolated", {})
+    require_isolated_test_database(Settings().database_url)
+    seed = load_seed(Path(args.seed))
 
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     targets = json.load(opener.open(f"{args.cdp_url}/json/list"))
@@ -160,7 +136,7 @@ async def main() -> None:
             browser,
             f"{args.base_url}/api/v1/message-templates?limit=100",
         )
-        assert templates["status"] == 200, templates
+        assert templates["status"] == 200
         approvals = {row["id"]: row["approval"] for row in templates["body"]["data"]}
         assert approvals[seed["primary"]["approved_template_id"]] == "approved"
         assert approvals[seed["primary"]["rejected_template_id"]] == "rejected"
@@ -176,14 +152,14 @@ async def main() -> None:
                 ),
             },
         )
-        assert sync["status"] == 202, sync
+        assert sync["status"] == 202
         sync_job = await _poll_job(
             browser,
             args.base_url,
             sync["body"]["data"]["id"],
         )
-        assert sync_job["status"] == "failed", sync_job
-        assert sync_job["error_code"] == "PROVIDER_CAPABILITY_UNSUPPORTED", sync_job
+        assert sync_job["status"] == "failed"
+        assert sync_job["error_code"] == "PROVIDER_CAPABILITY_UNSUPPORTED"
 
         create = await _api(
             browser,
@@ -219,7 +195,7 @@ async def main() -> None:
                 ),
             },
         )
-        assert create["status"] == 201, create
+        assert create["status"] == 201
         campaign = create["body"]["data"]
         campaign_id = campaign["id"]
 
@@ -236,13 +212,13 @@ async def main() -> None:
                 "body": "{}",
             },
         )
-        assert validate["status"] == 202, validate
+        assert validate["status"] == 202
         validation_job = await _poll_job(
             browser,
             args.base_url,
             validate["body"]["data"]["id"],
         )
-        assert validation_job["status"] == "succeeded", validation_job
+        assert validation_job["status"] == "succeeded"
         result_resource = validation_job.get("result_resource")
         assert result_resource and result_resource["type"] == "campaign_validation"
 
@@ -251,17 +227,17 @@ async def main() -> None:
             f"{args.base_url}/api/v1/campaigns/{campaign_id}"
             f"/validations/{result_resource['id']}",
         )
-        assert validation["status"] == 200, validation
-        assert validation["cacheControl"] == "private, no-store", validation
+        assert validation["status"] == 200
+        assert validation["cacheControl"] == "private, no-store"
         result = validation["body"]["data"]
-        assert result["eligible_count"] == 1, result
-        assert result["suppressed_count"] == 1, result
+        assert result["eligible_count"] == 1
+        assert result["suppressed_count"] == 1
         assert any(
             "first_name" in error.get("variables", []) for error in result["errors"]
-        ), result
+        )
         assert any(
             error.get("code") == "CONSENT_MISSING" for error in result["errors"]
-        ), result
+        )
 
         await browser.command(
             "Page.navigate",
@@ -290,7 +266,7 @@ async def main() -> None:
             for contact in seed["primary"]["contacts"].values()
             if contact["phone_masked"] in body
         ]
-        assert len(masked_contacts) >= 4, body
+        assert len(masked_contacts) >= 4
         assert "计划发送" not in body
         assert "立即发送" not in body
 
@@ -300,11 +276,8 @@ async def main() -> None:
         )
         screenshot_bytes = base64.b64decode(screenshot["data"])
         Path(args.screenshot).write_bytes(screenshot_bytes)
-        evidence_validation = {
-            key: value
-            for key, value in result.items()
-            if key != "validation_token"
-        }
+        with db.session() as session:
+            verify_database_isolation(session, seed, campaign_id)
 
         evidence = {
             "status": "passed",
@@ -314,19 +287,17 @@ async def main() -> None:
                 "sync_error_code": sync_job["error_code"],
             },
             "campaign": {
-                "id": campaign_id,
                 "version": campaign["version"],
-                "validation": evidence_validation,
+                "validation": validation_evidence(result),
                 "validation_cache_control": validation["cacheControl"],
             },
             "recipient_previews": {
                 "status": "passed",
                 "rows": len(masked_contacts),
-                "masked_contacts": masked_contacts,
                 "no_send_controls": True,
             },
             "screenshot_sha256": hashlib.sha256(screenshot_bytes).hexdigest(),
-            "isolated_campaigns_zero": _database_counts(seed)["isolated_campaigns"] == 0,
+            "campaign_object_isolated": True,
         }
         Path(args.result).write_text(
             json.dumps(evidence, ensure_ascii=False, indent=2),

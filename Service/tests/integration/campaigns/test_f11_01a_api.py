@@ -5,6 +5,7 @@ import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -57,7 +58,17 @@ def _create_campaign(client, actor: dict, setup: dict, **overrides):
     )
 
 
-def test_template_read_and_sync_are_tenant_scoped(client, campaign_setup):
+def _assert_job_replay(first, replay, record_property):
+    record_property("first_http", first.status_code)
+    record_property("replay_http", replay.status_code)
+    assert (first.status_code, replay.status_code) == (202, 200)
+    job_id = first.json()["data"]["id"]
+    same_job = bool(job_id) and replay.json()["data"]["id"] == job_id
+    record_property("same_nonempty_job", same_job)
+    assert same_job
+
+
+def test_template_read_and_sync_are_tenant_scoped(client, campaign_setup, record_property):
     editor = campaign_setup["switch"](campaign_setup["editor"])
     listed = client.get(
         f"/api/v1/message-templates?connection_id={campaign_setup['connection_id']}",
@@ -76,8 +87,7 @@ def test_template_read_and_sync_are_tenant_scoped(client, campaign_setup):
         json={"connection_id": campaign_setup["connection_id"]},
         headers=_headers(editor, key="message-template-sync-key"),
     )
-    assert first.status_code == 202
-    assert replay.status_code == 200
+    _assert_job_replay(first, replay, record_property)
     data = first.json()["data"]
     assert data["kind"] == "message_template_sync"
     assert data["status"] == "failed"
@@ -85,7 +95,6 @@ def test_template_read_and_sync_are_tenant_scoped(client, campaign_setup):
     assert data["resource"]["url"] == (
         f"/api/v1/connections/{campaign_setup['connection_id']}"
     )
-    assert replay.json()["data"]["id"] == data["id"]
 
     no_csrf = client.post(
         "/api/v1/message-templates/sync",
@@ -1003,6 +1012,7 @@ def test_import_filter_uses_only_selected_rows_and_missing_variables(
 def test_campaign_permissions_cross_tenant_and_duplicate_validation_replay(
     client,
     campaign_setup,
+    record_property,
 ):
     editor = campaign_setup["switch"](campaign_setup["editor"])
     created = _create_campaign(client, editor, campaign_setup)
@@ -1016,8 +1026,7 @@ def test_campaign_permissions_cross_tenant_and_duplicate_validation_replay(
         f"/api/v1/campaigns/{campaign['id']}/validate",
         headers=_headers(editor, key=validate_key, version=campaign["version"]),
     )
-    assert (first.status_code, replay.status_code) == (202, 200)
-    assert replay.json()["data"]["id"] == first.json()["data"]["id"]
+    _assert_job_replay(first, replay, record_property)
 
     reader = campaign_setup["switch"](campaign_setup["reader"])
     assert client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN).status_code == 200
@@ -1030,6 +1039,36 @@ def test_campaign_permissions_cross_tenant_and_duplicate_validation_replay(
         f"/api/v1/campaigns/{campaign['id']}",
         headers=ORIGIN,
     ).status_code == 404
+
+
+def test_acceptance_campaign_object_isolated_in_mysql(
+    client, make_campaign_setup, db_engine, monkeypatch, record_property
+):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[4] / "scripts"))
+    from f11_01a_acceptance_db import verify_database_isolation
+
+    primary, isolated = make_campaign_setup(), make_campaign_setup()
+    seed = {key: {"tenant_id": setup["tenant"]["id"]} for key, setup in (
+        ("primary", primary), ("isolated", isolated)
+    )}
+    ids = []
+    for setup in (primary, isolated):
+        actor = setup["switch"](setup["editor"])
+        created = _create_campaign(client, actor, setup)
+        assert created.status_code == 201
+        ids.append(created.json()["data"]["id"])
+    assert ids[0] != ids[1]
+    # B owns a readable campaign, but not the exact campaign just created by A.
+    for name, object_id, expected in (("own", ids[1], 200), ("foreign", ids[0], 404)):
+        response = client.get(f"/api/v1/campaigns/{object_id}", headers=ORIGIN)
+        record_property(f"{name}_http", response.status_code)
+        assert response.status_code == expected
+    with Session(db_engine) as session:
+        a, b = verify_database_isolation(session, seed, ids[0])
+        record_property("primary_matches", a)
+        record_property("isolated_matches", b)
+        with pytest.raises(AssertionError, match="object isolation"):
+            verify_database_isolation(session, seed, str(uuid.uuid4()))
 
 
 def test_template_cursor_rejects_changed_filters(client, campaign_setup):

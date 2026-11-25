@@ -3,12 +3,20 @@
 The seed only creates prerequisites that already exist in the repository plus
 rows in the F11.01-A tables defined by the frozen contract. It never invokes
 the provider or fabricates an approved template.
+
+Capture the printed path, not the contents, in the orchestrating shell:
+    seed=$(python scripts/f11_01a_acceptance_seed.py) || exit 1
+    trap 'test ! -f "$seed" || python scripts/f11_01a_acceptance_seed.py --cleanup-seed "$seed"' EXIT
+Pass --seed "$seed" to each driver within 30 minutes. A reader rejects and
+cleans an expired handoff. After an untrappable termination (e.g. SIGKILL),
+use --cleanup-seed explicitly; deleting the file does not revoke DB accounts.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -32,8 +40,12 @@ from app.modules.identity.models import (
     Tenant,
     User,
 )
+from f11_01a_acceptance_common import (
+    remove_seed,
+    require_isolated_test_database,
+    save_seed,
+)
 from sqlalchemy import text
-from sqlalchemy.engine import make_url
 
 F11_PERMISSIONS = (
     "connections.read",
@@ -219,23 +231,20 @@ def _add_contact(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--output",
-        default="/tmp/f11_01a_acceptance_seed.json",
-    )
+    parser.add_argument("--output-dir", type=Path, help="parent for random private seed directory")
+    parser.add_argument("--cleanup-seed", type=Path, help="remove this run’s handoff after its last browser consumer")
     args = parser.parse_args()
 
+    if args.cleanup_seed:
+        remove_seed(args.cleanup_seed)
+        return
     settings = Settings()
-    if settings.database_url is None:
-        raise SystemExit("DATABASE_URL is required")
-    schema = make_url(settings.database_url).database or ""
-    if not schema.endswith("_test"):
-        raise SystemExit("DATABASE_URL must target an isolated _test schema")
+    require_isolated_test_database(settings.database_url)
 
     keyring = SecretKeyring.from_settings(settings)
     now = _now()
     username = f"f1101a-{uuid.uuid4().hex[:8]}"
-    password = "f1101a-acceptance-password-123"
+    password = secrets.token_urlsafe(32)
     secret = pyotp.random_base32()
     user_id = str(uuid.uuid4())
     user = User(
@@ -495,11 +504,7 @@ def main() -> None:
         }
         session.commit()
 
-    Path(args.output).write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    print(args.output)
+    print(save_seed(payload, args.output_dir))  # path only; consumers share it for 30 minutes
 
 
 if __name__ == "__main__":
