@@ -16,10 +16,12 @@ from app.modules.conversations.manual_reconciliation import (
 from app.modules.conversations.models import (
     Conversation,
     Message,
+    MessageReceipt,
     MessageReconciliationRecord,
     QuotaBucket,
     QuotaReservation,
 )
+from app.modules.conversations.receipts import _resolve_bound_receipt
 from app.modules.identity import audit
 from app.modules.identity import security as sec
 from app.modules.identity.models import AuditLog
@@ -843,6 +845,51 @@ def test_manual_failed_is_not_flipped_by_late_positive_receipt(
     assert stored.status == "failed"
     assert stored.error_code == "provider_receipt_failed"
     assert stored.version == version_before_receipt
+    assert reservation.status == "released"
+    assert bucket.consumed == 0
+    assert bucket.reserved == 0
+
+
+def test_manual_failed_is_terminal_for_concurrent_webhook_snapshot(
+    db_engine,
+    outbound_ready,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    tenant_id = outbound_ready["tenant"]["id"]
+    with Session(db_engine) as webhook_session:
+        # 模拟 webhook 在人工补账提交前已建立 REPEATABLE READ 快照。
+        webhook_session.execute(select(MessageReceipt.id).limit(1)).all()
+        reconcile_unknown_message(
+            tenant_id,
+            outbound_ready["member_id"],
+            message["id"],
+            expected_version=message["version"],
+            idempotency_key="manual-failed-concurrent-webhook",
+            target_status="failed",
+            evidence_kind="support_ticket",
+            evidence_ref="ticket-concurrent-webhook-1",
+            observed_at=datetime.now(UTC),
+            trace_id="manual-failed-concurrent-webhook",
+        )
+        locked = webhook_session.execute(
+            select(Message)
+            .where(Message.tenant_id == tenant_id, Message.id == message["id"])
+            .with_for_update()
+        ).scalar_one()
+        assert locked.status == "failed"
+        _resolve_bound_receipt(
+            webhook_session,
+            locked,
+            status="delivered",
+            external_message_id="wamid.race-concurrent-1",
+        )
+        webhook_session.commit()
+
+    stored, reservation, bucket, _audit = _message_state(
+        db_engine, outbound_ready, message["id"]
+    )
+    assert stored.status == "failed"
+    assert stored.error_code == "provider_receipt_failed"
     assert reservation.status == "released"
     assert bucket.consumed == 0
     assert bucket.reserved == 0

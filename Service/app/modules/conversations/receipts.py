@@ -154,11 +154,15 @@ def _has_manual_failed_reconciliation(session: Session, message: Message) -> boo
 
     return (
         session.execute(
-            select(MessageReconciliationRecord.id).where(
+            select(MessageReconciliationRecord.id)
+            .where(
                 MessageReconciliationRecord.tenant_id == message.tenant_id,
                 MessageReconciliationRecord.message_id == message.id,
                 MessageReconciliationRecord.target_status == "failed",
             )
+            # 必须使用当前读：webhook 的 REPEATABLE READ 快照可能早于人工
+            # failed 事务提交；锁定读才能看到已提交的终态记录。
+            .with_for_update()
         ).scalar_one_or_none()
         is not None
     )

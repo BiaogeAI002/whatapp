@@ -11,10 +11,12 @@
 - 验收脚本持久化 `delivery_attempt_count`、`receipt_count` 和
   `counts_source`；历史验收 JSON 补录原运行已断言为 0 的两项计数并更新
   SHA-256，不再把未持久化字段留成无法重建的证据。
+- 二次复审发现并发快照竞态：回执检测改为 `FOR UPDATE` 当前读，并补双会话
+  回归；全量门禁因新增回归重新执行。
 - 验证：三源 OpenAPI 合同测试 **3 passed**；`check_openapi_coverage.py`
   204/254；`make docs-check` 265 paths 0 errors。全量 `make check`（schema
-  `wa_rev048_fix_full_20261125_test`）：**1540 passed / 48m56s**，line
-  **92.53% / branch 80.21%**；Ruff、mypy 231 files、Admin 358、API Client 64、
+  `wa_rev048_fix_full2_20261125_test`）：**1541 passed / 48m45s**，line
+  **92.49% / branch 80.14%**；Ruff、mypy 231 files、Admin 358、API Client 64、
   workspace build 通过。
 
 ## 2026-11-25：REV-048 Important-1 修复
@@ -23,11 +25,11 @@
   `message_reconciliation_records`，解决复合外键 `fk_message_reconciliation_records_message`
   导致的 1451 阻断；补账记录的正常只追加语义保留，单列隐私擦除例外。
 - 新增已人工补账消息的隐私擦除隔离 MySQL 回归，擦除计数包含
-  `message_reconciliation_records`，目标记录删除，其他联系人和 tenant B 不受影响。
-- 验证：完整 privacy 集成套件 **60 passed**；Ruff、mypy 通过。全量
-  `make check` 未运行。
-- 仍待处理：REV-048 的 Minor findings（OpenAPI 429、状态文档、验收工件计数），
-  以及 Important-2 已由本次新增回归覆盖。
+  `message_reconciliation_records`，目标记录删除，同一租户其他联系人不受影响；
+  本回归未构造 tenant-B 数据。
+- 验证：完整 privacy 集成套件 **60 passed**；Ruff、mypy 通过。后续
+  Minor 修复与并发快照修复已合入同一分支，最终全量门禁见本页后续记录；
+  Important-2 已由本次新增回归覆盖。
 
 ## 2026-11-25：REV-048 Important-3 修复
 
@@ -38,9 +40,11 @@
   version 不变、reservation 保持 released、bucket consumed/reserved 为 0。
 - 定向验证：人工补账/回执/rev42 **30 passed**；K/OpenAPI/If-Match/metadata
   **24 passed**；API Client **64 passed**；Admin ConversationsView **18 passed**；
-  Ruff、mypy 通过。全量 `make check` 未运行。
+  Ruff、mypy 通过。
+- 二次复审发现 REPEATABLE READ 快照下仍可翻转；已把补账记录检测改为
+  `FOR UPDATE` 当前读，并补双会话回归 `test_manual_failed_is_terminal_for_concurrent_webhook_snapshot`。
 - 分支 `fix/rev048-manual-failed-receipt`；未推送、未合并。REV-048 仍 pending；
-  Important-1/2 与 Minor findings 未在本切片修复。
+  Important-1/2 与 Minor findings 已在同一分支后续修复。
 
 ## 2026-11-24：Agent Quality hook 停摆修复
 
