@@ -247,10 +247,16 @@ export interface VariableBinding {
     | 'recipient.display_name'
     | 'recipient.phone_masked'
     | `recipient.variables.${string}`
-  fallback?: string
+  fallback?: string | null
 }
 
 export interface RecipientFilter {
+  tags?: string[]
+  contact_ids?: string[]
+  import_id?: string | null
+}
+
+export interface RecipientFilterOutput {
   tags?: string[]
   contact_ids?: string[]
   import_id?: string | null
@@ -285,13 +291,19 @@ export interface CampaignView {
   name: string
   locale: string
   variable_bindings: Record<string, VariableBinding>
-  recipient_filter: RecipientFilter
+  recipient_filter: RecipientFilterOutput
   content_preset_id: string | null
   content_preset_version: number | null
   content_preset_snapshot: CampaignContentPresetSnapshotView | null
   config_hash: string
   status: string
   version: number
+}
+
+export interface CampaignValidationError {
+  code: string
+  contact_id: string
+  variables: string[]
 }
 
 export interface CampaignValidationView {
@@ -303,7 +315,7 @@ export interface CampaignValidationView {
   expires_at: string
   eligible_count: number
   suppressed_count: number
-  errors: Array<Record<string, unknown>>
+  errors: CampaignValidationError[]
   campaign: CampaignView
 }
 
