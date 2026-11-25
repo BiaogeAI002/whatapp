@@ -14274,7 +14274,7 @@
             "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "24 小时幂等键",
+            "description": "16-128 ASCII characters",
             "schema": {
               "type": "string",
               "minLength": 16,
