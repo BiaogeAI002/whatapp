@@ -106,6 +106,28 @@ def get_notification_log(
         {**AUTH_ERROR_RESPONSES, 428: {"model": ErrorBody}},
     ),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current NotificationLogView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            },
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            },
+        ]
+    },
 )
 def retry_notification_log(
     notification_id: UUID,

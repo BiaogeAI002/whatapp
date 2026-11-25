@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
-from app.contracts.schemas import ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
 from app.core.request_id import get_request_id
 from app.integrations.providers.registry import build_provider_adapter
 from app.modules.connections import schemas as sch
@@ -181,7 +181,21 @@ def get_connection(
     "/connections/{id}",
     response_model=SingleEnvelope[sch.ConnectionView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses={
+        **cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+        428: {"model": ErrorBody},
+    },
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current Connection version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_connection(
     id: UUID, body: sch.PatchConnectionRequest, request: Request
@@ -202,7 +216,10 @@ def patch_connection(
     status_code=201,
     response_model=SingleEnvelope[sch.OnboardingIntentView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses={
+        **cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+        200: {"model": SingleEnvelope[sch.OnboardingIntentView]},
+    },
 )
 def start_onboarding(id: UUID, request: Request, response: Response):
     actor, session_id = _guard(request, "connections.create", mutation=True)

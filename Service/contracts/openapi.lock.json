@@ -12028,6 +12028,15 @@
             }
           },
           {
+            "description": "Current API key version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -15765,6 +15774,16 @@
             },
             "description": "Successful Response"
           },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_JobView_"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
           "400": {
             "content": {
               "application/json": {
@@ -16375,6 +16394,15 @@
               "title": "Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Current Connection version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -16457,6 +16485,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -17243,6 +17281,16 @@
           }
         ],
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_OnboardingIntentView_"
+                }
+              }
+            },
+            "description": "OK"
+          },
           "201": {
             "content": {
               "application/json": {
@@ -20832,6 +20880,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_ConversationView_"
+                }
+              }
+            },
+            "description": "OK"
+          },
           "201": {
             "content": {
               "application/json": {
@@ -20901,16 +20959,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -21122,6 +21170,15 @@
               "title": "Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Current ConversationView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -21276,6 +21333,15 @@
             "schema": {
               "format": "uuid",
               "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current ConversationView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -23665,6 +23731,16 @@
             },
             "description": "Conflict"
           },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Gone"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -24674,6 +24750,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -25720,6 +25806,15 @@
               "title": "Job Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Current Job version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -25874,6 +25969,26 @@
             "schema": {
               "format": "uuid",
               "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current Job version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "16-128 ASCII characters",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
               "type": "string"
             }
           }
@@ -27827,6 +27942,19 @@
     "/api/v1/members/invitations": {
       "post": {
         "operationId": "post_member_invitation_api_v1_members_invitations_post",
+        "parameters": [
+          {
+            "description": "16-128 ASCII characters",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -28105,6 +28233,15 @@
             "schema": {
               "format": "uuid",
               "title": "Member Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current MemberView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -28663,6 +28800,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_JobView_"
+                }
+              }
+            },
+            "description": "Accepted"
           },
           "400": {
             "content": {
@@ -29814,6 +29961,26 @@
               "title": "Notification Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Current NotificationLogView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "16-128 ASCII characters",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -30383,6 +30550,15 @@
             "schema": {
               "format": "uuid",
               "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current OrganizationView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -33054,6 +33230,19 @@
       },
       "post": {
         "operationId": "create_privacy_request_api_v1_privacy_requests_post",
+        "parameters": [
+          {
+            "description": "16-128 ASCII characters",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -33362,6 +33551,15 @@
             "schema": {
               "format": "uuid",
               "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current PrivacyRequestView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -33946,6 +34144,15 @@
             "schema": {
               "format": "uuid",
               "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current PrivacyRequestView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
@@ -36158,6 +36365,15 @@
               "title": "Role Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Current RoleView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -37938,6 +38154,15 @@
               "title": "Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Current request version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -39200,6 +39425,15 @@
             "schema": {
               "format": "uuid",
               "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current TenantView.version as \"<version>\"",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }

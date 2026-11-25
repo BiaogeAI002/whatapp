@@ -181,7 +181,11 @@ def patch_campaign(
     dependencies=[Depends(M_SESSION)],
     responses=cast(
         dict[int | str, dict[str, Any]],
-        {200: {"model": SingleEnvelope[JobView]}, **ERROR_RESPONSES},
+        {
+            200: {"model": SingleEnvelope[JobView]},
+            202: {"model": SingleEnvelope[JobView]},
+            **ERROR_RESPONSES,
+        },
     ),
     openapi_extra={
         "parameters": [

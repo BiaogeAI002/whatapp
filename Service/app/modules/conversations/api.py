@@ -103,7 +103,12 @@ def list_conversations(
     status_code=201,
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses={
+        # POST /conversations 不做 If-Match CAS，428 不可达；仅此 operation 剔除，
+        # 其余会话写路由（PATCH/assign）继续保留 ERROR_RESPONSES 的 428。
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
+        200: {"model": SingleEnvelope[sch.ConversationView]},
+    },
     openapi_extra={
         "parameters": [
             {
@@ -157,6 +162,17 @@ def get_conversation(
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current ConversationView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_conversation(id: UUID, body: sch.PatchConversationRequest, request: Request):
     actor, session_id = _guard(request, "conversations.update", mutation=True)
@@ -176,6 +192,17 @@ def patch_conversation(id: UUID, body: sch.PatchConversationRequest, request: Re
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current ConversationView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def assign_conversation(id: UUID, body: sch.AssignConversationRequest, request: Request):
     actor, session_id = _guard(request, "conversations.assign", mutation=True)

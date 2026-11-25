@@ -131,6 +131,17 @@ def get_tenant(tenant_id: UUID, request: Request, response: Response):
         428: {"model": ErrorBody},
     },
     dependencies=[Depends(P_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current TenantView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def patch_tenant(
     tenant_id: UUID,

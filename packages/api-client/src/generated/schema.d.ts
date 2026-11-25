@@ -7899,6 +7899,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description Current API key version as "<version>" */
+                "If-Match": string;
                 "Idempotency-Key": string;
             };
             path: {
@@ -10585,6 +10587,15 @@ export interface operations {
                     "application/json": components["schemas"]["SingleEnvelope_JobView_"];
                 };
             };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_JobView_"];
+                };
+            };
             /** @description Bad Request */
             400: {
                 headers: {
@@ -11003,7 +11014,10 @@ export interface operations {
     patch_connection_api_v1_connections__id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current Connection version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 id: string;
             };
@@ -11071,6 +11085,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11652,6 +11675,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_OnboardingIntentView_"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
@@ -14218,6 +14250,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_ConversationView_"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
@@ -14274,15 +14315,6 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14438,7 +14470,10 @@ export interface operations {
     patch_conversation_api_v1_conversations__id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current ConversationView.version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 id: string;
             };
@@ -14556,7 +14591,10 @@ export interface operations {
     assign_conversation_api_v1_conversations__id__assign_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current ConversationView.version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 id: string;
             };
@@ -16330,6 +16368,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -17214,6 +17261,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Too Many Requests */
             429: {
                 headers: {
@@ -17829,7 +17885,10 @@ export interface operations {
     cancel_job_api_v1_jobs__job_id__cancel_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current Job version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 job_id: string;
             };
@@ -17952,7 +18011,12 @@ export interface operations {
     retry_failed_job_api_v1_jobs__job_id__retry_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current Job version as "<version>" */
+                "If-Match": string;
+                /** @description 16-128 ASCII characters */
+                "Idempotency-Key": string;
+            };
             path: {
                 job_id: string;
             };
@@ -19349,7 +19413,10 @@ export interface operations {
     post_member_invitation_api_v1_members_invitations_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 16-128 ASCII characters */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -19561,7 +19628,10 @@ export interface operations {
     patch_member_api_v1_members__member_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current MemberView.version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 member_id: string;
             };
@@ -19917,6 +19987,15 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_JobView_"];
+                };
+            };
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20706,7 +20785,12 @@ export interface operations {
     retry_notification_log_api_v1_notification_logs__notification_id__retry_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current NotificationLogView.version as "<version>" */
+                "If-Match": string;
+                /** @description 16-128 ASCII characters */
+                "Idempotency-Key": string;
+            };
             path: {
                 notification_id: string;
             };
@@ -21138,7 +21222,10 @@ export interface operations {
     patch_organization_api_v1_organizations__organization_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current OrganizationView.version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 organization_id: string;
             };
@@ -23007,7 +23094,10 @@ export interface operations {
     create_privacy_request_api_v1_privacy_requests_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 16-128 ASCII characters */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23246,7 +23336,10 @@ export interface operations {
     approve_privacy_request_api_v1_privacy_requests__request_id__approve_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current PrivacyRequestView.version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 request_id: string;
             };
@@ -23702,7 +23795,10 @@ export interface operations {
     reject_privacy_request_api_v1_privacy_requests__request_id__reject_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current PrivacyRequestView.version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 request_id: string;
             };
@@ -25363,7 +25459,10 @@ export interface operations {
     patch_role_api_v1_roles__role_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current RoleView.version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 role_id: string;
             };
@@ -26661,7 +26760,10 @@ export interface operations {
     approve_support_access_request_api_v1_support_access_requests__id__approve_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current request version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 id: string;
             };
@@ -27618,7 +27720,10 @@ export interface operations {
     patch_tenant_api_v1_tenants__tenant_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current TenantView.version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 tenant_id: string;
             };

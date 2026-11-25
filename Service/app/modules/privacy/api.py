@@ -47,6 +47,21 @@ def _member(actor_view: dict[str, object]) -> dict[str, Any]:
     response_model=SingleEnvelope[sch.PrivacyRequestView],
     responses=cast(dict[int | str, dict[str, Any]], CREATE_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": True,
+                "description": "16-128 ASCII characters",
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                },
+            }
+        ]
+    },
 )
 def create_privacy_request(
     body: sch.CreatePrivacyRequest,
@@ -133,6 +148,17 @@ def get_privacy_request(
     response_model=SingleEnvelope[sch.PrivacyRequestView],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current PrivacyRequestView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def reject_privacy_request(
     request_id: UUID,
@@ -161,6 +187,17 @@ def reject_privacy_request(
     response_model=SingleEnvelope[sch.PrivacyApprovalView],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
     dependencies=[Depends(M_SESSION)],
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "description": "Current PrivacyRequestView.version as \"<version>\"",
+                "schema": {"type": "string"},
+            }
+        ]
+    },
 )
 def approve_privacy_request(
     request_id: UUID,
