@@ -349,6 +349,17 @@ def assign_connection(
         return _assignment_view(row)
 
 
+def effective_capabilities(provider: ProviderConfig) -> dict[str, str]:
+    """读侧补 `send_media` 默认 `unverified`（fail-closed），不回写数据库。
+
+    存量 `capabilities` JSON 可能没有这个键；发送门禁判 `!= "supported"`，
+    所以缺键与 `unverified` 同义。这里补默认只为了视图与发送路径拿到显式值。
+    """
+    capabilities = dict(provider.capabilities or {})
+    capabilities.setdefault("send_media", "unverified")
+    return capabilities
+
+
 def get_connection_capabilities(tenant_id: str, connection_id: str) -> dict[str, str]:
     with db.session() as session:
         connection = session.execute(
@@ -362,7 +373,7 @@ def get_connection_capabilities(tenant_id: str, connection_id: str) -> dict[str,
         provider = session.get(ProviderConfig, (tenant_id, connection.provider_config_id))
         if provider is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _PROVIDER_NOT_FOUND, status_code=404)
-        return dict(provider.capabilities)
+        return effective_capabilities(provider)
 
 
 def list_connection_events(
