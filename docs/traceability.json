@@ -1420,7 +1420,8 @@
       "models": [
         "audit_logs",
         "platform_audit_logs",
-        "notification_logs",
+        "notification_deliveries",
+        "notification_attempts",
         "job_runs",
         "platform_job_runs",
         "webhook_inbox",

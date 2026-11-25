@@ -36,6 +36,10 @@ function readBytes(path, limit = 1_048_576) {
 }
 
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const BINARY_EXTENSIONS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.pdf',
+  '.zip', '.gz', '.woff', '.woff2', '.ttf', '.mp4', '.webm',
+]);
 
 export function readBounded(path, limit = 1_048_576) {
   return utf8.decode(readBytes(path, limit));
@@ -143,7 +147,11 @@ export function snapshot(project) {
       for (const name of readdirSync(full).sort()) visit(`${path}/${name}`, depth + 1);
     } else {
       const content = readBytes(full);
-      utf8.decode(content);
+      // Screenshots and other binary assets are tracked by digest, but they
+      // are not documentation text and must not fail UTF-8 validation.
+      if (!BINARY_EXTENSIONS.has(posix.extname(path).toLowerCase())) {
+        utf8.decode(content);
+      }
       bytes += content.length;
       if (bytes > 16_777_216) throw new Error('Snapshot byte limit exceeded');
       result[path] = digest(content);
