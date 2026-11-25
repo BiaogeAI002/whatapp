@@ -13,6 +13,7 @@
 | `export_openapi.py` | 以 `app_env=test` 装配应用，把运行时 OpenAPI 写入锁定工件 `Service/contracts/openapi.lock.json`（键排序、非 ASCII 保留） |
 | `bootstrap_platform_admin.py` | 授权运维一次性初始化平台管理员：隐藏输入密码，单事务创建主体+成员关系+`platform_admin` 角色绑定+enrollment 挑战，输出挑战 ID |
 | `rotate_mfa_secrets.py` | 转发 `rotate_mfa_secrets_cli()`：批量重封装 MFA 信封到当前密钥，打印轮换量与剩余量 |
+| `verify_ciphertext_keys.py` | 转发 `ciphertext_preflight_cli()`：只读采样试解三张密文表（导入号码快照、出站收件人快照、通知载荷），打印采样数与失败数 |
 | `bootstrap_tenant_role_permissions.py` | REV-014 受控部署入口：为现有租户角色幂等追加已注册权限，失效受影响成员旧会话并写 system actor 平台审计 |
 | `purge_api_requests.py` | 按 DEC05 90 天默认值分批清理原始 API 请求观测，可限制每批和单次运行批数 |
 | `purge_dec05_retention.py` | DEC05 统一运维入口：按身份 30 天、支持 90 天、审计 365 天、关键词 hit/scan 90 天分批清理；支持单域、all 和 dry-run |
@@ -37,6 +38,10 @@ uv run python scripts/bootstrap_platform_admin.py --email ops@example.cn --displ
 # MFA 密钥轮换：反复执行直至 remaining 归零，之后才可移除旧密钥
 uv run python scripts/rotate_mfa_secrets.py
 
+# 换 SIGNING_SECRET/SECRET_KEY 前后各跑一次：两次都必须 failed=0，
+# 否则还有用旧后备值加密的历史密文，下线旧值即永久读废。
+uv run python scripts/verify_ciphertext_keys.py --sample-size 50
+
 # T06 首次授权：六个 --permission 参数均可重复传入，角色须已存在
 uv run python scripts/bootstrap_tenant_role_permissions.py --tenant acme --role admin \
   --permission quick_replies.read --permission quick_replies.write \
@@ -57,13 +62,15 @@ uv run ruff check scripts
 
 - 本目录脚本只依赖 Python 标准库与 `app/` 内部模块，不引入第三方依赖：`coverage_gate`/`check_coverage` 必须保持可被 unit 测试离线 import。
 - 覆盖率失败统一走 `check_coverage.py`（退出码 1、缺项打 stderr），不要在别处另写一份门槛逻辑。
-- 运维类脚本的退出码要稳定可判：bootstrap 脚本 0=成功、2=配置/环境错误、3=业务拒绝；`rotate_mfa_secrets_cli` 0=剩余归零、2=仍有剩余需重跑；清理脚本 0=成功、2=失败。
+- 运维类脚本的退出码要稳定可判：bootstrap 脚本 0=成功、2=配置/环境错误、3=业务拒绝；`rotate_mfa_secrets_cli` 0=剩余归零、2=仍有剩余需重跑；`ciphertext_preflight_cli` 0=全部可解、1=有不可解行（服务仍可运行，但历史数据读不出）、2=配置或数据库错误；清理脚本 0=成功、2=失败。
 - `purge_dec05_retention.py` 的 dry-run 每个所选域只模拟一个批次；实跑最多执行 `--max-batches` 批并在空批停止。关键词规则版本固定至少 365 天，`--retain-days` 只覆盖所选域的主要保留期。
 - 密码、密钥等机密只经隐藏输入或环境注入，禁止出现在命令行参数与日志输出里。
 - 改动契约相关代码后必须重跑 `export_openapi.py`，并让 `tests/integration/contracts/test_openapi_lock.py` 复核，禁止手改锁工件。
 - `ruff`/`mypy` 口径覆盖本目录（`uv run ruff check app tests scripts`）。
 
 ## 业务逻辑
+
+- `verify_ciphertext_keys` 是 **只读 preflight**，不是启动自检：Arch 裁定 boot 不试解密文（空表或连不上会误判，还会污染生产启动路径）。三处 AESGCM 信封（导入号码、出站收件人快照、通知载荷）错 key 一律 fail-safe 不崩不误发，代价是数据静默不可读——所以换 key 前后各跑一次，采样 `failed=0` 才允许下线旧值。采样通过不代表全表通过，长尾老数据仍需按需加大 `--sample-size`。
 
 - 覆盖率门禁把 line 与 branch 分开与 80% 比较：branch 不足即使 line 过关也失败——历史上曾出现 line 91.79% 而 branch 70.20% 的单项失败，合并口径会掩盖它。
 - `export_openapi` 导出的锁工件是前端 `@wa/api-client` 生成类型的唯一来源，保证客户端与后端契约同批演进。
