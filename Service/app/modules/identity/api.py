@@ -637,7 +637,7 @@ def get_online_members(
     _require_permission(actor_view, "members.read")
     rows = online_members.list_online_members(_tenant_id(session_id), limit=limit)
     response.headers["Cache-Control"] = "private, no-store"
-    return SingleEnvelope(data=rows, trace_id=_trace()).model_dump()
+    return _envelope(rows)
 
 
 @org_router.get(

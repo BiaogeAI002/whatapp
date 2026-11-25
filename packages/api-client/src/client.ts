@@ -666,10 +666,7 @@ export class ApiClient {
   }
 
   listOnlineMembers(input: { limit?: number } = {}): Promise<Envelope<OnlineMemberView[]>> {
-    const params = new URLSearchParams()
-    if (input.limit !== undefined) params.set('limit', String(input.limit))
-    const query = params.toString()
-    return this.request<Envelope<OnlineMemberView[]>>(`/api/v1/online-members${query ? `?${query}` : ''}`)
+    return this.request<Envelope<OnlineMemberView[]>>(`/api/v1/online-members${queryString(input)}`)
   }
 
   updateMember(id: string, body: PatchMemberRequest, version: number, idempotencyKey: string): Promise<Envelope<MemberView>> {

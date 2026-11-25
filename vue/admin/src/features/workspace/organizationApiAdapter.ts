@@ -41,9 +41,15 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
     invitationToken: undefined as string | undefined,
   })
 
+  function normalizeError(error: unknown, fallback: string): ApiError {
+    if (error instanceof ApiError) return error
+    const message = error instanceof Error && error.message ? error.message : fallback
+    return new ApiError('NETWORK', message, 0)
+  }
   function failure(error: unknown) {
-    state.error = error instanceof ApiError ? error : undefined
-    state.state = error instanceof ApiError && error.status === 403 ? 'forbidden' : error instanceof ApiError && [409, 428].includes(error.status) ? 'conflict' : 'error'
+    const normalized = normalizeError(error, '成员 API 请求失败')
+    state.error = normalized
+    state.state = normalized.status === 403 ? 'forbidden' : [409, 428].includes(normalized.status) ? 'conflict' : 'error'
   }
   function replace<T>(target: T[], rows: T[]) {
     target.splice(0, target.length, ...rows)
@@ -53,7 +59,21 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
     state.error = undefined
   }
 
+  function reset() {
+    replace(state.organizations, [])
+    replace(state.members, [])
+    replace(state.onlineMembers, [])
+    state.organizationCursor = null
+    state.memberCursor = null
+    state.onlineMembersError = undefined
+    state.error = undefined
+    state.state = 'idle'
+    state.draftDirty = false
+    state.invitationToken = undefined
+  }
+
   return Object.assign(state, {
+    reset,
     async loadOrganizations(input: { limit?: number; cursor?: string } = {}) {
       state.state = 'loading'
       try {
@@ -92,7 +112,7 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
         return result.data
       } catch (error) {
         replace(state.onlineMembers, [])
-        state.onlineMembersError = error instanceof ApiError ? error : undefined
+        state.onlineMembersError = normalizeError(error, '在线成员读取失败')
         return undefined
       }
     },

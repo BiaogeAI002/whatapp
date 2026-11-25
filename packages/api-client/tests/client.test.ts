@@ -76,6 +76,19 @@ describe('ApiClient', () => {
     expect(result.trace_id).toBe('trace-online')
   })
 
+  it('omits the online-members query string when no limit is requested', async () => {
+    let requested = ''
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown) => {
+        requested = String(input)
+        return jsonResponse(200, { data: [], trace_id: 'trace-online-empty' })
+      }) as unknown as typeof fetch,
+    })
+    const result = await client.listOnlineMembers()
+    expect(requested).toBe('/api/v1/online-members')
+    expect(result.data).toEqual([])
+  })
+
   it('sends manual reconciliation with CSRF, version and idempotency', async () => {
     const requests: Array<{ input: unknown; init?: RequestInit }> = []
     const client = new ApiClient({
