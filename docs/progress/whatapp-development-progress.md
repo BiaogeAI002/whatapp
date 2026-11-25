@@ -1,12 +1,10 @@
 # WhatApp 前端 / 后端开发进度
 
-## 当前整体进度（2026-11-04）
+## 当前整体进度（接管基线 `main@cbeba4f`）
 
 当前处于**核心业务切片已落地、继续完成功能域闭环**的阶段。原 REV-016–042 共 **27 / 27** 项技术补审债务已关闭，可以按产品功能继续推进；全部产品功能与生产发布仍有未完成范围。
 
-2026-11-23 主线整合：F19.01-A 六字段文本品牌已接入；F21.01-E/F 继续采用
-加固版运行日志和在线成员；F11 Wave-1 已通过合并后 1471 后端用例与全前端门禁，
-等待独立复审、组合 Chrome 和远端 CI。
+F19.01-A、F21 Wave-2 和 F11 Wave-1 已入主线。F11 Wave-1 独立复评、六面组合 Chrome/MySQL 及最终主线本地全量已有证据；远端 CI 未执行。当前待办见[接管债务台账](../delivery/DEBT-LEDGER.md)。
 
 ### 功能域全景
 
@@ -49,7 +47,7 @@ schedule/send/quota。F19 系统设置和 F21 审计导出不属于本批主线�
 
 - **已推送基线**：本次进度更新开始前 `main = origin/main = 722a0da`。`27ce5fd` / `c6389ac` 为两批代码修复，`833aab6` 为补审合并/推送收口记录；本次后续 docs-only 提交编号以 Git 历史为准。
 - **审核**：REV-016–042 的 27 项完成当前 GPT 直接代码补审；REV-043–046 已复查并合并。没有有效第二代理报告。REV-003 仍按契约变更触发；未实现能力的专项审查及生产 OPS-001 保留。
-- **最近已记录的代码门禁**：后端真实 MySQL **1305 passed**，line **92.92%** / branch **80.93%**；Admin **299**、Client **56**；合并后定向 **67 passed**。来自已保存报告，本次文档更新未重跑全量或浏览器。
+- **REV-016–042 补审的历史代码门禁**：后端真实 MySQL **1305 passed**，line **92.92%** / branch **80.93%**；Admin **299**、Client **56**；合并后定向 **67 passed**。来自已保存报告，本次文档更新未重跑全量或浏览器。
 - **本次文档阶段补验**：delivery/contracts 共 **15 passed**；HTTP TestClient 沙箱内停滞已定位为 socketpair/AnyIO 通信受限，同环境沙箱外通过。没有为此修改产品代码或安装依赖。
 - **生产边界**：WABK2 已做真实隔离 MySQL 恢复，不代表生产 RPO/RTO 通过；当前 CLI 拒绝 WABK1。真实 SMTP smoke、跨区/对象存储恢复、生产部署及尚未批准的 DEC 均未因技术补审关闭。
 - **F21.02-H1C 集成分支**：后端 hardening 与前端 `has_retry_child`
@@ -57,12 +55,12 @@ schedule/send/quota。F19 系统设置和 F21 审计导出不属于本批主线�
   串行化、全局 User/角色/权限撤权、worker DNS/激活前复验、取消计数语义和
   筛选刷新后的重试入口。[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952)
   通过后端 1357 passed / line 92.83% / branch 80.81% 和前端全量门禁。
-  该分支尚未并入 `main`；F21 整体仍是部分完成。API21 手写
+  `286ca25` 已是当前 `main` 祖先；F21 整体仍是部分完成。API21 手写
   `OPENAPI-31.json` 已由独立契约分支收口；真实 Chrome 已复验取消计数保持
   `(3,1,2)`、`JOB_CANCELLED` 展示与 retry child。收口批次代码提交 `7c048e8`
   的 [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
   通过后端 1358 passed / line 92.83% / branch 80.81% 与前端全量门禁；
-  不改变 `main`。
+  `7c048e8` 已是当前 `main` 祖先。
 - **F11.01-A 独立切片**：`integration/f11-wave1` 已接通模板读取/诚实失败、
   Campaign draft、受众/逐人变量、最新 marketing consent 资格、validation
   Job、验证后收件人预览和无媒体内容预设。收件人预览只读当前 hash 未变且
@@ -72,7 +70,7 @@ schedule/send/quota。F19 系统设置和 F21 审计导出不属于本批主线�
   唯一库全后端 **1445 passed / 24:30**，line **92.79%** / branch
   **80.51%**，Admin 347、API Client 62、workspace 全量与迁移检查通过。完整
   F11.01/AC11.01 的 schedule/send/report/media/带媒体预设仍未完成；
-  REV-050 等待 GPT 合并审查，不合并 `main`。
+  REV-050 独立复评通过并已入 `main`；组合 Chrome/MySQL 与最终主线门禁见[复审任务](../delivery/F11-WAVE1-GPT-REVIEW-TASK.md)。
 
 详细依据：[任务清单](../delivery/TASKS.md)、[前后端接入矩阵](../delivery/FRONTEND-API-INTEGRATION-MATRIX.md)、[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)、[首批补审](../delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批补审与机器结果](../delivery/REV-025-042-TECHNICAL-REVIEW.md)、[影响登记](../delivery/IMPACT-REGISTER.md)、[工作记录](../WORK-LOG.md)。文档进度与 PNG/SVG 图片分开维护；本次保留已有图片，不把旧图当作最新状态证据，也不以图片替换 Mermaid 源码。
 
