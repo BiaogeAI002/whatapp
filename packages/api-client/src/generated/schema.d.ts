@@ -931,8 +931,8 @@ export interface paths {
         /** List Conversation Messages */
         get: operations["list_conversation_messages_api_v1_conversations__id__messages_get"];
         put?: never;
-        /** Send Conversation Text */
-        post: operations["send_conversation_text_api_v1_conversations__id__messages_post"];
+        /** Send Conversation Message */
+        post: operations["send_conversation_message_api_v1_conversations__id__messages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6020,6 +6020,32 @@ export interface components {
             /** Summary */
             summary: string;
         };
+        /** SendMediaMessageRequest */
+        SendMediaMessageRequest: {
+            business_basis: components["schemas"]["InboundReplyBasis"];
+            /** Caption */
+            caption?: string | null;
+            /**
+             * Client Message Id
+             * Format: uuid
+             */
+            client_message_id: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "media";
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "service";
+        };
         /** SendTextMessageRequest */
         SendTextMessageRequest: {
             business_basis: components["schemas"]["InboundReplyBasis"];
@@ -6029,8 +6055,8 @@ export interface components {
              */
             client_message_id: string;
             /**
-             * Kind
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "text";
             /**
@@ -6733,9 +6759,9 @@ export interface components {
             mime: string;
             /**
              * Purpose
-             * @constant
+             * @enum {string}
              */
-            purpose: "contact_import";
+            purpose: "contact_import" | "message_attachment";
             /** Size Bytes */
             size_bytes: number;
         };
@@ -14851,7 +14877,7 @@ export interface operations {
             };
         };
     };
-    send_conversation_text_api_v1_conversations__id__messages_post: {
+    send_conversation_message_api_v1_conversations__id__messages_post: {
         parameters: {
             query?: never;
             header: {
@@ -14865,7 +14891,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SendTextMessageRequest"];
+                "application/json": components["schemas"]["SendTextMessageRequest"] | components["schemas"]["SendMediaMessageRequest"];
             };
         };
         responses: {

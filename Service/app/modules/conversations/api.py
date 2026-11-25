@@ -29,6 +29,12 @@ ERROR_RESPONSES = {
     **AUTH_ERROR_RESPONSES,
     428: {"model": ErrorBody},
 }
+# 媒体发送把 409（能力/文件状态/额度）与 422（类型/大小）显式写进契约。
+SEND_MESSAGE_RESPONSES = {
+    **ERROR_RESPONSES,
+    409: {"model": ErrorBody},
+    422: {"model": ErrorBody},
+}
 
 
 def _guard(
@@ -286,7 +292,7 @@ def list_reply_bases(
     status_code=202,
     response_model=SingleEnvelope[sch.MessageView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], SEND_MESSAGE_RESPONSES),
     openapi_extra={
         "parameters": [
             {
@@ -303,22 +309,34 @@ def list_reply_bases(
         ]
     },
 )
-def send_conversation_text(
+def send_conversation_message(
     id: UUID,
-    body: sch.SendTextMessageRequest,
+    body: sch.SendMessageRequest,
     request: Request,
 ):
     actor, session_id = _guard(request, "messages.send", mutation=True)
     _require_idempotency_key(request)
-    row, _ = outbound.enqueue_text_message(
-        _tenant_id(session_id),
-        _member_id(actor),
-        str(id),
-        settings=request.app.state.settings,
-        client_message_id=str(body.client_message_id),
-        text=body.text,
-        business_basis_id=str(body.business_basis.id),
-    )
+    if body.kind == "media":
+        row, _ = outbound.enqueue_media_message(
+            _tenant_id(session_id),
+            _member_id(actor),
+            str(id),
+            settings=request.app.state.settings,
+            client_message_id=str(body.client_message_id),
+            file_id=str(body.file_id),
+            caption=body.caption,
+            business_basis_id=str(body.business_basis.id),
+        )
+    else:
+        row, _ = outbound.enqueue_text_message(
+            _tenant_id(session_id),
+            _member_id(actor),
+            str(id),
+            settings=request.app.state.settings,
+            client_message_id=str(body.client_message_id),
+            text=body.text,
+            business_basis_id=str(body.business_basis.id),
+        )
     return SingleEnvelope(data=row, trace_id=get_request_id())
 
 

@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -134,6 +134,28 @@ class SendTextMessageRequest(StrictRequest):
         if not value.strip():
             raise ValueError("text must not be blank")
         return value
+
+
+class SendMediaMessageRequest(StrictRequest):
+    client_message_id: UUID
+    kind: Literal["media"]
+    file_id: UUID
+    caption: str | None = Field(default=None, min_length=1, max_length=1024)
+    purpose: Literal["service"]
+    business_basis: InboundReplyBasis
+
+    @field_validator("caption")
+    @classmethod
+    def caption_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("caption must not be blank")
+        return value
+
+
+SendMessageRequest = Annotated[
+    SendTextMessageRequest | SendMediaMessageRequest,
+    Field(discriminator="kind"),
+]
 
 
 class ReplyBasisView(BaseModel):
