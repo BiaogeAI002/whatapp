@@ -1,5 +1,8 @@
+x-default-logging: &default-logging {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+
 services:
   smtp-capture:
+    logging: *default-logging
     image: python:3.12-alpine
     container_name: wa-api-t03-smtp-capture-test
     restart: unless-stopped
@@ -26,6 +29,7 @@ services:
       - infra_default
 
   backend:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-test
     restart: unless-stopped
@@ -56,6 +60,7 @@ services:
       - evolution-smoke-net
 
   worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-worker-test
     restart: unless-stopped
@@ -80,6 +85,7 @@ services:
       - evolution-smoke-net
 
   message-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-message-worker-test
     restart: unless-stopped
@@ -104,6 +110,7 @@ services:
       - evolution-smoke-net
 
   message-media-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-message-media-worker-test
     restart: unless-stopped
@@ -133,6 +140,7 @@ services:
       - evolution-smoke-net
 
   message-reconciliation-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-message-reconciliation-worker-test
     restart: unless-stopped
@@ -157,6 +165,7 @@ services:
       - evolution-smoke-net
 
   platform-job-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-platform-job-worker-test
     restart: unless-stopped
@@ -180,6 +189,7 @@ services:
       - infra_default
 
   notification-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-notification-worker-test
     restart: unless-stopped
@@ -204,6 +214,7 @@ services:
       - infra_default
 
   keyword-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-keyword-worker-test
     restart: unless-stopped
@@ -228,6 +239,7 @@ services:
       - evolution-smoke-net
 
   contact-import-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-contact-import-worker-test
     restart: unless-stopped
@@ -252,6 +264,7 @@ services:
       - evolution-smoke-net
 
   clamav:
+    logging: *default-logging
     image: clamav/clamav:stable
     container_name: wa-api-t03-clamav-test
     restart: unless-stopped
@@ -267,6 +280,7 @@ services:
       - infra_default
 
   file-scan-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-file-scan-worker-test
     restart: unless-stopped
@@ -297,6 +311,7 @@ services:
       - infra_default
 
   export-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-export-worker-test
     restart: unless-stopped
@@ -321,6 +336,7 @@ services:
       - infra_default
 
   privacy-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-privacy-worker-test
     restart: unless-stopped
@@ -345,6 +361,7 @@ services:
       - infra_default
 
   privacy-erase-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-privacy-erase-worker-test
     restart: unless-stopped
@@ -369,6 +386,7 @@ services:
       - infra_default
 
   file-delete-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-file-delete-worker-test
     restart: unless-stopped
@@ -393,6 +411,7 @@ services:
       - infra_default
 
   file-retention-worker:
+    logging: *default-logging
     image: infra-backend:latest
     container_name: wa-api-t03-file-retention-worker-test
     restart: unless-stopped
