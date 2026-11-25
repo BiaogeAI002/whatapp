@@ -13,8 +13,7 @@
   对应 F21.02-E/F-A 的验收边界。
 - 验证：Agent Quality `check` 两项均 passed；真实 `SessionStart` hook 通过；
   工具 32 tests passed，line 100% / branch 94.16%；`make docs-check` 265 paths
-  0 errors。未推送、未合并；修复分支
-  `fix/agent-quality-hook-blockers`。
+  0 errors。PR #10 已合并 `main@692a69a`；远端修复分支已删除。
 
 ## 2026-11-24：F06.02B 集成合并与 REV-051 复审修正
 
