@@ -1,4 +1,4 @@
-.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract check-contract-coverage dev-backend dev-admin docs-check check check-fast check-db ci-status
+.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract check-contract-coverage dev-backend dev-admin docs-check check check-fast check-db ci-status worker-status
 
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
@@ -83,6 +83,9 @@ check-fast: ## 切片快速门禁：工具测试、无库后端单测和前端�
 
 ci-status: ## 查询 GitHub Actions 最新 CI 结果（私有仓库需 GITHUB_TOKEN 或 gh auth login）
 	python3 scripts/ci_status.py
+
+worker-status: ## 逐个 worker 跑 --status（未接入的打印「未接入」不计失败；任一降级/失败即非 0）
+	python3 scripts/worker_status.py
 
 check-db: ## 必须使用以 _test 结尾的专用 MySQL schema
 	cd Service && test -n "$$DATABASE_URL" && uv run python -c 'import os; from sqlalchemy.engine import make_url; schema = make_url(os.environ["DATABASE_URL"]).database or ""; assert schema.endswith("_test"), "DATABASE_URL must target an isolated _test schema"' && uv run alembic upgrade head && uv run alembic downgrade 91fc1cc2c8c1 && uv run alembic upgrade head && REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json && uv run python scripts/check_coverage.py coverage.json && uv run ruff check app tests scripts && uv run mypy app
