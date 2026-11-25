@@ -59,8 +59,10 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             name="chk_files_purpose",
         ),
         CheckConstraint(
+            # message_attachment 两个方向共用：入站由服务端拉取（created_by NULL），
+            # 出站由 M 上传（created_by=member）。
             "(purpose IN ('contact_import','export') AND created_by IS NOT NULL) "
-            "OR (purpose='message_attachment' AND created_by IS NULL)",
+            "OR (purpose='message_attachment')",
             name="chk_files_creator_shape",
         ),
         CheckConstraint(
@@ -70,7 +72,10 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             name="chk_files_status",
         ),
         CheckConstraint(
-            "(status='pending_upload' AND purpose='contact_import' "
+            # 出站媒体复用上传三件套：pending_upload 必须允许 message_attachment，
+            # 终态不再要求 created_by IS NULL（入站 NULL / 出站成员均可）。
+            "(status='pending_upload' "
+            "AND purpose IN ('contact_import','message_attachment') "
             "AND sha256 IS NULL AND upload_token_hash IS NOT NULL "
             "AND upload_expires_at IS NOT NULL AND created_by IS NOT NULL) OR "
             "(status<>'pending_upload' AND sha256 IS NOT NULL "
@@ -78,8 +83,7 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             "((purpose='contact_import' AND upload_expires_at IS NOT NULL) "
             "OR (purpose='export' AND upload_expires_at IS NULL))) OR "
             "(status<>'pending_upload' AND purpose='message_attachment' "
-            "AND sha256 IS NOT NULL AND upload_token_hash IS NULL "
-            "AND upload_expires_at IS NULL AND created_by IS NULL)",
+            "AND sha256 IS NOT NULL AND upload_token_hash IS NULL)",
             name="chk_files_upload_terminal_shape",
         ),
         Index(
