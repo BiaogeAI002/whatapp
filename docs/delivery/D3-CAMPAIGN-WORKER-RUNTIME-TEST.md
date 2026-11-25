@@ -9,8 +9,18 @@
 - 只做编排与文档：`infra/t03/compose.yml` 的 `campaign-worker` 服务、
   `make worker-status`、`scripts/worker_status.py`、`infra/README.md` 口径、本文件。
 - 不改 `Service/` 产品代码，不改 `--status` 契约，不做多副本与心跳续租。
-- 单副本：worker 启动取 `GET_LOCK('campaign_worker', 0)`，拿不到即 ERROR + `exit 1`；
+  （2026-11-25 的运行语义硬化是独立分支 `fix/d3-worker-hardening`，改的是 worker 产品代码，见下节。）
+- 单副本：worker 启动取 `GET_LOCK('campaign_worker', 30)`；
   compose 明确不配 `deploy.replicas`，也不要 `--scale campaign-worker=2`。
+
+## 运行语义（2026-11-25 硬化）
+
+- **锁冲突不退出**：另一个实例持有锁时记 `worker_singleton_blocked`（含 `attempt`、
+  `backoff_seconds`），按 1s→2s→…→30s 退避重试，进程保持存活；拿到锁后记
+  `worker_singleton_acquired`。`restart: unless-stopped` 下返回非 0 只会变成
+  「重启→仍拿不到→再 exit」的紧循环，所以不再用退出码表达「另一个实例在干活」。
+- **配置错误才退出**：缺 `DATABASE_URL` 记 `worker_config_invalid` 并 `exit 1`
+  （重试不会自愈）；参数错误由 argparse 处理。
 
 ## 环境口径
 
@@ -30,7 +40,8 @@ make t03-up
 docker compose -f infra/t03/compose.yml --project-directory infra/t03 ps campaign-worker
 ```
 
-只起一个副本。第二个实例启动会因 `GET_LOCK` 失败 `exit 1`，这是设计行为，不是配置错误。
+只起一个副本。第二个实例**不会退出**：它等锁重试（日志 `worker_singleton_blocked`，
+`backoff_seconds` 递增），前一个实例释放锁后接手，期间不领 Job。
 
 ## 状态门禁
 

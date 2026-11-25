@@ -65,7 +65,9 @@ def test_status_db_unreachable_exits_two(monkeypatch, capsys):
 
 
 def _patch_worker(monkeypatch, run_one, *, lock=_LOCK):
-    settings = SimpleNamespace(log_output="stdout")
+    settings = SimpleNamespace(
+        log_output="stdout", database_url="mysql+pymysql://root:root@127.0.0.1/wa"
+    )
     monkeypatch.setattr(worker, "_settings", lambda: settings)
     monkeypatch.setattr(worker, "configure_logging", lambda value: None)
     monkeypatch.setattr(worker, "_acquire_singleton", lambda: lock)
@@ -94,16 +96,107 @@ def test_main_status_does_not_start_worker(monkeypatch):
     assert worker.main(["--status"]) == 2
 
 
-def test_main_refuses_second_instance(monkeypatch, caplog):
+class _StopWaiting(Exception):
+    """测试用：让「永不退出」的等待循环停下来。"""
+
+
+def _stop_after(monkeypatch, sleeps: list[float], limit: int) -> None:
+    def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) >= limit:
+            raise _StopWaiting
+
+    monkeypatch.setattr(worker.time, "sleep", fake_sleep)
+
+
+def test_second_instance_waits_for_the_lock_instead_of_exiting(monkeypatch, caplog):
     run_one_called = []
     _patch_worker(monkeypatch, lambda: run_one_called.append(True) or True, lock=None)
+    sleeps: list[float] = []
+    _stop_after(monkeypatch, sleeps, limit=3)
+
+    with caplog.at_level(logging.ERROR, logger=worker.logger.name):
+        with pytest.raises(_StopWaiting):
+            worker.main(["--once"])
+
+    assert run_one_called == []
+    blocked = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "worker_singleton_blocked"
+    ]
+    assert len(blocked) == 3
+    assert [record.attempt for record in blocked] == [1, 2, 3]
+    assert [record.backoff_seconds for record in blocked] == [1.0, 2.0, 4.0]
+    # 退避递增，且没有走到 exit 1：第二个实例保持存活。
+    assert sleeps == [1.0, 2.0, 4.0]
+
+
+def test_worker_starts_after_the_previous_instance_releases_the_lock(monkeypatch, caplog):
+    calls = {"acquire": 0}
+
+    def acquire():
+        calls["acquire"] += 1
+        return None if calls["acquire"] < 3 else _LOCK
+
+    _patch_worker(monkeypatch, lambda: True)
+    monkeypatch.setattr(worker, "_acquire_singleton", acquire)
+    sleeps: list[float] = []
+    monkeypatch.setattr(worker.time, "sleep", sleeps.append)
+
+    with caplog.at_level(logging.INFO, logger=worker.logger.name):
+        assert worker.main(["--once"]) == 0
+
+    assert calls["acquire"] == 3
+    assert sleeps == [1.0, 2.0]
+    acquired = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "worker_singleton_acquired"
+    ]
+    assert len(acquired) == 1
+    assert acquired[0].attempt == 3
+
+
+def test_singleton_lock_waits_thirty_seconds_before_giving_up(monkeypatch):
+    captured: dict[str, object] = {}
+
+    class FakeSession:
+        def execute(self, statement, params):
+            captured.update(params)
+            captured["sql"] = str(statement)
+
+            class Result:
+                def scalar_one(self):
+                    return 1
+
+            return Result()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(worker.db, "session", lambda: FakeSession())
+    assert worker._acquire_singleton() is not None
+    assert captured["name"] == "campaign_worker"
+    assert captured["timeout"] == worker.SINGLETON_LOCK_TIMEOUT_SECONDS == 30
+    assert "GET_LOCK" in str(captured["sql"])
+
+
+def test_missing_database_url_exits_as_a_config_error(monkeypatch, caplog):
+    run_one_called = []
+    _patch_worker(monkeypatch, lambda: run_one_called.append(True) or True)
+    monkeypatch.setattr(
+        worker,
+        "_settings",
+        lambda: SimpleNamespace(log_output="stdout", database_url=""),
+    )
 
     with caplog.at_level(logging.ERROR, logger=worker.logger.name):
         assert worker.main(["--once"]) == 1
 
     assert run_one_called == []
     assert any(
-        getattr(record, "event", None) == "worker_singleton_blocked"
+        getattr(record, "event", None) == "worker_config_invalid"
         for record in caplog.records
     )
 
@@ -147,6 +240,9 @@ def test_main_once_failure_returns_one_without_retry(monkeypatch, caplog):
 
 
 def test_worker_forces_stdout_logging(monkeypatch):
+    # log_dir 默认相对路径：t03 把仓库挂进容器，开 file handler 会往产品仓库里写。
+    assert worker._settings().log_output == "stdout"
+
     captured = {}
     monkeypatch.setattr(
         worker,
@@ -156,6 +252,13 @@ def test_worker_forces_stdout_logging(monkeypatch):
     monkeypatch.setattr(worker, "_acquire_singleton", lambda: object())
     monkeypatch.setattr(worker, "_release_singleton", lambda value: None)
     monkeypatch.setattr(worker, "run_one", lambda: True)
+    monkeypatch.setattr(
+        worker,
+        "_settings",
+        lambda: SimpleNamespace(
+            log_output="stdout", database_url="mysql+pymysql://root:root@127.0.0.1/wa"
+        ),
+    )
 
     assert worker.main(["--once"]) == 0
     assert captured == {"log_output": "stdout"}
@@ -173,6 +276,21 @@ def test_worker_started_event_is_rendered_by_json_formatter():
     assert payload["msg"] == "Worker started"
     assert payload["worker"] == "campaign_worker"
     assert payload["interval_seconds"] == 2.0
+
+
+def test_retry_fields_are_rendered_by_json_formatter():
+    record = logging.LogRecord(
+        worker.logger.name, logging.ERROR, __file__, 1, "ignored", (), None
+    )
+    record.event = "worker_singleton_blocked"
+    record.worker = "campaign_worker"
+    record.attempt = 2
+    record.backoff_seconds = 2.0
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["event"] == "worker_singleton_blocked"
+    assert payload["msg"] == "Worker singleton lock not acquired"
+    assert payload["attempt"] == 2
+    assert payload["backoff_seconds"] == 2.0
 
 
 def test_half_lease_event_is_rendered_by_json_formatter():
