@@ -8,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 from time import monotonic
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import db
@@ -24,12 +25,86 @@ from app.modules.contacts.service import mask_phone
 from app.modules.conversations.models import Contact
 from app.modules.identity.models import JobRun, Membership, User
 from app.modules.identity.repository import permissions
-from app.modules.identity.services.common import ServiceError
+from app.modules.identity.services.common import ServiceError, rowcount
 
 _AUDIENCE_LIMIT = 10_000
 _LEASE_SECONDS = 60
+# 受众上限 10000，单次校验可能超过一个租约；按 ~1/3 租约续期，`--status` 的
+# expired_leases 才恢复成真正的「worker 死了」信号，而不是「这次校验比较久」。
+_LEASE_RENEW_SECONDS = 20
 
 logger = logging.getLogger(__name__)
+
+
+class _LeaseLost(Exception):
+    """本次处理已不持有该作业：lease_generation/status 变了。
+
+    丢了单必须立刻中止且**不写终态**——旧持有者写 succeeded/failed 都会污染
+    赢家的结果行（终态污染，不是双计算）。`stage` 区分是在续期时发现的还是
+    在终态写时发现的，便于取证。
+    """
+
+    def __init__(self, stage: str) -> None:
+        super().__init__(stage)
+        self.stage = stage
+
+
+def _renew_lease(
+    *,
+    tenant_id: str,
+    job_id: str,
+    generation: int,
+    campaign_id: str,
+) -> bool:
+    """Renew this worker's own lease on a separate, immediately committed connection.
+
+    续期必须对 `--status`（另一条连接）可见，所以不能写进主事务：主事务提交前
+    的写入对外不可见。反过来，主事务也刻意不锁 job 行，否则这个独立的 UPDATE
+    会一直等行锁（实测：`FOR UPDATE` 持有期间，另一连接的 UPDATE 阻塞到
+    `innodb_lock_wait_timeout`）。租约 CAS 用 `lease_generation` 表达，和领取
+    路径同语义。
+
+    返回值区分两种失败：瞬时 DB 错误返回 False（20s 后重试即可）；CAS 不中
+    （generation/status 变了）抛 `_LeaseLost`，调用方必须立即中止且不写终态。
+    """
+    current = datetime.now(UTC).replace(tzinfo=None)
+    try:
+        with db.session() as session:
+            result = session.execute(
+                update(JobRun)
+                .where(
+                    JobRun.tenant_id == tenant_id,
+                    JobRun.id == job_id,
+                    JobRun.lease_generation == generation,
+                    JobRun.status == "running",
+                )
+                .values(lease_until=current + timedelta(seconds=_LEASE_SECONDS))
+                .execution_options(synchronize_session=False)
+            )
+            session.commit()
+    except SQLAlchemyError:
+        logger.warning(
+            "campaign validation lease renewal failed",
+            exc_info=True,
+            extra={
+                "event": "worker_lease_renewal_failed",
+                "job_id": job_id,
+                "campaign_id": campaign_id,
+            },
+        )
+        return False
+    if rowcount(result) != 1:
+        raise _LeaseLost("renewal")
+    logger.info(
+        "campaign validation lease renewed",
+        extra={
+            "event": "worker_lease_renewed",
+            "job_id": job_id,
+            "campaign_id": campaign_id,
+            "lease_seconds": _LEASE_SECONDS,
+        },
+    )
+    return True
 
 
 def _validation_token(
@@ -167,6 +242,7 @@ def _run_validation(
     job: JobRun,
     campaign: Campaign,
     validation: CampaignValidation,
+    generation: int,
 ) -> None:
     validation_started = monotonic()
     conditions = _recipient_conditions(tenant_id, campaign.audience)
@@ -287,8 +363,10 @@ def _run_validation(
         )
     )
     slow_warned = False
+    renewed_at = 0.0
     for contact in deduped.values():
-        if not slow_warned and monotonic() - validation_started > _LEASE_SECONDS / 2:
+        elapsed = monotonic() - validation_started
+        if not slow_warned and elapsed > _LEASE_SECONDS / 2:
             slow_warned = True
             logger.warning(
                 "campaign validation exceeded half lease",
@@ -296,8 +374,18 @@ def _run_validation(
                     "event": "campaign_validation_slow",
                     "job_id": job.id,
                     "campaign_id": campaign.id,
-                    "elapsed_seconds": round(monotonic() - validation_started, 3),
+                    "elapsed_seconds": round(elapsed, 3),
                 },
+            )
+        if elapsed - renewed_at >= _LEASE_RENEW_SECONDS:
+            renewed_at = elapsed
+            # 瞬时 DB 失败返回 False：租约继续衰减，下一个 20s 再试。CAS 丢失会
+            # 抛 `_LeaseLost` 直接中止——继续跑只会把假降级再带回来。
+            _renew_lease(
+                tenant_id=tenant_id,
+                job_id=job.id,
+                generation=generation,
+                campaign_id=campaign.id,
             )
         source_row = source_rows.get(contact.id)
         # 同意事件是最终依据；联系人 suppressed 字段即使因历史写入短暂滞后，
@@ -410,17 +498,34 @@ def _run_validation(
             expires_at=validation.expires_at,
         ).encode()
     ).hexdigest()
+    # 终态写条件化：GET_LOCK 失效（wait_timeout 静默掉锁、部署重叠）时旧持有者
+    # 可能已经不是作业所有者；盲写会把赢家的有效结果覆盖成 failed 指向（终态污染）。
+    finished = session.execute(
+        update(JobRun)
+        .where(
+            JobRun.tenant_id == tenant_id,
+            JobRun.id == job.id,
+            JobRun.lease_generation == generation,
+            JobRun.status == "running",
+        )
+        .values(
+            status="succeeded",
+            lease_until=None,
+            processed=eligible + suppressed + len(errors),
+            succeeded=eligible,
+            # Business validation issues are result facts, not an infrastructure failure.
+            failed=0,
+            result_resource_type="campaign_validation",
+            result_resource_id=validation.id,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if rowcount(finished) != 1:
+        raise _LeaseLost("terminal")
+    # campaign 行自本事务开始就被 FOR UPDATE 持有，写它不会与赢家交错。
     campaign.status = "draft"
     campaign.validation_hash = campaign.config_hash
     campaign.validation_expires_at = validation.expires_at
-    job.status = "succeeded"
-    job.lease_until = None
-    job.processed = eligible + suppressed + len(errors)
-    job.succeeded = eligible
-    # Business validation issues are result facts, not an infrastructure failure.
-    job.failed = 0
-    job.result_resource_type = "campaign_validation"
-    job.result_resource_id = validation.id
 
 
 def _process_claimed_validation(
@@ -429,10 +534,14 @@ def _process_claimed_validation(
     tenant_id, job_id, campaign_id, expected_version, generation = claimed
     try:
         with db.session() as session:
+            # 长事务不锁 job 行：受众循环里要按 ~20s 用独立连接续租，行锁会让
+            # 那次 UPDATE 阻塞到 innodb_lock_wait_timeout，续租永远落不了地。
+            # 归属用领取时递增的 lease_generation 做 CAS；单实例（GET_LOCK）下
+            # 本次处理期间不会有别的进程改 generation。
             job = session.execute(
-                select(JobRun)
-                .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
-                .with_for_update()
+                select(JobRun).where(
+                    JobRun.tenant_id == tenant_id, JobRun.id == job_id
+                )
             ).scalar_one()
             if job.lease_generation != generation or job.status != "running":
                 return False
@@ -477,8 +586,22 @@ def _process_claimed_validation(
                 job=job,
                 campaign=campaign,
                 validation=validation,
+                generation=generation,
             )
             session.commit()
+    except _LeaseLost as lost:
+        # 丢了单：回滚本次物化行，不写任何终态，让赢家独占该作业行。
+        logger.warning(
+            "campaign validation lost its job lease",
+            extra={
+                "event": "worker_lease_lost",
+                "job_id": job_id,
+                "campaign_id": campaign_id,
+                "lease_generation": generation,
+                "lease_stage": lost.stage,
+            },
+        )
+        return False
     except Exception as exc:
         with db.session() as session:
             job = session.execute(
@@ -486,6 +609,9 @@ def _process_claimed_validation(
                 .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
                 .with_for_update()
             ).scalar_one()
+            if job.lease_generation != generation or job.status != "running":
+                # 已经不是我们的作业：旧持有者闭嘴，不写别人的终态。
+                return False
             campaign = session.execute(
                 select(Campaign)
                 .where(Campaign.tenant_id == tenant_id, Campaign.id == campaign_id)

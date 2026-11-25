@@ -9,8 +9,46 @@
 - 只做编排与文档：`infra/t03/compose.yml` 的 `campaign-worker` 服务、
   `make worker-status`、`scripts/worker_status.py`、`infra/README.md` 口径、本文件。
 - 不改 `Service/` 产品代码，不改 `--status` 契约，不做多副本与心跳续租。
-- 单副本：worker 启动取 `GET_LOCK('campaign_worker', 0)`，拿不到即 ERROR + `exit 1`；
+  （2026-11-25 的运行语义硬化是独立分支 `fix/d3-worker-hardening`，改的是 worker 产品代码，见下节。）
+- 单副本：worker 启动取 `GET_LOCK('campaign_worker', 30)`；
   compose 明确不配 `deploy.replicas`，也不要 `--scale campaign-worker=2`。
+
+## 运行语义（2026-11-25 硬化）
+
+- **锁冲突不退出**：另一个实例持有锁时记 `worker_singleton_blocked`（含 `attempt`、
+  `backoff_seconds`），按 1s→2s→…→30s 退避重试，进程保持存活；拿到锁后记
+  `worker_singleton_acquired`。`restart: unless-stopped` 下返回非 0 只会变成
+  「重启→仍拿不到→再 exit」的紧循环，所以不再用退出码表达「另一个实例在干活」。
+- **配置错误才退出**：缺 `DATABASE_URL` 记 `worker_config_invalid` 并 `exit 1`
+  （重试不会自愈）；参数错误由 argparse 处理。
+- **启动时 DB 不可达同样退避**：`GET_LOCK` 需要 DB 连接，连不上记
+  `worker_db_unavailable`（含 `attempt`、`backoff_seconds`）并按同一退避节奏重试，
+  不瞬时退出；DB 恢复后自动接管，不依赖容器重启。
+- **长校验续租**：受众循环里约每 20s 用**独立连接**续一次自己的租约
+  （`UPDATE job_runs SET lease_until=now()+60s WHERE tenant_id/id/lease_generation/status='running'`，
+  提交后才对 `--status` 可见），成功记 `worker_lease_renewed`、失败记
+  `worker_lease_renewal_failed`。受众上限 10000，单次校验可能超过 60s 租约；
+  续租后 `expired_leases` 才是真正的「worker 死了」信号，健康 worker 跑长作业
+  不会被判降级。
+- **续期返回值必须看**：瞬时 DB 失败记 `worker_lease_renewal_failed`，20s 后重试；
+  CAS 不中（`lease_generation`/`status` 变了）= 丢了单，抛 `_LeaseLost`，立即中止、
+  回滚本次物化行并**不写终态**，记 `worker_lease_lost`（`lease_stage=renewal`）。
+  否则持续失败会让租约过期，`--status` 又翻成 `expired_leases>0`/`exit 1`，
+  这个修复本来要消灭的假降级就回来了。
+- **终态写条件化**：成功终态改成
+  `UPDATE job_runs ... WHERE tenant_id/id/lease_generation/status='running'`，
+  `rowcount != 1` 抛 `_LeaseLost`（`lease_stage=terminal`）；失败路径也先复检
+  generation/status，不是自己的作业就不写。定界：这**不是双计算**（campaign 行锁 +
+  「campaign changed」挡住了重算），而是**终态污染**——旧持有者盲写会把赢家的
+  有效结果覆盖成「failed 但 `result_resource_id` 指向有效结果」，`get_validation`
+  因 `job.status != 'succeeded'` 返 409。它只在 `GET_LOCK` 失效
+  （`wait_timeout` 静默掉锁、部署重叠）时出现，单副本下不触发。
+- **续租要求长事务不锁 job 行**：`_process_claimed_validation` 刻意去掉了
+  `SELECT ... FOR UPDATE`。实测持有该行锁时，独立连接的续期 UPDATE 会阻塞到
+  `innodb_lock_wait_timeout`（`BLOCKED after 2.0s` + `OperationalError`），续期永远
+  落不了地。作业归属仍用领取时递增的 `lease_generation` 做 CAS；单实例
+  （`GET_LOCK`）下本次处理期间不会有别的进程改 generation。`GET_LOCK` 与租约回收
+  必须同存的耦合不变。
 
 ## 环境口径
 
@@ -19,7 +57,8 @@
 - 日志：worker 只写 stdout（JSON 一行一条，不落文件）；容器日志由 compose 顶层
   `x-default-logging` 截断（json-file，`max-size: 10m`、`max-file: 3`）。
 - **已知限制（不是缺陷，是单副本边界）**：`GET_LOCK` 由一条长连接持有。MySQL
-  `wait_timeout`（默认 8h）或网络抖动断开这条连接时，锁会被释放；本轮不做心跳续租。
+  `wait_timeout`（默认 8h）或网络抖动断开这条连接时，锁会被释放；不续这条锁连接
+  （作业租约另有续期，见上节）。
   进程存活时锁通常有效；跨 8h 重连、或进程卡死但连接断开的场景，需要人工复核
   `--status` 与容器健康状态，不能只凭「容器在跑」判定 worker 活着。
 
@@ -30,7 +69,8 @@ make t03-up
 docker compose -f infra/t03/compose.yml --project-directory infra/t03 ps campaign-worker
 ```
 
-只起一个副本。第二个实例启动会因 `GET_LOCK` 失败 `exit 1`，这是设计行为，不是配置错误。
+只起一个副本。第二个实例**不会退出**：它等锁重试（日志 `worker_singleton_blocked`，
+`backoff_seconds` 递增），前一个实例释放锁后接手，期间不领 Job。
 
 ## 状态门禁
 
@@ -108,7 +148,9 @@ sha256sum "$E"/* > "$E/SHA256SUMS"
 | 真实 MySQL `ok` 分支 | **已复核（合并后由 Chief 执行）**：临时库完成迁移，`--status` 打出一行 JSON `db_ok:true, pending:0, oldest_pending_seconds:null, expired_leases:0`，`exit 0` |
 | `DB 不可达` 分支 | **已复核**：`DATABASE_URL` 指向不存在的 schema，stdout 一行 JSON `{"worker":"campaign_worker","db_ok":false,…,"version":"0.3.0"}`，`exit 2`，stderr 空 |
 | `--once` 入口 | **已复核（合并后由 Chief 执行）**：`exit 0`，stdout 一条 `worker_started` INFO JSON |
-| `降级（exit 1）` 分支 | **未用真实积压验证**：目前只有 BE 的 12 条单测覆盖。尝试造 120 秒前 pending 作业时，先缺 `lease_generation`、`version`，补齐后撞 `fk_job_runs_tenant` 外键（需先造租户行），停手。真实积压证据待补，不得写成「三态都已验过」 |
+| `降级（exit 1）` 分支 | **未用真实积压验证**：当时只有 BE 的 12 条单测覆盖。尝试造 120 秒前 pending 作业时，先缺 `lease_generation`、`version`，补齐后撞 `fk_job_runs_tenant` 外键（需先造租户行），停手。pending 积压证据待补，不得写成「三态都已验过」 |
+| `降级` 的真实过期租约（硬化分支补测） | **已用真实 MySQL 复核**：领取作业后把 `lease_until` 改到 5 秒前，`status.collect_status` 报 `expired_leases=1` 且 `status_exit_code=1`（与 `--status` 同一函数）；同一次运行内续租后 `expired_leases=0`、`exit 0`。见 `test_campaign_validation_renews_its_lease_during_a_long_run` |
+| 丢单 / 终态污染 | **已用真实 MySQL 复核（硬化分支第 4 个提交）**：①续期 CAS 不中（处理中途 generation +1）→ `_process_claimed_validation` 返回 False，作业保持赢家的 `running`/新 generation，`campaign.status` 仍 `validating`、`campaign_recipients` 0、`validation_token_hash` 仍 NULL；②终态写遇 generation 变化 → 拒绝写（同一组断言）。两条用例在 `53cd544` 上先失败（`assert True is False`，即盲写成功），改后转绿；瞬时续期失败返回 False 时重试后仍正常写字（第 3 条用例） |
 | 容器内 healthcheck 实跑 | **`not_run`**：t03 栈未启动（本机禁止再起 MySQL 验收/全量栈），需在授权窗口由验收执行者跑 |
 
 ## 回滚

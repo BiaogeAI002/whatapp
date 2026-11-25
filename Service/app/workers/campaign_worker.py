@@ -23,6 +23,10 @@ logger = logging.getLogger("app.workers.campaign_worker")
 WORKER_NAME = "campaign_worker"
 JOB_KIND = "campaign_validate"
 SINGLETON_LOCK = "campaign_worker"
+# GET_LOCK 最多等 30s；拿不到说明另一个实例在干活，不是失败。
+SINGLETON_LOCK_TIMEOUT_SECONDS = 30
+INITIAL_BACKOFF_SECONDS = 1.0
+MAX_BACKOFF_SECONDS = 30.0
 MAX_CONSECUTIVE_FAILURES = 5
 MIN_INTERVAL_SECONDS = 0.2
 
@@ -41,7 +45,8 @@ def _acquire_singleton() -> Session | None:
     session = db.session()
     try:
         acquired = session.execute(
-            text("SELECT GET_LOCK(:name, 0)"), {"name": SINGLETON_LOCK}
+            text("SELECT GET_LOCK(:name, :timeout)"),
+            {"name": SINGLETON_LOCK, "timeout": SINGLETON_LOCK_TIMEOUT_SECONDS},
         ).scalar_one()
     except Exception:
         session.close()
@@ -81,6 +86,50 @@ def _log(
     )
 
 
+def _wait_for_singleton() -> Session:
+    """Wait for the singleton lock instead of exiting.
+
+    「另一个实例在干活」是良性条件，不是失败：返回非 0 在
+    `restart: unless-stopped` 下只会变成「重启→仍拿不到→再 exit」的紧循环。
+    拿不到就退避重试，进程保持存活，等前一个实例释放锁再接手。
+    """
+    backoff = INITIAL_BACKOFF_SECONDS
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            lock = _acquire_singleton()
+        except SQLAlchemyError:
+            # 启动时 DB 就不可达与循环内 DB 故障同语义：退避重试，不瞬时退出。
+            _log(
+                logging.ERROR,
+                "worker_db_unavailable",
+                "campaign worker cannot reach the database; retrying",
+                exc_info=True,
+                attempt=attempt,
+                backoff_seconds=backoff,
+            )
+        else:
+            if lock is not None:
+                if attempt > 1:
+                    _log(
+                        logging.INFO,
+                        "worker_singleton_acquired",
+                        "campaign worker acquired the singleton lock",
+                        attempt=attempt,
+                    )
+                return lock
+            _log(
+                logging.ERROR,
+                "worker_singleton_blocked",
+                "campaign worker singleton lock is held by another instance; retrying",
+                attempt=attempt,
+                backoff_seconds=backoff,
+            )
+        time.sleep(backoff)
+        backoff = min(backoff * 2, MAX_BACKOFF_SECONDS)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Campaign validation worker")
     parser.add_argument("--once", action="store_true", help="process at most one job")
@@ -91,25 +140,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.status:
         return run_status(WORKER_NAME, JOB_KIND)
 
-    configure_logging(_settings())
+    settings = _settings()
+    configure_logging(settings)
+    if not settings.database_url:
+        # 重试不会自愈的配置错误：直接退出，让编排层暴露问题。
+        _log(
+            logging.ERROR,
+            "worker_config_invalid",
+            "campaign worker requires DATABASE_URL",
+        )
+        return 1
+
     interval = max(args.interval, MIN_INTERVAL_SECONDS)
-    try:
-        lock = _acquire_singleton()
-    except Exception:
-        _log(
-            logging.ERROR,
-            "worker_singleton_blocked",
-            "campaign worker could not acquire singleton lock",
-            exc_info=True,
-        )
-        return 1
-    if lock is None:
-        _log(
-            logging.ERROR,
-            "worker_singleton_blocked",
-            "campaign worker singleton lock is held by another instance",
-        )
-        return 1
+    lock = _wait_for_singleton()
 
     _log(
         logging.INFO,
