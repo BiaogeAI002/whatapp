@@ -21,6 +21,9 @@
   「重启→仍拿不到→再 exit」的紧循环，所以不再用退出码表达「另一个实例在干活」。
 - **配置错误才退出**：缺 `DATABASE_URL` 记 `worker_config_invalid` 并 `exit 1`
   （重试不会自愈）；参数错误由 argparse 处理。
+- **启动时 DB 不可达同样退避**：`GET_LOCK` 需要 DB 连接，连不上记
+  `worker_db_unavailable`（含 `attempt`、`backoff_seconds`）并按同一退避节奏重试，
+  不瞬时退出；DB 恢复后自动接管，不依赖容器重启。
 
 ## 环境口径
 

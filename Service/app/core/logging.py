@@ -27,6 +27,7 @@ _EVENTS = {
     "media_attachment": "Inbound media lifecycle changed",
     "worker_started": "Worker started",
     "worker_config_invalid": "Worker configuration is invalid",
+    "worker_db_unavailable": "Worker cannot reach the database",
     "worker_singleton_blocked": "Worker singleton lock not acquired",
     "worker_singleton_acquired": "Worker singleton lock acquired after waiting",
     "worker_iteration_failed": "Worker iteration failed",

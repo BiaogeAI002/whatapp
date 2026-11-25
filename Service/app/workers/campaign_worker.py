@@ -97,23 +97,35 @@ def _wait_for_singleton() -> Session:
     attempt = 0
     while True:
         attempt += 1
-        lock = _acquire_singleton()
-        if lock is not None:
-            if attempt > 1:
-                _log(
-                    logging.INFO,
-                    "worker_singleton_acquired",
-                    "campaign worker acquired the singleton lock",
-                    attempt=attempt,
-                )
-            return lock
-        _log(
-            logging.ERROR,
-            "worker_singleton_blocked",
-            "campaign worker singleton lock is held by another instance; retrying",
-            attempt=attempt,
-            backoff_seconds=backoff,
-        )
+        try:
+            lock = _acquire_singleton()
+        except SQLAlchemyError:
+            # 启动时 DB 就不可达与循环内 DB 故障同语义：退避重试，不瞬时退出。
+            _log(
+                logging.ERROR,
+                "worker_db_unavailable",
+                "campaign worker cannot reach the database; retrying",
+                exc_info=True,
+                attempt=attempt,
+                backoff_seconds=backoff,
+            )
+        else:
+            if lock is not None:
+                if attempt > 1:
+                    _log(
+                        logging.INFO,
+                        "worker_singleton_acquired",
+                        "campaign worker acquired the singleton lock",
+                        attempt=attempt,
+                    )
+                return lock
+            _log(
+                logging.ERROR,
+                "worker_singleton_blocked",
+                "campaign worker singleton lock is held by another instance; retrying",
+                attempt=attempt,
+                backoff_seconds=backoff,
+            )
         time.sleep(backoff)
         backoff = min(backoff * 2, MAX_BACKOFF_SECONDS)
 
@@ -140,16 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     interval = max(args.interval, MIN_INTERVAL_SECONDS)
-    try:
-        lock = _wait_for_singleton()
-    except SQLAlchemyError:
-        _log(
-            logging.ERROR,
-            "worker_singleton_blocked",
-            "campaign worker could not acquire singleton lock",
-            exc_info=True,
-        )
-        return 1
+    lock = _wait_for_singleton()
 
     _log(
         logging.INFO,

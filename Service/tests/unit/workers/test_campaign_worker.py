@@ -158,6 +158,59 @@ def test_worker_starts_after_the_previous_instance_releases_the_lock(monkeypatch
     assert acquired[0].attempt == 3
 
 
+def test_startup_db_outage_backs_off_instead_of_exiting(monkeypatch, caplog):
+    _patch_worker(monkeypatch, lambda: False)
+
+    def down():
+        raise OperationalError("SELECT GET_LOCK", {}, RuntimeError("db down"))
+
+    monkeypatch.setattr(worker, "_acquire_singleton", down)
+    sleeps: list[float] = []
+    _stop_after(monkeypatch, sleeps, limit=4)
+
+    with caplog.at_level(logging.ERROR, logger=worker.logger.name):
+        with pytest.raises(_StopWaiting):
+            worker.main([])
+
+    # DB 不可达时退避重试，而不是瞬时 exit 1 换来 crash-loop。
+    assert sleeps == [1.0, 2.0, 4.0, 8.0]
+    unavailable = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "worker_db_unavailable"
+    ]
+    assert [record.attempt for record in unavailable] == [1, 2, 3, 4]
+    assert [record.backoff_seconds for record in unavailable] == [1.0, 2.0, 4.0, 8.0]
+
+
+def test_worker_starts_after_the_database_recovers(monkeypatch, caplog):
+    calls = {"acquire": 0}
+
+    def flaky():
+        calls["acquire"] += 1
+        if calls["acquire"] < 3:
+            raise OperationalError("SELECT GET_LOCK", {}, RuntimeError("db down"))
+        return _LOCK
+
+    _patch_worker(monkeypatch, lambda: True)
+    monkeypatch.setattr(worker, "_acquire_singleton", flaky)
+    sleeps: list[float] = []
+    monkeypatch.setattr(worker.time, "sleep", sleeps.append)
+
+    with caplog.at_level(logging.INFO, logger=worker.logger.name):
+        assert worker.main(["--once"]) == 0
+
+    assert calls["acquire"] == 3
+    assert sleeps == [1.0, 2.0]
+    acquired = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "worker_singleton_acquired"
+    ]
+    assert len(acquired) == 1
+    assert acquired[0].attempt == 3
+
+
 def test_singleton_lock_waits_thirty_seconds_before_giving_up(monkeypatch):
     captured: dict[str, object] = {}
 
@@ -291,6 +344,19 @@ def test_retry_fields_are_rendered_by_json_formatter():
     assert payload["msg"] == "Worker singleton lock not acquired"
     assert payload["attempt"] == 2
     assert payload["backoff_seconds"] == 2.0
+
+
+def test_db_unavailable_event_is_rendered_by_json_formatter():
+    record = logging.LogRecord(
+        worker.logger.name, logging.ERROR, __file__, 1, "ignored", (), None
+    )
+    record.event = "worker_db_unavailable"
+    record.worker = "campaign_worker"
+    record.attempt = 1
+    record.backoff_seconds = 1.0
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["msg"] == "Worker cannot reach the database"
+    assert payload["attempt"] == 1
 
 
 def test_half_lease_event_is_rendered_by_json_formatter():
