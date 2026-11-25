@@ -22979,7 +22979,14 @@
         ],
         "responses": {
           "410": {
-            "$ref": "#/components/responses/Err410"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Gone"
           },
           "200": {
             "content": {
