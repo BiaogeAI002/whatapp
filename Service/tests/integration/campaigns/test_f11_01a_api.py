@@ -1261,3 +1261,254 @@ def test_validation_fails_before_materializing_audience_over_limit(
             },
         ).scalar_one()
     assert recipient_count == 0
+
+
+def _set_campaign_idempotency_expiry(
+    db_engine,
+    tenant_id: str,
+    key: str,
+    *,
+    seconds_from_now: int,
+) -> None:
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE idempotency_records "
+                "SET expires_at = UTC_TIMESTAMP(6) + INTERVAL :offset SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='campaign.create' AND `key`=:key"
+            ),
+            {
+                "offset": seconds_from_now,
+                "tenant": tenant_id,
+                "key": key,
+            },
+        )
+
+
+def test_campaign_create_expired_idempotency_key_is_not_reused(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    payload = {
+        "name": "Expired idempotency campaign",
+        "connection_id": campaign_setup["connection_id"],
+        "message_template_id": campaign_setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.display_name",
+                "fallback": "customer",
+            }
+        },
+        "recipient_filter": {"tags": ["vip"]},
+    }
+    headers = _headers(editor, key="campaign-expired-key")
+    first = client.post("/api/v1/campaigns", json=payload, headers=headers)
+    assert first.status_code == 201, first.text
+    first_id = first.json()["data"]["id"]
+    _set_campaign_idempotency_expiry(
+        db_engine,
+        campaign_setup["tenant"]["id"],
+        "campaign-expired-key",
+        seconds_from_now=-1,
+    )
+
+    replay = client.post("/api/v1/campaigns", json=payload, headers=headers)
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["data"]["id"] != first_id
+    with db_engine.connect() as connection:
+        counts = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM campaigns "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND name='Expired idempotency campaign'"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).scalar_one()
+    assert counts == 2
+
+
+def test_campaign_create_boundary_expiry_replays_only_before_deadline(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    payload = {
+        "name": "Boundary idempotency campaign",
+        "connection_id": campaign_setup["connection_id"],
+        "message_template_id": campaign_setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.display_name",
+                "fallback": "customer",
+            }
+        },
+        "recipient_filter": {"tags": ["vip"]},
+    }
+    headers = _headers(editor, key="campaign-boundary-key")
+    first = client.post("/api/v1/campaigns", json=payload, headers=headers)
+    assert first.status_code == 201, first.text
+    _set_campaign_idempotency_expiry(
+        db_engine,
+        campaign_setup["tenant"]["id"],
+        "campaign-boundary-key",
+        seconds_from_now=5,
+    )
+
+    still_valid = client.post("/api/v1/campaigns", json=payload, headers=headers)
+    assert still_valid.status_code == 200, still_valid.text
+    assert still_valid.json()["data"]["id"] == first.json()["data"]["id"]
+
+
+def test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    payload = {
+        "name": "Concurrent expired campaign",
+        "connection_id": campaign_setup["connection_id"],
+        "message_template_id": campaign_setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.display_name",
+                "fallback": "customer",
+            }
+        },
+        "recipient_filter": {"tags": ["vip"]},
+    }
+    headers = _headers(editor, key="campaign-expired-concurrent-key")
+    first = client.post("/api/v1/campaigns", json=payload, headers=headers)
+    assert first.status_code == 201, first.text
+    _set_campaign_idempotency_expiry(
+        db_engine,
+        campaign_setup["tenant"]["id"],
+        "campaign-expired-concurrent-key",
+        seconds_from_now=-1,
+    )
+
+    # 并发在请求入口同步；过期记录的 DELETE 行锁由 MySQL 串行化，
+    # 后到请求必须在唯一键冲突后回读赢家，而不是复用过期记录。
+    start = Barrier(2)
+
+    def create():
+        start.wait(timeout=10)
+        return client.post("/api/v1/campaigns", json=payload, headers=headers)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _: create(), range(2)))
+
+    assert sorted(response.status_code for response in responses) == [200, 201]
+    campaign_ids = {response.json()["data"]["id"] for response in responses}
+    assert len(campaign_ids) == 1
+    with db_engine.connect() as connection:
+        campaign_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM campaigns "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND name='Concurrent expired campaign'"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).scalar_one()
+        record_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='campaign.create' "
+                "AND `key`='campaign-expired-concurrent-key'"
+            ),
+            {"tenant": campaign_setup["tenant"]["id"]},
+        ).scalar_one()
+    assert campaign_count == 2
+    assert record_count == 1
+
+
+def test_expired_idempotency_delete_does_not_cross_tenant_boundary(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    """主键是 (tenant_id, id)：只按 id 删会把其他租户同 id 的过期记录一起删掉。"""
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    tenant_id = campaign_setup["tenant"]["id"]
+    other_tenant_id = campaign_setup["other_tenant"]["id"]
+    payload = {
+        "name": "Cross tenant idempotency campaign",
+        "connection_id": campaign_setup["connection_id"],
+        "message_template_id": campaign_setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.display_name",
+                "fallback": "customer",
+            }
+        },
+        "recipient_filter": {"tags": ["vip"]},
+    }
+    headers = _headers(editor, key="campaign-cross-tenant-key")
+    first = client.post("/api/v1/campaigns", json=payload, headers=headers)
+    assert first.status_code == 201, first.text
+
+    with db_engine.begin() as connection:
+        record_id = connection.execute(
+            text(
+                "SELECT id FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='campaign.create' AND `key`=:key"
+            ),
+            {"tenant": tenant_id, "key": "campaign-cross-tenant-key"},
+        ).scalar_one()
+        # 另一租户写一条同主键 id 的过期记录；修好后它不应被租户 A 的清理删掉。
+        connection.execute(
+            text(
+                "INSERT INTO idempotency_records "
+                "(tenant_id,id,actor_type,actor_id,operation,`key`,request_hash,"
+                "resource_id,http_status,expires_at,created_at,updated_at,version) "
+                "VALUES (UNHEX(REPLACE(:tenant,'-','')),:rid,'member',"
+                "UNHEX(REPLACE(:actor,'-','')),'campaign.create',:key,:hash,NULL,201,"
+                "UTC_TIMESTAMP(6) - INTERVAL 1 SECOND,UTC_TIMESTAMP(6),"
+                "UTC_TIMESTAMP(6),1)"
+            ),
+            {
+                "tenant": other_tenant_id,
+                "rid": record_id,
+                "actor": campaign_setup["other_editor"]["id"],
+                "key": "campaign-cross-tenant-key",
+                "hash": "0" * 64,
+            },
+        )
+    _set_campaign_idempotency_expiry(
+        db_engine,
+        tenant_id,
+        "campaign-cross-tenant-key",
+        seconds_from_now=-1,
+    )
+
+    replay = client.post("/api/v1/campaigns", json=payload, headers=headers)
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["data"]["id"] != first.json()["data"]["id"]
+
+    with db_engine.connect() as connection:
+        own_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) AND id=:rid"
+            ),
+            {"tenant": tenant_id, "rid": record_id},
+        ).scalar_one()
+        other_count = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM idempotency_records "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) AND id=:rid"
+            ),
+            {"tenant": other_tenant_id, "rid": record_id},
+        ).scalar_one()
+    assert own_count == 0
+    assert other_count == 1

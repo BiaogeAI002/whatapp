@@ -5,8 +5,9 @@ import json
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app import db
 from app.core.errors import (
@@ -162,6 +163,38 @@ def _is_idempotency_scope_conflict(exc: IntegrityError) -> bool:
     return args[0] == 1062 and "uq_idempotency_records_scope" in str(args[1])
 
 
+def _active_idempotency_record(
+    session: Session,
+    *,
+    tenant_id: str,
+    member_id: str,
+    operation: str,
+    key: str,
+) -> IdempotencyRecord | None:
+    """读取未过期的幂等记录；过期记录删除后视为未命中（24h 窗口不得复用）。"""
+    row = session.execute(
+        select(IdempotencyRecord).where(
+            IdempotencyRecord.tenant_id == tenant_id,
+            IdempotencyRecord.actor_type == "member",
+            IdempotencyRecord.actor_id == member_id,
+            IdempotencyRecord.operation == operation,
+            IdempotencyRecord.key == key,
+        )
+    ).scalar_one_or_none()
+    if row is not None and row.expires_at <= now():
+        # 并发过期重放时另一事务可能已删除同一行；按完整主键（tenant_id, id）条件删，
+        # 避免只按 id 误删其他租户同 id 的记录，也避免 ORM 行数告警。
+        session.execute(
+            delete(IdempotencyRecord).where(
+                IdempotencyRecord.tenant_id == tenant_id,
+                IdempotencyRecord.id == row.id,
+            )
+        )
+        session.flush()
+        return None
+    return row
+
+
 def _prepare_audience(recipient_filter: dict[str, Any]) -> dict[str, Any]:
     audience: dict[str, Any] = {}
     tags = _canonical_tags(recipient_filter.get("tags") or [])
@@ -262,94 +295,97 @@ def create_campaign(
     )
     audience.update(import_audience)
     with db.session() as session:
-        existing = session.execute(
-            select(IdempotencyRecord).where(
-                IdempotencyRecord.tenant_id == tenant_id,
-                IdempotencyRecord.actor_type == "member",
-                IdempotencyRecord.actor_id == member_id,
-                IdempotencyRecord.operation == "campaign.create",
-                IdempotencyRecord.key == idempotency_key,
-            )
-        ).scalar_one_or_none()
-        if existing:
-            if existing.request_hash != request_hash:
-                raise ServiceError(STATE_CONFLICT, "幂等键已用于不同请求", status_code=409)
-            return get_campaign(tenant_id, existing.resource_id or ""), False
-        preset_snapshot = (
-            _resolve_content_preset(
+        for attempt in range(2):
+            existing = _active_idempotency_record(
                 session,
                 tenant_id=tenant_id,
-                preset_id=content_preset_id,
-                preset_version=content_preset_version,
-            )
-            if content_preset_id is not None and content_preset_version is not None
-            else None
-        )
-        campaign_content: dict[str, Any] = (
-            {"message_template": template_body, "content_preset": preset_snapshot}
-            if preset_snapshot
-            else template_body
-        )
-        row = Campaign(
-            tenant_id=tenant_id,
-            connection_id=connection_id,
-            message_template_id=template_id,
-            created_by=member_id,
-            name=name,
-            locale=locale,
-            content=campaign_content,
-            audience=audience,
-            variable_bindings=bindings,
-            source_import_id=audience.get("import_id"),
-            content_preset_id=content_preset_id,
-            content_preset_version=content_preset_version,
-            config_hash=request_hash,
-            status="draft",
-        )
-        session.add(row)
-        session.flush()
-        session.add(
-            IdempotencyRecord(
-                tenant_id=tenant_id,
-                actor_type="member",
-                actor_id=member_id,
+                member_id=member_id,
                 operation="campaign.create",
                 key=idempotency_key,
-                request_hash=request_hash,
-                resource_id=row.id,
-                http_status=201,
-                expires_at=now() + timedelta(hours=24),
             )
-        )
-        try:
-            session.commit()
-        except IntegrityError as exc:
-            session.rollback()
-            if not _is_idempotency_scope_conflict(exc):
-                raise
-            existing = session.execute(
-                select(IdempotencyRecord).where(
-                    IdempotencyRecord.tenant_id == tenant_id,
-                    IdempotencyRecord.actor_type == "member",
-                    IdempotencyRecord.actor_id == member_id,
-                    IdempotencyRecord.operation == "campaign.create",
-                    IdempotencyRecord.key == idempotency_key,
+            if existing is not None:
+                if existing.request_hash != request_hash:
+                    raise ServiceError(
+                        STATE_CONFLICT, "幂等键已用于不同请求", status_code=409
+                    )
+                return get_campaign(tenant_id, existing.resource_id or ""), False
+            preset_snapshot = (
+                _resolve_content_preset(
+                    session,
+                    tenant_id=tenant_id,
+                    preset_id=content_preset_id,
+                    preset_version=content_preset_version,
                 )
-            ).scalar_one_or_none()
-            if existing is None:
-                raise ServiceError(
-                    STATE_CONFLICT,
-                    "活动创建请求冲突",
-                    status_code=409,
-                ) from exc
-            if existing.request_hash != request_hash:
-                raise ServiceError(
-                    STATE_CONFLICT,
-                    "幂等键已用于不同请求",
-                    status_code=409,
-                ) from exc
-            return get_campaign(tenant_id, existing.resource_id or ""), False
-        return _view(row), True
+                if content_preset_id is not None and content_preset_version is not None
+                else None
+            )
+            campaign_content: dict[str, Any] = (
+                {"message_template": template_body, "content_preset": preset_snapshot}
+                if preset_snapshot
+                else template_body
+            )
+            row = Campaign(
+                tenant_id=tenant_id,
+                connection_id=connection_id,
+                message_template_id=template_id,
+                created_by=member_id,
+                name=name,
+                locale=locale,
+                content=campaign_content,
+                audience=audience,
+                variable_bindings=bindings,
+                source_import_id=audience.get("import_id"),
+                content_preset_id=content_preset_id,
+                content_preset_version=content_preset_version,
+                config_hash=request_hash,
+                status="draft",
+            )
+            session.add(row)
+            session.flush()
+            session.add(
+                IdempotencyRecord(
+                    tenant_id=tenant_id,
+                    actor_type="member",
+                    actor_id=member_id,
+                    operation="campaign.create",
+                    key=idempotency_key,
+                    request_hash=request_hash,
+                    resource_id=row.id,
+                    http_status=201,
+                    expires_at=now() + timedelta(hours=24),
+                )
+            )
+            try:
+                session.commit()
+            except IntegrityError as exc:
+                session.rollback()
+                if not _is_idempotency_scope_conflict(exc):
+                    raise
+                existing = _active_idempotency_record(
+                    session,
+                    tenant_id=tenant_id,
+                    member_id=member_id,
+                    operation="campaign.create",
+                    key=idempotency_key,
+                )
+                if existing is None:
+                    if attempt == 0:
+                        # 过期记录在冲突回读时被删除；重试一次走正常创建。
+                        continue
+                    raise ServiceError(
+                        STATE_CONFLICT,
+                        "活动创建请求冲突",
+                        status_code=409,
+                    ) from exc
+                if existing.request_hash != request_hash:
+                    raise ServiceError(
+                        STATE_CONFLICT,
+                        "幂等键已用于不同请求",
+                        status_code=409,
+                    ) from exc
+                return get_campaign(tenant_id, existing.resource_id or ""), False
+            return _view(row), True
+        raise ServiceError(STATE_CONFLICT, "活动创建请求冲突", status_code=409)
 
 
 def patch_campaign(
