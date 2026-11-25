@@ -13,12 +13,20 @@ from sqlalchemy.orm import Session
 
 from app import db
 from app.core.config import Settings
-from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.core.errors import (
+    MEDIA_FILE_NOT_READY,
+    MEDIA_TOO_LARGE,
+    MEDIA_TYPE_UNSUPPORTED,
+    PROVIDER_CAPABILITY_UNSUPPORTED,
+    RESOURCE_NOT_FOUND,
+    STATE_CONFLICT,
+    VALIDATION_FAILED,
+)
 from app.integrations.providers.base import (
     ProviderAdapter,
     ProviderError,
 )
-from app.modules.connections.models import BusinessConnection
+from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.conversations.message_secrets import (
     MessageSecretError,
     decrypt_recipient_snapshot,
@@ -35,6 +43,8 @@ from app.modules.conversations.models import (
 )
 from app.modules.conversations.receipts import match_unmatched_receipts
 from app.modules.conversations.service import message_view
+from app.modules.files.models import FileRecord
+from app.modules.files.schemas import MESSAGE_ATTACHMENT_MIMES
 from app.modules.identity.models import Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError
@@ -349,6 +359,278 @@ def enqueue_text_message(
         from app.modules.keywords.service import record_message_keyword_hits
 
         record_message_keyword_hits(session, message)
+        session.add(
+            QuotaReservation(
+                tenant_id=tenant_id,
+                metric=MESSAGE_METRIC,
+                units=1,
+                operation_id=message_id,
+                period_start=period_start,
+                status="reserved",
+                expires_at=now + timedelta(hours=1),
+            )
+        )
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            existing = _existing_intent(
+                session,
+                tenant_id,
+                member_id,
+                client_message_id,
+                digest,
+            )
+            if existing is None:
+                raise ServiceError(
+                    STATE_CONFLICT,
+                    "发送意图状态冲突",
+                    status_code=409,
+                ) from exc
+            return message_view(existing), False
+        return message_view(message), True
+
+
+def _media_intent_hash(
+    *,
+    client_message_id: str,
+    conversation_id: str,
+    recipient: str,
+    file_id: str,
+    caption: str | None,
+    business_basis_id: str,
+) -> str:
+    canonical = json.dumps(
+        {
+            "client_message_id": client_message_id,
+            "conversation_id": conversation_id,
+            "recipient": recipient,
+            "kind": "media",
+            "purpose": "service",
+            "business_basis_type": "inbound_reply",
+            "business_basis_id": business_basis_id,
+            "file_id": file_id,
+            # 省略与显式 null 等价：都表示无 caption。
+            "caption": caption or "",
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _effective_send_media(provider: ProviderConfig | None) -> str:
+    if provider is None:
+        return "unverified"
+    capabilities = dict(provider.capabilities or {})
+    capabilities.setdefault("send_media", "unverified")
+    return capabilities.get("send_media", "unverified")
+
+
+def enqueue_media_message(
+    tenant_id: str,
+    member_id: str,
+    conversation_id: str,
+    *,
+    settings: Settings,
+    client_message_id: str,
+    file_id: str,
+    caption: str | None = None,
+    business_basis_id: str,
+) -> tuple[dict[str, Any], bool]:
+    """持久化一条 media 外发意图；重放优先于能力/文件复检。
+
+    校验顺序（合同冻结）：会话 404 → 依据 404 → 外部收件人 409 → 连接 409 →
+    联系人 409 → **幂等重放** → 能力 409 → 文件 404 → 用途 422 → 非 ready 409
+    → MIME 422 → 超限 422 → 额度 409 → 入队。
+    """
+
+    now = _now()
+    with db.session() as session:
+        conversation = session.execute(
+            select(Conversation)
+            .where(
+                Conversation.tenant_id == tenant_id,
+                Conversation.id == conversation_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if conversation is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                _CONVERSATION_NOT_FOUND,
+                status_code=404,
+            )
+        connection = session.execute(
+            select(BusinessConnection).where(
+                BusinessConnection.tenant_id == tenant_id,
+                BusinessConnection.id == conversation.connection_id,
+            )
+        ).scalar_one_or_none()
+        contact = session.execute(
+            select(Contact).where(
+                Contact.tenant_id == tenant_id,
+                Contact.id == conversation.contact_id,
+            )
+        ).scalar_one_or_none()
+        basis = session.execute(
+            select(Message).where(
+                Message.tenant_id == tenant_id,
+                Message.conversation_id == conversation_id,
+                Message.id == business_basis_id,
+                Message.direction == "inbound",
+                Message.kind == "text",
+                Message.external_message_id.is_not(None),
+            )
+        ).scalar_one_or_none()
+        if basis is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                "回复依据不存在",
+                status_code=404,
+            )
+        if not conversation.external_chat_id:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "会话尚未建立外部收件人",
+                status_code=409,
+            )
+        if connection is None or connection.status != "active":
+            raise ServiceError(
+                STATE_CONFLICT,
+                "连接当前不可发送",
+                status_code=409,
+            )
+        if contact is None or contact.suppressed or contact.erased_at is not None:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "联系人已停止接收消息",
+                status_code=409,
+            )
+
+        recipient = conversation.external_chat_id
+        digest = _media_intent_hash(
+            client_message_id=client_message_id,
+            conversation_id=conversation_id,
+            recipient=recipient,
+            file_id=file_id,
+            caption=caption,
+            business_basis_id=business_basis_id,
+        )
+        # 幂等重放必须最先返回：能力回退或 file 状态变化不能把已接受的消息翻成 409。
+        existing = _existing_intent(
+            session,
+            tenant_id,
+            member_id,
+            client_message_id,
+            digest,
+        )
+        if existing is not None:
+            return message_view(existing), False
+
+        provider = session.get(
+            ProviderConfig,
+            (tenant_id, connection.provider_config_id),
+        )
+        send_media = _effective_send_media(provider)
+        if send_media != "supported":
+            raise ServiceError(
+                PROVIDER_CAPABILITY_UNSUPPORTED,
+                (
+                    "渠道不支持媒体发送"
+                    if send_media == "unsupported"
+                    else "渠道媒体能力未验证"
+                ),
+                status_code=409,
+            )
+
+        file_row = session.get(FileRecord, (tenant_id, file_id))
+        if file_row is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, "文件不存在", status_code=404)
+        if file_row.purpose != "message_attachment":
+            raise ServiceError(
+                VALIDATION_FAILED,
+                "该文件用途不能用于消息媒体",
+                status_code=422,
+            )
+        if file_row.status != "ready":
+            raise ServiceError(
+                MEDIA_FILE_NOT_READY,
+                "文件尚未就绪",
+                status_code=409,
+            )
+        if file_row.detected_mime not in MESSAGE_ATTACHMENT_MIMES:
+            raise ServiceError(
+                MEDIA_TYPE_UNSUPPORTED,
+                "文件类型不支持媒体发送",
+                status_code=422,
+            )
+        if file_row.size_bytes > settings.file_upload_max_bytes:
+            raise ServiceError(
+                MEDIA_TOO_LARGE,
+                "文件超过媒体发送上限",
+                status_code=422,
+            )
+
+        period_start = _period_start(now)
+        bucket = session.execute(
+            select(QuotaBucket)
+            .where(
+                QuotaBucket.tenant_id == tenant_id,
+                QuotaBucket.metric == MESSAGE_METRIC,
+                QuotaBucket.period_start == period_start,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if bucket is None:
+            raise ServiceError(
+                "QUOTA_NOT_CONFIGURED",
+                "消息额度尚未配置",
+                status_code=409,
+            )
+        if bucket.reserved + bucket.consumed >= bucket.limit:
+            raise ServiceError(
+                "QUOTA_EXCEEDED",
+                "消息额度不足",
+                status_code=409,
+            )
+
+        message_id = str(uuid4())
+        conversation.last_message_seq += 1
+        conversation.last_message_at = now
+        message = Message(
+            tenant_id=tenant_id,
+            id=message_id,
+            conversation_id=conversation.id,
+            connection_id=conversation.connection_id,
+            seq=conversation.last_message_seq,
+            direction="outbound",
+            kind="media",
+            body=None,
+            caption=caption,
+            file_id=file_id,
+            status="queued",
+            client_message_id=client_message_id,
+            purpose="service",
+            initiator_type="member",
+            initiator_id=member_id,
+            business_basis_type="inbound_reply",
+            business_basis_id=business_basis_id,
+            policy_version=POLICY_VERSION,
+            recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
+                recipient,
+                context=f"message-recipient:{message_id}",
+                settings=settings,
+            ),
+            intent_hash=digest,
+            dispatch_generation=0,
+            occurred_at=now,
+        )
+        bucket.reserved += 1
+        bucket.version += 1
+        session.add(message)
+        session.flush()
         session.add(
             QuotaReservation(
                 tenant_id=tenant_id,
