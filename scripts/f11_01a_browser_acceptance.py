@@ -21,12 +21,6 @@ from sqlalchemy.engine import make_url
 from t03_browser_acceptance import Browser
 
 
-def _now_iso() -> str:
-    import datetime
-
-    return datetime.datetime.now(datetime.UTC).isoformat()
-
-
 async def _api(
     browser: Browser,
     path: str,
