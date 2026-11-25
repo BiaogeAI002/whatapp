@@ -161,7 +161,14 @@ API Client typecheck/test
 - 3 轮全新只读 Codex 会话：Round 1 CHANGES_REQUESTED（1 High/2 Medium/1 Low）、Round 2 CHANGES_REQUESTED（1 Medium/1 Low）、Round 3 **PASS（0 findings）**。
 - 结论：AUD-04 当时手写 OpenAPI 203 operations / 253 schemas；platform-job 的 operationId/参数/响应表示按运行时锁对齐，旧中文说明恢复并由测试锁定；同步器未改写既有内容；权限/DTO/ErrorBody/敏感字段/产品边界未变。F06.02B 合并后当前为 204/254（见 README/交付记录）。
 - 未验证：远端 CI **not_run**（Actions billing）、复审员未重跑全量测试、Chrome/全部 203 operation 运行时语义；最终本地门禁见 [AUD-04 交付记录](AUD04-OPENAPI-COVERAGE.md)。
-- 状态：**local independent review PASS；merged into main via PR #3 (`bc3fed1`) on 2026-11-24；remote CI not_run**。见 [审查报告](AUD04-REV003-REVIEW.md)。PR #14 的附件契约已有三源回归；其增量独立签审证据待核对，不重开 AUD-04。
+- 状态：**local independent review PASS；merged into main via PR #3 (`bc3fed1`) on 2026-11-24；remote CI not_run**。见 [审查报告](AUD04-REV003-REVIEW.md)。PR #14 的机读增量另行签审，不重开 AUD-04。
+
+#### REV-003 PR #14 机读增量及首批声明修复签审
+
+- PR #14 `29cfedb`：**机读增量独立签审 PASS（已合并）**。范围限于附件票据响应（撤下 410、补 400/429/503，429 含整数 `Retry-After`）及 `MessageView` 必填性；不把既有共享响应差异或真实 Evolution/Chrome 计入本次通过，也不替代 REV-051。
+- `contract/rev003-decl@f71dfa7fcc61efb5a626489f4c5e04688d5a01f9`（基线 `92527cd`）：**首批声明修复独立窄审 PASS；未推送、未合并**。锁仅变更 7 个 operation，无 schema 定义变更。核对了 `MessageView` 四字段可省略且可为 `null`、`file_id` 必有键但可为 `null`；连接 PATCH 的必填 `If-Match` 与 428、onboarding 的 200/201；`POST /conversations` 保留 200/201 及 400，仅此 operation 去掉不可达的 428；租户 Job cancel/retry、API key rotate 的必填头及缺头宣告、文件删除的 428 声明；手写平台 Job retry 的必填 `Idempotency-Key` 与运行时 16–128 ASCII 要求对齐；密码重置 confirm 的 Markdown 补录未知令牌 404、已消费 409、过期 410，与既有机读声明一致。路由改动仅是 OpenAPI 声明，未改运行时校验、权限或错误码。
+- 独立复跑（固定 SHA 的归档快照）：双导出与锁逐字节相同，SHA-256 `5e5e5e02a38f8e4d6cac3db3d142ddab712ce954bcc89441033553a61bf5053e`；`openapi-typescript 7.13.0` 重生成零漂移；后端契约及定向单测 46 passed、API Client typecheck 通过及 64 tests passed；文档检查 266 个追踪路径、0 错，覆盖检查 204 operations / 254 schemas。未跑真实 MySQL 全量、远端 CI 或外部验收；声明回归不等于端到端 HTTP 执行。
+- REV-003 继续按变更触发，C 组保持开放：identity 四条 PATCH 的 `If-Match` 缺声明与全局 428 筛查（可达漏报／不可达多报）列入下批，本轮不修。建议按[全量合并门禁](../quality/CI-AND-ACCEPTANCE.md#merge-protection)检查最终候选 SHA，再由用户批准是否合并；Actions 受计费阻挡时，未经明确授权不得用本地结果替代远端门禁。
 
 ### REV-004 T05-C K 消息读取最终复查
 
@@ -883,4 +890,4 @@ external smoke not_run / remote CI not_run**。
 复审独立执行了两条租约过期回归和 docs-check（265 paths，0 errors）；
 完整 1538-test 门禁由本地 `make check` 记录。
 
-后续 PR #14（`29cfedb`）已合入附件票据及消息 DTO 的三源契约对齐，PR #15（`cbeba4f`）补录文档；见[工作记录](../WORK-LOG.md#L3-L19)。REV-051 窄审不涵盖 PR #14 增量，未见该增量另有独立签审；真实 Evolution/Chrome 仍为 `not_run`。
+后续 PR #14（`29cfedb`）已合入附件票据及消息 DTO 的三源契约对齐，PR #15（`cbeba4f`）补录文档；见[工作记录](../WORK-LOG.md#L3-L19)。REV-051 窄审不涵盖 PR #14 增量；该增量另经 [REV-003](#rev-003-openapi-一致性) 独立签审 PASS。真实 Evolution/Chrome 仍为 `not_run`。
