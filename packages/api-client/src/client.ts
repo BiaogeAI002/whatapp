@@ -296,12 +296,20 @@ export interface CampaignView {
   content_preset_version: number | null
   content_preset_snapshot: CampaignContentPresetSnapshotView | null
   config_hash: string
-  status: string
+  status:
+    | 'draft'
+    | 'validating'
+    | 'scheduled'
+    | 'running'
+    | 'paused'
+    | 'completed'
+    | 'cancelled'
+    | 'failed'
   version: number
 }
 
 export interface CampaignValidationError {
-  code: string
+  code: 'CONSENT_MISSING' | 'VARIABLE_MISSING'
   contact_id: string
   variables: string[]
 }
