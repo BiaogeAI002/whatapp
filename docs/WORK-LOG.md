@@ -1,5 +1,19 @@
 # 文档工作记录
 
+## 2026-11-25：F06.02B OpenAPI 附件契约对齐
+
+- 手写 `docs/api/OPENAPI-31.json` 的 `POST /messages/{id}/attachment-tickets`
+  响应码与 runtime/lock 对齐：删除 runtime 不存在的 `410`，补 `400`、
+  `429`、`503`；429 使用 `Err429` 和 `Retry-After`。
+- `MessageView.required` 对齐 runtime/lock，去掉手写版额外要求的
+  `body/caption/external_message_id/status`；字段仍保留为可选。
+- 新增 `test_f0602b_openapi_contract.py`，校验附件票据 response 集合、
+  429/Retry-After 和 `MessageView`/`MessageAttachmentView` 的 required/
+  properties 三源一致。
+- 验证：契约测试 **8 passed**；`check_openapi_coverage.py` 204/254；
+  `make docs-check` 通过。全量 `make check` 未运行。
+- 分支 `fix/f0602b-openapi-contract`；未推送、未合并。
+
 ## 2026-11-25：REV-048 Minor 修复
 
 - 手写 `docs/api/OPENAPI-31.json` 的人工补账响应补 `429 Err429`；
