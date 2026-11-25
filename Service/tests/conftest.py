@@ -17,6 +17,9 @@ from app import db
 from app.core.config import Settings
 from app.main import create_app
 
+# 与运行时同一份显式密钥的唯一测试来源；见 `_test_signing_secret_env`。
+TEST_SECRET_KEY = "test-signing-secret"
+
 # 与迁移 head（rev7）相同的 25 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
 _TABLES = (
     "auth_failure_counters",
@@ -316,6 +319,24 @@ def make_membership(clean_tables, db_engine, make_tenant, make_user):
         return row
 
     return _make
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _test_signing_secret_env():
+    """测试签名密钥的唯一来源：写入进程环境，供 API、worker 与直接 new Settings() 共用。
+
+    仓库已取消固定后备密钥，任何 Settings() 访问 signing_secret 都必须拿到显式值；
+    会话级 fixture 让本地与干净 CI 用同一份测试密钥，避免各用例各写一份。
+    """
+    previous = os.environ.get("SECRET_KEY")
+    os.environ["SECRET_KEY"] = TEST_SECRET_KEY
+    try:
+        yield TEST_SECRET_KEY
+    finally:
+        if previous is None:
+            os.environ.pop("SECRET_KEY", None)
+        else:
+            os.environ["SECRET_KEY"] = previous
 
 
 @pytest.fixture()

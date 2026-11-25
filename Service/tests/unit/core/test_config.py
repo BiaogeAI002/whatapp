@@ -17,14 +17,16 @@ def test_mfa_rotation_has_an_operational_script_entrypoint():
     assert "rotate_mfa_secrets_cli" in script.read_text(encoding="utf-8")
 
 
-def test_settings_default_env_is_development():
-    # 默认值测试不读取开发机 `.env`，避免本地密钥覆盖模型默认值。
+def test_settings_default_env_is_development(monkeypatch):
+    # 默认值测试不读取开发机 `.env`，也不继承进程里的 SECRET_KEY，避免外部环境覆盖模型默认值。
+    monkeypatch.delenv("SECRET_KEY", raising=False)
     s = Settings(app_env="development", _env_file=None)
     assert s.app_env == "development"
     assert s.secret_key is None  # 开发态不强制 secret
 
 
-def test_production_without_secret_raises():
+def test_production_without_secret_raises(monkeypatch):
+    monkeypatch.delenv("SECRET_KEY", raising=False)
     with pytest.raises(ValidationError):
         Settings(app_env="production", database_url="mysql+pymysql://u:p@h/db")
 
@@ -85,10 +87,15 @@ def test_production_requires_active_mfa_encryption_key():
         )
 
 
-def test_development_signing_secret_is_environment_scoped():
+def test_signing_secret_requires_explicit_configuration(monkeypatch):
+    # 进程环境里可能已有测试夹具注入的 SECRET_KEY；缺配置用例必须显式清掉，
+    # 不能只靠 `_env_file=None`（它只跳过 .env，不跳过进程变量）。
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    with pytest.raises(ValueError, match="secret_key is required"):
+        _ = Settings(app_env="test", _env_file=None).signing_secret
     assert (
-        Settings(app_env="test", _env_file=None).signing_secret
-        == "dev-insecure-test"
+        Settings(app_env="test", secret_key="explicit", _env_file=None).signing_secret
+        == "explicit"
     )
 
 

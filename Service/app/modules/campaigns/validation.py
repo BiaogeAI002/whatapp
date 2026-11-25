@@ -61,15 +61,14 @@ def validation_token(
     expires_at: datetime,
 ) -> str:
     settings = Settings()
-    secret = settings.secret_key
-    if not secret:
-        if settings.app_env == "production":
-            raise ServiceError(
-                "SERVICE_UNAVAILABLE",
-                "验证 token 签名密钥未配置",
-                status_code=503,
-            )
-        secret = "dev-f11-secret"
+    try:
+        secret = settings.signing_secret
+    except ValueError as exc:
+        raise ServiceError(
+            "SERVICE_UNAVAILABLE",
+            "验证 token 签名密钥未配置",
+            status_code=503,
+        ) from exc
     return _validation_token(
         secret,
         validation_id=validation_id,

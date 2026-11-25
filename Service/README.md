@@ -43,6 +43,8 @@ uv run python scripts/check_coverage.py coverage.json   # 行、分支各自 ≥
 - `contracts/openapi.lock.json` 只由 `scripts/export_openapi.py` 生成；契约变更后同批执行 `pnpm --filter @wa/api-client run generate`，并确认 `git diff --exit-code packages/api-client/src/generated` 无漂移。
 - 集成测试只允许连接 `_test` 后缀 schema；CI 在独立步骤注入 `REQUIRE_MYSQL_TESTS=1`，本地跳过的集成用例不得当作已验证。
 
+- `SECRET_KEY` 必须显式配置：API、所有 worker 与迁移脚本使用同一份稳定值，仓库不提供固定后备（见 `app/core/README.md`）。更换密钥会让按旧密钥派生的导入号码、出站收件人快照与通知密文无法解密；换 key 前须先确认并迁移存量密文，本仓库不提供自动迁移。
+
 ## 业务逻辑
 
 - 当前承载 T01 骨架与 T02 身份：租户 M 面（`/api/v1/auth`）与平台 P 面（`/api/v1/platform-auth`）的登录、MFA 绑定、会话签发与登录失败节流，业务实现见 `app/modules/identity/README.md`。
