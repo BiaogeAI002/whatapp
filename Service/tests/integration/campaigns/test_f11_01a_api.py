@@ -589,6 +589,43 @@ def test_campaign_validate_expired_idempotency_key_creates_new_job(
     assert replay.json()["data"]["id"] != first_job_id
 
 
+def test_campaign_validation_warns_after_half_lease(
+    client,
+    campaign_setup,
+    monkeypatch,
+    caplog,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    queued = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor,
+            key="campaign-half-lease",
+            version=campaign["version"],
+        ),
+    )
+    assert queued.status_code == 202, queued.text
+
+    ticks = {"count": 0}
+
+    def fake_monotonic() -> float:
+        ticks["count"] += 1
+        return 0.0 if ticks["count"] == 1 else 31.0
+
+    monkeypatch.setattr(campaign_validation_service, "monotonic", fake_monotonic)
+    with caplog.at_level("WARNING", logger="app.modules.campaigns.validation"):
+        assert process_next_campaign_validation() is True
+
+    warnings = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "campaign_validation_slow"
+    ]
+    assert len(warnings) == 1
+    assert warnings[0].job_id == queued.json()["data"]["id"]
+
+
 def _run_campaign_validation(client, actor, campaign, key):
     queued = client.post(
         f"/api/v1/campaigns/{campaign['id']}/validate",

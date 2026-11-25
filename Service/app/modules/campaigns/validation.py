@@ -3,7 +3,9 @@
 import hashlib
 import hmac
 import json
+import logging
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select
@@ -25,6 +27,9 @@ from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError
 
 _AUDIENCE_LIMIT = 10_000
+_LEASE_SECONDS = 60
+
+logger = logging.getLogger(__name__)
 
 
 def _validation_token(
@@ -123,7 +128,7 @@ def _claim_next_validation() -> tuple[str, str, str, int, int] | None:
         job.status = "running"
         job.attempt += 1
         job.lease_generation += 1
-        job.lease_until = current + timedelta(seconds=60)
+        job.lease_until = current + timedelta(seconds=_LEASE_SECONDS)
         session.commit()
         return (
             job.tenant_id,
@@ -163,6 +168,7 @@ def _run_validation(
     campaign: Campaign,
     validation: CampaignValidation,
 ) -> None:
+    validation_started = monotonic()
     conditions = _recipient_conditions(tenant_id, campaign.audience)
     candidate_query = select(Contact.id)
     if campaign.source_import_id is not None:
@@ -280,7 +286,19 @@ def _run_validation(
             CampaignRecipient.campaign_id == campaign.id,
         )
     )
+    slow_warned = False
     for contact in deduped.values():
+        if not slow_warned and monotonic() - validation_started > _LEASE_SECONDS / 2:
+            slow_warned = True
+            logger.warning(
+                "campaign validation exceeded half lease",
+                extra={
+                    "event": "campaign_validation_slow",
+                    "job_id": job.id,
+                    "campaign_id": campaign.id,
+                    "elapsed_seconds": round(monotonic() - validation_started, 3),
+                },
+            )
         source_row = source_rows.get(contact.id)
         # 同意事件是最终依据；联系人 suppressed 字段即使因历史写入短暂滞后，
         # 最新 marketing withdraw 也必须阻止该收件人进入营销发送。
