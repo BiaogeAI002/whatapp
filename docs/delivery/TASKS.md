@@ -66,9 +66,11 @@ F11 Wave-1 与 F21 H1C/Wave-2 早期验收文档中的「未合并 / 待复审�
 - 两项结果已进入独立批次集成分支，最终代码提交 `7c048e8` 的
   [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
   通过后端 1358 passed 与前端全量门禁；`7c048e8` 已是当前 `main` 祖先。
-- F21.01-F 在线成员只读已在独立 `feat/f21.01f-online-members` 分支落地：
+- F21.01-F 在线成员只读已合入主线（D8 集成修复 `f2e2dd8`）：
   M `GET /online-members` 复用 `members.read` 与最近 5 分钟 active 会话，
-  DTO 只含 id/display_name/last_seen_at/session_count。
+  DTO 只含 id/display_name/last_seen_at/session_count。F21-05 的缓存/身份切换
+  问题先复现后修复，切身份时清缓存；历史分支 `feat/f21.01f-online-members`
+  仅作追溯，不再是待合状态。
 - F21.01-E 新增 P-only 运行日志只读 API、权限和页面；只读单进程本地 JSON
   摘要，不包含多实例聚合、长期保留或告警。
 - E/F 合并分支 `feat/f21.01-observability-batch` 的代码提交 `7401f62` 通过
