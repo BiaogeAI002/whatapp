@@ -145,6 +145,52 @@ def test_template_sync_expired_idempotency_key_creates_new_job(
     assert replay.json()["data"]["id"] != first_job_id
 
 
+@pytest.mark.parametrize("changed", [False, True], ids=["same", "changed"])
+@pytest.mark.parametrize("expired", [False, True], ids=["live", "expired"])
+def test_campaign_validate_request_expiry(
+    client, campaign_setup, db_engine, request_record, verify_retry, changed, expired,
+):
+    actor = campaign_setup["switch"](campaign_setup["editor"])
+    key = "expiry-campaign-" + uuid.uuid4().hex
+    created = _create_campaign(client, actor, campaign_setup)
+    assert created.status_code == 201
+    campaign = created.json()["data"]
+
+    def send(c):
+        return client.post(f"/api/v1/campaigns/{c['id']}/validate",
+                           headers=_headers(actor, key=key, version=c["version"]))
+
+    before = datetime.now(UTC).replace(tzinfo=None)
+    first = send(campaign)
+    after = datetime.now(UTC).replace(tzinfo=None)
+    assert first.status_code == 202
+    old = first.json()["data"]["id"]
+    scope = ("campaign.validate", key, actor["tenant_id"], actor["id"])
+    resource, request_end = request_record(*scope)
+    assert resource == old
+    assert before <= request_end - timedelta(hours=24) <= after
+    with Session(db_engine) as s:
+        result = s.scalars(select(CampaignValidation).filter_by(
+            tenant_id=actor["tenant_id"], campaign_id=campaign["id"], job_id=old,
+        )).one()
+        assert before <= result.expires_at - timedelta(minutes=15) <= after
+    assert process_next_campaign_validation()
+    detail = client.get(f"/api/v1/campaigns/{campaign['id']}")
+    assert detail.status_code == 200
+    ready = detail.json()["data"]
+    assert ready["status"] == "draft" and ready["version"] == campaign["version"]
+    if changed:
+        other = _create_campaign(client, actor, campaign_setup, name="Second synthetic draft")
+        assert other.status_code == 201
+        ready = other.json()["data"]
+    if expired:
+        request_record(*scope, expire=True)
+    retry = send(ready)
+    verify_retry(first, retry, 202 if expired else (409 if changed else 200))
+    if expired:
+        assert request_record(*scope)[0] == retry.json()["data"]["id"]
+
+
 def test_template_detail_is_readable_in_tenant_and_hidden_across_tenants(
     client,
     campaign_setup,
