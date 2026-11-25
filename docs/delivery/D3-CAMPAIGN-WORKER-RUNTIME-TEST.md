@@ -1,0 +1,118 @@
+# D3 Campaign worker 运行入口与状态门禁验收
+
+日期：2026-11-25
+分支：`chore/d3-worker-runtime`（基于 `main@752c40e`，D3 代码已合）
+状态：**编排与文档就绪；容器内 healthcheck 与真实 MySQL 状态分支 `not_run`，待复核**
+
+## 冻结范围
+
+- 只做编排与文档：`infra/t03/compose.yml` 的 `campaign-worker` 服务、
+  `make worker-status`、`scripts/worker_status.py`、`infra/README.md` 口径、本文件。
+- 不改 `Service/` 产品代码，不改 `--status` 契约，不做多副本与心跳续租。
+- 单副本：worker 启动取 `GET_LOCK('campaign_worker', 0)`，拿不到即 ERROR + `exit 1`；
+  compose 明确不配 `deploy.replicas`，也不要 `--scale campaign-worker=2`。
+
+## 环境口径
+
+- `infra/t03/compose.yml` 是**唯一受支持的本地集成/验收编排环境**；生产清单不在本仓，
+  D3 的 worker 运行入口只以 t03 为准，不依赖任何未入库的部署清单。
+- 日志：worker 只写 stdout（JSON 一行一条，不落文件）；容器日志由 compose 顶层
+  `x-default-logging` 截断（json-file，`max-size: 10m`、`max-file: 3`）。
+- **已知限制（不是缺陷，是单副本边界）**：`GET_LOCK` 由一条长连接持有。MySQL
+  `wait_timeout`（默认 8h）或网络抖动断开这条连接时，锁会被释放；本轮不做心跳续租。
+  进程存活时锁通常有效；跨 8h 重连、或进程卡死但连接断开的场景，需要人工复核
+  `--status` 与容器健康状态，不能只凭「容器在跑」判定 worker 活着。
+
+## 启动
+
+```bash
+make t03-up
+docker compose -f infra/t03/compose.yml --project-directory infra/t03 ps campaign-worker
+```
+
+只起一个副本。第二个实例启动会因 `GET_LOCK` 失败 `exit 1`，这是设计行为，不是配置错误。
+
+## 状态门禁
+
+```bash
+export DATABASE_URL=mysql+pymysql://root:root@127.0.0.1:3306/<本切片专用 _test 库>
+make worker-status
+```
+
+输出形态（本轮真实结果，campaign 指向不存在的 schema 时的降级路径）：
+
+```text
+connection_worker: 未接入（源码无 --status 入口）
+...
+campaign_worker: 失败（DB 不可达（exit 2））
+汇总: 0 ok, 0 降级, 1 失败, 14 未接入
+```
+
+判定表：
+
+| 情形 | 判定 |
+| --- | --- |
+| `exit 0` + 一行合法 JSON + `db_ok=true` | `ok` |
+| **`exit 0` 但没有一行合法 JSON** | **不合格**（旧 `campaign_worker` 就是 import 完 `exit 0` 的假绿） |
+| `exit 0` 但 JSON 里 `db_ok=false` | 不合格（自相矛盾） |
+| `exit 1` | 降级：最老 pending > 60s 或存在过期租约 |
+| `exit 2` | DB 不可达 |
+| 其他非 0 / 超时 | 失败 |
+
+- Makefile 退出码：任一降级或失败即非 0；全部 `ok` 或「未接入」为 0。
+- **降级条件只看「最老 pending > 60s」和「存在过期租约」；刚入队的 pending 仍算健康**，
+  不要用 `pending > 0` 判降级。
+- 「未接入」只表示该模块尚未实现 `--status`，不计失败，但会在逐行与汇总行显式计数，
+  不允许静默跳过——避免「1 个健康 + 14 个没接入」被看成 15 个都健康。
+
+## 健康检查口径
+
+compose 的 `healthcheck` 就是同一条 `--status` 命令（`30s`/`10s`/`3`）：
+
+```bash
+docker inspect --format '{{.State.Health.Status}}' wa-api-t03-campaign-worker-test
+```
+
+- `exit 0` → `healthy`；`exit 1`（降级）/ `exit 2`（DB 不可达）→ `unhealthy`。
+  docker 把 `2` 视为保留码，实际按 `unhealthy` 处理，与我们的语义一致：DB 不可达就该不健康。
+- `unhealthy` **不会重启容器**；真正的自愈是进程异常退出后由 `restart: unless-stopped`
+  拉起。worker 连续 5 次迭代异常会 `exit 1`，这是设计内的重启触发点。
+- 不要把 worker 状态塞进 API 的 `/health`：那里只证明 API+DB，worker 积压不该误杀 API 探针。
+
+## 日志取证三件套
+
+1. 状态门禁输出（含汇总行）；
+2. 容器健康状态；
+3. 运行日志（自验收开始时间起）。
+
+```bash
+E=/home/biaogeai002/qa-evidence/<sha>/d3-worker   # 仓库外，不写产品仓库
+mkdir -p "$E"
+make worker-status | tee "$E/worker-status.txt"
+docker inspect --format '{{.State.Health.Status}}' wa-api-t03-campaign-worker-test > "$E/health.txt"
+docker logs --since "$(date -u +%Y-%m-%dT%H:%M:%SZ)" wa-api-t03-campaign-worker-test 2> "$E/worker.log"
+sha256sum "$E"/* > "$E/SHA256SUMS"
+```
+
+日志字段白名单：`event/worker/job_id/tenant_id/error_code/interval_seconds/consecutive_failures`
+以及组件名；**不写手机号、display_name、contact_id、令牌或请求体**。取证文件落仓库外，
+不进 Git。
+
+## 本轮验证记录
+
+| 项 | 结果与依据 |
+| --- | --- |
+| compose 渲染 | `docker compose config -q` 通过；`campaign-worker` 渲染为 18 个服务之一，`command` 为 `… -m app.workers.campaign_worker --interval 2`，`healthcheck` 30s/10s/retries 3，`logging` json-file 10m×3，无 `deploy` |
+| 日志上限覆盖 | 18 个服务全部 `driver=json-file`，`uncapped=[]` |
+| 门禁判定逻辑 | 桩解释器覆盖 6 条路径：`ok`→0、`exit 0 无 JSON`→1、`降级`→1、`DB 不可达`→1、`exit 0 + db_ok=false`→1、`超时`→1；真实 14 个未接入模块走「未接入」分支且不执行 |
+| 真实 worker `--status`（DB 不可达） | `DATABASE_URL` 指向不存在的 schema：stdout 一行 JSON `{"worker":"campaign_worker","db_ok":false,…,"version":"0.3.0"}`，`exit 2`，stderr 空 |
+| 容器内 healthcheck 实跑 | **`not_run`**：未启动 t03 容器（本机禁止再起 MySQL 验收/全量栈），需在授权窗口由验收执行者跑 |
+| 真实 MySQL 下 `ok`/`降级` 分支 | **`not_run`**：需要专用 `_test` 库，本轮无建库授权 |
+
+## 回滚
+
+- 整体：`git revert` 本分支提交。
+- 只回退编排：删 `infra/t03/compose.yml` 的 `campaign-worker` 服务、`Makefile` 的
+  `worker-status` 目标与 `.PHONY` 项、`scripts/worker_status.py`，并撤回 `infra/README.md`
+  的口径段落；产品代码与已合 D3 入口不受影响。
+- 已启动的栈用 `make t03-down` 停容器；不删卷、不删库。

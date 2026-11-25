@@ -437,6 +437,40 @@ services:
     networks:
       - infra_default
 
+  campaign-worker:
+    logging: *default-logging
+    image: infra-backend:latest
+    container_name: wa-api-t03-campaign-worker-test
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    volumes:
+      - ../../:/work
+      - ${SERVICE_VENV:-../../Service/.venv}:/work/Service/.venv:ro
+      - ${UV_PYTHON_ROOT:-/home/biaogeai002/.local/share/uv/python}:/uvpy:ro
+    working_dir: /work/Service
+    command:
+      - /uvpy/cpython-3.12.12-linux-x86_64-gnu/bin/python3
+      - -m
+      - app.workers.campaign_worker
+      - --interval
+      - "2"
+    healthcheck:
+      test:
+        - CMD
+        - /uvpy/cpython-3.12.12-linux-x86_64-gnu/bin/python3
+        - -m
+        - app.workers.campaign_worker
+        - --status
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /work/Service/.venv/lib/python3.12/site-packages:/work/Service
+    networks:
+      - infra_default
+
 networks:
   infra_default:
     external: true

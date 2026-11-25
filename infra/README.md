@@ -8,6 +8,12 @@ MySQL 8.4 开发底座；`evolution-smoke/` 提供固定版本 Evolution；
 `acceptance/README.md` 说明如何通过 `make acceptance-up` 一次启动并跨切片
 复用。
 
+`t03/` 是**唯一受支持的本地集成/验收编排环境**：生产清单不在本仓，D3 的
+worker 运行入口只以 t03 为准，不依赖任何未入库的部署清单。三个 compose
+文件都用顶层锚点 `x-default-logging` 给每个服务加日志上限（json-file，
+10m×3），避免 docker 默认无上限 json-file 把盘写满。worker 运行入口与
+状态门禁见 [D3 验收](../docs/delivery/D3-CAMPAIGN-WORKER-RUNTIME-TEST.md)。
+
 快速 CI 仍使用 GitHub Actions service container，不依赖开发机环境；全量
 CI、nightly 和自托管验收 runner 的边界见
 `docs/quality/CI-AND-ACCEPTANCE.md`。Redis 已在主 compose 中预留注释位，
@@ -51,6 +57,13 @@ docker compose -f infra/compose.yml exec mysql mysql -uroot -proot wa_local_test
 - `redis` 服务当前是注释预留，启用前不要删除注释块里的版本与端口约定，避免与后续实时通知接入漂移。
 - 3306 被宿主机既有 MySQL 占用时先停既有实例，不要把 compose 指向来路不明的数据库。
 - 修改 compose 后须重新 `make up` 验证健康检查通过，再宣称本地环境可用。
+- worker 入口与状态门禁：worker 一律用 `python -m app.workers.<name>` 启动
+  （t03 里配 `--interval`），不要手搓临时命令；验收前先跑 `make worker-status`，
+  它逐个执行 `--status`，把未接入的打印成「未接入」、任一降级/失败即非 0。
+  `exit 0` 但没有一行合法 JSON 一律判不合格——旧的 campaign worker 就是
+  import 完 `exit 0` 的假绿。
+- 日志：worker 只写 stdout（JSON 一行一条，不落文件）；容器日志由 compose 的
+  `max-size/max-file` 截断，取证用 `docker logs --since` 拷到仓库外，不进 Git。
 - 跨切片浏览器/供应商验收使用 `make acceptance-up`；停止用
   `make acceptance-down`，命名卷会保留，减少 Chrome/Evolution/ClamAV
   重复准备成本。
