@@ -4,7 +4,7 @@
 
 本目录将 2026-09-13 的总体方案拆成可追踪的产品、设计、契约、验收和执行文档。两组原始资料是否来自独立项目尚未证实；DEC01 已批准统一功能追踪，后续产品实现仅覆盖用户分批批准的范围，不能把来源截图的全部功能视为已批准或已实现。
 
-当前已推送文档基线：`main` / `origin/main = 9ffd8ae`；F11.01-A（含独立消息模板页、营销资格、验证后收件人预览、无媒体内容预设与 API11 并发边界）、F21 Wave-2、F19.01-A、AUD-04 与 F06.02B 均已合并 `main`（F06.02B 为 PR #8；F21.02 修复为 PR #12）。Evolution v2.3.7 只读 probe 已确认当前 Baileys 实例不支持模板读取/发送；schedule/send/quota 继续 blocked。REV-016–042 原 27 项债务已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。见[首批报告](delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批报告](delivery/REV-025-042-TECHNICAL-REVIEW.md)与[当前进度](progress/whatapp-development-progress.md)。技术审核不等于全部产品范围或生产上线通过。
+当前已推送文档基线：`main` / `origin/main = 29cfedb`；F11.01-A（含独立消息模板页、营销资格、验证后收件人预览、无媒体内容预设与 API11 并发边界）、F21 Wave-2、F19.01-A、AUD-04 与 F06.02B 均已合并 `main`（F06.02B 为 PR #8；F21.02 修复为 PR #12；F06.02B OpenAPI 契约为 PR #14）。Evolution v2.3.7 只读 probe 已确认当前 Baileys 实例不支持模板读取/发送；schedule/send/quota 继续 blocked。REV-016–042 原 27 项债务已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。见[首批报告](delivery/REV-016-024-TECHNICAL-REVIEW.md)、[后批报告](delivery/REV-025-042-TECHNICAL-REVIEW.md)与[当前进度](progress/whatapp-development-progress.md)。技术审核不等于全部产品范围或生产上线通过。
 
 整体工作包为 3 个 done、6 个 in progress、6 个 planned；22 个功能域为 5 个当前批准范围完成、8 个部分完成、9 个 Demo/未真实接入。完整范围与剩余工作见[整体进度](progress/whatapp-development-progress.md)，本次先行推送与同步记录见[工作记录](WORK-LOG.md)。
 

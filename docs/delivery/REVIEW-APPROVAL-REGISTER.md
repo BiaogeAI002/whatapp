@@ -13,11 +13,11 @@
 | --- | --- |
 | 当前分支 | `main` |
 | 当前审核输入 | REV-001–REV-051；REV-047/048/049/050/051 均为独立功能或集成分支审核，REV-051 二次复查 CHANGES_REQUESTED（NEW-1）已修复，窄范围复审 PASS，不计入 `main` 已接入范围 |
-| `main` / `origin/main` | `9ffd8ae`（PR #3–#12 已合并）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
+| `main` / `origin/main` | `29cfedb`（PR #3–#14 已合并）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
 | 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A/F11.01-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2；F19.01-A、AUD-04 |
 | 独立集成分支 | F11.01-A、F21 Wave-2、F19.01-A、AUD-04 已合并 `main`；F06.02B 已合并 `main`（PR #8，4b1b818）；REV-051 二次复查 NEW-1 已修复、窄范围复审 PASS |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F11.01-A provider-independent 子集/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/E/F/F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/F21.03-A/B1/B2 切片 done；F06.02B local accepted/merged main via PR #8（4b1b818），REV-051 二次复查 NEW-1 已修复，窄范围复审 PASS |
-| `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并；2026-11-25 main/origin/main=`9ffd8ae`（PR #3–#12） |
+| `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并；2026-11-25 main/origin/main=`29cfedb`（PR #3–#14） |
 
 ### REV-016–024 补审批次（2026-11-01）
 
