@@ -2,7 +2,7 @@
 
 日期：2026-11-25
 分支：`chore/d3-worker-runtime`（基于 `main@752c40e`，D3 代码已合）
-状态：**编排与文档就绪；容器内 healthcheck 与真实 MySQL 状态分支 `not_run`，待复核**
+状态：**代码 + 编排已合入 `main@1d9e57b`；`ok` / `DB 不可达` / `--once` 已复核；降级（`exit 1`）只有单测覆盖、容器内 healthcheck 仍 `not_run`**
 
 ## 冻结范围
 
@@ -105,9 +105,11 @@ sha256sum "$E"/* > "$E/SHA256SUMS"
 | compose 渲染 | `docker compose config -q` 通过；`campaign-worker` 渲染为 18 个服务之一，`command` 为 `… -m app.workers.campaign_worker --interval 2`，`healthcheck` 30s/10s/retries 3，`logging` json-file 10m×3，无 `deploy` |
 | 日志上限覆盖 | 18 个服务全部 `driver=json-file`，`uncapped=[]` |
 | 门禁判定逻辑 | 桩解释器覆盖 6 条路径：`ok`→0、`exit 0 无 JSON`→1、`降级`→1、`DB 不可达`→1、`exit 0 + db_ok=false`→1、`超时`→1；真实 14 个未接入模块走「未接入」分支且不执行 |
-| 真实 worker `--status`（DB 不可达） | `DATABASE_URL` 指向不存在的 schema：stdout 一行 JSON `{"worker":"campaign_worker","db_ok":false,…,"version":"0.3.0"}`，`exit 2`，stderr 空 |
-| 容器内 healthcheck 实跑 | **`not_run`**：未启动 t03 容器（本机禁止再起 MySQL 验收/全量栈），需在授权窗口由验收执行者跑 |
-| 真实 MySQL 下 `ok`/`降级` 分支 | **`not_run`**：需要专用 `_test` 库，本轮无建库授权 |
+| 真实 MySQL `ok` 分支 | **已复核（合并后由 Chief 执行）**：临时库完成迁移，`--status` 打出一行 JSON `db_ok:true, pending:0, oldest_pending_seconds:null, expired_leases:0`，`exit 0` |
+| `DB 不可达` 分支 | **已复核**：`DATABASE_URL` 指向不存在的 schema，stdout 一行 JSON `{"worker":"campaign_worker","db_ok":false,…,"version":"0.3.0"}`，`exit 2`，stderr 空 |
+| `--once` 入口 | **已复核（合并后由 Chief 执行）**：`exit 0`，stdout 一条 `worker_started` INFO JSON |
+| `降级（exit 1）` 分支 | **未用真实积压验证**：目前只有 BE 的 12 条单测覆盖。尝试造 120 秒前 pending 作业时，先缺 `lease_generation`、`version`，补齐后撞 `fk_job_runs_tenant` 外键（需先造租户行），停手。真实积压证据待补，不得写成「三态都已验过」 |
+| 容器内 healthcheck 实跑 | **`not_run`**：t03 栈未启动（本机禁止再起 MySQL 验收/全量栈），需在授权窗口由验收执行者跑 |
 
 ## 回滚
 
