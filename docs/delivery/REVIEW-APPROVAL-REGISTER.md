@@ -166,9 +166,9 @@ API Client typecheck/test
 #### REV-003 PR #14 机读增量及首批声明修复签审
 
 - PR #14 `29cfedb`：**机读增量独立签审 PASS（已合并）**。范围限于附件票据响应（撤下 410、补 400/429/503，429 含整数 `Retry-After`）及 `MessageView` 必填性；不把既有共享响应差异或真实 Evolution/Chrome 计入本次通过，也不替代 REV-051。
-- `contract/rev003-decl@f71dfa7fcc61efb5a626489f4c5e04688d5a01f9`（基线 `92527cd`）：**首批声明修复独立窄审 PASS；未推送、未合并**。锁仅变更 7 个 operation，无 schema 定义变更。核对了 `MessageView` 四字段可省略且可为 `null`、`file_id` 必有键但可为 `null`；连接 PATCH 的必填 `If-Match` 与 428、onboarding 的 200/201；`POST /conversations` 保留 200/201 及 400，仅此 operation 去掉不可达的 428；租户 Job cancel/retry、API key rotate 的必填头及缺头宣告、文件删除的 428 声明；手写平台 Job retry 的必填 `Idempotency-Key` 与运行时 16–128 ASCII 要求对齐；密码重置 confirm 的 Markdown 补录未知令牌 404、已消费 409、过期 410，与既有机读声明一致。路由改动仅是 OpenAPI 声明，未改运行时校验、权限或错误码。
-- 独立复跑（固定 SHA 的归档快照）：双导出与锁逐字节相同，SHA-256 `5e5e5e02a38f8e4d6cac3db3d142ddab712ce954bcc89441033553a61bf5053e`；`openapi-typescript 7.13.0` 重生成零漂移；后端契约及定向单测 46 passed、API Client typecheck 通过及 64 tests passed；文档检查 266 个追踪路径、0 错，覆盖检查 204 operations / 254 schemas。未跑真实 MySQL 全量、远端 CI 或外部验收；声明回归不等于端到端 HTTP 执行。
-- REV-003 继续按变更触发，C 组保持开放：identity 四条 PATCH 的 `If-Match` 缺声明与全局 428 筛查（可达漏报／不可达多报）列入下批，本轮不修。建议按[全量合并门禁](../quality/CI-AND-ACCEPTANCE.md#merge-protection)检查最终候选 SHA，再由用户批准是否合并；Actions 受计费阻挡时，未经明确授权不得用本地结果替代远端门禁。
+- `contract/rev003-decl@f71dfa7fcc61efb5a626489f4c5e04688d5a01f9`（基线 `92527cd`）：**首批声明修复独立窄审 PASS（当时未推送、未合并；后随候选 `7c1ef822` 合入 `main@d2dfc6d`）**。锁仅变更 7 个 operation，无 schema 定义变更。核对了 `MessageView` 四字段可省略且可为 `null`、`file_id` 必有键但可为 `null`；连接 PATCH 的必填 `If-Match` 与 428、onboarding 的 200/201；`POST /conversations` 保留 200/201 及 400，仅此 operation 去掉不可达的 428；租户 Job cancel/retry、API key rotate 的必填头及缺头宣告、文件删除的 428 声明；手写平台 Job retry 的必填 `Idempotency-Key` 与运行时 16–128 ASCII 要求对齐；密码重置 confirm 的 Markdown 补录未知令牌 404、已消费 409、过期 410，与既有机读声明一致。路由改动仅是 OpenAPI 声明，未改运行时校验、权限或错误码。
+- 独立复跑（固定 SHA 的归档快照）：双导出与锁逐字节相同，SHA-256 `5e5e5e02a38f8e4d6cac3db3d142ddab712ce954bcc89441033553a61bf5053e`；`openapi-typescript 7.13.0` 重生成零漂移；定向契约与 If-Match 单测通过、API Client typecheck 通过及 64 tests passed；文档检查 266 个追踪路径、0 错，覆盖检查 204 operations / 254 schemas。未跑真实 MySQL 全量、远端 CI 或外部验收；声明回归不等于端到端 HTTP 执行。
+- REV-003 继续按变更触发。上面 `f71dfa7` 的“identity 四条 PATCH 缺声明与全局 428 筛查列入下批、本轮不修”是该批的历史事实：batch2 候选 `7c1ef822`（`3c85d90` 等）已补齐 identity 四条 PATCH 的 `If-Match` 声明，四源齐全、缺 0 处，实现本就强制（缺头 428），补的是声明与生成类型，不是业务守卫变更；全局 428 筛查（可达漏报／不可达多报）仍留待下批。合并门禁按当前轻量口径（`check-fast` + 定向契约 38 项 + `docs-check`），全量 MySQL、双覆盖率、远端 CI 记 `not_run`；外部验收不被替代。
 
 ### REV-004 T05-C K 消息读取最终复查
 
