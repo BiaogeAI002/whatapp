@@ -1,5 +1,8 @@
+x-default-logging: &default-logging {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+
 services:
   mysql:
+    logging: *default-logging
     image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: root
