@@ -933,7 +933,7 @@
           "recipient_filter": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecipientFilter-Input"
+                "$ref": "#/components/schemas/RecipientFilter"
               },
               {
                 "type": "null"
@@ -1032,6 +1032,34 @@
         "title": "CampaignRecipientPreviewView",
         "type": "object"
       },
+      "CampaignValidationError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "contact_id": {
+            "format": "uuid",
+            "title": "Contact Id",
+            "type": "string"
+          },
+          "variables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Variables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "contact_id",
+          "variables"
+        ],
+        "title": "CampaignValidationError",
+        "type": "object"
+      },
       "CampaignValidationView": {
         "additionalProperties": false,
         "properties": {
@@ -1059,8 +1087,7 @@
           },
           "errors": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/CampaignValidationError"
             },
             "title": "Errors",
             "type": "array"
@@ -1164,7 +1191,7 @@
             "type": "string"
           },
           "recipient_filter": {
-            "$ref": "#/components/schemas/RecipientFilter-Output"
+            "$ref": "#/components/schemas/RecipientFilterOutput"
           },
           "status": {
             "title": "Status",
@@ -1251,7 +1278,7 @@
             "type": "string"
           },
           "recipient_filter": {
-            "$ref": "#/components/schemas/RecipientFilter-Input"
+            "$ref": "#/components/schemas/RecipientFilter"
           },
           "variable_bindings": {
             "additionalProperties": {
@@ -8066,7 +8093,7 @@
         "title": "QuickReplyView",
         "type": "object"
       },
-      "RecipientFilter-Input": {
+      "RecipientFilter": {
         "additionalProperties": false,
         "not": {
           "properties": {
@@ -8117,8 +8144,37 @@
         "title": "RecipientFilter",
         "type": "object"
       },
-      "RecipientFilter-Output": {
-        "additionalProperties": true,
+      "RecipientFilterOutput": {
+        "additionalProperties": false,
+        "description": "CampaignView 的受众输出：serializer 只写非空键，三键都可缺省。",
+        "properties": {
+          "contact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Contact Ids",
+            "type": "array"
+          },
+          "import_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "title": "RecipientFilterOutput",
         "type": "object"
       },
       "RejectPrivacyRequest": {

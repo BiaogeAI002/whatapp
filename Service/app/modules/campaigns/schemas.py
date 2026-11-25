@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
@@ -74,6 +74,14 @@ class RecipientFilter(BaseModel):
         if self.import_id is not None:
             result["import_id"] = str(self.import_id)
         return result
+
+
+class RecipientFilterOutput(TypedDict):
+    """CampaignView 的受众输出：serializer 只写非空键，三键都可缺省。"""
+
+    tags: NotRequired[list[str]]
+    contact_ids: NotRequired[list[str]]
+    import_id: NotRequired[str | None]
 
 
 class CampaignWriteRequest(BaseModel):
@@ -181,13 +189,21 @@ class CampaignView(BaseModel):
     name: str
     locale: str
     variable_bindings: dict[str, VariableBinding]
-    recipient_filter: RecipientFilter
+    recipient_filter: RecipientFilterOutput
     content_preset_id: UUID | None
     content_preset_version: int | None
     content_preset_snapshot: CampaignContentPresetSnapshotView | None
     config_hash: str
     status: str
     version: int = Field(ge=1)
+
+
+class CampaignValidationError(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    contact_id: UUID
+    variables: list[str]
 
 
 class CampaignValidationView(BaseModel):
@@ -201,7 +217,7 @@ class CampaignValidationView(BaseModel):
     expires_at: datetime
     eligible_count: int = Field(ge=0)
     suppressed_count: int = Field(ge=0)
-    errors: list[dict[str, Any]]
+    errors: list[CampaignValidationError]
     campaign: CampaignView
 
 
