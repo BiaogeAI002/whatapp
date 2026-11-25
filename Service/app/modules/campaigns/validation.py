@@ -24,7 +24,6 @@ from app.modules.identity.models import JobRun, Membership, User
 from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError
 
-_TOKEN_TTL = timedelta(minutes=15)
 _AUDIENCE_LIMIT = 10_000
 
 
