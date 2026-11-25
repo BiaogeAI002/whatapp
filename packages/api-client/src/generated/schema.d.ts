@@ -11003,7 +11003,10 @@ export interface operations {
     patch_connection_api_v1_connections__id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current Connection version as "<version>" */
+                "If-Match": string;
+            };
             path: {
                 id: string;
             };
@@ -11071,6 +11074,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11652,6 +11664,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_OnboardingIntentView_"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
@@ -14218,6 +14239,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_ConversationView_"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
@@ -17207,6 +17237,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -103,7 +103,10 @@ def list_conversations(
     status_code=201,
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses={
+        **cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+        200: {"model": SingleEnvelope[sch.ConversationView]},
+    },
     openapi_extra={
         "parameters": [
             {

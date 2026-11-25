@@ -361,6 +361,15 @@
           "400": {
             "$ref": "#/components/responses/Err400"
           },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Err410"
+          },
           "422": {
             "$ref": "#/components/responses/Err422"
           },
@@ -18859,6 +18868,16 @@
             },
             "description": "Unprocessable Entity"
           },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -23467,6 +23486,15 @@
               "title": "Job Id",
               "type": "string"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前 JobView.version",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23622,6 +23650,25 @@
               "format": "uuid",
               "title": "Job Id",
               "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "当前 JobView.version",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "24 小时幂等键",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
