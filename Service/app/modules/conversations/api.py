@@ -104,7 +104,9 @@ def list_conversations(
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
     responses={
-        **cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+        # POST /conversations 不做 If-Match CAS，428 不可达；仅此 operation 剔除，
+        # 其余会话写路由（PATCH/assign）继续保留 ERROR_RESPONSES 的 428。
+        **cast(dict[int | str, dict[str, Any]], AUTH_ERROR_RESPONSES),
         200: {"model": SingleEnvelope[sch.ConversationView]},
     },
     openapi_extra={

@@ -118,7 +118,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 | GET `/auth/me` | M | 200 SessionView | 返回当前有效授权，不用缓存旧角色 |
 | POST `/auth/logout` | M+CSRF | 204 | 持久撤销当前会话 |
 | POST `/auth/password-resets` | O：tenant_code、email | 202 固定 received=true；滥用 429 RATE_LIMITED+Retry-After | 不返回实际用户/通知结果；同 tenant\|email 恒计数 5 次/15 分钟锁定，命中与未命中对 429 同形（防枚举，记账 2） |
-| POST `/auth/password-resets/confirm` | O：token:V(256)、new_password:V(128) | 204 | 单次消费、吊销旧会话 |
+| POST `/auth/password-resets/confirm` | O：token:V(256)、new_password:V(128) | 204；未知令牌 404、已消费 409、过期 410 | 单次消费、吊销旧会话 |
 | POST `/auth/switch-tenant` | M：tenant_code | 200 SessionView+新 Cookie | 必须已属于目标租户；**目标成员持管理员权限时需 MFA step-up**——目标有效权限 ∩ `ADMIN_PERMISSIONS` 非空且当前会话 `mfa_verified=0` → 403 FORBIDDEN 单一固定文案指路 `POST /auth/mfa/step-up`（restricted 降级路径同适用，非管理员目标不看该标记），通过后新会话继承该标记；切换后原会话与派生自 session_id 的旧 CSRF 同失效，客户端须重取 `/auth/csrf` 再发后续写请求 |
 | GET `/auth/sessions` | M | 200 会话 id/status/expires_at/last_seen_at 列表 | 只本人或专用管理权；不回 token |
 | DELETE `/auth/sessions/{session_id}` | M+CSRF | 204 | 本人/授权管理员撤销 |

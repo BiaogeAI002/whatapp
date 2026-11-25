@@ -14277,6 +14277,7 @@
             "description": "24 小时幂等键",
             "schema": {
               "type": "string",
+              "minLength": 16,
               "maxLength": 128
             }
           }
