@@ -2,7 +2,7 @@
 
 日期：2026-11-25
 分支：`chore/d3-worker-runtime`（基于 `main@752c40e`，D3 代码已合）
-状态：**代码 + 编排已合入 `main@1d9e57b`；`ok` / `DB 不可达` / `--once` 已复核；降级（`exit 1`）只有单测覆盖、容器内 healthcheck 仍 `not_run`**
+状态：**代码 + 编排已合入 `main@1d9e57b`；`ok` / `DB 不可达` / `--once` 已复核；healthcheck 命令已用一次性容器等价跑通（`exit 0`）；降级（`exit 1`）已用真实积压（120s pending）复核；`docker compose` 托管 healthcheck 仍 `not_run`（环境限制，非代码缺陷）**
 
 ## 冻结范围
 
@@ -95,7 +95,7 @@ campaign_worker: 失败（DB 不可达（exit 2））
 | `exit 0` + 一行合法 JSON + `db_ok=true` | `ok` |
 | **`exit 0` 但没有一行合法 JSON** | **不合格**（旧 `campaign_worker` 就是 import 完 `exit 0` 的假绿） |
 | `exit 0` 但 JSON 里 `db_ok=false` | 不合格（自相矛盾） |
-| `exit 1` | 降级：最老 pending > 60s 或存在过期租约 |
+| `exit 1` | 降级：最老 pending > 60s 或存在过期租约（阈值口径见下节「降级阈值」） |
 | `exit 2` | DB 不可达 |
 | 其他非 0 / 超时 | 失败 |
 
@@ -104,6 +104,28 @@ campaign_worker: 失败（DB 不可达（exit 2））
   不要用 `pending > 0` 判降级。
 - 「未接入」只表示该模块尚未实现 `--status`，不计失败，但会在逐行与汇总行显式计数，
   不允许静默跳过——避免「1 个健康 + 14 个没接入」被看成 15 个都健康。
+
+## 降级阈值（`DEGRADED_PENDING_SECONDS=60`）
+
+60s 是运维口径，不是代码缺陷，结论是**保留不改数**：
+
+1. **与租约同一把尺**：`running` 的租约也是 60s 一档，积压与租约用同一个数，
+   看日志和告警不用换单位，口径统一成“一个周期没有进展”。
+2. **与探测周期相配**：compose healthcheck 是 `30s`×3，要 90–120s 才翻
+   `unhealthy`；`exit 1` 在 60s 就翻，比 docker 早 30–60s 给出可见信号，
+   顺序是“先可见、再升级”，不会等 docker 才后知后觉。
+3. **与重启策略相配**：硬化后锁冲突、DB 不可用都退避不退出，`unhealthy` 本身
+   也不重启容器，`exit 1` 是唯一软信号——设得太迟钝就只剩“进程死了才知道”。
+4. **与正常值相比**：单副本 2s 轮询，正常领取约 2s，60s 是正常值的 30 倍，
+   不是噪声带。
+
+**判定口径**：`degraded`（`exit 1`）= “该看一眼”，不是故障。判 worker 真死看
+`expired_leases > 0` 或进程退出，不看 `pending > 0`。
+
+**已知误报面**：单线程 worker 跑长校验时，后续作业排队可能超过 60s（受众上限
+10000、时长未实测），这是正常的排队滞后，不是 worker 卡死；验收环境接受这条
+告警。若长校验稳定触发误报，再按实测 p95 处理时长把阈值调到 300s——那要改
+`Service/app/workers/status.py` 的常量，属代码变更，另开一轮，不在本文档内偷改。
 
 ## 健康检查口径
 
@@ -148,10 +170,11 @@ sha256sum "$E"/* > "$E/SHA256SUMS"
 | 真实 MySQL `ok` 分支 | **已复核（合并后由 Chief 执行）**：临时库完成迁移，`--status` 打出一行 JSON `db_ok:true, pending:0, oldest_pending_seconds:null, expired_leases:0`，`exit 0` |
 | `DB 不可达` 分支 | **已复核**：`DATABASE_URL` 指向不存在的 schema，stdout 一行 JSON `{"worker":"campaign_worker","db_ok":false,…,"version":"0.3.0"}`，`exit 2`，stderr 空 |
 | `--once` 入口 | **已复核（合并后由 Chief 执行）**：`exit 0`，stdout 一条 `worker_started` INFO JSON |
-| `降级（exit 1）` 分支 | **未用真实积压验证**：当时只有 BE 的 12 条单测覆盖。尝试造 120 秒前 pending 作业时，先缺 `lease_generation`、`version`，补齐后撞 `fk_job_runs_tenant` 外键（需先造租户行），停手。pending 积压证据待补，不得写成「三态都已验过」 |
+| `降级（exit 1）` 分支（真实积压） | **已用真实积压复核**（批准的一次性临时行）：在 `wa_t03_acceptance_test` 复用已有 `tenant_id`，插入一条 `kind='campaign_validate'`、`status='pending'`、`created_at=UTC_TIMESTAMP(6)-INTERVAL 120 SECOND` 的临时作业行；`--status` 返回 `pending:1, oldest_pending_seconds:120, expired_leases:0`、`exit 1`。随后按 `id` 精确删除，复查 `pending_all=0`、`campaign_rows=2`、`tenants=40` 与插入前一致 |
 | `降级` 的真实过期租约（硬化分支补测） | **已用真实 MySQL 复核**：领取作业后把 `lease_until` 改到 5 秒前，`status.collect_status` 报 `expired_leases=1` 且 `status_exit_code=1`（与 `--status` 同一函数）；同一次运行内续租后 `expired_leases=0`、`exit 0`。见 `test_campaign_validation_renews_its_lease_during_a_long_run` |
 | 丢单 / 终态污染 | **已用真实 MySQL 复核（硬化分支第 4 个提交）**：①续期 CAS 不中（处理中途 generation +1）→ `_process_claimed_validation` 返回 False，作业保持赢家的 `running`/新 generation，`campaign.status` 仍 `validating`、`campaign_recipients` 0、`validation_token_hash` 仍 NULL；②终态写遇 generation 变化 → 拒绝写（同一组断言）。两条用例在 `53cd544` 上先失败（`assert True is False`，即盲写成功），改后转绿；瞬时续期失败返回 False 时重试后仍正常写字（第 3 条用例） |
-| 容器内 healthcheck 实跑 | **`not_run`**：t03 栈未启动（本机禁止再起 MySQL 验收/全量栈），需在授权窗口由验收执行者跑 |
+| healthcheck 命令的容器内等价运行 | **已跑（一次性容器，非 compose 托管）**：`docker run --rm --network infra_default`，挂载 `/work`、`Service/.venv`、`/uvpy`，用 `infra/t03/.env.local`，以 `<uvpy python> -m app.workers.campaign_worker --status` 执行 → 一行 JSON `db_ok:true, pending:0, oldest_pending_seconds:null, expired_leases:0`，`exit 0`；证明容器上下文里 `mysql` 别名可解析、venv/uvpy/PYTHONPATH 与 env 均正确 |
+| `docker compose` 托管的 healthcheck 状态机 | **`not_run`（环境限制，非代码缺陷）**：`infra-backend:latest` 镜像在清磁盘时被删除（`docker image inspect` → `No such image`），仓内没有任何 Dockerfile（`git ls-files` 无匹配），`docker compose create` 卡在拉同名镜像，t03 栈起不来。重建镜像需先补构建配方，不在本轮范围；healthcheck 命令本身已用上面的等价方式跑通 |
 
 ## 回滚
 
