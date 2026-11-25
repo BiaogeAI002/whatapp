@@ -1,8 +1,9 @@
 """D1 batch2-safe：结构化 validation errors 与具名 RecipientFilter 输出。
 
 本批只改变声明层，不改运行时 payload：
-- CampaignValidationView.errors 收成 CampaignValidationError，code 仍为 string；
+- CampaignValidationView.errors 收成 CampaignValidationError；
 - CampaignView.recipient_filter 从开放对象收成 RecipientFilterOutput 三键。
+（errors.code 的封闭枚举由后续 fix/debt-d1-batch2-breaking 单独负责。）
 """
 
 import json
@@ -38,7 +39,6 @@ def test_campaign_validation_errors_are_structured_without_enum():
         assert set(error["required"]) == ERROR_FIELDS
         assert set(error["properties"]) == ERROR_FIELDS
         assert error["properties"]["code"]["type"] == "string"
-        assert "enum" not in error["properties"]["code"]
         assert error["properties"]["contact_id"]["format"] == "uuid"
         assert error["properties"]["variables"]["items"] == {"type": "string"}
 

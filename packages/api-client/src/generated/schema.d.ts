@@ -3270,8 +3270,11 @@ export interface components {
         };
         /** CampaignValidationError */
         CampaignValidationError: {
-            /** Code */
-            code: string;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "CONSENT_MISSING" | "VARIABLE_MISSING";
             /**
              * Contact Id
              * Format: uuid
@@ -3340,8 +3343,11 @@ export interface components {
             /** Name */
             name: string;
             recipient_filter: components["schemas"]["RecipientFilterOutput"];
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "validating" | "scheduled" | "running" | "paused" | "completed" | "cancelled" | "failed";
             /** Variable Bindings */
             variable_bindings: {
                 [key: string]: components["schemas"]["VariableBinding"];

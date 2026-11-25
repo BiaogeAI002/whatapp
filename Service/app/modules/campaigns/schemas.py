@@ -16,6 +16,22 @@ _SOURCE_PATTERN = (
 # 运行时按 strip 后 1–40 字符校验标签；这里只发布声明，错误码仍由服务层产生。
 _Tag = Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 40})]
 
+# 与 docs/architecture/STATES.md 的 SM06 及 chk_campaigns_status 逐字一致；
+# F11.01-A 代码当前只写 draft/validating，其余为已冻结的排期/发送状态。
+CampaignStatus = Literal[
+    "draft",
+    "validating",
+    "scheduled",
+    "running",
+    "paused",
+    "completed",
+    "cancelled",
+    "failed",
+]
+
+# validation 结果只产生这两种 code；结构见 API-CONTRACT.md 的 F11.01-A 段。
+CampaignValidationErrorCode = Literal["CONSENT_MISSING", "VARIABLE_MISSING"]
+
 
 class VariableBinding(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -194,14 +210,14 @@ class CampaignView(BaseModel):
     content_preset_version: int | None
     content_preset_snapshot: CampaignContentPresetSnapshotView | None
     config_hash: str
-    status: str
+    status: CampaignStatus
     version: int = Field(ge=1)
 
 
 class CampaignValidationError(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    code: str
+    code: CampaignValidationErrorCode
     contact_id: UUID
     variables: list[str]
 
