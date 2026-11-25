@@ -207,9 +207,10 @@ F21.02-A 只覆盖 M 租户 Job 列表/详情读取、`jobs.read`、cursor 过�
 
 F21.02-M 覆盖 outbound text unknown 的一次性人工补账。M 视图的
 `reconciliation_required` 只由同 tenant+message 的
-`QuotaReservation(reconciliation_required)` 派生，K 视图不暴露。补账成功后
-可信 provider 事实仍可依 SM04 单调推进；人工记录与 provider 回执是两个事实
-来源，不把人工证据复制成 external ID 或原始载荷。
+`QuotaReservation(reconciliation_required)` 派生，K 视图不暴露。正向补账后
+可信 provider 事实仍可依 SM04 单调推进；人工 `failed` 为终态，迟到正向回执
+只保留审计、不得翻转消息或重新消费已释放额度。人工记录与 provider 回执是
+两个事实来源，不把人工证据复制成 external ID 或原始载荷。
 
 F21.02-B 只覆盖尚未领取 pending Job 的取消、`jobs.cancel`、CSRF/If-Match、无租约状态门和 worker 不再领取。running/retrying 取消、retry、unknown 外部结果、租约丢失和权限撤销仍归 AC21.02，F21.02-B 不能关闭该验收。
 

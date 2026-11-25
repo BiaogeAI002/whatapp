@@ -1,5 +1,17 @@
 # 文档工作记录
 
+## 2026-11-25：REV-048 Important-1 修复
+
+- Contact 隐私擦除在删除 `messages` 前删除同 tenant+message 的
+  `message_reconciliation_records`，解决复合外键 `fk_message_reconciliation_records_message`
+  导致的 1451 阻断；补账记录的正常只追加语义保留，单列隐私擦除例外。
+- 新增已人工补账消息的隐私擦除隔离 MySQL 回归，擦除计数包含
+  `message_reconciliation_records`，目标记录删除，其他联系人和 tenant B 不受影响。
+- 验证：完整 privacy 集成套件 **60 passed**；Ruff、mypy 通过。全量
+  `make check` 未运行。
+- 仍待处理：REV-048 的 Minor findings（OpenAPI 429、状态文档、验收工件计数），
+  以及 Important-2 已由本次新增回归覆盖。
+
 ## 2026-11-25：REV-048 Important-3 修复
 
 - 修复人工 `failed` 后被迟到 provider 正向回执翻转的问题：receipt 绑定路径

@@ -17,6 +17,7 @@ from app.modules.conversations.models import (
     MessageAttachment,
     MessagePolicyCheck,
     MessageReceipt,
+    MessageReconciliationRecord,
 )
 from app.modules.identity.services.common import now
 from app.modules.keywords.models import KeywordHit
@@ -56,6 +57,7 @@ def erase_contact_database(
         )
     )
     counts["messages"] = 0
+    counts["message_reconciliation_records"] = 0
     if message_ids:
         session.execute(
             delete(MessagePolicyCheck).where(
@@ -86,6 +88,16 @@ def erase_contact_database(
             delete(MessageAttachment).where(
                 MessageAttachment.tenant_id == tenant_id,
                 MessageAttachment.message_id.in_(message_ids),
+            )
+        )
+        # F21.02 的补账记录同样没有级联。隐私擦除是“只追加”证据的明确例外：
+        # 先删除与目标消息绑定的补账记录，保留不含正文/联系方式的租户审计。
+        counts["message_reconciliation_records"] = _result_count(
+            session.execute(
+                delete(MessageReconciliationRecord).where(
+                    MessageReconciliationRecord.tenant_id == tenant_id,
+                    MessageReconciliationRecord.message_id.in_(message_ids),
+                )
             )
         )
         counts["messages"] = _result_count(
