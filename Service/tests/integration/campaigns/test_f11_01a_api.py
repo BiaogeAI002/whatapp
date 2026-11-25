@@ -112,6 +112,38 @@ def test_template_read_and_sync_are_tenant_scoped(client, campaign_setup, record
     assert denied.status_code == 403
 
 
+def test_template_sync_expired_idempotency_key_creates_new_job(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    key = "message-template-sync-expired-key"
+    payload = {"connection_id": campaign_setup["connection_id"]}
+    first = client.post(
+        "/api/v1/message-templates/sync",
+        json=payload,
+        headers=_headers(editor, key=key),
+    )
+    assert first.status_code == 202, first.text
+    first_job_id = first.json()["data"]["id"]
+    _set_idempotency_expiry(
+        db_engine,
+        campaign_setup["tenant"]["id"],
+        "message_template.sync",
+        key,
+        seconds_from_now=-1,
+    )
+
+    replay = client.post(
+        "/api/v1/message-templates/sync",
+        json=payload,
+        headers=_headers(editor, key=key),
+    )
+    assert replay.status_code == 202, replay.text
+    assert replay.json()["data"]["id"] != first_job_id
+
+
 def test_template_detail_is_readable_in_tenant_and_hidden_across_tenants(
     client,
     campaign_setup,
@@ -518,6 +550,43 @@ def test_campaign_validation_uses_tag_union_and_replaces_recipient_facts(
     assert rows_by_contact[
         campaign_setup["contacts"]["blocked"]["id"]
     ].eligibility == "suppressed"
+
+
+def test_campaign_validate_expired_idempotency_key_creates_new_job(
+    client,
+    campaign_setup,
+    db_engine,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    key = "campaign-validate-expired-key"
+    first = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(editor, key=key, version=campaign["version"]),
+    )
+    assert first.status_code == 202, first.text
+    first_job_id = first.json()["data"]["id"]
+    assert process_next_campaign_validation() is True
+    ready = client.get(
+        f"/api/v1/campaigns/{campaign['id']}",
+        headers=ORIGIN,
+    ).json()["data"]
+    assert ready["status"] == "draft"
+
+    _set_idempotency_expiry(
+        db_engine,
+        campaign_setup["tenant"]["id"],
+        "campaign.validate",
+        key,
+        seconds_from_now=-1,
+    )
+
+    replay = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(editor, key=key, version=ready["version"]),
+    )
+    assert replay.status_code == 202, replay.text
+    assert replay.json()["data"]["id"] != first_job_id
 
 
 def _run_campaign_validation(client, actor, campaign, key):
@@ -1302,9 +1371,10 @@ def test_validation_fails_before_materializing_audience_over_limit(
     assert recipient_count == 0
 
 
-def _set_campaign_idempotency_expiry(
+def _set_idempotency_expiry(
     db_engine,
     tenant_id: str,
+    operation: str,
     key: str,
     *,
     seconds_from_now: int,
@@ -1315,14 +1385,31 @@ def _set_campaign_idempotency_expiry(
                 "UPDATE idempotency_records "
                 "SET expires_at = UTC_TIMESTAMP(6) + INTERVAL :offset SECOND "
                 "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
-                "AND operation='campaign.create' AND `key`=:key"
+                "AND operation=:operation AND `key`=:key"
             ),
             {
                 "offset": seconds_from_now,
                 "tenant": tenant_id,
+                "operation": operation,
                 "key": key,
             },
         )
+
+
+def _set_campaign_idempotency_expiry(
+    db_engine,
+    tenant_id: str,
+    key: str,
+    *,
+    seconds_from_now: int,
+) -> None:
+    _set_idempotency_expiry(
+        db_engine,
+        tenant_id,
+        "campaign.create",
+        key,
+        seconds_from_now=seconds_from_now,
+    )
 
 
 def test_campaign_create_expired_idempotency_key_is_not_reused(

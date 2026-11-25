@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import db
 from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
 from app.modules.conversations.models import Conversation, Message
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import created_at_cursor_page, permissions
@@ -55,30 +56,6 @@ def _request_hash(*, phrase: str, mode: str, enabled: bool) -> str:
         separators=(",", ":"),
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def _idempotency_record(
-    session: Session,
-    tenant_id: str,
-    member_id: str,
-    key: str,
-    *,
-    hash_value: str,
-) -> IdempotencyRecord | None:
-    row = session.execute(
-        select(IdempotencyRecord)
-        .where(
-            IdempotencyRecord.tenant_id == tenant_id,
-            IdempotencyRecord.actor_type == "member",
-            IdempotencyRecord.actor_id == member_id,
-            IdempotencyRecord.operation == "keyword_rule.create",
-            IdempotencyRecord.key == key,
-        )
-        .with_for_update()
-    ).scalar_one_or_none()
-    if row is not None and row.request_hash != hash_value:
-        raise ServiceError(STATE_CONFLICT, _IDEMPOTENCY_CONFLICT, status_code=409)
-    return row
 
 
 def _add_version(
@@ -986,12 +963,14 @@ def create_keyword_rule(
         enabled=enabled,
     )
     with db.session() as session:
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
-            hash_value=hash_value,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation="keyword_rule.create",
+            key=idempotency_key,
+            request_hash=hash_value,
+            conflict_message=_IDEMPOTENCY_CONFLICT,
         )
         if existing is not None:
             row = session.get(KeywordRule, (tenant_id, existing.resource_id))
@@ -1027,12 +1006,14 @@ def create_keyword_rule(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
-                hash_value=hash_value,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation="keyword_rule.create",
+                key=idempotency_key,
+                request_hash=hash_value,
+                conflict_message=_IDEMPOTENCY_CONFLICT,
             )
             if existing is not None:
                 row = session.get(KeywordRule, (tenant_id, existing.resource_id))

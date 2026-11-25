@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app import db
 from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
 from app.modules.connections.models import BusinessConnection, ProviderConfig
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun
 from app.modules.identity.repository import created_at_cursor_page
@@ -107,18 +108,16 @@ def sync_templates(
         if provider is None:
             raise ServiceError(RESOURCE_NOT_FOUND, "渠道配置不存在", status_code=404)
 
-        existing = session.execute(
-            select(IdempotencyRecord).where(
-                IdempotencyRecord.tenant_id == tenant_id,
-                IdempotencyRecord.actor_type == "member",
-                IdempotencyRecord.actor_id == member_id,
-                IdempotencyRecord.operation == "message_template.sync",
-                IdempotencyRecord.key == idempotency_key,
-            )
-        ).scalar_one_or_none()
-        if existing:
-            if existing.request_hash != request_hash:
-                raise ServiceError(STATE_CONFLICT, "幂等键已用于不同请求", status_code=409)
+        existing = find_idempotency_record(
+            session,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation="message_template.sync",
+            key=idempotency_key,
+            request_hash=request_hash,
+            conflict_message="幂等键已用于不同请求",
+        )
+        if existing is not None:
             job = jobs_service.get_job(tenant_id, existing.resource_id or "")
             return job, False
 
@@ -165,25 +164,19 @@ def sync_templates(
             # 同一幂等键并发用于不同连接时，连接行锁不能串行化两次请求。
             # 唯一键裁决后回读已提交记录：同 hash 重放，不同连接稳定返回 409。
             session.rollback()
-            existing = session.execute(
-                select(IdempotencyRecord).where(
-                    IdempotencyRecord.tenant_id == tenant_id,
-                    IdempotencyRecord.actor_type == "member",
-                    IdempotencyRecord.actor_id == member_id,
-                    IdempotencyRecord.operation == "message_template.sync",
-                    IdempotencyRecord.key == idempotency_key,
-                )
-            ).scalar_one_or_none()
+            existing = find_idempotency_record(
+                session,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation="message_template.sync",
+                key=idempotency_key,
+                request_hash=request_hash,
+                conflict_message="幂等键已用于不同请求",
+            )
             if existing is None:
                 raise ServiceError(
                     STATE_CONFLICT,
                     "模板同步请求冲突",
-                    status_code=409,
-                ) from exc
-            if existing.request_hash != request_hash:
-                raise ServiceError(
-                    STATE_CONFLICT,
-                    "幂等键已用于不同请求",
                     status_code=409,
                 ) from exc
             return jobs_service.get_job(tenant_id, existing.resource_id or ""), False
