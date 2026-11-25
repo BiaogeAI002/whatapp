@@ -15,7 +15,10 @@
 
 ## 运行语义（2026-11-25 硬化）
 
-- **锁冲突不退出**：另一个实例持有锁时记 `worker_singleton_blocked`（含 `attempt`、
+- **锁冲突不退出**：启动第一次尝试前先记 `worker_singleton_waiting`（INFO，含
+  `attempt`、`backoff_seconds`、`lock_timeout_seconds`）——`GET_LOCK` 会阻塞最多
+  30s，没有这一行时这段等待是静默的，Ops 分不清「在等锁」和「没启动」。等满
+  30s 拿不到再记 `worker_singleton_blocked`（ERROR，含 `attempt`、
   `backoff_seconds`），按 1s→2s→…→30s 退避重试，进程保持存活；拿到锁后记
   `worker_singleton_acquired`。`restart: unless-stopped` 下返回非 0 只会变成
   「重启→仍拿不到→再 exit」的紧循环，所以不再用退出码表达「另一个实例在干活」。

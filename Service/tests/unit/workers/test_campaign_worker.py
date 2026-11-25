@@ -132,6 +132,38 @@ def test_second_instance_waits_for_the_lock_instead_of_exiting(monkeypatch, capl
     assert sleeps == [1.0, 2.0, 4.0]
 
 
+def test_first_attempt_announces_lock_waiting_before_blocking(monkeypatch, caplog):
+    """30s 的 GET_LOCK 等待期间不能静默：Ops 要能看出「在等锁」而不是「没启动」。"""
+    seen_at_acquire: dict[str, int] = {}
+
+    def acquire():
+        seen_at_acquire["waiting_lines"] = sum(
+            1
+            for record in caplog.records
+            if getattr(record, "event", None) == "worker_singleton_waiting"
+        )
+        return _LOCK
+
+    _patch_worker(monkeypatch, lambda: True)
+    monkeypatch.setattr(worker, "_acquire_singleton", acquire)
+
+    with caplog.at_level(logging.INFO, logger=worker.logger.name):
+        assert worker.main(["--once"]) == 0
+
+    assert seen_at_acquire["waiting_lines"] == 1
+    waiting = [
+        record
+        for record in caplog.records
+        if getattr(record, "event", None) == "worker_singleton_waiting"
+    ]
+    assert len(waiting) == 1
+    assert waiting[0].attempt == 1
+    assert waiting[0].backoff_seconds == worker.INITIAL_BACKOFF_SECONDS
+    assert waiting[0].lock_timeout_seconds == worker.SINGLETON_LOCK_TIMEOUT_SECONDS
+    events = [getattr(record, "event", None) for record in caplog.records]
+    assert events.index("worker_singleton_waiting") < events.index("worker_started")
+
+
 def test_worker_starts_after_the_previous_instance_releases_the_lock(monkeypatch, caplog):
     calls = {"acquire": 0}
 
@@ -329,6 +361,22 @@ def test_worker_started_event_is_rendered_by_json_formatter():
     assert payload["msg"] == "Worker started"
     assert payload["worker"] == "campaign_worker"
     assert payload["interval_seconds"] == 2.0
+
+
+def test_singleton_waiting_event_is_rendered_by_json_formatter():
+    record = logging.LogRecord(
+        worker.logger.name, logging.INFO, __file__, 1, "ignored", (), None
+    )
+    record.event = "worker_singleton_waiting"
+    record.worker = "campaign_worker"
+    record.attempt = 1
+    record.backoff_seconds = 1.0
+    record.lock_timeout_seconds = 30
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["event"] == "worker_singleton_waiting"
+    assert payload["msg"] == "Worker waiting for the singleton lock"
+    assert payload["lock_timeout_seconds"] == 30
+    assert payload["attempt"] == 1
 
 
 def test_retry_fields_are_rendered_by_json_formatter():
