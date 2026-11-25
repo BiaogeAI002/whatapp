@@ -23,7 +23,8 @@
   line **92.54% / branch 80.25%**；Ruff、mypy 231 files、docs-check 265
   paths、OpenAPI 204/254、Admin 358、API Client 64、workspace build 通过。
 - 未运行：真实 Evolution image/document 收发、真实 Chrome 截图、远端 CI
-  （billing/限额）；main 合并待用户批准。崩溃孤儿字节列为残余风险。
+  （billing/限额）；PR #8 已合并 `main@4b1b818`（2026-11-25T01:32:06Z），
+远端集成分支已删除；本地 worktree 保留。崩溃孤儿字节列为残余风险。
 ## 2026-11-23：AUD-04 手写 OpenAPI 覆盖重基线
 
 - 用户要求开始 AUD-04；从 `main@8f7ef00` 新建

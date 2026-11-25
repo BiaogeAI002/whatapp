@@ -1,8 +1,8 @@
 # WhatsApp 运营与客服平台
 
-状态更新：2026-11-24。T01/T02/T03 已验收；F01–F03、F05、F09 当前批准范围完成，F04/F06/F07/F08/F10/F11/F20/F21 已有真实切片，F12–F19/F22 的对应真实 API 页面尚未接入。F11.01-A 的 Campaign 草稿/预检、独立消息模板页、营销同意资格与 API11 并发边界，F21 Wave-2 的 Platform Job 命令、运行日志、在线成员和人工 unknown 补账，以及 F19.01-A 与 AUD-04 均已合并 `main`；F06.02B 在 `integration/f06.02b-merge` 完成本地集成，REV-051 二次复审 NEW-1 已修复、窄范围复审 PASS，`main` 合并待完成。REV-016–042 共 27 项已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。功能域和生产门槛分别跟踪，详见[开发进度](../progress/whatapp-development-progress.md)与[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)。
+状态更新：2026-11-24。T01/T02/T03 已验收；F01–F03、F05、F09 当前批准范围完成，F04/F06/F07/F08/F10/F11/F20/F21 已有真实切片，F12–F19/F22 的对应真实 API 页面尚未接入。F11.01-A 的 Campaign 草稿/预检、独立消息模板页、营销同意资格与 API11 并发边界，F21 Wave-2 的 Platform Job 命令、运行日志、在线成员和人工 unknown 补账，以及 F19.01-A 与 AUD-04 均已合并 `main`；F06.02B 已合并 `main`（PR #8，4b1b818），REV-051 二次复审 NEW-1 已修复、窄范围复审 PASS。REV-016–042 共 27 项已完成当前 GPT 技术补审，修复已合并并推送；无有效第二代理报告。功能域和生产门槛分别跟踪，详见[开发进度](../progress/whatapp-development-progress.md)与[审核登记](../delivery/REVIEW-APPROVAL-REGISTER.md)。
 
-整体工作包仍有 6 个 in progress、6 个 planned；已完成 T01/T02/T03 不代表全产品交付。当前 `main` / `origin/main` 为 `777f631`，F06.02B 只存在于本地集成分支；剩余能力、外部验收和生产门槛见[整体进度](../progress/whatapp-development-progress.md)。
+整体工作包仍有 6 个 in progress、6 个 planned；已完成 T01/T02/T03 不代表全产品交付。当前 `main` / `origin/main` 为 `4b1b818`，F06.02B 已合并 `main`；剩余能力、外部验收和生产门槛见[整体进度](../progress/whatapp-development-progress.md)。
 
 ## 项目目的
 
