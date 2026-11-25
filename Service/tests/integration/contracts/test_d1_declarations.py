@@ -46,7 +46,7 @@ def test_recipient_filter_publishes_selector_and_tag_bounds():
             "import_id": {"type": "null"},
         }
     }
-    lock = _load(LOCK_PATH)["components"]["schemas"]["RecipientFilter-Input"]
+    lock = _load(LOCK_PATH)["components"]["schemas"]["RecipientFilter"]
     handwritten = _load(HANDWRITTEN_PATH)["components"]["schemas"]["RecipientFilter"]
     for schema in (lock, handwritten):
         assert schema.get("not") == expected_not

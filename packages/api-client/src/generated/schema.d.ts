@@ -3235,7 +3235,7 @@ export interface components {
             message_template_id?: string | null;
             /** Name */
             name?: string | null;
-            recipient_filter?: components["schemas"]["RecipientFilter-Input"] | null;
+            recipient_filter?: components["schemas"]["RecipientFilter"] | null;
             /** Variable Bindings */
             variable_bindings?: {
                 [key: string]: components["schemas"]["VariableBinding"];
@@ -3268,6 +3268,18 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** CampaignValidationError */
+        CampaignValidationError: {
+            /** Code */
+            code: string;
+            /**
+             * Contact Id
+             * Format: uuid
+             */
+            contact_id: string;
+            /** Variables */
+            variables: string[];
+        };
         /** CampaignValidationView */
         CampaignValidationView: {
             campaign: components["schemas"]["CampaignView"];
@@ -3283,9 +3295,7 @@ export interface components {
             /** Eligible Count */
             eligible_count: number;
             /** Errors */
-            errors: {
-                [key: string]: unknown;
-            }[];
+            errors: components["schemas"]["CampaignValidationError"][];
             /**
              * Expires At
              * Format: date-time
@@ -3329,7 +3339,7 @@ export interface components {
             message_template_id: string;
             /** Name */
             name: string;
-            recipient_filter: components["schemas"]["RecipientFilter-Output"];
+            recipient_filter: components["schemas"]["RecipientFilterOutput"];
             /** Status */
             status: string;
             /** Variable Bindings */
@@ -3359,7 +3369,7 @@ export interface components {
             message_template_id: string;
             /** Name */
             name: string;
-            recipient_filter: components["schemas"]["RecipientFilter-Input"];
+            recipient_filter: components["schemas"]["RecipientFilter"];
             /** Variable Bindings */
             variable_bindings: {
                 [key: string]: components["schemas"]["VariableBinding"];
@@ -5867,7 +5877,7 @@ export interface components {
             version: number;
         };
         /** RecipientFilter */
-        "RecipientFilter-Input": {
+        RecipientFilter: {
             /** Contact Ids */
             contact_ids?: string[];
             /** Import Id */
@@ -5875,8 +5885,17 @@ export interface components {
             /** Tags */
             tags?: string[];
         };
-        "RecipientFilter-Output": {
-            [key: string]: unknown;
+        /**
+         * RecipientFilterOutput
+         * @description CampaignView 的受众输出：serializer 只写非空键，三键都可缺省。
+         */
+        RecipientFilterOutput: {
+            /** Contact Ids */
+            contact_ids?: string[];
+            /** Import Id */
+            import_id?: string | null;
+            /** Tags */
+            tags?: string[];
         };
         /** RejectPrivacyRequest */
         RejectPrivacyRequest: {
