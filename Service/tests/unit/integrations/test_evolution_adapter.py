@@ -100,6 +100,56 @@ def test_webhook_token_is_checked_and_event_metadata_is_normalized():
     assert event.payload["nested"] == [{"code": "<redacted>"}]
 
 
+def test_webhook_redacts_provider_media_locators_and_thumbnail():
+    adapter = _adapter(lambda request: httpx.Response(500))
+    payload = {
+        "event": "messages.upsert",
+        "instance": "wa-connection-1",
+        "date_time": "2026-10-22T05:17:58.605Z",
+        "data": {
+            "key": {"id": "wamid.image-1"},
+            "message": {
+                "imageMessage": {
+                    "url": "https://mmg.whatsapp.net/v/t62/secret",
+                    "directPath": "/v/t62.7118-24/secret",
+                    "mediaKey": "media-key-secret",
+                    "jpegThumbnail": "thumbnail-base64-secret",
+                    "fileSha256": "file-sha256-secret",
+                    "mimetype": "image/jpeg",
+                    "caption": "现场照片",
+                }
+            },
+        },
+    }
+
+    event = adapter.verify_webhook(
+        headers={"x-wa-webhook-token": "expected"},
+        payload=payload,
+        expected_token="expected",
+    )
+
+    image = event.payload["data"]["message"]["imageMessage"]
+    for field in (
+        "url",
+        "directPath",
+        "mediaKey",
+        "jpegThumbnail",
+        "fileSha256",
+    ):
+        assert image[field] == "<redacted>"
+    assert image["mimetype"] == "image/jpeg"
+    assert image["caption"] == "现场照片"
+    serialized = json.dumps(event.payload, ensure_ascii=False)
+    for secret in (
+        "mmg.whatsapp.net",
+        "t62.7118-24",
+        "media-key-secret",
+        "thumbnail-base64-secret",
+        "file-sha256-secret",
+    ):
+        assert secret not in serialized
+
+
 def test_provider_errors_do_not_echo_api_key():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500, text=f"upstream rejected {_API_KEY}")
@@ -396,3 +446,118 @@ def test_webhook_validation_rejects_missing_or_invalid_fields(payload):
             payload=payload,
             expected_token="expected",
         )
+
+
+def test_fetch_inbound_media_uses_exact_message_id_and_decodes_bytes():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "mediaType": "imageMessage",
+                "mimetype": "image/jpeg",
+                "fileName": "photo.jpg",
+                "base64": "aW1hZ2UtYnl0ZXM=",
+            },
+        )
+
+    media = _adapter(handler).fetch_inbound_media(
+        "wa-instance",
+        "wamid.image-1",
+        max_bytes=1024,
+    )
+
+    assert media.content == b"image-bytes"
+    assert media.declared_mime == "image/jpeg"
+    assert media.filename == "photo.jpg"
+    assert media.provider_media_type == "imageMessage"
+    assert requests[0].url.path == "/chat/getBase64FromMediaMessage/wa-instance"
+    assert json.loads(requests[0].content) == {
+        "message": {"key": {"id": "wamid.image-1"}}
+    }
+    assert "aW1hZ2UtYnl0ZXM=" not in repr(media)
+    assert "image-bytes" not in repr(media)
+
+
+class _UnreadableResponseStream(httpx.SyncByteStream):
+    def __iter__(self):
+        raise AssertionError("oversized response body must not be read")
+
+    def close(self):
+        pass
+
+
+def test_fetch_inbound_media_rejects_oversized_body_before_reading_it():
+    adapter = _adapter(
+        lambda request: httpx.Response(
+            200,
+            headers={"Content-Length": str(1024 * 1024)},
+            stream=_UnreadableResponseStream(),
+        )
+    )
+    with pytest.raises(ProviderError) as exc_info:
+        adapter.fetch_inbound_media(
+            "wa-instance",
+            "wamid.image-1",
+            max_bytes=1,
+        )
+    assert exc_info.value.code == "provider_media_too_large"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"mimetype": "image/jpeg"},
+        {"base64": "", "mimetype": "image/jpeg"},
+        {"base64": "not-base64!", "mimetype": "image/jpeg"},
+    ],
+)
+def test_fetch_inbound_media_rejects_invalid_payload(payload):
+    adapter = _adapter(lambda request: httpx.Response(200, json=payload))
+    with pytest.raises(ProviderError):
+        adapter.fetch_inbound_media(
+            "wa-instance",
+            "wamid.image-1",
+            max_bytes=1024,
+        )
+
+
+def test_fetch_inbound_media_rejects_bytes_above_limit_before_returning_them():
+    adapter = _adapter(
+        lambda request: httpx.Response(
+            200,
+            json={
+                "base64": "YWI=",
+                "mimetype": "text/plain",
+                "mediaType": "documentMessage",
+            },
+        )
+    )
+    with pytest.raises(ProviderError) as exc_info:
+        adapter.fetch_inbound_media(
+            "wa-instance",
+            "wamid.document-1",
+            max_bytes=1,
+        )
+    assert exc_info.value.code == "provider_media_too_large"
+
+
+def test_fetch_inbound_media_refuses_empty_exact_id_without_http():
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json={})
+
+    with pytest.raises(ProviderError) as exc_info:
+        _adapter(handler).fetch_inbound_media(
+            "wa-instance",
+            "",
+            max_bytes=1024,
+        )
+    assert exc_info.value.code == "provider_invalid_lookup"
+    assert calls == 0

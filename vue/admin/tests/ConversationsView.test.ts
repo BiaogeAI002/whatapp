@@ -647,4 +647,35 @@ describe('ConversationsView', () => {
     ).toContain('消息版本已变化')
     expect(wrapper.text()).not.toContain('provider payload')
   })
+
+  it('renders safe media attachment state without a provider URL', async () => {
+    const ticketSpy = vi.spyOn(api, 'createMessageAttachmentTicket')
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [{
+        ...messages[0]!,
+        kind: 'media',
+        body: null,
+        caption: '现场照片',
+        file_id: 'file-media-1',
+        attachment: {
+          status: 'scanning',
+          media_type: 'image',
+          filename: 'photo.png',
+          mime: 'image/png',
+          size_bytes: 128,
+          downloadable: false,
+          error_code: null,
+        },
+      }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'media-message',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('安全扫描中')
+    expect(wrapper.text()).toContain('现场照片')
+    expect(wrapper.text()).not.toContain('https://provider')
+    expect(ticketSpy).not.toHaveBeenCalled()
+  })
 })

@@ -14,6 +14,7 @@ from app.modules.conversations.models import (
     ConversationRead,
     DeliveryAttempt,
     Message,
+    MessageAttachment,
     MessagePolicyCheck,
     MessageReceipt,
 )
@@ -77,6 +78,14 @@ def erase_contact_database(
             delete(MessageReceipt).where(
                 MessageReceipt.tenant_id == tenant_id,
                 or_(*receipt_conditions),
+            )
+        )
+        # F06.02B 的附件生命周期行必须先于消息删除；消息复合外键没有级联，
+        # 保留该行既会泄露附件状态，也会让已经删除私有字节的擦除无法完成。
+        session.execute(
+            delete(MessageAttachment).where(
+                MessageAttachment.tenant_id == tenant_id,
+                MessageAttachment.message_id.in_(message_ids),
             )
         )
         counts["messages"] = _result_count(

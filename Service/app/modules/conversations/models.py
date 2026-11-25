@@ -24,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db_types import UUIDBinary
 from app.db import Base
+from app.modules.files import models as _file_models  # noqa: F401
 from app.modules.identity.models import IDMixin, TenantIDMixin
 
 
@@ -282,6 +283,86 @@ class Message(Base, TenantIDMixin, IDMixin):
             name="fk_messages_connection",
         ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_messages_tenant"),
+    )
+
+
+class MessageAttachment(Base, TenantIDMixin, IDMixin):
+    """Provider media fetch lifecycle linked to one scanned private File."""
+
+    __tablename__ = "message_attachments"
+    message_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    file_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    fetch_attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    scan_attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_retry_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    lease_until: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
+    lease_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "message_id",
+            name="uq_message_attachments_tenant_message",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "file_id",
+            name="uq_message_attachments_tenant_file",
+        ),
+        CheckConstraint(
+            "media_type in ('image','document')",
+            name="chk_message_attachments_media_type",
+        ),
+        CheckConstraint(
+            "status in "
+            "('pending_fetch','fetching','retrying','scanning','ready','rejected','failed')",
+            name="chk_message_attachments_status",
+        ),
+        CheckConstraint(
+            "fetch_attempt between 0 and 5",
+            name="chk_message_attachments_fetch_attempt",
+        ),
+        CheckConstraint(
+            "scan_attempt between 0 and 5",
+            name="chk_message_attachments_scan_attempt",
+        ),
+        CheckConstraint(
+            "lease_generation >= 0",
+            name="chk_message_attachments_generation",
+        ),
+        CheckConstraint(
+            "status not in ('ready','rejected') OR file_id IS NOT NULL",
+            name="chk_message_attachments_file_shape",
+        ),
+        CheckConstraint(
+            "status <> 'failed' OR error_code IS NOT NULL",
+            name="chk_message_attachments_failed_error",
+        ),
+        Index(
+            "ix_message_attachments_claim",
+            "tenant_id",
+            "status",
+            "next_retry_at",
+            "created_at",
+            "id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "message_id"],
+            ["messages.tenant_id", "messages.id"],
+            name="fk_message_attachments_message",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "file_id"],
+            ["files.tenant_id", "files.id"],
+            name="fk_message_attachments_file",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenants.id"],
+            name="fk_message_attachments_tenant",
+        ),
     )
 
 

@@ -70,6 +70,7 @@ def _download_private_file(ticket: str, request: Request) -> FileResponse:
         download.path,
         media_type=download.media_type,
         filename=download.filename,
+        content_disposition_type=download.disposition,
         headers={
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",

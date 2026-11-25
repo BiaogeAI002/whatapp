@@ -129,6 +129,34 @@ def test_formatter_drops_external_text_args_extra_and_exception_message():
     assert payload["exc"]["type"] == "ValueError"
 
 
+def test_formatter_emits_whitelisted_media_lifecycle_fields_only():
+    record = logging.LogRecord(
+        "app.modules.conversations.media",
+        logging.INFO,
+        "media.py",
+        1,
+        "media_attachment",
+        (),
+        None,
+    )
+    record.event = "media_attachment"
+    record.tenant_id = "tenant-1"
+    record.message_id = "message-1"
+    record.attachment_id = "attachment-1"
+    record.media_state = "ready"
+    record.error_code = None
+    record.filename = SECRET
+    record.storage_key = SECRET
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["event"] == "media_attachment"
+    assert payload["tenant_id"] == "tenant-1"
+    assert payload["message_id"] == "message-1"
+    assert payload["attachment_id"] == "attachment-1"
+    assert payload["media_state"] == "ready"
+    assert payload["error_code"] is None
+    assert SECRET not in json.dumps(payload)
+
+
 @pytest.mark.parametrize("value", ["verbose", "off", "INFO\npassword", ""])
 def test_log_level_rejects_unknown_configuration(value):
     with pytest.raises(ValidationError):

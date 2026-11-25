@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import db
 from app.core.config import Settings
 from app.core.errors import RESOURCE_NOT_FOUND
+from app.modules.conversations.models import Message, MessageAttachment
 from app.modules.exports.models import DownloadTicket, ExportJob
 from app.modules.exports.policy import required_export_permissions
 from app.modules.files.models import FileRecord
@@ -38,6 +39,7 @@ class AuthorizedDownload:
     filename: str
     size_bytes: int
     media_type: str
+    disposition: str
 
 
 def resolve_private_file_download_policy(
@@ -46,6 +48,7 @@ def resolve_private_file_download_policy(
     file_id: str,
     *,
     current_timestamp: datetime | None = None,
+    allow_message_attachment: bool = False,
 ) -> DownloadPolicy:
     file_row = session.execute(
         select(FileRecord)
@@ -56,6 +59,15 @@ def resolve_private_file_download_policy(
         .with_for_update()
     ).scalar_one_or_none()
     if file_row is None:
+        raise ServiceError(
+            RESOURCE_NOT_FOUND,
+            "文件不存在",
+            status_code=404,
+        )
+    # Message attachments are only reachable through the message-ticket
+    # gateway. Reject them before checking File status so the generic endpoint
+    # cannot be used as a status/existence oracle for non-ready attachments.
+    if file_row.purpose == "message_attachment" and not allow_message_attachment:
         raise ServiceError(
             RESOURCE_NOT_FOUND,
             "文件不存在",
@@ -86,6 +98,34 @@ def resolve_private_file_download_policy(
         )
 
     current = current_timestamp or now()
+    if file_row.purpose == "message_attachment":
+        attachment = session.execute(
+            select(MessageAttachment).where(
+                MessageAttachment.tenant_id == tenant_id,
+                MessageAttachment.file_id == file_id,
+            )
+        ).scalar_one_or_none()
+        message = (
+            session.get(Message, (tenant_id, attachment.message_id))
+            if attachment is not None
+            else None
+        )
+        if (
+            attachment is None
+            or message is None
+            or message.kind != "media"
+            or attachment.status != "ready"
+        ):
+            raise ServiceError(
+                "DOWNLOAD_FILE_NOT_READY",
+                "消息附件尚未就绪",
+                status_code=409,
+            )
+        return DownloadPolicy(
+            file_row=file_row,
+            export_row=None,
+            permissions=frozenset({"messages.read"}),
+        )
     if file_row.purpose == "contact_import":
         return DownloadPolicy(
             file_row=file_row,
@@ -178,6 +218,30 @@ def resolve_private_file_download_policy(
     )
 
 
+def _new_ticket(
+    tenant_id: str,
+    member_id: str,
+    auth_session_id: str,
+    file_id: str,
+    current: datetime,
+) -> tuple[str, DownloadTicket]:
+    token = sec.new_session_token()
+    row = DownloadTicket(
+        tenant_id=tenant_id,
+        file_id=file_id,
+        ticket_hash=sec.token_hash(token),
+        subject_type="member",
+        subject_id=member_id,
+        auth_session_id=auth_session_id,
+        expires_at=current + _DOWNLOAD_TICKET_TTL,
+        revoked_at=None,
+        created_at=current,
+        updated_at=current,
+        version=1,
+    )
+    return token, row
+
+
 def issue_private_file_download_ticket(
     tenant_id: str,
     member_id: str,
@@ -208,27 +272,83 @@ def issue_private_file_download_ticket(
                 "下载权限已失效",
                 status_code=403,
             )
-        token = sec.new_session_token()
-        expires_at = current + _DOWNLOAD_TICKET_TTL
-        session.add(
-            DownloadTicket(
-                tenant_id=tenant_id,
-                file_id=file_id,
-                ticket_hash=sec.token_hash(token),
-                subject_type="member",
-                subject_id=member_id,
-                auth_session_id=auth_session_id,
-                expires_at=expires_at,
-                revoked_at=None,
-                created_at=current,
-                updated_at=current,
-                version=1,
-            )
+        token, ticket = _new_ticket(
+            tenant_id,
+            member_id,
+            auth_session_id,
+            file_id,
+            current,
         )
+        session.add(ticket)
         session.commit()
         return {
             "ticket_url": f"/api/v1/file-downloads/{token}",
-            "expires_at": iso(expires_at),
+            "expires_at": iso(ticket.expires_at),
+        }
+
+
+def issue_message_attachment_download_ticket(
+    tenant_id: str,
+    member_id: str,
+    auth_session_id: str,
+    message_id: str,
+) -> dict[str, str]:
+    current = now()
+    with db.session() as session:
+        message = session.get(Message, (tenant_id, message_id))
+        attachment = session.execute(
+            select(MessageAttachment).where(
+                MessageAttachment.tenant_id == tenant_id,
+                MessageAttachment.message_id == message_id,
+            )
+        ).scalar_one_or_none()
+        if message is None or attachment is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                "消息不存在",
+                status_code=404,
+            )
+        if (
+            message.kind != "media"
+            or attachment.status != "ready"
+            or attachment.file_id is None
+        ):
+            raise ServiceError(
+                "DOWNLOAD_FILE_NOT_READY",
+                "消息附件尚未就绪",
+                status_code=409,
+            )
+        policy = resolve_private_file_download_policy(
+            session,
+            tenant_id,
+            attachment.file_id,
+            current_timestamp=current,
+            allow_message_attachment=True,
+        )
+        member = session.get(Membership, (tenant_id, member_id))
+        current_permissions = permissions(session, tenant_id, member_id)
+        if (
+            member is None
+            or member.status != "active"
+            or not policy.permissions.issubset(current_permissions)
+        ):
+            raise ServiceError(
+                "DOWNLOAD_SUBJECT_MISMATCH",
+                "下载权限已失效",
+                status_code=403,
+            )
+        token, ticket = _new_ticket(
+            tenant_id,
+            member_id,
+            auth_session_id,
+            attachment.file_id,
+            current,
+        )
+        session.add(ticket)
+        session.commit()
+        return {
+            "ticket_url": f"/api/v1/file-downloads/{token}",
+            "expires_at": iso(ticket.expires_at),
         }
 
 
@@ -275,6 +395,7 @@ def authorize_private_file_download(
             tenant_id,
             ticket_row.file_id,
             current_timestamp=current,
+            allow_message_attachment=True,
         )
         member = session.get(Membership, (tenant_id, member_id))
         current_permissions = permissions(session, tenant_id, member_id)
@@ -302,14 +423,22 @@ def authorize_private_file_download(
                 "下载文件暂不可用",
                 status_code=409,
             ) from None
+        media_type = (
+            policy.file_row.detected_mime
+            or policy.file_row.declared_mime
+        )
+        disposition = (
+            "inline"
+            if policy.file_row.purpose == "message_attachment"
+            and media_type in {"image/jpeg", "image/png", "image/webp"}
+            else "attachment"
+        )
         return AuthorizedDownload(
             path=path,
             filename=policy.file_row.filename,
             size_bytes=policy.file_row.size_bytes,
-            media_type=(
-                policy.file_row.detected_mime
-                or policy.file_row.declared_mime
-            ),
+            media_type=media_type,
+            disposition=disposition,
         )
 
 

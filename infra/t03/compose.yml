@@ -103,6 +103,35 @@ services:
       - infra_default
       - evolution-smoke-net
 
+  message-media-worker:
+    image: infra-backend:latest
+    container_name: wa-api-t03-message-media-worker-test
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    depends_on:
+      clamav:
+        condition: service_healthy
+    volumes:
+      - ../../:/work
+      - ${SERVICE_VENV:-../../Service/.venv}:/work/Service/.venv:ro
+      - ${UV_PYTHON_ROOT:-/home/biaogeai002/.local/share/uv/python}:/uvpy:ro
+    working_dir: /work/Service
+    command:
+      - /uvpy/cpython-3.12.12-linux-x86_64-gnu/bin/python3
+      - -m
+      - app.workers.message_media_worker
+      - --interval
+      - "2"
+    environment:
+      FILES_PRIVATE_DIR: /work/Service/runtime/private-files
+      CLAMAV_HOST: clamav
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /work/Service/.venv/lib/python3.12/site-packages:/work/Service
+    networks:
+      - infra_default
+      - evolution-smoke-net
+
   message-reconciliation-worker:
     image: infra-backend:latest
     container_name: wa-api-t03-message-reconciliation-worker-test

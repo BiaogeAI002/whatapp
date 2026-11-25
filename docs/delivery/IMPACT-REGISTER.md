@@ -1891,3 +1891,20 @@ AC21.01 本地通知部分通过，但不等于真实供应商生产验收。
 - 新增标准库 checker/synchronizer、`check-contract-coverage` Make 目标、ci-fast/ci-full 门禁。
 - 不新增/修改产品 endpoint、权限、错误码、运行时 DTO、数据库模型、迁移或前端调用行为。
 - `make check-fast`、全量 `make check-db`（1474 passed，line 92.82% / branch 80.44%）、`make docs-check`、生成 TypeScript 无漂移、workspace build 均通过；远端 CI（not_run，Actions billing）与 REV-003 尚未完成。
+
+## IMPACT-041：F06.02B 入站图片与文档（2026-11-20）
+
+| 影响面 | 实际变化 | 边界 |
+| --- | --- | --- |
+| F06 消息 | 新增 image/document webhook 归一化、`message_attachments`、精确 provider 媒体读取、ClamAV 扫描和 M UI | 不开放媒体外发、音频/视频/贴纸、模板、营销或群组 |
+| F20 私有 File | 新增 `purpose=message_attachment`，只允许系统创建人；复用私有存储、扫描和下载网关 | 不进入通用 `/files` 列表/详情/票据/删除，不公开 URL |
+| F21 隐私 | Contact 擦除可通过消息 file_id 删除附件字节并撤销下载票据 | 不改写 provider/WhatsApp 远端副本或既有备份 |
+| API/前端 | M `MessageView.attachment`、`POST /messages/{id}/attachment-tickets`、附件卡片 | K 不返回附件字段；票据绑定同 member/M auth session |
+| 数据/迁移 | 新增 `message_attachments`，挂接既有 messages/files | 没有通用 Platform Job 创建/删除 |
+
+F06.02B 关闭不等于 F06.02 完整关闭；媒体发送、模板、营销、K 发送、群组和历史全量仍在后续。
+
+2026-11-24 集成合并后的 REV-051 复审修复了媒体定位符脱敏、worker 的
+`CLAMAV_HOST`、审批编号冲突和通用 File ticket 状态枚举；崩溃孤儿字节
+列为残余风险。全量门禁 1538 passed / line 92.54% / branch 80.25%；
+`main` 合并待批准。

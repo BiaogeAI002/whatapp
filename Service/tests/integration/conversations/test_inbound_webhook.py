@@ -335,23 +335,6 @@ def test_group_from_me_and_non_text_events_do_not_create_inbound_rows(
             text="mine",
             from_me=1,
         ),
-        {
-            **_payload(
-                instance=setup["instance"],
-                remote_jid="8613955555555@s.whatsapp.net",
-                message_id=f"wamid.{uuid4().hex}",
-                text="ignored",
-            ),
-            "data": {
-                "key": {
-                    "remoteJid": "8613955555555@s.whatsapp.net",
-                    "fromMe": False,
-                    "id": f"wamid.{uuid4().hex}",
-                },
-                "message": {"imageMessage": {"url": "https://provider.invalid/image"}},
-                "messageTimestamp": 1_760_000_000,
-            },
-        },
     ]
     for payload in unsupported:
         assert _post(client, setup["connection_id"], payload).status_code == 200

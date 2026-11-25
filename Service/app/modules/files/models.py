@@ -47,7 +47,7 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
     scan_engine: Mapped[str | None] = mapped_column(String(80))
     scan_checked_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     error_code: Mapped[str | None] = mapped_column(String(80))
-    created_by: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
+    created_by: Mapped[str | None] = mapped_column(UUIDBinary())
     __table_args__ = (
         UniqueConstraint("storage_key", name="uq_files_storage_key"),
         UniqueConstraint(
@@ -55,8 +55,13 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             name="uq_files_upload_token_hash",
         ),
         CheckConstraint(
-            "purpose IN ('contact_import','export')",
+            "purpose IN ('contact_import','export','message_attachment')",
             name="chk_files_purpose",
+        ),
+        CheckConstraint(
+            "(purpose IN ('contact_import','export') AND created_by IS NOT NULL) "
+            "OR (purpose='message_attachment' AND created_by IS NULL)",
+            name="chk_files_creator_shape",
         ),
         CheckConstraint(
             "status in "
@@ -67,11 +72,14 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
         CheckConstraint(
             "(status='pending_upload' AND purpose='contact_import' "
             "AND sha256 IS NULL AND upload_token_hash IS NOT NULL "
-            "AND upload_expires_at IS NOT NULL) OR "
+            "AND upload_expires_at IS NOT NULL AND created_by IS NOT NULL) OR "
             "(status<>'pending_upload' AND sha256 IS NOT NULL "
-            "AND upload_token_hash IS NULL AND "
+            "AND upload_token_hash IS NULL AND created_by IS NOT NULL AND "
             "((purpose='contact_import' AND upload_expires_at IS NOT NULL) "
-            "OR (purpose='export' AND upload_expires_at IS NULL)))",
+            "OR (purpose='export' AND upload_expires_at IS NULL))) OR "
+            "(status<>'pending_upload' AND purpose='message_attachment' "
+            "AND sha256 IS NOT NULL AND upload_token_hash IS NULL "
+            "AND upload_expires_at IS NULL AND created_by IS NULL)",
             name="chk_files_upload_terminal_shape",
         ),
         Index(

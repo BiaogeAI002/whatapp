@@ -220,6 +220,20 @@ def test_lock_contains_contract_surfaces():
     assert "cancel_requested_at" in schema["components"]["schemas"]["JobView"]["properties"]
 
 
+def test_hand_openapi_media_ticket_includes_csrf_precondition():
+    schema = json.loads(
+        (
+            Path(__file__).resolve().parents[3]
+            / ".."
+            / "docs"
+            / "api"
+            / "OPENAPI-31.json"
+        ).read_text(encoding="utf-8")
+    )
+    operation = schema["paths"]["/messages/{id}/attachment-tickets"]["post"]
+    assert {"403", "410", "422", "428"}.issubset(operation["responses"])
+
+
 def test_openapi_info_version_matches_version_endpoint():
     # /version 响应的 api_version 与 OpenAPI info.version 联动：升版本必须同源一致
     from starlette.testclient import TestClient

@@ -10,6 +10,8 @@ from app.core.request_id import get_request_id
 from app.modules.conversations import manual_reconciliation, outbound, service
 from app.modules.conversations import schemas as sch
 from app.modules.developer.auth import ReaderActor, resolve_message_reader
+from app.modules.exports.schemas import DownloadTicketView
+from app.modules.files.downloads import issue_message_attachment_download_ticket
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
@@ -291,6 +293,28 @@ def send_conversation_text(
         business_basis_id=str(body.business_basis.id),
     )
     return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/messages/{id}/attachment-tickets",
+    response_model=SingleEnvelope[DownloadTicketView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def create_message_attachment_ticket(
+    id: UUID,
+    request: Request,
+    response: Response,
+):
+    actor, session_id = _guard(request, "messages.read", mutation=True)
+    data = issue_message_attachment_download_ticket(
+        _tenant_id(session_id),
+        _member_id(actor),
+        session_id,
+        str(id),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())
 
 
 @router.get(

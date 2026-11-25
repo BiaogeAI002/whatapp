@@ -161,6 +161,7 @@ export {
   type QuickReplyView,
   type MessageListEnvelope,
   type MessageView,
+  type MessageAttachmentView,
   type AssignConversationRequest,
   type PermissionListEnvelope,
   type RoleListEnvelope,
