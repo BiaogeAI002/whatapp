@@ -97,6 +97,17 @@ def _wait_for_singleton() -> Session:
     attempt = 0
     while True:
         attempt += 1
+        if attempt == 1:
+            # `GET_LOCK` 会阻塞最多 30s；先打「在等锁」，否则这段时间进程是静默的，
+            # Ops 无法区分「等锁」和「没启动」。拿不到锁仍由下面的 blocked 行报。
+            _log(
+                logging.INFO,
+                "worker_singleton_waiting",
+                "campaign worker is waiting for the singleton lock",
+                attempt=attempt,
+                backoff_seconds=backoff,
+                lock_timeout_seconds=SINGLETON_LOCK_TIMEOUT_SECONDS,
+            )
         try:
             lock = _acquire_singleton()
         except SQLAlchemyError:
