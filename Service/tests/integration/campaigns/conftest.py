@@ -85,7 +85,19 @@ def _seed_role(
 
 
 @pytest.fixture()
-def campaign_setup(
+def make_campaign_setup(client, db_engine, make_tenant, make_user, make_membership):
+    def build():
+        return _build_campaign_setup(client, db_engine, make_tenant, make_user, make_membership)
+
+    return build
+
+
+@pytest.fixture()
+def campaign_setup(make_campaign_setup):
+    return make_campaign_setup()
+
+
+def _build_campaign_setup(
     client,
     db_engine,
     make_tenant,

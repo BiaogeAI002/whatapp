@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 
 import websockets
+from f11_01a_acceptance_common import load_seed
 from f11_01a_browser_acceptance import _login
 from t03_browser_acceptance import Browser
 
@@ -35,7 +36,7 @@ async def main() -> None:
     parser.add_argument("--screenshot", required=True)
     args = parser.parse_args()
 
-    seed = json.loads(Path(args.seed).read_text(encoding="utf-8"))
+    seed = load_seed(Path(args.seed))
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     targets = json.load(opener.open(f"{args.cdp_url}/json/list"))
     target = next(item for item in targets if item["type"] == "page")

@@ -253,14 +253,19 @@ def _seed_m_login(
 
 
 def test_online_members_route_envelope_permission_and_no_store(
-    client, db_engine, make_tenant, make_user
+    client, db_engine, make_tenant, make_user, record_property
 ):
     seeded = _seed_m_login(client, db_engine, make_tenant, make_user)
-    response = client.get("/api/v1/online-members")
-    assert response.status_code == 200, response.text
+    request_id = str(uuid.uuid4())
+    response = client.get("/api/v1/online-members", headers={"X-Request-ID": request_id})
+    record_property("http", response.status_code)
+    assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
     body = response.json()
-    assert body["trace_id"]
+    assert set(body) == {"data", "trace_id"}
+    trace_matches = body["trace_id"] == response.headers["X-Request-ID"] == request_id
+    record_property("trace_matches", trace_matches)
+    assert trace_matches
     assert isinstance(body["data"], list)
     assert len(body["data"]) == 1
     row = body["data"][0]
