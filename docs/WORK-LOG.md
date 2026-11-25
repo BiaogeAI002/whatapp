@@ -1,5 +1,19 @@
 # 文档工作记录
 
+## 2026-11-25：REV-048 Minor 修复
+
+- 手写 `docs/api/OPENAPI-31.json` 的人工补账响应补 `429 Err429`；
+  `test_manual_reconciliation_openapi_headers.py` 扩展为 runtime、lock、
+  handwritten 三源校验，并检查 `Retry-After`。
+- 同步 F21.02 实际状态：实现已合并 `main`，REV-048 仍 pending；修正
+  F21.02 验收记录、TASKS、REVIEW 台账与 traceability 中过期的
+  “not merged / 不合并 main”。
+- 验收脚本持久化 `delivery_attempt_count`、`receipt_count` 和
+  `counts_source`；历史验收 JSON 补录原运行已断言为 0 的两项计数并更新
+  SHA-256，不再把未持久化字段留成无法重建的证据。
+- 验证：三源 OpenAPI 合同测试 **3 passed**；`check_openapi_coverage.py`
+  204/254；`make docs-check` 265 paths 0 errors。全量 `make check` 未运行。
+
 ## 2026-11-25：REV-048 Important-1 修复
 
 - Contact 隐私擦除在删除 `messages` 前删除同 tenant+message 的

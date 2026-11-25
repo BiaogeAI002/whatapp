@@ -22,5 +22,8 @@
   "tenant_b_zero_write": true,
   "no_payload_leak": true,
   "screenshot": "docs/delivery/artifacts/f2102-manual-reconciliation/01-reconcile.png",
-  "screenshot_sha256": "a005a2ca62a7ccd23767f2f7f074158ba263ef214889ca77414e09c698ac0297"
+  "screenshot_sha256": "a005a2ca62a7ccd23767f2f7f074158ba263ef214889ca77414e09c698ac0297",
+  "delivery_attempt_count": 0,
+  "receipt_count": 0,
+  "counts_source": "historical real Chrome/MySQL acceptance run; zero counts asserted by f2102_manual_reconciliation_browser_acceptance.py and recorded in F21.02 test evidence"
 }
