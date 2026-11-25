@@ -332,6 +332,7 @@
           "Service/tests/integration/conversations/test_media_worker.py",
           "Service/tests/integration/conversations/test_media_download.py",
           "Service/tests/integration/conversations/test_media_file_isolation.py",
+          "Service/tests/integration/contracts/test_f0602b_openapi_contract.py",
           "vue/admin/tests/ConversationsView.test.ts",
           "vue/admin/tests/MessageAttachmentView.test.ts",
           "docs/delivery/F06.02B-INBOUND-MEDIA-TEST.md",

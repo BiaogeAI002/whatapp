@@ -24552,6 +24552,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Err400"
+          },
           "401": {
             "$ref": "#/components/responses/Err401"
           },
@@ -24564,17 +24567,20 @@
           "409": {
             "$ref": "#/components/responses/Err409"
           },
-          "410": {
-            "$ref": "#/components/responses/Err410"
-          },
           "422": {
             "$ref": "#/components/responses/Err422"
           },
           "428": {
             "$ref": "#/components/responses/Err428"
           },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          },
           "500": {
             "$ref": "#/components/responses/Err500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Err503"
           }
         },
         "operationId": "create_message_attachment_ticket",
@@ -27483,12 +27489,8 @@
           "connection_id",
           "direction",
           "kind",
-          "body",
-          "caption",
           "file_id",
-          "external_message_id",
           "occurred_at",
-          "status",
           "version"
         ],
         "properties": {

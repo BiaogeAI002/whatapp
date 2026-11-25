@@ -231,7 +231,10 @@ def test_hand_openapi_media_ticket_includes_csrf_precondition():
         ).read_text(encoding="utf-8")
     )
     operation = schema["paths"]["/messages/{id}/attachment-tickets"]["post"]
-    assert {"403", "410", "422", "428"}.issubset(operation["responses"])
+    assert {"400", "403", "422", "428", "429", "503"}.issubset(
+        operation["responses"]
+    )
+    assert "410" not in operation["responses"]
 
 
 def test_openapi_info_version_matches_version_endpoint():
