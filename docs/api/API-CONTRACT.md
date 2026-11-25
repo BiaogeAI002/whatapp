@@ -318,7 +318,7 @@ API10/20 补审修正（REV-016–024）：同 tenant+phone 并发创建按唯�
 
 GET `/message-templates` M query connection_id/approval/locale -> 审批模板 DTO；POST `/message-templates/sync` M {connection_id} -> 202 Job，不伪造上游已审批。
 
-GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,variable_bindings,recipient_filter:{tags?:V(40)[],contact_ids?:Id[],import_id?:Id},content_preset_id?,content_preset_version?,scheduled_at?} -> 201 Campaign(draft)；`CampaignView` 对本地预设返回 `content_preset_snapshot={id,version,name,body,locale,variable_keys}?`，该快照只读且不随后续预设编辑/归档变化。逐人变量/预设见第5节，旧全局 variables 输入拒绝。tags 为当前联系人标签字符串；PATCH 仅 draft 同字段+If-Match；GET `/{id}` -> Campaign。
+GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,variable_bindings,recipient_filter:{tags?:V(40)[],contact_ids?:Id[],import_id?:Id},content_preset_id?,content_preset_version?,scheduled_at?} -> 201 Campaign(draft)；`CampaignView` 对本地预设返回 `content_preset_snapshot={id,version,name,body,locale,variable_keys}?`，该快照只读且不随后续预设编辑/归档变化。逐人变量/预设见第5节，旧全局 variables 输入拒绝。tags 为当前联系人标签字符串；PATCH 仅 draft 同字段+If-Match；`scheduled_at` 只在后续 schedule 子切片开放，F11.01-A 的 Create/PATCH 收到该字段返回 422；GET `/{id}` -> Campaign。
 
 POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` -> 各项状态/原因/指标。调用返回成功不等于全部送达。
 
@@ -343,8 +343,17 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
   Idempotency-Key，PATCH 要求精确 If-Match。只有 draft 可以 PATCH。
 - 本子集 Create/PATCH 闭集为
   `{name,connection_id,message_template_id,locale,variable_bindings,recipient_filter}`；
-  `recipient_filter` 至少提供 `tags`、`contact_ids`、`import_id` 之一，三类
-  条件按 AND 收口。模板必须同租户、同连接且 approved。
+  `recipient_filter` 至少提供一个**非空**选择器（`tags`、`contact_ids`、
+  `import_id` 三者不能同时为空）；三类条件按 AND 收口，`tags` 内按 OR。
+  `tags` 最多 20 个，每个 strip 后 1–40 字符，去重并排序后返回；
+  `contact_ids` 最多 100 个，去重并排序。模板必须同租户、同连接且 approved。
+- PATCH 至少提交一个可改字段；六个基础字段（`name`/`connection_id`/
+  `message_template_id`/`locale`/`variable_bindings`/`recipient_filter`）不得
+  显式 null；`content_preset_id` 与 `content_preset_version` 必须同进同退，
+  可同时 null 清空。空对象返回 422。
+- Campaign 状态集合为 SM06 八值（`draft/validating/scheduled/running/paused/
+  completed/cancelled/failed`，数据库约束）；F11.01-A 只写 `draft` 和
+  `validating`。
 - `variable_bindings` 的键必须来自模板 `body_schema.variables`；值结构为
   `{source:"recipient.display_name"|"recipient.phone_masked"|"recipient.variables.<safe_key>",fallback?:V(500)}`。
 - Marketing eligibility：`eligible_count` 只统计同时满足受众过滤、未擦除、
@@ -354,7 +363,9 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
   短暂陈旧，validation 仍以最新事件为准拒绝该收件人。没有 marketing
   `grant` 证据的联系人不计入 eligible，产生
   `{code:"CONSENT_MISSING",contact_id,variables:[]}`；缺变量继续产生
-  `VARIABLE_MISSING`。两种错误均阻止后续 schedule。
+  `{code:"VARIABLE_MISSING",contact_id,variables:[<缺失的绑定键>...]}`。两种错误的
+  结构统一为 `{code,contact_id,variables:string[]}`，`code` 仅这两个值；两种
+  错误均阻止后续 schedule。
 - M `POST /campaigns/{id}/validate` 要求 `campaigns.edit`、CSRF、精确
   If-Match 和 Idempotency-Key，创建 `campaign_validate` Job；worker 固定当前
   campaign version/config hash，按联系人资格和逐人变量生成一次性 validation。
@@ -641,7 +652,7 @@ ImportView 增加 variable_keys、valid_row_count、variable_conflicts[]；确�
 
 GET `/contact-imports/template` M query format=xlsx|csv -> 安全文件内容，固定表头及虚构示例，无真实名单；获取模板不新建联系人。手工粘贴 POST `/contact-imports/manual` M {rows:[{phone,display_name?,variables?}],default_region?} -> 202 验证 Job，最多 1000 行；逗号/分号/换行的纯号码输入由 UI 使用明确分隔格式解析，号码规范化仍由后端成熟库执行。手工记录和文件都走同一去重/预览/确认流程，不新增“免验证发送”入口。
 
-Campaign 创建以 `variable_bindings` 替换原全局 variables。形如 {"customer_name":{"source":"recipient","key":"first_name","fallback":"客户"},"campaign_label":{"source":"literal","value":"已订阅活动"}}；每个变量仅一个 source（recipient/literal），不能同时提供两类值。recipient 取指定 import_id 行快照，或 source="contact" 的明确 display_name 字段；系统 whatsapp_number 只服务器提供。可显式 fallback，未设置且值缺失为 VARIABLE_MISSING。不能将统一字符串误用作不同客户姓名。
+Campaign 创建以 `variable_bindings` 替换原全局 variables。形如 {"customer_name":{"source":"recipient","key":"first_name","fallback":"客户"},"campaign_label":{"source":"literal","value":"已订阅活动"}}；每个变量仅一个 source（recipient/literal），不能同时提供两类值。recipient 取指定 import_id 行快照，或 source="contact" 的明确 display_name 字段；系统 whatsapp_number 只服务器提供。可显式 fallback，未设置且值缺失为 VARIABLE_MISSING。不能将统一字符串误用作不同客户姓名。**F11.01-A 的现行实现不是下面的 recipient/literal 形态**：`source` 只接受 `recipient.display_name`、`recipient.phone_masked`、`recipient.variables.<safe_key>`（safe_key 为 `[a-z][a-z0-9_]{0,31}`），见 API11；recipient/literal 形态尚未实现。
 
 recipient_filter 增加 import_id?，只允许 completed 且属于当前租户的 import。纯 contact_ids/tag 受众没有未声明的导入变量；依赖不存在的 first_name 时必须 fallback 或校验失败。POST `/campaigns/{id}/validate` 为每个 eligible 收件人渲染变量，记录 unresolved_count/errors/recipient_snapshot_hash；有未解决变量则禁止 schedule（409 CAMPAIGN_NOT_READY）。GET `/campaigns/{id}/recipient-previews` M 要求当前 `campaigns.read`、`contacts.read`、`messages.read`，query contact_id?、cursor、limit∈[1,100]；只读取当前未过期且 hash 未失效的 validation 物化行，按 contact UUID 升序返回
 Campaign validation 的受众最多 10,000 个去重联系人；服务以接触主键的有界查询判定，超限 Job 失败为 `CAMPAIGN_AUDIENCE_LIMIT_EXCEEDED`，在物化 `campaign_recipients` 前停止。
