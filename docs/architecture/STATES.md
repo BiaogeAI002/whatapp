@@ -99,6 +99,8 @@ reconciliation_required，不允许重发。没有 external ID 或主动查询�
 或 support_ticket 证据指向 accepted/delivered/read/failed，消息、quota、
 不可变记录、审计和幂等结果同事务提交；正向 consume、failed release。该命令
 不写入 external ID，不调用 provider，也不能覆盖已经确认的 delivered/read。
+人工 `failed` 是终态；迟到的 accepted/delivered/read 精确回执只保留审计，
+不得翻转消息或重新消费已释放的预留。
 
 ## SM04.mediaReceive 入站媒体接收
 

@@ -23,6 +23,7 @@ from app.modules.conversations.models import (
     Message,
     MessagePolicyCheck,
     MessageReceipt,
+    MessageReconciliationRecord,
 )
 from app.modules.identity.models import AuditLog
 from app.modules.keywords.models import (
@@ -231,6 +232,16 @@ def _seed_database_erase(privacy_setup) -> dict:
                     membership_id=member_id,
                     last_read_seq=1,
                 ),
+                MessageReconciliationRecord(
+                    tenant_id=tenant_id,
+                    message_id=message.id,
+                    actor_membership_id=member_id,
+                    target_status="delivered",
+                    evidence_kind="support_ticket",
+                    evidence_ref="ticket-erase-database-1",
+                    observed_at=now,
+                    request_hash="9" * 64,
+                ),
             )
         )
         contact_import = ContactImport(
@@ -368,6 +379,7 @@ def test_database_erase_removes_content_and_keeps_only_non_pii_facts(
         "import_rows": 1,
         "inbox_events": 1,
         "keyword_hits": 1,
+        "message_reconciliation_records": 1,
         "messages": 1,
         "privacy_requests": 1,
     }

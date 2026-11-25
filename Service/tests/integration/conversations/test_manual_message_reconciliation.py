@@ -16,10 +16,12 @@ from app.modules.conversations.manual_reconciliation import (
 from app.modules.conversations.models import (
     Conversation,
     Message,
+    MessageReceipt,
     MessageReconciliationRecord,
     QuotaBucket,
     QuotaReservation,
 )
+from app.modules.conversations.receipts import _resolve_bound_receipt
 from app.modules.identity import audit
 from app.modules.identity import security as sec
 from app.modules.identity.models import AuditLog
@@ -785,3 +787,109 @@ def test_manual_reconciliation_http_rejects_invalid_evidence(
         headers={**headers, "X-CSRF-Token": admin["csrf"]},
     )
     assert response.status_code == 422
+
+
+def test_manual_failed_is_not_flipped_by_late_positive_receipt(
+    client,
+    db_engine,
+    outbound_ready,
+    configure_inbound_adapter,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    result = reconcile_unknown_message(
+        outbound_ready["tenant"]["id"],
+        outbound_ready["member_id"],
+        message["id"],
+        expected_version=message["version"],
+        idempotency_key="manual-failed-late-receipt",
+        target_status="failed",
+        evidence_kind="provider_export",
+        evidence_ref="export-failed-001",
+        observed_at=datetime.now(UTC),
+        trace_id="manual-failed-late-receipt",
+    )
+    assert result["message"]["status"] == "failed"
+
+    external_id = f"wamid.{uuid.uuid4().hex}"
+    with Session(db_engine) as session:
+        row = session.get(Message, (outbound_ready["tenant"]["id"], message["id"]))
+        row.external_message_id = external_id
+        row.version += 1
+        session.commit()
+        version_before_receipt = row.version
+
+    response = client.post(
+        f"/api/v1/webhooks/provider/{outbound_ready['connection_id']}",
+        json={
+            "event": "messages.update",
+            "instance": outbound_ready["instance"],
+            "date_time": "2026-11-25T03:00:00.000Z",
+            "data": [
+                {
+                    "key": {
+                        "id": external_id,
+                        "remoteJid": "8613800000000@s.whatsapp.net",
+                        "fromMe": True,
+                    },
+                    "update": {"status": 3},
+                }
+            ],
+        },
+        headers={"X-WA-Webhook-Token": "webhook-secret"},
+    )
+    assert response.status_code == 200, response.text
+
+    stored, reservation, bucket, _audit = _message_state(
+        db_engine, outbound_ready, message["id"]
+    )
+    assert stored.status == "failed"
+    assert stored.error_code == "provider_receipt_failed"
+    assert stored.version == version_before_receipt
+    assert reservation.status == "released"
+    assert bucket.consumed == 0
+    assert bucket.reserved == 0
+
+
+def test_manual_failed_is_terminal_for_concurrent_webhook_snapshot(
+    db_engine,
+    outbound_ready,
+):
+    message = _add_unknown_message(db_engine, outbound_ready)
+    tenant_id = outbound_ready["tenant"]["id"]
+    with Session(db_engine) as webhook_session:
+        # 模拟 webhook 在人工补账提交前已建立 REPEATABLE READ 快照。
+        webhook_session.execute(select(MessageReceipt.id).limit(1)).all()
+        reconcile_unknown_message(
+            tenant_id,
+            outbound_ready["member_id"],
+            message["id"],
+            expected_version=message["version"],
+            idempotency_key="manual-failed-concurrent-webhook",
+            target_status="failed",
+            evidence_kind="support_ticket",
+            evidence_ref="ticket-concurrent-webhook-1",
+            observed_at=datetime.now(UTC),
+            trace_id="manual-failed-concurrent-webhook",
+        )
+        locked = webhook_session.execute(
+            select(Message)
+            .where(Message.tenant_id == tenant_id, Message.id == message["id"])
+            .with_for_update()
+        ).scalar_one()
+        assert locked.status == "failed"
+        _resolve_bound_receipt(
+            webhook_session,
+            locked,
+            status="delivered",
+            external_message_id="wamid.race-concurrent-1",
+        )
+        webhook_session.commit()
+
+    stored, reservation, bucket, _audit = _message_state(
+        db_engine, outbound_ready, message["id"]
+    )
+    assert stored.status == "failed"
+    assert stored.error_code == "provider_receipt_failed"
+    assert reservation.status == "released"
+    assert bucket.consumed == 0
+    assert bucket.reserved == 0

@@ -18,6 +18,7 @@ from app.modules.conversations.models import (
     DeliveryAttempt,
     Message,
     MessageReceipt,
+    MessageReconciliationRecord,
 )
 
 _RECEIPT_EVENTS = {"send.message.update", "messages.update"}
@@ -148,6 +149,25 @@ def _finish_submitting_attempt(
     attempt.version += 1
 
 
+def _has_manual_failed_reconciliation(session: Session, message: Message) -> bool:
+    """人工 failed 是终态，迟到正向回执不能再次结算或翻转消息。"""
+
+    return (
+        session.execute(
+            select(MessageReconciliationRecord.id)
+            .where(
+                MessageReconciliationRecord.tenant_id == message.tenant_id,
+                MessageReconciliationRecord.message_id == message.id,
+                MessageReconciliationRecord.target_status == "failed",
+            )
+            # 必须使用当前读：webhook 的 REPEATABLE READ 快照可能早于人工
+            # failed 事务提交；锁定读才能看到已提交的终态记录。
+            .with_for_update()
+        ).scalar_one_or_none()
+        is not None
+    )
+
+
 def _resolve_bound_receipt(
     session: Session,
     message: Message,
@@ -155,6 +175,10 @@ def _resolve_bound_receipt(
     status: str,
     external_message_id: str,
 ) -> None:
+    # 回执仍已持久化为审计事实，但人工 failed 后不得把消息翻回
+    # accepted/delivered/read，也不得把已释放的预留再消费。
+    if _has_manual_failed_reconciliation(session, message):
+        return
     apply_receipt_status(message, status)
     _finish_submitting_attempt(
         session,

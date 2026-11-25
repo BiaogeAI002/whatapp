@@ -624,8 +624,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 最终 CI 隔离 MySQL 全量后端 1330 passed，line 92.89% / branch 80.94%；
   frontend 2m09s；Ruff、mypy 197、Alembic 往返/check、JSON 和 diff check
   通过，[run 41621249551](https://github.com/BiaogeAI002/whatapp/actions/runs/41621249551)。
-- [ ] REV-048 independent review；通用 Platform Job create/delete、provider
-  远端删除、备份回写和批量补账保持排除；不合并 `main`。
+- [ ] REV-048 independent review；实现已合并 `main`；通用 Platform Job
+  create/delete、provider 远端删除、备份回写和批量补账保持排除；
+  REV-048 CHANGES_REQUESTED → Important-1/2/3 与 Minor 修复 → 窄范围复审 PASS；待合并。
 
 ## F21.01-B 权限变更审计（2026-10-28）
 
