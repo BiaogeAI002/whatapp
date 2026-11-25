@@ -14,7 +14,7 @@
 | 当前分支 | `main` |
 | 当前审核输入 | REV-001–REV-052；REV-047/048/049/050/051 为独立功能或集成分支审核。REV-051 窄范围复审 PASS，实现已合入 `main`，但外部验收未完成 |
 | `main` / `origin/main` | `cbeba4f`（接管快照，PR #15 合并提交）；历史两批修复 `27ce5fd` / `c6389ac` 及补审收口记录均已推送 |
-| 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A/F11.01-A；T12 F21.01-A/B/C/D/F21.02-A/B/C/D/E/F-A/G/H1C-A/I/H1B/F21.03-A/B1/B2；F19.01-A、AUD-04 |
+| 已接入范围 | T03 F05.03-A；T04 F06.01/F06.02A/F10-A/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B；T05 F08.01A/F08.02A/F08.03-A/AC08.01K；T06-A1 F07.02；T06-A2F F09.01–F09.03；T06 F07.01-A；T07 F10.01-A/B/C/F10.03-A/F11.01-A；T12 F21.01-A/B/C/D/E/F、F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/人工补账、F21.03-A/B1/B2；F06.02B（仅本地验收）、F19.01-A、AUD-04 |
 | 独立集成分支 | F11.01-A、F21 Wave-2、F19.01-A、AUD-04 已合并 `main`；F06.02B 已合并 `main`（PR #8，4b1b818）；REV-051 二次复查 NEW-1 已修复、窄范围复审 PASS |
 | 整体状态 | T03 done；T04/T05/T06/T07 in progress；F05.03-A/F08.03-A/F10-A/F10.01-A/B/C/F10.03-A/F07.01-A/F11.01-A provider-independent 子集/F20.01-A/B/F20.02-A/B1/B2A/F20.03-A/B/F21.01-A/B/C/D/E/F/F21.02-A/B/C/D/E/F-A/G/H1C-A/H1C/I/H1B/F21.03-A/B1/B2 切片 done；F06.02B local accepted/merged main via PR #8（4b1b818），REV-051 二次复查 NEW-1 已修复，窄范围复审 PASS |
 | `main` 合并 | REV-016–024 已推送 27ce5fd；REV-025–042 修复 c6389ac 已快进合并；接管时 main/origin/main=`cbeba4f` |
@@ -81,7 +81,7 @@
 | REV-046 | F08.03-A 评审工件下载与 read_connection 只读 Job 合入前 | 当前 GPT 复查实现边界：M+MFA、`api_keys.read`+`connections.read` 双权限、租户/成员/连接版本领取复验、独立 Job kind、provider 只读、成功/失败零连接事实写入；前端无任意 URL/body、发送、账单或额度入口 | 用户明确要求当前 GPT 直接处理审核并继续推进既定 F08.03-A | 独立 MySQL；受影响后端 62 passed；Client/Admin 全 workspace lint/typecheck/test/build；真实 Evolution `fetch_status` + Chrome 按钮下载/轮询/权限拒绝；连接四项事实不变 | **reviewed, connected and merged 2026-11-01** |
 | REV-052 | F19.01-A 租户文本品牌设置合入前 | 两轮复审修复 MySQL RR 并发 revision、validation/defaults 幂等、URL 控制字符、请求级 MFA、失败路径证据、Job 状态展示与切换清理；最终 READY | 用户要求开始实施并以 tenant name/description 作为默认值 | Settings 21；全量后端 1328 passed，line 92.90% / branch 80.61%；Admin 306、Client 57；真实 Chrome/MySQL 与远端 ci-fast/ci-full 通过 | **reviewed READY, connected and merged into current main** |
 | REV-047 | F21.02-H1C Platform Job cancel/retry 合入前 | 当前 GPT/Codex 复查 rev40、P 权限、cancel 状态机、worker 取消检查点、retry lineage/幂等、审计回滚与身份隔离；复现并修复 replay 撤权仍返回旧 child。后续复审补齐同域活动 Job 串行化、disabled User、DNS/激活前撤权、取消计数与审计租户、服务端 `has_retry_child` 和 API21 手写 OpenAPI 四条路径 | 用户要求完成 F21.02-H1C 闭环并明确只推送功能分支、不合并 `main` | 原分支定向 66 / 全量 1351；hardening 全量 1356；集成分支 `286ca25` 定向 80、全量 1357、line 92.83% / branch 80.81%，[ci-full 41572481952](https://github.com/BiaogeAI002/whatapp/actions/runs/41572481952) 通过；API21 手写 OPENAPI-31 契约回归通过；真实 Chrome 复验取消计数 `(3,1,2)` 保持不变、`JOB_CANCELLED` 展示、replay 200 与 retry child | **独立批次已复核；`286ca25`、`7c048e8` 已进入 `main`** |
-| REV-048 | F21.02 人工 unknown 消息补账合入前 | M-only permission/MFA/CSRF/If-Match/幂等、事务与并发 replay、observed_at 窗口、不可变记录、quota/消息/审计同事务、K 隔离和无重发/provider 调用已完成实现与真实 Chrome/MySQL 验收；独立技术复查待执行 | 用户批准人工补账契约并明确不新增通用 Platform Job create/delete、不开放 Job 物理删除 | 最终 CI 全量后端 1330 passed / line 92.89% / branch 80.94%、frontend 2m09s；定向 30、Client 57、ConversationsView 17、全 workspace build；真实 Chrome/MySQL 证据 | **implementation merged `main`；independent review CHANGES_REQUESTED 2026-11-25；Important-1/2/3 与 Minor 已修复；narrow recheck PASS 2026-11-25；merged `main` via PR #12 (`9ffd8ae`)** |
+| REV-048 | F21.02 人工 unknown 消息补账合入前 | M-only permission/MFA/CSRF/If-Match/幂等、事务与并发 replay、observed_at 窗口、不可变记录、quota/消息/审计同事务、K 隔离和无重发/provider 调用已完成实现与真实 Chrome/MySQL 验收；随后独立技术复查和修复见右栏 | 用户批准人工补账契约并明确不新增通用 Platform Job create/delete、不开放 Job 物理删除 | 最终 CI 全量后端 1330 passed / line 92.89% / branch 80.94%、frontend 2m09s；定向 30、Client 57、ConversationsView 17、全 workspace build；真实 Chrome/MySQL 证据 | **implementation merged `main`；independent review CHANGES_REQUESTED 2026-11-25；Important-1/2/3 与 Minor 已修复；narrow recheck PASS 2026-11-25；merged `main` via PR #12 (`9ffd8ae`)** |
 | REV-049 | F21 Wave-2 累计集成合入前 | 独立复核覆盖 P/M/S/K audience、rev40→41→42 链、Platform Job 命令头、runtime-log 最新性、online-member authz_version、对话框错误和组合 Chrome；首轮 3 Important / 2 Minor 已修复，复评 0/0/0 | 用户明确要求开始 Wave-2 多会话集成；不合并 `main` | CI 全量后端 1408 passed / line 92.79% / branch 80.77%；Admin 318、Client 59、frontend 2m52s、workspace build；组合 Chrome/MySQL 四页通过；迁移单 head；代码 HEAD run 41642739119、docs HEAD run 41648824369 | **独立集成复核通过；`dc2c0d6` 和两个 CI 对应提交均已进入 `main`** |
 | REV-050 | F11.01-A 模板读取、独立模板页、营销资格、Campaign 预检、收件人预览与无媒体内容预设合入前 | 首轮独立复审无 Critical、5 Important；canonical audience、有界受众查询、并发唯一键测试、组合 Chrome 和流程纠正全部修复；基于 `dab1f19` 的独立复评无 Critical/Important，Ready to merge Yes | 用户要求按项目文档继续推进主线 | 合并后唯一 MySQL 后端 1471 passed，line 92.80% / branch 80.37%；API Client 63、Admin 355、workspace 全量、Alembic 单 head/往返、Ruff/mypy； Campaign/模板/预设/F19/F21 六面真实 Chrome/MySQL smoke；证据见 [复审任务](F11-WAVE1-GPT-REVIEW-TASK.md)和[流程纠正](F11-WAVE1-PROCESS-CORRECTION.md) | **独立复评通过（`dab1f19`）；已入 `main`，`ae8069c` 全量本地门禁通过；远端 CI 未执行** |
 | OPS-001 | 生产部署、域名、备份恢复 | 审查 TLS/代理、秘密、数据库/Redis、迁移、告警、备份和故障演练 | 发布批准 | DEC05 已批准；部署地区、备份与 T14 恢复演练仍需真实证据 | blocked |
@@ -584,8 +584,7 @@ coverage line 92.77% / branch 80.28% 和安全差异测试。本次当前 GPT �
 当前证据：
 [F21.02-MANUAL-RECONCILIATION-TEST.md](F21.02-MANUAL-RECONCILIATION-TEST.md)、
 验收 JSON、截图、定向 30 passed、Client 57、ConversationsView 17。
-REV-048 保持 pending，等待后续 GPT 技术复查；F21.02 实现已合并 `main`，
-Important-1/2/3 与 Minor 修复后窄范围复审 PASS；PR #12 已合并 `main@9ffd8ae`。
+旧验收的 REV-048 pending 已被实际状态取代。F21.02 实现已合并 `main`，Important-1/2/3 与 Minor 修复后窄范围复审 PASS；PR #12 已合并 `main@9ffd8ae`。
 
 ### REV-049 F21 Wave-2 累计集成
 
@@ -601,7 +600,7 @@ Important-1/2/3 与 Minor 修复后窄范围复审 PASS；PR #12 已合并 `main
   声明 cancel/retry 的 If-Match，retry 另声明 Idempotency-Key。
 - 对话框内错误、手写路径总数与组合 Chrome 证据已补齐。
 - 复评结论：首轮 `0 Critical / 3 Important / 2 Minor` 全部关闭，剩余
-  `0/0/0`。该结论只批准独立集成分支，不替代后续 GPT 对 `main` 合并的审查。
+  `0/0/0`。这是当时独立集成分支的复评；旧验收的「待合并」已被实际状态取代，`dc2c0d6` 和两次 CI 对应提交均已进入 `main`。
 
 ### REV-043 F21.02-I Provider 主动消息对账
 
@@ -727,10 +726,7 @@ REV-003 本次已确认 API-CONTRACT、runtime lock、生成 TypeScript、API Cl
 `docs/api/OPENAPI-31.json` 的 API21 四路径、`PlatformJobView` 关键字段和
 cancel/retry 的 `If-Match`/`Idempotency-Key`，契约回归 RED→GREEN 通过。
 `test/f21-h1c-cancel-chrome` 另以真实 Chrome/MySQL 复验取消计数保持不变、
-`JOB_CANCELLED` 展示、replay 200 与 retry child。runtime lock 的生成 schema
-目前未声明命令 header 参数；手写 OpenAPI 按已批准的 API-CONTRACT 明确声明
-`If-Match`/`Idempotency-Key`，两者是语义一致而非字节级同形。按用户边界未
-合并 `main`。
+`JOB_CANCELLED` 展示、replay 200 与 retry child。早期 H1C 运行时锁未声明命令头；Wave-2 已补齐 cancel/retry 的 `If-Match` 与 retry 的 `Idempotency-Key`。历史验收的「未合并」已被实际状态取代：REV-047 技术复核通过，`286ca25` 和 `7c048e8` 已入 `main`。
 
 ### REV-050 F11.01-A 模板读取、Campaign 预检、收件人预览与内容预设
 
@@ -791,7 +787,7 @@ Baileys 实例不支持模板读取/发送，Meta Business DTO/分页保持 unve
 因此 schedule/send/quota 仍 blocked。
 
 本项只登记 F11.01-A provider-independent 切片，不关闭完整 F11.01/AC11.01。
-独立复评、组合 Chrome/MySQL 和最终主线本地门禁见[复审任务](F11-WAVE1-GPT-REVIEW-TASK.md)。预览与预设的历史独立验收见
+历史验收文档的「GPT 合并审查 pending / 未合并」已被实际状态取代。独立复评、六面组合 Chrome/MySQL 和最终主线本地门禁（1474 passed，记录 `8f7ef00`）见[复审任务](F11-WAVE1-GPT-REVIEW-TASK.md)。独立模板页缺少事前冻结 TDD 计划的流程例外不追认。预览与预设的历史独立验收见
 [F11.01A-PREVIEW-PRESETS-INTEGRATION-TEST.md](F11.01A-PREVIEW-PRESETS-INTEGRATION-TEST.md)。
 
 ## 关闭规则
@@ -828,9 +824,7 @@ Baileys 实例不支持模板读取/发送，Meta Business DTO/分页保持 unve
 [F06.02B-INBOUND-MEDIA-TEST.md](F06.02B-INBOUND-MEDIA-TEST.md)、定向后端测试、
 真实隔离 MySQL、审核修正后最终后端 1345 passed / 39m54s、line 92.42% /
 TOTAL 90%、真实 ClamAV clean/EICAR、API Client/Admin 全量门禁。
-真实 Evolution 收发和 Chrome 因当前无 `open` 实例为 `not_run`，本项保持
-**technical review passed / external smoke not_run / merge pending GPT**，
-不得在未获合并授权时修改 `main` 或标记 connected。
+历史阶段为 **technical review passed / external smoke not_run / merge pending GPT**。其中待合并已被下文 PR #8 的实际状态取代；当时缺少已授权 `open` 实例，真实 Evolution/Chrome 仍为 `not_run`，不标为 connected。
 
 首轮审核于 2026-11-20 判定不可合并。已修复两个 P1：真实 Contact
 `kind=media` 擦除链路及 `MessageAttachment` 删除顺序；感染字节删除失败不再
@@ -888,3 +882,5 @@ external smoke not_run / remote CI not_run**。
 且租约过期时 fetch/scan 均不再递增、不会触发 CHECK；LOW-1/2/3 均已关闭。
 复审独立执行了两条租约过期回归和 docs-check（265 paths，0 errors）；
 完整 1538-test 门禁由本地 `make check` 记录。
+
+后续 PR #14（`29cfedb`）已合入附件票据及消息 DTO 的三源契约对齐，PR #15（`cbeba4f`）补录文档；见[工作记录](../WORK-LOG.md#L3-L19)。REV-051 窄审不涵盖 PR #14 增量，未见该增量另有独立签审；真实 Evolution/Chrome 仍为 `not_run`。

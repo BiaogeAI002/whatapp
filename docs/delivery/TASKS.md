@@ -14,7 +14,7 @@
 ## 当前实施与补审状态
 
 以下历史切片小节保留各自验收时点；其中“后续开放”等结论可由更晚小节覆盖，
-当前完成状态以本顶部、最新切片和[进度文档](../progress/whatapp-development-progress.md)为准。
+F11 Wave-1 与 F21 H1C/Wave-2 早期验收文档中的「未合并 / 待复审」已被实际状态取代；当前状态以本节、[进度文档](../progress/whatapp-development-progress.md)及[审核登记](REVIEW-APPROVAL-REGISTER.md)为准。
 
 - 下一开发任务必须先通过[开发方向门禁](DEVELOPMENT-DIRECTION-GUARD.md)。
   F11.01-A 只关闭 AC11.01-A；T07 和完整 AC11.01 仍在进行。provider 模板能力
@@ -46,6 +46,7 @@
   `REV-049` 独立复核通过，修复 `dc2c0d6` 和历史 CI 的两个提交均为当前 `main` 祖先。
 - `docs/f21-wave2-drift-closeout` 已收口 registry、traceability、OpenAPI
   范围、IMPACT 编号、接入矩阵、流程和当前状态入口；不改变运行时边界。
+- F21 H1C 最初基于 `origin/main = 722a0da`，仅在独立功能分支实施；后经 REV-047 技术复核并随 Wave-2 合入主线。
 - REV-016–042 共 27 项已完成当前 GPT 技术补审；无有效第二代理报告。见[首批 9 项](REV-016-024-TECHNICAL-REVIEW.md)和[后批 18 项](REV-025-042-TECHNICAL-REVIEW.md)。
 - [x] REV-018 F20.01-A 私有文件核心技术补审 passed；修复已合并并推送 `27ce5fd`，见[首批报告](REV-016-024-TECHNICAL-REVIEW.md)。
 - F21.02-H1C 已在独立实现分支完成 rev40、P-only cancel/retry、worker 取消
@@ -622,9 +623,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] 最终 CI 隔离 MySQL 全量后端 1330 passed，line 92.89% / branch 80.94%；
   frontend 2m09s；Ruff、mypy 197、Alembic 往返/check、JSON 和 diff check
   通过，[run 41621249551](https://github.com/BiaogeAI002/whatapp/actions/runs/41621249551)。
-- [ ] REV-048 independent review；实现已合并 `main`；通用 Platform Job
-  create/delete、provider 远端删除、备份回写和批量补账保持排除；
-  REV-048 CHANGES_REQUESTED → Important-1/2/3 与 Minor 修复 → 窄范围复审 PASS；merged `main` via PR #12 (`9ffd8ae`)。
+- [x] REV-048：CHANGES_REQUESTED → Important-1/2/3 与 Minor 修复 → 窄范围复审 PASS；PR #12（`9ffd8ae`）已合并 `main`。通用 Platform Job create/delete、provider 远端删除、备份回写和批量补账仍排除。
 
 ## F21.01-B 权限变更审计（2026-10-28）
 
@@ -731,7 +730,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   backend 1423 passed / 36:52、frontend 2:37。
 - [x] F11.01-A 转 done/connected；完整 F11.01/AC11.01 未关闭。
 - [ ] schedule、send、pause/resume/cancel、recipient/report、媒体和带媒体
-  预设继续后续；REV-050 GPT merge review pending，不合并 `main`。
+  预设继续后续。该切片历史验收后，REV-050 已独立复评通过并随 Wave-1 合入 `main`。
 
 ## F11.01-A 收件人预览与无媒体内容预设（2026-11-04）
 
@@ -756,7 +755,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
   [集成验收](F11.01A-PREVIEW-PRESETS-INTEGRATION-TEST.md)。
 - [x] 最终唯一库 `make check-db`：全后端 **1445 passed / 24:30**，line
   **92.79%** / branch **80.51%**，Ruff、mypy 222 通过；`alembic check`
-  无漂移。REV-050 GPT merge review 仍 pending。
+  无漂移。此为集成分支历史证据；REV-050 及主线状态见本页顶部。
 
 ## AUD-04 手写 OpenAPI 覆盖重基线（2026-11-23）
 

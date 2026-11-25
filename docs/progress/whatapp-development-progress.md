@@ -4,7 +4,7 @@
 
 当前处于**核心业务切片已落地、继续完成功能域闭环**的阶段。原 REV-016–042 共 **27 / 27** 项技术补审债务已关闭，可以按产品功能继续推进；全部产品功能与生产发布仍有未完成范围。
 
-F19.01-A、F21 Wave-2 和 F11 Wave-1 已入主线。F11 Wave-1 独立复评、六面组合 Chrome/MySQL 及最终主线本地全量已有证据；远端 CI 未执行。当前待办见[接管债务台账](../delivery/DEBT-LEDGER.md)。
+F19.01-A、F21 Wave-2 和 F11 Wave-1 已入主线。F11 Wave-1 独立复评、六面组合 Chrome/MySQL 及最终主线本地全量已有证据；远端 CI 未执行。F11/F21 早期验收文档中的「未合并 / 待复审」已被实际状态取代，原证据保留；当前待办见[接管债务台账](../delivery/DEBT-LEDGER.md)。
 
 ### 功能域全景
 
@@ -45,10 +45,11 @@ schedule/send/quota。F19 系统设置和 F21 审计导出不属于本批主线�
 
 ### 审核、推送与证据
 
-- **已推送基线**：本次进度更新开始前 `main = origin/main = 722a0da`。`27ce5fd` / `c6389ac` 为两批代码修复，`833aab6` 为补审合并/推送收口记录；本次后续 docs-only 提交编号以 Git 历史为准。
+- **已核对基线**：`main = origin/main = cbeba4f`。历史补审的起点是 `722a0da`。`27ce5fd` / `c6389ac` 为两批代码修复，`833aab6` 为补审合并/推送收口记录；本次后续 docs-only 提交编号以 Git 历史为准。
 - **审核**：REV-016–042 的 27 项完成当前 GPT 直接代码补审；REV-043–046 已复查并合并。没有有效第二代理报告。REV-003 仍按契约变更触发；未实现能力的专项审查及生产 OPS-001 保留。
 - **REV-016–042 补审的历史代码门禁**：后端真实 MySQL **1305 passed**，line **92.92%** / branch **80.93%**；Admin **299**、Client **56**；合并后定向 **67 passed**。来自已保存报告，本次文档更新未重跑全量或浏览器。
-- **本次文档阶段补验**：delivery/contracts 共 **15 passed**；HTTP TestClient 沙箱内停滞已定位为 socketpair/AnyIO 通信受限，同环境沙箱外通过。没有为此修改产品代码或安装依赖。
+- **PR #14 已记录的本地门禁**：1546 passed，line 92.53% / branch 80.21%，Admin 358、API Client 64；附件票据和消息 DTO 契约对齐已合入 `29cfedb`。见[工作记录](../WORK-LOG.md#L3-L19)。F06.02B 真实 Evolution/Chrome 仍未执行。
+- **历史文档阶段补验**：delivery/contracts 共 **15 passed**；HTTP TestClient 沙箱内停滞已定位为 socketpair/AnyIO 通信受限，同环境沙箱外通过。没有为此修改产品代码或安装依赖。
 - **生产边界**：WABK2 已做真实隔离 MySQL 恢复，不代表生产 RPO/RTO 通过；当前 CLI 拒绝 WABK1。真实 SMTP smoke、跨区/对象存储恢复、生产部署及尚未批准的 DEC 均未因技术补审关闭。
 - **F21.02-H1C 集成分支**：后端 hardening 与前端 `has_retry_child`
   权威状态已合并到 `fix/f21.02h1c-integration`，覆盖同域版本活动 Job
@@ -60,7 +61,7 @@ schedule/send/quota。F19 系统设置和 F21 审计导出不属于本批主线�
   `(3,1,2)`、`JOB_CANCELLED` 展示与 retry child。收口批次代码提交 `7c048e8`
   的 [ci-full 41586388509](https://github.com/BiaogeAI002/whatapp/actions/runs/41586388509)
   通过后端 1358 passed / line 92.83% / branch 80.81% 与前端全量门禁；
-  `7c048e8` 已是当前 `main` 祖先。
+  REV-047 技术复核通过，`7c048e8` 已入 `main`。
 - **F11.01-A 独立切片**：`integration/f11-wave1` 已接通模板读取/诚实失败、
   Campaign draft、受众/逐人变量、最新 marketing consent 资格、validation
   Job、验证后收件人预览和无媒体内容预设。收件人预览只读当前 hash 未变且
@@ -76,7 +77,7 @@ schedule/send/quota。F19 系统设置和 F21 审计导出不属于本批主线�
 
 ## 历史图表与阶段记录（2026-10-16 起）
 
-> 下方图表保留原有源码，反映早期阶段，可能含已过期状态；当前进度以上方 2026-11-03 总表为准。
+> 下方图表保留原有源码，反映早期阶段，可能含已过期状态；当前进度以上方 `main@cbeba4f` 总表为准。
 >
 > 更新日期：2026-10-16
 >
@@ -613,13 +614,12 @@ flowchart LR
 - 最终 CI 隔离 MySQL 全量后端 1330 passed，line 92.89% / branch 80.94%；
   Client 57、ConversationsView 17、全 workspace build、Ruff/mypy/Alembic
   往返和 JSON/diff 门禁通过（run 41621249551）。
-- F21.02 人工补账 connected；REV-048 independent review pending，完整
-  AC21.02、provider 远端删除和备份回写仍未关闭；不合并 `main`。
+- F21.02 人工补账 connected；历史的 REV-048 pending / 未合并已被实际状态取代：窄范围复审 PASS，修复由 PR #12（`9ffd8ae`）合入 `main`。完整 AC21.02、provider 远端删除和备份回写仍未关闭。
 
 ### 2026-11-03 F21 Wave-2 累计集成
 
 - `integration/f21-wave2` 合并 H1C、F21.01-E/F 与人工 unknown 补账，
-  形成 rev40 → rev41 → rev42 单迁移 head；未合并 `main`。
+  形成 rev40 → rev41 → rev42 单迁移 head；本节记录当时的集成分支验收。
 - 独立审查首轮发现 3 Important / 2 Minor，均为组合后才暴露的问题：
   运行日志预算旧值优先、online members 缺少 authz_version、Platform Job
   runtime OpenAPI 缺命令头、对话框错误和手写路径计数；全部修复后复评
@@ -630,7 +630,7 @@ flowchart LR
 - 真实 Chrome/MySQL 组合验证 `/platform-jobs`、`/runtime-logs`、
   `/members` 和 `/conversations`；通用 Job create/physical delete 保持 405，
   人工补账保持零 provider 调用与 tenant-B 零写入。
-- REV-049 记录 reviewed/connected；仍等待后续 GPT 审查合并 `main`。
+- REV-049 独立复核通过；`dc2c0d6` 及两次验收 CI 对应提交均已入 `main`。
 
 ### T04-B F06.02B：M-only 入站图片与文档
 
