@@ -12,7 +12,10 @@
   `counts_source`；历史验收 JSON 补录原运行已断言为 0 的两项计数并更新
   SHA-256，不再把未持久化字段留成无法重建的证据。
 - 验证：三源 OpenAPI 合同测试 **3 passed**；`check_openapi_coverage.py`
-  204/254；`make docs-check` 265 paths 0 errors。全量 `make check` 未运行。
+  204/254；`make docs-check` 265 paths 0 errors。全量 `make check`（schema
+  `wa_rev048_fix_full_20261125_test`）：**1540 passed / 48m56s**，line
+  **92.53% / branch 80.21%**；Ruff、mypy 231 files、Admin 358、API Client 64、
+  workspace build 通过。
 
 ## 2026-11-25：REV-048 Important-1 修复
 
