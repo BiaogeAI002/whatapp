@@ -300,3 +300,21 @@
 - 例外：`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector` **不在归档清单**。
 - **Ops 复核（2026-11-26，`main@54d430c`）**：无 pytest/vitest/pnpm/alembic/final-gate 活跃进程；4 个 worktree 脏，其中 3 支对应分支已标暂缓——`night/20261126T033714Z`（dirty=4）、`fix/debt-d1-contract-semantics`（dirty=4）、`qa-p2-template-worker`（dirty=1）；另 1 个 detached `/home/biaogeai002/.codex/worktrees/b323/whatsapp`（dirty=1）无分支名，单独列人工确认。「干净」不等于可删，仍按本表逐条核对。
 - 未挂载不等于可删：`docs-g5-sdk-compat` 已合入（`9068a38`→`b90d26b`），指针按归档候选登记，不在本轮删除。
+
+### 9.6 盘点后新增（2026-11-26 夜，各自已合入或在办）
+
+| 分支 | tip | 内容去向 | 状态 |
+| --- | --- | --- | --- |
+| `docs-g5-sdk-compat` | `9068a38` | G5 仓外 SDK 兼容页 → merge `b90d26b` | 归档候选 |
+| `docs-branch-archive-full` | `7d8e1d3` | 全量分支盘点第九节 → merge `54d430c` | 归档候选 |
+| `docs-archive-arch-sync` | `22f480e` | 归档表按 Arch 复核收敛（157 候选/2 保留）→ merge `0a9734a` | 归档候选 |
+| `docs-g9-strict` | `0b5669c` | G9 行严格证据回填（6 passed）→ merge `ca91520` | 归档候选 |
+| `docs-planned-readiness` | `8a01ddd` | planned 任务就绪度表 → merge `429e032` | 归档候选 |
+| `docs-g3-opid` | `0620055` | 手写契约 operationId 改名 → merge `6dc9c11` | 归档候选 |
+| `fix-fe-vitest-unocss-inspector` | `cef3522` | 三包 vitest 关 inspector → merge `4c94420` | 归档候选（原「保留」已完成） |
+| `qa-port-template-worker-edges` | `177e71a` | 模板 worker 三条边界回归 → merge `2290250` | 归档候选 |
+| `rescue/qa-p2-template-worker` | `8aa4a0a` | 保全指向原 QA 分支 tip（副本在 `qa-evidence/`）；断言已由 `177e71a` 移植，逐字未合 | **保留**（保全记录，等用户授权） |
+| `qa-p2-template-worker` | `8aa4a0a` | 原 QA 工作支；未跟踪测试已保全、3 条断言已移植 | **保留**（与 rescue 同 tip） |
+| `rescue/b323-flk1-readme` | `a5eeb445` | 保全 detached b323 的 `docs/README.md` 悬空链接改动；手册原稿未找到 | **保留**（待原稿） |
+
+- 说明：`fix-fe-vitest-unocss-inspector` 已按 QA 签、Arch 无需终审的工具配置口径合入 `4c94420`，不再占「保留」名额；当前保留口径以本节为准：`rescue/*` 两支 + `qa-p2-template-worker`。
