@@ -31584,6 +31584,14 @@
       },
       "CampaignPatchRequest": {
         "additionalProperties": false,
+        "dependentRequired": {
+          "content_preset_id": [
+            "content_preset_version"
+          ],
+          "content_preset_version": [
+            "content_preset_id"
+          ]
+        },
         "minProperties": 1,
         "properties": {
           "connection_id": {
