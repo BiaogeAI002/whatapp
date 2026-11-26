@@ -11,7 +11,28 @@
 - Node 22+、Chrome（同仓库 harness README）
 - 空库一个；**跑完即 DROP**
 
-## 一条龙（手动按序；全部在串行窗口内）
+## 一条命令（推荐）
+
+```bash
+bash vue/admin/media-picker-harness/run-real.sh
+```
+
+脚本自己完成、且**失败也走同一清理**：
+
+1. 取串行锁 `/var/tmp/wa-qa-d10-serial.lock`（拿不到直接 `exit 75`，不重试）；
+2. 预检：`Service/.venv`、`infra-mysql-1` 可达、端口 8100 空闲、无并跑 pytest/vitest；
+3. 建唯一后缀专库 `wa_picker_e2e_<epoch>_test`；
+4. `alembic upgrade head`；
+5. 调 `seed_media_picker.py` 种合成数据并解析出登录凭据；
+6. 起 uvicorn：`APP_ENV=development`、`SECRET_KEY=<dev 值>`、`DATABASE_URL=<专库>`、`--host 127.0.0.1 --port 8100`，轮询 `/health`；
+7. `HARNESS_REAL=1` 跑 `run.mjs`（真实登录 + 列表/分页/使用/发送）；
+8. **trap 清理**：停 uvicorn、`DROP DATABASE`、复查并打印 `db_remaining` 与 `exit_code`。
+
+证据落在 `~/.dsh/bot/workspace/evidence/picker-real-e2e/`：`summary.txt`（锁、HEAD、脏行数、库名、各步 exit、`db_remaining`）、`alembic.log`、`seed.json`、`uvicorn.log`、`harness.log`、`result.json`。
+
+可覆盖：`DB_NAME`、`SERVICE_PORT`、`EVIDENCE_DIR`、`SECRET_KEY`、`SEED_PASSWORD`、`LOCK_FILE`。
+
+## 一条龙（手动等价步骤）
 
 ```bash
 # 1) 唯一后缀的专库
