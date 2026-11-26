@@ -20,6 +20,7 @@ from app.core.errors import (
     VERSION_CONFLICT,
 )
 from app.modules.conversations.models import Contact
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.exports.models import ExportJob
 from app.modules.files.downloads import issue_private_file_download_ticket
@@ -134,32 +135,15 @@ def _decode_cursor(cursor: str) -> tuple[str, str, str]:
         ) from exc
 
 
-def _existing_create(
+def _replayed_request(
     session: Session,
     *,
     tenant_id: str,
-    member_id: str,
-    key: str,
-    request_hash: str,
-    current: bool = False,
-) -> PrivacyRequest | None:
-    lookup = select(IdempotencyRecord).where(
-        IdempotencyRecord.tenant_id == tenant_id,
-        IdempotencyRecord.actor_type == "member",
-        IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == "privacy.create",
-        IdempotencyRecord.key == key,
-    )
-    record = session.execute(
-        lookup.with_for_update() if current else lookup
-    ).scalar_one_or_none()
-    if record is None:
-        return None
-    if record.expires_at <= now():
-        session.delete(record)
-        session.flush()
-        return None
-    if record.request_hash != request_hash or record.resource_id is None:
+    record: IdempotencyRecord,
+) -> PrivacyRequest:
+    """幂等记录 → 原请求；记录已过期由共享 helper 处理，这里只处理结果失效。"""
+
+    if record.resource_id is None:
         raise _conflict("Idempotency-Key 已用于不同的隐私请求")
     row = session.get(PrivacyRequest, (tenant_id, record.resource_id))
     if row is None:
@@ -187,15 +171,19 @@ def create_request(
 ) -> tuple[dict[str, Any], bool]:
     request_hash = _request_hash(body)
     with db.session() as session:
-        existing = _existing_create(
+        existing = find_idempotency_record(
             session,
             tenant_id=tenant_id,
             member_id=member_id,
+            operation="privacy.create",
             key=idempotency_key,
             request_hash=request_hash,
+            conflict_message="Idempotency-Key 已用于不同的隐私请求",
         )
         if existing is not None:
-            return _view(existing), False
+            return _view(
+                _replayed_request(session, tenant_id=tenant_id, record=existing)
+            ), False
         if body.subject_type != "contact":
             raise _conflict("该隐私主体类型尚未接入")
         _require_contact(session, tenant_id, str(body.subject_id))
@@ -240,16 +228,22 @@ def create_request(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _existing_create(
+            existing = find_idempotency_record(
                 session,
                 tenant_id=tenant_id,
                 member_id=member_id,
+                operation="privacy.create",
                 key=idempotency_key,
                 request_hash=request_hash,
+                conflict_message="Idempotency-Key 已用于不同的隐私请求",
                 current=True,
             )
             if existing is not None:
-                return _view(existing), False
+                return _view(
+                    _replayed_request(
+                        session, tenant_id=tenant_id, record=existing
+                    )
+                ), False
             raise _conflict("隐私请求创建冲突") from exc
         return _view(row), True
 
