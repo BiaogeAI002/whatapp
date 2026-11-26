@@ -110,7 +110,7 @@ def test_raw_update_rejects_non_canonical_bytes(
     db_engine, clean_tables, table, legal, constraint, sql, params, name, expression
 ):
     row = _ids()
-    _exec(db_engine, sql(None, None), params(row))
+    _exec(db_engine, sql(None, None), {**params(row), "status": legal})
     with pytest.raises(DBAPIError) as caught:
         _exec(
             db_engine,
@@ -129,5 +129,5 @@ def test_legal_values_still_accepted(
     db_engine, clean_tables, table, legal, constraint, sql, params
 ):
     row = _ids()
-    _exec(db_engine, sql(None, None), params(row))
+    _exec(db_engine, sql(None, None), {**params(row), "status": legal})
     assert _stored(db_engine, table, row["id"]) == legal.encode().hex().upper()
