@@ -68,3 +68,17 @@
 - **本轮已删 5 支**（2026-11-26，Chief 覆盖旧「全部保留」口径并明确下令；worktree 先 remove 再 `branch -D`，删后 `git branch | wc -l` 120→**115**，`git worktree list` 残留 0）：`debt-a-idempotency`、`fix/g7-patch-decls`、`fix/g6-messages-bytes`、`fix/d1-mypy`、`expiry-tests-port`。恢复：`git branch <name> <tip>`。
 - **未动**：`test/debt-idempotency-expiry`、`e5-idempotency-expiry`（`git branch --list` 两支仍在）。
 - **已合待归档**（下一批删除对象，均已在 main，删除前仍须按本表逐支留档）：`fix/g6-p0-status-bytes@f038ea5`→`08356b6`、`feat/fe-internal-send-error@b5ca717`→`259fc05`、`feat/fe-generic-failure-copy@bdb497b`→`a552c80`、`fix/g9-skip-detection@4810e89`→`1a2bf3b`、`feat/send-inflight-guard@442b376`→`dad2397`、`fix/g6-p1-remaining-bytes@6eba5d1`→`ca8cd99`。
+
+## 八、作废归档（未合入 main，2026-11-26 删除）
+
+前端「运行期枚举大小写静态守卫」三版全部作废，Chief 止损裁定不再迭代第四版；结论由 Docs 记入 `docs/delivery/TASKS.md` §6：**运行期枚举大小写未覆盖**，静态只靠 TS 生成的字面量联合类型在编译期约束，运行期风险由 G6 字节精确 CHECK + 请求 `Literal` 拒绝（422）兜底，不再产生「raw 大写入库 → 响应反序列化 500」。根因是**无法机械锚定真实出站请求字段**：`JobsView` 走 `api.listJobs(requestQuery(cursor))`，字段在 helper 里而不在调用字面量内；退回到「按属性名扫」则会误伤展示对象与展示赋值。
+
+本批三支 **均未合入任何提交**（`git merge-base --is-ancestor` 三支全否，Docs 复核基线 `main@0b1300a`，2026-11-26）；删除前两个 worktree `status --porcelain` 全空。
+
+| 分支 | tip SHA | 作废理由（Arch/QA 判定） | 内容去向 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `test/fe-enum-case-guard` | `aec0d78` | 按属性名在全文扫：展示对象 `{ status: 'Pending' }` 与 `label="EMAIL"` 误红；真实请求体带引号键 `{ 'status': 'Pending' }`、`payload.status = 'Pending'` 漏放。既误伤又漏放 | **未合入任何提交**；tip 对象仍在本地对象库，`git branch test/fe-enum-case-guard aec0d78` 可恢复 | 2026-11-26 |
+| `test/fe-outbound-enum-case` | `d3734c9`（中间版 `d8cb935` 亦作废） | 机制改为按属性名定位 `api.<method>(...)` 与赋值，但赋值扫描仍在全文件跑、不确认对象是否出站（`display.status = 'Pending'`、`display.status === label.toUpperCase()` 误报）；真实调用 `api.listJobs(requestQuery(cursor))` 的字段不在调用字面量内，候选声明覆盖不到，190 处 `api.*` 命中不等于覆盖到请求字段 | **未合入任何提交**；`git branch test/fe-outbound-enum-case d3734c9` 可恢复（`d8cb935` 为同一分支中间版） | 2026-11-26 |
+
+- **已删除（2026-11-26）**：删前确认两个 worktree 干净（`status --porcelain` 0 行）→ `git worktree remove` 两支各退出 0 → `git branch -D test/fe-enum-case-guard test/fe-outbound-enum-case`，输出「已删除分支 …（原为 `aec0d78`）/（原为 `d3734c9`）」；删后 `git worktree list | grep -c enum` → 0、`git branch --list "test/fe-*enum*"` → 空。**删除当时** main 分支数 125 → 123（此后 FE 新建 `feat/d8-online-members-refresh`，计数随时间变化，本行只记删除当时口径）。
+- **仍成立的口径**：守卫撤掉不等于枚举问题无防护——出站字段由 TS 生成联合类型在编译期约束，运行期大写/混合大小写由 G6 字节精确 CHECK 拒绝入库、请求侧由 `Literal` 校验返回 422；三层缺一才复现原缺口。
