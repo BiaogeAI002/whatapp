@@ -77,3 +77,7 @@ Python 路线固定使用：`Service/app/core/`、`Service/app/modules/<domain>/
 ## 6. 上线门槛
 
 独立产品仓库、锁定依赖、真实供应商能力验证、四环境配置隔离、迁移回滚、TLS（含反代 scheme 透传约定：uvicorn `--proxy-headers` + trusted hosts，否则 Origin 校验会 fail-closed 拒绝全部写请求）、私有 DB/Redis、备份/恢复、用量对账、供应商故障演练；会话 Cookie 上线时切换 `__Host-` 前缀（锁定 path/domain，防子域注入）。当前仅设计，不创建这些服务；可用性、RPO/RTO、保留期先经 DEC05 确认。
+
+## 7. 决策记录（ADR）
+
+边界类决定用 ADR 记录，不改变已冻结契约与运行时；实现仍按批准范围与验收证据单独推进。见 [ADR：OpenAPI 声明与 TypeScript 客户端的表达边界](ADR-OPENAPI-TYPESCRIPT-EXPRESSIVENESS.md)：本批不收窄客户端类型、不改线上 DTO；出现明确调用方需求时优先局部运行时校验，必要时辅以窄类型。
