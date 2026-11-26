@@ -121,7 +121,7 @@ const KNOWN_MESSAGE_FAILURE_REASONS = new Map<string, string>([
   ['provider_capability_unsupported', '当前连接不支持模板发送'],
 ])
 const GENERIC_MESSAGE_FAILURE_REASON =
-  '发送失败，不会自动重试；失败原因由服务端记录，请核对渠道能力或文件状态后重新上传发送'
+  '发送失败，不会自动重试；失败原因由服务端记录，请稍后重试同一条内容，仍失败请联系管理员核对'
 interface MediaBrowserFile {
   name: string
   size: number
