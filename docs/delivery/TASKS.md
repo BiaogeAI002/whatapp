@@ -77,6 +77,7 @@ F11 Wave-1 与 F21 H1C/Wave-2 早期验收文档中的「未合并 / 待复审�
   ci-full 41596097317；真实 Chrome 已补跑两页并归档截图/JSON。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
 - 2026-11-25 主干加固批已合入本地 `main`（`2fe2cf2`）：G7 七份 PATCH 请求声明补 `minProperties` 与 null 拒绝（`999c751`，announcements/connections/content_presets/conversations/dictionaries/keywords/quick_replies，只改声明层，运行时校验与错误码不变）；G6 八列五表枚举改字节精确 `CAST(... AS BINARY)` CHECK（`51b6134`，5 迁移 + 5 回归，QA 87/87 且 up/down 往返通过）；B2-a 会话附件 PDF 内联预览（`2fe2cf2`，复用现有 60 秒私有票据，卸载或转为不可下载后丢弃在途 Blob）。合后 `check-fast` exit 0、contracts 62 passed exit 0、`docs-check` 266/0；真实浏览器 PDF 渲染、后端 HTTP 联调、E2E、full gate 与远端 CI 均为 `not_run`。
+- 2026-11-26 D11 本人消息附件库已合入 `main@249fe6d`（随后两笔 docs 到 `489d635`）：M-only `GET /api/v1/message-attachments` 只读列本人 `status=ready` 的外发附件（固定 `tenant_id`/`created_by`/`purpose=message_attachment`），要求 `messages.send`、不要求 `files.read`；`limit` 1–100（默认 20，非法 422），游标为 `(created_at DESC, id DESC)` 键集签名、严格无填充 Base64URL（畸形/篡改/越域 400 `INVALID_REQUEST`）；非规范 MIME 在 `LIMIT` 与分页前按字节排除，不做归一。只读：不签票据、不提供下载/预览/删除，不复用 `/files`；成功响应 `Cache-Control: private, no-store`。合后 contracts 62 passed、`check-contract-coverage` 205/262、`docs-check` 266/0，均 exit 0；前端消费端 `ffe32a9` 待 rebase 后另行合入，真实 provider 与 DEC09 与本项无关。
 
 ## 1. 本轮文档任务
 
