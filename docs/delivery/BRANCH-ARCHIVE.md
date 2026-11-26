@@ -319,6 +319,21 @@
 
 - 说明：`fix-fe-vitest-unocss-inspector` 已按 QA 签、Arch 无需终审的工具配置口径合入 `4c94420`，不再占「保留」名额；当前保留口径以本节为准：`rescue/*` 两支 + `qa-p2-template-worker`。
 
+### 9.7 表内未覆盖的现存分支补登（2026-11-26 23:15 复核）
+
+删除时非 main 共 132 支，其中 **5 支表内无记录**；按 9.5 的「有记录才删」前置，**未删是对的**，本轮补登：
+
+| 分支 | tip | 内容去向 | 状态 |
+| --- | --- | --- | --- |
+| `docs-archive-night-branches` | `c22a376` | 盘点后新增分支的登记节（+18，9.6 的来源）→ merge `5adfdbc` | 归档候选 |
+| `docs-dec-status-4` | `8c6076a` | DEC 批准措辞对齐 + traceability 决策同步（4 文件 +27/−25）→ merge `792c917` | 归档候选（worktree 干净，移除后才可删） |
+| `fix/dec06-catalog-comment` | `2bd82df` | `catalog.ts` 注释改「DEC06 未批准」（+1/−1）→ merge `c223548` | 归档候选（worktree 干净） |
+| `fix/dec07-jobs-comment` | `0e7bc70` | `jobs.py` docstring 写明 DEC07-A 邮件已批（+2/−1）→ merge `d38e2dd` | 归档候选（worktree 干净） |
+| `fix/capabilities-send-template-default` | `3fb1dda` | `send_template` 视图默认值改 `unverified`（2 文件 +14/−4），**未合，领先 main 1 提交** | **进行中**（worktree 占用，干净） |
+
+- 本轮归档工作自身产生的 2 支（基线 `main@d57dad9`）：`docs/branch-archive-coverage-fix@945daa6`（9.1/9.4 修正 +23/−8，已 merge `02b0ef4`，归档候选）、`docs/branch-delete-record-2026-11-26@0e1ecd6`（本文件第十节，**未合**）。
+- 复核后计数：`refs/heads/` **134** 条（含 `main` 与本轮自助支）→ 非 main **133**。此后凡「现存但表内无记录」的分支，先按 9.5 补登，才可进入删除候选——本轮 42 支删除正是靠这条前置才没有误删。
+
 ## 十、删除记录（2026-11-26 23:13，42 支）
 
 - **依据**：这 42 支的 tip 均为 `main` 祖先（内容已在 `main`）、不被任何 worktree 占用、且本表有记录；按 Chief 授权删除。**指针可由 tip SHA 重建**：`git branch <分支名> <tip-sha>`，不需要保留孤儿对象之外的任何东西。
