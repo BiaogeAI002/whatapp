@@ -1092,6 +1092,15 @@ describe('ConversationsView', () => {
     expect(
       wrapper.get('[data-test="message-failure-note"]').text(),
     ).toContain('失败原因由服务端记录')
+    expect(
+      wrapper.get('[data-test="message-failure-note"]').text(),
+    ).toContain('请联系管理员核对发送结果')
+    expect(
+      wrapper.get('[data-test="message-failure-note"]').text(),
+    ).not.toContain('重试同一条内容')
+    expect(
+      wrapper.get('[data-test="message-failure-note"]').text(),
+    ).not.toContain('重新上传')
     expect(wrapper.text()).not.toContain('provider_send_rejected')
   })
 
