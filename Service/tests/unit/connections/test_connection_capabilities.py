@@ -58,7 +58,11 @@ def test_capabilities_default_send_media_unverified(monkeypatch):
 
     capabilities = conn_service.get_connection_capabilities("tenant-1", "conn-1")
 
-    assert capabilities == {"messaging": "supported", "send_media": "unverified"}
+    assert capabilities == {
+        "messaging": "supported",
+        "send_media": "unverified",
+        "send_template": "unverified",
+    }
     # 读侧补默认，不写回数据库。
     assert (session.commits, session.rollbacks) == (0, 0)
 
@@ -66,12 +70,17 @@ def test_capabilities_default_send_media_unverified(monkeypatch):
 def test_stored_capability_wins_over_default(monkeypatch):
     _patch_session(
         monkeypatch,
-        {"messaging": "supported", "send_media": "supported"},
+        {
+            "messaging": "supported",
+            "send_media": "supported",
+            "send_template": "supported",
+        },
     )
 
     capabilities = conn_service.get_connection_capabilities("tenant-1", "conn-1")
 
     assert capabilities["send_media"] == "supported"
+    assert capabilities["send_template"] == "supported"
 
 
 def test_send_media_never_gains_a_fourth_state(monkeypatch):

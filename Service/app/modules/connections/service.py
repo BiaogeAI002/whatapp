@@ -350,13 +350,14 @@ def assign_connection(
 
 
 def effective_capabilities(provider: ProviderConfig) -> dict[str, str]:
-    """读侧补 `send_media` 默认 `unverified`（fail-closed），不回写数据库。
+    """读侧补 `send_media`/`send_template` 默认 `unverified`（fail-closed），不回写数据库。
 
-    存量 `capabilities` JSON 可能没有这个键；发送门禁判 `!= "supported"`，
+    存量 `capabilities` JSON 可能没有这些键；发送门禁判 `!= "supported"`，
     所以缺键与 `unverified` 同义。这里补默认只为了视图与发送路径拿到显式值。
     """
     capabilities = dict(provider.capabilities or {})
     capabilities.setdefault("send_media", "unverified")
+    capabilities.setdefault("send_template", "unverified")
     return capabilities
 
 
