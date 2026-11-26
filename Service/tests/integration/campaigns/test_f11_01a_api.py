@@ -144,9 +144,35 @@ def test_template_sync_expired_idempotency_key_creates_new_job(
     assert replay.status_code == 202, replay.text
     assert replay.json()["data"]["id"] != first_job_id
 
+@pytest.mark.parametrize("collision", [False, True], ids=["lookup", "readback"])
+def test_template_sync_request_expiry(
+    client, campaign_setup, request_record, verify_retry, force_collision_readback,
+    changed, expired, collision,
+):
+    actor = campaign_setup["switch"](campaign_setup["editor"])
+    key = "expiry-sync-" + uuid.uuid4().hex
+
+    def send(connection):
+        return client.post(
+            "/api/v1/message-templates/sync", json={"connection_id": connection},
+            headers=_headers(actor, key=key),
+        )
+
+    first = send(campaign_setup["connection_id"])
+    assert first.status_code == 202
+    scope = ("message_template.sync", key, actor["tenant_id"], actor["id"])
+    assert request_record(*scope, expire=expired)[0] == first.json()["data"]["id"]
+    with force_collision_readback(collision) as observed:
+        retry = send(campaign_setup["second_connection_id" if changed else "connection_id"])
+    verify_retry(first, retry, 202 if expired else (409 if changed else 200),
+                 collision=collision, observed=observed)
+    if expired:
+        assert request_record(*scope)[0] == retry.json()["data"]["id"]
+
 
 @pytest.mark.parametrize("changed", [False, True], ids=["same", "changed"])
 @pytest.mark.parametrize("expired", [False, True], ids=["live", "expired"])
+
 def test_campaign_validate_request_expiry(
     client, campaign_setup, db_engine, request_record, verify_retry, changed, expired,
 ):
