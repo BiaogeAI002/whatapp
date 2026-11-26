@@ -67,7 +67,14 @@
 
 - **本轮已删 5 支**（2026-11-26，Chief 覆盖旧「全部保留」口径并明确下令；worktree 先 remove 再 `branch -D`，删后 `git branch | wc -l` 120→**115**，`git worktree list` 残留 0）：`debt-a-idempotency`、`fix/g7-patch-decls`、`fix/g6-messages-bytes`、`fix/d1-mypy`、`expiry-tests-port`。恢复：`git branch <name> <tip>`。
 - **未动**：`test/debt-idempotency-expiry`、`e5-idempotency-expiry`（`git branch --list` 两支仍在）。
-- **已合待归档**（下一批删除对象，均已在 main，删除前仍须按本表逐支留档）：`fix/g6-p0-status-bytes@f038ea5`→`08356b6`、`feat/fe-internal-send-error@b5ca717`→`259fc05`、`feat/fe-generic-failure-copy@bdb497b`→`a552c80`、`fix/g9-skip-detection@4810e89`→`1a2bf3b`、`feat/send-inflight-guard@442b376`→`dad2397`、`fix/g6-p1-remaining-bytes@6eba5d1`→`ca8cd99`。
+- **已合待归档**（下一批删除对象，均已在 main，删除前仍须按本表逐支留档）：`fix/g6-p0-status-bytes@f038ea5`→`08356b6`、`feat/fe-internal-send-error@b5ca717`→`259fc05`、`feat/fe-generic-failure-copy@bdb497b`→`a552c80`、`fix/g9-skip-detection@4810e89`→`1a2bf3b`、`feat/fe-send-inflight-guard@442b376`→`dad2397`、`fix/g6-p1-remaining-bytes@6eba5d1`→`ca8cd99`。
+
+- **本批待归档新增（2026-11-26 核，均已合入 main、**尚未删除**；删除前仍需按本表逐支留档）**：
+  - `fix/g6-b3a-session-status-bytes@c519e7c` → `691dee6`（G6 3a 八列；证据 `git diff c519e7c 691dee6 -- Service/` **0 行**）
+  - `fix/g6-b3b-provider-file-bytes@c02afbe` → `fc89674`（G6 3b 七列；证据 `git diff c02afbe fc89674 -- Service/` **0 行**）
+  - `docs-branch-archive-fe-guards@eb2d374` → `0d6a6cf`（归档表第八节；证据 `git diff eb2d374 0d6a6cf -- docs/delivery/BRANCH-ARCHIVE.md` **0 行**）
+  - `docs-g6-3b-runbook-tasks@409e665` → `191a331`（RUNBOOK 累计 38 列 + TASKS 3a/3b 批次；证据 `git diff 409e665 191a331 -- docs/delivery/MIGRATION-RUNBOOK.md docs/delivery/TASKS.md` **0 行**）
+  - 说明：两支产品分支与各自合并提交之间，`git diff` 全文出现的差异只来自主线并行合并的 docs 文件（3a 侧 `TASKS.md` +92、3b 侧三份 docs +190/−67），`Service/` 路径 **0 行**；因此判定以「产品文件 diff 0」为准，不看全树 diff。
 
 ## 八、作废归档（未合入 main，2026-11-26 删除）
 
