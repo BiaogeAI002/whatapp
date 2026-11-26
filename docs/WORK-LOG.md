@@ -1,5 +1,70 @@
 # 文档工作记录
 
+## 2026-11-26：G10 前基线冻结 + 205 事实基线重生成（`b7dcf73` → `2864be9`）
+
+- `b7dcf73`（父 `9a9f7cf`，**evidence-only 5 文件 +750/−695**）：旧基线
+  `evidence/b-428-screening-205/screening-205.json`/`.txt` 用 `git mv` 归档为
+  `screening-205.pre-g10.f84d6bb.json`/`.txt`，再 `recheck.py --write` 重生成新基线、
+  绑 `af583eb`。**未动代码、契约、lock 或 TS 生成物**（改动只有这 5 个证据路径）。
+- 归档逐字节：旧 `screening-205.json`/`.txt`（`9a9f7cf` 树内）sha256
+  `6fd47681…e9f68d3` / `fdb666df…a43a80b`，与归档件实跑 `sha256sum` **完全一致**；
+  归档件头行「基线 `main@f84d6bb` / 205 operations、可达 428 40、多报 73（锁）/61（手写）」。
+- 新基线头行「基线 `main@af583eb` / 205 operations、可达 428 **40**、可达缺声明 0、
+  多报合计 **0**（锁 0 / 手写 0）」，JSON 内绑 `af583eb00980c7ab…`；`recheck.py --check`
+  由合入前的 `FACTS_MATCH=False` 转为 `FACTS_MATCH=True` / **exit 0**（BE 回执）。
+- 验证：`--check` **exit 0 / FACTS_MATCH=True** 引用 BE 回执（绑 `af583eb`）；我本地复跑
+  **not_run**——系统 `python3` 无 `fastapi`（`ModuleNotFoundError: No module named
+  'fastapi'`，**exit 1**），属**环境失败**（未进 `Service` 的 uv 虚拟环境），不是代码失败，
+  故不复算数字、只引用回执。我核：`git show --stat 2864be9` = 5 文件 +750/−695；
+  两归档件 `sha256sum`；两文件头行 73/61 与 0/0。
+- 证据路径：`evidence/b-428-screening-205/screening-205.{json,txt}`（新基线）、
+  `…/screening-205.pre-g10.f84d6bb.{json,txt}`（旧基线）、`…/recheck.py`（只读复算，未改）。
+- 合并：`main@2864be9`（merge，父 `9a9f7cf` + `b7dcf73`）。此笔之后 main 已前进到
+  `02b155d`（G6 台账 docs-only），不是仍在 `2864be9`。
+
+## 2026-11-26：DEBT-LEDGER 的 G10 标已实现（`6503182` → `9a9f7cf`）
+
+- `6503182`（**docs-only 1 文件 +1/−1**）：`docs/delivery/DEBT-LEDGER.md` 的 G10 行由
+  「下一批候选、本批不动契约」改为「**已实现**，合入 `main@af583eb`」；73（锁）/61（手写）
+  明确标为 **G10 前基线**（历史快照），**40 是可达 operation 数**；并登记实际破坏性变更
+  ——TS 响应联合 `428:` **113→40**，仓外客户端若显式处理被删 operation 的 `responses[428]`，
+  升级后可能编译失败，需版本化说明。验收列绑 `af583eb`：contracts DB **79 passed**、
+  coverage **205/262**、单头 `f6c1d4b8e3a7`。
+- 验证：**not_run（docs-only，无代码）**；我核该笔 diff 只动这一行（`+1/−1`），并核
+  `make docs-check` → `traceability_paths_checked: 267`、`errors: []`、**exit 0**
+  （在 `main@02b155d` 上实跑，覆盖本行）。
+- 证据路径：`docs/delivery/DEBT-LEDGER.md` G10 行；实现证据见下一条（`af583eb`）。
+- 合并：`main@9a9f7cf`（merge，父 `af583eb` + `6503182`）。
+
+## 2026-11-26：G10 428 可达性收窄（`dbbd0d0` → `af583eb`）
+
+- 候选 `dbbd0d0`（分支 `contract/g10-428-declarations`）→ `af583eb`（merge，`--no-ff`，
+  父 `fc4b1c6` + `dbbd0d0`，**24 文件 +116/−2065**）：428 从共享 `ERROR_RESPONSES` 拆出，
+  只在 **40 条可达 operation** 上显式使用新增的 `PRECONDITION_RESPONSES`；`files` 模块
+  **保留 `ERROR_RESPONSES` + 显式 428**（不换共享变体，`DELETE /files/{id}` 的专属
+  `410/413` 保留）。改动面 = 18 个 `Service/app/modules/*/api.py` + `Service/contracts/
+  openapi.lock.json` + `docs/api/OPENAPI-31.json` + `packages/api-client/src/generated/
+  schema.d.ts` + 3 个契约测试（`test_b_declarations.py`、`test_openapi_lock.py`、
+  `test_f0602b_openapi_contract.py`）。
+- 合后自核（合并回执）：合并树 `03e0e15` 与 `git merge-tree` 干跑**逐位相同**；
+  `docs-check` **267 路径 / 0 错误 / exit 0**；`alembic heads` 单头 **`f6c1d4b8e3a7`**。
+  我核：`git rev-parse af583eb^{tree}` = `03e0e1511401e3…b9e1ef`；`make docs-check` 267/0/0
+  **exit 0**（`main@02b155d`）；`Service/migrations/versions/` 单头
+  `f6c1d4b8e3a7_g6_b3f3h_privacy_policy_bytes.py`。
+- 前端四数（FE 证据绑 `af583eb`，`dirty=0`）：admin **57 files / 417 passed / exit 0**、
+  `eslint` **exit 0**、`vue-tsc` **exit 0**；`schema.d.ts` 状态计数 **428: 40**（原 113）、
+  422 仍 **205**、410=13、413=10、409=203、404=203（我在 `af583eb` 树内 `grep -c` 复核
+  `428:` = **40**、`422:` = **205**）；合入后 `schema.d.ts` blob `cb6a2c3a…` 与候选逐位相同。
+- QA 合并后快验（专库 `wa_g10post_qa_1795703268_test`）：`check-fast` **exit 0**（OpenAPI
+  覆盖 **205 operations / 262 schemas**、后端 unit **462 passed**、`ruff` `All checks
+  passed!`、mypy 0 error）、DB 口径 contracts **79 passed / 17.65s**、`alembic upgrade head`
+  至单头 `f6c1d4b8e3a7`、专库已 DROP、`db_remaining=0`（QA 回执）。
+- **未跑**：完整 `make check` 全量套件 **not_run**（本笔只跑 FE 检查点 + QA 快验，未沿用旧全量数字）。
+- 证据路径：FE `.agents/evidence/fe-checkpoint-af583eb/`（`header.txt`、`admin-test.log`、
+  `lint.log`、`typecheck.log`）；QA `/home/biaogeai002/qa-evidence/g10post-af583eb-qa_1795703268/`
+  （`summary.txt`、`checkfast.log`、`contracts.log`、`alembic.log`）。
+- 合并：`main@af583eb`。
+
 ## 2026-11-25：recheck 脚本边界收尾（`202b300` → `9e95204`）
 
 - `202b300`（父 `2bf06a7`，1 文件 **+13/−2**，只动
