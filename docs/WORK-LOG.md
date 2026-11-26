@@ -1,5 +1,26 @@
 # 文档工作记录
 
+## 2026-11-25：生成器表达力 ADR + G6/G7/B2-a 文档同步（两笔 docs）
+
+- `dd7665c`（merge，父 `ad734dd` + `5ef5ef9`）：新增
+  `docs/architecture/ADR-OPENAPI-TYPESCRIPT-EXPRESSIVENESS.md`（31 行），并在
+  `docs/architecture/ARCHITECTURE.md` §7 加索引（+4 行）。ADR 记录
+  `openapi-typescript` 不输出 `minProperties`/`not`/`pattern` 等约束，故
+  E2/E3/E4 的客户端类型收窄列为「需单独 ADR/新能力」；头部与索引先由
+  `5ef5ef9` 校正。
+- `2eb5da0`（merge，父 `dd7665c` + `7bb8f69`）：`docs/delivery/TASKS.md` 顶部
+  状态区加 2026-11-25 加固批一条（G7 `999c751`、G6 `51b6134`、B2-a
+  `2fe2cf2`）；`docs/traceability.json` 只改描述——`scope_note` 本地 main
+  基线 `dbaf1ff`→`2fe2cf2` 并补三笔事实，F05/F06/F11 的 `scope` 各补一句
+  （字节 CHECK、PATCH 声明、PDF 预览与在途 blob 丢弃）。共 2 文件 +5/−4。
+- 验证：文档Docs 在 `2eb5da0` 上跑 `make docs-check` → **266 paths /
+  597 links / 0 missing / 0 errors**，exit 0；Chief 合时 `docs-check`
+  **266/0**。纯文档改动，未跑产品测试。
+- not_run：QA/产品测试、full gate、远端 CI；`docs/README.md` 基线快照仍写
+  `499ea02`（Docs 主动押后到下一批合并后统一更新）；`2eb5da0` 提交信息多写了
+  README（实际 README 是更早的 `7022c69`，内容无错）。
+- 合并：`dd7665c` → `2eb5da0`；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-25：E1-E4 确认债定案（台账收口）
 
 - `80311de`（父 `2fe2cf2`，经 `67f4015` 合入）：`docs/delivery/DEBT-LEDGER.md`
