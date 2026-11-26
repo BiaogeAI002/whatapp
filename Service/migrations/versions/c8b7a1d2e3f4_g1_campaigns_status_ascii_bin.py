@@ -20,8 +20,9 @@ ORM 写入的 'DRAFT' 能通过 CHECK，随后读接口按 SM06 八值枚举序�
 - 不做写入侧归一化：升级后新写非法值由 CHECK 在数据库层拒绝，不落库。
 - 只改 campaigns.status 一列（含其 CHECK）；枚举值、索引、其他列不动。
 - down 恢复原 utf8mb4_0900_ai_ci 与原 `status IN (...)` CHECK；已归一化的小写
-  数据仍满足，但历史大小写/空格不恢复（不可逆点）。旧 CHECK 的 PAD SPACE
-  语义随之恢复，因此 down 后 'draft ' 会再次被接受。
+  数据仍满足，但历史大小写/空格不恢复（不可逆点）。原 collation 是 NO PAD，
+  旧 CHECK 降级后仍拒绝 'draft '（实测 3819），但因大小写不敏感，'DRAFT' 会
+  再次被接受——本迁移修复的 500 根因在降级后重新出现。
 """
 
 from collections.abc import Sequence
