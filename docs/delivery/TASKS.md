@@ -830,17 +830,17 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 | 批次 | 表.列 | 约束名 | 当前值域 |
 | --- | --- | --- | --- |
-| 3e（待开工） | `privacy_erase_files.reason` | `chk_privacy_erase_files_reason` | privacy_export/contact_export/import_source/import_errors_export/message_attachment |
-| 3e（待开工） | `privacy_erase_files.status` | `chk_privacy_erase_files_status` | pending/deleted/failed |
-| 3e（待开工） | `privacy_erase_receipts.phase` | `chk_privacy_erase_receipts_phase` | preflight/files/database/succeeded/failed |
-| 3f（待开工） | `connection_event_inbox.status` | `chk_connection_event_inbox_status` | pending/processing/processed/failed |
-| 3f（待开工） | `contact_identities.identity_type` | `chk_contact_identities_type` | lid/msisdn |
-| 3f（待开工） | `message_policy_checks.decision` | `chk_message_policy_checks_decision` | allow/deny |
-| 3f（待开工） | `auth_challenges.purpose` | `chk_auth_challenges_purpose` | login/mfa_enrollment |
-| 3f（待开工） | `auth_challenges.status` | `chk_auth_challenges_status` | pending/consumed/expired/locked |
+| 3e（待开工） | `auth_challenges.purpose` | `chk_auth_challenges_purpose` | login/mfa_enrollment |
+| 3e（待开工） | `auth_challenges.status` | `chk_auth_challenges_status` | pending/consumed/expired/locked |
 | 3e（待开工） | `auth_sessions.access_mode` | `chk_auth_sessions_access_mode` | normal/restricted |
 | 3e（待开工） | `configuration_revisions.origin` | `chk_configuration_revisions_origin` | initial/candidate/defaults/rollback |
 | 3e（待开工） | `configuration_revisions.validation` | `chk_configuration_revisions_validation` | pending/passed/failed |
+| 3e（待开工） | `connection_event_inbox.status` | `chk_connection_event_inbox_status` | pending/processing/processed/failed |
+| 3f（待开工） | `contact_identities.identity_type` | `chk_contact_identities_type` | lid/msisdn |
+| 3f（待开工） | `message_policy_checks.decision` | `chk_message_policy_checks_decision` | allow/deny |
+| 3f（待开工） | `privacy_erase_files.reason` | `chk_privacy_erase_files_reason` | privacy_export/contact_export/import_source/import_errors_export/message_attachment |
+| 3f（待开工） | `privacy_erase_files.status` | `chk_privacy_erase_files_status` | pending/deleted/failed |
+| 3f（待开工） | `privacy_erase_receipts.phase` | `chk_privacy_erase_receipts_phase` | preflight/files/database/succeeded/failed |
 
 ### 3. 清单外补漏与 3g 补入（3 条，3h 待开工）
 
@@ -877,7 +877,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 4 个 stage 的装法随之调整（Chief 定）：stage 1 = 3a；stage 2 = 3b + 3c + 3d（23 列、3 笔）；stage 3 = 3e + 3f + 3h（14 列、2 笔）；stage 4 = 3g 保留项逐条复验 + 收口 + 终局门禁。
 
-3e / 3f 的内部列拆分（本文档按域给）：3e = `privacy_erase_files.reason`、`privacy_erase_files.status`、`privacy_erase_receipts.phase`、`configuration_revisions.origin`、`configuration_revisions.validation`、`auth_sessions.access_mode`；3f = `connection_event_inbox.status`、`contact_identities.identity_type`、`message_policy_checks.decision`、`auth_challenges.purpose`、`auth_challenges.status`。
+3e / 3f 的内部列拆分（**2026-11-26 Chief 定**，覆盖本文档早先按域给的建议）：3e = `auth_challenges.purpose`、`auth_challenges.status`、`auth_sessions.access_mode`、`configuration_revisions.origin`、`configuration_revisions.validation`、`connection_event_inbox.status`（六列，一笔）；3f = `contact_identities.identity_type`、`message_policy_checks.decision`、`privacy_erase_files.reason`、`privacy_erase_files.status`、`privacy_erase_receipts.phase`（五列，与 3h 三列合成一笔）。**两笔的列集合与旧版不同、总数不变（14 列、45 条口径不变）**；上表批次列已按此排，旧「按域」名单作废。
 
 ### 6. 相关未覆盖项（不属于台账列）
 
@@ -928,14 +928,14 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 | 2 | `chk_files_creator_shape` | `files` | `files.purpose`（3b 已合 `fc89674`） | `purpose='message_attachment'` + `created_by=NULL`（入站由服务端拉取）；或 `purpose='export'` + `created_by=<member>` | ① `purpose='export'` + `created_by=NULL`；② `purpose='contact_import'` + `created_by=NULL` | **现在就绪** | ✅ QA PASS（同上 SHA/库）：`contact_import` + `created_by=NULL` → **3819 命中 `chk_files_creator_shape`**。注：该组合同时违反 creator_shape 与 upload_terminal_shape，MySQL 报表定义序靠前者；以实际报出的约束名为准，另一条由 #1 覆盖。 |
 | 3 | `chk_contact_imports_source_shape` | `contact_imports` | `contact_imports.source_kind`（3b 已合 `fc89674`） | `source_kind='manual'` + `file_id=NULL` + `mapping=NULL`；或 `source_kind='csv'` + `file_id` 与 `mapping` 均非空 | ① `source_kind='manual'` + `file_id` 非空；② `source_kind='csv'` + `mapping=NULL` | **现在就绪** | ✅ QA PASS：`manual` + `file_id`/`mapping` 均 NULL 成功；`manual` + `file_id` 非空 → **3819 命中本约束**。 |
 | 4 | `chk_configuration_revisions_validation_shape` | `configuration_revisions` | `configuration_revisions.validation`（**3e 待开工**） | `validation='failed'` + `JSON_LENGTH(validation_errors)>0`；或 `validation='passed'` + `validation_errors='[]'` | ① `validation='failed'` + `validation_errors='[]'`；② `validation='passed'` + 非空 errors | 等 3e 合入后 | 待 3e 合入后跑 |
-| 5 | `chk_privacy_erase_files_status_shape` | `privacy_erase_files` | `privacy_erase_files.status`（**3e 待开工**） | `status='failed'` + `error_code` 非空；或 `status='deleted'` + `error_code=NULL` | ① `status='failed'` + `error_code=NULL`；② `status='pending'` + `error_code` 非空 | 等 3e 合入后 | 待 3e 合入后跑 |
-| 6 | `chk_privacy_erase_receipts_phase_shape` | `privacy_erase_receipts` | `privacy_erase_receipts.phase`（**3e 待开工**） | `phase='succeeded'` + `evidence_sha256` 为 64 字节 hex + `completed_at` 非空 + `error_code=NULL`；或 `phase='files'` + `completed_at=NULL` + `error_code=NULL` | ① `phase='succeeded'` + `evidence_sha256=NULL`；② `phase='files'` + `completed_at` 非空；③ `phase='failed'` + `completed_at=NULL` | 等 3e 合入后 | 待 3e 合入后跑 |
+| 5 | `chk_privacy_erase_files_status_shape` | `privacy_erase_files` | `privacy_erase_files.status`（**3f 待开工**） | `status='failed'` + `error_code` 非空；或 `status='deleted'` + `error_code=NULL` | ① `status='failed'` + `error_code=NULL`；② `status='pending'` + `error_code` 非空 | 等 3f 合入后 | 待 3f 合入后跑 |
+| 6 | `chk_privacy_erase_receipts_phase_shape` | `privacy_erase_receipts` | `privacy_erase_receipts.phase`（**3f 待开工**） | `phase='succeeded'` + `evidence_sha256` 为 64 字节 hex + `completed_at` 非空 + `error_code=NULL`；或 `phase='files'` + `completed_at=NULL` + `error_code=NULL` | ① `phase='succeeded'` + `evidence_sha256=NULL`；② `phase='files'` + `completed_at` 非空；③ `phase='failed'` + `completed_at=NULL` | 等 3f 合入后 | 待 3f 合入后跑 |
 | 7 | `chk_message_attachments_file_shape` | `message_attachments` | `message_attachments.status`（G6-P0 已收紧 `08356b6`） | `status='scanning'` + `file_id=NULL`（未终态允许无文件）；或 `status='ready'` + `file_id` 非空 | ① `status='ready'` + `file_id=NULL`；② `status='rejected'` + `file_id=NULL` | **现在就绪，无待依赖 → 可结案** | ✅ QA PASS：`pending_fetch` + `file_id=NULL` 成功；`ready` + `file_id=NULL` → **3819 命中本约束**。**无待依赖，本条已结案。** |
 
 **待跑与回填**
 
 - 分工：**QA 执行**（专库串行、唯一后缀）；**Arch 验签**（确认合法行成功、非法行 3819 且错误文本命中本行约束名，两条都看）；**Docs 只维护本表**与回填文字，不跑库、不改约束。
 - **已复验 4 条**（2026-11-26，QA 绑 `c15276f`、库 `wa_g63g_1795686672_test`、`db_remaining=0`、锁已释放）：#1/#2/#3/#7 全 PASS，逐条证据见上表「复验证据」列；其中 **#7 无待依赖，已结案**。
-- 等 3e 的 3 条：#4、#5、#6——3e 合入后与「3e 逐列回归」同一个专库窗口执行，不单独占窗口。
+- 等后续批次的 3 条：**#4 等 3e**（`configuration_revisions.validation`，与 3e 逐列回归同一专库窗口）；**#5/#6 等 3f**（`privacy_erase_files.status`、`privacy_erase_receipts.phase`，与 3f+3h 那笔的逐列回归同窗口，不单独占窗口）。
 - 复验结果**回填到本表同一行**（追加「复验证据」列或在行尾加「✅ 已复验 `SHA` / 库名 / 定向计数」），由执行人贴、Docs 落笔；**没回填不算结案**。
 - 7 条全部回填后，本批 8 个含枚举复合 CHECK 才算收口（7 条保留复验完 + `delivery_attempts.outcome` 在 3h 收紧完）。
