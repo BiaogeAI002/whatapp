@@ -200,7 +200,7 @@
 | `fix/debt-d1-batch2-safe` | `5215ba5` | `79a03b15acb2`（fix(d1): type campaign validation errors and） | 归档候选 |
 | `fix/debt-d1-client-types` | `89dcc8d` | `adcc2aa1b0f5`（fix(d1): align handwritten campaign client t） | 归档候选 |
 | `fix/debt-d1-client-types-breaking` | `a5d491b` | `44da6a11b96c`（fix(d1): narrow handwritten campaign status ） | 归档候选 |
-| `fix/debt-d1-contract-semantics` | `042ff0e` | `8ef2eb2858ed`（Merge docs/post-merge-ledger: sync ledger st） | 归档候选 |
+| `fix/debt-d1-contract-semantics` | `042ff0e` | `8ef2eb2858ed`（Merge docs/post-merge-ledger: sync ledger st） | 归档候选（**暂缓删除**：worktree dirty，待所属会话确认后保全改动） |
 | `fix/debt-d4-idempotency-expiry` | `6ca331f` | `99591a0a70d0`（fix(debt-d4): 幂等过期记录不得复用，删除按 (tenant_id,id) ） | 归档候选 |
 | `fix/debt-d5-fixtures-rebased` | `75dbf40` | `80389e49fda4`（test: harden F11 private handoff and verify ） | 归档候选 |
 | `fix/debt-d6-signing-config` | `2157f3d` | `e88e355ed050`（fix(debt-d6): 签名配置必填并统一测试/CI 密钥来源） | 归档候选 |
@@ -232,9 +232,9 @@
 | `night/20261126T024824Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
 | `night/20261126T030353Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
 | `night/20261126T032356Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
-| `night/20261126T033714Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
+| `night/20261126T033714Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选（**暂缓删除**：worktree dirty，待所属会话确认后保全改动） |
 | `ops-checkfast-0a27552` | `e431edf` | `92835ac5c6d9`（ops: harden stale MySQL cleanup apply） | 归档候选 |
-| `qa-p2-template-worker` | `8aa4a0a` | `227fd42dfc4b`（chore(api-client): regenerate schema for f06） | 归档候选 |
+| `qa-p2-template-worker` | `8aa4a0a` | `227fd42dfc4b`（chore(api-client): regenerate schema for f06） | 归档候选（**暂缓删除**：worktree dirty，待所属会话确认后保全改动） |
 | `test/ac0602-media-e2e` | `e6f255d` | `2069d8539484`（test(ac0602): add media upload->send end-to-） | 归档候选 |
 | `test/g6-3e-exact-constraint-assert` | `48efd23` | `e0970c5c08c1`（test(g6): 3e 回归改精确约束名比较，杜绝子串假绿（收口 follow-up）） | 归档候选 |
 | `tmp-adr-merge` | `5ef5ef9` | `dd7665c56773`（docs(adr): align header and index the ADR fr） | 归档候选 |
@@ -283,3 +283,5 @@
 - **授权边界**：Arch 已签的是**内容去向**（绑 `main@54d430c`，9 条历史分支内容均已被主线吸收或替代、不需补合），**删不删不由 Arch 签**。即使 Ops 核完 worktree、Chief 过一遍，**仍须用户本人明确授权**才可删分支或 worktree。
 - 顺序：① Arch 内容去向复核（已完成，2026-11-26）② Ops 核 worktree 占用/脏状态 ③ Chief 过 ④ **用户本人授权** ⑤ 计划Plan 逐支 `worktree remove` → `branch -D`，删一支记一支。
 - 例外：`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector` **不在归档清单**。
+- **Ops 复核（2026-11-26，`main@54d430c`）**：无 pytest/vitest/pnpm/alembic/final-gate 活跃进程；4 个 worktree 脏，其中 3 支对应分支已标暂缓——`night/20261126T033714Z`（dirty=4）、`fix/debt-d1-contract-semantics`（dirty=4）、`qa-p2-template-worker`（dirty=1）；另 1 个 detached `/home/biaogeai002/.codex/worktrees/b323/whatsapp`（dirty=1）无分支名，单独列人工确认。「干净」不等于可删，仍按本表逐条核对。
+- 未挂载不等于可删：`docs-g5-sdk-compat` 已合入（`9068a38`→`b90d26b`），指针按归档候选登记，不在本轮删除。
