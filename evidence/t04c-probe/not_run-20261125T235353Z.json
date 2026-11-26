@@ -1,0 +1,13 @@
+{
+  "status": "not_run",
+  "reachable": null,
+  "supported": null,
+  "http_status": null,
+  "error_code": "not_run",
+  "observed": {
+    "image_mimes": null,
+    "document_mimes": null,
+    "max_bytes": null
+  },
+  "reason": "t03 Evolution v2.3.7 窗口未开放，本轮无真实 sendMedia 调用；能力值保持 unverified"
+}

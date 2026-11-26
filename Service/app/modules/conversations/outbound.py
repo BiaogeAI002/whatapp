@@ -25,6 +25,7 @@ from app.core.errors import (
 from app.integrations.providers.base import (
     ProviderAdapter,
     ProviderError,
+    ProviderMediaSend,
 )
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.conversations.message_secrets import (
@@ -45,6 +46,7 @@ from app.modules.conversations.receipts import match_unmatched_receipts
 from app.modules.conversations.service import message_view
 from app.modules.files.models import FileRecord
 from app.modules.files.schemas import MESSAGE_ATTACHMENT_MIMES
+from app.modules.files.storage import LocalPrivateStorage, StorageSecurityError
 from app.modules.identity.models import Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError
@@ -63,6 +65,13 @@ class OutboundClaim:
     instance: str
     recipient: str
     text: str
+    kind: str = "text"
+    file_id: str | None = None
+    caption: str | None = None
+
+
+class _MediaUnavailable(Exception):
+    """媒体字节或文件状态在 claim 之后已不可用；按确定失败收口。"""
 
 
 def _now() -> datetime:
@@ -827,7 +836,8 @@ def _claim_next(
         deny_reason: str | None = None
         if (
             message.purpose != "service"
-            or message.kind != "text"
+            or message.kind not in {"text", "media"}
+            or (message.kind == "media" and not message.file_id)
             or message.initiator_type != "member"
         ):
             deny_reason = "unsupported_send_intent"
@@ -939,6 +949,9 @@ def _claim_next(
             instance=connection.external_business_id or "",
             recipient=recipient,
             text=message.body or "",
+            kind=message.kind,
+            file_id=message.file_id,
+            caption=message.caption,
         )
         session.commit()
         return True, claim
@@ -1015,6 +1028,48 @@ def _finish_claim(
         session.commit()
 
 
+def _load_media(claim: OutboundClaim, settings: Settings) -> ProviderMediaSend:
+    """按 tenant 复检 File 并从隔离区读字节；不可用时抛 ``_MediaUnavailable``。"""
+
+    if not claim.file_id:
+        raise _MediaUnavailable
+    with db.session() as session:
+        file_row = session.execute(
+            select(FileRecord).where(
+                FileRecord.tenant_id == claim.tenant_id,
+                FileRecord.id == claim.file_id,
+            )
+        ).scalar_one_or_none()
+        if (
+            file_row is None
+            or file_row.purpose != "message_attachment"
+            or file_row.status != "ready"
+            or file_row.detected_mime not in MESSAGE_ATTACHMENT_MIMES
+            or file_row.size_bytes > settings.file_upload_max_bytes
+        ):
+            raise _MediaUnavailable
+        storage_key = file_row.storage_key
+        filename = file_row.filename
+        mime = file_row.detected_mime
+    try:
+        with LocalPrivateStorage(settings.files_private_dir).open_quarantine(
+            storage_key
+        ) as handle:
+            content = handle.read(settings.file_upload_max_bytes + 1)
+    except (OSError, StorageSecurityError):
+        raise _MediaUnavailable from None
+    if not content or len(content) > settings.file_upload_max_bytes:
+        raise _MediaUnavailable
+    assert mime is not None
+    return ProviderMediaSend(
+        content=content,
+        filename=filename,
+        mime=mime,
+        media_type="image" if mime.startswith("image/") else "document",
+        caption=claim.caption,
+    )
+
+
 def process_next_outbound(
     *,
     settings: Settings,
@@ -1026,7 +1081,22 @@ def process_next_outbound(
     if claim is None:
         return True
     try:
-        result = adapter.send_text(claim.instance, claim.recipient, claim.text)
+        if claim.kind == "media":
+            result = adapter.send_media(
+                claim.instance,
+                claim.recipient,
+                _load_media(claim, settings),
+            )
+        else:
+            result = adapter.send_text(claim.instance, claim.recipient, claim.text)
+    except _MediaUnavailable:
+        _finish_claim(
+            claim,
+            state="failed",
+            external_message_id=None,
+            error_code="media_file_unavailable",
+        )
+        return True
     except ProviderError as exc:
         definite_rejection = bool(
             exc.http_status

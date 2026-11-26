@@ -7,8 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.connections.models import BusinessConnection, ProviderConfig
-from app.modules.conversations.models import Contact
-from app.modules.conversations.models import QuotaReservation
+from app.modules.conversations.models import Contact, QuotaReservation
 from app.modules.files.models import FileRecord
 
 
