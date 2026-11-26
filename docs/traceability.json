@@ -618,7 +618,9 @@
       "decisions": [
         "DEC01",
         "DEC04",
-        "DEC05"
+        "DEC05",
+        "DEC14",
+        "DEC15"
       ],
       "maintenance": {
         "date": "2026-11-01",
@@ -1195,9 +1197,9 @@
       ],
       "decisions": [
         "DEC01",
-        "DEC16",
         "DEC05",
-        "DEC07"
+        "DEC14",
+        "DEC16"
       ]
     },
     {
@@ -1461,7 +1463,7 @@
       "decisions": [
         "DEC01",
         "DEC05",
-        "DEC10"
+        "DEC07-A"
       ]
     },
     {

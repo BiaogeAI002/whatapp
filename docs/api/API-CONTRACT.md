@@ -441,7 +441,7 @@ M 专用安全权限：GET/POST `/egress-profiles`、PATCH `/egress-profiles/{id
 
 GET `/settings/{namespace}` M -> {active_revision,version,entries:SettingView[]}；PUT `/settings/{namespace}/{key}` M {value?或secret_input?} +If-Match namespace version -> 201 {candidate_version,base_version,validation:"pending"}，只建不可变候选，不立刻改变现用值。GET `/settings/{namespace}/revisions/{candidate_version}` -> 脱敏候选/测试状态；POST `/settings/{namespace}/validate` {candidate_version} -> 202 Job；POST `/settings/{namespace}/activate` {candidate_version}+If-Match 当前 namespace version -> 200 {active_revision,version,entries}，候选 passed 且 base_version 未冲突才激活；POST `/settings/{namespace}/rollback` {target_version}+If-Match -> 新候选版本，秘密有效性重测后才激活。P 平台默认走 `/platform-settings/...` 相同命令，但使用独立全局 revision/head/job 存储。
 
-namespace 只允许 branding/security/messaging/translation/email/sms/storage。登录/OAuth、邮件/短信供应商字段依 DEC07，DOC04 需按 namespace 明确 schema，拒绝任意 JSON 写入。
+namespace 只允许 branding/security/messaging/translation/email/sms/storage。登录/OAuth、短信供应商字段依 DEC07（其余渠道），邮件供应商字段依已批 DEC07-A，DOC04 需按 namespace 明确 schema，拒绝任意 JSON 写入。
 
 本轮明确 branding 的候选 key 白名单：system_name、description、logo_file_id、favicon_file_id、footer_text、footer_link、copyright、filing_number；Logo/Favicon 引用须已扫描/获授权发布，footer_link 仅允许 http(s) 且禁止 javascript/data 协议。服务端不因展示链接发起任意网络请求。恢复默认 POST `/settings/branding/defaults` M {}+If-Match -> 新 candidate_version，仍经校验/激活。
 
