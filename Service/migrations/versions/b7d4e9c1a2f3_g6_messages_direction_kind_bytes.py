@@ -17,7 +17,8 @@ NO PAD）比对 `IN ('inbound','outbound')` 之类的字面量。绕过 ORM 的 
 - 不做存量归一化：这两列没有已证坏值；预检发现非法值时列出 HEX 并抛错中止，
   不静默 LOWER/TRIM、不猜测映射（与 G1/C 的结论一致）。
 - 不改列类型/collation：二进制 CAST 已拒绝大小写变体、首尾空格、制表符、内嵌
-  NUL 与非 ASCII，因此不触发重建表；仅一次校验扫描。
+  NUL 与非 ASCII。DDL 是否只做校验扫描而不重建表、以及元数据锁时长，本仓未实测
+  （not_run）；不要把它当作运维窗口的保障。
 - 不碰其它 CHECK（`chk_messages_outbound_intent` 等复合规则）、索引与列。
 - DROP+ADD 放在**同一条 ALTER** 里，避免两条 CHECK 前后不一致的窗口；MySQL
   单条 ALTER 失败后的残留状态未在本仓实测，预检才是主保障。

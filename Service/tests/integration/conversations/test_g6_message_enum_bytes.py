@@ -7,7 +7,8 @@
 FK 校验在测试内关闭：只为省掉父行，坏值拦截必须来自 CHECK（MySQL 3819），
 若 CHECK 失效，这些 INSERT 会成功而不是报 FK 错——测试因此能区分两者。
 注意 3819 在 SQLAlchemy 侧映射为 OperationalError（errno≥1000），不是 IntegrityError，
-所以断言用 DBAPIError 兜底、再核 errno 与约束名。
+所以断言用 DBAPIError 兜底、再核 errno 与约束名。FK 关闭必须在同一连接的 finally
+恢复：连接是池化的，泄漏会把「不校验外键」带给同进程后续用例。
 """
 
 from __future__ import annotations
@@ -59,10 +60,13 @@ def _insert_sql(column: str | None, expression: str | None) -> str:
 
 
 def _exec(db_engine, statement: str, params: dict[str, Any]) -> None:
-    """FK 关闭只对本连接生效；放在同一事务里执行目标语句。"""
+    """FK 关闭只对本连接生效；连接来自池，成功与失败都必须恢复原值。"""
     with db_engine.begin() as conn:
         conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
-        conn.execute(text(statement), params)
+        try:
+            conn.execute(text(statement), params)
+        finally:
+            conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=1")
 
 
 def _stored(db_engine, row: dict[str, Any]) -> tuple[str, str]:
