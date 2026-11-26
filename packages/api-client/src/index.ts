@@ -162,6 +162,8 @@ export {
   type MessageListEnvelope,
   type MessageView,
   type MessageAttachmentView,
+  type MessageAttachmentLibraryEnvelope,
+  type MessageAttachmentLibraryItem,
   type AssignConversationRequest,
   type PermissionListEnvelope,
   type RoleListEnvelope,

@@ -271,6 +271,11 @@ beforeEach(() => {
     page: { limit: 100, next_cursor: null },
     trace_id: 'quick-replies',
   })
+  vi.spyOn(api, 'listMessageAttachments').mockResolvedValue({
+    data: [],
+    page: { limit: 20, next_cursor: null },
+    trace_id: 'attachment-library',
+  })
   vi.spyOn(api, 'createFileUploadIntent').mockResolvedValue({
     data: {
       file_id: 'file-media-1',
@@ -1338,3 +1343,181 @@ describe('ConversationsView', () => {
   })
 
 })
+
+  it('lists the member attachment library from the server when the media dialog opens', async () => {
+    vi.mocked(api.listMessageAttachments).mockResolvedValueOnce({
+      data: [{
+        id: 'lib-file-1',
+        filename: 'invoice.pdf',
+        detected_mime: 'application/pdf',
+        size_bytes: 2048,
+        created_at: '2026-11-25T10:00:00Z',
+      }],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'attachment-library',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+
+    expect(api.listMessageAttachments).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 20 }),
+    )
+    const library = document.body.querySelector('[data-test="media-library"]')
+    expect(library?.textContent).toContain('invoice.pdf')
+    expect(library?.textContent).toContain('2 KiB')
+    expect(
+      document.body.querySelector('[data-test="media-library-use"]'),
+    ).toBeTruthy()
+  })
+
+  it('shows the empty fallback when the member has no uploaded attachments', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+
+    expect(
+      document.body.querySelector('[data-test="media-library-empty"]'),
+    ).toBeTruthy()
+    expect(document.body.textContent).toContain(
+      '还没有上传过附件，先用上方按钮上传一个。',
+    )
+  })
+
+  it('passes the opaque library cursor back unchanged when loading more', async () => {
+    const cursor = 'eyJ2IjoxLCJhbmNob3IiOiJhYmMifQ_-'
+    vi.mocked(api.listMessageAttachments)
+      .mockResolvedValueOnce({
+        data: [{
+          id: 'lib-file-1',
+          filename: 'first.pdf',
+          detected_mime: 'application/pdf',
+          size_bytes: 2048,
+          created_at: '2026-11-25T10:00:00Z',
+        }],
+        page: { limit: 20, next_cursor: cursor },
+        trace_id: 'attachment-library-1',
+      })
+      .mockResolvedValueOnce({
+        data: [{
+          id: 'lib-file-2',
+          filename: 'second.png',
+          detected_mime: 'image/png',
+          size_bytes: 5120,
+          created_at: '2026-11-24T10:00:00Z',
+        }],
+        page: { limit: 20, next_cursor: null },
+        trace_id: 'attachment-library-2',
+      })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+    const more = document.body.querySelector(
+      '[data-test="media-library-more"]',
+    ) as HTMLButtonElement
+    expect(more).toBeTruthy()
+    more.click()
+    await flushPromises()
+
+    // The server hands out strict unpadded Base64URL; the picker must treat it
+    // as opaque and never decode, pad or re-encode it.
+    expect(api.listMessageAttachments).toHaveBeenLastCalledWith({
+      limit: 20,
+      cursor,
+    })
+    expect(document.body.textContent).toContain('first.pdf')
+    expect(document.body.textContent).toContain('second.png')
+  })
+
+  it('sends a previously uploaded attachment without uploading it again', async () => {
+    vi.mocked(api.listMessageAttachments).mockResolvedValue({
+      data: [{
+        id: 'lib-file-1',
+        filename: 'invoice.pdf',
+        detected_mime: 'application/pdf',
+        size_bytes: 2048,
+        created_at: '2026-11-25T10:00:00Z',
+      }],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'attachment-library',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+    const use = document.body.querySelector(
+      '[data-test="media-library-use"]',
+    ) as HTMLButtonElement
+    use.click()
+    await flushPromises()
+
+    expect(api.createFileUploadIntent).not.toHaveBeenCalled()
+    const send = document.body.querySelector(
+      '[data-test="send-media"]',
+    ) as HTMLButtonElement
+    send.click()
+    await flushPromises()
+
+    expect(api.sendConversationMedia).toHaveBeenCalledWith(
+      'conversation-1',
+      expect.objectContaining({
+        kind: 'media',
+        file_id: 'lib-file-1',
+        purpose: 'service',
+      }),
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+  })
+
+  it('reloads the attachment library after a remount so the list survives a refresh', async () => {
+    vi.mocked(api.listMessageAttachments).mockResolvedValue({
+      data: [{
+        id: 'lib-file-1',
+        filename: 'invoice.pdf',
+        detected_mime: 'application/pdf',
+        size_bytes: 2048,
+        created_at: '2026-11-25T10:00:00Z',
+      }],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'attachment-library',
+    })
+    const first = render()
+    await flushPromises()
+    await first.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+    expect(api.listMessageAttachments).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    const second = render()
+    await flushPromises()
+    await second.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+
+    expect(api.listMessageAttachments).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).toContain('invoice.pdf')
+  })
+
+  it('keeps uploading usable when the attachment library fails to load', async () => {
+    vi.mocked(api.listMessageAttachments).mockRejectedValueOnce(
+      new Error('library down'),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+
+    expect(
+      document.body.querySelector('[data-test="media-library-error"]'),
+    ).toBeTruthy()
+    expect(
+      document.body.querySelector('[data-testid="media-file-input"]'),
+    ).toBeTruthy()
+  })

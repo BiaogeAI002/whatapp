@@ -443,6 +443,10 @@ export type ContactImportRowListEnvelope = {
   trace_id: string
 }
 export type FileListEnvelope = components['schemas']['ListEnvelope_FileView_']
+export type MessageAttachmentLibraryEnvelope =
+  components['schemas']['ListEnvelope_MessageAttachmentLibraryView_']
+export type MessageAttachmentLibraryItem =
+  components['schemas']['MessageAttachmentLibraryView']
 export type VisitorConversationListEnvelope = components['schemas']['ListEnvelope_VisitorConversationView_']
 export type VisitorMessageListEnvelope = components['schemas']['ListEnvelope_VisitorMessageView_']
 export type KeywordRuleListEnvelope = components['schemas']['ListEnvelope_KeywordRuleView_']
@@ -1005,6 +1009,18 @@ export class ApiClient {
   } = {}): Promise<FileListEnvelope> {
     return this.request<FileListEnvelope>(
       `/api/v1/files${observationQueryString(input)}`,
+    )
+  }
+
+  listMessageAttachments(input: {
+    limit?: number
+    cursor?: string
+  } = {}): Promise<MessageAttachmentLibraryEnvelope> {
+    return this.request<MessageAttachmentLibraryEnvelope>(
+      `/api/v1/message-attachments${observationQueryString({
+        limit: input.limit,
+        cursor: input.cursor,
+      })}`,
     )
   }
 
