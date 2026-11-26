@@ -1,5 +1,63 @@
 # 文档工作记录
 
+## 2026-11-25：G6 3d 隐私/同意/额度七列字节精确（`22b998d` → `2d95efe`）
+
+- `22b998d`（父 `7f6534f`，6 文件 **+525/−7**）：4 个 `models.py`（`contacts` +7、
+  `conversations` +6、`identity` +5、`privacy` +13）+ 迁移
+  `c9e4b7d2a6f1_g6_b3d_privacy_consent_bytes.py`（**+140**，
+  `down_revision = b6f2d8a1c507`）+ 回归 `test_b3d_privacy_consent_bytes.py`
+  （**+361**）。7 列 5 表 5 条 `ALTER`：`privacy_requests.subject_type` / `.action` /
+  `.decision`、`support_access_requests.decision`、`quota_reservations.status`、
+  `consent_events.purpose` / `.action`；`privacy_requests` 三列与 `consent_events`
+  两列各合成一条 `ALTER`。`chk_privacy_requests_decision_shape` **一行没碰**
+  （等号形态的结构判定，按 3g 判定不动，由收紧后的单列值域守门）；不碰 3e/3h 的列；
+  值集只换比较方式、不增删；down 逐字回 `IN (...)`。
+- 合入 `2d95efe`（merge，父 `68b7dba` + `22b998d`）：6 文件 +525/−7。
+- 验证：QA 在 `22b998d`（`dirty=0`）专库 `wa_g6b_1795687510_test`：往返五步全 exit 0
+  （`upgrade head` 单头 `c9e4b7d2a6f1` → `check` → `downgrade b6f2d8a1c507` →
+  `upgrade head` → `check`）、定向 **58 passed / 0 failed / exit 0（33.22s）**、
+  contracts **DB 口径 78 passed / exit 0（18.50s）**、锁已释放。down 专项目录
+  `g6b3d-down-22b998d-g6b3ddown_1795687579`：七条子句逐条回 legacy
+  （`binary=False`），`privacy_requests.decision_shape` 仍是**等号结构、无
+  `charset binary`**；raw `'MARKETING'` down 后 **ACCEPTED、stored 原样**，upgrade
+  后 **3819 REJECTED**。证据 `qa-evidence/g6b-22b998d-g6b_1795687510/` 与
+  `g6b3d-down-22b998d-g6b3ddown_1795687579/`。BE 自跑 `evidence/g6-3d/run-r2.log`
+  （头三行是提交前记录：`worktree_head=7f6534f`、`dirty=6`、库
+  `wa_g6b3d_be_297d3217b1cc_test`）：累计定向 **313 passed（203.20s）**、
+  contracts 78（17.18s）、`down_legacy_clauses_ok=True bad=[]`、
+  `decision_shape_untouched=True`、`down_raw_upper_accepted=True`、脏行 upgrade
+  exit 1 被预检拒、`db_remaining=0`。Arch PASS；Chief 复核机械面：`revision
+  c9e4b7d2a6f1`/`down_revision b6f2d8a1c507` 接在 3c 之后、两条隐私复合 CHECK 未动、
+  3e/3h 的列一个没碰。
+- 合后「119 行差异」来源我核清：`git diff 22b998d 2d95efe -- Service/ | wc -l` →
+  **119 行**、`--stat` 是 **6 个 NO PAD docstring 文件 +28/−12**（见下条
+  `f72e17f`）；3d 自己的 6 个候选文件 `git diff 22b998d 2d95efe` → **0 行**，
+  **语义零改动，不是合并事故**。
+- BE 自陈首轮 1 红（312 passed）：`privacy_requests.decided_by`/`job_id` 是
+  `BINARY(16)` 又漏 `UNHEX`（与 3b 同一类测试错），修后全绿；**迁移本身两轮都没问题**。
+- 我核：候选 6 文件 0 行；`Service/.venv/bin/alembic heads` →
+  **`c9e4b7d2a6f1 (head)`**；当前 main 的 `make docs-check` → 267 / `errors: []` exit 0。
+- not_run：全量 pytest、`make check-db`、远端 CI、跨表中途失败注入；Plan/Chief 未重跑
+  往返五步（QA 同 SHA 已跑）。
+- 合并：`main@2d95efe`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：NO PAD 措辞修正 3a/P0/P1 三处 docstring（`f72e17f` → `68b7dba`）
+
+- `f72e17f`（父 `1a47a40`，**纯注释/docstring**，6 文件 **+28/−12**）：修正
+  `b7c1e9a4d2f6`（P0）、`c4d8f2a6e1b9`（P1）、`d8a4e2f6c1b3`（3a）三条迁移的
+  docstring 与 `test_b3a`/`test_p0`/`test_p1` 三个回归文件的说明——原文把「尾空格变体
+  能落库」当成本批修掉的缺口，实际 `utf8mb4_0900_ai_ci` 是 **NO PAD**、尾空格变体在
+  legacy `IN` 下本来就拒；**断言未动**，`AST 6/6 等价`（Plan/Chief 机械复核）。
+- 合入 `68b7dba`（merge，父 `1a47a40` + `f72e17f`）：6 文件 +28/−12。
+- 来源：QA 在「trailing_space 口径核对」里标出 3 处措辞错（3a/P0/P1），Chief 批准
+  单独一笔 comment-only 修正、不夹进 3d、不动断言；BE 照办。
+- 我核：`git diff f72e17f 68b7dba -- Service/` → **0 行**；`git show f72e17f --stat`
+  → 6 文件 +28/−12；`git diff 22b998d 2d95efe -- Service/` 的 119 行差异正是这 6 个
+  文件（与 3d 合并叠在一起出现），说明两笔相互独立。
+- not_run：无测试（纯注释、AST 等价，不占库）。
+- 合并：`main@68b7dba`（其后 `2d95efe` 并入 3d，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
 ## 2026-11-25：RUNBOOK 47 列 + TASKS 3c 批次（`1069d41` → `8c75281`）
 
 - `1069d41`（父 `7f6534f`，docs-only，2 文件 **+14/−12**）：
