@@ -600,7 +600,7 @@ flowchart LR
 - Service 完整 1012 passed，最终 coverage line 92.87% / branch 80.07%；
   API Client 52、Admin 260、OpenAPI 双跑、Ruff、mypy、Alembic 和 Compose
   通过。Provider/备份改写/visitor/site identity/恢复演练仍未完成，
-  REV-034 pending，不合并 `main`。
+  REV-034 技术复查已 passed 2026-11-01；原实现与修复已合并并推送（`c6389ac`）。
 
 ### 2026-11-03 F21.02 人工 unknown 消息补账
 
