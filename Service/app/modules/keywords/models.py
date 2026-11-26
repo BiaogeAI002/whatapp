@@ -37,7 +37,12 @@ class KeywordRule(Base, TenantIDMixin, IDMixin):
     )
     created_by: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     __table_args__ = (
-        CheckConstraint("mode in ('exact','contains')", name="chk_keyword_rules_mode"),
+        # G6-P1：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
+        CheckConstraint(
+            "CAST(mode AS BINARY) IN "
+            "(CAST('exact' AS BINARY), CAST('contains' AS BINARY))",
+            name="chk_keyword_rules_mode",
+        ),
         CheckConstraint("rule_version >= 1", name="chk_keyword_rules_version"),
         Index("ix_keyword_rules_tenant_enabled_created", "tenant_id", "enabled", "created_at"),
         ForeignKeyConstraint(
@@ -65,7 +70,12 @@ class KeywordRuleVersion(Base, TenantIDMixin, IDMixin):
             "rule_version",
             name="uq_keyword_rule_versions_rule_version",
         ),
-        CheckConstraint("mode in ('exact','contains')", name="chk_keyword_rule_versions_mode"),
+        # G6-P1：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
+        CheckConstraint(
+            "CAST(mode AS BINARY) IN "
+            "(CAST('exact' AS BINARY), CAST('contains' AS BINARY))",
+            name="chk_keyword_rule_versions_mode",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "rule_id"],
             ["keyword_rules.tenant_id", "keyword_rules.id"],
@@ -202,7 +212,12 @@ class KeywordScanRun(Base, TenantIDMixin, IDMixin):
     last_success_watermark: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     __table_args__ = (
         UniqueConstraint("tenant_id", "job_id", name="uq_keyword_scan_runs_job"),
-        CheckConstraint("mode in ('range','gap_fill')", name="chk_keyword_scan_runs_mode"),
+        # G6-P1：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
+        CheckConstraint(
+            "CAST(mode AS BINARY) IN "
+            "(CAST('range' AS BINARY), CAST('gap_fill' AS BINARY))",
+            name="chk_keyword_scan_runs_mode",
+        ),
         CheckConstraint("to_at > from_at", name="chk_keyword_scan_runs_window"),
         ForeignKeyConstraint(
             ["tenant_id", "job_id"],
