@@ -248,8 +248,18 @@ class Message(Base, TenantIDMixin, IDMixin):
             ["message_templates.tenant_id", "message_templates.id"],
             name="fk_messages_template",
         ),
-        CheckConstraint("direction in ('inbound','outbound')", name="chk_messages_direction"),
-        CheckConstraint("kind in ('text','media','template')", name="chk_messages_kind"),
+        # G6-T1：字节精确比较；默认 collation 不区分大小写且 PAD/NO PAD 各异，
+        # raw 写 'INBOUND'、'inbound ' 会落库并在读接口 Literal 反序列化时 500。
+        CheckConstraint(
+            "CAST(direction AS BINARY) IN "
+            "(CAST('inbound' AS BINARY), CAST('outbound' AS BINARY))",
+            name="chk_messages_direction",
+        ),
+        CheckConstraint(
+            "CAST(kind AS BINARY) IN (CAST('text' AS BINARY), "
+            "CAST('media' AS BINARY), CAST('template' AS BINARY))",
+            name="chk_messages_kind",
+        ),
         CheckConstraint("seq >= 1", name="chk_messages_seq_positive"),
         CheckConstraint(
             "("
