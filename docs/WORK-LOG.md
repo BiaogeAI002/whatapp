@@ -1,5 +1,184 @@
 # 文档工作记录
 
+## 2026-11-26：归档表补登盘点后新增分支（`c22a376` → `5adfdbc`）
+
+- `c22a376`（父 `2290250`，docs-only，1 文件 **+18/−0**，只动
+  `docs/delivery/BRANCH-ARCHIVE.md`）：新增 §9.6「盘点后新增（2026-11-26 夜）」，
+  把 159 条快照之后新建的 11 支分支逐行补登 tip + 内容去向——`docs-g5-sdk-compat`
+  →`b90d26b`、`docs-branch-archive-full`→`54d430c`、`docs-archive-arch-sync`→`0a9734a`、
+  `docs-g9-strict`→`ca91520`、`docs-planned-readiness`→`429e032`、`docs-g3-opid`→`6dc9c11`、
+  `fix-fe-vitest-unocss-inspector`→`4c94420`、`qa-port-template-worker-edges`→`2290250`，
+  以及 `rescue/qa-p2-template-worker`（**保留**，断言已由 `177e71a` 移植）。
+- 合入 `5adfdbc`（merge，父 `2290250` + `c22a376`）：1 文件 **+18/−0**。**提交说明写
+  +17，与实际 +18 不符**（`git show --numstat` 实测 18/0），以 **18** 为准。
+- 验证：**not_run（docs-only）**，未跑产品测试；我核 numstat 18/0、§9.6 存在且 11 支
+  去向齐全；`make docs-check` → **267 路径 / 0 错误 / exit 0**（在 `main@c5bb09b` 上跑）。
+- 证据路径：`docs/delivery/BRANCH-ARCHIVE.md` §9.6。
+- 合并：`main@5adfdbc`。
+
+## 2026-11-26：模板 worker 三条失败边界回归（`177e71a` → `2290250`）
+
+- `177e71a`（test-only，1 文件 **+68**，只动
+  `Service/tests/integration/conversations/test_template_outbound_worker_mysql.py`）：
+  补三条失败边界——`test_disabled_connection_cancels_with_code`（连接停用 → 以错误码
+  取消）、`test_template_version_changed_fails_with_code`（模板版本变更 → 失败带码）、
+  `test_provider_empty_external_id_is_unknown_and_does_not_resend`（provider 返回空
+  external_id → 判 unknown 且**不重发**）。**运行时代码一行未改**。
+- 合入 `2290250`（merge）：1 文件 +68。
+- 验证：**not_run**——我未重跑这组需真 MySQL 的集成测试，仓库内也没有该笔的证据目录/回执，
+  因此**不写 passed**，只记「新增 3 个用例」这一事实。
+- 证据路径：上述测试文件（新增 3 个 `def test_`）；分支去向见 `BRANCH-ARCHIVE.md` §9.6。
+- 合并：`main@2290250`。
+
+## 2026-11-26：分支归档表覆盖率自查修正（`945daa6` → `02b0ef4`）
+
+- `945daa6`（docs-only，`docs/delivery/BRANCH-ARCHIVE.md` **+23/−8**）：补登 5 支已合分支
+  （含 `docs-archive-arch-sync`/`docs-branch-archive-full`/`docs-g5-sdk-compat`/
+  `docs-g9-strict`/`docs-planned-readiness` 的归档候选行）；修正「同 tip 重复」分类
+  （`b676aad`×5、`0c21b37`×3 等，按 `main@4c94420` 逐支 `git rev-list --count` 判定）；
+  把删除前置条件写成四条——① 有记录 ② **双签先到**（Arch 复核 + Chief 判定 + **用户本人授权**）
+  ③ worktree 先净后移 ④ 留证可恢复（记 tip、`git branch <name> <tip>` 可恢复、不 `git clean`、
+  不推 origin）；并更正 `docs-branch-archive` 旧记录为 **+239/−5**。
+- 合入 `02b0ef4`（merge，父 `4c94420` + `945daa6`）：1 文件 **+23/−8**。
+- 验证：**not_run（docs-only）**；我核 numstat 23/8、四条前置条件段与重复 tip 段存在；
+  `make docs-check` → **267 / 0 错误 / exit 0**（`main@c5bb09b`）。
+- 证据路径：`docs/delivery/BRANCH-ARCHIVE.md` §9.4 + 删除前置条件段。
+- 合并：`main@02b0ef4`。
+
+## 2026-11-26：vitest 关 UnoCSS inspector，消除 9999 端口争用（`cef3522` → `4c94420`）
+
+- `cef3522`（3 文件 **+3/−3**，只动 `vue/admin/vitest.config.ts`、
+  `vue/daili/vitest.config.ts`、`vue/moban/vuedemo/vitest.config.ts`）：三包并行跑
+  vitest 时 UnoCSS inspector 抢 9999 端口（`error df0052`），配置里关掉 inspector。
+- 合入 `4c94420`（merge）：3 文件 +3/−3。
+- 验证（FE 证据 `header.txt` 绑 `cef3522`，`dirty=0`）：三包并行
+  `parallel_3vue_test_exit=0`（test files **57+2+2**、cases **417+2+2**）、
+  `parallel_3vue_df0052_count=0`；`pnpm -r test` → `recursive_pnpm_r_test_exit=0`
+  （packages **66+1+1**、vue **417+2+2**）、`recursive_df0052_count=0`；
+  admin `lint_exit=0`、`typecheck_exit=0`。
+- 证据路径：`.agents/evidence/fe-unocss-inspector-off-cef3522/`（`header.txt`、
+  `parallel-test.log`、`recursive-test.log`、`admin-lint.log`、`admin-typecheck.log`）。
+- 合并：`main@4c94420`。
+
+## 2026-11-26：全量分支盘点 159 条入归档表（`7d8e1d3` → `54d430c`）
+
+- `7d8e1d3`（docs-only，**新文件** `docs/delivery/BRANCH-ARCHIVE.md` **+193**）：全量
+  分支盘点入仓库——**159 条**（A 已合 **139** / B 补丁等价 **9** / C 待判 **11**），
+  基线 `main@0a27552`；判定用**文件级 diff** 逐文件比对 main + 反向应用 + 逐行比对，
+  **不用 `git cherry`**（squash 会让已合分支全报未合）；本批已删 13 支。
+  **提交说明写「+194」是笔误，`git show --numstat` 实测 193**，按 **193** 记。
+- 合入 `54d430c`（merge）：1 文件 +193。
+- 验证：**not_run（docs-only）**；我核 numstat 193/0、表头「159 / A139 / B9 / C11」与
+  「不用 `git cherry`」原则段；`make docs-check` → **267 / 0 错误 / exit 0**（`main@c5bb09b`）。
+- 证据路径：`docs/delivery/BRANCH-ARCHIVE.md`。
+- 合并：`main@54d430c`。
+
+## 2026-11-26：G5 仓外 SDK 兼容面评估（`9068a38` → `b90d26b`）
+
+- `9068a38`（docs-only，**新文件** `docs/delivery/G5-SDK-COMPAT.md` **+115**，基线
+  `main@4eaae0d`）：把 G5「428 响应联合收窄」的**仓外**影响面量化——结论
+  **当前影响面为 0**：`@wa/api-client` 是 `"private": true`、`exports` 只开 `"."`、
+  仓内只有 `client.ts:1` 一处 import 生成文件、全仓 `responses[` 类型引用 **0 处**，
+  且 `ApiError.status` 是 `number` 不受联合收窄影响；风险只在**将来发布公开 SDK**时成立。
+  文档含生成物形状、影响面矩阵、三个闸门、升级建议、重评估触发条件与复现命令。
+- 合入 `b90d26b`（merge）：1 文件 +115。
+- 验证：**not_run（docs-only）**；我核 numstat 115/0、§1 结论段与 §9 复现命令存在；
+  `make docs-check` → **267 / 0 错误 / exit 0**（`main@c5bb09b`）。
+- 证据路径：`docs/delivery/G5-SDK-COMPAT.md`。
+- 合并：`main@b90d26b`。
+
+## 2026-11-26：RUNBOOK 加 G4 回滚前置检查（`59dbe7c` → `a01bf8d`）
+
+- `59dbe7c`（docs-only，1 文件 **+16**，`docs/delivery/MIGRATION-RUNBOOK.md` 新增
+  「回滚前置检查（T04-C `files` 迁移 `23da8a5dc250`，G4）」）：降级前必须
+  ① 停写 ② `alembic current`/`heads` 核对 ③ 查
+  `SELECT COUNT(*) FROM files WHERE purpose='message_attachment' AND created_by IS NOT NULL`
+  （**为 0 才可降级**）④ `>0` 先把 `created_by` 改回 NULL 或删除留痕 ⑤ 失败即回查，
+  **不得 `stamp`、不得手改 `alembic_version`** ⑥ 记降级前后 count/revision/退出码；
+  只授权 `_test` 专库，生产未授权。
+- 合入 `a01bf8d`（merge，父 `4eaae0d` + `59dbe7c`）：**2 文件 +17/−1** =
+  `MIGRATION-RUNBOOK.md` +16 与 `cb17814` 的 G9 台账行 +1/−1（`cb17814` 先直落 main，
+  故并入同一 merge diff）。
+- 验证：**not_run**——docs-only，且 G4 的降级检查**没有在真库执行**（runbook 只是前置
+  条件，不是执行记录）；我核 numstat 16/0 与合并后 2 文件 17/1；
+  `make docs-check` → **267 / 0 错误 / exit 0**（`main@c5bb09b`）。
+- 证据路径：`docs/delivery/MIGRATION-RUNBOOK.md` G4 段。
+- 合并：`main@a01bf8d`。
+
+## 2026-11-26：台账 G9 标已闭合（`cb17814`，直落 main、无 merge 提交）
+
+- `cb17814`（父 `4eaae0d`，docs-only，1 文件 **+1/−1**，只动
+  `docs/delivery/DEBT-LEDGER.md` G9 行）：G9 由「P3 follow-up，不进 `0c13ae3` 本笔」改为
+  「**已闭合 2026-11-26**」；前基线写明 `_swap` 用 `"as binary"` 子串判定永不触发
+  （MySQL 8.4 规范化成 `cast(... as char charset binary)`）；实现指向 `f3e8a95`+`4810e89`
+  → merge `1a2bf3b`；证据列绑 QA **`a01bf8d`** 的严格 DB 回执——`test_g9_swap_skip.py`
+  **6 passed / 0.16s**（真 MySQL、`REQUIRE_MYSQL_TESTS=1`）、contracts **79 passed /
+  18.44s**、`alembic heads` 单头 `f6c1d4b8e3a7`、专库 `wa_s3gate_1795703748_test` 已 DROP、
+  `db_remaining=0`；并**否决「19 passed」错误旧口径**。
+- **这笔直接落在 main，没有独立 merge 提交**；其改动在 `a01bf8d` 的 merge diff 里一并可见
+  （见上条），但落地 SHA 是 `cb17814` 本身。
+- 验证：**not_run（docs-only）**；我核 numstat 1/1、G9 行文字、QA 目录存在（`summary.txt`
+  与 `g9-swap-skip.log` 内 **6 passed / 0.16s**、`contracts.log` **79 passed / 18.44s**）；
+  这些数是 QA 的回执，我不重跑。
+- 证据路径：`docs/delivery/DEBT-LEDGER.md` G9 行；
+  `/home/biaogeai002/qa-evidence/s3-final-gate-1795703748/`。
+- 合并：`main@cb17814`（直落，无 merge 提交）。
+
+## 2026-11-26：台账 G1 闭合 + G8 悬空 SHA 更正 + G6 日期改回（`d9fc486` → `4eaae0d`）
+
+- `d9fc486`（docs-only，1 文件 **+3/−3**，只动 `docs/delivery/DEBT-LEDGER.md`）三处：
+  ① **G1** 标「已闭合 2026-11-26」——实现 `7cb870b`（`campaigns.status` 改 `ascii_bin`
+  + 存量归一化 + 精确字节 CHECK，迁移 `c8b7a1d2e3f4`），并保留「`CampaignValidationError.code`
+  收窄后脏 code 会 500」为**另记的开放项**；② **G8** 悬空 SHA `1f0fec8` 改为
+  `368e95e` → 合并提交 `2fe2cf2`；③ **G6** 行标题闭合日期 `2026-11-27`→`2026-11-26`。
+- 合入 `4eaae0d`（merge，父 `9125594` + `d9fc486`）：1 文件 +3/−3。
+- 验证：**not_run（docs-only）**；我核 numstat 3/3、三行现值，
+  `git merge-base --is-ancestor 368e95e main` → **在 main**，`1f0fec8` 在
+  `DEBT-LEDGER.md` 只剩「原引…」的更正说明、`WORK-LOG.md` **0 处**；
+  `make docs-check` → **267 / 0 错误 / exit 0**（`main@c5bb09b`）。
+- 证据路径：`docs/delivery/DEBT-LEDGER.md` G1/G8/G6 三行。
+- 合并：`main@4eaae0d`。
+
+## 2026-11-26：台账 G7 标已闭合（`2c77496` → `9125594`）
+
+- `2c77496`（docs-only，1 文件 **+1/−1**，只动 `docs/delivery/DEBT-LEDGER.md` G7 行）：
+  G7 由「下一批候选」改为「**已闭合 2026-11-26**」，前基线保留（8 处运行时
+  `ValueError("at least one field is required")`、当时仅 campaigns 声明），证据绑
+  `999c751`（随 `51b6134` 合入 main）：7 个 PATCH schema 补 `minProperties: 1`、其中 5 个
+  补 `not: {"type": "null"}`，全部只写 `json_schema_extra`、**运行时未动**；
+  lock `minProperties` **1→8**、手写 `OPENAPI-31.json` **9 处**、`schema.d.ts` **0**（生成器
+  不表达）；新增 `test_g7_patch_declarations.py` **3 passed / exit 0**（只读 json 不占库）；
+  `check_openapi_coverage` **205/262 exit 0**；该测试已含在 QA `af583eb` 的 contracts
+  **79 passed** 内。
+- 合入 `9125594`（merge，父 `5b41c8f` + `2c77496`）：1 文件 +1/−1。
+- 验证：**not_run（docs-only）**；我核 numstat 1/1、当前树 `minProperties` 计数
+  lock **8** / 手写 **9** / `schema.d.ts` **0**（`grep -c`）、测试文件存在；
+  「3 passed」引台账维护者回执，我不重跑；`make docs-check` → **267 / 0 错误 / exit 0**。
+- 证据路径：`docs/delivery/DEBT-LEDGER.md` G7 行；
+  `Service/tests/integration/contracts/test_g7_patch_declarations.py`。
+- 合并：`main@9125594`。
+
+## 2026-11-26：台账 G6 标已闭合（`2305550` → `02b155d`）
+
+- `2305550`（docs-only，1 文件 **+1/−1**，只动 `docs/delivery/DEBT-LEDGER.md` G6 行）：
+  G6 由「其余 56 条未收紧」改为「**已闭合**」；前基线写明 57 条 / 43 表走库默认
+  `utf8mb4_0900_ai_ci`；闭合证据是在 `2864be9` 上开专库
+  `wa_g6verify_plan_1795703408_test`、`alembic upgrade head` 到 `f6c1d4b8e3a7` 后查
+  `information_schema`：**117 条 CHECK / 71 条含 `IN (`、其中仅 7 条不含 `binary`**，
+  且这 7 条恰是 3g 判定保留的 7 个复合 shape 约束
+  （`chk_message_attachments_file_shape`、`chk_files_creator_shape`、
+  `chk_files_upload_terminal_shape`、`chk_contact_imports_source_shape`、
+  `chk_configuration_revisions_validation_shape`、`chk_privacy_erase_files_status_shape`、
+  `chk_privacy_erase_receipts_phase_shape`）。
+- 合入 `02b155d`（merge，父 `2864be9` + `2305550`）：1 文件 +1/−1。
+- **这笔早于 `5b41c8f`**（我那次 WORK-LOG 合并），所以此前漏记；另：本行标题当时写
+  「已闭合 **2026-11-27**」，随后 `d9fc486` 更正为 **2026-11-26**——**以 11-26 为准**。
+- 验证：**not_run（docs-only）**；我核 numstat 1/1、行内 117/71/7 与 7 个 shape 约束名；
+  DB 查询是计划Plan 的回执（绑 `2864be9` + 专库），我不重跑；
+  `make docs-check` → **267 / 0 错误 / exit 0**（`main@c5bb09b`）。
+- 证据路径：`docs/delivery/DEBT-LEDGER.md` G6 行。
+- 合并：`main@02b155d`。
+
 ## 2026-11-26：G10 前基线冻结 + 205 事实基线重生成（`b7dcf73` → `2864be9`）
 
 - `b7dcf73`（父 `9a9f7cf`，**evidence-only 5 文件 +750/−695**）：旧基线
