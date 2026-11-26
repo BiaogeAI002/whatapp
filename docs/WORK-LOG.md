@@ -1,5 +1,166 @@
 # 文档工作记录
 
+## 2026-11-25：recheck 脚本边界收尾（`202b300` → `9e95204`）
+
+- `202b300`（父 `2bf06a7`，1 文件 **+13/−2**，只动
+  `evidence/b-428-screening-205/recheck.py`）：`--write --out <不存在目录>` 写盘前
+  `Path(args.out).mkdir(parents=True, exist_ok=True)`；**`--check` 与 `--out` 互斥**
+  （usage **exit 2**，且不会去创建那个目录）；补两处边界——`--write --check` 同给
+  → usage exit 2、`--out` 缺参数 → usage exit 2（原来会 `IndexError`）。
+- 合入 `9e95204`（merge，父 `f7b8bb9` + `202b300`）：1 文件 +13/−2。
+- 验证：Plan 合后三组实测——`--check` → `FACTS_MATCH=True` / **exit 0** / 工作树零
+  写入；`--check --out` → **exit 2** 且目录确实没被创建；`--write --out
+  /var/tmp/plan-rc2/deep`（多级、原本不存在）→ 自建目录、写出两文件、
+  数字 `205 / 40 / 0 / 73(锁) / 61(手写)`、**exit 0**。合后
+  `git diff f7b8bb9 HEAD -- docs/` → **0 行**、`--name-status` 只有
+  `M evidence/…/recheck.py`（基于 `2bf06a7` 的「反向差异」是三方合并基线，不是回退）；
+  单头 **`f6c1d4b8e3a7`**、全线 `wa_*_test` 总数 **0**。我核：`make docs-check` →
+  267 / `errors: []` exit 0；`alembic heads` → `f6c1d4b8e3a7 (head)`。
+- not_run：无（脚本改动，未跑产品测试；证据目录与仓库文件均未动）。
+- 合并：`main@9e95204`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：recheck.py 默认只读（`2bf06a7` → `f7b8bb9`）
+
+- `2bf06a7`（父 `80242a1`，1 文件 **+50/−4**，只动
+  `evidence/b-428-screening-205/recheck.py`）：默认 **`--check`** 只复算并与已提交的
+  `screening-205.json` 比对 `sources` 与 `classification`；事实一致即 **exit 0 且不写
+  盘**；HEAD 与记录基线不同只打一行 NOTE（不算失败）。**`--write`** 才重算并覆盖证据
+  文件（基线变当前 HEAD）；`--out DIR` 写到指定目录。修的是「跑一次就把证据基线悄悄
+  改成自己 HEAD」的问题。
+- 合入 `f7b8bb9`（merge，父 `88817b1` + `2bf06a7`）：1 文件 +50/−4。
+- 验证：Plan 合后在主检出实测 `--check` → `FACTS_MATCH= True`、**check_exit=0**、
+  `git status --porcelain` 仅 `M AGENTS.md`（零写入）；`--write --out /var/tmp/…` →
+  `205 / 40 / 0 / 73(锁) / 61(手写)` exit 0、仓库文件未动。Plan 另自曝一次读数作废
+  （用 `| tail` 拿到 tail 的 0、不是脚本退出码），之后改 `set -o pipefail` 重测。
+- not_run：无产品测试；证据数据本身未被改动。
+- 合并：`main@f7b8bb9`（其后 `9e95204` 补边界，见上条）；`origin/main` 仍 `cbeba4f`
+  未推。
+
+## 2026-11-25：台账记 G10 候选行 + G5 悬空 SHA 更正（`e1927f4` → `88817b1`）
+
+- `e1927f4`（父 `a011c2a`，1 文件 **+2/−1**，只动 `docs/delivery/DEBT-LEDGER.md`）：
+  新增 **G10 行**——共享 `ERROR_RESPONSES` 多报 428：唯一 428 抛点是
+  `_if_match_version`，AST 可达只有 **40** 条运行时操作，锁与手写件对可达项**漏报均
+  0**；**多报锁 73 / 手写 61**（差 12 条为手写有意省略的 GET/DELETE），锁侧分布逐模块
+  列出（conversations 8、keywords 8、contacts 6、privacy 6、web_support 6、campaigns 5、
+  contact_imports 5、developer 5、announcements 4、content_presets 4、settings 4、
+  dictionaries 3、exports 3、message_templates 3、quick_replies 3）。Arch 判定：**下一批
+  只在可达的 40 处显式声明 428、本批不动契约**，不要一把删共享项（会缩窄 SDK 响应联合、
+  属声明层破坏性变更）。同时更正 **G5** 的悬空 SHA：原引 `8043fa5` 不在 main、也不在
+  任何分支，改 `b999e3c`（由计划Plan 核出）。
+- 合入 `88817b1`（merge，父 `d6d982f` + `e1927f4`）：1 文件 +2/−1。
+- 验证：Plan/Docs 各自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；
+  我核 `git diff e1927f4 88817b1 -- docs/delivery/DEBT-LEDGER.md` → **0 行**；当前 main
+  的 docs-check → 267/`errors: []` exit 0。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@88817b1`（其后 `f7b8bb9`/`9e95204` 脚本两笔）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：428 筛查 205 基线复算证据（`80242a1` → `d6d982f`）
+
+- `80242a1`（父 `f84d6bb`，evidence-only，3 文件 **+887**）：
+  `evidence/b-428-screening-205/`——`recheck.py`（+167，只读复算脚本）、
+  `screening-205.json`（+643，逐操作基线）、`screening-205.txt`（+77，逐条清单）。
+  **绑 `main@f84d6bb` / 205 operations** 重算：**可达 428 40 条、可达缺声明 0 条、
+  多报锁 73 / 手写 61**（差 12 条为手写有意省略）；旧 204 基线目录
+  `evidence/b-428-screening/` **原样保留、不替换**。**不动契约**（无 lock/手写/TS/
+  生成物改动）。
+- 合入 `d6d982f`（merge，父 `a011c2a` + `80242a1`）：3 文件 +887。
+- 验证：清单头写明基线与结论（`head -6 screening-205.txt` →
+  「可达 428 40 条；可达缺声明 0 条」「多报合计 73 条：锁侧 73，手写侧 61（差 12 条为
+  手写有意省略）」）；`make docs-check` → 267 / `errors: []` exit 0；单头仍
+  `f6c1d4b8e3a7`。我核 `git diff 80242a1 d6d982f -- evidence/b-428-screening-205/`
+  → **0 行**（逐字节进 main）。
+- not_run：无产品测试（纯证据落库）；锁/手写/TS 未改。
+- 合并：`main@d6d982f`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：C 行 pattern/428 状态刷新（`920ca6d` → `a011c2a`）
+
+- `920ca6d`（父 `08fb641`，docs-only，1 文件 **+1/−1**，只动
+  `docs/delivery/DEBT-LEDGER.md` C 行）：把「下批补 `pattern`」改成**已落地**——
+  `Idempotency-Key` 的机读 `pattern` **27/27** 处已声明（锁与手写 OpenAPI 各 27/27，
+  带 `required`+`minLength 16`+`maxLength 128`+`pattern`），值与
+  `Service/app/contracts/schemas.py:12` 的 `IDEMPOTENCY_KEY_PATTERN` **字面相同**；
+  生成物 `schema.d.ts` 只能是 `"Idempotency-Key": string`（pattern 表达不出）、重生成
+  漂移 **0**；运行时校验与错误码未改。同时把全局 428 筛查状态改为「已出表、可达 0
+  缺失、多报待判定」，并注明仓外正则引擎兼容风险仍开放（见 G5 行）。
+- 合入 `a011c2a`（merge，父 `08fb641` + `920ca6d`）：1 文件 +1/−1。
+- 验证：Plan/Docs 跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；
+  Chief 另核 lock 里 `Idempotency-Key` 三处确实带
+  `minLength 16 / maxLength 128 / pattern`（不是只改 prose）。我核
+  `git diff 920ca6d a011c2a -- DEBT-LEDGER.md` → **0 行**；当前 main 的 docs-check →
+  267/`errors: []` exit 0。
+- not_run：产品测试/contracts（纯 prose，未动 lock/生成物/运行时）。
+- 合并：`main@a011c2a`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：台账 D11 标为已闭合 + 覆盖计数刷新（三笔 → `08fb641`）
+
+- 三笔连续（都只动 `docs/`，基线 `f84d6bb`）：
+  - `7079532`：D11 行标「已实现」并刷新覆盖计数 prose。
+  - `9df9281`：D11 行标题补「已闭合」。
+  - `a9a1785`（tip）：把 D11 行标题改成「端点」而不是「缺口」。
+- 合入 `08fb641`（merge，父 `f84d6bb` + `a9a1785`）：**2 文件 +3/−3**——
+  `docs/delivery/DEBT-LEDGER.md` 与 `docs/api/OPENAPI-31.json`；OPENAPI-31 的
+  `info.description` 补上「端点总数：168 路径 / **205 操作 / 262 schemas**（2026-11-26
+  实测 `check_openapi_coverage.py` → `openapi coverage ok: 205 operations, 262
+  schemas`，exit 0）」，与 D11 行「已实现」状态一致。
+- 验证：`make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  `git diff a9a1785 08fb641 -- <两文件>` → **0 行**；`grep -c '已闭合'` 命中 D11 行；
+  当前 main 的 docs-check → 267/`errors: []` exit 0。纯 prose，contracts 不适用。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@08fb641`（其后 `a011c2a` 刷新 C 行，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：G6 终局门禁回执回填（`671021f` → `f84d6bb`）
+
+- `671021f`（父 `e0970c5`，docs-only，2 文件 **+11/−2**）：`docs/delivery/TASKS.md`
+  **+10/−1**、`docs/quality/ACCEPTANCE.md` **+3/−1**——把 G6 第三批的**终局门禁回执**
+  回填，绑 **M' = `e0970c5`**：四项（`check-fast`、`contracts` DB 口径、
+  `docs-check`、`alembic heads` 单头）在该 SHA 上 **exit 0**。
+- 合入 `f84d6bb`（merge，父 `e0970c5` + `671021f`）：2 文件 +11/−2。
+- 验证：`make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  `git diff 671021f f84d6bb -- <TASKS/ACCEPTANCE>` → **0 行**；单头
+  **`f6c1d4b8e3a7`** 不变。
+- not_run：本笔无测试（仅回执回填）；四项门禁是 `e0970c5` 上由执行人跑的，本条只记
+  回执，**不代替**该回执的原始日志。
+- 合并：`main@f84d6bb`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：3e 收口 follow-up 精确约束名断言（`48efd23` → `e0970c5`）
+
+- `48efd23`（父 `6dea9ec`，test-only，1 文件 **+20/−5**，只动
+  `Service/tests/integration/migrations/test_b3e_auth_inbox_bytes.py`）：把
+  `any(item in str(err))` 的子串断言换成**精确约束名比较**——新增
+  `_VIOLATED = re.compile(r"Check constraint '([^']+)' is violated")` 与
+  `_violated(err)`，按 MySQL 3819 文本里**完整约束名**比对。原因写在注释里：
+  `chk_configuration_revisions_validation` 是 `…_validation_shape` 的**前缀**，shape
+  先拒时子串断言会**假绿**。**迁移一个字未动、断言逻辑只收紧不放宽**。
+- 合入 `e0970c5`（merge，父 `a8e2927` + `48efd23`）：1 文件 +20/−5。
+- 验证：QA 同 SHA 定向 **51 passed**、contracts **78 passed**（merge 主题所记）；
+  我核 `git diff 48efd23 e0970c5 -- test_b3e_auth_inbox_bytes.py` → **0 行**；
+  `git show --stat 48efd23` → 1 文件 +20/−5；单头 `f6c1d4b8e3a7`。
+- not_run：全量 pytest、`check-db`、远端 CI（本笔只收紧测试断言）。
+- 合并：`main@e0970c5`（其后 `f84d6bb` 回填终局门禁回执，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：G6 收口文档 45 条 + RUNBOOK 68 列 + ACCEPTANCE（`5631dd0` → `a8e2927`）
+
+- `5631dd0`（父 `6dea9ec`，docs-only，3 文件 **+35/−24**）：
+  - `docs/delivery/TASKS.md`：台账 **14 行**逐条标状态（3a–3d、3e、3f+3h 已合，3h 的
+    `outcome` 保留 NULL；45 条口径齐全），补齐 3e 与 3f+3h 两条批次条目。
+  - `docs/delivery/MIGRATION-RUNBOOK.md` **+4/−1**：累计列数写到 **68 列**
+    （`23 + 8[3a] + 7[3b] + 9[3c] + 7[3d] + 6[3e] + 8[3f+3h]`），并写清 3e/3f+3h 两笔
+    的 down 语义（**单值列恢复等号、可空列保留 `IS NULL OR`**）；同时记「先报 61 是
+    漏了 3d 的 7 列」的更正。
+  - `docs/quality/ACCEPTANCE.md` **+7**：同步本批结论摘要，未新增/未改 AC 编号，
+    `traceability.json` 零改动。
+- 合入 `a8e2927`（merge，父 `9e7a4e1` + `5631dd0`）：3 文件 +35/−24。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  `git diff 5631dd0 a8e2927 -- <三文件>` → **0 行**；当前 main 的 `grep -c '累计 \*\*68 列'`
+  → **1**；`make docs-check` → 267/`errors: []` exit 0；单头 `f6c1d4b8e3a7`。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@a8e2927`（其后 `e0970c5` follow-up，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
 ## 2026-11-25：3g 矩阵回填 #5/#6，七条全结案（`2e81472` → `6dea9ec`）
 
 - `2e81472`（父 `c6904b9`，docs-only，1 文件 **+4/−4**，只动 `docs/delivery/TASKS.md`
