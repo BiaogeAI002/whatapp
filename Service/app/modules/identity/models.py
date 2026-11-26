@@ -107,7 +107,12 @@ class PlatformMembership(Base, IDMixin):
     )
     __table_args__ = (
         UniqueConstraint("user_id", name="uq_platform_memberships_user"),
-        CheckConstraint("status in ('active','disabled')", name="chk_platform_memberships_status"),
+        # G6-3c：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
+        CheckConstraint(
+            "CAST(status AS BINARY) IN "
+            "(CAST('active' AS BINARY), CAST('disabled' AS BINARY))",
+            name="chk_platform_memberships_status",
+        ),
     )
 
 
@@ -224,7 +229,12 @@ class AuthChallenge(Base, IDMixin):
         Index("ix_auth_challenges_retention_expiry", "expires_at", "id"),
         Index("ix_auth_challenges_retention_status", "status", "updated_at", "id"),
         Index("ix_auth_challenges_retention_consumed", "consumed_at", "id"),
-        CheckConstraint("audience in ('platform','tenant')", name="chk_auth_challenges_audience"),
+        # G6-3c：字节精确，拒绝大小写变体（ai_ci 会放过）。
+        CheckConstraint(
+            "CAST(audience AS BINARY) IN "
+            "(CAST('platform' AS BINARY), CAST('tenant' AS BINARY))",
+            name="chk_auth_challenges_audience",
+        ),
         CheckConstraint(
             "purpose in ('login','mfa_enrollment')", name="chk_auth_challenges_purpose"
         ),
@@ -355,7 +365,12 @@ class Organization(Base, TenantIDMixin, IDMixin):
             name="fk_organizations_parent",
         ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_organizations_tenant"),
-        CheckConstraint("kind in ('department','agency')", name="chk_organizations_kind"),
+        # G6-3c：字节精确，拒绝大小写变体（ai_ci 会放过）。
+        CheckConstraint(
+            "CAST(kind AS BINARY) IN "
+            "(CAST('department' AS BINARY), CAST('agency' AS BINARY))",
+            name="chk_organizations_kind",
+        ),
     )
 
 
@@ -515,8 +530,10 @@ class ResourceGrant(Base, TenantIDMixin, IDMixin):
     actions: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     __table_args__ = (
+        # G6-3c：字节精确，拒绝大小写变体（ai_ci 会放过）。
         CheckConstraint(
-            "subject_type in ('member','organization')",
+            "CAST(subject_type AS BINARY) IN "
+            "(CAST('member' AS BINARY), CAST('organization' AS BINARY))",
             name="chk_resource_grants_subject",
         ),
         Index("ix_resource_grants_subject", "tenant_id", "subject_type", "subject_id"),
@@ -754,12 +771,16 @@ class AuditLog(Base, TenantIDMixin):
     trace_id: Mapped[str] = mapped_column(String(64), nullable=False)
     redacted_diff: Mapped[dict[str, Any] | None] = mapped_column(JSON())
     __table_args__ = (
+        # G6-3c：字节精确，拒绝大小写变体（ai_ci 会放过）。
         CheckConstraint(
-            "actor_type in ('member','api_key','system')",
+            "CAST(actor_type AS BINARY) IN "
+            "(CAST('member' AS BINARY), CAST('api_key' AS BINARY), "
+            "CAST('system' AS BINARY))",
             name="chk_audit_logs_actor_type",
         ),
         CheckConstraint(
-            "result in ('success','failure')",
+            "CAST(result AS BINARY) IN "
+            "(CAST('success' AS BINARY), CAST('failure' AS BINARY))",
             name="chk_audit_logs_result",
         ),
         ForeignKeyConstraint(
@@ -816,12 +837,15 @@ class PlatformAuditLog(Base):
     trace_id: Mapped[str] = mapped_column(String(64), nullable=False)
     redacted_metadata: Mapped[dict[str, Any]] = mapped_column(JSON(), nullable=False)
     __table_args__ = (
+        # G6-3c：字节精确，拒绝大小写变体（ai_ci 会放过）。
         CheckConstraint(
-            "actor_type in ('platform_member','system')",
+            "CAST(actor_type AS BINARY) IN "
+            "(CAST('platform_member' AS BINARY), CAST('system' AS BINARY))",
             name="chk_platform_audit_logs_actor_type",
         ),
         CheckConstraint(
-            "result in ('success','failure')",
+            "CAST(result AS BINARY) IN "
+            "(CAST('success' AS BINARY), CAST('failure' AS BINARY))",
             name="chk_platform_audit_logs_result",
         ),
         ForeignKeyConstraint(
