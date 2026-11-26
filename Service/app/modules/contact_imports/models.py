@@ -55,9 +55,12 @@ class ContactImport(Base, TenantIDMixin, IDMixin):
             "AND file_id IS NOT NULL AND mapping IS NOT NULL)",
             name="chk_contact_imports_source_shape",
         ),
+        # G6-P0：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "status in "
-            "('validating','ready','processing','completed','failed','cancelled')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('validating' AS BINARY), CAST('ready' AS BINARY), "
+            "CAST('processing' AS BINARY), CAST('completed' AS BINARY), "
+            "CAST('failed' AS BINARY), CAST('cancelled' AS BINARY))",
             name="chk_contact_imports_status",
         ),
         Index(
