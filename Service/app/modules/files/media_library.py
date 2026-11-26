@@ -21,7 +21,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import LargeBinary, and_, cast, or_, select
 
 from app.core.errors import INVALID_REQUEST
 from app.db import session as db_session
@@ -118,12 +118,17 @@ def list_own_ready_attachments(
     fingerprint = _fingerprint(
         tenant_id=tenant_id, member_id=member_id, max_bytes=max_bytes
     )
+    # MIME 白名单必须字节精确：detected_mime 的 collation 是 utf8mb4_0900_ai_ci，
+    # 直接 IN 会把 'IMAGE/PNG'、'image/png ' 也算命中，随后在响应 Literal
+    # 反序列化时 500。这里 CAST 成二进制，让非规范写法在 LIMIT 与分页之前就被
+    # 排除；不改列 collation，也不把 G6 迁移绑进本笔。
+    exact_mimes = [mime.encode() for mime in sorted(MESSAGE_ATTACHMENT_MIMES)]
     conditions = [
         FileRecord.tenant_id == tenant_id,
         FileRecord.created_by == member_id,
         FileRecord.purpose == "message_attachment",
         FileRecord.status == "ready",
-        FileRecord.detected_mime.in_(sorted(MESSAGE_ATTACHMENT_MIMES)),
+        cast(FileRecord.detected_mime, LargeBinary).in_(exact_mimes),
         FileRecord.size_bytes <= max_bytes,
     ]
     if cursor is not None:

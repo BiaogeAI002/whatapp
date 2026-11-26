@@ -1,7 +1,8 @@
 """D11：本人外发附件历史列表（只读端点）集成测试。
 
 覆盖：本人 ready 可见、他人/入站/非 ready/超限不可见；键集分页不重不漏；
-畸形/篡改/跨成员游标 400（含有效游标的非规范写法）；无 messages.send 403；响应字段白名单、不签票据；
+畸形/篡改/跨成员游标 400（含有效游标的非规范写法）；MIME 按字节精确过滤；
+无 messages.send 403；响应字段白名单、不签票据；
 `Cache-Control` 与 limit 越界 422。
 """
 
@@ -12,10 +13,11 @@ import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.modules.files.models import FileRecord
+from app.modules.files.schemas import MESSAGE_ATTACHMENT_MIMES
 
 URL = "/api/v1/message-attachments"
 ORIGIN = {"Origin": "http://testserver"}
@@ -209,6 +211,68 @@ def test_rejects_non_canonical_spellings_of_a_valid_cursor(
 
     # 规范写法仍然可翻页，避免把校验写成「一律拒绝」。
     assert _list(client, actor["csrf"], cursor=good).status_code == 200
+
+
+def test_filters_non_canonical_mime_bytes_before_pagination(
+    client, db_engine, seed_operator
+):
+    """detected_mime 的 ai_ci collation 会吞掉大小写/尾空格变体，列表必须字节精确。
+
+    非规范写法若在 LIMIT 之后才被排除，会先占掉分页名额并让 Literal 反序列化
+    500；这里把两条变体写成最新记录，再逐页取，验证「200、只列规范值、不漏项」。
+    """
+
+    actor = seed_operator()
+    tenant_id = actor["tenant"]["id"]
+    # 两条变体写成最新记录：若过滤发生在 LIMIT 之后，它们会先占掉分页名额。
+    _seed_file(
+        db_engine, tenant_id, created_by=actor["member_id"],
+        mime="IMAGE/PNG", created_at=_now(-10),
+    )
+    _seed_file(
+        db_engine, tenant_id, created_by=actor["member_id"],
+        mime="image/png ", created_at=_now(-20),
+    )
+    legal = [
+        _seed_file(
+            db_engine, tenant_id, created_by=actor["member_id"],
+            mime="image/png", created_at=_now(-30),
+        ),
+        _seed_file(
+            db_engine, tenant_id, created_by=actor["member_id"],
+            mime="image/jpeg", created_at=_now(-40), filename="photo.jpg",
+        ),
+        _seed_file(
+            db_engine, tenant_id, created_by=actor["member_id"],
+            mime="application/pdf", created_at=_now(-50), filename="doc.pdf",
+        ),
+    ]
+    # 变体确实落库，否则本用例是空跑。
+    with Session(db_engine) as session:
+        stored = list(session.execute(select(FileRecord.detected_mime)).scalars().all())
+    assert stored.count("IMAGE/PNG") == 1 and stored.count("image/png ") == 1, stored
+
+    listed = _list(client, actor["csrf"], limit=100)
+    assert listed.status_code == 200, listed.text
+    payload = listed.json()["data"]
+    assert [row["id"] for row in payload] == legal
+    assert all(row["detected_mime"] in MESSAGE_ATTACHMENT_MIMES for row in payload)
+
+    # 逐页取：过滤若发生在 LIMIT 之后，第一页会先被两条变体占满。
+    seen: list[str] = []
+    cursor = None
+    while True:
+        page = (
+            _list(client, actor["csrf"], limit=1, cursor=cursor)
+            if cursor
+            else _list(client, actor["csrf"], limit=1)
+        )
+        assert page.status_code == 200, page.text
+        seen.extend(row["id"] for row in page.json()["data"])
+        cursor = page.json()["page"]["next_cursor"]
+        if cursor is None:
+            break
+    assert seen == legal, "分页不得漏掉合法项，也不得被变体挤占名额"
 
 
 def test_requires_messages_send(client, seed_operator):
