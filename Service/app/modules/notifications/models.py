@@ -56,12 +56,15 @@ class NotificationDelivery(Base, TenantIDMixin, IDMixin):
     last_error_code: Mapped[str | None] = mapped_column(String(80))
     retryable: Mapped[bool] = mapped_column(nullable=False, default=False)
     __table_args__ = (
+        # G6-P1：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "kind in ('member_invitation','password_reset')",
+            "CAST(kind AS BINARY) IN "
+            "(CAST('member_invitation' AS BINARY), CAST('password_reset' AS BINARY))",
             name="chk_notification_deliveries_kind",
         ),
+        # G6-P1：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "channel in ('email')",
+            "CAST(channel AS BINARY) IN (CAST('email' AS BINARY))",
             name="chk_notification_deliveries_channel",
         ),
         # G6-P0：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
@@ -126,8 +129,11 @@ class NotificationAttempt(Base, TenantIDMixin):
         default=_utcnow,
     )
     __table_args__ = (
+        # G6-P1：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "outcome in ('accepted','failed','unknown')",
+            "CAST(outcome AS BINARY) IN "
+            "(CAST('accepted' AS BINARY), CAST('failed' AS BINARY), "
+            "CAST('unknown' AS BINARY))",
             name="chk_notification_attempts_outcome",
         ),
         CheckConstraint(
