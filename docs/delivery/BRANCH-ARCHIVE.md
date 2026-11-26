@@ -91,7 +91,7 @@
 - **仍成立的口径**：守卫撤掉不等于枚举问题无防护——出站字段由 TS 生成联合类型在编译期约束，运行期大写/混合大小写由 G6 字节精确 CHECK 拒绝入库、请求侧由 `Literal` 校验返回 422；三层缺一才复现原缺口。
 ## 九、全量分支盘点（159 条，2026-11-26 初稿；基线 `main@b90d26b`）
 
-口径与上文一致：**文件级 diff** 判定，**不用 `git cherry`**。三组：A tip 是 main 祖先（有 merge 提交）；B 补丁等价、已被 main 后续版本改写取代；C 内容不在 main，逐条判定。**状态只三种**：`待删`（内容已在 main 或被取代）、`保留`（有唯一内容/进行中工作）、`待 Ops 确认`（worktree 占用未清）。**本节只登记，一个指针都没动。**
+口径与上文一致：**文件级 diff** 判定，**不用 `git cherry`**。三组：A tip 是 main 祖先（有 merge 提交）；B 补丁等价、已被 main 后续版本改写取代；C 内容不在 main，逐条判定。**状态只两种**：`归档候选`（内容已在 main 或被取代；**须用户本人明确授权后**才可删）、`保留`（有唯一内容或进行中工作）；`待 Ops 确认` 是归档候选的子集，不单列。**本节只登记，一个指针都没动。**
 
 本节的 Bot 侧草稿是 `plan/branch-archive.md`（计划Plan 私有 workspace），以**本文件**为准。
 
@@ -99,145 +99,145 @@
 
 | 分支 | tip | 内容去向（merge 提交 + 笔题） | 状态 |
 | --- | --- | --- | --- |
-| `chore/ciphertext-key-preflight` | `8551f7e` | `8b4c11abfc89`（feat(ops): read-only ciphertext decryptabili） | 待删 |
-| `chore/compose-logging-cap` | `eb81af4` | `8ef2eb2858ed`（chore(compose): cap json-file container logs） | 待删 |
-| `chore/d3-worker-runtime` | `c7436b2` | `70ab04f1baa3`（docs(d3): record real degraded evidence, the） | 待删 |
-| `contract/d1-declarations` | `77afe34` | `9c6852875713`（feat(contract): publish F11 campaign runtime） | 待删 |
-| `contract/g10-428-declarations` | `dbbd0d0` | `af583eb00980`（contract(g10): 428 只留在可达 operation 上，共享错误集不再） | 待删 |
-| `contract/idempotency-key-pattern` | `202b300` | `9e952047c354`（fix(evidence): recheck --out 目录不存在时自建，--chec） | 待删 |
-| `contract/rev003-batch2` | `33bec4c` | `7c1ef822b4da`（fix(rev003): inline exports download-ticket ） | 待删 |
-| `contract/rev003-decl` | `f71dfa7` | `bf6a54e2a6ad`（test(rev003): assert header required flags a） | 待删 |
-| `debt-c-collation` | `3a83b63` | `08987022de51`（docs(debt-g1): correct downgrade comment: ol） | 待删 |
-| `docs-500-row` | `c6e1e3c` | `a450a322e0be`（docs(api): add the 500 INTERNAL row to the e） | 待删 |
-| `docs-archive-queue-g6` | `6c41acd` | `4a12d43788f0`（docs(delivery): queue merged g6/docs branche） | 待删 |
-| `docs-d-notrun-c-basis` | `8bb3833` | `fc4b1c603d88`（docs(debt-d): refresh not_run list at 9e9520） | 待删 |
-| `docs-d11-ledger-openapi` | `a9a1785` | `08fb641e68dd`（docs(delivery): retitle D11 row as the endpo） | 待删 |
-| `docs-debt-c-row` | `920ca6d` | `a011c2a81410`（docs(delivery): refresh C-row pattern/428 st） | 待删 |
-| `docs-debt-ledger-counts` | `bf9f6d4` | `17d3010219e1`（docs(debt-ledger): refresh contract counts t） | 待删 |
-| `docs-e5b-500-note` | `7a2ce6f` | `402cd5174e06`（docs(api): state the 500 INTERNAL落点 for idem） | 待删 |
-| `docs-e5b-close` | `ba81ab8` | `31d143073daa`（docs(tasks): record E5b idempotency readback） | 待删 |
-| `docs-final-gate-backfill` | `671021f` | `f84d6bbe9038`（docs(delivery): backfill final gate receipt ） | 待删 |
-| `docs-g10-row` | `6503182` | `9a9f7cf81b76`（docs(debt-g10): mark 428 reachability closed） | 待删 |
-| `docs-g6-3c-runbook-tasks` | `1069d41` | `8c752817de0f`（docs(delivery): record G6 3c batch, cumulati） | 待删 |
-| `docs-g6-3d-ledger` | `cb2265c` | `c5846de0884a`（docs(delivery): record G6 3d batch, defer cu） | 待删 |
-| `docs-g6-3e-split-fix` | `53b3afa` | `d3c83c65a2e3`（docs(delivery): align 3e/3f column split wit） | 待删 |
-| `docs-g6-3g-56-backfill` | `2e81472` | `6dea9ec569a7`（docs(delivery): 回填 3g 复验矩阵 #5/#6（QA 绑 8da8b1） | 待删 |
-| `docs-g6-3g-reverify-backfill` | `1cb6a3f` | `7f6534ffda41`（docs(delivery): backfill 3g re-verification ） | 待删 |
-| `docs-g6-3g-reverify-matrix` | `ce10bb6` | `f2e0d6c4721b`（docs(delivery): add 3g retained composite-ch） | 待删 |
-| `docs-g6-b3-batches` | `a058f3d` | `edbb07dfdeff`（docs(delivery): map the G6 third-batch ledge） | 待删 |
-| `docs-g6-b3-ledger` | `9a70523` | `4c88e882c2f5`（docs(delivery): ledger the G6 third batch (4） | 待删 |
-| `docs-g6-b3-ledger-fix` | `89b32a2` | `ba548fccc75e`（docs(delivery): correct the constraint-name ） | 待删 |
-| `docs-g6-b3-livedb` | `363b66a` | `a2e1849839bb`（docs(delivery): record the live-DB result fo） | 待删 |
-| `docs-g6-closeout-45` | `5631dd0` | `a8e29279aee5`（docs(delivery): close out G6 batch 3 - all 4） | 待删 |
-| `docs-g6-closeout-criteria` | `d23a184` | `b524dcf4c028`（docs(delivery): record G6 closeout check cri） | 待删 |
-| `docs-g6b3-45` | `5509a3e` | `0b1300ad52e7`（docs(delivery): state that runtime enum case） | 待删 |
-| `docs-g7-row` | `2c77496` | `91255940a711`（docs(debt-g7): mark G7 PATCH declarations cl） | 待删 |
-| `docs-g9-p0` | `ff0e152` | `bb8108210795`（docs(delivery): sync G9 skip detection and r） | 待删 |
-| `docs-g9-row` | `59dbe7c` | `a01bf8d33aa2`（docs(delivery): add G4 downgrade precheck fo） | 待删 |
-| `docs-gitignore-note` | `0775ef1` | `226bc4447b2c`（docs(readme): record that .agents and .ruv-s） | 待删 |
-| `docs-ledger-e5-16green` | `b5c8e4c` | `b644f6eede40`（docs(debt-ledger): record E5 port as 16 gree） | 待删 |
-| `docs-ledger-e5b-p1` | `b1de539` | `186230b007b1`（docs(debt-ledger): upgrade E5b to a P1 defec） | 待删 |
-| `docs-ledger-flk1-datapoint` | `5145f8b` | `a5eeb4457a29`（docs(debt-ledger): add the 1213 deadlock dat） | 待删 |
-| `docs-ledger-g9-skip` | `8486bcb` | `5d68cabe50af`（docs(debt-ledger): register G6 skip-guard mi） | 待删 |
-| `docs-nopad-early-migrations` | `72ca5e3` | `444e10aa353a`（docs(g6): align NO PAD wording in four early） | 待删 |
-| `docs-openapi-ts-expressiveness` | `fdc4e92` | `dd7665c56773`（docs(adr): record OpenAPI TypeScript express） | 待删 |
-| `docs-schema-counts` | `2ce5c96` | `3bc1b7af6167`（docs: unify handwritten OpenAPI counts at th） | 待删 |
-| `docs-stage3-archive` | `e1cf559` | `1691751e9a31`（docs(delivery): record the G6-P1 six columns） | 待删 |
-| `docs/c-flake` | `4fa8379` | `fc6b3b988f8e`（docs(debt): record FLK-1 known flaky campaig） | 待删 |
-| `docs/d2-g1-closeout` | `d8929b8` | `903abf477e30`（docs(debt): close D2 on the QA runtime recei） | 待删 |
-| `docs/d3-close-d9-probe` | `0e2f029` | `33fe32c020a0`（docs(debt): close D3 on the factory-entry re） | 待删 |
-| `docs/d3-closeout-and-env` | `6bbbb7f` | `0de3a36837f3`（docs(debt): close D3 out and record the cont） | 待删 |
-| `docs/d3-entry-defect` | `15a3f78` | `31a59d91c070`（docs(debt): reopen D3 on the worker entry mo） | 待删 |
-| `docs/d9-close` | `5eb43c1` | `7497e50d1307`（docs(debt): close D9 and record the stage-3 ） | 待删 |
-| `docs/d9-limits-prose-v2` | `9937ff1` | `8f6855584821`（docs(t04c): list media error codes and recor） | 待删 |
-| `docs/debt-d1-closeout-main` | `545dfa7` | `a0619a700ffc`（docs(debt): record the D1 closeout, 204/256 ） | 待删 |
-| `docs/debt-g1-g8-dates` | `d9fc486` | `4eaae0d55223`（docs(delivery): close G1, fix G8 dangling SH） | 待删 |
-| `docs/debt-g10-428-overshoot` | `e1927f4` | `88817b177933`（docs(delivery): record G10 (shared ERROR_RES） | 待删 |
-| `docs/debt-g6-closed` | `2305550` | `02b155dd9a9f`（docs(delivery): close G6 - no single-column ） | 待删 |
-| `docs/debt-ledger-d1-d8` | `5b4e3a2` | `e55fdbc4bc72`（docs(debt): record the full D1-D8 ledger and） | 待删 |
-| `docs/f06.02c-p4` | `4f5a24d` | `dbaf1ffaa734`（docs(f06.02c): fix enqueue order prose in AP） | 待删 |
-| `docs/g6-3b-nopad-wording` | `5c4b330` | `347c6eca716c`（docs(g6-3b): 修正 NO PAD 口径注释，纯注释无行为变更） | 待删 |
-| `docs/g6-e` | `80311de` | `67f401576e90`（docs(debt): E1 closed by D6, E3 declaration ） | 待删 |
-| `docs/g6-nopad-docstrings` | `f72e17f` | `68b7dbab0039`（docs(g6): 修正 3a/P0/P1 的 NO PAD 措辞，纯注释无行为变更） | 待删 |
-| `docs/media-scope-gate-labels` | `a32739f` | `a6c4a341765e`（docs(debt): label historical contract counts） | 待删 |
-| `docs/post-merge-ledger` | `4a13daa` | `042ff0e71a6a`（docs(ledger): sync post-merge status for d2d） | 待删 |
-| `docs/t04c-contract-freeze` | `27a029a` | `090b48e249c7`（docs(t04c): freeze the F06.02 media outbound） | 待删 |
-| `docs/t04c-decisions-v2` | `f2f6eb6` | `e3d50066e394`（docs(t04c): settle the three open contract d） | 待删 |
-| `docs/t04c-gate-and-contract-baseline` | `22fad67` | `9f11871af952`（docs(debt): require the contract suite befor） | 待删 |
-| `docs/t04c-stage3-ledger` | `b450ae0` | `49b759d68f11`（docs(t04c): record the stage-3 follow-ups D1） | 待删 |
-| `docs/work-log-db-incident` | `4565183` | `c6904b9b751a`（docs(work-log): 记清理误删 QA 专库致 3f+3h 复验作废（教训与签） | 待删 |
-| `docs/work-log-g6-3d` | `99dcb83` | `4da5a4ab29b7`（docs(work-log): 记 3d 七列与 NO PAD docstring 措辞） | 待删 |
-| `docs/work-log-g6-3d-docs` | `9233de3` | `bb6d9e0d5c25`（docs(work-log): 记 3d 台账与 3e/3f 归属修正两笔（2 条）） | 待删 |
-| `docs/work-log-g6-closeout` | `2895493` | `9e7a4e1f52e2`（docs(work-log): 记 3e、3f+3h 与 3g 七条结案（3 条）） | 待删 |
-| `docs/work-log-g6-third-batch` | `bd65905` | `1a47a40cacf4`（docs(work-log): 记 3c 合入、NO PAD 注释笔、§8 回填与 RU） | 待删 |
-| `docs/work-log-night-batch` | `0c0bfe6` | `89dbb5671d0f`（docs(work-log): 记 G6 收口/终局门禁回执/3e follow-up/） | 待删 |
-| `e5-idempotency-expiry` | `ef850ac` | `1f9ba9e511a9`（test(e5): drop expired-readback red cases, k） | 待删 |
-| `evidence-b-428-baseline-frozen` | `b7dcf73` | `2864be9c58cc`（evidence(b-428): 冻结 G10 前基线并重生成 G10 后事实基线（af） | 待删 |
-| `feat-f11-template-send` | `c01542c` | `227fd42dfc4b`（feat(f06.02c): dispatch template sends and r） | 待删 |
-| `feat-f11-template-send-int` | `8a7dea3` | `227fd42dfc4b`（fix(f06.02c): restore eager shared suppressi） | 待删 |
-| `feat/b2-a-attachment-preview` | `368e95e` | `2fe2cf2f95fe`（feat(b2-a): preview PDF message attachments ） | 待删 |
-| `feat/b2-b-image-preview` | `47cb742` | `455f39a7102c`（test(b2-b): bound a hundred-image conversati） | 待删 |
-| `feat/d10-conv-failure-reasons` | `1f463a6` | `5eff78a97a4e`（fix(d10): restrict failure reasons to the tw） | 待删 |
-| `feat/d11-media-library` | `c93bef7` | `249fe6dc09eb`（fix(d11): compare attachment MIME bytes exac） | 待删 |
-| `feat/d3-campaign-worker-entry` | `7eebd48` | `752c40ee25c9`（feat(d3): add campaign worker entrypoint and） | 待删 |
-| `feat/f11-template-send-fe` | `5f3c429` | `227fd42dfc4b`（fix(f06.02c): drive template basis copy from） | 待删 |
-| `feat/fe-generic-failure-copy` | `bdb497b` | `a552c802e35b`（fix(conversations): do not suggest retrying ） | 待删 |
-| `feat/fe-internal-send-error` | `b5ca717` | `259fc059a2bf`（fix(conversations): treat 500 INTERNAL sends） | 待删 |
-| `feat/fe-send-inflight-guard` | `442b376` | `dad23974f34f`（fix(conversations): block a second text send） | 待删 |
-| `feat/media-library-picker` | `3a3aaac` | `e7c22cb90209`（docs(d11): note that the picker harness is o） | 待删 |
-| `feat/picker-e2e-real` | `eab76ee` | `d532f6375976`（fix(d11): put Service on PYTHONPATH so the r） | 待删 |
-| `feat/picker-harness-gate` | `1dc5f8b` | `581c126ce91b`（test(d11): expose the picker browser harness） | 待删 |
-| `feat/t04c-conv-timeline-fe` | `f7018aa` | `c454a8df9101`（feat(t04c): send media from the conversation） | 待删 |
-| `feat/t04c-outbound-media` | `7eae8a2` | `8e2b68f809d6`（test(t04c): align media schema test with the） | 待删 |
-| `feat/t04c-probe-guards` | `2b1d536` | `4a222fb5e52e`（feat(t04c): validate the sendMedia media typ） | 待删 |
-| `fix/d1-dependent-required` | `2c04257` | `136f56624934`（fix(debt-d1): declare dependentRequired pres） | 待删 |
-| `fix/d10-message-error-code` | `e39c8bc` | `5eff78a97a4e`（feat(d10): expose the message error_code in ） | 待删 |
-| `fix/d3-lock-wait-log` | `b9e4591` | `b787bfc9d04d`（fix(d3): announce the singleton lock wait be） | 待删 |
-| `fix/d3-worker-hardening` | `b56fc1e` | `daf7b099a438`（fix(d3): stop a worker that lost its lease f） | 待删 |
-| `fix/d3-worker-model-registry` | `5aafa14` | `4beacea58e78`（fix(d3): register every ORM model for worker） | 待删 |
-| `fix/d9-text-replay-order` | `88759c7` | `a552fa510c57`（fix(d9): replay text intents before mutable ） | 待删 |
-| `fix/debt-d1-batch2-breaking` | `7eafde3` | `2a4b988c334c`（fix(d1): close the campaign status and valid） | 待删 |
-| `fix/debt-d1-batch2-safe` | `5215ba5` | `79a03b15acb2`（fix(d1): type campaign validation errors and） | 待删 |
-| `fix/debt-d1-client-types` | `89dcc8d` | `adcc2aa1b0f5`（fix(d1): align handwritten campaign client t） | 待删 |
-| `fix/debt-d1-client-types-breaking` | `a5d491b` | `44da6a11b96c`（fix(d1): narrow handwritten campaign status ） | 待删 |
-| `fix/debt-d1-contract-semantics` | `042ff0e` | `8ef2eb2858ed`（Merge docs/post-merge-ledger: sync ledger st） | 待删 |
-| `fix/debt-d4-idempotency-expiry` | `6ca331f` | `99591a0a70d0`（fix(debt-d4): 幂等过期记录不得复用，删除按 (tenant_id,id) ） | 待删 |
-| `fix/debt-d5-fixtures-rebased` | `75dbf40` | `80389e49fda4`（test: harden F11 private handoff and verify ） | 待删 |
-| `fix/debt-d6-signing-config` | `2157f3d` | `e88e355ed050`（fix(debt-d6): 签名配置必填并统一测试/CI 密钥来源） | 待删 |
-| `fix/debt-d7-dead-code` | `b002f12` | `e69bea92737f`（refactor(debt-d7): 删除零调用死代码（campaign cursor ） | 待删 |
-| `fix/debt-d8-online-members-rebased` | `1b8921f` | `f2e2dd8e208b`（fix(d8): close online-member cache and integ） | 待删 |
-| `fix/debt-idempotency-unify` | `24d5b0d` | `65ab5b6b5823`（fix(debt): unify idempotency expiry across c） | 待删 |
-| `fix/e5b-idempotency-readback` | `d5ed768` | `e8d298b2b758`（fix(e5b): never mask exhausted idempotency r） | 待删 |
-| `fix/g6-b3c-audit-identity-bytes` | `c15276f` | `fe5dc2397b3e`（feat(g6-3c): 审计/身份/授权九列枚举 CHECK 收紧为字节精确） | 待删 |
-| `fix/g6-b3d-privacy-consent-bytes` | `22b998d` | `2d95efe4fb9b`（feat(g6-3d): 隐私/支持访问/额度/同意七列枚举 CHECK 收紧为字节精确） | 待删 |
-| `fix/g6-b3e-auth-inbox-bytes` | `dafc8b3` | `962f620b51ca`（fix(g6): 3e 认证挑战/会话/配置/收件箱六列枚举字节精确（e5b9c3a7d） | 待删 |
-| `fix/g6-b3e-internal-bytes` | `2d95efe` | `4da5a4ab29b7`（merge: G6 3d 隐私/同意/额度七列字节精确（22b998d，Arch PAS） | 待删 |
-| `fix/g6-b3f3h-privacy-policy-bytes` | `8da8b1f` | `efbe324a39c7`（fix(g6): 3f+3h down 逐字恢复 download_tickets.su） | 待删 |
-| `fix/g6-files-bytes` | `0c13ae3` | `9481f05cde76`（fix(g6): one ALTER per table, model sync, re） | 待删 |
-| `fix/g6-p0-status-bytes` | `f038ea5` | `08356b64c31c`（fix(g6-p0): make three status columns byte-e） | 待删 |
-| `fix/g6-p1-remaining-bytes` | `6eba5d1` | `ca8cd9936e50`（fix(g6-p1): make the remaining six enum colu） | 待删 |
-| `fix/g6-rest-columns` | `9706f70` | `51b61349a5dc`（test(g6): pass status bind in identity seed ） | 待删 |
-| `fix/g9-skip-detection` | `4810e89` | `1a2bf3b74c28`（fix(g9): match the escaped string literals M） | 待删 |
-| `fix/tsh-1-fake-timers` | `0166089` | `28bf678612ab`（test(admin): restore real timers after Campa） | 待删 |
-| `g7-verify-drift` | `2864be9` | `02b155dd9a9f`（merge: 冻结 G10 前基线并重生成 205 事实基线（b7dcf73，evide） | 待删 |
-| `infra-env-readme-port` | `d2d153e` | `9dcf45eb44fa`（docs(infra): port required-env first-clone s） | 待删 |
-| `merge/candidate-rev003` | `7c1ef82` | `d2dfc6dd82df`（merge: include REV-003 export ticket 410 sch） | 待删 |
-| `night/20261125T095223Z` | `92527cd` | `bf6a54e2a6ad`（docs(debt): close historical review states a） | 待删 |
-| `night/20261125T100003Z` | `cfa3a5c` | `bf6a54e2a6ad`（docs(debt): record narrow REV-003 sign-off a） | 待删 |
-| `night/20261125T101618Z` | `0c21b37` | `bf6a54e2a6ad`（docs(debt): track Job retry ASCII schema gap） | 待删 |
-| `night/20261125T103145Z` | `0c21b37` | `bf6a54e2a6ad`（docs(debt): track Job retry ASCII schema gap） | 待删 |
-| `night/20261125T104839Z` | `0c21b37` | `bf6a54e2a6ad`（docs(debt): track Job retry ASCII schema gap） | 待删 |
-| `night/20261126T020153Z` | `788ddb7` | `5eff78a97a4e`（docs(debt): mark D10 in progress with the fr） | 待删 |
-| `night/20261126T021650Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 待删 |
-| `night/20261126T024824Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 待删 |
-| `night/20261126T030353Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 待删 |
-| `night/20261126T032356Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 待删 |
-| `night/20261126T033714Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 待删 |
-| `ops-checkfast-0a27552` | `e431edf` | `92835ac5c6d9`（ops: harden stale MySQL cleanup apply） | 待删 |
-| `qa-p2-template-worker` | `8aa4a0a` | `227fd42dfc4b`（chore(api-client): regenerate schema for f06） | 待删 |
-| `test/ac0602-media-e2e` | `e6f255d` | `2069d8539484`（test(ac0602): add media upload->send end-to-） | 待删 |
-| `test/g6-3e-exact-constraint-assert` | `48efd23` | `e0970c5c08c1`（test(g6): 3e 回归改精确约束名比较，杜绝子串假绿（收口 follow-up）） | 待删 |
-| `tmp-adr-merge` | `5ef5ef9` | `dd7665c56773`（docs(adr): align header and index the ADR fr） | 待删 |
+| `chore/ciphertext-key-preflight` | `8551f7e` | `8b4c11abfc89`（feat(ops): read-only ciphertext decryptabili） | 归档候选 |
+| `chore/compose-logging-cap` | `eb81af4` | `8ef2eb2858ed`（chore(compose): cap json-file container logs） | 归档候选 |
+| `chore/d3-worker-runtime` | `c7436b2` | `70ab04f1baa3`（docs(d3): record real degraded evidence, the） | 归档候选 |
+| `contract/d1-declarations` | `77afe34` | `9c6852875713`（feat(contract): publish F11 campaign runtime） | 归档候选 |
+| `contract/g10-428-declarations` | `dbbd0d0` | `af583eb00980`（contract(g10): 428 只留在可达 operation 上，共享错误集不再） | 归档候选 |
+| `contract/idempotency-key-pattern` | `202b300` | `9e952047c354`（fix(evidence): recheck --out 目录不存在时自建，--chec） | 归档候选 |
+| `contract/rev003-batch2` | `33bec4c` | `7c1ef822b4da`（fix(rev003): inline exports download-ticket ） | 归档候选 |
+| `contract/rev003-decl` | `f71dfa7` | `bf6a54e2a6ad`（test(rev003): assert header required flags a） | 归档候选 |
+| `debt-c-collation` | `3a83b63` | `08987022de51`（docs(debt-g1): correct downgrade comment: ol） | 归档候选 |
+| `docs-500-row` | `c6e1e3c` | `a450a322e0be`（docs(api): add the 500 INTERNAL row to the e） | 归档候选 |
+| `docs-archive-queue-g6` | `6c41acd` | `4a12d43788f0`（docs(delivery): queue merged g6/docs branche） | 归档候选 |
+| `docs-d-notrun-c-basis` | `8bb3833` | `fc4b1c603d88`（docs(debt-d): refresh not_run list at 9e9520） | 归档候选 |
+| `docs-d11-ledger-openapi` | `a9a1785` | `08fb641e68dd`（docs(delivery): retitle D11 row as the endpo） | 归档候选 |
+| `docs-debt-c-row` | `920ca6d` | `a011c2a81410`（docs(delivery): refresh C-row pattern/428 st） | 归档候选 |
+| `docs-debt-ledger-counts` | `bf9f6d4` | `17d3010219e1`（docs(debt-ledger): refresh contract counts t） | 归档候选 |
+| `docs-e5b-500-note` | `7a2ce6f` | `402cd5174e06`（docs(api): state the 500 INTERNAL落点 for idem） | 归档候选 |
+| `docs-e5b-close` | `ba81ab8` | `31d143073daa`（docs(tasks): record E5b idempotency readback） | 归档候选 |
+| `docs-final-gate-backfill` | `671021f` | `f84d6bbe9038`（docs(delivery): backfill final gate receipt ） | 归档候选 |
+| `docs-g10-row` | `6503182` | `9a9f7cf81b76`（docs(debt-g10): mark 428 reachability closed） | 归档候选 |
+| `docs-g6-3c-runbook-tasks` | `1069d41` | `8c752817de0f`（docs(delivery): record G6 3c batch, cumulati） | 归档候选 |
+| `docs-g6-3d-ledger` | `cb2265c` | `c5846de0884a`（docs(delivery): record G6 3d batch, defer cu） | 归档候选 |
+| `docs-g6-3e-split-fix` | `53b3afa` | `d3c83c65a2e3`（docs(delivery): align 3e/3f column split wit） | 归档候选 |
+| `docs-g6-3g-56-backfill` | `2e81472` | `6dea9ec569a7`（docs(delivery): 回填 3g 复验矩阵 #5/#6（QA 绑 8da8b1） | 归档候选 |
+| `docs-g6-3g-reverify-backfill` | `1cb6a3f` | `7f6534ffda41`（docs(delivery): backfill 3g re-verification ） | 归档候选 |
+| `docs-g6-3g-reverify-matrix` | `ce10bb6` | `f2e0d6c4721b`（docs(delivery): add 3g retained composite-ch） | 归档候选 |
+| `docs-g6-b3-batches` | `a058f3d` | `edbb07dfdeff`（docs(delivery): map the G6 third-batch ledge） | 归档候选 |
+| `docs-g6-b3-ledger` | `9a70523` | `4c88e882c2f5`（docs(delivery): ledger the G6 third batch (4） | 归档候选 |
+| `docs-g6-b3-ledger-fix` | `89b32a2` | `ba548fccc75e`（docs(delivery): correct the constraint-name ） | 归档候选 |
+| `docs-g6-b3-livedb` | `363b66a` | `a2e1849839bb`（docs(delivery): record the live-DB result fo） | 归档候选 |
+| `docs-g6-closeout-45` | `5631dd0` | `a8e29279aee5`（docs(delivery): close out G6 batch 3 - all 4） | 归档候选 |
+| `docs-g6-closeout-criteria` | `d23a184` | `b524dcf4c028`（docs(delivery): record G6 closeout check cri） | 归档候选 |
+| `docs-g6b3-45` | `5509a3e` | `0b1300ad52e7`（docs(delivery): state that runtime enum case） | 归档候选 |
+| `docs-g7-row` | `2c77496` | `91255940a711`（docs(debt-g7): mark G7 PATCH declarations cl） | 归档候选 |
+| `docs-g9-p0` | `ff0e152` | `bb8108210795`（docs(delivery): sync G9 skip detection and r） | 归档候选 |
+| `docs-g9-row` | `59dbe7c` | `a01bf8d33aa2`（docs(delivery): add G4 downgrade precheck fo） | 归档候选 |
+| `docs-gitignore-note` | `0775ef1` | `226bc4447b2c`（docs(readme): record that .agents and .ruv-s） | 归档候选 |
+| `docs-ledger-e5-16green` | `b5c8e4c` | `b644f6eede40`（docs(debt-ledger): record E5 port as 16 gree） | 归档候选 |
+| `docs-ledger-e5b-p1` | `b1de539` | `186230b007b1`（docs(debt-ledger): upgrade E5b to a P1 defec） | 归档候选 |
+| `docs-ledger-flk1-datapoint` | `5145f8b` | `a5eeb4457a29`（docs(debt-ledger): add the 1213 deadlock dat） | 归档候选 |
+| `docs-ledger-g9-skip` | `8486bcb` | `5d68cabe50af`（docs(debt-ledger): register G6 skip-guard mi） | 归档候选 |
+| `docs-nopad-early-migrations` | `72ca5e3` | `444e10aa353a`（docs(g6): align NO PAD wording in four early） | 归档候选 |
+| `docs-openapi-ts-expressiveness` | `fdc4e92` | `dd7665c56773`（docs(adr): record OpenAPI TypeScript express） | 归档候选 |
+| `docs-schema-counts` | `2ce5c96` | `3bc1b7af6167`（docs: unify handwritten OpenAPI counts at th） | 归档候选 |
+| `docs-stage3-archive` | `e1cf559` | `1691751e9a31`（docs(delivery): record the G6-P1 six columns） | 归档候选 |
+| `docs/c-flake` | `4fa8379` | `fc6b3b988f8e`（docs(debt): record FLK-1 known flaky campaig） | 归档候选 |
+| `docs/d2-g1-closeout` | `d8929b8` | `903abf477e30`（docs(debt): close D2 on the QA runtime recei） | 归档候选 |
+| `docs/d3-close-d9-probe` | `0e2f029` | `33fe32c020a0`（docs(debt): close D3 on the factory-entry re） | 归档候选 |
+| `docs/d3-closeout-and-env` | `6bbbb7f` | `0de3a36837f3`（docs(debt): close D3 out and record the cont） | 归档候选 |
+| `docs/d3-entry-defect` | `15a3f78` | `31a59d91c070`（docs(debt): reopen D3 on the worker entry mo） | 归档候选 |
+| `docs/d9-close` | `5eb43c1` | `7497e50d1307`（docs(debt): close D9 and record the stage-3 ） | 归档候选 |
+| `docs/d9-limits-prose-v2` | `9937ff1` | `8f6855584821`（docs(t04c): list media error codes and recor） | 归档候选 |
+| `docs/debt-d1-closeout-main` | `545dfa7` | `a0619a700ffc`（docs(debt): record the D1 closeout, 204/256 ） | 归档候选 |
+| `docs/debt-g1-g8-dates` | `d9fc486` | `4eaae0d55223`（docs(delivery): close G1, fix G8 dangling SH） | 归档候选 |
+| `docs/debt-g10-428-overshoot` | `e1927f4` | `88817b177933`（docs(delivery): record G10 (shared ERROR_RES） | 归档候选 |
+| `docs/debt-g6-closed` | `2305550` | `02b155dd9a9f`（docs(delivery): close G6 - no single-column ） | 归档候选 |
+| `docs/debt-ledger-d1-d8` | `5b4e3a2` | `e55fdbc4bc72`（docs(debt): record the full D1-D8 ledger and） | 归档候选 |
+| `docs/f06.02c-p4` | `4f5a24d` | `dbaf1ffaa734`（docs(f06.02c): fix enqueue order prose in AP） | 归档候选 |
+| `docs/g6-3b-nopad-wording` | `5c4b330` | `347c6eca716c`（docs(g6-3b): 修正 NO PAD 口径注释，纯注释无行为变更） | 归档候选 |
+| `docs/g6-e` | `80311de` | `67f401576e90`（docs(debt): E1 closed by D6, E3 declaration ） | 归档候选 |
+| `docs/g6-nopad-docstrings` | `f72e17f` | `68b7dbab0039`（docs(g6): 修正 3a/P0/P1 的 NO PAD 措辞，纯注释无行为变更） | 归档候选 |
+| `docs/media-scope-gate-labels` | `a32739f` | `a6c4a341765e`（docs(debt): label historical contract counts） | 归档候选 |
+| `docs/post-merge-ledger` | `4a13daa` | `042ff0e71a6a`（docs(ledger): sync post-merge status for d2d） | 归档候选 |
+| `docs/t04c-contract-freeze` | `27a029a` | `090b48e249c7`（docs(t04c): freeze the F06.02 media outbound） | 归档候选 |
+| `docs/t04c-decisions-v2` | `f2f6eb6` | `e3d50066e394`（docs(t04c): settle the three open contract d） | 归档候选 |
+| `docs/t04c-gate-and-contract-baseline` | `22fad67` | `9f11871af952`（docs(debt): require the contract suite befor） | 归档候选 |
+| `docs/t04c-stage3-ledger` | `b450ae0` | `49b759d68f11`（docs(t04c): record the stage-3 follow-ups D1） | 归档候选 |
+| `docs/work-log-db-incident` | `4565183` | `c6904b9b751a`（docs(work-log): 记清理误删 QA 专库致 3f+3h 复验作废（教训与签） | 归档候选 |
+| `docs/work-log-g6-3d` | `99dcb83` | `4da5a4ab29b7`（docs(work-log): 记 3d 七列与 NO PAD docstring 措辞） | 归档候选 |
+| `docs/work-log-g6-3d-docs` | `9233de3` | `bb6d9e0d5c25`（docs(work-log): 记 3d 台账与 3e/3f 归属修正两笔（2 条）） | 归档候选 |
+| `docs/work-log-g6-closeout` | `2895493` | `9e7a4e1f52e2`（docs(work-log): 记 3e、3f+3h 与 3g 七条结案（3 条）） | 归档候选 |
+| `docs/work-log-g6-third-batch` | `bd65905` | `1a47a40cacf4`（docs(work-log): 记 3c 合入、NO PAD 注释笔、§8 回填与 RU） | 归档候选 |
+| `docs/work-log-night-batch` | `0c0bfe6` | `89dbb5671d0f`（docs(work-log): 记 G6 收口/终局门禁回执/3e follow-up/） | 归档候选 |
+| `e5-idempotency-expiry` | `ef850ac` | `1f9ba9e511a9`（test(e5): drop expired-readback red cases, k） | 归档候选 |
+| `evidence-b-428-baseline-frozen` | `b7dcf73` | `2864be9c58cc`（evidence(b-428): 冻结 G10 前基线并重生成 G10 后事实基线（af） | 归档候选 |
+| `feat-f11-template-send` | `c01542c` | `227fd42dfc4b`（feat(f06.02c): dispatch template sends and r） | 归档候选 |
+| `feat-f11-template-send-int` | `8a7dea3` | `227fd42dfc4b`（fix(f06.02c): restore eager shared suppressi） | 归档候选 |
+| `feat/b2-a-attachment-preview` | `368e95e` | `2fe2cf2f95fe`（feat(b2-a): preview PDF message attachments ） | 归档候选 |
+| `feat/b2-b-image-preview` | `47cb742` | `455f39a7102c`（test(b2-b): bound a hundred-image conversati） | 归档候选 |
+| `feat/d10-conv-failure-reasons` | `1f463a6` | `5eff78a97a4e`（fix(d10): restrict failure reasons to the tw） | 归档候选 |
+| `feat/d11-media-library` | `c93bef7` | `249fe6dc09eb`（fix(d11): compare attachment MIME bytes exac） | 归档候选 |
+| `feat/d3-campaign-worker-entry` | `7eebd48` | `752c40ee25c9`（feat(d3): add campaign worker entrypoint and） | 归档候选 |
+| `feat/f11-template-send-fe` | `5f3c429` | `227fd42dfc4b`（fix(f06.02c): drive template basis copy from） | 归档候选 |
+| `feat/fe-generic-failure-copy` | `bdb497b` | `a552c802e35b`（fix(conversations): do not suggest retrying ） | 归档候选 |
+| `feat/fe-internal-send-error` | `b5ca717` | `259fc059a2bf`（fix(conversations): treat 500 INTERNAL sends） | 归档候选 |
+| `feat/fe-send-inflight-guard` | `442b376` | `dad23974f34f`（fix(conversations): block a second text send） | 归档候选 |
+| `feat/media-library-picker` | `3a3aaac` | `e7c22cb90209`（docs(d11): note that the picker harness is o） | 归档候选 |
+| `feat/picker-e2e-real` | `eab76ee` | `d532f6375976`（fix(d11): put Service on PYTHONPATH so the r） | 归档候选 |
+| `feat/picker-harness-gate` | `1dc5f8b` | `581c126ce91b`（test(d11): expose the picker browser harness） | 归档候选 |
+| `feat/t04c-conv-timeline-fe` | `f7018aa` | `c454a8df9101`（feat(t04c): send media from the conversation） | 归档候选 |
+| `feat/t04c-outbound-media` | `7eae8a2` | `8e2b68f809d6`（test(t04c): align media schema test with the） | 归档候选 |
+| `feat/t04c-probe-guards` | `2b1d536` | `4a222fb5e52e`（feat(t04c): validate the sendMedia media typ） | 归档候选 |
+| `fix/d1-dependent-required` | `2c04257` | `136f56624934`（fix(debt-d1): declare dependentRequired pres） | 归档候选 |
+| `fix/d10-message-error-code` | `e39c8bc` | `5eff78a97a4e`（feat(d10): expose the message error_code in ） | 归档候选 |
+| `fix/d3-lock-wait-log` | `b9e4591` | `b787bfc9d04d`（fix(d3): announce the singleton lock wait be） | 归档候选 |
+| `fix/d3-worker-hardening` | `b56fc1e` | `daf7b099a438`（fix(d3): stop a worker that lost its lease f） | 归档候选 |
+| `fix/d3-worker-model-registry` | `5aafa14` | `4beacea58e78`（fix(d3): register every ORM model for worker） | 归档候选 |
+| `fix/d9-text-replay-order` | `88759c7` | `a552fa510c57`（fix(d9): replay text intents before mutable ） | 归档候选 |
+| `fix/debt-d1-batch2-breaking` | `7eafde3` | `2a4b988c334c`（fix(d1): close the campaign status and valid） | 归档候选 |
+| `fix/debt-d1-batch2-safe` | `5215ba5` | `79a03b15acb2`（fix(d1): type campaign validation errors and） | 归档候选 |
+| `fix/debt-d1-client-types` | `89dcc8d` | `adcc2aa1b0f5`（fix(d1): align handwritten campaign client t） | 归档候选 |
+| `fix/debt-d1-client-types-breaking` | `a5d491b` | `44da6a11b96c`（fix(d1): narrow handwritten campaign status ） | 归档候选 |
+| `fix/debt-d1-contract-semantics` | `042ff0e` | `8ef2eb2858ed`（Merge docs/post-merge-ledger: sync ledger st） | 归档候选 |
+| `fix/debt-d4-idempotency-expiry` | `6ca331f` | `99591a0a70d0`（fix(debt-d4): 幂等过期记录不得复用，删除按 (tenant_id,id) ） | 归档候选 |
+| `fix/debt-d5-fixtures-rebased` | `75dbf40` | `80389e49fda4`（test: harden F11 private handoff and verify ） | 归档候选 |
+| `fix/debt-d6-signing-config` | `2157f3d` | `e88e355ed050`（fix(debt-d6): 签名配置必填并统一测试/CI 密钥来源） | 归档候选 |
+| `fix/debt-d7-dead-code` | `b002f12` | `e69bea92737f`（refactor(debt-d7): 删除零调用死代码（campaign cursor ） | 归档候选 |
+| `fix/debt-d8-online-members-rebased` | `1b8921f` | `f2e2dd8e208b`（fix(d8): close online-member cache and integ） | 归档候选 |
+| `fix/debt-idempotency-unify` | `24d5b0d` | `65ab5b6b5823`（fix(debt): unify idempotency expiry across c） | 归档候选 |
+| `fix/e5b-idempotency-readback` | `d5ed768` | `e8d298b2b758`（fix(e5b): never mask exhausted idempotency r） | 归档候选 |
+| `fix/g6-b3c-audit-identity-bytes` | `c15276f` | `fe5dc2397b3e`（feat(g6-3c): 审计/身份/授权九列枚举 CHECK 收紧为字节精确） | 归档候选 |
+| `fix/g6-b3d-privacy-consent-bytes` | `22b998d` | `2d95efe4fb9b`（feat(g6-3d): 隐私/支持访问/额度/同意七列枚举 CHECK 收紧为字节精确） | 归档候选 |
+| `fix/g6-b3e-auth-inbox-bytes` | `dafc8b3` | `962f620b51ca`（fix(g6): 3e 认证挑战/会话/配置/收件箱六列枚举字节精确（e5b9c3a7d） | 归档候选 |
+| `fix/g6-b3e-internal-bytes` | `2d95efe` | `4da5a4ab29b7`（merge: G6 3d 隐私/同意/额度七列字节精确（22b998d，Arch PAS） | 归档候选 |
+| `fix/g6-b3f3h-privacy-policy-bytes` | `8da8b1f` | `efbe324a39c7`（fix(g6): 3f+3h down 逐字恢复 download_tickets.su） | 归档候选 |
+| `fix/g6-files-bytes` | `0c13ae3` | `9481f05cde76`（fix(g6): one ALTER per table, model sync, re） | 归档候选 |
+| `fix/g6-p0-status-bytes` | `f038ea5` | `08356b64c31c`（fix(g6-p0): make three status columns byte-e） | 归档候选 |
+| `fix/g6-p1-remaining-bytes` | `6eba5d1` | `ca8cd9936e50`（fix(g6-p1): make the remaining six enum colu） | 归档候选 |
+| `fix/g6-rest-columns` | `9706f70` | `51b61349a5dc`（test(g6): pass status bind in identity seed ） | 归档候选 |
+| `fix/g9-skip-detection` | `4810e89` | `1a2bf3b74c28`（fix(g9): match the escaped string literals M） | 归档候选 |
+| `fix/tsh-1-fake-timers` | `0166089` | `28bf678612ab`（test(admin): restore real timers after Campa） | 归档候选 |
+| `g7-verify-drift` | `2864be9` | `02b155dd9a9f`（merge: 冻结 G10 前基线并重生成 205 事实基线（b7dcf73，evide） | 归档候选 |
+| `infra-env-readme-port` | `d2d153e` | `9dcf45eb44fa`（docs(infra): port required-env first-clone s） | 归档候选 |
+| `merge/candidate-rev003` | `7c1ef82` | `d2dfc6dd82df`（merge: include REV-003 export ticket 410 sch） | 归档候选 |
+| `night/20261125T095223Z` | `92527cd` | `bf6a54e2a6ad`（docs(debt): close historical review states a） | 归档候选 |
+| `night/20261125T100003Z` | `cfa3a5c` | `bf6a54e2a6ad`（docs(debt): record narrow REV-003 sign-off a） | 归档候选 |
+| `night/20261125T101618Z` | `0c21b37` | `bf6a54e2a6ad`（docs(debt): track Job retry ASCII schema gap） | 归档候选 |
+| `night/20261125T103145Z` | `0c21b37` | `bf6a54e2a6ad`（docs(debt): track Job retry ASCII schema gap） | 归档候选 |
+| `night/20261125T104839Z` | `0c21b37` | `bf6a54e2a6ad`（docs(debt): track Job retry ASCII schema gap） | 归档候选 |
+| `night/20261126T020153Z` | `788ddb7` | `5eff78a97a4e`（docs(debt): mark D10 in progress with the fr） | 归档候选 |
+| `night/20261126T021650Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
+| `night/20261126T024824Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
+| `night/20261126T030353Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
+| `night/20261126T032356Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
+| `night/20261126T033714Z` | `b676aad` | `227fd42dfc4b`（docs(debt): close D10 at main@5eff78a） | 归档候选 |
+| `ops-checkfast-0a27552` | `e431edf` | `92835ac5c6d9`（ops: harden stale MySQL cleanup apply） | 归档候选 |
+| `qa-p2-template-worker` | `8aa4a0a` | `227fd42dfc4b`（chore(api-client): regenerate schema for f06） | 归档候选 |
+| `test/ac0602-media-e2e` | `e6f255d` | `2069d8539484`（test(ac0602): add media upload->send end-to-） | 归档候选 |
+| `test/g6-3e-exact-constraint-assert` | `48efd23` | `e0970c5c08c1`（test(g6): 3e 回归改精确约束名比较，杜绝子串假绿（收口 follow-up）） | 归档候选 |
+| `tmp-adr-merge` | `5ef5ef9` | `dd7665c56773`（docs(adr): align header and index the ADR fr） | 归档候选 |
 
 ### 9.2 B 组：补丁已等价在 main、原文案被后续版本改写（9 条）
 
@@ -245,31 +245,31 @@
 
 | 分支 | tip | 内容去向 / 取代者 | 文件级证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| `docs-branch-archive` | `9aa3875` | docs(delivery): port branch archive tabl → 已被 main 现版取代 | +43/−5：`BRANCH-ARCHIVE.md` 行已由 main 现版（E5/D1 现状）取代 | 待删 |
-| `docs-branch-archive-sync` | `c0c6167` | docs(delivery): sync branch archive with → 已被 main 现版取代 | +37/−0：main 是超集，整段已在 | 待删 |
-| `docs-counts-205` | `50926f0` | docs: move handwritten OpenAPI counts to → 已被 main 现版取代 | +21/−1：唯一删除行是旧接管基线句，计数已由后续更新覆盖 | 待删 |
-| `docs-d11-contract` | `9abcddd` | docs(api): D11 message-attachments contr → 已被 main 现版取代 | +4/−1：旧「远期候选契约」段落已由 main 现版改写涵盖 | 待删 |
-| `docs-d11-status` | `76250d9` | docs(status): record D11 message-attachm → 已被 main 现版取代 | +180/−3：删除的 `traceability.json` scope 行在 main:320 有更长现版 | 待删 |
-| `docs-g6-14cols` | `e29191f` | docs(delivery): record G6 as 14 byte-tig → 已被 main 现版取代 | +203/−2：删除行含 G9 旧判定说明（已被 G9 闭合取代） | 待删 |
-| `docs-picker-status` | `58e4739` | docs(status): record D11 picker as imple → 已被 main 现版取代 | +180/−2：旧基线句已由 main 现版取代 | 待删 |
-| `docs-readme-baseline-refresh` | `2f5afbc` | docs(readme): refresh takeover baseline  → 已被 main 现版取代 | +16/−1：旧基线句，main README 已指更新基线 | 待删 |
-| `docs-readme-contract-index` | `a51a3c0` | docs(readme): index the branch archive a → 已被 main 现版取代 | +17/−2：旧 203/253 计数已由 main 现版计数取代 | 待删 |
+| `docs-branch-archive` | `9aa3875` | docs(delivery): port branch archive tabl → 已被 main 现版取代 | +43/−5：`BRANCH-ARCHIVE.md` 行已由 main 现版（E5/D1 现状）取代 | 归档候选 |
+| `docs-branch-archive-sync` | `c0c6167` | docs(delivery): sync branch archive with → 已被 main 现版取代 | +37/−0：main 是超集，整段已在 | 归档候选 |
+| `docs-counts-205` | `50926f0` | docs: move handwritten OpenAPI counts to → 已被 main 现版取代 | +21/−1：唯一删除行是旧接管基线句，计数已由后续更新覆盖 | 归档候选 |
+| `docs-d11-contract` | `9abcddd` | docs(api): D11 message-attachments contr → 已被 main 现版取代 | +4/−1：旧「远期候选契约」段落已由 main 现版改写涵盖 | 归档候选 |
+| `docs-d11-status` | `76250d9` | docs(status): record D11 message-attachm → 已被 main 现版取代 | +180/−3：删除的 `traceability.json` scope 行在 main:320 有更长现版 | 归档候选 |
+| `docs-g6-14cols` | `e29191f` | docs(delivery): record G6 as 14 byte-tig → 已被 main 现版取代 | +203/−2：删除行含 G9 旧判定说明（已被 G9 闭合取代） | 归档候选 |
+| `docs-picker-status` | `58e4739` | docs(status): record D11 picker as imple → 已被 main 现版取代 | +180/−2：旧基线句已由 main 现版取代 | 归档候选 |
+| `docs-readme-baseline-refresh` | `2f5afbc` | docs(readme): refresh takeover baseline  → 已被 main 现版取代 | +16/−1：旧基线句，main README 已指更新基线 | 归档候选 |
+| `docs-readme-contract-index` | `a51a3c0` | docs(readme): index the branch archive a → 已被 main 现版取代 | +17/−2：旧 203/253 计数已由 main 现版计数取代 | 归档候选 |
 
 ### 9.3 C 组：内容不在 main（11 条，逐条判定）
 
 | 分支 | tip | 内容去向 / 判定 | 文件级证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| `chore/debt-ledger` | `e4972cf` | 旧台账（REV-003 batch2 身份声明行）→ **被 main 现版台账重写取代** | +92/−5：删除的 5 行是旧基线/旧 B·C·D 组行文，main 现版逐条更全 | 待删 |
-| `docs/d10-d11-triage` | `d6a9b7d` | D10/D11 triage 旧版 → 已被 main 现版台账取代 | +46/−7：删除行均为旧 D9/D10/D11 行文 | 待删 |
-| `docs/d10-d11-triage-v2` | `c79724f` | 同上 v2（基线 7497e50）→ 已被取代 | +46/−7：同 d10-d11-triage | 待删 |
-| `docs/d9-close-v2` | `81f08d9` | D9 标闭合旧版 → 已被 main 现版取代 | +46/−7：旧 D9/D10/D11/G1 行文 | 待删 |
-| `docs/d9-limits-prose` | `79987d3` | D9 媒体错误码入表 + 台账 → **契约段已被 main 重排取代** | +58/−12：删除行含旧 409/422 表段与旧 T04-A 冻结段，main 现版重写 | 待删 |
-| `docs/ledger-baseline-fix` | `41feeb0` | 旧基线修正 → 已被取代 | +46/−7：同 docs/d9-close-v2 | 待删 |
+| `chore/debt-ledger` | `e4972cf` | 旧台账（REV-003 batch2 身份声明行）→ **被 main 现版台账重写取代** | +92/−5：删除的 5 行是旧基线/旧 B·C·D 组行文，main 现版逐条更全 | 归档候选 |
+| `docs/d10-d11-triage` | `d6a9b7d` | D10/D11 triage 旧版 → 已被 main 现版台账取代 | +46/−7：删除行均为旧 D9/D10/D11 行文 | 归档候选 |
+| `docs/d10-d11-triage-v2` | `c79724f` | 同上 v2（基线 7497e50）→ 已被取代 | +46/−7：同 d10-d11-triage | 归档候选 |
+| `docs/d9-close-v2` | `81f08d9` | D9 标闭合旧版 → 已被 main 现版取代 | +46/−7：旧 D9/D10/D11/G1 行文 | 归档候选 |
+| `docs/d9-limits-prose` | `79987d3` | D9 媒体错误码入表 + 台账 → **契约段已被 main 重排取代** | +58/−12：删除行含旧 409/422 表段与旧 T04-A 冻结段，main 现版重写 | 归档候选 |
+| `docs/ledger-baseline-fix` | `41feeb0` | 旧基线修正 → 已被取代 | +46/−7：同 docs/d9-close-v2 | 归档候选 |
 | `fix-fe-vitest-unocss-inspector` | `cef3522` | **前端FE 今晚的活**：3 个 `vitest.config.ts` 加 `UnoCSS({ inspector: false })`，已报 `cef3522` 待 QA 快验 | 3 文件 +3/−3；`git diff cef3522 main` 仅 vuedemo 一行差异（另两支已含） | 保留（进行中） |
-| `night/20261125T110635Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组，随 `chore/debt-ledger` 处置 | 待删 |
-| `night/20261125T120409Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 待删 |
-| `night/20261125T120622Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 待删 |
-| `test/debt-idempotency-expiry` | `a2daefa` | **E5 源分支，有唯一内容**：7 绿例 + `request_record` helper 未移植进 main | `git diff` 分支侧仍有 19 行测试代码不在 main（参数化幂等过期/重放） | 保留（不删） |
+| `night/20261125T110635Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组，随 `chore/debt-ledger` 处置 | 归档候选 |
+| `night/20261125T120409Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 归档候选 |
+| `night/20261125T120622Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 归档候选 |
+| `test/debt-idempotency-expiry` | `a2daefa` | **E5 历史探针，按原约定保留**（不进归档候选） | Arch 复核（`main@54d430c`）：三组用例与 `request_record` 夹具已由 `1f9ba9e`、`e8d298b` 吸收；`git diff` 差出的 19 行是**旧写法**，不是 19 行未移植的覆盖 | 保留（按原约定） |
 
 ### 9.4 零提交重复（同 tip，随主支处置）
 
@@ -279,6 +279,7 @@
 
 ### 9.5 删除前置（未开动）
 
-- 总账：**待删 148、保留 2、待 Ops 确认 9**（A/B 组 148 条中，Ops 报「近期活跃待确认」的 `docs-g9-row`、`docs-g7-row`、`docs-debt-g1g8`、`docs-debt-g6`、`evidence-b-428-baseline-frozen` 等先按待确认处理，worktree 清空后再删）。
-- 顺序：① Arch 对 C 组做文件级 diff 复核（尤其 `docs/d9-limits-prose` 与 `chore/debt-ledger`）② Ops 核每支的 worktree 占用/脏状态 ③ Chief 过一遍 ④ 计划Plan 逐支 `worktree remove` → `branch -D`，删一支记一支。
-- 例外：`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector` **不在删除清单**。
+- 总账：**归档候选 157、保留 2**（`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector`）。159 是盘点快照，非当前实数——此后新增的 `docs-g5-sdk-compat`、`docs-branch-archive-full`、`docs-g9-row` 等已各自合入/在办，按合入时补登。
+- **授权边界**：Arch 已签的是**内容去向**（绑 `main@54d430c`，9 条历史分支内容均已被主线吸收或替代、不需补合），**删不删不由 Arch 签**。即使 Ops 核完 worktree、Chief 过一遍，**仍须用户本人明确授权**才可删分支或 worktree。
+- 顺序：① Arch 内容去向复核（已完成，2026-11-26）② Ops 核 worktree 占用/脏状态 ③ Chief 过 ④ **用户本人授权** ⑤ 计划Plan 逐支 `worktree remove` → `branch -D`，删一支记一支。
+- 例外：`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector` **不在归档清单**。
