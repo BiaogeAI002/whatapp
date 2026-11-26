@@ -16,8 +16,8 @@ from app.contracts.schemas import (
 from app.core.errors import AUTH_REQUIRED, INVALID_REQUEST
 from app.core.request_id import get_request_id
 from app.modules.exports.schemas import DownloadTicketView
+from app.modules.files import media_library, service
 from app.modules.files import schemas as sch
-from app.modules.files import service
 from app.modules.files.downloads import (
     authorize_private_file_download,
     issue_private_file_download_ticket,
@@ -292,6 +292,73 @@ def list_private_files(
         limit=limit,
         cursor=cursor,
     )
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
+
+
+_LIBRARY_CURSOR_MAX_LENGTH = 512
+
+
+@router.get(
+    "/message-attachments",
+    response_model=ListEnvelope[sch.MessageAttachmentLibraryView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(
+        dict[int | str, dict[str, Any]],
+        {
+            **ERROR_RESPONSES,
+            200: {
+                "headers": {
+                    "Cache-Control": {
+                        "description": "private, no-store",
+                        "schema": {"type": "string"},
+                    }
+                }
+            },
+        },
+    ),
+)
+def list_message_attachments(
+    request: Request,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None),
+):
+    """D11：本人已就绪的外发附件历史；只读，不签票据，不复用 /files。
+
+    权限：M 会话 + `messages.send`，不要求 `files.read`。
+    `limit` 非法（越界/非整数）→ 422 VALIDATION_FAILED；游标畸形/篡改/越域
+    → 400 INVALID_REQUEST。成功响应带 `Cache-Control: private, no-store`。
+
+    不提供下载/预览/删除；“可选”不代表可发送，发送端仍实时校验会话、联系人、
+    连接、能力、文件状态与额度。
+    """
+    tenant_id, member_id = _guard(request, "messages.send")
+    # 框架级 max_length 会把超长游标判成 422；游标语义统一在鉴权后按 400 处理。
+    if cursor is not None and len(cursor) > _LIBRARY_CURSOR_MAX_LENGTH:
+        raise ServiceError(INVALID_REQUEST, "游标无效", status_code=400)
+    settings = request.app.state.settings
+    try:
+        secret = settings.signing_secret
+    except ValueError as exc:
+        # 游标签名密钥缺失就拒绝服务，绝不降级到固定密钥。
+        raise ServiceError(
+            "SERVICE_UNAVAILABLE",
+            "列表游标签名密钥未配置",
+            status_code=503,
+        ) from exc
+    rows, next_cursor = media_library.list_own_ready_attachments(
+        tenant_id=tenant_id,
+        member_id=member_id,
+        limit=limit,
+        cursor=cursor,
+        max_bytes=settings.file_upload_max_bytes,
+        secret=secret,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
     return ListEnvelope(
         data=rows,
         page=PageMeta(limit=limit, next_cursor=next_cursor),

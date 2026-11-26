@@ -1541,6 +1541,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/message-attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Message Attachments
+         * @description D11：本人已就绪的外发附件历史；只读，不签票据，不复用 /files。
+         *
+         *     权限：M 会话 + `messages.send`，不要求 `files.read`。
+         *     `limit` 非法（越界/非整数）→ 422 VALIDATION_FAILED；游标畸形/篡改/越域
+         *     → 400 INVALID_REQUEST。成功响应带 `Cache-Control: private, no-store`。
+         *
+         *     不提供下载/预览/删除；“可选”不代表可发送，发送端仍实时校验会话、联系人、
+         *     连接、能力、文件状态与额度。
+         */
+        get: operations["list_message_attachments_api_v1_message_attachments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/message-templates": {
         parameters: {
             query?: never;
@@ -4853,6 +4880,14 @@ export interface components {
             /** Trace Id */
             trace_id: string;
         };
+        /** ListEnvelope[MessageAttachmentLibraryView] */
+        ListEnvelope_MessageAttachmentLibraryView_: {
+            /** Data */
+            data: components["schemas"]["MessageAttachmentLibraryView"][];
+            page: components["schemas"]["PageMeta"];
+            /** Trace Id */
+            trace_id: string;
+        };
         /** ListEnvelope[MessageTemplateView] */
         ListEnvelope_MessageTemplateView_: {
             /** Data */
@@ -5111,6 +5146,31 @@ export interface components {
             route_name: string;
             /** Sort */
             sort: number;
+        };
+        /**
+         * MessageAttachmentLibraryView
+         * @description D11：本人外发附件历史项；只暴露列表所需元数据。
+         *
+         *     不复用 FileView：不返回 purpose/status/成员 ID、存储键、sha256、扫描细节、
+         *     引用关系或 URL；列表只表示文件符合筛选，不授权向某个会话发送。
+         */
+        MessageAttachmentLibraryView: {
+            /** Created At */
+            created_at: string;
+            /**
+             * Detected Mime
+             * @enum {string}
+             */
+            detected_mime: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+            /** Filename */
+            filename: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Size Bytes */
+            size_bytes: number;
         };
         /** MessageAttachmentView */
         MessageAttachmentView: {
@@ -19931,6 +19991,132 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_message_attachments_api_v1_message_attachments_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope_MessageAttachmentLibraryView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
