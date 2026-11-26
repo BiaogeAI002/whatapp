@@ -71,7 +71,7 @@ export const pages: PageDefinition[] = [
   page('notification-logs', '通知记录', '日志与任务', 'F21', '邮件受理、明确失败与结果未知分开呈现；unknown 禁止通用重发。', ['渠道', '投递结果', '请求 ID'], [], 'notification-logs'),
   page('jobs', '任务调度', '日志与任务', 'F21', '任务进度、结果、重试、取消；演示不创建真实作业。', ['类型', '进度', '结果'], [], 'jobs'),
   page('privacy', '隐私与恢复', '日志与任务', 'F21', '隐私导出/擦除审批与备份恢复手册；不提供网页执行 shell。', ['主体', '申请目的', '审批人'], [], 'privacy'),
-  page('demo-shop', '沙箱商店', '商业管理', 'F22', '虚构商品、订单金额快照、倒计时和模拟付款；不会收费或发货。', [], [], 'demo-shop', { reason: 'DEC06 仅批准明确标识的沙箱展示；真实支付与履约另立规格' }),
+  page('demo-shop', '沙箱商店', '商业管理', 'F22', '虚构商品、订单金额快照、倒计时和模拟付款；不会收费或发货。', [], [], 'demo-shop', { reason: 'DEC06 未批准（pending）；当前沙箱仅前端 demo，不得据此推断业务范围已批；真实支付与履约另立规格' }),
 ]
 
 export const groups = [...new Set(pages.map(item => item.group))]
