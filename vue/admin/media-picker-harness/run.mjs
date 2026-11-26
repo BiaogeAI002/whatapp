@@ -172,13 +172,25 @@ async function main() {
     })
     const url = REAL ? `${APP}?${REAL_QUERY.toString()}` : `${APP}?run=picker`
     await send('Page.navigate', { url })
-    for (let index = 0; index < 300; index += 1) {
+    // 90s, not 30s: the first run in a fresh worktree pays Vite's dependency
+    // pre-bundling (esbuild optimize) on top of the app transform, which can
+    // blow past 30s and surface as an opaque "window.__run is not a function".
+    let ready = false
+    for (let index = 0; index < 900; index += 1) {
       try {
-        if (await evaluate(`window.__ready === true && window.__RUN_ID === '${RUN_ID}'`)) break
+        if (await evaluate(`window.__ready === true && window.__RUN_ID === '${RUN_ID}'`)) {
+          ready = true
+          break
+        }
       } catch {
         // page context not created yet
       }
       await sleep(100)
+    }
+    if (!ready) {
+      throw new Error(
+        'picker harness page did not become ready within 90s (Vite cold start or a module load error; see the vite output above)',
+      )
     }
 
     const result = await evaluate('window.__run()', true)

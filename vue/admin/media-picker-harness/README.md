@@ -19,6 +19,23 @@ node media-picker-harness/run.mjs
 - 端口默认 FE 5274 / CDP 9334，可用 `HARNESS_FE_PORT`、`HARNESS_CDP_PORT` 覆盖
 - 需要留证据时：`HARNESS_OUT=/tmp/picker-result.json node media-picker-harness/run.mjs`
 
+## Make 入口（不在 check-fast / CI）
+
+```bash
+make check-media-picker   # 等价于 pnpm --filter @wa/admin test:browser:media-picker
+```
+
+这条**不进** `check-fast`、也不进 CI：它要真 Chrome、起真 Vite，比 jsdom 单测重得多，
+所以只在需要时手动跑。什么时候跑：
+
+- 改了 `ConversationsView.vue` 的媒体选择器/发送链路；
+- 改了 harness 自己（`api-stub.ts`、`auth-store-stub.ts`、`main.ts`、`driver`、断言）；
+- 合并 D11 选择器相关改动前的最后一检；
+- 需要「真实浏览器 + 真实 DOM 事件」这一层证据时（`HARNESS_OUT=/tmp/picker-result.json`）。
+
+stub 模式不建库、不占串行锁、不需要后端；需要真后端时看 [README-real.md](./README-real.md)，
+那条要库、要串行窗口。
+
 ## 真实与替身
 
 | 部分 | 来源 |
@@ -67,4 +84,4 @@ node media-picker-harness/run.mjs
 
 ## 与 jsdom 用例的关系
 
-`vue/admin/tests/ConversationsView.test.ts` 仍是主测试（快、CI 友好）；本 harness 只为补「真实浏览器 + 真实 DOM 事件」这一层，不在 CI 里跑。
+`vue/admin/tests/ConversationsView.test.ts` 仍是主测试（快、CI 友好）；本 harness 只为补「真实浏览器 + 真实 DOM 事件」这一层，不在 CI 里跑，手动入口是 `make check-media-picker`。
