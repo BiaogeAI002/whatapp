@@ -52,7 +52,7 @@ class ProviderConfig(Base, TenantIDMixin, IDMixin):
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     __table_args__ = (
         UniqueConstraint("tenant_id", "name", name="uq_provider_configs_tenant_name"),
-        # G6-3b：字节精确，拒绝大小写/尾空格变体（默认 collation 会放过）。
+        # G6-3b：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
             "CAST(provider AS BINARY) IN (CAST('evolution' AS BINARY))",
             name="chk_provider_configs_provider",
@@ -90,7 +90,7 @@ class BusinessConnection(Base, TenantIDMixin, IDMixin):
             f"CAST(status AS BINARY) IN ({_STATE_BINARY_SQL})",
             name="chk_business_connections_status",
         ),
-        # G6-3b：字节精确，拒绝大小写/尾空格变体（默认 collation 会放过）。
+        # G6-3b：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
             "CAST(provider AS BINARY) IN (CAST('evolution' AS BINARY))",
             name="chk_business_connections_provider",

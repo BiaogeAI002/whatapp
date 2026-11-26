@@ -3,8 +3,12 @@
 覆盖 `message_reconciliation_records.target_status`/`evidence_kind`、
 `provider_configs.provider`、`business_connections.provider`、`files.purpose`、
 `contact_imports.source_kind`、`export_jobs.dataset`：旧 CHECK 用默认
-`utf8mb4_0900_ai_ci` 的 `IN (...)`，raw 写入 `'EVOLUTION'`、`'export '` 能落库，
+`utf8mb4_0900_ai_ci` 的 `IN (...)`，大小写不敏感，raw 写入 `'EVOLUTION'` 能落库，
 随后响应 `Literal` 反序列化 500，或让 provider/purpose 分支选错。
+
+口径：`utf8mb4_0900_ai_ci` 是 **NO PAD**，尾空格变体在 legacy `IN` 下本来就不相等、
+原本就被拒，所以 `trailing_space` 那组只作不变量（收紧前后都拒），**不具判别力**；
+真正的缺口是大写/混合大小写。
 
 断言：mysql 3819 + 命中目标约束名；合法值仍过且字节不变；允许值集合不变；CHECK
 子句已是 `CAST(... AS BINARY)` 形态（不含 TRIM/LOWER 归一化）；同表复合 CHECK

@@ -40,7 +40,7 @@ class ExportJob(Base, TenantIDMixin, IDMixin):
             "job_id",
             name="uq_export_jobs_job",
         ),
-        # G6-3b：字节精确，拒绝大小写/尾空格变体（默认 collation 会放过）。
+        # G6-3b：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
             "CAST(dataset AS BINARY) IN "
             "(CAST('import_errors' AS BINARY), CAST('contacts' AS BINARY), "
