@@ -212,19 +212,21 @@ def create_request(
                 expires_at=current + timedelta(hours=24),
             )
         )
-        audit.record_tenant_audit(
-            session,
-            tenant_id=tenant_id,
-            actor_id=member_id,
-            action="privacy_request.create",
-            resource_type="privacy_request",
-            resource_id=row.id,
-            redacted_diff={
-                "subject_type": row.subject_type,
-                "action": row.action,
-            },
-        )
         try:
+            # 审计 helper 自带 flush；必须和 commit 共用异常边界，否则并发重复键
+            # 会在审计处抛出并绕过下面的回读恢复。
+            audit.record_tenant_audit(
+                session,
+                tenant_id=tenant_id,
+                actor_id=member_id,
+                action="privacy_request.create",
+                resource_type="privacy_request",
+                resource_id=row.id,
+                redacted_diff={
+                    "subject_type": row.subject_type,
+                    "action": row.action,
+                },
+            )
             session.commit()
         except IntegrityError as exc:
             session.rollback()
