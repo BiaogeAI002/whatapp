@@ -7,6 +7,7 @@ import {
   type ConnectionView,
   type ConversationView,
   type MemberView,
+  type MessageAttachmentLibraryItem,
   type MessageTemplateView,
   type MessageView,
   type QuickReplyView,
@@ -153,6 +154,12 @@ const mediaInput = ref<{ click: () => void }>()
 const mediaUploading = ref(false)
 const sendingMedia = ref(false)
 const canUseFiles = computed(() => permissions.value.has('files.write'))
+const libraryItems = ref<MessageAttachmentLibraryItem[]>([])
+const libraryCursor = ref<string | null>(null)
+const libraryLoading = ref(false)
+const libraryLoadingMore = ref(false)
+const libraryLoaded = ref(false)
+const libraryError = ref('')
 const canSubmitMedia = computed(
   () =>
     canSend.value &&
@@ -775,10 +782,58 @@ async function handleMediaFileChange(event: unknown) {
   if (file) await uploadMediaFile(file)
 }
 
+async function loadAttachmentLibrary(reset = true) {
+  if (!canSend.value) return
+  if (reset) {
+    libraryLoading.value = true
+    libraryError.value = ''
+    libraryCursor.value = null
+  } else {
+    libraryLoadingMore.value = true
+  }
+  try {
+    const result = await api.listMessageAttachments({
+      limit: 20,
+      cursor: reset ? undefined : libraryCursor.value || undefined,
+    })
+    libraryItems.value = reset
+      ? result.data
+      : [...libraryItems.value, ...result.data]
+    libraryCursor.value = result.page.next_cursor ?? null
+    libraryLoaded.value = true
+  } catch (caught) {
+    libraryError.value = describe(caught)
+  } finally {
+    libraryLoading.value = false
+    libraryLoadingMore.value = false
+  }
+}
+
+function selectLibraryItem(item: MessageAttachmentLibraryItem) {
+  if (!canSend.value) return
+  const existing = mediaFiles.value.find(file => file.fileId === item.id)
+  if (existing) {
+    selectedMediaFileId.value = existing.fileId
+    return
+  }
+  const staged: StagedMediaFile = {
+    fileId: item.id,
+    filename: item.filename,
+    mime: item.detected_mime,
+    sizeBytes: item.size_bytes,
+    jobId: '',
+    state: 'ready',
+    error: '',
+  }
+  mediaFiles.value = [staged, ...mediaFiles.value]
+  selectedMediaFileId.value = staged.fileId
+}
+
 function openMediaDialog() {
   if (!canSend.value) return
   mediaError.value = ''
   mediaDialog.value = true
+  void loadAttachmentLibrary()
 }
 
 function removeStagedMedia(fileId: string) {
@@ -1494,6 +1549,57 @@ onMounted(() => {
       <p v-if="!canUseFiles" data-test="media-permission-hint" class="media-hint">
         缺少 files.write 权限，无法上传媒体文件。
       </p>
+      <section v-if="canSend" data-test="media-library" class="media-library">
+        <header class="media-library-heading">
+          <h3>我最近上传的附件</h3>
+          <small>服务端列表，刷新或重开对话后仍在；点“使用”直接进入发送队列。</small>
+        </header>
+        <el-alert
+          v-if="libraryError"
+          data-test="media-library-error"
+          type="error"
+          :title="libraryError"
+          :closable="false"
+          show-icon
+        />
+        <el-skeleton v-if="libraryLoading" :rows="2" animated />
+        <el-empty
+          v-else-if="libraryLoaded && !libraryItems.length"
+          data-test="media-library-empty"
+          description="还没有上传过附件，先用上方按钮上传一个。"
+          :image-size="56"
+        />
+        <div v-else class="media-library-list">
+          <article
+            v-for="item in libraryItems"
+            :key="item.id"
+            class="media-library-item"
+          >
+            <strong>{{ item.filename }}</strong>
+            <small>
+              {{ Math.ceil(item.size_bytes / 1024) }} KiB ·
+              {{ mediaMimeLabel(item.detected_mime) }}
+            </small>
+            <el-button
+              link
+              type="primary"
+              data-test="media-library-use"
+              @click="selectLibraryItem(item)"
+            >
+              使用
+            </el-button>
+          </article>
+          <el-button
+            v-if="libraryCursor"
+            link
+            :loading="libraryLoadingMore"
+            data-test="media-library-more"
+            @click="loadAttachmentLibrary(false)"
+          >
+            加载更多
+          </el-button>
+        </div>
+      </section>
       <div
         v-if="mediaFiles.length"
         data-test="media-files"
@@ -1882,6 +1988,57 @@ onMounted(() => {
   align-items: center;
   gap: 0.6rem;
   flex-wrap: wrap;
+}
+
+.media-library {
+  margin: 14px 0;
+  padding-top: 12px;
+  border-top: 1px solid #ebeef5;
+}
+
+.media-library-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.media-library-heading h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.media-library-heading small {
+  color: #909399;
+}
+
+.media-library-list {
+  display: grid;
+  gap: 6px;
+  max-height: 200px;
+  overflow: auto;
+}
+
+.media-library-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+}
+
+.media-library-item strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-library-item small {
+  margin-right: auto;
+  color: #909399;
 }
 
 .media-file-input {
