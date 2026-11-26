@@ -5,8 +5,10 @@ Revises: d8a4e2f6c1b3
 Create Date: 2026-11-26
 
 G6 第三批 b：补账证据、连接 provider、文件用途、导入来源与导出数据集七列，旧
-CHECK 用默认 `utf8mb4_0900_ai_ci` 的 `IN (...)` 比较，raw 写入大小写/尾空格变体会
-落库，随后在响应 `Literal` 反序列化时 500，或让业务按 provider/purpose 选错分支：
+CHECK 用默认 `utf8mb4_0900_ai_ci` 的 `IN (...)` 比较，大小写不敏感，raw 写入
+`'EVOLUTION'` 一类变体会落库，随后在响应 `Literal` 反序列化时 500，或让业务按
+provider/purpose 选错分支。该 collation 是 **NO PAD**：尾空格变体在 legacy `IN`
+下本来就不相等、原本就被拒，不属本批缺口（回归里保留尾空格用例只作不变量）：
 
 - `message_reconciliation_records.target_status` / `.evidence_kind`（补账证据）
 - `provider_configs.provider` / `business_connections.provider`
