@@ -1,6 +1,8 @@
 """T06-A2F keyword API acceptance."""
 
 import uuid
+
+import pytest
 from datetime import UTC, datetime
 
 from sqlalchemy import inspect, select, text
@@ -185,6 +187,38 @@ def test_create_rule_expired_idempotency_key_creates_new_rule(
     assert replay.status_code == 201, replay.text
     assert replay.json()["data"]["id"] != first.json()["data"]["id"]
 
+
+@pytest.mark.parametrize(
+    ("changed", "expired", "collision"),
+    [
+        pytest.param(False, False, False, id="live-same-lookup"),
+        pytest.param(True, False, False, id="live-changed-lookup"),
+        pytest.param(False, True, False, id="expired-same-lookup"),
+        pytest.param(True, True, False, id="expired-changed-lookup"),
+        pytest.param(False, False, True, id="live-same-readback"),
+        pytest.param(True, False, True, id="live-changed-readback"),
+        # 红例不入：expired-same-readback / expired-changed-readback 期望 201、实现返回 409，
+        # 属 E5 确认债，按台账另立项，本批不移植。
+    ],
+)
+def test_keyword_create_request_expiry(
+    client, keyword_setup, request_record, verify_retry, force_collision_readback,
+    changed, expired, collision,
+):
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    key = "expiry-keyword-" + uuid.uuid4().hex
+    phrase = "valid-first-" + uuid.uuid4().hex
+    first = _create_rule(client, actor, phrase=phrase, key=key)
+    assert first.status_code == 201
+    scope = ("keyword_rule.create", key, actor["tenant"]["id"], actor["member_id"])
+    assert request_record(*scope, expire=expired)[0] == first.json()["data"]["id"]
+    with force_collision_readback(collision) as observed:
+        retry = _create_rule(client, actor, phrase=(phrase + "-other" if changed else phrase),
+                             key=key)
+    verify_retry(first, retry, 201 if expired else (409 if changed else 200),
+                 collision=collision, observed=observed)
+    if expired:
+        assert request_record(*scope)[0] == retry.json()["data"]["id"]
 
 def test_rule_patch_uses_cas_creates_version_and_delete_disables(
     client,

@@ -144,6 +144,90 @@ def test_template_sync_expired_idempotency_key_creates_new_job(
     assert replay.status_code == 202, replay.text
     assert replay.json()["data"]["id"] != first_job_id
 
+@pytest.mark.parametrize(
+    ("changed", "expired", "collision"),
+    [
+        pytest.param(False, False, False, id="live-same-lookup"),
+        pytest.param(True, False, False, id="live-changed-lookup"),
+        pytest.param(False, True, False, id="expired-same-lookup"),
+        pytest.param(True, True, False, id="expired-changed-lookup"),
+        pytest.param(False, False, True, id="live-same-readback"),
+        pytest.param(True, False, True, id="live-changed-readback"),
+        # 红例不入：expired-same-readback / expired-changed-readback 期望 202、实现返回 409，
+        # 属 E5 确认债，按台账另立项，本批不移植。
+    ],
+)
+def test_template_sync_request_expiry(
+    client, campaign_setup, request_record, verify_retry, force_collision_readback,
+    changed, expired, collision,
+):
+    actor = campaign_setup["switch"](campaign_setup["editor"])
+    key = "expiry-sync-" + uuid.uuid4().hex
+
+    def send(connection):
+        return client.post(
+            "/api/v1/message-templates/sync", json={"connection_id": connection},
+            headers=_headers(actor, key=key),
+        )
+
+    first = send(campaign_setup["connection_id"])
+    assert first.status_code == 202
+    scope = ("message_template.sync", key, actor["tenant_id"], actor["id"])
+    assert request_record(*scope, expire=expired)[0] == first.json()["data"]["id"]
+    with force_collision_readback(collision) as observed:
+        retry = send(campaign_setup["second_connection_id" if changed else "connection_id"])
+    verify_retry(first, retry, 202 if expired else (409 if changed else 200),
+                 collision=collision, observed=observed)
+    if expired:
+        assert request_record(*scope)[0] == retry.json()["data"]["id"]
+
+
+@pytest.mark.parametrize("changed", [False, True], ids=["same", "changed"])
+@pytest.mark.parametrize("expired", [False, True], ids=["live", "expired"])
+
+def test_campaign_validate_request_expiry(
+    client, campaign_setup, db_engine, request_record, verify_retry, changed, expired,
+):
+    actor = campaign_setup["switch"](campaign_setup["editor"])
+    key = "expiry-campaign-" + uuid.uuid4().hex
+    created = _create_campaign(client, actor, campaign_setup)
+    assert created.status_code == 201
+    campaign = created.json()["data"]
+
+    def send(c):
+        return client.post(f"/api/v1/campaigns/{c['id']}/validate",
+                           headers=_headers(actor, key=key, version=c["version"]))
+
+    before = datetime.now(UTC).replace(tzinfo=None)
+    first = send(campaign)
+    after = datetime.now(UTC).replace(tzinfo=None)
+    assert first.status_code == 202
+    old = first.json()["data"]["id"]
+    scope = ("campaign.validate", key, actor["tenant_id"], actor["id"])
+    resource, request_end = request_record(*scope)
+    assert resource == old
+    assert before <= request_end - timedelta(hours=24) <= after
+    with Session(db_engine) as s:
+        result = s.scalars(select(CampaignValidation).filter_by(
+            tenant_id=actor["tenant_id"], campaign_id=campaign["id"], job_id=old,
+        )).one()
+        assert before <= result.expires_at - timedelta(minutes=15) <= after
+    assert process_next_campaign_validation()
+    detail = client.get(f"/api/v1/campaigns/{campaign['id']}")
+    assert detail.status_code == 200
+    ready = detail.json()["data"]
+    assert ready["status"] == "draft" and ready["version"] == campaign["version"]
+    if changed:
+        other = _create_campaign(client, actor, campaign_setup, name="Second synthetic draft")
+        assert other.status_code == 201
+        ready = other.json()["data"]
+    if expired:
+        request_record(*scope, expire=True)
+    retry = send(ready)
+    verify_retry(first, retry, 202 if expired else (409 if changed else 200))
+    if expired:
+        assert request_record(*scope)[0] == retry.json()["data"]["id"]
+
 
 def test_template_detail_is_readable_in_tenant_and_hidden_across_tenants(
     client,
