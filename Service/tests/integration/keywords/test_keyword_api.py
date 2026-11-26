@@ -1,10 +1,9 @@
 """T06-A2F keyword API acceptance."""
 
 import uuid
-
-import pytest
 from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
