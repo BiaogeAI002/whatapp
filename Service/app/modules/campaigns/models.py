@@ -48,9 +48,13 @@ class Campaign(Base, TenantIDMixin, IDMixin):
     )
     __table_args__ = (
         CheckConstraint(
-            "status in "
-            "('draft','validating','scheduled','running','paused',"
-            "'completed','cancelled','failed')",
+            # G1：ascii_bin 仍是 PAD SPACE，`status IN (...)` 会忽略尾随空格；
+            # 用字节比较把八个合法值钉死，尾随空格/大小写/NUL/非 ASCII 一律拒绝。
+            "CAST(status AS BINARY) IN ("
+            "CAST('draft' AS BINARY), CAST('validating' AS BINARY), "
+            "CAST('scheduled' AS BINARY), CAST('running' AS BINARY), "
+            "CAST('paused' AS BINARY), CAST('completed' AS BINARY), "
+            "CAST('cancelled' AS BINARY), CAST('failed' AS BINARY))",
             name="chk_campaigns_status",
         ),
         Index(

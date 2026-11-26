@@ -1,4 +1,4 @@
-"""G1 campaigns.status ascii_bin collation
+"""G1 campaigns.status ascii_bin collation + exact-byte CHECK
 
 Revision ID: c8b7a1d2e3f4
 Revises: f06c02c7a1b2
@@ -6,16 +6,22 @@ Create Date: 2026-11-26
 
 G1：campaigns.status 原先使用库默认 utf8mb4_0900_ai_ci（大小写不敏感），绕过
 ORM 写入的 'DRAFT' 能通过 CHECK，随后读接口按 SM06 八值枚举序列化时 500。
-本迁移把该列改为 ascii_bin（字节比较、拒绝非 ASCII），并在改 collation 前把
-存量大小写变体归一化为小写、校验只剩八个枚举值。
 
-两条明确边界：
-- 不做写入侧归一化：升级后新写大写会被既有 CHECK 在数据库层拒绝，不会落库。
-- 不修改其他列、CHECK 定义、枚举值或索引；down 只恢复原字符集/排序规则，
-  已归一化的小写数据仍满足 CHECK，但不恢复历史大小写（不可逆点）。
+本迁移做三件事：
+1. 存量归一化：按字节比较找出大小写/首尾空格变体，统一 LOWER(TRIM(status))；
+2. 校验：归一化后仍不在八个合法状态（按字节精确比较）的存量值，列出 HEX 并
+   抛错中止，不静默放行、不猜测映射；校验先于任何 MySQL 隐式提交的 DDL；
+3. 列改 ascii_bin（拒绝非 ASCII 存储），并把 CHECK 收紧为
+   `CAST(status AS BINARY) IN (CAST('draft' AS BINARY), ...)`——ascii_bin 本身是
+   PAD SPACE，旧的 `status IN (...)` 仍会忽略尾随空格，`draft ` 能落库后读 500；
+   字节比较可同时拒绝尾随空格、内嵌 NUL、制表符与大小写变体。
 
-存量统计由迁移外的验证脚本采集（扫描/命中/收敛/剩余），迁移本身在发现枚举外
-值时抛错中止，且校验先于任何 MySQL 隐式提交的 DDL。
+边界：
+- 不做写入侧归一化：升级后新写非法值由 CHECK 在数据库层拒绝，不落库。
+- 只改 campaigns.status 一列（含其 CHECK）；枚举值、索引、其他列不动。
+- down 恢复原 utf8mb4_0900_ai_ci 与原 `status IN (...)` CHECK；已归一化的小写
+  数据仍满足，但历史大小写/空格不恢复（不可逆点）。旧 CHECK 的 PAD SPACE
+  语义随之恢复，因此 down 后 'draft ' 会再次被接受。
 """
 
 from collections.abc import Sequence
@@ -39,7 +45,9 @@ _STATUSES = (
     "cancelled",
     "failed",
 )
-_STATUS_IN = ", ".join(f"'{value}'" for value in _STATUSES)
+_EXACT_IN = ", ".join(f"CAST('{value}' AS BINARY)" for value in _STATUSES)
+_LEGACY_IN = ", ".join(f"'{value}'" for value in _STATUSES)
+_NORMALIZED = "LOWER(TRIM(status))"
 
 
 def _scalar(conn: sa.Connection, statement: str) -> int:
@@ -48,31 +56,36 @@ def _scalar(conn: sa.Connection, statement: str) -> int:
 
 def upgrade() -> None:
     conn = op.get_bind()
-    # 旧 collation 大小写不敏感，用 BINARY 比较才能数出真实的大小写变体。
-    mixed_case = _scalar(
+    total = _scalar(conn, "SELECT COUNT(*) FROM campaigns")
+    # 旧 collation 大小写不敏感，用 BINARY 比较才能数出真实的大小写/空格变体。
+    changeable = _scalar(
         conn,
         "SELECT COUNT(*) FROM campaigns "
-        "WHERE CAST(status AS BINARY) <> CAST(LOWER(status) AS BINARY)",
+        f"WHERE CAST(status AS BINARY) <> CAST({_NORMALIZED} AS BINARY)",
     )
     conn.execute(
         sa.text(
-            "UPDATE campaigns SET status = LOWER(status) "
-            "WHERE CAST(status AS BINARY) <> CAST(LOWER(status) AS BINARY)"
+            "UPDATE campaigns "
+            f"SET status = {_NORMALIZED} "
+            f"WHERE CAST(status AS BINARY) <> CAST({_NORMALIZED} AS BINARY)"
         )
     )
-    invalid = sorted(
+    invalid = list(
         conn.execute(
             sa.text(
-                "SELECT DISTINCT status FROM campaigns "
-                f"WHERE status NOT IN ({_STATUS_IN})"
+                "SELECT DISTINCT HEX(status) FROM campaigns "
+                f"WHERE CAST(status AS BINARY) NOT IN ({_EXACT_IN}) "
+                "ORDER BY 1"
             )
         ).scalars()
     )
     if invalid:
         raise RuntimeError(
-            "campaigns.status 存在枚举外值，无法安全改 ascii_bin: "
-            f"{invalid}（待归一化的存量变体 {mixed_case} 行）"
+            "campaigns.status 归一化后仍存在非法值（HEX），拒绝静默放行: "
+            f"{invalid}；total={total}, 归一化候选={changeable}"
         )
+    # 以下 DDL 在 MySQL 上隐式提交；所有数据检查已先于它们完成。
+    op.execute("ALTER TABLE campaigns DROP CHECK chk_campaigns_status")
     op.alter_column(
         "campaigns",
         "status",
@@ -81,9 +94,14 @@ def upgrade() -> None:
         existing_nullable=False,
         existing_server_default="draft",
     )
+    op.execute(
+        "ALTER TABLE campaigns ADD CONSTRAINT chk_campaigns_status "
+        f"CHECK (CAST(status AS BINARY) IN ({_EXACT_IN}))"
+    )
 
 
 def downgrade() -> None:
+    op.execute("ALTER TABLE campaigns DROP CHECK chk_campaigns_status")
     op.alter_column(
         "campaigns",
         "status",
@@ -91,4 +109,8 @@ def downgrade() -> None:
         type_=mysql.VARCHAR(length=12),
         existing_nullable=False,
         existing_server_default="draft",
+    )
+    op.execute(
+        "ALTER TABLE campaigns ADD CONSTRAINT chk_campaigns_status "
+        f"CHECK (status in ({_LEGACY_IN}))"
     )
