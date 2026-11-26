@@ -504,6 +504,31 @@ describe('ConversationsView', () => {
     )
   })
 
+  it('ignores a second text send while the first is still in flight', async () => {
+    let rejectSend!: (error: unknown) => void
+    const pending = new Promise<never>((_resolve, reject) => {
+      rejectSend = reject
+    })
+    vi.mocked(api.sendConversationText).mockReturnValueOnce(pending as never)
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="回复内容"] textarea').setValue('在途防重')
+    const send = wrapper
+      .findAll('button')
+      .find(button => button.text() === '发送回复')!
+    await send.trigger('click')
+    await flushPromises()
+
+    expect((send.element as HTMLButtonElement).disabled).toBe(true)
+    await send.trigger('click')
+    await flushPromises()
+    expect(api.sendConversationText).toHaveBeenCalledTimes(1)
+
+    rejectSend(new ApiError('INTERNAL', '内部错误', 500))
+    await flushPromises()
+    expect((send.element as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('inserts a quick reply into the draft without sending a message', async () => {
     const wrapper = render()
     await flushPromises()
@@ -1040,6 +1065,31 @@ describe('ConversationsView', () => {
     expect(text).toContain('发送被拒绝')
     expect(text).not.toContain('function')
     expect(text).not.toContain('native code')
+  })
+
+  it('ignores a second media send while the first is still in flight', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await uploadReadyMedia(wrapper)
+    let rejectSend!: (error: unknown) => void
+    const pending = new Promise<never>((_resolve, reject) => {
+      rejectSend = reject
+    })
+    vi.mocked(api.sendConversationMedia).mockReturnValueOnce(pending as never)
+    const send = document.body.querySelector(
+      '[data-test="send-media"]',
+    ) as HTMLButtonElement
+    send.click()
+    await flushPromises()
+
+    expect(send.disabled).toBe(true)
+    send.click()
+    await flushPromises()
+    expect(api.sendConversationMedia).toHaveBeenCalledTimes(1)
+
+    rejectSend(new ApiError('INTERNAL', '内部错误', 500))
+    await flushPromises()
+    expect(send.disabled).toBe(false)
   })
 
   it('shows a concise Chinese reason for known message failure codes', async () => {

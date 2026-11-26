@@ -75,7 +75,8 @@ const canSubmitReply = computed(
     Boolean(selected.value) &&
     Boolean(selectedReplyBasisId.value) &&
     Boolean(replyText.value.trim()) &&
-    replyBases.value?.connection_ready === true,
+    replyBases.value?.connection_ready === true &&
+    !sendingReply.value,
 )
 const selectedMemberName = computed(() => {
   const id = selected.value?.assigned_membership_id
