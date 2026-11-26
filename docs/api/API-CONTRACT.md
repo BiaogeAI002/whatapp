@@ -59,6 +59,8 @@ message 可本地化，code 不可变；details 仅白名单字段/原因，不�
 
 **`PROVIDER_CAPABILITY_UNSUPPORTED` 的两种落点（2026-11-25 修正）**：会话消息发送路径是 **HTTP 409**（`send_media` 能力非 `supported` 时 fail-closed，`Service/app/modules/conversations/outbound.py`，契约用例 `tests/integration/contracts/test_t04c_media_send_contract.py` 断言 409）；模板同步/预检场景它是 **Job 内 `error_code`**（`message_templates/service.py`），不对应任何 HTTP 422。本表此前把它误列在 422 行，已移正。
 
+**幂等回读失败的落点（2026-11-26 E5b 修正）**：`message_template.sync` 与 `keyword_rule.create` 遇到两类幂等内部状态不一致时返回 **HTTP 500 `INTERNAL`**，不再伪装成 409——① `Idempotency-Key` 命中的是存活记录、但该记录指向的资源已不存在（lookup 与 1062 唯一键回读两路同口径，message 为「幂等记录指向的资源不存在」）；② 删除过期记录后只重试一次、仍无可回放赢家（落全局「内部错误」）。两者都经统一错误信封，带 `trace_id`。客户端按 **5xx 失败策略**处理：退避重试或上报并附 `trace_id`，**不得当成业务冲突去修正命令后重发**。真实业务冲突仍留在 4xx：同一 key 与不同请求内容 409 `IDEMPOTENCY_CONFLICT`，模板同步把幂等键用于不同连接 409。过期幂等记录本身不报错：服务端删除后重走正常创建。
+
 机读工件口径记账（P5 评审 7/10/15 族，2026-09-24）：① operationId 以锁定工件 `Service/contracts/openapi.lock.json`（FastAPI 自动生成名，如 `post_api_v1_auth_password_resets_post`）为客户端生成权威，本文件与 OPENAPI-31 手写 `Postauth_*` 风格仅为文档层标签——全库统一改名挂独立小改，改名须同批重生成 TS 类型；② 实现层 `AUTH_ERROR_RESPONSES` 共享响应集对每条 auth 路由统一多声明 404/409/503/429 等（logout/login/password-resets 同款既有家族口径），上表七码表是语义码清单而非逐路径可达码穷举——两层各司其职，勿按表反删实现声明；③ 锁定工件相对本文件与 OPENAPI-31 存在 format/enum 保真缺口（status 裸 string、id 无 format:uuid、时间无 date-time）——保真补齐随 ① 的改名小改一并做，当前以 DTO 运行时校验（StrictRequest/uuid 路径参数）为行为权威。
 
 ### 分页、写入与版本
