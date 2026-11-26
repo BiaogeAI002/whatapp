@@ -16,9 +16,17 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const adminDir = path.resolve(here, '..')
 const viteBin = path.resolve(adminDir, 'node_modules/vite/bin/vite.js')
-const FE_PORT = Number(process.env.HARNESS_FE_PORT ?? 5274)
+const REAL = process.env.HARNESS_REAL === '1'
+const FE_PORT = Number(process.env.HARNESS_FE_PORT ?? (REAL ? 5275 : 5274))
 const CDP_PORT = Number(process.env.HARNESS_CDP_PORT ?? 9334)
-const APP = `http://127.0.0.1:${FE_PORT}/media-picker-harness/`
+const VITE_CONFIG = REAL ? 'vite.real.config.mjs' : 'vite.config.mjs'
+const RUN_ID = REAL ? 'picker-real' : 'picker'
+const APP = `http://127.0.0.1:${FE_PORT}/media-picker-harness/${REAL ? 'real.html' : ''}`
+const REAL_QUERY = new URLSearchParams({
+  tenant: process.env.HARNESS_TENANT_CODE ?? '',
+  user: process.env.HARNESS_USER ?? '',
+  pass: process.env.HARNESS_PASSWORD ?? '',
+})
 
 const chromeCandidates = [
   process.env.CHROME_BIN,
@@ -75,6 +83,11 @@ async function waitExit(child, timeoutMs) {
 }
 
 async function main() {
+  if (REAL && !process.env.HARNESS_TENANT_CODE) {
+    throw new Error(
+      'Real mode needs HARNESS_TENANT_CODE, HARNESS_USER, HARNESS_PASSWORD and a running service at 127.0.0.1:8100.',
+    )
+  }
   if (!existsSync(viteBin)) {
     throw new Error(
       `Vite not installed at ${viteBin}. Run: pnpm install --frozen-lockfile --prefer-offline`,
@@ -87,7 +100,7 @@ async function main() {
   const profile = mkdtempSync(path.join(tmpdir(), 'd11-picker-'))
   const vite = startProcess(
     process.execPath,
-    [viteBin, '--config', path.join(here, 'vite.config.mjs'), '--port', String(FE_PORT), '--strictPort'],
+    [viteBin, '--config', path.join(here, VITE_CONFIG), '--port', String(FE_PORT), '--strictPort'],
     { cwd: adminDir },
   )
   const chromeProcess = startProcess(chrome, [
@@ -157,10 +170,11 @@ async function main() {
       deviceScaleFactor: 1,
       mobile: false,
     })
-    await send('Page.navigate', { url: `${APP}?run=picker` })
+    const url = REAL ? `${APP}?${REAL_QUERY.toString()}` : `${APP}?run=picker`
+    await send('Page.navigate', { url })
     for (let index = 0; index < 300; index += 1) {
       try {
-        if (await evaluate("window.__ready === true && window.__RUN_ID === 'picker'")) break
+        if (await evaluate(`window.__ready === true && window.__RUN_ID === '${RUN_ID}'`)) break
       } catch {
         // page context not created yet
       }

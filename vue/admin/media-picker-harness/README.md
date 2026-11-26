@@ -49,6 +49,11 @@ node media-picker-harness/run.mjs
 
 > 具体断言名为 `libraryFetchedOnOpen`、`firstLimitIs20` … `messageAppended`，见 `main.ts`。
 
+## 真后端联调（real 模式）
+
+需要真实 HTTP + MySQL 时看 [README-real.md](./README-real.md)：`HARNESS_REAL=1` 会切到
+`real.html` + 真实 api-client，经 Vite 代理打 `127.0.0.1:8100`，种子与清库步骤都在那份文档里。
+
 ## 未覆盖
 
 - 真实后端 HTTP 与数据库
