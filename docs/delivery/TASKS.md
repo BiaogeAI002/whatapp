@@ -782,7 +782,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 来源：后端BE 只读审计（AST 扫 `Service/app/**/models.py` 的 117 条 CHECK）；本文档Docs 独立复扫源码核对，117 条 = 已字节精确 24 + legacy 单列枚举 42 + 复合 20 + 其它（数值范围/JSON 形状/非枚举条件）31，与 BE 的 42 条清单逐条对上。**约束名交叉核对（Docs 实测，更正 BE 报的 91）**：`migrations/versions/` 里的 `chk_*` 名去重后同样是 **117 个**，与 ORM 侧集合**完全一致**——「迁移有、ORM 无」与「ORM 有、迁移无」两个差集都是空。因此 live DB 核对只剩一项待做：**同名约束的表达式是否与 ORM 当前定义一致**（这要连库看 `information_schema.check_constraints`，等窗口）。**本表每一行当前仍是大小写不敏感 `IN (...)`，状态一律「待收紧」，没有任何一列已收紧。** 收紧口径沿用 P0/P1 模板：值集只换比较方式、不增删；HEX 预检在首条 DDL 前中止；同表单条 `DROP+ADD`；down 恢复原 `IN (...)`。下面批次划分是本文档按「每笔 ≤10 列」给的建议，最终批次由 Chief 定。
 
-**真库核对已完成（2026-11-26，Docs 实测，绑 `main@ba548fc`）**：唯一后缀库 `wa_docs_g6b3_1795684372_test`，`alembic upgrade head` exit 0 后逐条比对，跑完 DROP、`db_remaining=0`。结果——ORM **117** 条对 DB **117** 条；**「DB 有、ORM 无」= 0**（没有迁移遗留而 ORM 已抹掉的隐藏约束）、**「ORM 有、DB 无」= 0**（没有声明缺失）；44 条同名约束文本有差异，经归一（大小写、反引号、`_utf8mb4` 前缀、`as char charset binary`、空白与括号、单元素 `IN (x)`→`=x`、`NOT bool`→`0 = bool`）后**语义漂移 0**；2 条 f-string 动态表达式（`business_connections.status` 走 `_STATE_BINARY_SQL`、`connection_events.to_state` 走 `_STATE_SQL`）无法从字面量比对、跳过。**因此本台账已从「源码推断」升级为「真库证据」**，唯一未覆盖项就是上述 2 条动态表达式。复跑：`flock -n -E 75 /var/tmp/wa-d10-serial.lock bash Service/runtime/run-g6b3-audit.sh`（flock 内自建唯一后缀库、跑完自动 DROP）。
+**真库核对已完成（2026-11-26，Docs 实测，绑 `main@ba548fc`）**：唯一后缀库 `wa_docs_g6b3_1795684372_test`，`alembic upgrade head` exit 0 后逐条比对，跑完 DROP、`db_remaining=0`。结果——ORM **117** 条对 DB **117** 条；**「DB 有、ORM 无」= 0**（没有迁移遗留而 ORM 已抹掉的隐藏约束）、**「ORM 有、DB 无」= 0**（没有声明缺失）；117 条里有 44 条同名约束文本有差异，经归一（大小写、反引号、`_utf8mb4` 前缀、`as char charset binary`、空白与括号、单元素 `IN (x)`→`=x`、`NOT bool`→`0 = bool`）后**语义漂移 0**；2 条 f-string 动态表达式（`business_connections.status` 走 `_STATE_BINARY_SQL`、`connection_events.to_state` 走 `_STATE_SQL`）无法从字面量比对、跳过。**因此本台账已从「源码推断」升级为「真库证据」**，唯一未覆盖项就是上述 2 条动态表达式。复跑：`flock -n -E 75 /var/tmp/wa-d10-serial.lock bash Service/runtime/run-g6b3-audit.sh`（flock 内自建唯一后缀库、跑完自动 DROP）。
 
 ### 1. 有 `Literal` 暴露面（31 列）
 
@@ -838,18 +838,19 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 | 3e（待开工） | `configuration_revisions.origin` | `chk_configuration_revisions_origin` | initial/candidate/defaults/rollback |
 | 3e（待开工） | `configuration_revisions.validation` | `chk_configuration_revisions_validation` | pending/passed/failed |
 
-### 3. 清单外补漏（2 条形态不同，3h 待开工）
+### 3. 清单外补漏与 3g 补入（3 条，3h 待开工）
 
-审计按 `IN (...)` 形态扫，下面两条同类但形态不同，独立复扫时发现，未计入 42：
+前两条是审计按 `IN (...)` 形态扫时漏掉的同类约束（形态不同，未计入 42）；第三条不是审计漏项，是 3g 逐条判定后认定需要收紧、补入 3h 的：
 
 | 批次 | 表.列 | 约束名 | 形态 | 事实与建议 |
 | --- | --- | --- | --- | --- |
 | 3h（待开工） | `connection_events.to_state` | `chk_connection_events_to_state` | f-string 动态值集（`_STATE_SQL`） | 值域与 `_CONNECTION_STATES` 一致（pending_authorization/verifying/active/degraded/disabled/revoked/error/archived）；收紧时把 `_STATE_SQL` 换成已有的 `_STATE_BINARY_SQL`（该常量已在 `models.py:41` 定义但仅 status 列在用）。 |
 | 3h（待开工） | `download_tickets.subject_type` | `chk_download_tickets_subject_type` | 单值等号 `subject_type='member'` | 大小写不敏感，单值域风险最低；收紧写法为 `CAST(subject_type AS BINARY) = CAST('member' AS BINARY)`。 |
+| 3h（待开工） | `delivery_attempts.outcome` | `chk_delivery_attempts_outcome` | 可空单列枚举（原表达式 `outcome IS NULL OR outcome IN ('accepted','rejected','unknown')`） | **来自 3g 判定、不在原 42 条审计里**：它是可空单列枚举、没有独立值域兜底，`NULL` 表示尚无投递结果。只把三个值换字节比较，**保留 `NULL`、不加 `NOT NULL`、不绑定 `finished_at`**；down 恢复原表达式。复验要覆盖 `NULL`、三种合法值、大小写/尾空格拒绝。 |
 
-### 4. 复合 CHECK（20 条；其中 8 条含枚举，3g 只判定不写迁移）
+### 4. 复合 CHECK（20 条；其中 7 条含枚举且 3g 判定为「保留」，另 1 条判定为收紧、已并入 3h）
 
-其中 8 条含枚举字面量比较（收紧要改表达式本身，不是换比较方式那么简单，建议单独立项、不混入枚举批）：
+7 条含枚举字面量比较，但都是「多条件形态」（值域 + 结构条件一起管），3g 判定**保留原结构**：单列 CHECK 收紧值域后，复合 CHECK 该继续管字段组合。**它们不结案**——每条要等对应单列收紧合入后逐条复验「合法枚举值 + 非法字段组合」仍被拒，不复验不算结案：
 
 | 批次 | 表 | 约束名 |
 | --- | --- | --- |
@@ -859,15 +860,16 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 | 3g（判定） | `privacy_erase_files` | `chk_privacy_erase_files_status_shape` |
 | 3g（判定） | `privacy_erase_receipts` | `chk_privacy_erase_receipts_phase_shape` |
 | 3g（判定） | `message_attachments` | `chk_message_attachments_file_shape` |
-| 3g（判定） | `delivery_attempts` | `chk_delivery_attempts_outcome` |
 
 其余 12 条是数值范围、计数、配对或 JSON 形状类，不属大小写不敏感枚举比较，本批不处理：`chk_content_presets_body`、`chk_messages_outbound_intent`、`chk_message_attachments_fetch_attempt`、`chk_message_attachments_scan_attempt`、`chk_message_attachments_failed_error`、`chk_api_requests_status_code`、`chk_notification_deliveries_lease`、`chk_platform_job_runs_cancel_request_pair`、`chk_privacy_requests_decision_shape`、`chk_configuration_revisions_numbers`、`chk_configuration_revisions_active_passed`、`chk_configuration_revisions_initial_shape`。
 
 ### 5. 批次与笔数（Chief 2026-11-26 定）
 
-44 条按「每笔 ≤10 列」分 **7 笔 + 1 次判定**：3a（8 列，**已合 `main@691dee6`**）、3b（7）、3c（9）、3d（7）、3e（6）、3f（5）、3h（2 条补漏，形态不同）；**3g 只做 8 个含枚举复合 CHECK 的逐条判定，不写迁移**。
+**45 条**按「每笔 ≤10 列」分 **7 笔 + 1 次判定**：3a（8 列，**已合 `main@691dee6`**）、3b（7）、3c（9）、3d（7）、3e（6）、3f（5）、3h（**3 列**：2 条形态不同的补漏 + 3g 判定补入的 `delivery_attempts.outcome`）；**3g 对 8 个含枚举复合 CHECK 逐条判定、不写迁移**——7 条保留原结构（按列归属挂复验），1 条（`delivery_attempts.outcome`）判定收紧并移入 3h。数字变为 45 是 3g 判定补入，不是审计漏项。
 
 4 个 stage 的装法：stage 1 = 3a；stage 2 = 3b + 3c；stage 3 = 3d + 3e + 3f + 3h；stage 4 = 3g 判定 + 收口 + 终局门禁。
+
+4 个 stage 的装法随之调整（Chief 定）：stage 1 = 3a；stage 2 = 3b + 3c + 3d（23 列、3 笔）；stage 3 = 3e + 3f + 3h（14 列、2 笔）；stage 4 = 3g 保留项逐条复验 + 收口 + 终局门禁。
 
 3e / 3f 的内部列拆分（本文档按域给）：3e = `privacy_erase_files.reason`、`privacy_erase_files.status`、`privacy_erase_receipts.phase`、`configuration_revisions.origin`、`configuration_revisions.validation`、`auth_sessions.access_mode`；3f = `connection_event_inbox.status`、`contact_identities.identity_type`、`message_policy_checks.decision`、`auth_challenges.purpose`、`auth_challenges.status`。
 
