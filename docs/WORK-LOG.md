@@ -1,5 +1,40 @@
 # 文档工作记录
 
+## 2026-11-25：债务 C：G1 campaigns.status 改 ascii_bin + 字节精确 CHECK
+
+- `7cb870b`（父 `5dc2e3e`）：`Service/app/modules/campaigns/models.py` 的
+  `status` 改 `VARCHAR(12, collation="ascii_bin")`；新增迁移
+  `Service/migrations/versions/c8b7a1d2e3f4_g1_campaigns_status_ascii_bin.py`
+  （down `f06c02c7a1b2`）：按字节比较扫存量大小写/空白变体 →
+  `LOWER(TRIM(status))` 归一 → 按字节精确校验只剩 SM06 八值，非法值列 HEX
+  抛错中止（校验先于隐式提交的 DDL）→ 再改 collation/CHECK。只动 `status`
+  一列，枚举、索引、其他列不动；升级后新写非法值由库里 CHECK 拒绝，不做
+  写入侧归一化。
+- `4edc177`（父 `7cb870b`）把 CHECK 收紧成
+  `CAST(status AS BINARY) IN (CAST('draft' AS BINARY), …)`：`ascii_bin` 仍是
+  PAD SPACE，旧 `status IN (...)` 会忽略尾随空格；字节比较同时拒绝尾随空格、
+  内嵌 NUL、制表符与大小写变体，八个合法值照常通过。`3a83b63`（父
+  `4edc177`，tree `8634908`）只改迁移 docstring 3 行（降级后旧 collation 是
+  NO PAD、仍拒 `draft `；大小写不敏感使 `DRAFT` 再次被接受），去掉模块
+  docstring 后 AST 比对一致，零逻辑改动。
+- 验证：QA 在 `4edc177` 串行窗口实跑 迁移/枚举 **1 passed**、独立 contracts
+  **59 passed**，两批均 0 失败/0 错误/0 跳过、exit 0
+  （`/home/biaogeai002/qa-evidence/c-g1-exact-check-EwmzQOlG/summary-4edc177.md`）。
+  旧库实存 `dráft`（HEX `6472C3A16674`）后升级明确报非法值+HEX 并停止，
+  revision、旧 collation、完整 DDL、存量字节（含同批 `DRAFT`）均未变；清理
+  污染行后 up→down→up 通过，扫描 11、命中/归一 3、剩余 0，八个合法值 ORM
+  读回、详情 11 个 200、列表 200、跨租户 404；`draft ` 的 raw INSERT 与
+  UPDATE 均被 `chk_campaigns_status` 以 **3819** 拒绝，非 ASCII 1366，无坏
+  数据残留；专库 DROP、残留 0。BE 首跑 campaigns **49 passed / 1 failed**
+  （已知并发 flake，单跑 1 passed，由 FLK-1 `4fa8379` 单独登记，不计入 C）。
+- not_run（QA 摘要明列）：campaigns 全目录、alembic check、全量门禁/覆盖率、
+  check-db、远端 CI、真实 provider、生产迁移与锁时长；BE 首窗在 `7cb870b`
+  的 up/down/up 与 alembic check 不计作 `4edc177`/`3a83b63` 的复验。
+- 合并：代码 `3a83b63`（tree `8634908`）合成 `fc6b3b9`（migration 合
+  `0898702` = `5dc2e3e` + `3a83b63`；FLK-1 文档 `4fa8379` 同批）；`main` 已到
+  `499ea02`（含前七条 WORK-LOG），本条是 `499ea02` 之上的未提交增量。
+  `origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-25：债务 B：Idempotency-Key pattern 与 428 筛查声明
 
 - `b999e3c`（父 `d1ad15b`）只动声明层：`Service/app/contracts/schemas.py`
