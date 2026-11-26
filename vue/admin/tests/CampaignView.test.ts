@@ -244,6 +244,7 @@ beforeEach(() => {
 })
 
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+afterEach(() => vi.useRealTimers())
 
 describe('CampaignView', () => {
   it('loads campaigns for a minimal reader without requesting connections or templates', async () => {
