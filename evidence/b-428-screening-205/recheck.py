@@ -123,8 +123,10 @@ def main(argv: list[str] | None = None) -> int:
         "baseline_sha": head,
         "dirty_lines": len(dirty),
         "supersedes_baseline_of": (
-            "evidence/b-428-screening/screening.json"
-            "（main@d1ad15b / 204 operations 的历史证据，不覆盖、不改写）"
+            "evidence/b-428-screening-205/screening-205.pre-g10.f84d6bb.json"
+            "（main@f84d6bb / 205 operations / **G10 前**历史快照：锁 113、手写 101、"
+            "多报 73/61；原样归档、不改写）与 evidence/b-428-screening/screening.json"
+            "（main@d1ad15b / 204 operations 的更早历史证据）"
         ),
         "sources": {
             "runtime": {"operations": len(routes)},
@@ -161,7 +163,11 @@ def main(argv: list[str] | None = None) -> int:
                 "items": over_items,
             },
         },
-        "note": "只读复算，不改运行时校验、错误码与契约；73 条多报是否收窄由 Arch 判定、下一批处理。",
+        "note": (
+            "只读复算，不改运行时校验、错误码与契约。G10 已把 428 收窄到可达 operation"
+            "（af583eb 合入）：本基线即 G10 后事实，多报为 0。G10 前的锁 113/手写 101/多报"
+            " 73/61 见本目录 screening-205.pre-g10.f84d6bb.json（历史快照，原样保留、不覆盖）。"
+        ),
     }
     facts = {
         "sources": document["sources"],
@@ -193,12 +199,16 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    over_lock = document["classification"]["declared_but_unreachable_428"]["lock_count"]
+    over_hand = document["classification"]["declared_but_unreachable_428"]["handwritten_count"]
+    # 「差 N 条为手写有意省略」只在两源存在差时输出：G10 收窄后两侧都是 0，差为 0 不应出现。
+    over_delta_note = ""
+    if over_lock != over_hand:
+        over_delta_note = f"（差 {over_lock - over_hand} 条为手写有意省略）"
     lines = [
         f"# 428 多报逐条清单（基线 {document['baseline']} / {len(lock_ops)} operations）",
         f"# 可达 428 {len(reachable)} 条；可达缺声明 {len(missing)} 条",
-        f"# 多报合计 {len(over_items)} 条：锁侧 {document['classification']['declared_but_unreachable_428']['lock_count']}，"
-        f"手写侧 {document['classification']['declared_but_unreachable_428']['handwritten_count']}"
-        "（差 12 条为手写有意省略）",
+        f"# 多报合计 {len(over_items)} 条：锁侧 {over_lock}，手写侧 {over_hand}{over_delta_note}",
         f"{'METHOD':6s} {'PATH':52s} {'LOCK':5s} {'HAND':5s} SOURCE",
     ]
     for item in sorted(over_items, key=lambda x: (x["path"], x["method"])):
@@ -211,11 +221,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"baseline={document['baseline']} operations={len(lock_ops)}")
     print(f"reachable_428={len(reachable)} missing={len(missing)}")
-    print(
-        "over_reported="
-        f"{len(over_items)} lock={document['classification']['declared_but_unreachable_428']['lock_count']} "
-        f"handwritten={document['classification']['declared_but_unreachable_428']['handwritten_count']}"
-    )
+    print(f"over_reported={len(over_items)} lock={over_lock} handwritten={over_hand}")
     print(f"wrote {out_json} and {out_txt}")
     return 0
 
