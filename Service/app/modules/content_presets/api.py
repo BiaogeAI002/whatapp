@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import ListEnvelope, PageMeta, SingleEnvelope
 from app.core.errors import AUTH_REQUIRED
 from app.core.request_id import get_request_id
 from app.modules.content_presets import schemas as sch
@@ -13,6 +13,7 @@ from app.modules.content_presets import service
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
+    PRECONDITION_RESPONSES,
     _actor,
     _if_match_version,
     _require_permission,
@@ -22,7 +23,8 @@ from app.modules.identity.api import (
 from app.modules.identity.services.common import ServiceError
 
 router = APIRouter(tags=["content-presets"])
-ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES, 428: {"model": ErrorBody}}
+# G10：默认错误集不含 428；需要 428 的 operation 显式用 PRECONDITION_RESPONSES。
+ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES}
 
 
 def _member_context(
@@ -114,7 +116,7 @@ def create_preset(
     "/content-presets/{id}",
     response_model=SingleEnvelope[sch.ContentPresetView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
     openapi_extra={
         "parameters": [
             {

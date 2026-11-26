@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.contracts.schemas import (
     IDEMPOTENCY_KEY_PATTERN,
-    ErrorBody,
     ListEnvelope,
     PageMeta,
     SingleEnvelope,
@@ -29,7 +28,8 @@ from app.modules.message_templates import schemas as sch
 from app.modules.message_templates import service
 
 router = APIRouter(tags=["message-templates"])
-ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES, 428: {"model": ErrorBody}}
+# G10：默认错误集不含 428；需要 428 的 operation 显式用 PRECONDITION_RESPONSES。
+ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES}
 
 
 def _member_context(

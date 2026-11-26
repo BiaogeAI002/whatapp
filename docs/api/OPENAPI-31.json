@@ -4533,9 +4533,6 @@
           "422": {
             "$ref": "#/components/responses/Err422"
           },
-          "428": {
-            "$ref": "#/components/responses/Err428"
-          },
           "429": {
             "$ref": "#/components/responses/Err429"
           },
@@ -7655,16 +7652,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -7885,16 +7872,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -8164,16 +8141,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -8297,16 +8264,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -8496,16 +8453,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -8660,16 +8607,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -8951,16 +8888,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -9258,16 +9185,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -9404,16 +9321,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -9537,16 +9444,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -9743,16 +9640,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -9888,16 +9775,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -10348,16 +10225,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -10517,16 +10384,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -10681,16 +10538,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -10836,16 +10683,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -11511,16 +11348,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -11663,16 +11490,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -11808,16 +11625,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -12147,16 +11954,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -12301,16 +12098,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -12449,16 +12236,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -12607,16 +12384,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -12752,16 +12519,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -13282,16 +13039,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -14897,16 +14644,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -15062,16 +14799,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -15218,16 +14945,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -15363,16 +15080,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -15924,16 +15631,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -16091,16 +15788,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -16236,16 +15923,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -16435,16 +16112,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -16577,16 +16244,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -16715,16 +16372,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -16859,16 +16506,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -17214,16 +16851,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -17523,16 +17150,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -17861,16 +17478,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -18014,16 +17621,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -18364,16 +17961,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -18849,16 +18436,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -19551,16 +19128,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -19717,16 +19284,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -19850,16 +19407,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -20240,16 +19787,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -20459,16 +19996,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -20625,16 +20152,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -20770,16 +20287,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -21079,16 +20586,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -22164,16 +21661,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -22330,16 +21817,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -22475,16 +21952,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -22622,16 +22089,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -22767,16 +22224,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -22956,16 +22403,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -23128,16 +22565,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -23283,16 +22710,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
           },
           "429": {
             "content": {
@@ -24583,16 +24000,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Precondition Required"
-          },
           "429": {
             "content": {
               "application/json": {
@@ -25017,9 +24424,6 @@
           },
           "422": {
             "$ref": "#/components/responses/Err422"
-          },
-          "428": {
-            "$ref": "#/components/responses/Err428"
           },
           "429": {
             "$ref": "#/components/responses/Err429"

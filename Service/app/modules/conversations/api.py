@@ -21,6 +21,7 @@ from app.modules.files.downloads import issue_message_attachment_download_ticket
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
+    PRECONDITION_RESPONSES,
     _actor,
     _if_match_version,
     _require_idempotency_key,
@@ -31,9 +32,9 @@ from app.modules.identity.api import (
 from app.modules.identity.services.common import ServiceError
 
 router = APIRouter(tags=["conversations"])
+# G10：默认错误集不含 428；需要 428 的 operation 显式用 PRECONDITION_RESPONSES。
 ERROR_RESPONSES = {
     **AUTH_ERROR_RESPONSES,
-    428: {"model": ErrorBody},
 }
 # 媒体发送把 409（能力/文件状态/额度）与 422（类型/大小）显式写进契约。
 SEND_MESSAGE_RESPONSES = {
@@ -174,7 +175,7 @@ def get_conversation(
     "/conversations/{id}",
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
     openapi_extra={
         "parameters": [
             {
@@ -204,7 +205,7 @@ def patch_conversation(id: UUID, body: sch.PatchConversationRequest, request: Re
     "/conversations/{id}/assign",
     response_model=SingleEnvelope[sch.ConversationView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
     openapi_extra={
         "parameters": [
             {
@@ -424,7 +425,7 @@ def get_message(
                     },
                 }
             },
-            **ERROR_RESPONSES,
+            **PRECONDITION_RESPONSES,
         },
     ),
     openapi_extra={

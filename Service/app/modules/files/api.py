@@ -219,6 +219,8 @@ def complete_private_file(
     response_model=SingleEnvelope[JobView],
     dependencies=[Depends(M_SESSION)],
     responses={
+        # files 模块有模块专属 410/413，不能直接换成 PRECONDITION_RESPONSES；
+        # 用模块 ERROR_RESPONSES（无 428）+ 显式 428，保留 410/413。
         **cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
         428: {"model": ErrorBody},
     },

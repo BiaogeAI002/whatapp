@@ -22,7 +22,8 @@ from app.modules.identity.schemas import JobView
 from app.modules.identity.services.common import ServiceError
 
 router = APIRouter(tags=["exports"])
-ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES, 428: {"model": ErrorBody}}
+# G10：默认错误集不含 428；需要 428 的 operation 显式用 PRECONDITION_RESPONSES。
+ERROR_RESPONSES = {**AUTH_ERROR_RESPONSES}
 
 
 def _guard(

@@ -62,6 +62,12 @@ AUTH_ERROR_RESPONSES[429] = {
         }
     },
 }
+# G10：428 只属于真正做 If-Match 前置的路由。默认错误集不含 428，
+# 需要 428 的 operation 显式选用本变体（不要再塞回共享 ERROR_RESPONSES）。
+PRECONDITION_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **AUTH_ERROR_RESPONSES,
+    428: {"model": ErrorBody},
+}
 RETRY_JOB_RESPONSES: dict[int | str, dict[str, Any]] = {
     **AUTH_ERROR_RESPONSES,
     200: {
