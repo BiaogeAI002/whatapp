@@ -5,7 +5,7 @@ import {
   type MessageAttachmentView as AttachmentView,
 } from '@wa/api-client'
 import {
-  observeNearViewport,
+  observeViewportProximity,
   releasePreview,
   retainPreview,
   withPreviewSlot,
@@ -21,11 +21,9 @@ const loading = ref(false)
 const failed = ref(false)
 const showPdf = ref(false)
 const imageHost = ref()
+const nearViewport = ref(false)
 
-let nextPreviewId = 0
-const previewId = `media-preview-${++nextPreviewId}-${Math.random()
-  .toString(36)
-  .slice(2)}`
+const previewId = `media-preview-${Math.random().toString(36).slice(2)}`
 
 const isPdf = computed(
   () =>
@@ -34,6 +32,13 @@ const isPdf = computed(
 )
 
 const isImage = computed(() => props.attachment.media_type === 'image')
+
+const canLoadImage = computed(
+  () =>
+    isImage.value
+    && props.attachment.status === 'ready'
+    && props.attachment.downloadable,
+)
 
 const statusText = computed(() => {
   const labels: Record<AttachmentView['status'], string> = {
@@ -58,8 +63,9 @@ function resetObjectUrl() {
   objectUrl.value = ''
 }
 
-// Bumped whenever a pending load must be discarded (unmount or the attachment
-// stops being downloadable), so a late Blob never creates a URL or clicks a link.
+// Bumped whenever a pending load must be discarded (unmount, the attachment
+// stops being downloadable, or the preview leaves the viewport), so a late
+// Blob never creates a URL and a cancelled queued item never fetches.
 let generation = 0
 
 function invalidatePending(clearPreview: boolean) {
@@ -81,17 +87,26 @@ async function loadBlob(download: boolean) {
     const blob = await withPreviewSlot(async () => {
       if (current !== generation) throw new Error('preview cancelled')
       const ticket = await api.createMessageAttachmentTicket(props.messageId)
+      // Re-check after the ticket: leaving the viewport or losing download
+      // rights in between must not start the byte request.
+      if (current !== generation) throw new Error('preview cancelled')
       return api.downloadPrivateBlob(ticket.data.ticket_url)
     })
     if (current !== generation) return
     resetObjectUrl()
     objectUrl.value = globalThis.URL.createObjectURL(blob)
-    // Keeps at most eight previews alive; the oldest one is revoked and falls
-    // back to the explicit "加载图片" control.
-    retainPreview(previewId, () => {
-      resetObjectUrl()
-      showPdf.value = false
-    })
+    if (props.attachment.media_type === 'image') {
+      // Images share the bounded preview budget; PDFs and documents do not, so
+      // an image can never evict the PDF the user is reading.
+      retainPreview(
+        previewId,
+        () => {
+          resetObjectUrl()
+          showPdf.value = false
+        },
+        () => nearViewport.value,
+      )
+    }
     if (download && props.attachment.media_type === 'document') {
       const link = globalThis.document.createElement('a')
       link.href = objectUrl.value
@@ -121,23 +136,34 @@ function observeImage() {
   const host = imageHost.value
   if (!host) return
   stopObserving?.()
-  stopObserving = observeNearViewport(host, () => {
-    if (
-      objectUrl.value
-      || loading.value
-      || failed.value
-      || !props.attachment.downloadable
-    ) {
-      return
-    }
-    void loadBlob(false)
+  stopObserving = observeViewportProximity(host, {
+    onNear: () => {
+      nearViewport.value = true
+      if (objectUrl.value || loading.value || failed.value) return
+      void loadBlob(false)
+    },
+    onLeave: () => {
+      nearViewport.value = false
+      // Leaving the viewport frees the slot and the Blob; re-entering reloads.
+      if (objectUrl.value || loading.value) invalidatePending(true)
+    },
   })
 }
 
 watch(
-  () => props.attachment.downloadable,
-  downloadable => {
-    if (!downloadable) invalidatePending(true)
+  () => [
+    props.attachment.status,
+    props.attachment.media_type,
+    props.attachment.downloadable,
+  ] as const,
+  ([status, mediaType, downloadable]) => {
+    if (!downloadable) {
+      stopObserving?.()
+      stopObserving = undefined
+      invalidatePending(true)
+      return
+    }
+    if (status === 'ready' && mediaType === 'image') observeImage()
   },
 )
 
@@ -181,10 +207,7 @@ onBeforeUnmount(() => {
         decoding="async"
       />
       <small v-else-if="loading" class="message-attachment-hint">图片加载中…</small>
-      <el-button
-        v-else-if="attachment.status === 'ready' && attachment.downloadable"
-        @click="loadImagePreview"
-      >
+      <el-button v-else-if="canLoadImage" @click="loadImagePreview">
         {{ failed ? '重试加载图片' : '加载图片' }}
       </el-button>
     </div>

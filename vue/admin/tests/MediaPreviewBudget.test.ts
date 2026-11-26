@@ -46,6 +46,35 @@ describe('media preview budget', () => {
     expect(revoked).toEqual(['preview-0', 'preview-1'])
   })
 
+  it('never revokes a preview that reports itself visible', () => {
+    const revoked: string[] = []
+    for (let index = 0; index < 8; index += 1) {
+      retainPreview(
+        `preview-${index}`,
+        () => revoked.push(`preview-${index}`),
+        () => index === 0,
+      )
+    }
+    retainPreview('preview-8', () => revoked.push('preview-8'))
+
+    expect(revoked).toEqual(['preview-1'])
+    expect(retainedPreviewCount()).toBe(8)
+  })
+
+  it('keeps more than eight previews when every one is visible', () => {
+    const revoked: string[] = []
+    for (let index = 0; index < 9; index += 1) {
+      retainPreview(
+        `preview-${index}`,
+        () => revoked.push(`preview-${index}`),
+        () => true,
+      )
+    }
+
+    expect(revoked).toEqual([])
+    expect(retainedPreviewCount()).toBe(9)
+  })
+
   it('releases a preview without revoking it and does not double count', () => {
     const revoked: string[] = []
     retainPreview('preview-a', () => revoked.push('preview-a'))
