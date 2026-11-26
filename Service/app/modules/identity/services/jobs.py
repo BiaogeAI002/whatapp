@@ -102,7 +102,8 @@ def complete_job(
 ) -> dict[str, Any]:
     """同事务落一条 succeeded 作业行：发放邀请、重置通知这类同步工作保持契约 Job 形状
     （processed=succeeded=1、无失败计数、无租约），与领域 INSERT 一起提交或一起回滚。
-    通知类作业（kind=password_reset_notice）只记账不投递：邮件/短信外发通道 DEC07
+    通知类作业（kind=password_reset_notice）只记账不投递：邮件通道已由 DEC07-A
+    批准（SMTP/capture 合同），但本轮仍只落意图、不打开投递；短信/OAuth/翻译/出口
     仍 pending，见 docs/delivery/LOGGING-GAP-REPORT.md #8——本轮落意图行即止，
     不伪造投递状态；且匿名 O 面通知作业归属系统身份（调用方传
     initiator_type="system"，initiator_id 保留目标 user_id 作追溯）——O 面请求
