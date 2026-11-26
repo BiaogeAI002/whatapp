@@ -880,3 +880,29 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - **前端运行期枚举大小写：未覆盖。** 2026-11-26 三版静态守卫全部**作废、不入库**：`aec0d78`（按全源码文本扫，误伤展示文案 `label="EMAIL"` 与合法比较 `name.toUpperCase() === name`）、`d8cb935`（改按属性名扫，同名展示对象 `{ status: 'Pending' }` 仍误报，真实请求体 `{ 'status': 'Pending' }` 与赋值 `payload.status = 'Pending'` 漏报）、`d3734c9`（收窄到 `api.*` 调用参数，但赋值扫描仍在全文件跑，`display.status = 'Pending'` 误报；真实调用 `api.listJobs(requestQuery(cursor))` 的字段在 helper 里、不在调用字面量内）。**根因是无法机械锚定「哪些字段是出站请求字段」**——按属性名或全文扫描都做不到，继续迭代只是把假阳假阴挪位置，按 Chief 止损口径不再做第四版。
 - **现状**：仅靠 `packages/api-client/src/generated/schema.d.ts` 的生成字面量联合类型在**编译期**约束；运行期大写/混合大小写**没有静态测试拦截**。风险由 **G6 字节精确 CHECK + 请求 `Literal` 拒绝（422）兜底**：非法大小写写不进库，也就不再出现「raw 入库 → 响应反序列化 500」。
 - 若将来要补，前置条件是先把扫描点机械锚定到 api-client 出站方法的参数（含 `requestQuery` 这类 helper 组装路径），否则不做。
+
+### 7. 收尾检查口径（2026-11-26 Chief 定；QA not_run/flake 清单为输入）
+
+**只认目标三项 + 单头**：① 每笔专库往返五步 `exit 0`（upgrade → check → downgrade → upgrade → check）；② 逐列定向回归（raw 大写/混合大小写/尾空格被 **3819** 拒、合法值落库字节精确、同表兄弟约束与复合 CHECK 存活）；③ contracts 在 `REQUIRE_MYSQL_TESTS=1` 下 **78+ passed**；另加 `alembic heads` **单头**。四项不齐不结案。**本节只写口径、不写结案计数**：四项的实际数字以 stage 4 在**最终 main** 上实跑为准，届时回填并同时注明被跑 SHA、脏行数、专库名与 `db_remaining`；在那之前本文不出现「已达标」的合计数字。
+
+**A. 能补未补（stage 4 由 QA 完整跑一次）**
+
+1. `make check-fast` 的 `pytest tests/unit`（无库单测全量）+ `unittest scripts/tests`——各笔只跑过定向 migration 回归，这两个分量没单独全量跑过；**无 DB**，跑前先看内存。
+2. FLK-1：`test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement`（`Service/tests/integration/campaigns/test_f11_01a_api.py:1953`）MySQL **1213 死锁** flake——锁内单独复跑 **3 次**定性（不算全量），判定是代码问题还是 15G 内存环境问题。
+
+**B. 记 `not_run`（不跑，逐条写原因与兜底）**
+
+3. `make check-db`（全量 MySQL pytest + 行/分支 ≥80% 双覆盖率）——**not_run**：用户明确禁止全量 MySQL 套件（本机 15G 内存 + 3G swap，并发跑会 OOM 且可能把桌面会话杀掉），且目标检查项不含它。
+4. `make check` 全绿判定集——**not_run**：依赖第 3 项，check-db 记 not_run 后不作收口依据。
+5. `make check-media-picker`（真实浏览器 D11）——**not_run（环境限制）**：需本机 Chrome + stub 后端，不进 `check-fast`/CI。
+6. `make ci-status`（GitHub Actions）——**not_run（环境限制）**：私有仓库需 `GITHUB_TOKEN` 或 `gh auth login`。
+7. live 存量非规范值盘点（大写/混合大小写 raw 写入存量）——**not_run**：只做过源码级扫描；兜底是迁移首条 DDL 前的 `CAST(col AS BINARY)` 预检，遇非规范存量即列 HEX 中止，不 `LOWER`/`TRIM` 静默归一。
+
+**C. 已覆盖（对照，不算缺口）**
+
+以下数字是 2026-11-26 的**复跑对照**，不是 stage 4 门禁计数，也不用来推断 3c–3h 的结果：
+
+- `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；`make check-contract-coverage` → **205 operations / 262 schemas**（2026-11-26 复跑）；`ruff`/`mypy`/`pnpm lint+typecheck+test` 分量在各笔已跑。
+- live `information_schema.check_constraints` 117 条同名约束比对（ORM 117 = DB 117、两个差集 0、44 条文本差异归一后语义漂移 0，2 条 f-string 动态表达式跳过）。
+
+**边界**：本小节是**交付记录**，不改 AC 编号、不改 `traceability.json` 的机读语义；[ACCEPTANCE](../quality/ACCEPTANCE.md) 侧只加日期式摘要指回本条。`not_run` 不得写成通过，也不得以「定向已过」推断全量已过。
