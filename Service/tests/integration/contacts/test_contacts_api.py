@@ -195,7 +195,8 @@ def test_consent_history_latest_state_and_opt_out(client, contact_setup):
         f"/api/v1/contacts/{contact_id}",
         headers=ORIGIN,
     )
-    assert detail.json()["data"]["suppressed"] is True
+    # 写入口允许提前 5 分钟落事件（时钟容差）；未生效撤回不提前改抑制位。
+    assert detail.json()["data"]["suppressed"] is False
 
     history = client.get(
         f"/api/v1/contacts/{contact_id}/consents",
@@ -224,7 +225,8 @@ def test_consent_history_latest_state_and_opt_out(client, contact_setup):
         f"/api/v1/contacts/{contact_id}",
         headers=ORIGIN,
     )
-    assert detail.json()["data"]["suppressed"] is True
+    # 未来撤回尚未生效；按已生效事件排序，最新仍是 grant。
+    assert detail.json()["data"]["suppressed"] is False
 
     future = client.post(
         f"/api/v1/contacts/{contact_id}/consents",
@@ -247,6 +249,12 @@ def test_consent_history_latest_state_and_opt_out(client, contact_setup):
         headers=_headers(admin["csrf"]),
     )
     assert opt_out.status_code == 204
+    # opt_out 的 occurred_at 取服务器当前时间，已生效，抑制位此时才翻转。
+    detail = client.get(
+        f"/api/v1/contacts/{contact_id}",
+        headers=ORIGIN,
+    )
+    assert detail.json()["data"]["suppressed"] is True
 
 
 def test_concurrent_contact_creation_returns_the_same_contact(contact_setup, monkeypatch):

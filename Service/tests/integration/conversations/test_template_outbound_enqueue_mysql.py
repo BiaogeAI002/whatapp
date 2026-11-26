@@ -8,7 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.contacts.models import ConsentEvent
+from app.modules.contacts.service import create_consent
+from app.modules.conversations import outbound
 from app.modules.conversations.models import (
+    Contact,
     Conversation,
     Message,
     QuotaReservation,
@@ -413,6 +416,74 @@ def test_marketing_ignores_not_yet_effective_grant(
         ),
     )
     assert accepted.status_code == 202, accepted.text
+
+
+def test_future_withdraw_blocks_only_once_effective(
+    client, conversation_setup, add_messages, db_engine, monkeypatch
+):
+    setup = conversation_setup
+    conversation = _create_conversation(client, setup, db_engine)
+    basis = add_messages(
+        tenant_id=setup["tenant"]["id"],
+        conversation_id=conversation["id"],
+        connection_id=setup["connection_id"],
+        rows=[(1, "inbound", "客户询问服务")],
+    )[0]
+    template_id = _add_template(client, setup, db_engine)
+    _set_capability(client, setup, db_engine, "supported")
+    current = _now()
+    future_withdraw_at = current + timedelta(minutes=3)
+
+    # 写入口允许提前至多 5 分钟落事件（时钟容差）：落库成功，但不提前抑制。
+    create_consent(
+        setup["tenant"]["id"],
+        setup["contact_id"],
+        channel="whatsapp",
+        purpose="marketing",
+        action="withdraw",
+        source="member_request",
+        evidence_ref="future-withdraw",
+        policy_version="test",
+        occurred_at=future_withdraw_at,
+    )
+    with Session(db_engine) as session:
+        contact = session.get(
+            Contact, (setup["tenant"]["id"], setup["contact_id"])
+        )
+        assert contact is not None
+        assert contact.suppressed is False
+
+    # 生效前：模板名单和入队都不受影响。
+    before = client.get(
+        f"/api/v1/conversations/{conversation['id']}/reply-bases"
+    ).json()["data"]
+    assert before["template_bases"] is not None
+    assert {row["id"] for row in before["template_bases"]} == {basis["id"]}
+    accepted = _send(
+        client,
+        setup,
+        conversation,
+        _body(template_id=template_id, basis_id=basis["id"]),
+    )
+    assert accepted.status_code == 202, accepted.text
+
+    # 到点后不补写任何同意事件：同一时点的决策侧判定开始拦截。
+    effective_at = future_withdraw_at + timedelta(seconds=1)
+    monkeypatch.setattr(outbound, "_now", lambda: effective_at)
+    after = client.get(
+        f"/api/v1/conversations/{conversation['id']}/reply-bases"
+    ).json()["data"]
+    # text/media 的 bases 与 ready 语义不变；模板名单按生效口径清空。
+    assert after["connection_ready"] is True
+    assert after["template_bases"] is None
+    blocked = _send(
+        client,
+        setup,
+        conversation,
+        _body(template_id=template_id, basis_id=basis["id"]),
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "STATE_CONFLICT"
 
 
 def test_service_window_is_configurable(

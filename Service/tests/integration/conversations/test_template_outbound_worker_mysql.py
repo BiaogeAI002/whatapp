@@ -1,6 +1,7 @@
 """F06.02C T2：模板 worker claim/dispatch、三态终态与 reply-bases。"""
 
 import uuid
+from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -277,6 +278,44 @@ def test_definite_rejection_is_failed(
     message = _message(db_engine, setup, message_id)
     assert message.status == "failed"
     assert message.error_code == "template_provider_rejected"
+
+
+def test_worker_blocks_future_withdraw_only_once_effective(
+    client, conversation_setup, add_messages, db_engine, monkeypatch
+):
+    setup, _conversation, _basis, _template, message_id = _env(
+        client, conversation_setup, add_messages, db_engine
+    )
+    future_withdraw_at = outbound._now() + timedelta(minutes=3)
+    with Session(db_engine) as session:
+        session.add(
+            ConsentEvent(
+                tenant_id=setup["tenant"]["id"],
+                id=str(uuid.uuid4()),
+                contact_id=setup["contact_id"],
+                channel="whatsapp",
+                purpose="marketing",
+                action="withdraw",
+                source="test",
+                evidence_ref="future-withdraw",
+                policy_version="test",
+                occurred_at=future_withdraw_at,
+            )
+        )
+        session.commit()
+    adapter = _FakeTemplateAdapter()
+    monkeypatch.setattr(
+        outbound, "_now", lambda: future_withdraw_at + timedelta(seconds=1)
+    )
+
+    outbound.process_next_outbound(
+        settings=client.app.state.settings, adapter=adapter
+    )
+
+    assert adapter.calls == []
+    message = _message(db_engine, setup, message_id)
+    assert message.status == "cancelled"
+    assert message.error_code == "contact_suppressed"
 
 
 def test_reply_bases_expose_template_bases(

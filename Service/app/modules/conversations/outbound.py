@@ -34,6 +34,7 @@ from app.integrations.providers.base import (
 )
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.contacts.models import ConsentEvent
+from app.modules.contacts.service import marketing_withdrawn_at
 from app.modules.conversations.message_secrets import (
     MessageSecretError,
     decrypt_recipient_snapshot,
@@ -179,8 +180,24 @@ def list_reply_bases(
             member_id
             and "messages.send" in permissions(session, tenant_id, member_id)
         )
-        if ready and can_send and _effective_send_template(provider) == "supported":
-            now = _now()
+        now = _now()
+        # 同意写入口允许提前 5 分钟落事件；模板依据列表只在决策时点按已生效事件
+        # 判断抑制，未来撤回不提前挡发送。
+        effective_withdrawn = bool(
+            contact is not None
+            and marketing_withdrawn_at(
+                session,
+                tenant_id=tenant_id,
+                contact_id=contact.id,
+                at=now,
+            )
+        )
+        if (
+            ready
+            and can_send
+            and not effective_withdrawn
+            and _effective_send_template(provider) == "supported"
+        ):
             template_bases = []
             window = _service_window(settings)
             for row in rows:
@@ -1057,7 +1074,18 @@ def enqueue_template_message(
                 "连接当前不可发送",
                 status_code=409,
             )
-        if contact is None or contact.suppressed or contact.erased_at is not None:
+        if contact is None or contact.erased_at is not None:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "联系人已停止接收消息",
+                status_code=409,
+            )
+        if contact.suppressed or marketing_withdrawn_at(
+            session,
+            tenant_id=tenant_id,
+            contact_id=contact.id,
+            at=now,
+        ):
             raise ServiceError(
                 STATE_CONFLICT,
                 "联系人已停止接收消息",
@@ -1360,7 +1388,14 @@ def _template_claim_denial(
         return deny("cancelled", "conversation_not_found")
     if connection is None or connection.status != "active":
         return deny("cancelled", "connection_not_active")
-    if contact is None or contact.suppressed or contact.erased_at is not None:
+    if contact is None or contact.erased_at is not None:
+        return deny("cancelled", "contact_suppressed")
+    if contact.suppressed or marketing_withdrawn_at(
+        session,
+        tenant_id=message.tenant_id,
+        contact_id=contact.id,
+        at=now,
+    ):
         return deny("cancelled", "contact_suppressed")
     if not conversation.external_chat_id:
         return deny("cancelled", "recipient_missing")
