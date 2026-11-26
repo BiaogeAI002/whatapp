@@ -1,7 +1,8 @@
 """G6-T1：campaign_recipients.eligibility 必须字节精确。
 
 raw 大写/尾空格/首空格/NUL/制表符 INSERT 与 UPDATE 都被 CHECK 拒绝（3819），
-拒绝后行值不变；合法值仍通过。FK 关闭只为免造父行。
+拒绝后行值不变；合法值仍通过。FK 关闭只为免造父行；连接是池化的，关闭状态必须在同一连接
+的 finally 恢复。
 """
 
 from __future__ import annotations
@@ -45,9 +46,13 @@ def _insert_sql(expression: str | None) -> str:
 
 
 def _exec(db_engine, statement: str, params: dict[str, Any]) -> None:
+    """FK 关闭只对本连接生效；连接来自池，成功与失败都必须恢复原值。"""
     with db_engine.begin() as conn:
         conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
-        conn.execute(text(statement), params)
+        try:
+            conn.execute(text(statement), params)
+        finally:
+            conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=1")
 
 
 def _stored(db_engine, row_id: str) -> str:

@@ -95,9 +95,13 @@ CASES = tuple(
 
 
 def _exec(db_engine, statement: str, params: dict[str, Any]) -> None:
+    """FK 关闭只对本连接生效；连接来自池，成功与失败都必须恢复原值。"""
     with db_engine.begin() as conn:
         conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
-        conn.execute(text(statement), params)
+        try:
+            conn.execute(text(statement), params)
+        finally:
+            conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=1")
 
 
 def _stored_hex(db_engine, table: str, column: str, row_id: str) -> str:

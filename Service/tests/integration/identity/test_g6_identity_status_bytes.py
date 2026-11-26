@@ -1,7 +1,8 @@
 """G6-T1：tenants.status / memberships.status 必须字节精确。
 
 两列既是出参输入也被服务层做 Python 比较，raw 大写/空白变体必须被 CHECK 拒绝
-（3819），拒绝后字节不变；合法值仍通过。FK 关闭只为免造父行。
+（3819），拒绝后字节不变；合法值仍通过。FK 关闭只为免造父行；连接是池化的，关闭状态必须在同一连接
+的 finally 恢复。
 """
 
 from __future__ import annotations
@@ -73,9 +74,13 @@ CASES = tuple(
 
 
 def _exec(db_engine, statement: str, params: dict[str, Any]) -> None:
+    """FK 关闭只对本连接生效；连接来自池，成功与失败都必须恢复原值。"""
     with db_engine.begin() as conn:
         conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
-        conn.execute(text(statement), params)
+        try:
+            conn.execute(text(statement), params)
+        finally:
+            conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=1")
 
 
 def _stored(db_engine, table: str, row_id: str) -> str:
