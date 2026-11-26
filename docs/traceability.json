@@ -315,9 +315,9 @@
     {
       "id": "F06",
       "maintenance": {
-        "date": "2026-11-24",
+        "date": "2026-11-25",
         "review": "REV-001; REV-035; REV-043 passed and merged 2026-11-01; F06.02B REV-051 review fixes applied 2026-11-24; second review found NEW-1 fixed, narrow recheck PASS, merged main via PR #8 (4b1b818); PR #14 (29cfedb) aligned attachment-ticket responses (removed 410, added 400/429/503 and 429 Retry-After) and MessageView/MessageAttachmentView required/properties checks across handwritten/runtime/lock; PR #14 machine-readable increment independently signed off PASS (scope limited to attachment-ticket responses and MessageView required/properties); local full gate 1546 passed, line 92.53%, branch 80.21%; real Evolution/Chrome acceptance not_run",
-        "scope": "F06.02A browser acceptance only succeeds after idempotent queueing and a delivered or read provider state; F06.02B adds M-only image/document webhook normalization, exact provider message-ID fetch, bounded private quarantine, ClamAV finalization, safe attachment views, same-session download tickets, generic File isolation and privacy-erase coverage; F21.02-E adds stale submitting recovery to unknown, exact external-ID or UUID-correlation receipt binding, quota consumed/released reconciliation and a no-resend conversation status; F21.02-I adds exact stored external-ID provider polling that projects only accepted/delivered/read/failed, uses existing next_attempt_at backoff, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends",
+        "scope": "F06.02A browser acceptance only succeeds after idempotent queueing and a delivered or read provider state; F06.02B adds M-only image/document webhook normalization, exact provider message-ID fetch, bounded private quarantine, ClamAV finalization, safe attachment views, same-session download tickets, generic File isolation and privacy-erase coverage; F21.02-E adds stale submitting recovery to unknown, exact external-ID or UUID-correlation receipt binding, quota consumed/released reconciliation and a no-resend conversation status; F21.02-I adds exact stored external-ID provider polling that projects only accepted/delivered/read/failed, uses existing next_attempt_at backoff, preserves unknown on empty/failure/inactive evidence and never guesses correlation or resends; F06.02C adds M-only single template send reusing F11.01 templates: five-column messages snapshot, seven-field DTO, enqueue with basis/consent/locale/variables checks, send_template capability tri-state, worker cancelled/failed/unknown terminal states and no quota reservation (DEC09 not_run); external provider send not_run",
         "tests": [
           "Service/tests/unit/scripts/test_f0602a_browser_acceptance.py",
           "Service/tests/unit/conversations/test_message_reconciliation_metadata.py",
@@ -353,7 +353,7 @@
         "A05",
         "D06"
       ],
-      "disposition": "f06_01_connected_f06_02a_connected_f06_02b_local_accepted_external_media_smoke_not_run",
+      "disposition": "f06_01_connected_f06_02a_connected_f06_02b_local_accepted_external_media_smoke_not_run_f06_02c_local_accepted_template_send_external_smoke_not_run",
       "flows": [
         "WF04"
       ],
@@ -381,6 +381,7 @@
         "AC06.02",
         "AC06.02A",
         "AC06.02B",
+        "AC06.02C",
         "AC06.03"
       ],
       "tasks": [
