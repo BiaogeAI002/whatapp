@@ -250,10 +250,20 @@ def _check_names(db_engine, table: str) -> set[str]:
         )
 
 
+_VIOLATED = re.compile(r"Check constraint '([^']+)' is violated")
+
+
 def _expected_constraints(case: str, variant: str) -> tuple[str, ...]:
     if variant == "trailing_space":
         return AMBIGUOUS_TRAILING_SPACE.get(case, (CASES[case][1],))
     return (CASES[case][1],)
+
+
+def _violated(err: BaseException) -> tuple[str, ...]:
+    # MySQL 3819 文本是 "Check constraint '名字' is violated"，按完整名字精确比对；
+    # 不能用子串——`chk_configuration_revisions_validation` 是
+    # `…_validation_shape` 的前缀，shape 先拒时子串断言会假绿。
+    return tuple(_VIOLATED.findall(str(err)))
 
 
 @pytest.mark.parametrize("case", PARAMS)
@@ -266,8 +276,14 @@ def test_raw_insert_rejects_non_canonical_value(
         _insert(db_engine, case, expression, legal)
     err = caught.value.orig
     assert err.args[0] == 3819, (case, name, err)
+    violated = _violated(err)
     expected = _expected_constraints(case, name)
-    assert any(item in str(err) for item in expected), (case, name, err)
+    assert violated, (case, name, err)
+    assert CASES[case][1] in violated, (case, name, violated)
+    assert set(violated) <= set(expected), (case, name, violated, expected)
+    if name != "trailing_space":
+        # 大小写变体只让单列 CHECK 成为违规点（shape 必须已被造数满足）。
+        assert violated == (CASES[case][1],), (case, name, violated)
 
 
 @pytest.mark.parametrize("case", PARAMS)
@@ -298,8 +314,7 @@ def test_raw_update_rejects_upper_and_keeps_bytes(db_engine, clean_tables, case:
         )
     err = caught.value.orig
     assert err.args[0] == 3819, (case, err)
-    expected = _expected_constraints(case, "upper")
-    assert any(item in str(err) for item in expected), (case, err)
+    assert _violated(err) == (constraint,), (case, _violated(err))
     assert _stored(db_engine, table, column, row["id"]) == legal.encode().hex().upper()
 
 
@@ -351,7 +366,7 @@ def test_validation_shape_sibling_still_enforced(db_engine, clean_tables):
         _exec(db_engine, statement, params)
     err = caught.value.orig
     assert err.args[0] == 3819, err
-    assert "chk_configuration_revisions_validation_shape" in str(err), err
+    assert _violated(err) == ("chk_configuration_revisions_validation_shape",), err
 
 
 def test_initial_shape_sibling_still_enforced(db_engine, clean_tables):
@@ -364,4 +379,4 @@ def test_initial_shape_sibling_still_enforced(db_engine, clean_tables):
         _exec(db_engine, statement, params)
     err = caught.value.orig
     assert err.args[0] == 3819, err
-    assert "chk_configuration_revisions_initial_shape" in str(err), err
+    assert _violated(err) == ("chk_configuration_revisions_initial_shape",), err
