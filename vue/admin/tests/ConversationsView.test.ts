@@ -1142,6 +1142,19 @@ describe('ConversationsView', () => {
       page: { limit: 50, next_cursor: null },
       trace_id: 'templates',
     })
+    vi.mocked(api.getConversationReplyBases).mockResolvedValue({
+      data: {
+        conversation_id: 'conversation-1',
+        connection_ready: true,
+        allowed_purposes: ['service'],
+        bases: [],
+        template_bases: [
+          { type: 'inbound_reply' as const, id: 'message-1', expires_at: '2099-01-01T00:00:00Z' },
+          { type: 'inbound_reply' as const, id: 'message-2' },
+        ],
+      },
+      trace_id: 'reply-bases-window',
+    })
     const wrapper = render()
     await flushPromises()
 
@@ -1155,6 +1168,13 @@ describe('ConversationsView', () => {
 
     await wrapper.find('[data-test="template-select"]').setValue('template-1')
     await flushPromises()
+    const basisLabels = wrapper
+      .findAll('[data-test="template-basis"] option')
+      .map(option => option.text())
+      .join(' ')
+    expect(basisLabels).toContain('有效至')
+    expect(basisLabels).toContain('服务窗内有效')
+    expect(basisLabels).not.toContain('24 小时')
     expect(wrapper.find('[data-test="template-validation"]').text()).toContain(
       '缺少必填参数',
     )

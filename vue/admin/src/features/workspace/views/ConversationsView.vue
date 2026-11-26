@@ -256,10 +256,20 @@ function templateBasisUsable(basis: TemplateBasis): boolean {
   }
   return true
 }
+function templateBasisExpiryLabel(expiresAt: string | null | undefined): string {
+  if (!expiresAt) return '服务窗内有效'
+  const date = new Date(expiresAt)
+  if (Number.isNaN(date.getTime())) return '服务窗内有效'
+  return `有效至 ${new Intl.DateTimeFormat('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)}`
+}
 function templateBasisLabel(basis: TemplateBasis): string {
-  return basis.type === 'marketing_consent'
-    ? '营销同意（当前有效 grant）'
-    : '入站回复（24 小时内有效）'
+  if (basis.type === 'marketing_consent') return '营销同意（当前有效 grant）'
+  return `入站回复（${templateBasisExpiryLabel(basis.expires_at)}）`
 }
 function onTemplateBasisSelect(event: { target: unknown }) {
   const target = event.target as { value?: unknown }
@@ -279,7 +289,7 @@ const templateValidationError = computed(() => {
   if (!selectedTemplateBasis.value || selectedTemplateBasis.value.type !== expectedType) {
     return expectedType === 'marketing_consent'
       ? '请选择有效的营销同意依据'
-      : '请选择 24 小时内的入站回复依据'
+      : '请选择有效期内的入站回复依据'
   }
   if (!templateBasisUsable(selectedTemplateBasis.value)) return '所选依据已过期'
   for (const param of templateParams.value) {
