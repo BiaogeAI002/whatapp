@@ -82,8 +82,11 @@ class IdempotencyRecord(Base, TenantIDMixin, IDMixin):
             "key",
             name="uq_idempotency_records_scope",
         ),
+        # G6-3c：字节精确，拒绝大小写变体（ai_ci 会放过）。
         CheckConstraint(
-            "actor_type in ('member','api_key','visitor_tab')",
+            "CAST(actor_type AS BINARY) IN "
+            "(CAST('member' AS BINARY), CAST('api_key' AS BINARY), "
+            "CAST('visitor_tab' AS BINARY))",
             name="chk_idempotency_records_actor_type",
         ),
         Index(
