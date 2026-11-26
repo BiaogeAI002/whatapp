@@ -41,8 +41,11 @@ class ApiKey(Base, TenantIDMixin, IDMixin):
     created_by: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     __table_args__ = (
         UniqueConstraint("prefix", name="uq_api_keys_prefix"),
+        # G6-3a：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "status in ('active','revoked','expired')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('active' AS BINARY), CAST('revoked' AS BINARY), "
+            "CAST('expired' AS BINARY))",
             name="chk_api_keys_status",
         ),
         Index("ix_api_keys_tenant_status", "tenant_id", "status"),

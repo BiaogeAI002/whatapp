@@ -187,8 +187,11 @@ class PlatformSession(Base, IDMixin):
         # DEC05 清理分别按自然过期和撤销终态时间领取；带 id 的前缀让每批稳定且可索引。
         Index("ix_platform_sessions_retention_expiry", "expires_at", "id"),
         Index("ix_platform_sessions_retention_status", "status", "updated_at", "id"),
+        # G6-3a：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "status in ('active','revoked','expired')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('active' AS BINARY), CAST('revoked' AS BINARY), "
+            "CAST('expired' AS BINARY))",
             name="chk_platform_sessions_status",
         ),
     )
@@ -426,8 +429,12 @@ class AuthSession(Base, TenantIDMixin, IDMixin):
             name="fk_auth_sessions_membership",
         ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_auth_sessions_tenant"),
+        # G6-3a：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "status in ('active','revoked','expired')", name="chk_auth_sessions_status"
+            "CAST(status AS BINARY) IN "
+            "(CAST('active' AS BINARY), CAST('revoked' AS BINARY), "
+            "CAST('expired' AS BINARY))",
+            name="chk_auth_sessions_status",
         ),
         CheckConstraint(
             "access_mode in ('normal','restricted')", name="chk_auth_sessions_access_mode"
@@ -552,12 +559,18 @@ class JobRun(Base, TenantIDMixin, IDMixin):
     next_retry_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     error_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (
+        # G6-3a：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "status in ('pending','running','retrying','succeeded','failed','cancelled')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('running' AS BINARY), "
+            "CAST('retrying' AS BINARY), CAST('succeeded' AS BINARY), "
+            "CAST('failed' AS BINARY), CAST('cancelled' AS BINARY))",
             name="chk_job_runs_status",
         ),
         CheckConstraint(
-            "initiator_type in ('member','api_key','system')",
+            "CAST(initiator_type AS BINARY) IN "
+            "(CAST('member' AS BINARY), CAST('api_key' AS BINARY), "
+            "CAST('system' AS BINARY))",
             name="chk_job_runs_initiator",
         ),
         Index("ix_job_runs_tenant_created", "tenant_id", "created_at", "id"),
@@ -700,8 +713,11 @@ class SupportSession(Base, TenantIDMixin, IDMixin):
     expires_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_support_sessions_token"),
+        # G6-3a：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "status in ('active','revoked','expired')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('active' AS BINARY), CAST('revoked' AS BINARY), "
+            "CAST('expired' AS BINARY))",
             name="chk_support_sessions_status",
         ),
         Index("ix_support_sessions_grant_status", "grant_id", "status"),
