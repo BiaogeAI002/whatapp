@@ -225,7 +225,11 @@ def enqueue_text_message(
     text: str,
     business_basis_id: str,
 ) -> tuple[dict[str, Any], bool]:
-    """持久化一条 inbound_reply 文本意图；重复意图返回原消息。"""
+    """持久化一条 inbound_reply 文本意图；重复意图返回原消息。
+
+    校验顺序（D9 冻结，与媒体路径一致）：会话 404 → 依据 404 → **幂等重放**
+    → 外部收件人/连接/联系人等可变发送状态 → 额度 → 入队。
+    """
 
     now = _now()
     with db.session() as session:
@@ -271,6 +275,26 @@ def enqueue_text_message(
                 "回复依据不存在",
                 status_code=404,
             )
+        # 重放必须先于可变的发送状态：消息已被接受后，连接降级或联系人被 block
+        # 都不能把同一 client_message_id 的重放翻成 409（否则客户端会无限重试）。
+        recipient = conversation.external_chat_id or ""
+        digest = _intent_hash(
+            client_message_id=client_message_id,
+            conversation_id=conversation_id,
+            recipient=recipient,
+            text=text,
+            business_basis_id=business_basis_id,
+        )
+        existing = _existing_intent(
+            session,
+            tenant_id,
+            member_id,
+            client_message_id,
+            digest,
+        )
+        if existing is not None:
+            return message_view(existing), False
+
         if not conversation.external_chat_id:
             raise ServiceError(
                 STATE_CONFLICT,
@@ -289,24 +313,6 @@ def enqueue_text_message(
                 "联系人已停止接收消息",
                 status_code=409,
             )
-
-        recipient = conversation.external_chat_id
-        digest = _intent_hash(
-            client_message_id=client_message_id,
-            conversation_id=conversation_id,
-            recipient=recipient,
-            text=text,
-            business_basis_id=business_basis_id,
-        )
-        existing = _existing_intent(
-            session,
-            tenant_id,
-            member_id,
-            client_message_id,
-            digest,
-        )
-        if existing is not None:
-            return message_view(existing), False
 
         period_start = _period_start(now)
         bucket = session.execute(
