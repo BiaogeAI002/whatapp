@@ -68,12 +68,18 @@ class ConfigurationRevision(Base, TenantIDMixin, IDMixin):
             "revision >= 1 AND base_version >= 0",
             name="chk_configuration_revisions_numbers",
         ),
+        # G6-3e：字节精确，拒绝大小写变体（ai_ci 会放过）。
+        # validation_shape / initial_shape / active_passed 仍做组合与生效判定，结构不动。
         CheckConstraint(
-            "validation IN ('pending','passed','failed')",
+            "CAST(validation AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('passed' AS BINARY), "
+            "CAST('failed' AS BINARY))",
             name="chk_configuration_revisions_validation",
         ),
         CheckConstraint(
-            "origin IN ('initial','candidate','defaults','rollback')",
+            "CAST(origin AS BINARY) IN "
+            "(CAST('initial' AS BINARY), CAST('candidate' AS BINARY), "
+            "CAST('defaults' AS BINARY), CAST('rollback' AS BINARY))",
             name="chk_configuration_revisions_origin",
         ),
         CheckConstraint(

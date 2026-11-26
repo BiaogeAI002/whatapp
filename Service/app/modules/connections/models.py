@@ -237,8 +237,11 @@ class ConnectionEventInbox(Base, TenantIDMixin, IDMixin):
         UniqueConstraint(
             "tenant_id", "dedupe_key", name="uq_connection_event_inbox_tenant_dedupe"
         ),
+        # G6-3e：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
-            "status in ('pending','processing','processed','failed')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('processing' AS BINARY), "
+            "CAST('processed' AS BINARY), CAST('failed' AS BINARY))",
             name="chk_connection_event_inbox_status",
         ),
         Index(
