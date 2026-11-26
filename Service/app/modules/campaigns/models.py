@@ -168,8 +168,10 @@ class CampaignRecipient(Base, TenantIDMixin, IDMixin):
             "step",
             name="uq_campaign_recipients_scope",
         ),
+        # G6-T1：字节精确；名单资格直接进 Literal 出参。
         CheckConstraint(
-            "eligibility in ('eligible','suppressed','pending')",
+            "CAST(eligibility AS BINARY) IN (CAST('eligible' AS BINARY), "
+            "CAST('suppressed' AS BINARY), CAST('pending' AS BINARY))",
             name="chk_campaign_recipients_eligibility",
         ),
         Index(
