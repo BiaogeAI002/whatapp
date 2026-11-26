@@ -5942,6 +5942,8 @@ export interface components {
              * Format: uuid
              */
             conversation_id: string;
+            /** Template Bases */
+            template_bases?: components["schemas"]["TemplateBasisView"][] | null;
         };
         /** ReplyBasisView */
         ReplyBasisView: {
@@ -6770,6 +6772,24 @@ export interface components {
              * Format: uuid
              */
             connection_id: string;
+        };
+        /**
+         * TemplateBasisView
+         * @description F06.02C：模板可发时的最小依据；不含证据文本、号码或同意来源。
+         */
+        TemplateBasisView: {
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "inbound_reply" | "marketing_consent";
         };
         /**
          * TenantView
