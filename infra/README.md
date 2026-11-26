@@ -49,6 +49,30 @@ docker compose -f infra/compose.yml exec mysql mysql -uroot -proot wa_local_test
   -e "SHOW TABLES; SELECT COUNT(*) FROM permissions;"
 ```
 
+## 必需环境变量（新克隆第一步）
+
+后端 `Settings`（`Service/app/core/config.py`）读取工作目录下的 `.env`，即
+`Service/.env`；该文件与根 `.env.local` 一样已被 `.gitignore` 忽略。新克隆没有它，
+必须先复制模板：
+
+```bash
+# 仓库根目录执行
+cp .env.example Service/.env
+```
+
+`SECRET_KEY` **必填**（F11-08 / D6）：`signing_secret` 只接受 `secret_key`，
+开发/测试/生产一致，缺少时抛 `ValueError: secret_key is required`，不再回退到
+固定字符串。注意进程本身仍能启动，缺少密钥时表现为首个签名操作（登录/CSRF、
+签名票据、通知载荷加密）失败，所以本地起服务后要真的走一次登录/CSRF。
+
+生产 profile 另需 `DATABASE_URL`、`MFA_ENCRYPTION_KEYS`、`MFA_ACTIVE_KEY_ID`，
+且 `log_dir`/`files_private_dir` 必须为绝对路径，缺失或不合法即拒绝启动；
+完整清单见根 `.env.example`。
+
+`infra/t03/` 与 `infra/evolution-smoke/` 各自的 `.env.local` 由各自 README 复制
+（`infra/t03/README.md` 的 `cp infra/t03/.env.example infra/t03/.env.local`），
+后端不读取 `.env.local`，两套不要混用。
+
 ## 开发指导规范
 
 - root/root 与 `wa_skeleton` 只用于本地开发，不得当作生产配置，也不得对外暴露 3306 端口。
