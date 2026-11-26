@@ -52,3 +52,19 @@
 
 - 删除的只是分支指针；`git reflog` / `git branch <name> <tip SHA>` 可按上表 tip 恢复。
 - 本表保留每支 tip SHA 与内容去向，恢复后可直接对照 main 找回来龙去脉。
+
+## 七、已核并删除（内容已在 main / 被取代）
+
+判定口径：`git merge-base --is-ancestor <tip> main` + **文件级 diff**（`git diff <tip> main -- <branch 改过的每个文件>`）＋对 lock/生成物查「main 相对分支的**删除行**是否为 0」（=main 是分支内容的超集）；不用 `git cherry`。判定日 2026-11-26，基线 `main@a552c80`。**删除执行**：2026-11-26，按 Chief 明确覆盖令（「归档齐即可删」为现行纪律）+ 组内删除纪律；删前逐个确认 worktree `status --porcelain` 为空。**恢复**：`git branch <name> <tip SHA>`（5 个 tip 的对象仍可达，`git cat-file -e` 全部 ok）。
+
+| 分支 | tip SHA | 判定 | 内容去向 / 取代者 | 证据 |
+| --- | --- | --- | --- | --- |
+| `debt-a-idempotency` | `80e7918` | **已在 main（祖先）** | tip 就是 main 祖先，整支内容在 main 历史里 | `git merge-base --is-ancestor 80e7918 main` → yes（12:35 建，13:xx 已被后续合入链包含） |
+| `fix/g7-patch-decls` | `9be7715` | **已在 main（squash）** | G7 七份 PATCH 声明 → squash `999c751`；后由 G6/D11 批次继续扩充契约 | 8 个 `schemas.py` + `test_g7_patch_declarations.py` **逐文件 diff 0 行**；`openapi.lock.json` 无删除行（main 是超集，`minProperties` 8 处对 8 处）；`OPENAPI-31.json` 仅 1 行删除 = 端点总数描述串 167→更新值 |
+| `fix/g6-messages-bytes` | `41b65fa` | **已在 main（另一笔提交带入）** | 分支 delta 只是**注释措辞 + 迁移 docstring not_run 说明**（3 文件 +11/−6，无逻辑改动）：该 Arch rework 以 `e41370a` 同名提交进 main；迁移文件 `b7d4e9c1a2f3` 与回归测试**逐文件 diff 0 行**，`models.py` 的改写注释在 main:251–252 逐字一致 | `git diff 41b65fa main -- models.py` 的差异全部来自后续 G6-T1/P0 字节精确改动；`git log -S "utf8mb4_0900_ai_ci 是 NO PAD" main` → `e41370a` |
+| `fix/d1-mypy` | `54b60b3` | **已被 main 同款修复取代** | 同一 mypy 方差问题由 `b47329c fix(campaigns): annotate preset pair constant to satisfy mypy invariance` 落地：`_PRESET_PAIR_REQUIRED: dict[str, Any]` + 注释、去掉 `JsonValue` 导入 | `git log -S "_PRESET_PAIR_REQUIRED: dict[str, Any]" main` → `b47329c`；main 上该文件即最终形态（本分支 2 行改动被同义实现覆盖） |
+| `expiry-tests-port` | `11594d3` | **已被 E5 移植 + E5b 修复取代** | 早期模板同步/campaign 校验过期用例；main 用 E5 移植 `ef850ac`（`request_record`/`verify_retry`/事件计数夹具）+ E5b `2250f31` 的「只重试一次」版本取代 | 分支 40 个 `def test_*` **在 main 全部存在**，main 另多 1 条 `test_template_sync_gives_up_after_one_retry`；同名用例体已被 E5b 语义改写（如 `test_template_sync_request_expiry` 改用 `count_idempotency_events`/`EXPECTED_EVENTS`） |
+
+- **本轮已删 5 支**（2026-11-26，Chief 覆盖旧「全部保留」口径并明确下令；worktree 先 remove 再 `branch -D`，删后 `git branch | wc -l` 120→**115**，`git worktree list` 残留 0）：`debt-a-idempotency`、`fix/g7-patch-decls`、`fix/g6-messages-bytes`、`fix/d1-mypy`、`expiry-tests-port`。恢复：`git branch <name> <tip>`。
+- **未动**：`test/debt-idempotency-expiry`、`e5-idempotency-expiry`（`git branch --list` 两支仍在）。
+- **已合待归档**（下一批删除对象，均已在 main，删除前仍须按本表逐支留档）：`fix/g6-p0-status-bytes@f038ea5`→`08356b6`、`feat/fe-internal-send-error@b5ca717`→`259fc05`、`feat/fe-generic-failure-copy@bdb497b`→`a552c80`、`fix/g9-skip-detection@4810e89`→`1a2bf3b`、`feat/send-inflight-guard@442b376`→`dad2397`。
