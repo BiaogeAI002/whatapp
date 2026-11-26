@@ -68,6 +68,8 @@
 
   退出码 `0` 为全部断言通过，`1` 为有断言失败（逐条打印 `PASS/FAIL`）；需要 Node 22+ 与 Chrome/Chromium（可用 `CHROME_BIN` 指定）。详见 [harness README](../vue/admin/media-picker-harness/README.md)。该 harness 不在 CI 运行，其 `.ts` 也不在 `vue-tsc` 覆盖内，改动 stub、driver 或断言后必须真跑一次。
 
+- **本地未跟踪目录（已忽略，勿提交）**：`.agents/`（全队 worktree 与临时证据的统一位置）与 `.ruv-swarm/`（本地工具状态库，内有 `state.sqlite`）已于 2026-11-26 进 `.gitignore`（`f86b615`），`git status` 不再列出它们；两者都不是交付物，别在提交里带上。临时证据要留在仓库内时，放已忽略的 `.agents/` 或 `Service/runtime/`（例如 `Service/runtime/docs-evidence/`）。
+
 历史参考：[总体实施方案 V1](superpowers/plans/2026-09-13-whatsapp-platform-v1.md)。其技术栈、周期和合并建议均保留为历史候选，不升级为批准决定。
 
 ## 开发协作工具
