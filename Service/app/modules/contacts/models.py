@@ -24,12 +24,15 @@ class ConsentEvent(Base, TenantIDMixin, IDMixin):
     policy_version: Mapped[str] = mapped_column(String(40), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     __table_args__ = (
+        # G6-3d：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
-            "purpose in ('service','marketing')",
+            "CAST(purpose AS BINARY) IN "
+            "(CAST('service' AS BINARY), CAST('marketing' AS BINARY))",
             name="chk_consent_events_purpose",
         ),
         CheckConstraint(
-            "action in ('grant','withdraw')",
+            "CAST(action AS BINARY) IN "
+            "(CAST('grant' AS BINARY), CAST('withdraw' AS BINARY))",
             name="chk_consent_events_action",
         ),
         Index(

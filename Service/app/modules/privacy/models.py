@@ -36,16 +36,23 @@ class PrivacyRequest(Base, TenantIDMixin, IDMixin):
     decided_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     decision_reason: Mapped[str | None] = mapped_column(String(500))
     __table_args__ = (
+        # G6-3d：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
-            "subject_type in ('contact','visitor','site_identity')",
+            "CAST(subject_type AS BINARY) IN "
+            "(CAST('contact' AS BINARY), CAST('visitor' AS BINARY), "
+            "CAST('site_identity' AS BINARY))",
             name="chk_privacy_requests_subject_type",
         ),
         CheckConstraint(
-            "action in ('export','erase')",
+            "CAST(action AS BINARY) IN "
+            "(CAST('export' AS BINARY), CAST('erase' AS BINARY))",
             name="chk_privacy_requests_action",
         ),
+        # decision_shape 仍用等号形态的结构判定，本列值域收紧后由它守门，结构不动。
         CheckConstraint(
-            "decision in ('pending','approved','rejected')",
+            "CAST(decision AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('approved' AS BINARY), "
+            "CAST('rejected' AS BINARY))",
             name="chk_privacy_requests_decision",
         ),
         CheckConstraint(

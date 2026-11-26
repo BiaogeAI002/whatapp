@@ -679,8 +679,11 @@ class SupportAccessRequest(Base, TenantIDMixin, IDMixin):
     grant_id: Mapped[str | None] = mapped_column(UUIDBinary())
     __table_args__ = (
         # decision 状态机（pending/approved/rejected）由服务层显式赋值，库层不设默认值
+        # G6-3d：字节精确，拒绝大小写变体（ai_ci 会放过）。
         CheckConstraint(
-            "decision in ('pending','approved','rejected')",
+            "CAST(decision AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('approved' AS BINARY), "
+            "CAST('rejected' AS BINARY))",
             name="chk_support_access_requests_decision",
         ),
         # O10：未批准 grant_id NULL（多 NULL 合法），批准后指向 grant；
