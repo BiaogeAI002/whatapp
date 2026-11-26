@@ -248,8 +248,18 @@ class Message(Base, TenantIDMixin, IDMixin):
             ["message_templates.tenant_id", "message_templates.id"],
             name="fk_messages_template",
         ),
-        CheckConstraint("direction in ('inbound','outbound')", name="chk_messages_direction"),
-        CheckConstraint("kind in ('text','media','template')", name="chk_messages_kind"),
+        # G6-T1：字节精确比较；默认 collation utf8mb4_0900_ai_ci 是 NO PAD 但大小写
+        # 不敏感，raw 写 'INBOUND' 会落库并在读接口 Literal 反序列化时 500。
+        CheckConstraint(
+            "CAST(direction AS BINARY) IN "
+            "(CAST('inbound' AS BINARY), CAST('outbound' AS BINARY))",
+            name="chk_messages_direction",
+        ),
+        CheckConstraint(
+            "CAST(kind AS BINARY) IN (CAST('text' AS BINARY), "
+            "CAST('media' AS BINARY), CAST('template' AS BINARY))",
+            name="chk_messages_kind",
+        ),
         CheckConstraint("seq >= 1", name="chk_messages_seq_positive"),
         CheckConstraint(
             "("
@@ -329,8 +339,10 @@ class MessageAttachment(Base, TenantIDMixin, IDMixin):
             "file_id",
             name="uq_message_attachments_tenant_file",
         ),
+        # G6-T1：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "media_type in ('image','document')",
+            "CAST(media_type AS BINARY) IN "
+            "(CAST('image' AS BINARY), CAST('document' AS BINARY))",
             name="chk_message_attachments_media_type",
         ),
         CheckConstraint(
@@ -486,8 +498,10 @@ class MessageReceipt(Base, TenantIDMixin, IDMixin):
             "provider_event_id",
             name="uq_message_receipts_provider_event",
         ),
+        # G6-T1：字节精确；回执状态直接进 Literal 出参，变体落库会 500。
         CheckConstraint(
-            "status in ('accepted','delivered','read','failed')",
+            "CAST(status AS BINARY) IN (CAST('accepted' AS BINARY), "
+            "CAST('delivered' AS BINARY), CAST('read' AS BINARY), CAST('failed' AS BINARY))",
             name="chk_message_receipts_status",
         ),
         Index(

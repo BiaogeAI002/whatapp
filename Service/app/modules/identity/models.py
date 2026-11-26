@@ -66,8 +66,11 @@ class Tenant(Base, IDMixin):
     expires_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     __table_args__ = (
         UniqueConstraint("code", name="uq_tenants_code"),
+        # G6-T1：字节精确，拒绝大小写/空白/NUL 变体。
         CheckConstraint(
-            "status in ('active','suspended','expired','archived')",
+            "CAST(status AS BINARY) IN (CAST('active' AS BINARY), "
+            "CAST('suspended' AS BINARY), CAST('expired' AS BINARY), "
+            "CAST('archived' AS BINARY))",
             name="chk_tenants_status",
         ),
     )
@@ -310,8 +313,11 @@ class Membership(Base, TenantIDMixin, IDMixin):
             name="fk_memberships_org",
         ),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_memberships_tenant"),
+        # G6-T1：字节精确；成员状态直接进 Literal 出参且被服务层比较。
         CheckConstraint(
-            "status in ('invited','active','disabled','removed')",
+            "CAST(status AS BINARY) IN (CAST('invited' AS BINARY), "
+            "CAST('active' AS BINARY), CAST('disabled' AS BINARY), "
+            "CAST('removed' AS BINARY))",
             name="chk_memberships_status",
         ),
     )
