@@ -179,7 +179,7 @@
 ## 2026-11-25：G6 终局门禁回执回填（`671021f` → `f84d6bb`）
 
 - `671021f`（父 `e0970c5`，docs-only，2 文件 **+11/−2**）：`docs/delivery/TASKS.md`
-  **+10/−1**、`docs/quality/ACCEPTANCE.md` **+3/−1**——把 G6 第三批的**终局门禁回执**
+  **+9/−1**、`docs/quality/ACCEPTANCE.md` **+2/−1**——把 G6 第三批的**终局门禁回执**
   回填，绑 **M' = `e0970c5`**：四项（`check-fast`、`contracts` DB 口径、
   `docs-check`、`alembic heads` 单头）在该 SHA 上 **exit 0**。
 - 合入 `f84d6bb`（merge，父 `e0970c5` + `671021f`）：2 文件 +11/−2。
