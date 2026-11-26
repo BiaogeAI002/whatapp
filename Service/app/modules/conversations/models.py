@@ -625,8 +625,12 @@ class QuotaReservation(Base, TenantIDMixin, IDMixin):
             name="uq_quota_reservations_operation",
         ),
         CheckConstraint("units > 0", name="chk_quota_reservations_units_positive"),
+        # G6-3d：字节精确，拒绝大小写变体（ai_ci 会放过）。
         CheckConstraint(
-            "status in ('reserved','consumed','released','reconciliation_required')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('reserved' AS BINARY), CAST('consumed' AS BINARY), "
+            "CAST('released' AS BINARY), "
+            "CAST('reconciliation_required' AS BINARY))",
             name="chk_quota_reservations_status",
         ),
         ForeignKeyConstraint(
