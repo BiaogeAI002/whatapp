@@ -195,8 +195,8 @@ def test_consent_history_latest_state_and_opt_out(client, contact_setup):
         f"/api/v1/contacts/{contact_id}",
         headers=ORIGIN,
     )
-    # 写入口允许提前 5 分钟落事件（时钟容差）；未生效撤回不提前改抑制位。
-    assert detail.json()["data"]["suppressed"] is False
+    # 写入口保持原语义：未来撤回落库即置位（保守，可能提前生效）。
+    assert detail.json()["data"]["suppressed"] is True
 
     history = client.get(
         f"/api/v1/contacts/{contact_id}/consents",
@@ -225,8 +225,8 @@ def test_consent_history_latest_state_and_opt_out(client, contact_setup):
         f"/api/v1/contacts/{contact_id}",
         headers=ORIGIN,
     )
-    # 未来撤回尚未生效；按已生效事件排序，最新仍是 grant。
-    assert detail.json()["data"]["suppressed"] is False
+    # 未来撤回尚未生效，但共享抑制位按全部事件排序（保守置位）。
+    assert detail.json()["data"]["suppressed"] is True
 
     future = client.post(
         f"/api/v1/contacts/{contact_id}/consents",

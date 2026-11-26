@@ -434,7 +434,7 @@ def test_future_withdraw_blocks_only_once_effective(
     current = _now()
     future_withdraw_at = current + timedelta(minutes=3)
 
-    # 写入口允许提前至多 5 分钟落事件（时钟容差）：落库成功，但不提前抑制。
+    # 共享抑制位保持原语义：未来撤回落库即置位（方向保守），text/media 提前拦。
     create_consent(
         setup["tenant"]["id"],
         setup["contact_id"],
@@ -451,12 +451,13 @@ def test_future_withdraw_blocks_only_once_effective(
             Contact, (setup["tenant"]["id"], setup["contact_id"])
         )
         assert contact is not None
-        assert contact.suppressed is False
+        assert contact.suppressed is True
 
-    # 生效前：模板名单和入队都不受影响。
+    # 模板路径与共享列解耦：生效前仍认当前 grant，名单和入队都不受影响。
     before = client.get(
         f"/api/v1/conversations/{conversation['id']}/reply-bases"
     ).json()["data"]
+    assert before["connection_ready"] is False
     assert before["template_bases"] is not None
     assert {row["id"] for row in before["template_bases"]} == {basis["id"]}
     accepted = _send(
@@ -473,8 +474,8 @@ def test_future_withdraw_blocks_only_once_effective(
     after = client.get(
         f"/api/v1/conversations/{conversation['id']}/reply-bases"
     ).json()["data"]
-    # text/media 的 bases 与 ready 语义不变；模板名单按生效口径清空。
-    assert after["connection_ready"] is True
+    # text/media 的 ready 语义不变（仍读共享列）；模板名单按生效口径清空。
+    assert after["connection_ready"] is False
     assert after["template_bases"] is None
     blocked = _send(
         client,
@@ -484,6 +485,37 @@ def test_future_withdraw_blocks_only_once_effective(
     )
     assert blocked.status_code == 409
     assert blocked.json()["error"]["code"] == "STATE_CONFLICT"
+
+
+def test_privacy_erasure_still_hard_blocks_template(
+    client, conversation_setup, add_messages, db_engine
+):
+    setup = conversation_setup
+    conversation = _create_conversation(client, setup, db_engine)
+    basis = add_messages(
+        tenant_id=setup["tenant"]["id"],
+        conversation_id=conversation["id"],
+        connection_id=setup["connection_id"],
+        rows=[(1, "inbound", "客户询问服务")],
+    )[0]
+    template_id = _add_template(client, setup, db_engine)
+    _set_capability(client, setup, db_engine, "supported")
+    with Session(db_engine) as session:
+        # 隐私擦除同时置 suppressed 与 erased_at；模板解耦共享列后仍须硬拒绝。
+        contact = session.get(Contact, (setup["tenant"]["id"], setup["contact_id"]))
+        contact.suppressed = True
+        contact.erased_at = _now()
+        session.commit()
+
+    response = _send(
+        client,
+        setup,
+        conversation,
+        _body(template_id=template_id, basis_id=basis["id"]),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "STATE_CONFLICT"
 
 
 def test_service_window_is_configurable(

@@ -181,8 +181,8 @@ def list_reply_bases(
             and "messages.send" in permissions(session, tenant_id, member_id)
         )
         now = _now()
-        # 同意写入口允许提前 5 分钟落事件；模板依据列表只在决策时点按已生效事件
-        # 判断抑制，未来撤回不提前挡发送。
+        # 模板列表使用决策时点的有效撤回判定，不读共享 `suppressed` 列（该列含
+        # 未来事件，方向保守）；隐私擦除仍由 `erased_at` 硬拒绝。
         effective_withdrawn = bool(
             contact is not None
             and marketing_withdrawn_at(
@@ -192,10 +192,17 @@ def list_reply_bases(
                 at=now,
             )
         )
-        if (
-            ready
-            and can_send
+        template_ready = bool(
+            connection
+            and connection.status == "active"
+            and conversation.external_chat_id
+            and contact
+            and contact.erased_at is None
             and not effective_withdrawn
+        )
+        if (
+            template_ready
+            and can_send
             and _effective_send_template(provider) == "supported"
         ):
             template_bases = []
@@ -1074,13 +1081,15 @@ def enqueue_template_message(
                 "连接当前不可发送",
                 status_code=409,
             )
+        # 模板路径只按决策时点的生效撤回判定；共享 `suppressed` 列可能因未来
+        # 事件提前置位（保守），不参与模板拒绝。隐私擦除仍由 `erased_at` 硬拒绝。
         if contact is None or contact.erased_at is not None:
             raise ServiceError(
                 STATE_CONFLICT,
                 "联系人已停止接收消息",
                 status_code=409,
             )
-        if contact.suppressed or marketing_withdrawn_at(
+        if marketing_withdrawn_at(
             session,
             tenant_id=tenant_id,
             contact_id=contact.id,
@@ -1388,9 +1397,10 @@ def _template_claim_denial(
         return deny("cancelled", "conversation_not_found")
     if connection is None or connection.status != "active":
         return deny("cancelled", "connection_not_active")
+    # 模板路径只按决策时点的生效撤回判定；共享 `suppressed` 列不参与模板拒绝。
     if contact is None or contact.erased_at is not None:
         return deny("cancelled", "contact_suppressed")
-    if contact.suppressed or marketing_withdrawn_at(
+    if marketing_withdrawn_at(
         session,
         tenant_id=message.tenant_id,
         contact_id=contact.id,

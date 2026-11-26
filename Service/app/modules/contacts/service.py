@@ -370,14 +370,19 @@ def create_consent(
         session.flush()
 
         # 同意事件可能乱序到达；营销发送资格只看该用途按事件时间排序后的最终决定。
-        # 写入口允许提前至多 5 分钟落事件（时钟容差），因此抑制位只按已生效事件
-        # 刷新：未来撤回落库但不提前挡发送，到点后由决策侧按同一口径拦截。
-        suppressed = marketing_withdrawn_at(
-            session,
-            tenant_id=tenant_id,
-            contact_id=contact_id,
-            at=current,
-        )
+        # 共享抑制位保持原语义（含未来事件，方向保守、宁早挡不漏发），可能提前
+        # 生效属既有行为；模板发送的时点判定不复用该列，改用上面的 helper。
+        latest_marketing_action = session.execute(
+            select(ConsentEvent.action)
+            .where(
+                ConsentEvent.tenant_id == tenant_id,
+                ConsentEvent.contact_id == contact_id,
+                ConsentEvent.purpose == "marketing",
+            )
+            .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        suppressed = latest_marketing_action == "withdraw"
         if contact.suppressed != suppressed:
             contact.suppressed = suppressed
             contact.version += 1
