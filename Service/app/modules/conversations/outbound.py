@@ -30,12 +30,14 @@ from app.integrations.providers.base import (
     ProviderAdapter,
     ProviderError,
     ProviderMediaSend,
+    ProviderTemplateSend,
 )
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.contacts.models import ConsentEvent
 from app.modules.conversations.message_secrets import (
     MessageSecretError,
     decrypt_recipient_snapshot,
+    decrypt_template_snapshot,
     encrypt_recipient_snapshot,
     encrypt_template_snapshot,
 )
@@ -79,6 +81,7 @@ class OutboundClaim:
     kind: str = "text"
     file_id: str | None = None
     caption: str | None = None
+    template: ProviderTemplateSend | None = None
 
 
 class _MediaUnavailable(Exception):
@@ -111,6 +114,7 @@ def list_reply_bases(
     conversation_id: str,
     *,
     limit: int,
+    member_id: str | None = None,
 ) -> dict[str, Any]:
     """返回当前会话可用于 inbound_reply 的可信入站文本。"""
 
@@ -158,6 +162,38 @@ def list_reply_bases(
             and not contact.suppressed
             and contact.erased_at is None
         )
+        template_bases: list[dict[str, Any]] | None = None
+        provider = (
+            session.get(ProviderConfig, (tenant_id, connection.provider_config_id))
+            if connection
+            else None
+        )
+        can_send = bool(
+            member_id
+            and "messages.send" in permissions(session, tenant_id, member_id)
+        )
+        if ready and can_send and _effective_send_template(provider) == "supported":
+            now = _now()
+            template_bases = []
+            for row in rows:
+                expires_at = row.occurred_at + SERVICE_WINDOW
+                if row.occurred_at <= now < expires_at:
+                    template_bases.append(
+                        {
+                            "type": "inbound_reply",
+                            "id": row.id,
+                            "expires_at": expires_at,
+                        }
+                    )
+            grant = _latest_marketing_grant(
+                session,
+                tenant_id=tenant_id,
+                contact_id=conversation.contact_id,
+            )
+            if grant is not None and grant.action == "grant":
+                template_bases.append(
+                    {"type": "marketing_consent", "id": grant.id}
+                )
         return {
             "conversation_id": conversation.id,
             "connection_ready": ready,
@@ -171,6 +207,7 @@ def list_reply_bases(
                 }
                 for row in rows
             ],
+            "template_bases": template_bases,
         }
 
 
@@ -1221,6 +1258,7 @@ def _deny_claim(
     message: Message,
     attempt_number: int,
     reason_code: str,
+    target: str = "cancelled",
 ) -> None:
     membership = (
         session.get(Membership, (message.tenant_id, message.initiator_id))
@@ -1241,7 +1279,7 @@ def _deny_claim(
             reason_code=reason_code,
         )
     )
-    message.status = "cancelled"
+    message.status = target
     message.error_code = reason_code
     message.version += 1
     _reservation_release(
@@ -1252,8 +1290,154 @@ def _deny_claim(
     )
 
 
-def _claim_next(
+def _template_claim_denial(
+    session: Session,
+    *,
+    message: Message,
+    tenant: Tenant | None,
+    membership: Membership | None,
+    conversation: Conversation | None,
+    connection: BusinessConnection | None,
+    contact: Contact | None,
+    basis: Message | None,
+    provider: ProviderConfig | None,
     settings: Settings,
+) -> tuple[tuple[str, str] | None, dict[str, Any] | None]:
+    """Worker 出网前复检（P0 §5 最终四条）。
+
+    前置条件不满足记 cancelled；模板自身问题记 failed；两种情况都不调 provider，
+    模板消息没有额度预留，释放路径为空操作。
+    """
+
+    now = _now()
+
+    def deny(status: str, code: str) -> tuple[tuple[str, str], None]:
+        return (status, code), None
+
+    if (
+        message.purpose not in {"service", "marketing"}
+        or message.initiator_type != "member"
+    ):
+        return deny("failed", "unsupported_send_intent")
+    if not (
+        message.message_template_id
+        and message.template_version is not None
+        and message.locale
+        and message.variables_json
+        and message.variables_hash
+    ):
+        return deny("failed", "template_unavailable")
+    if tenant is None or tenant.status != "active":
+        return deny("cancelled", "tenant_not_active")
+    if (
+        membership is None
+        or membership.status != "active"
+        or "messages.send"
+        not in permissions(session, message.tenant_id, membership.id)
+    ):
+        return deny("cancelled", "sender_permission_revoked")
+    if conversation is None:
+        return deny("cancelled", "conversation_not_found")
+    if connection is None or connection.status != "active":
+        return deny("cancelled", "connection_not_active")
+    if contact is None or contact.suppressed or contact.erased_at is not None:
+        return deny("cancelled", "contact_suppressed")
+    if not conversation.external_chat_id:
+        return deny("cancelled", "recipient_missing")
+
+    consent_event_id: str | None = None
+    if message.business_basis_type == "inbound_reply":
+        if basis is None:
+            return deny("cancelled", "business_basis_invalid")
+        occurred_at = basis.occurred_at
+        if occurred_at > now or now >= occurred_at + SERVICE_WINDOW:
+            return deny("cancelled", "service_window_closed")
+    elif message.business_basis_type == "marketing_consent":
+        grant = _latest_marketing_grant(
+            session,
+            tenant_id=message.tenant_id,
+            contact_id=conversation.contact_id,
+        )
+        if (
+            grant is None
+            or grant.action != "grant"
+            or grant.id != message.business_basis_id
+        ):
+            return deny("cancelled", "consent_missing")
+        consent_event_id = grant.id
+    else:
+        return deny("cancelled", "business_basis_invalid")
+
+    if _effective_send_template(provider) != "supported":
+        return deny("failed", "provider_capability_unsupported")
+
+    template = session.get(
+        MessageTemplate,
+        (message.tenant_id, message.message_template_id),
+    )
+    if template is None or template.connection_id != message.connection_id:
+        return deny("failed", "template_unavailable")
+    if template.approval != "approved":
+        return deny("failed", "template_not_approved")
+    try:
+        snapshot = decrypt_template_snapshot(
+            str(message.variables_json),
+            context=f"message-template:{message.id}",
+            settings=settings,
+        )
+        declaration = _send_v1_declaration(template)
+    except (MessageSecretError, ServiceError):
+        return deny("failed", "template_version_changed")
+    variables = snapshot.get("variables")
+    template_meta = snapshot.get("template")
+    if not isinstance(variables, dict) or not isinstance(template_meta, dict):
+        return deny("failed", "template_variables_invalid")
+    expected_hash = hashlib.sha256(
+        _canonical_variables(
+            {str(key): str(value) for key, value in variables.items()}
+        ).encode()
+    ).hexdigest()
+    if expected_hash != message.variables_hash:
+        return deny("failed", "template_variables_invalid")
+    if (
+        template.template_version != message.template_version
+        or template.locale != message.locale
+        or template.external_id != template_meta.get("external_id")
+        or template.name != template_meta.get("name")
+        or declaration["category"] != template_meta.get("category")
+        or declaration["parameters"] != template_meta.get("parameters")
+    ):
+        return deny("failed", "template_version_changed")
+    parameters = declaration["parameters"]
+    if not isinstance(parameters, list):
+        return deny("failed", "template_version_changed")
+    declared = {item["key"] for item in parameters}
+    required = {
+        item["key"] for item in parameters if item["required"] is True
+    }
+    given = set(variables)
+    if not required <= given or not given <= declared:
+        return deny("failed", "template_variables_invalid")
+
+    ordered: list[tuple[str, str]] = []
+    for item in parameters:
+        key = str(item["key"])
+        if key not in variables:
+            continue
+        value = variables[key]
+        if not isinstance(value, str):
+            return deny("failed", "template_variables_invalid")
+        ordered.append((key, value))
+    return None, {
+        "external_id": str(template.external_id),
+        "name": template.name,
+        "locale": template.locale,
+        "parameters": ordered,
+        "consent_event_id": consent_event_id,
+    }
+
+
+def _claim_next(    settings: Settings,
 ) -> tuple[bool, OutboundClaim | None]:
     now = _now()
     with db.session() as session:
@@ -1314,47 +1498,81 @@ def _claim_next(
             else None
         )
 
-        deny_reason: str | None = None
-        if (
-            message.purpose != "service"
-            or message.kind not in {"text", "media"}
-            or (message.kind == "media" and not message.file_id)
-            or message.initiator_type != "member"
-        ):
-            deny_reason = "unsupported_send_intent"
-        elif tenant is None or tenant.status != "active":
-            deny_reason = "tenant_not_active"
-        elif (
-            membership is None
-            or membership.status != "active"
-            or "messages.send"
-            not in permissions(session, message.tenant_id, membership.id)
-        ):
-            deny_reason = "sender_permission_revoked"
-        elif conversation is None:
-            deny_reason = "conversation_not_found"
-        elif connection is None or connection.status != "active":
-            deny_reason = "connection_not_active"
-        elif (
-            contact is None
-            or contact.suppressed
-            or contact.erased_at is not None
-        ):
-            deny_reason = "contact_suppressed"
-        elif basis is None:
-            deny_reason = "business_basis_invalid"
-        elif not conversation.external_chat_id:
-            deny_reason = "recipient_missing"
-
-        if deny_reason is not None:
-            _deny_claim(
+        provider = (
+            session.get(
+                ProviderConfig,
+                (message.tenant_id, connection.provider_config_id),
+            )
+            if connection
+            else None
+        )
+        template_payload: dict[str, Any] | None = None
+        if message.kind == "template":
+            denial, template_payload = _template_claim_denial(
                 session,
                 message=message,
-                attempt_number=attempt_number,
-                reason_code=deny_reason,
+                tenant=tenant,
+                membership=membership,
+                conversation=conversation,
+                connection=connection,
+                contact=contact,
+                basis=basis,
+                provider=provider,
+                settings=settings,
             )
-            session.commit()
-            return True, None
+            if denial is not None:
+                status, reason_code = denial
+                _deny_claim(
+                    session,
+                    message=message,
+                    attempt_number=attempt_number,
+                    reason_code=reason_code,
+                    target=status,
+                )
+                session.commit()
+                return True, None
+        if message.kind != "template":
+            deny_reason: str | None = None
+            if (
+                message.purpose != "service"
+                or message.kind not in {"text", "media"}
+                or (message.kind == "media" and not message.file_id)
+                or message.initiator_type != "member"
+            ):
+                deny_reason = "unsupported_send_intent"
+            elif tenant is None or tenant.status != "active":
+                deny_reason = "tenant_not_active"
+            elif (
+                membership is None
+                or membership.status != "active"
+                or "messages.send"
+                not in permissions(session, message.tenant_id, membership.id)
+            ):
+                deny_reason = "sender_permission_revoked"
+            elif conversation is None:
+                deny_reason = "conversation_not_found"
+            elif connection is None or connection.status != "active":
+                deny_reason = "connection_not_active"
+            elif (
+                contact is None
+                or contact.suppressed
+                or contact.erased_at is not None
+            ):
+                deny_reason = "contact_suppressed"
+            elif basis is None:
+                deny_reason = "business_basis_invalid"
+            elif not conversation.external_chat_id:
+                deny_reason = "recipient_missing"
+
+            if deny_reason is not None:
+                _deny_claim(
+                    session,
+                    message=message,
+                    attempt_number=attempt_number,
+                    reason_code=deny_reason,
+                )
+                session.commit()
+                return True, None
 
         assert membership is not None
         assert connection is not None
@@ -1406,7 +1624,11 @@ def _claim_next(
                 initiator_authz_version=membership.authz_version,
                 policy_version=message.policy_version or POLICY_VERSION,
                 business_basis_id=message.business_basis_id,
-                consent_event_id=None,
+                consent_event_id=(
+                    template_payload["consent_event_id"]
+                    if template_payload
+                    else None
+                ),
                 decision="allow",
                 reason_code="allowed",
             )
@@ -1433,6 +1655,16 @@ def _claim_next(
             kind=message.kind,
             file_id=message.file_id,
             caption=message.caption,
+            template=(
+                ProviderTemplateSend(
+                    external_id=str(template_payload["external_id"]),
+                    name=str(template_payload["name"]),
+                    locale=str(template_payload["locale"]),
+                    parameters=tuple(template_payload["parameters"]),
+                )
+                if template_payload
+                else None
+            ),
         )
         session.commit()
         return True, claim
@@ -1562,7 +1794,26 @@ def process_next_outbound(
     if claim is None:
         return True
     try:
-        if claim.kind == "media":
+        if claim.kind == "template":
+            template = claim.template
+            if template is None:
+                _finish_claim(
+                    claim,
+                    state="failed",
+                    external_message_id=None,
+                    error_code="template_unavailable",
+                )
+                return True
+            result = adapter.send_template(claim.instance, claim.recipient, template)
+            if not result.external_message_id:
+                _finish_claim(
+                    claim,
+                    state="unknown",
+                    external_message_id=None,
+                    error_code="template_delivery_unknown",
+                )
+                return True
+        elif claim.kind == "media":
             result = adapter.send_media(
                 claim.instance,
                 claim.recipient,
@@ -1584,11 +1835,20 @@ def process_next_outbound(
             and 400 <= exc.http_status < 500
             and exc.http_status != 408
         )
+        template_error = claim.kind == "template"
         _finish_claim(
             claim,
             state="failed" if definite_rejection else "unknown",
             external_message_id=None,
-            error_code=exc.code,
+            error_code=(
+                (
+                    "template_provider_rejected"
+                    if definite_rejection
+                    else "template_delivery_unknown"
+                )
+                if template_error
+                else exc.code
+            ),
         )
         return True
     except Exception:
@@ -1596,7 +1856,11 @@ def process_next_outbound(
             claim,
             state="unknown",
             external_message_id=None,
-            error_code="worker_provider_exception",
+            error_code=(
+                "template_delivery_unknown"
+                if claim.kind == "template"
+                else "worker_provider_exception"
+            ),
         )
         return True
     _finish_claim(

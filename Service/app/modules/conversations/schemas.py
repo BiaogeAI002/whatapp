@@ -232,11 +232,20 @@ class ReplyBasisView(BaseModel):
     occurred_at: datetime
 
 
+class TemplateBasisView(BaseModel):
+    """F06.02C：模板可发时的最小依据；不含证据文本、号码或同意来源。"""
+
+    type: Literal["inbound_reply", "marketing_consent"]
+    id: UUID
+    expires_at: datetime | None = None
+
+
 class ReplyBasesView(BaseModel):
     conversation_id: UUID
     connection_ready: bool
     allowed_purposes: list[Literal["service"]]
     bases: list[ReplyBasisView]
+    template_bases: list[TemplateBasisView] | None = None
 
 
 class ManualMessageReconciliationRequest(StrictRequest):

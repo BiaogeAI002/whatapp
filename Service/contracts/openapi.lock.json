@@ -8301,6 +8301,20 @@
             "format": "uuid",
             "title": "Conversation Id",
             "type": "string"
+          },
+          "template_bases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TemplateBasisView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Bases"
           }
         },
         "required": [
@@ -10474,6 +10488,42 @@
           "connection_id"
         ],
         "title": "SyncMessageTemplatesRequest",
+        "type": "object"
+      },
+      "TemplateBasisView": {
+        "description": "F06.02C：模板可发时的最小依据；不含证据文本、号码或同意来源。",
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "inbound_reply",
+              "marketing_consent"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "TemplateBasisView",
         "type": "object"
       },
       "TenantView": {
