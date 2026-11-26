@@ -4454,8 +4454,8 @@ export interface components {
              */
             id: string;
             /**
-             * Type
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             type: "inbound_reply";
         };
@@ -5068,6 +5068,19 @@ export interface components {
              */
             last_message_id: string;
         };
+        /** MarketingConsentBasis */
+        MarketingConsentBasis: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "marketing_consent";
+        };
         /** MemberView */
         MemberView: {
             /** Display Name */
@@ -5230,6 +5243,10 @@ export interface components {
              * @enum {string}
              */
             kind: "text" | "media" | "template";
+            /** Locale */
+            locale?: string | null;
+            /** Message Template Id */
+            message_template_id?: string | null;
             /**
              * Occurred At
              * Format: date-time
@@ -5242,6 +5259,8 @@ export interface components {
             reconciliation_required: boolean;
             /** Status */
             status?: string | null;
+            /** Template Version */
+            template_version?: number | null;
             /** Version */
             version: number;
         };
@@ -6047,6 +6066,40 @@ export interface components {
              * @constant
              */
             purpose: "service";
+        };
+        /**
+         * SendTemplateMessageRequest
+         * @description P0 冻结稿 §1：七字段全部必填；purpose 与依据类型必须配对。
+         */
+        SendTemplateMessageRequest: {
+            /** Business Basis */
+            business_basis: components["schemas"]["InboundReplyBasis"] | components["schemas"]["MarketingConsentBasis"];
+            /**
+             * Client Message Id
+             * Format: uuid
+             */
+            client_message_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "template";
+            /** Locale */
+            locale: string;
+            /**
+             * Message Template Id
+             * Format: uuid
+             */
+            message_template_id: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "service" | "marketing";
+            /** Variables */
+            variables: {
+                [key: string]: string;
+            };
         };
         /** SendTextMessageRequest */
         SendTextMessageRequest: {
@@ -14893,7 +14946,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SendTextMessageRequest"] | components["schemas"]["SendMediaMessageRequest"];
+                "application/json": components["schemas"]["SendTextMessageRequest"] | components["schemas"]["SendMediaMessageRequest"] | components["schemas"]["SendTemplateMessageRequest"];
             };
         };
         responses: {
