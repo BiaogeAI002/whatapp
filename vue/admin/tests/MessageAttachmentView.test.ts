@@ -739,4 +739,75 @@ describe('MessageAttachmentView image budget', () => {
     expect(pdf.find('iframe').exists()).toBe(true)
     expect(revoke).not.toHaveBeenCalledWith('blob:pdf-preview')
   })
+
+  it('never issues more than eight tickets for a hundred-image conversation and serves the queue in FIFO order', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    FakeIntersectionObserver.instances = []
+    const ticket = vi
+      .spyOn(api, 'createMessageAttachmentTicket')
+      .mockResolvedValue(pdfTicketEnvelope)
+    vi.spyOn(api, 'downloadPrivateBlob').mockResolvedValue(
+      new Blob(['image'], { type: 'image/png' }),
+    )
+    const createdUrls: string[] = []
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => {
+        const url = `blob:scale-${createdUrls.length}`
+        createdUrls.push(url)
+        return url
+      }),
+    })
+    const revoke = vi.fn()
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: revoke,
+    })
+
+    const wrappers = Array.from({ length: 100 }, (_, index) =>
+      mount(MessageAttachmentView, {
+        props: {
+          messageId: `message-${index}`,
+          attachment: imageAttachment(),
+        },
+        global: { plugins: [ElementPlus] },
+      }),
+    )
+    FakeIntersectionObserver.intersectAll()
+    await flushPromises()
+
+    // One hundred visible images, but only the first eight ever ask for a
+    // ticket: the other ninety-two wait for a slot instead of firing 100
+    // requests at once.
+    expect(ticket).toHaveBeenCalledTimes(8)
+    expect(ticket.mock.calls.map(call => call[0])).toEqual(
+      Array.from({ length: 8 }, (_, index) => `message-${index}`),
+    )
+    expect(retainedPreviewCount()).toBe(8)
+    expect(createdUrls).toHaveLength(8)
+    expect(wrappers.filter(wrapper => wrapper.find('img').exists())).toHaveLength(8)
+
+    // Saving a slot by leaving the viewport hands it straight to the head of
+    // the queue, in mount order.
+    FakeIntersectionObserver.emitFor(
+      wrappers[0].find('.message-attachment-image').element,
+      false,
+    )
+    await flushPromises()
+    expect(ticket).toHaveBeenCalledTimes(9)
+    expect(ticket.mock.calls[8][0]).toBe('message-8')
+    expect(retainedPreviewCount()).toBe(8)
+    expect(wrappers[8].find('img').exists()).toBe(true)
+    expect(revoke).toHaveBeenCalledWith('blob:scale-0')
+
+    FakeIntersectionObserver.emitFor(
+      wrappers[1].find('.message-attachment-image').element,
+      false,
+    )
+    await flushPromises()
+    expect(ticket).toHaveBeenCalledTimes(10)
+    expect(ticket.mock.calls[9][0]).toBe('message-9')
+    expect(wrappers[9].find('img').exists()).toBe(true)
+    expect(retainedPreviewCount()).toBe(8)
+  })
 })
