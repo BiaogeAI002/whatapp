@@ -84,6 +84,19 @@ const mediaMessage: MessageView = {
   status: 'queued',
 }
 
+const templateMessage: MessageView = {
+  ...messages[1]!,
+  id: 'message-template-1',
+  kind: 'template',
+  body: null,
+  caption: null,
+  file_id: null,
+  status: 'queued',
+  message_template_id: 'template-1',
+  template_version: 2,
+  locale: 'zh_CN',
+}
+
 function scanJob(
   status: JobView['status'],
   overrides: Partial<JobView> = {},
@@ -274,6 +287,15 @@ beforeEach(() => {
   vi.spyOn(api, 'sendConversationMedia').mockResolvedValue({
     data: mediaMessage,
     trace_id: 'media-send',
+  })
+  vi.spyOn(api, 'listMessageTemplates').mockResolvedValue({
+    data: [],
+    page: { limit: 50, next_cursor: null },
+    trace_id: 'templates',
+  })
+  vi.spyOn(api, 'sendConversationTemplate').mockResolvedValue({
+    data: templateMessage,
+    trace_id: 'template-send',
   })
 })
 
@@ -1090,4 +1112,102 @@ describe('ConversationsView', () => {
       expect(note.text()).not.toContain('[object Object]')
     })
   })
+  it('sends an approved template message with validated variables', async () => {
+    const template = {
+      id: 'template-1',
+      connection_id: 'connection-1',
+      name: '预约提醒',
+      locale: 'zh_CN',
+      template_version: 2,
+      approval: 'approved' as const,
+      body_schema: {
+        send_v1: {
+          category: 'utility',
+          component: 'body_text',
+          parameters: [
+            { key: 'name', required: true },
+            { key: 'when', required: false },
+          ],
+        },
+      },
+      version: 1,
+    }
+    vi.mocked(api.listMessageTemplates).mockResolvedValue({
+      data: [template],
+      page: { limit: 50, next_cursor: null },
+      trace_id: 'templates',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="open-template-dialog"]').trigger('click')
+    await flushPromises()
+    expect(api.listMessageTemplates).toHaveBeenCalledWith({
+      connection_id: 'connection-1',
+      approval: 'approved',
+      limit: 50,
+    })
+
+    await wrapper.find('[data-test="template-select"]').setValue('template-1')
+    await flushPromises()
+    expect(wrapper.find('[data-test="template-validation"]').text()).toContain(
+      '缺少必填参数',
+    )
+    const inputs = wrapper.findAll('input[placeholder="变量值原样发送"]')
+    expect(inputs).toHaveLength(2)
+    await inputs[0]!.setValue('张三')
+    await flushPromises()
+    expect(wrapper.find('[data-test="template-validation"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="send-template"]').trigger('click')
+    await flushPromises()
+
+    expect(api.sendConversationTemplate).toHaveBeenCalledWith(
+      'conversation-1',
+      expect.objectContaining({
+        kind: 'template',
+        message_template_id: 'template-1',
+        locale: 'zh_CN',
+        variables: { name: '张三', when: '' },
+        purpose: 'service',
+        business_basis: {
+          type: 'inbound_reply',
+          id: 'message-1',
+        },
+      }),
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+  })
+
+  it('maps template worker failure codes and falls back for unknown codes', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [
+        {
+          ...templateMessage,
+          id: 'template-failed-1',
+          status: 'failed',
+          error_code: 'template_provider_rejected',
+        },
+        {
+          ...templateMessage,
+          id: 'template-failed-2',
+          status: 'failed',
+          error_code: 'constructor',
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'template-failures',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    const notes = wrapper.findAll('[data-test="message-failure-note"]')
+    expect(notes).toHaveLength(2)
+    expect(notes[0]!.text()).toContain('模板被上游明确拒绝')
+    expect(notes[1]!.text()).toContain('发送失败，不会自动重试')
+    expect(notes[1]!.text()).not.toContain('constructor')
+    expect(wrapper.text()).toContain('模板消息')
+    expect(wrapper.text()).toContain('zh_CN')
+  })
+
 })
