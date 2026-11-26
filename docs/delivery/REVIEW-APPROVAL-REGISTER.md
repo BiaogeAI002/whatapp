@@ -159,7 +159,7 @@ API Client typecheck/test
 
 - 审查对象：`feat/aud04-rebaseline-20261123-180445`，基线 `8f7ef00`，复审 HEAD `92a4cfb`。
 - 3 轮全新只读 Codex 会话：Round 1 CHANGES_REQUESTED（1 High/2 Medium/1 Low）、Round 2 CHANGES_REQUESTED（1 Medium/1 Low）、Round 3 **PASS（0 findings）**。
-- 结论：AUD-04 当时手写 OpenAPI 203 operations / 253 schemas；platform-job 的 operationId/参数/响应表示按运行时锁对齐，旧中文说明恢复并由测试锁定；同步器未改写既有内容；权限/DTO/ErrorBody/敏感字段/产品边界未变。F06.02B 合并后为 204/254；D1 batch2 拆分组件后该复审视点为 204/256；2026-11-26 手写文档实测为 204 operations / 260 schemas（`main@0a27552`，见 README），D11 候选合入后为 205/262。
+- 结论：AUD-04 当时手写 OpenAPI 203 operations / 253 schemas；platform-job 的 operationId/参数/响应表示按运行时锁对齐，旧中文说明恢复并由测试锁定；同步器未改写既有内容；权限/DTO/ErrorBody/敏感字段/产品边界未变。F06.02B 合并后为 204/254；D1 batch2 拆分组件后该复审视点为 204/256；D11 合入后 2026-11-26 手写文档为 205 operations / 262 schemas（见 README；D11 之前的 204/260 见上一条记录）。
 - 未验证：远端 CI **not_run**（Actions billing）、复审员未重跑全量测试、Chrome/全部 203 operation 运行时语义；最终本地门禁见 [AUD-04 交付记录](AUD04-OPENAPI-COVERAGE.md)。
 - 状态：**local independent review PASS；merged into main via PR #3 (`bc3fed1`) on 2026-11-24；remote CI not_run**。见 [审查报告](AUD04-REV003-REVIEW.md)。PR #14 的机读增量另行签审，不重开 AUD-04。
 
