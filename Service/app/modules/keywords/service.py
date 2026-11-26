@@ -14,7 +14,10 @@ from sqlalchemy.orm import Session
 from app import db
 from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
 from app.modules.conversations.models import Conversation, Message
-from app.modules.developer.idempotency import find_idempotency_record
+from app.modules.developer.idempotency import (
+    find_idempotency_record,
+    is_idempotency_scope_conflict,
+)
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import created_at_cursor_page, permissions
@@ -963,49 +966,7 @@ def create_keyword_rule(
         enabled=enabled,
     )
     with db.session() as session:
-        existing = find_idempotency_record(
-            session,
-            tenant_id=tenant_id,
-            member_id=member_id,
-            operation="keyword_rule.create",
-            key=idempotency_key,
-            request_hash=hash_value,
-            conflict_message=_IDEMPOTENCY_CONFLICT,
-        )
-        if existing is not None:
-            row = session.get(KeywordRule, (tenant_id, existing.resource_id))
-            if row is None:
-                raise ServiceError(STATE_CONFLICT, "幂等结果已失效", status_code=409)
-            return _rule_view(row), False
-
-        row = KeywordRule(
-            tenant_id=tenant_id,
-            phrase=normalized_phrase,
-            mode=mode,
-            enabled=enabled,
-            rule_version=1,
-            created_by=member_id,
-        )
-        session.add(row)
-        session.flush()
-        _add_version(session, row, created_by=member_id)
-        session.add(
-            IdempotencyRecord(
-                tenant_id=tenant_id,
-                actor_type="member",
-                actor_id=member_id,
-                operation="keyword_rule.create",
-                key=idempotency_key,
-                request_hash=hash_value,
-                resource_id=row.id,
-                http_status=201,
-                expires_at=now() + timedelta(hours=24),
-            )
-        )
-        try:
-            session.commit()
-        except IntegrityError as exc:
-            session.rollback()
+        for attempt in range(2):
             existing = find_idempotency_record(
                 session,
                 tenant_id=tenant_id,
@@ -1017,10 +978,64 @@ def create_keyword_rule(
             )
             if existing is not None:
                 row = session.get(KeywordRule, (tenant_id, existing.resource_id))
-                if row is not None:
-                    return _rule_view(row), False
-            raise ServiceError(STATE_CONFLICT, "关键词规则创建冲突", status_code=409) from exc
-        return _rule_view(row), True
+                if row is None:
+                    raise ServiceError(STATE_CONFLICT, "幂等结果已失效", status_code=409)
+                return _rule_view(row), False
+
+            row = KeywordRule(
+                tenant_id=tenant_id,
+                phrase=normalized_phrase,
+                mode=mode,
+                enabled=enabled,
+                rule_version=1,
+                created_by=member_id,
+            )
+            session.add(row)
+            session.flush()
+            _add_version(session, row, created_by=member_id)
+            session.add(
+                IdempotencyRecord(
+                    tenant_id=tenant_id,
+                    actor_type="member",
+                    actor_id=member_id,
+                    operation="keyword_rule.create",
+                    key=idempotency_key,
+                    request_hash=hash_value,
+                    resource_id=row.id,
+                    http_status=201,
+                    expires_at=now() + timedelta(hours=24),
+                )
+            )
+            try:
+                session.commit()
+            except IntegrityError as exc:
+                session.rollback()
+                if not is_idempotency_scope_conflict(exc):
+                    raise
+                existing = find_idempotency_record(
+                    session,
+                    tenant_id=tenant_id,
+                    member_id=member_id,
+                    operation="keyword_rule.create",
+                    key=idempotency_key,
+                    request_hash=hash_value,
+                    conflict_message=_IDEMPOTENCY_CONFLICT,
+                    current=True,
+                )
+                if existing is not None:
+                    row = session.get(KeywordRule, (tenant_id, existing.resource_id))
+                    if row is not None:
+                        return _rule_view(row), False
+                    raise ServiceError(STATE_CONFLICT, "幂等结果已失效", status_code=409) from exc
+                # 过期记录已被 helper 删除但还在本事务里：先提交删除，再只重试一次创建。
+                session.commit()
+                if attempt == 0:
+                    continue
+                raise ServiceError(
+                    STATE_CONFLICT, "关键词规则创建冲突", status_code=409
+                ) from exc
+            return _rule_view(row), True
+        raise ServiceError(STATE_CONFLICT, "关键词规则创建冲突", status_code=409)
 
 
 def patch_keyword_rule(

@@ -24,6 +24,14 @@ from app.workers import status as worker_status
 
 ORIGIN = {"Origin": "http://testserver"}
 
+# E5b：第二个请求里幂等表的事件序列（insert 尝试含失败、1062 只认 scope 唯一键）。
+EXPECTED_EVENTS = {
+    (False, False): [],
+    (True, False): ["delete", "insert"],
+    (False, True): ["insert", "1062"],
+    (True, True): ["insert", "1062", "delete", "insert"],
+}
+
 
 def _headers(actor: dict, *, key: str | None = None, version: int | None = None):
     headers = {**ORIGIN, "X-CSRF-Token": actor["csrf"]}
@@ -153,13 +161,14 @@ def test_template_sync_expired_idempotency_key_creates_new_job(
         pytest.param(True, True, False, id="expired-changed-lookup"),
         pytest.param(False, False, True, id="live-same-readback"),
         pytest.param(True, False, True, id="live-changed-readback"),
-        # 红例不入：expired-same-readback / expired-changed-readback 期望 202、实现返回 409，
-        # 属 E5 确认债，按台账另立项，本批不移植。
+        # E5b：过期记录在冲突回读里被删除后只重试一次创建，期望 202（原先返回 409）。
+        pytest.param(False, True, True, id="expired-same-readback"),
+        pytest.param(True, True, True, id="expired-changed-readback"),
     ],
 )
 def test_template_sync_request_expiry(
     client, campaign_setup, request_record, verify_retry, force_collision_readback,
-    changed, expired, collision,
+    count_idempotency_events, changed, expired, collision,
 ):
     actor = campaign_setup["switch"](campaign_setup["editor"])
     key = "expiry-sync-" + uuid.uuid4().hex
@@ -174,12 +183,49 @@ def test_template_sync_request_expiry(
     assert first.status_code == 202
     scope = ("message_template.sync", key, actor["tenant_id"], actor["id"])
     assert request_record(*scope, expire=expired)[0] == first.json()["data"]["id"]
-    with force_collision_readback(collision) as observed:
+    with count_idempotency_events() as events, force_collision_readback(
+        collision
+    ) as observed:
         retry = send(campaign_setup["second_connection_id" if changed else "connection_id"])
+    assert events == EXPECTED_EVENTS[(expired, collision)], events
     verify_retry(first, retry, 202 if expired else (409 if changed else 200),
                  collision=collision, observed=observed)
     if expired:
         assert request_record(*scope)[0] == retry.json()["data"]["id"]
+
+
+def test_template_sync_gives_up_after_one_retry(
+    client, campaign_setup, request_record, force_collision_readback,
+    count_idempotency_events,
+):
+    """预算耗尽：两次尝试仍拿不到可回放赢家时，不造 409、也不发第三次。"""
+
+    actor = campaign_setup["switch"](campaign_setup["editor"])
+    key = "expiry-sync-budget-" + uuid.uuid4().hex
+    first = client.post(
+        "/api/v1/message-templates/sync",
+        json={"connection_id": campaign_setup["connection_id"]},
+        headers=_headers(actor, key=key),
+    )
+    assert first.status_code == 202
+    scope = ("message_template.sync", key, actor["tenant_id"], actor["id"])
+    original = request_record(*scope)[0]
+
+    # 让前四次幂等 SELECT 都读空：两次尝试都会撞唯一键、两次回读也看不到赢家。
+    # 预算耗尽后不造 409，异常交回既有 5xx 处理；测试客户端默认会把它抛出来。
+    with count_idempotency_events() as events, force_collision_readback(True, misses=4):
+        with pytest.raises(IntegrityError):
+            client.post(
+                "/api/v1/message-templates/sync",
+                json={"connection_id": campaign_setup["second_connection_id"]},
+                headers=_headers(actor, key=key),
+            )
+
+    assert events.count("insert") == 2, events
+    assert events.count("1062") == 2, events
+    assert events.count("delete") == 0, events
+    # 首次请求的记录没被误删，仍是同一个资源。
+    assert request_record(*scope)[0] == original
 
 
 @pytest.mark.parametrize("changed", [False, True], ids=["same", "changed"])

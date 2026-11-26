@@ -1,10 +1,9 @@
 """T06-A2F keyword API acceptance."""
 
 import uuid
-
-import pytest
 from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
@@ -14,6 +13,14 @@ from app.modules.conversations.models import Conversation, Message
 from app.modules.keywords.service import record_message_keyword_hits
 
 ORIGIN = {"Origin": "http://testserver"}
+
+# E5b：第二个请求里幂等表的事件序列（insert 尝试含失败、1062 只认 scope 唯一键）。
+EXPECTED_EVENTS = {
+    (False, False): [],
+    (True, False): ["delete", "insert"],
+    (False, True): ["insert", "1062"],
+    (True, True): ["insert", "1062", "delete", "insert"],
+}
 
 
 def _headers(
@@ -197,13 +204,14 @@ def test_create_rule_expired_idempotency_key_creates_new_rule(
         pytest.param(True, True, False, id="expired-changed-lookup"),
         pytest.param(False, False, True, id="live-same-readback"),
         pytest.param(True, False, True, id="live-changed-readback"),
-        # 红例不入：expired-same-readback / expired-changed-readback 期望 201、实现返回 409，
-        # 属 E5 确认债，按台账另立项，本批不移植。
+        # E5b：过期记录在冲突回读里被删除后只重试一次创建，期望 201（原先返回 409）。
+        pytest.param(False, True, True, id="expired-same-readback"),
+        pytest.param(True, True, True, id="expired-changed-readback"),
     ],
 )
 def test_keyword_create_request_expiry(
     client, keyword_setup, request_record, verify_retry, force_collision_readback,
-    changed, expired, collision,
+    count_idempotency_events, changed, expired, collision,
 ):
     actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
     key = "expiry-keyword-" + uuid.uuid4().hex
@@ -212,9 +220,12 @@ def test_keyword_create_request_expiry(
     assert first.status_code == 201
     scope = ("keyword_rule.create", key, actor["tenant"]["id"], actor["member_id"])
     assert request_record(*scope, expire=expired)[0] == first.json()["data"]["id"]
-    with force_collision_readback(collision) as observed:
+    with count_idempotency_events() as events, force_collision_readback(
+        collision
+    ) as observed:
         retry = _create_rule(client, actor, phrase=(phrase + "-other" if changed else phrase),
                              key=key)
+    assert events == EXPECTED_EVENTS[(expired, collision)], events
     verify_retry(first, retry, 201 if expired else (409 if changed else 200),
                  collision=collision, observed=observed)
     if expired:

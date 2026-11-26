@@ -1,6 +1,7 @@
 """租户内持久幂等记录：读取、过期收口和请求 hash 冲突判定。"""
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import STATE_CONFLICT
@@ -8,6 +9,18 @@ from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.services.common import ServiceError, now
 
 DEFAULT_CONFLICT_MESSAGE = "Idempotency-Key 已用于不同请求"
+
+
+def is_idempotency_scope_conflict(exc: IntegrityError) -> bool:
+    """只有幂等作用域唯一键的 1062 才允许回读裁决。
+
+    其他完整性错误（外键、业务唯一键）必须保留 5xx，不能吞成 409。
+    """
+
+    args = getattr(getattr(exc, "orig", None), "args", ())
+    if not isinstance(args, tuple) or len(args) < 2:
+        return False
+    return args[0] == 1062 and "uq_idempotency_records_scope" in str(args[1])
 
 
 def find_idempotency_record(
