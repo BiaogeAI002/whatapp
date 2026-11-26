@@ -2,8 +2,11 @@
 
 覆盖 `keyword_rules.mode`、`keyword_rule_versions.mode`、`keyword_scan_runs.mode`、
 `notification_deliveries.kind`/`channel`、`notification_attempts.outcome`：旧 CHECK
-用默认 `utf8mb4_0900_ai_ci` 的 `IN (...)`，raw 写入 `'EXACT'`、`'email '` 能落库，
+用默认 `utf8mb4_0900_ai_ci` 的 `IN (...)`，大小写不敏感，raw 写入 `'EXACT'` 能落库，
 随后 DTO 的 `Literal` 反序列化 500。
+
+口径：该 collation 是 **NO PAD**，尾空格变体（如 `'email '`）在 legacy `IN` 下
+本来就不相等、原本就被拒，只作不变量，**不具判别力**。
 
 断言：mysql 3819 + 命中目标约束名；合法值仍过且字节不变；同表其它 CHECK 仍在
 （`chk_keyword_scan_runs_window`、`chk_notification_attempts_number` 等）并仍生效。
@@ -29,7 +32,8 @@ CASES: dict[str, tuple[str, str, str, str, tuple[str, ...]]] = {
         ("exact", "contains"),
     ),
     "keyword_rule_versions.mode": (
-        # 列宽 VARCHAR(8)：用 exact 做基准，尾空格变体才不会被截断成合法值。
+        # 列宽 VARCHAR(8)：用 exact 做基准，避免基准值本身被列宽截断；尾空格
+        # 变体在 NO PAD 下 legacy IN 本来就不相等，只作不变量。
         "keyword_rule_versions",
         "chk_keyword_rule_versions_mode",
         "mode",

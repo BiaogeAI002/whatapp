@@ -3,12 +3,17 @@
 覆盖 `job_runs.status`/`initiator_type`、`platform_job_runs.status`/
 `initiator_type`、`api_keys.status`、`auth_sessions.status`、
 `platform_sessions.status`、`support_sessions.status`：旧 CHECK 用默认
-`utf8mb4_0900_ai_ci` 的 `IN (...)`，raw 写入 `'ACTIVE'`、`'failed '` 能落库，
+`utf8mb4_0900_ai_ci` 的 `IN (...)`，大小写不敏感，raw 写入 `'ACTIVE'` 能落库，
 随后响应 `Literal` 反序列化 500 或状态机判错。
+
+口径：该 collation 是 **NO PAD**，尾空格变体在 legacy `IN` 下本来就不相等、原本
+就被拒，所以尾空格用例只作不变量（收紧前后都拒），**不具判别力**；真正的缺口是
+大写/混合大小写。
 
 断言：mysql 3819 + 命中目标约束名；合法值仍过且字节不变；同表其它 CHECK 仍在
 （`chk_platform_job_runs_cancel_request_pair`、`chk_auth_sessions_access_mode`）。
-坏值基准都取短值，避免列宽截断（`VARCHAR(12)` 对 `'failed '` 放得下）。
+坏值基准都取短值，避免列宽截断（`VARCHAR(12)` 对 `'failed '` 放得下）；尾空格
+用例只作不变量，不作为缺口证据。
 """
 
 from __future__ import annotations

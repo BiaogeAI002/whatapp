@@ -2,8 +2,11 @@
 
 覆盖 `contact_imports.status`、`message_attachments.status`、
 `notification_deliveries.status`：旧 CHECK 用默认 `utf8mb4_0900_ai_ci` 的
-`IN (...)` 比较，raw 写入 `'READY'`、`'pending '` 这类变体会落库，然后
-读接口的 Literal 反序列化 500（导入/附件）或让投递状态机误判。
+`IN (...)` 比较，大小写不敏感，raw 写入 `'READY'` 这类变体会落库，然后读接口的
+Literal 反序列化 500（导入/附件）或让投递状态机误判。
+
+口径：该 collation 是 **NO PAD**，尾空格变体（如 `'pending '`）在 legacy `IN`
+下本来就不相等、原本就被拒，只作不变量，**不具判别力**。
 
 断言：mysql 3819 + 命中目标约束名；被拒后不落库；合法值仍过；同表其它
 复合 CHECK（file_shape、failed_error、lease 等）仍在且仍生效。
