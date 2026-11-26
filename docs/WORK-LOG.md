@@ -1,5 +1,105 @@
 # 文档工作记录
 
+## 2026-11-25：G6 3a 八列状态机字节精确（`c519e7c` → `691dee6`）
+
+- `c519e7c`（父 `987e029`，5 文件 **+488/−9**）：`developer/models.py`、`identity/models.py`
+  （+26）、`platform_jobs/models.py`、新迁移
+  `d8a4e2f6c1b3_g6_b3a_session_status_bytes.py`（**+140**，
+  `down_revision = c4d8f2a6e1b9`）、回归
+  `test_b3a_session_status_bytes.py`（**+316**）。8 列：`job_runs.status` /
+  `initiator_type`、`platform_job_runs.status` / `initiator_type`、`api_keys.status`、
+  `auth_sessions.status`、`platform_sessions.status`、`support_sessions.status`。
+  值集**只换比较方式、未增删**：作业两表各 `pending/running/retrying/succeeded/
+  failed/cancelled`，`job_runs.initiator_type` `member/api_key/system`，
+  `platform_job_runs.initiator_type` `platform_member/system`，密钥与会话 `active/
+  revoked/expired`；两作业表各自双 CHECK 同进同退，不碰兄弟 CHECK、索引与 FK；
+  down 逐字恢复原 `IN (...)`。app/DTO 零改动（Arch 预判：直接进 `Literal` 的只有
+  3 列，`auth_sessions.status` 出 DTO 但是 `str`，P/S 会话不出 status、服务精确判
+  `active`；两个 `initiator_type` 不进读 DTO）。
+- 合入 `691dee6`（merge，父 `a2e1849` + `c519e7c`，`--no-ff`），5 文件 +488/−9；
+  候选与合后**逐字节一致**。
+- 验证：QA 在 `c519e7c`（`dirty=0`）专库 `wa_g6b_1795684357_test`：往返五步全 exit 0
+  （`upgrade head` 单头 `d8a4e2f6c1b3` → `check` → `downgrade c4d8f2a6e1b9` →
+  `upgrade head` → `check`）、定向 **58 passed / 0 failed / exit 0（53.38s）**（8 列 ×
+  3 坏值 raw INSERT 被 3819 拒 24 例 + 合法值 8 + 全部允许值 8 + raw UPDATE 拒绝且字节
+  不变 8 + 兄弟约束存活 8 + 专项 2）、contracts **DB 口径 `REQUIRE_MYSQL_TESTS=1`
+  → 78 passed / exit 0（24.23s）**、`db_remaining=0`、锁已释放。证据
+  `/home/biaogeai002/qa-evidence/g6b-c519e7c-g6b_1795684357/`（`summary.txt`、
+  `alembic.log`、`directed.log`、`contracts.log`）。Arch 正式 PASS，判点：八列值集
+  未增删、两作业表双 CHECK 同进同退、预检先于 DDL、down 真库恢复 legacy `IN`
+  且脏行时 upgrade 被预检拒。
+- 我核：`git diff c519e7c 691dee6 -- <上述 5 文件>` → **0 行**；
+  `Service/.venv/bin/alembic heads`（`DATABASE_URL=''`）→ **`d8a4e2f6c1b3 (head)`**
+  （`HEADS=0`）；`make docs-check` → 267 / `errors: []` exit 0。
+- not_run：Chief 合后自跑的门禁（专库 `alembic upgrade head` + contracts DB 口径 +
+  定向）**计数待贴**，本条先按 QA 的上列数记账；全量 pytest、远端 CI、跨表中途失败
+  注入未跑。
+- 合并：`main@691dee6`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：台账记 G6 第三批真库核对结论（`363b66a` → `a2e1849`）
+
+- `363b66a`（父 `ba548fc`，docs-only，1 文件 **+2 行**，只动
+  `docs/delivery/TASKS.md` 台账）：把「唯一剩余项＝同名约束表达式是否漂」补成**真库
+  已核**——唯一后缀库 `wa_docs_g6b3_1795684372_test`，`alembic upgrade head` exit 0
+  后逐条比对，跑完 DROP、`db_remaining=0`；结果 ORM **117** 对 DB **117**、「DB 有、
+  ORM 无」= **0**、「ORM 有、DB 无」= **0**；44 条同名约束文本有差异，经归一（大小写、
+  反引号、`_utf8mb4` 前缀、`as char charset binary`、空白与括号、单元素 `IN (x)`→`=x`、
+  `NOT bool`→`0 = bool`）后**语义漂移 0**；2 条 f-string 动态表达式
+  （`business_connections.status` 走 `_STATE_BINARY_SQL`、`connection_events.to_state`
+  走 `_STATE_SQL`）无法按字面量比对、**跳过**——台账因此从「源码推断」升级为「真库
+  证据」，唯一未覆盖项就是这 2 条动态表达式。复跑入口
+  `flock -n -E 75 /var/tmp/wa-d10-serial.lock bash Service/runtime/run-g6b3-audit.sh`。
+- 合入 `a2e1849`（merge，父 `ba548fc` + `363b66a`）：1 文件 +2 行。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  `git diff 363b66a a2e1849 -- docs/delivery/TASKS.md` → **0 行**，当前 main 的
+  `make docs-check` → 267 / `errors: []` exit 0。纯 prose，contracts 不适用。
+- not_run：2 条 f-string 动态表达式的真库比对（台账已明示跳过）；产品测试/full gate/
+  远端 CI。
+- 合并：`main@a2e1849`（其后 `691dee6` 并入 3a，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：台账约束名计数更正为 117（`89b32a2` → `ba548fc`）
+
+- `89b32a2`（父 `4c88e88`，1 文件 **+1/−1**，只动 `docs/delivery/TASKS.md` 台账的来源
+  段）：把「`migrations/versions/` 的 **91** 个约束名」更正为 **117**，并注明是本文档
+  Docs 实测、更正 BE 报的 91（BE 的 91 若是某个子集口径不算冲突，台账用实测值）。
+  更正依据：`migrations/versions/` 的 `chk_*` 名去重后 **117 个与 ORM 侧集合完全
+  一致**，「迁移有、ORM 无」与「ORM 有、迁移无」两个差集**都是空**。因此 live DB
+  核对收窄成唯一剩余项——**同名约束的表达式是否仍与 ORM 当前定义一致**（要连库看
+  `information_schema.check_constraints`，等窗口）。
+- 合入 `ba548fc`（merge，父 `4c88e88` + `89b32a2`）：1 文件 +1/−1。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；Plan
+  合前 `merge-tree` CLEAN、合后 docs-check 267/0。我核：`git diff 89b32a2 ba548fc --
+  docs/delivery/TASKS.md` → **0 行**；`git show 89b32a2` → +1/−1；当前 main 的
+  `make docs-check` → 267 / `errors: []` exit 0。
+- not_run：live DB 的 `information_schema.check_constraints` 表达式核对（等窗口，
+  台账已把它列为唯一剩余项）；产品测试/full gate/远端 CI。
+- 合并：`main@ba548fc`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G6 第三批审计台账（`9a70523` → `4c88e88`）
+
+- `9a70523`（父 `987e029`，1 文件 **+90 行**，只动 `docs/delivery/TASKS.md`）：新增
+  「G6 第三批审计台账（2026-11-26，全部『待收紧』）」。Docs **独立复扫**
+  `Service/app/**/models.py`（未转抄 BE 清单）：117 条 CHECK = 已字节精确 **24** +
+  legacy 单列枚举 **42** + 复合 **20** + 其它（数值范围/JSON 形状/非枚举条件）**31**，
+  42 条与 BE 清单**逐条对上**。台账每行写表.列、约束名、当前值域；**31 列有 `Literal`
+  暴露面**与 **11 列纯内部**分组；**8 个含枚举的复合 CHECK 单列**；全部标「待收紧」，
+  没有一行写成已收紧。另补 **2 条按 `IN (...)` 形态会漏的同类约束**——
+  `connection_events.to_state`（f-string 动态值集，值域同 `_CONNECTION_STATES` 八值，
+  字节精确的 `_STATE_BINARY_SQL` 早在 `models.py:41` 却只有 `status` 在用）与
+  `download_tickets.subject_type`（单值等号 `='member'`，不是 `IN`）。
+- 合入 `4c88e88`（merge，父 `987e029` + `9a70523`）：1 文件 +90。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；回执
+  `Service/runtime/docs-evidence/docs-9a70523/summary.txt`（sha256 `a0018c71…`）。
+  Plan 合后 docs-check 267/0。我核：`git diff 9a70523 4c88e88 -- docs/delivery/TASKS.md`
+  → **0 行**；台账小节 1 处、表格 42 行（`grep -c '^| 3'` → **42**）；当前 main
+  的 `make docs-check` → 267/0 exit 0。
+- 批次装法（Chief 已拍，记录在案）：42 + 2 补漏 = **44 条**，每笔 ≤10 列；4 个 stage
+  不动——stage 1 = 3a（8 列）、stage 2 = 3b+3c（16 列两笔）、stage 3 = 3d+3e+3f+3h
+  （20 列三笔，含两条补漏）、stage 4 = 3g 复合判定 + 收口 + 终局门禁。
+- not_run：live DB 核对（源码级扫描，未连库）；产品测试/full gate/远端 CI。
+- 合并：`main@4c88e88`；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-25：stage 3 文档收尾三笔合入（`e1cf559` → `1691751`）
 
 - 三笔连续（Docs 分支 `docs-stage3-archive`，基线 `dad2397`、只动 `docs/`）：
