@@ -1,5 +1,88 @@
 # 文档工作记录
 
+## 2026-11-25：E1-E4 确认债定案（台账收口）
+
+- `80311de`（父 `2fe2cf2`，经 `67f4015` 合入）：`docs/delivery/DEBT-LEDGER.md`
+  E 段改写 4 行——E1 记**已闭合**（D6 `2157f3d`），非生产不再有固定签名
+  fallback，`signing_secret` 缺值抛 `ValueError("secret_key is required")`、
+  生产抛 `production requires secret_key`；E2 记声明已发布、运行时已拒，
+  客户端类型收窄属新能力需单独 ADR、本批不修；E3 记**声明层已闭合**
+  （D1 `9c68528`/`2c04257` + G7 `9be7715`），`minProperties`/`not` 只到锁与
+  手写 OpenAPI；E4 记 `VariableBinding.source` pattern 已收紧，动态安全键
+  不宜闭集，客户端收窄同属新能力、本批不修。
+- `ef7a69e`（父 `67f4015`）：只改 E3 文案一行，把「已同步到锁/手写/TS」
+  改成「**锁与手写 OpenAPI 已同步、生成 TS 不表达**（openapi-typescript
+  不输出 `minProperties`/`not`）」，删掉错误表述。
+- 验证：Chief 在合后 `main@ef7a69e` 实测 `check-fast` exit 0、`contracts`
+  **62 passed**、`docs-check` **266/0**。E1 只读可核：`git merge-base
+  --is-ancestor 2157f3d main` → **0**；`Service/app/core/config.py:227-233`
+  两分支文案与台账一致；`Service/tests/unit/core/test_config.py:94`
+  `test_signing_secret_requires_explicit_configuration` 断言缺值抛错。E2/E4
+  的不修结论基于 D1a `9c68528` 已发布的源约束与生成器表达力事实，本轮未改
+  代码、未重跑单测。
+- not_run：E2/E4 的 ADR 与客户端类型收窄、full gate/远端 CI、真实 provider；
+  E1 未重跑单测（引用 D6 与既有断言）。
+- 合并：`67f4015`（台账 E1-E4 定案）→ `ef7a69e`（E3 文案更正）；`origin/main`
+  仍 `cbeba4f` 未推。
+
+## 2026-11-25：B2-a 会话附件 PDF 内联预览
+
+- `2fe2cf2`（merge，父 `51b6134` + `368e95e`）：会话时间线 PDF 附件内联预览
+  走现有 60 秒票据 + `downloadPrivateBlob`，空 sandbox iframe 承载，对象 URL
+  在卸载/重载时 revoke；非 PDF 文档保持原下载行为，图片仍自动内联；在途 blob
+  守卫——卸载或附件变为不可下载后，晚到 blob 不建对象 URL、不触发下载。
+  文件：`vue/admin/src/features/workspace/components/MessageAttachmentView.vue`
+  与 `vue/admin/tests/MessageAttachmentView.test.ts`（2 文件 +357/−9）。
+- 验证：QA 快验在 `368e95e` 实跑 定向 **44/44**、admin 全量 **56 个文件 /
+  389 tests**，`eslint src --max-warnings 0`、`vue-tsc --noEmit` 均 exit 0；
+  Arch 终审 PASS（同 SHA，核过卸载清 URL、在途失效、三条竞态回归）。Chief
+  在合后 `2fe2cf2` 实测 contracts **62 passed** exit 0、`docs-check`
+  **266/0**。证据 `/home/biaogeai002/qa-evidence/g6-final-9706f70/`
+  （`b2a-tmp.log`、`b2a-full.log`、`b2a-full-driver.log`、`run.json`）。
+- not_run：真实浏览器 PDF 渲染、HTTP 联调、E2E、full gate（快验不等于发布
+  放行）。
+- 合并：计划Plan 合入 `2fe2cf2`（本批最终 `main`）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：G6-T1 八列枚举字节精确 CHECK（防整页 500）
+
+- `51b6134`（merge，父 `999c751` + `9706f70`）：八列 CHECK 改为
+  `CAST(col AS BINARY) IN (...)` 字节精确——`messages.direction`/`kind`、
+  `message_attachments.media_type`、`business_connections.status`、
+  `memberships.status`/`tenants.status`、`campaign_recipients.eligibility`、
+  `message_receipts.status`；5 条迁移（`a6c2f8e4d9b7`、`b7d4e9c1a2f3`、
+  `c9e5f1a3b7d2`、`e2a7c4d9f1b8`、`f4b8d2e6a1c3`）、4 个 models；5 个回归文件
+  `test_g6_identity_status_bytes.py`、`test_g6_message_enum_bytes.py`、
+  `test_g6_attachment_receipt_bytes.py`、`test_g6_connection_status_bytes.py`、
+  `test_g6_recipient_eligibility_bytes.py`。共 14 文件 +1073/−8。
+- 验证：QA 在候选 `9706f70` 实跑 **87 passed / 0 failed / 0 skipped**，
+  exit 0（messages 21、attachments+receipts 22、connections 11、recipients 11、
+  identity 22）；5 条迁移完整 downgrade→`c8b7a1d2e3f4`→upgrade 全程 exit 0、
+  两库 `db_remaining=0`；Arch 终审 PASS（同 SHA）。证据
+  `/home/biaogeai002/qa-evidence/g6-final-9706f70/`（`run.json`、
+  `g6-final.log`、`roundtrip-driver.log`、`repro.yoUt0l6B`）。
+- not_run：full gate、跨表 DDL 中途失败注入、生产锁时长（合并提交明列）。
+- 合并：计划Plan 合入 `51b6134`；`main` 随后到 `2fe2cf2`。
+
+## 2026-11-25：G7 七份 PATCH 声明补齐（至少一项 + 基础字段拒显式 null）
+
+- `999c751`（父 `30f82ff`，tree `73b61a7`）：只动声明层，7 份 PATCH 请求
+  schema 补 `minProperties: 1` 与基础字段 `not null`，运行时校验不变（空对象/
+  显式 null 本来即 422）。涉及 `Service/app/modules/` 下 announcements、
+  connections、content_presets、conversations、dictionaries、keywords、
+  quick_replies 的 `schemas.py`；`Service/contracts/openapi.lock.json`（+55）
+  与 `docs/api/OPENAPI-31.json`（+59）同口径；新增
+  `Service/tests/integration/contracts/test_g7_patch_declarations.py`（77 行）。
+  可空字段不得误收紧：`expires_at`、`category`、连接 `note/name`、会话布尔。
+- 验证：QA 在 `9be7715`（tree 与 `999c751` 相同）跑完整
+  `tests/integration/contracts` **62 passed / 0 failed / 0 skipped**，exit 0、
+  2 warnings、未建库
+  （`/home/biaogeai002/qa-evidence/g7-9be7715-dYcwgr/run.json`）；Chief 合后
+  实测 contracts **62 passed** exit 0、`docs-check` **266/0**；BE 在合后 main
+  复跑 contracts 62 passed/2 warnings exit 0（无 DATABASE_URL）。
+- not_run：full gate、MySQL 端点集成、lock 重导出与 TS 生成未独立重跑。
+- 合并：Chief 合入 `999c751`；随后与 G6 合成 `51b6134`。
+
 ## 2026-11-25：债务 C：G1 campaigns.status 改 ascii_bin + 字节精确 CHECK
 
 - `7cb870b`（父 `5dc2e3e`）：`Service/app/modules/campaigns/models.py` 的
