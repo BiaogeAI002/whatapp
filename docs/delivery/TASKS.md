@@ -788,37 +788,37 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 | 批次 | 表.列 | 约束名 | 当前值域 |
 | --- | --- | --- | --- |
-| 3a（stage 1，已开工） | `job_runs.status` | `chk_job_runs_status` | pending/running/retrying/succeeded/failed/cancelled |
-| 3a | `job_runs.initiator_type` | `chk_job_runs_initiator` | member/api_key/system |
-| 3a | `platform_job_runs.status` | `chk_platform_job_runs_status` | pending/running/retrying/succeeded/failed/cancelled |
-| 3a | `platform_job_runs.initiator_type` | `chk_platform_job_runs_initiator` | platform_member/system |
-| 3a | `api_keys.status` | `chk_api_keys_status` | active/revoked/expired |
-| 3a | `auth_sessions.status` | `chk_auth_sessions_status` | active/revoked/expired |
-| 3a | `platform_sessions.status` | `chk_platform_sessions_status` | active/revoked/expired |
-| 3a | `support_sessions.status` | `chk_support_sessions_status` | active/revoked/expired |
-| 3b | `message_reconciliation_records.target_status` | `chk_message_reconciliation_records_target` | accepted/delivered/read/failed |
-| 3b | `message_reconciliation_records.evidence_kind` | `chk_message_reconciliation_records_evidence` | provider_export/support_ticket |
-| 3b | `business_connections.provider` | `chk_business_connections_provider` | evolution |
-| 3b | `provider_configs.provider` | `chk_provider_configs_provider` | evolution |
-| 3b | `files.purpose` | `chk_files_purpose` | contact_import/export/message_attachment |
-| 3b | `contact_imports.source_kind` | `chk_contact_imports_source_kind` | manual/csv/xls/xlsx |
-| 3b | `export_jobs.dataset` | `chk_export_jobs_dataset` | import_errors/contacts/privacy_contact |
-| 3c | `audit_logs.actor_type` | `chk_audit_logs_actor_type` | member/api_key/system |
-| 3c | `audit_logs.result` | `chk_audit_logs_result` | success/failure |
-| 3c | `platform_audit_logs.actor_type` | `chk_platform_audit_logs_actor_type` | platform_member/system |
-| 3c | `platform_audit_logs.result` | `chk_platform_audit_logs_result` | success/failure |
-| 3c | `auth_challenges.audience` | `chk_auth_challenges_audience` | platform/tenant |
-| 3c | `organizations.kind` | `chk_organizations_kind` | department/agency |
-| 3c | `platform_memberships.status` | `chk_platform_memberships_status` | active/disabled |
-| 3c | `resource_grants.subject_type` | `chk_resource_grants_subject` | member/organization |
-| 3c | `idempotency_records.actor_type` | `chk_idempotency_records_actor_type` | member/api_key/visitor_tab |
-| 3d | `privacy_requests.subject_type` | `chk_privacy_requests_subject_type` | contact/visitor/site_identity |
-| 3d | `privacy_requests.action` | `chk_privacy_requests_action` | export/erase |
-| 3d | `privacy_requests.decision` | `chk_privacy_requests_decision` | pending/approved/rejected |
-| 3d | `support_access_requests.decision` | `chk_support_access_requests_decision` | pending/approved/rejected |
-| 3d | `quota_reservations.status` | `chk_quota_reservations_status` | reserved/consumed/released/reconciliation_required |
-| 3d | `consent_events.purpose` | `chk_consent_events_purpose` | service/marketing |
-| 3d | `consent_events.action` | `chk_consent_events_action` | grant/withdraw |
+| 3a（已合 `main@691dee6`） | `job_runs.status` | `chk_job_runs_status` | pending/running/retrying/succeeded/failed/cancelled |
+| 3a（已合 `main@691dee6`） | `job_runs.initiator_type` | `chk_job_runs_initiator` | member/api_key/system |
+| 3a（已合 `main@691dee6`） | `platform_job_runs.status` | `chk_platform_job_runs_status` | pending/running/retrying/succeeded/failed/cancelled |
+| 3a（已合 `main@691dee6`） | `platform_job_runs.initiator_type` | `chk_platform_job_runs_initiator` | platform_member/system |
+| 3a（已合 `main@691dee6`） | `api_keys.status` | `chk_api_keys_status` | active/revoked/expired |
+| 3a（已合 `main@691dee6`） | `auth_sessions.status` | `chk_auth_sessions_status` | active/revoked/expired |
+| 3a（已合 `main@691dee6`） | `platform_sessions.status` | `chk_platform_sessions_status` | active/revoked/expired |
+| 3a（已合 `main@691dee6`） | `support_sessions.status` | `chk_support_sessions_status` | active/revoked/expired |
+| 3b（待开工） | `message_reconciliation_records.target_status` | `chk_message_reconciliation_records_target` | accepted/delivered/read/failed |
+| 3b（待开工） | `message_reconciliation_records.evidence_kind` | `chk_message_reconciliation_records_evidence` | provider_export/support_ticket |
+| 3b（待开工） | `business_connections.provider` | `chk_business_connections_provider` | evolution |
+| 3b（待开工） | `provider_configs.provider` | `chk_provider_configs_provider` | evolution |
+| 3b（待开工） | `files.purpose` | `chk_files_purpose` | contact_import/export/message_attachment |
+| 3b（待开工） | `contact_imports.source_kind` | `chk_contact_imports_source_kind` | manual/csv/xls/xlsx |
+| 3b（待开工） | `export_jobs.dataset` | `chk_export_jobs_dataset` | import_errors/contacts/privacy_contact |
+| 3c（待开工） | `audit_logs.actor_type` | `chk_audit_logs_actor_type` | member/api_key/system |
+| 3c（待开工） | `audit_logs.result` | `chk_audit_logs_result` | success/failure |
+| 3c（待开工） | `platform_audit_logs.actor_type` | `chk_platform_audit_logs_actor_type` | platform_member/system |
+| 3c（待开工） | `platform_audit_logs.result` | `chk_platform_audit_logs_result` | success/failure |
+| 3c（待开工） | `auth_challenges.audience` | `chk_auth_challenges_audience` | platform/tenant |
+| 3c（待开工） | `organizations.kind` | `chk_organizations_kind` | department/agency |
+| 3c（待开工） | `platform_memberships.status` | `chk_platform_memberships_status` | active/disabled |
+| 3c（待开工） | `resource_grants.subject_type` | `chk_resource_grants_subject` | member/organization |
+| 3c（待开工） | `idempotency_records.actor_type` | `chk_idempotency_records_actor_type` | member/api_key/visitor_tab |
+| 3d（待开工） | `privacy_requests.subject_type` | `chk_privacy_requests_subject_type` | contact/visitor/site_identity |
+| 3d（待开工） | `privacy_requests.action` | `chk_privacy_requests_action` | export/erase |
+| 3d（待开工） | `privacy_requests.decision` | `chk_privacy_requests_decision` | pending/approved/rejected |
+| 3d（待开工） | `support_access_requests.decision` | `chk_support_access_requests_decision` | pending/approved/rejected |
+| 3d（待开工） | `quota_reservations.status` | `chk_quota_reservations_status` | reserved/consumed/released/reconciliation_required |
+| 3d（待开工） | `consent_events.purpose` | `chk_consent_events_purpose` | service/marketing |
+| 3d（待开工） | `consent_events.action` | `chk_consent_events_action` | grant/withdraw |
 
 ### 2. 纯内部、无 `Literal` 暴露面（11 列，防御性收紧）
 
@@ -826,46 +826,48 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 | 批次 | 表.列 | 约束名 | 当前值域 |
 | --- | --- | --- | --- |
-| 3d | `privacy_erase_files.reason` | `chk_privacy_erase_files_reason` | privacy_export/contact_export/import_source/import_errors_export/message_attachment |
-| 3d | `privacy_erase_files.status` | `chk_privacy_erase_files_status` | pending/deleted/failed |
-| 3d | `privacy_erase_receipts.phase` | `chk_privacy_erase_receipts_phase` | preflight/files/database/succeeded/failed |
-| 3e | `connection_event_inbox.status` | `chk_connection_event_inbox_status` | pending/processing/processed/failed |
-| 3e | `contact_identities.identity_type` | `chk_contact_identities_type` | lid/msisdn |
-| 3e | `message_policy_checks.decision` | `chk_message_policy_checks_decision` | allow/deny |
-| 3e | `auth_challenges.purpose` | `chk_auth_challenges_purpose` | login/mfa_enrollment |
-| 3e | `auth_challenges.status` | `chk_auth_challenges_status` | pending/consumed/expired/locked |
-| 3e | `auth_sessions.access_mode` | `chk_auth_sessions_access_mode` | normal/restricted |
-| 3e | `configuration_revisions.origin` | `chk_configuration_revisions_origin` | initial/candidate/defaults/rollback |
-| 3e | `configuration_revisions.validation` | `chk_configuration_revisions_validation` | pending/passed/failed |
+| 3e（待开工） | `privacy_erase_files.reason` | `chk_privacy_erase_files_reason` | privacy_export/contact_export/import_source/import_errors_export/message_attachment |
+| 3e（待开工） | `privacy_erase_files.status` | `chk_privacy_erase_files_status` | pending/deleted/failed |
+| 3e（待开工） | `privacy_erase_receipts.phase` | `chk_privacy_erase_receipts_phase` | preflight/files/database/succeeded/failed |
+| 3f（待开工） | `connection_event_inbox.status` | `chk_connection_event_inbox_status` | pending/processing/processed/failed |
+| 3f（待开工） | `contact_identities.identity_type` | `chk_contact_identities_type` | lid/msisdn |
+| 3f（待开工） | `message_policy_checks.decision` | `chk_message_policy_checks_decision` | allow/deny |
+| 3f（待开工） | `auth_challenges.purpose` | `chk_auth_challenges_purpose` | login/mfa_enrollment |
+| 3f（待开工） | `auth_challenges.status` | `chk_auth_challenges_status` | pending/consumed/expired/locked |
+| 3e（待开工） | `auth_sessions.access_mode` | `chk_auth_sessions_access_mode` | normal/restricted |
+| 3e（待开工） | `configuration_revisions.origin` | `chk_configuration_revisions_origin` | initial/candidate/defaults/rollback |
+| 3e（待开工） | `configuration_revisions.validation` | `chk_configuration_revisions_validation` | pending/passed/failed |
 
-### 3. 清单外补漏（2 条形态不同，待裁决）
+### 3. 清单外补漏（2 条形态不同，3h 待开工）
 
 审计按 `IN (...)` 形态扫，下面两条同类但形态不同，独立复扫时发现，未计入 42：
 
-| 表.列 | 约束名 | 形态 | 事实与建议 |
-| --- | --- | --- | --- |
-| `connection_events.to_state` | `chk_connection_events_to_state` | f-string 动态值集（`_STATE_SQL`） | 值域与 `_CONNECTION_STATES` 一致（pending_authorization/verifying/active/degraded/disabled/revoked/error/archived）；收紧时把 `_STATE_SQL` 换成已有的 `_STATE_BINARY_SQL`（该常量已在 `models.py:41` 定义但仅 status 列在用）。建议并入 3c。 |
-| `download_tickets.subject_type` | `chk_download_tickets_subject_type` | 单值等号 `subject_type='member'` | 大小写不敏感，单值域风险最低；收紧写法为 `CAST(subject_type AS BINARY) = CAST('member' AS BINARY)`。建议并入 3e。 |
+| 批次 | 表.列 | 约束名 | 形态 | 事实与建议 |
+| --- | --- | --- | --- | --- |
+| 3h（待开工） | `connection_events.to_state` | `chk_connection_events_to_state` | f-string 动态值集（`_STATE_SQL`） | 值域与 `_CONNECTION_STATES` 一致（pending_authorization/verifying/active/degraded/disabled/revoked/error/archived）；收紧时把 `_STATE_SQL` 换成已有的 `_STATE_BINARY_SQL`（该常量已在 `models.py:41` 定义但仅 status 列在用）。 |
+| 3h（待开工） | `download_tickets.subject_type` | `chk_download_tickets_subject_type` | 单值等号 `subject_type='member'` | 大小写不敏感，单值域风险最低；收紧写法为 `CAST(subject_type AS BINARY) = CAST('member' AS BINARY)`。 |
 
-### 4. 复合 CHECK（20 条）
+### 4. 复合 CHECK（20 条；其中 8 条含枚举，3g 只判定不写迁移）
 
 其中 8 条含枚举字面量比较（收紧要改表达式本身，不是换比较方式那么简单，建议单独立项、不混入枚举批）：
 
-| 表 | 约束名 |
-| --- | --- |
-| `files` | `chk_files_upload_terminal_shape`、`chk_files_creator_shape` |
-| `contact_imports` | `chk_contact_imports_source_shape` |
-| `configuration_revisions` | `chk_configuration_revisions_validation_shape` |
-| `privacy_erase_files` | `chk_privacy_erase_files_status_shape` |
-| `privacy_erase_receipts` | `chk_privacy_erase_receipts_phase_shape` |
-| `message_attachments` | `chk_message_attachments_file_shape` |
-| `delivery_attempts` | `chk_delivery_attempts_outcome` |
+| 批次 | 表 | 约束名 |
+| --- | --- | --- |
+| 3g（判定） | `files` | `chk_files_upload_terminal_shape`、`chk_files_creator_shape` |
+| 3g（判定） | `contact_imports` | `chk_contact_imports_source_shape` |
+| 3g（判定） | `configuration_revisions` | `chk_configuration_revisions_validation_shape` |
+| 3g（判定） | `privacy_erase_files` | `chk_privacy_erase_files_status_shape` |
+| 3g（判定） | `privacy_erase_receipts` | `chk_privacy_erase_receipts_phase_shape` |
+| 3g（判定） | `message_attachments` | `chk_message_attachments_file_shape` |
+| 3g（判定） | `delivery_attempts` | `chk_delivery_attempts_outcome` |
 
 其余 12 条是数值范围、计数、配对或 JSON 形状类，不属大小写不敏感枚举比较，本批不处理：`chk_content_presets_body`、`chk_messages_outbound_intent`、`chk_message_attachments_fetch_attempt`、`chk_message_attachments_scan_attempt`、`chk_message_attachments_failed_error`、`chk_api_requests_status_code`、`chk_notification_deliveries_lease`、`chk_platform_job_runs_cancel_request_pair`、`chk_privacy_requests_decision_shape`、`chk_configuration_revisions_numbers`、`chk_configuration_revisions_active_passed`、`chk_configuration_revisions_initial_shape`。
 
-### 5. 批次与笔数（建议，Chief 定）
+### 5. 批次与笔数（Chief 2026-11-26 定）
 
-- **3a**（stage 1，已开工，8 列）：上表「3a」8 行。一笔 revision 接 `c4d8f2a6e1b9`。
-- **3b**（7 列）、**3c**（9 列 + 补漏 `connection_events.to_state` = 10）、**3d**（7 列 + 3 列内部 = 10）、**3e**（8 列内部 + 补漏 `download_tickets.subject_type` = 9）。
-- 合计 44 条（42 + 2 补漏），按「每笔 ≤10 列」至少 **5 笔**。目标里写的「4 阶段」若一阶段只放一笔则装不下，需一阶段两笔、或把补漏并入收口阶段——请 Chief 定。
+44 条按「每笔 ≤10 列」分 **7 笔 + 1 次判定**：3a（8 列，**已合 `main@691dee6`**）、3b（7）、3c（9）、3d（7）、3e（6）、3f（5）、3h（2 条补漏，形态不同）；**3g 只做 8 个含枚举复合 CHECK 的逐条判定，不写迁移**。
+
+4 个 stage 的装法：stage 1 = 3a；stage 2 = 3b + 3c；stage 3 = 3d + 3e + 3f + 3h；stage 4 = 3g 判定 + 收口 + 终局门禁。
+
+3e / 3f 的内部列拆分（本文档按域给）：3e = `privacy_erase_files.reason`、`privacy_erase_files.status`、`privacy_erase_receipts.phase`、`configuration_revisions.origin`、`configuration_revisions.validation`、`auth_sessions.access_mode`；3f = `connection_event_inbox.status`、`contact_identities.identity_type`、`message_policy_checks.decision`、`auth_challenges.purpose`、`auth_challenges.status`。
 
