@@ -67,4 +67,4 @@
 
 - **本轮已删 5 支**（2026-11-26，Chief 覆盖旧「全部保留」口径并明确下令；worktree 先 remove 再 `branch -D`，删后 `git branch | wc -l` 120→**115**，`git worktree list` 残留 0）：`debt-a-idempotency`、`fix/g7-patch-decls`、`fix/g6-messages-bytes`、`fix/d1-mypy`、`expiry-tests-port`。恢复：`git branch <name> <tip>`。
 - **未动**：`test/debt-idempotency-expiry`、`e5-idempotency-expiry`（`git branch --list` 两支仍在）。
-- **已合待归档**（下一批删除对象，均已在 main，删除前仍须按本表逐支留档）：`fix/g6-p0-status-bytes@f038ea5`→`08356b6`、`feat/fe-internal-send-error@b5ca717`→`259fc05`、`feat/fe-generic-failure-copy@bdb497b`→`a552c80`、`fix/g9-skip-detection@4810e89`→`1a2bf3b`、`feat/send-inflight-guard@442b376`→`dad2397`。
+- **已合待归档**（下一批删除对象，均已在 main，删除前仍须按本表逐支留档）：`fix/g6-p0-status-bytes@f038ea5`→`08356b6`、`feat/fe-internal-send-error@b5ca717`→`259fc05`、`feat/fe-generic-failure-copy@bdb497b`→`a552c80`、`fix/g9-skip-detection@4810e89`→`1a2bf3b`、`feat/send-inflight-guard@442b376`→`dad2397`、`fix/g6-p1-remaining-bytes@6eba5d1`→`ca8cd99`。
