@@ -1,6 +1,6 @@
 # 接管债务台账
 
-基线：`main@d2dfc6d`（REV-003 声明合并）；债务收口 `main@933ea5c`（D1a/D2–D8 落地）；D1 全闭合在 `main@44da6a1`；D3 硬化与验收证据到 `main@b787bfc`；T04-C T1–T5 到 `8e2b68f`（包 A 第 2 阶段 pass）；前端时间线到 `main@c454a8d`（第 3 阶段 pass，2026-11-25）；D9 闭合在 `main@a552fa5`（2026-11-25）；当前 `main@e1bfeaf`；`origin/main@cbeba4f`（未推送）。本表不批准产品范围，不替代审查、外部验收或发布授权。
+基线：`main@d2dfc6d`（REV-003 声明合并）；债务收口 `main@933ea5c`（D1a/D2–D8 落地）；D1 全闭合在 `main@44da6a1`；D3 硬化与验收证据到 `main@b787bfc`；T04-C T1–T5 到 `8e2b68f`（包 A 第 2 阶段 pass）；前端时间线到 `main@c454a8d`（第 3 阶段 pass，2026-11-25）；D9 闭合在 `main@a552fa5`（2026-11-25）；包 A 收尾在 `main@2069d85`（F06.02 媒体外发 complete，2026-11-25）；`origin/main@cbeba4f`（未推送）。本表不批准产品范围，不替代审查、外部验收或发布授权。
 
 合并事实：`main` 由 `cbeba4f` 经 `--no-ff` 合入候选 `7c1ef822`（树 `43e8451c`，与候选逐位相同），合并提交 `d2dfc6d`；分支全部保留，未推送。
 
