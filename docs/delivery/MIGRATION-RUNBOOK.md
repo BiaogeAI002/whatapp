@@ -18,6 +18,22 @@
 - 再决定路径：未生效 → 修因后 `upgrade`；已部分生效 → `downgrade` 回已知 revision（down 只恢复旧 collation 与比较语义，不改数据），或按表手工收口并在回执里写明。
 - **不许把归一化当兜底**：重新 `upgrade` 会再次拒绝非规范值并报 HEX，不替脏数据猜映射。
 
+## 回滚前置检查（T04-C `files` 迁移 `23da8a5dc250`，G4）
+
+该迁移把 `files` 的两条 CHECK 放宽到允许 `purpose='message_attachment' AND created_by=<member>`；`downgrade` 加回旧形状约束时，若库内已有这类行会因约束失败——迁移 docstring 记为「已知限制、设计取舍，不是 bug」。**降级前必须执行以下检查**：
+
+1. **停写**：按「迁移前」第 1 条停 `files` 及出站媒体写入路径，窗口内不并发写。
+2. **核对 revision**：`alembic current` 应为 `23da8a5dc250` 或其后续 revision；`alembic heads` 必须单头，否则先停止并核对链。
+3. **查存量（为 0 才可降级）**：
+   ```sql
+   SELECT COUNT(*) AS outbound_message_attachments
+   FROM files
+   WHERE purpose = 'message_attachment' AND created_by IS NOT NULL;
+   ```
+4. **处置分流**：`= 0` → 可执行 `alembic downgrade`（目标 `0a863d6da2fb`，或按当前计划 revision）；`> 0` → 先把这些行的 `created_by` 改回 `NULL`，或按引用/审计要求删除并留痕，复查计数为 0 后再降级。
+5. **失败即回查**：downgrade 报约束错误 = 仍有出站媒体行或停写失败；回第 3 步复查，**不得 `stamp`、不得手工改 `alembic_version`**。
+6. **回执**：记录降级前后 count、`alembic current`、命令退出码；本 runbook 只授权 `_test` 专库，生产未授权。
+
 ## 知会口径
 
 - DDL 是否重建表、元数据锁时长，本仓**未实测**（`not_run`），不得当作运维窗口保障。
