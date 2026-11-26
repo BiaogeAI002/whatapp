@@ -283,7 +283,9 @@ def test_media_replay_returns_original_and_sends_once(client, outbound_ready, db
     first = _post_media(client, outbound_ready, body, key=f"ac0602-replay-a-{uuid.uuid4().hex}")
     replay = _post_media(client, outbound_ready, body, key=f"ac0602-replay-b-{uuid.uuid4().hex}")
     assert first.status_code == 202, first.text
-    assert replay.status_code in (200, 202), replay.text
+    # 重放恒为 202：POST /conversations/{id}/messages 的 decorator 固定 status_code=202，
+    # handler 用 `row, _ = ...` 丢弃 created 标志，不存在按 created 返回 200 的分支。
+    assert replay.status_code == 202, replay.text
     assert replay.json()["data"]["id"] == first.json()["data"]["id"]
     message_id = first.json()["data"]["id"]
 
