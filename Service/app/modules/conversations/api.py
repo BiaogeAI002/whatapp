@@ -327,6 +327,20 @@ def send_conversation_message(
             caption=body.caption,
             business_basis_id=str(body.business_basis.id),
         )
+    elif body.kind == "template":
+        row, _ = outbound.enqueue_template_message(
+            _tenant_id(session_id),
+            _member_id(actor),
+            str(id),
+            settings=request.app.state.settings,
+            client_message_id=str(body.client_message_id),
+            message_template_id=str(body.message_template_id),
+            locale=body.locale,
+            variables=body.variables,
+            purpose=body.purpose,
+            business_basis_type=body.business_basis.type,
+            business_basis_id=str(body.business_basis.id),
+        )
     else:
         row, _ = outbound.enqueue_text_message(
             _tenant_id(session_id),

@@ -6768,8 +6768,8 @@
     },
     "/conversations/{id}/messages": {
       "post": {
-        "summary": "发送文本回复",
-        "description": "身份：M（messages.send）。仅接受 text、purpose=service、business_basis.type=inbound_reply；同 client_message_id+intent_hash 幂等，首次返回 202 queued。",
+        "summary": "发送消息（文本/媒体/模板）",
+        "description": "身份：M（messages.send）。接受 text/media/template 判别请求；模板按 F06.02C：purpose=service 配 inbound_reply（可信入站后 24 小时本地服务窗），purpose=marketing 配 marketing_consent 且必须是当前最新 grant；模板须同连接 approved 且连接 send_template=supported。首建与幂等重放均 202 queued；额度本轮不建预留。",
         "security": [
           {
             "M": []
@@ -6857,6 +6857,7 @@
                 "discriminator": {
                   "mapping": {
                     "media": "#/components/schemas/SendMediaMessageRequest",
+                    "template": "#/components/schemas/SendTemplateMessageRequest",
                     "text": "#/components/schemas/SendTextMessageRequest"
                   },
                   "propertyName": "kind"
@@ -6867,6 +6868,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SendMediaMessageRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SendTemplateMessageRequest"
                   }
                 ],
                 "title": "Body"
@@ -27424,6 +27428,86 @@
         "title": "SendMediaMessageRequest",
         "type": "object"
       },
+      "SendTemplateMessageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "client_message_id",
+          "kind",
+          "message_template_id",
+          "locale",
+          "variables",
+          "purpose",
+          "business_basis"
+        ],
+        "properties": {
+          "client_message_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "const": "template"
+          },
+          "message_template_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locale": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "service",
+              "marketing"
+            ]
+          },
+          "business_basis": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InboundReplyBasis"
+              },
+              {
+                "$ref": "#/components/schemas/MarketingConsentBasis"
+              }
+            ],
+            "discriminator": {
+              "propertyName": "type",
+              "mapping": {
+                "inbound_reply": "#/components/schemas/InboundReplyBasis",
+                "marketing_consent": "#/components/schemas/MarketingConsentBasis"
+              }
+            }
+          }
+        }
+      },
+      "MarketingConsentBasis": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "marketing_consent"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "SendTextMessageRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -27832,6 +27916,27 @@
               "null"
             ],
             "maxLength": 255
+          },
+          "message_template_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "template_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "locale": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16
           },
           "occurred_at": {
             "type": "string",

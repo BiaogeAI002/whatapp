@@ -49,10 +49,10 @@ message 可本地化，code 不可变；details 仅白名单字段/原因，不�
 | 403 | `FORBIDDEN`、`TENANT_DISABLED`、`CONSENT_REQUIRED` | 修正授权/合法依据；不自动重试 |
 | 403 | `BUSINESS_BASIS_REQUIRED`、`DOWNLOAD_SUBJECT_MISMATCH`、`ANALYTICS_CONSENT_REQUIRED` | 服务端拒绝不完整依据、错误下载身份或未同意统计，不降级绕过 |
 | 404 | `RESOURCE_NOT_FOUND` | 私有资源越租户可统一 404 防枚举 |
-| 409 | `STATE_CONFLICT`、`VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`、`RESOURCE_IN_USE`、`FILE_STATE_CONFLICT`、`FILE_DELETE_IN_PROGRESS`、`PROVIDER_CAPABILITY_UNSUPPORTED`、`MEDIA_FILE_NOT_READY` | 重查状态或修改命令，不覆盖新版本；`PROVIDER_CAPABILITY_UNSUPPORTED` 表示通道能力不满足（会话发送路径为 409，见下表注记） |
+| 409 | `STATE_CONFLICT`、`VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`、`RESOURCE_IN_USE`、`FILE_STATE_CONFLICT`、`FILE_DELETE_IN_PROGRESS`、`PROVIDER_CAPABILITY_UNSUPPORTED`、`MEDIA_FILE_NOT_READY`、`CONSENT_MISSING`、`SERVICE_WINDOW_CLOSED` | 重查状态或修改命令，不覆盖新版本；`PROVIDER_CAPABILITY_UNSUPPORTED` 表示通道能力不满足（会话发送路径为 409，见下表注记） |
 | 410 | `PUBLICATION_UNAVAILABLE`、`TOKEN_EXPIRED` | 公开发布/能力失效；不能回退他人默认页面 |
 | 413 | `PAYLOAD_TOO_LARGE` | 减小/拆分输入 |
-| 422 | `VALIDATION_FAILED`、`MEDIA_TYPE_UNSUPPORTED`、`MEDIA_TOO_LARGE` | 修正字段或移除不支持功能 |
+| 422 | `VALIDATION_FAILED`、`MEDIA_TYPE_UNSUPPORTED`、`MEDIA_TOO_LARGE`、`TEMPLATE_NOT_APPROVED`、`TEMPLATE_NOT_SENDABLE` | 修正字段或移除不支持功能 |
 | 428 | `PRECONDITION_REQUIRED` | 缺少必需 If-Match，先读取当前版本 |
 | 429 | `RATE_LIMITED`、`QUOTA_EXCEEDED` | Retry-After；不轮换身份绕过 |
 | 502/503 | `PROVIDER_UNAVAILABLE`、`SERVICE_UNAVAILABLE` | 区分有无副作用，unknown 必须核对 |
@@ -179,7 +179,7 @@ T04-A 冻结子集：本轮只开放 M 身份和 F06.01 的收消息/本地会�
 
 GET `/conversations` M/K-read query connection_id/q/archived/starred/unread；GET `/conversations/{id}` -> Conversation；PATCH `/conversations/{id}` M {archived?,starred?} -> Conversation；POST `/conversations/{id}/assign` M {membership_id} + If-Match -> Conversation；POST `/conversations/{id}/read` M {last_message_id} -> 204（本人游标）。
 
-T04-A 机读冻结：GET `/conversations` M（messages.read），query connection_id/q/archived/starred/unread/limit/cursor -> ListEnvelope<ConversationView>；POST `/conversations` M（conversations.create）{connection_id,contact_id}+Idempotency-Key -> 201 新会话/200 既存；GET `/conversations/{id}` M（messages.read）-> ConversationView；PATCH M（conversations.update）{archived?,starred?}+If-Match -> ConversationView；POST `/conversations/{id}/assign` M（conversations.assign）{membership_id}+If-Match -> ConversationView；POST `/conversations/{id}/read` M（messages.read）{last_message_id} -> 204；GET `/conversations/{id}/messages` M（messages.read）limit/cursor -> ListEnvelope<MessageView>；GET `/messages/{id}` M（messages.read）-> MessageView。ConversationView={id,connection_id,contact_id,contact_display_name,phone_masked,external_chat_id,last_message_at,last_inbound_at,unread_count,archived,starred,assigned_membership_id,version}；MessageView={id,conversation_id,connection_id,direction:inbound/outbound,kind:text/media/template,body?,caption?,file_id（必有键、值可为 null）,external_message_id?,occurred_at,status?,version,reconciliation_required?}。`body?/caption?/external_message_id?/status?` 可缺省且值可为 null；`file_id` 必返键（media 之外也可能为 null）；`reconciliation_required` 只供 M 视图按服务器待对账预留派生，默认 false；K `ApiMessageView` 不得暴露。跨租户/无权资源统一 404 或 403，不返回正文。
+T04-A 机读冻结：GET `/conversations` M（messages.read），query connection_id/q/archived/starred/unread/limit/cursor -> ListEnvelope<ConversationView>；POST `/conversations` M（conversations.create）{connection_id,contact_id}+Idempotency-Key -> 201 新会话/200 既存；GET `/conversations/{id}` M（messages.read）-> ConversationView；PATCH M（conversations.update）{archived?,starred?}+If-Match -> ConversationView；POST `/conversations/{id}/assign` M（conversations.assign）{membership_id}+If-Match -> ConversationView；POST `/conversations/{id}/read` M（messages.read）{last_message_id} -> 204；GET `/conversations/{id}/messages` M（messages.read）limit/cursor -> ListEnvelope<MessageView>；GET `/messages/{id}` M（messages.read）-> MessageView。ConversationView={id,connection_id,contact_id,contact_display_name,phone_masked,external_chat_id,last_message_at,last_inbound_at,unread_count,archived,starred,assigned_membership_id,version}；MessageView={id,conversation_id,connection_id,direction:inbound/outbound,kind:text/media/template,body?,caption?,file_id（必有键、值可为 null）,external_message_id?,message_template_id?,template_version?,locale?,occurred_at,status?,version,reconciliation_required?}。`body?/caption?/external_message_id?/status?` 可缺省且值可为 null；`file_id` 必返键（media 之外也可能为 null）；`reconciliation_required` 只供 M 视图按服务器待对账预留派生，默认 false；K `ApiMessageView` 不得暴露。跨租户/无权资源统一 404 或 403，不返回正文。
 
 T04-B F06.02A 冻结子集：本轮只开放 M 身份、纯文本、purpose=`service`、business_basis.type=`inbound_reply` 的外发闭环；K/API key、媒体、模板、营销、群组、历史全量与通用 retry 继续延期。
 
@@ -205,6 +205,8 @@ POST `/conversations/{id}/messages` M（messages.send）+CSRF+Idempotency-Key ->
 发送事务以 tenant+initiator_type=`member`+initiator_id+client_message_id 唯一。同一 ID 与 intent_hash（规范化 client id、conversation、recipient、文本、purpose、basis）返回原消息且不重复预留额度；同一 ID 不同 hash 返回 409 STATE_CONFLICT。首次请求同事务锁定 quota_buckets 的 `messages` 周期桶、预留 1 单位、递增 conversation.last_message_seq 并写 queued Message；没有桶返回 409 QUOTA_NOT_CONFIGURED，额度不足返回 409 QUOTA_EXCEEDED。T05/T11 才提供配额管理 UI、套餐和账单。
 
 独立 message worker 每次领取 queued 消息后重新校验 tenant、成员当前 messages.send、连接、联系人、同会话依据和 intent 字段，先写 message_policy_checks allow/deny 与 delivery_attempts（submitting 前 outcome=null），再调用 Evolution `POST /message/sendText/{instance}`。明确接受 -> accepted 并保存 external_message_id/attempt accepted/额度 consumed；明确 4xx 拒绝 -> failed 并释放预留；超时、网络异常、5xx 或成功响应缺 external ID -> unknown、额度 reservation 转 reconciliation_required，不自动重发。请求前权限撤销/依据或连接失效 -> cancelled 并释放尚未使用额度。
+
+F06.02C 单条模板发送（P0 冻结稿；P1 已实现入队，P2 worker 未实现）：`kind="template"` 七字段全必填；`purpose=service` 只配 `inbound_reply`、`marketing` 只配 `marketing_consent`。入队顺序：会话 404 → 依据可见性 404 → 幂等重放 → 外部收件人/连接/联系人 409 → `send_template` 能力 409 → 模板 404/跨连接 422 → `approval!=approved` 422 `TEMPLATE_NOT_APPROVED` → 受控 `send_v1` 声明缺失 422 `TEMPLATE_NOT_SENDABLE` → 类别/locale/变量 422 `VALIDATION_FAILED` → service 服务窗关闭 409 `SERVICE_WINDOW_CLOSED`（仅可信入站后 24 小时，本地/mock 假设）→ 同意缺失/过时/撤回 409 `CONSENT_MISSING`（按联系人 + channel=whatsapp 取最新事件，引用的 grant 必须正是当前最新一条）→ 入队。模板消息本轮不创建 `QuotaReservation`、不读写 `quota_buckets`（DEC09 pending）；M `MessageView` 只新增 `message_template_id/template_version/locale`，不返回变量值，K/访客视图不变；`reply-bases` 的 `template_bases` 扩展尚未实现。
 
 F21.02-E 增加同一消息机件的恢复与对账语义，不改变上述 HTTP 契约。独立
 `message_reconciliation_worker` 默认把超过 120 秒、attempt 未结束且
@@ -240,7 +242,7 @@ GET `/conversations/{id}/messages` M/K-read 游标 -> Message[]；POST 同路径
 - MediaMessage={client_message_id:Id,kind:"media",file_id:Id,caption:V(1024)?,purpose:"service"}。
 - TemplateMessage={client_message_id:Id,kind:"template",message_template_id:Id,locale:V(16),variables:map<string,string>,purpose:"service"或"marketing"}。
 
-上述请求共同增加 business_basis:{type:"inbound_reply"或"verified_request"或"marketing_consent",id:Id}。服务端核对依据属于同 tenant/contact/connection 且当前有效，并匹配 purpose、官方模板类别与服务窗口；不能仅凭客户端填写 purpose=service 绕过营销限制。营销必须有对应最新同意和审批模板。无 inbound 服务依据的首条消息只能使用官方允许的已审批模板和已验证请求/营销同意，不能发普通自由文本。
+上述请求共同增加 business_basis:{type:"inbound_reply"或"verified_request"或"marketing_consent",id:Id}；F06.02C 本轮只接受 `inbound_reply`（配 service）与 `marketing_consent`（配 marketing），`verified_request` 后置。服务端核对依据属于同 tenant/contact/connection 且当前有效，并匹配 purpose、官方模板类别与服务窗口；不能仅凭客户端填写 purpose=service 绕过营销限制。营销必须有对应最新同意和审批模板。无 inbound 服务依据的首条消息只能使用官方允许的已审批模板和已验证请求/营销同意，不能发普通自由文本。
 
 依据关联的具体规则：inbound_reply 引用同对话可信 inbound message；verified_request 引用同联系人/连接的 service_requests；marketing_consent 引用同 tenant/contact/channel/purpose 的 consent_events（租户内联系人同意不是单个连接外键，但发送连接必须有权使用该用途）。不得因为 consent 行没有 connection_id 而拒绝合法同意，也不得跨企业借用同意。
 

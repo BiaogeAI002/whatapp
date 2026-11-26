@@ -14,12 +14,16 @@ from sqlalchemy.orm import Session
 from app import db
 from app.core.config import Settings
 from app.core.errors import (
+    CONSENT_MISSING,
     MEDIA_FILE_NOT_READY,
     MEDIA_TOO_LARGE,
     MEDIA_TYPE_UNSUPPORTED,
     PROVIDER_CAPABILITY_UNSUPPORTED,
     RESOURCE_NOT_FOUND,
+    SERVICE_WINDOW_CLOSED,
     STATE_CONFLICT,
+    TEMPLATE_NOT_APPROVED,
+    TEMPLATE_NOT_SENDABLE,
     VALIDATION_FAILED,
 )
 from app.integrations.providers.base import (
@@ -28,10 +32,12 @@ from app.integrations.providers.base import (
     ProviderMediaSend,
 )
 from app.modules.connections.models import BusinessConnection, ProviderConfig
+from app.modules.contacts.models import ConsentEvent
 from app.modules.conversations.message_secrets import (
     MessageSecretError,
     decrypt_recipient_snapshot,
     encrypt_recipient_snapshot,
+    encrypt_template_snapshot,
 )
 from app.modules.conversations.models import (
     Contact,
@@ -50,10 +56,15 @@ from app.modules.files.storage import LocalPrivateStorage, StorageSecurityError
 from app.modules.identity.models import Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError
+from app.modules.message_templates.models import MessageTemplate
 
 POLICY_VERSION = "f06.02a-v1"
 MESSAGE_METRIC = "messages"
 _CONVERSATION_NOT_FOUND = "会话不存在"
+# P0 §2：本地/mock 服务窗口假设，不是已认证 provider 规则；service 模板只允许
+# 在可信入站后 24 小时内发送。改这里即服务端配置。
+SERVICE_WINDOW = timedelta(hours=24)
+_TEMPLATE_CATEGORY_PURPOSE = {"utility": "service", "marketing": "marketing"}
 
 
 @dataclass(frozen=True)
@@ -677,6 +688,470 @@ def enqueue_media_message(
                     status_code=409,
                 ) from exc
             return message_view(existing), False
+        return message_view(message), True
+
+
+def _canonical_variables(variables: dict[str, str]) -> str:
+    return json.dumps(
+        variables,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def _effective_send_template(provider: ProviderConfig | None) -> str:
+    if provider is None:
+        return "unverified"
+    capabilities = dict(provider.capabilities or {})
+    return capabilities.get("send_template", "unverified")
+
+
+def _template_intent_hash(
+    *,
+    client_message_id: str,
+    conversation_id: str,
+    connection_id: str,
+    recipient: str,
+    message_template_id: str,
+    template_version: int,
+    locale: str,
+    variables_hash: str,
+    purpose: str,
+    business_basis_type: str,
+    business_basis_id: str,
+) -> str:
+    canonical = json.dumps(
+        {
+            "client_message_id": client_message_id,
+            "conversation_id": conversation_id,
+            "connection_id": connection_id,
+            "recipient": recipient,
+            "kind": "template",
+            "purpose": purpose,
+            "business_basis_type": business_basis_type,
+            "business_basis_id": business_basis_id,
+            "message_template_id": message_template_id,
+            "template_version": template_version,
+            "locale": locale,
+            "variables_hash": variables_hash,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _send_v1_declaration(template: MessageTemplate) -> dict[str, object]:
+    """只认受控 send_v1；历史 arbitrary body_schema 不构成可信发送声明。"""
+
+    def reject() -> ServiceError:
+        return ServiceError(
+            TEMPLATE_NOT_SENDABLE,
+            "消息模板缺少可信发送声明",
+            status_code=422,
+        )
+
+    if not template.external_id:
+        raise reject()
+    schema = template.body_schema if isinstance(template.body_schema, dict) else {}
+    declaration = schema.get("send_v1")
+    if not isinstance(declaration, dict):
+        raise reject()
+    category = declaration.get("category")
+    parameters = declaration.get("parameters")
+    if (
+        category not in _TEMPLATE_CATEGORY_PURPOSE
+        or declaration.get("component") != "body_text"
+        or not isinstance(parameters, list)
+    ):
+        raise reject()
+    normalized: list[dict[str, object]] = []
+    seen: set[str] = set()
+    for item in parameters:
+        if not isinstance(item, dict):
+            raise reject()
+        key = item.get("key")
+        required = item.get("required")
+        if (
+            not isinstance(key, str)
+            or not 1 <= len(key) <= 80
+            or type(required) is not bool
+        ):
+            raise reject()
+        if key in seen:
+            raise reject()
+        seen.add(key)
+        normalized.append({"key": key, "required": required})
+    return {"category": category, "parameters": normalized}
+
+
+def _validate_template_variables(
+    parameters: list[dict[str, object]],
+    variables: dict[str, str],
+) -> None:
+    declared = {str(item["key"]) for item in parameters}
+    required = {str(item["key"]) for item in parameters if item["required"] is True}
+    given = set(variables)
+    if not required <= given or not given <= declared:
+        raise ServiceError(
+            VALIDATION_FAILED,
+            "变量绑定必须与模板发送声明一致",
+            status_code=422,
+        )
+
+
+def _template_inbound_basis(
+    session: Session,
+    tenant_id: str,
+    conversation_id: str,
+    basis_id: str,
+) -> Message:
+    basis = session.execute(
+        select(Message).where(
+            Message.tenant_id == tenant_id,
+            Message.conversation_id == conversation_id,
+            Message.id == basis_id,
+            Message.direction == "inbound",
+            Message.kind == "text",
+            Message.external_message_id.is_not(None),
+        )
+    ).scalar_one_or_none()
+    if basis is None:
+        raise ServiceError(RESOURCE_NOT_FOUND, "回复依据不存在", status_code=404)
+    return basis
+
+
+def _template_marketing_basis(
+    session: Session,
+    tenant_id: str,
+    conversation: Conversation,
+    basis_id: str,
+) -> ConsentEvent:
+    consent = session.execute(
+        select(ConsentEvent).where(
+            ConsentEvent.tenant_id == tenant_id,
+            ConsentEvent.id == basis_id,
+        )
+    ).scalar_one_or_none()
+    if (
+        consent is None
+        or consent.contact_id != conversation.contact_id
+        or consent.channel != "whatsapp"
+        or consent.purpose != "marketing"
+    ):
+        # 相同 ID 跨租户/联系人/渠道/用途一律按不可见处理（P0 §2）
+        raise ServiceError(RESOURCE_NOT_FOUND, "营销同意依据不存在", status_code=404)
+    return consent
+
+
+def _latest_marketing_grant(
+    session: Session,
+    *,
+    tenant_id: str,
+    contact_id: str,
+) -> ConsentEvent | None:
+    return session.execute(
+        select(ConsentEvent)
+        .where(
+            ConsentEvent.tenant_id == tenant_id,
+            ConsentEvent.contact_id == contact_id,
+            ConsentEvent.channel == "whatsapp",
+            ConsentEvent.purpose == "marketing",
+        )
+        .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _template_existing_message(
+    session: Session,
+    tenant_id: str,
+    member_id: str,
+    client_message_id: str,
+) -> Message | None:
+    return session.execute(
+        select(Message).where(
+            Message.tenant_id == tenant_id,
+            Message.initiator_type == "member",
+            Message.initiator_id == member_id,
+            Message.client_message_id == client_message_id,
+        )
+    ).scalar_one_or_none()
+
+
+def _template_replay_matches(
+    existing: Message,
+    *,
+    conversation_id: str,
+    purpose: str,
+    template_id: str,
+    locale: str,
+    variables_hash: str,
+    basis_type: str,
+    basis_id: str,
+) -> bool:
+    return (
+        existing.kind == "template"
+        and existing.conversation_id == conversation_id
+        and existing.purpose == purpose
+        and existing.message_template_id == template_id
+        and existing.locale == locale
+        and existing.variables_hash == variables_hash
+        and existing.business_basis_type == basis_type
+        and existing.business_basis_id == basis_id
+    )
+
+
+def enqueue_template_message(
+    tenant_id: str,
+    member_id: str,
+    conversation_id: str,
+    *,
+    settings: Settings,
+    client_message_id: str,
+    message_template_id: str,
+    locale: str,
+    variables: dict[str, str],
+    purpose: str,
+    business_basis_type: str,
+    business_basis_id: str,
+) -> tuple[dict[str, Any], bool]:
+    """持久化一条模板外发意图；顺序按 P0 冻结稿 §3，重放先于可变发送状态。"""
+
+    now = _now()
+    variables_hash = hashlib.sha256(
+        _canonical_variables(variables).encode()
+    ).hexdigest()
+    with db.session() as session:
+        conversation = session.execute(
+            select(Conversation)
+            .where(
+                Conversation.tenant_id == tenant_id,
+                Conversation.id == conversation_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if conversation is None:
+            raise ServiceError(
+                RESOURCE_NOT_FOUND,
+                _CONVERSATION_NOT_FOUND,
+                status_code=404,
+            )
+
+        # 1) 依据可见性/归属（含 ID 跨租户/联系人/渠道/用途），不看它当前是否仍有效。
+        basis_message: Message | None = None
+        if business_basis_type == "inbound_reply":
+            basis_message = _template_inbound_basis(
+                session, tenant_id, conversation.id, business_basis_id
+            )
+        else:
+            _template_marketing_basis(
+                session, tenant_id, conversation, business_basis_id
+            )
+
+        # 2) 幂等重放：按请求字段与持久快照比较，模板换版/审批撤回/能力降级
+        # 都不能把已接受的意图翻成 409 或新发送。
+        existing = _template_existing_message(
+            session, tenant_id, member_id, client_message_id
+        )
+        if existing is not None:
+            if _template_replay_matches(
+                existing,
+                conversation_id=conversation_id,
+                purpose=purpose,
+                template_id=message_template_id,
+                locale=locale,
+                variables_hash=variables_hash,
+                basis_type=business_basis_type,
+                basis_id=business_basis_id,
+            ):
+                return message_view(existing), False
+            raise ServiceError(
+                STATE_CONFLICT,
+                "client_message_id 已用于不同发送内容",
+                status_code=409,
+            )
+
+        # 3) 新意图：可变发送状态与能力闸先于模板/同意有效性。
+        connection = session.execute(
+            select(BusinessConnection).where(
+                BusinessConnection.tenant_id == tenant_id,
+                BusinessConnection.id == conversation.connection_id,
+            )
+        ).scalar_one_or_none()
+        contact = session.execute(
+            select(Contact).where(
+                Contact.tenant_id == tenant_id,
+                Contact.id == conversation.contact_id,
+            )
+        ).scalar_one_or_none()
+        recipient = conversation.external_chat_id or ""
+        if not conversation.external_chat_id:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "会话尚未建立外部收件人",
+                status_code=409,
+            )
+        if connection is None or connection.status != "active":
+            raise ServiceError(
+                STATE_CONFLICT,
+                "连接当前不可发送",
+                status_code=409,
+            )
+        if contact is None or contact.suppressed or contact.erased_at is not None:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "联系人已停止接收消息",
+                status_code=409,
+            )
+
+        provider = session.get(
+            ProviderConfig,
+            (tenant_id, connection.provider_config_id),
+        )
+        send_template = _effective_send_template(provider)
+        if send_template != "supported":
+            raise ServiceError(
+                PROVIDER_CAPABILITY_UNSUPPORTED,
+                (
+                    "渠道不支持模板发送"
+                    if send_template == "unsupported"
+                    else "渠道模板能力未验证"
+                ),
+                status_code=409,
+            )
+
+        template = session.get(MessageTemplate, (tenant_id, message_template_id))
+        if template is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, "消息模板不存在", status_code=404)
+        if template.connection_id != conversation.connection_id:
+            raise ServiceError(VALIDATION_FAILED, "模板不属于该连接", status_code=422)
+        if template.approval != "approved":
+            raise ServiceError(
+                TEMPLATE_NOT_APPROVED, "消息模板未获上游批准", status_code=422
+            )
+        declaration = _send_v1_declaration(template)
+        if _TEMPLATE_CATEGORY_PURPOSE[str(declaration["category"])] != purpose:
+            raise ServiceError(
+                VALIDATION_FAILED, "模板类别与发送用途不匹配", status_code=422
+            )
+        if template.locale != locale:
+            raise ServiceError(VALIDATION_FAILED, "模板语言不匹配", status_code=422)
+        _validate_template_variables(
+            declaration["parameters"],  # type: ignore[arg-type]
+            variables,
+        )
+
+        if basis_message is not None:
+            occurred_at = basis_message.occurred_at
+            if occurred_at > now or now >= occurred_at + SERVICE_WINDOW:
+                raise ServiceError(
+                    SERVICE_WINDOW_CLOSED, "服务窗口已关闭", status_code=409
+                )
+        else:
+            grant = _latest_marketing_grant(
+                session,
+                tenant_id=tenant_id,
+                contact_id=conversation.contact_id,
+            )
+            if (
+                grant is None
+                or grant.action != "grant"
+                or grant.id != business_basis_id
+            ):
+                raise ServiceError(
+                    CONSENT_MISSING, "营销同意缺失或已撤回", status_code=409
+                )
+
+        digest = _template_intent_hash(
+            client_message_id=client_message_id,
+            conversation_id=conversation_id,
+            connection_id=conversation.connection_id,
+            recipient=recipient,
+            message_template_id=message_template_id,
+            template_version=template.template_version,
+            locale=template.locale,
+            variables_hash=variables_hash,
+            purpose=purpose,
+            business_basis_type=business_basis_type,
+            business_basis_id=business_basis_id,
+        )
+        message_id = str(uuid4())
+        conversation.last_message_seq += 1
+        conversation.last_message_at = now
+        message = Message(
+            tenant_id=tenant_id,
+            id=message_id,
+            conversation_id=conversation.id,
+            connection_id=conversation.connection_id,
+            seq=conversation.last_message_seq,
+            direction="outbound",
+            kind="template",
+            body=None,
+            purpose=purpose,
+            message_template_id=template.id,
+            template_version=template.template_version,
+            locale=template.locale,
+            variables_json=encrypt_template_snapshot(
+                {
+                    "variables": variables,
+                    "template": {
+                        "external_id": template.external_id,
+                        "name": template.name,
+                        "locale": template.locale,
+                        "template_version": template.template_version,
+                        "category": declaration["category"],
+                        "parameters": declaration["parameters"],
+                    },
+                },
+                context=f"message-template:{message_id}",
+                settings=settings,
+            ),
+            variables_hash=variables_hash,
+            status="queued",
+            client_message_id=client_message_id,
+            initiator_type="member",
+            initiator_id=member_id,
+            business_basis_type=business_basis_type,
+            business_basis_id=business_basis_id,
+            policy_version=POLICY_VERSION,
+            recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
+                recipient,
+                context=f"message-recipient:{message_id}",
+                settings=settings,
+            ),
+            intent_hash=digest,
+            dispatch_generation=0,
+            occurred_at=now,
+        )
+        session.add(message)
+        session.flush()
+        # 模板发送本轮不建额度对象：DEC09 pending，验收断言无 QuotaReservation。
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            existing = _template_existing_message(
+                session, tenant_id, member_id, client_message_id
+            )
+            if existing is not None and _template_replay_matches(
+                existing,
+                conversation_id=conversation_id,
+                purpose=purpose,
+                template_id=message_template_id,
+                locale=locale,
+                variables_hash=variables_hash,
+                basis_type=business_basis_type,
+                basis_id=business_basis_id,
+            ):
+                return message_view(existing), False
+            raise ServiceError(
+                STATE_CONFLICT,
+                "发送意图状态冲突",
+                status_code=409,
+            ) from exc
         return message_view(message), True
 
 

@@ -1,5 +1,6 @@
 """F06.01 会话与消息请求/响应 DTO。"""
 
+import json
 import re
 from datetime import datetime
 from typing import Annotated, Literal
@@ -95,6 +96,10 @@ class MessageView(BaseModel):
     caption: str | None = Field(default=None, max_length=1024)
     file_id: UUID | None
     external_message_id: str | None = Field(default=None, max_length=255)
+    # F06.02C：M 视图只给模板身份，不给变量值；非模板消息保持 null。
+    message_template_id: UUID | None = None
+    template_version: int | None = Field(default=None, ge=1)
+    locale: str | None = Field(default=None, max_length=16)
     occurred_at: datetime
     status: str | None = Field(default=None, max_length=40)
     error_code: str | None = Field(default=None, max_length=80)
@@ -120,6 +125,67 @@ class ApiMessageView(BaseModel):
 class InboundReplyBasis(StrictRequest):
     type: Literal["inbound_reply"]
     id: UUID
+
+
+class MarketingConsentBasis(StrictRequest):
+    type: Literal["marketing_consent"]
+    id: UUID
+
+
+_MAX_TEMPLATE_VARIABLES = 32
+_MAX_TEMPLATE_KEY = 80
+_MAX_TEMPLATE_VALUE = 1024
+_MAX_TEMPLATE_PAYLOAD_BYTES = 16 * 1024
+
+
+class SendTemplateMessageRequest(StrictRequest):
+    """P0 冻结稿 §1：七字段全部必填；purpose 与依据类型必须配对。"""
+
+    client_message_id: UUID
+    kind: Literal["template"]
+    message_template_id: UUID
+    locale: str = Field(min_length=1, max_length=16)
+    variables: dict[str, str]
+    purpose: Literal["service", "marketing"]
+    business_basis: Annotated[
+        InboundReplyBasis | MarketingConsentBasis,
+        Field(discriminator="type"),
+    ]
+
+    @field_validator("locale")
+    @classmethod
+    def locale_must_match_exactly(cls, value: str) -> str:
+        if not value.strip() or value != value.strip():
+            raise ValueError("locale must not be blank or padded")
+        return value
+
+    @field_validator("variables")
+    @classmethod
+    def variables_must_stay_in_bounds(cls, value: dict[str, str]) -> dict[str, str]:
+        if len(value) > _MAX_TEMPLATE_VARIABLES:
+            raise ValueError("too many template variables")
+        for key, item in value.items():
+            if not 1 <= len(key) <= _MAX_TEMPLATE_KEY:
+                raise ValueError("template variable key length out of bounds")
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError("template variable value must not be blank")
+            if len(item) > _MAX_TEMPLATE_VALUE:
+                raise ValueError("template variable value length out of bounds")
+        canonical = json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        if len(canonical.encode("utf-8")) > _MAX_TEMPLATE_PAYLOAD_BYTES:
+            raise ValueError("template variables payload too large")
+        return value
+
+    @model_validator(mode="after")
+    def basis_must_match_purpose(self) -> "SendTemplateMessageRequest":
+        expected = (
+            "inbound_reply" if self.purpose == "service" else "marketing_consent"
+        )
+        if self.business_basis.type != expected:
+            raise ValueError("business_basis type does not match purpose")
+        return self
 
 
 class SendTextMessageRequest(StrictRequest):
@@ -154,7 +220,7 @@ class SendMediaMessageRequest(StrictRequest):
 
 
 SendMessageRequest = Annotated[
-    SendTextMessageRequest | SendMediaMessageRequest,
+    SendTextMessageRequest | SendMediaMessageRequest | SendTemplateMessageRequest,
     Field(discriminator="kind"),
 ]
 

@@ -5919,6 +5919,27 @@
         "title": "MarkConversationReadRequest",
         "type": "object"
       },
+      "MarketingConsentBasis": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "marketing_consent",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "MarketingConsentBasis",
+        "type": "object"
+      },
       "MemberView": {
         "properties": {
           "display_name": {
@@ -6347,6 +6368,30 @@
             "title": "Kind",
             "type": "string"
           },
+          "locale": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "message_template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Template Id"
+          },
           "occurred_at": {
             "format": "date-time",
             "title": "Occurred At",
@@ -6368,6 +6413,18 @@
               }
             ],
             "title": "Status"
+          },
+          "template_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version"
           },
           "version": {
             "minimum": 1.0,
@@ -8549,6 +8606,77 @@
           "business_basis"
         ],
         "title": "SendMediaMessageRequest",
+        "type": "object"
+      },
+      "SendTemplateMessageRequest": {
+        "additionalProperties": false,
+        "description": "P0 冻结稿 §1：七字段全部必填；purpose 与依据类型必须配对。",
+        "properties": {
+          "business_basis": {
+            "discriminator": {
+              "mapping": {
+                "inbound_reply": "#/components/schemas/InboundReplyBasis",
+                "marketing_consent": "#/components/schemas/MarketingConsentBasis"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InboundReplyBasis"
+              },
+              {
+                "$ref": "#/components/schemas/MarketingConsentBasis"
+              }
+            ],
+            "title": "Business Basis"
+          },
+          "client_message_id": {
+            "format": "uuid",
+            "title": "Client Message Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "template",
+            "title": "Kind",
+            "type": "string"
+          },
+          "locale": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Locale",
+            "type": "string"
+          },
+          "message_template_id": {
+            "format": "uuid",
+            "title": "Message Template Id",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "service",
+              "marketing"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "variables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Variables",
+            "type": "object"
+          }
+        },
+        "required": [
+          "client_message_id",
+          "kind",
+          "message_template_id",
+          "locale",
+          "variables",
+          "purpose",
+          "business_basis"
+        ],
+        "title": "SendTemplateMessageRequest",
         "type": "object"
       },
       "SendTextMessageRequest": {
@@ -21866,6 +21994,7 @@
                 "discriminator": {
                   "mapping": {
                     "media": "#/components/schemas/SendMediaMessageRequest",
+                    "template": "#/components/schemas/SendTemplateMessageRequest",
                     "text": "#/components/schemas/SendTextMessageRequest"
                   },
                   "propertyName": "kind"
@@ -21876,6 +22005,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SendMediaMessageRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SendTemplateMessageRequest"
                   }
                 ],
                 "title": "Body"
