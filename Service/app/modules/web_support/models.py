@@ -31,8 +31,11 @@ class VisitorConversation(Base, TenantIDMixin, IDMixin):
     last_message_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     last_message_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     __table_args__ = (
+        # G6 下一批：字节精确；访客端/坐席状态机写入，响应 DTO 是 Literal。
         CheckConstraint(
-            "status in ('open','assigned','waiting','resolved','closed')",
+            "CAST(status AS BINARY) IN (CAST('open' AS BINARY), "
+            "CAST('assigned' AS BINARY), CAST('waiting' AS BINARY), "
+            "CAST('resolved' AS BINARY), CAST('closed' AS BINARY))",
             name="chk_visitor_conversations_status",
         ),
         CheckConstraint(
@@ -88,8 +91,10 @@ class VisitorMessage(Base, TenantIDMixin, IDMixin):
     body: Mapped[str] = mapped_column(Text(), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(MySQLDateTime(fsp=6), nullable=False)
     __table_args__ = (
+        # G6 下一批：字节精确；访客端写入，响应 DTO 是 Literal。
         CheckConstraint(
-            "sender_type in ('visitor','member')",
+            "CAST(sender_type AS BINARY) IN (CAST('visitor' AS BINARY), "
+            "CAST('member' AS BINARY))",
             name="chk_visitor_messages_sender_type",
         ),
         CheckConstraint("seq >= 1", name="chk_visitor_messages_seq"),

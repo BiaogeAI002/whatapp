@@ -33,8 +33,11 @@ class MessageTemplate(Base, TenantIDMixin, IDMixin):
     approval: Mapped[str] = mapped_column(String(16), nullable=False)
     body_schema: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     __table_args__ = (
+        # G6 下一批：字节精确；approval 来自模板同步结果，响应 DTO 是 Literal。
         CheckConstraint(
-            "approval in ('unverified','pending','approved','rejected','disabled')",
+            "CAST(approval AS BINARY) IN (CAST('unverified' AS BINARY), "
+            "CAST('pending' AS BINARY), CAST('approved' AS BINARY), "
+            "CAST('rejected' AS BINARY), CAST('disabled' AS BINARY))",
             name="chk_message_templates_approval",
         ),
         CheckConstraint(

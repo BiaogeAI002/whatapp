@@ -130,8 +130,11 @@ class ContactImportRow(Base, TenantIDMixin, IDMixin):
             "row_number",
             name="uq_contact_import_rows_number",
         ),
+        # G6 下一批：字节精确，拒绝 'VALID' 一类大小写变体；响应 DTO 是 Literal。
         CheckConstraint(
-            "disposition in ('valid','error','duplicate','conflict')",
+            "CAST(disposition AS BINARY) IN (CAST('valid' AS BINARY), "
+            "CAST('error' AS BINARY), CAST('duplicate' AS BINARY), "
+            "CAST('conflict' AS BINARY))",
             name="chk_contact_import_rows_disposition",
         ),
         Index(
