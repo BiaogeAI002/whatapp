@@ -68,13 +68,17 @@ class PlatformJobRun(Base, IDMixin):
     next_retry_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     error_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (
+        # G6-3a：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "initiator_type in ('platform_member','system')",
+            "CAST(initiator_type AS BINARY) IN "
+            "(CAST('platform_member' AS BINARY), CAST('system' AS BINARY))",
             name="chk_platform_job_runs_initiator",
         ),
         CheckConstraint(
-            "status in "
-            "('pending','running','retrying','succeeded','failed','cancelled')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('running' AS BINARY), "
+            "CAST('retrying' AS BINARY), CAST('succeeded' AS BINARY), "
+            "CAST('failed' AS BINARY), CAST('cancelled' AS BINARY))",
             name="chk_platform_job_runs_status",
         ),
         CheckConstraint(
