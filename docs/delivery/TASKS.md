@@ -875,4 +875,6 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 ### 6. 相关未覆盖项（不属于台账列）
 
-- **前端运行期枚举大小写：未覆盖，静态依赖 TS 字面量联合。** 2026-11-26 试过三版静态守卫并全部作废——`aec0d78`（按全源码文本扫，展示文案 `label="EMAIL"` 与合法比较 `name.toUpperCase() === name` 误报）、`d8cb935`（改按属性名扫，同名展示对象 `{ status: 'Pending' }` 仍误报，真实请求体 `{ 'status': 'Pending' }` 与赋值 `payload.status = 'Pending'` 漏报）、`d3734c9`（收窄到 `api.*` 调用参数，但赋值扫描仍在全文件跑，展示赋值 `display.status = 'Pending'` 误报，而真实调用 `api.listJobs(requestQuery(cursor))` 走 helper 组装、候选声明不覆盖）。**结论：这类守卫的价值取决于能否机械锚定「哪些字段是出站请求字段」，按属性名或全文扫描都做不到，继续迭代只是把假阳假阴挪位置。** 当前实际防线是 `packages/api-client/src/generated/schema.d.ts` 里的生成联合类型（如 `status: "pending" | "running"`）——编译期约束，运行期没有自动守卫。若将来要补，前置条件是先把扫描点锚定到 api-client 出站方法的参数（含 helper 组装路径），否则不做。
+- **前端运行期枚举大小写：未覆盖。** 2026-11-26 三版静态守卫全部**作废、不入库**：`aec0d78`（按全源码文本扫，误伤展示文案 `label="EMAIL"` 与合法比较 `name.toUpperCase() === name`）、`d8cb935`（改按属性名扫，同名展示对象 `{ status: 'Pending' }` 仍误报，真实请求体 `{ 'status': 'Pending' }` 与赋值 `payload.status = 'Pending'` 漏报）、`d3734c9`（收窄到 `api.*` 调用参数，但赋值扫描仍在全文件跑，`display.status = 'Pending'` 误报；真实调用 `api.listJobs(requestQuery(cursor))` 的字段在 helper 里、不在调用字面量内）。**根因是无法机械锚定「哪些字段是出站请求字段」**——按属性名或全文扫描都做不到，继续迭代只是把假阳假阴挪位置，按 Chief 止损口径不再做第四版。
+- **现状**：仅靠 `packages/api-client/src/generated/schema.d.ts` 的生成字面量联合类型在**编译期**约束；运行期大写/混合大小写**没有静态测试拦截**。风险由 **G6 字节精确 CHECK + 请求 `Literal` 拒绝（422）兜底**：非法大小写写不进库，也就不再出现「raw 入库 → 响应反序列化 500」。
+- 若将来要补，前置条件是先把扫描点机械锚定到 api-client 出站方法的参数（含 `requestQuery` 这类 helper 组装路径），否则不做。
