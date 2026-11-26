@@ -1,0 +1,1724 @@
+{
+  "batch": "B declaration screening (Idempotency-Key pattern + 428 reachability)",
+  "baseline": "main@d1ad15b",
+  "sources": {
+    "lock": {
+      "operations": 204,
+      "declares_428": 113
+    },
+    "handwritten": {
+      "operations": 204,
+      "declares_428": 101
+    }
+  },
+  "classification": {
+    "real_missing_header": {
+      "lock": {
+        "count": 0,
+        "items": []
+      },
+      "handwritten": {
+        "count": 0,
+        "items": []
+      }
+    },
+    "reachable_missing_428": {
+      "lock": {
+        "count": 0,
+        "items": []
+      },
+      "handwritten": {
+        "count": 0,
+        "items": []
+      }
+    },
+    "declared_but_unreachable_428": {
+      "lock": {
+        "count": 73,
+        "items": [
+          {
+            "operation": "GET /announcements/organizations",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /announcements",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /announcements/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /announcements",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /dictionaries",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /dictionaries/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /dictionaries",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /message-templates",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /message-templates/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /message-templates/sync",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /content-presets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /content-presets/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /content-presets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "DELETE /content-presets/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /campaigns",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /campaigns/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /campaigns",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /campaigns/{}/validations/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /campaigns/{}/recipient-previews",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contact-imports/manual",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contact-imports",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contact-imports/files/{}/columns",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contact-imports/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contact-imports/{}/rows",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /exports",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /exports/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /exports/{}/download-tickets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contacts",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contacts",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contacts/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contacts/{}/consents",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contacts/{}/consents",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contacts/{}/opt-out",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /conversations",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /conversations/{}",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /conversations/{}/read",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /conversations/{}/messages",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /conversations/{}/reply-bases",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /conversations/{}/messages",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /messages/{}/attachment-tickets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /messages/{}",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /keyword-rules",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-rules/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /keyword-rules",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-monitor/summary",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-hits",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /keyword-view-baselines",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /keyword-scans",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-scans/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /privacy-requests",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /privacy-requests",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /privacy-requests/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /privacy-requests/{}/export",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /privacy-requests/{}/erase",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /privacy-requests/{}/download-tickets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /quick-replies",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /quick-replies/{}",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /quick-replies",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /visitor-conversations",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /visitor-conversations/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /visitor-conversations/{}/messages",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /visitor-conversations/{}/messages",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /visitor-conversations/{}/read",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /visitor-conversations/{}/hide-before",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /api-keys",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /api-keys",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "DELETE /api-keys/{}",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /api-requests",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /api-usage",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /settings/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /settings/{}/revisions",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /settings/{}/revisions/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /settings/{}/validate",
+            "lock": true,
+            "handwritten": true
+          }
+        ]
+      },
+      "handwritten": {
+        "count": 61,
+        "items": [
+          {
+            "operation": "GET /announcements/organizations",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /announcements",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /announcements/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /announcements",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /dictionaries",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /dictionaries/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /dictionaries",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /message-templates",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /message-templates/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /message-templates/sync",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /content-presets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /content-presets/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /content-presets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "DELETE /content-presets/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /campaigns",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /campaigns/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /campaigns",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /campaigns/{}/validations/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /campaigns/{}/recipient-previews",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contact-imports/manual",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contact-imports",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contact-imports/files/{}/columns",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contact-imports/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contact-imports/{}/rows",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /exports",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /exports/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /exports/{}/download-tickets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contacts",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contacts",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contacts/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /contacts/{}/consents",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contacts/{}/consents",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /contacts/{}/opt-out",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /messages/{}/attachment-tickets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-rules",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-rules/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /keyword-rules",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-monitor/summary",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-hits",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /keyword-view-baselines",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /keyword-scans",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /keyword-scans/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /privacy-requests",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /privacy-requests",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /privacy-requests/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /privacy-requests/{}/export",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /privacy-requests/{}/erase",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /privacy-requests/{}/download-tickets",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /quick-replies",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /visitor-conversations",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /visitor-conversations/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /visitor-conversations/{}/messages",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /visitor-conversations/{}/messages",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /visitor-conversations/{}/read",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /visitor-conversations/{}/hide-before",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /api-requests",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /api-usage",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /settings/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /settings/{}/revisions",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "GET /settings/{}/revisions/{}",
+            "lock": true,
+            "handwritten": true
+          },
+          {
+            "operation": "POST /settings/{}/validate",
+            "lock": true,
+            "handwritten": true
+          }
+        ]
+      },
+      "handwritten_omits_but_lock_declares": {
+        "count": 12,
+        "items": [
+          {
+            "operation": "GET /conversations",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /conversations/{}",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /conversations/{}/read",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /conversations/{}/messages",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /conversations/{}/reply-bases",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /conversations/{}/messages",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /messages/{}",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /quick-replies/{}",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /quick-replies",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "GET /api-keys",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "POST /api-keys",
+            "lock": true,
+            "handwritten": false
+          },
+          {
+            "operation": "DELETE /api-keys/{}",
+            "lock": true,
+            "handwritten": false
+          }
+        ]
+      }
+    }
+  },
+  "runtime_idempotency_required": {
+    "count": 27,
+    "items": [
+      {
+        "operation": "POST /members/invitations",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /jobs/{}/retry",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /platform-jobs/{}/retry",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /announcements",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /dictionaries",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /message-templates/sync",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /campaigns",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /campaigns/{}/validate",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /contact-imports/manual",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /contact-imports",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /contact-imports/{}/confirm",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /exports",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /conversations",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /conversations/{}/messages",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /messages/{}/reconciliation",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /keyword-rules",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /privacy-requests",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /notification-logs/{}/retry",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /quick-replies",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /api-keys",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /api-keys/{}/rotate",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /files/upload-intents",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "DELETE /files/{}",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "PUT /settings/{}/{}",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /settings/{}/validate",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /settings/branding/defaults",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      },
+      {
+        "operation": "POST /settings/{}/rollback",
+        "lock_declares_header": true,
+        "handwritten_declares_header": true
+      }
+    ]
+  },
+  "runtime_reachable_428": {
+    "count": 40,
+    "items": [
+      {
+        "operation": "PATCH /organizations/{}",
+        "function": "patch_organization",
+        "guard_functions": [
+          "patch_organization"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /members/{}",
+        "function": "patch_member",
+        "guard_functions": [
+          "patch_member"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /jobs/{}/cancel",
+        "function": "cancel_job",
+        "guard_functions": [
+          "cancel_job"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /jobs/{}/retry",
+        "function": "retry_failed_job",
+        "guard_functions": [
+          "retry_failed_job"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /roles/{}",
+        "function": "patch_role",
+        "guard_functions": [
+          "patch_role"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /support-access-requests/{}/approve",
+        "function": "approve_support_access_request",
+        "guard_functions": [
+          "approve_support_access_request"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /tenants/{}",
+        "function": "patch_tenant",
+        "guard_functions": [
+          "patch_tenant"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /platform-jobs/{}/cancel",
+        "function": "cancel_platform_job",
+        "guard_functions": [
+          "cancel_platform_job"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /platform-jobs/{}/retry",
+        "function": "retry_platform_job",
+        "guard_functions": [
+          "retry_platform_job"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /announcements/{}",
+        "function": "patch_announcement",
+        "guard_functions": [
+          "patch_announcement"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "DELETE /announcements/{}",
+        "function": "stop_announcement",
+        "guard_functions": [
+          "stop_announcement"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /dictionaries/{}",
+        "function": "patch_dictionary_value",
+        "guard_functions": [
+          "patch_dictionary_value"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /content-presets/{}",
+        "function": "patch_preset",
+        "guard_functions": [
+          "patch_preset"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /campaigns/{}",
+        "function": "patch_campaign",
+        "guard_functions": [
+          "patch_campaign"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /campaigns/{}/validate",
+        "function": "validate_campaign",
+        "guard_functions": [
+          "validate_campaign"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /connections/{}",
+        "function": "patch_connection",
+        "guard_functions": [
+          "patch_connection"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /contact-imports/{}/row-resolutions",
+        "function": "resolve_contact_import",
+        "guard_functions": [
+          "resolve_contact_import"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /contact-imports/{}/confirm",
+        "function": "confirm_contact_import",
+        "guard_functions": [
+          "confirm_contact_import"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /contacts/{}",
+        "function": "patch_contact",
+        "guard_functions": [
+          "patch_contact"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /conversations/{}",
+        "function": "patch_conversation",
+        "guard_functions": [
+          "patch_conversation"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /conversations/{}/assign",
+        "function": "assign_conversation",
+        "guard_functions": [
+          "assign_conversation"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /messages/{}/reconciliation",
+        "function": "reconcile_message",
+        "guard_functions": [
+          "reconcile_message"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /keyword-rules/{}",
+        "function": "patch_keyword_rule",
+        "guard_functions": [
+          "patch_keyword_rule"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "DELETE /keyword-rules/{}",
+        "function": "disable_keyword_rule",
+        "guard_functions": [
+          "disable_keyword_rule"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /privacy-requests/{}/reject",
+        "function": "reject_privacy_request",
+        "guard_functions": [
+          "reject_privacy_request"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /privacy-requests/{}/approve",
+        "function": "approve_privacy_request",
+        "guard_functions": [
+          "approve_privacy_request"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /notification-logs/{}/retry",
+        "function": "retry_notification_log",
+        "guard_functions": [
+          "retry_notification_log"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PATCH /quick-replies/{}",
+        "function": "patch_quick_reply",
+        "guard_functions": [
+          "patch_quick_reply"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "DELETE /quick-replies/{}",
+        "function": "disable_quick_reply",
+        "guard_functions": [
+          "disable_quick_reply"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /visitor-conversations/{}/claim",
+        "function": "claim_visitor_conversation",
+        "guard_functions": [
+          "claim_visitor_conversation"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /visitor-conversations/{}/transfer",
+        "function": "transfer_visitor_conversation",
+        "guard_functions": [
+          "transfer_visitor_conversation"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /visitor-conversations/{}/wait",
+        "function": "wait_visitor_conversation",
+        "guard_functions": [
+          "_transition"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /visitor-conversations/{}/resolve",
+        "function": "resolve_visitor_conversation",
+        "guard_functions": [
+          "_transition"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /visitor-conversations/{}/close",
+        "function": "close_visitor_conversation",
+        "guard_functions": [
+          "_transition"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /api-keys/{}/rotate",
+        "function": "rotate_api_key",
+        "guard_functions": [
+          "rotate_api_key"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "DELETE /files/{}",
+        "function": "delete_private_file",
+        "guard_functions": [
+          "delete_private_file"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "PUT /settings/{}/{}",
+        "function": "create_setting_candidate",
+        "guard_functions": [
+          "create_setting_candidate"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /settings/{}/activate",
+        "function": "activate_setting_candidate",
+        "guard_functions": [
+          "activate_setting_candidate"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /settings/branding/defaults",
+        "function": "restore_branding_defaults",
+        "guard_functions": [
+          "restore_branding_defaults"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      },
+      {
+        "operation": "POST /settings/{}/rollback",
+        "function": "rollback_setting_revision",
+        "guard_functions": [
+          "rollback_setting_revision"
+        ],
+        "lock_declares_428": true,
+        "lock_declares_if_match": true,
+        "handwritten_declares_428": true,
+        "handwritten_declares_if_match": true
+      }
+    ]
+  },
+  "source_guard_call_sites": {
+    "total": 38,
+    "sites": [
+      {
+        "file": "app/modules/announcements/api.py",
+        "function": "patch_announcement",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /announcements/{}"
+        ]
+      },
+      {
+        "file": "app/modules/announcements/api.py",
+        "function": "stop_announcement",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "DELETE /announcements/{}"
+        ]
+      },
+      {
+        "file": "app/modules/campaigns/api.py",
+        "function": "patch_campaign",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /campaigns/{}"
+        ]
+      },
+      {
+        "file": "app/modules/campaigns/api.py",
+        "function": "validate_campaign",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /campaigns/{}/validate"
+        ]
+      },
+      {
+        "file": "app/modules/connections/api.py",
+        "function": "patch_connection",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /connections/{}"
+        ]
+      },
+      {
+        "file": "app/modules/contact_imports/api.py",
+        "function": "resolve_contact_import",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /contact-imports/{}/row-resolutions"
+        ]
+      },
+      {
+        "file": "app/modules/contact_imports/api.py",
+        "function": "confirm_contact_import",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /contact-imports/{}/confirm"
+        ]
+      },
+      {
+        "file": "app/modules/contacts/api.py",
+        "function": "patch_contact",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /contacts/{}"
+        ]
+      },
+      {
+        "file": "app/modules/content_presets/api.py",
+        "function": "patch_preset",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /content-presets/{}"
+        ]
+      },
+      {
+        "file": "app/modules/conversations/api.py",
+        "function": "patch_conversation",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /conversations/{}"
+        ]
+      },
+      {
+        "file": "app/modules/conversations/api.py",
+        "function": "assign_conversation",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /conversations/{}/assign"
+        ]
+      },
+      {
+        "file": "app/modules/conversations/api.py",
+        "function": "reconcile_message",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /messages/{}/reconciliation"
+        ]
+      },
+      {
+        "file": "app/modules/developer/api.py",
+        "function": "rotate_api_key",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /api-keys/{}/rotate"
+        ]
+      },
+      {
+        "file": "app/modules/dictionaries/api.py",
+        "function": "patch_dictionary_value",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /dictionaries/{}"
+        ]
+      },
+      {
+        "file": "app/modules/files/api.py",
+        "function": "delete_private_file",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "DELETE /files/{}"
+        ]
+      },
+      {
+        "file": "app/modules/identity/api.py",
+        "function": "patch_organization",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /organizations/{}"
+        ]
+      },
+      {
+        "file": "app/modules/identity/api.py",
+        "function": "patch_member",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /members/{}"
+        ]
+      },
+      {
+        "file": "app/modules/identity/api.py",
+        "function": "cancel_job",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /jobs/{}/cancel"
+        ]
+      },
+      {
+        "file": "app/modules/identity/api.py",
+        "function": "retry_failed_job",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /jobs/{}/retry"
+        ]
+      },
+      {
+        "file": "app/modules/identity/api.py",
+        "function": "patch_role",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /roles/{}"
+        ]
+      },
+      {
+        "file": "app/modules/identity/api.py",
+        "function": "approve_support_access_request",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /support-access-requests/{}/approve"
+        ]
+      },
+      {
+        "file": "app/modules/identity/platform_tenants_api.py",
+        "function": "patch_tenant",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /tenants/{}"
+        ]
+      },
+      {
+        "file": "app/modules/keywords/api.py",
+        "function": "patch_keyword_rule",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /keyword-rules/{}"
+        ]
+      },
+      {
+        "file": "app/modules/keywords/api.py",
+        "function": "disable_keyword_rule",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "DELETE /keyword-rules/{}"
+        ]
+      },
+      {
+        "file": "app/modules/notifications/api.py",
+        "function": "retry_notification_log",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /notification-logs/{}/retry"
+        ]
+      },
+      {
+        "file": "app/modules/platform_jobs/api.py",
+        "function": "cancel_platform_job",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /platform-jobs/{}/cancel"
+        ]
+      },
+      {
+        "file": "app/modules/platform_jobs/api.py",
+        "function": "retry_platform_job",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /platform-jobs/{}/retry"
+        ]
+      },
+      {
+        "file": "app/modules/privacy/api.py",
+        "function": "reject_privacy_request",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /privacy-requests/{}/reject"
+        ]
+      },
+      {
+        "file": "app/modules/privacy/api.py",
+        "function": "approve_privacy_request",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /privacy-requests/{}/approve"
+        ]
+      },
+      {
+        "file": "app/modules/quick_replies/api.py",
+        "function": "patch_quick_reply",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PATCH /quick-replies/{}"
+        ]
+      },
+      {
+        "file": "app/modules/quick_replies/api.py",
+        "function": "disable_quick_reply",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "DELETE /quick-replies/{}"
+        ]
+      },
+      {
+        "file": "app/modules/settings/api.py",
+        "function": "create_setting_candidate",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "PUT /settings/{}/{}"
+        ]
+      },
+      {
+        "file": "app/modules/settings/api.py",
+        "function": "activate_setting_candidate",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /settings/{}/activate"
+        ]
+      },
+      {
+        "file": "app/modules/settings/api.py",
+        "function": "restore_branding_defaults",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /settings/branding/defaults"
+        ]
+      },
+      {
+        "file": "app/modules/settings/api.py",
+        "function": "rollback_setting_revision",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /settings/{}/rollback"
+        ]
+      },
+      {
+        "file": "app/modules/web_support/api.py",
+        "function": "_transition",
+        "kind": "helper",
+        "calls": 1,
+        "operations": [
+          "POST /visitor-conversations/{}/close",
+          "POST /visitor-conversations/{}/resolve",
+          "POST /visitor-conversations/{}/wait"
+        ]
+      },
+      {
+        "file": "app/modules/web_support/api.py",
+        "function": "claim_visitor_conversation",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /visitor-conversations/{}/claim"
+        ]
+      },
+      {
+        "file": "app/modules/web_support/api.py",
+        "function": "transfer_visitor_conversation",
+        "kind": "endpoint",
+        "calls": 1,
+        "operations": [
+          "POST /visitor-conversations/{}/transfer"
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "reachability 由 api.py AST 调用图判定：_if_match_version 是唯一 428 抛出点，_require_idempotency_key 是 Idempotency-Key 守卫。",
+    "lock 与手写来源不同：lock 从运行时导出（模块级 ERROR_RESPONSES 共享继承），手写版只对可达 operation 声明；因此不可达多报 lock 73 / 手写 61，12 条差异恰是手写版有意省略的不可达 428。",
+    "declared_but_unreachable_428 按 B 口径不新增、不删除。",
+    "38 个源码守卫调用落到 40 个 operation：helper（如 web_support._transition）被多个路由复用，source_guard_call_sites.sites 的 operations 字段列出每处覆盖路由。",
+    "G2 风险：仓外 SDK/校验器若正则引擎对 \\u0000 或负向前瞻支持不一致，可能误判 pattern；本提交未改台账，需计划Plan 在 DEBT-LEDGER G 系列登记（或确认已由 G2 覆盖）。"
+  ]
+}

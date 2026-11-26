@@ -5,7 +5,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
 from app.core.errors import AUTH_REQUIRED
 from app.core.request_id import get_request_id
 from app.modules.contact_imports import schemas as sch
@@ -79,7 +85,12 @@ def _member_id(actor: dict[str, Any]) -> str:
                 "name": "Idempotency-Key",
                 "in": "header",
                 "required": True,
-                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
+                },
             }
         ]
     },
@@ -111,7 +122,12 @@ def create_manual_import(
                 "name": "Idempotency-Key",
                 "in": "header",
                 "required": True,
-                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
+                },
             }
         ]
     },
@@ -242,7 +258,12 @@ def resolve_contact_import(
                 "name": "Idempotency-Key",
                 "in": "header",
                 "required": True,
-                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
+                },
             },
         ]
     },

@@ -6,7 +6,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
 from app.core.request_id import get_request_id
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
@@ -168,6 +174,7 @@ def cancel_platform_job(id: UUID, request: Request, response: Response):
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             },
         ]

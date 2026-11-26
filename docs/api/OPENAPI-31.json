@@ -2124,7 +2124,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -4380,7 +4381,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -6060,7 +6062,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -6201,7 +6204,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -6434,7 +6438,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -6845,7 +6850,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -7151,7 +7157,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -8375,7 +8382,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -12330,7 +12338,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -12650,7 +12659,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -14385,7 +14395,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -14772,7 +14783,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -15420,7 +15432,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -15799,7 +15812,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -17096,7 +17110,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -17905,7 +17920,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -18080,7 +18096,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -18262,7 +18279,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -18902,7 +18920,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -19419,7 +19438,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -20326,7 +20346,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -22040,7 +22061,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -22665,7 +22687,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -22821,7 +22844,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -23148,7 +23172,8 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
-              "type": "string"
+              "type": "string",
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -23821,7 +23846,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],
@@ -23997,7 +24023,8 @@
             "schema": {
               "type": "string",
               "minLength": 16,
-              "maxLength": 128
+              "maxLength": 128,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])"
             }
           }
         ],

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from app.contracts.schemas import ErrorBody, SingleEnvelope
+from app.contracts.schemas import IDEMPOTENCY_KEY_PATTERN, ErrorBody, SingleEnvelope
 from app.core.errors import AUTH_REQUIRED
 from app.core.request_id import get_request_id
 from app.modules.exports import schemas as sch
@@ -51,7 +51,12 @@ def _guard(
                 "name": "Idempotency-Key",
                 "in": "header",
                 "required": True,
-                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
+                },
             }
         ]
     },

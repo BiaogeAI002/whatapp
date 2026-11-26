@@ -4,7 +4,13 @@ from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
 from app.core.errors import AUTH_REQUIRED
 from app.core.request_id import get_request_id
 from app.modules.identity.api import (
@@ -50,6 +56,7 @@ IDEMPOTENCY_EXTRA = {
                 "type": "string",
                 "minLength": 16,
                 "maxLength": 128,
+                "pattern": IDEMPOTENCY_KEY_PATTERN,
             },
         }
     ]

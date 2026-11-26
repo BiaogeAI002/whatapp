@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app import db
 from app.contracts.schemas import (
     IDEMPOTENCY_KEY_HEADER,
+    IDEMPOTENCY_KEY_PATTERN,
     ErrorBody,
     ListEnvelope,
     PageMeta,
@@ -740,6 +741,7 @@ def patch_member(
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             }
         ]
@@ -919,6 +921,7 @@ def cancel_job(job_id: UUID, request: Request, response: Response):
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             },
         ]

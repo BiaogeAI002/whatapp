@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
 
 from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
     ErrorBody,
     ListEnvelope,
     PageMeta,
@@ -133,7 +134,12 @@ def create_private_file_download_ticket(
                 "name": "Idempotency-Key",
                 "in": "header",
                 "required": True,
-                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
+                },
             }
         ]
     },
@@ -229,7 +235,12 @@ def complete_private_file(
                 "name": "Idempotency-Key",
                 "in": "header",
                 "required": True,
-                "schema": {"type": "string", "minLength": 16, "maxLength": 128},
+                "schema": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
+                },
             },
         ]
     },

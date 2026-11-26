@@ -5,7 +5,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
 from app.core.errors import AUTH_REQUIRED
 from app.core.request_id import get_request_id
 from app.modules.campaigns import schemas as sch
@@ -99,6 +105,7 @@ def get_campaign(id: UUID, request: Request, response: Response):
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             }
         ]
@@ -203,6 +210,7 @@ def patch_campaign(
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             },
         ]

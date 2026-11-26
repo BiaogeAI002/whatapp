@@ -5,7 +5,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
 from app.core.request_id import get_request_id
 from app.modules.conversations import manual_reconciliation, outbound, service
 from app.modules.conversations import schemas as sch
@@ -126,6 +132,7 @@ def list_conversations(
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             }
         ]
@@ -306,6 +313,7 @@ def list_reply_bases(
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             }
         ]
@@ -437,6 +445,7 @@ def get_message(
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             },
         ]

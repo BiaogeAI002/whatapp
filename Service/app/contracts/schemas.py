@@ -6,6 +6,10 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
+# 运行时 identity/api.py::_require_idempotency_key 的等价机读声明：
+# 16-128 位 ASCII（U+0000-U+007F）。用 (?![\s\S]) 严格锚定整串末尾，避免
+# ECMA-262 `$` 在末尾换行前提前匹配；该边界只影响声明，不改运行时校验。
+IDEMPOTENCY_KEY_PATTERN = r"^[\u0000-\u007F]{16,128}(?![\s\S])"
 
 T = TypeVar("T")
 

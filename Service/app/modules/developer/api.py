@@ -6,7 +6,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
+    ErrorBody,
+    ListEnvelope,
+    PageMeta,
+    SingleEnvelope,
+)
 from app.core.request_id import get_request_id
 from app.modules.connections import service as connection_service
 from app.modules.developer import artifacts, observability, service
@@ -150,6 +156,7 @@ def list_api_keys(
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             }
         ]
@@ -198,6 +205,7 @@ def create_api_key(
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             },
         ]

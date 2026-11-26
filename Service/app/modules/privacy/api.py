@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.contracts.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
     ErrorBody,
     ListEnvelope,
     PageMeta,
@@ -58,6 +59,7 @@ def _member(actor_view: dict[str, object]) -> dict[str, Any]:
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 128,
+                    "pattern": IDEMPOTENCY_KEY_PATTERN,
                 },
             }
         ]

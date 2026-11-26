@@ -11159,6 +11159,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -12077,6 +12078,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -12391,6 +12393,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -15267,6 +15270,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -16107,6 +16111,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -17906,6 +17911,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -18208,6 +18214,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -18528,6 +18535,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -21213,6 +21221,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -22033,6 +22042,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -23086,6 +23096,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -23716,6 +23727,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -24838,6 +24850,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -25023,6 +25036,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -26356,6 +26370,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -27119,6 +27134,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -28318,6 +28334,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -29143,6 +29160,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -29770,6 +29788,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -30346,6 +30365,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -33055,6 +33075,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -33606,6 +33627,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -35425,6 +35447,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -36903,6 +36926,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -37712,6 +37736,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -37887,6 +37912,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
@@ -38069,6 +38095,7 @@
             "schema": {
               "maxLength": 128,
               "minLength": 16,
+              "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
               "type": "string"
             }
           }
