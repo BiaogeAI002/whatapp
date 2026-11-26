@@ -26,6 +26,7 @@ MESSAGE_VIEW_FIELDS = {
     "external_message_id",
     "occurred_at",
     "status",
+    "error_code",
     "version",
     "reconciliation_required",
     "attachment",
@@ -105,6 +106,6 @@ def test_media_error_codes_declared():
     assert errors.RESOURCE_NOT_FOUND == "RESOURCE_NOT_FOUND"
 
 
-def test_message_view_unchanged_for_media():
+def test_message_view_fields_are_pinned():
     view = _lock()["components"]["schemas"]["MessageView"]
     assert set(view["properties"]) == MESSAGE_VIEW_FIELDS

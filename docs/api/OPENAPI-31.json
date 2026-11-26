@@ -27848,6 +27848,13 @@
             ],
             "maxLength": 40
           },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80
+          },
           "version": {
             "type": "integer",
             "minimum": 1
