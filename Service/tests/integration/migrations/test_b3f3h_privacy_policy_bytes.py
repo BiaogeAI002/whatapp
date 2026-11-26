@@ -20,9 +20,11 @@ shape（`status_shape`/`phase_shape`，3g #5/#6 判定为保留）引用。所�
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -461,3 +463,35 @@ def test_outcome_constraint_keeps_null_branch_and_ignores_finished_at(db_engine,
             )
         ).scalar_one()
     assert nullable == "YES", nullable
+
+
+def _migration_module():
+    path = (
+        Path(__file__).resolve().parents[3]
+        / "migrations"
+        / "versions"
+        / "f6c1d4b8e3a7_g6_b3f3h_privacy_policy_bytes.py"
+    )
+    spec = importlib.util.spec_from_file_location("g6_3f3h_migration", path)
+    assert spec and spec.loader, path
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_downgrade_restores_original_clause_forms():
+    # down 必须逐字恢复原式：单值列是等号、可空列带 IS NULL OR、多值列是 IN (...)。
+    expression = _migration_module()._expression
+    assert expression("subject_type", ("member",), exact=False, nullable=False) == (
+        "subject_type='member'"
+    )
+    assert expression(
+        "outcome", ("accepted", "rejected", "unknown"), exact=False, nullable=True
+    ) == "outcome IS NULL OR outcome IN ('accepted', 'rejected', 'unknown')"
+    assert expression("identity_type", ("lid", "msisdn"), exact=False, nullable=False) == (
+        "identity_type IN ('lid', 'msisdn')"
+    )
+    # upgrade 方向仍只换比较方式，单值也保持 CAST 形。
+    assert expression("subject_type", ("member",), exact=True, nullable=False) == (
+        "CAST(subject_type AS BINARY) IN (CAST('member' AS BINARY))"
+    )

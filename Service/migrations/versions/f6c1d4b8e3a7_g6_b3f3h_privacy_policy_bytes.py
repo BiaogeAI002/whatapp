@@ -31,7 +31,9 @@ G6 第三批 f+h 合并一笔（45 条口径的最后 8 条）：联系人身份
   `chk_privacy_erase_receipts_phase_shape`（3g #5/#6 判定为保留）继续用等号/IN 做
   字段组合判定，本批只让单列值域成为唯一收紧点。
 
-down 逐字恢复原 `IN (...)`／等号／`IS NULL OR` 语义（不可逆点）。
+down 逐字恢复原语义（不可逆点）：多值恢复 `IN (...)`、单值（
+`download_tickets.subject_type`）恢复原等号、可空列（`delivery_attempts.outcome`）
+保留 `IS NULL OR` 前缀。
 """
 
 from collections.abc import Sequence
@@ -131,6 +133,10 @@ def _legacy_in(values: tuple[str, ...]) -> str:
 def _expression(column: str, values: tuple[str, ...], *, exact: bool, nullable: bool) -> str:
     if exact:
         body = f"CAST({column} AS BINARY) IN ({_exact_in(values)})"
+    elif len(values) == 1:
+        # down 逐字恢复原式：`download_tickets.subject_type` 原本就是等号，
+        # 不能退化成 IN 单元素（语义等价但不是原子句）。
+        body = f"{column}='{values[0]}'"
     else:
         body = f"{column} IN ({_legacy_in(values)})"
     if nullable:
