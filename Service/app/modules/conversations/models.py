@@ -68,8 +68,10 @@ class ContactIdentity(Base, TenantIDMixin, IDMixin):
             "external_id",
             name="uq_contact_identities_tenant_type_external",
         ),
+        # G6-3f：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
-            "identity_type in ('lid','msisdn')",
+            "CAST(identity_type AS BINARY) IN "
+            "(CAST('lid' AS BINARY), CAST('msisdn' AS BINARY))",
             name="chk_contact_identities_type",
         ),
         ForeignKeyConstraint(
@@ -420,8 +422,10 @@ class MessagePolicyCheck(Base, TenantIDMixin, IDMixin):
             "attempt_number",
             name="uq_message_policy_checks_attempt",
         ),
+        # G6-3f：字节精确，拒绝大小写变体（ai_ci 会放过）。
         CheckConstraint(
-            "decision in ('allow','deny')",
+            "CAST(decision AS BINARY) IN "
+            "(CAST('allow' AS BINARY), CAST('deny' AS BINARY))",
             name="chk_message_policy_checks_decision",
         ),
         CheckConstraint(
@@ -468,8 +472,11 @@ class DeliveryAttempt(Base, TenantIDMixin, IDMixin):
             "dispatch_generation >= 1",
             name="chk_delivery_attempts_generation_positive",
         ),
+        # G6-3h：字节精确，保留 NULL（调用前落空结果）；不加 NOT NULL、不绑 finished_at。
         CheckConstraint(
-            "outcome IS NULL OR outcome in ('accepted','rejected','unknown')",
+            "outcome IS NULL OR CAST(outcome AS BINARY) IN "
+            "(CAST('accepted' AS BINARY), CAST('rejected' AS BINARY), "
+            "CAST('unknown' AS BINARY))",
             name="chk_delivery_attempts_outcome",
         ),
         ForeignKeyConstraint(

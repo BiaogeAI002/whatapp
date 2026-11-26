@@ -36,8 +36,8 @@ _CONNECTION_STATES = (
     "error",
     "archived",
 )
-_STATE_SQL = ",".join(f"'{state}'" for state in _CONNECTION_STATES)
-# G6-T1：business_connections.status 用字节精确比较；to_state 事件列仍用 _STATE_SQL。
+# G6-T1/3h：business_connections.status 与 connection_events.to_state 都用字节精确比较，
+# 值集同源于 _CONNECTION_STATES；legacy 的 `in (...)` 文本常量已随 to_state 收紧移除。
 _STATE_BINARY_SQL = ",".join(f"CAST('{state}' AS BINARY)" for state in _CONNECTION_STATES)
 
 
@@ -193,8 +193,10 @@ class ConnectionEvent(Base, TenantIDMixin, IDMixin):
     to_state: Mapped[str] = mapped_column(String(40), nullable=False)
     reason_code: Mapped[str] = mapped_column(String(80), nullable=False)
     __table_args__ = (
+        # G6-3h：复用同源值集的字节精确形式，不新造常量。
         CheckConstraint(
-            f"to_state in ({_STATE_SQL})", name="chk_connection_events_to_state"
+            f"CAST(to_state AS BINARY) IN ({_STATE_BINARY_SQL})",
+            name="chk_connection_events_to_state",
         ),
         Index(
             "ix_connection_events_tenant_connection_time",
