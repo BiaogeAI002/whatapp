@@ -5,6 +5,7 @@ import {
   ApiError,
   api,
   type ConversationView,
+  type JobView,
   type MessageView,
   type QuickReplyView,
 } from '@wa/api-client'
@@ -73,6 +74,37 @@ const unknownMessage: MessageView = {
   version: 3,
 }
 
+const mediaMessage: MessageView = {
+  ...messages[1]!,
+  id: 'message-media-1',
+  kind: 'media',
+  body: null,
+  caption: '现场照片',
+  file_id: 'file-media-1',
+  status: 'queued',
+}
+
+function scanJob(
+  status: JobView['status'],
+  overrides: Partial<JobView> = {},
+): JobView {
+  return {
+    id: 'job-scan-1',
+    kind: 'file_scan',
+    status,
+    processed: status === 'succeeded' ? 1 : 0,
+    succeeded: status === 'succeeded' ? 1 : 0,
+    failed: 0,
+    resource: { type: 'file', id: 'file-media-1', url: null },
+    result_resource: null,
+    error_code: null,
+    created_at: '2026-11-25T00:00:00Z',
+    status_url: '/api/v1/jobs/job-scan-1',
+    version: 1,
+    ...overrides,
+  }
+}
+
 const quickReply: QuickReplyView = {
   id: 'quick-1',
   organization_id: 'org-1',
@@ -95,6 +127,12 @@ function render() {
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  vi.stubGlobal('crypto', {
+    randomUUID: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    subtle: {
+      digest: vi.fn().mockResolvedValue(new Uint8Array(32).fill(7).buffer),
+    },
+  })
   Object.assign(authStore, { status: 'unknown', session: undefined })
   vi.mocked(authStore.initialize).mockImplementation(async () => {
     Object.assign(authStore, {
@@ -105,6 +143,7 @@ beforeEach(() => {
           'conversations.update',
           'conversations.assign',
           'messages.send',
+          'files.write',
           'connections.read',
           'members.read',
           'quick_replies.read',
@@ -214,9 +253,34 @@ beforeEach(() => {
     page: { limit: 100, next_cursor: null },
     trace_id: 'quick-replies',
   })
+  vi.spyOn(api, 'createFileUploadIntent').mockResolvedValue({
+    data: {
+      file_id: 'file-media-1',
+      upload_url: '/api/v1/file-uploads/token-1',
+      expires_at: '2026-11-25T00:15:00Z',
+      version: 1,
+    },
+    trace_id: 'upload-intent',
+  })
+  vi.spyOn(api, 'uploadPrivateFile').mockResolvedValue(undefined)
+  vi.spyOn(api, 'completePrivateFile').mockResolvedValue({
+    data: scanJob('succeeded'),
+    trace_id: 'complete',
+  })
+  vi.spyOn(api, 'getJob').mockResolvedValue({
+    data: scanJob('succeeded'),
+    trace_id: 'scan-job',
+  })
+  vi.spyOn(api, 'sendConversationMedia').mockResolvedValue({
+    data: mediaMessage,
+    trace_id: 'media-send',
+  })
 })
 
-afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+afterEach(() => {
+  wrappers.splice(0).forEach(wrapper => wrapper.unmount())
+  vi.unstubAllGlobals()
+})
 
 describe('ConversationsView', () => {
   it('loads a conversation, renders messages and marks the latest visible message read', async () => {
@@ -677,5 +741,211 @@ describe('ConversationsView', () => {
     expect(wrapper.text()).toContain('现场照片')
     expect(wrapper.text()).not.toContain('https://provider')
     expect(ticketSpy).not.toHaveBeenCalled()
+  })
+
+  async function uploadReadyMedia(wrapper: ReturnType<typeof mount>) {
+    await wrapper.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+    const file = new File(['png-bytes'], 'photo.png', { type: 'image/png' })
+    Object.defineProperty(file, 'arrayBuffer', {
+      configurable: true,
+      value: () =>
+        new Promise<ArrayBuffer>((resolve, reject) => {
+          const reader = new window.FileReader()
+          reader.onload = () => resolve(reader.result as ArrayBuffer)
+          reader.onerror = () => reject(reader.error)
+          reader.readAsArrayBuffer(file)
+        }),
+    })
+    const input = document.body.querySelector(
+      '[data-testid="media-file-input"]',
+    ) as HTMLInputElement
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: [file],
+    })
+    input.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => {
+      const radio = document.body.querySelector(
+        '[data-test="media-file-radio"]',
+      ) as HTMLInputElement | null
+      if (!radio || radio.disabled) throw new Error('media file not ready')
+    })
+    const radio = document.body.querySelector(
+      '[data-test="media-file-radio"]',
+    ) as HTMLInputElement
+    radio.checked = true
+    radio.dispatchEvent(new Event('change'))
+    await flushPromises()
+  }
+
+  it('hides the media entry without messages.send permission', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: { permissions: ['messages.read', 'connections.read'] },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="open-media-dialog"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('发送媒体')
+  })
+
+  it('uploads a scanned private file and sends it as a media message', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await uploadReadyMedia(wrapper)
+
+    expect(api.createFileUploadIntent).toHaveBeenCalledWith(
+      {
+        filename: 'photo.png',
+        mime: 'image/png',
+        size_bytes: 9,
+        purpose: 'message_attachment',
+      },
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+    expect(api.uploadPrivateFile).toHaveBeenCalledWith(
+      '/api/v1/file-uploads/token-1',
+      expect.any(File),
+    )
+    expect(api.completePrivateFile).toHaveBeenCalledWith('file-media-1', {
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    })
+    expect(api.getJob).toHaveBeenCalledWith('job-scan-1')
+    expect(document.body.textContent).toContain('扫描完成，可发送')
+
+    const send = document.body.querySelector(
+      '[data-test="send-media"]',
+    ) as HTMLButtonElement
+    send.click()
+    await flushPromises()
+
+    expect(api.sendConversationMedia).toHaveBeenCalledWith(
+      'conversation-1',
+      expect.objectContaining({
+        kind: 'media',
+        file_id: 'file-media-1',
+        caption: null,
+        purpose: 'service',
+        business_basis: { type: 'inbound_reply', id: 'message-1' },
+      }),
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+  })
+
+  it('pre-validates media type and size before an upload request', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+    const input = document.body.querySelector(
+      '[data-testid="media-file-input"]',
+    ) as HTMLInputElement
+
+    const gif = new File(['gif'], 'anim.gif', { type: 'image/gif' })
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: [gif],
+    })
+    input.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(api.createFileUploadIntent).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain(
+      '仅支持 JPEG、PNG、WebP、PDF 文件',
+    )
+
+    const oversized = new File(
+      [new Uint8Array(10 * 1024 * 1024 + 1)],
+      'big.png',
+      { type: 'image/png' },
+    )
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: [oversized],
+    })
+    input.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(api.createFileUploadIntent).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('文件不能超过 10 MiB')
+  })
+
+  it('shows a queued media message as sending', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [{ ...mediaMessage, status: 'queued' }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'media-queued',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="media-state"]').text()).toBe('发送中')
+    expect(wrapper.text()).toContain('现场照片')
+  })
+
+  it('shows failed media state without offering a retry action', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [{ ...mediaMessage, status: 'failed' }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'media-failed',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="media-state"]').text()).toBe('发送失败')
+    expect(wrapper.text()).toContain('不会自动重试')
+    expect(
+      wrapper.findAll('button').some(button => button.text().includes('重试')),
+    ).toBe(false)
+  })
+
+  it('keeps unknown media messages in reconciliation without resend', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [
+        {
+          ...mediaMessage,
+          status: 'unknown',
+          reconciliation_required: true,
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'media-unknown',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="media-state"]').text()).toBe('待对账')
+    expect(wrapper.text()).toContain(
+      '不会自动重发，等待可信回执或 external ID',
+    )
+    expect(
+      wrapper.findAll('button').some(button => button.text() === '重试发送'),
+    ).toBe(false)
+  })
+
+  it('maps media send errors to distinct messages', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await uploadReadyMedia(wrapper)
+
+    const cases: Array<[string, string, number]> = [
+      ['MEDIA_FILE_NOT_READY', '文件尚未完成安全扫描', 409],
+      ['PROVIDER_CAPABILITY_UNSUPPORTED', '当前连接未通过媒体发送能力验证', 409],
+      ['MEDIA_TYPE_UNSUPPORTED', '文件类型不在媒体发送白名单内', 422],
+      ['MEDIA_TOO_LARGE', '文件超过 10 MiB 媒体发送上限', 422],
+    ]
+    for (const [code, expected, status] of cases) {
+      vi.mocked(api.sendConversationMedia).mockRejectedValueOnce(
+        new ApiError(code, '发送被拒绝', status),
+      )
+      const send = document.body.querySelector(
+        '[data-test="send-media"]',
+      ) as HTMLButtonElement
+      send.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain(expected)
+    }
   })
 })
