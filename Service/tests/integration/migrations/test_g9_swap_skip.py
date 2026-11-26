@@ -63,10 +63,10 @@ def test_mysql_stored_text_matches_skip_markers(
     with db_engine.connect() as conn:
         clause = migration._current_clause(conn, table=table, name=name)
     assert clause is not None, f"{table} 上找不到 {name}"
-    # 钉住 MySQL 的规范化形态：列名带反引号、值带字符集介绍符。
+    # 钉住 MySQL 的规范化形态：列名带反引号、值带字符集介绍符且引号被转义。
     assert f"cast(`{column}` as char charset binary)" in clause
     for value in values:
-        assert f"cast(_utf8mb4'{value}' as char charset binary)" in clause
+        assert f"cast(_utf8mb4\\'{value}\\' as char charset binary)" in clause
     assert migration._is_exact_clause(clause, column, values)
 
 

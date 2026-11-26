@@ -31,18 +31,28 @@ def _load_migration():
 MIGRATION_MODULE = _load_migration()
 
 # MySQL 8 针对本迁移 DDL 实际保存的文本（探针实测，压空白并转小写后）。
+# 注意值引号前有反斜杠转义：`_utf8mb4\'valid\'`，这是 MySQL 自己加的。
 MYSQL_NORMALIZED = (
     "(cast(`disposition` as char charset binary) in "
-    "(cast(_utf8mb4'valid' as char charset binary),"
-    "cast(_utf8mb4'error' as char charset binary),"
-    "cast(_utf8mb4'duplicate' as char charset binary),"
-    "cast(_utf8mb4'conflict' as char charset binary)))"
+    "(cast(_utf8mb4\\'valid\\' as char charset binary),"
+    "cast(_utf8mb4\\'error\\' as char charset binary),"
+    "cast(_utf8mb4\\'duplicate\\' as char charset binary),"
+    "cast(_utf8mb4\\'conflict\\' as char charset binary)))"
 )
 VALUES = ("valid", "error", "duplicate", "conflict")
 
 
 def test_mysql_normalized_text_is_recognized_as_exact():
     assert MIGRATION_MODULE._is_exact_clause(MYSQL_NORMALIZED, "disposition", VALUES)
+
+
+def test_unescaped_introducer_form_is_also_accepted():
+    clause = (
+        "(cast(`sender_type` as char charset binary) in "
+        "(cast(_utf8mb4'visitor' as char charset binary),"
+        "cast(_utf8mb4'member' as char charset binary)))"
+    )
+    assert MIGRATION_MODULE._is_exact_clause(clause, "sender_type", ("visitor", "member"))
 
 
 def test_older_cast_form_without_charset_introducer_is_accepted():

@@ -29,10 +29,10 @@ Literal 反序列化时 500。本迁移统一收紧为
   `table_constraints` 关联表名）识别已收紧的表并跳过，只补剩下的。
 
   该文本由 MySQL 规范化生成，实测形如
-  ``cast(`disposition` as char charset binary) ... cast(_utf8mb4'valid' as char charset binary)``：
-  列名带反引号、值带字符集介绍符，因此跳过判定必须匹配这些真实 marker，
-  不能用 `"as binary"` 子串（它永远不命中，会退化成每次重跑都执行 ALTER）；
-  缺任一允许值的 marker 同样视为未收紧。
+  ``cast(`disposition` as char charset binary) ... cast(_utf8mb4\'valid\' as char charset binary)``：
+  列名带反引号、值带字符集介绍符且引号被反斜杠转义，因此跳过判定必须匹配这些
+  真实 marker，不能用 `"as binary"` 子串（它永远不命中，会退化成每次重跑都执行
+  ALTER）；缺任一允许值的 marker 同样视为未收紧。
 - 不碰同表其它 CHECK（`chk_contact_import_rows_*`、`chk_visitor_messages_seq`、
   `chk_message_templates_version` 等）、索引与列。
 - down 恢复原 `IN (...)` 表达式：恢复大小写不敏感语义（可再次写入 'VALID'），
@@ -120,10 +120,13 @@ def _canonical_forms(
         f"cast(`{column}` as char charset binary)",
         f"cast(`{column}` as binary)",
     )
+    # MySQL 会把字符串字面量的引号转义后再存，实测形如 _utf8mb4\'valid\'；
+    # 未转义形态也接受，避免规范化细节变化时误判为未收紧。
     value_forms = tuple(
         (
+            f"cast(_utf8mb4\\'{value}\\' as char charset binary)",
             f"cast(_utf8mb4'{value}' as char charset binary)",
-            f"cast(_utf8mb4'{value}' as binary)",
+            f"cast(_utf8mb4\\'{value}\\' as binary)",
             f"cast('{value}' as binary)",
         )
         for value in values
