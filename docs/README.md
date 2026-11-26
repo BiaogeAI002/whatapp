@@ -55,6 +55,19 @@
 - 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；AUD-04 已将手写 `OPENAPI-31.json` 对齐到其合并时的 203 operations / 253 schemas；F06.02B 合并后为 204 operations / 254 schemas；D1 batch2 拆出 `RecipientFilterOutput` 与 `CampaignValidationError` 后为 204 operations / 256 schemas；D11 合入后当前为 **205 operations / 262 schemas**（2026-11-26 以 `make check-contract-coverage` 实测），并由 `scripts/check_openapi_coverage.py` / `make check-contract-coverage` 防止再次漂移；AUD-04 的 REV-003 本地独立复审已通过并合入 PR #3；REV-003 仍按契约变更触发，PR #14 的机读增量独立签审已 PASS（范围限于附件票据响应与 `MessageView` 必填性），见[审核登记](delivery/REVIEW-APPROVAL-REGISTER.md#rev-003-openapi-一致性)。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
 - 未取得用户批准、外部能力核实和相应契约细化前，不创建产品骨架或运行旧部署命令。
 
+## 本地验收入口
+
+- **D11 媒体选择器浏览器验收**（真实 DOM + headless Chrome；`@wa/api-client` 与 `authStore` 用 stub，不建库、不占串行锁、不需要后端）：
+
+  ```bash
+  cd vue/admin
+  pnpm install --frozen-lockfile --prefer-offline   # 首次
+  node media-picker-harness/run.mjs
+  # 或：pnpm --filter @wa/admin test:browser:media-picker
+  ```
+
+  退出码 `0` 为全部断言通过，`1` 为有断言失败（逐条打印 `PASS/FAIL`）；需要 Node 22+ 与 Chrome/Chromium（可用 `CHROME_BIN` 指定）。详见 [harness README](../vue/admin/media-picker-harness/README.md)。该 harness 不在 CI 运行，其 `.ts` 也不在 `vue-tsc` 覆盖内，改动 stub、driver 或断言后必须真跑一次。
+
 历史参考：[总体实施方案 V1](superpowers/plans/2026-09-13-whatsapp-platform-v1.md)。其技术栈、周期和合并建议均保留为历史候选，不升级为批准决定。
 
 ## 开发协作工具
