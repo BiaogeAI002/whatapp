@@ -1,5 +1,49 @@
 # 文档工作记录
 
+## 2026-11-25：TASKS 修正 3e/3f 列归属（`53b3afa` → `d3c83c6`）
+
+- `53b3afa`（父 `c5846de`，docs-only，1 文件 **+12/−12**，只动
+  `docs/delivery/TASKS.md`）：按 Chief 的口径把第三批剩余列的归属改对——**3e 六列**
+  `auth_challenges.purpose`/`.status`、`auth_sessions.access_mode`、
+  `configuration_revisions.origin`/`.validation`、`connection_event_inbox.status`；
+  **3f 五列** `contact_identities.identity_type`、`message_policy_checks.decision`、
+  `privacy_erase_files.reason`/`.status`、`privacy_erase_receipts.phase`；**3h 三列**
+  `connection_events.to_state`、`download_tickets.subject_type`、
+  `delivery_attempts.outcome`。§5 拆分句加「2026-11-26 Chief 定，覆盖本文档早先按域
+  给的建议」并注明两笔集合与旧版不同、总数不变；§8 矩阵把 #5/#6 的依赖列与证据列改挂
+  **3f**（#4 等 3e、#5/#6 等 3f），与 Plan 队列对齐、不再两边各存一套。
+- 合入 `d3c83c6`（merge，父 `c5846de` + `53b3afa`）：1 文件 +12/−12。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；Plan
+  合前 `merge-tree` CLEAN、合后 docs-check 267/0、`Service/` diff 0 行、单头仍
+  `c9e4b7d2a6f1`。我核：`git diff 53b3afa d3c83c6 -- docs/delivery/TASKS.md` → **0 行**；
+  当前 main 里 `^| 3e（待开工）` → **6 行**、`^| 3f（待开工）` → **5 行**；
+  `make docs-check` → 267 / `errors: []` exit 0。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@d3c83c6`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：RUNBOOK+TASKS 记 3d 七列（`cb2265c` → `c5846de`）
+
+- `cb2265c`（父 `2d95efe`，docs-only，2 文件 **+13/−10**）：
+  `docs/delivery/TASKS.md` 台账 3d 七行标「已合 `main@2d95efe`」，标题与状态句改成
+  「3a–3d 已收紧、3e/3f/3h 待开工」，§5 汇总标 3d 已合，变更记录新增 3d 条目（5 表
+  7 列、5 条 `ALTER`、`decision_shape` 一行未动、QA 绑 `22b998d` 的 58 passed 与
+  contracts 78、down 七条回 legacy、raw `MARKETING` 可写回、`db_remaining=0`、Arch
+  PASS、BE 累计 313 passed；并记「119 行差异全来自 NO PAD docstring 笔 `f72e17f`，
+  纯注释、AST 6/6 等价，不是合并事故」）。`docs/delivery/MIGRATION-RUNBOOK.md`
+  **+2 行**新增 3d 条目（迁移 `c9e4b7d2a6f1` 接 `b6f2d8a1c507`）并明确写
+  **「本条暂不写累计列数」**，等 3e/3f/3h 全进 main 后按实际数一次写；同处固化口径
+  「尾空格在 legacy `IN (...)` 下本来就被拒（NO PAD），是**不变量**，不是本批缺口，
+  不能当判别力证据」。
+- 合入 `c5846de`（merge，父 `4da5a4a` + `cb2265c`）：2 文件 +13/−10。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**（worktree
+  `dirty=0`）；Plan 合后 docs-check 267/0。我核：`git diff cb2265c c5846de --
+  <两文件>` → **0 行**；当前 main 里 `3d（已合` → **7 行**、`暂不写累计列数` → **1 处**；
+  `alembic heads` → **`c9e4b7d2a6f1 (head)`**；`make docs-check` → 267 / `errors: []`
+  exit 0。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@c5846de`（其后 `d3c83c6` 修正 3e/3f 归属，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
 ## 2026-11-25：G6 3d 隐私/同意/额度七列字节精确（`22b998d` → `2d95efe`）
 
 - `22b998d`（父 `7f6534f`，6 文件 **+525/−7**）：4 个 `models.py`（`contacts` +7、
