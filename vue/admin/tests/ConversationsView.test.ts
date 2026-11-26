@@ -981,6 +981,67 @@ describe('ConversationsView', () => {
     }
   })
 
+  it('treats a 500 INTERNAL text send failure as unconfirmed, not a business conflict', async () => {
+    vi.mocked(api.sendConversationText).mockRejectedValueOnce(
+      new ApiError('INTERNAL', '内部错误', 500, undefined, 'trace-internal'),
+    )
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="回复内容"] textarea').setValue('服务端错误')
+    const send = wrapper
+      .findAll('button')
+      .find(button => button.text() === '发送回复')
+    await send!.trigger('click')
+    await flushPromises()
+
+    const text = wrapper.text()
+    expect(text).toContain('服务端内部错误')
+    expect(text).toContain('本次发送结果未确认')
+    expect(text).toContain('trace_id=trace-internal')
+    expect(text).toContain('不要改内容重复提交')
+    expect(text).not.toContain('INTERNAL')
+    expect(text).not.toContain('HTTP 500')
+  })
+
+  it('treats a 500 INTERNAL media send failure as unconfirmed', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await uploadReadyMedia(wrapper)
+    vi.mocked(api.sendConversationMedia).mockRejectedValueOnce(
+      new ApiError('INTERNAL', '内部错误', 500, undefined, 'trace-media-500'),
+    )
+    const send = document.body.querySelector(
+      '[data-test="send-media"]',
+    ) as HTMLButtonElement
+    send.click()
+    await flushPromises()
+
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('服务端内部错误')
+    expect(text).toContain('本次发送结果未确认')
+    expect(text).toContain('trace_id=trace-media-500')
+    expect(text).not.toContain('INTERNAL')
+  })
+
+  it('does not resolve prototype keys as media send error copy', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await uploadReadyMedia(wrapper)
+    vi.mocked(api.sendConversationMedia).mockRejectedValueOnce(
+      new ApiError('constructor', '发送被拒绝', 409),
+    )
+    const send = document.body.querySelector(
+      '[data-test="send-media"]',
+    ) as HTMLButtonElement
+    send.click()
+    await flushPromises()
+
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('发送被拒绝')
+    expect(text).not.toContain('function')
+    expect(text).not.toContain('native code')
+  })
+
   it('shows a concise Chinese reason for known message failure codes', async () => {
     vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
       data: [

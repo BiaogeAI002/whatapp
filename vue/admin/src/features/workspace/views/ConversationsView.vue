@@ -99,12 +99,18 @@ const MEDIA_MIME_LABELS: Record<string, string> = {
   'image/webp': 'WebP',
   'application/pdf': 'PDF',
 }
-const MEDIA_SEND_ERROR_MESSAGES: Record<string, string> = {
-  MEDIA_FILE_NOT_READY: '文件尚未完成安全扫描，请等待状态变为就绪后再发送',
-  PROVIDER_CAPABILITY_UNSUPPORTED: '当前连接未通过媒体发送能力验证，暂不能发送媒体',
-  MEDIA_TYPE_UNSUPPORTED: '文件类型不在媒体发送白名单内（仅支持 JPEG、PNG、WebP、PDF）',
-  MEDIA_TOO_LARGE: '文件超过 10 MiB 媒体发送上限',
-}
+const MEDIA_SEND_ERROR_MESSAGES = new Map<string, string>([
+  ['MEDIA_FILE_NOT_READY', '文件尚未完成安全扫描，请等待状态变为就绪后再发送'],
+  ['PROVIDER_CAPABILITY_UNSUPPORTED', '当前连接未通过媒体发送能力验证，暂不能发送媒体'],
+  [
+    'MEDIA_TYPE_UNSUPPORTED',
+    '文件类型不在媒体发送白名单内（仅支持 JPEG、PNG、WebP、PDF）',
+  ],
+  ['MEDIA_TOO_LARGE', '文件超过 10 MiB 媒体发送上限'],
+])
+// 500 INTERNAL 是服务端内部错误，不是业务冲突：结果未确认，不能引导用户改内容重发。
+const INTERNAL_SEND_FAILURE =
+  '服务端内部错误，本次发送结果未确认；请先刷新会话确认是否已出现该消息，再决定是否重发，不要改内容重复提交'
 const KNOWN_MESSAGE_FAILURE_REASONS = new Map<string, string>([
   ['media_file_unavailable', '媒体文件已不可用（可能已被删除或已擦除）'],
   ['recipient_snapshot_invalid', '收件人信息已失效'],
@@ -593,7 +599,7 @@ async function sendReply() {
     ElMessage.success(`回复已进入${statusLabel(result.data.status)}状态`)
     await selectConversation(conversation)
   } catch (caught) {
-    error.value = describe(caught)
+    error.value = describeTextSendError(caught)
   } finally {
     sendingReply.value = false
   }
@@ -841,9 +847,23 @@ function removeStagedMedia(fileId: string) {
   if (selectedMediaFileId.value === fileId) selectedMediaFileId.value = ''
 }
 
+function isInternalSendFailure(caught: unknown): caught is ApiError {
+  return (
+    caught instanceof ApiError &&
+    (caught.status >= 500 || caught.code === 'INTERNAL')
+  )
+}
+
+function internalSendFailureText(caught: ApiError) {
+  return `${INTERNAL_SEND_FAILURE}${
+    caught.traceId ? `（trace_id=${caught.traceId}）` : ''
+  }`
+}
+
 function describeMediaSendError(caught: unknown) {
+  if (isInternalSendFailure(caught)) return internalSendFailureText(caught)
   if (caught instanceof ApiError) {
-    const specific = MEDIA_SEND_ERROR_MESSAGES[caught.code]
+    const specific = MEDIA_SEND_ERROR_MESSAGES.get(caught.code)
     if (specific) return `${specific}（${describe(caught)}）`
     if (caught.status === 404) {
       return `文件不存在或无权访问（${describe(caught)}）`
@@ -852,6 +872,11 @@ function describeMediaSendError(caught: unknown) {
       return `文件用途或参数不符合媒体发送要求（${describe(caught)}）`
     }
   }
+  return describe(caught)
+}
+
+function describeTextSendError(caught: unknown) {
+  if (isInternalSendFailure(caught)) return internalSendFailureText(caught)
   return describe(caught)
 }
 
