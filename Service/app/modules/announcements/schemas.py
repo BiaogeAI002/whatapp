@@ -32,13 +32,33 @@ class CreateAnnouncementRequest(BaseModel):
 
 
 class PatchAnnouncementRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        # 与 require_change 的「至少一项」等价；空对象运行时仍是 422。
+        json_schema_extra={"minProperties": 1},
+    )
 
-    title: str | None = Field(default=None, min_length=1, max_length=120)
-    body: str | None = Field(default=None, min_length=1, max_length=20_000)
-    organization_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=120,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    body: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=20_000,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    organization_ids: list[UUID] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        json_schema_extra={"not": {"type": "null"}},
+    )
     expires_at: datetime | None = None
-    published: bool | None = None
+    published: bool | None = Field(default=None, json_schema_extra={"not": {"type": "null"}})
 
     @model_validator(mode="after")
     def require_change(self) -> "PatchAnnouncementRequest":

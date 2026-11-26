@@ -50,6 +50,12 @@ class CreateConversationRequest(StrictRequest):
 
 
 class PatchConversationRequest(StrictRequest):
+    model_config = ConfigDict(
+        extra="forbid",
+        # 与 require_a_change 的「至少一项」等价；空对象运行时仍是 422。
+        json_schema_extra={"minProperties": 1},
+    )
+
     archived: bool | None = None
     starred: bool | None = None
 

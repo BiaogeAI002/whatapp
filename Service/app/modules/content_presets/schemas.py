@@ -34,12 +34,35 @@ class ContentPresetCreateRequest(BaseModel):
 
 
 class ContentPresetPatchRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        # 与 require_change 的「至少一项」等价；空对象运行时仍是 422。
+        json_schema_extra={"minProperties": 1},
+    )
 
-    name: str | None = Field(default=None, min_length=1, max_length=80)
-    body: str | None = Field(default=None, min_length=1, max_length=4096)
-    locale: str | None = Field(default=None, min_length=1, max_length=16)
-    variable_keys: list[str] | None = None
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    body: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=4096,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    locale: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=16,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    variable_keys: list[str] | None = Field(
+        default=None,
+        json_schema_extra={"not": {"type": "null"}},
+    )
 
     @model_validator(mode="after")
     def require_change(self) -> "ContentPresetPatchRequest":

@@ -64,6 +64,12 @@ class CreateConnectionRequest(StrictRequest):
 
 
 class PatchConnectionRequest(StrictRequest):
+    model_config = ConfigDict(
+        extra="forbid",
+        # 与 require_a_change 的「至少一项」等价；空对象运行时仍是 422。
+        json_schema_extra={"minProperties": 1},
+    )
+
     name: str | None = Field(default=None, min_length=1, max_length=80)
     note: str | None = Field(default=None, max_length=500)
 

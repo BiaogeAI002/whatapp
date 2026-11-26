@@ -41,10 +41,20 @@ class CreateDictionaryValueRequest(BaseModel):
 
 
 class PatchDictionaryValueRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        # 与 require_change 的「至少一项」等价；空对象运行时仍是 422。
+        json_schema_extra={"minProperties": 1},
+    )
 
-    label: str | None = Field(default=None, min_length=1, max_length=120)
-    enabled: bool | None = None
+    label: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=120,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    enabled: bool | None = Field(default=None, json_schema_extra={"not": {"type": "null"}})
 
     @model_validator(mode="after")
     def require_change(self) -> "PatchDictionaryValueRequest":

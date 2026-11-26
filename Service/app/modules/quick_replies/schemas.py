@@ -26,12 +26,27 @@ class CreateQuickReplyRequest(BaseModel):
 
 
 class PatchQuickReplyRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        # 与 require_change 的「至少一项」等价；空对象运行时仍是 422。
+        json_schema_extra={"minProperties": 1},
+    )
 
-    title: str | None = Field(default=None, min_length=1, max_length=80)
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        json_schema_extra={"not": {"type": "null"}},
+    )
     category: str | None = Field(default=None, max_length=40)
-    body: str | None = Field(default=None, min_length=1, max_length=4096)
-    enabled: bool | None = None
+    body: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=4096,
+        json_schema_extra={"not": {"type": "null"}},
+    )
+    enabled: bool | None = Field(default=None, json_schema_extra={"not": {"type": "null"}})
 
     @model_validator(mode="after")
     def require_change(self) -> "PatchQuickReplyRequest":

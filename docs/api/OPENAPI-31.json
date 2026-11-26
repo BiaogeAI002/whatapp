@@ -28933,6 +28933,7 @@
       },
       "PatchQuickReplyRequest": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "body": {
             "anyOf": [
@@ -28944,7 +28945,10 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "not": {
+              "type": "null"
+            }
           },
           "category": {
             "anyOf": [
@@ -28965,7 +28969,10 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "not": {
+              "type": "null"
+            }
           },
           "title": {
             "anyOf": [
@@ -28977,7 +28984,10 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "not": {
+              "type": "null"
+            }
           }
         },
         "type": "object"
@@ -29414,6 +29424,7 @@
       },
       "PatchKeywordRuleRequest": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "enabled": {
             "anyOf": [
@@ -29424,6 +29435,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Enabled"
           },
           "mode": {
@@ -29439,6 +29453,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Mode"
           },
           "phrase": {
@@ -29452,6 +29469,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Phrase"
           }
         },
@@ -31965,6 +31985,7 @@
       },
       "ContentPresetPatchRequest": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "body": {
             "anyOf": [
@@ -31977,6 +31998,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Body"
           },
           "locale": {
@@ -31990,6 +32014,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Locale"
           },
           "name": {
@@ -32003,6 +32030,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Name"
           },
           "variable_keys": {
@@ -32017,6 +32047,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Variable Keys"
           }
         },
@@ -33680,6 +33713,7 @@
       },
       "PatchAnnouncementRequest": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "body": {
             "anyOf": [
@@ -33692,6 +33726,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Body"
           },
           "expires_at": {
@@ -33721,6 +33758,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Organization Ids"
           },
           "published": {
@@ -33732,6 +33772,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Published"
           },
           "title": {
@@ -33745,6 +33788,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Title"
           }
         },
@@ -33753,6 +33799,7 @@
       },
       "PatchDictionaryValueRequest": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "enabled": {
             "anyOf": [
@@ -33763,6 +33810,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Enabled"
           },
           "label": {
@@ -33776,6 +33826,9 @@
                 "type": "null"
               }
             ],
+            "not": {
+              "type": "null"
+            },
             "title": "Label"
           }
         },
