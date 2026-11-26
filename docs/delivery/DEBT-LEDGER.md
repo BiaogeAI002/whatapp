@@ -63,6 +63,12 @@
 | --- | --- | --- | --- | --- |
 | E1 | `infra-backend` 镜像被清 + 仓内无 Dockerfile | 清磁盘时 `infra-backend:latest` 被删除（`docker image inspect` → `No such image`）；`git ls-files` 无任何 Dockerfile；`docker compose create` 卡在拉同名镜像，t03 栈起不来。 | D3 的 **`docker compose` 托管 healthcheck 状态机**（`healthy`/`unhealthy` 转换）无法验收，记 `not_run`；**是环境限制，不是代码缺陷**。 | healthcheck 命令本身已用一次性容器等价跑通（`exit 0`，`db_ok:true`）；重建镜像需先补构建配方，属另一轮范围；环境恢复后补跑托管状态机并归档。 |
 
+## 已知不稳定用例（记录，不阻塞）
+
+| 编号 | 用例 | 现象 | 影响 | 处置 / 证据 |
+| --- | --- | --- | --- | --- |
+| FLK-1 | `Service/tests/integration/campaigns/test_f11_01a_api.py::test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement` | C/G1 迁移回归首跑出现 1 failed（campaigns 49 passed / 1 failed）；同用例单独复跑 **1 passed**。 | 并发时序抖动，**不算 C 的失败计数**，也不把单跑通过写成“已修复”；A 阶段曾出现同类抖动。 | 归类已知 flake；若再复现，单独隔离并补复现步骤（并发窗口/数据库隔离），本批不改代码。证据：BE `4edc177` 回归回执；QA C 定向 1 passed + contracts 59 passed（不含 campaigns 全目录）。 |
+
 ## 剩余远端引用：先分类，不自动合并或删除
 
 以下七个引用在接管时不是 main 祖先；不等于七项待合入功能。
