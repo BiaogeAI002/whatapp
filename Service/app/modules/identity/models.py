@@ -235,11 +235,16 @@ class AuthChallenge(Base, IDMixin):
             "(CAST('platform' AS BINARY), CAST('tenant' AS BINARY))",
             name="chk_auth_challenges_audience",
         ),
+        # G6-3e：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
-            "purpose in ('login','mfa_enrollment')", name="chk_auth_challenges_purpose"
+            "CAST(purpose AS BINARY) IN "
+            "(CAST('login' AS BINARY), CAST('mfa_enrollment' AS BINARY))",
+            name="chk_auth_challenges_purpose",
         ),
         CheckConstraint(
-            "status in ('pending','consumed','expired','locked')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('consumed' AS BINARY), "
+            "CAST('expired' AS BINARY), CAST('locked' AS BINARY))",
             name="chk_auth_challenges_status",
         ),
     )
@@ -451,8 +456,11 @@ class AuthSession(Base, TenantIDMixin, IDMixin):
             "CAST('expired' AS BINARY))",
             name="chk_auth_sessions_status",
         ),
+        # G6-3e：字节精确，拒绝大小写变体（ai_ci 会放过）。
         CheckConstraint(
-            "access_mode in ('normal','restricted')", name="chk_auth_sessions_access_mode"
+            "CAST(access_mode AS BINARY) IN "
+            "(CAST('normal' AS BINARY), CAST('restricted' AS BINARY))",
+            name="chk_auth_sessions_access_mode",
         ),
     )
 

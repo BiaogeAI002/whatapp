@@ -173,11 +173,13 @@ SIBLINGS: dict[str, tuple[str, ...]] = {
     "idempotency_records": (),
 }
 
-# 3e 内部批的列：本批不得收紧（必须仍是 legacy `IN`）。
-NEXT_BATCH_LEGACY = {
-    "chk_auth_challenges_purpose": "`purpose` in (",
-    "chk_auth_challenges_status": "`status` in (",
-}
+# 3e 内部批的列：3c 当时不得收紧（必须仍是 legacy `IN`）。
+# 3e（revision e5b9c3a7d2f4）合入后这两条已按计划收紧，本文件随之改为「已收紧」断言；
+# 逐列值域与「大小写变体被拒」的完整覆盖在 test_b3e_auth_inbox_bytes.py。
+FOLLOWUP_BATCH_NOW_EXACT = (
+    "chk_auth_challenges_purpose",
+    "chk_auth_challenges_status",
+)
 
 PARAMS = tuple(pytest.param(case, id=case) for case in CASES)
 
@@ -334,24 +336,23 @@ def test_check_clause_is_byte_exact_and_value_set_unchanged(db_engine, migrated,
     assert clause.count("cast(") == len(values) + 1, (case, clause)
 
 
-def test_next_batch_columns_stay_legacy(db_engine, migrated):
-    # 3e 的 auth_challenges.purpose/status 不在本批，必须仍是 legacy IN 语义。
+def test_followup_batch_columns_are_now_byte_exact(db_engine, migrated):
+    # 3e 已收紧 auth_challenges.purpose/status：这里反向守住「本批之后它们确实收紧了」。
     clauses = _check_rows(db_engine)
-    for name, prefix in NEXT_BATCH_LEGACY.items():
+    for name in FOLLOWUP_BATCH_NOW_EXACT:
         assert name in clauses, (name, sorted(clauses))
         clause = clauses[name].lower()
-        assert "charset binary" not in clause, (name, clause)
-        assert prefix in clause, (name, clause)
+        assert "charset binary" in clause, (name, clause)
+        assert "trim(" not in clause and "lower(" not in clause, (name, clause)
 
 
-def test_next_batch_legacy_columns_still_accept_case_variant(db_engine, clean_tables):
-    # purpose/status 若被本批误收紧，这里会 3819；当前应可写入 'LOGIN'。
+def test_followup_batch_raw_upper_is_now_rejected(db_engine, clean_tables):
+    # 3e 收紧后 'LOGIN' 必须 3819；3c 当时这条是「可写入」的正向断言。
     statement = SQL["auth_challenges.audience"].format(value="'platform'").replace(
         "'login'", "'LOGIN'"
     )
-    _exec(db_engine, statement, _params("auth_challenges", _row(), "platform"))
-    with db_engine.connect() as conn:
-        stored = conn.execute(
-            text("SELECT HEX(purpose) FROM auth_challenges ORDER BY created_at DESC LIMIT 1")
-        ).scalar_one()
-    assert stored == b"LOGIN".hex().upper()
+    with pytest.raises(DBAPIError) as caught:
+        _exec(db_engine, statement, _params("auth_challenges", _row(), "platform"))
+    err = caught.value.orig
+    assert err.args[0] == 3819, err
+    assert "chk_auth_challenges_purpose" in str(err), err
