@@ -83,6 +83,8 @@ F11 Wave-1 与 F21 H1C/Wave-2 早期验收文档中的「未合并 / 待复审�
 - 2026-11-26 G6-P0 三列 `status` 字节精确已合入 `main@08356b6`（`f038ea5`，5 文件 +343/−6：3 个 `models.py` 的 CHECK 同步 + 迁移 `b7c1e9a4d2f6`（接 `e8c3a7d2f5b1`）+ 回归 214 行）。三列：`contact_imports.status`（6 值）、`message_attachments.status`（7 值）、`notification_deliveries.status`（6 值）；**只把大小写不敏感的 `IN (...)` 换成 `CAST(... AS BINARY)`，值集一个没增删**——未收紧前 `utf8mb4_0900_ai_ci` 下 raw `READY`／`ready␠` 能写进去，随后读接口 `Literal` 反序列化 500 或让投递状态机误判。做法沿用 G6 前两批：首条 DDL 前按 `CAST(col AS BINARY)` 预检存量、发现非规范即列 HEX 并 `RuntimeError` 中止（不 `LOWER`/`TRIM` 归一化）；每表单条 `ALTER` 内 `DROP+ADD`，不碰同表其它 CHECK、索引与列；down 恢复原 `IN (...)`。验收：QA 专库往返五步（upgrade→check→downgrade→upgrade→check）exit 0、定向 **20 passed / exit 0**（三列各 raw 大写/混合大小写/尾空格 INSERT 命中目标约束、合法值落库字节精确、raw UPDATE 拒绝且原字节不变、兄弟约束存在性，另含 `failed_error` 与 `lease` 两条复合约束仍生效）、contracts **62 passed / 16 skipped / exit 0**、专库已 DROP、`db_remaining=0`；合后在 main 复跑 contracts 62 passed / 16 skipped、`unit/migrations` 13 passed、`alembic heads` 单头 `b7c1e9a4d2f6`。`message_attachments.media_type`（`c9e5f1a3b7d2`）与 `business_connections.status`（`f4b8d2e6a1c3`）早已收紧，本批不再动；P1 六列（keyword 三列、`notification_deliveries.kind/channel`、`notification_attempts.outcome`）是下一批。`not_run`：full gate、远端 CI、真实 HTTP 联调。
 - 2026-11-26 FE 文本在途发送守卫已合入 `main@dad2397`（`442b376`，2 文件 +52/−1）：`ConversationsView.vue` 的 `canSubmitReply` 补 `!sendingReply.value`——此前媒体路径 `canSubmitMedia` 已有 `!sendingMedia`，文本路径的提交守卫没挡，上一请求返回前二次提交会再 mint 一个 `client_message_id`；现在发送按钮与 `sendReply` 守卫都在在途期间拦住。**不做内容级去重**：相同文本在上一请求落定后仍是合法新发送，去重会误伤正常业务。回归 `ConversationsView.test.ts` 新增两例：文本在途第二次点击不发第二个请求（断言按钮 `disabled` + `sendConversationText` `calledTimes(1)`）、媒体在途同样被挡。合后 `pnpm test tests/ConversationsView.test.ts` → **45 passed / exit 0**，admin 全量 **413 passed**；Arch PASS + QA PASS。`not_run`：真实 HTTP/后端联调、E2E。
 - 2026-11-26 G6-P1 六列字节精确已合入 `main@ca8cd99`（`6eba5d1`，4 文件 +457/−6：3 个 `models.py` 同步 + 迁移 `c4d8f2a6e1b9`（接 `b7c1e9a4d2f6`）+ 回归）。范围 5 表 6 列：`keyword_rules.mode`、`keyword_rule_versions.mode`、`keyword_scan_runs.mode`、`notification_deliveries.kind`+`channel`（同表合成一条 `ALTER`）、`notification_attempts.outcome`；**只同步 ORM CHECK，DTO/服务/契约零改动，值集一个没增删**，`messages.kind`（`b7d4e9c1a2f3`）未碰。验收：QA 专库往返五步 exit 0、定向 **45 passed / exit 0**、contracts **62 passed / 16 skipped**（未开强制开关）；合后 Plan 在 `REQUIRE_MYSQL_TESTS=1` 下重跑 contracts → **78 passed / exit 0**（此前被跳过的 16 条 DB 门控用例真跑）、`alembic heads` 单头 `c4d8f2a6e1b9`、`make docs-check` 267/0；专库已 DROP、`db_remaining=0`。BE 首轮 1 红是 `keyword_rule_versions.mode` 为 `VARCHAR(8)` 时拿 `contains` 做尾空格基准被截断、没走到 CHECK，改用 `exact` 后 81/81——测试基线取值问题，不是约束漏洞。`not_run`：全量 pytest、`make check-db`、远端 CI、真实 HTTP。
+- 2026-11-26 G6 第三批 3a 八列字节精确已合入 `main@691dee6`（`c519e7c`，5 文件 +488/−9：3 个 `models.py` 同步 + 迁移 `d8a4e2f6c1b3`（接 `c4d8f2a6e1b9`）+ 回归 316 行）。八列：`job_runs.status`/`.initiator_type`、`platform_job_runs.status`/`.initiator_type`、`api_keys.status`、`auth_sessions.status`、`platform_sessions.status`、`support_sessions.status`；两张作业表各自 `status` 与 `initiator_type` 合成**一条 `ALTER`**，不留同表 CHECK 半收紧窗口；**值集只换比较方式、一个没增删**，down 恢复原 `IN (...)`。验收：QA 专库往返五步 exit 0、定向 **58 passed / exit 0（53.38s）**、contracts 在 `REQUIRE_MYSQL_TESTS=1` 下 **78 passed / exit 0（24.23s）**、`alembic heads` 单头 `d8a4e2f6c1b3`、`db_remaining=0`、锁已释放；Arch PASS 四项判点（值集未变、两作业表双 CHECK 同进同退、down 恢复 legacy `IN`、兄弟约束存活）。`not_run`：full gate、远端 CI、真实 HTTP。
+- 2026-11-26 G6 第三批 3b 七列字节精确已合入 `main@fc89674`（`c02afbe`，7 文件 +541/−7：5 个 `models.py` 同步 + 迁移 `e3b7a9c14d28`（接 `d8a4e2f6c1b3`）+ 回归 372 行）。5 表 7 列：`message_reconciliation_records.target_status`+`.evidence_kind`（同表合成一条 `ALTER`）、`business_connections.provider`、`provider_configs.provider`、`files.purpose`、`contact_imports.source_kind`、`export_jobs.dataset`；**只换比较方式、值集不变**，不碰同表复合 CHECK（`chk_files_creator_shape`、`chk_files_upload_terminal_shape`、`chk_contact_imports_source_shape`、`chk_business_connections_status`）；首条 DDL 前按 `CAST(col AS BINARY)` 预检存量，发现非规范即列 HEX 中止；down 逐字恢复原 `IN (...)`。验收：QA **58 passed** + contracts 在 `REQUIRE_MYSQL_TESTS=1` 下 **78 passed / exit 0**、Arch PASS；down 在真库验过七条子句回 legacy `IN` 且 raw `'EVOLUTION'` 可写回；专库已 DROP、`db_remaining=0`、锁释放。`not_run`：全量 pytest、`make check-db`、远端 CI、真实 HTTP。
 
 ## 1. 本轮文档任务
 
@@ -778,9 +780,9 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - [x] merged into main via PR #3（merge commit `bc3fed1`，2026-11-24）；local independent review PASS（3 轮，0 findings）；远端 CI **not_run**（GitHub Actions billing/限额）。证据：[审查报告](AUD04-REV003-REVIEW.md)。
 - 证据：[AUD-04 OpenAPI Coverage](AUD04-OPENAPI-COVERAGE.md)
 
-## G6 第三批审计台账（2026-11-26，全部「待收紧」）
+## G6 第三批审计台账（2026-11-26 建表；按批次推进，3a/3b 已收紧）
 
-来源：后端BE 只读审计（AST 扫 `Service/app/**/models.py` 的 117 条 CHECK）；本文档Docs 独立复扫源码核对，117 条 = 已字节精确 24 + legacy 单列枚举 42 + 复合 20 + 其它（数值范围/JSON 形状/非枚举条件）31，与 BE 的 42 条清单逐条对上。**约束名交叉核对（Docs 实测，更正 BE 报的 91）**：`migrations/versions/` 里的 `chk_*` 名去重后同样是 **117 个**，与 ORM 侧集合**完全一致**——「迁移有、ORM 无」与「ORM 有、迁移无」两个差集都是空。因此 live DB 核对只剩一项待做：**同名约束的表达式是否与 ORM 当前定义一致**（这要连库看 `information_schema.check_constraints`，等窗口）。**本表每一行当前仍是大小写不敏感 `IN (...)`，状态一律「待收紧」，没有任何一列已收紧。** 收紧口径沿用 P0/P1 模板：值集只换比较方式、不增删；HEX 预检在首条 DDL 前中止；同表单条 `DROP+ADD`；down 恢复原 `IN (...)`。下面批次划分是本文档按「每笔 ≤10 列」给的建议，最终批次由 Chief 定。
+来源：后端BE 只读审计（AST 扫 `Service/app/**/models.py` 的 117 条 CHECK）；本文档Docs 独立复扫源码核对，117 条 = 已字节精确 24 + legacy 单列枚举 42 + 复合 20 + 其它（数值范围/JSON 形状/非枚举条件）31，与 BE 的 42 条清单逐条对上。**约束名交叉核对（Docs 实测，更正 BE 报的 91）**：`migrations/versions/` 里的 `chk_*` 名去重后同样是 **117 个**，与 ORM 侧集合**完全一致**——「迁移有、ORM 无」与「ORM 有、迁移无」两个差集都是空。因此 live DB 核对只剩一项待做：**同名约束的表达式是否与 ORM 当前定义一致**（这要连库看 `information_schema.check_constraints`，等窗口）。**本表建表时每一行仍是大小写不敏感 `IN (...)`、状态一律「待收紧」；截至 3b 合入，3a 八列 + 3b 七列已字节精确（见批次列），其余批次待开工。** 收紧口径沿用 P0/P1 模板：值集只换比较方式、不增删；HEX 预检在首条 DDL 前中止；同表单条 `DROP+ADD`；down 恢复原 `IN (...)`。下面批次划分是本文档按「每笔 ≤10 列」给的建议，最终批次由 Chief 定。
 
 **真库核对已完成（2026-11-26，Docs 实测，绑 `main@ba548fc`）**：唯一后缀库 `wa_docs_g6b3_1795684372_test`，`alembic upgrade head` exit 0 后逐条比对，跑完 DROP、`db_remaining=0`。结果——ORM **117** 条对 DB **117** 条；**「DB 有、ORM 无」= 0**（没有迁移遗留而 ORM 已抹掉的隐藏约束）、**「ORM 有、DB 无」= 0**（没有声明缺失）；117 条里有 44 条同名约束文本有差异，经归一（大小写、反引号、`_utf8mb4` 前缀、`as char charset binary`、空白与括号、单元素 `IN (x)`→`=x`、`NOT bool`→`0 = bool`）后**语义漂移 0**；2 条 f-string 动态表达式（`business_connections.status` 走 `_STATE_BINARY_SQL`、`connection_events.to_state` 走 `_STATE_SQL`）无法从字面量比对、跳过。**因此本台账已从「源码推断」升级为「真库证据」**，唯一未覆盖项就是上述 2 条动态表达式。复跑：`flock -n -E 75 /var/tmp/wa-d10-serial.lock bash Service/runtime/run-g6b3-audit.sh`（flock 内自建唯一后缀库、跑完自动 DROP）。
 
@@ -796,13 +798,13 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 | 3a（已合 `main@691dee6`） | `auth_sessions.status` | `chk_auth_sessions_status` | active/revoked/expired |
 | 3a（已合 `main@691dee6`） | `platform_sessions.status` | `chk_platform_sessions_status` | active/revoked/expired |
 | 3a（已合 `main@691dee6`） | `support_sessions.status` | `chk_support_sessions_status` | active/revoked/expired |
-| 3b（待开工） | `message_reconciliation_records.target_status` | `chk_message_reconciliation_records_target` | accepted/delivered/read/failed |
-| 3b（待开工） | `message_reconciliation_records.evidence_kind` | `chk_message_reconciliation_records_evidence` | provider_export/support_ticket |
-| 3b（待开工） | `business_connections.provider` | `chk_business_connections_provider` | evolution |
-| 3b（待开工） | `provider_configs.provider` | `chk_provider_configs_provider` | evolution |
-| 3b（待开工） | `files.purpose` | `chk_files_purpose` | contact_import/export/message_attachment |
-| 3b（待开工） | `contact_imports.source_kind` | `chk_contact_imports_source_kind` | manual/csv/xls/xlsx |
-| 3b（待开工） | `export_jobs.dataset` | `chk_export_jobs_dataset` | import_errors/contacts/privacy_contact |
+| 3b（已合 `main@fc89674`） | `message_reconciliation_records.target_status` | `chk_message_reconciliation_records_target` | accepted/delivered/read/failed |
+| 3b（已合 `main@fc89674`） | `message_reconciliation_records.evidence_kind` | `chk_message_reconciliation_records_evidence` | provider_export/support_ticket |
+| 3b（已合 `main@fc89674`） | `business_connections.provider` | `chk_business_connections_provider` | evolution |
+| 3b（已合 `main@fc89674`） | `provider_configs.provider` | `chk_provider_configs_provider` | evolution |
+| 3b（已合 `main@fc89674`） | `files.purpose` | `chk_files_purpose` | contact_import/export/message_attachment |
+| 3b（已合 `main@fc89674`） | `contact_imports.source_kind` | `chk_contact_imports_source_kind` | manual/csv/xls/xlsx |
+| 3b（已合 `main@fc89674`） | `export_jobs.dataset` | `chk_export_jobs_dataset` | import_errors/contacts/privacy_contact |
 | 3c（待开工） | `audit_logs.actor_type` | `chk_audit_logs_actor_type` | member/api_key/system |
 | 3c（待开工） | `audit_logs.result` | `chk_audit_logs_result` | success/failure |
 | 3c（待开工） | `platform_audit_logs.actor_type` | `chk_platform_audit_logs_actor_type` | platform_member/system |
@@ -865,7 +867,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 ### 5. 批次与笔数（Chief 2026-11-26 定）
 
-**45 条**按「每笔 ≤10 列」分 **7 笔 + 1 次判定**：3a（8 列，**已合 `main@691dee6`**）、3b（7）、3c（9）、3d（7）、3e（6）、3f（5）、3h（**3 列**：2 条形态不同的补漏 + 3g 判定补入的 `delivery_attempts.outcome`）；**3g 对 8 个含枚举复合 CHECK 逐条判定、不写迁移**——7 条保留原结构（按列归属挂复验），1 条（`delivery_attempts.outcome`）判定收紧并移入 3h。数字变为 45 是 3g 判定补入，不是审计漏项。
+**45 条**按「每笔 ≤10 列」分 **7 笔 + 1 次判定**：3a（8 列，**已合 `main@691dee6`**）、3b（7 列，**已合 `main@fc89674`**）、3c（9）、3d（7）、3e（6）、3f（5）、3h（**3 列**：2 条形态不同的补漏 + 3g 判定补入的 `delivery_attempts.outcome`）；**3g 对 8 个含枚举复合 CHECK 逐条判定、不写迁移**——7 条保留原结构（按列归属挂复验），1 条（`delivery_attempts.outcome`）判定收紧并移入 3h。数字变为 45 是 3g 判定补入，不是审计漏项。
 
 4 个 stage 的装法：stage 1 = 3a；stage 2 = 3b + 3c；stage 3 = 3d + 3e + 3f + 3h；stage 4 = 3g 判定 + 收口 + 终局门禁。
 
