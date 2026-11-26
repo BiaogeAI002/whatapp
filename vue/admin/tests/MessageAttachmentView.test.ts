@@ -4,9 +4,13 @@ import ElementPlus from 'element-plus'
 import { api } from '@wa/api-client'
 import MessageAttachmentView from
   '../src/features/workspace/components/MessageAttachmentView.vue'
+import { resetMediaPreviewBudget } from
+  '../src/features/workspace/mediaPreviewBudget'
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  resetMediaPreviewBudget()
 })
 
 describe('MessageAttachmentView', () => {
@@ -360,5 +364,104 @@ describe('MessageAttachmentView in-flight guard', () => {
 
     expect(create).not.toHaveBeenCalled()
     expect(anchorClick).not.toHaveBeenCalled()
+  })
+})
+
+class FakeIntersectionObserver {
+  static instances: FakeIntersectionObserver[] = []
+  elements = new Set<Element>()
+  private callback: IntersectionObserverCallback
+
+  constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback
+    FakeIntersectionObserver.instances.push(this)
+  }
+
+  observe(element: Element) {
+    this.elements.add(element)
+  }
+
+  unobserve(element: Element) {
+    this.elements.delete(element)
+  }
+
+  disconnect() {
+    this.elements.clear()
+  }
+
+  takeRecords() {
+    return []
+  }
+
+  static intersectAll() {
+    for (const observer of FakeIntersectionObserver.instances) {
+      const entries = [...observer.elements].map(target => ({
+        isIntersecting: true,
+        target,
+      })) as IntersectionObserverEntry[]
+      observer.callback(entries, observer as unknown as IntersectionObserver)
+    }
+  }
+}
+
+describe('MessageAttachmentView image budget', () => {
+  it('defers an image load until the attachment is near the viewport', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    FakeIntersectionObserver.instances = []
+    const ticket = vi
+      .spyOn(api, 'createMessageAttachmentTicket')
+      .mockResolvedValue(pdfTicketEnvelope)
+    vi.spyOn(api, 'downloadPrivateBlob').mockResolvedValue(
+      new Blob(['image'], { type: 'image/png' }),
+    )
+    stubObjectUrl('blob:lazy-image')
+
+    const wrapper = mount(MessageAttachmentView, {
+      props: { messageId: 'message-1', attachment: imageAttachment() },
+      global: { plugins: [ElementPlus] },
+    })
+    await flushPromises()
+    expect(ticket).not.toHaveBeenCalled()
+    expect(wrapper.find('img').exists()).toBe(false)
+
+    FakeIntersectionObserver.intersectAll()
+    await flushPromises()
+    expect(ticket).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('img').attributes('src')).toBe('blob:lazy-image')
+  })
+
+  it('revokes the oldest preview when more than eight are retained', async () => {
+    const urls = Array.from({ length: 10 }, (_, index) => `blob:image-${index}`)
+    let created = 0
+    const { revoke } = stubObjectUrl('unused')
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => urls[created++]),
+    })
+    vi.spyOn(api, 'createMessageAttachmentTicket').mockResolvedValue(
+      pdfTicketEnvelope,
+    )
+    vi.spyOn(api, 'downloadPrivateBlob').mockResolvedValue(
+      new Blob(['image'], { type: 'image/png' }),
+    )
+
+    const wrappers = Array.from({ length: 9 }, () =>
+      mount(MessageAttachmentView, {
+        props: { messageId: 'message-1', attachment: imageAttachment() },
+        global: { plugins: [ElementPlus] },
+      }),
+    )
+    await flushPromises()
+
+    expect(revoke).toHaveBeenCalledWith('blob:image-0')
+    const evicted = wrappers[0]
+    expect(evicted.find('img').exists()).toBe(false)
+    const reload = evicted
+      .findAll('button')
+      .find(button => button.text() === '加载图片')
+    expect(reload).toBeTruthy()
+    await reload!.trigger('click')
+    await flushPromises()
+    expect(evicted.find('img').attributes('src')).toBe('blob:image-9')
   })
 })

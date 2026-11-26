@@ -4,6 +4,12 @@ import {
   api,
   type MessageAttachmentView as AttachmentView,
 } from '@wa/api-client'
+import {
+  observeNearViewport,
+  releasePreview,
+  retainPreview,
+  withPreviewSlot,
+} from '../mediaPreviewBudget'
 
 const props = defineProps<{
   messageId: string
@@ -14,12 +20,20 @@ const objectUrl = ref('')
 const loading = ref(false)
 const failed = ref(false)
 const showPdf = ref(false)
+const imageHost = ref()
+
+let nextPreviewId = 0
+const previewId = `media-preview-${++nextPreviewId}-${Math.random()
+  .toString(36)
+  .slice(2)}`
 
 const isPdf = computed(
   () =>
     props.attachment.media_type === 'document'
     && props.attachment.mime === 'application/pdf',
 )
+
+const isImage = computed(() => props.attachment.media_type === 'image')
 
 const statusText = computed(() => {
   const labels: Record<AttachmentView['status'], string> = {
@@ -52,6 +66,7 @@ function invalidatePending(clearPreview: boolean) {
   generation += 1
   loading.value = false
   if (clearPreview) {
+    releasePreview(previewId)
     resetObjectUrl()
     showPdf.value = false
   }
@@ -63,11 +78,20 @@ async function loadBlob(download: boolean) {
   loading.value = true
   failed.value = false
   try {
-    const ticket = await api.createMessageAttachmentTicket(props.messageId)
-    const blob = await api.downloadPrivateBlob(ticket.data.ticket_url)
+    const blob = await withPreviewSlot(async () => {
+      if (current !== generation) throw new Error('preview cancelled')
+      const ticket = await api.createMessageAttachmentTicket(props.messageId)
+      return api.downloadPrivateBlob(ticket.data.ticket_url)
+    })
     if (current !== generation) return
     resetObjectUrl()
     objectUrl.value = globalThis.URL.createObjectURL(blob)
+    // Keeps at most eight previews alive; the oldest one is revoked and falls
+    // back to the explicit "加载图片" control.
+    retainPreview(previewId, () => {
+      resetObjectUrl()
+      showPdf.value = false
+    })
     if (download && props.attachment.media_type === 'document') {
       const link = globalThis.document.createElement('a')
       link.href = objectUrl.value
@@ -87,6 +111,29 @@ async function previewPdf() {
   if (!objectUrl.value && !loading.value) await loadBlob(false)
 }
 
+function loadImagePreview() {
+  void loadBlob(false)
+}
+
+let stopObserving: (() => void) | undefined
+
+function observeImage() {
+  const host = imageHost.value
+  if (!host) return
+  stopObserving?.()
+  stopObserving = observeNearViewport(host, () => {
+    if (
+      objectUrl.value
+      || loading.value
+      || failed.value
+      || !props.attachment.downloadable
+    ) {
+      return
+    }
+    void loadBlob(false)
+  })
+}
+
 watch(
   () => props.attachment.downloadable,
   downloadable => {
@@ -96,13 +143,15 @@ watch(
 
 onMounted(() => {
   if (
-    props.attachment.status === 'ready' &&
-    props.attachment.media_type === 'image'
+    props.attachment.status === 'ready'
+    && props.attachment.media_type === 'image'
   ) {
-    void loadBlob(true)
+    observeImage()
   }
 })
+
 onBeforeUnmount(() => {
+  stopObserving?.()
   invalidatePending(true)
 })
 </script>
@@ -123,11 +172,22 @@ onBeforeUnmount(() => {
       :closable="false"
       show-icon
     />
-    <img
-      v-if="attachment.media_type === 'image' && objectUrl"
-      :src="objectUrl"
-      :alt="attachment.filename ?? '图片消息'"
-    />
+    <div v-if="isImage" ref="imageHost" class="message-attachment-image">
+      <img
+        v-if="objectUrl"
+        :src="objectUrl"
+        :alt="attachment.filename ?? '图片消息'"
+        loading="lazy"
+        decoding="async"
+      />
+      <small v-else-if="loading" class="message-attachment-hint">图片加载中…</small>
+      <el-button
+        v-else-if="attachment.status === 'ready' && attachment.downloadable"
+        @click="loadImagePreview"
+      >
+        {{ failed ? '重试加载图片' : '加载图片' }}
+      </el-button>
+    </div>
     <template v-if="isPdf && attachment.downloadable">
       <div class="message-attachment-actions">
         <el-button :loading="loading" @click="previewPdf">预览 PDF</el-button>
@@ -161,6 +221,21 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.message-attachment-image {
+  max-width: 100%;
+}
+
+.message-attachment img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #f2f4f7;
+}
+
 .message-attachment-actions {
   display: flex;
   flex-wrap: wrap;
