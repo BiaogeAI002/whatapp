@@ -132,8 +132,13 @@ class PrivacyEraseReceipt(Base, TenantIDMixin, IDMixin):
     )
     error_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (
+        # G6-3f：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
+        # phase_shape 仍做字段组合判定，本列值域收紧后由它守门，结构不动。
         CheckConstraint(
-            "phase in ('preflight','files','database','succeeded','failed')",
+            "CAST(phase AS BINARY) IN "
+            "(CAST('preflight' AS BINARY), CAST('files' AS BINARY), "
+            "CAST('database' AS BINARY), CAST('succeeded' AS BINARY), "
+            "CAST('failed' AS BINARY))",
             name="chk_privacy_erase_receipts_phase",
         ),
         CheckConstraint(
@@ -204,13 +209,20 @@ class PrivacyEraseFile(Base, TenantIDMixin, IDMixin):
     )
     error_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (
+        # G6-3f：字节精确，拒绝大小写变体（ai_ci 会放过；NO PAD 下尾空格本来就不等）。
         CheckConstraint(
-            "reason in ('privacy_export','contact_export','import_source',"
-            "'import_errors_export','message_attachment')",
+            "CAST(reason AS BINARY) IN "
+            "(CAST('privacy_export' AS BINARY), CAST('contact_export' AS BINARY), "
+            "CAST('import_source' AS BINARY), "
+            "CAST('import_errors_export' AS BINARY), "
+            "CAST('message_attachment' AS BINARY))",
             name="chk_privacy_erase_files_reason",
         ),
+        # status_shape 仍做 error_code 组合判定，本列值域收紧后由它守门，结构不动。
         CheckConstraint(
-            "status in ('pending','deleted','failed')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('deleted' AS BINARY), "
+            "CAST('failed' AS BINARY))",
             name="chk_privacy_erase_files_status",
         ),
         CheckConstraint(

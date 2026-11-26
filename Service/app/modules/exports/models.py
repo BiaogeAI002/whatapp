@@ -100,8 +100,9 @@ class DownloadTicket(Base, TenantIDMixin, IDMixin):
             "ticket_hash",
             name="uq_download_tickets_hash",
         ),
+        # G6-3h：字节精确；单值，原式为等号，这里用同形的 IN 单元素。
         CheckConstraint(
-            "subject_type='member'",
+            "CAST(subject_type AS BINARY) IN (CAST('member' AS BINARY))",
             name="chk_download_tickets_subject_type",
         ),
         Index(
