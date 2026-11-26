@@ -31,6 +31,7 @@
 | 12.1 | [审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md) | GPT 技术复查、用户 DEC 批准、外部证据和生产上线门槛 |
 | 12.2 | [影响登记表](delivery/IMPACT-REGISTER.md) | 已完成批次对其他功能、契约、前端、数据、观测和审核状态的影响 |
 | 12.3 | [开发方向门禁](delivery/DEVELOPMENT-DIRECTION-GUARD.md) | 下一任务准入、文档权威顺序、全库审计和已废止的错误开发方向 |
+| 12.4 | [分支归档表](delivery/BRANCH-ARCHIVE.md) | 删除分支/worktree 前的必填记录：tip SHA、内容去向、文件级证据与删除日期；无记录不删 |
 | 13 | [AI 协作规则](AI-RULES.md) / [AGENTS.md](../AGENTS.md) | 阅读顺序、变更纪律、禁止猜测、证据与交接 |
 | 14 | [追踪矩阵](traceability.json) | 可机读的需求 -> 证据 -> 流程/状态 -> 数据 -> API -> 验收 -> 任务映射 |
 | 15 | [工作记录](WORK-LOG.md) | 本轮输出、检查结果、未完成的产品决策 |
@@ -51,7 +52,7 @@
 - 功能基线：22 个功能组、66 条细分需求；观察事实、建议规则和条件范围分列。
 - 推演基线：66 条 F 各有 API/数据/状态/失败路径/AC 记录；全部 66 图另有业务字段处理行。来源覆盖不等于实现完成，条件功能不因纸面推演而变为已冻结。
 - 原文档冻结轮次只交付文档；当前已有获批功能实现与验收。自有业务契约不等于供应商 API，也不保证兼容旧截图接口。
-- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；AUD-04 已将手写 `OPENAPI-31.json` 对齐到其合并时的 203 operations / 253 schemas；F06.02B 合并后为 204 operations / 254 schemas；D1 batch2 拆出 `RecipientFilterOutput` 与 `CampaignValidationError` 后当前为 204 operations / 256 schemas，并由 `scripts/check_openapi_coverage.py` / `make check-contract-coverage` 防止再次漂移；AUD-04 的 REV-003 本地独立复审已通过并合入 PR #3；REV-003 仍按契约变更触发，PR #14 的机读增量独立签审已 PASS（范围限于附件票据响应与 `MessageView` 必填性），见[审核登记](delivery/REVIEW-APPROVAL-REGISTER.md#rev-003-openapi-一致性)。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
+- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；AUD-04 已将手写 `OPENAPI-31.json` 对齐到其合并时的 203 operations / 253 schemas；F06.02B 合并后为 204 operations / 254 schemas；D1 batch2 拆出 `RecipientFilterOutput` 与 `CampaignValidationError` 后为 204 operations / 256 schemas；后续批次的声明增量为当前 **204 operations / 260 schemas**（2026-11-26 在 `main@b6341aa` 以 `make check-contract-coverage` 实测），并由 `scripts/check_openapi_coverage.py` / `make check-contract-coverage` 防止再次漂移；AUD-04 的 REV-003 本地独立复审已通过并合入 PR #3；REV-003 仍按契约变更触发，PR #14 的机读增量独立签审已 PASS（范围限于附件票据响应与 `MessageView` 必填性），见[审核登记](delivery/REVIEW-APPROVAL-REGISTER.md#rev-003-openapi-一致性)。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
 - 未取得用户批准、外部能力核实和相应契约细化前，不创建产品骨架或运行旧部署命令。
 
 历史参考：[总体实施方案 V1](superpowers/plans/2026-09-13-whatsapp-platform-v1.md)。其技术栈、周期和合并建议均保留为历史候选，不升级为批准决定。
