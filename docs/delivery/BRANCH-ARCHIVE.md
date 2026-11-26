@@ -318,3 +318,75 @@
 | `rescue/b323-flk1-readme` | `a5eeb445` | 保全 detached b323 的 `docs/README.md` 悬空链接改动；手册原稿未找到 | **保留**（待原稿） |
 
 - 说明：`fix-fe-vitest-unocss-inspector` 已按 QA 签、Arch 无需终审的工具配置口径合入 `4c94420`，不再占「保留」名额；当前保留口径以本节为准：`rescue/*` 两支 + `qa-p2-template-worker`。
+
+### 9.7 表内未覆盖的现存分支补登（2026-11-26 23:15 复核）
+
+删除时非 main 共 132 支，其中 **5 支表内无记录**；按 9.5 的「有记录才删」前置，**未删是对的**，本轮补登：
+
+| 分支 | tip | 内容去向 | 状态 |
+| --- | --- | --- | --- |
+| `docs-archive-night-branches` | `c22a376` | 盘点后新增分支的登记节（+18，9.6 的来源）→ merge `5adfdbc` | 归档候选 |
+| `docs-dec-status-4` | `8c6076a` | DEC 批准措辞对齐 + traceability 决策同步（4 文件 +27/−25）→ merge `792c917` | 归档候选（worktree 干净，移除后才可删） |
+| `fix/dec06-catalog-comment` | `2bd82df` | `catalog.ts` 注释改「DEC06 未批准」（+1/−1）→ merge `c223548` | 归档候选（worktree 干净） |
+| `fix/dec07-jobs-comment` | `0e7bc70` | `jobs.py` docstring 写明 DEC07-A 邮件已批（+2/−1）→ merge `d38e2dd` | 归档候选（worktree 干净） |
+| `fix/capabilities-send-template-default` | `3fb1dda` | `send_template` 视图默认值改 `unverified`（2 文件 +14/−4），**未合，领先 main 1 提交** | **进行中**（worktree 占用，干净） |
+
+- 本轮归档工作自身产生的 2 支（基线 `main@d57dad9`）：`docs/branch-archive-coverage-fix@945daa6`（9.1/9.4 修正 +23/−8，已 merge `02b0ef4`，归档候选）、`docs/branch-delete-record-2026-11-26@0e1ecd6`（本文件第十节，**未合**）。
+- 复核后计数：`refs/heads/` **134** 条（含 `main` 与本轮自助支）→ 非 main **133**。此后凡「现存但表内无记录」的分支，先按 9.5 补登，才可进入删除候选——本轮 42 支删除正是靠这条前置才没有误删。
+
+## 十、删除记录（2026-11-26 23:13，42 支）
+
+- **依据**：这 42 支的 tip 均为 `main` 祖先（内容已在 `main`）、不被任何 worktree 占用、且本表有记录；按 Chief 授权删除。**指针可由 tip SHA 重建**：`git branch <分支名> <tip-sha>`，不需要保留孤儿对象之外的任何东西。
+- **口径**：只删 `refs/heads/` 指针；不 `git clean`、不删任何 worktree、不推送 origin。删除时 `main` 未动，仍是 `d57dad9`。原始日志曾落在 `/tmp/branch-delete-log.txt`（易失），此后以本表为唯一留存。
+- **清单（42 行，原样取自删除日志，行序照抄）**：
+
+| # | 分支 | tip SHA |
+| --- | --- | --- |
+| 1 | `chore/ciphertext-key-preflight` | `8551f7ecf2c302839bb6cc78591cc56c2a52a0e8` |
+| 2 | `chore/compose-logging-cap` | `eb81af4e2a0c04290683daaff366c47d5685dc83` |
+| 3 | `chore/d3-worker-runtime` | `c7436b2bd642b47df2c08894b0a8c2d91686df6a` |
+| 4 | `contract/rev003-decl` | `f71dfa7fcc61efb5a626489f4c5e04688d5a01f9` |
+| 5 | `docs-archive-arch-sync` | `22f480e2e0cc88ebe97959059364bbf658122e28` |
+| 6 | `docs-branch-archive-full` | `7d8e1d35a7c7447fb685ec9c2712ca5698b5589c` |
+| 7 | `docs-debt-ledger-counts` | `bf9f6d41cc4db051464ac0b833c8cfae0be5f691` |
+| 8 | `docs-g5-sdk-compat` | `9068a38c6fefcd458f55f6d1e76ed03b849bbd0f` |
+| 9 | `docs-ledger-e5-16green` | `b5c8e4cfa091953376b778f79d7cdd2a28c2816e` |
+| 10 | `docs-ledger-e5b-p1` | `b1de539aabb503a48df7340e24a3b14d739b0fb7` |
+| 11 | `docs-ledger-flk1-datapoint` | `5145f8b9cc3149ee20d9c4e9038bafa3735b01b3` |
+| 12 | `docs-ledger-g9-skip` | `8486bcbd819bf2ed1407c63195cee43c51836f1c` |
+| 13 | `docs-schema-counts` | `2ce5c96b384dd06dacdc719ffe04deb5c0a22f8a` |
+| 14 | `docs/d2-g1-closeout` | `d8929b8bf61b20f2da5c31d629893791fbe785ce` |
+| 15 | `docs/d3-close-d9-probe` | `0e2f02946b9e1307bbf071097f109ff0fdd6ec9e` |
+| 16 | `docs/d3-closeout-and-env` | `6bbbb7f9a134de341202125622e29e8d7f15775d` |
+| 17 | `docs/d3-entry-defect` | `15a3f78fa0d31af74963341c55e483ebe9eab419` |
+| 18 | `docs/d9-close` | `5eb43c1804e96c7a72afe83489b7e5f5f4cf607e` |
+| 19 | `docs/d9-limits-prose-v2` | `9937ff11309676c914176f984a6150485cc35630` |
+| 20 | `docs/debt-d1-closeout-main` | `545dfa70751c0c15de9d866f8ea43745cf48e867` |
+| 21 | `docs/debt-ledger-d1-d8` | `5b4e3a2f07937a34cfd441b3da8f956da69c8c85` |
+| 22 | `docs/media-scope-gate-labels` | `a32739f106a050815d60082cc968fa3ece1cf34e` |
+| 23 | `docs/post-merge-ledger` | `4a13daa73575fb3728c2cd2d2a081f3bb179d4ce` |
+| 24 | `docs/t04c-contract-freeze` | `27a029a4c063f55c1cf863896f8f984364eec099` |
+| 25 | `docs/t04c-decisions-v2` | `f2f6eb6b1e815f56bb0735d75b72b024cb4e0325` |
+| 26 | `docs/t04c-gate-and-contract-baseline` | `22fad67f253d3d67bd58dd6f4186286d70d660c2` |
+| 27 | `docs/t04c-stage3-ledger` | `b450ae02e45e1d3a168235674c6150f2954cc600` |
+| 28 | `docs/work-log-db-incident` | `45651830276dc6f0d2555659fca483784f1cbb95` |
+| 29 | `docs/work-log-g6-3d` | `99dcb838ca73ed6a9911491bd8e839da51911e3f` |
+| 30 | `docs/work-log-g6-3d-docs` | `9233de32984244840c96b22299ae65cee3321ec6` |
+| 31 | `docs/work-log-g6-closeout` | `2895493cab69063f2d7bf09444de799bf84d7a02` |
+| 32 | `docs/work-log-g6-third-batch` | `bd659052530ad5570b247d84083d86e678fac6e2` |
+| 33 | `docs/work-log-night-batch` | `0c0bfe695a7527d0a1f21761e060c7b40eb5308a` |
+| 34 | `e5-idempotency-expiry` | `ef850ac6b66d085f7e2dba56c135ab12d7b7beec` |
+| 35 | `evidence-b-428-baseline-frozen` | `b7dcf7398c5e477d2616c7dc95ef916d0b7f2885` |
+| 36 | `feat/picker-e2e-real` | `eab76eee01fa3206e79afb11ac88a17e72755d75` |
+| 37 | `fix/debt-d5-fixtures-rebased` | `75dbf400383ad59679876a8e390c579673eae2dd` |
+| 38 | `fix/g6-b3e-internal-bytes` | `2d95efe4fb9bb900fb2fb0148c035af5496128a4` |
+| 39 | `g7-verify-drift` | `2864be9c58cc83f5607f9fa35170c8dd3dac66ef` |
+| 40 | `infra-env-readme-port` | `d2d153efbdf9d3b0a6fae6f29371dc0e72fd7299` |
+| 41 | `test/ac0602-media-e2e` | `e6f255dd5b9ece9963381c6cd16b0c6e0e57c9f6` |
+| 42 | `tmp-adr-merge` | `5ef5ef973e10ed5ebec6c4ab41fdec1b2c414dc1` |
+
+- **未删的 2 支（表内标「保留」，待用户单独批）**：
+  - `rescue/b323-flk1-readme` @ `a5eeb4457a2967cb886e24708fcf40c1e46836c6` —— 保全 detached b323 的 `docs/README.md` 悬空链接改动，手册原稿未找到。
+  - `rescue/qa-p2-template-worker` @ `8aa4a0a383d11eca7a0754f5a06dc36b9fa36eac` —— 与 `qa-p2-template-worker` 同 tip，保全原 QA 工作支；断言已由 `177e71a` 移植，逐字未合。
+- **删除后计数**（2026-11-26 23:13 实测）：非 main 分支 **132** 支（含 `main` 共 **133**）；worktree **122 条**（`git worktree list`）= **116 个挂分支 + 6 个 detached**，本轮**一个未移除**，`git worktree list --porcelain` 中 `prunable` 与 `locked` 均为 0。
+- **可恢复性**：分支指针被删不影响对象存活期（`main` 已包含这些提交，全部可达），因此上表 SHA 长期可用，不会触发 `git gc` 回收。
