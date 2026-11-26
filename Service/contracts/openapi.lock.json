@@ -29059,7 +29059,7 @@
     },
     "/api/v1/message-attachments": {
       "get": {
-        "description": "D11：本人已就绪的外发附件历史；只读，不签票据，不复用 /files。\n\n不提供下载/预览/删除；“可选”不代表可发送，发送端仍实时校验会话、联系人、\n连接、能力、文件状态与额度。",
+        "description": "D11：本人已就绪的外发附件历史；只读，不签票据，不复用 /files。\n\n权限：M 会话 + `messages.send`，不要求 `files.read`。\n`limit` 非法（越界/非整数）→ 422 VALIDATION_FAILED；游标畸形/篡改/越域\n→ 400 INVALID_REQUEST。成功响应带 `Cache-Control: private, no-store`。\n\n不提供下载/预览/删除；“可选”不代表可发送，发送端仍实时校验会话、联系人、\n连接、能力、文件状态与额度。",
         "operationId": "list_message_attachments_api_v1_message_attachments_get",
         "parameters": [
           {
@@ -29081,7 +29081,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 512,
                   "type": "string"
                 },
                 {
@@ -29101,7 +29100,15 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "private, no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {

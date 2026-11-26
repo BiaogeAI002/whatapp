@@ -1552,6 +1552,10 @@ export interface paths {
          * List Message Attachments
          * @description D11：本人已就绪的外发附件历史；只读，不签票据，不复用 /files。
          *
+         *     权限：M 会话 + `messages.send`，不要求 `files.read`。
+         *     `limit` 非法（越界/非整数）→ 422 VALIDATION_FAILED；游标畸形/篡改/越域
+         *     → 400 INVALID_REQUEST。成功响应带 `Cache-Control: private, no-store`。
+         *
          *     不提供下载/预览/删除；“可选”不代表可发送，发送端仍实时校验会话、联系人、
          *     连接、能力、文件状态与额度。
          */
@@ -20049,6 +20053,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description private, no-store */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {

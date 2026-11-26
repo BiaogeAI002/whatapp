@@ -166,6 +166,10 @@ def test_rejects_malformed_tampered_and_cross_member_cursors(
 
     assert _list(client, actor["csrf"], cursor="not-a-cursor").status_code == 400
     assert _list(client, actor["csrf"], cursor=good[:-2] + "AA").status_code == 400
+    # 超长游标不再被框架判 422：鉴权后统一按 400 INVALID_REQUEST。
+    too_long = _list(client, actor["csrf"], cursor="a" * 600)
+    assert too_long.status_code == 400
+    assert too_long.json()["error"]["code"] == "INVALID_REQUEST"
 
     other = login_in_tenant(actor["tenant"], login_name="d11-cross")
     cross = _list(client, other["csrf"], cursor=good)
