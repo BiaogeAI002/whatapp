@@ -637,6 +637,52 @@ describe('MessageAttachmentView image budget', () => {
     expect(revoke).toHaveBeenCalledWith('blob:image-0')
   })
 
+  it('does not release the new slot when an older request resolves late', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    FakeIntersectionObserver.instances = []
+    vi.spyOn(api, 'createMessageAttachmentTicket').mockResolvedValue(
+      pdfTicketEnvelope,
+    )
+    const first = deferredBlob()
+    const second = deferredBlob()
+    const blob = vi
+      .spyOn(api, 'downloadPrivateBlob')
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+    const { create } = stubObjectUrl('blob:reentry')
+
+    const wrapper = mount(MessageAttachmentView, {
+      props: { messageId: 'message-1', attachment: imageAttachment() },
+      global: { plugins: [ElementPlus] },
+    })
+    const host = wrapper.find('.message-attachment-image').element
+
+    FakeIntersectionObserver.emitFor(host, true)
+    await flushPromises()
+    expect(retainedPreviewCount()).toBe(1)
+    expect(blob).toHaveBeenCalledTimes(1)
+
+    FakeIntersectionObserver.emitFor(host, false)
+    await flushPromises()
+    expect(retainedPreviewCount()).toBe(0)
+
+    FakeIntersectionObserver.emitFor(host, true)
+    await flushPromises()
+    expect(retainedPreviewCount()).toBe(1)
+    expect(blob).toHaveBeenCalledTimes(2)
+
+    first.resolve(new Blob(['old'], { type: 'image/png' }))
+    await flushPromises()
+    // The stale request must neither create a URL nor release the newer slot.
+    expect(create).not.toHaveBeenCalled()
+    expect(retainedPreviewCount()).toBe(1)
+
+    second.resolve(new Blob(['new'], { type: 'image/png' }))
+    await flushPromises()
+    expect(wrapper.find('img').attributes('src')).toBe('blob:reentry')
+    expect(retainedPreviewCount()).toBe(1)
+  })
+
   it('keeps PDF previews outside the image budget', async () => {
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
     FakeIntersectionObserver.instances = []

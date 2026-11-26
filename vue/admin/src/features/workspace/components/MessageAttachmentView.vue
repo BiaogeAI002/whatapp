@@ -64,18 +64,27 @@ function resetObjectUrl() {
 // stops being downloadable, or the preview leaves the viewport), so a late
 // Blob never creates a URL and a cancelled queued item never fetches.
 let generation = 0
-let holdsImageSlot = false
+// The image slot belongs to one request generation, not to the component: when
+// the user leaves, re-enters and an old Blob resolves late, that old request
+// must never release the slot the newer request now holds.
+let imageSlotOwner: number | null = null
 
-function releasePreviewSlot() {
-  if (!holdsImageSlot) return
-  holdsImageSlot = false
+function releasePreviewSlotFor(owner: number) {
+  if (imageSlotOwner !== owner) return
+  imageSlotOwner = null
+  releaseImagePreviewSlot()
+}
+
+function releaseCurrentPreviewSlot() {
+  if (imageSlotOwner === null) return
+  imageSlotOwner = null
   releaseImagePreviewSlot()
 }
 
 function invalidatePending(clearPreview: boolean) {
   generation += 1
   loading.value = false
-  releasePreviewSlot()
+  releaseCurrentPreviewSlot()
   if (clearPreview) {
     resetObjectUrl()
     showPdf.value = false
@@ -94,10 +103,11 @@ async function loadBlob(download: boolean) {
       // visible previews are never evicted and the hard cap of eight holds.
       await acquireImagePreviewSlot()
       if (current !== generation) {
+        // This request queued and is now stale: hand the slot straight back.
         releaseImagePreviewSlot()
         return
       }
-      holdsImageSlot = true
+      imageSlotOwner = current
     }
     const blob = await withPreviewSlot(async () => {
       if (current !== generation) throw new Error('preview cancelled')
@@ -108,7 +118,7 @@ async function loadBlob(download: boolean) {
       return api.downloadPrivateBlob(ticket.data.ticket_url)
     })
     if (current !== generation) {
-      releasePreviewSlot()
+      releasePreviewSlotFor(current)
       return
     }
     resetObjectUrl()
@@ -120,7 +130,7 @@ async function loadBlob(download: boolean) {
       link.click()
     }
   } catch {
-    releasePreviewSlot()
+    releasePreviewSlotFor(current)
     if (current === generation) failed.value = true
   } finally {
     if (current === generation) loading.value = false
