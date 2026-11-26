@@ -948,4 +948,120 @@ describe('ConversationsView', () => {
       expect(document.body.textContent).toContain(expected)
     }
   })
+
+  it('shows a concise Chinese reason for known message failure codes', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [
+        {
+          ...messages[1]!,
+          status: 'failed',
+          error_code: 'recipient_snapshot_invalid',
+        },
+        {
+          ...mediaMessage,
+          status: 'failed',
+          error_code: 'media_file_unavailable',
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'failed-known',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(
+      wrapper.findAll('[data-test="message-failure-note"]'),
+    ).toHaveLength(2)
+    expect(wrapper.text()).toContain('收件人信息已失效')
+    expect(wrapper.text()).toContain('媒体文件已不可用')
+    expect(wrapper.text()).not.toContain('recipient_snapshot_invalid')
+    expect(wrapper.text()).not.toContain('media_file_unavailable')
+  })
+
+  it('falls back to the generic failure copy for unknown error codes', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [
+        {
+          ...mediaMessage,
+          status: 'failed',
+          error_code: 'provider_send_rejected',
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'failed-unknown',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(
+      wrapper.get('[data-test="message-failure-note"]').text(),
+    ).toContain('发送失败，不会自动重试')
+    expect(
+      wrapper.get('[data-test="message-failure-note"]').text(),
+    ).toContain('失败原因由服务端记录')
+    expect(wrapper.text()).not.toContain('provider_send_rejected')
+  })
+
+  it('falls back to the generic failure copy when error_code is null or missing', async () => {
+    const failedWithoutCode: MessageView = {
+      ...messages[1]!,
+      status: 'failed',
+    }
+    delete failedWithoutCode.error_code
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [
+        { ...messages[1]!, status: 'failed', error_code: null },
+        failedWithoutCode,
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'failed-missing-code',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    const notes = wrapper.findAll('[data-test="message-failure-note"]')
+    expect(notes).toHaveLength(2)
+    notes.forEach(note => {
+      expect(note.text()).toContain('发送失败，不会自动重试')
+      expect(note.text()).toContain('失败原因由服务端记录')
+    })
+  })
+
+  it('does not apply failure copy to queued, unknown or accepted messages', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: [
+        {
+          ...mediaMessage,
+          status: 'queued',
+          error_code: 'media_file_unavailable',
+        },
+        {
+          ...mediaMessage,
+          id: 'message-media-unknown',
+          status: 'unknown',
+          reconciliation_required: true,
+          error_code: 'media_file_unavailable',
+        },
+        {
+          ...mediaMessage,
+          id: 'message-media-accepted',
+          status: 'accepted',
+          error_code: 'recipient_snapshot_invalid',
+        },
+      ],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'not-failed',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(
+      wrapper.findAll('[data-test="message-failure-note"]'),
+    ).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('媒体文件已不可用')
+    expect(wrapper.text()).not.toContain('收件人信息已失效')
+    expect(wrapper.text()).toContain('发送中')
+    expect(wrapper.text()).toContain('待对账')
+    expect(wrapper.text()).toContain('已接受')
+  })
 })
