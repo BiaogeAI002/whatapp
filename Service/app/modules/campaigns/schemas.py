@@ -101,7 +101,8 @@ class RecipientFilterOutput(TypedDict):
 
 
 # 与 require_change 的“预设字段成对变更”同源；只写进 OpenAPI，运行时仍是 422。
-_PRESET_PAIR_REQUIRED = {
+# dict[str, list[str]] 因值类型不协变无法直接赋给 json_schema_extra 的 JsonValue，标注为 Any。
+_PRESET_PAIR_REQUIRED: dict[str, Any] = {
     "content_preset_id": ["content_preset_version"],
     "content_preset_version": ["content_preset_id"],
 }
