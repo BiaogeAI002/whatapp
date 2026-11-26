@@ -345,9 +345,13 @@ class MessageAttachment(Base, TenantIDMixin, IDMixin):
             "(CAST('image' AS BINARY), CAST('document' AS BINARY))",
             name="chk_message_attachments_media_type",
         ),
+        # G6-P0：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "status in "
-            "('pending_fetch','fetching','retrying','scanning','ready','rejected','failed')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('pending_fetch' AS BINARY), CAST('fetching' AS BINARY), "
+            "CAST('retrying' AS BINARY), CAST('scanning' AS BINARY), "
+            "CAST('ready' AS BINARY), CAST('rejected' AS BINARY), "
+            "CAST('failed' AS BINARY))",
             name="chk_message_attachments_status",
         ),
         CheckConstraint(

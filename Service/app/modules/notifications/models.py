@@ -64,9 +64,12 @@ class NotificationDelivery(Base, TenantIDMixin, IDMixin):
             "channel in ('email')",
             name="chk_notification_deliveries_channel",
         ),
+        # G6-P0：字节精确，拒绝大小写/空白/NUL 变体（默认 collation 会放过）。
         CheckConstraint(
-            "status in "
-            "('pending','processing','retrying','accepted','failed','unknown')",
+            "CAST(status AS BINARY) IN "
+            "(CAST('pending' AS BINARY), CAST('processing' AS BINARY), "
+            "CAST('retrying' AS BINARY), CAST('accepted' AS BINARY), "
+            "CAST('failed' AS BINARY), CAST('unknown' AS BINARY))",
             name="chk_notification_deliveries_status",
         ),
         CheckConstraint(
