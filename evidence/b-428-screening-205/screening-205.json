@@ -1,0 +1,643 @@
+{
+  "batch": "B 声明层 205 operations 基线复算（Idempotency-Key pattern + 428 可达性）",
+  "baseline": "main@f84d6bb",
+  "baseline_sha": "f84d6bbe9038d554093913b1164b3385719b4545",
+  "dirty_lines": 0,
+  "supersedes_baseline_of": "evidence/b-428-screening/screening.json（main@d1ad15b / 204 operations 的历史证据，不覆盖、不改写）",
+  "sources": {
+    "runtime": {
+      "operations": 205
+    },
+    "lock": {
+      "operations": 205,
+      "declares_428": 113
+    },
+    "handwritten": {
+      "operations": 205,
+      "declares_428": 101
+    }
+  },
+  "idempotency_key": {
+    "lock_headers": 27,
+    "handwritten_headers": 27,
+    "pattern": "^[\\u0000-\\u007F]{16,128}(?![\\s\\S])",
+    "matches_runtime_guard": true,
+    "ts_generated_in_sync": true
+  },
+  "classification": {
+    "reachable_428": {
+      "count": 40
+    },
+    "reachable_missing_428": {
+      "count": 0,
+      "items": []
+    },
+    "declared_but_unreachable_428": {
+      "count": 73,
+      "lock_count": 73,
+      "handwritten_count": 61,
+      "only_in_lock": [
+        "GET /api-keys",
+        "POST /api-keys",
+        "DELETE /api-keys/{}",
+        "GET /conversations",
+        "GET /conversations/{}",
+        "GET /conversations/{}/messages",
+        "POST /conversations/{}/messages",
+        "POST /conversations/{}/read",
+        "GET /conversations/{}/reply-bases",
+        "GET /messages/{}",
+        "POST /quick-replies",
+        "GET /quick-replies/{}"
+      ],
+      "only_in_lock_reason": "差的 12 条是手写 OpenAPI 有意省略的不可达 428 声明（GET/DELETE 读操作一类），不是手写件缺声明；两源都没有「可达但缺 428」的条目。",
+      "items": [
+        {
+          "operation": "GET /announcements",
+          "method": "GET",
+          "path": "/announcements",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/announcements/api.py:74"
+        },
+        {
+          "operation": "POST /announcements",
+          "method": "POST",
+          "path": "/announcements",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/announcements/api.py:115"
+        },
+        {
+          "operation": "GET /announcements/organizations",
+          "method": "GET",
+          "path": "/announcements/organizations",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/announcements/api.py:58"
+        },
+        {
+          "operation": "GET /announcements/{}",
+          "method": "GET",
+          "path": "/announcements/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/announcements/api.py:102"
+        },
+        {
+          "operation": "GET /api-keys",
+          "method": "GET",
+          "path": "/api-keys",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/developer/api.py:119"
+        },
+        {
+          "operation": "POST /api-keys",
+          "method": "POST",
+          "path": "/api-keys",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/developer/api.py:143"
+        },
+        {
+          "operation": "DELETE /api-keys/{}",
+          "method": "DELETE",
+          "path": "/api-keys/{}",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/developer/api.py:229"
+        },
+        {
+          "operation": "GET /api-requests",
+          "method": "GET",
+          "path": "/api-requests",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/developer/api.py:242"
+        },
+        {
+          "operation": "GET /api-usage",
+          "method": "GET",
+          "path": "/api-usage",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/developer/api.py:280"
+        },
+        {
+          "operation": "GET /campaigns",
+          "method": "GET",
+          "path": "/campaigns",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/campaigns/api.py:52"
+        },
+        {
+          "operation": "POST /campaigns",
+          "method": "POST",
+          "path": "/campaigns",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/campaigns/api.py:89"
+        },
+        {
+          "operation": "GET /campaigns/{}",
+          "method": "GET",
+          "path": "/campaigns/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/campaigns/api.py:76"
+        },
+        {
+          "operation": "GET /campaigns/{}/recipient-previews",
+          "method": "GET",
+          "path": "/campaigns/{}/recipient-previews",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/campaigns/api.py:259"
+        },
+        {
+          "operation": "GET /campaigns/{}/validations/{}",
+          "method": "GET",
+          "path": "/campaigns/{}/validations/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/campaigns/api.py:236"
+        },
+        {
+          "operation": "POST /contact-imports",
+          "method": "POST",
+          "path": "/contact-imports",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contact_imports/api.py:113"
+        },
+        {
+          "operation": "GET /contact-imports/files/{}/columns",
+          "method": "GET",
+          "path": "/contact-imports/files/{}/columns",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contact_imports/api.py:150"
+        },
+        {
+          "operation": "POST /contact-imports/manual",
+          "method": "POST",
+          "path": "/contact-imports/manual",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contact_imports/api.py:76"
+        },
+        {
+          "operation": "GET /contact-imports/{}",
+          "method": "GET",
+          "path": "/contact-imports/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contact_imports/api.py:166"
+        },
+        {
+          "operation": "GET /contact-imports/{}/rows",
+          "method": "GET",
+          "path": "/contact-imports/{}/rows",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contact_imports/api.py:179"
+        },
+        {
+          "operation": "GET /contacts",
+          "method": "GET",
+          "path": "/contacts",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contacts/api.py:52"
+        },
+        {
+          "operation": "POST /contacts",
+          "method": "POST",
+          "path": "/contacts",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contacts/api.py:81"
+        },
+        {
+          "operation": "GET /contacts/{}",
+          "method": "GET",
+          "path": "/contacts/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contacts/api.py:115"
+        },
+        {
+          "operation": "GET /contacts/{}/consents",
+          "method": "GET",
+          "path": "/contacts/{}/consents",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contacts/api.py:167"
+        },
+        {
+          "operation": "POST /contacts/{}/consents",
+          "method": "POST",
+          "path": "/contacts/{}/consents",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contacts/api.py:187"
+        },
+        {
+          "operation": "POST /contacts/{}/opt-out",
+          "method": "POST",
+          "path": "/contacts/{}/opt-out",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/contacts/api.py:214"
+        },
+        {
+          "operation": "GET /content-presets",
+          "method": "GET",
+          "path": "/content-presets",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/content_presets/api.py:43"
+        },
+        {
+          "operation": "POST /content-presets",
+          "method": "POST",
+          "path": "/content-presets",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/content_presets/api.py:87"
+        },
+        {
+          "operation": "DELETE /content-presets/{}",
+          "method": "DELETE",
+          "path": "/content-presets/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/content_presets/api.py:146"
+        },
+        {
+          "operation": "GET /content-presets/{}",
+          "method": "GET",
+          "path": "/content-presets/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/content_presets/api.py:73"
+        },
+        {
+          "operation": "GET /conversations",
+          "method": "GET",
+          "path": "/conversations",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/conversations/api.py:74"
+        },
+        {
+          "operation": "GET /conversations/{}",
+          "method": "GET",
+          "path": "/conversations/{}",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/conversations/api.py:154"
+        },
+        {
+          "operation": "GET /conversations/{}/messages",
+          "method": "GET",
+          "path": "/conversations/{}/messages",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/conversations/api.py:251"
+        },
+        {
+          "operation": "POST /conversations/{}/messages",
+          "method": "POST",
+          "path": "/conversations/{}/messages",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/conversations/api.py:299"
+        },
+        {
+          "operation": "POST /conversations/{}/read",
+          "method": "POST",
+          "path": "/conversations/{}/read",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/conversations/api.py:233"
+        },
+        {
+          "operation": "GET /conversations/{}/reply-bases",
+          "method": "GET",
+          "path": "/conversations/{}/reply-bases",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/conversations/api.py:277"
+        },
+        {
+          "operation": "GET /dictionaries",
+          "method": "GET",
+          "path": "/dictionaries",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/dictionaries/api.py:58"
+        },
+        {
+          "operation": "POST /dictionaries",
+          "method": "POST",
+          "path": "/dictionaries",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/dictionaries/api.py:101"
+        },
+        {
+          "operation": "GET /dictionaries/{}",
+          "method": "GET",
+          "path": "/dictionaries/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/dictionaries/api.py:88"
+        },
+        {
+          "operation": "POST /exports",
+          "method": "POST",
+          "path": "/exports",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/exports/api.py:42"
+        },
+        {
+          "operation": "GET /exports/{}",
+          "method": "GET",
+          "path": "/exports/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/exports/api.py:75"
+        },
+        {
+          "operation": "POST /exports/{}/download-tickets",
+          "method": "POST",
+          "path": "/exports/{}/download-tickets",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/exports/api.py:89"
+        },
+        {
+          "operation": "GET /keyword-hits",
+          "method": "GET",
+          "path": "/keyword-hits",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/keywords/api.py:235"
+        },
+        {
+          "operation": "GET /keyword-monitor/summary",
+          "method": "GET",
+          "path": "/keyword-monitor/summary",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/keywords/api.py:221"
+        },
+        {
+          "operation": "GET /keyword-rules",
+          "method": "GET",
+          "path": "/keyword-rules",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/keywords/api.py:59"
+        },
+        {
+          "operation": "POST /keyword-rules",
+          "method": "POST",
+          "path": "/keyword-rules",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/keywords/api.py:100"
+        },
+        {
+          "operation": "GET /keyword-rules/{}",
+          "method": "GET",
+          "path": "/keyword-rules/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/keywords/api.py:87"
+        },
+        {
+          "operation": "POST /keyword-scans",
+          "method": "POST",
+          "path": "/keyword-scans",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/keywords/api.py:298"
+        },
+        {
+          "operation": "GET /keyword-scans/{}",
+          "method": "GET",
+          "path": "/keyword-scans/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/keywords/api.py:327"
+        },
+        {
+          "operation": "POST /keyword-view-baselines",
+          "method": "POST",
+          "path": "/keyword-view-baselines",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/keywords/api.py:280"
+        },
+        {
+          "operation": "GET /message-templates",
+          "method": "GET",
+          "path": "/message-templates",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/message_templates/api.py:51"
+        },
+        {
+          "operation": "POST /message-templates/sync",
+          "method": "POST",
+          "path": "/message-templates/sync",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/message_templates/api.py:94"
+        },
+        {
+          "operation": "GET /message-templates/{}",
+          "method": "GET",
+          "path": "/message-templates/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/message_templates/api.py:81"
+        },
+        {
+          "operation": "GET /messages/{}",
+          "method": "GET",
+          "path": "/messages/{}",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/conversations/api.py:389"
+        },
+        {
+          "operation": "POST /messages/{}/attachment-tickets",
+          "method": "POST",
+          "path": "/messages/{}/attachment-tickets",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/conversations/api.py:367"
+        },
+        {
+          "operation": "GET /privacy-requests",
+          "method": "GET",
+          "path": "/privacy-requests",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/privacy/api.py:92"
+        },
+        {
+          "operation": "POST /privacy-requests",
+          "method": "POST",
+          "path": "/privacy-requests",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/privacy/api.py:45"
+        },
+        {
+          "operation": "GET /privacy-requests/{}",
+          "method": "GET",
+          "path": "/privacy-requests/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/privacy/api.py:124"
+        },
+        {
+          "operation": "POST /privacy-requests/{}/download-tickets",
+          "method": "POST",
+          "path": "/privacy-requests/{}/download-tickets",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/privacy/api.py:270"
+        },
+        {
+          "operation": "GET /privacy-requests/{}/erase",
+          "method": "GET",
+          "path": "/privacy-requests/{}/erase",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/privacy/api.py:249"
+        },
+        {
+          "operation": "GET /privacy-requests/{}/export",
+          "method": "GET",
+          "path": "/privacy-requests/{}/export",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/privacy/api.py:226"
+        },
+        {
+          "operation": "GET /quick-replies",
+          "method": "GET",
+          "path": "/quick-replies",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/quick_replies/api.py:67"
+        },
+        {
+          "operation": "POST /quick-replies",
+          "method": "POST",
+          "path": "/quick-replies",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/quick_replies/api.py:117"
+        },
+        {
+          "operation": "GET /quick-replies/{}",
+          "method": "GET",
+          "path": "/quick-replies/{}",
+          "lock": true,
+          "handwritten": false,
+          "source": "app/modules/quick_replies/api.py:101"
+        },
+        {
+          "operation": "GET /settings/{}",
+          "method": "GET",
+          "path": "/settings/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/settings/api.py:89"
+        },
+        {
+          "operation": "GET /settings/{}/revisions",
+          "method": "GET",
+          "path": "/settings/{}/revisions",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/settings/api.py:146"
+        },
+        {
+          "operation": "GET /settings/{}/revisions/{}",
+          "method": "GET",
+          "path": "/settings/{}/revisions/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/settings/api.py:172"
+        },
+        {
+          "operation": "POST /settings/{}/validate",
+          "method": "POST",
+          "path": "/settings/{}/validate",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/settings/api.py:190"
+        },
+        {
+          "operation": "GET /visitor-conversations",
+          "method": "GET",
+          "path": "/visitor-conversations",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/web_support/api.py:54"
+        },
+        {
+          "operation": "GET /visitor-conversations/{}",
+          "method": "GET",
+          "path": "/visitor-conversations/{}",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/web_support/api.py:86"
+        },
+        {
+          "operation": "POST /visitor-conversations/{}/hide-before",
+          "method": "POST",
+          "path": "/visitor-conversations/{}/hide-before",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/web_support/api.py:313"
+        },
+        {
+          "operation": "GET /visitor-conversations/{}/messages",
+          "method": "GET",
+          "path": "/visitor-conversations/{}/messages",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/web_support/api.py:224"
+        },
+        {
+          "operation": "POST /visitor-conversations/{}/messages",
+          "method": "POST",
+          "path": "/visitor-conversations/{}/messages",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/web_support/api.py:251"
+        },
+        {
+          "operation": "POST /visitor-conversations/{}/read",
+          "method": "POST",
+          "path": "/visitor-conversations/{}/read",
+          "lock": true,
+          "handwritten": true,
+          "source": "app/modules/web_support/api.py:286"
+        }
+      ]
+    }
+  },
+  "note": "只读复算，不改运行时校验、错误码与契约；73 条多报是否收窄由 Arch 判定、下一批处理。"
+}

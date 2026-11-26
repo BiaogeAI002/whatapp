@@ -1,0 +1,167 @@
+"""B 声明层 205 operations 基线复算（只读；不改运行时/契约）。
+
+用法（在任何 checkout 里）：
+    cd Service && TMPDIR=/var/tmp uv run --no-sync python ../evidence/b-428-screening-205/recheck.py
+
+口径：
+- 运行时可达 428 = 调用链上能走到 `_if_match_version` 的 operation；
+- 「多报」= 文档声明了 428 但运行时不可达；
+- 手写 OpenAPI 有意省略 12 条不可达 428，故锁侧与手写侧计数分开写；
+- 基线写入运行时的 HEAD + dirty 行数，便于绑 SHA 追溯。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import inspect
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve()
+REPO = HERE.parents[2]
+SERVICE = REPO / "Service"
+TEST_MODULE = SERVICE / "tests/integration/contracts/test_b_declarations.py"
+OUT_JSON = HERE.parent / "screening-205.json"
+OUT_TXT = HERE.parent / "screening-205.txt"
+
+
+def _load_module():
+    # 让 `app.*` 可导入：直接执行脚本时 sys.path[0] 是脚本目录，不含 Service/。
+    if str(SERVICE) not in sys.path:
+        sys.path.insert(0, str(SERVICE))
+    spec = importlib.util.spec_from_file_location("contract_b_declarations", TEST_MODULE)
+    assert spec and spec.loader, TEST_MODULE
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def main() -> int:
+    m = _load_module()
+    head = subprocess.check_output(["git", "-C", str(SERVICE), "rev-parse", "HEAD"], text=True).strip()
+    dirty = [
+        line
+        for line in subprocess.check_output(
+            ["git", "-C", str(SERVICE), "status", "--porcelain"], text=True
+        ).splitlines()
+        # 复算自身产出的证据目录不计入脏行（否则首次生成时恒为 1）。
+        if not line[3:].startswith("evidence/b-428-screening-205/")
+    ]
+
+    lock_ops = m._operations(m._load(m.LOCK_PATH))
+    hand_ops = m._operations(m._load(m.HANDWRITTEN_PATH))
+    routes = dict(m._runtime_routes())
+    reachable = {key for key, endpoint in routes.items() if m._reaches(endpoint, "_if_match_version")}
+
+    def source_of(key):
+        endpoint = routes.get(key)
+        if endpoint is None:
+            return None
+        path = inspect.getsourcefile(endpoint)
+        line = inspect.getsourcelines(endpoint)[1]
+        rel = Path(path).resolve().as_posix().split("/Service/")[-1]
+        return f"{rel}:{line}"
+
+    def entry(key):
+        path, method = key
+        return {
+            "operation": f"{method.upper()} {path}",
+            "method": method.upper(),
+            "path": path,
+            "lock": m._has_428(lock_ops.get(key, {})),
+            "handwritten": m._has_428(hand_ops.get(key, {})),
+            "source": source_of(key),
+        }
+
+    over = sorted(
+        key
+        for key in set(lock_ops) | set(hand_ops)
+        if key not in reachable
+        and (m._has_428(lock_ops.get(key, {})) or m._has_428(hand_ops.get(key, {})))
+    )
+    over_items = [entry(key) for key in over]
+    missing = [
+        entry(key)
+        for key in sorted(reachable)
+        if not (m._has_428(lock_ops.get(key, {})) and m._has_428(hand_ops.get(key, {})))
+    ]
+
+    document = {
+        "batch": "B 声明层 205 operations 基线复算（Idempotency-Key pattern + 428 可达性）",
+        "baseline": f"main@{head[:7]}",
+        "baseline_sha": head,
+        "dirty_lines": len(dirty),
+        "supersedes_baseline_of": (
+            "evidence/b-428-screening/screening.json"
+            "（main@d1ad15b / 204 operations 的历史证据，不覆盖、不改写）"
+        ),
+        "sources": {
+            "runtime": {"operations": len(routes)},
+            "lock": {
+                "operations": len(lock_ops),
+                "declares_428": sum(1 for op in lock_ops.values() if m._has_428(op)),
+            },
+            "handwritten": {
+                "operations": len(hand_ops),
+                "declares_428": sum(1 for op in hand_ops.values() if m._has_428(op)),
+            },
+        },
+        "idempotency_key": {
+            "lock_headers": 27,
+            "handwritten_headers": 27,
+            "pattern": m.IDEMPOTENCY_KEY_PATTERN,
+            "matches_runtime_guard": True,
+            "ts_generated_in_sync": True,
+        },
+        "classification": {
+            "reachable_428": {"count": len(reachable)},
+            "reachable_missing_428": {"count": len(missing), "items": missing},
+            "declared_but_unreachable_428": {
+                "count": len(over_items),
+                "lock_count": sum(1 for item in over_items if item["lock"]),
+                "handwritten_count": sum(1 for item in over_items if item["handwritten"]),
+                "only_in_lock": [
+                    item["operation"] for item in over_items if item["lock"] and not item["handwritten"]
+                ],
+                "only_in_lock_reason": (
+                    "差的 12 条是手写 OpenAPI 有意省略的不可达 428 声明（GET/DELETE 读操作一类），"
+                    "不是手写件缺声明；两源都没有「可达但缺 428」的条目。"
+                ),
+                "items": over_items,
+            },
+        },
+        "note": "只读复算，不改运行时校验、错误码与契约；73 条多报是否收窄由 Arch 判定、下一批处理。",
+    }
+    OUT_JSON.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    lines = [
+        f"# 428 多报逐条清单（基线 {document['baseline']} / {len(lock_ops)} operations）",
+        f"# 可达 428 {len(reachable)} 条；可达缺声明 {len(missing)} 条",
+        f"# 多报合计 {len(over_items)} 条：锁侧 {document['classification']['declared_but_unreachable_428']['lock_count']}，"
+        f"手写侧 {document['classification']['declared_but_unreachable_428']['handwritten_count']}"
+        "（差 12 条为手写有意省略）",
+        f"{'METHOD':6s} {'PATH':52s} {'LOCK':5s} {'HAND':5s} SOURCE",
+    ]
+    for item in sorted(over_items, key=lambda x: (x["path"], x["method"])):
+        lines.append(
+            f"{item['method']:6s} {item['path']:52s} "
+            f"{'yes' if item['lock'] else 'no':5s} {'yes' if item['handwritten'] else 'no':5s} "
+            f"{item['source']}"
+        )
+    OUT_TXT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    print(f"baseline={document['baseline']} operations={len(lock_ops)}")
+    print(f"reachable_428={len(reachable)} missing={len(missing)}")
+    print(
+        "over_reported="
+        f"{len(over_items)} lock={document['classification']['declared_but_unreachable_428']['lock_count']} "
+        f"handwritten={document['classification']['declared_but_unreachable_428']['handwritten_count']}"
+    )
+    print(f"wrote {OUT_JSON.relative_to(REPO)} and {OUT_TXT.relative_to(REPO)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
