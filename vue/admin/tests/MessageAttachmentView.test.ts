@@ -416,6 +416,17 @@ class FakeIntersectionObserver {
     }
   }
 
+  static emitFor(element: Element, isIntersecting: boolean) {
+    for (const observer of FakeIntersectionObserver.instances) {
+      if (!observer.elements.has(element)) continue
+      const entry = {
+        isIntersecting,
+        target: element,
+      } as IntersectionObserverEntry
+      observer.callback([entry], observer as unknown as IntersectionObserver)
+    }
+  }
+
   static intersectAll() {
     FakeIntersectionObserver.emit(true)
   }
@@ -572,6 +583,60 @@ describe('MessageAttachmentView image budget', () => {
     expect(wrapper.find('img').attributes('src')).toBe('blob:scanning-ready')
   })
 
+  it('queues a ninth visible image until a slot is released instead of evicting', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    FakeIntersectionObserver.instances = []
+    const ticket = vi
+      .spyOn(api, 'createMessageAttachmentTicket')
+      .mockResolvedValue(pdfTicketEnvelope)
+    vi.spyOn(api, 'downloadPrivateBlob').mockResolvedValue(
+      new Blob(['image'], { type: 'image/png' }),
+    )
+    const urls = Array.from({ length: 9 }, (_, index) => `blob:image-${index}`)
+    let created = 0
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => urls[created++]),
+    })
+    const revoke = vi.fn()
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: revoke,
+    })
+
+    const wrappers = Array.from({ length: 8 }, () =>
+      mount(MessageAttachmentView, {
+        props: { messageId: 'message-1', attachment: imageAttachment() },
+        global: { plugins: [ElementPlus] },
+      }),
+    )
+    FakeIntersectionObserver.intersectAll()
+    await flushPromises()
+    expect(ticket).toHaveBeenCalledTimes(8)
+    expect(retainedPreviewCount()).toBe(8)
+
+    const ninth = mount(MessageAttachmentView, {
+      props: { messageId: 'message-1', attachment: imageAttachment() },
+      global: { plugins: [ElementPlus] },
+    })
+    FakeIntersectionObserver.intersectAll()
+    await flushPromises()
+    expect(ticket).toHaveBeenCalledTimes(8)
+    expect(ninth.find('img').exists()).toBe(false)
+    expect(retainedPreviewCount()).toBe(8)
+
+    FakeIntersectionObserver.emitFor(
+      wrappers[0].find('.message-attachment-image').element,
+      false,
+    )
+    await flushPromises()
+
+    expect(retainedPreviewCount()).toBe(8)
+    expect(ticket).toHaveBeenCalledTimes(9)
+    expect(ninth.find('img').attributes('src')).toBe('blob:image-8')
+    expect(revoke).toHaveBeenCalledWith('blob:image-0')
+  })
+
   it('keeps PDF previews outside the image budget', async () => {
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
     FakeIntersectionObserver.instances = []
@@ -607,22 +672,25 @@ describe('MessageAttachmentView image budget', () => {
     await flushPromises()
     expect(pdf.find('iframe').exists()).toBe(true)
 
-    const images = Array.from({ length: 9 }, () =>
+    const images = Array.from({ length: 8 }, () =>
       mount(MessageAttachmentView, {
         props: { messageId: 'message-1', attachment: imageAttachment() },
         global: { plugins: [ElementPlus] },
       }),
     )
-    for (const wrapper of images) {
-      const load = wrapper
-        .findAll('button')
-        .find(button => button.text() === '加载图片')
-      await load!.trigger('click')
-    }
+    FakeIntersectionObserver.intersectAll()
     await flushPromises()
 
-    expect(revoke).toHaveBeenCalledWith('blob:image-0')
-    expect(revoke).not.toHaveBeenCalledWith('blob:pdf-preview')
+    const ninth = mount(MessageAttachmentView, {
+      props: { messageId: 'message-1', attachment: imageAttachment() },
+      global: { plugins: [ElementPlus] },
+    })
+    FakeIntersectionObserver.intersectAll()
+    await flushPromises()
+
+    expect(retainedPreviewCount()).toBe(8)
+    expect(ninth.find('img').exists()).toBe(false)
     expect(pdf.find('iframe').exists()).toBe(true)
+    expect(revoke).not.toHaveBeenCalledWith('blob:pdf-preview')
   })
 })

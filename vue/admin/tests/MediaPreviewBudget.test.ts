@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  releasePreview,
+  acquireImagePreviewSlot,
+  releaseImagePreviewSlot,
   resetMediaPreviewBudget,
-  retainPreview,
   retainedPreviewCount,
   withPreviewSlot,
 } from '../src/features/workspace/mediaPreviewBudget'
@@ -36,53 +36,49 @@ describe('media preview budget', () => {
     expect(maxActive).toBe(3)
   })
 
-  it('keeps at most eight previews and revokes the oldest ones', () => {
-    const revoked: string[] = []
-    for (let index = 0; index < 10; index += 1) {
-      retainPreview(`preview-${index}`, () => revoked.push(`preview-${index}`))
-    }
-
-    expect(retainedPreviewCount()).toBe(8)
-    expect(revoked).toEqual(['preview-0', 'preview-1'])
-  })
-
-  it('never revokes a preview that reports itself visible', () => {
-    const revoked: string[] = []
+  it('hands out exactly eight image slots and queues the ninth', async () => {
     for (let index = 0; index < 8; index += 1) {
-      retainPreview(
-        `preview-${index}`,
-        () => revoked.push(`preview-${index}`),
-        () => index === 0,
-      )
+      await acquireImagePreviewSlot()
     }
-    retainPreview('preview-8', () => revoked.push('preview-8'))
+    expect(retainedPreviewCount()).toBe(8)
 
-    expect(revoked).toEqual(['preview-1'])
+    let ninth = false
+    const queued = acquireImagePreviewSlot().then(() => {
+      ninth = true
+    })
+    await Promise.resolve()
+    expect(ninth).toBe(false)
+    expect(retainedPreviewCount()).toBe(8)
+
+    releaseImagePreviewSlot()
+    await queued
+    expect(ninth).toBe(true)
     expect(retainedPreviewCount()).toBe(8)
   })
 
-  it('keeps more than eight previews when every one is visible', () => {
-    const revoked: string[] = []
-    for (let index = 0; index < 9; index += 1) {
-      retainPreview(
-        `preview-${index}`,
-        () => revoked.push(`preview-${index}`),
-        () => true,
-      )
+  it('serves queued waiters in FIFO order without exceeding the cap', async () => {
+    for (let index = 0; index < 8; index += 1) {
+      await acquireImagePreviewSlot()
     }
+    const order: number[] = []
+    const first = acquireImagePreviewSlot().then(() => order.push(1))
+    const second = acquireImagePreviewSlot().then(() => order.push(2))
 
-    expect(revoked).toEqual([])
-    expect(retainedPreviewCount()).toBe(9)
+    releaseImagePreviewSlot()
+    await first
+    expect(order).toEqual([1])
+    expect(retainedPreviewCount()).toBe(8)
+
+    releaseImagePreviewSlot()
+    await second
+    expect(order).toEqual([1, 2])
+    expect(retainedPreviewCount()).toBe(8)
   })
 
-  it('releases a preview without revoking it and does not double count', () => {
-    const revoked: string[] = []
-    retainPreview('preview-a', () => revoked.push('preview-a'))
-    retainPreview('preview-a', () => revoked.push('preview-a'))
+  it('releases a slot when there is no waiter', async () => {
+    await acquireImagePreviewSlot()
     expect(retainedPreviewCount()).toBe(1)
-
-    releasePreview('preview-a')
+    releaseImagePreviewSlot()
     expect(retainedPreviewCount()).toBe(0)
-    expect(revoked).toEqual([])
   })
 })

@@ -5,9 +5,9 @@ import {
   type MessageAttachmentView as AttachmentView,
 } from '@wa/api-client'
 import {
+  acquireImagePreviewSlot,
   observeViewportProximity,
-  releasePreview,
-  retainPreview,
+  releaseImagePreviewSlot,
   withPreviewSlot,
 } from '../mediaPreviewBudget'
 
@@ -21,9 +21,6 @@ const loading = ref(false)
 const failed = ref(false)
 const showPdf = ref(false)
 const imageHost = ref()
-const nearViewport = ref(false)
-
-const previewId = `media-preview-${Math.random().toString(36).slice(2)}`
 
 const isPdf = computed(
   () =>
@@ -67,12 +64,19 @@ function resetObjectUrl() {
 // stops being downloadable, or the preview leaves the viewport), so a late
 // Blob never creates a URL and a cancelled queued item never fetches.
 let generation = 0
+let holdsImageSlot = false
+
+function releasePreviewSlot() {
+  if (!holdsImageSlot) return
+  holdsImageSlot = false
+  releaseImagePreviewSlot()
+}
 
 function invalidatePending(clearPreview: boolean) {
   generation += 1
   loading.value = false
+  releasePreviewSlot()
   if (clearPreview) {
-    releasePreview(previewId)
     resetObjectUrl()
     showPdf.value = false
   }
@@ -83,7 +87,18 @@ async function loadBlob(download: boolean) {
   const current = ++generation
   loading.value = true
   failed.value = false
+  const isImageAttachment = props.attachment.media_type === 'image'
   try {
+    if (isImageAttachment) {
+      // A ninth visible image waits here until another preview frees a slot;
+      // visible previews are never evicted and the hard cap of eight holds.
+      await acquireImagePreviewSlot()
+      if (current !== generation) {
+        releaseImagePreviewSlot()
+        return
+      }
+      holdsImageSlot = true
+    }
     const blob = await withPreviewSlot(async () => {
       if (current !== generation) throw new Error('preview cancelled')
       const ticket = await api.createMessageAttachmentTicket(props.messageId)
@@ -92,21 +107,12 @@ async function loadBlob(download: boolean) {
       if (current !== generation) throw new Error('preview cancelled')
       return api.downloadPrivateBlob(ticket.data.ticket_url)
     })
-    if (current !== generation) return
+    if (current !== generation) {
+      releasePreviewSlot()
+      return
+    }
     resetObjectUrl()
     objectUrl.value = globalThis.URL.createObjectURL(blob)
-    if (props.attachment.media_type === 'image') {
-      // Images share the bounded preview budget; PDFs and documents do not, so
-      // an image can never evict the PDF the user is reading.
-      retainPreview(
-        previewId,
-        () => {
-          resetObjectUrl()
-          showPdf.value = false
-        },
-        () => nearViewport.value,
-      )
-    }
     if (download && props.attachment.media_type === 'document') {
       const link = globalThis.document.createElement('a')
       link.href = objectUrl.value
@@ -114,6 +120,7 @@ async function loadBlob(download: boolean) {
       link.click()
     }
   } catch {
+    releasePreviewSlot()
     if (current === generation) failed.value = true
   } finally {
     if (current === generation) loading.value = false
@@ -138,14 +145,13 @@ function observeImage() {
   stopObserving?.()
   stopObserving = observeViewportProximity(host, {
     onNear: () => {
-      nearViewport.value = true
       if (objectUrl.value || loading.value || failed.value) return
       void loadBlob(false)
     },
     onLeave: () => {
-      nearViewport.value = false
-      // Leaving the viewport frees the slot and the Blob; re-entering reloads.
-      if (objectUrl.value || loading.value) invalidatePending(true)
+      // Releasing the slot here lets a queued ninth image load immediately;
+      // re-entering this one reloads through a fresh slot.
+      invalidatePending(true)
     },
   })
 }
