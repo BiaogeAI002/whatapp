@@ -14,7 +14,7 @@
 | D02 | `Time` 一律 `DATETIME(6)` 存 UTC | API RFC3339；微秒对齐 `Time` 精度约定 |
 | D03 | 文本列 `VARCHAR(n)` utf8mb4；`Text(n)`→`VARCHAR(n)`（n≤16383 直接用，更大留待 T04 媒体域单独决策） | 避免 TEXT 的默认值/前缀索引坑；本域无超长列 |
 | D04 | collation：一般列 `utf8mb4_0900_ai_ci`；唯一文本列按语义设 ci；hash/token/hex 列 `ascii COLLATE ascii_bin`（大小写敏感）；枚举状态列按字节身份比较时用 `ascii_bin` + `BINARY` 精确 CHECK（已落地：`campaigns.status`，2026-11-25 C 组 G1） | email/code/slug/host 类用 ai_ci 保证"规范化后唯一"不被大小写绕过；token 类二进制语义比较；`ascii_bin` 为 PAD SPACE，单靠 collation 挡不住尾随空格，CHECK 必须按字节比较 |
-| D05 | 枚举用 `VARCHAR(n)` + `CHECK (col IN (...))` 命名 `chk_<table>_<col>`；不用 MySQL 原生 ENUM | 枚举源是 STATUS.md 的可演进状态机（SMxx），CHECK 增删子状态=一次 ALTER，且 CHECK 自 8.0.16 起强制生效 |
+| D05 | 枚举用 `VARCHAR(n)` + `CHECK (col IN (...))` 命名 `chk_<table>_<col>`；不用 MySQL 原生 ENUM | 枚举源是 STATUS.md 的可演进状态机（SMxx），CHECK 增删子状态=一次 ALTER，且 CHECK 自 8.0.16 起强制生效；需要字节精确匹配时，按 D04 对列值和枚举字面量做二进制比较（`CAST(... AS BINARY)`），只写普通 `IN` 挡不住尾随空格和大小写变体 |
 | D06 | `Json` → `JSON` 类型；DB 层不验证内容，schema 由 DOC04 的 `additionalProperties:false` 约束在 API 层强制 | 与 DATA-MODEL §1"JSON 仅用于可版本化配置/外部必要字段"一致 |
 | D07 | 租户业务表：主键 `(tenant_id, id)` 聚簇；一切租户内引用用复合 FK `(tenant_id, referenced_id)`；`tenant_id` 列永不出现在公开 DTO | 引用方 (tenant_id, x_id) 恰好是 PK 前缀，MySQL 的"FK 列左前缀需索引"天然满足，不重复建索引 |
 | D08 | 全局表：主键 `(id)`；标记 G；无 `tenant_id` 列（auth_challenges 的 tenant_id 是可空业务关联而非租户作用域） | P/全局作业进 G，M/K/S/V 业务进 T——与 §1 规则一致 |
