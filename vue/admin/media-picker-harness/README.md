@@ -55,6 +55,11 @@ node media-picker-harness/run.mjs
 - 真实登录/权限（authStore 是 stub）
 - 需要起服务与库的端到端联调
 
+> 注意：harness 的 `.ts` 文件不在 `vue/admin/tsconfig.json` 的 include 内
+> （`src/**` + `tests/**`），所以 `vue-tsc --noEmit` **不会**检查它们。
+> 改过 `api-stub.ts` / `main.ts` / 断言后，必须跑一次 `run.mjs` 自检，
+> 不能拿 typecheck 通过当 harness 没坏的证据。
+
 ## 与 jsdom 用例的关系
 
 `vue/admin/tests/ConversationsView.test.ts` 仍是主测试（快、CI 友好）；本 harness 只为补「真实浏览器 + 真实 DOM 事件」这一层，不在 CI 里跑。
