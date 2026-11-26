@@ -1,5 +1,105 @@
 # 文档工作记录
 
+## 2026-11-25：3g 矩阵回填 #5/#6，七条全结案（`2e81472` → `6dea9ec`）
+
+- `2e81472`（父 `c6904b9`，docs-only，1 文件 **+4/−4**，只动 `docs/delivery/TASKS.md`
+  §8 3g 矩阵）：回填最后两条 **#5 `chk_privacy_erase_files_status_shape`** 与
+  **#6 `chk_privacy_erase_receipts_phase_shape`**（QA 绑 `8da8b1f`、库
+  `wa_g63g56_1795690979_test`、`db_remaining=0`、锁释放）：两条 shape 的
+  `check_clause` 均**无 `charset binary`**（结构未动）；#5 `failed`+`error_code=NULL`
+  → 3819 **精确命中 shape**、`FAILED`+非空 → 命中**单列** `chk_privacy_erase_files_status`
+  （双向隔离，证明收紧后单列守值域、shape 管结构）；#6 同构（`succeeded`+NULL sha →
+  shape；`SUCCEEDED`+完整 → 单列）；合法行均通过。摘要行改成「**已复验 7 条**」——
+  **3g 七条复合 CHECK 全部结案**（#1/#2/#3/#4/#5/#6/#7）。
+- 合入 `6dea9ec`（merge，父 `efbe324` + `2e81472`）：1 文件 +4/−4。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；Plan
+  合后 docs-check 267/0、`Service/` diff 0 行。我核：
+  `git diff 2e81472 6dea9ec -- docs/delivery/TASKS.md` → **0 行**；当前 main 里
+  `已复验 7 条` **命中**；`make docs-check` → 267 / `errors: []` exit 0；证据
+  `qa-evidence/g6-3g-56-8da8b1f-g63g56_1795690979/`（`summary.txt`+`assertions.txt`，
+  逐条写 `PASS #5 … hit_chk_…_shape_not_chk_…_status=True`）。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@6dea9ec`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G6 3f+3h 八列字节精确（`8da8b1f` → `efbe324`）
+
+- 候选链：`8a562ab`（Arch **REWORK**：down 对单值列 `download_tickets.subject_type`
+  退化成单元素 `IN ('member')`，语义等价但不是原句）→ **`8da8b1f`**（父 `8a562ab`，
+  2 文件 **+41/−1**：**只动 down 的单值分支恢复等号 + docstring，`up` 一字未动**；
+  Arch 对 `8da8b1f` PASS，旧候选不得合入）。
+- 合入 `efbe324`（merge，父 `c6904b9` + `8da8b1f`）：6 文件 **+719/−11**——
+  `connections/models.py`（`connection_events.to_state`，**复用已有 `_STATE_BINARY_SQL`**、
+  不新造常量）、`conversations/models.py`（`message_policy_checks.decision`、
+  `delivery_attempts.outcome`）、`exports/models.py`（`download_tickets.subject_type`）、
+  `privacy/models.py`（`contact_identities.identity_type`、`privacy_erase_files.reason`/
+  `.status`、`privacy_erase_receipts.phase`）、迁移
+  `f6c1d4b8e3a7_g6_b3f3h_privacy_policy_bytes.py`（**+189**，接 `e5b9c3a7d2f4`）、
+  回归 `test_b3f3h_privacy_policy_bytes.py`（**+497**）。八列：
+  `contact_identities.identity_type`、`message_policy_checks.decision`、
+  `privacy_erase_files.reason`/`.status`、`privacy_erase_receipts.phase`、
+  `connection_events.to_state`、`download_tickets.subject_type`、
+  `delivery_attempts.outcome`。其中 `delivery_attempts.outcome` **只换比较方式、
+  保留 NULL、不加 `NOT NULL`、不绑 `finished_at`**；`privacy_erase_files.status_shape`
+  与 `privacy_erase_receipts.phase_shape` 两条复合 CHECK **结构一行未动**。
+- 验证：QA 绑 `8da8b1f`（`dirty=0`）、库 `wa_g6b_1795690901_test`：往返五步全 exit 0
+  （`upgrade head` 单头 `f6c1d4b8e3a7` → `check` → `downgrade e5b9c3a7d2f4` →
+  `upgrade head` → `check`）、定向 **71 passed / 0 failed / exit 0（42.08s）**、
+  contracts **DB 口径 78 passed / exit 0（17.89s）**、down `subject_type` **等号实测
+  True**、`db_remaining=0`、锁释放。**这轮是误删库后的重跑**：首轮绑 `8da8b1f` 时专库
+  `wa_g6b_1795690848_test` 被 BE 清理误删、第 5 步 1049 失败，整轮作废（详见
+  「清理误删 QA 专库」条），前四步 exit 0 只作过程记录。证据
+  `qa-evidence/g6b-8da8b1f-g6b_1795690901/` 与 `g6-3g-56-8da8b1f-g63g56_1795690979/`。
+  BE 自跑 `evidence/g6-3f3h/run-8da8b1f.log`（库 `wa_g6b3f3h_be_e23f296ec5f7_test`）：
+  8 文件合并回归 **435 passed（259.63s）**、contracts 78（20.40s）、
+  `down_subject_type_equals=True | ('subject_type' = _utf8mb4'member')`、
+  `down_legacy_clauses_ok=True`、`shapes_untouched=True`、
+  `previously_tightened_kept_binary=True`、`dn_dirty_upgrade_exit=1`、`db_remaining=0`。
+  Plan 合后：contracts **78 passed（30.56s）**、docs-check **267/0**、单头
+  **`f6c1d4b8e3a7`**、6 文件与候选 **0 行**、`db_remaining_wa_test=0`。
+- 我核：`git diff 8da8b1f efbe324 -- Service/` → **0 行**（逐字节进 main）；
+  `Service/.venv/bin/alembic heads` → **`f6c1d4b8e3a7 (head)`**；当前 main 的
+  `make docs-check` → 267 / `errors: []` exit 0。
+- 计数：G6 至此累计 **68 列**（23 + 8[3a] + 7[3b] + 9[3c] + 7[3d] + 6[3e] + 8[3f+3h]；
+  Chief 更正：先报的 61 漏了 3d 的 7 列）。
+- not_run：全量 pytest、`make check-db`、远端 CI、跨表中途失败注入。
+- 合并：`main@efbe324`（其后 `6dea9ec` 并入 §8 回填，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：G6 3e 认证挑战/会话/配置/收件箱六列（`dafc8b3` → `962f620`）
+
+- `dafc8b3`（父 `bb6d9e0`，6 文件 **+546/−24**）：`connections/models.py`、`identity/models.py`
+  （+14）、`settings/models.py`（+10）、迁移 `e5b9c3a7d2f4_g6_b3e_auth_inbox_bytes.py`
+  （**+137**，接 `c9e4b7d2a6f1`）、`test_b3c_audit_identity_bytes.py`（+37，3c 翻转
+  断言）、`test_b3e_auth_inbox_bytes.py`（**+367**）。六列：
+  `auth_challenges.purpose`/`.status`、`auth_sessions.access_mode`、
+  `configuration_revisions.origin`/`.validation`、`connection_event_inbox.status`
+  （**privacy_erase_* 三列不在 3e，属 3f**）；值集只换比较方式、不增删；down 逐字回
+  `IN (...)`。
+- 合入 `962f620`（merge，父 `444e10a` + `dafc8b3`）：6 文件 +546/−24。合后与候选的
+  **59 行差异**全在 4 个早期迁移的 NO PAD docstring（+11/−4），**语义零改动，不是合并
+  事故**。
+- 验证：QA 绑 `dafc8b3`（`dirty=0`）、库 `wa_g6b_1795689236_test`：往返五步全 exit 0
+  （单头 `e5b9c3a7d2f4`）、定向 **125 passed / 0 failed / exit 0（73.89s）**（含 3c
+  翻转用例 `test_followup_batch_raw_upper_is_now_rejected`：`LOGIN` → 3819 命中
+  `chk_auth_challenges_purpose`）、contracts **DB 口径 78 passed / exit 0（20.37s）**、
+  `db_remaining=0`、锁释放。同轮 3g **#4** 精确断言（库 `wa_g63g4_1795689378_test`、
+  `db_remaining=0`）：shape `check_clause` 无 `charset binary`；`validation='failed'`+
+  空 `validation_errors` → 3819 **精确命中
+  `chk_configuration_revisions_validation_shape`、不含单列**；`FAILED`+非空 → 命中
+  **单列**、不含 shape（双向隔离）；合法行通过。#1/#2/#3 按 Arch 新规格重跑绑 `444e10a`
+  （库 `wa_g63g123_1795689443_test`）：#1 `sha256` 直比 True（修掉旧脚本 HEX 比对
+  错误）、#2 `export`+`created_by=NULL` → 3819 命中 `chk_files_creator_shape`、
+  #3 manual+file_id 非空 → 3819 命中 `chk_contact_imports_source_shape`。
+- **返工教训（记录在案）**：BE 首版 13 红全因 `configuration_revisions` 的列名 `values`
+  是 MySQL 保留字、未加反引号 → 1064；连带预检脏行没插进去，那一轮
+  **`dn_dirty_upgrade_exit=0` 不算证据**。重做后才有 `dafc8b3` 的跑数。另有一次候选沿用了
+  旧 3e/3f 拆分（含 `privacy_erase_*`、缺 `auth_challenges`/`connection_event_inbox`），
+  被 Arch 只读核出、未提交。
+- 我核：`git diff dafc8b3 962f620 -- <6 文件>` → **0 行**；`alembic heads`（3e 合入时）
+  → `e5b9c3a7d2f4 (head)`；当前 main 的 `make docs-check` → 267 / `errors: []` exit 0。
+- not_run：全量 pytest、`make check-db`、远端 CI、跨表中途失败注入。
+- 合并：`main@962f620`；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-25：清理误删 QA 专库致一轮 3f+3h 复验作废（事实记录，无 main 提交）
 
 - **事实**：后端BE 清理自己残留测试库时，过滤条件写成 `LIKE 'wa\_%\_test'`（而不是绑自己
