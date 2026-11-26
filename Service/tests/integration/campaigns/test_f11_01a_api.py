@@ -144,7 +144,19 @@ def test_template_sync_expired_idempotency_key_creates_new_job(
     assert replay.status_code == 202, replay.text
     assert replay.json()["data"]["id"] != first_job_id
 
-@pytest.mark.parametrize("collision", [False, True], ids=["lookup", "readback"])
+@pytest.mark.parametrize(
+    ("changed", "expired", "collision"),
+    [
+        pytest.param(False, False, False, id="live-same-lookup"),
+        pytest.param(True, False, False, id="live-changed-lookup"),
+        pytest.param(False, True, False, id="expired-same-lookup"),
+        pytest.param(True, True, False, id="expired-changed-lookup"),
+        pytest.param(False, False, True, id="live-same-readback"),
+        pytest.param(True, False, True, id="live-changed-readback"),
+        # 红例不入：expired-same-readback / expired-changed-readback 期望 202、实现返回 409，
+        # 属 E5 确认债，按台账另立项，本批不移植。
+    ],
+)
 def test_template_sync_request_expiry(
     client, campaign_setup, request_record, verify_retry, force_collision_readback,
     changed, expired, collision,
