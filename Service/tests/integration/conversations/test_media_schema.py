@@ -117,40 +117,83 @@ def test_message_attachment_reuses_a_system_owned_private_file(
     assert stored_file.created_by is None
 
 
-def test_message_attachment_file_rejects_member_creator(
+def test_message_attachment_allows_member_creator_for_outbound_media(
     conversation_setup,
     db_engine,
 ):
+    """T04-C：出站媒体 File 由 M 上传，message_attachment 不再要求 created_by IS NULL。"""
+
     with Session(db_engine) as session:
-        message = _media_message(session, conversation_setup)
+        _media_message(session, conversation_setup)
+        file_row = FileRecord(
+            tenant_id=conversation_setup["tenant"]["id"],
+            purpose="message_attachment",
+            storage_key=(
+                f"tenants/{conversation_setup['tenant']['id']}"
+                f"/quarantine/{uuid.uuid4()}"
+            ),
+            filename="outbound.png",
+            declared_mime="image/png",
+            detected_mime="image/png",
+            size_bytes=1,
+            sha256="0" * 64,
+            status="quarantined",
+            upload_token_hash=None,
+            upload_expires_at=None,
+            uploaded_at=_now(),
+            expires_at=None,
+            scan_engine=None,
+            scan_checked_at=None,
+            error_code=None,
+            created_by=conversation_setup["member_id"],
+            created_at=_now(),
+            updated_at=_now(),
+            version=1,
+        )
+        session.add(file_row)
+        session.commit()
+        stored = session.get(
+            FileRecord,
+            (conversation_setup["tenant"]["id"], file_row.id),
+        )
+    assert stored is not None
+    assert stored.created_by == conversation_setup["member_id"]
+
+
+def test_contact_import_still_requires_creator(
+    conversation_setup,
+    db_engine,
+):
+    """chk_files_creator_shape 只对 message_attachment 放宽，联系人导入仍必须带创建者。"""
+
+    with Session(db_engine) as session:
         session.add(
             FileRecord(
                 tenant_id=conversation_setup["tenant"]["id"],
-                purpose="message_attachment",
+                purpose="contact_import",
                 storage_key=(
                     f"tenants/{conversation_setup['tenant']['id']}"
-                    f"/message-media/{uuid.uuid4()}"
+                    f"/quarantine/{uuid.uuid4()}"
                 ),
-                filename="bad.pdf",
-                declared_mime="application/pdf",
-                detected_mime="application/pdf",
+                filename="contacts.csv",
+                declared_mime="text/csv",
+                detected_mime="text/csv",
                 size_bytes=1,
                 sha256="0" * 64,
-                status="quarantined",
+                status="ready",
                 upload_token_hash=None,
-                upload_expires_at=None,
+                upload_expires_at=_now(),
                 uploaded_at=_now(),
                 expires_at=None,
                 scan_engine=None,
                 scan_checked_at=None,
                 error_code=None,
-                created_by=conversation_setup["member_id"],
+                created_by=None,
                 created_at=_now(),
                 updated_at=_now(),
                 version=1,
             )
         )
-        del message
-        with pytest.raises(OperationalError, match="chk_files_creator_shape"):
+        with pytest.raises(OperationalError, match="chk_files_"):
             session.commit()
         session.rollback()

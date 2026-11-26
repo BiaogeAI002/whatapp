@@ -13,6 +13,7 @@ from app.integrations.providers.base import (
     ProviderError,
     ProviderEvent,
     ProviderMedia,
+    ProviderMediaSend,
     ProviderMessageEvidence,
     ProviderSendResult,
 )
@@ -166,6 +167,38 @@ class EvolutionAdapter:
             "POST",
             f"/message/sendText/{external_id}",
             json={"number": recipient, "text": text},
+        )
+        key = response.get("key")
+        message_id = key.get("id") if isinstance(key, dict) else None
+        status = response.get("status")
+        if not isinstance(message_id, str) or not message_id:
+            raise ProviderError("provider_invalid_send_response")
+        return ProviderSendResult(
+            external_message_id=message_id,
+            status=status if isinstance(status, str) else None,
+        )
+
+    def send_media(
+        self,
+        external_id: str,
+        recipient: str,
+        media: ProviderMediaSend,
+    ) -> ProviderSendResult:
+        if not external_id or not recipient or not media.content:
+            raise ProviderError("provider_invalid_send_intent")
+        payload: dict[str, Any] = {
+            "number": recipient,
+            "mediatype": media.media_type,
+            "mimetype": media.mime,
+            "fileName": media.filename,
+            "media": base64.b64encode(media.content).decode(),
+        }
+        if media.caption:
+            payload["caption"] = media.caption
+        response = self._request(
+            "POST",
+            f"/message/sendMedia/{external_id}",
+            json=payload,
         )
         key = response.get("key")
         message_id = key.get("id") if isinstance(key, dict) else None

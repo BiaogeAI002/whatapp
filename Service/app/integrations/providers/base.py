@@ -37,6 +37,15 @@ class ProviderMedia:
 
 
 @dataclass(frozen=True)
+class ProviderMediaSend:
+    content: bytes = field(repr=False)
+    filename: str
+    mime: str
+    media_type: str  # image | document
+    caption: str | None = None
+
+
+@dataclass(frozen=True)
 class ProviderMessageEvidence:
     external_message_id: str
     statuses: tuple[str, ...]
@@ -60,6 +69,13 @@ class ProviderAdapter(Protocol):
         external_id: str,
         recipient: str,
         text: str,
+    ) -> ProviderSendResult: ...
+
+    def send_media(
+        self,
+        external_id: str,
+        recipient: str,
+        media: ProviderMediaSend,
     ) -> ProviderSendResult: ...
 
     def fetch_inbound_media(
