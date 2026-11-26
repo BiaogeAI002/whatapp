@@ -86,7 +86,7 @@
 
 | 编号 | 用例 | 现象 | 影响 | 处置 / 证据 |
 | --- | --- | --- | --- | --- |
-| FLK-1 | `Service/tests/integration/campaigns/test_f11_01a_api.py::test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement` | C/G1 迁移回归首跑出现 1 failed（campaigns 49 passed / 1 failed）；同用例单独复跑 **1 passed**。 | 并发时序抖动，**不算 C 的失败计数**，也不把单跑通过写成“已修复”；A 阶段曾出现同类抖动。 | 归类已知 flake；若再复现，单独隔离并补复现步骤（并发窗口/数据库隔离），本批不改代码。证据：BE `4edc177` 回归回执；QA C 定向 1 passed + contracts 59 passed（不含 campaigns 全目录）。 |
+| FLK-1 | `Service/tests/integration/campaigns/test_f11_01a_api.py::test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement` | C/G1 迁移回归首跑出现 1 failed（campaigns 49 passed / 1 failed）；同用例单独复跑 **1 passed**。 | 并发时序抖动，**不算 C 的失败计数**，也不把单跑通过写成“已修复”；A 阶段曾出现同类抖动。 | 归类已知 flake；若再复现，单独隔离并补复现步骤（并发窗口/数据库隔离），本批不改代码。证据：BE `4edc177` 回归回执；QA C 定向 1 passed + contracts 59 passed（不含 campaigns 全目录）。  **新数据点（2026-11-26，E5b `d5ed768`）**：首轮 74 例中该用例撞 MySQL **1213 死锁**（1 failed），同库隔离串行重跑 **5/5 通过**；该用例走的 `FOR UPDATE` 回读路径与 main 逐字一致、E5b 本笔未改它。Chief 判**既有并发 flake**，不计本笔失败、不作阻塞；QA 复验遇同现象需自行判断一次、不得引用 BE 结论。仍不据此改代码。 |
 
 ## 观察项（证据不足，不归因，不入确认债）
 
