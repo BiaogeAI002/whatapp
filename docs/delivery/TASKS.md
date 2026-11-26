@@ -863,6 +863,8 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 | 3g（判定） | `privacy_erase_receipts` | `chk_privacy_erase_receipts_phase_shape` |
 | 3g（判定） | `message_attachments` | `chk_message_attachments_file_shape` |
 
+**逐条复验矩阵见 §8**（依赖批次、合法输入、非法组合、断言约束名、谁跑都在那张表里；不复验不算结案）。
+
 其余 12 条是数值范围、计数、配对或 JSON 形状类，不属大小写不敏感枚举比较，本批不处理：`chk_content_presets_body`、`chk_messages_outbound_intent`、`chk_message_attachments_fetch_attempt`、`chk_message_attachments_scan_attempt`、`chk_message_attachments_failed_error`、`chk_api_requests_status_code`、`chk_notification_deliveries_lease`、`chk_platform_job_runs_cancel_request_pair`、`chk_privacy_requests_decision_shape`、`chk_configuration_revisions_numbers`、`chk_configuration_revisions_active_passed`、`chk_configuration_revisions_initial_shape`。
 
 ### 5. 批次与笔数（Chief 2026-11-26 定）
@@ -906,3 +908,32 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - live `information_schema.check_constraints` 117 条同名约束比对（ORM 117 = DB 117、两个差集 0、44 条文本差异归一后语义漂移 0，2 条 f-string 动态表达式跳过）。
 
 **边界**：本小节是**交付记录**，不改 AC 编号、不改 `traceability.json` 的机读语义；[ACCEPTANCE](../quality/ACCEPTANCE.md) 侧只加日期式摘要指回本条。`not_run` 不得写成通过，也不得以「定向已过」推断全量已过。
+
+### 8. 3g 七条保留项复验矩阵（2026-11-26 出表，stage 4 直接执行）
+
+七条复合 CHECK 由 3g 判定**保留原结构**（单列 CHECK 收紧值域后，它们继续负责「字段组合」这一层）。下表逐条给出：依赖哪批单列收紧、合法输入、应当被拒的非法组合、断言哪条约束名、以及在哪个窗口由谁跑。**判「已复验」的唯一标准**：① 合法行 INSERT 成功；② 非法行被 MySQL **3819** 拒且错误文本里出现**本行指定的约束名**（只看到「插入失败」不算）；③ 若用 UPDATE 触发，失败后原值不变。
+
+**执行纪律（七条通用）**
+
+- 枚举列一律填**规范小写字节**（如 `export`、`ready`、`failed`）：否则会先被单列 CHECK 拒，测到的不是复合 CHECK。
+- 「值域内的合法枚举 + 非法结构组合」是主断言；「枚举本身非法」只作对照，不能用来证明复合 CHECK 还在。
+- 同一张表可能有多条 CHECK 同时命中，断言必须比对**约束名**而不是只比对 SQLSTATE。
+- 专库串行、唯一后缀、跑完 DROP 并报 `db_remaining=0`；证据绑 `git rev-parse HEAD` + 脏行数 + 库名。
+
+| # | 约束（断言命中） | 表 | 依赖的单列收紧 | 合法输入（应成功） | 非法组合（应 3819 命中本约束） | 窗口 / 谁跑 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `chk_files_upload_terminal_shape` | `files` | `files.purpose`（3b 已合 `fc89674`）+ `files.status`（首批已收紧） | `purpose='export'`、`status='ready'`、`created_by=<member>`、`sha256=<64 hex>`、`upload_token_hash=NULL`、`upload_expires_at=NULL`（export 终态不要求过期时间） | ① 同结构仅 `sha256=NULL`；② `status='ready'` + `purpose='contact_import'` + `upload_expires_at=NULL`（contact_import 终态要求非空）；③ `status='pending_upload'` + `sha256` 非空 | **现在就绪**（QA 已接 Arch 规格，随 3c 复验同窗口） |
+| 2 | `chk_files_creator_shape` | `files` | `files.purpose`（3b 已合 `fc89674`） | `purpose='message_attachment'` + `created_by=NULL`（入站由服务端拉取）；或 `purpose='export'` + `created_by=<member>` | ① `purpose='export'` + `created_by=NULL`；② `purpose='contact_import'` + `created_by=NULL` | **现在就绪** |
+| 3 | `chk_contact_imports_source_shape` | `contact_imports` | `contact_imports.source_kind`（3b 已合 `fc89674`） | `source_kind='manual'` + `file_id=NULL` + `mapping=NULL`；或 `source_kind='csv'` + `file_id` 与 `mapping` 均非空 | ① `source_kind='manual'` + `file_id` 非空；② `source_kind='csv'` + `mapping=NULL` | **现在就绪** |
+| 4 | `chk_configuration_revisions_validation_shape` | `configuration_revisions` | `configuration_revisions.validation`（**3e 待开工**） | `validation='failed'` + `JSON_LENGTH(validation_errors)>0`；或 `validation='passed'` + `validation_errors='[]'` | ① `validation='failed'` + `validation_errors='[]'`；② `validation='passed'` + 非空 errors | 等 3e 合入后 |
+| 5 | `chk_privacy_erase_files_status_shape` | `privacy_erase_files` | `privacy_erase_files.status`（**3e 待开工**） | `status='failed'` + `error_code` 非空；或 `status='deleted'` + `error_code=NULL` | ① `status='failed'` + `error_code=NULL`；② `status='pending'` + `error_code` 非空 | 等 3e 合入后 |
+| 6 | `chk_privacy_erase_receipts_phase_shape` | `privacy_erase_receipts` | `privacy_erase_receipts.phase`（**3e 待开工**） | `phase='succeeded'` + `evidence_sha256` 为 64 字节 hex + `completed_at` 非空 + `error_code=NULL`；或 `phase='files'` + `completed_at=NULL` + `error_code=NULL` | ① `phase='succeeded'` + `evidence_sha256=NULL`；② `phase='files'` + `completed_at` 非空；③ `phase='failed'` + `completed_at=NULL` | 等 3e 合入后 |
+| 7 | `chk_message_attachments_file_shape` | `message_attachments` | `message_attachments.status`（G6-P0 已收紧 `08356b6`） | `status='scanning'` + `file_id=NULL`（未终态允许无文件）；或 `status='ready'` + `file_id` 非空 | ① `status='ready'` + `file_id=NULL`；② `status='rejected'` + `file_id=NULL` | **现在就绪，无待依赖 → 可结案** |
+
+**待跑与回填**
+
+- 分工：**QA 执行**（专库串行、唯一后缀）；**Arch 验签**（确认合法行成功、非法行 3819 且错误文本命中本行约束名，两条都看）；**Docs 只维护本表**与回填文字，不跑库、不改约束。
+- 明确就绪的 4 条：#1、#2、#3、#7（依赖的 3b 与 P0 均已合入 main）；#1 已在 QA 队列，#2/#3/#7 可与 #1 同窗口一次跑完。
+- 等 3e 的 3 条：#4、#5、#6——3e 合入后与「3e 逐列回归」同一个专库窗口执行，不单独占窗口。
+- 复验结果**回填到本表同一行**（追加「复验证据」列或在行尾加「✅ 已复验 `SHA` / 库名 / 定向计数」），由执行人贴、Docs 落笔；**没回填不算结案**。
+- 7 条全部回填后，本批 8 个含枚举复合 CHECK 才算收口（7 条保留复验完 + `delivery_attempts.outcome` 在 3h 收紧完）。
