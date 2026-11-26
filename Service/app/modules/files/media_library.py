@@ -16,6 +16,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import re
 import uuid
 from datetime import datetime
 from typing import Any
@@ -32,6 +33,8 @@ _LIST_VERSION = "message-attachments-v1"
 _CURSOR_VERSION = 1
 _BAD_CURSOR = "游标无效"
 _CURSOR_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+# 编码器只会产出无填充 Base64URL（字母表 A-Za-z0-9-_）。
+_CURSOR_ALPHABET = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 def _fingerprint(*, tenant_id: str, member_id: str, max_bytes: int) -> str:
@@ -72,8 +75,15 @@ def _decode_cursor(
     cursor: str, fingerprint: str, secret: str
 ) -> tuple[datetime, str]:
     try:
+        # 只接受 _encode_cursor 会产出的那一种写法：解析器能容忍的等价拼写
+        # （标准字母表 +/、补 = 填充、任意多余字符）都按畸形游标 400，
+        # 否则「畸形游标 → 400」这条契约就有洞。
+        if not _CURSOR_ALPHABET.match(cursor):
+            raise ValueError
         padded = cursor + "=" * (-len(cursor) % 4)
         raw = base64.urlsafe_b64decode(padded)
+        if base64.urlsafe_b64encode(raw).decode().rstrip("=") != cursor:
+            raise ValueError
         payload, separator, signature = raw.rpartition(b".")
         if not separator:
             raise ValueError

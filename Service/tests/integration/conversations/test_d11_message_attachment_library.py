@@ -1,12 +1,13 @@
 """D11：本人外发附件历史列表（只读端点）集成测试。
 
 覆盖：本人 ready 可见、他人/入站/非 ready/超限不可见；键集分页不重不漏；
-畸形/篡改/跨成员游标 400；无 messages.send 403；响应字段白名单、不签票据；
+畸形/篡改/跨成员游标 400（含有效游标的非规范写法）；无 messages.send 403；响应字段白名单、不签票据；
 `Cache-Control` 与 limit 越界 422。
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -175,6 +176,39 @@ def test_rejects_malformed_tampered_and_cross_member_cursors(
     cross = _list(client, other["csrf"], cursor=good)
     assert cross.status_code == 400
     assert cross.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_rejects_non_canonical_spellings_of_a_valid_cursor(
+    client, db_engine, seed_operator
+):
+    """有效游标的等价但非编码器写法也必须 400，不能靠宽松解码蒙过验签。
+
+    这些变体解码出的字节与真游标完全一致（填充 `=`、标准字母表 `+`/`/`），
+    宽松的 `base64.urlsafe_b64decode` 会照收——契约要求的是「畸形游标 →
+    400 INVALID_REQUEST」，所以只认编码器产出的无填充 Base64URL。
+    """
+
+    actor = seed_operator()
+    tenant_id = actor["tenant"]["id"]
+    for offset in (-30, -20):
+        _seed_file(db_engine, tenant_id, created_by=actor["member_id"], created_at=_now(offset))
+    good = _list(client, actor["csrf"], limit=1).json()["page"]["next_cursor"]
+    assert good and "=" not in good
+
+    raw = base64.urlsafe_b64decode(good + "=" * (-len(good) % 4))
+    standard = base64.b64encode(raw).decode()
+    # 标准字母表写法只在确实与规范写法不同时才是一个独立变体。
+    variants = {"padded": good + "=", "over-padded": good + "=="}
+    if standard != good:
+        variants["standard-alphabet"] = standard
+
+    for label, cursor in variants.items():
+        response = _list(client, actor["csrf"], cursor=cursor)
+        assert response.status_code == 400, (label, response.status_code)
+        assert response.json()["error"]["code"] == "INVALID_REQUEST", label
+
+    # 规范写法仍然可翻页，避免把校验写成「一律拒绝」。
+    assert _list(client, actor["csrf"], cursor=good).status_code == 200
 
 
 def test_requires_messages_send(client, seed_operator):
