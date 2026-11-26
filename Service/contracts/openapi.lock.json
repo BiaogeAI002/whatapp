@@ -6297,6 +6297,18 @@
             "title": "Direction",
             "type": "string"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
           "external_message_id": {
             "anyOf": [
               {

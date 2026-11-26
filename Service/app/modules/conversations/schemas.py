@@ -97,6 +97,7 @@ class MessageView(BaseModel):
     external_message_id: str | None = Field(default=None, max_length=255)
     occurred_at: datetime
     status: str | None = Field(default=None, max_length=40)
+    error_code: str | None = Field(default=None, max_length=80)
     version: int = Field(ge=1)
     reconciliation_required: bool = False
     attachment: MessageAttachmentView | None = None

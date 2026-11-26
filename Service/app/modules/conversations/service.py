@@ -587,6 +587,7 @@ def message_view(
         "external_message_id": row.external_message_id,
         "occurred_at": iso(row.occurred_at),
         "status": row.status,
+        "error_code": row.error_code,
         "version": row.version,
         "reconciliation_required": reconciliation_required,
         "attachment": attachment,

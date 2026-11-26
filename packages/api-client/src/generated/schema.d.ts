@@ -5214,6 +5214,8 @@ export interface components {
              * @enum {string}
              */
             direction: "inbound" | "outbound";
+            /** Error Code */
+            error_code?: string | null;
             /** External Message Id */
             external_message_id?: string | null;
             /** File Id */
