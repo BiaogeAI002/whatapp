@@ -45,8 +45,12 @@ class ContactImport(Base, TenantIDMixin, IDMixin):
     initiator_member_id: Mapped[str] = mapped_column(UUIDBinary(), nullable=False)
     confirmed_by: Mapped[str | None] = mapped_column(UUIDBinary())
     __table_args__ = (
+        # G6-3b：字节精确，拒绝大小写/尾空格变体（默认 collation 会放过）；
+        # 复合 source_shape 仍用 IN 被本列值域守门，结构不动。
         CheckConstraint(
-            "source_kind in ('manual','csv','xls','xlsx')",
+            "CAST(source_kind AS BINARY) IN "
+            "(CAST('manual' AS BINARY), CAST('csv' AS BINARY), "
+            "CAST('xls' AS BINARY), CAST('xlsx' AS BINARY))",
             name="chk_contact_imports_source_kind",
         ),
         CheckConstraint(

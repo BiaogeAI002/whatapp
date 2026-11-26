@@ -54,8 +54,12 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             "upload_token_hash",
             name="uq_files_upload_token_hash",
         ),
+        # G6-3b：字节精确，拒绝大小写/尾空格变体（默认 collation 会放过）；
+        # 复合 creator/upload_terminal_shape 仍用 IN 被本列值域守门，结构不动。
         CheckConstraint(
-            "purpose IN ('contact_import','export','message_attachment')",
+            "CAST(purpose AS BINARY) IN "
+            "(CAST('contact_import' AS BINARY), CAST('export' AS BINARY), "
+            "CAST('message_attachment' AS BINARY))",
             name="chk_files_purpose",
         ),
         CheckConstraint(
