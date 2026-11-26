@@ -48,14 +48,32 @@ function describeReadError(caught: unknown): string {
   if (caught instanceof ApiError) return 'HTTP ' + caught.status + ' · ' + caught.code + ' · ' + caught.message + (caught.traceId ? ' · trace_id=' + caught.traceId : '')
   return caught instanceof Error ? caught.message : '成员 API 读取失败，请重试。'
 }
-// The identity watchers refresh the online card themselves; during the initial
-// load this flag keeps that from issuing a second listOnlineMembers request.
+// The identity watchers refresh the online card themselves. During the initial
+// load a refresh is queued instead of skipped, so an identity switch that lands
+// while the first request is still in flight still fetches for the new identity.
+// Each fetch carries a token: only the newest one may clear the loading flag, and
+// the adapter drops responses started before the last reset.
 let bootstrapping = false
-async function refreshOnlineMembers() {
-  if (bootstrapping || !apiMode.value || demoMode.value) return
-  if (!authStore.session?.permissions.includes('members.read')) return
+let refreshQueued = false
+let onlineRequestId = 0
+let onlineLoadedForKey = ''
+async function fetchOnlineMembers() {
+  const id = ++onlineRequestId
+  const key = sessionKey.value
   onlineLoading.value = true
-  try { await organizationApiAdapter.loadOnlineMembers() } finally { onlineLoading.value = false }
+  try {
+    const result = await organizationApiAdapter.loadOnlineMembers()
+    if (id === onlineRequestId && result !== undefined) onlineLoadedForKey = key
+  } finally {
+    if (id === onlineRequestId) onlineLoading.value = false
+  }
+}
+async function refreshOnlineMembers() {
+  if (!apiMode.value || demoMode.value) return
+  if (!authStore.session?.permissions.includes('members.read')) return
+  if (onlineLoadedForKey === sessionKey.value) return
+  if (bootstrapping) { refreshQueued = true; return }
+  await fetchOnlineMembers()
 }
 async function loadMembers() {
   loading.value = true
@@ -71,25 +89,32 @@ async function loadMembers() {
       readError.value = describeReadError(organizationApiAdapter.error)
       return
     }
-    if (authStore.session?.permissions.includes('members.read')) {
-      onlineLoading.value = true
-      try { await organizationApiAdapter.loadOnlineMembers() } finally { onlineLoading.value = false }
-    }
+    if (authStore.session?.permissions.includes('members.read')) await fetchOnlineMembers()
     // 组织过滤器另有读取权限，不允许它的成功响应覆盖成员接口的 403/500。
     if (authStore.session?.permissions.includes('organizations.read')) await organizationApiAdapter.loadOrganizations()
   } catch (caught) { readError.value = describeReadError(caught) }
-  finally { ready.value = true; loading.value = false; bootstrapping = false }
+  finally {
+    ready.value = true
+    loading.value = false
+    bootstrapping = false
+    if (refreshQueued) {
+      refreshQueued = false
+      void refreshOnlineMembers()
+    }
+  }
 }
 // Switching identity or demo mode clears the cache first (cross-tenant data must
 // not stay on screen) and then reloads the card for the new identity.
 watch(sessionKey, async (next, previous) => {
   if (next === previous) return
   organizationApiAdapter.reset()
+  onlineLoadedForKey = ''
   await refreshOnlineMembers()
 })
 watch(demoMode, async (next, previous) => {
   if (next === previous) return
   organizationApiAdapter.reset()
+  onlineLoadedForKey = ''
   await refreshOnlineMembers()
 })
 onMounted(() => { void loadMembers() })

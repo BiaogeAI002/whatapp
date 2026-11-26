@@ -126,6 +126,104 @@ describe('online-member cache boundaries across identity and mode switches', () 
     expect(refreshButton.classes()).not.toContain('is-loading')
   })
 
+  it('never lets a late response from the previous identity overwrite the current one', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: { permissions: ['members.read'], tenant_code: 'tenant-a', member: { id: 'member-a' } },
+      })
+    })
+    vi.spyOn(api, 'listMembers').mockResolvedValue({ data: [], page: { limit: 20, next_cursor: null }, trace_id: 'members' })
+    const online = vi.spyOn(api, 'listOnlineMembers').mockResolvedValue({
+      data: [{ id: 'member-a', display_name: '身份A在线成员', last_seen_at: '2026-11-02T10:00:00.000000Z', session_count: 1 }],
+      trace_id: 'online-a',
+    })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('身份A在线成员')
+
+    // Identity B request stays in flight while the page already moves to A again.
+    let releaseB!: (value: unknown) => void
+    online.mockReturnValueOnce(
+      new Promise(resolve => {
+        releaseB = resolve
+      }) as never,
+    )
+    Object.assign(authStore, {
+      status: 'authenticated',
+      session: { permissions: ['members.read'], tenant_code: 'tenant-b', member: { id: 'member-b' } },
+    })
+    await flushPromises()
+
+    let releaseA2!: (value: unknown) => void
+    online.mockReturnValueOnce(
+      new Promise(resolve => {
+        releaseA2 = resolve
+      }) as never,
+    )
+    Object.assign(authStore, {
+      status: 'authenticated',
+      session: { permissions: ['members.read'], tenant_code: 'tenant-a', member: { id: 'member-a' } },
+    })
+    await flushPromises()
+
+    releaseA2({
+      data: [{ id: 'member-a2', display_name: '身份A第二版在线成员', last_seen_at: '2026-11-02T10:10:00.000000Z', session_count: 3 }],
+      trace_id: 'online-a2',
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('身份A第二版在线成员')
+
+    // B resolves last: it must be discarded, not painted over A.
+    releaseB({
+      data: [{ id: 'member-b', display_name: '身份B迟到在线成员', last_seen_at: '2026-11-02T10:05:00.000000Z', session_count: 2 }],
+      trace_id: 'online-b',
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('身份A第二版在线成员')
+    expect(wrapper.text()).not.toContain('身份B迟到在线成员')
+    const refreshButton = wrapper.findAll('button').find(button => button.text().includes('重新检查成员权限'))!
+    expect(refreshButton.classes()).not.toContain('is-loading')
+  })
+
+  it('still fetches for the new identity when the identity changes during the initial online request', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: { permissions: ['members.read'], tenant_code: 'tenant-a', member: { id: 'member-a' } },
+      })
+    })
+    vi.spyOn(api, 'listMembers').mockResolvedValue({ data: [], page: { limit: 20, next_cursor: null }, trace_id: 'members' })
+    let releaseInitial!: (value: unknown) => void
+    const online = vi.spyOn(api, 'listOnlineMembers').mockReturnValueOnce(
+      new Promise(resolve => {
+        releaseInitial = resolve
+      }) as never,
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    Object.assign(authStore, {
+      status: 'authenticated',
+      session: { permissions: ['members.read'], tenant_code: 'tenant-b', member: { id: 'member-b' } },
+    })
+    await flushPromises()
+
+    online.mockResolvedValue({
+      data: [{ id: 'member-b', display_name: '身份B在线成员', last_seen_at: '2026-11-02T10:05:00.000000Z', session_count: 2 }],
+      trace_id: 'online-b',
+    })
+    releaseInitial({
+      data: [{ id: 'member-a', display_name: '身份A迟到在线成员', last_seen_at: '2026-11-02T10:00:00.000000Z', session_count: 1 }],
+      trace_id: 'online-a',
+    })
+    await flushPromises()
+
+    expect(online).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('身份B在线成员')
+    expect(wrapper.text()).not.toContain('身份A迟到在线成员')
+  })
+
   it('sends no online-member request when the page switches to demo mode', async () => {
     Object.assign(organizationApiAdapter, {
       onlineMembers: [

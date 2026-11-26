@@ -59,7 +59,11 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
     state.error = undefined
   }
 
+  // Bumped by reset() so a request started for the previous identity cannot
+  // commit its rows or error after the switch.
+  let generation = 0
   function reset() {
+    generation += 1
     replace(state.organizations, [])
     replace(state.members, [])
     replace(state.onlineMembers, [])
@@ -105,12 +109,15 @@ export function createOrganizationApiAdapter(client: OrganizationApiAdapterClien
       }
     },
     async loadOnlineMembers(input: { limit?: number } = {}) {
+      const startedAt = generation
       try {
         const result = await client.listOnlineMembers(input)
+        if (startedAt !== generation) return undefined
         replace(state.onlineMembers, result.data)
         state.onlineMembersError = undefined
         return result.data
       } catch (error) {
+        if (startedAt !== generation) return undefined
         replace(state.onlineMembers, [])
         state.onlineMembersError = normalizeError(error, '在线成员读取失败')
         return undefined
