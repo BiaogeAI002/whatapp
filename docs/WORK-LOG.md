@@ -1,5 +1,161 @@
 # 文档工作记录
 
+## 2026-11-25：RUNBOOK 47 列 + TASKS 3c 批次（`1069d41` → `8c75281`）
+
+- `1069d41`（父 `7f6534f`，docs-only，2 文件 **+14/−12**）：
+  `docs/delivery/MIGRATION-RUNBOOK.md` **+1 行**补 3c 条目（迁移 `b6f2d8a1c507` 接
+  `e3b7a9c14d28`、7 表 9 列、两审计表各两列合成一条 `ALTER`、不碰 3e 的
+  `auth_challenges.purpose`/`status`、预检挡脏行、down 逐字回 `IN (...)`），累计列数
+  **38 → 47**（`8+6+3+6+8+7+9`）。`docs/delivery/TASKS.md` 25 行改动：台账 3c 九行标
+  「已合 `main@fe5dc23`」；节标题与状态句改「3a–3c 已收紧 / 3d、3e、3f、3h 待开工」；
+  §5 批次汇总 3c 标已合；变更记录加 3c 条目（4 文件 +543/−9；QA 绑 `c15276f`
+  74 passed 57.14s 与 contracts 78 17.81s；合后 Plan 实跑 upgrade exit 0 + contracts
+  78 31.37s + 单头 + `db_remaining=0`；**三轮红照实记**：`parent_key` 生成列不能显式
+  插、`key` 是 MySQL 保留字要反引号、渲染子句带反引号致前缀断言错、`:v` 绑定参数被
+  重构掉，均测试文件问题不是迁移缺陷；not_run 四项）。
+- 合入 `8c75281`（merge，父 `7f6534f` + `1069d41`）：2 文件 +14/−12。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  `git diff 1069d41 8c75281 -- <两文件>` → **0 行**；`grep -c '累计 \*\*47 列'` → **1**；
+  `grep -c '3c（已合'` → **9 行**；当前 main 的 docs-check → 267 / `errors: []` exit 0。
+  纯 prose，contracts 不适用。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@8c75281`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：TASKS §8 回填 3g 四条复验证据（`1cb6a3f` → `7f6534f`）
+
+- `1cb6a3f`（父 `f2e0d6c`，1 文件 **+10/−10**，只动 `docs/delivery/TASKS.md` 的 §8 3g
+  复验矩阵）：表格加「复验证据」列并回填 **4 条已就绪项**——#1
+  `chk_files_upload_terminal_shape`、#2 `chk_files_creator_shape`、#3
+  `chk_contact_imports_source_shape`、#7 `chk_message_attachments_file_shape`：QA 绑
+  `c15276f`、库 `wa_g63g_1795686672_test`、`db_remaining=0`、锁已释放；合法行 INSERT
+  成功、非法组合 **3819 命中本行约束名**；**#7 无待依赖、本条已结案**；#4/#5/#6 仍标
+  「等 3e 合入后跑」。QA 同时自报一处脚本显示 bug（`sha256 preserved` 比对把列里 64 位
+  hex 与 `HEX()` 返回的 128 字符直接比），核心「3819 + 约束名」断言不受影响、UPDATE
+  失败原子性保证原值不变——Docs 照实写进证据列，没有抹掉。
+- 合入 `7f6534f`（merge，父 `fe5dc23` + `1cb6a3f`）：1 文件 +10/−10。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；Plan
+  合前 `merge-tree` CLEAN、合后 docs-check 267/0、`Service/` diff **0 行**、单头仍
+  `b6f2d8a1c507`。我核 `git diff 1cb6a3f 7f6534f -- docs/delivery/TASKS.md` → **0 行**；
+  证据目录 `qa-evidence/g6-3g-reverify-c15276f-g63g_1795686672/`。
+- not_run：产品测试/full gate/远端 CI（docs-only；库已由 QA 跑完并 DROP）。
+- 合并：`main@7f6534f`（其后 main 到 `8c75281`，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：G6 3c 审计/身份/授权九列字节精确（`c15276f` → `fe5dc23`）
+
+- `c15276f`（父 `fc89674`，4 文件 **+543/−9**）：`developer/models.py` +5、
+  `identity/models.py` +40、迁移 `b6f2d8a1c507_g6_b3c_audit_identity_bytes.py`
+  （**+150**，`down_revision = e3b7a9c14d28`）、回归
+  `test_b3c_audit_identity_bytes.py`（**+357**）。9 列 7 表：`audit_logs.actor_type` /
+  `.result`、`platform_audit_logs.actor_type` / `.result`、`auth_challenges.audience`、
+  `organizations.kind`、`platform_memberships.status`、`resource_grants.subject_type`、
+  `idempotency_records.actor_type`。两张审计表各两列合成**一条 `ALTER`**；这九列
+  没有被任何复合 CHECK 引用，故只替换目标 CHECK；**不碰 `auth_challenges.purpose`/
+  `status`（属 3e）**；值集只换比较方式、不增删；down 逐字回 `IN (...)`。
+- 合入 `fe5dc23`（merge，父 `f2e0d6c` + `c15276f`）：4 文件 +543/−9。
+- 验证：QA 在 `c15276f`（`dirty=0`）专库 `wa_g6b_1795686337_test`：往返五步全 exit 0
+  （`upgrade head` 单头 `b6f2d8a1c507` → `check` → `downgrade e3b7a9c14d28` →
+  `upgrade head` → `check`）、定向 **74 passed / 0 failed / exit 0（57.14s）**、
+  contracts **DB 口径 78 passed / exit 0（17.81s）**、锁已释放；down 专项目录
+  `g6b3c-down-…_1795686446`：九条子句回 legacy、`purpose`/`status` 仍 `binary=False`、
+  raw `'ACTIVE'` 可写回。证据 `qa-evidence/g6b-c15276f-g6b_1795686337/` 与
+  `g6b3c-down-c15276f-g6b3cdown_1795686446/`。BE 自跑 `evidence/g6-3c/run-r3.log`
+  （**头三行是提交前记录**：`worktree_head=fc89674`、`dirty=4`）：累计定向 **255
+  passed（159.57s）**、contracts 78（17.99s）、`down_legacy_clauses_ok=True`、
+  `next_batch_still_legacy=True`、脏行 upgrade exit 1 被预检拒、`db_remaining=0`。
+  Arch PASS；Plan 合后实跑 upgrade exit 0 链到 `b6f2d8a1c507`、contracts 78
+  （31.37s）、docs-check 267/0、单头、`db_remaining_wa_test=0`——**Plan 自陈第一次用
+  `mysql+asyncmy` 驱动（项目只依赖 pymysql）跑门禁得 16 errors，换 `mysql+pymysql`
+  重跑才通过**，该次不算结果。
+- 合后「110 行差异」我核清来源：`git diff c15276f fe5dc23 -- Service/ | wc -l` →
+  **110 行**、`--stat` 是 **7 个 NO PAD 注释笔文件 +15/−9**；而 **3c 自己的 4 个候选
+  文件 `git diff c15276f fe5dc23 -- <4 文件>` → 0 行**。即差异全部来自 main 上同期
+  另一笔纯注释改动，**3c 代码语义零改动，不是合并事故**。
+- 我核：上述 4 文件 0 行；`Service/.venv/bin/alembic heads` →
+  **`b6f2d8a1c507 (head)`**；当前 main 的 `make docs-check` → 267 / `errors: []` exit 0。
+- not_run：全量 pytest、`make check-db`、远端 CI、跨表中途失败注入；Plan 未重跑往返
+  五步（QA 同 SHA 已跑）。
+- 合并：`main@fe5dc23`（其后 main 到 `7f6534f`/`8c75281`，见上两条）；`origin/main`
+  仍 `cbeba4f` 未推。
+
+## 2026-11-25：G6 3b NO PAD 口径注释修正（`5c4b330` → `347c6ec`）
+
+- `5c4b330`（父 `b524dcf`，**纯注释/docstring**，7 文件 **+15/−9**）：
+  `connections`/`contact_imports`/`conversations`/`exports`/`files` 五个 `models.py`
+  注释、`e3b7a9c14d28_g6_b3b_provider_file_bytes.py` docstring（新增「该 collation 是
+  **NO PAD**：尾空格变体在 legacy `IN` 下本来就被拒，不是本批修掉的缺口」）、3b 回归
+  的说明文字。Plan 核过 **AST 7/7 等价**，语义零改动。
+- 合入 `347c6ec`（merge，父 `b524dcf` + `5c4b330`）：7 文件 +15/−9。
+- 口径（Chief 钉住，记录在案）：NO PAD 修正说明**「尾空格变体被拒」在 legacy `IN` 下
+  本来就不成立**——它不是被本批修掉的缺口、只是不变量；**以后别拿 trailing_space 当
+  判别力证据**。
+- 我核：`git show 5c4b330 --stat` → 7 文件 +15/−9；`git diff 5c4b330 347c6ec --
+  <7 文件>` → **0 行**；当前 main 的 `e3b7a9c14d28` docstring 第 10 行确有「NO PAD」
+  一句（`grep -n 'NO PAD'` 命中）。
+- 过程留痕（BE 自述、Plan 会归档）：做这笔时曾把 worktree 建在 worktree 内部，已删掉
+  那支**零提交空壳** `docs/g6-3b-nopad-wording`（基线 `fc89674`、删除 2026-11-26 约
+  17:36，Asia/Shanghai）；真正含这笔内容的分支同名不同 tip（`5c4b330`），未被误删。
+- not_run：无测试（纯注释、AST 等价，不需占库）。
+- 合并：`main@347c6ec`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：TASKS §7 收尾检查口径 + ACCEPTANCE 摘要（`d23a184` → `b524dcf`）
+
+- `d23a184`（父 `5801c29`，docs-only，2 文件 **+34**）：
+  - `docs/delivery/TASKS.md` **+26 行**新增 **§7「收尾检查口径」**：四个收尾检查项
+    逐字定义——专库五步往返 `exit 0`、逐列定向回归（含 3819 拒坏值）、contracts
+    `REQUIRE_MYSQL_TESTS=1` 下 **78+**、`alembic heads` **单头**，四项不齐不结案；
+    并明确写「**本节只写口径、不写结案计数**，实际数字以 stage 4 在最终 main 实跑为
+    准，届时回填并注明被跑 SHA、脏行数、专库名与 `db_remaining`」。A 类
+    （`check-fast` 的 unit/scripts 分量、FLK-1 锁内 3 次）与 B 类 5 条 `not_run` 各写
+    原因与兜底：`check-db` 因用户禁止全量 MySQL 套件 + 15G 内存、`check` 全绿集依赖
+    它、media-picker/ci-status 环境受限、live 存量盘点由迁移 HEX 预检兜底；C 类对照
+    数字明确标成「2026-11-26 复跑对照，不是门禁计数，也不用来推断 3c–3h」。
+  - `docs/quality/ACCEPTANCE.md` **+8 行**加日期式摘要「## 2026-11-26 G6 第三批
+    收尾检查口径」指向 TASKS §7，同样声明最终计数以 stage 4 实跑为准；**未新增/未改
+    任何 AC 编号，`traceability.json` 零改动**。
+  - 同内容早前版本 `584b9f0` 是 amend 前的一笔，**从未进 main**，本条不重复记。
+- 合入 `b524dcf`（merge，父 `5801c29` + `d23a184`）：2 文件 +34。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；Plan
+  合前 `merge-tree` CLEAN（树 `6ffaa79e…` 与合后一致）、合后 docs-check 267/0、
+  `git diff --stat 5801c29 HEAD -- Service/` **0 行**、单头仍 `e3b7a9c14d28`、
+  `traceability.json`/AC 编号 **0 改动**。我核：`git diff --stat d23a184 b524dcf --
+  docs/delivery/TASKS.md docs/quality/ACCEPTANCE.md` → **0 行**；当前 main 的
+  `make docs-check` → 267 / `errors: []` exit 0；`alembic heads` →
+  **`e3b7a9c14d28 (head)`**（3c 要接的那条没变）。
+- not_run：contracts DB（docs-only、零 schema/契约改动，锁在 BE 的 3c 手上）；
+  产品测试/full gate/远端 CI。
+- 合并：`main@b524dcf`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：FE D8 在线成员自动重拉 + 跨租户竞态（`06e1aca` → `5801c29`）
+
+- `06e1aca`（父 `e19dcc1`；分支 `feat/d8-online-members-refresh` 累计 3 文件
+  **+227/−9**，其中本笔 +140/−10）：修 D8 台账「剩余边界」——切身份/切 demo 时
+  `MembersView` 的两个 `watch` 只 `reset()` 清缓存、不重拉，卡片一直空白；另有两个
+  竞态：旧身份请求迟到回填到新租户（跨租户泄漏）、首屏悬挂时切身份就永不补拉。
+  - `vue/admin/src/features/workspace/organizationApiAdapter.ts` **+7**：`reset()`
+    递增 `generation`，`loadOnlineMembers` 启动时捕获它，返回时 generation 变了就
+    **不写 rows、不写 error**，整个响应丢弃。
+  - `vue/admin/src/features/workspace/views/MembersView.vue`：每次拉取自增
+    `onlineRequestId`，**只有最新请求能清 `onlineLoading`**（旧请求的 `finally` 不会
+    提前关掉新身份的 loading）；`bootstrapping` 期间刷新不再丢弃，改
+    `refreshQueued = true` 在 bootstrap 结束后补跑；`onlineLoadedForKey` 去重，同一
+    身份不重复打。
+  - `vue/admin/tests/MembersView.test.ts` **+166**：+4 例——切身份自动重拉恰好 1 次、
+    切 demo 零请求且不渲染、A→B→A 迟到不回填、首屏悬挂切身份仍补拉 1 次。
+- 合入 `5801c29`（merge，父 `b89f8d3` + `06e1aca`）：3 文件 **+227/−9**。
+- 验证：QA 独立复跑 **`MembersView.test.ts` 13 passed**、admin 全量 **417 passed**、
+  `eslint --max-warnings 0` 与 `vue-tsc --noEmit` 均 exit 0；FE 同数并做了反证——
+  只回退产品代码、保留新用例 → **2 failed / 11 passed**（正是两条竞态），恢复后
+  13 passed。Arch PASS（判点：`generation` 让旧响应成功/失败都丢弃、`onlineRequestId`
+  只让最新请求写 loaded/loading、`refreshQueued` 补拉、demo 仍零请求）。
+- 我核：`git diff --stat 06e1aca 5801c29 -- <3 文件>` → **0 行**（逐字节进 main）；
+  `git diff --stat b89f8d3 5801c29` → 3 文件 +227/−9；当前 main 里 `generation` 命中
+  **5** 处、`refreshQueued`/`onlineRequestId`/`onlineLoadedForKey` 合计命中 **12** 处。
+- not_run：真实后端 HTTP/E2E（本笔只有 jsdom 单测）、远端 CI；`Service/`、契约、
+  生成物零改动，contracts 不适用；不占 DB、无轮询/定时器。
+- 合并：`main@5801c29`（其后 main 前进到 `b524dcf`，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
 ## 2026-11-25：运维清理脚本稳定性护栏（`e431edf` → `92835ac`）
 
 - `e431edf`（父 `5d68cab`，**基线较早**、早于 E5b 与 G6 第三批；2 文件 **+245**）：
