@@ -100,6 +100,13 @@ class RecipientFilterOutput(TypedDict):
     import_id: NotRequired[str | None]
 
 
+# 与 require_change 的“预设字段成对变更”同源；只写进 OpenAPI，运行时仍是 422。
+_PRESET_PAIR_REQUIRED = {
+    "content_preset_id": ["content_preset_version"],
+    "content_preset_version": ["content_preset_id"],
+}
+
+
 class CampaignWriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -123,8 +130,11 @@ class CampaignPatchRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         str_strip_whitespace=True,
-        # 与 require_change 的“至少一项”等价；空对象在运行时仍是 422。
-        json_schema_extra={"minProperties": 1},
+        # 与 require_change 的“至少一项”“预设成对”等价；空对象/单边预设运行时仍是 422。
+        json_schema_extra={
+            "minProperties": 1,
+            "dependentRequired": _PRESET_PAIR_REQUIRED,
+        },
     )
 
     name: str | None = Field(
