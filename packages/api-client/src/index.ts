@@ -192,6 +192,7 @@ export {
   type ReplyBasesView,
   type ResolveContactImportRequest,
   type SendTextMessageRequest,
+  type SendTemplateMessageRequest,
   type TenantListEnvelope,
   type TenantView,
   type TransferConversationRequest,
