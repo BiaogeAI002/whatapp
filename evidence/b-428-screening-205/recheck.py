@@ -47,14 +47,23 @@ def _load_module():
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     write = "--write" in args
-    args = [a for a in args if a != "--write"]
+    check_flag = "--check" in args
+    out_given = "--out" in args
+    args = [a for a in args if a not in ("--write", "--check")]
     out_dir = HERE.parent
     if "--out" in args:
         index = args.index("--out")
+        if index + 1 >= len(args):
+            print("usage: recheck.py [--check | --write] [--out DIR]", file=sys.stderr)
+            return 2
         out_dir = Path(args[index + 1]).resolve()
         del args[index : index + 2]
-    if args:
+    if args or (write and check_flag):
         print("usage: recheck.py [--check | --write] [--out DIR]", file=sys.stderr)
+        return 2
+    if out_given and not write:
+        # --out 只影响写盘；--check 永远比对仓库内已提交的证据，避免用空目录误判。
+        print("usage: --out 只能与 --write 同用（--check 固定比对仓库内证据）", file=sys.stderr)
         return 2
     out_json = out_dir / OUT_JSON.name
     out_txt = out_dir / OUT_TXT.name
@@ -180,6 +189,8 @@ def main(argv: list[str] | None = None) -> int:
             print("NOTE: HEAD 与记录基线不同；事实一致即可，更新基线请显式 --write")
         return 0
 
+    # 只在写盘分支建目录：--check 即使带 --out 也不应产生任何文件系统副作用。
+    out_dir.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     lines = [
