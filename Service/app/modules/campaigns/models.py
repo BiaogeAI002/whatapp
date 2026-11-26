@@ -41,12 +41,20 @@ class Campaign(Base, TenantIDMixin, IDMixin):
     validation_hash: Mapped[str | None] = mapped_column(VARCHAR(64, collation="ascii_bin"))
     validation_expires_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
     scheduled_at: Mapped[datetime | None] = mapped_column(MySQLDateTime(fsp=6))
-    status: Mapped[str] = mapped_column(String(12), nullable=False, default="draft")
+    # G1：状态列必须字节比较（ascii_bin），否则 utf8mb4_0900_ai_ci 下 'DRAFT'
+    # 也能通过 CHECK，随后读接口枚举校验 500。
+    status: Mapped[str] = mapped_column(
+        VARCHAR(12, collation="ascii_bin"), nullable=False, default="draft"
+    )
     __table_args__ = (
         CheckConstraint(
-            "status in "
-            "('draft','validating','scheduled','running','paused',"
-            "'completed','cancelled','failed')",
+            # G1：ascii_bin 仍是 PAD SPACE，`status IN (...)` 会忽略尾随空格；
+            # 用字节比较把八个合法值钉死，尾随空格/大小写/NUL/非 ASCII 一律拒绝。
+            "CAST(status AS BINARY) IN ("
+            "CAST('draft' AS BINARY), CAST('validating' AS BINARY), "
+            "CAST('scheduled' AS BINARY), CAST('running' AS BINARY), "
+            "CAST('paused' AS BINARY), CAST('completed' AS BINARY), "
+            "CAST('cancelled' AS BINARY), CAST('failed' AS BINARY))",
             name="chk_campaigns_status",
         ),
         Index(
