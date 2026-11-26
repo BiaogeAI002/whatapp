@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app import db
 from app.core.errors import INVALID_REQUEST, RESOURCE_NOT_FOUND, STATE_CONFLICT
 from app.modules.announcements.models import Announcement, AnnouncementAudience
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import Organization
 from app.modules.identity.services.common import ServiceError, iso, now
@@ -347,46 +348,6 @@ def _request_hash(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _idempotency_record(
-    session: Session,
-    tenant_id: str,
-    member_id: str,
-    key: str,
-    *,
-    hash_value: str,
-    current: bool = False,
-) -> IdempotencyRecord | None:
-    lookup = select(IdempotencyRecord).where(
-        IdempotencyRecord.tenant_id == tenant_id,
-        IdempotencyRecord.actor_type == "member",
-        IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == "announcement.create",
-        IdempotencyRecord.key == key,
-    )
-    row = (
-        session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if current
-        else session.execute(lookup).scalar_one_or_none()
-    )
-    if row is None:
-        return None
-    if not current:
-        row = session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if row is None:
-            return None
-    if row.expires_at <= now():
-        session.delete(row)
-        session.flush()
-        return None
-    if row.request_hash != hash_value:
-        raise ServiceError(
-            STATE_CONFLICT,
-            "幂等键已用于不同公告",
-            status_code=409,
-        )
-    return row
-
-
 def _audience_ids(
     session: Session,
     tenant_id: str,
@@ -444,12 +405,14 @@ def create_announcement(
         expires_at=normalized_expiry,
     )
     with db.session() as session:
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
-            hash_value=hash_value,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation="announcement.create",
+            key=idempotency_key,
+            request_hash=hash_value,
+            conflict_message="幂等键已用于不同公告",
         )
         if existing is not None:
             row = session.get(Announcement, (tenant_id, existing.resource_id))
@@ -494,12 +457,14 @@ def create_announcement(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
-                hash_value=hash_value,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation="announcement.create",
+                key=idempotency_key,
+                request_hash=hash_value,
+                conflict_message="幂等键已用于不同公告",
                 current=True,
             )
             if existing is not None:

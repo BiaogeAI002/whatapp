@@ -11,10 +11,10 @@ from typing import Any
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 from app import db
 from app.core.errors import INVALID_REQUEST, RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.dictionaries.models import DictionaryValue
 from app.modules.identity.services.common import ServiceError, now
@@ -225,46 +225,6 @@ def _request_hash(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _idempotency_record(
-    session: Session,
-    tenant_id: str,
-    member_id: str,
-    key: str,
-    *,
-    hash_value: str,
-    current: bool = False,
-) -> IdempotencyRecord | None:
-    lookup = select(IdempotencyRecord).where(
-        IdempotencyRecord.tenant_id == tenant_id,
-        IdempotencyRecord.actor_type == "member",
-        IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == "dictionary.create",
-        IdempotencyRecord.key == key,
-    )
-    row = (
-        session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if current
-        else session.execute(lookup).scalar_one_or_none()
-    )
-    if row is None:
-        return None
-    if not current:
-        row = session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if row is None:
-            return None
-    if row.expires_at <= now():
-        session.delete(row)
-        session.flush()
-        return None
-    if row.request_hash != hash_value:
-        raise ServiceError(
-            STATE_CONFLICT,
-            "幂等键已用于不同字典值",
-            status_code=409,
-        )
-    return row
-
-
 def create_dictionary_value(
     tenant_id: str,
     member_id: str,
@@ -286,12 +246,14 @@ def create_dictionary_value(
         enabled=enabled,
     )
     with db.session() as session:
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
-            hash_value=hash_value,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation="dictionary.create",
+            key=idempotency_key,
+            request_hash=hash_value,
+            conflict_message="幂等键已用于不同字典值",
         )
         if existing is not None:
             row = session.get(DictionaryValue, (tenant_id, existing.resource_id))
@@ -343,12 +305,14 @@ def create_dictionary_value(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
-                hash_value=hash_value,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation="dictionary.create",
+                key=idempotency_key,
+                request_hash=hash_value,
+                conflict_message="幂等键已用于不同字典值",
                 current=True,
             )
             if existing is not None:

@@ -28,6 +28,7 @@ from app.modules.conversations.models import (
 )
 from app.modules.conversations.receipts import apply_receipt_status
 from app.modules.conversations.service import message_view
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity import audit
 from app.modules.identity.services.common import ServiceError, iso
@@ -80,26 +81,6 @@ def _result(
     }
 
 
-def _idempotency_record(
-    session: Session,
-    *,
-    tenant_id: str,
-    member_id: str,
-    idempotency_key: str,
-    current: bool = False,
-) -> IdempotencyRecord | None:
-    query = select(IdempotencyRecord).where(
-        IdempotencyRecord.tenant_id == tenant_id,
-        IdempotencyRecord.actor_type == "member",
-        IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == _OPERATION,
-        IdempotencyRecord.key == idempotency_key,
-    )
-    return session.execute(
-        query.with_for_update() if current else query
-    ).scalar_one_or_none()
-
-
 def _replay(
     session: Session,
     *,
@@ -110,25 +91,18 @@ def _replay(
     request_hash: str,
     current: bool = False,
 ) -> dict[str, Any] | None:
-    existing = _idempotency_record(
+    existing = find_idempotency_record(
         session,
         tenant_id=tenant_id,
         member_id=member_id,
-        idempotency_key=idempotency_key,
+        operation=_OPERATION,
+        key=idempotency_key,
+        request_hash=request_hash,
+        conflict_message="Idempotency-Key 已用于不同补账请求",
         current=current,
     )
     if existing is None:
         return None
-    if existing.expires_at <= _now():
-        session.delete(existing)
-        session.flush()
-        return None
-    if existing.request_hash != request_hash:
-        raise ServiceError(
-            STATE_CONFLICT,
-            "Idempotency-Key 已用于不同补账请求",
-            status_code=409,
-        )
     record_query = select(MessageReconciliationRecord).where(
         MessageReconciliationRecord.tenant_id == tenant_id,
         MessageReconciliationRecord.id == existing.resource_id,

@@ -19,6 +19,7 @@ from app.core.errors import (
     RESOURCE_NOT_FOUND,
     STATE_CONFLICT,
 )
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.services.common import ServiceError, now
 from app.modules.quick_replies.models import QuickReply
@@ -265,44 +266,6 @@ def _request_hash(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _idempotency_record(
-    session: Session,
-    tenant_id: str,
-    member_id: str,
-    key: str,
-    *,
-    hash_value: str,
-    current: bool = False,
-) -> IdempotencyRecord | None:
-    lookup = select(IdempotencyRecord).where(
-        IdempotencyRecord.tenant_id == tenant_id,
-        IdempotencyRecord.actor_type == "member",
-        IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == "quick_reply.create",
-        IdempotencyRecord.key == key,
-    )
-    # 首次请求先做无锁预检，避免不存在唯一键上的间隙锁让并发首建死锁；
-    # 已有记录再升级为行锁，唯一键竞争失败后用 current 直接锁定胜出记录。
-    row = (
-        session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if current
-        else session.execute(lookup).scalar_one_or_none()
-    )
-    if row is None:
-        return None
-    if not current:
-        row = session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if row is None:
-            return None
-    if row.expires_at <= now():
-        session.delete(row)
-        session.flush()
-        return None
-    if row is not None and row.request_hash != hash_value:
-        raise ServiceError(STATE_CONFLICT, _IDEMPOTENCY_CONFLICT, status_code=409)
-    return row
-
-
 def create_quick_reply(
     tenant_id: str,
     member_id: str,
@@ -334,12 +297,14 @@ def create_quick_reply(
         enabled=enabled,
     )
     with db.session() as session:
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
-            hash_value=hash_value,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation="quick_reply.create",
+            key=idempotency_key,
+            request_hash=hash_value,
+            conflict_message=_IDEMPOTENCY_CONFLICT,
         )
         if existing is not None:
             row = session.get(QuickReply, (tenant_id, existing.resource_id))
@@ -375,12 +340,14 @@ def create_quick_reply(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
-                hash_value=hash_value,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation="quick_reply.create",
+                key=idempotency_key,
+                request_hash=hash_value,
+                conflict_message=_IDEMPOTENCY_CONFLICT,
                 current=True,
             )
             if existing is not None:

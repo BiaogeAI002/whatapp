@@ -17,6 +17,7 @@ from app.core.config import Settings
 from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
 from app.modules.contact_imports.models import ContactImport, ContactImportRow
 from app.modules.contact_imports.service import list_import_error_export_rows
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.exports import schemas as sch
 from app.modules.exports.contact_export import (
@@ -90,45 +91,6 @@ def _request_hash(body: sch.CreateExportRequest) -> str:
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
-def _idempotency_record(
-    session: Session,
-    tenant_id: str,
-    member_id: str,
-    key: str,
-    *,
-    operation: str,
-    request_hash: str,
-    current: bool = False,
-) -> IdempotencyRecord | None:
-    lookup = select(IdempotencyRecord).where(
-        IdempotencyRecord.tenant_id == tenant_id,
-        IdempotencyRecord.actor_type == "member",
-        IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == operation,
-        IdempotencyRecord.key == key,
-    )
-    row = (
-        session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if current
-        else session.execute(lookup).scalar_one_or_none()
-    )
-    if row is not None and not current:
-        row = session.execute(lookup.with_for_update()).scalar_one_or_none()
-    if row is None:
-        return None
-    if row.expires_at <= now():
-        session.delete(row)
-        session.flush()
-        return None
-    if row.request_hash != request_hash:
-        raise ServiceError(
-            STATE_CONFLICT,
-            "Idempotency-Key 已用于不同导出请求",
-            status_code=409,
-        )
-    return row
-
-
 def _require_permissions(
     current_permissions: set[str],
     *,
@@ -186,13 +148,14 @@ def create_import_error_export(
             dataset=body.dataset,
             include_full_phone=False,
         )
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
+            tenant_id=tenant_id,
+            member_id=member_id,
             operation=operation,
+            key=idempotency_key,
             request_hash=request_hash,
+            conflict_message="Idempotency-Key 已用于不同导出请求",
         )
         if existing is not None:
             return _existing_result(session, tenant_id, existing), False
@@ -275,13 +238,14 @@ def create_import_error_export(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
+                tenant_id=tenant_id,
+                member_id=member_id,
                 operation=operation,
+                key=idempotency_key,
                 request_hash=request_hash,
+                conflict_message="Idempotency-Key 已用于不同导出请求",
                 current=True,
             )
             if existing is not None:
@@ -309,13 +273,14 @@ def create_contact_export(
             dataset=body.dataset,
             include_full_phone=body.include_full_phone,
         )
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
+            tenant_id=tenant_id,
+            member_id=member_id,
             operation=operation,
+            key=idempotency_key,
             request_hash=request_hash,
+            conflict_message="Idempotency-Key 已用于不同导出请求",
         )
         if existing is not None:
             return _existing_result(session, tenant_id, existing), False
@@ -382,13 +347,14 @@ def create_contact_export(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
+                tenant_id=tenant_id,
+                member_id=member_id,
                 operation=operation,
+                key=idempotency_key,
                 request_hash=request_hash,
+                conflict_message="Idempotency-Key 已用于不同导出请求",
                 current=True,
             )
             if existing is not None:

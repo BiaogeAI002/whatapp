@@ -22,6 +22,7 @@ from app.core.errors import (
     STATE_CONFLICT,
     VERSION_CONFLICT,
 )
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.exports.models import ExportJob
 from app.modules.files import schemas as sch
@@ -216,47 +217,6 @@ def _intent_view(row: FileRecord, token: str) -> dict[str, Any]:
     }
 
 
-def _idempotency_record(
-    session: Session,
-    tenant_id: str,
-    member_id: str,
-    key: str,
-    *,
-    operation: str = _INTENT_OPERATION,
-    request_hash: str,
-    current: bool = False,
-) -> IdempotencyRecord | None:
-    lookup = select(IdempotencyRecord).where(
-        IdempotencyRecord.tenant_id == tenant_id,
-        IdempotencyRecord.actor_type == "member",
-        IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == operation,
-        IdempotencyRecord.key == key,
-    )
-    row = (
-        session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if current
-        else session.execute(lookup).scalar_one_or_none()
-    )
-    if row is None:
-        return None
-    if not current:
-        row = session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if row is None:
-            return None
-    if row.expires_at <= now():
-        session.delete(row)
-        session.flush()
-        return None
-    if row.request_hash != request_hash:
-        raise ServiceError(
-            STATE_CONFLICT,
-            "Idempotency-Key 已用于不同请求",
-            status_code=409,
-        )
-    return row
-
-
 def _delete_request_hash(file_id: str, expected_version: int) -> str:
     encoded = json.dumps(
         {
@@ -318,13 +278,14 @@ def request_file_deletion(
         if file_row.purpose == "message_attachment":
             raise ServiceError(RESOURCE_NOT_FOUND, _FILE_NOT_FOUND, status_code=404)
 
-        existing_record = _idempotency_record(
+        existing_record = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
+            tenant_id=tenant_id,
+            member_id=member_id,
             operation=_DELETE_OPERATION,
+            key=idempotency_key,
             request_hash=request_hash,
+            conflict_message="Idempotency-Key 已用于不同请求",
         )
         if existing_record is not None:
             if existing_record.resource_id is None:
@@ -429,13 +390,14 @@ def request_file_deletion(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
+                tenant_id=tenant_id,
+                member_id=member_id,
                 operation=_DELETE_OPERATION,
+                key=idempotency_key,
                 request_hash=request_hash,
+                conflict_message="Idempotency-Key 已用于不同请求",
                 current=True,
             )
             if existing is not None and existing.resource_id is not None:
@@ -491,12 +453,14 @@ def create_upload_intent(
 
     request_hash = _request_hash(body)
     with db.session() as session:
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation=_INTENT_OPERATION,
+            key=idempotency_key,
             request_hash=request_hash,
+            conflict_message="Idempotency-Key 已用于不同请求",
         )
         if existing is not None:
             if existing.resource_id is None:
@@ -554,12 +518,14 @@ def create_upload_intent(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation=_INTENT_OPERATION,
+                key=idempotency_key,
                 request_hash=request_hash,
+                conflict_message="Idempotency-Key 已用于不同请求",
                 current=True,
             )
             if existing is not None and existing.resource_id is not None:
