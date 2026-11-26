@@ -23,7 +23,7 @@ const canInvite = computed(() => demoMode.value || (apiMode.value && authStore.s
 const canUpdate = computed(() => demoMode.value || (apiMode.value && authStore.session?.permissions.includes('members.update')))
 const showData = computed(() => demoMode.value || (ready.value && !loading.value && apiMode.value && !readError.value))
 const sessionKey = computed(() => authStore.session ? `${authStore.session.tenant_code ?? ''}:${authStore.session.member?.id ?? ''}` : '')
-const onlineCardVisible = computed(() => apiMode.value && !demoMode.value && !readError.value && !loading.value && organizationApiAdapter.onlineMembers.length > 0)
+const onlineCardVisible = computed(() => apiMode.value && !demoMode.value && !readError.value && !loading.value && (organizationApiAdapter.onlineMembers.length > 0 || onlineLoading.value))
 const onlineErrorText = computed(() => organizationApiAdapter.onlineMembersError ? describeReadError(organizationApiAdapter.onlineMembersError) : '')
 const modeLabel = computed(() => loading.value ? '检查中' : demoMode.value ? '本地演示' : readError.value ? (readError.value.includes('HTTP 403') ? '权限不足' : 'API 读取失败') : apiMode.value ? 'API02 已接入' : '需要租户登录')
 const apiRows = computed<Member[]>(() => organizationApiAdapter.members.map(item => ({ id: item.id, name: item.display_name, email: '', organizationId: item.organization_id ?? '', roleIds: item.role_ids, status: item.status === 'active' ? '正常' : '已停用', version: item.version })))
@@ -48,10 +48,38 @@ function describeReadError(caught: unknown): string {
   if (caught instanceof ApiError) return 'HTTP ' + caught.status + ' · ' + caught.code + ' · ' + caught.message + (caught.traceId ? ' · trace_id=' + caught.traceId : '')
   return caught instanceof Error ? caught.message : '成员 API 读取失败，请重试。'
 }
+// The identity watchers refresh the online card themselves. During the initial
+// load a refresh is queued instead of skipped, so an identity switch that lands
+// while the first request is still in flight still fetches for the new identity.
+// Each fetch carries a token: only the newest one may clear the loading flag, and
+// the adapter drops responses started before the last reset.
+let bootstrapping = false
+let refreshQueued = false
+let onlineRequestId = 0
+let onlineLoadedForKey = ''
+async function fetchOnlineMembers() {
+  const id = ++onlineRequestId
+  const key = sessionKey.value
+  onlineLoading.value = true
+  try {
+    const result = await organizationApiAdapter.loadOnlineMembers()
+    if (id === onlineRequestId && result !== undefined) onlineLoadedForKey = key
+  } finally {
+    if (id === onlineRequestId) onlineLoading.value = false
+  }
+}
+async function refreshOnlineMembers() {
+  if (!apiMode.value || demoMode.value) return
+  if (!authStore.session?.permissions.includes('members.read')) return
+  if (onlineLoadedForKey === sessionKey.value) return
+  if (bootstrapping) { refreshQueued = true; return }
+  await fetchOnlineMembers()
+}
 async function loadMembers() {
   loading.value = true
   readError.value = ''
   demoMode.value = false
+  bootstrapping = true
   try {
     // 每次直接打开页面都恢复 M Cookie；退出 S 不会退出 M，也不能把未知 M 状态当演示身份。
     await authStore.initialize()
@@ -61,17 +89,34 @@ async function loadMembers() {
       readError.value = describeReadError(organizationApiAdapter.error)
       return
     }
-    if (authStore.session?.permissions.includes('members.read')) {
-      onlineLoading.value = true
-      try { await organizationApiAdapter.loadOnlineMembers() } finally { onlineLoading.value = false }
-    }
+    if (authStore.session?.permissions.includes('members.read')) await fetchOnlineMembers()
     // 组织过滤器另有读取权限，不允许它的成功响应覆盖成员接口的 403/500。
     if (authStore.session?.permissions.includes('organizations.read')) await organizationApiAdapter.loadOrganizations()
   } catch (caught) { readError.value = describeReadError(caught) }
-  finally { ready.value = true; loading.value = false }
+  finally {
+    ready.value = true
+    loading.value = false
+    bootstrapping = false
+    if (refreshQueued) {
+      refreshQueued = false
+      void refreshOnlineMembers()
+    }
+  }
 }
-watch(sessionKey, (next, previous) => { if (next !== previous) organizationApiAdapter.reset() })
-watch(demoMode, () => { organizationApiAdapter.reset() })
+// Switching identity or demo mode clears the cache first (cross-tenant data must
+// not stay on screen) and then reloads the card for the new identity.
+watch(sessionKey, async (next, previous) => {
+  if (next === previous) return
+  organizationApiAdapter.reset()
+  onlineLoadedForKey = ''
+  await refreshOnlineMembers()
+})
+watch(demoMode, async (next, previous) => {
+  if (next === previous) return
+  organizationApiAdapter.reset()
+  onlineLoadedForKey = ''
+  await refreshOnlineMembers()
+})
 onMounted(() => { void loadMembers() })
 function org(id: string) { return organizations.value.find(item => item.id === id)?.name ?? '未知组织' }
 function roles(ids: string[]) { return ids.map(id => store.roles.find(role => role.id === id)?.name ?? '未知角色').join('、') }
@@ -129,7 +174,7 @@ async function toggle(member: Member) {
     <div class="table-actions section-space"><el-button :loading="loading || onlineLoading" @click="loadMembers">重新检查成员权限</el-button><template v-if="ready && !apiMode && !readError"><a href="/login">租户登录</a><el-button v-if="!demoMode" @click="demoMode = true">查看本地演示</el-button></template></div>
     <el-alert v-if="demoMode" title="当前为手动选择的本地演示，所有数据及修改均为虚构，不改变后端成员或权限。" type="warning" :closable="false" />
     <el-alert v-if="onlineErrorText && apiMode && !demoMode" :title="onlineErrorText" type="warning" :closable="false" class="section-space" role="alert" />
-    <el-card v-if="onlineCardVisible" shadow="never" class="section-space"><template #header><div class="table-actions"><strong>在线成员</strong><el-tag type="success" effect="plain">{{ organizationApiAdapter.onlineMembers.length }} 人</el-tag></div></template><el-table :data="organizationApiAdapter.onlineMembers" size="small"><el-table-column prop="display_name" label="姓名" min-width="160" /><el-table-column label="最近活动" min-width="210"><template #default="{ row }"><span :title="row.last_seen_at">{{ formatOnlineTime(row.last_seen_at) }}</span></template></el-table-column><el-table-column prop="session_count" label="活动会话" width="100" /></el-table><el-alert title="仅显示最近五分钟内有活动会话的成员，不含联系方式、会话令牌或 IP。" type="info" :closable="false" /></el-card>
+    <el-card v-if="onlineCardVisible" v-loading="onlineLoading" shadow="never" class="section-space"><template #header><div class="table-actions"><strong>在线成员</strong><el-tag type="success" effect="plain">{{ organizationApiAdapter.onlineMembers.length }} 人</el-tag></div></template><el-table :data="organizationApiAdapter.onlineMembers" size="small"><el-table-column prop="display_name" label="姓名" min-width="160" /><el-table-column label="最近活动" min-width="210"><template #default="{ row }"><span :title="row.last_seen_at">{{ formatOnlineTime(row.last_seen_at) }}</span></template></el-table-column><el-table-column prop="session_count" label="活动会话" width="100" /></el-table><el-alert title="仅显示最近五分钟内有活动会话的成员，不含联系方式、会话令牌或 IP。" type="info" :closable="false" /></el-card>
     <el-card v-if="showData" shadow="never"><el-tabs v-model="tab"><el-tab-pane label="成员列表" name="members" /><el-tab-pane :label="`邀请记录（${invitations.length}）`" name="invitations" /></el-tabs>
       <template v-if="tab === 'members'"><div class="resource-toolbar"><el-input v-model="query" aria-label="搜索成员" placeholder="姓名 / 邮箱" clearable /><el-select v-model="organization" placeholder="全部组织" clearable aria-label="成员组织筛选"><el-option v-for="item in organizations" :key="item.id" :value="item.id" :label="item.name" /></el-select><el-select v-model="status" placeholder="全部状态" clearable aria-label="成员状态筛选"><el-option value="正常" /><el-option value="已停用" /></el-select><el-button @click="query = ''; organization = ''; status = ''">重置</el-button></div>
       <el-table :data="rows" class="section-space"><el-table-column prop="name" label="姓名" min-width="140" /><el-table-column prop="email" label="邮箱" min-width="230" /><el-table-column label="组织" min-width="130"><template #default="{ row }">{{ org(row.organizationId) }}</template></el-table-column><el-table-column label="角色" min-width="150"><template #default="{ row }">{{ roles(row.roleIds) }}</template></el-table-column><el-table-column prop="status" label="状态" /><el-table-column label="操作" width="140"><template #default="{ row }"><el-button v-if="canUpdate" link type="primary" @click="edit(row)">编辑</el-button><el-button v-if="canUpdate" link @click="toggle(row)">{{ row.status === '正常' ? '停用' : '启用' }}</el-button></template></el-table-column></el-table></template>
