@@ -6769,7 +6769,7 @@
     "/conversations/{id}/messages": {
       "post": {
         "summary": "发送消息（文本/媒体/模板）",
-        "description": "身份：M（messages.send）。接受 text/media/template 判别请求；模板按 F06.02C：purpose=service 配 inbound_reply（可信入站后 24 小时本地服务窗），purpose=marketing 配 marketing_consent 且必须是当前最新 grant；模板须同连接 approved 且连接 send_template=supported。首建与幂等重放均 202 queued；额度本轮不建预留。",
+        "description": "身份：M（messages.send）。接受 text/media/template 判别请求；模板按 F06.02C：purpose=service 配 inbound_reply（同连接可信入站后 N 小时本地服务窗，默认 24h、服务端可配置，到期带 UTC 偏移），purpose=marketing 配 marketing_consent 且必须是当前最新已生效 grant（不绑连接、不虚构 TTL）；模板须同连接 approved 且连接 send_template=supported，unverified/unsupported 返回 409。首建 202 queued；幂等重放 202 原消息当前状态（不是发送/送达回执）；额度本轮不建预留。",
         "security": [
           {
             "M": []
@@ -6804,7 +6804,7 @@
             "$ref": "#/components/responses/Err503"
           },
           "202": {
-            "description": "发送意图已持久化为 queued",
+            "description": "首建：发送意图已持久化为 queued；幂等重放：返回原消息当前状态（不是发送/送达回执）",
             "content": {
               "application/json": {
                 "schema": {
