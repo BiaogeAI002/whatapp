@@ -75,7 +75,7 @@ SendMediaMessageRequest（oneOf 之一，kind="media" 判别）：
 | `kind` | `"media"`（现有） |
 | `file_id` | 出站媒体的 File id（现有 `UUID\|null`，媒体必非空） |
 | `caption` | 出站媒体 caption（现有 `string\|null`） |
-| `status` / `error_code` | 发送结果（queued/sending/accepted/delivered/read/failed/unknown + 错误码），与文本外发同一套 |
+| `status` | 发送结果（queued/sending/accepted/delivered/read/failed/unknown），与文本外发同一套；**运行时 `MessageView` 没有 `error_code` 字段**——失败原因码目前只出现在发送接口的同步 409/422 响应里，消息级原因码待 D10 补 |
 | `reconciliation_required` | `unknown` 的既有语义 |
 
 **不复用 `attachment`（`MessageAttachmentView`）给出站媒体。** 它是入站「provider 拉取生命周期」视图（pending_fetch/fetching/retrying/scanning/ready/rejected/failed），出站媒体没有"拉取"阶段（File 已就绪）。出站媒体消息的 `attachment` 恒为 `null`。发送前 File 是否 ready 已在入队时用 `MEDIA_FILE_NOT_READY` 硬闸，无需在消息上再挂一套媒体状态。**不给出站造第二套媒体 DTO。**
@@ -86,7 +86,7 @@ SendMediaMessageRequest（oneOf 之一，kind="media" 判别）：
 
 1. **能力**：`ProviderConfig.capabilities` 增加 `send_media` 键（`CapabilityStatus`，初始 `unverified`）；`GET /connections/{id}/capabilities` 随之返回。
 2. **发送请求 schema**：新增 `SendMediaMessageRequest`；`POST /conversations/{id}/messages` 请求体改为按 `kind` 判别的 `oneOf`（`SendTextMessageRequest` | `SendMediaMessageRequest`），discriminator=`kind`。契约 prose（`docs/api/API-CONTRACT.md` §API06 与第 238 行候选）同步，`MediaMessage` 候选形态按本文 §2 定稿。
-3. **响应 schema**：`MessageView` **零字段变更**（复用 kind/caption/file_id/status/error_code/reconciliation_required）。无需新输出 schema。
+3. **响应 schema**：`MessageView` **零字段变更**（复用 kind/caption/file_id/status/reconciliation_required；**`error_code` 不在 `MessageView` 里**，见决策 4 与债务 D10）。无需新输出 schema。
 4. **错误码**：`core/errors.py` 与 `ERROR_RESPONSES` 增加 §3 四码；`POST /conversations/{id}/messages` 的 responses 声明补齐 409/422 两条媒体码。
 5. **File 用途约束（已裁决）**：**放宽 `created_by`，复用 `message_attachment`，不新增用途。** 把 `files` 表 CHECK 里「`purpose='message_attachment'` 要求 `created_by IS NULL`」改为允许 `created_by` 为 `NULL`（服务端拉取，入站）或上传成员（出站）。语义不变：仍是「消息的媒体，不进通用 /files 入口，仅隐私擦除删除字节」，入站/出站是消息方向不是 File 类别，加第二用途只会造第二套访问/下载/擦除规则。
 
