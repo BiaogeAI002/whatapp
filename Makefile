@@ -1,4 +1,4 @@
-.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract check-contract-coverage dev-backend dev-admin docs-check check check-fast check-db ci-status worker-status
+.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract check-contract-coverage dev-backend dev-admin docs-check check check-fast check-media-picker check-db ci-status worker-status
 
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
@@ -80,6 +80,9 @@ check-fast: ## 切片快速门禁：工具测试、无库后端单测和前端�
 	pnpm -r run lint
 	pnpm -r run typecheck
 	pnpm -r test
+
+check-media-picker: ## 真实浏览器跑 D11 媒体选择器验收（stub 后端、不建库；不进 check-fast/CI，需本机 Chrome）
+	pnpm --filter @wa/admin test:browser:media-picker
 
 ci-status: ## 查询 GitHub Actions 最新 CI 结果（私有仓库需 GITHUB_TOKEN 或 gh auth login）
 	python3 scripts/ci_status.py
