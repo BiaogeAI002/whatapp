@@ -46,6 +46,16 @@ class ProviderMediaSend:
 
 
 @dataclass(frozen=True)
+class ProviderTemplateSend:
+    """有序类型化文本参数；模板标识是 provider 的 name+locale，不是本地 UUID。"""
+
+    external_id: str
+    name: str
+    locale: str
+    parameters: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class ProviderMessageEvidence:
     external_message_id: str
     statuses: tuple[str, ...]
@@ -76,6 +86,13 @@ class ProviderAdapter(Protocol):
         external_id: str,
         recipient: str,
         media: ProviderMediaSend,
+    ) -> ProviderSendResult: ...
+
+    def send_template(
+        self,
+        external_id: str,
+        recipient: str,
+        template: ProviderTemplateSend,
     ) -> ProviderSendResult: ...
 
     def fetch_inbound_media(

@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     evolution_webhook_token: str | None = None
     public_service_base_url: str = "http://127.0.0.1:8100"
     message_recovery_delay_seconds: int = 120
+    # F06.02C 本地/mock 服务窗（非 provider 认证规则），默认 24 小时。
+    template_service_window_hours: int = 24
     message_provider_reconciliation_batch_size: int = 20
     message_provider_reconciliation_retry_seconds: int = 300
     domain_verification_dns_nameservers: str | None = None

@@ -16,6 +16,7 @@ from app.integrations.providers.base import (
     ProviderMediaSend,
     ProviderMessageEvidence,
     ProviderSendResult,
+    ProviderTemplateSend,
 )
 
 _WEBHOOK_EVENTS = [
@@ -216,6 +217,16 @@ class EvolutionAdapter:
             external_message_id=message_id,
             status=status if isinstance(status, str) else None,
         )
+
+    def send_template(
+        self,
+        external_id: str,
+        recipient: str,
+        template: ProviderTemplateSend,
+    ) -> ProviderSendResult:
+        # v2.3.7 首发实例是 WHATSAPP-BAILEYS，模板发送只有 Business loader 可用，
+        # 实测 unsupported；本适配器必须明确不支持，绝不返回 mock 成功。
+        raise ProviderError("provider_capability_unsupported")
 
     def fetch_inbound_media(
         self,

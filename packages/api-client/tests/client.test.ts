@@ -3538,4 +3538,69 @@ describe('F19.01-A branding settings transport', () => {
     expect(writeHeaders.some(headers => headers.get('Idempotency-Key') === 'settings-candidate-01')).toBe(true)
     expect(writeHeaders.some(headers => headers.get('X-CSRF-Token') === 'csrf-settings')).toBe(true)
   })
+  it('sends a template message with CSRF and idempotency headers', async () => {
+    const requests: Array<{ input: unknown; init?: RequestInit }> = []
+    const client = new ApiClient({
+      fetchImpl: (async (input: unknown, init?: RequestInit) => {
+        requests.push({ input, init })
+        const path = String(input)
+        if (path === '/api/v1/auth/csrf') {
+          return jsonResponse(200, {
+            data: { token: 'csrf-template' },
+            trace_id: 'csrf-template',
+          })
+        }
+        if (path === '/api/v1/conversations/conversation-1/messages') {
+          return jsonResponse(202, {
+            data: {
+              id: 'message-template-1',
+              conversation_id: 'conversation-1',
+              connection_id: 'connection-1',
+              direction: 'outbound',
+              kind: 'template',
+              body: null,
+              caption: null,
+              file_id: null,
+              external_message_id: null,
+              message_template_id: 'template-1',
+              template_version: 1,
+              locale: 'zh_CN',
+              occurred_at: '2026-11-25T12:00:00Z',
+              status: 'queued',
+              version: 1,
+            },
+            trace_id: 'template-send',
+          })
+        }
+        throw new Error(`unexpected request ${path}`)
+      }) as unknown as typeof fetch,
+    })
+
+    const result = await client.sendConversationTemplate(
+      'conversation-1',
+      {
+        kind: 'template',
+        client_message_id: 'client-template-1',
+        message_template_id: 'template-1',
+        locale: 'zh_CN',
+        variables: { name: '张三' },
+        purpose: 'service',
+        business_basis: { type: 'inbound_reply', id: 'basis-1' },
+      },
+      'template-send-1234567890',
+    )
+
+    expect(result.data.kind).toBe('template')
+    expect(requests[0]?.input).toBe('/api/v1/auth/csrf')
+    expect(requests[1]?.input).toBe('/api/v1/conversations/conversation-1/messages')
+    expect(requests[1]?.init?.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-template',
+      'Idempotency-Key': 'template-send-1234567890',
+      'Content-Type': 'application/json',
+    })
+    const payload = JSON.parse(String(requests[1]?.init?.body)) as { kind: string; message_template_id: string }
+    expect(payload.kind).toBe('template')
+    expect(payload.message_template_id).toBe('template-1')
+  })
+
 })

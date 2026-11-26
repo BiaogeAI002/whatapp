@@ -4,6 +4,7 @@
 """
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.mysql import DATETIME as MySQLDateTime
+from sqlalchemy.dialects.mysql import INTEGER as MySQLInteger
 from sqlalchemy.dialects.mysql import VARCHAR
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +28,7 @@ from app.core.db_types import UUIDBinary
 from app.db import Base
 from app.modules.files import models as _file_models  # noqa: F401
 from app.modules.identity.models import IDMixin, TenantIDMixin
+from app.modules.message_templates import models as _template_models  # noqa: F401
 
 
 class Contact(Base, TenantIDMixin, IDMixin):
@@ -198,6 +201,15 @@ class Message(Base, TenantIDMixin, IDMixin):
     status: Mapped[str | None] = mapped_column(String(40))
     client_message_id: Mapped[str | None] = mapped_column(UUIDBinary())
     purpose: Mapped[str | None] = mapped_column(String(16))
+    # F06.02C 模板快照：模板 ID/版本/locale 可安全外露，变量与发送快照只存 AEAD 密文，
+    # variables_hash 仅覆盖变量 map，供重放与对账复算（P0 冻结稿 §4）。
+    message_template_id: Mapped[str | None] = mapped_column(UUIDBinary())
+    template_version: Mapped[int | None] = mapped_column(MySQLInteger(unsigned=True))
+    locale: Mapped[str | None] = mapped_column(VARCHAR(16))
+    variables_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    variables_hash: Mapped[str | None] = mapped_column(
+        VARCHAR(64, collation="ascii_bin")
+    )
     initiator_type: Mapped[str | None] = mapped_column(String(16))
     initiator_id: Mapped[str | None] = mapped_column(UUIDBinary())
     business_basis_type: Mapped[str | None] = mapped_column(String(32))
@@ -229,6 +241,12 @@ class Message(Base, TenantIDMixin, IDMixin):
             "initiator_id",
             "client_message_id",
             name="uq_messages_outbound_client_id",
+        ),
+        # 模板快照引用同租户模板行；不级联删除/更新消息，历史消息保留自身快照。
+        ForeignKeyConstraint(
+            ["tenant_id", "message_template_id"],
+            ["message_templates.tenant_id", "message_templates.id"],
+            name="fk_messages_template",
         ),
         CheckConstraint("direction in ('inbound','outbound')", name="chk_messages_direction"),
         CheckConstraint("kind in ('text','media','template')", name="chk_messages_kind"),

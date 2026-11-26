@@ -5,7 +5,7 @@ import binascii
 import hashlib
 import json
 import uuid
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import phonenumbers
@@ -302,6 +302,33 @@ def list_consents(
         return [_consent_view(row) for row in page], next_cursor
 
 
+def marketing_withdrawn_at(
+    session,
+    *,
+    tenant_id: str,
+    contact_id: str,
+    at: datetime,
+) -> bool:
+    """指定时点是否已有生效的营销撤回。
+
+    写入口允许事件时间最多提前 5 分钟（时钟容差），因此事件落库不等于已生效：
+    `occurred_at > at` 的撤回不能改变当前同意状态，到点后由同一口径的读取方拦截。
+    """
+
+    latest_action = session.execute(
+        select(ConsentEvent.action)
+        .where(
+            ConsentEvent.tenant_id == tenant_id,
+            ConsentEvent.contact_id == contact_id,
+            ConsentEvent.purpose == "marketing",
+            ConsentEvent.occurred_at <= at,
+        )
+        .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    return latest_action == "withdraw"
+
+
 def create_consent(
     tenant_id: str,
     contact_id: str,
@@ -343,6 +370,8 @@ def create_consent(
         session.flush()
 
         # 同意事件可能乱序到达；营销发送资格只看该用途按事件时间排序后的最终决定。
+        # 共享抑制位保持原语义（含未来事件，方向保守、宁早挡不漏发），可能提前
+        # 生效属既有行为；模板发送的时点判定不复用该列，改用上面的 helper。
         latest_marketing_action = session.execute(
             select(ConsentEvent.action)
             .where(

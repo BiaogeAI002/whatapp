@@ -278,11 +278,13 @@ def list_reply_bases(
     request: Request,
     limit: int = Query(default=20, ge=1, le=50),
 ):
-    _, session_id = _guard(request, "messages.read")
+    actor, session_id = _guard(request, "messages.read")
     row = outbound.list_reply_bases(
         _tenant_id(session_id),
         str(id),
         limit=limit,
+        member_id=_member_id(actor),
+        settings=request.app.state.settings,
     )
     return SingleEnvelope(data=row, trace_id=get_request_id())
 
@@ -325,6 +327,20 @@ def send_conversation_message(
             client_message_id=str(body.client_message_id),
             file_id=str(body.file_id),
             caption=body.caption,
+            business_basis_id=str(body.business_basis.id),
+        )
+    elif body.kind == "template":
+        row, _ = outbound.enqueue_template_message(
+            _tenant_id(session_id),
+            _member_id(actor),
+            str(id),
+            settings=request.app.state.settings,
+            client_message_id=str(body.client_message_id),
+            message_template_id=str(body.message_template_id),
+            locale=body.locale,
+            variables=body.variables,
+            purpose=body.purpose,
+            business_basis_type=body.business_basis.type,
             business_basis_id=str(body.business_basis.id),
         )
     else:

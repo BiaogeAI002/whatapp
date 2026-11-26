@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { Paperclip, Promotion, Refresh, Star, UploadFilled, UserFilled } from '@element-plus/icons-vue'
+import { Document, Paperclip, Promotion, Refresh, Star, UploadFilled, UserFilled } from '@element-plus/icons-vue'
 import {
   ApiError,
   api,
   type ConnectionView,
   type ConversationView,
   type MemberView,
+  type MessageTemplateView,
   type MessageView,
   type QuickReplyView,
   type ReplyBasesView,
@@ -106,6 +107,17 @@ const MEDIA_SEND_ERROR_MESSAGES: Record<string, string> = {
 const KNOWN_MESSAGE_FAILURE_REASONS = new Map<string, string>([
   ['media_file_unavailable', '媒体文件已不可用（可能已被删除或已擦除）'],
   ['recipient_snapshot_invalid', '收件人信息已失效'],
+  ['template_provider_rejected', '模板被上游明确拒绝'],
+  ['template_delivery_unknown', '发送结果未知，等待可信回执'],
+  ['template_unavailable', '模板已不可用'],
+  ['template_not_approved', '模板未通过审批或审批已撤回'],
+  ['template_version_changed', '模板版本已变化，请重新选择'],
+  ['template_variables_invalid', '模板变量不合法'],
+  ['template_not_sendable', '模板缺少可发送声明'],
+  ['consent_missing', '缺少营销同意或同意已撤回'],
+  ['service_window_closed', '服务窗口已关闭'],
+  ['business_basis_invalid', '发送依据无效'],
+  ['provider_capability_unsupported', '当前连接不支持模板发送'],
 ])
 const GENERIC_MESSAGE_FAILURE_REASON =
   '发送失败，不会自动重试；失败原因由服务端记录，请核对渠道能力或文件状态后重新上传发送'
@@ -151,6 +163,157 @@ const canSubmitMedia = computed(
     ) &&
     replyBases.value?.connection_ready === true &&
     !sendingMedia.value,
+)
+
+const templateDialog = ref(false)
+const templates = ref<MessageTemplateView[]>([])
+const selectedTemplateId = ref('')
+const selectedTemplateBasisId = ref('')
+const templateVariables = ref<Record<string, string>>({})
+const templateError = ref('')
+const loadingTemplates = ref(false)
+const sendingTemplate = ref(false)
+const templateIdempotencyKey = ref('')
+const TEMPLATE_MAX_KEYS = 32
+const TEMPLATE_KEY_MAX = 80
+const TEMPLATE_VALUE_MAX = 1024
+const TEMPLATE_JSON_MAX = 16 * 1024
+interface TemplateParameter {
+  key: string
+  required: boolean
+}
+function templateParameters(template: MessageTemplateView | undefined): TemplateParameter[] {
+  const schema = (template?.body_schema ?? {}) as { send_v1?: unknown }
+  const send = schema.send_v1
+  if (!send || typeof send !== 'object') return []
+  const params = (send as { parameters?: unknown }).parameters
+  if (!Array.isArray(params)) return []
+  const seen = new Set<string>()
+  const result: TemplateParameter[] = []
+  for (const raw of params) {
+    if (!raw || typeof raw !== 'object') continue
+    const item = raw as { key?: unknown; required?: unknown }
+    if (typeof item.key !== 'string') continue
+    if (item.key.length === 0 || item.key.length > TEMPLATE_KEY_MAX) continue
+    if (seen.has(item.key)) continue
+    seen.add(item.key)
+    result.push({ key: item.key, required: item.required === true })
+  }
+  return result
+}
+const selectedTemplate = computed(
+  () => templates.value.find(item => item.id === selectedTemplateId.value),
+)
+const templateParams = computed(() => templateParameters(selectedTemplate.value))
+function templateDeclarationError(template: MessageTemplateView | undefined): string {
+  if (!template) return '请选择已审批模板'
+  const schema = (template.body_schema ?? {}) as { send_v1?: unknown }
+  const send = schema.send_v1 as
+    | { category?: unknown; component?: unknown; parameters?: unknown }
+    | undefined
+  if (!send || typeof send !== 'object') return '模板缺少受控 send_v1 声明'
+  if (send.category !== 'utility' && send.category !== 'marketing') return '模板类别不可用'
+  if (send.component !== 'body_text') return '模板组件不可用'
+  if (!Array.isArray(send.parameters)) return '模板参数声明不可用'
+  if (send.parameters.length > TEMPLATE_MAX_KEYS) return '模板参数超过 32 个'
+  const seen = new Set<string>()
+  for (const raw of send.parameters) {
+    if (!raw || typeof raw !== 'object') return '模板参数声明不可用'
+    const item = raw as { key?: unknown; required?: unknown }
+    if (
+      typeof item.key !== 'string' ||
+      item.key.length === 0 ||
+      item.key.length > TEMPLATE_KEY_MAX
+    ) {
+      return '模板参数声明不可用'
+    }
+    if (typeof item.required !== 'boolean') return '模板参数声明不可用'
+    if (seen.has(item.key)) return '模板参数声明不可用'
+    seen.add(item.key)
+  }
+  return ''
+}
+
+type TemplateBasis = NonNullable<ReplyBasesView['template_bases']>[number]
+const templateBases = computed<TemplateBasis[]>(
+  () => replyBases.value?.template_bases ?? [],
+)
+const selectedTemplateBasis = computed(() =>
+  templateBases.value.find(basis => basis.id === selectedTemplateBasisId.value),
+)
+const templatePurpose = computed<'service' | 'marketing'>(() =>
+  selectedTemplateBasis.value?.type === 'marketing_consent' ? 'marketing' : 'service',
+)
+function templateCategory(template: MessageTemplateView | undefined) {
+  const schema = (template?.body_schema ?? {}) as { send_v1?: { category?: unknown } }
+  const category = schema.send_v1?.category
+  return category === 'utility' || category === 'marketing' ? category : null
+}
+function templateBasisUsable(basis: TemplateBasis): boolean {
+  if (basis.type === 'inbound_reply' && basis.expires_at) {
+    const expires = Date.parse(basis.expires_at)
+    if (!Number.isNaN(expires) && expires <= Date.now()) return false
+  }
+  return true
+}
+function templateBasisExpiryLabel(expiresAt: string | null | undefined): string {
+  if (!expiresAt) return '服务窗内有效'
+  const date = new Date(expiresAt)
+  if (Number.isNaN(date.getTime())) return '服务窗内有效'
+  return `有效至 ${new Intl.DateTimeFormat('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)}`
+}
+function templateBasisLabel(basis: TemplateBasis): string {
+  if (basis.type === 'marketing_consent') return '营销同意（当前有效 grant）'
+  return `入站回复（${templateBasisExpiryLabel(basis.expires_at)}）`
+}
+function onTemplateBasisSelect(event: { target: unknown }) {
+  const target = event.target as { value?: unknown }
+  if (typeof target.value === 'string') selectedTemplateBasisId.value = target.value
+}
+
+const templateValidationError = computed(() => {
+  if (!selectedTemplate.value) return '请选择已审批模板'
+  const declarationError = templateDeclarationError(selectedTemplate.value)
+  if (declarationError) return declarationError
+  if (selectedTemplate.value.approval !== 'approved') return '该模板未通过审批，不能发送'
+  if (!templateBases.value.length) return '当前连接不支持模板发送或没有可用依据'
+  const expectedType =
+    templateCategory(selectedTemplate.value) === 'marketing'
+      ? 'marketing_consent'
+      : 'inbound_reply'
+  if (!selectedTemplateBasis.value || selectedTemplateBasis.value.type !== expectedType) {
+    return expectedType === 'marketing_consent'
+      ? '请选择有效的营销同意依据'
+      : '请选择有效期内的入站回复依据'
+  }
+  if (!templateBasisUsable(selectedTemplateBasis.value)) return '所选依据已过期'
+  for (const param of templateParams.value) {
+    const value = templateVariables.value[param.key] ?? ''
+    if (typeof value !== 'string') return `参数 ${param.key} 必须是字符串`
+    if (param.required && value.trim().length === 0) return `缺少必填参数：${param.key}`
+    if (value.length > TEMPLATE_VALUE_MAX) return `参数 ${param.key} 超过 1024 字符`
+  }
+  const json = JSON.stringify(
+    Object.fromEntries(
+      templateParams.value.map(param => [param.key, templateVariables.value[param.key] ?? '']),
+    ),
+  )
+  if (utf8ByteLength(json) > TEMPLATE_JSON_MAX) return '参数 JSON 超过 16 KiB'
+  return ''
+})
+const canSubmitTemplate = computed(
+  () =>
+    canSend.value &&
+    Boolean(selected.value) &&
+    replyBases.value?.connection_ready === true &&
+    Boolean(selectedTemplate.value) &&
+    templateValidationError.value === '' &&
+    !sendingTemplate.value,
 )
 
 function describe(caught: unknown) {
@@ -683,6 +846,110 @@ async function sendMedia() {
   }
 }
 
+async function openTemplateDialog() {
+  if (!selected.value) return
+  templateDialog.value = true
+  templateError.value = ''
+  selectedTemplateId.value = ''
+  selectedTemplateBasisId.value = ''
+  templateVariables.value = {}
+  templateIdempotencyKey.value = newClientMessageId()
+  await loadTemplates()
+}
+
+async function loadTemplates() {
+  const conversation = selected.value
+  if (!conversation) return
+  loadingTemplates.value = true
+  try {
+    const result = await api.listMessageTemplates({
+      connection_id: conversation.connection_id,
+      approval: 'approved',
+      limit: 50,
+    })
+    templates.value = result.data.filter(item => item.approval === 'approved')
+    if (templates.value.length === 1) selectTemplate(templates.value[0]!.id)
+  } catch (caught) {
+    templates.value = []
+    templateError.value = describe(caught)
+  } finally {
+    loadingTemplates.value = false
+  }
+}
+
+function selectTemplate(id: string) {
+  selectedTemplateId.value = id
+  const template = templates.value.find(item => item.id === id)
+  const next: Record<string, string> = {}
+  for (const param of templateParameters(template)) next[param.key] = ''
+  templateVariables.value = next
+  const expectedType =
+    templateCategory(template) === 'marketing' ? 'marketing_consent' : 'inbound_reply'
+  selectedTemplateBasisId.value =
+    templateBases.value.find(
+      basis => basis.type === expectedType && templateBasisUsable(basis),
+    )?.id ?? ''
+}
+
+function utf8ByteLength(value: string): number {
+  let bytes = 0
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0
+    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4
+  }
+  return bytes
+}
+
+function onTemplateSelect(event: { target: unknown }) {
+  const target = event.target as { value?: unknown }
+  if (typeof target.value === 'string') selectTemplate(target.value)
+}
+
+function setTemplateVariable(key: string, value: string) {
+  templateVariables.value = { ...templateVariables.value, [key]: value }
+}
+
+async function sendTemplate() {
+  const conversation = selected.value
+  const template = selectedTemplate.value
+  if (!conversation || !template || !canSubmitTemplate.value) return
+  sendingTemplate.value = true
+  templateError.value = ''
+  try {
+    const variables: Record<string, string> = {}
+    for (const param of templateParams.value) {
+      variables[param.key] = templateVariables.value[param.key] ?? ''
+    }
+    const result = await api.sendConversationTemplate(
+      conversation.id,
+      {
+        kind: 'template',
+        client_message_id: templateIdempotencyKey.value,
+        message_template_id: template.id,
+        locale: template.locale,
+        variables,
+        purpose: templatePurpose.value,
+        business_basis: {
+          type: selectedTemplateBasis.value!.type,
+          id: selectedTemplateBasis.value!.id,
+        },
+      },
+      templateIdempotencyKey.value,
+    )
+    if (!messages.value.some(message => message.id === result.data.id)) {
+      messages.value = [...messages.value, result.data]
+    }
+    templateDialog.value = false
+    await scrollMessagesToBottom()
+    ElMessage.success('模板消息已进入队列')
+    await selectConversation(conversation)
+  } catch (caught) {
+    templateError.value = describe(caught)
+  } finally {
+    sendingTemplate.value = false
+  }
+}
+
 async function loadConversations() {
   loading.value = true
   error.value = ''
@@ -985,9 +1252,23 @@ onMounted(() => {
                   :message-id="message.id"
                   :attachment="message.attachment"
                 />
-                <p v-if="message.body || message.caption || message.kind === 'media'">
-                  {{ message.body ?? message.caption ?? '媒体消息' }}
+                <p v-if="message.body || message.caption || message.kind === 'media' || message.kind === 'template'">
+                  {{
+                    message.body ??
+                      message.caption ??
+                      (message.kind === 'template' ? '模板消息' : '媒体消息')
+                  }}
                 </p>
+                <small
+                  v-if="message.kind === 'template'"
+                  data-test="template-locale"
+                  class="conversation-media-state"
+                >
+                  {{ message.locale ?? '未知语言' }}
+                  <template v-if="message.template_version != null">
+                    · v{{ message.template_version }}
+                  </template>
+                </small>
                 <p v-else-if="!message.attachment">非文本消息</p>
                 <small
                   v-if="message.kind === 'media' && message.status"
@@ -1116,6 +1397,14 @@ onMounted(() => {
                 @click="openMediaDialog"
               >
                 发送媒体
+              </el-button>
+              <el-button
+                native-type="button"
+                :icon="Document"
+                data-test="open-template-dialog"
+                @click="openTemplateDialog"
+              >
+                发送模板
               </el-button>
               <el-button
                 native-type="submit"
@@ -1288,6 +1577,112 @@ onMounted(() => {
           @click="sendMedia"
         >
           发送媒体
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="templateDialog"
+      title="发送模板消息"
+      width="min(560px, 94vw)"
+      :close-on-click-modal="!sendingTemplate"
+    >
+      <el-alert
+        v-if="templateError"
+        data-test="template-error"
+        class="media-error"
+        type="error"
+        :title="templateError"
+        :closable="false"
+        show-icon
+      />
+      <div v-if="loadingTemplates" class="media-hint">正在加载已审批模板…</div>
+      <template v-else>
+        <el-empty
+          v-if="!templates.length"
+          description="当前连接没有已审批模板"
+          :image-size="56"
+        />
+        <template v-else>
+          <el-form label-position="top" class="template-select">
+            <el-form-item label="已审批模板" required>
+              <select
+                data-test="template-select"
+                :value="selectedTemplateId"
+                @change="onTemplateSelect"
+              >
+                <option value="">请选择模板</option>
+                <option
+                  v-for="template in templates"
+                  :key="template.id"
+                  :value="template.id"
+                >
+                  {{ template.name }} · {{ template.locale }} · v{{ template.template_version }}
+                </option>
+              </select>
+            </el-form-item>
+          </el-form>
+          <template v-if="selectedTemplate">
+            <el-form label-position="top" class="template-basis">
+              <el-form-item label="发送依据" required>
+                <select
+                  data-test="template-basis"
+                  :value="selectedTemplateBasisId"
+                  @change="onTemplateBasisSelect"
+                >
+                  <option value="">请选择依据</option>
+                  <option
+                    v-for="basis in templateBases"
+                    :key="basis.id"
+                    :value="basis.id"
+                  >
+                    {{ templateBasisLabel(basis) }}
+                  </option>
+                </select>
+              </el-form-item>
+            </el-form>
+            <el-form label-position="top" class="template-variables">
+              <el-form-item
+                v-for="param in templateParams"
+                :key="param.key"
+                :label="param.key + (param.required ? '（必填）' : '（可选）')"
+              >
+                <el-input
+                  data-test="template-variable"
+                  :model-value="templateVariables[param.key] ?? ''"
+                  maxlength="1024"
+                  placeholder="变量值原样发送"
+                  @input="(value: string) => setTemplateVariable(param.key, value)"
+                />
+              </el-form-item>
+            </el-form>
+            <small class="media-basis">
+              语言：{{ selectedTemplate.locale }} · 用途：{{ templatePurpose }}（{{
+                selectedTemplateBasis ? templateBasisLabel(selectedTemplateBasis) : '未选依据'
+              }}）
+            </small>
+            <p
+              v-if="templateValidationError"
+              data-test="template-validation"
+              class="media-hint"
+            >
+              {{ templateValidationError }}
+            </p>
+          </template>
+        </template>
+      </template>
+      <template #footer>
+        <el-button :disabled="sendingTemplate" @click="templateDialog = false">
+          取消
+        </el-button>
+        <el-button
+          type="primary"
+          data-test="send-template"
+          :loading="sendingTemplate"
+          :disabled="!canSubmitTemplate"
+          @click="sendTemplate"
+        >
+          发送模板
         </el-button>
       </template>
     </el-dialog>
