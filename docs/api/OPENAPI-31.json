@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - implemented contract coverage",
     "version": "0.3.0",
-    "description": "端点总数：167 路径。Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings and F21.01-E platform runtime-log reads. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
+    "description": "端点总数：168 路径。Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings and F21.01-E platform runtime-log reads. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
   },
   "servers": [
     {
@@ -12,6 +12,182 @@
     }
   ],
   "paths": {
+      "/api/v1/message-attachments": {
+        "get": {
+          "description": "D11：本人已就绪的外发附件历史；只读，不签票据，不复用 /files。\n\n不提供下载/预览/删除；“可选”不代表可发送，发送端仍实时校验会话、联系人、\n连接、能力、文件状态与额度。",
+          "operationId": "list_message_attachments_api_v1_message_attachments_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 20,
+                "maximum": 100,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "cursor",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cursor"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ListEnvelope_MessageAttachmentLibraryView_"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "400": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Bad Request"
+            },
+            "401": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Unauthorized"
+            },
+            "403": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Forbidden"
+            },
+            "404": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Not Found"
+            },
+            "409": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Conflict"
+            },
+            "410": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Gone"
+            },
+            "413": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Request Entity Too Large"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Unprocessable Entity"
+            },
+            "429": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Too Many Requests",
+              "headers": {
+                "Retry-After": {
+                  "description": "Seconds to wait before retrying",
+                  "schema": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "500": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Internal Server Error"
+            },
+            "503": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  }
+                }
+              },
+              "description": "Service Unavailable"
+            }
+          },
+          "security": [
+            {
+              "M": []
+            }
+          ],
+          "summary": "List Message Attachments",
+          "tags": [
+            "files"
+          ]
+        }
+      },
     "/auth/login": {
       "post": {
         "summary": "登录（tenant 面）",
@@ -24888,6 +25064,74 @@
       }
     },
     "schemas": {
+        "MessageAttachmentLibraryView": {
+          "additionalProperties": false,
+          "description": "D11：本人外发附件历史项；只暴露列表所需元数据。\n\n不复用 FileView：不返回 purpose/status/成员 ID、存储键、sha256、扫描细节、\n引用关系或 URL；列表只表示文件符合筛选，不授权向某个会话发送。",
+          "properties": {
+            "created_at": {
+              "title": "Created At",
+              "type": "string"
+            },
+            "detected_mime": {
+              "enum": [
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+                "application/pdf"
+              ],
+              "title": "Detected Mime",
+              "type": "string"
+            },
+            "filename": {
+              "title": "Filename",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "size_bytes": {
+              "minimum": 1.0,
+              "title": "Size Bytes",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "filename",
+            "detected_mime",
+            "size_bytes",
+            "created_at"
+          ],
+          "title": "MessageAttachmentLibraryView",
+          "type": "object"
+        },
+        "ListEnvelope_MessageAttachmentLibraryView_": {
+          "properties": {
+            "data": {
+              "items": {
+                "$ref": "#/components/schemas/MessageAttachmentLibraryView"
+              },
+              "title": "Data",
+              "type": "array"
+            },
+            "page": {
+              "$ref": "#/components/schemas/PageMeta"
+            },
+            "trace_id": {
+              "title": "Trace Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "page",
+            "trace_id"
+          ],
+          "title": "ListEnvelope[MessageAttachmentLibraryView]",
+          "type": "object"
+        },
       "Error": {
         "description": "传输层错误体：request_id 以顶层 trace_id 出现，不在 error 内重复。",
         "properties": {

@@ -92,3 +92,24 @@ class FileView(BaseModel):
     created_at: str
     updated_at: str
     version: int = Field(ge=1)
+
+
+class MessageAttachmentLibraryView(BaseModel):
+    """D11：本人外发附件历史项；只暴露列表所需元数据。
+
+    不复用 FileView：不返回 purpose/status/成员 ID、存储键、sha256、扫描细节、
+    引用关系或 URL；列表只表示文件符合筛选，不授权向某个会话发送。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    filename: str
+    detected_mime: Literal[
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "application/pdf",
+    ]
+    size_bytes: int = Field(ge=1)
+    created_at: str
