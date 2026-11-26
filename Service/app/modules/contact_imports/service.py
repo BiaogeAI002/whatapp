@@ -36,6 +36,7 @@ from app.modules.contact_imports.secrets import (
 )
 from app.modules.contacts.service import normalize_phone
 from app.modules.conversations.models import Contact
+from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.files.handoff import (
     ReadyContactImportFile,
@@ -194,41 +195,6 @@ def _import_view(row: ContactImport) -> dict[str, Any]:
     }
 
 
-def _idempotency_record(
-    session: Session,
-    tenant_id: str,
-    member_id: str,
-    key: str,
-    *,
-    operation: str,
-    request_hash: str,
-    current: bool = False,
-) -> IdempotencyRecord | None:
-    lookup = select(IdempotencyRecord).where(
-        IdempotencyRecord.tenant_id == tenant_id,
-        IdempotencyRecord.actor_type == "member",
-        IdempotencyRecord.actor_id == member_id,
-        IdempotencyRecord.operation == operation,
-        IdempotencyRecord.key == key,
-    )
-    row = (
-        session.execute(lookup.with_for_update()).scalar_one_or_none()
-        if current
-        else session.execute(lookup).scalar_one_or_none()
-    )
-    if row is not None and not current:
-        row = session.execute(lookup.with_for_update()).scalar_one_or_none()
-    if row is None:
-        return None
-    if row.expires_at <= now():
-        session.delete(row)
-        session.flush()
-        return None
-    if row.request_hash != request_hash:
-        raise ServiceError(STATE_CONFLICT, _IDEMPOTENCY_CONFLICT, status_code=409)
-    return row
-
-
 def _existing_result(
     session: Session,
     tenant_id: str,
@@ -366,13 +332,14 @@ def _persist_import(
     settings: Settings | None = None,
 ) -> tuple[dict[str, Any], bool]:
     resolved_settings = settings or Settings()
-    existing = _idempotency_record(
+    existing = find_idempotency_record(
         session,
-        tenant_id,
-        member_id,
-        idempotency_key,
+        tenant_id=tenant_id,
+        member_id=member_id,
         operation=operation,
+        key=idempotency_key,
         request_hash=request_hash,
+        conflict_message=_IDEMPOTENCY_CONFLICT,
     )
     if existing is not None:
         return _existing_result(session, tenant_id, existing), False
@@ -483,13 +450,14 @@ def _persist_import(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
+            tenant_id=tenant_id,
+            member_id=member_id,
             operation=operation,
+            key=idempotency_key,
             request_hash=request_hash,
+            conflict_message=_IDEMPOTENCY_CONFLICT,
             current=True,
         )
         if existing is not None:
@@ -540,13 +508,14 @@ def create_file_import(
     request_hash = _file_request_hash(body)
     operation = "contact_import.create.file"
     with db.session() as session:
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
+            tenant_id=tenant_id,
+            member_id=member_id,
             operation=operation,
+            key=idempotency_key,
             request_hash=request_hash,
+            conflict_message=_IDEMPOTENCY_CONFLICT,
         )
         if existing is not None:
             return _existing_result(session, tenant_id, existing), False
@@ -1324,13 +1293,14 @@ def confirm_import(
     request_hash = _confirm_request_hash(import_id, body)
     current = now()
     with db.session() as session:
-        existing = _idempotency_record(
+        existing = find_idempotency_record(
             session,
-            tenant_id,
-            member_id,
-            idempotency_key,
+            tenant_id=tenant_id,
+            member_id=member_id,
             operation="contact_import.confirm",
+            key=idempotency_key,
             request_hash=request_hash,
+            conflict_message=_IDEMPOTENCY_CONFLICT,
         )
         if existing is not None:
             return _existing_confirm_result(session, tenant_id, existing), False
@@ -1398,13 +1368,14 @@ def confirm_import(
             session.commit()
         except IntegrityError as exc:
             session.rollback()
-            existing = _idempotency_record(
+            existing = find_idempotency_record(
                 session,
-                tenant_id,
-                member_id,
-                idempotency_key,
+                tenant_id=tenant_id,
+                member_id=member_id,
                 operation="contact_import.confirm",
+                key=idempotency_key,
                 request_hash=request_hash,
+                conflict_message=_IDEMPOTENCY_CONFLICT,
                 current=True,
             )
             if existing is not None:
