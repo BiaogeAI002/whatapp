@@ -7,7 +7,10 @@ import httpx
 import pytest
 
 from app.integrations.providers.base import ProviderError, ProviderMediaSend
-from app.integrations.providers.evolution import EvolutionAdapter
+from app.integrations.providers.evolution import (
+    MEDIA_SEND_TYPES,
+    EvolutionAdapter,
+)
 
 _BASE_URL = "http://evolution.test"
 _API_KEY = "secret-provider-key"
@@ -88,3 +91,21 @@ def test_send_media_without_caption_omits_the_field():
         "wa-instance", "8613800000000", _media(caption=None)
     )
     assert "caption" not in json.loads(requests[0].content)
+
+
+def test_media_send_types_match_the_observed_provider_enum():
+    assert MEDIA_SEND_TYPES == ("image", "document", "video", "audio")
+
+
+def test_send_media_rejects_unknown_media_type_before_any_request():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(201, json={"key": {"id": "wamid.media"}})
+
+    adapter = _adapter(handler)
+    with pytest.raises(ProviderError) as exc_info:
+        adapter.send_media("wa-instance", "8613800000000", _media(media_type="sticker"))
+    assert exc_info.value.code == "provider_invalid_send_intent"
+    assert requests == []
