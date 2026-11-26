@@ -1,6 +1,6 @@
 # 迁移运行说明（字节精确 CHECK 与 DDL 失败处置）
 
-版本：0.3.0-draft。日期：2026-11-25。适用对象：`campaigns.status`（G1）、messages/attachments/回执/campaign_recipients 等枚举列（G6）这类「列值 + 枚举字面量都按 `CAST(... AS BINARY)` 比较」的迁移，以及同 revision 内多表 DDL 的失败处置。
+版本：0.3.0-draft。日期：2026-11-26。适用对象：`campaigns.status`（G1）、messages/attachments/回执/campaign_recipients 等枚举列（G6）、导入/附件/通知投递状态列（G6-P0）这类「列值 + 枚举字面量都按 `CAST(... AS BINARY)` 比较」的迁移，以及同 revision 内多表 DDL 的失败处置。
 
 只授权本地与验收环境的 `_test` 专库；不授权生产迁移。
 
@@ -28,4 +28,5 @@
 
 - G1 `campaigns.status`：`ascii_bin` + 字节精确 CHECK（迁移 `c8b7a1d2e3f4`，2026-11-25 合入 main）。
 - G6 两批共 14 列：第一批 8 列见 `Service/migrations/versions/` 中 `b7d4e9c1a2f3`、`c9e5f1a3b7d2`、`e2a7c4d9f1b8` 等；第二批 6 列见 `d5b2c8e4f7a1`（`files` 两列，up/down 各合成一条 `ALTER`）与 `e8c3a7d2f5b1`（4 个封闭枚举列）。均在首条 DDL 前预检，发现非规范存量即列 HEX 中止。注意 `files.detected_mime` 是**规范形约束**（`NULL` 允许；非 NULL 时非空且字节等于自身 `LOWER(TRIM())`），不是封闭枚举——值域开放，做封闭会打断导入/拒收路径。
-- 跨表 revision 中途失败：先核 `alembic_version` 与每张表 `SHOW CREATE TABLE` 再决定；`e8c3a7d2f5b1` 的跳过判定当前用 CHECK 文本子串匹配，MySQL 8.4 会把 `CAST(x AS BINARY)` 规范化成 `cast(x as char charset binary)`，因此该跳过分支不会命中、重跑只是多一次 DDL（不破坏数据），登记为 G9 P3 follow-up。
+- G6-P0 三列（迁移 `b7c1e9a4d2f6`，2026-11-26 合入 `08356b6`）：`contact_imports.status`（6 值）、`message_attachments.status`（7 值）、`notification_deliveries.status`（6 值）。**只把大小写不敏感的 `IN (...)` 换成 `CAST(... AS BINARY)`，值集一个没增删**；每表单条 `ALTER` 内 `DROP+ADD`，不碰同表其它 CHECK、索引与列；down 恢复原 `IN (...)`（即恢复大小写不敏感语义，是这项的不可逆点）。与 G6 前两批合计 **17 列**。
+- 跨表 revision 中途失败（**G9 已修**，2026-11-26 合入 `1a2bf3b`）：先核 `alembic_version` 与每张表 `SHOW CREATE TABLE`，再直接重跑 `upgrade` 即可。`e8c3a7d2f5b1` 的跳过判定改为读 `information_schema.check_constraints` 的真实文本：按 `constraint_schema = DATABASE()` + `constraint_name` + `table_name` 经 `table_constraints` 关联收口（该视图本身没有 `table_name`，同名约束跨表靠这两列区分），文本压空白、转小写后比对 MySQL 8.4 实际保存的 `` cast(`col` as char charset binary) `` 与 `` cast(_utf8mb4\'v\' as char charset binary) ``（兼容未转义与 `as binary` 旧形）。缺约束、列 CAST 不符、任一允许值缺字节精确 CAST、或只剩旧 `IN (...)` 都判为未收紧。因此重跑时已收紧的表被跳过、只补未完成的表，四张表都收紧时重跑零 `ALTER`；此前用 `"as binary"` 子串匹配永不命中，会退化成每次重跑都重做一遍 DDL。
