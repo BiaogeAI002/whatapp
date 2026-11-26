@@ -65,10 +65,14 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             "OR (purpose='message_attachment')",
             name="chk_files_creator_shape",
         ),
+        # G6 下一批：字节精确，拒绝 'READY' 一类大小写变体（NO PAD，尾空格本来就
+        # 不相等）；读接口的 FileView.status 是 Literal，变体会在反序列化时 500。
         CheckConstraint(
-            "status in "
-            "('pending_upload','quarantined','scanning','ready','rejected',"
-            "'retrying','failed','deleted')",
+            "CAST(status AS BINARY) IN (CAST('pending_upload' AS BINARY), "
+            "CAST('quarantined' AS BINARY), CAST('scanning' AS BINARY), "
+            "CAST('ready' AS BINARY), CAST('rejected' AS BINARY), "
+            "CAST('retrying' AS BINARY), CAST('failed' AS BINARY), "
+            "CAST('deleted' AS BINARY))",
             name="chk_files_status",
         ),
         CheckConstraint(
