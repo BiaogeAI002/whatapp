@@ -7064,7 +7064,7 @@
             }
           }
         },
-        "operationId": "send_conversation_text",
+        "operationId": "send_conversation_message",
         "tags": [
           "conversations"
         ]
