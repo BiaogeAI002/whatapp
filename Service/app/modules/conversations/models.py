@@ -550,12 +550,16 @@ class MessageReconciliationRecord(Base, TenantIDMixin, IDMixin):
             "message_id",
             name="uq_message_reconciliation_records_message",
         ),
+        # G6-3b：字节精确，拒绝大小写/尾空格变体（默认 collation 会放过）。
         CheckConstraint(
-            "target_status in ('accepted','delivered','read','failed')",
+            "CAST(target_status AS BINARY) IN "
+            "(CAST('accepted' AS BINARY), CAST('delivered' AS BINARY), "
+            "CAST('read' AS BINARY), CAST('failed' AS BINARY))",
             name="chk_message_reconciliation_records_target",
         ),
         CheckConstraint(
-            "evidence_kind in ('provider_export','support_ticket')",
+            "CAST(evidence_kind AS BINARY) IN "
+            "(CAST('provider_export' AS BINARY), CAST('support_ticket' AS BINARY))",
             name="chk_message_reconciliation_records_evidence",
         ),
         ForeignKeyConstraint(
