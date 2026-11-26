@@ -65,11 +65,24 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             "OR (purpose='message_attachment')",
             name="chk_files_creator_shape",
         ),
+        # G6 下一批：字节精确，拒绝 'READY' 一类大小写变体（NO PAD，尾空格本来就
+        # 不相等）；读接口的 FileView.status 是 Literal，变体会在反序列化时 500。
         CheckConstraint(
-            "status in "
-            "('pending_upload','quarantined','scanning','ready','rejected',"
-            "'retrying','failed','deleted')",
+            "CAST(status AS BINARY) IN (CAST('pending_upload' AS BINARY), "
+            "CAST('quarantined' AS BINARY), CAST('scanning' AS BINARY), "
+            "CAST('ready' AS BINARY), CAST('rejected' AS BINARY), "
+            "CAST('retrying' AS BINARY), CAST('failed' AS BINARY), "
+            "CAST('deleted' AS BINARY))",
             name="chk_files_status",
+        ),
+        # G6 下一批：detected_mime 值域开放（嗅探/导入/导出/拒收都写），只约束规范
+        # 形——非空且字节等于自身小写去空白形式；ai_ci 下 'IMAGE/PNG' 会与
+        # 'image/png' 相等，读接口是 Literal，变体必须挡在写入侧。
+        CheckConstraint(
+            "(detected_mime IS NULL OR (CHAR_LENGTH(detected_mime) > 0 "
+            "AND CAST(detected_mime AS BINARY) = "
+            "CAST(LOWER(TRIM(detected_mime)) AS BINARY)))",
+            name="chk_files_detected_mime",
         ),
         CheckConstraint(
             # 出站媒体复用上传三件套：pending_upload 必须允许 message_attachment，
