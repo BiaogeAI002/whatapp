@@ -102,7 +102,7 @@ export DATABASE_URL="mysql+pymysql://root:root@127.0.0.1:3306/$DB_NAME"
   >"$EVIDENCE_DIR/alembic.log" 2>&1
 log "alembic_exit=0"
 
-(cd "$SERVICE_DIR" && DATABASE_URL="$DATABASE_URL" \
+(cd "$SERVICE_DIR" && DATABASE_URL="$DATABASE_URL" PYTHONPATH="$SERVICE_DIR" \
   .venv/bin/python "$SCRIPT_DIR/seed_media_picker.py") \
   | tee "$EVIDENCE_DIR/seed.json" >/dev/null
 log "seed_exit=0"
