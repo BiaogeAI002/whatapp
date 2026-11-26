@@ -24,3 +24,9 @@ Service/.env
 
 # 本地私有运行/导出目录，不入库
 /Service/runtime/
+
+# 团队工作区（Bot 的 worktree 与证据），不入库
+/.agents/
+
+# 本地工具状态（ruv-swarm / claude-flow），不入库
+/.ruv-swarm/
