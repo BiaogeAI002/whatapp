@@ -209,6 +209,11 @@ beforeEach(() => {
         body_preview: '你好，我想了解服务。',
         occurred_at: '2026-10-23T08:00:00Z',
       }],
+      template_bases: [{
+        type: 'inbound_reply' as const,
+        id: 'message-1',
+        expires_at: '2099-01-01T00:00:00Z',
+      }],
     },
     trace_id: 'reply-bases',
   })
@@ -1208,6 +1213,108 @@ describe('ConversationsView', () => {
     expect(notes[1]!.text()).not.toContain('constructor')
     expect(wrapper.text()).toContain('模板消息')
     expect(wrapper.text()).toContain('zh_CN')
+  })
+
+  it('sends marketing templates only with the current consent basis', async () => {
+    vi.mocked(api.getConversationReplyBases).mockResolvedValue({
+      data: {
+        conversation_id: 'conversation-1',
+        connection_ready: true,
+        allowed_purposes: ['service'],
+        bases: [],
+        template_bases: [
+          { type: 'marketing_consent' as const, id: 'consent-1' },
+        ],
+      },
+      trace_id: 'reply-bases-marketing',
+    })
+    vi.mocked(api.listMessageTemplates).mockResolvedValue({
+      data: [{
+        id: 'template-marketing-1',
+        connection_id: 'connection-1',
+        name: '活动通知',
+        locale: 'zh_CN',
+        template_version: 1,
+        approval: 'approved' as const,
+        body_schema: {
+          send_v1: {
+            category: 'marketing',
+            component: 'body_text',
+            parameters: [],
+          },
+        },
+        version: 1,
+      }],
+      page: { limit: 50, next_cursor: null },
+      trace_id: 'templates-marketing',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="open-template-dialog"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-test="template-select"]').setValue('template-marketing-1')
+    await flushPromises()
+    expect(wrapper.find('[data-test="template-validation"]').exists()).toBe(false)
+    await wrapper.find('[data-test="send-template"]').trigger('click')
+    await flushPromises()
+
+    expect(api.sendConversationTemplate).toHaveBeenCalledWith(
+      'conversation-1',
+      expect.objectContaining({
+        kind: 'template',
+        message_template_id: 'template-marketing-1',
+        purpose: 'marketing',
+        business_basis: {
+          type: 'marketing_consent',
+          id: 'consent-1',
+        },
+      }),
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+  })
+
+  it('disables template sending when the connection exposes no template bases', async () => {
+    vi.mocked(api.getConversationReplyBases).mockResolvedValue({
+      data: {
+        conversation_id: 'conversation-1',
+        connection_ready: true,
+        allowed_purposes: ['service'],
+        bases: [],
+        template_bases: [],
+      },
+      trace_id: 'reply-bases-empty',
+    })
+    vi.mocked(api.listMessageTemplates).mockResolvedValue({
+      data: [{
+        id: 'template-1',
+        connection_id: 'connection-1',
+        name: '预约提醒',
+        locale: 'zh_CN',
+        template_version: 2,
+        approval: 'approved' as const,
+        body_schema: {
+          send_v1: {
+            category: 'utility',
+            component: 'body_text',
+            parameters: [{ key: 'name', required: true }],
+          },
+        },
+        version: 1,
+      }],
+      page: { limit: 50, next_cursor: null },
+      trace_id: 'templates',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[data-test="open-template-dialog"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-test="template-select"]').setValue('template-1')
+    await flushPromises()
+    expect(wrapper.find('[data-test="template-validation"]').text()).toContain(
+      '当前连接不支持模板发送或没有可用依据',
+    )
   })
 
 })
