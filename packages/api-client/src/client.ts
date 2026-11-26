@@ -148,6 +148,7 @@ export type AssignConversationRequest = components['schemas']['AssignConversatio
 export type MarkConversationReadRequest = components['schemas']['MarkConversationReadRequest']
 export type ReplyBasesView = components['schemas']['ReplyBasesView']
 export type SendTextMessageRequest = components['schemas']['SendTextMessageRequest']
+export type SendMediaMessageRequest = components['schemas']['SendMediaMessageRequest']
 export type ManualMessageReconciliationRequest =
   components['schemas']['ManualMessageReconciliationRequest']
 export type MessageReconciliationResult =
@@ -2192,6 +2193,22 @@ export class ApiClient {
   sendConversationText(
     id: string,
     body: SendTextMessageRequest,
+    idempotencyKey: string,
+  ): Promise<Envelope<MessageView>> {
+    return this.request<Envelope<MessageView>>(
+      `/api/v1/conversations/${encodeURIComponent(id)}/messages`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, idempotencyKey },
+    )
+  }
+
+  sendConversationMedia(
+    id: string,
+    body: SendMediaMessageRequest,
     idempotencyKey: string,
   ): Promise<Envelope<MessageView>> {
     return this.request<Envelope<MessageView>>(

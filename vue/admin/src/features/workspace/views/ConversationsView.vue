@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { Promotion, Refresh, Star, UserFilled } from '@element-plus/icons-vue'
+import { Paperclip, Promotion, Refresh, Star, UploadFilled, UserFilled } from '@element-plus/icons-vue'
 import {
   ApiError,
   api,
@@ -80,6 +80,72 @@ const selectedMemberName = computed(() => {
   return members.value.find(item => item.id === id)?.display_name ?? id ?? '未分配'
 })
 let messageGeneration = 0
+
+const MEDIA_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const
+const MEDIA_MAX_BYTES = 10 * 1024 * 1024
+const MEDIA_ACCEPT = MEDIA_MIMES.join(',')
+const MEDIA_EXTENSIONS: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  pdf: 'application/pdf',
+}
+const MEDIA_MIME_LABELS: Record<string, string> = {
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'image/webp': 'WebP',
+  'application/pdf': 'PDF',
+}
+const MEDIA_SEND_ERROR_MESSAGES: Record<string, string> = {
+  MEDIA_FILE_NOT_READY: '文件尚未完成安全扫描，请等待状态变为就绪后再发送',
+  PROVIDER_CAPABILITY_UNSUPPORTED: '当前连接未通过媒体发送能力验证，暂不能发送媒体',
+  MEDIA_TYPE_UNSUPPORTED: '文件类型不在媒体发送白名单内（仅支持 JPEG、PNG、WebP、PDF）',
+  MEDIA_TOO_LARGE: '文件超过 10 MiB 媒体发送上限',
+}
+interface MediaBrowserFile {
+  name: string
+  size: number
+  type: string
+  arrayBuffer: () => Promise<ArrayBuffer>
+}
+
+interface MediaInputChangeEvent {
+  target: {
+    files?: ArrayLike<MediaBrowserFile> | null
+    value?: string
+  } | null
+}
+
+type StagedMediaFile = {
+  fileId: string
+  filename: string
+  mime: string
+  sizeBytes: number
+  jobId: string
+  state: 'scanning' | 'ready' | 'rejected' | 'failed'
+  error: string
+}
+const mediaDialog = ref(false)
+const mediaFiles = ref<StagedMediaFile[]>([])
+const selectedMediaFileId = ref('')
+const mediaCaption = ref('')
+const mediaError = ref('')
+const mediaInput = ref<{ click: () => void }>()
+const mediaUploading = ref(false)
+const sendingMedia = ref(false)
+const canUseFiles = computed(() => permissions.value.has('files.write'))
+const canSubmitMedia = computed(
+  () =>
+    canSend.value &&
+    Boolean(selected.value) &&
+    Boolean(selectedReplyBasisId.value) &&
+    mediaFiles.value.some(
+      file => file.fileId === selectedMediaFileId.value && file.state === 'ready',
+    ) &&
+    replyBases.value?.connection_ready === true &&
+    !sendingMedia.value,
+)
 
 function describe(caught: unknown) {
   return caught instanceof ApiError
@@ -354,6 +420,252 @@ async function sendReply() {
     error.value = describe(caught)
   } finally {
     sendingReply.value = false
+  }
+}
+
+function mediaMimeLabel(mime: string) {
+  return MEDIA_MIME_LABELS[mime] ?? mime
+}
+
+function mediaFileStateLabel(file: StagedMediaFile) {
+  if (file.state === 'ready') return '扫描完成，可发送'
+  if (file.state === 'scanning') return '安全扫描中'
+  if (file.state === 'rejected') {
+    return `扫描未通过${file.error ? ` · ${file.error}` : ''}`
+  }
+  return `扫描失败${file.error ? ` · ${file.error}` : ''}`
+}
+
+function mediaMessageStateLabel(status: string | null | undefined) {
+  if (!status) return ''
+  if (
+    status === 'queued' ||
+    status === 'submitting' ||
+    status === 'retrying' ||
+    status === 'retry_wait'
+  ) {
+    return '发送中'
+  }
+  if (status === 'failed') return '发送失败'
+  if (status === 'unknown') return '待对账'
+  return statusLabel(status)
+}
+
+function mediaMimeForFile(file: MediaBrowserFile): string | null {
+  const declared = file.type.trim().toLowerCase()
+  if (declared) {
+    return (MEDIA_MIMES as readonly string[]).includes(declared)
+      ? declared
+      : null
+  }
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+  return MEDIA_EXTENSIONS[extension] ?? null
+}
+
+function validateMediaFile(file: MediaBrowserFile): string {
+  if (file.size <= 0) throw new Error('文件内容为空，不能作为媒体发送')
+  if (file.size > MEDIA_MAX_BYTES) throw new Error('文件不能超过 10 MiB')
+  const mime = mediaMimeForFile(file)
+  if (!mime) throw new Error('仅支持 JPEG、PNG、WebP、PDF 文件')
+  return mime
+}
+
+function sha256Hex(file: MediaBrowserFile): Promise<string> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) throw new Error('当前浏览器不支持 SHA-256 文件校验')
+  return file
+    .arrayBuffer()
+    .then(buffer => subtle.digest('SHA-256', buffer))
+    .then(digest =>
+      [...new Uint8Array(digest)]
+        .map(byte => byte.toString(16).padStart(2, '0'))
+        .join(''),
+    )
+}
+
+function wait(milliseconds: number) {
+  return new Promise(resolve => globalThis.setTimeout(resolve, milliseconds))
+}
+
+function updateStagedMedia(fileId: string, patch: Partial<StagedMediaFile>) {
+  mediaFiles.value = mediaFiles.value.map(file =>
+    file.fileId === fileId ? { ...file, ...patch } : file,
+  )
+  if (
+    patch.state &&
+    patch.state !== 'ready' &&
+    selectedMediaFileId.value === fileId
+  ) {
+    selectedMediaFileId.value = ''
+  }
+}
+
+async function pollMediaScan(staged: StagedMediaFile) {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
+      const result = await api.getJob(staged.jobId)
+      const job = result.data
+      if (job.status === 'succeeded') {
+        if (job.failed > 0 || job.error_code) {
+          updateStagedMedia(staged.fileId, {
+            state: 'rejected',
+            error: job.error_code ?? '',
+          })
+        } else {
+          updateStagedMedia(staged.fileId, { state: 'ready', error: '' })
+        }
+        return
+      }
+      if (job.status === 'failed' || job.status === 'cancelled') {
+        updateStagedMedia(staged.fileId, {
+          state: 'failed',
+          error: job.error_code ?? job.status,
+        })
+        return
+      }
+    } catch (caught) {
+      if (attempt === 59) {
+        updateStagedMedia(staged.fileId, {
+          state: 'failed',
+          error: describe(caught),
+        })
+        return
+      }
+    }
+    await wait(1000)
+  }
+  updateStagedMedia(staged.fileId, {
+    state: 'failed',
+    error: '扫描超时，请稍后重试',
+  })
+}
+
+async function uploadMediaFile(file: MediaBrowserFile) {
+  mediaError.value = ''
+  let mime: string
+  try {
+    mime = validateMediaFile(file)
+  } catch (caught) {
+    mediaError.value = caught instanceof Error ? caught.message : '媒体文件无效'
+    return
+  }
+  if (!canUseFiles.value) {
+    mediaError.value = '缺少 files.write 权限，无法上传媒体文件'
+    return
+  }
+  mediaUploading.value = true
+  try {
+    const digest = await sha256Hex(file)
+    const intent = await api.createFileUploadIntent(
+      {
+        filename: file.name,
+        mime,
+        size_bytes: file.size,
+        purpose: 'message_attachment',
+      },
+      newClientMessageId(),
+    )
+    await api.uploadPrivateFile(
+      intent.data.upload_url,
+      file as unknown as Parameters<typeof api.uploadPrivateFile>[1],
+    )
+    const job = await api.completePrivateFile(intent.data.file_id, {
+      sha256: digest,
+    })
+    const staged: StagedMediaFile = {
+      fileId: intent.data.file_id,
+      filename: file.name,
+      mime,
+      sizeBytes: file.size,
+      jobId: job.data.id,
+      state: 'scanning',
+      error: '',
+    }
+    mediaFiles.value = [staged, ...mediaFiles.value]
+    await pollMediaScan(staged)
+  } catch (caught) {
+    mediaError.value = describe(caught)
+  } finally {
+    mediaUploading.value = false
+  }
+}
+
+async function handleMediaFileChange(event: unknown) {
+  const input = (event as MediaInputChangeEvent).target
+  if (!input) return
+  const file = input.files?.[0]
+  if (input.value !== undefined) input.value = ''
+  if (file) await uploadMediaFile(file)
+}
+
+function openMediaDialog() {
+  if (!canSend.value) return
+  mediaError.value = ''
+  mediaDialog.value = true
+}
+
+function removeStagedMedia(fileId: string) {
+  mediaFiles.value = mediaFiles.value.filter(file => file.fileId !== fileId)
+  if (selectedMediaFileId.value === fileId) selectedMediaFileId.value = ''
+}
+
+function describeMediaSendError(caught: unknown) {
+  if (caught instanceof ApiError) {
+    const specific = MEDIA_SEND_ERROR_MESSAGES[caught.code]
+    if (specific) return `${specific}（${describe(caught)}）`
+    if (caught.status === 404) {
+      return `文件不存在或无权访问（${describe(caught)}）`
+    }
+    if (caught.status === 422) {
+      return `文件用途或参数不符合媒体发送要求（${describe(caught)}）`
+    }
+  }
+  return describe(caught)
+}
+
+async function sendMedia() {
+  const conversation = selected.value
+  const file = mediaFiles.value.find(
+    item => item.fileId === selectedMediaFileId.value && item.state === 'ready',
+  )
+  if (!conversation || !file || !canSubmitMedia.value) return
+  const caption = mediaCaption.value.trim()
+  if (caption.length > 1024) {
+    mediaError.value = '媒体说明不能超过 1024 个字符'
+    return
+  }
+  sendingMedia.value = true
+  mediaError.value = ''
+  try {
+    const clientMessageId = newClientMessageId()
+    const result = await api.sendConversationMedia(
+      conversation.id,
+      {
+        client_message_id: clientMessageId,
+        kind: 'media',
+        file_id: file.fileId,
+        caption: caption ? caption : null,
+        purpose: 'service',
+        business_basis: {
+          type: 'inbound_reply',
+          id: selectedReplyBasisId.value,
+        },
+      },
+      clientMessageId,
+    )
+    if (!messages.value.some(message => message.id === result.data.id)) {
+      messages.value = [...messages.value, result.data]
+    }
+    removeStagedMedia(file.fileId)
+    mediaCaption.value = ''
+    mediaDialog.value = false
+    await scrollMessagesToBottom()
+    ElMessage.success('媒体消息已进入发送队列')
+    await selectConversation(conversation)
+  } catch (caught) {
+    mediaError.value = describeMediaSendError(caught)
+  } finally {
+    sendingMedia.value = false
   }
 }
 
@@ -659,10 +971,24 @@ onMounted(() => {
                   :message-id="message.id"
                   :attachment="message.attachment"
                 />
-                <p v-if="message.body || message.caption">
-                  {{ message.body ?? message.caption }}
+                <p v-if="message.body || message.caption || message.kind === 'media'">
+                  {{ message.body ?? message.caption ?? '媒体消息' }}
                 </p>
                 <p v-else-if="!message.attachment">非文本消息</p>
+                <small
+                  v-if="message.kind === 'media' && message.status"
+                  data-test="media-state"
+                  class="conversation-media-state"
+                >
+                  {{ mediaMessageStateLabel(message.status) }}
+                </small>
+                <small
+                  v-if="message.kind === 'media' && message.status === 'failed'"
+                  data-test="media-failed-note"
+                  class="conversation-failed-note"
+                >
+                  发送失败，不会自动重试；失败原因由服务端记录，请核对渠道能力或文件状态后重新上传发送
+                </small>
                 <small>
                   {{ message.direction === 'inbound' ? '客户发送' : '成员发送' }}
                   · {{ formatTime(message.occurred_at) }}
@@ -770,6 +1096,14 @@ onMounted(() => {
               </small>
               <small v-else>回复只使用当前会话中的真实入站消息作为依据</small>
               <el-button
+                native-type="button"
+                :icon="Paperclip"
+                data-test="open-media-dialog"
+                @click="openMediaDialog"
+              >
+                发送媒体
+              </el-button>
+              <el-button
                 native-type="submit"
                 type="primary"
                 :icon="Promotion"
@@ -816,6 +1150,133 @@ onMounted(() => {
         </template>
       </aside>
     </div>
+
+    <el-dialog
+      v-model="mediaDialog"
+      title="发送媒体消息"
+      width="min(560px, 94vw)"
+      :close-on-click-modal="!sendingMedia"
+    >
+      <el-alert
+        v-if="mediaError"
+        data-test="media-error"
+        class="media-error"
+        type="error"
+        :title="mediaError"
+        :closable="false"
+        show-icon
+      />
+      <div class="media-upload">
+        <input
+          ref="mediaInput"
+          class="media-file-input"
+          data-testid="media-file-input"
+          type="file"
+          :accept="MEDIA_ACCEPT"
+          aria-label="选择媒体文件"
+          @change="handleMediaFileChange"
+        >
+        <el-button
+          :icon="UploadFilled"
+          :loading="mediaUploading"
+          :disabled="!canUseFiles"
+          @click="mediaInput?.click()"
+        >
+          选择文件上传
+        </el-button>
+        <small>
+          仅支持 JPEG、PNG、WebP、PDF，且不超过 10 MiB；上传后需通过安全扫描才能发送。
+        </small>
+      </div>
+      <p v-if="!canUseFiles" data-test="media-permission-hint" class="media-hint">
+        缺少 files.write 权限，无法上传媒体文件。
+      </p>
+      <div
+        v-if="mediaFiles.length"
+        data-test="media-files"
+        class="media-files"
+      >
+        <article
+          v-for="file in mediaFiles"
+          :key="file.fileId"
+          class="media-file"
+          :class="file.state"
+        >
+          <label>
+            <input
+              type="radio"
+              name="media-file"
+              :value="file.fileId"
+              :checked="selectedMediaFileId === file.fileId"
+              :disabled="file.state !== 'ready'"
+              data-test="media-file-radio"
+              @change="selectedMediaFileId = file.fileId"
+            >
+            <strong>{{ file.filename }}</strong>
+            <small>
+              {{ Math.ceil(file.sizeBytes / 1024) }} KiB ·
+              {{ mediaMimeLabel(file.mime) }}
+            </small>
+          </label>
+          <el-tag
+            size="small"
+            effect="plain"
+            :type="
+              file.state === 'ready'
+                ? 'success'
+                : file.state === 'scanning'
+                  ? 'warning'
+                  : 'danger'
+            "
+          >
+            {{ mediaFileStateLabel(file) }}
+          </el-tag>
+          <el-button
+            v-if="file.state !== 'ready'"
+            link
+            size="small"
+            type="danger"
+            @click="removeStagedMedia(file.fileId)"
+          >
+            移除
+          </el-button>
+        </article>
+      </div>
+      <el-empty v-else description="尚未上传媒体文件" :image-size="56" />
+      <el-form label-position="top" class="media-caption">
+        <el-form-item label="媒体说明（可选）">
+          <el-input
+            v-model="mediaCaption"
+            type="textarea"
+            :rows="2"
+            maxlength="1024"
+            show-word-limit
+            placeholder="媒体说明，可留空"
+          />
+        </el-form-item>
+      </el-form>
+      <small class="media-basis">
+        发送依据：{{
+          selectedReplyBasisId
+            ? '当前选择的入站回复依据'
+            : '尚未选择入站回复依据，请先在会话中选中客户入站消息'
+        }}
+      </small>
+      <template #footer>
+        <el-button :disabled="sendingMedia" @click="mediaDialog = false">
+          取消
+        </el-button>
+        <el-button
+          type="primary"
+          data-test="send-media"
+          :loading="sendingMedia"
+          :disabled="!canSubmitMedia"
+          @click="sendMedia"
+        >
+          发送媒体
+        </el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="assignDialog" title="分配会话负责人" width="min(460px, 94vw)">
       <el-form label-position="top">
@@ -989,5 +1450,82 @@ onMounted(() => {
   display: block;
   margin-top: 0.35rem;
   color: var(--el-color-warning);
+}
+
+.conversation-media-state {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--el-text-color-secondary);
+}
+
+.conversation-failed-note {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--el-color-danger);
+}
+
+.media-error {
+  margin-bottom: 0.75rem;
+}
+
+.media-upload {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.media-file-input {
+  display: none;
+}
+
+.media-upload small,
+.media-basis {
+  color: var(--el-text-color-secondary);
+  font-size: 0.82rem;
+}
+
+.media-hint {
+  margin: 0.5rem 0 0;
+  color: var(--el-color-warning);
+  font-size: 0.85rem;
+}
+
+.media-files {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.media-file {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  padding: 0.5rem 0.7rem;
+}
+
+.media-file label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.media-file small {
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+
+.media-file strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-caption {
+  margin-top: 0.9rem;
 }
 </style>
