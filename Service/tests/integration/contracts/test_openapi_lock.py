@@ -231,9 +231,9 @@ def test_hand_openapi_media_ticket_includes_csrf_precondition():
         ).read_text(encoding="utf-8")
     )
     operation = schema["paths"]["/messages/{id}/attachment-tickets"]["post"]
-    assert {"400", "403", "422", "428", "429", "503"}.issubset(
-        operation["responses"]
-    )
+    # G10：票据签发不做 If-Match 前置，428 不再随共享错误集下发。
+    assert {"400", "403", "422", "429", "503"}.issubset(operation["responses"])
+    assert "428" not in operation["responses"]
     assert "410" not in operation["responses"]
 
 
@@ -254,13 +254,12 @@ def test_privacy_request_contract_exposes_review_and_approval_outcomes():
     approve = schema["paths"]["/api/v1/privacy-requests/{request_id}/approve"]["post"]
     reject = schema["paths"]["/api/v1/privacy-requests/{request_id}/reject"]["post"]
 
-    assert {"200", "409", "422", "428"}.issubset(
-        collection["get"]["responses"]
-    )
-    assert {"200", "201", "409", "422", "428"}.issubset(
-        collection["post"]["responses"]
-    )
-    assert {"200", "404", "422", "428"}.issubset(detail["responses"])
+    assert {"200", "409", "422"}.issubset(collection["get"]["responses"])
+    assert {"200", "201", "409", "422"}.issubset(collection["post"]["responses"])
+    assert {"200", "404", "422"}.issubset(detail["responses"])
+    # G10：集合/详情不要求 If-Match，428 只出现在 approve/reject。
+    for operation in (collection["get"], collection["post"], detail):
+        assert "428" not in operation["responses"]
     assert {"202", "403", "404", "409", "422", "428"}.issubset(
         approve["responses"]
     )
@@ -280,12 +279,11 @@ def test_privacy_export_contract_exposes_status_and_ticket_surfaces():
         "/api/v1/privacy-requests/{request_id}/download-tickets"
     ]["post"]
 
-    assert {"200", "403", "404", "409", "422", "428"}.issubset(
-        status["responses"]
-    )
-    assert {"200", "403", "404", "409", "422", "428"}.issubset(
-        ticket["responses"]
-    )
+    assert {"200", "403", "404", "409", "422"}.issubset(status["responses"])
+    assert {"200", "403", "404", "409", "422"}.issubset(ticket["responses"])
+    # G10：导出状态与票据签发不要求 If-Match。
+    for operation in (status, ticket):
+        assert "428" not in operation["responses"]
     assert (
         status["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
         .endswith("/SingleEnvelope_PrivacyExportView_")

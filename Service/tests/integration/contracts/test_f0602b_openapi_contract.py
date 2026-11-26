@@ -26,7 +26,6 @@ EXPECTED_ATTACHMENT_RESPONSES = {
     "404",
     "409",
     "422",
-    "428",
     "429",
     "500",
     "503",

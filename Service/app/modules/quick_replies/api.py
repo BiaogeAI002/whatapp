@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.contracts.schemas import (
     IDEMPOTENCY_KEY_PATTERN,
-    ErrorBody,
     ListEnvelope,
     PageMeta,
     SingleEnvelope,
@@ -17,6 +16,7 @@ from app.core.request_id import get_request_id
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
+    PRECONDITION_RESPONSES,
     _actor,
     _if_match_version,
     _require_idempotency_key,
@@ -29,9 +29,9 @@ from app.modules.quick_replies import schemas as sch
 from app.modules.quick_replies import service
 
 router = APIRouter(tags=["quick-replies"])
+# G10：默认错误集不含 428；需要 428 的 operation 显式用 PRECONDITION_RESPONSES。
 ERROR_RESPONSES = {
     **AUTH_ERROR_RESPONSES,
-    428: {"model": ErrorBody},
 }
 
 
@@ -175,7 +175,7 @@ def create_quick_reply(
     "/quick-replies/{id}",
     response_model=SingleEnvelope[sch.QuickReplyView],
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
     openapi_extra={
         "parameters": [
             {
@@ -216,7 +216,7 @@ def patch_quick_reply(
     status_code=204,
     response_class=Response,
     dependencies=[Depends(M_SESSION)],
-    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
     openapi_extra={
         "parameters": [
             {

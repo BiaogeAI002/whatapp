@@ -4,6 +4,7 @@
 - 锁与手写 OpenAPI 的每个 Idempotency-Key 参数都必须带严格的 16-128 ASCII pattern；
 - pattern 与运行时 `_require_idempotency_key` 的边界一致（末尾换行按严格整串锚定处理）；
 - 运行时可达 428 的 operation 必须在锁与手写 OpenAPI 声明 428 + If-Match；
+- 反向：运行时不可达的 operation 不得声明 428（G10：428 不再随共享 ERROR_RESPONSES 下发）；
 - 运行时要求 Idempotency-Key 的 operation 必须声明该头。
 """
 
@@ -219,3 +220,22 @@ def test_runtime_idempotency_operations_declare_header():
         assert key in handwritten_params, f"手写 OpenAPI 缺 Idempotency-Key 声明: {key}"
         assert key in lock_ops and key in handwritten_ops
     assert len(guarded) == 27
+
+
+def test_unreachable_operations_do_not_declare_428():
+    # G10：共享 ERROR_RESPONSES 不再带 428；只有可达 operation 显式声明。
+    # 集合相等而不是数条数：锁、手写都必须恰好等于运行时可达集合。
+    lock_ops = _operations(_load(LOCK_PATH))
+    handwritten_ops = _operations(_load(HANDWRITTEN_PATH))
+    reachable = {
+        key
+        for key, endpoint in _runtime_routes()
+        if _reaches(endpoint, "_if_match_version")
+    }
+    for name, operations in (("lock", lock_ops), ("handwritten", handwritten_ops)):
+        declared = {key for key, operation in operations.items() if _has_428(operation)}
+        extra = sorted(declared - reachable)
+        missing = sorted(reachable - declared)
+        assert not missing, f"{name} 缺 428 声明: {missing}"
+        assert not extra, f"{name} 多报 428（运行时不可达）: {extra}"
+        assert declared == reachable, (name, len(declared), len(reachable))

@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
-from app.contracts.schemas import ErrorBody, ListEnvelope, PageMeta, SingleEnvelope
+from app.contracts.schemas import ListEnvelope, PageMeta, SingleEnvelope
 from app.core.request_id import get_request_id
 from app.integrations.providers.registry import build_provider_adapter
 from app.modules.connections import schemas as sch
@@ -19,6 +19,7 @@ from app.modules.developer.auth import ReaderActor, resolve_connection_reader
 from app.modules.identity.api import (
     AUTH_ERROR_RESPONSES,
     M_SESSION,
+    PRECONDITION_RESPONSES,
     _actor,
     _if_match_version,
     _require_permission,
@@ -182,8 +183,7 @@ def get_connection(
     response_model=SingleEnvelope[sch.ConnectionView],
     dependencies=[Depends(M_SESSION)],
     responses={
-        **cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
-        428: {"model": ErrorBody},
+        **cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
     },
     openapi_extra={
         "parameters": [
