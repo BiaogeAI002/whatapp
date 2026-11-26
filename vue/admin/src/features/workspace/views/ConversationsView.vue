@@ -103,10 +103,10 @@ const MEDIA_SEND_ERROR_MESSAGES: Record<string, string> = {
   MEDIA_TYPE_UNSUPPORTED: '文件类型不在媒体发送白名单内（仅支持 JPEG、PNG、WebP、PDF）',
   MEDIA_TOO_LARGE: '文件超过 10 MiB 媒体发送上限',
 }
-const KNOWN_MESSAGE_FAILURE_REASONS: Record<string, string> = {
-  media_file_unavailable: '媒体文件已不可用（可能已被删除或已擦除）',
-  recipient_snapshot_invalid: '收件人信息已失效',
-}
+const KNOWN_MESSAGE_FAILURE_REASONS = new Map<string, string>([
+  ['media_file_unavailable', '媒体文件已不可用（可能已被删除或已擦除）'],
+  ['recipient_snapshot_invalid', '收件人信息已失效'],
+])
 const GENERIC_MESSAGE_FAILURE_REASON =
   '发送失败，不会自动重试；失败原因由服务端记录，请核对渠道能力或文件状态后重新上传发送'
 interface MediaBrowserFile {
@@ -444,7 +444,7 @@ function mediaFileStateLabel(file: StagedMediaFile) {
 
 function messageFailureReason(code: string | null | undefined) {
   if (code) {
-    const reason = KNOWN_MESSAGE_FAILURE_REASONS[code]
+    const reason = KNOWN_MESSAGE_FAILURE_REASONS.get(code)
     if (reason) return `发送失败：${reason}，不会自动重试`
   }
   return GENERIC_MESSAGE_FAILURE_REASON

@@ -1064,4 +1064,30 @@ describe('ConversationsView', () => {
     expect(wrapper.text()).toContain('待对账')
     expect(wrapper.text()).toContain('已接受')
   })
+
+  it('falls back to the generic failure copy for prototype keys', async () => {
+    vi.mocked(api.listConversationMessages).mockResolvedValueOnce({
+      data: ['constructor', 'toString', '__proto__'].map((code, index) => ({
+        ...mediaMessage,
+        id: `message-prototype-${index}`,
+        status: 'failed',
+        error_code: code,
+      })),
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'failed-prototype-keys',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    const notes = wrapper.findAll('[data-test="message-failure-note"]')
+    expect(notes).toHaveLength(3)
+    notes.forEach(note => {
+      expect(note.text()).toContain('发送失败，不会自动重试')
+      expect(note.text()).toContain('失败原因由服务端记录')
+      expect(note.text()).not.toContain('constructor')
+      expect(note.text()).not.toContain('toString')
+      expect(note.text()).not.toContain('__proto__')
+      expect(note.text()).not.toContain('[object Object]')
+    })
+  })
 })
