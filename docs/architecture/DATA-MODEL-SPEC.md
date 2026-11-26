@@ -207,6 +207,7 @@
 - 基线：T01 空基线 `91fc1cc2c8c1`；本域为 **revision 2**，`down_revision=91fc1cc2c8c1`。
 - 顺序：G 表先建（tenants/users/platform_* / permissions / menus），再 T 表（复合 FK 依赖 tenants）；同 revision 内按依赖拓扑。
 - 约束命名：全显式（§1 D11）；CHECK 声明在列级分条写，便于增量 ALTER。
+- 字节精确 CHECK 的迁移运行与 DDL 失败处置见[迁移运行说明](../delivery/MIGRATION-RUNBOOK.md)：先停写，失败先对照 revision 与 `SHOW CREATE TABLE`，勿盲重跑。
 - 种子：permissions、platform_roles、platform_role_permissions、menus 由 **data migration** 插入并带版本（`alembic downgrade` 回滚删除种子行）；首 P 的创建是运维初始化命令（DEC11 运维初始化 P），**不进迁移**。
 - 演练（须实测才称通过）：up 全跑 → 幂等复核（同类迁移可重放不脏）→ 应用层 smoke → down 回滚 → 再 up；父子 FK、unique-null 生成列（O2/O5）、锁点 L1/L3/L4 各自在真实 MySQL 8.4 上用手工 SQL 验证语义。
 - 测试数据：CI 的 wa_skeleton 库用合成租户/成员；不写入任何 66 图对应真实信息。
