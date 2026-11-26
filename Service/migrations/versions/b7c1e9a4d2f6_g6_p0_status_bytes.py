@@ -5,8 +5,9 @@ Revises: e8c3a7d2f5b1
 Create Date: 2026-11-26
 
 stage 2 的 P0 三列。三列都在响应 DTO / 状态机里按封闭枚举使用，raw 写入大小写
-或尾空格变体在 `utf8mb4_0900_ai_ci` 下能过旧 CHECK，随后读接口 Literal 反序列化
-500（附件/导入）或让投递状态机误判（通知）。
+变体在 `utf8mb4_0900_ai_ci` 下能过旧 CHECK，随后读接口 Literal 反序列化 500
+（附件/导入）或让投递状态机误判（通知）。该 collation 是 **NO PAD**：尾空格变体
+在 legacy `IN` 下本来就不相等、原本就被拒，不属本批缺口。
 
 - `contact_imports.status`：导入作业状态（validating/ready/processing/completed/
   failed/cancelled），由导入 API 与 worker 写入；

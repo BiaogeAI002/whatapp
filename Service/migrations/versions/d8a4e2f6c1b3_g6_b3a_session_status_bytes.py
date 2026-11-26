@@ -5,8 +5,10 @@ Revises: c4d8f2a6e1b9
 Create Date: 2026-11-26
 
 G6 第三批 a：状态机类八列，旧 CHECK 用默认 `utf8mb4_0900_ai_ci` 的 `IN (...)`
-比较，raw 写入大小写/尾空格变体会落库，随后在会话/密钥/作业响应里按 `Literal`
-反序列化 500，或让状态机按大小写判错：
+比较，大小写不敏感，raw 写入 `'ACTIVE'` 一类的变体会落库，随后在会话/密钥/作业
+响应里按 `Literal` 反序列化 500，或让状态机按大小写判错。该 collation 是
+**NO PAD**：尾空格变体在 legacy `IN` 下本来就不相等、原本就被拒，不属本批缺口
+（回归里的尾空格用例只作不变量）：
 
 - `job_runs.status` / `job_runs.initiator_type`（T 作业状态机与发起人）
 - `platform_job_runs.status` / `platform_job_runs.initiator_type`（P 作业）

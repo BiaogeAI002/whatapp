@@ -4,8 +4,9 @@ Revision ID: c4d8f2a6e1b9
 Revises: b7c1e9a4d2f6
 Create Date: 2026-11-26
 
-P1 六列，全部在 DTO 或查询参数里按 `Literal` 收口，raw 写入大小写/尾空格变体
-在 `utf8mb4_0900_ai_ci` 下能过旧 CHECK，随后读接口反序列化 500：
+P1 六列，全部在 DTO 或查询参数里按 `Literal` 收口，raw 写入大小写变体在
+`utf8mb4_0900_ai_ci` 下能过旧 CHECK，随后读接口反序列化 500（该 collation 是
+**NO PAD**，尾空格变体在 legacy `IN` 下本来就不相等、原本就被拒，不属本批缺口）：
 
 - `keyword_rules.mode` / `keyword_rule_versions.mode`：exact/contains，规则创建
   与版本快照共用；
