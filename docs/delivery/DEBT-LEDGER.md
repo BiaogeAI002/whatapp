@@ -70,6 +70,12 @@
 | --- | --- | --- | --- | --- |
 | FLK-1 | `Service/tests/integration/campaigns/test_f11_01a_api.py::test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement` | C/G1 迁移回归首跑出现 1 failed（campaigns 49 passed / 1 failed）；同用例单独复跑 **1 passed**。 | 并发时序抖动，**不算 C 的失败计数**，也不把单跑通过写成“已修复”；A 阶段曾出现同类抖动。 | 归类已知 flake；若再复现，单独隔离并补复现步骤（并发窗口/数据库隔离），本批不改代码。证据：BE `4edc177` 回归回执；QA C 定向 1 passed + contracts 59 passed（不含 campaigns 全目录）。 |
 
+## 测试卫生项（记录，不阻塞合入）
+
+| 编号 | 位置 | 现象 | 影响 | 处置 / 证据 |
+| --- | --- | --- | --- | --- |
+| TSH-1 | `vue/admin/tests/CampaignView.test.ts`（`vi.useFakeTimers()` 在 333 行） | 该用例开启 fake timers 后**没有** `vi.useRealTimers()`，全文件也无 `afterEach` 恢复；同文件后续用例继续跑在 fake timers 下。前端探针实测：`useFakeTimers()` 之后的下一个用例 `vi.isFakeTimers() === true`，真实 `setTimeout` 直接挂到超时（`flushPromises` 走 `setImmediate`/`setTimeout`，被遗留 fake timers 卡住）。 | 测试隔离污染，不是产品缺陷：同文件后续用例的等待/轮询行为失真，冷启动或并行跑时可能表现为偶发失败；与 D10 首次冷启动 2 条瞬时失败**现象相关，但未证明因果**。 | 下一批修：用例内 `try/finally` 或 `afterEach(() => vi.useRealTimers())` 统一恢复；E 段只 triage，**本批不改测试文件**。其余 5 个使用 `useFakeTimers` 的文件已核有恢复：`DeveloperView`/`KeywordHitsView`/`SettingsView`/`ConnectionsView` 有 `afterEach` 恢复，`PrivacyView` 用 `try/finally`，暂不列入。证据：前端FE 探针树实测（未提交）；`grep -n "useFakeTimers\|useRealTimers" vue/admin/tests/*.test.ts`。 |
+
 ## 剩余远端引用：先分类，不自动合并或删除
 
 以下七个引用在接管时不是 main 祖先；不等于七项待合入功能。
