@@ -1388,6 +1388,53 @@ describe('ConversationsView', () => {
     )
   })
 
+  it('passes the opaque library cursor back unchanged when loading more', async () => {
+    const cursor = 'eyJ2IjoxLCJhbmNob3IiOiJhYmMifQ_-'
+    vi.mocked(api.listMessageAttachments)
+      .mockResolvedValueOnce({
+        data: [{
+          id: 'lib-file-1',
+          filename: 'first.pdf',
+          detected_mime: 'application/pdf',
+          size_bytes: 2048,
+          created_at: '2026-11-25T10:00:00Z',
+        }],
+        page: { limit: 20, next_cursor: cursor },
+        trace_id: 'attachment-library-1',
+      })
+      .mockResolvedValueOnce({
+        data: [{
+          id: 'lib-file-2',
+          filename: 'second.png',
+          detected_mime: 'image/png',
+          size_bytes: 5120,
+          created_at: '2026-11-24T10:00:00Z',
+        }],
+        page: { limit: 20, next_cursor: null },
+        trace_id: 'attachment-library-2',
+      })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="open-media-dialog"]').trigger('click')
+    await flushPromises()
+    const more = document.body.querySelector(
+      '[data-test="media-library-more"]',
+    ) as HTMLButtonElement
+    expect(more).toBeTruthy()
+    more.click()
+    await flushPromises()
+
+    // The server hands out strict unpadded Base64URL; the picker must treat it
+    // as opaque and never decode, pad or re-encode it.
+    expect(api.listMessageAttachments).toHaveBeenLastCalledWith({
+      limit: 20,
+      cursor,
+    })
+    expect(document.body.textContent).toContain('first.pdf')
+    expect(document.body.textContent).toContain('second.png')
+  })
+
   it('sends a previously uploaded attachment without uploading it again', async () => {
     vi.mocked(api.listMessageAttachments).mockResolvedValue({
       data: [{
