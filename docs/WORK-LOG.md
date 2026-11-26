@@ -1,5 +1,181 @@
 # 文档工作记录
 
+## 2026-11-25：D11 消息附件库列表落地 + 两笔 docs 跟进（`c93bef7` → `489d635`）
+
+- `c93bef7`（父 `733253b`，2 文件 +73/−4）：D11 查询的 MIME 过滤改成
+  `CAST(detected_mime AS BINARY) IN (...)`，非规范值在 `LIMIT+1` 与键集分页
+  之前被排除；未碰 lock/手写/生成物/迁移。声明层的游标收紧（严格无填充
+  Base64URL、非法写法 400 `INVALID_REQUEST`）在父 SHA `733253b` 里。
+- 合入 `249fe6d`（merge，父 `1f9ba9e` + `c93bef7`）：7 文件 **+1240/−2**——
+  `Service/app/modules/files/{api.py,media_library.py,schemas.py}`
+  （`GET /api/v1/message-attachments`：只列本人已就绪的外发附件、五字段 DTO、
+  `messages.send` 权限、`Cache-Control: private, no-store`，不签票据、不删除、
+  不复用 `/files`）、`Service/contracts/openapi.lock.json`（+251）、
+  `Service/tests/integration/conversations/test_d11_message_attachment_library.py`
+  （+287）、`docs/api/OPENAPI-31.json`（+253）、
+  `packages/api-client/src/generated/schema.d.ts`（+186）。
+- 两笔 docs 跟进：`2a138fd` 在 `docs/api/API-CONTRACT.md` 补 2 行 D11 口径；
+  `489d635`（父 `2a138fd`）把 `docs/README.md`、`docs/api/API-CONTRACT.md`、
+  `docs/delivery/REVIEW-APPROVAL-REGISTER.md` 各 1 行计数从 204/260 刷到
+  **205 operations / 262 schemas**（3 文件 +3/−3）。
+- 验证：架构Arch 对 `c93bef7` 复审 **PASS**（证据链绑
+  `worktree_head=c93bef7`、`dirty=0`、`EXPLAIN` 走
+  `ix_files_tenant_status_created`）；QA 在 `c93bef7` 独立复验 **8 passed /
+  exit 0（12.57s）**，专库 `wa_d11qa_1795678478_test` 已 DROP、
+  `db_remaining=0`；Chief 在合后 main 上实跑 contracts **62 passed / exit 0
+  （7.2s）**、`check-contract-coverage` **205 ops / 262 schemas / exit 0**、
+  `docs-check` **266 paths / 0 errors / exit 0**。
+- not_run：full gate、远端 CI、真实 HTTP/浏览器联调；D11 消费端
+  `ffe32a9` 仍待 rebase（未进本笔）。
+- 合并：`main@489d635`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：E5 幂等过期 16 绿例移植进 main（`ef850ac` → `1f9ba9e`）
+
+- `ef850ac`（父 `bdfdc97`）：只保留 **16 条绿例** + `request_record`/碰撞回读
+  helper；4 条红例（`expired + readback` 组合：`test_template_sync_request_expiry`
+  2 条 + `test_keyword_create_request_expiry` 2 条，keyword 两条为本次新发现）
+  **不入分支**，无 `xfail`/`skip`，按台账 **E5b**（`docs/delivery/DEBT-LEDGER.md`
+  第 68 行，已由 `b644f6e` 合入）只登记、不动实现。
+- 合入 `1f9ba9e`（merge，父 `b644f6e` + `ef850ac`）：3 文件 **+210**，全在
+  `Service/tests/`——`integration/campaigns/test_f11_01a_api.py`（+84）、
+  `integration/conftest.py`（+92）、`integration/keywords/test_keyword_api.py`
+  （+34）；`Service/app/` 零改动。
+- 验证：QA 在 `ef850ac` 实跑 **16 passed / 0 failed / 0 skipped，exit 0
+  （28.23s）**，专库 `wa_e5qa_1795678394_test` 已 DROP、`db_remaining=0`、共享
+  锁释放；Chief 在合并后 main 上独立复跑（专库
+  `wa_chief_e5_1795678542_test`，`pytest -k request_expiry`）→ **16 passed /
+  0 failed / 50 deselected / exit 0（22.6s）**，库 DROP、复查 0。
+- not_run：full gate、远端 CI、真实 provider；4 条红例按 E5b 仅登记，未定性、
+  未修。
+- 合并：`main@1f9ba9e`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：归档表仓库副本同步第 13 支（`4a62d60`）
+
+- `4a62d60`（父 `7bb0c10`，docs-only）：`docs/delivery/BRANCH-ARCHIVE.md`
+  **+6/−5**——表头基线更新并在删除总数写 **13 支**；补
+  `fix/d1-contract-declarations` 删除行（tip `ebcd3f2`、内容去向
+  `77afe34`→`7eafde3`/`5215ba5`→`2c04257`、patch 506 行
+  sha256 `0dfdebc9…`、`worktree remove --force` + `branch -D`）；§3 在役
+  worktree 不再列它、§5 补删除执行记录。改后与 `plan/branch-archive.md`
+  byte-identical。
+- 验证：Chief 在合后 `main@4a62d60` 上跑 `make docs-check` → **266 paths /
+  0 errors**，exit 0。纯 docs 改动，无产品测试。
+- not_run：产品测试/full gate/远端 CI；分支指针未恢复（恢复路径 = tip
+  `ebcd3f2` + patch 存档）。
+- 合并：`4a62d60`（父 `7bb0c10`）；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：E2/E4 排期补充 ADR 进 main（`7bb0c10`）
+
+- `7bb0c10`（父 `3bc1b7a`，docs-only）：新增
+  `docs/architecture/ADR-E2-E4-FOLLOWUPS.md` **74 行**。决定：E2（受众筛选器/
+  标签）与 E4（变量来源键）**本批均不修**，服务端校验是权威；二者分别判断、
+  不捆绑。单项排期门槛：近 30 天 **≥3 次独立提交会话**因该问题触发本可提前
+  发现的 422，或 **1 个已批准且具名的交付**被可复现同类问题阻塞（同一会话重复
+  重试只计一次；没有记录不推定为零，也不为此新增遥测）。
+- 触发后的修法（本笔不实施）：E2 在草稿创建/编辑边界复用非空选择器判断 + 标签
+  `strip()` 后 1–40 字符校验；E4 在动态来源构造/提交边界校验安全键
+  `[a-z][a-z0-9_]{0,31}`，两个固定来源保持可用。估算 E2 1–2 人日、E4
+  1.5–2.5 人日，不含新遥测、生成器替换、公共 SDK 迁移和后端改动。
+- 验证：Chief 在 `main@7bb0c10` 上复跑 `make docs-check` → **266 paths /
+  0 errors**，exit 0。纯 docs 改动，未跑产品测试。
+- not_run：E2/E4 的实施与门槛遥测、full gate、远端 CI；`origin/main` 仍
+  `cbeba4f` 未推。
+- 合并：`7bb0c10`（父 `3bc1b7a`）。
+
+## 2026-11-25：第 13 支归档删除：fix/d1-contract-declarations（tip ebcd3f2）
+
+- `fix/d1-contract-declarations`（tip `ebcd3f2`）按归档表收尾：先填表再动手——
+  判定「旧尝试、main 完全覆盖」，内容去向 `77afe34`→`7eafde3` /
+  `5215ba5`→`2c04257`；4 个已暂存文件整体 patch 存档
+  `/home/biaogeai002/.dsh/bot/workspace/plan/evidence/d1-contract-declarations-ebcd3f2-staged.patch`
+  （506 行，sha256 `0dfdebc9…`）。
+- 执行：`git worktree remove --force`（退出 0，目录已不存在、`worktree list`
+  无该条）→ `git branch -D`（原 `ebcd3f2`）→ `rev-parse --verify --quiet`
+  复查 `BRANCH_GONE`。本批删除数由 12 改记 **13 支**；恢复路径 =
+  归档表 tip SHA + patch 存档。
+- 验证：计划Plan 回执；我只读复核：`git show-ref --verify --quiet
+  refs/heads/fix/d1-contract-declarations` → exit 1、patch 实存 506 行 /
+  sha256 `0dfdebc9…`、`git branch | wc -l` → **94**。
+- not_run：未推 origin、未 `git clean`；4 个暂存文件内容未重验（以 patch 与
+  归档表为准）。
+- 归档表：`/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md`；仓库
+  副本 `docs/delivery/BRANCH-ARCHIVE.md` 已在 `4a62d60` 同步这一行（见本页顶部
+  记录）。
+
+## 2026-11-25：契约计数统一到实测 204/260（两笔 docs-only）
+
+- `17d3010`（merge，父 `0a27552` + `bf9f6d4`）：`docs/delivery/DEBT-LEDGER.md`
+  改 1 行——契约计数按 `main@0a27552` 实测更新为 **204 operations /
+  260 schemas**（1 文件 +1/−1）。
+- `3bc1b7a`（merge，父 `17d3010` + `2ce5c96`，Docs 的 `2ce5c96`）：
+  `docs/README.md`、`docs/api/API-CONTRACT.md`、
+  `docs/delivery/REVIEW-APPROVAL-REGISTER.md` 各 1 行统一到 204/260
+  （3 文件 +3/−3）。
+- 验证：Chief 本轮回报 `make docs-check` **266 paths / 0 errors**，当时
+  `main = 3bc1b7a`。纯 docs 改动，无产品测试。
+- not_run：产品测试/full gate/远端 CI；D11 合入后计数会变 **205 ops /
+  262 schemas**（Docs 已在 prose 注明）。
+- 合并：`17d3010` → `3bc1b7a`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：归档表进仓库 + README 索引与契约计数（两笔 docs-only）
+
+- `b6341aa`（父 `9dcf45e`，docs-only）：新增
+  `docs/delivery/BRANCH-ARCHIVE.md` **+53 行**，把 `plan/branch-archive.md`
+  原样 port 进仓库——12 删 / 3 留、每支 tip SHA、内容去向（合入 main 的哪个
+  提交 / 死支理由）、删除日期、判定方法（文件级 diff，不用 `git cherry`）。
+  表外工作区那笔自此有仓库内副本，不随 Bot 工作区丢失。
+- `0a27552`（父 `b6341aa`，docs-only，来自 `a51a3c0`）：`docs/README.md`
+  **+2/−1**——阅读索引 §12.4 加分支归档表一行；契约计数按
+  `make check-contract-coverage` 在 `main@b6341aa` 的实测改为
+  **204 operations / 260 schemas**（原写 256），保留历史链并写明测量口径，
+  不动机读字段。
+- 验证：Chief 在合后 `0a27552` 实测 `make docs-check` → **266 paths /
+  0 errors**，exit 0。两笔均只改 docs，未跑产品测试。
+- not_run：产品测试/full gate/远端 CI；D11 合入后契约计数会变
+  **205 ops / 262 schemas**（Docs 已在 prose 注明）。
+- 合并：`b6341aa` → `0a27552`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：分支归档删除（12 删 / 3 留，worktree 清 7）
+
+- 按 Chief 批复的归档表执行：删 12 支、移除 7 个干净 worktree；判定用
+  **文件级 diff**（`git diff base..branch` 逐文件 + 反向 `git apply --check -R`
+  + 逐行比对 main），不用 `git cherry`（squash 会让已合分支全报未合）。归档表
+  `/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md`（计划Plan
+  维护，文档Docs 正 port 成 `docs/delivery/BRANCH-ARCHIVE.md`），每支写清
+  tip SHA、内容去向、证据与删除日期。
+- 删除 12 支：`fix/debt-d8-online-members`（`bda42eb`）、`debt-b-declarations`
+  （`8043fa5`）、`docs/g5-compat`（`344c6b3`）、`docs/debt-d`、
+  `fix/debt-d5-fixtures`、`fix/debt-d1-declarations`、`merge/debt-baseline`、
+  `tmp/d3h`、`feat/t04c-media-own`、`docs-adr-index`（`5ef5ef9`）、
+  `docs-readme-status-sync`（`7bb8f69`）、`fix/debt-d4-d6-d7`。最后一支的
+  唯一未合段 `infra/README` 已由 `d2d153e` 覆盖（main 第 52 行实查命中），
+  残余只是旧措辞与旧 t03 段，按「已合 → `d2d153e`」归档；`feat/t04c-media-own`
+  与 `tmp/d3h` 记为死支（理由在归档表）。
+- 保留 3 支（当时）：`test/debt-idempotency-expiry@a2daefa`（E5 源）、
+  `e5-idempotency-expiry@bdfdc97`（QA 进行中）、
+  `fix/d1-contract-declarations@ebcd3f2`（worktree 有 4 个已暂存文件待认领；
+  当轮稍后按归档表删为第 13 支，见本页顶部记录）。
+- 验证：计划Plan 逐支 `git branch -D`、`git branch --list` 复查 3 支保留；
+  Chief 核对 12 删 / 3 留、无孤儿 worktree。我只读复核：12 个名字
+  `git show-ref --verify refs/heads/<name>` 全部不存在，3 支保留均存在。
+- not_run：未推 origin（`origin/main` 仍 `cbeba4f`）、未 `git clean`。
+- 回滚依据：归档表 tip SHA + reflog；没有归档记录的分支一律不删。
+
+## 2026-11-25：infra/README 环境变量 port 合入（`d2d153e` → `9dcf45e`）
+
+- `d2d153e`（父 `3485a79`，docs-only）：`infra/README.md` 新增「首次克隆必需
+  环境变量」一节 **+24/−0**——`cp .env.example Service/.env`、`SECRET_KEY`
+  必填且无 fallback（缺失会在首次签名操作失败）、生产附加项与绝对目录在启动
+  时拒绝、t03/evolution-smoke 的 `.env.local` 保持独立。内容 port 自
+  `fix/debt-d4-d6-d7` 的唯一未合段，其余旧措辞/旧 t03 段不并入。
+- 验证：计划Plan 合后 `docs-check` **266 paths / 0 errors**；Chief 在
+  `main@9dcf45e` 第 52 行实查该节命中；`git merge-tree --write-tree main
+  d2d153e` 退出 0（CLEAN，Plan 报）。我只读复核：`d2d153e` 仅改
+  `infra/README.md`（+24），`9dcf45e` 是其 merge（父 `3485a79` + `d2d153e`）。
+- not_run：产品测试/full gate/远端 CI（纯文档）；`origin/main` 仍 `cbeba4f`
+  未推。
+- 合并：`9dcf45e`（计划Plan 执行）；`main` 当时为 `9dcf45e`。
+
 ## 2026-11-25：生成器表达力 ADR + G6/G7/B2-a 文档同步（两笔 docs）
 
 - `dd7665c`（merge，父 `ad734dd` + `5ef5ef9`）：新增
