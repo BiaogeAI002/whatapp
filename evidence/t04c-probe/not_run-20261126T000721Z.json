@@ -1,0 +1,14 @@
+{
+  "status": "not_run",
+  "capability": null,
+  "reachable": null,
+  "supported": null,
+  "http_status": null,
+  "error_code": "not_run",
+  "observed": {
+    "image_mimes": null,
+    "document_mimes": null,
+    "max_bytes": null
+  },
+  "reason": "本轮仅补守卫与证据，未发任何请求"
+}

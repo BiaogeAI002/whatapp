@@ -45,6 +45,11 @@ _REDACTED_KEYS = {
     "url",
 }
 _MAX_MEDIA_RESPONSE_OVERHEAD = 64 * 1024
+# Evolution v2.3.7 `POST /message/sendMedia/{instance}` 的 mediatype 闭集：
+# 实测 2026-11-25，非法值返回 400 `mediatype is not one of enum values:
+# image,document,video,audio`；本适配器目前只产出 image/document。
+# 来源 evidence/t04c-probe/2026-11-25-sendmedia-endpoint-presence.md。
+MEDIA_SEND_TYPES = ("image", "document", "video", "audio")
 _MESSAGE_EVIDENCE_STATUS = {
     "PENDING": "accepted",
     "SERVER_ACK": "accepted",
@@ -185,6 +190,8 @@ class EvolutionAdapter:
         media: ProviderMediaSend,
     ) -> ProviderSendResult:
         if not external_id or not recipient or not media.content:
+            raise ProviderError("provider_invalid_send_intent")
+        if media.media_type not in MEDIA_SEND_TYPES:
             raise ProviderError("provider_invalid_send_intent")
         payload: dict[str, Any] = {
             "number": recipient,
