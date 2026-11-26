@@ -5,7 +5,9 @@ Revises: e2a7c4d9f1b8
 Create Date: 2026-11-26
 
 G6-T1 第四批（connections 模块）。连接状态直接进连接页的 StrEnum 出参，并参与
-发送门禁判断；raw 写入大小写/空白变体会落库后 500 或让状态机判错。
+发送门禁判断；raw 写入大小写变体会落库后 500 或让状态机判错。该 collation 是
+**NO PAD**：尾空格/空白变体在 legacy `IN (...)` 下本来就不相等、原本就被拒，
+不属本批缺口——本批修掉的是**大小写不敏感**。
 
 与前三批同形：预检 HEX 中止 → 单条 ALTER DROP+ADD → 不改列类型/collation。
 同表的 `chk_business_connections_provider`、`connection_events.to_state` 与

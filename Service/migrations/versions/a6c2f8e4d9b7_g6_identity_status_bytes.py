@@ -6,7 +6,9 @@ Create Date: 2026-11-26
 
 G6-T1 第五批（identity 模块）。这两列既是出参 Literal/StrEnum 的输入，也被服务
 层用 `status == "active"` 之类的 Python 比较做鉴权前置：raw 写入 'ACTIVE' 会让
-判定落到「不活跃」（多数 fail-closed），'ACTIVE ' 还会让出参 500。
+判定落到「不活跃」（多数 fail-closed）。该 collation 是 **NO PAD**：尾空格变体在
+legacy `IN (...)` 下本来就不相等、原本就被拒，不属本批缺口——本批修掉的是
+**大小写不敏感**。
 
 与其它批同形：预检 HEX 中止 → 每表一条 ALTER DROP+ADD → 不改列类型/collation。
 down 恢复原 `IN (...)`，即恢复大小写不敏感语义（不可逆点）。

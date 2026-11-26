@@ -5,7 +5,8 @@ Revises: c9e5f1a3b7d2
 Create Date: 2026-11-26
 
 G6-T1 第三批（campaigns 模块）。资格列直接进活动名单的 Literal 出参，raw 写入
-大小写/空白变体会落库后 500。做法与 messages、message_attachments 两批一致：
+大小写变体会落库后 500（**NO PAD**：尾空格/空白变体在 legacy `IN (...)` 下本来
+就不相等、原本就被拒，不属本批缺口）。做法与 messages、message_attachments 两批一致：
 预检 HEX 中止 → 单条 ALTER DROP+ADD → 不改列类型/collation、不碰同表其它约束。
 down 恢复原 `IN (...)`，即恢复大小写不敏感语义（不可逆点）。
 """
