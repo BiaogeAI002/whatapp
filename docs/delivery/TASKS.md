@@ -889,7 +889,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 ### 7. 收尾检查口径（2026-11-26 Chief 定；QA not_run/flake 清单为输入）
 
-**只认目标三项 + 单头**：① 每笔专库往返五步 `exit 0`（upgrade → check → downgrade → upgrade → check）；② 逐列定向回归（raw 大写/混合大小写/尾空格被 **3819** 拒、合法值落库字节精确、同表兄弟约束与复合 CHECK 存活）；③ contracts 在 `REQUIRE_MYSQL_TESTS=1` 下 **78+ passed**；另加 `alembic heads` **单头**。四项不齐不结案。**本节只写口径、不写结案计数**：四项的实际数字以**最终门禁**在最终 main 上实跑为准，届时回填并同时注明被跑 SHA、脏行数、专库名与 `db_remaining`；在那之前本文不出现「已达标」的合计数字。
+**只认目标三项 + 单头**：① 每笔专库往返五步 `exit 0`（upgrade → check → downgrade → upgrade → check）；② 逐列定向回归（raw 大写/混合大小写/尾空格被 **3819** 拒、合法值落库字节精确、同表兄弟约束与复合 CHECK 存活）；③ contracts 在 `REQUIRE_MYSQL_TESTS=1` 下 **78+ passed**；另加 `alembic heads` **单头**。四项不齐不结案。**本节只写口径、不重复抄计数**：四项已由终局门禁在最终 main 上实跑通过，回执见本节末「终局门禁回执（M = `e0970c5`）」，数字以那份日志为准。
 
 **A. 能补未补（收口阶段由 QA 完整跑一次）**
 
@@ -912,6 +912,14 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 - live `information_schema.check_constraints` 117 条同名约束比对（ORM 117 = DB 117、两个差集 0、44 条文本差异归一后语义漂移 0，2 条 f-string 动态表达式跳过）。
 
 **边界**：本小节是**交付记录**，不改 AC 编号、不改 `traceability.json` 的机读语义；[ACCEPTANCE](../quality/ACCEPTANCE.md) 侧只加日期式摘要指回本条。`not_run` 不得写成通过，也不得以「定向已过」推断全量已过。
+
+**终局门禁回执（2026-11-26，跑在 M = `main@e0970c5`）**
+
+- 被跑 SHA：`e0970c5c08c1ac05b70f7e4402acf8f41e202d4d`；脏行数 **1**（仅用户的 `M AGENTS.md`，未夹带任何业务改动）。
+- 四项：`make check-fast` **exit 0**；`tests/integration/contracts`（`REQUIRE_MYSQL_TESTS=1`、专库唯一后缀、trap 清理）**exit 0**；`make docs-check` **exit 0**；`alembic heads` **exit 0**，单头 **`f6c1d4b8e3a7`**（`heads_count=1` 是脚本硬断言，不等于 1 即退出）。
+- 库残留：脚本自查 + 额外全库查询两次核对，`wa_*_test` 总数 **0**（不只查脚本自库）。
+- 完整日志：`qa-evidence/final-gate-1795691703/`（`summary.txt` 末行 `FINAL_GATE_PASS sha=e0970c5…`；门禁脚本 `final-gate.sh` sha256 `199a1296…`）。
+- 回填边界（M → M'）：本小节这一笔只改 `docs/`，`Service/` diff **0 行**；`docs-check` 已在 M' 上重跑一次（267 路径 / 0 缺失链接 / 0 错误 / exit 0），`check-fast` 与 contracts 不因 M' 重跑，数字仍绑定 M。
 
 ### 8. 3g 七条保留项复验矩阵（2026-11-26 出表，收口阶段直接执行）
 

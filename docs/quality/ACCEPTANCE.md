@@ -794,5 +794,6 @@ quarantine、ClamAV、附件 DTO/ticket、通用 File 隔离和隐私擦除；�
 - 范围：G6 第三批 **45 条** legacy 枚举列（3a 8、3b 7、3c 9、3d 7、3e 6、3f 5、3h 3）全部按字节精确 `CAST(... AS BINARY)` 收紧，**值集一个没增删**；3g 对 8 个含枚举复合 CHECK 逐条判定——7 条保留原结构、1 条（`delivery_attempts.outcome`）并入 3h 收紧。
 - 状态：45 条**全部已合入 main**（最后一笔 3f+3h `main@efbe324`）；G6 累计 **68 列**（第三批 45 + 此前 23）；`alembic heads` 单头 **`f6c1d4b8e3a7`**。
 - 3g 七条复验：**7/7 有结论**并回填 [TASKS §8](../delivery/TASKS.md)（#1/#2/#3 依赖 3b、#7 无依赖、#4 依赖 3e、#5/#6 依赖 3f），每条绑 SHA、库名与命中约束名。
-- 终局门禁（`make check-fast`、contracts DB 口径、`make docs-check`、单头）的计数以**最终 main 实跑**为准，见 TASKS §7；`not_run` 维持不变（`make check-db`、`make check` 全绿集、`check-media-picker`、`ci-status`、live 存量盘点）。
+- 终局门禁已在**最终 main `e0970c5`** 上实跑通过：`check-fast`、contracts（DB 口径）、`docs-check`、`alembic heads` 四项 **exit 0**，单头 **`f6c1d4b8e3a7`**，全线 `wa_*_test` 总数 **0**；日志路径、被跑 SHA 与回填边界见 [TASKS §7](../delivery/TASKS.md)，此处不重抄计数。
+- `not_run` 维持不变（`make check-db`、`make check` 全绿集、`check-media-picker`、`ci-status`、live 存量盘点）。
 - 本记录不新增/不改 AC 编号，也不改 `traceability.json` 的机读语义。
