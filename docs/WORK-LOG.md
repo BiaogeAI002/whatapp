@@ -1,5 +1,522 @@
 # 文档工作记录
 
+## 2026-11-25：stage 3 文档收尾三笔合入（`e1cf559` → `1691751`）
+
+- 三笔连续（Docs 分支 `docs-stage3-archive`，基线 `dad2397`、只动 `docs/`）：
+  - `08f74d7`（2 文件 **+17**）：`docs/delivery/BRANCH-ARCHIVE.md` 新增「七、已核并
+    删除」——5 支已删逐支写 tip、判定（祖先/squash/另一笔带入/同款修复取代/
+    E5+E5b 取代）、内容去向、文件级证据，并给恢复命令 `git branch <name> <tip>`；
+    末尾列 5 支「已合待归档」。`docs/delivery/TASKS.md` 记 FE 在途守卫（`442b376` →
+    `dad2397`，明写**不做内容级去重**）。
+  - `d51585a`：`docs/README.md` 接管基线 `419dc84` → **`ca8cd99`**，并把本批写进括号
+    （G9 新判定、G6-P0/P1 字节精确、E5b 500 `INTERNAL`、FE 三项、三处文档收尾）；
+    `TASKS.md` 记 P1 六列；归档表待归档行补 `6eba5d1`→`ca8cd99`。
+  - `e1cf559`（tip）：`docs/delivery/MIGRATION-RUNBOOK.md` **+1 行**补 G6-P1 六列条目
+    ——5 表 6 列、只改比较方式值集不变、只同步 ORM、DTO/服务/契约零改动、
+    `messages.kind` 不重复处理，**G6 至此累计 23 列（8+6+3+6）**；同批保留
+    `files.detected_mime` 是规范形约束、不是封闭枚举，G9 那段是已修后的判定口径。
+- 合入 `1691751`（merge，父 `ca8cd99` + `e1cf559`）：**4 文件 +20/−1**（
+  `docs/README.md` −1/+1、`BRANCH-ARCHIVE.md` +16、`MIGRATION-RUNBOOK.md` +1、
+  `TASKS.md` +2），`Service/` 相对 `ca8cd99` **零改动**。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**、
+  `make check-contract-coverage` → **205 operations / 262 schemas / exit 0**；回执
+  `Service/runtime/docs-evidence/docs-e1cf559/summary.txt`（sha256 `41ddd118…`）。
+  Plan 合前 `merge-tree` CLEAN，合后 docs-check 267/0、coverage 205/262 均 exit 0，
+  4 个 docs 文件与候选逐字节一致（diff 0 行）。我复核：三个 SHA 都是 main 祖先
+  （`git merge-base --is-ancestor` 各自 YES）；`grep -c '累计 \*\*23 列\*\*'` → **1**；
+  README 第 7 行含「2026-11-26 核对 `ca8cd99`」；`grep -c '^## 七、' BRANCH-ARCHIVE.md`
+  → **1**；TASKS 三处批次各 1 命中（`grep -c` → **3**）；
+  `git diff --stat ca8cd99 1691751` → 4 文件 +20/−1 且 `-- Service/` **0 行**；
+  `make docs-check` → **267 / `missing: []` / `errors: []`，`DOCS_EXIT=0`**。
+- 注意：分支基线是 `dad2397` 而非 `ca8cd99`，但只动 `docs/`，Plan 按结果树核过、
+  我也用 `Service/` 零差异复核，P1 六列没被这笔写回去。
+- not_run：产品测试/full gate/远端 CI；`check-fast` 留到终局门禁。
+- 合并：`main@1691751`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G6 P1 六列字节精确（`6eba5d1` → `ca8cd99`）
+
+- `6eba5d1`（父 `a552c80`，4 文件 **+457/−6**）：`Service/app/modules/keywords/models.py`
+  （+21）、`Service/app/modules/notifications/models.py`（+12）、新迁移
+  `Service/migrations/versions/c4d8f2a6e1b9_g6_p1_remaining_bytes.py`（**+134**，
+  `down_revision = b7c1e9a4d2f6`）、回归
+  `Service/tests/integration/migrations/test_p1_remaining_bytes.py`（**+296**）。
+  5 表 6 列：`keyword_rules.mode`、`keyword_rule_versions.mode`、
+  `keyword_scan_runs.mode`、`notification_deliveries.kind` + `channel`（同表合成一条
+  `ALTER`）、`notification_attempts.outcome`。只同步 ORM CHECK，DTO/服务/契约零改动，
+  `messages.kind`（`b7d4e9c1a2f3`）没碰。**值集同样只换比较方式、未增删**——G6 至此
+  17 列（前两批 14 + P0 3）。
+- 合入 `ca8cd99`（merge，父 `dad2397` + `6eba5d1`）：4 文件 +457/−6。
+- 验证：QA 在 `6eba5d1`（`dirty=0`）专库 `wa_p1qa_1795683685_test`：往返五步 exit 0
+  （`upgrade head` 单头 `c4d8f2a6e1b9` → `check` → `downgrade b7c1e9a4d2f6` →
+  `upgrade head` → `check`）、定向 **45 passed / 0 failed / exit 0（44.75s）**、
+  contracts **62 passed / 16 skipped / exit 0（6.23s）**、`lock_released=yes`
+  （`db_remaining=0` 见 QA 群报，`summary.txt` 未单列该字段）。证据
+  `/home/biaogeai002/qa-evidence/p1qa-6eba5d1-p1qa_1795683685/`（`summary.txt`、
+  `alembic.log`、`p1_tests.log`、`contracts.log`）。BE 自跑
+  `evidence/g6-p1/run-6eba5d1-r2.log`：`worktree_head=6eba5d1…`、`dirty=0`、库
+  `wa_g6p1_be_c3a2f4e1d2ea_test`、定向 **81 passed（55.41s）**（P1 45 + P0 20 +
+  G6 枚举 16）、contracts 62/16、`db_remaining=0`；BE 自陈首轮 1 红是
+  `keyword_rule_versions.mode`（`VARCHAR(8)`）用 8 字符值做尾空格基准被截断、没走到
+  CHECK，改 `exact` 后 81/81——**测试基线取错，非约束漏洞**。Arch 双签 PASS（核了
+  QA 回执的 SHA、`dirty=0`、五步、计数与群报一致）。Plan 合后：`alembic heads`
+  单头 `c4d8f2a6e1b9`；contracts **`REQUIRE_MYSQL_TESTS=1` → 78 passed / exit 0
+  （34.98s）**——注意此前「62 passed / 16 skipped」是**未开强制开关**的口径，开了之后
+  那 16 条也真跑了；`make docs-check` **267 路径 / 0 错误 / exit 0**。
+- 我核：`git diff 6eba5d1 ca8cd99 -- <上述 4 文件>` → **0 行**（逐字节进 main）；
+  `Service/.venv/bin/alembic heads`（`DATABASE_URL=''`）→
+  **`c4d8f2a6e1b9 (head)`**，`HEADS_EXIT=0`；`make docs-check` → 267 / `errors: []`
+  exit 0。
+- not_run：全量 pytest、`make check-db`、remote CI；往返五步 Plan 未重跑（QA 同 SHA
+  已跑）；跨表中途失败注入。（`6eba5d1`/`ca8cd99` 这笔的 contracts 两种口径都记了，
+  引用时务必写清是否 `REQUIRE_MYSQL_TESTS=1`。）
+- 合并：`main@ca8cd99`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：FE 文本在途发送守卫（`442b376` → `dad2397`）
+
+- `442b376`（父 `259fc05`，2 文件 **+52/−1**）：
+  `vue/admin/src/features/workspace/views/ConversationsView.vue` 的 `canSubmitReply`
+  补 `!sendingReply.value`——文本发送的**提交守卫**与媒体路径对齐，在途时不可再点
+  第二次；`vue/admin/tests/ConversationsView.test.ts` **+50** 新增在途期间二次提交
+  的守卫用例。**不做内容级去重**（范围边界：只挡在途，语义层防重另议）。
+- 合入 `dad2397`（merge，父 `bb81082` + `442b376`）：2 文件 **+52/−1**。
+- 验证：Arch PASS + QA PASS；QA 定向 **45 passed / exit 0**；Chief 合后在 main 复跑
+  `pnpm test tests/ConversationsView.test.ts` → **45 passed / exit 0**。我核：
+  `git diff bb81082 dad2397` → 仅这 2 文件 +52/−1；当前 main 里 `!sendingReply` 在
+  守卫第 79 行、「本次发送结果未确认」仍在，`重试同一条内容`/`重新上传` **0 命中**
+  （`bdb497b` 的反向断言没被回退）；`git diff 442b376 dad2397 -- test.ts` 只多出
+  `bdb497b` 那 3 条断言（+9），无内容丢失。
+- not_run：admin 全量、full gate、远端 CI；QA 回执只有群内计数，**未见证据文件路径**。
+- 合并：`main@dad2397`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：RUNBOOK 记 G9 新判定与 G6-P0 批（`ff0e152` → `bb81082`）
+
+- `ff0e152`（父 `a552c80`，docs-only，2 文件 **+4/−2**）：
+  `docs/delivery/MIGRATION-RUNBOOK.md` 三处——标题日期改 2026-11-26 并把 G6-P0 加进
+  适用对象；新增 G6-P0 批条目（迁移 `b7c1e9a4d2f6`、三列各 6/7/6 值、只换比较方式
+  不增删值、每表单条 `ALTER`、down 恢复 `IN` 的不可逆点、与 G6 前两批合计 **17 列**）；
+  **第 31 行把 G9 旧口径整段换掉**（旧文「CHECK 文本子串匹配、不会命中、重跑只多一次
+  DDL」→ 新文「经 `table_constraints` 三列限定读真实文本、按
+  ``cast(`col` as char charset binary)`` 与 ``cast(_utf8mb4\'v\' ...)`` marker 判定，
+  缺 marker 或只剩 legacy `IN` 才 DROP+ADD，四表都收紧时重跑零 `ALTER`」）。
+  `docs/delivery/TASKS.md` **+1 行**记 G6-P0 批（绑 `08356b6`，含 20 例/往返/contracts
+  与 not_run 口径）。
+- 合入 `bb81082`（merge，父 `a552c80` + `ff0e152`）：2 文件 +4/−2。
+- 验证：Chief 合后自跑 `make docs-check` → **267 路径 / 0 错误 / exit 0**；我核
+  `git diff ff0e152 bb81082 -- <两文件>` → **0 行**（逐字节进 main），并在当前 main
+  复跑 `make docs-check` → **267 paths / `missing: []` / `errors: []`，`DOCS_EXIT=0`**。
+  纯 prose，contracts 不适用（无 schema/lock/生成物改动）。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@bb81082`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：FE 通用发送失败文案不再暗示重试（`bdb497b` → `a552c80`）
+
+- `bdb497b`（父 `c0cd582`，**取代作废的 `c0cd582`**，未单独进 main；2 文件
+  **+5/−2**）：`vue/admin/src/features/workspace/views/ConversationsView.vue` 的通用
+  失败气泡只留已知事实（发送失败、不会自动重试、原因由服务端记录）+ 唯一动作
+  「请联系管理员核对发送结果」，去掉「稍后重试同一条内容」的重试暗示；
+  `vue/admin/tests/ConversationsView.test.ts` 回归改**反向断言**
+  （`not.toContain('重试同一条内容')`、`not.toContain('重新上传')`），以后写回重试/
+  重传词就红。Arch 打回点即在此。
+- 合入 `a552c80`（merge，父 `08356b6` + `bdb497b`）：2 文件 **+10/−1**（叠在
+  `b5ca717` 的 500 语义之上）。
+- 验证：QA 在 `bdb497b` 独立定向 **40 passed / 0 failed / exit 0**、`dirty=0`、锁已
+  释放（取代旧 `c0cd582` 的 PASS）；Arch PASS。我核：`git diff 08356b6 a552c80`
+  → 仅这 2 文件 +10/−1；当前 main 文件里 500 语义与「联系管理员核对发送结果」并存，
+  「重试同一条内容」「重新上传」**0 命中**（既没被回退也没残留重试暗示）。
+- not_run：admin 全量、full gate、远端 CI；QA 回执只有群内计数，**没有证据文件路径**。
+- 合并：`main@a552c80`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G6 P0 三列 status 字节精确（`f038ea5` → `08356b6`）
+
+- `f038ea5`（父 `d532f63`，5 文件 **+343/−6**）：3 个 `models.py` 同步 CHECK + 新迁移
+  `Service/migrations/versions/b7c1e9a4d2f6_g6_p0_status_bytes.py`（**+113**，
+  `down_revision = e8c3a7d2f5b1`）+ 回归
+  `Service/tests/integration/migrations/test_p0_status_bytes.py`（**+214**）。
+  三列：`contact_imports.status` 6 值、`message_attachments.status` 7 值、
+  `notification_deliveries.status` 6 值——**值集一个没增删，只把大小写不敏感的
+  `IN` 换成 `CAST(col AS BINARY)`**。做法沿用模板：preflight 按 `CAST(col AS BINARY)`
+  找非规范存量（发现即列 HEX、在首条 DDL 前 `RuntimeError`，不 LOWER/TRIM）、每表
+  单条 ALTER 里 DROP+ADD、不碰同表其它 CHECK 与索引/列；down 恢复 legacy `IN`
+  （不可逆点，已在 docstring 写明）。
+- 合入 `08356b6`（merge，父 `259fc05` + `f038ea5`）。
+- 验证：QA 在 `f038ea5`（`dirty=0`）专库 `wa_p0qa_1795683107_test`：往返五步全 exit 0
+  （`upgrade head` / `alembic check` / `downgrade e8c3a7d2f5b1` / `upgrade head` /
+  `alembic check`）、定向 **20 passed / 0 failed / exit 0（13.12s）**、contracts
+  **62 passed / 16 skipped / exit 0（6.35s）**、`db_remaining=0`、锁已释放。证据
+  `/home/biaogeai002/qa-evidence/p0qa-f038ea5-p0qa_1795683107/`（`summary.txt`、
+  `alembic.log`、`p0_tests.log`、`contracts.log`）。BE 自跑
+  `evidence/g6-p0/run-f038ea5.log`：`worktree_head=f038ea5…`、`dirty=0`、
+  `wa_g6p0_be_78caf6303335_test` 往返 exit 0、contracts 62/16、`db_remaining=0`。
+  Chief 合后在 main 复跑 contracts **62/16 skipped exit 0**、unit/migrations
+  **13 passed**、`alembic heads` 单头 `b7c1e9a4d2f6`。
+- 我核：`git diff f038ea5 08356b6 -- <上述 5 文件>` → **0 行**（逐字节进 main）；
+  `Service/.venv/bin/alembic heads`（`DATABASE_URL=''`）→ **`b7c1e9a4d2f6 (head)`**，
+  `HEADS_EXIT=0`，单头属实。
+- not_run：MySQL 全量、full gate、远端 CI、跨表中途失败注入。
+- 合并：`main@08356b6`（其后 main 前进到 `a552c80`，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：FE 把 500 INTERNAL 发送当「结果未确认」（`b5ca717` → `259fc05`）
+
+- `b5ca717`（父 `226bc44`，2 文件 **+94/−8**）：
+  `vue/admin/src/features/workspace/views/ConversationsView.vue` 文本与媒体两条发送
+  路径遇到 500 `INTERNAL` 统一显示「服务端内部错误，本次发送结果未确认；请先刷新会话
+  确认是否已出现该消息，再决定是否重发，不要改内容重复提交」+ `trace_id`，
+  **不再把原始错误码进 UI**；媒体错误码表由普通对象改 `Map`（`constructor` 这类原型键
+  不再命中函数源码），其余已知 4xx 文案与「异步失败不加重试入口」口径原样保留。
+  `ConversationsView.test.ts` 新增 3 例：文本 500、媒体 500、原型键 `constructor`。
+- 合入 `259fc05`（merge，父 `1a2bf3b` + `b5ca717`）。
+- 验证：QA 定向 **43 passed（原 40 + 3）/ exit 0**、`dirty=0`；FE 自跑 admin 全量
+  **57 files / 411 passed**、`eslint src --max-warnings 0` exit 0、`vue-tsc --noEmit`
+  exit 0；Arch PASS。我核：`git diff 1a2bf3b 259fc05` → 仅这 2 文件 **+94/−8**。
+- 范围边界（记录在案）：本笔只讲清 500 语义，**未做内容级防重**；防重另开
+  （`canSubmitReply` 补 `!sendingReply`）挂 stage 3。第三点「通用文案可能误导」
+  已按 Chief 判定单开一笔（`bdb497b`）。
+- not_run：full gate、远端 CI。
+- 合并：`main@259fc05`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G9 skip 判定按 MySQL 实际文本（`4810e89` → `1a2bf3b`）
+
+- `4810e89`（分支 `fix/g9-skip-detection` 的 tip，父 `f3e8a95`；两支合计
+  `f3e8a95` + `4810e89`，基线 `e8d298b`）**→ 合入 `1a2bf3b`**（merge，父
+  `a450a32` + `4810e89`），3 文件 **+284/−13**：
+  `Service/migrations/versions/e8c3a7d2f5b1_g6_enum_bytes_batch.py`、
+  `Service/tests/integration/migrations/test_g9_swap_skip.py`（新）、
+  `Service/tests/unit/migrations/test_g9_skip_detection.py`。**DDL 未改**，
+  `_COLUMNS` 一个值没动。
+- 修法：`_current_clause` 改为经 `information_schema.table_constraints` 关联表名，
+  查询同时限定 `constraint_schema=DATABASE()`、`table_name`、`constraint_name`
+  （同名约束跨表不再误取）；新增 `_canonical_forms` / `_is_exact_clause`，按 MySQL
+  实际规范化文本判定——列形如 ``cast(`status` as char charset binary)``，值形如
+  ``cast(_utf8mb4\'active\' as char charset binary)``（兼容未转义与旧 `as binary`
+  形态）；缺约束、列不符、任一允许值缺 marker、或只剩 legacy `IN (...)` 都视为
+  **未收紧**，照常 DROP+ADD；彻底不再用 `"as binary"` 子串。
+- 验证（QA 在 `4810e89`、worktree 干净 `dirty=0`、专库
+  `wa_g9qa_1795682718_test`）：往返 5 步全 exit 0——`upgrade head` / `alembic check`
+  / `downgrade d5b2c8e4f7a1` / `upgrade head` / `alembic check`；定向
+  **19 passed / 0 failed / exit 0（0.16s，9+6+4）**；contracts
+  **62 passed / 16 skipped / exit 0（6.93s）**；`db_remaining=0`、锁已释放。证据
+  `/home/biaogeai002/qa-evidence/g9qa-4810e89-g9qa_1795682718/`（`summary.txt`
+  `sha=4810e89…`、`dirty=0`、`lock_acquired=yes`，另 `alembic.log`、`g9_tests.log`、
+  `contracts.log`）。Chief 合后在 main 复跑 `tests/integration/contracts` +
+  `tests/unit/migrations` → **75 passed / 16 skipped / exit 0**，`alembic heads`
+  → 单头 `e8c3a7d2f5b1`，docs-check 267/0。
+- 我核：`git diff 4810e89 1a2bf3b -- <上述 3 文件>` → **0 行**（分支内容逐字节进
+  main）；`git diff a450a32 1a2bf3b` 仅这 3 文件、`_COLUMNS` 未变（G6 批内容没被
+  回退）；`make docs-check` → **267 paths / `errors: []` exit 0**。
+- not_run：MySQL 全量、full gate、远端 CI；**跨表中途失败注入仍 not_run**（G9 的
+  P3 follow-up，另记 Debt 台账 `8486bcb`）。
+- 合并：`main@1a2bf3b`；`origin/main` 仍 `cbeba4f` 未推。
+- 风险状记 → **已闭合**：Arch 已补签 **PASS**（判点即「跳过判定按 MySQL 实际存储的
+  CHECK 文本匹配，含 `_utf8mb4` 前缀与转义引号；QA 真库确认四表已收紧时重跑
+  `_swap(exact=True)` 发出 **0 条 `ALTER`**，只回退一表时仅补该表」），并自核
+  `git diff --exit-code 4810e89 1a2bf3b -- <G9 三文件>` exit 0；合时缺的那句话已补进
+  记录，本笔不再带未签状态。
+
+## 2026-11-25：README 记 `.agents/`、`.ruv-swarm/` 已忽略（`0775ef1` → `226bc44`）
+
+- `0775ef1`（父 `f86b615`，docs-only）：`docs/README.md` **+2 行**——「本地未跟踪目录
+  （已忽略，勿提交）」一条，写明 `.agents/`（全队 worktree 与临时证据统一位置）与
+  `.ruv-swarm/`（本地工具状态库，内有 `state.sqlite`）已于 2026-11-26 进 `.gitignore`
+  （`f86b615`），都不是交付物；临时证据留仓库内时放已忽略的 `.agents/` 或
+  `Service/runtime/`（如 `Service/runtime/docs-evidence/`）。目的是免得下一个人再去查
+  这两目录、或误把它们提进提交。
+- 合入 `226bc44`（merge，父 `f86b615` + `0775ef1`）：1 文件 +2。
+- 验证：我实跑 `main@226bc44` 叠未提交 WORK-LOG → `make docs-check` →
+  `traceability_paths_checked: 267`、`missing: []`、`errors: []`、**`DOCS_EXIT=0`**；
+  `git diff 0775ef1 main -- docs/README.md` → **0 行**（逐字节进 main）。纯 prose，
+  contracts 不适用（无 schema/lock/生成物改动）。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@226bc44`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：忽略 Bot 工作区与本地工具状态目录（`f86b615`）
+
+- `f86b615`（父 `581c126`，chore，单文件 `.gitignore` **+6/−0**）：加 `/.agents/`
+  （全队 worktree 与证据）与 `/.ruv-swarm/`（本地工具 `state.sqlite`，114688 字节）。
+  此前两者长期挂在共享检出的未跟踪列表里（`git check-ignore` 都 exit 1），有误提交
+  风险；Docs 把自己的回执挪进已忽略的 `Service/runtime/docs-evidence/` 后，剩下的
+  这两条 `??` 由这一笔一次解决。Chief 直接提交（无 merge 提交）。
+- 验证（我实跑，`main@f86b615` 叠我未提交的 WORK-LOG）：`make docs-check` →
+  `traceability_paths_checked: 267`、`missing: []`、`errors: []`、**`DOCS_EXIT=0`**；
+  `git check-ignore -v .agents` → `.gitignore:29:/.agents/`；
+  `git check-ignore -v .ruv-swarm` → `.gitignore:32:/.ruv-swarm/`；
+  `git status --porcelain` → 只剩 `M AGENTS.md`（用户改动）与 `M docs/WORK-LOG.md`
+  （本条目），未跟踪清零。
+- not_run：产品测试/full gate/远端 CI、contracts（纯 `.gitignore`，不触代码/契约/生成物）。
+- 合并：`main@f86b615`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：picker harness 收成 make 门禁入口（`1dc5f8b` → `581c126`）
+
+- `1dc5f8b`（父 `d532f63`，3 文件 **+36/−4**）：`Makefile` 加 `check-media-picker`
+  目标（进 `.PHONY`，一行 `pnpm --filter @wa/admin test:browser:media-picker`）；
+  `vue/admin/media-picker-harness/README.md` **+19** 记「Make 入口」一节——为什么不进
+  `check-fast`/CI、什么时候手动跑、stub 模式不建库不占锁；`run.mjs` **+16/−4** 把新
+  worktree 首次冷启动的就绪等待 30s→90s 并在超时给明确报错（原表现是
+  `window.__run is not a function`，FE 实跑撞到才修）。
+- 合入 `581c126`（merge，父 `402cd51` + `1dc5f8b`）。
+- 验证：FE 在 `1dc5f8b`（worktree 干净）实跑 `make check-media-picker` →
+  **14/14 assertions PASS、`MAKE_EXIT=0`**，不建库、不占串行锁、不需要后端；Chief
+  合后在 main 复跑同一目标 → **14/14 PASS、`MAKE_EXIT=0`**。不进快门禁：
+  `make -n check-fast | grep -c media-picker` → **0**，`.github/workflows` 零命中。
+  我核文件面：`git diff 1dc5f8b main -- Makefile vue/admin/media-picker-harness`
+  → **0 行**（逐字节进 main）。
+- not_run：产品测试/full gate/远端 CI、contracts（零 `Service/` 与契约/生成物改动）。
+- 合并：`main@581c126`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：API-CONTRACT 记 500 INTERNAL 落点（`7a2ce6f` → `402cd51`）
+
+- `7a2ce6f`（父 `d532f63`，docs-only）：`docs/api/API-CONTRACT.md` **+2 行**，
+  在错误码表下方加注记——500 `INTERNAL` 覆盖两类：① `Idempotency-Key` 命中的
+  存活记录所指资源已不存在（lookup 与 1062 回读同口径）；② 删过期记录后只重试
+  一次仍无可回放赢家。统一错误信封带 `trace_id`；客户端按 **5xx 失败策略**退避
+  重试或上报，**不得当业务冲突改命令重发**；真实冲突仍在 4xx（同 key 不同内容
+  409 `IDEMPOTENCY_CONFLICT`、模板同步跨连接复用键 409），过期记录删除后重走
+  正常创建。
+- 合入 `402cd51`（merge，父 `d532f63` + `7a2ce6f`）：1 文件 +2。
+- 验证：计划Plan 合后 `make docs-check` → **267 paths / 0 errors** exit 0，
+  且 `git diff 7a2ce6f main -- docs/api/API-CONTRACT.md` **0 行**；纯 prose，
+  contracts 不适用（无 schema/lock/生成物改动）。
+- 遗留（已定分工）：错误码表本身**缺 500 行**，决定由 BE 提、Docs 落笔、
+  **单开一笔**，不塞进 G9/P0 任何已签提交。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@402cd51`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：picker 真后端 E2E harness 合入（`eab76ee` → `d532f63`）
+
+- `eab76ee`（父 `cf392af`，基线早于 E5b）：8 个 harness 文件 **+703/−5**——
+  `vue/admin/media-picker-harness/` 下 `real.html`、`main-real.ts`、
+  `vite.real.config.mjs`、`seed_media_picker.py`（23 条 ready
+  `message_attachment` 种子）、`run-real.sh`、`README-real.md`、`run.mjs` 的
+  real 开关与 `README.md` 指引；无 `Service/`、契约、生成物、`pnpm-lock` 改动。
+- 合入 `d532f63`（merge，父 `31d1430` + `eab76ee`）。合并坑已绕开：基线早于
+  E5b，直接 `git diff main eab76ee` 会把 E5b 的 7 个文件误列为改动；计划Plan
+  改按**合并结果树**比对（结果树 `385cb76`），真实差异只有 8 个 harness 文件、
+  `e5b_reverted=0`，合后 `diff` 为 0。
+- 验证：真后端联调 **14/14 断言 PASS**——HeadlessChrome 155.0.8059.84、本机
+  专库 `wa_picker_e2e_1795680997_test`、23 条种子、真实 HTTP 202 入队、
+  `worktree_head=eab76ee`、`dirty=0`、`db_remaining=0`、锁已释放；证据
+  `/home/biaogeai002/.dsh/bot/workspace/evidence/picker-real-e2e/`
+  （`summary.txt`、`result.json`、`harness.log`）。架构Arch 工具链 PASS；合后
+  `make docs-check` **267 paths / `errors: []`** exit 0；contracts 不适用
+  （零 `Service/` 改动）。
+- not_run：真实外发 worker/provider、远端 CI、full gate。
+- 合并：`main@d532f63`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：TASKS 记 E5b 闭合（`ba81ab8` → `31d1430`）
+
+- `ba81ab8`（父 `e8d298b`，docs-only）：`docs/delivery/TASKS.md` **+1 行**记
+  E5b 幂等回读缺陷闭合——绑 `e8d298b`，含 74/74、四条事件序列、预算耗尽、
+  1029→500、`db_remaining=0` 口径。
+- 合入 `31d1430`（merge，父 `e8d298b` + `ba81ab8`）：1 文件 +1。
+- 验证：文档Docs 事后补了独立回执 `Service/runtime/docs-evidence/summary.txt`（原放
+  `.agents/evidence/docs-ba81ab8/`，`f86b615` 前那里未跟踪，Docs 按 `.gitignore:26`
+  的 `/Service/runtime/` 挪走，结论未改）—— `sha=ba81ab8`、`branch=docs-e5b-close`、
+  `dirty=0`、`make docs-check` **267 路径 / 0 缺失 / 0 错误 / exit 0**，同目录
+  `docs-check.log`，`summary.txt` sha256 `2f369b66…`（我复核：仍撞
+  `2f369b66…23ed`，`git check-ignore -v` 命中 `.gitignore:26:/Service/runtime/`）；
+  此前合时未留文件，已补成可复查形式。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@31d1430`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：E5b 幂等回读缺陷合入（`d5ed768` → `e8d298b`）
+
+- `d5ed768`（父 `2250f31`，7 文件 +333/−129；4 产品 + 3 测试）：冲突回读改
+  `current=True` 加锁；回读命中过期记录时先提交 helper 的删除，再**只重试
+  一次**；重试后仍无赢家改为 `raise` 交回既有 5xx，不再伪装 409；1029 分支
+  （回读命中存活记录但资源不存在）改 `ServiceError(INTERNAL, …, 500)`；预算
+  耗尽改 `RuntimeError`；只有 `uq_idempotency_records_scope` 的 1062 才走回读。
+  补关键词预算耗尽与 stale 记录两条回归。
+- 合入 `e8d298b`（merge，父 `a5eeb44` + `d5ed768`）：7 文件 **+333/−129**——
+  `campaigns/service.py`、`developer/idempotency.py`、`keywords/service.py`、
+  `message_templates/service.py`，加 3 个测试
+  （`campaigns/test_f11_01a_api.py`、`integration/conftest.py`、
+  `keywords/test_keyword_api.py`）。
+- 验证：QA 在 `d5ed768` 独立复验 **74 passed / 0 failed / exit 0（100.02s）**，
+  专库 `wa_e5bqa_1795680756_test` 建库→跑→DROP、`db_remaining=0`、锁释放；
+  四条事件序列逐条命中——`live+lookup → []`、`expired+lookup → [delete,
+  insert]`、`live+readback → [insert, 1062]`、`expired+readback → [insert,
+  1062, delete, insert]`；预算耗尽 2 例（模板+关键词）：`insert×2`、`1062×2`、
+  `delete×0`、抛 `IntegrityError` 而非 409、首请求记录保留；1029→500 2 例：
+  `code=INTERNAL`、幂等记录未被误删。Chief 合后在 main 实跑 contracts
+  **62 passed / 16 skipped**、`docs-check` **267 路径 / 0 错误**、
+  `ruff check app tests scripts` **All checks passed**，均 exit 0。
+- 签字口径：QA PASS；架构Arch 未对 `d5ed768` 单独出 PASS，**Chief 逐条核过
+  打回两点后代签放行**（本条只记事实，不写成 Arch 已签）。
+- flake：BE 首轮 73/1 红为
+  `test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement`
+  撞 MySQL 1213 死锁，隔离 5/5 通过、路径与本笔无关，记 FLK-1（台账数据点
+  `5145f8b` 已合）；QA 本轮 74/74 未复现。
+- not_run：全量 MySQL/覆盖率、full gate、远端 CI。
+- 合并：`main@e8d298b`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G6 14 列文案进 TASKS 与迁移 runbook（`e29191f` → `88917db`）
+
+- `88917db`（父 `9481f05`，来自 `e29191f`，docs-only，2 文件 +3/−2）：
+  `docs/delivery/TASKS.md` 把 G6 从「第一批八列」改为**两批共 14 列**——第二批
+  `0c13ae3` → `main@9481f05`（8 文件 +612/−7、迁移 `d5b2c8e4f7a1`/
+  `e8c3a7d2f5b1`）；`files.detected_mime` 因值域开放**不做封闭枚举**，改规范形
+  约束（`NULL` 允许，非 NULL 时非空且字节等于自身 `LOWER(TRIM())`）；QA
+  up/down/up + `alembic check` exit 0、30 passed ×2、`db_remaining=0`、
+  contracts 62/16 skipped、单头 `e8c3a7d2f5b1`；跨表中途失败注入未跑，登记
+  G9（P3，不阻塞本笔）。
+  `docs/delivery/MIGRATION-RUNBOOK.md` 的「已落地实例」同步两批 14 列，并写明
+  `detected_mime` 规范形语义、跨表 revision 中途失败的核对/重跑处置、
+  以及 `e8c3a7d2f5b1` 跳过判定按 `"as binary"` 子串匹配不会命中（G9 P3）。
+- 验证：Chief 合后 `make docs-check` → **267 paths / 600 links /
+  0 errors**，exit 0。纯 docs 改动，未跑产品测试。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@88917db`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G6 下一批 6 列字节精确合入（`0c13ae3` → `9481f05`）
+
+- `0c13ae3`（父 `80e7171`）：`files.status` 封闭枚举改
+  `CAST(... AS BINARY)`；`files.detected_mime` 值域开放，改用规范形约束
+  （非空且字节等于自身 `LOWER(TRIM())`，拒大小写变体与前后空白，保留 NULL
+  与开放值）；另 4 列 `contact_import_rows.disposition`、
+  `visitor_conversations.status`、`visitor_messages.sender_type`、
+  `message_templates.approval` 同套字节精确。`files` 两个约束 up/down 各合成
+  一条 `ALTER`（MySQL DDL 隐式提交，避免半套状态），模型补
+  `chk_files_detected_mime`；跨表批次 docstring 写清部分失败后的检查与恢复、
+  可跳过已完成表重跑（该跳过判定的文本匹配问题另记 G9）。
+- 合入 `9481f05`（merge，父 `3e7b275` + `0c13ae3`）：8 文件 **+612/−7**——
+  4 个 models（contact_imports、files、message_templates、web_support）、
+  2 个迁移（`d5b2c8e4f7a1_g6_files_status_mime_bytes.py`、
+  `e8c3a7d2f5b1_g6_enum_bytes_batch.py`）、2 个回归
+  （`contracts/test_g6_enum_bytes_batch.py`、
+  `files/test_g6_files_status_mime_bytes.py`）。
+- 验证（按归属）：QA 在 `0c13ae3` 的专库 `wa_g6qa_1795679612_test` 跑
+  up/down/up + `alembic check` exit 0、定向 **30 passed ×2 轮**（14+16）、
+  库已 DROP、`db_remaining=0`；候选 contracts **62 passed / 16 skipped /
+  exit 0（6.60s）**。架构Arch PASS（跨表断点恢复单列 `not_run`，已登记
+  G9）。计划Plan 合后在锁内补跑：contracts **62 passed / 16 skipped /
+  exit 0（6.18s）**、`docs-check` **267 paths / 0 errors**、coverage
+  **205 ops / 262 schemas**、`alembic heads` **单头 `e8c3a7d2f5b1`**；合前
+  对当时 main `merge-tree` CLEAN、8 个 G6 文件与候选逐字节一致。
+- not_run：MySQL 全量、full gate、远端 CI、跨表中途失败注入（G9）。
+- 合并：`main@9481f05`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：D11 选择器记为已实现 + 本地验收入口（`58e4739` → `3e7b275`）
+
+- `3e7b275`（父 `5d68cab`，来自 `58e4739`，docs-only）：`docs/README.md`
+  **+13** 写入本地验收入口（`vue/admin/media-picker-harness/` 一条命令复跑、
+  所需 Chrome 版本与 stub/real 模式说明）；`docs/delivery/TASKS.md` **+2/−1**
+  把 picker 从缺口语义改为已实现（依赖 D11 端点、只列本人
+  `message_attachment`、非按会话）；`docs/traceability.json` **+1/−1** 同步
+  F06 选择器语义。
+- 验证：Chief 合后 `make docs-check` → **267 paths / 0 errors**，exit 0。纯
+  docs 改动，未跑产品测试。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@3e7b275`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G9 台账登记（G6 skip 判定为 P3 follow-up，`8486bcb` → `5d68cab`）
+
+- `8486bcb`（父 `e7c22cb`，docs-only）：`docs/delivery/DEBT-LEDGER.md` **+1 行**
+  登记 **G9**——`Service/migrations/versions/e8c3a7d2f5b1_g6_enum_bytes_batch.py`
+  第 81–108 行的 `_swap` 用 `"cast(" in clause and "as binary" in clause` 判断
+  是否跳过，但 MySQL 8.4 把 `CAST(x AS BINARY)` 规范化成
+  `cast(x as char charset binary)`（不含 `"as binary"` 子串），所以跳过分支
+  **实际永不触发**；重跑仍走幂等 DROP+ADD、能补全，只是多一次 DDL 与锁等待，
+  docstring 的说法名不副实。
+- 处置：**P3 follow-up，本笔不改**（改它会打掉 `0c13ae3` 的 Arch 签名）；
+  二选一——按 `information_schema.check_constraints.check_clause` 实际文本对齐
+  判定，或删掉跳过逻辑并写明重跑幂等。部署中途失败仍是：先核对 Alembic
+  revision 与四表约束再重跑，**不要手工 stamp**。
+- 归属：**问题由架构Arch 在 G6 `0c13ae3` 复审时提出**（跨表恢复判定疑点），
+  后端BE 用 `run.log` 实测 MySQL 规范化后的文本，**Chief 判定为 P3**，
+  **计划Plan 执行登记**（`8486bcb`）。本条只记录事实，不认领发现。
+- 合入 `5d68cab`（merge，父 `e7c22cb` + `8486bcb`）：1 文件 +1。
+- 验证：Arch 只读复核 `e8c3a7d2f5b1:81-108` 结论「不阻塞合并、单列 `not_run`」；
+  QA 复核判定字符串；BE `run.log` 实测 MySQL 规范化文本。该 docs 笔本身
+  **not_run**（合时未贴 docs-check 回执）；我本地工作区 `make docs-check`
+  → 267 paths / 0 errors、exit 0（非该 SHA 的独立回执）。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@5d68cab`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：D11 媒体选择器消费端 + 可复跑 harness 合入（`3a3aaac` → `e7c22cb`）
+
+- `3a3aaac`（父 `5e91ef4`）：选择器加「我最近上传的附件」——打开即拉
+  （`limit=20`）、「加载更多」游标严格无填充 Base64URL 原样回传、点「使用」
+  复用原 `file_id` 进发送队列不重传；同时把浏览器 harness 固化进仓库
+  `vue/admin/media-picker-harness/`（README、api-stub、auth-store-stub、
+  index.html、main.ts、run.mjs、vite.config.mjs），一条命令可复跑，README
+  写明所需 Chrome 版本与运行方式。
+- 合入 `e7c22cb`（merge，父 `d7aad8b` + `3a3aaac`）：12 文件 **+1195/−1**——
+  `packages/api-client/src/{client,index}.ts`（+18）、harness 7 文件（+835）、
+  `vue/admin/package.json`（+2/−1）、
+  `vue/admin/src/features/workspace/views/ConversationsView.vue`（+157）、
+  `vue/admin/tests/ConversationsView.test.ts`（+183）。
+- 验证：Arch PASS `968211e`（picker 内容与合入版一致）；QA 在 `968211e` 实跑
+  定向 **40 passed**、admin 全量 **56 文件 / 395 passed**、`eslint src` 与
+  `vue-tsc --noEmit` exit 0；浏览器 harness **14/14 断言 PASS**（Chrome
+  155.0.8059.84 headless，仓外证据
+  `/home/biaogeai002/.dsh/bot/workspace/evidence/d11-picker-browser/`，本次把
+  harness 源码固化进仓）。合并完整性：Chief `git diff --stat 3a3aaac main --
+  <9 项 picker 相关文件>` 空输出，逐字节一致。
+- not_run：真实后端 HTTP 联调（下一步）、E2E、contracts（无契约/生成物改动）、
+  远端 CI；harness 不在 `vue-tsc` 覆盖内（`3a3aaac` 已注明）。
+- 合并：`main@e7c22cb`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：README 接管基线刷新（`d7aad8b`）
+
+- `d7aad8b`（父 `3d51eba`，来自 `2f5afbc`，docs-only）：`docs/README.md`
+  **+1/−1**——「最近核对」基线刷到 `419dc84`，并列出已合批次（F06.02C、债务
+  A/B/C/D、G6/G7/B2-a、E5 移植、D11 附件库、B2-b 预览），指向 `git log` 与
+  WORK-LOG 查每批记录，避免每次合并都滚一行 SHA。
+- 验证：Chief 合后 `make docs-check` → **267 paths / 0 errors**，exit 0。纯
+  docs 改动，未跑产品测试。
+- not_run：产品测试/full gate/远端 CI。
+- 合并：`main@d7aad8b`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：修 E5 带入的 ruff I001（`3d51eba`）
+
+- `3d51eba`（父 `419dc84`）：E5 移植把 `import pytest` 放到 `from datetime`
+  前，`ruff check` 在 `main@419dc84` 上 **exit 1**，全队 check-fast 被挂；按
+  ruff 自动修复后的顺序改回，只动
+  `Service/tests/integration/keywords/test_keyword_api.py`（**+1/−2**），机械
+  修复、非产品改动。
+- 验证：Chief 实跑 `uv run ruff check app tests scripts` → **All checks
+  passed**；修后 main 到 `3d51eba`。
+- not_run：check-fast/contracts 未在本笔内重跑（由 Ops 在 `d7aad8b` 上跑当前
+  主干门禁）；E5b 分支若带同处改动，合并时以 main 为准。
+- 合并：`main@3d51eba`，随后 `d7aad8b`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：B2-b 图片预览槽位池合入（`47cb742` → `455f39a`）
+
+- 候选 `47cb742`（`feat/b2-b-image-preview`，rebase 到 `main@7bb0c10`）：槽位
+  所有权改按请求 generation 记、FIFO 等待队列、离开后队首续上；100 图量级
+  回归断言 ticket ≤8、获取顺序 FIFO、离开后续队首、`retainedPreviewCount()`
+  恒 8。实现前身 `798d0cd` 已 Arch PASS，`47cb742` 相对它实现文件 0 改动、
+  只多 71 行测试。
+- 合入 `455f39a`（merge，父 `b5ad831` + `47cb742`）：4 文件 **+750/−16**——
+  `vue/admin/src/features/workspace/components/MessageAttachmentView.vue`
+  （+146/−16）、新增 `vue/admin/src/features/workspace/mediaPreviewBudget.ts`
+  （+87）、`vue/admin/tests/MediaPreviewBudget.test.ts`（+84）、
+  `vue/admin/tests/MessageAttachmentView.test.ts`（+449）。
+- 验证：QA 快验 定向 **57 passed（19+4+34）/ 3 files，exit 0**、admin 全量
+  **57 文件 / 402 passed / exit 0（100.19s）**、`eslint src` 与
+  `vue-tsc --noEmit` exit 0；Arch PASS 继承 `798d0cd` 并确认 `47cb742` 增量。
+  合并完整性用**树一致校验**：Chief `git diff 47cb742 main -- vue/admin` 空、
+  计划Plan 对 4 个合入文件 `git diff 47cb742 main -- <4 files>` 空；合后
+  `make docs-check` **266 paths / 0 errors** exit 0。
+- not_run：admin 全量未在合并后的 main 上复跑（窗口在 Ops 手上，引用 QA 同 SHA
+  计数）、真实浏览器 100 图量级、HTTP 联调、contracts（无契约/生成物改动）、
+  远端 CI。
+- 合并：`main@455f39a`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：D11 状态文档收口（`419dc84`，docs-check 267/0）
+
+- `419dc84`（父 `455f39a`，来自 `76250d9`，docs-only）：`docs/delivery/TASKS.md`
+  +1 行记 D11 已合入 `main@249fe6d`（M-only `GET /api/v1/message-attachments`、
+  只列本人 ready 外发附件、`messages.send`、`limit` 1–100 非法 422、游标严格
+  无填充 Base64URL 非法 400、非规范 MIME 在 `LIMIT`/分页前排除、只读无
+  票据/下载/删除）；`docs/traceability.json` 把 F06 日期改 2026-11-26、`scope`
+  补 D11 一段、测试清单加 `test_d11_message_attachment_library.py`
+  （2 文件 +5/−3）。
+- 验证：Chief 合后 `make docs-check` → **267 paths / 0 errors**，exit 0（比
+  266 多 1，因 D11 文档路径进了追踪矩阵）。纯 docs，无产品测试。
+- not_run：full gate、远端 CI、真实 provider。
+- 合并：`main@419dc84`；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-25：D11 消息附件库列表落地 + 两笔 docs 跟进（`c93bef7` → `489d635`）
 
 - `c93bef7`（父 `733253b`，2 文件 +73/−4）：D11 查询的 MIME 过滤改成
