@@ -2,6 +2,12 @@
 
 用法（在任何 checkout 里）：
     cd Service && TMPDIR=/var/tmp uv run --no-sync python ../evidence/b-428-screening-205/recheck.py
+        # 默认 --check：只复算并与已提交证据比对，不写盘；事实不一致才 exit 1
+    cd Service && TMPDIR=/var/tmp uv run --no-sync python ../evidence/b-428-screening-205/recheck.py --write
+        # 显式重算并覆盖证据文件（基线会变成当前 HEAD；仅在要更新基线时使用）
+
+口径：它是**只读复算**：默认不写盘，避免任何人手跑都把证据基线改成自己的 HEAD，
+让 `screening-205.json` 的 baseline 漂移；需要更新基线必须显式 --write。
 
 口径：
 - 运行时可达 428 = 调用链上能走到 `_if_match_version` 的 operation；
@@ -38,7 +44,21 @@ def _load_module():
     return module
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    write = "--write" in args
+    args = [a for a in args if a != "--write"]
+    out_dir = HERE.parent
+    if "--out" in args:
+        index = args.index("--out")
+        out_dir = Path(args[index + 1]).resolve()
+        del args[index : index + 2]
+    if args:
+        print("usage: recheck.py [--check | --write] [--out DIR]", file=sys.stderr)
+        return 2
+    out_json = out_dir / OUT_JSON.name
+    out_txt = out_dir / OUT_TXT.name
+
     m = _load_module()
     head = subprocess.check_output(["git", "-C", str(SERVICE), "rev-parse", "HEAD"], text=True).strip()
     dirty = [
@@ -134,7 +154,33 @@ def main() -> int:
         },
         "note": "只读复算，不改运行时校验、错误码与契约；73 条多报是否收窄由 Arch 判定、下一批处理。",
     }
-    OUT_JSON.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    facts = {
+        "sources": document["sources"],
+        "classification": document["classification"],
+    }
+    if not write:
+        if not out_json.exists():
+            print(f"missing evidence file: {out_json}", file=sys.stderr)
+            return 1
+        committed = json.loads(out_json.read_text(encoding="utf-8"))
+        recorded_baseline = committed.get("baseline")
+        problems = []
+        for key in ("sources", "classification"):
+            if committed.get(key) != facts[key]:
+                problems.append(key)
+        print(f"current_head={document['baseline']}")
+        print(f"recorded_baseline={recorded_baseline}")
+        if problems:
+            print(f"FACTS_CHANGED={problems}")
+            for key in problems:
+                print(f"  {key}: committed != recomputed")
+            return 1
+        print("FACTS_MATCH= True（只读复算与已提交证据一致，未写盘）")
+        if recorded_baseline != document["baseline"]:
+            print("NOTE: HEAD 与记录基线不同；事实一致即可，更新基线请显式 --write")
+        return 0
+
+    out_json.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     lines = [
         f"# 428 多报逐条清单（基线 {document['baseline']} / {len(lock_ops)} operations）",
@@ -150,7 +196,7 @@ def main() -> int:
             f"{'yes' if item['lock'] else 'no':5s} {'yes' if item['handwritten'] else 'no':5s} "
             f"{item['source']}"
         )
-    OUT_TXT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(f"baseline={document['baseline']} operations={len(lock_ops)}")
     print(f"reachable_428={len(reachable)} missing={len(missing)}")
@@ -159,7 +205,7 @@ def main() -> int:
         f"{len(over_items)} lock={document['classification']['declared_but_unreachable_428']['lock_count']} "
         f"handwritten={document['classification']['declared_but_unreachable_428']['handwritten_count']}"
     )
-    print(f"wrote {OUT_JSON.relative_to(REPO)} and {OUT_TXT.relative_to(REPO)}")
+    print(f"wrote {out_json} and {out_txt}")
     return 0
 
 
