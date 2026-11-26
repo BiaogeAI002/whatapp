@@ -21,7 +21,8 @@ G6 下一批第 1 笔（files 模块两列，同一次迁移）。两列的隐�
 
 边界与取舍：
 - 不做存量归一化：预检按 `CAST(... AS BINARY)` 找非规范存量，发现即列 HEX 抛错
-  中止，不静默 LOWER/TRIM、不猜测映射（与 G1/C/前几批一致）。
+  中止，不静默 LOWER/TRIM、不猜测映射（与 G1/C/前几批一致）。发现存量时先人工
+  核对并清理，再重跑本 revision；DDL 在预检通过之后才执行。
 - 不改列类型/collation；`files.status` 仍是 DROP+ADD 同一条 ALTER，避免两条
   CHECK 前后不一致的窗口。新增的 `chk_files_detected_mime` 是该列第一条 CHECK。
 - 尾随空格在本库**不是**洞：`utf8mb4_0900_ai_ci` 是 NO PAD，`'image/png '`
@@ -95,21 +96,23 @@ def upgrade() -> None:
             f"{revision}: files 存在非规范字节（HEX），拒绝静默归一化: "
             f"status={bad_status} detected_mime={bad_mime}"
         )
+    # 同一张表的两个约束放进**同一条** ALTER：MySQL 的 DDL 是隐式提交的，拆成两条
+    # 时第二条失败会留下「status 已收紧、mime 还没有」的半套状态。合成一条后要么
+    # 两条都上、要么都不上。
     conn.exec_driver_sql(
         f"ALTER TABLE files DROP CHECK {_STATUS_CONSTRAINT}, "
         f"ADD CONSTRAINT {_STATUS_CONSTRAINT} "
-        f"CHECK (CAST(status AS BINARY) IN ({_exact_in(_STATUSES)}))"
-    )
-    conn.exec_driver_sql(
-        f"ALTER TABLE files ADD CONSTRAINT {_MIME_CONSTRAINT} CHECK ({_MIME_CANONICAL})"
+        f"CHECK (CAST(status AS BINARY) IN ({_exact_in(_STATUSES)})), "
+        f"ADD CONSTRAINT {_MIME_CONSTRAINT} CHECK ({_MIME_CANONICAL})"
     )
 
 
 def downgrade() -> None:
     conn = op.get_bind()
-    conn.exec_driver_sql(f"ALTER TABLE files DROP CHECK {_MIME_CONSTRAINT}")
+    # 回退同样合成一条，避免「mime 已删、status 还是字节精确」的半套状态。
     conn.exec_driver_sql(
-        f"ALTER TABLE files DROP CHECK {_STATUS_CONSTRAINT}, "
+        f"ALTER TABLE files DROP CHECK {_MIME_CONSTRAINT}, "
+        f"DROP CHECK {_STATUS_CONSTRAINT}, "
         f"ADD CONSTRAINT {_STATUS_CONSTRAINT} "
         f"CHECK (status IN ({_legacy_in(_STATUSES)}))"
     )

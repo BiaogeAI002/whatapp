@@ -75,6 +75,15 @@ class FileRecord(Base, TenantIDMixin, IDMixin):
             "CAST('deleted' AS BINARY))",
             name="chk_files_status",
         ),
+        # G6 下一批：detected_mime 值域开放（嗅探/导入/导出/拒收都写），只约束规范
+        # 形——非空且字节等于自身小写去空白形式；ai_ci 下 'IMAGE/PNG' 会与
+        # 'image/png' 相等，读接口是 Literal，变体必须挡在写入侧。
+        CheckConstraint(
+            "(detected_mime IS NULL OR (CHAR_LENGTH(detected_mime) > 0 "
+            "AND CAST(detected_mime AS BINARY) = "
+            "CAST(LOWER(TRIM(detected_mime)) AS BINARY)))",
+            name="chk_files_detected_mime",
+        ),
         CheckConstraint(
             # 出站媒体复用上传三件套：pending_upload 必须允许 message_attachment，
             # 终态不再要求 created_by IS NULL（入站 NULL / 出站成员均可）。
