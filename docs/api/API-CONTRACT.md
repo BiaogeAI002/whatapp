@@ -49,13 +49,15 @@ message 可本地化，code 不可变；details 仅白名单字段/原因，不�
 | 403 | `FORBIDDEN`、`TENANT_DISABLED`、`CONSENT_REQUIRED` | 修正授权/合法依据；不自动重试 |
 | 403 | `BUSINESS_BASIS_REQUIRED`、`DOWNLOAD_SUBJECT_MISMATCH`、`ANALYTICS_CONSENT_REQUIRED` | 服务端拒绝不完整依据、错误下载身份或未同意统计，不降级绕过 |
 | 404 | `RESOURCE_NOT_FOUND` | 私有资源越租户可统一 404 防枚举 |
-| 409 | `STATE_CONFLICT`、`VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`、`RESOURCE_IN_USE`、`FILE_STATE_CONFLICT`、`FILE_DELETE_IN_PROGRESS` | 重查状态或修改命令，不覆盖新版本 |
+| 409 | `STATE_CONFLICT`、`VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`、`RESOURCE_IN_USE`、`FILE_STATE_CONFLICT`、`FILE_DELETE_IN_PROGRESS`、`PROVIDER_CAPABILITY_UNSUPPORTED` | 重查状态或修改命令，不覆盖新版本；`PROVIDER_CAPABILITY_UNSUPPORTED` 表示通道能力不满足（会话发送路径为 409，见下表注记） |
 | 410 | `PUBLICATION_UNAVAILABLE`、`TOKEN_EXPIRED` | 公开发布/能力失效；不能回退他人默认页面 |
 | 413 | `PAYLOAD_TOO_LARGE` | 减小/拆分输入 |
-| 422 | `VALIDATION_FAILED`、`PROVIDER_CAPABILITY_UNSUPPORTED` | 修正字段或移除不支持功能 |
+| 422 | `VALIDATION_FAILED` | 修正字段或移除不支持功能 |
 | 428 | `PRECONDITION_REQUIRED` | 缺少必需 If-Match，先读取当前版本 |
 | 429 | `RATE_LIMITED`、`QUOTA_EXCEEDED` | Retry-After；不轮换身份绕过 |
 | 502/503 | `PROVIDER_UNAVAILABLE`、`SERVICE_UNAVAILABLE` | 区分有无副作用，unknown 必须核对 |
+
+**`PROVIDER_CAPABILITY_UNSUPPORTED` 的两种落点（2026-11-25 修正）**：会话消息发送路径是 **HTTP 409**（`send_media` 能力非 `supported` 时 fail-closed，`Service/app/modules/conversations/outbound.py`，契约用例 `tests/integration/contracts/test_t04c_media_send_contract.py` 断言 409）；模板同步/预检场景它是 **Job 内 `error_code`**（`message_templates/service.py`），不对应任何 HTTP 422。本表此前把它误列在 422 行，已移正。
 
 机读工件口径记账（P5 评审 7/10/15 族，2026-09-24）：① operationId 以锁定工件 `Service/contracts/openapi.lock.json`（FastAPI 自动生成名，如 `post_api_v1_auth_password_resets_post`）为客户端生成权威，本文件与 OPENAPI-31 手写 `Postauth_*` 风格仅为文档层标签——全库统一改名挂独立小改，改名须同批重生成 TS 类型；② 实现层 `AUTH_ERROR_RESPONSES` 共享响应集对每条 auth 路由统一多声明 404/409/503/429 等（logout/login/password-resets 同款既有家族口径），上表七码表是语义码清单而非逐路径可达码穷举——两层各司其职，勿按表反删实现声明；③ 锁定工件相对本文件与 OPENAPI-31 存在 format/enum 保真缺口（status 裸 string、id 无 format:uuid、时间无 date-time）——保真补齐随 ① 的改名小改一并做，当前以 DTO 运行时校验（StrictRequest/uuid 路径参数）为行为权威。
 
@@ -228,7 +230,7 @@ context 和原始响应不进入领域记录或日志。worker 使用既有
 
 SEND_MESSAGE_UPDATE 与 MESSAGES_UPDATE 回执先进入耐久 receipt 记录，只按 tenant+connection+external_message_id 关联消息，不按号码或时间猜。状态映射 PENDING/SERVER_ACK→accepted、DELIVERY_ACK→delivered、READ/PLAYED→read、ERROR/FAILED→failed；accepted<delivered<read 单调合并，late failed 不覆盖已投递事实。早到未匹配回执 message_id=null，发送响应拿到 external ID 后再绑定。没有通用 retry 接口。
 
-以下会话创建、媒体/模板、营销依据和 K 发送段落是远期候选契约，不属于 T04-B/T05-C 已冻结运行时能力；当前 runtime 仍以以上冻结子集和 OpenAPI 为准，K 只读且不能 ensure、reply-bases 或发送。
+以下会话创建、媒体/模板、营销依据和 K 发送段落原为远期候选契约。**其中会话创建、文本发送与媒体发送已经落地并进入 runtime + 锁定工件（T04-C，204 operations / 257 schemas），相关段落冻结为已实现口径**：`POST /conversations/{id}/messages` 按 `kind` 判别接受 `text`/`media`，媒体 `file_id` 必填、`caption` 可选、四码 `MEDIA_FILE_NOT_READY`/`MEDIA_TYPE_UNSUPPORTED`/`MEDIA_TOO_LARGE`/`PROVIDER_CAPABILITY_UNSUPPORTED`，出站媒体 `attachment` 恒 `null`。**模板发送、营销依据与 K 发送仍是候选**，不属于已冻结运行时能力；K 只读且不能 ensure、reply-bases 或发送。
 
 POST `/conversations` M/K-create {connection_id,contact_id} +幂等 -> 201 Conversation；若同 tenant+connection+contact 已存在则 200 原对话。先校验联系人来源、连接/联系人资源权限，创建仅本地空线程，不打开官方服务窗口、不自动发送。external_chat_id 允许 null，首次可信供应商事件再补齐。营销 worker 调用同一领域 ensure_conversation，不要求收件人先发过消息。
 
