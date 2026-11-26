@@ -304,6 +304,7 @@ def test_reply_bases_expose_template_bases(
     marketing = [row for row in template_bases if row["type"] == "marketing_consent"]
     assert inbound and inbound[0]["id"] == basis["id"]
     assert inbound[0]["expires_at"] is not None
+    assert inbound[0]["expires_at"].endswith(("Z", "+00:00"))
     assert [row["id"] for row in marketing] == [grant_id]
     # marketing grant 不过期字段：expires_at 显式 null（冻结稿只要求 type/id）。
     assert marketing[0]["expires_at"] is None

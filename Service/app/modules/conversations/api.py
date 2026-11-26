@@ -284,6 +284,7 @@ def list_reply_bases(
         str(id),
         limit=limit,
         member_id=_member_id(actor),
+        settings=request.app.state.settings,
     )
     return SingleEnvelope(data=row, trace_id=get_request_id())
 

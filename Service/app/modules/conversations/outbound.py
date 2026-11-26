@@ -64,8 +64,14 @@ POLICY_VERSION = "f06.02a-v1"
 MESSAGE_METRIC = "messages"
 _CONVERSATION_NOT_FOUND = "会话不存在"
 # P0 §2：本地/mock 服务窗口假设，不是已认证 provider 规则；service 模板只允许
-# 在可信入站后 24 小时内发送。改这里即服务端配置。
-SERVICE_WINDOW = timedelta(hours=24)
+# 在可信入站后 N 小时内发送，N 由 Settings.template_service_window_hours 配置。
+def _service_window(settings: Settings | None) -> timedelta:
+    hours = (
+        settings.template_service_window_hours
+        if settings is not None
+        else 24
+    )
+    return timedelta(hours=hours)
 _TEMPLATE_CATEGORY_PURPOSE = {"utility": "service", "marketing": "marketing"}
 
 
@@ -115,6 +121,7 @@ def list_reply_bases(
     *,
     limit: int,
     member_id: str | None = None,
+    settings: Settings | None = None,
 ) -> dict[str, Any]:
     """返回当前会话可用于 inbound_reply 的可信入站文本。"""
 
@@ -175,14 +182,19 @@ def list_reply_bases(
         if ready and can_send and _effective_send_template(provider) == "supported":
             now = _now()
             template_bases = []
+            window = _service_window(settings)
             for row in rows:
-                expires_at = row.occurred_at + SERVICE_WINDOW
-                if row.occurred_at <= now < expires_at:
+                # 模板依据必须与会话同连接；text/media 的 bases 列表保持原样。
+                if row.connection_id != conversation.connection_id:
+                    continue
+                naive_expiry = row.occurred_at + window
+                if row.occurred_at <= now < naive_expiry:
                     template_bases.append(
                         {
                             "type": "inbound_reply",
                             "id": row.id,
-                            "expires_at": expires_at,
+                            # 库内统一存 UTC naive；API 显式带 UTC 偏移。
+                            "expires_at": naive_expiry.replace(tzinfo=UTC),
                         }
                     )
             grant = _latest_marketing_grant(
@@ -843,12 +855,14 @@ def _template_inbound_basis(
     session: Session,
     tenant_id: str,
     conversation_id: str,
+    connection_id: str,
     basis_id: str,
 ) -> Message:
     basis = session.execute(
         select(Message).where(
             Message.tenant_id == tenant_id,
             Message.conversation_id == conversation_id,
+            Message.connection_id == connection_id,
             Message.id == basis_id,
             Message.direction == "inbound",
             Message.kind == "text",
@@ -896,6 +910,8 @@ def _latest_marketing_grant(
             ConsentEvent.contact_id == contact_id,
             ConsentEvent.channel == "whatsapp",
             ConsentEvent.purpose == "marketing",
+            # 写入口允许提前至多 5 分钟落事件；未生效事件不能当当前 grant。
+            ConsentEvent.occurred_at <= _now(),
         )
         .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
         .limit(1)
@@ -981,7 +997,11 @@ def enqueue_template_message(
         basis_message: Message | None = None
         if business_basis_type == "inbound_reply":
             basis_message = _template_inbound_basis(
-                session, tenant_id, conversation.id, business_basis_id
+                session,
+                tenant_id,
+                conversation.id,
+                conversation.connection_id,
+                business_basis_id,
             )
         else:
             _template_marketing_basis(
@@ -1083,7 +1103,7 @@ def enqueue_template_message(
 
         if basis_message is not None:
             occurred_at = basis_message.occurred_at
-            if occurred_at > now or now >= occurred_at + SERVICE_WINDOW:
+            if occurred_at > now or now >= occurred_at + _service_window(settings):
                 raise ServiceError(
                     SERVICE_WINDOW_CLOSED, "服务窗口已关闭", status_code=409
                 )
@@ -1347,10 +1367,10 @@ def _template_claim_denial(
 
     consent_event_id: str | None = None
     if message.business_basis_type == "inbound_reply":
-        if basis is None:
+        if basis is None or basis.connection_id != message.connection_id:
             return deny("cancelled", "business_basis_invalid")
         occurred_at = basis.occurred_at
-        if occurred_at > now or now >= occurred_at + SERVICE_WINDOW:
+        if occurred_at > now or now >= occurred_at + _service_window(settings):
             return deny("cancelled", "service_window_closed")
     elif message.business_basis_type == "marketing_consent":
         grant = _latest_marketing_grant(

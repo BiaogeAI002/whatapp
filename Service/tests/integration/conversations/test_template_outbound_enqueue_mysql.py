@@ -107,7 +107,7 @@ def _add_template(
     return template_id
 
 
-def _add_grant(client, setup, db_engine) -> str:
+def _add_grant(client, setup, db_engine, *, occurred_at=None) -> str:
     consent_id = str(uuid.uuid4())
     with Session(db_engine) as session:
         session.add(
@@ -121,7 +121,7 @@ def _add_grant(client, setup, db_engine) -> str:
                 source="test",
                 evidence_ref="test-grant",
                 policy_version="test",
-                occurred_at=_now(),
+                occurred_at=occurred_at or _now(),
             )
         )
         session.commit()
@@ -332,5 +332,117 @@ def test_service_window_closed_returns_409(
         _body(template_id=template_id, basis_id=basis["id"]),
     )
 
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "SERVICE_WINDOW_CLOSED"
+
+
+def test_basis_must_belong_to_same_connection(
+    client, conversation_setup, add_messages, db_engine
+):
+    setup = conversation_setup
+    conversation = _create_conversation(client, setup, db_engine)
+    basis = add_messages(
+        tenant_id=setup["tenant"]["id"],
+        conversation_id=conversation["id"],
+        connection_id=setup["secondary_connection_id"],
+        rows=[(1, "inbound", "错连接入站")],
+    )[0]
+    template_id = _add_template(client, setup, db_engine)
+    _set_capability(client, setup, db_engine, "supported")
+
+    response = _send(
+        client,
+        setup,
+        conversation,
+        _body(template_id=template_id, basis_id=basis["id"]),
+    )
+    assert response.status_code == 404
+
+    reply_bases = client.get(
+        f"/api/v1/conversations/{conversation['id']}/reply-bases"
+    ).json()["data"]
+    # text/media 的 bases 列表行为不变；模板依据列表必须排除跨连接入站。
+    assert basis["id"] not in {
+        row["id"] for row in (reply_bases.get("template_bases") or [])
+    }
+
+
+def test_marketing_ignores_not_yet_effective_grant(
+    client, conversation_setup, add_messages, db_engine
+):
+    setup = conversation_setup
+    conversation = _create_conversation(client, setup, db_engine)
+    template_id = _add_template(client, setup, db_engine, category="marketing")
+    _set_capability(client, setup, db_engine, "supported")
+    effective = _add_grant(
+        client, setup, db_engine, occurred_at=_now() - timedelta(hours=1)
+    )
+    future = _add_grant(
+        client, setup, db_engine, occurred_at=_now() + timedelta(minutes=3)
+    )
+
+    reply_bases = client.get(
+        f"/api/v1/conversations/{conversation['id']}/reply-bases"
+    ).json()["data"]["template_bases"]
+    assert reply_bases is not None
+    assert {row["id"] for row in reply_bases} == {effective}
+
+    response = _send(
+        client,
+        setup,
+        conversation,
+        _body(
+            template_id=template_id,
+            basis_id=future,
+            basis_type="marketing_consent",
+            purpose="marketing",
+        ),
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "CONSENT_MISSING"
+
+    accepted = _send(
+        client,
+        setup,
+        conversation,
+        _body(
+            template_id=template_id,
+            basis_id=effective,
+            basis_type="marketing_consent",
+            purpose="marketing",
+        ),
+    )
+    assert accepted.status_code == 202, accepted.text
+
+
+def test_service_window_is_configurable(
+    client, conversation_setup, add_messages, db_engine
+):
+    setup = conversation_setup
+    conversation = _create_conversation(client, setup, db_engine)
+    basis = add_messages(
+        tenant_id=setup["tenant"]["id"],
+        conversation_id=conversation["id"],
+        connection_id=setup["connection_id"],
+        rows=[(1, "inbound", "客户询问服务")],
+    )[0]
+    template_id = _add_template(client, setup, db_engine)
+    _set_capability(client, setup, db_engine, "supported")
+    with Session(db_engine) as session:
+        message = session.get(Message, (setup["tenant"]["id"], basis["id"]))
+        message.occurred_at = _now() - timedelta(hours=2)
+        session.commit()
+    settings = client.app.state.settings
+    original = settings.template_service_window_hours
+    object.__setattr__(settings, "template_service_window_hours", 1)
+    try:
+        response = _send(
+            client,
+            setup,
+            conversation,
+            _body(template_id=template_id, basis_id=basis["id"]),
+        )
+    finally:
+        object.__setattr__(settings, "template_service_window_hours", original)
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "SERVICE_WINDOW_CLOSED"
