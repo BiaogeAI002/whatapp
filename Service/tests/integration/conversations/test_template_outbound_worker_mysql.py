@@ -347,3 +347,71 @@ def test_reply_bases_expose_template_bases(
     assert [row["id"] for row in marketing] == [grant_id]
     # marketing grant 不过期字段：expires_at 显式 null（冻结稿只要求 type/id）。
     assert marketing[0]["expires_at"] is None
+
+
+def test_disabled_connection_cancels_with_code(
+    client, conversation_setup, add_messages, db_engine
+):
+    setup, _conversation, _basis, _template, message_id = _env(
+        client, conversation_setup, add_messages, db_engine
+    )
+    with Session(db_engine) as session:
+        connection = session.get(
+            BusinessConnection, (setup["tenant"]["id"], setup["connection_id"])
+        )
+        connection.status = "disabled"
+        session.commit()
+    adapter = _FakeTemplateAdapter()
+
+    outbound.process_next_outbound(
+        settings=client.app.state.settings, adapter=adapter
+    )
+
+    assert adapter.calls == []
+    message = _message(db_engine, setup, message_id)
+    assert message.status == "cancelled"
+    assert message.error_code == "connection_not_active"
+
+
+def test_template_version_changed_fails_with_code(
+    client, conversation_setup, add_messages, db_engine
+):
+    setup, _conversation, _basis, template_id, message_id = _env(
+        client, conversation_setup, add_messages, db_engine
+    )
+    with Session(db_engine) as session:
+        template = session.get(MessageTemplate, (setup["tenant"]["id"], template_id))
+        template.template_version = 4
+        session.commit()
+    adapter = _FakeTemplateAdapter()
+
+    outbound.process_next_outbound(
+        settings=client.app.state.settings, adapter=adapter
+    )
+
+    assert adapter.calls == []
+    message = _message(db_engine, setup, message_id)
+    assert message.status == "failed"
+    assert message.error_code == "template_version_changed"
+
+
+def test_provider_empty_external_id_is_unknown_and_does_not_resend(
+    client, conversation_setup, add_messages, db_engine
+):
+    setup, _conversation, _basis, _template, message_id = _env(
+        client, conversation_setup, add_messages, db_engine
+    )
+    adapter = _FakeTemplateAdapter(result=ProviderSendResult(external_message_id=""))
+
+    outbound.process_next_outbound(
+        settings=client.app.state.settings, adapter=adapter
+    )
+    again = outbound.process_next_outbound(
+        settings=client.app.state.settings, adapter=adapter
+    )
+
+    assert again is False
+    assert len(adapter.calls) == 1
+    message = _message(db_engine, setup, message_id)
+    assert message.status == "unknown"
+    assert message.error_code == "template_delivery_unknown"
