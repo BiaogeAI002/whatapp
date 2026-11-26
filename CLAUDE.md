@@ -2,14 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## 当前阶段：T01 骨架 + T02 身份层 P1-P5 全相位已交付（CI 全绿），业务域 T03+ 未实施
+## 当前阶段：T01/T02/T03 已交付；T04/T05/T06/T07/T12/T14 进行中；T08-T11、T13、T15 待开工（状态以 docs/delivery/TASKS.md 为准）
 
-本目录是 WhatsApp 管理平台的规格与需求工作区，同时是已获批的产品仓库（`github.com/BiaogeAI002/whatapp`，DEC10 仓库部分）。追踪状态：`approval_status=partial`，`product_implementation_status=t02_identity_p1_p5_done`（T02-P1 tenant-M 身份、T02-P2 平台 P 身份/登录节流、T02-P3 组织·成员·角色·授权、T02-P4 支持访问 S 面、T02-P5 密码重置/切换租户/会话管理全相位已交付；业务域 API04+ 未实施，上游能力仍属 DEC04/DEC12 未核实项）。
+本目录是 WhatsApp 管理平台的规格与需求工作区，同时是已获批的产品仓库（`github.com/BiaogeAI002/whatapp`，DEC10 仓库部分）。追踪状态：`approval_status=partial`，`product_implementation_status=t01_t02_t03_done_t04_t05_t06_t07_t12_t14_in_progress`（T01 骨架、T02 身份层 P1-P5+P5b、T03 连接已交付；T04 会话与服务、T05 配额与消息 scope、T06 导入与翻译、T07 联系人与模板、T12 审计与运维面、T14 备份恢复 进行中；上游 provider 能力仍属 DEC04/DEC12 未核实项，真实外部验收多为 `not_run`）。
 
 - 骨架交付（2026-09-16 验收，证据见 `docs/WORK-LOG.md`）：`Service/`（FastAPI 后端 + 全局契约层 + Alembic 迁移）、`vue/{admin,daili,moban/vuedemo}` 三端（Vue3 + NaiveUI 外壳）、`packages/{ui,features,api-client}` 共享包、`infra/compose.yml`（MySQL 8.4）、`Makefile`、`.github/workflows/ci.yml`。开发/验证命令见下方"工程命令"节。
 - 根 `README.md` / `README.en.md` 描述参考产品（`evolution/`：FastAPI 后端 + Vue3 管理端/代理端/H5 模板），**仅作事实证据**；其中部署命令（`pip install`、`pnpm dev` 等）与本仓库实际命令无关。上游提供商（WAHA / Evolution / Baileys）能力仍属 DEC04/DEC12 未核实项，不得当作已具备。
 - `展示/` 是事实基线：两份原始资料（S1：后台/代理商截图，S2：admin/uinapp前端截图）共 66 张图片。截图行为不等于已实现功能，菜单/空图表/加载态不是功能证据。
-- 产品规格维护在 `docs/`，当前版本 `0.3.0-draft`；DEC01（统一功能追踪）、DEC02（FastAPI + Vue/NaiveUI + MySQL 8）、DEC03（企业租户/代理组织边界）、DEC10（仓库部分）、DEC11（P/M/S 会话与权限边界）已批准（见 `docs/product/DECISIONS.md` 文末批准记录）；其余 DEC（04-09、12、13）仍 `pending`，未批准选型只是候选。
+- 产品规格维护在 `docs/`，当前版本 `0.3.0-draft`；DEC01、DEC02、DEC03、DEC04、DEC05、DEC07-A（仅邮件）、DEC11、DEC14、DEC15、DEC16 与 DEC10 仓库部分已批准，DEC07 的短信/OAuth/翻译/出口、DEC06、DEC08、DEC09、DEC12、DEC13 与 DEC10 品牌/素材部分仍 `pending`（批准状态以 `docs/product/DECISIONS.md` 文末批准表为唯一源；未批准选型只是候选，不得当作已具备）。
 
 ## 硬性工作边界
 
