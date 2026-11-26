@@ -1,6 +1,6 @@
 # 分支归档表（删除前必填，2026-11-26 定稿）
 
-- 基线：`main = 9dcf45e`（含 `d2d153e` infra/README port）；**本批共删除 12 支**（11 支 Chief 批 + `fix/debt-d4-d6-d7` 经 `d2d153e` 覆盖后判已合）；判定用**文件级 diff**（`git diff base..branch` 逐文件 + 反向应用 + 逐行比对 main），**不用 `git cherry`**（squash 会让已合分支全报未合）。
+- 基线：`main = 0a27552`（`d2d153e` infra port → `9dcf45e`；归档表入仓库 → `b6341aa`；README 索引+契约计数 → `0a27552`）；**本批共删除 13 支**（11 支 Chief 批 + `fix/debt-d4-d6-d7` 经 `d2d153e` 覆盖后判已合 + `fix/d1-contract-declarations` 判旧尝试后删）；判定用**文件级 diff**（`git diff base..branch` 逐文件 + 反向应用 + 逐行比对 main），**不用 `git cherry`**（squash 会让已合分支全报未合）。
 - 原则：归档记录必须写「内容去了哪」，不能只写「判定废弃」——后人要能顺着记录找回它当初做的是什么。
 - 规矩：删除前本表必须有记录；**没有记录一律不删**；worktree 先确认干净再移除；不 `git clean`、不推 origin。
 - 判定与批准：计划Plan 出表 + 文档Docs 第二双眼睛（4 支死支文件级复核）+ Chief 逐支判定（2026-11-26）。
@@ -18,6 +18,7 @@
 | `fix/debt-d5-fixtures` | `f8fd76b` | D5 夹具安全/隔离 → `80389e4`/`75dbf40`；`acceptance_common` 已在 main 的 `scripts/` 下（不在测试目录） | 反向应用退出 0；缺失 0 | 2026-11-26 |
 | `fix/debt-d1-declarations` | `7c89807` | D1a 声明层（`minProperties`/pattern/非空）→ `9c68528`；`dependentRequired` → `2c04257`（合并 `136f566`）；测试在 main 的 `tests/integration/contracts/test_d1_declarations.py`（分支旧版 126 行未采用，main 用 9 行增量断言） | 逐文件比对：声明三处已在 main；测试路径不同 | 2026-11-26 |
 | `fix/debt-d4-d6-d7` | `4e48d62` | D4 幂等过期 → `65ab5b6`；D6 签名必填 → `2157f3d`；D7 死代码 → `e69bea9`（实现不同）；**唯一未合的 `infra/README`「必需环境变量」段由 `d2d153e` 单独补合进 main（24 行）**，重跑文件级 diff 确认已覆盖 | 15 文件 +436/−139；Docs 复核；`d2d153e` 合入 `main@9dcf45e` 后重比对，残余差异均为旧措辞/t03 旧段，已被 main 新文案取代 | 2026-11-26 |
+| `fix/d1-contract-declarations` | `ebcd3f2` | **旧尝试，已被 main 覆盖（BE 认领判定，Chief 2026-11-26 批删）**：暂存的 `campaigns/schemas.py`/lock/`OPENAPI-31.json` 是 main 声明的子集（main 另有 `dependentRequired`、`RecipientFilter` 组件级 `not`、batch2 status/errors 收窄）；新测试 8 条断言中 6 条已被 `test_d1_declarations.py` 覆盖全过，1 条是 `not` 拼法差异（语义等价），1 条「status enum 护栏」已被 batch2 取代。内容去向 `77afe34`（batch1）→ `7eafde3`/`5215ba5`（batch2）→ `2c04257`（`dependentRequired`） | 4 个已暂存文件（+294/−16）整体存档 patch：`plan/evidence/d1-contract-declarations-ebcd3f2-staged.patch`（506 行，sha256 `0dfdebc9…`）；`status --porcelain` 恰 4 行、无未跟踪；worktree 先 `--force` 移除（目录已不存在、`worktree list` 无该条），随后 `git branch -D` | 2026-11-26 |
 
 ## 二、已归档删除（被 main 后实现取代；不是“没用”，是历史实现尝试）
 
@@ -31,9 +32,8 @@
 
 | 分支 | tip SHA | 原因 | 依据 |
 | --- | --- | --- | --- |
-| `test/debt-idempotency-expiry` | `a2daefa` | E5 的源分支：7 绿例 + `request_record` helper 尚未移植进 main；2 红例按台账 E5 留债 | E5 未合（`eb858c9` 非 main 祖先） |
-| `e5-idempotency-expiry` | `eb858c9` | 进行中：QA 正补齐模板同步 4 + keyword 1，E5 未合 | 同上 |
-| `fix/d1-contract-declarations` | `ebcd3f2` | worktree 有 4 个**已暂存未提交**文件（`campaigns/schemas.py`、lock、新 `test_d1_contract_semantics.py`、`OPENAPI-31.json`）；按“worktree 有未提交改动一律不动” | `git -C worktree status --short` → 4 项 |
+| `test/debt-idempotency-expiry` | `a2daefa` | E5 的源分支：7 绿例 + `request_record` helper 尚未移植进 main；2 红例按台账 E5 留债 | E5 未合（`eb858c9` 非 main 祖先）；E5 现候选 `bdfdc97` |
+| `e5-idempotency-expiry` | `bdfdc97` | 进行中：候选已齐（3 文件 +186），等 QA 绑 `bdfdc97` 的定向计数 | `git log -1` → `bdfdc97`（原 `eb858c9` 已推进） |
 
 ## 四、已在规矩明确前删除（补记）
 
@@ -45,7 +45,8 @@
 
 - 本批删除的 12 支中，7 支有 worktree，删除前均 `git status --porcelain` 为空才 `git worktree remove`：`fix/debt-d8-online-members`、`debt-b-declarations`、`docs/g5-compat`、`docs/debt-d`、`fix/debt-d5-fixtures`、`fix/debt-d1-declarations`、`merge/debt-baseline`。
 - 无 worktree：`tmp/d3h`、`feat/t04c-media-own`、`docs-adr-index`、`docs-readme-status-sync`、`fix/debt-d4-d6-d7`（无）。
-- 未动：`fix/d1-contract-declarations`（脏）、`test/debt-idempotency-expiry`、`e5-idempotency-expiry` 及其余在役 worktree。
+- 未动：`test/debt-idempotency-expiry`、`e5-idempotency-expiry` 及其余在役 worktree。
+- **`fix/d1-contract-declarations`**：worktree 脏（4 个已暂存文件），2026-11-26 先存 patch（`plan/evidence/d1-contract-declarations-ebcd3f2-staged.patch`）再 `git worktree remove --force`，退出 0、目录已不存在、`git worktree list` 无该条；随后按 Chief 批复 **`git branch -D` 删除分支指针**（tip `ebcd3f2` 与 patch 均在本表留档，可按 `git branch <name> <tip>` 恢复）。
 
 ## 六、回滚（万一需要）
 
