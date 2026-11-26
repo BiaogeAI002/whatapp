@@ -1,5 +1,150 @@
 # 文档工作记录
 
+## 2026-11-25：债务 B：Idempotency-Key pattern 与 428 筛查声明
+
+- `b999e3c`（父 `d1ad15b`）只动声明层：`Service/app/contracts/schemas.py`
+  新增 `IDEMPOTENCY_KEY_PATTERN = ^[\u0000-\u007F]{16,128}(?![\s\S])`，16 个
+  模块 `api.py` 挂 `openapi_extra`（announcements、campaigns、contact_imports、
+  conversations、developer、dictionaries、exports、files、identity、keywords、
+  message_templates、notifications、platform_jobs、privacy、quick_replies、
+  settings），`Service/contracts/openapi.lock.json` 与
+  `docs/api/OPENAPI-31.json` 各 27 处 pattern 同字面；运行时校验、错误码、
+  响应体 0 行改动。
+- 428 筛查：运行时可达 428 的 40 个 operation、要求 Idempotency-Key 的 27 个
+  已全部声明；73 个“声明但不可达”来自模块级 `ERROR_RESPONSES` 共享继承，
+  按不增不删保留。逐路由清单 `evidence/b-428-screening/screening.json`。
+- `5dc2e3e`（合后一条）在 `docs/delivery/DEBT-LEDGER.md` 登记 G5 旧客户端
+  pattern 兼容风险，行为不变。
+- 验证：QA 在 `8043fa5`（tree `3a3fb7d`，与 `b999e3c` 相同）实跑
+  `tests/integration/contracts` **59 passed / 0 failed / 0 error**，exit 0
+  （`/home/biaogeai002/qa-evidence/b-8043fa5-gET7mCib/contracts-4m5_f5ue/pytest.log`）；
+  BE 在 `fd147da` 侧 unit **453**、scripts **66**、
+  `check-contract-coverage` **204 ops / 260 schemas**、ruff 0；锁重导出
+  byte-identical（sha256 `c598b42a…`），TS 重生成零漂移（`7becedf8…`）。
+  计划Plan 在合后 `main@5dc2e3e` 上实跑 `check-fast` exit 0（admin
+  **381 / 56 文件**）、`docs-check` **266 paths / 0 errors**。
+- not_run：全量 MySQL 门禁与覆盖率、远端 CI、真实 provider。
+- 合并：`main=5dc2e3e`（tree `7d0d52d`）；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：债务 A：D4b 八模块幂等统一
+
+- `d1ad15b`（merge，父 `53e3216` + `80e7918`；tree `2a90b08`）删除 8 份本地
+  `_idempotency_record` 副本（156+/387−），统一到
+  `Service/app/modules/developer/idempotency.py::find_idempotency_record`：
+  privacy、quick_replies、announcements、dictionaries、exports、contact_imports、
+  files、conversations/manual_reconciliation 八个 service 文件。过期行按
+  `(tenant_id, id)` 精确删除、hash 冲突统一 409、并发失败用 `current=True`
+  加锁读回；privacy 审计 flush 并入幂等异常边界，败方改为 SELECT FOR UPDATE
+  恢复，不再 500 INTERNAL。外部行为与错误码不变。
+- 验证：QA 在候选 `80e7918` 实跑两批 **247 passed / 0 failed / 0 error /
+  0 skipped**，exit 0（竞态 2 + 定向回归 245；privacy 60、quick_replies 14、
+  announcements 15、dictionaries 13、exports 35、contact_imports 35、files 50、
+  manual_reconciliation 23）；`git diff --exit-code 53e3216 80e7918 --
+  docs/api/OPENAPI-31.json Service/contracts/openapi.lock.json
+  packages/api-client/src/generated/schema.d.ts` 无差异。BE 侧 **698 passed**
+  （`d1ad15b` 提交正文）。证据：
+  `/home/biaogeai002/qa-evidence/a-final-driver-8kLyDBk1/`。
+- not_run：contracts 套件、全量 MySQL/覆盖率、远端 CI。
+- 合并：`main=d1ad15b`（tree 与候选 `80e7918` 相同）。
+
+## 2026-11-25：债务 D：过期状态与入口文档矛盾清零
+
+- `53e3216`（squash 自 `docs/debt-d@2722d3f`；10 个 docs 文件、非 docs diff 0）：
+  `docs/README.md`、`docs/delivery/DEVELOPMENT-DIRECTION-GUARD.md`、
+  `docs/delivery/REVIEW-APPROVAL-REGISTER.md`、`docs/delivery/TASKS.md`、
+  `docs/progress/whatapp-development-progress.md`、4 份
+  `docs/superpowers/plans/` 计划、`docs/traceability.json`。
+- 修正内容：过期 REV-045/043/034 日期与登记日、方向快照、203/253 时序；
+  traceability 补 T05/T06 并区分 origin `cbeba4f` 与本地 `dbaf1ff`；TASKS
+  AUD-04 写明手写 204/260 与 runtime lock 204/299 不可相减；F06.02B 记
+  local accepted、真实 Evolution/Chrome not_run；S6/S7 根入口文档仍待决。
+- 验证：`docs-check` **266 paths / 0 missing / 0 errors**，exit 0（提交正文）。
+- not_run：S6/S7 根入口、C4 全量门禁（仍无通过与证据）。
+- SHA：`53e3216`（squash 前 `2722d3f`）。
+
+## 2026-11-25：F06.02C 模板发送（本地 mock 全链路）
+
+- 合 `227fd42`（tree `07fbc42e`，内容同 `55a72a1`，29 文件 +3324/−66）：
+  `Service/app/modules/conversations/`（api、outbound、schemas、service、
+  models、message_secrets 六个文件）、`app/core/{config,errors}.py`、provider 适配器
+  `app/integrations/providers/{base,evolution}.py`、迁移
+  `Service/migrations/versions/f06c02c7a1b2_f06c02c_template_send.py`（messages
+  五列加密快照）、`vue/admin/src/features/workspace/views/ConversationsView.vue`
+  （模板选择器/变量表单/202 气泡/错误码映射）、`packages/api-client/`
+  （client/index/生成 TS），契约 `Service/contracts/openapi.lock.json`、
+  `docs/api/{API-CONTRACT.md,OPENAPI-31.json}`，验收/台账
+  `docs/quality/ACCEPTANCE.md`、`docs/delivery/TASKS.md`、
+  `docs/traceability.json`。
+- 内容：七字段模板消息 + 409 `CONSENT_MISSING`/`SERVICE_WINDOW_CLOSED`/
+  `STATE_CONFLICT` + 422 `TEMPLATE_NOT_APPROVED`/`TEMPLATE_SENDABLE`；
+  `enqueue_template_message` 全链校验与幂等；worker 第三分派 +
+  `send_template` 三态（unverified/unsupported → 409 不外发）；模板发送 0 条
+  `QuotaReservation`。`dbaf1ff`（合 `4f5a24d`）只改
+  `docs/api/API-CONTRACT.md` 的 enqueue 顺序文案与 marketing_consent 单模板
+  口径。
+- 验证：QA 在 `8a7dea3` 上实跑 **27/27、2/2、55/55、19/19、6/6、34/34、1/1**，
+  全 exit 0（`/home/biaogeai002/qa-evidence/p4-8a7dea3-2bFo3m9N/report.md`）；
+  Chief 在合后 `dbaf1ff` 实测 `check-fast` exit 0（OpenAPI 204/260、脚本 66、
+  后端 453、admin 381 tests/56 文件）、`docs-check` 266/0。
+- not_run：真实 provider 发送、DEC09 额度记账、Chrome E2E、远端 CI、全量
+  MySQL、本切片 OCR（合并提交与 ACCEPTANCE 明列，不作为发布依据）。
+- 合并：`main@227fd42`，再 `dbaf1ff`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：D10 失败原因码（MessageView.error_code）
+
+- `e39c8bc`：`Service/app/modules/conversations/schemas.py` 给 `MessageView`
+  加可选可空 `error_code: str | None`（`maxLength=80`、不闭集），
+  `service.py::message_view()` 透传列值；四源同步
+  `Service/contracts/openapi.lock.json`、`docs/api/OPENAPI-31.json`、
+  `packages/api-client/src/generated/schema.d.ts`。`f77ba3d` 前端中文原因，
+  `1f463a6` 只认两个已知码
+  （`vue/admin/src/features/workspace/views/ConversationsView.vue` + 测试）。
+  `b676aad` 在 `docs/delivery/DEBT-LEDGER.md` 关闭 D10。
+- 验证：contracts **55 passed**（原 53 + 新 2）；
+  `test_message_error_code_visibility.py` **3 passed**（媒体失败
+  `media_file_unavailable`、成功 null、文本失败 `recipient_snapshot_invalid`）；
+  `check_openapi_coverage` **204 ops / 257 schemas**；QA 在 `1f463a6` 实跑
+  ConversationsView 定向 **30** exit 0、admin 全量 **377 / 56 文件** exit 0、
+  lint/typecheck exit 0
+  （`/home/biaogeai002/qa-evidence/d10-frontend-1f463a6-9qm04ml5/`）；计划Plan
+  记 `check-fast` exit 0（admin 377）。
+- not_run：全量 MySQL/覆盖率、远端 CI、真实 provider。
+- 合并：`main@5eff78a`（`b676aad` 文档闭合）。
+
+## 2026-11-25：包 A 收尾（F06.02 媒体外发 complete）
+
+- `e6f255d` 新增
+  `Service/tests/integration/conversations/test_ac0602_media_e2e.py`（354 行
+  4 用例）：真实上传意图→上传→扫描 ready→HTTP 媒体入队→worker 交 mock
+  provider；覆盖 image 接受（wamid、额度消费、单次 provider 调用、payload
+  media_type/mime/filename/caption/bytes）、无 caption PDF document、同
+  `client_message_id` 重放返回原消息（1 Message / 1 QuotaReservation /
+  1 provider 调用、异 caption 409）、`send_media=unsupported` 显式 409
+  `PROVIDER_CAPABILITY_UNSUPPORTED` 且 0 条 outbound。
+- 验证：**not_run**。同 SHA 没有运行回执——仓内无该用例计数、
+  `/home/biaogeai002/qa-evidence/` 与群记录未找到 `2069d85` 的运行结果；
+  `grep -c "^def test_"` = 4 只是静态用例数，不是跑过。台账只记
+  “F06.02 媒体外发 complete”（`docs/delivery/DEBT-LEDGER.md` 第 3 行）。
+- 合并：`main@2069d85`（merge `test/ac0602-media-e2e`；`origin/main` 仍
+  `cbeba4f`）。
+
+## 2026-11-25：D9 文本重放顺序修复
+
+- `88759c7`（父 `4a222fb`）：`Service/app/modules/conversations/outbound.py`
+  文本外发顺序改为「会话 404 → 依据 404 → 幂等重放 → 外部收件人/连接/联系人
+  → 额度 → 入队」，与 T04-C 冻结合同一致；`recipient` 取
+  `conversation.external_chat_id or ""` 后再算 intent hash，存量消息 hash 不变；
+  新增 `test_text_replay_order.py`（162 行）：联系人被 block、连接降级后重放
+  仍 202 返回原 message id、outbound 1 行、额度桶 reserved=1、
+  QuotaReservation 1 行。
+- 验证：新用例 **RED 2 failed（409）→ GREEN 2 passed**；
+  `tests/integration/conversations` + `tests/integration/contracts`
+  **190 passed**；ruff/mypy 通过（`88759c7` 提交正文）。
+- not_run：全量门禁、真实 provider、远端 CI。
+- 文档与合并：`9937ff1`（父 `2069d85`）补媒体错误码并列 D9 已接受限制，
+  `5eb43c1` 关闭 D9 并登记 D10/D11；合 `main@a552fa5`（merge
+  `fix/d9-text-replay-order`；`origin/main` 仍 `cbeba4f`）。
+
 ## 2026-11-25：F06.02B OpenAPI 附件契约对齐
 
 - 手写 `docs/api/OPENAPI-31.json` 的 `POST /messages/{id}/attachment-tickets`
