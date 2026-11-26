@@ -1,5 +1,40 @@
 # 文档工作记录
 
+## 2026-11-25：清理误删 QA 专库致一轮 3f+3h 复验作废（事实记录，无 main 提交）
+
+- **事实**：后端BE 清理自己残留测试库时，过滤条件写成 `LIKE 'wa\_%\_test'`（而不是绑自己
+  会话后缀的 `wa\_g6b3f3h\_%`），把测试QA **正在跑**的专库
+  `wa_g6b_1795690848_test` 一起 DROP 了。QA 那一轮绑 `8da8b1f` 的复验因此中途失败、
+  **整轮作废**：前四步 `upgrade head` / `check` / `downgrade e5b9c3a7d2f4` /
+  `upgrade head` 都是 **exit 0**，第 5 步 `alembic check` 报
+  `(1049, "Unknown database 'wa_g6b_1795690848_test'")` → **exit 1**；连带
+  `directed_exit=1`（1 passed / 70 errors）、`contracts_exit=1`。这是**环境被外部破坏，
+  不是代码失败**——前四步 exit 0 只作过程记录，不能当 3f+3h 的验收证据。
+- **证据**：`qa-evidence/g6b-8da8b1f-g6b_1795690848/`（`summary.txt` 记
+  `sha=8da8b1f…`、`dirty=0`、`down_rev=e5b9c3a7d2f4`、
+  `alembic_upgrade_head_exit=0`/`alembic_check_exit=0`（第 2 步）/
+  `alembic_downgrade_e5b9c3a7d2f4_exit=0`/`alembic_upgrade_head_exit=0`（第 4 步）/
+  `alembic_check_exit=1`（第 5 步）/`directed_exit=1`/`contracts_exit=1`/
+  `lock_released=yes`；`alembic.log` 尾部是 1049 原文）。
+- **BE 同候选的自跑数**（绑 `8da8b1f`、worktree `dirty=0`、库
+  `wa_g6b3f3h_be_e23f296ec5f7_test`、`evidence/g6-3f3h/run-8da8b1f.log`）：五步往返全
+  exit 0、`down_subject_type_equals=True | ('subject_type' = _utf8mb4'member')`、
+  `down_legacy_clauses_ok=True`、`shapes_untouched=True`、
+  `previously_tightened_kept_binary=True`、定向 8 文件 **435 passed（259.63s）**、
+  contracts DB **78 passed（20.40s）**、`dn_dirty_upgrade_exit=1`、
+  `db_remaining=0`。Chief 收下这些数，但**明确要求 QA 用新库名重跑独立复验，不能用
+  BE 的数代签**。
+- **教训（已定死为团队规则）**：清理/DROP 只能删**带自己会话后缀**的库，过滤条件精确到
+  `wa_<任务>_<bot>_<suffix>_%`；**别人的库只上报、不动**；`db_remaining=0` 必须在查过
+  `information_schema` 之后再报，不能沿用脚本某一刻的旧输出。再犯一次暂停 BE 的清理
+  权限（Chief 口径）。
+- **签字状态（记录在案）**：架构Arch 已按修复后 **`8da8b1f`** 静态 PASS（旧候选
+  `8a562ab` 明确 **REWORK、不可合入**）；QA 的 `8da8b1f` 动态复验因上述误删**需重跑**，
+  重跑前 3f+3h 不签、不合。
+- not_run：本轮无产品/迁移改动、无 main 提交；3f+3h 仍未合入。
+- 时点状态：`main@59c313f`（3e `962f620` + QA §8 回填 `59c313f` 已在 main，单头
+  `e5b9c3a7d2f4`）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-25：TASKS 修正 3e/3f 列归属（`53b3afa` → `d3c83c6`）
 
 - `53b3afa`（父 `c5846de`，docs-only，1 文件 **+12/−12**，只动
