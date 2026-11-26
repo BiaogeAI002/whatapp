@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import db
-from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.core.errors import INTERNAL, RESOURCE_NOT_FOUND, STATE_CONFLICT
 from app.modules.conversations.models import Conversation, Message
 from app.modules.developer.idempotency import (
     find_idempotency_record,
@@ -979,7 +979,7 @@ def create_keyword_rule(
             if existing is not None:
                 row = session.get(KeywordRule, (tenant_id, existing.resource_id))
                 if row is None:
-                    raise ServiceError(STATE_CONFLICT, "幂等结果已失效", status_code=409)
+                    raise ServiceError(INTERNAL, "幂等记录指向的资源不存在", status_code=500)
                 return _rule_view(row), False
 
             row = KeywordRule(
@@ -1026,16 +1026,18 @@ def create_keyword_rule(
                     row = session.get(KeywordRule, (tenant_id, existing.resource_id))
                     if row is not None:
                         return _rule_view(row), False
-                    raise ServiceError(STATE_CONFLICT, "幂等结果已失效", status_code=409) from exc
+                    raise ServiceError(
+                        INTERNAL, "幂等记录指向的资源不存在", status_code=500
+                    ) from exc
                 # 过期记录已被 helper 删除但还在本事务里：先提交删除，再只重试一次创建。
                 session.commit()
                 if attempt == 0:
                     continue
-                raise ServiceError(
-                    STATE_CONFLICT, "关键词规则创建冲突", status_code=409
-                ) from exc
+                # 预算耗尽仍拿不到可回放赢家：不伪装成 409，交回既有 5xx 处理。
+                raise
             return _rule_view(row), True
-        raise ServiceError(STATE_CONFLICT, "关键词规则创建冲突", status_code=409)
+        # 两轮循环要么返回、要么在 except 里抛出；到这里说明内部状态不一致。
+        raise RuntimeError("keyword_rule.create 幂等重试预算耗尽但仍无赢家")
 
 
 def patch_keyword_rule(

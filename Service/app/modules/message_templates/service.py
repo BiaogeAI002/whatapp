@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app import db
-from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.core.errors import RESOURCE_NOT_FOUND
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.developer.idempotency import (
     find_idempotency_record,
@@ -192,7 +192,8 @@ def sync_templates(
                 # 交回既有 5xx 处理。
                 raise
             return jobs_service.get_job(tenant_id, run.id), True
-        raise ServiceError(STATE_CONFLICT, "模板同步请求冲突", status_code=409)
+        # 两轮循环要么返回、要么在 except 里抛出；到这里说明内部状态不一致。
+        raise RuntimeError("message_template.sync 幂等重试预算耗尽但仍无赢家")
 
 
 def _unsupported_capability(capabilities: dict[str, Any]) -> bool:
