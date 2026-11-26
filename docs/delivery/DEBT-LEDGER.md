@@ -51,6 +51,20 @@
 | G4 · `files` 迁移 downgrade 不可逆 | `23da8a5dc250`（T04-C T1）允许 `message_attachment` 行的 `created_by` 非空；`downgrade` 加回旧 CHECK 时，若库里已有这类行会失败。 | 回滚前必须先处理已有出站媒体行（改回 NULL 或删除），否则 `alembic downgrade` 报约束错误；**设计取舍，不是缺陷**，已写进迁移 docstring 与合并说明。 | 回滚流程加前置检查：`SELECT count(*) FROM files WHERE purpose='message_attachment' AND created_by IS NOT NULL` 为 0 才 downgrade。 | `Service/migrations/versions/23da8a5dc250_t04c_files_message_attachment_creator.py`（docstring 第 12–13 行）。 |
 | G5 · 仓外 SDK/校验器对 `Idempotency-Key` pattern 的兼容性 | 声明层新增 `pattern: ^[\u0000-\u007F]{16,128}(?![\s\S])`（运行时锁与手写 OpenAPI 各 27 处；运行时守卫未改）。不同正则引擎对 `\u0000`、负向前瞻与 `$` 末尾换行行为不一致：Python re/PCRE 的 `$` 可在末尾换行前命中，原生 Node ECMAScript 不会；仓外生成器/校验器可能误判或拒绝合法 key。 | 不影响本仓运行时（服务端仍按原守卫校验）；影响仓外 SDK/客户端校验器与跨语言生成器，错误提示可能与服务端不一致。 | 本批不改运行时、不新增 428；作为已知兼容风险并入 G2/D1b 的仓外 SDK 版本化通道；发布仓外 SDK 时给出 pattern 的引擎兼容说明与测试样例（15/16/128/129 位、非 ASCII、末尾换行）。 | `8043fa5` 的 `evidence/b-428-screening/screening.json`；`docs/api/OPENAPI-31.json` 与 lock 各 27 处 `pattern`。 |
 | G6 · 枚举列 CHECK 走大小写不敏感比较（同 G1 的 500 形态，**其余 56 条**） | `Service/app/modules/**/models.py` 里 `VARCHAR + CHECK (col IN ('字面量'…))` 正则统计 **57 条 / 43 张表**；`campaigns.status` 已改 `ascii_bin` + `CAST(... AS BINARY)`，**其余 56 条**仍按普通列比较，走库默认 `utf8mb4_0900_ai_ci`（大小写不敏感，且 PAD SPACE 下尾随空格只靠 collation 挡不住）。响应 schema 用 Pydantic `Literal`/`StrEnum` 严格反序列化的模块（developer、privacy、web_support、contact_imports、keywords、notifications、conversations 各状态/类型列）与 G1 完全相同：非规范字节一落库，读接口出参校验即 500。 | 目前是**潜伏**，不是现网必炸：正常 ORM/API 写入路径未发现透传外部大小写（入站 `direction='inbound'` 是固定字面量，`kind`/`media_type` 走规范化映射）。需 raw SQL、导入脚本、迁移回填或运维手改才会落 `DRAFT`/尾随空格这类字节；落库后同一行读回即 500。 | **下一批头号候选，本轮不做**：枚举列统一改 `CAST(col AS BINARY) IN (...)` 比较，并配一条回归模板（raw 写大写／尾随空格必须被 CHECK 拒绝、不落库）；先按表排优先级，再逐列迁移 + 存量扫描。 | 后端BE 只读扫描回执（`main@7022c69` 时点，正则统计 57/43；剔除 `status not in (...)`、`outcome IS NULL OR outcome in (...)` 等复合条件后略低）；`campaigns.status` 是当前唯一使用 `CAST(... AS BINARY)` 的列（`Service/migrations/versions/c8b7a1d2e3f4_g1_campaigns_status_ascii_bin.py`）；可触发性未逐列跑库验证。 |
+| G7 · 7 个 PATCH schema 缺 `minProperties`、5 个还缺非空声明 | 运行时 `raise ValueError("at least one field is required")` 共 8 处（`grep` 实测）：`campaigns.CampaignPatchRequest` 已声明 `minProperties: 1`，其余 7 个——`announcements.PatchAnnouncementRequest`、`connections.PatchConnectionRequest`、`content_presets.ContentPresetPatchRequest`、`conversations.PatchConversationRequest`、`dictionaries.PatchDictionaryValueRequest`、`keywords.PatchKeywordRuleRequest`、`quick_replies.PatchQuickReplyRequest`——**全部未声明**；其中 5 个（announcements/content_presets/dictionaries/keywords/quick_replies）运行时另有「基础字段不得显式 null」，声明层同样未写 `not: {"type": "null"}`（`grep` 0 命中）。 | 声明层与运行时不一致：客户端按契约可提交空 PATCH 或显式 null，服务端才 422；与 D1 的 campaigns 属同一类洞，不是新缺陷。 | **下一批候选**：与 D1 同套补法，`minProperties` 与 `not` 只写 `json_schema_extra`，不动运行时；改完 lock/手写 OpenAPI/TS 一起滚，按模块拆 2–3 条小提交（每条 30 分钟内可看完）。 | 后端BE 扫描回执（`main@15c7789`）：`grep -rn "at least one field is required"` → 8 处；`grep minProperties` → 仅 `Service/app/modules/campaigns/schemas.py:127`；5 个模块无 `not: {"type": "null"}`。 |
+
+## E · OCR 21 项 triage 落地（2026-11-25，基线 `main@15c7789`）
+
+分类（QA 四档，证据 `/home/biaogeai002/.dsh/bot/workspace/evidence/e-ocr-21-four-way-triage.md`）：**有修复证据 16、仍成立 4、误报 0、证据不足观察 1**，合计 21（F11-20/33 同根因按 1 项计）。其余 16 项不重抄，见 QA 逐项矩阵；**本批只登记、不修**。
+
+| 编号 | 位置 | 现象 | 影响 | 处置 | 证据 |
+| --- | --- | --- | --- | --- | --- |
+| E1 · F11-08 非生产签名 fallback | `Service/app/modules/campaigns/validation.py:64-74` | 非生产路径仍有固定 fallback 签名值；生产缺配置已拒绝 | 非生产配置一致性与测试真实性；**不是生产可利用问题** | 统一非生产显式 secret，或把 fallback 改为显式测试注入；本轮不修 | D6 `e88e355`/`aee6ac5`；QA 矩阵 |
+| E2 · F11-09 生成 TS 未收窄筛选器/标签 | 源 schema `Service/app/modules/campaigns/schemas.py`；生成物 `packages/api-client/src/generated/schema.d.ts` | 源 OpenAPI 已声明「至少一个选择器」「标签 1–40」「source pattern」，生成 TS 仍是普通 `string`/宽泛结构 | 客户端静态类型挡不住空筛选器/任意长标签；源契约修复 ≠ 生成 TS 收口 | 决定生成器可表达边界，或补客户端运行时校验；本轮不修 | D1a `9c68528`；QA 矩阵 |
+| E3 · F11-26 生成 `CampaignPatchRequest` 仍允许空对象/基础字段 null | 生成物 `packages/api-client/src/generated/schema.d.ts`（`CampaignPatchRequest`） | 运行时拒空对象与基础字段显式 null，生成 TS 仍允许；preset 成对清空是合法例外 | 客户端可构造运行时必 422 的请求；合法 preset 清空不能一刀切禁 | 补声明/客户端可表达约束，保留合法例外；本轮不修 | D1a `9c68528`/`adcc2aa`/`89dcc8d` |
+| E4 · F11-27 `VariableBinding.source` 生成 TS 仍开放 | 生成物 `packages/api-client/src/generated/schema.d.ts`（`VariableBinding.source`） | 源 pattern 已收紧为 `recipient.display_name|recipient.phone_masked|recipient.variables.<safe_key>`，生成 TS 仍 `string`；动态安全键不宜闭集 enum | 客户端类型值域过宽，错误值到服务端才拒 | 先决定动态变量安全键的客户端表达；本轮不修 | D1a `9c68528`；QA 矩阵 |
+
+**观察项（非确认债、非误报）**：`F11-39` —— `scripts/f11_01a_browser_acceptance.py:232-251` 浏览器提交后只轮询、实际作业依赖外部 worker；D3 `5aafa14` 已交付受支持入口，历史真实 smoke 有成功终态（“必定超时”已被反证），但**当前 main 没有浏览器 + worker 组合实跑证据**。补“受支持入口 + 真实浏览器”组合验收后再定是否开债；本轮不判误报、不入确认债。
 
 ## 外部能力状态（截至 2026-11-25）
 
@@ -69,6 +83,12 @@
 | 编号 | 用例 | 现象 | 影响 | 处置 / 证据 |
 | --- | --- | --- | --- | --- |
 | FLK-1 | `Service/tests/integration/campaigns/test_f11_01a_api.py::test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement` | C/G1 迁移回归首跑出现 1 failed（campaigns 49 passed / 1 failed）；同用例单独复跑 **1 passed**。 | 并发时序抖动，**不算 C 的失败计数**，也不把单跑通过写成“已修复”；A 阶段曾出现同类抖动。 | 归类已知 flake；若再复现，单独隔离并补复现步骤（并发窗口/数据库隔离），本批不改代码。证据：BE `4edc177` 回归回执；QA C 定向 1 passed + contracts 59 passed（不含 campaigns 全目录）。 |
+
+## 观察项（证据不足，不归因，不入确认债）
+
+| 编号 | 现象 | 影响 | 处置 / 证据 |
+| --- | --- | --- | --- |
+| OBS-1 | admin 测试冷启动瞬时失败（**未归因**）：D10 首次冷启动、与 lint 并行跑 `vue/admin/tests/ConversationsView.test.ts` 时 2 条用例瞬时失败，**原始输出未保存**。 | 既无法归因也无法复现：不写成环境问题，也不写成“已证明无害”；与 TSH-1（fake timers 泄漏）是**两件事**，不合并登记。 | 前端FE 压跑证据：3 次清空 Vite 依赖缓存冷启动、5 次 6/8 核占满、5 次 `--sequence.shuffle` 均 `34/34`；2 次全量冷启动 `56 files / 381 passed` exit 0。静态面：该文件 vitest 默认 per-file isolate、`beforeEach` 有 `restoreAllMocks`、`afterEach` 卸载 wrapper + `unstubAllGlobals`、无 fake timers/localStorage。**再出现须当场保存完整输出再归因**；不阻塞合并。 |
 
 ## 测试卫生项（记录，不阻塞合入）
 
