@@ -37,6 +37,8 @@ _CONNECTION_STATES = (
     "archived",
 )
 _STATE_SQL = ",".join(f"'{state}'" for state in _CONNECTION_STATES)
+# G6-T1：business_connections.status 用字节精确比较；to_state 事件列仍用 _STATE_SQL。
+_STATE_BINARY_SQL = ",".join(f"CAST('{state}' AS BINARY)" for state in _CONNECTION_STATES)
 
 
 class ProviderConfig(Base, TenantIDMixin, IDMixin):
@@ -80,7 +82,10 @@ class BusinessConnection(Base, TenantIDMixin, IDMixin):
         ),
     )
     __table_args__ = (
-        CheckConstraint(f"status in ({_STATE_SQL})", name="chk_business_connections_status"),
+        CheckConstraint(
+            f"CAST(status AS BINARY) IN ({_STATE_BINARY_SQL})",
+            name="chk_business_connections_status",
+        ),
         CheckConstraint("provider in ('evolution')", name="chk_business_connections_provider"),
         Index("ix_business_connections_tenant_status", "tenant_id", "status"),
         Index(
