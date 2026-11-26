@@ -55,6 +55,7 @@ message 可本地化，code 不可变；details 仅白名单字段/原因，不�
 | 422 | `VALIDATION_FAILED`、`MEDIA_TYPE_UNSUPPORTED`、`MEDIA_TOO_LARGE`、`TEMPLATE_NOT_APPROVED`、`TEMPLATE_NOT_SENDABLE` | 修正字段或移除不支持功能 |
 | 428 | `PRECONDITION_REQUIRED` | 缺少必需 If-Match，先读取当前版本 |
 | 429 | `RATE_LIMITED`、`QUOTA_EXCEEDED` | Retry-After；不轮换身份绕过 |
+| 500 | `INTERNAL` | 内部错误，响应带 `trace_id`；客户端按 5xx 失败策略退避重试或上报，不要当业务冲突改命令重发 |
 | 502/503 | `PROVIDER_UNAVAILABLE`、`SERVICE_UNAVAILABLE` | 区分有无副作用，unknown 必须核对 |
 
 **`PROVIDER_CAPABILITY_UNSUPPORTED` 的两种落点（2026-11-25 修正）**：会话消息发送路径是 **HTTP 409**（`send_media` 能力非 `supported` 时 fail-closed，`Service/app/modules/conversations/outbound.py`，契约用例 `tests/integration/contracts/test_t04c_media_send_contract.py` 断言 409）；模板同步/预检场景它是 **Job 内 `error_code`**（`message_templates/service.py`），不对应任何 HTTP 422。本表此前把它误列在 422 行，已移正。
