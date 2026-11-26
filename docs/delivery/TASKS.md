@@ -76,6 +76,7 @@ F11 Wave-1 与 F21 H1C/Wave-2 早期验收文档中的「未合并 / 待复审�
 - E/F 合并分支 `feat/f21.01-observability-batch` 的代码提交 `7401f62` 通过
   ci-full 41596097317；真实 Chrome 已补跑两页并归档截图/JSON。
 - 各切片测试数字保留原验收时点，完成项与剩余产品范围分别登记；T12/T14、真实 SMTP 和生产 OPS-001 仍未整体完成。
+- 2026-11-25 主干加固批已合入本地 `main`（`2fe2cf2`）：G7 七份 PATCH 请求声明补 `minProperties` 与 null 拒绝（`999c751`，announcements/connections/content_presets/conversations/dictionaries/keywords/quick_replies，只改声明层，运行时校验与错误码不变）；G6 八列五表枚举改字节精确 `CAST(... AS BINARY)` CHECK（`51b6134`，5 迁移 + 5 回归，QA 87/87 且 up/down 往返通过）；B2-a 会话附件 PDF 内联预览（`2fe2cf2`，复用现有 60 秒私有票据，卸载或转为不可下载后丢弃在途 Blob）。合后 `check-fast` exit 0、contracts 62 passed exit 0、`docs-check` 266/0；真实浏览器 PDF 渲染、后端 HTTP 联调、E2E、full gate 与远端 CI 均为 `not_run`。
 
 ## 1. 本轮文档任务
 
