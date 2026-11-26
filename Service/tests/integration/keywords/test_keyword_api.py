@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -13,6 +14,14 @@ from app.modules.conversations.models import Conversation, Message
 from app.modules.keywords.service import record_message_keyword_hits
 
 ORIGIN = {"Origin": "http://testserver"}
+
+# E5b：第二个请求里幂等表的事件序列（insert 尝试含失败、1062 只认 scope 唯一键）。
+EXPECTED_EVENTS = {
+    (False, False): [],
+    (True, False): ["delete", "insert"],
+    (False, True): ["insert", "1062"],
+    (True, True): ["insert", "1062", "delete", "insert"],
+}
 
 
 def _headers(
@@ -196,13 +205,14 @@ def test_create_rule_expired_idempotency_key_creates_new_rule(
         pytest.param(True, True, False, id="expired-changed-lookup"),
         pytest.param(False, False, True, id="live-same-readback"),
         pytest.param(True, False, True, id="live-changed-readback"),
-        # 红例不入：expired-same-readback / expired-changed-readback 期望 201、实现返回 409，
-        # 属 E5 确认债，按台账另立项，本批不移植。
+        # E5b：过期记录在冲突回读里被删除后只重试一次创建，期望 201（原先返回 409）。
+        pytest.param(False, True, True, id="expired-same-readback"),
+        pytest.param(True, True, True, id="expired-changed-readback"),
     ],
 )
 def test_keyword_create_request_expiry(
     client, keyword_setup, request_record, verify_retry, force_collision_readback,
-    changed, expired, collision,
+    count_idempotency_events, changed, expired, collision,
 ):
     actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
     key = "expiry-keyword-" + uuid.uuid4().hex
@@ -211,13 +221,79 @@ def test_keyword_create_request_expiry(
     assert first.status_code == 201
     scope = ("keyword_rule.create", key, actor["tenant"]["id"], actor["member_id"])
     assert request_record(*scope, expire=expired)[0] == first.json()["data"]["id"]
-    with force_collision_readback(collision) as observed:
+    with count_idempotency_events() as events, force_collision_readback(
+        collision
+    ) as observed:
         retry = _create_rule(client, actor, phrase=(phrase + "-other" if changed else phrase),
                              key=key)
+    assert events == EXPECTED_EVENTS[(expired, collision)], events
     verify_retry(first, retry, 201 if expired else (409 if changed else 200),
                  collision=collision, observed=observed)
     if expired:
         assert request_record(*scope)[0] == retry.json()["data"]["id"]
+
+def test_keyword_create_gives_up_after_one_retry(
+    client, keyword_setup, request_record, force_collision_readback,
+    count_idempotency_events,
+):
+    """预算耗尽：两次尝试仍无可回放赢家时走内部错误，不造 409、不发第三次。"""
+
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    key = "expiry-keyword-budget-" + uuid.uuid4().hex
+    phrase = "budget-first-" + uuid.uuid4().hex
+    first = _create_rule(client, actor, phrase=phrase, key=key)
+    assert first.status_code == 201
+    scope = ("keyword_rule.create", key, actor["tenant"]["id"], actor["member_id"])
+    original = request_record(*scope)[0]
+
+    # 前四次幂等 SELECT 全读空：两次尝试都会撞唯一键、两次回读也看不到赢家。
+    with count_idempotency_events() as events, force_collision_readback(True, misses=4):
+        with pytest.raises(IntegrityError):
+            _create_rule(client, actor, phrase=phrase + "-other", key=key)
+
+    assert events.count("insert") == 2, events
+    assert events.count("1062") == 2, events
+    assert events.count("delete") == 0, events
+    assert request_record(*scope)[0] == original
+
+
+@pytest.mark.parametrize("readback", [False, True], ids=["lookup-path", "readback-path"])
+def test_keyword_create_stale_idempotency_record_is_internal_error(
+    client, db_engine, keyword_setup, request_record, force_collision_readback, readback,
+):
+    """存活幂等记录指向的关键词规则已不存在：数据不一致走 5xx，不伪装 409。"""
+
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    key = "stale-keyword-" + uuid.uuid4().hex
+    phrase = "stale-first-" + uuid.uuid4().hex
+    first = _create_rule(client, actor, phrase=phrase, key=key)
+    assert first.status_code == 201
+    scope = ("keyword_rule.create", key, actor["tenant"]["id"], actor["member_id"])
+    original = request_record(*scope)[0]
+    bogus = str(uuid.uuid4())
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE idempotency_records SET resource_id = UNHEX(REPLACE(:rid,'-','')) "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND operation='keyword_rule.create' AND `key`=:key"
+            ),
+            {"rid": bogus, "tenant": actor["tenant"]["id"], "key": key},
+        )
+    assert request_record(*scope)[0] == bogus
+
+    # readback=True 时首次读取被吞掉，只有 1062 回读能看到这条记录，覆盖第二条判断。
+    with force_collision_readback(readback) as observed:
+        replay = _create_rule(client, actor, phrase=phrase, key=key)
+
+    assert replay.status_code == 500, replay.text
+    assert replay.json()["error"]["code"] == "INTERNAL"
+    # 幂等记录原样保留（不被删除、不被新建替换）：下一次重放仍走同一条判断。
+    assert request_record(*scope)[0] == bogus
+    assert request_record(*scope)[0] != original
+    if readback:
+        assert observed["duplicate_scope"] is True
+
 
 def test_rule_patch_uses_cas_creates_version_and_delete_disables(
     client,

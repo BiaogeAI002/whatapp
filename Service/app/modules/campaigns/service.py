@@ -28,7 +28,10 @@ from app.modules.contact_imports.models import ContactImport
 from app.modules.contacts.service import mask_phone
 from app.modules.content_presets.models import ContentPreset
 from app.modules.conversations.models import Contact
-from app.modules.developer.idempotency import find_idempotency_record
+from app.modules.developer.idempotency import (
+    find_idempotency_record,
+    is_idempotency_scope_conflict,
+)
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.identity.models import JobRun
 from app.modules.identity.repository import created_at_cursor_page
@@ -152,15 +155,6 @@ def _canonical_payload(
 
 def _config_hash(payload: str) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
-
-
-def _is_idempotency_scope_conflict(exc: IntegrityError) -> bool:
-    # 只有 campaign.create 幂等作用域唯一键可回读；外键和其他完整性错误必须保留 5xx。
-    original = exc.orig
-    args = getattr(original, "args", ())
-    if not isinstance(args, tuple) or len(args) < 2:
-        return False
-    return args[0] == 1062 and "uq_idempotency_records_scope" in str(args[1])
 
 
 def _prepare_audience(recipient_filter: dict[str, Any]) -> dict[str, Any]:
@@ -325,7 +319,7 @@ def create_campaign(
                 session.commit()
             except IntegrityError as exc:
                 session.rollback()
-                if not _is_idempotency_scope_conflict(exc):
+                if not is_idempotency_scope_conflict(exc):
                     raise
                 existing = find_idempotency_record(
                     session,

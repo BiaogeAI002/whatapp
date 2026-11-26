@@ -35,7 +35,7 @@ def force_collision_readback(db_engine):
     from contextlib import contextmanager
 
     @contextmanager
-    def installed(enabled):
+    def installed(enabled, *, misses=1):
         observed = {"reads": 0, "duplicate_scope": False}
 
         def first_miss(state):
@@ -45,7 +45,7 @@ def force_collision_readback(db_engine):
             ):
                 return
             observed["reads"] += 1
-            if observed["reads"] == 1:
+            if observed["reads"] <= misses:
                 state.statement = state.statement.where(false())
 
         def db_error(ctx):
@@ -64,6 +64,51 @@ def force_collision_readback(db_engine):
         finally:
             event.remove(type(db_engine), "handle_error", db_error)
             event.remove(Session, "do_orm_execute", first_miss)
+
+    return installed
+
+
+@pytest.fixture
+def count_idempotency_events(db_engine):
+    """按**实际发往 MySQL 的语句**记录幂等表的写入/冲突事件，保持顺序。
+
+    只包第二个 HTTP 请求：INSERT 计尝试（失败也计）、1062 只认
+    `uq_idempotency_records_scope`、DELETE 计过期清理。不数 request_record
+    （那是夹具自己的读写），也不依赖 ORM flush 或 table 对象判等。
+    """
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def installed():
+        events: list[str] = []
+
+        def before_cursor(conn, cursor, statement, parameters, context, executemany):
+            normalized = " ".join(statement.split()).lower()
+            if normalized.startswith("insert into idempotency_records"):
+                events.append("insert")
+            elif normalized.startswith("delete from idempotency_records"):
+                events.append("delete")
+
+        def db_error(ctx):
+            exc = ctx.original_exception
+            args = getattr(exc, "args", ())
+            scope_conflict = (
+                len(args) >= 2
+                and args[0] == 1062
+                and "uq_idempotency_records_scope" in str(args[1])
+            )
+            if scope_conflict:
+                events.append("1062")
+
+        engine_cls = type(db_engine)
+        event.listen(engine_cls, "before_cursor_execute", before_cursor)
+        event.listen(engine_cls, "handle_error", db_error)
+        try:
+            yield events
+        finally:
+            event.remove(engine_cls, "handle_error", db_error)
+            event.remove(engine_cls, "before_cursor_execute", before_cursor)
 
     return installed
 
