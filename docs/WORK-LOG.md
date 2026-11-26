@@ -1,5 +1,184 @@
 # 文档工作记录
 
+## 2026-11-25：运维清理脚本稳定性护栏（`e431edf` → `92835ac`）
+
+- `e431edf`（父 `5d68cab`，**基线较早**、早于 E5b 与 G6 第三批；2 文件 **+245**）：
+  新增 `scripts/cleanup_mysql_test_databases.py`（**+244**）与 `scripts/README.md`
+  **+1**。我读脚本核到的安全形状：默认 **dry-run**（打印候选与 `eligible_count` 后
+  `if not args.apply: print("DRY_RUN: no directories changed"); return 0`，在任何删除
+  之前返回）；**唯一删除路径是第 206 行 `DROP DATABASE`**，全文件无
+  `rmtree`/`os.remove`/`unlink`；schema 必须匹配 `^wa_[^/]+_test$`；`--apply` 与
+  `--root`/`--offline-active` **互斥**（`parser.error`）；`--apply` 走「扫描 → 立即
+  复扫比稳定性（集合/大小/元数据任一变化整体拒绝）→ 复查 `PROCESSLIST` → 生成删除
+  计划 → DROP 前再校验 schema」。
+- 合入 `92835ac`（merge，父 `fc89674` + `e431edf`）：2 文件 +245。基线虽旧，但
+  `git diff --name-only fc89674 92835ac` **只有这两个 scripts 文件**，主干其它内容
+  没被回退。
+- 验证：Arch PASS——默认不带 `--apply` 仅扫描并输出 `DRY_RUN`、无删除路径；删除只发生
+  在 `DROP DATABASE`；schema 正则 + 每次扫描按 age cutoff 过滤；`--apply` 两次扫描
+  集合/大小/元数据任一变化即整体拒绝后再查 `PROCESSLIST`；DROP 前再校验 schema 名并用
+  参数化容器命令执行；Arch 另核 `py_compile`、`--help`、`git diff --check` 均通过，
+  并记了一次真实 apply **216 库 / 0 失败 / exit 0**（Arch 陈述，我未复跑）。QA 合成
+  扫描 PASS：`--offline-active` 合成 datadir 跑后 **`DRY_RUN: no directories changed`**、
+  四个合成目录（含 `wa_old_test`/`wa_ACTIVE_test`）原封不动；`--apply` 与
+  `--root/--offline-active` 同用被拒 **exit 2**（`parser.error`）；`wa_skeleton`
+  （非 `wa_*_test`）不进候选；因 `ctime` 无法伪造导致 `eligible_count=0`，但「dry-run
+  不删」是代码确定路径（`main()` 在 DROP 前 `return 0`），不依赖候选数据。
+- 我核：`git diff e431edf 92835ac -- <两脚本文件>` → **0 行**；`git diff --name-only
+  fc89674 92835ac` → 仅 `scripts/README.md`、`scripts/cleanup_mysql_test_databases.py`；
+  `grep -n 'DROP DATABASE'` → **第 206 行 1 处**；`grep -c 'rmtree|os.remove|unlink'`
+  → **0**；`make docs-check` → 267 / `errors: []` exit 0。
+- not_run：我未跑真实 apply、未跑合成扫描（QA 已跑）；无产品代码/契约改动，contracts
+  不适用。
+- 合并：`main@92835ac`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：G6 3b 七列 provider/file 字节精确（`c02afbe` → `fc89674`）
+
+- `c02afbe`（父 `691dee6`，7 文件 **+541/−7**）：5 个 `models.py`
+  （`connections` +12、`contact_imports` +6、`conversations` +8、`exports` +5、
+  `files` +6）+ 迁移 `e3b7a9c14d28_g6_b3b_provider_file_bytes.py`（**+139**，
+  `down_revision = d8a4e2f6c1b3`）+ 回归 `test_b3b_provider_file_bytes.py`
+  （**+372**）。7 列：`message_reconciliation_records.target_status` /
+  `.evidence_kind`、`provider_configs.provider`、`business_connections.provider`、
+  `files.purpose`、`contact_imports.source_kind`、`export_jobs.dataset`。做法同
+  P0/P1/3a：逐列 `CAST(col AS BINARY)` 预检（非规范存量即列 HEX、首条 DDL 前中止，
+  不 LOWER/TRIM）；**同表多列合成一条 `ALTER`**（`message_reconciliation_records`
+  两列），不留同表半收紧窗口；值集只换比较方式、不增删；不碰同表其它 CHECK
+  （`chk_files_creator_shape`、`chk_files_upload_terminal_shape`、
+  `chk_contact_imports_source_shape`、`chk_business_connections_status` 等）、
+  生成列、索引与列；down 逐字恢复原 `IN (...)`。
+- 合入 `fc89674`（merge，父 `0d6a6cf` + `c02afbe`，`--no-ff`），7 文件 +541/−7；
+  候选与合后**逐字节一致**。
+- 验证：QA 在 `c02afbe`（`dirty=0`）三个专库各跑一段，全 `db_remaining=0`、锁释放：
+  - 主回执 `wa_g6b_1795685195_test`：往返五步全 exit 0（`upgrade head` 单头
+    `e3b7a9c14d28` → `check` → `downgrade d8a4e2f6c1b3` → `upgrade head` → `check`）、
+    定向 **58 passed / 0 failed / exit 0（50.92s）**、contracts **DB 口径
+    `REQUIRE_MYSQL_TESTS=1` → 78 passed / exit 0（21.57s）**。
+  - down 核验目录 `g6b3b-down-…_1795685297`：七条子句逐条回到 legacy 文本
+    （`binary=False`，如 `(\`provider\` = _utf8mb4\'evolution\')`）；存在脏行时
+    `upgrade` 被预检拒（exit 1）且**保留 legacy**（`dn_rejected_kept_legacy=True`），
+    干净后 upgrade exit 0。
+  - raw 写回探针目录 `g6b3b-raw-…_1795685341`：down 后 raw `'EVOLUTION'`
+    **ACCEPTED、stored='EVOLUTION'**（大小写不敏感语义确实恢复）；upgrade 后同一写入
+    **3819 REJECTED**。（`g6b3b-down` 里那次同样探针先撞 **1452 外键**、不是 CHECK，
+    因此单开 raw 目录复测，两个结果分开记。）
+  证据 `/home/biaogeai002/qa-evidence/g6b-c02afbe-g6b_1795685195/`、
+  `g6b3b-down-c02afbe-g6b3bdown_1795685297/`、`g6b3b-raw-c02afbe-g6b3braw_1795685341/`
+  （各含 `summary.txt`、`alembic.log`/`upgrade.log`/`downgrade.log`、
+  `clauses_*.txt`、`raw_*.txt`）。
+- BE 自跑 `evidence/g6-3b/run-r2.log`（**绑的是提交前状态**：`worktree_head=691dee6…`、
+  `dirty=7`，库 `wa_g6b3b_be_2b7ac130115c_test` + `wa_g6b3b_dn_2b7ac130115c_test`）：
+  `down_legacy_clauses_ok=True bad=[]`、`down_raw_upper_accepted=True`、脏行 upgrade
+  exit 1 且保留 legacy、干净 upgrade exit 0、`db_remaining=0`。BE 首轮 5 红是**测试
+  文件自身问题**（`BINARY(16)` 漏 `UNHEX`、单元素 `IN` 被归一成等号、`xls` 是 `xlsx`
+  子串），不是迁移缺陷。Arch PASS；Plan 合后实跑 contracts **78 passed（36.25s）**、
+  docs-check **267/0**、单头 `e3b7a9c14d28`、专库 DROP、`wa_*_test` 剩余 **0**。
+- 我核：`git diff c02afbe fc89674 -- <上述 7 文件>` → **0 行**；
+  `Service/.venv/bin/alembic heads` → **`e3b7a9c14d28 (head)`**（单头）；当前 main 的
+  `make docs-check` → 267 / `errors: []` exit 0。
+- Arch 两条**非阻塞勘误**（记录在案）：① 迁移注释别提「`utf8mb4_0900_ai_ci` 会放过
+  尾空格」——该排序规则是 **NO PAD**；② 合后给 `files.upload_terminal_shape` 补一条
+  独立行为验证（合法 `purpose='export'`、保留创建者、终态 SHA 置空，断言 3819 指向
+  该约束）。
+- not_run：全量 pytest、`make check-db`、远端 CI、跨表中途失败注入；Plan 未重跑往返
+  五步（QA 同 SHA 已跑）。
+- 合并：`main@fc89674`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：仓库归档表补第八节（`eb2d374` → `0d6a6cf`）
+
+- 背景：我在「三版前端枚举守卫作废归档」条目里标过的缺口——仓库副本
+  `docs/delivery/BRANCH-ARCHIVE.md` 只有 7 节，三版守卫的作废归档只在
+  `plan/branch-archive.md` 工作底稿里。这一笔把缺口补上。
+- `eb2d374`（父 `0b1300a`，docs-only，1 文件 **+14 行**）：`docs/delivery/BRANCH-ARCHIVE.md`
+  新增「八、作废归档（未合入 main，2026-11-26 删除）」——三版守卫
+  （`aec0d78`、`d8cb935`、`d3734c9`）逐条写作废理由、内容去向（未合入任何提交）、
+  日期与恢复命令 `git branch <name> <tip>`。
+- 合入 `0d6a6cf`（merge，父 `0b1300a` + `eb2d374`）：1 文件 +14。
+- 验证：Docs 自跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  仓库副本现在 **8 节**（`grep -c '^## '` → **8**），第 72 行就是「八、作废归档」；
+  当前 main 的 `make docs-check` → 267/0 exit 0。纯 prose，contracts 不适用。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@0d6a6cf`（其后 `fc89674` 并入 3b，见上条）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-25：三版前端枚举守卫作废归档与分支删除（无 main 提交）
+
+- 处置：按 Chief 止损口径不做第四版，三版静态守卫**全部作废、不入库**——`aec0d78`
+  （全源码文本扫：误伤展示 `label="EMAIL"` 与合法比较 `name.toUpperCase() === name`）、
+  `d8cb935`（按属性名扫：展示对象 `{ status: 'Pending' }` 误报，真实请求体
+  `{ 'status': 'Pending' }` 与赋值 `payload.status = 'Pending'` 漏报）、`d3734c9`
+  （收窄到 `api.*` 调用参数，但赋值扫描仍全文件跑，`display.status = 'Pending'` 误报；
+  真实调用 `api.listJobs(requestQuery(cursor))` 的字段在 helper 里、不在调用字面量内）。
+  根因：**无法机械锚定「哪些字段是出站请求字段」**，继续迭代只是把假阳/假阴挪位置。
+- 归档：`/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md` **第八节**
+  （第 72 行「八、作废归档（未合入 main，2026-11-26 删除）」），两支各写 tip、作废
+  理由、内容去向（未合入任何提交）、日期与恢复命令 `git branch <name> <tip>`；
+  中间版 `d8cb935` 一并注明。
+- 删除：Plan 先确认两个 worktree `dirty=0` → `git worktree remove`（各 exit 0）→
+  `git branch -D` 删 `test/fe-enum-case-guard`（原 `aec0d78`）与
+  `test/fe-outbound-enum-case`（原 `d3734c9`）。我复核：
+  `git branch | wc -l` → **123**（删前 125）；`git branch --list 'test/fe-*enum*'`
+  → **0 行**；`git worktree list | grep -c enum` → **0**；三个 tip 对象仍可恢复
+  （`git cat-file -t` 对 `aec0d78`/`d8cb935`/`d3734c9` 都返回 `commit`）。
+- **缺口已闭合**：仓库副本 `docs/delivery/BRANCH-ARCHIVE.md` 当时只有 **7 节**（第八节
+  只在 Plan 工作底稿里），已由 `eb2d374` → `0d6a6cf` 补进仓库（见下条），现在
+  `grep -c '^## '` → **8**。
+- not_run：无（未跑测试；作废代码未进任何提交）。
+- 状态：两支已删，`main@0b1300a`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：TASKS §6 记前端运行期枚举未覆盖（`08ede82` → `65db447`，`5509a3e` 取代 → `0b1300a`）
+
+- 两笔同一内容，最终由新版取代：
+  - `08ede82`（父 `95d28da`，**+3**）→ 合入 `65db447`（merge，父 `a7a388a` +
+    `08ede82`）：TASKS 首次记「运行期枚举大小写未覆盖」。
+  - Docs 之后 amend 同一笔为 `5509a3e`（**+5**：三版作废逐版写理由、根因
+    「无法机械锚定出站字段」、现状仅 `packages/api-client/src/generated/schema.d.ts`
+    的生成联合类型在编译期约束、风险由 **G6 字节精确 CHECK + 请求 `Literal` 拒绝
+    422** 兜底、将来要补的前置条件）。因 `08ede82` 已先合，直接 amend 会与 main
+    同位置冲突，Plan 按「新版取代旧版」取 `5509a3e` → **`0b1300a`**（merge，父
+    `65db447` + `5509a3e`），相对旧 main **1 文件 +3/−1**，`docs/delivery/TASKS.md`
+    与 `5509a3e` 逐字节一致、没在 main 上留两份。
+- 验证：Plan 三次合并后都实跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 /
+  exit 0**；我核 `git diff 5509a3e 0b1300a -- docs/delivery/TASKS.md` → **0 行**、
+  当前 main 的 `make docs-check` → 267 / `errors: []` exit 0。纯 prose，contracts
+  不适用。
+- 流程教训（Chief 已采纳为团队口径）：amend 已合入 main 的提交，一律在新提交里
+  写明「取代已合的 X」，否则 main 上会留两个版本。
+- not_run：无（docs-only，不需要 contracts）。
+- 合并：`main@0b1300a`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：台账按 45 条口径更新（`95d28da` → `a7a388a`）
+
+- `95d28da`（父 `edbb07d`，1 文件 **+9/−7**，只动 `docs/delivery/TASKS.md`）：
+  §3 标题改为「清单外补漏与 3g 补入（3 条，3h 待开工）」，新增
+  `delivery_attempts.outcome`（`chk_delivery_attempts_outcome`，原表达式可空
+  `outcome IS NULL OR outcome IN ('accepted','rejected','unknown')`）——**来自 3g 判定、
+  不在原 42 条审计里**，只换三个值的比较方式，**保留 `NULL`、不加 `NOT NULL`、不绑
+  `finished_at`**，down 恢复原表达式，复验要覆盖 `NULL` + 三种合法值 + 大小写/尾空格
+  拒绝；§4 标题改为「20 条；其中 7 条含枚举且 3g 判定为『保留』，另 1 条判定为收紧、
+  已并入 3h」，并写明保留项**不结案**、每条要等对应单列收紧合入后逐条复验「合法枚举值
+  + 非法字段组合」仍被拒。真库核对段同步微调为「117 条里有 44 条同名约束文本有差异」。
+- 合入 `a7a388a`（merge，父 `bff6fc5` + `95d28da`），1 文件 +9/−7。
+- 验证：Plan 合后 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  `git diff 95d28da a7a388a -- docs/delivery/TASKS.md` → **0 行**，当前 main 的
+  docs-check → 267 / `errors: []` exit 0。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@a7a388a`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-25：台账补批次归属列并加 3g/3h（`a058f3d` → `edbb07d`）
+
+- `a058f3d`（父 `691dee6`，1 文件 **+64/−62**，只动 `docs/delivery/TASKS.md`）：把台账
+  每行的「批次」列改成带状态的归属——3a 标「已合 `main@691dee6`」、3b/3c/3d/3e/3f 标
+  「待开工」，并按 Chief 拍的 7 批装法（3a / 3b / 3c / 3d / 3e / 3f / 3h）映射；同时补
+  3g 复合判定小节与 3h 补漏行。
+- 合入 `edbb07d`（merge，父 `691dee6` + `a058f3d`），1 文件 +64/−62。
+- 验证：Plan 合后 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  `git diff a058f3d edbb07d -- docs/delivery/TASKS.md` → **0 行**、`git diff --stat
+  691dee6 edbb07d` → 1 文件 +64/−62，当前 main 的 docs-check → 267/0 exit 0。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@edbb07d`（其后 `bff6fc5` 提交本 WORK-LOG，见下条记录链）；`origin/main`
+  仍 `cbeba4f` 未推。
+
 ## 2026-11-25：G6 3a 八列状态机字节精确（`c519e7c` → `691dee6`）
 
 - `c519e7c`（父 `987e029`，5 文件 **+488/−9**）：`developer/models.py`、`identity/models.py`
