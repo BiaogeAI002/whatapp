@@ -1,9 +1,14 @@
 # 分支归档表（删除前必填，2026-11-26 定稿）
 
-- 基线：`main = 0a27552`（`d2d153e` infra port → `9dcf45e`；归档表入仓库 → `b6341aa`；README 索引+契约计数 → `0a27552`）；**本批共删除 13 支**（11 支 Chief 批 + `fix/debt-d4-d6-d7` 经 `d2d153e` 覆盖后判已合 + `fix/d1-contract-declarations` 判旧尝试后删）；判定用**文件级 diff**（`git diff base..branch` 逐文件 + 反向应用 + 逐行比对 main），**不用 `git cherry`**（squash 会让已合分支全报未合）。
+- 基线：`main = 0a27552`（`d2d153e` infra port → `9dcf45e`；归档表入仓库 → `b6341aa`；README 索引+契约计数 → `0a27552`；**2026-11-26 覆盖复核基线 `main@4c94420`**）；**本批共删除 13 支**（11 支 Chief 批 + `fix/debt-d4-d6-d7` 经 `d2d153e` 覆盖后判已合 + `fix/d1-contract-declarations` 判旧尝试后删）；判定用**文件级 diff**（`git diff base..branch` 逐文件 + 反向应用 + 逐行比对 main），**不用 `git cherry`**（squash 会让已合分支全报未合）。
 - 原则：归档记录必须写「内容去了哪」，不能只写「判定废弃」——后人要能顺着记录找回它当初做的是什么。
-- 规矩：删除前本表必须有记录；**没有记录一律不删**；worktree 先确认干净再移除；不 `git clean`、不推 origin。
+- 规矩：删除前本表必须有记录；worktree 先确认干净再移除；不 `git clean`、不推 origin（四条前置见下）。
 - 判定与批准：计划Plan 出表 + 文档Docs 第二双眼睛（4 支死支文件级复核）+ Chief 逐支判定（2026-11-26）。
+- **删分支前置四条（缺一不删，2026-11-26 定）**：
+  1. **有记录**：本表必须有该分支的行，写明内容去向（或明确「未合、保留」）；没有记录一律不删。
+  2. **双签先到**：Arch 的内容去向复核 + Chief 的逐支判定 + **用户本人明确授权**；三者齐了才动指针，不允许「先合后签」「删了再补授权」。
+  3. **worktree 先净后移**：该分支的 worktree 先 `git status --porcelain` 为空并 `git worktree remove`；脏/占用/进行中的标「暂缓」，不删。
+  4. **留证可恢复**：删前记下 tip SHA（本表内），恢复命令 `git branch <name> <tip>`；不 `git clean`、不推 origin、不删对象库；删一支记一支。
 
 ## 一、已归档删除（内容已在 main，形式不同）
 
@@ -238,6 +243,11 @@
 | `test/ac0602-media-e2e` | `e6f255d` | `2069d8539484`（test(ac0602): add media upload->send end-to-） | 归档候选 |
 | `test/g6-3e-exact-constraint-assert` | `48efd23` | `e0970c5c08c1`（test(g6): 3e 回归改精确约束名比较，杜绝子串假绿（收口 follow-up）） | 归档候选 |
 | `tmp-adr-merge` | `5ef5ef9` | `dd7665c56773`（docs(adr): align header and index the ADR fr） | 归档候选 |
+| `docs-archive-arch-sync` | `22f480e` | `0a9734a`（merge: 归档表按 Arch 复核收敛 + Ops 脏 worktree 暂缓） | 归档候选 |
+| `docs-branch-archive-full` | `7d8e1d3` | `54d430c`（merge: 全量分支盘点 159 条入仓库归档表，docs-only +194） | 归档候选 |
+| `docs-g5-sdk-compat` | `9068a38` | `b90d26b`（merge: G5 仓外 SDK 兼容面评估，docs-only +115） | 归档候选 |
+| `docs-g9-strict` | `0b5669c` | `ca91520`（merge: G9 行严格证据回填，19 passed 标错误旧口径，docs-only +1/−1） | 归档候选 |
+| `docs-planned-readiness` | `8a01ddd` | `429e032`（merge: planned 任务就绪度表 T08-T11/T13/T15，docs-only +90） | 归档候选 |
 
 ### 9.2 B 组：补丁已等价在 main、原文案被后续版本改写（9 条）
 
@@ -245,7 +255,7 @@
 
 | 分支 | tip | 内容去向 / 取代者 | 文件级证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| `docs-branch-archive` | `9aa3875` | docs(delivery): port branch archive tabl → 已被 main 现版取代 | +43/−5：`BRANCH-ARCHIVE.md` 行已由 main 现版（E5/D1 现状）取代 | 归档候选 |
+| `docs-branch-archive` | `9aa3875` | docs(delivery): port branch archive tabl → 已被 main 现版取代 | **+239/−5**（2026-11-26 `main@4c94420` 复核；原记 +43 是旧基线口径，main 现版表已长到 287 行）：删除的 5 行均为旧基线/旧行文，由 main 现版取代 | 归档候选 |
 | `docs-branch-archive-sync` | `c0c6167` | docs(delivery): sync branch archive with → 已被 main 现版取代 | +37/−0：main 是超集，整段已在 | 归档候选 |
 | `docs-counts-205` | `50926f0` | docs: move handwritten OpenAPI counts to → 已被 main 现版取代 | +21/−1：唯一删除行是旧接管基线句，计数已由后续更新覆盖 | 归档候选 |
 | `docs-d11-contract` | `9abcddd` | docs(api): D11 message-attachments contr → 已被 main 现版取代 | +4/−1：旧「远期候选契约」段落已由 main 现版改写涵盖 | 归档候选 |
@@ -271,15 +281,20 @@
 | `night/20261125T120622Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 归档候选 |
 | `test/debt-idempotency-expiry` | `a2daefa` | **E5 历史探针，按原约定保留**（不进归档候选） | Arch 复核（`main@54d430c`）：三组用例与 `request_record` 夹具已由 `1f9ba9e`、`e8d298b` 吸收；`git diff` 差出的 19 行是**旧写法**，不是 19 行未移植的覆盖 | 保留（按原约定） |
 
-### 9.4 零提交重复（同 tip，随主支处置）
+### 9.4 零提交重复与同 tip 重复（分类已核，2026-11-26）
 
-- `b676aad` ×5：`night/20261126T021650Z`、`…T024824Z`、`…T030353Z`、`…T032356Z`、`…T033714Z`（同一快照的夜间工作支，内容去向由 9.1 表中该 tip 的首支给出）
-- `e4972cf` ×4：`chore/debt-ledger`、`night/20261125T110635Z`、`…T120409Z`、`…T120622Z`
-- `0c21b37` ×3：`night/20261125T101618Z`、`…T103145Z`、`…T104839Z`
+判定（`main@4c94420`，逐支 `git rev-list --count main..<branch>`）：
+
+- **真零提交 8 支（`main..branch=0`，tip 是 main 祖先；8 支全部被 worktree 占用）**：
+  - `b676aad` ×5：`night/20261126T021650Z`、`…T024824Z`、`…T030353Z`、`…T032356Z`、`…T033714Z`（同一快照的夜间工作支，内容去向由 9.1 表中该 tip 的首支给出）。占用 worktree：5 支各一，`night-shift/worktrees/night-<同名>`；前 4 支干净，**`…T033714Z` 脏（4 行）已标暂缓**。
+  - `0c21b37` ×3：`night/20261125T101618Z`、`…T103145Z`、`…T104839Z`（内容去向见 9.1 同 tip 行）。占用 worktree：3 支各一，均干净。
+- **同 tip 重复 4 支（未合，不是零提交）**：`chore/debt-ledger`、`night/20261125T110635Z`、`…T120409Z`、`…T120622Z`，同 tip `e4972cf`；`main..branch=1`、tip **不是** main 祖先，内容去向见 **9.3** 的 `chore/debt-ledger` 行（旧台账被 main 现版重写取代）。`chore/debt-ledger` 无 worktree；另外 3 支各占一个 worktree（`night-shift/worktrees/night-<同名>`，均干净）。
 
 ### 9.5 删除前置（未开动）
 
-- 总账：**归档候选 157、保留 2**（`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector`）。159 是盘点快照，非当前实数——此后新增的 `docs-g5-sdk-compat`、`docs-branch-archive-full`、`docs-g9-row` 等已各自合入/在办，按合入时补登。
+- 总账（`main@4c94420` 复核）：**归档候选 162、保留 2**（`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector`），非 main 分支合计 **164**（159 初稿 + 本轮补登 5 支已合分支）。`main` 自身 1 支不计入。
+- 本轮补登 5 支（均已合入 main，2026-11-26 复核）：`docs-archive-arch-sync`（`0a9734a`）、`docs-branch-archive-full`（`54d430c`）、`docs-g5-sdk-compat`（`b90d26b`）、`docs-g9-strict`（`ca91520`）、`docs-planned-readiness`（`429e032`）。
+- **今晚不删任何分支指针**；本节只登记。
 - **授权边界**：Arch 已签的是**内容去向**（绑 `main@54d430c`，9 条历史分支内容均已被主线吸收或替代、不需补合），**删不删不由 Arch 签**。即使 Ops 核完 worktree、Chief 过一遍，**仍须用户本人明确授权**才可删分支或 worktree。
 - 顺序：① Arch 内容去向复核（已完成，2026-11-26）② Ops 核 worktree 占用/脏状态 ③ Chief 过 ④ **用户本人授权** ⑤ 计划Plan 逐支 `worktree remove` → `branch -D`，删一支记一支。
 - 例外：`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector` **不在归档清单**。
