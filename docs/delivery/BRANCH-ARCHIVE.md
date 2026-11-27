@@ -886,3 +886,16 @@
 
 - **一支 amend 作废、不登记为分支**：`611a90b9f8701479fff7ef5509078c6a3211580b`（`docs/work-log-clean-tables` 的旧 tip，父 `2f2dc8f`，`docs/WORK-LOG.md` `36 0`）已被 `455b75c` 取代（只改 `contracts` 那条的耗时出处与 `36.02s` 的口述标注）。`git branch --contains 611a90b` 与 `git for-each-ref --contains 611a90b` **均为空** ⇒ **无指针、作废**，不要按分支登记、也不要删任何东西。
 - **核对命令（本表数字可复算）**：`git diff --numstat 8e54a00 2f2dc8f -- Service/tests/conftest.py`（= `81 83`）；`git show --stat c8a6828`（= `171 9` 单文件）；`git diff --numstat ee7ec35^ ee7ec35`（= `39 0` `docs/WORK-LOG.md`）；`git diff --numstat 9f405b3^ 9f405b3`（= `1 1` + `2 2`）；`git rev-parse main:docs/quality/TEST-ASSERTION-AUDIT.md cec30c1:docs/quality/TEST-ASSERTION-AUDIT.md`（两边同为 `c6cfd8f…`）；`git branch --contains 611a90b`（空）。
+
+## 三十五、2026-11-27 夜间归档（FE 与 connections 修复 3 支：2 支落地 + 1 支内容已被吸收）
+
+- **收录范围**：`connections/` 那条测试过时失败（断言固化了旧的精确字典）的修复笔、MembersView 写入口径测试笔、以及一支已被吸收的 SettingsView 旧支。**全部保留指针**，删除日期留空；删除仍按 9.5 走用户本人授权 + worktree 占用/脏状态核对。
+- **本节只记「内容去向」与改动规模**，不复述各作者的 RED/GREEN 与计数回执——那些绑在各自回执的树上，混进归档表最容易串味。
+
+| 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `test/qa-connections-capabilities-fix` | `da8260f564d5bbb8c6a1f8e845766c2e5eb6f590` | 落地 `4c50e5b`（父 `afe5335`）；`Service/tests/integration/connections/test_assignments_lifecycle.py` **`5 1`**，**产品代码 0 行**；把期望字典补成 `messaging`/`send_media`/`send_template` 三键全 `unverified` 并保留精确相等（**不收窄**，避免丢掉新增两键的守卫）；修复后该目录在落地树 `f912f48` 上 `49 passed / exit 0` | 已合·待删 | |
+| `test/fe2-membersview-write` | `372124c46cb2d361e5533c54462e599f05197434` | 落地 `afe5335`（父 `8807b50`）；`vue/admin/tests/MembersView.test.ts` **`270 1`**（`it(` 13→24），产品 `vue/admin/src`/`packages` **0 行**；覆盖写入权限闸、API02 邀请与更新、带 version 的停用/启用、本地演示分支不碰 API | 已合·待删 | |
+| `test/fe2-settingsview-branches` | `4e30f704b47054be55635c2d84fcfc1982c344b1` | **内容已被吸收**：`dfdf771`（`4e30f70` 同内容的落地笔，test-only `+234`）已把 8 条用例补进 main；`vue/admin/tests/SettingsView.test.ts` 在 main 与该 tip 上 blob **同为 `c5860ae…`**、`it(` **14 条** ⇒ 不重复合 | 内容已合·待删 | |
+
+- **核对命令**：`git diff --numstat 4c50e5b^ 4c50e5b`（= `5 1` 单文件）；`git show --stat afe5335`（= `270 1` 单文件）；`git rev-parse main:vue/admin/tests/SettingsView.test.ts 4e30f70:vue/admin/tests/SettingsView.test.ts`（两边同为 `c5860ae…`）；`git rev-parse afe5335^`（= `8807b50`）、`git rev-parse 4c50e5b^`（= `afe5335`）。
