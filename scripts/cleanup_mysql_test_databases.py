@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely report (or explicitly remove) stale wa_*_test MySQL schema directories.
+"""Safely report (or explicitly remove) stale *_test MySQL schema directories.
 
 Default mode is a read-only dry-run.  A schema is eligible only when no file or
 目录 entry under it changed in the configured age window and MySQL reports no
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-SCHEMA_RE = re.compile(r"^wa_[^/]+_test$")
+SCHEMA_RE = re.compile(r"^[^/]+_test$")
 DEFAULT_CONTAINER = "infra-mysql-1"
 
 
@@ -113,9 +113,9 @@ def existing_databases(container: str, user: str) -> set[str]:
 def scan_container(container: str, cutoff: float) -> list[Schema]:
     """Scan the datadir from inside the container; host volume paths may be hidden."""
     script = r'''set -eu
-for d in /var/lib/mysql/wa_*_test; do
+for d in /var/lib/mysql/*_test; do
   [ -d "$d" ] || continue
-  case "$(basename "$d")" in wa_*_test) ;; *) continue ;; esac
+  case "$(basename "$d")" in *_test) ;; *) continue ;; esac
   find "$d" -xdev ! -type l -exec stat -c '%b %Y %Z' {} + |
     awk -v schema="$(basename "$d")" 'BEGIN { blocks=0; latest=0 }
       { blocks += $1; if ($2 > latest) latest=$2; if ($3 > latest) latest=$3 }
@@ -147,7 +147,7 @@ def print_candidates(candidates: Iterable[Schema], active: set[str], cutoff: flo
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="dry-run stale wa_*_test schema cleanup")
+    parser = argparse.ArgumentParser(description="dry-run stale *_test schema cleanup")
     parser.add_argument("--container", default=DEFAULT_CONTAINER)
     parser.add_argument("--mysql-user", default="root")
     parser.add_argument("--older-than-hours", type=float, default=24.0)
@@ -163,7 +163,7 @@ def main() -> int:
     candidates = scan(root, cutoff) if root else scan_container(args.container, cutoff)
     offline_active = set(args.offline_active) if args.root else None
     if offline_active is not None and any(not SCHEMA_RE.fullmatch(name) for name in offline_active):
-        parser.error("--offline-active must match wa_*_test")
+        parser.error("--offline-active must match *_test")
     active = active_databases(args.container, args.mysql_user, offline_active)
     print_candidates(candidates, active, cutoff)
     eligible = [item for item in candidates if item.name not in active]
@@ -226,12 +226,14 @@ def main() -> int:
             f"{item.name}\\t{item.allocated_bytes}\\tdropped" for item in dropped
         )
         + ("\\n" if dropped else "")
-        + "remaining_wa_test_count\\t" + str(len(remaining)) + "\\tremaining\\n"
+        + "remaining_wa_test_count\\t" + str(len(remaining)) + "\\tremaining\\n"   # legacy key, kept for existing parsers
+        + "remaining_test_count\\t" + str(len(remaining)) + "\\tremaining\\n"
         + ("failed\\t" + ",".join(failures) + "\\tfailed\\n" if failures else ""),
         encoding="utf-8",
     )
     print(f"dropped_count={len(dropped)} dropped_allocated_bytes={sum(x.allocated_bytes for x in dropped)}")
-    print(f"remaining_wa_test_count={len(remaining)}")
+    print(f"remaining_wa_test_count={len(remaining)}")   # legacy key, kept for existing parsers
+    print(f"remaining_test_count={len(remaining)}")
     print(f"failed_count={len(failures)} apply_after={report}")
     return 1 if failures else 0
 
