@@ -118,6 +118,17 @@ def pytest_terminal_summary(terminalreporter) -> None:
     - 使用根 clean_tables 的目录，`起始多出表`/`结束态多出表`/`结束态缺失表` 三行都空才算干净；
     - 不使用该夹具的目录（如 contracts），只出结束态两行，两行都空即算干净。
     """
+    if _CLEAN_TABLES is None:
+        # xdist controller 的模块全局永远是 None：手工 -n>1 时四行证据会静默消失，
+        # 退出码仍是 0。这里必须显式打一行；`-n 1` 与串行保持逐字节不变。
+        processes = getattr(terminalreporter.config.option, "numprocesses", None)
+        try:
+            processes = int(processes) if processes is not None else None
+        except (TypeError, ValueError):
+            processes = None
+        if processes is not None and processes > 1:
+            terminalreporter.write_line("[clean_tables] SKIPPED (xdist controller)")
+            return
     if _CLEAN_TABLES is not None:
         terminalreporter.write_line(
             f"[clean_tables] 每例清表 {len(_CLEAN_TABLES)} 张（metadata "
