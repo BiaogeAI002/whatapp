@@ -298,3 +298,31 @@ def test_provider_retry_exhaustion_does_not_mutate_read_connection(
         assert run.status == "failed"
         assert run.error_code == "PROVIDER_RETRY_EXHAUSTED"
     assert len(adapter.calls) == 5
+
+
+def test_read_connection_api_test_requires_active_connection(
+    client,
+    developer_operator,
+    make_developer_connections,
+    db_engine,
+):
+    """非 active 连接发只读测试 → 409 STATE_CONFLICT。
+
+    来源 connections/service.py:866：`status != "active" or not external_business_id`
+    是 create_read_connection_api_test 里唯一的 409 出口。
+    """
+
+    actor = developer_operator(codes=("api_keys.read", "connections.read"))
+    connection = make_developer_connections(actor["tenant"]["id"], count=1)[0]
+    with db_engine.begin() as database:
+        database.execute(
+            text(
+                "UPDATE business_connections SET status='pending_authorization' "
+                "WHERE id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"id": connection["id"]},
+        )
+
+    response = _create_job(client, actor, connection["id"])
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["code"] == "STATE_CONFLICT"

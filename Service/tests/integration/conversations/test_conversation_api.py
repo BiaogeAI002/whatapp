@@ -3,8 +3,11 @@
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+from sqlalchemy.orm import Session
+
 from app.core.config import Settings
 from app.main import create_app
+from app.modules.conversations.models import Message, MessageAttachment
 
 _PERMISSIONS = (
     "messages.read",
@@ -567,3 +570,54 @@ def test_assign_conversation_stale_if_match_is_409(client, conversation_setup):
         ),
     )
     assert current.status_code == 200, current.text
+
+
+def test_attachment_ticket_for_text_message_is_409(
+    client, conversation_setup, add_messages, db_engine
+):
+    """非 media 消息带未就绪附件 → 409 DOWNLOAD_FILE_NOT_READY（files/downloads.py:316）。
+
+    同一函数里「消息或附件行不存在」先走 404，所以必须先插入一行 status!=ready
+    的 attachment，才能命中 `message.kind != "media"` 这一层。
+    """
+
+    setup = conversation_setup
+    created = client.post(
+        "/api/v1/conversations",
+        json={
+            "connection_id": setup["connection_id"],
+            "contact_id": setup["contact_id"],
+        },
+        headers=headers(setup["csrf"], "attach-text-create"),
+    )
+    assert created.status_code == 201, created.text
+    conversation_id = created.json()["data"]["id"]
+    messages = add_messages(
+        tenant_id=setup["tenant"]["id"],
+        conversation_id=conversation_id,
+        connection_id=setup["connection_id"],
+        rows=[(1, "inbound", "纯文本消息")],
+    )
+    message_id = messages[0]["id"]
+
+    with Session(db_engine) as session:
+        message = session.get(Message, (setup["tenant"]["id"], message_id))
+        assert message is not None
+        message.kind = "media"
+        session.add(
+            MessageAttachment(
+                tenant_id=setup["tenant"]["id"],
+                message_id=message_id,
+                media_type="image",
+                status="pending_fetch",
+                file_id=None,
+            )
+        )
+        session.commit()
+
+    blocked = client.post(
+        f"/api/v1/messages/{message_id}/attachment-tickets",
+        headers=headers(setup["csrf"], "attach-text-ticket"),
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "DOWNLOAD_FILE_NOT_READY"
