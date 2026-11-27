@@ -225,10 +225,15 @@ describe('ConnectionsView', () => {
     await wrapper.findAll('button').find(button => button.text() === '详情')!.trigger('click')
     await flushPromises()
 
-    expect(document.body.textContent).toContain(
+    // Scope to this page's own detail drawer: other test files also render into
+    // document.body (dialogs/drawers are teleported), so a body-wide negative
+    // assertion fails by file ordering, not by this page's behaviour.
+    const detailDrawer = document.body.querySelector('.el-drawer')
+    expect(detailDrawer, 'detail drawer must be rendered').toBeTruthy()
+    expect(detailDrawer!.textContent).toContain(
       'HTTP 403 · FORBIDDEN · 权限不足 · trace_id=trace-capability',
     )
-    expect(document.body.textContent).not.toContain('演示')
+    expect(detailDrawer!.textContent).not.toContain('演示')
   })
 
   it('loads older state events with the exact returned cursor', async () => {
