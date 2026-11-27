@@ -3751,6 +3751,10 @@
 - **实现**：`LOG_OUTPUT` 支持 stdout/file 组合；应用日志写 `app.jsonl`，WARNING 以上复制到 `error.jsonl`；新目录 `0700`，新文件和轮转文件 `0600`；开发配置使用 `/home/agent/.local/share/wa-dev/app-logs`，与 manager logs 分离。新增 `scripts/log_query.py` 和 `/home/agent/.local/bin/wa-logs`。
 - **查询边界**：只读取允许的日志文件和数字轮转文件；`tail/errors/request/search/check` 输出固定白名单字段，坏 JSON 只计数并跳过，不回显原始消息或秘密字段。
 - **验证**：LOG03 定向测试 19 passed；unit 全量 **122 passed**，保留 2 条既有 Starlette/httpx 弃用警告；ruff、mypy 和 `wa-logs check` 通过。真实 `/health` 请求在 app JSON 文件中按 request_id 查询成功，目录/文件权限实测 `700/600`。
+- **复核说明（2026-11-27，原文不改）**：本机（用户 `biaogeai002`）`command -v wa-logs` 为空、
+  `find /home/biaogeai002 -maxdepth 4 -name 'wa-logs*'` **0 命中**，`~/.local/bin` 与 shell 启动文件里都没有这个入口；
+  上面记的 `/home/agent/.local/bin/wa-logs` 是 2026-10-14 当时环境的包装。**仓库内可复现的入口是
+  `python3 scripts/log_query.py check`**（`--help` exit 0，`usage: wa-logs …`）；重跑按仓库内命令，别照抄 `wa-logs`。
 - **环境限制**：OpenAPI 导出成功；TS client 生成因本地未安装 `openapi-typescript` 且 `node_modules` 缺失而未运行，未产生契约文件差异。真实外部采集、保留清理、跨进程共享和生产部署仍未实施。
 - **提交**：`b8bb815`、`55d50d8`、`810f349`。本轮未 push。
 
