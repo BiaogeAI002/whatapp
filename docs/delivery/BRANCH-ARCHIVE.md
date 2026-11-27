@@ -1960,3 +1960,46 @@ df -h /                                   → 117G/179G，可用 54G，69%
 - 所以 `93.03→93.06`、`84.63→85.09`、`74.35→75.22` **不能读成「覆盖率提升」**：分子分母同时在动。重绑文档**必须连分母一起写**，并注明「跨 run 的百分比不可直接比较，除非分母一致」。
 
 **口径规则（写死）**：`428` 已是**可达口径**（`40/40`，脚本数据流绑定 + junit 对账）；`401/403/404/409/422` 那五行目前仍是**声明口径**（分母 203/205 含共享 `ERROR_RESPONSES` 继承）。**两类不可并列比较**，也不得拿声明口径的分子去说「某个状态码覆盖得好/差」——测试QA2 正在按 G10 那套重算这五个状态码的可达基数，脚本 `scripts/check_negative_coverage_status.py` 入库后才算有可比的分母。
+
+## §82 · 2026-11-28 01:0x · 五状态码可达性基数（工具待合）+ TSH-2 报告入档 + 固定命令列全五个开关
+
+### ① `scripts/check_negative_coverage_status.py`（测试QA2，**未合**，待测试QA 计数）
+
+- tip `d5ce4721d27b339f79f9ec0c5fc3c6a2a58cb32d`（父 `f98ca8d`），`565 0` + `scripts/README.md` `1 0`，blob `bd5d5590c1927afdb9afddd4b786629b8e757437`，产品面 0 行，预检 `merge-tree(main 1cc7d8d, d5ce472) = ea8f6713`。
+- **我从 blob 直接跑了一遍**（`git show d5ce472:scripts/… > /tmp 副本`，cwd=仓库根，脚本 sha256 前 32 位 `909f59f43860ee1b28a0fdc0984c35ef`），六行与作者、Chief 两处**逐字相同**：
+
+```
+  401  176   37  139
+  403  185   76  109
+  404   45   16   29
+  409   31   25    6
+  422  182   54  128
+  428   40   40    0        ← 回归校验：与 428 脚本一致
+```
+
+### ② 口径规则（写死）
+
+- **只有 428 是可达口径**：`40/40`，仓库内一条命令复现，静态与 junit 双向差集为空。
+- `401/403/404/409/422` 只能是「**声明口径 + 可达下界**」，**不得用于验收、不得与 428 并列比较**，也不得拿它们的分子评价某状态码覆盖好坏。
+- `388` 个纯共享样板格子（`401 27 / 403 18 / 404 154 / 409 168 / 422 21`）可以留用——它是从 `responses=` 的 `**cast(..., AUTH_ERROR_RESPONSES/...)` 展开里读出来的，不是估算。
+- **404 那一行现阶段不可用**：作者自己的反向诊断「覆盖了但不可达」为 `401 10 / 403 3 / **404 49** / **409 71** / 422 0`，说明闭包没跟到跨包 `service` 层的 `ServiceError`。`reachable` 是下界、`gap` 是上界；下一笔（跨包闭包）的验收已定：428 仍 `40 40 0`、`401/403` covered 不变、`404/409` reachable 只升不降，压不到 0 要逐条点名。
+
+### ③ TSH-2 报告入档（前端FE2，未提交产品/测试，仓库面 0 行）
+
+| 文件 | sha256 |
+| --- | --- |
+| `fe-tsh2/REPORT.md` | `2a98bac3eba331b9f4566ffa18072ebf4bad7848697b1c48b63ed269dc24d2b7` |
+| `fe-tsh2/bodychain.log` | `0814d53ab2d572d75c2baf30b559d0ad160eab46348e8fa54b28fe5e31c8d4c2` |
+| `fe-tsh2/full-singlefork.log` | `57f3036871c7d622171f6d7313ff98dc3dacf07601ac25fdf68aa7f08eec3acf` |
+| `fe-tsh2/full-singlefork-2.log` | `1736e588fb48006c47ed57f538e7c756dd0d77f4b8fcb907bbae2406bf7fc7d6` |
+| `fe-tsh2/min-repro.log` | `c896ade0a0a5a543ba2ade9f00e003c4f828deaa95bf96ac9e01dcc17e75e9de` |
+| `fe-tsh2/min-repro.xml` | `35c1e732126444c0e79bb009ba534dfe00320706fdc3956e91b93f625dd39dc9` |
+| `fe-tsh2/journal-fe-command.txt` | `c66a63ce60b09d0aa747e58eb912cccecae14a8d7704fa5a8f8877dc4fd82d16` |
+
+- 绑定事实：`min-repro.xml` `tests=15 / failures=1`，唯一失败 nodeid `tests/ConnectionsView.probe.test.ts::ConnectionsView > shows capability trace errors without demo fallback`；`bodychain.log` 里 **83 个文件有 37 个启动时 body 已非空**；`full-singlefork.log` 红、`full-singlefork-2.log` 绿（`639 passed`）——**同一条命令可红可绿**，这就是「单轮绿不能当证据」的实证。
+
+### ④ 固定命令：**五个同类开关都要显式写**（写死）
+
+- 前端全量/覆盖率：`isolate`、`singleFork`、`pool`、`maxForks`、`fileParallelism` **五个都要显式给值**；限并发用 `--no-file-parallelism --poolOptions.forks.maxForks=1`，**`singleFork` 必须为 false/不出现**，`isolate` 必须是 true。
+- 后端并发：`-n`、`-p xdist`、`--dist` 三个都要写清。
+- 根因：今晚三处错判的共同起点都是「只确认了其中一个开关名不在命令行里，就宣布该条件不成立」。**排除某条件前，先把同类开关列全逐一确认**。
