@@ -4017,3 +4017,57 @@ mutation 类 op 在 `_require_permission` 之后常还有 `require_mfa_verified`
 **④ 现场（我实测）**：`main = cf15c13`、`worktree list` **6** 条（共享检出 + `night-shift` + `be-404s-8f3b @ 48d3ad8` + `be2-403m3` + `be2-403set` + `qa2-404cnt-7c4e @ 61b3c7c`）、`origin/main = cbeba4f`（祖先，0 次推送）。
 
 - 注意：`be-404s-8f3b` 是 **detached HEAD**（`48d3ad8`），另两棵 BE2 的树其分支已合入 main（`ahead=0`）——这三棵都是「合完待自清」的状态，按「合完当回合自清」的规矩该清了；我已在 §136 登记过两次同类路径，这次的路径需要各自补登记才能走脚本（非 main 祖先）。
+
+## §145 · 2026-11-28 13:3x · `48d3ad8 → adb86bd`（404 `64→69`）、`68d28e9 → 1edf6df`（422 `69→80`）落地；三处判据固化；登记 QA2 两棵计数树
+
+**① 两笔落地（三步法：`HEAD 1edf6df` 前后一致、连跑两次逐位相同）**
+
+```
+  401  189  100   89
+  403  186  132   54
+  404  123   69   54     ← 48d3ad8 落地
+  409   87   79    8
+  422  182   80  102     ← 68d28e9 落地
+  428   40   40    0
+```
+
+- `48d3ad8` 三文件 `+247` 的文件级证据：`git ls-tree main --` 三个路径都在（blob `18b065c7…`/`88782eee…`/`3c007f6e…`）。
+- `68d28e9` 四文件 `+321`：`validation/contacts/test_contacts_422.py` 等已在 main（blob `cdef4344…`）。
+
+**② 三处判据固化（都是今天从坑里长出来的，写下来防丢）**
+
+| 判据 | 内容 | 出处 |
+| --- | --- | --- |
+| **RED 的判据** | 不是「全红才算真红」，而是「**红的那几格，红的机制和你指出的那一行对得上**」 | 404 样板：announcements 2 格红、keywords/api-keys 3 格仍 404，因为那三处各有自己的 `select+raise`（`keywords/service.py:1058/:1093`、`developer/service.py:346`） |
+| **变异必须同形** | 破坏性变异要与「修复形状」同形，否则失败形态不同（如 `MultipleResultsFound` 而非 `204==404`），虽仍红却证不到同一机制 | QA2 第一趟漏 `.limit(1)`，DELETE 那格报 `MultipleResultsFound`；补成同形后才对上 |
+| **一条链多门** | 写负向用例前先列出整条链上的门（perm / csrf+origin / MFA / 归属 / If-Match / 查找），再决定**让哪一道缺失** | §143 settings 的 `MFA_REQUIRED`、§144 的 422 被 428/409 抢 |
+
+**③ `422` 的可达机制：靠「handler 之前」的请求校验，不靠 handler**
+
+- 11 格的来源全在进入 handler 之前：`app/core/errors.py:122-136` 把校验失败封成 `VALIDATION_FAILED` + `details[{field,reason}]`；`limit=101`（`le`）、id 非 UUID、body 缺 `phone` 三类。
+- **BE2 给的决定性证据**：RED 里把 `id: UUID` 放宽成 `str` 后，PATCH 那格**立刻变成 428 PRECONDITION_REQUIRED**——说明「422 在前」是靠 path 校验撑着的，不是靠 handler。
+- 判据（我补）：**422 的每格都要写清「校验发生在 handler 之前还是之后」**；写着之后的就是「422 在链上排第二」，必须先证明第一道门不会先响，否则测到的是 428/403/409。
+
+**④ `401` 的新要求（Chief 定）：每批必须给「跑完那一刻 401 行的实际数」**
+
+- 理由是今晚已三次因基线漂移导致「+N」与总数对不上。QA2 这批已照做：`401 189/108/81`（100→108、缺口 89→81），单文件 `+96`、`8 passed`、junit `8-0-0-0`、8 条 nodeid、RED 改 `identity/api.py:245` 的 `status_code=401→403`（锚点 `grep -c`=1）→ `8 failed` 全红。
+- 她的 8 格判据也对：请求体合法形状 + 合法 UUID，**避免 422 抢在 401 前**——这与 ③ 是同一条链意识。
+
+**⑤ 派活结论（Chief 采纳我的判断）：`403 54` 优先于 `422 113`**
+
+- 理由：403 写法已由三轮验证、确定性最高；422 是「参数校验」，与守卫写法不同，且有抢码结构风险。
+- 分工：后端BE 做完 `1e7cc7a` 的独立计数后接 `403` 的 `visitor-conversations 10 + connections 9`；BE2 继续 422，并把「422 的 428/403 抢码风险」固化成一行注释写进 `validation/README.md`。
+- 待计数两笔：`1e7cc7a`（QA2 401 privacy 8 格，`+96`）、`68d28e9` 已被合前的 QA 计数覆盖（`11 passed`、`422 69→80`）——`68d28e9` 按 §99 记：**合并先于测试QA 的独立计数**。
+
+**⑥ 登记 QA2 两棵计数树（全路径，一行一个，`grep -F` 可命中）**
+
+```
+/var/tmp/qa2-404cnt-7c4e
+/var/tmp/qa2-401prv-8d2f
+```
+
+- `/var/tmp/qa2-404cnt-7c4e`（HEAD `61b3c7c`，非 main 祖先）：内容 = `f9b1c90` 之上 `A` 三个 404 测试文件，**已随 `48d3ad8 → adb86bd` 入 main**（blob 与本树逐字相同）；分支指针 `qa2/404cnt-7c4e` 保留。
+- `/var/tmp/qa2-401prv-8d2f`（HEAD `1e7cc7a`，非 main 祖先）：内容 = 单文件 `authorization/test_401_privacy_requests.py` `+96/−0`，**该笔待独立计数后合入**，主副本在该分支指针上（不丢件）；分支指针 `qa2/401prv-8d2f` 保留。
+- 两棵都走脚本、零 `--force`、清完报 `EXIT` 与 ⑤ ref。
+
+**⑦ 现场（我实测）**：`main = 1edf6df`、`worktree list` **6** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
