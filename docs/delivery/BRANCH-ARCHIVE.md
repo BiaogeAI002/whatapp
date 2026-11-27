@@ -1533,3 +1533,37 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 
 - 第 2–5 行是「已授权、未执行」，不是我漏批；销账只认 `ls` 不到。第 1 行是本节新增授权。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十七、2026-11-28 凌晨全量清点（25 条工作树：6 新登可清 / 12 已授权未执行 / 7 不可清）
+
+授权：Chief 派单（2026-11-28 03:2x，「24 条了，看一眼多少是已授权未执行、多少是新登」）。**判定时点 `main = 451b6c4`（树 `03299f66`）**，`git worktree list` **25 条**。清点期间 main 从 `7042732` 前进到 `451b6c4`（两笔合并），所以本节所有 `uniq` 都是按 `451b6c4` 重算的；引用时请连主 tip 一起引。
+
+**A. 本次新登、可清（6 条，`hits=0`）**
+
+| # | 路径 | HEAD | 树 | uniq | 依据 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/be-428r3-0000-30242` | `ba9fb1c` | `73d5358` | 0 | 已随 `7042732` 进 main（contacts + content-presets） |
+| 2 | `/var/tmp/be-428set-2350-4711` | `1421315` | `ed9ce6e` | 0 | 已随 `13c0a5f` 进 main（settings 两笔） |
+| 3 | `/var/tmp/qa-r3-9b47` | `af49dd7`（临时合并笔，父 `6fadf09`+`ba9fb1c`） | `2ecb74e5`（= `7042732` 的树） | 1 | `git diff af49dd7 main` 只剩 main 领先的 `35 0` web_support + `128 0` AppRouter ⇒ 无独有内容 |
+| 4 | `/var/tmp/qa-route-6e29` | `bad5383`（临时合并笔） | `3964c25`（= `4283eb7` 的树） | **0**（已是 main 祖先） | 被 `451b6c4` 合入；diff 只剩 main 领先的 `35 0` |
+| 5 | `/var/tmp/qa-tf-6e29` | `493b1ab`（临时合并笔） | `247561b9` | 1 | diff 只剩 main 领先的 `128 0` AppRouter |
+| 6 | `/var/tmp/qa-routerid-2c73` | `451b6c4`（= main 本身） | `03299f66` | 0 | 测试QA 的路由树，现直接停在 main 上 |
+
+**B. 已授权、未执行（12 条，全部 `hits=0`）**——不是我漏批，销账只认 `ls` 不到：
+`/var/tmp/be-428-2255-10891`（§53）、`/var/tmp/be-428r2-2315-2175`（§59）、`/var/tmp/be-head6-2320-30975`（§61）、`.agents/worktrees/docs/fe-coverage-593-fe-72c1`（§62）、`/var/tmp/be-428ws-2340-3359`（§62）、`/var/tmp/fe2-pages-a4c9`（§62）、`/var/tmp/qa-combo-7c41`（§62）、`/var/tmp/fe2-cov-3d51`（§64）、`/var/tmp/qa-ann428-5d17`（§64/§65，判「内容已全在 main」）、`/var/tmp/qa-covfn-3d51`（§65）、`/var/tmp/qa-set428-2f61`（§66）、`/var/tmp/be-flakemain-2302-22356`（§53）。
+
+**C. 不可清（7 条）**
+
+| 路径 | 原因 |
+| --- | --- |
+| 共享检出 `/home/biaogeai002/desktop/worker-space/whatsapp` | `hits=4`；` M AGENTS.md` 是**用户的未提交改动**，一律不动 |
+| `night-shift/worktrees/night-20261126T033714Z` | `hits=9`，等用户定 codex/MCP 会话 |
+| `/var/tmp/be2-xdist` | `uniq=2`，**保留项**（xdist B 组停在分支上，不进 main、不删） |
+| `/var/tmp/be-428r3b-0000-19784` | `uniq=0` 但 **`M Service/tests/integration/contacts/test_contacts_api.py`**（暂存态）⇒ 后端BE 正在把测试QA2 的「空 body → 400」断言并进来，未提交 |
+| `/var/tmp/fe-thin-6b1e` | `hits=5`，前端FE 正在用（分支 `test/fe-thin-pages-6b1e`，`0ad599c` 已随 `4283eb7` 进 main） |
+| `/var/tmp/qa2-428x-9f3c` | HEAD 已从 `3bfff33` 前进到 **`5e9d919`**、`uniq=1`（新提交未进 main），测试QA2 仍在动 |
+| `/var/tmp/qa2-apikey-red-1922` | `uniq=0`，按既有约定**等测试QA2 书面确认**后再清 |
+
+- **顺带记一笔空合并**：`451b6c4`（合 `bad5383`）对第一父的 diff 是 **0 文件** —— 因为 `bad5383` 的独有提交 `0ad599c` 已由 `4283eb7` 合过，所以这笔等于「把已合内容再合一次」。它不仅无害，还带来两个实际好处（QA 的计数树因此成为 main 祖先，可直接清）；**但流程上该避免**：合并前先跑 `git merge-base --is-ancestor <tip> main`，是祖先就别再合，否则图谱多一层、归档多一行噪声。以后 `merge-tree` 相等**不等于**「还没合」——这两个判据必须分开用。
+- 清点期间 main 前进了两次（`7042732`→`c3fea12`→`451b6c4`），这本身是教训：**「N 条工作树」这类计数必须带主 tip 一起报**，否则半小时后就没法复算。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
