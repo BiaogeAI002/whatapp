@@ -4712,3 +4712,58 @@ test/fe2-cov-weak-6d2c   @ 4034337（这是 FE2 的指针，不是 FE 留的）
 **④ 现场（我实测）**：`main = 415861c`、`worktree list` **14** 条、`origin/main = cbeba4f`（祖先，0 次推送）、共享检出仍只有用户 `M AGENTS.md`。
 
 - 六行（三步法，上一轮已测同值）：`401 189/115/74`、`403 186/137/49`、`404 123/69/54`、`409 87/79/8`、`422 182/96/86`、`428 40/40/0`。
+
+## §160 · 2026-11-28 16:2x · **我合了 5 笔**（`5f866c8`、`fab8121`、`1edbece`、`4aafe3e`、`e2dd120`）；实测 `403 152/34`、`422 111/71`、`404 70/53`；登记四棵计数树
+
+**① 五笔合并（每笔一个 merge 提交，均双人计数齐）**
+
+| merge | 笔 | 作者计数 | 独立计数 | 内容 |
+| --- | --- | --- | --- | --- |
+| `0c85db0` | `5f866c8` | 后端BE2 `9 passed` | 后端BE `9 passed` | 422 files 5 + api-keys 4 |
+| `0c7f320` | `fab8121` | （docs，无测试数） | — | validation/README 补「响应 URL 还原字面量」`+6` |
+| `24694ee` | `1edbece` | 后端BE2 `6 passed` | 后端BE `6 passed` | 422 campaigns 6 |
+| `067c1eb` | `4aafe3e` | 后端BE `10 passed` | 测试QA2 `10 passed` | 403 campaigns 5 + tenants 5 |
+| `056ac59` | `e2dd120` | 测试QA `5 passed` | 测试QA2 `5 passed` | 403 visitor 第二组 5 |
+
+- **产品面（`39b7160 → HEAD`）**：`git diff --numstat 39b7160 HEAD -- Service/app vue packages` = **空**。
+- **`fab8121` 与 `5f866c8` 的 README 不冲突**（Chief 要我判定）：两段加在**不同位置**（`5f866c8` 加在 §⑤ 之后、`fab8121` 加在 §④ 段末与「## 生成器」之间），实测 `git merge` 无冲突。**最终 README `+20/−0`**（`+14` + `+6`），不是 `+14`；`docs-check` `EXIT=0`、`errors=[]`。
+- `docs-check` 合并后跑过：`267` 路径、0 缺失、0 错误。
+
+**② 三步法实测（合并后现跑，`HEAD` 前后一致、连跑两次逐位相同）**
+
+```
+  401  189  115   74
+  403  186  152   34     ← 137 +10（4aafe3e）+5（e2dd120）
+  404  123   70   53     ← 69 +1（1edbece 的 validations 对照）
+  409   87   79    8
+  422  182  111   71     ← 96 +9（5f866c8）+6（1edbece）
+  428   40   40    0
+```
+
+- 算术与实测这次一致（`137+10+5=152`、`96+9+6=111`、`69+1=70`），但**这只是因为它们共享同一祖先且互不重叠**；`422g`（`d0205eb`）还在等计数，合入前不许把 111 当最终值。
+
+**③ 登记四棵（全路径，一行一个，`grep -F` 可命中）**
+
+```
+/var/tmp/qa2-403ct-4b81
+/var/tmp/qa2-403vc2-6d3f
+/var/tmp/fe2-covweak-6d2c
+/var/tmp/qa2-401ten-b7a3
+```
+
+| 树 | HEAD | 内容去向（我实测 blob） |
+| --- | --- | --- |
+| `qa2-403ct-4b81` | `c7c8fb4`（非祖先） | 两文件 blob `4c8f2154…`（campaigns 403）、`783d400c…`（tenants 403）**与 main 逐字相同**，已随 `4aafe3e → 067c1eb` 入 main |
+| `qa2-403vc2-6d3f` | `0ef51cc`（非祖先） | 单文件 blob `ae236ccf…` **与 main 逐字相同**，已随 `e2dd120 → 056ac59` 入 main |
+| `fe2-covweak-6d2c` | `4034337`（非祖先） | 已随 `1a8a55f` 入 main（§157）；分支 `test/fe2-cov-weak-6d2c` 保留 |
+| `qa2-401ten-b7a3` | `0ec356e`（非祖先） | 已随 `594eb86` 入 main（§153）；分支 `qa2/401ten-b7a3` 保留 |
+
+- 前两棵是**计数副本**（不是合并对象），所以 `is-ancestor` = NO 但内容在 main——这正是「非祖先 + 已登记」放行的标准情形。
+- 四棵都走脚本、零 `--force`、清完报「树名 / `EXIT` / ⑤ ref」。
+
+**④ 对测试QA 两个待定的裁定**
+
+1. **`visitor` 那 5 格的 RED 落点必须点名**（Chief 要）：她点出来了——`3×409==403`（transfer/resolve/create-message，归属检查接管）+ `2×`非 403（`mark_read → 200==403`、`hide_before → 204==403`）。**后两条是「只有 perm 一道门」**，价值最高。两批合看还得出一个结构结论：**读 op 只过 perm，写 op 后面还有归属门（409）**——这比逐个 op 记更省事。
+2. **`DELETE /auth/sessions/{id}` 那格：批准她 literalize**（`test_session_admin.py:414` 的 `client.delete(f"{_LIST_URL}/{session_id}")` → 字面路径）。但记账必须写清：**这是「识别出来的一格」，不是「新写的一格」**——那条断言早就存在（`403 + FORBIDDEN + "权限不足"`），只是调用点首段是常量变量、v8 认不出。所以该笔的 `403` 缺口减 1 **不代表新覆盖 +1**，要与「字面化那 16 格」（§143②）同口径记：**识别 ≠ 新增**。
+
+**⑤ 现场（我实测）**：`main = 056ac59`、`worktree list` **15** 条、`origin/main = cbeba4f`（祖先，0 次推送）；共享检出只有用户 `M AGENTS.md`。
