@@ -10,7 +10,7 @@
 - 本文只读产物在 `/var/tmp/fe2-coverage/vue/admin/coverage/`（不随仓库分发），报告本身不构成测试证据的复跑入口；复跑方法见下节命令。
 - **本文件是 2026-11-27 时点的测量**：其中的 `517 passed` 是测量当时的用例数。此后新增用例不会回头改写本文件（例如 `tests/PlatformAuthPanel.test.ts` 由 3 条扩到 8 条后，admin 的用例数会随之增加），所以「本文件写 517、当前跑出更多」不是矛盾——前者是时点值，后者是现行值，本文件不预测现行总数。要确认现行用例数请跑 vitest 取 `Tests` 行，别拿本文件的数值当门禁。
 
-## 现行值（另起一行，不混入上面的时点测量）——**已作废**（`522` 那组只作历史；按 SHA 绑定的快照见下方 `c3fea12` 节）
+## 现行值（另起一行，不混入上面的时点测量）——**已作废**（`522` 那组只作历史；按 SHA 绑定的最新快照见下方 `c4bbde6` 节）
 
 > **已作废（2026-11-27 晚）**：本节前提已被打破——`8ecc490` 改了 `vue/admin/tests/ConversationView.test.ts`（+67/−23，test-only），按本节自己的失效条件（`vue/admin` 或 `packages` 一有改动即作废），`80 files / 522 passed @ f32ba2e` **不再作为现行值引用**。新值必须在改动后的 SHA 上实跑 vitest，记 `Test Files / Tests / exit` 并写明谁跑的、怎么跑的；**不得用算术把 522 补成 523**——多出来的条数属于哪几笔要由实跑说明。
 
@@ -19,10 +19,19 @@
 - **上面时点测量里的覆盖率百分比（lines 91.01% / branches 82.68%）未随之重测**，仍是 `2026-11-27` 那次 `src/` 口径的值，记为 `not_run` 的部分不因本条改变。
 - 本条的失效条件是**产品/测试代码变动**，不是「main 一前进」：实测 `main@8c764df` 与 `f32ba2e` 在 `vue/admin` + `packages` 上 `git diff --numstat` = **0 行**（其后数笔全是 docs-only），故本条在 `8c764df` 上仍成立。**一旦这两个目录出现改动就作废**，需要重跑而不是沿用，也不得拿来当覆盖率门禁。该条件**已于 2026-11-27 晚由 `8ecc490` 触发**（`vue/admin/tests/ConversationView.test.ts` +67/−23），见本节开头的作废说明。
 
+### 快照（按 SHA 绑定 · 2026-11-28 凌晨 `c4bbde6` 实跑 `630`）——取代下一节的用例数
+
+- 绑定 **`main@c4bbde63735e95395df93e0b3649b87b3a289566`（2026-11-28；该提交现为 `main@9e465d0` 的祖先，自它到 `9e465d0` 只有 docs 提交）**：`vue/admin` 全量 **Test Files 82 passed (82) / Tests 630 passed (630) / failed 0 / exit 0**。
+- **来源是测试QA 的实跑，不是作者自测、也不是群消息转述**：两轮产物都在 `/home/biaogeai002/.dsh/bot/workspace/qa-flake-verify/`，`run1.json`（sha256 `42e286f71eefc3b9d65b22c4ed9184782cd32e5b46e90c9a3c4f115616029da8`）与 `run2.json`（sha256 `c9941a6686bec1ff23a1bf0e9090cf827b9e0d0e5c386ea8a60e501cde247daa`）。我按文件独立解析两份 json，逐项为 `testResults 82 / numTotalTests 630 / numPassedTests 630 / numFailedTests 0 / numFailedTestSuites 0 / numPendingTests 0 / success true`，两轮完全相同——**数字是从 json 读的，不是从屏幕摘要抄的**。
+- **json 里没有命令行、也没有 SHA 字段**：绑定到 `c4bbde6` 来自测试QA 的报告（跑在该 SHA 的检出上）；本节可自证的是「两份 json 的 sha256 与所报一致、数字与所报一致」，**不把绑定说成 json 自证**。
+- **覆盖率百分比不随本节改变**：仍是下方 `c3fea12` 节的 `src/` 快照 lines/statements 93.03% 13824/14859、branches 84.63% 5061/5980、functions 74.35% 974/1310。依据：`git diff --numstat c3fea12 c4bbde6 -- vue/admin/src packages` → **空输出（0 行）**；自 `c3fea12` 到 `c4bbde6` 变的只有 `vue/admin/tests` 四个文件（`AnalyticsView.test.ts`、`AppRouter.test.ts`、`ConnectionsView.test.ts`、`OrganizationsView.test.ts`）。本节只更新**用例数与 `Test Files`** 这一半。
+- **失效条件照旧分两半**：① 百分比——`vue/admin/src` 或 `packages` 一有改动即作废，需重跑；② 用例数与 `Test Files`——`vue/admin/tests` 再新增或改动一笔即过期，须在新 SHA 上实跑取新值。两种情况都不得据此表述「覆盖率达标」或「门禁通过」（本文件仍无 `coverage.thresholds`）。
+- **`621` 与 `630` 是两个 SHA 上的实跑值**：`621 @ c3fea12`、`630 @ c4bbde6`，**差值不得用加法解释**，归属以各笔测试提交的合并记录为准。
+
 ### 快照（按 SHA 绑定 · 2026-11-27 夜 `c3fea12` 实跑 `621`）——取代下方 `593` / `591` / `579` 三个历史节
 
 - **这是一份按 SHA 绑定的快照，不是「现行值」**：绑定 **`main@c3fea12f0c994ef92e97e4bc2c9c20427b3a920e`（2026-11-27 夜）**，`vue/admin` 全量 **Test Files 82 passed (82) / Tests 621 passed (621) / failed 0 / exit 0**。
-- **用例数 `621` 已过期（`c3fea12` 时点）**：此后 `0f9fd75`（`AppRouter.test.ts` +1）与 `96c3b23`（`AnalyticsView` 4→9、`OrganizationsView` 3→6，共 +8）两个测试提交已改 `vue/admin/tests`。要在新 SHA 上实跑取新值；**不得写成 630，也不得用任何加法得到的结果替代实跑**。
+- **用例数 `621` 已被上方 `main@c4bbde6` 的实跑 `630` 取代**：`621` 只属于 `c3fea12` 时点，`630` 是另一个 SHA 上的实跑值，**两者不得互相替换，也不得用加法把 `621` 补成 `630` 或把差值归给某几笔**；差值归属以各笔测试提交的合并记录为准。
 - **百分比是 `c3fea12` 的 `src/` 快照，前提是命令行实跑不是推断**：`git diff --numstat 3a15411 c3fea12 -- vue/admin/src packages` → **空输出（0 行）**；其后到 `d81a3ec` 再核一次仍是 **0 行**（`git diff --numstat 3a15411 HEAD -- vue/admin/src packages` 空输出）。所以这组百分比可与 `3a15411` 那组直接对照，并且**只要 `vue/admin/src` 或 `packages` 不出现改动就一直成立**；变的只有 `vue/admin/tests`。
 - **覆盖率（`src/` 口径，84 个源文件，`--coverage.include='src/**/*.{ts,vue}'`）**：lines **93.03%**（13824/14859）、statements **93.03%**（13824/14859）、branches **84.63%**（5061/5980）、functions **74.35%**（974/1310）。本轮只跑 `src/` 口径；**整包口径 not_run**（没跑就不写数）。
 - **执行者 / 命令 / 单元**：前端FE 实跑，经 `wa-test` 闸门（`TMPDIR=/var/tmp`），systemd 单元 `fe-cov-c3fea12`（首轮，墙钟 61.94s、内存 peak 2.1G、swap 0）与 `fe-cov2-c3fea12`（复跑，57.31s、peak 1.9G）。命令：`vitest run --coverage --coverage.provider=v8 --coverage.reporter=json-summary --coverage.reporter=text --coverage.include='src/**/*.{ts,vue}' --coverage.exclude='src/**/*.d.ts' --coverage.reportsDirectory=<workspace> --testTimeout=120000 --no-file-parallelism --pool=forks --poolOptions.forks.singleFork=true`。
@@ -184,5 +193,7 @@ vitest_exit=0
 - 2026-11-27 夜（前端FE，第三次 · 批量重绑）：绑 `main@c3fea12`（已验 `git diff --numstat 3a15411 c3fea12 -- vue/admin/src packages` = 0 行）：`Test Files 82 / Tests 621 / failed 0 / exit 0`，`src/` 口径 lines/statements 93.03% 13824/14859、branches 84.63% 5061/5980、functions 74.35% 974/1310；证据为本文件「现行值」节所列 `coverage-summary.json`（`c952f844…`）与 `results.json`（`27c1a2dc…`）。执行经 `wa-test` 闸门 + systemd（`fe-cov-c3fea12` / `fe-cov2-c3fea12`）；整包口径本轮 not_run。原 `3a15411` 节改标题为「历史值」并标作废，`:13` 的 `522` 节标题同标作废。本次只改本文件。
 - 2026-11-28 00:1x（前端FE，第五次 · **更正，`fd2b005` 作废**）：先前新增的「`main@2da3b6e` / `Tests 630`」一节**已整节删除**。原因是那两处硬伤：① `630` **没有任何实跑产物**（机器上只有 `fe-cov-c3fea12/results.json`=621 与更早的 579 两份），它来自群消息里的转述，被我写成了“实跑”；② 我又把它归成「Chief 的实跑」，**把没有发生的执行写到别人名下**——数字写错可以改，这种归因会让文件失去可信度，特此留更正。
 - 2026-11-28 00:1x（前端FE，第六次 · 补做真跑，**读数不是全绿**）：在 `main@2da3b6e` 上经 `wa-test` 闸门 + systemd（单元 `fe-cov-2da3b6e`）实跑全量，产物 `/home/biaogeai002/.dsh/bot/workspace/fe-cov-2da3b6e/results.json`（sha256 `dd556de68c6174387c2201b573abaf8cbd0f28b94ddec7675f2402cea3ac9b7d`）：`testResults 82 / numTotalTests 630 / numPassedTests 629 / numFailedTests 1`，**unit exit 1，不是全绿**；失败为 `ConnectionsView.test.ts > shows capability trace errors without demo fallback`（`expected … not to contain '演示'`）。该文件隔离复跑 `9 passed / exit 0`（`conn-iso.json`，sha256 `f5b79152…`），故属**全量单 fork 下的顺序/状态相关失败**，不是产品回归，但这一轮同样不能当“全绿快照”。结论：本文件**不为此轮新增用例数快照**，现行用例数仍以「`621 @ c3fea12` 且已过期」表达，须在新 SHA 上跑出全绿后重绑；覆盖率百分比仍是 `c3fea12` 的 `src/` 快照（`vue/admin/src`+`packages` 自 `c3fea12` 起 0 行改动）。本轮未产出 `coverage-summary.json`（该单元在测试失败后结束），故不提供新百分比。
+
+- 2026-11-28 凌晨（前端FE，第七次 · 用例数改用有产物的实跑）：新增「快照（按 SHA 绑定 · `c4bbde6` 实跑 `630`）」一节，绑定 `main@c4bbde6`，证据为测试QA 的两份 json（`qa-flake-verify/run1.json` sha256 `42e286f7…`、`run2.json` sha256 `c9941a66…`），我独立解析两份均为 `82 files / 630 tests / 630 passed / 0 failed / success true`。`c3fea12` 节降为「用例数被上节取代」，只保留其 `src/` 百分比（已核 `git diff --numstat c3fea12 c4bbde6 -- vue/admin/src packages` = 0 行）。`:13` 的「最新快照」指针同步指向 `c4bbde6` 节。本次只改本文件。
 
 - 2026-11-27 夜（前端FE，第四次 · 按 Chief 裁定改语义）：该节标题去掉「现行值」改为「快照（按 SHA 绑定）」；百分比明确为 `c3fea12` 的 `src/` 快照（失效条件仅 `src`/`packages` 改动），用例数明确为**已过期**（`0f9fd75`、`96c3b23` 两个测试提交已改 `vue/admin/tests`），要求在新 SHA 重跑，**不写 630、不用加法**。整包口径改写成「上一次实测 87.66% 属 `3a15411` 历史、本轮 `not_run`」。本次只改本文件。
