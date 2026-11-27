@@ -33,6 +33,27 @@ _422_NOT_POSSIBLE: dict[tuple[str, str], str] = {
     ("GET", "/products"): "无参数、无请求体，产生不了 422",
 }
 
+# 白名单必须是**精确这两个键**，不能靠「无参数无请求体」自证来扩展：
+# GET /auth/me 同样无参数无请求体，若允许它进白名单，等于把真实漏项合法化。
+_ALLOWED_OMISSIONS = {("GET", "/dashboard"), ("GET", "/products")}
+
+# 本批补上的 12 条，422 必须引用 Err422 本身。
+_ERR422_REF = {"$ref": "#/components/responses/Err422"}
+_THIS_BATCH_ADDED_422 = {
+    ("DELETE", "/api-keys/{}"),
+    ("DELETE", "/provider-configs/{}"),
+    ("DELETE", "/quick-replies/{}"),
+    ("GET", "/connections/{}"),
+    ("GET", "/connections/{}/capabilities"),
+    ("GET", "/conversations/{}"),
+    ("GET", "/messages/{}"),
+    ("GET", "/quick-replies/{}"),
+    ("POST", "/api-keys/{}/rotate"),
+    ("POST", "/connections/{}/archive"),
+    ("POST", "/connections/{}/check"),
+    ("POST", "/connections/{}/revoke"),
+}
+
 
 def _normalize(path: str) -> str:
     """/api/v1/foo/{bar_id} -> /foo/{}；/health 保持原样。"""
@@ -109,3 +130,53 @@ def test_whitelist_entries_are_the_only_omissions() -> None:
     for key in _422_NOT_POSSIBLE:
         assert _has_422(lock_ops[key]), f"{key} 锁里没有 422，白名单项无意义"
         assert not _has_422(hand_ops[key]), f"{key} 手写已声明 422，白名单项应删除"
+
+
+def test_whitelist_is_exactly_the_two_agreed_keys() -> None:
+    """白名单钉死为两个 (method, path) 键。
+
+    只靠「无参数无请求体」自证不够：GET /auth/me 也满足该条件，却真的会产生
+    401/422 语义的校验失败。所以这里要求集合精确相等——多一个即失败。
+    """
+    assert set(_422_NOT_POSSIBLE) == _ALLOWED_OMISSIONS
+
+
+def test_this_batch_422_references_err422() -> None:
+    """本批 12 条必须引用 Err422，不能挂到形状相同但语义不同的响应上。
+
+    Err404 与 Err422 的 content 结构完全一样（都是 ErrorBody），只差 description，
+    因此「422 键存在」或「schema 是 ErrorBody」都抓不到挂错引用；必须比引用名。
+    """
+    _, handwritten = _documents()
+    hand_ops = _operations(handwritten)
+    wrong = {}
+    for key in sorted(_THIS_BATCH_ADDED_422):
+        assert key in hand_ops, f"{key} 不在手写件里"
+        response = (hand_ops[key].get("responses") or {}).get("422")
+        if response != _ERR422_REF:
+            wrong[key] = response
+    assert not wrong, f"这些操作的 422 没有引用 Err422: {wrong}"
+
+
+def test_every_referenced_422_points_to_err422() -> None:
+    """全局守卫：手写件里凡是 `$ref` 形式的 422，目标必须是 Err422。
+
+    历史上有两种写法：98 条用 `$ref`，105 条内联展开。内联形态只要求指向
+    ErrorBody；`$ref` 形态则必须是 Err422，否则等于把 422 键挂到了别的响应名上。
+    """
+    _, handwritten = _documents()
+    hand_ops = _operations(handwritten)
+    bad = {}
+    for key, operation in hand_ops.items():
+        response = (operation.get("responses") or {}).get("422")
+        if response is None:
+            continue
+        if "$ref" in response:
+            if response != _ERR422_REF:
+                bad[key] = response["$ref"]
+        else:
+            content = (response.get("content") or {}).get("application/json") or {}
+            schema = content.get("schema") or {}
+            if schema.get("$ref") != "#/components/schemas/ErrorBody":
+                bad[key] = schema
+    assert not bad, f"422 响应引用不规范: {bad}"
