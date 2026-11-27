@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
 import { ApiError, api, type ApiKeyView, type ConnectionView } from '@wa/api-client'
 import ApiKeysView from '../src/features/workspace/views/ApiKeysView.vue'
 import { authStore } from '../src/features/auth/authStore'
@@ -100,7 +100,14 @@ describe('ApiKeysView', () => {
     expect(api.listApiKeys).toHaveBeenCalled()
     expect(wrapper.text()).toContain('Server integration')
     expect(wrapper.text()).toContain('AbCd1234')
-    expect(wrapper.text()).not.toContain('wak_AbCd1234_secret-once')
+    // list 的 ApiKeyView 契约没有 secret 字段（secret 只出现在 create/rotate 响应里），
+    // 原 `not.toContain('wak_AbCd1234_secret-once')` 恒真；改为断言列表列结构，
+    // 改列名、增减列都会红。
+    const headers = wrapper
+      .findAll('.el-table__header th')
+      .map(th => th.text())
+      .filter(text => text.length > 0)
+    expect(headers).toEqual(['名称', 'Prefix', 'Scope', '状态', '到期时间', '版本', '操作'])
   })
 
   it('creates a key and shows the secret exactly once', async () => {
@@ -137,7 +144,44 @@ describe('ApiKeysView', () => {
     expect(wrapper.text()).not.toContain('wak_AbCd1234_secret-once')
   })
 
-  it('rotates and revokes with current version and exposes trace on errors', async () => {
+  it('rotates with the current version and shows the new secret exactly once', async () => {
+    const wrapper = render()
+    await flushPromises()
+    const rotate = wrapper.findAll('button').find(button => button.text() === '轮换')
+    await rotate!.trigger('click')
+    await flushPromises()
+    expect(api.rotateApiKey).toHaveBeenCalledWith('key-1', 1, expect.any(String))
+    expect(document.body.textContent).toContain('wak_NewPrefix_new-secret')
+    const close = Array.from(document.body.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === '我已保存',
+    ) as HTMLButtonElement | undefined
+    close!.click()
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('wak_NewPrefix_new-secret')
+  })
+
+  it('revokes a key only after confirmation', async () => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const wrapper = render()
+    await flushPromises()
+    const revoke = wrapper.findAll('button').find(button => button.text() === '撤销')
+    await revoke!.trigger('click')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalled()
+    expect(api.revokeApiKey).toHaveBeenCalledWith('key-1')
+  })
+
+  it('keeps the key when the revoke confirmation is cancelled', async () => {
+    vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel' as never)
+    const wrapper = render()
+    await flushPromises()
+    const revoke = wrapper.findAll('button').find(button => button.text() === '撤销')
+    await revoke!.trigger('click')
+    await flushPromises()
+    expect(api.revokeApiKey).not.toHaveBeenCalled()
+  })
+
+  it('reports a rotation conflict with its trace id', async () => {
     vi.mocked(api.rotateApiKey).mockRejectedValueOnce(
       new ApiError('VERSION_CONFLICT', '版本冲突', 409, undefined, 'trace-key'),
     )

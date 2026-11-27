@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import PublicView from '../src/features/workspace/views/PublicView.vue'
@@ -23,14 +23,7 @@ async function switchToContact() {
   await flushPromises()
 }
 
-let sendSpy: MockInstance
-
-beforeEach(() => {
-  sendSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) // mock any side effect
-})
-
 afterEach(() => {
-  sendSpy.mockRestore()
   wrappers.splice(0).forEach(w => w.unmount())
 })
 
@@ -64,13 +57,16 @@ describe('PublicView local preview and inquiry chain', () => {
 
     expect(messagesCount()).toBe(1)
     expect(document.body.textContent).toContain('测试咨询内容')
-    expect(sendSpy).not.toHaveBeenCalled() // no real send
+    // PublicView 不 import @wa/api-client、无 console/fetch（grep 0 处），
+    // 原 `expect(console.log spy).not.toHaveBeenCalled()` 恒真，已删。
   })
 
-  it('RED: empty inquiry does not push to messages (guard on trim)', async () => {
-    render()
+  it('keeps the send button disabled for a whitespace inquiry (UI guard)', async () => {
+    const wrapper = render()
     await flushPromises()
     await switchToContact()
+
+    await wrapper.find('textarea').setValue('   ')
 
     const button = Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('添加本地咨询')) as HTMLButtonElement
     expect(button.disabled).toBe(true)
@@ -79,5 +75,7 @@ describe('PublicView local preview and inquiry chain', () => {
     await flushPromises()
 
     expect(messagesCount()).toBe(0)
+    // send() 内层的 `if (inquiry.trim())` 只在 UI 守卫被绕过时可达；
+    // 本用例守的是 `:disabled` 绑定，内层守卫属防御性冗余。
   })
 })
