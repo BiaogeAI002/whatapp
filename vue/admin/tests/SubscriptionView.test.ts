@@ -127,6 +127,129 @@ describe('SubscriptionView quota reservations', () => {
   })
 })
 
+describe('SubscriptionView reservation dialogs and release', () => {
+  it('releases a reservation back to the bucket instead of consuming it', async () => {
+    render()
+    await flushPromises()
+
+    await reserve()
+    rowButton('demo-operation', '释放')?.click()
+    await flushPromises()
+
+    expect(commerceDemo.reservations[0]).toMatchObject({ status: 'released' })
+    // 释放把预留还回桶里，不是算成消费
+    expect(commerceDemo.quota('messages')).toMatchObject({ consumed: 0, reserved: 0, remaining: 10 })
+    expect(reservationRow('demo-operation')?.textContent).toContain('终态只读')
+    expect(rowButton('demo-operation', '释放')).toBeUndefined()
+  })
+
+  it('cancels the reserve dialog without creating a reservation or a success toast', async () => {
+    render()
+    await flushPromises()
+
+    bodyButton('模拟预留')?.click()
+    await flushPromises()
+    bodyButton('取消')?.click()
+    await flushPromises()
+
+    expect(commerceDemo.reservations).toHaveLength(0)
+    expect(document.body.textContent).toContain('尚无本地额度预留')
+    expect(
+      Array.from(document.body.querySelectorAll('.el-message'))
+        .map(node => node.textContent ?? '')
+        .join(''),
+    ).not.toContain('已创建本地额度预留')
+  })
+
+  it('reserves against the metric and operation id chosen in the dialog', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    bodyButton('模拟预留')?.click()
+    await flushPromises()
+    wrapper.findAllComponents({ name: 'ElSelect' })[0]!.vm.$emit('update:modelValue', 'exports')
+    await flushPromises()
+    setInput(dialogTextInput('操作 ID'), 'import-batch-7')
+    bodyButton('预留')?.click()
+    await flushPromises()
+
+    expect(commerceDemo.reservations[0]).toMatchObject({
+      metric: 'exports',
+      operationId: 'import-batch-7',
+      units: 1,
+    })
+    // exports 桶原有 1 条预留，再 +1；messages 桶未被动
+    expect(commerceDemo.quota('exports').reserved).toBe(2)
+    expect(commerceDemo.quota('messages').reserved).toBe(0)
+  })
+
+  it('cancels the schedule dialog without creating a subscription change', async () => {
+    render()
+    await flushPromises()
+
+    bodyButton('计划变更')?.click()
+    await flushPromises()
+    bodyButton('取消')?.click()
+    await flushPromises()
+
+    expect(commerceDemo.subscriptionChanges).toHaveLength(0)
+    expect(
+      Array.from(document.body.querySelectorAll('.el-message'))
+        .map(node => node.textContent ?? '')
+        .join(''),
+    ).not.toContain('已创建本地订阅变更')
+  })
+
+  it('closes the reserve and schedule dialogs when the dialog itself reports a close', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    bodyButton('模拟预留')?.click()
+    await flushPromises()
+    let dialogs = wrapper.findAllComponents({ name: 'ElDialog' })
+    dialogs[0]!.vm.$emit('update:modelValue', false)
+    await flushPromises()
+    expect(dialogs[0]!.props('modelValue')).toBe(false)
+
+    bodyButton('计划变更')?.click()
+    await flushPromises()
+    dialogs = wrapper.findAllComponents({ name: 'ElDialog' })
+    const schedule = dialogs[dialogs.length - 1]!
+    schedule.vm.$emit('update:modelValue', false)
+    await flushPromises()
+    expect(schedule.props('modelValue')).toBe(false)
+
+    // 关闭对话框不等于创建：两个本地集合都必须为空
+    expect(commerceDemo.reservations).toHaveLength(0)
+    expect(commerceDemo.subscriptionChanges).toHaveLength(0)
+  })
+
+  it('schedules the plan and date range chosen in the schedule dialog', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    bodyButton('计划变更')?.click()
+    await flushPromises()
+    wrapper.findAllComponents({ name: 'ElSelect' })[0]!.vm.$emit('update:modelValue', 'plan-starter-v1')
+    const dates = wrapper.findAllComponents({ name: 'ElDatePicker' })
+    dates[0]!.vm.$emit('update:modelValue', '2027-01-05')
+    dates[1]!.vm.$emit('update:modelValue', '2027-03-05')
+    await flushPromises()
+
+    bodyButton('创建变更')?.click()
+    await flushPromises()
+
+    expect(commerceDemo.subscriptionChanges[0]).toMatchObject({
+      planVersionId: 'plan-starter-v1',
+      startsAt: '2027-01-05',
+      endsAt: '2027-03-05',
+      status: 'scheduled',
+    })
+    // 当前订阅不被改动：变更只是待生效计划
+    expect(commerceDemo.subscription).toMatchObject({ planName: '成长版', planVersion: 2 })
+  })
+})
+
 describe('SubscriptionView subscription changes', () => {
   it('schedules a future change without touching the active subscription', async () => {
     render()
