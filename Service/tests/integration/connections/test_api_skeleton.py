@@ -49,26 +49,329 @@ def _operations() -> list[tuple[str, str, dict | None, dict[str, str]]]:
     ]
 
 
-def _call(client, method: str, path: str, body: dict | None, headers: dict[str, str]):
-    return client.request(method, path, json=body, headers=headers)
 
 
 def test_api05_requires_m_session(client):
-    for method, path, body, headers in _operations():
-        response = _call(client, method, path, body, headers)
-        assert response.status_code == 401, (method, path, response.text)
-        assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+    response = client.get(
+        "/api/v1/provider-configs",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        "/api/v1/provider-configs",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        "/api/v1/provider-configs",
+        json={"name": "Evolution", "provider": "evolution"},
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        "/api/v1/provider-configs",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.delete(
+        f"/api/v1/provider-configs/{_ID}",
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "DELETE",
+        f"/api/v1/provider-configs/{_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.get(
+        "/api/v1/connections",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        "/api/v1/connections",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        "/api/v1/connections",
+        json={"name": "Main", "provider_config_id": _ID},
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        "/api/v1/connections",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.get(
+        f"/api/v1/connections/{_ID}",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        f"/api/v1/connections/{_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.patch(
+        f"/api/v1/connections/{_ID}",
+        json={"name": "Renamed"},
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "PATCH",
+        f"/api/v1/connections/{_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/onboarding",
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/connections/{_ID}/onboarding",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/assignments",
+        json={"organization_id": _ID, "actions": ["connections.read"]},
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/connections/{_ID}/assignments",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/check",
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/connections/{_ID}/check",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/revoke",
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/connections/{_ID}/revoke",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/archive",
+        headers=_WRITE_HEADERS,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/connections/{_ID}/archive",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.get(
+        f"/api/v1/connections/{_ID}/capabilities",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        f"/api/v1/connections/{_ID}/capabilities",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.get(
+        f"/api/v1/connections/{_ID}/events",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        f"/api/v1/connections/{_ID}/events",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
 
 
 def test_api05_requires_route_permission(client, seed_operator):
     _, csrf = seed_operator(codes=("tenant.read",))
-    for method, path, body, headers in _operations():
-        request_headers = {**headers}
-        if "X-CSRF-Token" in request_headers:
-            request_headers["X-CSRF-Token"] = csrf
-        response = _call(client, method, path, body, request_headers)
-        assert response.status_code == 403, (method, path, response.text)
-        assert response.json()["error"]["code"] == "FORBIDDEN"
+    response = client.get(
+        "/api/v1/provider-configs",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        "/api/v1/provider-configs",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        "/api/v1/provider-configs",
+        json={"name": "Evolution", "provider": "evolution"},
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "POST",
+        "/api/v1/provider-configs",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.delete(
+        f"/api/v1/provider-configs/{_ID}",
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "DELETE",
+        f"/api/v1/provider-configs/{_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.get(
+        "/api/v1/connections",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        "/api/v1/connections",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        "/api/v1/connections",
+        json={"name": "Main", "provider_config_id": _ID},
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "POST",
+        "/api/v1/connections",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.get(
+        f"/api/v1/connections/{_ID}",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        f"/api/v1/connections/{_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.patch(
+        f"/api/v1/connections/{_ID}",
+        json={"name": "Renamed"},
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "PATCH",
+        f"/api/v1/connections/{_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/onboarding",
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "POST",
+        f"/api/v1/connections/{_ID}/onboarding",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/assignments",
+        json={"organization_id": _ID, "actions": ["connections.read"]},
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "POST",
+        f"/api/v1/connections/{_ID}/assignments",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/check",
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "POST",
+        f"/api/v1/connections/{_ID}/check",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/revoke",
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "POST",
+        f"/api/v1/connections/{_ID}/revoke",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        f"/api/v1/connections/{_ID}/archive",
+        headers={**_WRITE_HEADERS, "X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 403, (
+        "POST",
+        f"/api/v1/connections/{_ID}/archive",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.get(
+        f"/api/v1/connections/{_ID}/capabilities",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        f"/api/v1/connections/{_ID}/capabilities",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.get(
+        f"/api/v1/connections/{_ID}/events",
+        headers=_ORIGIN,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        f"/api/v1/connections/{_ID}/events",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
 
 
 def test_api05_openapi_is_m_only_for_t03():

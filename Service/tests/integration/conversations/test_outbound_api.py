@@ -50,23 +50,28 @@ def _body(
 
 
 def test_outbound_routes_require_m_session(client):
-    operations = (
-        ("GET", f"/api/v1/conversations/{uuid.uuid4()}/reply-bases", None),
-        (
-            "POST",
-            f"/api/v1/conversations/{uuid.uuid4()}/messages",
-            _body(str(uuid.uuid4())),
-        ),
+    response = client.get(
+        f"/api/v1/conversations/{uuid.uuid4()}/reply-bases",
+        headers=_headers("csrf", "outbound-auth-123456"),
     )
-    for method, path, body in operations:
-        response = client.request(
-            method,
-            path,
-            json=body,
-            headers=_headers("csrf", "outbound-auth-123456"),
-        )
-        assert response.status_code == 401, response.text
-        assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+    assert response.status_code == 401, (
+        "GET",
+        f"/api/v1/conversations/{uuid.uuid4()}/reply-bases",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        f"/api/v1/conversations/{uuid.uuid4()}/messages",
+        json=_body(str(uuid.uuid4())),
+        headers=_headers("csrf", "outbound-auth-123456"),
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/conversations/{uuid.uuid4()}/messages",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
 
 
 def test_send_requires_messages_send_permission(
