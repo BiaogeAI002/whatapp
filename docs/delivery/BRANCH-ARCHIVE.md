@@ -2645,3 +2645,52 @@ status reachable covered gap
 
 1. **跑扫描器前先看 `git status`**。工作树里有任何人未提交的 `validation/<module>/`，`covered` 就会被抬高，回执里的数字是假的。要么换干净树跑，要么先把未提交的移出目录（BE2 那轮就是先移出 `connections` 第二批再跑，才得到诚实的 `38`；不移动会读成 42，那 4 格是下一批的）。
 2. **「代码层不可能」这种话必须给行号，不能只给结论**。BE2 在 `c0fca31` 上说「加了一道硬限制，写进仓库在代码层就不可能」，Chief 读了那 435 行发现 `--out`/`--md` 收任意路径、全文没有任何 `is_relative_to(REPO)` 守卫——声明是假的，守卫是下一笔 `8a7f94e` 才补上的。**现在那句为真**，而且有两向实测（指向仓库内 → `SystemExit` 原文「本脚本不允许写仓库」、exit 1；指向 `/var/tmp/guardout-*` → 正常写 JSON、exit 0）。工具的只读边界从此是：只读 lock + `--json`，`--out`/`--md` 无默认值、拒绝仓库内路径、不联网、不建库。
+
+## §108 · 2026-11-28 04:2x · `main = 31810cc`（我的 §107 就是 HEAD）；六行不变；`422 38/144`、`401 57/132` 交 QA2；又一次「拿不同基准相减」的坑
+
+**现行基线（我自己在 `31810cc` 上跑，工作树只有用户的 ` M AGENTS.md`）**
+
+```
+status reachable covered gap
+  401  189   57  132     ← 现在最大的一块，已派 QA2 继续
+  403  186   89   97
+  404  123   61   62
+  409   87   79    8
+  422  182   38  144     ← 生成器 + announcements 三格生效，35→38
+  428   40   40    0
+```
+
+- 这六行 `@31810cc` 与 `@fecb682` 逐位相同——`31810cc` 是我 §107 的台账笔，docs-only，不动计数。**引用时 SHA 写最新的 `31810cc`**，别停在 `fecb682`。
+- 现场（我实测）：`worktree list` **22** 条、`df /` 118G/179G、可用 54G、**69%**。Chief 定的常态是 **≤16**，清理从「等派工」变成运维每轮固定动作；`be2-xdist` 保留、`qa2-scanv6-f2a7` 交 QA2 自己收。
+- 派工：`401`（gap 132）交 QA2，规矩是「每条断言的 HTTP 方法必须与 lock 里该 op 的方法逐字一致」「≤3 模块、单文件级、产品 0 行」；**回执必须带跑完那次 `401` 行的实际数（现在 57）**。
+
+**纪律升级：报数三要素**
+
+今晚两次出现「树上带着别人未提交的改动，扫出来的数不是 main 的数」，Chief 把它升级成硬要求——**任何扫描器数字必须同时说明「在哪个 SHA、哪棵树、树是否干净」**。只给六行不说明这三样的，按未核实处理。
+
+**我又踩了一次「拿不同基准的东西相减」，这是第三次，根因完全同一个**
+
+BE2 待合的 `e250dc13`（`connections` 第二批 11 格）父是 **`fecb682`**，早于我 §107 那笔。于是：
+
+```
+git diff --numstat 31810cc e250dc13
+  23   0   validation/connections/conftest.py
+ 159   0   validation/connections/test_connections_422.py
+   1  32   docs/delivery/BRANCH-ARCHIVE.md     ← 看起来像他在删我 32 行台账
+```
+
+那一行是**假象**：我 §107 不在他的基线上，所以「当前 main ↔ 他的 tip」必然显示成删除。正确的量法是**对他自己的父提交**：
+
+```
+git diff --numstat e250dc13^ e250dc13      = 23 + 159，两文件，纯测试
+git diff --numstat main e250dc13 -- Service/app Service/contracts vue packages   = 空（产品 0 行）
+merge-tree --write-tree main e250dc13       = 4a0e8a009f71e28053f25b4f2b7ac3696f389877，exit 0
+```
+
+- 判「test-only / 产品 0 行」**只能用 tip 对 tip 的父提交**（`tip^`），不能用当前 main 当基准；main 一前进，这个比较就会把「别人后加的文档」算成「这笔删的」。
+- 这已经是今晚第三次同类错误：§103 混 v4/v5 基准算收回、§105 把「当前 main 的值」钉成常数、§108 这次拿当前 main 当 tip 的基准。**三次的根因是同一句：任何减法，先确认两边同源。**
+- `e250dc13` 的内容我没有异议（`422` 在他树上 `49`、`connections` 11 格全认、真 RED 是 `ValueError: badly formed hexadecimal UUID string` 打到 SQL），但**独立计数还没到**，按规矩这笔要等第二人或 QA 复跑。
+
+**顺带记 BE2 报的一个好坑（已由他自己发现并修正）**
+
+他最初把 9 个带 `{id}` 的 op 写成 `client.request(method, path)` 循环，**10 条用例全绿、covered 只涨 4 格**——v6 只认 `client.get/post/patch/delete("字面 URL")`，变量 URL 不绑。改成逐条字面调用后 11 格全认。**「pytest 绿」不等于「被扫描器认」，回执必须同时带扫描器行**；这条与「跑绿 ≠ 覆盖」是同一类，写进台账。
