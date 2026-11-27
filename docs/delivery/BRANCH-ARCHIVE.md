@@ -8126,3 +8126,46 @@ worktree 17 → 10；8 条指针 SHA 逐个复核未变（含未清的 qa2-404do
 
 - 判据：`ancestor=yes` 只证明内容在 main（祖先意味着整条链已合），**不证明可以删**——脚本要求「已登记或作者点名」，就是为了挡住「刚建好还没提交、恰好 clean 且 HEAD==main」的树。本表只列事实与建议，删除动作由作者本人或 Ops 执行。
 - `qa-422lists-c47e` 专门记一句：它不是「未合」，是**同一批的旧版**（BE2 后来把行号与注释改准成 `e780f32` 才合）；判「内容是否在 main」用的是「同一文件 main 侧是不是它的超集」，不是「tip 是不是祖先」。
+
+## §240 · 2026-11-28 17:2x · 回归闭环：`validation` 默认模式 `172/0/0 EXIT=0`，「后端 2213 例全绿」成立；只剩全量 `make check`；登记格式与「ps 自匹配」两条在生产中各验到一次
+
+**① 最后一格补上（测试QA，默认收集模式，不是 importlib）**
+
+```
+validation(default) 172 passed / 0 skipped / 0 failed / EXIT=0
+junit: tests=172 failures=0 errors=0 skipped=0
+耗时 225.74s（闸门排队 345s 后拿到 slot，只放了这一份 pytest）
+[clean_tables] 起始/结束多出表 []、缺失表 []；专库 wa_reg3_validation_2f6d_test 退出 0 后 DROP
+```
+
+- 有效性我独立核过：树 `qa-regress-2f6d` HEAD `788b451`，`git merge-base --is-ancestor 788b451 main` = yes，且 `git diff 788b451 main -- Service/app Service/contracts Service/migrations` = **0 行** ⇒ 该数对现行 main `04a193b` 成立。
+
+**② 后端回归合计（分工记账，不合成一笔）**
+
+```
+884  Chief（contracts/migrations/其余 12 个目录）
+426  测试QA（authorization 75 / campaigns 100 / exports 45 / settings 34 / validation 172）
+903  测试QA2（identity 429 / conversations 231 / files 76 / privacy 66 / platform_jobs 72 / web_support 29）
+合计 2213 例，failures=0 errors=0 skipped=0，无失败 nodeid
+```
+
+- 至此「后端全覆盖」成立（此前差的正是 `validation` 默认模式这一格）。
+- **仍缺一项**：全量 `make check`（运维Ops 的单元）。缺它就不能写「全量验证通过」，只能写「分组全绿、全量那一项未跑」——与 §236④ 一致。
+
+**③ 登记格式的生产实证（Docs 的树）**
+
+```
+main = 04a193b，机读行命中 BRANCH-ARCHIVE.md:8107（独立成行、只写 realpath）
+③ 祖先=yes / 已登记=yes  → 放行；① dirty=0 ② cwd=0 ④ remove_exit=0（零 --force）RM_EXIT=0，ref docs-fe-682 保留
+```
+
+- 「被拒 → 登记 → 放行」三步都发生了，说明这条规矩是**可执行的摩擦**，不是文档摆设。Docs 自述：`ancestor=yes` 只说明内容在 main，不说明可以删。
+
+**④ 判据入库：轮询「某进程是否还在」必须排除自身**
+
+```
+运维Ops 的等待循环卡住：`ps … | grep -c '\.venv/bin/python -m pytest'` 把这条命令自己也数进去 ⇒ 永远 ≥1、永不退出。
+改法：方括号写法 `[.]venv/bin/python -m pytest`（或显式排除 $$ / 自身 PID）。
+与 §236⑤（`| tail` 后的 `$?` 是 tail 的）、以及 remove_worktree.sh 里 `grep -q` + SIGPIPE（§相关）同族：
+都是「检查命令自身污染了被查对象」。规矩：任何等待/计数循环，先用一次真实运行证明它能退出，再拿去挡别人的跑批。
+```
