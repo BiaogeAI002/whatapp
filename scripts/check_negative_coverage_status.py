@@ -1,0 +1,565 @@
+#!/usr/bin/env python3
+"""只读门禁：五种错误状态码的「可达基数」与「已覆盖」缺口。
+
+与 `check_negative_coverage_428.py` 的区别：428 那行是**可达口径**（每个声明
+428 的 operation 都能在代码里找到 throw/返回点）；401/403/404/409/422 这五行
+过去用的是**声明口径**——契约里写了就算，其中大量来自共享 `AUTH_ERROR_RESPONSES`
+/`ERROR_RESPONSES`/`PRECONDITION_RESPONSES` 的展开，并不代表该 handler 真能返回它。
+本脚本把分母换成可达口径，并给出三数：`reachable / covered / gap`。
+
+可达的判据（全部落在 `Service/app` 的代码上，不靠"声明里有"）：
+  * 字面量：handler 及其可解析被调方（同文件 helper、同包 `service.py` 函数，
+    深度 ≤3）里 `ServiceError(..., status_code=N)` / `HTTPException(status_code=N)`
+    / `Response(status_code=N)`；
+  * 守卫：调用 `_actor`/`_guard`/`_require_*` 等认证入口 → 401；调用
+    `check_csrf` / `_require_permission` / `_guard` → 403；调用
+    `_if_match_version` → 428（缺头）与 400（非法头）；
+  * 422：FastAPI 请求校验。仅当 handler 有受约束的参数（UUID/int/枚举/
+    `Query(...)` 带 ge/le/min_length 等）或 Pydantic 请求体时才算可达；
+    纯 `str` 路径参数不算——那种类型不校验，进不到 422。
+`M_SESSION` 本身是 `APIKeyCookie(auto_error=False)`，它**不会**自己抛 401，
+所以不按依赖名给 401，必须看 handler 里是否真调了 `_actor`/`_guard`。
+
+用法（仓库根）：
+    TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py [--json]
+第 1 行表头，其后每行 `status reachable covered gap`；428 行必须仍是
+`40 40 0`（回归校验，口径不许被这次改动改坏）。
+"""
+
+
+import ast
+import collections
+import json
+import os
+import re
+import sys
+import warnings
+
+warnings.filterwarnings("ignore", category=SyntaxWarning)
+
+LOCK = "Service/contracts/openapi.lock.json"
+TARGET = ("401", "403", "404", "409", "422", "428")
+METHODS = {"get", "post", "put", "patch", "delete", "head"}
+
+with open(LOCK, encoding="utf-8") as handle:
+    lock = json.load(handle)
+
+
+def lock_segments(path: str):
+    return tuple("{param}" if s.startswith("{") else s for s in path.strip("/").split("/"))
+
+
+ops = {}
+for path, item in lock["paths"].items():
+    for method, op in item.items():
+        if method in METHODS:
+            ops[(method, lock_segments(path))] = set(op.get("responses", {}))
+
+
+def expr_segments(node, params=None):
+    """把 URL 表达式拆成段：('lit', s) / ('param', name or None)。"""
+    params = params or {}
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        raw = node.value.split("?")[0]
+        return [("lit", s) for s in raw.strip("/").split("/")] if raw else []
+    if isinstance(node, ast.JoinedStr):
+        text = ""
+        for value in node.values:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                text += value.value
+            elif isinstance(value, ast.FormattedValue):
+                name = value.value.id if isinstance(value.value, ast.Name) else None
+                if name and name in params and isinstance(params[name], str):
+                    text += params[name]
+                else:
+                    text += "\x00" + (name or "") + "\x00"
+        out = []
+        for seg in text.split("/"):
+            if not seg:
+                continue
+            if "\x00" in seg:
+                parts = seg.split("\x00")
+                out.append(("param", parts[1] if len(parts) > 1 and parts[1] else None))
+            else:
+                out.append(("lit", seg))
+        return out
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return expr_segments(node.left, params=params) + expr_segments(node.right, params=params)
+    return []
+
+
+def seg_match(test_segs, lock_segs):
+    if len(test_segs) != len(lock_segs):
+        return False
+    for (kind, value), want in zip(test_segs, lock_segs):
+        if want == "{param}":
+            continue
+        if kind != "lit" or value != want:
+            return False
+    return True
+
+
+def url_binds(fn_node):
+    binds = {}
+    for node in ast.walk(fn_node):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if len(targets) != 1 or not isinstance(targets[0], ast.Name):
+            continue
+        segs = expr_segments(node.value)
+        if segs and segs[0] == ("lit", "api") and segs[1:2] == [("lit", "v1")]:
+            binds[targets[0].id] = segs
+    return binds
+
+
+def call_segments(call, fn_node, module_funcs, binds, depth):
+    func = call.func
+    if isinstance(func, ast.Attribute) and func.attr in METHODS and call.args:
+        arg = call.args[0]
+        if isinstance(arg, ast.Name) and arg.id in binds:
+            return [binds[arg.id]]
+        return [expr_segments(arg, params=bind_params(call, fn_node))]
+    if isinstance(func, ast.Attribute) and func.attr == "request" and len(call.args) >= 2:
+        arg = call.args[1]
+        if isinstance(arg, ast.Name) and arg.id in binds:
+            return [binds[arg.id]]
+        return [expr_segments(arg)]
+    if isinstance(func, ast.Name) and func.id in module_funcs:
+        callee = module_funcs[func.id]
+        params = bind_params(call, fn_node)
+        return helper_returns(callee, module_funcs, params, depth + 1)
+    return []
+
+
+def bind_params(call, fn_node):
+    """把调用点实参的字面量映射到被调函数的形参名。"""
+    func = call.func
+    if not isinstance(func, ast.Name):
+        return {}
+    callee = fn_node.get(func.id)
+    if callee is None:
+        return {}
+    names = [a.arg for a in callee.args.args]
+    out = {}
+    for name, arg in zip(names, call.args):
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            out[name] = arg.value
+    return out
+
+
+def helper_returns(fn_node, module_funcs, params, depth=0):
+    if depth > 4:
+        return []
+    binds = url_binds(fn_node)
+    out = []
+    for node in ast.walk(fn_node):
+        if not isinstance(node, ast.Return) or node.value is None:
+            continue
+        value = node.value
+        if isinstance(value, ast.Call):
+            out.extend(call_segments(value, module_funcs, module_funcs, binds, depth))
+        elif isinstance(value, ast.Name) and value.id in binds:
+            segs = binds[value.id]
+            out.append(subst(segs, params))
+    return out
+
+
+def subst(segs, params):
+    out = []
+    for kind, value in segs:
+        if kind == "param" and value in params and isinstance(params[value], str):
+            out.append(("lit", params[value]))
+        else:
+            out.append((kind, value))
+    return out
+
+
+def module_of(path):
+    rel = os.path.relpath(path, "Service")
+    return ".".join(rel[:-3].split(os.sep)) if rel.endswith(".py") else rel
+
+
+def param_values(fn_node):
+    """@pytest.mark.parametrize("name", ["a","b"]) 的字符串取值，用于代入 URL 段。"""
+    out = {}
+    for deco in getattr(fn_node, "decorator_list", []):
+        if not (isinstance(deco, ast.Call) and isinstance(deco.func, ast.Attribute)):
+            continue
+        if deco.func.attr != "parametrize" or len(deco.args) < 2:
+            continue
+        names = deco.args[0]
+        values = deco.args[1]
+        if not (isinstance(names, ast.Constant) and isinstance(names.value, str)):
+            continue
+        if not isinstance(values, (ast.List, ast.Tuple)):
+            continue
+        vals = [
+            el.value
+            for el in values.elts
+            if isinstance(el, ast.Constant) and isinstance(el.value, str)
+        ]
+        if vals:
+            out[names.value] = vals
+    return out
+
+
+def expand_segs(segs, pvals):
+    if not segs:
+        return []
+    results = [[]]
+    for kind, value in segs:
+        if kind == "param" and value in pvals:
+            results = [r + [("lit", v)] for r in results for v in pvals[value]]
+        else:
+            results = [r + [(kind, value)] for r in results]
+    return results
+
+
+def attr_urls(node, var_urls, module_funcs, binds):
+    """断言左侧表达式 -> 承载该请求的 URL 段列表。"""
+    if isinstance(node, ast.Name):
+        return var_urls.get(node.id, [])
+    if isinstance(node, ast.Call):
+        segs = call_segments(node, module_funcs, module_funcs, binds, 0)
+        return [segs] if segs else []
+    return []
+
+
+cov = set()
+attrib = collections.defaultdict(set)
+scanned_funcs = 0
+test_funcs = 0
+
+for root, _, files in os.walk("Service/tests"):
+    for name in files:
+        if not name.endswith(".py"):
+            continue
+        path = os.path.join(root, name)
+        try:
+            tree = ast.parse(open(path, encoding="utf-8").read())
+        except SyntaxError:
+            continue
+        module_funcs = {
+            node.name: node
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        """先用整个模块的函数表解析 helper（helper 可引用后面的定义）。"""
+        module = module_of(path)
+        for fn in module_funcs.values():
+            scanned_funcs += 1
+            binds = url_binds(fn)
+            var_urls = {}
+            for node in ast.walk(fn):
+                if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                    if len(targets) != 1 or not isinstance(targets[0], ast.Name):
+                        continue
+                    if not isinstance(node.value, ast.Call):
+                        continue
+                    segs_list = call_segments(
+                        node.value, module_funcs, module_funcs, binds, 0
+                    )
+                    if segs_list:
+                        pvals = param_values(fn)
+                        for one in segs_list:
+                            var_urls.setdefault(targets[0].id, []).extend(
+                                expand_segs(one, pvals)
+                            )
+                    else:
+                        segs = expr_segments(node.value)
+                        if segs and segs[0] == ("lit", "api"):
+                            var_urls.setdefault(targets[0].id, []).append(segs)
+            found = set()
+
+            def mark(segs_list, status):
+                for segs in segs_list:
+                    if not isinstance(segs, (list, tuple)) or not segs:
+                        continue
+                    if not all(isinstance(x, tuple) and len(x) == 2 for x in segs):
+                        continue
+                    for (method, lock_segs), codes in ops.items():
+                        if status in codes and seg_match(list(segs), lock_segs):
+                            found.add((method, lock_segs, status))
+
+            for node in ast.walk(fn):
+                if not isinstance(node, ast.Compare):
+                    continue
+                left = node.left
+                if isinstance(left, ast.Tuple):
+                    right = node.comparators[0]
+                    if isinstance(right, ast.Tuple):
+                        for litem, ritem in zip(left.elts, right.elts):
+                            if (
+                                isinstance(litem, ast.Attribute)
+                                and litem.attr == "status_code"
+                                and isinstance(ritem, ast.Constant)
+                                and isinstance(ritem.value, int)
+                            ):
+                                mark(attr_urls(litem.value, var_urls, module_funcs, binds), str(ritem.value))
+                elif (
+                    isinstance(left, ast.Attribute)
+                    and left.attr == "status_code"
+                    and isinstance(node.comparators[0], ast.Constant)
+                    and isinstance(node.comparators[0].value, int)
+                ):
+                    mark(
+                        attr_urls(left.value, var_urls, module_funcs, binds),
+                        str(node.comparators[0].value),
+                    )
+            if fn.name.startswith("test_"):
+                test_funcs += 1
+                node_id = f"{module}::{fn.name}"
+                for key in found:
+                    attrib[key].add(node_id)
+            cov |= found
+
+# ---------- 可达性：Service/app 里的 throw/return 点 ----------
+ROUTE_METHODS = {"get", "post", "put", "patch", "delete", "head"}
+GUARD_401 = {"_actor", "_guard", "_require_session"}
+GUARD_403 = {"check_csrf", "_require_permission", "_require_permissions", "_guard"}
+GUARD_428 = {"_if_match_version"}
+SCALAR_CONSTRAINED = {
+    "UUID", "int", "float", "datetime", "date", "Decimal", "bool", "EmailStr",
+}
+NON_MODEL = {"Request", "Response", "BackgroundTasks", "str", "bytes", "dict", "list"}
+CONSTRAINED_CALLS = {"Query", "Path", "Body", "Header", "Cookie", "Form", "Field"}
+CONSTRAINT_KW = {
+    "ge", "le", "gt", "lt", "min_length", "max_length", "pattern", "regex",
+    "min_items", "max_items",
+}
+SHARED_RESPONSES = ("AUTH_ERROR_RESPONSES", "ERROR_RESPONSES", "PRECONDITION_RESPONSES", "ONBOARDING_RESPONSES")
+
+
+def ann_name(node):
+    if node is None:
+        return None
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Subscript):
+        return ann_name(node.value)
+    if isinstance(node, ast.BinOp):
+        return ann_name(node.left) or ann_name(node.right)
+    return None
+
+
+def status_literals(call_node):
+    out = set()
+    for kw in call_node.keywords:
+        if kw.arg == "status_code" and isinstance(kw.value, ast.Constant):
+            if isinstance(kw.value.value, int):
+                out.add(str(kw.value.value))
+    return out
+
+
+def reachable(fn, universe, depth=0, seen=None):
+    """handler 及其可解析被调方（同包 api/service/commands/… 全部函数）里能产出的状态码。"""
+    seen = set() if seen is None else seen
+    if depth > 4 or fn in seen:
+        return set()
+    seen.add(fn)
+    out = set()
+    for node in ast.walk(fn):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+        if name is None:
+            continue
+        if name in GUARD_401:
+            out.add("401")
+        if name in GUARD_403:
+            out.add("403")
+        if name in GUARD_428:
+            out |= {"428", "400"}
+        out |= status_literals(node)
+        callee = universe.get(name)
+        if callee is not None and callee is not fn:
+            out |= reachable(callee, universe, depth + 1, seen)
+    return out
+
+
+def validation_reachable(fn):
+    """FastAPI 请求校验会返回 422 的条件：受约束参数或 Pydantic 请求体。"""
+    args = fn.args.args
+    pad = len(args) - len(fn.args.defaults)
+    defaults = [None] * pad + list(fn.args.defaults)
+    for arg, default in zip(args, defaults):
+        name = ann_name(arg.annotation)
+        if name in SCALAR_CONSTRAINED:
+            return True
+        if name and name[0].isupper() and name not in NON_MODEL:
+            return True
+        if isinstance(default, ast.Call) and isinstance(default.func, ast.Name):
+            if default.func.id in CONSTRAINED_CALLS:
+                if any(kw.arg in CONSTRAINT_KW for kw in default.keywords):
+                    return True
+    return False
+
+
+def norm_route(path):
+    return tuple(
+        "{param}" if seg.startswith("{") else seg
+        for seg in path.strip("/").split("/")
+        if seg
+    )
+
+
+reach = {}
+noise_only = {}
+api_files = []
+for root, _, files in os.walk("Service/app"):
+    for name in files:
+        if name.endswith(".py"):
+            api_files.append(os.path.join(root, name))
+
+for path in api_files:
+    try:
+        tree = ast.parse(open(path, encoding="utf-8").read())
+    except SyntaxError:
+        continue
+    pkg_dir = os.path.dirname(path)
+    universe = {}
+    for pkg_name in sorted(os.listdir(pkg_dir)):
+        if not pkg_name.endswith(".py"):
+            continue
+        try:
+            pkg_tree = ast.parse(open(os.path.join(pkg_dir, pkg_name), encoding="utf-8").read())
+        except SyntaxError:
+            continue
+        for node in pkg_tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                universe.setdefault(node.name, node)
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            universe.setdefault(node.name, node)
+    router_prefix = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if not isinstance(target, ast.Name) or not isinstance(node.value, ast.Call):
+            continue
+        callee = node.value.func
+        cname = callee.id if isinstance(callee, ast.Name) else getattr(callee, "attr", None)
+        if cname != "APIRouter":
+            continue
+        prefix = ""
+        for kw in node.value.keywords:
+            if kw.arg == "prefix" and isinstance(kw.value, ast.Constant):
+                if isinstance(kw.value.value, str):
+                    prefix = kw.value.value.rstrip("/")
+        router_prefix[target.id] = prefix
+    for fn in tree.body:
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for deco in getattr(fn, "decorator_list", []):
+            if not (isinstance(deco, ast.Call) and isinstance(deco.func, ast.Attribute)):
+                continue
+            method = deco.func.attr
+            if method not in ROUTE_METHODS:
+                continue
+            if not deco.args:
+                continue
+            route_arg = deco.args[0]
+            if not isinstance(route_arg, ast.Constant) or not isinstance(route_arg.value, str):
+                continue
+            route = route_arg.value
+            owner = deco.func.value.id if isinstance(deco.func.value, ast.Name) else "router"
+            prefix = router_prefix.get(owner, "")
+            if route.startswith("/api/v1"):
+                full_route = route
+            else:
+                full_route = "/api/v1" + prefix + route
+            key = (method, norm_route(full_route))
+            found = reachable(fn, universe)
+            for kw in deco.keywords:
+                if kw.arg != "dependencies" or not isinstance(kw.value, (ast.List, ast.Tuple)):
+                    continue
+                for el in kw.value.elts:
+                    if not (isinstance(el, ast.Call) and isinstance(el.func, ast.Name)):
+                        continue
+                    if el.func.id != "Depends" or not el.args:
+                        continue
+                    dep = el.args[0]
+                    dep_name = dep.id if isinstance(dep, ast.Name) else getattr(dep, "attr", None)
+                    if dep_name in universe:
+                        found |= reachable(universe[dep_name], universe)
+            if validation_reachable(fn):
+                found.add("422")
+            reach.setdefault(key, set()).update(found)
+            for kw in deco.keywords:
+                if kw.arg != "responses":
+                    continue
+                text = ast.unparse(kw.value)
+                explicit = set()
+                if isinstance(kw.value, ast.Dict):
+                    for k in kw.value.keys:
+                        if isinstance(k, ast.Constant) and isinstance(k.value, int):
+                            explicit.add(str(k.value))
+                if any(name in text for name in SHARED_RESPONSES):
+                    for status in TARGET:
+                        if status not in explicit:
+                            noise_only.setdefault(key, set()).add(status)
+
+print(f"main_ops={len(ops)} scanned_funcs={scanned_funcs} test_funcs={test_funcs}")
+print(f"routes_scanned={len(reach)} api_files={len(api_files)}")
+print("status reachable covered gap")
+rows = {}
+for status in TARGET:
+    declared_ops = [k for k in ops if status in ops[k]]
+    reachable_ops = [k for k in declared_ops if status in reach.get(k, set())]
+    covered_ops = [k for k in declared_ops if (k[0], k[1], status) in cov]
+    covered_reachable = [k for k in covered_ops if k in reachable_ops]
+    gap = [k for k in reachable_ops if k not in covered_ops]
+    rows[status] = {
+        "reachable": len(reachable_ops),
+        "covered": len(covered_reachable),
+        "gap": len(gap),
+        "gap_ops": gap,
+        "covered_but_not_reachable": [f"{m.upper()} /{ '/'.join(s)}" for (m, s) in covered_ops if (m, s) not in reachable_ops],
+    }
+    print(
+        f"  {status} {len(reachable_ops):4d} {len(covered_reachable):4d} {len(gap):4d}"
+    )
+
+print("\n缺口（reachable − covered）前 10：")
+for status in ("401", "403", "404", "409", "422"):
+    ops_gap = rows[status]["gap_ops"]
+    print(f"  [{status}] gap={len(ops_gap)}")
+    for method, segs in ops_gap[:10]:
+        print("    MISSING", status, method.upper(), "/" + "/".join(segs))
+
+print("\n共享响应继承噪音（声明来自共享 dict 展开、且代码里不可达）：")
+noise_total = 0
+for status in ("401", "403", "404", "409", "422"):
+    items = []
+    for key, statuses in noise_only.items():
+        if status in statuses and key in ops and status in ops[key]:
+            if status not in reach.get(key, set()):
+                items.append(key)
+    noise_total += len(items)
+    print(f"  [{status}] noise={len(items)}", end="")
+    if items:
+        print("  例:", ", ".join(f"{m.upper()} /{'/'.join(s)}" for m, s in items[:3]))
+    else:
+        print()
+print(f"  噪音合计={noise_total}（声明口径里并不代表该 handler 能返回的状态）")
+
+print("\n覆盖了但不可达（说明可达判据偏保守，需人工看）：")
+for status in ("401", "403", "404", "409", "422"):
+    lst = rows[status]["covered_but_not_reachable"]
+    if lst:
+        print(f"  [{status}] {len(lst)} 例:", "; ".join(lst[:5]))
+
+if "--json" in sys.argv:
+    print(
+        json.dumps(
+            {s: {k: v for k, v in rows[s].items() if k != "gap_ops"} for s in rows},
+            ensure_ascii=False,
+            indent=1,
+        )
+    )
