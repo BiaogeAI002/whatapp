@@ -653,7 +653,7 @@ flowchart LR
 | --- | --- | --- |
 | `privacy` + `conversations` | `e1ec368`（与落地树代码面 0 行差） | 284 passed / exit 0 / 368.88s，四行 `[clean_tables]` 全 `[]`，nodeid 集合双向差 0 |
 | `retention` | `da7b21ce`（落地树） | 9 passed / exit 0 / 18.55s，四行全 `[]`，xml tests=9/failed=0/error=0/skipped=0 |
-| `contracts` | `e1ec368` | 102 passed / exit 0，**只证未被连带打坏，不代表清表逻辑** |
+| `contracts` | 树 `f912f48`（`main@4c50e5b`；与现行 main 代码面 0 行差） | 103 passed / exit 0 / 19.72s，`tests=103 / failures=0 / errors=0 / skipped=0`，**只证未被连带打坏，不代表清表逻辑**；旧 102 作废、不能往上加（`5b367eb` 新增 `test_d10_message_error_code_contract.py` 贡献 3 条）；本目录不出「起始多出表」行、只出结束态两行属正常（不用根 `clean_tables` 夹具） |
 | 失败轮次 hook | `939ece3` | 1 failed / 7 passed，四行照打（证明失败时收尾复查不被跳过） |
 | 其余 integration 目录 | — | **`not_run`** |
 
@@ -662,5 +662,7 @@ flowchart LR
 1. **「按已跑集合，main 无已知失败」不等于全绿**：上表只覆盖列出的目录与树；其余 integration 目录为 `not_run`。
 2. `[clean_tables]` 四行的判据：`起始多出表` / `结束态多出表` / `结束态缺失表` 任一非空，或出现 `结束态复查=SKIPPED`，即记「不可验收」——用例全绿也不行。
 3. 同一主题多次运行，xml 文件名必须带树号：今晚 `/var/tmp/be-ct7k2-retT.xml` 被覆盖过一次，前一份在 `f79bae3` 上的结果因此只剩口述、不可复核。
+4. **引用四行必须同时记该轮加载的夹具版本**：回执要写清 `Service/tests/conftest.py` 的 blob；它不等于 `9eede357…`（main 版）时，四行一律标「夹具非 main 版、**不可作验收证据**」。
+5. **共享检出不跑 `-n`**：命令行里出现 `-n` / `--dist` 就不许在共享检出执行，`-n` 只在独立 worktree 里，建库/清库都放外部 runner；任何 `-n` 跑法结束后 `SHOW DATABASES LIKE 'wa_xdist_%'` 必须为空，非空即该轮不可验收。2026-11-27 20:00–20:20 共享检出的 `conftest.py` 被反复改成未定稿的 xdist WIP（至少 `35bfd5b5` / `39ca058` / `3a39acc` 三种 blob），**那段时间在共享检出跑出的四行不作证据**。实测补充：能否跑 `-n` 取决于**那棵树自己的 `.venv`** 能否 `import xdist`，既不只看 `pyproject`，也不看别处的 `.venv`。
 
 本条只落验收声明，不改变任何 DEC/T/AC 状态。
