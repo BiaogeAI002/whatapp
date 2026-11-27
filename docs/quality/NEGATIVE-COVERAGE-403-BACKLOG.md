@@ -62,9 +62,9 @@
 路径一律省略 `/api/v1` 前缀，`{p}` 表示路径参数段（`{param}`）。来源列的点分路径相对 `Service/app/modules/`。
 | 模块 | op | 403 来源（行号） | 判定 |
 | --- | --- | --- | --- |
-| `announcements` | `GET/announcements/organizations` | `perm announcements/api.py:45` | 可达 |
-| `announcements` | `DELETE/announcements/{param}` | `perm announcements/api.py:45` | 可达 |
-| `announcements` | `PATCH/announcements/{param}` | `perm announcements/api.py:45` | 可达 |
+| `announcements` | `GET/announcements/organizations` | `perm announcements/api.py:45` | **COVERED @ 2fa12f8** |
+| `announcements` | `DELETE/announcements/{param}` | `perm announcements/api.py:45` | **COVERED @ 2fa12f8** |
+| `announcements` | `PATCH/announcements/{param}` | `perm announcements/api.py:45` | **COVERED @ 2fa12f8** |
 | `api-keys` | `DELETE/api-keys/{param}` | `perm developer/api.py:49` | 可达 |
 | `api-keys` | `POST/api-keys/{param}/rotate` | `perm developer/api.py:49` | 可达 |
 | `auth` | `POST/auth/mfa/enrollments` | `origin identity/api.py:436 in start_enrollment()` | 可达 |
@@ -84,11 +84,11 @@
 | `contact-imports` | `POST/contact-imports/{param}/confirm` | `perm contact_imports/api.py:43` | 可达 |
 | `contact-imports` | `PATCH/contact-imports/{param}/row-resolutions` | `perm contact_imports/api.py:43` | 可达 |
 | `contact-imports` | `GET/contact-imports/{param}/rows` | `perm contact_imports/api.py:43` | 可达 |
-| `contacts` | `GET/contacts/{param}` | `perm contacts/api.py:36` | 可达 |
-| `contacts` | `PATCH/contacts/{param}` | `perm contacts/api.py:36` | 可达 |
-| `contacts` | `GET/contacts/{param}/consents` | `perm contacts/api.py:36` | 可达 |
-| `contacts` | `POST/contacts/{param}/consents` | `perm contacts/api.py:36` | 可达 |
-| `contacts` | `POST/contacts/{param}/opt-out` | `perm contacts/api.py:36` | 可达 |
+| `contacts` | `GET/contacts/{param}` | `perm contacts/api.py:36` | **COVERED @ ad06016** |
+| `contacts` | `PATCH/contacts/{param}` | `perm contacts/api.py:36` | **COVERED @ ad06016** |
+| `contacts` | `GET/contacts/{param}/consents` | `perm contacts/api.py:36` | **COVERED @ ad06016** |
+| `contacts` | `POST/contacts/{param}/consents` | `perm contacts/api.py:36` | **COVERED @ ad06016** |
+| `contacts` | `POST/contacts/{param}/opt-out` | `perm contacts/api.py:36` | **COVERED @ ad06016** |
 | `content-presets` | `GET/content-presets/{param}` | `perm content_presets/api.py:36` | 可达 |
 | `conversations` | `GET/conversations/{param}/reply-bases` | `perm conversations/api.py:51` | 可达 |
 | `dashboard` | `GET/dashboard` | `perm workspace/api.py:37 (inline _require_tenant_read)` | 可达 |
@@ -149,6 +149,15 @@
 - `39c479a → 2fa12f8`（announcements 三格：`organizations` / `PATCH` / `DELETE`）已合入：`403` covered `106→109`、缺口 `80→77`，`announcements` 三行清空。
 - `906c6af → ad06016`（contacts 五格）已合入：`403 186/114/72`（缺口 `77→72`）。该 SHA 上实测两次扫描逐位相同、`git rev-parse HEAD` 前后一致；其余五行逐位未动（`401 189/100/89`、`404 123/64/59`、`409 87/79/8`、`422 182/69/113`、`428 40/40/0`）。
 - 因此**当前缺口 72 的逐格清单不在本文**：本文表是 `5123b01` 快照。要引用当前缺口，按第 0 条现跑重取，不要拿 80 减 8 当清单。
+
+### 4.1 已落地（已从缺口移除，判定列标 `COVERED @ <落地 SHA>`）
+
+| 落地 SHA | 格 | 测试文件 |
+| --- | --- | --- |
+| `2fa12f8` | `announcements` 3 格：`GET /organizations`、`PATCH /{p}`、`DELETE /{p}` | `Service/tests/integration/announcements/test_403_announcements_rbac.py` |
+| `ad06016` | `contacts` 5 格：`GET /{p}`、`PATCH /{p}`、`GET /{p}/consents`、`POST /{p}/consents`、`POST /{p}/opt-out` | `Service/tests/integration/validation/contacts/test_contacts_403.py` |
+
+标了 `COVERED` 的 8 行**不要再写同格用例**；要复核只跑上面两个文件。其余 **72 行仍是 `@ 5123b01` 的缺口快照**，逐格写入前先按第 0 条现跑，确认该格还在缺口里（今晚已出现两次同一格两人各写一遍）。
 
 ## 5. 一条口径核销
 
