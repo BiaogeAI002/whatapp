@@ -1,5 +1,103 @@
 # 文档工作记录
 
+## 2026-11-28：428 负向用例链收口（`ac20f56`/`896bf08`/`d6efcf6`/`ec7fbea` → `5687875`/`f345651`/`c4bbde6`/`45fa326`，产品面全程 0 行）
+
+- 四笔的落地与实测面（**绑各自 merge commit，不绑当前 main**；文件数/行数均来自 `git show --numstat <merge>`，
+  `product` = `Service/app`+`migrations`+`vue/admin/src`+`packages` 的 `--numstat` 行数）：
+  - `ac20f56` → **`5687875`**：`quick_replies/test_quick_replies_api.py` **25/0** +
+    `settings/test_branding_api.py` **31/0** = **+56**，`product=0`。
+  - `896bf08` → **`f345651`**：`jobs/test_job_retry_api.py` **46/0** +
+    `platform_jobs/test_platform_job_commands.py` **50/0** = **+96**，`product=0`。
+  - `d6efcf6` → **`c4bbde6`**：`campaigns/test_f11_01a_api.py` **39/0** +
+    `privacy/test_privacy_request_api.py` **66/0** = **+105**，`product=0`；blob
+    `428d113aa8b608399308fef0534441a2dadd6379` / `0175caa5ae057a13c41aebce931a9b159b2ad898`。
+  - `ec7fbea` → **`45fa326`**：`conversations/test_conversation_api.py` **43/0**，`product=0`；blob
+    `bc429c06d186006fe14ecd161e13a2701abe41dd`。补的是 `POST /conversations/{param}/assign`
+    缺 `If-Match` → **428** 的行为断言（此前只有读 lock 的声明检查），正好是 v3 扫描出来的最后一格。
+- 计数（**谁跑、追没追上合并**）：
+  - `ac20f56`：QA2 在现行 main 上两文件 **`37 passed / exit 0 / 57.67s`**、四行 `[clean_tables]` 全 `[]`；
+    RED = 把 `quick_replies/api.py` disable handler 的 `_if_match_version` 换常量 `1` →
+    `1 failed, 14 deselected`，nodeid 是 `test_disable_quick_reply_without_if_match_is_428`，还原后 blob 与 HEAD 一致。
+  - `d6efcf6`：QA2 两文件合并跑 **`63 passed`（privacy 10 + campaigns 53）/ 132.44s / exit 0**；
+    QA 事后独立跑 **`63 passed, 5 warnings in 85.35s` / exit 0 / junit `tests=63`**，两文件 blob 与 main 逐字相同
+    （耗时差 47s 是机器负载，不是用例差异）。三条新 nodeid 逐个 `ok`：
+    `test_validate_campaign_without_if_match_is_428_not_state_conflict`、
+    `test_approve_without_if_match_is_428_not_decision_conflict`、
+    `test_reject_without_if_match_is_428_not_decision_conflict`。
+  - `ec7fbea`：QA 独立 **`11 passed, 2 warnings in 17.40s` / `PYTEST_EXIT=0`** / junit `tests=11`，
+    nodeid `test_assign_conversation_without_if_match_is_428` = `ok`，同文件 `test_conversation_patch_and_assign_use_cas`
+    也 `ok`（说明没把旧用例改弱）；QA2 自己那轮 `11 passed / 13.48s`。
+  - **`896bf08`：测试QA 独立计数 `jobs 8 + platform_jobs 42 = 50 passed`**，junit
+    `tests=50 / failures=0 / errors=0 / skipped=0`（`/home/biaogeai002/.dsh/bot/workspace/qa-b2-9d18/both.xml`，
+    `timestamp 00:19:40`、落盘 `00:20`；分件 `jobs.xml tests=8`、`pjobs.xml tests=42`）。
+    nodeid `test_missing_if_match_precedes_state_guard` 及其 `[cancel]`/`[retry]` 参数化全在通过集里。
+    **该 junit 早于合并（`00:21:27`）约 1 分钟**，但这条仍记为「先合后验」——
+    因为群里那份汇总回执是在合并**之后**才发的，两个判据（产物时点 / 回执时点）分开写，别混成一个。
+    （更正：本条初版把这一笔写成 `not_run`，是错的——当时我只查了群内汇总、没查产物目录；经计划Plan 指出后按产物改正。）
+- **`d6efcf6` 是第 5 次「先合后验」，照实记**：它 `00:26:38` 合入时群里只有 QA2 自测数，QA 独立计数是
+  **合并之后**补的；结果一致（`63 passed`），但顺序违规是事实，不写成「已验证后合并」。
+- **一处「假 RED」必须记（比红更危险的是假的绿）**：QA2 破坏 `conversations/api.py:223` 时，
+  锚点 `version = _if_match_version(request)` 在文件里命中 **3 处**，其脚本 `assert count==1` 直接中止、
+  产品文件未被改动，那一轮跑出 `1 passed` —— **这不是「用例没抓住」，是破坏根本没生效**。
+  换成带 `_guard(request, "conversations.assign", …)` 的上下文唯一锚点后才得到真 RED
+  （`1 failed, 10 deselected`，形态是「缺头居然指派成功、返回带数据的 200」）。还原后 `api.py` 反向替换命中 1 处、
+  blob `f5fd5416…` = HEAD、产品 diff 0 行、复绿 `11 passed`。
+- 边界：这一串只覆盖「缺 `If-Match` → 428」与「不降级成状态冲突/静默成功」这一族断言；
+  `428` 覆盖到 **40/40** 的**静态**结论由扫描器给出（见下一条 tooling 条目）。
+  **补记（同日、在本节写作之后）**：逐项对账已完成——测试QA 按 `--json` 的 **44 个去重 nodeid** 一次性真跑，
+  junit **`tests=46 / failures=0 / errors=0 / skipped=0`**（`qa-recon-9c31/recon.xml`，
+  sha256 `1d861c9854112d8118cafc9cf9400a1c8f34f42e8d8e0aec65783df1ae4e230f`），
+  静态与 junit 通过集**双向差集均为空**、40 个 operation 每个至少一个 nodeid；
+  `44 + 2 = 46` 的参数化来源是 `platform_jobs` 两个函数的 `[cancel]`/`[retry]`。
+  所以「对账 `not_run`」只对**本节写作时点**成立，**现状是已对账**。
+- 证据：上述运行日志与 junit 均在 `/var/tmp`、Bot workspace（**仓库外本机私有底稿，仓库内不可复核**）；
+  仓库内可复核的是每笔的 numstat、blob 与 `product=0`，以及仓库内的扫描脚本本身。
+- not_run：我本人未跑 pytest（所有 `passed` 数均为回执值）。
+- 合并：四笔分别为 `5687875`、`f345651`、`c4bbde6`、`45fa326`（均已在 `main`）。
+
+## 2026-11-28：428 负向覆盖扫描器入库（`1d58bfb` → `0e7f2ac`，tooling +340）——`40/40` 从此可在仓库内复现
+
+- `main@0e7f2ac`（merge commit，父 `45fa326` + `1d58bfb`）：2 文件 **+340/−0** ——
+  `scripts/check_negative_coverage_428.py`（**331/0**，blob `d49adb74f3cd7ebc5c1b00962fe326d7fc0203c9`）、
+  `scripts/README.md`（**9/0**，blob `b93a315a7837d7d09bdfb69e4528cb2c1a7cde2e`）。
+  **tooling 笔，产品/测试 0 行**（`Service/app`、`migrations`、`vue/admin/src`、`packages` 的 `--numstat` 空输出）。
+- **为什么这一笔比用例链重要**：脚本此前只存在 QA2 的 workspace（`~/.dsh/bot/workspace/qa2-negcov-2358/scan428-v3.py`），
+  所以「40/40」**无法从仓库复现**；入库后跑法固定一条命令。**我自己在 `main@0e7f2ac` 上跑了一遍**
+  （`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_428.py`，exit 0，只读 lock 与 `Service/tests/`、不建库）：
+  ```
+  main_ops=205 scanned_funcs=2575 test_funcs=1708
+  status declared covered uncovered
+    401  203   47  156
+    403  203   79  124
+    404  203   65  138
+    409  203   96  107
+    422  205   54  151
+    428   40   40    0
+  428 uncovered = 0
+  ```
+- 这个 `428 40 40 0` 与 QA 在「main + `1d58bfb`」树上跑出的 `40 39 1`（当时 `ec7fbea` 还没合）
+  形成对照：加上 `assign` 用例后 `scanned_funcs`/`test_funcs` 各 +1、`MISSING` 行消失。
+  另五点（`401/403/404/409/422`）= `47/79/65/96/54`，与计划Plan 记的逐行一致，说明**脚本入仓后同一份代码没有漂移**。
+- **口径警告（会误导后来人）**：v3 不只改 `428` 一行，其它状态码的数也在变（例如 `422 43→54`）；
+  所以**引用这些数必须带扫描器版本**，v2 与 v3 的数字**不能并列成趋势**，否则会被读成「覆盖率回退」。
+- 边界：这是**静态**口径。`428 40/40` 只说明「每个声明了 428 的 operation 都能在测试里找到一条归属断言」，
+  **不等于**这些断言都被真跑过、也不等于通过；「静态展开 == junit 展开」的对账 `not_run`（在飞）。
+- not_run：我未跑 pytest；只跑了这一个只读扫描脚本。
+- 合并：`0e7f2ac`（`main`）。
+
+## 2026-11-28：`ConnectionsView` 能力错误断言收窄到自己的详情抽屉（`ba73fd1` → `3cd1719`，test-only +7/−2）
+
+- `main@3cd1719`（merge commit，父 `5687875` + `ba73fd1`）：`vue/admin/tests/ConnectionsView.test.ts` **+7/−2**，
+  blob `ea606be47d89fdd10d5f1420c84c63b6d4efc827`，产品 0 行。
+- 改的是什么：原断言打在 `document.body.textContent` 上（含 `not.toContain('演示')`）。由于**其它测试文件也往
+  `document.body` 里 teleport 弹层/抽屉**，这条 body 级负向断言会**按文件执行顺序**红/绿，而不是按本页行为。
+  改成先取本页详情抽屉 `document.body.querySelector('.el-drawer')`（并断言它必须存在），再断言抽屉文本
+  含 `HTTP 403 · FORBIDDEN · 权限不足 · trace_id=trace-capability`、且 `not.toContain('演示')`。
+- 一句话：**这不是「去掉断言」，是把断言限定到被测组件的作用域**；body 级断言在多文件同进程下等于随机。
+- 验证：test-only、产品 0 行；本条 `not_run` —— 写作时群里没有这笔的独立 `Test Files/Tests` 回执，我未跑 vitest。
+- 证据：仓库内可复核的是 `--numstat` 与 blob；修改前后行号与文本见 `git diff 3cd1719^1 3cd1719 -- vue/admin/tests/ConnectionsView.test.ts`。
+- 合并：`3cd1719`（`main`）。
+
 ## 2026-11-27：`LayoutView`/`RolesView` 函数缺口补测（`243d29e` → `809da49`，test-only +179）——**先合后验，记录在案**
 
 - `main@809da49`（merge commit，父 `1652f70` + `243d29e`）：2 个测试文件合计 **+179/−0** ——
