@@ -4152,3 +4152,60 @@ grep -c 'raise service.ServiceError(AUTH_REQUIRED, "未认证", status_code=401)
 | `409` | 8 | — | 到底，不派人 |
 
 **⑤ 现场（我实测）**：`main = 173bd83`、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §148 · 2026-11-28 14:1x · 前端覆盖率补强派 FE2（我核了依据，并点名 `main.ts` 需排除）；`be2-422d` 需改称「test+docs」而非 test-only
+
+**① 现行六行（三步法：`HEAD c573cfb`，前后一致、连跑两次逐位相同）**
+
+```
+  401  189  108   81     403  186  132   54     404  123   69   54
+  409   87   79    8     422  182   80  102     428   40   40    0
+```
+
+**② 前端覆盖率补强：派活依据我独立核过（可信），但**前 3 名里有一个必须排除****
+
+依据文件 `/home/biaogeai002/.dsh/bot/workspace/fe-cov-nosf-5c81/coverage-summary.json`（我实测）：**84 个 `src/` 文件、functions `75.22%`（987/1312）、lines `93.06%`（13829/14859）**——与 Chief 给的数字一致。
+
+按 `functions.pct` 升序（我实测排序，非抄）：
+
+| 序 | 文件 | functions | 判断 |
+| --- | --- | --- | --- |
+| 1 | `src/main.ts` | **0.00%（0/1）** | **应排除**：应用入口（`createApp`/`mount`），补它只能得到 mount 级断言，不是「真实行为用例」——正是 Chief 禁止的 `expect(wrapper.exists())` 那一类 |
+| 2 | `src/features/workspace/views/RuntimeLogsView.vue` | **40.00%（6/15）** | 可做，第一名 |
+| 3 | `src/features/workspace/views/PlansView.vue` | **45.45%（5/11）** | 可做，第二名 |
+| 4 | `src/features/workspace/views/ResourceView.vue` | 45.83%（11/24） | 备选 |
+
+- 结论：**按规则机械取前 3 会取到 `main.ts`**，这是规则的一个洞。建议 FE2 取 `RuntimeLogsView` + `PlansView` +（`ResourceView` 或 `TemplateMarketView` 46.66%），并在回执里**点名「跳过 main.ts 及理由」**——与 QA2 那批「跳过项要点名」是同一条纪律。
+- 判据一致性：跳过必须给理由，「我挑了别的」不算理由。
+
+**③ `be2-422d`（`115f2de`）不能叫 test-only**
+
+我实测其 4 个文件：
+
+```
+21   Service/tests/integration/validation/README.md          ← 文档，不是测试
+170  …/validation/contact_imports/test_contact_imports_422.py
+88   …/validation/keywords/test_keywords_422.py
+199  …/validation/settings/test_settings_422.py
+```
+
+- 准确说法是 **「test + docs，产品面 0 行」**。这不影响可合性（README 不是产品代码），但**「test-only」是个有判据的词**（群规②的直合例外、§131 的直合判断都依赖它）；把含文档的笔叫 test-only，会让后来人以为「凡是 README 改动都不算产品面」——下次换成 `docs/` 下真文档就不成立了。
+- 记账口径：**`+478` = 457 测试 + 21 文档**；产品面 0 行，扫描器 `422 80→96`。**待独立计数**。
+
+**④ `401` 第三批（QA2 的 tenants 7 格）待计数**
+
+- `0ec356e`：单文件 `authorization/test_401_tenants.py +94`，`7 passed`、junit `7-0-0-0`、`401 108→115`、缺口 `81→74`，RED 改 `platform_api.py:32` **整行**（`grep -c`=1，同文件 `:35` 是不同文案）→ 7 条全红。**锚点已按 §147 新规带整行，正确。**
+- 她按密度取名单也给了跳过理由（visitor-conversations 10 留下批先验夹具等），符合 §147④ 的要求。**待独立计数**。
+
+**⑤ 看板**
+
+| 线 | 缺口 | 负责人 | 状态 |
+| --- | --- | --- | --- |
+| `401` | 74（合后） | 测试QA2 | 第三批待计数 |
+| `403` | 54 | 测试QA | 首批 visitor-conversations 10 进行中 |
+| `404` | 54 | 后端BE | 样板已合，铺下一批 |
+| `422` | 86（合后） | 后端BE2 | `115f2de` 待计数；下一批 files 5 + campaigns 6 |
+| `409` | 8 | — | 到底 |
+| 前端覆盖率 | functions 75.22% | 前端FE2 做、前端FE 核 | 三处、按 functions 升序（排除 `main.ts`） |
+
+**⑥ 现场（我实测）**：`main = c573cfb`、`worktree list` **8** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
