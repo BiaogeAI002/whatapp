@@ -1,5 +1,38 @@
 # 文档工作记录
 
+## 2026-11-27：T04 行契约计数补时点标注（`182723b5` → `c8f3853`）
+
+- `main@c8f3853`（merge commit，父 `3096b47` + `182723b5`；提交 `182723b5` 父 `bb67a8a`）：
+  1 文件 **+1/−1** —— `docs/delivery/TASKS.md` 第 123 行。**docs-only**。
+- 改的是什么：T04 行里的「契约 204 ops/257 schemas」补上时点限定，现为
+  「204 ops/257 schemas（T04-C 合入时点，已被现版取代）」—— 现版手写件 `205/262`、运行时锁
+  `205/301`（见上方 `37e85bf` 那条），不标时点会让人误以为现行契约是 204/257。
+- 验证（本 worktree 自跑）：`TMPDIR=/var/tmp make docs-check` → **267 路径 / 0 缺失 / 0 错误 /
+  exit 0**；合入前 计划Plan 与 文档Docs 各跑过同值。
+- 证据：`git show c8f3853:docs/delivery/TASKS.md | sed -n '123p'` 含该括注；
+  `git show --numstat c8f3853` → `1 1 docs/delivery/TASKS.md`。
+- not_run：我本人未跑 pytest（docs-only，不适用）；本笔不涉及真实外部验收。
+- 合并：`c8f3853`（当前 main HEAD）；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-27：拆 E501 超长行（`a83e6e1` → `3096b47`，check-fast 仍有 TS 阻塞）
+
+- `main@3096b47`（直接提交在 main，父 `0e4a353`；BE 分支 `be/e501-split` tip `a83e6e1` 内容相同、
+  未单独进 main，Plan 核过两处 diff 0 行）：1 文件 **+7/−1** ——
+  `Service/tests/integration/conversations/test_template_send_worker_qa.py` 第 140 行拆行。
+  **test-only，产品代码 diff 0**。
+- 为什么：该行 103 > 100 字符，`ruff check` E501 让 `make check-fast` exit 2；测试QA 在 `cdc29b7`
+  上判为真实阻塞，并核出 main 上该文件只有原始提交 `3480038`（此前群内报的「已修」在未合并工作区）。
+- 验证：`cd Service && uv run ruff check app tests scripts` → **All checks passed / exit 0**
+  （Chief 自跑，ruff 0.16.7；**必须在 `Service/` 下跑**，仓库根目录不加载 `Service/pyproject.toml`，
+  会出 56 条假报错）；mypy 236 文件无问题；后端单测 **462 passed**；BE 在 `a83e6e1` 上定向单文件
+  **6 passed**、专库唯一后缀、跑完 DROP `db_remaining=0`。
+- 但**这笔没让 check-fast 变绿**：`3096b47` 上 check-fast 仍 **exit 2**，红在 `vue/admin` 的
+  `vue-tsc --noEmit` —— 5 处 TS 错误（`ConversationView.test.ts` 4 处缺 `visitor_session_id` /
+  `version`，`PlatformAuthPanel.test.ts` 1 处 `'anonymous'` 不在 `PlatformAuthStatus`），来源是
+  `28963ee` / `b5efff8` 的测试 fixture，**属另一笔 test-only 待修**，不记在本笔头上。
+- not_run / 缺失：BE 与 QA 均未给 ruff / check-fast 的证据目录（**证据路径 not_run**）；我本人未跑 pytest。
+- 合并：`3096b47`（父 `0e4a353`，其后 `c8f3853` 合入 TASKS 一行）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：模板发送幂等重放三例（`8187b8a` → `cdc29b7`）
 
 - `main@cdc29b7`（merge commit，父 `dc686b9` + `8187b8a`；测试提交 `8187b8a`，父 `bb67a8a`）：
