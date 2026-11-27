@@ -1224,3 +1224,26 @@ FAILED connections/…::test_patch_connection_without_if_match_is_428
 - **这一轮 RED 的形态比「逐条去 handler 调用」更硬**：破坏的是**共享助手**（`identity/api.py` 的缺头分支），两个不同模块的用例同时红 ⇒ 证明这四条不是各自 mock 出来的假守卫，而是真走同一条生产路径。反过来说，**共享助手也是单点**：它坏，38 个端点一起坏——这正是 §47 里「`>=1` 阈值」那类「一处静默、全局静默」风险的同一家族，写在这里备查。
 - **口径边界**：上表「带正确版本 → 不是 428」的反向断言是这四条能立住的关键；只断 428 会与 409 `VERSION_CONFLICT` 混淆。此前已在团队记忆里定过这条（「只断状态码不够」），此处是该规则第一次在四个端点同时落地。
 - 现场：专库 `chief_428_1795792233_test` 删前 conns=0、按全名 DROP，`%!_test` = `[]`；临时树 `/var/tmp/chk-428`、`/var/tmp/chk-login` 已 remove + prune。
+
+## 五十五、2026-11-27 深夜归档（DeveloperView 六条落地 + 两棵临时树清理授权）
+
+**落地链**：`9a9cd84bc3028ccb1533b963b67da77aee6fb8fb`（父 `aa57792`，`test(admin): cover DeveloperView download, filter and guard branches`）→ 合并笔 **`104bf6b858bc98d3982be5ed4aa6447d59827003`**（父 `36a3fdd` + `9a9cd84`）。
+
+```
+合并树（main 与 QA 绑定的同一棵）：bb3ee3fcb1f673d6fcd67f08a2df1e93fa3d2a15
+numstat：112 0  vue/admin/tests/DeveloperView.test.ts      产品面（src+packages+Service/app）= 0 行
+blob fa4e4dc7625521d18e94a491f0f2f8a8c167d045  9179 字节     用例 3 条 → 9 条
+```
+- **QA 独立计数（绑本次合并树，即「QA 跑的就是合进来的这棵树」）**：`@bb3ee3fc` → `Test Files 1 passed (1)` / `Tests 9 passed (9)` / `PIPE_EXIT=0`（junit `tests=9 failures=0`）；`LoginView.test.ts` 补的先合后验 `@f232ecb` → `Test Files 1 passed (1)` / `Tests 8 passed (8)` / `exit 0`（该文件 blob `66a9acd1…` 在 `f232ecb` 与 main 上逐字相同）。
+- **QA 还独立验了一条「修好后的守卫真能抓」**：删 `DeveloperView.vue:48` 的 `if (authStore.status !== 'authenticated') return`（保留 `canRun`）→ `1 failed | 8 passed`，唯一红的是 `does not load connections when the session is not authenticated`；`git checkout --` 还原后 `src_diff_vs_main=0`。这条正是对 §"假 RED 两种形态"的正面复核：FE 最初用 `session: undefined` 时被第二道 `canRun` 顶住，改成「unauthenticated + 全权限 session」后才只剩一道守卫决定结果。
+- `docs-check`：267 paths / missing 0 / errors 0 / exit 0（我复跑过，与 Chief 报的一致）。
+
+**两棵临时树清理授权（Chief 要求写进本节，不许散落）**：
+
+| # | 路径 | HEAD | 树 | 判定 | 尺寸 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/test/login-view-branches-fe-9a3c`（前端FE） | `104bf6b858bc98d3982be5ed4aa6447d59827003` | `bb3ee3fcb1f673d6fcd67f08a2df1e93fa3d2a15` | 分支 `test/login-view-branches-fe-9a3c` **已快进到 main tip `104bf6b`**（不再是 `9a9cd84`），`uniq=0`、`status` 0 行 ⇒ 内容全在 main，**可清**；**分支指针保留**（`rev-parse` 仍为 `104bf6b`） | 37M |
+| 2 | `/var/tmp/qa-dev-8f31`（测试QA，detached） | `3a69509398761ecf4e18078dc01ea59eb59ca53d` | `bb3ee3fcb1f673d6fcd67f08a2df1e93fa3d2a15` | 唯一提交是**临时合并笔**（父 `36a3fdd` + `9a9cd84`，与合并笔 `104bf6b` **同一对父**）⇒ 树与 main **逐字相同**（`git diff 3a69509 main` = **0 条文件**）⇒ 无独有内容，**可清**；删后该临时合并对象不可达，属凑树产物（同 §53 第 1 行的处理口径）。`status` 仅 `?? node_modules`、`?? vue/admin/node_modules` | 37M |
+
+- 清理前置不变：依赖软链按全名删链（不碰目标）、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+- 清完 `git worktree list` 应剩 **3 条**：共享检出、`night-shift/…night-20261126T033714Z`（263M，待用户定）、`/var/tmp/be2-xdist`（`9489f8c`，明早 runbook §1 要用，**不许清**）。`/var/tmp/qa2-apikey-red-1922` 若届时仍待 QA2 确认则共 4 条。
