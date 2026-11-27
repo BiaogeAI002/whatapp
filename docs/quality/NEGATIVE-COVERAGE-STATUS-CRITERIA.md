@@ -1,0 +1,147 @@
+# 负向覆盖：状态码「验收可用性」口径
+
+- 统计基准：**`010fb11`**（`69cbdd6 → 010fb11` 只多扫描器修复那一行，`Service/` 面 0 行）；契约权威源 `Service/contracts/openapi.lock.json`。
+- 脚本 sha256：v3 = `9a1a8388c9c4f9f35c65f48486213172e05216c3a78c7f422ec511d2e94999a5`；**v4 = `682e05d6fee03d5fa3da5e573a34f7720713dfb068a1229ec47212e71bce7ae3`**（现行）。
+- **唯一扫描器**：`scripts/check_negative_coverage_status.py`（仓库内，只读）。本文件不维护第二套。
+- **口径版本**：v3 = 修复前脚本（`attr_urls` 缺陷，sha `9a1a8388…`）；**v4 = 现行脚本（sha `682e05d6…`，已入仓）**。v3→v4 的 covered 上升是**统计口径修正**，不是覆盖变好。
+- 目的：区分「契约里声明了某状态码」与「该 operation 运行时真的会返回它」，并固定**门禁分母用哪一个数**。
+
+## 0. 结论（先看这张表）
+
+| 状态 | 声明 op | **可达（门禁分母，v3=v4）** | 已覆盖 v3（修复前，历史） | 已覆盖 **v4（修复后）** | 缺口 v4 | 可作操作级验收门禁？ |
+| --- | --- | --- | --- | --- | --- | --- |
+| 428 | 40 | **40** | 40 | **40** | 0 | **能**（唯一全部可达的码） |
+| 401 | 203 | **189** | 50 | **70** | 119 | **能，但只算「认证守卫」一档** |
+| 403 | 203 | **186** | 77 | **94** | 92 | **能，op 级**（权限串各不同） |
+| 404 | 203 | **123** | 57 | **72** | 51 | **仅这 123 个能** |
+| 409 | 203 | **87** | 75 | **75** | 12 | **仅这 87 个能**；且须分清版本冲突/业务冲突 |
+| 422 | 205 | **182** | 54 | **54** | 128 | **能，但只当「请求形状」门禁** |
+
+**门禁分母 = 可达数（第二列），不是声明数，也不随 v3→v4 变化。** 声明数只圈范围：拿 203 当分母会把 80 个不可达的 404、116 个不可达的 409 算成「待补用例」，写出来只能是假测试。
+
+## 1. 三级证据模型
+
+| 级 | 含义 | 判据来源 |
+| --- | --- | --- |
+| **L1 声明** | lock 里该 operation 的 `responses` 含该码 | `openapi.lock.json` |
+| **L2 可达** | 该 operation 的运行路径真的会返回该码 | §4 的可达判据 |
+| **L3 断言** | 某测试函数里**同一函数**用该 op 的 URL 字面量 + 精确状态断言 | AST 扫描；`status_code == N` 才算，`in {…}` 不算 |
+
+**覆盖 = L2 ∩ L3。** L1 只是范围：`AUTH_ERROR_RESPONSES`（`identity/api.py:50-56`）把 `400/401/403/404/409/500/503/429` 整套挂给所有引用它的路由，`428` 被 G10 注释（`:66-73`）刻意排除——所以只有 428 的声明数与可达数相等（40/40）。
+
+## 2. 逐码判据
+
+### 2.1 428 `PRECONDITION_REQUIRED`（40 / 40 / 0，v3=v4）
+- 可达：唯一 raise 点 `identity/api.py:129`，被 19 个模块、38 处调用。
+- 门禁：有效会话 + 写权限 + **不带** `If-Match` → 428；带正确版本 → 非 428（对照）。
+- 误判：重复/畸形 `If-Match` → **400** 不是 428；`PATCH` 用例必须用合法 body（否则先吃 422）。
+
+### 2.2 401 `AUTH_REQUIRED`（189 可达 / v3 50 / v4 70）
+- **可达判据（v4 改动点）**：绑 **`_actor` / `_member_context` / `_guard` / `m_actor` / `p_actor` 的调用点**，**不绑** `Depends(M_SESSION)` 声明。
+- 依据：`M_SESSION = APIKeyCookie(..., auto_error=False)`（`identity/api.py:49`）只负责取 cookie，**不抛 401**；真正抛的是 `_actor`（`:242`，`:245`/`:248`）。2026-11-28 QA 实测：摘掉 5 处 `Depends(M_SESSION)` 后 8 条 401 用例**仍然全绿**（假 RED）；把 `_actor` 改成返回假 actor 后 8 条全红（`assert 403 == 401`）。绑依赖声明会被这条假 RED 误导。
+- 门禁：不带有效会话。
+- **口径**：这是共享依赖，按 op 断言可以，但**不许按 op 数累加计分**——一次摘掉 `_actor` 会全组一起红，说明是同一证据的多次采样。
+
+### 2.3 403 `FORBIDDEN`（186 / v3 77 / v4 94）
+- 可达：`_require_permission` / `_guard` / `_member_context` 的权限串。
+- 门禁：有效会话 + **缺该 op 所需的那个权限**（不能用未登录，那是 401）。
+- **口径**：op 级有效，每条配 `404` 正向对照——守卫退化时 403 会先变 404（QA 实测原文 `assert 403 == 404`），只断 403 会被 404 掩盖。
+
+### 2.4 404 `NOT_FOUND`（123 / v3 57 / v4 72）
+- 可达：handler 调用链里存在 `status_code=404`。
+- 门禁：按 id 读/改/删类 op + 不存在的 id。
+- **不可达的 80 个**（203 − 123）在共享样板里声明了 404 但代码没有 404 分支——**不许为它们写用例**。
+
+### 2.5 409 `CONFLICT` / `VERSION_CONFLICT`（87 / 75 / 12，v3=v4）
+- 可达：handler 调用链里存在 `status_code=409`。
+- 门禁：写清是哪一类——**版本冲突**（过期 `If-Match` → `VERSION_CONFLICT`，先有 428 前置）或**业务冲突**（唯一键/状态机/解密失败等）。
+- **不可达的 116 个**（203 − 87）禁止拿声明当门禁。
+
+### 2.6 422 `VALIDATION_FAILED`（182 / 54 / 128，v3=v4）
+- 可达：FastAPI 请求模型校验（受约束参数或 Pydantic body）；纯 `str` 路径参数不算。
+- 门禁：合法会话 + 合法权限 + 非法请求形状。
+- **口径**：只证明请求形状被校验，不证明业务规则。
+
+## 3. 可执行命令
+
+### 3.1 唯一数字来源（L1/L2/L3）
+```bash
+cd <repo> && TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py
+```
+**回归校验（v3/v4 都必须成立）**：
+- `428` 行 = `40 40 0`；
+- `409` 行 = `87 75 12`；
+- v4（`682e05d6…`，@`010fb11`）：`401 70/119`、`403 94/92`、`404 72/51`、`409 75/12`、`422 54/128`、`428 40/40/0`。
+- v3→v4 的 covered 增量为 `401 +20 / 403 +17 / 404 +15`（共 +52），来源是 v3 漏统计了已存在的断言，**不是新增用例**。
+数字随 main 前进，引用时必须带版本号与 SHA。
+
+### 3.2 断言有效性（L3）
+同一测试函数内：URL 字面量匹配该 op 路径，且**精确** `status_code == N`。
+- `status_code in {400, 428}` **不算**（反例：合并前 `files/test_file_delete_api.py:198`）。
+- 动态拼出的 URL 静态扫不到；静态的「未覆盖」是**上界**，只能实跑或 `--junitxml` 补证。
+- v3 扫描器的已知缺陷：`attr_urls` 把段列表重复包了一层，导致 `assert client.get(...).status_code == N` 与 helper 返回值断言被丢弃（v4 修复，影响 401/403/404 的 covered）。
+
+### 3.3 有效性复核（RED）
+每条负向用例必须能通过「关掉产生该状态的分支」变红，且破坏点落在该分支上；还原后产品面 0 行。
+```bash
+git diff --stat -- Service/app   # 必须为空
+```
+破坏点打在别的分支上（GET 侧、前置 404、依赖声明而非真实 raise 点）不算 RED。
+
+## 4. L2 口径裁定：跳数、跨包、分母
+
+**可达判据（唯一）**：从 handler 出发，按 **import 别名解析**后的调用关系向下 **≤3 跳**，**允许跨文件/跨包**；命中 `status_code=N`（`ServiceError` / `HTTPException` / `Response`）即算可达。
+守卫另算：**401 绑 `_actor`/`_member_context` 等真实 raise 调用点（不绑 `Depends(M_SESSION)`）**；`check_csrf`/`_require_permission`/`_guard` → 403；`_if_match_version` → 428/400。422 按受约束参数或 Pydantic body 判定。
+
+**为什么早期给过 59/49（404/409）——作废**：那版只看 handler + **一跳** `service.X`，且只认字面量 `service.` 前缀，漏了：
+1. **import 别名**：`job_svc.get_job`、`member_svc.update_member`、`role_svc.update_role`、`tenant_admin.list_domains`、`connection_service.*`；
+2. **≥2 跳**：如 announcements 的 404 在 `handler → service.stop_announcement → _locked_row` 第 2 跳。
+
+**10 条人工链证据**（行号为 `2448147`，每个 op 追到 raise）：
+
+| 状态 | operation | 链（文件:行） | 跳数 / 跨包 |
+| --- | --- | --- | --- |
+| 404 | `DELETE /announcements/{id}` | `announcements/api.py:235` → `service.py:540` → `_locked_row:299` → `:312` | 2 跳 / 同包 |
+| 404 | `GET /domains` | `platform_tenants_api.py:346` → `tenant_admin.list_domains:335` → `:346` | 1 跳 / 别名 |
+| 404 | `GET /jobs/{job_id}` | `identity/api.py:964` → `job_svc.get_job:132` → `:139` | 1 跳 / 别名 |
+| 404 | `GET /file-downloads/{ticket}` | `files/api.py:88` → `_download_private_file:58` → `:63` | 1 跳 / 同文件 |
+| 404 | `DELETE /resource-grants/{grant_id}` | `identity/api.py:1180` → `role_svc.delete_resource_grant:554` → `:563` | 1 跳 / 别名 |
+| 409 | `GET /contact-imports/{id}/rows` | `contact_imports/api.py:196` → `service.list_import_rows:673` → `_row_view:638` → `:656` | 2 跳 / 同包 |
+| 409 | `PATCH /members/{member_id}` | `identity/api.py:695` → `member_svc.update_member` → `:130` | 1 跳 / 别名 |
+| 409 | `PATCH /roles/{role_id}` | `identity/api.py:1077` → `role_svc.update_role:227` → `:254-259` | 1 跳 / 别名 |
+| 409 | `POST /api-tests` | `developer/api.py:101` → `connection_service.create_read_connection_api_test:854` → `:206` | 1 跳 / 别名 |
+| 409 | `POST /auth/password-resets/confirm` | `reset_svc.confirm_reset:107` → `:121` | 1 跳 / 别名 |
+
+**10/10 真实可达**（`GET /contact-imports/{id}/rows` 的 409 来自 `_row_view` 号码快照解密失败，非误报）。结论：123/87 对，59/49 是漏报。
+
+**分母与人工确认（写死）**：
+1. **门禁分母 = 扫描器 reachable**（v3/v4 相同）：404=123、409=87、401=189、403=186、422=182、428=40。
+2. reachable 是**上界**（文本调用图会把死分支算进去）：每个要当门禁的 gap op 必须附一条人工链确认（handler → … → raise 的文件:行）；确认不可达的从名单剔除并记台账，不动扫描器。
+3. 扫描器的 `covered_but_not_reachable` **不进分母、也不抵扣**（@`79153c2`：404=8、409=32、401=2、403=2）：可能是动态 URL 的扫描盲区（保留），也可能是假覆盖（剔除），逐条人工判。注意旧副本 `/var/tmp/chief-covst-db03dad1.py` 对同一棵树给的是 404=49/409=80，**那是另一个计数口径，已作废**；以仓库脚本为准。
+
+## 5. 现有批次怎么判
+
+- **后端BE 的 409 批**：有效当且仅当每条都满足「该 op 在 87 个可达名单里」+「RED 打在 409 raise 分支」。
+- **测试QA2/测试QA 的 401 批**：有效，但按「共享守卫」计一档，不按 op 累加；可达性绑 `_actor`/`_member_context` 调用点。
+- **403 批**：op 级有效，每条配 404 对照。
+- **428 批**：40/40/0 已对账，唯一可当「操作级门禁」的状态。
+
+## 6. 已知噪音与反例
+
+1. `GET /api/v1/announcements` 声明 404/409，list 端点两者都不可达——样板继承样本。
+2. `AUTH_ERROR_RESPONSES` 含 `400/401/403/404/409/500/503/429`；428 被 G10 排除，所以只有 428 干净。
+3. `files` 的 `status_code in {400, 428}` 曾被当覆盖，实际既没锁 428 也没断言错误码。
+4. 静态扫描的「未覆盖」永远是上界（动态 URL）；covered 是下界（同函数配对 + 精确断言）。
+5. 数字必须重跑，不许手改；换 main 或换口径版本都要重取。
+
+## 7. 记账：口径版本
+
+| 版本 | 扫描器 | covered（401/403/404/409） | 状态 |
+| --- | --- | --- | --- |
+| 早期 | handler + 一跳 `service.X` | 59/49（404/409）可达 | **作废**（别名盲 + 1 跳） |
+| v3 | 现行（`attr_urls` 缺陷） | 50/77/57/75 @ `79153c2` | 历史值，引用须标 v3 |
+| **v4** | 修复 `attr_urls` 后（`682e05d6…`） | **70/94/72/75** @ `010fb11` | **准**（现行） |
+
+- v4 已由仓库脚本在 `010fb11` 上复现（`401 70 / 403 94 / 404 72 / 409 75 / 422 54 / 428 40`），与 `69cbdd6` 同值；早期副本的 67/70 只作历史记录。
+- 门禁分母（reachable）三版一致，v3→v4 只改 covered/gap，不改分母。
+- 早前口头报过的 `covered_but_not_reachable` 404=49/409=80 来自旧扫描器副本，与仓库脚本（8/32）不是同一口径；**以仓库脚本为准**。
