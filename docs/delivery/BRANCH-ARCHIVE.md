@@ -8648,3 +8648,46 @@ make -n   check-fast :12 与 check :8（用 MAKE=true 避免 -n 下执行子 mak
 把「不能并行」的段包进闸门时，必须显式给 WA_TEST_TYPE；靠「argv 判不出 → 两把锁」会让整段变全局独占，
 安全但代价错（比不包更堵）。包对了是「只拿同类锁」，包错了是「整机独占」——两者都「安全」，但只有前者是设计意图。
 ```
+
+## §251 · 2026-11-28 07:53 · `42e6d10` → `bd14b75`：NOT-RUN-UNBLOCK 补 ①②③（绑 `7949ad3` / `c8af6cd`），③b 改为「已由 ⑥ 修补」；`docs-251-notrun` 登记
+
+**① 落地**
+
+```
+07:53  bd14b75 ← 42e6d10（merge，父 = 0cc315a + 42e6d10；42e6d10 是 rebase 后的 tip，不是 780bf0e）
+文件   docs/quality/NOT-RUN-UNBLOCK.md  blob 45dd3ed4  +8/−0
+       （两笔：正文 +8；第二笔 3/3 是三个行号与 ③b 改写）
+产品面 git diff c8af6cd 42e6d10 -- Service vue packages scripts Makefile = 0 行
+docs-check 我在 tip 快照上跑两口径：PASS，inputDigest e32678d4…（与作者逐位相同）
+合后六行 两遍逐位相同：401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/83/4 · 422 182/182/0 · 428 40/40/0
+```
+
+**② 内容要点（我逐行读过 diff）**
+
+```
+① 入口默认拒绝是结构保证：check recipe `:68–76`（绑 `c8af6cd`，并注明 `7949ad3` 时为 `:63–71`——
+   ⑥ 在 Makefile 头部加 5 行导致整体下移，所以三处行号**必须**跟着改，不改才是「文档与运行时打架」）；
+   `_test` 断言行 `:110`；只认 ALLOW_FULL_DB=1（严格等值）
+② 闸只管到入口：解释器层绕过；conftest `:28–43` 的 `_url()`（DB 夹具取连接时调用）只挡库名、不挡并发；
+   不得写成「本机已无法跑全量」
+③ pytest 那句已进 wa-test（展开原文里 `mypy` 仍在其后 ⇒ 只包一句）；wa-test exit 75 → make Error 75，不当通过
+   仍锁外两处：a) alembic upgrade/downgrade/upgrade（取锁前连真实库）；c) coverage.json 陈旧/并发
+   b) 划掉并改写：已由 ⑥ `c8af6cd` 修补（显式 WA_TEST_TYPE=vitest，取 vitest 类锁而非全局独占）
+末句：不得表述为「批准后安全」——「默认拒绝」成立；「批准后并发安全」与「通过必是本次产物」都尚未成立
+```
+
+**③ 树登记**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/docs-251-notrun
+```
+
+- 人读：`docs-251-notrun` @ `42e6d10`；内容以 `bd14b75` 进 main（祖先=yes、dirty=0），作者 文档Docs；分支指针保留。
+- 表格行：`| .agents/worktrees/docs-251-notrun | 42e6d10 | yes | 0 | 已登记，作者可清 |`
+
+**④ 判据**
+
+```
+文档笔 rebase 后，合并前必须重核行号：上游加 5 行就会把 `:63–71` 变成 `:68–76`。
+「只改正文、不动行号」在这种情形下才是错的；正确做法是改行号并在文中留旧值对照（本次 `7949ad3` 时为 `:63–71`）。
+```
