@@ -629,3 +629,22 @@
   git show --numstat 7460c85   # 1 1
   git grep -c "522" main -- docs/quality/FE-COVERAGE-20261127.md   # 期望 0
   ```
+
+## 二十二、2026-11-27 晚（十二）PlatformAuthPanel 登录/MFA 5 条用例：已合、已验收
+
+- 登记人：计划Plan。**这一笔今日门禁最完整**：作者自测 + QA 独立复跑 + 两条 RED 探针 + 我文件级复核，四层都有。
+- 起因：`/var/tmp/fe-component-tests-fe3` 里一份未提交草稿疑似「旧版副本」，核查后确认**它测的是 main 上真实存在、但零覆盖的 MFA / 登录失败路径**（`PlatformAuthPanel.vue:11–41` 有 `challengeId` / `verifyMfa`，而测试文件只有 3 条用例）。所以不是删草稿，是**按现行组件重写**。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `test/platform-mfa-coverage` | `89a5e61aa64c3620735dc1f3182ee079fc13e8ab` | 补 5 条数据链路用例（登录→MFA 切换、**登录未返回 challenge_id 的 throw 分支**、登录失败文案、MFA 成功 `emit`、MFA 失败不 emit）→ **内容以 `e92d750` 进 main**（merge，test-only **+102/−0**，单文件，`it(` 3 → 8） | **Plan 核**：`git diff --numstat main 89a5e61 -- vue/admin/src packages` = **0 行**；分支自身贡献 `git diff --numstat d93b76e 89a5e61` = 仅该测试文件 +102；合后 `git show --numstat HEAD` = `102 0`，`main` 上 `it(` = **8**。**QA 独立复跑绑 `89a5e61`**：单文件 8 passed、`vue-tsc` exit 0、admin 全量 **80 files / 522 passed / exit 0**、跑前跑后同 HEAD。**RED A**（`challenge_id` 置空）→ **3 failed / 5 passed**；**RED B**（删 `emit('authenticated')`）→ **1 failed / 7 passed**；两次还原后 `vue/admin/src` diff 0、单文件回 8 passed | **已合、已验收**；worktree `/var/tmp/qa-mfa-7d2c`（QA）、`/var/tmp/fe-mfa4c1`（FE）待各自全名移除；**分支指针保留，删除待用户点头** |
+| `test/fe-component-tests-3` | `e0e434a` | 早前草稿检出（`?? vue/admin/tests/PlatformAuthPanel.test.ts`，135 行，未提交）——**内容未按原样进 main**，而是按现行组件**重写**为上面那 5 条 | `is-ancestor` = yes（该分支曾在 main 祖先链），但**草稿文件本身从未提交**；「本分支内容是否已在 main」**不适用**本表的 diff=0 判据（同 `d03c011` 那类换写法的情形） | **判废弃（被 `89a5e61` 取代）**；FE 导 patch 存档后按全名移除目录；**指针保留，删除待用户点头** |
+
+- **验收口径（今日最佳实践，建议沿用）**：test-only 笔次不能只看「green」，必须同时有 ①作者自测 ②QA 在**自己的检出**里独立复跑并报同一组数 ③**至少两条能咬住数据链路的 RED**（改数据源/事件/错误文案，不是改期望值）④合入前对**现行 main** 重核产品代码 diff 0。
+- **RED 的有效性纪律**：QA 第一次 RED B **补丁没打上**（字符串少一行，assert 直接抛错），那次 8 passed 是**没验的假绿**，已作废；补丁没打上等于没验，这类结果必须自己作废而不是当成「红不了」。
+- 复现本节证据的命令：
+  ```bash
+  git diff --numstat d93b76e 89a5e61                          # 期望 test 文件 102 0
+  git diff --numstat main 89a5e61 -- vue/admin/src packages   # 期望 0 行
+  git show main:vue/admin/tests/PlatformAuthPanel.test.ts | grep -cE '^\s*it\('   # 期望 8
+  ```
