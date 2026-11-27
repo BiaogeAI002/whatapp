@@ -1,6 +1,6 @@
 # 测试反例清单（前端 + 交件口径）
 
-版本：1.1，2026-11-27（1.0 之后补入第 10–12 类，来源：架构Arch 对六笔 test-only 的断言审计）。基线 `main@e37f10e`。已并入主线：提交 `9c9d166`，2026-11-27 以 `4eab69d` 合入；判断本文件是否仍在 main 上用 `git log --oneline main -- docs/quality/TEST-ANTI-PATTERNS.md`。
+版本：1.1，2026-11-27（1.0 之后补入第 10–12 类，来源：架构Arch 对六笔 test-only 的断言审计）。基线：1.0 条目为 `main@e37f10e`；**第 10–12 类的行号基线是 `main@61266f5`**。已并入主线：提交 `9c9d166`，2026-11-27 以 `4eab69d` 合入；判断本文件是否仍在 main 上用 `git log --oneline main -- docs/quality/TEST-ANTI-PATTERNS.md`。
 用途：写测试、交件、判「有没有合」之前，30 秒对照一遍。每条都是当天真实踩过的坑，附可复现的判断命令。
 
 适用范围：`vue/admin/tests` 下的页面/组件测试，以及任何「本笔是否已完成」的判断。
