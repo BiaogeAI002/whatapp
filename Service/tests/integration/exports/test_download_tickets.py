@@ -330,3 +330,78 @@ def test_contact_export_ticket_issue_requires_contacts_read(
     )
     assert denied.status_code == 403
     assert denied.json()["error"]["code"] == "DOWNLOAD_SUBJECT_MISMATCH"
+
+
+def test_head_download_anonymous_is_401(# HEAD 响应没有 body（`json()` 会抛 JSONDecodeError），所以这里只断状态码。
+# 两条 410 走的是 downloads.py 里两段不同条件：导出过期看 exports/files 行，
+# 票据失效看 download_tickets 行；分支区分靠 RED 打在各自条件上（删哪段只有
+# 对应那条用例变绿），不靠 HEAD 的响应体。
+client, completed_export):
+    """HEAD 与 GET 共用 _download_private_file：没有会话 → 401。"""
+
+    ticket_url = _token_url(_issue(client, completed_export))
+    client.cookies.clear()
+    response = client.head(ticket_url)
+    assert response.status_code == 401
+
+
+def test_head_download_other_session_is_403(client, completed_export):
+    """同一成员、换一个会话拿同一张票据 → 403 DOWNLOAD_SUBJECT_MISMATCH。"""
+
+    ticket_url = _token_url(_issue(client, completed_export))
+    completed_export["setup"]["switch"]("admin")
+    response = client.head(ticket_url)
+    assert response.status_code == 403
+
+
+def test_head_download_unknown_ticket_is_404(client, completed_export):
+    completed_export["setup"]["switch"]("admin")
+    response = client.head("/api/v1/file-downloads/not-a-ticket")
+    assert response.status_code == 404
+
+
+def test_head_download_file_not_ready_is_409(client, completed_export):
+    """先发券、再把文件状态改成非 ready：HEAD 必须在文件状态这一层挡住。"""
+
+    ticket_url = _token_url(_issue(client, completed_export))
+    _expire(
+        "UPDATE files SET status='quarantined' "
+        "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+        "AND id=UNHEX(REPLACE(:id,'-',''))",
+        completed_export,
+        identify=completed_export["file_id"],
+    )
+    response = client.head(ticket_url)
+    assert response.status_code == 409
+
+
+def test_head_download_expired_export_is_410(client, completed_export):
+    """先发券、再让导出过期：必须命中 exports 这一条 410，而不是票据那条。"""
+
+    ticket_url = _token_url(_issue(client, completed_export))
+    _expire(
+        "UPDATE export_jobs "
+        "SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND "
+        "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+        "AND id=UNHEX(REPLACE(:id,'-',''))",
+        completed_export,
+        identify=completed_export["id"],
+    )
+    response = client.head(ticket_url)
+    assert response.status_code == 410
+
+
+def test_head_download_expired_ticket_is_410(client, completed_export):
+    """先发券、再把票据行改成过期：必须命中票据这一条 410。"""
+
+    ticket_url = _token_url(_issue(client, completed_export))
+    _expire(
+        "UPDATE download_tickets "
+        "SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND "
+        "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+        "AND file_id=UNHEX(REPLACE(:id,'-',''))",
+        completed_export,
+        identify=completed_export["file_id"],
+    )
+    response = client.head(ticket_url)
+    assert response.status_code == 410
