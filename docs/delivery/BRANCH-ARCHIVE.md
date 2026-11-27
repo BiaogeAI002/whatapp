@@ -405,7 +405,7 @@
 - **删除后计数**（2026-11-26 23:13 实测）：非 main 分支 **132** 支（含 `main` 共 **133**）；worktree **122 条**（`git worktree list`）= **116 个挂分支 + 6 个 detached**，本轮**一个未移除**，`git worktree list --porcelain` 中 `prunable` 与 `locked` 均为 0。
 - **可恢复性**：分支指针被删不影响对象存活期（`main` 已包含这些提交，全部可达），因此上表 SHA 长期可用，不会触发 `git gc` 回收。
 \n### docs-fulla-ledger-20261127 (merged into main@81f3f69 as part of full-A ledger sync, content in DEBT-LEDGER.md D-row update; worktree at .agents/worktrees/docs-fulla-ledger-20261127, tip 6090483 before merge, pointer retained per Chief)
-- `docs/test-anti-patterns` | `d03c011` | **未合 main（2026-11-27 复核更正）**：原记录写「内容已在 main」是错的——`main` 没有 `plan/` 目录，该文件从未进主线，只是分支上有提交。内容去向：待决定（并入仓库正式文档 or 废弃），分支指针保留不删 | `git ls-tree --name-only main plan/` 为空；`git merge-base --is-ancestor d03c011 main` = no；`git show --numstat d03c011` = `plan/test-anti-patterns.md` +77/−0 | 2026-11-27 更正
+- `docs/test-anti-patterns` | `d03c011` | **未合 main（2026-11-27 复核更正）**：原记录写「内容已在 main」是错的——`main` 没有 `plan/` 目录，该文件从未进主线，只是分支上有提交。内容去向：**已移至 `docs/quality/TEST-ANTI-PATTERNS.md`**（本笔 `docs/quality-anti-patterns` 落地），分支指针保留不删 | `git ls-tree --name-only main plan/` 为空；`git merge-base --is-ancestor d03c011 main` = no；`git show --numstat d03c011` = `plan/test-anti-patterns.md` +77/−0 | 2026-11-27 更正
 
 ## 十一、2026-11-27 晚间登记（内容已在 main，指针保留未删）
 
