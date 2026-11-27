@@ -37,7 +37,7 @@
 
 | 分支 | tip SHA | 原因 | 依据 |
 | --- | --- | --- | --- |
-| `test/debt-idempotency-expiry` | `a2daefa` | **纯废弃件（2026-11-27 复核）**：E5 的 16 绿已由 `bdfdc97` 合入 main、E5b 修复 `d5ed768` 亦为 main 祖先；该支 40 个测试函数在 main **全部存在**（main 侧还多 16 个），`request_record` 夹具已在 main 的 `Service/tests/integration/conftest.py`；2 红例按台账 E5 留债 | `merge-base --is-ancestor bdfdc97 main`=YES、`d5ed768`=YES；逐文件 `def test_` 名集差 **0**（28/41、12/15） | **归档候选** |
+| `test/debt-idempotency-expiry` | `a2daefaab114f35525b88f11659e9a0a6011e121` | **废弃·待删（2026-11-27 测试QA 逐条核完）**：净新增 **+190** 已由 `eb858c9` + `bdfdc97` **移植**进 main，并经 `2250f31`/`d5ed768` 强化；**该支从未合并**（`merge-base --is-ancestor` = **NO**），是移植不是合并；该支 40 个测试函数在 main 全部存在（main 侧还多 16 个） | ① `request_record`/`verify_retry` 与 main `Service/tests/integration/conftest.py` **逐行相同**，`force_collision_readback` main 版**更强**（多 `installed(enabled, *, misses=1)`，支持前 N 次读空）；② 三个 expiry 用例在 main 有同名函数：`campaigns/test_f11_01a_api.py:169-196`、`:234-296`、`keywords/test_keyword_api.py:213-234`；③ main 多出 `count_idempotency_events` 语句级事件断言、`EXPECTED_EVENTS`、三条 `gives_up_after_one_retry` 用例 | **废弃·待删** |
 | `e5-idempotency-expiry` | `bdfdc97` | **已合入 main**（tip 是 main 祖先），不再是「进行中」；E5 内容去向见本表 E5/E5b 记录 | `merge-base --is-ancestor bdfdc97 main` → YES | **归档候选** |
 
 ## 四、已在规矩明确前删除（补记）
@@ -279,7 +279,7 @@
 | `night/20261125T110635Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组，随 `chore/debt-ledger` 处置 | 归档候选 |
 | `night/20261125T120409Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 归档候选 |
 | `night/20261125T120622Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 归档候选 |
-| `test/debt-idempotency-expiry` | `a2daefa` | **纯废弃件（2026-11-27 复核，原「按约定保留」解除）**：内容已由 E5 `bdfdc97` / E5b `d5ed768` 合入 main | 逐文件 `def test_` 名集差 **0**；`request_record` 在 main conftest | 归档候选 |
+| `test/debt-idempotency-expiry` | `a2daefa` | **废弃·待删（原「按约定保留」解除，测试QA 2026-11-27 逐条核完）**：净新增 +190 由 `eb858c9` + `bdfdc97` **移植**进 main、经 `2250f31`/`d5ed768` 强化；**从未合并**（非 main 祖先） | 逐文件 `def test_` 名集差 **0**；`request_record`/`verify_retry` 与 main conftest 逐行相同、`force_collision_readback` main 版更强 | 废弃·待删 |
 
 ### 9.4 零提交重复与同 tip 重复（分类已核，2026-11-26）
 
@@ -297,7 +297,7 @@
 - **今晚不删任何分支指针**；本节只登记。
 - **授权边界**：Arch 已签的是**内容去向**（绑 `main@54d430c`，9 条历史分支内容均已被主线吸收或替代、不需补合），**删不删不由 Arch 签**。即使 Ops 核完 worktree、Chief 过一遍，**仍须用户本人明确授权**才可删分支或 worktree。
 - 顺序：① Arch 内容去向复核（已完成，2026-11-26）② Ops 核 worktree 占用/脏状态 ③ Chief 过 ④ **用户本人授权** ⑤ 计划Plan 逐支 `worktree remove` → `branch -D`，删一支记一支。
-- 例外（2026-11-27 复核后收窄）：`test/debt-idempotency-expiry` 已确认纯废弃、转归档候选（见第三节与 9.3）；`fix-fe-vitest-unocss-inspector` 已合入 `4c94420`、转归档候选（见 9.6）。**现行不动项只有 `rescue/*` 两支与用户自己的 `AGENTS.md`**（规则⑦）。
+- 例外（2026-11-27 复核后收窄）：`test/debt-idempotency-expiry` 已确认纯废弃、转「废弃·待删」（见第三节与 9.3；测试QA 已核完）；`fix-fe-vitest-unocss-inspector` 已合入 `4c94420`、转归档候选（见 9.6）。**现行不动项只有 `rescue/*` 两支与用户自己的 `AGENTS.md`**（规则⑦）。
 - **Ops 复核（2026-11-26，`main@54d430c`）**：无 pytest/vitest/pnpm/alembic/final-gate 活跃进程；4 个 worktree 脏，其中 3 支对应分支已标暂缓——`night/20261126T033714Z`（dirty=4）、`fix/debt-d1-contract-semantics`（dirty=4）、`qa-p2-template-worker`（dirty=1）；另 1 个 detached `/home/biaogeai002/.codex/worktrees/b323/whatsapp`（dirty=1）无分支名，单独列人工确认。「干净」不等于可删，仍按本表逐条核对。
 - 未挂载不等于可删：`docs-g5-sdk-compat` 已合入（`9068a38`→`b90d26b`），指针按归档候选登记，不在本轮删除。
 
@@ -836,10 +836,12 @@
 - **一处数字更正**：此前群里传的「`f1875d6` 是 `+17/−5`」**不对**——权威值是 **`+44/−16`**（见上表两条命令）。`+17/−5` 疑与其它笔混记；引用时以上表为准，避免明天拿错数对账。
 - **与本条无关但同源、切勿合并记账的**：`DEBT-LEDGER` 的 **G11** 是「`detected_mime` 列 collation 的长期风险（读侧安全依赖写入期约束 + BINARY 比较）」，属**长期风险**；本条属**用例探针缺口（RED 绑 SHA 待补正）**。两回事。
 
-## 三十三、2026-11-27 夜间归档（8 支已归档·待删 + 2 支废弃不入 main）
+## 三十三、2026-11-27 夜间归档（9 支待删 + 2 支废弃不入 main）
+
+> 9 支 = 4 支已合旧稿 + 3 支 WORK-LOG 旧稿 + `test/debt-idempotency-expiry` + `fe2-component-tests-3`（废弃不入库）。全部保留指针；删除须用户本人授权，由 清理Ops 按全名执行。
 
 - **判定来源**：进度Progress 逐行比对、Chief 复核 `git diff main...<支>`——这些分支的增行基本都已进 main，**合入只会回退 main 现版的更正**，故不再逐支补合。本节是**状态清单**；已有证据行的分支只补状态与空删除日期，不重复证据。
-- **本批实际内容已在 main**：`66f850c`（WORK-LOG 三支补记去重 +30，docs-only、产品代码 0 行）→ merge `46e4102`。**下面 8 支就是被它取代的旧稿。**
+- **共同点**：这些分支的增行都已由 main 现版覆盖，合入只会回退更正。其中 **3 支 WORK-LOG 旧稿**由 `66f850c`（+30，docs-only、产品代码 0 行）→ merge `46e4102` 取代；`test/debt-idempotency-expiry` 是**移植**（`eb858c9`+`bdfdc97`，经 `2250f31`/`d5ed768` 强化），从未合并。
 - **状态口径**：写「已归档·待删」，**删除日期列留空**；删指针仍按 9.5 前置，须用户本人授权，谁删谁补日期。
 - 复核（我做的只读）：`git diff --numstat main...<支> -- docs/WORK-LOG.md` 分别 +34/−0、+38/−0、+65/−0（含空行），与 Chief 的「非空行 / 缺失行」口径不同，两种度量并存、互不覆盖。
 
@@ -853,6 +855,7 @@
 | `test/conversation-view` | `98d6e67a3a2a0df06e38038c6c9553dbc7d45fe5` | 会话视图测试旧稿；增行已在 main | 已归档·待删 | |
 | `test/cas-chain-5d1e` | `ef3d92cfc2327569af54572762511433a0dfe8e6` | 内容以 `8ecc490` 进 main（共享检出直接 commit，非 merge；QA 独立复跑 `not_run`，门禁**部分达成**）；**证据行见第三十节** | 已归档·待删 | |
 | `fe2-component-tests-3` | `ade2341c7ce62d1daf46344e01df2fca4c75e939` | 组件测试批 3，**废弃不入库** | 废弃·不入 main | |
+| `test/debt-idempotency-expiry` | `a2daefaab114f35525b88f11659e9a0a6011e121` | 净新增 +190 由 `eb858c9` + `bdfdc97` **移植**进 main、经 `2250f31`/`d5ed768` 强化；**从未合并**（非祖先）。三条证据：conftest 夹具逐行相同且 main 的 `force_collision_readback` 更强；三个 expiry 用例在 main 有同名函数（`campaigns/test_f11_01a_api.py:169-196`、`:234-296`、`keywords/test_keyword_api.py:213-234`）；main 多 `count_idempotency_events` 语句级断言、`EXPECTED_EVENTS` 与三条 `gives_up_after_one_retry` | **废弃·待删** | |
 
 **同夜另两支（D11 mime，状态不同）**
 
@@ -862,7 +865,7 @@
 | `test/d11-mime-canonical-15e2` | `f1875d64476e53e3628e70c3a0f9bcaa679c27a8` | 同主题；**分支废弃不再合**，但其内容已以 `eb063b4` 进 main（该文件 blob `bd4c26a` 与 main 相同）；权威行数 `+44/−16`，不是 `+17/−5` | 废弃·内容已在 main | |
 
 - **一处命名更正**：第三十二节把 `495d743` 那行标成「`test/d11-mime-canonical-15e2`（平行变体）」，**该分支实名是 `qa/d11-accent-seed`**；本节按实名登记，两处指向同一 tip，不冲突。
-- 说明：以上 10 支**全部保留指针**，删除日期留空。`fe2-component-tests-3`、`qa/d11-accent-seed` 标「废弃」也不等于现在可以删——删前仍按 9.5 走用户授权 + worktree 占用/脏状态核对。
+- 说明：以上 11 支**全部保留指针**，删除日期留空。`fe2-component-tests-3`、`qa/d11-accent-seed` 标「废弃」也不等于现在可以删——删前仍按 9.5 走用户授权 + worktree 占用/脏状态核对。
 
 ## 三十四、2026-11-27 深夜归档（4 支落地 + 5 支内容已在 main / 已是 main 祖先；1 支 amend 作废）
 
