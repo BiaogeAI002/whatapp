@@ -351,3 +351,26 @@ def test_patch_contact_stale_if_match_is_409(client, contact_setup):
     )
     assert current.status_code == 200, current.text
     assert current.json()["data"]["display_name"] == "当前版本改名"
+
+
+def test_create_contact_for_erased_number_is_409(client, contact_setup):
+    """号码已进入擦除流程时再建联系人 → 409 STATE_CONFLICT。
+
+    唯一来源是 contacts/service.py:216 的 `existing.erased_at is not None`；
+    未擦除的同号码走的是 200 回放，所以对照片段必须仍是 200。
+    """
+
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    created = _create(client, admin)
+    assert created.status_code == 201, created.text
+    contact_id = created.json()["data"]["id"]
+
+    with db.session() as session:
+        row = session.get(Contact, (contact_setup["tenant"]["id"], contact_id))
+        assert row is not None and row.erased_at is None
+        row.erased_at = datetime.now(UTC).replace(tzinfo=None)
+        session.commit()
+
+    blocked = _create(client, admin)
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "STATE_CONFLICT"

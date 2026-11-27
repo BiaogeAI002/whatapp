@@ -1640,3 +1640,29 @@ def test_invitation_issuance_allowed_when_within_ceiling(
     assert allowed.status_code == 202, allowed.text
     assert allowed.json()["data"]["kind"] == "member_invitation"
     assert allowed.json()["data"]["status"] == "succeeded"
+
+
+def test_create_role_duplicate_name_route_is_409(
+    client, db_engine, make_tenant, make_user, mfa_keyring
+):
+    """POST /roles 重名 → 409 STATE_CONFLICT（roles.py:191 预检 + :119 唯一键）。
+
+    服务层已有直调用例；这条补的是路由面：权限门/CSRF 之后 409 的对外契约。
+    """
+
+    _, csrf = _seed_operator(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        mfa_keyring,
+        login_name="dupname",
+        codes=("roles.create", "roles.read"),
+    )
+    body = {"name": "重复角色", "permission_codes": []}
+    first = client.post("/api/v1/roles", json=body, headers=_write_headers(csrf))
+    assert first.status_code == 201, first.text
+
+    duplicate = client.post("/api/v1/roles", json=body, headers=_write_headers(csrf))
+    assert duplicate.status_code == 409, duplicate.text
+    assert duplicate.json()["error"]["code"] == "STATE_CONFLICT"

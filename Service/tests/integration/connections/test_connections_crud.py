@@ -185,3 +185,32 @@ def test_patch_connection_without_if_match_is_428(client, seed_operator):
         ),
     )
     assert with_version.status_code == 200, with_version.text
+
+
+def test_archive_connection_outside_terminated_status_is_409(client, seed_operator):
+    """pending_authorization 的连接归档 → 409 STATE_CONFLICT（connections/service.py:916）。"""
+
+    _, csrf = seed_operator(
+        codes=(
+            "connections.read",
+            "connections.create",
+            "connections.update",
+            "connections.revoke",
+        )
+    )
+    provider_id = _create_provider_config(client, csrf)
+    created = client.post(
+        "/api/v1/connections",
+        json={"name": "归档前连接", "provider_config_id": provider_id},
+        headers=_headers(csrf, "connection-archive-create01"),
+    )
+    assert created.status_code == 201, created.text
+    connection_id = created.json()["data"]["id"]
+    assert created.json()["data"]["status"] == "pending_authorization"
+
+    blocked = client.post(
+        f"/api/v1/connections/{connection_id}/archive",
+        headers=_headers(csrf, "connection-archive-blocked01"),
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "STATE_CONFLICT"
