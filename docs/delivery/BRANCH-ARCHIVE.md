@@ -469,3 +469,86 @@
   git diff e171ff8 d220d42 | wc -l                                                       # 期望 0
   git grep -c AUTO_INCREMENT d220d42 -- Service/tests/integration/contracts/conftest.py  # 期望 3
   ```
+
+## 十四、2026-11-27 晚（四）后端BE 三支 test-only 分支：blob 级证据（内容已在 main，指针保留未删）
+
+- 登记人：计划Plan（后端BE 提请，Chief 18:20 受理）。仍按**攒批一次合并**：本节与前节同批登记，本节单独一次合并不再拆笔。
+- 后端BE 自查口径：用 `git rev-parse <branch>:<path>` 与 `git rev-parse main:<path>` 逐文件比对 **blob 哈希**，比 `git diff` 更硬（`git diff` 为 0 也可能因两侧都空，blob 相等才是同内容）。**Plan 已独立复跑这 5 行，全部 SAME。**
+- 本节只登记内容去向，**未删任何指针**。
+
+| 分支 | tip SHA | 内容去向（main） | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `be/api-key-auth-blindspots` | `5cbacc5b753e18e815c94ae240e1a01e7c655f73` | API key 鉴权三处防御分支的集成覆盖（`test_api_key_auth_blindspots.py` **+160/−0**）→ **内容以 `6f2922e` 进 main**（squash，test-only +160） | **blob 相等**：`git rev-parse be/api-key-auth-blindspots:Service/tests/integration/developer/test_api_key_auth_blindspots.py` = `main` 同路径；`git diff 5cbacc5 6f2922e -- <该文件>` = **0 行**。**tip 不是 main 祖先**（`is-ancestor` = no，squash 所致，按第⑨条不作判据） | **已合**；指针保留，删除待用户点头。QA 已复跑 102 passed（本节不重复计） |
+| `be/no-dns-unit-tests` | `22974abbae6ae84bb14809c7c966375557035abf` | 单位测试改注入解析器、不再真发 DNS（`test_t04c_probe_evolution_send_media.py` **+28/−2**）→ **内容以 `a1da21a` 进 main** | **tip 是 main 祖先**（`is-ancestor` = **yes**，经 `a1da21a` 合入）；`git diff 22974ab 6ad9e71 -- <该文件>` = **0 行**；blob 相等。效果：`tests/unit` 462 passed **27.08s → 7.25s** | **已合**；指针保留，删除待用户点头 |
+| `be/blindspot-3` | `663df9a17a5dd7e6604745123b91f1f25e7cb06f` | 三处集成盲区（跨租户隔离可观测、平台/租户 job id 空间、审计清理双租户）→ **内容以 `0e46cae` 进 main**（已在第十一节登记，**此处只补 blob 级复核**） | 2026-11-27 18:25 Plan 复核：3 个文件的 `rev-parse <branch>:<path>` 与 `main:<path>` **全部 SAME**（在 `6ad9e71` 上复核）；`git diff 663df9a 0e46cae -- <3 files>` = **0 行**。tip 非 main 祖先（squash） | **已合，状态不变**；**QA 独立复跑仍属「补证据」待办**，不影响已合事实，**不得记成「未合」**；指针保留 |
+
+- 恢复命令（若将来需要）：`git branch be/api-key-auth-blindspots 5cbacc5b753e18e815c94ae240e1a01e7c655f73`；`git branch be/no-dns-unit-tests 22974abbae6ae84bb14809c7c966375557035abf`；`git branch be/blindspot-3 663df9a…`。
+- 复现本节证据的命令（blob 级，5 行都应输出 `SAME`）：
+  ```bash
+  chk() { b="$1"; f="$2"; [ "$(git rev-parse "main:$f")" = "$(git rev-parse "$b:$f")" ] && echo "SAME $b $f" || echo "DIFF $b $f"; }
+  chk be/api-key-auth-blindspots Service/tests/integration/developer/test_api_key_auth_blindspots.py
+  chk be/blindspot-3 Service/tests/integration/developer/test_observability_isolation_blindspot.py
+  chk be/blindspot-3 Service/tests/integration/platform_jobs/test_platform_job_id_space_blindspot.py
+  chk be/blindspot-3 Service/tests/integration/retention/test_audit_two_tenant_blindspot.py
+  chk be/no-dns-unit-tests Service/tests/unit/scripts/test_t04c_probe_evolution_send_media.py
+  ```
+
+## 十五、2026-11-27 晚（五）前端FE 四支（内容已在 main，指针保留未删）
+
+- 登记人：计划Plan（前端FE 提请）。**Plan 独立复核后修正了 FE 的一处措辞**：FE 报「`git diff` 0 行」，全树比对本应是 0 之外还有后续演进；正确的是**对落地提交**为 0 行。见下表 `a1545e0` 行。
+- 本节只登记内容去向，**未删任何指针**。
+
+| 分支 | tip SHA | 内容去向（main） | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `fe-conversation-view-v2` | `a1545e0` | ConversationView 8 条数据链路用例 → **内容以 `28963ee` 进 main**（squash，test-only +196） | `git diff a1545e0 28963ee -- vue/admin/tests/ConversationView.test.ts` = **0 行**。**注意**：该文件与当前 `main` **不再相同**——其后 `c5ea284`、`5fcb026` 两笔又改过它（`git log --oneline 28963ee..main -- <该文件>` 命中这两笔），所以**对 main 全树 diff 不为 0，判据必须绑落地提交 `28963ee`**，不能绑 main | **已合**；指针保留，删除待用户点头 |
+| `test/convview-filter-fix` | `c5ea284` | ConversationView 筛选用例改成真改 `el-select` → **内容以 `dc686b9` 进 main**（merge） | **tip 是 main 祖先**（`is-ancestor` = yes）；`git diff $(git merge-base c5ea284 main) c5ea284 --name-only` = **0 个文件**（合并基即 tip 自身） | **已合**；指针保留，删除待用户点头 |
+| `test/ts-fixture-fix` | `5fcb026` | 补测试 fixture 必填字段，修 vue-tsc 5 处类型错误 → **内容以 `01d56c2` 进 main**（merge） | **tip 是 main 祖先**（`is-ancestor` = yes） | **已合**；指针保留，删除待用户点头 |
+| `docs/quality-anti-patterns` | `9c9d166` | 测试反例清单并入 `docs/quality/TEST-ANTI-PATTERNS.md`（+148，`/`+1`−1` 归档行）→ **内容以 `4eab69d` 进 main** | **tip 是 main 祖先**（`is-ancestor` = yes）；`git diff 9c9d166 4eab69d` 全树 = **0 行** | **已合**；指针保留，删除待用户点头 |
+
+- 例外说明：`d03c011`（`docs/test-anti-patterns`）**不适用本节判据**——它是**换路径且扩写**（77 行 → 148 行），内容去向写在第十一节，不能拿 diff=0 判。
+- 复现本节证据的命令：
+  ```bash
+  git diff a1545e0 28963ee -- vue/admin/tests/ConversationView.test.ts | wc -l   # 期望 0
+  git log --oneline 28963ee..main -- vue/admin/tests/ConversationView.test.ts     # 期望命中 c5ea284、5fcb026
+  for s in c5ea284 5fcb026 9c9d166; do git merge-base --is-ancestor $s main && echo "$s yes"; done
+  ```
+
+## 十六、2026-11-27 晚（六）无分支指针的 detached 检出与孤儿目录（只登记，无指针可留）
+
+- 登记人：计划Plan（测试QA、后端BE、后端BE2 提请）。这些**不是分支**，没有指针可保留或删除；登记的是「哪个 SHA 的临时检出、内容在哪、可以清」。
+- 判据：`is-ancestor` = yes 说明提交本身在 main 历史里，内容不依赖目录存活。
+
+| 检出目录 | 曾指向 | 内容去向 / 独有内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `/var/tmp/qa-verify-ac1840` | detached `1545401` | `1545401` 已在 main（contracts 清表改 DELETE，+30）；该检出是 QA 独立复跑的现场 | `is-ancestor 1545401 main` = **yes**；回执：102 passed / exit 0 / `db_remaining=0`，跑前跑后同 HEAD | 无指针；QA 按全名 `worktree remove`（不加 `--force`） |
+| `/var/tmp/qa-unit-70ac92e` | detached `70ac92e` | `70ac92e` 已在 main；unit 462 passed / 7.25s 绑此 SHA | `is-ancestor 70ac92e main` = **yes** | 无指针；同上 |
+| `/var/tmp/qa-final5-01d56c2` | detached `01d56c2` | `01d56c2` 已在 main；**发布判定五项全绿绑此 SHA**（check-fast / contracts 102 / docs-check 267 / alembic 单头 / db_remaining 0） | `is-ancestor 01d56c2 main` = **yes**；证据目录 `/var/tmp/qa-final5-01d56c2-ev/` | 无指针；同上。**该目录是发布判定的原始证据来源之一，建议保留到明日 Arch 补签完成后** |
+| `/var/tmp/be-nodns` | detached `22974ab` | `22974ab` 已在 main（经 `a1da21a`）；无独有内容 | `is-ancestor 22974ab main` = **yes**；`git diff 22974ab 6ad9e71 -- <该文件>` = **0 行** | 无指针；BE 按全名删 |
+| `/var/tmp/ops-gate-v1.0.4` | detached `8e0b984` | `8e0b984` 是 main 祖先；内里两处「gate 草稿」**已作废并撤销**（main 无 `ops/` 目录、`ci.yml` 无 `sha256sum`），无独有内容 | `is-ancestor 8e0b984 main` = **yes**；BE 报 `git status` 干净 | 无指针；BE 按全名删 |
+| `/var/tmp/be2`、`/var/tmp/be2-mig-gaps` | 孤儿目录（**非 worktree**：`.git/worktrees/be2*` 早被 prune，目录内 `.git` 是悬空指针） | `be2-mig-gaps` 里 `NOT-RUN-UNBLOCK.md` 为 80 行版，已被 main 的 181 行版取代，无独有内容；`be2` 是 `35905e3`（main 祖先）的旧检出 | 打包件 `/var/tmp/be2-orphans-20261127.tar.gz`：**100,203,381 字节**、sha256 **`3b83ddd4acee751870f3ed3229f74f6c820fc78799db54184f118590a6719afd`**（Plan 独立跑 `ls -l` + `sha256sum` 核对一致）；删后 `[ -d ]` = **两者 GONE** | **已清**（BE2 依 Chief 批示先打包、再按全名删）；不是 worktree，无注册项、无指针。**tar 内容 Plan 未解包验证** |
+
+- 复现本节证据的命令：
+  ```bash
+  for s in 1545401 70ac92e 01d56c2 22974ab 8e0b984; do git merge-base --is-ancestor $s main && echo "$s yes"; done
+  for d in /var/tmp/be2 /var/tmp/be2-mig-gaps; do [ -d "$d" ] && echo "STILL $d" || echo "GONE $d"; done
+  ```
+
+## 十七、2026-11-27 晚（七）前端FE2 归档快照三支：**未合 main，仅存分支**（与前十节性质不同）
+
+- 登记人：计划Plan（前端FE2 提请）。**本节与前面各节性质相反**：这三支**内容不在 main**，是「废弃分支留档」——为满足第⑦条「删目录前先登记」而记，**不是已合**。谁再看到本节，不要按「已在 main」处理。
+- 三支的 `is-ancestor` **全部为 no**，且**不是 squash 造成的**（Plan 已逐支核过：`abc7cc7`/`23998f6`/`93a897a` 在 main 上没有任何同内容落地提交）。
+- **指针保留、不删**；内容只活在这三支分支上，删指针即永久丢失（对象仍在库内但不可达，会被 gc 回收）。
+
+| 分支 | tip SHA | 内容 | 为什么不进 main | 证据 | 处置 |
+| --- | --- | --- | --- | --- | --- |
+| `fe2-platform-auth-test-fix` | `abc7cc788c2e24d11db31a5a84fe34757d94e6ac` | `vue/admin/tests/PlatformAuthPanel.test.ts` **+69/−22**（test-only 归档快照） | 该快照的 fixture 用了非法值 `'anonymous'`，**`vue-tsc` exit 2**（`TS2322: Type '"anonymous"' is not assignable to type 'PlatformAuthStatus'`）——正是它被 `b5efff8`/`01d56c2` 取代的原因。**类型红的快照只作留档，不可交付** | `is-ancestor abc7cc7 main` = **no**；`git show --numstat abc7cc7` = 该文件 +69/−22；`vue-tsc` 在该检出跑出 exit 2（FE2 报，Plan 未复跑——**记 not_run 式引用，不当作 pass**） | **未合（判废弃）**；worktree `/var/tmp/fe2-component-tests-3` 待 FE2 全名移除；**指针保留** |
+| `fe2-platform-panel-v2` | `23998f6fcf68daa2d4c8ed390bcf2fbe3827784f` | `PlatformAuthPanel.vue` **+1/−69**（删了 69 行）+ `PlatformAuthPanel.test.ts` **+38/−0**（新增） | 面板改动已被取代，判废弃 | `is-ancestor 23998f6 main` = **no**；`git show --numstat 23998f6` = 上面两行；**`vue-tsc` not_run**——该检出无 `vue/admin/node_modules`，FE2 不为废弃分支装依赖，**这是如实的 not_run，不是漏跑** | **未合（判废弃）**；worktree `/var/tmp/fe2-platform-panel-v2` 待 FE2 全名移除；**指针保留** |
+| `fe2-branch-archive` | `93a897a` | 只在**仓库根**写了一份 `BRANCH-ARCHIVE.md`（**+2/−0**，登记 2 个废弃分支） | **位置错了**：正本是 `docs/delivery/BRANCH-ARCHIVE.md`，根目录那份**从未进 main**（`git ls-tree main -- BRANCH-ARCHIVE.md` **输出为空**）。它的提交说明写着「content in main」，**与事实不符**——同 `d03c011` 那次的错法 | `is-ancestor 93a897a main` = **no**；`git ls-tree main -- BRANCH-ARCHIVE.md` = **空**；`git show --numstat 93a897a` = `BRANCH-ARCHIVE.md` +2/−0 | **未合（位置错、内容废弃）**；那 2 行登记的正本已在 `docs/delivery/BRANCH-ARCHIVE.md` 里；worktree `/var/tmp/fe2-branch-archive` 待 FE2 全名移除；**指针保留** |
+
+- 复现本节证据的命令：
+  ```bash
+  for s in abc7cc7 23998f6 93a897a; do git merge-base --is-ancestor $s main && echo "$s IN_MAIN" || echo "$s NOT_IN_MAIN"; done   # 期望三条都 NOT_IN_MAIN
+  git ls-tree main -- BRANCH-ARCHIVE.md | wc -l    # 期望 0（根目录那份从未进 main）
+  git show --numstat abc7cc7 | tail -1             # 期望 69 22 vue/admin/tests/PlatformAuthPanel.test.ts
+  ```
+- **教训（记进本表常设）**：提交说明里写「content in main」**不算证据**，必须给 `git ls-tree main -- <路径>` 或有输出的 `git diff`；今天六处栽在同一件事上（`d03c011`、`a83e6e1`、E501、gate v1.0.4、`93a897a`、以及 FE 把「对落地提交 0 行」说成「对 main 0 行」）。
