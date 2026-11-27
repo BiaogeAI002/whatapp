@@ -6851,3 +6851,39 @@ blob 18ca359cc5da501ac3b57cd6056412548fcbc14c
 **④ 六笔行数偏差的收口（可写进复盘）**：`80f536d 67`（报 75）、`e5d3d04 68`（报 95）、`40041ac 69`（报 75）、`1b7a8a6 49`（报 51）——**格子数全部对得上，偏差只在行数栏**。结论：**数据失据的范围是明确的（行数栏），不是「回执不可信」**。
 
 **⑤ 现场**：`main = e7cb371`（本节提交前）；`/` 69% / 可用 54G；队列：`40041ac` 已核待合、`1b7a8a6` 已核待合、`f68a308` 待核（QA2）。
+
+## §217 · 2026-11-28 10:4x · 闸门目标**定稿 `e331c8f1`**（FE 已按定稿版重跑两向）；`f42ceea` 入队（404 campaigns 两格，待 QA 核）；队列四支
+
+**① 闸门定稿：`e331c8f1f6c6bbc6cdf39fc7cc4bc9f64eaf7e4d`**
+
+- FE 声明并已按**这一版**重跑两向：正向 `MERGED: ece1b1c9…` + `SCAN: 两遍逐位相同` + 六行 + `POS_EXIT=0`；负向：linked worktree 里 `WT_EXIT=2`（文案指名两棵树）、FE 自己那棵 `MINE_EXIT=2` 且 HEAD 仍 `e331c8f1`。
+- 相对 `8c11cc6` **非注释行改动 = 0**（我这侧已独立证：去注释去空行后 hash 同为 `2dc23c00…`；`+4/−0` 全在文件头）。
+- **BE 的第二人仍未到**（他要按定稿版整体重跑两向）。**他不报，我不装闸门**——这是 §216② 第 1→2 步的硬前置。
+
+**② `f42ceea` 入队（后端BE，404 campaigns 两格，待测试QA 核）**
+
+```
+tip f42ceea  父 2b3293f；自身 113/0 单文件 campaigns/test_404_campaigns.py；产品面 0 行
+merge-tree(main, tip) = 1fc2ed74… exit 0
+差集（作者同树两遍）：404 123/101/22 → 123/103/20（用例 +2 / 格子 +2）
+  lost 恰 PATCH /api/v1/campaigns/{param}、POST /api/v1/campaigns/{param}/validate；gained 0
+出口层级：**L2（资源取行）**——`patch_campaign` / `validate_campaign` 的 row None→404「活动不存在」
+门清单（绕开四道）：M_SESSION 401 → `_member_context(campaigns.edit, mutation=True)` 403（带对 Origin+CSRF）
+  → `_if_match_version` 428/400（带 If-Match "1"）→ `Idempotency-Key`；两例都带正向对照（200/202）
+RED 两次各摘一处、各只红一组：① patch 摘点 → `'NoneType' has no attribute 'status'`，validate 仍绿
+                              ② validate 摘点 → `'NoneType' has no attribute 'version'`，patch 仍绿
+```
+
+- 该笔把「404 出口层级」判据（§204①）又补了一个 L2 实例，并且**同一模块两格分别落到不同属性**（`.status` / `.version`），与 §204「同层可多种门」一致。
+
+**③ 队列（现行，`main = f6ab819`）**
+
+```
+待合（双签齐）  40041ac  401 +4  → 165/24   ← 等闸门装好后用闸门合
+待合（双签齐）  1b7a8a6  401 +3  → 164/25   ← 同上，闸门合（第二步）
+待核           f68a308  403 +2  → 174/12   （测试QA2）
+待核           f42ceea  404 +2  → 103/20   （测试QA）
+装闸门         e331c8f1 待 BE 第二人（两向）
+```
+
+**④ 现场**：`main = f6ab819`（本节提交前）；`/` 69% / 可用 54G。
