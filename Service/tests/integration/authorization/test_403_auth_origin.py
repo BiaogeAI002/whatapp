@@ -6,7 +6,8 @@
 四类来源里属 `origin`：负向是「同源之外的 Origin」（此处用 `https://evil.example`），
 反证是「同源 Origin + 合法请求体」拿到业务成功码（200 / 202）。
 
-注：本文件的 403 断言同时校验 `message == "Origin 校验失败"`——**此处依赖用户可见文案，改文案时同步改这里**
+注：本文件的 403 断言同时校验 `message == "Origin 校验失败"`——
+**此处依赖用户可见文案，改文案时同步改这里**
 （另两种 403 文案是 "权限不足" 与 "CSRF 校验失败"）。
 """
 
@@ -111,7 +112,8 @@ def test_password_reset_forbidden_from_cross_site_origin(
     denied = client.post("/api/v1/auth/password-resets", json=body, headers=CROSS_SITE)
     _assert_origin_denied(denied)
 
-    # 本端点按防枚举设计恒回 202（无 401 分支），所以配对证据是「同源 → 202」而非「同源缺凭据 → 401」
+    # 本端点按防枚举设计恒回 202（无 401 分支），
+    # 所以配对证据是「同源 → 202」而非「同源缺凭据 → 401」
     allowed = client.post("/api/v1/auth/password-resets", json=body, headers=ORIGIN)
     assert allowed.status_code == 202, allowed.text
     assert allowed.json()["data"] == {"received": True}
