@@ -8296,6 +8296,10 @@ Chief    合前自跑两向：A 无工具 A_EXIT=2（两条 ENV: 行）、B 正�
 判据   同一类「环境伪装成代码红」有两个入口，只堵一个就必须写明另一个是已知缺口及处置
 ```
 
+- **处置（2026-11-28 06:39 拍板）：走 ①** —— `check` 与 `check-db` 的 recipe 首行各加 `@bash scripts/check_toolchain.sh`，与 §243③ 的 `-x` 补洞合成**同一笔**（同一脚本、同一测试集，3 → 4 例），9:00 后由 运维Ops 单独立项、落地时记为 §244；产品面 0 行。
+- 该笔验收口径现在就定死（免得落地时顺手去跑全量）：`make -n check` 与 `make -n check-db` 的**首条 recipe = 守卫脚本**（dry run，不执行任何门禁）；`scripts/tests/test_check_toolchain.py` 四例全绿（缺 2 项 / 缺 1 项 / 齐全 / **存在但不可执行**）；`make check` 与 `make check-db` 实跑 = `not_run（策略禁跑，用户 11-25）`——**不许为了验守卫去跑全量**。
+- 运维Ops 2026-11-28 06:38 已走脚本清掉 `ops-envguard-2f8a`（`RM_EXIT=0`、零 `--force`；我核：worktree 主检出外 4 条、目录 GONE、ref 仍 `1f6f67c`、脏树仅用户 ` M AGENTS.md`）。
+
 **⑤ `ops-envguard-2f8a` 树登记（机读行 + 人读）**
 
 ```
