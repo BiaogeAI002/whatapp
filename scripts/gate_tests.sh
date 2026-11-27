@@ -41,15 +41,19 @@ scan_args=()
 [ "$verbose" = 1 ] && scan_args+=(--verbose)
 out="$("$py" "$scanner" "${scan_args[@]}" 2>&1)"; rc=$?
 printf '%s\n' "$out"
-printf '   SCAN_EXIT=%s\n' "$rc"
 
+# 两个退出码都打出来，不合成一个：SCAN_EXIT 是扫描器的，GATE_EXIT 是本门禁的。
+# 合起来以后，红了就分不清是「检查失败」还是「检查没跑起来」——那正是今晚反复踩的坑。
 if [ "$rc" -eq 0 ]; then
-  printf 'GATE_TESTS: PASS（SCAN_EXIT=0）\n'
+  printf 'GATE_TESTS: PASS\n'
+  printf '   SCAN_EXIT=0\n   GATE_EXIT=0\n'
   exit 0
 fi
 if [ "$rc" -eq 1 ]; then
-  printf 'GATE_TESTS: FAIL（SCAN_EXIT=1，上面点名了重复的两处路径）\n' >&2
+  printf 'GATE_TESTS: FAIL（上面点名了重复的两处路径）\n' >&2
+  printf '   SCAN_EXIT=1\n   GATE_EXIT=1\n' >&2
   exit 1
 fi
-printf 'GATE_TESTS: NOT_RUN（SCAN_EXIT=%s，扫描没跑成，不能当通过）\n' "$rc" >&2
+printf 'GATE_TESTS: NOT_RUN（扫描没跑成，不能当通过）\n' >&2
+printf '   SCAN_EXIT=%s\n   GATE_EXIT=2\n' "$rc" >&2
 exit 2
