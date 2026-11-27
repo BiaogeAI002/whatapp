@@ -2174,3 +2174,28 @@ FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.
 | `test/guard4-br-012541` | `0e8168650e766379e3344db489884307ef6c8301` | 同上（⑤ 输出演示用）。 | 未合·无独有提交·指针保留 | 待用户批准 |
 
 - 现场：`worktree list` = **18 条**；共享检出仍只有用户的 `M AGENTS.md`。
+
+## §90 · 2026-11-28 01:4x · `docs-check` 两条路径必须分开说：`make docs-check` 是直接脚本（无注册表坑）；`not_run` 坑只在 tooling CLI
+
+**起因**：运维Ops 报「在 `/var/tmp` 独立树里 docs-check 返回 `{"status":"not_run","reason":"Project is not registered."}`，退出码却是 0」，Chief 据此要求把「4 处报过 `passed` 的回执」标成待核。**我先复现再下结论，发现这句把两个不同命令混成一个。**
+
+**我在 `/var/tmp/plan-docchk-12360`（`git worktree add --detach` 到 main，未注册）里实跑两条**：
+
+```
+① make docs-check（= python3 scripts/check_documentation_consistency.py）
+   "traceability_paths_checked": 267, "missing_traceability_paths": [], "errors": []   exit 0   ← 真结果
+② node tooling/agent-quality/src/cli.mjs check --registry …/projects.candidate.json --cwd .
+   {"status": "not_run", "reason": "Project is not registered."}                        exit 0   ← 这就是那个坑
+```
+
+- `Makefile:59-60` 的 `docs-check` 目标只跑 **`python3 scripts/check_documentation_consistency.py`**，**不经过 `projects.candidate.json` 注册表**，所以在未注册 worktree 里照样出真结果（267/[]/[]）。**它没有 `status` 字段，也就没有 not_run 假绿。**
+- 有 `status` 字段、会 `not_run` 且仍 exit 0 的是 **`tooling/agent-quality` 的 CLI**（`node tooling/agent-quality/src/cli.mjs check --registry … --cwd .`）。运维Ops 报的现象真实存在，但命令名写错了一层。
+- 因此**今晚 4 处报 `docs-check 267 / missing_relative_links [] / errors [] / exit 0` 的回执不必作废**——那是 `make docs-check` 的输出形状，来源合法。只有报 `{"status":"passed"}` / `inputDigest` 形状的才是 tooling CLI；运维Ops 那笔明确说用了仓外临时 registry，属真跑。
+
+**流程规则（Chief 定，按上面复现后写死）**：
+
+1. 非共享检出里跑 **tooling CLI** 时，**先看 `status` 字段：不是 `passed` 就不算跑过**，`exit 0` 不可信（`not_run` 也 exit 0）。
+2. 跑 **`make docs-check` / `python3 scripts/check_documentation_consistency.py`** 时，看 `missing_relative_links`、`missing_traceability_paths`、`errors` 三个数组是否为空，**没有 `status` 字段**，不要去找它。
+3. 台账引用任何 docs-check 结果时必须写清**是哪一条命令**（`make docs-check` 还是 tooling CLI），两者结论不可互换。
+
+**顺带入档**：G12（`9228679`，`remove_worktree.sh` 拒绝信息应提示先按全名解链依赖）已合，`main = 954a6ab`。我自己那棵临时树用 `scripts/remove_worktree.sh` 收的，四条前置全过、`⑤` 正确写了「本树所在 ref =（detached HEAD…）」、`REMOVED` 后 GONE、零 `--force`。
