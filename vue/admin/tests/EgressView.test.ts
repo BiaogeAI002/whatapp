@@ -35,6 +35,31 @@ function dialogControls(): string[] {
 function dialogInputs(): HTMLInputElement[] {
   return Array.from(visibleDialog().querySelectorAll('input')) as HTMLInputElement[]
 }
+function openDialogSelect(index = 0) {
+  const dialog = visibleDialog()
+  // 必须是真正的选择器，不能是「同名自由文本框」
+  expect(dialog.querySelectorAll('.el-select').length).toBeGreaterThan(index)
+  const wrapper = dialog.querySelectorAll('.el-select__wrapper')[index] as HTMLElement
+  wrapper.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  wrapper.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+}
+function openedOptions(): string[] {
+  const dropdowns = Array.from(document.body.querySelectorAll('.el-select-dropdown')) as HTMLElement[]
+  const open = dropdowns.filter(dropdown => {
+    const popper = dropdown.closest('.el-popper') as HTMLElement | null
+    return !popper || popper.style.display !== 'none'
+  })
+  const current = open.at(-1)
+  return Array.from(current?.querySelectorAll('.el-select-dropdown__item') ?? []).map(
+    item => item.textContent?.trim() ?? '',
+  )
+}
+function clickOption(text: string) {
+  const option = Array.from(document.body.querySelectorAll('.el-select-dropdown__item')).find(
+    item => item.textContent?.trim() === text,
+  ) as HTMLElement
+  option.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+}
 function setInput(element: HTMLInputElement, value: string) {
   element.value = value
   element.dispatchEvent(new Event('input'))
@@ -84,7 +109,23 @@ describe('EgressView profiles', () => {
       'endpoint-eu-de',
     ])
 
-    setInput(dialogInputs()[0]!, '新加坡出口草稿')
+    // 端点必须从批准清单里选：打开选择器读实际展示的选项，而不是只看 store
+    openDialogSelect(0)
+    await flushPromises()
+    expect(openedOptions()).toEqual([
+      '默认直接连接 · direct',
+      '新加坡受控出口 · http',
+      '德国受控出口 · socks5',
+    ])
+
+    // 选一个非默认项（需要秘密写入的端点）
+    clickOption('新加坡受控出口 · http')
+    await flushPromises()
+    expect(document.body.textContent).toContain('秘密写入')
+
+    const inputs = dialogInputs()
+    setInput(inputs[0]!, '新加坡出口草稿')
+    setInput(inputs[2]!, 'secret-value')
     bodyButton('创建本地配置')?.click()
     await flushPromises()
 
@@ -93,9 +134,10 @@ describe('EgressView profiles', () => {
     const created = operationsDemo.egressProfiles[1]!
     expect(created).toMatchObject({
       name: '新加坡出口草稿',
-      approvedEndpointId: 'endpoint-direct',
+      approvedEndpointId: 'endpoint-ap-sg',
+      endpointLabel: '新加坡受控出口',
       enabled: false,
-      secretConfigured: false,
+      secretConfigured: true,
       version: 1,
     })
     expect(operationsDemo.approvedEndpoints.map(item => item.id)).toContain(created.approvedEndpointId)
@@ -133,12 +175,22 @@ describe('EgressView health checks', () => {
       'target-public-page',
     ])
 
+    // 目标必须从批准目标里选：打开选择器读实际展示的选项
+    openDialogSelect(0)
+    await flushPromises()
+    expect(openedOptions()).toEqual([
+      '企业提供商健康端点 · 固定健康检查',
+      '公开页面可用性端点 · 固定发布检查',
+    ])
+    clickOption('公开页面可用性端点 · 固定发布检查')
+    await flushPromises()
+
     bodyButton('创建检查任务')?.click()
     await flushPromises()
 
     expect(operationsDemo.egressChecks).toHaveLength(1)
     expect(operationsDemo.egressChecks[0]).toMatchObject({
-      targetId: 'target-provider-health',
+      targetId: 'target-public-page',
       status: 'queued',
     })
     expect(operationsDemo.approvedTargets.map(item => item.id)).toContain(
