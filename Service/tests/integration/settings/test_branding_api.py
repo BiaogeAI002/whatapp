@@ -846,3 +846,34 @@ def test_rollback_without_if_match_is_428_not_version_conflict(
         ),
     )
     assert rolled.status_code == 201, rolled.text
+
+
+def test_restore_branding_defaults_without_if_match_is_428(
+    client,
+    settings_setup,
+    switch_settings_actor,
+):
+    """POST /settings/branding/defaults 缺 If-Match → 428；带正确版本 → 201。
+
+    该端点同时要求 Idempotency-Key；缺头时 428 必须先于任何写入，
+    对照用例带正确版本（head=1）才创建候选。
+    """
+
+    writer = switch_settings_actor(settings_setup["writer"])
+
+    missing = client.post(
+        "/api/v1/settings/branding/defaults",
+        headers=_headers(writer, **{"Idempotency-Key": "defaults-428-key-0001"}),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    created = client.post(
+        "/api/v1/settings/branding/defaults",
+        headers=_headers(
+            writer,
+            **{"If-Match": '"1"', "Idempotency-Key": "defaults-428-key-0002"},
+        ),
+    )
+    assert created.status_code != 428, created.text
+    assert created.status_code in {200, 201}, created.text
