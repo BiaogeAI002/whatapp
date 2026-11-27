@@ -2,10 +2,17 @@
 # merge_one.sh — 一次只合一个 SHA，并拒绝 120 秒内的连续合并（防批合）。
 #
 # 用法：bash scripts/merge_one.sh <单个 SHA>
+#
+# 运行位置：**必须在主检出根运行**（本仓库即 /home/biaogeai002/desktop/worker-space/whatsapp）。
+#   合后六行来自 `check_negative_coverage_status.py`（可达口径）扫描**当前工作树**，
+#   在 worktree 里跑扫出的是那棵树的内容，不是 main 的，六行会挂到错误的对象上；
+#   而且 merge 也会落到那棵树的分支而不是 main。脚本因此先校验当前 toplevel 就是
+#   `git worktree list` 的第一条（主检出根），不是就 exit 2，什么都不动。
+#
 # 退出码：
 #   0  合并成功，且合后六行扫描两遍逐位相同
 #   1  git merge 失败（冲突等），main 停在合并前或冲突态，需人工处理
-#   2  拒绝执行（参数不对、不在 main 上、SHA 无效/已是祖先、疑似批合）
+#   2  拒绝执行（参数不对、不在主检出根、不在 main 上、SHA 无效/已是祖先、疑似批合）
 #   3  合并成功，但合后六行扫描两遍结果不一致（数字不可信）
 #   4  合并成功，但扫描跑不起来（缺脚本/缺解释器），六行记 not_run
 #
@@ -22,6 +29,15 @@ target="$1"
 
 repo=$(git rev-parse --show-toplevel 2>/dev/null) || fail "不在 git 仓库里"
 cd "$repo" || fail "进不去仓库根：$repo"
+
+# 只在主检出根跑：六行扫描的是当前工作树，worktree 里的六行不属于 main。
+primary_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+[ -n "$primary_root" ] || fail "取不到主检出根（git worktree list 首条为空）"
+here=$(pwd -P)
+there=$(cd "$primary_root" 2>/dev/null && pwd -P) || fail "主检出根不可达：$primary_root"
+if [ "$here" != "$there" ]; then
+  fail "当前在『$here』，不是主检出根『$there』；闸门必须在主检出根运行，否则六行扫描的是这棵树、不属于 main"
+fi
 
 branch=$(git symbolic-ref --short -q HEAD || true)
 [ "$branch" = "main" ] || fail "当前分支是『${branch:-detached}』，不是 main"
