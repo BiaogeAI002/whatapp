@@ -1032,3 +1032,13 @@
 
 - **目录级登记（同一分支的 worktree，清理前需要这一行）**：`/var/tmp/fe2-audit-9c1e` @ `cffe29251f04e9fd1c333c1a1741c32ccadc8070`（分支 `test/fe2-assert-strength-9c1e`）——内容已合 `7c844d7`，`git status` 只有两个依赖软链、**无源码改动**；删前扫 `/proc/*/cwd`、按全名删软链、零 `--force`、`prune` 全名。
 - **已清（2026-11-27 21:5x）**：`/var/tmp/qa-fe2as-3c81` 由测试QA 按本节归档行清理——cwd 命中 0、两条软链按全名 `rm -f`（只删链）、`dirty=[]`、`remove_exit=0`（零 `--force`）、`prune_exit=0`、目录 GONE；共享 `node_modules` / `vue/admin/node_modules` 完好。
+
+## 四十四、2026-11-27 夜间归档（cleanup 单测落地 + 测试QA 临时树）
+
+| 目录 / 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `246d1d9`（分支所属 worktree：`/var/tmp/ops-cleanfix-204632`） | `246d1d91429e8c77354a00a727fb221dbb71162c` | **已合**（`--no-ff`）落地 `cab1ef168adece7e2b65afef69e2a7e60f688d52`，父 `27d75a3` + `246d1d9`，合并树 `d81894c4d67bb166d03b1a1e515700da088d4fcf`；`71 0 Service/tests/unit/core/test_cleanup_mysql_test_databases.py` + `1 1 scripts/README.md`；脚本 blob 在 main 与 tip 同为 `f81732f12ec72a58db5115297af1a44af6cd49c2`（正则修正在 `5383dd7`）。 | 已合·指针保留 | |
+| `/var/tmp/qa-guard-7d21`（测试QA 临时树，detached） | `37aa3b2aeaead060d65198e42bc48e8673cb262f`，树 `d81894c4d67bb166d03b1a1e515700da088d4fcf` | 临时合并树 = `main@27d75a3` + `246d1d9`；其树与落地提交 `cab1ef1` 的树**逐字相同** ⇒ 无独有内容，只为 `4 passed / exit 0` 与 4/4 RED 复验存在。 | 无独有内容·可清 | |
+
+- **独立计数与有效性（测试QA）**：`4 passed / exit 0`、junit `suites=1 tests=4 failures=0 errors=0`；**4/4 都能把断言打红**（把 `SCHEMA_RE` 换回 `^wa_[^/]+_test$` 后 `4 failed`，逐条 nodeid：`test_scan_matches_any_test_suffix_not_only_wa` / `test_schema_re_accepts_non_wa_prefix_and_rejects_non_test_suffix` / `test_dry_run_reports_eligible_count_and_skips_active` / `test_offline_active_accepts_non_wa_names`），还原后复绿；证据 `/home/biaogeai002/.dsh/bot/workspace/qa-guard-7d21/`。
+- **待登**：后端BE 的 `content_presets` 计数树（`54ebb7ae80f493d2c96a7d4c954ead22b05d3fa6`，单文件 `115 0`、产品 0 行、`merge-tree(main,54ebb7a)` = `cf186350` exit 0）等测试QA 独立计数到账后在本节补一行。
