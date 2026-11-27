@@ -341,3 +341,18 @@ client.get(url)                                  # 扫描器记 0 格
 2. `files` 三格 + `conversations` 两格（M 面，一个持 `files.read` 的 actor 覆盖 4/5/6/7）；
 3. `platform_jobs` + `runtime_logs` 两格（P 面，一个持 `platform.tenant.update` 的成员）；
 4. `password-resets/confirm` 单独一格（不需要 actor，最快出货）。
+
+## 9. 仅直改库可达（防御分支）—— 不写用例，只列清单
+
+2026-11-28 定类（快照 `main @ d3e2d0b`）。判据：handler 里的这个码只有在「某行 DB 状态被产品路径绕过」「该行由产品面不可能出现」时才可达；产品 API 造不出前置条件，只能直改库。
+
+**此类一律不写用例**（写了等于自己造被测逻辑），也**不用 mock 竞态凑数**；但必须逐条列清楚，否则下一轮会被当成「待攻坚」。
+
+| 码 | 端点 | 抛点（`@ d3e2d0b`） | 唯一可达前提 | 为什么产品面走不到 |
+| --- | --- | --- | --- | --- |
+| 409 | `POST /connections/{id}/onboarding` | `connections/service.py:1122-1123` | 连接行 `status='active'` 但 `onboarding_intents` 无记录 | active 只由两条路径产生：onboarding（intent 与 external id 同事务写）、或 `_apply_provider_check`（`service.py:766`，仅在 connection_check 作业 `succeeded` 时调用）把 `pending_authorization/verifying` 转 active。无 `external_business_id` 的连接，作业 claim 出的 instance 是空串（`service.py:599`），provider 取状态不可能成功，因此走不到那次转换；intent 全仓无删除路径 → active ⇒ intent 存在 |
+| 409 | `PUT /file-uploads/{token}` | `files/service.py:590-595` | intent 行 `upload_expires_at IS NULL` | 迁移 `c52a8e0f3d21` 的 `chk_files_upload_terminal_shape` 强制 `status='pending_upload'` 且 `purpose='contact_import'` 时 `upload_expires_at IS NOT NULL`（该 CHECK 由 `a8d10e3f5b72` 建立，`23da8a5dc250`、`f0602b1c3d4e` 改形，`c52a8e0f3d21` 重建为当前定义——`upload_expires_at IS NOT NULL` 这一条就是 `c52a8e0f3d21` 加的）；`store_upload` 的取行条件正是 `status='pending_upload'`（`files/service.py:574-583`），过期走 410（已有覆盖） |
+| 404 | `GET /domains` | `identity/services/tenant_admin.py:344-347`（`list_domains`） | 会话所属 `tenants` 行被删 | 产品面租户只有禁用/归档、无删除路径；会话又绑定该租户 |
+| 404 | `POST /settings/branding/defaults` | `settings/service.py:613-614`（`restore_defaults`） | 会话所属 `tenants` 行被删 | 同上 |
+
+本清单只收 4 条：409 两条（③⑦）+ 404 两条。409 的另外两格（`POST /conversations`、`POST /tenants/{id}/support-access-requests`）是**竞态不可达**，按 §230 单独记账，不并入本类，避免混成「直改库能补的缺口」。
