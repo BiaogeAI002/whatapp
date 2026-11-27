@@ -44,6 +44,25 @@
 
 **同树 v4→v6 收回 53 格（虚增，逐码点名）**：`401 −13`、`403 −8`、`404 −11`、`409 −2`、`422 −19`；`428` 未动。**对 v5 基准则是 55 格**（`422 −21`）：v5 在同一棵树上把 422 算 56、比 v4 多 2 格（它把 BE2 的 validation 样板计入），所以「53」和「55」是两个基准，不能混用——本表 v4 列用的是 v4 脚本，列差就是 `−53`。原因：v6 的 mark 带 HTTP 方法（`METHOD /path`），而 v3–v5 只按路径段匹配，会把同路径下 GET 的断言记到 POST/DELETE 上。三个可复现的例子：`POST /api/v1/api-keys` 的 401 全仓只有 `client.get("/api/v1/api-keys")` 断言过（`test_api_key_api.py:66-67`）；`DELETE /api/v1/quick-replies/{param}` 的 422 唯一断言在 `client.patch(...)`（`test_quick_replies_api.py:302`）；`PATCH /api/v1/contacts/{param}` 的 404 断言都在 GET（`test_contacts_api.py:65-67`、`:156`）。**v3–v5 的 covered 一律按上界读，不得当门禁分母；门禁分母只有「可达」列。**
 
+### 0.3 跨包出口清查（v10 新增 · 人工清查，不属于扫描器口径）
+
+扫描器只追同包 service/helper（见 §0.1 口径限定 ①），跨包出口必须到扫描器之外单独清。**判据**：从 `status_code=409` 的定义点反向查，而不是从 `api.py` 顶部的 import 出发——`files/handoff.py` 是在 `contact_imports/service.py:41` 于 **service 层**被引用的，从 api 层起查会整处漏掉。定义点 `233` 个（`grep -c 'status_code=409' Service/app` 可复现），AST 归并后落在 `124` 个函数；对每个函数做静态调用分析，调用方与被调方 **import 域不同**即计跨包。
+
+静态可见范围内，跨包出口共 **4 个函数 → 4 个 op，全部有用例**：
+
+| 定义点 | 跨包调用方 | 对应 op | 是否有用例 |
+| --- | --- | --- | --- |
+| `connections/service.py:854-875`（`create_read_connection_api_test`，raise 在 `:867`） | `developer/api.py::create_api_test`（`:107`） | `POST /api-tests` | **有** |
+| `files/downloads.py:290`（`issue_message_attachment_download_ticket`，条件 `:311`、raise 在 `:319`） | `conversations/api.py::create_message_attachment_ticket`（`:374`） | `POST /messages/{id}/attachment-tickets` | **有** |
+| `files/handoff.py:93`（`open_ready_contact_import_file`，raise 在 `:118`） | `contact_imports/service.py::create_file_import`（`:500`、`:550`） | `POST /contact-imports`、`GET /contact-imports/files/{file_id}/columns` | **有** |
+| `developer/idempotency.py:26-75` | 12+ 服务的幂等包装（announcements/campaigns/contact_imports/dictionaries/files/keywords/…） | 多 op 共用 | 单列：**工具函数，不是独立出口，不记格** |
+
+**三条边界（引用本表必须一起带）**：
+
+1. **这是静态可见集合，不是产品全貌**：`getattr`、动态派发、字符串注册的调用都看不到；「4 个」只说明静态能看见的跨包 409 出口都查过了。
+2. **「有用例」≠「断言对第一道门敏感」**：表里只表示该路径在测试中出现、且同文件或同函数里有 409 断言；`attachment-tickets` 那组正是靠改坏第一道门（条件 `:311`）的 RED 才证出来的（见 §0.1 口径限定 ②）。
+3. **不能反推 §0.1 的六行数**：这些跨包 op 在扫描器分母里可能根本不存在（`POST /messages/{id}/attachment-tickets` 在全份扫描输出里 0 次命中），所以 `409 87/84/3` 不因本节变动。
+
 ## 1. 三级证据模型
 
 | 级 | 含义 | 判据来源 |
