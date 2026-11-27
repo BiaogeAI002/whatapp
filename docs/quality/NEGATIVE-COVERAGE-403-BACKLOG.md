@@ -23,6 +23,9 @@
 
 判「不可达」只有一种情况：**上表四类在这一 op 的 handler 闭包里一条都追不到**。`@ 5123b01` 上这样的格是 **0**。只按「缺权限 + 缺 CSRF」两类判定的做法会误标 13 格（`origin 9 + biz 4`）；旧版把 `workspace/api.py` 两格记作 `biz` 也是错的——那是内联权限判断，反证与 `perm` 同形。
 
+注：`dashboard` / `products` 两格**实现上是内联判断**（`workspace/api.py:36-37` 直接判 `tenant.read`，不是 `_require_permission`），
+分类按「反证怎么造」归 `perm`——反证是换带 `tenant.read` 的 actor 拿 200。**不要按函数名重新把它算回 `biz`。**
+
 ## 2. 模块汇总（80 格）
 
 | 格数 | 模块 | 来源分布 |
