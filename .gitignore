@@ -15,6 +15,7 @@ __pycache__/
 .coverage
 coverage.xml
 Service/coverage.json
+Service/coverage.*.json
 vue/admin/coverage/
 Service/.env
 **/.env.local
