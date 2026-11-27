@@ -929,10 +929,11 @@
 ## 三十七、2026-11-27 夜间归档（C1 第一步一笔：**未合、废弃**）
 
 - **收录范围**：xdist C1 第一步的实现笔。**保留指针**，删除日期留空；删除仍按 9.5 走用户本人授权 + worktree 占用/脏状态核对。
+- **将来重启 C1 用的验收清单在哪**（Chief 2026-11-27 20:33 定，引用必须照此写）：计划类文件**不进仓库**——`git ls-tree main -- plan/` 是空输出，这是**设计，不是漏合**。清单真身只存在于 `计划Plan` 工作区：绝对路径 `/home/biaogeai002/.dsh/bot/workspace/plan/xdist-c1-acceptance.md`，`14571` 字节，`sha256 376707388342bb265297468054f080e8dfe654da4fb55160aa451a952a95ff76`（2026-11-27 20:33 改后值）。**凡引用写绝对路径 + 这个哈希，不写 `plan/xdist-c1-acceptance.md` 这种相对写法**——那会让人去仓库里找。该文件每次修改哈希都会变，以本节为准。
 
 | 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
 | --- | --- | --- | --- | --- |
-| `feat/be2-xdist-c1` | `7a695360470502b0e72ee52dc8862c6f4eb9a9d0` | **未合、废弃**，三条理由各自独立成立：① **收益不成立**——cgroup `MemoryPeak` 实测 `-n 2` = `553197568 B` / `-n 0` = `274104320 B` = **2.018×**，超 1.8× 上限，且 `-n 2` 更慢（29.17s vs 19.74s）；② **串行污染**——Arch 复核 FAIL：`[db]` 证据行在 `migrated` 夹具里无条件执行，无 worker 时 label 取 `serial`，串行跑也会多打一行；③ **依赖回灌**——该笔含 `Service/pyproject.toml` `+1`（`pytest-xdist`）与 `uv.lock` `+25/−1`，一旦进 main，任何人 `uv sync --frozen` 都会把 xdist 装回共享检出的 `.venv`，把当晚卸载的防护自己恢复。改动规模：`Service/tests/conftest.py` **`179 1`**、**产品代码 0 行**。**将来重启 C1 按 `plan/xdist-c1-acceptance.md` §7–§8（含 §8.4 四条复核结论）重做，不复活此笔。** | 废弃·不入 main | |
+| `feat/be2-xdist-c1` | `7a695360470502b0e72ee52dc8862c6f4eb9a9d0` | **未合、废弃**，三条理由各自独立成立：① **收益不成立**——cgroup `MemoryPeak` 实测 `-n 2` = `553197568 B` / `-n 0` = `274104320 B` = **2.018×**，超 1.8× 上限，且 `-n 2` 更慢（29.17s vs 19.74s）；② **串行污染**——Arch 复核 FAIL：`[db]` 证据行在 `migrated` 夹具里无条件执行，无 worker 时 label 取 `serial`，串行跑也会多打一行；③ **依赖回灌**——该笔含 `Service/pyproject.toml` `+1`（`pytest-xdist`）与 `uv.lock` `+25/−1`，一旦进 main，任何人 `uv sync --frozen` 都会把 xdist 装回共享检出的 `.venv`，把当晚卸载的防护自己恢复。改动规模：`Service/tests/conftest.py` **`179 1`**、**产品代码 0 行**。**将来重启 C1 按该验收清单 §7–§8（含 §8.4 四条复核结论）重做，不复活此笔**；清单不在仓库里，绝对路径与 `sha256` 见本节上一条。** | 废弃·不入 main | |
 
 - **该笔已验过、可复用的三条语义**（Arch 逐条判定 PASS，写在这里免得将来重复追根因）：`pytest_configure` 改的是真环境变量；管理连接用 `_replace(database=None)` 才真的去库（`set(database=None)` 是空操作）；`[db][gwN]` 的库名来自真实 `SELECT DATABASE()` 而非 env 回显。
 - **这支废弃的另一个直接原因：它自己夹带了依赖**——该笔把 `Service/pyproject.toml`（`pytest-xdist`）与 `Service/uv.lock` 一起提交了（作者原本只想交 `conftest.py`）。它一旦进 main，`uv sync --frozen` 就会把 xdist 装回共享检出的 `.venv`，把当晚卸载的防护自己恢复。
