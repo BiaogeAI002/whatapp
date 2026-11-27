@@ -1077,6 +1077,10 @@
 
 - **`schemas.py` 行号速查（防复算错，今晚已经有人按错行号判过一次）**：`:14` 数量上限（`at most 20`）、`:16` **重复键**（`must be unique`）、`:17-18` **key 格式守卫**（`invalid key`）。**删 `:16` 这条用例不会红**，只有 `:18` 会让它红——Arch 这次纠正的就是这一点。
 - **阈值裁定（Chief 2026-11-27）**：`f9150f5` 里 `processes > 1` 改为 **`>= 1`**。理由就是守卫目的本身：`-n 1` 下四行同样静默消失，阈值留在 `>1` 等于给自己留一个静默洞；串行时 `numprocesses` 是 `None`，不会误报。后续小笔由 后端BE2 开，须附两条证据（串行输出与改前逐字节一致、`-n 1` 下出现一行显式 `SKIPPED (xdist controller)`），再由 测试QA 独立跑这两档。
+- **明早 §1 重跑的执行依据（仓库外 runbook，Arch 写、Chief 核）**：绝对路径 `/home/biaogeai002/.dsh/bot/workspace/plan/xdist-c1-rerun-runbook.md`，`9418` 字节，`sha256 d3710d9260d204fad179f7795f438b5e39d4adfa1791377e7bc3b8d81fd8e107`。五段：§0 前置（`9489f8c` 树、解释器须能 `import xdist` 3.8.0、唯一 `<BASE_DB>` token、`available ≥ 6G` 且 `swap free ≥ 512M`、与覆盖率窗口**互斥**）；§1 串行 + `-n 2` 各一轮带 `--junitxml`（文件名带树号，`systemd-run --collect` 起、`MemoryPeak` 从 unit 的 `memory.peak` 读，unit 一退就读不到）；§1.2 期望行；§1.3 判死表；§2 runner 收尾删 base + `ESCAPE '!'` 全枚举；§3 nodeid 比对；§4 回执字段。
+- **两条必须一起记的判据（Chief 补，不补明天会误判）**：
+  1. **`conversations` 的 `224` 是运行时数，静态 `def test_` 只有 `167`**（实测：`git grep -h "def test_" 9489f8c -- Service/tests/integration/conversations | wc -l` = 167），差额来自 `parametrize` 展开（如 `test_g6_attachment_receipt_bytes.py` 5 处、`test_g6_message_enum_bytes.py` 4 处）。**拿 167 去比 224 会得出“丢了 57 条”的假结论**；判据只看运行时数与 nodeid 集合。
+  2. **每次执行前必须重算代码面**：`git diff --numstat 9489f8c <当日 main> -- Service/app Service/migrations Service/contracts` 必须全 0，runbook 里的期望行才有效。**今晚实测为 0**（`git diff --numstat 9489f8c main -- …` 输出 0 行），但明天 main 若动了这三块，期望值自动作废、必须重取。
 - **`MembersView` 那条不是「少了一条保护」**：`OnlineMemberView`（`identity/schemas.py:154`）只有 `id` / `display_name` / `last_seen_at` / `session_count`，service 的 SELECT 也只取这四列，服务端根本不返回 token，所以原断言恒真、删除不损失可失败场景。要把它变成真守卫，最小修法是往 fixture 注入 `token` 再断言不渲染；不加不阻塞。
 
 ## 四十八、2026-11-27 夜间归档（`>=1` 阈值五档实测 + 测试QA 临时树）
