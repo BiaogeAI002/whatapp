@@ -1,5 +1,26 @@
 # 文档工作记录
 
+## 2026-11-27：FE 资源授权/访客/沙箱商城三页状态机测试（`24f67c3` → `20f3681`）
+
+- `24f67c3`（父 `e0e434a`，test-only，3 文件 **+499/−0**）：
+  `vue/admin/tests/CommerceView.test.ts` **+145**、
+  `vue/admin/tests/ResourceGrantsView.test.ts` **+193**、
+  `vue/admin/tests/VisitorsView.test.ts` **+161**（按 `git show --numstat` 路径字母序原样）；
+  用例共 **14 条**（ResourceGrants 5 / Visitors 4 / Commerce 5；ResourceGrants 的
+  5 条含一条 `it.each` 展开的 409/428 两例，文件里 4 个 `it(` 声明）。**产品代码零改动**
+  ——`git diff --stat` 只有这三个测试文件。
+- 合入 `20f3681`（merge，父 `c964b88` + `24f67c3`）：3 文件 +499/−0；合后树
+  **`f284e4d16fe035c88354c811941a7330643f9581`** 与预演树**逐位相同**（我核
+  `git rev-parse 20f3681^{tree}` 同值）。
+- 验收（FE 回执绑 `24f67c3`）：admin **63 files / 440 passed**（原 **426**，+14）、
+  `lint` **exit 0**、`vue-tsc --noEmit` **exit 0**。我**未重跑 vitest/lint/tsc**
+  （not_run），只核 numstat 与合并树；**无用例页面 21 → 18 → 15**。
+- Arch 三点 PASS，但 **② 有收窄（照原话保留）**：Commerce「零网络」**只对当前
+  「下单→模拟付款」这条流程成立，未拦截 XHR / sendBeacon，不是全网络封禁证明**
+  ——不得写成「全程不调任何网络」。
+- 证据路径：上述三个测试文件；回执未落仓库证据目录。
+- 合并：`main@20f3681`。
+
 ## 2026-11-27：B11 seed 字节层 + 会话附件消息行（`0ab6cc6`，直落 main）
 
 - `0ab6cc6`（父 `e0e434a`，**2 文件 +428/−121**）：`vue/admin/media-picker-harness/
