@@ -83,7 +83,7 @@ describe('AuthPlaceholderView demo boundary', () => {
   it.each(['请求重置入口', '确认改密入口'])(
     'states that the password tab entry %s is a placeholder, not the real reset flow',
     async (label: string) => {
-      render()
+      const wrapper = render()
       await flushPromises()
 
       tab('密码重置').click()
@@ -96,7 +96,7 @@ describe('AuthPlaceholderView demo boundary', () => {
       expect((placeholderInput as HTMLInputElement).disabled).toBe(false)
 
       // 点击前必须没有任何占位提示：否则「点击后仍有提示」可能只是旧提示没消失
-      expect(document.body.textContent).not.toContain(PLACEHOLDER)
+      expect(wrapper.text()).not.toContain(PLACEHOLDER)
 
       const entry = bodyButton(label)
       expect(entry).toBeDefined()

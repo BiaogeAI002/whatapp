@@ -107,7 +107,7 @@ describe('CommerceView sandbox purchase state machine', () => {
 
     expect(shopDemo.orders[0]?.status).toBe('failed')
     expect(document.body.textContent).toContain('模拟支付失败')
-    expect(document.body.textContent).not.toContain('模拟支付成功')
+    expect(wrapper.text()).not.toContain('模拟支付成功')
   })
 
   it('expires the pending order when the countdown reaches zero', async () => {

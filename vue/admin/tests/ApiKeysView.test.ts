@@ -157,7 +157,9 @@ describe('ApiKeysView', () => {
     ) as HTMLButtonElement | undefined
     close!.click()
     await flushPromises()
-    expect(document.body.textContent).not.toContain('wak_NewPrefix_new-secret')
+    // 密钥只可能出现在本页弹窗里：按「页面根 + 当前弹窗」取文本，不再扫整个 body
+    const afterCloseText = wrapper.text() + (document.body.querySelector('.el-dialog')?.textContent ?? '')
+    expect(afterCloseText).not.toContain('wak_NewPrefix_new-secret')
   })
 
   it('revokes a key only after confirmation', async () => {

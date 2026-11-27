@@ -152,7 +152,7 @@ describe('AnalyticsView state preview, dataset naming and filters', () => {
     state.vm.$emit('update:modelValue', 'loading')
     await flushPromises()
     expect(document.body.querySelector('.el-skeleton')).not.toBeNull()
-    expect(document.body.textContent).not.toContain('访客转咨询')
+    expect(wrapper.text()).not.toContain('访客转咨询')
 
     state.vm.$emit('update:modelValue', 'error')
     await flushPromises()

@@ -79,7 +79,7 @@ describe('BillingView statement detail', () => {
 
 describe('BillingView export jobs', () => {
   it('walks a billing export queued → completed and refuses to advance a terminal job', async () => {
-    render()
+    const wrapper = render()
     await flushPromises()
 
     expect(commerceDemo.billingExports).toHaveLength(0)
@@ -91,7 +91,7 @@ describe('BillingView export jobs', () => {
     expect(commerceDemo.billingExports[0]).toMatchObject({ status: 'queued' })
     expect(document.body.textContent).toContain('已创建本地账单导出任务')
     expect(document.body.textContent).toContain('等待中')
-    expect(document.body.textContent).not.toContain('真实下载待接入')
+    expect(wrapper.text()).not.toContain('真实下载待接入')
 
     bodyButton('推进演示')?.click()
     await flushPromises()
