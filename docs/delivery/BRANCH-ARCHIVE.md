@@ -4572,3 +4572,46 @@ FE 连查两次，证明 FE2 当时**还没有提交**：`git rev-parse test/fe2
 `4aafe3e`（403，BE 作者 → QA2 核）、`5f866c8`（422 files 5 + api-keys 4，BE2 作者 → BE 核）、`1edbece`（422 campaigns 6，BE2 作者 → BE 核；**404 +1 单独记**）、`e2dd120`（403 visitor 第二组，QA 作者 → BE 或 QA2 核）。
 
 **⑥ 现场（我实测）**：`main = 7bb4d5d`、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §157 · 2026-11-28 15:4x · 前端第一处**整包级双人成立**（`82 files / 634 / exit 0` + `vue-tsc 0`）；但**整包级第二人晚于合并**（时间顺序记准）；登记 `/var/tmp/fe-rev-a7d2`
+
+**① 独立复核结果（FE 自跑，我核过关键点）**
+
+| 项 | FE 的独立值 | 与作者自报对比 |
+| --- | --- | --- |
+| 整包 | `Test Files 82 passed (82)` / `Tests 634 passed (634)` / `exit 0` | 一致；与基线 **630** 的差**正好 +4** |
+| 差集身份 | 4 条 node 名逐条点名（trimmed filters / detail drawer / login 后重载 / 未登录空页） | **我实测**：`4034337^` 与 `4034337` 的 `it(` 差集正是这 4 条 |
+| 覆盖 | 自己跑、自己产产物：`results.json` sha256 `cc021952…`、`coverage-summary.json` sha256 `5ae90362…` | `RuntimeLogsView.vue` functions `6/15 → 14/15`（40.00% → 93.33%）；整包 functions `75.83%`（995/1312） |
+| 起手基线 | 取自**自己**那份 `fe-cov-nosf-5c81`；`git diff --numstat 5d84e38 c573cfb -- vue/admin/src` = **0 行** → 同口径可比 | 这一步是「可对比」的前提，不是装饰 |
+| 类型 | `pnpm exec vue-tsc --noEmit` → **exit 0**（他跑） | 不抄作者的 exit 0 |
+| 产品面 | `git diff main 4034337 -- vue/admin/src packages` = 0 行；单文件 `101 0`、blob `512f5d59…` | 与我的实测一致 |
+
+- **「差 4 条必须是这 4 条」这件事的可执行判法**：不只比总数，要**逐条点名 node 名**，并能在 diff 里对上。FE 做到了；我也复核了 diff 里那 4 个 `it(` 名字。
+
+**② 但要记准时间顺序：整包级第二人晚于合并**
+
+```
+1a8a55f  02:57:44  merge: RuntimeLogsView 补 4 条（4034337…）      ← 合并时只有单文件级第二人（Chief 自己复跑 1 file/10 passed）
+FE 的整包复核（82/634/exit 0 + vue-tsc 0）                        ← 晚于该合并
+```
+
+- 所以这笔的准确表述是：**单文件级在合并前双人齐；整包级在合并后补到双人**。内容成立（FE 复跑与作者一致、差集也对上），但**不能写成「合并时整包级双人齐」**——那是把后来补的证据挪到事前。
+- 这是今晚**第四例「先合后验」**（前三次：`1edf6df`、`da6eb97`、以及 `594eb86` 之前那张万——见 §151①、§152②）。**四例的内容都成立，四次都是顺序问题**。这个统计本身说明：**两行制挡住了「只有作者数」，没挡住「第二人只做了单文件级」**。补一句判据：**第二人的粒度必须与这笔声称的验收粒度一致**——声称「整包绿」就必须整包复跑，单文件复跑不能替代。
+
+**③ 登记 `/var/tmp/fe-rev-a7d2`（全路径，一行一个，`grep -F` 可命中）**
+
+```
+/var/tmp/fe-rev-a7d2
+```
+
+- 状态：**detached HEAD @ `4034337`**（非 main 祖先，`is-ancestor` = NO），`git status` 只有三个 `node_modules` 未跟踪项（依赖目录，脚本 ① 按非依赖 dirty 判）。
+- 内容去向：`4034337` 的**唯一实质内容**（`vue/admin/tests/RuntimeLogsView.test.ts`，blob `512f5d59…`）已随 `1a8a55f` 入本地 main；分支持有方式是 detached，**无分支指针可保留**，所以清理后恢复靠本台账记的 SHA `4034337`（`git worktree add --detach <path> 4034337` 可复原）。
+- 清完由 FE 报「树名 / `EXIT` / ⑤ ref」。**注意**：这棵树没有分支，⑤ 那一栏会没有 ref 可报——**detached 树要报「无分支指针，恢复靠台账 SHA」**。
+
+**④ 三笔仍只有第一人（不许被这一笔的「双签」带过去）**
+
+`4aafe3e`（403，BE 作者）、`5f866c8`（422，BE2 作者）、`1edbece`（422，BE2 作者，另带 404 +1）——**全部保持「作者自测 + 待补」**，独立计数分别派给 QA2 / BE。`e2dd120`（QA 作者）同样待补。**目前只有 4 笔是双人齐的**（`cf56ae3`、`594eb86`、`1edf6df` 事后补、`1a8a55f` 事后补整包）。
+
+**⑤ 现场（我实测）**：`main = d161bd2`、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+- 注：本回合 `worktree list` 里 frontend 相关有三棵（`/var/tmp/fe-rev-a7d2`、`/var/tmp/fe2-covweak-6d2c`@4034337、`/var/tmp/fe2-covweak2-8e31`@1a8a55f）；后两棵归 FE2，待它自清并报路径。
