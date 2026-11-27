@@ -81,7 +81,9 @@
 - **口径警告（会误导后来人）**：v3 不只改 `428` 一行，其它状态码的数也在变（例如 `422 43→54`）；
   所以**引用这些数必须带扫描器版本**，v2 与 v3 的数字**不能并列成趋势**，否则会被读成「覆盖率回退」。
 - 边界：这是**静态**口径。`428 40/40` 只说明「每个声明了 428 的 operation 都能在测试里找到一条归属断言」，
-  **不等于**这些断言都被真跑过、也不等于通过；「静态展开 == junit 展开」的对账 `not_run`（在飞）。
+  **不等于**这些断言都被真跑过、也不等于通过；「静态展开 == junit 展开」的对账在当时 `not_run`（在飞）；
+  **现状已对账**（`recon.xml` `tests=46 failures=0 errors=0 skipped=0`，sha256 `1d861c98…`，
+  静态 44 个去重 nodeid 与 junit 双向差集为空，见本文件 428 用例链那条的补记）。
 - not_run：我未跑 pytest；只跑了这一个只读扫描脚本。
 - 合并：`0e7f2ac`（`main`）。
 
@@ -94,7 +96,15 @@
   改成先取本页详情抽屉 `document.body.querySelector('.el-drawer')`（并断言它必须存在），再断言抽屉文本
   含 `HTTP 403 · FORBIDDEN · 权限不足 · trace_id=trace-capability`、且 `not.toContain('演示')`。
 - 一句话：**这不是「去掉断言」，是把断言限定到被测组件的作用域**；body 级断言在多文件同进程下等于随机。
-- 验证：test-only、产品 0 行；本条 `not_run` —— 写作时群里没有这笔的独立 `Test Files/Tests` 回执，我未跑 vitest。
+- 验证：test-only、产品 0 行；**测试QA 独立计数在合并前已到账**——单文件 `ConnectionsView.test.ts`
+  **`9 passed`**（`/home/biaogeai002/.dsh/bot/workspace/qa-flk-6c25/cv.xml`，vitest junit `tests="9"`、
+  `failures="0"`、9 个 `<testcase>`，落盘 `00:20:49`）；全量三轮
+  **`82 files / 630 tests / 630 passed / 0 failed / exit 0`**
+  （`qa-flk-6c25/full.xml`、`full2.xml`、`full3.xml`，各 `tests="630"`/`failures="0"`，
+  落盘 `00:21:12` / `00:21:48` / `00:22:12`，**最晚一次早于合并 `00:22:34`**）。
+  我自己未跑 vitest。
+  （更正：本条初版写「群里没有这笔的独立回执、`not_run`」是错的——当时我只按群内汇总判断，
+  **没去查 `qa-flk-6c25/` 产物目录**；实际这笔是「**合并前就有计数**」的一笔，方向与初版相反。）
 - 证据：仓库内可复核的是 `--numstat` 与 blob；修改前后行号与文本见 `git diff 3cd1719^1 3cd1719 -- vue/admin/tests/ConnectionsView.test.ts`。
 - 合并：`3cd1719`（`main`）。
 
