@@ -114,4 +114,6 @@ worker-status: ## 逐个 worker 跑 --status（未接入的打印「未接入」
 check-db: ## 必须使用以 _test 结尾的专用 MySQL schema（本机默认拒绝，需 ALLOW_FULL_DB=1 显式放行）
 	@bash scripts/check_toolchain.sh
 	@bash scripts/require_full_db_approval.sh
-	cd Service && test -n "$$DATABASE_URL" && uv run python -c 'import os; from sqlalchemy.engine import make_url; schema = make_url(os.environ["DATABASE_URL"]).database or ""; assert schema.endswith("_test"), "DATABASE_URL must target an isolated _test schema"' && uv run alembic upgrade head && uv run alembic downgrade 91fc1cc2c8c1 && uv run alembic upgrade head && REQUIRE_MYSQL_TESTS=1 TMPDIR=/var/tmp $(WA_TEST) uv run pytest -q --cov-report=json:$(COV_REPORT) && { test -f "$(COV_REPORT)" || { echo "COVERAGE: 本次报告不存在：$(COV_REPORT)（不退回旧文件）" >&2; exit 1; }; } && uv run python scripts/check_coverage.py "$(COV_REPORT)" && uv run ruff check app tests scripts && uv run mypy app
+	COV_REPORT="$(COV_REPORT)" TMPDIR=/var/tmp WA_TEST_TYPE=pytest $(WA_TEST) bash scripts/check_db_in_gate.sh
+	cd Service && uv run ruff check app tests scripts
+	cd Service && uv run mypy app
