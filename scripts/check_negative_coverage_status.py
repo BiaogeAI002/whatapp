@@ -222,7 +222,7 @@ def attr_urls(node, var_urls, module_funcs, binds):
         return var_urls.get(node.id, [])
     if isinstance(node, ast.Call):
         segs = call_segments(node, module_funcs, module_funcs, binds, 0)
-        return [segs] if segs else []
+        return segs or []
     return []
 
 
