@@ -350,8 +350,8 @@ client.get(url)                                  # 扫描器记 0 格
 
 | 码 | 端点 | 抛点（`@ d3e2d0b`） | 唯一可达前提 | 为什么产品面走不到 |
 | --- | --- | --- | --- | --- |
-| 409 | `POST /connections/{id}/onboarding` | `connections/service.py:1122-1123` | 连接行 `status='active'` 但 `onboarding_intents` 无记录 | 产品路径下连接必须先经 onboarding 拿 external id 才能变 active；intent 全仓无删除路径 |
-| 409 | `PUT /file-uploads/{token}` | `files/service.py:590-595` | intent 行 `upload_expires_at IS NULL` | 创建与重发都写 `now + _INTENT_LIFETIME`；过期走 410（已有覆盖），不会出现 NULL |
+| 409 | `POST /connections/{id}/onboarding` | `connections/service.py:1122-1123` | 连接行 `status='active'` 但 `onboarding_intents` 无记录 | active 只由两条路径产生：onboarding（intent 与 external id 同事务写）、或 `_apply_provider_check`（`service.py:766`，仅在 connection_check 作业 `succeeded` 时调用）把 `pending_authorization/verifying` 转 active。无 `external_business_id` 的连接，作业 claim 出的 instance 是空串（`service.py:599`），provider 取状态不可能成功，因此走不到那次转换；intent 全仓无删除路径 → active ⇒ intent 存在 |
+| 409 | `PUT /file-uploads/{token}` | `files/service.py:590-595` | intent 行 `upload_expires_at IS NULL` | 迁移 `c52a8e0f3d21` 的 `chk_files_upload_terminal_shape` 强制 `status='pending_upload'` 且 `purpose='contact_import'` 时 `upload_expires_at IS NOT NULL`（该 CHECK 由 `a8d10e3f5b72` 建立，`23da8a5dc250`、`f0602b1c3d4e` 改形，`c52a8e0f3d21` 重建为当前定义——`upload_expires_at IS NOT NULL` 这一条就是 `c52a8e0f3d21` 加的）；`store_upload` 的取行条件正是 `status='pending_upload'`（`files/service.py:574-583`），过期走 410（已有覆盖） |
 | 404 | `GET /domains` | `identity/services/tenant_admin.py:344-347`（`list_domains`） | 会话所属 `tenants` 行被删 | 产品面租户只有禁用/归档、无删除路径；会话又绑定该租户 |
 | 404 | `POST /settings/branding/defaults` | `settings/service.py:613-614`（`restore_defaults`） | 会话所属 `tenants` 行被删 | 同上 |
 
