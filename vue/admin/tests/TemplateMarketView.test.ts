@@ -132,3 +132,67 @@ describe('TemplateMarketView preview', () => {
     expect(document.body.textContent).toContain('不创建访客、消息或发布记录')
   })
 })
+
+describe('TemplateMarketView preview controls and filters', () => {
+  it('switches the preview device and locale without installing anything', async () => {
+    const wrapper = render()
+    await flushPromises()
+    const installsBefore = pagePublishingDemo.installs.length
+
+    wrapper.findComponent({ name: 'ElRadioGroup' }).vm.$emit('change', 'mobile')
+    await flushPromises()
+    expect(pagePublishingDemo.preview.device).toBe('mobile')
+    expect(document.body.querySelector('.device-frame')?.classList.contains('mobile')).toBe(true)
+
+    wrapper.findAllComponents({ name: 'ElSelect' }).at(-1)!.vm.$emit('change', 'en-US')
+    await flushPromises()
+    expect(pagePublishingDemo.preview.locale).toBe('en-US')
+    expect(document.body.textContent).toContain('en-US')
+    expect(pagePublishingDemo.installs).toHaveLength(installsBefore)
+  })
+
+  it('falls back to the target template own device and locale when previewing it', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    wrapper.findComponent({ name: 'ElRadioGroup' }).vm.$emit('change', 'mobile')
+    wrapper.findAllComponents({ name: 'ElSelect' }).at(-1)!.vm.$emit('change', 'en-US')
+    await flushPromises()
+    expect(pagePublishingDemo.preview).toMatchObject({ device: 'mobile', locale: 'en-US' })
+
+    cardButton('轻量目录', '预览')?.click()
+    await flushPromises()
+
+    // 轻量目录只支持 desktop + zh-CN，预览必须回退到它自己的能力范围
+    expect(pagePublishingDemo.preview).toMatchObject({
+      templateId: 'template-catalog',
+      device: 'desktop',
+      locale: 'zh-CN',
+    })
+    expect(document.body.querySelector('.device-frame')?.classList.contains('desktop')).toBe(true)
+  })
+
+  it('applies category, device and locale filters to the catalog', async () => {
+    const wrapper = render()
+    await flushPromises()
+    const selects = wrapper.findAllComponents({ name: 'ElSelect' })
+    expect(selects.length).toBeGreaterThanOrEqual(4)
+
+    selects[1]!.vm.$emit('update:modelValue', 'mobile')
+    await flushPromises()
+    expect(cards()).toHaveLength(3)
+
+    selects[0]!.vm.$emit('update:modelValue', '客户服务')
+    await flushPromises()
+    expect(cards()).toHaveLength(1)
+    expect(cards()[0]!.textContent).toContain('客服门户')
+
+    bodyButton('重置')?.click()
+    await flushPromises()
+    expect(cards()).toHaveLength(4)
+
+    selects[2]!.vm.$emit('update:modelValue', 'en-US')
+    await flushPromises()
+    expect(cards()).toHaveLength(2)
+  })
+})
