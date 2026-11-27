@@ -8069,3 +8069,31 @@ qa2-404ten-7b52 ed6ebb6   qa2-422cnt-9e5c  c0ec16e   qa2-422prv-7e1b bdf91cc
 
 - **判据入库**：`BRANCH-ARCHIVE.md` 里现在有两种登记——人读的表格（§234⑤，带 tip 与内容去向）和机器读的纯路径行（本节，供脚本前置③ 匹配）。**写表格不能替代登记行**；凡是「已登记但脚本仍拒」，先去看脚本比对的是哪一份、哪一行。
 - 注意：脚本读的是 `main:` 那一份，所以本节**必须提交进 main 才生效**（随本笔台账提交进 main）。
+
+## §238 · 2026-11-28 16:5x · 机读登记格式**在生产验证通过**（7 棵经「已登记」通道清掉，worktree 17→10）；**`wa-test` 类型锁有洞**：argv 里没有 `pytest` 字样就不判类型，`make check` 因此能与 pytest 并行跑
+
+**① 登记格式的现场验证（不是只有文档改对）**
+
+```
+7 棵全部走「已登记=yes / 作者点名=0」这条通道：
+  qa2-403dg-2c6e 24b6184 / qa2-403tp-8a4d bd1880c / qa2-404ten-7b52 ed6ebb6 / qa2-422cnt-9e5c c0ec16e
+  qa2-422prv-7e1b bdf91cc / qa2-403ws-5b27 31d953a / qa2-422dict-7c41 28848b4
+每条 ①dirty=0 ②cwd=0 ③b 解链 0 ④remove_exit=0（零 --force）⑤ ref+reflog 在；7 条 RM_EXIT=0
+worktree 17 → 10；8 条指针 SHA 逐个复核未变（含未清的 qa2-404doc-7b52 @ fcd183a）
+```
+
+- 结论：§237 的机读行 + 文件头规范**可执行、可复现**；脚本读 `main:` 那一份，所以「登记必须提交进 main」这条也验到了。
+
+**② `wa-test` 类型锁的洞（运维Ops 实测撞到，我按脚本源码复核）**
+
+```
+类型判定只看 argv 里有没有 pytest / vitest（wa-test:31-37）：
+  TYPE=""; for arg in "$@"; do case "$arg" in *pytest*) TYPE=pytest ;; *vitest*) TYPE=vitest ;; esac; done
+没有任何一个都没有 ⇒ TYPE 为空 ⇒ 只占通用 slot1/slot2，**不占 type-pytest 锁**
+于是 `wa-test make check`（argv 是 make / check，没有 pytest 字样）与另一条真 pytest 并行跑起来——
+正是闸门要防的 OOM 场景。运维Ops 当回合自行停掉（MAKE_EXIT=2、槽已释放、没留 pytest）。
+```
+
+- **修好前的规矩（立即生效）**：跑 `make check`、`make test`、任何内部会起 pytest 的上层命令，**必须人工确认 `pgrep -fa 'pytest'` 为空**再起，不能把闸门当串行保证。
+- **建议的修法（实现归运维Ops，不在这笔记定）**：给 `wa-test` 加显式类型声明（例如 `WA_TEST_TYPE=pytest` 或 `--type=pytest`），让上层命令也能自报类型；判类型时「显式声明」优先于 argv 猜测。
+- 与 §236 的关系写清：那条讲「闸门不是 FIFO」，这条讲「闸门只保证同类型一份」——**上层包装会绕过类型判定**，两条合起来才是完整的锁语义。
