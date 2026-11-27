@@ -552,3 +552,25 @@
   git show --numstat abc7cc7 | tail -1             # 期望 69 22 vue/admin/tests/PlatformAuthPanel.test.ts
   ```
 - **教训（记进本表常设）**：提交说明里写「content in main」**不算证据**，必须给 `git ls-tree main -- <路径>` 或有输出的 `git diff`；今天六处栽在同一件事上（`d03c011`、`a83e6e1`、E501、gate v1.0.4、`93a897a`、以及 FE 把「对落地提交 0 行」说成「对 main 0 行」）。
+
+## 十八、2026-11-27 晚（八）测试QA 漏报的四处 detached 检出（只登记，无指针可留）
+
+- 登记人：计划Plan（测试QA 补报）。QA 先前只报了自己记得的三处，`git worktree list` 全刷后多出这四处；**这四处此前无归档行**，按第⑦条先登记、后清理。
+- 四处**都不是分支、没有指针**，登记的是「哪个 SHA 的临时检出、内容在哪、可以清」。Plan 逐条独立复核过（不是照抄 QA 的表）。
+- 判据按第⑨条新口径：**绑落地提交，不绑当前 main**。有两处（`a1545e0`、`a83e6e1`）与 live main 不等，原因写在各行里。
+
+| 检出目录 | 曾指向 | 内容去向 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `/var/tmp/qa-422-verify` | detached `300bd1b` | 422 白名单与响应引用钉死（`test_handwritten_422_parity.py` **+71/−0**）→ **提交本身已在 main** | `is-ancestor 300bd1b main` = **yes**（真祖先，非 squash）；`git diff $(git merge-base 300bd1b main) 300bd1b --name-only` = **0 个文件** | 无指针；QA 按全名 `worktree remove` |
+| `/var/tmp/qa-convview-a1545e0` | detached `a1545e0` | ConversationView 8 条数据链路用例 → **内容以 `28963ee` 进 main**（squash，test-only +196） | `is-ancestor` = **no**（squash）；**绑落地提交**：`git diff a1545e0 28963ee -- vue/admin/tests/ConversationView.test.ts` = **0 行**。**对 live main 是 11/6 行差异**——该文件其后被 `c5ea284`、`5fcb026` 改过，所以**对 main 不等不代表未合**（这正是第⑨条要防的误判） | 无指针；QA 按全名删 |
+| `/var/tmp/qa-e501-verify` | detached `a83e6e1` | 拆 `test_template_send_worker_qa.py:140` 超长行（E501 解除 check-fast 阻塞，**+7/−1**）→ **内容以 `3096b47` 进 main** | `is-ancestor` = **no**（squash）；但**该文件 blob 与 main 逐字节相同**：`git rev-parse a83e6e1:<file>` = `git rev-parse main:<file>` = `1f6e20d415f37ca05e95be7709681c198231e0e7`；`git diff a83e6e1 3096b47 -- <file>` = **0 行** | 无指针；QA 按全名删 |
+| `/var/tmp/qa-tsfix-verify` | detached `5fcb026` | 补测试 fixture 必填字段、修 vue-tsc 5 处类型错误 → **内容以 `01d56c2` 进 main**（merge） | `is-ancestor 5fcb026 main` = **yes**（真祖先）；`git diff $(git merge-base 5fcb026 main) 5fcb026 --name-only` = **0 个文件** | 无指针；QA 按全名删（目录内有 4 个 `node_modules` 软链，先按全名 unlink 再 remove） |
+
+- 复现本节证据的命令：
+  ```bash
+  for s in 300bd1b 5fcb026; do git merge-base --is-ancestor $s main && echo "$s ANCESTOR"; done
+  git diff a1545e0 28963ee -- vue/admin/tests/ConversationView.test.ts | wc -l      # 期望 0（落地提交）
+  git diff a1545e0 main -- vue/admin/tests/ConversationView.test.ts | wc -l          # 期望非 0（后续演进，非未合）
+  git rev-parse a83e6e1:Service/tests/integration/conversations/test_template_send_worker_qa.py main:Service/tests/integration/conversations/test_template_send_worker_qa.py   # 期望两行相同
+  ```
+- 教训：**报「我名下有几个目录」不能凭记忆数，必须以 `git worktree list` 全刷为准**——QA 这次漏了 4 个，我在合它之前也只看过它报的那三处。
