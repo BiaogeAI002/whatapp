@@ -31,7 +31,7 @@
 | 11.3 | [NOT-RUN-UNBLOCK 13 项](quality/NOT-RUN-UNBLOCK.md) | 全量 pytest、覆盖率、备份恢复等未跑项的解除条件与可复制命令；`not_run` 不等于通过 |
 | 11.4 | [业务控件行为与验收台账](quality/CONTROL-ACCEPTANCE.md) | 66 张原图可辨识业务控件的验收单位与候选替代；当前全部 `execution=not_run`、批准 `pending` |
 | 11.5 | [前端覆盖率测量 2026-11-27](quality/FE-COVERAGE-20261127.md) | 仅 `vue/admin` 单端实测（lines 91.01% / branches 82.68%，517 passed）；`vue/daili`、`vue/vuedemo` 与后端整体覆盖率 `not_run`，未加 `coverage.thresholds`，**不是覆盖率门禁通过** |
-| 11.6 | [测试并行（xdist）前置勘测](quality/TEST-PARALLEL-PREFLIGHT.md) | 并行化施工依据：改环境变量派生 per-worker 库、三个夹具实现不改、module 级条件重置与守卫断言；含 42/35/37 三个分母与「用例数+耗时」双 proof；`-n` 内存峰值 `not_run`，**本文件是改动清单，不是测试结果** |
+| 11.6 | [测试并行（xdist）前置勘测](quality/TEST-PARALLEL-PREFLIGHT.md) | 并行化施工依据：改环境变量派生 per-worker 库、**xdist 本身不改夹具实现**（`clean_tables` 的清表名单另有一笔修复 `939ece3`，不在这句话里）、module 级条件重置与守卫断言；含 42/35/37 三个分母与「用例数+耗时」双 proof；`-n` 内存峰值 `not_run`，**本文件是改动清单，不是测试结果** |
 | 11.7 | [测试断言质量审查 2026-11-27](quality/TEST-ASSERTION-AUDIT.md) | 2026-11-27 六笔 test-only 笔次的断言质量审查，总判「需补强」：全批缺 RED 证据、FE 链式 CAS 静默回归口、跨租户副作用覆盖有水分；只读 `git show`，未跑 pytest |
 | 12 | [任务清单](delivery/TASKS.md) | 前置决策、工作包、依赖、完成定义、进度 |
 | 12.1 | [审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md) | GPT 技术复查、用户 DEC 批准、外部证据和生产上线门槛 |

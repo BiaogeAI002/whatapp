@@ -6,7 +6,7 @@
 
 ## 0. 结论摘要
 
-1. **三个夹具的实现一行都不用改**：`db_engine` / `migrated` / `clean_tables` 的唯一入口 `_url()` 是**调用时**读 `DATABASE_URL`，`Settings()` 也没有缓存。
+1. **三个夹具的实现一行都不用改**（**仅在 xdist 范围内**）：`db_engine` / `migrated` / `clean_tables` 的唯一入口 `_url()` 是**调用时**读 `DATABASE_URL`，`Settings()` 也没有缓存。**限定**：xdist 不改它们；`clean_tables` 的清表名单另有一笔独立修复（`939ece3`，落地 `main@2f2dc8f`：静态 74 张名单改为按 `information_schema` 动态清 83 张），不在这句话里，也不因本节而免做。
 2. 但**必须改写环境变量**，不能只在 `_url()` 里拼后缀：`Service/migrations/env.py:15` 会用 `Settings().database_url` 覆盖 conftest 传进去的 `sqlalchemy.url`；只在 `_url()` 里改会让 alembic 打到共享库，而 `db.session()` 仍绑 base 库——两个引擎指向两个不同的库，等于把要关的隐患做成常态。
 3. 改动集中在 conftest 的四个新增点：`pytest_configure`（派生库名 + 建库 + 自检）、`pytest_unconfigure`（清理）、module 级 autouse 条件重置、守卫断言。约 10–15 行。
 4. 不带 `-n` 时**行为必须逐字节不变**：`pytest_configure` 检测不到 `PYTEST_XDIST_WORKER` 就原样返回、不改任何环境。
@@ -52,7 +52,7 @@ git grep -l "from app.db import session\|app\.db\.session\|db\.session()" main -
 
 ## 3. 改动清单
 
-**不动**：`db_engine` / `migrated` / `clean_tables` 的实现；`_url()` 一行不改。
+**不动**（仅在 xdist 范围内）：`db_engine` / `migrated` / `clean_tables` 的实现；`_url()` 一行不改。**限定**：`clean_tables` 的清表名单另有一笔独立修复（`939ece3` → `main@2f2dc8f`，见 §0 第 1 条），本节不为它背书，也不因其存在而可以跳过。
 
 **新增（全部在测试侧）**：
 
