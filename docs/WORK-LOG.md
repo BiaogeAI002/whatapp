@@ -1,5 +1,75 @@
 # 文档工作记录
 
+## 2026-11-27：xdist 守卫注释与 `>= 1` 的实际行为对齐（`b7b408d` → `64a254a`，注释-only 2+/2−）
+
+- `main@64a254a`（merge commit，父 `c3df307` + `b7b408d`）：`Service/tests/conftest.py` **+2/−2，纯注释**，
+  阈值与逻辑一行未动（`git diff 64a254a^1 64a254a` 只改 `:121-122` 两行注释）。产品代码 0 行。
+  文件 blob：`b0754a02…` → **`193c392b…`**。
+- 改后注释原文：「手工 `-n`（含 `-n 1`）时四行证据会静默消失，退出码仍是 0；这里必须显式打一行
+  `SKIPPED`。串行（`numprocesses` 为 `None`）与 `-n 0`（进程内跑）都不受影响，四行照常打印。」
+  —— 与 `:129` 的 `if processes is not None and processes >= 1:` 逐字对得上（我自己读了该行）。
+- 验证（**谁跑、在哪棵树都记**）：
+  - 后端BE2 在其 worktree 同树复跑：串行 **`9 passed, 2 warnings in 18.12s` / exit 0**、四行全 `[]`；
+    `-n 1` **`9 passed, 4 warnings in 15.62s` / exit 0**、`SKIPPED` **恰好 1 行**、`每例清表` 0 行；
+    专库 `wa_c1n2_1795785166_test` 按全名 DROP、`%!_test = []`。
+  - 测试QA 在复用树（HEAD `9646027`、树 `f52a7ff4`，基点 `f34ae70 + c6b6899`）复跑两档：
+    串行 **`9 passed, 18.62s` / exit 0**、四行全 `[]`；`-n 1` **`9 passed, 15.75s` / exit 0**、
+    `SKIPPED` 恰好 1 行、`[clean_tables] 每例清表` 0 行；并用归一化耗时做文本比对：
+    `串行 F vs A（改前串行）`、`-n 1 G vs C（改后 ≥1）` **两处 DIFF_EMPTY**，即**行为零变化**。
+    与现行 main 的代码面：`git diff c3df307 9646027 -- Service vue packages` 只有
+    `2 2 Service/tests/conftest.py`，其余 0 行。
+- 边界：本条只证明「注释与实现一致、行为零变化」，**不证明 xdist 并行清表可用**；
+  §2 的每 worker 清表证据仍只有 gw0 一次（见 C1 相关条目）。
+- 证据：`/var/tmp/be2-ident-1795784680.xml` 与上文日志属**仓库外本机私有底稿，仓库内不可复核**；
+  仓库内可复核的是 blob 与 `--numstat`。
+- not_run：我本人未跑 pytest。
+- 合并：`64a254a`（`main`）。
+
+## 2026-11-27：清表守卫阈值 `> 1` → `>= 1`（`c6b6899` → `2cab446`，test-only +3/−3）
+
+- `main@2cab446`（merge commit，父 `0f34053` + `c6b6899`）：`Service/tests/conftest.py` **+3/−3**，
+  产品代码 0 行。文件 blob `18a80d2…` → `b0754a02…`。
+- 改的是什么：`pytest_terminal_summary` 里 controller 分支（`_CLEAN_TABLES is None`）的阈值
+  **`processes is not None and processes > 1` → `>= 1`**，并把上面两行注释同步改成「`-n>=1`」；
+  目的：**`-n 1` 也走 xdist controller 路径**，原来的 `> 1` 会让它一条 `SKIPPED` 都不打，
+  四行证据静默消失而退出码仍是 0（正是今晚追的那类「往干净方向假绿」）。
+- 判据（Chief 回执，他**直接调函数**验的，不是跑 CLI）：`n=1/2/4` 各打一行 **`SKIPPED`**；
+  `n=None`（串行）与 `n=0`（进程内跑）**零行**、四行照常打印。**我未复跑**，也未复核该回执的树号
+  （回执未写跑在哪棵树）。
+- 后续：`-n 1` 与「`-n 0` 是例外」这两句在文档里被 doc 笔 `7e287b1`（落地 `c3df307`）收紧为
+  「任何 `-n ≥ 1`（含 `-n 1`）；`-n 0` 是进程内跑、`numprocesses=0`，不进该分支」；
+  注释措辞再由 `b7b408d`（落地 `64a254a`）对齐。三笔是一件事的三段，别拆开引用时说成三次改动。
+- not_run：我本人未跑 pytest；`n=1/2/4` 的 SKIPPED 行数是回执值。
+- 合并：`2cab446`（`main`）。
+
+## 2026-11-27：前端又四条空断言补强（`0fef4b1` → `f34ae70`，test-only +56/−14）
+
+- `main@f34ae70`（merge commit，父 `d246d36` + `0fef4b1`）：2 个测试文件合计 **+56/−14** ——
+  `vue/admin/tests/ApiKeysView.test.ts`（47/3）、`vue/admin/tests/PublicView.test.ts`（9/11）。
+  **test-only，产品 0 行**：`vue/admin/src`、`packages`、`Service/app`、`Service/migrations` 的
+  `--numstat` 全为空输出。
+- `ApiKeysView.test.ts` 四处：
+  1. 删恒真的 `not.toContain('wak_AbCd1234_secret-once')`（列表契约 `ApiKeyView` **没有 secret 字段**，
+     secret 只在 create/rotate 响应里）→ 改成**列表表头 7 列精确断言**
+     `['名称','Prefix','Scope','状态','到期时间','版本','操作']`，改列名或增减列都会红；
+  2. 原「轮换+撤销+错误 trace」挤在一条用例里 → **拆成四条**：轮换用当前版本并只显示一次新 secret
+     （「我已保存」后消失）、撤销必须经 `ElMessageBox.confirm`、取消确认时 `revokeApiKey` 未被调、
+     轮换 409 `VERSION_CONFLICT` 带 trace id 显示；
+  3. 删除假 spy：`vi.spyOn(console,'log')` + `not.toHaveBeenCalled()` —— PublicView 不 import
+     `@wa/api-client`、也没有 console/fetch 调用，那条断言恒真；
+  4. 原名为 `RED: empty inquiry …` 的用例改成真正断言 UI 守卫：`textarea` 输入 `'   '` 后
+     「添加本地咨询」按钮 `disabled === true`。改前那条**根本没设值**，空输入下按钮本来就禁用，
+     守卫换成 `!inquiry` 也照样绿——这是「名字说测 trim、实际测真空」的典型。
+- **反例要记（Chief 点名）**：这轮 FE2 曾把 `PublicView.vue` 的 `:disabled="!inquiry.trim()"`
+  改成 `!inquiry`（削弱守卫），**自己已还原、`src` diff 0**。我核过现行 main：
+  `grep -rn ':disabled="!inquiry' vue/admin/src` 命中 1 处，仍是 `:disabled="!inquiry.trim()"`
+  （`PublicView.vue:15`），守卫完好。**这类“为让新用例变绿而改产品”必须先报，不许静默还原后当没发生。**
+- 验证：test-only 且产品 0 行；**但本条 `not_run`**——本轮交接里没有这笔的 `Test Files` / `Tests`
+  原文行与 exit code，也没有独立计数回执，我本人未跑 vitest，所以不写「已验证」。
+- 证据：仓库内可复核的只有上面的 `--numstat`、文件路径与 `PublicView.vue:15` 的守卫行；
+  运行日志无仓库内路径，记 `not_run`。
+- 合并：`f34ae70`（`main`）。
+
 ## 2026-11-27：前端四条空断言补强（`cffe292` → `7c844d7`，test-only +51/−4）
 
 - `main@7c844d7`（merge commit，父 `5383dd7` + `cffe292`）：3 个测试文件 **+51/−4** ——
