@@ -1165,3 +1165,16 @@
 - `/var/tmp/qa2-apikey-red-1922` @ `0759494`（detached，`dirty=0`）：曾登记的 RED 取证树，**在 测试QA2 书面确认取证无用之前不许删**。
 
 **Ops 执行前置（逐条都要留证）**：① 逐目录 `git status --porcelain` 排除依赖后为空（本节已实测：除第 10、14 行的依赖项外全为空）；② 逐 PID 扫 `/proc/*/cwd` 命中 0；③ **零 `--force`**，`git worktree remove <全名>`，`prune` 用全名；④ 本节 10 条带分支的**指针一个都不删**；⑤ 删完 `git worktree list` **实得 4 条**（原预期 3 条，差的是跳过项 `night-20261126T033714Z`）：共享检出 + `be2-xdist` + `qa2-apikey-red-1922` + night-shift。
+
+## 五十二、2026-11-27 深夜补登（428 分支指针补齐、`f37a244` 已合确认、flake 树可清）
+
+授权：后端BE 主动申报（2026-11-27 23:0x），三条均经我独立复核，不是转述。
+
+| # | 对象 | tip / HEAD | 内容与判定 | 状态 |
+| --- | --- | --- | --- | --- |
+| 1 | 分支 `be-428-ifmatch-1795791393`（**新补的指针**） | `94fecd74e2d14a6ef2c67e493453c3e3c7d384e1`（父 `a5ca308`） | `test(api): cover missing If-Match 428 on four write endpoi…`；逐文件 `24 0` / `26 0` / `37 0` / `29 0` = **+116/−0**，产品面（`Service/app` + `Service/migrations`）**0 行**；blob `623f2157…` / `e0bd3fcb…` / `da0c227d…` / `0dbfd9cf…`。**补指针的理由**：原 tip 只有 detached HEAD、**没有任何 ref**，一旦清 worktree，这个提交就成悬挂对象（GC 后不可达）。 | **在飞·未合入 main**（等 QA 计数 + Chief 合），指针保留 |
+| 2 | `f37a244`（content_presets 第 8 处） | — | `git merge-base --is-ancestor f37a244 main` **退出 0** ⇒ **已在 main**，此前「等计数再合」的挂起作废，按已合登记。 | 已合·无需再等 |
+| 3 | `/var/tmp/be-flakemain-2302-22356`（flake 定性用的主树） | `a5ca308f416b399c672320408439dd39bc91de65` | `uniq=0`（`git log main..HEAD` 空）、`status --porcelain` **0 行**、`244M` ⇒ **无独有内容，可清**。 | 可清（本行即授权依据） |
+
+- 第 1 行同时是一条纪律的实例：**判「已合」不能只看 `main..HEAD` 为空，判「能不能清」也不能只看 detached**。detached + 无 ref + 未合，是最容易被误清的一类（清了就找不到）。
+- 第 2 行印证「squash 之后 `merge-base --is-ancestor` 未必为假」——这一笔是真祖先，所以能直接判已合；另一些 squash 笔（如 §51 第 12 行 `2eaffe2` → `3213b36`）则要按 `94 0` 纯追加证明包含，两种都得会。
