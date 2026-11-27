@@ -2073,3 +2073,10 @@ df -h /                                   → 117G/179G，可用 54G，69%
 - **401 缺口 144 条 → 测试QA2**：数据驱动（从 `scripts/check_negative_coverage_status.py --json` 的 `401.missing` 生成，禁止手抄 144 条），一个文件里 `parametrize`；**不许只断状态码**，每条至少加「错误体 `code` 是鉴权类」或「未泄漏资源内容」；每次 ≤3 个模块、单文件/目录级、走 `wa-test`、禁全量；RED 破坏锚点必须唯一；产品面 0 行、专库、junit。**先交 1 个模块样板**（30 分钟内），样板核过再铺开。验收：`401 covered` 显著上升并给具体数、`428` 仍 `40 40 0`、`409` 行不受影响。新文件不得与 BE 正在改的三个文件冲突。
 - **409 的 18 条 → 后端BE**：第一批 `734ce1a`（`be-409-gaps`，父 `b33068b`；`contacts +28`、`settings/branding +86`，产品面 0 行；RED 三处唯一锚点各命中 1 次、还原后 `35 passed`、83 张表清表四项全空）——**未合、我未核**，按 batch 报、每批 ≤3 条。两条扫描器盲区已实跑绿，口径就是「18 + 2」。
 - **BE2 排期（我的判断，已向 Chief 报）**：今晚不派新活。池子里更靠前的两条都被硬约束挡着——`404` 缺口 66 条已被定为白天窗口；`xdist C1` 的 §1/§2 探针要跑全量 integration，被规则⑬硬禁。记待命；QA2 的 401 样板回执到后，按同一模板让他做 `403`（109 条缺口）。
+
+**更正（§83 ④ 与 TSH-2 隐患面的数字，2026-11-28 01:5x）**：先前写「21 处 body 断言分布在 15 个文件」是错的，我按 `grep` 复算：
+
+- `grep -rn "document.body.textContent" vue/admin/tests/*.ts | wc -l` → **157**（body 级断言总数，阳性+阴性）；
+- `... | grep -c "not.toContain"` → **17** 条同行阴性，分布在 **14** 个文件；
+- 另有 **7 条**把 body 文本取成变量后再断言（grep 同行口径抓不到）：`ConnectionsView.test.ts:159/205`（`const text = ...` 在 `:151`/`:202`）、`ConversationsView.test.ts:1048/1066/1067`（`:1044`/`:1064`）、`ForgotPasswordView.test.ts:110`（`:108`）——其中 `ConversationsView` **不在**那 14 个文件里。
+- 故正确口径：**24 条 body 级阴性断言 / 15 个文件**（17 同行 + 7 变量式）。台账与 `TSH-2` 隐患描述已按此改，**§83 ④ 里的 21/15 作废**。收窄任务必须覆盖全部 24 条，只收 17 条会把 `ConnectionsView`/`ConversationsView`/`ForgotPasswordView` 那 7 条留在 body 上。
