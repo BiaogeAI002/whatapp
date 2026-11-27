@@ -465,3 +465,66 @@ def test_patch_announcement_without_if_match_is_428(
     )
     assert with_version.status_code != 428, with_version.text
     assert with_version.json()["data"]["title"] == "带头编辑"
+
+
+def test_delete_announcement_without_if_match_is_428(
+    client,
+    announcement_setup,
+    switch_actor,
+):
+    """缺 If-Match → 428 PRECONDITION_REQUIRED，且请求没有被当作删除执行。"""
+
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    created = _create(client, writer, _body(announcement_setup)).json()["data"]
+    url = f"/api/v1/announcements/{created['id']}"
+
+    missing = client.delete(url, headers=_headers(writer))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    still_there = client.get(url)
+    assert still_there.status_code == 200, still_there.text
+    assert still_there.json()["data"]["title"] == created["title"]
+
+    with_version = client.delete(url, headers=_headers(writer, version=created["version"]))
+    assert with_version.status_code == 204, with_version.text
+
+
+def test_delete_announcement_with_multiple_if_match_headers_is_400(
+    client,
+    announcement_setup,
+    switch_actor,
+):
+    """同一请求带多个 If-Match 字段 → 400，不允许降级成其中一个业务版本。"""
+
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    created = _create(client, writer, _body(announcement_setup)).json()["data"]
+    url = f"/api/v1/announcements/{created['id']}"
+
+    headers = [*_headers(writer).items(), ("If-Match", '"1"'), ("If-Match", '"2"')]
+    multiple = client.delete(url, headers=headers)
+    assert multiple.status_code == 400, multiple.text
+    assert multiple.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+@pytest.mark.parametrize(
+    "if_match",
+    ['1', 'W/"1"', '"1", "2"', "*", '""', '"0"'],
+)
+def test_delete_announcement_malformed_if_match_is_400(
+    client,
+    announcement_setup,
+    switch_actor,
+    if_match,
+):
+    """非「带引号正整数」的 If-Match 一律 400：裸版本/弱 ETag/逗号列表/wildcard 都不降级。"""
+
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    created = _create(client, writer, _body(announcement_setup)).json()["data"]
+    url = f"/api/v1/announcements/{created['id']}"
+
+    headers = _headers(writer)
+    headers["If-Match"] = if_match
+    wrong = client.delete(url, headers=headers)
+    assert wrong.status_code == 400, wrong.text
+    assert wrong.json()["error"]["code"] == "INVALID_REQUEST"
