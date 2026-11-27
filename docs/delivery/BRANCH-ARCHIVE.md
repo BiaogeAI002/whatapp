@@ -341,6 +341,9 @@
 | `docs-t04-send-template` | `6e537a91d543903ab5d828f6e043fe870470ddab` | TASKS T04 行补记能力视图三态（+1/−1）→ merge `1b724e2` | 归档候选 |
 | `docs/branch-archive-coverage-fix` | `945daa6b939ef6825c395ae1f46917b63451fd6f` | 9.1/9.4 修正 + 删除前置（+23/−8）→ merge `02b0ef4` | 归档候选 |
 | `docs/branch-delete-record-2026-11-26` | `9373af3d6fc826956d69a8abf62f566739737bcc` | 本文件 9.7 补登 + 第十节删除记录（+72）→ merge `67cc82f` | 归档候选 |
+| `fix/d1-contract-semantics-1127` | `5fc7e88` | D1 contract semantics 废弃（内容已在 main `c8b7a1d2e3f4` 等）；同主题规格文档只留 `NOT-RUN-UNBLOCK.md` | 归档候选（2026-11-27） |
+| `fix/debt-d1-contract-semantics` | `042ff0e` | D1 debt contract semantics 废弃（内容已在 main） | 归档候选（2026-11-27） |
+
 
 - 末三行（`docs-t04-send-template`、`docs/branch-archive-coverage-fix`、`docs/branch-delete-record-2026-11-26`）是本轮归档工作自身/昨夜新造并已合入的分支，此前只在正文提到、没有表行，按「有行才可删」的判据补成正式行；tip 用**完整 SHA** 便于重建指针（2026-11-27 复核）。
 - 复核后计数（2026-11-27，`main@a0fc13b`）：`refs/heads/` **135** 条（含 `main`）→ 非 main **134**，**表内未登记 0**。此后凡「现存但表内无记录」的分支，先按 9.5 补登，才可进入删除候选——本轮 42 支删除正是靠这条前置才没有误删。
