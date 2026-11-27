@@ -22,8 +22,12 @@
   那次跑出的 8 passed 是**假绿**，QA 自己宣布作废、按实际源码重打后才是 1 failed 7 passed。
 - 合入后的现行值（QA 在 `main@f32ba2e` 上重跑）：**80 files / 522 passed / exit 0**；
   `git diff --numstat 89a5e61 f32ba2e -- <该测试文件>` **0 行**、两侧 blob 同为 `18c93a5c…`。
-- 证据：QA 未给日志目录（**证据路径 not_run**），只有检出路径与群内计数；覆盖率百分比未随本笔重测
-  （`not_run`，见 `docs/quality/FE-COVERAGE-20261127.md` 的时点/现行两节）。
+- 证据：QA 的日志在**本机私有目录** `/home/biaogeai002/.dsh/bot/workspace/qa-mfa-7d2c-ev/` ——
+  `baseline.log`（单文件 8 passed、`tsc_exit=0`）、`red.log`（RED A `3 failed | 5 passed`；里面也留着
+  RED B 第一次 `Tests 8 passed` / `redB_exit=0` 那次**假绿**）、`redB.log`（重做后 `1 failed | 7 passed`、
+  `post_restore_src_diff_lines=0`）、`tip89a5e61.log`（`89a5e61` 上全量 80/522）、`postmerge.log`
+  （合入后 `f32ba2e` 上 522 + 清理回执）。**仓库内不可复核，不作可复核证据**（按 Docs 定的口径）；
+  覆盖率百分比未随本笔重测（`not_run`，见 `docs/quality/FE-COVERAGE-20261127.md` 的时点/现行两节）。
 - not_run：我本人未跑 vitest/`vue-tsc`（不跑重测试），上述计数引自 QA 回执并注明来源 SHA。
 - 合并：`e92d750`（main 现 `8c764df`）；`origin/main` 仍 `cbeba4f` 未推。
 
