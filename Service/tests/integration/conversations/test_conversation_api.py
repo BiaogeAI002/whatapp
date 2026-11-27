@@ -486,3 +486,46 @@ def test_cross_tenant_conversation_and_message_are_hidden(
         == 404
     )
     assert client.get(f"/api/v1/messages/{messages[0]['id']}").status_code == 404
+
+
+
+def test_assign_conversation_without_if_match_is_428(client, conversation_setup):
+    """POST /conversations/{id}/assign 缺 If-Match → 428；带正确版本 → 200。
+
+    此前这一格只有读 lock 的声明检查（"428" in schema[...]），没有行为断言；
+    api.py 的 assign_conversation 在进入 service 之前调 _if_match_version，
+    所以缺头必须在版本检查处失败，不能被成员/状态守卫抢成 404/409。
+    """
+
+    setup = conversation_setup
+    created = client.post(
+        "/api/v1/conversations",
+        json={
+            "connection_id": setup["connection_id"],
+            "contact_id": setup["contact_id"],
+        },
+        headers=headers(setup["csrf"], "conversation-assign-428-create"),
+    ).json()["data"]
+    url = f"/api/v1/conversations/{created['id']}/assign"
+    body = {"membership_id": setup["assignee_id"]}
+
+    missing = client.post(
+        url,
+        json=body,
+        headers=headers(setup["csrf"], "conversation-assign-428"),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    assigned = client.post(
+        url,
+        json=body,
+        headers=headers(
+            setup["csrf"],
+            "conversation-assign-428-ok",
+            **{"If-Match": '"1"'},
+        ),
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert assigned.json()["data"]["assigned_membership_id"] == setup["assignee_id"]
+    assert assigned.json()["data"]["version"] == 2
