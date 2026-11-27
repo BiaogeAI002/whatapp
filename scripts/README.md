@@ -10,6 +10,7 @@
 | --- | --- |
 | `check_documentation_consistency.py` | 读取全部 Markdown/JSON，校验相对链接、JSON、F/Fxx.yy/T 编号、traceability 路径和开发方向门禁 |
 | `docs_check.sh` | 文档门禁统一入口：同时跑上面这支脚本与 `tooling/agent-quality` 内置检查，**`status` 不是 `passed` 就 exit 1**（`not_run` 也按失败，堵掉"未注册树 exit 0"的假绿）；未注册的独立树自动生成仓外临时 registry，任意 worktree 都能拿到真结果；`--no-autoreg` 关掉兜底用于验证防线本身 |
+| `sha_facts.sh` | 一条命令给出某提交的事实，专堵「基准不同源」：`tip`/`tip^` 全 SHA、**`tip^..tip` 的 numstat 与四个产品面前缀合计**（test-only 判定只认这段，不认 `main..tip`）、`is-ancestor` 结果、`merge-tree` 的 SHA（**同一行带 base 全 SHA**）、工作树 dirty（排除依赖软链）；拒绝短 SHA 与 `--force` |
 | `test_impact.py` | 基于变更路径选择受影响后端测试和前端 workspace；共享代码、迁移、契约或未知路径自动回退全量 |
 | `openapi_contract.py` | 规范化运行时与手写 OpenAPI 的 path/method/schema 集合，计算缺失 operation、文档多余 operation、schema 闭包和悬空内部 `$ref` |
 | `check_openapi_coverage.py` | 只读门禁：要求手写文档覆盖全部已实现 operation 及依赖 schema；发现漂移时退出 1 |
