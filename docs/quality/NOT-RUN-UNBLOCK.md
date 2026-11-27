@@ -4,6 +4,8 @@
 所有命令统一前缀 `TMPDIR=/var/tmp`；涉及库的命令必须把 `DATABASE_URL` 指向以 `_test` 结尾的专用 schema，并用唯一后缀，跑完 DROP 后报 `db_remaining=0`。
 `not_run` 不等于通过，也不等于「不适用」；只有 DEC 明确排除范围的项才写「范围排除」。
 
+状态：已并入主线（`b746f7d`，2026-11-27）。基线 `main@c8f3853` 之后 main 已多次推进（编写本行时为 `e70106a`），**13 项未作为一个批次在后续 main 上整体重跑**；个别项有后续独立运行记录（见 `docs/WORK-LOG.md`）。引用前请按对应条目实跑，不要把本文件当成现行通过证据。
+
 ## 1. Full Service pytest --durations=20
 
 - Blocker: 本机 15G RAM + 3G swap，全量 MySQL 套件会 OOM 并可能杀掉桌面会话（用户明令禁止本机全量）。
