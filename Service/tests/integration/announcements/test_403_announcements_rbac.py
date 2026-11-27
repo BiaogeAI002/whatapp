@@ -24,12 +24,12 @@ status_code 断言写在测试函数体内——v8 扫描器不认 helper 里的
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
 ORIGIN = {"Origin": "http://testserver"}
 
 
-def _headers(actor: dict, *, idempotency_key: str | None = None, version: int | None = None) -> dict:
+def _headers(
+    actor: dict, *, idempotency_key: str | None = None, version: int | None = None
+) -> dict:
     value = {**ORIGIN, "X-CSRF-Token": actor["csrf"]}
     if idempotency_key is not None:
         value["Idempotency-Key"] = idempotency_key

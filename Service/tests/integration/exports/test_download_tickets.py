@@ -332,11 +332,11 @@ def test_contact_export_ticket_issue_requires_contacts_read(
     assert denied.json()["error"]["code"] == "DOWNLOAD_SUBJECT_MISMATCH"
 
 
-def test_head_download_anonymous_is_401(# HEAD 响应没有 body（`json()` 会抛 JSONDecodeError），所以这里只断状态码。
+# HEAD 响应没有 body（`json()` 会抛 JSONDecodeError），所以这里只断状态码。
 # 两条 410 走的是 downloads.py 里两段不同条件：导出过期看 exports/files 行，
 # 票据失效看 download_tickets 行；分支区分靠 RED 打在各自条件上（删哪段只有
 # 对应那条用例变绿），不靠 HEAD 的响应体。
-client, completed_export):
+def test_head_download_anonymous_is_401(client, completed_export):
     """HEAD 与 GET 共用 _download_private_file：没有会话 → 401。"""
 
     ticket_url = _token_url(_issue(client, completed_export))

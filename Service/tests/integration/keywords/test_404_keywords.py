@@ -17,7 +17,9 @@ import uuid
 ORIGIN = {"Origin": "http://testserver"}
 
 
-def _headers(actor: dict, *, idempotency_key: str | None = None, version: int | None = None) -> dict:
+def _headers(
+    actor: dict, *, idempotency_key: str | None = None, version: int | None = None
+) -> dict:
     value = {**ORIGIN, "X-CSRF-Token": actor["csrf"]}
     if idempotency_key is not None:
         value["Idempotency-Key"] = idempotency_key

@@ -169,7 +169,8 @@ def _login_again(client, tenant, user) -> str:
 
 def _delete(client, session_id: str, csrf: str, **headers):
     merged = {**_ORIGIN, "X-CSRF-Token": csrf, **headers}
-    # 调用点写字面前缀：扫描器只认调用点字面量/可解析 f-string，`f"{_LIST_URL}/..."` 认不到（见 §158）
+    # 调用点写字面前缀：扫描器只认调用点字面量/可解析 f-string，
+    # `f"{_LIST_URL}/..."` 认不到（见 scripts/check_negative_coverage_status.py）
     return client.delete(f"/api/v1/auth/sessions/{session_id}", headers=merged)
 
 

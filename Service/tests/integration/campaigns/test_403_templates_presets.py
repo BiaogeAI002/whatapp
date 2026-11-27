@@ -45,7 +45,7 @@ def _zero_permission_actor(db_engine, make_user, make_membership, setup: dict) -
 def test_list_message_templates_forbidden_without_read_permission(
     client, campaign_setup, db_engine, make_user, make_membership
 ):
-    denied_actor = campaign_setup["switch"](
+    campaign_setup["switch"](
         _zero_permission_actor(db_engine, make_user, make_membership, campaign_setup)
     )
     denied = client.get("/api/v1/message-templates", headers=ORIGIN)
@@ -63,7 +63,7 @@ def test_message_template_detail_forbidden_without_read_permission(
     client, campaign_setup, db_engine, make_user, make_membership
 ):
     template_id = campaign_setup["approved_template"]
-    denied_actor = campaign_setup["switch"](
+    campaign_setup["switch"](
         _zero_permission_actor(db_engine, make_user, make_membership, campaign_setup)
     )
     denied = client.get(f"/api/v1/message-templates/{template_id}", headers=ORIGIN)
@@ -94,7 +94,7 @@ def test_content_preset_detail_forbidden_without_edit_permission(
     assert created.status_code == 201, created.text
     preset_id = created.json()["data"]["id"]
 
-    denied_actor = campaign_setup["switch"](
+    campaign_setup["switch"](
         _zero_permission_actor(db_engine, make_user, make_membership, campaign_setup)
     )
     denied = client.get(f"/api/v1/content-presets/{preset_id}", headers=ORIGIN)
