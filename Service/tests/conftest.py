@@ -17,87 +17,13 @@ from app import db
 from app.core.config import Settings
 from app.main import create_app
 
+# 以 session 内 schema 不变为前提；夹具自建表必须在用例内 drop，否则会绕过后续所有清库。
+_CLEAN_TABLES: tuple[str, ...] | None = None
+_EXTRA_TABLES: set[str] = set()
+_DB_URL: str | None = None  # DB 夹具真连过才非 None；结束态复查据此自建短连接
+
 # 与运行时同一份显式密钥的唯一测试来源；见 `_test_signing_secret_env`。
 TEST_SECRET_KEY = "test-signing-secret"
-
-# 与迁移 head（rev7）相同的 25 张业务表（清库顺序无关：会话内已 SET FOREIGN_KEY_CHECKS=0）
-_TABLES = (
-    "auth_failure_counters",
-    "auth_sessions",
-    "settings",
-    "configuration_heads",
-    "configuration_revisions",
-    "announcement_audiences",
-    "announcements",
-    "dictionaries",
-    "member_roles",
-    "role_permissions",
-    "roles",
-    "member_invitations",
-    "tenant_domains",
-    "memberships",
-    "organizations",
-    "menus",
-    "permissions",
-    "password_reset_tokens",
-    "auth_challenges",
-    "platform_sessions",
-    "platform_member_roles",
-    "platform_role_permissions",
-    "platform_roles",
-    "platform_memberships",
-    "users",
-    "tenants",
-    "resource_grants",
-    "job_runs",
-    "provider_configs",
-    "onboarding_intents",
-    "business_connections",
-    "connection_assignments",
-    "connection_events",
-    "connection_event_inbox",
-    "quick_replies",
-    "contact_import_rows",
-    "contact_imports",
-    "files",
-    "contacts",
-    "contact_identities",
-    "conversations",
-    "conversation_assignments",
-    "conversation_reads",
-    "message_policy_checks",
-    "delivery_attempts",
-    "message_receipts",
-    "message_attachments",
-    "keyword_hits",
-    "keyword_scan_runs",
-    "keyword_view_baselines",
-    "keyword_hit_sequences",
-    "keyword_rule_versions",
-    "keyword_rules",
-    "quota_reservations",
-    "quota_buckets",
-    "api_requests",
-    "idempotency_records",
-    "api_keys",
-    "messages",
-    "support_access_requests",
-    "support_access_grants",
-    "support_sessions",
-    "privacy_requests",
-    "audit_logs",
-    "platform_audit_logs",
-    "platform_idempotency_records",
-    "notification_attempts",
-    "notification_deliveries",
-    "platform_job_runs",
-    "campaign_recipients",
-    "campaign_validations",
-    "content_presets",
-    "campaigns",
-    "message_templates",
-)
-
 
 def _url() -> str:
     # DB tests are optional locally but mandatory in the dedicated CI integration step.
@@ -117,9 +43,22 @@ def _url() -> str:
     return url
 
 
+def _base_tables(conn) -> set[str]:
+    """库内实际 BASE TABLE；alembic_version 不算业务表，必须排除。"""
+    return set(
+        conn.exec_driver_sql(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' "
+            "AND table_name <> 'alembic_version'"
+        ).scalars().all()
+    )
+
+
 @pytest.fixture(scope="session")
 def db_engine():
-    eng = db.make_engine(_url())
+    global _DB_URL
+    _DB_URL = _url()
+    eng = db.make_engine(_DB_URL)
 
     yield eng
     eng.dispose()
@@ -146,14 +85,73 @@ def clean_tables(db_engine, migrated):
     with db_engine.connect() as conn:
         conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=0")
         try:
-            conn.exec_driver_sql("DELETE FROM download_tickets")
-            conn.exec_driver_sql("DELETE FROM export_jobs")
-            for t in _TABLES:
+            # 清哪些表以库里实际存在的 BASE TABLE 为准，不用静态名单：
+            # 静态名单曾漏掉 7 张表（consent_events / visitor_* / privacy_erase_* 等），
+            # 表现为「单跑绿、整目录跑红」——前一条用例写的数据留给了后一条。
+            # alembic_version 必须排除，否则迁移状态被清掉，后续用例全部失败。
+            global _CLEAN_TABLES, _EXTRA_TABLES
+            if _CLEAN_TABLES is None:
+                found = _base_tables(conn)
+                declared = set(db.Base.metadata.tables)
+                missing = declared - found
+                assert not missing, (
+                    "迁移没有落库：模型里有、库里没有这些表 -> "
+                    f"{sorted(missing)}（先确认 alembic upgrade head 真的跑到本库）"
+                )
+                # 库里多出来的表不算失败：fresh_tables 等夹具会在同一个库建临时表。
+                _EXTRA_TABLES = found - declared
+                _CLEAN_TABLES = tuple(sorted(found))
+            for t in _CLEAN_TABLES:
                 conn.exec_driver_sql(f"TRUNCATE TABLE {t}")
         finally:
             conn.exec_driver_sql("SET FOREIGN_KEY_CHECKS=1")
             conn.commit()
     yield
+
+
+def pytest_terminal_summary(terminalreporter) -> None:
+    """收尾复查：报告库内表清单与 metadata 声明集合的差集。
+
+    本 hook 在用例失败、`--maxfail` 提前结束时同样执行：不读测试结果，只看库。
+    三个方向的处置不同：起始态缺表 → assert 直接红；起始态多表 → 只报告；
+    结束态多表/缺表 → 只报告，不 assert。因此：
+    - 使用根 clean_tables 的目录，`起始多出表`/`结束态多出表`/`结束态缺失表` 三行都空才算干净；
+    - 不使用该夹具的目录（如 contracts），只出结束态两行，两行都空即算干净。
+    """
+    if _CLEAN_TABLES is not None:
+        terminalreporter.write_line(
+            f"[clean_tables] 每例清表 {len(_CLEAN_TABLES)} 张（metadata "
+            f"{len(db.Base.metadata.tables)} 张，已排除 alembic_version）"
+        )
+    # 起始态：清库缓存在首例算一次，这里只报告首例时库里多出来的表。
+    # 没有 DB 用例时 cache 为 None，此时不打印这一行——打印 [] 会被读成「查过了、干净」。
+    if _CLEAN_TABLES is not None:
+        terminalreporter.write_line(f"[clean_tables] 起始多出表: {sorted(_EXTRA_TABLES)}")
+
+    url = _DB_URL
+    if url is None:
+        return
+    # 不复用 db_engine：此刻它已被 dispose，复用会抛 ResourceClosedError 并把
+    # 汇总挤成 INTERNALERROR。这里自建一条短连接，查完立刻 dispose。
+    try:
+        eng = db.make_engine(url)
+        try:
+            with eng.connect() as conn:
+                # 差集只跟 metadata 声明集合比：跟 _CLEAN_TABLES 缓存比永远相等。
+                # 两个方向都算：多出表=夹具建表没 drop；缺失表=跑到中途 schema 被改坏。
+                found_end = _base_tables(conn)
+                declared = set(db.Base.metadata.tables)
+                extra_end = found_end - declared
+                missing_end = declared - found_end
+        finally:
+            eng.dispose()
+    except Exception as exc:  # 吞掉异常等于假绿，必须打在汇总里
+        terminalreporter.write_line(
+            f"[clean_tables] 结束态复查=SKIPPED: {type(exc).__name__}: {exc}"
+        )
+        return
+    terminalreporter.write_line(f"[clean_tables] 结束态多出表: {sorted(extra_end)}")
+    terminalreporter.write_line(f"[clean_tables] 结束态缺失表: {sorted(missing_end)}")
 
 
 def _rid() -> str:
