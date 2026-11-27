@@ -82,6 +82,36 @@ if [ "$ancestor" = no ] && [ "$registered" = no ]; then
 fi
 echo "   ③ HEAD ${head_sha:0:12} 是 main 祖先=${ancestor} / 已登记=${registered}"
 
+# ③b 解链依赖软链（G12，2026-11-28 实测踩了 5 次）：
+#   ① 判据把 node_modules / Service/.venv 当「依赖」放过，但 `git worktree remove`
+#   不认这个豁免，遇到未跟踪软链就报「包含修改或未跟踪的文件」——人只能手工解链再重跑。
+#   这里只处理**未跟踪的符号链接**（git status 的 `??` 项），且必须同时满足：
+#     - 它确实是指向共享检出的软链（realpath 落在 $REPO 内）；
+#     - 目标仍然存在（目标不在就停，绝不解链）。
+#   链接以外的任何文件都不删；已跟踪的软链不动（那是仓库内容）。
+linked=0
+skipped=0
+while IFS= read -r entry; do
+  [ -n "$entry" ] || continue
+  full="$real/$entry"
+  if [ ! -L "$full" ]; then
+    skipped=$((skipped + 1))
+    continue
+  fi
+  tgt="$(realpath -e "$full" 2>/dev/null || true)"
+  if [ -z "$tgt" ]; then
+    fail "拒绝：未跟踪软链 $entry 无法解析（目标不存在或不可达），未做任何删除"
+  fi
+  case "$tgt" in
+    "$REPO"/*) ;;
+    *) fail "拒绝：未跟踪软链 $entry 指向共享检出之外（$tgt），未做任何删除" ;;
+  esac
+  [ -e "$tgt" ] || fail "拒绝：依赖软链 $entry 的目标不存在（$tgt），未做任何删除"
+  unlink "$full" || fail "解链失败：$full"
+  linked=$((linked + 1))
+done < <(git -C "$real" status --porcelain -uall | awk '$1=="??"{sub(/^[^ ]+ +/,"");print}')
+echo "   ③b 解链依赖软链 = $linked 个（目标全部存在；未跟踪的非软链项 $skipped 个，未动）"
+
 # ④ 零 --force（前面已拦，这里再确认命令本身不带）
 cmd=(git -C "$REPO" worktree remove "$real")
 case "${cmd[*]}" in *--force*) fail "内部错误：命令里出现 --force" ;; esac
