@@ -1,5 +1,75 @@
 # 文档工作记录
 
+## 2026-11-27：FE 覆盖率现行值重绑到 `3a15411` / `Tests 593`（`c106d5c` → `e89582b`，docs-only +18/−1）
+
+- `main@e89582b`（merge commit，父 `1062ad9` + `c106d5c`）：1 文件 **+18/−1** ——
+  `docs/quality/FE-COVERAGE-20261127.md`；blob `e18fe2c8ccacc2f3f3f1e0a96d2d377c168ab9ce`（**22247 字节**）。
+  docs-only，产品/测试 0 行改动。
+- 新「现行值」绑 **`main@3a15411`（树 `0acf5125…`）**：`Test Files 80 passed (80) / Tests 593 passed (593) /
+  exit 0`，**36.61s**；来源写的是**测试QA 的独立实跑**（systemd 单元 `qa-cov-5e83`，走 `wa-test` 的 vitest 槽、
+  `TMPDIR=/var/tmp`），产物 json `29552` 字节、sha256 `c48e5365…`，不是我或 FE 的转述。
+- 两套口径**各自带 include 范围**（我读文件核过）：`src/` 口径（84 个源文件，`--coverage.include='src/**/*.{ts,vue}'`）
+  lines/statements **92.85%**（13797/14859）、branches **83.94%**（4927/5870）、functions **69.16%**（906/1310）；
+  整包口径（91 个文件）lines **87.66%**（13797/15738）、branches 83.89%（4930/5877）、functions 69.02%（909/1317）。
+  两者差的 **879 行**被点名到 7 个覆盖 0 的文件（`media-picker-harness/` 6 个 + `uno.config.ts`）。
+- 两个容易误判的点也写进去了：① 分母差异**不是 `--coverage.all`** 造成的——带与不带该开关产物 sha256 **完全相同**
+  （都是 `c48e5365…`）；② `591 → 593` 是 **`fed90e53` 把 `ForgotPasswordView.test.ts` 的 `it(` 从 3 提到 5**
+  （`42 0`、产品 0 行）实跑出来的，**不得用算术把 591 补成 593**。
+- 旧的 `591 @ 104bf6b` 那节改题为「历史值——**已作废**（被 `3a15411` 那节取代）」；全文只剩一节自称现行。
+- **我上一轮记的那个缺口，这一笔补上了**：该文件正文现在同时写了 **两路独立来源**
+  （① FE @ `104bf6b` = 591，单元 `fe-cov-104bf6b-9a3c`；② QA @ `3a15411` = 593，单元 `qa-cov-5e83`），
+  并说明两组在 `src/` 口径下 lines/statements/functions 一字不动、只有 branches 从 `83.91%`（4925/5869）
+  变 `83.94%`（4927/5870）——新增用例顺带覆盖 2 个分支，与「只改测试文件」自洽。
+  **仍未写进去的**：测试QA2 在 `944032c` 上那轮独立的 `591`（它与 FE 的 591 是同一个数、非新值），
+  所以「591 双源」目前靠群回执与 WORK-LOG 保有，文档只写一处——这不是错，但别读成「文档已收录全部来源」。
+- 验证：计划Plan **PASS**，且他是**自己验失效条件**、没采用 FE 的判断：`git diff --numstat 3a15411 main --
+  vue/admin/src packages` = **0 行**（合入时 main 为 `1062ad98`）；合并树
+  `git merge-tree --write-tree main c106d5c` = **`7d3cc4da…`**（FE 先后报的 `33e7b6de`、`45ebff8f` 均因 main 前进而过期）。
+  `docs-check` **267 / 缺失 0 / 错误 0 / exit 0**（我本人也在 `e89582b` 上跑过）。
+- 边界：这组是**代码面等价**下的结论（`3a15411` 之后 main 只前进 docs）；若 `vue/admin/src` 或 `packages`
+  再改动，**百分比整节作废**；若只有 `vue/admin/tests` 动，则**用例数过期**、百分比仍须写明时点与口径。
+  本文件仍无 `coverage.thresholds`，**不得据此表述「覆盖率达标」或「门禁通过」**。
+- 未做（已知、非阻塞）：计划Plan 建议 `:13` 那个容器标题也加「已作废」，避免 `grep '现行值'` 先命中它——
+  Chief 已定为「并到下一次动这个文件的提交」，本条不单独推。
+- not_run：我本人未跑 vitest、未复算覆盖率；百分比均为产物值。
+- 合并：`e89582b`（`main`）。
+
+## 2026-11-27：428 负向第二轮——三个端点（`832e01e` → `1062ad9`，test-only +81）
+
+- `main@1062ad9`（merge commit，父 `a712a0b` + `832e01e`）：3 个测试文件合计 **+81/−0** ——
+  `Service/tests/integration/keywords/test_keyword_api.py`（16/0）、
+  `Service/tests/integration/dictionaries/test_dictionaries_api.py`（29/0）、
+  `Service/tests/integration/notifications/test_notification_api.py`（36/0）。
+  **test-only，产品 0 行**（`Service/app`、`Service/migrations`、`vue/admin/src`、`packages` 的 `--numstat` 空输出）。
+  合并树 `acb4ae90802251077ab5b2e31179fc560fb0f8ec`。
+- 覆盖的三个端点（断言形态统一：缺 `If-Match` → **428** 且 `error.code == "PRECONDITION_REQUIRED"`，
+  另配一条「带正确版本不返回 428」的对照）：`DELETE /api/v1/keyword-rules/{id}`、
+  `PATCH /api/v1/dictionaries/{id}`、`POST /api/v1/notification-logs/{id}/retry`。
+  我抽查了 keywords 那条：用例在 `:590`、`PRECONDITION_REQUIRED` 断言在 `:599`。
+- **必须如实记的一条**：原计划补 4 个端点，实际**只有 3 个缺口**——`quick_replies` 的 PATCH/DELETE 与
+  `keywords` 的 PATCH 在 main 上已有 428 断言（`test_quick_replies_api.py:300`、`:330`、`test_keyword_api.py:326`）。
+  为凑 4 个而再写一遍就是重复劳动，作者停在三笔是对的。
+- 验证（**谁跑、走没走闸门都写清**）：
+  - 测试QA2 独立计数，绑树 **`c5096c0f…`**（`main 1062ad9` 与它只差 docs、代码面 0 行）：
+    **`45 passed, 2 warnings in 67.31s` / `EXIT=0`**，junit `tests=45 failures=0 errors=0 skipped=0`，
+    四行 `[clean_tables]` 为 `83 张` / 起始 `[]` / 结束态多出 `[]` / 结束态缺失 `[]`，
+    日志里可见 `[wa-test] slot 1 acquired after 5s` / `released (exit 0)`——**走的是闸门**。
+  - **对照（已作废，不许引用）**：同一批三个文件有一轮**绕过闸门**的跑，`84 passed in 194.97s`
+    （当时与别人并行）。耗时 `194.97s` vs `67.31s` 的差比用例数差异更值得记：
+    并行会把时间和计数一起搅乱，所以那轮作废、不进任何计数。
+  - 作者自跑：三个文件合并运行 `45 passed, 2 warnings in 88.91s`，exit 0；三条 RED 各自真红
+    （keywords DELETE `assert 204 == 428`、dictionaries PATCH `assert 200 == 428`、
+    notifications retry `assert 409 == 428`），还原后产品改动 0 行。这两组数是回执值，**我未复跑**。
+- 428 覆盖率口径（作者自己的表，不是拿旧 `4/40` 反推）：要求 `If-Match` 的端点 **38 个**
+  （`_if_match_version(request)` 37 处 + `identity/platform_tenants_api.py` 1 处）；静态扫出已有断言的端点 17 个，
+  手工剔掉 1 个假阳性（keywords DELETE 被同函数内 PATCH 的断言误算）后**诚实基数 16/38**；
+  这 3 个并入后 **19/38**。**16 是下界**（动态拼 URL、多行 decorator 扫不到）。
+  Chief 已宣布旧的 `4/40`（按笔数算）作废，本条按端点口径记。
+- 证据：`/var/tmp/qa2-be428r2-gated-9f3c.xml` 等属**仓库外本机私有底稿，仓库内不可复核**；
+  仓库内可复核的是 numstat、文件路径与用例行号。
+- not_run：我本人未跑 pytest。
+- 合并：`1062ad9`（`main`）。
+
 ## 2026-11-27：前端覆盖率现行值回填到 `104bf6b`（`183650f` → `bf8a774`，docs-only +12/−1）
 
 - `main@bf8a774`（merge commit，父 `f2a2ee5` + `183650f`）：1 文件 **+12/−1** ——
