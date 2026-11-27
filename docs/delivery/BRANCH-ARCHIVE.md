@@ -5951,3 +5951,38 @@ f3cafcb3  1 份  identity/test_platform_admin.py:36
 - 三组的**行为差异**（Chief 实测）：4 份那组 = 建角色 + 授权限码；2 份那组 = 结构不同；`test_platform_admin.py` 那份 = **只建角色、一条 `platform_role_permissions` 都不插**。
 - **§189 那两笔的实际影响要补一句**：`validation/identity` 与 `validation/platform_jobs` 两个 conftest 现在都依赖 `test_platform_tenants.py:83` 那一份，也就是把这两个目录的行为**钉死在「授权限」变体**上。是单一来源了，但那个来源本身是三种实现之一——回执以后不许只写「转出、单一来源」了事。
 - **DEBT（做的时候必须逐文件核，不许机械留一份）**：收敛这 7 份时，「留 4 份那组」会让 `test_platform_admin.py` 多出它刻意不要的授权，「留 `test_platform_admin.py` 那份」会让其余六个文件失去权限而变成另一批断言全红。正确做法是按每个用例真实需要选变体（或显式参数化两个变体），且**不能挂进任何一次 lint 修里混做**。
+
+## §191 · 2026-11-28 04:2x · **站会底座定稿**：门禁五道全绿（ruff 40→0 那笔是 `68ee63b`）；前端 `642/642`（我按产物 JSON 核数）；六行仍钉 `24cdae8`；队列只剩 `qa2/404ten-7b52` 不合
+
+**① main 的 SHA 链（Chief 报「`main = 68ee63b`」已过期，按这条链写）**
+
+```
+68ee63b  lint 最后 5 条合入（ruff 40 → 0 的落地笔）
+24cdae8  + §189 台账笔（纯文档）
+82248e9  + §190 台账笔（纯文档，绿基线钉在这里测的 24cdae8 上）
+```
+
+- **`68ee63b → 24cdae8` 的 `Service` / `vue` / `packages` diff = 0 行**（我实测）——所以「从 `24cdae8` 起树」与「从 `68ee63b` 起树」代码面等价，今晚起树的口号不用改。
+- 之后每笔新回执第一行写**基线 SHA**（现为 `24cdae8`）；不是它的读数标「基线过期」。
+
+**② 门禁五道（谁测的写清，不混）**
+
+| 道 | 结果 | 来源 |
+|---|---|---|
+| `ruff check tests`（`Service/`） | All checks passed，**40 → 0** | 我实测（`24cdae8`）；归零落地笔 `68ee63b` |
+| `make docs-check` | exit 0，`missing_relative_links=[]` / `missing_traceability_paths=[]` / `errors=[]` | 我实测（`24cdae8`） |
+| 契约覆盖 | 205 operations / 262 schemas，ok | Chief 实跑（本笔未独立复跑，标记**未独立复核**） |
+| `vue-tsc --noEmit` | exit 0 | Chief 实跑（同上标记） |
+| 前端全量 vitest | 82 files / **642 passed** / 0 failed / 0 failedSuites / `success=true` | 产物 `/var/tmp/chief-final-admin.json`，sha256 `63e5a7734bdee5f8c3a5dd5c3575ded4b820bbdaefc52e353b4aa11ae9daada9`（**我按 JSON 亲自读数**:numTotalTests=642、numPassedTests=642、numFailedTests=0、numFailedTestSuites=0、testResults=82） |
+
+- **前端现行基线是 `642`，不是 `630`**。昨晚 630 与今天 642 的差额 12 条来自 FE2 三处（RuntimeLogs 4 + Plans/Resource 6 + 路由响应式 2），三笔 Chief 逐笔复跑过；**差额有来源，不是凭空多出**——以后引用前端数一律写 `642 @ 24cdae8`（产物 sha 同上）。
+- 时间口径：Chief 报门禁全绿「05:50 前」，与本节落笔时刻（03:5x）不符，疑为笔误；**台账只记「封账这一轮全绿」，不写死钟点**，需要钟点时以产物 mtime 为准。
+
+**③ 六行（钉 `24cdae8`，见 §190 ①，不重复贴数）**：`401 189/132/57`、`403 186/166/20`、`404 123/84/39`、`409 87/79/8`、`422 182/142/40`、`428 40/40/0`。三步法两遍逐位相同、HEAD 前后同 SHA。
+
+**④ 队列与剩余（9:00 前只剩三件）**
+
+- 队列**只剩 `qa2/404ten-7b52`**：文件 blob 与 main 里 `test_404_platform_tenants.py` **逐字相同**（`e5ddb887…`），是 `be/404ten` 的复核副本 → **不合，指针保留**（副本判据是 blob 相等，不是分支名）。
+- 剩余工作：**`422` 40 条（BE2）、`401` 57 条（QA2）、`404` 39 条（BE）**；`403` 20 条属盲区、`409` 8 条到底，不再派。
+- 回执口径改一次：**报「跑完那一刻的行数」**，不再报「+N 格」——与本台账的分档写法对齐。
+- 现场：`worktree` **10**（我删掉自己那棵后又被新起一棵）、`/` 69% / 可用 54G；共享检出只有用户的 `M AGENTS.md`。
