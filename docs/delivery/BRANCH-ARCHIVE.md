@@ -939,3 +939,20 @@
 - **这支废弃的另一个直接原因：它自己夹带了依赖**——该笔把 `Service/pyproject.toml`（`pytest-xdist`）与 `Service/uv.lock` 一起提交了（作者原本只想交 `conftest.py`）。它一旦进 main，`uv sync --frozen` 就会把 xdist 装回共享检出的 `.venv`，把当晚卸载的防护自己恢复。
 - **新风险登记：重放可以产出提交（今晚第一次发生，就是这支）**——该提交是**被重放的命令执行了 `git add` + `commit`** 产生的（提交作者与其他提交相同，无法靠 author 区分）。⇒ 收尾时每个 worktree 都要自查「有没有不是本次会话意图的提交」（按提交时间与自己的操作对时间，不看 author），并把 worktree 里任何会 `git add`/`commit` 的脚本一并停用。
 - **合并规则追加一条**：**任何碰 `Service/pyproject.toml` 或 `uv.lock` 的笔，合完必须立刻复查 `./.venv/bin/python -c "import xdist"` 返回 `ModuleNotFoundError`**；不是就立刻处理——判「能不能跑 `-n`」只看**那个进程自己的解释器**能否 `import xdist`，不看 `pyproject`、也不看别处的 `.venv`。
+
+## 三十八、2026-11-27 夜间归档（ciphertext preflight 一笔：**已合**）
+
+- **收录范围**：`ciphertext_preflight` 单测笔。**保留指针**，删除日期留空；删除仍按 9.5 走用户本人授权 + worktree 占用/脏状态核对。
+
+| 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `be2-cpf-6d21` | `d11db803f4f5462be7bb46df6d11cd36df7ee739` | **已合入 `72f2667`**（merge，父母 `10b890191e52a4640726572ee58626429f24f996` + `d11db80`），合并树 `9a2e66b2f82df2de47363cd87001d3176fc0cab1` = QA 跑的那棵树；合并后 `git rev-list --count be2-cpf-6d21 --not main` = **0**（无独有提交），tip 与 main 该文件 blob 同为 `daed3322493a9816bd3310694830a30b2a4f7fdf` | 已合·指针保留 | |
+
+- **改动规模（`git diff --numstat 72f2667^1 72f2667` 逐行原文，只此一行）**：
+  ```
+  184	0	Service/tests/unit/operations/test_ciphertext_preflight.py
+  ```
+  **产品代码 0 行**（`git diff --numstat 72f2667^1 72f2667 -- Service/app` 空）⇒ test-only 直合，未走 Arch 终审的另一半（test-only 例外）。
+- **验收计数（测试QA 独立跑，绑合并树 `9a2e66b2`）**：`12 passed, 2 warnings in 0.03s`、`PYTEST_EXIT=0`、junit `suites=1 tests=12 failures=0 errors=0 skipped=0`；该目录不用 MySQL 夹具，**故无 `[clean_tables]` 四行不是漏打**。证据 `/home/biaogeai002/.dsh/bot/workspace/qa-cpf-d11d/`（`cpf-9a2e66b2.xml`、`run.log`）。
+- **作者自带项自查（后端BE2）**：`HEAD^ = 8807b50744a6864fb8d0a244e78992d3036cd34c`，`git diff --numstat HEAD^ HEAD` 单文件 `184 0`，`-- Service/app` 空。
+- **断言边界（必带，别在台账里写成「加密绑定已验证」）**：这 12 条是 `monkeypatch` 单测（10 个 test 函数 + 1 个 parametrize 3 参数），证明的是**传参合成正确**——AAD 拼了哪几段、计数与截断分离、退出码映射；**不等于**真实 AES-GCM 在 AAD 不匹配时确实解不开。后者要靠集成层用例，**今晚未补，记 `not_run`**。用例名本身是行为契约（`test_import_rows_aad_binds_tenant_import_and_row`、`test_failed_ids_are_truncated_but_count_is_not`、`test_redact_hides_dsn_credentials_only`），`assert X is not None` 这类空断言 0 条。
