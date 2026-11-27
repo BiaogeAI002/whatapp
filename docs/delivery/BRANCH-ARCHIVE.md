@@ -593,3 +593,21 @@
   git diff --numstat ba0decf 1f21cf3 -- Service/app | wc -l   # 期望 0
   git grep -l "f06c02c7a1b2\|c9e5f1a3b7d2" ba0decf -- Service/tests | wc -l   # 期望 0（合入前 0 覆盖）
   ```
+
+## 二十、2026-11-27 晚（十）`wa-logs` 文档收口的最后一笔（已合）
+
+- 登记人：计划Plan（文档Docs 提请）。本笔与第十九节同属「今晚真合进来的交付」，不是历史遗留补账。
+- 三类处理至此齐备：**当前操作文档改命令**（`DEVELOPMENT.md` 我改、`scripts/README.md` 运维Ops 改）、**历史证据只加注不改写**（本节）、**实现仓库内可复现**（`python3 scripts/log_query.py --help` exit 0）。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs-acc-note-7c2a` | `3fdab32d9d19a516dc471502651b6168c9e8d36f` | `docs/quality/ACCEPTANCE.md` LOG03 节证据段后**加补注**（**+2/−0**）：本节按当时 `wa-logs` 入口记录；本机现未安装该包装（`type -a` 与 `find /` 均 0 命中），重跑改用 `python3 scripts/log_query.py check` / `… request <id>` → **内容以 `2fd4bdc` 进 main**（merge，docs-only） | **原文一字未改**：`git diff 4e972db 3fdab32 -- docs/quality/ACCEPTANCE.md` = `2 0`，新增行只有补注本身；合后 `docs-check` **267/0/0 exit 0**；`is-ancestor` 在合并前为 no、合并后为 yes（**两种结果都不作唯一判据**，判据是 numstat 与 grep 计数） | **已合**；worktree `.agents/worktrees/docs-acc-note-7c2a` 待 Docs 移除；**分支指针保留，删除待用户点头** |
+| `ops/walogs-readme-4688` | `a22affa` | `scripts/README.md` 5 条日志命令改 `python3 scripts/log_query.py …`（+6/−6）→ **内容以 `4e972db` 进 main**（merge） | main 上 `git grep -c "python3 scripts/log_query.py" -- scripts/README.md` = **6**；`wa-logs` 仅剩 **1** 处（「本机未安装」说明）；合后 docs-check 267/0/0 exit 0 | **已合**；worktree 已由 Ops 移除；**分支指针保留，删除待用户点头** |
+
+- `wa-logs` 剩余引用（**确认是历史记录，一律不改写**）：`WORK-LOG`（Progress 已加复核说明）、`docs/progress/…`、superpowers 计划/规格、`LOGGING-GAP-REPORT`（写法本就正确：仓库内正本 + 用户命令）、`log_query.py` 自身 usage 字符串。
+- 复现本节证据的命令：
+  ```bash
+  git diff --numstat 4e972db 3fdab32 -- docs/quality/ACCEPTANCE.md   # 期望 2 0
+  git grep -c "python3 scripts/log_query.py" main -- scripts/README.md # 期望 6
+  git grep -c "wa-logs" main -- scripts/README.md                      # 期望 1
+  ```
