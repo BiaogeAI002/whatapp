@@ -1880,7 +1880,11 @@ cd /home/biaogeai002/desktop/worker-space/whatsapp && TMPDIR=/var/tmp python3 sc
 我在 `0e7f2ac` 上实跑，六行原样：`401 47` / `403 79` / `404 65` / `409 96` / `422 54` / **`428 40 40 0`**，`428 uncovered = 0`。
 
 - 口径：**契约声明 40 / 代码调用点 38 / 静态已覆盖 40 / 未覆盖 0**。调用点 38 的依据是 `web_support/api.py:107` 的 `_transition()` 一处 `_if_match_version` 被 `:200`/`:211`/`:222` 三个 handler 复用（`40 = 38 − 1 + 3`）。
-- **状态写「覆盖 40/40，对账未完成」，不写「已收口」**：最后一道门是「静态 nodeid 集合 == junit 通过集合（双向差集为空）」，测试QA 在做真跑；在那之前 40/40 只表示静态口径，不表示每个 operation 都有一条真跑过的用例。
+- **状态：已收口（2026-11-28 00:4x）**。最后一道门是「静态 nodeid 集合 == junit 通过集合（双向差集为空）」，已过，证据三样：
+  - 仓库内脚本 `scripts/check_negative_coverage_428.py`（`main@0e7f2ac` 起就是祖先）：`428 40 40 0`，另五行 `47 / 79 / 65 / 96 / 54`。
+  - `--json` 侧**我自己解析**：40 个 operation、**44 个去重 nodeid**、**每个 operation 至少 1 个 nodeid（40/40）**，无空映射。
+  - junit `/home/biaogeai002/.dsh/bot/workspace/qa-recon-9c31/recon.xml`，sha256 `1d861c9854112d8118cafc9cf9400a1c8f34f42e8d8e0aec65783df1ae4e230f`，`tests=46 failures=0 errors=0 skipped=0`；按函数名归一后**两个方向的差集都是空集**。`44 + 2 = 46` 的 2 来自 `platform_jobs` 两个函数的 `[cancel]/[retry]` 参数化，不是多跑也不是少跑。
+  - 口径提醒：`40/40` 是「契约声明的 428 都有至少一条**真跑过**的用例」，与调用点 38 是两个分母，别再混。
 - 脚本入库的 blob：`scripts/check_negative_coverage_428.py` `d49adb74…`、`scripts/README.md` `b93a315a…`。`--json` 可打每个 operation 的归属 nodeid，用于对账。
 - **跨版本不可比**：现在 `scripts/` 里的是 v3（数据流绑定 + helper 展开 + parametrize 展开），与早期 workspace v2 的其它状态码行不同（`401 69→47`、`403 82→79` 一类），引用必须带版本。
 
@@ -1888,3 +1892,4 @@ cd /home/biaogeai002/desktop/worker-space/whatsapp && TMPDIR=/var/tmp python3 sc
 
 1. **假 RED：破坏没生效时的绿比红更危险**。测试QA2 第一次破坏用锚点 `version = _if_match_version(request)`，在文件里命中 **3 处**，脚本 `assert count==1` 直接中止、产品文件没被改，于是跑出 `1 passed`——那一轮是**假 RED**，看起来像「修好了」。换带 `_guard(request, "conversations.assign", ...)` 的上下文锚点后才拿到真红（`1 failed, 10 deselected`，形态是「缺头居然指派成功」）。规则：**破坏脚本必须断言锚点唯一，命中多处就中止**。
 2. **同一份数字必须在正确 cwd 下扫**。测试QA2 早前报的 `c4bbde6 40/36/4`，是在 `d6efcf6` 还没进 main 时扫的（树不对）；我复跑是 `39/1`，测试QA 后来用仓库脚本也是 `39/1`。扫描器硬编码 `os.walk("Service/tests")`，**cwd 决定它扫哪棵树**。
+3. **我自己也犯了一次同类错（记在这里，因为它差点进了产物）**：改站会底座时我把 `main` 的 40 位 SHA **凭记忆写了一个**（`836a48fd10b4…` 这串尾部是我编的），落盘后立刻用 `git rev-parse main` 换成真值 `836a48f48190bfd80e2edf69497a9a368e4d7ad9`。**编数字和「先合后验」是同一类错**——都会让别人以为某个我没做的动作已经发生。规则：任何 40 位 SHA、任何计数，写之前必须来自命令输出；写完再回读一次。
