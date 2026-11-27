@@ -5775,7 +5775,7 @@ main 上 ruff：34 → 13（F811 11 + F401 2）
 **③ 重点核的那七条 `F841`（这批最容易修坏的地方）**
 
 - 我按 diff 抓「被删的赋值行 + 保留的同文本裸调用」配对，正好 **7 对**：
-  - 6 × `denied_actor = campaign_setup["switch"](...)` → `campaign_setup["switch"](...)`；
+  - 6 × `denied_actor = campaign_setup["switch"]()` → `campaign_setup["switch"]()`（赋值符摘掉、调用保留）；
   - 1 × `admin_csrf = _p_login(client, "admin@synth.cn", PASSWORD)` → 裸调用。
 - 判据：**看调用还在不在，不看数对不对**。这七处的语义是「切 actor / 换登录会话」有副作用、返回值没人用——去掉赋值、保留调用是对的；若是「断言写漏」，那就必须补断言而不是删赋值。两者形状相同、后果相反，只能逐条看调用体还在不在。
 - BE 还做对两件：`seeded_platform_admin_role` 改成显式 `as` 重导出（pytest 的可见性要求，不能删）；`pytest`/`uuid`/`_ORIGIN` 先 `grep` 确认零使用才删。
