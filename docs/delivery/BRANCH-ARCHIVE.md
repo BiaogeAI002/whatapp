@@ -3520,3 +3520,60 @@ merge_tree=e91a077e59fbf0d3452551fedadf77cddbfc7c8e  base=7ef7d3c8ed50…  exit=
 **④ 去向一句话**：tip `1f72ae6aa929c5c85487a0e4d935eb49295461cb`（`ccefc82` + 刷新 main）的内容已随 `ccefc82 → 6f001ea` 进本地 main，未推 origin；分支指针 `qa/set401-7d3e` **保留不动**。清完由测试QA 报「树名 / `EXIT` / ⑤ ref」。
 
 **⑤ 现场**：`main = 1d8d094`（落笔时，即我 §130 那笔台账；`6f001ea` 是它之前的内容基线）、`worktree list` **7** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §132 · 2026-11-28 10:5x · **403 判据从「双来源」升为「四来源」**（我实测：auth 那 5 格 perm/csrf 全 False，但有 `same_origin` 真抛 403）；`39c479a` 待计数；新坑「合并写盘期间读扫描器」
+
+**① 403 有四类真实来源，不是两类**
+
+Chief 提出 403 有两个来源（`_require_permission` 缺权限 / `check_csrf` 缺 CSRF），并要 QA 把「两者都没有」的格记不可达。**我实测这个二分不成立**，会误伤 9 格：
+
+| 来源 | 判据 | 位置示例 |
+| --- | --- | --- |
+| ① 缺权限 | `_require_permission(actor, code)` | `identity/api.py:179`（抛出点） |
+| ② 缺 CSRF | `check_csrf(request, session_id)` | `identity/api.py:230` |
+| ③ **跨站 Origin** | `if not same_origin(request): raise ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)` | `identity/api.py:272/302/436/463/484/506/813`、`platform_api.py` 的 4 条 |
+| ④ **业务规则 403** | service 层显式 `status_code=403`（scope 不足、租户禁用、跨组织写、支持会话只读…） | `developer/service.py:385`、`quick_replies/service.py:282`、`identity/services/authentication.py:147` |
+
+- 全仓 `grep -rn "status_code=403" Service/app` 命中 **51** 条（grep 计数，含 services 层）——④ 这一类量最大，且**与「缺权限」无关**。
+- 扫描器 v8 能判这些可达，靠的是**字面量规则**（handler 及其可解析被调方里的 `status_code=N`），不是靠守卫名单（`GUARD_403 = {check_csrf, _require_permission, _require_permissions, _guard}`，`same_origin` 不在里面）。所以「双来源」与扫描器自己的口径也不一致。
+
+**② 逐格实测：QA 清单里「auth 8 + platform-auth 4」这 12 格，没有一格是「无来源」**
+
+| op | perm | csrf | origin | 403 真实来源 |
+| --- | --- | --- | --- | --- |
+| `POST /auth/mfa/enrollments` | F | F | **T** | `identity/api.py:436` |
+| `POST /auth/mfa/enrollments/{p}/confirm` | F | F | **T** | `:463` |
+| `POST /auth/mfa/verify` | F | F | **T** | `:302` |
+| `POST /auth/password-resets` | F | F | **T** | `:484` |
+| `POST /auth/password-resets/confirm` | F | F | **T** | `:506` |
+| `POST /auth/mfa/step-up` | F | **T** | F | `check_csrf`（`:381`） |
+| `POST /auth/switch-tenant` | F | **T** | F | `check_csrf`（`:363`） |
+| `DELETE /auth/sessions/{p}` | **T** | **T** | F | perm `:420` + csrf `:417` |
+| `POST /platform-auth/login` · `/mfa/verify` · `/mfa/enrollments` · `/mfa/enrollments/{p}/confirm` | F | F | **T** | `platform_api.py` 对应 handler 的 `same_origin` |
+
+- 结论：**这 12 格全部可测**，不是「不可达」。按「只认 perm+csrf」会把其中 **9 格**（全部 `same_origin` 那些）误标成不可达，而后端真去写时它们是最容易稳定构造的一类（异源 `Origin` 头 → 403）。
+- **反证口径统一（四类通用）**：每格必须有「同一请求，把该守卫满足掉 → 不再是 403」的反证。perm 的反证 = 带该权限 → 非 403；csrf 的反证 = 带正确 CSRF → 非 403；**origin 的反证 = 同源 Origin → 非 403**；业务 403 的反证 = 把触发条件改成合法（如 scope 带齐）→ 非 403。
+- 判据一句话（写进表头）：**403 = 有效请求 + 命中该 op 的一条 403 来源；「未登录」拿到的是 401，任何一格用 401 充当 403 即退回。**
+
+**③ `39c479a`（BE 403 样板 3 格）：等 QA2 独立计数，不得先登记交付**
+
+我实测（不采信单方回执）：
+
+```
+tip      39c479ac8d2ed5d10a2feb348b5a01a4d0196117   父 f0853e3（建树时 main）
+numstat  +141/-0  单文件 Service/tests/integration/announcements/test_403_announcements_rbac.py
+产品面   Service/app vue packages = 0 行        tip 是 main 祖先：NO
+merge-tree(main 678127e, tip) = 9898383278d7…  exit 0
+```
+
+- **merge-tree 的 SHA 也绑 base**（§109 那条纪律第 4 次生效）：BE 报的 `65007cae` 对 base `1d8d094` 成立，我算的 `98983832` 对 base `678127e` 成立，**两个都对**；登记时写「base + 结果」成对。
+- 待 QA2 三件：`Tests` 原样行 + exit + junit 四行；3 条 nodeid；`403 90→93`；**并核「三格是有效会话+缺权限，不是未登录」**（是未登录就拿到 401，反证白写）。
+
+**④ 新坑：合并写盘期间读扫描器，会读到「中间态六行」**
+
+同一个 `main` 上我先后读到 `401 189/93/96`、`401 189/100/89` 两套数，而三连跑后者稳定复现三次。原因不是扫描器不确定，是**读的时候 `git merge` 正在往工作树写那 5 个文件**（`f73ba23` reflog `02:22:16`，两文件 mtime 同一秒），读到了新旧混杂的树。
+
+- **纪律**：报数前先 `git rev-parse --short HEAD`，跑完再读一次，**前后一致才算数**；同一读数**复跑一次**确认稳定；不一致就标「疑中间态」重跑，不许挑一个写进台账。
+- 顺带：`f73ba23` 的合并说明写 `401 84→92`，我在该 SHA 上三连跑稳定是 `100`——**两数不一致，待 QA2 独立计数裁决**；我台账只写自己三次稳定的实测值，不替别人改数。
+
+**⑤ 现场（我实测）**：`main = f73ba23`、`worktree list` **6** 条、`origin/main = cbeba4f`（祖先，0 次推送）。六行（v8 `0512cacad5…`，三次稳定）：`401 189/100/89`、`403 186/106/80`、`404 123/64/59`、`409 87/79/8`、`422 182/69/113`、`428 40/40/0`。
