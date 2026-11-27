@@ -1,0 +1,14 @@
+# 已被替换的旧 tip —— merge_one.sh 动手前硬拒绝，命中就 exit 2。
+#
+# 格式：<旧 SHA> <替换它的新 SHA>，每行一条；# 开头为注释。
+#
+# 为什么要这个文件：2026-11-28 两次把「被替换掉的旧 tip」合进了 main——
+#   · 3c3c41d 合的是 bf5d6be（Chief 已判该版作废，要的是带了 actor 修正的新版）
+#   · d3e2d0b 合的是 054bc1d（作废对象，应合 1e07196）
+# 两次都不是窗口问题，是队列里还留着死 SHA。提醒不管用，这里直接拒。
+#
+# 规矩：凡是「旧 tip 被新 tip 取代」，当场把旧的写进这里——这是硬约束，不靠记性。
+#
+d6e2fa7e2d7f4e4fd6d375d3dfc6ef4dfdd6f959 b8c0beb55a3f2e53e3991fbf9742eb7698a12f87
+bf5d6bed66bf5c71ab5694725b7b96fb9ed588a2 1e07196b42ae40ec7e7669f91d286bddc9832bbf
+054bc1df155766581c9274dca0d4ece7fec25245 1e07196b42ae40ec7e7669f91d286bddc9832bbf

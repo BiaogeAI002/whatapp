@@ -70,6 +70,33 @@ branch=$(git symbolic-ref --short -q HEAD || true)
 
 git rev-parse --verify --quiet "$target^{commit}" >/dev/null || fail "$target 不是可解析的 commit"
 target_full=$(git rev-parse "$target^{commit}")
+
+# 已被替换的旧 tip：动手前硬拒绝（2026-11-28 两次把作废 tip 合进 main：
+#   3c3c41d 合了 bf5d6be、d3e2d0b 合了 054bc1d）。
+# 不是窗口问题——队列里留着死 SHA，靠人记「只认最后确认的那个」没用，这里直接查表。
+# 格式：<旧 SHA> <替换它的新 SHA>，一行一条；# 开头为注释。
+obsolete_file="$repo/scripts/obsolete-tips.txt"
+if [ -f "$obsolete_file" ]; then
+  while IFS=' ' read -r old_sha new_sha _rest; do
+    case "${old_sha:-}" in
+      ''|'#'*) continue ;;
+    esac
+    # 前缀匹配：表里允许写短 SHA，target 已解析成 40 位全长
+    case "$target_full" in
+      "$old_sha"*)
+        case "${new_sha:-}" in
+          ''|'#'*)
+            fail "$old_sha 已被替换（见 scripts/obsolete-tips.txt），正确对象以群里最后确认的 SHA 为准"
+            ;;
+          *)
+            fail "$old_sha 已被替换，正确对象是 $new_sha（见 scripts/obsolete-tips.txt）"
+            ;;
+        esac
+        ;;
+    esac
+  done < "$obsolete_file"
+fi
+
 main_sha=$(git rev-parse main)
 if git merge-base --is-ancestor "$target_full" main; then
   fail "$target_full 已是 main（$main_sha）的祖先，无需合并"
