@@ -1179,3 +1179,18 @@
 - **本行状态我写错过一次，原因值得记**：提交 §52 时我按 后端BE「可以合了」的口吻写成「在飞·未合入 main」，但那时 `main` 已经是合并笔 `2862a694`（我这笔归档的父提交就是它）——也就是说我用的是**提交前几分钟的状态**。**判据只能是「`main` 链上有没有那个合并笔 + 文件 blob 是否相同」**，不能凭「对方说可以合了」推断。
 - 第 1 行同时是一条纪律的实例：**判「已合」不能只看 `main..HEAD` 为空，判「能不能清」也不能只看 detached**。detached + 无 ref + 未合，是最容易被误清的一类（清了就找不到）。
 - 第 2 行印证「squash 之后 `merge-base --is-ancestor` 未必为假」——这一笔是真祖先，所以能直接判已合；另一些 squash 笔（如 §51 第 12 行 `2eaffe2` → `3213b36`）则要按 `94 0` 纯追加证明包含，两种都得会。
+
+## 五十三、2026-11-27 深夜归档（测试QA 两棵、后端BE 两棵临时树，**先落 main 再动目录**）
+
+授权：测试QA 与 后端BE 主动申报（2026-11-27 23:2x），四棵均经我独立复核（HEAD / 树 / `uniq` / `status` / `is-ancestor` / 尺寸），不是转述。
+
+| # | 路径 | HEAD（40 位） | 树 | uniq / 祖先 | 尺寸 | 内容去向 / 判定 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/qa-428-6d24`（测试QA，detached） | `c6785cb38b5c1e08f88605349fed0b2a2cac8e97` | `00369626c50686f96c7c82403b055dcfae87dafb` | uniq=**1** · `is-ancestor`=**no** | 41M | **唯一提交是临时合并笔**：`c6785cb` 是**真 merge**，父 `a5ca308` + `94fecd74`（`qa: temp merge 428 negative cases`）。**两个父都已是 main 祖先**（逐个 `is-ancestor` 验过 YES），`git diff c6785cb 94fecd74` **0 行**（树完全相同）⇒ **无独有内容**。`git diff c6785cb main` 只剩 main 多出的 `14 0`（归档）与 `118 2`（LoginView），方向是 main 领先，不是它能独有。**删目录后 `c6785cb` 这个合并对象本身会不可达——那是临时凑树的产物，不是内容，允许。** `status` 仅 `?? Service/.venv`（依赖） |
+| 2 | `/var/tmp/qa-login-4c72`（测试QA，detached） | `a303afa12f5665f58348211ffd94ce81fc4d0049` | `ba6d5b562a76bd236fb7d109013aaff3b57ca048` | uniq=**0** · YES | 37M | HEAD 即当时的 `main` ⇒ 内容全在 main；`status` 仅 `?? node_modules`、`?? vue/admin/node_modules`（依赖） |
+| 3 | `/var/tmp/be-428-2255-10891`（后端BE，detached） | `94fecd74e2d14a6ef2c67e493453c3e3c7d384e1` | `00369626c50686f96c7c82403b055dcfae87dafb` | uniq=**0** · YES | 244M | `94fecd74` 已是 main 祖先（经合并笔 `2862a694`）⇒ 内容全在 main；`status` 0 行。**该树 tree 与第 1 行相同**（两者都是 a5ca308+94fecd74 的树），互相印证 |
+| 4 | `/var/tmp/be-flakemain-2302-22356`（后端BE，detached） | `a5ca308f416b399c672320408439dd39bc91de65` | `581c9c62b4f1fd7fcb9c9c345cb34c86d775d696` | uniq=**0** · YES | 244M | 已在 **§52 第 3 行**登记为可清，此处只补树号，**不重复授权**；`status` 0 行 |
+
+- **第 1 行是今晚第二次遇到「detached + 无 ref + uniq≠0」**（第一次是 §52 的 `94fecd74`，靠补分支指针救回）。这里不需要补 ref：它的两个父都在 main，**内容已全在 main**，唯一会消失的是「临时合并」这个动作记录。判断依据写死为两条：**父链逐个 `is-ancestor` + 与父的树差 0 行**，不是「作者说是临时的」。
+- 四棵的依赖项（`Service/.venv`、`node_modules`、`vue/admin/node_modules`）一律按全名删链，不碰目标；删目录前逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+- **清完的实际预期（按 2026-11-27 23:2x 实测清单，不是推算）**：当前 `git worktree list` **9 条**，清掉本节 4 条后应剩 **5 条**：共享检出、`night-shift/…night-20261126T033714Z`（263M，cwd 被 9 个 codex MCP 占用，待用户定）、`.agents/worktrees/test/login-view-branches-fe-9a3c`（**前端FE 的树，尚未申报、本节不授权**）、`/var/tmp/be2-xdist`（`9489f8c`，明早 runbook §1 要用的 B 分支，**不许清**）、`/var/tmp/qa2-apikey-red-1922`（取证树，待 QA2 确认）。
