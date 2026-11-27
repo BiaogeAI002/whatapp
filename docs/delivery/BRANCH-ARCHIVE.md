@@ -5888,3 +5888,25 @@ junit：tests=85 failures=0 errors=0 skipped=0   exit 0
 - **风险提示**：按「收敛成一份」去做会去找不存在的四份定义；若为了消 `F811` 直接删参数，夹具就不再注入，用例会缺 seed——**可能假绿，也可能直接失败**。Chief 要求的那条 `grep -c "def seeded_platform_admin_role"`，在改前就是 **0**，它本身就是诊断错误的证据。
 
 **④ 现场（我实测）**：`main = 9ae4b27`（`ced3793` 之上两笔台账，代码面等价）；`worktree` 10；`/` 69%、可用 54G；`ruff check tests` = **5 条**（都在上面那个文件）。
+
+## §189 · 2026-11-28 04:0x · 最后 5 条 lint 合入 → **main ruff 归零**；两 conftest 核实为「单一来源 + 转出」；lint 修新验收「修后须证明夹具仍注入」；封今晚账
+
+**① 合 1 笔：`91c4f84` → `68ee63b`**（`--no-ff`；父 `9ae4b27`，合前 main `a483c85`，`git diff 9ae4b27 a483c85 -- Service` = 0 行）
+
+- 2 文件：`validation/platform_jobs/conftest.py` **+18（新）**、`test_platform_jobs_422.py` **−1（删 import 行）**；**产品面 0 行**；`dirty=0`。
+- **作者计数（后端BE2）**：`ruff check` 5→0；`assert 6→6`、`def test_ 4→4`、`def seeded_platform_admin_role 0→0`；`4 passed`、junit **4/0/0/0**、`clean_tables 83 / [] / [] / []`。
+- **独立计数（我）**：自建树 `plan-lint-91c4f84 @ 91c4f84` + 专库 `wa_planlint0358_test` → `alembic head f6c1d4b8e3a7` → 闸门内跑该文件：`4 passed in 4.23s EXIT=0`，junit **tests=4 failures=0 errors=0 skipped=0**（四条 nodeid 全在该文件：list rejects unknown status / detail / cancel / retry rejects non-uuid）。跑完 DROP，`db_remaining=[]`；树走 `scripts/remove_worktree.sh` 删（① dirty 0、② cwd 命中 0、③ 祖先 yes、④ 零 `--force`、⑤ ref 保留）。
+- **合后两道**：`ruff check app tests scripts` → **All checks passed（exit 0）**；`make docs-check` → **exit 0**（`traceability_paths_checked=267`、`missing=[]`、`errors=[]`）。
+- **未推 origin**：`origin/main` 仍是 main 的祖先。
+
+**② Chief 让核的「转出还是各写一份」→ 转出，单一来源**（我逐文件读，不靠回执）
+
+- 两个 conftest（`validation/platform_jobs/`、`validation/identity/`）**全文同形态**：`from tests.integration.identity.test_platform_tenants import (  # noqa: F401` + `seeded_platform_admin_role,`，**没有任何 `def`**；identity 那份同一行在 `a483c85` 已随 `ced3793` 在 main。
+- 全仓 `def seeded_platform_admin_role` 的**唯一来源** = `Service/tests/integration/identity/test_platform_tenants.py:83`。
+- 结论：两笔是**同一套写法**，既没分叉成两套，也没新增第二份 seed 定义——`4925f11`（→`ced3793`）与 `91c4f84`（→`68ee63b`）可并列记。
+
+**③ 顺带查出一个真债（不是本笔引入，记 DEBT 不动）**：main 上同名 `def seeded_platform_admin_role` 共 **7 处**——`authorization/test_403_auth_origin.py:35`、`identity/test_403_platform_mfa_origin.py:36`、`identity/test_org_acceptance.py:416`、`identity/test_platform_acceptance.py:33`、`identity/test_platform_admin.py:36`、`identity/test_platform_auth_api.py:26`、`identity/test_platform_tenants.py:83`。7 份各在模块内自带 `clean_tables, db_engine`，pytest 就近解析——改 seed 只改一处、其余照旧注入旧值，这正是 Chief 担心的形态，只是位置不在被 lint 的两个文件里。收敛这 7 份属**新笔**，要单独立项并配 QA 计数，不许顺手做。
+
+**④ lint 修的新验收（Chief 本轮加，纳入以后每笔）**：不止「ruff 归零」，还要**证明夹具仍被注入**——该文件 `assert` 数不变（本文件基线 **6**）、`def test_` 数不变（**4**）、用例全绿 + junit 四数 + `skipped=0`。**只看 ruff=0 不算过。** 另纠正一处串数：`assert 15`/`def_test 4` 是 §188② 里 `be2-422i`（platform-auth 那个文件）的三行式证据，**不是**本文件；本文件基线是 `assert 6`，混用会让修后无据可对。
+
+**⑤ 封账现场（我实测）**：`main = 68ee63b`；**ruff 全仓 0**（今晚 40 → 0）；`docs-check` exit 0；`worktree` **9**（我删掉自己那棵）；`/` 69%、可用 54G；共享检出只有用户的 `M AGENTS.md`（未动）。四线计数本笔不改，沿用末次读数 `401 57 / 403 20 / 404 39 / 422 40`；仍停在「两目录已 junit 验证、`identity` 418 条未跑」档，**不升格**。
