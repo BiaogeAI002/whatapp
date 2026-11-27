@@ -1,0 +1,116 @@
+# 前端覆盖率测量（vue/admin）· 2026-11-27
+
+测量人：前端FE2。**这只是一次单端测量，不是覆盖率门禁，也不代表覆盖率达标。**
+
+口径先写死（任何引用本文件的地方不得改写）：
+
+- 只有 `vue/admin` 单端实测：**lines 91.01%、branches 82.68%**（原始计数见下表），`517 passed`。
+- `vue/daili`、`vue/vuedemo` **未测**（`not_run`）；后端整体覆盖率同样 `not_run`。
+- 没有加 `coverage.thresholds`，所以**不存在「覆盖率门禁通过」这件事**；本文件里出现的百分比是测量值，不是通过条件。
+- 本文只读产物在 `/var/tmp/fe2-coverage/vue/admin/coverage/`（不随仓库分发），报告本身不构成测试证据的复跑入口；复跑方法见下节命令。
+
+## 怎么跑的（可复现）
+
+隔离 worktree `/var/tmp/fe2-coverage`（不碰共享检出），只在该 worktree 内临时加 `@vitest/coverage-v8@3.2.7`，提交前已把 `vue/admin/package.json`、`pnpm-lock.yaml` 还原，本报告是唯一提交内容。
+
+```bash
+cd vue/admin
+TMPDIR=/var/tmp pnpm exec vitest run --coverage --coverage.provider=v8 \
+  --coverage.reporter=json-summary --coverage.reporter=json \
+  --coverage.include='src/**/*.{ts,vue}' --coverage.exclude='src/**/*.d.ts' \
+  --testTimeout=120000 --no-file-parallelism --pool=forks --poolOptions.forks.singleFork=true
+```
+
+原始输出（`/var/tmp/fe2-coverage-run3.log`）：
+
+```
+ Test Files  80 passed (80)
+      Tests  517 passed (517)
+   Duration  44.69s
+vitest_exit=0
+```
+
+**数字绑哪个 main**：测量时的检出去自 `e37f10e`；落文档时 main 为 `70ac92e`。`git diff --stat e37f10e 70ac92e -- vue/admin packages` **空输出**（`git diff --name-only e37f10e 70ac92e -- vue/` 也为空），即测量基点与当前 main 的 `vue/` + `packages/` 无差异，所以上表数字可直接绑 `70ac92e`。
+
+**为什么单 fork**：默认并行跑覆盖率时，本机负载 46（多 Bot 同时压）下有 4 条、6 条用例 5s/30s 超时（`CampaignView`/`ConversationsView`/`DictionariesView`/`JobsView`/`PlatformJobsView`/`TemplateMarketView`），全是插桩后变慢，不是业务红。单 fork + 长超时后 517/517 全绿。以后要重测，机器空闲时并行也能过，但**别在负载高时报「红」**。
+
+## 四个总数
+
+| 指标 | 覆盖率 | 覆盖/总数 |
+|---|---|---|
+| lines | **91.01%** | 13524 / 14859 |
+| statements | **91.01%** | 13524 / 14859 |
+| functions | **67.00%** | 871 / 1300 |
+| branches | **82.68%** | 4645 / 5618 |
+
+> functions 67% 偏低主要是回调/箭头函数（模板内联、computed、事件处理）大量只被部分执行；单看它排优先级会失真，下面按 lines / branches 排。
+
+## 行覆盖最低 10 个组件
+
+| 组件 | 行 | 行覆盖 | 分支 | 函数 |
+|---|---|---|---|---|
+| `vue/admin/src/features/workspace/views/ProviderConfigsView.vue` | 43/68 | **63.23%** | 75% | 14.28% |
+| `vue/admin/src/features/auth/components/PlatformAuthPanel.vue` | 38/59 | **64.40%** | 89.47% | 28.57% |
+| `vue/admin/src/features/workspace/views/SettingsView.vue` | 323/459 | **70.37%** | 61.29% | 70.37% |
+| `vue/admin/src/features/workspace/views/MembersView.vue` | 127/172 | **73.83%** | 90.66% | 40% |
+| `vue/admin/src/features/workspace/views/CommerceView.vue` | 67/85 | **78.82%** | 93.75% | 50% |
+| `vue/admin/src/features/workspace/views/DeveloperView.vue` | 78/98 | **79.59%** | 87.23% | 37.5% |
+| `vue/admin/src/features/auth/views/LoginView.vue` | 63/79 | **79.74%** | 85% | 66.66% |
+| `vue/admin/src/features/workspace/views/ConnectionsView.vue` | 273/328 | **83.23%** | 87.02% | 55.17% |
+| `vue/admin/src/app/layout/LayoutView.vue` | 61/73 | **83.56%** | 85.48% | 16.66% |
+| `vue/admin/src/features/workspace/views/ApiKeysView.vue` | 250/299 | **83.61%** | 80.76% | 66.66% |
+
+（`src/main.ts` 0%（0/11）是应用入口，`createApp().mount()` 不在 jsdom 用例里跑，属预期，不计入组件补测目标。）
+
+## 分支覆盖最低 10 个组件
+
+| 组件 | 分支 | 分支覆盖 | 行 | 函数 |
+|---|---|---|---|---|
+| `SettingsView.vue` | 57/93 | **61.29%** | 70.37% | 70.37% |
+| `ProductsView.vue` | 10/16 | **62.50%** | 100% | 100% |
+| `ConsentsView.vue` | 52/78 | **66.66%** | 86.51% | 81.25% |
+| `RolesView.vue` | 47/67 | **70.14%** | 84.93% | 41.17% |
+| `ContactImportView.vue` | 175/242 | **72.31%** | 89.43% | 66.66% |
+| `ProviderConfigsView.vue` | 15/20 | **75.00%** | 63.23% | 14.28% |
+| `ConversationsView.vue` | 371/491 | **75.56%** | 93.92% | 75.29% |
+| `KeywordHitsView.vue` | 62/82 | **75.60%** | 85.36% | 57.14% |
+| `NotificationLogsView.vue` | 53/70 | **75.71%** | 89.79% | 58.82% |
+| `MessageTemplatesView.vue` | 58/76 | **76.31%** | 88.91% | 66.66% |
+
+另有 3 个非组件模块分支覆盖更低，且都在权限/错误编排上，优先度很高：
+
+- `src/features/workspace/accessApiAdapter.ts` 分支 **54.54%**（6/11），行 73.01%
+- `src/features/workspace/authorizationSupportAdapters.ts` 分支 **68.96%**（20/29），行 100%
+- `src/features/workspace/tenantDomainApiAdapter.ts` 分支 **72.22%**（13/18），行 71%
+
+## 未覆盖区间里最值得补的（错误分支 / 权限拒绝 / 空状态）
+
+从 `coverage-final.json` 逐 statement/branch 取 `count=0` 再按语义筛，共命中 permission 149 处、error 537 处、empty 41 处（含重复分支臂）。按「补了能挡真实回归」排序，取前 8 组：
+
+1. **权限拒绝编排（403/409/428 → 状态机）** — `accessApiAdapter.ts:42,55,68,69`、`authorizationSupportAdapters.ts:9,13,20`、`tenantDomainApiAdapter.ts:28,29`。这些分支把 `403` 映射成 `permissionDenied`/`forbidden`、`409/428` 映射成 `conflict`，目前**一条都没执行过**。补一组「无权限租户 → 页面进入 permissionDenied、不发数据请求」的用例，能同时抬高 4 个文件的分支覆盖。
+2. **页面级权限闸门** — `AnnouncementsView.vue:107-109`、`ApiKeysView.vue:82-84`（`缺失 announcements.read / api_keys.read` 时抛 `ApiError('FORBIDDEN',…,403)`）。现在只测了有权限路径。
+3. **认证错误态** — `PlatformAuthPanel.vue:18-19,31,41`（会话检查失败 / 登录失败 / MFA 失败三处 catch），`LoginView.vue:38-39,51-52`（登录失败、MFA 失败），`RegisterView.vue:25-26`、`ResetPasswordView.vue:24`、`ForgotPasswordView.vue:23`。这正是该组件行覆盖只有 64.40% 的原因。
+4. **服务端错误展示** — `DashboardView.vue:23-24`（`HTTP ${status} · ${code} · ${message} · trace_id=` 拼装 + 兜底文案），trace_id 分支未走。
+5. **空状态** — `tenantDomainApiAdapter.ts:33`（`count ? 'ready' : 'empty'`）、`ConsentsView.vue:290`（该联系人无同意事件）、`AnalyticsView.vue:79`（empty 状态 el-empty）、`LayoutView.vue:70`（菜单无匹配）。
+6. **表单校验错误** — `ApiKeysView.vue:119-120`（名称/连接/权限缺失）、`ContentPresetPanel.vue:108`（名称和正文不能为空）、`ContactImportView.vue:206`（文件为空 / 超 10 MiB）。
+7. **设置页多分支** — `SettingsView.vue` 分支 61.29%（57/93），是全项目分支覆盖最低的页面级组件，值得单独开一条：按设置项分块补，优先各分块的保存失败/校验失败分支。
+8. **模板与审批分支** — `MessageTemplatesView.vue` 76.31%、`ConversationsView.vue` 75.56%（371/491 分支未覆盖，绝对缺口最大），后者虽然行覆盖 93.92%，但分支基数大，补一个「筛选/转交/标记已读的失败路径」组合用例收益最高。
+
+## 建议的补测顺序（按性价比，未获派工、未开工）
+
+1. `accessApiAdapter` + `authorizationSupportAdapters` + `tenantDomainApiAdapter` 的 403/409/428 映射（一组用例，覆盖 3 个模块、4 个最低分支文件）。
+2. `PlatformAuthPanel` 三处错误 catch + `LoginView` 两处错误 catch（组件级，补齐 64.40% / 79.74%）。
+3. `SettingsView` 分支补测（单文件 57/93 未覆盖分支，最大单点）。
+4. `ConversationsView` 失败路径组合（绝对分支缺口 120 处）。
+5. 空状态 5 处（`ConsentsView`/`AnalyticsView`/`LayoutView`/`ContactImportView`/`ContentPresetPanel`），可与上面几点合并写。
+
+## 未做 / 边界
+
+- 只测 `vue/admin`；`vue/daili`、`vue/vuedemo` **未测（`not_run`）**；后端整体覆盖率 **`not_run`**。
+- 未做 thresholds 门禁（本次只测量，不加 `coverage.thresholds`），因此**不得表述为「覆盖率门禁通过」或「覆盖率达标」**。
+- 复跑需要临时安装 `@vitest/coverage-v8`（版本 3.2.7），该依赖未进仓库、未进 lockfile；安装与还原本地发生过，仓库锁文件无改动。
+- 本报告不是测试结果证据，不替代 `docs/quality/ACCEPTANCE.md` 的验收记录。
+
+## 后续更新记录
+
+- 2026-11-27：本文件从 `plan/fe-coverage-20261127.md`（提交 `c904692`，未合入）迁到 `docs/quality/FE-COVERAGE-20261127.md`。原因：main 里没有 `plan/` 目录，`plan/` 下的文件不会随仓库发布，也与质量类文档的唯一位置 `docs/quality/` 不符。内容未变，仅补「口径」与「绑哪个 main」两节。
