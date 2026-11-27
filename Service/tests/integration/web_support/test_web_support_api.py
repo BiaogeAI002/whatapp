@@ -258,8 +258,11 @@ def _claim_for_transition(client, web_support_setup) -> tuple[str, dict]:
     return conversation_id, member_a
 
 
-def _assert_transition_428(client, web_support_setup, suffix: str, status: str) -> None:
-    """wait/resolve/close 三端点共用的 428 判据。
+def test_wait_without_if_match_is_428_not_assignee_conflict(
+    client,
+    web_support_setup,
+):
+    """缺 If-Match 必须在 _transition 的版本检查处返回 428，不能变成 409。
 
     api.py 的 _transition 在 :116 调 _if_match_version(request)，进入
     service.transition_conversation 之前就完成版本检查；service 里
@@ -269,7 +272,7 @@ def _assert_transition_428(client, web_support_setup, suffix: str, status: str) 
     """
 
     conversation_id, member_a = _claim_for_transition(client, web_support_setup)
-    url = f"/api/v1/visitor-conversations/{conversation_id}/{suffix}"
+    url = f"/api/v1/visitor-conversations/{conversation_id}/wait"
     member_b = web_support_setup["switch"](web_support_setup["actors"]["member_b"])
 
     missing = client.post(url, headers=_headers(member_b["csrf"]))
@@ -284,17 +287,71 @@ def _assert_transition_428(client, web_support_setup, suffix: str, status: str) 
     member_a = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
     done = client.post(url, headers=_headers(member_a["csrf"], version=2))
     assert done.status_code == 200, done.text
-    assert done.json()["data"]["status"] == status
+    assert done.json()["data"]["status"] == "waiting"
     assert done.json()["data"]["version"] == 3
 
 
-def test_wait_without_if_match_is_428_not_assignee_conflict(client, web_support_setup):
-    _assert_transition_428(client, web_support_setup, "wait", "waiting")
+def test_resolve_without_if_match_is_428_not_assignee_conflict(
+    client,
+    web_support_setup,
+):
+    """缺 If-Match 必须在 _transition 的版本检查处返回 428，不能变成 409。
+
+    api.py 的 _transition 在 :116 调 _if_match_version(request)，进入
+    service.transition_conversation 之前就完成版本检查；service 里
+    _expect_version 也在 _expect_assignee 与状态守卫之前。所以「非负责人 +
+    缺 If-Match」必须是 428；若有人把版本检查挪到负责人校验之后，这条会
+    静默变成 409 STATE_CONFLICT。
+    """
+
+    conversation_id, member_a = _claim_for_transition(client, web_support_setup)
+    url = f"/api/v1/visitor-conversations/{conversation_id}/resolve"
+    member_b = web_support_setup["switch"](web_support_setup["actors"]["member_b"])
+
+    missing = client.post(url, headers=_headers(member_b["csrf"]))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.post(url, headers=_headers(member_b["csrf"], version=2))
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.status_code == 409, with_version.text
+    assert with_version.json()["error"]["code"] == "STATE_CONFLICT"
+
+    member_a = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
+    done = client.post(url, headers=_headers(member_a["csrf"], version=2))
+    assert done.status_code == 200, done.text
+    assert done.json()["data"]["status"] == "resolved"
+    assert done.json()["data"]["version"] == 3
 
 
-def test_resolve_without_if_match_is_428_not_assignee_conflict(client, web_support_setup):
-    _assert_transition_428(client, web_support_setup, "resolve", "resolved")
+def test_close_without_if_match_is_428_not_assignee_conflict(
+    client,
+    web_support_setup,
+):
+    """缺 If-Match 必须在 _transition 的版本检查处返回 428，不能变成 409。
 
+    api.py 的 _transition 在 :116 调 _if_match_version(request)，进入
+    service.transition_conversation 之前就完成版本检查；service 里
+    _expect_version 也在 _expect_assignee 与状态守卫之前。所以「非负责人 +
+    缺 If-Match」必须是 428；若有人把版本检查挪到负责人校验之后，这条会
+    静默变成 409 STATE_CONFLICT。
+    """
 
-def test_close_without_if_match_is_428_not_assignee_conflict(client, web_support_setup):
-    _assert_transition_428(client, web_support_setup, "close", "closed")
+    conversation_id, member_a = _claim_for_transition(client, web_support_setup)
+    url = f"/api/v1/visitor-conversations/{conversation_id}/close"
+    member_b = web_support_setup["switch"](web_support_setup["actors"]["member_b"])
+
+    missing = client.post(url, headers=_headers(member_b["csrf"]))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.post(url, headers=_headers(member_b["csrf"], version=2))
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.status_code == 409, with_version.text
+    assert with_version.json()["error"]["code"] == "STATE_CONFLICT"
+
+    member_a = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
+    done = client.post(url, headers=_headers(member_a["csrf"], version=2))
+    assert done.status_code == 200, done.text
+    assert done.json()["data"]["status"] == "closed"
+    assert done.json()["data"]["version"] == 3
