@@ -437,3 +437,40 @@ def test_parsed_file_import_cannot_persist_after_file_deletion(
             },
         ).scalar_one()
     assert count == 0
+
+
+def test_import_rows_with_unreadable_phone_snapshot_is_409(
+    client, import_setup, make_ready_contact_file, db_engine
+):
+    """号码快照解不开 → 409 STATE_CONFLICT（contact_imports/service.py:647 `_row_view`）。"""
+
+    admin = import_setup["switch"]("admin")
+    file_id = make_ready_contact_file(
+        actor=admin, content=b"Phone,Name\n13800138000,Alice\n"
+    )
+    created = _create(
+        client,
+        admin,
+        file_id,
+        mapping={"phone": "Phone", "display_name": "Name"},
+        key="rows-cipher-000001",
+    )
+    assert created.status_code == 202, created.text
+    import_id = created.json()["data"]["resource"]["id"]
+    assert run_once(settings=client.app.state.settings) is True
+
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE contact_import_rows SET phone_ciphertext='v1:AAAA' "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND import_id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": import_setup["tenant"]["id"], "id": import_id},
+        )
+
+    blocked = client.get(
+        f"/api/v1/contact-imports/{import_id}/rows", headers=ORIGIN
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "STATE_CONFLICT"

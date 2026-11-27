@@ -2189,3 +2189,40 @@ def test_validate_campaign_outside_draft_is_409(client, campaign_setup):
     )
     assert again.status_code == 409, again.text
     assert again.json()["error"]["code"] == "STATE_CONFLICT"
+
+
+def test_campaign_create_same_key_different_payload_is_409(client, campaign_setup):
+    """同一 Idempotency-Key 换 payload → 409 STATE_CONFLICT（幂等 hash 冲突）。
+
+    来源：campaigns/service.py:261 `find_idempotency_record(..., conflict_message=
+    "幂等键已用于不同请求")`；name 进 `_canonical_payload`，所以改名字就会换 hash。
+    """
+
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    payload = {
+        "name": "幂等原样",
+        "connection_id": campaign_setup["connection_id"],
+        "message_template_id": campaign_setup["approved_template"],
+        "locale": "zh-CN",
+        "variable_bindings": {
+            "first_name": {
+                "source": "recipient.display_name",
+                "fallback": "customer",
+            }
+        },
+        "recipient_filter": {"tags": ["vip", "lead"]},
+    }
+    key = "campaign-idem-conflict-000001"
+    first = client.post(
+        "/api/v1/campaigns", json=payload, headers=_headers(editor, key=key)
+    )
+    assert first.status_code == 201, first.text
+
+    changed = client.post(
+        "/api/v1/campaigns",
+        json={**payload, "name": "改过的名字"},
+        headers=_headers(editor, key=key),
+    )
+    assert changed.status_code == 409, changed.text
+    assert changed.json()["error"]["code"] == "STATE_CONFLICT"
+    assert changed.json()["error"]["message"] == "幂等键已用于不同请求"
