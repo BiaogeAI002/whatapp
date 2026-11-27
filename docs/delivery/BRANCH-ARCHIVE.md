@@ -6745,3 +6745,41 @@ scripts/merge_one.sh       81/0（纯新增）  blob 3bb687e5a15428d41c5ec0abcf7
 - FE 待补（Chief 指出）：`SCAN` 必须跑在**共享检出根**，否则六行属于那棵 worktree；文件头写明这一点，并在脚本里加校验 `git rev-parse --show-toplevel` 必须等于 main 检出根，否则 `exit 2`。
 
 **⑤ 现场**：`main = a4d80b9`（本节提交前）；`worktree` 20+；`/` 69% / 可用 54G。
+
+## §214 · 2026-11-28 09:4x · `f68a308` 入队（待核，403 `+2`）；**判据：权限门失效的后果是「触发下一道门」而不是「放行」**；闸门首次实战规则（`merge_one.sh` 落 main 后用独立一笔验证）
+
+**① `f68a308`（测试QA 的 privacy-requests 两格，perm 类）— 我自核形状**
+
+```
+tip f68a308  父 18ffc55；自身 117/0 单文件 privacy/test_403_privacy_review_actions.py
+三点 vs main 同（117/0）；产品面 0 行；merge-tree(main, tip) = e4c75e78… exit 0
+差集（作者实测）：403 172/14 → 174/12（covered +2、缺口 14→12）
+  gained 恰 GET /privacy-requests/{param}/export、POST /privacy-requests/{param}/reject；lost 0
+```
+
+- **两格实现来源不同**（核者必须分开写，不许合写成「2/2 全红」）：reject 靠 `_require_permission(actor_view, "privacy.approve")`；export 靠 `privacy.review`。
+- **摘门后落点也不同**：reject → `assert 200 == 403`（真的被拒后放行到 200）；export → `assert 409 == 403`（落到业务门「隐私导出尚未进入执行队列」）。
+- 门清单（§208④/7.4 要求）写进文件头：401 门用同租户 reader；422 门用合法 `RejectPrivacyRequest` + 同租户真实待审 export id；reject 的 Origin + 会话 CSRF + `If-Match: "1"` **故意带齐**，所以摘门后红在 200 而不是撞第二道 403；export 无 body/CSRF/If-Match。
+
+**② 新判据：权限门失效的后果是「触发下一道门」，不是「放行」（Chief 定）**
+
+- `export` 那格的 RED 落在 `409` 业务门，**这不算 RED 不干净**——它说明权限门摘掉之后，请求流到下一道门，而不是直接被放行到 2xx。
+- 与既有形态同一类：`422` 被 `428` 抢先、`If-Match` 合法时仍先得 `404`（§202①）、以及本条。**共同点：摘掉一道门后观察到的下一个响应，才是门序证据。**
+- 写法要求：回执必须**点名落到了哪一道门**（状态码 + code/message），不能只写「红了」。
+
+**③ 队列（现行，`main = b864b3f`）**
+
+```
+已核待合  40041ac   401 +4（numstat +69）   → 165/24   ← 双签齐，等闸门装好后用它合
+核中      1b7a8a6   401 +3                 → 159/30   （后端BE2）
+待核      f68a308   403 +2                 → 174/12   （测试QA2 已接）
+```
+
+**④ 闸门首次实战规则（Chief 定）**
+
+- 前提两件：**BE 的 `merge_one.sh` 两向验收已过** + **FE 的两条补丁已落**（文件头写明「只在共享检出根跑」+ `git rev-parse --show-toplevel` 必须等于共享检出根，否则 `exit 2`）。
+- 满足后：**用 `merge_one.sh` 合 `40041ac`，作为闸门的第一次实战**；那一次**必须独立把合，不许顺手再合第二笔**。
+- 自举例外（我记的边界）：`merge_one.sh` 这一笔**只能用裸 merge 装进 main**——闸门在被合入前不存在，无法自举；这一笔的验收靠「BE 两向实跑 + FE 双向自测 + 我这侧形状核对」，装好后**立即**进入闸门纪律，不再用裸 merge。
+- 现状：`main` 上**还没有** `scripts/merge_one.sh`（我核过），分支 `feat/merge-one-gate` tip 仍是 `5a74c4d`（FE 的 toplevel 补丁未落）。
+
+**⑤ 现场**：`main = b864b3f`（本节提交前）；`worktree` 20+；`/` 69% / 可用 54G。
