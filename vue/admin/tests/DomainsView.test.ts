@@ -73,7 +73,12 @@ function render() {
     attachTo: document.body,
     global: {
       plugins: [ElementPlus],
-      stubs: { PlatformAuthPanel: { template: '<div data-test="platform-panel" />' } },
+      stubs: {
+        PlatformAuthPanel: {
+          name: 'PlatformAuthPanel',
+          template: '<div data-test="platform-panel" />',
+        },
+      },
     },
   })
   wrappers.push(wrapper)
@@ -83,6 +88,11 @@ function bodyButton(text: string) {
   return Array.from(document.body.querySelectorAll('button')).find(
     item => item.textContent?.trim() === text,
   ) as HTMLButtonElement | undefined
+}
+function toasts() {
+  return Array.from(document.body.querySelectorAll('.el-message'))
+    .map(node => node.textContent ?? '')
+    .join(' | ')
 }
 function dialogInputs(): HTMLInputElement[] {
   return Array.from(document.body.querySelectorAll('.el-dialog input')) as HTMLInputElement[]
@@ -256,5 +266,129 @@ describe('DomainsView domain intents', () => {
     expect(document.body.textContent).toContain('域名已被其他会话修改')
     // 成功提示是 ElMessage toast：只看 toast 自身文本
     expect(Array.from(document.body.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join('')).not.toContain('域名验证意图已创建')
+  })
+})
+
+describe('DomainsView tenant switching, reload and cancel paths', () => {
+  it('initializes the platform session first when the status is still unknown', async () => {
+    const originalInitialize = platformAuthStore.initialize
+    const initialize = vi.fn(async () => {
+      Object.assign(platformAuthStore, {
+        status: 'authenticated',
+        session: { member_id: 'p-1' },
+      })
+    })
+    platformAuthStore.initialize = initialize as never
+    Object.assign(platformAuthStore, { status: 'unknown', session: undefined })
+
+    try {
+      render()
+      await flushPromises()
+
+      expect(initialize).toHaveBeenCalledTimes(1)
+      // 初始化后才轮得到租户列表：顺序反了就拿不到租户
+      expect(mocks.listTenants).toHaveBeenCalledTimes(1)
+      expect(mocks.listTenantDomains).toHaveBeenCalledWith('tenant-1', {})
+    } finally {
+      platformAuthStore.initialize = originalInitialize
+    }
+  })
+
+  it('switches the selected tenant and reloads that tenant domains', async () => {
+    const second: TenantView = { ...tenant, id: 'tenant-2', code: 'beta', name: 'Beta' }
+    mocks.listTenants.mockResolvedValue({
+      data: [tenant, second],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'tenants',
+    })
+
+    const wrapper = render()
+    await flushPromises()
+    expect(mocks.listTenantDomains).toHaveBeenCalledWith('tenant-1', {})
+
+    const select = wrapper.findComponent({ name: 'ElSelect' })
+    select.vm.$emit('update:modelValue', 'tenant-2')
+    select.vm.$emit('change', 'tenant-2')
+    await flushPromises()
+
+    expect(mocks.listTenantDomains).toHaveBeenLastCalledWith('tenant-2', {})
+    expect(tenantDomainApiAdapter.selectedTenantId).toBe('tenant-2')
+    // 切换租户只重读该租户域名，不会顺带创建或验证
+    expect(mocks.createDomain).toHaveBeenCalledTimes(0)
+    expect(mocks.verifyDomain).toHaveBeenCalledTimes(0)
+  })
+
+  it('reloads the selected tenant domains when the platform panel reports a new session', async () => {
+    const wrapper = render()
+    await flushPromises()
+    expect(mocks.listTenantDomains).toHaveBeenCalledTimes(1)
+
+    wrapper.findComponent({ name: 'PlatformAuthPanel' }).vm.$emit('authenticated')
+    await flushPromises()
+
+    expect(mocks.listTenantDomains).toHaveBeenCalledTimes(2)
+    expect(mocks.listTenantDomains).toHaveBeenLastCalledWith('tenant-1', {})
+  })
+
+  it('closes the create dialog on cancel without calling the API', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    bodyButton('新增域名')?.click()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(true)
+
+    bodyButton('取消')?.click()
+    await flushPromises()
+
+    expect(mocks.createDomain).toHaveBeenCalledTimes(0)
+    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(false)
+    expect(toasts()).not.toContain('域名验证意图已创建')
+  })
+
+  it('closes the create dialog from its header and keeps the current domains', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    bodyButton('新增域名')?.click()
+    await flushPromises()
+    // 点 X 关闭时 el-dialog 发出的就是 update:modelValue(false)；
+    // 直接发这个事件，避免依赖过渡动画结束后才会生效的 props 回读
+    wrapper.findComponent({ name: 'ElDialog' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'ElDialog' }).props('modelValue')).toBe(false)
+    expect(mocks.createDomain).toHaveBeenCalledTimes(0)
+    expect(tenantDomainApiAdapter.domains).toHaveLength(2)
+  })
+
+  it('treats a blank host as no input instead of sending an empty domain', async () => {
+    await openWithSession()
+
+    bodyButton('新增域名')?.click()
+    await flushPromises()
+    setInput(dialogInputs()[0]!, '   ')
+    bodyButton('创建验证意图')?.click()
+    await flushPromises()
+
+    expect(mocks.createDomain).toHaveBeenCalledTimes(0)
+    expect(toasts()).not.toContain('域名验证意图已创建')
+    // 对话框保持打开，用户可以继续填写
+    expect(dialogInputs()).toHaveLength(1)
+  })
+
+  it('surfaces a rejected verification job without pretending it was accepted', async () => {
+    mocks.verifyDomain.mockRejectedValue(
+      new ApiError('FORBIDDEN', '缺少域名验证权限', 403),
+    )
+
+    await openWithSession()
+    rowButton('acme.example.test', '发起验证')?.click()
+    await flushPromises()
+
+    expect(tenantDomainApiAdapter.error?.status).toBe(403)
+    expect(toasts()).toContain('缺少域名验证权限')
+    expect(toasts()).not.toContain('验证任务已受理')
+    expect(tenantDomainApiAdapter.verificationJob).toBeUndefined()
   })
 })
