@@ -46,6 +46,31 @@ describe('app router table', () => {
     expect(records.filter(item => item.path === '/login')).toHaveLength(1)
     expect(records.filter(item => item.path === '/security')).toHaveLength(1)
   })
+
+  it('maps every auth route to its own view component identity', async () => {
+    const expected: Record<string, string> = {
+      login: 'LoginView',
+      register: 'RegisterView',
+      'forgot-password': 'ForgotPasswordView',
+      'reset-password': 'ResetPasswordView',
+    }
+    const records = router.getRoutes()
+
+    for (const [name, viewName] of Object.entries(expected)) {
+      const record = records.find(item => item.name === name)
+      expect(record, `missing ${name}`).toBeTruthy()
+
+      // A route that was already navigated to holds the resolved component,
+      // while untouched lazy routes still hold their loader function.
+      const raw = record!.components?.default as unknown
+      const load = raw as () => Promise<{ default?: unknown }>
+      const component = typeof raw === 'function' ? (await load()).default : raw
+      const view = component as { __name?: string; __file?: string } | undefined
+      expect(view, `${name} has no component`).toBeTruthy()
+      expect(view!.__name, `${name} must render ${viewName}, not a shared stand-in`).toBe(viewName)
+      expect(view!.__file ?? '', `${name} must load ${viewName}.vue`).toContain(`${viewName}.vue`)
+    }
+  })
 })
 
 describe('app router guard', () => {
