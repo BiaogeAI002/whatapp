@@ -548,8 +548,14 @@ def test_confirm_types_replay_conflict_unknown_404_and_expired_410(
     first = _confirm(client, token)
     assert first.status_code == 204, first.text
 
-    # 重放 → 409 分型，且不再改写密码（首次轮换保持）
-    replay = _confirm(client, token, new_password="second-rotate-pass-9")
+    # 重放 → 409 分型，且不再改写密码（首次轮换保持）。
+    # 请求写在调用点字面路径：负向覆盖扫描器只认调用点的字面 URL，
+    # 走 `_confirm` + `_CONFIRM_URL` 常量会让这一格在扫描里看不见（2026-11-28）。
+    replay = client.post(
+        "/api/v1/auth/password-resets/confirm",
+        json={"token": token, "new_password": "second-rotate-pass-9"},
+        headers=_ORIGIN,
+    )
     assert replay.status_code == 409, replay.text
     assert replay.json()["error"]["code"] == "STATE_CONFLICT"
     assert replay.json()["error"]["message"] == _FIXED_CONSUMED_MSG

@@ -371,7 +371,8 @@ def test_head_download_file_not_ready_is_409(client, completed_export):
         completed_export,
         identify=completed_export["file_id"],
     )
-    response = client.head(ticket_url)
+    # 字面路径：负向覆盖扫描器只认调用点的字面 URL（ticket_url 变量会整格漏记）。
+    response = client.head(f"/api/v1/file-downloads/{ticket_url.rsplit('/', 1)[-1]}")
     assert response.status_code == 409
 
 
