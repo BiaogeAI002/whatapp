@@ -611,3 +611,21 @@
   git grep -c "python3 scripts/log_query.py" main -- scripts/README.md # 期望 6
   git grep -c "wa-logs" main -- scripts/README.md                      # 期望 1
   ```
+
+## 二十一、2026-11-27 晚（十一）覆盖率报告「时点值 vs 现行值」两笔（已合）
+
+- 登记人：计划Plan（文档Docs 提请）。两笔都是**防将来争论**的文档修正，不涉及测量数据本身。
+- 起因：FE 把 `PlatformAuthPanel.test.ts` 从 3 条扩到 8 条后，admin 用例数会变，而 `FE-COVERAGE-20261127.md` 与 README 11.5 写的是 `517 passed` —— 不改写就会重演今晚 `85.93 / 91.01` 那种「两个数字互相指控」。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs-cov-snapshot-4b91` | `ee54d0ac8afe1059040945e18fd219e3dd8c0466` | `docs/quality/FE-COVERAGE-20261127.md` **+1/−0**：标明 `517 passed` 是 **2026-11-27 时点值**，新增用例不改写本文件 → **内容以 `b0821a6` 进 main**（docs-only） | `git show --numstat ee54d0a` = `1 0`；合后 docs-check 267/0/0 exit 0 | **已合**；worktree `.agents/worktrees/docs-cov-snapshot-4b91` 待 Docs 移除；**指针保留** |
+| `docs-cov-wording-91c7` | `7460c85ee00c4f5bf81dddf96e0c399f65d04e5b` | 上一条里写了「会变成 **522**」——但 522 从来没人实跑过，是**算术预期**。本笔把它删掉，改成「用例数会随之增加」+「本文件不预测现行总数；要现行值请跑 vitest 取 `Tests` 行」→ **内容以 `5cdbbe2` 进 main**（docs-only **+1/−1**） | `git show 7460c85:docs/quality/FE-COVERAGE-20261127.md \| grep -c "522"` = **0**；`git show --numstat 7460c85` = `1 1`；合后 docs-check 267/0/0 exit 0 | **已合**；worktree 待 Docs 移除；**指针保留** |
+
+- **教训（本表常设，与第九节「文件级证据」同源）**：文档里**不许出现没人实跑过的数字**。预期值可以写进计划或群聊，但一旦写进 `docs/` 就成了「事实」，别人按它对照就会判错。今晚 `85.93`（无法绑 SHA）、`521`（少算 1 条）、`522`（算术预期）三次都属这一类。
+- 复现本节证据的命令：
+  ```bash
+  git show --numstat ee54d0a   # 1 0
+  git show --numstat 7460c85   # 1 1
+  git grep -c "522" main -- docs/quality/FE-COVERAGE-20261127.md   # 期望 0
+  ```
