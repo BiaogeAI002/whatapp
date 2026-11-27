@@ -1,5 +1,35 @@
 # 文档工作记录
 
+## 2026-11-27：公告 DELETE 的 `If-Match` 负向：缺头 428 + 六种错头 400（`ae05956` → `1652f70`，test-only +63）
+
+- `main@1652f70`（merge commit，父 `8b0150a` + `ae05956`）：1 文件 **+63/−0** ——
+  `Service/tests/integration/announcements/test_announcements_api.py`；blob
+  `3786f579e6d35d4928c050c4d562adfa74266d08`。**test-only，产品 0 行**
+  （`Service/app`、`Service/migrations`、`vue/admin/src`、`packages` 的 `--numstat` 全为空输出）。
+- 结构（我读文件核的，**别按函数数对用例数**）：**3 个测试函数 → 8 个 nodeid** ——
+  `:470` 缺 `If-Match` → 428；`:493` 多个 `If-Match` 头 → 400；
+  `:510-514` `@pytest.mark.parametrize("if_match", ['1', 'W/"1"', '"1", "2"', '*', '""', '"0"'])`
+  六个参数 → 6 条 400。
+- 断言语义：缺头必须是 **428 且 `error.code == "PRECONDITION_REQUIRED"`**，并断言**请求没有被当成删除执行**；
+  六种错头一律 **400 `INVALID_REQUEST`**（裸版本、弱 ETag、逗号列表、wildcard、空串、`"0"`），
+  docstring 写明「非『带引号正整数』的 `If-Match` 一律 400 …都不降级」。补的正是
+  「该文件两条 delete 都带 `version=2` 走 204 正路径、没有负向」这个缺口。
+- 验证（**谁跑、哪棵树**）：测试QA 在合并树
+  `b279ee7c232521106b99dcb41107e765743bcbdb` 上独立跑（其临时树 HEAD `ab5f7a30`）：
+  **`23 passed, 2 warnings in 47.20s` / `PYTEST_EXIT=0`**，junit
+  `suites=1 tests=23 failures=0 errors=0 skipped=0`，四行 `[clean_tables]`
+  `83 张` / 起始 `[]` / 结束态多出 `[]` / 结束态缺失 `[]`；8 条新 nodeid 逐条在 `ok` 里。**我未复跑。**
+- 反向证据（作者侧四段，全走 `wa-test` 闸门）：初跑 `23 passed` → 把 DELETE handler 的
+  `_if_match_version(request)` 换成常量 `1` → **`8 failed`**（junit 里正是同一组 8 条 nodeid）→
+  还原后产品改动 0 行 → 复绿 `23 passed`。
+  **口径提醒**：这 8 条只在**同一破坏**下才会红，正常树上「没有失败」**不能**当成「RED 不成立」。
+- 边界：本条只覆盖公告 DELETE 一个端点。它与 `web_support claim` 合计把「要求 `If-Match` 的端点」覆盖推到
+  **21/38** —— 这是**下界**（动态拼 URL、多行 decorator 扫不到），不是「还剩 17 个确定缺」的精确数。
+- 证据：`/var/tmp/qa2-ann428-green3.xml`、`/var/tmp/qa2-ann428-red.xml` 等属**仓库外本机私有底稿，
+  仓库内不可复核、不作可复核证据**；仓库内可复核的是 `--numstat`、blob、函数行号与 parametrize 六参数。
+- not_run：我本人未跑 pytest。
+- 合并：`1652f70`（`main`）。
+
 ## 2026-11-27：FE 覆盖率现行值重绑到 `3a15411` / `Tests 593`（`c106d5c` → `e89582b`，docs-only +18/−1）
 
 - `main@e89582b`（merge commit，父 `1062ad9` + `c106d5c`）：1 文件 **+18/−1** ——
