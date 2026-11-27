@@ -1172,9 +1172,10 @@
 
 | # | 对象 | tip / HEAD | 内容与判定 | 状态 |
 | --- | --- | --- | --- | --- |
-| 1 | 分支 `be-428-ifmatch-1795791393`（**新补的指针**） | `94fecd74e2d14a6ef2c67e493453c3e3c7d384e1`（父 `a5ca308`） | `test(api): cover missing If-Match 428 on four write endpoi…`；逐文件 `24 0` / `26 0` / `37 0` / `29 0` = **+116/−0**，产品面（`Service/app` + `Service/migrations`）**0 行**；blob `623f2157…` / `e0bd3fcb…` / `da0c227d…` / `0dbfd9cf…`。**补指针的理由**：原 tip 只有 detached HEAD、**没有任何 ref**，一旦清 worktree，这个提交就成悬挂对象（GC 后不可达）。 | **在飞·未合入 main**（等 QA 计数 + Chief 合），指针保留 |
+| 1 | 分支 `be-428-ifmatch-1795791393`（**新补的指针**） | `94fecd74e2d14a6ef2c67e493453c3e3c7d384e1`（父 `a5ca308`） | `test(api): cover missing If-Match 428 on four write endpoi…`；逐文件 `24 0` / `26 0` / `37 0` / `29 0` = **+116/−0**，产品面（`Service/app` + `Service/migrations`）**0 行**；blob `623f2157…` / `e0bd3fcb…` / `da0c227d…` / `0dbfd9cf…`。**补指针的理由**：原 tip 只有 detached HEAD、**没有任何 ref**，一旦清 worktree，这个提交就成悬挂对象（GC 后不可达）。 | **已合入 main**：合并笔 `2862a694a80ab6ca8b7c9d9f0a3cf4bd66603ebf`（`main = 1f05cfc` 的父提交）。文件级证据：`git diff --numstat 2862a694^1 2862a694` = `24 0`/`26 0`/`37 0`/`29 0`，四个文件在 `main` 上的 blob 与 tip 逐个相同（`623f2157…`/`e0bd3fcb…`/`da0c227d…`/`0dbfd9cf…`）。指针保留。 |
 | 2 | `f37a244`（content_presets 第 8 处） | — | `git merge-base --is-ancestor f37a244 main` **退出 0** ⇒ **已在 main**，此前「等计数再合」的挂起作废，按已合登记。 | 已合·无需再等 |
 | 3 | `/var/tmp/be-flakemain-2302-22356`（flake 定性用的主树） | `a5ca308f416b399c672320408439dd39bc91de65` | `uniq=0`（`git log main..HEAD` 空）、`status --porcelain` **0 行**、`244M` ⇒ **无独有内容，可清**。 | 可清（本行即授权依据） |
 
+- **本行状态我写错过一次，原因值得记**：提交 §52 时我按 后端BE「可以合了」的口吻写成「在飞·未合入 main」，但那时 `main` 已经是合并笔 `2862a694`（我这笔归档的父提交就是它）——也就是说我用的是**提交前几分钟的状态**。**判据只能是「`main` 链上有没有那个合并笔 + 文件 blob 是否相同」**，不能凭「对方说可以合了」推断。
 - 第 1 行同时是一条纪律的实例：**判「已合」不能只看 `main..HEAD` 为空，判「能不能清」也不能只看 detached**。detached + 无 ref + 未合，是最容易被误清的一类（清了就找不到）。
 - 第 2 行印证「squash 之后 `merge-base --is-ancestor` 未必为假」——这一笔是真祖先，所以能直接判已合；另一些 squash 笔（如 §51 第 12 行 `2eaffe2` → `3213b36`）则要按 `94 0` 纯追加证明包含，两种都得会。
