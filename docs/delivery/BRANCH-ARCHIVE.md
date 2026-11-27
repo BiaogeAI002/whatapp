@@ -7974,3 +7974,59 @@ v8 脚本 0512cacad5…），不再各自重扫报新数。
 清树    arch-negcov-current-04441（Arch，合完即清）、qa2 八棵（已登记）、be2-422s-b61a、fe2-* 三棵脏树
 站会    两件要用户拍：10.1G 快照库、night-shift 进程（实测 10 个，含 sh -c 包装）
 ```
+
+## §236 · 2026-11-28 16:2x · `cd940c1 → 0f6de2e`（`make check` 最前面接测试结构门禁，fail-fast）；**「闸门不是 FIFO」立为协作约定**（`rc=75` 只记未跑成、让槽必须显式约定先后）；管道取退出码的坑入库
+
+**① 合入与三道条件的实测**
+
+```
+对象 cd940c1a8cad8dc65b80f436b573061ec880acac → 落地 0f6de2edc892a3920ac7b33e3581e9e9658cee10
+文件：Makefile +4/0、scripts/gate_tests.sh +8/−4（numstat 12/4 合计），产品面 0 行
+闸门两遍逐位相同：401 189/189/0  403 186/186/0  404 123/121/2  409 87/83/4  422 182/182/0  428 40/40/0
+合后实测：make -n check 首条 = make check-tests-gate（fail-fast 成立）
+          TMPDIR=/var/tmp make check-tests-gate → MAKE_TARGET_EXIT=0
+          SUMMARY: 扫描 371 个 test_*.py，重复 basename 组数 = 0 / GATE_TESTS: PASS / SCAN_EXIT=0 / GATE_EXIT=0
+```
+
+- 记法按 Chief 定的写：**已接入 `make check`、顺序已验证、全量 `make check` 未跑**——不许写成「已接入 CI 且通过」。
+
+**② 合前验链（我自己加的标准动作，这次用了）**
+
+```
+合 cd940c1 之前先跑作废表探针：merge_one.sh 054bc1d
+  → REFUSED: 054bc1df… 已被替换，正确对象是 1e07196b…（见 scripts/obsolete-tips.txt）/ PROBE_RC=2
+  → main 前后同一 SHA（MAIN_UNCHANGED=yes）
+结论：作废表在合并前生效、且排在祖先判断之前；脚本自带 WA_GATE=1、两把 hook 仍在
+```
+
+- 写成规矩：**凡是改 `merge_one.sh`/`obsolete-tips.txt` 或其上层 `Makefile` 的笔次，合入当回合必须跑一次作废表探针**，证明这条链没有被自己的改动打断。
+
+**③ 「闸门不是 FIFO」立为协作约定（Chief 定）**
+
+```
+1. wa-test 闸门是抢锁，不是排队：谁先抢到谁跑，没有先后公平性。
+2. rc=75（让槽 600s 耗尽）只能记「未跑成」，不许记「通过」，也不许为了补齐再交一次 600s。
+3. 同一条线要让槽给另一条线时，必须显式约定先后（谁先跑、谁等谁喊），不能靠「我重试」硬碰。
+   今晚两条 QA 线各耗掉一次 600s，就是没有这条约定的代价。
+4. 本轮的约定：测试QA2 跑完 privacy / platform_jobs / web_support 后喊「闸门空了」，
+   测试QA 再跑 validation 默认模式那一次；在那之前测试QA 不再重排。
+```
+
+- 回归记法（截至本节）：`validation` 只承认 importlib 模式 `172 passed / 0 skipped / 0 failed / junit 172-0-0-0 / EXIT=0`；默认模式记 `not_run（等闸门约定）`，补上再报四数。
+
+**④ 「全绿」只认两个条件同时满足（Chief 定，写死）**
+
+```
+① 六组/七组回归全部有 passed/skipped/failed + EXIT + junit 四数，且零失败 nodeid
+② 那一次完整 make check 跑出结果（SCAN_EXIT / GATE_EXIT / pytest 段各自的值）
+缺任何一个，站会写「未全量验证」——不许用分段全绿拼成一句「CI 绿」。
+```
+
+**⑤ 管道取退出码的坑（Chief 自认，全组适用）**
+
+```
+错：bash scripts/gate_tests.sh 2>&1 | tail -6; echo $?      # 取到的是 tail 的退出码
+对：out=$(cmd); rc=$?   或   ${PIPESTATUS[0]}
+今晚凡是用 `… | tail` 后面直接写 exit 0 的回执，一律按「未经验证」处理，重跑或改取法。
+本组两条 QA 线自查后确认：它们的 EXIT 都是 `out=$(wa-test …); rc=$?` 取的，不受这个坑影响。
+```
