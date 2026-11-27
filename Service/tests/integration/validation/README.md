@@ -59,6 +59,21 @@ if (
 
 不要靠 `hasattr(value, "__wrapped__")` 之类的近似判断——普通装饰器函数也有，会把非夹具塞进命名空间。
 
+### ③ 权限守卫写成路由依赖时，403 先于 422
+
+「非法形状 → 422」只在**权限已经合法**时成立。有些路由把权限挂在 `dependencies=[...]` 上，
+这类守卫由 FastAPI 在参数校验之前解析，于是同一个非法形状会先返回 403：
+
+```
+GET /api/v1/connections?limit=101
+  用只有 quick_replies 权限的会话 → 403 FORBIDDEN（不是 422）
+  换成持有 connections.read 的会话   → 422 VALIDATION_FAILED
+```
+
+所以每批用例的夹具要换成**该模块自己的 actor**（`announcements/conftest.py` 的 `writer`/`reader`、
+`quick_replies/conftest.py` 的 `writer_a` 等），不能拿别的模块的会话凑。
+新增模块时按需再建一个 `validation/<module>/conftest.py`，复用方式与 ① 相同。
+
 ## 附注：扫描器版本与取数口径（写用例前必读）
 
 扫描器是 `Service/scripts/check_negative_coverage_428.py`，一次扫六个目标码（401/403/404/409/422/428）。它的版本更替直接决定「本目录用例全绿但 covered 没涨」是不是问题，所以按版本记：
