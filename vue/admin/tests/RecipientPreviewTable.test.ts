@@ -67,4 +67,20 @@ describe('RecipientPreviewTable', () => {
 
     expect(wrapper.text()).toContain('当前预检没有可预览收件人')
   })
+
+  it('shows the loading skeleton instead of rows and keeps the next button in loading state', async () => {
+    const wrapper = mount(RecipientPreviewTable, {
+      props: {
+        source: rows,
+        nextCursor: 'preview-next',
+        loading: true,
+      },
+      global: { plugins: [ElementPlus] },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.el-skeleton').exists()).toBe(true)
+    expect(wrapper.find('.el-table').exists()).toBe(false)
+    expect(wrapper.find('[data-test="preview-next"]').classes()).toContain('is-loading')
+  })
 })

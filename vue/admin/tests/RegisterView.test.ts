@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import RegisterView from '../src/features/auth/views/RegisterView.vue'
 import { api } from '@wa/api-client'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -30,5 +30,31 @@ describe('RegisterView', () => {
       login_name: 'owner',
       new_password: 'secret',
     })
+  })
+
+  it('prefills the token from the URL and redirects to login after acceptance', async () => {
+    vi.spyOn(api, 'acceptInvitation').mockResolvedValue({
+      data: { id: 'member-1', display_name: 'Owner', organization_id: null, status: 'active', role_ids: [], version: 1 },
+      trace_id: 'trace-3',
+    })
+    const testRouter = router()
+    await testRouter.push('/register?token=url-token')
+    await testRouter.isReady()
+    const wrapper = mount(RegisterView, { global: { plugins: [testRouter] } })
+    await flushPromises()
+
+    expect((wrapper.find('#invitation-token').element as HTMLInputElement).value).toBe('url-token')
+    await wrapper.find('#login-name').setValue('owner')
+    await wrapper.find('#new-password').setValue('secret')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.acceptInvitation).toHaveBeenCalledWith({
+      invitation_token: 'url-token',
+      login_name: 'owner',
+      new_password: 'secret',
+    })
+    expect(testRouter.currentRoute.value.path).toBe('/login')
+    expect(testRouter.currentRoute.value.query.registered).toBe('1')
   })
 })
