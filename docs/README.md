@@ -52,7 +52,7 @@
 - 功能基线：22 个功能组、66 条细分需求；观察事实、建议规则和条件范围分列。
 - 推演基线：66 条 F 各有 API/数据/状态/失败路径/AC 记录；全部 66 图另有业务字段处理行。来源覆盖不等于实现完成，条件功能不因纸面推演而变为已冻结。
 - 原文档冻结轮次只交付文档；当前已有获批功能实现与验收。自有业务契约不等于供应商 API，也不保证兼容旧截图接口。
-- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；AUD-04 已将手写 `OPENAPI-31.json` 对齐到其合并时的 203 operations / 253 schemas；F06.02B 合并后为 204 operations / 254 schemas；D1 batch2 拆出 `RecipientFilterOutput` 与 `CampaignValidationError` 后为 204 operations / 256 schemas；D11 合入后当前为 **205 operations / 262 schemas**（2026-11-26 以 `make check-contract-coverage` 实测），并由 `scripts/check_openapi_coverage.py` / `make check-contract-coverage` 防止再次漂移；AUD-04 的 REV-003 本地独立复审已通过并合入 PR #3；REV-003 仍按契约变更触发，PR #14 的机读增量独立签审已 PASS（范围限于附件票据响应与 `MessageView` 必填性），见[审核登记](delivery/REVIEW-APPROVAL-REGISTER.md#rev-003-openapi-一致性)。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
+- 新实现切片同步 API Markdown、手写 OpenAPI、运行时锁和生成类型；AUD-04 已将手写 `OPENAPI-31.json` 对齐到其合并时的 203 operations / 253 schemas；F06.02B 合并后为 204 operations / 254 schemas；D1 batch2 拆出 `RecipientFilterOutput` 与 `CampaignValidationError` 后为 204 operations / 256 schemas；D11 合入后当前手写件 `docs/api/OPENAPI-31.json`：**205 operations / 262 schemas**；运行时锁 `Service/contracts/openapi.lock.json`：**205 operations / 301 schemas**（2026-11-27 以 `make check-contract-coverage` 实测），并由 `scripts/check_openapi_coverage.py` / `make check-contract-coverage` 防止再次漂移；AUD-04 的 REV-003 本地独立复审已通过并合入 PR #3；REV-003 仍按契约变更触发，PR #14 的机读增量独立签审已 PASS（范围限于附件票据响应与 `MessageView` 必填性），见[审核登记](delivery/REVIEW-APPROVAL-REGISTER.md#rev-003-openapi-一致性)。运行时 `Service/contracts/openapi.lock.json` 与生成类型是当前实现验证依据；未实现范围继续受 DOC04 门槛约束。
 - 未取得用户批准、外部能力核实和相应契约细化前，不创建产品骨架或运行旧部署命令。
 
 ## 本地验收入口

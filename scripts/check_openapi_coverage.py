@@ -75,8 +75,8 @@ def main(argv: list[str] | None = None) -> int:
         document.get("components", {}).get("schemas", {})
     )
     print(
-        f"openapi coverage ok: {operation_count} operations, "
-        f"{schema_count} schemas"
+        "openapi coverage ok (handwritten docs/api/OPENAPI-31.json): "
+        f"{operation_count} operations, {schema_count} schemas"
     )
     return 0
 

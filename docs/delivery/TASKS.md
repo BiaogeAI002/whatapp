@@ -909,7 +909,7 @@ DEC01/DEC03/DEC11 已批准（2026-09-17），DOC06 已批准 T02-P1。T02-P1 te
 
 以下数字是 2026-11-26 的**复跑对照**，不是收口门禁计数，也不用来推断 3c–3h 的结果：
 
-- `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；`make check-contract-coverage` → **205 operations / 262 schemas**（2026-11-26 复跑）；`ruff`/`mypy`/`pnpm lint+typecheck+test` 分量在各笔已跑。
+- `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；`make check-contract-coverage` → **手写件 205 operations / 262 schemas；运行时锁 205 operations / 301 schemas**（2026-11-26 复跑）；`ruff`/`mypy`/`pnpm lint+typecheck+test` 分量在各笔已跑。
 - live `information_schema.check_constraints` 117 条同名约束比对（ORM 117 = DB 117、两个差集 0、44 条文本差异归一后语义漂移 0，2 条 f-string 动态表达式跳过）。
 
 **边界**：本小节是**交付记录**，不改 AC 编号、不改 `traceability.json` 的机读语义；[ACCEPTANCE](../quality/ACCEPTANCE.md) 侧只加日期式摘要指回本条。`not_run` 不得写成通过，也不得以「定向已过」推断全量已过。
