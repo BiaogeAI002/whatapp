@@ -323,6 +323,7 @@
 | `fix/be-422-handwritten-422` | `300bd1b` | 手写契约补 12 条 422 声明 + 双向一致性守卫（2 文件 +218；Arch 终审 + QA contracts 86 passed）→ merge `3f8014c` | 归档候选 |
 | `fix-fe-page-tests-4` | `527ab9a` | Analytics/Publications/TemplateMarket 三页测试 12 条（3 文件 +397，测试-only；Arch 复审 PASS、QA 466 passed）→ merge `7227046`；被取代的前版 `feec28f` 判 FAIL（同意过滤断言漏检），未合入 | 归档候选 |
 | `fix-fe-page-tests-5` | `61f89c5` | Egress/Resource/Billing 三页测试 13 条（3 文件 +471，测试-only；Arch PASS + QA 467 passed）→ merge `04d560f`；被取代的前版 `9430a24`（任意目标未测）、`736c14b`（选择器 vs 同名文本框）均 Arch FAIL、未合入 | 归档候选 |
+| `fix-fe-page-tests-6` | `e1c441d` | ForgotPassword/ResetPassword/AuthPlaceholder 三页测试 10 条（3 文件 +325，测试-only；Arch PASS + QA 75 files/490 passed）→ merge `f7dc30b`；被取代的前两版 `d3b5721`（只点击一个重置入口）、`d2c9daa`（共用挂载、旧提示掩盖）均 Arch FAIL、未合入 | 归档候选 |
 - 说明：`fix-fe-vitest-unocss-inspector` 已按 QA 签、Arch 无需终审的工具配置口径合入 `4c94420`，不再占「保留」名额；当前保留口径以本节为准：`rescue/*` 两支 + `qa-p2-template-worker`。
 
 ### 9.7 表内未覆盖的现存分支补登（2026-11-26 23:15 复核）
