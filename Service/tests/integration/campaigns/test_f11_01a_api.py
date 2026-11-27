@@ -2097,3 +2097,29 @@ def test_expired_idempotency_delete_does_not_cross_tenant_boundary(
         ).scalar_one()
     assert own_count == 0
     assert other_count == 1
+
+
+def test_patch_campaign_without_if_match_is_428(client, campaign_setup):
+    """PATCH /campaigns/{id} 缺 If-Match → 428；带正确版本则不是 428。"""
+
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    created = _create_campaign(client, editor, campaign_setup)
+    assert created.status_code == 201, created.text
+    campaign = created.json()["data"]
+    url = f"/api/v1/campaigns/{campaign['id']}"
+
+    missing = client.patch(
+        url,
+        json={"name": "缺头改名"},
+        headers=_headers(editor),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.patch(
+        url,
+        json={"name": "带头改名"},
+        headers=_headers(editor, version=campaign["version"]),
+    )
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.json()["data"]["name"] == "带头改名"

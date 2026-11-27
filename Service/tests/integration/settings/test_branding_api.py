@@ -738,3 +738,32 @@ def test_defaults_rollback_revision_list_and_tenant_isolation(
     other_active = client.get("/api/v1/settings/branding").json()["data"]
     assert other_active["entries"][0]["value"] == "其他租户"
     assert other_active["active_revision"] == 1
+
+
+def test_setting_write_without_if_match_is_428(
+    client,
+    settings_setup,
+    switch_settings_actor,
+):
+    """PUT /settings/{namespace}/{key} 缺 If-Match → 428；带正确版本则 200/201。"""
+
+    writer = switch_settings_actor(settings_setup["writer"])
+    url = "/api/v1/settings/branding/footer_text"
+
+    missing = client.put(
+        url,
+        json={"value": "缺头写入"},
+        headers=_headers(writer, **{"Idempotency-Key": "if-match-missing-0001"}),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.put(
+        url,
+        json={"value": "带头写入"},
+        headers=_headers(
+            writer,
+            **{"If-Match": '"1"', "Idempotency-Key": "if-match-present-0001"},
+        ),
+    )
+    assert with_version.status_code in (200, 201), with_version.text

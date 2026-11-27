@@ -148,3 +148,40 @@ def test_connection_create_rejects_provider_config_from_other_scope(
     )
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+
+def test_patch_connection_without_if_match_is_428(client, seed_operator):
+    """缺 If-Match → 428 PRECONDITION_REQUIRED；带正确版本返回 200。"""
+
+    _, csrf = seed_operator(
+        codes=(
+            "connections.read",
+            "connections.create",
+            "connections.update",
+        )
+    )
+    provider_id = _create_provider_config(client, csrf)
+    created = client.post(
+        "/api/v1/connections",
+        json={"name": "If-Match connection", "provider_config_id": provider_id},
+        headers=_headers(csrf, "if-match-connection-create"),
+    )
+    assert created.status_code == 201, created.text
+    connection_id = created.json()["data"]["id"]
+
+    missing = client.patch(
+        f"/api/v1/connections/{connection_id}",
+        json={"note": "missing if-match"},
+        headers=_headers(csrf, "if-match-connection-missing"),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.patch(
+        f"/api/v1/connections/{connection_id}",
+        json={"note": "with if-match"},
+        headers=_headers(
+            csrf, "if-match-connection-present", **{"If-Match": '"1"'}
+        ),
+    )
+    assert with_version.status_code == 200, with_version.text

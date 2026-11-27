@@ -441,3 +441,27 @@ def test_publish_revalidates_existing_audience_after_organization_disabled(
         headers=_headers(writer, version=created["version"]),
     )
     assert response.status_code == 422, response.text
+
+
+def test_patch_announcement_without_if_match_is_428(
+    client,
+    announcement_setup,
+    switch_actor,
+):
+    """缺 If-Match → 428 PRECONDITION_REQUIRED；带上正确版本则不是 428。"""
+
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    created = _create(client, writer, _body(announcement_setup)).json()["data"]
+    url = f"/api/v1/announcements/{created['id']}"
+
+    missing = client.patch(url, json={"title": "缺头编辑"}, headers=_headers(writer))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.patch(
+        url,
+        json={"title": "带头编辑"},
+        headers=_headers(writer, version=1),
+    )
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.json()["data"]["title"] == "带头编辑"
