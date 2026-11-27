@@ -59,7 +59,9 @@ def _dry_run(target: str) -> "subprocess.CompletedProcess[str]":
 def _check_db_line() -> str:
     result = _dry_run("check-db")
     assert result.returncode == 0, result.stderr
-    lines = [l for l in result.stdout.splitlines() if "check_coverage.py" in l]
+    # §251(⑤) 之后 check-db 这条 recipe 只剩「整段交给 wa-test」一行，
+    # 令牌以 COV_REPORT=… 的形式出现在这里，读写都在脚本里用同一个变量。
+    lines = [l for l in result.stdout.splitlines() if "check_db_in_gate.sh" in l]
     assert len(lines) == 1, result.stdout
     return lines[0]
 
@@ -99,29 +101,29 @@ class CheckDbUsesUniqueReportPerRunTest(unittest.TestCase):
         text = MAKEFILE.read_text(encoding="utf-8")
         self.assertIn("COV_TOKEN := $(shell date +%s%N)", text)
         self.assertIn("COV_REPORT := coverage.$(COV_TOKEN).json", text)
+        # 令牌必须在调用锁内脚本时传进去，否则脚本里读不到、就会退回固定名
+        self.assertIn('COV_REPORT="$(COV_REPORT)"', text)
+        script = (REPO_ROOT / "scripts" / "check_db_in_gate.sh").read_text(encoding="utf-8")
+        self.assertIn('--cov-report="json:${COV_REPORT}"', script)
+        self.assertIn('check_coverage.py "$COV_REPORT"', script)
         # 原文 recipe 行里必须恰 3 处 $(COV_REPORT)：写 / test -f / 校验参数
         # （dry-run 输出里已被 make 展开，变量名不会出现，所以这里读原文）
-        raw = [
-            l
-            for l in text.splitlines()
-            if "check_coverage.py" in l and l.startswith("\t")
-        ]
-        self.assertEqual(len(raw), 1, raw)
-        # 4 处 = 写 / test -f / 失败文案里的名字 / 校验参数，必须是同一个变量
-        self.assertEqual(raw[0].count("$(COV_REPORT)"), 4, raw[0])
+        # 固定名不许出现在 Makefile 也不许出现在脚本里
         self.assertNotIn("json:coverage.json", text)
         self.assertNotIn("check_coverage.py coverage.json", text)
+        self.assertNotIn("json:coverage.json", script)
+        self.assertNotIn("check_coverage.py coverage.json", script)
 
     def test_dry_run_write_and_read_paths_are_identical(self) -> None:
         line = _check_db_line()
-        written = re.search(r"--cov-report=json:(coverage\.\d+\.json)", line)
+        written = re.search(r'COV_REPORT="(coverage\.\d+\.json)"', line)
         self.assertIsNotNone(written, line)
         report = written.group(1)
-        # 4 处 = 写 + test -f + 失败文案里的名字 + 校验参数；四处必须同一个令牌
-        self.assertEqual(line.count(report), 4, line)
-        self.assertIn(f"--cov-report=json:{report}", line)
-        self.assertIn(f'test -f "{report}"', line)
-        self.assertIn(f'check_coverage.py "{report}"', line)
+        self.assertIn(f'COV_REPORT="{report}"', line)
+        script = (REPO_ROOT / "scripts" / "check_db_in_gate.sh").read_text(encoding="utf-8")
+        # 写与读同一个变量 ⇒ 同一份文件；不是两处各写一个字面量
+        self.assertIn('--cov-report="json:${COV_REPORT}"', script)
+        self.assertIn('check_coverage.py "$COV_REPORT"', script)
 
     def test_token_differs_between_two_dry_runs(self) -> None:
         tokens = []
@@ -136,6 +138,8 @@ class CheckDbUsesUniqueReportPerRunTest(unittest.TestCase):
         self.assertNotIn(":coverage.json", line)
         self.assertNotIn("check_coverage.py coverage.json", line)
         self.assertIsNotNone(re.search(r"coverage\.\d+\.json", line))
+        script = (REPO_ROOT / "scripts" / "check_db_in_gate.sh").read_text(encoding="utf-8")
+        self.assertNotIn("check_coverage.py coverage.json", script)
 
 
 if __name__ == "__main__":
