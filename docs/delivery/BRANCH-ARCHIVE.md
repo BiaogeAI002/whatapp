@@ -782,3 +782,20 @@
   git diff --numstat main 85c3972 -- docs/quality/              # 30 1（净差，勿与逐笔相加的 31/2 混用）
   git merge-tree --write-tree main 85c3972 >/dev/null; echo $?  # 合前期望 0（tree b8d18bb）
   ```
+
+## 三十、2026-11-27 晚（二十）FE 链式 CAS 补强落地与两处流程事故（含一笔非 merge 落地）
+
+- 登记人：计划Plan。本节含**一笔落地路径异常**（`8ecc490` 是共享检出里的直接 commit，不是 `git merge` 合入）与它带出的三条流程规矩，另登记我自己那笔归档提交的分支。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `test/cas-chain-5d1e` | `ef3d92c`（父 `ad854e7`） | `vue/admin/tests/ConversationView.test.ts` **+67/−23**：detail 用 `version 7` / list 用 `5`（CAS 断言跟到 7，视图若改用列表行四条同时红）、新增 wait→resolve 两段式（wait 带 7、响应回 6、再点「解决」必须带 **6**）、删恒真「消息版本」断言改断言退进后的 6、已读按 `descriptions` 精确比 `'9'`；用例 15→16；**产品代码 0 行** | 内容以 **`8ecc490`** 进 main：`git rev-parse main:该文件` = `c7e429b` = `git rev-parse ef3d92c:该文件`；`git diff --numstat ef3d92c main -- 该文件` = **0 行**；`git show --numstat 8ecc490` = `67 23` 单文件 | **已合**；worktree `/var/tmp/fe-cas-5d1e` 待 FE 按全名移除；**指针保留** |
+| `docs-arch-note-archnote-a7f3` | `0da3150` | 归档第二十九节登记 `docs-assert-clar-7f3a` 与审计独立性限度（+10/−3） | `git show --numstat 0da3150` = `10 3`；内容以 `f0137d7` 进 main | **已合**；worktree 已移除（先扫 `/proc/*/cwd` 为 0，`remove` exit 0、零 `--force`、`prune` exit 0）；**指针保留** |
+
+- **落地路径**：`8ecc490` 父 `f0137d7`、单文件 test-only，是**共享检出里的直接 `git commit`**，不是 merge。起因是有人把 `ef3d92c` 的内容贴进共享检出并 `git add`（暂存 blob `c7e429b`），Chief 发现后按路径限定 restore 了该文件（未碰 `AGENTS.md`），随后由 Chief 以同一内容 squash 落地。
+- **门禁状态（必须按实写，不拔高）**：**Arch 终审已签**（P1 通过；`git diff ef3d92c 8ecc490 -- 该文件` = 0 行，squash 未丢内容）；**计数来源是 Chief 实跑**（单文件 `Tests 16 passed`：15→16；admin 全量 `Tests 523 passed / exit 0`：517→523）；**独立 QA 复跑 `not_run`**。按第 ② 条例外「test-only 且产品 diff 0 → 有 QA 计数即可直合」，这笔的计数不是独立 QA 给的，故记为**门禁部分达成**：内容保留在 main，但需 QA 补一次独立计数（单文件 16 条 + admin 全量）才算完整。
+- **三条流程规矩（即日生效，均来自今晚事故）**：
+  1. **验证别人的分支只在自己的 worktree 里 checkout**，不要往共享检出贴文件再暂存——贴进去又 `add`，谁顺手一 `commit` 就绕过了所有门禁。
+  2. **共享检出上的合并要原子完成**：`merge --squash && commit` 放在同一条命令里，中间不插任何工具调用。今晚已三次出现「squash 完 staged 是空的」（`49bf9a5`、`ts-fixture-fix`、`8ecc490` 前身）。
+  3. **任何合并前先核 `git diff --cached --name-only` 为空**。这是合并人这条线新增的固定前置：暂存区不干净就不合，先问清是谁的。
+- **连带失效（不是新结论，是原条目自述的条件被触发）**：`8ecc490` 改的是 `vue/admin/tests`，而 [`docs/quality/FE-COVERAGE-20261127.md`](../quality/FE-COVERAGE-20261127.md) 第 18 行自述「一旦 `vue/admin` / `packages` 出现改动就作废，需要重跑而不是沿用」——所以该文件里的**「现行值 80 files / 522 passed @ `f32ba2e`」现在作废**。重跑前不得拿 `523` 当现行值（那是算术推出来的），新数字必须绑新 SHA + 写明谁跑的 + 跑法。
