@@ -1,6 +1,6 @@
 # 测试反例清单（前端 + 交件口径）
 
-版本：1.0，2026-11-27。基线 `main@e37f10e`。已并入主线：提交 `9c9d166`，2026-11-27 以 `4eab69d` 合入；判断本文件是否仍在 main 上用 `git log --oneline main -- docs/quality/TEST-ANTI-PATTERNS.md`。
+版本：1.1，2026-11-27（1.0 之后补入第 10–12 类，来源：架构Arch 对六笔 test-only 的断言审计）。基线 `main@e37f10e`。已并入主线：提交 `9c9d166`，2026-11-27 以 `4eab69d` 合入；判断本文件是否仍在 main 上用 `git log --oneline main -- docs/quality/TEST-ANTI-PATTERNS.md`。
 用途：写测试、交件、判「有没有合」之前，30 秒对照一遍。每条都是当天真实踩过的坑，附可复现的判断命令。
 
 适用范围：`vue/admin/tests` 下的页面/组件测试，以及任何「本笔是否已完成」的判断。
@@ -121,6 +121,30 @@ git diff <分支tip> <main 上的对应提交> -- <files>            # 是否 0 
 
 规矩：归档行必须写清「内容去向」（哪个文件、哪个提交），并附一条可复现命令。
 
+### 10. 断言恒定存在的标签（被测逻辑删掉仍然绿）
+
+错误：`vue/admin/tests/ConversationView.test.ts:287` 断言 `bodyText()` 含「消息版本」，但那个标签渲染的是 `last_message_seq`，一直在页面上；把 `version + 1` 整段删掉，这条照样绿。行号为 `main@61266f5` 基线，代码一动就会漂，按用例名定位。
+
+正确：断言「下一次状态操作实际传出的参数」——链式 CAS：第一次操作响应 `version=6`，再点第二次时 `toHaveBeenCalledWith(..., 6)`；顺带把 detail 的 `version` 与 list 的 `version` 设成不同值，否则分不清视图用的是哪份数据。
+
+能抓住的回归：视图改成乐观本地赋值、版本号不推进、第二次操作带旧 version（409 或误覆盖）。
+
+### 11. 一次注入两个事件（把「监听哪个」的回归点抹掉）
+
+错误：同文件 `:196-197` 连着 `select.vm.$emit('update:modelValue', 'waiting')` 与 `$emit('change', 'waiting')`。组件只监听其中一个；两条都发，删掉对的那个、留下错的，用例仍然绿——回归点被自己糊住了。
+
+正确：只驱动真正生效的那一个事件；需要覆盖两条通路就写两条用例，各自断言自己的效果。
+
+能抓住的回归：事件名改绑、`v-model` 与 `change` 双通路只保留一条。
+
+### 12. 有断言但没有 RED（证明不了它敏感）
+
+错误：`Service/tests/integration/platform_jobs/test_platform_job_id_space_blindspot.py:82-90` 的断言本身为真（详情 404 + `RESOURCE_NOT_FOUND` + 列表 id 集合含平台作业、不含租户作业），但没有任何一次「破坏后变红」的记录。这只是「断言了这些」，不是「拦得住回归」。
+
+正确：写断言的同时写下能让它红的改动并实测一次，记 failed 数。例如把平台查询改成 `JobRun`，这三条必须红；还原后必须绿。
+
+能抓住的回归：凡是没打过 RED 的断言都可能是恒真断言。2026-11-27 六笔 test-only 里有四笔属此类——那是**证据强度**问题（见 `TEST-ASSERTION-AUDIT.md` 的 P0），不等于用例无效。
+
 ---
 
 ## 三、30 秒自检清单
@@ -145,4 +169,5 @@ git diff <分支tip> <main 上的对应提交> -- <files>            # 是否 0 
 - `c5ea284`：把「只点刷新」的假筛选用例改成真改 `el-select`
 - `5fcb026` / `01d56c2`：补 fixture 必填字段，`vue-tsc` exit 0
 - `18c7481`：更正归档表假记录
+- 第 10–12 类：取自 架构Arch 对 2026-11-27 六笔 test-only 的断言质量审计，审计全文入库在 `docs/quality/TEST-ASSERTION-AUDIT.md`（P1/P3 与 P0 证据强度）
 - 批 7 被驳回的 SHA：`ce7e123`、`d4e5f6a7`、`9a1b2c3`（证据混批、脏工作区、计数不符）
