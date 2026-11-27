@@ -74,6 +74,12 @@ GET /api/v1/connections?limit=101
 `quick_replies/conftest.py` 的 `writer_a` 等），不能拿别的模块的会话凑。
 新增模块时按需再建一个 `validation/<module>/conftest.py`，复用方式与 ① 相同。
 
+## 生成器
+
+`scripts/gen_validation_422_cases.py`：读扫描器 `--json` 的 `missing` + `openapi.lock.json` 的
+必填/约束，为每个缺口 op 推出最小非法形状。**只读**——只写显式 `--out`/`--md`（无默认值，
+且拒绝仓库内路径），不建库、不联网，默认打 stdout。
+
 ## 附注：扫描器版本与取数口径（写用例前必读）
 
 扫描器是 `Service/scripts/check_negative_coverage_428.py`，一次扫六个目标码（401/403/404/409/422/428）。它的版本更替直接决定「本目录用例全绿但 covered 没涨」是不是问题，所以按版本记：

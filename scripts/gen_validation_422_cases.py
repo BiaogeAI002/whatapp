@@ -6,6 +6,10 @@
 它不写测试、不改产品代码、不猜路径——推不出形状的 op 一律标成
 `no_constructible_shape`，由人判「不可达」或手工补，不允许硬造。
 
+**只读保证**：本脚本只读 `--scan-json` 与 lock 工件，只写显式给出的 `--out`/`--md`
+（两者都没有默认值），且拒绝写入仓库内路径；不建库、不联网、不调用子进程。默认只往
+stdout 打 JSON。
+
 用法（仓库根）：
 
     TMPDIR=/var/tmp python3 scripts/gen_validation_422_cases.py \
@@ -354,6 +358,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=pathlib.Path, help="把结果 JSON 写到该文件（默认 stdout）")
     parser.add_argument("--md", type=pathlib.Path, help="额外写一份 markdown 表")
     args = parser.parse_args(argv)
+
+    for label, target in (("--out", args.out), ("--md", args.md)):
+        if target is None:
+            continue
+        resolved = target.resolve()
+        if resolved == REPO or REPO in resolved.parents:
+            raise SystemExit(
+                f"{label} 指向仓库内路径（{resolved}）：本脚本不允许写仓库，改用 /var/tmp 下的路径"
+            )
 
     doc = json.loads(args.lock.read_text(encoding="utf-8"))
     scan = load_scan(args.scan_json)
