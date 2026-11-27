@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElMessageBox, ElSelect } from 'element-plus'
 import {
+  ApiError,
   api,
   type ConsentEventView,
   type ContactView,
@@ -92,7 +93,10 @@ beforeEach(() => {
   vi.spyOn(api, 'optOutContact').mockResolvedValue()
 })
 
-afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+afterEach(() => {
+  wrappers.splice(0).forEach(wrapper => wrapper.unmount())
+  document.querySelectorAll('.el-message, .el-message-box').forEach(node => node.remove())
+})
 
 describe('ConsentsView', () => {
   it('loads the next consent page for the selected contact', async () => {
@@ -230,5 +234,236 @@ describe('ConsentsView', () => {
     expect(wrapper.text()).toContain('仅可查看')
     expect(wrapper.findAll('button').some(button => button.text() === '登记同意事件')).toBe(false)
     expect(wrapper.findAll('button').some(button => button.text() === '登记退订')).toBe(false)
+  })
+})
+
+function errorText(wrapper: ReturnType<typeof mount>) {
+  const alert = wrapper.find('.el-alert--error .el-alert__title')
+  return alert.exists() ? alert.text() : ''
+}
+function authenticated(permissions: string[]) {
+  vi.mocked(authStore.initialize).mockImplementation(async () => {
+    Object.assign(authStore, { status: 'authenticated', session: { permissions, member: { id: 'member-x' } } })
+  })
+}
+function unauthenticated() {
+  vi.mocked(authStore.initialize).mockImplementation(async () => {
+    Object.assign(authStore, { status: 'unauthenticated', session: undefined })
+  })
+}
+
+describe('读取权限与空态', () => {
+  it('shows the FORBIDDEN reason without requesting contacts', async () => {
+    authenticated(['contacts.consent'])
+    const wrapper = render()
+    await flushPromises()
+
+    expect(errorText(wrapper)).toBe('HTTP 403 · FORBIDDEN · 缺少联系人读取权限')
+    expect(api.listContacts).not.toHaveBeenCalled()
+    expect(wrapper.find('.el-empty').text()).toContain('暂无联系人')
+    expect(wrapper.findAll('.el-select__wrapper').length).toBeGreaterThan(0)
+    expect(wrapper.text()).not.toContain('追加式同意历史')
+  })
+
+  it('shows the empty state without API calls when M is not authenticated', async () => {
+    unauthenticated()
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listContacts).not.toHaveBeenCalled()
+    expect(errorText(wrapper)).toBe('')
+    expect(wrapper.text()).toContain('暂无联系人，请先在联系人页创建')
+  })
+
+  it('shows the empty state when the tenant has no contacts', async () => {
+    vi.mocked(api.listContacts).mockResolvedValueOnce({
+      data: [], page: { limit: 100, next_cursor: null }, trace_id: 'empty',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.getContact).not.toHaveBeenCalled()
+    expect(api.listConsents).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('暂无联系人，请先在联系人页创建')
+  })
+
+  it('shows the empty history state when the selected contact has no consent events', async () => {
+    vi.mocked(api.listConsents).mockResolvedValueOnce({
+      data: [], page: { limit: 100, next_cursor: null }, trace_id: 'history-empty',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('客户 A')
+    expect(wrapper.text()).toContain('该联系人还没有同意事件')
+    expect(bodyButton('加载更多同意事件')).toBeUndefined()
+  })
+
+  it('surfaces a contact read failure instead of keeping the auto-selected summary', async () => {
+    vi.mocked(api.getContact).mockRejectedValueOnce(
+      new ApiError('NOT_FOUND', '联系人不存在', 404, null, 'contact-404'),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    expect(errorText(wrapper)).toBe('HTTP 404 · NOT_FOUND · 联系人不存在 · trace_id=contact-404')
+    expect(wrapper.text()).not.toContain('追加式同意历史')
+    expect(wrapper.text()).toContain('暂无联系人')
+  })
+})
+
+describe('分页失败与跨联系人隔离', () => {
+  it('keeps the loaded history and reports a failed next page', async () => {
+    vi.mocked(api.listConsents)
+      .mockResolvedValueOnce({
+        data: [consent], page: { limit: 100, next_cursor: 'cursor-page-2' }, trace_id: 'p1',
+      })
+      .mockRejectedValueOnce(new ApiError('INTERNAL', '历史读取失败', 500))
+    const wrapper = render()
+    await flushPromises()
+    bodyButton('加载更多同意事件')?.click()
+    await flushPromises()
+
+    expect(errorText(wrapper)).toBe('HTTP 500 · INTERNAL · 历史读取失败')
+    expect(wrapper.text()).toContain('request-1')
+    expect(bodyButton('加载更多同意事件')).toBeTruthy()
+  })
+
+  it('drops a next page that resolves after the operator switched contact', async () => {
+    const other = { ...contact, id: '33333333-3333-4333-8333-333333333333', display_name: '客户 B' }
+    vi.mocked(api.listContacts).mockResolvedValueOnce({
+      data: [contact, other], page: { limit: 100, next_cursor: null }, trace_id: 'list',
+    })
+    let releaseStale!: (value: unknown) => void
+    let calls = 0
+    vi.mocked(api.listConsents).mockImplementation((id: string) => {
+      calls += 1
+      if (calls === 1) {
+        return Promise.resolve({
+          data: [consent], page: { limit: 100, next_cursor: 'cursor-page-2' }, trace_id: 'p1',
+        }) as never
+      }
+      if (calls === 2) {
+        return new Promise(resolve => { releaseStale = resolve }) as never
+      }
+      return Promise.resolve({
+        data: [{ ...consent, id: '55555555-5555-4555-8555-555555555555', evidence_ref: 'b-event' }],
+        page: { limit: 100, next_cursor: null },
+        trace_id: 'p-b',
+      }) as never
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    bodyButton('加载更多同意事件')?.click()
+    await flushPromises()
+    wrapper.findComponent(ElSelect).vm.$emit('update:modelValue', other.id)
+    wrapper.findComponent(ElSelect).vm.$emit('change', other.id)
+    await flushPromises()
+    releaseStale({
+      data: [{ ...consent, id: '66666666-6666-4666-8666-666666666666', evidence_ref: 'a-stale-event' }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'stale',
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('客户 B')
+    expect(wrapper.text()).toContain('b-event')
+    expect(wrapper.text()).not.toContain('a-stale-event')
+  })
+})
+
+describe('表单校验与写入失败', () => {
+  it('requires source, evidence and policy before creating a consent', async () => {
+    const wrapper = render()
+    await flushPromises()
+    bodyButton('登记同意事件')?.click()
+    await flushPromises()
+
+    expect(errorText(wrapper)).toBe('请填写来源、证据引用和政策版本')
+    expect(api.createConsent).not.toHaveBeenCalled()
+  })
+
+  it('keeps the form values and reports a 422 rejection', async () => {
+    vi.mocked(api.createConsent).mockRejectedValueOnce(
+      new ApiError('POLICY_VERSION_UNKNOWN', '政策版本无效', 422, null, 'policy-422'),
+    )
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="同意来源"]').setValue('signed_form')
+    await wrapper.find('[aria-label="证据引用"]').setValue('form-2026-10')
+    await wrapper.find('[aria-label="政策版本"]').setValue('policy-v9')
+    bodyButton('登记同意事件')?.click()
+    await flushPromises()
+
+    expect(errorText(wrapper)).toBe('HTTP 422 · POLICY_VERSION_UNKNOWN · 政策版本无效 · trace_id=policy-422')
+    expect((wrapper.find('[aria-label="同意来源"]').element as HTMLInputElement).value).toBe('signed_form')
+    expect((wrapper.find('[aria-label="证据引用"]').element as HTMLInputElement).value).toBe('form-2026-10')
+  })
+
+  it('requires a channel and reason before opening the opt-out confirmation', async () => {
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="退订渠道"]').setValue('')
+    bodyButton('登记退订')?.click()
+    await flushPromises()
+
+    expect(errorText(wrapper)).toBe('请填写退订渠道和原因')
+    expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+    expect(api.optOutContact).not.toHaveBeenCalled()
+  })
+
+  it('does not opt out when the confirmation is cancelled and keeps the reason', async () => {
+    vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel' as never)
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="退订原因"]').setValue('requested-by-customer')
+    bodyButton('登记退订')?.click()
+    await flushPromises()
+
+    expect(api.optOutContact).not.toHaveBeenCalled()
+    expect((wrapper.find('[aria-label="退订原因"]').element as HTMLInputElement).value).toBe('requested-by-customer')
+  })
+
+  it('reports a rejected opt-out without claiming success', async () => {
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    vi.mocked(api.optOutContact).mockRejectedValueOnce(
+      new ApiError('FORBIDDEN', '缺少同意写入权限', 403),
+    )
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[aria-label="退订原因"]').setValue('requested')
+    bodyButton('登记退订')?.click()
+    await flushPromises()
+
+    expect(errorText(wrapper)).toBe('HTTP 403 · FORBIDDEN · 缺少同意写入权限')
+    expect(document.body.textContent).not.toContain('退订已登记')
+  })
+})
+
+describe('字段兜底渲染', () => {
+  it('renders fallbacks for unnamed contacts, missing numbers, empty tags and grant events', async () => {
+    const bare = {
+      ...contact,
+      display_name: '',
+      phone: null,
+      phone_masked: null,
+      tags: [],
+      suppressed: false,
+    }
+    vi.mocked(api.getContact).mockResolvedValueOnce({ data: bare, trace_id: 'bare' } as never)
+    vi.mocked(api.listConsents).mockResolvedValueOnce({
+      data: [{ ...consent, action: 'grant' }], page: { limit: 100, next_cursor: null }, trace_id: 'grant',
+    } as never)
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('.contact-summary').text()).toContain('未命名联系人')
+    expect(wrapper.find('.contact-summary').text()).toContain('未保存')
+    expect(wrapper.find('.contact-summary').text()).toContain('—')
+    expect(wrapper.find('.contact-summary').text()).toContain('未屏蔽')
+    expect(wrapper.find('.el-table').text()).toContain('同意')
+    expect(wrapper.find('.el-table').text()).not.toContain('撤回')
   })
 })
