@@ -74,6 +74,27 @@ GET /api/v1/connections?limit=101
 `quick_replies/conftest.py` 的 `writer_a` 等），不能拿别的模块的会话凑。
 新增模块时按需再建一个 `validation/<module>/conftest.py`，复用方式与 ① 相同。
 
+### ④ 428 / 403 会抢在 422 前面：判据看 RED 的落点，不看「拿到了 422」
+
+422 由**请求校验阶段**（FastAPI 解依赖与参数时）产生，handler 里的 403（CSRF/权限）、
+428（缺 If-Match）、409 都排在它之后——前提是该路由的权限门写在 **handler 内**；
+写成路由 `dependencies=` 的（见 ③）仍在参数校验之前。
+
+```
+DELETE /api/v1/quick-replies/not-a-uuid   不带 If-Match、不带 CSRF → 422
+同一请求把 id 换成合法 UUID                                     → 428 PRECONDITION_REQUIRED
+```
+
+所以「拿到 422」只是必要条件。**要证明它走的是校验阶段，做一次放宽校验的 RED**：把
+`limit` 的 `le` 调大（该格变 `PageMeta` 越界 500）、`id: UUID` 改成 `str`（PATCH 变
+**428** 缺 If-Match、DELETE 变 **403** 缺 CSRF、其余变 `badly formed hexadecimal UUID`
+的 500）、必填字段加默认值（缺失字段落进 service，变 **400**）。落点与「下一道门」对得上
+才算测到 422；对不上说明测的是另一道门。
+
+用例里因此**不要**为凑 422 去补 If-Match/CSRF——那会把「测 422」变成「测 428/403」。
+要补的是另外三样：合法会话、该模块自己的权限 actor、合法 UUID 与 body 形状，让唯一缺失项
+就是被校验的那一项。
+
 ## 生成器
 
 `scripts/gen_validation_422_cases.py`：读扫描器 `--json` 的 `missing` + `openapi.lock.json` 的
