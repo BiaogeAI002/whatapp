@@ -8209,3 +8209,35 @@ main = 04a193b，机读行命中 BRANCH-ARCHIVE.md:8107（独立成行、只写 
 被禁止的动作只能写 `not_run（策略禁跑）` 并带规则出处（用户 11-25），不许写成待办、不许当收尾前置。
 「未做」和「不许做」是两回事——混写会让下一班人白冲一次，而且冲的正是用户明确禁止的那件事。
 ```
+
+## §242 · 2026-11-28 17:5x · `check-fast` 的**复现命令必须带 PATH**（裸 shell 下 uv/pnpm 都不在，报 127 会被误读成"门禁红"）；门禁要能自报「ENV 问题 vs 代码问题」
+
+**① 复现命令（照抄这两行；不写 PATH 会看到 `uv: not found` / `错误 127`）**
+
+```
+export PATH="/home/biaogeai002/.local/bin:/home/biaogeai002/.local/share/pnpm:$PATH"
+TMPDIR=/var/tmp make check-fast
+```
+
+- 实测依据（我本机只读核过）：`command -v uv`、`command -v pnpm` 都返回空；两个二进制分别在
+  `/home/biaogeai002/.local/bin/uv`（38.5 MB）与 `/home/biaogeai002/.local/share/pnpm/pnpm`（322 B 启动脚本）。
+- 引 `make check-fast` 却不带 PATH，等于**把环境问题写成门禁问题**：`exit 2` 与 `127` 会被后面的人当成红。
+
+**② 判据：门禁报错先分「环境」还是「代码」**
+
+```
+exit 126/127、或输出里有 "not found" / "没有那个文件或目录" ⇒ 先怀疑 PATH/工具，不是用例红了
+判法：先 command -v <工具>，再看 Makefile 里是否用绝对路径解析
+```
+
+- 待做（运维Ops，tooling，产品面 0 行）：`check-fast`/`check-db` 前加前置检查，缺工具时报
+  `ENV: uv 不在 PATH（应在 ~/.local/bin）` 并 `exit 2`，而不是让 shell 抛 `错误 127`；两向验证（缺工具报 ENV、工具齐行为不变）。
+
+**③ 引用纪律**
+
+```
+凡在台账/站会/回执里写 `make check-fast`，必须同时写 PATH 行或注明「已按 §242 设 PATH」；
+只写目标名 = 复现不了，且会让下一个人误判门禁状态。
+```
+
+- 与 §236⑤（`| tail` 取错退出码）、§240④（`ps | grep` 自匹配）同族：**证据命令本身会污染结论**，写命令时必须写到"别人照抄能复现"的粒度。
