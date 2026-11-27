@@ -767,3 +767,82 @@ def test_setting_write_without_if_match_is_428(
         ),
     )
     assert with_version.status_code in (200, 201), with_version.text
+
+
+def test_activate_without_if_match_is_428_not_a_success(
+    client,
+    settings_setup,
+    switch_settings_actor,
+):
+    """activate 缺 If-Match 必须是 428；不能让请求进到 service 里去变成 200。"""
+
+    writer = switch_settings_actor(settings_setup["writer"])
+    candidate = _create(
+        writer,
+        client,
+        "copyright",
+        "ACME 428 activate",
+        1,
+        "ifmatch-act-000001",
+    ).json()["data"]["candidate_version"]
+    _validate(writer, client, candidate, "ifmatch-act-val-01")
+
+    missing = client.post(
+        "/api/v1/settings/branding/activate",
+        json={"candidate_version": candidate},
+        headers=_headers(writer),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    activated = _activate(writer, client, candidate, 1)
+    assert activated.status_code == 200, activated.text
+    assert activated.json()["data"]["active_revision"] == candidate
+
+
+def test_rollback_without_if_match_is_428_not_version_conflict(
+    client,
+    settings_setup,
+    switch_settings_actor,
+):
+    """rollback 缺 If-Match 必须是 428；对照用例带正确版本才走到 201。"""
+
+    writer = switch_settings_actor(settings_setup["writer"])
+    first = _create(
+        writer,
+        client,
+        "copyright",
+        "ACME 428 rollback v1",
+        1,
+        "ifmatch-rb-0000001",
+    ).json()["data"]["candidate_version"]
+    _validate(writer, client, first, "ifmatch-rb-val-0001")
+    assert _activate(writer, client, first, 1).status_code == 200
+    second = _create(
+        writer,
+        client,
+        "copyright",
+        "ACME 428 rollback v2",
+        2,
+        "ifmatch-rb-0000002",
+    ).json()["data"]["candidate_version"]
+    _validate(writer, client, second, "ifmatch-rb-val-0002")
+    assert _activate(writer, client, second, 2).status_code == 200
+
+    missing = client.post(
+        "/api/v1/settings/branding/rollback",
+        json={"target_version": first},
+        headers=_headers(writer, **{"Idempotency-Key": "ifmatch-rb-key-00001"}),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    rolled = client.post(
+        "/api/v1/settings/branding/rollback",
+        json={"target_version": first},
+        headers=_headers(
+            writer,
+            **{"If-Match": '"3"', "Idempotency-Key": "ifmatch-rb-key-00002"},
+        ),
+    )
+    assert rolled.status_code == 201, rolled.text
