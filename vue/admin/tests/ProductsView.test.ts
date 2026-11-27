@@ -57,4 +57,17 @@ describe('ProductsView', () => {
     expect(wrapper.text()).toContain('trace-403')
     expect(wrapper.text()).not.toContain('本地示例')
   })
+
+  it('does not request the catalog when the session is not authenticated', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, { status: 'unauthenticated', session: undefined })
+    })
+    const list = vi.spyOn(api, 'listProducts')
+    const wrapper = render()
+    await flushPromises()
+
+    expect(list).not.toHaveBeenCalled()
+    expect(wrapper.find('.el-alert--error').exists()).toBe(false)
+    expect(wrapper.text()).toContain('功能目录')
+  })
 })
