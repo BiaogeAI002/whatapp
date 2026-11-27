@@ -1631,3 +1631,39 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - 这与 §68 D 的计数链一致：现状 **27/40**（22 → +settings 2 → +contacts/content-presets 2 → +transfer 1）；`5e9d919` 合入后应为 **30/40**，不是 29。最终值仍以测试QA2 的脚本重算为准。
 
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 七十、2026-11-28 凌晨归档（428 静态计数定值 **28/40**；更正 §68 D / §69 B；`0f9fd75` 独立计数）
+
+授权：Chief 派单（「数字以脚本输出为准，不要用加法推」）。本节先更正我自己两处错，再给定值与授权。
+
+**A. 定值（测试QA2 的 v2 扫描器，我用它只读复跑核过）**
+
+| 时点 | 静态覆盖 | 增量 |
+| --- | --- | --- |
+| `954ef30` 基线 | **23/40** | — |
+| `13c0a5f` +settings | 25/40 | activate、rollback |
+| `7042732` +contacts/content-presets | 27/40 | 两格 |
+| `c3fea12` +transfer | **28/40** | transfer |
+| 现行 main `0bbbd1d` | **28/40** | 无变化 |
+
+- 我复跑的是 `/home/biaogeai002/.dsh/bot/workspace/qa2-negcov-2358/scan428-v2.py`（只读 lock 与 `Service/tests/`），输出 **`428 uncovered = 12`** ⇒ 覆盖 `40 − 12 = 28`，与上表一致。
+- **更正我自己（§68 D 与 §69 B）**：「现行 27、`5e9d919` 合入后 30」**作废**。根因是我沿用了旧扫描器的基线 `22` 没有重跑；**正确基线是 23**，多出的那一格是 `PUT /api/v1/settings/{namespace}/{key}`——lock 里声明 428（我读 lock 核过），测试侧对应 `test_write_preconditions_and_unsafe_footer_link`（`:549`）里 `client.put(...)` 的 `:563` `assert ... == 428`，另有 `test_setting_write_without_if_match_is_428`（`:743`，断言在 `:758`）同样覆盖该 operation。
+- 教训（写死）：**引用别人算出的分子/分母之前，先自己用当前脚本重跑一遍**；「加法链」只在每一格都有脚本证据时才算证据，否则很容易把上游的漏算继承下来再叠自己的推理。
+
+**B. 运行时覆盖 ≠ 静态可见（真债，改法已备、批准权在 Chief）**
+
+- `5e9d919` 的三条 `wait`/`resolve`/`close` **运行时确实断言了 428**（RED 时三个 nodeid 各自失败、还原后复绿），但它们的 URL 由 `_assert_transition_428(..., suffix, ...)` 的参数拼出，而扫描器只在**同一函数内**配对 URL 与状态码 ⇒ 静态仍算不可见，数字停在 28。
+- 因此「28/40」要读成**静态可见下界**，不是运行时真值；重写成自包含用例后静态应变 **31/40**（23 → 25 → 27 → 28 → +3）。这笔 follow-up 是**新的一笔**，我**不代批**，由 Chief 定。
+- **旁证**：这三条共用同一份断言逻辑 `_assert_transition_428`（各自传自己的 `suffix` 与目标 `status`）。所以「三条各自独立」只在 RED 层面成立；**将来改 helper 等于同时改三条**，台账按这个理解，别当成三份独立断言。
+
+**C. `0f9fd75` 独立计数（测试QA2 做，测试QA 自己的笔不能自己数）**
+
+| 项 | 值 |
+| --- | --- |
+| 计数树 | `d12aea83e1b5f3e69a5f5f1d35ac611816e9bb52`（我复算 `merge-tree(main 0bbbd1d, 0f9fd75)` = 同值） |
+| 被测文件 | `vue/admin/tests/AppRouter.test.ts` blob `6264c495b1ef4ef8bee7d8d1c03cca2d13bbb37e`（`25 0`；main 上仍是旧 blob `63ca57c6…`） |
+| 结果 | `Test Files 1 passed (1)` / `Tests 10 passed (10)` / exit 0 / 2.30s；junit `tests=10 failures=0` |
+| 身份证据 | junit 点名新增那条 `maps every auth route to its own view component identity` |
+
+- 授权：计数树 `/var/tmp/qa2-router-8c47`（HEAD `91ca569`，树 `d12aea83`）**在 `0f9fd75` 成为 main 祖先、`cwd_hits=0`、非依赖 dirty 空后按全名清**，不必再等我补笔。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
