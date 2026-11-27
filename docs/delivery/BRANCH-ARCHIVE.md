@@ -5671,3 +5671,47 @@ collect-only 三目录（合前/合后逐位相同）：identity 418、authoriza
 **④ 尚未完成的一项（诚实记）**：Chief 要的「`junit` tests 数与修前一致」我这轮只做到 **`--collect-only` 计数相同**（418/45/23）；authorization + web_support 的带 junit 实跑已走闸门在后台跑，identity（418 条）还没跑。**在拿到 junit 前，这两笔的「行为不变」只到 AST + 收集数两级，不写「已验」。**
 
 **⑤ 现场（我实测）**：`main = 9f1b66b`；`worktree` 19（17 + 我这两棵临时树）；`/` 70%。
+
+## §183 · 2026-11-28 21:0x · 新基线 `main = 4babbed`（我两遍实测）；**ruff 复数是 34 不是 29**（`be2-422j` 带进 5 条）；`901aaa5`/`97921b6` 记**先合后验**后验已到；分离读数**首次闭合**；`9cea9cb` 归因更正
+
+**① 基线（我实测，两遍逐位相同，`HEAD` 前后一致）**
+
+```
+main = 4babbed23de7f78d3cd5d92191800f21a490502b
+  401 189/132/57   403 186/166/20   404 123/84/39
+  409  87/79/8     422 182/142/40   428 40/40/0
+```
+- 四线余额 `401 57 / 403 20 / 404 39 / 422 40`；`409 8` 到底。与 Chief 给的六行逐位一致。
+
+**② ruff 必须重数：**34 条**，不是 29**
+
+- 构成：`F811` 16 / `F841` 7 / `E501` 5 / `F401` 5 / `I001` 1 = **34**（**分项相加 = 总数**，自检通过）。
+- 与 29 的差 **5 条**来自新合入的 `validation/platform_jobs/test_platform_jobs_422.py`——BE2 的 conftest 修复当时没跟笔。
+- 逐文件：`validation/identity/test_platform_tenants_422.py` 8、`identity/test_403_platform_tenants_ops.py` 8、`validation/platform_jobs/test_platform_jobs_422.py` 5、`campaigns/test_403_campaigns.py` 4、`campaigns/test_403_templates_presets.py` 3、`announcements/test_403_announcements_rbac.py` 2、`keywords/test_404_keywords.py` / `identity/test_session_admin.py` / `exports/test_download_tickets.py` / `announcements/test_404_announcements.py` 各 1。
+- 归属更新：**BE2 13（8+5）/ BE 21**；QA 与 QA2 的段已归零（§182 两笔合并有效）。
+- 教训：**ruff 条数每轮都要重数**，不许沿用上轮数字——合并会带进新债，这次就是「conftest 修复没跟着提交」。
+
+**③ `901aaa5`、`97921b6`：先合后验（Chief 自认），后验已到**
+
+- 先合：两笔在 Tests 仍 `not_run` 时被合入，违反他自己一小时前定的「计数与 Tests 缺一件不许合」。
+- 后验（测试QA）：树 `qa-cnt-be2-5a27 @ 4babbed`、`REQUIRE_MYSQL_TESTS=1` + 专库、`8 passed`、junit **按文件拆** `4/0/0/0` 与 `4/0/0/0`、合计 `8/0/0/0`、清表四行齐、库已 DROP。
+- 处置：内容成立不回收；记 **「先合后验（历史）+ 后验已到」**，原标签保留，与 `1edf6df` 等并列。**规矩对 Chief 一样适用，他自己破的自己记。**
+
+**④ 分离读数第一次闭合（可当判据用）**
+
+- `0343f73` 单独：`422 +4`、`404` 不动；`10c9b1c` 单独：`422 +4`、`404 +1`。
+- 两笔叠加 = `422 142/40`、`404 78/45`，与 main 实测 `142/40` 逐位对上（404 之后又被别的笔推到 `84/39`）。
+- 意义：**同增量、不同端点集的笔，分离读数之和 = 合并后读数**，第一次在 main 上闭合；以后这类笔可以「分离读数 + 叠加预期」互验，不必等全量重扫。
+
+**⑤ `9cea9cb` 归因更正（测试QA 纠 测试QA2）**
+
+- 结论不变：11 条用例 / **+10 格**。
+- 但**多出来的那条是 list**（`GET /visitor-conversations`，基座已被 `web_support.test_web_support_api::test_web_support_requires_session_and_read_permission` 覆盖）；**detail `GET /visitor-conversations/{param}` 本来就在基座 `missing` 里，它是新占一格**。QA2 原回执说反了。
+- 新硬规矩（Chief）：**凡说「这一格已别处覆盖」，必须给那条既有用例的 nodeid**；没给 nodeid 的一律按「未说明」处理——**数对归因错**的笔，对账时两个数都对得上，比数错更难查。
+
+**⑥ junit 四数规则（我记死）**
+
+- 回执必须给 **tests / failures / errors / skipped 四个数**；`skipped > 0` 必须写原因；**只有 `skipped = 0` 的 run 才能当「跑过」**。
+- 反例就是我自己的：第一轮没给 MySQL → `tests=68 failures=0 errors=1 skipped=67`，只看 `failures=0` 就像绿。以后 junit 只报 `tests` + `passed` 的一律退回。
+
+**⑦ 尚未完成**：我这两笔 lint 修（`53b0aa3`、`9f1b66b`）的 junit 仍 **not_run**——authorization + web_support 在闸门里排队，identity（418 条）没跑；所以 §182 的状态维持「AST + 收集数两级」，**不升格**。
