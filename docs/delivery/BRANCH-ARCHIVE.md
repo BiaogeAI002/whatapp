@@ -1696,3 +1696,25 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - 同理，§70 B 的「改成自包含后静态应变 31」**已验证为真**，但那仍要以合入后重跑为准。
 
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 七十二、2026-11-28 凌晨归档（428 收口现状绑 `f3fa28f`：静态 **29/40**，`web_support` 待验不计入）
+
+授权：Chief 派单（2026-11-28 04:0x），要求「只记事实、不预写数字」。本节数字全部是我在现行 main 上用 `scan428-v2.py` 实跑的。
+
+**落地核验**：`main = f3fa28f`（`f3fa28f871b9300e72dafc89356a08365d92b61b`）= 合 `32b6d0c`（我的 §71）+ `bf6bb43`，`26 0` 单文件 `Service/tests/integration/files/test_file_delete_api.py`，blob `07486903dfc8ccf0938a3c41cf55682405ebcbf6`。
+
+**静态覆盖实测（`f3fa28f`，脚本 `/home/biaogeai002/.dsh/bot/workspace/qa2-negcov-2358/scan428-v2.py`）**
+
+```
+  428   40   29   11
+428 uncovered = 11
+```
+
+- `DELETE /api/v1/files/{id}` **已从 `MISSING` 列表消失**（`grep -c "MISSING DELETE /api/v1/files/{}"` = **0**），与 `bf6bb43` 补的那条严格断言对上。
+- 所以 428 的静态口径现状是 **40 声明 / 29 覆盖（下界）/ 11 未覆盖（上界）**。§70 的 28 已被这一笔推进，§71 预告的 32 仍作废——它把两笔都算进去了，而 `771af3f` 还没合。
+
+**未计入的一项（事实，不是判断）**：`test/qa2-wsc-8c47`@`771af3f`（`web_support` `+67/−10`，**含删除**，Chief 未合、要验有没有把已有用例改弱）——它**不在**上面的 29 里。合入后必须以新 main 重跑定稿，不许用「29 + 3」这种加法。
+
+**一处值得记的 RED 质量**：Chief 对 `bf6bb43` 的破坏是「把 `files/api.py:256` 的 `expected_version=_if_match_version(request)` 改成常量 `1`」，结果是 `3 failed / 2 passed`，失败原文指出「本该 428，却返回了一个 `kind: file_delete` 的 job」。这比只断状态码强：它证明这条断言守的是「**缺 `If-Match` 的删除不许真执行**」，而不只是「返回码对不对」。
+
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
