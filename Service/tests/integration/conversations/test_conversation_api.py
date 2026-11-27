@@ -529,3 +529,41 @@ def test_assign_conversation_without_if_match_is_428(client, conversation_setup)
     assert assigned.status_code == 200, assigned.text
     assert assigned.json()["data"]["assigned_membership_id"] == setup["assignee_id"]
     assert assigned.json()["data"]["version"] == 2
+
+
+def test_assign_conversation_stale_if_match_is_409(client, conversation_setup):
+    """assign 带过期 If-Match → 409 VERSION_CONFLICT（conversations/service.py:420）。
+
+    CAS 用例只覆盖了成功（200）和跨成员（404），这一格是版本过期的 409。
+    """
+
+    setup = conversation_setup
+    created = client.post(
+        "/api/v1/conversations",
+        json={
+            "connection_id": setup["connection_id"],
+            "contact_id": setup["contact_id"],
+        },
+        headers=headers(setup["csrf"], "assign-stale-create"),
+    )
+    assert created.status_code == 201, created.text
+    conversation_id = created.json()["data"]["id"]
+
+    stale = client.post(
+        f"/api/v1/conversations/{conversation_id}/assign",
+        json={"membership_id": setup["assignee_id"]},
+        headers=headers(
+            setup["csrf"], "assign-stale-key", **{"If-Match": '"99"'}
+        ),
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+
+    current = client.post(
+        f"/api/v1/conversations/{conversation_id}/assign",
+        json={"membership_id": setup["assignee_id"]},
+        headers=headers(
+            setup["csrf"], "assign-current-key", **{"If-Match": '"1"'}
+        ),
+    )
+    assert current.status_code == 200, current.text

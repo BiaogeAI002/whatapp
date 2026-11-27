@@ -2162,3 +2162,30 @@ def test_validate_campaign_without_if_match_is_428_not_state_conflict(
     )
     assert accepted.status_code == 202, accepted.text
     assert accepted.json()["data"]["kind"] == "campaign_validate"
+
+
+def test_validate_campaign_outside_draft_is_409(client, campaign_setup):
+    """非草稿再验证 → 409 STATE_CONFLICT（campaigns/service.py:484）。
+
+    第一次 validate 把 status 推到 validating 且不改 version，所以第二次用
+    同一个版本、换一个幂等键就会命中「只有草稿可以验证」。
+    """
+
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    campaign = _create_campaign(client, editor, campaign_setup).json()["data"]
+    first = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor, key="validate-once-key", version=campaign["version"]
+        ),
+    )
+    assert first.status_code == 202, first.text
+
+    again = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(
+            editor, key="validate-twice-key", version=campaign["version"]
+        ),
+    )
+    assert again.status_code == 409, again.text
+    assert again.json()["error"]["code"] == "STATE_CONFLICT"
