@@ -37,6 +37,9 @@ git -C "$REPO" worktree list --porcelain | grep -qx "worktree $real" \
 
 echo "== $real"
 head_sha="$(git -C "$real" rev-parse HEAD 2>/dev/null)" || fail "取不到 HEAD：$real"
+REAL_ORIG="$real"   # remove 之后目录消失
+# ref 必须在 remove 之前读：删完目录就取不到了（2026-11-28 实测踩到，B 案例误报 detached）
+own_ref="$(git -C "$real" symbolic-ref -q HEAD 2>/dev/null || true)"   # 全名 refs/heads/...，reflog 路径要用它
 
 # ① 非依赖 dirty
 nondep="$(git -C "$real" status --porcelain 2>/dev/null \
@@ -84,4 +87,20 @@ fi
 git -C "$REPO" worktree prune
 [ -d "$real" ] && fail "remove 返回成功但目录仍在：$real"
 echo "   ④ remove_exit=0（零 --force）、prune_exit=0、目录 GONE"
+
+# ⑤ 把「本树所在 ref」和「同 SHA 的其它 ref」从仓库读出来打印——回执里的名字不能靠人复述。
+#    2026-11-28 的假报告：人复述 ref 名写错一个连字符，grep 假名返回空被当成「指针被删」。
+common_dir="$(git -C "$REPO" rev-parse --git-common-dir)"
+case "$common_dir" in /*) ;; *) common_dir="$REPO/$common_dir" ;; esac
+if [ -n "$own_ref" ]; then
+  logpath="$common_dir/logs/$own_ref"
+  if [ -e "$logpath" ]; then logstate="存在"; else logstate="不存在"; fi
+  echo "   ⑤ 本树所在 ref = ${own_ref#refs/heads/}  reflog=${logstate}"
+else
+  echo "   ⑤ 本树所在 ref = （detached HEAD，内容只靠对象库可达性）"
+fi
+others="$(git -C "$REPO" for-each-ref --points-at "$head_sha" --format='%(refname)' refs/heads | sed 's|^refs/heads/||' | tr '\n' ' ')"
+if [ -n "$others" ]; then
+  echo "   ⑤ 同 SHA 的 ref（注意：不一定属于本树）= ${others% }"
+fi
 printf 'REMOVED: %s (HEAD %s)\n' "$real" "${head_sha:0:12}"
