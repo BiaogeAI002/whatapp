@@ -1,5 +1,31 @@
 # 文档工作记录
 
+## 2026-11-27：台账 D 组第②/⑤条按历史证据更正 D11 picker 与远端 CI 归因（`c064062` → `81f3f69`）
+
+- `main@81f3f69`（merge，父 `f786350` + `c064062`）：`docs/delivery/DEBT-LEDGER.md` **+1/−1**
+  （D 行整行重写，仍是 1 行，第 14 行）。改两处口径：
+  **② 真实 Chrome**——D11 媒体选择器由「`not_run`」改为**两份历史通过**（stub harness 14/14 @
+  `eab76ee`、真实后端 + 专库 E2E 14/14 @ `5adfdbc`），同时写明「本轮 `f786350` 未重跑、不得
+  当成本轮已验」，**B2-a PDF 内容显示与滚动仍 `not_run`**；
+  **⑤ 远端 CI**——本轮 `f786350` 无远端执行证据 → `not_run`；历史 run `45883668912` 是支出上限
+  导致 job 0 步失败（4s），该原因**不外推**到当前 SHA；销账条件钉到 `headSha=f786350` 且前后端
+  测试步骤实际执行并通过。
+- 我自己核过两份原始证据（非转述）：`sha256sum` →
+  `qa-window-4c94420/picker-real-2/summary.txt` **2ec87273ce96dd117a3359876e638b9fe1cb56438c439da1d776f2e8f66992c1**、
+  `fe-stage3-final/picker-real-e2e/summary.txt` **d6fc4d10be35bc80dd9d5ddc2659c2c28409ed0af035f2fc9c78dab7802b9856**；
+  两份 `summary.txt` 均 `harness_exit=0`、`db_remaining=0`、`exit_code=0`，`worktree_head` 分别
+  为 `5adfdbc…`（`dirty=2`）/ `eab76ee…`（`dirty=0`）；两份 `result.json` 的 `assertions` 各
+  **14 条、全为 true**（`all_true=True`、false 列表为空）。
+- 验证：`main@7e43131`（该笔合入后）上 `TMPDIR=/var/tmp make docs-check` → 267 路径 / 0 缺失 /
+  `errors: []` / **exit 0**；Docs 回执同口径（267/0/0，`git diff --check` exit 0、`dirty=0`、
+  对 `f786350` 的 `merge-tree` exit 0、预演树 `cad67b0…`）。
+- 证据：`docs/delivery/DEBT-LEDGER.md` D 行（第 14 行）；原始证据在仓外
+  `/home/biaogeai002/.dsh/bot/workspace/evidence/` 下两个目录（路径与 sha256 见上）。
+- 口径边界：只改这张台账的 D 行，`TASKS.md`、`ACCEPTANCE.md`、`traceability.json` 未动；
+  **历史通过不等于本轮通过**。
+- 合并：`81f3f69`（其后 `7e43131` 合入我的 WORK-LOG 补记，main 现为 `7e43131`）；
+  `origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：`planned` 就绪度表按「四选全 A」更新 T13 口径（`2310652` → `f786350`）
 
 - `main@f786350`（merge，父 `0cf48f4` + `2310652`）：1 文件
