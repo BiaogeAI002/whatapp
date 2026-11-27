@@ -1,5 +1,43 @@
 # 文档工作记录
 
+## 2026-11-27：前端两笔测试批次落地（ConsentsView `1d9edc3` → `841717c`；ContactImportView `0fdb76d` → `b6e2f80`）
+
+- 两笔都**只改测试文件，产品代码 0 行**：`git diff --numstat 841717c^ 841717c -- vue/admin/src packages Service`
+  与 `b6e2f80^ b6e2f80` 同命令，两次都是**空输出**（0 行）。
+- `1d9edc3` → 落地 merge commit **`841717c`**：`vue/admin/tests/ConsentsView.test.ts` **+236/−1**；
+  文件内 `it(` 块 **7 → 20**（+13 条）。Chief 自跑回执（绑 `841717c`）：单文件 **`Tests 20 passed` / exit 0**、
+  admin 全量 **`Tests 560 passed` / exit 0**。**我未复跑**。
+- `0fdb76d` → 落地 merge commit **`b6e2f80`**：`vue/admin/tests/ContactImportView.test.ts` **+216/−0**；
+  `it(` 块 **10 → 16**（新增 6 个普通 `it(`）**另加 1 个 `it.each` 两行**（`:783-800`，参数 `422`/`403`），
+  所以新增用例 **8 条**、运行用例 **18 条**。Chief 自跑：单文件 **`Tests 18 passed`**、admin 全量
+  **`Tests 568 passed`**，均 exit 0。**我未复跑**。
+- **口径澄清（今日已出现的误判源）**：`it(` 块数 **16** 与运行用例 **18** 不矛盾，差在 `it.each` 展开 2 行。
+  QA 报「main 上该文件 `it(` 16 条」= 块数；Chief 报「单文件 18 passed」= 运行数，两者都对，
+  不要当成两个互相矛盾的事实去改任一边。
+- **一笔重复劳动，记明未合**：`test/contact-import-states-3f7b` @ `d823d92bc7…`（+197、7 条）与 `0fdb76d`
+  改同一个测试文件、相隔约一分钟；Chief 取后者，前者**未合**（覆盖被吸收）。QA 在旧 main 上对前者
+  的计数 `567 @ 树 4a1274d5` 已由 QA 本人声明**作废**，不得引用。
+- **对 Arch「`:801-818` 挂在未闭合引用例名下」这条，我实测不成立**（按 `b6e2f80` 的该文件逐行读）：
+  `解析失败：未闭合引号…` 用例是 `:768-781`（结尾 `:781` 只断言 `createManualContactImport` 未被调）；
+  `:801-818` 那段「1 次 → `getJob` 未调 → 2 次 → `getJob` 1 次」重试序列在
+  `it.each('创建阶段 %i 失败：回到 mapping、映射保留、不自动重复提交')`（`:783-836`）**体内**，
+  用例名与断言一致。所以「把它拆出来独立命名」这项**不必做**，「创建失败回 mapping 保留映射可重试」
+  这一点**已被 main 覆盖**。
+  真正的缺口因此是 **4 项**：`uploading`/`scanning`/`creating` 三个中间态（`正在上传`/`正在等待恶意文件扫描`/
+  `正在创建联系人导入` 三个文案在 `b6e2f80` 的该文件里命中 **0** 次）+ `complete` 失败分支；
+  与 FE 自己核出的清单一致。别按「4 条 = 3 中间态 + 1 命名拆分」派活，会切出一份重复劳动。
+- SHA 校验（我实测）：`d823d92cc4e5d5a9ba5a4f5c5ad0ba19ba8bd2c7` → `git cat-file -e` **MISSING**（对象库无此对象）；
+  真值 `git rev-parse` = `d823d92bc72524e8fffd2d7bc792b81f8eb59781`，父 `02ce922`、numstat `197 0`。
+  归档与后续引用只用真值。
+- 数字出处与可复核性：上面所有 `Tests` / admin 全量数都是 **Chief 在群里的自跑回执**，绑定 `841717c`、
+  `b6e2f80` 两个 commit；**仓库内没有这些运行日志**（`/var/tmp`、Bot workspace 下的日志属本机私有底稿，
+  仓库内不可复核、不作可复核证据）。我本人只用 `git` 复算了 `--numstat`、`it(` 块数、`it.each` 展开数、
+  用例边界行号与产品 0 行。
+- 改的文件：本条只改 `docs/WORK-LOG.md`。
+- not_run：我未跑 vitest、未跑 `vue-tsc`；admin 全量数未在新 SHA 上复核（本条绑的是 `841717c`/`b6e2f80`
+  两个已落地 commit，不绑后续 main）。
+- 合并：not_run（本条是独立分支 `docs-wl-fe-night`，写作时未合；合后 main 前进，本段不重写）。
+
 ## 2026-11-27：clean_tables 改为按库内表清单清库（`939ece3` → `2f2dc8f`，补上漏清的 7 张表）
 
 - `main@2f2dc8f`（merge commit，父 `8e54a00` + `939ece3`；`939ece3` 父 `61266f5`；落地树
