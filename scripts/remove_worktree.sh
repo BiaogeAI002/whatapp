@@ -69,7 +69,13 @@ ancestor=no
 git -C "$REPO" merge-base --is-ancestor "$head_sha" main && ancestor=yes
 registered=no
 if git -C "$REPO" cat-file -e "main:$ARCHIVE_PATH" 2>/dev/null; then
-  git -C "$REPO" show "main:$ARCHIVE_PATH" | grep -Fq -- "$real" && registered=yes
+  # 不能用 `git show | grep -q`：grep -q 一命中就退出，git show 会吃 SIGPIPE 返回 141，
+  # 在 `set -o pipefail` 下整条管道判失败 → 已登记的树被误判「未登记」。
+  # BRANCH-ARCHIVE.md 长到 2800+ 行后这个假拒绝变成了必现（2026-11-28 实测 PIPESTATUS=141 0）。
+  archive_text="$(git -C "$REPO" show "main:$ARCHIVE_PATH")"
+  case "$archive_text" in
+    *"$real"*) registered=yes ;;
+  esac
 fi
 if [ "$ancestor" = no ] && [ "$registered" = no ]; then
   fail "前置③ HEAD ${head_sha:0:12} 不是 main 祖先，且该路径未登记在 main:$ARCHIVE_PATH"
