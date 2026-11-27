@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 
-const route = vi.hoisted(() => ({ path: '/tenants' }))
-vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('vue-router', async () => {
+  const { route } = await import('./helpers/reactiveRoute')
+  return { useRoute: () => route }
+})
 
 import ResourceView from '../src/features/workspace/views/ResourceView.vue'
+import { route } from './helpers/reactiveRoute'
 import { demo, perspective } from '../src/features/workspace/demo'
 
 const wrappers: VueWrapper[] = []

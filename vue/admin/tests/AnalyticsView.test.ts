@@ -3,10 +3,13 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { analyticsDemo } from '../src/features/workspace/analyticsDemo'
 
-const route = vi.hoisted(() => ({ path: '/analytics' }))
-vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('vue-router', async () => {
+  const { route } = await import('./helpers/reactiveRoute')
+  return { useRoute: () => route }
+})
 
 import AnalyticsView from '../src/features/workspace/views/AnalyticsView.vue'
+import { route } from './helpers/reactiveRoute'
 
 const wrappers: VueWrapper[] = []
 function render() {
