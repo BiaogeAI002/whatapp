@@ -1,6 +1,6 @@
 # 测试反例清单（前端 + 交件口径）
 
-版本：1.2，2026-11-27（1.0 之后补入第 10、12 类，来源：架构Arch 对六笔 test-only 的断言审计；**1.2 撤回第 11 类**——原判被前端FE 的探针推翻，未写入本清单）。基线：1.0 条目为 `main@e37f10e`；**第 10 类的行号基线是 `main@f0137d7`**，第 12 类是 `main@61266f5`。已并入主线：提交 `9c9d166`，2026-11-27 以 `4eab69d` 合入；判断本文件是否仍在 main 上用 `git log --oneline main -- docs/quality/TEST-ANTI-PATTERNS.md`。
+版本：1.3，2026-11-28（1.0 之后补入第 10、12 类，来源：架构Arch 对六笔 test-only 的断言审计；**1.2 撤回第 11 类**——原判被前端FE 的探针推翻，未写入本清单；**1.3 新增第五节第 13–18 类「回执失真六坑」**，来源：2026-11-27 夜至 11-28 凌晨团队实际踩到的六次，Chief 2026-11-28 派单）。基线：1.0 条目为 `main@e37f10e`；**第 10 类的行号基线是 `main@f0137d7`**，第 12 类是 `main@61266f5`，**第 13–18 类的基线是 `main@49f9224`**。已并入主线：提交 `9c9d166`，2026-11-27 以 `4eab69d` 合入；判断本文件是否仍在 main 上用 `git log --oneline main -- docs/quality/TEST-ANTI-PATTERNS.md`。
 用途：写测试、交件、判「有没有合」之前，30 秒对照一遍。每条都是当天真实踩过的坑，附可复现的判断命令。
 
 适用范围：`vue/admin/tests` 下的页面/组件测试，以及任何「本笔是否已完成」的判断。
@@ -156,6 +156,9 @@ git diff <分支tip> <main 上的对应提交> -- <files>            # 是否 0 
 - [ ] 计数来自真实输出，能贴 `Test Files` / `Tests` / exit code 原样
 - [ ] 说「已在 main」时给出 `git ls-tree main -- <path>` 或 diff 0 行
 - [ ] 产品代码 diff 0（test-only 笔次）
+- [ ] 退出码不是从管道后取的（`out=$(cmd); rc=$?`，见第 13 类）
+- [ ] 计数读的是 junit 的 `tests/skipped/failures/errors` 四项，且 `tests>0`、`skipped=0`（见第 14 类）
+- [ ] 报「没有测试进程」时用的是 `pytho[n]` 写法的 `pgrep`，不是会匹配自身的 `pgrep -af pytest`（见第 15 类）
 
 ---
 
@@ -168,3 +171,103 @@ git diff <分支tip> <main 上的对应提交> -- <files>            # 是否 0 
 - 第 10–12 类：取自 架构Arch 对 2026-11-27 六笔 test-only 的断言质量审计，审计全文入库在 `docs/quality/TEST-ASSERTION-AUDIT.md`（P1/P3 与 P0 证据强度）
 - 2026-11-27 撤回：第 11 类「双 emit 抹掉回归点」被前端FE 探针推翻（拆 `@change` 红、拆 `v-model` 也红，各 `1 failed / 15 skipped`，还原后复绿、产品 diff 0），**不写入本清单，编号 12 保持不动**；组件 `ConversationView.vue:205` 两条绑定都是真实通路
 - 批 7 被驳回的 SHA：`ce7e123`、`d4e5f6a7`、`9a1b2c3`（证据混批、脏工作区、计数不符）
+
+---
+
+## 五、回执失真六坑（2026-11-28 夜新增，第 13–18 类，基线 `main@49f9224`）
+
+这一节六条都不是「测试写错了」，而是**回执本身失真**：数字或结论看着对，实际不是它声称的那件事。两种共同模式——**检查命令污染了被查对象**，以及**空集合/缺失被当成通过**。每条给一条能当场跑的检测命令，判定口径写死。
+
+### 13. `cmd | tail -N; echo $?` 取到的是 `tail` 的退出码
+
+**现象**：整条命令看起来跑完、`$?` 是 0，实际被测命令已经失败。
+
+**为什么看起来是绿的**：管道最后一段是 `tail`/`head`/`grep`，`$?` 报的是它；它几乎永远成功，红被吞在管道里，回执上只剩「取到 0」。
+
+**检测命令**：
+
+```bash
+false | tail -1; echo "PIPE_RC=$?"          # PIPE_RC=0  ← 假绿
+out=$(false); rc=$?; echo "SUBST_RC=$rc"    # SUBST_RC=1 ← 真值
+```
+
+判定：回执里出现 `| tail` / `| head` / `| grep` 且 `$?` 取自管道之后，一律按「未取到真退出码」记，不得作为通过依据。规范写法 `out=$(cmd 2>&1); rc=$?`（bash 4.4+ 也可用 `${PIPESTATUS[0]}`，但同一回执里不要两种混用）。真实案例：2026-11-28 06:0x Chief 本人差点据管道后的 0 报错，当晚全队回执口径统一改为 `out=$(cmd); rc=$?`。
+
+### 14. 漏 `DATABASE_URL` → 整批 skipped，退出码仍是 0
+
+**现象**：pytest 打印几百条 skipped、退出码 0，回执写「跑完」。
+
+**为什么看起来是绿的**：pytest 对「全部跳过」返回 0；`-q` 输出里 skipped 与 passed 都是同一种点位，不读摘要、不看 junit 属性根本区分不出来。根因是本机没有 `DATABASE_URL`，MySQL 相关夹具整批 skip。
+
+**检测命令**（判 junit 四个属性，不判终端的点）：
+
+```bash
+python3 - /var/tmp/junit.xml <<'PY'
+import sys, xml.etree.ElementTree as ET
+r = ET.parse(sys.argv[1]).getroot()
+suites = [r] if r.tag == 'testsuite' else list(r.iter('testsuite'))
+tot = {k: sum(int(s.get(k) or 0) for s in suites) for k in ('tests', 'skipped', 'failures', 'errors')}
+print("tests={tests} skipped={skipped} failures={failures} errors={errors}".format(**tot))
+sys.exit(0 if tot['tests'] > 0 and not (tot['skipped'] or tot['failures'] or tot['errors']) else 1)
+PY
+```
+
+判定：exit 0 才算「真跑了且干净」；`tests=0` 也记红——空集合不是通过（与 1.0 版「两侧集合都为空也算通过」同族）。实测两个方向：真实产物 `tests=172 skipped=0 failures=0 errors=0` → `RC=0`；合成 `tests=4 skipped=2` → `RC=1`。
+
+### 15. `pgrep -af pytest` 匹配到自己的命令行
+
+**现象**：明明没有 pytest 在跑，`pgrep -af pytest` 却返回一行；`-c` 因此永远 ≥1，所有「等 pytest 结束」的循环都不退出。
+
+**为什么看起来是绿/红的**：等待循环里是假红（以为有人在占资源），循环体里则是永远不结束；启动脚本因此卡住、被读成「机器很忙」。
+
+**检测命令**：
+
+```bash
+pgrep -fc 'python -m pytest'      # 会把自己这条 shell 数进去
+pgrep -fc 'python -m pytho[n]'    # 0 ← 方括号让字面量不再匹配自身
+```
+
+判定：用 `[...]` 拆开任一字符，或从结果里排除 `$$` 与父 shell。**先在真实运行中证明它能退出，再拿它去挡别人的批量运行。** 真实案例：2026-11-28 06:1x 启动器等待循环卡死，改 `pgrep -f` + 方括号后 `pytest` 计数 0（台账 §240）。
+
+### 16. 两个同名 `test_*.py` 互相遮蔽
+
+**现象**：单独跑子目录能收集；整目录跑 `rc=2`，报 `import file mismatch: imported module 'test_xxx'`。
+
+**为什么看起来是绿的**：跑单文件/单子目录时是绿的；红不红取决于谁先被导入、从哪个入口进，换个入口结果就变。
+
+**检测命令**：
+
+```bash
+python3 scripts/check_duplicate_test_basenames.py; echo "SCAN_EXIT=$?"
+```
+
+判定：`SCAN_EXIT=0` 且 `SUMMARY: … 重复 basename 组数 = 0`；非 0 会点名重复的两处路径。**别再 `| tail` 之后取 `$?`**（见第 13 类）。真实案例：`validation/` 根目录与 `quick_replies/` 子目录各有一份 `test_quick_replies_422.py`，已由 `788b451` 改名、`1e0bc77` 把扫描器做成门（`scripts/gate_tests.sh`，`0 通过 / 2 无法运行`）。当前实测：`扫描 371 个 test_*.py，重复 basename 组数 = 0，SCAN_EXIT=0`。
+
+### 17. RED 锚点不唯一 → 「改了」但没真改，跑出假绿
+
+**现象**：为验证用例敏感，脚本替换一段代码后测试仍是绿的，于是判断「这条用例本来就绿」；实际替换命中的是另一处同文代码。
+
+**为什么看起来是绿的**：替换命令成功退出、文件确实变了，但被改的不是决定结果的那一道分支，破坏从未生效。
+
+**检测命令**（替换前先数锚点，必须恰好 1 次）：
+
+```bash
+python3 -c "import sys,pathlib; t=pathlib.Path(sys.argv[1]).read_text(); n=t.count(sys.argv[2]); print(f'occurrences={n}'); sys.exit(0 if n==1 else 2)" <文件> '<锚点串>'
+```
+
+判定：`occurrences=1` 且 exit 0 才动手。`0` = 锚点已过期（代码重构过，参考行号会同时失效，要按符号重新定位）；`2+` = 必须带上后续行做唯一匹配（例如公告的接 `row.published = False`、关键词的接 `if row.enabled:`）。实测：`Service/app/modules/keywords/service.py` 里 `版本` 出现 2 次 → `RC=2`；`Service/app/modules/announcements/service.py` 里同样是 2 次。历史案例：2026-11-28 用 `if version != expected` 做锚点，同文件命中 2 处（PATCH 编辑与 DELETE 停用各一处），改错函数得到假 RED。
+
+### 18. 持锁 `sleep` 等窗口 → 把空等变成全局阻塞
+
+**现象**：一份测试等待闸门时「持着锁睡 90 秒再试」，期间另一条线来取锁，被这份什么都没跑的锁挡住整段。
+
+**为什么看起来是绿的**：拿锁的人主观上是在「排队守规矩」；从外部看只是「闸门被占着」，不报任何错，也没人知道里面空转。
+
+**检测命令**（探测槽位是否被空转占用）：
+
+```bash
+for s in slot1 slot2; do flock -n "/var/tmp/wa-test-slots/$s" -c true 2>/dev/null && echo "$s FREE" || echo "$s BUSY"; done
+pgrep -fc 'python -m pytho[n]'    # 与 BUSY 同时出现且为 0 → 锁被空转占着
+```
+
+判定：`BUSY` 且 `PYTEST_PROCS=0` 持续数秒 = 空转占锁。规矩：取不到锁就**先释放槽位再睡**（非阻塞重试），不许把「等待」包在持锁段里。现行 `wa-test` 已按此改（132 行 / `e5a29fe189…`：类型锁非阻塞、取不到先释放槽位再睡；旧 89 行 / `13137dfa` 作废）。实测：手动持 `slot2` 3 秒，另一进程探测 `slot2 BUSY`，同时 `PYTEST_PROCS_DURING_HOLD=0`。
