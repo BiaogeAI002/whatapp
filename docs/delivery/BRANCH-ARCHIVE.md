@@ -2694,3 +2694,39 @@ merge-tree --write-tree main e250dc13       = 4a0e8a009f71e28053f25b4f2b7ac3696f
 **顺带记 BE2 报的一个好坑（已由他自己发现并修正）**
 
 他最初把 9 个带 `{id}` 的 op 写成 `client.request(method, path)` 循环，**10 条用例全绿、covered 只涨 4 格**——v6 只认 `client.get/post/patch/delete("字面 URL")`，变量 URL 不绑。改成逐条字面调用后 11 格全认。**「pytest 绿」不等于「被扫描器认」，回执必须同时带扫描器行**；这条与「跑绿 ≠ 覆盖」是同一类，写进台账。
+
+## §109 · 2026-11-28 04:3x · 两条纪律入账（URL 字面量、合前 `git status`）；两笔待合；**`merge-tree` 的 SHA 也必须绑 base，否则同一个 tip 会出现两个「都对」的数**
+
+**纪律一：测试的 URL 必须是同一函数内的字面量**
+
+- 写法：`client.get("/api/v1/announcements")`。**不许** `client.request(method, path)` 再循环——v6 扫描器不解析循环变量。
+- 硬证据（BE2 自己踩的）：9 个带 `{id}` 的 op 写成循环，**10 条用例全绿、`covered` 只涨 4 格**；改成逐条字面调用后 11 格全认。
+- **判据永远是「pytest 绿 + 扫描器行」两条一起给**。只看 pytest 绿，会把「没被扫描器认」误当「写完了」——这和「跑绿 ≠ 覆盖」「跑绿 ≠ 类型绿」是同一族错误，今晚第三次出现。
+- 归属：`validation/README.md` 那半句归 BE2（他正在写 `auth` 批次，我一改就撞），**台账这半句归我**，已在此记死。
+
+**纪律二：测试文件合并前先看 `git status`**
+
+- 工作树里有任何人未提交的 `validation/<module>/`，`covered` 就被抬高，回执里的数字是假的（BE2 那轮不移动会读成 42，实际 38）。
+- 配套的「报数三要素」见 §108：**哪个 SHA、哪棵树、树是否干净**。
+
+**待合两笔（都是 test-only、产品 0 行，等独立计数）**
+
+```
+e250dc13  connections 422 11 格   父 fecb682   +23 conftest / +159 test   → 合后 422 38→49
+9af3d21   announcements 403 1 格  父 31810cc   +56 单文件                 → 合后 403 89→90
+```
+
+`9af3d21` 我自己复核过：父 `31810cc`、`git diff 9af3d21^ 9af3d21` = `56 0` 单文件、对 main 的产品面（`Service/app`、`Service/contracts`）0 行、`merge-tree` exit 0。**这两笔合入后基准 SHA 会再变两次**，每次我都会把新 SHA 写进本节的下一条。
+
+**今晚第四个「不同源相减」的变体：`merge-tree` 的 SHA 也绑 base**
+
+同一个 tip `9af3d21`，我问了两次、得到两个不同的合并树，**两个都是对的**：
+
+```
+git merge-tree --write-tree 31810cc 9af3d21  → 4d722bf3a2df1d46d5db5795eec2b5cb627009ef   ← QA 报的那个
+git merge-tree --write-tree e56cce9  9af3d21  → d12272cac8906e0ccf8179b59dc62c39d59ba9ec   ← 现在 main 的那个
+```
+
+差别只是 base 从 `31810cc` 前进到 `e56cce9`（我 §108 的台账笔）。**所以「合并树对不上」先别怀疑谁报错，先看两边 base 是不是同一个 SHA**——这正是「报数三要素」里第一条要写「哪个 SHA」的原因。报 `merge-tree` 结果时必须连 base 一起报，否则下一个核对的人会拿两个机制上都正确的数互相打假。
+
+**又一次印证**：`git merge-tree` 在 base 前进后重算，是**正常现象**，不是冲突。§103 我给 PASS 报 `5795a2a8`、Arch 报 `9f61400` 那次也是同类（base 不同），当时没写清，现在补上这条。
