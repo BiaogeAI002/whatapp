@@ -740,3 +740,20 @@
   git ls-tree main -- docs/quality/TEST-PARALLEL-PREFLIGHT.md   # 有输出
   git show 9cb9b6d:docs/quality/TEST-PARALLEL-PREFLIGHT.md | grep -c "workspace/plan"   # 期望 0
   ```
+
+## 二十八、2026-11-27 晚（十八）预勘测补注与 README 索引（已合；含一处 SHA 口径更正）
+
+- 登记人：计划Plan。本节补两件，并**更正第二十七节的一处引用口径**（那里只记了 `9cb9b6d` 的 +86，而该清单实际有两笔）。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| （同上一笔，补注提交） | `6a52596bc008daf21ca60ef9ef83b93854a79836`（父 `9cb9b6d`） | 给清单补 4 行：**被否决写法及理由**（只在 `_url()` 拼后缀 → 三处三个库）、**`.env` 优先级注记**（进程环境变量高于 `.env`） → **内容以 `6806155` 进 main** | `git show --numstat 6a52596` = `4 0`；`git diff --numstat 0666ae0 6a52596` = **`90 0`（累计）**。**引用口径**：说「清单以 tip `6a52596` 为准」可以，**不能说「`6a52596` 新增 90 行」**（它自己只 +4，主体在 `9cb9b6d` +86） | **已合**；指针保留 |
+| `docs-idx-xdist-6d2f` | `700c324e5d796e6c0344fefc33cb39a2ced9c801` | `docs/README.md` **+1/−0**：补 11.6 索引，指向 `quality/TEST-PARALLEL-PREFLIGHT.md`，并注明「**本文件是改动清单，不是测试结果**」 → **内容以 `390b5fe` 进 main** | `git show --numstat 700c324` = `1 0`；合后 docs-check **267 路径 / 0 缺失 / 0 错误 / exit 0**，11.1–11.6 六条索引齐全；`traceability.json` 未动（`traceability_paths_checked` 仍 267） | **已合**；worktree 待 Docs 移除；**指针保留** |
+
+- **更正（第二十七节）**：那一行写的「`9cb9b6d`（+86）→ 内容以 `a031821` 进 main」**在事实上正确但不完整** —— 清单还有 `6a52596` 一笔未记；完整表述应为「清单主体 `9cb9b6d` +86，补注 `6a52596` +4，累计对 `0666ae0` 为 **+90**」。
+- 复现本节证据的命令：
+  ```bash
+  git show --numstat 6a52596                              # 4 0
+  git diff --numstat 0666ae0 6a52596                      # 90 0（累计）
+  git grep -c "TEST-PARALLEL-PREFLIGHT" main -- docs/README.md   # >=1
+  ```
