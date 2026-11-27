@@ -2959,3 +2959,35 @@ client.get(path)                             → []                             
 **④ 对我自己的约束再加一条**
 
 「待合 / 待做」这类状态落笔前，先跑 `git log --oneline -1` 与 `sha_facts` 确认它**现在仍未发生**；提交完再记 `HEAD^`，父提交与我写文时看到的 main 不一致就在节内写明「落地时 main 已前进到 X」。（`§113` 那次就是这么错的。）
+
+## §116 · 2026-11-28 06:1x · 补 **13 棵的全路径清单**（`remove_worktree.sh` ③ 用 `grep -F` 比对的是 worktree 全路径，光有树名会被拒）
+
+**为什么补这一节**：`scripts/remove_worktree.sh:72` 是
+
+```
+git -C "$REPO" show "main:$ARCHIVE_PATH" | grep -Fq -- "$real" && registered=yes
+```
+
+其中 `$real = realpath -e <目录>`。§111/§112 的表里只有**树名**（`qa-401q-c4b8`），没有 `/var/tmp/qa-401q-c4b8` 这个整串，所以 `grep -F` 命中不了——我实测过：`qa-401q-c4b8` 与另外 11 棵都返回 `hit_exit=1`，只有 `qa-merge9-4b18` 因为别处出现过全路径而偶然命中。**运维那句「登记表里只写了一棵树的全路径」就是这个原因，不是脚本问题。** 这一节把 13 条全路径补齐。
+
+下面 13 行每条都是一个 worktree 的全路径，已逐个 `realpath -e` 解析、并确认出现在 `git worktree list --porcelain` 里（各命中 1 次）：
+
+```
+/var/tmp/qa-401q-c4b8
+/var/tmp/qa-403v-7e2c
+/var/tmp/qa-409c-8e5d
+/var/tmp/qa-409d-31b7
+/var/tmp/qa-409dl-7a35
+/var/tmp/qa-422v-4f21
+/var/tmp/qa-428s-7b12
+/var/tmp/qa-asg-4f27
+/var/tmp/qa-fe2cov-5d29
+/var/tmp/qa-flk2f-8d05
+/var/tmp/qa-merge9-4b18
+/var/tmp/qa2-be2422-3a6c
+/var/tmp/qa2-conn2422-6d1b
+```
+
+**判据不变**（§111）：`cherry=0` **且** 文件层独有文件数 = 0；**分支指针一条不动**。本节只补可命中的路径字符串，不改变任何删除判据。
+
+**与 SIGPIPE 那条的关系**：路径补齐后，③ 仍会受 `pipefail` + `grep -q` 的 SIGPIPE 影响（2868 行的文件必然触发，`git show` 返回 141 → 管道判失败）。两件事要一起修好才能清：**路径可在表里命中** + **脚本不再假拒绝**。运维的修法我只认两个证据：修前 `qa-merge9` 被拒且留下 `PIPESTATUS=141 0` 原文；修后同一棵被接受、`EXIT=0`，且**未登记的另一棵仍被拒**。
