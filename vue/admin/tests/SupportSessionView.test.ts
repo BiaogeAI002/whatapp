@@ -15,7 +15,11 @@ beforeEach(() => {
   vi.spyOn(api, 'listSupportMembers').mockResolvedValue({ data: [], page: { limit: 20, next_cursor: null }, trace_id: 'members' })
   vi.spyOn(api, 'listSupportOrganizations').mockResolvedValue({ data: [], page: { limit: 20, next_cursor: null }, trace_id: 'orgs' })
 })
-afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+afterEach(() => {
+  wrappers.splice(0).forEach(wrapper => wrapper.unmount())
+  // 与其它视图用例一致：toast 挂在 body 上，必须逐条移除，否则下一条用例会读到上一条的提示
+  document.querySelectorAll('.el-message').forEach(node => node.remove())
+})
 function render() {
   const wrapper = mount(SupportSessionView, { global: { plugins: [ElementPlus] } })
   wrappers.push(wrapper)
@@ -45,5 +49,43 @@ describe('S page direct navigation', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('未建立或已失效')
     expect(wrapper.text()).not.toContain('支持范围内成员')
+  })
+})
+
+describe('S session exit', () => {
+  it('exits the S session from the page and returns to the unauthenticated notice', async () => {
+    const logout = vi.spyOn(api, 'logoutSupportSession').mockResolvedValue(undefined)
+    const wrapper = render()
+    await flushPromises()
+
+    const exit = wrapper.findAll('button').find(button => button.text() === '退出 S 会话')
+    expect(exit).toBeDefined()
+    await exit!.trigger('click')
+    await flushPromises()
+
+    // 退出用的是服务器此刻返回的自身 S 会话 ID，不是内存里的旧值
+    expect(logout).toHaveBeenCalledWith('support-1')
+    expect(supportAuthStore.status).toBe('unauthenticated')
+    expect(document.body.textContent).toContain('S 支持会话已退出')
+    expect(wrapper.text()).toContain('未建立或已失效')
+    expect(wrapper.text()).not.toContain('支持范围内成员')
+  })
+
+  it('keeps the S session on screen when the exit call fails and shows the failure', async () => {
+    vi.spyOn(api, 'logoutSupportSession').mockRejectedValue(
+      new ApiError('INTERNAL', '退出服务不可用', 500),
+    )
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('S 已建立')
+
+    const exit = wrapper.findAll('button').find(button => button.text() === '退出 S 会话')
+    await exit!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('退出服务不可用')
+    // 失败不能假装退出成功：会话仍在、也没有成功提示
+    expect(supportAuthStore.status).toBe('authenticated')
+    expect(document.body.textContent).not.toContain('S 支持会话已退出')
   })
 })
