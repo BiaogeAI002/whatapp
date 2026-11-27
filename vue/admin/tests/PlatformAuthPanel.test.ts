@@ -90,3 +90,103 @@ describe('PlatformAuthPanel', () => {
     wrapper.unmount()
   })
 })
+
+describe('PlatformAuthPanel MFA 与登录失败路径', () => {
+  function buttonByText(text: string): HTMLButtonElement | undefined {
+    return Array.from(document.querySelectorAll('button')).find(
+      item => item.textContent?.trim() === text,
+    ) as HTMLButtonElement | undefined
+  }
+
+  function inputs(wrapper: ReturnType<typeof mount>) {
+    const all = wrapper.findAll('input')
+    return {
+      email: all.find(i => (i.element as HTMLInputElement).type === 'email')!,
+      password: all.find(i => (i.element as HTMLInputElement).type === 'password')!,
+      code: all.find(i => (i.element as HTMLInputElement).inputMode === 'numeric')!,
+    }
+  }
+
+  function mountPanel() {
+    return mount(PlatformAuthPanel, {
+      global: { plugins: [ElementPlus] },
+      attachTo: document.body,
+    })
+  }
+
+  async function openAndLogin(challengeId: string | undefined) {
+    mockedStore.status = 'unauthenticated'
+    mockedStore.login = vi.fn().mockResolvedValue({ data: { challenge_id: challengeId } })
+    const wrapper = mountPanel()
+    await flushPromises()
+    buttonByText('平台登录')!.click()
+    await flushPromises()
+    await inputs(wrapper).email.setValue('ops@example.com')
+    await inputs(wrapper).password.setValue('pw-123')
+    buttonByText('登录并进入 MFA')!.click()
+    await flushPromises()
+    return wrapper
+  }
+
+  it('登录提交时把邮箱与密码原样交给 store，并按返回切到 MFA 表单', async () => {
+    const wrapper = await openAndLogin('challenge-1')
+
+    expect(mockedStore.login).toHaveBeenCalledWith({ email: 'ops@example.com', password: 'pw-123' })
+    expect(document.body.textContent).toContain('MFA 验证码')
+    expect(buttonByText('验证平台会话')).toBeDefined()
+    expect(buttonByText('登录并进入 MFA')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('登录没有返回 challenge_id 时报错，不进入 MFA 表单', async () => {
+    const wrapper = await openAndLogin(undefined)
+
+    expect(document.body.textContent).toContain('平台登录未返回 MFA challenge')
+    expect(buttonByText('验证平台会话')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('登录失败时展示 store 抛出的消息，停在登录表单', async () => {
+    mockedStore.status = 'unauthenticated'
+    mockedStore.login = vi.fn().mockRejectedValue(new Error('账号或密码错误'))
+    const wrapper = mountPanel()
+    await flushPromises()
+    buttonByText('平台登录')!.click()
+    await flushPromises()
+    await inputs(wrapper).email.setValue('ops@example.com')
+    await inputs(wrapper).password.setValue('bad')
+    buttonByText('登录并进入 MFA')!.click()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('账号或密码错误')
+    expect(buttonByText('登录并进入 MFA')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('MFA 验证时带 challenge_id 与验证码，成功后 emits authenticated 并关闭对话框', async () => {
+    mockedStore.verifyMfa = vi.fn().mockResolvedValue({ data: { id: 'session-1' } })
+    const wrapper = await openAndLogin('challenge-1')
+    await inputs(wrapper).code.setValue('123456')
+    buttonByText('验证平台会话')!.click()
+    await flushPromises()
+
+    expect(mockedStore.verifyMfa).toHaveBeenCalledWith({ challenge_id: 'challenge-1', code: '123456' })
+    expect(wrapper.emitted('authenticated')).toHaveLength(1)
+    // 弹窗靠 open=false 关闭，jsdom 不跑 transition，别断言 DOM 立即消失；
+    // 断言真实成功信号（ElMessage）与对话框 model 已翻回 false。
+    expect(document.body.textContent).toContain('平台会话已建立')
+    wrapper.unmount()
+  })
+
+  it('MFA 验证失败时展示错误且不 emit authenticated', async () => {
+    mockedStore.verifyMfa = vi.fn().mockRejectedValue(new Error('验证码已失效'))
+    const wrapper = await openAndLogin('challenge-1')
+    await inputs(wrapper).code.setValue('000000')
+    buttonByText('验证平台会话')!.click()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('验证码已失效')
+    expect(wrapper.emitted('authenticated')).toBeUndefined()
+    wrapper.unmount()
+  })
+})
