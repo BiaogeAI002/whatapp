@@ -1,5 +1,36 @@
 # 文档工作记录
 
+## 2026-11-27：修 vue-tsc 5 处 fixture 类型错误（`5fcb026` → `01d56c2`）+ 终局五条全绿
+
+- `main@01d56c2`（merge commit，父 `c95be74` + `5fcb026`；修复提交 `5fcb026` 父 `c8f3853`）：
+  2 文件 **+5/−1** —— `vue/admin/tests/ConversationView.test.ts` **+4**、
+  `vue/admin/tests/PlatformAuthPanel.test.ts` **+1/−1**。**test-only，产品代码 diff 0**。
+- 修的是什么：ConversationView 的会话 fixture 补 `visitor_session_id`、三条消息 fixture 补 `version: 1`；
+  PlatformAuthPanel 的 `mockedStore.status = 'anonymous'` 改成合法字面量 `'unauthenticated'`
+  （`'anonymous'` 不在 `PlatformAuthStatus` 联合类型里）。这 5 处是 `28963ee` / `b5efff8` 测试夹具的遗留，
+  **vitest 不做类型检查所以一直是绿的**，最早由测试QA 在 `cdc29b7` 上发现的 E501 之后暴露出来。
+- 终局五条（测试QA 在独立检出 `/var/tmp/qa-final5-01d56c2` 绑定 `01d56c2` 实跑；跑前/跑后同 SHA
+  `01d56c2747703067265547ae480e5549690e2362`，dirty 只有 `?? node_modules` / `?? Service/.venv` 软链）：
+  - **check-fast exit 0**（59s）：脚本单测 66 OK、后端单测 462 passed、`ruff` All checks passed、
+    `mypy` 236 文件无问题、6 个 workspace lint 全 Done、**typecheck 全 Done（`vue/admin` Done）**、
+    `pnpm test`：admin **80 files / 517 passed**、api-client 66、ui 1、daili 2、vuedemo 2。
+  - **contracts** `REQUIRE_MYSQL_TESTS=1`、专库 `wa_qa_final5_01d56c2_test` →
+    **`102 passed, 2 warnings in 41.76s`，exit 0**。
+  - **docs-check exit 0**：267 路径 / 0 缺失 / 0 错误。
+  - **alembic heads exit 0**：单头 `f6c1d4b8e3a7`。
+  - **db_remaining 0**（先查同名库不存在才建，跑完精确 DROP 后复查）。
+- 证据：`/var/tmp/qa-final5-01d56c2-ev/` —— `check-fast2.log`、`contracts.log`（尾行 102 passed /
+  41.76s）、`docs-check.log`、`heads.log`（`f6c1d4b8e3a7 (head)`）、`summary.json`
+  （`before`/`after` 同为 `01d56c2…`、`exit: 0`、`db_remaining: "0"`、43.61s）。
+  Chief 合后复核过同组数字（HEAD、工作区干净、无 pytest 在跑、库已 DROP 计数 0）。
+- 过程说明（照实记）：QA 第一次 check-fast **exit 2**，原因是它的检出只软链了 admin 的 `node_modules`，
+  `vue/daili`、`vue/moban/vuedemo` 缺依赖报 `eslint: not found`——**环境失败，不是代码失败**；
+  补齐依赖后 exit 0。这与 `5fcb026` 本身的类型修复是两件事。
+- 发布判定：绑定 `01d56c2`（五项全绿）。其后合入的 `8bb4c99`（归档表登记，docs-only +21）不改产品/测试
+  代码，也**不改这个判定**；下一笔改动须重新绑自己的 SHA，不能拿 `01d56c2` 的计数顶。
+- not_run：我本人未跑 vitest / `vue-tsc` / pytest（不跑重测试），上述计数引自 QA 回执并注明来源 SHA 与
+  证据路径；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：T04 行契约计数补时点标注（`182723b5` → `c8f3853`）
 
 - `main@c8f3853`（merge commit，父 `3096b47` + `182723b5`；提交 `182723b5` 父 `bb67a8a`）：
