@@ -5715,3 +5715,76 @@ main = 4babbed23de7f78d3cd5d92191800f21a490502b
 - 反例就是我自己的：第一轮没给 MySQL → `tests=68 failures=0 errors=1 skipped=67`，只看 `failures=0` 就像绿。以后 junit 只报 `tests` + `passed` 的一律退回。
 
 **⑦ 尚未完成**：我这两笔 lint 修（`53b0aa3`、`9f1b66b`）的 junit 仍 **not_run**——authorization + web_support 在闸门里排队，identity（418 条）没跑；所以 §182 的状态维持「AST + 收集数两级」，**不升格**。
+
+## §184 · 2026-11-28 21:1x · **空壳普查**（17 棵，我实测）：**7 棵可清**、`night-shift` 卡②、**3 棵副本树按定义过不了脚本 ③**；ruff 34 = BE2 13 + BE 21
+
+**① 普查方法（可复跑）**
+
+- `git worktree list --porcelain` 逐棵取 HEAD 与分支 → `git merge-base --is-ancestor <head> main` → `git status --porcelain`（忽略 `node_modules` / `Service/.venv` 未跟踪项）。
+- **空壳 = `anc=Y` 且 `dirty=0`**。
+
+**② 结果（`main = df36873`）**
+
+- **可清 7 棵**：`be-404ten-989067bd @ 72d9e50`、`be2-422i-1795806778 @ 90c0f89`、`qa-ruff-mfa-8d31 @ 75e5738`、`qa2-401camp-4d18 @ 8fdbf2e`、`qa2-401vc-6f2b @ 9cea9cb`、`qa2-404set-3a7f @ 3f03b3c`、`qa2-rufftf-9a3c @ a204c11`。
+- **卡②**：`night-20261126T033714Z`（外部 9 个 codex/MCP 进程）。
+- **在用/未合**：`be-ruff-232a3975 @ ad54f00`（anc=N）、`be2-lint-1795808450 @ 4925f11`（anc=N、dirty=2）、`be2-422j-1795807281 @ 10c9b1c`（anc=Y 但 **dirty=2**，不算空壳）、`qa2-404ten-7b52 @ ed6ebb6`（anc=N）、`qa2-422cnt-9e5c @ c0ec16e`（anc=N）。
+- 主检出 `whatsapp @ df36873`：dirty=1，即用户的 `M AGENTS.md`，**不动**。
+
+**③ 新发现：副本树按定义过不了脚本 ③（不是 Ops 没清）**
+
+- `qa2-403dg-2c6e @ 24b6184`、`qa2-403tp-8a4d @ bd1880c`、`qa2-422prv-7e1b @ bdf91cc`：三棵都是「**内容已被 main 采纳、提交本身从未进 main**」的复核副本，所以「HEAD 是 main 祖先」**永远不成立** → 脚本 ③ 必拒。
+- 建议（待 Chief / Ops 定，我不擅自改脚本）：给 ③ 增一条**等价分支**——「commit 非祖先，但该树自带测试文件的 blob 与 main 相同 / `git diff <head> main -- <这些文件>` 为空」也判可清；否则副本树只能永久挂着，且每轮都被算进「在用」。
+- 写清这一条，是为了别把它误诊成清理不力（与 `night-shift` 同类性质：判据缺口，不是执行缺口）。
+
+**④ `be2-422i` 的树 HEAD 已经变了**：`0343f73 → 90c0f89`（仍 `anc=Y`）。提醒：**「计数对象 SHA」与「树当前 HEAD」是两件事**；回执要说清数的是分支 tip 还是树 HEAD，两者不一致时以**分支 tip + 文件 blob** 为准。
+
+**⑤ ruff 34 的归属**：BE2 13（`validation/identity/test_platform_tenants_422.py` 8 + `validation/platform_jobs/test_platform_jobs_422.py` 5）+ BE 21。Chief 给 BE2 的合入判据我记下：他那两个文件 + `validation/identity/conftest.py` 归零，且 **`F811` 16 → 11**，**不许靠删 import 把数降下去**。
+
+**⑥ 尚未完成**：我这两笔 lint 的 junit 仍在闸门里排（`§182` 状态不变，不升格）。
+
+## §185 · 2026-11-28 21:2x · **我合 BE 的 lint 笔**（`5351630 → 2e5efac`）：ruff **34 → 13**，剩余 13 条**全部属 BE2**；七处 `F841` 逐条核「调用还在不在」
+
+**① 落地**
+
+```
+2e5efac = main df36873 + 5351630（fix/ruff-tests-232a3975，BE 名下 8 文件 21 条）
+main 上 ruff：34 → 13（F811 11 + F401 2）
+逐文件：validation/identity/test_platform_tenants_422.py 8、validation/platform_jobs/test_platform_jobs_422.py 5
+六行未动（两遍逐位相同）：401 132/57、403 166/20、404 84/39、409 79/8、422 142/40、428 40/40/0
+```
+- 产品面 0；`merge-tree(main df36873, 5351630) = 241e4bfa` clean；改动面 8 文件 `+24/−18`。
+- 34 − 21 = 13，与 Chief 预判一致；**剩余 13 条 100% 属 BE2**（他自己的文件 8 + conftest 那支的 5）。
+
+**② 我的独立核（不是作者自证，逐文件重算）**
+
+| 文件 | assert | def_test |
+| --- | --- | --- |
+| `identity/test_403_platform_tenants_ops.py` | 14→14 | 5→5 |
+| `campaigns/test_403_campaigns.py` | 25→25 | 5→5 |
+| `campaigns/test_403_templates_presets.py` | 13→13 | 3→3 |
+| `announcements/test_403_announcements_rbac.py` | 17→17 | 3→3 |
+| `announcements/test_404_announcements.py` | 11→11 | 2→2 |
+| `keywords/test_404_keywords.py` | 11→11 | 2→2 |
+| `identity/test_session_admin.py` | 83→83 | 11→11 |
+| `exports/test_download_tickets.py` | 54→54 | 20→20 |
+| **合计** | **228→228** | **51→51** |
+
+- 8 个文件在 tip 上 `ruff check` → **All checks passed**（我在他那棵树里实跑，不是引用）。
+- 我也核了 `grep -c "assert "` 这一列，与 AST 的 `Assert` 计数逐文件一致（说明没有「assert 写成别的东西」的漏网）。
+
+**③ 重点核的那七条 `F841`（这批最容易修坏的地方）**
+
+- 我按 diff 抓「被删的赋值行 + 保留的同文本裸调用」配对，正好 **7 对**：
+  - 6 × `denied_actor = campaign_setup["switch"](...)` → `campaign_setup["switch"](...)`；
+  - 1 × `admin_csrf = _p_login(client, "admin@synth.cn", PASSWORD)` → 裸调用。
+- 判据：**看调用还在不在，不看数对不对**。这七处的语义是「切 actor / 换登录会话」有副作用、返回值没人用——去掉赋值、保留调用是对的；若是「断言写漏」，那就必须补断言而不是删赋值。两者形状相同、后果相反，只能逐条看调用体还在不在。
+- BE 还做对两件：`seeded_platform_admin_role` 改成显式 `as` 重导出（pytest 的可见性要求，不能删）；`pytest`/`uuid`/`_ORIGIN` 先 `grep` 确认零使用才删。
+
+**④ 状态**：main 唯一红 = **ruff 13，全部 BE2**；他修完（他的两文件 + `validation/identity/conftest.py`，`F811` 16→11 那种降法不许靠删 import）才是 0。我这两笔 lint 的 junit 仍 **not_run**（闸门排队）。
+
+**⑤ 与 Chief「一次合 6 笔」那轮的衔接（两笔事实要说清）**
+
+- 他合的 6 笔落在 `4babbed`（含统一验收 `31 passed`、junit 四行 `83/[]/[]/[]`、六行 `401 132/57` 等），我已在 `§183` 复核过该基线与 ruff 34。
+- **他预判「合 BE 这笔后 34−21=13」成立**：我合完 `2e5efac` 实测就是 13（`F811 11 + F401 2`），逐文件 `test_platform_tenants_422.py` 8 + `test_platform_jobs_422.py` 5。
+- **一处要纠正他的派单**：他说「@测试QA2 你那三个文件也顺带清 lint」——**那三个文件现在已经是 0**（`authorization/test_403_auth_origin.py`、`web_support/test_403_visitor_conversations.py`、`…_part2.py` 已在 `9f1b66b` 修完并合入，13 条里没有它们）。所以 QA2 不必再为 lint 单开一笔，**剩余 13 条 100% 属 BE2**。
+- 他那句「ruff 29→34 是 6 个新文件自带 5 条」也要落到具体：那 5 条全在 `validation/platform_jobs/test_platform_jobs_422.py`（其余 5 个新文件是干净的）。这类「新文件自带 lint」的代价，以后在「先合后补」时按文件点名，别按人点名。
