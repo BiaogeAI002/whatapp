@@ -863,3 +863,23 @@
 
 - **一处命名更正**：第三十二节把 `495d743` 那行标成「`test/d11-mime-canonical-15e2`（平行变体）」，**该分支实名是 `qa/d11-accent-seed`**；本节按实名登记，两处指向同一 tip，不冲突。
 - 说明：以上 10 支**全部保留指针**，删除日期留空。`fe2-component-tests-3`、`qa/d11-accent-seed` 标「废弃」也不等于现在可以删——删前仍按 9.5 走用户授权 + worktree 占用/脏状态核对。
+
+## 三十四、2026-11-27 深夜归档（4 支落地 + 5 支内容已在 main / 已是 main 祖先；1 支 amend 作废）
+
+- **收录范围**：`clean_tables` 收尾这一轮（`939ece3` 及其文档侧收尾）里落地的 4 支、内容已在 main 的 2 支、已是 main 祖先的 3 支，外加 1 支 amend 产生的游离提交。**全部保留指针**，删除日期留空——删除仍按 9.5 走用户本人授权 + worktree 占用/脏状态核对，本节不授权任何删除。
+- **本批落地顺序**（`main`）：`2f2dc8f`（`939ece3`）→ `c8a6828`（`d28efd4`）→ `ee7ec35`（`455b75c`）→ `9f405b3`（`7fabfcc`）。
+
+| 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `fix/be-clean-tables` | `939ece31181179dbb922ac3adca6dd35429eaac8` | 合并提交 `2f2dc8f`（父 `8e54a00`）；`Service/tests/conftest.py` **`81 83`**，**产品代码 0 行**；落地树 `f79bae3`；验收三处：`privacy`+`conversations` **284 passed**（运行树 `e1ec368` 与落地树代码面 0 行）、`retention` **9 passed**（xml `tests=9/failures=0/errors=0/skipped=0`）、`contracts` **102 passed**（只证未被连带打坏） | 已合·待删 | |
+| `test/provider-errors-7a3c` | `d28efd4897056e7fb4155b63aac71f6554416b25` | 内容以 **squash** 落地 `c8a6828`（非 merge，故 `merge-base --is-ancestor` 为 false，判「已合」须绑 `c8a6828`）；`vue/admin/tests/ProviderConfigsView.test.ts` **`171 9`**，产品 `vue/admin/src`/`packages`/`Service` 各 0 行；QA 独立计数在落地树 `886c9bc` 上：单文件 `6 passed`、admin 全量 **`80 files / 536 passed`**、`vue-tsc --noEmit` exit 0 | 已合·待删 | |
+| `docs/work-log-clean-tables` | `455b75c1945847287db1b739976e943dd1773ebc` | 落地 `ee7ec35`；`docs/WORK-LOG.md` **`39 0`**，条目 **268**，记 `939ece3` 静态 74 张名单改按 `information_schema` 动态清 83 张与三处验收；`contracts` 耗时标成 `26993f4` 版出处、`36.02s` 标「口述无日志」 | 已合·待删 | |
+| `docs-preflight-lim-e2b8` | `7fabfcca8a68f542de000ed41a23c7ebf36543d6` | 落地 `9f405b3`；`docs/README.md` **`1 1`** + `docs/quality/TEST-PARALLEL-PREFLIGHT.md` **`2 2`**：把「三个夹具实现不用改」收窄到**仅在 xdist 范围内**，并点名 `clean_tables` 清表名单另有 `939ece3` 修复 | 已合·待删 | |
+| `docs-test-assertion-audit` | `cec30c12e21027407a2267899e1de5452d4821ef` | **内容已在 main**（`0759494`），提交不同：`docs/quality/TEST-ASSERTION-AUDIT.md` 在 main 与该 tip 上 blob **同为 `c6cfd8f…`**、`git diff --numstat` **0 行** ⇒ 不重复合 | 内容已合·待删 | |
+| `docs-debtg11-5c7d` | `60be8c42997f54c7b18a825d963f9b3752a311f1` | **内容已在 main**：G11 行（`files.detected_mime` 读侧字节比较只由写入期 CHECK 兜）在 `docs/delivery/DEBT-LEDGER.md:59` 为现行文本；该 tip 自身只改该文件 **`2 0`** ⇒ 不重复合 | 内容已合·待删 | |
+| `docs-arch-thirtyone-batch31-c4d7` | `48e4f8ea56d79c442c09c1df76c5cb3a58d0bef5` | **已是 main 祖先**（经 `42bd46e` 合入），只改 `docs/delivery/BRANCH-ARCHIVE.md` **`14 0`** | 已合·待删 | |
+| `docs-arch-thirtytwo-arch32-e9b4` | `3e4d05ab8da559194cc0d4e6b9b49d48d94cc835` | **已是 main 祖先**（经 `5c95cbc` 合入），只改 `docs/delivery/BRANCH-ARCHIVE.md` **`13 0`** | 已合·待删 | |
+| `docs-archive-e5-stale` | `ff1ed38c6fd60cc955ad0d24392006b8daaeb7d2` | **已是 main 祖先**，只改 `docs/delivery/BRANCH-ARCHIVE.md` **`8 6`**（E5 两支转归档候选 + 补登 FE 两批页面测试分支） | 已合·待删 | |
+
+- **一支 amend 作废、不登记为分支**：`611a90b9f8701479fff7ef5509078c6a3211580b`（`docs/work-log-clean-tables` 的旧 tip，父 `2f2dc8f`，`docs/WORK-LOG.md` `36 0`）已被 `455b75c` 取代（只改 `contracts` 那条的耗时出处与 `36.02s` 的口述标注）。`git branch --contains 611a90b` 与 `git for-each-ref --contains 611a90b` **均为空** ⇒ **无指针、作废**，不要按分支登记、也不要删任何东西。
+- **核对命令（本表数字可复算）**：`git diff --numstat 8e54a00 2f2dc8f -- Service/tests/conftest.py`（= `81 83`）；`git show --stat c8a6828`（= `171 9` 单文件）；`git diff --numstat ee7ec35^ ee7ec35`（= `39 0` `docs/WORK-LOG.md`）；`git diff --numstat 9f405b3^ 9f405b3`（= `1 1` + `2 2`）；`git rev-parse main:docs/quality/TEST-ASSERTION-AUDIT.md cec30c1:docs/quality/TEST-ASSERTION-AUDIT.md`（两边同为 `c6cfd8f…`）；`git branch --contains 611a90b`（空）。
