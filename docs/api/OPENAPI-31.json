@@ -4665,6 +4665,9 @@
           "404": {
             "$ref": "#/components/responses/Err404"
           },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
           "500": {
             "$ref": "#/components/responses/Err500"
           },
@@ -4800,6 +4803,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
           },
           "428": {
             "$ref": "#/components/responses/Err428"
@@ -5005,6 +5011,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
           },
           "500": {
             "$ref": "#/components/responses/Err500"
@@ -5256,6 +5265,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Err404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
           },
           "500": {
             "$ref": "#/components/responses/Err500"
@@ -5629,6 +5641,9 @@
           "409": {
             "$ref": "#/components/responses/Err409"
           },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
           "429": {
             "$ref": "#/components/responses/Err429"
           },
@@ -5700,6 +5715,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
           },
           "429": {
             "$ref": "#/components/responses/Err429"
@@ -5773,6 +5791,9 @@
           "409": {
             "$ref": "#/components/responses/Err409"
           },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
           "429": {
             "$ref": "#/components/responses/Err429"
           },
@@ -5841,6 +5862,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Err404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
           },
           "500": {
             "$ref": "#/components/responses/Err500"
@@ -6278,6 +6302,9 @@
           "404": {
             "$ref": "#/components/responses/Err404"
           },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
           "500": {
             "$ref": "#/components/responses/Err500"
           }
@@ -6353,6 +6380,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
           },
           "428": {
             "$ref": "#/components/responses/Err428"
@@ -6650,6 +6680,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Err404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
           },
           "500": {
             "$ref": "#/components/responses/Err500"
@@ -7266,6 +7299,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Err404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
           },
           "500": {
             "$ref": "#/components/responses/Err500"
