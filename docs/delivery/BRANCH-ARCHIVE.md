@@ -1066,3 +1066,15 @@
 - **计数（测试QA 独立跑，树 `1049b3cc`）**：`14 passed, 2 warnings in 21.80s`、`PYTEST_EXIT=0`、junit `suites=1 tests=14 failures=0 errors=0 skipped=0`；四行 `[clean_tables]` 全 `[]`；专库 `wa_qa_cp8_6f42_…_test` 建时回查 1 行、跑完 `conns=0` 按全名 DROP；证据 `/home/biaogeai002/.dsh/bot/workspace/qa-cp8-6f42/`。
 - **第 8 处的定案证据（状态码同、文案翻转，用例抓的是文案）**：把 `content_presets/schemas.py:18` 的 `raise` 换成 `pass` 后重跑整个文件 —— `1 failed, 13 passed`，唯一失败 `test_content_presets_rejects_invalid_variable_key_format`，断言原文 `assert 'invalid key' in '{"error":{"code":"VALIDATION_FAILED","message":"variable_keys 必须与正文占位符完全一致"}}'`、`Response [422 Unprocessable Entity]`。⇒ 这条用例的有效性判据是 **422 detail 文案翻转**，不是状态码翻转；**不许因为它断言字符串就当成“无意义断言”删掉**。
 - **记账口径**：本笔之后 `content_presets` 的 8 处分支**全部有真实 RED**，台账不再出现「等价守卫 / 无独立可观测行为」这类写法。
+
+## 四十七、2026-11-27 夜间台账（三笔断言强度终审结论 + `f9150f5` 阈值裁定）
+
+| 笔 | 终审 | 判据要点（架构Arch 原文，均可复算） |
+| --- | --- | --- |
+| `f37a244` | **PASS** | 守卫在 `content_presets/schemas.py:18`（`raise ValueError("variable_keys contains an invalid key")`）；`["Bad-Key"]` 能过 pydantic，落到 `service.py:46` 返回 422 + `variable_keys 必须与正文占位符完全一致` ⇒ `"invalid key" in response.text` 变红。**状态码不变、文案翻转**。假红风险：`response.text` 是原始响应体，detail 由 str 变 list 不影响，唯一绑定是文案本身（留给契约）。 |
+| `cffe2925` | **PASS（四条全过）** | ① `javascript:` 链接：`SettingsView.vue:81` `safeFooterLink` 对非 http/https 返 `''`，模板落 `<span>`；改 `return value` 即红。② 带凭据：`URL.username/password` 非空即拒。③ 版本条：删「激活后写 active」→ bar 仍 v1 → 红；**注意 `not.toContain('v1')` 不可推广到 revision 10+（"v10" 含 "v1" 会假红）**。④ 表头 7 列：`ConsentsView.vue:291-306` 只有一张 `el-table`，先滤 Element Plus 的 gutter th 再 `toEqual`，改「证据引用→证据」即红。被删的两条 `not.toContain('营销发送'/'公开订阅确认')` 确实恒真，删它不减少可失败性。 |
+| `f9150f5` | **PASS（注释必须改）** | 串行：仅 `_CLEAN_TABLES is None` 时进，xdist 未装时 `numprocesses` 不存在 → None → 不打印，逐字节不变；`-n 2/4`：controller 恒 None、`processes>1` → 恰好一行后 `return`（其后本也只是 `_DB_URL is None` 的 return，不截断）；`-n 1`：起 gw0 但 controller None、`processes=1` → 零行，**改前同样是零行**；`-n auto` 在 xdist 3.8.0 configure 阶段已归一化成 int（`plugin.py:310-316`）。**注释那句「`-n 1` 与串行保持逐字节不变」是错的**（串行打四行、`-n 1` 零行），应改为「`-n 1` 与改前一致（零行）；串行不受影响」。 |
+
+- **`schemas.py` 行号速查（防复算错，今晚已经有人按错行号判过一次）**：`:14` 数量上限（`at most 20`）、`:16` **重复键**（`must be unique`）、`:17-18` **key 格式守卫**（`invalid key`）。**删 `:16` 这条用例不会红**，只有 `:18` 会让它红——Arch 这次纠正的就是这一点。
+- **阈值裁定（Chief 2026-11-27）**：`f9150f5` 里 `processes > 1` 改为 **`>= 1`**。理由就是守卫目的本身：`-n 1` 下四行同样静默消失，阈值留在 `>1` 等于给自己留一个静默洞；串行时 `numprocesses` 是 `None`，不会误报。后续小笔由 后端BE2 开，须附两条证据（串行输出与改前逐字节一致、`-n 1` 下出现一行显式 `SKIPPED (xdist controller)`），再由 测试QA 独立跑这两档。
+- **`MembersView` 那条不是「少了一条保护」**：`OnlineMemberView`（`identity/schemas.py:154`）只有 `id` / `display_name` / `last_seen_at` / `session_count`，service 的 SELECT 也只取这四列，服务端根本不返回 token，所以原断言恒真、删除不损失可失败场景。要把它变成真守卫，最小修法是往 fixture 注入 `token` 再断言不渲染；不加不阻塞。
