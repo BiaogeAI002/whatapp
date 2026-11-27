@@ -176,6 +176,8 @@ describe('DomainsView domain intents', () => {
     )
     expect(document.body.textContent).toContain('域名验证意图已创建')
     expect(document.body.textContent).toContain('DNS TXT 目标仅本次返回')
+    // 创建验证意图不等于发起验证：绝不能在创建路径里顺带调 verifyDomain
+    expect(mocks.verifyDomain).toHaveBeenCalledTimes(0)
     // 创建意图本身进入 pending，随后页面重新读取域名，状态由重读结果覆盖为 ready
     expect(tenantDomainApiAdapter.state).toBe('ready')
     // 创建成功后重新读取该租户域名：首屏 1 次 + 创建后 1 次
@@ -217,7 +219,7 @@ describe('DomainsView domain intents', () => {
     expect(tenantDomainApiAdapter.domains).toContainEqual(domain)
   })
 
-  it('runs the production precondition branch for 428 and lets the user retry once', async () => {
+  it('surfaces the production 428 conflict without a fake success', async () => {
     mocks.createDomain.mockRejectedValue(
       new ApiError('PRECONDITION_REQUIRED', '缺少 If-Match 版本头', 428),
     )
@@ -233,6 +235,7 @@ describe('DomainsView domain intents', () => {
     expect(tenantDomainApiAdapter.state).toBe('conflict')
     expect(tenantDomainApiAdapter.error?.status).toBe(428)
     expect(document.body.textContent).toContain('缺少 If-Match 版本头')
+    expect(document.body.textContent).not.toContain('域名验证意图已创建')
   })
 
   it('maps a 409 version conflict to the conflict state without a fake success', async () => {
@@ -247,6 +250,7 @@ describe('DomainsView domain intents', () => {
     bodyButton('创建验证意图')?.click()
     await flushPromises()
 
+    expect(mocks.createDomain).toHaveBeenCalledTimes(1)
     expect(tenantDomainApiAdapter.state).toBe('conflict')
     expect(document.body.textContent).toContain('域名已被其他会话修改')
     expect(document.body.textContent).not.toContain('域名验证意图已创建')

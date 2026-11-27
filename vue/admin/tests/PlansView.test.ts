@@ -57,21 +57,36 @@ describe('PlansView platform gating and listing', () => {
   })
 
   it('lists only the newest version of each plan code and filters by the search box', async () => {
+    // seed 里 growth 只有 v2，先发布一个有区别名称的 v3，去重断言才不会空转
+    const growthV3 = commerceDemo.publishPlanVersion('plan-growth-v2', {
+      name: '成长版 2027',
+      description: '比 v2 更新的版本',
+      entitlements: [{ feature: 'monthly_messages', label: '每月消息额度', limit: 30000 }],
+    })
+    expect(growthV3.version).toBe(3)
+
     render()
     await flushPromises()
 
+    // 4 个版本，但每个 code 只显示最新一张卡
+    expect(commerceDemo.plans).toHaveLength(4)
+    expect(document.body.textContent).toContain('4 个不可变版本')
     expect(planCards()).toHaveLength(3)
     expect(document.body.textContent).toContain('入门版')
-    expect(document.body.textContent).toContain('成长版')
     expect(document.body.textContent).toContain('企业版')
-    // 成长版两个版本只显示 v2 这一张卡片
-    expect(document.body.textContent).toContain('3 个不可变版本')
+
+    const growthCard = cardOf('成长版 2027')!
+    expect(growthCard.textContent).toContain('v3')
+    // v2 卡片的描述不应出现：同一 code 只渲染最新版本
+    expect(document.body.textContent).not.toContain('包含营销、页面发布和更高的消息额度。')
 
     setSearch('成长')
     await flushPromises()
 
+    // 搜索成长：只剩 v3 那张卡，v2 不被列出来
     expect(planCards()).toHaveLength(1)
-    expect(planCards()[0]!.textContent).toContain('成长版')
+    expect(planCards()[0]!.textContent).toContain('成长版 2027')
+    expect(planCards()[0]!.textContent).toContain('v3')
     expect(document.body.textContent).not.toContain('入门版')
   })
 })
