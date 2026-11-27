@@ -19,7 +19,17 @@
 - **上面时点测量里的覆盖率百分比（lines 91.01% / branches 82.68%）未随之重测**，仍是 `2026-11-27` 那次 `src/` 口径的值，记为 `not_run` 的部分不因本条改变。
 - 本条的失效条件是**产品/测试代码变动**，不是「main 一前进」：实测 `main@8c764df` 与 `f32ba2e` 在 `vue/admin` + `packages` 上 `git diff --numstat` = **0 行**（其后数笔全是 docs-only），故本条在 `8c764df` 上仍成立。**一旦这两个目录出现改动就作废**，需要重跑而不是沿用，也不得拿来当覆盖率门禁。该条件**已于 2026-11-27 晚由 `8ecc490` 触发**（`vue/admin/tests/ConversationView.test.ts` +67/−23），见本节开头的作废说明。
 
-### 现行值（2026-11-27 晚实跑，取代上面 522）
+### 现行值（2026-11-27 夜 · 覆盖率实跑，取代下面 579 与上表百分比）
+
+- 绑定 **`main@104bf6b858bc98d3982be5ed4aa6447d59827003`（2026-11-27 夜）**，合并树 `bb3ee3fcb1f673d6fcd67f08a2df1e93fa3d2a15`：`vue/admin` 全量 **Test Files 80 passed (80) / Tests 591 passed (591) / exit 0**，耗时 **53.79s**（vitest 3.2.7 / node v22.22.1）。
+- **覆盖率（`src/` 口径，v8 provider）**：lines **92.85%**（13797/14859）、statements **92.85%**（13797/14859）、branches **83.91%**（4925/5869）、functions **69.16%**（906/1310）。该 json 里**源文件 84 个**，与 `Test Files` 的 **80 个测试文件**不是同一个数，不得混用。
+- 来源是**前端FE 的实跑**（不是转述）：systemd 单元 `fe-cov-104bf6b-9a3c`（`--collect`），墙钟 **54.87s**、内存 peak **1.8G**、swap 0；产物 `/var/tmp/fe-cov-104bf6b-summary.json`，sha256 `da83f958c00f4aa6ebe8e77acebcb30b89cc044c47b0699ec97a34ae38302f20`；工作树内 `coverage/` 已删、`git status` 0 行。
+- 命令与「怎么跑的」一节的 `src/` 口径逐字相同（`--coverage.provider=v8`、`--coverage.include='src/**/*.{ts,vue}'`、`--coverage.exclude='src/**/*.d.ts'`、单 fork、`--testTimeout=120000`）。
+- 用例数 591 与旧值 579 的差**不是算出来的**：`LoginView.test.ts` 2→8（+6）、`DeveloperView.test.ts` 3→9（+6），两条 +6 都由本次实跑与单文件计数证明；**不得再用 579+12 当证据**。
+- **绑定关系**：main 其后只有 §55 的 docs 提交（`944032c`），`git diff --numstat 104bf6b 944032c -- vue packages Service` = **0 行**，故这组数在 `944032c` 的代码面上同样成立；若 `vue/admin` 或 `packages` 再出现改动，本节即作废，须重跑而不是沿用，也不得据此表述「覆盖率达标」或「门禁通过」（本文件仍无 `coverage.thresholds`）。
+- 本文件下半部分「四个总数」「行/分支最低 10 个组件」等表仍是 `70ac92e` 时点的**历史时点值**（91.01% / 82.68% / 67.00% / 517 passed），保留作对比，**不再作为现行值引用**，以此节点为准。
+
+### 现行值（2026-11-27 晚实跑，取代上面 522）——**已作废**（被上面 591 那节取代，2026-11-27 夜）
 
 - 绑定 **`main@f34ae7088f830be8d779c4067523d5877aa54d2d`（2026-11-27）**：`vue/admin` 全量 **Test Files 80 passed (80) / Tests 579 passed (579) / exit 0**，耗时 **28.96s**（vitest 3.2.7 / node v22.22.1，起跑 21:01:45）。
 - 来源是**测试QA2 的独立整包跑**（systemd 单元 `qa2-vitest-9f3c`，日志 `/var/tmp/qa2-vitest-9f3c.log`；依赖只软链不复制，跑后临时树已按全名清理）。文档维护者（文档Docs）**没有重跑**，只做文件级核对：`git diff --name-status 3213b36 f34ae70 -- vue/admin/tests` = **5 个 M、0 个 A/D**，故 `Test Files` 仍是 80 而不是 81；用例数相对 `3213b36` 上的 574 **净增 5 条**（574 这个基线记在 `docs/delivery/BRANCH-ARCHIVE.md`，以那边为准）。
@@ -136,3 +146,4 @@ vitest_exit=0
 ## 后续更新记录
 
 - 2026-11-27：本文件从 `plan/fe-coverage-20261127.md`（提交 `c904692`，未合入）迁到 `docs/quality/FE-COVERAGE-20261127.md`。原因：main 里没有 `plan/` 目录，`plan/` 下的文件不会随仓库发布，也与质量类文档的唯一位置 `docs/quality/` 不符。内容未变，仅补「口径」与「绑哪个 main」两节。
+- 2026-11-27 夜（前端FE）：全量覆盖率重跑并新增「现行值（覆盖率实跑）」一节，绑 `main@104bf6b`（代码面与当时的 `944032c` 相同，`git diff` 0 行）：lines 92.85% / branches 83.91% / functions 69.16% / statements 92.85%，`Test Files 80 / Tests 591 / exit 0`。旧「579 @ f34ae70」整节保留但标为已作废；下半部分的时点表（91.01% / 82.68% / 67.00%）原样保留作历史对比，不再作现行值引用。本次只改本文件，未改产品、测试或锁文件。
