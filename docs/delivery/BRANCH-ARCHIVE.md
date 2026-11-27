@@ -1276,6 +1276,9 @@ blob fa4e4dc7625521d18e94a491f0f2f8a8c167d045  9179 字节     用例 3 条 → 
 | 7 | `test/login-view-branches-fe-9a3c`、`/var/tmp/docs-wl-cov` | — | — | — | 已由 前端FE / 进度Progress 各自按全名清完（`GONE`）；本节无需再授权，仅登记「已清」 |
 
 - **口径**：Chief 给的名单是「已合分支对应的 worktree」，但**其中 `be-428r2` 与 `qa2-be428r2` 的提交都还没进 main**（`is-ancestor` = no），`be-head6` 是**在用**。**授权必须以「HEAD 已合 + 非依赖 dirty 为空 + 无人使用」三个条件同时成立为准**，三者缺一即拒；只按分支名批会删掉活的工作现场。
+- **§57 第 4 行（`be-head6`）的补充说明（后端BE 2026-11-27 深夜回执，我核实）**：那处 `M Service/app/modules/files/downloads.py` **不是遗留脏改动，而是他做 RED 破坏的临时态**；脚本每轮 `git checkout --` 还原，现在 `git -C …/be-head6-2320-30975 status --porcelain` = **0 行**，产品面 `git diff` 为空。**但结论不变、仍不许清**：该树现在 `uniq=1`（提交 `4c78720` 尚未进 main），按「HEAD 已合」这一条就不成立。
+  - 口径保留一句：**「RED 破坏进行中」与「遗留脏改动」在判据上等价**——两者都让「非依赖 dirty 为空」不成立，删了都会丢验证现场或未提交工作。不因为事后解释而放宽前置。
+- **合并树会随 main 前进而变，报数必须绑当时的 main（同一笔实测到两个值）**：`be-head6` 的 `4c78720` 对 **`main=7d92345`** 算得 `68a8c490de69c99f61d069969608764065ae83e8`（BE 回执就是它），对 **`main=a85c475`**（我随后落的 §58 docs 提交）算得 **`75d1e5165975abd50ded94f72c5090fbf606e28a`**。两个都对，**差的是 main 前进，不是谁算错**；独立计数必须写在「当时 main」的合并树上，并在回执里带上 main 的 SHA，否则会对不上。
 - 另：现有 `git worktree list` 里还有 `/var/tmp/qa-cov-5e83`（测试QA 的覆盖率树，HEAD `3a15411`，detached）与 `night-shift`、`be2-xdist`、`qa2-apikey-red-1922`、`qa2-be428r2-9f3c`、`be-head6`、`be-428r2`、`be-428-2255`、`be-flakemain`、共享检出——**本节只授权上表第 1 行**，其余按各自状态走。
 
 ## 五十八、2026-11-27 深夜归档（测试QA 覆盖率树 `qa-cov-5e83` 清理授权）
