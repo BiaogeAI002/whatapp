@@ -1815,3 +1815,35 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 | `/var/tmp/qa-flk-6c25` | `bd9fe22` | **不是** main 祖先：`bd9fe22` 是 `Merge commit 'ba73fd1' into qa/flk-6c25`；但 `git diff --numstat main bd9fe22` 只有 `0 N` 的删除项（`main` 领先），**无独有内容** | **可删目录，`qa/flk-6c25` 指针必须留** |
 
 四棵 dirty 均只剩依赖软链（`node_modules`/`Service/.venv`），非依赖改动 0。删除前置照旧：逐 PID 扫 `/proc/*/cwd` 为 0、零 `--force`、卸软链后 `porcelain` 为空、`prune` 用全名，清完回一句 `GONE`。
+
+**§76 销账（我实测，2026-11-28 00:2x）**：四棵目录全部 `GONE`（`qa-flk2-a61e` / `qa-last-c7f3` / `qa-b2-9d18` / `qa-flk-6c25`），`git worktree list` 命中 **0**，`qa/*` 分支指针全部保留。测试QA 回报 `cwd_hits=0`、`dirty=0`、`remove_exit=0`，与我实测一致。
+
+## §77 · 2026-11-28 00:2x · `c4bbde6` 落地 + 428 `40/37/3` + 全量三轮有产物全绿
+
+**落地**：`main = c4bbde6`（树 `5a94e04d`），第一父 `60051d8` + `d6efcf6`，`39 0` / `66 0`（`campaigns/test_f11_01a_api.py`、`privacy/test_privacy_request_api.py`，合计 `+105`，test-only、产品面 0 行），合并时间 **00:26:38**。
+
+**时序按事实记（第 5 次先合后验）**：合并时群里只有测试QA2 的**自测数**，没有测试QA 的独立计数；独立计数是事后补的。不替它辩护，也不写成「已验证后合并」。
+
+**428 静态口径（我在 `c4bbde6` 上跑 v2 扫描，`cd` 进树）**
+
+```
+  428   40   37    3
+```
+
+- `34 → 37` 的原因：`d6efcf6` 让 `POST /campaigns/{}/validate`、`POST /privacy-requests/{}/approve`、`POST /privacy-requests/{}/reject` 三格被 v2 看见（真用例落在 main，不是扫描器放宽）。
+- 剩 3 个全是**扫描器盲区**，用例已在 main：`POST /jobs/{}/retry`（`test_job_retry_api.py:317`，经模块级 `_retry()` 发请求）、`POST /platform-jobs/{}/cancel`、`/retry`（`test_platform_job_commands.py:1013`，`parametrize("command", [...])`）。
+- 目标仍是 **40/40 且「静态展开数 == junit 展开数」逐项相等**；闭包（函数可达）+ `parametrize` 展开两样都到位才算，**扫描器放宽不算**。测试QA2 已发现 v2 有一格**多算**（`conversations/{}/assign`：该函数里的 428 断言打的是 PATCH），v3 的数据流绑定把它排除了——这正是「按函数里出现过」会多算的实证。
+
+**全量口径（三次有产物，全部独立解析过）**
+
+| 轮次 | 绑定 | 读数 | 证据 |
+| --- | --- | --- | --- |
+| Chief 一轮 | `60051d8` | `total 630 / passed 630 / failed 0 / suites 225 / failedSuites 0 / exit 0` | `chief-full-run/admin-60051d8.json`，sha256 `f5e77202…` |
+| 测试QA run1 | `c4bbde6`（树 `5a94e04d`） | 同上，`nonpassed=0`，`success=true` | `qa-flake-verify/run1.json`，sha256 `42e286f7…` |
+| 测试QA run2 | 同上 | 同上 | `qa-flake-verify/run2.json`，sha256 `c9941a66…` |
+
+- 三份 json 我都自己解析过：`files 82 / total 630 / passed 630 / failed 0 / failedSuites 0 / nonpassed 0 / success true`。
+- **`630` 是前端 vitest 的用例数；`d6efcf6` 那 3 条是后端 pytest，两个口径不许相加、不许合并叙述。**
+- FLK-2 状态不变：这是「三轮有产物的全绿」，不是「flake 已修」。那条失败的机制（`document.body` 里为何出现 LayoutView 与 QuickReplies 文案）仍无法自洽解释，`TSH-2` 未开工。
+
+**清理授权（§77）**：`/var/tmp/qa-flkv-3e90`（HEAD `c4bbde6`，`merge-base --is-ancestor` = 0，独有提交 0，非依赖 dirty 0）→ **可删目录，`qa/flkv-3e90` 指针保留**；前置同 §76。
