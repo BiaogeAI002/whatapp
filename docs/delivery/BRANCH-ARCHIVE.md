@@ -6783,3 +6783,31 @@ tip f68a308  父 18ffc55；自身 117/0 单文件 privacy/test_403_privacy_revie
 - 现状：`main` 上**还没有** `scripts/merge_one.sh`（我核过），分支 `feat/merge-one-gate` tip 仍是 `5a74c4d`（FE 的 toplevel 补丁未落）。
 
 **⑤ 现场**：`main = b864b3f`（本节提交前）；`worktree` 20+；`/` 69% / 可用 54G。
+
+## §215 · 2026-11-28 10:0x · 闸门复核目标前移 `5a74c4d → 8c11cc6`（toplevel 校验已落）；我核过补丁位置正确；**合入仍等 BE 两向**，合完我登记归档行后 FE 才能清树
+
+**① 合入对象已前移，我按新 tip 自核形状**
+
+```
+分支 feat/merge-one-gate   tip 8c11cc6（父 5a74c4d）
+scripts/merge_one.sh       17/1（单文件，产品面 0 行）
+blob 94e6312aaf951dd4408600c8afa84a139d1a0a9f   100755（4451 B）
+main 上仍无该文件（git cat-file -e main:scripts/merge_one.sh → no）
+merge-tree(main 776464d, tip) = 2f243ed05329165ff6e1049d4306ed40f8dd5a47  exit 0
+```
+
+**② 补丁内容（我读 diff 核过，不是只看回执）**
+
+- 新增 toplevel 校验：`primary_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')`，与 `pwd -P` 比较，不等就 `exit 2`；**路径不硬编码**，主检出换目录也不会误拒，「哪棵是主检出」交给 git 认定。
+- **位置正确**：校验插在 `cd "$repo"` 之后、`branch=$(git symbolic-ref …)` 之前——**先于分支校验**。顺序错的话，在 worktree 里会先撞「不是 main」，就看不到真正的根因（FE 第一次自测正是被 `master` 分支绊住，属于测试脚本问题，不是校验误拒）。
+- 文件头写明理由：合后六行来自 `check_negative_coverage_status.py` 扫**当前工作树**，在 worktree 里扫出的是那棵树的六行；`merge` 也会落到那棵树的分支上。
+
+**③ 合入次序（按 §214④，不放宽）**
+
+1. 等**后端BE 对 `8c11cc6` 的两向复核**（不许用旧 `5a74c4d`）：该放（一次性仓库、主检出根、且仓里有 linked worktree，确认不误拒）+ 该拒（在 worktree 里跑 → `exit 2` **且 main 不动**）。
+2. BE 通过后，**我用裸 merge 装闸门**（自举例外：闸门在被合入前不存在），并**当回合在台账登记归档行**——FE 的 `/var/tmp/fe-mergegate-6d21` 要等这行登记后走脚本才清得掉（新判据要求「已登记才放行」）。
+3. 装好后**第一批合入必须走 `merge_one.sh`**：用闸门合 `40041ac`（已核待合，`401 +4` / numstat `+69`），**独立一笔、不顺手合第二笔**。
+
+**④ 现队列（不变）**：`40041ac` 已核待合（等闸门）；`1b7a8a6` 核中（BE2）；`f68a308` 待核（QA2 已接）。
+
+**⑤ 现场**：`main = 776464d`（本节提交前）；`/` 69% / 可用 54G。
