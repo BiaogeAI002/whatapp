@@ -310,6 +310,12 @@ def test_patch_contact_without_if_match_is_428(client, contact_setup):
     assert missing.status_code == 428, missing.text
     assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
 
+    # 守卫顺序：空体校验在版本检查之前（contacts/api.py:149），
+    # 所以「空 body + 缺 If-Match」必须是 400 INVALID_REQUEST，不能变成 428。
+    empty_body = client.patch(path, json={}, headers=_headers(admin["csrf"]))
+    assert empty_body.status_code == 400, empty_body.text
+    assert empty_body.json()["error"]["code"] == "INVALID_REQUEST"
+
     with_version = client.patch(
         path,
         json={"display_name": "带头改名"},
