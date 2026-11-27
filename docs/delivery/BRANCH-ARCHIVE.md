@@ -6530,3 +6530,41 @@ b212781  2534f33  docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md（43/0，单文�
 **④ `§203⑤` 的过期待决项已划掉**：原文已加「已结：Ops 14/14 全删、释放 2552M、盘 70%→69%，见 §206④」，不再留下指向不存在目录的「待决」条目。
 
 **⑤ 现场**：`main = b212781`；`worktree` **15**；`/` **69%** / 可用 54G；共享检出只有用户的 `M AGENTS.md`。
+
+## §208 · 2026-11-28 08:0x · 补合一笔漏合：`4dbcc31`（rotate 断言 9→11）→ `b4e074e`，六行未变；**队列实况纠正**（`f46eb01` 早合、`4dbcc31` 曾漏合）；两笔 keyword 批次路由家族不重叠；`7.4` 判据（门后还有门）入库
+
+**① 一笔「被当成已合、其实没合」的笔：`4dbcc31`**
+
+- 事实：`qa/403p-2b64` 的 tip 是 `4dbcc31`（不是 `2c9ff4b`）。`2c9ff4b` 已随 `b644c50` 批合入 main，**`4dbcc31` 落在同支更后面、从未进 main**；但它在 §207 里已被记为「已核」，于是各方（含我）都把它当成「已核=已合」。
+- **纠正**：本轮单笔合入 → **`4dbcc31` → `b4e074e`**（`--no-ff`）。自身 `17/7` 单文件 `developer/test_403_api_keys_permissions.py`、产品面 **0 行**、`merge-tree` exit 0。
+- 合后复跑：六行**未动**（`401 152/37`、`403 172/14`、`404 101/22`、`409 79/8`、`422 153/29`、`428 40/40/0`）；`ruff check app tests scripts` = All checks passed；`make docs-check` = exit 0。
+- 记账：**用例 +0 / 格子 +0**（只加断言、不加覆盖）；归纳一条推广教训——**「已核」不等于「已合」，也不等于「已进 main」**，队列表必须把「核」与「合」分成两列（现行表已分：状态列同时写「已合 <SHA>；已核 <谁>」）。
+
+**② 队列实况（本节为准，替 §207⑤「待核清零」的时点快照）**
+
+```
+待核  80f536d  401 keyword-rules 4 格（作者 QA2，核者 后端BE，进行中）
+待核  e5d3d04  401 keywords 监控/命中/扫描/基线 5 格（作者 QA2，核者 后端BE2，已接单）
+待合  以上两笔核完才合
+已合  f46eb01（b644c50 批）——不要再核、不要从表里留
+已合  4dbcc31（b4e074e，本节）——从队列划出
+```
+
+**③ 两笔 keyword 批次的端点重叠自查（我在台账侧先做了一遍）**
+
+- `80f536d` 打的是一族：`POST /api/v1/keyword-rules`、`GET/PATCH/DELETE /api/v1/keyword-rules/{RULE_ID}`。
+- `e5d3d04` 打的是另一族：`GET /keyword-monitor/summary`、`GET /keyword-hits`、`POST /keyword-view-baselines`、`POST /keyword-scans`、`GET /keyword-scans/{SCAN_ID}`。
+- **字面路径族完全不重叠**（`keyword-rules` vs `keyword-hits|monitor|scans|view-baselines`），所以这两批之间不存在「同一端点被两组各算一次」的形式。真正的重复计格判定仍以核者的差集为准（§198②），本节只排除形式上的重叠。
+
+**④ 新判据 7.4：写负向用例前先把「门清单」列出来（Chief 定，起因见下）**
+
+- 今晚「门后还有门」已出现四次，全部同一个代价——**负向请求带错参数，就测不到目标门**：
+  1. `disposition` 的 400 在 `_guard` 之前（contact-imports rows）；
+  2. `content_query` 的 403 在权限门之后（`keyword-hits` 缺 `messages.read`）；
+  3. `PATCH` 的 `minProperties: 1` → 422（content-presets / keyword-rules）；
+  4. `to_at > from_at` 的窗口校验（keyword-scans）。
+- 要求：**写负向用例前，先列出该端点在目标门之前与之后还会响应哪些门，逐道绕开；回执里点名「我绕开了哪几道」。** 列不出来，说明这个 handler 还没读明白。
+
+**⑤ 起树基线（Chief 定）**：新笔一律从 `2b3293f` 起树。我核实过 **`2b3293f..main`（`b4e074e`）在 `Service`/`vue`/`packages` 上 diff = 0 行**，所以「从 `2b3293f` 起树」与「从现行 main 起树」代码面等价；`b212781`/`a68a60b` 都是 docs-only。
+
+**⑥ 现场**：`main = b4e074e`（本节提交前）；`worktree` **17**；`/` 69% / 可用 54G。
