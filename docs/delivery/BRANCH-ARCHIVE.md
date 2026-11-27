@@ -2348,3 +2348,31 @@ FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.
 **404 别套用这个 6**
 
 404 现行 gap **51**（v4，截至 `bcb6876`）**没有剔除盲区**，`covered_but_not_reachable` 是 8；它的下限**没有算过**，引用 51 时必须写「未剔除盲区」。通则：**「扫不到」不等于「没写」**，409 的 6 是逐条判过的，404 的 51 不是。
+
+## §98 · 2026-11-28 02:4x · 409 收口口径定稿：**gap 8 即到底**（§97 的「目标 6」作废，我此前少算两条兜底）
+
+**更正**：§97 写「收口目标 = gap 降到 6」是**少算**。当时我把 `POST /connections/{p}/onboarding` 与 `POST /tenants/{p}/support-access-requests` 还当作「2 条真缺」，BE 给出判定、Chief 独立复核后归入兜底类。正确口径：
+
+```
+gap 8 = 4 个扫描器盲区（用例都在、已各单文件实跑绿）+ 4 个兜底分支（不写用例、不计缺口）
+可构造的真缺口 = 0        ← 收口目标就是 8，不是 6、更不是 0
+```
+
+**8 格逐格有名有据（我逐格核过代码，不是转述）**
+
+| # | op | 类别 | 依据 |
+| --- | --- | --- | --- |
+| 1 | `POST /auth/password-resets/confirm` | 盲区 | `test_confirm_types_replay_conflict_unknown_404_and_expired_410`（URL 走模块常量 `_CONFIRM_URL`） |
+| 2 | `GET /campaigns/{p}/validations/{p}` | 盲区 | `test_expired_validation_result_is_rejected`（URL 取 `job["result_resource"]["url"]`） |
+| 3 | `GET /file-downloads/{param}` | 盲区 | `test_gateway_rechecks_file_state_and_active_delete`（`ticket_url` 先发券再拼） |
+| 4 | `HEAD /file-downloads/{param}` | 盲区 | `test_head_download_file_not_ready_is_409`（同上） |
+| 5 | `PUT /file-uploads/{param}` | 兜底（DB 约束） | `upload_expires_at is None` 被 CHECK `chk_files_upload_terminal_shape` 挡死（SQL 级证据见 §96） |
+| 6 | `POST /conversations` | 兜底（事务互斥） | `service.py:353` commit 撞唯一键 → `:356` rollback → `:357-363` 重读 → `:364` 空才 409；两事务交错互斥（§96） |
+| 7 | `POST /connections/{p}/onboarding` | 兜底（无 API 序列） | 409 在 `connections/service.py:1122`（`status=='active'` 且 `intent is None`）；而 `external_business_id` **全仓唯一赋值点** `service.py:1155`，就在 `start_onboarding` 内、与 `session.add(OnboardingIntent)` 同事务（`:1155-1163`）⇒「active 却无 intent」造不出来；连接转 active 的两条路（`:813` provider check、`:1315` webhook）都要求已有 `external_business_id` |
+| 8 | `POST /tenants/{p}/support-access-requests` | 兜底（字段不来自请求体） | `platform_tenants_api.py:259` `support_user_id=str(actor_view["platform_member_id"])`，取自 P 会话；`schemas.py:689` 明写「不携带支持 `support_user_id`——身份由 P 会话服务端推导」⇒ 客户端传不进不存在的 id，409 只能等并发删行窗口 |
+
+**结论（写死）**
+
+- **不存在漏写的用例**，也**不需要补产品代码**；这 8 格是「扫不到」与「造不出」两类，不是「没写」。
+- `4038c20` 合并后 409 线即闭合在 **`87/79/8`**；此后有人要动这条线，必须先推翻上表里某一格的依据（行号 + 唯一赋值点/唯一入口 + 字段来源 + 事务边界），光说「应该是可达」不算。
+- **兜底分支的证据规格**（沉淀，`file-uploads`/`conversations`/`onboarding`/`support-access` 四条同一套）：① 409 抛出的文件:行；② 触发条件所需状态；③ 为什么没有任何真实请求序列能进这个状态（唯一赋值点/字段来自会话而非请求体/DB CHECK/事务互斥，四选一并给证据）；④ 写不出这一层就说明它可达，回去找入口——「造不出来」不等于「不可达」。
