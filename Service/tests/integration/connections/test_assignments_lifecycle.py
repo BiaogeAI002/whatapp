@@ -29,7 +29,11 @@ def test_assignment_capabilities_and_events(client, seed_operator, make_organiza
     capabilities = client.get(
         f"/api/v1/connections/{connection_id}/capabilities"
     )
-    assert capabilities.json()["data"] == {"messaging": "unverified"}
+    assert capabilities.json()["data"] == {
+        "messaging": "unverified",
+        "send_media": "unverified",
+        "send_template": "unverified",
+    }
     events = client.get(f"/api/v1/connections/{connection_id}/events")
     assert events.status_code == 200
     assert events.json()["data"][0]["reason_code"] == "created"
