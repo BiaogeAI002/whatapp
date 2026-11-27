@@ -26,7 +26,10 @@
 - 来源是**前端FE 的实跑**（不是转述）：systemd 单元 `fe-cov-104bf6b-9a3c`（`--collect`），墙钟 **54.87s**、内存 peak **1.8G**、swap 0；产物 `/var/tmp/fe-cov-104bf6b-summary.json`，sha256 `da83f958c00f4aa6ebe8e77acebcb30b89cc044c47b0699ec97a34ae38302f20`；工作树内 `coverage/` 已删、`git status` 0 行。
 - 命令与「怎么跑的」一节的 `src/` 口径逐字相同（`--coverage.provider=v8`、`--coverage.include='src/**/*.{ts,vue}'`、`--coverage.exclude='src/**/*.d.ts'`、单 fork、`--testTimeout=120000`）。
 - 用例数 591 与旧值 579 的差**不是算出来的**：`LoginView.test.ts` 2→8（+6）、`DeveloperView.test.ts` 3→9（+6），两条 +6 都由本次实跑与单文件计数证明；**不得再用 579+12 当证据**。
-- **绑定关系**：main 其后只有 §55 的 docs 提交（`944032c`），`git diff --numstat 104bf6b 944032c -- vue packages Service` = **0 行**，故这组数在 `944032c` 的代码面上同样成立；若 `vue/admin` 或 `packages` 再出现改动，本节即作废，须重跑而不是沿用，也不得据此表述「覆盖率达标」或「门禁通过」（本文件仍无 `coverage.thresholds`）。
+- **绑定关系（2026-11-27 夜补正，勿删）**：`git diff --numstat 104bf6b 944032c -- vue packages Service` = **0 行**（`944032c` 只有 §55 的 docs 提交），故这组数在 `944032c` 上成立。
+- **⚠️ `Tests 591` 这半截已过期，本节按自己的失效条件作废**：其后的 `f2a2ee5` 合入了 `fed90e53`，改的是 **`vue/admin/tests/ForgotPasswordView.test.ts`（`42 0`，`it(` 3 → 5）**；`git diff --numstat 104bf6b f2a2ee5 -- vue packages Service` = `42 0`（非 0）。按上一句写死的「`vue/admin` 或 `packages` 一有改动即作废」，**用例数必须在新的 SHA 上实跑回填**；**不得用算术把 591 补成 593**（本节原有规则同样是「多出来的条数要由实跑说明」）。
+- **百分比这半截不受该笔影响，但仍以 `104bf6b` 为时点**：lines/statements/branches/functions 是 `src/` 口径（`--coverage.include='src/**/*.{ts,vue}'`），`fed90e53` 只改测试文件，`src/` 一行未动；因此百分比可继续引用，但**不得据此说「现行 main 的覆盖率」**，要说「`104bf6b` 时点、`src/` 口径」。
+- 若 `vue/admin/src` 或 `packages` 再出现改动，整节（含百分比）即作废，须重跑而不是沿用，也不得据此表述「覆盖率达标」或「门禁通过」（本文件仍无 `coverage.thresholds`）。
 - 本文件下半部分「四个总数」「行/分支最低 10 个组件」等表仍是 `70ac92e` 时点的**历史时点值**（91.01% / 82.68% / 67.00% / 517 passed），保留作对比，**不再作为现行值引用**，以此节点为准。
 
 ### 现行值（2026-11-27 晚实跑，取代上面 522）——**已作废**（被上面 591 那节取代，2026-11-27 夜）
