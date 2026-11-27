@@ -971,31 +971,54 @@ def test_delete_resource_grant_scoped(make_tenant, make_membership, make_organiz
 
 
 def test_routes_require_m_session(client):
+    """一个 op 一行**字面 URL** 调用。
+
+    扫描器只按「同一函数内字面 URL + 响应变量上的 status_code 断言」绑定数据流；
+    写成 `client.request(method, path)` 循环时用例照样全绿，但 covered 不会涨
+    （v6 实测：本函数 8 条路径全被算作缺口）。断言内容与原来逐字相同，没有放宽。
+    """
     role_id = str(uuid.uuid4())
-    cases = [
-        ("GET", "/api/v1/roles", None),
-        ("POST", "/api/v1/roles", {"name": "x", "permission_codes": []}),
-        ("GET", f"/api/v1/roles/{role_id}", None),
-        ("PATCH", f"/api/v1/roles/{role_id}", {"name": "y"}),
-        ("GET", "/api/v1/permissions", None),
-        ("GET", "/api/v1/menus", None),
-        (
-            "POST",
-            "/api/v1/resource-grants",
-            {
-                "subject_type": "member",
-                "subject_id": str(uuid.uuid4()),
-                "resource_type": "organization",
-                "resource_id": str(uuid.uuid4()),
-                "actions": ["read"],
-            },
-        ),
-        ("DELETE", f"/api/v1/resource-grants/{role_id}", None),
-    ]
-    for method, path, body in cases:
-        response = client.request(method, path, json=body)
-        assert response.status_code == 401, f"{method} {path}: {response.text}"
-        assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    listed = client.get("/api/v1/roles")
+    assert listed.status_code == 401, listed.text
+    assert listed.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    created = client.post("/api/v1/roles", json={"name": "x", "permission_codes": []})
+    assert created.status_code == 401, created.text
+    assert created.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    detail = client.get(f"/api/v1/roles/{role_id}")
+    assert detail.status_code == 401, detail.text
+    assert detail.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    patched = client.patch(f"/api/v1/roles/{role_id}", json={"name": "y"})
+    assert patched.status_code == 401, patched.text
+    assert patched.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    permissions = client.get("/api/v1/permissions")
+    assert permissions.status_code == 401, permissions.text
+    assert permissions.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    menus = client.get("/api/v1/menus")
+    assert menus.status_code == 401, menus.text
+    assert menus.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    granted = client.post(
+        "/api/v1/resource-grants",
+        json={
+            "subject_type": "member",
+            "subject_id": str(uuid.uuid4()),
+            "resource_type": "organization",
+            "resource_id": str(uuid.uuid4()),
+            "actions": ["read"],
+        },
+    )
+    assert granted.status_code == 401, granted.text
+    assert granted.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    revoked = client.delete(f"/api/v1/resource-grants/{role_id}")
+    assert revoked.status_code == 401, revoked.text
+    assert revoked.json()["error"]["code"] == "AUTH_REQUIRED"
 
 
 def test_write_routes_require_origin_and_csrf(
