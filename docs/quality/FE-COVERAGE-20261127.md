@@ -8,6 +8,7 @@
 - `vue/daili`、`vue/vuedemo` **未测**（`not_run`）；后端整体覆盖率同样 `not_run`。
 - 没有加 `coverage.thresholds`，所以**不存在「覆盖率门禁通过」这件事**；本文件里出现的百分比是测量值，不是通过条件。
 - 本文只读产物在 `/var/tmp/fe2-coverage/vue/admin/coverage/`（不随仓库分发），报告本身不构成测试证据的复跑入口；复跑方法见下节命令。
+- **本文件是 2026-11-27 时点的测量**：其中的 `517 passed` 是测量当时的用例数。此后新增用例不会回头改写本文件（例如 `tests/PlatformAuthPanel.test.ts` 由 3 条扩到 8 条后，admin 会变成 **522 passed**），所以「本文件写 517、当前跑出 522」不是矛盾，前者是时点值、后者是现行值；要确认现行用例数请跑 vitest 取 `Tests` 行，别拿本文件的比值当门禁。
 
 ## 怎么跑的（可复现）
 
