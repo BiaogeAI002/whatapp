@@ -1,5 +1,6 @@
-"""Synthetic tenant-only privacy workflows. The requested 403 conflicts with F21."""
+"""Synthetic tenant-only privacy workflows: decision finality, erasure receipt, cross-tenant 404."""
 
+import uuid
 from pathlib import Path
 
 from sqlalchemy import select
@@ -86,10 +87,12 @@ def test_erase_status_binds_receipt_to_deleted_bytes(client, first_tenant, tmp_p
     assert Path(control).read_bytes() == b'{"subject":"synthetic"}'
 
 
-def test_requested_cross_tenant_export_status_is_forbidden(
+def test_requested_cross_tenant_export_is_concealed_as_404(
     client, first_tenant, second_tenant, tmp_path
 ):
-    # Acceptance probe: deliberately strict; the established concealment policy expects 404.
+    # 契约 API-CONTRACT.md:585 明写「跨租户 404」：用 404 隐藏资源存在性，
+    # 403 会告诉攻击者「这个 id 存在但不是你的」。所以这里断言 404，并验证
+    # 「别人的 id」和「根本不存在的 id」返回完全一样的错误码，不可区分。
     a = _completed_export(client, first_tenant, tmp_path)
     b = _completed_export(client, second_tenant, tmp_path)
     assert first_tenant["tenant"]["id"] != second_tenant["tenant"]["id"]
@@ -100,4 +103,10 @@ def test_requested_cross_tenant_export_status_is_forbidden(
             and completed["export"]["download_available"]
         )
     denied = client.get(f"{ROOT}/{a['request']['id']}/export")
-    assert denied.status_code == 403, (denied.status_code, denied.json()["error"]["code"])
+    assert denied.status_code == 404, (denied.status_code, denied.json()["error"]["code"])
+
+    missing = client.get(f"{ROOT}/{uuid.uuid4()}/export")
+    assert missing.status_code == 404
+    assert denied.json()["error"]["code"] == missing.json()["error"]["code"], (
+        "跨租户与不存在必须不可区分，否则等于泄露资源存在性"
+    )
