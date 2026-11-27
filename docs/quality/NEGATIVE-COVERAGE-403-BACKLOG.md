@@ -242,3 +242,37 @@ client.get(url)                                  # 扫描器记 0 格
 
 反过来说：门序一旦被写进文件头，用例的 403 就带上了“为什么不是别的门”的解释；
 将来有人把查找提到权限门之前，这条例句会先红在那句解释上。
+
+### 7.5 造 actor 之前先确认它的登录路径：权限面决定 200 还是 202+MFA
+
+这是 7.4 的**准备动作**，比门清单更早一步：actor 还没登录成功，谈不上“绕门”。
+机制（P1 冻结的管理员语义，`identity/security.py:78-95`）：
+
+* 成员的有效权限**不含**任何 `ADMIN_PERMISSIONS`（`security.py:81`）
+  → `POST /auth/login` 直接 **200** 发会话，随后 `GET /auth/csrf` 取 token。
+* 含任一管理类权限（`roles.update`、`members.update`、`api_keys.rotate`、
+  `organizations.update` 等）→ 登录返回 **202 + challenge**
+  （判定在 `identity/services/authentication.py:137`，响应在 `identity/api.py:288`），
+  必须先 `POST /auth/mfa/verify`（TOTP）才拿到会话；MFA 未绑定时只给 enrollment 流程。
+
+**后果**：helper 只断言 `200` 时，用管理员 actor 会直接死在“拿不到会话”，后续请求全 401。
+症状看起来像「权限门没生效」或「这个 actor 没权限」，**实际是登录路径没走完**——
+排查方向会被带偏一整轮。
+
+做法：
+
+1. 写用例前先列 actor 的权限码，判断它是否与 `ADMIN_PERMISSIONS` 相交。
+2. login helper **两个分支都要接住**：`202 → challenge_id + TOTP → /auth/mfa/verify → 200`；
+   `200` 直接用。只接一支，换 actor 就会假红/假绿。
+3. 负向 actor **优先用缺码或零权限成员**（登录 200 直发）：既省掉 TOTP，也让 403
+   只可能来自权限门——替代解释在准备阶段就被排除。
+4. 正向对照才用持码 actor，并且必须走完 MFA；回执里点名「负向 actor 走的是哪条登录路径」。
+
+实例（两端都有实证）：
+
+* `roles` 两格（`99b6adb`）：`roles.update ∈ ADMIN_PERMISSIONS`，所以 PATCH 的正向对照
+  必须 `202 → TOTP → verify`，否则只拿到 202、没有会话；负向用缺码成员 200 直发。
+* `contact-imports` 两格（`4c0aed4`）：负向 actor `no_permission` 零权限，登录 200 直发，
+  403 只可能来自 `contacts.import` 门。
+* `privacy-requests` 两格（`f68a308`）：同一批里 `requester`（持码）走 202+MFA、
+  `reader`（零权限）走 200——helper 两个分支都在同一次运行里被走到。
