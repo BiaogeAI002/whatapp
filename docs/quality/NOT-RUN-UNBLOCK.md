@@ -46,14 +46,14 @@
 
 - Blocker: 内部依赖 `make check-db`（全量 MySQL + 双覆盖率），受第 1/2 项禁令约束。
 - Unblock: 第 1、2 项解除后直接跑；否则只跑它的非库分量。
-- 入口现状（2026-11-28 起 · 落地 `7949ad3`；记的是「误起有多难」，**不改变本节 `not_run` 的定性**）：
-  - ① **入口默认拒绝，且是结构保证**：`make check` 的 recipe 依次为 工具守卫 → tests-gate → docs-check → contract-coverage → check-db → 前端四连（`Makefile` `:68–76`，绑定 `c8af6cd`；`7949ad3` 时为 `:63–71`，⑥ 在文件头加 5 行后整体下移），**不含 `check-fast`**；`check-db` 里 `scripts/require_full_db_approval.sh` 位于全量 recipe 之前，只认 `ALLOW_FULL_DB=1`（严格等值；`0` / `true` / `yes` / `01` / 空一律 REFUSED）。因此不设该变量时，这条链一次 pytest 都不会起（`7949ad3` 之前为 `968bea9`）。放行后 recipe 仍断言 `DATABASE_URL` 的库名以 `_test` 结尾（`Makefile:110`，绑定 `c8af6cd`）。
+- 入口现状（2026-11-28 起 · 逐笔落地见行内 SHA；记的是「误起有多难」，**不改变本节 `not_run` 的定性**）：
+  - ① **入口默认拒绝，且是结构保证**：`make check` 的 recipe 依次为 工具守卫 → tests-gate → docs-check → contract-coverage → check-db → 前端四连（`Makefile` `:75–83`，绑定 `cd488db`；`c8af6cd` 时为 `:68–76`、`7949ad3` 时为 `:63–71`——⑥ 与 ⑤ 各在文件头加行，整体下移），**不含 `check-fast`**；`check-db` 里 `scripts/require_full_db_approval.sh` 位于全量动作之前，只认 `ALLOW_FULL_DB=1`（严格等值；`0` / `true` / `yes` / `01` / 空一律 REFUSED）。因此不设该变量时，这条链一次 pytest 都不会起（`7949ad3` 之前为 `968bea9`）。放行后库名仍须以 `_test` 结尾：该断言自 ⑤ `8834c6e` 起位于 `scripts/check_db_in_gate.sh:37–42`（取锁后执行），此前在 `Makefile:110`。
   - ② **闸只管到入口**：直接调用解释器（`uv run pytest …` 或 `Service/.venv/bin/python -m pytest …`）完全绕过上述放行闸；**并发上**只有 `wa-test` 闸门（群规⑥）与群规⑬ 挡得住。**库名上**另有一道但类型不同：`Service/tests/conftest.py:28–43` 的 `_url()`（DB 夹具取连接时调用）要求 `DATABASE_URL` 的库名以 `_test` 结尾，否则 `pytest.fail`（`:41-42`）；它只在用例真的取 DB 夹具时触发，**挡库名、不挡并发**，不能当并发防线。**不得写成「本机已无法跑全量」。**
-  - ③ **锁住的只是一段**：`7949ad3` 起，`check-db` 末段的 pytest 经 `wa-test` 执行——`make -n check-db` 的展开原文是 `… && REQUIRE_MYSQL_TESTS=1 TMPDIR=/var/tmp /home/biaogeai002/.local/bin/wa-test uv run pytest -q --cov-report=json:coverage.json && uv run python scripts/check_coverage.py coverage.json && … && uv run mypy app`（`wa-test` 在 `uv run pytest` 之前、`mypy` 仍在其后，说明只包了那一句）；全文 `uv run pytest` 仍 2 处（`check-fast` 的 `tests/unit` 与这一处）。它取得 **pytest 类锁**（可排队，不是并行）；`wa-test` 拿不到锁会 `exit 75`，`check-db` 随之非 0 退出（make 报 `Error 75`），不会把「没跑成」当成通过。但**两处仍在锁外**，各自另笔：
-    - a) pytest 之前的 `alembic upgrade / downgrade / upgrade` 三段连真实库、发生在取锁前；两次批准重叠时 schema 迁移仍可能相撞。
-    - c) `scripts/check_coverage.py` 读固定路径 `coverage.json`，可能读到过期或被并发写入的报告，「通过」未必是本次产物。
-    - ~~b) 前端 `pnpm -r test` 段不经 `wa-test`~~ —— **已由 ⑥ `c8af6cd` 修补**：两处（`Makefile` `:75` / `:96`，绑定 `c8af6cd`）改为 `TMPDIR=/var/tmp WA_TEST_TYPE=vitest $(WA_TEST) pnpm -r test`，显式取得 **vitest 类锁**而非全局独占（pytest 线不受影响）；`make -n check-fast` 展开为 `… /home/biaogeai002/.local/bin/wa-test pnpm -r test`，绝对路径非空串。
-  - **因此不得表述为「批准后安全」**：目前成立的是「默认拒绝已成立」；「批准后并发安全」与「覆盖率读到的必是本次产物」都**尚未成立**。
+  - ③ **锁住的只是「经 `make` 的这条路」**：⑤ `8834c6e` 起 `make -n check-db` 全文 5 行，唯一连库入口是 `COV_REPORT="coverage.<令牌>.json" TMPDIR=/var/tmp WA_TEST_TYPE=pytest /home/biaogeai002/.local/bin/wa-test bash scripts/check_db_in_gate.sh`（`Makefile` 全文 `alembic` 命中 = **0**；`ruff` / `mypy` 不连库，仍在锁外）。库名断言、`alembic upgrade / downgrade / upgrade` 三段、全量 pytest、覆盖率校验**全部在取锁之后**的脚本里，未拿到锁时一行都不会跑；`wa-test` 拿不到锁会 `exit 75`，`check-db` 随之非 0 退出（make 报 `Error 75`），不会把「没跑成」当成通过。该入口取得 **pytest 类锁**（可排队，不是并行）。
+    - ~~a) pytest 之前的 `alembic` 三段连真实库、发生在取锁前~~ —— **已由 ⑤ `8834c6e` 修补**：三段与 pytest 同在锁内（`scripts/check_db_in_gate.sh:44–51`），`Makefile` 里已无 `alembic`。
+    - ~~b) 前端 `pnpm -r test` 段不经 `wa-test`~~ —— **已由 ⑥ `c8af6cd` 修补**：两处改为 `TMPDIR=/var/tmp WA_TEST_TYPE=vitest $(WA_TEST) pnpm -r test`（`cd488db` 上为 `Makefile` `:82` / `:103`，`c8af6cd` 时为 `:75` / `:96`），显式取得 **vitest 类锁**而非全局独占（pytest 线不受影响）；`make -n check-fast` 展开为 `… /home/biaogeai002/.local/bin/wa-test pnpm -r test`，绝对路径非空串。
+    - ~~c) `check_coverage.py` 读固定路径 `coverage.json`，可能读到过期或被并发写入的报告~~ —— **已由 ⑦ `c0a4e47` 修补**：写与校验用**同一个令牌路径** `COV_REPORT`（`Makefile:12–13` 由 `date +%s%N` 生成；`make -n` 里两处路径逐字相同），脚本在校验前 `test -f`，报告不存在即失败、**不退回旧文件**（`scripts/check_db_in_gate.sh:58–64`）。
+  - **表述边界**：经 `make` 入口的「批准后并发安全」与「覆盖率读到的必是本次产物」**均已成立**（分别绑 ⑤ `8834c6e`、⑦ `c0a4e47`）；但**不得**由此写成「已全面并发安全」或「本机已无法跑全量」——② 那条（绕开 `make` 直接调用解释器）仍未被任何入口设防。
 - Command（完整，受禁令时不可用）:
   ```bash
   TMPDIR=/var/tmp make check
