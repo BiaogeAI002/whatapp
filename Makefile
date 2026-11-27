@@ -1,4 +1,4 @@
-.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract check-contract-coverage dev-backend dev-admin docs-check check check-fast check-media-picker check-db ci-status worker-status
+.PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract check-contract-coverage dev-backend dev-admin docs-check check check-env check-fast check-media-picker check-db ci-status worker-status
 
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
@@ -75,7 +75,11 @@ check-tests-gate: ## 测试结构门禁（同名 test 文件等），最前面�
 check-contract-coverage: ## 校验手写 OpenAPI 覆盖所有已实现 operation 与 schema 闭包
 	python3 scripts/check_openapi_coverage.py
 
+check-env: ## 校验 uv/pnpm 在 PATH；缺工具报 ENV: 并 exit 2（0 通过 / 2 无法运行）
+	bash scripts/check_toolchain.sh
+
 check-fast: ## 切片快速门禁：工具测试、无库后端单测和前端静态/单测
+	@bash scripts/check_toolchain.sh
 	$(MAKE) check-contract-coverage
 	python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 	cd Service && uv run pytest -q --no-cov tests/unit
