@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
 import ElementPlus from 'element-plus'
 import App from '../src/App.vue'
@@ -40,6 +40,28 @@ describe('App shell', () => {
     expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
     await router.push('/platform-jobs')
     expect(wrapper.find('.workspace-banner').text()).toContain('当前页面已接入后端 API')
+    wrapper.unmount()
+  }, 15_000)
+
+  it('swaps the rendered route content when the router navigates', async () => {
+    const router = createRouter({
+      history: createWebHistory(),
+      routes: [
+        { path: '/', component: { template: '<div>首页内容</div>' } },
+        { path: '/second', component: { template: '<div>第二个页面</div>' } },
+      ],
+    })
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router, ElementPlus] } })
+    expect(wrapper.text()).toContain('首页内容')
+    expect(wrapper.text()).not.toContain('第二个页面')
+
+    await router.push('/second')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('第二个页面')
+    expect(wrapper.text()).not.toContain('首页内容')
     wrapper.unmount()
   }, 15_000)
 })
