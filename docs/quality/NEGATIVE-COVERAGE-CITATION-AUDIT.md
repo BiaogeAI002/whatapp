@@ -3,6 +3,7 @@
 审计对象：`docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md`（163 行）。**该文档归架构Arch；本文件只报不改。**
 
 - 审计基线：`main = 2240542c67948c610dc5fc16e1e093c67e5a426d`。该文档仅在 §4 声明「行号为 `2448147`」，其余正文引用**没有声明绑定提交**——这一点本身就是发现（见 §五）。
+- **修正归属与落地状态**：11 条修正由架构Arch 在其本人的文档里完成（tip `855b56855384b5c5086d74f8664770dc1985bc38`，已合入 main `bd8ab43`），并同时补严了 §4 判据措辞（必须追到 `raise` / `return status_code=N`，追到调用点不算）。**本文是审计产出，不复制那份修正表**：下面的「正确目标」是审计当时的证据与建议位置，权威行号以 `docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md`（快照 `@ 3c13a85`）为准；两份文档若再出现差异，改的是它、不是本文。
 - 判据（不用「附近有该状态码」代替）：一行算通过，必须**该行本身就是文档所说的东西**——`raise ... status_code=N` 的 raise 语句、`assert ....status_code == N` 的断言行、或 handler/service 的 `def` 行。
 - 取数方法：`git show <rev>:<path> | nl -ba` 逐条读；漂移用 `git diff --numstat 2448147 main -- <被引文件>` 判——**0 行差的文件，同一行内容在两个提交上必然相同**，这是下面「是否漂移」列的判据。
 
