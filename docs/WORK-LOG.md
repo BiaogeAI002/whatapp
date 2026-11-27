@@ -1,5 +1,60 @@
 # 文档工作记录
 
+## 2026-11-27：前端覆盖率现行值回填到 `104bf6b`（`183650f` → `bf8a774`，docs-only +12/−1）
+
+- `main@bf8a774`（merge commit，父 `f2a2ee5` + `183650f`）：1 文件 **+12/−1** ——
+  `docs/quality/FE-COVERAGE-20261127.md`；blob `a07c439109e1170dfb9ea70e0cbcfddda8ba24b1`（**16636 字节**）。
+  docs-only，**产品与测试 0 行改动**。
+- **百分比来自实跑产物，不是手改数字**：`/var/tmp/fe-cov-104bf6b-summary.json`（sha256 `da83f958…`）里
+  `lines 13797/14859 92.85`、`statements 92.85`（同分母 14859）、`branches 4925/5869 83.91`、
+  `functions 906/1310 69.16`，源文件 **84 个**。Chief 与 计划Plan 都各自从该 json 直接读出这四个数复核过。
+  文件里的 84 是 `src/**/*.{ts,vue}` 命中的**源文件数**，与 `Test Files` 的 **80 个测试文件**不是同一个数，
+  文档已明确写「不得混用」。
+- 写入的绑定关系（我读文件核过）：新值绑 **`main@104bf6b…`（合并树 `bb3ee3fc…`）**，并写明
+  main 其后只有 §55 的 docs 提交（`944032c`）、`git diff --numstat 104bf6b 944032c -- vue packages Service`
+  = **0 行**，所以这组数在 `944032c` 的代码面上同样成立；同时保留该节自己的失效条件
+  （`vue/admin` 或 `packages` 再改即作废、须重跑）。
+- 旧的 `579 @ f34ae70` 那节**整节保留并标「已作废（被 591 那节取代）」**，更早的 `522 @ f32ba2e` 也早有作废标记；
+  文档另写「591 − 579 的差**不是算出来的**（`LoginView` 2→8、`DeveloperView` 3→9 各 +6 各有产物），
+  **不得再用 579+12 当证据**」。
+- **`591` 有两路独立来源**（本条目记录，防止以后被当成单源）：① 前端FE 在 `104bf6b` 实跑，
+  systemd 单元 `fe-cov-104bf6b-9a3c`、53.79s、peak 1.8G，`Test Files 80 / Tests 591 / exit 0`；
+  ② 测试QA2 在现行 main `944032c`（树 `7f02d88…`）实跑，systemd 单元 `qa2-vitest-count-9f3c`、37.67s，
+  同样 `Test Files 80 / Tests 591 / exit 0`。
+- **一处尚未落进文档的缺口（照实记）**：该文件正文只写了来源 ①，**没有**写 QA2 那一路独立跑
+  （`grep -n '944032c'` 在文件里只命中「绑定关系」那一句，不是计数来源）。若要求文档自身具备双源，
+  需由文档维护者再补一句——本条不改那个文件，别以为已经写全。
+- 验证：计划Plan 复核 PASS（三处重点逐条核过：绑 `104bf6b` 且写明 `diff` 0 行、579 节保留并标作废、
+  84 与 80 未混写）；`docs-check` **267 路径 / 缺失 0 / 错误 0 / exit 0**（我本人也在 `bf8a774` 上跑过）。
+- 边界：这组数是**代码面等价**下的结论（`104bf6b` ↔ `944032c`），**不是同一棵树重跑**；
+  且本文件仍无 `coverage.thresholds`，**不得据此表述「覆盖率达标」或「门禁通过」**。
+- not_run：我本人未跑 vitest、未复算覆盖率；百分比全部是回执/产物值。
+- 合并：`bf8a774`（`main`）。
+
+## 2026-11-27：ForgotPasswordView 补到 5 条（`fed90e53` → `f2a2ee5`，test-only +42/−0）
+
+- `main@f2a2ee5`（merge commit，父 `a5cb2f7` + `fed90e53ce290fa936871f2901ad9b578d9a297d`）：
+  1 文件 **+42/−0** —— `vue/admin/tests/ForgotPasswordView.test.ts`；`it(` **3 → 5**；blob
+  `6da1d8ab370a8c0f7cd4f6388b9d203f2e531537`。**test-only，产品 0 行**
+  （`vue/admin/src`、`packages`、`Service/app` 的 `--numstat` 空输出）。合并树
+  `2df3db0d8e15e2ef3ed505ce9f1014a090762fbd`。
+- 新增两条用例（我在文件里读了名字与断言对象）：
+  1. `falls back to a neutral retry message for a non-API failure` —— 非 `ApiError` 走
+     `ForgotPasswordView.vue:23` 的兜底文案「请求失败，请稍后重试。」；
+  2. `keeps the submit button loading while the request is in flight, then clears it` ——
+     用可控 Promise 卡住请求，断言 `:33` 的 `:loading="busy"` 期间为 true、结束后回 false。
+  文件同时保留原有三条（提交成功显示中性文案、成功不泄漏账号是否存在、
+  `ApiError` 显示 `err.message` 且表单可改）。
+- 验证：QA 独立计数 **`5 passed @ 树 373d8d6d`**（`main 6a400bf` + 该笔，junit `suites=1 tests=5`）；
+  Chief 记入合并树 `2df3db0d`，它与 `373d8d6d` 的差只有 §56 那笔归档 docs（`11 0`，代码面 0 行）。
+  `vue-tsc --noEmit` **exit 0**（FE2 回执）。**我未复跑。**
+- QA 另做了一条**独立 RED** 验兜底断言有牙：把 `:23` 的「请求失败，请稍后重试。」改成「请求失败，请重试。」→
+  **`1 failed | 4 passed`**，唯一红的就是上面第 1 条；还原后 `src_diff_vs_main=0`。
+- 边界：5 条只覆盖「提交结果与失败分支 + loading + 中性文案」；该页**没有**测租户代码/邮箱校验失败、
+  网络超时重试次数一类路径，别把本节读成该页已全覆盖。
+- not_run：我本人未跑 vitest、未跑 `vue-tsc`。
+- 合并：`f2a2ee5`（`main`），`fed90e53` 已是 `main` 祖先（`merge-base --is-ancestor` exit 0）。
+
 ## 2026-11-27：DeveloperView 补 6 条（`9a9cd84` → `104bf6b`），同节补 LoginView 的「先合后验」计数（`abde97b` → `f232ecb`）
 
 - **主笔 `104bf6b`**（merge commit，父 `36a3fdd` + `9a9cd84`）：1 文件 **+112/−0** ——
