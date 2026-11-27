@@ -820,7 +820,16 @@
 
 | 分支 / 提交 | tip SHA | 内容 | 证据 | 处置 |
 | --- | --- | --- | --- | --- |
-| `test/d11-mime-canonical-15e2` | `f1875d6`（父 `e48066b`） | `Service/tests/integration/conversations/test_d11_message_attachment_library.py`：不可构造的非规范种子（`IMAGE/PNG`、`image/png `）换成**合规但 `ai_ci` 等价**的变音变体（`declared=image/png` / `detected=ïmage/png`）+ 白名单外合法值 `text/csv` + `detected_mime=NULL`，保留「过滤在 LIMIT 之前」的整页/逐页断言；用例**改名**为 `test_filters_non_allowlisted_mime_before_pagination`。**main 由此复绿** | 内容以 **`eb063b4`** 进 main；**净差 `+44/−16`**（`git diff --numstat f1875d6^ f1875d6` 与 `git diff --numstat a187c67 eb063b4` 两处一致）；main 该文件 blob `bd4c26a` = `f1875d6` 的 blob；**产品代码 0 行**。Chief 独立 unit（自建 worktree + 自建库）：单文件 `8 passed`、`conversations/` 整目录 **`224 passed`**、`remaining=0` | **已合**；worktree `/var/tmp/qa2-mime-15e2` 待 QA2 全名移除；**指针保留** |
+| `test/d11-mime-canonical-15e2` | `f1875d6`（父 `e48066b`） | `Service/tests/integration/conversations/test_d11_message_attachment_library.py`：不可构造的非规范种子（`IMAGE/PNG`、`image/png `）换成**合规但 `ai_ci` 等价**的变音变体（`declared=image/png` / `detected=ïmage/png`）+ 白名单外合法值 `text/csv` + `detected_mime=NULL`，保留「过滤在 LIMIT 之前」的整页/逐页断言；用例**改名**为 `test_filters_non_allowlisted_mime_before_pagination`。**main 由此复绿** | 内容以 **`eb063b4`** 进 main；**净差 `+44/−16`**，可自行复算：
+    ```bash
+    $ git diff --numstat f1875d6^ f1875d6
+    44	16	Service/tests/integration/conversations/test_d11_message_attachment_library.py
+    $ git diff --numstat a187c67 eb063b4
+    44	16	Service/tests/integration/conversations/test_d11_message_attachment_library.py
+    $ git rev-parse f1875d6:Service/tests/integration/conversations/test_d11_message_attachment_library.py | cut -c1-7
+    bd4c26a      # 与 main 该文件 blob 相同
+    ```
+    **错在哪**：`eb063b4` 的合并标题写 `+17/−5`，那是错的数字；正确值 `44 16` 由上面两条命令复算，标题已进历史不可改，引用一律以本节为准。；main 该文件 blob `bd4c26a` = `f1875d6` 的 blob；**产品代码 0 行**。Chief 独立 unit（自建 worktree + 自建库）：单文件 `8 passed`、`conversations/` 整目录 **`224 passed`**、`remaining=0` | **已合**；worktree `/var/tmp/qa2-mime-15e2` 待 QA2 全名移除；**指针保留** |
 | `test/d11-mime-canonical-15e2`（平行变体） | `495d743`（父 `88ba3b5`） | 同一改动的另一版写法，对父 **`+16/−0`** | **不合**：与 main 现有版本**代码段逐字相同**，`git diff -U0 f1875d6 495d743` 只差 docstring 措辞、一句注释、一条 `assert` 的换行（numstat `15 11`）；合入会对 main 再次 add/add（同因 `ac1840`/`9170414`） | **废弃指针、不合并**；**指针保留** |
 
 - **RED 状态（Arch 要求写清，不得用「8 passed」代替）**：RED **已跑出**，但绑的是废弃 SHA `495d743`——把 `media_library.py:131` 的 `cast(... LargeBinary).in_(...)` 退回普通 `in_` 后 **`1 failed`**：返回体多出 `ïmage/png` 那条，**触发 `Literal` 反序列化 500**（不是「多一条数据」这种温和错误）；还原后 `8 passed / exit 0`、产品 diff 0、`db_remaining=0`。**待补正**：在 main（`eb063b4`）上重跑一次同一破坏，把证据 SHA 绑到主线；不阻任何合并，只进待补清单。
