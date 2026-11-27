@@ -31,6 +31,25 @@
 - **旧值全部作废，不得混引**：`660`（本轮之前的参考值）、`642 @ 24cdae8`、`630 @ 5d84e38`、`621 @ c3fea12`、`593 @ 3a15411`、`591 @ 104bf6b`、`579 @ f34ae70`、`522 @ f32ba2e` **一律只作历史**；现行只有本节 `682 @ 58ac1d1`。差额（682−642 = 40、682−660 = 22、682−593 = 89）**不得用加法归因**，多出的文件与条数归属以各笔测试提交的合并记录为准。
 - **失效条件**：`vue/admin`（含 `tests`）或 `packages` 任一有改动即作废，须重跑；不得据此表述「覆盖率达标」或「门禁通过」。
 
+### 其余 5 个前端包（`72` 例 / `7` 文件）——只在 `make check-fast` 一处输出，**未单独复跑**
+
+- 口径：本节只记 `vue/admin` 以外 5 包的用例数，**不改变**上方 `682` 那条现行值；也不构成覆盖率测量（这 5 包的覆盖率仍 `not_run`）。
+- 逐包（同一份日志的 `Test Files` / `Tests` 行，按包分开列，不只写总和）：
+
+```
+packages/api-client   Test Files 1 passed (1)   Tests 66 passed (66)
+packages/features     Test Files 1 passed (1)   Tests  1 passed (1)
+packages/ui           Test Files 1 passed (1)   Tests  1 passed (1)
+vue/moban/vuedemo     Test Files 2 passed (2)   Tests  2 passed (2)
+vue/daili             Test Files 2 passed (2)   Tests  2 passed (2)
+                      ── 合计 7 文件 / 72 例
+```
+
+- **来源与强度：仅 `make check-fast` 一处输出，未单独复跑。** 跑的是切片快速门禁命令 `make check-fast`（本机口径，前缀 `TMPDIR=/var/tmp`），产物 `/var/tmp/chief-checkfast-final.log`（45233 B，mtime 2026-11-28 07:16，sha256 `2cd94c21c3d5c8556960ba80fe2c3de225be972b8938601da44bf45f63660c90`）。同一份日志里 `vue/admin` 那两行是 `Test Files 83 passed (83)` / `Tests 682 passed (682)`，与上方现行值一致；日志里可核对的关键行还包括 `openapi coverage ok … 205 operations, 262 schemas`、`Ran 74 tests … OK`、`ruff All checks passed`、`mypy 236 source files`。文档维护者（文档Docs）**没有单独跑这 5 包**。
+- **绑定**：该次运行的检出为 `main@077c4d1`，而日志本身不记录提交号，故按文件级核对——`git diff --numstat 63d1bf1 077c4d1` 只有 `docs/delivery/BRANCH-ARCHIVE.md`（+135/−9），对 `Service vue packages scripts Makefile` = **0 行**，所以该读数等同于在 `63d1bf1` 上跑出来的。
+- **不得这样写**：`682 + 72 = 754` **只是相加，不是「754 例各自独立验证过」**——`682` 有两轮独立日志（见上节），`72` 只有这一处输出，两者强度不同，引用时必须带粒度。同样不得写成「90 文件 / 754 例的门禁通过」：`make check-fast` 是切片快速门禁，既不是全量门禁，也不是覆盖率门禁。
+- **失效条件**：这 5 包的 `src` 或 `tests` 任一有改动即作废，须重跑 `make check-fast`；`/var/tmp` 下的日志重启即失，**复跑入口是命令本身，不是这份路径**。
+
 ### 快照（按 SHA 绑定 · 2026-11-28 03:50 实跑 `642`，Chief 门禁窗口实测）——用例数已被上方 `682` 节取代（百分比仍未被任何一轮重测）
 
 - 绑定 **`main@24cdae8`**（该轮实跑时 main 为 `68ee63b`；`68ee63b → 24cdae8` 在 `Service`/`vue`/`packages` 上 **0 行差**，故该数在 `24cdae8` 上成立）：`vue/admin` 全量 **Test Files 82 passed (82) / Tests 642 passed (642) / failed 0 / exit 0**。
