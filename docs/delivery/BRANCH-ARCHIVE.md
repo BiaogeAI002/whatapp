@@ -5910,3 +5910,44 @@ junit：tests=85 failures=0 errors=0 skipped=0   exit 0
 **④ lint 修的新验收（Chief 本轮加，纳入以后每笔）**：不止「ruff 归零」，还要**证明夹具仍被注入**——该文件 `assert` 数不变（本文件基线 **6**）、`def test_` 数不变（**4**）、用例全绿 + junit 四数 + `skipped=0`。**只看 ruff=0 不算过。** 另纠正一处串数：`assert 15`/`def_test 4` 是 §188② 里 `be2-422i`（platform-auth 那个文件）的三行式证据，**不是**本文件；本文件基线是 `assert 6`，混用会让修后无据可对。
 
 **⑤ 封账现场（我实测）**：`main = 68ee63b`；**ruff 全仓 0**（今晚 40 → 0）；`docs-check` exit 0；`worktree` **9**（我删掉自己那棵）；`/` 69%、可用 54G；共享检出只有用户的 `M AGENTS.md`（未动）。四线计数本笔不改，沿用末次读数 `401 57 / 403 20 / 404 39 / 422 40`；仍停在「两目录已 junit 验证、`identity` 418 条未跑」档，**不升格**。
+
+## §190 · 2026-11-28 04:1x · **绿基线改钉 `24cdae8`**（三步法 + 六行 + `ruff 0` + `docs-check 0` 全部现跑，废弃 `4babbed` 那组数）；同名夹具**已是 3 种实现**（我独立哈希复核 4/2/1），转出点已把两个 validation 目录钉在「授权限」那一种
+
+**① 绿基线 = `24cdae8`（本地 main，未推 origin；`origin/main = cbeba4f` 仍是祖先）**
+
+三步法（`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`，脚本 sha256 `0512cacad50892deaed0b2fcd3c43e122236a5abed94b5cb49409624e0edc669`）：
+
+```
+HEAD 前 24cdae8b4bf90ba65829f556c45a04223f6aadea   →   跑完 HEAD 后 同一 SHA（未变）
+连跑两次 EXIT_A=0 / EXIT_B=0，diff -q → 两次输出逐位相同
+main_ops=205 scanned_funcs=2968 test_funcs=1969 routes_scanned=205 api_files=236
+
+  401  189  132   57     403  186  166   20     404  123   84   39
+  409   87   79    8     422  182  142   40     428   40   40    0
+```
+
+（三列 = reachable / covered / gap。缺口前 10 首位仍是 `401` 57 条。）
+
+- **`ruff check app tests scripts`（Service/ 下）→ All checks passed，exit 0。**
+- **`make docs-check` → exit 0**：`missing_relative_links=[]`、`missing_traceability_paths=[]`、`errors=[]`。
+- `worktree` **9**；`/` 69%、可用 54G；共享检出只有用户的 `M AGENTS.md`。
+- **`4babbed` 那组数作废**，今日绿基线一律引本节；六行随每批负向用例变，引用前必须现场重跑。
+
+**② 同名夹具：不是「以后会漂移」，今天已是 3 种实现**（我在 `main 24cdae8` 上独立复核，不抄回执）
+
+用「取 `def seeded_platform_admin_role` 的 AST、去掉 docstring 后 `ast.dump`、sha256 前 8 位」分组：
+
+```
+76f63c1a  2 份  authorization/test_403_auth_origin.py:35
+                identity/test_403_platform_mfa_origin.py:36
+1a83a83c  4 份  identity/test_org_acceptance.py:416
+                identity/test_platform_acceptance.py:33
+                identity/test_platform_auth_api.py:26
+                identity/test_platform_tenants.py:83   ← 两个 conftest 转出的就是这一份
+f3cafcb3  1 份  identity/test_platform_admin.py:36
+```
+
+- 与 Chief 的分组（4 / 2 / 1）**逐组一致**，哈希值不同只因归一化口径不同（他 3dee1709 / 7d3a72c5 / 2d4a94f1，我 1a83a83c / 76f63c1a / f3cafcb3）——**结论以「几组、各几份、哪几个文件」为准，不以哈希字面为准**。
+- 三组的**行为差异**（Chief 实测）：4 份那组 = 建角色 + 授权限码；2 份那组 = 结构不同；`test_platform_admin.py` 那份 = **只建角色、一条 `platform_role_permissions` 都不插**。
+- **§189 那两笔的实际影响要补一句**：`validation/identity` 与 `validation/platform_jobs` 两个 conftest 现在都依赖 `test_platform_tenants.py:83` 那一份，也就是把这两个目录的行为**钉死在「授权限」变体**上。是单一来源了，但那个来源本身是三种实现之一——回执以后不许只写「转出、单一来源」了事。
+- **DEBT（做的时候必须逐文件核，不许机械留一份）**：收敛这 7 份时，「留 4 份那组」会让 `test_platform_admin.py` 多出它刻意不要的授权，「留 `test_platform_admin.py` 那份」会让其余六个文件失去权限而变成另一批断言全红。正确做法是按每个用例真实需要选变体（或显式参数化两个变体），且**不能挂进任何一次 lint 修里混做**。
