@@ -96,7 +96,7 @@ def test_tenant_login_forbidden_from_cross_site_origin(
         headers=ORIGIN,
     )
     assert wrong.status_code == 401, wrong.text
-    assert wrong.json()["error"]["code"] == "AUTH_REQUIRED", wrong.text
+    assert wrong.json()["error"]["code"] == "INVALID_CREDENTIALS", wrong.text
 
     allowed = client.post("/api/v1/auth/login", json=body, headers=ORIGIN)
     assert allowed.status_code == 200, allowed.text
@@ -130,7 +130,7 @@ def test_platform_login_forbidden_from_cross_site_origin(client, seeded_platform
         headers=ORIGIN,
     )
     assert wrong.status_code == 401, wrong.text
-    assert wrong.json()["error"]["code"] == "AUTH_REQUIRED", wrong.text
+    assert wrong.json()["error"]["code"] == "INVALID_CREDENTIALS", wrong.text
 
     allowed = client.post("/api/v1/platform-auth/login", json=body, headers=ORIGIN)
     assert allowed.status_code == 202, allowed.text
