@@ -1260,3 +1260,20 @@ blob fa4e4dc7625521d18e94a491f0f2f8a8c167d045  9179 字节     用例 3 条 → 
 - **⚠️ 本节这句已在写后数分钟内失效，按此更正（不改写原行，保留判断当时的依据）**：`fed90e53` **已随合并笔 `f2a2ee5` 进入 main**（`git merge-base --is-ancestor fed90e53 main` = 0，2026-11-27 23:5x 复核），所以「`qa-fpw-2b95` 靠分支保有 `fed90e53`、内容未进 main」**只在该目录被清之前的那几分钟成立**；现在内容已在 main，分支 `test/fe2-forgot-fpw-7b31` 仍按规矩保留指针，但**不再承担「防止对象丢失」的作用**，测试QA 清那棵目录时不受此条约束（已于 23:5x 清完：`remove_exit=0`、`GONE`）。
 - **这条更正本身值得记**：我写 §56 时按当时 `uniq=2`／`diff 0 42` 判「内容未进 main」是对的，但**判据只能说明「那一刻」，会在别人合并后立刻过期**；凡是「内容尚未进 main、靠 ref 保全」这类判断，都必须写清**判定的时点 SHA**，否则下一个人会拿它去阻止一次已经安全的清理。
 - **`/var/tmp/qa-dev-8f31` 不再重复授权**：它已在 **§55 第 2 行**登记（`3a69509`，树 `bb3ee3fc`，与 main 树逐字相同）。测试QA 报的「两棵等归档」里那棵按 §55 执行即可。
+
+## 五十七、2026-11-27 深夜归档（清理授权：按实际状态逐棵给，**不按名单整批放行**）
+
+授权：Chief 派单（2026-11-27 23:5x，给了 5 个名字），但我逐棵核完发现**只有 1 棵可授权、1 棵已在用、2 棵未合、2 棵已清**，因此按下表处理，代替「5 条一起清」。
+
+| # | 路径（分支） | HEAD | uniq / 祖先 | status | 处置 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/fe2-forgot-7b31`（`test/fe2-forgot-fpw-7b31`） | `fed90e53ce290fa936871f2901ad9b578d9a297d` | 0 / **YES**（随 `f2a2ee5` 进 main） | 仅 `?? node_modules`、`?? vue/admin/node_modules` | ✅ **可清**（本节授权）；分支指针保留 |
+| 2 | `/var/tmp/be-428-2255-10891`（detached） | `94fecd74e2d14a6ef2c67e493453c3e3c7d384e1` | 0 / YES | 0 行 | ✅ 已在 **§53 第 3 行**授权，不重复 |
+| 3 | `/var/tmp/be-flakemain-2302-22356`（detached） | `a5ca308f416b399c672320408439dd39bc91de65` | 0 / YES | 0 行 | ✅ 已在 **§52 第 3 行**授权，不重复 |
+| 4 | `/var/tmp/be-head6-2320-30975`（`be-head6-2320`） | `bf8a774` | 0 / YES | **非空：`M Service/app/modules/files/downloads.py` + `M Service/tests/integration/exports/test_download_tickets.py`** | ⛔ **禁止清**。产品文件处于已修改状态 = 后端BE 正在做 RED 破坏（HEAD 六条那笔的验证现场）。**删了就丢他手上的破坏/还原凭据**，且违反「非依赖 dirty 必须为空」的前置。等他那笔提交并合并后另行授权 |
+| 5 | `/var/tmp/be-428r2-2315-2175`（`be-428r2-2315`） | `832e01e23e09d0016fe58d9524d62acc74d8d6c3` | **1** / **no** | 0 行 | ⏸ **暂不清**：该提交尚未进 main（等 测试QA2 独立计数 `@c5096c0f`）。内容由分支 `be-428r2-2315` 保全，但按规矩「归档行须绑已合落地」暂不授权 |
+| 6 | `/var/tmp/qa2-be428r2-9f3c`（detached） | `9ddf107`（`qa2 verify: merge 832e01e`） | **2** / **no** | 仅 `?? Service/.venv` | ⏸ **暂不清**：临时合并树，两笔都还没进 main；且 测试QA2 正在按闸门复跑。等合并且复跑结论到账后再授权 |
+| 7 | `test/login-view-branches-fe-9a3c`、`/var/tmp/docs-wl-cov` | — | — | — | 已由 前端FE / 进度Progress 各自按全名清完（`GONE`）；本节无需再授权，仅登记「已清」 |
+
+- **口径**：Chief 给的名单是「已合分支对应的 worktree」，但**其中 `be-428r2` 与 `qa2-be428r2` 的提交都还没进 main**（`is-ancestor` = no），`be-head6` 是**在用**。**授权必须以「HEAD 已合 + 非依赖 dirty 为空 + 无人使用」三个条件同时成立为准**，三者缺一即拒；只按分支名批会删掉活的工作现场。
+- 另：现有 `git worktree list` 里还有 `/var/tmp/qa-cov-5e83`（测试QA 的覆盖率树，HEAD `3a15411`，detached）与 `night-shift`、`be2-xdist`、`qa2-apikey-red-1922`、`qa2-be428r2-9f3c`、`be-head6`、`be-428r2`、`be-428-2255`、`be-flakemain`、共享检出——**本节只授权上表第 1 行**，其余按各自状态走。
