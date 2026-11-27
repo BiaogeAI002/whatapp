@@ -13,15 +13,35 @@
 #   （git-worktree(1) 的格式约定，不是本脚本的假设）。所以这里不写死路径——主检出换目录
 #   也不会误拒；换成别的取法（按 branch 名猜、比对 HEAD 等）都会在主检出切换时失效。
 #
+# 合并串行化与 120s 窗口的配合（2026-11-28 修正）：
+#   初版是「先拿锁、再拿到锁里 sleep 等窗口」，实测把一条线的 99s 空等变成了全局阻塞
+#   （持锁进程命令行：`exec 9>… && flock -n -w 5 9 … sleep 99`）。现在顺序倒过来：
+#     ① 先在**锁外**算窗口，不够就在锁外 sleep 到够（等待期间锁是空的，别人能合）；
+#     ② 再去拿锁：最多等 WA_MERGE_LOCK_WAIT 秒（默认 5）交接，仍拿不到就 exit 6；
+#     ③ 拿到锁后**复核一次**窗口与目标状态（等锁期间别人可能刚合完，把计时清零）；
+#        复核不通过就 `flock -u` 释放、回到 ① 重来，**绝不在持锁状态下 sleep**。
+#   复核最多重来 WA_MERGE_MAX_ROUNDS 轮（默认 3），仍不满足则 exit 2 并说明原因。
+#
 # 退出码：
 #   0  合并成功，且合后六行扫描两遍逐位相同
 #   1  git merge 失败（冲突等），main 停在合并前或冲突态，需人工处理
-#   2  拒绝执行（参数不对、不在主检出根、不在 main 上、SHA 无效/已是祖先、疑似批合）
+#   2  拒绝执行（参数不对、不在主检出根、不在 main 上、SHA 无效/已是祖先、疑似批合、
+#      复核轮次用尽）
 #   3  合并成功，但合后六行扫描两遍结果不一致（数字不可信）
 #   4  合并成功，但扫描跑不起来（缺脚本/缺解释器），六行记 not_run
-#   6  另一条线正持有合并锁（/var/tmp/wa-merge.lock），本次不排队、直接退出
+#   6  另一条线正持有合并锁（默认 /var/tmp/wa-merge.lock），等满交接秒数仍拿不到，直接退出
 #
 # 例外：确需连续合并时，显式 WA_BATCH_OK=1 并说明理由；脚本会让过，但会打印提示。
+#
+# 可调项（只为验证用；默认值就是生产口径，不改语义）：
+#   WA_MERGE_LOCK        锁文件路径，默认 /var/tmp/wa-merge.lock
+#   WA_MERGE_WINDOW      防批合窗口秒数，默认 120
+#   WA_MERGE_MAX_ROUNDS  拿到锁后复核不通过时的重来上限，默认 3
+#   WA_MERGE_LOCK_WAIT   抢锁时最多等几秒交接，默认 5（0 = 不等，立即 exit 6）
+#
+# 注意 `flock -n -w 5` 不是「最多等 5 秒」：-n 会压掉 -w，实测 4ms 就失败退出
+# （2026-11-28 实测：持锁进程还在，`flock -n -w 5 …` rc=1 用时 4ms）。
+# 要真正的有界等待只能用 `flock -w N`，所以这里只给 -w，不写 -n。
 set -u
 
 fail() { echo "REFUSED: $*" >&2; exit 2; }
@@ -34,15 +54,6 @@ target="$1"
 
 repo=$(git rev-parse --show-toplevel 2>/dev/null) || fail "不在 git 仓库里"
 cd "$repo" || fail "进不去仓库根：$repo"
-
-# 合并串行化：同一时刻只允许一条线在合并（2026-11-28 两条线互踩 120s 窗口后加的护栏）。
-# 拿不到锁立即 exit 6，不 sleep 等锁——等锁会把别的线堵在 120s 窗口外，也违反“一次只合一支”。
-# 使用 -n -w 5：非阻塞优先，最多再等 5s 让刚释放的锁有机会交接。
-exec 9>/var/tmp/wa-merge.lock || { echo "REFUSED: 打不开合并锁 /var/tmp/wa-merge.lock" >&2; exit 6; }
-if ! flock -n -w 5 9; then
-  echo "REFUSED: 另一条线正在合并（/var/tmp/wa-merge.lock），本次不排队" >&2
-  exit 6
-fi
 
 # 只在主检出根跑：六行扫描的是当前工作树，worktree 里的六行不属于 main。
 primary_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
@@ -64,24 +75,73 @@ if git merge-base --is-ancestor "$target_full" main; then
   fail "$target_full 已是 main（$main_sha）的祖先，无需合并"
 fi
 
-# 防批合：main 最近一次 merge 距今不足 120 秒，默认拒绝。
+window="${WA_MERGE_WINDOW:-120}"
+lock_path="${WA_MERGE_LOCK:-/var/tmp/wa-merge.lock}"
+max_rounds="${WA_MERGE_MAX_ROUNDS:-3}"
+lock_wait="${WA_MERGE_LOCK_WAIT:-5}"
+
+# 防批合：main 最近一次 merge 距今不足 window 秒，默认拒绝。
 # 基准必须是「最近一次 merge」而不是 main 的最新提交：台账/文档笔落进 main 都是普通提交，
 # 按最新提交判会让计时清零，形成「合一支 → 提交台账 → 立刻再合一支」的后门。
-last_merge_ct=$(git log --merges -1 --format='%ct' main)
-if [ -n "$last_merge_ct" ]; then
-  now=$(date +%s)
-  age=$((now - last_merge_ct))
-  if [ "$age" -lt 120 ]; then
-    if [ "${WA_BATCH_OK:-0}" = "1" ]; then
-      echo "WARN: main 最近一次 merge 在 ${age}s 前；WA_BATCH_OK=1 已放行（请群里说明理由）" >&2
-    else
-      echo "main 最近一次 merge 在 ${age}s 前（阈值 120s）" >&2
-      fail "疑似批合；如确需连续合并请显式设 WA_BATCH_OK=1 并在群里说明理由"
-    fi
+last_merge_age() {   # 打印距最近一次 merge 的秒数；main 上还没有 merge 提交则打印 -1
+  local last_ct
+  last_ct=$(git log --merges -1 --format='%ct' main)
+  if [ -z "$last_ct" ]; then printf '%s\n' -1; else printf '%s\n' "$(( $(date +%s) - last_ct ))"; fi
+}
+
+# ① 锁外等窗口：不足就 sleep 到够，期间不持锁，别人仍能合。
+wait_outside_lock() {
+  local age need
+  age=$(last_merge_age)
+  [ "$age" -ge 0 ] || return 0
+  need=$((window - age))
+  [ "$need" -le 0 ] && return 0
+  if [ "${WA_BATCH_OK:-0}" = "1" ]; then
+    echo "WARN: main 最近一次 merge 在 ${age}s 前；WA_BATCH_OK=1 已放行（请群里说明理由）" >&2
+    return 0
   fi
-fi
+  echo "main 最近一次 merge 在 ${age}s 前（窗口 ${window}s），锁外等 ${need}s（等待期间不持锁）" >&2
+  sleep "$need"
+}
+
+exec 9>"$lock_path" || { echo "REFUSED: 打不开合并锁 $lock_path" >&2; exit 6; }
+round=0
+while :; do
+  round=$((round + 1))
+  if [ "$round" -gt "$max_rounds" ]; then
+    fail "连续 ${max_rounds} 轮复核都没拿到满 ${window}s 窗口（另一条线在持续合并），本次不合并"
+  fi
+  wait_outside_lock
+
+  # ② 拿锁：最多等 lock_wait 秒交接（给刚释放的锁留机会），仍拿不到就 exit 6。
+  #    这里不能写 -n：-n 会压掉 -w，变成「立即失败」，5 秒交接从来没生效过。
+  if ! flock -w "$lock_wait" 9; then
+    echo "REFUSED: 另一条线正在合并（$lock_path），本次不排队" >&2
+    exit 6
+  fi
+
+  # ③ 拿到锁后复核：等锁期间别人可能刚合完（窗口被清零）或 main 被推进。
+  age=$(last_merge_age)
+  if [ "$age" -ge 0 ] && [ "$age" -lt "$window" ] && [ "${WA_BATCH_OK:-0}" != "1" ]; then
+    echo "拿到锁后复核：merge 距今仅 ${age}s（窗口 ${window}s），释放锁重来（不持锁空等）" >&2
+    flock -u 9
+    continue
+  fi
+  if [ -e "$(git rev-parse --git-dir)/MERGE_HEAD" ]; then
+    flock -u 9
+    fail "拿到锁后发现仓库里有未完成的 merge（等锁期间别人留下的），先处理掉"
+  fi
+  if git merge-base --is-ancestor "$target_full" main; then
+    flock -u 9
+    fail "$target_full 已是 main 的祖先（等锁期间已被别的线合入），无需合并"
+  fi
+  break
+done
 
 merge_msg="merge: $target_full"
+# 给 .git/hooks/pre-merge-commit 用的通行证：只有从本脚本发起的合并才带这个变量。
+# 裸敲 `git merge` 看不到它，会被 hook 直接拒绝（2026-11-28 的 9c4cb35 就是裸 merge 进来的）。
+export WA_GATE=1
 if ! git merge --no-ff -m "$merge_msg" "$target_full"; then
   echo "MERGE_FAILED: $target_full（分支仍是 main，见上面的 git 输出）" >&2
   exit 1

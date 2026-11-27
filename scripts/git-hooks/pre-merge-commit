@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# pre-merge-commit —— 只允许 scripts/merge_one.sh 发起的合并。
+#
+# 为什么要有这条：`9c4cb35` 是在共享检出里 `checkout other` → commit → 回 main → `git merge other`
+# 硬绕过去的：既没走 merge_one.sh 的 120 秒窗口，也没有群里自报归属，更没有合并前后的扫描比对。
+# 事后没人能否认事实，但事发当时没有任何一道机械关口拦它。
+#
+# 契约：scripts/merge_one.sh 在调用 git merge 之前 `export WA_GATE=1`；本 hook 看不到
+# 这个变量就 exit 1。裸敲 `git merge` 由此直接失败，不再依赖谁记得规矩。
+set -uo pipefail
+
+if [ "${WA_GATE:-0}" != "1" ]; then
+  printf 'REFUSED: 合并只允许走 scripts/merge_one.sh（缺 WA_GATE=1）。\n' >&2
+  printf '         裸 merge 会绕过窗口/归属/扫描比对，2026-11-28 的 9c4cb35 就是这么进来的。\n' >&2
+  exit 1
+fi
+exit 0
