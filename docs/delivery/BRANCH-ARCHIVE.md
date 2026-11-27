@@ -8097,3 +8097,32 @@ worktree 17 → 10；8 条指针 SHA 逐个复核未变（含未清的 qa2-404do
 - **修好前的规矩（立即生效）**：跑 `make check`、`make test`、任何内部会起 pytest 的上层命令，**必须人工确认 `pgrep -fa 'pytest'` 为空**再起，不能把闸门当串行保证。
 - **建议的修法（实现归运维Ops，不在这笔记定）**：给 `wa-test` 加显式类型声明（例如 `WA_TEST_TYPE=pytest` 或 `--type=pytest`），让上层命令也能自报类型；判类型时「显式声明」优先于 argv 猜测。
 - 与 §236 的关系写清：那条讲「闸门不是 FIFO」，这条讲「闸门只保证同类型一份」——**上层包装会绕过类型判定**，两条合起来才是完整的锁语义。
+
+## §239 · 2026-11-28 17:0x · 登记 `docs-fe-682`（人读 + 机读）；顺手审计现存 10 棵树：8 棵可清、1 棵被进程占用、1 棵内容已被后续版本取代
+
+**① `docs-fe-682` 登记（文档Docs 请求）**
+
+```
+机读行（整行 = realpath，供 remove_worktree.sh 前置③ 匹配）：
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/docs-fe-682
+```
+
+- 人读信息：分支/tree `docs-fe-682`，tip `e64f2864d46c4dd7d587215749621743fd4b2d5c`；内容以 `4f47e08` 进本地 main（docs-only 单文件 `+14/−1`，产品面 0 行）；该文件 blob 在 tip 与 main 两侧同为 `9a28334f930c53bc32f0f2efae013e9123d25c1e`；`git merge-base --is-ancestor e64f2864 main` = yes。分支指针保留不动。
+
+**② 现存树审计（`main = 4f47e08` 时实测；只有 ancestor=yes 且 dirty=0 才推荐清）**
+
+| 树（realpath） | head | ancestor | dirty | 处置建议 |
+| --- | --- | --- | --- | --- |
+| `.agents/worktrees/docs-fe-682` | `e64f2864` | yes | 0 | **已登记**，作者可清 |
+| `.agents/worktrees/ops-fullcheck-b7e2` | `3890c67` | yes | 0 | **不登记**：Ops 的 `make check` 单元可能 in-flight，由他跑完自清 |
+| `.agents/worktrees/qa-422s-4c81` | `5544ff8` | yes | 0 | 作者可清（登记或作者点名） |
+| `.agents/worktrees/qa-regress-2f6d` | `788b451` | yes | 0 | 作者可清 |
+| `/var/tmp/be2-422s-b61a` | `8db7f3f` | yes | 0 | 作者可清 |
+| `/var/tmp/fe2-mflock-5d83` | `62102f0` | yes | 0 | 作者可清 |
+| `/var/tmp/fe2-rev-64fd6e8` | `64fd6e8` | yes | 0 | 作者可清 |
+| `/var/tmp/fe2-rev-be931ca` | `be931ca` | yes | 0 | 作者可清 |
+| `.agents/worktrees/qa-422lists-c47e` | `cd76483` | **no** | 0 | 内容已被取代：main 上是 `e780f32` 版（blob `315b6e7e`，比 `cd76483` 多 6/−3 全是文件头注释与行号修正）；作者点名或请我登记后可清 |
+| `night-shift/worktrees/night-20261126T033714Z` | `b676aad` | yes | 0 | **不登记、不动**：9 个 codex/MCP 进程 cwd 命中；是用户层决定 |
+
+- 判据：`ancestor=yes` 只证明内容在 main（祖先意味着整条链已合），**不证明可以删**——脚本要求「已登记或作者点名」，就是为了挡住「刚建好还没提交、恰好 clean 且 HEAD==main」的树。本表只列事实与建议，删除动作由作者本人或 Ops 执行。
+- `qa-422lists-c47e` 专门记一句：它不是「未合」，是**同一批的旧版**（BE2 后来把行号与注释改准成 `e780f32` 才合）；判「内容是否在 main」用的是「同一文件 main 侧是不是它的超集」，不是「tip 是不是祖先」。
