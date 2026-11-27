@@ -49,9 +49,9 @@ async function logout() {
 
 <template>
   <div class="table-actions">
-    <el-tag v-if="platformAuthStore.status === 'authenticated'" type="success">平台 P 会话已建立</el-tag>
+    <el-tag v-if="platformAuthStore.status === 'authenticated'" type="success" data-test="platform-status-tag">平台 P 会话已建立</el-tag>
     <el-button v-if="platformAuthStore.status !== 'authenticated'" type="primary" @click="open = true">平台登录</el-button>
-    <el-button v-else link @click="logout">退出平台会话</el-button>
+    <el-button v-else link @click="logout" data-test="logout-btn">退出平台会话</el-button>
     <el-dialog v-model="open" title="平台管理员登录" width="min(460px, 94vw)">
       <el-alert v-if="error" :title="error" type="error" :closable="false" class="page-notice" />
       <el-form v-if="!challengeId" label-position="top" @submit.prevent="login">
