@@ -1,5 +1,70 @@
 # 文档工作记录
 
+## 2026-11-27：B11 seed 字节层 + 会话附件消息行（`0ab6cc6`，直落 main）
+
+- `0ab6cc6`（父 `e0e434a`，**2 文件 +428/−121**）：`vue/admin/media-picker-harness/
+  seed_media_picker.py` **+341/−121**（seed 改成真实 PDF 字节层 + 建会话附件消息行，
+  可重复执行、可清理）；新增 `Service/tests/integration/conversations/
+  test_b2a_seed_fixture.py` **+87**（夹具契约：幂等、计数、清理）。**产品代码零改动**
+  ——两文件都不在 `Service/app/` 与 `vue/*/src/` 运行时代码内。
+- 验证（Chief 回执，绑该笔）：**幂等两次 `1/1/1`**、seed 夹具 `pytest` **1 passed**、
+  前端 `jsdom` **19 passed**、`db_remaining=0`。我**未重跑**（not_run），只核 numstat
+  `341/121` + `87/0` 与「零产品代码」这一事实。
+- 证据路径：**仓库与 `/home/biaogeai002/qa-evidence/` 下未找到该笔专属证据目录**——
+  计数只存在于上面的回执里，没有可复核日志；补记时按回执写、不冒充本地实测。
+- 合并：`main@0ab6cc6`（直落，无 merge 提交）。
+
+## 2026-11-27：FE 三页写路径测试（组织/租户/角色）（`71cae15` → `e0e434a`）
+
+- `71cae15`（父 `54ce274`，test-only，3 文件 **+549/−0**）：
+  `vue/admin/tests/OrganizationsView.test.ts` **+194**、
+  `vue/admin/tests/RolesView.test.ts` **+185**、
+  `vue/admin/tests/TenantsView.test.ts` **+170**——补三页写路径用例（每文件 3 个
+  `it(`，合计 **9** 条）。**产品代码零改动**（只新增测试文件）。
+- 合入 `e0e434a`（merge，父 `54ce274` + `71cae15`）：3 文件 +549/−0。
+- 验证（Chief 回执）：admin 用例数 **417 → 426**（+9，与我在三文件里数到的 9 个 `it(`
+  一致）；**我未重跑 vitest**（not_run），不写退出码。
+- 证据路径：上述三个测试文件；测试结果回执未落仓库证据目录。
+- 合并：`main@e0e434a`。
+
+## 2026-11-27：归档表补登本轮载体分支 + 能力视图行改「已合」（`54ce274`，直落 main）
+
+- `54ce274`（父 `d0d085f`，docs-only，1 文件 **+2/−1**，只动
+  `docs/delivery/BRANCH-ARCHIVE.md`）：① `fix/capabilities-send-template-default`
+  （`3fb1dda`）由「**未合、领先 main 1 提交**、进行中」改为已合 `97a995d`（QA 等值断言 +
+  Arch 三点 PASS、契约零 diff）并转归档候选；② 新增本表载体分支
+  `docs/archive-register-3-rows`（`3ccee74` → merge `d0d085f`）。
+- **这笔直接落在 main，没有独立 merge 提交**（父即 `d0d085f`）。
+- 验证：**not_run（docs-only）**；我核 numstat 2/1 与两行现值；
+  `make docs-check` → **267 / 0 错误 / exit 0**（在 `main@0ab6cc6` + 本次改动上实跑）。
+- 证据路径：`docs/delivery/BRANCH-ARCHIVE.md` §9.7。
+- 合并：`main@54ce274`（直落，无 merge 提交）。
+
+## 2026-11-27：归档表补登 3 支已合分支（`3ccee74` → `d0d085f`）
+
+- `3ccee74`（父 `a0fc13b`，docs-only，1 文件 **+5/−2**，只动
+  `docs/delivery/BRANCH-ARCHIVE.md`）：补登三支已合分支——`docs-t04-send-template`
+  （`6e537a9` → `1b724e2`）、`docs/branch-archive-coverage-fix`（`945daa6` → `02b0ef4`）、
+  `docs/branch-delete-record-2026-11-26`（`9373af3` → `67cc82f`），每行带完整 tip SHA +
+  内容去向 + 归档候选状态；补登后「表内未登记」归零。
+- 合入 `d0d085f`（merge，父 `a0fc13b` + `3ccee74`）：1 文件 +5/−2。
+- 验证：**not_run（docs-only）**；我核 numstat 5/2 与三行 tip SHA 与各自 merge 对得上；
+  `make docs-check` → **267 / 0 错误 / exit 0**（`main@0ab6cc6` + 本次改动）。
+- 证据路径：`docs/delivery/BRANCH-ARCHIVE.md` §9.7。
+- 合并：`main@d0d085f`。
+
+## 2026-11-27：磁盘清理与 `/var/tmp` 临时目录判据修复（非代码变更，无 SHA）
+
+- **非代码变更，没有提交、没有 SHA**，只记运维事实，避免后人重复排查：
+  ① 清理磁盘 **9.84 GiB**——删掉 **57 个** `/var/tmp` 下的孤儿 git pack 文件，删前用
+  `lsof` 确认 **0 个进程占用**；② 修 `/var/tmp/dsh-tmp-guard.sh` 的判据（旧版会误伤/
+  漏判临时目录），改前备份 sha256 `fd245d06…`、改后 `ef685e25…`；③ 根分区占用
+  **80% → 74%**（当次测量；此后构建与测试有新写入，现约 75%）。
+- 验证：这些数字来自 Chief 的执行回执；我**未重跑** `df`/`lsof`（not_run），也不复算
+  9.84 GiB；`sha256sum` 前后值按回执记录（截断为前 8 位）。
+- 证据路径：无仓库内证据（临时目录与脚本都在 `/var/tmp`，不属仓库产物）。
+- 合并：**not_applicable**（无提交）。
+
 ## 2026-11-26：TASKS T04 行补记能力视图（`6e537a9` → `1b724e2`）
 
 - `6e537a9`（父 `97a995d`，docs-only，1 文件 **+1/−1**，只动 `docs/delivery/TASKS.md`
