@@ -7110,3 +7110,62 @@ RED：摘 api.py:43 唯一一处 _require_permission("contacts.import") → 2 fa
 ```
 
 **⑥ 现场**：`main = 7e3b14b`；`/` 69% / 可用 54G；合入动作已停。
+
+## §223 · 2026-11-28 12:1x · **闸门计时漏洞已修进 main**：`187d633` → `5ff60ca`（自举例外第 2 例，裸 merge）；双遍六行与合前逐位相同；新闸门在真 main 上活体复测 `2f11eb8` → `exit 2`；两条分支指针归档
+
+**① 这一笔按自举例外第 2 例走裸 merge（Chief 授权，四条要求逐条落实）**
+
+```
+main_before = deac4df
+MERGE: 187d63369e0706d9d78456fd0cacfc3cdfa74371 → 5ff60ca517fa63382b5c5cedba60dd7d58bd32e7（--no-ff，单文件）
+git show --numstat --format='' → 14  11  scripts/merge_one.sh（合前产品面 0 行、tip 父 = deac4df）
+git ls-tree main -- scripts/merge_one.sh → 100755 blob 5cb4c05008154982b5153f2b4077429937b4ab46
+脚本大小 4982 B  sha256 88f68f7623ed99f5f1e40874a60d8b369e3e7f481313ae6beb19c649dffd73bc
+  （旧的 4802 B / sha256 2a0315a38c3f6434… 是装闸门那版，**作废**；以后只认 4982 B / 88f68f76…）
+merge-tree(main deac4df, tip) exit 0；合前无 MERGE_HEAD；共享检出只有用户的 M AGENTS.md
+```
+
+- **理由按 Chief 定稿口径记**：这一笔若用被修的旧闸门合，拿到 `GATE_EXIT=0` 也**不能当证据**——那个 0 是「压根没做这道检查」换来的。**不要把「真实窗口还在」写成理由**：我报 96s / 100s 时它还成立，隔 90 秒就变成 153s，自动过期。**时间敏感的数字必须带「此刻」**，不许隔笔复用（本条按 Chief 要求进台账）。
+- 自举例外清点：第 1 例 `e331c8f1` → `b0fbf9f`（闸门装进 main 前它自己不存在）；第 2 例即本笔（用旧闸门合它 = 用它自己的漏洞把补丁送进历史）。**到此裸 merge 仍全面禁用。**
+
+**② 双遍六行（裸 merge 没有脚本自带扫描，由我按规矩自跑）**
+
+```
+TMPDIR=/var/tmp uv run python scripts/check_negative_coverage_status.py 跑两遍，cmp 逐字节相同（rc1=rc2=0，cmp_rc=0）
+main_ops=205  scanned_funcs=3080  test_funcs=2043  routes_scanned=205
+  401  189/168/21     403  186/174/12     404  123/102/21
+  409   87/79/8       422  182/156/26     428   40/40/0
+与合入前基线逐位相同（脚本笔、产品面 0 行，本就不该动六行）
+产物：scan-5ff60ca/scan1.txt、scan2.txt（workspace/plan 下）
+```
+
+**③ 新闸门在真 main 上活体复测（不是另造场景）**
+
+```
+bash scripts/merge_one.sh 2f11eb8   ← 提前试，120s 未到
+  main 最近一次 merge 在 20s 前（阈值 120s）
+  REFUSED: 疑似批合；如确需连续合并请显式设 WA_BATCH_OK=1 并在群里说明理由
+  GATE_RC=2      main_before = main_after = 5ff60ca    SAME=yes
+```
+
+- 未设 `WA_BATCH_OK=1`：被拒就等窗口过去，`2f11eb8` 的 120s 从 `5ff60ca` 起算。
+- 这条与补丁前旧版「同场景 `rc=0` 放行」（FE、BE 各自复现过）构成同一场景的一红一绿对照。
+
+**④ 归档行（两条分支指针都登记，指针保留、不删分支）**
+
+```
+187d63369e0706d9d78456fd0cacfc3cdfa74371   分支 feat/mergegate-timer   内容去向 → 5ff60ca5（本笔 merge）
+e331c8f1f6c6bbc6cdf39fc7cc4bc9f64eaf7e4d   分支 feat/merge-one-gate    内容去向 → b0fbf9f（§218 装闸门那笔）
+```
+
+- worktree 路径已在 §218 按行精确登记（单独一行 `/var/tmp/fe-mergegate-6d21`）；两条指针登记齐后，FE 走一次 `scripts/remove_worktree.sh` 就能清整棵树，不必分两次。
+
+**⑤ 队列（`main = 5ff60ca`）**
+
+```
+待合  2f11eb8（§7.5 docs-only，34/0，docs-check rc=0）→ f68a308（403 +2）→ f42ceea（404 +2）→ 99b6adb（404 +2）
+待核  63f9a21（BE organizations 两格，404 18→16；核者 测试QA2）
+已完成 40041ac→db97479、1b7a8a6→4d6c8b1（漏洞下放行）、4c0aed4→84cfb4a（先合后验第 14 例）、187d633→5ff60ca（自举例外第 2 例）
+```
+
+**⑥ 现场**：`main = 5ff60ca`；合入恢复，仍是一笔一窗口、每笔停一下报回执。
