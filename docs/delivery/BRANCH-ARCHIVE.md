@@ -1667,3 +1667,32 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 
 - 授权：计数树 `/var/tmp/qa2-router-8c47`（HEAD `91ca569`，树 `d12aea83`）**在 `0f9fd75` 成为 main 祖先、`cwd_hits=0`、非依赖 dirty 空后按全名清**，不必再等我补笔。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 七十一、2026-11-28 凌晨归档（428 静态计数按脚本定值：main **28/40**；`bf6bb43` 29；`771af3f` 31）
+
+授权：后端BE 要求「不引加法链，请用 `scan428-v2.py` 在当前 main 复跑定数」，Chief 已定同口径。本节所有数字都是我用同一份只读脚本实跑的，**不是推算**。
+
+**A. 三个时点的脚本输出（各自独立跑，不在一条链上加）**
+
+| 对象 | 跑数位置 | `428` 声明 / 覆盖 / 未覆盖 |
+| --- | --- | --- |
+| 现行 main `bb382c2` | 共享检出 | 40 / **28** / 12 |
+| 后端BE `bf6bb43`（files 严格 428） | 临时树 `/var/tmp/plan-cov428-9d27` @ `bf6bb43` | 40 / **29** / 11 |
+| 测试QA2 `771af3f`（三条自包含） | 临时树 `/var/tmp/plan-cov428b-41c8` @ `771af3f` | 40 / **31** / 9 |
+
+- 两棵临时树用完即 `remove`（零 `--force`）+ `prune`，均已 `GONE`；共享检出未改动，工作树计数回到 19。
+- 三格增量我逐格点名核过：`bf6bb43` 多的是 `DELETE /api/v1/files/{id}`（此前在 `MISSING` 里）；`771af3f` 多的是 `POST /visitor-conversations/{id}/wait`、`/resolve`、`/close` 三条，`comm` 无「少掉」项。
+- **两笔互不相交**（一个 files、一个 web_support），所以都合入后静态应为 **32/40**；但这是**预告不是结论**，合入后我会再跑一次定稿。
+
+**B. 扫描器的判定规则（写进台账，谁复算都照这个来）**
+
+- 只认 AST 里的 **`X.status_code == <int 常量>`**（`ast.Compare` + `Constant`）才收状态码；**`status_code in {400, 428}` 不算**——这正是 `files` 那格此前被算作未覆盖的原因（后端BE 的判断成立）。所以 `test_file_delete_api.py:198` 那条宽松断言补严格用例后，静态才 +1。
+- URL 与状态码**必须在同一函数内**配对；URL 常量、f-string、`+` 拼接、以及「先赋给变量再用」都在识别范围内，但**由 helper 参数拼出的 URL 不在**（这是 `771af3f` 之前三条不可见的原因）。
+- 契约侧 `{param}` 可匹配测试侧写死值（单段），方向是单向补漏；这解释了基线从 22 修正到 23 的那一格 `PUT /api/v1/settings/{namespace}/{key}`。
+
+**C. 一条尾巴消除**
+
+- `771af3f` 把三条改成自包含后，`_assert_transition_428` helper **已不存在**，§70 B 记的「三条共用一份断言逻辑」随之作废；三条现在各自带 URL 字面量与 428 断言。
+- 同理，§70 B 的「改成自包含后静态应变 31」**已验证为真**，但那仍要以合入后重跑为准。
+
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
