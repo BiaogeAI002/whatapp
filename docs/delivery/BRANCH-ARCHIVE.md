@@ -5562,3 +5562,54 @@ main = f0dca08f19414d732cf15f4a0f63f534cea9cfe8
 
 - `qa2/403dg-2c6e` 我已在 §175③ 用 blob 结案，但 Chief 仍把它列进队列——说明**我的结案没传导到「队列摘要」**。
 - 改法：以后每次给 Chief 的队列行必须显式写「**已结案（不必再点名）**」，否则同一支每轮都会被重新捡起来，浪费掉一整条催办位。
+
+## §180 · 2026-11-28 20:2x · `main = 4f9aea0`；ruff **40 → 39**（Chief 亲手修 1 条）；**39 条按文件拆给 4 个人**（8 / 21 / 6 / 4）；Ops 证明「水位 = 在飞任务数」；队列 8 支
+
+**① 我复算的 39 条逐文件分布（合计 39，与 Chief 表逐格对上）**
+
+```
+8  validation/identity/test_platform_tenants_422.py      → 后端BE2
+8  identity/test_403_platform_tenants_ops.py             → 后端BE
+4  campaigns/test_403_campaigns.py                       → 后端BE
+3  campaigns/test_403_templates_presets.py               → 后端BE
+3  web_support/test_403_visitor_conversations_part2.py   → 测试QA2
+2  announcements/test_403_announcements_rbac.py          → 后端BE
+1  announcements/test_404_announcements.py               → 后端BE
+1  keywords/test_404_keywords.py                         → 后端BE
+1  identity/test_session_admin.py                        → 后端BE
+1  exports/test_download_tickets.py                      → 后端BE
+2  authorization/test_403_auth_origin.py                 → 测试QA2
+1  web_support/test_403_visitor_conversations.py         → 测试QA2
+2  identity/test_403_tenant_mfa_origin.py                → 测试QA
+2  identity/test_403_platform_mfa_origin.py              → 测试QA
+```
+
+- 按人合计：**BE2 8 + BE 21 + QA2 6 + QA 4 = 39**（Chief 的表就是这张，我核过每一项）。
+- `main = 4f9aea0`（他那笔 lint 修：`+1`、产品 0 行）；`ruff check tests` 现在 `Found 39 errors`，与我上节的 40 差正好这一条。
+
+**② 收口三条（Chief 给，缺一不算收）**
+
+1. `ruff check <你的文件>` **exit 0**；
+2. **断言条数不减**：改前/改后 `grep -c "assert "` 各报一数；
+3. **`F811`/`F841` 必须人看**，逐条说明「为什么可以删」——同名重定义很可能是两个用例被揉在一起、未使用变量可能是断言漏写，**不许 `--fix` 无脑删**。
+
+- 我合并时的核对方式：不看总数下降，而看「**每个文件对应那一段是否真的归零**」，再随机抽两处看 diff 是 import 形态还是用例被揉/断言被删。
+
+**③ Ops 的水位结论（把死数字换成判据）**
+
+- 现存附加树 16 棵，能清的只有 `night-shift`（HEAD 已合、`uniq=0`、`dirty=0`，但 ② cwd 命中 9 → 脚本拒绝；**不能停别人的会话**）。
+- 其余 15 棵**全部在用**：10 棵有未合提交、5 棵有未提交改动；**没有「建了不用」的空树**。
+- 关键实测：现存 `/var/tmp` 树的 **birth 全落在 02:51–03:26 这 35 分钟窗口内** → 水位 = **在飞任务数**，不是历史积压；今晚累计清 9+12+8+1 棵、约 1.7G。
+- Ops 建议的目标：**空壳 = 0 / 盘 ≤70% / 总数 ≤ 在飞 + 3**（今晚 ≈17–18）。**待 Chief 定**，我不擅自改目标；但「**空壳 = 0**」无论目标怎么定都该是每轮固定动作（谁合完谁当回合自清）。
+
+**④ 队列（8 支 + 4 笔 lint 修笔）**
+
+- 测试QA2 四支：`qa2/401camp-4d18 @ 8fdbf2e`（`+6`）、`qa2/401vc-6f2b @ 9cea9cb`（`+10`，11 条 10 格）、`qa2/404set-3a7f @ 3f03b3c`（`+3`）、`qa2/404ten-7b52 @ ed6ebb6`（闸门排队中）。
+- 后端BE2 两支：`be2-422i` 新 tip **`0343f73`**（旧 `1f28e6a` 作废）、`be2-422j @ 10c9b1c`。
+- 后端BE 一支：`be/404ten @ 72d9e50`。
+- **新增四笔 lint 修笔**（按文件拆，上面①的表就是派单表）。
+- **已结案（不必再点名）**：`qa2/403dg-2c6e` —— QA2 口头确认与我 §175③ 的 blob 结论一致（`cf3baf9e`/`f6a4a3be`，只差 `cf4ff47` 那 5 行 docstring），**是副本、不合**。
+
+**⑤ 一条正面例子**：后端BE 报「目录级跑出现 1 个 F，先定位再报，如果是我的改动引起就不是机械修」——**这是 lint 机械修该有的反应**：机械修若把用例改坏，一跑就现形；先定位、后报，别先改。
+
+**⑥ 现场（我实测）**：`main = 4f9aea0`；`worktree` 17（含主检出）；`/` 70%。
