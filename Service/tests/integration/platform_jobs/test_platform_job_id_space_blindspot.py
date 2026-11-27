@@ -79,12 +79,22 @@ def test_platform_job_api_never_resolves_tenant_job_ids(
         )
         session.commit()
 
-    detail = client.get(f"/api/v1/platform-jobs/{tenant_job_id}")
-    assert detail.status_code == 404, detail.text
-    assert detail.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+    tenant_only = client.get(f"/api/v1/platform-jobs/{tenant_job_id}")
+    missing = client.get(f"/api/v1/platform-jobs/{uuid.uuid4()}")
+    assert tenant_only.status_code == 404, tenant_only.text
+    assert missing.status_code == 404, missing.text
+    # 不可区分：租户 job id 与随机 uuid 必须返回同一错误码。
+    assert (
+        tenant_only.json()["error"]["code"]
+        == missing.json()["error"]["code"]
+        == "RESOURCE_NOT_FOUND"
+    )
 
     listed = client.get("/api/v1/platform-jobs", params={"limit": 50})
     assert listed.status_code == 200, listed.text
-    ids = {row["id"] for row in listed.json()["data"]}
-    assert platform_job_id in ids
+    body = listed.json()
+    ids = [row["id"] for row in body["data"]]
+    assert len(ids) == 1
+    assert ids == [platform_job_id]
+    assert body["page"]["next_cursor"] is None
     assert tenant_job_id not in ids

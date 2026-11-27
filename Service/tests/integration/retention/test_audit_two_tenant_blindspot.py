@@ -48,6 +48,7 @@ def test_audit_cleanup_keeps_other_tenant_rows(
                 expired_at,
                 "expired-row",
             ),
+            (expired_tenant, expired_member, _rid(), fresh_at, "expired-tenant-fresh"),
             (keep_tenant, keep_member, _rid(), fresh_at, "fresh-row-1"),
             (keep_tenant, keep_member, _rid(), fresh_at, "fresh-row-2"),
         ):
@@ -70,17 +71,40 @@ def test_audit_cleanup_keeps_other_tenant_rows(
                     "created": created_at,
                 },
             )
+        for index in range(2):
+            connection.execute(
+                text(
+                    "INSERT INTO platform_audit_logs "
+                    "(actor_id,actor_type,action,target_tenant_id,resource_type,"
+                    "resource_id,result,trace_id,redacted_metadata,id,created_at) "
+                    "VALUES (NULL,'system','retention.blind',"
+                    "UNHEX(REPLACE(:tenant,'-','')),'tenant',NULL,'success',"
+                    ":trace,:metadata,UNHEX(REPLACE(:id,'-','')),:created)"
+                ),
+                {
+                    "tenant": expired_tenant["id"],
+                    "trace": f"platform-fresh-{index}",
+                    "metadata": json.dumps({"index": index}),
+                    "id": _rid(),
+                    "created": fresh_at,
+                },
+            )
 
+    assert _count(db_engine, expired_tenant["id"]) == 2
+    assert _count(db_engine, keep_tenant["id"]) == 2
+
+    # batch_size=1：一次只删一条，必须收敛且不误伤同租户未过期行/他租户。
+    first = purge_audit_retention(retain_days=365, batch_size=1, now=now)
+    assert first["audit_logs"] == 1
     assert _count(db_engine, expired_tenant["id"]) == 1
     assert _count(db_engine, keep_tenant["id"]) == 2
 
-    counts = purge_audit_retention(
-        retain_days=365,
-        batch_size=1000,
-        now=now,
-    )
-
-    assert counts["audit_logs"] == 1
-    assert _count(db_engine, expired_tenant["id"]) == 0
-    # 跨租户泄漏最容易出在这里：cutoff 失效会把另一租户的新行一起删掉。
+    second = purge_audit_retention(retain_days=365, batch_size=1, now=now)
+    assert second["audit_logs"] == 0
+    assert _count(db_engine, expired_tenant["id"]) == 1
     assert _count(db_engine, keep_tenant["id"]) == 2
+    with db_engine.connect() as connection:
+        platform_count = connection.execute(
+            text("SELECT COUNT(*) FROM platform_audit_logs")
+        ).scalar_one()
+    assert platform_count == 2

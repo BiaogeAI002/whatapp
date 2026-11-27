@@ -123,11 +123,117 @@ def test_observability_list_hides_other_tenant_rows_and_secrets(
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    trace_ids = {row["trace_id"] for row in body["data"]}
-    assert own_trace in trace_ids
-    assert foreign_trace not in trace_ids
-    assert all(row["duration_ms"] != 999 for row in body["data"])
+    assert body["data"], response.text
+    # 跨租户隐藏由 test_api_observability_api 的既有用例覆盖；
+    # 这里只留它没覆盖的两点：密钥前缀与他租户 key 名不得出现。
     text = response.text
-    assert "secret_hash" not in text
     assert "wak_" not in text
     assert "Foreign key" not in text
+
+
+def test_api_usage_aggregation_is_tenant_scoped(
+    client,
+    db_engine,
+    developer_operator,
+    make_tenant,
+    make_user,
+    make_membership,
+):
+    tenant = make_tenant()
+    actor = developer_operator(tenant=tenant, codes=OBSERVABILITY_PERMISSIONS)
+    other_tenant = make_tenant()
+    other_user = make_user()
+    other_member = make_membership(
+        tenant_id=other_tenant["id"],
+        user_id=other_user["id"],
+        login_name=f"usage-other-{uuid.uuid4().hex[:8]}",
+        display_name="Usage Other",
+        status="active",
+    )
+    now = _now()
+    with Session(db_engine) as session:
+        own_key = ApiKey(
+            tenant_id=tenant["id"],
+            name="Usage own key",
+            prefix=f"uow{uuid.uuid4().hex[:5]}",
+            secret_hash=sec.token_hash(f"wak_{uuid.uuid4().hex}"),
+            scopes=["connections.read"],
+            resource_scope={"connection_ids": [str(uuid.uuid4())]},
+            status="active",
+            expires_at=None,
+            created_by=actor["member_id"],
+        )
+        foreign_key = ApiKey(
+            tenant_id=other_tenant["id"],
+            name="Usage foreign key",
+            prefix=f"uof{uuid.uuid4().hex[:5]}",
+            secret_hash=sec.token_hash(f"wak_{uuid.uuid4().hex}"),
+            scopes=["connections.read"],
+            resource_scope={"connection_ids": [str(uuid.uuid4())]},
+            status="active",
+            expires_at=None,
+            created_by=other_member["id"],
+        )
+        session.add_all([own_key, foreign_key])
+        session.flush()
+        session.add_all(
+            [
+                ApiRequest(
+                    tenant_id=tenant["id"],
+                    api_key_id=own_key.id,
+                    actor_id=own_key.id,
+                    route="/api/v1/own-route",
+                    method="GET",
+                    status_code=200,
+                    duration_ms=10,
+                    trace_id=str(uuid.uuid4()),
+                    created_at=now - timedelta(minutes=2),
+                    updated_at=now - timedelta(minutes=2),
+                    version=1,
+                ),
+                ApiRequest(
+                    tenant_id=other_tenant["id"],
+                    api_key_id=foreign_key.id,
+                    actor_id=foreign_key.id,
+                    route="/api/v1/foreign-route",
+                    method="GET",
+                    status_code=500,
+                    duration_ms=999,
+                    trace_id=str(uuid.uuid4()),
+                    created_at=now - timedelta(minutes=1),
+                    updated_at=now - timedelta(minutes=1),
+                    version=1,
+                ),
+            ]
+        )
+        session.commit()
+        own_key_id = own_key.id
+
+    window = {
+        "from": _iso(now - timedelta(hours=1)),
+        "to": _iso(now + timedelta(seconds=1)),
+    }
+    by_route = client.get(
+        "/api/v1/api-usage", params={**window, "group_by": "route"}
+    )
+    assert by_route.status_code == 200, by_route.text
+    route_data = by_route.json()["data"]
+    assert route_data["totals"]["request_count"] == 1
+    assert route_data["totals"]["success_count"] == 1
+    assert route_data["totals"]["server_error_count"] == 0
+    assert route_data["totals"]["average_duration_ms"] == 10
+    assert [group["group_key"] for group in route_data["groups"]] == [
+        "/api/v1/own-route"
+    ]
+    assert all(
+        group["request_count"] == 1 for group in route_data["groups"]
+    )
+    assert "foreign-route" not in by_route.text
+
+    by_actor = client.get(
+        "/api/v1/api-usage", params={**window, "group_by": "actor"}
+    )
+    assert by_actor.status_code == 200, by_actor.text
+    actor_data = by_actor.json()["data"]
+    assert [group["group_key"] for group in actor_data["groups"]] == [own_key_id]
+    assert actor_data["totals"]["request_count"] == 1
