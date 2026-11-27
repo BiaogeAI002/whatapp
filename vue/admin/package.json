@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "vitest:full": "vitest run --isolate --pool=forks --poolOptions.forks.maxForks=1 --poolOptions.forks.singleFork=false --no-file-parallelism",
     "typecheck": "vue-tsc --noEmit",
     "lint": "eslint src --max-warnings 0",
     "test:browser:media-picker": "node media-picker-harness/run.mjs"

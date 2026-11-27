@@ -41,6 +41,14 @@ pnpm --filter @wa/admin run build
 pnpm -r run lint && pnpm -r run typecheck && pnpm -r run test && pnpm -r run build   # 全仓，对齐 CI
 ```
 
+前端全量单测（含覆盖率窗口）必须走固定脚本，不要手写参数：
+
+```bash
+pnpm --filter @wa/admin run vitest:full
+```
+
+它把五个开关显式钉死：`--isolate`、`--pool=forks`、`--poolOptions.forks.maxForks=1`、`--poolOptions.forks.singleFork=false`、`--no-file-parallelism`。**改动此脚本前先确认五个开关的含义**：`singleFork=true`（或 `isolate=false`）会让整批测试文件共用同一个 jsdom，前序文件 teleport 到 `document.body` 的弹层会残留，body 级断言随之按文件顺序假红/假绿（2026-11-28 已实测并定性）。
+
 后端 OpenAPI 锁工件变更后必须再生成并核对无漂移：
 
 ```bash
