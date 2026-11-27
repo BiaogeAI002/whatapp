@@ -1,5 +1,10 @@
 .PHONY: up down t03-up t03-down acceptance-up acceptance-down acceptance-status acceptance-health acceptance-browser-up acceptance-browser-down export-contract check-contract-coverage dev-backend dev-admin docs-check check check-env check-fast check-media-picker check-db ci-status worker-status
 
+# check-db 里的全量 pytest 必须经并发闸门执行：本机只有一份 pytest 槽位，
+# 不经过 wa-test 的那次全量在并发锁看来不存在，会与别人的 gated 跑并行（06:15 那两个 pytest 的条件）。
+# `?=` 的覆盖只供单测使用；生产口径仍是下面这个绝对路径，放行闸会检查它存在且可执行。
+export WA_TEST ?= /home/biaogeai002/.local/bin/wa-test
+
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
 
@@ -102,4 +107,4 @@ worker-status: ## 逐个 worker 跑 --status（未接入的打印「未接入」
 check-db: ## 必须使用以 _test 结尾的专用 MySQL schema（本机默认拒绝，需 ALLOW_FULL_DB=1 显式放行）
 	@bash scripts/check_toolchain.sh
 	@bash scripts/require_full_db_approval.sh
-	cd Service && test -n "$$DATABASE_URL" && uv run python -c 'import os; from sqlalchemy.engine import make_url; schema = make_url(os.environ["DATABASE_URL"]).database or ""; assert schema.endswith("_test"), "DATABASE_URL must target an isolated _test schema"' && uv run alembic upgrade head && uv run alembic downgrade 91fc1cc2c8c1 && uv run alembic upgrade head && REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json && uv run python scripts/check_coverage.py coverage.json && uv run ruff check app tests scripts && uv run mypy app
+	cd Service && test -n "$$DATABASE_URL" && uv run python -c 'import os; from sqlalchemy.engine import make_url; schema = make_url(os.environ["DATABASE_URL"]).database or ""; assert schema.endswith("_test"), "DATABASE_URL must target an isolated _test schema"' && uv run alembic upgrade head && uv run alembic downgrade 91fc1cc2c8c1 && uv run alembic upgrade head && REQUIRE_MYSQL_TESTS=1 TMPDIR=/var/tmp $(WA_TEST) uv run pytest -q --cov-report=json:coverage.json && uv run python scripts/check_coverage.py coverage.json && uv run ruff check app tests scripts && uv run mypy app

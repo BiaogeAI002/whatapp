@@ -4,6 +4,9 @@
 pytest/连库之前就拒绝**。所以测试盯的是退出码与文案，而不是"跑没跑通"。
 
 严格比较 `= "1"`：`ALLOW_FULL_DB=true` / `0` / 空 都不放行，避免"看着像真"的值放行全量。
+
+2026-11-28 §248 补第二道：放行之后仍必须拿得到并发闸门 `WA_TEST`，
+否则那次全量 pytest 在 `wa-test` 看来不存在，会与别人的 gated 跑并行 —— 缺失即拒绝，绝不静默裸跑。
 """
 
 import os
@@ -15,12 +18,40 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parents[1] / "require_full_db_approval.sh"
 REPO_ROOT = SCRIPT.parents[1]
 
+WA_TEST_DEFAULT = Path(
+    os.environ.get("WA_TEST", "/home/biaogeai002/.local/bin/wa-test")
+)
 
-def _run(allow_value: str | None) -> "subprocess.CompletedProcess[str]":
+_USE_STUB = object()  # 哨兵：默认拿一个临时可执行桩，避免依赖本机 wa-test 路径
+_TEMP: "tempfile.TemporaryDirectory[str] | None" = None
+_STUB: Path
+
+
+def setUpModule() -> None:
+    global _TEMP, _STUB
+    _TEMP = tempfile.TemporaryDirectory(prefix="be2-s248-gate-")
+    _STUB = Path(_TEMP.name) / "wa-test-stub"
+    _STUB.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    _STUB.chmod(0o755)
+
+
+def tearDownModule() -> None:
+    if _TEMP is not None:
+        _TEMP.cleanup()
+
+
+def _run(
+    allow_value: str | None, wa_test: object = _USE_STUB
+) -> "subprocess.CompletedProcess[str]":
     env = dict(os.environ)
     env.pop("ALLOW_FULL_DB", None)
+    env.pop("WA_TEST", None)
     if allow_value is not None:
         env["ALLOW_FULL_DB"] = allow_value
+    if wa_test is _USE_STUB:
+        env["WA_TEST"] = str(_STUB)
+    elif wa_test is not None:
+        env["WA_TEST"] = str(wa_test)
     return subprocess.run(
         ["/bin/bash", str(SCRIPT)],
         capture_output=True,
@@ -76,6 +107,119 @@ class FullDbGateIsWiredIntoCheckDbTest(unittest.TestCase):
         body_at = next(i for i, l in enumerate(block) if "alembic upgrade head" in l)
         self.assertLess(gate_at, body_at)
         self.assertIn("check_toolchain.sh", block[0])
+
+
+class FullDbGateRequiresConcurrencyGateTest(unittest.TestCase):
+    """§248：放行之后仍必须拿得到 wa-test，否则等于放行一次绕开并发锁的裸全量。"""
+
+    def test_allow_without_usable_wa_test_is_refused(self) -> None:
+        nonexistent = Path(tempfile.gettempdir()) / "be2-s248-missing-wa-test"
+        self.assertFalse(nonexistent.exists())
+        for label, value in (
+            ("unset", None),
+            ("nonexistent", str(nonexistent)),
+            ("non_executable", str(REPO_ROOT / "Makefile")),
+            ("empty", ""),
+        ):
+            with self.subTest(case=label):
+                result = _run("1", value)
+                combined = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 2, f"{label}: {combined}")
+                self.assertIn("ENV", result.stderr, label)
+                self.assertIn("WA_TEST", result.stderr, label)
+                # 拒绝发生在上面的「已放行」行之前，也绝不出现任何裸跑痕迹
+                self.assertNotIn("DB_GATE", combined, label)
+                self.assertNotIn("uv run", combined, label)
+                self.assertNotIn("REQUIRE_MYSQL_TESTS", combined, label)
+
+    def test_allow_with_executable_wa_test_continues(self) -> None:
+        result = _run("1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("DB_GATE", result.stdout)
+        self.assertEqual(result.stderr, "")
+
+
+class CheckDbPytestIsWrappedByTheGateTest(unittest.TestCase):
+    """Makefile 侧：包的是带 REQUIRE_MYSQL_TESTS 前缀的那句 pytest，不是"末尾那句"。"""
+
+    def _check_db_block(self) -> list[str]:
+        lines = (REPO_ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
+        start = next(i for i, l in enumerate(lines) if l.startswith("check-db:"))
+        block = []
+        for line in lines[start + 1:]:
+            if line and not line.startswith("\t"):
+                break
+            block.append(line)
+        return block
+
+    def test_makefile_exports_the_gate_path(self) -> None:
+        makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn(
+            "export WA_TEST ?= /home/biaogeai002/.local/bin/wa-test", makefile
+        )
+        # 只允许 2 处 pytest：check-fast 的无库单测、check-db 的全量
+        self.assertEqual(makefile.count("uv run pytest"), 2)
+
+    def test_pytest_segment_goes_through_the_gate(self) -> None:
+        block = self._check_db_block()
+        body = next(i for i, l in enumerate(block) if "REQUIRE_MYSQL_TESTS=1" in l)
+        line = block[body]
+        self.assertIn("$(WA_TEST) uv run pytest", line)
+        self.assertIn("TMPDIR=/var/tmp", line)
+        self.assertLess(line.index("$(WA_TEST)"), line.index("uv run pytest"))
+        # 不是包到了末尾：mypy 仍在同一行 pytest 之后
+        self.assertLess(line.index("uv run pytest"), line.index("mypy app"))
+
+    def test_make_dry_run_puts_the_gate_before_pytest(self) -> None:
+        """`make -n` 只打印不执行 recipe，安全；它同时验证 `$(WA_TEST)` 真的展开成了绝对路径。"""
+        check_db = subprocess.run(
+            ["make", "-n", "check-db"],
+            capture_output=True,
+            text=True,
+            cwd=str(REPO_ROOT),
+        )
+        self.assertEqual(check_db.returncode, 0, check_db.stderr)
+        pytest_lines = [l for l in check_db.stdout.splitlines() if "uv run pytest" in l]
+        self.assertEqual(len(pytest_lines), 1)
+        self.assertIn(
+            "/home/biaogeai002/.local/bin/wa-test uv run pytest", pytest_lines[0]
+        )
+        self.assertIn("TMPDIR=/var/tmp", pytest_lines[0])
+
+        # check-fast 的无库单测不经闸门（它本来就只跑 tests/unit，不该抢 pytest 槽位）
+        check_fast = subprocess.run(
+            ["make", "-n", "check-fast"],
+            capture_output=True,
+            text=True,
+            cwd=str(REPO_ROOT),
+        )
+        self.assertEqual(check_fast.returncode, 0, check_fast.stderr)
+        unit_lines = [l for l in check_fast.stdout.splitlines() if "--no-cov tests/unit" in l]
+        self.assertEqual(len(unit_lines), 1)
+        self.assertNotIn("wa-test", unit_lines[0])
+
+
+@unittest.skipUnless(
+    os.access(WA_TEST_DEFAULT, os.X_OK),
+    f"本机没有并发闸门 {WA_TEST_DEFAULT}（CI 上没有），这条只在有闸门的机器上跑",
+)
+class ConcurrencyGatePropagatesExitCodeTest(unittest.TestCase):
+    """§248 验收④：闸门必须透传真实退出码，不能把失败吞成 0。"""
+
+    def test_failing_command_exit_code_is_propagated(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="be2-s248-lock-") as lockdir:
+            env = dict(os.environ)
+            env["WA_TEST_LOCKDIR"] = lockdir  # 隔离锁目录，不去抢真槽位
+            env["WA_TEST_WAIT"] = "20"
+            result = subprocess.run(
+                [str(WA_TEST_DEFAULT), "/bin/sh", "-c", "exit 2", "pytest"],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("类型锁已取得：pytest", result.stderr)
+        self.assertIn("released (exit 2)", result.stderr)
 
 
 if __name__ == "__main__":
