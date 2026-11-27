@@ -98,3 +98,115 @@ describe('DeveloperView', () => {
     expect(wrapper.text()).toContain('HTTP 403 · FORBIDDEN · 权限不足 · trace_id=trace-api-test')
   })
 })
+
+describe('DeveloperView download, filter and guard branches', () => {
+  it('downloads both artifacts, names each link and revokes each object URL', async () => {
+    const createObjectUrl = vi.fn()
+      .mockReturnValueOnce('blob:specification')
+      .mockReturnValueOnce('blob:demo')
+    const revoke = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrl })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke })
+    const anchors: HTMLAnchorElement[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      anchors.push(this)
+    })
+    vi.spyOn(api, 'downloadDeveloperSpecification').mockResolvedValue({
+      blob: new Blob(['specification']), filename: 'openapi.lock.json',
+    })
+    vi.spyOn(api, 'downloadDeveloperDemo').mockResolvedValue({
+      blob: new Blob(['demo']), filename: 'read-only-demo.json',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(item => item.text() === '下载 API 契约')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(item => item.text() === '下载只读示例')!.trigger('click')
+    await flushPromises()
+
+    expect(api.downloadDeveloperSpecification).toHaveBeenCalledTimes(1)
+    expect(api.downloadDeveloperDemo).toHaveBeenCalledTimes(1)
+    expect(createObjectUrl).toHaveBeenCalledTimes(2)
+    expect(revoke.mock.calls.map(call => call[0])).toEqual(['blob:specification', 'blob:demo'])
+    expect(anchors.map(anchor => anchor.download)).toEqual(['openapi.lock.json', 'read-only-demo.json'])
+  })
+
+  it('shows a download failure with its trace id', async () => {
+    vi.spyOn(api, 'downloadDeveloperSpecification').mockRejectedValue(
+      new ApiError('FORBIDDEN', '没有下载权限', 403, undefined, 'trace-download'),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(item => item.text() === '下载 API 契约')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('HTTP 403 · FORBIDDEN · 没有下载权限 · trace_id=trace-download')
+  })
+
+  it('shows a plain Error message from a failed API test run', async () => {
+    vi.spyOn(api, 'createApiTest').mockRejectedValue(new Error('连接读取超时'))
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(item => item.text() === '运行只读测试')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('连接读取超时')
+    expect(wrapper.text()).not.toContain('开发者工具操作失败')
+  })
+
+  it('falls back for a thrown value that is not an Error', async () => {
+    vi.spyOn(api, 'createApiTest').mockRejectedValue('oops')
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(item => item.text() === '运行只读测试')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('开发者工具操作失败')
+    expect(wrapper.text()).not.toContain('oops')
+  })
+
+  it('does not load connections when the session is not authenticated', async () => {
+    vi.mocked(authStore.initialize).mockImplementationOnce(async () => {
+      Object.assign(authStore, {
+        status: 'unauthenticated',
+        session: { permissions: ['api_keys.read', 'connections.read'] },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(api.listConnections).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('Main')
+    const runButton = wrapper.findAll('button').find(item => item.text() === '运行只读测试')
+    expect(runButton).toBeTruthy()
+    expect(runButton!.attributes('disabled')).toBeDefined()
+  })
+
+  it('lists only active connections and preselects the first one', async () => {
+    vi.mocked(api.listConnections).mockResolvedValue({
+      data: [connection, { ...connection, id: 'connection-2', name: 'Paused', status: 'disabled' }],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'connections',
+    })
+    vi.spyOn(api, 'createApiTest').mockResolvedValue({ data: job('succeeded', 1), trace_id: 'created' })
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('.el-select__wrapper').trigger('click')
+    await flushPromises()
+    const labels = Array.from(document.body.querySelectorAll('.el-select-dropdown__item'))
+      .map(item => item.textContent)
+    expect(labels).toContain('Main')
+    expect(labels).not.toContain('Paused')
+
+    await wrapper.findAll('button').find(item => item.text() === '运行只读测试')!.trigger('click')
+    await flushPromises()
+    expect(api.createApiTest).toHaveBeenCalledWith({
+      connection_id: 'connection-1', scenario: 'read_connection',
+    })
+  })
+})
