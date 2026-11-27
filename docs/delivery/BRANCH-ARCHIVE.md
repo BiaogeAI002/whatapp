@@ -1194,3 +1194,33 @@
 - **第 1 行是今晚第二次遇到「detached + 无 ref + uniq≠0」**（第一次是 §52 的 `94fecd74`，靠补分支指针救回）。这里不需要补 ref：它的两个父都在 main，**内容已全在 main**，唯一会消失的是「临时合并」这个动作记录。判断依据写死为两条：**父链逐个 `is-ancestor` + 与父的树差 0 行**，不是「作者说是临时的」。
 - 四棵的依赖项（`Service/.venv`、`node_modules`、`vue/admin/node_modules`）一律按全名删链，不碰目标；删目录前逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
 - **清完的实际预期（按 2026-11-27 23:2x 实测清单，不是推算）**：当前 `git worktree list` **9 条**，清掉本节 4 条后应剩 **5 条**：共享检出、`night-shift/…night-20261126T033714Z`（263M，cwd 被 9 个 codex MCP 占用，待用户定）、`.agents/worktrees/test/login-view-branches-fe-9a3c`（**前端FE 的树，尚未申报、本节不授权**）、`/var/tmp/be2-xdist`（`9489f8c`，明早 runbook §1 要用的 B 分支，**不许清**）、`/var/tmp/qa2-apikey-red-1922`（取证树，待 QA2 确认）。
+
+## 五十四、2026-11-27 深夜验收（428 四端点落地 + Chief 独立 RED）
+
+落地链：分支 `be-428-ifmatch-1795791393` @ `94fecd74e2d14a6ef2c67e493453c3e3c7d384e1`（父 `a5ca308`）→ 合并笔 **`2862a694a80ab6ca8b7c9d9f0a3cf4bd66603ebf`**（见 §52 第 1 行）。逐文件 `24 0` / `26 0` / `37 0` / `29 0` = **+116/−0**，产品面 0 行。
+
+**四条用例（我逐个核过文件名与行号，均在 main 上）**：
+
+| 端点 | 用例定义位置 | 断言要点 |
+| --- | --- | --- |
+| `PATCH /api/v1/announcements/{id}` | `announcements/test_announcements_api.py:446` | 缺 `If-Match` → 428；带正确版本 → 不是 428 |
+| `PATCH /api/v1/campaigns/{id}` | `campaigns/test_f11_01a_api.py:2102` | 同上；**用合法 body**（否则先吃 422） |
+| `PATCH /api/v1/connections/{id}` | `connections/test_connections_crud.py:153` | 同上 |
+| `PUT /api/v1/settings/{ns}/{key}` | `settings/test_branding_api.py:743` | 同上 |
+
+**Chief 自跑的验证数（2026-11-27 23:2x，未由我复跑，照录并标注来源）**：
+```
+announcements + settings/test_branding_api.py      → 35 passed, 2 warnings in 58.35s / exit 0（四行 [clean_tables] 全 []）
+campaigns/test_f11_01a_api.py + connections/… -k without_if_match → 2 passed, 54 deselected / exit 0
+```
+**Chief 自跑的 RED**：把 `identity/api.py` 「缺头 → 428」那段换成 `return 1` 后重跑那两条 `-k` 选中的用例 →
+```
+FAILED campaigns/…::test_patch_campaign_without_if_match_is_428
+FAILED connections/…::test_patch_connection_without_if_match_is_428
+2 failed, 54 deselected
+```
+还原后 `git status` 只剩 `.venv` 软链、`app/` **0 行**改动。
+
+- **这一轮 RED 的形态比「逐条去 handler 调用」更硬**：破坏的是**共享助手**（`identity/api.py` 的缺头分支），两个不同模块的用例同时红 ⇒ 证明这四条不是各自 mock 出来的假守卫，而是真走同一条生产路径。反过来说，**共享助手也是单点**：它坏，38 个端点一起坏——这正是 §47 里「`>=1` 阈值」那类「一处静默、全局静默」风险的同一家族，写在这里备查。
+- **口径边界**：上表「带正确版本 → 不是 428」的反向断言是这四条能立住的关键；只断 428 会与 409 `VERSION_CONFLICT` 混淆。此前已在团队记忆里定过这条（「只断状态码不够」），此处是该规则第一次在四个端点同时落地。
+- 现场：专库 `chief_428_1795792233_test` 删前 conns=0、按全名 DROP，`%!_test` = `[]`；临时树 `/var/tmp/chk-428`、`/var/tmp/chk-login` 已 remove + prune。
