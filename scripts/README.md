@@ -9,6 +9,7 @@
 | 文件 | 功能 |
 | --- | --- |
 | `check_documentation_consistency.py` | 读取全部 Markdown/JSON，校验相对链接、JSON、F/Fxx.yy/T 编号、traceability 路径和开发方向门禁 |
+| `docs_check.sh` | 文档门禁统一入口：同时跑上面这支脚本与 `tooling/agent-quality` 内置检查，**`status` 不是 `passed` 就 exit 1**（`not_run` 也按失败，堵掉"未注册树 exit 0"的假绿）；未注册的独立树自动生成仓外临时 registry，任意 worktree 都能拿到真结果；`--no-autoreg` 关掉兜底用于验证防线本身 |
 | `test_impact.py` | 基于变更路径选择受影响后端测试和前端 workspace；共享代码、迁移、契约或未知路径自动回退全量 |
 | `openapi_contract.py` | 规范化运行时与手写 OpenAPI 的 path/method/schema 集合，计算缺失 operation、文档多余 operation、schema 闭包和悬空内部 `$ref` |
 | `check_openapi_coverage.py` | 只读门禁：要求手写文档覆盖全部已实现 operation 及依赖 schema；发现漂移时退出 1 |
@@ -29,6 +30,17 @@ python3 scripts/log_query.py request REQUEST_ID
 python3 scripts/log_query.py search --event http_access --status 500
 python3 scripts/log_query.py check
 ```
+
+## 文档门禁
+
+`make docs-check` 只跑 `check_documentation_consistency.py`（没有 `status` 字段）；`tooling/agent-quality` 的 CLI 是**另一条命令**，在未注册的 worktree 里会返回 `status=not_run` 却 exit 0。要一次跑齐、并让 `status` 真正生效：
+
+```bash
+scripts/docs_check.sh <tree>        # 任意树；当前树未注册时自动生成仓外临时 registry
+scripts/docs_check.sh --no-autoreg  # 不自动注册，专门验证"未注册不会假绿"（应 exit 1）
+```
+
+退出码：`0` 两条都过；`1` 任一失败（**含 `status=not_run`**）；`2` 无法运行（缺文件/缺 node/输出不可解析）。
 
 ## 必要流程
 
