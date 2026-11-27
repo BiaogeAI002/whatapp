@@ -19,6 +19,11 @@
 「撞上下一道门」。RED 分两次单摘、各自还原并核产品文件 hash：① 只摘 Origin 门
 （`check_csrf` 里 `same_origin` 的 raise）；② 只摘 token 校验那一行，不碰 Origin 段。
 文案「Origin 校验失败」/「CSRF 校验失败」是用户可见契约，改文案时同步改这里。
+`check_csrf` 的缺头分支（`:236` 的提前返回）不能用摘门法验证：摘掉后 `provided=None`
+会传进 `hmac.compare_digest(None, expected)` 变成 500 崩溃——「缺 token → 403」正是靠
+那段提前返回才成立，重构时把它当冗余删掉，入口就会 500。所以 CSRF 门的 RED 用「同源 +
+存在但错误的 token」摘 `:238` 比对分支（→ 204/200）。摘门类 RED 先自问一句：摘掉这行
+之后，请求是走到 2xx，还是 500 / 下一道门？只有前者能当 RED。`switch-tenant` 同受此约束。
 """
 
 import json
