@@ -55,6 +55,19 @@ function setInput(element: HTMLInputElement, value: string) {
   element.value = value
   element.dispatchEvent(new Event('input'))
 }
+function rowButton(rowText: string, label: string) {
+  const row = Array.from(document.body.querySelectorAll('.el-table__body tr')).find(
+    item => item.textContent?.includes(rowText),
+  )
+  return Array.from(row?.querySelectorAll('button') ?? []).find(
+    item => item.textContent?.trim() === label,
+  ) as HTMLButtonElement | undefined
+}
+function treeNode(name: string) {
+  return Array.from(document.body.querySelectorAll('.el-tree-node__content')).find(
+    item => item.textContent?.includes(name),
+  ) as HTMLElement | undefined
+}
 
 beforeEach(() => {
   vi.restoreAllMocks()
@@ -190,5 +203,54 @@ describe('OrganizationsView API writes', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('当前账号没有组织读取权限')
+  })
+})
+
+describe('OrganizationsView tree, filters and demo state', () => {
+  it('filters child organizations by search and switches the selection from the tree', async () => {
+    render()
+    await flushPromises()
+
+    const search = document.body.querySelector('input[aria-label="搜索下级组织"]') as HTMLInputElement
+    setInput(search, '不存在')
+    await flushPromises()
+    expect(document.body.querySelectorAll('.el-table__body tr')).toHaveLength(0)
+
+    setInput(search, '销售')
+    await flushPromises()
+    expect(document.body.textContent).toContain('销售部')
+
+    treeNode('销售部')!.click()
+    await flushPromises()
+    const descriptions = Array.from(document.body.querySelectorAll('.el-descriptions'))[0]
+    expect(descriptions.textContent).toContain('总部')
+    expect(descriptions.textContent).not.toContain('根组织')
+  })
+
+  it('toggles a demo organization locally and keeps it unchanged when the confirmation is cancelled', async () => {
+    Object.assign(authStore, { status: 'unauthenticated', session: undefined })
+    render()
+    await flushPromises()
+
+    // 销售部/客户支持 都挂着成员，按表单校验无法停用；华东代理是叶子节点，可本地停用。
+    treeNode('销售部')!.click()
+    await flushPromises()
+    rowButton('华东代理', '停用')?.click()
+    await flushPromises()
+    const agency = () => organizationDemo.organizations.find(item => item.name === '华东代理')!
+    expect(agency().enabled).toBe(false)
+    expect(rowButton('华东代理', '启用')).toBeDefined()
+
+    vi.mocked(ElMessageBox.confirm).mockRejectedValueOnce('cancel' as never)
+    rowButton('华东代理', '启用')?.click()
+    await flushPromises()
+    expect(agency().enabled).toBe(false)
+  })
+
+  it('surfaces the adapter error state instead of demo rows', async () => {
+    organizationApiAdapter.state = 'error'
+    render()
+    await flushPromises()
+    expect(document.body.textContent).toContain('组织 API 读取失败，请稍后重试。')
   })
 })

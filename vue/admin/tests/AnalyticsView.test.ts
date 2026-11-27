@@ -34,6 +34,21 @@ function tableRows(): string[] {
     row => row.textContent ?? '',
   )
 }
+function selectByLabel(wrapper: VueWrapper, label: string) {
+  const found = wrapper
+    .findAllComponents({ name: 'ElSelect' })
+    .find(item => item.element.querySelector(`input[aria-label="${label}"]`))
+  if (!found) throw new Error(`select not found: ${label}`)
+  return found
+}
+function jobButton(dataset: string, label: string) {
+  const article = Array.from(document.body.querySelectorAll('.export-job-list article')).find(
+    item => item.textContent?.includes(dataset),
+  )
+  return Array.from(article?.querySelectorAll('button') ?? []).find(
+    item => item.textContent?.trim() === label,
+  ) as HTMLButtonElement | undefined
+}
 
 beforeEach(() => {
   analyticsDemo.reset()
@@ -125,5 +140,114 @@ describe('AnalyticsView pivot', () => {
     expect(document.body.querySelectorAll('.pivot-table-wrapper tbody tr').length).toBeGreaterThan(0)
     // 没有数据的行列交叉只能显示不可计算，不能补 0
     expect(document.body.textContent).toContain('不可计算')
+  })
+})
+
+describe('AnalyticsView state preview, dataset naming and filters', () => {
+  it('switches through loading, error and empty previews and recovers to data', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    const state = selectByLabel(wrapper, '预览分析页面状态')
+    state.vm.$emit('update:modelValue', 'loading')
+    await flushPromises()
+    expect(document.body.querySelector('.el-skeleton')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('访客转咨询')
+
+    state.vm.$emit('update:modelValue', 'error')
+    await flushPromises()
+    expect(document.body.textContent).toContain('分析数据读取失败（演示）')
+    bodyButton('重试')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('访客转咨询')
+
+    state.vm.$emit('update:modelValue', 'empty')
+    await flushPromises()
+    expect(document.body.textContent).toContain('当前范围没有可计算数据')
+    bodyButton('查看示例数据')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('访客转咨询')
+  })
+
+  it('names the export dataset after the current mode and cancels a queued job', async () => {
+    route.path = '/visit-records'
+    const visits = render()
+    await flushPromises()
+
+    bodyButton('创建导出任务')?.click()
+    await flushPromises()
+    expect(analyticsDemo.exports[0]).toMatchObject({ dataset: '访问明细', status: 'queued' })
+
+    jobButton('访问明细', '取消')?.click()
+    await flushPromises()
+    expect(analyticsDemo.exports[0]).toMatchObject({ status: 'cancelled' })
+    expect(document.body.textContent).toContain('已取消')
+
+    visits.unmount()
+    route.path = '/pivot'
+    render()
+    await flushPromises()
+    bodyButton('创建导出任务')?.click()
+    await flushPromises()
+    expect(analyticsDemo.exports[0]).toMatchObject({ dataset: '数据透视' })
+  })
+
+  it('clears the overview and visit filters back to the full demo data', async () => {
+    const overview = render()
+    await flushPromises()
+    selectByLabel(overview, '设备筛选').vm.$emit('update:modelValue', 'mobile')
+    await flushPromises()
+    expect(document.body.textContent).toContain('手机')
+    bodyButton('重置')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('全部设备')
+    overview.unmount()
+
+    route.path = '/visit-records'
+    const visits = render()
+    await flushPromises()
+    expect(tableRows()).toHaveLength(3)
+    selectByLabel(visits, '访问设备筛选').vm.$emit('update:modelValue', 'mobile')
+    await flushPromises()
+    expect(tableRows().length).toBeGreaterThan(0)
+    expect(tableRows().length).toBeLessThan(3)
+    bodyButton('重置')?.click()
+    await flushPromises()
+    expect(tableRows()).toHaveLength(3)
+  })
+
+  it('warns instead of rendering a matrix when row and column dimensions match', async () => {
+    route.path = '/pivot'
+    const wrapper = render()
+    await flushPromises()
+
+    const selects = wrapper.findAllComponents({ name: 'ElSelect' })
+    selects[1].vm.$emit('update:modelValue', 'device')
+    await flushPromises()
+    expect(document.body.textContent).toContain('行维度和列维度必须不同')
+    expect(document.body.querySelector('.pivot-table-wrapper')).toBeNull()
+
+    selects[1].vm.$emit('update:modelValue', 'source')
+    await flushPromises()
+    expect(document.body.querySelector('.pivot-table-wrapper')).not.toBeNull()
+    expect(document.body.textContent).toContain('浏览量透视矩阵')
+  })
+
+  it('opens the visit detail drawer with consent-aware fields', async () => {
+    route.path = '/visit-records'
+    render()
+    await flushPromises()
+
+    const detail = Array.from(document.body.querySelectorAll('.el-table__body button')).find(
+      item => item.textContent?.trim() === '详情',
+    ) as HTMLButtonElement | undefined
+    detail?.click()
+    await flushPromises()
+
+    const drawer = document.body.querySelector('.el-drawer')
+    expect(drawer).not.toBeNull()
+    expect(drawer!.textContent).toContain('访问记录详情')
+    expect(drawer!.textContent).toContain('已同意')
+    expect(drawer!.textContent).toContain('203.0.113.0/24')
   })
 })
