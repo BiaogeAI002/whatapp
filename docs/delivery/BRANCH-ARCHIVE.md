@@ -33,12 +33,12 @@
 | `merge/debt-baseline` | `9e93a9e` | 旧 baseline 声明，被 rev003 两批（`d2dfc6d`/`042ff0e`）取代 | 10 文件 +371/−31：5 文件与 main 完全一致（reverse-apply 干净），其余 355/356 行命中；唯一缺口 `API-CONTRACT.md` 1 行被 P4 更新取代 | 2026-11-26 |
 | `feat/t04c-media-own` | `dd27f9b` | T04-C 媒体外发由 `227fd42` 正式合入；main 的 probe/outbound 更完整（`dc89ca4`/`d86b764` 含 `--not-run`/`--confirm-live-send`） | 8 文件 +1175/−13：enqueue 测试 217/217 一致；outbound 314/330、worker 测试 122/203、probe 56/135、media_schema 38/50、evolution 单测 68/69 重合 | 2026-11-26 |
 
-## 三、不删（保留）
+## 三、~~不删（保留）~~ → 已解除（2026-11-27 复核：两支均转归档候选）
 
 | 分支 | tip SHA | 原因 | 依据 |
 | --- | --- | --- | --- |
-| `test/debt-idempotency-expiry` | `a2daefa` | E5 的源分支：7 绿例 + `request_record` helper 尚未移植进 main；2 红例按台账 E5 留债 | E5 未合（`eb858c9` 非 main 祖先）；E5 现候选 `bdfdc97` |
-| `e5-idempotency-expiry` | `bdfdc97` | 进行中：候选已齐（3 文件 +186），等 QA 绑 `bdfdc97` 的定向计数 | `git log -1` → `bdfdc97`（原 `eb858c9` 已推进） |
+| `test/debt-idempotency-expiry` | `a2daefa` | **纯废弃件（2026-11-27 复核）**：E5 的 16 绿已由 `bdfdc97` 合入 main、E5b 修复 `d5ed768` 亦为 main 祖先；该支 40 个测试函数在 main **全部存在**（main 侧还多 16 个），`request_record` 夹具已在 main 的 `Service/tests/integration/conftest.py`；2 红例按台账 E5 留债 | `merge-base --is-ancestor bdfdc97 main`=YES、`d5ed768`=YES；逐文件 `def test_` 名集差 **0**（28/41、12/15） | **归档候选** |
+| `e5-idempotency-expiry` | `bdfdc97` | **已合入 main**（tip 是 main 祖先），不再是「进行中」；E5 内容去向见本表 E5/E5b 记录 | `merge-base --is-ancestor bdfdc97 main` → YES | **归档候选** |
 
 ## 四、已在规矩明确前删除（补记）
 
@@ -275,11 +275,11 @@
 | `docs/d9-close-v2` | `81f08d9` | D9 标闭合旧版 → 已被 main 现版取代 | +46/−7：旧 D9/D10/D11/G1 行文 | 归档候选 |
 | `docs/d9-limits-prose` | `79987d3` | D9 媒体错误码入表 + 台账 → **契约段已被 main 重排取代** | +58/−12：删除行含旧 409/422 表段与旧 T04-A 冻结段，main 现版重写 | 归档候选 |
 | `docs/ledger-baseline-fix` | `41feeb0` | 旧基线修正 → 已被取代 | +46/−7：同 docs/d9-close-v2 | 归档候选 |
-| `fix-fe-vitest-unocss-inspector` | `cef3522` | **前端FE 今晚的活**：3 个 `vitest.config.ts` 加 `UnoCSS({ inspector: false })`，已报 `cef3522` 待 QA 快验 | 3 文件 +3/−3；`git diff cef3522 main` 仅 vuedemo 一行差异（另两支已含） | 保留（进行中） |
+| `fix-fe-vitest-unocss-inspector` | `cef3522` | 3 个 `vitest.config.ts` 加 `UnoCSS({ inspector: false })` → merge `4c94420`（QA 签，工具配置不涉产物） | 3 文件 +3/−3；预演树 `2fc65ad2…` = 合后树 | 归档候选 |
 | `night/20261125T110635Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组，随 `chore/debt-ledger` 处置 | 归档候选 |
 | `night/20261125T120409Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 归档候选 |
 | `night/20261125T120622Z` | `e4972cf` | 与 `chore/debt-ledger` 同 tip `e4972cf`（零提交重复） | 同 tip 组 | 归档候选 |
-| `test/debt-idempotency-expiry` | `a2daefa` | **E5 历史探针，按原约定保留**（不进归档候选） | Arch 复核（`main@54d430c`）：三组用例与 `request_record` 夹具已由 `1f9ba9e`、`e8d298b` 吸收；`git diff` 差出的 19 行是**旧写法**，不是 19 行未移植的覆盖 | 保留（按原约定） |
+| `test/debt-idempotency-expiry` | `a2daefa` | **纯废弃件（2026-11-27 复核，原「按约定保留」解除）**：内容已由 E5 `bdfdc97` / E5b `d5ed768` 合入 main | 逐文件 `def test_` 名集差 **0**；`request_record` 在 main conftest | 归档候选 |
 
 ### 9.4 零提交重复与同 tip 重复（分类已核，2026-11-26）
 
@@ -297,7 +297,7 @@
 - **今晚不删任何分支指针**；本节只登记。
 - **授权边界**：Arch 已签的是**内容去向**（绑 `main@54d430c`，9 条历史分支内容均已被主线吸收或替代、不需补合），**删不删不由 Arch 签**。即使 Ops 核完 worktree、Chief 过一遍，**仍须用户本人明确授权**才可删分支或 worktree。
 - 顺序：① Arch 内容去向复核（已完成，2026-11-26）② Ops 核 worktree 占用/脏状态 ③ Chief 过 ④ **用户本人授权** ⑤ 计划Plan 逐支 `worktree remove` → `branch -D`，删一支记一支。
-- 例外：`test/debt-idempotency-expiry`、`fix-fe-vitest-unocss-inspector` **不在归档清单**。
+- 例外（2026-11-27 复核后收窄）：`test/debt-idempotency-expiry` 已确认纯废弃、转归档候选（见第三节与 9.3）；`fix-fe-vitest-unocss-inspector` 已合入 `4c94420`、转归档候选（见 9.6）。**现行不动项只有 `rescue/*` 两支与用户自己的 `AGENTS.md`**（规则⑦）。
 - **Ops 复核（2026-11-26，`main@54d430c`）**：无 pytest/vitest/pnpm/alembic/final-gate 活跃进程；4 个 worktree 脏，其中 3 支对应分支已标暂缓——`night/20261126T033714Z`（dirty=4）、`fix/debt-d1-contract-semantics`（dirty=4）、`qa-p2-template-worker`（dirty=1）；另 1 个 detached `/home/biaogeai002/.codex/worktrees/b323/whatsapp`（dirty=1）无分支名，单独列人工确认。「干净」不等于可删，仍按本表逐条核对。
 - 未挂载不等于可删：`docs-g5-sdk-compat` 已合入（`9068a38`→`b90d26b`），指针按归档候选登记，不在本轮删除。
 
@@ -317,6 +317,8 @@
 | `qa-p2-template-worker` | `8aa4a0a` | 原 QA 工作支；未跟踪测试已保全、3 条断言已移植 | **保留**（与 rescue 同 tip） |
 | `rescue/b323-flk1-readme` | `a5eeb445` | 保全 detached b323 的 `docs/README.md` 悬空链接改动；手册原稿未找到 | **保留**（待原稿） |
 
+| `test/fe-admin-page-gaps` | `71cae15` | 平台组织/租户等页面状态机测试 → merge `e0e434a` | 归档候选 |
+| `test/fe-admin-page-gaps-2` | `24f67c3` | 资源授权/访客/沙箱商城三页状态机测试（3 文件 +499、14 用例）→ merge `20f3681` | 归档候选 |
 - 说明：`fix-fe-vitest-unocss-inspector` 已按 QA 签、Arch 无需终审的工具配置口径合入 `4c94420`，不再占「保留」名额；当前保留口径以本节为准：`rescue/*` 两支 + `qa-p2-template-worker`。
 
 ### 9.7 表内未覆盖的现存分支补登（2026-11-26 23:15 复核）
