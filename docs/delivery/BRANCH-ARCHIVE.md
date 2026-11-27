@@ -1501,3 +1501,35 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - **`23` 与 `24` 的差已定位（可复算）**：`Service/tests/integration/announcements/` 下有**两个**测试文件——`test_announcements_api.py`（17 个 `def test_`，含参数化 ⇒ junit 单文件 **23** 例）与 `test_rev26_announcements_migration.py`（1 个 `def test_`）。所以 `24 passed` 是**目录级**跑的（23 + 1），`23 passed` 是**单文件级**。以后报这条数必须写「单文件 23 / 目录 24」，否则两个都对却被当成打架。
 - 覆盖率文档的批量重绑仍未做（`593` 已标过期；`81 files / 612 tests` 仍等待测试QA 独立数），测试QA 已说明等路由那笔落地后一次做全量，不在本轮单起。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十六、2026-11-28 凌晨归档（`13c0a5f`/`95787bd` 落地；428 三数定稿与「差额 2」结项；一处归属更正）
+
+授权：Chief 派单（2026-11-28 03:0x）。本节四件事：两笔落地核验、428 基数定稿、差额结项、QA 的 settings 计数树授权。
+
+**落地核验（`main = 95787bd`，树 `e41321f91620863311a6b8fd94a19dc5f97888df`）**
+
+| 合并笔 | 被合提交 | numstat / 内容 | 合并树 |
+| --- | --- | --- | --- |
+| `13c0a5f` | `1421315`（settings `activate`/`rollback` 缺头 428） | `79 0` 单文件 `Service/tests/integration/settings/test_branding_api.py`，blob `93284c69…`；产品面 0 行；QA 独立 `21 passed` @ `9f4c8ec0` | `8d10ab8c…` |
+| `93ae5c1` | `d00988e`（WORK-LOG：`593` 判过期、待批量重绑） | `23 0` `docs/WORK-LOG.md` | — |
+| `95787bd` | `6dd5c3d`（WORK-LOG：428 覆盖率口径定稿） | `35 0` `docs/WORK-LOG.md`；`20fed3f` **未进 main、作废** | `e41321f9…` |
+
+- **`40 − 38 = 2` 已结项**（我 02:3x 定位、Chief 03:0x 认可）：不是契约多声明、也不是漏实现，而是**静态计数按「处」、契约按「operation」**——`web_support/api.py:107` 的 `_transition()` 在 `:116` 有一处 `expected_version = _if_match_version(request)`，而 `wait`（`:199`）、`resolve`（`:210`）、`close`（`:221`）三个 handler 都 `return _transition(...)` ⇒ **`40 = 38 − 1 + 3`**。`DEBT-LEDGER` 的 G10 行本来就记「`wait/resolve/close` 经同文件 `_transition` 间接可达」，两处口径一致。
+- **428 基数定稿（三数成套，不许混用）**：**契约声明 40 / 代码调用 38 / 已覆盖 24**（24 含 settings 两笔，落地 `13c0a5f`）；**未覆盖 16 是上界**（多级间接扫不到），且「已覆盖 24」也可能轻微过计（同一函数先后打两个 URL、只对其中一个断言 428 时，函数级配对会把另一个也算上）。旧 `1/40`、`16/38`、`19/38`、`21/38` 全部作废，**后三个是「以代码调用 38 为分母、且用有盲区扫描器」的旧口径，属分母不同、不是算错**。
+
+**一处归属更正（可复核，且写进方法）**
+
+- `809da49`（合 `243d29e`，LayoutView/RolesView `+179`）**不是计划Plan 合的**，Chief 用 reflog 自查并认领：`main@{2026-11-27 23:35:59}: merge 243d29e: Merge made by the 'ort' strategy.`，与它前一笔 `1652f70`（23:35:58）**只差 1 秒**；而我那两笔 docs 提交是 `8b0150a`（23:35:20）与 `a018b4b`（23:36:57），全程未执行过 `git merge`。
+- **方法结论（比这次对错更重要）**：共享检出里所有提交的 author/committer 都是同一个共享身份 `BiaogeAI002`，**看不出是谁做的**；判「谁合的」只能靠 **reflog 时点 + 各自回执 + 提交信息风格**（合并笔是 `merge: …`、我的归档笔是 `docs(archive): …`）。以后别用作者字段定责。
+- 「先合后验」这条的流程记录照实写：`243d29e` 在**没有 QA 计数**时合入（结果无害，QA 事后 `11 passed`、blob `b7361ee6…`/`33deaad5…` 与 main 一致）；责任在合并人，不按作者字段转移。
+
+| # | 路径 | HEAD | 树 | uniq | cwd_hits | 处置 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/qa-set428-2f61`（测试QA 的 settings 计数树） | `86b6246d…`（临时合并笔） | `9f4c8ec0…` | **1** | **0** | ✅ **可清**：`9f4c8ec0` 正是 `13c0a5f` 合进 main 的树，内容已在 main；分支指针保留 |
+| 2 | `/var/tmp/fe2-cov-3d51` | `243d29e…` | `a1e6c9d…` | 0 | 0 | §64 已授权，**未执行**，仍在 |
+| 3 | `/var/tmp/qa-covfn-3d51` | `809da49…` | `24481d8c…` | 0 | 0 | §65 已授权，**未执行**，仍在 |
+| 4 | `/var/tmp/qa-combo-7c41` | `c65c5a8…` | `36e3e37…` | 2 | 0 | §62 已授权（临时合并笔、树=main 树），**未执行**，仍在 |
+| 5 | `/var/tmp/qa-ann428-5d17` | `ab5f7a3…` | `b279ee7c…` | 1 | 0 | §64/§65 已判「内容已全在 main」，**未执行**，仍在 |
+
+- 第 2–5 行是「已授权、未执行」，不是我漏批；销账只认 `ls` 不到。第 1 行是本节新增授权。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
