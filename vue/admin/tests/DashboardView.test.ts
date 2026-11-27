@@ -58,6 +58,7 @@ describe('DashboardView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('HTTP 403')
     expect(wrapper.text()).toContain('权限不足')
+    expect(wrapper.text()).toContain('· trace_id=trace-403')
   })
 
   it('shows no source warning when the dashboard reports ok', async () => {
@@ -93,5 +94,31 @@ describe('DashboardView', () => {
 
     expect(wrapper.text()).toContain('工作台 API 读取失败。')
     expect(wrapper.text()).not.toContain('oops')
+  })
+
+  it('does not request the dashboard or render alerts when the session is not authenticated', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, { status: 'unauthenticated', session: undefined })
+    })
+    const dashboard = vi.spyOn(api, 'getDashboard')
+    const wrapper = render()
+    await flushPromises()
+
+    expect(dashboard).not.toHaveBeenCalled()
+    expect(wrapper.find('.el-alert--warning').exists()).toBe(false)
+    expect(wrapper.find('.el-alert--error').exists()).toBe(false)
+  })
+
+  it('renders neither partial nor error alert for a healthy dashboard', async () => {
+    vi.spyOn(api, 'getDashboard').mockResolvedValue({
+      data: { status: 'ok', metrics: null, recent_conversations: [], rankings: [], errors: [] },
+      trace_id: 'trace-ok',
+    } as never)
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('.el-alert--warning').exists()).toBe(false)
+    expect(wrapper.find('.el-alert--error').exists()).toBe(false)
+    expect(wrapper.text()).toContain('工作台概览')
   })
 })
