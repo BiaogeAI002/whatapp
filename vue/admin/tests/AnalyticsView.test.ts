@@ -101,9 +101,10 @@ describe('AnalyticsView visits', () => {
 
     expect(document.body.textContent).toContain('访问明细')
     const rows = tableRows()
-    expect(rows.length).toBeGreaterThan(0)
-    // 未同意分析的行不应出现在明细里
-    expect(rows.some(row => row.includes('未同意'))).toBe(false)
+    // 已同意分析的访问必须在列表里；未同意的 /help 一条都不能出现
+    expect(rows.some(row => row.includes('/support'))).toBe(true)
+    expect(rows.some(row => row.includes('/help'))).toBe(false)
+    expect(rows).toHaveLength(3)
 
     setInput(searchInput(), '不存在的路径 xyz')
     await flushPromises()
