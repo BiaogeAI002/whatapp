@@ -683,3 +683,23 @@
   git show --numstat ee6ec79                                          # 1 1
   git diff --numstat f32ba2e 8c764df -- vue/admin packages | wc -l    # 期望 0
   ```
+
+## 二十五、2026-11-27 晚（十五）WORK-LOG MFA 条目证据路径更正（已合）
+
+- 登记人：计划Plan（进度Progress 提请）。**已合的笔不改写，用新提交更正**——这是第 ⑨ 条与 `0ac02f1` 那次更正同一做法。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs/work-log-mfa5` | `12f9473` | MFA 5 条用例首版补记（+27，条目 263→264）→ **内容以 `0fb95ac` 进 main** | 见上一条合并回执；`^## ` 计数 263→264 | **已合**；worktree 已移除；**指针保留** |
+| `docs/work-log-mfa5-ev` | `2b2da20` | 更正上一笔的**证据状态**：原文把 QA 日志记成 `not_run`，实际**有日志、只是在仓库外** → 改为「本机私有日志目录 `/home/biaogeai002/.dsh/bot/workspace/qa-mfa-7d2c-ev/`，仓库内不可复核、不作可复核证据」，并补一句「RED B 第一次假绿的原始记录就在 `red.log`」→ **内容以 `32b5930` 进 main**（docs-only **+6/−2**，条目仍 264） | `git show --numstat 2b2da20` = `6 2`；条目数 `^## ` 264→264（只改一句，不新增条目）；合后 docs-check 267/0/0 exit 0 | **已合**；worktree 已移除；**指针保留** |
+
+- **口径（本节新增，与第八条并列）**：`not_run` 与「仓库外私有底稿」**不是一回事**——
+  - `not_run`：**没跑**，或跑了但没有可用结果；
+  - 「仓库外私有底稿，仓库内不可复核」：**跑了、有结果、有日志**，只是证据在仓库外，别人 clone 下来验不了。
+  两种都必须写清，不能互相顶替；今晚 `522`（预期当实测）、`app/db.py`（机制当触发）、以及本节的 `not_run`（有日志当没跑）是三个方向的同类错。
+- 复现本节证据的命令：
+  ```bash
+  git show --numstat 2b2da20                                   # 6 2
+  git grep -c "qa-mfa-7d2c-ev" main -- docs/WORK-LOG.md        # >=1
+  git show main:docs/WORK-LOG.md | grep -cE '^## '             # 264
+  ```
