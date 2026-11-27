@@ -3617,3 +3617,43 @@ merge-tree(main 678127e, tip) = 9898383278d7…  exit 0
 ```
 
 **④ 现场（我实测）**：`main = d89b48e`、`worktree list` **5** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §134 · 2026-11-28 11:1x · **403 分母定为 80**（基线 `5123b01`）：四类来源逐格带行号，无来源格 = **0**；两处分类精化；16 格脱离缺口已核销
+
+**① 分母与分布（QA 逐格表，我抽查行号）**
+
+`403 186/106/80` 的 80 格**全部有真实来源**，四类都追不到的 = **0 格**：
+
+| 来源 | 格数 | 例（行号抽查通过） |
+| --- | --- | --- |
+| perm（`_require_permission`） | 65 | `announcements/api.py:45` ✓ |
+| origin（`same_origin` 内联 403） | 9 | auth 5（`:436/:463/:302/:484/:506`）+ platform-auth 4 |
+| csrf（`check_csrf`） | 2 | `identity/api.py:363`、`:381` |
+| biz（业务规则 403） | 4 | `workspace/api.py:37`、`files/downloads.py:381` |
+
+- 完整 80 行表落盘 `/home/biaogeai002/.dsh/bot/workspace/qa-403mod-6f0e/403-table-5123b01.txt`（**112 行、80 条 `REACHABLE`**，我核过行数与判定列）。
+- 基线口径：`5123b01`，HEAD 前后同一 SHA、扫描器连跑两次逐位相同（三步法）。
+- **意义**：`403` 的缺口分母从「声明口径的 96」变成「可测的 80」——这才是门禁该用的数。以后禁止再用 96。
+
+**② 两处分类精化（我抽 code 后补的，比 QA 表更细一层）**
+
+| 格 | QA 归类 | 应改为 | 理由（我读代码） |
+| --- | --- | --- | --- |
+| `GET /dashboard`、`GET /products`（`workspace/api.py:37`） | biz | **语义属 perm** | 代码是 `if "tenant.read" not in permissions: raise ServiceError(FORBIDDEN, …, 403)`——**是内联权限判断**，只是没走 `_require_permission` 这个函数名。反证与 perm 完全同形（换带 `tenant.read` 的 actor → 2xx） |
+| `GET`/`HEAD /file-downloads/{p}`（`files/downloads.py:381`） | biz | **保持 biz** | `DOWNLOAD_SUBJECT_MISMATCH`：下载票据的会话与请求会话不匹配，反证必须换**票据/会话**，不是换权限 |
+
+- 教训：**分类要按「反证怎么造」分，不按「函数名长什么样」分**。同一格即使不是 `_require_permission`，只要反证是换 actor 权限，就归 perm——否则后面统计「perm 还有 65 格」会少算 2 格，排期跟着错。
+
+**③ 12 格表复核结果：方向一致，无行要改**
+
+QA 说「两处行级要改」（`POST /auth/mfa/verify`、`POST /auth/password-resets/confirm`）。我核了 §132 那张表：这两行本来就在 **origin** 列（`:302`、`:506`），perm/csrf 均为 F——**与她结论相同**，应是把行看串了。她的细化更有价值的是：**origin-only 5 / csrf 2 / perm 1**，而 csrf 那 2 格「函数体内也自带 `same_origin`」，写用例时先撞到 origin 再撞 csrf，反证必须同时满足两者才走到 200。
+
+**④ 16 格脱离缺口已核销（不是漏算）**
+
+`403 covered 90→106` = 「字面化把既有断言照出来了」，QA 分解为 `connections 9 + conversations 4 + provider-configs 3 = 16`，与 `f73ba23` 的形状吻合（该笔动的正是 connections/conversations/developer 三个目录的 5 个文件）。复算方式：两次 `--json` 的 `covered_by` 差集，逐 nodeid 归属对得上。**结论：这笔不是「新写用例」，是「既有断言重见天日」，价值与新增覆盖同级。**
+
+**⑤ 看板（截至本条）**
+
+- `39c479a`（BE 403 样板 3 格）：**待 QA2 独立计数**；合后 `403 80→77`（`announcements` 三格清零）。未登记交付。
+- `403` 缺口 80 格的施工靶子已由 QA 的模块表给出（`visitor-conversations 10`、`connections 9`、`auth 8`、`settings 6`…），BE/BE2 按表领格，不必猜。
+- 现场：`main = 5123b01`、`worktree list` **5** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
