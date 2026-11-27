@@ -54,17 +54,20 @@ if git merge-base --is-ancestor "$target_full" main; then
   fail "$target_full 已是 main（$main_sha）的祖先，无需合并"
 fi
 
-# 防批合：main 最新提交若是 merge 且距今不足 120 秒，默认拒绝。
-read -r last_ct last_parents <<<"$(git log -1 --format='%ct %p' main)"
-parent_count=$(wc -w <<<"$last_parents")
-now=$(date +%s)
-age=$((now - last_ct))
-if [ "$parent_count" -ge 2 ] && [ "$age" -lt 120 ]; then
-  if [ "${WA_BATCH_OK:-0}" = "1" ]; then
-    echo "WARN: main 最新提交 $main_sha 是 ${age}s 前的 merge；WA_BATCH_OK=1 已放行（请群里说明理由）" >&2
-  else
-    echo "main 最新提交 $main_sha 是 merge，距今 ${age}s（阈值 120s）" >&2
-    fail "疑似批合；如确需连续合并请显式设 WA_BATCH_OK=1 并在群里说明理由"
+# 防批合：main 最近一次 merge 距今不足 120 秒，默认拒绝。
+# 基准必须是「最近一次 merge」而不是 main 的最新提交：台账/文档笔落进 main 都是普通提交，
+# 按最新提交判会让计时清零，形成「合一支 → 提交台账 → 立刻再合一支」的后门。
+last_merge_ct=$(git log --merges -1 --format='%ct' main)
+if [ -n "$last_merge_ct" ]; then
+  now=$(date +%s)
+  age=$((now - last_merge_ct))
+  if [ "$age" -lt 120 ]; then
+    if [ "${WA_BATCH_OK:-0}" = "1" ]; then
+      echo "WARN: main 最近一次 merge 在 ${age}s 前；WA_BATCH_OK=1 已放行（请群里说明理由）" >&2
+    else
+      echo "main 最近一次 merge 在 ${age}s 前（阈值 120s）" >&2
+      fail "疑似批合；如确需连续合并请显式设 WA_BATCH_OK=1 并在群里说明理由"
+    fi
   fi
 fi
 
