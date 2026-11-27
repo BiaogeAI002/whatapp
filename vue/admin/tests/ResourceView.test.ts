@@ -148,3 +148,72 @@ describe('ResourceView guarded action entries', () => {
     expect(document.body.textContent).toContain('「停用」操作入口已确认；需要后端服务后才执行。')
   })
 })
+
+describe('ResourceView create and detail entries', () => {
+  it('creates a new local draft from the page action and appends it to the table', async () => {
+    render()
+    await flushPromises()
+
+    expect(demo.rows('tenants')).toHaveLength(3)
+    bodyButton('新增')?.click()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('新增租户管理草稿')
+    expect(dialogInputs()[0]!.value).toBe('')
+    setInput(dialogInputs()[0]!, '  新租户  ')
+    bodyButton('保存本地草稿')?.click()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('已保存本地演示草稿；尚未提交后端。')
+    const rows = demo.rows('tenants')
+    expect(rows).toHaveLength(4)
+    // 新建的行插到本地列表最前面
+    expect(rows[0]).toMatchObject({ name: '新租户', status: '草稿', updated: '本次会话' })
+    expect(tableRows().some(row => row.includes('新租户'))).toBe(true)
+    expect(document.body.textContent).toContain('4 条本地示例')
+  })
+
+  it('opens the read-only detail drawer with the row fields and the local-demo notice', async () => {
+    render()
+    await flushPromises()
+
+    rowButton('演示项目 A', '详情')?.click()
+    await flushPromises()
+
+    const drawer = document.body.querySelector('.el-drawer')
+    expect(drawer, 'detail drawer must be rendered').toBeTruthy()
+    expect(drawer!.textContent).toContain('租户管理详情')
+    expect(drawer!.textContent).toContain('演示项目 A')
+    expect(drawer!.textContent).toContain('仅本地示例，后端数据与真实动作待接入。')
+    expect(drawer!.textContent).toContain('租户代码')
+  })
+})
+
+describe('ResourceView preview states', () => {
+  it('renders loading, failure with retry, empty and permission preview states', async () => {
+    const wrapper = render()
+    await flushPromises()
+    const selects = wrapper.findAllComponents({ name: 'ElSelect' })
+    expect(selects).toHaveLength(2)
+
+    selects[1]!.vm.$emit('update:modelValue', 'loading')
+    await flushPromises()
+    expect(document.body.querySelector('.el-skeleton')).toBeTruthy()
+
+    selects[1]!.vm.$emit('update:modelValue', 'error')
+    await flushPromises()
+    expect(document.body.textContent).toContain('数据读取失败（演示）')
+
+    bodyButton('重试')?.click()
+    await flushPromises()
+    expect(tableRows()).toHaveLength(3)
+
+    selects[1]!.vm.$emit('update:modelValue', 'empty')
+    await flushPromises()
+    expect(document.body.textContent).toContain('没有匹配记录')
+
+    selects[1]!.vm.$emit('update:modelValue', 'permission')
+    await flushPromises()
+    expect(document.body.textContent).toContain('当前视角不可访问')
+  })
+})

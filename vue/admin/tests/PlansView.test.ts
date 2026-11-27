@@ -149,3 +149,76 @@ describe('PlansView publish flow', () => {
     )).toBe(false)
   })
 })
+
+describe('PlansView publish edges and search', () => {
+  it('publishes a plan whose -1 limit becomes unlimited without rewriting the subscription', async () => {
+    render()
+    await flushPromises()
+
+    const card = cardOf('成长版')!
+    const openButton = Array.from(card.querySelectorAll('button')).find(
+      item => item.textContent?.trim() === '创建新版本',
+    ) as HTMLButtonElement
+    openButton.click()
+    await flushPromises()
+
+    const limitInput = document.body.querySelector(
+      '.entitlement-editor .el-input-number input',
+    ) as HTMLInputElement
+    expect(limitInput).toBeTruthy()
+    limitInput.value = '-1'
+    limitInput.dispatchEvent(new Event('input'))
+    limitInput.dispatchEvent(new Event('change'))
+    await flushPromises()
+
+    bodyButton('发布不可变版本')?.click()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('已发布本地套餐版本 v3')
+    const published = commerceDemo.plans.find(plan => plan.code === 'growth' && plan.version === 3)!
+    expect(published.entitlements).toHaveLength(4)
+    expect(published.entitlements[0]!.feature).toBe('monthly_messages')
+    expect(published.entitlements[0]!.limit).toBeNull()
+    expect(published.entitlements[1]!.limit).toBe(15)
+    expect(planCards().map(item => item.textContent ?? '').join('')).toContain(
+      '每月消息额度不限量展示',
+    )
+    expect(commerceDemo.subscription.planVersionId).toBe('plan-growth-v2')
+  })
+
+  it('keeps the dialog open and warns when the plan name is blank', async () => {
+    render()
+    await flushPromises()
+
+    const card = cardOf('成长版')!
+    const openButton = Array.from(card.querySelectorAll('button')).find(
+      item => item.textContent?.trim() === '创建新版本',
+    ) as HTMLButtonElement
+    openButton.click()
+    await flushPromises()
+
+    const nameInput = document.body.querySelector('.el-dialog input') as HTMLInputElement
+    nameInput.value = '   '
+    nameInput.dispatchEvent(new Event('input'))
+    await flushPromises()
+
+    bodyButton('发布不可变版本')?.click()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('请填写套餐名称')
+    expect(document.body.textContent).toContain('创建套餐新版本')
+    expect(commerceDemo.plans).toHaveLength(3)
+  })
+
+  it('matches the search box against the plan code case-insensitively', async () => {
+    render()
+    await flushPromises()
+    expect(planCards()).toHaveLength(3)
+
+    setSearch('  GROWTH  ')
+    await flushPromises()
+
+    expect(planCards()).toHaveLength(1)
+    expect(planCards()[0]!.textContent).toContain('成长版')
+  })
+})
