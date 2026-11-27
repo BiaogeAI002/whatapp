@@ -601,3 +601,22 @@ def test_delete_keyword_rule_without_if_match_is_428(client, keyword_setup):
     with_version = client.delete(path, headers=_headers(actor["csrf"], version=1))
     assert with_version.status_code != 428, with_version.text
     assert with_version.status_code == 204, with_version.text
+
+
+def test_disable_keyword_rule_with_stale_if_match_is_409(client, keyword_setup):
+    """DELETE /keyword-rules/{id} 带过期 If-Match → 409 STATE_CONFLICT。
+
+    来源 keywords/service.py:1095：版本比较在 `enabled` 判定之前，是这条 DELETE
+    唯一的 409 出口；换成当前版本 1 必须 204。
+    """
+
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    created = _create_rule(client, actor, key="keyword-delete-stale-create")
+    path = f"/api/v1/keyword-rules/{created.json()['data']['id']}"
+
+    stale = client.delete(path, headers=_headers(actor["csrf"], version=99))
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "STATE_CONFLICT"
+
+    current = client.delete(path, headers=_headers(actor["csrf"], version=1))
+    assert current.status_code == 204, current.text

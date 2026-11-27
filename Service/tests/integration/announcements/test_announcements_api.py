@@ -528,3 +528,38 @@ def test_delete_announcement_malformed_if_match_is_400(
     wrong = client.delete(url, headers=headers)
     assert wrong.status_code == 400, wrong.text
     assert wrong.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_stop_announcement_with_stale_if_match_is_409(
+    client, announcement_setup, switch_actor
+):
+    """已发布公告用过期 If-Match 停止 → 409 STATE_CONFLICT（announcements/service.py:551）。
+
+    该函数先判 `published`（未发布直接 204）再比版本，所以样本必须先发布；
+    同一个 DELETE 换成当前版本 2 必须 204，用来证明 409 来自版本这一层。
+    """
+
+    writer = switch_actor(announcement_setup["actors"]["writer"])
+    created = _create(client, writer, _body(announcement_setup)).json()["data"]
+    published = client.patch(
+        f"/api/v1/announcements/{created['id']}",
+        json={
+            "published": True,
+            "organization_ids": [announcement_setup["org_b"]["id"]],
+        },
+        headers=_headers(writer, version=1),
+    )
+    assert published.status_code == 200, published.text
+
+    stale = client.delete(
+        f"/api/v1/announcements/{created['id']}",
+        headers=_headers(writer, version=1),
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "STATE_CONFLICT"
+
+    current = client.delete(
+        f"/api/v1/announcements/{created['id']}",
+        headers=_headers(writer, version=2),
+    )
+    assert current.status_code == 204, current.text
