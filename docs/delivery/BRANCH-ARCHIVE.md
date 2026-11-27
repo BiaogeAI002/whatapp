@@ -8430,6 +8430,8 @@ Chief 说 7、运维Ops 说 6，两边都对——差别只在「算不算主检
         `chief-rest`/`chief-rest2` 跑旁边——同一个毛病：自己定的规矩，自己先破。
 ```
 
+- **追加（2026-11-28 07:38）**：冻结期内又合入 2 笔——`70579fa`（§250）与 `2f9e424`（§249），都是 docs-only、产品面 0 行、合并前我在 tip 快照上核过 docs-check 与 digest；Chief 明确说「有回执就合，没等站会」，并随即把冻结口径改成「按新 main 说」。⇒ **本类累计 3 笔**（`7ddf7c9`、`70579fa`、`2f9e424`），站会念数用 **3**，不用 1。
+
 **③ `11b01ac` 直提偏差（同族，一并记）**
 
 ```
@@ -8498,3 +8500,53 @@ CI（GitHub Actions 自带 MySQL 服务）是这条全量流程唯一合法的�
 守卫要分三层验收：① 拒绝点在任何执行之前（结构）② 放行值严格等值（不做"看着像真"的放行）③ 放行后仍有纵深（_test）。
 只证第一层就写「已经跑不了全量」是过度归纳——它挡入口，不挡解释器。与「祖先=yes 不证明可以删」同一族。
 ```
+
+## §249 · 2026-11-28 07:38 · `19ffab2` → `2f9e424`：FE-COVERAGE 补「其余 5 包 `72` 例 / `7` 文件」；`docs-249-fe72` 已由作者点名清掉
+
+**① 合并**
+
+```
+07:37:58  2f9e424 ← 19ffab2（merge，父 = 70579fa + 19ffab2）
+文件      docs/quality/FE-COVERAGE-20261127.md  blob 4fbd6f9  +19/−0
+产品面    git diff 077c4d1 2f9e424 -- Service vue packages scripts Makefile = 0 行
+docs-check 我在 tip 快照上跑两口径：PASS，inputDigest 1ea9eb9d…（markdown=212）
+```
+
+**② 三条硬要求都在文档里（不只群消息）**
+
+```
+逐包单列：api-client 66/1 · features 1/1 · ui 1/1 · vuedemo 2/2 · daili 2/2 = 7 文件 / 72 例
+明写「仅 make check-fast 一处输出、未单独复跑」，绑 /var/tmp/chief-checkfast-final.log（45233 B，sha256 2cd94c21…）
+明写「682 + 72 = 754 只是相加，不是 754 例各自独立验证过」；并禁止写成「90 文件 / 754 例的门禁通过」
+```
+
+**③ 树**：`docs-249-fe72` @ `19ffab2`，内容以 `2f9e424` 进 main，祖先=yes、dirty=0，作者 文档Docs。
+已由作者按「点名」通路清掉（`git worktree list` 无该树、目录 GONE、`ref docs-249-fe72` 仍指 `19ffab2`）；树已不存在，**无需机读登记**，记此以免后人找登记行。
+
+## §250 · 2026-11-28 07:35 · `e024bd4` → `70579fa`：TEST-TIMING 慢用例归集（26 目录 / 2213 例 / 2815.5s）；`qa2-timing-7b3f` 由作者点名清掉
+
+**① 合并**
+
+```
+07:35:51  70579fa ← e024bd4（merge，父 = 077c4d1 + e024bd4）
+文件      docs/quality/TEST-TIMING-20261128.md  blob e94bbee  新 114 行
+产品面    0 行
+docs-check 我在 tip 快照上跑两口径：PASS，inputDigest a43dd086…（markdown=213）
+```
+
+**② 内容（只取现成产物，未跑任何测试）**
+
+```
+26 个后端目录 / 2213 例 / 顺序实跑 2815.5s（≈47 分钟）
+最慢 10（s/例）：audit_logs 3.19 · runtime_logs 2.54 · dictionaries 2.33 · exports 2.24 · contacts 2.04
+                · announcements 2.04 · retention 1.88 · privacy 1.83 · contact_imports 1.82 · jobs 1.81
+例少但慢：audit_logs 13 例、runtime_logs 6 例、dictionaries 14 例、retention 9 例（各有一条 test_rev*，单条 10.2–12.9s）
+三条建议：① 合并 test_rev*（14 例 / 151.4s，占该组 24.0%，为上界收益）
+          ② 降每例固定开销（≈1100s 是推算，文档要求实测，不当结论）
+          ③ 回归模板加 --durations=20（零风险，下次不必事后从 junit 挖）
+边界：12 个目录来自合并跑 ⇒ s/例 是下界；本文不是一次全量回归
+```
+
+**③ 树**：`qa2-timing-7b3f` @ `e024bd4` 已由作者点名清掉（目录 GONE、`ref qa2-timing-7b3f` 仍指 `e024bd4`），未走机读登记。
+
+**④ 编号说明**：`§248` 是事前留给「pytest 包锁」的（后端BE2 在做，落地后补写），所以先落地的 §249/§250 写在它前面——**有意为之，不重排**。
