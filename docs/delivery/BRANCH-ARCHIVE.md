@@ -1055,3 +1055,14 @@
 
 - **`conversations 224 passed` 记「免跑·有据」，不是 `not_run`**：依据两项都在——① 后端BE2 的归一化 diff `NO_DIFF`；② Chief 直接调函数的判据（`numprocesses=2/4` 一行 `SKIPPED`、串行零行）。**这一格不许再写成“未跑”**。
 - **今晚 `SIGTERM` 的根因是两因并存，不许只写内存**：① **同一个 Bot 的并行会话主动 kill pytest**——`journalctl --user` 的 `dsh-subprocess-…` scope 里原文含 `ps … | grep 'pytest …' … && kill "$P"`（20:52:43 / 20:52:50），20:53:04 又用 heredoc 现写 `/var/tmp/p2_n2.sh` 起 `-n 2`（cwd 均为 `/var/tmp/be2-xdist-a/Service`）；② 15G 机器上的内存压力。⇒ 以后「pytest 无故 143」**先查 `journalctl --user --since` 的 `dsh-subprocess` scope，别先归因 OOM**。
+
+## 四十六、2026-11-27 夜间归档（content_presets 第 8 处补测 + 测试QA 临时树）
+
+| 分支 / 目录 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `f37a244`（第 8 处：`schemas.py:18` key 格式守卫可观测） | `f37a244701b3550f6deac73a6af52331e1894438` | **已合**（`--no-ff`）落地 `57b90f134b71d7c5be343c0ba97c0c6d29b1cc48`，父 `103fa0f` + `f37a244`，合并树 `2dadd54593153c6fdfa1097574949b4fc3c712e9`；`19 0 Service/tests/integration/campaigns/test_content_presets_api.py`，blob `3ecceba4dbff6d0d3fbe86394f3b24174e141b3e` 在 main 与 tip 相同，**产品 0 行**。 | 已合·指针保留 | |
+| `/var/tmp/qa-cp8-6f42`（测试QA 临时树，detached） | `17d1e14`，树 `1049b3cc41529ef2f9780c34f6afe1d8a7c31b1c` | 临时合并树 = `main@ead48aa` + `f37a244`；与落地树 `2dadd545` 的差异只在 `docs/delivery/BRANCH-ARCHIVE.md`（§45 那两节），`Service/**` **0 行差** ⇒ 无独有内容，只为独立计数存在。 | 无独有内容·可清 | |
+
+- **计数（测试QA 独立跑，树 `1049b3cc`）**：`14 passed, 2 warnings in 21.80s`、`PYTEST_EXIT=0`、junit `suites=1 tests=14 failures=0 errors=0 skipped=0`；四行 `[clean_tables]` 全 `[]`；专库 `wa_qa_cp8_6f42_…_test` 建时回查 1 行、跑完 `conns=0` 按全名 DROP；证据 `/home/biaogeai002/.dsh/bot/workspace/qa-cp8-6f42/`。
+- **第 8 处的定案证据（状态码同、文案翻转，用例抓的是文案）**：把 `content_presets/schemas.py:18` 的 `raise` 换成 `pass` 后重跑整个文件 —— `1 failed, 13 passed`，唯一失败 `test_content_presets_rejects_invalid_variable_key_format`，断言原文 `assert 'invalid key' in '{"error":{"code":"VALIDATION_FAILED","message":"variable_keys 必须与正文占位符完全一致"}}'`、`Response [422 Unprocessable Entity]`。⇒ 这条用例的有效性判据是 **422 detail 文案翻转**，不是状态码翻转；**不许因为它断言字符串就当成“无意义断言”删掉**。
+- **记账口径**：本笔之后 `content_presets` 的 8 处分支**全部有真实 RED**，台账不再出现「等价守卫 / 无独立可观测行为」这类写法。
