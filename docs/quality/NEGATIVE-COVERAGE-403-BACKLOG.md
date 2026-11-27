@@ -214,3 +214,31 @@ client.get(url)                                  # 扫描器记 0 格
 实例：`PUT /settings/{ns}/{key}` 用「已知命名空间 + 未知 key」打得到 422
 （`registry.py:138` 同文案不同码），该端点的 404 只在命名空间层可达。
 「这个端点有 404」不等于「随便给个不存在的子资源就得 404」。
+
+### 7.4 写负向用例前先列“门清单”
+
+一个 handler 在目标门前后往往还有别的门。负向请求只要先撞上其中任何一道，就拿不到
+目标码——**此时用例看起来是红的，但测的不是你要测的东西**。要求：
+
+1. 动手前把该 handler 从 `_actor` 读到写路径，逐道列出会响应的门：认证 401、
+   Origin/CSRF 403、`_require_permission` 403、`If-Match` 428/400、FastAPI 请求校验
+   422、以及目标门之后**业务层**的 403/404/409。
+2. 为每道门准备绕开条件（合法 body、带 CSRF 头、给 `If-Match`、同租户真实对象等）。
+3. 门清单写进用例文件头，回执里点名“我绕开了哪几道、为什么绕得开”。列不出清单，
+   就说明这个 handler 还没读明白，不要动手写。
+
+已发生的实例（同一个代价：参数带错，测不到目标门）：
+
+- `disposition`：400 在 `_guard` 之前，负向先被 400 拦下，认证门根本没跑到。
+- `keyword-hits`：`content_query` 的 403 在权限门**之后**（缺 `messages.read`），只落
+  第二道 403，会被误读成目标门已覆盖。
+- `content-presets` / `keyword-rules`：`PATCH` 的 `minProperties: 1` 先给 422，空 body
+  的负向到不了权限门。
+- `keyword-scans`：`to_at > from_at` 的窗口校验在 handler 内，必须构造合法窗口。
+- `privacy-requests/{id}/reject`（本线实测，`Service/app/modules/privacy/api.py:171-179`）：
+  `_actor(401) → _require_permission(privacy.approve, 403) → check_csrf(403) →
+  _if_match_version(428/400) → service`。因此零权限成员即使不带 CSRF 头、不带
+  `If-Match`，也只会落目标 403——**门序本身就是一条要写进用例的断言**，不是运气。
+
+反过来说：门序一旦被写进文件头，用例的 403 就带上了“为什么不是别的门”的解释；
+将来有人把查找提到权限门之前，这条例句会先红在那句解释上。
