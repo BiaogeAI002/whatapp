@@ -315,7 +315,7 @@ for root, _, files in os.walk("Service/tests"):
                     attrib[key].add(node_id)
             cov |= found
 
-# ---------- 可达性：Service/app 里的 throw/return 点 ----------
+# ---------- 可达性：Service/app 里的 throw/return 点（含跨包闭包） ----------
 ROUTE_METHODS = {"get", "post", "put", "patch", "delete", "head"}
 GUARD_401 = {"_actor", "_guard", "_require_session"}
 GUARD_403 = {"check_csrf", "_require_permission", "_require_permissions", "_guard"}
@@ -329,7 +329,17 @@ CONSTRAINT_KW = {
     "ge", "le", "gt", "lt", "min_length", "max_length", "pattern", "regex",
     "min_items", "max_items",
 }
-SHARED_RESPONSES = ("AUTH_ERROR_RESPONSES", "ERROR_RESPONSES", "PRECONDITION_RESPONSES", "ONBOARDING_RESPONSES")
+SHARED_RESPONSES = (
+    "AUTH_ERROR_RESPONSES",
+    "ERROR_RESPONSES",
+    "PRECONDITION_RESPONSES",
+    "ONBOARDING_RESPONSES",
+)
+
+
+def module_name(path):
+    rel = os.path.relpath(path, "Service")
+    return ".".join(rel[:-3].split(os.sep))
 
 
 def ann_name(node):
@@ -355,12 +365,47 @@ def status_literals(call_node):
     return out
 
 
-def reachable(fn, universe, depth=0, seen=None):
-    """handler 及其可解析被调方（同包 api/service/commands/… 全部函数）里能产出的状态码。"""
+def funcs_of(tree):
+    return {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+def import_aliases(tree, dotted):
+    """别名 -> ("module"|"func", 目标点分名)。支持跨包 import。"""
+    aliases = {}
+    pkg = dotted.split(".")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = ".".join(pkg[: len(pkg) - node.level])
+                module = f"{base}.{node.module}" if node.module else base
+            else:
+                module = node.module or ""
+            for name in node.names:
+                alias = name.asname or name.name
+                target = f"{module}.{name.name}"
+                # `from pkg import service` 导入的是模块，不是函数：按模块索引判断
+                aliases[alias] = (
+                    "module" if node.module is None or target in modules else "func",
+                    target,
+                )
+        elif isinstance(node, ast.Import):
+            for name in node.names:
+                alias = name.asname or name.name.split(".")[0]
+                aliases[alias] = ("module", name.name)
+    return aliases
+
+
+def reachable(fn, ctx, depth=0, seen=None):
+    """handler 及其可解析被调方（同包 + 跨包 import）里能产出的状态码。"""
     seen = set() if seen is None else seen
-    if depth > 4 or fn in seen:
+    if depth > 5 or fn in seen:
         return set()
     seen.add(fn)
+    universe, aliases, modules = ctx
     out = set()
     for node in ast.walk(fn):
         if not isinstance(node, ast.Call):
@@ -376,9 +421,25 @@ def reachable(fn, universe, depth=0, seen=None):
         if name in GUARD_428:
             out |= {"428", "400"}
         out |= status_literals(node)
-        callee = universe.get(name)
-        if callee is not None and callee is not fn:
-            out |= reachable(callee, universe, depth + 1, seen)
+        target = None
+        if isinstance(func, ast.Name):
+            target = universe.get(name)
+            if target is None and name in aliases:
+                kind, dotted = aliases[name]
+                if kind == "func":
+                    mod, _, fname = dotted.rpartition(".")
+                    target = modules.get(mod, {}).get(fname)
+                elif kind == "module":
+                    # `import x.y as name` 后按属性调用时走下面分支
+                    target = None
+        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            base = func.value.id
+            if base in aliases:
+                kind, dotted = aliases[base]
+                if kind == "module":
+                    target = modules.get(dotted, {}).get(name)
+        if target is not None and target is not fn:
+            out |= reachable(target, ctx, depth + 1, seen)
     return out
 
 
@@ -408,34 +469,34 @@ def norm_route(path):
     )
 
 
+# 全仓模块索引：点分模块名 -> 函数
+modules = {}
+trees = {}
+for root, _, files in os.walk("Service/app"):
+    for fname in files:
+        if not fname.endswith(".py"):
+            continue
+        path = os.path.join(root, fname)
+        try:
+            tree = ast.parse(open(path, encoding="utf-8").read())
+        except SyntaxError:
+            continue
+        dotted = module_name(path)
+        trees[path] = (dotted, tree)
+        modules[dotted] = funcs_of(tree)
+
 reach = {}
 noise_only = {}
-api_files = []
-for root, _, files in os.walk("Service/app"):
-    for name in files:
-        if name.endswith(".py"):
-            api_files.append(os.path.join(root, name))
-
-for path in api_files:
-    try:
-        tree = ast.parse(open(path, encoding="utf-8").read())
-    except SyntaxError:
-        continue
+for path, (dotted, tree) in trees.items():
+    aliases = import_aliases(tree, dotted)
     pkg_dir = os.path.dirname(path)
-    universe = {}
+    universe = dict(modules.get(dotted, {}))
     for pkg_name in sorted(os.listdir(pkg_dir)):
         if not pkg_name.endswith(".py"):
             continue
-        try:
-            pkg_tree = ast.parse(open(os.path.join(pkg_dir, pkg_name), encoding="utf-8").read())
-        except SyntaxError:
-            continue
-        for node in pkg_tree.body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                universe.setdefault(node.name, node)
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            universe.setdefault(node.name, node)
+        sibling_dotted = dotted.rsplit(".", 1)[0] + "." + pkg_name[:-3]
+        universe.update(modules.get(sibling_dotted, {}))
+    ctx = (universe, aliases, modules)
     router_prefix = {}
     for node in tree.body:
         if not isinstance(node, ast.Assign) or len(node.targets) != 1:
@@ -460,9 +521,7 @@ for path in api_files:
             if not (isinstance(deco, ast.Call) and isinstance(deco.func, ast.Attribute)):
                 continue
             method = deco.func.attr
-            if method not in ROUTE_METHODS:
-                continue
-            if not deco.args:
+            if method not in ROUTE_METHODS or not deco.args:
                 continue
             route_arg = deco.args[0]
             if not isinstance(route_arg, ast.Constant) or not isinstance(route_arg.value, str):
@@ -470,12 +529,9 @@ for path in api_files:
             route = route_arg.value
             owner = deco.func.value.id if isinstance(deco.func.value, ast.Name) else "router"
             prefix = router_prefix.get(owner, "")
-            if route.startswith("/api/v1"):
-                full_route = route
-            else:
-                full_route = "/api/v1" + prefix + route
+            full_route = route if route.startswith("/api/v1") else "/api/v1" + prefix + route
             key = (method, norm_route(full_route))
-            found = reachable(fn, universe)
+            found = reachable(fn, ctx)
             for kw in deco.keywords:
                 if kw.arg != "dependencies" or not isinstance(kw.value, (ast.List, ast.Tuple)):
                     continue
@@ -487,7 +543,7 @@ for path in api_files:
                     dep = el.args[0]
                     dep_name = dep.id if isinstance(dep, ast.Name) else getattr(dep, "attr", None)
                     if dep_name in universe:
-                        found |= reachable(universe[dep_name], universe)
+                        found |= reachable(universe[dep_name], ctx)
             if validation_reachable(fn):
                 found.add("422")
             reach.setdefault(key, set()).update(found)
@@ -506,7 +562,7 @@ for path in api_files:
                             noise_only.setdefault(key, set()).add(status)
 
 print(f"main_ops={len(ops)} scanned_funcs={scanned_funcs} test_funcs={test_funcs}")
-print(f"routes_scanned={len(reach)} api_files={len(api_files)}")
+print(f"routes_scanned={len(reach)} api_files={len(trees)}")
 print("status reachable covered gap")
 rows = {}
 for status in TARGET:
