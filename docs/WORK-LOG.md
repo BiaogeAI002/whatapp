@@ -1,5 +1,33 @@
 # 文档工作记录
 
+## 2026-11-27：BE 三处集成盲区（可观测跨租户 / 平台作业 id 空间 / 审计清理跨租户，`663df9a` → `0e46cae`）
+
+- 补记原因：这批 `0e46cae` 早已在 main，但 WORK-LOG 一直没有条目（`grep -c '盲区'` = **0**、
+  `grep -c '0e46cae'` = **0**），补上防止以后有人把这活再排一遍。
+- `main@0e46cae`（直接提交在 main，父 `b869947`）：3 文件 **+309/−0**，**test-only，产品代码 diff 0**：
+  - `Service/tests/integration/developer/test_observability_isolation_blindspot.py` **+133**
+  - `Service/tests/integration/platform_jobs/test_platform_job_id_space_blindspot.py` **+90**
+  - `Service/tests/integration/retention/test_audit_two_tenant_blindspot.py` **+86**
+- 三条测的是什么：可观测列表按 `tenant_id` 过滤，他租户 trace 与密钥不出现；平台作业 id 空间
+  （两张表 + 无「找不到就回退查租户 JobRun」的解析路径，**结构性不变量**）；审计清理按
+  `created_at < cutoff` 且只删本租户过期行，他租户未过期行不被误删。
+- 验证（后端BE 回执，来源 SHA `663df9a`）：定向 **4 passed**、专库 `wa_be_bs3_1795772706_test`
+  （唯一后缀）、跑完 DROP 后 `wa_be_bs3_%` 计数 **0** / `db_remaining=0`；ruff 对三个新文件
+  `All checks passed!`。
+- RED（BE 做的破坏实验）：审计清理把 `AuditLog.created_at < cutoff` 改成恒真 →
+  `test_audit_cleanup_keeps_other_tenant_rows` **红**；可观测列表去掉
+  `ApiRequest.tenant_id == tenant_id` → `test_observability_list_hides_other_tenant_rows_and_secrets`
+  **红**。**第三条（平台作业 id 空间）没有 RED** —— BE 明说它守的是「将来别把回退路径加回来」，
+  要红只能凭空发明一条新路径，**不虚报「三条全红」**。
+- 落地关系（文件级，非 `is-ancestor`）：分支 `be/blindspot-3 @ 663df9a` 的三个文件 blob 与
+  `main@0e46cae` **逐字节相同**（我自己跑 `git rev-parse 663df9a:<file>` 与 `main:<file>` 比对，
+  **3/3 SAME**）；`be/api-key-auth-blindspots @ 5cbacc5` 同理以 `6f2922e` 进 main。
+  **没进 main 的只是分支指针，不是内容**——这条是今天五处误判的共同原因。
+- 证据：`/var/tmp/be-blindspot3-evidence/` —— `red.log`（11082 B）、`green.log`（863 B）。
+- not_run：`0e46cae` **没有 QA 独立复跑回执**（只有 BE 自跑 4 passed），QA 复跑记 `not_run`；
+  明天补也只补证据、不改「已合」这个事实；我本人未跑 pytest。
+- 合并：`0e46cae`（main 现 `6ad9e71`）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：更正 `test-anti-patterns`「已合 main」的不实记录（`f628be0` / `bb67a8a` 条目）
 
 - 更正对象：本文件「归档表登记两支 D1 废弃分支 + `docs/test-anti-patterns`」条目里那句
