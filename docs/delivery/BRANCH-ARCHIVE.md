@@ -7491,3 +7491,62 @@ scripts/git-hooks/pre-merge-commit   921 B  e219f6504e9f8ce8…  @ 2551839（没
       409 剩 8 格：后端BE 先出「可达/不可达」定性清单，不许直接写用例
       架构Arch 的负向覆盖快照：等 403 清零后再按当时的 main 重扫
 ```
+
+## §229 · 2026-11-28 13:4x · **409 那 8 格的定性结论与诚实上限 `87/85/2`**（1 真缺口 + 3 盲区 + 2 直改库 + 2 不可达）；`message-attachments` 新格 actor 粒度被查出弱一档，须换 `messages.read`-only 后重交
+
+**① 409 八格定性（后端BE 只读读完 handler，测试QA2 独立核过计数口径）**
+
+```
+现读数：409 87 reachable / 79 covered / 8 gap
+定性：8 = 1 真缺口 + 3 扫描盲区（已有覆盖，只是 URL 在变量里）+ 2 仅直改库可达 + 2 端点不可达
+诚实上限：可达 87 / 已覆盖 85 / 缺口 2   （Chief 原话写作「85/87/2」，按六行格式是 87/85/2）
+```
+
+逐格结论（台账只留判定与依据，构造细节在 BE 回执里）：
+
+| # | 端点 | 定性 | 依据 |
+| --- | --- | --- | --- |
+| ① | `POST /auth/password-resets/confirm` | 盲区（已有覆盖） | `identity/test_password_reset.py::test_confirm_types_replay_conflict_unknown_404_and_expired_410` 已断 409 三元组；路径走 `_CONFIRM_URL` 常量 → 扫描器看不见 |
+| ② | `GET /campaigns/{c}/validations/{v}` | **真缺口** | editor 发起 validate（202）但不跑 `process_next_campaign_validation()` → 409「验证任务尚未成功完成」；反证：跑完 worker 同一请求 200 |
+| ③ | `POST /connections/{id}/onboarding` | 仅直改库可达（防御分支） | 正常路径下连接必须先经 onboarding 拿 external id 才可能 active，intent 全仓 0 删除路径 |
+| ④ | `POST /conversations` | **端点不可达** | 409 只在 `IntegrityError` 后回读仍 `None` 时抛，正常重复请求回读命中 → 200（ensure 语义）；要触发须竞态 |
+| ⑤ | `GET /file-downloads/{ticket}` | 盲区（已有覆盖） | `files/test_private_file_downloads.py::test_gateway_rechecks_file_state_and_active_delete`；URL 是变量 |
+| ⑥ | `HEAD /file-downloads/{ticket}` | 盲区（已有覆盖） | `exports/test_download_tickets.py::test_head_download_file_not_ready_is_409`；URL 是变量 |
+| ⑦ | `PUT /file-uploads/{token}` | 仅直改库可达（防御分支） | intent 创建与重发都写 `upload_expires_at=now+_INTENT_LIFETIME`，过期走 410 且已覆盖 |
+| ⑧ | `POST /tenants/{id}/support-access-requests` | **端点不可达** | FK 只在「预检后被并发删」时失败 → 竞态；已有 service 级覆盖 |
+
+**处置（Chief 定，四条理由一并入账，不许写成「还剩 2 格待攻坚」）**
+
+```
+② 写用例
+①⑤⑥ 把已有断言改成字面路径（断言强度一个字不动，只让扫描器看见）——这是「让缺口可见」与「拿重写换指标」的分界
+③⑦ 不写：只有直改库可达，写了等于把被测逻辑自己造出来
+④⑧ 不写：竞态，mock 它等于 mock 被测逻辑
+```
+
+**② `message-attachments` 那格被查出 actor 粒度弱一档（测试QA2 逐项比强度）**
+
+```
+旧 test_requires_messages_send：actor = seed_operator(codes=("messages.read",))，即「有 messages.read、缺 messages.send」
+                                断言只有 403
+新 test_message_attachments_without_messages_send_is_forbidden：actor = no_permission（零权限），无头
+                                断言 403 + code=FORBIDDEN + message=权限不足 + details=None + 正向对照 200 空列表
+```
+
+- 结论：**旧断言仍在（没删），这笔是增量，不是「拿重写换指标」**；但新格四项新强（`code`/`message`/`details`/正向对照）、**actor 粒度新弱一档**——零权限证明不了「缺的是 `messages.send`」，而旧的 `messages.read`-only 能证明。
+- 处置（Chief 定）：后端BE 把新格负向 actor 换成 `messages.read`-only 成员，重跑那批给新 tip；**`fbd063f`/`bf5d6be` 的计数回执有效，但合并对象必须是修正后的 tip，不许把旧 tip 合进去**。
+- 台账口径：改完前这处按「actor 粒度弱一档」记着，不许写成已通过。
+
+**③ 本轮其它入账**
+
+- `787cf64 → ec52f83` 记为**空改动 merge**（`git show --stat` 无文件行）：Chief 早已判该分支废弃（它只补 §7.6，而 64b7617 已整取 b8c0beb 版），合进来不改变任何文件，也不当正常笔次。
+- `e780f32 → c2e6462`（422 `167/15`）已落，Chief 已确认。
+- 409 那 8 格定性后，**403 未清零前 Arch 的快照不作数**：等 BE 修正版 + BE2 下一批 422 都落地后再重扫。
+
+**④ 队列（`main = 737926f`，本笔台账提交前）**
+
+```
+等新 tip  fbd063f + bf5d6be 的修正版（actor 换成 messages.read-only；覆盖 403 最后 7 格 → 186/186/0）
+等计数    04f6c54（BE2 平台面两格 + 支持待办一格，422 164/18 → 167/15；计数树 qa2-403fin 那棵已收）
+后到      409 的 ② + ①⑤⑥ 字面路径改造；422 剩 15 格继续
+```
