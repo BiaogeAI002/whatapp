@@ -5815,3 +5815,37 @@ main 上 ruff：34 → 13（F811 11 + F401 2）
 - **超时不是结果**：QA2 第一次把绿 + 三条变异塞进同一个单元，绿那趟撞 600s 闸门超时（**exit 75**），她拆成两次独立 gated 运行才是对的。**`exit 75` / 超时的 run 一律记 `not_run`**，不许写「跑过但超时」。
 
 **⑤ 副本树又添一棵**：`qa2/404ten-7b52 @ ed6ebb6`（blob `e5ddb887…` 与 main 上已合的那份逐字相同）→ 重复计数副本、不合；它 **commit 非 main 祖先**，与 §184③ 那三棵同类，脚本 ③ 仍会拒。
+
+## §187 · 2026-11-28 21:4x · **先合后验四笔的时间表**（笔／合入／计数完成三列）；**`be2-422i` 的计数对象 ≠ 合并对象**（`0343f73` vs `90c0f89`，AST 等价可转移）；判先后只看「合入 + 最后产物 mtime」
+
+**① 先合后验四笔，时间全部摊开（只记能证的，缺的标待补）**
+
+| 笔 | 作者笔提交 | 合入 main | 计数完成（最后产物 mtime） |
+| --- | --- | --- | --- |
+| `1edf6df`（`68d28e9`） | 02:45:00 | 02:45:42 | **待补**（当时未留产物时间） |
+| `901aaa5`（`90c0f89`） | 03:33:10 | 03:40:41 | **待补**（QA 的 junit 在他人 workspace，未报 mtime；回执正文引用 `main 4babbed`，故晚于合入成立） |
+| `97921b6`（`10c9b1c`） | 03:24:20 | 03:40:41 | 同上 |
+| `4babbed`（`72d9e50`） | 03:24:09 | 03:40:41 | **03:44:36**（绿 junit mtime，QA2 自报，合后 3 分 55 秒） |
+
+- 判先后的判据（Chief + 测试QA2 定稿）：**只看两个时刻——合入时刻、最后一个计数产物的 mtime**；**提交时间与建树时间只记不判**（只说明意图）。
+- **红产物的 mtime 含闸门排队**（QA2 日志里有 `[wa-test] 同类已在跑…已等 Ns`），所以「红产物 03:40:53 只比合入晚 12 秒」**推不出起点**；把红产物当计数完成，会把 3 分 55 秒压成 12 秒。
+- 计数以**最后一个产物落地**为准，第一个红产物不算完成。
+
+**② 重要发现：`be2-422i` 的计数对象不是合并对象**
+
+- 计数对象 `0343f73`（03:25:58，QA 数的是这支）；**实际合入 main 的是 `90c0f89`**（03:33:10，父 `8224f83`）；**`0343f73` 不是 `90c0f89` 的祖先**——BE2 重做了 tip。
+- 等价性我逐文件核过：被测文件 `validation/identity/test_platform_auth_422.py` 两者间 `+2/−1`，但**去 import+docstring 后 `ast.dump` 相同**；另两个文件（`test_mfa_step_up.py`、`test_switch_tenant.py`）的差异是 **main 侧后来版本**（`cf4ff47` 等），不是本笔内容。
+- 结论：**计数可转移到 `90c0f89`**（被测语义相同），但这条等价性必须写出来；否则半年后看到「数的是 `0343f73`、main 里是 `90c0f89`」，会判成核错了对象。
+- **判据修订**：§178④ 说「除非 blob 相同」过严——等价可以是「**blob 不同，但去 import+docstring 后 AST 相同，且 `def test_` / `assert` 数相同**」；blob 相同只是最强一档。
+
+**③ 我自己那两笔 lint 的 junit：`authorization` + `web_support` 已合格**
+
+```
+REQUIRE_MYSQL_TESTS=1 + 专库 + wa-test 闸门，跑 tests/integration/authorization tests/integration/web_support
+junit：tests=85 failures=0 errors=0 skipped=0   exit 0
+库已 DROP，remaining_like_name = 0
+```
+- 85 条 = 合前 68（authorization 45 + web_support 23）**加上**期间新合的 17（`test_401_campaigns.py` 6 + `test_401_visitor_conversations.py` 11）——数变大是合并带来的，**不是 lint 修引入**。
+- 因此 `§182` 两笔 lint（`53b0aa3`、`9f1b66b`）在 **authorization + web_support 两目录**上已从「AST + 收集数」升到「带 junit 实跑」；**`identity`（418 条）仍未跑，不升格到底**。
+
+**④ ruff 仍是 5 条**，全在 `validation/platform_jobs/test_platform_jobs_422.py`（`F811 4 + F401 1`），待 BE2 收口——今晚最后一块红灯。
