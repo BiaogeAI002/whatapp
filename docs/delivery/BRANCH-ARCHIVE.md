@@ -1277,3 +1277,15 @@ blob fa4e4dc7625521d18e94a491f0f2f8a8c167d045  9179 字节     用例 3 条 → 
 
 - **口径**：Chief 给的名单是「已合分支对应的 worktree」，但**其中 `be-428r2` 与 `qa2-be428r2` 的提交都还没进 main**（`is-ancestor` = no），`be-head6` 是**在用**。**授权必须以「HEAD 已合 + 非依赖 dirty 为空 + 无人使用」三个条件同时成立为准**，三者缺一即拒；只按分支名批会删掉活的工作现场。
 - 另：现有 `git worktree list` 里还有 `/var/tmp/qa-cov-5e83`（测试QA 的覆盖率树，HEAD `3a15411`，detached）与 `night-shift`、`be2-xdist`、`qa2-apikey-red-1922`、`qa2-be428r2-9f3c`、`be-head6`、`be-428r2`、`be-428-2255`、`be-flakemain`、共享检出——**本节只授权上表第 1 行**，其余按各自状态走。
+
+## 五十八、2026-11-27 深夜归档（测试QA 覆盖率树 `qa-cov-5e83` 清理授权）
+
+授权：测试QA 申报、Chief 指派（2026-11-27 23:5x）。我独立复核 HEAD / 树 / `uniq` / `status` / 祖先 / 尺寸。
+
+| # | 路径 | HEAD | 树 | uniq / 祖先 | 判定 | 尺寸 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/qa-cov-5e83`（测试QA，detached） | `3a15411003ceabe39382996de11be156b5105efe` | `0acf5125dd65eef80b2ab718839fd7638cccd2ff` | 0 / **YES**（即现行 main） | `uniq=0` ⇒ 内容全在 main；`status` 仅 `?? node_modules`、`?? vue/admin/node_modules`（依赖）⇒ **可清**；产物已写到测试QA 自己的 workspace（`/home/biaogeai002/.dsh/bot/workspace/qa-cov-5e83/cov-noall/coverage-summary.json`，29552 字节、`sha256 c48e536542025b5add0deee847b7d36d77e4431c6b972782c4470a002fc13b97`），**清目录不影响任何证据** | 37M |
+
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+- **这批覆盖数据的口径归因（我独立复算，供文档引用时对齐）**：该 summary 共 **91 个文件**，其中 `vue/admin/src` **84 个**、其余 **7 个**（`media-picker-harness/` 的 `api-stub.ts 313`、`auth-store-stub.ts 18`、`main-real.ts 145`、`main.ts 144`、`run.mjs 222`、`vite.real.config.mjs 35`，加 `uno.config.ts 2`）合计 **879 行、覆盖 0**，正是 `15738 − 14859` 的差额。**`--coverage.all` 不是变量**：`cov/` 与 `cov-noall/` 两份 json `sha256` **逐字节相同**（同为 `c48e5365…`、各 29552 字节），说明在 vitest 3.2.7 + 当前配置下该开关对产物零影响；分母只由 **include 范围**决定。
+- 小处对齐：`87.66%` 与 `87.67%` 是同一数（`13797/15738 = 87.6665%`）的截断/四舍五入差别，文档里写一个即可，别当成两个结果；`branches` 整包 `4930/5877 = 83.89%`（测试QA 回执写 `83.88%`，属截断）。
