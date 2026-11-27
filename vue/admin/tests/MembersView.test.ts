@@ -76,7 +76,8 @@ describe('member page authorization after S logout', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('在线成员')
     expect(wrapper.text()).toContain('在线成员甲')
-    expect(wrapper.text()).not.toContain('member-1-token')
+    // fixture 只有 display_name/last_seen_at/session_count，无 token 字段；
+    // 原 `not.toContain('member-1-token')` 恒真（全仓库该串只出现在断言里），已删，勿加回。
   })
 })
 
