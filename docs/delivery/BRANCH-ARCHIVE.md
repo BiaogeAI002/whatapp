@@ -1718,3 +1718,25 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 **一处值得记的 RED 质量**：Chief 对 `bf6bb43` 的破坏是「把 `files/api.py:256` 的 `expected_version=_if_match_version(request)` 改成常量 `1`」，结果是 `3 failed / 2 passed`，失败原文指出「本该 428，却返回了一个 `kind: file_delete` 的 job」。这比只断状态码强：它证明这条断言守的是「**缺 `If-Match` 的删除不许真执行**」，而不只是「返回码对不对」。
 
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 七十三、2026-11-28 凌晨归档（`web_support` 三端点自包含化落地 `7f4beb9`；静态 **32/40**）
+
+授权：Chief 派单（2026-11-28 04:2x）。数字是我在现行 main 上跑 `scan428-v2.py` 实测的，不是推算。
+
+**落地核验**：`main = 7f4beb9`（`7f4beb980d90a6ca811cc55348b06820cc72f173`）= 合 `58dc919`（我的 §47）+ `771af3f`，`67 10` 单文件 `Service/tests/integration/web_support/test_web_support_api.py`，blob `5dc5855a35f2bf09af5bbda846f91a6ce86a4545`。
+
+- **带删除的这一笔不是丢覆盖**：`git grep -c "_assert_transition_428" main -- Service/tests` = **0**，共用助手已删；同时扫描器把三个 operation 逐个算成 `COVERED`（`wait`/`resolve`/`close`）——两件事合起来证明是「三条自包含用例替换掉一个共用助手」，不是「删掉三条用例」。
+- 净增 3 条：`web_support` 用例从 7 → **10**（Chief 专库自跑 `10 passed / exit 0`，四行 `[clean_tables]` 全空）。**独立复核未到账**：Chief 已派测试QA 另建 worktree + 专库重跑并独立做一次破坏，本节只记「作者/合并人自跑 + 静态计数」，不写「已独立验证」。
+
+**静态覆盖实测（`7f4beb9`）**
+
+```
+  428   40   32    8
+428 uncovered = 8
+```
+
+- 剩余 8 个未覆盖（**上界**）逐个列清：`POST /campaigns/{}/validate`、`POST /jobs/{}/retry`、`POST /platform-jobs/{}/cancel`、`POST /platform-jobs/{}/retry`、`POST /privacy-requests/{}/approve`、`POST /privacy-requests/{}/reject`、`DELETE /quick-replies/{}`、`POST /settings/branding/defaults`。
+- 所以 428 静态口径现在是 **契约声明 40 / 代码调用 38 / 静态已覆盖 32 / 未覆盖 8（上界）**。
+- **一处必须写清的方法问题**：§71 我「预告」过 32，现在实测也是 32——**同值是巧合，不是「预告被证实」**。中间 `771af3f` 先被独立复跑、又被 Chief 复核，但数字本身只认这一次实测；以后别拿「我之前算出来也是 32」当证据。
+
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
