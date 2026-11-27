@@ -60,6 +60,7 @@ docs-check: ## 全量读取文档并检查方向门禁、链接、JSON 与追踪
 	python3 scripts/check_documentation_consistency.py
 
 check: ## 本地全绿判定集（对齐 CI）
+	@bash scripts/check_toolchain.sh
 	$(MAKE) check-tests-gate
 	$(MAKE) docs-check
 	$(MAKE) check-contract-coverage
@@ -99,4 +100,5 @@ worker-status: ## 逐个 worker 跑 --status（未接入的打印「未接入」
 	python3 scripts/worker_status.py
 
 check-db: ## 必须使用以 _test 结尾的专用 MySQL schema
+	@bash scripts/check_toolchain.sh
 	cd Service && test -n "$$DATABASE_URL" && uv run python -c 'import os; from sqlalchemy.engine import make_url; schema = make_url(os.environ["DATABASE_URL"]).database or ""; assert schema.endswith("_test"), "DATABASE_URL must target an isolated _test schema"' && uv run alembic upgrade head && uv run alembic downgrade 91fc1cc2c8c1 && uv run alembic upgrade head && REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json && uv run python scripts/check_coverage.py coverage.json && uv run ruff check app tests scripts && uv run mypy app
