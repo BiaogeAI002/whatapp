@@ -2219,3 +2219,27 @@ FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.
 - 措辞侧仍未改：§0 表头把 v3 标成「现行」。Arch 正在改成「v3（旧口径·`9a1a8388…`）/ v4（现行·`682e05d6…`）」，**新 tip 到了我再对新树复合并出 PASS**，这版不出。
 
 **一条操作纪律（今晚第二次踩，记下来）**：`cmd | tail; echo $?` 读的是 `tail` 的退出码，不是 `cmd` 的。要读退出码就别接管道（重定向到文件再 `echo $?`），或用 `set -o pipefail` / `${PIPESTATUS[0]}`。我这次跑门禁用的是重定向，`EXIT=0` 是脚本自己的。
+
+## §92 · 2026-11-28 01:5x · 负向覆盖口径文档落地（`eda72f9` → `f5b577a`）：**Plan 复核通过，Chief 合并**
+
+**落地链（我实测）**
+
+- `f5b577a` = merge，被合 `eda72f9`（父 `abfbdb7`），`git merge-base --is-ancestor eda72f9 main` = YES；`git diff --numstat f5b577a^1 f5b577a` = **`147 0 docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md`**（docs-only 单文件）。
+- 我这笔 §91（`e39de89`）是在 `f5b577a` **之后**落的，所以**当前 main = `e39de89`，其父是 `f5b577a`**——不是 main 没前进，而是我这一笔压在它上面。
+- 文档在 main 上的两个身份：blob **`a1f4ca574f6e48bf8eae54b241bc154a1953aa03`**，整文件 `sha256 d68d2248cf69e2715b20ce4c0c373206680666de69a55946697d5c8d8a40a13e`。
+
+**PASS 的性质**：**Plan 复核通过，Chief 合并**。我核的是数字与措辞两侧，都在合前完成：
+
+- 数字：v4 六行我在 `010fb11` 上用自己的脚本跑过（`401 189/70/119`、`403 186/94/92`、`404 123/72/51`、`409 87/75/12`、`422 182/54/128`、`428 40/40/0`），与文档逐行一致；`gap==len(missing)` 全 True；`covered_but_not_reachable` 2/2/8/32/0/0 一致；脚本 sha `682e05d6…` 与文件顶一致。
+- 措辞：`9d2a622` 上我拦下的「两个现行」（§0 表头把 v3 标成现行）已在 `eda72f9` 修掉——表头现为「已覆盖 v3（**修复前，历史**）| 已覆盖 **v4（修复后）**」，与 `:4`/`:6` 一致。
+- 顺带一个数**纠回**：v3→v4 的 covered 增量是 **+52**（`401 +20 / 403 +17 / 404 +15`），不是 54；54 是 401 还从 45 起算（+22）时的旧算法，`7ddd834` 合入后基数变 50。
+
+**门禁（Chief 合后跑，我未重跑）**：`make docs-check` → `267 / [] / []`；`scripts/docs_check.sh` → `RESULT: PASS（docs exit 0 + status=passed）`，`DOCS_CHECK_EXIT=0`（`$?` 在管道外取）。
+
+**流程决定（Chief 定，写死）**
+
+- `make docs-check` **不换**：`make check` 与 CI 的 backend job 依赖那一支，换掉会动依赖面。它继续只跑 `python3 scripts/check_documentation_consistency.py`（无 `status` 字段）。
+- **凡在非共享检出里跑文档门禁，一律用 `scripts/docs_check.sh`**，不接受只跑 `make docs-check`（后者在未注册树里没有 `status` 这道闸，无法证明 tooling 侧跑过）。
+- **引用口径**：以后引用这份文档一律给**路径 + blob/sha256**，不要复制表格数字——复制必然过期，今晚已验证三次。
+
+**站会底座配套**：`plan/standup-20261128.md` §5 的「负向覆盖」已改为**只引用**（路径 + blob + 文件 sha256 + 三条不含数字的规则），不再复制表格。
