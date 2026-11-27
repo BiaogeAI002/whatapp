@@ -5,6 +5,13 @@
 # `?=` 的覆盖只供单测使用；生产口径仍是下面这个绝对路径，放行闸会检查它存在且可执行。
 export WA_TEST ?= /home/biaogeai002/.local/bin/wa-test
 
+# 覆盖率报告必须每次唯一：固定路径会读到上一次（甚至几天前）的产物，
+# pytest 这次什么都没产出也照样 RC=0 ——「通过」未必是本次结果
+# （2026-11-28 实测：11-25 15:45 的 Service/coverage.json 直接放行）。
+# 写与校验必须用同一个 $(COV_REPORT)：pytest 写它、test -f 查它、check_coverage.py 读它。
+COV_TOKEN := $(shell date +%s%N)
+COV_REPORT := coverage.$(COV_TOKEN).json
+
 up: ## 启动本地开发环境（MySQL 8.4）
 	docker compose -f infra/compose.yml up -d
 
@@ -107,4 +114,4 @@ worker-status: ## 逐个 worker 跑 --status（未接入的打印「未接入」
 check-db: ## 必须使用以 _test 结尾的专用 MySQL schema（本机默认拒绝，需 ALLOW_FULL_DB=1 显式放行）
 	@bash scripts/check_toolchain.sh
 	@bash scripts/require_full_db_approval.sh
-	cd Service && test -n "$$DATABASE_URL" && uv run python -c 'import os; from sqlalchemy.engine import make_url; schema = make_url(os.environ["DATABASE_URL"]).database or ""; assert schema.endswith("_test"), "DATABASE_URL must target an isolated _test schema"' && uv run alembic upgrade head && uv run alembic downgrade 91fc1cc2c8c1 && uv run alembic upgrade head && REQUIRE_MYSQL_TESTS=1 TMPDIR=/var/tmp $(WA_TEST) uv run pytest -q --cov-report=json:coverage.json && uv run python scripts/check_coverage.py coverage.json && uv run ruff check app tests scripts && uv run mypy app
+	cd Service && test -n "$$DATABASE_URL" && uv run python -c 'import os; from sqlalchemy.engine import make_url; schema = make_url(os.environ["DATABASE_URL"]).database or ""; assert schema.endswith("_test"), "DATABASE_URL must target an isolated _test schema"' && uv run alembic upgrade head && uv run alembic downgrade 91fc1cc2c8c1 && uv run alembic upgrade head && REQUIRE_MYSQL_TESTS=1 TMPDIR=/var/tmp $(WA_TEST) uv run pytest -q --cov-report=json:$(COV_REPORT) && { test -f "$(COV_REPORT)" || { echo "COVERAGE: 本次报告不存在：$(COV_REPORT)（不退回旧文件）" >&2; exit 1; }; } && uv run python scripts/check_coverage.py "$(COV_REPORT)" && uv run ruff check app tests scripts && uv run mypy app
