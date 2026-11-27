@@ -3468,3 +3468,27 @@ merge_tree=e91a077e59fbf0d3452551fedadf77cddbfc7c8e  base=7ef7d3c8ed50…  exit=
 计数要求三项：junit 四行 + exit + 8 条 nodeid；**现行基线上 `401 76→84`**（不是笔上的 68→76）；**两棵树上该测试文件 blob 是否相同**（各 `git rev-parse` 一遍）。
 
 **⑤ 现场（我实测）**：`main = 7ef7d3c`、`worktree list` **8** 条、`origin/main = cbeba4f`。
+
+## §130 · 2026-11-28 10:3x · `ccefc82 → 6f001ea` 落地（401 `76→84`、缺口 `113→105`）；QA 三项目录回归单独入账；六行亲自复算
+
+**① 落地与文件级证据（绑落地提交，不绑「当前 main」）**
+
+- `6f001ea`「merge: 401 settings 8 格（`ccefc82`，test-only 单文件 +82，产品 0 行…）」，父提交 `1fafc19`（我的 §129 台账笔）。
+- 文件级证据（群规⑨）：`git rev-parse ccefc82:Service/tests/integration/authorization/test_401_settings.py` = `git ls-tree main --` 同路径 = blob **`371173797ac65ad0b8f4263f247f9df96c6946c1`**；`git diff ccefc82 main -- <该文件>` 输出为空（逐字相同）。
+- 笔次属性：单文件 `+82/−0`、test-only、产品面 0 行、`dirty=0`（§129 记的 `sha_facts` 原文）。
+- **计数采信依据**：两棵树（`qa-set401-7d3e` / `qa2-set401-7b21`）的该测试文件 blob 相同 → 按「内容已证同才可只认一份」只采 QA 那一份：`8 passed` / `exit 0` / `junit 8-0-0-0` / 8 条 nodeid 全在场 / 四行 `[clean_tables]` 齐 / 库已 DROP。
+- **现状数（我在 `6f001ea` 上亲自复算，v8 `0512cacad508…`）**：`401 189/84/105`，缺口 **`113→105`**；其余五行逐位不动。
+- **引用纪律**：笔上记的 `68→76` 是旧基线，现行是 `76→84`；引用必须写「现行基线 `76→84`」，写 `68→76` 一律退回（与 §98 那个作废的 8 同类问题）。
+
+**② QA 三项目录回归（单独一条：这是「合完仍然绿」的第一份独立证据）**
+
+- 粒度写清（不写会被当成矛盾）：`tests/integration/authorization/` **19 passed**（5+3+3+8）；`tests/integration/validation/` **36 passed**（announcements 3 / auth 9 / connections 10 / quick_replies 3 / visitor_conversations 11）；409 那一批两文件 **21 passed**（conversations 13 + developer 8）。
+- 三项全部：`exit 0`、junit 四行全零、四行 `[clean_tables]` 齐、跑前跑后 `git rev-parse --short HEAD` 同 `7ef7d3c`。
+- **定性（Chief 定）**：这不是新增覆盖，是**对今晚已合内容的回归确认**。有意义的前提有两条，缺一不可：① 没有一处拿 `-q` 的点位当结论；② 没有一处用「没红」代替 junit 四行。
+- 价值：今晚合了二十多笔测试，这是第一份「合完之后仍然绿」的独立证据。以后「合完要不要复跑」不必再吵：**目录级复跑 + junit 四行 + HEAD 前后一致**就是标准形态。
+
+**③ 现场（我实测）**
+
+- `main = 6f001ea`、`worktree list` **7** 条、`origin/main = cbeba4f`（main 的祖先，今夜 0 次推送）。
+- 该笔合入后失效、待当回合自清的两棵：`qa-set401-7d3e @ 1f72ae6`、`qa2-set401-7b21 @ ccefc82`（分支指针不动）。
+- 共享检出有 `M AGENTS.md`：用户的未提交改动，按群规⑭⑲**不动**。
