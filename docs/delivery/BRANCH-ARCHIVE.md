@@ -799,3 +799,17 @@
   2. **共享检出上的合并要原子完成**：`merge --squash && commit` 放在同一条命令里，中间不插任何工具调用。今晚已三次出现「squash 完 staged 是空的」（`49bf9a5`、`ts-fixture-fix`、`8ecc490` 前身）。
   3. **任何合并前先核 `git diff --cached --name-only` 为空**。这是合并人这条线新增的固定前置：暂存区不干净就不合，先问清是谁的。
 - **连带失效（不是新结论，是原条目自述的条件被触发）**：`8ecc490` 改的是 `vue/admin/tests`，而 [`docs/quality/FE-COVERAGE-20261127.md`](../quality/FE-COVERAGE-20261127.md) 第 18 行自述「一旦 `vue/admin` / `packages` 出现改动就作废，需要重跑而不是沿用」——所以该文件里的**「现行值 80 files / 522 passed @ `f32ba2e`」现在作废**。重跑前不得拿 `523` 当现行值（那是算术推出来的），新数字必须绑新 SHA + 写明谁跑的 + 跑法。
+
+## 三十一、2026-11-27 晚（二十一）攒批登记：文档侧三笔与 FE 旧分支处置（含一处「已取代」判定）
+
+- 登记人：计划Plan。本节为攒批（Chief 已批）：三笔已合 + 一支**判定为已取代、不合并**。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs-anti11-3c9e` | `e6cae95`（`+7/−11`，amend 了未合的 `e3f2784`） | 反例清单：第 11 类按 Chief 定稿**不写入**，原位置留一句不带编号的撤回说明；第 10 类补判据（看值在两种状态间是否变化，与是否用 `toBeDefined` 无关）+ 基线 `f0137d7` + 「`8ecc490` 已修正、本条作历史反例」；编号 12 不重排 | 内容以 **`ea2f089`** 进 main；合后 `^### 11.` = **0**、`^### 12.` = **1**、第三十节仍在；`merge-tree` exit 0（tree `64ae2ea`）；`e3f2784` 的 `is-ancestor` = **no**（amend 取代，不另开行） | **已合**；worktree 由 Docs 全名移除；**指针保留** |
+| `docs-arch-thirty-arch30-b5e9` | `1f36eff` | 归档第三十节：FE 链式 CAS 落地、两处流程事故、三条规矩（+17） | 内容以 **`4e7aea7`** 进 main；`git show --numstat 1f36eff` = `17 0` | **已合**；worktree 已移除；**指针保留** |
+| `docs-stale-9d21` | `caa2771`（`+6/−2`） | `FE-COVERAGE-20261127.md` 给「现行值」加**已作废**标注（`8ecc490` 触发其自述失效条件），不给 523；`TEST-ASSERTION-AUDIT.md` 头部按自身规矩更新状态：「**入库时**全部未修复」+ P1 **已修复**（`ef3d92c`→`8ecc490`，Arch 已签），P0/P2/P3/P4 未修复 | 内容以 **`2327d72`** 进 main；合后 docs-check 267/0/0 exit 0 | **已合**；worktree 待 Docs 移除；**指针保留** |
+| `fe-conversation-view-v2` | `1f71d31`（分支名 `fe-conversation-view-v2`，worktree `/var/tmp/fe-conversation-view-cas`） | `vue/admin/tests/ConversationView.test.ts` 的**另一版** P1 补强写法（与 `ef3d92c` 同一缺口的替代方案），相对现行 main 该文件 `55 58` | 该文件 blob `cb1c135` ≠ main 的 `c7e429b`；`is-ancestor 1f71d31 main` = **no**；对应缺口已由 **`8ecc490`**（`ef3d92c` 内容）堵住，Arch 已签该方案 | **已取代、不合并**；**指针保留**；worktree 由 FE 按全名移除即可（无需再补写内容，也不得把两版混作一笔） |
+
+- **为什么这一支判「已取代」而不是「待合」**：同一处缺口已有经 Arch 签署的落地实现（`8ecc490`），再合另一版写法会让同一行出现两次改动、且无法用一份计数同时证明两者；保留指针是为了留证，不是为了将来合。
+- **覆盖率「现行值」现在是空位，这是正确状态**：`80 files / 522 passed` 已作废且未补，缺的是一次实跑。**不占今晚窗口**（`vue/admin` 全量 vitest 曾 OOM 杀过会话，且今晚 pytest 窗口紧）；明天独占窗口里由前端 FE 跑一次并记 `Test Files / Tests / exit`，Docs 再把数字绑 SHA + 谁跑 + 跑法写回。**在实跑出来之前，任何人不得用 523 或其它推算值填这一格。**
