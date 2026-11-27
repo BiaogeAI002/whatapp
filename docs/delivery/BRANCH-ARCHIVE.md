@@ -987,4 +987,4 @@
 
 - **脏状态（逐个 `git -C <目录> status --porcelain` 实测）**：六个目录的 dirty 项**全部是依赖产物**——`?? Service/.venv`（3 个）、`?? node_modules` / `?? vue/admin/node_modules` / `?? packages/api-client/node_modules`（3 个），**没有任何源码改动**。
 - **判「临时合并树的内容去哪」的方法**：拿 `git rev-parse <sha>^{tree}` 与落地提交的树比，**不看 SHA 祖先关系**（这些合并提交自身不是 main 祖先，用它判会误判成未合）。本次 `cbfdd70`、`3282cb9` 两支的树号与落地提交逐字相同，即可判定「无独有内容」。
-- **库盘点口径的另一条教训（架构Arch 2026-11-27 发现，写在这里免得再犯）**：`LIKE 'wa_%test'` 会给出**假空**——当时真实存在的三个库叫 `xvconv_…_test`，前缀不是 `wa_`。任何「无残留 / 空过夜 / 库里干净」的结论必须附 `schema_name LIKE '%\_test'` 的全枚举结果或 endswith 过滤，只写某个前缀的空结果不算。
+- **库盘点口径的另一条教训（架构Arch 2026-11-27 发现，写在这里免得再犯）**：`LIKE 'wa_%test'` 会给出**假空**——当时真实存在的三个库叫 `xvconv_…_test`，前缀不是 `wa_`。任何「无残留 / 空过夜 / 库里干净」的结论必须附**不假设前缀**的结果：`SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE '%!_test' ESCAPE '!'`（或全枚举后按 `endswith('_test')` 过滤），只写某个前缀的空结果不算。**别写 `LIKE '%\_test'`**：`\_` 的转义依赖 `sql_mode`，一旦开了 `NO_BACKSLASH_ESCAPES` 就静默返回空——Arch 实测同一实例上 `'%\_test'` 返回 `[]`、`'%!_test' ESCAPE '!'` 返回 3 个库，与今晚那个 bug 同形态。
