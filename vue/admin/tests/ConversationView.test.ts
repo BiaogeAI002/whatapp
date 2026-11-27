@@ -308,3 +308,199 @@ describe('ConversationView 回复', () => {
     expect(bodyText()).toContain('当前成员不能回复该会话')
   })
 })
+
+describe('ConversationView 状态流转 CAS 版本', () => {
+  function seedAssigned() {
+    vi.spyOn(api, 'listVisitorConversations').mockResolvedValue({
+      data: [assignedConversation],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'assigned-list',
+    })
+    vi.spyOn(api, 'getVisitorConversation').mockResolvedValue({
+      data: assignedConversation,
+      trace_id: 'assigned-detail',
+    })
+  }
+
+  it('等待访客：带当前 version 调 waitVisitorConversation，成功后状态推进为等访客', async () => {
+    seedAssigned()
+    vi.spyOn(api, 'waitVisitorConversation').mockResolvedValue({
+      data: { ...assignedConversation, status: 'waiting', version: 6 },
+      trace_id: 'wait',
+    })
+
+    render()
+    await flushPromises()
+    buttonByText('等待访客')!.click()
+    await flushPromises()
+
+    expect(api.waitVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 5)
+    expect(bodyText()).toContain('等访客')
+    expect(buttonByText('等待访客')).toBeUndefined()
+    expect(buttonByText('解决')).toBeDefined()
+  })
+
+  it('解决：带当前 version 调 resolveVisitorConversation，成功后解决按钮消失', async () => {
+    seedAssigned()
+    vi.spyOn(api, 'resolveVisitorConversation').mockResolvedValue({
+      data: { ...assignedConversation, status: 'resolved', version: 6 },
+      trace_id: 'resolve',
+    })
+
+    render()
+    await flushPromises()
+    buttonByText('解决')!.click()
+    await flushPromises()
+
+    expect(api.resolveVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 5)
+    expect(bodyText()).toContain('已解决')
+    expect(buttonByText('解决')).toBeUndefined()
+    expect(buttonByText('等待访客')).toBeUndefined()
+  })
+
+  it('关闭：带当前 version 调 closeVisitorConversation，关闭后发送被禁用', async () => {
+    seedAssigned()
+    const sendSpy = vi.spyOn(api, 'sendVisitorMessage')
+    vi.spyOn(api, 'closeVisitorConversation').mockResolvedValue({
+      data: { ...assignedConversation, status: 'closed', version: 6 },
+      trace_id: 'close',
+    })
+
+    const wrapper = render()
+    await flushPromises()
+    buttonByText('关闭')!.click()
+    await flushPromises()
+
+    expect(api.closeVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 5)
+    expect(bodyText()).toContain('已关闭')
+    expect(buttonByText('关闭')).toBeUndefined()
+
+    await wrapper.find('textarea').setValue('关闭后不该能发')
+    await flushPromises()
+    expect(buttonByText('发送')!.disabled).toBe(true)
+    expect(sendSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('ConversationView 转交与独立已读', () => {
+  function seedAssigned() {
+    vi.spyOn(api, 'listVisitorConversations').mockResolvedValue({
+      data: [assignedConversation],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'assigned-list',
+    })
+    vi.spyOn(api, 'getVisitorConversation').mockResolvedValue({
+      data: assignedConversation,
+      trace_id: 'assigned-detail',
+    })
+  }
+
+  it('转交：确认后带目标成员与当前 version 调 transferVisitorConversation', async () => {
+    const { ElMessageBox } = await import('element-plus')
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    seedAssigned()
+    vi.spyOn(api, 'transferVisitorConversation').mockResolvedValue({
+      data: { ...assignedConversation, assignee_id: 'member-other', version: 6 },
+      trace_id: 'transfer',
+    })
+
+    render()
+    await flushPromises()
+    expect(buttonByText('转交')).toBeDefined()
+    buttonByText('转交')!.click()
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalled()
+    expect(api.transferVisitorConversation).toHaveBeenCalledWith(
+      'conv-assigned-1',
+      { membership_id: 'member-other' },
+      5,
+    )
+  })
+
+  it('标记已读：用最新一条消息 id 调 markVisitorConversationRead，并回填本人已读游标', async () => {
+    seedAssigned()
+    vi.spyOn(api, 'markVisitorConversationRead').mockResolvedValue({
+      data: { ...assignedConversation, my_read_seq: 9 },
+      trace_id: 'read',
+    })
+
+    render()
+    await flushPromises()
+    buttonByText('标记已读')!.click()
+    await flushPromises()
+
+    expect(api.markVisitorConversationRead).toHaveBeenCalledWith('conv-assigned-1', {
+      message_id: 'msg-member-1',
+    })
+    expect(bodyText().replace(/\s+/g, '')).toContain('本人已读9')
+  })
+
+  it('隐藏此前：用最新消息 id 调 hideVisitorMessages，成功后消息流清空', async () => {
+    const { ElMessageBox } = await import('element-plus')
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    seedAssigned()
+    const hide = vi.spyOn(api, 'hideVisitorMessages').mockResolvedValue({} as never)
+
+    render()
+    await flushPromises()
+    buttonByText('隐藏此前')!.click()
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalled()
+    expect(hide).toHaveBeenCalledWith('conv-assigned-1', { message_id: 'msg-member-1' })
+    expect(bodyText()).toContain('当前成员没有可见消息')
+  })
+})
+
+describe('ConversationView 权限决定的数据源与可写性', () => {
+  it('缺少 members.read 时不请求成员列表，也不渲染转交行', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      seedSession([
+        'visitor_conversations.read',
+        'visitor_conversations.write',
+        'visitor_conversations.assign',
+      ])
+    })
+    vi.spyOn(api, 'listVisitorConversations').mockResolvedValue({
+      data: [assignedConversation],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'assigned-list',
+    })
+    vi.spyOn(api, 'getVisitorConversation').mockResolvedValue({
+      data: assignedConversation,
+      trace_id: 'assigned-detail',
+    })
+
+    render()
+    await flushPromises()
+
+    expect(api.listMembers).not.toHaveBeenCalled()
+    expect(buttonByText('转交')).toBeUndefined()
+  })
+
+  it('会话负责人不是本人时发送按钮禁用且不发请求', async () => {
+    const sendSpy = vi.spyOn(api, 'sendVisitorMessage')
+    vi.spyOn(api, 'listVisitorConversations').mockResolvedValue({
+      data: [{ ...assignedConversation, assignee_id: 'member-other' }],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'other-assignee-list',
+    })
+    vi.spyOn(api, 'getVisitorConversation').mockResolvedValue({
+      data: { ...assignedConversation, assignee_id: 'member-other' },
+      trace_id: 'other-assignee-detail',
+    })
+
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('textarea').setValue('不是负责人不该能发')
+    await flushPromises()
+
+    const send = buttonByText('发送')
+    expect(send).toBeDefined()
+    expect(send!.disabled).toBe(true)
+    send!.click()
+    await flushPromises()
+    expect(sendSpy).not.toHaveBeenCalled()
+  })
+})
