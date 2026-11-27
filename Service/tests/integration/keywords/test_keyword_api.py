@@ -585,3 +585,19 @@ def test_literal_filters_and_message_read_permission(
     assert denied.status_code == 403
     assert allowed.status_code == 200
     assert allowed.json()["data"][0]["body_preview"] is None
+
+
+def test_delete_keyword_rule_without_if_match_is_428(client, keyword_setup):
+    """DELETE /keyword-rules/{id} 缺 If-Match → 428；带正确版本则不是 428。"""
+
+    actor = keyword_setup["switch"](keyword_setup["actors"]["writer"])
+    created = _create_rule(client, actor, key="keyword-428-delete")
+    path = f"/api/v1/keyword-rules/{created.json()['data']['id']}"
+
+    missing = client.delete(path, headers=_headers(actor["csrf"]))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.delete(path, headers=_headers(actor["csrf"], version=1))
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.status_code == 204, with_version.text
