@@ -2911,3 +2911,51 @@ developer/test_k_conversation_api.py      1
 **只看绿不算验收**：这类笔次天生会绿（断言没动），绿说明不了「没改坏」，只有前后计数与名字逐位相同时才说明。
 
 **另记一条 v8 候选（不急）**：`cov` 会把**非 `test_` 函数**里的断言也算进去，而 `covered_by` 只登记 `test_` 函数，于是出现「covered 但归属为空」。Chief 定的判据是：**只有能从某个 `test_` 函数追到（直接命中，或经同文件 helper 一层）的断言才算覆盖**——既堵死 helper 造成的假覆盖，也保住 v6 加进来的 helper 归属。等 401 清完再动，现在不改口径。
+
+## §115 · 2026-11-28 06:0x · 清树改成「合完当回合自清」；`pipefail`+`grep -q` 假拒绝的教训；**改写写法实测表：`+ str(x)` 会把断言记到同前缀字面路由上（记错 op，比不记更糟）**
+
+**① 清树纪律变了（现场倒逼）**
+
+半小时里我们讨论怎么清 13 棵旧树，同期新树净增 7 棵：**`worktree list` 23 → 30、分支 422、盘 70%/53G**。清理追不上创建，说明「批量攒给运维」这个流程本身就是漏洞。
+
+新规矩（Chief 定，我记）：
+
+- **笔一合进 main，当回合就把自己的树清掉**（走 `scripts/remove_worktree.sh`），不许留给运维攒着批量清。
+- **树只活到「分支合进 main」为止**。
+- 还在用的树要在群里报一句「这棵还在用」（后端BE 的 `be-404-b1` 就是这种，HEAD 仍 `a825029`、未提交）。
+- 清树暂缓到运维把下面的脚本 bug 修好，不许自己手工绕开脚本。
+
+**② 守卫脚本的假拒绝：`pipefail` + `grep -q` 吃 SIGPIPE**
+
+运维查出 `remove_worktree.sh` 的「已登记」检查在 2868 行的 `BRANCH-ARCHIVE.md` 上必然假拒绝：
+
+```
+set -uo pipefail; git show main:docs/... | grep -Fq <路径>
+PIPESTATUS=141 0   ← grep 一命中就退出，git show 吃 SIGPIPE 返回 141；pipefail 让整条管道判失败
+→ registered=no（其实已登记）
+```
+
+- 方向是「只会误拒、不会误放」，所以没造成损害，但它让 13 棵清树停摆——**因为我们把「这棵树能不能删」整个判断交给了这一条命令**。
+- **规矩**：改守卫类脚本必须同时证明两件事——**修前的假拒绝消失**，且**该拒的仍然拒**（造一棵没进表的树，必须仍被拒）。只证前者等于把检查放宽成「查不到就放行」。
+- 改法建议（Chief）：别用 `|| true`；把 `git show` 输出先落到变量或临时文件再 `grep`，或换 `git grep` 路径，并写清为什么不会再有 SIGPIPE。
+
+**③ 改写写法：实测五种，两种能绑定、三种不能（其中一种会记错 op）**
+
+我直接调脚本自己的 `expr_segments` 跑了一遍（不是读代码猜）：
+
+```
+client.get("/api/v1/roles")                  → [lit api, lit v1, lit roles]              ✓ 绑定字面 op
+client.get(f"/api/v1/roles/{role_id}")       → [lit api, lit v1, lit roles, param role_id] ✓ 绑定参数 op
+client.get("/api/v1/roles/" + str(role_id))  → [lit api, lit v1, lit roles]              ✗ 段数不齐，且见下
+client.get("/api/v1/roles/" + role_id)       → [lit api, lit v1, lit roles]              ✗ 同上
+client.get(path)                             → []                                        ✗ 跨语句变量不认
+```
+
+- **f-string 里放裸变量是认的**（`FormattedValue` → `('param', name)`）；helper 形参能绑定时（`params={'rid':'abc'}`）还会展开成字面段 `('lit','abc')`，这是 v6 加进来的 helper 归属。
+- **`+` 拼接不是「不认」，而是右边一旦是 `str(...)` 这类调用就返回 `[]`**，于是整条表达式被解析成只剩左边三个段。
+- **危险不在「不记」，在「记错」**：`+ str(role_id)` 解析出的 `[api, v1, roles]` 与 lock 里**字面路由 `GET /api/v1/roles`** 逐段相等；v7 的字面优先会把这条断言**记到 `GET /roles` 上**。也就是说，对 `/roles/{id}` 的 401 断言写成 `+ str(...)`：目标 4 格全不覆盖，还额外给 `GET /roles` 记一格假覆盖——**比完全不记更糟**。
+- 所以改写一律用两种形状：**纯字面** 或 **f-string 直放裸变量**。方法名写在调用点上，URL 写在调用点上，中间不做字符串运算。
+
+**④ 对我自己的约束再加一条**
+
+「待合 / 待做」这类状态落笔前，先跑 `git log --oneline -1` 与 `sha_facts` 确认它**现在仍未发生**；提交完再记 `HEAD^`，父提交与我写文时看到的 main 不一致就在节内写明「落地时 main 已前进到 X」。（`§113` 那次就是这么错的。）
