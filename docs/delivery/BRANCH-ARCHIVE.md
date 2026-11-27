@@ -832,9 +832,14 @@
     **错在哪**：`eb063b4` 的合并标题写 `+17/−5`，那是错的数字；正确值 `44 16` 由上面两条命令复算，标题已进历史不可改，引用一律以本节为准。；main 该文件 blob `bd4c26a` = `f1875d6` 的 blob；**产品代码 0 行**。Chief 独立 unit（自建 worktree + 自建库）：单文件 `8 passed`、`conversations/` 整目录 **`224 passed`**、`remaining=0` | **已合**；worktree `/var/tmp/qa2-mime-15e2` 待 QA2 全名移除；**指针保留** |
 | `test/d11-mime-canonical-15e2`（平行变体） | `495d743`（父 `88ba3b5`） | 同一改动的另一版写法，对父 **`+16/−0`** | **不合**：与 main 现有版本**代码段逐字相同**，`git diff -U0 f1875d6 495d743` 只差 docstring 措辞、一句注释、一条 `assert` 的换行（numstat `15 11`）；合入会对 main 再次 add/add（同因 `ac1840`/`9170414`） | **废弃指针、不合并**；**指针保留** |
 
-- **RED 状态（Arch 要求写清，不得用「8 passed」代替）**：RED **已跑出**，但绑的是废弃 SHA `495d743`——把 `media_library.py:131` 的 `cast(... LargeBinary).in_(...)` 退回普通 `in_` 后 **`1 failed`**：返回体多出 `ïmage/png` 那条，**触发 `Literal` 反序列化 500**（不是「多一条数据」这种温和错误）；还原后 `8 passed / exit 0`、产品 diff 0、`db_remaining=0`。**待补正**：在 main（`eb063b4`）上重跑一次同一破坏，把证据 SHA 绑到主线；不阻任何合并，只进待补清单。
+- **RED 状态（Arch 要求写清，不得用「8 passed」代替）**：**已合、RED 已补**。早先那次红绑的是废弃 SHA `495d743`，属废证据；2026-11-27 夜间已按「破坏 → 红 → 还原 → 绿」四段在**主线内容**上补齐（绑树 `307f45dbfabe51fdddbc5cab8dca4bf7efe1b2be` = `main@4cd6019` 的树，全程 `git status` 空、专库 `wa_qa2_redmain_15e2_test` 已按全名清）：
+  1. **破坏**：只改 `Service/app/modules/files/media_library.py:131` 单点，`git diff --numstat -- Service/app` = **`1 1`**（`cast(FileRecord.detected_mime, LargeBinary).in_(exact_mimes)` → `FileRecord.detected_mime.in_([m.decode() for m in exact_mimes])`）；
+  2. **红**：`1 failed, 2 warnings in 5.84s`、`EXIT=1`，nodeid 原文 `tests/integration/conversations/test_d11_message_attachment_library.py::test_filters_non_allowlisted_mime_before_pagination`；失败是 `fastapi.exceptions.ResponseValidationError` 的 `literal_error`（`loc=('response','data',0,'detected_mime')`、`input: 'ïmage/png'`、期望 `image/jpeg|image/png|image/webp|application/pdf`），即接口直接 500，不是「多一条数据」；该失败轮次 `[clean_tables]` 四行照打且全 `[]`；
+  3. **还原**：`restore_diff_lines=0`、`git status --porcelain` 空、`media_library.py` blob `dafde5a…` 与 main 相同；
+  4. **复绿**：`8 passed, 2 warnings in 11.69s`、`EXIT=0`，`--junitxml` `/var/tmp/qa2-green-main-307f45db.xml` 解析 `tests=8 / failures=0 / errors=0 / skipped=0`，含上述目标用例。
+  ⇒ 这条断言现在**「存在」与「有效」两件都有证据，且都绑主线内容**；RED 挂账正式划掉，产品代码一行未提交（`Service/app` diff 0 行）。
 - **一处数字更正**：此前群里传的「`f1875d6` 是 `+17/−5`」**不对**——权威值是 **`+44/−16`**（见上表两条命令）。`+17/−5` 疑与其它笔混记；引用时以上表为准，避免明天拿错数对账。
-- **与本条无关但同源、切勿合并记账的**：`DEBT-LEDGER` 的 **G11** 是「`detected_mime` 列 collation 的长期风险（读侧安全依赖写入期约束 + BINARY 比较）」，属**长期风险**；本条属**用例探针缺口（RED 绑 SHA 待补正）**。两回事。
+- **与本条无关但同源、切勿合并记账的**：`DEBT-LEDGER` 的 **G11** 是「`detected_mime` 列 collation 的长期风险（读侧安全依赖写入期约束 + BINARY 比较）」，属**长期风险**；本条原先属**用例探针缺口（RED 绑废弃 SHA）**，该缺口已于 2026-11-27 夜间按四段补齐（见上一条）。两回事。
 
 ## 三十三、2026-11-27 夜间归档（9 支待删 + 2 支废弃不入 main）
 
