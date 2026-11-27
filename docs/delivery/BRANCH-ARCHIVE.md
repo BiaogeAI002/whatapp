@@ -1320,3 +1320,26 @@ blob fa4e4dc7625521d18e94a491f0f2f8a8c167d045  9179 字节     用例 3 条 → 
 - **`/var/tmp/qa-cov-5e83` 不重复授权**：已在 **§58** 登记（`3a15411`、树 `0acf5125`、`uniq=0`、内容在 main），测试QA 报的「两棵等归档」里那棵按 §58 执行即可。
 - **一处口径更正（测试QA 指出，Chief 先前说「两树代码面 0 行」不准确）**：他在 `494ce944` 上的计数与现行合并树 `d654c944` **不是零差异**——差的是 `832e01e` 合入的 **3 个测试文件**（`29 0 dictionaries` / `16 0 keywords` / `36 0 notifications`），**`Service/app` + `migrations` 才是 0 行**。所以「代码面 0 行」这句必须写成「**产品面 0 行**」；`Service/tests` 的差异是真实差异，虽然不影响该单文件的计数（`test_download_tickets.py` 两树 blob 同为 `1312ea81ce800dc8611442772264e4c5777ead0d`）。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十一、2026-11-28 凌晨归档（`4c78720` 已合：`be-head6` 可清，`qa-head6-7a40` 正在被占用）
+
+授权：Chief 派单（2026-11-27 深夜→11-28 凌晨）。两棵树的 HEAD 现在都已在 main 上，我逐棵复核 HEAD / 树 / `uniq` / `status` / `is-ancestor` / `cwd_hits` / 尺寸。
+
+**落地的两笔（我自己核的，不是转述回执）**
+
+| 合并笔 | 被合笔 | 内容 | 合并树 |
+| --- | --- | --- | --- |
+| `8c68ef1`（`8c68ef10a437d6c8a6c55518885b31f61b0a75bc`） | `4c78720`（`4c787200b6bdf0c0724c9e2c0135a1a1034ce793`） | `75 0` `Service/tests/integration/exports/test_download_tickets.py` | `02dcf621f4cbe38d61405daad6f2f56ca9963e9a` |
+| `97d5e29`（现行 main） | `d52e761`（`d52e761eb1a6d9611dd4c844b3505d58778db30f`） | `70 0` `docs/WORK-LOG.md` | `fc3e9302c2e9d39942dafdad4853f2dfa1a66bba` |
+
+`4c78720`：`uniq=0`、`is-ancestor(main)=YES`、单文件 `75 0`，且 main 上该文件 blob `1312ea81ce800dc8611442772264e4c5777ead0d` 与 `4c78720` 里的同名 blob **逐字节相同**——不是"名字像"，是同一份内容。
+
+| # | 路径 | HEAD | 树 | uniq / 祖先 | cwd_hits | 处置 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/be-head6-2320-30975`（`be-head6-2320`） | `4c787200b6bdf0c0724c9e2c0135a1a1034ce793` | — | **0 / YES** | **0** | ✅ **可清**（244M）；分支指针 `be-head6-2320` 保留 |
+| 2 | `/var/tmp/qa-head6-7a40`（测试QA，detached） | `3bb8347f3bef59925e5912bad7ff7556138a8953` | `d654c944b97cdd43e4ecc9d603065243f3fa9ad8` | **1 / no** | **3** | ⏸ **条件可清**：内容已在 main（见下），但**此刻正被占用**，须等占用消失 |
+
+- **第 2 行不是"未合"**：`3bb8347` 是测试QA 在**现行 main 上重算的临时合并笔**（`qa: temp merge head6 on current main`，父 `e89582b` + `4c78720`，**两个父都已进 main**），树 `d654c944…` 正是 Chief 指定给它的绑定树。`git diff 3bb8347 main` 只剩 main 领先的 docs（`70 0` WORK-LOG + `26 0` 本节之前的 §59、§60），产品面 0 行，`test_download_tickets.py` blob 同 `1312ea81…` ⇒ **无独有内容**；删后该临时合并对象不可达，属凑树产物（同 §53 第 1 行口径）。
+- **占用是活的，不是残留**：`cwd_hits=3` —— PID `1737847`（`bash -c cd /var/tmp/qa-head6-7a40/Service …`）→ PID `1737968`（`wa-test` 包着的 `.venv/bin/python -m pytest tests/integration/exports/test_download_tickets.py -q --no-cov --junitxml=…`），即测试QA 按闸门起的那一轮。**本行即条件授权**：该轮跑完、`cwd_hits=0`、`status` 只剩 `?? Service/.venv` 时，按全名清即可，不用再等我补笔；占用未消失前不得清。
+- **两处旧口径自 `8c68ef1` 起失效**：§59 末行「`4c78720` 目前仍未进 main」与 §60 第 1 行「内容不在 main、**靠分支 `be-head6-2320` 保全** ⇒ 删目录可以、删分支不行」——后半句**不再适用**：内容已进 main，删目录与删分支不再耦合。但**分支指针按规矩仍然保留**，这与目录能否清是两件事。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
