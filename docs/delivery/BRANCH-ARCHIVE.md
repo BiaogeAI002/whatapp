@@ -1912,3 +1912,30 @@ cd /home/biaogeai002/desktop/worker-space/whatsapp && TMPDIR=/var/tmp python3 sc
 **落地补记（2026-11-28 00:38:39）**：`bb31376` → **`8eb721b`**（父 `0cc9d05` + `bb31376`，树 **`6dd87adb`**，与我 PASS 时预检的树**逐字相同**；`12 2` 单文件 `docs/WORK-LOG.md`）。顺序写成「**PASS 后合并**」——这是今晚第一笔按②先拿我 PASS 再合文档的；前面 `3c997a4` 是「先合后 PASS」，两笔分开记，不合并成一句。
 - 两处 `not_run` 已在 `:85`/`:99` 改按产物写；`bb31376` 里那句自曝「当时只按群内汇总判断、**没去查 `qa-flk-6c25/` 产物目录**」按 Chief 要求**保留原文**，不删不改——它是今晚少数几条能直接防止再犯的句子。
 - `docs-check` 合后仍 `267 / [] / [] / exit 0`；`##` 节数 288 不变（只改既有条目）。
+
+## §80 · 2026-11-28 00:5x · 今晚最后一次批量清目录（19 棵 GONE，分支指针 0 删除）
+
+**范围**：按 `plan/standup-20261128.md` 附录 A 的三列判定 + Chief 00:5x 的分派，各负责人**只清自己名下**。删除的是**目录**，`git branch` 一条没删。`main = 741f9c1` 全程未变。
+
+| 负责人 | 已清目录 | tip | 内容去向 |
+| --- | --- | --- | --- |
+| 后端BE | `be-428-2255-10891`、`be-428files-0000-20331`、`be-428last-0000-30350`、`be-428r2-2315-2175`、`be-428r3b-0000-19784`、`be-428ws-2340-3359`、`be-flakemain-2302-22356`、`be-head6-2320-30975` | `94fecd7`/`bf6bb43`/`ac20f56`/`832e01e`/`b2aaaf7`/`63d1ec1`/`a5ca308`/`4c78720` | 全部为 main 祖先（各自笔已随 `f3fa28f`/`5687875`/`f345651` 等落地） |
+| 前端FE2 | `fe2-cov-3d51`、`fe2-pages-a4c9` | `96c3b2358`/`caf3699be` | 前者随 `bb382c2`、后者随 `caf3699`/`bb382c2` 落地 |
+| 测试QA | `qa-flkv-3e90`、`qa-recon-9c31`、`qa-routerid-2c73`、`qa-wsu12-8a4d` | `9e465d0`/`0e7f2ac`/`0f9fd75`/`7f4beb9` | 全部 main 祖先 |
+| 测试QA2 | `qa2-428x-9f3c`、`qa2-apikey-red-1922` | `1d58bfb70`/`0759494c0` | 全部 main 祖先 |
+| 前端FE | `fe-cov630-7d42`、`.agents/worktrees/docs/fe-coverage-593-fe-72c1`、`fe-thin-6b1e` | `f6826b91a`/`c106d5ca8`/`ba73fd166` | 全部 main 祖先 |
+
+**执行记录（责任在各执行者，我不代签）**：每人回执均为 `dirty=0 / cwd_hits=0 / remove_exit=0` + `GONE`，零 `--force`；`fe-thin-6b1e` 的 5 个 `node_modules` 软链与 `fe2-*` 的依赖软链是**按精确名字 `unlink` 卸掉**后再删树，目标目录未动（前端FE/前端FE2 各自复述了这一点）。删除前我为其中多数在 §76/§77 出过授权行，`fe-cov630-7d42` 等少数是走附录 A 的三列判定——**两类都记，不混成一句「已授权」**。
+
+**清理后实测（我本人跑，非转述）**
+
+```
+git worktree list | wc -l                 → 8（1 共享检出 + 7 临时树）
+git branch --format='%(refname:short)' | wc -l → 371（一条未删；比清理前的 364 多，是今晚各笔新建）
+git status --porcelain（共享检出）         → 只有用户的  M AGENTS.md
+df -h /                                   → 117G/179G，可用 54G，69%
+```
+
+**剩下的 7 棵临时树及原因**：`night-shift/worktrees/night-20261126T033714Z`（`b676aad`，夜班会话占用，cwd 命中过 9）、`/var/tmp/be2-xdist`（`896bf08`，**§1 保留、不存在删除动作**）、`qa-428s-7b12`/`qa-asg-4f27`/`qa-fe2cov-5d29`/`qa-merge9-4b18`（各有独有提交）、`qa-flk2f-8d05`（`75675e4`，测试QA 在用，未自行处置）。
+
+**一条必须写死的警告（运维Ops 实测 + 我复核）**：`/var/tmp/be2-xdist` 的 HEAD 是 `896bf08`（分支 `be2-428-jobs-1795795929`，content = main），**不是** `feat/be2-xdist-c1` 的 `9489f8c`；该分支指针仍在，但**没有 worktree 挂它**。所以明早 §1 **不能直接进这个目录跑**（跑的是 main 的 conftest，不是 C1 的 WIP）。要么从 `9489f8c` 新挂一棵树，要么按 runbook §7–§8 重写。
