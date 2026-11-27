@@ -471,3 +471,28 @@ def test_quick_reply_openapi_is_m_only_and_declares_preconditions():
     assert "Idempotency-Key" in post_parameters
     assert "If-Match" in patch_parameters
     assert "If-Match" in delete_parameters
+
+
+def test_disable_quick_reply_without_if_match_is_428(client, quick_reply_setup):
+    """DELETE /quick-replies/{id} 缺 If-Match → 428；带正确版本 → 204。
+
+    同文件里已有一条用元组比较 `(...) == (428, 409, 204, 204)` 的断言，
+    静态扫描器只认 `X.status_code == <常量>`，看不到它；这条写给扫描器与读者。
+    """
+
+    actor = quick_reply_setup["switch"](quick_reply_setup["actors"]["writer_a"])
+    created = _create(
+        client,
+        actor,
+        organization_id=quick_reply_setup["org_a"]["id"],
+        idempotency_key="delete-428-create",
+    ).json()["data"]
+    path = f"/api/v1/quick-replies/{created['id']}"
+
+    missing = client.delete(path, headers=_headers(actor["csrf"]))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    disabled = client.delete(path, headers=_headers(actor["csrf"], version=created["version"]))
+    assert disabled.status_code != 428, disabled.text
+    assert disabled.status_code == 204, disabled.text
