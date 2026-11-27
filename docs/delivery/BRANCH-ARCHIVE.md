@@ -2035,7 +2035,7 @@ df -h /                                   → 117G/179G，可用 54G，69%
 
 **清理登记（后端BE 自报、我实测三列）**：`/var/tmp/be-409-0000-10064`（`be-409-0000` @ `6b1d63a`，`merge-base --is-ancestor` = 0、非依赖 dirty 0、无独有提交）→ **可删目录、指针保留**；由后端BE 自行按四步执行。
 
-## §84 · 2026-11-28 01:5x · 五状态码扫描器 `--json` 补 `missing[]`（`e19c552` → `b33068b`）+ 409 口径拆成「18 + 2」
+## §84 · 2026-11-28 01:5x · 五状态码扫描器 `--json` 补 `missing[]`（`e19c552` → `b33068b`）+ 409 口径拆成「16 缺口 + 4 盲区」（含 01:2x 更正）
 
 **落地（我实测，不引回执）**
 
@@ -2052,12 +2052,14 @@ df -h /                                   → 117G/179G，可用 54G，69%
 - 六行 `gap == len(missing)` 全 **True**（`144/109/66/20/128/0`），`428 missing=[]`。这条等式是这笔的全部价值：`missing[]` 不是另算一套，就是 `gap` 本身。
 - 口径不变：**只有 428 是可达口径且已对账**；其余五格仍是「声明口径 + 可达下界」，不得用于验收、不得与 428 并列；`covered` 列（`covered ∩ reachable`）与旧脚本（全量）**不可跨版本比较**。
 
-**409 口径改为「18 条缺口 + 2 条扫描器盲区」（Chief 2026-11-28 01:5x 定）**
+**409 口径（Chief 2026-11-28 01:5x 初定「18 + 2」，01:2x 更正为「16 缺口 + 4 盲区」）**
 
-- 那 20 条 `missing` 里，以下两条是**工具局限、不是缺用例**：`GET /api/v1/file-downloads/{param}`、`HEAD /api/v1/file-downloads/{param}`——URL 由 `ticket_url = _ticket_url(...)` 先发券再拼，静态扫描还原不出路径。
-- 用例已存在（我 `git grep main` 确认，不是听说）：`test_gateway_rechecks_file_state_and_active_delete`（`Service/tests/integration/files/test_private_file_downloads.py:250`）、`test_head_download_file_not_ready_is_409`（`Service/tests/integration/exports/test_download_tickets.py:363`）。
-- **结案条件**：这两条各跑一次单文件、证明真绿，回执写这两个 nodeid，台账才记成「18 条缺口 + 2 条扫描器盲区（已有用例、已实跑）」。**不许为迁就扫描器改 accepted 用例**——度量不许反向塑造测试。
-- 18 条开跑节奏（Chief 定）：每次 ≤3 条、单文件/目录级、走 `wa-test` 闸门、**禁全量 pytest**、产品面 0 行、RED 用唯一上下文锚点且先证明破坏真的生效（今晚出过一次假 RED）。做不完停在中途，不许凑数降标准。
+- **更正原因**：盲区经 BE 实跑共 **4 条**、不是 2 条；除了 `file-downloads` 的 GET/HEAD，还有 `GET /api/v1/campaigns/{param}/validations/{param}` 与 `POST /api/v1/auth/password-resets/confirm`——四条的共同点是 URL 由动态拼接或模块常量生成（`ticket_url`、`job["result_resource"]["url"]`、`_CONFIRM_URL`），扫描器只认字面量。故原始 20 条 = **16 条真缺口 + 4 条扫描器盲区**。
+
+- 那 20 条 `missing` 里，这**四条**是工具局限、不是缺用例：`GET`/`HEAD /api/v1/file-downloads/{param}`（`ticket_url` 先发券再拼）、`GET /api/v1/campaigns/{param}/validations/{param}`（`job["result_resource"]["url"]` 动态取）、`POST /api/v1/auth/password-resets/confirm`（模块常量 `_CONFIRM_URL`）。
+- 用例已存在（四条 nodeid 我 `git grep main` 逐个确认存在，不是听说）：`test_gateway_rechecks_file_state_and_active_delete`（`files/test_private_file_downloads.py:250`）、`test_head_download_file_not_ready_is_409`（`exports/test_download_tickets.py:363`）、`test_expired_validation_result_is_rejected`（`campaigns/test_f11_01a_api.py`）、`test_confirm_types_replay_conflict_unknown_404_and_expired_410`（`identity/test_password_reset.py`）。
+- **结案条件**：这四条各跑一次单文件、证明真绿（BE 已各跑一次、junit `tests=1 failures=0`），台账记「16 条缺口 + 4 条扫描器盲区（已有用例、已实跑）」。**不许为迁就扫描器改 accepted 用例**——度量不许反向塑造测试。
+- 16 条开跑节奏（Chief 定）：每次 ≤3 条、单文件/目录级、走 `wa-test` 闸门、**禁全量 pytest**、产品面 0 行、RED 用唯一上下文锚点且先证明破坏真的生效（今晚出过一次假 RED）。做不完停在中途，不许凑数降标准。
 
 ## §85 · 2026-11-28 01:5x · 门禁全量命令钉成脚本（`1adb781` → `ffed87f`）；401 那 144 条派测试QA2（样板先行）
 
@@ -2071,7 +2073,7 @@ df -h /                                   → 117G/179G，可用 54G，69%
 **派工与在飞**
 
 - **401 缺口 144 条 → 测试QA2**：数据驱动（从 `scripts/check_negative_coverage_status.py --json` 的 `401.missing` 生成，禁止手抄 144 条），一个文件里 `parametrize`；**不许只断状态码**，每条至少加「错误体 `code` 是鉴权类」或「未泄漏资源内容」；每次 ≤3 个模块、单文件/目录级、走 `wa-test`、禁全量；RED 破坏锚点必须唯一；产品面 0 行、专库、junit。**先交 1 个模块样板**（30 分钟内），样板核过再铺开。验收：`401 covered` 显著上升并给具体数、`428` 仍 `40 40 0`、`409` 行不受影响。新文件不得与 BE 正在改的三个文件冲突。
-- **409 的 18 条 → 后端BE**：第一批 `734ce1a`（`be-409-gaps`，父 `b33068b`；`contacts +28`、`settings/branding +86`，产品面 0 行；RED 三处唯一锚点各命中 1 次、还原后 `35 passed`、83 张表清表四项全空）——**未合、我未核**，按 batch 报、每批 ≤3 条。两条扫描器盲区已实跑绿，口径就是「18 + 2」。
+- **409 的 16 条 → 后端BE**：`be-409-gaps`（父 `b33068b`）分三笔，`734ce1a`（`contacts +28`、`settings/branding +86`）、`1ccfc18`（`contacts +23`、`roles +26`、`connections +29`）、`2f0b34c`（`conversations +38`、`campaigns +27`），六文件合计 `+257`、产品面 0 行——**未合、回执我未复跑**，按 batch 报、每批 ≤3 条。四条扫描器盲区已各实跑一次绿，口径是「16 缺口 + 4 盲区」。
 - **BE2 排期（我的判断，已向 Chief 报）**：今晚不派新活。池子里更靠前的两条都被硬约束挡着——`404` 缺口 66 条已被定为白天窗口；`xdist C1` 的 §1/§2 探针要跑全量 integration，被规则⑬硬禁。记待命；QA2 的 401 样板回执到后，按同一模板让他做 `403`（109 条缺口）。
 
 **更正（§83 ④ 与 TSH-2 隐患面的数字，2026-11-28 01:5x）**：先前写「21 处 body 断言分布在 15 个文件」是错的，我按 `grep` 复算：
@@ -2080,3 +2082,17 @@ df -h /                                   → 117G/179G，可用 54G，69%
 - `... | grep -c "not.toContain"` → **17** 条同行阴性，分布在 **14** 个文件；
 - 另有 **7 条**把 body 文本取成变量后再断言（grep 同行口径抓不到）：`ConnectionsView.test.ts:159/205`（`const text = ...` 在 `:151`/`:202`）、`ConversationsView.test.ts:1048/1066/1067`（`:1044`/`:1064`）、`ForgotPasswordView.test.ts:110`（`:108`）——其中 `ConversationsView` **不在**那 14 个文件里。
 - 故正确口径：**24 条 body 级阴性断言 / 15 个文件**（17 同行 + 7 变量式）。台账与 `TSH-2` 隐患描述已按此改，**§83 ④ 里的 21/15 作废**。收窄任务必须覆盖全部 24 条，只收 17 条会把 `ConnectionsView`/`ConversationsView`/`ForgotPasswordView` 那 7 条留在 body 上。
+
+## §86 · 2026-11-28 01:2x · 409 三笔落在分支（8/18）、盲区更正为 4 条、现测 `87/75/12`；FLK-1 补数据点（不立 FLK-3）
+
+**数字我自己跑，不引回执**
+
+- 在 `be-409-gaps`（tip `2f0b34c`，父 `b33068b`）的临时树上跑仓库脚本：`401 189/45/144`、`403 186/77/109`、`404 123/57/66`、**`409 87/75/12`**、`422 182/54/128`、**`428 40/40/0`**——`409 covered 67→75`、`gap 20→12`，证明 8 条新用例被识别；`428` 回归行没动。临时树用完即撤（`worktree remove` 不带 `--force`、`prune` 全名、目录 GONE，分支指针保留）。
+- 分支相对 `ffed87f` 的自身改动只有 6 个测试文件 `+257`（`campaigns 27`、`connections 29`、`contacts 51`、`conversations 38`、`roles 26`、`branding 86`），产品面 0 行；`ffed87f..be-409-gaps` 里出现的 `docs/`/`vue/admin/README.md` 是 main 侧内容，不是这笔改的。
+- 四条盲区 nodeid 我逐个 `git grep main` 确认存在：`test_gateway_rechecks_file_state_and_active_delete`、`test_head_download_file_not_ready_is_409`、`test_expired_validation_result_is_rejected`、`test_confirm_types_replay_conflict_unknown_404_and_expired_410`。
+
+**口径更正（Chief 定，我照改）**：20 条 = **16 条真缺口 + 4 条扫描器盲区**；BE 做完 8 条后剩 **12 = 8 缺口 + 4 盲区**。原写「18 + 2」的 §84/§85 已改，别再用 18/2。
+
+**FLK-3 没有立，我为啥这么记**：Chief 要求登记的用例是 `campaigns/test_f11_01a_api.py::test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement`——**它与台账里 FLK-1 是同一个 nodeid**，立 FLK-3 会让同一用例出现两个编号、历史被劈成两半。所以我按「FLK-1 补 2026-11-28 数据点」记：MySQL `1213 Deadlock` 打在 `idempotency_records … FOR UPDATE`、隔离单跑 `1 passed`、整文件复跑 `54 passed`、不写已修复、也不写成由本批新用例引起（执行顺序未由我独立验证）。若 Chief 仍要单独编号，我改成 FLK-3 并把 FLK-1 同步指向它，但那是两个号记一件事。
+
+**剩余工作**：BE 白天继续 8 条（`POST /api-tests`、`POST /campaigns`、`POST /connections/{p}/onboarding`、`GET /contact-imports/{p}/rows`、`PUT /file-uploads/{p}`、`POST /messages/{p}/attachment-tickets`、`POST /tenants/{p}/support-access-requests`，加 `POST /conversations` 待定可达性）；`POST /conversations` 判不可达必须给文件行号级依据再定，不许只写结论。
