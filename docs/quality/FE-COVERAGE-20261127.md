@@ -19,6 +19,14 @@
 - **上面时点测量里的覆盖率百分比（lines 91.01% / branches 82.68%）未随之重测**，仍是 `2026-11-27` 那次 `src/` 口径的值，记为 `not_run` 的部分不因本条改变。
 - 本条的失效条件是**产品/测试代码变动**，不是「main 一前进」：实测 `main@8c764df` 与 `f32ba2e` 在 `vue/admin` + `packages` 上 `git diff --numstat` = **0 行**（其后数笔全是 docs-only），故本条在 `8c764df` 上仍成立。**一旦这两个目录出现改动就作废**，需要重跑而不是沿用，也不得拿来当覆盖率门禁。该条件**已于 2026-11-27 晚由 `8ecc490` 触发**（`vue/admin/tests/ConversationView.test.ts` +67/−23），见本节开头的作废说明。
 
+### 现行值（2026-11-27 晚实跑，取代上面 522）
+
+- 绑定 **`main@f34ae7088f830be8d779c4067523d5877aa54d2d`（2026-11-27）**：`vue/admin` 全量 **Test Files 80 passed (80) / Tests 579 passed (579) / exit 0**，耗时 **28.96s**（vitest 3.2.7 / node v22.22.1，起跑 21:01:45）。
+- 来源是**测试QA2 的独立整包跑**（systemd 单元 `qa2-vitest-9f3c`，日志 `/var/tmp/qa2-vitest-9f3c.log`；依赖只软链不复制，跑后临时树已按全名清理）。文档维护者（文档Docs）**没有重跑**，只做文件级核对：`git diff --name-status 3213b36 f34ae70 -- vue/admin/tests` = **5 个 M、0 个 A/D**，故 `Test Files` 仍是 80 而不是 81；用例数相对 `3213b36` 上的 574 **净增 5 条**（574 这个基线记在 `docs/delivery/BRANCH-ARCHIVE.md`，以那边为准）。
+- 净增 5 条的归属（QA2 逐文件 diff）：`ApiKeysView.test.ts` **+3**（原 1 条「rotates and revokes…」拆成 4 条独立用例）、`PublicView.test.ts` **+2**（新增 `javascript:` 页脚链接、带凭据页脚链接两条拒绝用例；原那条 RED 改名成「纯空白时按钮 disabled」，净 0）；`ConsentsView` / `MembersView` / `SettingsView` 只在既有用例内改断言，条数不变。
+- **覆盖率百分比一行未动**：lines 91.01% / branches 82.68% / functions 67.00% 仍是 `70ac92e` 时点的 `src/` 口径值，**未随本条重测**。本条只更新**用例数**与**绑定 SHA**；`not_run` 的部分不因本条改变，也不得据此表述「覆盖率达标」或「门禁通过」。
+- 失效条件与上一条相同：`vue/admin` 或 `packages` 一有改动即作废，须重跑后重新绑 SHA；不得拿本条当门禁。
+
 ## 怎么跑的（可复现）
 
 隔离 worktree `/var/tmp/fe2-coverage`（不碰共享检出），只在该 worktree 内临时加 `@vitest/coverage-v8@3.2.7`，提交前已把 `vue/admin/package.json`、`pnpm-lock.yaml` 还原，本报告是唯一提交内容。
