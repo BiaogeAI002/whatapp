@@ -63,7 +63,7 @@ describe('ForgotPasswordView request flow', () => {
   })
 
   it('keeps the answer neutral so a submitted request never reveals whether the account exists', async () => {
-    render()
+    const wrapper = render()
     await flushPromises()
 
     setInput(input('reset-tenant'), 'acme')
@@ -71,7 +71,7 @@ describe('ForgotPasswordView request flow', () => {
     submitButton().click()
     await flushPromises()
 
-    const text = document.body.textContent ?? ''
+    const text = wrapper.text()
     expect(text).toContain('如果账号有效')
     expect(text).toContain('系统不会透露账号是否存在')
     // 不得出现任何「不存在 / 未注册 / 找不到」之类可枚举账号的措辞

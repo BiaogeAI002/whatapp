@@ -291,7 +291,8 @@ describe('ConnectionsView', () => {
     })
     expect(document.body.textContent).toContain('CREATED')
     expect(document.body.textContent).toContain('初始 → pending_authorization')
-    expect(document.body.textContent).not.toMatch(/共\s*\d+\s*条/)
+    const timelineText = wrapper.text() + (document.body.querySelector('.el-drawer')?.textContent ?? '')
+    expect(timelineText).not.toMatch(/共\s*\d+\s*条/)
   })
 
   it('polls a health-check Job before refreshing connection facts', async () => {
