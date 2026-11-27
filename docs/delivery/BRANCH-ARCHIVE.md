@@ -1860,3 +1860,31 @@ v3 (scan428-v3.py)   428   40   39    1
 - FLK-2 状态不变：这是「三轮有产物的全绿」，不是「flake 已修」。那条失败的机制（`document.body` 里为何出现 LayoutView 与 QuickReplies 文案）仍无法自洽解释，`TSH-2` 未开工。
 
 **清理授权（§77）**：`/var/tmp/qa-flkv-3e90`（HEAD `c4bbde6`，`merge-base --is-ancestor` = 0，独有提交 0，非依赖 dirty 0）→ **可删目录，`qa/flkv-3e90` 指针保留**；前置同 §76。
+
+## §78 · 2026-11-28 00:3x · `assign` 用例与 428 扫描器入库，428 覆盖 40/40（对账未完成）
+
+**落地**：`main = 0e7f2ac`（`0e7f2ac411d9e1c798bd513ea6d9e43ec5f72eeb`）。
+
+| 笔 | 合并提交 | numstat | 说明 |
+| --- | --- | --- | --- |
+| `f6826b9`（FE 覆盖率加 `c4bbde6` 的 630 有产物快照） | `d4a10b8` | `13 2` 单文件 | docs-only，百分比未动（`vue/admin/src`+`packages` 自 `c3fea12` 起 0 行） |
+| `ec7fbea`（`conversations` assign 缺 If-Match 的 428 行为断言） | `45fa326` | `43 0` 单文件 | test-only，产品 0 行 |
+| `1d58bfb`（428 负向覆盖扫描器入库） | `0e7f2ac` | `331 0` + `9 0` | **tooling，不是产品代码**；判断 product diff 时要单列 |
+
+**428 覆盖已可从仓库复现（今晚第一次）**
+
+```bash
+cd /home/biaogeai002/desktop/worker-space/whatsapp && TMPDIR=/var/tmp python3 scripts/check_negative_coverage_428.py
+```
+
+我在 `0e7f2ac` 上实跑，六行原样：`401 47` / `403 79` / `404 65` / `409 96` / `422 54` / **`428 40 40 0`**，`428 uncovered = 0`。
+
+- 口径：**契约声明 40 / 代码调用点 38 / 静态已覆盖 40 / 未覆盖 0**。调用点 38 的依据是 `web_support/api.py:107` 的 `_transition()` 一处 `_if_match_version` 被 `:200`/`:211`/`:222` 三个 handler 复用（`40 = 38 − 1 + 3`）。
+- **状态写「覆盖 40/40，对账未完成」，不写「已收口」**：最后一道门是「静态 nodeid 集合 == junit 通过集合（双向差集为空）」，测试QA 在做真跑；在那之前 40/40 只表示静态口径，不表示每个 operation 都有一条真跑过的用例。
+- 脚本入库的 blob：`scripts/check_negative_coverage_428.py` `d49adb74…`、`scripts/README.md` `b93a315a…`。`--json` 可打每个 operation 的归属 nodeid，用于对账。
+- **跨版本不可比**：现在 `scripts/` 里的是 v3（数据流绑定 + helper 展开 + parametrize 展开），与早期 workspace v2 的其它状态码行不同（`401 69→47`、`403 82→79` 一类），引用必须带版本。
+
+**两条必须留的方法教训**
+
+1. **假 RED：破坏没生效时的绿比红更危险**。测试QA2 第一次破坏用锚点 `version = _if_match_version(request)`，在文件里命中 **3 处**，脚本 `assert count==1` 直接中止、产品文件没被改，于是跑出 `1 passed`——那一轮是**假 RED**，看起来像「修好了」。换带 `_guard(request, "conversations.assign", ...)` 的上下文锚点后才拿到真红（`1 failed, 10 deselected`，形态是「缺头居然指派成功」）。规则：**破坏脚本必须断言锚点唯一，命中多处就中止**。
+2. **同一份数字必须在正确 cwd 下扫**。测试QA2 早前报的 `c4bbde6 40/36/4`，是在 `d6efcf6` 还没进 main 时扫的（树不对）；我复跑是 `39/1`，测试QA 后来用仓库脚本也是 `39/1`。扫描器硬编码 `os.walk("Service/tests")`，**cwd 决定它扫哪棵树**。
