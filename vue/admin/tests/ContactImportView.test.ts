@@ -233,6 +233,7 @@ beforeEach(() => {
 
 afterEach(() => {
   wrappers.splice(0).forEach(wrapper => wrapper.unmount())
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   window.history.replaceState({}, '', '/')
 })
@@ -637,5 +638,220 @@ describe('ContactImportView', () => {
 
     expect(wrapper.find('[data-testid="file-mode"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="手工号码列表"]').exists()).toBe(true)
+  })
+})
+describe('ContactImportView 文件导入状态机', () => {
+  async function enterFileMode(wrapper: ReturnType<typeof mount>) {
+    await wrapper.get('[data-testid="file-mode"]').trigger('click')
+    await selectFile(
+      wrapper,
+      new File(
+        ['Phone,Name,Company\n13800138000,Alice,Acme\n'],
+        'contacts.csv',
+        { type: 'text/csv' },
+      ),
+    )
+    await flushPromises()
+  }
+
+  async function uploadToMapping(wrapper: ReturnType<typeof mount>) {
+    bodyButton('上传并扫描')?.click()
+    await vi.waitFor(() => expect(api.inspectContactImportFile).toHaveBeenCalled())
+    await flushPromises()
+  }
+
+  it('上传失败：回到 idle、错误可见、不进 scanning、已选文件保留且可重试', async () => {
+    vi.mocked(api.uploadPrivateFile).mockRejectedValueOnce(
+      new ApiError('UPLOAD_FAILED', '私有文件上传失败', 502),
+    )
+    const wrapper = render()
+    await flushPromises()
+    await enterFileMode(wrapper)
+
+    bodyButton('上传并扫描')?.click()
+    await vi.waitFor(() =>
+      expect(api.createFileUploadIntent).toHaveBeenCalledTimes(1),
+    )
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain('HTTP 502 · UPLOAD_FAILED'),
+    )
+    await flushPromises()
+
+    expect(api.createFileUploadIntent).toHaveBeenCalledTimes(1)
+    expect(api.uploadPrivateFile).toHaveBeenCalledTimes(1)
+    expect(api.completePrivateFile).not.toHaveBeenCalled()
+    expect(api.getPrivateFile).not.toHaveBeenCalled()
+    expect(api.inspectContactImportFile).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('HTTP 502 · UPLOAD_FAILED · 私有文件上传失败')
+    expect(wrapper.text()).toContain('contacts.csv')
+    expect(wrapper.text()).toContain('等待上传与扫描')
+    expect(bodyButton('上传并扫描')?.disabled).toBe(false)
+
+    vi.mocked(api.uploadPrivateFile).mockResolvedValueOnce()
+    bodyButton('上传并扫描')?.click()
+    await vi.waitFor(() => expect(api.inspectContactImportFile).toHaveBeenCalledTimes(1))
+    expect(api.createFileUploadIntent).toHaveBeenCalledTimes(2)
+  })
+
+  it('扫描 rejected：不进 mapping，回到 idle 并展示扫描错误码', async () => {
+    vi.mocked(api.getPrivateFile).mockResolvedValue({
+      data: { ...readyFile, status: 'rejected', error_code: 'MALWARE_DETECTED' },
+      trace_id: 'file-rejected',
+    })
+    const wrapper = render()
+    await flushPromises()
+    await enterFileMode(wrapper)
+
+    bodyButton('上传并扫描')?.click()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('MALWARE_DETECTED'))
+    await flushPromises()
+
+    expect(api.getPrivateFile).toHaveBeenCalledTimes(1)
+    expect(api.inspectContactImportFile).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('文件扫描失败 · MALWARE_DETECTED')
+    expect(wrapper.text()).not.toContain('映射列')
+    expect(bodyButton('创建文件导入')).toBeUndefined()
+    expect(bodyButton('上传并扫描')?.disabled).toBe(false)
+  })
+
+  it('扫描始终未完成：60 次轮询后超时，不进入 mapping', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="file-mode"]').trigger('click')
+    const file = new File(['x'], 'contacts.csv', { type: 'text/csv' })
+    Object.defineProperty(file, 'arrayBuffer', {
+      configurable: true,
+      value: async () => new ArrayBuffer(8),
+    })
+    const input = wrapper.get('[data-testid="contact-file-input"]')
+    Object.defineProperty(input.element, 'files', {
+      configurable: true,
+      value: [file],
+    })
+    await input.trigger('change')
+    await flushPromises()
+
+    vi.useFakeTimers()
+    vi.mocked(api.getPrivateFile).mockResolvedValue({
+      data: { ...readyFile, status: 'scanning' },
+      trace_id: 'file-scanning',
+    })
+    bodyButton('上传并扫描')?.click()
+    await vi.advanceTimersByTimeAsync(61_000)
+    await flushPromises()
+    vi.useRealTimers()
+
+    expect(api.getPrivateFile).toHaveBeenCalledTimes(60)
+    expect(api.inspectContactImportFile).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('文件扫描超时，请稍后刷新文件状态')
+    expect(wrapper.text()).not.toContain('映射列')
+    expect(bodyButton('上传并扫描')?.disabled).toBe(false)
+  })
+
+  it('解析失败：结构化行缺号码时停在输入阶段，不发起创建请求', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('input[value="structured"]').setValue(true)
+    await wrapper
+      .find('[aria-label="结构化联系人行"]')
+      .setValue('phone,display_name\n13900000001,Alice\n,NoPhone')
+
+    bodyButton('开始校验')?.click()
+    await flushPromises()
+
+    expect(api.createManualContactImport).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('每一行都必须包含号码')
+    expect(wrapper.find('[aria-label="结构化联系人行"]').exists()).toBe(true)
+    expect(bodyButton('开始校验')?.disabled).toBe(false)
+  })
+
+  it('解析失败：未闭合引号给出结构错误且不进入校验', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('input[value="structured"]').setValue(true)
+    await wrapper
+      .find('[aria-label="结构化联系人行"]')
+      .setValue('phone,display_name\n13900000001,"Alice')
+
+    bodyButton('开始校验')?.click()
+    await flushPromises()
+
+    expect(api.createManualContactImport).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('结构化行中存在未闭合的引号')
+  })
+
+  it.each([
+    [422, 'VALIDATION_FAILED', '列映射校验失败'],
+    [403, 'FORBIDDEN', '没有文件导入权限'],
+  ])(
+    '创建阶段 %i 失败：回到 mapping、映射保留、不自动重复提交',
+    async (status, code, message) => {
+      const wrapper = render()
+      await flushPromises()
+      await enterFileMode(wrapper)
+      await uploadToMapping(wrapper)
+      expect(wrapper.text()).toContain('映射列')
+
+      vi.mocked(api.createFileContactImport).mockRejectedValueOnce(
+        new ApiError(code, message, status),
+      )
+      bodyButton('创建文件导入')?.click()
+      await flushPromises()
+
+      expect(api.createFileContactImport).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain(`HTTP ${status} · ${code} · ${message}`)
+      expect(wrapper.text()).toContain('映射列')
+      expect(wrapper.text()).toContain('company = Company')
+      expect(bodyButton('创建文件导入')?.disabled).toBe(false)
+
+      await flushPromises()
+      expect(api.createFileContactImport).toHaveBeenCalledTimes(1)
+      expect(api.getJob).not.toHaveBeenCalled()
+
+      vi.mocked(api.createFileContactImport).mockResolvedValueOnce({
+        data: pendingJob,
+        trace_id: 'file-import-retry',
+      })
+      bodyButton('创建文件导入')?.click()
+      await vi.waitFor(() => expect(api.getJob).toHaveBeenCalledTimes(1))
+      await flushPromises()
+      expect(api.createFileContactImport).toHaveBeenCalledTimes(2)
+      expect(api.createFileContactImport).toHaveBeenLastCalledWith(
+        {
+          file_id: fileId,
+          mapping: {
+            phone: 'Phone',
+            display_name: 'Name',
+            first_name: null,
+            last_name: null,
+            other: null,
+            custom: { company: 'Company' },
+          },
+          default_region: 'CN',
+        },
+        expect.any(String),
+      )
+    },
+  )
+
+  it('成功路径：upload→scan→mapping→creating 只上传一次并只创建一次', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await enterFileMode(wrapper)
+    await uploadToMapping(wrapper)
+
+    expect(api.createFileUploadIntent).toHaveBeenCalledTimes(1)
+    expect(api.uploadPrivateFile).toHaveBeenCalledTimes(1)
+    expect(api.completePrivateFile).toHaveBeenCalledTimes(1)
+    expect(api.inspectContactImportFile).toHaveBeenCalledTimes(1)
+
+    bodyButton('创建文件导入')?.click()
+    await vi.waitFor(() => expect(api.getContactImport).toHaveBeenCalledWith(importId))
+    await flushPromises()
+
+    expect(api.uploadPrivateFile).toHaveBeenCalledTimes(1)
+    expect(api.createFileContactImport).toHaveBeenCalledTimes(1)
+    expect(api.getJob).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('ready')
   })
 })
