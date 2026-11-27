@@ -7550,3 +7550,74 @@ scripts/git-hooks/pre-merge-commit   921 B  e219f6504e9f8ce8…  @ 2551839（没
 等计数    04f6c54（BE2 平台面两格 + 支持待办一格，422 164/18 → 167/15；计数树 qa2-403fin 那棵已收）
 后到      409 的 ② + ①⑤⑥ 字面路径改造；422 剩 15 格继续
 ```
+
+## §230 · 2026-11-28 14:0x · **两把 hook 落成「双锁」**（`pre-merge-commit` 拒绝后 git 不回滚，`pre-commit` 的 `MERGE_HEAD` 兜底不可省）；`3c3c41d` 合的是旧弱版 `bf5d6be`，BE 已交出足强版 `054bc1d`；**两处口径更正**：§229 的 actor「须重交」判重、409 上限 `85/2` → `83/4`
+
+**① hook 落地（运维Ops 装，我独立复核，不照抄回执）**
+
+```
+来源（main 上脚本）：scripts/git-hooks/pre-commit        blob 0b7921dd7302a45f07b2c1064080651ee7365cb8  1961 B
+                     scripts/git-hooks/pre-merge-commit  blob e9d2b29d37f82ebce8d1512cbf28ad0eae417ba7   921 B
+装入后：我重算 hash-object 逐个与 main 相同；mode 755；mtime 2026-11-28 05:06:55
+        core.hooksPath 未设（git config rc=1 → 走 .git/hooks）
+        .git/MERGE_HEAD 不存在（ls rc=2）
+双向验收（贴的是 git 自己打印的拒绝原文，不是脚本自述）：
+        裸 merge            → REFUSED（缺 WA_GATE=1）/ C_EXIT=1 / HEAD 未前进 / MERGE_HEAD 残留
+        紧接着 git commit   → REFUSED（未完成合并不是 merge_one.sh 发起的）/ D_EXIT=1 / HEAD 仍未前进
+        WA_GATE=1 merge     → E_EXIT=0 / HEAD 前进 / 父提交 3
+```
+
+- **结构性教训（Ops 实测发现，必须写死）**：`pre-merge-commit` 拒绝后 **git 不回滚**，`MERGE_HEAD` 留在库里；任何人随手 `git commit` 一次就把这次裸合并补完了——第一道门等于没装。所以 `pre-commit` 里那条 `MERGE_HEAD` 兜底是**必需品，不是附加项**，两把锁必须成对出现。
+- **生产活体**：装好 05:06:55 → 05:10:55 `3c3c41d` 走脚本合并成功，这是 hook 在真仓库上的第一次放行（此前只在临时树里自证过）。
+
+**② `bf5d6be → 3c3c41d`（05:10:55，Chief 合；3 文件 +317，产品 0 行）**
+
+```
+numstat：conversations/test_403_messages_read.py 103 / files/test_403_file_writes.py 148
+         platform_jobs/test_403_platform_read_gates.py 66
+产品面：git diff --numstat c52e654 3c3c41d -- Service/app vue packages infra = 0 行
+AGENTS.md 不变式：c52e654、fbd063f、bf5d6be、3c3c41d 四笔均 dd0d83a（4/4 保持）
+7 格：files 3（PUT /file-uploads/{t}、POST /files/{id}/complete、GET /message-attachments）
+      conversations 2（GET /conversations/{id}/reply-bases、POST /messages/{id}/attachment-tickets）
+      platform 2（GET /platform-jobs/{p}、GET /platform-runtime-logs）
+```
+
+- 这笔合的是 §229 判定要替换的旧弱版（`test_403_file_writes.py:120 no_permission`）。后果可控：弱版在 main 上只存在约 9 分钟，被 `054bc1d` 覆盖，期间无别的笔基于它派生。
+
+**③ 更正一：§229「必须换 `messages.read`-only 重交」判重了（我改判，理由如下）**
+
+§229 只看负向 actor（零权限）就下结论「证明不了缺的是 `messages.send`」。复核三处证据后，这个结论不成立：
+
+```
+必要：conversations/test_d11_message_attachment_library.py:306 test_requires_messages_send
+      actor = seed_operator(codes=("messages.read",))（只这一个码，login 200、无 TOTP）→ 403
+      ⇒ 光有 messages.read 不够
+充分：新格正向对照 _seed_role(codes=("messages.send",))（不含 messages.read / files.read）→ 200 空列表
+      ⇒ 单有 messages.send 就够
+负向：零权限 → 403 + code=FORBIDDEN + message=权限不足 + details=None
+```
+
+- 三者合起来把「必要 + 充分」都盖住 ⇒ 「该端点要 `messages.send`（不是 `files.read`）」这个断言**原本就已被证明**，`bf5d6be` 是合格交付、不是弱证。
+- **方法教训**：判 actor 粒度不能只看负向那一条，要看「负向 + 正向对照 + 仓库里已有旧测试」三元组；只看负向会把合格交付判成返工（这次实际多花了一笔 `06bf496`，虽是加强但并不必要）。
+- 结果上不亏：`054bc1d` 把负向 actor 本身改成 `messages.read`-only，这一格自足、不再依赖旧测试 → **保留，不回退计划**。
+
+**④ 更正二：409 诚实上限 `85/2` → `83/4`**
+
+```
+§229 写的：可达 87 / 已覆盖 85 / 缺口 2
+实测（BE 054bc1d 差额，同树两遍扫）：409 87/79/8 → 87/83/4（gained 恰 4，lost 0）
+差的那 2 格 = ③ POST /connections/{id}/onboarding、⑦ PUT /file-uploads/{token}
+原因：③⑦ 只有「直改库可达」，Chief 已定不写用例 ⇒ 它们永远进不了 covered
+所以诚实上限是 87 / 83 / 4；剩余 4 格（③④⑦⑧）全部是「按决定不写」，不是待办
+```
+
+- **台账口径**：凡「决定不写某几格」，上限必须当场重算，不许沿用前一节的乐观数（§229 的 85 就是没把 ③⑦ 扣掉）。
+
+**⑤ 队列（`main = 3c3c41d`，本笔台账提交前）**
+
+```
+等第二人计数  054bc1d（06bf496 = 403 actor 自足强版；054bc1d = 409 四格；QA2 已接，按当前 main 差额计数）
+等计数        04f6c54（BE2 422 三格，164/18 → 167/15）
+后到          404 剩 7 格；422 剩 15 格
+快照          Arch 的 v8 快照等 054bc1d 落地后出（403 已 186/0，409 将 83/4）
+```
