@@ -1,5 +1,34 @@
 # 文档工作记录
 
+## 2026-11-27：架构Arch 对今日 test-only 笔次的断言审计（`main@61266f5`，只读）
+
+- 背景：今天合了大批测试，但没有任何一份由 Arch 做的「断言能不能拦住回归」审计（QA 只验「跑绿」）。
+  Arch 在 `main@61266f5` 上只读审了 6 组笔次，判据四条：只断言状态码的弱断言、是否断言副作用、
+  RED 破坏点是否真打在数据链路、哪条测试删掉也不会有人发现。
+- **通过（12 项）**：API key 鉴权 3 条、审计跨租户 1 条、模板入队闸门 1 条、幂等重放 3 条、
+  模板 worker、privacy 3 条 —— 断言都打在数据链路上（回查库里 `status`/`version`、队列 seq 集合、
+  落库 `error_code`、跨租户错误码逐字比对等），可作「这批能拦回归」的依据。
+- **3 个缺陷（已合内容不改写，另开笔修）**：
+  1. `vue/admin/tests/ConversationView.test.ts` **L287**（发送用例）断言 `消息版本` / `#6`，但该标签渲染的是
+     `last_message_seq`、**恒定存在**；删掉 `version+1` 的乐观更新**也不会红**。
+     → 修正本页 `28963ee` 条目里「8 条全打在数据链路」的说法：其中至少这一条是**无信息量断言**。
+  2. 同文件 **L196-197**：同时 emit `update:modelValue` 与 `change`，组件只监听其一，**删掉任一监听仍绿**。
+     → 修正本页 `c5ea284` 条目对它「断言收到 `{status:'waiting', limit:20}`」的评价：那部分成立，
+     但双重 emit 把「监听了哪个」这个回归点抹掉了。
+  3. `Service/tests/integration/platform_jobs/test_platform_job_id_space_blindspot.py` **L82-90**
+     **无 RED**（404 + 列表 id 集合的断言为真，但没做「改成查租户 JobRun 应当红」的破坏实验）。
+     → 与本页 `0e46cae` 条目已记的「第三条没有 RED」一致，不矛盾。
+- **1 处偏弱（不阻断）**：`test_observability_isolation_blindspot.py` L124-133 只断言返回集不含他租户
+  `trace_id` / `secret`，**没断言行数**；建议补 `len(data) == 1`，否则「先查全租户再过滤」的行数泄漏抓不到。
+- 处置：**已合并笔次不改写**；①② 在同一测试文件、可一次改完，③ 单独一笔先做 RED；
+  这些缺陷只修正「断言质量」的评价，**不改变「内容已在 main」这个事实**。
+- 验证：我本人未跑测试；Arch 这份是只读审计（未跑测试）。我复核了它点的四处行号与上下文，均与描述一致
+  （`ConversationView.test.ts:282-289`、`:192-200`、`test_platform_job_id_space_blindspot.py:80-92`、
+  `test_observability_isolation_blindspot.py:122-135`）。
+- 证据：Arch 的审计原文在群内（绑 `main@61266f5`，只读），未落仓库文件 → **仓库内不可复核、不作可复核证据**；
+  若要把结论固化成文档，应落 `docs/quality/`（按今天定的口径）。
+- 合并：本条待合（base `61266f5`）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：PlatformAuthPanel 登录/MFA 5 条数据链路用例（`89a5e61` → `e92d750`）
 
 - `main@e92d750`（merge commit，父 `cb800e8` + `89a5e61`；`89a5e61` 之上还有前身 `bcbc331`）：
