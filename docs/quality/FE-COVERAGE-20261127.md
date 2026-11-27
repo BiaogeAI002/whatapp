@@ -111,6 +111,10 @@ vitest_exit=0
 - 复跑需要临时安装 `@vitest/coverage-v8`（版本 3.2.7），该依赖未进仓库、未进 lockfile；安装与还原本地发生过，仓库锁文件无改动。
 - 本报告不是测试结果证据，不替代 `docs/quality/ACCEPTANCE.md` 的验收记录。
 
+## 另一个口径（整包）为什么会出现 85.93%
+
+若统计范围改成**整个 `vue/admin` 包**而非 `src/`，同一批用例会得到 lines **85.93%** / functions **66.87%**；差异全部来自被算进分母且覆盖率为 0% 的 `uno.config.ts`、`main.ts`、`media-picker-harness`、`api-stub.ts`、`auth-store-stub.ts` 等入口、配置与测试替身。该次测量（`/var/tmp/fe2-coverage-full.log`，241.22s）的 Vite root 在共享检出上，**无法绑定 SHA，故不作证据、不写入看板**；对外只用上文 `src/` 口径的 91.01% / 82.68% / 67.00%（绑定 `70ac92e`）。
+
 ## 后续更新记录
 
 - 2026-11-27：本文件从 `plan/fe-coverage-20261127.md`（提交 `c904692`，未合入）迁到 `docs/quality/FE-COVERAGE-20261127.md`。原因：main 里没有 `plan/` 目录，`plan/` 下的文件不会随仓库发布，也与质量类文档的唯一位置 `docs/quality/` 不符。内容未变，仅补「口径」与「绑哪个 main」两节。
