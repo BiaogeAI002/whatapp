@@ -841,6 +841,8 @@ describe('ContactImportView 文件导入状态机', () => {
         },
         expect.any(String),
       )
+      const calls = vi.mocked(api.createFileContactImport).mock.calls
+      expect(calls[0]![0]).toEqual(calls[1]![0])
     },
   )
 
@@ -947,5 +949,79 @@ describe('ContactImportView 文件导入状态机', () => {
 
     creating.resolve({ data: pendingJob, trace_id: 'file-import-create' })
     await vi.waitFor(() => expect(api.getJob).toHaveBeenCalledWith(jobId))
+  })
+})
+
+describe('ContactImportView 阶段文案', () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void
+    let reject!: (reason?: unknown) => void
+    const promise = new Promise<T>((done, fail) => {
+      resolve = done
+      reject = fail
+    })
+    return { promise, resolve, reject }
+  }
+
+  async function enterFileMode(wrapper: ReturnType<typeof mount>) {
+    await wrapper.get('[data-testid="file-mode"]').trigger('click')
+    await selectFile(
+      wrapper,
+      new File(
+        ['Phone,Name,Company\n13800138000,Alice,Acme\n'],
+        'contacts.csv',
+        { type: 'text/csv' },
+      ),
+    )
+    await flushPromises()
+  }
+
+  it('上传、扫描、映射、创建四个阶段各自展示当前阶段文案', async () => {
+    const intent = deferred<
+      Awaited<ReturnType<typeof api.createFileUploadIntent>>
+    >()
+    vi.mocked(api.createFileUploadIntent).mockReturnValueOnce(
+      intent.promise as never,
+    )
+    const filePoll = deferred<Awaited<ReturnType<typeof api.getPrivateFile>>>()
+    vi.mocked(api.getPrivateFile).mockReturnValue(filePoll.promise as never)
+    const create = deferred<
+      Awaited<ReturnType<typeof api.createFileContactImport>>
+    >()
+    vi.mocked(api.createFileContactImport).mockReturnValue(
+      create.promise as never,
+    )
+
+    const wrapper = render()
+    await flushPromises()
+    await enterFileMode(wrapper)
+
+    bodyButton('上传并扫描')?.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain('正在上传私有文件')
+
+    intent.resolve({
+      data: {
+        file_id: fileId,
+        upload_url: '/api/v1/file-uploads/f10b-capability',
+        expires_at: '2026-10-26T10:15:00Z',
+        version: 1,
+      },
+      trace_id: 'intent-phase',
+    })
+    await flushPromises()
+    expect(api.getPrivateFile).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('正在等待恶意文件扫描')
+
+    filePoll.resolve({ data: readyFile, trace_id: 'file-ready-phase' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('文件已就绪，请确认列映射')
+
+    bodyButton('创建文件导入')?.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain('正在创建联系人导入')
+
+    create.resolve({ data: pendingJob, trace_id: 'create-phase' })
+    await flushPromises()
   })
 })
