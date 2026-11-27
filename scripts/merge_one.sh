@@ -19,6 +19,7 @@
 #   2  拒绝执行（参数不对、不在主检出根、不在 main 上、SHA 无效/已是祖先、疑似批合）
 #   3  合并成功，但合后六行扫描两遍结果不一致（数字不可信）
 #   4  合并成功，但扫描跑不起来（缺脚本/缺解释器），六行记 not_run
+#   6  另一条线正持有合并锁（/var/tmp/wa-merge.lock），本次不排队、直接退出
 #
 # 例外：确需连续合并时，显式 WA_BATCH_OK=1 并说明理由；脚本会让过，但会打印提示。
 set -u
@@ -33,6 +34,15 @@ target="$1"
 
 repo=$(git rev-parse --show-toplevel 2>/dev/null) || fail "不在 git 仓库里"
 cd "$repo" || fail "进不去仓库根：$repo"
+
+# 合并串行化：同一时刻只允许一条线在合并（2026-11-28 两条线互踩 120s 窗口后加的护栏）。
+# 拿不到锁立即 exit 6，不 sleep 等锁——等锁会把别的线堵在 120s 窗口外，也违反“一次只合一支”。
+# 使用 -n -w 5：非阻塞优先，最多再等 5s 让刚释放的锁有机会交接。
+exec 9>/var/tmp/wa-merge.lock || { echo "REFUSED: 打不开合并锁 /var/tmp/wa-merge.lock" >&2; exit 6; }
+if ! flock -n -w 5 9; then
+  echo "REFUSED: 另一条线正在合并（/var/tmp/wa-merge.lock），本次不排队" >&2
+  exit 6
+fi
 
 # 只在主检出根跑：六行扫描的是当前工作树，worktree 里的六行不属于 main。
 primary_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
