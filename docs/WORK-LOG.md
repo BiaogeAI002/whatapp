@@ -1,5 +1,28 @@
 # 文档工作记录
 
+## 2026-11-27：ciphertext preflight 单测落地（`d11db80` → `72f2667`，test-only +184）
+
+- `main@72f2667`（merge commit，父 `10b8901` + `d11db80`）：**1 文件 +184/−0** ——
+  `Service/tests/unit/operations/test_ciphertext_preflight.py`。**test-only，产品代码 0 行**
+  （`git diff --numstat 72f2667^1 72f2667 -- Service/app packages vue` 空输出）；文件 blob
+  `daed3322493a9816bd3310694830a30b2a4f7fdf`。
+- 用例计数（我读文件自己数的）：`def test_` **10 个**，其中 `:163` 一处
+  `@pytest.mark.parametrize("sample_size", [0, -1, MAX_SAMPLE_SIZE + 1])` 展开 3 行
+  → 运行用例 **12 条**，与 QA 的 junit `tests=12` 对得上（不是两套数）。
+- 验证（QA 独立计数，绑合并树 `9a2e66b2f82df2de47363cd87001d3176fc0cab1`；Chief 已核该树与
+  `72f2667` 的合并树逐字符相同）：`pytest tests/unit/operations/test_ciphertext_preflight.py` →
+  **`12 passed, 2 warnings in 0.03s` / `PYTEST_EXIT=0`**；`--junitxml` 解析
+  `suites=1 / tests=12 / failures=0 / errors=0 / skipped=0`。
+- 该目录不挂 MySQL 夹具、**不建库**，所以**没有 `[clean_tables]` 四行** —— 不是漏打，别按缺陷记。
+- **边界（不许扩写）**：这 12 条是 `monkeypatch` 单测，证明的是**传参合成正确**（AAD 含 `import_id`、
+  样本大小范围、错误码映射等）；**不等于真实 AES-GCM 在 AAD 不匹配时解不开**——那是真实加解密路径，
+  本条 `not_run`。
+- 证据：`/home/biaogeai002/.dsh/bot/workspace/qa-cpf-d11d/`（`cpf-9a2e66b2.xml`、`run.log`）——
+  **仓库外本机私有底稿，仓库内不可复核、不作可复核证据**。仓库内可复核的只有本条上面的
+  `--numstat`、blob、`def test_` 与 parametrize 计数。
+- not_run：我本人未跑 pytest；真实 AES-GCM 加解密路径未验。
+- 合并：`72f2667`（`main`）；本条写作时 `origin/main` 仍未推。
+
 ## 2026-11-27：前端两笔测试批次落地（ConsentsView `1d9edc3` → `841717c`；ContactImportView `0fdb76d` → `b6e2f80`）
 
 - 两笔都**只改测试文件，产品代码 0 行**：`git diff --numstat 841717c^ 841717c -- vue/admin/src packages Service`
