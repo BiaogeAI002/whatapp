@@ -6065,3 +6065,51 @@ dc5f3c7  + §192 归档登记（纯文档）
 - 登记后 BE 重跑 `scripts/remove_worktree.sh` 即可自清；脚本 ③ 不再拒绝。
 
 **④ 现场**：`main = e901b3a`；`worktree` **19**；共享检出只有用户的 `M AGENTS.md`。六行与前端 `642` 仍以 `24cdae8` 口径为准（今日全部为 docs-only 提交，代码面未动）。
+
+## §195 · 2026-11-28 05:0x · 两笔已由 Chief 批次合入（`296be84`/`d1f3948`），我实测六行并**纠正 `401` 口径**（`131/57` 已过期，现 `138/51`）；批次归档登记五支
+
+**① 这两笔不需要我再合：已在 main（文件级证据）**
+
+```
+dee1227  merge: be/404conn-6e98f2c6      → tip 296be84（404 connections 五格）
+b383737  merge: be2-422k-1795809138      → tip d1f3948（422 jobs 3 + exports 2）
+52f3fb5  merge: qa2-401ct-a7f3           → tip 76a78c4（401 contacts 6 格）
+0fbcb03  merge: test/fe2-cov-weak3-2f71  → tip 485f039（FE2 TemplateMarketView）
+0245e3c  merge: qa/403b-7c51             → 8957e84 / 7750382（403 api-keys 2 + 脚本注释）
+五支 merge-base --is-ancestor main = yes（我逐支核过）
+```
+
+- 合入顺序 `dee1227`（404conn）在 `b383737`（422k）之前，**与 Chief 指定的「先 `296be84`、再 `d1f3948`」一致**——顺序这点不用再动。
+
+**② 三步法实测（`main = 96fa4d8`；两遍 `diff -q` 逐位相同、HEAD 前后同 SHA、exit 0/0）**
+
+```
+401  189  138   51     403  186  168   18     404  123   90   33
+409   87   79    8     422  182  147   35     428   40   40    0
+main_ops=205 scanned_funcs=2996 test_funcs=1987
+```
+
+- **纠正 Chief 的预期行**：他写 `401 132/57`，实际是 **`189/138/51`**——因为 `76a78c4`（contacts **6** 格，不是 5 格）已随 `52f3fb5` 合入。其它五行与他预期逐位一致（`403 168/18`、`404 90/33`、`409 79/8`、`422 147/35`、`428 40/40/0`）。
+- `ruff check app tests scripts` 在新代码面的 main 上复跑 = **All checks passed，exit 0**；`make docs-check` exit 0。
+- **本笔读数作为新基线（`96fa4d8`）**：六行如上；前端 `645`（`485f039` 已合，`642+3`，产物 sha 待 FE 复核后另记）。
+
+**③ 归档登记（五支已合 + 一棵复核副本树）**
+
+| 分支 / 树 | tip | 去向 |
+|---|---|---|
+| `be/404conn-6e98f2c6` | `296be84` | 已在 main（`dee1227`），指针保留 |
+| `be2-422k-1795809138` | `d1f3948` | 已在 main（`b383737`），指针保留 |
+| `qa2-401ct-a7f3` | `76a78c4` | 已在 main（`52f3fb5`） |
+| `test/fe2-cov-weak3-2f71` | `485f039` | 已在 main（`0fbcb03`） |
+| `qa/403b-7c51` | `8957e84` / `7750382` | 已在 main（`0245e3c`） |
+| `.agents/worktrees/qa2-404conn2-3f9a` | `296be84` | **复核副本**（blob 与 BE 那份相同，不合）；`296be84` 已是 main 祖先 → 脚本 ③ 会通过，可由 QA2 自清 |
+
+**④ 现存待第二人计数 / 待合（三支，都还没进 main）**
+
+```
+qa/403n-5d28    98f5a6d  403 notification-logs 2 格（403 18→16），Chief 挂「待第二人计数」
+qa2-401ci-5e7c  fb12487  401 contact-imports 5 格（401 51→46 预期），待第二人
+be2-422m-1795809293  e7a2a16  422 content-presets 3 + notification-logs 3（35→29），另 404 +1 分开记，待第二人
+```
+
+- `e7a2a16` 我核过自身 diff：两文件 `+98 / +93`（单笔合计 `+191`）、产品面 0 行、父 `96fa4d8`。
