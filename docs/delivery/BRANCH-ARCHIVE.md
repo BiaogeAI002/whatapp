@@ -6040,3 +6040,28 @@ dc5f3c7  + §192 归档登记（纯文档）
 - **新笔起树仍按 `24cdae8` 的代码树**（`68ee63b → 24cdae8` 产品面 0 行，`24cdae8` 之后两笔也都是 docs-only）。
 
 **③ 现场**：`worktree` **15**（各线已按「从 `24cdae8` 起树」新开）；`/` 69% / 可用 54G；共享检出只有用户的 `M AGENTS.md`（未动）。
+
+## §194 · 2026-11-28 04:5x · 补合 `ace8305b`（前端 `642` 那条 WORK-LOG）→ `e901b3a`；**新判据：合并前必须重新 `rev-parse` tip**；登记 `be-ruff` 空壳树
+
+**① 补合：`ace8305b` → `e901b3a`（`--no-ff`）**
+
+- 起因：§193 我合的是 `2a81515`（七条线），而该分支 tip 已被作者推到 **`ace8305b`**（父 `2a81515`，`+19/−0`：WORK-LOG 前端现行用例数 `642 @ 24cdae8`）。**回执里报的 SHA 在等登记期间被分支自己往前推**，我按回执 SHA 合并，漏了第二个提交。
+- 我合并前重新 `rev-parse docs-wl-7lines` = `ace8305b8830f6ba08b8be0fa6ffb63d7b3767e6`（当时未再前移）；自身 `19/0` 单文件 `docs/WORK-LOG.md`；三点 diff 同；**产品面 0 行**；`merge-tree(main, tip)` = `683e5a991808c9be2d97aa5662be4ba20492a87e` exit 0。
+- **不能快进**：main 侧已有 `dc5f3c7`（§192）与 `11b2ee4`（§193）两个提交，`ace8305b` 不含它们 → `--ff-only` 报 diverging 中止；改走 merge commit。
+- 合后：`make docs-check` exit 0；`docs/WORK-LOG.md` 的 `^## ` 计数 **295 → 296**（与作者回执的 296 一致）。
+- **未推 origin**。
+
+**② 新判据（Chief 本轮定，进「合并纪律」）**：凡「等登记 / 等合并」的笔，**合并前必须重新 `rev-parse` 一次分支 tip**，不能直接拿回执里的 SHA 合；tip 变了就用新 SHA 重做三点 diff 与 merge-tree。今晚这是第二次同类问题（第一次是 `be2-422i` 的计数对象≠合并对象），判据统一为——**回执 SHA 只是「我数的时候」，分支 tip 才是「合并对象」**。
+
+**③ 归档登记（BE 待清的空壳树）**
+
+```
+/var/tmp/be-ruff-232a3975   @ 5351630（"清 BE 名下 8 文件 21 条 ruff"）
+   内容去向：已随 2e5efac 进 main（我复验 merge-base --is-ancestor 5351630 main = yes）
+   去向状态：ruff 已归零（main 现行 ruff exit 0）；树可清，指针保留
+```
+
+- `/var/tmp/be-404ten-989067bd @ 72d9e50` 已由 BE 自行清理（其文件 blob 与 main 的 `e5ddb887` 逐字相同，属复核副本）。
+- 登记后 BE 重跑 `scripts/remove_worktree.sh` 即可自清；脚本 ③ 不再拒绝。
+
+**④ 现场**：`main = e901b3a`；`worktree` **19**；共享检出只有用户的 `M AGENTS.md`。六行与前端 `642` 仍以 `24cdae8` 口径为准（今日全部为 docs-only 提交，代码面未动）。
