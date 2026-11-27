@@ -7246,3 +7246,73 @@ ce1d9c3  04:38:35  64fd6e8  六行未动（前端三文件覆盖）      无归�
 ```
 
 **⑥ 现场**：worktree 24 条；本轮登记 11 条待 Ops 按脚本清；disk 70%。
+
+## §225 · 2026-11-28 12:5x · **`401` 清零**：`0b3b17d` → `8e22dd2`（六行 `401 189/189/0`）；`3966580` 对象更正为单文件两格、记先合后验第 15 例；`748f2fe4` → `c9ddc544`；`docs-wl-gapupdate` 归档登记
+
+**① 401 清零这一笔（我合，闸门自带双遍扫描）**
+
+```
+main_before = c9ddc544
+MERGED: 8e22dd2056423583157c10627dfb16428949216d（from 0b3b17d09769134bdaf8a29fa18fb3fb509c6d24）
+SCAN: 两遍逐位相同
+  401  189  189    0      403  186  176   10      404  123  115    8
+  409   87   79    8      422  182  156   26      428   40   40    0
+GATE_RC=0
+单文件 130/0 Service/tests/integration/authorization/test_401_remaining_12.py；产品面 0 行；merge-tree exit 0
+```
+
+- 双签：作者 测试QA2、核者 测试QA（差额法 `189/177/12 → 189/189/0`、`gained` 恰 12、`lost 0`；三处锚点 `identity/api.py:245` / `platform_api.py:32` / `support_api.py:65` 各唯一命中，RED 分别红 9/2/1；12 格共用同一份强断言 helper：`code == AUTH_REQUIRED` + 无 `data` + `details is None`）。
+- **`401` 从 `189/168/21` 一路到 `189/189/0`，是今晚第一个走到底的码**；缺口 0 的判据是可达口径（分母 189），不是声明口径。
+
+**② `3966580` 的对象更正（Chief 亲自认错，按测试QA 的实测写）**
+
+```
+实际内容：单文件 138/0 Service/tests/integration/privacy/test_404_privacy_review.py
+          POST /privacy-requests/{p}/approve 与 /reject 两格
+不是「四文件」——那是我把 63f1a4d（conversations 2 格）与 9dd4f10（provider-configs + file-uploads 2 格）混进了一笔
+后验（测试QA）：404 123/113/10 → 123/115/8（+2、lost 0）；落地 853292a
+顺序判定：**先合后验第 15 例**（后验到位不等于顺序无问题，两类分开记）
+锚点：单行 404 raise 出现 5 次、`if row is None + 404 + 版本冲突` 块 2 次；
+      唯一锚点须延伸到分歧行（reject 带 `row.decision = "rejected"`、approve 带 `if row.requested_by == member_id:`）
+```
+
+**③ 本轮 merge 归属（按 main 的 first-parent 链算「落地那笔」，不是 `--ancestry-path` 的第一跳）**
+
+```
+f68a308 → d41cb57   f42ceea → f90e83d   99b6adb → c887273   63f9a21 → af07f7c
+bac4af5 → 1b0d82a   b75b225 → e2768ea   089e529 → 67691ef   64fd6e8 → ce1d9c3
+63f1a4d → 853292a   9dd4f10 → 853292a   3966580 → 853292a   4e98bd5 → 2ae4249
+748f2fe4 → c9ddc54  0b3b17d → 8e22dd2
+```
+
+- 教训：`--ancestry-path --merges` 的第一跳会落在**分支内部的 merge**（BE 把 main 合进 `be-cnt2-9c41` 得 `465e2bc`），把 `63f1a4d`/`63f9a21`/`bac4af5` 全算到 `465e2bc` 上。判「落地 merge」必须沿 `git rev-list --merges --first-parent main` 从旧到新取第一个包含该 tip 的 merge。
+
+**④ `748f2fe4`（进度Progress 的 WORK-LOG 快照更新）→ `c9ddc544`**
+
+```
+main_before = 853292a；GATE_RC=0；单文件 33/0 docs/WORK-LOG.md；六行未动
+```
+
+归档登记（整行绝对路径，Ops/作者按脚本自清）：
+
+```
+/var/tmp/docs-wl-gapupdate
+```
+
+`/var/tmp/docs-wl-gapupdate` 的 tip = `748f2fe4631d49b9fdc5a113372de342bb75cc88`，内容去向 = `c9ddc544`。
+
+**⑤ 待清清单（本轮新增，含套娃树）**
+
+- 套娃树 `.agents/worktrees/qa2-401rest-6f2a/.agents/worktrees/qa2-422dict-3d8e`（测试QA2 第 4 次同类失误；`0b3b17d` 现已合入，tip 为 main 祖先，走「祖先=yes + 作者点名」，不登记）。
+- 已合待自清（未登记，作者自己清）：`fe-cov3`、`qa2-401exp`、`qa2-401key2`、`fe2-rev-64fd6e8`。
+- Ops 报「不能清 / 在飞」的 15 条按他分类保留，我不登记。
+
+**⑥ 队列（`main = 8e22dd2`）**
+
+```
+待核 700bd30（422 三格 156/26 → 159/23；测试QA2 已报第二人计数，等 Chief 复核后入队）
+待出 架构Arch 的负向覆盖快照（等 700bd30 落地后在**当时**的 main 重扫，只改 §0.1/§2/§7，§0.2 历史表不动）
+待后验 089e529（401 +4：测试QA 尚未交后验；对不上则 revert 67691ef）
+待查账 e2768ea(b75b225)、67691ef(089e529)、ce1d9c3(64fd6e8)、853292a 里的 63f1a4d/9dd4f10：内容有核者，合并归属仍无自报
+现行六行：401 189/189/0、403 186/176/10、404 123/115/8、409 87/79/8、422 182/156/26、428 40/40/0
+```
