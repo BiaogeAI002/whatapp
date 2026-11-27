@@ -3685,3 +3685,31 @@ QA 说「两处行级要改」（`POST /auth/mfa/verify`、`POST /auth/password-
 `403 106→109`、缺口 `80→77`、其余五行逐位不变；合后 perm 相应 `67→64`。**仍按「未登记交付」处理**，等 QA2 的 junit 四行 + 3 条 nodeid + 「三格是有效会话非未登录」三项齐了再说。
 
 **④ 现场（我实测）**：`main = e192650`、`worktree list` **5** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §136 · 2026-11-28 11:3x · `39c479a → 2fa12f8` 落地（403 `106→109`、缺口 `80→77`）；登记 QA2 两棵树全路径；派格前先查「是否已被覆盖」
+
+**① 落地与计数采信**
+
+- `2fa12f8`「merge: 403 announcements 三格（`39c479a`…）」，父 `5f2bd8a`。文件级证据：`git ls-tree main -- Service/tests/integration/announcements/test_403_announcements_rbac.py` = blob **`8b35580ca354…`**，与分支 `be-403-ann-4f2c @ 39c479a` 逐字同一份。
+- QA2 独立计数（采信）：`3 passed` / `EXIT=0` / junit `3-0-0-0` / 四行 `[clean_tables]` 齐 / 3 条 nodeid（`test_organization_picker_forbidden_without_read_permission`、`test_patch_announcement_forbidden_without_write_permission`、`test_stop_announcement_forbidden_without_write_permission`）/ 跑前跑后 `HEAD` 相同。
+- **「有效会话非未登录」三重证据（QA2 给，我认定为标准形态）**：① `switch_actor` 真发 `POST /api/v1/auth/login` 且断言 200（`announcements/conftest.py:167/171/179`）；② 产品代码 `announcements/api.py:44` 先 `_actor(request)`（无会话 → 401）、`:45` 才 `_require_permission`（→ 403），**401 在 403 之前，拿到 403 就说明会话已通过**；③ 带权反证 200/200/204，未登录不可能拿到。
+- 三步法取数（`HEAD 2fa12f8` 前后一致、连跑两次逐位相同，v8 `0512cacad5…`）：`401 189/100/89`、**`403 186/109/77`**、`404 123/64/59`、`409 87/79/8`、`422 182/69/113`、`428 40/40/0`。缺口 **`80→77`**，403 来源分布 perm `67→64`（本笔三格全是 perm）。
+
+**② 登记给 `remove_worktree.sh` ③ 用的全路径（一行一个，`grep -F` 可命中）**
+
+```
+/var/tmp/qa2-403cnt-8f3a
+/var/tmp/qa2-set401-7b21
+```
+
+- `/var/tmp/qa2-403cnt-8f3a`：HEAD `1ad8b95`（merge commit，非 main 祖先 → 走「已登记」放行）。内容去向：相对 `5123b01` 只有 `A Service/tests/integration/announcements/test_403_announcements_rbac.py`，该 blob **已随 `39c479a → 2fa12f8` 入本地 main**；`Service/app vue packages` 0 行；树 `dirty=0`。分支指针 `qa2/403cnt-8f3a` 保留不动。
+- `/var/tmp/qa2-set401-7b21`：HEAD `ccefc82`（同样非 main 祖先）。内容去向：唯一内容 `authorization/test_401_settings.py` blob `371173797ac6…` **已随 `ccefc82 → 6f001ea` 入 main**；`git diff ccefc82 2fa12f8 -- Service/` 里那些文件是 main 后来别人的笔，**不是本树独有**。分支指针 `test/qa2-set401-7b21` 保留不动。
+- 两棵都要走脚本、零 `--force`；清完报「树名 / `EXIT` / ⑤ ref」。
+
+**③ 方法论：派格前先查「这格是否已被别人的分支覆盖」**
+
+BE2 自己发现 `announcements/organizations` 已被 `39c479a` 覆盖（`git show 39c479a` 里出现 3 次），主动改挑 `contacts` 5 格，避免了重复用例。**这条该固定**：派 403 格时，我给的靶子要带一句「先 `git grep <op 路径> main -- Service/tests` + 看在建分支，确认没人在写」，否则两个人会同时写同一格、白烧一轮机器（今晚已有一例：`ccefc82` 两棵树）。
+
+- BE2 的 `contacts` 5 格：`906c6af`（父 `5123b01`，2 文件 `+170/−0`，test-only、产品 0 行、`dirty=0`，扫描器同树 `403 106→111`、缺口 `80→75`，5 passed、junit 5-0-0-0、5 格 403+带权反证、真 RED `5 failed`）。**待独立计数，未登记交付。**
+
+**④ 现场（我实测）**：`main = 2fa12f8`、`worktree list` **6** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
