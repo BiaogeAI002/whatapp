@@ -23,6 +23,20 @@
     是**收尾前那一版 conftest（`26993f4`）**上的运行，**不是落地树 `f79bae3` 上的单独跑**；
     「改前基线 36.02s」是口述值、**无日志**，只作参考，不当实测引用。这一项只证明**未被连带打坏**，
     不代表清表逻辑。
+  - 更正（2026-11-27，分支 `docs-wl-ct103`）：上面那个 `102` **已作废**，现行记为
+    **`103 passed, 3 warnings in 19.72s` / `EXIT=0`**，跑在树 `f912f484…`（= `main@4c50e5b`，
+    QA 的 `4c50e5b` 检出；该树 conftest blob 也是 `9eede357…`，即 main 版夹具）。多出的 1 条来自
+    `5b367eb` 新增的 `Service/tests/integration/contracts/test_d10_message_error_code_contract.py`
+    （3 个 `def test_`）；**不能把 `102` 往上加**。该目录只出「结束态多出表 / 结束态缺失表」两行、
+    没有「起始多出表」行，属正常（不挂根 `clean_tables` 夹具），所以这一项**没有四行可引**。
+    我自查：`git diff --numstat f912f48 02ce922 -- Service packages contracts vue` = **0 行**，
+    这个数对现行 main 继续成立。**证据是本机私有底稿**
+    `/home/biaogeai002/.dsh/bot/workspace/qa-contracts-4c50/contracts-4c50e5b.xml`
+    （`tests="103"`、`time="19.715"`）—— 在仓库外、**仓库内不可复核，不作可复核证据**；
+    上面 `102` 那段原文保留不删，只作该时间点的记录。
+  - 更正段自查（绑本分支）：`TMPDIR=/var/tmp make docs-check` → exit **0**，
+    `traceability_paths_checked: 267`、`missing_relative_links: []`、`missing_traceability_paths: []`、
+    `errors: []`；`grep -c '^## ' docs/WORK-LOG.md` = **268**（与改前相同——本条只补字段、不新增条目）。
   - `retention/`（落地树 `f79bae3` 上）：**`9 passed, 2 warnings in 18.29s` / `PYTEST_EXIT=0`**，
     四行全 `[]`；`--junitxml` 解析 `tests=9 / failures=0 / errors=0 / skipped=0`；专库
     `wa_be_ct7rt_1795779091_test` 按全名清、`wa_be_%` 剩 `[]`。
