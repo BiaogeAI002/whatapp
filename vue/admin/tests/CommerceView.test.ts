@@ -19,6 +19,11 @@ function bodyButton(text: string) {
     item.textContent?.trim().startsWith(text),
   ) as HTMLButtonElement | undefined
 }
+function toasts() {
+  return Array.from(document.body.querySelectorAll('.el-message'))
+    .map(node => node.textContent ?? '')
+    .join(' | ')
+}
 async function openCheckout(wrapper: VueWrapper, quantity: number) {
   bodyButton('立即体验沙箱购买')?.click()
   await flushPromises()
@@ -141,5 +146,155 @@ describe('CommerceView sandbox purchase state machine', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled()
     expect(commerceSource).not.toContain('@wa/api-client')
     expect(commerceSource).not.toMatch(/fetch\(/)
+  })
+})
+
+describe('CommerceView terminal actions, reset and local errors', () => {
+  it('cancels the pending order and shows the cancelled terminal state', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await openCheckout(wrapper, 1)
+    bodyButton('取消订单')?.click()
+    await flushPromises()
+
+    expect(shopDemo.orders[0]?.status).toBe('cancelled')
+    expect(document.body.textContent).toContain('已取消')
+    expect(document.body.textContent).toContain('该订单已经进入终态')
+    // 终态后不能再付款：按钮已随 checkout 阶段一起消失
+    expect(bodyButton('确认模拟付款')).toBeUndefined()
+  })
+
+  it('expires the order from the checkout action instead of leaving it pending', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await openCheckout(wrapper, 1)
+    bodyButton('模拟过期')?.click()
+    await flushPromises()
+
+    expect(shopDemo.orders[0]?.status).toBe('expired')
+    expect(document.body.textContent).toContain('已过期')
+    expect(bodyButton('确认模拟付款')).toBeUndefined()
+  })
+
+  it('freezes the chosen fictional delivery profile instead of always using the first one', async () => {
+    const wrapper = render()
+    await flushPromises()
+    bodyButton('立即体验沙箱购买')?.click()
+    await flushPromises()
+
+    const south = document.body.querySelector(
+      'input[type="radio"][value="demo-delivery-south"]',
+    ) as HTMLInputElement
+    south.click()
+    await flushPromises()
+
+    bodyButton('创建沙箱订单')?.click()
+    await flushPromises()
+
+    expect(shopDemo.orders[0]?.deliverySnapshot).toMatchObject({
+      id: 'demo-delivery-south',
+      receiverLabel: '虚构收件人 B',
+      fictional: true,
+    })
+    expect(document.body.textContent).toContain('虚构收件人 B')
+  })
+
+  it('starts a fresh sandbox order after a terminal result and resets the form', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await openCheckout(wrapper, 2)
+    bodyButton('确认模拟付款')?.click()
+    await flushPromises()
+    expect(shopDemo.orders[0]?.status).toBe('paid')
+
+    // 结果页的客服入口同样只讲这张订单，且可关
+    bodyButton('联系本站客服')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('SANDBOX-0001')
+    expect(document.body.textContent).toContain('模拟支付成功')
+    wrapper.findComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+
+    bodyButton('创建新的沙箱订单')?.click()
+    await flushPromises()
+
+    // 重置只是回到商品页，不产生第二张订单
+    expect(shopDemo.orders).toHaveLength(1)
+    expect(bodyButton('立即体验沙箱购买')).toBeDefined()
+
+    bodyButton('立即体验沙箱购买')?.click()
+    await flushPromises()
+    const quantity = wrapper.find('input[name="quantity"]').element as HTMLInputElement
+    expect(Number(quantity.value)).toBe(1)
+  })
+
+  it('returns from the confirmation step to the catalog without creating an order', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    bodyButton('立即体验沙箱购买')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('订单金额快照')
+
+    bodyButton('返回商品')?.click()
+    await flushPromises()
+
+    expect(shopDemo.orders).toHaveLength(0)
+    expect(document.body.textContent).toContain('SANDBOX PRODUCT')
+    expect(document.body.textContent).not.toContain('订单金额快照')
+  })
+
+  it('shows the minimal order facts in the support drawer and lets the drawer close', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    bodyButton('本站客服')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('当前尚未创建沙箱订单')
+
+    const drawer = wrapper.findComponent({ name: 'ElDrawer' })
+    drawer.vm.$emit('update:modelValue', false)
+    await flushPromises()
+    expect(drawer.props('modelValue')).toBe(false)
+
+    await openCheckout(wrapper, 1)
+    bodyButton('本站客服')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('SANDBOX-0001')
+    expect(document.body.textContent).toContain('待付款')
+  })
+
+  it('shows the store message for a real Error and a fixed fallback for anything else', async () => {
+    const wrapper = render()
+    await flushPromises()
+    bodyButton('立即体验沙箱购买')?.click()
+    await flushPromises()
+
+    const createOrder = vi.spyOn(shopDemo, 'createOrder')
+    createOrder.mockImplementationOnce(() => {
+      throw new Error('商品版本已变化')
+    })
+    bodyButton('创建沙箱订单')?.click()
+    await flushPromises()
+
+    expect(toasts()).toContain('商品版本已变化')
+    expect(shopDemo.orders).toHaveLength(0)
+    // 失败后仍停在确认页，不会被推到收银台
+    expect(document.body.textContent).toContain('订单金额快照')
+    expect(bodyButton('确认模拟付款')).toBeUndefined()
+
+    createOrder.mockImplementationOnce(() => {
+      // 非 Error 的抛出走兜底文案
+      throw 'boom'
+    })
+    bodyButton('创建沙箱订单')?.click()
+    await flushPromises()
+
+    expect(toasts()).toContain('本地演示操作失败')
+    expect(shopDemo.orders).toHaveLength(0)
+    expect(document.body.textContent).toContain('订单金额快照')
   })
 })

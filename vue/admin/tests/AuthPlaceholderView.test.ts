@@ -125,4 +125,38 @@ describe('AuthPlaceholderView demo boundary', () => {
     expect(bodyButton('短信登录')?.disabled).toBe(true)
     expect(bodyButton('OAuth')?.disabled).toBe(true)
   })
+
+  it('binds the demo inputs in the MFA and password tabs without calling the reset APIs', async () => {
+    render()
+    await flushPromises()
+
+    tab('MFA绑定').click()
+    await flushPromises()
+    const code = Array.from(
+      document.body.querySelectorAll('.settings-form input'),
+    ).find(item => !(item as HTMLInputElement).disabled) as HTMLInputElement
+    code.value = '123456'
+    code.dispatchEvent(new Event('input'))
+    await flushPromises()
+
+    expect(code.value).toBe('123456')
+    expect(requestSpy).not.toHaveBeenCalled()
+    expect(confirmSpy).not.toHaveBeenCalled()
+
+    tab('密码重置').click()
+    await flushPromises()
+    const token = document.body.querySelector(
+      '.settings-form input[placeholder="仅演示，不输入真实令牌"]',
+    ) as HTMLInputElement
+    // 两个 tab 共用同一个演示值 ref：切过来能读到刚才输入的内容
+    expect(token.value).toBe('123456')
+    token.value = 'demo-token'
+    token.dispatchEvent(new Event('input'))
+    await flushPromises()
+
+    expect(token.value).toBe('demo-token')
+    // 输入本身不被当成真实请求：两个重置 API 仍零调用
+    expect(requestSpy).not.toHaveBeenCalled()
+    expect(confirmSpy).not.toHaveBeenCalled()
+  })
 })
