@@ -18,8 +18,22 @@ function bodyButton(text: string) {
     item => item.textContent?.trim() === text,
   ) as HTMLButtonElement | undefined
 }
+function visibleDialog(): HTMLElement {
+  const dialogs = Array.from(document.body.querySelectorAll('.el-dialog')) as HTMLElement[]
+  return dialogs.find(dialog => {
+    const overlay = dialog.closest('.el-overlay') as HTMLElement | null
+    return !!overlay && overlay.style.display !== 'none'
+  })!
+}
+function dialogControls(): string[] {
+  return Array.from(visibleDialog().querySelectorAll('input, textarea')).map(element => {
+    const item = element.closest('.el-form-item')
+    const label = item?.querySelector('.el-form-item__label')?.textContent?.trim() ?? '(未命名)'
+    return `${label}:${element.tagName === 'TEXTAREA' ? 'textarea' : 'input'}`
+  })
+}
 function dialogInputs(): HTMLInputElement[] {
-  return Array.from(document.body.querySelectorAll('.el-dialog input')) as HTMLInputElement[]
+  return Array.from(visibleDialog().querySelectorAll('input')) as HTMLInputElement[]
 }
 function setInput(element: HTMLInputElement, value: string) {
   element.value = value
@@ -60,9 +74,15 @@ describe('EgressView profiles', () => {
     bodyButton('新增出口配置')?.click()
     await flushPromises()
 
-    // 表单只有名称/端点/备注，不存在 URL、主机或端口输入
-    expect(document.body.querySelectorAll('.el-dialog input').length).toBeGreaterThan(0)
+    // 弹窗里实际可编辑的控件必须恰好是「名称 + 批准端点 + 备注」，多一个可输入地址的控件就失败
+    expect(dialogControls()).toEqual(['配置名称:input', '批准端点:input', '备注:textarea'])
     expect(document.body.textContent).toContain('不提供 URL、主机或端口输入')
+    // 端点只能来自批准清单
+    expect(operationsDemo.approvedEndpoints.map(item => item.id)).toEqual([
+      'endpoint-direct',
+      'endpoint-ap-sg',
+      'endpoint-eu-de',
+    ])
 
     setInput(dialogInputs()[0]!, '新加坡出口草稿')
     bodyButton('创建本地配置')?.click()
@@ -70,13 +90,15 @@ describe('EgressView profiles', () => {
 
     expect(document.body.textContent).toContain('已创建本地出口配置，尚未连接真实网络')
     expect(operationsDemo.egressProfiles).toHaveLength(2)
-    expect(operationsDemo.egressProfiles[1]).toMatchObject({
+    const created = operationsDemo.egressProfiles[1]!
+    expect(created).toMatchObject({
       name: '新加坡出口草稿',
       approvedEndpointId: 'endpoint-direct',
       enabled: false,
       secretConfigured: false,
       version: 1,
     })
+    expect(operationsDemo.approvedEndpoints.map(item => item.id)).toContain(created.approvedEndpointId)
   })
 
   it('toggles the enable switch with the current version and reports the bump', async () => {
@@ -103,7 +125,13 @@ describe('EgressView health checks', () => {
     bodyButton('健康检查')?.click()
     await flushPromises()
     expect(document.body.textContent).toContain('创建固定目标健康检查')
+    // 健康检查弹窗只允许一个「批准检查目标」选择器，不允许任何自由输入的目标地址
+    expect(dialogControls()).toEqual(['批准检查目标:input'])
     expect(document.body.textContent).toContain('页面不接受任意 URL')
+    expect(operationsDemo.approvedTargets.map(item => item.id)).toEqual([
+      'target-provider-health',
+      'target-public-page',
+    ])
 
     bodyButton('创建检查任务')?.click()
     await flushPromises()
@@ -113,6 +141,9 @@ describe('EgressView health checks', () => {
       targetId: 'target-provider-health',
       status: 'queued',
     })
+    expect(operationsDemo.approvedTargets.map(item => item.id)).toContain(
+      operationsDemo.egressChecks[0]!.targetId,
+    )
     expect(document.body.textContent).toContain('等待中')
 
     bodyButton('推进演示')?.click()
