@@ -18,14 +18,14 @@
 | `log_query.py` | 只读查询本地 `app.jsonl`/`error.jsonl` 及轮转文件，支持 tail、request、search、check；只输出固定安全字段 |
 | `cleanup_mysql_test_databases.py` | 默认只读盘点 `wa_*_test`：按文件元数据年龄与 MySQL 连接双条件筛选；仅显式 `--apply` 执行稳定扫描后的受控 `DROP DATABASE`，并输出删除后清单 |
 
-日志检索入口为用户目录中的 `wa-logs`。它默认读取开发配置中的 `LOG_DIR`，也支持在任意目录显式传入 `--log-dir`：
+日志检索入口：仓库内可复现的是 `python3 scripts/log_query.py`（其 `--help` 的 `prog` 名为 `wa-logs`；本机未安装 `wa-logs` 包装命令，`type -a wa-logs` 与 `find / -maxdepth 5 -name 'wa-logs*'` 均 0 命中，因此不要照抄下文旧写法）。它默认读取开发配置中的 `LOG_DIR`，也支持在任意目录显式传入 `--log-dir`：
 
 ```bash
-wa-logs tail --lines 20
-wa-logs errors --lines 20
-wa-logs request REQUEST_ID
-wa-logs search --event http_access --status 500
-wa-logs check
+python3 scripts/log_query.py tail --lines 20
+python3 scripts/log_query.py errors --lines 20
+python3 scripts/log_query.py request REQUEST_ID
+python3 scripts/log_query.py search --event http_access --status 500
+python3 scripts/log_query.py check
 ```
 
 ## 必要流程
