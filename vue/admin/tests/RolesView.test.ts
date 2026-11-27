@@ -182,4 +182,55 @@ describe('RolesView permission writes and draft guards', () => {
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/other')
   })
+
+  it('loads demo roles, filters them and saves the local draft', async () => {
+    Object.assign(authStore, { status: 'unauthenticated', session: undefined })
+    const { wrapper } = await renderWithRouter()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('客服专员')
+    const search = document.body.querySelector('input[aria-label="搜索角色"]') as HTMLInputElement
+    search.value = '只读'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('只读成员')
+    expect(wrapper.text()).not.toContain('客服专员')
+
+    search.value = 'zzz'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('没有匹配角色')
+
+    search.value = ''
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+
+    bodyButton('全选权限')?.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain('未保存')
+
+    bodyButton('清空选择')?.click()
+    await flushPromises()
+
+    bodyButton('保存本地角色')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('角色与权限已保存到本地演示')
+  })
+
+  it('shows the demo save error and blocks beforeunload while dirty', async () => {
+    Object.assign(authStore, { status: 'unauthenticated', session: undefined })
+    const { wrapper } = await renderWithRouter()
+    await flushPromises()
+
+    const input = nameInput()
+    input.value = '只读成员'
+    input.dispatchEvent(new Event('input'))
+    bodyButton('保存本地角色')?.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain('角色不能重名')
+
+    const event = new Event('beforeunload', { cancelable: true })
+    globalThis.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  })
 })
