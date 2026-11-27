@@ -1018,3 +1018,14 @@
 
 - **口径提醒**：目录可以清，**分支指针一律保留**（今晚 307 个分支一条未少）。上表最后一格的 `docs-wl-cpf` 是「先清目录、后补归档」的实例——**这说明第 ⑦ 条的执行顺序容易走反**，今后删目录前先把归档行写进 main，再动手。
 - **收工时的存活 worktree（除主检出，10 个）**：`.codex/worktrees/b323/whatsapp`（`a5eeb44` detached）、`night-shift/.../night-20261126T033714Z`（`b676aad`）、`be-ct7k2-retired-307f45d`（`4cd6019` detached）、`be2-cpf-6d21`（`d11db80`）、`be2-xdist`（分支 `feat/be2-xdist-c1`，现行 tip `9489f8c`）、`fe-contact-import`（`0fdb76d`）、`fe-contact-import-phases`（`2eaffe2`）、`fe-import2-6b28`（`00b591b`）、`qa2-apikey-red-1922`（`0759494` detached）、`qa2-mime-15e2`（`02ce922` detached）。这 10 个今晚**未动**，各自归属按归档行处理。
+
+## 四十三、2026-11-27 夜间归档（前端空断言补强 test-only + 测试QA 临时合并树）
+
+| 目录 / 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `test/fe2-assert-strength-9c1e` | `cffe29251f04e9fd1c333c1a1741c32ccadc8070` | **已合**（`--no-ff`）落地 `7c844d7ba921f0761aaec464575c5a755ff320b7`，父 `5383dd7` + `cffe2925`，合并树 `d781a2d4afadb20719fb740f852c4c9b6a69815a`；`git diff --numstat 7c844d7^1 7c844d7` = `5 2 vue/admin/tests/ConsentsView.test.ts` / `2 1 vue/admin/tests/MembersView.test.ts` / `44 1 vue/admin/tests/SettingsView.test.ts`（合计 `+51/−4`，三文件），**产品面 0 行**；三个测试文件 blob 在 main 与 tip 逐字相同。 | 已合·指针保留 | |
+| `/var/tmp/qa-fe2as-3c81`（测试QA 临时树，detached） | `8432a87`（树 `48b7bd33e664977c9b868158bc02d3c5b2fb15d2`） | 临时合并树 = `main@507377f` + merge `cffe2925`；其树与 Chief 算的 `merge-tree` 树逐字相同，故**无独有内容**，只为独立计数存在（`Test Files 3 passed / Tests 61 passed`、`PIPE_EXIT=0`）。 | 无独有内容·可清 | |
+
+- **计数（测试QA 独立跑，绑合并树 `48b7bd33`）**：`Test Files 3 passed (3)` / `Tests 61 passed (61)` / `PIPE_EXIT=0`；junit `suites=3 tests=61 failures=0 errors=0`（`SettingsView 16` / `ConsentsView 21` / `MembersView 24`）；`vue-tsc` `VUE_TSC_EXIT=0`。evidence 目录 `/home/biaogeai002/.dsh/bot/workspace/qa-fe2as-3c81/`。
+- **`③` MembersView 那条没有有效 RED，原因要留住**：它删的是**恒真断言**（fixture 无 `token` 字段，`not.toContain('member-1-token')` 永远成立），没有可破坏的产品代码；删除时已留注释「fixture 无 token 字段、该断言恒真、勿加回」。**不要把「没有 RED」当成没做完**——它恰恰是这个用例该被删的理由。
+- **归档纪律重申**：临时合并树（`8432a87` 这类）判「有无独有内容」用 `^{tree}` 与落地树的比对，不看 SHA 祖先关系；detached 树删除不动任何 ref。
