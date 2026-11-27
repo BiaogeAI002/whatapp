@@ -1834,6 +1834,19 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - 剩 3 个全是**扫描器盲区**，用例已在 main：`POST /jobs/{}/retry`（`test_job_retry_api.py:317`，经模块级 `_retry()` 发请求）、`POST /platform-jobs/{}/cancel`、`/retry`（`test_platform_job_commands.py:1013`，`parametrize("command", [...])`）。
 - 目标仍是 **40/40 且「静态展开数 == junit 展开数」逐项相等**；闭包（函数可达）+ `parametrize` 展开两样都到位才算，**扫描器放宽不算**。测试QA2 已发现 v2 有一格**多算**（`conversations/{}/assign`：该函数里的 428 断言打的是 PATCH），v3 的数据流绑定把它排除了——这正是「按函数里出现过」会多算的实证。
 
+**⚠ 更正（同日更晚，v3 判据取代 v2；我实跑，`main = 5251cd6` = `c4bbde6` + 我的本笔文档，代码面相同）**
+
+```
+v3 (scan428-v3.py)   428   40   39    1
+428 uncovered = 1
+  MISSING POST /api/v1/conversations/{param}/assign
+```
+
+- 上面 `40/37/3` 是 **v2 判据**下的实测，**已被 v3 取代**；数字变化不是扫描器放宽，而是「闭包 + 数据流」双向校正：**+3** 是把 helper 返回值与 `parametrize` 里的真实请求看见了（`jobs/{}/retry`、`platform-jobs cancel`、`platform-jobs retry`），**−1** 是把 `assign` 那格从多算中扣掉。
+- `assign` 是**真实的第 4 个缺口**，我按文件核过：`Service/app/modules/conversations/api.py:221` 的 `assign_conversation` 在 `:223` 调 `_if_match_version(request)` 且声明了 428；测试侧只有 `test_conversation_api.py:108-116` 的**读 lock 声明检查**（`"428" in schema[...]["responses"]`），**没有任何行为断言**。所以 v2 的 37 里同时含有「扫不到」（jobs/platform-jobs 两格）与「多算」（assign 一格，蹭同函数里 PATCH 的断言）。
+- **跨版本不可比**：v3 改了全部状态码行的判据，不只 428——同一棵树 `401 69→47`、`403 102→79`、`404 100→65`、`409 97→96`、`422 43→54`。所以引用这些数必须带扫描器版本，v2 与 v3 的数字不许并列成「变化趋势」。
+- `assign` 补齐后目标为 **40/40**，验收仍是静态展开与 junit 展开双向相等；`scan428-v3.py` 目前只在 `~/.dsh/bot/workspace/qa2-negcov-2358/`，**入库前 `40/40` 不可从仓库复现**（已派测试QA2 收进 `scripts/`）。
+
 **全量口径（三次有产物，全部独立解析过）**
 
 | 轮次 | 绑定 | 读数 | 证据 |
