@@ -65,24 +65,194 @@ def _operations() -> list[tuple[str, str, dict | None, bool]]:
 
 
 def test_conversation_routes_require_m_session(client):
-    for method, path, body, mutation in _operations():
-        response = client.request(
-            method,
-            path,
-            json=body,
-            headers=headers("csrf", "conversation-auth-123456") if mutation else None,
-        )
-        assert response.status_code == 401, (method, path, response.text)
-        assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+    response = client.get(
+        "/api/v1/conversations",
+        headers=None,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        "/api/v1/conversations",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        "/api/v1/conversations",
+        json={"connection_id": _UNKNOWN_ID, "contact_id": _UNKNOWN_ID},
+        headers=headers("csrf", "conversation-auth-123456"),
+    )
+    assert response.status_code == 401, (
+        "POST",
+        "/api/v1/conversations",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.get(
+        f"/api/v1/conversations/{_UNKNOWN_ID}",
+        headers=None,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        f"/api/v1/conversations/{_UNKNOWN_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.patch(
+        f"/api/v1/conversations/{_UNKNOWN_ID}",
+        json={"archived": True},
+        headers=headers("csrf", "conversation-auth-123456"),
+    )
+    assert response.status_code == 401, (
+        "PATCH",
+        f"/api/v1/conversations/{_UNKNOWN_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        f"/api/v1/conversations/{_UNKNOWN_ID}/assign",
+        json={"membership_id": _UNKNOWN_ID},
+        headers=headers("csrf", "conversation-auth-123456"),
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/conversations/{_UNKNOWN_ID}/assign",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.post(
+        f"/api/v1/conversations/{_UNKNOWN_ID}/read",
+        json={"last_message_id": _UNKNOWN_ID},
+        headers=headers("csrf", "conversation-auth-123456"),
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/conversations/{_UNKNOWN_ID}/read",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.get(
+        f"/api/v1/conversations/{_UNKNOWN_ID}/messages",
+        headers=None,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        f"/api/v1/conversations/{_UNKNOWN_ID}/messages",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    response = client.get(
+        f"/api/v1/messages/{_UNKNOWN_ID}",
+        headers=None,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        f"/api/v1/messages/{_UNKNOWN_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "AUTH_REQUIRED"
+
 
 
 def test_conversation_routes_require_route_permission(client, seed_operator):
     actor = seed_operator(codes=("tenant.read",))
-    for method, path, body, mutation in _operations():
-        request_headers = headers(actor["csrf"], "conversation-perm-123456") if mutation else None
-        response = client.request(method, path, json=body, headers=request_headers)
-        assert response.status_code == 403, (method, path, response.text)
-        assert response.json()["error"]["code"] == "FORBIDDEN"
+    response = client.get(
+        "/api/v1/conversations",
+        headers=None,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        "/api/v1/conversations",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        "/api/v1/conversations",
+        json={"connection_id": _UNKNOWN_ID, "contact_id": _UNKNOWN_ID},
+        headers=headers(actor["csrf"], "conversation-perm-123456"),
+    )
+    assert response.status_code == 403, (
+        "POST",
+        "/api/v1/conversations",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.get(
+        f"/api/v1/conversations/{_UNKNOWN_ID}",
+        headers=None,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        f"/api/v1/conversations/{_UNKNOWN_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.patch(
+        f"/api/v1/conversations/{_UNKNOWN_ID}",
+        json={"archived": True},
+        headers=headers(actor["csrf"], "conversation-perm-123456"),
+    )
+    assert response.status_code == 403, (
+        "PATCH",
+        f"/api/v1/conversations/{_UNKNOWN_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        f"/api/v1/conversations/{_UNKNOWN_ID}/assign",
+        json={"membership_id": _UNKNOWN_ID},
+        headers=headers(actor["csrf"], "conversation-perm-123456"),
+    )
+    assert response.status_code == 403, (
+        "POST",
+        f"/api/v1/conversations/{_UNKNOWN_ID}/assign",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.post(
+        f"/api/v1/conversations/{_UNKNOWN_ID}/read",
+        json={"last_message_id": _UNKNOWN_ID},
+        headers=headers(actor["csrf"], "conversation-perm-123456"),
+    )
+    assert response.status_code == 403, (
+        "POST",
+        f"/api/v1/conversations/{_UNKNOWN_ID}/read",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.get(
+        f"/api/v1/conversations/{_UNKNOWN_ID}/messages",
+        headers=None,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        f"/api/v1/conversations/{_UNKNOWN_ID}/messages",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+    response = client.get(
+        f"/api/v1/messages/{_UNKNOWN_ID}",
+        headers=None,
+    )
+    assert response.status_code == 403, (
+        "GET",
+        f"/api/v1/messages/{_UNKNOWN_ID}",
+        response.text,
+    )
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
 
 
 def test_conversation_openapi_reads_allow_m_or_k_and_writes_are_m_only():

@@ -85,22 +85,60 @@ def test_unknown_malformed_and_http_methods_never_accept_k(
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "AUTH_REQUIRED"
 
-    for method, path in (
-        ("POST", "/api/v1/connections"),
-        ("PATCH", f"/api/v1/connections/{k_setup['connections'][0]['id']}"),
-        ("GET", "/api/v1/provider-configs"),
-        ("POST", "/api/v1/api-keys"),
-    ):
-        response = client.request(
-            method,
-            path,
-            json={} if method in {"POST", "PATCH"} else None,
-            headers=k_headers(
-                k_setup["secret"],
-                **{"If-Match": '"1"'},
-            ),
-        )
-        assert response.status_code == 401, (method, path, response.text)
+    response = client.post(
+        "/api/v1/connections",
+        json={},
+        headers=k_headers(
+            k_setup["secret"],
+            **{"If-Match": '"1"'},
+        ),
+    )
+    assert response.status_code == 401, (
+        "POST",
+        "/api/v1/connections",
+        response.text,
+    )
+
+    response = client.patch(
+        f"/api/v1/connections/{k_setup['connections'][0]['id']}",
+        json={},
+        headers=k_headers(
+            k_setup["secret"],
+            **{"If-Match": '"1"'},
+        ),
+    )
+    assert response.status_code == 401, (
+        "PATCH",
+        f"/api/v1/connections/{k_setup['connections'][0]['id']}",
+        response.text,
+    )
+
+    response = client.get(
+        "/api/v1/provider-configs",
+        headers=k_headers(
+            k_setup["secret"],
+            **{"If-Match": '"1"'},
+        ),
+    )
+    assert response.status_code == 401, (
+        "GET",
+        "/api/v1/provider-configs",
+        response.text,
+    )
+
+    response = client.post(
+        "/api/v1/api-keys",
+        json={},
+        headers=k_headers(
+            k_setup["secret"],
+            **{"If-Match": '"1"'},
+        ),
+    )
+    assert response.status_code == 401, (
+        "POST",
+        "/api/v1/api-keys",
+        response.text,
+    )
 
 
 def test_resource_scope_filters_list_and_detail(

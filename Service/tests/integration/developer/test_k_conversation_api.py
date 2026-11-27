@@ -429,25 +429,80 @@ def test_messages_key_cannot_write_or_read_reply_bases(
         **{"If-Match": '"1"'},
     )
 
-    for method, path, body in (
-        ("POST", "/api/v1/conversations", {}),
-        ("PATCH", f"/api/v1/conversations/{conversation_id}", {}),
-        ("POST", f"/api/v1/conversations/{conversation_id}/assign", {}),
-        (
-            "POST",
-            f"/api/v1/conversations/{conversation_id}/read",
-            {"last_message_id": message_id},
-        ),
-        (
-            "GET",
-            f"/api/v1/conversations/{conversation_id}/reply-bases",
-            None,
-        ),
-        ("POST", f"/api/v1/conversations/{conversation_id}/messages", {}),
-        ("GET", "/api/v1/api-keys", None),
-    ):
-        response = client.request(method, path, json=body, headers=headers)
-        assert response.status_code == 401, (method, path, response.text)
+    response = client.post(
+        "/api/v1/conversations",
+        json={},
+        headers=headers,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        "/api/v1/conversations",
+        response.text,
+    )
+
+    response = client.patch(
+        f"/api/v1/conversations/{conversation_id}",
+        json={},
+        headers=headers,
+    )
+    assert response.status_code == 401, (
+        "PATCH",
+        f"/api/v1/conversations/{conversation_id}",
+        response.text,
+    )
+
+    response = client.post(
+        f"/api/v1/conversations/{conversation_id}/assign",
+        json={},
+        headers=headers,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/conversations/{conversation_id}/assign",
+        response.text,
+    )
+
+    response = client.post(
+        f"/api/v1/conversations/{conversation_id}/read",
+        json={"last_message_id": message_id},
+        headers=headers,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/conversations/{conversation_id}/read",
+        response.text,
+    )
+
+    response = client.get(
+        f"/api/v1/conversations/{conversation_id}/reply-bases",
+        headers=headers,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        f"/api/v1/conversations/{conversation_id}/reply-bases",
+        response.text,
+    )
+
+    response = client.post(
+        f"/api/v1/conversations/{conversation_id}/messages",
+        json={},
+        headers=headers,
+    )
+    assert response.status_code == 401, (
+        "POST",
+        f"/api/v1/conversations/{conversation_id}/messages",
+        response.text,
+    )
+
+    response = client.get(
+        "/api/v1/api-keys",
+        headers=headers,
+    )
+    assert response.status_code == 401, (
+        "GET",
+        "/api/v1/api-keys",
+        response.text,
+    )
 
 
 def test_k_conversation_reads_are_audited(
