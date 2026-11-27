@@ -100,6 +100,19 @@ function buttonByText(text: string): HTMLButtonElement | undefined {
   ) as HTMLButtonElement | undefined
 }
 
+function buttonOrThrow(text: string): HTMLButtonElement {
+  const button = buttonByText(text)
+  if (!button) throw new Error(`找不到按钮：${text}`)
+  return button
+}
+
+function descriptionValue(label: string): string | undefined {
+  const labelCell = Array.from(document.querySelectorAll('.el-descriptions__label')).find(
+    node => node.textContent?.trim() === label,
+  )
+  return (labelCell?.nextElementSibling as HTMLElement | null)?.textContent?.trim() ?? undefined
+}
+
 function seedSession(permissions: string[]) {
   Object.assign(authStore, {
     status: 'authenticated',
@@ -192,7 +205,6 @@ describe('ConversationView 列表与详情', () => {
     })
 
     const select = wrapper.findAllComponents({ name: 'ElSelect' })[0]
-    expect(select).toBeDefined()
     select.vm.$emit('update:modelValue', 'waiting')
     select.vm.$emit('change', 'waiting')
     await flushPromises()
@@ -212,9 +224,7 @@ describe('ConversationView 接手与状态流转', () => {
     render()
     await flushPromises()
 
-    const claim = buttonByText('接手')
-    expect(claim).toBeDefined()
-    claim!.click()
+    buttonOrThrow('接手').click()
     await flushPromises()
 
     expect(api.claimVisitorConversation).toHaveBeenCalledWith('conv-open-1', 1)
@@ -241,7 +251,7 @@ describe('ConversationView 接手与状态流转', () => {
 })
 
 describe('ConversationView 回复', () => {
-  it('发送时带 client_message_id 与 trim 后正文，成功后新消息进入消息流并把版本加一', async () => {
+  it('发送时带 client_message_id 与 trim 后正文，成功后消息进流，且下一次状态操作带退进后的 version', async () => {
     vi.spyOn(api, 'listVisitorConversations').mockResolvedValue({
       data: [assignedConversation],
       page: { limit: 20, next_cursor: null },
@@ -272,10 +282,9 @@ describe('ConversationView 回复', () => {
     await wrapper.find('textarea').setValue('  已为您安排  ')
     await flushPromises()
 
-    const send = buttonByText('发送')
-    expect(send).toBeDefined()
-    expect(send!.disabled).toBe(false)
-    send!.click()
+    const send = buttonOrThrow('发送')
+    expect(send.disabled).toBe(false)
+    send.click()
     await flushPromises()
 
     expect(api.sendVisitorMessage).toHaveBeenCalledWith('conv-assigned-1', {
@@ -284,7 +293,16 @@ describe('ConversationView 回复', () => {
     })
     expect(bodyText()).toContain('已为您安排')
     expect(bodyText()).toContain('#6')
-    expect(bodyText()).toContain('消息版本')
+
+    // 发送成功后 selected.version 退进 1（5 → 6）。只断言「消息版本」这个标签是恒真的，
+    // 删掉 L179 的 version+1 也不会红；改为验证下一次状态操作带出的新值。
+    vi.spyOn(api, 'waitVisitorConversation').mockResolvedValue({
+      data: { ...assignedConversation, status: 'waiting', version: 7 },
+      trace_id: 'wait-after-send',
+    })
+    buttonOrThrow('等待访客').click()
+    await flushPromises()
+    expect(api.waitVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 6)
   })
 
   it('发送失败时把正文放回输入框并显示错误，不让用户重打', async () => {
@@ -317,12 +335,14 @@ describe('ConversationView 回复', () => {
 describe('ConversationView 状态流转 CAS 版本', () => {
   function seedAssigned() {
     vi.spyOn(api, 'listVisitorConversations').mockResolvedValue({
+      // list 里是 version 5
       data: [assignedConversation],
       page: { limit: 20, next_cursor: null },
       trace_id: 'assigned-list',
     })
     vi.spyOn(api, 'getVisitorConversation').mockResolvedValue({
-      data: assignedConversation,
+      // detail 故意给 7：列表 5 / 详情 7 才能证明 CAS 取的是详情那份数据
+      data: { ...assignedConversation, version: 7 },
       trace_id: 'assigned-detail',
     })
   }
@@ -339,10 +359,34 @@ describe('ConversationView 状态流转 CAS 版本', () => {
     buttonByText('等待访客')!.click()
     await flushPromises()
 
-    expect(api.waitVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 5)
+    expect(api.waitVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 7)
     expect(bodyText()).toContain('等访客')
     expect(buttonByText('等待访客')).toBeUndefined()
     expect(buttonByText('解决')).toBeDefined()
+  })
+
+  it('等待访客成功后，下一次「解决」用响应里返回的 version 6，而不是旧的 7', async () => {
+    seedAssigned()
+    vi.spyOn(api, 'waitVisitorConversation').mockResolvedValue({
+      data: { ...assignedConversation, status: 'waiting', version: 6 },
+      trace_id: 'wait',
+    })
+    vi.spyOn(api, 'resolveVisitorConversation').mockResolvedValue({
+      data: { ...assignedConversation, status: 'resolved', version: 7 },
+      trace_id: 'resolve',
+    })
+
+    render()
+    await flushPromises()
+    buttonOrThrow('等待访客').click()
+    await flushPromises()
+    expect(api.waitVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 7)
+
+    // 链式校验：响应里的 6 必须被存下来，下一次操作要用它，而不是沿用 7
+    buttonOrThrow('解决').click()
+    await flushPromises()
+    expect(api.resolveVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 6)
+    expect(bodyText()).toContain('已解决')
   })
 
   it('解决：带当前 version 调 resolveVisitorConversation，成功后解决按钮消失', async () => {
@@ -357,7 +401,7 @@ describe('ConversationView 状态流转 CAS 版本', () => {
     buttonByText('解决')!.click()
     await flushPromises()
 
-    expect(api.resolveVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 5)
+    expect(api.resolveVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 7)
     expect(bodyText()).toContain('已解决')
     expect(buttonByText('解决')).toBeUndefined()
     expect(buttonByText('等待访客')).toBeUndefined()
@@ -376,7 +420,7 @@ describe('ConversationView 状态流转 CAS 版本', () => {
     buttonByText('关闭')!.click()
     await flushPromises()
 
-    expect(api.closeVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 5)
+    expect(api.closeVisitorConversation).toHaveBeenCalledWith('conv-assigned-1', 7)
     expect(bodyText()).toContain('已关闭')
     expect(buttonByText('关闭')).toBeUndefined()
 
@@ -390,12 +434,14 @@ describe('ConversationView 状态流转 CAS 版本', () => {
 describe('ConversationView 转交与独立已读', () => {
   function seedAssigned() {
     vi.spyOn(api, 'listVisitorConversations').mockResolvedValue({
+      // list 里是 version 5
       data: [assignedConversation],
       page: { limit: 20, next_cursor: null },
       trace_id: 'assigned-list',
     })
     vi.spyOn(api, 'getVisitorConversation').mockResolvedValue({
-      data: assignedConversation,
+      // detail 故意给 7：列表 5 / 详情 7 才能证明 CAS 取的是详情那份数据
+      data: { ...assignedConversation, version: 7 },
       trace_id: 'assigned-detail',
     })
   }
@@ -411,15 +457,14 @@ describe('ConversationView 转交与独立已读', () => {
 
     render()
     await flushPromises()
-    expect(buttonByText('转交')).toBeDefined()
-    buttonByText('转交')!.click()
+    buttonOrThrow('转交').click()
     await flushPromises()
 
     expect(confirm).toHaveBeenCalled()
     expect(api.transferVisitorConversation).toHaveBeenCalledWith(
       'conv-assigned-1',
       { membership_id: 'member-other' },
-      5,
+      7,
     )
   })
 
@@ -438,7 +483,7 @@ describe('ConversationView 转交与独立已读', () => {
     expect(api.markVisitorConversationRead).toHaveBeenCalledWith('conv-assigned-1', {
       message_id: 'msg-member-1',
     })
-    expect(bodyText().replace(/\s+/g, '')).toContain('本人已读9')
+    expect(descriptionValue('本人已读')).toBe('9')
   })
 
   it('隐藏此前：用最新消息 id 调 hideVisitorMessages，成功后消息流清空', async () => {
@@ -501,10 +546,9 @@ describe('ConversationView 权限决定的数据源与可写性', () => {
     await wrapper.find('textarea').setValue('不是负责人不该能发')
     await flushPromises()
 
-    const send = buttonByText('发送')
-    expect(send).toBeDefined()
-    expect(send!.disabled).toBe(true)
-    send!.click()
+    const send = buttonOrThrow('发送')
+    expect(send.disabled).toBe(true)
+    send.click()
     await flushPromises()
     expect(sendSpy).not.toHaveBeenCalled()
   })
