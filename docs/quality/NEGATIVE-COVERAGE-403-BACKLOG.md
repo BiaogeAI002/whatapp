@@ -276,3 +276,48 @@ client.get(url)                                  # 扫描器记 0 格
   403 只可能来自 `contacts.import` 门。
 * `privacy-requests` 两格（`f68a308`）：同一批里 `requester`（持码）走 202+MFA、
   `reader`（零权限）走 200——helper 两个分支都在同一次运行里被走到。
+
+## 8. 剩余 10 格的可达性定性（快照 @ `96eb346`，403 `186/176/10`）
+
+判定方法：逐格读 handler 的第一句 guard，确认它**无条件执行**（不是共享样板
+`ERROR_RESPONSES` 声明出来的）。结论：**10 格全部可达，没有一格需要退回
+「不可达 / 共享样板」**。所以这 10 格可以直接派单写用例，不必再用“盲区”这个词。
+
+共性：
+
+* 期望一律 `403 + code == "FORBIDDEN"`；权限门文案 `权限不足`
+  （`identity/api.py:175-179`；workspace 同码同文案的 `_require_tenant_read` 在
+  `workspace/api.py:35-39`），Origin 门文案 `Origin 校验失败`（`identity/api.py:203-217`）。
+* 负向 actor：M 面用同租户「零权限成员」或「只持一个无关码的成员」，登录直接 200（§7.5）；
+  P 面用 `platform_actor_factory(permissions=(...))`（`platform_jobs/conftest.py:25`，
+  自带 `202 → MFA verify`），CSRF 走 `GET /platform-auth/csrf`。
+* RED 写法：**不要删 guard 行**（会把依赖解包一起弄坏）；把该格的权限码改成负向 actor
+  恰好持有的那个码，门放行后只让这一格红。落点是门后的下一道门（多为 404/500），不是放行。
+
+| # | 端点 | 门（文件:行） | 构造 | RED 锚点（count=1） |
+| --- | --- | --- | --- | --- |
+| 1 | `GET /conversations/{id}/reply-bases` | `conversations/api.py:289` `_guard(…, "messages.read")` | 同租户零权限成员；id 合法 UUID | 码改 `files.read`，锚点带 `row = outbound.list_reply_bases(` |
+| 2 | `GET /dashboard` | `workspace/api.py:42` `_require_tenant_read(_actor(request))` | 零权限成员（缺 tenant.read） | 整行改 `_actor(request)`，锚点带 `# T10` |
+| 3 | `GET /products` | `workspace/api.py:64` 同门 | 同上 | 锚点带 `return SingleEnvelope(data=list(PRODUCT_CATALOG)` |
+| 4 | `PUT /file-uploads/{token}` | `files/api.py:176` `_guard(…, "files.write", mutation=True)` | 持 `files.read` 的成员；带 Origin+CSRF（权限门在 check_csrf 之前） | 码改 `files.read`，锚点带 `raw_length` 两行 |
+| 5 | `POST /files/{id}/complete` | `files/api.py:203` 同码 | body `{"sha256": <64 hex>}` 合法 | 码改 `files.read`，锚点带 `data = service.complete_file(` |
+| 6 | `GET /message-attachments` | `files/api.py:341` `_guard(…, "messages.send")` | 持 `files.read` 的成员 | 码改 `files.read` |
+| 7 | `POST /messages/{id}/attachment-tickets` | `conversations/api.py:379` `_guard(…, "messages.read", mutation=True)` | 持 `files.read` 的成员；带 Origin+CSRF | 码改 `files.read`；**同文件 `:242` 有同串一处**，锚点必须带 `data = issue_message_attachment_download_ticket(` 才 count=1 |
+| 8 | `GET /platform-jobs/{id}` | `platform_jobs/api.py:111` `_require_permission(…, "platform.jobs.read")` | P 面持 `platform.tenant.update` 的成员 | 码改 `platform.tenant.update`，锚点带 `data=service.get_platform_job(` |
+| 9 | `GET /platform-runtime-logs` | `runtime_logs/api.py:28` `_require_permission(…, "platform.runtime_logs.read")` | 同 P 面缺码成员 | 码改 `platform.tenant.update` |
+| 10 | `POST /auth/password-resets/confirm` | `identity/api.py:507` `if not same_origin(request)` | 无需会话（`security: []`）；body `{"token": 1..256 字符, "new_password": 1..128 字符}` 合法；`Origin: https://evil.example` | `if not same_origin(request):` → `if False:`，锚点带 `reset_svc.confirm_reset(body.token, body.new_password)` |
+
+两处易错点，单独记：
+
+* 第 10 格**不能**用 `authorization/test_403_auth_origin.py` 里 `/auth/password-resets`
+  的既有覆盖顶替——扫描器按「方法 + 路径」精确匹配，`/confirm` 是另一个端点。
+  它是这 10 格里唯一由 Origin 门（而非权限门）给出的 403。
+* 第 7 格的 RED 锚点若不延长，会命中 `conversations/api.py:242` 与 `:379` 两处；
+  只红一格不代表锚点唯一，必须先打印 `count` 再动手（§7.4 的自检要求）。
+
+派单分批（按 actor 复用，最省构造）：
+
+1. `workspace` 两格（同一 `_require_tenant_read`，一个零权限 actor 覆盖）；
+2. `files` 三格 + `conversations` 两格（M 面，一个持 `files.read` 的 actor 覆盖 4/5/6/7）；
+3. `platform_jobs` + `runtime_logs` 两格（P 面，一个持 `platform.tenant.update` 的成员）；
+4. `password-resets/confirm` 单独一格（不需要 actor，最快出货）。
