@@ -9,6 +9,10 @@
 #   而且 merge 也会落到那棵树的分支而不是 main。脚本因此先校验当前 toplevel 就是
 #   `git worktree list` 的第一条（主检出根），不是就 exit 2，什么都不动。
 #
+#   为什么取第一行：git 把主检出固定列在 `worktree list` 的首位、linked worktree 随后
+#   （git-worktree(1) 的格式约定，不是本脚本的假设）。所以这里不写死路径——主检出换目录
+#   也不会误拒；换成别的取法（按 branch 名猜、比对 HEAD 等）都会在主检出切换时失效。
+#
 # 退出码：
 #   0  合并成功，且合后六行扫描两遍逐位相同
 #   1  git merge 失败（冲突等），main 停在合并前或冲突态，需人工处理
