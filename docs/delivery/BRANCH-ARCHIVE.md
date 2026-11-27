@@ -5613,3 +5613,33 @@ main = f0dca08f19414d732cf15f4a0f63f534cea9cfe8
 **⑤ 一条正面例子**：后端BE 报「目录级跑出现 1 个 F，先定位再报，如果是我的改动引起就不是机械修」——**这是 lint 机械修该有的反应**：机械修若把用例改坏，一跑就现形；先定位、后报，别先改。
 
 **⑥ 现场（我实测）**：`main = 4f9aea0`；`worktree` 17（含主检出）；`/` 70%。
+
+## §181 · 2026-11-28 20:3x · **lint 修复的「文件→负责人」映射**（39 条 / 14 文件 / 4 人，**零重叠**）；两条防「修坏」规则；main 唯一红继续；Ops 目标改定
+
+**① 映射表（ruff 实测 + 分支实测双向核对；一人一文件，两两不相交）**
+
+| 负责人 | 条数 | 文件（条数） | 分支现状 |
+| --- | --- | --- | --- |
+| 测试QA | 4 | `identity/test_403_tenant_mfa_origin.py` 2、`identity/test_403_platform_mfa_origin.py` 2 | `qa/ruff-mfa-8d31 @ 75e5738`（merge-base `4f9aea0`，实测恰这 2 文件、10 行） |
+| 测试QA2 | 6 | `authorization/test_403_auth_origin.py` 2、`web_support/test_403_visitor_conversations.py` 1、`…_part2.py` 3 | `qa2/rufftf-9a3c @ a204c11`（merge-base `5e07411`，实测恰 3 文件、19 行） |
+| 后端BE2 | 8 | `validation/identity/test_platform_tenants_422.py` 8 | 待报新 tip |
+| 后端BE | 21 | `identity/test_403_platform_tenants_ops.py` 8、`campaigns/test_403_campaigns.py` 4、`campaigns/test_403_templates_presets.py` 3、`announcements/test_403_announcements_rbac.py` 2、`announcements/test_404_announcements.py` 1、`keywords/test_404_keywords.py` 1、`identity/test_session_admin.py` 1、`exports/test_download_tickets.py` 1 | 树 `/var/tmp/be-ruff-232a3975`，分支 tip 仍 `b9f5e18`（**尚未提交**） |
+
+- **重叠判定的方法要先对**：必须按各自 `merge-base` 算 `git diff --name-only`；对 `main` 算会把 main 侧新增的文件误当成本支改动（我第一遍就这么错了，看到「每支都改了 ledger 和 cleanup 文件」）。
+- 实测交集：`qa/ruff-mfa-8d31` 的 2 文件 ∩ `qa2/rufftf-9a3c` 的 3 文件 = **∅**；BE2 与 BE 的文件集合也不相交。
+
+**② 两条防「修坏」规则（Chief 给，我记死）**
+
+- **`F401`/`F811` 一律不许直接删**：测试里的「未使用 import」很可能是 conftest fixture 的重导出，删了会 collection error 或丢 fixture；正确做法是**显式 `as` 重导出**或合并 import 块（BE 已用此法把自己文件清零）。
+- **每笔必须证明行为没变，三件齐**：修后该目录**逐文件 `def test_` 数与修前相同**、**junit 的 tests 数相同**、**`pytest --collect-only` 能正常收集**。缺一件不算机械修复。样板：BE 那笔「15 个文件 `assert ` 次数 `336 → 336`」。
+
+**③ 我合并时的核对（写死）**
+
+- 不看总数 39→0，而是**逐文件看对应那段是否归零**，再**抽两处 diff 看形态**（是 import 形态，还是用例被揉、断言被删）。
+- 同文件若重叠：**以作者本人那笔为准，另一笔退掉**，避免两个 import 块冲突。
+
+**④ main 状态**：**唯一红仍是 `tests` 的 ruff 39 条**。要主张「main 绿」，必须同时给三个数——`docs-check`、`ruff`、六行；少一个都不算。
+
+**⑤ Ops 目标改定（Chief 采纳，取代固定 16）**：**空壳 = 0 定为硬规则**（谁合完谁当回合清，Ops 每轮扫一遍）；**总数不设死数字**，改为「≤ 在飞任务数 + 3」（今晚 15 在飞 → 合理区间 17–18）；**盘 ≤70% 只作告警线**。理由：现存树的 birth 全在 35 分钟窗内，固定 16 会逼人去关正在用的树。
+
+**⑥ 现场（我实测）**：`main = 5e07411`（台账笔，代码面 = `4f9aea0`）；`worktree` 17；`/` 70%。
