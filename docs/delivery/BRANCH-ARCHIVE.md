@@ -1111,3 +1111,9 @@
   | 不传 `-n` | `9 passed` / 13.97s / exit 0；四行全在；`SKIPPED` **0** 次 |
   **两遍归一化耗时后 diff 为空** ⇒ 文档那句「`-n 0` 是进程内跑、`numprocesses=0`、不进该分支、四行照常」**成立，不需要改文档**。这是「文档声明可被一次跑推翻、结果没被推翻」的正面记录，不是自证。
 - 库 `wa_qa_n0_7b15_1795785359_test` 跑完 `conns=0` 按全名 DROP，`%!_test` 回查 `[]`。
+
+## 五十、2026-11-27 夜间归档（夜班遗留 worktree：**内容清零，目录保留**）
+
+| 路径 | HEAD | 内容去向 / 判定 | 状态 | 清零日期 |
+| --- | --- | --- | --- | --- |
+| `/home/biaogeai002/desktop/worker-space/night-shift/worktrees/night-20261126T033714Z` | `b676aadb806612c8b04dab7d77cdc98a2b50fc83` | **4 处未提交改动判陈旧、已清零**（逐文件比对，不看“看起来旧”）：① `test_d10_message_error_code_contract.py` 与 main **逐字节相同**（worktree 独有行数 0）；② `docs/WORK-LOG.md` 6 行、`docs/api/API-CONTRACT.md` 8 行、`docs/delivery/DEBT-LEDGER.md` 4 行是 worktree 独有，但都是 **11-26 旧口径**（如契约计数 `204 operations / 257 schemas`，现行 205/262；D10 error_code 那条 main 已有 `5b367eb` 落地版）。全量 patch 备份：`/home/biaogeai002/.dsh/bot/workspace/backup/night-shift-wt-20261126T033714Z-20261128.patch`，**15287 字节**、`sha256 a8eb2d2aa1d1b673e655c8bf2ef4db9d71a42355562732c5b183c4ebedaa20cf`；还原后 `git status --porcelain` 为空。 | **目录仍在、内容已清零**（不是删除） | 2026-11-27 |
