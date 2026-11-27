@@ -1485,3 +1485,19 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - **两次计数是独立的，别当成一次**：测试QA2 自跑 `23 passed`（其 junit 在 `/var/tmp`，仓库外、不作证据）；测试QA 在 `b279ee7c` 上**自己另跑一遍** `23 passed / exit 0`、junit `23-0-0-0`，8 条 nodeid 全 `ok`，且**没有引用对方 junit**。两个数一致才作合并依据。
 - 一处接收口径：junit 里 nodeid 的引号会转义成 `&quot;`，`[...]` 参数化身份不变，按转义后的原文认即可，不要因为看到 `&quot;` 就判成「名字对不上」。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十五、2026-11-28 凌晨归档（`qa/ann428-5d17` 判「内容已全在 main」；测试QA 函数覆盖计数树授权；`23` 与 `24` 的差）
+
+授权：Chief 派单（2026-11-28 02:0x）。本节三件事：确认一笔不是新贡献、销账核对、给测试QA 的计数树授权。
+
+| # | 路径 | HEAD | 树 | uniq / 祖先 | cwd_hits | 处置 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/qa-ann428-5d17`（`qa/ann428-5d17`） | `ab5f7a30d5c02c39755588907cf1c14c2ea75add` | `b279ee7c…` | **1 / no**（临时合并笔） | **0** | ⚠️ **判「内容已全在 main」，不是新贡献**；但**目录仍在**（§64 第 2 行授权有效，等执行者按全名清） |
+| 2 | `/var/tmp/fe2-cov-3d51`（前端FE2 函数覆盖树） | `243d29edb99a6f2cc8bf38a2c317b32742c1e8d3` | — | **0 / YES**（随 `809da49`） | **0** | ✅ §64 第 3 行授权有效，目录仍在，等执行者清 |
+| 3 | `/var/tmp/qa-covfn-3d51`（测试QA 的函数覆盖计数树） | `809da49…`（= 判定时点 main） | `24481d8c74272d887c92b34dab36d5dd5bebe07b` | **0 / YES** | **0** | ✅ **可清**：`git diff main..HEAD` 0 行；证据已落在 `809da49` 上（11 条 = `LayoutView` 6 + `RolesView` 5，blob `b7361ee6…` / `33deaad5…`） |
+
+- **「已全在 main」我按同一判据核过**：`qa/ann428-5d17` 的 `git diff` 对 main 只列出 main 领先的内容（§64 记过 `26 0` docs + `128 0` + `51 0`），反向为空 ⇒ 该临时合并笔**没有独有内容**，再提一遍都算重复。
+- **一处「说已清、实测还在」**：Chief 说这棵树已经 `remove` 了，我 02:0x 实测 `/var/tmp/qa-ann428-5d17` **仍然存在**（HEAD `ab5f7a3`、`uniq=1`、`hits=0`）。**归档以实测为准**：授权不变，但销账要等 `ls` 不到再记 GONE——同 §61 那次「活状态快照」的教训。
+- **`23` 与 `24` 的差已定位（可复算）**：`Service/tests/integration/announcements/` 下有**两个**测试文件——`test_announcements_api.py`（17 个 `def test_`，含参数化 ⇒ junit 单文件 **23** 例）与 `test_rev26_announcements_migration.py`（1 个 `def test_`）。所以 `24 passed` 是**目录级**跑的（23 + 1），`23 passed` 是**单文件级**。以后报这条数必须写「单文件 23 / 目录 24」，否则两个都对却被当成打架。
+- 覆盖率文档的批量重绑仍未做（`593` 已标过期；`81 files / 612 tests` 仍等待测试QA 独立数），测试QA 已说明等路由那笔落地后一次做全量，不在本轮单起。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
