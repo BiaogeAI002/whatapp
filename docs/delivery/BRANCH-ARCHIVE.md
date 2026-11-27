@@ -3657,3 +3657,31 @@ QA 说「两处行级要改」（`POST /auth/mfa/verify`、`POST /auth/password-
 - `39c479a`（BE 403 样板 3 格）：**待 QA2 独立计数**；合后 `403 80→77`（`announcements` 三格清零）。未登记交付。
 - `403` 缺口 80 格的施工靶子已由 QA 的模块表给出（`visitor-conversations 10`、`connections 9`、`auth 8`、`settings 6`…），BE/BE2 按表领格，不必猜。
 - 现场：`main = 5123b01`、`worktree list` **5** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §135 · 2026-11-28 11:2x · 403 分类更正为 **perm 67 / origin 9 / csrf 2 / biz 2**（分母仍 80）；判据按「反证怎么造」而非函数名
+
+**① 更正 §134 的分布（分母 80 不变）**
+
+| 来源 | §134 | 本条（定稿） | 差异 |
+| --- | --- | --- | --- |
+| perm | 65 | **67** | `GET /dashboard`、`GET /products`（`workspace/api.py:36-37` 内联权限判断）从 biz 移入 |
+| origin | 9 | 9 | auth 5 + platform-auth 4 |
+| csrf | 2 | 2 | `identity/api.py:363`、`:381` |
+| biz | 4 | **2** | 只剩 `file-downloads` 两格（`DOWNLOAD_SUBJECT_MISMATCH`） |
+| 合计 | 80 | **80** | 一致 |
+
+- 之所以是「更正」而不是「改 §134 原文」：`e192650` 已在本地 main，**已合提交不改**（禁 amend），以本条为准。
+- **判据**：分类看**反证怎么造**，不看函数名。`workspace` 那两格虽然不叫 `_require_permission`，反证仍是「换带 `tenant.read` 的 actor → 2xx」，与 perm 同形 → 归 perm。
+- QA 扫了全仓同类内联判定：除 `workspace/api.py` 一处，只有 `operations/backup.py:445`，而那里查的是 `alembic_version` 表、不产 403 → **没有第三处需要改判**。
+
+**② csrf 那 2 格的反证是「双条件」，不能只给 token**
+
+`check_csrf` 内部第一句就是 `same_origin`，所以 `switch-tenant`/`mfa/step-up` 的反证必须**同源 Origin + 正确 `X-CSRF-Token` 同时满足**才可能到 200；只给 token 不给同源，仍然 403。表头已把这条写成注释。
+
+- 这条与 §132② 的四类反证口径是同一条原则的细化：**反证不是「随便给点合法的东西」，而是「把这一格的触发条件精确满足掉」**。
+
+**③ `39c479a` 的预期增量（QA2 已扫出，待她的完整计数回执）**
+
+`403 106→109`、缺口 `80→77`、其余五行逐位不变；合后 perm 相应 `67→64`。**仍按「未登记交付」处理**，等 QA2 的 junit 四行 + 3 条 nodeid + 「三格是有效会话非未登录」三项齐了再说。
+
+**④ 现场（我实测）**：`main = e192650`、`worktree list` **5** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
