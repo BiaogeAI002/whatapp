@@ -91,6 +91,8 @@
 | --- | --- | --- | --- | --- |
 | FLK-1 | `Service/tests/integration/campaigns/test_f11_01a_api.py::test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement` | C/G1 迁移回归首跑出现 1 failed（campaigns 49 passed / 1 failed）；同用例单独复跑 **1 passed**。 | 并发时序抖动，**不算 C 的失败计数**，也不把单跑通过写成“已修复”；A 阶段曾出现同类抖动。 | 归类已知 flake；若再复现，单独隔离并补复现步骤（并发窗口/数据库隔离），本批不改代码。证据：BE `4edc177` 回归回执；QA C 定向 1 passed + contracts 59 passed（不含 campaigns 全目录）。  **新数据点（2026-11-26，E5b `d5ed768`）**：首轮 74 例中该用例撞 MySQL **1213 死锁**（1 failed），同库隔离串行重跑 **5/5 通过**；该用例走的 `FOR UPDATE` 回读路径与 main 逐字一致、E5b 本笔未改它。Chief 判**既有并发 flake**，不计本笔失败、不作阻塞；QA 复验遇同现象需自行判断一次、不得引用 BE 结论。仍不据此改代码。 |
 
+| FLK-2 | `vue/admin/tests/ConnectionsView.test.ts::shows capability trace errors without demo fallback` | **同一棵树 `main@2da3b6e` 三轮结论不同**：Chief 全量 `Test Files 82 / Tests 630 passed / exit 0`（00:10:39，**未落 json 产物**）；前端FE 单元 `fe-cov-2da3b6e` 产物 `630 / 629 passed / 1 failed`（`/home/biaogeai002/.dsh/bot/workspace/fe-cov-2da3b6e/results.json`，sha256 `dd556de6…`，00:13:53，`success=false`）；同一文件隔离复跑 `1 file / 9 passed / 0 failed`（同目录 `conn-iso.json`，sha256 `f5b79152…`，00:14:16）。失败原文 `expected '…' not to contain '演示'`。 | **全量结果不能当门禁**：会有假红轮次，也会有假绿轮次。覆盖率文档已按「没有全绿快照」处理，不写 630；`621 @ c3fea12` 仍是最后一次 `failed=0` 的全量。 | 已经派给前端FE2：**只查不修**，给稳定复现命令（`--no-file-parallelism` / `--sequence.shuffle`）、根因假设（`authStore`/`localStorage` 跨文件共享、fake timer 泄漏、DOM 未 unmount）、最小修法，证据落 `fe-flake-cv/`。**待修，不许当已修**；修好前任何人不得声称「全量通过」。 |
+
 ## 观察项（证据不足，不归因，不入确认债）
 
 | 编号 | 现象 | 影响 | 处置 / 证据 |

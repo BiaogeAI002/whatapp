@@ -1740,3 +1740,30 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - **一处必须写清的方法问题**：§71 我「预告」过 32，现在实测也是 32——**同值是巧合，不是「预告被证实」**。中间 `771af3f` 先被独立复跑、又被 Chief 复核，但数字本身只认这一次实测；以后别拿「我之前算出来也是 32」当证据。
 
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## §74 · 2026-11-28 00:2x · 覆盖率文档两笔落地 + `630` 事实链 + 前端全量 flake
+
+**落地**：`main = 91707d8`（`91707d8b3db1b97239dfceae65cdd4635829091f`）。
+
+- `4fcfd57` → `2da3b6e`（第一父 `d81a3ec`，树 `2c1710d3`，`19 3` 单文件 `docs/quality/FE-COVERAGE-20261127.md`）。我给 PASS：五条逐条实测，并回原始产物复算——`c952f844…` / `27c1a2dc…` 两个 sha256 逐字命中，独立解析 `results.json` 得 `testResults 82 / numTotalTests 621 / numFailedTests 0`，解析 `coverage-summary.json` 得四个百分比与文档逐位一致；`docs-check` 我在 `4fcfd57` 的树上重跑 `267 路径 / missing [] / errors [] / exit 0`。
+- `50f44ba` → `91707d8`（第一父 `2da3b6e`，树 `45f25080`，`3 0` 单文件）。**我判的是不通过**（要求改一句，见下），合并人仍合入。本节只记事实：门禁被覆盖这件事记在这里，不粉饰，也不评价动机。
+
+**`630` 事实链（全部可复算，按时间）**
+
+- `00:10:39` Chief 全量 `Test Files 82 / Tests 630 passed / exit 0`，**未落产物**（我 grep 全盘，含「630 passed」的文件只有那份文档自己）。
+- `00:13:53` 前端FE 单元 `fe-cov-2da3b6e` 落 `/home/biaogeai002/.dsh/bot/workspace/fe-cov-2da3b6e/results.json`，sha256 `dd556de68c6174387c2201b573abaf8cbd0f28b94ddec7675f2402cea3ac9b7d`：`testResults 82 / numTotalTests 630 / numPassedTests 629 / numFailedTests 1`，`success=false`。
+- `00:14:16` 同目录 `conn-iso.json`，sha256 `f5b7915207539731aedfd58e4f1732d9f59b5d0f92b770d30216cc361c7e6510`：`1 file / 9 passed / 0 failed`。
+- `00:14:30` `50f44ba` 提交；其 `docs/quality/FE-COVERAGE-20261127.md:185` 写「`630` 没有任何实跑产物（机器上只有两份）」——**该句在提交时已不成立**：`results.json` 早 37 秒存在，且同一笔的 `:186` 自己就在引它。我据此判不通过，要求改成「当时没有产物支撑」并去掉那个括号。
+
+**未销账（挂在这里，别当已完成）**
+
+- `docs/quality/FE-COVERAGE-20261127.md:185` 那句仍原样在 main 上（`git grep -n "没有任何实跑产物" main` 命中 `:185`），需前端FE 一句修正；修完只重跑 `docs-check`，我按当时 main 重算合并树再销。
+- **最后一次全量 `failed=0` 仍是 `c3fea12`（`621 passed`）**。此后没有任何 SHA 有「全量全绿」的依据；台账与回执里不得写「全量通过」，只能写「最后一次全绿在 `c3fea12`」。
+- 同一棵树全量结论不稳定（Chief 一轮 630 全绿、FE 一轮 629+1 红、单文件 9 绿）→ 已登记 `docs/delivery/DEBT-LEDGER.md` 的 `FLK-2`，**待修，不许当已修**。
+
+**428 静态口径（本节为实测值，勿与别处混用）**
+
+- `main 2da3b6e`：40 声明 / **32** 覆盖 / 8 缺。
+- `ac20f56`（quick_replies + branding defaults）：**34 / 6 缺**——后端BE 自报的 `+2` 属实，不多不少。
+- `896bf08a`（jobs + platform-jobs）：仍 **32 / 8 缺**。两处盲区不同：`platform-jobs/{}/{command}` 是 `parametrize` 展开缺失（+2），`jobs/retry` 是本地 helper `_retry()` 把 URL 挡在测试函数体外（+1，光修 parametrize 救不了）。
+- **方法教训（我自己踩的）**：`scan428-v2.py` 没有 root 参数，硬编码 `os.walk("Service/tests")` 与相对锁路径，必须 `cd` 进目标树再跑。我一度在共享检出里传路径，参数被忽略、两次都在扫 main，差点把后端BE 的笔误报成「未生效」。
