@@ -703,3 +703,23 @@
   git grep -c "qa-mfa-7d2c-ev" main -- docs/WORK-LOG.md        # >=1
   git show main:docs/WORK-LOG.md | grep -cE '^## '             # 264
   ```
+
+## 二十六、2026-11-27 晚（十六）ACCEPTANCE 证据归属标注（已合）
+
+- 登记人：计划Plan（文档Docs 提请）。动机：`ACCEPTANCE.md:133` 那行把 `not_run` 各项与一个仓库外证据路径写在同一格，**读者会误以为 `not_run` 也有证据**。这与第二十五节定的「`not_run` ≠ 仓库外私有底稿」是同一条纪律的落地。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs-acc-evidence-b7d3` | `c119ec168aaae10403f984eda794a7ecbe6f4fea` | `docs/quality/ACCEPTANCE.md` **+1/−1**：AC06.02C 行注明——仓库外 `/home/biaogeai002/qa-evidence/…/report.md` 是**已验各项**的本机私有证据、**仓库内不可复核**；`not_run` 各项**没有任何证据**，不得因该路径存在当成已验 → **内容以 `1ef4de2` 进 main** | `git show --numstat c119ec1` = `1 1`；对现行 main `1fec6e1` `merge-tree` exit 0；合后 docs-check 267/0/0 exit 0 | **已合**；worktree `.agents/worktrees/docs-acc-evidence-b7d3` 待 Docs 移除；**指针保留** |
+
+- **两条数字的失效条件不同（本节新增，交接必读）**：
+  | 数字 | 失效条件 |
+  | --- | --- |
+  | admin **80 files / 522 passed**（`f32ba2e`） | `vue/admin` 或 `packages` 有改动（后端 `Service/tests` 改动**不影响**） |
+  | contracts **102 passed**（`1545401` 上签的） | `Service/tests` 夹具改动（明天「每 worker 独立库」第 1 笔就是） |
+  测试QA 起初把「测试代码」当成同一个东西，认为改后端 conftest 会让 522 失效——**被 Docs 纠正**：两套用例集互不计数。
+- 复现本节证据的命令：
+  ```bash
+  git show --numstat c119ec1                                        # 1 1
+  git grep -c "qa-evidence" main -- docs/quality/ACCEPTANCE.md      # >=1
+  ```
