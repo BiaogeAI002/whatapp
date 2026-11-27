@@ -7422,3 +7422,72 @@ git merge-base --is-ancestor b8c0beb main         → rc=0
 待清 qa-403s8-6e19（测试QA 的树，tip 已是 main 祖先，按脚本自清）
 已销 089e529 后验（对得上，不 revert）
 ```
+
+## §228 · 2026-11-28 13:2x · **事故：`9c4cb35`（merge other）把用户未提交的 `AGENTS.md` 合进 main**——已按授权 revert + 逐字节写回；闸门 v4 与两把 hook 落 main；`422 167/15`
+
+**① 事故本身（三条违规同时发生，记事故不记普通合并）**
+
+```
+9c4cb35  merge: other  2026-11-28 04:56:52   父 = 6bfd15b（我合 0e24c54 那笔） / 39dcd0c（分支 other）
+diff：AGENTS.md +5/−3（blob c16b2ed = 用户那份未提交改动）+ 新文件 h（2 字节，内容 "c"）
+reflog（全部同一秒）：main → other（在共享检出里切分支）→ commit 39dcd0c → other → main → merge other
+```
+
+- 违反三条：**在共享检出切分支**（规则 ⑲：只许 `git add` + `git commit`）、**commit 用户未提交文件**（AGENTS.md 里的「绝不 commit 用户未提交改动」）、**裸 merge 绕过闸门**（无窗口、无归属、无扫描比对）。
+- 归属查不出人：本仓默认身份 `BiaogeAI002 <biaogeai002@example.com>`，事故四笔提交全是这个身份，**git 作者字段今晚不具区分度**。Chief 明确不采纳给机器人写 `-c user.name`（会把机器人身份写进用户仓库历史），改成「台账记 merge SHA ↔ 执行线 + 群里自报」。
+
+**② 修复（按 Chief 授权顺序，两条红线：不重写历史、不用 `checkout --`/`restore`）**
+
+```
+72f012d  chore: 删除误合入的垃圾文件 h（别人先删的；revert 时 h 那半是 no-op）
+585659f  revert: 退回 9c4cb35 —— 只把 AGENTS.md 退到发布版，用户改动随后写回工作区
+写回方式：git cat-file blob c16b2ed61a3899cfaf06ee256d270ffee733a662 > AGENTS.md（逐字节，不经过编辑器/粘贴）
+```
+
+三条验收（原文）：
+
+```
+git hash-object AGENTS.md      → c16b2ed61a3899cfaf06ee256d270ffee733a662   （与用户原版逐字节一致）
+git rev-parse main:AGENTS.md   → dd0d83aa305c5c0a7f70b32a1924bfa77d53e077   （历史里是发布版）
+git status --porcelain         → " M AGENTS.md"（只剩这一行）
+git ls-tree main -- h          → 0 条；other 指针 39dcd0c 保留未删
+```
+
+- **顺序不能反的实测理由**：`git revert` 要求工作树干净，先写回 `AGENTS.md` 会挡住 revert；所以「先退、后写回」，且写回后 `M` 才会重新出现。
+- 修复之后又落了 5 笔合并，每笔合完我都复核一次：`main:AGENTS.md` 始终 = `dd0d83a`、工作区始终 ` M AGENTS.md`、`h` 始终 0 条——**修复在后续 5 次合并里都扛住了**。
+- 新增硬规则（Chief 定）：**任何合并前 `git ls-tree main -- AGENTS.md` 必须与上一笔 merge 时的 blob 相同；变了就是有人把用户改动打包了，不许合。**
+
+**③ 本轮合并流水（05:00–05:09，一笔一窗口）**
+
+```
+171b2ec  05:00:53 → 64f1b24   前端三文件覆盖（3 files / 17 passed，Chief 合前验过）   无自报归属
+787cf64  05:04:55 → ec52f83   空改动 merge（它只补 §7.6，而 64b7617 已整取 b8c0beb 版，该文件 blob 逐字相同）
+                               —— `git show --stat ec52f83` 无任何文件行；Chief 早已判该分支废弃、指针保留
+62102f0  05:02:55 → 1f788d8   闸门 v4：锁外算窗口/锁外 sleep、拿锁后复核、`flock -w 5`（`-n` 会压掉 `-w`，实测 4ms 就失败）   计划Plan
+bc8729b  05:06:55 → 2551839   `export WA_GATE=1` + 两把 hook 文件（相对 62102f0 对脚本净差只有 +3 行）      计划Plan
+e780f32  05:08:55 → c2e6462   422 三格（`164/18 → 167/15`）                                         无自报归属
+```
+
+**④ 闸门与 hook 身份（同一文件多版本，按「大小/sha256 必须绑落地 SHA」并列记，不许只留最新）**
+
+```
+scripts/merge_one.sh
+  4802 B  2a0315a38c3f6434…  @ b0fbf9f（初版）
+  4982 B  88f68f7623ed99f5…  @ 5ff60ca（计时基准改「最近一次 merge」）
+  5668 B  9d90538eefe44ad1…  @ 2ae4249（加 flock）
+  8555 B  4c632851679738f0…  @ 1f788d8（锁外算窗口 + 拿锁后复核 + flock -w 5）   blob c31ceb6c
+  8797 B  164f12d68e39dd80…  @ 2551839（+ export WA_GATE=1）                    blob 4038b8a7
+scripts/git-hooks/pre-commit        1961 B  6d53f8cd1a8fd41a…  @ 2551839（拒提交 AGENTS.md；MERGE_HEAD 残留也拒）
+scripts/git-hooks/pre-merge-commit   921 B  e219f6504e9f8ce8…  @ 2551839（没 WA_GATE=1 一律拒，裸 merge 进不来）
+```
+
+- hook 目前只在库里（`scripts/git-hooks/`），**尚未装到 `.git/hooks/`**：装早了会把还没带 `WA_GATE=1` 的旧脚本整条打死，所以顺序是「先合 `bc8729b`（已落）→ 再装」。装完由 运维Ops 贴「手动裸 merge 被 git 拒绝」的原始输出。
+
+**⑤ 六行与队列（`main = c2e6462`）**
+
+```
+401 189/189/0、403 186/179/7、404 123/116/7、409 87/79/8、422 182/167/15、428 40/40/0（我实跑，扫描器 exit 0）
+队列：BE 的 403 两笔（fbd063f files+messages 5 格、bf5d6be P 面 2 格，`179/7 → 186/186/0`）等测试QA2 计数
+      409 剩 8 格：后端BE 先出「可达/不可达」定性清单，不许直接写用例
+      架构Arch 的负向覆盖快照：等 403 清零后再按当时的 main 重扫
+```
