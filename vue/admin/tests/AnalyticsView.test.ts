@@ -3,10 +3,13 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { analyticsDemo } from '../src/features/workspace/analyticsDemo'
 
-const route = vi.hoisted(() => ({ path: '/analytics' }))
-vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('vue-router', async () => {
+  const { route } = await import('./helpers/reactiveRoute')
+  return { useRoute: () => route }
+})
 
 import AnalyticsView from '../src/features/workspace/views/AnalyticsView.vue'
+import { route } from './helpers/reactiveRoute'
 
 const wrappers: VueWrapper[] = []
 function render() {
@@ -249,5 +252,29 @@ describe('AnalyticsView state preview, dataset naming and filters', () => {
     expect(drawer!.textContent).toContain('访问记录详情')
     expect(drawer!.textContent).toContain('已同意')
     expect(drawer!.textContent).toContain('203.0.113.0/24')
+  })
+})
+
+describe('AnalyticsView route resets', () => {
+  it('closes the open visit detail when the reactive route path changes', async () => {
+    route.path = '/visit-records'
+    render()
+    await flushPromises()
+
+    const detail = Array.from(document.body.querySelectorAll('.el-table__body button')).find(
+      item => item.textContent?.trim() === '详情',
+    ) as HTMLButtonElement | undefined
+    expect(detail, 'visit detail button must exist').toBeTruthy()
+    detail!.click()
+    await flushPromises()
+
+    const overlay = document.body.querySelector('.el-overlay') as HTMLElement | null
+    expect(overlay, 'drawer overlay must be rendered').toBeTruthy()
+    expect(overlay!.style.display).not.toBe('none')
+
+    route.path = '/pivot'
+    await flushPromises()
+
+    expect(overlay!.style.display).toBe('none')
   })
 })
