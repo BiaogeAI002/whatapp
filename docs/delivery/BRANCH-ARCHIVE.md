@@ -913,7 +913,7 @@
 | 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
 | --- | --- | --- | --- | --- |
 | `test/contact-import-phases-6b28` | `00b591b5a6838748ee49499c06a7a223ddbcf8d6` | 落地 `462c0a4`；`vue/admin/tests/ContactImportView.test.ts` **`94 0`**，用例 18→22，产品 0 行；补四缺口：上传进行中、`complete` 失败回待上传、扫描轮询中、创建进行中锁按钮，每条同时带「未发生的事没发生」的调用断言；QA 计数绑合并树 `c84c253f`（单文件 22、admin 全量 573 —— **该 573 已被 `3213b36` 顶掉，见下**）；Arch 签署通过 | 已合·待删 | |
-| `test/fe-contact-import-phases` | `2eaffe28d1a505c3bd789991101cfb08c8803b6f` | 落地 **`3213b36`**（**单父 squash**，`2eaffe2` 非 main 祖先）；`76 0` 同一测试文件，产品 0 行；新增 `describe('ContactImportView 阶段文案')` 4 阶段顺序用例 + `it.each` 内新增 `expect(calls[0]![0]).toEqual(calls[1]![0])`（创建失败**原样**重试）。**门禁绕过登记**：无 QA 独立计数、无 Arch 终审，提交信息里的验证是作者自测「单文件 19 passed」；**不 revert**（产品 0 行、`it` 只增不减），计数由 QA 在 `3213b36` 上重跑补齐（admin 全量 **574**、单文件 **23**） | 已合·待删 | |
+| `test/fe-contact-import-phases` | `2eaffe28d1a505c3bd789991101cfb08c8803b6f` | 落地 **`3213b36`**（**单父 squash**，`2eaffe2` 非 main 祖先）；`76 0` 同一测试文件，产品 0 行；新增 `describe('ContactImportView 阶段文案')` 4 阶段顺序用例 + `it.each` 内新增 `expect(calls[0]![0]).toEqual(calls[1]![0])`（创建失败**原样**重试）。**门禁绕过登记**：无 QA 独立计数、无 Arch 终审，提交信息里的验证是作者自测「单文件 19 passed」；**不 revert**（产品 0 行、`it` 只增不减），计数由 QA 在 `3213b36` 上重跑补齐（admin 全量 **574**、单文件 **23**；**该 574 已被 `f34ae70` 的 579 取代，作废**） | 已合·待删 | |
 | `test/contact-import-states-3f7b` | `d823d92bc72524e8fffd2d7bc792b81f8eb59781` | **未合**：该笔从未原样落地。main 上同一文件 blob = **`51fc321…`**（= `0fdb76d` 那版），本支是 **`540dd93…`**；其独有的 4 个缺口（3 中间态 + `complete` 失败）已由 `00b591b5` 在现 main 上重写 | 未合·被取代 | |
 | `test/fe-contact-import-states` | `0fdb76d8dcdfd76569d44cb76623fd7a1c61927c` | 内容以 **squash** 落 `b6e2f80`（该 tip **不是** main 祖先，判「已合」须绑 `b6e2f80` 的文件级 blob 相等：`51fc321…`）；当时 `216 0`、8 条，产品 0 行 | 已合·待删 | |
 | `test/fe2-conslabel-b7e2` | `804c9cc7caeac155d733a8a784cc8b08b0b011c2` | 落地 `58d502c`；`vue/admin/tests/ConsentsView.test.ts` **`36 0`**、`it(` 21、产品 0 行；把 `contactLabel`（挂在 `<el-option :label>`，打开下拉即渲染）从「不可达」纠为「可达未测」，断言 `display_name · phone` 与 `未命名`/`无号码` 两个脏数据兜底；QA 计数绑合并树 `d6fe370d`（单文件 21、admin 全量 569 —— 该 569 亦被后续笔顶掉） | 已合·待删 | |
@@ -923,7 +923,7 @@
 | `test/fe2-adminfull-f3a9` | `02ce922792e8773b350c36be80dae83aedeaa52a` | **零提交**：`git rev-list --count 02ce922..test/fe2-adminfull-f3a9` = **0**，tip 就是 main 提交本身，无独有内容；该支只用于一次 admin 全量取证（`80 files / 547 passed @ 02ce922`，该数已被后续笔顶掉） | 零提交·待删 | |
 
 - **一条口径（`2eaffe2` 的「四阶段」用例不要删）**：`文件已就绪，请确认列映射` 在 main 该测试文件里**全文件只出现 1 次（`:1018`）**，且 `00b591b5` 那版里命中 **0** 次 ⇒ 删掉该用例会让「映射就绪」阶段无人断言。**两笔维度不同、都保留、不合并断言**：`00b591b5` 的 4 条测「**单阶段里的未发生**」（`complete`/`getPrivateFile`/`inspect` 没被调），`2eaffe2` 那条测「**四个阶段在同一流程里按顺序推进**」（防阶段跳跃/顺序颠倒）。「删重复用例」的 follow-up **撤销**，只保留「可复用 helper」（`deferred`/`enterFileMode`），四条断言全部保留。
-- **现行前端计数（引用必须绑 SHA）**：**`80 files / 574 passed / exit 0 @ 3213b36`**（单文件 `23 passed`，树 `c40ee9fb`、该文件 blob `5178e667`）；`573`（`462c0a4`/`c84c253f`）、`569`、`567` 全部作废，再落任何碰 `vue/**` 的笔都要重跑。
+- **现行前端计数（引用必须绑 SHA）**：**`80 files / 579 passed / exit 0 @ f34ae7088f830be8d779c4067523d5877aa54d2d`**（树见 `f34ae70`；QA2 在 systemd 单元 `qa2-vitest-9f3c` 实跑、日志 `/var/tmp/qa2-vitest-9f3c.log`，vitest 3.2.7 / node v22.22.1）。**`574 @ 3213b36`（树 `c40ee9fb`、文件 blob `5178e667`）自 `f34ae70` 起作废**；`573`（`462c0a4`/`c84c253f`）、`569`、`567` 同样作废，再落任何碰 `vue/**` 的笔都要重跑。**+5 的归属可复算**：`git diff --name-status 3213b36 f34ae70 -- vue/admin/tests` = **5 个 M、0 个 A/D**（文件数仍 80，不会变 81），其中 `ApiKeysView.test.ts` **+3**、`PublicView.test.ts` **+2**，另三个文件只在既有用例内改断言、条数不变。
 - **核对命令**：`git diff --numstat 462c0a4^ 462c0a4 -- vue/admin/tests/ContactImportView.test.ts`（= `94 0`）；`git show --stat 3213b36`（= `76 0`）；`git ls-tree main docs/progress/CLEAN-TABLES-ACCEPTANCE-20261127.md`（空）；`git rev-parse main:vue/admin/tests/ContactImportView.test.ts`（`51fc321…` 为 `0fdb76d` 版，`d823d92b` 为 `540dd93…`）；`git rev-list --count 02ce922..test/fe2-adminfull-f3a9`（= 0）。
 
 ## 三十七、2026-11-27 夜间归档（C1 第一步一笔：**未合、废弃**）
@@ -980,7 +980,7 @@
 | 目录 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
 | --- | --- | --- | --- | --- |
 | `/var/tmp/qa-cpf-d11d` | `cbfdd70c251c403ac8547c76cbf19165ac948bb4` | 临时合并树（父 `10b8901` + `d11db80`），`^{tree}` = `9a2e66b2f82df2de47363cd87001d3176fc0cab1`，与落地提交 `72f2667` 的树**逐字相同**。 | 无独有内容·可清 | |
-| `/var/tmp/qa-feci2-9b1e` | `3213b3676277afa57a100134bdf3a297689ab783` | tip 是 **main 祖先**（`2eaffe2`→`3213b36` 落地那笔，574 基线树 `c40ee9fb`），`rev-list --count --not main` = 0。 | 已合·可清 | |
+| `/var/tmp/qa-feci2-9b1e` | `3213b3676277afa57a100134bdf3a297689ab783` | tip 是 **main 祖先**（`2eaffe2`→`3213b36` 落地那笔，574 基线树 `c40ee9fb`；该数已作废，现行为 579 @ `f34ae70`），`rev-list --count --not main` = 0。 | 已合·可清 | |
 | `/var/tmp/qa-fe2cons-3d07` | `3282cb99d616f38ec2f94da614e7dc3df76da5dc` | 临时合并树（父 `b6e2f80` + `804c9cc`），`^{tree}` = `d6fe370d6c317e37816c4366a3c0e3f3f98b3da3`，与落地提交 `58d502c` 的树**逐字相同**。 | 无独有内容·可清 | |
 | `/var/tmp/qa-feci-71b3` | `6516f2fb7083a7f9f68e01d260f6232b41eae819` | 临时合并树（父 `841717c` + `d823d92`），第二父 `d823d92bc72524e8fffd2d7bc792b81f8eb59781` **未合、判废**（它的 4 个独有缺口已由 `00b591b5`→`462c0a4` 重写），所以这棵树**没有落地对应**，只为计数存在。 | 无独有内容·可清 | |
 | `/var/tmp/qa-ct9f2` | `6f0ede3c55c51dd96b02751588f8d0a4d6926941` | 临时合并树（父 `dfdf771` + `939ece3`），`^{tree}` = **`e1ec368`**（就是 `privacy`+`conversations` 284 那轮的运行树）；内容以 `2f2dc8f` 落地（那笔的树是 `f79bae3`）。**两棵树号不同是因为 base 不同，别把 `e1ec368` 当落地树**。 | 无独有内容·可清 | |
