@@ -19,7 +19,19 @@
 - **上面时点测量里的覆盖率百分比（lines 91.01% / branches 82.68%）未随之重测**，仍是 `2026-11-27` 那次 `src/` 口径的值，记为 `not_run` 的部分不因本条改变。
 - 本条的失效条件是**产品/测试代码变动**，不是「main 一前进」：实测 `main@8c764df` 与 `f32ba2e` 在 `vue/admin` + `packages` 上 `git diff --numstat` = **0 行**（其后数笔全是 docs-only），故本条在 `8c764df` 上仍成立。**一旦这两个目录出现改动就作废**，需要重跑而不是沿用，也不得拿来当覆盖率门禁。该条件**已于 2026-11-27 晚由 `8ecc490` 触发**（`vue/admin/tests/ConversationView.test.ts` +67/−23），见本节开头的作废说明。
 
-### 快照（按 SHA 绑定 · 2026-11-28 03:50 实跑 `642`，Chief 门禁窗口实测）——**现行值**
+### 快照（按 SHA 绑定 · 2026-11-28 06:03 实跑 `682`，两轮独立一致）——**现行值**
+
+- 绑定 **`main@58ac1d1`**（`58ac1d1 → c8bcd3c` 在 `vue/admin` + `packages` 上 **0 行差**，故该数在现行 main 上成立）：`vue/admin` 全量 **Test Files 83 passed (83) / Tests 682 passed (682) / failed 0**。
+- **两轮独立运行、数字逐位相同**（不是一次性巧合）：
+  - `/var/tmp/fe2-full-58ac1d1.log`（`main@58ac1d1`，Start 06:03:19，98.81s）sha256 `16696b35e6960cc0741870e4bb45d7255670044172a5b3eb27d2bcec78952076`
+  - `/var/tmp/fe2-full-1227e03.log`（`main@1227e03`，Start 05:47:34，108.78s）sha256 `75fb4c6a1def2acfb21069c14277be28f6b52a63209552e1b9adc797178a80f9`
+  - 两行的 `Test Files` / `Tests` 都是 `83 / 682`；同一个 `main@58ac1d1` 上还有 `vue-tsc` 空输出（exit 0）与 `eslint --max-warnings 0` 无输出（通过），但那是另外两条命令的结果，本文只记用例数。
+- **文件数 83 另行核过**：`git ls-tree -r HEAD -- vue/admin/tests | grep -c '\.test\.ts$'` = **83**，与 `Test Files` 一致。
+- **百分比这一次仍然没有重测，但前提未变**：`git diff --numstat 5d84e38 58ac1d1 -- vue/admin/src packages` = **0 行**，故 `630` 那节的 lines **93.06%** / branches **85.09%** / functions **75.22%** 继续成立；本节与上面几节一样，**只更新用例数与 `Test Files`**。
+- **旧值全部作废，不得混引**：`660`（本轮之前的参考值）、`642 @ 24cdae8`、`630 @ 5d84e38`、`621 @ c3fea12`、`593 @ 3a15411`、`591 @ 104bf6b`、`579 @ f34ae70`、`522 @ f32ba2e` **一律只作历史**；现行只有本节 `682 @ 58ac1d1`。差额（682−642 = 40、682−660 = 22、682−593 = 89）**不得用加法归因**，多出的文件与条数归属以各笔测试提交的合并记录为准。
+- **失效条件**：`vue/admin`（含 `tests`）或 `packages` 任一有改动即作废，须重跑；不得据此表述「覆盖率达标」或「门禁通过」。
+
+### 快照（按 SHA 绑定 · 2026-11-28 03:50 实跑 `642`，Chief 门禁窗口实测）——用例数已被上方 `682` 节取代（百分比仍未被任何一轮重测）
 
 - 绑定 **`main@24cdae8`**（该轮实跑时 main 为 `68ee63b`；`68ee63b → 24cdae8` 在 `Service`/`vue`/`packages` 上 **0 行差**，故该数在 `24cdae8` 上成立）：`vue/admin` 全量 **Test Files 82 passed (82) / Tests 642 passed (642) / failed 0 / exit 0**。
 - **证据（绝对路径 + sha256）**：`/var/tmp/chief-final-admin.json`，212081 字节，sha256 `63e5a7734bdee5f8c3a5dd5c3575ded4b820bbdaefc52e353b4aa11ae9daada9`，`startTime` = 2026-11-28T03:50:35+08:00。数字由我解析该 json 读出：`numTotalTests 642 / numPassedTests 642 / numFailedTests 0 / numFailedTestSuites 0 / success true`（计划Plan 独立读过同一份，结论一致）。
@@ -206,6 +218,7 @@ vitest_exit=0
 
 ## 后续更新记录
 
+- 2026-11-28 06:1x（文档Docs · 现有值再更新）：`642 @ 24cdae8` 之后前端又加了一批（`Main.test.ts` 等），用例数改为 **`Test Files 83 / Tests 682`**，绑 **`main@58ac1d1`**（`58ac1d1 → c8bcd3c` 在 `vue/admin`+`packages` 上 0 行），证据是两轮独立日志（`/var/tmp/fe2-full-58ac1d1.log` 06:03:19、`/var/tmp/fe2-full-1227e03.log` 05:47:34，sha256 均记在上文），两轮数字逐位相同。**覆盖率百分比未重测**（`5d84e38 → 58ac1d1` 的 `src`+`packages` 仍 0 行，故 `630` 那节的百分比继续成立）。旧值 `660` / `642` / `630` / `621` / `593` / `591` / `579` / `522` 全部标注为历史，现行只有 `682`。
 - 2026-11-27：本文件从 `plan/fe-coverage-20261127.md`（提交 `c904692`，未合入）迁到 `docs/quality/FE-COVERAGE-20261127.md`。原因：main 里没有 `plan/` 目录，`plan/` 下的文件不会随仓库发布，也与质量类文档的唯一位置 `docs/quality/` 不符。内容未变，仅补「口径」与「绑哪个 main」两节。
 - 2026-11-27 夜（前端FE）：全量覆盖率重跑并新增「现行值（覆盖率实跑）」一节，绑 `main@104bf6b`（代码面与当时的 `944032c` 相同，`git diff` 0 行）：lines 92.85% / branches 83.91% / functions 69.16% / statements 92.85%，`Test Files 80 / Tests 591 / exit 0`。旧「579 @ f34ae70」整节保留但标为已作废；下半部分的时点表（91.01% / 82.68% / 67.00%）原样保留作历史对比，不再作现行值引用。本次只改本文件，未改产品、测试或锁文件。
 - 2026-11-27 夜（前端FE，第二次）：因 `fed90e53` 改 `vue/admin/tests` 使 `591` 过期，改用**测试QA 在 `3a15411` 上的独立实跑**作为现行值：`Test Files 80 / Tests 593 / exit 0`，`src/` 口径 lines 92.85% 13797/14859、branches 83.94% 4927/5870、functions 69.16% 906/1310，整包口径 lines 87.66% 13797/15738；json `c48e5365…`（`qa-cov-5e83/cov-noall/coverage-summary.json`）。原 `104bf6b` 节整节改标题为「历史值」保持正文；补「两个口径的分母差异来自 include 范围、`--coverage.all` 实测零影响」与「84/91/80 三个数不是一件事」。本次只改本文件。
