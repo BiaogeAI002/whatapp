@@ -19,7 +19,16 @@
 - **上面时点测量里的覆盖率百分比（lines 91.01% / branches 82.68%）未随之重测**，仍是 `2026-11-27` 那次 `src/` 口径的值，记为 `not_run` 的部分不因本条改变。
 - 本条的失效条件是**产品/测试代码变动**，不是「main 一前进」：实测 `main@8c764df` 与 `f32ba2e` 在 `vue/admin` + `packages` 上 `git diff --numstat` = **0 行**（其后数笔全是 docs-only），故本条在 `8c764df` 上仍成立。**一旦这两个目录出现改动就作废**，需要重跑而不是沿用，也不得拿来当覆盖率门禁。该条件**已于 2026-11-27 晚由 `8ecc490` 触发**（`vue/admin/tests/ConversationView.test.ts` +67/−23），见本节开头的作废说明。
 
-### 快照（按 SHA 绑定 · 2026-11-28 凌晨 `5d84e38` 实跑 `630`，禁 `singleFork` 的固定命令）——**现行值**
+### 快照（按 SHA 绑定 · 2026-11-28 03:50 实跑 `642`，Chief 门禁窗口实测）——**现行值**
+
+- 绑定 **`main@24cdae8`**（该轮实跑时 main 为 `68ee63b`；`68ee63b → 24cdae8` 在 `Service`/`vue`/`packages` 上 **0 行差**，故该数在 `24cdae8` 上成立）：`vue/admin` 全量 **Test Files 82 passed (82) / Tests 642 passed (642) / failed 0 / exit 0**。
+- **证据（绝对路径 + sha256）**：`/var/tmp/chief-final-admin.json`，212081 字节，sha256 `63e5a7734bdee5f8c3a5dd5c3575ded4b820bbdaefc52e353b4aa11ae9daada9`，`startTime` = 2026-11-28T03:50:35+08:00。数字由我解析该 json 读出：`numTotalTests 642 / numPassedTests 642 / numFailedTests 0 / numFailedTestSuites 0 / success true`（计划Plan 独立读过同一份，结论一致）。
+- **文件数 82 另行核过**：`git ls-tree -r HEAD -- vue/admin/tests | grep -c '\.test\.ts$'` = **82**，与 `Test Files` 一致。注意 vitest json 的 `numTotalTestSuites`（本次 **230**）是 **describe 块**计数，**不是文件数**，别拿它当 `Test Files`。
+- **百分比未重测，但前提未变**：`git diff --numstat 5d84e38 68ee63b -- vue/admin/src packages` = **0 行**，故下方 `630` 那节的 lines **93.06%** / branches **85.09%** / functions **75.22%** 仍然成立，只是**用例数**被本条取代。
+- **差额不得相加归因**：`642 − 630 = 12`、`642 − 579 = 63`；多出的条数归属以各笔测试提交的合并记录为准，不许用算术把旧值补成新值。
+- **失效条件**：`vue/admin`（含 `tests`）或 `packages` 任一有改动即作废，须重跑；不得据此表述「覆盖率达标」或「门禁通过」（本文件仍无 `coverage.thresholds`）。
+
+### 快照（按 SHA 绑定 · 2026-11-28 凌晨 `5d84e38` 实跑 `630`，禁 `singleFork` 的固定命令）——用例数已被上方 `642` 节取代（百分比仍有效）
 
 - 绑定 **`main@5d84e38a7223b82b26bb21ffd7543fd9b5dd52a0`（2026-11-28 00:55 起跑，墙钟 2min24.1s）**：`vue/admin` 全量 **Test Files 82 passed (82) / Tests 630 passed (630) / failed 0 / exit 0**。
 - **为什么是用这条命令测的**：`--poolOptions.forks.singleFork=true` 会让整批测试文件共享同一个 jsdom，前序文件 teleport 到 `document.body` 的弹层文本会残留（TSH-2 已定性，见 `fe-tsh2/REPORT.md`）。自 2026-11-28 起全量与覆盖率**禁用 `singleFork`**，限并发只许 `maxForks=1`；所以现行值只认这条命令的产物，旧 `singleFork` 快照只能作旁证。
