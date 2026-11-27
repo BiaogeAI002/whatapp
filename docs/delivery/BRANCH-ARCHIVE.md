@@ -757,3 +757,21 @@
   git diff --numstat 0666ae0 6a52596                      # 90 0（累计）
   git grep -c "TEST-PARALLEL-PREFLIGHT" main -- docs/README.md   # >=1
   ```
+
+## 二十九、2026-11-27 晚（十九）断言审计入库与 WORK-LOG 更正（已合 + 一笔待重做）
+
+- 登记人：计划Plan。含一处**技术事实要写清**：`docs-test-assertion-audit` 的 `49bf9a5` **不是 main 祖先**，但内容已在 main（Chief 用同内容新提交 `19d3820` 落地）——这是今晚 `ac1840`/`e3da0db` 之后第二次出现「内容已合、提交不同」的形态。
+
+| 分支 / 提交 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs/work-log-arch-audit-p2` | `705af0a` | `docs/WORK-LOG.md` **+8/−1**：Arch 自认「审计跨租户」判松，由「通过 12 项」更正为 **11 项**，并把 P2 的退化形态写清（整租户删仍全绿）→ **内容以 `9ae83d5` 进 main**（docs-only，条目仍 265） | `git show --numstat 705af0a` = `8 1`；`^## ` 计数 265→265；合后 docs-check 267/0/0 exit 0 | **已合**；worktree 由 Progress 移除；**指针保留** |
+| `docs-test-assertion-audit` | `49bf9a5` | `docs/quality/TEST-ASSERTION-AUDIT.md` +139 与 `docs/README.md` +1（11.7），内容为 Arch 断言审计 → **内容以 `19d3820` 进 main**（作者 `BiaogeAI002`、父 `ad854e7`） | **文件级证据**：`git diff --numstat 49bf9a5 19d3820` = **0 行**（内容逐字节相同）；`is-ancestor 49bf9a5 main` = **no**（**squash/改写所致，按第⑨条不作判据**） | **内容已合**；**指针保留** |
+| 同上（后续提交） | `9170414` | 在 `49bf9a5` 之上再 +5/−1：补「本文件所列问题入库时**全部未修复**」、仓库外副本「不采用」、P0 是**证据强度**不足（不删既有用例） | **不能直接合**：对现行 main `merge-tree` = **exit 1，add/add 冲突**（main 已由 `19d3820` 新增同名文件，本支从 `49bf9a5` 再新增同名文件）。与 `ac1840` 那次同因 | **待重做**：需基于现行 main 新开一笔重做这 +5/−1（不 amend、不硬 rebase）；重做前这 5 行**不在 main** |
+
+- **教训（与今晚第九/十九节同源）**：`is-ancestor` = no 不等于未合；但同时——**「内容已在 main」不等于「你的分支能合」**。内容被以另一提交落地后，同一分支再叠提交会变成 add/add 冲突，正确做法是**基于现行 main 重做**，而不是解冲突合进去（那会把两份血缘搅在一起）。
+- 复现本节证据的命令：
+  ```bash
+  git diff --numstat 49bf9a5 19d3820                          # 期望 0 行
+  git merge-base --is-ancestor 49bf9a5 main || echo "not ancestor（正常）"
+  git merge-tree --write-tree main 9170414 >/dev/null; echo $?  # 期望 1（add/add）
+  ```
