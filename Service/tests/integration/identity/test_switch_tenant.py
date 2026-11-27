@@ -635,13 +635,13 @@ def test_switch_tenant_enforces_origin_and_csrf_without_writes(
     old_token = _login(client, source)
     csrf = _csrf(client)
 
-    missing_origin = client.post(_URL, json={"tenant_code": target["code"]})
+    missing_origin = client.post("/api/v1/auth/switch-tenant", json={"tenant_code": target["code"]})
     assert missing_origin.status_code == 403, missing_origin.text
     assert missing_origin.json()["error"]["code"] == "FORBIDDEN"
     assert missing_origin.json()["error"]["message"] == "Origin 校验失败"
 
     cross_origin = client.post(
-        _URL,
+        "/api/v1/auth/switch-tenant",
         json={"tenant_code": target["code"]},
         headers={"Origin": "https://evil.example", "X-CSRF-Token": csrf},
     )
@@ -649,13 +649,13 @@ def test_switch_tenant_enforces_origin_and_csrf_without_writes(
     assert cross_origin.json()["error"]["code"] == "FORBIDDEN"
 
     missing_csrf = client.post(
-        _URL, json={"tenant_code": target["code"]}, headers=_ORIGIN
+        "/api/v1/auth/switch-tenant", json={"tenant_code": target["code"]}, headers=_ORIGIN
     )
     assert missing_csrf.status_code == 403, missing_csrf.text
     assert missing_csrf.json()["error"]["message"] == "CSRF 校验失败"
 
     wrong_csrf = client.post(
-        _URL,
+        "/api/v1/auth/switch-tenant",
         json={"tenant_code": target["code"]},
         headers={**_ORIGIN, "X-CSRF-Token": "0" * 32},
     )
