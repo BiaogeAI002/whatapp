@@ -141,7 +141,8 @@ describe('PlatformAuthPanel MFA 与登录失败路径', () => {
   it('登录没有返回 challenge_id 时报错，不进入 MFA 表单', async () => {
     const wrapper = await openAndLogin(undefined)
 
-    expect(document.body.textContent).toContain('平台登录未返回 MFA challenge')
+    const alert = document.querySelector('.el-alert__title')
+    expect(alert?.textContent).toBe('平台登录未返回 MFA challenge')
     expect(buttonByText('验证平台会话')).toBeUndefined()
     wrapper.unmount()
   })
@@ -158,7 +159,8 @@ describe('PlatformAuthPanel MFA 与登录失败路径', () => {
     buttonByText('登录并进入 MFA')!.click()
     await flushPromises()
 
-    expect(document.body.textContent).toContain('账号或密码错误')
+    const alert = document.querySelector('.el-alert__title')
+    expect(alert?.textContent).toBe('账号或密码错误')
     expect(buttonByText('登录并进入 MFA')).toBeDefined()
     wrapper.unmount()
   })
@@ -185,7 +187,7 @@ describe('PlatformAuthPanel MFA 与登录失败路径', () => {
     buttonByText('验证平台会话')!.click()
     await flushPromises()
 
-    expect(document.body.textContent).toContain('验证码已失效')
+    expect(document.querySelector('.el-alert__title')?.textContent).toBe('验证码已失效')
     expect(wrapper.emitted('authenticated')).toBeUndefined()
     wrapper.unmount()
   })
