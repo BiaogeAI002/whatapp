@@ -5643,3 +5643,31 @@ main = f0dca08f19414d732cf15f4a0f63f534cea9cfe8
 **⑤ Ops 目标改定（Chief 采纳，取代固定 16）**：**空壳 = 0 定为硬规则**（谁合完谁当回合清，Ops 每轮扫一遍）；**总数不设死数字**，改为「≤ 在飞任务数 + 3」（今晚 15 在飞 → 合理区间 17–18）；**盘 ≤70% 只作告警线**。理由：现存树的 birth 全在 35 分钟窗内，固定 16 会逼人去关正在用的树。
 
 **⑥ 现场（我实测）**：`main = 5e07411`（台账笔，代码面 = `4f9aea0`）；`worktree` 17；`/` 70%。
+
+## §182 · 2026-11-28 20:4x · **我合两笔 lint 修**（`qa/ruff-mfa-8d31 → 53b0aa3`、`qa2/rufftf-9a3c → 9f1b66b`）；ruff **39 → 29**；用「去 import+docstring 后 AST 相同」独立证行为不变，**其中一处是真代码改动**（`F841`）
+
+**① 两笔落地**
+
+```
+53b0aa3 = main 9ab6e0f + qa/ruff-mfa-8d31（75e5738，QA：MFA 两文件，4 条）
+9f1b66b = 53b0aa3 + qa2/rufftf-9a3c（a204c11，QA2：auth_origin/visitor/part2，6 条）
+main 上 ruff check app tests scripts：39 → 29（exit 仍 1，剩余 8 属 BE2 + 21 属 BE）
+collect-only 三目录（合前/合后逐位相同）：identity 418、authorization 45、web_support 23
+```
+
+- 产品面 0；两笔各自 merge-base 到 tip 的改动面只有测试文件（`2/2`、`4/2`、`4/2`、`1/1`、`8/3` 行）。
+
+**② 行为不变的独立证明（我自己的判据，非作者自证）**
+
+- **4 个文件**：去掉 **import** 与 **docstring** 后 `ast.dump` 逐字相同 → 改动只有 import 形态与文档串折行。
+- **第 5 个文件 `web_support/test_403_visitor_conversations.py` 不是纯折行**：`no_perm = _no_permission_actor(...)` 改成裸调用（`F841` 去未用变量）。我逐行核了：base 版里 `no_perm` 只在 `:75` 赋值、**该用例内从未被读**（`:89/:103` 那两处赋值在别的用例里，各自 `:97/:115` 有读）。**调用仍执行、副作用保留、返回值本来无人用** → 行为不变，这个改法成立。
+- 判据补记：**「去 import」这一层是我加进「只改注释」判据的**（原判据只去 docstring）——lint 修的典型形态就是 import 重排，只去 docstring 会把它误判成代码改动（我第一遍就是这么得到 5 个 `False`）。
+
+**③ 我自己犯的一个操作失误（记下来防止再犯）**
+
+- 我为了跑分支上的 ruff，临时建了两棵 worktree：`/var/tmp/plan-lintchk-3630982-21649 @ a204c11`、`/var/tmp/plan-lintchk-3630982-8779 @ 75e5738`，**建之前没想好清理路径**（未提交、未登记，脚本按 ③④ 会拒）。教训：**建 worktree 之前先想清楚「谁登记、何时清」**；只为读一个分支的文件，用 `git show <rev>:<path>` 落临时文件即可，根本不需要树。
+- 处置：两笔合入后两个 tip 都成了 main 祖先，已在本节登记为可清（detached、无自有分支指针、恢复靠 SHA），随后走脚本删。
+
+**④ 尚未完成的一项（诚实记）**：Chief 要的「`junit` tests 数与修前一致」我这轮只做到 **`--collect-only` 计数相同**（418/45/23）；authorization + web_support 的带 junit 实跑已走闸门在后台跑，identity（418 条）还没跑。**在拿到 junit 前，这两笔的「行为不变」只到 AST + 收集数两级，不写「已验」。**
+
+**⑤ 现场（我实测）**：`main = 9f1b66b`；`worktree` 19（17 + 我这两棵临时树）；`/` 70%。
