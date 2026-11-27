@@ -405,3 +405,4 @@
 - **删除后计数**（2026-11-26 23:13 实测）：非 main 分支 **132** 支（含 `main` 共 **133**）；worktree **122 条**（`git worktree list`）= **116 个挂分支 + 6 个 detached**，本轮**一个未移除**，`git worktree list --porcelain` 中 `prunable` 与 `locked` 均为 0。
 - **可恢复性**：分支指针被删不影响对象存活期（`main` 已包含这些提交，全部可达），因此上表 SHA 长期可用，不会触发 `git gc` 回收。
 \n### docs-fulla-ledger-20261127 (merged into main@81f3f69 as part of full-A ledger sync, content in DEBT-LEDGER.md D-row update; worktree at .agents/worktrees/docs-fulla-ledger-20261127, tip 6090483 before merge, pointer retained per Chief)
+- `docs/test-anti-patterns` | d03c011 | 批7测试反例清单落地 (plan/test-anti-patterns.md) → 已合 main (Chief直合docs类) | docs-check 267/0/0 | 2026-11-27
