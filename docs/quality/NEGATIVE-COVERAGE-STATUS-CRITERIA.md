@@ -6,6 +6,7 @@
 - **口径版本**：v3 = 修复前脚本（`attr_urls` 缺陷）；v4 = 修了 `attr_urls` 但 mark **不按方法匹配**（sha `682e05d6…`）；v5 = v4 + 422 计数修正与 `--json` 的 `missing`/`covered_by`（sha `31bc0a1b…`；单独提交 `1583605` 作废，已含入 v6）；**v6 = v5 + 方法绑定（`METHOD /path`）**（sha `7e2fc22f…`，现行）。v3→v4 的 covered 上升是统计口径修正；**v4→v6 的下降同样是口径修正**——同路径下 GET 的断言被记到 POST/DELETE 上。**同树收回：对 v4 基准 53 格，对 v5 基准 55 格**，两者不可混用（§0 表下逐码点名）。
 - 目的：区分「契约里声明了某状态码」与「该 operation 运行时真的会返回它」，并固定**门禁分母用哪一个数**。
 - **数字会变，引用前必须现场跑**：本文件所有 covered / gap 都是**快照 @ `3c13a85`**，它们随每一批负向用例进 main 而变化（与产品代码无关），抄下来必然过期。引用前一律现跑：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（脚本 sha256 `7e2fc22f…`），并标注你跑的那个 main SHA。**只有「声明 op」与「可达」两列可当口径常数。**
+- **行号绑定**：本文所有 `file:line` 都是**快照 `@ `3c13a85`` 上逐行实测**的行号（该快照与现行 main 的 `Service/app` 逐字相同；此后只有测试文件在尾部追加行，被引行未移动）。**引用行号必须带这个 SHA**——离开快照，行号就不可复现。2026-11-28 对本文 48 条引用做过一次审计（37 通过 / 11 错位，均为引用当时就落错行、非 main 漂移），11 条已按下述证据改正；审计原文见 `docs/quality/NEGATIVE-COVERAGE-CITATION-AUDIT.md`（文由文档Docs 出具，合并前以分支为准）。
 
 ## 0. 结论（先看这张表）
 
@@ -59,7 +60,7 @@
 - **不可达的 80 个**（203 − 123）在共享样板里声明了 404 但代码没有 404 分支——**不许为它们写用例**。
 
 ### 2.5 409 `CONFLICT` / `VERSION_CONFLICT`（87 可达 / **v6 77 已覆盖 / 10 缺口 @ `3c13a85`**；v4 同树为 79/8，收回 2 格）
-- **10 个缺口里有 2 个是 v6 方法绑定后从「已覆盖」打回的真缺口**：`DELETE /api/v1/announcements/{id}`（`announcements/service.py:551`，`stop_announcement` 里 `row.version != expected_version` → 409；现有 409 只在 PATCH `test_announcements_api.py:190`，DELETE 只跑过正确版本 `:192`）、`DELETE /api/v1/keyword-rules/{id}`（`keywords/service.py:1095`，`disable_keyword_rule` 同形态；现有 409 在 PATCH `test_keyword_api.py:327`，DELETE 用 `version=2` 直接 204）。两条都用「过期 `If-Match` + DELETE」构造，已派后端BE。
+- **10 个缺口里有 2 个是 v6 方法绑定后从「已覆盖」打回的真缺口**：`DELETE /api/v1/announcements/{id}`（`announcements/service.py:551`，`stop_announcement` 里 `row.version != expected_version` → 409；现有 409 只在 PATCH `test_announcements_api.py:190`，DELETE 只跑过正确版本（`:193-196`，断言 `:197`））、`DELETE /api/v1/keyword-rules/{id}`（`keywords/service.py:1095`，`disable_keyword_rule` 同形态；现有 409 在 PATCH `test_keyword_api.py:327`，DELETE 用 `version=2` 直接 204）。两条都用「过期 `If-Match` + DELETE」构造，已派后端BE。
 - 可达：handler 调用链里存在 `status_code=409`。
 - 门禁：写清是哪一类——**版本冲突**（过期 `If-Match` → `VERSION_CONFLICT`，先有 428 前置）或**业务冲突**（唯一键/状态机/解密失败等）。
 - **不可达的 116 个**（203 − 87）禁止拿声明当门禁。
@@ -106,23 +107,23 @@ git diff --stat -- Service/app   # 必须为空
 守卫另算：**401 绑 `_actor`/`_member_context` 等真实 raise 调用点（不绑 `Depends(M_SESSION)`）**；`check_csrf`/`_require_permission`/`_guard` → 403；`_if_match_version` → 428/400。422 按受约束参数或 Pydantic body 判定。
 
 **为什么早期给过 59/49（404/409）——作废**：那版只看 handler + **一跳** `service.X`，且只认字面量 `service.` 前缀，漏了：
-1. **import 别名**：`job_svc.get_job`、`member_svc.update_member`、`role_svc.update_role`、`tenant_admin.list_domains`、`connection_service.*`；
+1. **import 别名**：`job_svc.get_job`、`member_svc.patch_member`、`role_svc.update_role`、`tenant_admin.list_domains`、`connection_service.*`；
 2. **≥2 跳**：如 announcements 的 404 在 `handler → service.stop_announcement → _locked_row` 第 2 跳。
 
-**10 条人工链证据**（行号为 `2448147`，每个 op 追到 raise）：
+**10 条人工链证据**（行号为快照 `@ `3c13a85`` 逐行实测；与 `2448147` 同值——相对它的差异只有 announcements/keywords 两个测试文件尾部的追加行。每个 op 追到 raise）：
 
 | 状态 | operation | 链（文件:行） | 跳数 / 跨包 |
 | --- | --- | --- | --- |
-| 404 | `DELETE /announcements/{id}` | `announcements/api.py:235` → `service.py:540` → `_locked_row:299` → `:312` | 2 跳 / 同包 |
-| 404 | `GET /domains` | `platform_tenants_api.py:346` → `tenant_admin.list_domains:335` → `:346` | 1 跳 / 别名 |
+| 404 | `DELETE /announcements/{id}` | `announcements/api.py:235` → `service.py:540` → `_locked_row:299` → `:312-313`（`if row is None:` → `raise`) | 2 跳 / 同包 |
+| 404 | `GET /domains` | `identity/platform_tenants_api.py:352`（handler `:343`）→ `tenant_admin.list_domains:335` → `:346`（`raise … 404`） | 1 跳 / 别名 |
 | 404 | `GET /jobs/{job_id}` | `identity/api.py:964` → `job_svc.get_job:132` → `:139` | 1 跳 / 别名 |
-| 404 | `GET /file-downloads/{ticket}` | `files/api.py:88` → `_download_private_file:58` → `:63` | 1 跳 / 同文件 |
-| 404 | `DELETE /resource-grants/{grant_id}` | `identity/api.py:1180` → `role_svc.delete_resource_grant:554` → `:563` | 1 跳 / 别名 |
+| 404 | `GET /file-downloads/{ticket}` | `files/api.py:88`（handler）→ `_download_private_file:58` → `:63` 调 `authorize_private_file_download` → `downloads.py:65`（`status_code=404`） | 2 跳 / 跨文件 |
+| 404 | `DELETE /resource-grants/{grant_id}` | `identity/api.py:1182`（handler `:1176`）→ `role_svc.delete_resource_grant:553` → `:563` | 1 跳 / 别名 |
 | 409 | `GET /contact-imports/{id}/rows` | `contact_imports/api.py:196` → `service.list_import_rows:673` → `_row_view:638` → `:656` | 2 跳 / 同包 |
-| 409 | `PATCH /members/{member_id}` | `identity/api.py:695` → `member_svc.update_member` → `:130` | 1 跳 / 别名 |
+| 409 | `PATCH /members/{member_id}` | `identity/api.py:695` → `member_svc.patch_member:225` → `_require_version:126` → `:132`（`status_code=409`） | 2 跳 / 别名 |
 | 409 | `PATCH /roles/{role_id}` | `identity/api.py:1077` → `role_svc.update_role:227` → `:254-259` | 1 跳 / 别名 |
-| 409 | `POST /api-tests` | `developer/api.py:101` → `connection_service.create_read_connection_api_test:854` → `:206` | 1 跳 / 别名 |
-| 409 | `POST /auth/password-resets/confirm` | `reset_svc.confirm_reset:107` → `:121` | 1 跳 / 别名 |
+| 409 | `POST /api-tests` | `developer/api.py:111`（handler `:107`）→ `connection_service.create_read_connection_api_test:854` → `:867`（`raise … 409`） | 1 跳 / 别名 |
+| 409 | `POST /auth/password-resets/confirm` | `reset_svc.confirm_reset:107` → `:132-134`（`status_code=409` 在 `:133`） | 1 跳 / 别名 |
 
 **10/10 真实可达**（`GET /contact-imports/{id}/rows` 的 409 来自 `_row_view` 号码快照解密失败，非误报）。结论：123/87 对，59/49 是漏报。
 
