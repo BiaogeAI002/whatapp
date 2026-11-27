@@ -6393,3 +6393,44 @@ main_ops=205 scanned_funcs=3051 test_funcs=2022
 **⑤ 另记一笔待决**：`/var/tmp` 下 14 个**不是 worktree** 的项目副本，合计 **2.55G**（`git worktree list` 看不到、脚本也管不到），最大 `qa-b374-baseline-tree-qt4UnE` 608M（我抽验：该目录存在、`du -sh` 608M）。创建于 11-27 13:44–14:58、`cwd` 占用 0，像是 QA/BE 当时的基线拷贝——**可能是可复现证据，未清，等作者或 Chief 定**。
 
 **⑥ 现场**：`worktree` **15**；`/` 70% / 可用 53G；共享检出只有用户的 `M AGENTS.md`。
+
+## §204 · 2026-11-28 06:5x · **404 判据加「出口层级」**（每格必须标层级 + 文件:行 + 码）；实测一条关键事实：同一句「配置项不存在」在 registry 里既抛 404 又抛 422；首席自律条款；`remove_worktree.sh` 改动待第二人
+
+**① 404 格的新记法（Chief 本轮定）：`层级 / 文件:行 / 状态码 / 文案`**
+
+不写层级，读者会以为「这个端点有 404」等于「随便给个不存在的子资源就得 404」——`PUT /settings/{ns}/{key}` 就是这样：已知命名空间 + 未知 key 返回的是 **422 `VALIDATION_FAILED`「配置项不存在」**，不是 404。
+
+四类层级（与 §202 门序判据配套：层级说的是「哪一层先查到东西不存在」，门序说的是「哪一道门先响应」）：
+
+```
+L1 路径/命名空间解析层   参数或 namespace 查不到（settings: namespace_spec）
+L2 资源取行层            主对象取行 helper（_row / _require_head 等）
+L3 关联/归属层           父资源查到了，但它引用的子对象不存在或不归它（connection/template/job 等）
+L4 租户/域层             顶层租户或域名查不到（tenant_admin）
+```
+
+- **已确证实例（我按代码核过，不按端点猜）**：
+  - `L2`：`web_support/service.py:432`（`_row`）、`contacts/service.py:428`（`_row`）、`settings/service.py:79`（`_require_head`）。
+  - `L4`：`identity/services/tenant_admin.py:190 / 254 / 346 / 364`（租户）、`:402`（域名）。
+  - `L1`：`settings/registry.py:132`（`namespace_spec` → 404「配置命名空间不存在」）。
+- **本轮实测的关键事实（写 404 用例的人最容易踩）**：同一句文案「配置项不存在」在 `settings/registry.py` 里出现两次、两个码——
+  - `:57`（`_normalize`，`key not in _LIMITS`）→ **404 `RESOURCE_NOT_FOUND`**；
+  - `:138`（`validate_key`，`key not in spec.keys`）→ **422 `VALIDATION_FAILED`**。
+  - 实测路径是 `validate_key` 先命中，所以 `PUT /settings/{ns}/{key}` 的未知 key 是 422；**该端点的 404 只在命名空间层（L1）可达**。
+  - 反过来，`:57` 那个 404 是否可达，取决于 `_LIMITS` 与 `spec.keys` 是否等价——**未验证，记待验**，不写成「不可达」（按记忆里的规矩：不可达要给文件行号依据）。
+- **总表任务（不在本节里现编）**：`Service/app` 下 `status_code=404` 的抛点共 **137 处**（`grep -c` 实得）。逐点分层是独立一笔活儿，判据是**按「抛点查找的对象」定层级，不按端点定**。分布前十（我实扫）：`connections 15`、`campaigns 11`、`conversations 10`、`conversations/outbound 10`、`identity/services/roles 6`、`privacy 5`、`identity/services/tenant_admin 5`、`files 5`、`files/downloads 5`、`keywords 4`。
+- 由此可推一个立即可用的规则：**同一个端点可以同时有多个层级的 404（甚至同层两种码）**，所以「某端点已覆盖 404」不能推「它家所有 404 出口都覆盖了」。
+
+**② 首席自律条款（Chief 本轮自我限权，记入纪律）**
+
+- 从本轮起：**一次只合一笔，合完立刻在群里报这一笔的 merge SHA 与六行中变化的那一行，再合下一笔**。
+- 任何「先合几笔再统一验收」的需要，**先说明理由、等两个人点头**。
+- 这条的背景就是 §199 立规当轮被破（4 笔同一秒批合），所以把执行细节也限死，而不是只留一句原则。
+
+**③ `remove_worktree.sh` 判据改动（后端BE 已交 `c8c3204`，**未合**，待 Ops 第二人）**
+
+- 改法：**登记=yes 才无条件放行**；未登记时必须「祖先=yes **且** `WA_AUTHOR_APPROVED=1`（作者点名）」。
+- 三次实跑（用已提交版本）：① 新建未提交树（祖先=yes、dirty=0、cwd=0、未登记）→ **REFUSED**；② 同一棵树 + 作者点名 → **REMOVED，EXIT=0**；③ 已登记 + 祖先（临时仓造）→ **REMOVED，EXIT=0**。
+- 双向验收要件：**该拒的仍拒、该放的仍放**，两边都要原文输出；Ops 用 `c8c3204` 各跑一次后才可合。
+
+**④ 现场**：`main = eb05740`（本节提交前）；`worktree` **16**；`/` 70% / 可用 53G；`c8c3204` 未合。
