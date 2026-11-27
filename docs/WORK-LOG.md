@@ -1,5 +1,30 @@
 # 文档工作记录
 
+## 2026-11-27：API key 鉴权三处防御分支补集成覆盖（`5cbacc5b` / `6f2922e`）
+
+- `main@6f2922e`（test-only，父 `28963ee`）：1 文件 **+160/−0** ——
+  `Service/tests/integration/developer/test_api_key_auth_blindspots.py`。**产品代码 diff 0**。
+  （同内容的前身是 BE 分支 `be/api-key-auth-blindspots` tip `5cbacc5b`；未进 main 的是那个 SHA。）
+- 三条都打在 `authenticate_api_key` 此前只有正常路径覆盖的**防御分支**上：
+  1. `test_suspended_tenant_key_is_rejected_and_status_stays_active` —— 租户停用后 active key
+     立刻 **401**，且 key 的 status/version 不被误改（停用不污染 key 状态）；
+  2. `test_corrupted_resource_scope_is_forbidden_not_server_error` —— 持久化里
+     `resource_scope` 损坏（`connection_ids` 不是字符串列表）时 **403 收口**，既不能 500 也不能放行；
+  3. `test_expired_key_auth_materialization_conflicts_stale_if_match` —— 过期 key 鉴权时物化
+     `expired` 会抬 version，旧 `If-Match` 轮换必须 **409**（此前只测了列表读取时状态变 expired）。
+- 验证（Chief 合入时自建专库实跑，非转抄 BE 计数）：专库 `wa_be_apikey_1795772164_test` →
+  `alembic upgrade head` → **3 passed in 25.24s / exit 0**，跑完 DROP，
+  `information_schema` 复查 **0**（`db_remaining=0`）。
+- BE 侧另做过 RED 取证：分别破坏「租户状态判断」「`resource_scope` 校验」「`version += 1`」三处
+  产品代码 → **3 failed**，还原后 **3 passed**；证据目录 `/var/tmp/be-blind-red-5cbacc5/`
+  （`red.log` / `green.log` / `summary.json`，`summary.json` 绑 `5cbacc5b`、跑前后同 SHA、产品 diff 0）。
+- 证据：`git show --numstat 6f2922e` → `160 0 …/test_api_key_auth_blindspots.py`；
+  `git show 6f2922e:…` 内含上述三个 `def test_…`。
+- **门禁口径（当天定，后续照用）**：双签（QA 计数 + Arch 终审）只在**真正改产品代码**时强制；
+  test-only 且产品代码 diff 0、不漂移的笔次，Chief 可直接合。Arch 终审仍不可由 Chief/Plan 代签。
+- not_run：我本人未跑 pytest（不占串行窗口）；真实外部 E2E、远端 CI 均 `not_run`。
+- 合并：`6f2922e`（main 现为 `d73fa3f`）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：ConversationView 补 8 条数据链路用例（`a1545e0` → `28963ee`）
 
 - `main@28963ee`（squash 自分支 `fe-conversation-view-v2` tip `a1545e0`，父 `37e85bf`）：
