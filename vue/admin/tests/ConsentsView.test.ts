@@ -170,8 +170,11 @@ describe('ConsentsView', () => {
     expect(wrapper.text()).toContain('已屏蔽')
     expect(wrapper.text()).toContain('request-1')
     expect(wrapper.text()).toContain('policy-v1')
-    expect(wrapper.text()).not.toContain('营销发送')
-    expect(wrapper.text()).not.toContain('公开订阅确认')
+    const headers = wrapper
+      .findAll('.el-table__header th')
+      .map(th => th.text())
+      .filter(text => text.length > 0)
+    expect(headers).toEqual(['决定', '目的', '渠道', '来源', '证据引用', '政策版本', '事件时间'])
   })
 
   it('records grant and withdraw evidence through the consent API', async () => {

@@ -177,6 +177,48 @@ describe('SettingsView', () => {
     expect(link.exists()).toBe(true)
   })
 
+  it('refuses a javascript: footer link and falls back to the footer text', async () => {
+    vi.mocked(api.getSettings).mockResolvedValueOnce({
+      data: {
+        ...active,
+        entries: active.entries.map(entry =>
+          entry.key === 'footer_link' ? { key: 'footer_link', value: 'javascript:alert(1)' } : entry,
+        ),
+      },
+      trace_id: 'settings-js-link',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('.settings-preview a').exists()).toBe(false)
+    expect(wrapper.find('.settings-preview').text()).toContain('页脚')
+    expect(
+      wrapper.findAll('a').some(link => (link.attributes('href') ?? '').startsWith('javascript:')),
+    ).toBe(false)
+  })
+
+  it('refuses a footer link that carries credentials', async () => {
+    vi.mocked(api.getSettings).mockResolvedValueOnce({
+      data: {
+        ...active,
+        entries: active.entries.map(entry =>
+          entry.key === 'footer_link'
+            ? { key: 'footer_link', value: 'https://user:pass@host/x' }
+            : entry,
+        ),
+      },
+      trace_id: 'settings-cred-link',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('.settings-preview a').exists()).toBe(false)
+    expect(wrapper.find('.settings-preview').text()).toContain('页脚')
+    expect(
+      wrapper.findAll('a').some(link => (link.attributes('href') ?? '').includes('user:pass@host')),
+    ).toBe(false)
+  })
+
   it('creates exactly one field candidate', async () => {
     const wrapper = render()
     await flushPromises()
@@ -395,7 +437,8 @@ describe('SettingsView', () => {
       await flushPromises()
       expect(api.activateSettingCandidate).toHaveBeenCalledWith('branding', 2, 1)
       expect(document.body.textContent).toContain('已激活修订 v2')
-      expect(wrapper.text()).toContain('当前生效修订')
+      expect(wrapper.find('.settings-version-bar').text()).toContain('v2')
+      expect(wrapper.find('.settings-version-bar').text()).not.toContain('v1')
     })
 
     it('renders every revision row with its own state and no activate action for active ones', async () => {
