@@ -2034,3 +2034,27 @@ df -h /                                   → 117G/179G，可用 54G，69%
 - **`TSH-2` 从「仍欠的根治」改为「条件性欠账」**：`singleFork` 已从门禁禁掉、每文件独立 jsdom，污染源本身已不存在，**当前不需要实施**；只有将来有人重新启用 `singleFork` / `isolate:false` 这类关掉每文件环境的开关时才需要做。改写理由：改共享 `vitest.setup` 影响全部 82 个文件，收益为零、风险不小。
 
 **清理登记（后端BE 自报、我实测三列）**：`/var/tmp/be-409-0000-10064`（`be-409-0000` @ `6b1d63a`，`merge-base --is-ancestor` = 0、非依赖 dirty 0、无独有提交）→ **可删目录、指针保留**；由后端BE 自行按四步执行。
+
+## §84 · 2026-11-28 01:5x · 五状态码扫描器 `--json` 补 `missing[]`（`e19c552` → `b33068b`）+ 409 口径拆成「18 + 2」
+
+**落地（我实测，不引回执）**
+
+- `main = b33068b`，`b33068b^1` = `503f54a`；`git diff --stat b33068b^1 b33068b` → `scripts/check_negative_coverage_status.py` 只 **`1 +`**，新增行是 payload 里的 `"missing": [f"{m.upper()} /{ '/'.join(s)}" for (m, s) in gap]`，**可达性判据一字未动**。
+- `e19c552` 的 `merge-base --is-ancestor main` = YES；同一链上 `4e26dfb`（FE 覆盖率文档重绑，docs-only `16 3`）也已进 main（`503f54a`，我 PASS 于合后树 `ed0d05b8`，对 `main = b09065a` 重算）。
+
+**我在 main 上自己跑了一遍**（`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py --json`，exit 0）：
+
+```
+401 189/45/144   403 186/77/109   404 123/57/66
+409  87/67/ 20   422 182/54/128   428  40/40/  0
+```
+
+- 六行 `gap == len(missing)` 全 **True**（`144/109/66/20/128/0`），`428 missing=[]`。这条等式是这笔的全部价值：`missing[]` 不是另算一套，就是 `gap` 本身。
+- 口径不变：**只有 428 是可达口径且已对账**；其余五格仍是「声明口径 + 可达下界」，不得用于验收、不得与 428 并列；`covered` 列（`covered ∩ reachable`）与旧脚本（全量）**不可跨版本比较**。
+
+**409 口径改为「18 条缺口 + 2 条扫描器盲区」（Chief 2026-11-28 01:5x 定）**
+
+- 那 20 条 `missing` 里，以下两条是**工具局限、不是缺用例**：`GET /api/v1/file-downloads/{param}`、`HEAD /api/v1/file-downloads/{param}`——URL 由 `ticket_url = _ticket_url(...)` 先发券再拼，静态扫描还原不出路径。
+- 用例已存在（我 `git grep main` 确认，不是听说）：`test_gateway_rechecks_file_state_and_active_delete`（`Service/tests/integration/files/test_private_file_downloads.py:250`）、`test_head_download_file_not_ready_is_409`（`Service/tests/integration/exports/test_download_tickets.py:363`）。
+- **结案条件**：这两条各跑一次单文件、证明真绿，回执写这两个 nodeid，台账才记成「18 条缺口 + 2 条扫描器盲区（已有用例、已实跑）」。**不许为迁就扫描器改 accepted 用例**——度量不许反向塑造测试。
+- 18 条开跑节奏（Chief 定）：每次 ≤3 条、单文件/目录级、走 `wa-test` 闸门、**禁全量 pytest**、产品面 0 行、RED 用唯一上下文锚点且先证明破坏真的生效（今晚出过一次假 RED）。做不完停在中途，不许凑数降标准。
