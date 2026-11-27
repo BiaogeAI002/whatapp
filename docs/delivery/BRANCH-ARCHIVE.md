@@ -648,3 +648,22 @@
   git diff --numstat main 89a5e61 -- vue/admin/src packages   # 期望 0 行
   git show main:vue/admin/tests/PlatformAuthPanel.test.ts | grep -cE '^\s*it\('   # 期望 8
   ```
+
+## 二十三、2026-11-27 晚（十三）覆盖率「现行值」入档（已合）
+
+- 登记人：计划Plan（文档Docs 提请）。第二十一节把「时点值 vs 现行值」分开写，本节把**现行值**也按同一格式落档——**两节合起来才算这条口径完整**。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs-cov-current-5e83` | `c583d2591379443a8bb8077a08a13ddb56a8e7dc` | `docs/quality/FE-COVERAGE-20261127.md` **+7/−0**：另起一节「现行值」，记 **`main@f32ba2e` 上 admin 全量 80 files / 522 passed / exit 0**（测试QA 独立跑，非作者自测）→ **内容以 `4fda2d1` 进 main**（docs-only） | 出处绑 `f32ba2e`；文件级核对 `git diff --numstat 89a5e61 f32ba2e -- vue/admin/tests/PlatformAuthPanel.test.ts` = **0 行**、两边 blob 同为 `18c93a5c…`；该节明写「覆盖率百分比 91.01 / 82.68 **未随之重测**」「main 一前进本条即作废、不得当门禁」；合后 docs-check 267/0/0 exit 0 | **已合**；worktree `.agents/worktrees/docs-cov-current-5e83` 待 Docs 移除；**指针保留** |
+
+- **数字引用规则（本表常设，今晚已吃三次亏）**：
+  1. 写进 `docs/` 的数字必须**绑 SHA + 写清是谁跑的 + 跑法**；作者自测只能作参考，独立复跑才能当现行值。
+  2. **时点值不改写**（第二十一节），现行值**另起一节**并声明「main 前进即作废」。
+  3. 预期值（算术推出来的）**不进 docs**，只进计划或群聊（`522` 曾以算术值进过 docs，由 `7460c85` 撤回）。
+- 复现本节证据的命令：
+  ```bash
+  git show --numstat c583d25                                     # 7 0
+  git grep -c "现行值" main -- docs/quality/FE-COVERAGE-20261127.md   # >=1
+  git diff --numstat 89a5e61 f32ba2e -- vue/admin/tests/PlatformAuthPanel.test.ts   # 0 行
+  ```
