@@ -329,7 +329,8 @@
 | `docs-dec-status-4` | `8c6076a` | DEC 批准措辞对齐 + traceability 决策同步（4 文件 +27/−25）→ merge `792c917` | 归档候选（worktree 干净，移除后才可删） |
 | `fix/dec06-catalog-comment` | `2bd82df` | `catalog.ts` 注释改「DEC06 未批准」（+1/−1）→ merge `c223548` | 归档候选（worktree 干净） |
 | `fix/dec07-jobs-comment` | `0e7bc70` | `jobs.py` docstring 写明 DEC07-A 邮件已批（+2/−1）→ merge `d38e2dd` | 归档候选（worktree 干净） |
-| `fix/capabilities-send-template-default` | `3fb1dda` | `send_template` 视图默认值改 `unverified`（2 文件 +14/−4），**未合，领先 main 1 提交** | **进行中**（worktree 占用，干净） |
+| `fix/capabilities-send-template-default` | `3fb1dda` | `send_template` 视图默认值改 `unverified`（2 文件 +14/−4）→ merge `97a995d`（QA 等值断言 + Arch 三点 PASS，契约零 diff） | 归档候选（worktree 干净） |
+| `docs/archive-register-3-rows` | `3ccee74` | 本表 9.7 补登三支已合分支（+5/−2）→ merge `d0d085f` | 归档候选 |
 | `docs-t04-send-template` | `6e537a91d543903ab5d828f6e043fe870470ddab` | TASKS T04 行补记能力视图三态（+1/−1）→ merge `1b724e2` | 归档候选 |
 | `docs/branch-archive-coverage-fix` | `945daa6b939ef6825c395ae1f46917b63451fd6f` | 9.1/9.4 修正 + 删除前置（+23/−8）→ merge `02b0ef4` | 归档候选 |
 | `docs/branch-delete-record-2026-11-26` | `9373af3d6fc826956d69a8abf62f566739737bcc` | 本文件 9.7 补登 + 第十节删除记录（+72）→ merge `67cc82f` | 归档候选 |
