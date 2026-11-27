@@ -7746,3 +7746,59 @@ conversations 两格（GET /conversations/{id}/reply-bases、POST /messages/{id}
 已落  04f6c54 → 949ce69（先合后验第 16 例，后验未到）
 剩    404 7 格（QA2 逐格定性中）；422 12 格；409 8 格（可达上限 83/4）
 ```
+
+## §233 · 2026-11-28 15:0x · `b5a389e → 8671050`（422 `170/12 → 173/9`）：**先验后合**，测试QA 计数与三处 RED 复刻先到；`1e07196` 待计数；记一条「判产品面 0 行不能用 `diff main <tip>`」的方法坑
+
+**① 合入（先验后合，闸门窗口内一笔）**
+
+```
+对象 b5a389e0e996886b7153fb9cfc5830f0ced8f99c → 落地 8671050a2f5379449fd7416c9588951c2345fa3a
+父   bd76fb8（第一父）+ b5a389e（第二父）
+文件级：git ls-tree 落地 → 2f129cc8… = tip 同路径 blob（逐字相同）；numstat 85/0 单文件
+产品面：git diff --numstat bd76fb8 8671050 -- Service/app vue/admin/src vue/daili/src vue/moban packages = 0 行
+AGENTS.md 不变式：dd0d83aa305c5c0a7f70b32a1924bfa77d53e077（与上一笔 merge 相同，7 连保持）
+共享检出：status 只有 " M AGENTS.md"（用户那份，未动）
+```
+
+- 闸门扫描（`merge_one.sh` 自己出的两遍，逐位相同）：
+
+```
+401  189  189    0
+403  186  186    0
+404  123  116    7
+409   87   79    8
+422  182  173    9     ← 170/12 → 173/9，与测试QA 的差额预测一致
+428   40   40    0
+```
+
+**② 第二人计数（测试QA，合前到群）**
+
+```
+422 182/170/12 → 182/173/9（+3，缺口 12→9），gained 恰 GET/POST /provider-configs + DELETE /provider-configs/{param}，lost 0
+3 格 ↔ 3 个不同 nodeid（1:1，无一条用例占两格）；3 passed / EXIT=0 / junit 3-0-0-0 / clean_tables 83·[]·[]·[] / 产品 0 行
+RED 三处独立复刻：list（le=100→1000 → PageMeta 500）、create（min_length=1→0 → 行已插库、ProviderConfigView 响应校验 500）、
+                  delete（id UUID→str → StatementError 500）；各 1 failed / 2 deselected；还原后 api.py 2c4a071c…、schemas.py 0640ae7c… 逐字相同
+```
+
+- 测试QA 对「写成功、读回被拒」这一点做了独立确认，并明确写成「响应侧兜住，不是入参挡住」——与 §232④ 的单列一致。
+- 两处小瑕疵（不影响数字，交 BE2 下批顺手改）：① 文件头写 `DELETE … api.py:105`，实际 `def delete_provider_config` 在 **108**；② 裸串锚点会撞车——`le=100` 在 api.py 有 3 处（66/125/338）、`min_length=1` 在 schemas.py 有 7 处，锚点必须带函数/类上下文。
+
+**③ 方法坑入库：判「产品面 0 行」不能跑 `git diff main <tip>`**
+
+```
+错：git diff --numstat main 1e07196 -- Service/app vue packages infra → 报 3 行
+    实为 vue/admin/tests/Main.test.ts、SubscriptionView.test.ts、SupportSessionView.test.ts
+    原因：tip 基于旧 main，main 领先的那批前端测试改动在两树对拉里被算成「差异」，与合并影响无关
+对：先取合并结果树 T = git merge-tree --write-tree main <tip>，再 git diff --numstat main T
+    （本次实跑：只有 6 个 Service/tests/... 文件；三条前端口测试文件在 T 里与 main 的 blob 逐字相同）
+```
+
+- 这条与 §226「判重不看 `git diff --stat main branch`」同源：**两树对拉测的是「两棵树差多少」，不是「这笔合并会改什么」**。合并人下结论前必须用合并结果树。
+
+**④ 队列（`main = 8671050`）**
+
+```
+在飞  1e07196（BE 第三笔：conversations 两格负向换 files.read；054bc1d 已作废）→ 等 测试QA / 测试QA2 计数，对象只差 1 个文件
+在飞  be931ca（前端FE 三文件 669→682）→ 等 FE2 计数
+剩    404 7 格（QA2 逐格定性中）；422 9 格；409 8 格（可达上限 83/4）
+```
