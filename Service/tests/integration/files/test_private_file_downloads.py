@@ -257,7 +257,8 @@ def test_gateway_rechecks_file_state_and_active_delete(
     ticket_url = _ticket_url(_issue(client, admin, file_id))
     _active_delete_job(file_setup, file_id)
 
-    blocked = client.get(ticket_url)
+    # 字面路径：负向覆盖扫描器只认调用点的字面 URL（ticket_url 变量会整格漏记）。
+    blocked = client.get(f"/api/v1/file-downloads/{ticket_url.rsplit('/', 1)[-1]}")
     assert blocked.status_code == 409
     assert blocked.json()["error"]["code"] == "FILE_DELETE_IN_PROGRESS"
 
