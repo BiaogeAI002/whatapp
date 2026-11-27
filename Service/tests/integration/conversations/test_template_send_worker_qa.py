@@ -137,7 +137,13 @@ def test_worker_cancels_template_when_connection_is_disabled(client, db_engine, 
     assert run_once(settings=client.app.state.settings, adapter=adapter) is True
 
     assert adapter.calls == []
-    _assert_message(db_engine, tenant_id, message_id, status="cancelled", code="connection_not_active")
+    _assert_message(
+        db_engine,
+        tenant_id,
+        message_id,
+        status="cancelled",
+        code="connection_not_active",
+    )
 
 
 @pytest.mark.parametrize(
