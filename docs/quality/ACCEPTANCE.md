@@ -438,6 +438,8 @@ AC01.01 增加 BC011：一次验证码两个并发login只有一次消费；刷�
 
 证据：`Service/tests/unit` 122 passed；ruff/mypy 通过；`wa-logs check` 通过；真实开发请求写入 `/home/agent/.local/share/wa-dev/app-logs`，`wa-logs request` 按 request_id 查询成功；目录/文件权限为 0700/0600。OpenAPI 导出无业务契约变化。前端 TS 生成因环境缺少 `openapi-typescript` 未执行，不将该项记为通过。
 
+补注（2026-11-27，不改上文）：本节是 LOG03 当时的历史证据，按其当时的 `wa-logs` 入口记录。**本机现未安装 `wa-logs` 包装命令**（`type -a` 与 `find /` 均 0 命中），重跑请改用仓库内入口 `python3 scripts/log_query.py check` / `python3 scripts/log_query.py request <id>`，见 `DEVELOPMENT.md` 与 `docs/delivery/LOGGING-GAP-REPORT.md`。
+
 ## 2026-10-27 F21.01-A 租户审计只读查询
 
 范围：F21.01、F21.01-A、API21 的租户审计查询子切片；不把 AC21.01 整体标为通过。
