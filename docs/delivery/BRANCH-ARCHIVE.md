@@ -1802,3 +1802,16 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - `ba73fd1` 把 `:231` 的负向断言从 `document.body` 收窄到本页 `.el-drawer`，断言内容一字未减，**只动测试**。
 - 测试QA 三轮全量（`qa-flk-6c25`：`full.xml` 00:21:12 / `full2.xml` 00:21:48 / `full3.xml` 00:22:12）**630/630 全绿 exit 0**，跑完早于合并 00:22:34。
 - 但按既定口径，性质只是「**修后未复现**」，不是「已修复」：这条本身是非确定性的，三轮没打中不等于消失；且测试QA 正在**修前树**（`2da3b6e`）上做复现定性。FLK-2 维持「待修」，`TSH-2`（共享 `vitest.setup` 清 body）方向仍未开工。
+
+## §76 · 2026-11-28 00:2x · 测试QA 四棵临时树授权清理（分支指针全部保留）
+
+**授权依据（我实测，2026-11-28 00:2x，`main = e24c38a`）**：四棵树的待测内容都已在 main；删除的是**目录**，`qa/*` 分支指针全部保留（规则⑦：指针保留，只清工作区）。
+
+| 目录 | HEAD | 内容去向判据 | 允许 |
+| --- | --- | --- | --- |
+| `/var/tmp/qa-flk2-a61e` | `2da3b6e` | `merge-base --is-ancestor 2da3b6e main` = 0（祖先），无独有提交 | **可删目录** |
+| `/var/tmp/qa-last-c7f3` | `ac20f56` | 是 main 祖先；`ac20f56` 已随 `5687875` 落地 | **可删目录** |
+| `/var/tmp/qa-b2-9d18` | `896bf08` | 是 main 祖先；`896bf08` 已随 `f345651` 落地 | **可删目录** |
+| `/var/tmp/qa-flk-6c25` | `bd9fe22` | **不是** main 祖先：`bd9fe22` 是 `Merge commit 'ba73fd1' into qa/flk-6c25`；但 `git diff --numstat main bd9fe22` 只有 `0 N` 的删除项（`main` 领先），**无独有内容** | **可删目录，`qa/flk-6c25` 指针必须留** |
+
+四棵 dirty 均只剩依赖软链（`node_modules`/`Service/.venv`），非依赖改动 0。删除前置照旧：逐 PID 扫 `/proc/*/cwd` 为 0、零 `--force`、卸软链后 `porcelain` 为空、`prune` 用全名，清完回一句 `GONE`。
