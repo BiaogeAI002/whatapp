@@ -119,8 +119,8 @@ def pytest_terminal_summary(terminalreporter) -> None:
     - 不使用该夹具的目录（如 contracts），只出结束态两行，两行都空即算干净。
     """
     if _CLEAN_TABLES is None:
-        # xdist controller 的模块全局永远是 None：手工 -n>=1 时四行证据会静默消失，
-        # 退出码仍是 0。这里必须显式打一行；`-n 1` 与改前一致（零行）；串行不受影响。
+        # 手工 -n（含 -n 1）时四行证据会静默消失，退出码仍是 0；这里必须显式打一行 SKIPPED。
+        # 串行（numprocesses 为 None）与 -n 0（进程内跑）都不受影响，四行照常打印。
         processes = getattr(terminalreporter.config.option, "numprocesses", None)
         try:
             processes = int(processes) if processes is not None else None
