@@ -1,80 +1,179 @@
 # NOT-RUN-UNBLOCK Specs (13 items, read-only, no pytest/DB, detailed)
 
-1. Full Service pytest --durations=20
-   Blocker: 15G RAM + 3G swap + full MySQL OOM (user禁令)
-   Unblock: Ops runner in serial gate or user explicit authorization
-   Command: TMPDIR=/var/tmp DATABASE_URL=... uv run pytest --durations=20 -q
-   Expected: Top 20 slowest + total time + exit 0 (or not_run note)
+基线：`main@c8f3853`。每项给出「阻塞 → 解除条件 → 可直接复制的命令 → 期望输出」。
+所有命令统一前缀 `TMPDIR=/var/tmp`；涉及库的命令必须把 `DATABASE_URL` 指向以 `_test` 结尾的专用 schema，并用唯一后缀，跑完 DROP 后报 `db_remaining=0`。
+`not_run` 不等于通过，也不等于「不适用」；只有 DEC 明确排除范围的项才写「范围排除」。
 
-2. Full coverage gate (check_coverage.py)
-   Blocker: Same RAM/MySQL禁令
-   Unblock: Same as 1
-   Command: TMPDIR=/var/tmp ... pytest --cov... ; uv run python scripts/check_coverage.py
-   Expected: coverage >=80% line/branch + exit 0
+## 1. Full Service pytest --durations=20
 
-3. tests/integration/contracts (78+ passed)
-   Blocker: Same
-   Unblock: Same
-   Command: TMPDIR=/var/tmp REQUIRE_MYSQL_TESTS=1 uv run pytest tests/integration/contracts/
-   Expected: 78+ passed, 0 skipped, exit 0, db_remaining=0
+- Blocker: 本机 15G RAM + 3G swap，全量 MySQL 套件会 OOM 并可能杀掉桌面会话（用户明令禁止本机全量）。
+- Unblock: 由获准 runner 在唯一串行窗口执行，或用户本人明确授权本机这一次。
+- Command:
+  ```bash
+  cd Service && TMPDIR=/var/tmp DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_perf_<唯一后缀>_test' \
+    uv run pytest --durations=20 -q
+  ```
+- Expected: 末段输出最慢 20 条 + 总时长 + `exit 0`；未跑则记 `not_run` 且写明 blocker。
 
-4. make check (full backend+frontend)
-   Blocker: Full suite RAM
-   Unblock: Serial gate
-   Command: TMPDIR=/var/tmp make check
-   Expected: All subchecks exit 0
+## 2. Full coverage gate (line/branch ≥80%)
 
-5. CI full gate (.github/workflows/ci.yml)
-   Blocker: Local RAM, no real GITHUB_TOKEN for private
-   Unblock: Ops CI runner
-   Command: make ci-status or gh run view
-   Expected: All jobs green or not_run with blocker
+- Blocker: 与第 1 项同源（全量 MySQL）；覆盖率必须由全量跑产出，不能用手跑子集拼。
+- Unblock: 获准 runner + 唯一专库（`_test` 结尾），串行窗口执行一次。
+- Command:
+  ```bash
+  cd Service && TMPDIR=/var/tmp DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_cov_<唯一后缀>_test' \
+    REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report=json:coverage.json \
+    && uv run python scripts/check_coverage.py coverage.json
+  ```
+  （覆盖率门脚本是 `Service/scripts/check_coverage.py`，需在 `Service/` 下运行；仓库根 `scripts/` 无此文件。）
+- Expected: 行/分支各自 ≥80% 且 `exit 0`；不达标时脚本非零退出并打印缺口。
 
-6. External WAHA/Evolution provider integration
-   Blocker: No real credentials, no real WA number
-   Unblock: User provides secret or approves mock
-   Command: pytest tests/integration/provider/ with real URL
-   Expected: 5+ passed or explicit not_run with condition
+## 3. tests/integration/contracts（78+ passed）
 
-7. Real SMS/OAuth/translation export (DEC07)
-   Blocker: No credentials, no real provider
-   Unblock: User provides
-   Command: pytest tests/integration/translation/
-   Expected: not_run until credentials
+- Blocker: 需真实 MySQL 专库；同一时刻只能跑一份 pytest（串行窗口）。
+- Unblock: 窗口空闲 + `DATABASE_URL` 指向唯一 `_test` 库。
+- Command:
+  ```bash
+  cd Service && TMPDIR=/var/tmp REQUIRE_MYSQL_TESTS=1 \
+    DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_contracts_<唯一后缀>_test' \
+    uv run pytest tests/integration/contracts -q --no-cov
+  ```
+- Expected: `78+ passed`、`0 skipped`、`exit 0`；跑完 DROP 专库并报 `db_remaining=0`。当前基线实测得 `99+ passed`。
 
-8. Real backup/restore to external storage (T14)
-   Blocker: No S3 credentials, no real bucket
-   Unblock: User provides
-   Command: uv run python scripts/backup.py --real
-   Expected: not_run until approved
+## 4. make check（后端+前端全绿判定集）
 
-9. Full end-to-end with real WhatsApp number
-   Blocker: No real WA number linked
-   Unblock: User links one
-   Command: make e2e or browser test with real session
-   Expected: not_run
+- Blocker: 内部依赖 `make check-db`（全量 MySQL + 双覆盖率），受第 1/2 项禁令约束。
+- Unblock: 第 1、2 项解除后直接跑；否则只跑它的非库分量。
+- Command（完整，受禁令时不可用）:
+  ```bash
+  TMPDIR=/var/tmp make check
+  ```
+- Command（禁令生效时的合规替代，逐项跑）:
+  ```bash
+  TMPDIR=/var/tmp make docs-check && TMPDIR=/var/tmp make check-contract-coverage \
+    && TMPDIR=/var/tmp make check-fast
+  ```
+- Expected: 完整版所有子检查 `exit 0`；替代版三段各自 `exit 0`，并在回执里声明 `check-db` 仍未跑。
 
-10. Performance load test (>100 concurrent)
-    Blocker: 15G RAM limit
-    Unblock: Dedicated runner with more RAM
-    Command: locust or pytest with 100 users
-    Expected: not_run
+## 5. CI full gate（.github/workflows/ci.yml）
 
-11. Real OCR on screenshots
-    Blocker: No OCR service key
-    Unblock: User provides
-    Command: python -m pytest tests/ocr/
-    Expected: not_run
+- Blocker: 私有仓库需 `GITHUB_TOKEN` 或 `gh auth login`；且当前 Actions 受支出上限影响可能 0 步失败。
+- Unblock: 提供只读 token / 登录 gh，并解除支出限制。
+- Command:
+  ```bash
+  TMPDIR=/var/tmp python3 scripts/ci_status.py --wait
+  ```
+  或（已登录 gh 时）：
+  ```bash
+  gh run list --branch main --limit 5
+  gh run view <run-id> --log-failed
+  ```
+- Expected: 同 `headSha` 的前后端测试步骤实际执行且通过；否则记 `not_run` 并写明是哪一种阻塞。
 
-12. Real payment/fee verification (DEC06)
-    Blocker: No payment provider
-    Unblock: User approves mock
-    Command: pytest tests/payment/
-    Expected: not_run
+## 6. 真实 WAHA/Evolution provider 集成
 
-13. Full gate with all external not_run resolved
-    Blocker: All above
-    Unblock: All external credentials + more RAM runner
-    Command: make full-gate
-    Expected: 100% passed or approved exemptions
+- Blocker: 无授权 `open` Evolution 实例、无可核对的受控对端；仓库明确禁止访问截图里的 IP/域名或连接个人账号。
+- Unblock: 用户提供授权实例地址与凭据，并指明受控对端。
+- Command（本地 mock 回归，可立即跑）:
+  ```bash
+  cd Service && TMPDIR=/var/tmp REQUIRE_MYSQL_TESTS=1 \
+    DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_provider_<唯一后缀>_test' \
+    uv run pytest tests/integration/connections -q --no-cov
+  ```
+- Expected: mock 回归全绿；真实 provider 侧仍记 `not_run`，能力值保持 `unverified`，不得写成 `supported`。
 
+## 7. 真实短信/OAuth/翻译/出口（DEC07 非邮件渠道）
+
+- Blocker: DEC07 仅邮件（DEC07-A）已批准，其余渠道仍 `pending`；仓库内**不存在** translation 套件，不能凭空给测试路径。
+- Unblock: 用户批准对应渠道并选定供应商 + 提供凭据。
+- Command（现有邮件/capture 侧的合规回归，可立即跑）:
+  ```bash
+  cd Service && TMPDIR=/var/tmp REQUIRE_MYSQL_TESTS=1 \
+    DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_notify_<唯一后缀>_test' \
+    uv run pytest tests/integration/notifications -q --no-cov
+  ```
+  核实「确无对应套件」：
+  ```bash
+  ls Service/tests/integration | grep -iE 'translation|sms|oauth|export_provider'
+  ```
+- Expected: 邮件侧全绿；其余渠道 `not_run`，直到 DEC07 解锁。核验命令应输出空。
+
+## 8. 真实备份/恢复到外部存储（T14）
+
+- Blocker: 无 S3 凭据与真实 bucket；生产 RPO/RTO 不可在本机验证。
+- Unblock: 用户提供对象存储凭据与隔离 bucket，并指定可写的恢复目录。
+- Command（本地加密备份 + 隔离恢复验收，参数全部必填）:
+  ```bash
+  cd Service && TMPDIR=/var/tmp uv run python ../scripts/t14a_backup_acceptance.py \
+    --source-url 'mysql+pymysql://root:root@127.0.0.1:3306/wa_backup_src_<唯一后缀>_test' \
+    --target-url 'mysql+pymysql://root:root@127.0.0.1:3306/wa_backup_dst_<唯一后缀>_test' \
+    --private-dir /var/tmp/wa_backup_private_<唯一后缀> \
+    --restore-dir /var/tmp/wa_backup_restore_<唯一后缀> \
+    --encrypted /var/tmp/wa_backup_<唯一后缀>.enc \
+    --result /var/tmp/wa_backup_<唯一后缀>.json \
+    --seed-evidence /var/tmp/wa_backup_seed_<唯一后缀>.json
+  ```
+- Expected: 本地验收 `exit 0` 并产出 JSON 回执；外部桶与生产 RPO/RTO 仍 `not_run`。
+
+## 9. 真实 WhatsApp 号码的端到端
+
+- Blocker: 无已绑定的真实号码，且禁止向真实联系人发消息。
+- Unblock: 用户提供专用测试号码与白名单对端。
+- Command（stub 模式，可立即跑，不建库）:
+  ```bash
+  TMPDIR=/var/tmp make check-media-picker
+  ```
+  Command（真实后端 harness 模式，需真实后端与专库就绪）:
+  ```bash
+  cd vue/admin && TMPDIR=/var/tmp HARNESS_REAL=1 node media-picker-harness/run.mjs
+  ```
+- Expected: stub 模式不进 CI、单独记；`HARNESS_REAL=1` 链路只在有真实后端时跑，`harness_exit=0` 且 `db_remaining=0`。这两条**不是同一条命令**，不得互相替代。
+
+## 10. 性能压测（>100 并发）
+
+- Blocker: 本机 15G RAM 无法承载 100 并发；仓库内**没有** locust/k6 压测套件，不得写成 `locust` 命令。
+- Unblock: 专用加压环境 + 用户批准的压测窗口。
+- Command（现有并发回归，可立即跑，不替代压测）:
+  ```bash
+  cd Service && TMPDIR=/var/tmp REQUIRE_MYSQL_TESTS=1 \
+    DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_conc_<唯一后缀>_test' \
+    uv run pytest tests/integration/campaigns -q --no-cov -k concurrent
+  ```
+  核实「确无压测套件」：
+  ```bash
+  ls Service/tests | grep -iE 'load|perf|locust'
+  ```
+- Expected: 并发回归全绿；100 并发压测 `not_run`，直到有专用环境。核验命令应输出空。
+
+## 11. 截图 OCR 核验
+
+- Blocker: 无 OCR 服务凭据；仓库内**没有** OCR 测试套件（`tests/ocr/` 不存在）。
+- Unblock: 用户提供 OCR 服务凭据，并在仓库新增可复跑套件后才可执行。
+- Command（确认现状，可立即跑）:
+  ```bash
+  ls Service/tests | grep -i ocr ; ls Service/tests/integration | grep -i ocr
+  ```
+- Expected: 两条均输出空，说明此项当前无自动化入口，记 `not_run`；不得把人工核读记录写成通过。
+
+## 12. 真实支付/费用核验（DEC06）
+
+- Blocker: 不适用阻塞——2026-11-27 用户拍板 **DEC06=A：不交付结账，仅保留原型**。
+- Unblock: 无需解除；若将来改判需重新走 DEC 批准与影响分析。
+- Command: 无（该能力不进入编码，仓库内不存在支付实现与测试）。
+- Expected: 状态记 **范围排除（DEC06=A）**，既不是 `not_run`，也不是通过；不得再列成待跑项。
+
+## 13. 全部外部 not_run 解除后的终局全门禁
+
+- Blocker: 依赖第 1–11 项；其中第 12 项已由 DEC06=A 排除。
+- Unblock: 上述各项逐条解除后执行一次。
+- Command（仓库无 `make full-gate` 目标，等价组合如下）:
+  ```bash
+  TMPDIR=/var/tmp make docs-check \
+    && TMPDIR=/var/tmp make check-contract-coverage \
+    && TMPDIR=/var/tmp make check-fast \
+    && cd Service && TMPDIR=/var/tmp REQUIRE_MYSQL_TESTS=1 \
+       DATABASE_URL='mysql+pymysql://root:root@127.0.0.1:3306/wa_final_<唯一后缀>_test' \
+       uv run pytest tests/integration/contracts -q --no-cov \
+    && uv run alembic heads
+  ```
+- Expected: 各段 `exit 0`、contracts `78+ passed / 0 skipped`、`alembic heads` 单头、专库 DROP 后 `db_remaining=0`；任一段未跑即整体 `not_run`。
