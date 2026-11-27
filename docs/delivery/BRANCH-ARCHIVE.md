@@ -1767,3 +1767,38 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - `ac20f56`（quick_replies + branding defaults）：**34 / 6 缺**——后端BE 自报的 `+2` 属实，不多不少。
 - `896bf08a`（jobs + platform-jobs）：仍 **32 / 8 缺**。两处盲区不同：`platform-jobs/{}/{command}` 是 `parametrize` 展开缺失（+2），`jobs/retry` 是本地 helper `_retry()` 把 URL 挡在测试函数体外（+1，光修 parametrize 救不了）。
 - **方法教训（我自己踩的）**：`scan428-v2.py` 没有 root 参数，硬编码 `os.walk("Service/tests")` 与相对锁路径，必须 `cd` 进目标树再跑。我一度在共享检出里传路径，参数被忽略、两次都在扫 main，差点把后端BE 的笔误报成「未生效」。
+
+## §75 · 2026-11-28 00:2x · 三笔落地（`3cd1719`）+ 428 `34/6` 两类拆分 + `896bf08` 时序判定
+
+**落地**：`main = 3cd1719`（`b9b30f295e7b8665cec29f57992fe5bf00430bb1`）。
+
+| 笔 | 合并提交 | 树 | 相对第一父 numstat |
+| --- | --- | --- | --- |
+| `896bf08`（jobs + platform-jobs 顺序判据） | `f345651`（00:21:27） | `df83688c` | `46 0` / `50 0` |
+| `ac20f56`（quick-replies DELETE + branding defaults） | `5687875`（00:22:32） | `e56d1a73` | `25 0` / `31 0` |
+| `ba73fd1`（ConnectionsView 断言 body→`.el-drawer`） | `3cd1719`（00:22:34） | `b9b30f29` | `7 2` 单文件 |
+
+三笔都是 test-only、产品面 0 行（`ba73fd1` 另验 `git diff ba73fd1^ ba73fd1 -- vue/admin/src packages` = 0 行）。
+
+**428 静态口径实测（我在 `3cd1719` 上跑，`cd` 进树）**
+
+```
+  428   40   34    6
+```
+
+- **6 个未覆盖不是 6 个缺口**，分两类，逐条给依据：
+- **真缺 3 个**（测试QA2 在写）：`POST /campaigns/{}/validate`、`POST /privacy-requests/{}/approve`、`POST /privacy-requests/{}/reject`。
+- **扫描器盲区 3 个，用例已在 main**：`POST /jobs/{}/retry`（`test_job_retry_api.py:317`，请求经模块级 `_retry()` 发出，URL 不在测试函数体里）；`POST /platform-jobs/{}/cancel`、`/retry`（`test_platform_job_commands.py:1013`，`@pytest.mark.parametrize("command", ["cancel","retry"])`）。两处都有真 428 断言（`:52` / `:101` 那批 `assert … .status_code == 428`），只是静态扫不到。
+- 所以闭包版扫描器的目标是 **34 → 37**；剩下 3 个只能靠真用例补，靠改扫描器补不出来。**这三格不许写成「已覆盖」**，直到扫描器或 junit 交叉校验给出一致结果。
+
+**`896bf08` 是「先合后验」吗——按产物与群回执分开判**
+
+- 产物侧：测试QA 的两文件合并跑 junit `/home/biaogeai002/.dsh/bot/workspace/qa-b2-9d18/both.xml` 落盘 **00:20:36**，早于合并 **00:21:27**（51 秒）。所以**不是盲合**：那份 `50 passed` 在合并前已经存在于磁盘。
+- 群回执侧：测试QA 那条三笔汇总消息（含 `ba73fd1` 第三轮全量，跑完 **00:22:12**）**晚于** `f345651`。按群内「能看到回执才算到账」的口径，这笔仍算**先合后验**（今晚第 4 次）。
+- 两句都要留：一句「不是盲合」，一句「顺序仍违规」，别用前者消掉后者。
+
+**FLK-2 处置进展（仍不是「已修」）**
+
+- `ba73fd1` 把 `:231` 的负向断言从 `document.body` 收窄到本页 `.el-drawer`，断言内容一字未减，**只动测试**。
+- 测试QA 三轮全量（`qa-flk-6c25`：`full.xml` 00:21:12 / `full2.xml` 00:21:48 / `full3.xml` 00:22:12）**630/630 全绿 exit 0**，跑完早于合并 00:22:34。
+- 但按既定口径，性质只是「**修后未复现**」，不是「已修复」：这条本身是非确定性的，三轮没打中不等于消失；且测试QA 正在**修前树**（`2da3b6e`）上做复现定性。FLK-2 维持「待修」，`TSH-2`（共享 `vitest.setup` 清 body）方向仍未开工。
