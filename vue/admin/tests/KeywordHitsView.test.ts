@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
-import { api, type KeywordHitView, type KeywordMonitorSummary, type KeywordScanView } from '@wa/api-client'
+import { ApiError, api, type KeywordHitView, type KeywordMonitorSummary, type KeywordScanView } from '@wa/api-client'
 import KeywordHitsView from '../src/features/workspace/views/KeywordHitsView.vue'
 import { authStore } from '../src/features/auth/authStore'
 
@@ -201,5 +201,110 @@ describe('KeywordHitsView', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     await vi.advanceTimersByTimeAsync(30_000)
     expect(api.getKeywordMonitorSummary).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('KeywordHitsView error shapes, filters and dialog closing', () => {
+  it('describes API errors with code and trace id, plain errors, and unknown failures differently', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    vi.mocked(api.listKeywordHits).mockRejectedValueOnce(
+      new ApiError('INTERNAL', '读取失败', 500, null, 'trace-9'),
+    )
+    await wrapper.findAll('button').find(button => button.text() === '查询命中')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('HTTP 500 · INTERNAL · 读取失败 · trace_id=trace-9')
+
+    vi.mocked(api.listKeywordHits).mockRejectedValueOnce(new Error('网络中断'))
+    await wrapper.findAll('button').find(button => button.text() === '查询命中')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('网络中断')
+
+    vi.mocked(api.listKeywordHits).mockRejectedValueOnce('boom')
+    await wrapper.findAll('button').find(button => button.text() === '查询命中')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('关键词命中操作失败')
+  })
+
+  it('keeps the rule, conversation and only-new filters in the next query', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.find('[aria-label="规则 ID"]').setValue('keyword-rule-1')
+    await wrapper.find('[aria-label="会话 ID"]').setValue('conversation-1')
+    const onlyNew = Array.from(document.body.querySelectorAll('.el-checkbox')).find(item =>
+      item.textContent?.includes('只看新增'),
+    ) as HTMLElement
+    ;(onlyNew.querySelector('input') as HTMLInputElement).click()
+    await flushPromises()
+
+    // 自动刷新间隔改成「关闭」：选值更新 + change 事件都要落到本地状态
+    const refresh = wrapper.findAllComponents({ name: 'ElSelect' })[0]!
+    refresh.vm.$emit('update:modelValue', 0)
+    refresh.vm.$emit('change', 0)
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '查询命中')!.trigger('click')
+    await flushPromises()
+
+    expect(api.listKeywordHits).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        rule_id: 'keyword-rule-1',
+        conversation_id: 'conversation-1',
+        only_new: true,
+      }),
+    )
+  })
+
+  it('appends older hits when the next cursor is present', async () => {
+    vi.mocked(api.listKeywordHits)
+      .mockResolvedValueOnce({
+        data: [hit],
+        page: { limit: 100, next_cursor: 'cursor-1' },
+        trace_id: 'keyword-hits-first',
+      })
+      .mockResolvedValueOnce({
+        data: [{ ...hit, id: 'keyword-hit-2', hit_seq: 2, body_preview: '第二页命中' }],
+        page: { limit: 100, next_cursor: null },
+        trace_id: 'keyword-hits-next',
+      })
+
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('请报价')
+
+    await wrapper.findAll('button').find(button => button.text() === '加载更多命中')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('第二页命中')
+    // 第二页查询要带上游标；加载完 cursor 为空，按钮消失
+    expect(api.listKeywordHits).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 'cursor-1' }),
+    )
+    expect(wrapper.findAll('button').some(button => button.text() === '加载更多命中')).toBe(false)
+  })
+
+  it('closes the scan dialog from cancel without creating a scan', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '立即扫描')!.trigger('click')
+    await flushPromises()
+    const dialog = wrapper.findComponent({ name: 'ElDialog' })
+    expect(dialog.props('modelValue')).toBe(true)
+
+    dialog.findAllComponents({ name: 'ElSelect' })[0]!.vm.$emit('update:modelValue', 'gap_fill')
+    await wrapper.find('[aria-label="扫描开始时间"]').setValue('2026-10-20T10:00')
+    await wrapper.find('[aria-label="扫描结束时间"]').setValue('2026-10-20T12:00')
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '取消')!.trigger('click')
+    await flushPromises()
+
+    expect(api.createKeywordScan).not.toHaveBeenCalled()
+    expect(dialog.props('modelValue')).toBe(false)
+    dialog.vm.$emit('update:modelValue', false)
+    await flushPromises()
   })
 })
