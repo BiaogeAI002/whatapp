@@ -8030,3 +8030,37 @@ v8 脚本 0512cacad5…），不再各自重扫报新数。
 今晚凡是用 `… | tail` 后面直接写 exit 0 的回执，一律按「未经验证」处理，重跑或改取法。
 本组两条 QA 线自查后确认：它们的 EXIT 都是 `out=$(wa-test …); rc=$?` 取的，不受这个坑影响。
 ```
+
+## §237 · 2026-11-28 16:4x · 7 棵 qa2 计数副本按脚本前置③ 的**机器格式**补登记（整行 = 路径）；§234⑤ 的表格行脚本不认，这是格式问题不是内容问题
+
+**① 为什么之前被拒（不是内容没落地）**
+
+```
+remove_worktree.sh 前置③ 的判定是 `[ "$line" = "$real" ]`（脚本 82-85 行，按行精确比对、不是子串），
+其中 real = realpath -e <路径>；它读的是 `main:docs/delivery/BRANCH-ARCHIVE.md`。
+§234⑤ 写成表格行 `| /var/tmp/qa2-… | … |`，永远不等于纯路径 ⇒ 7 棵全被拒。
+内容判据仍然成立：§234⑤ 逐文件比 blob，7 支零新增、全部已在 main。
+```
+
+**② 机器读的登记行（每行只写路径，不带竖线、不带 SHA；作者：测试QA2）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-403ws-5b27
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-422dict-7c41
+/var/tmp/qa2-403dg-2c6e
+/var/tmp/qa2-403tp-8a4d
+/var/tmp/qa2-404ten-7b52
+/var/tmp/qa2-422cnt-9e5c
+/var/tmp/qa2-422prv-7e1b
+```
+
+**③ 人读的身份（对应 §234⑤）**
+
+```
+qa2-403ws-5b27  31d953a   qa2-422dict-7c41 28848b4   qa2-403dg-2c6e 24b6184   qa2-403tp-8a4d bd1880c
+qa2-404ten-7b52 ed6ebb6   qa2-422cnt-9e5c  c0ec16e   qa2-422prv-7e1b bdf91cc
+分支指针全部保留；已清的 qa2-403fin-6e93（a2d2f1a，ref qa2-404doc-7b52 @ fcd183a）不在本表。
+```
+
+- **判据入库**：`BRANCH-ARCHIVE.md` 里现在有两种登记——人读的表格（§234⑤，带 tip 与内容去向）和机器读的纯路径行（本节，供脚本前置③ 匹配）。**写表格不能替代登记行**；凡是「已登记但脚本仍拒」，先去看脚本比对的是哪一份、哪一行。
+- 注意：脚本读的是 `main:` 那一份，所以本节**必须提交进 main 才生效**（随本笔台账提交进 main）。
