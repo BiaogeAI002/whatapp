@@ -177,8 +177,8 @@ describe('ConversationView 列表与详情', () => {
     expect(text).toContain('客服')
   })
 
-  it('筛选状态变化时按新状态重新拉列表', async () => {
-    render()
+  it('筛选状态改为等访客后，按 status=waiting 重新拉列表并渲染新状态', async () => {
+    const wrapper = render()
     await flushPromises()
 
     vi.mocked(api.listVisitorConversations).mockClear()
@@ -188,12 +188,13 @@ describe('ConversationView 列表与详情', () => {
       trace_id: 'visitor-conversations-filtered',
     })
 
-    const refresh = buttonByText('刷新')
-    expect(refresh).toBeDefined()
-    refresh!.click()
+    const select = wrapper.findAllComponents({ name: 'ElSelect' })[0]
+    expect(select).toBeDefined()
+    select.vm.$emit('update:modelValue', 'waiting')
+    select.vm.$emit('change', 'waiting')
     await flushPromises()
 
-    expect(api.listVisitorConversations).toHaveBeenCalledTimes(1)
+    expect(api.listVisitorConversations).toHaveBeenCalledWith({ status: 'waiting', limit: 20 })
     expect(bodyText()).toContain('等访客')
   })
 })
