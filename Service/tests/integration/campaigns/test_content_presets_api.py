@@ -584,3 +584,22 @@ def test_content_preset_requires_member_identity_in_session(
     denied = client.get("/api/v1/content-presets", headers=ORIGIN)
     assert denied.status_code == 401, denied.text
     assert denied.json()["error"]["code"] == "AUTH_REQUIRED"
+
+
+def test_content_presets_rejects_invalid_variable_key_format(client, campaign_setup):
+    """schemas.py 的 key 格式守卫：非法格式必须以「invalid key」报出，不能落到
+    service 的「必须与正文占位符完全一致」那条更宽的失败路径上。"""
+
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    response = client.post(
+        "/api/v1/content-presets",
+        json={
+            "name": "Bad key format",
+            "body": "hello",
+            "locale": "zh-CN",
+            "variable_keys": ["Bad-Key"],
+        },
+        headers=_headers(editor),
+    )
+    assert response.status_code == 422, response.text
+    assert "invalid key" in response.text, response.text
