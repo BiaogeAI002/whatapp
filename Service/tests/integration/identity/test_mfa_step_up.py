@@ -13,6 +13,12 @@
   mfa_verified=0 → 403 单一固定文案指路 step-up；非管理员目标不看该标记；
   restricted 降级路径同适用。
 全部虚构合成数据。
+双门 RED 判据（Origin/CSRF）：本文件的 403 断言绑 `message` 文案，不只断状态码——
+只断 403 时摘掉任一道门都还是 403，分不清失效的是哪一道。守卫用例里跨站负向请求带
+**合法** `X-CSRF-Token`：摘掉 Origin 门后请求才能走到 2xx，RED 落点是「门没了」而不是
+「撞上下一道门」。RED 分两次单摘、各自还原并核产品文件 hash：① 只摘 Origin 门
+（`check_csrf` 里 `same_origin` 的 raise）；② 只摘 token 校验那一行，不碰 Origin 段。
+文案「Origin 校验失败」/「CSRF 校验失败」是用户可见契约，改文案时同步改这里。
 """
 
 import json
@@ -558,10 +564,6 @@ def test_step_up_requires_origin_and_csrf_without_writes(
     code = _totp_now(secret)
     csrf = _csrf(client)
 
-    missing_origin = client.post("/api/v1/auth/mfa/step-up", json={"code": code})
-    assert missing_origin.status_code == 403, missing_origin.text
-    assert missing_origin.json()["error"]["message"] == "Origin 校验失败"
-
     cross_origin = client.post(
         "/api/v1/auth/mfa/step-up",
         json={"code": code},
@@ -569,6 +571,13 @@ def test_step_up_requires_origin_and_csrf_without_writes(
     )
     assert cross_origin.status_code == 403, cross_origin.text
     assert cross_origin.json()["error"]["code"] == "FORBIDDEN"
+    # 跨站负向带的是**合法** X-CSRF-Token：文案必须是 Origin 门那一句，
+    # 否则摘掉 Origin 门的 RED 会落到 CSRF 门上，分不清是哪道门失效
+    assert cross_origin.json()["error"]["message"] == "Origin 校验失败"
+
+    missing_origin = client.post("/api/v1/auth/mfa/step-up", json={"code": code})
+    assert missing_origin.status_code == 403, missing_origin.text
+    assert missing_origin.json()["error"]["message"] == "Origin 校验失败"
 
     missing_csrf = client.post(
         "/api/v1/auth/mfa/step-up", json={"code": code}, headers=_ORIGIN
@@ -582,6 +591,7 @@ def test_step_up_requires_origin_and_csrf_without_writes(
         headers={**_ORIGIN, "X-CSRF-Token": "0" * 32},
     )
     assert wrong_csrf.status_code == 403, wrong_csrf.text
+    assert wrong_csrf.json()["error"]["message"] == "CSRF 校验失败"
 
     # 四类守卫全拒在服务层之前：标志未动、未记节流计数
     assert int(_session_row_by_token(db_engine, token)["mfa_verified"]) == 0
