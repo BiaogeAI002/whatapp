@@ -15,7 +15,7 @@
 - **截至 `main@f32ba2e5e506842632b3c7fd2982542f5f166310`（2026-11-27）**：`vue/admin` 全量 **Test Files 80 passed (80) / Tests 522 passed (522) / exit 0**；同日单文件 `tests/PlatformAuthPanel.test.ts` = **8 passed**，`pnpm exec vue-tsc --noEmit` **exit 0**。
 - 这一行的来源是**测试QA 的独立跑**（检出 detached 在该 SHA、走 `wa-test` 闸门，非作者自测）；文档维护者（文档Docs）没有重跑，只按文件级核对：`git diff --numstat 89a5e61 f32ba2e -- vue/admin/tests/PlatformAuthPanel.test.ts` = **0 行**，两边 blob 同为 `18c93a5c…`。
 - **上面时点测量里的覆盖率百分比（lines 91.01% / branches 82.68%）未随之重测**，仍是 `2026-11-27` 那次 `src/` 口径的值，记为 `not_run` 的部分不因本条改变。
-- 本条只在 main 不动时成立；**main 一前进就作废**，需要重跑而不是沿用，也不得拿来当覆盖率门禁。
+- 本条的失效条件是**产品/测试代码变动**，不是「main 一前进」：实测 `main@8c764df` 与 `f32ba2e` 在 `vue/admin` + `packages` 上 `git diff --numstat` = **0 行**（其后数笔全是 docs-only），故本条在 `8c764df` 上仍成立。**一旦这两个目录出现改动就作废**，需要重跑而不是沿用，也不得拿来当覆盖率门禁。
 
 ## 怎么跑的（可复现）
 
