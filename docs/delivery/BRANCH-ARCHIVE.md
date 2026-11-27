@@ -5849,3 +5849,42 @@ junit：tests=85 failures=0 errors=0 skipped=0   exit 0
 - 因此 `§182` 两笔 lint（`53b0aa3`、`9f1b66b`）在 **authorization + web_support 两目录**上已从「AST + 收集数」升到「带 junit 实跑」；**`identity`（418 条）仍未跑，不升格到底**。
 
 **④ ruff 仍是 5 条**，全在 `validation/platform_jobs/test_platform_jobs_422.py`（`F811 4 + F401 1`），待 BE2 收口——今晚最后一块红灯。
+
+## §188 · 2026-11-28 22:0x · 四笔先合后验**产物 mtime 全部补齐**（1′02″ / 2′27″ / 2′27″ / 3′55″）；`be2-422i` 三行式等价性坐实；**纠正「四份同名夹具」的诊断**（`grep -c def` = 0，实为参数遮蔽）
+
+**① 四笔先合后验：合入时刻 + 最后一个计数产物 mtime（测试QA 补报，可复核）**
+
+| 笔 | 合入 main | 计数完成（最后产物） | 差值 |
+| --- | --- | --- | --- |
+| `1edf6df` | 02:45:42 | `qa-422cnt-8f41/junit.xml` **02:46:44**，`tests=11/0/0/0` | **+1′02″** |
+| `901aaa5` | 03:40:41 | `qa-403dg-6b3e/junit-cnt-be2.xml` **03:43:08**，`tests=8/0/0/0`（按文件 4+4） | **+2′27″** |
+| `97921b6` | 03:40:41 | 同上（同一份 junit） | **+2′27″** |
+| `4babbed`（`72d9e50`） | 03:40:41 | 绿 junit **03:44:36** | **+3′55″** |
+
+- 四笔**都是先合后验**，没有例外；明早对用户照这个差值报，不含糊成「都验过了」。
+- `be2-422i/j` 的**「扫描完成时刻」记 `not_available`**：扫描读数没落文件，两个「+4/404+1」只有回执文字；不许拿同章的 junit 时间顶替。**Tests 那一格引 `03:43:08` 那份 junit，并注明「跑在 main 合入后的内容上，与计数对象差异无关」**（跑前 `git status` 为空）。
+
+**② `be2-422i` 的三行式（正式格式：计数对象 / 合并对象 / 等价性证据）**
+
+```
+计数对象 A：0343f73（03:25:58，测试QA 数；扫描读数未落文件 → 扫描完成时刻 not_available）
+合并对象 B：90c0f89（03:33:10，父 8224f83；经 901aaa5 入 main；与 A 非祖先关系）
+等价性证据：一级不成立（blob 不同：95963830… vs 28ff8f24…，+2/−1）
+            二级三件同时成立：去 import+docstring 后 ast.dump 相同；def test_ 4→4；assert 15→15
+            差异说明：另两个差异文件（test_mfa_step_up.py、test_switch_tenant.py）是 main 侧后来版本（cf4ff47 等），非本笔内容
+```
+
+- 缺这三行，半年后看到 `0343f73` 对 `90c0f89` 一定被当成核错对象。
+
+**③ 纠正一个诊断错误：那 5 条 ruff 不是「四份同名夹具」**
+
+- Chief 的判断是「同一 fixture 名在一个文件里定义 4 次，4 个用例各自盖了一份实现」。**实测不成立**：
+  - `grep -c 'def seeded_platform_admin_role'` = **0**（文件里没有任何一处 `def` 定义）；
+  - 该名字只出现在 **`:29`（import）** 与 **`:50 :62 :74 :99`（四个测试函数签名的参数行）**。
+- 真相：**一个 import + 四个用例以「参数名 = 夹具名」请求它**（pytest 的标准注入方式）。ruff 因此产生两条误读：
+  - `F401`：ruff 看不到 pytest 按名注入，把 import 判成未使用；
+  - `F811`：每个参数把 import 名遮蔽，被判成「重定义」。
+- **正确修法**（不是收敛夹具）：import 行写成**显式自别名** `seeded_platform_admin_role as seeded_platform_admin_role`（声明为重导出，消 `F401`）；参数行加 `# noqa: F811`，或改用 `@pytest.mark.usefixtures("seeded_platform_admin_role")` 且保留下面的 import。
+- **风险提示**：按「收敛成一份」去做会去找不存在的四份定义；若为了消 `F811` 直接删参数，夹具就不再注入，用例会缺 seed——**可能假绿，也可能直接失败**。Chief 要求的那条 `grep -c "def seeded_platform_admin_role"`，在改前就是 **0**，它本身就是诊断错误的证据。
+
+**④ 现场（我实测）**：`main = 9ae4b27`（`ced3793` 之上两笔台账，代码面等价）；`worktree` 10；`/` 69%、可用 54G；`ruff check tests` = **5 条**（都在上面那个文件）。
