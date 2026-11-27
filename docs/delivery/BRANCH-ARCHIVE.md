@@ -925,3 +925,14 @@
 - **一条口径（`2eaffe2` 的「四阶段」用例不要删）**：`文件已就绪，请确认列映射` 在 main 该测试文件里**全文件只出现 1 次（`:1018`）**，且 `00b591b5` 那版里命中 **0** 次 ⇒ 删掉该用例会让「映射就绪」阶段无人断言。**两笔维度不同、都保留、不合并断言**：`00b591b5` 的 4 条测「**单阶段里的未发生**」（`complete`/`getPrivateFile`/`inspect` 没被调），`2eaffe2` 那条测「**四个阶段在同一流程里按顺序推进**」（防阶段跳跃/顺序颠倒）。「删重复用例」的 follow-up **撤销**，只保留「可复用 helper」（`deferred`/`enterFileMode`），四条断言全部保留。
 - **现行前端计数（引用必须绑 SHA）**：**`80 files / 574 passed / exit 0 @ 3213b36`**（单文件 `23 passed`，树 `c40ee9fb`、该文件 blob `5178e667`）；`573`（`462c0a4`/`c84c253f`）、`569`、`567` 全部作废，再落任何碰 `vue/**` 的笔都要重跑。
 - **核对命令**：`git diff --numstat 462c0a4^ 462c0a4 -- vue/admin/tests/ContactImportView.test.ts`（= `94 0`）；`git show --stat 3213b36`（= `76 0`）；`git ls-tree main docs/progress/CLEAN-TABLES-ACCEPTANCE-20261127.md`（空）；`git rev-parse main:vue/admin/tests/ContactImportView.test.ts`（`51fc321…` 为 `0fdb76d` 版，`d823d92b` 为 `540dd93…`）；`git rev-list --count 02ce922..test/fe2-adminfull-f3a9`（= 0）。
+
+## 三十七、2026-11-27 夜间归档（C1 第一步一笔：**未合、废弃**）
+
+- **收录范围**：xdist C1 第一步的实现笔。**保留指针**，删除日期留空；删除仍按 9.5 走用户本人授权 + worktree 占用/脏状态核对。
+
+| 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `feat/be2-xdist-c1` | `7a695360470502b0e72ee52dc8862c6f4eb9a9d0` | **未合、废弃**，三条理由各自独立成立：① **收益不成立**——cgroup `MemoryPeak` 实测 `-n 2` = `553197568 B` / `-n 0` = `274104320 B` = **2.018×**，超 1.8× 上限，且 `-n 2` 更慢（29.17s vs 19.74s）；② **串行污染**——Arch 复核 FAIL：`[db]` 证据行在 `migrated` 夹具里无条件执行，无 worker 时 label 取 `serial`，串行跑也会多打一行；③ **依赖回灌**——该笔含 `Service/pyproject.toml` `+1`（`pytest-xdist`）与 `uv.lock` `+25/−1`，一旦进 main，任何人 `uv sync --frozen` 都会把 xdist 装回共享检出的 `.venv`，把当晚卸载的防护自己恢复。改动规模：`Service/tests/conftest.py` **`179 1`**、**产品代码 0 行**。**将来重启 C1 按 `plan/xdist-c1-acceptance.md` §7–§8（含 §8.4 四条复核结论）重做，不复活此笔。** | 废弃·不入 main | |
+
+- **该笔已验过、可复用的三条语义**（Arch 逐条判定 PASS，写在这里免得将来重复追根因）：`pytest_configure` 改的是真环境变量；管理连接用 `_replace(database=None)` 才真的去库（`set(database=None)` 是空操作）；`[db][gwN]` 的库名来自真实 `SELECT DATABASE()` 而非 env 回显。
+- **合并规则追加一条**：**任何碰 `Service/pyproject.toml` 或 `uv.lock` 的笔，合完必须立刻复查 `./.venv/bin/python -c "import xdist"` 返回 `ModuleNotFoundError`**；不是就立刻处理——判「能不能跑 `-n`」只看**那个进程自己的解释器**能否 `import xdist`，不看 `pyproject`、也不看别处的 `.venv`。
