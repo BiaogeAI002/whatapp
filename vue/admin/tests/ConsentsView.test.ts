@@ -466,4 +466,40 @@ describe('字段兜底渲染', () => {
     expect(wrapper.find('.el-table').text()).toContain('同意')
     expect(wrapper.find('.el-table').text()).not.toContain('撤回')
   })
+  it('renders dropdown options from display name and phone with dirty-data fallbacks', async () => {
+    const unnamed = {
+      ...contact,
+      id: '44444444-4444-4444-8444-444444444444',
+      display_name: '',
+      phone: null,
+      phone_masked: '+86****9000',
+    }
+    const numberless = {
+      ...contact,
+      id: '55555555-5555-4555-8555-555555555555',
+      display_name: '客户 C',
+      phone: null,
+      phone_masked: null,
+    }
+    vi.mocked(api.listContacts).mockResolvedValue({
+      data: [contact, unnamed, numberless],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'dirty-list',
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    const trigger = wrapper.find('.el-select__wrapper')
+    expect(trigger.exists()).toBe(true)
+    trigger.element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    trigger.element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    const labels = Array.from(
+      document.body.querySelectorAll('.el-select-dropdown__item'),
+    ).map(item => item.textContent?.trim() ?? '')
+    expect(labels).toContain('客户 A · +86****8000')
+    expect(labels).toContain('未命名 · +86****9000')
+    expect(labels).toContain('客户 C · 无号码')
+  })
 })
