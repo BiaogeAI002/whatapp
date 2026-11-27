@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# remove_worktree.sh <worktree 路径> —— 删 worktree 的硬门禁，四条前置任一不满足就 exit 1。
+#
+# 为什么要有这个脚本：2026-11-27/28 夜间出现过「扫出 cwd 命中仍 remove」和
+# 「把正在跑 vitest 的目录删掉、那一轮跑数作废」两起事故，都是文字规则没拦住。
+# 这里把四条判据写成可执行的拒绝条件：
+#   ① 非依赖 dirty 为 0（依赖 = node_modules / Service/.venv，随目录删）
+#   ② 没有进程的 /proc/<pid>/cwd 落在该目录内（命中 0）
+#   ③ HEAD 是 main 祖先，**或**该路径已登记在 main 的 BRANCH-ARCHIVE.md 里
+#   ④ 不接受 --force（传了直接拒绝，不做任何事）
+# 通过后只做 `git worktree remove <全名>` + `git worktree prune`，不删任何 ref。
+set -uo pipefail
+REPO="${WA_REPO:-/home/biaogeai002/desktop/worker-space/whatsapp}"
+ARCHIVE_PATH="docs/delivery/BRANCH-ARCHIVE.md"
+
+fail() { printf 'REFUSED: %s\n' "$1" >&2; exit 1; }
+
+[ $# -ge 1 ] || fail "用法: remove_worktree.sh <worktree 路径>（不接受 --force）"
+target="$1"
+shift || true
+for arg in "$@" "$target"; do
+  case "$arg" in
+    --force|-f) fail "不接受 --force/-f：本脚本只允许在四条前置全过时删除" ;;
+  esac
+done
+
+[ -d "$target" ] || fail "目录不存在：$target"
+real="$(realpath -e "$target")" || fail "无法解析真实路径：$target"
+case "$real" in
+  /var/tmp/*|*/worktrees/*) ;;
+  *) fail "路径不在允许范围（/var/tmp/* 或 */worktrees/*）：$real" ;;
+esac
+[ "$real" != "$(realpath -e "$REPO")" ] || fail "拒绝：这是共享检出 $real"
+
+git -C "$REPO" worktree list --porcelain | grep -qx "worktree $real" \
+  || fail "不是已登记的 worktree：$real"
+
+echo "== $real"
+head_sha="$(git -C "$real" rev-parse HEAD 2>/dev/null)" || fail "取不到 HEAD：$real"
+
+# ① 非依赖 dirty
+nondep="$(git -C "$real" status --porcelain 2>/dev/null \
+  | awk '{print $0}' \
+  | grep -v -E 'node_modules|(^|/)\.venv(/|$)' || true)"
+if [ -n "$nondep" ]; then
+  printf '%s\n' "$nondep" | sed 's/^/    /' >&2
+  fail "前置① 非依赖 dirty 不为 0（上面是剩余项）"
+fi
+echo "   ① 非依赖 dirty = 0"
+
+# ② cwd 命中
+hits=0; self=$$
+while IFS= read -r pid; do
+  [ "$pid" = "$self" ] && continue
+  cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" || continue
+  case "$cwd" in
+    "$real"|"$real"/*) hits=$((hits+1))
+      printf '    PID %s  cwd=%s\n' "$pid" "$cwd" >&2 ;;
+  esac
+done < <(ls /proc | grep -E '^[0-9]+$')
+[ "$hits" -eq 0 ] || fail "前置② /proc/*/cwd 命中 $hits（要 0；上面是占用者）"
+echo "   ② /proc/*/cwd 命中 = 0"
+
+# ③ HEAD 是 main 祖先 或 已登记可删
+ancestor=no
+git -C "$REPO" merge-base --is-ancestor "$head_sha" main && ancestor=yes
+registered=no
+if git -C "$REPO" cat-file -e "main:$ARCHIVE_PATH" 2>/dev/null; then
+  git -C "$REPO" show "main:$ARCHIVE_PATH" | grep -Fq -- "$real" && registered=yes
+fi
+if [ "$ancestor" = no ] && [ "$registered" = no ]; then
+  fail "前置③ HEAD ${head_sha:0:12} 不是 main 祖先，且该路径未登记在 main:$ARCHIVE_PATH"
+fi
+echo "   ③ HEAD ${head_sha:0:12} 是 main 祖先=${ancestor} / 已登记=${registered}"
+
+# ④ 零 --force（前面已拦，这里再确认命令本身不带）
+cmd=(git -C "$REPO" worktree remove "$real")
+case "${cmd[*]}" in *--force*) fail "内部错误：命令里出现 --force" ;; esac
+
+if ! out="$("${cmd[@]}" 2>&1)"; then
+  printf '%s\n' "$out" >&2
+  fail "git worktree remove 失败（未使用 --force）"
+fi
+git -C "$REPO" worktree prune
+[ -d "$real" ] && fail "remove 返回成功但目录仍在：$real"
+echo "   ④ remove_exit=0（零 --force）、prune_exit=0、目录 GONE"
+printf 'REMOVED: %s (HEAD %s)\n' "$real" "${head_sha:0:12}"
