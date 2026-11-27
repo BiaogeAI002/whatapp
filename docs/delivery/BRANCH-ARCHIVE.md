@@ -8691,3 +8691,103 @@ docs-check 我在 tip 快照上跑两口径：PASS，inputDigest e32678d4…（�
 文档笔 rebase 后，合并前必须重核行号：上游加 5 行就会把 `:63–71` 变成 `:68–76`。
 「只改正文、不动行号」在这种情形下才是错的；正确做法是改行号并在文中留旧值对照（本次 `7949ad3` 时为 `:63–71`）。
 ```
+
+## §253 · 2026-11-28 07:49 · `9a8283b` → `2a11c94`：409 补 3 个测试文件（三种性质各不同）；重扫 `87/83/4 → 87/84/3`，只 +1 格
+
+**① 落地**
+
+```
+07:49:41  2a11c94 ← 9a8283b（merge，父 = fff95a5 + 9a8283b）
+文件      3 个新测试文件 +307/−0：
+          Service/tests/integration/connections/test_409_onboarding_missing_intent.py
+          Service/tests/integration/conversations/test_409_attachment_ticket_not_ready.py
+          Service/tests/integration/developer/test_409_api_tests_connection_not_ready.py
+产品面    0 行（Service/app|contracts|migrations、vue/*/src、packages/*/src）
+签署      测试QA 作者 + 测试QA2 第二人计数（三处更正）+ Chief 双签
+产品代码  **未改**；被改的是记账（QA 交件的分类），不是代码
+```
+
+**② 重扫（我跑的，两遍逐位相同）**
+
+```
+409   87 / 83 / 4   →   87 / 84 / 3     只 +1 covered，gap 4 → 3
+其余五行不动：401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 422 182/182/0 · 428 40/40/0
+```
+
+**③ 三格性质（记账不能合成一句）**
+
+```
+① api-tests：main 早有 409 断言（test_f0803a_read_connection_job.py:303-305），本笔是**加强**
+   （disabled 连接 + external_business_id='' + 202 正控），格子 +0
+② attachment-tickets：产品面是真 409（conversations/api.py:369 → files/downloads.py:311 **跨包调用**），
+   但扫描器只追同包 service/helper、深度≤3 ⇒ **这张 op 在 409 分母里根本不存在**：
+   产品面补了覆盖、扫描口径看不见，两个结论都写，不许混成一句。
+   （架构Arch 先说过「在 83 的 covered 里」，随后自查撤回：整份扫描输出里出现 0 次）
+③ onboarding：真缺口、扫描器可见，+1；但构造方式是**直接 UPDATE 置 active、绕过 _transition、不写 intent**，
+   即 §9 的「直改库」形态 ⇒ §9 条目**不能删**，措辞改为「已有用例覆盖（直改库构造），产品路径仍不可达」
+④ support-access：不可达；兜底在 support_access.py:189（create_request）与 :412（approve_request），
+   引用必须带函数名，只写行号三天就会漂（作者写 194-197，偏 5 行）
+```
+
+**④ 判据（两条独立，不许并成一句）**
+
+```
+④-1 扫描器口径的「可达集」不含跨包出口 ⇒ 「可达上限」必须写「按扫描器口径」；
+     产品面覆盖可能被算漏（本笔 ②）也可能被算进，不能当成产品全貌
+④-2 「已覆盖」只表示有该方法的断言命中，**不表示断言对第一道门敏感**：
+     只有「改坏第一道门看它红不红」能证。QA2 的 A 组即例——另两格由策略层同 code/同 message 的
+     第二道 409 兜住，改坏第一道门仍绿
+```
+
+**⑤ 树登记**
+
+```
+/var/tmp/qa-409gaps-4e7a
+/var/tmp/be2-cov-51da
+```
+
+- `qa-409gaps-4e7a` @ `9a8283b`：内容以 `2a11c94` 进 main，祖先=yes、dirty=0，作者 测试QA。
+- `be2-cov-51da` @ `20fd968`：内容以 `c0a4e47` 进 main，祖先=yes、dirty=0，作者 后端BE2。
+- 表格行：`| /var/tmp/qa-409gaps-4e7a | 9a8283b | yes | 0 | 已登记，作者可清 |`、`| /var/tmp/be2-cov-51da | 20fd968 | yes | 0 | 已登记，作者可清 |`
+- 测试QA2 的计数副本 `qa2-409gaps-5c81` 已自行清掉（目录 GONE），无需登记。
+
+## §254 · 2026-11-28 07:51 · `20fd968` → `c0a4e47`：覆盖率报告每次唯一（写 == 读、缺失即失败）；Ops 三版 RED 里两版作废
+
+**① 落地**
+
+```
+07:51:41  c0a4e47 ← 20fd968（merge，父 = 2a11c94 + 20fd968）
+          合入发生在我 merge_one 等窗口的 108 秒里；我的调用随后被拒「已是祖先」（与 §248 同形）
+文件      .gitignore 156a49a（+1：Service/coverage.*.json）· Makefile 6765438（+8/−1）·
+          scripts/tests/test_coverage_report_token.py c5bc5a1（新 142）
+产品面    0 行
+合后六行  两遍逐位相同（409 仍 87/84/3）
+```
+
+**② 令牌证据（我独立跑）**
+
+```
+两次 make -n 各 4 处同一令牌、两次之间不同（…546565124 / …552673489）
+check-db 里固定 `coverage.json` 命中 = 0；`test -f "coverage.<令牌>.json"` 在
+不存在的报告 → RC=1「coverage gate failed」（不是「读不到就跳过」）
+scripts 84 → 92 例 OK
+```
+
+**③ 破坏性 RED 三版（两版作废，比「通过了」更值得记）**
+
+```
+第一版  按行删 `test -f` → 整条 679 字符 recipe 被删，4 红是「命令没了」的混淆变量
+第二版  子句串写错 → assert 中止、文件未改，那轮 8 绿是白跑（**绿的也不是被测条件**）
+第三版  只换 COV_REPORT + 只删守卫组（`{ test -f …; };` 同一行花括号组），pytest 与 check_coverage.py 都还在
+        → 恰好 4 红，其余 4 条 CLI 绿
+```
+
+**④ 判据**
+
+```
+破坏性 RED 的锚点必须带上下文：`test -f` 不是独立行，是同一行 `&&` 链里的花括号组，按行删会删掉整条 body。
+变异后必须逐项确认「其它守卫仍在」（pytest 段、check_coverage.py 段都还在），否则红的是变异噪声，不是被测条件。
+准确写法：{ test -f "$(COV_REPORT)" … || { echo …; exit 1; }; } —— 同一行子句。
+```
+
+**⑤ 保留项**：`Service/coverage.json`（1,699,601 B、11-25 15:45）**不删**——它是假绿的证据来源，清理清单一律不动它。
