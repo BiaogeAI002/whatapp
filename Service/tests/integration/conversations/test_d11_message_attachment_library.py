@@ -1,7 +1,8 @@
 """D11：本人外发附件历史列表（只读端点）集成测试。
 
 覆盖：本人 ready 可见、他人/入站/非 ready/超限不可见；键集分页不重不漏；
-畸形/篡改/跨成员游标 400（含有效游标的非规范写法）；MIME 按字节精确过滤；
+畸形/篡改/跨成员游标 400（含有效游标的非规范写法）；非白名单 MIME（含 NULL）
+在 LIMIT 之前被排除，非规范 MIME 写法由 `chk_files_detected_mime` 拒绝；
 无 messages.send 403；响应字段白名单、不签票据；
 `Cache-Control` 与 limit 越界 422。
 """
@@ -21,6 +22,8 @@ from app.modules.files.schemas import MESSAGE_ATTACHMENT_MIMES
 
 URL = "/api/v1/message-attachments"
 ORIGIN = {"Origin": "http://testserver"}
+# `detected_mime` 默认跟随 `mime`；显式传 None 用于构造「声明有值、探测为 NULL」的行。
+_UNSET = object()
 
 
 def _now(offset_seconds: int = 0) -> datetime:
@@ -34,6 +37,7 @@ def _seed_file(
     created_by: str | None,
     status: str = "ready",
     mime: str = "image/png",
+    detected_mime: object = _UNSET,
     size_bytes: int = 1024,
     created_at: datetime | None = None,
     filename: str = "photo.png",
@@ -49,7 +53,7 @@ def _seed_file(
                 storage_key=f"tenants/{tenant_id}/quarantine/{file_id}",
                 filename=filename,
                 declared_mime=mime,
-                detected_mime=mime,
+                detected_mime=mime if detected_mime is _UNSET else detected_mime,
                 size_bytes=size_bytes,
                 sha256=hashlib.sha256(file_id.encode()).hexdigest(),
                 status=status,
@@ -213,25 +217,43 @@ def test_rejects_non_canonical_spellings_of_a_valid_cursor(
     assert _list(client, actor["csrf"], cursor=good).status_code == 200
 
 
-def test_filters_non_canonical_mime_bytes_before_pagination(
+def test_filters_non_allowlisted_mime_before_pagination(
     client, db_engine, seed_operator
 ):
-    """detected_mime 的 ai_ci collation 会吞掉大小写/尾空格变体，列表必须字节精确。
+    """非白名单 MIME 必须在 LIMIT 之前排除，且 NULL 不得进入响应。
 
-    非规范写法若在 LIMIT 之后才被排除，会先占掉分页名额并让 Literal 反序列化
-    500；这里把两条变体写成最新记录，再逐页取，验证「200、只列规范值、不漏项」。
+    G6（`d5b2c8e4f7a1`）之后 `chk_files_detected_mime` 只接受规范形字节，原先用
+    `'IMAGE/PNG'`、`'image/png '` 构造「非规范写法先落库、再被过滤」的前提**已不可
+    构造**：两种写法连 INSERT 都过不去，约束层已由
+    `files/test_g6_files_status_mime_bytes.py::test_raw_insert_rejects_non_canonical_mime`
+    覆盖（`BAD_MIME` 的 `upper` / `trailing_space` 各一条，断言 MySQL 3819 +
+    `chk_files_detected_mime`），本文件不再重复写。
+    仍可构造三条同风险的回归线：
+    1. 白名单之外但**合法**的 mime（`text/csv`）与 `detected_mime IS NULL` 的行若在
+       LIMIT 之后才排除，会先占掉分页名额；NULL 漏进响应还会让 `Literal` 反序列化 500。
+    2. **合规但字节不同**的重音变体：CHECK 只要求「小写 + 无首尾空白」，不排除重音，
+       所以 `'ïmage/png'` 能落库，且在 `utf8mb4_0900_ai_ci` 下 `= 'image/png'` 为真、
+       `CAST(... AS BINARY)` 下为假。产品若把 `media_library.py` 的 BINARY 比较退回
+       普通 `=`，这条就会被错误纳入列表——**约束生效后「读侧字节精确」仍有测试对象**。
+    产品侧用 `CAST(detected_mime AS BINARY) IN (...)` 在 SQL 里过滤，本用例守的就是
+    「按字节比较」且在「LIMIT 之前」这两个位置。
     """
 
     actor = seed_operator()
     tenant_id = actor["tenant"]["id"]
-    # 两条变体写成最新记录：若过滤发生在 LIMIT 之后，它们会先占掉分页名额。
+    # 两条不可见行写成最新记录：若过滤发生在 LIMIT 之后，它们会先占掉分页名额。
     _seed_file(
         db_engine, tenant_id, created_by=actor["member_id"],
-        mime="IMAGE/PNG", created_at=_now(-10),
+        mime="text/csv", created_at=_now(-10),
     )
-    _seed_file(
+    null_detected = _seed_file(
         db_engine, tenant_id, created_by=actor["member_id"],
-        mime="image/png ", created_at=_now(-20),
+        mime="application/pdf", detected_mime=None, created_at=_now(-20),
+    )
+    # ai_ci 等价、字节不等：退回普通 '=' 比较时它会被错误纳入列表。
+    accented = _seed_file(
+        db_engine, tenant_id, created_by=actor["member_id"],
+        mime="image/png", detected_mime="\u00efmage/png", created_at=_now(-15),
     )
     legal = [
         _seed_file(
@@ -247,18 +269,24 @@ def test_filters_non_canonical_mime_bytes_before_pagination(
             mime="application/pdf", created_at=_now(-50), filename="doc.pdf",
         ),
     ]
-    # 变体确实落库，否则本用例是空跑。
+    # 不可见行确实落库，否则本用例是空跑。
     with Session(db_engine) as session:
-        stored = list(session.execute(select(FileRecord.detected_mime)).scalars().all())
-    assert stored.count("IMAGE/PNG") == 1 and stored.count("image/png ") == 1, stored
+        stored = dict(
+            session.execute(select(FileRecord.id, FileRecord.detected_mime)).all()
+        )
+    assert "text/csv" in stored.values(), stored
+    assert stored[null_detected] is None, stored
+    assert stored[accented] == "\u00efmage/png", stored
 
     listed = _list(client, actor["csrf"], limit=100)
     assert listed.status_code == 200, listed.text
     payload = listed.json()["data"]
     assert [row["id"] for row in payload] == legal
     assert all(row["detected_mime"] in MESSAGE_ATTACHMENT_MIMES for row in payload)
+    # 重音变体必须在列表之外，而不只是「过滤后非空」。
+    assert accented not in {row["id"] for row in payload}, "字节不等的 ai_ci 等价值不得出现在列表里"
 
-    # 逐页取：过滤若发生在 LIMIT 之后，第一页会先被两条变体占满。
+    # 逐页取：过滤若发生在 LIMIT 之后，第一页会先被两条不可见行占满。
     seen: list[str] = []
     cursor = None
     while True:
@@ -272,7 +300,7 @@ def test_filters_non_canonical_mime_bytes_before_pagination(
         cursor = page.json()["page"]["next_cursor"]
         if cursor is None:
             break
-    assert seen == legal, "分页不得漏掉合法项，也不得被变体挤占名额"
+    assert seen == legal, "分页不得漏掉合法项，也不得被非白名单行挤占名额"
 
 
 def test_requires_messages_send(client, seed_operator):
