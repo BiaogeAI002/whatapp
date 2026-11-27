@@ -27,6 +27,9 @@
 | 10 | [实时与异步事件](api/EVENTS.md) | Webhook、WebSocket、事件格式、去重、重放与任务 |
 | 11 | [验收标准](quality/ACCEPTANCE.md) | 正例、反例、集成、真实联调、发布证据 |
 | 11.1 | [CI 与固定验收环境](quality/CI-AND-ACCEPTANCE.md) | 切片快速门禁、合并前全量、nightly 和持久外部依赖 |
+| 11.2 | [测试反例清单](quality/TEST-ANTI-PATTERNS.md) | 写测试、交件、判「是否已合 main」前的 30 秒自检；9 类真实事故与可复现命令 |
+| 11.3 | [NOT-RUN-UNBLOCK 13 项](quality/NOT-RUN-UNBLOCK.md) | 全量 pytest、覆盖率、备份恢复等未跑项的解除条件与可复制命令；`not_run` 不等于通过 |
+| 11.4 | [业务控件行为与验收台账](quality/CONTROL-ACCEPTANCE.md) | 66 张原图可辨识业务控件的验收单位与候选替代；当前全部 `execution=not_run`、批准 `pending` |
 | 12 | [任务清单](delivery/TASKS.md) | 前置决策、工作包、依赖、完成定义、进度 |
 | 12.1 | [审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md) | GPT 技术复查、用户 DEC 批准、外部证据和生产上线门槛 |
 | 12.2 | [影响登记表](delivery/IMPACT-REGISTER.md) | 已完成批次对其他功能、契约、前端、数据、观测和审核状态的影响 |
