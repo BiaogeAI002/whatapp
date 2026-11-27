@@ -2144,3 +2144,33 @@ FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.
 **分支指针未丢（澄清，不入账）**：`ops/remove-wt-guard-012217` 一直在、指向 `93ab7cf`，reflog 也在；先前「查不到」是把 `wt-guard` 写成 `wtguard` 少了一个连字符。所以「分支一条未删」的说法与计数都成立（我 2026-11-28 01:2x 实测：`git branch` **381** 条、`worktree list` **16** 条）。
 
 **教训一句（Chief 定，写在这里不进公告）**：说「不存在」之前，先**逐字符核对输入字符串与 ref 名**；`grep` 命中假名返回空，**不能当「不存在」的证据**——今晚 `ops/remove-wt-guard-012217` 被写成 `ops/remove-wtguard-012217`（少一个连字符），由此得出的「指针被删」是假报告，已撤回、不入账。公告 ⑯ 已覆盖「断言某工具/脚本不存在前必须查全路径」，对象扩到 ref 名只补这一句，不再撑长公告。
+
+## §89 · 2026-11-28 01:2x · `3ce6edc` 先合后验（`9ff28d0`）；body 负向断言实测清零、机制仍在；4 个测试残留指针入待批清单
+
+**`3ce6edc` 是「先合后验」，不是 PASS 后合并（按事实记）**
+
+- `main = 9ff28d0`（merge），被合 `3ce6edc`（父 `0f2bab5`），`git merge-base --is-ancestor 3ce6edc main` = YES；合并说明自报「test-only 2 文件、产品 0 行、两文件 `14 passed / exit 0`」。
+- `git diff --numstat 0f2bab5 3ce6edc` = `ConnectionsView.test.ts 2 1` + `ForgotPasswordView.test.ts 2 2`，共 **2 文件 `+4/−3`**，产品面 0 行。
+- **合并时没有独立计数**（合并人自报）；按事实记「先合后验」，QA 的两文件单跑 + `vitest:full` 计数待回。**不许把它写成「我 PASS 后合并」**。
+
+**TSH-2 台账口径（Chief 定，我照写）：隐患面已消、机制仍在、触发条件两个开关不变——不写「已修复」**
+
+- 我在 `main` 上自己扫，不数眼睛：① 单表达式 `expect(document.body.textContent …).not.X(` → **0 条**；② 变量式（`const v = document.body.textContent` 后 `expect(v).not.X(`，含跨行）→ **0 条**。两条判据都落到命令上。
+- `document.body.textContent` 在 main 仍有 **133 处**，但都是**阳性**断言（`toContain`）；每文件独立 jsdom 下不会假绿，故保留。
+- **机制没消失**：`singleFork` / `isolate:false` 任一被重新启用，阳性断言仍可能被前序文件残留文案喂成**假绿**；而 FLK-2 撞到的**假红**那一类已随 26 条收窄消掉。触发条件仍是那两个开关，不变。
+- 四笔收窄合计（相对基点 `6706269`）：**15 文件 `+43/−31`**、产品面 0 行；逐笔 `514bbff`（5 文件）、`00dce25`（5 文件）、`0f2bab5`（5 文件）、`3ce6edc`（2 文件）。
+
+**`remove_worktree.sh` v2 已合（`891faa9`）**：被合 `f35d4a8`，脚本 106 行，成功路径多打 `⑤ 本树所在 ref`（含 detached 明确写法）与 `⑤ 同 SHA 的其它 ref（不一定属于本树）`；`--force` 仍在第一条被拒；Chief 复测 detached 路径与 `REMOVED` 后 GONE。
+
+**测试残留指针（零内容，**不删**，进明早待批清单）**
+
+运维Ops 为验证脚本建了 4 个空指针，全部指向 `main` 当时 tip、**独有提交 0**、零内容。按「指针一条不删、要删必须用户本人点头」，登记在此、留待用户拍板：
+
+| 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `test/guard-probe-012507` | `0e8168650e766379e3344db489884307ef6c8301` | **零内容**：tip = `0e81686`（当时 main tip），`rev-list --count --not main` = **0**，无任何独有工作；建来测 `remove_worktree.sh` 拒绝/成功路径。 | 未合·无独有提交·指针保留 | 待用户批准 |
+| `test/guard2-br-012520` | `0e8168650e766379e3344db489884307ef6c8301` | 同上（第二个被删目录的占位分支）。 | 未合·无独有提交·指针保留 | 待用户批准 |
+| `test/guard3-br-012531` | `0e8168650e766379e3344db489884307ef6c8301` | 同上。 | 未合·无独有提交·指针保留 | 待用户批准 |
+| `test/guard4-br-012541` | `0e8168650e766379e3344db489884307ef6c8301` | 同上（⑤ 输出演示用）。 | 未合·无独有提交·指针保留 | 待用户批准 |
+
+- 现场：`worktree list` = **18 条**；共享检出仍只有用户的 `M AGENTS.md`。
