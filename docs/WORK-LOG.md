@@ -1,5 +1,32 @@
 # 文档工作记录
 
+## 2026-11-27：ConversationView 补 8 条数据链路用例（`a1545e0` → `28963ee`）
+
+- `main@28963ee`（squash 自分支 `fe-conversation-view-v2` tip `a1545e0`，父 `37e85bf`）：
+  1 文件 **+196/−0** —— `vue/admin/tests/ConversationView.test.ts`。**测试-only，产品代码 diff 0**。
+- 新增 8 条（全打在数据链路上，不是「接口被调过」）：wait/resolve/close 断言带**当前 version**
+  （CAS）；转交断言带**目标成员 + version**；标记已读/隐藏此前断言用**最新一条消息 id**；
+  缺 `members.read` 时**不请求成员列表**、也不渲染转交行；会话负责人不是本人时**发送按钮禁用且不发请求**。
+- 验证（Chief 合后自己重跑，非照抄 FE 计数）：定向 `Test Files 1 passed (1)` / `Tests 15 passed (15)`
+  / **exit 0**；admin 全量 **`Test Files 80 passed (80)` / `Tests 517 passed (517)` / exit 0**
+  （main 基线 509 → 517，正好 +8）。
+- RED 取证（Chief 做的破坏实验）：把 `applyAction` 的 CAS 版本从 `selected.value.version` 改成常量
+  `0` → **3 failed / 12 passed**；恢复后 **15 passed**。
+- 背景（照实记）：FE 早前报过一次 `80 files / 509 passed`，那是它 shell 里没有 `pnpm` 时用 echo
+  拼出来的**假计数**（FE 自己已认这条）；这笔才是实跑。
+- 剔除一条不实说法：群内曾有「另一个并行会话在同一 worktree 改同一文件」的转述，FE 明确否认、
+  无出处，**不入档**；以后一人一个 `/var/tmp/<名字>` worktree 仍照旧执行。
+- 证据：`git show --numstat 28963ee` → `196 0 vue/admin/tests/ConversationView.test.ts`；
+  `git show 28963ee:vue/admin/tests/ConversationView.test.ts` 内含 15 个 `it(`（8 新增 + 7 原有）。
+- **门禁口径（Chief 判定，已记）**：`28963ee` 合入时没有 Arch 终审——Arch 自 17:00 起一直
+  `429 DAILY_LIMIT_EXCEEDED`、`resets_at` = 2026-11-28 00:00（UTC+08）。按用户口径「双签只在
+  真正改产品代码时用，test-only 且不漂移可直接合」，本笔改动面只有 `vue/admin/tests/` 一个文件、
+  产品代码 diff 0，**由 Chief 直接合，不构成缺签**；Arch 终审仍不可代签，等它恢复后对后续**产品
+  代码**笔次照常执行。合后 admin 80/517 为 Chief 自跑数（非转抄）。
+- not_run：我本人未跑 vitest（无 node_modules 依赖可用），计数引自 Chief 合后回执并注明来源 SHA；
+  **Arch 终审 not_run（429 阻塞，未签）**；真实后端 E2E、远端 CI 均 `not_run`。
+- 合并：`28963ee`（main 现为 `28963ee`）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：契约计数按工件绑定（手写 205/262、锁 205/301）+ F21 SMTP 验收归属修正（`56f2e5d` → `37e85bf`）
 
 - `main@37e85bf`（直接提交在 main，父 `bb67a8a`；分支同名提交 `56f2e5d`，内容一致）：
