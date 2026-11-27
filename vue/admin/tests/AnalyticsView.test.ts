@@ -254,3 +254,27 @@ describe('AnalyticsView state preview, dataset naming and filters', () => {
     expect(drawer!.textContent).toContain('203.0.113.0/24')
   })
 })
+
+describe('AnalyticsView route resets', () => {
+  it('closes the open visit detail when the reactive route path changes', async () => {
+    route.path = '/visit-records'
+    render()
+    await flushPromises()
+
+    const detail = Array.from(document.body.querySelectorAll('.el-table__body button')).find(
+      item => item.textContent?.trim() === '详情',
+    ) as HTMLButtonElement | undefined
+    expect(detail, 'visit detail button must exist').toBeTruthy()
+    detail!.click()
+    await flushPromises()
+
+    const overlay = document.body.querySelector('.el-overlay') as HTMLElement | null
+    expect(overlay, 'drawer overlay must be rendered').toBeTruthy()
+    expect(overlay!.style.display).not.toBe('none')
+
+    route.path = '/pivot'
+    await flushPromises()
+
+    expect(overlay!.style.display).toBe('none')
+  })
+})

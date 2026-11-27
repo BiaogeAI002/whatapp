@@ -217,3 +217,21 @@ describe('ResourceView preview states', () => {
     expect(document.body.textContent).toContain('当前视角不可访问')
   })
 })
+
+describe('ResourceView route resets', () => {
+  it('clears the filters and the empty state when the reactive route path changes', async () => {
+    render()
+    await flushPromises()
+
+    setInput(searchInput(), '不存在的记录 xyz')
+    await flushPromises()
+    expect(document.body.textContent).toContain('没有匹配记录')
+    expect(searchInput().value).toBe('不存在的记录 xyz')
+
+    route.path = '/domains'
+    await flushPromises()
+
+    expect(searchInput().value).toBe('')
+    expect(document.body.textContent).not.toContain('没有匹配记录')
+  })
+})
