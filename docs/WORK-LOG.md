@@ -1625,7 +1625,7 @@
   （收窄到 `api.*` 调用参数，但赋值扫描仍全文件跑，`display.status = 'Pending'` 误报；
   真实调用 `api.listJobs(requestQuery(cursor))` 的字段在 helper 里、不在调用字面量内）。
   根因：**无法机械锚定「哪些字段是出站请求字段」**，继续迭代只是把假阳/假阴挪位置。
-- 归档：`/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md` **第八节**
+- 归档：`/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md` **第八节**（**Bot 私有底稿，仓库内无 `plan/` 目录，不作可复核证据**）
   （第 72 行「八、作废归档（未合入 main，2026-11-26 删除）」），两支各写 tip、作废
   理由、内容去向（未合入任何提交）、日期与恢复命令 `git branch <name> <tip>`；
   中间版 `d8cb935` 一并注明。
@@ -2398,7 +2398,7 @@
 - `fix/d1-contract-declarations`（tip `ebcd3f2`）按归档表收尾：先填表再动手——
   判定「旧尝试、main 完全覆盖」，内容去向 `77afe34`→`7eafde3` /
   `5215ba5`→`2c04257`；4 个已暂存文件整体 patch 存档
-  `/home/biaogeai002/.dsh/bot/workspace/plan/evidence/d1-contract-declarations-ebcd3f2-staged.patch`
+  `/home/biaogeai002/.dsh/bot/workspace/plan/evidence/d1-contract-declarations-ebcd3f2-staged.patch`（**Bot 私有底稿，仓库内无 `plan/` 目录，不作可复核证据**）
   （506 行，sha256 `0dfdebc9…`）。
 - 执行：`git worktree remove --force`（退出 0，目录已不存在、`worktree list`
   无该条）→ `git branch -D`（原 `ebcd3f2`）→ `rev-parse --verify --quiet`
@@ -2409,7 +2409,7 @@
   sha256 `0dfdebc9…`、`git branch | wc -l` → **94**。
 - not_run：未推 origin、未 `git clean`；4 个暂存文件内容未重验（以 patch 与
   归档表为准）。
-- 归档表：`/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md`；仓库
+- 归档表：`/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md`（**Bot 私有底稿，仓库内无 `plan/` 目录，不作可复核证据**）；仓库
   副本 `docs/delivery/BRANCH-ARCHIVE.md` 已在 `4a62d60` 同步这一行（见本页顶部
   记录）。
 
@@ -2451,7 +2451,7 @@
 - 按 Chief 批复的归档表执行：删 12 支、移除 7 个干净 worktree；判定用
   **文件级 diff**（`git diff base..branch` 逐文件 + 反向 `git apply --check -R`
   + 逐行比对 main），不用 `git cherry`（squash 会让已合分支全报未合）。归档表
-  `/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md`（计划Plan
+  `/home/biaogeai002/.dsh/bot/workspace/plan/branch-archive.md`——**Bot 私有底稿，仓库内无 `plan/` 目录，不作可复核证据**；（计划Plan
   维护，文档Docs 正 port 成 `docs/delivery/BRANCH-ARCHIVE.md`），每支写清
   tip SHA、内容去向、证据与删除日期。
 - 删除 12 支：`fix/debt-d8-online-members`（`bda42eb`）、`debt-b-declarations`
