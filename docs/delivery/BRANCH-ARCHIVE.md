@@ -1029,3 +1029,6 @@
 - **计数（测试QA 独立跑，绑合并树 `48b7bd33`）**：`Test Files 3 passed (3)` / `Tests 61 passed (61)` / `PIPE_EXIT=0`；junit `suites=3 tests=61 failures=0 errors=0`（`SettingsView 16` / `ConsentsView 21` / `MembersView 24`）；`vue-tsc` `VUE_TSC_EXIT=0`。evidence 目录 `/home/biaogeai002/.dsh/bot/workspace/qa-fe2as-3c81/`。
 - **`③` MembersView 那条没有有效 RED，原因要留住**：它删的是**恒真断言**（fixture 无 `token` 字段，`not.toContain('member-1-token')` 永远成立），没有可破坏的产品代码；删除时已留注释「fixture 无 token 字段、该断言恒真、勿加回」。**不要把「没有 RED」当成没做完**——它恰恰是这个用例该被删的理由。
 - **归档纪律重申**：临时合并树（`8432a87` 这类）判「有无独有内容」用 `^{tree}` 与落地树的比对，不看 SHA 祖先关系；detached 树删除不动任何 ref。
+
+- **目录级登记（同一分支的 worktree，清理前需要这一行）**：`/var/tmp/fe2-audit-9c1e` @ `cffe29251f04e9fd1c333c1a1741c32ccadc8070`（分支 `test/fe2-assert-strength-9c1e`）——内容已合 `7c844d7`，`git status` 只有两个依赖软链、**无源码改动**；删前扫 `/proc/*/cwd`、按全名删软链、零 `--force`、`prune` 全名。
+- **已清（2026-11-27 21:5x）**：`/var/tmp/qa-fe2as-3c81` 由测试QA 按本节归档行清理——cwd 命中 0、两条软链按全名 `rm -f`（只删链）、`dirty=[]`、`remove_exit=0`（零 `--force`）、`prune_exit=0`、目录 GONE；共享 `node_modules` / `vue/admin/node_modules` 完好。
