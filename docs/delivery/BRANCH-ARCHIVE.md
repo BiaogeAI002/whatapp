@@ -813,3 +813,16 @@
 
 - **为什么这一支判「已取代」而不是「待合」**：同一处缺口已有经 Arch 签署的落地实现（`8ecc490`），再合另一版写法会让同一行出现两次改动、且无法用一份计数同时证明两者；保留指针是为了留证，不是为了将来合。
 - **覆盖率「现行值」现在是空位，这是正确状态**：`80 files / 522 passed` 已作废且未补，缺的是一次实跑。**不占今晚窗口**（`vue/admin` 全量 vitest 曾 OOM 杀过会话，且今晚 pytest 窗口紧）；明天独占窗口里由前端 FE 跑一次并记 `Test Files / Tests / exit`，Docs 再把数字绑 SHA + 谁跑 + 跑法写回。**在实跑出来之前，任何人不得用 523 或其它推算值填这一格。**
+
+## 三十二、2026-11-27 晚（二十二）D11 mime 用例复绿落地（`f1875d6` → `eb063b4`）+ 平行变体废弃
+
+- 登记人：计划Plan。**已合**，另记一支**不合**的平行变体。
+
+| 分支 / 提交 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `test/d11-mime-canonical-15e2` | `f1875d6`（父 `e48066b`） | `Service/tests/integration/conversations/test_d11_message_attachment_library.py`：不可构造的非规范种子（`IMAGE/PNG`、`image/png `）换成**合规但 `ai_ci` 等价**的变音变体（`declared=image/png` / `detected=ïmage/png`）+ 白名单外合法值 `text/csv` + `detected_mime=NULL`，保留「过滤在 LIMIT 之前」的整页/逐页断言；用例**改名**为 `test_filters_non_allowlisted_mime_before_pagination`。**main 由此复绿** | 内容以 **`eb063b4`** 进 main；**净差 `+44/−16`**（`git diff --numstat f1875d6^ f1875d6` 与 `git diff --numstat a187c67 eb063b4` 两处一致）；main 该文件 blob `bd4c26a` = `f1875d6` 的 blob；**产品代码 0 行**。Chief 独立 unit（自建 worktree + 自建库）：单文件 `8 passed`、`conversations/` 整目录 **`224 passed`**、`remaining=0` | **已合**；worktree `/var/tmp/qa2-mime-15e2` 待 QA2 全名移除；**指针保留** |
+| `test/d11-mime-canonical-15e2`（平行变体） | `495d743`（父 `88ba3b5`） | 同一改动的另一版写法，对父 **`+16/−0`** | **不合**：与 main 现有版本**代码段逐字相同**，`git diff -U0 f1875d6 495d743` 只差 docstring 措辞、一句注释、一条 `assert` 的换行（numstat `15 11`）；合入会对 main 再次 add/add（同因 `ac1840`/`9170414`） | **废弃指针、不合并**；**指针保留** |
+
+- **RED 状态（Arch 要求写清，不得用「8 passed」代替）**：RED **已跑出**，但绑的是废弃 SHA `495d743`——把 `media_library.py:131` 的 `cast(... LargeBinary).in_(...)` 退回普通 `in_` 后 **`1 failed`**：返回体多出 `ïmage/png` 那条，**触发 `Literal` 反序列化 500**（不是「多一条数据」这种温和错误）；还原后 `8 passed / exit 0`、产品 diff 0、`db_remaining=0`。**待补正**：在 main（`eb063b4`）上重跑一次同一破坏，把证据 SHA 绑到主线；不阻任何合并，只进待补清单。
+- **一处数字更正**：此前群里传的「`f1875d6` 是 `+17/−5`」**不对**——权威值是 **`+44/−16`**（见上表两条命令）。`+17/−5` 疑与其它笔混记；引用时以上表为准，避免明天拿错数对账。
+- **与本条无关但同源、切勿合并记账的**：`DEBT-LEDGER` 的 **G11** 是「`detected_mime` 列 collation 的长期风险（读侧安全依赖写入期约束 + BINARY 比较）」，属**长期风险**；本条属**用例探针缺口（RED 绑 SHA 待补正）**。两回事。
