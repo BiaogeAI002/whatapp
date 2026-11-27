@@ -323,3 +323,54 @@ def test_patch_contact_without_if_match_is_428(client, contact_setup):
     )
     assert with_version.status_code != 428, with_version.text
     assert with_version.json()["data"]["display_name"] == "带头改名"
+
+
+def test_patch_contact_stale_if_match_is_409(client, contact_setup):
+    """PATCH /contacts/{id} 带过期 If-Match → 409 VERSION_CONFLICT。
+
+    唯一来源是 contacts/service.py:261 的 `row.version != expected_version`；
+    409 之后版本不能被推进，所以紧接着用当前版本改名的对照必须成功。
+    """
+
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    contact_id = _create(client, admin).json()["data"]["id"]
+    path = f"/api/v1/contacts/{contact_id}"
+
+    stale = client.patch(
+        path,
+        json={"display_name": "过期版本改名"},
+        headers=_headers(admin["csrf"], version=99),
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+
+    current = client.patch(
+        path,
+        json={"display_name": "当前版本改名"},
+        headers=_headers(admin["csrf"], version=1),
+    )
+    assert current.status_code == 200, current.text
+    assert current.json()["data"]["display_name"] == "当前版本改名"
+
+
+def test_create_contact_for_erased_number_is_409(client, contact_setup):
+    """号码已进入擦除流程时再建联系人 → 409 STATE_CONFLICT。
+
+    唯一来源是 contacts/service.py:216 的 `existing.erased_at is not None`；
+    未擦除的同号码走的是 200 回放，所以对照片段必须仍是 200。
+    """
+
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    created = _create(client, admin)
+    assert created.status_code == 201, created.text
+    contact_id = created.json()["data"]["id"]
+
+    with db.session() as session:
+        row = session.get(Contact, (contact_setup["tenant"]["id"], contact_id))
+        assert row is not None and row.erased_at is None
+        row.erased_at = datetime.now(UTC).replace(tzinfo=None)
+        session.commit()
+
+    blocked = _create(client, admin)
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "STATE_CONFLICT"

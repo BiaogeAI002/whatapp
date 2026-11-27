@@ -877,3 +877,89 @@ def test_restore_branding_defaults_without_if_match_is_428(
     )
     assert created.status_code != 428, created.text
     assert created.status_code in {200, 201}, created.text
+
+
+def test_rollback_with_stale_if_match_is_409(
+    client,
+    settings_setup,
+    switch_settings_actor,
+):
+    """rollback 带过期 If-Match → 409 VERSION_CONFLICT（settings/service.py:710）。
+
+    head 在两次 activate 后是 3；'"2"' 是过期版本。同一个 payload 换成 '"3"'
+    必须 201，用来证明 409 来自版本检查而不是幂等或目标修订的冲突。
+    """
+
+    writer = switch_settings_actor(settings_setup["writer"])
+    first = _create(
+        writer,
+        client,
+        "copyright",
+        "ACME stale rollback v1",
+        1,
+        "stale-rb-create-0001",
+    ).json()["data"]["candidate_version"]
+    _validate(writer, client, first, "stale-rb-val-0001")
+    assert _activate(writer, client, first, 1).status_code == 200
+    second = _create(
+        writer,
+        client,
+        "copyright",
+        "ACME stale rollback v2",
+        2,
+        "stale-rb-create-0002",
+    ).json()["data"]["candidate_version"]
+    _validate(writer, client, second, "stale-rb-val-0002")
+    assert _activate(writer, client, second, 2).status_code == 200
+
+    stale = client.post(
+        "/api/v1/settings/branding/rollback",
+        json={"target_version": first},
+        headers=_headers(
+            writer,
+            **{"If-Match": '"2"', "Idempotency-Key": "stale-rb-key-00001"},
+        ),
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+
+    current = client.post(
+        "/api/v1/settings/branding/rollback",
+        json={"target_version": first},
+        headers=_headers(
+            writer,
+            **{"If-Match": '"3"', "Idempotency-Key": "stale-rb-key-00002"},
+        ),
+    )
+    assert current.status_code == 201, current.text
+
+
+def test_restore_defaults_with_stale_if_match_is_409(
+    client,
+    settings_setup,
+    switch_settings_actor,
+):
+    """defaults 带过期 If-Match → 409 VERSION_CONFLICT（settings/service.py:639）。
+
+    新租户 branding head 是 1；'"99"' 过期，'"1"' 才创建候选。
+    """
+
+    writer = switch_settings_actor(settings_setup["writer"])
+    stale = client.post(
+        "/api/v1/settings/branding/defaults",
+        headers=_headers(
+            writer,
+            **{"If-Match": '"99"', "Idempotency-Key": "defaults-stale-key-01"},
+        ),
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+
+    created = client.post(
+        "/api/v1/settings/branding/defaults",
+        headers=_headers(
+            writer,
+            **{"If-Match": '"1"', "Idempotency-Key": "defaults-stale-key-02"},
+        ),
+    )
+    assert created.status_code in {200, 201}, created.text
