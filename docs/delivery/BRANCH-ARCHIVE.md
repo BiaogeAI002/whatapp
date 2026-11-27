@@ -8232,6 +8232,8 @@ exit 126/127、或输出里有 "not found" / "没有那个文件或目录" ⇒ �
 
 - 待做（运维Ops，tooling，产品面 0 行）：`check-fast`/`check-db` 前加前置检查，缺工具时报
   `ENV: uv 不在 PATH（应在 ~/.local/bin）` 并 `exit 2`，而不是让 shell 抛 `错误 127`；两向验证（缺工具报 ENV、工具齐行为不变）。
+- **已做（2026-11-28 06:35:38，`1f6f67c → b8fed61`，见 §243）**：`check-fast` 第一行已加 `bash scripts/check_toolchain.sh`，
+  缺 `uv`/`pnpm` 报 `ENV:` + `exit 2`；`check-db` 与 `check` 仍未加守卫（见 §243④，已知缺口，9:00 后单独处理）。
 
 **③ 引用纪律**
 
@@ -8241,3 +8243,72 @@ exit 126/127、或输出里有 "not found" / "没有那个文件或目录" ⇒ �
 ```
 
 - 与 §236⑤（`| tail` 取错退出码）、§240④（`ps | grep` 自匹配）同族：**证据命令本身会污染结论**，写命令时必须写到"别人照抄能复现"的粒度。
+
+## §243 · 2026-11-28 06:36 · `ops-envguard-2f8a`（`1f6f67c`）合入 `b8fed61`：`check-fast` 的 ENV 前置检查落地；两条**已知限制**入账（不可执行文件假绿、`check`/`check-db` 未加守卫）
+
+**① 合并与落地**
+
+```
+06:35:38  b8fed61 ← 1f6f67c（merge 提交，非 squash；父 = 28c083b + 1f6f67c）
+文件      Makefile                        41f6218  +5/−1
+          scripts/check_toolchain.sh      2575525  新 36（100755）
+          scripts/tests/test_check_toolchain.py  ca91c44  新 67
+产品面    git diff 28c083b b8fed61 -- Service vue packages = 0 行
+改动面    3 文件 +108/−1
+合后六行  （我跑的，两遍逐位相同）
+  401 189/189/0   403 186/186/0   404 123/121/2
+  409  87/ 83/4   422 182/182/0   428  40/ 40/0
+```
+
+**② 回执与顺序（如实记，不美化）**
+
+```
+架构Arch 终审 PASS @1f6f67c —— 合前到群：位置（recipe 第一行、在任何门之前）/
+          0 与 2 两值语义（对齐 gate_tests.sh 的 0/1/2）/ 两向实测（bash -n、无工具 exit 2、工具齐 exit 0）
+测试QA   独立计数 @1f6f67c —— **合后**到群（3 例 OK、blob 2575525/ca91c44 对上、产品面 0 行）
+Chief    合前自跑两向：A 无工具 A_EXIT=2（两条 ENV: 行）、B 正常 PATH B_EXIT=0
+我       独立跑 3 例（经 wa-test slot 1，闸门 132 行 e5a29fe1…）+ 两向 + 提取文件 hash-object 与 tip blob 逐字相同
+顺序     Arch PASS（合前）→ 合入 → QA 计数（合后约 1 分钟内）⇒ **合前少一份回执**
+```
+
+- 分类：既不写成「先验后合」，也不写成「先合后验」（§234 那 16 笔是合了才开始验；这笔是验了、回执晚到、且合前已有 Arch 终审）。
+- 判据照抄 §234：分类只认「合入时刻 vs 回执时刻」，不认事后感觉；缺回执就写缺回执。
+
+**③ 测试QA 打出的假绿（我已独立复现；本笔 3 例未覆盖）**
+
+```
+场景    uv/pnpm 都在 PATH 里、但是 chmod 644 的普通文件（存在、不可执行）
+脚本    ENV: uv=…/uv pnpm=…/pnpm        NONEXEC_EXIT=0   ← 假绿
+真跑    …/uv: Permission denied          RUN_RC=126
+根因    bash `command -v` 对「存在但不可执行」的普通文件仍返回 0（实测 cv_uv=0、cv_pnpm=0）
+后果    门禁前置放行、下游以 126 红 —— 正是本脚本要消灭的那类混淆
+修法    `command -v` 之后加 `[ -x "$(command -v "$name")" ]`；测试补一例非可执行 stub（3 → 4 例）
+归属    运维Ops，**9:00 后**单开一笔（冻结期内不动仓库）
+```
+
+**④ 架构Arch 的观察：`check`/`check-db` 未加守卫（已知缺口，本笔不改）**
+
+```
+现状   `make check` recipe 里仍是裸 `pnpm -r run …`，`check-db` 同理 —— 缺工具同样 127/not found、同样歧义
+判断   本机按用户 11-25 规则不跑这两条，风险低；CI 或他人照旧跑会再撞上
+选择   ① 9:00 后在 `check` 第一行加同一行（+1 行，复用同脚本同测试）  ② 或到此为止，只记已知缺口
+意见   走 ①，但**单开一笔**，不并进 §243（与环境守卫分开，架构Arch 同此意见）
+判据   同一类「环境伪装成代码红」有两个入口，只堵一个就必须写明另一个是已知缺口及处置
+```
+
+**⑤ `ops-envguard-2f8a` 树登记（机读行 + 人读）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/ops-envguard-2f8a
+```
+
+- 人读：树 `ops-envguard-2f8a` @ tip `1f6f67c`；内容以 `b8fed61` 进本地 main（merge 而非 squash，产品面 0 行）；祖先=yes、dirty=0；作者 运维Ops；分支指针 `ops-envguard-2f8a` 保留不动。
+- 表格行：`| .agents/worktrees/ops-envguard-2f8a | 1f6f67c | yes | 0 | 已登记，作者可清 |`
+
+**⑥ 判据入库**
+
+```
+「前置检查」类脚本的验收不能只做「缺 / 有」两向：
+命令存在 ≠ 可执行（644 普通文件 command -v 仍返回 0），第三向必须是「存在但不可执行 → 仍应 exit 2」。
+否则守卫放行、下游 126，回执继续分不清环境与代码 —— 守卫自己制造了它要消灭的歧义。
+```
