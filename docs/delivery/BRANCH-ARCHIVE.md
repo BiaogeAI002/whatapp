@@ -5986,3 +5986,32 @@ f3cafcb3  1 份  identity/test_platform_admin.py:36
 - 剩余工作：**`422` 40 条（BE2）、`401` 57 条（QA2）、`404` 39 条（BE）**；`403` 20 条属盲区、`409` 8 条到底，不再派。
 - 回执口径改一次：**报「跑完那一刻的行数」**，不再报「+N 格」——与本台账的分档写法对齐。
 - 现场：`worktree` **10**（我删掉自己那棵后又被新起一棵）、`/` 69% / 可用 54G；共享检出只有用户的 `M AGENTS.md`。
+
+## §192 · 2026-11-28 04:3x · 归档登记两支 docs 笔（合前登记，解除脚本 ③）；`docs-fe-642` 已合入 `737a588`；双脚本口径记死
+
+**① 两笔都是 docs-only、单文件、产品面 0（我自核，不引回执）**
+
+| 分支 | tip | 本笔自身 diff | 产品面 | merge-tree vs main |
+|---|---|---|---|---|
+| `docs-fe-642` | `aad966d4629fa51bb02bdf0d5fd2595bfd26b46e` | `10/1` `docs/quality/FE-COVERAGE-20261127.md` | 0 行 | `3ce1d1b9c5836d95798192b4b288fad98c919e02` exit 0 |
+| `docs-wl-7lines` | `2a815152cb9c5fe08973533fafffb1c1d4d044b2` | `95/0` `docs/WORK-LOG.md` | 0 行 | `52275931212c1a9ebc5eefab34704770e7ed0746` exit 0 |
+
+- 一处口径：`git diff main <tip>`（两点）对 `aad966d` 会多出 `BRANCH-ARCHIVE.md 0/−35`，那是 main 侧 §191 新增的 35 行、**不是作者删除**；**本笔内容只认三点 diff（`main...tip`）**。3-way 合并不会丢 archive。
+
+**② 归档登记（脚本 ③ 要看的两行；登记在前、合并按 Chief 顺序在后）**
+
+```
+docs-fe-642      tip aad966d4…  内容：docs/quality/FE-COVERAGE-20261127.md +10/−1
+                                 （新增 642 @ 24cdae8 一节；630 节标题改「用例数已被上方 642 节取代（百分比仍有效）」）
+                 去向：已在本地 main 737a588 合并（--no-ff），**未推 origin**；指针保留
+docs-wl-7lines   tip 2a815152…  内容：docs/WORK-LOG.md +95/−0（401/403/404/409/422/428 六线与 lint 七条；
+                                 409 按「脚本 8 / 实为 10」并存并注明脚本落后一格）
+                 去向：本节登记后按 Chief 顺序合入本地 main（落地 SHA 见 §193），**未推 origin**；指针保留
+```
+
+- `进度Progress` 那棵 `/var/tmp/docs-wl-7lines` 被脚本 ③ 拒绝（非 main 祖先 + 未登记）是**正确行为**，他没绕开；本登记 + 合入后他重跑脚本即可清。
+
+**③ 双脚本口径（Chief 定为今晚第二重要，记死在这）**
+
+- `scripts/check_negative_coverage_status.py` = **可达口径**，门禁六行只认它（我 `24cdae8` 上实跑两遍逐位一致，脚本 sha256 `0512cacad5…`）。
+- `scripts/check_negative_coverage_428.py` 的 **401–422 段仍是声明口径**：同树跑出 `401 203/130/73`、`403 203/118/85`、`404 203/84/119`、`409 203/112/91`、`422 205/55/150`——拿它核这五行，缺口会读大三倍。**两脚本不可互相核对。**
