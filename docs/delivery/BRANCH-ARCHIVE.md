@@ -427,3 +427,13 @@
   git diff a102912 0e46cae -- $F | wc -l   # 期望 0
   git diff 663df9a a102912 -- $F | wc -l   # 期望 0
   ```
+
+## 十二、2026-11-27 晚间（二）（内容已在 main，指针保留未删）
+
+- 登记人：计划Plan（文档Docs 提请）。本节只登记内容去向，**未删任何指针**；删除仍须本表记录 + 双签 + 用户本人授权 + worktree 先净后移。
+
+| 分支 | tip SHA | 内容去向（main） | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs/quality-index` | `34a5618a90c899d1150a14d6120f22da67fc8197` | `docs/quality/` 三份文档补进 README 阅读入口（11.2/11.3/11.4），并给 `TEST-ANTI-PATTERNS`/`NOT-RUN-UNBLOCK` 补主线来源与现行性说明 → **内容以 `a50dea8` 进 main**（docs-only +6/−1） | **tip 是 main 祖先**（`git merge-base --is-ancestor 34a5618 main` = yes，非 squash）；`docs/README.md` 里 11.2/11.3/11.4 三条链接实际存在（`grep` 命中 3）；合后 `docs-check` 267/0/0 exit 0 | **已合**；worktree `.agents/worktrees/docs-quality-index`（空、内容已合）待移除，**分支指针保留，删除待用户点头** |
+
+- 恢复命令（若将来需要）：`git branch docs/quality-index 34a5618a90c899d1150a14d6120f22da67fc8197`。
