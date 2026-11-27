@@ -8296,9 +8296,65 @@ Chief    合前自跑两向：A 无工具 A_EXIT=2（两条 ENV: 行）、B 正�
 判据   同一类「环境伪装成代码红」有两个入口，只堵一个就必须写明另一个是已知缺口及处置
 ```
 
-- **处置（2026-11-28 06:39 拍板）：走 ①** —— `check` 与 `check-db` 的 recipe 首行各加 `@bash scripts/check_toolchain.sh`，与 §243③ 的 `-x` 补洞合成**同一笔**（同一脚本、同一测试集，3 → 4 例），9:00 后由 运维Ops 单独立项、落地时记为 §244；产品面 0 行。
+- **处置（2026-11-28 06:39 拍板）：走 ①** —— `check` 与 `check-db` 的 recipe 首行各加 `@bash scripts/check_toolchain.sh`，与 §243③ 的 `-x` 补洞合成**同一笔**（同一脚本、同一测试集，3 → 4 例），9:00 后由 运维Ops 单独立项、落地时记为 §245（§244 已被 qa-antipattern 文档笔占用）；产品面 0 行。
 - 该笔验收口径现在就定死（免得落地时顺手去跑全量）：`make -n check` 与 `make -n check-db` 的**首条 recipe = 守卫脚本**（dry run，不执行任何门禁）；`scripts/tests/test_check_toolchain.py` 四例全绿（缺 2 项 / 缺 1 项 / 齐全 / **存在但不可执行**）；`make check` 与 `make check-db` 实跑 = `not_run（策略禁跑，用户 11-25）`——**不许为了验守卫去跑全量**。
 - 运维Ops 2026-11-28 06:38 已走脚本清掉 `ops-envguard-2f8a`（`RM_EXIT=0`、零 `--force`；我核：worktree 主检出外 4 条、目录 GONE、ref 仍 `1f6f67c`、脏树仅用户 ` M AGENTS.md`）。
+
+## §244 · 2026-11-28 06:43 · `qa-antipattern-3d7e`（`551f2b8`）合入 `9e77a08`：TEST-ANTI-PATTERNS 第五节「回执失真六坑」第 13–18 类落地；合前拦下「未来时刻」；顺带把 `inputDigest` 的适用范围试出来了
+
+**① 合并**
+
+```
+06:43  merge_one.sh 551f2b8 → 9e77a08（父 = 49f9224 + 551f2b8，merge 而非 squash）
+文件   docs/quality/TEST-ANTI-PATTERNS.md  blob 97b0c77  +104/−1（170 → 273 行）
+产品面 git diff 49f9224 551f2b8 -- Service vue packages = 0 行
+树     tree(aaf969fc)：main 与 tip 的 tree 逐位相同（`git rev-parse <sha>^{tree}` 两侧一致）
+合后六行（merge_one.sh 两遍逐位相同）
+  401 189/189/0   403 186/186/0   404 123/121/2
+  409  87/ 83/4   422 182/182/0   428  40/ 40/0
+```
+
+**② 合前拦下的问题（首版 `075cfe9` 未合）**
+
+```
+075cfe9 版本行写「Chief 2026-11-28 06:5x 派单」；当时才 06:42 —— "06:5x" 还没到，是猜出来的时刻
+处理     退回改：551f2b8 删掉分钟、只留日期；`grep -c '06:5x'` = 0
+同族保留 06:0x / 06:1x 两处是**已经过去**的事故时刻，写时就标明"分钟不精确"，不算编时刻
+判据     文档里写「某时刻发生的事」只能引用已经发生的时刻；分钟不确定就只写日期
+```
+
+**③ 改动的自证：digest 必须随改动变化（不变 = 没改到对的行）**
+
+```
+075cfe9   inputDigest 74086f60…  （我用 git archive 快照跑，与作者报的逐位相同）
+551f2b8   inputDigest d4752255…  （同上复现）
+```
+
+**④ `inputDigest` 的适用范围（今晚实证，别再误比）**
+
+```
+定义   = digest(快照 JSON)，快照读的是**工作树内容**，不是某个提交
+实证①  同一 commit 的干净树：/var/tmp 快照跑出 d4752255…，与作者树逐位相同 —— 跨目录可比（只要同一 commit、都干净）
+实证②  干净树 vs 共享检出：clean(aaf969fc) d4752255… / main 共享检出 99ba245f… —— 差异来自常驻的 ` M AGENTS.md`
+实证③  干净快照里给 AGENTS.md 追加一行 → digest 1ea28c2c…（变了），RESULT 与 status 仍是 PASS
+⇒ 判「两处内容一致」用 blob（`git ls-tree`），**不要用 digest**；digest 只回答「这份树在检查前后有没有被改」
+```
+
+**⑤ `qa-antipattern-3d7e` 树登记（机读行 + 人读）**
+
+```
+/var/tmp/qa-antipattern-3d7e
+```
+
+- 人读：树 `qa-antipattern-3d7e` @ tip `551f2b8`（首版 `075cfe9` 被退回，未合）；内容以 `9e77a08` 进本地 main（merge，产品面 0 行）；祖先=yes、dirty=0；作者 测试QA；分支指针 `qa-antipattern-3d7e` 保留不动。
+- 表格行：`| /var/tmp/qa-antipattern-3d7e | 551f2b8 | yes | 0 | 已登记，作者可清 |`
+
+**⑥ 判据入库**
+
+```
+「改文档里的一句话」也要能自证：版本行 / 时刻 / 数字类改动，改完让 digest 或 blob 变化，且变化方向对得上改的那处；
+digest 没变 = 你改的可能不是你以为的那一行（与 §235「快照数字改完必须 grep 旧 SHA，命中 0 才算改完」同一族）。
+```
 
 **⑤ `ops-envguard-2f8a` 树登记（机读行 + 人读）**
 
