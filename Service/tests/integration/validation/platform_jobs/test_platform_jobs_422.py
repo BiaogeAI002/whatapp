@@ -26,7 +26,6 @@ from tests.integration.identity.test_platform_tenants import (  # noqa: E402
     _p_login,
     _seed_platform_role,
     _write_headers,
-    seeded_platform_admin_role,
 )
 
 PASSWORD = "Passw0rd!123"
