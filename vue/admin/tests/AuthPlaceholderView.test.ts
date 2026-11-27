@@ -79,31 +79,40 @@ describe('AuthPlaceholderView demo boundary', () => {
     expect(confirmSpy).not.toHaveBeenCalled()
   })
 
-  it('states that the password tab only checks entry points, not the real reset flow', async () => {
-    render()
-    await flushPromises()
-
-    tab('密码重置').click()
-    await flushPromises()
-
-    const placeholderInput = document.body.querySelector(
-      '.settings-form input[placeholder="仅演示，不输入真实令牌"]',
-    )
-    expect(placeholderInput).not.toBeNull()
-    expect((placeholderInput as HTMLInputElement).disabled).toBe(false)
-
-    // 两个入口分别点击、分别断言：只点一个的话，另一个被单独接线也发现不了
-    for (const label of ['请求重置入口', '确认改密入口']) {
-      requestSpy.mockClear()
-      confirmSpy.mockClear()
-      bodyButton(label)?.click()
+  // 两个入口各一条独立用例：各自重新挂载，避免「第一次的占位提示 + 零调用」替第二次作证
+  it.each(['请求重置入口', '确认改密入口'])(
+    'states that the password tab entry %s is a placeholder, not the real reset flow',
+    async (label: string) => {
+      render()
       await flushPromises()
 
-      expect(document.body.textContent).toContain(PLACEHOLDER)
+      tab('密码重置').click()
+      await flushPromises()
+
+      const placeholderInput = document.body.querySelector(
+        '.settings-form input[placeholder="仅演示，不输入真实令牌"]',
+      )
+      expect(placeholderInput).not.toBeNull()
+      expect((placeholderInput as HTMLInputElement).disabled).toBe(false)
+
+      // 点击前必须没有任何占位提示：否则「点击后仍有提示」可能只是旧提示没消失
+      expect(document.body.textContent).not.toContain(PLACEHOLDER)
+
+      const entry = bodyButton(label)
+      expect(entry).toBeDefined()
+      expect(entry!.disabled).toBe(false)
+      entry!.click()
+      await flushPromises()
+
+      // 本次点击新增且只新增一条占位提示
+      const hints = Array.from(document.body.querySelectorAll('.el-message')).filter(node =>
+        node.textContent?.includes(PLACEHOLDER),
+      )
+      expect(hints).toHaveLength(1)
       expect(requestSpy).not.toHaveBeenCalled()
       expect(confirmSpy).not.toHaveBeenCalled()
-    }
-  })
+    },
+  )
 
   it('keeps login channels disabled instead of implying they are enabled', async () => {
     render()

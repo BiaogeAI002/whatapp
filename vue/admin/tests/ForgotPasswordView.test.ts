@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
 import { ApiError, api } from '@wa/api-client'
 import ForgotPasswordView from '../src/features/auth/views/ForgotPasswordView.vue'
 
