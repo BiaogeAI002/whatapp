@@ -1,6 +1,7 @@
 """F21.02-C tenant safe internal Job retry command."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import text
 
@@ -311,3 +312,48 @@ def _now_naive():
     from datetime import UTC, datetime
 
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def test_missing_if_match_precedes_state_guard(
+    client,
+    db_engine,
+    insert_job,
+    job_retry_setup,
+    switch_job_actor,
+):
+    """缺 If-Match 的 428 先于状态守卫：同一未终止作业，带头时走 409 状态冲突。"""
+    tenant_id = job_retry_setup["tenant"]["id"]
+    owner_id = job_retry_setup["owner"]["member_id"]
+    job_id = str(uuid.uuid4())
+    created = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5)
+    insert_job(
+        db_engine,
+        tenant_id=tenant_id,
+        actor_id=owner_id,
+        job_id=job_id,
+        created_at=created,
+        kind="file_scan",
+        status="pending",
+        resource_type="file",
+    )
+    actor = switch_job_actor(job_retry_setup["retry_operator"])
+
+    no_match = _retry(
+        client,
+        job_id,
+        {
+            **ORIGIN,
+            "X-CSRF-Token": actor["csrf"],
+            "Idempotency-Key": "job-retry-precedence-428",
+        },
+    )
+    assert no_match.status_code == 428, no_match.text
+
+    state_guard = _retry(
+        client,
+        job_id,
+        _headers(actor["csrf"], key="job-retry-precedence-409"),
+    )
+    assert state_guard.status_code == 409, state_guard.text
+    assert "版本已变化" not in state_guard.text
+    assert "只有已终止的失败作业可以重试" in state_guard.text
