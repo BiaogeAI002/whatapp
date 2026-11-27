@@ -12,13 +12,18 @@
 
 本文件绕开的门：
   * 401：负向 actor 与正向对照都在**同一租户**、都是真实成员，登录 200
-    （`login_in_tenant` 的权限集不含 `ADMIN_PERMISSIONS`，不需要 TOTP）。
+    （`files.read` / `messages.read` 都不含 `ADMIN_PERMISSIONS`，不需要 TOTP）。
   * 422：`id` 都是合法 UUID；两格都没有请求体。
   * 404：reply-bases 的正向对照用**真实会话**（由持码成员现建）→ 200；
     attachment-tickets 的正向对照故意用不存在的消息 id → 404「消息不存在」，
     用来证明「持码成员越过了权限门」，而不是拿 200 冒充。
 
 判据：403 + `code == "FORBIDDEN"` + `message == "权限不足"` + `details is None`。
+
+负向 actor 持一个**不相干码** `files.read`（不是零权限）：这样 403 证明的是
+「缺的是 `messages.read`」——零权限 actor 只能证明「什么码都没有就 403」，
+证明不了这一层（2026-11-28 测试QA 的强度核对意见）。正向对照持且仅持
+`messages.read`，两项合起来把「必要」与「充分」都盖住。
 
 注：`reply-bases` 同一端点已有 404 用例（`test_404_conversations.py`），那篇验的是
 取行层级；本篇只验权限门，两篇的 RED 锚点不同（前者摘取行判断、后者摘权限码）。
@@ -54,8 +59,9 @@ def test_reply_bases_without_messages_read_is_forbidden(
     setup = conversation_setup
     conversation = _ensure_conversation(client, setup)
 
-    # 负向：同租户、真实会话、零权限成员 → 权限门先于取行，403。
-    login_in_tenant(setup["tenant"], codes=())
+    # 负向：同租户、真实会话、只持不相干码 `files.read`（缺 `messages.read`）
+    # → 权限门先于取行，403；这样 403 才证明缺的是 `messages.read`。
+    login_in_tenant(setup["tenant"], codes=("files.read",))
     response = client.get(
         f"/api/v1/conversations/{conversation['id']}/reply-bases"
     )
@@ -80,8 +86,9 @@ def test_attachment_tickets_without_messages_read_is_forbidden(
     setup = conversation_setup
     message_id = uuid.uuid4()
 
-    # 负向：同租户、合法 UUID、零权限成员 + 合法 CSRF → 403 来自权限门。
-    denied = login_in_tenant(setup["tenant"], codes=())
+    # 负向：同租户、合法 UUID、只持不相干码 `files.read`（缺 `messages.read`）
+    # + 合法 CSRF → 403 来自权限门，且能证明缺的就是 `messages.read`。
+    denied = login_in_tenant(setup["tenant"], codes=("files.read",))
     response = client.post(
         f"/api/v1/messages/{message_id}/attachment-tickets",
         headers={**ORIGIN, "X-CSRF-Token": denied["csrf"]},
