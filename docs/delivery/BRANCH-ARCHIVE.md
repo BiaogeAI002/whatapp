@@ -667,3 +667,19 @@
   git grep -c "现行值" main -- docs/quality/FE-COVERAGE-20261127.md   # >=1
   git diff --numstat 89a5e61 f32ba2e -- vue/admin/tests/PlatformAuthPanel.test.ts   # 0 行
   ```
+
+## 二十四、2026-11-27 晚（十四）覆盖率「现行值」失效条件收窄（已合）
+
+- 登记人：计划Plan（文档Docs 提请）。第二十三节写了「main 一前进本条即作废」——**过严，属假精确**：其后数笔全是 docs-only，`vue/admin` + `packages` 一度 0 行变化，522 这个数根本不受影响。按原句，文档会被自己的 docs 合并判死。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs-cov-scope-a24b` | `ee6ec79a1a6e1ae1dfc5d10b11274834237a1a8f` | `docs/quality/FE-COVERAGE-20261127.md` **+1/−1**：失效条件改为**产品/测试代码变动**（不是「main 一前进」），并写明「一旦 `vue/admin` 或 `packages` 出现改动即作废、需重跑，不得当覆盖率门禁」→ **内容以 `10e725d` 进 main** | Plan 实测复核：`git diff --numstat f32ba2e 8c764df -- vue/admin packages` = **0 行**，`git diff --numstat f32ba2e 0fb95ac -- vue/admin packages` 也 = **0 行**（说明再往后几笔 docs-only 仍未触碰该口径）；合后 docs-check 267/0/0 exit 0 | **已合**；worktree 待 Docs 移除；**指针保留** |
+
+- **教训（与第二十一/二十三节同源，但要分清方向）**：两种错都是「把不成立的东西写成成立」——① 把**预期**当实测（`522` 曾以算术值进 docs，`7460c85` 撤回）；② 把**机制存在**当现在就会触发（「`app/db.py` 缓存隐患正在咬人」，实测交集 **0**，已降级为结构性隐患）。反向也有一种：把**失效条件写得过严**，导致文档被无关改动判死（本节）。三种都记在这里。
+- **证据路径的写法**：本机私有日志目录（如 `/home/biaogeai002/.dsh/bot/workspace/qa-mfa-7d2c-ev/`）**不是 `not_run`**——正确写法是「仓库外私有底稿，仓库内不可复核」。`not_run` 表示没跑，两者含义不同。
+- 复现本节证据的命令：
+  ```bash
+  git show --numstat ee6ec79                                          # 1 1
+  git diff --numstat f32ba2e 8c764df -- vue/admin packages | wc -l    # 期望 0
+  ```
