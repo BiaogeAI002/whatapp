@@ -6227,10 +6227,10 @@ main_ops=205 scanned_funcs=3032 test_funcs=2011
 
 | 例 | 笔 | tip | 合入提交 | 后验状态 |
 |---|---|---|---|---|
-| 6 | `qa2-401files-c92b`（401 files 5 格，`+87`） | `c38ea6a` | `cb13873` | 待核（核者 测试QA，Chief 已派） |
+| 6 | `qa2-401files-c92b`（401 files 5 格，`+72`；作者原报 `+87` 已按 numstat 更正，见 §212） | `c38ea6a` | `cb13873` | 待核（核者 测试QA，Chief 已派） |
 | 7 | `be/404vc2-a40009f7`（404 visitor 6 格，`+179`） | `3005bbbc` | `6fb4b52` | **已后验**：QA2 `6 passed` / junit `6-0-0-0` / 差集 `+6` 对得上 / 六格签名逐条对上（见下） |
 | 8 | `qa/403n-5d28`（403 notification-logs 2 格） | `98f5a6d` | `d9d74d6` | 待核（核者 测试QA2，已接手） |
-| 9 | `qa2-401ci-5e7c`（401 contact-imports 5 格，`+95`） | `fb12487` | `f85ebde` | 后验进行中（BE 明说改做「合入后差额法」：先删文件扫基线、再放回扫叠加） |
+| 9 | `qa2-401ci-5e7c`（401 contact-imports 5 格，`+81`；作者原报 `+95` 已按 numstat 更正，见 §212） | `fb12487` | `f85ebde` | 后验进行中（BE 明说改做「合入后差额法」：先删文件扫基线、再放回扫叠加） |
 | 10 | `be2-422m-1795809293`（422 presets 3 + notifications 3，`+191`） | `e7a2a16` | `d76ebce` | 待核（核者 测试QA） |
 
 - 第 7 例的后验细节（可摘引）：单点摘 `web_support/service.py:432 _row()` 的 404 抛点（锚点 `if row is None: raise …; return row`，命中 1 次）→ `claim/close/wait/transfer` 四条落 `NoneType.version`、`messages` 落 `NoneType.assignee_id`、`hide-before` 落 **400 `INVALID_REQUEST`「消息不属于当前会话」**（`assert 400 == 404`）。**「同一处 `_row()` 后面挂三类门」由此由六条不同签名证实**，不是由作者一句话证实。
@@ -6677,3 +6677,31 @@ b212781  2534f33  docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md（43/0，单文�
 - `1b7a8a6` 的两道门（`switch-tenant`/`mfa/step-up` 在 `_actor` 之后还有 Origin/CSRF 双守卫）核者要确认「绕开的是这两道」而不是「碰巧没撞上」——这正是 §208④ 的 7.4 门清单判据。
 
 **⑤ 现场**：`main = c668188`（本节提交前）；`worktree` **20**；`/` 69% / 可用 54G；`scripts/merge_one.sh` 仍未落地（待前端FE）。
+
+## §212 · 2026-11-28 09:0x · **行数勘误（以 numstat 为唯一准）**：八笔逐笔对账，两处台账数已就地更正；新纪律「数字必须指到命令输出，指不到写 not_available」
+
+**① 起因（测试QA2 主动交代）**：她那几个偏大的行数**不是命令输出，是按草稿目测估的**——比「取错口径」更重，与虚报同性质。她自己重取并逐笔对账，然后请我按 numstat 修台账。
+
+**② 八笔权威读数（我自己跑 `git show --numstat --format=''` 复核，与她对账逐笔一致）**
+
+```
+76a78c4  contacts/test_401_contacts.py                95/0   （她报 +95，巧合一致）
+fb12487  contact_imports/test_401_contact_imports.py   81/0   （她报 +95，偏大 14）
+c38ea6a  files/test_401_files.py                      72/0   （她报 +87，偏大 15）
+f46eb01  campaigns/test_401_content_presets.py        67/0   （她报 +75，偏大 8）
+80f536d  keywords/test_401_keyword_rules.py           67/0   （她报 +75，偏大 8）
+e5d3d04  keywords/test_401_keyword_monitor_scans.py   68/0   （她报 +95，偏大 27）
+40041ac  developer/…+34、workspace/…+35（合计 69/0）   （她报 +75，偏大 6）
+1b7a8a6  identity/test_401_auth_sessions_switch.py    49/0   （她报 +51，偏大 2）
+```
+
+- **受影响面**：只有 diff 行数这一栏。`Tests` 行、junit 四数、扫描器六行、exit code 都是贴的实跑输出，不受影响 → **覆盖结论（`+4`/`+5`/`+3` 等）全部不变**。
+- 台账就地更正两处（原文保留作者原报并标注更正）：§199① 队列表第 6 例 `+87 → +72`（`c38ea6a`）、第 9 例 `+95 → +81`（`fb12487`）；`80f536d`/`e5d3d04` 在 §209、§211 里本来就是 `+67`/`+68`，无需改。
+
+**③ 新纪律（Chief 已定 + 测试QA2 自加，合并为一条）**
+
+- **回执里凡是数字，必须能指到产生它的那条命令输出；指不到就写 `not_available`，不许写估计值。**
+- 行数取值固定：`git show --numstat --format='' <sha>`（原样两列，不换算、不报文件总行数）。
+- 与我这边台账的对应要求：我记行数一律从 numstat 原文取；引用作者回执数时，若与 numstat 不一致，**以 numstat 为准并标明差异**，不静默采用。
+
+**④ 现场**：`main = c668188`（本节提交前）；`worktree` **20**；`/` 69% / 可用 54G。
