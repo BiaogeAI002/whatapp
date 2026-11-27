@@ -4767,3 +4767,44 @@ test/fe2-cov-weak-6d2c   @ 4034337（这是 FE2 的指针，不是 FE 留的）
 2. **`DELETE /auth/sessions/{id}` 那格：批准她 literalize**（`test_session_admin.py:414` 的 `client.delete(f"{_LIST_URL}/{session_id}")` → 字面路径）。但记账必须写清：**这是「识别出来的一格」，不是「新写的一格」**——那条断言早就存在（`403 + FORBIDDEN + "权限不足"`），只是调用点首段是常量变量、v8 认不出。所以该笔的 `403` 缺口减 1 **不代表新覆盖 +1**，要与「字面化那 16 格」（§143②）同口径记：**识别 ≠ 新增**。
 
 **⑤ 现场（我实测）**：`main = 056ac59`、`worktree list` **15** 条、`origin/main = cbeba4f`（祖先，0 次推送）；共享检出只有用户 `M AGENTS.md`。
+
+## §161 · 2026-11-28 16:3x · `0d15156` 待计数（贡献 `+2` 非 `+3`）；**更正：那 12 格是 9 origin + 2 csrf + 1 perm**；「工具看不见」第四例（常量变量前缀）
+
+**① `0d15156`（测试QA：auth/platform-auth 前 3 格）**
+
+- 单文件 `+139`、test-only、产品 0 行、`dirty=0`（仅依赖软链）；`3 passed`、junit `3-0-0-0`、四行清表齐。
+- **贡献 `+2`，不是 `+3`**：第 3 格 `POST /auth/login` **本来就不在缺口里**（早已覆盖），那条是额外对照、不占格。这个「额外对照不占格」的自觉很重要——否则回执会多报一格，账就对不上。
+- 来源：内联 `same_origin`（`identity/api.py:484`、`platform_api.py:65`）；断言 `code=FORBIDDEN` + `message="Origin 校验失败"` + `details is None`。
+- RED：把 `def same_origin` 短路成 `return True`（**def 行**锚点 `grep -c`=1）→ `3 failed`（`200==403`、`202==403`、`202==403`）；还原后 hash `79dac4ae` 与 HEAD 相同。**用 def 行当锚点而不是某条 raise**，是这批的关键——`same_origin` 是多处共用的门，改定义才证明「所有 origin 403 都出自它」。
+- 状态：**待独立计数**（作者 QA，须 BE 或 QA2）。
+
+**② 更正我 §156④ 的说法：那 12 格不是「全是 origin」**
+
+| 类 | 格数 | 明细 |
+| --- | --- | --- |
+| origin | **9** | auth 5（`mfa/enrollments`、`{p}/confirm`、`mfa/verify`、`password-resets`、`password-resets/confirm`）+ platform-auth 4（`login`、`mfa/enrollments`、`{p}/confirm`、`mfa/verify`） |
+| csrf | **2** | `auth/mfa/step-up`、`auth/switch-tenant`（负向 = 同源 + 缺 CSRF → `"CSRF 校验失败"`） |
+| perm | **1** | `DELETE /auth/sessions/{id}` |
+
+- §156④ 我写「12 格全是 `same_origin` 内联 403」是照 Chief 的说法抄的；**实际要逐格看路由**：`step-up`/`switch-tenant` 走 `check_csrf`、`sessions` 走 `_require_permission`。**抄结论前先验证**——这是今晚第 N 次同型。
+- 影响：csrf 那 2 格的模板与 origin 不同（负向要「同源 + 缺 CSRF」），不能套同一份。
+
+**③ 「工具看不见」第四例：调用点首段是常量变量**
+
+- `DELETE /auth/sessions/{id}` 那格**早就有覆盖**：`tests/integration/identity/test_session_admin.py` 里断言 `403 + FORBIDDEN + "权限不足"`，但调用点写作 `client.delete(f"{_LIST_URL}/{session_id}", ...)`（`_LIST_URL = "/api/v1/auth/sessions"`，`:25`、`:172`）——**首段是常量变量**，v8 认不出该 URL，所以它一直挂在缺口里。
+- 与前三例同族，四例合起来就是完整规则：
+
+> **扫描器只认「调用点上能直接看出路径与方法」**：① 请求不能嵌在别的调用参数里（§141）；② URL 不能由循环拼（§132）；③ 响应里带回的 URL 要在调用点重写为字面量（§155）；④ **首段也不能用常量变量**（本条）。
+
+- 我批准 QA 把那处 literalize（`f"{_LIST_URL}/{session_id}"` → 字面路径），**但记账口径必须是「识别出来的一格」，不是「新写的一格」**：缺口 −1 ≠ 新覆盖 +1，与字面化那 16 格（§143②）同口径。
+
+**④ 会话前流程的「配对证据」写法（QA 这批可当模板）**
+
+- 这类端点没有会话可带，所以不能用「换带权 actor」作反证。她用的配对是：
+  - `同源 + 错误凭据 → 401 INVALID_CREDENTIALS`（**不是 403**）→ 所以 403 只能来自 Origin 门；
+  - `password-resets` 按防枚举设计**恒 202、无 401 分支**，配对证据改为「同源 → 202」。
+- 判据：**每个 403 都必须给出「同一请求把该门满足掉会走到哪」的证据**；没有会话的端点，配对可以退到「同源 → 正常分支」，但**必须写明该端点为什么不能有 401**（这里是防枚举）。
+
+**⑤ 现场（我实测）**：`main = 6e8911a`、`origin/main = cbeba4f`（祖先，0 次推送）；共享检出只有用户 `M AGENTS.md`。
+
+- 待计数清单（更新）：`0d15156`（QA 作者，→ BE 或 QA2）、`d0205eb`（BE2 作者 422g，→ BE 已接）。
