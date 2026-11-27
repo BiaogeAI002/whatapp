@@ -1,5 +1,38 @@
 # 文档工作记录
 
+## 2026-11-28：后段收口——401/403/422 归零、404/409 到可达上限；分组回归 2213+682，闸门三处补强
+
+- 落笔时 `main@13e4772`（06:12:16，§240 落账）。六行我在 `c8bcd3c` 上实跑；`c8bcd3c → 13e4772` 三笔均 docs（扫描面 0 行），数值同样适用：
+  ```
+  TMPDIR=/var/tmp /home/biaogeai002/.local/bin/uv run python scripts/check_negative_coverage_status.py
+  EXIT=0；main_ops=205 / scanned_funcs=3217 / test_funcs=2121；脚本 blob b1f9a28…
+  401 189/189/0   403 186/186/0   404 123/121/2
+  409  87/83/4    422 182/182/0   428  40/40/0
+  ```
+- 负向收口逐笔绑 merge（numstat 均为「合并结果相对第一父」）：
+  - `401` 189/177/12 → 189/189/0：`8e22dd2`（merge `0b3b17d`，04:46:42，单文件 +130/−0；作者 测试QA2、核者 测试QA，`gained` 恰 12 / `lost 0`）
+  - `403` 186/176/10 → 186/186/0：`3c3c41d`（merge `bf5d6be`，05:10:55，3 文件 +317/−0）；该笔同时记为「合了被排除的旧 tip」，强度后由 `d3e2d0b`（`054bc1d`）与 `508ab26`（`1e07196`，1 文件 +12/−5）补正
+  - `409` 87/79/8 → 87/83/4：`d3e2d0b`（merge `054bc1d`，05:18:48，5 文件 +153/−22）
+  - `404` 123/116/7 → 123/121/2：`232032a`（merge `c545c2b`，05:26:49，5 文件 +285/−0，含 §9 首版 docs 15 行）
+  - `422` 182/178/4 → 182/182/0：`1eb40f8`（merge `8db7f3f`，05:34:56，3 文件 +214/−0）；回执 4 passed / junit `4-0-0-0` / EXIT=0 / 产品面 0 行
+  - `428` 未动：40/40/0
+- 两处上限（不再往下压）：404 剩 2 格（`GET /domains`、`POST /settings/branding/defaults`）、409 剩 4 格（2 仅直改库 + 2 竞态不可达）；出处 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md:345-358`。
+- 闸门/门禁三笔（均 tooling，产品面 0 行）：
+  - flock：`2ae4249`（merge `4e98bd5`，04:40:38，`scripts/merge_one.sh` +10/−0）
+  - 作废 tip 拒绝：`5544ff8`（merge `28d8024`，05:30:49，`scripts/merge_one.sh` +27/−0、`scripts/obsolete-tips.txt` +14/−0；两文件必须同一笔）
+  - dup-basename：`0f6de2e`（merge `cd940c1`，06:05:03，`Makefile` +4/−0、`scripts/gate_tests.sh` +8/−4）；`make -n check` 首条 = `check-tests-gate`，`make check-tests-gate` EXIT=0，扫描 371 个 `test_*.py`、重复 basename 组 0。**全量 `make check` 未完成**（Ops `ops-fullcheck2-b7e2` 在等槽/跑），本条不写「全量绿」。
+- 分组回归（不是全量门禁）：
+  - 后端 **2213 = 884 + 426 + 903**（台账 §240②，绑 `13e4772`；分工：Chief 884 / 测试QA 426 / 测试QA2 903）。426 由 `/var/tmp/qa-regress-2f6d/junit2_*.xml` 五份相加复核：75+100+45+34+172 = 426；903 由 `/var/tmp/qa2-regr-r6m2/` 六份相加复核：429+231+76+72+66+29 = 903；两段均 failures=0。884（Chief）未见产物路径 → 引用回执，未复核。
+  - **更正一处口误**：06:10 群内曾把 QA2 写成 802（与 903 差 101）；§240 按 903 的 junit 合计入账，`802` 不采用，别再传。
+  - 前端 **682 / 83 files**：`/var/tmp/fe2-full-58ac1d1.log`（06:04）与 `/var/tmp/fe2-full-1227e03.log`（05:49）两轮逐位相同（`Tests 682 passed` / `Test Files 83 passed`）；`/var/tmp/fe2-tsc-58ac1d1.log` 0 字节、`/var/tmp/fe2-lint-58ac1d1.log` 只有 eslint 命令行且无输出。
+  - `validation` 默认模式已闭环：**172 passed / 0 skipped / 0 failed / EXIT=0**，junit `172-0-0-0`，耗时 225.74s，clean_tables `[]/[]`，专库 DROP（台账 §240①；树 `788b451`，`git diff 788b451 main -- Service/app Service/contracts Service/migrations` = 0 行）。
+- 本条自身验证（worktree `/var/tmp/progress-wl-7c4e`，分支 `docs-wl-post-7c4e`）：
+  - `make docs-check` → **EXIT=0**，`traceability_paths_checked=267`、`missing=[]`、`errors=[]`
+  - `grep -c '^## ' docs/WORK-LOG.md` → **297 → 298**
+  - `git diff --numstat main...HEAD` → 只 `docs/WORK-LOG.md`，+33/−0
+- 证据：`.dsh/bot/workspace/evidence/wl-20261128-post/status-main-c8bcd3c.txt`（sha256 `f6625f37…`；本机仓库外底稿，仓库内不可复核）；FE 两份日志在 `/var/tmp/fe2-full-*.log`（本机）。
+- 合并：本条由 `docs-wl-post-7c4e` 提交，tip 见群内回执；合并后 main 前进，六行以合并后新跑为准。
+
 ## 2026-11-28：七条线缺口快照更新到 `main@64c1755`——上面七条里写的 `e4ab8fa` 时点值已成历史
 
 - 现行六行（我在 `64c1755` 上跑 `scripts/check_negative_coverage_status.py`，exit **0**，可达口径）：
