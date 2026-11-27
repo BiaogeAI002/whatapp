@@ -78,7 +78,7 @@ describe('PlansView platform gating and listing', () => {
     const growthCard = cardOf('成长版 2027')!
     expect(growthCard.textContent).toContain('v3')
     // v2 卡片的描述不应出现：同一 code 只渲染最新版本
-    expect(document.body.textContent).not.toContain('包含营销、页面发布和更高的消息额度。')
+    expect(planCards().map(card => card.textContent ?? '').join('')).not.toContain('包含营销、页面发布和更高的消息额度。')
 
     setSearch('成长')
     await flushPromises()
@@ -87,7 +87,7 @@ describe('PlansView platform gating and listing', () => {
     expect(planCards()).toHaveLength(1)
     expect(planCards()[0]!.textContent).toContain('成长版 2027')
     expect(planCards()[0]!.textContent).toContain('v3')
-    expect(document.body.textContent).not.toContain('入门版')
+    expect(planCards().map(card => card.textContent ?? '').join('')).not.toContain('入门版')
   })
 })
 

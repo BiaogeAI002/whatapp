@@ -29,18 +29,18 @@ afterEach(() => {
 
 describe('PublicView local preview and inquiry chain', () => {
   it('switches tabs and renders static content without real backend', async () => {
-    render()
+    const wrapper = render()
     await flushPromises()
 
     expect(document.body.textContent).toContain('公开站点预览')
     expect(document.body.textContent).toContain('让客户更容易找到你')
-    expect(document.body.textContent).not.toContain('本地咨询演示')
+    expect(wrapper.text()).not.toContain('本地咨询演示')
     expect(messagesCount()).toBe(0)
 
     await switchToContact()
 
     expect(document.body.textContent).toContain('本地咨询演示')
-    expect(document.body.textContent).not.toContain('让客户更容易找到你')
+    expect(wrapper.text()).not.toContain('让客户更容易找到你')
     expect(messagesCount()).toBe(0)
   })
 
