@@ -20,6 +20,7 @@
 `M_SESSION` 本身是 `APIKeyCookie(auto_error=False)`，它**不会**自己抛 401，
 所以不按依赖名给 401，必须看 handler 里是否真调了 `_actor`/`_guard`。
 
+v7：**字面优先**——请求路径若正好等于某条 lock 字面路径，只能记给该字面 op，不被参数路由借走；
 v6：覆盖匹配把**请求方法**一起比（此前只比路径段，会把 GET 断言记成同路径 POST 的覆盖）；
     `--json` 对六个状态码都输出 `missing`（缺口 op）与 `covered_by`（op -> 测试 nodeid 归属）。
 
@@ -58,6 +59,9 @@ for path, item in lock["paths"].items():
         if method in METHODS:
             ops[(method, lock_segments(path))] = set(op.get("responses", {}))
 
+# v7：lock 里不含路径参数的整条路径（字面路由）。字面请求只认字面 op，参数路由不得借用。
+LITERAL_PATHS = {segs for (method, segs) in ops if "{param}" not in segs}
+
 
 def expr_segments(node, params=None):
     """把 URL 表达式拆成段：('lit', s) / ('param', name or None)。"""
@@ -92,9 +96,16 @@ def expr_segments(node, params=None):
     return []
 
 
-def seg_match(test_segs, lock_segs):
+def seg_match(test_segs, lock_segs, literal_paths=None):
     if len(test_segs) != len(lock_segs):
         return False
+    # v7 字面优先：请求段全是字面、且整条路径正好是某条 lock 字面路径时，只许记给那条字面 op，
+    # 不允许被同形状的参数路由（{param}）借走计数（例如 /announcements/organizations 不能算
+    # GET /announcements/{param} 的覆盖）。请求段含参数占位时仍按参数路由正常匹配。
+    if literal_paths and all(kind == "lit" for kind, _ in test_segs):
+        literal = tuple(value for _, value in test_segs)
+        if literal in literal_paths:
+            return tuple(lock_segs) == literal
     for (kind, value), want in zip(test_segs, lock_segs):
         if want == "{param}":
             continue
@@ -333,7 +344,7 @@ for root, _, files in os.walk("Service/tests"):
                         # v6：方法一起比；方法未知（非字面量 .request）时才退回按路径匹配
                         if method is not None and method != op_method:
                             continue
-                        if seg_match(list(segs), lock_segs):
+                        if seg_match(list(segs), lock_segs, LITERAL_PATHS):
                             found.add((op_method, lock_segs, status))
 
             for node in ast.walk(fn):
