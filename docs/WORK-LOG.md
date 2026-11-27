@@ -1,5 +1,32 @@
 # 文档工作记录
 
+## 2026-11-27：PlatformAuthPanel 登录/MFA 5 条数据链路用例（`89a5e61` → `e92d750`）
+
+- `main@e92d750`（merge commit，父 `cb800e8` + `89a5e61`；`89a5e61` 之上还有前身 `bcbc331`）：
+  1 文件 **+102/−0** —— `vue/admin/tests/PlatformAuthPanel.test.ts`；`it(` **3 → 8**（新增 5 条）。
+  **test-only，产品代码 diff 0**（合后核 `vue/admin/src` 与 `packages` 对该笔 diff 0 行）。
+- 5 条打的是真链路，不是「mock 被调过」：
+  1. 登录把 `email/password` 交给 store，并按 login 返回的 `challenge_id` 切到 MFA 表单；
+  2. **登录没返回 `challenge_id` 时报错且不进 MFA** —— 产品里
+     `throw new Error('平台登录未返回 MFA challenge')` 这条分支此前**零覆盖**；
+  3. 登录失败展示 store 的具体文案、并停在登录表单；
+  4. MFA 验证带 `challenge_id`（等于 login 返回值）与 `code`，成功后**真断言 `emitted('authenticated')`**；
+  5. MFA 失败展示 `el-alert` 错误文案且不 emit（断言从 `body.textContent` 收紧到 `.el-alert__title` 精确比对）。
+- 验证（测试QA 独立复跑，检出 `/var/tmp/qa-mfa-7d2c` detached `89a5e61`，走 `wa-test` 闸门）：
+  单文件 `Test Files 1 passed (1)` / `Tests 8 passed (8)` / **exit 0**；`vue-tsc --noEmit` **exit 0**；
+  admin 全量 **`Test Files 80 passed (80)` / `Tests 522 passed (522)` / exit 0**（main 基线 517 + 5）；
+  跑前/跑后同 SHA；dirty 仅 5 个 `?? node_modules` 同仓软链（非代码改动）。
+- RED（QA 自己做，破坏打在组件上）：`challengeId.value = result.data.challenge_id ?? ''` 改成 `''` →
+  **3 failed / 5 passed**；删掉 verify 成功后的 `emit('authenticated')` → **1 failed / 7 passed**。
+  **一处必须照实记**：RED B 第一次**补丁没打上**（少写 `open.value = false` 一行、断言直接抛错），
+  那次跑出的 8 passed 是**假绿**，QA 自己宣布作废、按实际源码重打后才是 1 failed 7 passed。
+- 合入后的现行值（QA 在 `main@f32ba2e` 上重跑）：**80 files / 522 passed / exit 0**；
+  `git diff --numstat 89a5e61 f32ba2e -- <该测试文件>` **0 行**、两侧 blob 同为 `18c93a5c…`。
+- 证据：QA 未给日志目录（**证据路径 not_run**），只有检出路径与群内计数；覆盖率百分比未随本笔重测
+  （`not_run`，见 `docs/quality/FE-COVERAGE-20261127.md` 的时点/现行两节）。
+- not_run：我本人未跑 vitest/`vue-tsc`（不跑重测试），上述计数引自 QA 回执并注明来源 SHA。
+- 合并：`e92d750`（main 现 `8c764df`）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：BE 三处集成盲区（可观测跨租户 / 平台作业 id 空间 / 审计清理跨租户，`663df9a` → `0e46cae`）
 
 - 补记原因：这批 `0e46cae` 早已在 main，但 WORK-LOG 一直没有条目（`grep -c '盲区'` = **0**、
