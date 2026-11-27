@@ -19,7 +19,21 @@
 - **上面时点测量里的覆盖率百分比（lines 91.01% / branches 82.68%）未随之重测**，仍是 `2026-11-27` 那次 `src/` 口径的值，记为 `not_run` 的部分不因本条改变。
 - 本条的失效条件是**产品/测试代码变动**，不是「main 一前进」：实测 `main@8c764df` 与 `f32ba2e` 在 `vue/admin` + `packages` 上 `git diff --numstat` = **0 行**（其后数笔全是 docs-only），故本条在 `8c764df` 上仍成立。**一旦这两个目录出现改动就作废**，需要重跑而不是沿用，也不得拿来当覆盖率门禁。该条件**已于 2026-11-27 晚由 `8ecc490` 触发**（`vue/admin/tests/ConversationView.test.ts` +67/−23），见本节开头的作废说明。
 
-### 现行值（2026-11-27 夜 · 覆盖率实跑，取代下面 579 与上表百分比）
+### 现行值（2026-11-27 夜 · `3a15411` 实跑 `593`，取代下面 `591` 与 `579`）
+
+- 绑定 **`main@3a15411`（树 `0acf5125`，2026-11-27 夜）**：`vue/admin` 全量 **Test Files 80 passed (80) / Tests 593 passed (593) / exit 0**，耗时 **36.61s**（仓库内 `vitest 3.2.7`）。
+- **来源是测试QA 的独立实跑**（不是转述、也不是从 `591` 推算）：systemd 单元 `qa-cov-5e83`，走 `wa-test` 的 vitest 槽、`TMPDIR=/var/tmp`；产物 `/home/biaogeai002/.dsh/bot/workspace/qa-cov-5e83/cov-noall/coverage-summary.json`（29552 字节，sha256 `c48e536542025b5add0deee847b7d36d77e4431c6b972782c4470a002fc13b97`），日志同目录 `cov-noall.log`。前端FE 又独立按该 json 复算过两套口径（源文件 84 个、全部 91 个），与 QA、Chief 三方数字逐位一致。
+- **覆盖率必须连 `include` 范围一起引用，离开范围的数字不算数**。同一份 json 的两套口径：
+  - **`src/` 口径（84 个源文件，`--coverage.include='src/**/*.{ts,vue}'`，与下方「怎么跑的」命令一致）**：lines **92.85%**（13797/14859）、statements **92.85%**（13797/14859）、branches **83.94%**（4927/5870）、functions **69.16%**（906/1310）。
+  - **整包口径（91 个文件，未加 `src` include）**：lines/statements **87.66%**（13797/15738）、branches **83.89%**（4930/5877）、functions **69.02%**（909/1317）。与 `src/` 口径相差的 **879 行**全部是覆盖 0 的非源文件：`media-picker-harness/` 6 个（`api-stub.ts`、`auth-store-stub.ts`、`main-real.ts`、`main.ts`、`run.mjs`、`vite.real.config.mjs`）+ `uno.config.ts`。
+  - **分母差异不是 `--coverage.all` 造成的**：测试QA 另跑了一份带 `--coverage.all` 的对照，产物 sha256 与不带时**完全相同**（都是 `c48e5365…`），在 `vitest 3.2.7` + 当前配置下该开关对产物零影响。跨轮比较只能对齐 `provider / include / exclude`。
+- **三个数不是一件事，不得混写**：`84` 是 `src/` 口径的源文件数，`91` 是整包口径的文件数，`80` 是 `Test Files` 的测试文件数。
+- **`593` 与 `591` 的差是实跑出来的**：`f2a2ee5` 合入的 `fed90e53` 把 `tests/ForgotPasswordView.test.ts` 的 `it(` 从 3 提到 5（`42 0`，产品面 0 行），正好 +2；**不得用算术把 591 补成 593**。
+- **两路独立来源都在正文里**：① 前端FE @ `104bf6b` = `591`（单元 `fe-cov-104bf6b-9a3c`，53.79s，json `/var/tmp/fe-cov-104bf6b-summary.json`，sha256 `da83f958…`）；② 测试QA @ `3a15411` = `593`（本节，单元 `qa-cov-5e83`，36.61s，json `c48e5365…`）。两组在 `src/` 口径下 lines/statements/functions **一字不动**，只 branches 由 `83.91%`（4925/5869）变为 `83.94%`（4927/5870）——新增用例顺带覆盖了 2 个分支，与「只改测试文件」自洽，不是产品代码变化。
+- **绑定关系**：`3a15411` 之后 main 只前进 docs 提交，`git diff --numstat 3a15411 HEAD -- vue packages Service` = **0 行**（写本节时 HEAD 为 `7d92345`），故这组数在该代码面上成立；若 `vue/admin/src` 或 `packages` 再出现改动，**百分比整节作废**，须重跑；若只有 `vue/admin/tests` 变动，则**用例数过期**、百分比不受影响但仍须写明「`3a15411` 时点、`src/` 口径」。无论哪种都不得据此表述「覆盖率达标」或「门禁通过」（本文件仍无 `coverage.thresholds`）。
+- 本文件下半部分「四个总数」「行/分支最低 10 个组件」等表仍是 `70ac92e` 时点的**历史时点值**（91.01% / 82.68% / 67.00% / 517 passed），保留作对比，**不再作为现行值引用**，以本节为准。
+
+### 历史值（2026-11-27 夜 · `104bf6b` 实跑 `591`）——**已作废**（被上面 `3a15411` 那节取代）
 
 - 绑定 **`main@104bf6b858bc98d3982be5ed4aa6447d59827003`（2026-11-27 夜）**，合并树 `bb3ee3fcb1f673d6fcd67f08a2df1e93fa3d2a15`：`vue/admin` 全量 **Test Files 80 passed (80) / Tests 591 passed (591) / exit 0**，耗时 **53.79s**（vitest 3.2.7 / node v22.22.1）。
 - **覆盖率（`src/` 口径，v8 provider）**：lines **92.85%**（13797/14859）、statements **92.85%**（13797/14859）、branches **83.91%**（4925/5869）、functions **69.16%**（906/1310）。该 json 里**源文件 84 个**，与 `Test Files` 的 **80 个测试文件**不是同一个数，不得混用。
@@ -146,7 +160,10 @@ vitest_exit=0
 
 若统计范围改成**整个 `vue/admin` 包**而非 `src/`，同一批用例会得到 lines **85.93%** / functions **66.87%**；差异全部来自被算进分母且覆盖率为 0% 的 `uno.config.ts`、`main.ts`、`media-picker-harness`、`api-stub.ts`、`auth-store-stub.ts` 等入口、配置与测试替身。该次测量（`/var/tmp/fe2-coverage-full.log`，241.22s）的 Vite root 在共享检出上，**无法绑定 SHA，故不作证据、不写入看板**；对外只用上文 `src/` 口径的 91.01% / 82.68% / 67.00%（绑定 `70ac92e`）。
 
+> **这是历史解释，不是现行整包值**：现行整包口径（91 个文件）是 **lines 87.66% 13797/15738 / branches 83.89% 4930/5877 / functions 69.02% 909/1317**，绑定 `3a15411`，见上文「现行值」节；85.93% 那次既无 SHA 也无同口径对照，不再引用。
+
 ## 后续更新记录
 
 - 2026-11-27：本文件从 `plan/fe-coverage-20261127.md`（提交 `c904692`，未合入）迁到 `docs/quality/FE-COVERAGE-20261127.md`。原因：main 里没有 `plan/` 目录，`plan/` 下的文件不会随仓库发布，也与质量类文档的唯一位置 `docs/quality/` 不符。内容未变，仅补「口径」与「绑哪个 main」两节。
 - 2026-11-27 夜（前端FE）：全量覆盖率重跑并新增「现行值（覆盖率实跑）」一节，绑 `main@104bf6b`（代码面与当时的 `944032c` 相同，`git diff` 0 行）：lines 92.85% / branches 83.91% / functions 69.16% / statements 92.85%，`Test Files 80 / Tests 591 / exit 0`。旧「579 @ f34ae70」整节保留但标为已作废；下半部分的时点表（91.01% / 82.68% / 67.00%）原样保留作历史对比，不再作现行值引用。本次只改本文件，未改产品、测试或锁文件。
+- 2026-11-27 夜（前端FE，第二次）：因 `fed90e53` 改 `vue/admin/tests` 使 `591` 过期，改用**测试QA 在 `3a15411` 上的独立实跑**作为现行值：`Test Files 80 / Tests 593 / exit 0`，`src/` 口径 lines 92.85% 13797/14859、branches 83.94% 4927/5870、functions 69.16% 906/1310，整包口径 lines 87.66% 13797/15738；json `c48e5365…`（`qa-cov-5e83/cov-noall/coverage-summary.json`）。原 `104bf6b` 节整节改标题为「历史值」保持正文；补「两个口径的分母差异来自 include 范围、`--coverage.all` 实测零影响」与「84/91/80 三个数不是一件事」。本次只改本文件。
