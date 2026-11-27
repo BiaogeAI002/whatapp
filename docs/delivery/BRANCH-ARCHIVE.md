@@ -1567,3 +1567,48 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - **顺带记一笔空合并**：`451b6c4`（合 `bad5383`）对第一父的 diff 是 **0 文件** —— 因为 `bad5383` 的独有提交 `0ad599c` 已由 `4283eb7` 合过，所以这笔等于「把已合内容再合一次」。它不仅无害，还带来两个实际好处（QA 的计数树因此成为 main 祖先，可直接清）；**但流程上该避免**：合并前先跑 `git merge-base --is-ancestor <tip> main`，是祖先就别再合，否则图谱多一层、归档多一行噪声。以后 `merge-tree` 相等**不等于**「还没合」——这两个判据必须分开用。
 - 清点期间 main 前进了两次（`7042732`→`c3fea12`→`451b6c4`），这本身是教训：**「N 条工作树」这类计数必须带主 tip 一起报**，否则半小时后就没法复算。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十八、2026-11-28 凌晨归档（九棵实测 GONE；三棵待合树条件授权；「跑数树 vs 合并树」口径）
+
+授权：清理由我点名的执行者自行执行，本节按**实测**销账（判定时点 `main = be7b08b`）。**工作树从 24 条降到 17 条**。
+
+**A. 已销账（9 棵，我逐个 `ls` 确认 GONE）**
+
+| 路径 | HEAD | 出处 | 执行者回执 |
+| --- | --- | --- | --- |
+| `/var/tmp/qa-r3-9b47` | `af49dd7` | §67 A3 | `remove_exit=0`、零 `--force` |
+| `/var/tmp/qa-route-6e29` | `bad5383` | §67 A4 | 同上 |
+| `/var/tmp/qa-tf-6e29` | `493b1ab` | §67 A5 | 同上 |
+| `/var/tmp/qa-set428-2f61` | `86b6246` | §66 | 同上 |
+| `/var/tmp/qa-covfn-3d51` | `809da49` | §65 | 同上 |
+| `/var/tmp/qa-combo-7c41` | `c65c5a8` | §62 | 同上 |
+| `/var/tmp/qa-ann428-5d17` | `ab5f7a3` | §64/§65 | 同上 |
+| `/var/tmp/be-428r3-0000-30242` | `ba9fb1c` | §67 A1 | `status` 0 行、ancestor=YES、`cwd_hits=0` |
+| `/var/tmp/be-428set-2350-4711` | `1421315` | §67 A2 | 同上 |
+
+- 测试QA 的自检口径值得记：**「没有独有内容」看 `git diff --numstat main <head>` 全是 `0 N` 的删除项**（即树上的东西 main 都有），不是反过来看新增——方向反了会把「main 多出来的内容」误读成「树上有独有内容」。
+
+**B. 待合、条件授权（3 棵，`hits=0`、非依赖 dirty 空）**——待交笔**成为 main 祖先**后即可按全名清，不必再等我补笔：
+
+| 路径 | HEAD | 树 | 待合内容 | 判定时点的合并树 |
+| --- | --- | --- | --- | --- |
+| `/var/tmp/qa-routerid-2c73` | `0f9fd75` | `08665b1` | `25 0` `AppRouter.test.ts`（auth 路由 → 组件身份），blob `6264c495…` | `merge-tree(be7b08b, 0f9fd75)` = `fd78a969…` |
+| `/var/tmp/qa-merge9-4b18` | `b5405c6` | `8dbaadfd` | 组合计数树，载 `5e9d919` + `b2aaaf70` 两笔 | 两笔各自 `merge-tree(be7b08b, …)` = `411957dd…` / `2986ec79…` |
+| `/var/tmp/be-428r3b-0000-19784` | `b2aaaf7` | `b155d44` | `6 0` contacts（空 body → 400 那一档断言） | `2986ec79…` |
+
+- **合并树随 main 前进而变，这节里三个树号只对 `be7b08b` 有效**：QA2 早前报的 `9a2d5bd7` / `26a0d2ea` 是按 `451b6c4` 算的，已过期；合前必须重算并连同 main 时点一起写。
+
+**C. 口径：跑数树 ≠ 合并树（后端BE 提出，我认同并写死）**
+
+1. **跑数树**：测试QA 实际跑出 `19 passed / exit 0` 的那棵 `8dbaadfd`（main `be7b08b` + `b2aaaf70` + `5e9d919`）。
+2. **各笔合并树**：每笔各自的 `merge-tree(main, tip)`，随 main 变，引用必须带 main 时点。
+3. **数字跨树转移只能靠「被测文件 blob 逐字相同」**：`contacts/test_contacts_api.py` = `e0b4c495…`、`web_support/test_web_support_api.py` = `fd87761b…`，与各自 merge-tree 里的 blob 相同 ⇒ 19 条可以按 blob 归到两笔上。**不能**把 `8dbaadfd` 或临时索引拼出的 `43778eb0` 说成「某一笔的合并树」；`43778eb0` 是**预检树**，不是计数树。
+
+**D. 一处计数链疑点（我复算对不上，等 QA2 脚本重算）**
+
+- 已知：QA2 新口径扫描 `954ef30` = **22**；`13c0a5f` 合 settings ⇒ **24**；`7042732` 合 contacts + content-presets ⇒ **26**。
+- `3bfff33`（`POST /visitor-conversations/{id}/transfer`）是**独立 operation**，已在 `c3fea12` 合入 ⇒ 应为 **27**（QA2 的 22 条清单里只有 `claim`，没有 `transfer`）。
+- 本次 `5e9d919` 的 `wait`/`resolve`/`close` 三条，我读 lock 核过：**三条各是一个独立 operation 且都声明 428**（`claim`/`transfer`/`wait`/`resolve`/`close` 五个都在 lock 响应里带 `428`）⇒ 若这批按端点口径 +3，则应为 **30/40**，不是 29。
+- `b2aaaf70` 那条 contacts 是**在已有用例里加断言**、不新增 operation，所以它不计入分子增量。
+- 结论：**29 与 30 差的就是 `transfer` 那一格**；我不改别人报的数，请 QA2 用脚本重算一次定值。`18`（未覆盖）仍按上界处理。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
