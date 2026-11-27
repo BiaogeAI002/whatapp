@@ -175,3 +175,35 @@ def test_message_idempotency_read_and_hide_are_member_independent(
     assert b_detail.json()["data"]["my_read_seq"] == 0
     assert [row["seq"] for row in b_messages.json()["data"]] == [1, 2]
     assert member_b["member_id"]
+
+
+def test_claim_without_if_match_is_428_not_state_conflict(client, web_support_setup):
+    """缺 If-Match 必须在版本检查处返回 428，不能被 409 状态守卫抢先。
+
+    service.claim_conversation 里 _expect_version 在 status != "open" 之前，
+    所以「已接手 + 缺头」必须是 428；若有人把两个守卫对调，这条会变成 409。
+    """
+
+    conversation_id = web_support_setup["conversations"][0]
+    member_a = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
+    claimed = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/claim",
+        headers=_headers(member_a["csrf"], version=1),
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json()["data"]["status"] == "assigned"
+
+    missing = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/claim",
+        headers=_headers(member_a["csrf"]),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/claim",
+        headers=_headers(member_a["csrf"], version=2),
+    )
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.status_code == 409, with_version.text
+    assert with_version.json()["error"]["code"] == "STATE_CONFLICT"
