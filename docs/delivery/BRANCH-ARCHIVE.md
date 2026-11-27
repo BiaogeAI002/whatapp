@@ -1963,10 +1963,10 @@ df -h /                                   → 117G/179G，可用 54G，69%
 
 ## §82 · 2026-11-28 01:0x · 五状态码可达性基数（工具待合）+ TSH-2 报告入档 + 固定命令列全五个开关
 
-### ① `scripts/check_negative_coverage_status.py`（测试QA2，**未合**，待测试QA 计数）
+### ① `scripts/check_negative_coverage_status.py`（测试QA2，**已落地** `5d84e38`）
 
-- tip `d5ce4721d27b339f79f9ec0c5fc3c6a2a58cb32d`（父 `f98ca8d`），`565 0` + `scripts/README.md` `1 0`，blob `bd5d5590c1927afdb9afddd4b786629b8e757437`，产品面 0 行，预检 `merge-tree(main 1cc7d8d, d5ce472) = ea8f6713`。
-- **我从 blob 直接跑了一遍**（`git show d5ce472:scripts/… > /tmp 副本`，cwd=仓库根，脚本 sha256 前 32 位 `909f59f43860ee1b28a0fdc0984c35ef`），六行与作者、Chief 两处**逐字相同**：
+- 被合笔 `d5ce4721d27b339f79f9ec0c5fc3c6a2a58cb32d`（父 `f98ca8d`），`565 0` + `scripts/README.md` `1 0`，blob `bd5d5590c1927afdb9afddd4b786629b8e757437`，产品面 0 行；**落地** `main = 5d84e38`。合并前的 `merge-tree` 预检树 `ea8f6713` 只作冲突预检，**不作落地证据**。脚本路径以仓库内为准：`scripts/check_negative_coverage_status.py`。
+- **我先从 blob 跑、落地后又在仓库内跑**（`5d84e38` 上 `TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`），两次六行与作者、Chief 三处**逐字相同**：
 
 ```
   401  176   37  139
