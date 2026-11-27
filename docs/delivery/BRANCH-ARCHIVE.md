@@ -6015,3 +6015,28 @@ docs-wl-7lines   tip 2a815152…  内容：docs/WORK-LOG.md +95/−0（401/403/4
 
 - `scripts/check_negative_coverage_status.py` = **可达口径**，门禁六行只认它（我 `24cdae8` 上实跑两遍逐位一致，脚本 sha256 `0512cacad5…`）。
 - `scripts/check_negative_coverage_428.py` 的 **401–422 段仍是声明口径**：同树跑出 `401 203/130/73`、`403 203/118/85`、`404 203/84/119`、`409 203/112/91`、`422 205/55/150`——拿它核这五行，缺口会读大三倍。**两脚本不可互相核对。**
+
+## §193 · 2026-11-28 04:4x · 两笔 docs 按序合入（`aad966d`→`737a588`、`2a81515`→`796e86c`）；`WORK-LOG` 288→295 节；六行与 `ruff` 不受影响
+
+**① 合并链（本地 main，未推 origin）**
+
+```
+e4ab8fa  §191（站会底座）
+737a588  + aad966d  docs/quality/FE-COVERAGE-20261127.md +10/−1（642 @ 24cdae8 一节）
+dc5f3c7  + §192 归档登记（纯文档）
+796e86c  + 2a81515  docs/WORK-LOG.md +95/−0（六线 + lint 七条）   ← main 现址
+```
+
+- 两笔均 docs-only、**单文件、产品面 0 行**（我自核三点 diff 与 `Service`/`vue`/`packages` 0 行）；merge-tree 分别 `3ce1d1b9…`、`64f0a71e…`（对当时 main）均为 exit 0，**无冲突**。
+- 每一步都跑了 `make docs-check`：三次全 exit 0（267 路径 / 0 缺失 / 0 错误）。
+- `docs/WORK-LOG.md` 的 `^## ` 计数 **288 → 295**（+7，与回执一致）。
+- `git merge-base --is-ancestor` 复核：`aad966d`、`2a81515` 现在都是 main 祖先 → 两支作者可各自重跑 `scripts/remove_worktree.sh` 自清；`docs-wl-7lines` 的 ③ 拒绝已因 §192 登记 + 合入而解除。
+
+**② 不受影响的量（不许因为 main 动了就当成变了）**
+
+- **六行仍以 `24cdae8` 为准**（docs-only 提交不改代码面）：`401 189/132/57`、`403 186/166/20`、`404 123/84/39`、`409 87/79/8`、`422 182/142/40`、`428 40/40/0`。
+- `ruff check app tests scripts` 在 `796e86c` 上复跑 = **All checks passed，exit 0**。
+- 前端 `642 @ 24cdae8` 与产物 sha `63e5a773…` 不变。
+- **新笔起树仍按 `24cdae8` 的代码树**（`68ee63b → 24cdae8` 产品面 0 行，`24cdae8` 之后两笔也都是 docs-only）。
+
+**③ 现场**：`worktree` **15**（各线已按「从 `24cdae8` 起树」新开）；`/` 69% / 可用 54G；共享检出只有用户的 `M AGENTS.md`（未动）。
