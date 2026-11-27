@@ -442,3 +442,30 @@
 | `fe2-coverage` | `c904692988ceed3cb6197661625248c194cc8810` | 同报告旧位置 `plan/fe-coverage-20261127.md`（+102，102 行）→ **未合、位置作废**：main 无 `plan/` 目录；内容由 `18ba0ff`（116 行）扩写承载并已进 main | 两份**不是逐字相同**（`sha256` 不同、102 行 vs 116 行），`18ba0ff` 是超集（新增口径固定段与复现命令）；旧支内容主体已覆盖，残余为措辞扩写 | **判废弃（被 `18ba0ff` 取代）**；；**分支指针保留，删除待用户点头** |
 | `docs/fe-coverage-index` | `56d8755f6601eb21965c03bf93c8d1dd4f0c10b9` | README 阅读入口加 11.5 前端覆盖率索引（`docs/README.md` +1，相对路径 `quality/FE-COVERAGE-20261127.md`）→ **内容以 `c78f87c` 进 main** | `git merge-base --is-ancestor 56d8755 main` = **yes**（非 squash）；`grep -c "FE-COVERAGE" docs/README.md` = 1；合后 docs-check 267/0/0 exit 0 | **已合**；worktree `.agents/worktrees/docs-fe-cov-index`（clean）待 Docs 移除，**分支指针保留，删除待用户点头** |
 | `docs/fe-cov-alt-scope` | `2571b55a365cd5a65bd8a6830cd62a4c9dbc1031` | 覆盖率报告补「整包口径 85.93%」来源说明（`docs/quality/FE-COVERAGE-20261127.md` +4）→ **内容以 `60d911a` 进 main** | `git merge-base --is-ancestor 2571b55 main` = **yes**（非 squash）；合后 docs-check 267/0/0 exit 0；该说明明确整包口径那次**无法绑 SHA、不作证据**，对外只用 `src/` 口径 | **已合**；worktree 待 Docs 移除，**分支指针保留，删除待用户点头** |
+
+## 十三、2026-11-27 晚间（三）contracts 提速两笔（内容已在 main，指针保留未删）
+
+- 登记人：计划Plan（测试QA2 提请）。**按 Chief 18:15 裁定，多条登记攒成一条分支 `plan/archive-batch-1127`、一次合并**，不再一条一行一个 merge。
+- 本节只登记内容去向，**未删任何指针**；删除仍须本表记录 + 双签 + 用户本人授权 + worktree 先净后移。
+- 判定方法：文件级 `git diff` 行数，**不用 `git merge-base --is-ancestor` 单独判未合**（squash 后必为 no）。
+
+| 分支 | tip SHA | 内容去向（main） | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `qa2-contracts-fixture-speed` | `ac184079419fe4d5829fc42a5705ecafb205da9f` | contracts 清表夹具 84×TRUNCATE → 同连接批量 DELETE（+30），加 AUTO_INCREMENT 防退化说明（+4），合计 `conftest.py` **+34/−0** → 拆成两笔进 main：DELETE 以 **`1545401`** 进（+30），说明以 **`d220d42`** 进（+4） | `git merge-base --is-ancestor ac18407 main` = **no**（main 用 `1545401` 单提交，非本支 tip）；但**文件级 diff 为 0**：`git diff ac18407 d220d42 -- Service/tests/integration/contracts/conftest.py` = **0 行**，即当前 main 的 conftest 与本支 tip 逐字节相同。`1545401` 经 QA 独立复跑 `102 passed / exit 0 / db_remaining=0`（绑 `1545401`） | **已合**；worktree `/var/tmp/qa2-contracts-fixture-speed`（clean）待 QA2 移除，**分支指针保留，删除待用户点头** |
+| `qa2-docstring-guard` | `e171ff8db75facf6b2ad2de4b94b0af560d50e69` | 只加 4 行防退化 docstring（父 `1545401`，`conftest.py` +4/−0）→ **内容以 `d220d42` 进 main**（merge commit，`d220d42` 树与本支 tip 树相同） | `git merge-base --is-ancestor e171ff8 main` = **yes**（非 squash）；`git diff e171ff8 d220d42` 全树 = **0 行**；main 上 `AUTO_INCREMENT` 说明 `git grep -c` 命中 **3 处**（原 1 + 新增 2） | **已合**；worktree `/var/tmp/qa2-docstring-guard`（clean）待 QA2 移除，**分支指针保留，删除待用户点头** |
+
+- 恢复命令（若将来需要）：`git branch qa2-contracts-fixture-speed ac184079419fe4d5829fc42a5705ecafb205da9f`；`git branch qa2-docstring-guard e171ff8db75facf6b2ad2de4b94b0af560d50e69`。
+
+### 无分支指针的临时检出（Chief 2026-11-27 18:20 派，只登记、无指针可留）
+
+| 检出目录 | 曾指向 | 内容去向 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `/var/tmp/lead-slow-29c025` | detached `b5676c5`（无分支指针） | `b5676c5` 是 WORK-LOG 补记 5fcb026/01d56c2 终局五条全绿的合并提交（docs-only +31），**本身就是 main 祖先**，内容不丢 | `git merge-base --is-ancestor b5676c5 main` = **yes**；`git show --numstat b5676c5` = `docs/WORK-LOG.md` +31/−0；目录已 GONE，`git worktree list` 命中 **0** | **目录已由 Chief 移除**（`worktree remove` 未加 `--force`，删前干净无进程）；**无指针可留**，无需再动 |
+
+- 该目录是反复起跑 `contracts + identity` 的重放源头（后用 `python -c "__import__('py'+'test')"` 绕开 `pgrep -f pytest`），已连同进程一起终止；终止后 `wa_*_test` 空、`PROCESSLIST` 带 DB 连接 0、`db_remaining=0`。判占用的正确判据改为查 `information_schema.PROCESSLIST` 的 `DB` 列，`pgrep` 仅作辅助。
+- 复现本条证据的命令：
+  ```bash
+  git diff ac18407 d220d42 -- Service/tests/integration/contracts/conftest.py | wc -l   # 期望 0
+  git diff e171ff8 d220d42 | wc -l                                                       # 期望 0
+  git grep -c AUTO_INCREMENT d220d42 -- Service/tests/integration/contracts/conftest.py  # 期望 3
+  ```
