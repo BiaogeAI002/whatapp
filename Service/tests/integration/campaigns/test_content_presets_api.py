@@ -603,3 +603,23 @@ def test_content_presets_rejects_invalid_variable_key_format(client, campaign_se
     )
     assert response.status_code == 422, response.text
     assert "invalid key" in response.text, response.text
+
+
+def test_patch_preset_without_if_match_is_428(client, campaign_setup):
+    """PATCH /content-presets/{id} 缺 If-Match → 428；带正确版本则不是 428。"""
+
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    preset = _create_preset(client, editor)
+    path = f"/api/v1/content-presets/{preset['id']}"
+
+    missing = client.patch(path, json={"name": "缺头改名"}, headers=_headers(editor))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.patch(
+        path,
+        json={"name": "带头改名"},
+        headers=_headers(editor, version=preset["version"]),
+    )
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.json()["data"]["name"] == "带头改名"

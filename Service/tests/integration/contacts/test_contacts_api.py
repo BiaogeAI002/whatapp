@@ -293,3 +293,27 @@ def test_concurrent_contact_creation_returns_the_same_contact(contact_setup, mon
         assert session.scalar(
             select(func.count()).select_from(Contact).where(Contact.tenant_id == tenant_id)
         ) == 1
+
+
+def test_patch_contact_without_if_match_is_428(client, contact_setup):
+    """PATCH /contacts/{id} 缺 If-Match → 428；带正确版本则不是 428。"""
+
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    contact_id = _create(client, admin).json()["data"]["id"]
+    path = f"/api/v1/contacts/{contact_id}"
+
+    missing = client.patch(
+        path,
+        json={"display_name": "缺头改名"},
+        headers=_headers(admin["csrf"]),
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.patch(
+        path,
+        json={"display_name": "带头改名"},
+        headers=_headers(admin["csrf"], version=1),
+    )
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.json()["data"]["display_name"] == "带头改名"
