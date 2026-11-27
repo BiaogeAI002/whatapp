@@ -1128,3 +1128,39 @@
 | 路径 | HEAD | 内容去向 / 判定 | 状态 | 清零日期 |
 | --- | --- | --- | --- | --- |
 | `/home/biaogeai002/desktop/worker-space/night-shift/worktrees/night-20261126T033714Z` | `b676aadb806612c8b04dab7d77cdc98a2b50fc83` | **4 处未提交改动判陈旧、已清零**（逐文件比对，不看“看起来旧”）：① `test_d10_message_error_code_contract.py` 与 main **逐字节相同**（worktree 独有行数 0）；② `docs/WORK-LOG.md` 6 行、`docs/api/API-CONTRACT.md` 8 行、`docs/delivery/DEBT-LEDGER.md` 4 行是 worktree 独有，但都是 **11-26 旧口径**（如契约计数 `204 operations / 257 schemas`，现行 205/262；D10 error_code 那条 main 已有 `5b367eb` 落地版）。全量 patch 备份：`/home/biaogeai002/.dsh/bot/workspace/backup/night-shift-wt-20261126T033714Z-20261128.patch`，**15287 字节**、`sha256 a8eb2d2aa1d1b673e655c8bf2ef4db9d71a42355562732c5b183c4ebedaa20cf`；还原后 `git status --porcelain` 为空。 | **目录仍在、内容已清零**（不是删除） | 2026-11-27 |
+
+## 五十一、2026-11-27 夜间归档（19 条 worktree 存量：16 条可清理行，**先落 main 再动目录**）
+
+授权：Chief 本轮派单，明确「先写进 main 再动目录」（今晚已有「先删后补」的反例）。本节只登记**可清理**的 16 条；保留与待定两条在节末，不进本表。
+
+**判据（我逐条实测，不采用转述；Chief 报的「全部 dirty=0」有两条不成立，已在行内改正）**：
+- `uniq = git log main..HEAD --oneline | wc -l`。`uniq=0` ⇒ `git merge-base --is-ancestor <HEAD> main` 退出 0，即 **HEAD 是 main 祖先**：14 条如此（含 6 条 detached），删目录**不丢内容、也没有 GC 后不可达的风险**。
+- `uniq=1` 两条（`fe-contact-import`、`fe-contact-import-phases`）**分支指针都还在**，删目录不动 ref，内容仍可取回；另有各自的落地证据（见行内）。
+- `dirty` 按「排除依赖」计：16 条里两条有未跟踪项，全是依赖目录（`?? Service/.venv`；`?? node_modules`、`?? vue/admin/node_modules`），随目录一起删，不算内容丢失。
+- 尺寸：`du -sm` 16 条合计 **2068M（≈2.0G）**。**不是「约 3.0G」**——那个数是 19 条全量，含保留的 `be2-xdist` 与待定的 `qa2-apikey-red-1922`（两条都带 `.venv`/`node_modules`）。两个口径不同，Ops 报释放量请用本节这个数。
+
+| # | 路径 | HEAD（40 位） | ref 形态 | uniq | 尺寸 | 内容去向 / 判定 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/home/biaogeai002/.codex/worktrees/b323/whatsapp` | `a5eeb4457a2967cb886e24708fcf40c1e46836c6` | detached | 0 | 36M | `is-ancestor` = 0 ⇒ 内容全在 main |
+| 2 | `/home/biaogeai002/desktop/worker-space/night-shift/worktrees/night-20261126T033714Z` | `b676aadb806612c8b04dab7d77cdc98a2b50fc83` | `night/20261126T033714Z` | 0 | 263M | 全在 main；未提交改动已按 §50 清零，备份 patch `15287` 字节 / `sha256 a8eb2d2aa1d1b673e655c8bf2ef4db9d71a42355562732c5b183c4ebedaa20cf` |
+| 3 | `…/whatsapp/.agents/worktrees/docs-fe-579` | `a78d601d42532c8be60c623d704f514577a67b65` | `docs-fe-579` | 0 | 37M | 经**真 merge** `d1c82144`（第二父即此 tip，`parents=01167a6 a78d601`）进 main |
+| 4 | `…/whatsapp/.agents/worktrees/docs-xdist-skip` | `7e287b193490e9d9bec94eff52fa4b6e12aea900` | `docs-xdist-skip` | 0 | 37M | 全在 main |
+| 5 | `/var/tmp/be-cp-2046-15931` | `54ebb7ae80f493d2c96a7d4c954ead22b05d3fa6` | detached | 0 | 243M | 全在 main |
+| 6 | `/var/tmp/be-cp8-2055-25205` | `f37a244701b3550f6deac73a6af52331e1894438` | detached | 0 | 243M | 全在 main |
+| 7 | `/var/tmp/be-ct7k2-retired-307f45d` | `4cd6019f7f2b921405c57539c2a6308850d46317` | detached | 0 | 248M | 全在 main |
+| 8 | `/var/tmp/be2-c1n-1795784382` | `b7b408d1f28601e170df35c833bdb0a0314b9c22` | `be2-c1n-comment-1795785163` | 0 | 246M | 全在 main（该纯注释改动已由 `64a254a` 落地） |
+| 9 | `/var/tmp/be2-cpf-6d21` | `d11db803f4f5462be7bb46df6d11cd36df7ee739` | `be2-cpf-6d21` | 0 | 242M | 全在 main |
+| 10 | `/var/tmp/be2-ident-1795784535` | `f34ae7088f830be8d779c4067523d5877aa54d2d` | detached | 0 | 42M | 全在 main；`status` 仅 `?? Service/.venv`（依赖，随目录删） |
+| 11 | `/var/tmp/fe-contact-import` | `0fdb76d8dcdfd76569d44cb76623fd7a1c61927c` | `test/fe-contact-import-states` | 1 | 37M | 内容**逐字**进 main：同文件 blob `51fc321f5d379050ea62e67347a6ca2831a2209a` 与落地提交 `b6e2f80` **相同**；现行 main 已是 `5178e667…`（后续笔次改写，属正常，**不能用 tip≠main 判「未合」**） |
+| 12 | `/var/tmp/fe-contact-import-phases` | `2eaffe28d1a505c3bd789991101cfb08c8803b6f` | `test/fe-contact-import-phases` | 1 | 37M | 落地提交 `3213b36` 是**单父 squash**（父 `462c0a4`），其文件 blob `5178e667…` ≠ tip blob `dcb19187…`；但 `git diff 2eaffe2 3213b36 -- vue/admin/tests/ContactImportView.test.ts` = **`94 0`（纯追加、零删除）** ⇒ tip 内容被 `3213b36` 完全包含。**此笔不能用 blob 相等判落地**，squash 基点不同 |
+| 13 | `/var/tmp/fe-import2-6b28` | `00b591b5a6838748ee49499c06a7a223ddbcf8d6` | `test/contact-import-phases-6b28` | 0 | 37M | 全在 main |
+| 14 | `/var/tmp/fe2-fix-c41a` | `0fef4b1aa937c80929fd8a10582fcd9d49ebf105` | `test/fe2-assert-fix-c41a` | 0 | 37M | 全在 main；`status` 仅 `?? node_modules`、`?? vue/admin/node_modules`（依赖） |
+| 15 | `/var/tmp/ops-cleanfix-204632` | `246d1d91429e8c77354a00a727fb221dbb71162c` | `ops/cleanup-testdb-glob-204632` | 0 | 39M | 全在 main |
+| 16 | `/var/tmp/qa2-mime-15e2` | `02ce922792e8773b350c36be80dae83aedeaa52a` | detached | 0 | 244M | 全在 main |
+
+**不删的两条 + 一条待定（不进上表，Ops 不要碰）**：
+- 共享检出 `/home/biaogeai002/desktop/worker-space/whatsapp`（`main = 33fbbf6`，只有用户未提交的 `M AGENTS.md`）。
+- `/var/tmp/be2-xdist` @ `9489f8c`（`feat/be2-xdist-c1`，uniq=2）——**明早 runbook §1 就在这棵树上跑**，删了就等于把重跑依据清掉。
+- `/var/tmp/qa2-apikey-red-1922` @ `0759494`（detached，`dirty=0`）：曾登记的 RED 取证树，**在 测试QA2 书面确认取证无用之前不许删**。
+
+**Ops 执行前置（逐条都要留证）**：① 逐目录 `git status --porcelain` 排除依赖后为空（本节已实测：除第 10、14 行的依赖项外全为空）；② 逐 PID 扫 `/proc/*/cwd` 命中 0；③ **零 `--force`**，`git worktree remove <全名>`，`prune` 用全名；④ 本节 10 条带分支的**指针一个都不删**；⑤ 删完 `git worktree list` 应为 **3 条**（共享检出 + `be2-xdist` + `qa2-apikey-red-1922`）。
