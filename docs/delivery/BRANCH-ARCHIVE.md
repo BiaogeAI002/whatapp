@@ -988,3 +988,15 @@
 - **脏状态（逐个 `git -C <目录> status --porcelain` 实测）**：六个目录的 dirty 项**全部是依赖产物**——`?? Service/.venv`（3 个）、`?? node_modules` / `?? vue/admin/node_modules` / `?? packages/api-client/node_modules`（3 个），**没有任何源码改动**。
 - **判「临时合并树的内容去哪」的方法**：拿 `git rev-parse <sha>^{tree}` 与落地提交的树比，**不看 SHA 祖先关系**（这些合并提交自身不是 main 祖先，用它判会误判成未合）。本次 `cbfdd70`、`3282cb9` 两支的树号与落地提交逐字相同，即可判定「无独有内容」。
 - **库盘点口径的另一条教训（架构Arch 2026-11-27 发现，写在这里免得再犯）**：`LIKE 'wa_%test'` 会给出**假空**——当时真实存在的三个库叫 `xvconv_…_test`，前缀不是 `wa_`。任何「无残留 / 空过夜 / 库里干净」的结论必须附**不假设前缀**的结果：`SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE '%!_test' ESCAPE '!'`（或全枚举后按 `endswith('_test')` 过滤），只写某个前缀的空结果不算。**别写 `LIKE '%\_test'`**：`\_` 的转义依赖 `sql_mode`，一旦开了 `NO_BACKSLASH_ESCAPES` 就静默返回空——Arch 实测同一实例上 `'%\_test'` 返回 `[]`、`'%!_test' ESCAPE '!'` 返回 3 个库，与今晚那个 bug 同形态。
+
+## 四十一、2026-11-27 夜间归档（文档Docs 口径 5 修正笔：**已合**）
+
+- **收录范围**：把「`-n` 跑完查 `SHOW DATABASES LIKE 'wa_xdist_%'` 必须为空」改成不假设前缀 + 显式转义符的文档笔。**保留指针**，删除日期留空；删目录按 9.5 + 用户本人授权，前扫 `/proc/*/cwd`、零 `--force`、按全名 `prune`。
+
+| 目录 | 分支 / 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `.agents/worktrees/docs-dbtest-scope` | `docs-dbtest-scope` @ `b4ff3177b3e3f70ede983536fd4edac0023bb726` | **已合**（`--no-ff`）落地 `e63cb24957621924e221d26aab4f72cecb311812`，父 `d5bcac7` + `b4ff317`；`1 1 docs/progress/whatapp-development-progress.md`；该文件 blob 在 tip 与 `main@e63cb24` 同为 `932cc5e232be7bab8ca9008c003164d6af457921`。 | 已合·指针保留 | |
+
+- **旧 tip 作废**：`f15d3fa` / `f15d3ab`（同一笔 amend 前）**从未进过 main**（`git merge-base --is-ancestor f15d3fa main` 非 0，`cat-file -t` 仍是 commit，指针级残留、内容不可用）。凡引用这一笔以 `b4ff317` 为准。
+- **内容**：`LIKE '%!_test' ESCAPE '!'`（显式转义），并写明**不要用** `LIKE '%\_test'`——`\_` 的转义依赖 `sql_mode` 未含 `NO_BACKSLASH_ESCAPES`，该模式一开同一句静默返回空；附 `xvconv_1795783345_test` 实测反例（固定前缀 `wa_%test` 查得 `[]`，实际三个库都在）。
+- **另一处同类隐患（未修，登记待办）**：只读盘点脚本 `scripts/cleanup_mysql_test_databases.py:21` 的 `SCHEMA_RE = re.compile(r"^wa_[^/]+_test$")`（`:116`/`:118` 的 shell 侧同样按 `wa_*_test`）**只认 `wa_` 前缀**，`xvconv_…_test` 这类库会被整个漏掉，输出的「剩 0 个」同样是假空。明天的只读盘点必须两路交叉：脚本结果 + `LIKE '%!_test' ESCAPE '!'` 全枚举，只认一路不算。
