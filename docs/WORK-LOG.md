@@ -1,5 +1,27 @@
 # 文档工作记录
 
+## 2026-11-27：DeveloperView 补 6 条（`9a9cd84` → `104bf6b`），同节补 LoginView 的「先合后验」计数（`abde97b` → `f232ecb`）
+
+- **主笔 `104bf6b`**（merge commit，父 `36a3fdd` + `9a9cd84`）：1 文件 **+112/−0** ——
+  `vue/admin/tests/DeveloperView.test.ts`；文件内 `it(` **3 → 9**（+6 条）；blob
+  `fa4e4dc7625521d18e94a491f0f2f8a8c167d045`（9179 字节，`git cat-file -s` 实测）。
+  **test-only，产品 0 行**（`vue/admin/src`、`packages`、`Service/app`、`Service/migrations` 的
+  `--numstat` 全为空输出）。落地树 `bb3ee3fcb1f673d6fcd67f08a2df1e93fa3d2a15`，
+  与 QA 计数所绑的树**逐字相同**。
+- 验证：QA 独立计数（绑树 `bb3ee3fc`）**`9 passed`**，与文件里 9 个 `it(` 对得上。**我未复跑。**
+  引用时注意树的关系：`bb3ee3fc` **不是现行 main 的树**（`main@944032c` 的树是 `7f02d88…`），
+  两者只差 §55 那笔 docs 归档 —— `git diff --numstat 104bf6b 944032c -- vue packages Service` = **0 行**，
+  所以数对现行 main 成立，但条目标注必须写「绑 `104bf6b` / 树 `bb3ee3fc`」，不能写成「@ 现行 main」。
+- **同节记一笔「先合后验」的补数**：`LoginView` 那笔 `f232ecb`（merge commit，父 `a5ca308` + `abde97b`），
+  1 文件 **+118/−2** `vue/admin/tests/LoginView.test.ts`，`it(` **2 → 8**，blob
+  `66a9acd12a4bc3e34ba4ad0264857dcc1aaec94d`，产品 0 行，已是 `main` 祖先（`merge-base --is-ancestor`
+  exit 0）。它的独立计数是**合并之后**才补的：QA 回执 **`8 passed @ f232ecb`**。
+  单独记这一句，是为了以后翻到 `f232ecb` 的人知道：它的计数不是合并前取的，别当成「合并前已验证」。
+- not_run：我本人未跑 vitest；两条 `passed` 均为回执值，未复核其运行日志。
+- 证据：仓库内可复核的是两笔的 `--numstat`、`it(` 计数、blob 与树值；回执日志没有仓库内路径，
+  按规矩记 not_run，不写成「已验证」。
+- 合并：`104bf6b`、`f232ecb`（均已进 `main`）。
+
 ## 2026-11-27：xdist 守卫注释与 `>= 1` 的实际行为对齐（`b7b408d` → `64a254a`，注释-only 2+/2−）
 
 - `main@64a254a`（merge commit，父 `c3df307` + `b7b408d`）：`Service/tests/conftest.py` **+2/−2，纯注释**，
