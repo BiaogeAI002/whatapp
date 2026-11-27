@@ -18,6 +18,7 @@ vi.mock('../src/features/auth/authStore', async () => {
 
 const openConversation: VisitorConversationView = {
   id: 'conv-open-1',
+  visitor_session_id: 'session-open-1',
   visitor_label: '访客·华东',
   status: 'open',
   assignee_id: null,
@@ -51,6 +52,7 @@ const visitorMessage: VisitorMessageView = {
   seq: 4,
   text: '我想问一下交付周期',
   occurred_at: '2026-11-27T04:59:00Z',
+  version: 1,
 }
 
 const memberMessage: VisitorMessageView = {
@@ -62,6 +64,7 @@ const memberMessage: VisitorMessageView = {
   seq: 5,
   text: '一般三到五个工作日',
   occurred_at: '2026-11-27T05:00:00Z',
+  version: 1,
 }
 
 const activeMember: MemberView = {
@@ -258,6 +261,7 @@ describe('ConversationView 回复', () => {
         seq: 6,
         text: '已为您安排',
         occurred_at: '2026-11-27T05:10:00Z',
+        version: 2,
       },
       trace_id: 'sent',
     })

@@ -70,7 +70,7 @@ describe('PlatformAuthPanel', () => {
   })
 
   it('未认证时点「平台登录」打开登录对话框，渲染邮箱与密码输入框', async () => {
-    mockedStore.status = 'anonymous'
+    mockedStore.status = 'unauthenticated'
     const wrapper = mount(PlatformAuthPanel, {
       global: { plugins: [ElementPlus] },
       attachTo: document.body,
