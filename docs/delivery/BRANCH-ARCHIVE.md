@@ -2126,3 +2126,18 @@ FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.
 - 这 24 条先合（QA 独立计数 + 我的复核），合完再补那 2 条 `not.toMatch`。
 - FLK-1 的 `campaigns` 死锁用例：QA 隔离单跑三次 `RUN1/2/3_RC=0`、各 `1 passed`，junit 三份 `tests=1` 无失败——记「单跑稳定」，**不写频率结论、不写已修复**。
 - 409 的 G1/G2/G3 计数（QA）：`36 / 54 / 66 passed`、exit 全 0、8 条新 nodeid 全 ok——我按回执登记，未复跑。
+
+## §88 · 2026-11-28 01:2x · 删 worktree 改为脚本门禁（`a23af98`）——硬规则上账
+
+**硬规则（写死，从这一刻起生效）**：**删除任何 worktree 一律走 `scripts/remove_worktree.sh <全名路径>`；脚本拒绝就停，不许绕开脚本、不许手工 `git worktree remove`、不许 `--force`。** 文字规则到此为止，改由脚本拒绝执行。
+
+**落地事实（我实测，不引回执）**
+
+- `main = a23af98`（merge），被合 `93ab7cf`；`git ls-tree main scripts/remove_worktree.sh` = **`100755`**、blob `2d7a5ede7591c38ed7fb755f5bba4d98d3db2ff4`、**87 行**；我 `git show main:scripts/remove_worktree.sh | bash -n` 通过。
+- 四条前置写在脚本里、任一不过就 `fail()` → `exit 1` 并打印 `REFUSED: …`：① 非依赖 dirty = 0；② `/proc/*/cwd` 命中 0（逐 PID `readlink -f /proc/<pid>/cwd`）；③ HEAD 是 main 祖先**或**该路径已登记在 `main:docs/delivery/BRANCH-ARCHIVE.md`（`ARCHIVE_PATH` 常量 + 全名匹配）；④ 不接受 `--force`/`-f`（**第一条判断就退**，任何操作之前），执行前还把最终命令再查一次 `*--force*`。
+- 另拒：共享检出、不在 `git worktree list` 里的路径、`/var/tmp/*` 与 `*/worktrees/*` 之外的路径。
+- 验证来源分两层，都记着：**运维Ops 四方向自测**（脏树拒绝 `EXIT=1`、被占用拒绝并列出占用 PID、`--force` 直接拒、干净树 `EXIT=0` + `GONE`）＋ **Chief 独立复测**「故意造脏文件 → `EXIT=1` 打印剩余项；清掉后四行前置全过 → `EXIT=0`、目录 GONE」。脚本里没有任何 `rm`（走 `git worktree remove` 不带 `--force`）。
+
+**今晚的教训（为什么值得一个脚本）**：`/var/tmp/fe-body-38b1` 那棵被删的树里还有活进程，结果别人在建的另一棵树重跑前先撞上「75 个文件加载不到 `tests/Workspace.test.ts`」——那不是红，是**树在跑的过程中被删**。删树与跑数之间的竞态，靠人记得纪律解决不了；脚本把「目录里还有活进程」变成删除前的硬拦。
+
+**待办（不在我这）**：群公告里这条硬话需要 Chief（群管理员）改——我不是管理员，改不了群 notice；我已把同一句话写进台账、待办池与站会底座。
