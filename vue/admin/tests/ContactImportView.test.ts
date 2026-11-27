@@ -640,6 +640,16 @@ describe('ContactImportView', () => {
     expect(wrapper.find('[aria-label="手工号码列表"]').exists()).toBe(true)
   })
 })
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
 describe('ContactImportView 文件导入状态机', () => {
   async function enterFileMode(wrapper: ReturnType<typeof mount>) {
     await wrapper.get('[data-testid="file-mode"]').trigger('click')
@@ -853,5 +863,89 @@ describe('ContactImportView 文件导入状态机', () => {
     expect(api.createFileContactImport).toHaveBeenCalledTimes(1)
     expect(api.getJob).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('ready')
+  })
+
+  it('上传进行中：显示「正在上传私有文件」，此时未触发完成回调与扫描', async () => {
+    const upload = deferred<void>()
+    vi.mocked(api.uploadPrivateFile).mockReturnValueOnce(upload.promise)
+
+    const wrapper = render()
+    await flushPromises()
+    await enterFileMode(wrapper)
+    bodyButton('上传并扫描')?.click()
+    await vi.waitFor(() => expect(api.uploadPrivateFile).toHaveBeenCalledTimes(1))
+
+    expect(wrapper.text()).toContain('正在上传私有文件')
+    expect(api.completePrivateFile).not.toHaveBeenCalled()
+    expect(api.getPrivateFile).not.toHaveBeenCalled()
+    expect(api.inspectContactImportFile).not.toHaveBeenCalled()
+
+    upload.resolve()
+    await vi.waitFor(() => expect(api.inspectContactImportFile).toHaveBeenCalledTimes(1))
+    expect(wrapper.text()).toContain('映射列')
+  })
+
+  it('完成上传失败：停在待上传状态，不进入扫描轮询', async () => {
+    vi.mocked(api.completePrivateFile).mockRejectedValueOnce(
+      new ApiError('VALIDATION_ERROR', 'sha256 与上传文件不一致', 422, undefined, 'trace-c422'),
+    )
+
+    const wrapper = render()
+    await flushPromises()
+    await enterFileMode(wrapper)
+    bodyButton('上传并扫描')?.click()
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain(
+        'HTTP 422 · VALIDATION_ERROR · sha256 与上传文件不一致 · trace_id=trace-c422',
+      ),
+    )
+    await flushPromises()
+
+    expect(api.getPrivateFile).not.toHaveBeenCalled()
+    expect(api.inspectContactImportFile).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('等待上传与扫描')
+    expect(bodyButton('上传并扫描')?.disabled).toBe(false)
+  })
+
+  it('扫描轮询中：显示「正在等待恶意文件扫描」，就绪后才进入 mapping', async () => {
+    const scan = deferred<{ data: typeof readyFile; trace_id: string }>()
+    vi.mocked(api.getPrivateFile).mockReturnValueOnce(
+      scan.promise as unknown as ReturnType<typeof api.getPrivateFile>,
+    )
+
+    const wrapper = render()
+    await flushPromises()
+    await enterFileMode(wrapper)
+    bodyButton('上传并扫描')?.click()
+    await vi.waitFor(() => expect(api.getPrivateFile).toHaveBeenCalledWith(fileId))
+
+    expect(wrapper.text()).toContain('正在等待恶意文件扫描')
+    expect(api.inspectContactImportFile).not.toHaveBeenCalled()
+
+    scan.resolve({ data: readyFile, trace_id: 'file-ready' })
+    await vi.waitFor(() => expect(api.inspectContactImportFile).toHaveBeenCalledWith(fileId))
+    expect(wrapper.text()).toContain('映射列')
+  })
+
+  it('创建进行中：显示「正在创建联系人导入」并锁住按钮，作业轮询才收尾', async () => {
+    const creating = deferred<{ data: JobView; trace_id: string }>()
+    vi.mocked(api.createFileContactImport).mockReturnValueOnce(
+      creating.promise as unknown as ReturnType<typeof api.createFileContactImport>,
+    )
+
+    const wrapper = render()
+    await flushPromises()
+    await enterFileMode(wrapper)
+    await uploadToMapping(wrapper)
+
+    bodyButton('创建文件导入')?.click()
+    await vi.waitFor(() => expect(api.createFileContactImport).toHaveBeenCalledTimes(1))
+
+    expect(wrapper.text()).toContain('正在创建联系人导入')
+    expect(bodyButton('创建文件导入')?.disabled).toBe(true)
+    expect(api.getJob).not.toHaveBeenCalled()
+
+    creating.resolve({ data: pendingJob, trace_id: 'file-import-create' })
+    await vi.waitFor(() => expect(api.getJob).toHaveBeenCalledWith(jobId))
   })
 })
