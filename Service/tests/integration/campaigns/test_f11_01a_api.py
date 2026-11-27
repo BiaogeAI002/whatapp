@@ -2123,3 +2123,42 @@ def test_patch_campaign_without_if_match_is_428(client, campaign_setup):
     )
     assert with_version.status_code != 428, with_version.text
     assert with_version.json()["data"]["name"] == "带头改名"
+
+
+
+def test_validate_campaign_without_if_match_is_428_not_state_conflict(
+    client,
+    campaign_setup,
+):
+    """POST /campaigns/{id}/validate 缺 If-Match → 428，带正确版本 → 202。
+
+    api.py:230 在进入 service 之前就调 _if_match_version(request)，
+    service.validate_campaign 里版本检查（:463）也在「只有草稿可以验证」（:484）
+    之前。所以缺头必须是 428，不能被 409 状态守卫抢先；同时 428 也必须
+    先于 Idempotency-Key 的 400，否则「缺头 + 缺键」会静默变成 400。
+    """
+
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    created = _create_campaign(client, editor, campaign_setup)
+    assert created.status_code == 201, created.text
+    campaign = created.json()["data"]
+    url = f"/api/v1/campaigns/{campaign['id']}/validate"
+
+    missing = client.post(url, headers=_headers(editor, key="ifmatch-validate-0001"))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    no_key = client.post(url, headers=_headers(editor))
+    assert no_key.status_code == 428, no_key.text
+    assert no_key.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    accepted = client.post(
+        url,
+        headers=_headers(
+            editor,
+            key="ifmatch-validate-0002",
+            version=campaign["version"],
+        ),
+    )
+    assert accepted.status_code == 202, accepted.text
+    assert accepted.json()["data"]["kind"] == "campaign_validate"
