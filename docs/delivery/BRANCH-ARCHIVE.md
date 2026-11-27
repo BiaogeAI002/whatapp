@@ -2073,7 +2073,7 @@ df -h /                                   → 117G/179G，可用 54G，69%
 **派工与在飞**
 
 - **401 缺口 144 条 → 测试QA2**：数据驱动（从 `scripts/check_negative_coverage_status.py --json` 的 `401.missing` 生成，禁止手抄 144 条），一个文件里 `parametrize`；**不许只断状态码**，每条至少加「错误体 `code` 是鉴权类」或「未泄漏资源内容」；每次 ≤3 个模块、单文件/目录级、走 `wa-test`、禁全量；RED 破坏锚点必须唯一；产品面 0 行、专库、junit。**先交 1 个模块样板**（30 分钟内），样板核过再铺开。验收：`401 covered` 显著上升并给具体数、`428` 仍 `40 40 0`、`409` 行不受影响。新文件不得与 BE 正在改的三个文件冲突。
-- **409 的 16 条 → 后端BE**：`be-409-gaps`（父 `b33068b`）分三笔，`734ce1a`（`contacts +28`、`settings/branding +86`）、`1ccfc18`（`contacts +23`、`roles +26`、`connections +29`）、`2f0b34c`（`conversations +38`、`campaigns +27`），六文件合计 `+257`、产品面 0 行——**未合、回执我未复跑**，按 batch 报、每批 ≤3 条。四条扫描器盲区已各实跑一次绿，口径是「16 缺口 + 4 盲区」。
+- **409 的 16 条 → 后端BE**：`be-409-gaps`（父 `b33068b`）分三笔，`734ce1a`（`contacts +28`、`settings/branding +86`）、`1ccfc18`（`contacts +23`、`roles +26`、`connections +29`）、`2f0b34c`（`conversations +38`、`campaigns +27`），六文件合计 `+257`、产品面 0 行——按 batch 报、每批 ≤3 条。**2026-11-28 01:2x 已合：`main = 989034a`**（`2f0b34c` ancestor=YES），合后我在仓库内复跑脚本：`409 87/75/12`、`428 40/40/0`，与合前分支树一致；`test_funcs 1716`。四条扫描器盲区已各实跑一次绿，口径是「16 缺口 + 4 盲区」。
 - **BE2 排期（我的判断，已向 Chief 报）**：今晚不派新活。池子里更靠前的两条都被硬约束挡着——`404` 缺口 66 条已被定为白天窗口；`xdist C1` 的 §1/§2 探针要跑全量 integration，被规则⑬硬禁。记待命；QA2 的 401 样板回执到后，按同一模板让他做 `403`（109 条缺口）。
 
 **更正（§83 ④ 与 TSH-2 隐患面的数字，2026-11-28 01:5x）**：先前写「21 处 body 断言分布在 15 个文件」是错的，我按 `grep` 复算：
@@ -2096,3 +2096,33 @@ df -h /                                   → 117G/179G，可用 54G，69%
 **FLK-3 没有立，我为啥这么记**：Chief 要求登记的用例是 `campaigns/test_f11_01a_api.py::test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement`——**它与台账里 FLK-1 是同一个 nodeid**，立 FLK-3 会让同一用例出现两个编号、历史被劈成两半。所以我按「FLK-1 补 2026-11-28 数据点」记：MySQL `1213 Deadlock` 打在 `idempotency_records … FOR UPDATE`、隔离单跑 `1 passed`、整文件复跑 `54 passed`、不写已修复、也不写成由本批新用例引起（执行顺序未由我独立验证）。若 Chief 仍要单独编号，我改成 FLK-3 并把 FLK-1 同步指向它，但那是两个号记一件事。
 
 **剩余工作**：BE 白天继续 8 条（`POST /api-tests`、`POST /campaigns`、`POST /connections/{p}/onboarding`、`GET /contact-imports/{p}/rows`、`PUT /file-uploads/{p}`、`POST /messages/{p}/attachment-tickets`、`POST /tenants/{p}/support-access-requests`，加 `POST /conversations` 待定可达性）；`POST /conversations` 判不可达必须给文件行号级依据再定，不许只写结论。
+
+## §87 · 2026-11-28 01:2x · FE 把 24 条 body 级断言收窄（分支 `0f2bab5`）；我复扫出 2 条 `not.toMatch` 残留；删树违规与作废 unit
+
+**FE 交付（我复核，不引回执）**
+
+- `test/fe-body-assertions` tip `0f2bab5`（基点 `6706269`），`git diff --numstat 6706269 0f2bab5` 合计 **15 文件 `+39/−28`**，`vue/admin/src` + `packages` **0 行**；三笔 `514bbff` / `00dce25` / `0f2bab5`（每批 ≤5 文件）。
+- 我在该分支上复扫 body 级否定断言：**同行 `document.body.textContent` + `not.toContain` = 0**、**变量式（`const v = document.body.textContent` 后 `expect(v).not…`）= 0**。24 条确实都不再读整份 body。
+- FE 自报 `vitest:full 82 / 630 / exit 0`（123.31s、peak 778.7M）、`vue-tsc --noEmit` exit 0、`merge-tree(main 868b34e, tip) = 5c1361ac`。**这些是 FE 自跑，不是独立计数**——这条按规则②属 test-only、产品面 0 行，可只凭 QA 计数直合，但**独立计数还没做**。
+
+**我复扫出的残留（比 FE 报的多一条）**
+
+FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.toMatch`（`not.toContain` 的 grep 抓不到）：
+
+| 文件:行 | 断言 | 说明 |
+| --- | --- | --- |
+| `vue/admin/tests/ConnectionsView.test.ts:294` | `expect(document.body.textContent).not.toMatch(/共\s*\d+\s*条/)` | 同行直写 body |
+| `vue/admin/tests/ForgotPasswordView.test.ts:78` | `expect(text).not.toMatch(/不存在\|未注册\|找不到该账号/)` | `const text = document.body.textContent` 在 `:74` |
+
+**结论**：隐患面是「24 条已收窄 + 2 条未收」，**不是清零**；这 2 条另起一笔收（≤2 文件），不混进这批 15 个文件。
+
+**删树违规（FE 自报，属实）**
+
+- `/var/tmp/fe-body-38b1` 被 `worktree remove` 前 `/proc/*/cwd` 扫出 **6 个命中**，按规则⑦应是「命中 0 才删」，先删后查是错的。
+- **该轮作废，不作为任何计数依据**（Chief 定：出自被删目录，查归属没有意义，不必再查）。FE 报的 `82 / 630 / exit 0 / 123.31s` 一律记「FE 自跑、不作计数」；合并所需的独立计数由 QA 在重挂的树上重跑。
+
+**派工**
+
+- 这 24 条先合（QA 独立计数 + 我的复核），合完再补那 2 条 `not.toMatch`。
+- FLK-1 的 `campaigns` 死锁用例：QA 隔离单跑三次 `RUN1/2/3_RC=0`、各 `1 passed`，junit 三份 `tests=1` 无失败——记「单跑稳定」，**不写频率结论、不写已修复**。
+- 409 的 G1/G2/G3 计数（QA）：`36 / 54 / 66 passed`、exit 全 0、8 条新 nodeid 全 ok——我按回执登记，未复跑。
