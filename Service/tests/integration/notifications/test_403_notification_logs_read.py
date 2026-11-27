@@ -176,3 +176,31 @@ def test_notification_log_detail_requires_read_permission(
     assert detail.status_code == 200, detail.text
     assert detail.json()["data"]["id"] == notification_id
     assert limited["member_id"]
+
+
+def test_notification_log_order_probe_denies_unknown_id_before_lookup(
+    client, db_engine, make_tenant, make_user, make_membership
+):
+    """判断顺序探针：同一个**不存在**的 UUID，无权限得 403、有权限得 404。
+
+    前一格两格负向打的是真实通知 id，只能证明「无权者拿不到已有资源」；
+    要证明「权限门先于资源查找」，必须让两道门都可能被触发：用不存在的目标。
+    无权限 actor 若仍是 403（而不是 404），说明资源存在性根本没被查询；
+    有权限 actor 得 404，说明查过了。这一对才是顺序证据。
+    """
+    tenant = make_tenant()
+    absent_id = str(uuid.uuid4())
+
+    _actor(client, db_engine, make_user, make_membership, tenant, permissions=())
+    denied = client.get(f"/api/v1/notification-logs/{absent_id}", headers=ORIGIN)
+    assert denied.status_code == 403, denied.text
+    error = denied.json()["error"]
+    assert error["code"] == "FORBIDDEN", error
+    assert error["message"] == DENIED_MESSAGE, error
+
+    _actor(
+        client, db_engine, make_user, make_membership, tenant, permissions=("notifications.read",)
+    )
+    missing = client.get(f"/api/v1/notification-logs/{absent_id}", headers=ORIGIN)
+    assert missing.status_code == 404, missing.text
+    assert missing.json()["error"]["code"] == "RESOURCE_NOT_FOUND", missing.text
