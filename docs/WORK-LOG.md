@@ -1,5 +1,31 @@
 # 文档工作记录
 
+## 2026-11-27：ConversationView CAS 链式版本补强（Arch 审计 P1，`ef3d92c` → `8ecc490`）
+
+- `main@8ecc490`（直接提交在 main，父 `f0137d7`；分支 `test/cas-chain-5d1e` tip `ef3d92c`，
+  内容以本 SHA 落地，两处 blob 相同）：1 文件 **+67/−23** —— `vue/admin/tests/ConversationView.test.ts`；
+  `it(` **15 → 16**。**test-only，产品代码 0 行**。
+- 补的是 Arch 审计里那个「**唯一功能性静默回归口**」：原来只证明「发出去的 version=5」，没证明
+  「响应里的 version=6 被存下来、下一次操作带的就是 6」。现在：两个 `seedAssigned` 改成 **detail=7 / list=5**
+  （视图到底用的哪份数据终于可区分）、CAS 断言全跟到 7（`:362` / `:404` / `:423` / `:462`）；
+  新增 wait→resolve 两段式（先带 7、响应回 6，再点解决**必须带 6**，`:368-389`）；发送后转点「等待访客」
+  断言带 6（5+1）；删掉恒真的 `toBeDefined` 与拼 `bodyText` 的断言；已读改成
+  `descriptionValue('本人已读') === '9'`。
+- 验证（Chief 合后自跑，非转抄）：定向 `Test Files 1 passed (1)` / **`Tests 16 passed (16)`**；
+  admin 全量 **`Tests 523 passed` / exit 0**（517 + MFA 5 + 本笔 1）；产品代码 0 行；`main` 上该文件 blob
+  与 `ef3d92c` 一致，`git diff --numstat ef3d92c main -- <该文件>` **0 行**。
+- 审计签字：架构Arch **P1 通过**（四条到位：数据源可区分、链式版本、发送退进、已读精确化）。
+  一处**不阻断残留**：`:365` 的 `expect(buttonByText('解决')).toBeDefined()` 仍是恒真（解决按钮在
+  assigned 与 waiting 两态都在），但意图已被 `:368` 链式用例覆盖；按 Arch 与 Chief 的意见**不单开一笔**，
+  下次改该文件顺手删。
+- 一条判据（Arch 定，防误删）：`toBeDefined` 本身不是问题，**判据是「断言的值在两个状态之间是否变化」**；
+  `:233-234` 那种「接手后按钮集合变化」的 `toBeDefined` 有信息量，不能一刀切删掉。
+- 过程险情（照实记）：中途有人把该分支文件贴进**共享检出**并暂存（暂存 blob `c7e429bf…` 与 `ef3d92c`
+  的 blob 逐字节相同），Chief 按**路径限定** restore 掉、未进任何提交；教训：验证别人的分支要在自己的
+  worktree 里 checkout，别往共享检出贴文件。
+- 证据：Chief 与 Arch 的回执都在群内、未落仓库文件 → **仓库内不可复核、不作可复核证据**；我本人未跑 vitest。
+- 合并：`8ecc490`（当前 main）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：架构Arch 对今日 test-only 笔次的断言审计（`main@61266f5`，只读）
 
 - 背景：今天合了大批测试，但没有任何一份由 Arch 做的「断言能不能拦住回归」审计（QA 只验「跑绿」）。
