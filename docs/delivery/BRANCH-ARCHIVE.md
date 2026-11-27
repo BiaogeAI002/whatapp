@@ -1441,3 +1441,29 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 
 - 未动：`/var/tmp/qa2-ann428-9f3c`（`cwd_hits=2`，测试QA2 在跑）、`night-shift/…`（`hits=9`，等用户定）、`/var/tmp/be2-xdist`（保留项）、`/var/tmp/qa2-apikey-red-1922`（`@0759494` 现已 `uniq=0`、dirty 0、hits 0，但按既有约定仍等测试QA2 书面确认后再清，不在本节放行）。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十三、2026-11-28 凌晨归档（测试QA2 `qa2-ann428-9f3c`：`ae05956` **待合**，给条件授权）
+
+授权：Chief 派单（2026-11-28 01:2x，要求「`ae05956` 一合入就授权清理，别让这棵工作树等着无人处理」）。本节写于 **`ae05956` 合入之前**，所以只给条件授权，**不写「已合」**。
+
+**待合的那一笔（我自己核的，不转述回执）**
+
+| 项 | 值 |
+| --- | --- |
+| 提交 | `ae0595693b10a88e7db56a0f4f77b73ca5b27616`，父 `9d99abf1a79cb908c1dfd9a9da5a46280e9f7c09` |
+| 改动 | `63 0` 单文件 `Service/tests/integration/announcements/test_announcements_api.py`；产品面 0 行 |
+| blob | `3786f579e6d35d4928c050c4d562adfa74266d08` |
+| 合并树 | `merge-tree(main b85908f, ae05956)` = `b279ee7c232521106b99dcb41107e765743bcbdb`（复算与测试QA2、Chief 两方一致） |
+| 判定时点状态 | `uniq=1`、`is-ancestor(main)` = **NOT_YET**（main `b85908f`） |
+
+- **「3 个函数 / 8 个 nodeid」不是矛盾**（我按提交内容数过）：`:470` `test_delete_announcement_without_if_match_is_428`、`:493` `test_delete_announcement_with_multiple_if_match_headers_is_400`、`:514` `test_delete_announcement_malformed_if_match_is_400[...]`，第三个在 `:510` 挂了 `@pytest.mark.parametrize` 六个参数 ⇒ 3 + 1 + 6 = **8**。以后报这条数请说「3 函数 / 8 例」，别按函数数去对用例数。
+
+| # | 路径 | HEAD | 树 | uniq / 祖先 | cwd_hits | 处置 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/qa2-ann428-9f3c`（测试QA2，detached） | `ae0595693b10a88e7db56a0f4f77b73ca5b27616` | `b17add1ce8c65af4714c19d84b4a511d68ea366c` | **1 / NOT_YET**（main `b85908f`） | **0** | ⏸→✅ **条件授权**：`ae05956` 一旦成为 main 祖先，且 `cwd_hits=0`、非依赖 dirty 为空（现仅 `?? Service/.venv`），执行者按全名清即可，**不必再回来等我补笔**；40M |
+
+- **为什么给「条件」而不给「现在可清」**：它还没进 main，`uniq=1` 那一笔就是待合内容本身。§56/§60 的「删目录可以、删分支不行」前提是**内容已有去处**；这里去处还没落地，所以先不放行目录。等合入后，内容在 main，目录与分支就解耦了（指针照例保留）。
+- **上一节第 1442 行已过期**：§62 说 `/var/tmp/qa2-ann428-9f3c`「`cwd_hits=2`，测试QA2 在跑」，现在 `cwd_hits=0`（测试QA2 那轮已跑完）；同一段里 `/var/tmp/qa2-be428r2-9f3c` 也已 **GONE**（§59 履行完毕，我实测目录不存在）。以本节为准。
+- **两条口径（测试QA2 自查，我认并记下）**：① RED 后复绿出现 `exit 127` 是**脚本自身路径错误**（`cd ..` 后 `.venv/bin/python` 解析不到），既不算红也不算绿，必须单独报，不能污染计数；② RED 的 8 条**只有在同一破坏下**（把 DELETE handler 的 `_if_match_version(request)` 换成常量 1，`Service/app` 面 `1 1`）才会失败，**正常树上全绿不等于 RED 不成立**。
+- 证据位置：`/var/tmp/qa2-ann428-green3.xml`、`-red.xml`、`-red.log`、`-green3.log` —— **仓库外临时路径，不作长期证据**；计数以测试QA 在 `b279ee7c` 上的独立复跑为准。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
