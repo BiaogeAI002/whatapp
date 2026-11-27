@@ -20,6 +20,9 @@
 `M_SESSION` 本身是 `APIKeyCookie(auto_error=False)`，它**不会**自己抛 401，
 所以不按依赖名给 401，必须看 handler 里是否真调了 `_actor`/`_guard`。
 
+v6：覆盖匹配把**请求方法**一起比（此前只比路径段，会把 GET 断言记成同路径 POST 的覆盖）；
+    `--json` 对六个状态码都输出 `missing`（缺口 op）与 `covered_by`（op -> 测试 nodeid 归属）。
+
 用法（仓库根）：
     TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py [--json]
 第 1 行表头，其后每行 `status reachable covered gap`；428 行必须仍是
@@ -73,6 +76,7 @@ def expr_segments(node, params=None):
                     text += params[name]
                 else:
                     text += "\x00" + (name or "") + "\x00"
+        text = text.split("?")[0]
         out = []
         for seg in text.split("/"):
             if not seg:
@@ -113,18 +117,30 @@ def url_binds(fn_node):
     return binds
 
 
+def _request_method(call):
+    """`.request(方法, url, …)` 的方法字面量；非字面量返回 None（不做方法绑定）。"""
+    if not call.args:
+        return None
+    arg = call.args[0]
+    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+        return arg.value.lower()
+    return None
+
+
 def call_segments(call, fn_node, module_funcs, binds, depth):
+    """请求调用 -> [(方法或 None, URL 段列表), …]；方法参与覆盖匹配（v6）。"""
     func = call.func
     if isinstance(func, ast.Attribute) and func.attr in METHODS and call.args:
         arg = call.args[0]
         if isinstance(arg, ast.Name) and arg.id in binds:
-            return [binds[arg.id]]
-        return [expr_segments(arg, params=bind_params(call, fn_node))]
+            return [(func.attr, binds[arg.id])]
+        return [(func.attr, expr_segments(arg, params=bind_params(call, fn_node)))]
     if isinstance(func, ast.Attribute) and func.attr == "request" and len(call.args) >= 2:
         arg = call.args[1]
+        method = _request_method(call)
         if isinstance(arg, ast.Name) and arg.id in binds:
-            return [binds[arg.id]]
-        return [expr_segments(arg)]
+            return [(method, binds[arg.id])]
+        return [(method, expr_segments(arg))]
     if isinstance(func, ast.Name) and func.id in module_funcs:
         callee = module_funcs[func.id]
         params = bind_params(call, fn_node)
@@ -161,7 +177,7 @@ def helper_returns(fn_node, module_funcs, params, depth=0):
             out.extend(call_segments(value, module_funcs, module_funcs, binds, depth))
         elif isinstance(value, ast.Name) and value.id in binds:
             segs = binds[value.id]
-            out.append(subst(segs, params))
+            out.append((None, subst(segs, params)))
     return out
 
 
@@ -216,6 +232,12 @@ def expand_segs(segs, pvals):
     return results
 
 
+def expand_match(match, pvals):
+    """(方法, 段列表) + parametrize 取值 -> 多个 (方法, 段列表)。"""
+    method, segs = match
+    return [(method, one) for one in expand_segs(segs, pvals)]
+
+
 def attr_urls(node, var_urls, module_funcs, binds):
     """断言左侧表达式 -> 承载该请求的 URL 段列表。"""
     if isinstance(node, ast.Name):
@@ -247,6 +269,32 @@ for root, _, files in os.walk("Service/tests"):
         }
         """先用整个模块的函数表解析 helper（helper 可引用后面的定义）。"""
         module = module_of(path)
+        # v5：helper 内断言 .status_code、响应对象作为形参传入 -> 记录 (形参名, 状态码)
+        helper_param_status = {}
+        for helper_name, helper in module_funcs.items():
+            pairs = []
+            for node in ast.walk(helper):
+                if not isinstance(node, ast.Compare):
+                    continue
+                left = node.left
+                right = node.comparators[0] if node.comparators else None
+                if isinstance(left, ast.Tuple) and isinstance(right, ast.Tuple):
+                    pairs.extend(zip(left.elts, right.elts))
+                else:
+                    pairs.append((left, right))
+            formals = {a.arg for a in helper.args.args}
+            for left, right in pairs:
+                if (
+                    isinstance(left, ast.Attribute)
+                    and left.attr == "status_code"
+                    and isinstance(left.value, ast.Name)
+                    and left.value.id in formals
+                    and isinstance(right, ast.Constant)
+                    and isinstance(right.value, int)
+                ):
+                    helper_param_status.setdefault(helper_name, set()).add(
+                        (left.value.id, str(right.value))
+                    )
         for fn in module_funcs.values():
             scanned_funcs += 1
             binds = url_binds(fn)
@@ -265,23 +313,28 @@ for root, _, files in os.walk("Service/tests"):
                         pvals = param_values(fn)
                         for one in segs_list:
                             var_urls.setdefault(targets[0].id, []).extend(
-                                expand_segs(one, pvals)
+                                expand_match(one, pvals)
                             )
                     else:
                         segs = expr_segments(node.value)
                         if segs and segs[0] == ("lit", "api"):
-                            var_urls.setdefault(targets[0].id, []).append(segs)
+                            var_urls.setdefault(targets[0].id, []).append((None, segs))
             found = set()
 
-            def mark(segs_list, status):
-                for segs in segs_list:
+            def mark(matches, status):
+                for method, segs in matches:
                     if not isinstance(segs, (list, tuple)) or not segs:
                         continue
                     if not all(isinstance(x, tuple) and len(x) == 2 for x in segs):
                         continue
-                    for (method, lock_segs), codes in ops.items():
-                        if status in codes and seg_match(list(segs), lock_segs):
-                            found.add((method, lock_segs, status))
+                    for (op_method, lock_segs), codes in ops.items():
+                        if status not in codes:
+                            continue
+                        # v6：方法一起比；方法未知（非字面量 .request）时才退回按路径匹配
+                        if method is not None and method != op_method:
+                            continue
+                        if seg_match(list(segs), lock_segs):
+                            found.add((op_method, lock_segs, status))
 
             for node in ast.walk(fn):
                 if not isinstance(node, ast.Compare):
@@ -308,6 +361,26 @@ for root, _, files in os.walk("Service/tests"):
                         attr_urls(left.value, var_urls, module_funcs, binds),
                         str(node.comparators[0].value),
                     )
+            # v5：helper 里的 status_code 断言，按调用点实参归属回本函数
+            for node in ast.walk(fn):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+                    continue
+                asserted = helper_param_status.get(node.func.id)
+                callee = module_funcs.get(node.func.id)
+                if not asserted or callee is None or callee is fn:
+                    continue
+                formals = [a.arg for a in callee.args.args]
+                for pname, status in asserted:
+                    if pname not in formals:
+                        continue
+                    idx = formals.index(pname)
+                    arg = node.args[idx] if idx < len(node.args) else None
+                    if arg is None:
+                        for kw in node.keywords:
+                            if kw.arg == pname:
+                                arg = kw.value
+                    if isinstance(arg, ast.Name):
+                        mark(var_urls.get(arg.id, []), status)
             if fn.name.startswith("test_"):
                 test_funcs += 1
                 node_id = f"{module}::{fn.name}"
@@ -578,6 +651,10 @@ for status in TARGET:
         "gap_ops": gap,
         "missing": [f"{m.upper()} /{ '/'.join(s)}" for (m, s) in gap],
         "covered_but_not_reachable": [f"{m.upper()} /{ '/'.join(s)}" for (m, s) in covered_ops if (m, s) not in reachable_ops],
+        "covered_by": {
+            f"{m.upper()} /{ '/'.join(s)}": sorted(attrib.get((m, s, status), set()))
+            for (m, s) in covered_ops
+        },
     }
     print(
         f"  {status} {len(reachable_ops):4d} {len(covered_reachable):4d} {len(gap):4d}"
