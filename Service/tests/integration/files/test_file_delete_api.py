@@ -316,3 +316,29 @@ def test_delete_idempotency_key_rejects_changed_file_or_version(
     )
     assert changed_version.status_code == 409
     assert changed_version.json()["error"]["code"] == "STATE_CONFLICT"
+
+
+def test_delete_file_without_if_match_is_428(client, file_setup, ready_file_factory):
+    """DELETE /files/{id} 缺 If-Match → 428 PRECONDITION_REQUIRED；带正确版本 → 202。
+
+    同一文件里已有断言写的是 `status_code in {400, 428}`，它既不锁 428，
+    也不看 error.code；这条严格版专门补那两处。
+    """
+
+    admin = file_setup["switch"]("admin")
+    ready_id = ready_file_factory()
+
+    missing = client.delete(
+        f"/api/v1/files/{ready_id}",
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": admin["csrf"],
+            "Idempotency-Key": "delete-strict-428-0001",
+        },
+    )
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    accepted = _delete(client, admin, ready_id, key="delete-strict-428-0002")
+    assert accepted.status_code != 428, accepted.text
+    assert accepted.status_code == 202, accepted.text
