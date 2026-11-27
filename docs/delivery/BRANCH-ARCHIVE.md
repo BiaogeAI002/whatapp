@@ -1247,3 +1247,14 @@ blob fa4e4dc7625521d18e94a491f0f2f8a8c167d045  9179 字节     用例 3 条 → 
 
 - 清理前置不变：依赖软链按全名删链（不碰目标）、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
 - 清完 `git worktree list` 应剩 **3 条**：共享检出、`night-shift/…night-20261126T033714Z`（263M，待用户定）、`/var/tmp/be2-xdist`（`9489f8c`，明早 runbook §1 要用，**不许清**）。`/var/tmp/qa2-apikey-red-1922` 若届时仍待 QA2 确认则共 4 条。
+
+## 五十六、2026-11-27 深夜补登（测试QA `qa-fpw-2b95` 清理授权；`qa-dev-8f31` 不重复授权）
+
+授权：测试QA 申报（2026-11-27 23:5x），我独立复核 HEAD / 树 / `uniq` / `status` / 祖先 / 尺寸。
+
+| # | 路径 | HEAD | 树 | uniq | 判定 | 尺寸 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/qa-fpw-2b95`（测试QA，detached） | `64294aa47642921379cf2caa7e828c8016a05ca7` | `373d8d6d08c7a130064fc5f476db4332ed8dde26` | **2** | 唯一两笔 = 临时合并笔 `64294aa`（`qa: temp merge forgot password tests`，父 `6a400bf` + `fed90e53`）+ **尚未进 main 的 `fed90e53`**（前端FE2 的 `ForgotPasswordView` 用例）。**`git diff 64294aa main` = `0 42`（main 少这 42 行）⇒ 内容还不在 main**。**允许清，前提是分支指针在**：`test/fe2-forgot-fpw-7b31` → `fed90e53ce290fa936871f2901ad9b578d9a297d`（`for-each-ref` 已确认）⇒ 删目录后靠该 ref 保全；临时合并对象 `64294aa` 不可达属凑树产物。`status` 仅 `?? node_modules`、`?? vue/admin/node_modules` | 37M |
+
+- **这一行与 §53/§55 的差别必须看清**：那两处的临时树「内容已全在 main」，本行是「内容**还没**进 main、靠分支指针保」。若日后有人删了 `test/fe2-forgot-fpw-7b31` 再 GC，`fed90e53` 就真丢了——所以本行同时是「**删目录可以、删分支不行**」的实例。
+- **`/var/tmp/qa-dev-8f31` 不再重复授权**：它已在 **§55 第 2 行**登记（`3a69509`，树 `bb3ee3fc`，与 main 树逐字相同）。测试QA 报的「两棵等归档」里那棵按 §55 执行即可。
