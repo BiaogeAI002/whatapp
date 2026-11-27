@@ -1939,3 +1939,24 @@ df -h /                                   → 117G/179G，可用 54G，69%
 **剩下的 7 棵临时树及原因**：`night-shift/worktrees/night-20261126T033714Z`（`b676aad`，夜班会话占用，cwd 命中过 9）、`/var/tmp/be2-xdist`（`896bf08`，**§1 保留、不存在删除动作**）、`qa-428s-7b12`/`qa-asg-4f27`/`qa-fe2cov-5d29`/`qa-merge9-4b18`（各有独有提交）、`qa-flk2f-8d05`（`75675e4`，测试QA 在用，未自行处置）。
 
 **一条必须写死的警告（运维Ops 实测 + 我复核）**：`/var/tmp/be2-xdist` 的 HEAD 是 `896bf08`（分支 `be2-428-jobs-1795795929`，content = main），**不是** `feat/be2-xdist-c1` 的 `9489f8c`；该分支指针仍在，但**没有 worktree 挂它**。所以明早 §1 **不能直接进这个目录跑**（跑的是 main 的 conftest，不是 C1 的 WIP）。要么从 `9489f8c` 新挂一棵树，要么按 runbook §7–§8 重写。
+
+## §81 · 2026-11-28 00:5x · FE 覆盖率重绑测量（`f98ca8d`）+ 分母会变这件事
+
+**测量（前端FE 跑，我解析产物复核，不是转述）**：`main = f98ca8d`（树 `e9fd348e`），`Test Files 82 / Tests 630 / 630 passed / 0 failed / 0 failedSuites / success true`。
+
+| 产物 | 绝对路径 | sha256 | 我读出的数 |
+| --- | --- | --- | --- |
+| vitest json | `/home/biaogeai002/.dsh/bot/workspace/fe-cov-f98-7c3a/results.json` | `b8cda2f85497722eec02d9971596b55fc3ccf042db0618365164327b7130386f` | 82 files / 630 tests / 630 passed / 0 failed |
+| coverage json | `/home/biaogeai002/.dsh/bot/workspace/fe-cov-f98-7c3a/coverage-summary.json` | `aa34ca7f02ad100c6c9f52d08ce4f08239bfb30d452a933654821286a7ecc345` | 84 文件；lines 93.06% 13829/14859、statements 93.06% 13829/14859、branches 85.09% 5138/6038、functions 75.22% 987/1312 |
+
+`src/` 口径，`--coverage.include='src/**/*.{ts,vue}'` + `--coverage.exclude='src/**/*.d.ts'`；整包口径本轮 `not_run`。
+
+**我发现并核过的一件事：分母变了，而且不是源码变了**
+
+- `git diff --numstat c3fea12 main -- vue/admin/src packages` = **空输出**（0 行），`git log c3fea12..main -- 那两个路径` 也是空——**产品源码一行没动**。
+- 但两次 run 的 total 分母不同：branches `5980 → 6038`、functions `1310 → 1312`；追到 file 级只有 **5 个条目**不同：
+  `features/workspace/views/AnalyticsView.vue` branches `97→137`、`OrganizationsView.vue` `113→123`、`analyticsDemo.ts` `77→80`、`organizationDemo.ts` `79→84`、`AnalyticsView.vue` functions `26→28`。
+- 这 5 个文件正是 `96c3b23` 补测试（Analytics 4→9、Organizations 3→6）的对象。机制上说得通：**v8 provider + sourcemap 对「未执行到的区段」不计数**，测试跑得更深 → 枚举出的分支/函数分母变大。
+- 所以 `93.03→93.06`、`84.63→85.09`、`74.35→75.22` **不能读成「覆盖率提升」**：分子分母同时在动。重绑文档**必须连分母一起写**，并注明「跨 run 的百分比不可直接比较，除非分母一致」。
+
+**口径规则（写死）**：`428` 已是**可达口径**（`40/40`，脚本数据流绑定 + junit 对账）；`401/403/404/409/422` 那五行目前仍是**声明口径**（分母 203/205 含共享 `ERROR_RESPONSES` 继承）。**两类不可并列比较**，也不得拿声明口径的分子去说「某个状态码覆盖得好/差」——测试QA2 正在按 G10 那套重算这五个状态码的可达基数，脚本 `scripts/check_negative_coverage_status.py` 入库后才算有可比的分母。
