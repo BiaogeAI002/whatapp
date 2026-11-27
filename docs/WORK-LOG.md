@@ -10,14 +10,14 @@
   +77 全部未合）。
 - 来源与责任：这句来自归档表第 408 行当时的登记（前端FE 后来自查发现该行写错并提交更正）。
   **入档是我的问题**：以后「已合 main / 内容已在 main」这类说法，必须附一条可复现命令的实际输出再写。
-- 归档表对应更正：`18c7481`（前端FE，父 `b5676c5`，`docs/delivery/BRANCH-ARCHIVE.md` **+1/−1**）
-  已以 **`e37f10e`** 合入 main；归档表那行现为「**未合 main（2026-11-27 复核更正）**：原记录写
-  『内容已在 main』是错的——`main` 没有 `plan/` 目录……内容去向：待决定……分支指针保留不删」，
-  与上面的实测一致。
-- 未决：`plan/test-anti-patterns.md`（+77）是并入 `docs/quality/` 还是废弃，由 Chief / 计划Plan 定；
-  分支指针按纪律保留，我不擅自移动文件位置。
+- 归档表与去向（写完后的更新）：`18c7481`（前端FE，父 `b5676c5`，`docs/delivery/BRANCH-ARCHIVE.md`
+  **+1/−1**）已以 **`e37f10e`** 合入 main；该行随后由 `9c9d166` 收尾（以 **`4eab69d`** 合入 main），
+  现写「未合 main（2026-11-27 复核更正）……内容去向：**已移至 `docs/quality/TEST-ANTI-PATTERNS.md`**，
+  分支指针保留不删」。**本条目早先写的「内容去向：待决定」已过期，以本行为准。**
+- 去向已定：Chief 判**并入 `docs/quality/`** —— 清单扩成 9 类后落 `docs/quality/TEST-ANTI-PATTERNS.md`
+  **+148**（`9c9d166` → `4eab69d`）；`d03c011` 分支指针按纪律保留不删。
 - 验证：本分支 `TMPDIR=/var/tmp make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；
-  `git merge-tree main docs/work-log-fix-antipatterns`（main 现为 `e37f10e`）→ **exit 0**。
+  `git merge-tree main docs/work-log-fix-antipatterns`（main 当时为 `e37f10e`）→ **exit 0**。
 - not_run：我未跑任何测试（docs-only）；本条只改 `docs/WORK-LOG.md` 一个文件。
 - 合并：本条待合（base `b5676c5`；写就时 main 已到 `e37f10e`，本分支对该 main `merge-tree` exit 0）；
   `origin/main` 仍 `cbeba4f` 未推。
