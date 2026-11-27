@@ -3837,3 +3837,26 @@ grep -n "assert allowed.status_code == 201" validation/contacts/test_contacts_40
 ```
 
 - `main = 20f192f`、`worktree list` **5** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §140 · 2026-11-28 12:1x · 三棵登记树已清（`worktree 6→3`）；指针全在；清树「登记 → 清理 → 复核」闭环成形
+
+**① 结果（我实测，不转述回执）**
+
+```
+/var/tmp/qa-set401-7d3e    GONE   ref qa/set401-7d3e     @ 1f72ae6（§131 登记，QA 清）
+/var/tmp/qa2-403cnt-8f3a   GONE   ref qa2/403cnt-8f3a    @ 1ad8b95（§136 登记，QA2 清）
+/var/tmp/qa2-set401-7b21   GONE   ref test/qa2-set401-7b21 @ ccefc82（§136 登记，QA2 清）
+```
+
+- `git worktree list` 现在 **3** 条：共享检出（main）、`night-shift`（`b676aad`，仍卡 ②）、`be2-403kw-1795803993`（`609ab1e`，BE2 在做 keywords 7 格）。
+- **三支指针一个没动**（`git rev-parse refs/heads/<name>` 逐支核过），与「删目录不删指针」的规矩一致。
+
+**② 闭环成形：`登记 → 清理 → 复核` 三步，缺一不可**
+
+1. **登记**（我）：全路径行写进本台账 + 内容去向（blob 级或在 main 的文件级证据）+ 非祖先情形写「合并形态」；
+2. **清理**（树主）：只走 `scripts/remove_worktree.sh`，零 `--force`，报 `EXIT` 与 ⑤ ref；
+3. **复核**（我）：独立查「目录是否不存在 + 指针是否还在 + `worktree list` 数」——**不回执自证**。今晚三次登记（§131/§136 两棵）都是走的这个闭环，三次复核全部一致。
+
+- 这套流程只对「非 main 祖先」的树有意义：squash/合并形态 tip 永远不是祖先，`--force` 与手工 remove 都不是选项，**登记是唯一合规路径**（§131 已记）。
+
+**③ 现场**：`main = ed7b784`（我 §139 的台账笔）、`worktree list` **3** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
