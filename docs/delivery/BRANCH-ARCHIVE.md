@@ -1102,7 +1102,7 @@
 
 | 目录 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
 | --- | --- | --- | --- | --- |
-| `/var/tmp/qa-n0-7b15`（测试QA 临时树，detached） | `64a254a`（= 现行 main `64a254a2`… 那笔；HEAD 就是 main，树 `bd1c99294ef77be84179973710a367a0c6710742`） | 无独有提交、无独有内容，只为「`-n 0` 是否照常打四行」这一条可证伪验证存在。 | 无独有内容·可清 | |
+| `/var/tmp/qa-n0-7b15`（测试QA 临时树，detached） | `64a254a`（= 现行 main，树 `bd1c99294ef77be84179973710a367a0c6710742`） | 无独有提交、无独有内容，只为「`-n 0` 是否照常打四行」这一条可证伪验证存在。**已清（2026-11-27 21:3x，测试QA）**：`cwd_hits=0`、`Service/.venv` 软链按全名删、`dirty=[]`、`remove_exit=0`（零 `--force`）、`prune_exit=0`、目录 GONE、`qa-` 命中 0；共享 `Service/.venv` / `node_modules` 完好。 | 无独有内容·已清 | 2026-11-27 |
 
 - **可证伪验证结果（测试QA，绑 `main@64a254a`，独立树，两遍都用 `uv run --with pytest-xdist` 即「装了 xdist 但不并行」）**：套件 `tests/integration/retention`
   | 跑法 | 结果 |
