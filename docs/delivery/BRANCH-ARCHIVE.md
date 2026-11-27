@@ -574,3 +574,22 @@
   git rev-parse a83e6e1:Service/tests/integration/conversations/test_template_send_worker_qa.py main:Service/tests/integration/conversations/test_template_send_worker_qa.py   # 期望两行相同
   ```
 - 教训：**报「我名下有几个目录」不能凭记忆数，必须以 `git worktree list` 全刷为准**——QA 这次漏了 4 个，我在合它之前也只看过它报的那三处。
+
+## 十九、2026-11-27 晚（九）迁移往返覆盖：已合（唯一一节「内容刚合进来」的新笔）
+
+- 登记人：计划Plan。与前面各节不同：这一笔**不是历史遗留登记，是今晚真合进来的交付**——第一节至第十八节都写在合并之后补账，本节记录的是**本次合并本身**。
+- 门禁口径：第②条例外（test-only、产品代码 diff 0）→ **QA 独立计数 + 我文件级复核**，不需 Arch，且**已验收，不是「已合待复核」**。
+
+| 分支 / 检出 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `mig-roundtrip-be2-7f3c9a` | `39fab92177857f193a5ed4b5e448350bc0854cae` | 迁移往返覆盖：`f06c02c7a1b2`（5 个模板快照列 + `fk_messages_template`）与 `c9e5f1a3b7d2`（两张表 CHECK 的 `CAST(... AS CHAR CHARSET BINARY)` 精确形态，**不可逆点**）的 upgrade→downgrade→upgrade → **内容以 `1f21cf3` 进 main**（merge，test-only **+138/−0**，单文件） | **Plan 核**：`git diff --numstat 6cf7d6a 39fab92` = 仅该文件 +138（不是看 `main..tip`，避免把我后合的 docs 算进来）；`git diff --numstat ba0decf HEAD -- Service/app` = **0 行**；合后 `git show --numstat HEAD` = `138 0 <该文件>`。**QA 独立复跑绑 `39fab92`**：`2 passed / 2 warnings / 10.73s / pytest_exit=0`，专库 `wa_qa_rt9c4e_test` 先建后 DROP，`SHOW DATABASES LIKE 'wa_%rt_%'` **空**，`db_remaining=0`，跑前跑后 HEAD 一致 | **已合、已验收**；worktree `/var/tmp/be2-7f3c9a` 待 BE2 全名移除；**分支指针保留，删除待用户点头** |
+| `/var/tmp/qa-rt9c4e` | detached `39fab92`（无分支指针） | QA 独立复跑用的检出 | 同上回执；工作区只有 `?? Service/.venv`（同仓软链，非代码改动） | 无指针；QA 按全名 `worktree remove` |
+
+- **复跑前提（BE2 踩过、QA 复现，必须留档）**：`tests/conftest.py` 会话夹具会先连 `DATABASE_URL` 指向的库，**不先建空库就直接吃 `Unknown database (1049)`**；本机**没有 `mysql` 客户端**，建库/查库要用 `/home/biaogeai002/.local/bin/uv run python -c` + pymysql。QA 第一次 `2 errors in 0.46s` 就是建库静默失败，不是用例失败、也不是作者的回归。
+- **实现细节（值得记住）**：MySQL 会把 `CAST(x AS BINARY)` 规范化成 `CAST(x AS CHAR CHARSET BINARY)`；断言按源码字面写会**假红**，必须按规范形态断言——BE2 第一次就是这么红的。
+- 复现本节证据的命令：
+  ```bash
+  git diff --numstat 6cf7d6a 39fab92                          # 期望只有 test_rev_template_send_receipt_roundtrip.py 138 0
+  git diff --numstat ba0decf 1f21cf3 -- Service/app | wc -l   # 期望 0
+  git grep -l "f06c02c7a1b2\|c9e5f1a3b7d2" ba0decf -- Service/tests | wc -l   # 期望 0（合入前 0 覆盖）
+  ```
