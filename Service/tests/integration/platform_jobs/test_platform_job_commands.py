@@ -1007,3 +1007,53 @@ def test_cancel_same_uuid_does_not_mutate_tenant_job(
     assert tenant_job is not None
     assert tenant_job.status == "pending"
     assert tenant_job.version == 1
+
+
+@pytest.mark.parametrize("command", ["cancel", "retry"])
+def test_missing_if_match_precedes_state_guard(
+    client,
+    platform_csrf,
+    platform_job_factory,
+    domain_factory,
+    command,
+):
+    """缺 If-Match 的 428 先于版本/状态守卫：同一 succeeded 作业，带头时给的是状态 409。"""
+    domain = domain_factory()
+    job_id = platform_job_factory(
+        status="succeeded",
+        resource_id=domain["id"],
+        expected_resource_version=domain["version"],
+        version=1,
+    )
+
+    missing = client.post(
+        f"/api/v1/platform-jobs/{job_id}/{command}",
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": platform_csrf,
+            **(
+                {"Idempotency-Key": "pjob-precedence-428"}
+                if command == "retry"
+                else {}
+            ),
+        },
+    )
+    assert missing.status_code == 428, missing.text
+
+    headers = (
+        _retry_headers(platform_csrf, 1, "pjob-precedence-409")
+        if command == "retry"
+        else _headers(platform_csrf, 1)
+    )
+    guarded = client.post(
+        f"/api/v1/platform-jobs/{job_id}/{command}",
+        headers=headers,
+    )
+    assert guarded.status_code == 409, guarded.text
+    assert "版本已变化" not in guarded.text
+    expected = (
+        "该平台作业当前不可取消"
+        if command == "cancel"
+        else "只有已终止的失败平台作业可以重试"
+    )
+    assert expected in guarded.text
