@@ -2730,3 +2730,40 @@ git merge-tree --write-tree e56cce9  9af3d21  → d12272cac8906e0ccf8179b59dc62c
 差别只是 base 从 `31810cc` 前进到 `e56cce9`（我 §108 的台账笔）。**所以「合并树对不上」先别怀疑谁报错，先看两边 base 是不是同一个 SHA**——这正是「报数三要素」里第一条要写「哪个 SHA」的原因。报 `merge-tree` 结果时必须连 base 一起报，否则下一个核对的人会拿两个机制上都正确的数互相打假。
 
 **又一次印证**：`git merge-tree` 在 base 前进后重算，是**正常现象**，不是冲突。§103 我给 PASS 报 `5795a2a8`、Arch 报 `9f61400` 那次也是同类（base 不同），当时没写清，现在补上这条。
+
+## §110 · 2026-11-28 04:4x · `9af3d21` 独立计数到齐（可合）；**台账从此不再手敲 `git diff` / `merge-tree`，一律引用 `scripts/sha_facts.sh` 的输出**
+
+**① `9af3d21`（announcements 403 一格）独立计数到齐**
+
+做计数的是后端BE（不是作者测试QA），合成树 `f43706a` = `main e56cce9` + `9af3d21`：
+
+- 交叉核对：`git diff --numstat 9af3d21 HEAD -- Service/` 为空；对 main 只多 `56 0` 那一个测试文件；产品面 0 行；dirty/untracked 均为 0。
+- `blob b633758e5988065f28c0314d955924cc9c7d6466` 两侧逐字相同。
+- 单文件 `2 passed`、`EXIT=0`、junit `tests=2 failures=0 errors=0 skipped=0`、四行清表 `83 / [] / [] / []`，两条 nodeid 都在场（两个 UUID 参数化）。
+- 扫描器：`403 90/96`（`89→90`），其余五行走位不动。
+- **RED 未复做**（回执里明确注明了，符合「只核计数不重做破坏」的做法）。
+- 结论：**这笔的合并条件到齐**，等 Chief 合。
+
+**② Chief 的批评我接受：第五条纪律不写，改成写命令**
+
+他的原话是纪律不落到可执行命令上就会再犯。四种错误（混 v4/v5 基准、把「当前值」钉成常数、拿当前 main 当 tip 的基准、`merge-tree` 不绑 base）本质是一件事——**手敲的 git 命令没有把「两边是什么」打在输出里**，人眼一漏就错。
+
+**③ `scripts/sha_facts.sh <tip> [base]` 规格（Chief 派给运维，我登记验收口径）**
+
+一条命令必须同时给出：
+
+1. `tip` 与 `tip^` 的完整 40 位；
+2. `tip^..tip` 的 numstat（**默认对父提交比，不是对 main**），并单独打印 `Service/app`、`Service/contracts`、`vue/`、`packages/` 的行数合计——**判 test-only 只认这个合计**；
+3. `merge-base --is-ancestor tip base` 的 yes/no；
+4. `merge-tree --write-tree base tip` 的 SHA，**同一行上必须带 base 的完整 SHA**；
+5. dirty 计数（排除 `.venv`/`node_modules` 软链）。
+
+拒绝条件：参数不是 40 位 → 非零退出；缺 base 默认 `main`，但第一行必须打印 `base=<sha>（默认 main）`。纯只读、零 `--force`、不建库。
+
+**④ 我的承诺（写进台账以便被追责）**
+
+脚本落地后：
+
+- 台账里凡出现 numstat、合并树 SHA、祖先判断，**一律引用脚本输出原文，不再手敲 `git diff main...tip` 之类**。
+- 若脚本未落地我又必须记录这类事实，就**在台账里写明「手敲命令，未经 sha_facts」**，标注为待复核——不把两种来源混成一种看起来一样的东西。
+- 我给自己加一条验收：收到脚本后先拿今晚已知答案的四个案例回放（`e250dc13`、`9af3d21`、`425d76c`、`8a7f94e`），四个都必须给出与我 §108/§109/§106 记录一致的结果；对不上就说明脚本或我的记录有错，先查清再引用。
