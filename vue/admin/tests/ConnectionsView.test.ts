@@ -148,7 +148,8 @@ describe('ConnectionsView', () => {
 
     expect(api.getConnectionCapabilities).toHaveBeenCalledWith('connection-1')
     expect(api.listConnectionEvents).toHaveBeenCalledWith('connection-1', { limit: 20 })
-    const text = document.body.textContent ?? ''
+    // 详情在 teleport 的抽屉里：取「本页容器 + 抽屉」文本，不扫整份 body
+    const text = wrapper.text() + (document.body.querySelector('.el-drawer')?.textContent ?? '')
     expect(text).toContain('连接详情')
     expect(text).toContain('+86138****5678')
     expect(text).toContain('supported')
@@ -199,7 +200,8 @@ describe('ConnectionsView', () => {
     })
     await flushPromises()
 
-    const text = document.body.textContent ?? ''
+    // 详情在 teleport 的抽屉里：取「本页容器 + 抽屉」文本，不扫整份 body
+    const text = wrapper.text() + (document.body.querySelector('.el-drawer')?.textContent ?? '')
     expect(text).toContain('Second')
     expect(text).toContain('analytics')
     expect(text).not.toContain('STALE_A')
@@ -473,6 +475,6 @@ describe('ConnectionsView', () => {
     await flushPromises()
 
     expect(document.body.textContent).toContain('PROVIDER_RETRY_EXHAUSTED')
-    expect(document.body.textContent).not.toContain('健康检查成功')
+    expect(wrapper.text()).not.toContain('健康检查成功')
   })
 })

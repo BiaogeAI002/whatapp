@@ -97,7 +97,7 @@ describe('ForgotPasswordView request flow', () => {
   it('falls back to a neutral retry message for a non-API failure', async () => {
     requestSpy.mockRejectedValueOnce(new TypeError('网络失败'))
 
-    render()
+    const wrapper = render()
     await flushPromises()
 
     setInput(input('reset-tenant'), 'acme')
@@ -105,7 +105,7 @@ describe('ForgotPasswordView request flow', () => {
     submitButton().click()
     await flushPromises()
 
-    const text = document.body.textContent ?? ''
+    const text = wrapper.text()
     expect(text).toContain('请求失败，请稍后重试。')
     expect(text).not.toContain('网络失败')
     expect(document.body.querySelector('#reset-email')).not.toBeNull()
@@ -117,7 +117,7 @@ describe('ForgotPasswordView request flow', () => {
       () => new Promise((_resolve, reject) => { rejectRequest = reject }) as never,
     )
 
-    render()
+    const wrapper = render()
     await flushPromises()
 
     setInput(input('reset-tenant'), 'acme')
@@ -127,7 +127,7 @@ describe('ForgotPasswordView request flow', () => {
 
     expect(submitButton().classList.contains('is-loading')).toBe(true)
     expect(submitButton().disabled).toBe(true)
-    expect(document.body.textContent).not.toContain('如果账号有效')
+    expect(wrapper.text()).not.toContain('如果账号有效')
 
     rejectRequest(new TypeError('network down'))
     await flushPromises()

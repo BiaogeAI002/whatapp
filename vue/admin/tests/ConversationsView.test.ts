@@ -1041,7 +1041,8 @@ describe('ConversationsView', () => {
     send.click()
     await flushPromises()
 
-    const text = document.body.textContent ?? ''
+    // 错误提示可能是页面内浮层或 toast：取「本页容器 + toast」文本，不扫整份 body
+    const text = wrapper.text() + Array.from(document.body.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join('')
     expect(text).toContain('服务端内部错误')
     expect(text).toContain('本次发送结果未确认')
     expect(text).toContain('trace_id=trace-media-500')
@@ -1061,7 +1062,8 @@ describe('ConversationsView', () => {
     send.click()
     await flushPromises()
 
-    const text = document.body.textContent ?? ''
+    // 错误提示可能是页面内浮层或 toast：取「本页容器 + toast」文本，不扫整份 body
+    const text = wrapper.text() + Array.from(document.body.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join('')
     expect(text).toContain('发送被拒绝')
     expect(text).not.toContain('function')
     expect(text).not.toContain('native code')

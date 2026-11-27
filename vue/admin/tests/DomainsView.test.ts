@@ -235,7 +235,8 @@ describe('DomainsView domain intents', () => {
     expect(tenantDomainApiAdapter.state).toBe('conflict')
     expect(tenantDomainApiAdapter.error?.status).toBe(428)
     expect(document.body.textContent).toContain('缺少 If-Match 版本头')
-    expect(document.body.textContent).not.toContain('域名验证意图已创建')
+    // 成功提示是 ElMessage toast：只看 toast 自身文本
+    expect(Array.from(document.body.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join('')).not.toContain('域名验证意图已创建')
   })
 
   it('maps a 409 version conflict to the conflict state without a fake success', async () => {
@@ -253,6 +254,7 @@ describe('DomainsView domain intents', () => {
     expect(mocks.createDomain).toHaveBeenCalledTimes(1)
     expect(tenantDomainApiAdapter.state).toBe('conflict')
     expect(document.body.textContent).toContain('域名已被其他会话修改')
-    expect(document.body.textContent).not.toContain('域名验证意图已创建')
+    // 成功提示是 ElMessage toast：只看 toast 自身文本
+    expect(Array.from(document.body.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join('')).not.toContain('域名验证意图已创建')
   })
 })

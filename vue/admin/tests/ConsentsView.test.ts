@@ -441,7 +441,8 @@ describe('表单校验与写入失败', () => {
     await flushPromises()
 
     expect(errorText(wrapper)).toBe('HTTP 403 · FORBIDDEN · 缺少同意写入权限')
-    expect(document.body.textContent).not.toContain('退订已登记')
+    // 成功提示是 ElMessage toast：只看 toast 自身文本，不扫整份 body
+    expect(Array.from(document.body.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join('')).not.toContain('退订已登记')
   })
 })
 

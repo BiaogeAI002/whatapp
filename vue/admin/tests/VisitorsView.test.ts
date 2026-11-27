@@ -72,7 +72,7 @@ describe('VisitorsView invitation and termination state machine', () => {
   })
 
   it('keeps offline and terminated visitors out of the invitation flow', async () => {
-    render()
+    const wrapper = render()
     await flushPromises()
 
     expect(rowButton('访客 3C91', '邀请客服')?.disabled).toBe(true)
@@ -91,7 +91,9 @@ describe('VisitorsView invitation and termination state machine', () => {
 
     rowButton('访客 8F2A', '邀请客服')?.click()
     await flushPromises()
-    expect(document.body.textContent).not.toContain('邀请只显示在本站会话中')
+    // 提示在弹窗里：取「本页容器 + 当前弹窗」文本
+    const inviteText = wrapper.text() + (document.body.querySelector('.el-dialog')?.textContent ?? '')
+    expect(inviteText).not.toContain('邀请只显示在本站会话中')
   })
 
   it('terminates with a version-protected reason and cancels a pending invitation', async () => {

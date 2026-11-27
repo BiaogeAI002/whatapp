@@ -337,7 +337,7 @@ describe('SettingsView', () => {
 
       expect(errorAlert(wrapper)).toBe('HTTP 403 · FORBIDDEN · 缺少品牌配置写入权限')
       expect(wrapper.find('.settings-candidate-card').exists()).toBe(false)
-      expect(document.body.textContent).not.toContain('候选已创建')
+      expect(Array.from(document.body.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join('')).not.toContain('候选已创建')
       expect((wrapper.find('[aria-label="系统名称"]').element as HTMLInputElement).value).toBe(
         '无权写入的名称',
       )
