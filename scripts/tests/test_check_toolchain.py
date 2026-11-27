@@ -49,6 +49,25 @@ class CheckToolchainMissingTest(unittest.TestCase):
         self.assertIn("缺 1 项工具", result.stderr)
 
 
+    def test_non_executable_tools_exit_2(self) -> None:
+        """在 PATH 里但 chmod 644：`command -v` 仍返回 0，必须靠 -x 抓住（否则真跑 126）。
+
+        这是 2026-11-28 测试QA 打出来的假绿：只判名字可解析时脚本 exit 0，
+        后面真调 `uv --version` 是 Permission denied / 126，与"代码红"又混成一团。
+        """
+        with tempfile.TemporaryDirectory() as bindir:
+            for name in ("uv", "pnpm"):
+                stub = Path(bindir) / name
+                stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                stub.chmod(0o644)
+            result = _run(SCRIPT, bindir)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("ENV: uv 在 PATH 但不是可执行文件", result.stderr)
+        self.assertIn("ENV: pnpm 在 PATH 但不是可执行文件", result.stderr)
+        self.assertNotIn("不在 PATH", result.stderr)
+        self.assertIn("缺 2 项工具", result.stderr)
+
+
 class CheckToolchainPresentTest(unittest.TestCase):
     def test_both_tools_present_exit_0(self) -> None:
         with tempfile.TemporaryDirectory() as bindir:
