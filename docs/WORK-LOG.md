@@ -1,5 +1,46 @@
 # 文档工作记录
 
+## 2026-11-27：`LayoutView`/`RolesView` 函数缺口补测（`243d29e` → `809da49`，test-only +179）——**先合后验，记录在案**
+
+- `main@809da49`（merge commit，父 `1652f70` + `243d29e`）：2 个测试文件合计 **+179/−0** ——
+  `vue/admin/tests/LayoutView.test.ts`（**新建**，128/0）、`vue/admin/tests/RolesView.test.ts`（51/0）；
+  blob 分别是 `b7361ee6e7b13be9e4abea9b8a40867c6371d631`、`33deaad5e920d5640e920bfecd48a4b28acca2bb`。
+  **test-only，产品 0 行**（`vue/admin/src`、`packages`、`Service/app` 的 `--numstat` 空输出）。
+  落地树 `24481d8c74272d887c92b34dab36d5dd5bebe07b`。
+- 用例数（我读文件数的）：`it(` **6**（LayoutView）+ **5**（RolesView）= **11**；与 QA 独立计数的 `Tests 11 passed`
+  对得上，不是两套数。
+- **合并顺序违规，必须记**：这笔在**没有任何 QA 计数**时就合入了（Chief 已认账：`main@{23:35:59}` 用它自带的
+  `merge 243d29e`，与 `1652f70` 只差 1 秒）。规则 ② 的例外是「test-only **且**产品 0 行**仍需 QA 计数**」，
+  不是免计数。事后 QA 在树 `24481d8c` 上跑出 **`Test Files 2 passed (2)` / `Tests 11 passed (11)` / exit 0**、
+  两个 blob 与 main 一致，**结果无害，但顺序违规是事实**；记在这里，避免「先合后验」变成习惯。
+- 未独立验证的（**不得写成已验证**）：FE2 自报的函数覆盖 `LayoutView 9/12`、`RolesView 13/17`；
+  这两个数的复现口径是 `cd vue/admin && vitest run --coverage --coverage.reporter=json-summary`
+  后读 `coverage/coverage-summary.json` 的 `functions` 字段，但**那份 json 在工作树里、树已清掉**，
+  所以要写进文档必须在下次全量重绑时重跑，不许引用旧树内路径。
+- 证据：QA 计数日志在仓库外（`/var/tmp`、Bot workspace）→ **仓库外本机私有底稿，仓库内不可复核**；
+  仓库内可复核的是 `--numstat`、两个 blob、树值与 `it(` 计数。
+- not_run：我本人未跑 vitest；函数覆盖两个分数未复核。
+- 合并：`809da49`（`main`）。
+
+## 2026-11-27：结案——`40 − 38 = 2` 不是「契约多声明」，是「按处计数 vs 按 operation 计数」（我上条 `6dd5c3d` 的「未决」作废）
+
+- 我上一条（`6dd5c3d`，落地 `95787bd`）把 `契约声明 40 / 代码调用 38` 的差 2 记成「**未决、在飞**」。
+  现在结掉：**契约没有多声明**，是**计数粒度不同**。
+- 机制（我本人在 `main@95787bd` 上逐行核过，行号是我实测的）：
+  `Service/app/modules/web_support/api.py:107` 定义 `_transition(...)`，其内部 `:116`
+  `expected_version = _if_match_version(request)`；而 `wait`、`resolve`、`close` 三个 handler 分别在
+  **`:200` / `:211` / `:222`** `return _transition(...)`（计划Plan 报的是 `:199/:210/:221`，**差一行**，
+  不影响结论）。于是**一处 helper 调用对应 3 个 operation** ⇒ **`40 = 38 − 1 + 3`**。
+- 复算锚点（我现场跑的）：`git grep -c '_if_match_version(request)' -- Service/app` 汇总 **38**；
+  契约里 `responses` 含 `428` 的 operation **40**。与 DEBT-LEDGER `G10` 那句
+  「`web_support` 的 `wait/resolve/close` 经同文件 `_transition` 间接可达」一致。
+- **口径后果**：以后写覆盖率必须带分母来源——「**契约声明 40（operation 数）**」与「**代码调用 38（处数）**」
+  是两个量纲，`24/40` 与 `21/38` 并存不是矛盾。本条不改变 `24/40` 的已覆盖数。
+- 本条只改 `docs/WORK-LOG.md`；验证：`TMPDIR=/var/tmp make docs-check` → exit **0**
+  （`traceability_paths_checked` 267、三个列表均 `[]`）；条目数 **285**（283 → 285，两条一起写）。
+- not_run：我本人未跑 pytest；「24」仍未复核（静态口径）。
+- 合并：not_run（本条为独立分支，写作时未合）。
+
 ## 2026-11-27：428 覆盖率口径定稿——契约声明 40 / 代码调用 38 / 已覆盖 24（旧 `16/38`、`21/38` 是分母不同，不是算错）
 
 - **一句话口径（以后只按这套写）**：分母用**契约声明 40**，已覆盖 **24**（含 `1421315` 的 settings 两笔，
