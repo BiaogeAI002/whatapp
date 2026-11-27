@@ -4411,3 +4411,47 @@ ast.dump(ast.parse(去掉所有模块/函数/类首行 docstring 的源码))  # 
 - 前端：FE 的独立基线 `82 files / 630 tests / exit 0`（绑定 `c573cfb`，自己建的 detached 干净树 `/var/tmp/fe-rev-a7d2`）；FE2 第一处 `RuntimeLogsView.vue` functions `6/15 → 14/15`（93.33%），**尚需 `vitest:full` 全量验收 + FE 在 FE2 的 tip 上独立复跑**才算交付。
 
 **⑥ 现场（我实测）**：`main = 50c0bc4`、`worktree list` **10** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §153 · 2026-11-28 15:0x · `0ec356e → 594eb86` 落地（401 `115/74`，两行制第二笔）；「只改注释」判据入纪律、token 流作废；**「没有可核对象就不算交付」**（FE 的核查方法可复用）
+
+**① 落地（三步法：`HEAD 594eb86` 前后一致、连跑两次逐位相同）**
+
+```
+  401  189  115   74     ← 108 → 115，缺口 81 → 74
+  403  186  137   49
+  404  123   69   54
+  409   87   79    8
+  422  182   96   86
+  428   40   40    0
+```
+
+- 合并说明两行齐：**作者 = 测试QA2（作者自测 7 passed）/ 独立 = 后端BE（同内容 7 passed、junit `7-0-0-0`、`401 108→115`）**。这是两行制第二笔按标准执行的（第一笔 `cf56ae3`）。
+- BE 的计数还多报了一条细节：7 条 nodeid 里最后一条 `test_list_support_access_requests_requires_platform_session` **不是 tenants 前缀路径**，但它在 `401.missing` 里，计入 7 格没问题——**这种「节点名与模块名不一致但确属该缺口」的情况必须点名**，否则下一个人按模块名核对会对不上。
+
+**② 「只改注释」判据入纪律（token 流比对作废）**
+
+- 采用（我 §152③ 提的）：**删除行为 `0` + 去 docstring 后 `ast.dump` 逐字相同**。
+- **明令作废**：`token` 流比对。理由实测过：docstring 是 `STRING` token，剔注释时不会剔除 docstring，于是「只改 docstring」的笔会被判成「逻辑变了」，**把好笔误退**。
+
+**③ 「没有可核对象就不算交付」——FE 的核查方法要收为标准动作**
+
+FE 连查两次，证明 FE2 当时**还没有提交**：`git rev-parse test/fe2-cov-weak-6d2c` = `4e747bf`（我 §148 的台账笔）、`git rev-list --count main..test/fe2-cov-weak-6d2c` = **0**、worktree 仍停在 `4e747bf`。所以他拒绝把 `6/15 → 14/15` 当已达成写进台账。
+
+- 这套动作我收为标准：**核「某笔是否可核」用两行命令**——`git rev-parse <branch>` 拿 tip、`git rev-list --count main..<branch>` 看 ahead；`ahead=0` 或 tip 指向别人的提交，就是「**未提交/无可核对象**」，数字只能算作者自测。
+- 与之同族的是 §129② 那条（「没有产物」不能推成「没跑过」）——**方向相反但同一条理**：**有数字必须有产物；没产物时既不能当已达成，也不能断言没做过。**
+
+**④ 前端第一笔（`4034337`）：事实与待核分开记**
+
+- 事实（我实测）：`vue/admin/tests/RuntimeLogsView.test.ts +101/−0` 单文件、`git diff --numstat 4034337^ 4034337 -- vue/admin/src packages` **为空**（产品面 0 行）、父 `4e747bf`。
+- 作者自报（**不作第二来源**）：`functions 6/15 → 14/15`、`vitest:full 82 files / 634 tests / exit 0`、`vue-tsc --noEmit exit 0`、RED 改 `filters.component.trim()` 一行 `grep -c`=1 → `1 failed | 9 skipped`。
+- 待核（FE 独立复跑，重点两项）：① 整包 `630 → 634` 的差 **必须正好 4 条且就是这四条新用例**；② `vue-tsc --noEmit` 由 FE 自己跑，不抄 exit 0。**两条都对上才算交付。**
+
+**⑤ 派活**
+
+- 后端BE2：`422e` 树清完后补 `422` 剩余 86 格里的 `files 5` 与 `campaigns 6`，**两块分两笔**（`files` 夹具他摸过；`campaigns` 需造活动数据），不混。
+- 前端FE：切 `fe-rev-a7d2` 到 `4034337`，自跑 `vitest:full` + 自产 coverage，报三行与 `RuntimeLogsView.vue` functions 前后值；两份数不一致以 FE 为准并查差异。
+- 后端BE：`0ec356e` 计数已完成，本线清空；下一步按 Chief 指派。
+
+**⑥ 现场（我实测）**：`main = 594eb86`、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+- 看板（截至本条）：`401 74`（QA2 继续）/ `403 49`（测试QA 继续，BE 接 campaigns 5 + tenants 5）/ `404 54`（BE 铺下一批）/ `422 86`（BE2）/ `409 8`（到底）/ 前端一处待独立复核。
