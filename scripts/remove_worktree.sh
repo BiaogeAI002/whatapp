@@ -65,6 +65,10 @@ done < <(ls /proc | grep -E '^[0-9]+$')
 echo "   ② /proc/*/cwd 命中 = 0"
 
 # ③ HEAD 是 main 祖先 或 已登记可删
+# 2026-11-28 改：单独「祖先=yes」不足以放行——新建但未提交的树 dirty=0 / cwd=0 / HEAD==main，
+# 三条判据全过，与「合完没自清」形态完全一样，脚本 ④ 会照删正在写的树（已实际发生一次）。
+# 现在只留两条通路：① 已登记进 main 的 BRANCH-ARCHIVE.md；② 作者本人在自己回合点名
+# （WA_AUTHOR_APPROVED=1）。未登记又没点名的一律拒绝，即使它看起来像空壳。
 ancestor=no
 git -C "$REPO" merge-base --is-ancestor "$head_sha" main && ancestor=yes
 registered=no
@@ -80,10 +84,16 @@ if git -C "$REPO" cat-file -e "main:$ARCHIVE_PATH" 2>/dev/null; then
     if [ "$line" = "$real" ]; then registered=yes; break; fi
   done <<< "$archive_text"
 fi
-if [ "$ancestor" = no ] && [ "$registered" = no ]; then
-  fail "前置③ HEAD ${head_sha:0:12} 不是 main 祖先，且该路径未登记在 main:$ARCHIVE_PATH"
+author_approved="${WA_AUTHOR_APPROVED:-0}"
+if [ "$registered" != yes ]; then
+  if [ "$ancestor" != yes ]; then
+    fail "前置③ HEAD ${head_sha:0:12} 不是 main 祖先，且该路径未登记在 main:$ARCHIVE_PATH"
+  fi
+  if [ "$author_approved" != 1 ]; then
+    fail "前置③ 该路径未登记在 main:$ARCHIVE_PATH，且未由作者点名（WA_AUTHOR_APPROVED=1）：祖先=yes 不再单独放行，避免误删刚建未提交的树"
+  fi
 fi
-echo "   ③ HEAD ${head_sha:0:12} 是 main 祖先=${ancestor} / 已登记=${registered}"
+echo "   ③ HEAD ${head_sha:0:12} 是 main 祖先=${ancestor} / 已登记=${registered} / 作者点名=${author_approved}"
 
 # ③b 解链依赖软链（G12，2026-11-28 实测踩了 5 次）：
 #   ① 判据把 node_modules / Service/.venv 当「依赖」放过，但 `git worktree remove`
