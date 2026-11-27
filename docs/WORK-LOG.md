@@ -1,5 +1,104 @@
 # 文档工作记录
 
+## 2026-11-27：`planned` 就绪度表按「四选全 A」更新 T13 口径（`2310652` → `f786350`）
+
+- `main@f786350`（merge，父 `0cf48f4` + `2310652`）：1 文件
+  `docs/delivery/PLANNED-READINESS.md` **+9/−7**。内容：T13 改「DEC06 已定为 A（不交付结账、
+  仅保留原型）→ 不进入编码」；「只有三个需要拍 DEC」→「还待拍的是两个」（T11 缺 DEC09、
+  T08/T09 缺 DEC08）；T15 的 `conditional_release_dependencies` 说明按 T13 退出编码收窄。
+  只改正文措辞与表格，**DEC 状态、任务状态、API 路径计数均未改**。
+- 验证：我在 `main@f786350` 上 `TMPDIR=/var/tmp make docs-check` → `traceability_paths_checked`
+  **267**、`missing_traceability_paths: []`、`errors: []`、**exit 0**；`grep -c 'T13 缺 DEC06'`
+  → **0**（旧措辞清干净；全页剩的 DEC06 提法都是「已定为 A / 已批准列表不含」的正向表述）。
+- 证据：`git show --numstat f786350` → `9 7 docs/delivery/PLANNED-READINESS.md`；docs-check JSON
+  当次输出（267 路径 / 0 missing / 0 errors）。Plan 合后回执同口径（267/0/0）。
+- not_run：无测试项（docs-only）。
+- 合并：`f786350`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-27：记录 DEC 四选全 A 的选择（非批准）（`a7e894a` → `0cf48f4`）
+
+- `main@0cf48f4`（父 `9b7e6e0` + `a7e894a`）：2 文件 **+14/−1** —
+  `docs/product/DECISIONS.md` **+13**（文末新增「2026-11-27 选项拍板记录（非批准）」小节）、
+  `docs/delivery/TASKS.md` **+1/−1**（T13 行改「DEC06 已定为 A → 不进入编码」）。
+- 口径边界（记死）：DEC06=A 不交付结账、仅保留原型，**DEC06 仍 `未批准`**、T13 保持
+  `planned`；DEC07=A 邮件优先补 SMTP 证据，**真实 SMTP 仍 `not_run`**（无凭证，不得写成
+  已验）；DEC08/DEC09 同批选择**不改变 `pending`**；本节不构成批准、不解锁任何编码切片，
+  `traceability.json`/DEBT-LEDGER 未动。
+- 验证：`main@f786350` 上 `TMPDIR=/var/tmp make docs-check` → 267 路径 / `errors: []` / **exit 0**
+  （该笔合后由我复跑；docs-only 无测试项）。
+- 证据：`git show --numstat 0cf48f4` → `1 1 docs/delivery/TASKS.md`、`13 0 docs/product/DECISIONS.md`。
+- 合并：`0cf48f4`；`origin/main` 仍 `cbeba4f`。
+
+## 2026-11-27：归档表登记 `fix-fe-page-tests-5`（`05aea5b` → `9b7e6e0`）
+
+- `main@9b7e6e0`（父 `04d560f` + `05aea5b`）：`docs/delivery/BRANCH-ARCHIVE.md` **+1**，第 325 行
+  记 `fix-fe-page-tests-5 @ 61f89c5 → merge 04d560f`（3 文件 +471、测试-only、Arch PASS、
+  QA 467 passed），并记被取代的两版 `9430a24`（任意目标未测）、`736c14b`（选择器 vs 同名
+  文本框）**均 Arch FAIL、未合入**；指针保留，等用户点头才删。
+- 验证：`TMPDIR=/var/tmp make docs-check` → 267/0、**exit 0**（docs-only）。
+- 证据：`git show --numstat 9b7e6e0` → `1 0 docs/delivery/BRANCH-ARCHIVE.md`；
+  `sed -n '325p' docs/delivery/BRANCH-ARCHIVE.md`。
+- 合并：`9b7e6e0`。
+
+## 2026-11-27：FE Egress/Resource/Billing 三页状态机测试（`61f89c5` → `04d560f`）
+
+- `main@04d560f`（父 `b92c197` + `61f89c5`）：3 文件 **+471/−0**，全部在 `vue/admin/tests/`：
+  `EgressView.test.ts` **+216**、`ResourceView.test.ts` **+147**、`BillingView.test.ts` **+108**
+  （合计 13 条）。**测试-only**：`header.txt` 记 `product_code_diff=0`。
+- 返工链（Arch 两轮 FAIL 照实记）：`9430a24`「任意目标未测」→ FAIL；`736c14b`「选择器与
+  同名自由文本框不可区分」→ FAIL；`61f89c5` 改为展开选择器、比对**实际渲染选项**等于
+  允许清单、选**非默认值**并断言写入本地记录 → PASS。只收紧断言，不改产品代码。
+- 验证（FE 实跑，绑 `61f89c5`）：RED = `EgressView` **2 failed / 2 passed、exit 1**（把
+  `el-select` 换成同标签 `el-input` 并保留默认值 → `expected 0 to be greater than 0`）；
+  GREEN = 三文件 **13 passed、exit 0**；admin 全量 **69 files / 467 passed / exit 0（26.7s）**；
+  `lint_exit=0`、`typecheck_exit=0`；`TMPDIR=/var/tmp`。QA 回执 **467 passed**（归档表 325 行）。
+- 证据：`.agents/evidence/fe-page-tests-5-61f89c5/`（`header.txt`、`red-select.log`、
+  `green-v3.log`、`admin-full-v3.log`、`lint-v3.log`、`typecheck-v3.log`）；前两版 FAIL 日志在
+  `fe-page-tests-5-9430a24/`、`fe-page-tests-5-736c14b/`。
+- not_run：真实后端 E2E、远端 CI（本笔纯前端单测）。
+- 合并：`04d560f`；归档登记 `05aea5b` → `9b7e6e0`。
+
+## 2026-11-27：归档表登记 `fix-fe-page-tests-4`（`80243c1` → `b92c197`）
+
+- `main@b92c197`（父 `7227046` + `80243c1`）：`docs/delivery/BRANCH-ARCHIVE.md` **+1**，第 324 行
+  记 `fix-fe-page-tests-4 @ 527ab9a → merge 7227046`（12 条、3 文件 +397、Arch 复审 PASS、
+  QA 466 passed），被取代的前版 `feec28f` 判 FAIL（同意过滤断言漏检）、未合入；指针保留。
+- 验证：`TMPDIR=/var/tmp make docs-check` → 267/0、**exit 0**。
+- 证据：`git show --numstat b92c197` → `1 0 docs/delivery/BRANCH-ARCHIVE.md`。
+- 合并：`b92c197`。
+
+## 2026-11-27：FE Analytics/Publications/TemplateMarket 三页状态机测试（`527ab9a` → `7227046`）
+
+- `main@7227046`（父 `47a27e1` + `527ab9a`）：3 文件 **+397/−0**、测试-only：
+  `PublicationsView.test.ts` **+134**、`TemplateMarketView.test.ts` **+134**、
+  `AnalyticsView.test.ts` **+129**（合计 12 条）。产品代码 diff **0**。
+- 返工：`feec28f` 首版被 Arch 判 FAIL——访问明细的「同意过滤」断言漏检（改期望值不算数）；
+  `527ab9a` 改成按**真实行**校验：`rows contain /support, not /help, exactly 3 rows` → PASS。
+- 验证（FE 实跑，绑 `527ab9a`）：RED = 去掉 `analyticsDemo.filterVisits` 的同意过滤 →
+  `AnalyticsView` **1 failed / 3 passed、exit 1**；GREEN = **4 passed、exit 0**；admin 全量
+  **69 files / 466 passed / exit 0（23.4s）**（条数与上批相同，因为本笔只改断言）；QA 回执
+  **466 passed**（归档表 324 行）。
+- 证据：`.agents/evidence/fe-page-tests-4-527ab9a/`（`header.txt`、`red-visits.log`、
+  `green-visits.log`、`admin-full-v3.log`）；FAIL 首版日志 `fe-page-tests-4-feec28f/`。
+- not_run：真实后端 E2E、远端 CI。
+- 合并：`7227046`；归档登记 `80243c1` → `b92c197`。
+
+## 2026-11-27：`API-CONTRACT` 补 422 声明覆盖口径说明（`7eb2d1b` → `47a27e1`）
+
+- `main@47a27e1`（父 `f07eeaf` + `7eb2d1b`）：`docs/api/API-CONTRACT.md` **+1/−1**，在「机读工件
+  口径记账」第 ③ 条后追加 **④ 422 声明覆盖（2026-11-27 复核）**：锁工件 **205 个操作全部
+  声明 422**；手写 `OPENAPI-31.json` **203 个**，仅缺 `GET /dashboard`、`GET /products`（锁侧
+  这两条同样无参数、无请求体 → 运行时不产生 422，属**显式白名单省略**，测试把白名单钉死为
+  这两个键）；手写 203 条中 **98 条**用 `$ref: Err422`（含本批新增 12）、**105 条**等价 inline
+  （其中 2 条 description 不同但 schema 同指 `ErrorBody`）；凡 `$ref` 形态 422 必指 `Err422`。
+  **不动机读语义与 205/262 计数**。
+- 验证：`TMPDIR=/var/tmp make docs-check` → `traceability_paths_checked` 267、
+  `missing_traceability_paths: []`、`errors: []`、**exit 0**（该笔合后由我复跑）。
+- 证据：`git show --numstat 47a27e1` → `1 1 docs/api/API-CONTRACT.md`；口径数字来源为守卫测试
+  `Service/tests/integration/contracts/test_handwritten_422_parity.py`（`3f8014c` 合入）与
+  Docs 的只读复核（锁 205 / 手写 203、差集恰为两条白名单）。
+- 合并：`47a27e1`；承接 `f07eeaf`（我的上一笔 WORK-LOG 合入点）。
+
 ## 2026-11-27：手写契约补 12 条 422 声明 + 双向一致性守卫（`300bd1b` → `3f8014c`）
 
 - 候选链：`7a3c490`（手写 OpenAPI 补 12 个漏声明的 422、加双向一致性断言）→ **Arch
