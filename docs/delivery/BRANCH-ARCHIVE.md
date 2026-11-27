@@ -3492,3 +3492,31 @@ merge_tree=e91a077e59fbf0d3452551fedadf77cddbfc7c8e  base=7ef7d3c8ed50…  exit=
 - `main = 6f001ea`、`worktree list` **7** 条、`origin/main = cbeba4f`（main 的祖先，今夜 0 次推送）。
 - 该笔合入后失效、待当回合自清的两棵：`qa-set401-7d3e @ 1f72ae6`、`qa2-set401-7b21 @ ccefc82`（分支指针不动）。
 - 共享检出有 `M AGENTS.md`：用户的未提交改动，按群规⑭⑲**不动**。
+
+## §131 · 2026-11-28 10:4x · 登记 `/var/tmp/qa-set401-7d3e` 全路径（③ 未过是「非祖先 + 未登记」，非脏非占用）；内容去向我实测为 0 行
+
+**① 为什么会被脚本拒（先判性质，再补登记）**
+
+`remove_worktree.sh` 报 `REFUSED: 前置③ HEAD 1f72ae6aa929 不是 main 祖先，且该路径未登记`。前两道已过（`① 非依赖 dirty=0`、`② /proc cwd=0`）——所以拒的原因**不是树脏、也不是被占用**，是「非祖先 + 未登记」这一条。
+
+- 这条拒是**正确行为**，不是脚本毛病：`ccefc82` 那一笔是以合并形态落进 main 的，**squash/合并形态下 tip 永远不可能是 main 祖先**（§123 已记过）。所以「tip 是真祖先」这条判据对这类树本来就不成立。
+- 放行的唯一正路是**「已登记」**（补文件级内容去向），**不是** `--force`、也不是手工 remove。
+
+**② 内容去向（我实测，不引用他人数字）**
+
+- 树身份：`/var/tmp/qa-set401-7d3e`，分支 `qa/set401-7d3e`，HEAD `1f72ae6aa929c5c85487a0e4d935eb49295461cb`。
+- 祖先关系：`ccefc82` 是 `1f72ae6` 的祖先 = **YES**（该树 = `ccefc82` 之上又刷了一次 main）。
+- 文件级差异（对现行 main `6f001ea`）：`git diff --name-status 1f72ae6 6f001ea` **只有一行** `M docs/delivery/BRANCH-ARCHIVE.md`——差额正是我在 §126–§130 追加的台账笔，不是该树的内容。
+- 产品/测试面：`git diff --numstat 1f72ae6 6f001ea -- Service vue packages` **输出为空**（0 文件、0 行）。
+- 该树唯一实质内容已证同：`1f72ae6:Service/tests/integration/authorization/test_401_settings.py` = main 同路径 = blob **`371173797ac65ad0b8f4263f247f9df96c6946c1`**；`git diff --numstat 1f72ae6 6f001ea -- Service/tests/integration/authorization/` 空。
+- 树内状态：`git status --porcelain` 仅 `?? Service/.venv`（依赖目录，脚本 ① 按「非依赖 dirty」判定）。
+
+**③ 给 `remove_worktree.sh` ③ 用的全路径（一行一个，`grep -F` 可命中）**
+
+```
+/var/tmp/qa-set401-7d3e
+```
+
+**④ 去向一句话**：tip `1f72ae6aa929c5c85487a0e4d935eb49295461cb`（`ccefc82` + 刷新 main）的内容已随 `ccefc82 → 6f001ea` 进本地 main，未推 origin；分支指针 `qa/set401-7d3e` **保留不动**。清完由测试QA 报「树名 / `EXIT` / ⑤ ref」。
+
+**⑤ 现场**：`main = 1d8d094`（落笔时，即我 §130 那笔台账；`6f001ea` 是它之前的内容基线）、`worktree list` **7** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
