@@ -1078,3 +1078,20 @@
 - **`schemas.py` 行号速查（防复算错，今晚已经有人按错行号判过一次）**：`:14` 数量上限（`at most 20`）、`:16` **重复键**（`must be unique`）、`:17-18` **key 格式守卫**（`invalid key`）。**删 `:16` 这条用例不会红**，只有 `:18` 会让它红——Arch 这次纠正的就是这一点。
 - **阈值裁定（Chief 2026-11-27）**：`f9150f5` 里 `processes > 1` 改为 **`>= 1`**。理由就是守卫目的本身：`-n 1` 下四行同样静默消失，阈值留在 `>1` 等于给自己留一个静默洞；串行时 `numprocesses` 是 `None`，不会误报。后续小笔由 后端BE2 开，须附两条证据（串行输出与改前逐字节一致、`-n 1` 下出现一行显式 `SKIPPED (xdist controller)`），再由 测试QA 独立跑这两档。
 - **`MembersView` 那条不是「少了一条保护」**：`OnlineMemberView`（`identity/schemas.py:154`）只有 `id` / `display_name` / `last_seen_at` / `session_count`，service 的 SELECT 也只取这四列，服务端根本不返回 token，所以原断言恒真、删除不损失可失败场景。要把它变成真守卫，最小修法是往 fixture 注入 `token` 再断言不渲染；不加不阻塞。
+
+## 四十八、2026-11-27 夜间归档（`>=1` 阈值五档实测 + 测试QA 临时树）
+
+| 目录 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `/var/tmp/qa-c1n-3e18`（测试QA 临时树，detached） | `b29a26830fea9c06dc3d27a809c65efae89e78e0`，树 `5aba9d5ea4f96cdb8bb76e83ed782a16298870f1` | 临时合并树 = `main@f34ae70` + `c6b6899b`；我复算 `git merge-tree --write-tree f34ae70 c6b6899b` 得**同一棵树 `5aba9d5e`** ⇒ 无独有内容，只为阈值五档实测存在。 | 无独有内容·可清 | |
+
+- **`>=1` 阈值的五档实测（测试QA，绑树 `5aba9d5e`，全部走闸门；xdist 用 `uv run --with pytest-xdist` 临时叠加，共享 `Service/.venv` 与 `pyproject`/`uv.lock` 0 行改动）**：套件 `tests/integration/retention`（9 例，用 `clean_tables`）
+  | 档 | 跑法 | 结果 |
+  | --- | --- | --- |
+  | A | 串行·改前（main 版 conftest） | `9 passed` / 18.82s / exit 0，四行全 `[]` |
+  | B | 串行·改后 | `9 passed` / 14.64s / exit 0，四行全 `[]`；**A/B 归一化耗时后 diff 为空**（未归一只有 `in N.NNs` 一行不同） |
+  | C | `-n 1`·改后（`>=1`） | `9 passed` / 17.82s / exit 0；**`SKIPPED` 恰好 1 行**，`每例清表` 0 行 |
+  | D | `-n 1`·改前（`>1`） | `9 passed` / 16.24s / exit 0；`SKIPPED` 0 行 |
+  | E | `-n 0`·改后 | `9 passed` / 14.29s / exit 0；`SKIPPED` 0 行，四行全 `[]`（**不误报**） |
+  **C/D 差异只有那一行 `[clean_tables] SKIPPED (xdist controller)`** ⇒ 阈值 `>=1` 的必要性被数据钉死；E 档证明 `-n 0` 不受影响；A/B 证明串行逐字节不变（只差耗时行）。
+- **合并前必须改注释（Chief 定，后端BE2 执行）**：`Service/tests/conftest.py:122-123` 仍写着「手工 `-n>1` 时…」「`-n 1` 与改前一致（零行）」，在 `>=1` 下已与代码矛盾（C 档实测 `-n 1` 就是打一行）。**只改注释、不许碰阈值与逻辑**，回执要带注释行 diff + C 档与串行两档复跑。
