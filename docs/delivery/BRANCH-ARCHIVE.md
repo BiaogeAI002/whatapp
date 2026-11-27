@@ -6887,3 +6887,41 @@ RED 两次各摘一处、各只红一组：① patch 摘点 → `'NoneType' has 
 ```
 
 **④ 现场**：`main = f6ab819`（本节提交前）；`/` 69% / 可用 54G。
+
+## §218 · 2026-11-28 10:5x · **闸门已装进 main**：`e331c8f1` → `b0fbf9f`（裸 merge，唯一自举例外）；归档登记行；此后三笔一律过闸门、单笔停
+
+**① 装闸门（本笔是自举例外，事后不再允许裸 merge）**
+
+```
+e331c8f1 → b0fbf9f（--no-ff）
+scripts/merge_one.sh  101/0（新增）  100755  4802 B  sha256 2a0315a38c3f6434…（与 BE 报的逐字一致）
+装前 main 上无此文件；merge-tree(main 1316af6, tip) exit 0；产品面 0 行
+自举理由：闸门装进 main 之前它自己不存在，无法用闸门合自己
+```
+
+- 前置四项（BE 第二人，按定稿版 `e331c8f1`）：A 该放（`MERGED` 且 `main_after` 变了）、B 该拒（紧接 A、3 秒前是 merge → `exit 2`、**main 前后同 SHA**）、C 例外（`WA_BATCH_OK=1` 放行 + WARN）、D worktree 内 `exit 2` 且**提示由根校验给出**（证明校验在分支校验之前）。
+- BE 另如实报：D 第一次 `EXIT=127` 是取证方式问题（linked worktree 里没有那个未跟踪文件），**不是脚本缺陷**——记在这里，免得后来人把它当缺陷复现。
+
+**② 归档登记行（`remove_worktree.sh` ③ 是「按行精确比对」，所以下面每行必须只有路径本身，不许带前缀后缀）**
+
+```
+/var/tmp/fe-mergegate-6d21
+```
+
+- 该行登记后，FE 可按 `scripts/remove_worktree.sh /var/tmp/fe-mergegate-6d21` 清除并回 `EXIT`/`GONE`；未登记时只能走 `WA_AUTHOR_APPROVED=1` 作者点名通道。
+- 判据提醒（脚本注释里已写）：**子串匹配会误放**（`/var/tmp/x-OLD` 会把 `/var/tmp/x` 判成已登记），所以这里用精确行；以后登记任何树都照这个格式单独一行。
+
+**③ 后续三笔（Chief 定序，一律过闸门、每笔之间停一下报回执，不连）**
+
+```
+1) 40041ac  401 +4  → 165/24   （双签齐：BE2 核，numstat 34+35=69）
+2) 1b7a8a6  401 +3  → 164/25   （双签齐：BE2 核，numstat 49/0，锚点 identity/api.py:245）
+3) f68a308  403 +2  → 174/12   （双签齐：QA2 核，两个落点分开验：reject 摘门→200、export 摘门→409 业务门）
+```
+
+- 每次调用形如 `bash scripts/merge_one.sh <SHA>`；**闸门自身会拒绝 120 秒内的连续 merge**——这正是「每笔停一下」的执行机制，不要用 `WA_BATCH_OK=1` 绕过它。
+- **裸 `git merge` 从此禁用，含 Chief**。
+
+**④ 队列状态（`main = b0fbf9f`）**：`40041ac`/`1b7a8a6`/`f68a308` 三笔已核待合（按③顺序）；`f42ceea`（404 campaigns 两格）待 BE2 核；`4c0aed4`（403 contact-imports 两格）待 BE 核。
+
+**⑤ 现场**：`main = b0fbf9f`；`/` 69% / 可用 54G。
