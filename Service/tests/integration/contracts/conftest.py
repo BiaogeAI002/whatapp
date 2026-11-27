@@ -6,6 +6,10 @@ root conftest 的 ``clean_tables`` 每个用例对 84 张表逐条执行 ``TRUNC
 等价——每个用例开始前表为空，无需重置自增计数器。同一连接内批量 DELETE 实测 0.063s。
 
 作用域仍为 function 级，隔离语义与 root 版本一致；仅本目录生效，其他目录保持原样。
+
+若将来 schema 新增 AUTO_INCREMENT 列，DELETE 不会重置自增计数器，本覆盖即失效，
+必须改回逐表 TRUNCATE（或显式重置自增），否则用例之间会因自增值延续而互相污染。
+当前校验：`grep -rn "AUTO_INCREMENT\|autoincrement=True" Service/app Service/migrations` 为 0 处。
 """
 
 import pytest
