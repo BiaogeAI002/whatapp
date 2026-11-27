@@ -38,8 +38,12 @@ def _headers(
     return value
 
 
-def _issue_key(client, actor: dict, connections: list[dict]) -> str:
-    """签一把真实 key：负向与正向对照都用它，避免「不存在」抢在权限门前。"""
+def _issue_key(client, actor: dict, connections: list[dict]) -> tuple[str, str]:
+    """签一把真实 key：负向与正向对照都用它，避免「不存在」抢在权限门前。
+
+    返回 (key_id, prefix)：prefix 是 rotate 独有的可观测信号——`revoke` 只会
+    让 version 自增，`version == 2` 单看不能证明「轮换过」。
+    """
     body = {
         "name": f"403 perm key {uuid.uuid4().hex[:8]}",
         "scopes": ["connections.read"],
@@ -54,7 +58,8 @@ def _issue_key(client, actor: dict, connections: list[dict]) -> str:
         headers=_headers(actor["csrf"], idempotency_key=f"perm-key-{uuid.uuid4().hex[:12]}"),
     )
     assert created.status_code == 201, created.text
-    return created.json()["data"]["key"]["id"]
+    key = created.json()["data"]["key"]
+    return key["id"], key["prefix"]
 
 
 def _assert_permission_denied(response) -> None:
@@ -70,7 +75,7 @@ def test_revoke_api_key_requires_revoke_permission(
 ):
     owner = developer_operator()
     connections = make_developer_connections(owner["tenant"]["id"], count=1)
-    key_id = _issue_key(client, owner, connections)
+    key_id, _prefix = _issue_key(client, owner, connections)
 
     # 同租户、缺 api_keys.revoke：CSRF 合法、key 真实存在，只差这一个码
     limited = developer_operator(
@@ -92,7 +97,7 @@ def test_rotate_api_key_requires_rotate_permission(
 ):
     owner = developer_operator()
     connections = make_developer_connections(owner["tenant"]["id"], count=1)
-    key_id = _issue_key(client, owner, connections)
+    key_id, created_prefix = _issue_key(client, owner, connections)
 
     limited = developer_operator(
         tenant=owner["tenant"], codes=("api_keys.read", "api_keys.create", "api_keys.revoke")
@@ -118,7 +123,12 @@ def test_rotate_api_key_requires_rotate_permission(
         ),
     )
     assert allowed.status_code == 200, allowed.text
-    rotated = allowed.json()["data"]["key"]
-    # 轮换保留 key 身份、只换 secret（`developer/service.py:313-316`）：版次 +1 才是旋转成功的证据
+    body = allowed.json()["data"]
+    rotated = body["key"]
+    # 轮换保留 key 身份、换 prefix/secret 并 version +1（`developer/service.py:313-316`）。
+    # 单看 version==2 不够：`revoke` 同样自增，所以必须断言 rotate 独有的 prefix 换新，
+    # 以及明文 secret 只在轮换响应里下发（secret_available=true）。
     assert rotated["id"] == key_id
     assert rotated["version"] == 2
+    assert rotated["prefix"] != created_prefix
+    assert body["secret_available"] is True
