@@ -207,3 +207,38 @@ def test_claim_without_if_match_is_428_not_state_conflict(client, web_support_se
     assert with_version.status_code != 428, with_version.text
     assert with_version.status_code == 409, with_version.text
     assert with_version.json()["error"]["code"] == "STATE_CONFLICT"
+
+
+def test_transfer_without_if_match_is_428_not_state_conflict(client, web_support_setup):
+    """缺 If-Match 必须在版本检查处返回 428，不能被「不是负责人」的 409 抢先。
+
+    service.transfer_conversation 里 _expect_version 在 _expect_assignee 与
+    status 守卫之前；若有人把顺序对调，这条会静默变成 409。
+    """
+
+    conversation_id = web_support_setup["conversations"][0]
+    member_a = web_support_setup["switch"](web_support_setup["actors"]["member_a"])
+    claimed = client.post(
+        f"/api/v1/visitor-conversations/{conversation_id}/claim",
+        headers=_headers(member_a["csrf"], version=1),
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json()["data"]["assignee_id"] == member_a["member_id"]
+
+    member_b = web_support_setup["switch"](web_support_setup["actors"]["member_b"])
+    url = f"/api/v1/visitor-conversations/{conversation_id}/transfer"
+    body = {"membership_id": member_a["member_id"]}
+
+    missing = client.post(url, json=body, headers=_headers(member_b["csrf"]))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.post(url, json=body, headers=_headers(member_b["csrf"], version=2))
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.status_code == 409, with_version.text
+    assert with_version.json()["error"]["code"] == "STATE_CONFLICT"
+
+    headers = [*_headers(member_b["csrf"]).items(), ("If-Match", '"2"'), ("If-Match", '"3"')]
+    multiple = client.post(url, json=body, headers=headers)
+    assert multiple.status_code == 400, multiple.text
+    assert multiple.json()["error"]["code"] == "INVALID_REQUEST"
