@@ -1,5 +1,24 @@
 # 文档工作记录
 
+## 2026-11-28：前端现行用例数改为 `642`（绑 `24cdae8`）——`593`/`630` 一并作废，`230` 不是文件数
+
+- 现行：`Test Files 82 / Tests 642 / failed 0 / failedSuites 0 / success true`，绑 `main@24cdae8`；
+  产物 `/var/tmp/chief-final-admin.json`（212081 字节，sha256 `63e5a7734bdee5f8…`，
+  `startTime 2026-11-28T03:50:35+08:00`）。我读该 json 实测：`numTotalTests 642`、`numPassedTests 642`、
+  `testResults 82`、**`numTotalTestSuites 230`**。
+- 作废：`593 @ 3a15411`（我 `6dd5c3d` 那条里的「现行值」）与 `630 @ 5d84e38`（覆盖率文档旧节）都不再是现行。
+  覆盖率文档的落点是 `aad966d`（`+10/−1`，本条写作时**尚未合入 main**）：那边只让 `642` 一节挂「现行值」，
+  `630` 节标题已改「用例数已被取代（百分比仍有效）」。
+- **两个数字坑**：① `numTotalTestSuites = 230` 是 **describe 块**计数，**不是文件数**——文件数只认
+  `Test Files 82` 或 `git ls-tree -r --name-only vue/admin/tests | grep -c '\.test\.ts$'` = 82；
+  照抄那个字段会得出「230 files」。② **百分比没有重测**：前提是 `vue/admin/src` 与 `packages`
+  自 `5d84e38` 起 0 行改动，所以 lines 93.06% / branches 85.09% / functions 75.22% 仍有效，
+  但只能标「该代码面时点」，**不得写「已同步」**。
+- 证据：json 在仓库外（**本机私有底稿，仓库内不可复核**）；仓库内可复核的是测试文件数 82
+  与 `git diff --numstat 68ee63b 82248e9 -- vue/admin packages` = **0 行**。
+- not_run：我未跑 vitest；`642`/`82` 为产物值（json 字段本身我核过）。
+- 合并：随本分支（`docs-wl-7lines`），与下面七条同批。
+
 ## 2026-11-28：负向覆盖口径切换——401/403/404/409/422 改「可达口径」，与 v3 声明口径的数**不可并列**
 
 - 口径变了，不是数变了：门禁现在用 `scripts/check_negative_coverage_status.py`（**可达口径**：分母只算
