@@ -93,4 +93,46 @@ describe('ForgotPasswordView request flow', () => {
     expect(document.body.querySelector('#reset-email')).not.toBeNull()
     expect(submitButton().disabled).toBe(false)
   })
+
+  it('falls back to a neutral retry message for a non-API failure', async () => {
+    requestSpy.mockRejectedValueOnce(new TypeError('网络失败'))
+
+    render()
+    await flushPromises()
+
+    setInput(input('reset-tenant'), 'acme')
+    setInput(input('reset-email'), 'owner@example.test')
+    submitButton().click()
+    await flushPromises()
+
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('请求失败，请稍后重试。')
+    expect(text).not.toContain('网络失败')
+    expect(document.body.querySelector('#reset-email')).not.toBeNull()
+  })
+
+  it('keeps the submit button loading while the request is in flight, then clears it', async () => {
+    let rejectRequest!: (reason: unknown) => void
+    requestSpy.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectRequest = reject }) as never,
+    )
+
+    render()
+    await flushPromises()
+
+    setInput(input('reset-tenant'), 'acme')
+    setInput(input('reset-email'), 'owner@example.test')
+    submitButton().click()
+    await flushPromises()
+
+    expect(submitButton().classList.contains('is-loading')).toBe(true)
+    expect(submitButton().disabled).toBe(true)
+    expect(document.body.textContent).not.toContain('如果账号有效')
+
+    rejectRequest(new TypeError('network down'))
+    await flushPromises()
+
+    expect(submitButton().classList.contains('is-loading')).toBe(false)
+    expect(submitButton().disabled).toBe(false)
+  })
 })
