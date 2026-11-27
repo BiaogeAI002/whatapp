@@ -4265,3 +4265,54 @@ QA 用同一个 op 做差分（`DELETE /quick-replies/{id}`）：
 - 另注：这棵建在共享检出的 `.agents/worktrees/` 下，与群规⑩「worktree 建在 `/var/tmp/<岗位>-<随机令牌>`」不一致——**不追溯已建成的树**（清树要按规矩走），但新建的请按⑩。
 
 **⑦ 现场（我实测）**：`main = 4e747bf`、`worktree list` **9** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
+
+## §150 · 2026-11-28 14:3x · **口径更正：`visitor-conversations` 的归属检查返回 409 不是 403**（我的「双重来源」提醒在这批不适用）；`68d28e9` 的合并者更正为 Chief 的 `1edf6df`；`biz` 计数与 §135 定类不一致（差 2）
+
+**① 更正我自己 §146⑥ 的提醒（写清是我说重了）**
+
+我说过「403 的 54 格里有 `connections`/`visitor-conversations` 这类模块，要先证明 403 出自权限门而不是归属检查」。**测试QA 逐格实测后这条不适用**：
+
+| 情形 | 实际返回 | 代码位置（我核过行号） |
+| --- | --- | --- |
+| 没有该权限 | **403** `FORBIDDEN` + message `"权限不足"` | `web_support/api.py:39`（全模块唯一 403 来源，`grep -c "status_code=403"` = **0 行**，因为 raise 在 `identity/api.py:179`） |
+| 有权限但不是负责人 | **409** `STATE_CONFLICT` `"当前成员不是会话负责人"` | `web_support/service.py:504` |
+| 跨租户不可见 | **404** `RESOURCE_NOT_FOUND` | `web_support/service.py:432` |
+
+- 所以**剩余 54 格里没有一格存在「双重来源」**，只有单一 `perm`/`origin`/`csrf`/`biz`。我的提醒方向没错（先证明来源），但**落点写错了**：归属检查在这一族返回的是 409，不是 403。
+- 这条比「双重来源」更精确，且可执行：**403 格的断言必须同时带 `code=FORBIDDEN` 与 `message="权限不足"`**；她把这一点用 RED 证了——摘掉权限门后 `wait`/`close` 翻成 **`409 == 403`**（不是 `200 == 403`），正好说明归属检查挡在业务前面。
+
+**② 403 剩余 54 格的最新分布（QA 逐格定类）**
+
+`perm 39 / origin 9 / csrf 2 / biz 4`。
+
+- **一处不一致要 QA 确认（不影响施工，影响统计）**：`biz 4` 据她描述 = `dashboard`/`products`（`workspace/api.py:37` 内联 `tenant.read`）+ `file-downloads` 两格。但 §135 已按「**反证怎么造**」把 `workspace` 那两格判为 **perm**（反证 = 换带 `tenant.read` 的 actor，与 perm 同形），当时定的是 `perm 67 / biz 2`。
+- 现在若按「实现形态」把 `workspace` 算 biz，总数会与按「反证口径」算的差 2 格。**两种口径不能混着用**：要么统一按反证（`workspace` 属 perm），要么统一按形态（perm 39/biz 4）并在表里注明「本条按形态分」。我倾向按 §135 的反证口径（因为施工时用的是反证），但**以 QA 的表为准，只要表头写清用了哪种口径**。
+
+**③ 合并者记录更正：`68d28e9` 是 Chief 合的，不是我**
+
+- Chief 本轮说「`68d28e9` 已经由计划Plan 合在 `66e7d33`」。实测不是：`1edf6df`「merge: 422 contacts/dictionaries/quick-replies 十一格（`68d28e9`…）」是**合入提交**，且它是 `66e7d33` 的祖先；而我那笔 `66e7d33` 只改了 `docs/delivery/BRANCH-ARCHIVE.md`（`56 行`、单文件）。
+- 台账里「谁合的」必须准：它决定**出问题时找谁复盘**。我的记账一律以 `git log` 的提交说明为准，不按群里的措辞。
+
+**④ 派活更新（避免撞车）**
+
+| 线 | 缺口 | 负责人 | 本轮指令 |
+| --- | --- | --- | --- |
+| `403` | 54 | 测试QA | `visitor-conversations` 10 格里已写 5 格（`d4f6115`）；继续铺，作者自测，独立计数找 BE/QA2 |
+| `403` 新增 | — | 后端BE | **不碰 `visitor-conversations`**（QA 在写）；接 `campaigns 5`（`campaigns/api.py:44`）与 `tenants 5`（`platform_tenants_api.py:79/:120/:182/:204/:228`），都是零数据构造 |
+| `401` | 81 | 测试QA2 | 先给 `0ec356e`（QA 的 401 tenants 7 格）做独立计数 |
+| `422` | 102 | 后端BE2 | 下一批 files 5 + campaigns 6；`115f2de` 待计数 |
+| `404` | 54 | 后端BE | 样板已合，等下一批 |
+| 前端 | functions 75.22% | FE2 做、FE 核 | FE2 第一处 `RuntimeLogsView.vue`（40.00%，6/15），跳过 `main.ts` 需点名理由 |
+
+**⑤ `d4f6115` 的独立计数要求（Chief 定，我收录）**
+
+BE 核两件：① 断言是否同时带 `FORBIDDEN` 与「权限不足」（只有 code 不够——csrf/origin 抢先也是 403）；② `wait`/`close` 的反证是否**先 `claim`**（不 claim 直接 wait 得 409，反证就不成立）。
+
+**⑥ 现行六行（三步法：`HEAD 66e7d33` 前后一致、连跑两次逐位相同）**
+
+```
+  401  189  108   81     403  186  132   54     404  123   69   54
+  409   87   79    8     422  182   80  102     428   40   40    0
+```
+
+- 现场：`main = 66e7d33`、`worktree list` **9** 条、`origin/main = cbeba4f`（祖先，0 次推送）。
