@@ -1758,8 +1758,8 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 **未销账（挂在这里，别当已完成）**
 
 - `docs/quality/FE-COVERAGE-20261127.md:185` 那句仍原样在 main 上（`git grep -n "没有任何实跑产物" main` 命中 `:185`），需前端FE 一句修正；修完只重跑 `docs-check`，我按当时 main 重算合并树再销。
-- **最后一次全量 `failed=0` 仍是 `c3fea12`（`621 passed`）**。此后没有任何 SHA 有「全量全绿」的依据；台账与回执里不得写「全量通过」，只能写「最后一次全绿在 `c3fea12`」。
-- 同一棵树全量结论不稳定（Chief 一轮 630 全绿、FE 一轮 629+1 红、单文件 9 绿）→ 已登记 `docs/delivery/DEBT-LEDGER.md` 的 `FLK-2`，**待修，不许当已修**。
+- **最后一次「有产物且全绿」的全量是 `c3fea12`（`621 passed`，产物 `fe-cov-c3fea12/results.json`，sha256 `27c1a2dc…`）**。措辞落**产物**上、不落「谁跑过」上：`00:10:39` 那轮 `630 passed` 确实跑过，但没有产物，不能作为可引用的快照。此后没有任何 SHA 有「全量全绿且有产物」的依据；台账与回执里不得写「全量通过」。
+- 同一棵树全量结论不稳定（Chief 一轮 630 全绿、FE 一轮 629+1 红、单文件 9 绿）→ 已登记 `docs/delivery/DEBT-LEDGER.md` 的 `FLK-2`，**待修，不许当已修**。根因方向另记 `TSH-2`（`document.body` 跨文件残留 / 共享 `vitest.setup` 清理），**明早与 FLK-2 一起评估，今晚不开工**。
 
 **428 静态口径（本节为实测值，勿与别处混用）**
 
