@@ -1,11 +1,13 @@
-"""403 负向覆盖：visitor-conversations 剩余五格（transfer / resolve / messages / read / hide-before）。
+"""403 负向覆盖：visitor-conversations 剩余五格
+（transfer / resolve / messages / read / hide-before）。
 
 403 来源同 part1：`app/modules/web_support/api.py:39 _require_permission(actor, permission)`。
 本模块 `status_code=403` 字面量 0 行；归属不通过是 409（`当前成员不是会话负责人`）或 404。
 四类里属 `perm`：反证换同租户、带该权限码的 actor，拿 2xx。
 
 注：本文件的 403 断言同时校验 `message == "权限不足"`——**此处依赖用户可见文案，改文案时同步改这里**
-（另两种 403 文案是 "CSRF 校验失败" 与 "Origin 校验失败"）；写 op 的负向请求都带正确 CSRF 与 If-Match，
+（另两种 403 文案是 "CSRF 校验失败" 与 "Origin 校验失败"）；
+写 op 的负向请求都带正确 CSRF 与 If-Match，
 所以 403 只能是权限门。
 """
 
@@ -82,7 +84,10 @@ def test_transfer_forbidden_without_assign_permission(client, web_support_setup)
         headers=_headers(member_a["csrf"], version=claimed.json()["data"]["version"]),
     )
     assert allowed.status_code == 200, allowed.text
-    assert allowed.json()["data"]["assignee_id"] == web_support_setup["actors"]["member_b"]["member_id"]
+    assert (
+        allowed.json()["data"]["assignee_id"]
+        == web_support_setup["actors"]["member_b"]["member_id"]
+    )
 
 
 def test_resolve_forbidden_without_write_permission(client, web_support_setup):

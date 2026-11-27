@@ -72,7 +72,7 @@ def _no_permission_actor(client, setup, make_user, make_membership) -> dict:
 def test_list_visitor_conversations_forbidden_without_read_permission(
     client, web_support_setup, make_user, make_membership
 ):
-    no_perm = _no_permission_actor(client, web_support_setup, make_user, make_membership)
+    _no_permission_actor(client, web_support_setup, make_user, make_membership)
     denied = client.get("/api/v1/visitor-conversations", headers=ORIGIN)
     _assert_permission_denied(denied)
 
