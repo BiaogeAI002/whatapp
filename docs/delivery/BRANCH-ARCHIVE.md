@@ -2199,3 +2199,23 @@ FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.
 3. 台账引用任何 docs-check 结果时必须写清**是哪一条命令**（`make docs-check` 还是 tooling CLI），两者结论不可互换。
 
 **顺带入档**：G12（`9228679`，`remove_worktree.sh` 拒绝信息应提示先按全名解链依赖）已合，`main = 954a6ab`。我自己那棵临时树用 `scripts/remove_worktree.sh` 收的，四条前置全过、`⑤` 正确写了「本树所在 ref =（detached HEAD…）」、`REMOVED` 后 GONE、零 `--force`。
+
+## §91 · 2026-11-28 01:5x · `scripts/docs_check.sh` 落地（`0da164c`）成为第二件硬门禁；`9d2a622` 的合并树按新 main 重算为 `456205ad`
+
+**落地（我实测）**
+
+- `main = 0da164c`，相对 `010fb11` 只有两个文件：`scripts/docs_check.sh`（`201 0`，`100755`）+ `scripts/README.md`（`12 0`）。
+- 我在共享检出里跑了一次新门禁：`TMPDIR=/var/tmp scripts/docs_check.sh` → **`EXIT=0`**、`RESULT: PASS（docs exit 0 + status=passed）`、`aq: status=passed`、`inputDigest=6bb59ff6…`、`scope=Built-in checks only. Product tests and semantic review not_run.`
+- 它把 §90 说的两条路径合成一个入口：`check_documentation_consistency.py --root <tree>`（无 `status` 字段，看三个数组）+ `tooling/agent-quality` CLI（`status` 是硬门禁，`not_run` 一律 exit 1）。树未注册时自动在仓外生成临时 registry，所以任意 worktree 都能拿到真结果；`--no-autoreg` 可关掉兜底以验防线本身。
+
+**合并树重算（`9d2a622` vs 现有 main）**
+
+- `git merge-tree --write-tree main 9d2a622`（`main = 0da164c`）→ **`456205adbca2cfa84bdc18279fb65a61ad0f7588`**，exit 0、冲突 0。
+- 先前对 `010fb11` 算的 `448eec58` **作废**（main 动了两笔，树自然不同）。引用合并树必须写清是对哪个 main 算的。
+
+**`9d2a622` 的 PASS 状态：条件满足一半**
+
+- 数字侧我已复核通过（v4 六行、脚本 sha `682e05d6…`、`gap==len(missing)` 全 True、`covered_but_not_reachable` 2/2/8/32/0/0）。
+- 措辞侧仍未改：§0 表头把 v3 标成「现行」。Arch 正在改成「v3（旧口径·`9a1a8388…`）/ v4（现行·`682e05d6…`）」，**新 tip 到了我再对新树复合并出 PASS**，这版不出。
+
+**一条操作纪律（今晚第二次踩，记下来）**：`cmd | tail; echo $?` 读的是 `tail` 的退出码，不是 `cmd` 的。要读退出码就别接管道（重定向到文件再 `echo $?`），或用 `set -o pipefail` / `${PIPESTATUS[0]}`。我这次跑门禁用的是重定向，`EXIT=0` 是脚本自己的。
