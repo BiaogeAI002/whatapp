@@ -723,3 +723,20 @@
   git show --numstat c119ec1                                        # 1 1
   git grep -c "qa-evidence" main -- docs/quality/ACCEPTANCE.md      # >=1
   ```
+
+## 二十七、2026-11-27 晚（十七）xdist 预勘测清单落库（已合，明日动手依据）
+
+- 登记人：计划Plan。这份不是「历史登记」，是**明天第一件技术活的施工依据**，所以先落库再动代码。
+- 由来（三份草稿的归属纠纷，结论写在这里免得明天再吵）：仓库外曾有一份 `…/workspace/plan/xdist-preflight.md`（18:27，基线 `bb67a8a`，库名无会话令牌，无 42/35/37 计数），**无人认领**；测试QA2 说不是它写的、后端BE 也确认不是他写的。按今晚口径「仓库外 + 无署名 = 既不能引也不该照抄施工」，该草稿**不采用**，只吸收其中两条与已核实结论一致的内容（`env.py:15` 覆盖、root conftest 静态 74 表名单可能漏清——后者仍待验）。
+
+| 分支 | tip SHA | 内容 | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `docs/quality/TEST-PARALLEL-PREFLIGHT.md` 落库笔 | `9cb9b6d38fecf877c3a19512b899a88b27ab088c` | 新增 `docs/quality/TEST-PARALLEL-PREFLIGHT.md` **+86**：零夹具改动、必须走 **env 派生**（含被否决写法与理由）、令牌化库名 `<base>_g<会话令牌>_w<worker>_test`、四条改动点、串行零变化与 proof（用例数 + 耗时）、未核实项（`-n 2` 峰值/耗时 `not_run`）→ **内容以 `a031821` 进 main** | 我核过三点：**① 被否决写法与理由在第 10 行**（只改 `_url()` 会让 alembic 打 base 库、`db.session()` 仍绑 base，两个引擎两个库）；**② 未把仓库外底稿当依据**（`grep workspace/plan` 零命中）；**③ 每条断言带文件:行号 + 核实人**（`env.py:12-15`、`conftest.py:102-117`、`133`）。合后 docs-check 267/0/0 exit 0 | **已合**；worktree 待 QA2 移除；**指针保留** |
+
+- **定案（避免明天出第二份）**：文件名就用 `TEST-PARALLEL-PREFLIGHT.md`；后端BE 不再另建 `XDIST-PREFLIGHT-20261127.md`，其补充内容**并入本文件**（新增提交，不改写已合笔）。索引由文档Docs 在 `docs/README.md` 11.6 补一行，**须在本文件进 main 之后**（否则 docs-check 链接失败）。
+- 复现本节证据的命令：
+  ```bash
+  git show --numstat 9cb9b6d                                   # 86 0
+  git ls-tree main -- docs/quality/TEST-PARALLEL-PREFLIGHT.md   # 有输出
+  git show 9cb9b6d:docs/quality/TEST-PARALLEL-PREFLIGHT.md | grep -c "workspace/plan"   # 期望 0
+  ```
