@@ -3177,3 +3177,55 @@ merge_tree=3d976c09f672fc465625e754aa84cb969d1353f9  base=2240542c67…  exit=0
 - 末段写方法论备注，说清这一批为什么会出现「不在 main 但不是丢内容」（`v5` 的 `f24ffe2f` 就是标本：修复以 v6 形态 `0d44884` 进 main，单文件逐字比对永远对不上）。
 
 **④ 现场**：`main = 2240542`（我这一节落笔时）；共享检出 dirty=1，只有用户自己的 ` M AGENTS.md`；`be-404-b1`（`e7061a7`）是后端BE 手上唯一在用的树，**合入当回合自清**，分支指针保留。
+
+## §122 · 2026-11-28 07:3x · 基线 `bd8ab43`（`401 76/113`、`422 69/113`）；**我逐条复核了 Arch 那 11 条修正，13 个引用点全部核对通过**；三条纪律入账
+
+**① 落笔时刻先说清**：Chief 这一轮报的是「v8 @ `758723a`」，我落笔时 main 已前进到 **`bd8ab43`**（`855b568` 已合）。两处六行相同，因为 `855b568` 是 docs-only（`11/10`，产品 0 行）。
+
+```
+基线 bd8ab43，扫描器 v8 sha256 0512cacad5089…（我实跑）
+  401  189   76  113
+  403  186   90   96
+  404  123   61   62
+  409   87   79    8
+  422  182   69  113
+  428   40   40    0
+```
+
+两笔落地：`86421f2`（visitor-conversations 11 格）+ `be31fe8`（roles 字面化 `+47/−24`）→ **`758723a`**；`855b568`（引用错行修正）→ **`bd8ab43`**。
+
+**② 我对 Arch 11 条修正的复核（逐条读快照 `3c13a85`，不只看差异文本）**
+
+先验前提：`git diff --stat 3c13a85 main -- Service/app` **为空**——「不是漂移、是引用当时就错行」这条结论就建立在这个空 diff 上，成立。然后逐条对行：
+
+| 文档里的引用 | 快照 `3c13a85` 实测 | 判定 |
+|---|---|---|
+| `announcements/service.py:312-313` | `:312 if row is None:` → `:313 raise … 404` | ✓ |
+| `announcements/service.py:551` | `:550 if row.version != expected_version:` → `:551 raise … 409` | ✓ |
+| `keywords/service.py:1095` | `:1094` 版本比较 → `:1095 raise … 409` | ✓ |
+| `test_announcements_api.py:193-196` / 断言 `:197` | `:193 stopped = client.delete(`…`:196 )` → `:197 assert …== 204` | ✓ |
+| `identity/platform_tenants_api.py:352`（handler `:343`） | `:343 def get_my_domains(`；`:352 tenant_admin.list_domains(` | ✓ |
+| `tenant_admin.list_domains:335` → `:346` | `:335 def list_domains(`；`:345-347 raise`，`:346 status_code=404` | ✓ |
+| `files/api.py:88` / `:58` / `:63` | `:88 def download_private_file`；`:58 def _download_private_file`；`:63 authorize_private_file_download(` | ✓ |
+| `files/downloads.py:65` | `:62-66 raise`，`:65 status_code=404` | ✓ |
+| `identity/api.py:1182`（handler `:1176`） | `:1176 def delete_resource_grant`；`:1182 role_svc.delete_resource_grant(` | ✓ |
+| `role_svc.delete_resource_grant:553` → `:563` | `:553 def`；`:563 raise … 404` | ✓ |
+| `identity/api.py:695` → `member_svc.patch_member:225` → `_require_version:126` → `:132` | `:695 def patch_member`；`members.py:225 def patch_member`；`:126 def _require_version`；`:132 status_code=409` | ✓ |
+| `developer/api.py:111`（handler `:107`）→ `connection_service…:854` → `:867` | `:107 def create_api_test`；`:111 row = connection_service.create_read_connection_api_test(`；`:854 def`；`:867 raise … "连接当前不可执行只读测试" 409` | ✓ |
+| `reset_svc.confirm_reset:107` → `:132-134`（`status_code=409` 在 `:133`） | `:107 def confirm_reset`；`:132-134 raise`，`:133 status_code=409` | ✓ |
+
+**13 个引用点全部核对通过**，跳数与跨文件列也对（`file-downloads` 由 1 跳同文件变 **2 跳跨文件**、`PATCH /members` 由 1 跳变 **2 跳**，其余保持）。PASS 意见：**同意合入**（Chief 已合）。
+
+**一处非阻断的排版瑕疵**（归 Arch，我不动他文件）：文首第 9 行是
+
+```
+**快照 `@ `3c13a85`` 上逐行实测**
+```
+
+反引号套反引号，渲染会断。建议写成 `@ 3c13a85`（单层反引号）或 `@3c13a85`。不影响判据，也不影响 docs-check（它只查路径与结构）。
+
+**③ 三条纪律入账**
+
+1. **审计产出与修正产出必须分开提交**：审计说明「哪里错了、证据是什么」；修正说明「改成什么、依据是什么」。今晚 `NEGATIVE-COVERAGE-CITATION-AUDIT.md`（发现）与 `855b568`（修正）就是样板。理由：合成一笔之后，「发现」和「判断」混在一处，出错时无法分辨是证据错了还是改法错了；两份各自可独立复核。
+2. **§4 判据措辞补严**：每个 op 必须追到 **`raise` / `return status_code=N` 的那一行**，**追到「调用点」不算**。这不是文字问题——`developer/api.py:111` 只是调用，`409` 实际来自 `connections/service.py:867`；只追到调用点，就会把「该 op 会返回 409」写成事实。判据漏洞不补，下一轮审计还会筛出同样两条。
+3. **「RED 做不出来就如实说不产出」是正面样板**：QA 这轮做 `86421f2` 的独立 RED 时，锚点因多行签名没命中，他直接写了「不产出独立 RED，以作者那份为准」。这与「RED 造不出来是发现不是失败」是同一条，**把假红当真红才是事故**。
