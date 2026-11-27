@@ -8550,3 +8550,57 @@ docs-check 我在 tip 快照上跑两口径：PASS，inputDigest a43dd086…（m
 **③ 树**：`qa2-timing-7b3f` @ `e024bd4` 已由作者点名清掉（目录 GONE、`ref qa2-timing-7b3f` 仍指 `e024bd4`），未走机读登记。
 
 **④ 编号说明**：`§248` 是事前留给「pytest 包锁」的（后端BE2 在做，落地后补写），所以先落地的 §249/§250 写在它前面——**有意为之，不重排**。
+
+## §248 · 2026-11-28 07:40 · `cdb1f29` → `7949ad3`：`check-db` 的全量 pytest 经 `wa-test` 执行（「批准后并发安全」补上一格，但仍不是全部）
+
+**① 落地**
+
+```
+07:40:48  7949ad3 ← cdb1f29（merge，父 = 2fb0f6c + cdb1f29）
+文件      Makefile 6c645f3（+7/−1：`export WA_TEST ?= …` + :110 包裹）
+          scripts/require_full_db_approval.sh 7cd7e25（+19/−8：`ALLOW_FULL_DB=1` 后仍要求 `[ -x "$WA_TEST" ]`）
+          scripts/tests/test_full_db_gate.py dcb6585（+145/−1：74 → 80 例）
+产品面    git diff 2fb0f6c 7949ad3 -- Service vue packages = 0 行
+合后六行  两遍逐位相同：401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/83/4 · 422 182/182/0 · 428 40/40/0
+make -n   REQUIRE_MYSQL_TESTS=1 TMPDIR=/var/tmp /home/…/wa-test uv run pytest -q --cov-report=json:coverage.json
+          全文 `uv run pytest` 仍 2 处：check-fast 的 `--no-cov tests/unit` 未被碰；带 `REQUIRE_MYSQL_TESTS` 前缀只 1 处
+```
+
+**② 我独立验的三点（不转述作者）**
+
+```
+export 承重  探针 target 读 recipe 环境：带 `export` → `/home/…/wa-test`；把 `export` 去掉（其余不动）→ **空串**
+             ⇒ export 是承重的；且空串时放行闸 EXIT=2（拒绝），不会退化成「没设就不检查」的静默裸跑
+RED 复刻     `[ ! -x "$wa_test" ]` → `if false`：锚点命中 1 处；10 例里**恰好 1 条红**
+             test_allow_without_usable_wa_test_is_refused，4 个子例 unset / nonexistent / non_executable / empty
+             其余 9 绿；原件 sha256 c62e0dd7…、改后 4b59196b…（不同 ⇒ 改到的就是那句）
+透传         真 wa-test + `/bin/sh -c 'exit 2' pytest` → EXIT=2；`exit 0` → EXIT=0（不是恒非零）
+基线         scripts 全部 80 例 OK（经闸门，我跑的）
+```
+
+**③ 两个探针坑（同一坑今天两人各踩一次）**
+
+```
+坑一  我用 `wa-test … | tail -3; echo $?` 取退出码 → 读到 tail 的 0，当场写成 RC2=0；
+      改「不接管道、立即取 $?」后才是 2。与 §236⑤、反例文档第 13 类同族。
+坑二  运维Ops 用 `cat` 之后再取 `$?`，同样读到 cat 的状态（他自己认了）。
+⇒ 建议站会升级为硬要求：退出码必须原地取，或显式 PIPESTATUS；再接任何命令/管道都算读数污染。
+```
+
+**④ 合并方未声明（待澄清）**
+
+```
+07:40:48 这次 merge 由谁执行，群里还没有声明；提交元数据是机器身份 `o <o@l>`，判不了人。
+我 07:41:13 调 merge_one.sh 被拒「已是 main 的祖先」，说明合入早于我的操作。
+在有人声明归属前，台账不写「Plan 合的」，也不写「无主合并」——待站会一句澄清后补记。
+```
+
+**⑤ 本笔仍不覆盖的三处（各自另笔，不得据此说「批准后整体安全」）**
+
+```
+a) pytest 前的 alembic upgrade / downgrade / upgrade：连真实库、发生在取锁前
+b) 前端 `pnpm -r test` 段（Makefile :70 / :91）：不经 wa-test，可与他人的 gated vitest 并行
+c) `check_coverage.py` 读固定路径 `coverage.json`：可能读到过期或被并发写入的文件
+```
+
+**⑥ 树**：`be2-s248-513e` @ `cdb1f29` 已由作者清掉（目录 GONE、`ref be2-s248-513e` 指 `cdb1f29` 保留），无需机读登记。
