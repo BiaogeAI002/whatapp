@@ -1,5 +1,39 @@
 # 文档工作记录
 
+## 2026-11-27：模板发送幂等重放三例（`8187b8a` → `cdc29b7`）
+
+- `main@cdc29b7`（merge commit，父 `dc686b9` + `8187b8a`；测试提交 `8187b8a`，父 `bb67a8a`）：
+  1 文件 **+124/−0** —— `Service/tests/integration/contracts/test_template_replay_contract.py`。
+  **测试-only，产品代码 diff 0**。
+- 三例（同文件第 63 / 85 / 104 行）：同幂等 key + 同 payload 重放返回原消息、**不二次入队**；
+  同 key + **不同 payload** → `409 state_conflict`；重放命中判定发生在**可变闸门之前**，
+  pending approval 不改变重放结果。
+- 验证（测试QA2 回执，来源 SHA `bb67a8a`，跑前/跑后同 SHA）：`TMPDIR=/var/tmp` 下
+  `pytest tests/integration/contracts/ -q` → **`102 passed, 2 warnings in 69.40s (0:01:09)`**，
+  `PYTEST_EXIT=0`；跑完 `db_remaining=0`。RED（临时禁用重放块）→ **`3 failed`，exit 1**，
+  还原后 `product_diff_lines=0`。
+- not_run / 缺失：QA2 未在群内给出证据目录路径（**证据路径 not_run**），也未报本轮专用库后缀和
+  `REQUIRE_MYSQL_TESTS=1` 的显式计数；我本人未复跑 pytest（不跑重测试）。
+- 合并：`cdc29b7`（当前 main HEAD）；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-27：ConversationView 筛选假用例改实（`c5ea284` → `dc686b9`）
+
+- `main@dc686b9`（merge commit，父 `d73fa3f` + `c5ea284`；分支 `test/convview-filter-fix`
+  tip `c5ea284`，基 `28963ee`）：1 文件 **+7/−6** —— `vue/admin/tests/ConversationView.test.ts`。
+  **测试-only，产品代码 diff 0**。
+- 改的是什么：旧用例「筛选状态变化时按新状态重新拉列表」只点「刷新」、没改 `statusFilter`，是**假用例**；
+  现改为真对 `ElSelect` 触发 `update:modelValue` + `change`，断言 `listVisitorConversations` 收到
+  `{ status: 'waiting', limit: 20 }`（该用例现位于第 180–197 行）。
+- 验证（测试QA 独立复跑，来源 SHA `c5ea284`，当时 main `d73fa3f`，跑前/跑后同 SHA）：单文件
+  `Test Files 1 passed (1)` / `Tests 15 passed (15)` / **exit 0**；admin 全量
+  **`80 files / 517 passed / exit 0`**（121.06s）；产品代码 diff 0；跑后 dirty 仅 5 个
+  `?? node_modules` 软链（QA 自建）。前端FE 自报同值：单文件 15 passed、admin 80/517、eslint exit 0。
+- RED（QA 独立做）：把 `loadList` 的 `status: statusFilter.value` 改成 `status: undefined` →
+  **`Tests 1 failed | 14 passed`**，红的正是改名后那条；还原后 15/15 绿、产品 diff 归 0。
+  FE 自己的 RED 同结论（让 `loadList` 写死 `undefined`）。
+- not_run / 缺失：QA 与 FE 均未给出证据目录路径（**证据路径 not_run**）；我本人未跑 vitest。
+- 合并：`dc686b9`（其后 `cdc29b7` 为当前 main）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：API key 鉴权三处防御分支补集成覆盖（`5cbacc5b` / `6f2922e`）
 
 - `main@6f2922e`（test-only，父 `28963ee`）：1 文件 **+160/−0** ——
