@@ -1,5 +1,96 @@
 # 文档工作记录
 
+## 2026-11-27：手写契约补 12 条 422 声明 + 双向一致性守卫（`300bd1b` → `3f8014c`）
+
+- 候选链：`7a3c490`（手写 OpenAPI 补 12 个漏声明的 422、加双向一致性断言）→ **Arch
+  REWORK** → `300bd1b`（在 `7a3c490` 之上追加；分支整体对 `ae5683d` **2 文件 +218**：
+  `Service/tests/integration/contracts/test_handwritten_422_parity.py` **+182**、
+  `docs/api/OPENAPI-31.json` **+36**；`dirty=0`）。
+- 背景（BE 只读盘点）：手写件的 422 有**三种形态**——98 条 `$ref: Err422`、103 条
+  等价 inline、2 条 inline 但描述不同；**锁侧 205 条全是 inline**。关键陷阱：
+  **`Err404` 与 `Err422` 的 `content` 结构完全相同、只差 `description`**，所以只比对
+  「422 键在不在 / schema 是不是 ErrorBody」会误判为通过，必须比对**引用名**。
+- 修法（三道守卫）：① **白名单精确锁定**为
+  `{("GET","/dashboard"), ("GET","/products")}`，多一个就失败（这两条在锁里确实没有
+  parameters/requestBody，保留该自证断言但不再靠它放过）；② 本批 **12 条**的 422 必须
+  **逐字节等于** `{"$ref": "#/components/responses/Err422"}`；③ **全局**：手写件里凡
+  `$ref` 形态的 422，目标必须是 `Err422`；inline 形态（历史 105 条）要求 schema 指向
+  `ErrorBody`。运行时校验与错误码未改。
+- 合入 `3f8014c`（merge，父 `9a7e973` + `300bd1b`）：2 文件 +218（测试 +182、手写件
+  +36）。归档表登记 `b0f1625` → `b637d15`（+1，`fix/be-422-handwritten-422` 记
+  `300bd1b → 3f8014c`，指针保留）。
+- 验证：QA 绑 `300bd1b`（`dirty=1`，唯一脏项是临时 `.venv` 软链）专库
+  `wa_422verify_qa_1795749452_test`：新断言文件 **7 passed**（含白名单钉死与 `$ref`
+  必须 `Err422` 两道新守卫）、contracts DB 口径（`REQUIRE_MYSQL_TESTS=1`）**86 passed /
+  exit 0（18.43s）**（79 + 7）、`check_openapi_coverage` **205/262**、单头
+  `f6c1d4b8e3a7`、专库已 DROP、`db_remaining=0`、锁释放；证据
+  `qa-evidence/422verify-300bd1b-qa_1795749452/`（`summary.txt` 绑
+  `sha=300bd1b…`、`dirty=1`、`heads_exit=0`、`parity_exit=0`）。Arch 终审 **PASS**，
+  且**没把 BE 的日志当证明**——独立向内存副本注入反例：加 `GET /auth/me` 豁免并删其
+  手写 422 → **1 failed / 6 passed**；把快捷回复 GET 的 422 指 `Err404` → **批次与全局
+  两条守卫同时失败、5 passed**；恢复后 **7/7 passed**。BE 自己那轮也注入过同样两个
+  反例（1 failed/6 passed、2 failed/5 passed），恢复件 sha256 与备份一致。
+- 我核：`git diff 300bd1b 3f8014c -- <两文件>` → **0 行**；`make docs-check` → 267 /
+  `errors: []` exit 0；`alembic heads` → `f6c1d4b8e3a7 (head)`。
+- not_run：真实外部联调、远端 CI、全量 pytest；**运行时校验未改**，本笔只补声明与
+  守卫（覆盖面由 contracts 86 passed 与 coverage 205/262 共同证明）。
+- 合并：`main@b637d15`（`3f8014c` 合 422，`b637d15` 是归档登记）；`origin/main` 仍
+  `cbeba4f` 未推。
+
+## 2026-11-27：FE Domains/Plans/Subscription 三页状态机测试（`f71db17` → `3b27513`）
+
+- `f71db17`（分支 `fix-fe-page-tests-3` tip，父 `26e82e8`；合并净 **3 文件 +569/−0**）：
+  `vue/admin/tests/DomainsView.test.ts` **+258**、`PlansView.test.ts` **+151**、
+  `SubscriptionView.test.ts` **+160**。**测试-only**：`vue/admin/src`、`packages`、
+  `Service/` 产品代码 diff **0**。
+- 内容（Arch 终审口径）：Plans 让同一套餐 v2/v3 并存——**移除去重后第 74 行因「实际
+  4 张卡 / 预期 3 张」失败**，恢复后三页 **14 条全绿**；搜索后要求唯一一张卡是 v3，
+  所以「错误保留旧版」过不了；Domains 仍走生产 adapter，新增 `verifyDomain` **零次**
+  断言覆盖「创建不触发验证」，409/428 都只检查单次创建与无成功提示。
+- 合入 `3b27513`（merge，父 `ae5683d` + `f71db17`）：3 文件 +569/−0。
+- 验证：QA 绑 `f71db17`（`dirty=0`）：admin **66 files / 454 passed / exit 0（22.5s）**、
+  `eslint src --max-warnings 0` **exit 0（2.4s）**、`vue-tsc --noEmit` **exit 0
+  （7.2s）**；累计只 3 个 `.test.ts`、非测试文件 **0**。Arch 终审 **PASS**。FE 反证：
+  去重移除 → `red_dedupe=1 failed / 3 passed exit 1`，恢复后 `green=14 passed exit 0`。
+  证据 `.agents/evidence/fe-page-tests-3-f71db17/`（`header.txt` 绑
+  `sha=f71db17f`、`worktree=/var/tmp/fe-page-tests-3`（无嵌套）、`product_code_diff=0`、
+  `tmpdir=/var/tmp`；另 `green-v2.log`、`red-dedupe.log`、`lint-v2.log`、
+  `typecheck-v2.log`、`admin-full-v2.log`）。
+- not_run：真实后端 HTTP/E2E（本笔只有 jsdom 单测）、远端 CI。
+- 合并：`main@3b27513`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-27：归档表 E5 两支转候选 + FE 测试补登（`ff1ed38` → `ae5683d`）
+
+- `ff1ed38`（父 `aecf953`，docs-only，1 文件 **+8/−6**，只动
+  `docs/delivery/BRANCH-ARCHIVE.md`）：
+  - 第三节「不删（保留）」改为「已解除」——`test/debt-idempotency-expiry`（tip
+    `a2daefa`）判为**纯废弃件**：E5 的 16 绿已由 `bdfdc97` 合入、E5b `d5ed768` 亦为
+    main 祖先，40 个测试函数在 main **全部存在**、`request_record` 夹具已在 main
+    conftest，逐文件 `def test_` 名集差 **0**；`e5-idempotency-expiry`（tip
+    `bdfdc97`）判为**已合入 main**。两支都转**归档候选**。
+  - 9.3/9.6 同步：`fix-fe-vitest-unocss-inspector`（tip `cef3522`）→ 已合 `4c94420`、
+    转归档候选；例外口径收窄为「现行不动项只有 `rescue/*` 两支与用户自己的
+    `AGENTS.md`」。
+- 合入 `ae5683d`（merge，父 `0a9734a` + `ff1ed38`）：1 文件 +8/−6。
+- 验证：Docs/Plan 跑 `make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；
+  我核当前 main `make docs-check` → 267/`errors: []` exit 0；`merge-base --is-ancestor
+  bdfdc97 main` / `d5ed768 main` 均 YES（与表里判定一致，我实跑）。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@ae5683d`；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-27：归档表登记 `fix-fe-page-tests-3`（`343741c` → `9a7e973`）
+
+- `343741c`（docs-only，1 文件 **+1**，只动 `docs/delivery/BRANCH-ARCHIVE.md` 9.6 表）：
+  新增一行 `fix-fe-page-tests-3`｜`f71db17`｜Domains/Plans/Subscription 三页状态机测试
+  14 条（3 文件 +569，测试-only；Arch 终审 + QA 454 passed）→ merge `3b27513`｜**归档
+  候选**。这样本轮载体分支在归档表里有落点，不会成为「未登记分支」。
+- 合入 `9a7e973`（merge，父 `3b27513` + `343741c`）：1 文件 +1。
+- 验证：`make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；我核
+  `git diff 343741c 9a7e973 -- docs/delivery/BRANCH-ARCHIVE.md` → **0 行**；
+  `grep -c 'fix-fe-page-tests-3'` → 命中 1 行。
+- not_run：产品测试/full gate/远端 CI（docs-only）。
+- 合并：`main@9a7e973`；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：FE 资源授权/访客/沙箱商城三页状态机测试（`24f67c3` → `20f3681`）
 
 - `24f67c3`（父 `e0e434a`，test-only，3 文件 **+499/−0**）：
