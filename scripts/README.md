@@ -17,6 +17,7 @@
 | `ci_status.py` | 查询 GitHub Actions 指定分支最近 5 次 run，打印 head_sha/结论/工作流名/时间/URL；可 `--wait` 轮询等待最新 run 结束（每 30s，最长 40 分钟）并按其结论退出 |
 | `log_query.py` | 只读查询本地 `app.jsonl`/`error.jsonl` 及轮转文件，支持 tail、request、search、check；只输出固定安全字段 |
 | `cleanup_mysql_test_databases.py` | 默认只读盘点 `*_test`（不假设前缀；`wa_` 之外的命名也曾出现，只认前缀会得到假空）：按文件元数据年龄与 MySQL 连接双条件筛选；仅显式 `--apply` 执行稳定扫描后的受控 `DROP DATABASE`，并输出删除后清单 |
+| `check_negative_coverage_428.py` | 只读门禁：统计 `openapi.lock.json` 里声明 `428` 的 operation 有多少被测试行为断言覆盖（断言绑定到承载请求的变量；展开本模块 helper 返回值与 `parametrize`）；输出第 4 行为 `428 <declared> <covered> <uncovered>`，`--json` 给出每个 operation 的归属 nodeid |
 
 日志检索入口：仓库内可复现的是 `python3 scripts/log_query.py`（其 `--help` 的 `prog` 名为 `wa-logs`；本机未安装 `wa-logs` 包装命令，`type -a wa-logs` 与 `find / -maxdepth 5 -name 'wa-logs*'` 均 0 命中，因此不要照抄下文旧写法）。它默认读取开发配置中的 `LOG_DIR`，也支持在任意目录显式传入 `--log-dir`：
 
@@ -76,3 +77,11 @@ python3 scripts/check_openapi_coverage.py
 - 判定只看该分支**最新一次** run 的 `conclusion`；历史 run 一并打印供人核对，但不参与退出码。
 - `--wait` 只轮询尚未完成的最新 run，到 40 分钟上限后按当时状态判定并退出，供推送后阻塞等待。
 - 该脚本是 CI 证据链入口：`docs/WORK-LOG.md` 中的 CI 结论均应附带由此命令取得的 run URL 与结论。
+
+## 428 负向覆盖门禁
+
+```bash
+TMPDIR=/var/tmp python3 scripts/check_negative_coverage_428.py
+```
+
+在仓库根执行；只读 `Service/contracts/openapi.lock.json` 与 `Service/tests/`，不建库、不写文件。第 4 行 `428 <declared> <covered> <uncovered>` 即结论；`--json` 打印每个 operation 的归属 nodeid，用于「静态展开 == junit 展开」逐项对账。
