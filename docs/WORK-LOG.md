@@ -1,5 +1,44 @@
 # 文档工作记录
 
+## 2026-11-27：clean_tables 改为按库内表清单清库（`939ece3` → `2f2dc8f`，补上漏清的 7 张表）
+
+- `main@2f2dc8f`（merge commit，父 `8e54a00` + `939ece3`；`939ece3` 父 `61266f5`；落地树
+  `f79bae3bb325e4030656ba22ab3a2d07705dc3f4`）：1 文件 **+81/−83** —— `Service/tests/conftest.py`。
+  **test-only，产品代码 0 行**（`Service/app` / `packages` / `vue` 对落地树 diff 0 行）。
+- 修的是什么（这是今天「**单文件跑绿、整目录跑红**」那批怪象的根因之一）：`_TABLES` 静态名单 74 张，
+  迁移长到 83 张后**漏清 7 张** —— `consent_events`、`message_reconciliation_records`、
+  `privacy_erase_files`、`privacy_erase_receipts`、`visitor_conversation_views`、
+  `visitor_conversations`、`visitor_messages`；前一条用例写下的数据会留给后一条。
+- 改法：`_TABLES` 静态名单换成从 `information_schema` 取 `BASE TABLE`（排除 `alembic_version`），
+  `_CLEAN_TABLES` 在 session 内缓存、`TRUNCATE` 仍每例执行；`metadata ⊆ 库内` 不成立时**直接红并打印
+  缺的表名**（提示「迁移没落库」），库内多出的表只进汇总 warning 不判红（避免临时表把整片 integration
+  打红且指错方向）；原 `download_tickets` / `export_jobs` 两行显式 `DELETE` 删除（进动态清单后走
+  `TRUNCATE`，顺带重置自增）；每例打印 `每例清表 83 张` 与「起始/结束多出表、结束态缺失表」三行。
+- 验证（全部绑**落地树**；QA 的运行树 `e1ec368` 与落地树 `f79bae3` 的
+  `Service`/`packages`/`contracts`/`vue` diff 均为 **0 行**，`conftest.py` blob 两边同为 `9eede357…`）：
+  - `privacy/` + `conversations/` 全量：**`284 passed` / exit 0 / 368.88s**，四行 `[clean_tables]` 全 `[]`；
+    nodeid 集合与 284 条参照集合（42 个文件，含 D11 改名映射）**双向相等**，不靠总数代替。
+  - `contracts/`：**`102 passed, 3 warnings in 19.64s` / `CONTRACTS_EXIT=0`** —— 出处是
+    `/var/tmp/be-ct7k2-accept.log` 第 338 行 `CONTRACTS start 19:01:58 worktree=26993f4` 段，
+    是**收尾前那一版 conftest（`26993f4`）**上的运行，**不是落地树 `f79bae3` 上的单独跑**；
+    「改前基线 36.02s」是口述值、**无日志**，只作参考，不当实测引用。这一项只证明**未被连带打坏**，
+    不代表清表逻辑。
+  - `retention/`（落地树 `f79bae3` 上）：**`9 passed, 2 warnings in 18.29s` / `PYTEST_EXIT=0`**，
+    四行全 `[]`；`--junitxml` 解析 `tests=9 / failures=0 / errors=0 / skipped=0`；专库
+    `wa_be_ct7rt_1795779091_test` 按全名清、`wa_be_%` 剩 `[]`。
+- 修前基线：`1 failed, 283 passed`，失败项是 `test_d11_message_attachment_library.py::
+  test_filters_non_canonical_mime_bytes_before_pagination`（mime 用例，与清表无关，另由 `eb063b4` 复绿，
+  复绿后同目录 **284 passed / 0 failed**）。
+- **边界（不许扩写）**：只有 `privacy/`+`conversations/`、`contracts/`、`retention/` 这三处验过；
+  **其余 integration 目录 `not_run`**，不得写成「全目录已验证」。
+- 证据：BE 的 `--junitxml` 在 `/var/tmp/be-ct7k2-retT.xml`（`tests="9"` / `failures="0"` / `errors="0"` /
+  `skipped="0"`）；QA 的运行日志在 `/home/biaogeai002/.dsh/bot/workspace/qa-ct9f2-ev/`
+  （`baseline-before-fix.log`、`isolate.log`、`rootcause.log`、`rootcause2.log`）——**仓库外私有底稿，
+  仓库内不可复核、不作可复核证据**。
+- not_run：我本人未跑 pytest；`+12%` 每例成本只按表数 74→83 推算（≈1.12），并发期间的 duration 一律作废，
+  未做实测。
+- 合并：`2f2dc8f`（当前 main）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：三支 WORK-LOG 补记分支去重，三条事实归位（`a81e37f` / `6304651` / `f41c01a`）
 
 - 背景：三支各改同一文件 `docs/WORK-LOG.md`，相对各自 merge-base 分别 **+65 / +38 / +34** 行
