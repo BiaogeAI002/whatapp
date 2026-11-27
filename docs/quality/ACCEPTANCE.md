@@ -786,7 +786,7 @@ quarantine、ClamAV、附件 DTO/ticket、通用 File 隔离和隐私擦除；�
 
 - 范围：G6 第三批 45 条 legacy 枚举列收紧（3a–3f、3h，每笔 ≤10 列）+ 3g 对 8 个含枚举复合 CHECK 的逐条判定。
 - 收口只认四项：专库往返五步 `exit 0`、逐列定向回归、contracts 在 `REQUIRE_MYSQL_TESTS=1` 下 **78+ passed**、`alembic heads` 单头。
-- `not_run`（原因与兜底见 [TASKS](../delivery/TASKS.md) §7）：`make check-db`、`make check` 全绿集、`check-media-picker`、`ci-status`、live 存量盘点；`not_run` 不等于通过。
+- `not_run`（原因与兜底见 [TASKS](../delivery/TASKS.md) §7）：`make check-db`、`make check` 全绿集、`check-media-picker`（stub 模式）、`ci-status`、live 存量盘点；`not_run` 不等于通过。另：D11 picker 有 `HARNESS_REAL=1` 真实后端 + 专库链路历史 14/14（`eab76ee`/`5adfdbc`），本轮未重跑，不据此改本条。
 - 最终计数以 stage 4 在**最终 main** 上实跑为准（绑 SHA + 专库名 + `db_remaining`）；本摘要只记口径，不复述数字。
 - 本摘要不新增/不改 AC 编号，也不改 `traceability.json` 的机读语义。
 ## 2026-11-26 G6 第三批收口（45 条全部收紧）
