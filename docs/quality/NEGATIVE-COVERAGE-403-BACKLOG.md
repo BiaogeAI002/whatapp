@@ -1,0 +1,161 @@
+# 负向覆盖：403 缺口清单（按模块 · 四类来源）
+
+- 统计基准：**main `@ 5123b01`**。本文件的格数、来源行号都在该 SHA 上实测；取数时 `git rev-parse HEAD` 前后同一、扫描器连跑两次逐位相同。**表内数字随测试进 main 变化，引用前一律现跑**，并同时标注你跑的那个 main SHA 与脚本 sha。
+- 扫描器：`scripts/check_negative_coverage_status.py`，**v8 = `0512cacad50892deaed0b2fcd3c43e122236a5abed94b5cb49409624e0edc669`**（跑之前先 `sha256sum` 核对，抄本文的 sha 不算核对）。
+- 取数三步（防读到正在写的树）：`git rev-parse HEAD` → 扫第一次 → 立刻再扫第二次；两次逐位相同才采用，不同就等树静止重做。
+- 六行 `@ 5123b01`（`reachable / covered / gap`）：
+
+```
+401 189/100/89   403 186/106/80   404 123/64/59
+409  87/79/  8   422 182/69/113  428  40/40/ 0
+```
+
+- **分母：`403` 缺口 = 80 格 = perm 67 / origin 9 / csrf 2 / biz 2；四类来源都追不到的 = 0 格。** 80 不是「声明数」，也不含不可达格——这 80 格每一格都能在代码里指出一条真实 `raise … status_code=403` 的路径。
+
+## 1. 判据：四类来源，**按「反证怎么造」分类，不按函数名分类**
+
+| 类别 | 403 从哪来 | 反证怎么造（同一 op 必须能拿到非 403） |
+| --- | --- | --- |
+| `perm` | `_require_permission(...)`；**以及内联权限判断**（例：`workspace/api.py:36-37` 的 `if "tenant.read" not in set(permissions): raise …403`） | 换一个**带该权限码**的 actor，期望 200/201/204 |
+| `csrf` | `check_csrf(...)`（`identity/api.py:230`；内含 `same_origin` + `X-CSRF-Token` 比对，两处都是 403） | **同源 Origin 与正确 `X-CSRF-Token` 同时满足**。只给 token 不给同源仍 403；只同源不给 token 也 403 |
+| `origin` | 内联 `if not same_origin(request): raise ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)`，常见于 O 面端点（`login` / `mfa/*` / `password-resets*`） | 用同源 Origin（测试里 `http://testserver`）重发，期望进入正常业务分支 |
+| `biz` | 业务/资源规则显式 403（例：`files/downloads.py:381` `DOWNLOAD_SUBJECT_MISMATCH`） | 把触发条件改合法（换成本人会话签发的票据），期望 2xx |
+
+判「不可达」只有一种情况：**上表四类在这一 op 的 handler 闭包里一条都追不到**。`@ 5123b01` 上这样的格是 **0**。只按「缺权限 + 缺 CSRF」两类判定的做法会误标 13 格（`origin 9 + biz 4`）；旧版把 `workspace/api.py` 两格记作 `biz` 也是错的——那是内联权限判断，反证与 `perm` 同形。
+
+## 2. 模块汇总（80 格）
+
+| 格数 | 模块 | 来源分布 |
+| --- | --- | --- |
+| 10 | `visitor-conversations` | perm=10 |
+| 8 | `auth` | csrf=2 origin=5 perm=1 |
+| 6 | `settings` | perm=6 |
+| 5 | `campaigns` | perm=5 |
+| 5 | `contacts` | perm=5 |
+| 5 | `tenants` | perm=5 |
+| 4 | `contact-imports` | perm=4 |
+| 4 | `platform-auth` | origin=4 |
+| 3 | `announcements` | perm=3 |
+| 3 | `keyword-rules` | perm=3 |
+| 2 | `api-keys` | perm=2 |
+| 2 | `dictionaries` | perm=2 |
+| 2 | `file-downloads` | biz=2 |
+| 2 | `files` | perm=2 |
+| 2 | `keyword-scans` | perm=2 |
+| 2 | `message-templates` | perm=2 |
+| 2 | `notification-logs` | perm=2 |
+| 2 | `privacy-requests` | perm=2 |
+| 1 | `content-presets` | perm=1 |
+| 1 | `conversations` | perm=1 |
+| 1 | `dashboard` | perm=1 |
+| 1 | `file-uploads` | perm=1 |
+| 1 | `keyword-monitor` | perm=1 |
+| 1 | `keyword-view-baselines` | perm=1 |
+| 1 | `message-attachments` | perm=1 |
+| 1 | `messages` | perm=1 |
+| 1 | `platform-jobs` | perm=1 |
+| 1 | `platform-runtime-logs` | perm=1 |
+| 1 | `products` | perm=1 |
+
+## 3. 逐格表（80 格 · 全 `REACHABLE`）
+
+路径一律省略 `/api/v1` 前缀，`{p}` 表示路径参数段（`{param}`）。来源列的点分路径相对 `Service/app/modules/`。
+| 模块 | op | 403 来源（行号） | 判定 |
+| --- | --- | --- | --- |
+| `announcements` | `GET/announcements/organizations` | `perm announcements/api.py:45` | 可达 |
+| `announcements` | `DELETE/announcements/{param}` | `perm announcements/api.py:45` | 可达 |
+| `announcements` | `PATCH/announcements/{param}` | `perm announcements/api.py:45` | 可达 |
+| `api-keys` | `DELETE/api-keys/{param}` | `perm developer/api.py:49` | 可达 |
+| `api-keys` | `POST/api-keys/{param}/rotate` | `perm developer/api.py:49` | 可达 |
+| `auth` | `POST/auth/mfa/enrollments` | `origin identity/api.py:436 in start_enrollment()` | 可达 |
+| `auth` | `POST/auth/mfa/enrollments/{param}/confirm` | `origin identity/api.py:463 in confirm_enrollment()` | 可达 |
+| `auth` | `POST/auth/mfa/step-up` | `csrf identity/api.py:381` | 可达 |
+| `auth` | `POST/auth/mfa/verify` | `origin identity/api.py:302 in mfa_verify()` | 可达 |
+| `auth` | `POST/auth/password-resets` | `origin identity/api.py:484 in request_password_reset()` | 可达 |
+| `auth` | `POST/auth/password-resets/confirm` | `origin identity/api.py:506 in confirm_password_reset()` | 可达 |
+| `auth` | `DELETE/auth/sessions/{param}` | `perm identity/api.py:420` | 可达 |
+| `auth` | `POST/auth/switch-tenant` | `csrf identity/api.py:363` | 可达 |
+| `campaigns` | `GET/campaigns` | `perm campaigns/api.py:44` | 可达 |
+| `campaigns` | `POST/campaigns` | `perm campaigns/api.py:44` | 可达 |
+| `campaigns` | `GET/campaigns/{param}/validations/{param}` | `perm campaigns/api.py:44` | 可达 |
+| `campaigns` | `GET/campaigns/{param}` | `perm campaigns/api.py:44` | 可达 |
+| `campaigns` | `PATCH/campaigns/{param}` | `perm campaigns/api.py:44` | 可达 |
+| `contact-imports` | `GET/contact-imports/{param}` | `perm contact_imports/api.py:43` | 可达 |
+| `contact-imports` | `POST/contact-imports/{param}/confirm` | `perm contact_imports/api.py:43` | 可达 |
+| `contact-imports` | `PATCH/contact-imports/{param}/row-resolutions` | `perm contact_imports/api.py:43` | 可达 |
+| `contact-imports` | `GET/contact-imports/{param}/rows` | `perm contact_imports/api.py:43` | 可达 |
+| `contacts` | `GET/contacts/{param}` | `perm contacts/api.py:36` | 可达 |
+| `contacts` | `PATCH/contacts/{param}` | `perm contacts/api.py:36` | 可达 |
+| `contacts` | `GET/contacts/{param}/consents` | `perm contacts/api.py:36` | 可达 |
+| `contacts` | `POST/contacts/{param}/consents` | `perm contacts/api.py:36` | 可达 |
+| `contacts` | `POST/contacts/{param}/opt-out` | `perm contacts/api.py:36` | 可达 |
+| `content-presets` | `GET/content-presets/{param}` | `perm content_presets/api.py:36` | 可达 |
+| `conversations` | `GET/conversations/{param}/reply-bases` | `perm conversations/api.py:51` | 可达 |
+| `dashboard` | `GET/dashboard` | `perm workspace/api.py:37 (inline _require_tenant_read)` | 可达 |
+| `dictionaries` | `GET/dictionaries/{param}` | `perm dictionaries/api.py:45` | 可达 |
+| `dictionaries` | `PATCH/dictionaries/{param}` | `perm dictionaries/api.py:45` | 可达 |
+| `file-downloads` | `GET/file-downloads/{param}` | `biz files/downloads.py:381 in authorize_private_file_download()` | 可达 |
+| `file-downloads` | `HEAD/file-downloads/{param}` | `biz files/downloads.py:381 in authorize_private_file_download()` | 可达 |
+| `file-uploads` | `PUT/file-uploads/{param}` | `perm files/api.py:49` | 可达 |
+| `files` | `GET/files/{param}` | `perm files/api.py:49` | 可达 |
+| `files` | `POST/files/{param}/complete` | `perm files/api.py:49` | 可达 |
+| `keyword-monitor` | `GET/keyword-monitor/summary` | `perm keywords/api.py:46` | 可达 |
+| `keyword-rules` | `DELETE/keyword-rules/{param}` | `perm keywords/api.py:46` | 可达 |
+| `keyword-rules` | `GET/keyword-rules/{param}` | `perm keywords/api.py:46` | 可达 |
+| `keyword-rules` | `PATCH/keyword-rules/{param}` | `perm keywords/api.py:46` | 可达 |
+| `keyword-scans` | `POST/keyword-scans` | `perm keywords/api.py:46` | 可达 |
+| `keyword-scans` | `GET/keyword-scans/{param}` | `perm keywords/api.py:46` | 可达 |
+| `keyword-view-baselines` | `POST/keyword-view-baselines` | `perm keywords/api.py:46` | 可达 |
+| `message-attachments` | `GET/message-attachments` | `perm files/api.py:49` | 可达 |
+| `message-templates` | `GET/message-templates` | `perm message_templates/api.py:42` | 可达 |
+| `message-templates` | `GET/message-templates/{param}` | `perm message_templates/api.py:42` | 可达 |
+| `messages` | `POST/messages/{param}/attachment-tickets` | `perm conversations/api.py:51` | 可达 |
+| `notification-logs` | `GET/notification-logs` | `perm notifications/api.py:65` | 可达 |
+| `notification-logs` | `GET/notification-logs/{param}` | `perm notifications/api.py:96` | 可达 |
+| `platform-auth` | `POST/platform-auth/login` | `origin identity/platform_api.py:65 in login()` | 可达 |
+| `platform-auth` | `POST/platform-auth/mfa/enrollments` | `origin identity/platform_api.py:158 in start_enrollment()` | 可达 |
+| `platform-auth` | `POST/platform-auth/mfa/enrollments/{param}/confirm` | `origin identity/platform_api.py:187 in confirm_enrollment()` | 可达 |
+| `platform-auth` | `POST/platform-auth/mfa/verify` | `origin identity/platform_api.py:93 in mfa_verify()` | 可达 |
+| `platform-jobs` | `GET/platform-jobs/{param}` | `perm platform_jobs/api.py:112` | 可达 |
+| `platform-runtime-logs` | `GET/platform-runtime-logs` | `perm runtime_logs/api.py:33` | 可达 |
+| `privacy-requests` | `GET/privacy-requests/{param}/export` | `perm privacy/api.py:238` | 可达 |
+| `privacy-requests` | `POST/privacy-requests/{param}/reject` | `perm privacy/api.py:172` | 可达 |
+| `products` | `GET/products` | `perm workspace/api.py:37 (inline _require_tenant_read)` | 可达 |
+| `settings` | `POST/settings/branding/defaults` | `perm settings/api.py:74` | 可达 |
+| `settings` | `POST/settings/{param}/activate` | `perm settings/api.py:74` | 可达 |
+| `settings` | `GET/settings/{param}/revisions` | `perm settings/api.py:74` | 可达 |
+| `settings` | `GET/settings/{param}/revisions/{param}` | `perm settings/api.py:74` | 可达 |
+| `settings` | `POST/settings/{param}/rollback` | `perm settings/api.py:74` | 可达 |
+| `settings` | `POST/settings/{param}/validate` | `perm settings/api.py:74` | 可达 |
+| `tenants` | `GET/tenants` | `perm identity/platform_tenants_api.py:79` | 可达 |
+| `tenants` | `GET/tenants/{param}` | `perm identity/platform_tenants_api.py:120` | 可达 |
+| `tenants` | `GET/tenants/{param}/domains` | `perm identity/platform_tenants_api.py:182` | 可达 |
+| `tenants` | `POST/tenants/{param}/domains` | `perm identity/platform_tenants_api.py:204` | 可达 |
+| `tenants` | `POST/tenants/{param}/domains/{param}/verify` | `perm identity/platform_tenants_api.py:228` | 可达 |
+| `visitor-conversations` | `GET/visitor-conversations` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `GET/visitor-conversations/{param}` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `POST/visitor-conversations/{param}/close` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `POST/visitor-conversations/{param}/hide-before` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `GET/visitor-conversations/{param}/messages` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `POST/visitor-conversations/{param}/messages` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `POST/visitor-conversations/{param}/read` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `POST/visitor-conversations/{param}/resolve` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `POST/visitor-conversations/{param}/transfer` | `perm web_support/api.py:39` | 可达 |
+| `visitor-conversations` | `POST/visitor-conversations/{param}/wait` | `perm web_support/api.py:39` | 可达 |
+
+## 4. 落地流水（本表之后的变化，引用时按最新 main 现跑）
+
+- `5123b01`：**本表基线，80 格**（本文所有格数与行号以此为准）。
+- `39c479a → 2fa12f8`（announcements 三格：`organizations` / `PATCH` / `DELETE`）已合入：`403` covered `106→109`、缺口 `80→77`，`announcements` 三行清空。
+- `906c6af → ad06016`（contacts 五格）已合入：`403 186/114/72`（缺口 `77→72`）。该 SHA 上实测两次扫描逐位相同、`git rev-parse HEAD` 前后一致；其余五行逐位未动（`401 189/100/89`、`404 123/64/59`、`409 87/79/8`、`422 182/69/113`、`428 40/40/0`）。
+- 因此**当前缺口 72 的逐格清单不在本文**：本文表是 `5123b01` 快照。要引用当前缺口，按第 0 条现跑重取，不要拿 80 减 8 当清单。
+
+## 5. 一条口径核销
+
+`6f001ea` 上的旧口径是 **96 格**。差额 16 格不是「漏算」，是 `6961e63 → f73ba23` 那笔「循环 URL 字面化」把**既有断言照进了扫描器**：`connections 9 + conversations 4 + provider-configs 3 = 16`，与 `403 covered 90→106` 逐位相符。**再有人引 96，按旧口径退回。**
+
+## 6. 与其它文档的关系
+
+- 状态码口径总则（分母 = 可达数、版本差异）在 `docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md`；本文件只承载 `403` 这一码的缺口清单与来源分类，不复制口径表。
+- 判据行号绑定 `@ 5123b01`；离开这个 SHA，行号可能漂移，引用须同时给 SHA。
+
