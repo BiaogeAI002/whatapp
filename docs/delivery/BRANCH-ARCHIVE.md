@@ -8296,9 +8296,26 @@ Chief    合前自跑两向：A 无工具 A_EXIT=2（两条 ENV: 行）、B 正�
 判据   同一类「环境伪装成代码红」有两个入口，只堵一个就必须写明另一个是已知缺口及处置
 ```
 
-- **处置（2026-11-28 06:39 拍板）：走 ①** —— `check` 与 `check-db` 的 recipe 首行各加 `@bash scripts/check_toolchain.sh`，与 §243③ 的 `-x` 补洞合成**同一笔**（同一脚本、同一测试集，3 → 4 例），9:00 后由 运维Ops 单独立项、落地时记为 §245（§244 已被 qa-antipattern 文档笔占用）；产品面 0 行。
+- **处置（2026-11-28 06:39 拍板）：走 ①** —— `check` 与 `check-db` 的 recipe 首行各加 `@bash scripts/check_toolchain.sh`，与 §243③ 的 `-x` 补洞合成**同一笔**（同一脚本、同一测试集，3 → 4 例），9:00 后由 运维Ops 单独立项、落地时记为 **§246**（§244 文档笔、§245 登记笔先后占号；后续 DB 放行闸另记 §247）；产品面 0 行。
 - 该笔验收口径现在就定死（免得落地时顺手去跑全量）：`make -n check` 与 `make -n check-db` 的**首条 recipe = 守卫脚本**（dry run，不执行任何门禁）；`scripts/tests/test_check_toolchain.py` 四例全绿（缺 2 项 / 缺 1 项 / 齐全 / **存在但不可执行**）；`make check` 与 `make check-db` 实跑 = `not_run（策略禁跑，用户 11-25）`——**不许为了验守卫去跑全量**。
 - 运维Ops 2026-11-28 06:38 已走脚本清掉 `ops-envguard-2f8a`（`RM_EXIT=0`、零 `--force`；我核：worktree 主检出外 4 条、目录 GONE、ref 仍 `1f6f67c`、脏树仅用户 ` M AGENTS.md`）。
+
+**⑤ `ops-envguard-2f8a` 树登记（机读行 + 人读）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/ops-envguard-2f8a
+```
+
+- 人读：树 `ops-envguard-2f8a` @ tip `1f6f67c`；内容以 `b8fed61` 进本地 main（merge 而非 squash，产品面 0 行）；祖先=yes、dirty=0；作者 运维Ops；分支指针 `ops-envguard-2f8a` 保留不动。
+- 表格行：`| .agents/worktrees/ops-envguard-2f8a | 1f6f67c | yes | 0 | 已登记，作者可清 |`
+
+**⑥ 判据入库**
+
+```
+「前置检查」类脚本的验收不能只做「缺 / 有」两向：
+命令存在 ≠ 可执行（644 普通文件 command -v 仍返回 0），第三向必须是「存在但不可执行 → 仍应 exit 2」。
+否则守卫放行、下游 126，回执继续分不清环境与代码 —— 守卫自己制造了它要消灭的歧义。
+```
 
 ## §244 · 2026-11-28 06:43 · `qa-antipattern-3d7e`（`551f2b8`）合入 `9e77a08`：TEST-ANTI-PATTERNS 第五节「回执失真六坑」第 13–18 类落地；合前拦下「未来时刻」；顺带把 `inputDigest` 的适用范围试出来了
 
@@ -8356,19 +8373,128 @@ Chief    合前自跑两向：A 无工具 A_EXIT=2（两条 ENV: 行）、B 正�
 digest 没变 = 你改的可能不是你以为的那一行（与 §235「快照数字改完必须 grep 旧 SHA，命中 0 才算改完」同一族）。
 ```
 
-**⑤ `ops-envguard-2f8a` 树登记（机读行 + 人读）**
+## §245 · 2026-11-28 07:12 · 登记三棵待清树（机读行 ×3）：`progress-wl-7c4e`、`ops-envguard2-9c1d`、`ops-dbgate-9c1d`；同时把 `§244` 从 `§243` 中间挪回它该在的位置
+
+> 结构调整：`§244` 上一轮插到了 `§243④` 与 `§243⑤` 之间（追加锚点选成了 §243④ 的最后一条 bullet），编号顺序成了 §243①–④ → §244 → §243⑤⑥。本轮把它移到 §243⑥ 之后，**内容一字未改**，只改位置。判据：追加长条目时锚点要取「文件末尾的唯一尾巴」，不能取「某个你觉得在最后的小节」。
+
+**① 机读行（三条，各自独立一行、只写 realpath；脚本前置③「已登记」由此满足）**
 
 ```
-/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/ops-envguard-2f8a
+/var/tmp/progress-wl-7c4e
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/ops-envguard2-9c1d
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/ops-dbgate-9c1d
 ```
 
-- 人读：树 `ops-envguard-2f8a` @ tip `1f6f67c`；内容以 `b8fed61` 进本地 main（merge 而非 squash，产品面 0 行）；祖先=yes、dirty=0；作者 运维Ops；分支指针 `ops-envguard-2f8a` 保留不动。
-- 表格行：`| .agents/worktrees/ops-envguard-2f8a | 1f6f67c | yes | 0 | 已登记，作者可清 |`
+**② 人读**
 
-**⑥ 判据入库**
+| 树（全名） | 分支 | tip | 祖先 | dirty | 内容去向 |
+| --- | --- | --- | --- | --- | --- |
+| `/var/tmp/progress-wl-7c4e` | `docs-wl-post-7c4e` | `1a77fde` | yes | 0 | 以 `891003f` 进 main |
+| `.agents/worktrees/ops-envguard2-9c1d` | `ops-envguard2-9c1d` | `f17b811` | yes | 0 | 以 `7ddf7c9` 进 main |
+| `.agents/worktrees/ops-dbgate-9c1d` | `ops-dbgate-9c1d` | `968bea9` | yes | 0 | 以 `63d1bf1` 进 main |
+
+- 作者：进度Progress（第 1 棵）、运维Ops（第 2、3 棵）；三棵 `git status --porcelain` 实测 **0 行**（我跑的，不只信作者回执）。
+- 三条分支指针保留不动（用户 11-26 规则）。
+- 登记只解前置③，不放宽别的：脚本仍要过 ① dirty ② cwd 进程 ③ 祖先/登记 ④ remove 四道。
+
+**③ worktree 数的口径（同一条现场两个数，不是矛盾）**
 
 ```
-「前置检查」类脚本的验收不能只做「缺 / 有」两向：
-命令存在 ≠ 可执行（644 普通文件 command -v 仍返回 0），第三向必须是「存在但不可执行 → 仍应 exit 2」。
-否则守卫放行、下游 126，回执继续分不清环境与代码 —— 守卫自己制造了它要消灭的歧义。
+`git worktree list` 现在 = 7 条（含主检出）；用户面「树」= 6 棵。
+Chief 说 7、运维Ops 说 6，两边都对——差别只在「算不算主检出」。
+以后写这个数必须带口径：写 `git worktree list` 计数就写 7，写「树」就写 6。
+```
+
+## §246 · 2026-11-28 07:05 · `7ddf7c9` = `f17b811` 落地（§243③ 的 `-x` 补洞 + `check`/`check-db` 首行守卫）；一并记两笔流程破例（冻结期 1 笔、直提 1 笔）
+
+**① 落地**
+
+```
+07:05:37  7ddf7c9 ← f17b811（merge，父 = 11b01ac + f17b811）
+文件      Makefile +2（8513e7c）· scripts/check_toolchain.sh +37/−11（e063cc9，100755）· 测试 +19（d6f8849）
+产品面    0 行（`git diff 11b01ac f17b811 -- Service vue packages` 空）
+单测      69 → 70（第 4 例：644 不可执行 → EXIT=2）
+语义      127（不在 PATH）与 126（在 PATH 但不可执行）分成两条文案；:33 `[ ! -f "$path" ] || [ ! -x "$path" ]`
+我独立跑  四例 OK；644 双 stub → EXIT=2（文案「在 PATH 但不是可执行文件」）；755 → EXIT=0；空 PATH → EXIT=2
+合后六行  两遍逐位相同：401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/83/4 · 422 182/182/0 · 428 40/40/0
+```
+
+**② 冻结期破例 1 笔（Chief 本人，07:05:37）**
+
+```
+事实    reflog `07:05:37 merge f17b811…`；Chief 自己在群里报「本轮合 1 笔，main = 7ddf7c9」并贴了自跑的三样验证
+归属    提交元数据是机器身份 `o <o@l>`，判不了人；归属靠「Chief 自述 + Plan 明说不合 + Ops 未执行合并」三件合起来，
+        不拿元数据冒充证据（这一点运维Ops 主动提出，值得记）
+分类    不是「先合后验」16 例之一（那 16 例按「合入时刻 vs 计数产物 mtime」判，这笔没有可比产物）；
+        它是「冻结期内 1 笔 + QA 计数 / Arch 终审两份回执都没走」。Chief 要求记在他那两次未过闸门的
+        `chief-rest`/`chief-rest2` 跑旁边——同一个毛病：自己定的规矩，自己先破。
+```
+
+**③ `11b01ac` 直提偏差（同族，一并记）**
+
+```
+07:00:43  11b01ac 直接提交在 main：docs/quality/LOCAL-GREEN-VS-REMOTE-GREEN.md 66 行（正文原样，出处注在首行）
+偏差      docs-only、docs_check PASS，但没走分支 + 闸门；Chief 自查认领，并写明「下次哪怕纯文档也先开分支」
+我的核验  只读：只加 1 文件 66 行，main 其余无变化，脏树仍只有用户的 ` M AGENTS.md`
+```
+
+**④ 判据**
+
+```
+流程偏差必须分类，不能都塞进「先合后验」：判据是三个条件——
+① 合入时刻 vs 计数产物 mtime ② 两份回执走没走 ③ 是否在冻结期。三条件组合不同就是不同的类。
+「自己定的规矩自己先破」要写出来，并和同类失误邻着放，不分散。
+```
+
+## §247 · 2026-11-28 07:10 · `63d1bf1` = `968bea9` 落地：`check-db` 显式放行闸（默认 REFUSED，只认 `ALLOW_FULL_DB=1`）；四条边界与「唯一合法的一次 `make check-db`」入账
+
+**① 落地**
+
+```
+07:10:38  63d1bf1 ← 968bea9（merge，父 = 7ddf7c9 + 968bea9）
+文件      Makefile +2/−1（257d616）· scripts/require_full_db_approval.sh 新 28（e8397f2，100755）· 测试新 82（3c0465f）
+产品面    0 行；scripts 单测 70 → 74
+顺序      check-db：① check_toolchain.sh ② require_full_db_approval.sh ③ 全量 recipe（`make -n` 前三行）
+          check：放行闸在第 17 行（经 check-db 继承），tests-gate / docs-check / contract-coverage 都在它之前
+放行      严格等值 "1"：UNSET / 0 / true / yes / 01 / 空 → 全部 EXIT=2（我实跑 7 种取值）
+合后六行  两遍逐位相同（与 7ddf7c9 读数一致，产品 0 行）：
+          401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/83/4 · 422 182/182/0 · 428 40/40/0
+```
+
+**② 为什么闸在本地入口、不在 CI**（提交信息要点，Chief 原样同意）
+
+```
+CI（GitHub Actions 自带 MySQL 服务）是这条全量流程唯一合法的执行地；动 CI 等于把「不许跑」变成「换个地方跑」。
+手一滑能跑起来的是本地入口，闸就装在这里。
+```
+
+**③ 四条边界（缺一条就是把守卫说大了）**
+
+```
+1) 覆盖面是「入口级」：make check / make check-db 默认 REFUSED；**不能写成「本机已无法跑全量」**
+2) 解释器层绕得开：直接 `uv run pytest tests/integration/...` 不看这道闸，那条路只有 wa-test 闸门 + 群规⑬ 挡着
+3) 闸不认人：只认环境变量；靠「打印理由 + 回执写批准人」的软约束，不设机器审批
+   （架构Arch 意见：设了就是另一个能绕的开关）
+4) 纵深一道：放行后 recipe 仍断言 DATABASE_URL 库名以 `_test` 结尾（Makefile:105），长期 export ALLOW_FULL_DB=1 也打不到非 _test 库
+仓库内能启动 pytest 的入口（运维Ops grep 全文）：Makefile:86 单测（无库，允许）· Makefile:105 全量（已挡）· scripts/ 下 0 处
+```
+
+**④ 「唯一合法的一次 `make check-db`」——测试守卫本身的例外**
+
+```
+时刻/执行  2026-11-28 07:0x，运维Ops；Chief 与 Ops 双方认定为合法
+目的       证明「不设变量时一行都没起」，不是跑全量
+命令       env -u ALLOW_FULL_DB DATABASE_URL=…/wa_ops_dbgate_9c1d_test TMPDIR=/var/tmp make check-db
+结果       MAKE_CHECK_DB_EXIT=2；输出只有工具守卫 ENV 行 + 四条 REFUSED
+痕迹       ^cd Service 0 · alembic upgrade 0 · alembic downgrade 0 · uv run 0 · check_coverage 0
+进程       pgrep pytest before=0 after=0；库 wa_ops_dbgate% = []、wa_%_test = []
+判据       拒绝发生在全量 recipe 之前 ⇒ 结构保证，不是靠进程计数
+红线       **不许拿这一次当「Ops 也跑过全量」的依据**；它证明的是「被拒绝」这件事本身
+```
+
+**⑤ 判据**
+
+```
+守卫要分三层验收：① 拒绝点在任何执行之前（结构）② 放行值严格等值（不做"看着像真"的放行）③ 放行后仍有纵深（_test）。
+只证第一层就写「已经跑不了全量」是过度归纳——它挡入口，不挡解释器。与「祖先=yes 不证明可以删」同一族。
 ```
