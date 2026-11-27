@@ -929,7 +929,7 @@
 ## 三十七、2026-11-27 夜间归档（C1 第一步一笔：**未合、废弃**）
 
 - **收录范围**：xdist C1 第一步的实现笔。**保留指针**，删除日期留空；删除仍按 9.5 走用户本人授权 + worktree 占用/脏状态核对。
-- **将来重启 C1 用的验收清单在哪**（Chief 2026-11-27 20:33 定，引用必须照此写）：计划类文件**不进仓库**——`git ls-tree main -- plan/` 是空输出，这是**设计，不是漏合**。清单真身只存在于 `计划Plan` 工作区：绝对路径 `/home/biaogeai002/.dsh/bot/workspace/plan/xdist-c1-acceptance.md`，`14571` 字节，`sha256 376707388342bb265297468054f080e8dfe654da4fb55160aa451a952a95ff76`（2026-11-27 20:33 改后值）。**凡引用写绝对路径 + 这个哈希，不写 `plan/xdist-c1-acceptance.md` 这种相对写法**——那会让人去仓库里找。该文件每次修改哈希都会变，以本节为准。
+- **将来重启 C1 用的验收清单在哪**（Chief 2026-11-27 20:33 定，引用必须照此写）：计划类文件**不进仓库**——`git ls-tree main -- plan/` 是空输出，这是**设计，不是漏合**。清单真身只存在于 `计划Plan` 工作区：绝对路径 `/home/biaogeai002/.dsh/bot/workspace/plan/xdist-c1-acceptance.md`，`21101` 字节，`sha256 7c9e6ff8b4b96c5c781065fd859aea9d850f42cf61afe9995be49009adefa2eb`（2026-11-27 20:43 改后值，含 §2 的 worker 标识字段、「§2 从未跑到」现状与双向判据）。**同日两版已作废**：20:33 版 `14571` 字节 / `37670738…`、20:42 版 `19999` 字节 / `52468935…`。**凡引用写绝对路径 + 这个哈希，不写 `plan/xdist-c1-acceptance.md` 这种相对写法**——那会让人去仓库里找。该文件每次修改哈希都会变，以本节为准。
 
 | 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
 | --- | --- | --- | --- | --- |
@@ -956,3 +956,18 @@
 - **验收计数（测试QA 独立跑，绑合并树 `9a2e66b2`）**：`12 passed, 2 warnings in 0.03s`、`PYTEST_EXIT=0`、junit `suites=1 tests=12 failures=0 errors=0 skipped=0`；该目录不用 MySQL 夹具，**故无 `[clean_tables]` 四行不是漏打**。证据 `/home/biaogeai002/.dsh/bot/workspace/qa-cpf-d11d/`（`cpf-9a2e66b2.xml`、`run.log`）。
 - **作者自带项自查（后端BE2）**：`HEAD^ = 8807b50744a6864fb8d0a244e78992d3036cd34c`，`git diff --numstat HEAD^ HEAD` 单文件 `184 0`，`-- Service/app` 空。
 - **断言边界（必带，别在台账里写成「加密绑定已验证」）**：这 12 条是 `monkeypatch` 单测（10 个 test 函数 + 1 个 parametrize 3 参数），证明的是**传参合成正确**——AAD 拼了哪几段、计数与截断分离、退出码映射；**不等于**真实 AES-GCM 在 AAD 不匹配时确实解不开。后者要靠集成层用例，**今晚未补，记 `not_run`**。用例名本身是行为契约（`test_import_rows_aad_binds_tenant_import_and_row`、`test_failed_ids_are_truncated_but_count_is_not`、`test_redact_hides_dsn_credentials_only`），`assert X is not None` 这类空断言 0 条。
+
+## 三十九、2026-11-27 夜间归档（前端 ConsentsView 两支 + 文档一支：**均已无独有工作**）
+
+- **收录范围**：前端 `ConsentsView` 测试两支指针 + 文档Docs 一支。**指针全部保留**，删除日期留空；删目录按 9.5 + 用户本人授权，删前逐 PID 扫 `/proc/*/cwd`、`git status` 干净、`git worktree remove` 零 `--force`。
+
+| 分支 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `test/fe2-consents-c41d` | `02ce922792e8773b350c36be80dae83aedeaa52a` | **零提交**：tip 本身就是 main 祖先（`merge-base --is-ancestor` = yes），`git rev-list --count <tip> --not main` = **0**，该指针下没有任何独有工作；其目录里那版 20 条的 `ConsentsView` 测试已被 `1d9edc3` 取代。 | 未合·无独有提交·指针保留 | |
+| `test/fe2-consentsview-branches` | `1d9edc3e8ff41d24ee2675647c707804094ae372` | **已合**（squash）：独有提交 1 笔 `236 1 vue/admin/tests/ConsentsView.test.ts`，落地提交 `841717c` 的 numstat 与之一致，且该文件 blob 在 `1d9edc3` 与 `841717c` 完全相同 = `9ddc81b4a18a03600a73fd302413515cbf21e3dd`。 | 已合·指针保留 | |
+| `docs-ct-2525-8e5a` | `727b00bbcf7e1b09961ffee4925d6b27816b5ce8` | **已合**（squash）：独有提交 1 笔，docs-only `3 2 docs/progress/whatapp-development-progress.md`，落地 `a7e3db9`；文件 blob 在 tip 与 `main@37d8534` 相同 = `de6439688c4f81b5b909c14570df3cb603c090a5`。目录 `.agents/worktrees/docs-ct-2525-8e5a`。 | 已合·指针保留 | |
+
+- **两条判据（本次核对所得，别再踩）**：
+  1. **`git rev-list --count <tip> --not main` 只能回答「有没有独有提交」，不能单独判「内容是否已合」**——squash 合并后的 tip 永远不是 main 祖先（`docs-ct-2525-8e5a`、`test/fe2-consentsview-branches` 两支都是），用它判「未合」会误伤；必须配**文件级 blob 比对**（绑落地提交，不绑当前 main）。
+  2. **「零提交」与「已合」是两种状态，归档要分开写**：`test/fe2-consents-c41d` 是 tip 落在 main 祖先上、无独有工作；另两支是有独有提交但内容已经 squash 落地。两者都不删指针，但判定理由不同。
+- **`test/fe2-consents-c41d` 与 `test/fe2-adminfull-f3a9` 指向同一 tip `02ce922`**（后者已于 `:919` 登记），同一提交被两支指针共用属正常，不是重复登记。
