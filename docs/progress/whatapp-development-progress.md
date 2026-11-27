@@ -643,3 +643,24 @@ flowchart LR
 - GPT 两轮发现的问题已修复，最终窄范围复审批准 `3eaf08b` 进入后续合并审查且无剩余阻断项。最终全量 1345 passed。
 - F06.02B 本地真实 MySQL/ClamAV 与 UI 实现完成，真实 Evolution/Chrome 外部 smoke 为 `not_run`，不标 connected；也不表示媒体外发/模板/营销/K 发送/群组完成。
 - 真实浏览器已发送文本并由 Evolution 返回外部 ID，单一消息、单一 attempt、幂等重放、worker 重启不重发与额度 consumed 均已核对；目标设备随后产生真实 `DELIVERY_ACK → READ`，扁平事件以 `keyId` 正确关联外部消息，页面显示“已读”，目标手机还回复“111”经实时 webhook 入站。F06.02A 转 connected。证据见 `docs/delivery/API06-F0602A-LOCAL-MANUAL-TEST.md`。
+
+
+### 2026-11-27 `clean_tables` 动态清库验收（`939ece3` → `main@2f2dc8f`）
+
+`clean_tables` 动态清库换掉了所有 integration 用例的清库夹具，是当晚风险最高的改动。以下为已核对的验收声明，数字原样摘自已固定到可复核树的回执，未在本文件重跑。
+
+| 项 | 树 | 结果 |
+| --- | --- | --- |
+| `privacy` + `conversations` | `e1ec368`（与落地树代码面 0 行差） | 284 passed / exit 0 / 368.88s，四行 `[clean_tables]` 全 `[]`，nodeid 集合双向差 0 |
+| `retention` | `da7b21ce`（落地树） | 9 passed / exit 0 / 18.55s，四行全 `[]`，xml tests=9/failed=0/error=0/skipped=0 |
+| `contracts` | `e1ec368` | 102 passed / exit 0，**只证未被连带打坏，不代表清表逻辑** |
+| 失败轮次 hook | `939ece3` | 1 failed / 7 passed，四行照打（证明失败时收尾复查不被跳过） |
+| 其余 integration 目录 | — | **`not_run`** |
+
+口径：
+
+1. **「按已跑集合，main 无已知失败」不等于全绿**：上表只覆盖列出的目录与树；其余 integration 目录为 `not_run`。
+2. `[clean_tables]` 四行的判据：`起始多出表` / `结束态多出表` / `结束态缺失表` 任一非空，或出现 `结束态复查=SKIPPED`，即记「不可验收」——用例全绿也不行。
+3. 同一主题多次运行，xml 文件名必须带树号：今晚 `/var/tmp/be-ct7k2-retT.xml` 被覆盖过一次，前一份在 `f79bae3` 上的结果因此只剩口述、不可复核。
+
+本条只落验收声明，不改变任何 DEC/T/AC 状态。
