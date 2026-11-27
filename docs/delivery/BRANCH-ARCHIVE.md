@@ -1000,3 +1000,20 @@
 - **旧 tip 作废**：`f15d3fa` / `f15d3ab`（同一笔 amend 前）**从未进过 main**（`git merge-base --is-ancestor f15d3fa main` 非 0，`cat-file -t` 仍是 commit，指针级残留、内容不可用）。凡引用这一笔以 `b4ff317` 为准。
 - **内容**：`LIKE '%!_test' ESCAPE '!'`（显式转义），并写明**不要用** `LIKE '%\_test'`——`\_` 的转义依赖 `sql_mode` 未含 `NO_BACKSLASH_ESCAPES`，该模式一开同一句静默返回空；附 `xvconv_1795783345_test` 实测反例（固定前缀 `wa_%test` 查得 `[]`，实际三个库都在）。
 - **另一处同类隐患（未修，登记待办）**：只读盘点脚本 `scripts/cleanup_mysql_test_databases.py:21` 的 `SCHEMA_RE = re.compile(r"^wa_[^/]+_test$")`（`:116`/`:118` 的 shell 侧同样按 `wa_*_test`）**只认 `wa_` 前缀**，`xvconv_…_test` 这类库会被整个漏掉，输出的「剩 0 个」同样是假空。明天的只读盘点必须两路交叉：脚本结果 + `LIKE '%!_test' ESCAPE '!'` 全枚举，只认一路不算。
+
+## 四十二、2026-11-27 收工清理记录（目录已清、指针全留）
+
+本节只记**目录级事实**（谁清的、按哪一行授权），不重复登记分支内容去向。
+
+| 目录 | 依据（归档行/分支） | 清理证据 |
+| --- | --- | --- |
+| `/var/tmp/qa-cpf-d11d`、`qa-feci2-9b1e`、`qa-fe2cons-3d07`、`qa-feci-71b3`、`qa-ct9f2`、`qa-final5-01d56c2` | §40（`:981`–`:986`） | 测试QA：cwd 扫 0、只删依赖软链、`status` 空后 `remove_exit=0` ×6、`prune_exit=0`；detached HEAD，无 ref 变化 |
+| `/var/tmp/fe2-consents-c41d`、`/var/tmp/fe2-consentsview` | §39（`:966`、`:967`） | 前端FE2：cwd 扫 0、被取代草稿先导出 `.patch`、`remove_exit=0` ×2、`prune_exit=0` |
+| `/var/tmp/fe2-conslabel-b7e2`、`/var/tmp/fe2-adm-f3a9` | `:919`、`:923` | 前端FE2：cwd 扫 0、按完整路径删软链、`remove_exit=0` ×2 |
+| `.agents/worktrees/docs-ct-2525-8e5a` | §39（`:968`） | 文档Docs：cwd 扫 0、`remove_exit=0`、`prune_exit=0` |
+| `.agents/worktrees/docs-dbtest-scope` | §41（`:998`） | 文档Docs：cwd 扫 0、`remove_exit=0`、`prune_exit=0` |
+| `/var/tmp/docs-wl-cpf` | **本节补登**：分支 `docs-wl-cpf` @ `1c8d1d332c00c8738b1486668bccf24a230673d1`，内容以 `37d8534` 进 main（`23 0 docs/WORK-LOG.md`），指针保留 | 进度Progress：cwd 占用 0、`remove_exit=0`、`prune_exit=0`；**清目录时该分支尚无归档行，本节补上** |
+| `/var/tmp/fe-import-3f7b` | `:917`（`test/contact-import-states-3f7b @ d823d92`） | 运维Ops：`remove_exit=0`、`prune_exit=0`、零 `--force` |
+
+- **口径提醒**：目录可以清，**分支指针一律保留**（今晚 307 个分支一条未少）。上表最后一格的 `docs-wl-cpf` 是「先清目录、后补归档」的实例——**这说明第 ⑦ 条的执行顺序容易走反**，今后删目录前先把归档行写进 main，再动手。
+- **收工时的存活 worktree（除主检出，10 个）**：`.codex/worktrees/b323/whatsapp`（`a5eeb44` detached）、`night-shift/.../night-20261126T033714Z`（`b676aad`）、`be-ct7k2-retired-307f45d`（`4cd6019` detached）、`be2-cpf-6d21`（`d11db80`）、`be2-xdist`（`7a69536`）、`fe-contact-import`（`0fdb76d`）、`fe-contact-import-phases`（`2eaffe2`）、`fe-import2-6b28`（`00b591b`）、`qa2-apikey-red-1922`（`0759494` detached）、`qa2-mime-15e2`（`02ce922` detached）。这 10 个今晚**未动**，各自归属按归档行处理。
