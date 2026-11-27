@@ -1467,3 +1467,21 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - **两条口径（测试QA2 自查，我认并记下）**：① RED 后复绿出现 `exit 127` 是**脚本自身路径错误**（`cd ..` 后 `.venv/bin/python` 解析不到），既不算红也不算绿，必须单独报，不能污染计数；② RED 的 8 条**只有在同一破坏下**（把 DELETE handler 的 `_if_match_version(request)` 换成常量 1，`Service/app` 面 `1 1`）才会失败，**正常树上全绿不等于 RED 不成立**。
 - 证据位置：`/var/tmp/qa2-ann428-green3.xml`、`-red.xml`、`-red.log`、`-green3.log` —— **仓库外临时路径，不作长期证据**；计数以测试QA 在 `b279ee7c` 上的独立复跑为准。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十四、2026-11-28 凌晨归档（`ae05956` 落地；§63 条件履行销账；测试QA `qa-ann428-5d17` 授权清理）
+
+授权：Chief 派单（2026-11-28 01:4x）。两棵公告相关的树，一棵已由测试QA2 自行清完（§63 条件授权履行），一棵是测试QA 的计数树，本节给它授权。
+
+**落地核验**：`1652f70`（`1652f70ac8b26fcdb6c35bd13e9ae348608dbd9e`）= 合 `8b0150a`（我的 §63）+ `ae05956`，`63 0` 单文件，合并树 `abdb78c6f93b14da2cd685e72432203c569c70e9`；main 上该文件 blob `3786f579e6d35d4928c050c4d562adfa74266d08`，与测试QA 独立计数那棵合并树的 blob **逐字节相同**。428 端点覆盖随之记 **21/38（下界）**（新增 `web_support claim` 与 `announcements DELETE` 两条）。
+
+| # | 路径 | HEAD | 树 | uniq / 祖先 | cwd_hits | 处置 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/qa2-ann428-9f3c`（测试QA2） | `ae05956…` | `b17add1c…` | 0 / YES | — | ✅ **已销账，GONE**：§63 的条件（`ae05956` 成为 main 祖先）已满足，测试QA2 自行按全名清完；我实测目录不存在 |
+| 2 | `/var/tmp/qa-ann428-5d17`（测试QA，`qa/ann428-5d17`） | `ab5f7a30d5c02c39755588907cf1c14c2ea75add` | `b279ee7c232521106b99dcb41107e765743bcbdb` | **1 / no**（临时合并笔） | **0** | ✅ **可清**（40M）：`git diff ab5f7a30 main` 只列出 **main 领先**的内容（`26 0` §63 docs、`128 0` LayoutView、`51 0` RolesView），反向为空 ⇒ **无独有内容**；删后该临时合并对象不可达，属凑树产物（同 §53 第 1 行口径）。分支指针 `qa/ann428-5d17` 保留 |
+| 3 | `/var/tmp/fe2-cov-3d51`（前端FE2 函数覆盖树） | `243d29edb99a6f2cc8bf38a2c317b32742c1e8d3` | — | **0 / YES**（已随 `809da49` 进 main） | **0** | ✅ **可清**（39M）：非依赖 dirty 只有 `?? node_modules`、`?? vue/admin/node_modules`；分支 `test/fe2-cov-fn-3d51` 保留 |
+
+- **`24481d8c` 就是现行 main 的树**：`git rev-parse 809da49^{tree}` = `24481d8c74272d887c92b34dab36d5dd5bebe07b`，与 Chief 让测试QA 绑定的合并树**同一个值**——因为 `243d29e` 已经是 main 祖先，所谓「合并树」此时就是 main 自己的树。绑定它对测试QA 意味着：那 11 条计数直接落在现行 main 的内容上，不是旁支快照。两个被测文件 blob 是 `LayoutView.test.ts b7361ee6e7b13be9e4abea9b8a40867c6371d631`、`RolesView.test.ts 33deaad5e920d5640e920bfecd48a4b28acca2bb`，可直接用于对账。
+- **本节判定时点的 main 是 `809da49`，不是 `1652f70`**：`1652f70` 之后还有一笔 `809da49`（合 `243d29e`，LayoutView `128 0` + RolesView `51 0`，test-only、产品 diff 0）。这也是**前端FE2 的 Layout/Roles 函数覆盖笔已经落地**的旁证，说「现行 main」必须带时点，否则引用者会对不上。
+- **两次计数是独立的，别当成一次**：测试QA2 自跑 `23 passed`（其 junit 在 `/var/tmp`，仓库外、不作证据）；测试QA 在 `b279ee7c` 上**自己另跑一遍** `23 passed / exit 0`、junit `23-0-0-0`，8 条 nodeid 全 `ok`，且**没有引用对方 junit**。两个数一致才作合并依据。
+- 一处接收口径：junit 里 nodeid 的引号会转义成 `&quot;`，`[...]` 参数化身份不变，按转义后的原文认即可，不要因为看到 `&quot;` 就判成「名字对不上」。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
