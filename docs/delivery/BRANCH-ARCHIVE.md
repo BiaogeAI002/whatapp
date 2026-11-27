@@ -8608,3 +8608,43 @@ c) `check_coverage.py` 读固定路径 `coverage.json`：可能读到过期或�
 ```
 
 **⑥ 树**：`be2-s248-513e` @ `cdb1f29` 已由作者清掉（目录 GONE、`ref be2-s248-513e` 指 `cdb1f29` 保留），无需机读登记。
+
+## §252 · 2026-11-28 07:46 · `ad7c6a7` → `c8af6cd`：前端 `pnpm -r test` 段包进 `wa-test`（显式 `WA_TEST_TYPE=vitest`，只拿 vitest 锁）；`be-vittest-gate-6f21` 登记
+
+**① 落地**
+
+```
+07:45:40  c8af6cd ← ad7c6a7（merge，父 = b73c737 + ad7c6a7）
+文件      Makefile cd54cc6a（+2/−2：:75 与 :96 两处）· scripts/tests/test_wa_test_wrapping.py c3502445（新 65）
+产品面    git diff b73c737 c8af6cd -- Service vue packages = 0 行
+单测      scripts 80 → 84（新文件 4 条：两处都包 / 无裸行 / 显式 vitest / export 仍在）
+合后六行  两遍逐位相同：401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/83/4 · 422 182/182/0 · 428 40/40/0
+make -n   check-fast :12 与 check :8（用 MAKE=true 避免 -n 下执行子 make）都展开成
+          TMPDIR=/var/tmp WA_TEST_TYPE=vitest /home/…/wa-test pnpm -r test；全文已无裸 `pnpm -r test`
+```
+
+**② 我独立核的**
+
+```
+84 例 OK（在 ad7c6a7 快照上经闸门跑，60 秒内）
+两处 recipe 都包到，且显式 WA_TEST_TYPE=vitest ⇒ 只拿 vitest 类锁，**不靠「argv 判不出→两把锁」去拿全局独占**
+语义（后端BE 提，记下来）：⑥ 只包前端测试段，pytest 线不受影响；make check 仍会先在 check-db 被放行闸拒
+```
+
+**③ 树登记**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/be-vittest-gate-6f21
+```
+
+- 人读：`be-vittest-gate-6f21` @ `ad7c6a7`；内容以 `c8af6cd` 进 main（祖先=yes、dirty=0），作者 后端BE；分支指针保留。
+- 表格行：`| .agents/worktrees/be-vittest-gate-6f21 | ad7c6a7 | yes | 0 | 已登记，作者可清 |`
+
+**④ 编号说明**：`§251` 预留给文档Docs 的 NOT-RUN 笔（她要在 ⑥ 落地后补一次提交改 ③b，再合），所以先写 §252——与前次 §248 的预留同理，**编号顺序与落地顺序不一致是有意的**。
+
+**⑤ 判据**
+
+```
+把「不能并行」的段包进闸门时，必须显式给 WA_TEST_TYPE；靠「argv 判不出 → 两把锁」会让整段变全局独占，
+安全但代价错（比不包更堵）。包对了是「只拿同类锁」，包错了是「整机独占」——两者都「安全」，但只有前者是设计意图。
+```
