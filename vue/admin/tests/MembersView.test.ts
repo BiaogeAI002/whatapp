@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
 import { ApiError, api } from '@wa/api-client'
 import MembersView from '../src/features/workspace/views/MembersView.vue'
 import { authStore } from '../src/features/auth/authStore'
 import { organizationApiAdapter } from '../src/features/workspace/organizationApiAdapter'
+import { organizationDemo } from '../src/features/workspace/organizationDemo'
 
 vi.mock('../src/features/auth/authStore', async () => {
   const { reactive } = await import('vue')
@@ -320,5 +321,273 @@ describe('online-member sub-read errors and local time', () => {
     expect(wrapper.text()).toContain('在线成员网络失败')
     expect(wrapper.text()).toContain('HTTP 0')
     expect(wrapper.text()).not.toContain('示例成员甲')
+  })
+})
+
+function buttonByText(wrapper: ReturnType<typeof mount>, text: string, index = 0) {
+  return wrapper.findAll('button').filter(button => button.text() === text)[index]
+}
+function apiModeWith(permissions: string[]) {
+  vi.mocked(authStore.initialize).mockImplementation(async () => {
+    Object.assign(authStore, { status: 'authenticated', session: { permissions, member: { id: 'member-self' } } })
+  })
+}
+function seedMember(overrides: Record<string, unknown> = {}) {
+  vi.mocked(api.listMembers).mockResolvedValue({
+    data: [{ id: 'member-1', display_name: '真实成员甲', organization_id: 'sales', role_ids: ['operator'], status: 'active', version: 1, ...overrides }],
+    page: { limit: 20, next_cursor: null },
+    trace_id: 'members',
+  } as never)
+}
+function dialogError(wrapper: ReturnType<typeof mount>) {
+  const alert = wrapper.find('.page-notice .el-alert__title')
+  return alert.exists() ? alert.text() : ''
+}
+function fieldValue(wrapper: ReturnType<typeof mount>, label: string) {
+  const input = wrapper.find(`[aria-label="${label}"]`)
+  return input.exists() ? (input.element as HTMLInputElement).value : undefined
+}
+
+describe('写入操作权限闸', () => {
+  beforeEach(() => { organizationDemo.reset() })
+
+  it('renders neither write button nor dialog without members.invite/members.update', async () => {
+    apiModeWith(['members.read'])
+    seedMember()
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('真实成员甲')
+    expect(buttonByText(wrapper, '邀请成员')).toBeUndefined()
+    expect(buttonByText(wrapper, '编辑')).toBeUndefined()
+    expect(buttonByText(wrapper, '停用')).toBeUndefined()
+    expect(wrapper.find('[aria-label="成员名称"]').exists()).toBe(false)
+  })
+
+  it('offers invites but no edit or disable with members.invite only', async () => {
+    apiModeWith(['members.read', 'members.invite'])
+    seedMember()
+    const wrapper = render()
+    await flushPromises()
+
+    expect(buttonByText(wrapper, '邀请成员')).toBeTruthy()
+    expect(buttonByText(wrapper, '编辑')).toBeUndefined()
+    expect(buttonByText(wrapper, '停用')).toBeUndefined()
+  })
+
+  it('offers edit and disable but no invite with members.update only', async () => {
+    apiModeWith(['members.read', 'members.update'])
+    seedMember()
+    const wrapper = render()
+    await flushPromises()
+
+    expect(buttonByText(wrapper, '邀请成员')).toBeUndefined()
+    expect(buttonByText(wrapper, '编辑')).toBeTruthy()
+    expect(buttonByText(wrapper, '停用')).toBeTruthy()
+  })
+})
+
+describe('API02 邀请与更新', () => {
+  beforeEach(() => { organizationDemo.reset() })
+
+  it('submits an invitation with the login name and the one-time key', async () => {
+    apiModeWith(['members.read', 'members.invite'])
+    seedMember()
+    const invite = vi.spyOn(api, 'issueInvitation').mockResolvedValue({
+      data: { id: 'invitation-1', status: 'pending' },
+      invitation_token: 'invite-token-1',
+      trace_id: 'invite',
+    } as never)
+    const wrapper = render()
+    await flushPromises()
+
+    await buttonByText(wrapper, '邀请成员')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="成员名称"]').setValue('新同事')
+    await wrapper.find('[aria-label="成员邮箱"]').setValue('new@example.test')
+    await wrapper.find('[aria-label="邀请登录名"]').setValue('new.login')
+    await buttonByText(wrapper, '提交到 API02')!.trigger('click')
+    await flushPromises()
+
+    expect(invite).toHaveBeenCalledTimes(1)
+    const [body, key] = invite.mock.calls[0] as [Record<string, unknown>, string]
+    expect(body).toEqual({ email: 'new@example.test', login_name: 'new.login', organization_id: 'sales', role_ids: [] })
+    expect(key).toMatch(/^member-invite-/)
+    expect(dialogError(wrapper)).toBe('')
+    expect(wrapper.find('[aria-label="邀请登录名"]').isVisible()).toBe(false)
+    expect(wrapper.text()).toContain('邀请记录（0）')
+    expect(wrapper.text()).toContain('API02 邀请详情不会回显令牌')
+  })
+
+  it('surfaces a 409 on invitation and keeps the dialog values', async () => {
+    apiModeWith(['members.read', 'members.invite'])
+    seedMember()
+    const invite = vi.spyOn(api, 'issueInvitation').mockRejectedValue(
+      new ApiError('LOGIN_NAME_TAKEN', '该登录名已被占用', 409),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await buttonByText(wrapper, '邀请成员')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="成员名称"]').setValue('重复同事')
+    await wrapper.find('[aria-label="成员邮箱"]').setValue('dup@example.test')
+    await wrapper.find('[aria-label="邀请登录名"]').setValue('dup.login')
+    await buttonByText(wrapper, '提交到 API02')!.trigger('click')
+    await flushPromises()
+
+    expect(invite).toHaveBeenCalledTimes(1)
+    expect(dialogError(wrapper)).toBe('该登录名已被占用')
+    expect(fieldValue(wrapper, '邀请登录名')).toBe('dup.login')
+    expect(fieldValue(wrapper, '成员邮箱')).toBe('dup@example.test')
+    expect(wrapper.text()).toContain('邀请记录（0）')
+  })
+
+  it('updates a member with its current version and shows the new row', async () => {
+    apiModeWith(['members.read', 'members.update'])
+    seedMember()
+    const update = vi.spyOn(api, 'updateMember').mockResolvedValue({
+      data: { id: 'member-1', display_name: '真实成员乙', organization_id: 'sales', role_ids: ['operator'], status: 'active', version: 2 },
+      trace_id: 'update',
+    } as never)
+    const wrapper = render()
+    await flushPromises()
+
+    await buttonByText(wrapper, '编辑')!.trigger('click')
+    await flushPromises()
+    expect(fieldValue(wrapper, '成员名称')).toBe('真实成员甲')
+    await wrapper.find('[aria-label="成员名称"]').setValue('真实成员乙')
+    await buttonByText(wrapper, '提交到 API02')!.trigger('click')
+    await flushPromises()
+
+    expect(update).toHaveBeenCalledWith(
+      'member-1',
+      { display_name: '真实成员乙', organization_id: 'sales', role_ids: ['operator'] },
+      1,
+      expect.stringMatching(/^member-update-/),
+    )
+    expect(wrapper.find('[aria-label="成员名称"]').isVisible()).toBe(false)
+    expect(wrapper.text()).toContain('真实成员乙')
+    expect(dialogError(wrapper)).toBe('')
+  })
+
+  it('keeps the edited value and reports a 422 field error', async () => {
+    apiModeWith(['members.read', 'members.update'])
+    seedMember()
+    vi.spyOn(api, 'updateMember').mockRejectedValue(
+      new ApiError('DISPLAY_NAME_TAKEN', '显示名称已被占用', 422),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await buttonByText(wrapper, '编辑')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="成员名称"]').setValue('被占用的名字')
+    await buttonByText(wrapper, '提交到 API02')!.trigger('click')
+    await flushPromises()
+
+    expect(dialogError(wrapper)).toBe('显示名称已被占用')
+    expect(fieldValue(wrapper, '成员名称')).toBe('被占用的名字')
+    expect(wrapper.text()).toContain('编辑成员')
+  })
+})
+
+describe('停用与启用切换版本', () => {
+  beforeEach(() => { organizationDemo.reset() })
+
+  it('sends the row version and flips the row to disabled then back', async () => {
+    apiModeWith(['members.read', 'members.update'])
+    seedMember()
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const update = vi.spyOn(api, 'updateMember')
+      .mockResolvedValueOnce({
+        data: { id: 'member-1', display_name: '真实成员甲', organization_id: 'sales', role_ids: ['operator'], status: 'disabled', version: 2 },
+        trace_id: 'disable',
+      } as never)
+      .mockResolvedValueOnce({
+        data: { id: 'member-1', display_name: '真实成员甲', organization_id: 'sales', role_ids: ['operator'], status: 'active', version: 3 },
+        trace_id: 'enable',
+      } as never)
+    const wrapper = render()
+    await flushPromises()
+
+    await buttonByText(wrapper, '停用')!.trigger('click')
+    await flushPromises()
+    expect(update).toHaveBeenNthCalledWith(1, 'member-1', { status: 'disabled' }, 1, expect.stringMatching(/^member-status-/))
+    expect(wrapper.text()).toContain('已停用')
+
+    await buttonByText(wrapper, '启用')!.trigger('click')
+    await flushPromises()
+    expect(update).toHaveBeenNthCalledWith(2, 'member-1', { status: 'active' }, 2, expect.stringMatching(/^member-status-/))
+    expect(buttonByText(wrapper, '停用')).toBeTruthy()
+  })
+
+  it('sends nothing when the operator cancels the confirmation', async () => {
+    apiModeWith(['members.read', 'members.update'])
+    seedMember()
+    vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel' as never)
+    const update = vi.spyOn(api, 'updateMember')
+    const wrapper = render()
+    await flushPromises()
+
+    await buttonByText(wrapper, '停用')!.trigger('click')
+    await flushPromises()
+    expect(update).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('已停用')
+  })
+})
+
+describe('本地演示写入分支', () => {
+  beforeEach(() => { organizationDemo.reset() })
+
+  it('edits and disables demo members without calling the API', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, { status: 'unauthenticated', session: undefined })
+    })
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+    const update = vi.spyOn(api, 'updateMember')
+    const invite = vi.spyOn(api, 'issueInvitation')
+    const wrapper = render()
+    await flushPromises()
+    await buttonByText(wrapper, '查看本地演示')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('示例成员甲')
+    await buttonByText(wrapper, '编辑')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="成员名称"]').setValue('演示改名成员')
+    await buttonByText(wrapper, '保存本地成员')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('演示改名成员')
+    expect(update).not.toHaveBeenCalled()
+
+    await buttonByText(wrapper, '停用')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('已停用')
+    expect(update).not.toHaveBeenCalled()
+    expect(invite).not.toHaveBeenCalled()
+  })
+
+  it('reports the demo invite validation error without touching the API', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, { status: 'unauthenticated', session: undefined })
+    })
+    const invite = vi.spyOn(api, 'issueInvitation')
+    const wrapper = render()
+    await flushPromises()
+    await buttonByText(wrapper, '查看本地演示')!.trigger('click')
+    await flushPromises()
+
+    await buttonByText(wrapper, '邀请成员')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="成员名称"]').setValue('缺角色邀请')
+    await wrapper.find('[aria-label="成员邮箱"]').setValue('norole@example.test')
+    await wrapper.find('[aria-label="邀请登录名"]').setValue('norole.login')
+    await buttonByText(wrapper, '保存邀请草稿')!.trigger('click')
+    await flushPromises()
+
+    expect(dialogError(wrapper)).toBe('请选择有效角色')
+    expect(invite).not.toHaveBeenCalled()
+    expect(fieldValue(wrapper, '邀请登录名')).toBe('norole.login')
   })
 })
