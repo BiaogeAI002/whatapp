@@ -15,8 +15,8 @@
 import uuid
 
 from app.modules.campaigns.validation import process_next_campaign_validation
-from tests.integration.campaigns.conftest import _seed_role
 from app.modules.identity import security as sec
+from tests.integration.campaigns.conftest import _seed_role
 
 ORIGIN = {"Origin": "http://testserver"}
 PASSWORD = "campaign-password-123"
@@ -79,7 +79,7 @@ def _zero_permission_actor(db_engine, make_user, make_membership, setup: dict, s
 def test_list_campaigns_forbidden_without_read_permission(
     client, campaign_setup, db_engine, make_user, make_membership
 ):
-    denied_actor = campaign_setup["switch"](
+    campaign_setup["switch"](
         _zero_permission_actor(db_engine, make_user, make_membership, campaign_setup, _seed_role)
     )
     denied = client.get("/api/v1/campaigns", headers=ORIGIN)
@@ -125,7 +125,7 @@ def test_get_campaign_forbidden_without_read_permission(
     editor = campaign_setup["switch"](campaign_setup["editor"])
     campaign = _create_campaign(client, editor, campaign_setup)
 
-    denied_actor = campaign_setup["switch"](
+    campaign_setup["switch"](
         _zero_permission_actor(db_engine, make_user, make_membership, campaign_setup, _seed_role)
     )
     denied = client.get(f"/api/v1/campaigns/{campaign['id']}", headers=ORIGIN)
@@ -159,7 +159,7 @@ def test_validation_result_forbidden_without_read_permission(
     # 扫描器只认调用点字面 URL：把 result.url 的最后一段取出，写成字面路径。
     validation_id = job["result_resource"]["url"].rstrip("/").rsplit("/", 1)[-1]
 
-    denied_actor = campaign_setup["switch"](
+    campaign_setup["switch"](
         _zero_permission_actor(db_engine, make_user, make_membership, campaign_setup, _seed_role)
     )
     denied = client.get(

@@ -13,12 +13,13 @@
 import uuid
 
 from tests.integration.identity.test_platform_tenants import (
-    _ORIGIN,
     _create_payload,
     _p_login,
     _seed_platform_role,
     _write_headers,
-    seeded_platform_admin_role,
+)
+from tests.integration.identity.test_platform_tenants import (
+    seeded_platform_admin_role as seeded_platform_admin_role,
 )
 
 PASSWORD = "Passw0rd!123"
@@ -51,7 +52,7 @@ def test_list_tenants_forbidden_without_read_permission(
     assert denied.status_code == 403, denied.text
     _error(denied)
 
-    admin_csrf = _p_login(client, "admin@synth.cn", PASSWORD)
+    _p_login(client, "admin@synth.cn", PASSWORD)
     allowed = client.get("/api/v1/tenants")
     assert allowed.status_code == 200, allowed.text
 
