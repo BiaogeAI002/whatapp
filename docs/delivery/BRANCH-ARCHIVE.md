@@ -2321,3 +2321,30 @@ FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.
 **结论（更正一个数）**：`10 = 4 盲区 + 1 不可达 + 1 兜底不计 + **4 条真缺**`，**不是「6 个真缺口」**——6 那个数把已经判过「不可达」的 `PUT /file-uploads` 和「兜底不计」的 `POST /conversations` 又算回了缺口。**实际待写就是 4 条**，正好是 Chief 点名的顺序：`api-tests` → `messages/attachment-tickets` → `connections/onboarding` → `tenants/support-access-requests`。
 
 **`POST /conversations` 的 409 口径（Chief 定，贴 BE 的行号推演，以后不许再当欠用例）**：`service.py:353` `session.commit()` 撞唯一键 → `:356` `rollback()` → `:357-363` 重读 `(tenant, connection, contact)` → `:364` 为空才 `:365` 抛 409。要走到 409 必须同时：① commit 抛 `IntegrityError` 且撞 `uq_conversations_tenant_connection_contact`（意为那一刻已有一行被提交）；② rollback 后重读返回 `None`。而两事务交错里这两条互斥——对手回滚则我方不会撞唯一键，对手提交则重读必见。唯一能把它变真的是「我方 commit 失败→重读」这个亚毫秒窗口里该行被物理删除（`privacy/erase_database.py:127` 的租户擦除是仓库里唯一物理删会话处）——**那是构造，不是真实路径**。故：**兜底分支、保留契约、不写用例、不计入缺口**。
+
+## §97 · 2026-11-28 02:3x · 409 的 gap **下限是 6，不是 0**——收口目标 6；第五批 `4038c20` 待计数
+
+**收口口径（Chief 定，写死）**
+
+- 409 的 gap 存在**不可再收的下限 6**，这 6 条永远不会被静态覆盖，逐条点名（我 §96 那张 10 条表里剔除已覆盖项后剩下的）：
+  1. `POST /api/v1/auth/password-resets/confirm`（盲区，用例已有：`test_confirm_types_replay_conflict_unknown_404_and_expired_410`）
+  2. `GET /api/v1/campaigns/{param}/validations/{param}`（盲区，`test_expired_validation_result_is_rejected`）
+  3. `GET /api/v1/file-downloads/{param}`（盲区，`test_gateway_rechecks_file_state_and_active_delete`）
+  4. `HEAD /api/v1/file-downloads/{param}`（盲区，`test_head_download_file_not_ready_is_409`）
+  5. `PUT /api/v1/file-uploads/{param}`（**不可达**：`upload_expires_at is None` 被 DB CHECK `chk_files_upload_terminal_shape` 挡死，SQL 级证据在 §96）
+  6. `POST /api/v1/conversations`（**兜底分支**，两事务交错互斥，口径见 §96）
+- 所以口径写成：**收口目标 = gap 降到 6，不是 0**。任何为了让 gap 归零而给这 6 条造用例的做法，一律按「伪造路径」退回——今晚 `file-uploads` 那条已示范正确做法（判不可达、写三层证据、撤回用例）。
+
+**第五批进度（`4038c20`，我核过事实，未合）**
+
+- 分支 tip `4038c20`（父 `9946eaa`），`git diff --numstat 9946eaa 4038c20` = `conversations/test_conversation_api.py 54` + `developer/test_f0803a_read_connection_job.py 28`，产品面 0 行；`merge-base --is-ancestor 4038c20 main` = **NO**（`main = bcb6876`，等 QA 计数）。
+- 两条新 nodeid 我在分支上 `git grep` 确认存在：`test_attachment_ticket_for_text_message_is_409`（`conversations/test_conversation_api.py:575`）、`test_read_connection_api_test_requires_active_connection`（`developer/test_f0803a_read_connection_job.py:303`）。
+- 覆盖的是我 §96 表里 4 条真缺中的 2 条（`POST /api-tests`、`POST /messages/{p}/attachment-tickets`），故 gap 由 `10 → 8`；`8 = 2 真缺 + 6 不可再收`，与 BE 报的 `87/79/8` 自洽。
+
+**第五批的三次返工（可复用，记下来）**
+
+真实路径是「**媒体消息 + 附件未就绪（`pending_fetch`）**」，不是「文本消息申请附件」：① 写成文本消息只能拿到 **404**——`issue_message_attachment_download_ticket` 把「消息或附件行不存在」合并成同一个 404，没有附件行永远到不了 409；② 补附件行但 `status="pending"` 会撞 `chk_message_attachments_status`（合法值只有 `pending_fetch/fetching/retrying/scanning/ready/rejected/failed`，**没有 `pending`**）；③ 改成「media 消息 + `pending_fetch`」才命中。
+
+**404 别套用这个 6**
+
+404 现行 gap **51**（v4，截至 `bcb6876`）**没有剔除盲区**，`covered_but_not_reachable` 是 8；它的下限**没有算过**，引用 51 时必须写「未剔除盲区」。通则：**「扫不到」不等于「没写」**，409 的 6 是逐条判过的，404 的 51 不是。
