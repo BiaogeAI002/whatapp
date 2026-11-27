@@ -2058,3 +2058,18 @@ df -h /                                   → 117G/179G，可用 54G，69%
 - 用例已存在（我 `git grep main` 确认，不是听说）：`test_gateway_rechecks_file_state_and_active_delete`（`Service/tests/integration/files/test_private_file_downloads.py:250`）、`test_head_download_file_not_ready_is_409`（`Service/tests/integration/exports/test_download_tickets.py:363`）。
 - **结案条件**：这两条各跑一次单文件、证明真绿，回执写这两个 nodeid，台账才记成「18 条缺口 + 2 条扫描器盲区（已有用例、已实跑）」。**不许为迁就扫描器改 accepted 用例**——度量不许反向塑造测试。
 - 18 条开跑节奏（Chief 定）：每次 ≤3 条、单文件/目录级、走 `wa-test` 闸门、**禁全量 pytest**、产品面 0 行、RED 用唯一上下文锚点且先证明破坏真的生效（今晚出过一次假 RED）。做不完停在中途，不许凑数降标准。
+
+## §85 · 2026-11-28 01:5x · 门禁全量命令钉成脚本（`1adb781` → `ffed87f`）；401 那 144 条派测试QA2（样板先行）
+
+**落地（我实测，不引回执）**
+
+- `main = ffed87f`（merge），父 `95292c0`；`git diff --numstat ffed87f^1 ffed87f` = `vue/admin/README.md 8 0` + `vue/admin/package.json 1 0`；产品面（`vue/admin/src`、`packages`、`Service/app`、`Service/contracts`）**0 行**。
+- `vue/admin/package.json:11` 的 `"vitest:full"`：`vitest run --isolate --pool=forks --poolOptions.forks.maxForks=1 --poolOptions.forks.singleFork=false --no-file-parallelism`——**五个开关一个不缺**，`isolate` 与 `singleFork=false` 都显式给值。
+- `1adb781` 的 `merge-base --is-ancestor main` = YES；测试QA 在 `1adb781` 上独立复跑两轮（树 `/var/tmp/qa-vfull-7c91`，`package.json` blob `001bf9cf…`）均 `Test Files 82 passed / Tests 630 passed / exit 0`，产物 `qa-vfull-7c91/run1.log`、`run2.log`。
+- 意义（Chief 原话，照记）：**这是今晚唯一一处把规则写进代码、能防回潮的机制**；此后全量只写 `pnpm run vitest:full`，不再手写那串长参数。
+
+**派工与在飞**
+
+- **401 缺口 144 条 → 测试QA2**：数据驱动（从 `scripts/check_negative_coverage_status.py --json` 的 `401.missing` 生成，禁止手抄 144 条），一个文件里 `parametrize`；**不许只断状态码**，每条至少加「错误体 `code` 是鉴权类」或「未泄漏资源内容」；每次 ≤3 个模块、单文件/目录级、走 `wa-test`、禁全量；RED 破坏锚点必须唯一；产品面 0 行、专库、junit。**先交 1 个模块样板**（30 分钟内），样板核过再铺开。验收：`401 covered` 显著上升并给具体数、`428` 仍 `40 40 0`、`409` 行不受影响。新文件不得与 BE 正在改的三个文件冲突。
+- **409 的 18 条 → 后端BE**：第一批 `734ce1a`（`be-409-gaps`，父 `b33068b`；`contacts +28`、`settings/branding +86`，产品面 0 行；RED 三处唯一锚点各命中 1 次、还原后 `35 passed`、83 张表清表四项全空）——**未合、我未核**，按 batch 报、每批 ≤3 条。两条扫描器盲区已实跑绿，口径就是「18 + 2」。
+- **BE2 排期（我的判断，已向 Chief 报）**：今晚不派新活。池子里更靠前的两条都被硬约束挡着——`404` 缺口 66 条已被定为白天窗口；`xdist C1` 的 §1/§2 探针要跑全量 integration，被规则⑬硬禁。记待命；QA2 的 401 样板回执到后，按同一模板让他做 `403`（109 条缺口）。
