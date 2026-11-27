@@ -109,6 +109,12 @@ POST /contact-imports/manual        body 的 rows 加默认值   → 202（真�
 证明「校验在链上排在前面」，这 2 条证明「校验是这条链上唯一的限制」。写回执时把这类单独
 点名并给出落点状态码，不要混在「其余翻走」里一句话带过。
 
+**响应里返回的 URL 也要还原成调用点字面量。** 有的端点把下一个要打的地址放在响应里
+（例如 `job["result_resource"]["url"]`），直接把那个变量拼进请求，扫描器不认，covered 会
+少算一格（2026-11-28 campaigns 的 validations 格实测：改字面量前 +9、改后 +10）。做法是取出
+最后一段、在调用点写成 `f"/api/v1/campaigns/{cid}/validations/{vid}"`。这一条与「循环拼
+URL 不认」「`+ str()` 会错绑」同族：**调用点必须能看出路径与方法**。
+
 ## 生成器
 
 `scripts/gen_validation_422_cases.py`：读扫描器 `--json` 的 `missing` + `openapi.lock.json` 的
