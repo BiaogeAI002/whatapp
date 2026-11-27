@@ -30,6 +30,7 @@
 | 11.2 | [测试反例清单](quality/TEST-ANTI-PATTERNS.md) | 写测试、交件、判「是否已合 main」前的 30 秒自检；9 类真实事故与可复现命令 |
 | 11.3 | [NOT-RUN-UNBLOCK 13 项](quality/NOT-RUN-UNBLOCK.md) | 全量 pytest、覆盖率、备份恢复等未跑项的解除条件与可复制命令；`not_run` 不等于通过 |
 | 11.4 | [业务控件行为与验收台账](quality/CONTROL-ACCEPTANCE.md) | 66 张原图可辨识业务控件的验收单位与候选替代；当前全部 `execution=not_run`、批准 `pending` |
+| 11.5 | [前端覆盖率测量 2026-11-27](quality/FE-COVERAGE-20261127.md) | 仅 `vue/admin` 单端实测（lines 91.01% / branches 82.68%，517 passed）；`vue/daili`、`vue/vuedemo` 与后端整体覆盖率 `not_run`，未加 `coverage.thresholds`，**不是覆盖率门禁通过** |
 | 12 | [任务清单](delivery/TASKS.md) | 前置决策、工作包、依赖、完成定义、进度 |
 | 12.1 | [审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md) | GPT 技术复查、用户 DEC 批准、外部证据和生产上线门槛 |
 | 12.2 | [影响登记表](delivery/IMPACT-REGISTER.md) | 已完成批次对其他功能、契约、前端、数据、观测和审核状态的影响 |
