@@ -89,6 +89,15 @@ def test_tenant_login_forbidden_from_cross_site_origin(
     denied = client.post("/api/v1/auth/login", json=body, headers=CROSS_SITE)
     _assert_origin_denied(denied)
 
+    # 成对证据（会话前流程）：同源 + 错误凭据 → 401，不是 403；所以 403 只能来自 Origin 门
+    wrong = client.post(
+        "/api/v1/auth/login",
+        json={**body, "password": "definitely-wrong-password"},
+        headers=ORIGIN,
+    )
+    assert wrong.status_code == 401, wrong.text
+    assert wrong.json()["error"]["code"] == "AUTH_REQUIRED", wrong.text
+
     allowed = client.post("/api/v1/auth/login", json=body, headers=ORIGIN)
     assert allowed.status_code == 200, allowed.text
     assert client.cookies.get("wa_session")
@@ -102,6 +111,7 @@ def test_password_reset_forbidden_from_cross_site_origin(
     denied = client.post("/api/v1/auth/password-resets", json=body, headers=CROSS_SITE)
     _assert_origin_denied(denied)
 
+    # 本端点按防枚举设计恒回 202（无 401 分支），所以配对证据是「同源 → 202」而非「同源缺凭据 → 401」
     allowed = client.post("/api/v1/auth/password-resets", json=body, headers=ORIGIN)
     assert allowed.status_code == 202, allowed.text
     assert allowed.json()["data"] == {"received": True}
@@ -113,6 +123,14 @@ def test_platform_login_forbidden_from_cross_site_origin(client, seeded_platform
     body = {"email": "ops@synth.cn", "password": "Passw0rd!123"}
     denied = client.post("/api/v1/platform-auth/login", json=body, headers=CROSS_SITE)
     _assert_origin_denied(denied)
+
+    wrong = client.post(
+        "/api/v1/platform-auth/login",
+        json={**body, "password": "definitely-wrong-password"},
+        headers=ORIGIN,
+    )
+    assert wrong.status_code == 401, wrong.text
+    assert wrong.json()["error"]["code"] == "AUTH_REQUIRED", wrong.text
 
     allowed = client.post("/api/v1/platform-auth/login", json=body, headers=ORIGIN)
     assert allowed.status_code == 202, allowed.text
