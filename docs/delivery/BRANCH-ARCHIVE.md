@@ -406,3 +406,24 @@
 - **可恢复性**：分支指针被删不影响对象存活期（`main` 已包含这些提交，全部可达），因此上表 SHA 长期可用，不会触发 `git gc` 回收。
 \n### docs-fulla-ledger-20261127 (merged into main@81f3f69 as part of full-A ledger sync, content in DEBT-LEDGER.md D-row update; worktree at .agents/worktrees/docs-fulla-ledger-20261127, tip 6090483 before merge, pointer retained per Chief)
 - `docs/test-anti-patterns` | d03c011 | 批7测试反例清单落地 (plan/test-anti-patterns.md) → 已合 main (Chief直合docs类) | docs-check 267/0/0 | 2026-11-27
+
+## 十一、2026-11-27 晚间登记（内容已在 main，指针保留未删）
+
+- 登记人：计划Plan（Chief 2026-11-27 派）。本节**只登记内容去向，未删任何指针**——删除仍须满足前置四条（本表有记录 / 双签 + 用户本人授权 / worktree 先净后移 / 留证可恢复）。
+- 判定方法：文件级 diff + `git diff <tip> <main 提交> -- <文件>` 行数；**不用 `git cherry`**（squash 会让已合分支全报未合）。
+
+| 分支 | tip SHA | 内容去向（main） | 证据 | 处置 |
+| --- | --- | --- | --- | --- |
+| `be/blindspot-3` | `663df9a17a5dd7e6604745123b91f1f25e7cb06f` | 三处集成盲区（可观测跨租户隔离、平台/租户 job id 空间、审计清理双租户）→ **内容以 `0e46cae` 进 main**（test-only +309，3 文件） | 3 文件与 `main@0e46cae` **逐字节相同**：`git diff 663df9a 0e46cae -- <3 files>` = **0 行**。注意 `663df9a` 本身**不是** main 祖先（`merge-base --is-ancestor` = no）——Chief 取的是基于新 main 的同内容提交 `0e46cae`，不是这支 tip | **已合**；指针保留，待用户点头才删 |
+| `fix/be-blind-real` | `a10291299448d5797bee4718c9b5d122a7e88694` | 与 `be/blindspot-3` **同内容**（同 3 文件、309 行）→ 内容同样以 `0e46cae` 进 main | `git diff a102912 0e46cae -- <3 files>` = **0 行**；`git diff 663df9a a102912 -- <3 files>` = **0 行**。两支整体 `git diff` 有 758 行差异，但全部来自 base 不同（一支基于 `c8f3853`、一支更早），测试内容无差异 | **判废弃**（重复内容）；指针保留，待用户点头才删 |
+
+- 恢复命令（若将来需要）：`git branch <分支名> <tip-sha>`。
+- 复现本条证据的命令（3 文件全路径）：
+  ```bash
+  F="Service/tests/integration/developer/test_observability_isolation_blindspot.py \
+     Service/tests/integration/platform_jobs/test_platform_job_id_space_blindspot.py \
+     Service/tests/integration/retention/test_audit_two_tenant_blindspot.py"
+  git diff 663df9a 0e46cae -- $F | wc -l   # 期望 0
+  git diff a102912 0e46cae -- $F | wc -l   # 期望 0
+  git diff 663df9a a102912 -- $F | wc -l   # 期望 0
+  ```
