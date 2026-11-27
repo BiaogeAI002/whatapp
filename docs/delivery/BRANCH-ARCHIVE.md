@@ -2295,3 +2295,29 @@ FE 只报了 `ForgotPasswordView:78` 一条，实际是 **2 条**，都是 `not.
 **一处非阻塞 nit（记下，不改）**：`:8` 的「本文件**所有** covered/gap 都是快照 @ `0da164c`」与 §7 的 v3 行（`79153c2`）措辞上略有拉扯。v3 是历史行且逐行自带基准 SHA，误读风险很低；建议下次动这份文件时把「所有」改成「v4 列」。**不据此卡合并。**
 
 **漂移事实保留**：现行 main 上 `403 186/97/89`（`7d2dc1e` 合入 6 条后），文档里的 `94/92` 是 `0da164c` 快照——引用时必须带基准 SHA，门禁分母用现跑值。
+
+## §96 · 2026-11-28 02:2x · `9946eaa` 落地（两笔顺序合规）；409 剩余 10 条的逐条定性：**实待写 4 条，不是 6 条**
+
+**落地（我实测）**
+
+- `main = 9946eaa`；链上两笔：`0782d90` = `aee9745` 合并（`docs-only 11 9`，**我先出 PASS 于合并树 `1c10c888`，Chief 后合**），`9946eaa` = `1b5b049` 合并（`test-only`：`campaigns 37` + `contact_imports 37`，产品面 0 行，**测试QA 独立计数 `66 passed` 后合**）。两笔 `merge-base --is-ancestor` 均 YES。
+- 合后六行（脚本 sha `682e05d6…`）：`401 189/70/119`、`403 186/97/89`、`404 123/72/51`、**`409 87/77/10`（covered 75→77、gap 12→10）**、`422 182/54/128`、`428 40/40/0`。
+
+**409 剩余 10 条逐条定性（我列全，按现行 main 实跑结果）**
+
+| # | op | 定性 | 依据 |
+| --- | --- | --- | --- |
+| 1 | `POST /api/v1/api-tests` | **真缺（待写）** | 扫描器可达、无断言 |
+| 2 | `POST /api/v1/auth/password-resets/confirm` | 盲区（已有用例） | `identity/test_password_reset.py::test_confirm_types_replay_conflict_unknown_404_and_expired_410` |
+| 3 | `GET /api/v1/campaigns/{param}/validations/{param}` | 盲区（已有用例） | `campaigns/test_f11_01a_api.py::test_expired_validation_result_is_rejected` |
+| 4 | `POST /api/v1/connections/{param}/onboarding` | **真缺（待写）** | 扫描器可达、无断言 |
+| 5 | `POST /api/v1/conversations` | **兜底分支，不计缺口** | 见下「conversations 口径」 |
+| 6 | `GET /api/v1/file-downloads/{param}` | 盲区（已有用例） | `files/test_private_file_downloads.py::test_gateway_rechecks_file_state_and_active_delete` |
+| 7 | `HEAD /api/v1/file-downloads/{param}` | 盲区（已有用例） | `exports/test_download_tickets.py::test_head_download_file_not_ready_is_409` |
+| 8 | `PUT /api/v1/file-uploads/{param}` | **不可达，不计缺口** | `files/service.py` 里 `upload_expires_at is None` 被 DB CHECK `chk_files_upload_terminal_shape` 挡死（BE 给 SQL 级依据，Chief 认可） |
+| 9 | `POST /api/v1/messages/{param}/attachment-tickets` | **真缺（待写）** | 扫描器可达、无断言 |
+| 10 | `POST /api/v1/tenants/{param}/support-access-requests` | **真缺（待写）** | 扫描器可达、无断言 |
+
+**结论（更正一个数）**：`10 = 4 盲区 + 1 不可达 + 1 兜底不计 + **4 条真缺**`，**不是「6 个真缺口」**——6 那个数把已经判过「不可达」的 `PUT /file-uploads` 和「兜底不计」的 `POST /conversations` 又算回了缺口。**实际待写就是 4 条**，正好是 Chief 点名的顺序：`api-tests` → `messages/attachment-tickets` → `connections/onboarding` → `tenants/support-access-requests`。
+
+**`POST /conversations` 的 409 口径（Chief 定，贴 BE 的行号推演，以后不许再当欠用例）**：`service.py:353` `session.commit()` 撞唯一键 → `:356` `rollback()` → `:357-363` 重读 `(tenant, connection, contact)` → `:364` 为空才 `:365` 抛 409。要走到 409 必须同时：① commit 抛 `IntegrityError` 且撞 `uq_conversations_tenant_connection_contact`（意为那一刻已有一行被提交）；② rollback 后重读返回 `None`。而两事务交错里这两条互斥——对手回滚则我方不会撞唯一键，对手提交则重读必见。唯一能把它变真的是「我方 commit 失败→重读」这个亚毫秒窗口里该行被物理删除（`privacy/erase_database.py:127` 的租户擦除是仓库里唯一物理删会话处）——**那是构造，不是真实路径**。故：**兜底分支、保留契约、不写用例、不计入缺口**。
