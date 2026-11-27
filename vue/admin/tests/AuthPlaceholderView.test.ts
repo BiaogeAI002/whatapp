@@ -86,17 +86,23 @@ describe('AuthPlaceholderView demo boundary', () => {
     tab('密码重置').click()
     await flushPromises()
 
-    // 两个入口都存在，但都只回占位提示，不触达 API
-    expect(bodyButton('请求重置入口')).toBeDefined()
-    bodyButton('确认改密入口')?.click()
-    await flushPromises()
-
-    expect(document.body.textContent).toContain(PLACEHOLDER)
-    const placeholderInput = document.body.querySelector('.settings-form input[placeholder="仅演示，不输入真实令牌"]')
+    const placeholderInput = document.body.querySelector(
+      '.settings-form input[placeholder="仅演示，不输入真实令牌"]',
+    )
     expect(placeholderInput).not.toBeNull()
     expect((placeholderInput as HTMLInputElement).disabled).toBe(false)
-    expect(requestSpy).not.toHaveBeenCalled()
-    expect(confirmSpy).not.toHaveBeenCalled()
+
+    // 两个入口分别点击、分别断言：只点一个的话，另一个被单独接线也发现不了
+    for (const label of ['请求重置入口', '确认改密入口']) {
+      requestSpy.mockClear()
+      confirmSpy.mockClear()
+      bodyButton(label)?.click()
+      await flushPromises()
+
+      expect(document.body.textContent).toContain(PLACEHOLDER)
+      expect(requestSpy).not.toHaveBeenCalled()
+      expect(confirmSpy).not.toHaveBeenCalled()
+    }
   })
 
   it('keeps login channels disabled instead of implying they are enabled', async () => {
