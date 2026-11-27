@@ -73,9 +73,12 @@ if git -C "$REPO" cat-file -e "main:$ARCHIVE_PATH" 2>/dev/null; then
   # 在 `set -o pipefail` 下整条管道判失败 → 已登记的树被误判「未登记」。
   # BRANCH-ARCHIVE.md 长到 2800+ 行后这个假拒绝变成了必现（2026-11-28 实测 PIPESTATUS=141 0）。
   archive_text="$(git -C "$REPO" show "main:$ARCHIVE_PATH")"
-  case "$archive_text" in
-    *"$real"*) registered=yes ;;
-  esac
+  # 按行精确比对（不是子串）：子串会把已登记的 `/var/tmp/x-OLD` 误判成目标 `/var/tmp/x`，
+  # 方向是「误放」，比误拒更危险。here-string 不产生管道，SIGPIPE 问题不会回来。
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [ "$line" = "$real" ]; then registered=yes; break; fi
+  done <<< "$archive_text"
 fi
 if [ "$ancestor" = no ] && [ "$registered" = no ]; then
   fail "前置③ HEAD ${head_sha:0:12} 不是 main 祖先，且该路径未登记在 main:$ARCHIVE_PATH"
