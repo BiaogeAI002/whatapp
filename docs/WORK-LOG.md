@@ -1,5 +1,161 @@
 # 文档工作记录
 
+## 2026-11-26：TASKS T04 行补记能力视图（`6e537a9` → `1b724e2`）
+
+- `6e537a9`（父 `97a995d`，docs-only，1 文件 **+1/−1**，只动 `docs/delivery/TASKS.md`
+  的 T04 行）：把能力视图 `send_template` 三态默认 `unverified` 的落点补进 T04 状态文案
+  （与 `97a995d` 同批，见下条）。
+- 合入 `1b724e2`（merge，父 `97a995d` + `6e537a9`）：1 文件 +1/−1。
+- 验证：**not_run（docs-only）**；我核 numstat 1/1；`make docs-check` → **267 / 0 错误 /
+  exit 0**（在 `main@3561c35` + 本次改动上实跑）。
+- 证据路径：`docs/delivery/TASKS.md` T04 行。
+- 合并：`main@1b724e2`。
+
+## 2026-11-26：能力视图补 `send_template` 三态默认 `unverified`（`3fb1dda` → `97a995d`）
+
+- `3fb1dda`（2 文件 **+14/−4**：`Service/app/modules/connections/service.py` **+3/−2**、
+  `Service/tests/unit/connections/test_connection_capabilities.py` **+11/−2**）：读侧
+  `capabilities` 在 `send_media` 之外补 `send_template` 默认 `unverified`（fail-closed，
+  **不回写数据库**），发送门禁仍判 `!= "supported"`；单测断言两种存量形状（只有
+  `messaging`、有 `messaging+send_media`）都补出 `send_template` 键，并新增
+  `capabilities["send_template"] == "supported"` 的透传断言。
+- 合入 `97a995d`（merge，父 `67cc82f` + `3fb1dda`）：2 文件 +14/−4。
+- 验证：Chief 回执为 **QA + Arch 双签**；我**未重跑**该单测（not_run），只核 numstat
+  14/4 与两文件改动面；本条的测试通过数**不写**，因为我没有独立回执。
+- 证据路径：上述两文件；分支去向见 `BRANCH-ARCHIVE.md` §9.7。
+- 合并：`main@97a995d`。
+
+## 2026-11-26：归档表 §9.7 补登 + §10 记录 42 支删除（`0e1ecd6` → `67cc82f`）
+
+- `0e1ecd6`（父 `d57dad9`，docs-only，1 文件 **+57/−0**，`docs/delivery/BRANCH-ARCHIVE.md`）：
+  新增 §9.7「表内未覆盖的现存分支补登」（5 支：`docs-archive-night-branches`、
+  `docs-dec-status-4`、`fix/dec06-catalog-comment`、`fix/dec07-jobs-comment`、
+  `fix/capabilities-send-template-default`）与 §10「删除记录（2026-11-26 23:13，**42 支**）」。
+- 合入 `67cc82f`（merge，父 `d57dad9` + `0e1ecd6`，第二个父之外的 `9373af3`
+  **+15/−0** 是另一版 §9.7 补登，一并进树）：1 文件 **+72/−0** =
+  57（`0e1ecd6`）+15（`9373af3`）。
+- 验证：**not_run（docs-only）**；我核 numstat 57/0、15/0、合并后 72/0，现行树 §9.7
+  与 `## 十、删除记录` 各一处；`make docs-check` → **267 / 0 错误 / exit 0**
+  （`main@3561c35` + 本次改动）。
+- 证据路径：`docs/delivery/BRANCH-ARCHIVE.md` §9.7 / §10。
+- 合并：`main@67cc82f`。
+
+## 2026-11-26：CLAUDE.md 三处事实修正（`d57dad9`，直落 main）
+
+- `d57dad9`（父 `792c917`，**我提交的 docs-only 一笔**，1 文件 **+3/−3**，只动 `CLAUDE.md`）：
+  ① 头部阶段表述改为「T01/T02/T03 已交付；T04/T05/T06/T07/T12/T14 进行中；
+  T08-T11、T13、T15 待开工（以 `docs/delivery/TASKS.md` 为准）」，
+  `product_implementation_status` 同步；② DEC 批准列表补 DEC04/DEC05/DEC07-A（仅邮件）/
+  DEC14/DEC15/DEC16，并注明短信/OAuth/翻译/出口与 DEC06/08/09/12/13 仍 pending；
+  ③ 明示「批准状态以 `docs/product/DECISIONS.md` 文末批准表为唯一源」。
+- **这笔直接落在 main，没有独立 merge 提交**（父即 `792c917`）。
+- 验证：**not_run**（docs-only，非 `docs/` 路径，`docs-check` 不覆盖 `CLAUDE.md`）；
+  我核 numstat 3/3 与三处表述文字。
+- 证据路径：`CLAUDE.md`（非 docs 目录，仅记录）。
+- 合并：`main@d57dad9`（直落，无 merge 提交）。
+
+## 2026-11-26：DEC 状态 + traceability 审批链对齐（`8c6076a` → `792c917`）
+
+- `8c6076a`（父 `c5bb09b`，4 文件 **+27/−25**）：`docs/product/DECISIONS.md` **+19/−19**
+  （批准措辞对齐：DEC 表里 DEC04/05/06/07/07-A 等行的状态与批准表口径一致）、
+  `docs/traceability.json` **+6/−4**（decision 同步）、`docs/README.md` **+1/−1**
+  （「产品意图以经用户批准的 PRD 和决策记录为准」的 DEC 列表）、
+  `docs/api/API-CONTRACT.md` **+1/−1**（OAuth/短信字段依 DEC07 其余渠道、邮件依已批
+  DEC07-A 的表述修正）。
+- 合入 `792c917`（merge，父 `c5bb09b` + `8c6076a`）：4 文件 +27/−25。
+- 验证：**not_run（docs 语义对齐，无代码）**；我核 numstat 27/25 与四文件改动面；
+  `make docs-check` → **267 / 0 错误 / exit 0**（`main@3561c35` + 本次改动）。
+- 证据路径：`docs/product/DECISIONS.md`、`docs/traceability.json`、`docs/README.md`、
+  `docs/api/API-CONTRACT.md`。
+- 合并：`main@792c917`。
+
+## 2026-11-26：`jobs.py` docstring 写明 DEC07-A 邮件已批（`0e7bc70` → `d38e2dd`）
+
+- `0e7bc70`（父 `02b0ef4`，1 文件 **+2/−1**，只动
+  `Service/app/modules/identity/services/jobs.py`）：`password_reset_notice` 作业的
+  通知类说明由「邮件/短信外发通道 DEC07」改为「**邮件通道已由 DEC07-A 批准**
+  （SMTP/capture 合同），但本轮仍只落意图、不打开投递；短信/OAuth/翻译/出口仍 pending」。
+  **只改注释，运行时一行未改**。
+- 合入 `d38e2dd`（merge，父 `c223548` + `0e7bc70`）：1 文件 +2/−1。
+- 验证：Chief 回执 **ruff / mypy exit 0**（注释改动，我**未重跑**，not_run）；
+  我核 numstat 2/1 与 docstring 新句。
+- 证据路径：`Service/app/modules/identity/services/jobs.py`（注释）；
+  分支去向见 `BRANCH-ARCHIVE.md` §9.7。
+- 合并：`main@d38e2dd`。
+
+## 2026-11-26：`catalog.ts` demo-shop reason 改「DEC06 未批准」（`2bd82df` → `c223548`）
+
+- `2bd82df`（父 `02b0ef4`，1 文件 **+1/−1**，只动
+  `vue/admin/src/features/workspace/catalog.ts`）：`page('demo-shop', …)` 的 `reason`
+  由「DEC06 仅批准明确标识的沙箱展示」改为「**DEC06 未批准（pending）**；当前沙箱仅前端
+  demo，不得据此推断业务范围已批；真实支付与履约另立规格」。**只改前端目录文案**。
+- 合入 `c223548`（merge，父 `02b0ef4` + `2bd82df`）：1 文件 +1/−1；**Arch 终审由 Chief
+  豁免，理由写在合并说明里**（本轮为用户可见文案纠偏，不改行为面）。
+- 验证：Chief 回执 **eslint exit 0、定向 23 passed**（我**未重跑**，not_run）；我核
+  numstat 1/1 与新旧文案。
+- 证据路径：`vue/admin/src/features/workspace/catalog.ts`；
+  分支去向见 `BRANCH-ARCHIVE.md` §9.7。
+- 合并：`main@c223548`。
+
+## 2026-11-26：手写契约发送 operationId 改名（`0620055` → `6dc9c11`，先合后补验）
+
+- `0620055`（父 `429e032`，docs-only，1 文件 **+1/−1**，只动
+  `docs/api/OPENAPI-31.json`）：发送接口 operationId `send_conversation_text` →
+  `send_conversation_message`（与运行时/锁对齐）。
+- 合入 `6dc9c11`（merge，父 `429e032` + `0620055`）：1 文件 +1/−1。
+- **时序如实记：先合后补验**——合并时未先跑契约/生成校验；截至目前我也**未重跑**
+  `test_openapi_lock.py` / 生成物漂移检查（**not_run**），所以本条不写「契约测试通过」；
+  若要钉死，需补一次 `make check` 或 contracts 定向跑并回填。我自查 `grep -c` 现值：
+  `docs/api/OPENAPI-31.json` 中 `send_conversation_text` **0 处**、
+  `send_conversation_message` 存在（1 处）。
+- 证据路径：`docs/api/OPENAPI-31.json`。
+- 合并：`main@6dc9c11`。
+
+## 2026-11-26：`planned` 任务就绪度表（`8a01ddd` → `429e032`）
+
+- `8a01ddd`（父 `ca91520`，docs-only，**新文件** `docs/delivery/PLANNED-READINESS.md`
+  **+90**，基线 `main@ca91520`）：六个 `planned` 任务（T08–T11/T13/T15）的「开工还差什么」
+  只读盘点——结论：**只有三个需用户拍 DEC**（T11 缺 DEC09、T08/T09 缺 DEC08、T13 缺
+  DEC06）；**T10 不缺新 DEC**（DEC05 已批），缺指标口径专项计划；**T15 不缺新 DEC**
+  （发布门禁，缺前面全部完成）；且五个要吃新契约的任务对应 API 路径在锁工件里**一条都没有**
+  ——比 DEC 更硬的共同前置是 **DOC04 契约冻结**。页首明示不构成范围批准、不改任务状态与 DEC。
+- 合入 `429e032`（merge，父 `ca91520` + `8a01ddd`）：1 文件 +90。
+- 验证：**not_run（docs-only 盘点，未跑产品测试）**；我核 numstat 90/0、§1 结论与
+  「不构成范围批准」声明；`make docs-check` → **267 / 0 错误 / exit 0**
+  （`main@3561c35` + 本次改动）。
+- 证据路径：`docs/delivery/PLANNED-READINESS.md`。
+- 合并：`main@429e032`。
+
+## 2026-11-26：归档表按 Arch 复核收敛 + Ops 脏 worktree 暂缓（`22f480e` → `0a9734a`）
+
+- 分支上两笔：`4a8f61d`（父 `54d430c`，`docs/delivery/BRANCH-ARCHIVE.md` **+163/−162**：
+  表按 Arch 复核收敛为 **157 归档候选 / 2 保留**，「待删」改「归档候选」并写明**须用户本人
+  明确授权后才可删**、「待 Ops 确认」降为子集）+ `22f480e`（父 `4a8f61d`，**+5/−3**：
+  Ops 脏/占用 worktree 的分支标暂缓）。
+- 合入 `0a9734a`（merge，父 `54d430c` + `22f480e`）：相对 main 净 diff
+  **1 文件 +165/−162**（= 163/162 + 5/3 两笔合并带进来的整表重排，不是单笔文案）。
+- 验证：**not_run（docs-only）**；我核 numstat 163/162、5/3、合并后 165/162，现行树
+  「归档候选」状态与「须用户本人明确授权」句；`make docs-check` → **267 / 0 错误 /
+  exit 0**（`main@3561c35` + 本次改动）。
+- 证据路径：`docs/delivery/BRANCH-ARCHIVE.md`（§9 全量盘点与状态口径）。
+- 合并：`main@0a9734a`。
+
+## 2026-11-26：台账 G9 行换严格证据、否决 19 passed 旧口径（`0b5669c` → `ca91520`）
+
+- `0b5669c`（父 `54d430c`，docs-only，1 文件 **+1/−1**，只动
+  `docs/delivery/DEBT-LEDGER.md` G9 行证据列）：把证据列换成 QA 在 **`a01bf8d`** 上的严格
+  DB 回执——`test_g9_swap_skip.py` **6 passed / 0.16s**（真 MySQL、
+  `REQUIRE_MYSQL_TESTS=1`）、contracts **79 passed / 18.44s**、单头
+  `f6c1d4b8e3a7`、专库 `wa_s3gate_1795703748_test` 已 DROP、`db_remaining=0`；
+  并**明确否决「19 passed」为错误旧口径、不得引用**（当时 contracts `62/16` 也只是带 skip 的旧口径）。
+- 合入 `ca91520`（merge，父 `0a9734a` + `0b5669c`）：1 文件 +1/−1。
+- 验证：**not_run（docs-only）**；我核 numstat 1/1、行内 6 passed/18.44s 与
+  「不得引用 19」句，QA 目录存在；这些数是 QA 回执，我不重跑；
+  `make docs-check` → **267 / 0 错误 / exit 0**（`main@3561c35` + 本次改动）。
+- 证据路径：`docs/delivery/DEBT-LEDGER.md` G9 行；
+  `/home/biaogeai002/qa-evidence/s3-final-gate-1795703748/`。
+- 合并：`main@ca91520`。
+
 ## 2026-11-26：归档表补登盘点后新增分支（`c22a376` → `5adfdbc`）
 
 - `c22a376`（父 `2290250`，docs-only，1 文件 **+18/−0**，只动
