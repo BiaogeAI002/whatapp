@@ -1,5 +1,6 @@
 """F10-A contact and consent API acceptance."""
 
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier, local
@@ -374,3 +375,82 @@ def test_create_contact_for_erased_number_is_409(client, contact_setup):
     blocked = _create(client, admin)
     assert blocked.status_code == 409, blocked.text
     assert blocked.json()["error"]["code"] == "STATE_CONFLICT"
+
+
+def test_patch_unknown_contact_is_404(client, contact_setup):
+    """PATCH /contacts/{id} 未知 id → 404 RESOURCE_NOT_FOUND（contacts/service.py:444）。
+
+    正向对照：同一路径换真实 id（If-Match 版本 1）必须 200，证明不是「一切都 404」。
+    """
+
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    unknown_id = str(uuid.uuid4())
+    missing = client.patch(
+        f"/api/v1/contacts/{unknown_id}",
+        json={"display_name": "不存在的联系人"},
+        headers=_headers(admin["csrf"], version=1),
+    )
+    assert missing.status_code == 404, missing.text
+    assert missing.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+    contact_id = _create(client, admin).json()["data"]["id"]
+    present = client.patch(
+        f"/api/v1/contacts/{contact_id}",
+        json={"display_name": "存在"},
+        headers=_headers(admin["csrf"], version=1),
+    )
+    assert present.status_code == 200, present.text
+
+
+def test_consent_for_unknown_contact_is_404(client, contact_setup):
+    """POST /contacts/{id}/consents 未知 id → 404（contacts/service.py:356 `_row`）。"""
+
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    occurred_at = datetime.now(UTC).isoformat()
+    body = {
+        "channel": "whatsapp",
+        "purpose": "marketing",
+        "action": "grant",
+        "source": "signed_form",
+        "evidence_ref": "evidence-404",
+        "policy_version": "policy-v1",
+        "occurred_at": occurred_at,
+    }
+    unknown_id = str(uuid.uuid4())
+    missing = client.post(
+        f"/api/v1/contacts/{unknown_id}/consents",
+        json=body,
+        headers=_headers(admin["csrf"]),
+    )
+    assert missing.status_code == 404, missing.text
+    assert missing.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+    contact_id = _create(client, admin).json()["data"]["id"]
+    accepted = client.post(
+        f"/api/v1/contacts/{contact_id}/consents",
+        json=body,
+        headers=_headers(admin["csrf"]),
+    )
+    assert accepted.status_code == 201, accepted.text
+
+
+def test_opt_out_unknown_contact_is_404(client, contact_setup):
+    """POST /contacts/{id}/opt-out 未知 id → 404；真实 id → 204。"""
+
+    admin = contact_setup["switch"](contact_setup["actors"]["admin"])
+    unknown_id = str(uuid.uuid4())
+    missing = client.post(
+        f"/api/v1/contacts/{unknown_id}/opt-out",
+        json={"channel": "whatsapp", "reason": "不存在"},
+        headers=_headers(admin["csrf"]),
+    )
+    assert missing.status_code == 404, missing.text
+    assert missing.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+    contact_id = _create(client, admin).json()["data"]["id"]
+    opted = client.post(
+        f"/api/v1/contacts/{contact_id}/opt-out",
+        json={"channel": "whatsapp", "reason": "requested"},
+        headers=_headers(admin["csrf"]),
+    )
+    assert opted.status_code == 204, opted.text
