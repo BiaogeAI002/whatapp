@@ -358,3 +358,32 @@ def test_filters_and_cursor_anchor_revalidation(
         params={"limit": 1, "cursor": cursor},
     )
     assert stale_anchor.status_code == 400
+
+
+def test_patch_dictionary_without_if_match_is_428(
+    client,
+    dictionary_setup,
+    switch_dictionary_actor,
+):
+    """PATCH /dictionaries/{id} 缺 If-Match → 428；带正确版本则不是 428。"""
+
+    writer = switch_dictionary_actor(dictionary_setup["actors"]["writer"])
+    created = _create(
+        client,
+        writer,
+        _body(code="if_match_gap"),
+        key="dictionary-428-patch",
+    ).json()["data"]
+    path = f"/api/v1/dictionaries/{created['id']}"
+
+    missing = client.patch(path, json={"label": "缺头更新"}, headers=_headers(writer))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.patch(
+        path,
+        json={"label": "带头更新"},
+        headers=_headers(writer, version=1),
+    )
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.json()["data"]["label"] == "带头更新"

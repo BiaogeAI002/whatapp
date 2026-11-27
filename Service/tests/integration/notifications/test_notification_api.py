@@ -407,3 +407,39 @@ def test_manual_retry_refuses_consumed_capability(
         row = session.get(NotificationDelivery, (actor["tenant"]["id"], notification_id))
         assert row.status == "failed"
         assert row.version == 2
+
+
+def test_manual_retry_without_if_match_is_428(
+    client,
+    db_engine,
+    make_tenant,
+    make_user,
+    make_membership,
+):
+    """POST /notification-logs/{id}/retry 缺 If-Match → 428；带正确版本则不是 428。"""
+
+    actor = _tenant_actor(
+        client,
+        db_engine,
+        make_tenant,
+        make_user,
+        make_membership,
+        permissions=("notifications.read", "notifications.retry"),
+    )
+    delivery_id = _seed_notification(db_engine, actor["tenant"]["id"])
+    headers = {
+        **ORIGIN,
+        "X-CSRF-Token": actor["csrf"],
+        "Idempotency-Key": "notification-428-retry-01",
+    }
+
+    missing = client.post(f"/api/v1/notification-logs/{delivery_id}/retry", headers=headers)
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    with_version = client.post(
+        f"/api/v1/notification-logs/{delivery_id}/retry",
+        headers={**headers, "If-Match": '"2"', "Idempotency-Key": "notification-428-retry-02"},
+    )
+    assert with_version.status_code != 428, with_version.text
+    assert with_version.status_code == 202, with_version.text
