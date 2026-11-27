@@ -19,6 +19,13 @@ PASSWORD = "no-perm-password-123"
 
 
 def _assert_permission_denied(response) -> None:
+    """断言 403 出自权限门，不是 csrf / origin / 归属检查。
+
+    构造法本身已经把范围收窄：负向 actor 只差目标权限码，CSRF 与 If-Match 都按合法值给，
+    所以 403 只可能来自 `_guard` 里的 `_require_permission`（归属不通过在本模块是 409/404）。
+    `message == "权限不足"` 是第二道定位，但它依赖面向用户的文案：**改文案时同步改这里**
+    （另两种文案分别是 "CSRF 校验失败" 与 "Origin 校验失败"）。
+    """
     assert response.status_code == 403, response.text
     error = response.json()["error"]
     assert error["code"] == "FORBIDDEN", error
