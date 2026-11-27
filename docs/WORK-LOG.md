@@ -1,5 +1,35 @@
 # 文档工作记录
 
+## 2026-11-27：三支 WORK-LOG 补记分支去重，三条事实归位（`a81e37f` / `6304651` / `f41c01a`）
+
+- 背景：三支各改同一文件 `docs/WORK-LOG.md`，相对各自 merge-base 分别 **+65 / +38 / +34** 行
+  （单提交自身 27 / 20 / 34 行）；查重后确认**三条交付事实早已在 main**，故**不逐支合、不重复写**
+  三条条目，只留这一条去重结论。
+- 三条归位（指向 main 现有条目，本条不重复细节）：
+  - `28963ee` ConversationView 8 条数据链路 → 见本文件「ConversationView 补 8 条数据链路用例
+    （`a1545e0` → `28963ee`）」：+196/−0，admin **80 files / 517 passed / exit 0**，
+    RED **3 failed / 12 passed**。
+  - `37e85bf` 契约计数按工件绑定 → 见「契约计数按工件绑定（手写 205/262、锁 205/301）+
+    F21 SMTP 验收归属修正（`56f2e5d` → `37e85bf`）」：手写 **205/262**、运行时锁 **205/301**，
+    docs-check **267/0/0 exit 0**。
+  - `8187b8a` → `cdc29b7` 模板幂等重放 3 例 → 见「模板发送幂等重放三例
+    （`8187b8a` → `cdc29b7`）」：**+124/−0**，**102 passed**，RED **3 failed**。
+- 去重实测（我实跑 `git diff main...<支>`，取增行与 main 逐行比对）：`f41c01a` **30 行非空 /
+  缺失 0**；`6304651` **34 行 / 缺失 1**（`（批 7 测试反例清单已合 main）。`，main 已改成
+  「该说法不实，见顶部更正条目」）；`a81e37f` **59 行 / 缺失 6**（main 已把分支旧稿
+  「门禁缺口…属于先合后签」改写成「门禁口径（Chief 判定，已记）」）——**三支都是旧稿，
+  合入会把 main 已有的更正回退**，故只标废弃、不逐支合。
+- 唯一新增数据点（只记在本条，不改旧条目）：模板幂等重放另有一次回执 **`102 passed in
+  66.78s`**、基线 **99 + 3**（Chief 口述，**无证据目录**）；main 现有 QA2 回执是
+  **`102 passed … in 69.40s`**（来源 SHA `bb67a8a`、`PYTEST_EXIT=0`、`db_remaining=0`）
+  ——两次是不同运行，**不互相覆盖**，引用时须带来源。
+- 验证：`TMPDIR=/var/tmp make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；
+  `git diff main -- Service vue packages contracts` → **0 行**（本条只动 `docs/WORK-LOG.md`）。
+- 证据路径：main 的 `docs/WORK-LOG.md` 三条现有条目（模板幂等重放 / ConversationView /
+  契约计数）；三支 tip `a81e37f`、`6304651`、`f41c01a`（可用
+  `git diff main...<tip> -- docs/WORK-LOG.md` 复核）。
+- 分支：`docs/work-log-three-dedupe`（基于 `main@83de5c6`）；三支旧分支建议标废弃、不删指针。
+
 ## 2026-11-27：ConversationView CAS 链式版本补强（Arch 审计 P1，`ef3d92c` → `8ecc490`）
 
 - `main@8ecc490`（直接提交在 main，父 `f0137d7`；分支 `test/cas-chain-5d1e` tip `ef3d92c`，
