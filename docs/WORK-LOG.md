@@ -1,5 +1,27 @@
 # 文档工作记录
 
+## 2026-11-27：更正 `test-anti-patterns`「已合 main」的不实记录（`f628be0` / `bb67a8a` 条目）
+
+- 更正对象：本文件「归档表登记两支 D1 废弃分支 + `docs/test-anti-patterns`」条目里那句
+  「批 7 测试反例清单已合 main」——**不成立**，是我照抄归档表当时那行、没做 `ls-tree` 核验就写进了档。
+- 实测（`main@b5676c5`）：`git ls-tree --name-only main plan/` → **空输出**（main 里没有 `plan/` 目录）；
+  `git merge-base --is-ancestor d03c011 main` → **no**；`plan/test-anti-patterns.md` 只在分支
+  `docs/test-anti-patterns @ d03c011` 上（`git show --numstat d03c011` → `77 0 plan/test-anti-patterns.md`，
+  +77 全部未合）。
+- 来源与责任：这句来自归档表第 408 行当时的登记（前端FE 后来自查发现该行写错并提交更正）。
+  **入档是我的问题**：以后「已合 main / 内容已在 main」这类说法，必须附一条可复现命令的实际输出再写。
+- 归档表对应更正：`18c7481`（前端FE，父 `b5676c5`，`docs/delivery/BRANCH-ARCHIVE.md` **+1/−1**）
+  已以 **`e37f10e`** 合入 main；归档表那行现为「**未合 main（2026-11-27 复核更正）**：原记录写
+  『内容已在 main』是错的——`main` 没有 `plan/` 目录……内容去向：待决定……分支指针保留不删」，
+  与上面的实测一致。
+- 未决：`plan/test-anti-patterns.md`（+77）是并入 `docs/quality/` 还是废弃，由 Chief / 计划Plan 定；
+  分支指针按纪律保留，我不擅自移动文件位置。
+- 验证：本分支 `TMPDIR=/var/tmp make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；
+  `git merge-tree main docs/work-log-fix-antipatterns`（main 现为 `e37f10e`）→ **exit 0**。
+- not_run：我未跑任何测试（docs-only）；本条只改 `docs/WORK-LOG.md` 一个文件。
+- 合并：本条待合（base `b5676c5`；写就时 main 已到 `e37f10e`，本分支对该 main `merge-tree` exit 0）；
+  `origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：修 vue-tsc 5 处 fixture 类型错误（`5fcb026` → `01d56c2`）+ 终局五条全绿
 
 - `main@01d56c2`（merge commit，父 `c95be74` + `5fcb026`；修复提交 `5fcb026` 父 `c8f3853`）：
@@ -176,7 +198,7 @@
   登记两支 D1 废弃分支：`fix/d1-contract-semantics-1127 @ 5fc7e88`、
   `fix/debt-d1-contract-semantics @ 042ff0e`，内容去向写「已在 main」；**指针保留，等用户点头才删**。
 - `bb67a8a`（直接提交在 main，非 merge）：同一文件 **+1**，登记 `docs/test-anti-patterns @ d03c011`
-  （批 7 测试反例清单已合 main）。
+  （批 7 测试反例清单已合 main —— **该说法不实，见顶部更正条目**）。
 - 口径纠正（Chief 当天点名）：D1 的 **`c8b7a1d2e3f4` 是 alembic revision id，不是提交 SHA**；
   D1 落地提交是 `7cb870b`（另含 `2c04257`、`7eafde3`）。归档表后续引用须把 revision 与 commit 分开写。
 - 验证：我在 `main@bb67a8a` 上 `TMPDIR=/var/tmp make docs-check` → `traceability_paths_checked`
