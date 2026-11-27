@@ -576,6 +576,7 @@ for status in TARGET:
         "covered": len(covered_reachable),
         "gap": len(gap),
         "gap_ops": gap,
+        "missing": [f"{m.upper()} /{ '/'.join(s)}" for (m, s) in gap],
         "covered_but_not_reachable": [f"{m.upper()} /{ '/'.join(s)}" for (m, s) in covered_ops if (m, s) not in reachable_ops],
     }
     print(
