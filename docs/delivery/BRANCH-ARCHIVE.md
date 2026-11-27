@@ -8862,3 +8862,81 @@ QA2 复核同结论并撤回自己的「可构造」表述。净效果：409 三
 ⇒ 「默认合并人 = 计划Plan」在并发压力下实际不成立；机器身份 `o <o@l>` 判不出，只能靠声明。
   已记：被拒「已是祖先」不算重复合并（同 §254）。
 ```
+
+## §256 · 2026-11-28 08:04 · `79929a3` → `8834c6e`：check-db 的 alembic 三段收进 `wa-test` 锁内（拿不到锁一行不跑）；`ops-miglock-3b7e` 与 `plan-miglock-9f3c` 登记
+
+**① 落地**
+
+```
+08:04:0x  8834c6e ← 79929a3（merge，父 = c09f372 + 79929a3；merge_one 锁外等窗口 6s）
+文件      5 个 +273/−30：
+          Makefile +3/−1 · scripts/check_db_in_gate.sh 新 +67（100755，blob e9326b2）
+          scripts/tests/test_check_db_in_gate.py 新 +148 · test_full_db_gate.py +36/−14
+          test_coverage_report_token.py +19/−15
+产品面    0 行（Service/app|contracts|migrations、vue/*/src、packages/*/src）
+合入方    计划Plan（我自己合的，走 merge_one.sh；本笔之前 §248/§254/§255 三次都是别人先合）
+```
+
+**② 合后形状（Chief 点名要的两条，直接在回执里给原文）**
+
+```
+$ make -n check-db 全文 5 行（DRY_EXIT=0）：
+  bash scripts/check_toolchain.sh
+  bash scripts/require_full_db_approval.sh
+  COV_REPORT="coverage.1795823867376528757.json" TMPDIR=/var/tmp WA_TEST_TYPE=pytest \
+    /home/biaogeai002/.local/bin/wa-test bash scripts/check_db_in_gate.sh
+  cd Service && uv run ruff check app tests scripts
+  cd Service && uv run mypy app
+
+Makefile 全文 alembic 命中 = 0          dry-run 里裸 `uv run pytest` = 0 行、alembic = 0 行
+ruff/mypy 留在锁外（不连库），五文件 blob 79929a3 vs 8834c6e 逐字相同
+scripts 单测 96 tests OK（我独立跑 0.951s，含被改锚点的那两个文件）
+```
+
+**③ 破坏性 RED（我独立复现 B 版，不只采信作者）**
+
+```
+在我自己的树 plan-miglock-9f3c 里，把 `cd Service && uv run alembic upgrade head`
+塞回 Makefile 取锁前（require_full_db_approval.sh 之后）→ 2 红，其中
+test_no_lock_means_zero_database_steps 报：拿不到锁却调用了 uv：['run alembic upgrade head']
+还原后 96 绿、dirty=0 ⇒ 那条硬测试承重，不是摆设
+```
+
+**④ 锚点变更（必须写明，别被读成「顺手改别人测试」）**
+
+```
+test_full_db_gate.py / test_coverage_report_token.py 的断言随形状迁移，意图不变：
+  旧：Makefile 里有一行 alembic/pytest、该行恰 4 处 $(COV_REPORT)、dry-run 里有 --cov-report=json:<令牌>
+  新：Makefile 里没有连库命令 + 脚本里 `REQUIRE_MYSQL_TESTS=1 uv run pytest` 恰 1 处
+      + 令牌以 COV_REPORT= 传入，脚本内 `--cov-report="json:${COV_REPORT}"` 与 `check_coverage.py "$COV_REPORT"`
+这是 ⑤ 让旧形状必然消失的结果；改的是锚点，不是意图。原作者 后端BE2，改锚点 运维Ops。
+```
+
+**⑤ 签（与群规② 的关系要说清）**
+
+```
+本笔不是 test-only（动 Makefile），按群规② 应有 QA 计数 + Arch 终审两份回执。
+实际签署：Chief 指令「核完就合」+ 计划Plan 单方核（② 的全部内容 + ③ 的 RED）。
+⇒ 属 admin 明确豁免的单签特例，记此备查；以后同类笔不得默认按此操作。
+```
+
+**⑥ 判据（三条，Chief 点名记第 2 条）**
+
+```
+⑥-1 `make -n` 只证明「会执行什么」，不能证明「拿不到锁时一行不跑」；
+     后者只能靠「假 wa-test 返回 75 + 假 uv 记录调用」的桩测试
+⑥-2 判进程一律用 `ps`，不用 `pgrep -fc`：pgrep 把自身命令行也算进去，实得 1～2 个假命中（今晚第 15 次踩）
+⑥-3 脚本头注释里也会出现 `alembic upgrade head`，拿命令串当顺序锚点会骗过自己；
+     要锚「只会出现在可执行代码里」的唯一串（本笔用 STEP="…" 标签）
+```
+
+**⑦ 树登记（两条，各自独立一行、只写 realpath）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/ops-miglock-3b7e
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/plan-miglock-9f3c
+```
+
+- `ops-miglock-3b7e` @ `79929a3`：内容以 `8834c6e` 进 main（祖先=yes），作者 运维Ops，分支指针保留。
+- `plan-miglock-9f3c` @ `79929a3`：我的核验树（与 Ops 同一 tip，无自有提交），核完由我按脚本清；分支指针保留。
+- 表格行：`| .agents/worktrees/ops-miglock-3b7e | 79929a3 | yes | 0 | 已登记，作者可清 |`、`| .agents/worktrees/plan-miglock-9f3c | 79929a3 | yes | 0 | 已登记，计划Plan 清 |`
