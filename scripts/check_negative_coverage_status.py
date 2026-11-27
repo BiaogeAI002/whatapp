@@ -20,6 +20,8 @@
 `M_SESSION` 本身是 `APIKeyCookie(auto_error=False)`，它**不会**自己抛 401，
 所以不按依赖名给 401，必须看 handler 里是否真调了 `_actor`/`_guard`。
 
+v8：`+` 拼接任一侧解析为空即整条不记（防「只剩左半」的错绑）；只有能从 test_ 函数直接追到的
+    同文件 helper 断言才计入 covered（死 helper 不算）。
 v7：**字面优先**——请求路径若正好等于某条 lock 字面路径，只能记给该字面 op，不被参数路由借走；
 v6：覆盖匹配把**请求方法**一起比（此前只比路径段，会把 GET 断言记成同路径 POST 的覆盖）；
     `--json` 对六个状态码都输出 `missing`（缺口 op）与 `covered_by`（op -> 测试 nodeid 归属）。
@@ -92,7 +94,13 @@ def expr_segments(node, params=None):
                 out.append(("lit", seg))
         return out
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        return expr_segments(node.left, params=params) + expr_segments(node.right, params=params)
+        # v8：任一侧解析为空就整条返回空。否则 "/api/v1/roles/" + str(x) 会退化成只剩左半，
+        # 与字面路由逐段相等而**错绑**（目标 op 没记上、还倒贴一格给别的 op）。
+        left = expr_segments(node.left, params=params)
+        right = expr_segments(node.right, params=params)
+        if not left or not right:
+            return []
+        return left + right
     return []
 
 
@@ -280,6 +288,16 @@ for root, _, files in os.walk("Service/tests"):
         }
         """先用整个模块的函数表解析 helper（helper 可引用后面的定义）。"""
         module = module_of(path)
+        # v8：可达性。只有 test_ 函数本人、或被某个 test_ 函数**直接调用**的同文件 helper 才算数；
+        # 死 helper（没有任何 test_ 调用）里的断言不再计入 covered。
+        reachable_helpers = set()
+        for candidate in module_funcs.values():
+            if not candidate.name.startswith("test_"):
+                continue
+            for node in ast.walk(candidate):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    if node.func.id in module_funcs:
+                        reachable_helpers.add(node.func.id)
         # v5：helper 内断言 .status_code、响应对象作为形参传入 -> 记录 (形参名, 状态码)
         helper_param_status = {}
         for helper_name, helper in module_funcs.items():
@@ -397,7 +415,8 @@ for root, _, files in os.walk("Service/tests"):
                 node_id = f"{module}::{fn.name}"
                 for key in found:
                     attrib[key].add(node_id)
-            cov |= found
+            if fn.name.startswith("test_") or fn.name in reachable_helpers:
+                cov |= found
 
 # ---------- 可达性：Service/app 里的 throw/return 点（含跨包闭包） ----------
 ROUTE_METHODS = {"get", "post", "put", "patch", "delete", "head"}
