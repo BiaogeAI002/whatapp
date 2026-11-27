@@ -1,5 +1,65 @@
 # 文档工作记录
 
+## 2026-11-27：前端四条空断言补强（`cffe292` → `7c844d7`，test-only +51/−4）
+
+- `main@7c844d7`（merge commit，父 `5383dd7` + `cffe292`）：3 个测试文件 **+51/−4** ——
+  `vue/admin/tests/SettingsView.test.ts`（44/1）、`vue/admin/tests/ConsentsView.test.ts`（5/2）、
+  `vue/admin/tests/MembersView.test.ts`（2/1）。**test-only，产品 0 行**：`Service/app`、
+  `Service/migrations`、`vue/admin/src`、`packages`、`contracts` 的 `--numstat` 全为空输出。
+- 四条原断言**为何恒真**（我读了 `cffe292^` 的旧断言，并回产品源码逐条核过）：
+  1. `MembersView.test.ts` 的 `not.toContain('member-1-token')`：该用例 fixture 只有
+     `id/display_name/last_seen_at/session_count`（`:73`），**没有 token 字段**；
+     `grep -rn 'member-1-token' vue/admin` 全仓只剩注释里那一次 → 永不失败。已删并留「勿加回」注释。
+  2. `SettingsView.test.ts` 的 `toContain('当前生效修订')`：这是 `.settings-version-bar` 里的**静态标签**
+     （`vue/admin/src/features/workspace/views/SettingsView.vue:377`），激活成不成功都会渲染 → 恒真。
+     改成按版本条断言 `toContain('v2')` + `not.toContain('v1')`（值来自 `{{ active.active_revision }}`）。
+  3. `ConsentsView.test.ts` 的两条 `not.toContain('营销发送')` / `not.toContain('公开订阅确认')`：
+     这两个串在 `vue/admin/src` 里 **`grep` 命中 0**，表格本来就不渲染它们 → 恒真。
+     改成表头结构断言：`.el-table__header th` 文本数组**恰好等于 7 列有序清单**
+     `['决定','目的','渠道','来源','证据引用','政策版本','事件时间']`。
+- 同一笔里另有两条**不是空断言的新用例**：`safeFooterLink`（`SettingsView.vue:81-91`：只放行
+  `http:`/`https:`、必须有 hostname、`username`/`password` 必须为空）的 `javascript:` 与带凭据反例；
+  断言是「`.settings-preview a` 不存在 + 回退显示『页脚』+ 全页没有 `href` 以 `javascript:` 开头或含
+  `user:pass@host`」，落在真实过滤链路上，不是只看文案。
+- 验证：FE 自跑 RED 三组（`2 failed | 14 passed`、`1 failed | 15 passed`、`1 failed | 20 passed`），
+  GREEN 后 `16 / 21 / 24 passed`；QA 独立计数（绑合并树 `48b7bd33e664977c9b868158bc02d3c5b2fb15d2`）：
+  **`Test Files 3 passed (3)` / `Tests 61 passed (61)` / exit 0**，junit
+  `suites=3 tests=61 failures=0 errors=0 skipped=0`，`vue-tsc --noEmit` exit 0。**我未复跑这些。**
+- `MembersView` 那条**没有有效 RED**，原因是它恒真、本就没有可破坏的产品代码可让它变红——
+  这不是缺证据，别按「RED 缺失」记缺陷。
+- 边界：本条只说明这四处断言从「恒真」变成「可失败」，**不等于**前端断言质量整体达标；
+  `ConsentsView` 那三条「当前不可达」分支仍未测（见 `1d9edc3` 那条）。
+- 证据：`/home/biaogeai002/.dsh/bot/workspace/qa-fe2as-3c81/`（`three.xml` 等）—— **仓库外本机私有底稿，
+  仓库内不可复核、不作可复核证据**；仓库内可复核的只有本条上面的 numstat 与源码行号。
+- not_run：我未跑 vitest、未跑 `vue-tsc`。
+- 合并：`7c844d7`（`main`）。
+
+## 2026-11-27：清理脚本支持非 `wa_` 前缀，修盘点假空（`c02a44a` → `5383dd7`，scripts-only +10/−8）
+
+- `main@5383dd7`（merge commit，父 `507377f` + `c02a44a`）：**1 文件 +10/−8** ——
+  `scripts/cleanup_mysql_test_databases.py`。**scripts-only，产品代码 0 行。**
+- 修的是什么：脚本只认 `wa_*_test`，其他前缀的测试库盘点时**一律数不到**，于是输出
+  `remaining_wa_test_count=0` 而库里其实还有库 —— 这是「往更安全方向假绿」：看 0 就以为干净。
+- 七处改动（我按 `git diff 5383dd7^1 5383dd7` 逐处点，不是抄提交说明）：
+  1. 模块 docstring：`stale wa_*_test` → `stale *_test`；
+  2. `SCHEMA_RE`：`^wa_[^/]+_test$` → `^[^/]+_test$`；
+  3. `scan_container` 的 shell glob：`/var/lib/mysql/wa_*_test` → `/var/lib/mysql/*_test`；
+  4. 同段 `case "$(basename "$d")" in`：`wa_*_test)` → `*_test)`；
+  5. `argparse` description：`dry-run stale wa_*_test schema cleanup` → `*_test`；
+  6. `--offline-active` 的 `parser.error` 文案：`must match wa_*_test` → `*_test`；
+  7. 输出新增 `remaining_test_count`（tab 行与 `print` 行各一处），旧键 `remaining_wa_test_count`
+     **保留并注明 legacy** —— 老解析方既不破，也不会静默拿到空。
+- 判据：同一批样本下**旧写法数 0、新写法数 3**；`wa_x`、`foo_test/bar` 这类不匹配。Arch 另用
+  `scan(now+60)` 离线复算得「新 3 / 旧 1 / `notadb` 新旧都 0」。这些数是回执里的，**我未复跑脚本**。
+- **已知缺口（照实记，别当已完成）**：Arch 提的条件是「同一笔把 `scripts/README.md:19` 的 `wa_*_test`
+  改一行」，但该笔 numstat 只有脚本一个文件；现行 main 的 `scripts/README.md:19` 仍写 `wa_*_test`
+  （`grep -c 'wa_\*_test' scripts/README.md` = 1）。**文档与行为不一致，等下次碰该文件时一并改。**
+- 边界：脚本改了，但**真实 MySQL datadir 上的端到端盘点本条 `not_run`**（QA 另跑，结果不在本条证据内）。
+  `remaining_wa_test_count` 的**语义已变**（现在是全量 `*_test` 计数，范围变大、方向更严），
+  沿用旧键的解析方要按新语义读，别再拿它当「只针对 `wa_` 前缀」。
+- not_run：我未跑脚本、未跑 pytest。
+- 合并：`5383dd7`（`main`）。
+
 ## 2026-11-27：ciphertext preflight 单测落地（`d11db80` → `72f2667`，test-only +184）
 
 - `main@72f2667`（merge commit，父 `10b8901` + `d11db80`）：**1 文件 +184/−0** ——
