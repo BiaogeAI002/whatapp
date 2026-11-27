@@ -1,5 +1,26 @@
 # 文档工作记录
 
+## 2026-11-27：6 笔测试/文档交付（`b5efff8` → `9ab01da`）
+
+- `b5efff8`（test-only，2 文件 **+94/−2**）：`vue/admin/tests/PlatformAuthPanel.test.ts`
+  **+92**（3 条真实数据链用例）+ `PlatformAuthPanel.vue` **+2/−2**（加 `data-test` 钩子）。
+  **产品代码零改动**（钩子不影响运行时行为）。
+- `97f5b6d`（merge，docs-only，4 文件 **+4/−4**）：`API-CONTRACT.md`、`DEBT-LEDGER.md`、
+  `TASKS.md`、`docs/progress/whatapp-development-progress.md` 各 +1/−1，修正 3 处口径不一致。
+- `76f6579`（merge，docs-only，1 文件 **+80/−0**）：`docs/quality/NOT-RUN-UNBLOCK.md`
+  新增 13 项解除条件规格。
+- `db2d4e4`（merge，test-only，1 文件 **+186/−0**）：`test_template_send_worker_qa.py`
+  **+186**（模板发送 worker 6 条集成测试，P2）。
+- `a438556`（merge，test-only，1 文件 **+116/−0**）：`test_privacy_decision_and_erasure.py`
+  **+112**（privacy 三例：终态不可逆、擦除票据绑定、跨租户 404）。
+- `9ab01da`（merge，test-only，1 文件 **+143/−0**）：`test_template_enqueue_precedence.py`
+  **+143**（模板发送入队闸门顺序 + 拒绝不改队列）。
+- 验证：**not_run**——我未跑任何测试或 `make check`（环境限制 + 时间限，not_run），所有计数
+  来自 Chief 回执；`make docs-check` → **267 / 0 错误 / exit 0**（在 `main@9ab01da` 上跑，
+  覆盖文档部分）；`git diff --check` exit 0。
+- 证据路径：上述 6 个测试/文档文件；QA 回执未落仓库证据目录。
+- 合并：`main@9ab01da`（6 笔最后 merge）。
+
 ## 2026-11-27：台账 D 组第②/⑤条按历史证据更正 D11 picker 与远端 CI 归因（`c064062` → `81f3f69`）
 
 - `main@81f3f69`（merge，父 `f786350` + `c064062`）：`docs/delivery/DEBT-LEDGER.md` **+1/−1**
