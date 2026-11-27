@@ -60,3 +60,16 @@
 | DEC15 | 授权联系人导出采用遮罩默认、完整号码显式 PII 模式、固定字段/过滤和 10,000 行/10 MiB 上限 | 用户 | 2026-10-26 | 用户审阅 F10.03-A 开发计划后明确要求开始；继续复用现有导出 Job、私有 File 和同会话下载票据 | F10.03-A、API10/API20、rev24、export worker、download gateway | 0.3.0-draft（实施计划见 docs/superpowers/plans/2026-10-26-f10.03a-contact-export.md） |
 | DEC16 | Contact Import 原文件下载要求 `files.read + contacts.import + contacts.pii.read`；Export 继续按 dataset 当前权限；统一使用 60 秒同 member/M session ticket | 用户 | 2026-10-27 | 用户回复“开始”批准推荐方案；原始导入文件可能包含完整电话号码，普通 metadata 读取权限不足以开放 raw bytes | F20.02-B2A、API20、文件页、Export ticket 回归 | 0.3.0-draft（实施计划见 docs/superpowers/plans/2026-10-27-f20.02b2a-private-file-download.md） |
 | DEC07-A | 邮件作为首个通知渠道；生产采用 SMTP 协议适配器，开发/测试采用私有 capture provider；短信、OAuth、翻译和出口继续延期 | 用户 | 2026-10-29 | 用户要求“开始，注意漂移”，批准 F21.01-D 的邮件优先与受控重试方案 | F21.01-D、API21、T12、AC21.01；真实 SMTP 仍须凭证 smoke | 0.3.0-draft（设计见 docs/superpowers/specs/2026-10-29-f21.01d-notification-logs-retry-design.md） |
+
+## 2026-11-27 选项拍板记录（非批准）
+
+用户 2026-11-27 按 `plan/dec-option-matrix-20261127.md` §2.6 对四组选项**全选 A**。本记录只记选择与边界，**不改变任何 DEC 的批准状态，也不解锁任何编码切片**：
+
+| DEC | 用户选择 | 落地口径 | 状态 |
+| --- | --- | --- | --- |
+| DEC06 | **A：不交付结账，仅保留原型** | T13 不进入编码；演示沙箱、商品/确认订单/沙箱付款保留原型口径，不接真实支付或履约 | DEC06 仍为 `未批准`；T13 保持 `planned` 并注明「不进入编码」 |
+| DEC07 | **A：邮件优先，补 SMTP 证据** | DEC07-A 已批准不变（SMTP 适配器 + 私有 capture provider）；真实 SMTP 证据按 AC21.01 记 **`not_run`**——没有凭证，不得写成已验 | DEC07 其余渠道仍 `pending` |
+
+DEC08、DEC09 同批选择不改变其 `pending` 状态，本记录不展开；台账（DEBT-LEDGER）与 `traceability.json` 不做改动。
+
+> 本页「已批准记录」只收用户明确的批准；以上选择不构成 DEC06/DEC08/DEC09 的批准，转 `approved` 仍需按下文「批准与变更方式」由用户确认并做影响分析。
