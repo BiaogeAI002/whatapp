@@ -469,3 +469,118 @@ def test_content_preset_variable_key_order_is_not_part_of_contract(
         headers=_headers(editor),
     )
     assert response.status_code == 201, response.text
+
+
+def test_content_preset_list_filters_enabled_and_normalizes_blank_q(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    enabled = _create_preset(client, editor, name="Filter Enabled")
+    archived = _create_preset(client, editor, name="Filter Archived")
+    assert client.delete(
+        f"/api/v1/content-presets/{archived['id']}",
+        headers=_headers(editor),
+    ).status_code == 204
+
+    only_enabled = client.get("/api/v1/content-presets?enabled=true", headers=ORIGIN)
+    assert only_enabled.status_code == 200
+    assert [row["id"] for row in only_enabled.json()["data"]] == [enabled["id"]]
+
+    only_archived = client.get("/api/v1/content-presets?enabled=false", headers=ORIGIN)
+    assert only_archived.status_code == 200
+    assert [row["id"] for row in only_archived.json()["data"]] == [archived["id"]]
+
+    # q 两端空白先 strip 再匹配：不 strip 时 LIKE '%  Filter Archived  %' 一条都不命中。
+    padded = client.get(
+        "/api/v1/content-presets",
+        params={"q": "  Filter Archived  "},
+        headers=ORIGIN,
+    )
+    assert padded.status_code == 200
+    assert [row["id"] for row in padded.json()["data"]] == [archived["id"]]
+
+    # 纯空白 q 归一成 None：不回落到任何 name 过滤，两条都要在。
+    blank = client.get("/api/v1/content-presets", params={"q": "   "}, headers=ORIGIN)
+    assert blank.status_code == 200
+    assert {row["id"] for row in blank.json()["data"]} == {enabled["id"], archived["id"]}
+
+
+def test_content_preset_patch_rejects_archived_and_duplicate_name(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    archived = _create_preset(client, editor, name="Patch Archived")
+    assert client.delete(
+        f"/api/v1/content-presets/{archived['id']}",
+        headers=_headers(editor),
+    ).status_code == 204
+
+    reject_archived = client.patch(
+        f"/api/v1/content-presets/{archived['id']}",
+        json={"body": "Archived {{first_name}}", "variable_keys": ["first_name"]},
+        headers=_headers(editor, version=1),
+    )
+    assert reject_archived.status_code == 409, reject_archived.text
+    assert reject_archived.json()["error"]["code"] == "STATE_CONFLICT"
+
+    first = _create_preset(client, editor, name="Name Taken")
+    second = _create_preset(client, editor, name="Name Free")
+    taken = client.patch(
+        f"/api/v1/content-presets/{second['id']}",
+        json={"name": first["name"]},
+        headers=_headers(editor, version=1),
+    )
+    assert taken.status_code == 409, taken.text
+    assert taken.json()["error"]["code"] == "NAME_CONFLICT"
+
+
+def test_content_preset_patch_rejects_empty_body_and_explicit_null(
+    client,
+    campaign_setup,
+):
+    editor = campaign_setup["switch"](campaign_setup["editor"])
+    preset = _create_preset(client, editor, name="Patch Schema Guards")
+    url = f"/api/v1/content-presets/{preset['id']}"
+
+    empty = client.patch(url, json={}, headers=_headers(editor, version=1))
+    assert empty.status_code == 422, empty.text
+
+    for field in ("name", "body", "locale", "variable_keys"):
+        nulled = client.patch(
+            url,
+            json={field: None},
+            headers=_headers(editor, version=1),
+        )
+        assert nulled.status_code == 422, (field, nulled.text)
+
+    # 被拒的 PATCH 不能推进版本：仍是 1，且正文未变。
+    current = client.get(url, headers=ORIGIN)
+    assert current.status_code == 200
+    assert current.json()["data"]["version"] == 1
+    assert current.json()["data"]["body"] == preset["body"]
+
+
+def test_content_preset_requires_member_identity_in_session(
+    client,
+    campaign_setup,
+    monkeypatch,
+):
+    """api.py 的 member 缺失守卫：会话有效但 actor 里没有 member 时必须 401。"""
+
+    from app.modules.content_presets import api as preset_api
+
+    campaign_setup["switch"](campaign_setup["editor"])
+    original = preset_api._actor
+
+    def actor_without_member(request):
+        view, session_id = original(request)
+        stripped = {key: value for key, value in view.items() if key != "member"}
+        assert "member" not in stripped
+        return stripped, session_id
+
+    monkeypatch.setattr(preset_api, "_actor", actor_without_member)
+    denied = client.get("/api/v1/content-presets", headers=ORIGIN)
+    assert denied.status_code == 401, denied.text
+    assert denied.json()["error"]["code"] == "AUTH_REQUIRED"
