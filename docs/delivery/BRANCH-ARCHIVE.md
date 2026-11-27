@@ -1343,3 +1343,101 @@ blob fa4e4dc7625521d18e94a491f0f2f8a8c167d045  9179 字节     用例 3 条 → 
 - **占用是活的，不是残留**：`cwd_hits=3` —— PID `1737847`（`bash -c cd /var/tmp/qa-head6-7a40/Service …`）→ PID `1737968`（`wa-test` 包着的 `.venv/bin/python -m pytest tests/integration/exports/test_download_tickets.py -q --no-cov --junitxml=…`），即测试QA 按闸门起的那一轮。**本行即条件授权**：该轮跑完、`cwd_hits=0`、`status` 只剩 `?? Service/.venv` 时，按全名清即可，不用再等我补笔；占用未消失前不得清。
 - **两处旧口径自 `8c68ef1` 起失效**：§59 末行「`4c78720` 目前仍未进 main」与 §60 第 1 行「内容不在 main、**靠分支 `be-head6-2320` 保全** ⇒ 删目录可以、删分支不行」——后半句**不再适用**：内容已进 main，删目录与删分支不再耦合。但**分支指针按规矩仍然保留**，这与目录能否清是两件事。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十二、2026-11-28 凌晨归档（`63d1ec1` 与前端三笔落地；§58/§61 销账；逐棵判定：可清者授权、待合者暂不清）
+
+授权：Chief 派单（2026-11-28 凌晨）。本节我实测的是「目录是否存在 / HEAD / `uniq` / `status` / `cwd_hits` / 尺寸」，销账两行是**我自己扫目录确认 GONE**，不是转述执行者回执。
+
+**落地核验（三笔，逐笔我自己算的，不转述）**
+
+| 合并笔 | 被合提交 | 相对父的 numstat | 合并树 |
+| --- | --- | --- | --- |
+| `731da68` | `63d1ec1`（父 `0f5509d`） | `32 0` 单文件 `Service/tests/integration/web_support/test_web_support_api.py` | `d51e00d0` |
+| `0377d6f` | `72829ad` | `13 0 / 16 0 / 27 1`（Products / Recipient / Register） | `a5529ef4`（= `merge-tree(731da68, 72829ad)`，我复算一致） |
+| `caf3699`（现行 main） | `6f95f37`（携带 `76b495c`） | `23 1 / 63 0 / 24 0`（App / Dashboard 合并后 / Workspace；Dashboard 的 63 = FE 36 + FE2 27） | `36e3e37` |
+
+- main 上 claim 那个测试文件 blob `c1390a4f3a746a16a8cd050ec00f36b82e54b5d4`，与测试QA 回执中的合并树 blob **逐字节相同**；`DashboardView.test.ts` 在 main 上是 **7 条**（`grep -c "it("` = 7），`5cda91c` 那版是 **6 条**。
+- **测试QA 那棵组合树 `c65c5a8` 的树就是 `36e3e37`，与现行 main 的树完全相同，`git diff c65c5a8 main` 为空**——所以「六文件 21 条」与「Dashboard 单文件 7 条」这两个数，现在直接落在 main 的内容上，不是落在一个旁支快照上。
+- 428 负向端点覆盖随之记 **20/38（下界）**（WORK-LOG 那笔记 19/38，增量就是 `63d1ec1` 的 claim 一条）。
+
+**销账（两棵已清，§58 与 §61 第 2 行关闭）**
+
+| 出处 | 路径 | 现状 |
+| --- | --- | --- |
+| §58 | `/var/tmp/qa-cov-5e83` | **GONE**（我 `ls` 不到；覆盖率证据写在测试QA workspace 的 json 上，不依赖目录） |
+| §61 第 2 行 | `/var/tmp/qa-head6-7a40` | **GONE**（同上；条件授权已履行） |
+
+- 一处要记准：§61 第 2 行写的 HEAD `3bb8347`/树 `d654c944` 是**活状态快照**；它在跑完前又被重绑，清理时已是 `729ad34`/树 `d51e00d0`（测试QA 回执）。两棵都在 main 上，**结论（内容在 main、可清）不变**，只是别把 §61 那个 HEAD 当成「清之前的最后一个值」。这就是我不在活树上抢着定稿的理由。
+
+**登记表（Chief 指名的三棵 + 测试QA 的组合树）**
+
+| # | 路径 | HEAD | 状态 | `uniq` / `cwd_hits` | 处置 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `/var/tmp/be-head6-2320-30975`（`be-head6-2320`） | `4c78720…` | dirty 0 | 0 / 0 | ✅ **§61 已授权，未执行**；244M；分支指针保留 |
+| 2 | `/var/tmp/fe-thin-6b1e`（`test/fe-thin-pages-6b1e`） | `76b495cb27e3b7a325307e795bd12843eb096834` | dirty 0 | **0** / 0 | ✅ **可清**（37M）：`76b495c` 已随 `6f95f37` 进 main（`caf3699`）；分支指针保留 |
+| 3 | `/var/tmp/fe2-pages-a4c9` | **`6f95f374d5b6a30f01b1b133b449c3c4d4e92a47`**（分支 `test/fe2-dash-dedupe-9e17`） | dirty 仅 `?? node_modules`、`?? vue/admin/node_modules` | **0** / 0 | ✅ **可清**（37M）：`6f95f37` 已随 `caf3699` 进 main；`test/fe2-dash-dedupe-9e17` 与 `test/fe2-pages-a4c9` **两个指针都保留** |
+| 4 | `/var/tmp/qa-combo-7c41`（`qa/combo-7c41`） | `c65c5a8387c1cecbc1c5491e519836cd079fd06a`（树 `36e3e37f`） | dirty 仅 `?? node_modules`、`?? vue/admin/node_modules` | **2** / 0 | ✅ **可清**（凑树产物）：`c65c5a8` 是**临时合并笔**（父 `0473fb0` + `6f95f37`），且**树与现行 main 完全相同**（`git diff c65c5a8 main` 为空）⇒ 无独有内容；23 条计数不依赖这个目录 |
+
+- 第 3 行是我这一节里唯一改过判定的：量的时候它的 HEAD 还是 `76b495c`、`cwd_hits=3`（FE2 正在其上重写），那时按分支名或按上一版快照去清都会删到活现场（同 §57 口径）；等 `6f95f37` 合入、HEAD 前进、占用归零，三条件才同时成立。**判定跟着实测走，不跟着分支名走。**
+
+**前端这三笔的实际关系（按 Chief 裁定记，逐条我自己核过）**
+
+| 提交 | 实测 | 最终去向 |
+| --- | --- | --- |
+| `76b495c`（父 `97d5e29`，`23 1 / 36 0 / 24 0` 三文件） | 是 `6f95f37` 的**父**（`merge-base --is-ancestor 76b495c 6f95f37` = YES） | **随 `6f95f37` 进入 main**（合并笔 `caf3699`），**未单独合** |
+| `6f95f37`（父 `76b495c`，`27 0` 单文件 `vue/admin/tests/DashboardView.test.ts`，blob `9950f935185ce2049c376d5c0213b40776e615b7`） | 含 `76b495c`；**不含** `72829ad`（`is-ancestor` = NO） | **`caf3699`**（后合）；合后 `DashboardView.test.ts` = **7 条** |
+| `72829ad`（`13 0 / 16 0 / 27 1`，Products/Recipient/Register） | 与另两支**文件不重叠**，互不为祖先 | **`0377d6f`**（先合：它的六文件计数先到账） |
+| `5cda91c`（`uniq=2`） | **不是** `6f95f37` 的祖先；`DashboardView.test.ts` blob `515907a357fd20d70f71ad146379d46ac5deace5`（**6 条版**） | **判「部分重复」，不作废弃**：新增 4 条里 2 条（`does not request…`、`renders neither partial nor error alert…`）已由 `6f95f37` 带入 main；另 2 条**按用例名** main 上没有，但**行为级已由 FE 的同义用例覆盖**（见下）。指针保留 |
+
+- **`5cda91c` 那 2 条属于「名字不同」而不是「断言缺」——我逐行比对过，这条必须写清**，否则为了补名字会把刚去重的重复又加回去：
+
+```
+FE    main :80   falls back to the plain Error message when the dashboard call fails without an ApiError
+      断言 contains('工作台聚合超时') + not.toContain('工作台 API 读取失败。') + findAll('.el-alert--error') 长度 === 1
+FE2   5cda91c :76  shows a plain Error message from the dashboard read
+      断言 contains('网关超时') + find('.el-alert--error').exists()
+      ⇒ FE 那条是严格超集（多「不含兜底文案」与「恰好 1 个 alert」两条），FE2 那条没有独有断言
+
+FE    main :90   falls back to a generic message for a non-Error rejection
+      断言 contains('工作台 API 读取失败。') + not.toContain('oops')
+FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error rejection
+      断言 contains('工作台 API 读取失败。') + not.toContain('boom')
+      ⇒ 除抛出的字面量外逐条相同
+```
+
+- 因此「main 上缺 2 条」是**名字级**结论（`grep` 命中的是用例名字符串，不是断言内容）；**行为级缺 0 条**。真要补，只能补 FE 那两条**没有的**断言，而按上面逐行对照，我没有找到这样的断言。重做时若只是把名字加回来，等于把 `6f95f37` 刚去重的重复重新引入。
+
+**新增两棵授权（我核过三条件全成立：HEAD 已合 + 非依赖 dirty 空 + 无人使用）**
+
+| # | 路径 | HEAD | `uniq` / `cwd_hits` | 依据 |
+| --- | --- | --- | --- | --- |
+| 4 | `/var/tmp/be-428ws-2340-3359`（`be-428ws-2340`） | `63d1ec1…` | **0 / 0** | `63d1ec1` 已随 `731da68` 进 main；dirty 0；243M ✅ 可清，分支指针保留 |
+| 5 | `.agents/worktrees/docs/fe-coverage-593-fe-72c1`（`docs/fe-coverage-593-fe-72c1`） | `c106d5ca85e35010e667c2056449dba99dbca9dc` | **0 / 0** | `c106d5c` 已随 `e89582b` 进 main；dirty 0；**已无嵌套工作树**（原先挂在它下面的 `test/fe-thin-pages-6b1e` 已自行移除），现为叶子；37M ✅ 可清，分支指针保留 |
+
+- 第 5 行是我上一笔说「留到下一笔再核」的那棵，现在核完：它是**嵌在共享检出里的** `.agents/worktrees/...`，清它只影响这个目录，不碰共享检出的工作区文件；前置照旧（`cwd_hits=0`、零 `--force`、`prune` 用全名，清完 `git worktree list` 里不应再出现该项）。
+
+**六文件 blob 对照（供测试QA 组合计数对账；路径都是 `vue/admin/tests/`）**
+
+| 来源 | 文件 | blob |
+| --- | --- | --- |
+| `76b495c`（前端FE） | `App.test.ts` | `b8976074365a2d286e6f08a0d24098b08db168aa` |
+| `76b495c` | `DashboardView.test.ts`（FE 版 5 条，**被 `6f95f37` 取代**） | `a3a1331dfa10f90c363daf7a14fa57d139ad603f` |
+| `76b495c` | `Workspace.test.ts` | `68e5fd806ae6acef40bc9648f252842530803779` |
+| `6f95f37`（前端FE2 去重版） | `DashboardView.test.ts`（**7 条 = FE 5 + 独有 2**，合入后的最终版） | `9950f935185ce2049c376d5c0213b40776e615b7` |
+| `72829ad`（前端FE2） | `ProductsView.test.ts` | `85fd616f791df0ebbd8d2a5da50adb98cf7db318` |
+| `72829ad` | `RecipientPreviewTable.test.ts` | `2a2e7305db54d8a632e0bebd3154c5f45e2cc983` |
+| `72829ad` | `RegisterView.test.ts` | `9bce2a8eafef8f4a63feebe24ef2996259fc54c4` |
+
+- `72829ad` 的 numstat 是 `13 0 / 16 0 / 27 1`（Register 有 `−1`，是替换而非纯增），对账时别把 `+56` 当成新增总行数。**六个文件现在都在 main 上**，合计 **23 条**（App 3 + Workspace 4 + Dashboard 7 + Products 3 + Recipient 3 + Register 3），落在 main 树 `36e3e37`。
+
+**已授权但仍未销账（我扫到目录还在，执行者未报 `GONE`）**
+
+| 出处 | 路径 | 实测 | 备注 |
+| --- | --- | --- | --- |
+| §53 | `/var/tmp/be-428-2255-10891` | `uniq=0`、dirty 0、hits 0 | 244M，授权后未执行 |
+| §53 | `/var/tmp/be-flakemain-2302-22356` | `uniq=0`、dirty 0、hits 0 | 244M，同上 |
+| §59 | `/var/tmp/be-428r2-2315-2175` | `uniq=0`、dirty 0、hits 0 | 243M，同上 |
+| §59 | `/var/tmp/qa2-be428r2-9f3c` | **`uniq=1`**、仅 `?? Service/.venv`、hits 0 | 40M；`9ddf107` 是临时合并笔（两父在 main）⇒ 仍按 §59 可清，等同「凑树产物」 |
+
+- 未动：`/var/tmp/qa2-ann428-9f3c`（`cwd_hits=2`，测试QA2 在跑）、`night-shift/…`（`hits=9`，等用户定）、`/var/tmp/be2-xdist`（保留项）、`/var/tmp/qa2-apikey-red-1922`（`@0759494` 现已 `uniq=0`、dirty 0、hits 0，但按既有约定仍等测试QA2 书面确认后再清，不在本节放行）。
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
