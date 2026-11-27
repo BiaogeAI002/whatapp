@@ -24,6 +24,10 @@
 
 第 5 条是整份清单的关键：它决定了派生必须发生在**环境变量**上，而不是在 `_url()` 的返回值上。
 
+**被否决的写法及理由**（写在这里，防止后来的人按旧版改）：只在 `_url()` 里拼 worker 后缀。后果是三处三个库——夹具连 worker 库、`db.session()` 连 base 库、Alembic 迁移按 `env.py:15` 的覆盖打到 **base 库**。这比不改更糟，因为它把要消除的缓存隐患固化成常态。
+
+**`.env` 优先级的注记**：`Settings` 的 `SettingsConfigDict(env_file=".env", extra="ignore")` 中，**进程环境变量优先级高于 `.env` 文件**，所以 hook 里改 `DATABASE_URL` 不会被 `Service/.env` 盖掉；即便有人把 `DATABASE_URL` 写进 `.env`，`_url()` 与 `Settings()` 也都读同一份环境，不冲突。这条写在这里，是为了免得后来的人看到 `.env` 就怀疑方案不成立。
+
 ## 2. 计数口径（三个分母，不要混成一个数）
 
 绑 `main@0666ae0`，`LC_ALL=C` 下用 `comm -12` 求交集：
