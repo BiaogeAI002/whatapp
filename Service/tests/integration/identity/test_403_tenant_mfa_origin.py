@@ -2,7 +2,8 @@
 
 403 来源都是 handler 第一句内联守卫（`app/modules/identity/api.py:436/463/302`）：
 `if not same_origin(request): raise ServiceError(FORBIDDEN, "Origin 校验失败", status_code=403)`
-属 `origin`：负向用跨站 Origin，反证走真流程（enrollment 201 → confirm 204 → login 挑战 → verify 200）。
+属 `origin`：负向用跨站 Origin，反证走真流程
+（enrollment 201 → confirm 204 → login 挑战 → verify 200）。
 
 这三格是**会话前流程**：调用时没有会话，因此没有“同源缺凭据 → 401”这一半；
 反证就是“同源 + 合法挑战/验证码”走通业务。注：本文件的 403 断言同时校验
@@ -53,7 +54,8 @@ def _seed_admin(db_engine, make_tenant, make_user) -> tuple[dict, dict]:
         connection.execute(
             text(
                 "INSERT INTO roles (tenant_id,id,created_at,updated_at,version,name,enabled) "
-                "VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:role,'-','')),:now,:now,1,'Admin',1)"
+                "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
+                "UNHEX(REPLACE(:role,'-','')),:now,:now,1,'Admin',1)"
             ),
             {"tenant": tenant["id"], "role": role_id, "now": now},
         )
