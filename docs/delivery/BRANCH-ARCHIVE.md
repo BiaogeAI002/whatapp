@@ -7169,3 +7169,80 @@ e331c8f1f6c6bbc6cdf39fc7cc4bc9f64eaf7e4d   分支 feat/merge-one-gate    内容�
 ```
 
 **⑥ 现场**：`main = 5ff60ca`；合入恢复，仍是一笔一窗口、每笔停一下报回执。
+
+## §224 · 2026-11-28 12:4x · 队列 8 笔落地（其中 3 笔**无归属**记待查账）；11 条 worktree 归档登记；两条结构性教训入库（计时基准取错对象、扫描器假设树静止）
+
+**① 04:24–04:38 的 merge 流水（谁合的必须能对账）**
+
+```
+d41cb57  04:24:02  f68a308  403 186/174/12 → 186/176/10   计划Plan（闸门 GATE_RC=0）
+f90e83d  04:26:06  f42ceea  404 123/102/21 → 123/104/19   计划Plan（闸门 GATE_RC=0）
+c887273  04:28:10  99b6adb  404 123/104/19 → 123/106/17   计划Plan（闸门 GATE_RC=0）
+af07f7c  04:30:16  63f9a21  404 123/106/17 → 123/108/15   计划Plan（闸门 GATE_RC=0）
+1b0d82a  04:32:21  bac4af5  404 123/108/15 → 123/109/14   Chief（他自己报的归属）
+e2768ea  04:34:27  b75b225  401 189/168/21 → 189/173/16   无归属 → 待查账
+67691ef  04:36:32  089e529  401 189/173/16 → 189/177/12   无归属 → 待查账（且第二人计数未到）
+ce1d9c3  04:38:35  64fd6e8  六行未动（前端三文件覆盖）      无归属 → 待查账
+```
+
+- 我这四笔全部经 `scripts/merge_one.sh`，每笔自带两遍扫描逐位相同；`63f9a21`/`bac4af5`/`b75b225`/`089e529`/`64fd6e8` 五笔的共同点是**都在我等待 120 秒窗口期间被别人合掉**，所以我那几次调用拿到的是 `REFUSED: 已是 main 的祖先`（`GATE_RC=2`、main 不动）或 `REFUSED: 最近一次 merge 在 Ns 前`。这也是「两条线同时等同一个全局窗口」的实测形态。
+- 我这轮自己的拒绝样本（全部 `out=$(cmd); rc=$?` 取）：`bac4af5` → 已是祖先 `RC=2`；`63f1a4d` 两次 → 「最近一次 merge 在 1s/3s 前」`RC=2`，`main_before = main_after`。
+
+**② 硬规则（本轮新增，来自 Chief）**
+
+- **合并前必须在群里自报「我在合 + 合哪一支」，合完贴 merge SHA**；不报归属的 merge 一律记「待查账」，不当作正常合入。
+- **合并只由一条线做**（= 计划Plan），其余线只核不发合。两条线一起等窗口时，加锁也只是轮流排队，吞吐的正解是分工。
+- `merge_one.sh` 加 flock（`exec 9>/var/tmp/wa-merge.lock` + `flock -n -w 5 9`，拿不到 `exit 6`，不 sleep 等锁、不把锁持有到 120 秒窗口过）由 前端FE2 做、后端BE 双向验收；**原有退出码 2/3/4 不动**，「120 秒内第二次」仍必须是 `exit 2` 而不是 `exit 6`——两件事别混。
+
+**③ 两条结构性教训（与「计时基准取错对象」并列）**
+
+- **教训 A：判据要盯对对象。** 闸门计时原来按「main 最新提交是不是 merge」判，普通提交（台账/文档笔）一落就把计时清零，形成「合一笔 → 记台账 → 立刻再合」的后门。修法：`git log --merges -1 --format='%ct' main`，取空即放行（`187d633` → `5ff60ca`，见 §223）。
+- **教训 B：扫描器假设树是静止的。** 2026-11-28 12:33 我在共享检出跑 `check_negative_coverage_status.py`，撞上另一条线正在 merge，`os.walk` 已列出 `Service/tests/integration/identity/test_404_invitations.py`、`open()` 时文件还不存在 → `FileNotFoundError` 直接崩；同一命令在树静止时重跑 `RC=0`。**以后扫描一律在自己那棵树上跑，共享检出只做 merge**；收到 `FileNotFoundError` 先怀疑「树在变」，不要先怀疑脚本。
+- 附：**时间敏感的数字必须带「此刻」**（§223 那条 96s→153s 的改口）。
+
+**④ 归档登记行（11 条，绝对路径、整行、无引号无缩进——脚本按 `[ "$line" = "$real" ]` 精确比对）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-401auth-7a0c
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-401dev-8c27
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-401kr-6b1e
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-401ks-4f93
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-403pv-6e19
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-403rot-2e84
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-404inv-7d64
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-404orgs-9c47
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa2-404roles-5b82
+/var/tmp/be-rwgate-3f693196
+/var/tmp/be2-422n-1795810162
+```
+
+三元组（路径 → tip → **落地那笔 merge**；去向填 merge SHA，不填「已合」）：
+
+| 树 | tip | 落地 merge |
+| --- | --- | --- |
+| `.agents/worktrees/qa2-401auth-7a0c` | `1b7a8a62edf7dd0121480741541075d0dfa4518a` | `4d6c8b1` |
+| `.agents/worktrees/qa2-401dev-8c27` | `40041ac99d832df05289f1144186751323f3f4b4` | `db97479` |
+| `.agents/worktrees/qa2-401kr-6b1e` | `80f536d078ed9a4a93eec832aa352febea8a4ed9` | `18ffc55` |
+| `.agents/worktrees/qa2-401ks-4f93` | `e5d3d044a87f74a6f53e41caa712a5632e8e629a` | `df9320e` |
+| `.agents/worktrees/qa2-403pv-6e19` | `f68a3086bf0839743bdce9fc2d8305ee0f915047` | `d41cb57` |
+| `.agents/worktrees/qa2-403rot-2e84` | `4dbcc319e85b5e3edd305121de6df7c585f6bf05` | `b4e074e` |
+| `.agents/worktrees/qa2-404inv-7d64` | `bac4af54f401e102478a067e589c16d19f8614d0` | `1b0d82a` |
+| `.agents/worktrees/qa2-404orgs-9c47` | `63f9a210bb142e3663dc7d84f60904e8ddde01ff` | `af07f7c` |
+| `.agents/worktrees/qa2-404roles-5b82` | `99b6adbad324641eb6a607d7654d0b9138f26dc3` | `c887273` |
+| `/var/tmp/be-rwgate-3f693196` | `c8c3204be780511d535eef48e34579a237fa2330` | `2b3293f` |
+| `/var/tmp/be2-422n-1795810162` | `4633114834b867db542f9883c46f5bc793b5712b` | `b3e8b23` |
+
+- `be2-422n-1795810162` 的「还在不在用」我已按机器读数 + 作者确认两条一起判：tip 已随 `b3e8b23` 落地、`main..HEAD` 空、非依赖 dirty=0、`/proc` cwd 命中 0，且 **后端BE2 亲口说「不在飞，可登记、可清」**（他那句自查：这棵是他名下漏清的遗留，不是别人在用）。判据两条缺一不进归档——只看机器读数会把「刚建未提交」与「合完没自清」混为一谈。
+- 两棵在 `/var/tmp/`、九棵在 `.agents/worktrees/`：Ops 上一版清单把前缀写成 `/var/tmp/<名>` 才出现「一棵都没登记」，登记前按 `git worktree list` 核真实路径。
+
+**⑤ 队列（`main = ce1d9c3`）**
+
+```
+待合   63f1a4d（404 conversations 两格，测试QA 已核 +2 → 111/12）
+       9dd4f10（404 provider-configs DELETE + file-uploads PUT，测试QA 已核 +2 → 113/10）
+待后验 089e529（401 +4；第二人计数未到就进了 main，按先合后验处理，对不上则 revert 67691ef）
+待补账 e2768ea（b75b225）、ce1d9c3（64fd6e8）：内容有核者回执，但没有合并归属
+现行六行（我自己扫，树静止时）：401 189/177/12、403 186/176/10、404 123/109/14、409 87/79/8、422 182/156/26、428 40/40/0
+```
+
+**⑥ 现场**：worktree 24 条；本轮登记 11 条待 Ops 按脚本清；disk 70%。
