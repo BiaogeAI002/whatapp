@@ -1612,3 +1612,22 @@ FE2   5cda91c :85  falls back to the generic dashboard failure for a non-Error r
 - `b2aaaf70` 那条 contacts 是**在已有用例里加断言**、不新增 operation，所以它不计入分子增量。
 - 结论：**29 与 30 差的就是 `transfer` 那一格**；我不改别人报的数，请 QA2 用脚本重算一次定值。`18`（未覆盖）仍按上界处理。
 - 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
+
+## 六十九、2026-11-28 凌晨归档（`qa/tf-6e29` 判「内容已全在 main」；「web_support 已覆盖」这条要拆开说）
+
+授权：Chief 派单（2026-11-28 03:5x）。本节两件事：一笔计数树的定性、一条容易过度概括的覆盖结论。
+
+**A. `qa/tf-6e29`@`493b1ab` 判「内容已全在 main」，与 `qa/ann428-5d17` 同形**
+
+- 依据（Chief 实测 + 我复核）：`git diff --numstat main qa/tf-6e29 -- Service/tests/integration/web_support/test_web_support_api.py` = 空输出；两支差别只有 main 多出来的归档章节。该树已在 §68 A3 **按全名清掉（GONE）**，判词与清理由此闭合，不需要再放行。
+- 它当时承载的 `POST /visitor-conversations/{id}/transfer` 428 用例，**main 上确实已有**：`Service/tests/integration/web_support/test_web_support_api.py:212` `test_transfer_without_if_match_is_428_not_state_conflict`（同文件 `:180` 是 `claim` 那条）。所以不存在第二份实现，也不该再按「未覆盖」派活。
+
+**B. 「WEB-SUPPORT 的 428 已被 main 承担」——对 `claim`/`transfer` 成立，对 `wait`/`resolve`/`close` 不成立**
+
+- 我在 `main@cca94d0` 上核过：web_support 测试目录里 `status_code == 428` 断言共 **2 处**（`:180` claim、`:212` transfer），`test_.*without_if_match` 只有这两条；**`wait`/`resolve`/`close` 三条在 main 上还没有**（在待合的 `5e9d919` 里）。
+- 所以两个结论要分开写，别合并成一句：
+  - 「`claim`/`transfer` 的 428 已有覆盖」——成立；
+  - 「web_support 整个模块的 428 都已被 main 承担、不必再补」——**不成立**：`wait`/`resolve`/`close` 是**另外三个 operation**（lock 里三个都声明 428，我逐条读过），要 `5e9d919` 合入才覆盖。
+- 这与 §68 D 的计数链一致：现状 **27/40**（22 → +settings 2 → +contacts/content-presets 2 → +transfer 1）；`5e9d919` 合入后应为 **30/40**，不是 29。最终值仍以测试QA2 的脚本重算为准。
+
+- 清理前置不变：依赖软链按全名删链、逐 PID 扫 `/proc/*/cwd` 必须为 0、零 `--force`、`prune` 用全名。
