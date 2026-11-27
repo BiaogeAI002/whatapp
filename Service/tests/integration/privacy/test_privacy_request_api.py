@@ -281,3 +281,69 @@ def test_privacy_list_rejects_non_object_cursor(client, privacy_setup):
     cursor = base64.urlsafe_b64encode(b"[]").decode()
     response = client.get("/api/v1/privacy-requests", params={"cursor": cursor})
     assert response.status_code == 400, response.text
+
+
+
+def test_approve_without_if_match_is_428_not_decision_conflict(client, privacy_setup):
+    """approve 缺 If-Match → 428；已决策后仍须是 428，不能变 409。"""
+
+    requester_csrf = _login(client, privacy_setup["requester"])
+    created = _create(client, privacy_setup, requester_csrf).json()["data"]
+    approver_csrf = _login(client, privacy_setup["approver"])
+    url = f"/api/v1/privacy-requests/{created['id']}/approve"
+
+    missing = client.post(url, headers=_headers(approver_csrf))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    approved = client.post(
+        url,
+        headers=_headers(approver_csrf, version=created["version"]),
+    )
+    assert approved.status_code == 202, approved.text
+    assert approved.json()["data"]["request"]["decision"] == "approved"
+
+    decided_missing = client.post(url, headers=_headers(approver_csrf))
+    assert decided_missing.status_code == 428, decided_missing.text
+    assert decided_missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    stale = client.post(
+        url,
+        headers=_headers(approver_csrf, version=created["version"]),
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+
+
+def test_reject_without_if_match_is_428_not_decision_conflict(client, privacy_setup):
+    """reject 同形：缺头 428 先于「已经完成审批」的 409。"""
+
+    requester_csrf = _login(client, privacy_setup["requester"])
+    created = _create(client, privacy_setup, requester_csrf).json()["data"]
+    approver_csrf = _login(client, privacy_setup["approver"])
+    url = f"/api/v1/privacy-requests/{created['id']}/reject"
+    body = {"reason": "scope evidence missing"}
+
+    missing = client.post(url, json=body, headers=_headers(approver_csrf))
+    assert missing.status_code == 428, missing.text
+    assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    rejected = client.post(
+        url,
+        json=body,
+        headers=_headers(approver_csrf, version=created["version"]),
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["data"]["decision"] == "rejected"
+
+    decided_missing = client.post(url, json=body, headers=_headers(approver_csrf))
+    assert decided_missing.status_code == 428, decided_missing.text
+    assert decided_missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
+
+    stale = client.post(
+        url,
+        json=body,
+        headers=_headers(approver_csrf, version=created["version"]),
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
