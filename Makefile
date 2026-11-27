@@ -72,7 +72,7 @@ check: ## 本地全绿判定集（对齐 CI）
 	$(MAKE) check-db
 	pnpm -r run lint
 	pnpm -r run typecheck
-	pnpm -r test
+	TMPDIR=/var/tmp WA_TEST_TYPE=vitest $(WA_TEST) pnpm -r test
 	pnpm -r build
 
 check-tests-gate: ## 测试结构门禁（同名 test 文件等），最前面跑、fail-fast
@@ -93,7 +93,7 @@ check-fast: ## 切片快速门禁：工具测试、无库后端单测和前端�
 	cd Service && uv run mypy app
 	pnpm -r run lint
 	pnpm -r run typecheck
-	pnpm -r test
+	TMPDIR=/var/tmp WA_TEST_TYPE=vitest $(WA_TEST) pnpm -r test
 
 check-media-picker: ## 真实浏览器跑 D11 媒体选择器验收（stub 后端、不建库；不进 check-fast/CI，需本机 Chrome）
 	pnpm --filter @wa/admin test:browser:media-picker
