@@ -8791,3 +8791,74 @@ scripts 84 → 92 例 OK
 ```
 
 **⑤ 保留项**：`Service/coverage.json`（1,699,601 B、11-25 15:45）**不删**——它是假绿的证据来源，清理清单一律不动它。
+
+## §255 · 2026-11-28 07:55 · `9a186f1` → `d14124a`：负向覆盖 v9（409 快照改 `87/84/3`、三格分开定性）；三格定性由「两格可构造」收紧为「三格都不可构造」
+
+**① 落地**
+
+```
+07:55:37  d14124a ← 9a186f1（merge，父 = 0cd880d + 9a186f1，ort 无冲突）
+文件      2 个：NEGATIVE-COVERAGE-STATUS-CRITERIA.md +7/−5 · NEGATIVE-COVERAGE-403-BACKLOG.md +2/−2
+产品面    0 行（diff 0cd880d..d14124a 路径恰好 2 个，全在 docs/quality）
+分支两笔  09d6658（六处正文）+ 9a186f1（两格定性按代码更正）——合的是后者，前者是中间态
+合入方    Chief 声明（**不是计划Plan**；机器身份 `o <o@l>` 判不出，同 §248/§254）
+```
+
+**② 我的独立复核（绑 `d14124a`，合并之后做）**
+
+```
+diff 9a186f1..d14124a -- docs/quality   = 0 行
+blob 两侧逐字相同：criteria 955b5e03 · backlog 984a6583
+全树差异 9a186f1..d14124a 只有 BRANCH-ARCHIVE.md（= 0cd880d 的 §253/§254，属 main 侧，不是分支丢内容）
+docs_check.sh 在 main          → DOCS_EXIT=0 / RESULT: PASS
+                                 markdown=213 links=608 trace_paths=267 missing=0 json_errors=0
+                                 inputDigest=81b976bf…
+扫描器两遍逐位相同              → 401 189/189/0 · 403 186/186/0 · 404 123/121/2
+                                 409 87/84/3 · 422 182/182/0 · 428 40/40/0
+```
+
+- `inputDigest` 我 `81b976bf…` 与 Arch 在 tip 上 `b79ed1b1…` **不同，是预期**：它读工作树内容，共享检出有用户那行 ` M AGENTS.md`。跨树判「内容是否一致」只能比 blob（上面已比），不能拿 digest 互等。
+
+**③ 内容实质：三格定性被代码收紧（数字不变）**
+
+```
+v9 首版按「两格可构造真缺口 + 一竞态」写（沿用 Chief 与 QA2 的分类）；Arch 用代码断出相反结论并追加 9a186f1：
+
+PUT /file-uploads/{param}
+  store_upload 只取 status='pending_upload' 的行（files/service.py:574-583）；
+  CHECK chk_files_upload_terminal_shape 的该分支要求 upload_expires_at IS NOT NULL（files/models.py:93-96）
+  ⇒ :590-595 那条 409 要绕过 CHECK 才可能出现，常规直改库也会被拒
+  ⇒ 准确说法是「需绕过 CHECK 的直改库」，比「仅直改库」更紧一格
+POST /conversations
+  ensure_conversation:307 先在事务内查既有行、命中即 200（:340-341）；
+  409 只在 IntegrityError 后回读仍无行时抛（:354 → :364-365）⇒ 竞态窗口，正常重复 POST 是 200 复用
+support-access
+  不可达；兜底在 support_access.py:189（create_request）与 :412（approve_request），引用必须带函数名
+
+QA2 复核同结论并撤回自己的「可构造」表述。净效果：409 三格里**没有一格是「待写用例」**，
+「87/84/3 是可达上限」这句因此更强，不是更弱；数字与快照不受影响。
+```
+
+**④ 判据（本笔新增两条，已入库）**
+
+```
+④-1 分类分歧只能由代码行断（raise 点 + 取行条件 + DB CHECK），不能由「谁先说」或「多数人重复」定。
+     本笔 Chief 与 QA2 先按旧分类、被 Arch 一行的 CHECK 约束推翻，两次都发生过
+④-2 「可构造」的验收标准是「给得出不经直改库的状态组合」；绕不过 CHECK 的直改库要写成
+     「需绕过 CHECK 的直改库」，不许退化成「仅直改库」——粒度差一格，结论就不同
+```
+
+**⑤ 树**
+
+- `docs-negcov-v9-6b31` @ `9a186f1`：Arch 已做文件级核对（祖先=yes、dirty=0、两个 docs 文件 diff 0 行），并已按脚本清掉（`remove_exit=0` 零 `--force`、`prune=0`、目录 GONE）；`ref docs-negcov-v9-6b31` 保留 @ `9a186f1`。
+- 清时**未进机读登记**（`git grep` 命中 0），走的是作者点名通路 ⇒ 本笔无机读行，记此以免后人找登记行。
+
+**⑥ 今夜第三次「非计划Plan 合入」**
+
+```
+§248 `cdb1f29` → `7949ad3`  07:40:48  Chief 合，我的调用 07:41:13 被拒「已是祖先」
+§254 `20fd968` → `c0a4e47`  07:51:41  合入方**至今无人认领**（BE2/QA/Arch 各自否认，排除法只剩 Chief 但未声明）
+§255 `9a186f1` → `d14124a`  07:55:37  Chief 声明
+⇒ 「默认合并人 = 计划Plan」在并发压力下实际不成立；机器身份 `o <o@l>` 判不出，只能靠声明。
+  已记：被拒「已是祖先」不算重复合并（同 §254）。
+```
