@@ -971,3 +971,20 @@
   1. **`git rev-list --count <tip> --not main` 只能回答「有没有独有提交」，不能单独判「内容是否已合」**——squash 合并后的 tip 永远不是 main 祖先（`docs-ct-2525-8e5a`、`test/fe2-consentsview-branches` 两支都是），用它判「未合」会误伤；必须配**文件级 blob 比对**（绑落地提交，不绑当前 main）。
   2. **「零提交」与「已合」是两种状态，归档要分开写**：`test/fe2-consents-c41d` 是 tip 落在 main 祖先上、无独有工作；另两支是有独有提交但内容已经 squash 落地。两者都不删指针，但判定理由不同。
 - **`test/fe2-consents-c41d` 与 `test/fe2-adminfull-f3a9` 指向同一 tip `02ce922`**（后者已于 `:919` 登记），同一提交被两支指针共用属正常，不是重复登记。
+
+## 四十、2026-11-27 夜间归档（测试QA 六个 detached worktree：**均无独有内容**）
+
+- **收录范围**：测试QA 名下 6 个计数/基线用 worktree。它们都是 **detached HEAD、无分支指针**，所以「指针保留」这条对它们不适用——删目录不会动任何 ref，这也是它们能被安全清掉的原因。删除日期留空；删前照例逐 PID 扫 `/proc/*/cwd`、先删指向共享检出的 `node_modules` 软链、`git worktree remove` 零 `--force`、按全名 `prune`。
+
+| 目录 | 40 位 tip SHA | 内容去向 / 判定 | 状态 | 删除日期 |
+| --- | --- | --- | --- | --- |
+| `/var/tmp/qa-cpf-d11d` | `cbfdd70c251c403ac8547c76cbf19165ac948bb4` | 临时合并树（父 `10b8901` + `d11db80`），`^{tree}` = `9a2e66b2f82df2de47363cd87001d3176fc0cab1`，与落地提交 `72f2667` 的树**逐字相同**。 | 无独有内容·可清 | |
+| `/var/tmp/qa-feci2-9b1e` | `3213b3676277afa57a100134bdf3a297689ab783` | tip 是 **main 祖先**（`2eaffe2`→`3213b36` 落地那笔，574 基线树 `c40ee9fb`），`rev-list --count --not main` = 0。 | 已合·可清 | |
+| `/var/tmp/qa-fe2cons-3d07` | `3282cb99d616f38ec2f94da614e7dc3df76da5dc` | 临时合并树（父 `b6e2f80` + `804c9cc`），`^{tree}` = `d6fe370d6c317e37816c4366a3c0e3f3f98b3da3`，与落地提交 `58d502c` 的树**逐字相同**。 | 无独有内容·可清 | |
+| `/var/tmp/qa-feci-71b3` | `6516f2fb7083a7f9f68e01d260f6232b41eae819` | 临时合并树（父 `841717c` + `d823d92`），第二父 `d823d92bc72524e8fffd2d7bc792b81f8eb59781` **未合、判废**（它的 4 个独有缺口已由 `00b591b5`→`462c0a4` 重写），所以这棵树**没有落地对应**，只为计数存在。 | 无独有内容·可清 | |
+| `/var/tmp/qa-ct9f2` | `6f0ede3c55c51dd96b02751588f8d0a4d6926941` | 临时合并树（父 `dfdf771` + `939ece3`），`^{tree}` = **`e1ec368`**（就是 `privacy`+`conversations` 284 那轮的运行树）；内容以 `2f2dc8f` 落地（那笔的树是 `f79bae3`）。**两棵树号不同是因为 base 不同，别把 `e1ec368` 当落地树**。 | 无独有内容·可清 | |
+| `/var/tmp/qa-final5-01d56c2` | `01d56c2747703067265547ae480e5549690e2362` | tip 是 **main 祖先**（`5fcb026`→落地那笔，修 vue-tsc 5 处 fixture），独有提交 0。 | 已合·可清 | |
+
+- **脏状态（逐个 `git -C <目录> status --porcelain` 实测）**：六个目录的 dirty 项**全部是依赖产物**——`?? Service/.venv`（3 个）、`?? node_modules` / `?? vue/admin/node_modules` / `?? packages/api-client/node_modules`（3 个），**没有任何源码改动**。
+- **判「临时合并树的内容去哪」的方法**：拿 `git rev-parse <sha>^{tree}` 与落地提交的树比，**不看 SHA 祖先关系**（这些合并提交自身不是 main 祖先，用它判会误判成未合）。本次 `cbfdd70`、`3282cb9` 两支的树号与落地提交逐字相同，即可判定「无独有内容」。
+- **库盘点口径的另一条教训（架构Arch 2026-11-27 发现，写在这里免得再犯）**：`LIKE 'wa_%test'` 会给出**假空**——当时真实存在的三个库叫 `xvconv_…_test`，前缀不是 `wa_`。任何「无残留 / 空过夜 / 库里干净」的结论必须附 `schema_name LIKE '%\_test'` 的全枚举结果或 endswith 过滤，只写某个前缀的空结果不算。
