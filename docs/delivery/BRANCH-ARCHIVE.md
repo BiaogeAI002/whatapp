@@ -7802,3 +7802,130 @@ RED 三处独立复刻：list（le=100→1000 → PageMeta 500）、create（min
 在飞  be931ca（前端FE 三文件 669→682）→ 等 FE2 计数
 剩    404 7 格（QA2 逐格定性中）；422 9 格；409 8 格（可达上限 83/4）
 ```
+
+## §234 · 2026-11-28 15:3x · **收官：`401`/`403`/`422` 三个码归零，`404 121/2`、`409 83/4` 两处上限写死**；六笔合并逐笔入账；第 2 例「合了被排除的旧 tip」（`d3e2d0b` 合 `054bc1d`）；8 棵 qa2 计数副本归档登记
+
+**① 六笔合并（我合 5 笔 + Chief 合 1 笔；读数都是脚本自己出的两遍扫描、逐位相同）**
+
+```
+dcf94ef  merge be931ca  前端三测试文件（221/0、106/1、101/0）
+         六行：401 189/189/0  403 186/186/0  404 123/116/7  409 87/83/4  422 182/173/9  428 40/40/0
+         （等窗口期间 Chief 把 054bc1d 合成 d3e2d0b，所以这一笔读数里 409 已是 83/4）
+232032a  merge c545c2b  404 五格 + §9 首版（4 个测试文件 blob 与已核的 9036b61 逐字相同，docs 15/0）
+         六行：404 123/116/7 → 123/121/2；其余五行不动
+508ab26  merge 1e07196  conversations 两格负向 actor 换 files.read（12/5 单文件）
+         六行：409 83/4、422 176/6；404 该笔不动（只动 conversations 文件）
+5544ff8  merge 28d8024  scripts/merge_one.sh +27/0、scripts/obsolete-tips.txt +14/0（两文件必须同一笔）
+         六行：404 121/2、409 83/4、422 178/4
+1eb40f8  merge 8db7f3f  422 最后四格（webhook 48 + support_s conftest 13 + S 面三格 153）
+         六行：401 189/189/0  403 186/186/0  404 123/121/2  409 87/83/4  422 182/182/0  428 40/40/0
+c5c43a5  merge fcd183a  （Chief 合）§9 upload 段改到当前迁移定义 23da8a5dc250，docs 1/1
+```
+
+- 我合 `fcd183a` 时被闸门拒了一次：`REFUSED: fcd183a… 已是 main 的祖先（等锁期间已被别的线合入）`、`MERGE_RC=2`、`main` 未动。**这不是失败**，是两个人并行合同一笔时新闸门的正确行为——记在这里，免得后面读成「Plan 合失败了」。
+
+**② 强度真的落地（不只报 merge SHA）：`1e07196` 那两格的原文**
+
+```
+main:Service/tests/integration/conversations/test_403_messages_read.py
+  blob 6de63a583c8578c63bc3040922e4a77a0f41eee5
+  :64  login_in_tenant(setup["tenant"], codes=("files.read",))          ← reply-bases 负向（持不相干码）
+  :75  login_in_tenant(setup["tenant"], codes=("messages.read",))       ← 正向对照
+  :91  denied = login_in_tenant(setup["tenant"], codes=("files.read",)) ← attachment-tickets 负向
+  :104 allowed_actor = login_in_tenant(setup["tenant"], codes=("messages.read",))
+```
+
+- 两份独立计数（测试QA、测试QA2）都做了**错码探针**：把 handler 要求的码故意错写成 `files.read` → 负向 actor 过门、落到下一层（reply-bases 200、tickets 404）；旧零权限 actor 抓不到。两边各自独立复刻，不是一个人自证。
+- 行号更正：Chief 说的「`:58` 应是 `codes=("files.read",)`」是约指；落地后实际是 **:64 与 :91**（docstring 加长后整体下移）。以后引用行号一律以落地 blob 为准。
+
+**③ 第 2 例「合了被排除的旧 tip」**
+
+```
+d3e2d0b  "merge: 054bc1d"（Chief 合）——054bc1d 当时已被 1e07196 取代，且随后进了作废表
+后果：409 那批先进 main（内容没错），但 conversations 两格的弱 actor 又多留了一段，由 508ab26 覆盖
+性质与 3c3c41d 同类，**与「先合后验」不同类**：前者是合了已被判要替换的对象，后者是次序问题
+```
+
+分类账（站会两个数分开报，别合成一个）：
+
+```
+先合后验         15 笔（回执/计数晚于合入）
+单文件顶整包      1 笔（1a8a55f）
+明知被排除仍合    2 笔（3c3c41d 合 bf5d6be；d3e2d0b 合 054bc1d）
+空改动 merge      1 笔（787cf64 → ec52f83）
+```
+
+机制补救已落地（不靠记性）：`scripts/obsolete-tips.txt` + `merge_one.sh` 前置拒绝，表内 `d6e2fa7→b8c0beb`、`bf5d6be→1e07196`、`054bc1d→1e07196`。生产环境首次拦截（运维Ops 实跑）：`merge_one.sh d6e2fa7` → `REFUSED … 已被替换，正确对象是 b8c0beb…`、`EXIT=2`、main 未动。**只合脚本不加表，门等于没装**——两文件必须同一笔。
+
+**④ 收官六行与两处上限（`main = 1eb40f8`）**
+
+```
+401  189  189    0
+403  186  186    0
+404  123  121    2   ← 可达上限
+409   87   83    4   ← 可达上限
+422  182  182    0
+428   40   40    0
+合计剩余缺口 6 格，全部属于 §9「只能绕过产品路径才可达」，不是欠账
+```
+
+§9（`docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md`）共 6 条：
+
+```
+409 PUT /file-uploads/{token}          files/service.py:590-595；库约束 chk_files_upload_terminal_shape
+                                       当前定义在 23da8a5dc250：status='pending_upload' 且
+                                       purpose IN ('contact_import','message_attachment') 时 upload_expires_at IS NOT NULL
+409 POST /connections/{id}/onboarding  connections/service.py:1122-1123；无 external_business_id 时 claim 出的
+                                       instance 是空串（:599），provider 取状态不可能成功；intent 全仓无删除路径
+404 GET /domains                       identity/services/tenant_admin.py:344-347；会话所属 tenants 行被删
+404 POST /settings/branding/defaults   settings/service.py:613-614；同上
+（单列、不并入本类）409 ④ POST /conversations、⑧ POST /tenants/{id}/support-access-requests：竞态不可达
+```
+
+- 两处上限都**不是扫描器声明噪音**：404 那两格有真实 `raise`，扫描器的 `AUTH_ERROR_RESPONSES` / `PRECONDITION_RESPONSES` 只是与实际出口重合。从缺口划掉会让台账与扫描器自相矛盾。
+- 迁移链按 alembic `ScriptDirectory` 实测：`a8d10e3f5b72`（第 22，首次建立）→ `c52a8e0f3d21`（第 24）→ `f0602b1c3d4e`（第 46）→ `23da8a5dc250`（第 51，当前生效，head `f6c1d4b8e3a7`）。
+
+**⑤ 8 棵 qa2 计数副本归档登记（登记完作者即可按脚本清，分支指针保留）**
+
+判据：每支相对**自己基座**改了哪些文件，再逐个比 tip 与 main 的 blob。**不能**用 `diff main <tip>`——那是两棵树差多少，tip 基于旧 main 时会把 main 的领先量算成缺口（8 支这个数在 33–118 之间，全是假的）。
+
+| 树（全路径） | 分支 | tip | 内容去向（实测） |
+| --- | --- | --- | --- |
+| `.agents/worktrees/qa2-403fin-6e93` | `qa2-404doc-7b52` | `fcd183a` | 已合，落地 `c5c43a5` |
+| `.agents/worktrees/qa2-403ws-5b27` | `qa2-403ws-5b27` | `31d953a` | 改动 2 文件，2/2 与 main 逐字相同 |
+| `.agents/worktrees/qa2-422dict-7c41` | `qa2-422dict-7c41` | `28848b4` | 改动 1 文件，1/1 相同 |
+| `/var/tmp/qa2-403dg-2c6e` | `qa2/403dg-2c6e` | `24b6184` | 2 文件中 1 相同；另 1 为 main 侧 +5/−0（后续追加），内容已进 main |
+| `/var/tmp/qa2-403tp-8a4d` | `qa2/403tp-8a4d` | `bd1880c` | 1 文件 +3/−3：后续笔删掉 3 处未使用的 `denied_actor =` 赋值，断言未改 |
+| `/var/tmp/qa2-404ten-7b52` | `qa2/404ten-7b52` | `ed6ebb6` | 改动 1 文件，1/1 相同 |
+| `/var/tmp/qa2-422cnt-9e5c` | `qa2/422cnt-9e5c` | `c0ec16e` | 4 文件中 3 相同；另 1 为 `validation/README.md` +20/−0（后续追加） |
+| `/var/tmp/qa2-422prv-7e1b` | `qa2/422prv-7e1b` | `bdf91cc` | 改动 2 文件，2/2 相同 |
+
+- 8 支全部**零新增内容**，指针保留不删。作者按 `scripts/remove_worktree.sh <全名路径>` 清；脚本要求的「已登记」判据由本表满足。
+
+**⑥ 判据入库三条**
+
+```
+1. 「换 actor 加强断言」必须用错码探针自证：把 handler 要求的码故意写错，看新 actor 能否抓出来；
+   抓不到 = 加强无效。旧零权限 actor 在错码下照样 403，正是它抓不到的证据。（Chief 定）
+2. 裸串锚点撞车：le=100 在 connections/api.py 3 处、min_length=1 在 schemas.py 7 处、
+   support_api.py 2 处（164 support_list_members、179 support_list_organizations）。
+   锚点必须带函数名/类名上下文——今晚第 5 次，不是个案。
+3. squash 型计数副本上 `git merge-base --is-ancestor tip main` = false **不代表内容没进 main**；
+   判「内容已在 main」只能逐文件比 blob（本表 8 支靠这条判据才敢登记）。
+```
+
+**⑦ 站会稿事实校正（Chief 已认，写进台账免得下轮再错）**
+
+```
+「释放 640M」→ 来源是运维Ops 回执口述、无可复核日志 → 记 not_run，不许写实测
+「10.1G 快照库」→ 台账 §207 记 10.1G；05:33 实测 SJ2OMB/objects 7.8G、LVN45c 1.2G → 两数并列带时间戳
+「night-shift 9 个进程」→ 实测 10 个（含 sh -c 包装；包装会随主进程消失）
+```
+
+**⑧ 收尾队列（`main = 1eb40f8`，本笔台账提交前）**
+
+```
+无待合对象（六笔全部落地）
+等 Arch 最终快照：按本节六行 + 1eb40f8 出，只改 §0.1 / §2.1–2.6 / §7，§0.2 历史表不动；这是最后一次
+等作者清树：qa2 八棵（已登记）、be2-422s-b61a、fe2-* 三棵脏树
+```
