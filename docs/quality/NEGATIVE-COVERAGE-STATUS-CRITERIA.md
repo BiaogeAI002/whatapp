@@ -18,12 +18,14 @@
 | 401 | 203 | **189** | **189** | 0 | **能，但只算「认证守卫」一档** |
 | 403 | 203 | **186** | **186** | 0 | **能，op 级**（权限串各不同） |
 | 404 | 203 | **123** | **121** | **2**（可达上限） | **仅这 123 个能** |
-| 409 | 203 | **87** | **83** | **4**（可达上限） | **仅这 87 个能**；且须分清版本冲突/业务冲突 |
+| 409 | 203 | **87** | **84** | **3**（可达上限） | **仅这 87 个能**；且须分清版本冲突/业务冲突 |
 | 422 | 205 | **182** | **182** | 0 | **能，但只当「请求形状」门禁** |
 
-**这就是当前口径的实际值**：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（v8，sha `0512cacad5…`）在 `1eb40f8` 上的输出（`1eb40f8` 是 `8db7f3f` 的落地提交；其后的 `c1579b6` 只多一笔台账文档，扫描面 0 行，在它上面复跑同值）。**任何用例合入后它立刻过期**，要数按 §3.1 现跑并标 SHA，别拿本表当现值。
+**这就是当前口径的实际值**：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（v8，sha `0512cacad5…`）在 `c0a4e47` 上的输出（`c0a4e47` 是本表 v9 的取数快照；相对 v8 快照 `1eb40f8` 只有 `409` 的 covered 从 83 变 84，来源是 `9a8283b`（落地 `2a11c94`）的 onboarding 用例，其余五行逐位未动）。**任何用例合入后它立刻过期**，要数按 §3.1 现跑并标 SHA，别拿本表当现值。
 
-**怎么读这张表**：`401`、`403`、`422` **三个码清零**（gap 0，即该码所有可达 op 都有用例断言）；`404` 的 2 格与 `409` 的 4 格是**可达上限**——不是待补用例，剩下的可达前提在活系统里走不到，依据见 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md` §9：404 两格是「会话所属 `tenants` 行被删」——`GET /domains`（`identity/services/tenant_admin.py:344-347`）与 `POST /settings/branding/defaults`（`settings/service.py:613-614`），而产品面租户只有禁用/归档、无删除路径；409 四格 = §9 的「仅直改库可达」两条（`connections/service.py:1122-1123`、`files/service.py:590-595`）+ 竞态不可达两条（`POST /conversations`、`POST /tenants/{id}/support-access-requests`）。
+**怎么读这张表**：`401`、`403`、`422` **三个码清零**（gap 0，即该码所有可达 op 都有用例断言）；`404` 的 2 格与 `409` 的 4 格是**可达上限**——不是待补用例，剩下的可达前提在活系统里走不到，依据见 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md` §9：404 两格是「会话所属 `tenants` 行被删」——`GET /domains`（`identity/services/tenant_admin.py:344-347`）与 `POST /settings/branding/defaults`（`settings/service.py:613-614`），而产品面租户只有禁用/归档、无删除路径；409 三格必须分开定性，不许合成一句「待写用例」：`PUT /file-uploads/{token}` **产品面不可达**（`store_upload` 只取 `status='pending_upload'` 的行，`files/service.py:574-583`；而 `chk_files_upload_terminal_shape`（`files/models.py:90-104`）对该分支（`:93-96`）要求 `upload_expires_at IS NOT NULL`，因此 `:590-595` 的 409 需先绕过该 CHECK，**常规直改库同样会被拒**）；`POST /conversations` **仅竞态窗口可达**（`ensure_conversation`（`:307`）先查既有行、命中即返回（`:340-341`），409 只在 `IntegrityError` 后回读仍无行时抛（`:354` → `:364-365`））；`POST /tenants/{id}/support-access-requests` **仅并发窗口可达**——直改库实测 401 `AUTH_REQUIRED`、产品面无删除平台成员接口。原列在本节的 `POST /connections/{id}/onboarding`（`connections/service.py:1122-1123`）已由 `9a8283b` 覆盖出队，但构造是直改库（直接 UPDATE 置 `active`、绕过 `_transition`、不写 intent），**产品路径仍不可达**，§9 条目保留、仅改措辞。
+
+**两条口径限定（v9 新增，别再按旧读法引用本表）**：① 「可达上限」是**按扫描器口径**说的——扫描器只追同包 service/helper（深度 ≤3），**跨包出口不计入可达也不计入覆盖**；例：`POST /messages/{id}/attachment-tickets` 的 409 在 `conversations/api.py:369` 调用的 `files/downloads.py:311`，该 op 在全份扫描输出里出现 0 次，既非 covered 也非 missing。② `covered` 只表示「有该方法的断言命中该 op」，**不表示断言对该 op 的第一道门敏感**——`9a8283b` 的 A 组 RED 里，另两格把 `downloads.py:311` 改成恒假后仍绿，因为策略层还有同 `code`/同 `message` 的第二道 409 兜住；要证明敏感只能改坏第一道门看它红不红。
 
 ### 0.2 版本对照（历史 · 同树 `3c13a85`）
 
@@ -78,8 +80,8 @@
 - 门禁：按 id 读/改/删类 op + 不存在的 id。
 - **不可达的 80 个**（203 − 123）在共享样板里声明了 404 但代码没有 404 分支——**不许为它们写用例**。
 
-### 2.5 409 `CONFLICT` / `VERSION_CONFLICT`（87 可达 / **v6 77 已覆盖 / 10 缺口 @ `3c13a85`**；v4 同树为 79/8，收回 2 格；**v8 现 83/4 @ `1eb40f8`（余 4 格为可达上限，见 §0.1 注）**）
-- **10 个缺口里有 2 个是 v6 方法绑定后从「已覆盖」打回的真缺口**：`DELETE /api/v1/announcements/{id}`（`announcements/service.py:551`，`stop_announcement` 里 `row.version != expected_version` → 409；现有 409 只在 PATCH `test_announcements_api.py:190`，DELETE 只跑过正确版本（`:193-196`，断言 `:197`））、`DELETE /api/v1/keyword-rules/{id}`（`keywords/service.py:1095`，`disable_keyword_rule` 同形态；现有 409 在 PATCH `test_keyword_api.py:327`，DELETE 用 `version=2` 直接 204）。两条都用「过期 `If-Match` + DELETE」构造，**已由后端BE 补齐（v8 现 83/4，这两格已覆盖；余 4 格为可达上限，定性见 §9 与台账）**。
+### 2.5 409 `CONFLICT` / `VERSION_CONFLICT`（87 可达 / **v6 77 已覆盖 / 10 缺口 @ `3c13a85`**；v4 同树为 79/8，收回 2 格；**现 84/3 @ `c0a4e47`（v8 为 83/4 @ `1eb40f8`；余 3 格按可达上限处理，三格定性见 §0.1 注）**）
+- **10 个缺口里有 2 个是 v6 方法绑定后从「已覆盖」打回的真缺口**：`DELETE /api/v1/announcements/{id}`（`announcements/service.py:551`，`stop_announcement` 里 `row.version != expected_version` → 409；现有 409 只在 PATCH `test_announcements_api.py:190`，DELETE 只跑过正确版本（`:193-196`，断言 `:197`））、`DELETE /api/v1/keyword-rules/{id}`（`keywords/service.py:1095`，`disable_keyword_rule` 同形态；现有 409 在 PATCH `test_keyword_api.py:327`，DELETE 用 `version=2` 直接 204）。两条都用「过期 `If-Match` + DELETE」构造，**已由后端BE 补齐（现 84/3 @ `c0a4e47`，这两格已覆盖；余 3 格按可达上限处理，逐格定性见 §0.1 注与 §9）**。
 - 可达：handler 调用链里存在 `status_code=409`。
 - 门禁：写清是哪一类——**版本冲突**（过期 `If-Match` → `VERSION_CONFLICT`，先有 428 前置）或**业务冲突**（唯一键/状态机/解密失败等）。
 - **不可达的 116 个**（203 − 87）禁止拿声明当门禁。
