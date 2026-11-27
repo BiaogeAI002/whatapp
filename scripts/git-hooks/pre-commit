@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# pre-commit —— 拒绝任何包含 AGENTS.md 的提交。
+#
+# 为什么要有这条：2026-11-28 04:56:52，`9c4cb35 merge: other` 把**用户未提交的
+# AGENTS.md**（blob c16b2ed）commit 进了 main，工作区的 `M AGENTS.md` 因此消失。
+# 文字规矩「不 commit 用户未提交的改动」在那之前已经写过很多遍，仍然被绕过——
+# 因为它只是一句话，而提交这一步没有可执行的检查。
+#
+# 本 hook 只拦 AGENTS.md（用户的那份），不拦别的文件，也不提供环境变量放行：
+# 需要提交 AGENTS.md 时，必须由用户本人点头并临时移开 hook——这是故意留的摩擦。
+set -uo pipefail
+
+# 兜底：pre-merge-commit 拒绝后，git 不会把合并回滚，而是留下 MERGE_HEAD 的“未完成合并”状态
+# （2026-11-28 实测）。此时任何人再敲一次 `git commit` 就能把这次裸合并补完，等于绕过上一道门。
+# 所以这里再拦一次：存在 MERGE_HEAD 且没有 merge_one.sh 的通行证，一律拒绝。
+merge_head="$(git rev-parse --git-path MERGE_HEAD 2>/dev/null || true)"
+if [ -n "$merge_head" ] && [ -f "$merge_head" ] && [ "${WA_GATE:-0}" != "1" ]; then
+  printf 'REFUSED: 当前有一次未完成的合并（MERGE_HEAD 存在），它不是 merge_one.sh 发起的。\n' >&2
+  printf '         请先 `git merge --abort` 结束它，再走 scripts/merge_one.sh。\n' >&2
+  exit 1
+fi
+
+blocked=0
+while IFS= read -r -d '' path; do
+  case "$path" in
+    AGENTS.md|*/AGENTS.md) blocked=1 ;;
+  esac
+done < <(git diff --cached --name-only -z 2>/dev/null)
+
+if [ "$blocked" = "1" ]; then
+  printf 'REFUSED: 这次提交包含 AGENTS.md。\n' >&2
+  printf '         AGENTS.md 是用户维护的文件，用户未提交的改动一律不入库（2026-11-28 9c4cb35 事故）。\n' >&2
+  printf '         如确需提交，请先征得用户同意，并临时移开 .git/hooks/pre-commit。\n' >&2
+  exit 1
+fi
+exit 0

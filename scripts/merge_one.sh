@@ -139,6 +139,9 @@ while :; do
 done
 
 merge_msg="merge: $target_full"
+# 给 .git/hooks/pre-merge-commit 用的通行证：只有从本脚本发起的合并才带这个变量。
+# 裸敲 `git merge` 看不到它，会被 hook 直接拒绝（2026-11-28 的 9c4cb35 就是裸 merge 进来的）。
+export WA_GATE=1
 if ! git merge --no-ff -m "$merge_msg" "$target_full"; then
   echo "MERGE_FAILED: $target_full（分支仍是 main，见上面的 git 输出）" >&2
   exit 1
