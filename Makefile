@@ -60,6 +60,7 @@ docs-check: ## 全量读取文档并检查方向门禁、链接、JSON 与追踪
 	python3 scripts/check_documentation_consistency.py
 
 check: ## 本地全绿判定集（对齐 CI）
+	$(MAKE) check-tests-gate
 	$(MAKE) docs-check
 	$(MAKE) check-contract-coverage
 	$(MAKE) check-db
@@ -67,6 +68,9 @@ check: ## 本地全绿判定集（对齐 CI）
 	pnpm -r run typecheck
 	pnpm -r test
 	pnpm -r build
+
+check-tests-gate: ## 测试结构门禁（同名 test 文件等），最前面跑、fail-fast
+	bash scripts/gate_tests.sh
 
 check-contract-coverage: ## 校验手写 OpenAPI 覆盖所有已实现 operation 与 schema 闭包
 	python3 scripts/check_openapi_coverage.py
