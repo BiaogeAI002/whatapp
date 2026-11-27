@@ -83,7 +83,7 @@ describe('DeveloperView', () => {
 
     expect(api.getJob).toHaveBeenCalledWith('job-1')
     expect(document.body.textContent).toContain('succeeded')
-    expect(document.body.textContent).not.toContain('sandbox_send')
+    expect(wrapper.text()).not.toContain('sandbox_send')
   })
 
   it('shows trace_id from API test failures', async () => {
