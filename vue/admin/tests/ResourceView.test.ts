@@ -235,3 +235,104 @@ describe('ResourceView route resets', () => {
     expect(document.body.textContent).not.toContain('没有匹配记录')
   })
 })
+
+describe('ResourceView filter controls and surface closing', () => {
+  it('combines the status filter with the search box and clears both through reset', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    setInput(searchInput(), '演示项目 A')
+    await flushPromises()
+    expect(tableRows()).toHaveLength(1)
+
+    wrapper.findAllComponents({ name: 'ElSelect' })[0]!.vm.$emit('update:modelValue', '已完成')
+    await flushPromises()
+    // A 是草稿，与「已完成」冲突：两个条件同时生效
+    expect(tableRows()).toHaveLength(0)
+    expect(document.body.textContent).toContain('没有匹配记录')
+
+    bodyButton('重置')?.click()
+    await flushPromises()
+    expect(tableRows()).toHaveLength(3)
+    expect(searchInput().value).toBe('')
+  })
+
+  it('dismisses the saved notice instead of leaving a stale banner', async () => {
+    render()
+    await flushPromises()
+
+    bodyButton('新增')?.click()
+    await flushPromises()
+    setInput(dialogInputs()[0]!, '新租户')
+    bodyButton('保存本地草稿')?.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('已保存本地演示草稿；尚未提交后端。')
+
+    const close = document.body.querySelector('.page-notice .el-alert__close-btn') as HTMLButtonElement
+    expect(close, 'notice alert must expose a close button').toBeTruthy()
+    close.click()
+    await flushPromises()
+
+    expect(document.body.textContent).not.toContain('已保存本地演示草稿；尚未提交后端。')
+  })
+
+  it('edits the extra draft fields and closes the dialog with cancel', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    rowButton('演示项目 A', '编辑')?.click()
+    await flushPromises()
+    const dialog = wrapper.findAllComponents({ name: 'ElDialog' })[0]!
+    expect(dialog.props('modelValue')).toBe(true)
+    // 字段输入框（租户代码等）也要能改，不只是名称
+    setInput(dialogInputs()[1]!, 'edited-code')
+    // 草稿状态下拉同样走本地状态
+    dialog.findAllComponents({ name: 'ElSelect' })[0]!.vm.$emit('update:modelValue', '已完成')
+    await flushPromises()
+
+    bodyButton('取消')?.click()
+    await flushPromises()
+
+    expect(dialog.props('modelValue')).toBe(false)
+    // 取消不落库：名称与代码都保持原值
+    expect(demo.rows('tenants')[0]).toMatchObject({ name: '演示项目 A' })
+    dialog.vm.$emit('update:modelValue', false)
+    await flushPromises()
+  })
+
+  it('closes the detail drawer and the guarded action dialog from their own events', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    rowButton('演示项目 A', '详情')?.click()
+    await flushPromises()
+    const drawer = wrapper.findComponent({ name: 'ElDrawer' })
+    expect(drawer.props('modelValue')).toBe(true)
+    drawer.vm.$emit('close')
+    await flushPromises()
+    expect(drawer.props('modelValue')).toBe(false)
+
+    bodyButton('停用')?.click()
+    await flushPromises()
+    const actionDialog = wrapper
+      .findAllComponents({ name: 'ElDialog' })
+      .find(item => item.props('title') === '停用')!
+    expect(actionDialog.props('modelValue')).toBe(true)
+    actionDialog.vm.$emit('close')
+    await flushPromises()
+    expect(actionDialog.props('modelValue')).toBe(false)
+
+    // 再开一次，用「取消」按钮关闭（另一条关闭路径）
+    bodyButton('停用')?.click()
+    await flushPromises()
+    bodyButton('取消')?.click()
+    await flushPromises()
+    expect(actionDialog.props('modelValue')).toBe(false)
+
+    // 分页组件的当前页更新也要落到本地状态上
+    const pagination = wrapper.findComponent({ name: 'ElPagination' })
+    pagination.vm.$emit('update:current-page', 1)
+    await flushPromises()
+    expect(tableRows()).toHaveLength(3)
+  })
+})

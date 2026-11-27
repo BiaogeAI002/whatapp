@@ -479,3 +479,224 @@ describe('ConnectionsView', () => {
     expect(wrapper.text()).not.toContain('健康检查成功')
   })
 })
+
+describe('ConnectionsView create, assignment and row actions', () => {
+  it('creates a connection from the dialog with the provider chosen on open', async () => {
+    vi.spyOn(api, 'listConnections').mockResolvedValue({
+      data: [connection],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'connections',
+    })
+    const create = vi.spyOn(api, 'createConnection').mockResolvedValue({
+      data: connection,
+      trace_id: 'create',
+    })
+
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '新增连接')!.trigger('click')
+    await flushPromises()
+
+    // 取消只关闭对话框，不发请求；渠道下拉的改动先落到草案上
+    const newDialog = wrapper.findAllComponents({ name: 'ElDialog' })[0]!
+    newDialog.findAllComponents({ name: 'ElSelect' })[0]!.vm.$emit('update:modelValue', 'provider-1')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '取消')!.trigger('click')
+    await flushPromises()
+    expect(create).not.toHaveBeenCalled()
+    newDialog.vm.$emit('update:modelValue', false)
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '新增连接')!.trigger('click')
+    await flushPromises()
+    const nameInput = document.body.querySelector(
+      '.el-dialog .el-form-item input',
+    ) as HTMLInputElement
+    nameInput.value = '  新连接  '
+    nameInput.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '保存')!.trigger('click')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith(
+      { name: '新连接', provider_config_id: 'provider-1' },
+      expect.any(String),
+    )
+    // 保存成功后重新读取列表
+    expect(api.listConnections).toHaveBeenCalledTimes(2)
+    const dialogs = wrapper.findAllComponents({ name: 'ElDialog' })
+    expect(dialogs[0]!.props('modelValue')).toBe(false)
+  })
+
+  it('assigns a connection with the organization and extra action chosen in the dialog', async () => {
+    vi.spyOn(api, 'listConnections').mockResolvedValue({
+      data: [connection],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'connections',
+    })
+    const assign = vi.spyOn(api, 'assignConnection').mockResolvedValue({
+      data: {
+        id: 'assignment-1',
+        connection_id: 'connection-1',
+        organization_id: 'org-1',
+        actions: ['connections.read', 'messages.send'],
+        version: 1,
+      },
+      trace_id: 'assign',
+    })
+
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '分配')!.trigger('click')
+    await flushPromises()
+    const dialog = wrapper
+      .findAllComponents({ name: 'ElDialog' })
+      .find(item => item.props('title') === '分配连接')!
+    expect(dialog.props('modelValue')).toBe(true)
+
+    // 组织下拉与「取消」：取消关闭对话框、不发请求
+    dialog.findAllComponents({ name: 'ElSelect' })[0]!.vm.$emit('update:modelValue', 'org-1')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '取消')!.trigger('click')
+    await flushPromises()
+    expect(dialog.props('modelValue')).toBe(false)
+    expect(assign).not.toHaveBeenCalled()
+    await wrapper.findAll('button').find(button => button.text() === '分配')!.trigger('click')
+    await flushPromises()
+
+    const send = Array.from(document.body.querySelectorAll('.el-dialog .el-checkbox')).find(
+      item => item.textContent?.includes('发送消息'),
+    ) as HTMLElement
+    ;(send.querySelector('input') as HTMLInputElement).click()
+    await flushPromises()
+
+    await wrapper.findAll('button').find(button => button.text() === '保存分配')!.trigger('click')
+    await flushPromises()
+
+    expect(assign).toHaveBeenCalledWith(
+      'connection-1',
+      { organization_id: 'org-1', actions: expect.arrayContaining(['connections.read', 'messages.send']) },
+      expect.any(String),
+    )
+    expect(api.listConnections).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses an assignment without an organization instead of calling the API', async () => {
+    vi.spyOn(api, 'listOrganizations').mockResolvedValue({
+      data: [],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'organizations-empty',
+    })
+    vi.spyOn(api, 'listConnections').mockResolvedValue({
+      data: [connection],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'connections',
+    })
+    const assign = vi.spyOn(api, 'assignConnection')
+
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '分配')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '保存分配')!.trigger('click')
+    await flushPromises()
+
+    expect(assign).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('请选择组织')
+  })
+
+  it('revokes and archives connections from the row actions', async () => {
+    const disabled = { ...connection, id: 'connection-2', name: 'Second', status: 'disabled' as const }
+    vi.spyOn(api, 'listConnections').mockResolvedValue({
+      data: [connection, disabled],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'connections',
+    })
+    const revoke = vi.spyOn(api, 'revokeConnection').mockResolvedValue({
+      data: {
+        id: 'job-revoke-1',
+        kind: 'connection_revoke',
+        status: 'pending',
+        processed: 0,
+        succeeded: 0,
+        failed: 0,
+        resource: { type: 'connection', id: 'connection-1', url: null },
+        result_resource: null,
+        error_code: null,
+        created_at: '2026-10-22T00:05:00Z',
+        status_url: '/api/v1/jobs/job-revoke-1',
+        version: 1,
+      },
+      trace_id: 'revoke',
+    })
+    const archive = vi.spyOn(api, 'archiveConnection').mockResolvedValue({ data: disabled, trace_id: 'archive' })
+
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '撤销')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '归档')!.trigger('click')
+    await flushPromises()
+
+    expect(revoke).toHaveBeenCalledWith('connection-1', expect.any(String))
+    expect(archive).toHaveBeenCalledWith('connection-2', expect.any(String))
+  })
+
+  it('opens the capability drawer and closes the QR, assignment and detail surfaces', async () => {
+    vi.spyOn(api, 'listConnections').mockResolvedValue({
+      data: [{ ...connection, status: 'pending_authorization', phone_e164: null }],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'connections',
+    })
+    vi.spyOn(api, 'startConnectionOnboarding').mockResolvedValue({
+      data: { intent_id: 'intent-1', connection_id: 'connection-1', status: 'pending_authorization', qr_code: 'data:image/png;base64,qr', expires_at: '2026-10-22T00:05:00Z' },
+      trace_id: 'intent',
+    })
+    vi.spyOn(api, 'getConnectionCapabilities').mockResolvedValue({
+      data: { analytics: 'supported' },
+      trace_id: 'capabilities',
+    })
+    vi.spyOn(api, 'listConnectionEvents').mockResolvedValue({
+      data: [],
+      page: { limit: 20, next_cursor: null },
+      trace_id: 'events',
+    })
+
+    const wrapper = render()
+    await flushPromises()
+
+    // 「能力」与「详情」打开同一个只读抽屉
+    await wrapper.findAll('button').find(button => button.text() === '能力')!.trigger('click')
+    await flushPromises()
+    expect(api.getConnectionCapabilities).toHaveBeenCalledWith('connection-1')
+    const drawer = wrapper.findComponent({ name: 'ElDrawer' })
+    expect(drawer.props('modelValue')).toBe(true)
+    drawer.vm.$emit('update:modelValue', false)
+    await flushPromises()
+    expect(drawer.props('modelValue')).toBe(false)
+
+    // 扫码对话框：关闭按钮 + 自身 update
+    await wrapper.findAll('button').find(button => button.text() === '扫码接入')!.trigger('click')
+    await flushPromises()
+    const qrDialog = wrapper
+      .findAllComponents({ name: 'ElDialog' })
+      .find(item => item.props('title') === 'WhatsApp 扫码接入')!
+    expect(qrDialog.props('modelValue')).toBe(true)
+    await wrapper.findAll('button').find(button => button.text() === '关闭')!.trigger('click')
+    await flushPromises()
+    expect(qrDialog.props('modelValue')).toBe(false)
+    qrDialog.vm.$emit('update:modelValue', false)
+    qrDialog.vm.$emit('closed')
+    await flushPromises()
+
+    // 分配对话框自身 update
+    await wrapper.findAll('button').find(button => button.text() === '分配')!.trigger('click')
+    await flushPromises()
+    const assignment = wrapper
+      .findAllComponents({ name: 'ElDialog' })
+      .find(item => item.props('title') === '分配连接')!
+    assignment.vm.$emit('update:modelValue', false)
+    await flushPromises()
+    expect(assignment.props('modelValue')).toBe(false)
+  })
+})
