@@ -1,5 +1,43 @@
 # 文档工作记录
 
+## 2026-11-27：契约计数按工件绑定（手写 205/262、锁 205/301）+ F21 SMTP 验收归属修正（`56f2e5d` → `37e85bf`）
+
+- `main@37e85bf`（直接提交在 main，父 `bb67a8a`；分支同名提交 `56f2e5d`，内容一致）：
+  5 文件 **+6/−6** —— `docs/README.md`、`docs/api/API-CONTRACT.md`、`docs/delivery/TASKS.md`、
+  `docs/progress/whatapp-development-progress.md` 各 **+1/−1**，`scripts/check_openapi_coverage.py`
+  **+2/−2**（只改打印文案，逻辑零改动）。
+- 内容：把「205 operations / 262 schemas」明确绑到**手写件** `docs/api/OPENAPI-31.json`，
+  并补运行时锁 `Service/contracts/openapi.lock.json` 的计数；F21 的 capture/SMTP 一行改为
+  「适配器实现，真实验收 `not_run`」，不再读成 SMTP 已验收。
+- **计数是我自己实测的**（`python3` 直接读两份 JSON，非转述）：手写件 `paths=168 ops=205
+  schemas=262`；锁 `paths=168 ops=205 schemas=301`。即**两者 ops 相同、只差 schemas**；
+  Chief 先前报的「锁 204 ops」是 D11 之前的老值（`249fe6d` 加 `GET /message-attachments` 后变 205）。
+- 验证：`TMPDIR=/var/tmp make docs-check` → **267 路径 / 0 缺失 / 0 错误 / exit 0**；
+  `python3 scripts/check_openapi_coverage.py` → `openapi coverage ok (handwritten
+  docs/api/OPENAPI-31.json): 205 operations, 262 schemas`、**exit 0**（我自己在 `main@37e85bf` 跑）。
+- 证据：`git show --numstat 37e85bf`（5 文件，数量见上）；`git diff bb67a8a 37e85bf --
+  scripts/check_openapi_coverage.py`（仅 print 字符串）。
+- not_run：无测试项（docs-only + 脚本打印文案）；未跑 pytest/vitest。
+- 合并：`37e85bf`（main 现为 `37e85bf`）；`origin/main` 仍 `cbeba4f` 未推。
+
+## 2026-11-27：归档表登记两支 D1 废弃分支 + `docs/test-anti-patterns`（`293ba10` → `f628be0`、`bb67a8a`）
+
+- `f628be0`（merge，父 `8e0b984` + `293ba10`）：`docs/delivery/BRANCH-ARCHIVE.md` **+3**，
+  登记两支 D1 废弃分支：`fix/d1-contract-semantics-1127 @ 5fc7e88`、
+  `fix/debt-d1-contract-semantics @ 042ff0e`，内容去向写「已在 main」；**指针保留，等用户点头才删**。
+- `bb67a8a`（直接提交在 main，非 merge）：同一文件 **+1**，登记 `docs/test-anti-patterns @ d03c011`
+  （批 7 测试反例清单已合 main）。
+- 口径纠正（Chief 当天点名）：D1 的 **`c8b7a1d2e3f4` 是 alembic revision id，不是提交 SHA**；
+  D1 落地提交是 `7cb870b`（另含 `2c04257`、`7eafde3`）。归档表后续引用须把 revision 与 commit 分开写。
+- 验证：我在 `main@bb67a8a` 上 `TMPDIR=/var/tmp make docs-check` → `traceability_paths_checked`
+  **267**、`missing_traceability_paths: []`、`errors: []`、**exit 0**；`git status --porcelain`
+  仅用户原有的 ` M AGENTS.md`。
+- 证据：`git diff 8e0b984 main -- docs/delivery/BRANCH-ARCHIVE.md`（两条 D1 行 + 一条 anti-patterns 行）；
+  `git show --numstat f628be0` → `3 0 docs/delivery/BRANCH-ARCHIVE.md`；`git show --numstat bb67a8a`
+  → `1 0 docs/delivery/BRANCH-ARCHIVE.md`。
+- not_run：无测试项（docs-only）；未跑任何 pytest/前端测试。
+- 合并：`f628be0`、`bb67a8a`（main 现为 `bb67a8a`）；`origin/main` 仍 `cbeba4f` 未推。
+
 ## 2026-11-27：6 笔测试/文档交付（`b5efff8` → `9ab01da`）
 
 - `b5efff8`（test-only，2 文件 **+94/−2**）：`vue/admin/tests/PlatformAuthPanel.test.ts`
