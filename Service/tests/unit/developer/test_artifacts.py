@@ -2,6 +2,7 @@
 
 import json
 from hashlib import sha256
+from pathlib import Path
 
 import pytest
 
@@ -44,6 +45,18 @@ def test_missing_specification_reports_public_filename_and_preserves_cause(tmp_p
 
     assert "whatsapp-platform-openapi-3.1.json" in str(error.value)
     assert isinstance(error.value.__cause__, FileNotFoundError)
+
+
+def test_missing_demo_reports_public_filename_and_preserves_source_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(artifacts, "_SERVICE_ROOT", tmp_path)
+
+    with pytest.raises(RuntimeError) as error:
+        load_demo()
+
+    assert "whatsapp-platform-demo-f08.03a.json" in str(error.value)
+    cause = error.value.__cause__
+    assert isinstance(cause, FileNotFoundError)
+    assert Path(cause.filename) == tmp_path / "contracts" / "developer-demo-f08.03a.json"
 
 
 def test_demo_contains_placeholders_without_runtime_credentials():
