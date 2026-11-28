@@ -44,24 +44,28 @@
 
 **同树 v4→v6 收回 53 格（虚增，逐码点名）**：`401 −13`、`403 −8`、`404 −11`、`409 −2`、`422 −19`；`428` 未动。**对 v5 基准则是 55 格**（`422 −21`）：v5 在同一棵树上把 422 算 56、比 v4 多 2 格（它把 BE2 的 validation 样板计入），所以「53」和「55」是两个基准，不能混用——本表 v4 列用的是 v4 脚本，列差就是 `−53`。原因：v6 的 mark 带 HTTP 方法（`METHOD /path`），而 v3–v5 只按路径段匹配，会把同路径下 GET 的断言记到 POST/DELETE 上。三个可复现的例子：`POST /api/v1/api-keys` 的 401 全仓只有 `client.get("/api/v1/api-keys")` 断言过（`test_api_key_api.py:66-67`）；`DELETE /api/v1/quick-replies/{param}` 的 422 唯一断言在 `client.patch(...)`（`test_quick_replies_api.py:302`）；`PATCH /api/v1/contacts/{param}` 的 404 断言都在 GET（`test_contacts_api.py:65-67`、`:156`）。**v3–v5 的 covered 一律按上界读，不得当门禁分母；门禁分母只有「可达」列。**
 
-### 0.3 跨包出口清查（v10 新增 · 人工清查，不属于扫描器口径）
+### 0.3 跨包出口清查（v10 新增 · v10.1 按破坏性 RED 重排强度 · 人工清查，不属于扫描器口径）
 
 扫描器只追同包 service/helper（见 §0.1 口径限定 ①），跨包出口必须到扫描器之外单独清。**判据**：从 `status_code=409` 的定义点反向查，而不是从 `api.py` 顶部的 import 出发——`files/handoff.py` 是在 `contact_imports/service.py:41` 于 **service 层**被引用的，从 api 层起查会整处漏掉。定义点 `233` 个（`grep -c 'status_code=409' Service/app` 可复现），AST 归并后落在 `124` 个函数；对每个函数做静态调用分析，调用方与被调方 **import 域不同**即计跨包。
 
-静态可见范围内，跨包出口共 **4 个函数 → 4 个 op，全部有用例**：
+静态可见范围内，跨包出口共 **4 个函数 → 4 个 op**。**这 4 个 op 的强度不是同一档**——「有该 op 的 409 断言」只是文件级判据，v10 初版据此写「全部有用例」并推出「静态可见范围内无新缺口」，已被 `68c3e59` 上的破坏性 RED 推翻。按「改坏第一道门，对应用例红不红」重排：
 
-| 定义点 | 跨包调用方 | 对应 op | 是否有用例 |
+| 定义点 | 跨包调用方 | 对应 op | 强度（L3 断言是否对第一道门敏感） |
 | --- | --- | --- | --- |
-| `connections/service.py:854-875`（`create_read_connection_api_test`，raise 在 `:867`） | `developer/api.py::create_api_test`（`:107`） | `POST /api-tests` | **有** |
-| `files/downloads.py:290`（`issue_message_attachment_download_ticket`，条件 `:311`、raise 在 `:319`） | `conversations/api.py::create_message_attachment_ticket`（`:374`） | `POST /messages/{id}/attachment-tickets` | **有** |
-| `files/handoff.py:93`（`open_ready_contact_import_file`，raise 在 `:118`） | `contact_imports/service.py::create_file_import`（`:500`、`:550`） | `POST /contact-imports`、`GET /contact-imports/files/{file_id}/columns` | **有** |
+| `connections/service.py:854-875`（`create_read_connection_api_test`，raise 在 `:867`） | `developer/api.py::create_api_test`（`:107`） | `POST /api-tests` | **1 级 · 敏感**：两条负向都红（`disabled_connection`、`without_external_business_id`），正控保持绿 |
+| `files/downloads.py:290`（`issue_message_attachment_download_ticket`，条件 `:311`、raise 在 `:319`） | `conversations/api.py::create_message_attachment_ticket`（`:374`） | `POST /messages/{id}/attachment-tickets` | **2 级 · 部分敏感**：只有 `without_file_id` 那格红；pending / 非 media 两格在改坏 `:311` 后仍绿——策略层还有同 `code`/同 `message` 的第二道 409 兜住 |
+| `files/handoff.py:93`（`open_ready_contact_import_file`，raise 在 `:118`） | `contact_imports/service.py::create_file_import`（`:500`、`:550`） | `POST /contact-imports` | **3 级 · HTTP 不敏感**：只坏第一道门时 HTTP 用例全绿，409 实际由 `contact_imports/service.py:359-369`（`_persist_import` 锁内复检）给出，同 `code`、`message` 不同；**两道门同时改坏才红，实测返回 `202 Accepted`**。第一道门的敏感性只由 service 层 `test_file_handoff.py` 钉住 |
+| 同上 | 同上 | `GET /contact-imports/files/{file_id}/columns` | **0 级 · HTTP 层无 409 用例（真缺口）**：该 op 的 HTTP 用例只有 403（`test_file_import_api.py:88-95`）与 404（`:111-118`）；`test_file_import_api.py:180` 那个 `FILE_NOT_READY` 409 属于 `POST /contact-imports`（`_create`），不是本 op。补法：`GET` 未 ready → 409 + 正控，并用破坏性 RED 证明对第一道门敏感 |
 | `developer/idempotency.py:26-75` | 12+ 服务的幂等包装（announcements/campaigns/contact_imports/dictionaries/files/keywords/…） | 多 op 共用 | 单列：**工具函数，不是独立出口，不记格** |
 
-**三条边界（引用本表必须一起带）**：
+**四条边界（引用本表必须一起带）**：
 
 1. **这是静态可见集合，不是产品全貌**：`getattr`、动态派发、字符串注册的调用都看不到；「4 个」只说明静态能看见的跨包 409 出口都查过了。
-2. **「有用例」≠「断言对第一道门敏感」**：表里只表示该路径在测试中出现、且同文件或同函数里有 409 断言；`attachment-tickets` 那组正是靠改坏第一道门（条件 `:311`）的 RED 才证出来的（见 §0.1 口径限定 ②）。
-3. **不能反推 §0.1 的六行数**：这些跨包 op 在扫描器分母里可能根本不存在（`POST /messages/{id}/attachment-tickets` 在全份扫描输出里 0 次命中），所以 `409 87/84/3` 不因本节变动。
+2. **不许再写「4 个出口全有用例」或「静态可见范围内无新缺口」**：那是文件级判据的产物。现行口径是 **1 级 / 2 级 / 3 级 + 1 个真缺口**。
+3. **「改坏第一道门不红」有两种原因，要分开**：①第二道门兜住（`attachment-tickets` 的另两格、`POST /contact-imports`）；②变异没生效到那条路径。区分方法：先只坏第二道门——若仍绿说明第一道门先响（这是 `POST /contact-imports` 的情况，不是矛盾），再同时坏两道门，红的那条才证明 409 来自第二道门。
+4. **不能反推 §0.1 的六行数**：这些跨包 op 在扫描器分母里可能根本不存在（`POST /messages/{id}/attachment-tickets` 在全份扫描输出里 0 次命中），所以 `409 87/84/3` 不因本节变动。
+
+**本轮 RED 证据（绑 `68c3e59`，`68c3e59` 在跑期间仍是新的 main 祖先）**：baseline `20 passed / 0 failed`；`red-m1` 3 例 2 失败、`red-m2` 4 例 1 失败、`red-m3` 13 例 1 失败（只 service 层）、`m3c-both-red` 1 例 1 失败（回 202）、`final-all` 20 例全绿；锚点 hits=1、每次改完立即还原、终态 dirty=0，库全 DROP（`DB_REMAINING []`）。产物 `/var/tmp/qa2-409gate-logs/`。**这是作者自测，尚未有第二人独立计数**；`columns` 那条缺口已由计划Plan 用 `git grep`+读文件独立复核（本 op 的 HTTP 用例只有 403/404，`:180` 的 409 属 POST）。
 
 ## 1. 三级证据模型
 

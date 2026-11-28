@@ -9775,6 +9775,78 @@ B（否决）  让 `docs-check` 调脚本 `--check` 模式、不一致就提示/
 - `docs-274-stale` @ `e86e8e4`：内容以 `03e350e` 进 main（祖先=yes），作者 文档Docs，分支指针保留。
 - 表格行：`| .agents/worktrees/docs-274-stale | e86e8e4 | yes | 0 | 已登记，作者可清 |`
 
+## §275 · 2026-11-28 08:40 · 跨包 409 清查按破坏性 RED 重排：**1 级 / 2 级 / 3 级 + 1 个真缺口**；§258 的「4 个出口全有用例」「静态可见范围内无新缺口」作废
+
+**① 改动与落地**
+
+```
+文件      docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md §0.3（v10 → v10.1），唯一 hunk 落在 §0.3 表与其边界
+落地      docs-only，直接提交在 main（无合并笔、产品面 0 行）
+          SHA = git log --oneline -1 -- docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md
+门禁      TMPDIR=/var/tmp make docs-check → exit 0，trace_paths=267 / missing=[] / errors=[]
+```
+
+**② QA2 的破坏性 RED（绑 `68c3e59`，跑期共享 main 前进到 `ce1d7f02`，`68c3e59` 仍是祖先）**
+
+```
+baseline-all   tests=20 failures=0 errors=0                 EXIT=0
+red-m1   3 例  2 失败  ← /api-tests 两条负向红（disabled_connection、without_external_business_id），正控绿
+red-m2   4 例  1 失败  ← /attachment-tickets 只有 without_file_id 红；pending / 非 media 两格仍绿
+red-m3  13 例  1 失败  ← /contact-imports 只 service 层 test_file_handoff 红，HTTP unready 仍绿
+m3c      1 例  1 失败  ← 两道门同时改坏，HTTP unready 才红，**实际返回 202 Accepted**
+final-all tests=20 failures=0 errors=0                      EXIT=0
+```
+
+```
+变异点（都只在自建树、锚点 hits=1、每次改完立即还原、终态 dirty=0）：
+  M1  connections/service.py:866-867           M2  files/downloads.py:311-320
+  M3  files/handoff.py:59-67（第一道门）        M3c = M3 + contact_imports/service.py:359-369（第二道门）
+清理：三个库全 DROP（DB_REMAINING [] / OTHER_QA2_DBS []）、树 qa2-409gate-409g7c3a 按脚本清 RM_EXIT=0
+产物：/var/tmp/qa2-409gate-logs/（junit + 全量日志）
+```
+
+**③ 三条强度结论 + 1 个真缺口（这条缺口我独立复核过）**
+
+```
+1 级 敏感      POST /api-tests                          两条负向都红
+2 级 部分      POST /messages/{id}/attachment-tickets    1 格敏感 / 2 格由策略层同 code+同 message 兜住
+3 级 不敏感    POST /contact-imports                     HTTP 层由第二道门同 code 兜住（message 不同）；第一道门只由 service 层钉住
+0 级 无用例    GET /contact-imports/files/{id}/columns    HTTP 层没有 409 用例 ← 真缺口
+```
+
+`columns` 我自己的复核（不是转述 QA2）：`git grep -n "columns" -- Service/tests` + 读文件 → 该 op 的 HTTP 断言只有 403（`test_file_import_api.py:88-95`）与 404（`:111-118`）；`test_file_import_api.py:180` 那个 `FILE_NOT_READY` 409 走的是 `_create`，即 `POST /contact-imports`，不是本 op。**「文件中出现 409」与「该 op 有 409 断言」是两件事。**
+
+**④ 判据（三条，全部可执行化）**
+
+```
+④-1 快照类文档的标题不许宣称「最终」，只写「某一刻 + 被谁取代」：
+     三份快照并存时任何一份都不能自称终点。可查形式：标题里 grep「最终/最新/现行版」= 0，
+     且必须含指向更新那份的取代指针（文件名级）。§274 的旧快照已按此改。
+④-2 派活里的「现行/当前」数字，必须连**取数命令与输出原文**一起贴：
+     「我跑过」不可核查；贴 git log / wc -l / sha256sum 的原文，下一个人才能复核。
+     （来源：文档Docs 的建议，Chief 采纳；我自己在 §274 派活里写错 211 vs 225 就是缺这条。）
+④-3 破坏性 RED 里「改坏第一道门不红」有两种原因，必须分开归因：
+     ① 第二道门兜住 ② 变异没生效到那条路径。区分办法是**先只坏第二道门**（若仍绿 ⇒ 第一道门先响，
+     不是矛盾），再**两道门同时坏**（红的才证明 409 来自第二道门）。M3b 只坏第二道门不红不是错误结果，
+     漏掉 M3c 才是。
+```
+
+**⑤ 对 §258 的更正（append-only，不回改上文）**
+
+```
+§258 写的「4 个函数 → 4 个 op，全部有用例」与「静态可见范围内无新缺口」作废，以 §275 为准。
+原因不是数错了，而是**判据层级错了**：§258 用的是文件级判据（该 op 在测试里出现且有 409 断言），
+§275 用的是行为级判据（改坏第一道门，对应用例红不红）。前者会给出绿灯，后者才分档。
+四行表本身（4 个函数 / 4 个 op / 定义点 233 / 124 个函数）仍然成立，只有「强度」这一列被改写。
+```
+
+**⑥ 待办（一条，已派）**
+
+```
+GET /contact-imports/files/{id}/columns 未 ready → 409 + 正控 + 破坏性 RED 证敏感：test-only 单文件，
+作者 测试QA2，合前需第二人独立计数（test-only 有 QA 计数即可直合，但作者不能自证）。
+```
+
 
 
 
