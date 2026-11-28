@@ -9215,6 +9215,94 @@ Chief 08:11 说的「两条 check-fast 现在确实串行（第二条在 wa-test
      （§259 那份 96 例仍有效：Chief 跑的是**裸** `make check-fast`，没有外层 wa-test，因此没自锁）
 ```
 
+**⑥ 修复落地（`wa-test` 不在 git 里，只能靠「改前/改后 sha256 + 行数」记）**
+
+```
+改前  132 行 / e5a29fe1…（我复核时盘上即此值）
+改后  211 行 / 5d25f3a5e1bdfb3c9300b852496d4e26103e2fa5f8f73f174de481ee8d806aed（我复核盘上 211 行、sha 一致）
+方式  原子替换：/var/tmp/wa-test.new-3f81 → cmp 逐字节相同 → mv -f；perms 755；bash -n rc=0
+      （Ops 先承认前一版是「原地改稿」，已改为原子替换；原地改稿会让「谁在读哪版」不可判）
+脚本  :32-47 头部记自锁事故（pid 1002742/1002743、08:05:31→08:15、两条日志路径）；
+      :89-107 可重入判定（类型 ⊆ WA_TEST_HELD 且 LOCKDIR 相同 → 不取锁不占槽直接执行；部分重叠 → 只补取）；
+      :119-123 把本次类型并进 WA_TEST_HELD 传给子命令
+为什么这么记：脚本在 /home/biaogeai002/.local/bin/，不在仓库，没有 worktree / 分支 / merge 可证；
+      台账不记「改前 sha/行数 → 改后 sha/行数」，半年后没人说得清当时跑的是哪版闸门
+```
+
+**⑦ 四项验收（Ops 实测；第③ 条按 Chief 要求用短 `WA_TEST_WAIT` 只验语义）**
+
+```
+① `wa-test make check-fast` 绑 54717e9 → EXIT=0，436 行日志 sha 0ef03918…；
+   被占=0 / 已等=0 / 可重入=1；slot acquired 一次、released 一次；九项与 QA 裸跑逐位相同
+② 裸跑路径不变：无外层标记不进可重入分支，仍占槽取锁并打 `slot N acquired`
+③ 真并发仍串行：A 08:17:19–22 → B 等 5s → 08:17:24–27，合计 8s（并行会是 3s 级）；
+   父持 pytest、子要 vitest 时，子「只补取」缺失锁；竞争者 C 占着 vitest 时子等到 08:17:33 才跑
+   ⇒ 补取路径仍有排他，修自锁没有把互斥弄没（这条是本笔最要紧的一条）
+④ 自锁事实写进头部注释（见 ⑥）
+红绿对照（隔离锁目录 + WA_TEST_WAIT=15）：旧版嵌套 15s → exit 75「已等 15s」；新版同嵌套 0s → INNER_RAN、exit 0
+```
+
+**⑧ 判据修正：三钉的 ③ 从「整个 run 窗口内是否变过」改为「取用时刻」（Chief 核，我认）**
+
+```
+Chief 实测：Makefile 里 wa-test 调用点共 3 处（:82 check 前端段 / :103 check-fast 前端段 / :117 check-db），
+           check-fast 只走 :103 一处；QA 日志 :65 `slot 1 acquired after 0s`、:77 `Start at 08:16:54`；
+           脚本替换 mtime 08:16:46 → 取用晚 8 秒，盘上已是 5d25f3a5
+⇒ 判据③ 改为：判**取用时刻**，不看整个 run 窗口；一次运行有多处取用就逐次判断，任一次跨版本才整体 provisional
+⇒ 测试QA 08:16:32 那份据此**转正**（代码面 696371d、闸门 5d25f3a5/211 行、取用时刻 08:16:54），不需要重跑
+结论：原判 provisional 的方向对（窗口内确实变过），但粒度粗了一格 —— 这条修正使「一次运行多处取用」不再被整段作废
+```
+
+**⑨ 待办（一条）**
+
+```
+wa-test 这版 211 行目前只有 Ops 自述 + 四项验收 + 我的静态抽查（头部/可重入/标记三处），
+没有第二人逐行复核。按 §256 立的「门禁基础设施必须双签」，建议排一次 Arch 或 QA2 的逐行复核；
+它不在 git 里，越晚补越难复现。
+```
+
+## §265 · 2026-11-28 08:18 · `make check-fast` 最终证据（§263 保留给 Docs 的 wa-test 事故笔，按其分支名 docs-263-watest）（代码面 `696371d`、HEAD `25a4627`、闸门 `5d25f3a5`/211 行、取用时刻落在替换之后）：九项 + 六行
+
+**① 产物**
+
+```
+跑者    测试QA（独立第二跑，裸 `make check-fast`，不包外层 wa-test）
+日志    /var/tmp/qa-checkfast-final-081843/checkfast.log · 458 行 / 48,881 B
+        sha256 e5cbe9fe5650744e0397187b4cb4514112bc87518f32204f441b6992ea399dd5
+日志自记 GATE_SHA=5d25f3a5e1bdfb3c9300b852496d4e26103e2fa5f8f73f174de481ee8d806aed
+        HEAD_AT_END=54717e9ff182be1e17b4759445b0f8beaaa14596
+代码面   696371d（HEAD 54717e9 相对它只多 docs 台账/质量文件，产品/测试/脚本/Makefile 面 0 行）
+```
+
+**② 九项（日志原文）**
+
+```
+openapi  205 operations / 262 schemas
+scripts  Ran 100 tests OK（0.972s）
+Service  478 passed, 2 warnings
+ruff     All checks passed
+mypy     no issues, 236 files
+前端     features 1/1 · api-client 1/66 · ui 1/1 · vuedemo 2/2 · daili 2/2 · admin 83/682 = 90 文件 / 754 例
+EXIT=0
+```
+
+**③ 六行（`check_negative_coverage_status.py`）**
+
+```
+401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/84/3 · 422 182/182/0 · 428 40/40/0
+缺口明细：404 → GET /domains、POST /settings/branding/defaults
+          409 → POST /conversations、PUT /file-uploads/{param}、POST /tenants/{param}/support-access-requests
+```
+
+**④ 与 §259（Chief 47b8850 / scripts 96）的关系**
+
+```
+两份并存、不互相顶替：§259 绑 47b8850 + 旧闸门（e5a29fe1/132 行）、scripts 96（小修前）；
+本笔绑 696371d + 新闸门（5d25f3a5/211 行）、scripts 100。
+唯一差异就是 scripts 96 → 100（`52a4700` 的 4 条），openapi/Service/mypy/前端/六行逐位相同。
+```
+
+
 
 ```
 
