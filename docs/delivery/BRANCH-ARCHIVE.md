@@ -10207,6 +10207,49 @@ RM_EXIT=0（零 --force、零手工）：① dirty=0 ② /proc cwd 命中=0 ③ 
 ③b 解链 0 ④ remove/prune=0、目录 GONE ⑤ ref be-scanworker-b7e3 保留 @ 03bb804
 我复核：ls -d …/be-scanworker-b7e3 → 不存在；git rev-parse --short → 03bb804；worktree 3 → 2（主检出 + night-shift）
 ⇒ 这一笔从「写作」到「清树」全链路闭环：合入 8c07ff09、登记机器行在 main、ref 保留、树清。
+
+## §280 · 2026-11-28 09:29 · `671c067` → **`3be0cb53`**：反例清单第 19 类「把脚本不同输出段当成同一件事」（docs-only +33/−0）
+
+**① 落地**
+
+```
+671c067310fdb22f27865514bd19e1a7c74345d7（parent 7bcdb82）→ 3be0cb53d89f9d0e5155c1caee6515cac6dd9a11（merge，合入方 计划Plan）
+文件   1 个 +33/−0：docs/quality/TEST-ANTI-PATTERNS.md
+产品面 0 行；基点差只有这 1 个文件；merge_one.sh 六行扫两遍逐位相同
+```
+
+**② 我核过的三处（不只核 numstat）**
+
+```
+行号  脚本 :686 = gap 计算、:692 = missing 由 gap 直接生成 —— 与条目里写的一致（我 sed 到 684-694 逐行看过）
+内容  第 19 类含：现象（[404] 3 例 vs gap=2）、为何矛盾（标题行被省略）、
+      检测命令（missing 长度必须 == gap）、判定句「数不同先问是不是同一个集合，再问谁算错了」
+今日两处推翻都记了：§275 补测后六行 409 87/84/3 未动；§278「只有 1 个非祖先」撤回（25/28 是两个口径）
+标题  §五 标题未回改（仍写「六坑 / 13–18」），第 19 类开头标了这是追加 —— 这是对的：回改标题会动历史锚点
+```
+
+**③ 门禁：两套都 PASS，但 digest 与 QA2 那份不同——原因已查清，不是内容不一致**
+
+```
+合后 main 现跑：make docs-check EXIT=0（267 路径 / 0 缺失 / 0 错误）
+              scripts/docs_check.sh RESULT: PASS，inputDigest=38523ccf…（QA2 树内跑的是 db1d4808…）
+原因           agent-quality.json 的 watch/context 都含 AGENTS.md；共享检出上有用户未提交的 M AGENTS.md，
+              snapshot 逐文件取内容摘要 ⇒ digest 必然不同（QA2 的树里 AGENTS.md 是提交版）
+⇒ 判据：inputDigest 绑「工作树内容（含未提交改动）」，跨工作树 / 跨 dirty 状态不可直接比对；
+        可比的是 exit 与 PASS，以及两套检查的逐项结果。以后引用 digest 必须带「在哪个树、dirty 是什么」。
+```
+
+**④ 六行未动（docs-only 的正常结果）**
+
+```
+401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/84/3 · 422 182/182/0 · 428 40/40/0
+```
+
+**⑤ 树**
+
+```
+/var/tmp/qa2-ap19-b51d @ 671c067：内容以 3be0cb53 进 main（祖先=yes），作者 测试QA2，ref qa2-ap19-b51d 保留，由作者按脚本清。
+```
 ```
 
 ```
