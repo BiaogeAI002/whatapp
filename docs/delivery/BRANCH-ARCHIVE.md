@@ -9632,6 +9632,72 @@ C 类 → 代码名与文档名并列，不擅自统一，等产品侧拍板
 - `docs-271-routeinv` @ `65fe8b3`：内容以 `94f0d81` 进 main（祖先=yes），作者 文档Docs，分支指针保留。
 - 表格行：`| .agents/worktrees/docs-271-routeinv | 65fe8b3 | yes | 0 | 已登记，作者可清 |`
 
+## §272 · 2026-11-28 08:31 · 负向断言强度审计（`Service/tests/integration/validation/`）：172 例 100% 同断 status+error.code，「仅 status」0 条
+
+**① 证据（绑 `main = 5697632`）**
+
+```
+跑者 测试QA · 方法 AST（ast.parse + ast.walk），不是 grep：判定时合并「用例自身 + 同模块被调用的 helper（两层）」的断言
+      —— 很多用例的断言写在 _assert_invalid_shape(response) 这类 helper 里，grep 会误报成「无断言」
+产物 /var/tmp/qa-assert-audit-4e7a/audit.md（67 行 · sha256 4fe22e96b932da2d4e3c3e9ff91228d9f84849df770efdac6063af7bbeea7684）
+      + audit.py / audit2.py（脚本留档，可复跑）
+结果 status+code 172（100%）· 仅 status 0 · 仅 code 0 · 无断言 0
+      207 条负向断言 status 与 code 一一对应：422↔VALIDATION_FAILED 150 · 403↔FORBIDDEN 28 ·
+      404↔RESOURCE_NOT_FOUND 22 · 409↔STATE_CONFLICT 7
+      「本该断具体字段却只断码」0 条；`in {400,422}` 双码放行 0；子串断言（in response.text）0
+正控  31/37 文件自带；8 个没有的逐条判过，7 个由同目录/模块目录覆盖
+      唯一无任何正控：visitor_conversations/test_visitor_conversations_422.py（已派单补）
+```
+
+**② 唯一弱形式：正控 `in (200, 201)`（判定为可接受、不改）**
+
+```
+出现在 conversations/test_conversations_422.py 的两个 helper（我按字面 grep：:47、:81 两处；
+QA 回执写「7 处」，应是按调用点计数 —— 两种口径都记，避免下次对不上）。
+不改的理由（Chief 认可）：201 还是 200 取决于该端点是否新建资源，收紧成单值只会在端点语义调整时造假红；
+关键是**负向断言里一处都没有这种写法**。
+```
+
+**③ 两条方法局限必须随结论一起读（Chief 点名入账）**
+
+```
+③-1 「status 与 code 断的是同一响应」只到**未证伪**：别名（payload = response.json()）让自动比对出了 119 条假阳性，
+     QA 未人工逐条消 —— 所以不能写成「已证明断的是同一个响应对象」
+③-2 脚本不做控制流分析：断言写在 if 之后的情况判不出来（本目录抽样都是直线执行）
+③-3 口径差两处，待 QA 确认、不改结论：她报 39 个文件，我 `git ls-files 'validation/**/test_*.py'` 数到 37
+     （validation 下 .py 共 56，含 helper/conftest）；用例数 172 两边一致（`def test_` 计数）
+```
+
+**④ 判据**
+
+```
+④-1 「0 弱断言」这种结论必须同时报方法与局限，否则会被读成「已全面验证」；
+     本笔的价值一半在数字、一半在「哪些没覆盖」
+④-2 审计脚本要留档（audit.py / audit2.py），否则「AST 还是 grep」只能靠人信
+```
+
+## §273 · 2026-11-28 08:31 · 判据：快照类文档的刷新时机（选 A，不接 `docs-check`）
+
+**① 决策（Chief 选定 A）**
+
+```
+背景：路由清单已改为「脚本生成 + 指向脚本的文档」（§271）。脚本能保证「跑出来准确」，
+      但保证不了「有人会去跑」——快照仍会随代码变旧。
+A（选定）流程约定：凡改动 `vue/admin/src/router/index.ts` 或 `workspace/catalog.ts` 的笔次，
+        在**同一笔**里顺手重跑 `scripts/frontend_route_inventory.py` 并刷新 FRONTEND-ROUTE-INVENTORY.md
+B（否决）  让 `docs-check` 调脚本 `--check` 模式、不一致就提示/失败
+理由：接进 docs-check 等于把文档门禁和前端代码结构绑死，前端一改路由文档就红，最后只会逼人删检查
+```
+
+**② 配套判据（与 append-only 那条并列）**
+
+```
+· append-only 台账（WORK-LOG / BRANCH-ARCHIVE 历史条目）：只追加、不回改，旧读数只留历史从句（§270③）
+· 生成式文档（FRONTEND-ROUTE-INVENTORY 这类）：必须随代码重建，不允许手工改表 —— 与上面正好相反
+两者放一起记，是因为它们看起来都是「文档」，但更新纪律相反；混用会让其中一类变成假绿。
+```
+
+
 
 
 
