@@ -9,20 +9,25 @@
 
 可达的判据（全部落在 `Service/app` 的代码上，不靠"声明里有"）：
   * 字面量：handler 及其可解析被调方里 `ServiceError(..., status_code=N)` /
-    `HTTPException(status_code=N)` / `Response(status_code=N)`。
-    **实际范围比"全链路"窄得多**：只认 `universe`（入口文件自身的 def + 同目录
-    sibling 的 def，:596-601）、入口文件的 import 别名（`modules` 只收 `def`，:589），
-    递归上限是 `depth > 5`（:508）但**递归时 ctx 全程不变**（:545 传的是同一个 ctx）。
-    所以第二跳跨包 raise、再导出 facade（如 `identity/service.py` 28 行、0 个 `def`）
-    一律解析不到——这类 op 会出现在输出的「覆盖了但不可达」一节，**不是缺口**；
+    `HTTPException(status_code=N)` / `Response(status_code=N)`。递归时切到被调方
+    自己的模块上下文，跨包 raise 与再导出 facade 都能跟（v9）；**依赖也算入口**：
+    decorator `dependencies=[Depends(x)/Security(x)]` 与形参上的
+    `Annotated[T, Depends(x)]` / `= Depends(x)` 都会解析并递归（v10），
+    签名依赖自身的嵌套依赖同样递归。
+    残留低估只剩「security scheme 自动 401」一类——本仓四个 scheme
+    （`M_SESSION`/`P_SESSION`/`S_SESSION`/`K_API_KEY`）全是 `auto_error=False`，不自己抛；
   * 守卫：调用 `_actor`/`_guard`/`_require_*` 等认证入口 → 401；调用
     `check_csrf` / `_require_permission` / `_guard` → 403；调用
     `_if_match_version` → 428（缺头）与 400（非法头）；
-  * 422：FastAPI 请求校验。仅当 handler 有受约束的参数（UUID/int/枚举/
-    `Query(...)` 带 ge/le/min_length 等）或 Pydantic 请求体时才算可达；
-    纯 `str` 路径参数不算——那种类型不校验，进不到 422。
+  * 422：FastAPI 请求校验。仅当 handler 有受约束的参数（UUID/int/枚举、
+    `Query(...)` 或 `Annotated[T, Query(...)]` 带 ge/le/min_length 等）或 Pydantic
+    请求体时才算可达；纯 `str` 路径参数不算——那种类型不校验，进不到 422。
 `M_SESSION` 本身是 `APIKeyCookie(auto_error=False)`，它**不会**自己抛 401，
 所以不按依赖名给 401，必须看 handler 里是否真调了 `_actor`/`_guard`。
+
+v10：依赖入口补全——签名上的 `Depends/Security`（default 与 `Annotated` 元数据）计入可达，
+    decorator 依赖支持 `Security` 且跨包解析；路由挂载前缀改从 `app/main.py` 的
+    `include_router(..., prefix=...)` 推导，`/health`、`/version` 不再被硬拼成 `/api/v1/...`。
 
 v8：`+` 拼接任一侧解析为空即整条不记（防「只剩左半」的错绑）；只有能从 test_ 函数直接追到的
     同文件 helper 断言才计入 covered（死 helper 不算）。
@@ -557,6 +562,61 @@ def _resolve(dotted, name, hops=0):
     return _resolve(mod, fname, hops + 1)
 
 
+def _dep_name(node):
+    """`Depends(x)` / `Security(x)` 里的 x 名；不是这两种调用返回 None。"""
+    if not isinstance(node, ast.Call) or not node.args:
+        return None
+    callee = node.func
+    cname = callee.id if isinstance(callee, ast.Name) else getattr(callee, "attr", None)
+    if cname not in ("Depends", "Security"):
+        return None
+    arg = node.args[0]
+    return arg.id if isinstance(arg, ast.Name) else getattr(arg, "attr", None)
+
+
+def _annotated_metadata(annotation):
+    """`Annotated[T, ...]` 的元数据表达式列表；不是 Annotated 返回空。"""
+    if isinstance(annotation, ast.Subscript) and ann_name(annotation.value) == "Annotated":
+        sl = annotation.slice
+        return list(sl.elts) if isinstance(sl, ast.Tuple) else [sl]
+    return []
+
+
+def _signature_dep_names(fn):
+    """形参上的依赖入口：default 形式与 `Annotated[...]` 元数据形式都收。"""
+    pos = list(getattr(fn.args, "posonlyargs", [])) + list(fn.args.args)
+    defaults = [None] * (len(pos) - len(fn.args.defaults)) + list(fn.args.defaults)
+    pairs = list(zip(pos, defaults)) + list(zip(fn.args.kwonlyargs, fn.args.kw_defaults))
+    names = []
+    for arg, default in pairs:
+        name = _dep_name(default)
+        if name is not None:
+            names.append(name)
+        for meta in _annotated_metadata(arg.annotation):
+            name = _dep_name(meta)
+            if name is not None:
+                names.append(name)
+    return names
+
+
+def _resolve_dep(dotted, name):
+    """依赖名 -> (函数节点, 所属模块)。
+
+    先查本模块/同目录，再按 import 别名跨包解析；security scheme 变量
+    （如 `M_SESSION`）不是 `def`，解析不到即返回 None，不凭空造 401。
+    """
+    if not name:
+        return None
+    pair = _universe_for(dotted).get(name)
+    if pair is not None:
+        return pair
+    alias = _aliases_for(dotted).get(name)
+    if alias is not None and alias[0] == "func":
+        mod, _, fname = alias[1].rpartition(".")
+        return _resolve(mod, fname)
+    return None
+
+
 def reachable(fn, dotted, depth=0, seen=None):
     """handler 及其可解析被调方里能产出的状态码。
 
@@ -601,15 +661,19 @@ def reachable(fn, dotted, depth=0, seen=None):
             target, target_module = pair
             if target is not fn:
                 out |= reachable(target, target_module, depth + 1, seen)
+    for name in _signature_dep_names(fn):
+        pair = _resolve_dep(dotted, name)
+        if pair is not None and pair[0] is not fn:
+            out |= reachable(pair[0], pair[1], depth + 1, seen)
     return out
 
 
 def validation_reachable(fn):
-    """FastAPI 请求校验会返回 422 的条件：受约束参数或 Pydantic 请求体。"""
-    args = fn.args.args
-    pad = len(args) - len(fn.args.defaults)
-    defaults = [None] * pad + list(fn.args.defaults)
-    for arg, default in zip(args, defaults):
+    """FastAPI 请求校验会返回 422：受约束参数（含 Annotated 元数据）或 Pydantic 请求体。"""
+    pos = list(getattr(fn.args, "posonlyargs", [])) + list(fn.args.args)
+    defaults = [None] * (len(pos) - len(fn.args.defaults)) + list(fn.args.defaults)
+    pairs = list(zip(pos, defaults)) + list(zip(fn.args.kwonlyargs, fn.args.kw_defaults))
+    for arg, default in pairs:
         name = ann_name(arg.annotation)
         if name in SCALAR_CONSTRAINED:
             return True
@@ -619,6 +683,12 @@ def validation_reachable(fn):
             if default.func.id in CONSTRAINED_CALLS:
                 if any(kw.arg in CONSTRAINT_KW for kw in default.keywords):
                     return True
+        for meta in _annotated_metadata(arg.annotation):
+            if not isinstance(meta, ast.Call):
+                continue
+            fname = meta.func.id if isinstance(meta.func, ast.Name) else getattr(meta.func, "attr", None)
+            if fname in CONSTRAINED_CALLS and any(kw.arg in CONSTRAINT_KW for kw in meta.keywords):
+                return True
     return False
 
 
@@ -647,6 +717,42 @@ for root, _, files in os.walk("Service/app"):
         modules[dotted] = funcs_of(tree)
 
 by_dotted = {dotted: (path, tree) for path, (dotted, tree) in trees.items()}
+
+
+def _mount_prefixes():
+    """(点分模块, router 变量名) -> `include_router` 的挂载前缀。
+
+    从 `app/main.py` 推导，不再硬拼 `/api/v1`：`contracts_router` 是无前缀挂载的
+    （`/health`、`/version`），硬拼会把这 2 个 op 永远匹配不上 lock。
+    """
+    info = by_dotted.get("app.main")
+    if info is None:
+        return {}
+    imported = {}
+    for node in ast.walk(info[1]):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            for name in node.names:
+                imported[name.asname or name.name] = (node.module, name.name)
+    mounts = {}
+    for node in ast.walk(info[1]):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        fname = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if fname != "include_router" or not node.args:
+            continue
+        arg = node.args[0]
+        target = arg.id if isinstance(arg, ast.Name) else None
+        prefix = ""
+        for kw in node.keywords:
+            if kw.arg == "prefix" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                prefix = kw.value.value.rstrip("/")
+        if target in imported:
+            mounts[imported[target]] = prefix
+    return mounts
+
+
+mount_prefix = _mount_prefixes()
 
 reach = {}
 noise_only = {}
@@ -683,22 +789,20 @@ for path, (dotted, tree) in trees.items():
             route = route_arg.value
             owner = deco.func.value.id if isinstance(deco.func.value, ast.Name) else "router"
             prefix = router_prefix.get(owner, "")
-            full_route = route if route.startswith("/api/v1") else "/api/v1" + prefix + route
+            mount = mount_prefix.get((dotted, owner), "")
+            full_route = route if route.startswith("/api/v1") else mount + prefix + route
             key = (method, norm_route(full_route))
             found = reachable(fn, dotted)
             for kw in deco.keywords:
                 if kw.arg != "dependencies" or not isinstance(kw.value, (ast.List, ast.Tuple)):
                     continue
                 for el in kw.value.elts:
-                    if not (isinstance(el, ast.Call) and isinstance(el.func, ast.Name)):
+                    dep_name = _dep_name(el)
+                    if dep_name is None:
                         continue
-                    if el.func.id != "Depends" or not el.args:
-                        continue
-                    dep = el.args[0]
-                    dep_name = dep.id if isinstance(dep, ast.Name) else getattr(dep, "attr", None)
-                    dep_pair = _universe_for(dotted).get(dep_name)
-                    if dep_pair is not None:
-                        found |= reachable(dep_pair[0], dep_pair[1])
+                    dep_pair = _resolve_dep(dotted, dep_name)
+                    if dep_pair is not None and dep_pair[0] is not fn:
+                        found |= reachable(dep_pair[0], dep_pair[1], 0, set())
             if validation_reachable(fn):
                 found.add("422")
             reach.setdefault(key, set()).update(found)
