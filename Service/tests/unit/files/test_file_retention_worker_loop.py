@@ -130,3 +130,27 @@ def test_main_sleeps_after_empty_poll(monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         file_retention_worker.main()
     assert sleeps == [0.2]
+
+
+def test_main_repolls_after_work_and_sleeps_only_after_idle(monkeypatch):
+    events = []
+    outcomes = iter((True, False))
+
+    def poll(*, batch_size):
+        events.append("poll")
+        result = next(outcomes, None)
+        if result is None:
+            raise KeyboardInterrupt
+        return result
+
+    def sleep(seconds):
+        events.append(("sleep", seconds))
+
+    monkeypatch.setattr(sys, "argv", ["file_retention_worker", "--interval", "3"])
+    monkeypatch.setattr(file_retention_worker, "run_once", poll)
+    monkeypatch.setattr(file_retention_worker.time, "sleep", sleep)
+
+    with pytest.raises(KeyboardInterrupt):
+        file_retention_worker.main()
+
+    assert events == ["poll", "poll", ("sleep", 3.0), "poll"]
