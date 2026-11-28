@@ -10442,6 +10442,55 @@ node-compile-cache 187M 未动：技术上删了会重建，但不属「只删 d
 依据在文档里、结论却落在数字上 = 没验证。
 形如「预计回收 15–19G」「关掉会话就能回收」这类句子，必须拆成三段写：契约（哪一行）、代码路径（哪一行）、行为（not_run 或样本）。
 只有第三段能支撑数字；前两段只能支撑「机制上应当如此」。
+
+**§283 补② · 2026-11-28 09:52 · 机制再进一步：rm 失败**不是静默残留**，而是可能把 dsh 整个打掉；「目录在 = 未释放」要加两个前提**
+
+```
+我按 BE2 给的行号逐条复验：
+workspace-changes/lib/index.js
+  :755-763 dispose()  await rm(scratch,{recursive:true,force:true})  —— 无 try/catch；force 只压 ENOENT
+  :1008-1015 forget() return recorder?.dispose() ?? Promise.resolve()
+  :1064-1066 ctx.on("session/disposed", (session) => { forget(session); })  —— Promise 被丢弃（无 await / .catch）
+  :1010-1014 ctx.effect(...) 插件释放这条路是 await 的
+dsh-app-boot/lib/index.js
+  :5007-5009 onRejection → report(err,"fatal load failure")
+  :4985-4993 report() 写 stderr 后，release 未定义时直接 proc.exit(1)
+  :5018-5019 proc.on("unhandledRejection", onRejection) / proc.on("uncaughtException", onException)
+⇒ rm 失败不会「悄悄留在盘上」：插件侧确实没有日志，但被丢弃的 Promise 会变成 unhandledRejection，
+  若宿主兜底生效 → stderr 出现 `dsh: fatal load failure: …` 且进程退出。这是可见的，不是静默的。
+```
+
+**推论修正（写进卡的边界）**
+
+```
+「目录存在 = Session 未释放」不绝对成立，需两个前提：① 进程仍存活；② 宿主日志无 `fatal load failure`。
+否则可能是「已释放 → rm 失败（EACCES/EBUSY）→ 进程退出」的形态，目录留在盘上。
+反方向同样不成立：目录消失 ≠ dispose 生效（见下面异常B）。
+```
+
+**not_run（不许当结论用）**
+
+```
+宿主那个 unhandledRejection 兜底，在 `dsh web` 这条启动路径上是否真的装上 —— 未验。
+判法纠错（BE2 自报）：/proc/<pid>/maps 不能用来判 JS 模块是否加载（Node 只读文件、不 mmap），计数 0 不能当证据。
+⇒ 与今晚「手法代替产物」同源：又一种看起来能判、实际判不了的方法。
+```
+
+**对照组设计（Docs 定样本、BE2 定机制、FE2 补第三分支，合起来写死）**
+
+```
+样本三条件：① 用户关的必须是今天确曾编辑过文件的会话（scratchDir 惰性创建，没写过就没有目录）
+            ② 关窗口 ≠ dispose（Bot 会话长驻，关前端可能只是收起）
+            ③ diff 必须比名称集合，不比条数（同一会话再编辑会产生新随机后缀：49→48→49 但名字换了）
+三分支判据：
+  正常   目录消失 且 宿主日志有该 session 的 dispose 事件
+  异常A  目录仍在 且 日志有 unhandledRejection / `fatal load failure` / rm 报错（EACCES/EBUSY）
+  异常B  目录消失 但 无 dispose 事件 ⇒ 有别的清理路径在动 /var/tmp，**样本作废**
+        依据：FE2 的 /var/tmp/fe2-covweak3-2f71（04:0x 消失、非其本人删、journal 无对应 remove，至今无解释）
+只看到「目录仍在」不足以判「会话未释放」——须与异常A 分离；只看到「目录消失」也不足——须与异常B 分离。
+```
+
+**结论不变**：卡上只剩两件不删的事（等用户关一个会话换样本；187M 缓存等单独点头）。本笔仍未删任何东西。
 ```
 ```
 ```
