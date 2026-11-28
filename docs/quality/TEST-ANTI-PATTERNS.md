@@ -300,7 +300,7 @@ PY
 
 **今天被它推翻/澄清的两处口径**（反例清单要能看出今天真实推翻过什么）：
 
-- `§275`：`/columns` 补上 HTTP 409 用例后，六行 `409 87/84/3` 未动（**判据修前 v8 值**；v9 现行 `95/88/7`，见 `NEGATIVE-COVERAGE-STATUS-CRITERIA.md` §0.1）——「补真缺口 ⇒ 六行数字会变」被推翻：该 op 早已在 `covered` 里，只是不在可达分母里；补测改变的是 HTTP 层证据，不是 `covered_reachable` 计数。
+- `§275`：`/columns` 补上 HTTP 409 用例后，六行 `409 87/84/3` 未动（**判据修前 v8 值**；v9 现行 `409 95/91/4 @ 0eb73cb`，见 `NEGATIVE-COVERAGE-STATUS-CRITERIA.md` §0.1）——「补真缺口 ⇒ 六行数字会变」被推翻：该 op 早已在 `covered` 里，只是不在可达分母里；补测改变的是 HTTP 层证据，不是 `covered_reachable` 计数。
 - `§278`：「docs 里只有 1 个非祖先 SHA」撤回——`1` 只是「排除两本台账的关键词行」口径；关键词行含台账 25、全 docs 排除台账 28。「非祖先 ⇒ 过期」判据一并作废（squash 后 `is-ancestor` 恒 false）。
 
-**真实案例**：2026-11-28 09:1x，把 404 的「覆盖了但不可达 3 例」（`POST /contact-imports`、`GET /contact-imports/files/{param}/columns`、`POST /organizations`）读成 missing 3 条，而缺口实为 2 条（`GET /domains`、`POST /settings/branding/defaults`）；409 同理：缺口 3（`POST /conversations`、`PUT /file-uploads/{param}`、`POST /tenants/{param}/support-access-requests`），「覆盖了但不可达」4 条（`POST /auth/mfa/enrollments/{param}/confirm`、`POST /auth/mfa/verify`、`GET /contact-imports/files/{param}/columns`、`POST /keyword-rules`）。现跑 `main@7bcdb82`：404 `123/121/2` + 3；409 `87/84/3` + 4。（**该行是 v8 判据下的历史读数**；v9 后为 404 `128/124/4`、409 `95/88/7`，且 404/409 的 cbnr 归零、剩 401 6 / 403 5——**报缺口必须同时给分档，否则会被读成待补用例数**）
+**真实案例**：2026-11-28 09:1x，把 404 的「覆盖了但不可达 3 例」（`POST /contact-imports`、`GET /contact-imports/files/{param}/columns`、`POST /organizations`）读成 missing 3 条，而缺口实为 2 条（`GET /domains`、`POST /settings/branding/defaults`）；409 同理：缺口 3（`POST /conversations`、`PUT /file-uploads/{param}`、`POST /tenants/{param}/support-access-requests`），「覆盖了但不可达」4 条（`POST /auth/mfa/enrollments/{param}/confirm`、`POST /auth/mfa/verify`、`GET /contact-imports/files/{param}/columns`、`POST /keyword-rules`）。现跑 `main@7bcdb82`：404 `123/121/2` + 3；409 `87/84/3` + 4。（**该行是 v8 判据下的历史读数**；v9 现行 `@ 0eb73cb` 为 404 `128/124/4`、409 `95/91/4`，且 404/409 的 cbnr 归零、剩 401 6 / 403 5——**报缺口必须同时给分档（§0.4），否则会被读成待补用例数**）
