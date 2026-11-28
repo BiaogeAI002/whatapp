@@ -9479,6 +9479,15 @@ scripts/tests/test_full_db_gate.py 断言 stderr 含 `released (exit 2)` 原文
 
 **④ 编号说明**：本笔分支名 `docs-267-snap225` 里的 267 与台账 §267（QA2 定向契约）撞号；台账落笔改为 §268，保留作者分支名不改。
 
+**⑤ 树登记（一条）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/docs-267-snap225
+```
+
+- `docs-267-snap225` @ `0742761`：内容以 `d6165ab` 进 main（祖先=yes），作者 文档Docs，分支指针保留。
+- 表格行：`| .agents/worktrees/docs-267-snap225 | 0742761 | yes | 0 | 已登记，作者可清 |`
+
 
 
 
