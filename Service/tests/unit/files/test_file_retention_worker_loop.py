@@ -39,6 +39,21 @@ def test_run_once_enqueues_then_drains_one_delete_job(monkeypatch):
     assert calls == ["enqueue", "delete"]
 
 
+@pytest.mark.parametrize(
+    ("enqueued", "processed"),
+    [pytest.param(1, False, id="enqueue-only"), pytest.param(0, True, id="delete-only")],
+)
+def test_run_once_reports_progress_when_only_one_stage_succeeds(monkeypatch, enqueued, processed):
+    monkeypatch.setattr(
+        file_retention_worker,
+        "enqueue_expired_export_files",
+        lambda **kwargs: {"candidates": enqueued, "enqueued": enqueued, "reused": 0, "skipped": 0},
+    )
+    monkeypatch.setattr(file_retention_worker, "run_file_delete_once", lambda **kwargs: processed)
+
+    assert file_retention_worker.run_once() is True
+
+
 def test_run_once_returns_false_when_nothing_is_queued_or_processed(monkeypatch):
     monkeypatch.setattr(
         file_retention_worker,
