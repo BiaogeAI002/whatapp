@@ -506,19 +506,70 @@ def import_aliases(tree, dotted):
     return aliases
 
 
-def reachable(fn, ctx, depth=0, seen=None):
+_ALIAS_CACHE = {}
+_UNIVERSE_CACHE = {}
+
+
+def _aliases_for(dotted):
+    """模块的 import 别名（按模块缓存；再导出 facade 的解析要用）。"""
+    cached = _ALIAS_CACHE.get(dotted)
+    if cached is None:
+        info = by_dotted.get(dotted)
+        cached = import_aliases(info[1], dotted) if info else {}
+        _ALIAS_CACHE[dotted] = cached
+    return cached
+
+
+def _universe_for(dotted):
+    """模块自身 + 同目录 sibling 的 def：name -> (函数节点, 所属模块点分名)。
+
+    存「所属模块」是为了递归时能切到被调方自己的上下文；旧版只存函数节点、
+    递归时沿用调用方 ctx，第二跳跨包与再导出 facade 因此解析不到。
+    """
+    cached = _UNIVERSE_CACHE.get(dotted)
+    if cached is not None:
+        return cached
+    out = {name: (fn, dotted) for name, fn in modules.get(dotted, {}).items()}
+    info = by_dotted.get(dotted)
+    if info:
+        pkg_dir = os.path.dirname(info[0])
+        for pkg_name in sorted(os.listdir(pkg_dir)):
+            if not pkg_name.endswith(".py"):
+                continue
+            sibling = dotted.rsplit(".", 1)[0] + "." + pkg_name[:-3]
+            for name, fn in modules.get(sibling, {}).items():
+                out[name] = (fn, sibling)
+    _UNIVERSE_CACHE[dotted] = out
+    return out
+
+
+def _resolve(dotted, name, hops=0):
+    """在 dotted 模块里按名字取函数；它只是再导出时跟随别名（最多 4 跳）。"""
+    fn = modules.get(dotted, {}).get(name)
+    if fn is not None:
+        return fn, dotted
+    if hops > 4:
+        return None
+    alias = _aliases_for(dotted).get(name)
+    if alias is None or alias[0] != "func":
+        return None
+    mod, _, fname = alias[1].rpartition(".")
+    return _resolve(mod, fname, hops + 1)
+
+
+def reachable(fn, dotted, depth=0, seen=None):
     """handler 及其可解析被调方里能产出的状态码。
 
-    范围只到：入口文件自身/同目录 sibling 的 def（universe）、入口文件 import 的
-    module/def 别名（modules 只收 def）。递归时 ctx 不变，所以第二跳跨包 raise 与
-    再导出 facade 都解析不到；那些 op 会进 rows[...]["covered_but_not_reachable"]，
-    不要读成 gap（缺口）。reachable 因此是下界、gap 是上界。
+    递归时切到**被调方自己所属的模块**上下文（`_universe_for` / `_aliases_for`），
+    并按再导出 facade 解析符号，所以第二跳跨包 raise 与 facade 之后的 raise 都能解析到。
+    仍然只做静态可达判据（不判运行时分支），跨包出口的人工清查另见文档 §0.3。
     """
     seen = set() if seen is None else seen
     if depth > 5 or fn in seen:
         return set()
     seen.add(fn)
-    universe, aliases, modules = ctx
+    universe = _universe_for(dotted)
+    aliases = _aliases_for(dotted)
     out = set()
     for node in ast.walk(fn):
         if not isinstance(node, ast.Call):
@@ -534,25 +585,22 @@ def reachable(fn, ctx, depth=0, seen=None):
         if name in GUARD_428:
             out |= {"428", "400"}
         out |= status_literals(node)
-        target = None
+        pair = None
         if isinstance(func, ast.Name):
-            target = universe.get(name)
-            if target is None and name in aliases:
-                kind, dotted = aliases[name]
-                if kind == "func":
-                    mod, _, fname = dotted.rpartition(".")
-                    target = modules.get(mod, {}).get(fname)
-                elif kind == "module":
-                    # `import x.y as name` 后按属性调用时走下面分支
-                    target = None
+            pair = universe.get(name)
+            if pair is None:
+                alias = aliases.get(name)
+                if alias is not None and alias[0] == "func":
+                    mod, _, fname = alias[1].rpartition(".")
+                    pair = _resolve(mod, fname)
         elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
-            base = func.value.id
-            if base in aliases:
-                kind, dotted = aliases[base]
-                if kind == "module":
-                    target = modules.get(dotted, {}).get(name)
-        if target is not None and target is not fn:
-            out |= reachable(target, ctx, depth + 1, seen)
+            alias = aliases.get(func.value.id)
+            if alias is not None and alias[0] == "module":
+                pair = _resolve(alias[1], name)
+        if pair is not None:
+            target, target_module = pair
+            if target is not fn:
+                out |= reachable(target, target_module, depth + 1, seen)
     return out
 
 
@@ -598,18 +646,11 @@ for root, _, files in os.walk("Service/app"):
         trees[path] = (dotted, tree)
         modules[dotted] = funcs_of(tree)
 
+by_dotted = {dotted: (path, tree) for path, (dotted, tree) in trees.items()}
+
 reach = {}
 noise_only = {}
 for path, (dotted, tree) in trees.items():
-    aliases = import_aliases(tree, dotted)
-    pkg_dir = os.path.dirname(path)
-    universe = dict(modules.get(dotted, {}))
-    for pkg_name in sorted(os.listdir(pkg_dir)):
-        if not pkg_name.endswith(".py"):
-            continue
-        sibling_dotted = dotted.rsplit(".", 1)[0] + "." + pkg_name[:-3]
-        universe.update(modules.get(sibling_dotted, {}))
-    ctx = (universe, aliases, modules)
     router_prefix = {}
     for node in tree.body:
         if not isinstance(node, ast.Assign) or len(node.targets) != 1:
@@ -644,7 +685,7 @@ for path, (dotted, tree) in trees.items():
             prefix = router_prefix.get(owner, "")
             full_route = route if route.startswith("/api/v1") else "/api/v1" + prefix + route
             key = (method, norm_route(full_route))
-            found = reachable(fn, ctx)
+            found = reachable(fn, dotted)
             for kw in deco.keywords:
                 if kw.arg != "dependencies" or not isinstance(kw.value, (ast.List, ast.Tuple)):
                     continue
@@ -655,8 +696,9 @@ for path, (dotted, tree) in trees.items():
                         continue
                     dep = el.args[0]
                     dep_name = dep.id if isinstance(dep, ast.Name) else getattr(dep, "attr", None)
-                    if dep_name in universe:
-                        found |= reachable(universe[dep_name], ctx)
+                    dep_pair = _universe_for(dotted).get(dep_name)
+                    if dep_pair is not None:
+                        found |= reachable(dep_pair[0], dep_pair[1])
             if validation_reachable(fn):
                 found.add("422")
             reach.setdefault(key, set()).update(found)
