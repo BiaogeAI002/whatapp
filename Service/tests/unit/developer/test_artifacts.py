@@ -47,6 +47,20 @@ def test_missing_specification_reports_public_filename_and_preserves_cause(tmp_p
     assert isinstance(error.value.__cause__, FileNotFoundError)
 
 
+def test_specification_directory_reports_public_name_and_preserves_cause(tmp_path, monkeypatch):
+    monkeypatch.setattr(artifacts, "_REPOSITORY_ROOT", tmp_path)
+    spec = tmp_path / "docs" / "api" / "OPENAPI-31.json"
+    spec.mkdir(parents=True)
+
+    with pytest.raises(RuntimeError) as error:
+        load_specification()
+
+    assert "whatsapp-platform-openapi-3.1.json" in str(error.value)
+    cause = error.value.__cause__
+    assert isinstance(cause, IsADirectoryError)
+    assert Path(cause.filename) == spec
+
+
 def test_missing_demo_reports_public_filename_and_preserves_source_path(tmp_path, monkeypatch):
     monkeypatch.setattr(artifacts, "_SERVICE_ROOT", tmp_path)
 
