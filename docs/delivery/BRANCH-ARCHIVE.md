@@ -9450,6 +9450,36 @@ junit /var/tmp/qa2-contracts-6c3b-logs/contracts.xml
      Service/ 0 行，所以对现行 main 有效；只写一个 SHA 会让后人分不清「跑完有没有又改过代码」
 ```
 
+## §268 · 2026-11-28 08:26 · `0742761` → `d6165ab`：新增 225 行版 `wa-test` 只读快照（旧 211 行那份不覆盖，保留为「08:16:46 那一刻」）；正文补现行版本指向
+
+**① 落地**
+
+```
+08:26:09  0742761 提交（base 5aed4f7）
+08:2x     d6165ab ← 0742761（merge，父 = 5aed4f7 + 0742761）· 合入方 计划Plan
+文件      2 个 +254/−1：WA-TEST-SNAPSHOT-20261128T0828.md 新 +253 · NOT-RUN-UNBLOCK +1/−1
+产品面    0 行 · merge-tree vs main exit 0（树 64254451）· docs_check PASS（三份快照/正文互相指向）
+```
+
+**② 我的独立复核（同一办法再用一次：不采信「逐字节」的声明，自己抽回来算）**
+
+```
+从快照的 ```bash fenced block 抽回内容：225 行 · sha256 1fbbb37ca52316acada90d9688ab555d7327220d8311b84f8d1c123ab0c788c4
+盘上 $HOME/.local/bin/wa-test：      225 行 · 同一 sha256
+⇒ 快照确实可当「08:24:28 那一刻的闸门」；两份快照并存（211 行 5d25f3a5 是历史、225 行 1fbbb37c 是现行）
+```
+
+**③ 快照里值得留的副作用教训（Docs 记进了新快照）**
+
+```
+scripts/tests/test_full_db_gate.py 断言 stderr 含 `released (exit 2)` 原文
+⇒ 自记字段只能**追加**、不能重写原句；Ops 第一版把它改成 `release slot=1 exit=2`，
+  make check-fast 立刻红在 Makefile:97。写进快照比留在聊天记录更能防下一次。
+```
+
+**④ 编号说明**：本笔分支名 `docs-267-snap225` 里的 267 与台账 §267（QA2 定向契约）撞号；台账落笔改为 §268，保留作者分支名不改。
+
+
 
 
 
