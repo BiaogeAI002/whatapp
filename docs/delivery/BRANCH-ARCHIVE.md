@@ -10307,6 +10307,56 @@ C    全不动，只记账
 ```
 本笔只记账，未删任何东西：未跑 rm/prune/DROP，未动 worktree，未碰仓库以外的资源；/var/tmp/qa-checkfast-* 四份日志原样。
 删与不删由用户在 B / B+ / C 中选；我不替用户选项，也不先动。
+
+## §282 · 2026-11-28 09:41 · 清理卡 ④ 的替代判据：**「正证明不属于活跃会话」做不到**，改用「无活动证据」；N=6h、一次只删一个
+
+**① 机制（Arch 查源码 + 我按行号复验）**
+
+```
+包  @deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-workspace-changes/lib/index.js
+:781-783  scratchDir() → this.scratch ??= mkdtemp(join(tempRoot,"dsh-workspace-changes-"))   ← 每个 Session 惰性建一个
+:755-763  dispose(): lifetime.abort() → records.clear() → await rm(scratch,{recursive:true,force:true})  ← 会话 dispose 时删
+:666/:865 captures 目录由 captureFile 建（整文件快照），objects/ 是私有 git 对象库
+⇒ 目录与 Session 一一对应，但**目录名不含 Session 标识**，文件系统里没有任何索引能反查归属；
+  「活跃」是 Host 内存状态（dispose 前不可见）⇒ ④「正证明不属于任何活跃会话」在目录层面做不到。
+实测    LVN45c 顶层只有 objects/（无 captures）；SJ2OMB 有 captures/ + objects/
+```
+
+**② 替代判据（可观测，写进卡）**
+
+```
+④′ 无活动证据（不是「证明不活跃」）：
+    a) find <dir> -newermt '-6h' 为空（整个子树 6 小时内无写入）
+    b) 顶层只有 objects/，没有 captures/（无正在进行的整文件捕获）
+    a 与 b 同时成立才可删；任一条不成立就跳过并报哪条不成立。
+N=6h 的理由：按 mtime 自然断点取——LVN45c 17h、PekUnj 分钟级、SJ2OMB 5h、0397LP 2h，
+             6h 只会先命中 LVN45c，其余三个不动。
+```
+
+**③ 代价必须写进卡（用户选择时要知道丢的是什么）**
+
+```
+删 LVN45c 不影响 git 里的代码；丢的是**那一轮会话的「改动对比」回放能力**——
+内存里的摘要还在，但对比要读 objects/；dispose 之后本来也会自动删，删它等于提前触发 same path。
+⇒ 这不是数据丢失，是回放能力丢失；卡片要写这句，不要写成「清理垃圾」。
+```
+
+**④ 执行方式（我加的一条，防一次删多点）**
+
+```
+一次只删一个（先 LVN45c），删完让 dsh 观察一轮（是否有 workspace-changes 报错 / 对比卡片失效），
+再决定要不要继续。理由：④′ 是「无活动证据」而非「不活跃证明」，一次删四个时若某个会话仍在用，
+观察到的是「坏了一个」而不是「哪个坏了」。
+报告要求不变：逐件四行证据 + 删/跳过 + 回收 GB（du 实测，不用 df 差反推）+ df 前后两行。
+```
+
+**⑤ 不动清单（同一时点）**
+
+```
+PekUnj 9.0G（当前会话，分钟级写入）· SJ2OMB 5.8G（有 captures/）· 0397LP 3.1G 一律不动，合计 17.9G
+/var/tmp/qa-checkfast-* 三份失败日志保留（自锁复现件）
+本笔仍只记账：我未删任何目录、未动仓库，用户选 B / B+ / C 后我再补结论。
+```
 ```
 ```
 ```
