@@ -1,39 +1,45 @@
 """Notification worker command-line control flow."""
 
 import sys
+from unittest.mock import Mock
 
 import pytest
 
 from app.workers import notification_worker
 
 
-def test_worker_once_passes_batch_size(monkeypatch):
-    calls = []
-    monkeypatch.setattr(
-        notification_worker,
-        "run_once",
-        lambda **kwargs: calls.append(kwargs) or 1,
-    )
+@pytest.mark.parametrize("batch_size", [1, 7, 1000])
+def test_worker_once_passes_batch_size(monkeypatch, batch_size):
+    run_once = Mock(return_value=1)
+    monkeypatch.setattr(notification_worker, "run_once", run_once)
     monkeypatch.setattr(
         sys,
         "argv",
-        ["notification_worker", "--once", "--batch-size", "7"],
+        ["notification_worker", "--once", "--batch-size", str(batch_size)],
     )
 
     notification_worker.main()
 
-    assert calls[0]["limit"] == 7
+    run_once.assert_called_once()
+    assert run_once.call_args.kwargs["limit"] == batch_size
 
 
-def test_worker_rejects_invalid_batch_size(monkeypatch):
+@pytest.mark.parametrize("batch_size", [0, 1001])
+def test_worker_rejects_invalid_batch_size(monkeypatch, capsys, batch_size):
+    run_once = Mock()
+    monkeypatch.setattr(notification_worker, "run_once", run_once)
     monkeypatch.setattr(
         sys,
         "argv",
-        ["notification_worker", "--batch-size", "0"],
+        ["notification_worker", "--once", "--batch-size", str(batch_size)],
     )
 
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as error:
         notification_worker.main()
+
+    assert error.value.code == 2
+    assert capsys.readouterr().err.rstrip().endswith("--batch-size must be between 1 and 1000")
+    run_once.assert_not_called()
 
 
 def test_worker_sleeps_only_when_idle(monkeypatch):
