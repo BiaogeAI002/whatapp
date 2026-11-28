@@ -36,21 +36,23 @@ def test_main_sleeps_after_empty_poll(monkeypatch):
 
 
 def test_main_polls_again_immediately_after_processed_job(monkeypatch):
-    calls = 0
+    events: list[str] = []
 
     def run_once() -> bool:
-        nonlocal calls
-        calls += 1
-        if calls == 1:
+        events.append("poll")
+        if len(events) == 1:
             return True
         raise KeyboardInterrupt
 
     monkeypatch.setattr(sys, "argv", ["export_worker"])
     monkeypatch.setattr(export_worker, "run_once", run_once)
+    monkeypatch.setattr(
+        export_worker.time, "sleep", lambda seconds: events.append(f"sleep({seconds})")
+    )
 
     with pytest.raises(KeyboardInterrupt):
         export_worker.main()
-    assert calls == 2
+    assert events == ["poll", "poll"]
 
 
 def test_module_entrypoint_runs_once(monkeypatch):
