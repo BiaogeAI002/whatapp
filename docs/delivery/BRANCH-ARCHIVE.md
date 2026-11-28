@@ -10562,6 +10562,55 @@ junit 12/0/0/0 EXIT=0；RED = 产品侧 le=100→le=10，只红正控（1 failed
 「真实」一词只能由两种证据支撑：两遍实测且与预测一致，或人工逐条验证；
 预测值一律写「预测」。预测被推翻时，文档里所有引用该预测的句子同步降级——不能只改台账、留着文档说「真实」。
 
+## §286 · 2026-11-28 10:02 · 判据 v9 独立复现（六行全变）+ 「9 个新缺口」实为 **9 格 / 8 个 op**；建议走 (a)，对外口径需 Chief 拍
+
+**① 我用 Arch 的分支脚本独立跑，数字逐位相同（不是转述）**
+
+```
+ed8336344a2ea8cedc4ed5c559f5ffc5ff827131（分支 tip）· 抽出 scripts 到 /var/tmp/arch-scan-v9.py
+脚本 sha256 2591bedd802b109110597febe0f917f149b1d21396cee5b78830d04c32bd54a2
+表输出 sha256 f124d066e9a33e15dcbffb39…（EXIT=0）· json 4f63dc010a877bd272ffe78d…
+六行  401 193/190/3 · 403 186/186/0 · 404 128/124/4 · 409 95/88/7 · 422 182/182/0 · 428 40/40/0
+cbnr  404 3→0、409 4→0（Arch 说的「那 7 条全变可达」成立）；401 7→6
+```
+
+**② 「9 个新缺口」的准确计数：9 格，但只有 8 个不同 op**
+
+```
+401 新增 3 格：POST /auth/mfa/enrollments/{p}/confirm · POST /auth/mfa/verify · POST /platform-auth/mfa/enrollments/{p}/confirm
+404 新增 2 格：POST /contact-imports/manual · POST /tenants
+409 新增 4 格：POST /members/invitations · POST /message-templates/sync ·
+              POST /platform-auth/mfa/enrollments/{p}/confirm · POST /webhooks/provider/{p}
+其中 POST /platform-auth/mfa/enrollments/{p}/confirm 同时出现在 401 与 409 两行 ⇒ 同一 op 记 2 格
+⇒ 排批按 op 算 = 8 个；按「格」报 = 9 格。两个数都对，引用时必须写是格还是 op。
+另：/auth 与 /platform-auth 是**两个不同的 router / 两个不同 handler**（identity/api.py:47/:451 vs platform_api.py:19/:175），
+    不是同一路由的别名，所以 mfa 那两格是两条真实路径，但背后共用同一 service（缺口类别相同，可合并成一批写）。
+```
+
+**③ 我的判定：走 (a) 接受新判据；但对外口径必须 Chief 拍**
+
+```
+理由：新缺口抽验为真——Arch 抽了 members/invitations（members.py:132/184/264/287/337 有 409，现有用例只覆盖「接受」路径
+      test_invitations.py:697-730/:929）；我抽了路由面：POST /tenants 与 /members/invitations 的 handler 确实存在、
+      409/404 raise 在 service 层（tenant_admin.py:190/254/346/364）、MFA 两处 handler 各自独立。
+      旧判据把这些判成不可达，是分母偏低；继续用旧值等于明知漏算还当口径。
+代价：401 不再是「清零」——193 可达里 3 格没覆盖；站会/底稿/文档里所有「401 三码清零」的句子都要改。
+顺序（缺一不可）：
+  ① Chief 拍对外口径（这是唯一需要人的一步）
+  ② QA2 独立复跑 v9 两遍（我这边已复现一次，还需第二人）
+  ③ 我合 ed83363（scripts-only，双签：Arch 实现 + QA2 独立）
+  ④ Docs 同步：criteria 六行换 v9 值；旧值以「判据修前」从句保留；「401 清零」撤回；§0.1 ⑥ 的「预测」升为实测
+  ⑤ 9 格 / 8 op 排成负向用例批（test-only、产品面 0 行），明天做
+若 ① 选择 (b) 不合：ed83363 记探索结论，ref 保留；六行维持旧值 + 下界注，但必须写明「已知漏算 9 格」。
+```
+
+**④ 判据**
+
+```
+「几格」与「几个 op」是两个数，报批、排期、回执都必须标清；同一 op 跨两个状态码算 2 格不算 2 个 op。
+预测被实测推翻后，正确的动作不是改预测，是把实测值当新口径重报一遍，并同步所有引用旧预测的句子。
+
+
 
 ```
 
