@@ -3,6 +3,9 @@
 import json
 from hashlib import sha256
 
+import pytest
+
+from app.modules.developer import artifacts
 from app.modules.developer.artifacts import load_demo, load_specification
 
 
@@ -13,6 +16,16 @@ def test_specification_is_fixed_version_controlled_artifact():
     assert artifact.sha256 == sha256(artifact.content).hexdigest()
     assert artifact.etag == f'"sha256:{artifact.sha256}"'
     assert json.loads(artifact.content)["openapi"].startswith("3.")
+
+
+def test_missing_specification_reports_public_filename_and_preserves_cause(tmp_path, monkeypatch):
+    monkeypatch.setattr(artifacts, "_REPOSITORY_ROOT", tmp_path)
+
+    with pytest.raises(RuntimeError) as error:
+        load_specification()
+
+    assert "whatsapp-platform-openapi-3.1.json" in str(error.value)
+    assert isinstance(error.value.__cause__, FileNotFoundError)
 
 
 def test_demo_contains_placeholders_without_runtime_credentials():
