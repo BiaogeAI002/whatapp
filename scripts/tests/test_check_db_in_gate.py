@@ -144,5 +144,81 @@ class CheckDbKeepsMigrationsBehindTheGateTest(unittest.TestCase):
         self.assertNotIn("pytest", " ".join(argv))
 
 
+def _run_script(env_extra: dict[str, str], uv_body: str) -> tuple["subprocess.CompletedProcess[str]", list[str]]:
+    """直接跑脚本（绕过 make），用假 uv 记录每次调用。不连库、不建库。"""
+    with tempfile.TemporaryDirectory(prefix="gate-direct-") as tmp:
+        bindir = Path(tmp)
+        uv_log = bindir / "uv.log"
+        _write_exec(bindir / "uv", uv_body.format(log=uv_log))
+        env = dict(os.environ)
+        env.pop("DATABASE_URL", None)
+        env.pop("COV_REPORT", None)
+        env.update({"PATH": f"{bindir}:/usr/bin:/bin", "TMPDIR": "/var/tmp"})
+        env.update(env_extra)
+        result = subprocess.run(
+            ["/bin/bash", str(SCRIPT)],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        calls = uv_log.read_text(encoding="utf-8").splitlines() if uv_log.exists() else []
+    return result, calls
+
+
+_UV_ALWAYS_OK = '#!/bin/sh\necho "$@" >> "{log}"\nexit 0\n'
+
+
+class CheckDbEnvChecksPrecedeDbActionsTest(unittest.TestCase):
+    """P2/P3（合后追认的小修）：环境校验先于任何连库动作；错误路径不越界查 revision。"""
+
+    def test_static_order_env_checks_before_any_uv_call(self) -> None:
+        text = SCRIPT.read_text(encoding="utf-8")
+        url_at = text.index("DATABASE_URL 未设置")
+        report_at = text.index(': "${COV_REPORT:?')
+        first_uv = text.index("uv run python -c")
+        self.assertLess(url_at, report_at)
+        self.assertLess(report_at, first_uv, "COV_REPORT 校验必须早于第一次 uv 调用")
+
+    def test_missing_cov_report_is_refused_before_db_action(self) -> None:
+        """绕过 make、只设了 _test 库但没传 COV_REPORT → 必须在迁移前拒绝，uv 调用 0 次。"""
+        result, calls = _run_script(
+            {"DATABASE_URL": "mysql+pymysql://root:root@127.0.0.1:3306/wa_gate_probe_test"},
+            _UV_ALWAYS_OK,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("COV_REPORT 未传入", result.stderr)
+        self.assertEqual(calls, [], f"环境缺变量时不该调用 uv：{calls}")
+
+    def test_schema_assert_failure_does_not_probe_revision(self) -> None:
+        """库名断言失败时不许再 `alembic current`（那会连一个不是 _test 的库）。"""
+        failing_uv = (
+            '#!/bin/sh\necho "$@" >> "{log}"\n'
+            'case "$*" in *"python -c"*) exit 1 ;; esac\nexit 0\n'
+        )
+        result, calls = _run_script(
+            {
+                "DATABASE_URL": "mysql+pymysql://root:root@127.0.0.1:3306/wa_not_isolated",
+                "COV_REPORT": "coverage.test-only.json",
+            },
+            failing_uv,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(any("python -c" in c for c in calls), calls)
+        self.assertFalse(
+            any("alembic" in c for c in calls), f"错误路径越界查了 revision：{calls}"
+        )
+        self.assertIn("DB_GATE_FAIL", result.stderr)
+
+    def test_revision_probe_flag_set_only_after_schema_assert(self) -> None:
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('if [ "${DB_TOUCH_OK:-0}" = "1" ]', text)
+        self.assertLess(
+            text.index("uv run python -c"),
+            text.index("DB_TOUCH_OK=1"),
+            "标记位只能在库名断言之后置 1",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

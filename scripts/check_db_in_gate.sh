@@ -23,23 +23,33 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SERVICE="$ROOT/Service"
 STEP="初始化"
+DB_TOUCH_OK=0   # 只有库名断言通过后才置 1：错误路径不许去查一个目标不明的库
 cd "$SERVICE"
 
 _on_error() {
   local rc=$?
   echo "DB_GATE_FAIL: 停在「${STEP}」（退出码 ${rc}）" >&2
   echo "DB_GATE_FAIL: 库留在最后成功的 revision，未自动回滚；重跑本入口会从 upgrade head 收敛。" >&2
-  uv run alembic current 2>/dev/null || true
+  # 只有库名断言已通过才查 revision：否则连的是目标不明的库，查它本身就是越界
+  if [ "${DB_TOUCH_OK:-0}" = "1" ]; then
+    uv run alembic current 2>/dev/null || true
+  fi
   exit "$rc"
 }
 trap _on_error ERR
 
-STEP="库名断言（必须是 _test 结尾的专用 schema）"
+# 先验完两个环境变量，再碰任何连库动作：
+# 绕过 make 直接跑本脚本时，缺变量必须在迁移之前拒绝，否则会先跑三段迁移再失败（=半跑）
+STEP="环境变量校验（必须先于任何连库动作）"
 if [ -z "${DATABASE_URL:-}" ]; then
   echo "DB_GATE_FAIL: DATABASE_URL 未设置（必须在 _test 结尾的专用库上跑）" >&2
   exit 1
 fi
+: "${COV_REPORT:?COV_REPORT 未传入（Makefile 应传 COV_REPORT=\"\$(COV_REPORT)\"）}"
+
+STEP="库名断言（必须是 _test 结尾的专用 schema）"
 uv run python -c 'import os; from sqlalchemy.engine import make_url; schema = make_url(os.environ["DATABASE_URL"]).database or ""; assert schema.endswith("_test"), "DATABASE_URL must target an isolated _test schema"'
+DB_TOUCH_OK=1
 
 STEP="alembic upgrade head"
 uv run alembic upgrade head
@@ -51,7 +61,6 @@ STEP="alembic upgrade head（回到 head）"
 uv run alembic upgrade head
 
 STEP="pytest 全量（写本次唯一覆盖率报告）"
-: "${COV_REPORT:?COV_REPORT 未传入（Makefile 应传 COV_REPORT=\"\$(COV_REPORT)\"）}"
 REQUIRE_MYSQL_TESTS=1 uv run pytest -q --cov-report="json:${COV_REPORT}"
 
 STEP="覆盖率报告存在性（缺失即失败，不退回旧文件）"
