@@ -11087,6 +11087,44 @@ cbnr：「覆盖了但不可达」节 401/403 已空（6→0、5→0）
 ```
 
 **④ 顺序**：第 15 项实现（三栏输出 + setdefault + qualified 数据文件）→ 双签（Arch 实现 + QA2 独立两遍 + 我核 diff 面）→ 刷新 #2 一次写全。
+
+## §300 · 2026-11-28 14:50 · 第 15 项（v11）落地（`fb29557`→`95e3b7e`）：**有效分母三栏**，409 `94/91/3`
+
+**① 落地与自核**
+
+```
+fb29557（base bf15a72，单笔，dirty=0）→ 95e3b7e（merge rc=0）
+  2 文件 +309/−13：scripts/check_negative_coverage_status.py（+274/−13）· docs/quality/negative-coverage-qualified.json（+35）
+  产品面 0 行；脚本 f9623775…/1146 行（v10 为 ea1d3fe0…/885）；JSON 152c103c…（2 条 privacy，未变）
+两遍 stdout 同 sha 85cc91e6…、EXIT=0（与 701231f 同 sha 是预期：本笔只动失败路径）
+我自核的两处修复：缺字段 → EXIT=2 并点名第 1 条；entries:[] → EXIT=0 且显式打印「qualified=0（entries: [] 合法状态…）」
+  另四类由 Arch 在同一树跑（不在 lock / 行号越界 / 复查过期 / 已不在可达集 / 与 excluded 冲突 / 缺文件，全 EXIT=2），QA2 复测 3 类
+```
+
+**② 六行 + 三栏（合并提交上现跑）**
+
+```
+401 199/199/0 · 403 191/191/0 · 404 128/124/4 · 409 94/91/3 · 422 182/182/0 · 428 40/40/0
+409：reachable 95→94（invitations 掉出）、covered 91、gap 4→3；其余五码一个数没动
+三栏：409 hard 92 / qualified 2 / excluded 1；其余五码 qualified=excluded=0
+excluded 明细：POST /members/invitations 409（sources = invitations.py:70/72/78，归因已纠正；此前误记 roles.py:119/120）
+```
+
+**③ qualified 名单（2 格，落数据文件，扫描器只读不算）**
+
+```
+GET /privacy-requests/{p}/erase  409  evidence service.py:558/:560/:563（错 action / 未入执行队列 / Job 行缺失）
+GET /privacy-requests/{p}/export 409  evidence service.py:456/:458/:468（错 action / 未入执行队列 / 工件缺失）
+review_date 2026-11-28 · reviewer 架构Arch · ledger_ref §295③ · recheck_days 30
+判 hard 还是 qualified 由 Arch 核调用链定：:147/:150/:162 属 create 链的 _replayed_request/_require_contact，GET 走不到
+数字不受这个判定影响：有效分母 94 = hard 94 + qualified 0 = hard 92 + qualified 2
+```
+
+**④ 留痕（Chief 要求）**：Arch 抢跑了「先核链后落盘」这条——先落 `9cde488` 再核调用链，核完 amend 成 `701231f`；结论没变但顺序违反指令。与 §291/§292/§298 的「派活前未在 main 验证」同源，一并记在案。
+
+**⑤ 调用方前提（exit 2 的依据）**：全仓只有 `scripts/merge_one.sh:179-190` 读退出码，且只判零/非零（rc≠0 → `SCAN_NOT_RUN` + exit 4）；Makefile、CI、docs_check.sh、hooks 全 0 引用 ⇒ 统一 `exit 2` 不需要改调用方。
+
+**⑥ 下一步**：刷新 #2（§0.1 改称「有效分母」+ 三栏、§0.4 重写四档 + qualified 小节 + excluded 明细 + 末行指针重写、§2.5/§4/§3.1、LOCAL-GREEN 与 TEST-ANTI 同步；404 gap 4 只记「不可构造」，不硬凑）。
 ```
 
 
