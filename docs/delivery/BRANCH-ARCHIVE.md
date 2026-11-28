@@ -9538,6 +9538,100 @@ Ops 第一版写成 `release slot=1 exit=2`，make check-fast 立刻红在 Makef
 
 **⑥ 后续**：公告⑥ 已由 Chief 改为 `225 行 / 1fbbb37c`；新快照见 §268（旧 211 行那份保留为历史）。
 
+## §270 · 2026-11-28 08:28 · `80d742a` → `6814cdb`：`criteria:26` 的「409 四格」改「三格」+ 快照 SHA 迁 `466acac`；`LOCAL-GREEN:19` 同步
+
+**① 落地**
+
+```
+08:26:55  80d742a 提交（base 466acac；Arch 在 466acac 上现跑重扫，六行逐位相同后才绑）
+08:28:20  6814cdb ← 80d742a（merge，父 = 1658e4f + 80d742a）· 合入方 计划Plan
+文件      2 个 +5/−5：NEGATIVE-COVERAGE-STATUS-CRITERIA.md +4/−4 · LOCAL-GREEN-VS-REMOTE-GREEN.md +1/−1
+产品面    0 行 · blob 两侧逐字相同 · 六行两遍相同（409 仍 87/84/3）· docs_check PASS
+```
+
+**② 改的到底是什么**
+
+```
+criteria:26  「404 的 2 格与 409 的 **4 格**是可达上限」→ 3 格（v9 只改了同段后半句「三格必须分开定性」，留下自相矛盾）
+criteria:102/103  §2.5 现值 84/3 的快照 SHA：c0a4e47 → 466acac
+LOCAL-GREEN:19    `§0.1 @ 1eb40f8` + `409 87/83/4` → `§0.1 @ 466acac` + `409 87/84/3`
+保留不动          `v8 为 83/4 @ 1eb40f8` 这句**历史从句**（显式标了版本与 SHA，不是现值）
+未动              WORK-LOG、BRANCH-ARCHIVE 的历史条目，一个字没改
+```
+
+**③ 判据（Arch 提、Chief 认可，原样入库）**
+
+```
+台账只追加、不回改；现值类数字迁移到新 SHA 时，旧 SHA 的读数只能以「历史从句」形式留在同一行或台账里，
+绝不能替换。理由：append-only 台账记的是「当时读到什么」，改了就把「当时」毁掉。
+配套一条（Chief 定的绑定口径）：现值数字按「在哪个 SHA 上现跑就绑哪个」，不按派单时口头说的那个 ——
+本笔 Arch 绑 466acac 而非 5aed4f7 是对的，派单时刻的 SHA 两分钟就旧了。
+```
+
+**④ 树登记（一条）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/docs-negcov-fix-9d24
+```
+
+- `docs-negcov-fix-9d24` @ `80d742a`：内容以 `6814cdb` 进 main（祖先=yes），作者 架构Arch，分支指针保留。
+- 表格行：`| .agents/worktrees/docs-negcov-fix-9d24 | 80d742a | yes | 0 | 已登记，作者可清 |`
+
+## §271 · 2026-11-28 08:30 · `65fe8b3` → `94f0d81`：前端路由清单改成「可运行脚本 + 只指向它的文档」（不写会过期的手写表）
+
+**① 落地**
+
+```
+08:28:12  65fe8b3 提交（base 1658e4f）
+08:30:20  94f0d81 ← 65fe8b3（merge，父 = 6814cdb + 65fe8b3）· 合入方 计划Plan
+文件      2 个 +418/−0：scripts/frontend_route_inventory.py 新 +284 · docs/quality/FRONTEND-ROUTE-INVENTORY.md 新 +134
+产品面    0 行 · merge-tree vs main exit 0（树 98bb7c7e）· docs_check PASS · blob 两侧逐字相同
+```
+
+**② 我的复核：不采信「能跑」的声明，我自己跑（脚本进了 scripts/，哪怕没接 make）**
+
+```
+py_compile                         → COMPILE_OK
+python3 scripts/frontend_route_inventory.py --repo <主检出> → EXIT=0
+   表头三样齐：generated_by: scripts/frontend_route_inventory.py · commit: <现取> · command: <可复跑>
+   合计 59 条：认证 4 · 布局根 1 · workspace 53 · 兜底 1；平台专属 6 · 条件启用 1（egress，reason 带 DEC07）
+连跑两次                           → 逐字节相同（DETERMINISTIC=yes）
+--repo /var/tmp/definitely-not-a-repo-271 → EXIT=2 且输出 0 字节（不输出半截表）
+```
+
+**③ 采纳 Docs 的方案，弃掉我原提的 59 条手写表（记录一次派单纠正）**
+
+```
+我原先让前端FE2「生成一份 59 条路由表」，那正是一张会过期的表；Docs 指出后 Chief 改派：
+写成「脚本 + 只指向脚本的文档」，并加硬要求：核对命令必须是仓库里真能跑的脚本，不能是文档里的伪代码。
+本笔即该改派的结果。教训：**清单类交付先问「谁来重新生成」，答不出就该生成脚本，而不是表面。**
+```
+
+**④ 文档里的三类差异（按 Chief 三条硬要求）**
+
+```
+A 类 3 项（公开访客入口 / 独立沙箱测试 / F21 多实例日志聚合）→ 标 doc_only、不删文档，加「判断人 / 日期」列
+B 类 → 从代码生成后自动消失（template-review、page-configs、forgot-password、reset-password、F20/F21 整批）
+C 类 → 代码名与文档名并列，不擅自统一，等产品侧拍板
+```
+
+**⑤ 门禁归属（Docs 主动问，我判定）**
+
+```
+该脚本未接入任何 make 目标、不参与门禁 ⇒ 不属于「门禁基础设施必须双签」的范围，单签合并可以。
+但它是 scripts/ 下的可执行文件，所以我仍自己跑了三条（编译、两次一致、坏参数 exit 2）——
+判断标准是「它能不能影响别人的证据」，不是「它在哪个目录」。
+```
+
+**⑥ 树登记（一条）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/docs-271-routeinv
+```
+
+- `docs-271-routeinv` @ `65fe8b3`：内容以 `94f0d81` 进 main（祖先=yes），作者 文档Docs，分支指针保留。
+- 表格行：`| .agents/worktrees/docs-271-routeinv | 65fe8b3 | yes | 0 | 已登记，作者可清 |`
+
 
 
 
