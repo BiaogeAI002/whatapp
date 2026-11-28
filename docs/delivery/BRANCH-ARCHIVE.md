@@ -10655,6 +10655,52 @@ Arch 判定：403 走 handler 里的 _require_permission，属 guard 名单覆�
    （注意：d3cc947 已合进 main，不能在已合 tip 上追加；Docs 原计划在 d3cc947 上追加，需改从新 main 起）
 ③ 9 格定性笔（QA 逐格一行：真缺口/共享样板/中间件 + 文件行号）→ 文档
 ④ 7 条真缺口排负向用例批（test-only）；④⑤ 两条不补，写说明
+
+## §288 · 2026-11-28 10:20 · 最终分档表（v9 六行的 14 格逐格）：**可补 7 格 / 6 op；不可构造 7 格 / 7 op**
+
+**① 可补（7 格 / 6 op，进负向用例批）**
+
+```
+码   op                                              raise / 依据                                      档
+401  POST /auth/mfa/verify                           authentication.py:297 MFA_CODE_INVALID            真缺口
+401  POST /auth/mfa/enrollments/{p}/confirm          enrollment.py:112（错误 TOTP）                    真缺口
+401  POST /platform-auth/mfa/enrollments/{p}/confirm 同 enrollment.py:112（platform audience 复用）      真缺口
+409  POST /members/invitations                       invitations.py:115/:124（helper :70/:72/:78）      真缺口
+409  POST /message-templates/sync                    developer/idempotency.py:74                       共享幂等层可达
+409  POST /platform-auth/mfa/enrollments/{p}/confirm challenges.py:83-108 + enrollment.py:103/125/135  真缺口
+409  POST /webhooks/provider/{p}                      conversations/service.py:803 GET_LOCK 5s 超时→409  竞态，但测试侧持锁可确定性构造
+⇒ 7 格 / **6 个不同 op**（platform-auth/mfa/{p}/confirm 一个 op 占 401+409 两格）
+我抽验：authentication.py:297、enrollment.py:112、conversations/service.py:803、invitations.py:70/72/78 全部逐行对上（不是转述）。
+```
+
+**② 不可构造（7 格 / 7 op，不写用例，只写说明）**
+
+```
+404  POST /contact-imports/manual      identity/services/jobs.py:139（同事务刚 commit 的 job 再查必命中）     内部不变量
+404  POST /tenants                     settings/registry.py:132（NAMESPACES 固定项）                        内部不变量
+404  GET /domains                      tenant_admin.py:344-347（租户行被删；产品面无删除路径）               产品面不可达（§270 定性沿用）
+404  POST /settings/branding/defaults  settings/service.py:613-614                                          同上
+409  POST /conversations               conversations/service.py:307/:340-341/:354/:364-365（IntegrityError 后回读仍无行）仅竞态窗口
+409  PUT /file-uploads/{token}         files/service.py:574-583 + models.py:90-104（需绕 CHECK，常规直改库也被拒）不可达
+409  POST /tenants/{p}/support-access-requests  support_access.py:189/:412                                    并发窗口，无删除平台成员接口
+⇒ 这 7 格真去写只能 mock 内部函数，属于假用例，不排批。
+```
+
+**③ 与 Chief 口算的核对**
+
+```
+Chief 口算：401 三格全可补、409 四格可补、404 四格全不可构造
+我算：可补 7 格（401 3 + 409 4）；不可构造 7 格（404 4 + 409 旧 3）——一致。
+口径提醒：14 格 ≠ 14 op。13 个不同 op，因为 platform-auth/mfa/{p}/confirm 横跨 401 与 409 两码。
+```
+
+**④ 分档进文档（不进扫描器输出）**
+
+```
+写进 criteria 新一节：14 格逐格（码 / op / raise 行 / 档位 / 可补与否 / 指向用例批或说明）。
+扫描器输出保持纯机械（只报 reachable/covered/gap/cbnr），不加第三档列 —— 机械工具里嵌人工定性必然过期。
+对外数字在文档换 v9 时，必须同时带这张分档表或指向它；否则 409 gap 7 会被读成「7 个待补用例」。
+
 ```
 
 
