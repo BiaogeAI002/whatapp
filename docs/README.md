@@ -37,7 +37,8 @@
 | 12.1 | [审核与批准登记](delivery/REVIEW-APPROVAL-REGISTER.md) | GPT 技术复查、用户 DEC 批准、外部证据和生产上线门槛 |
 | 12.2 | [影响登记表](delivery/IMPACT-REGISTER.md) | 已完成批次对其他功能、契约、前端、数据、观测和审核状态的影响 |
 | 12.3 | [开发方向门禁](delivery/DEVELOPMENT-DIRECTION-GUARD.md) | 下一任务准入、文档权威顺序、全库审计和已废止的错误开发方向 |
-| 12.4 | [分支归档表](delivery/BRANCH-ARCHIVE.md) | 删除分支/worktree 前的必填记录：tip SHA、内容去向、文件级证据与删除日期；无记录不删 |
+| 12.4 | [分支归档表](delivery/BRANCH-ARCHIVE.md) | 删除分支/worktree 前的必填记录：tip SHA、内容去向、文件级证据与删除日期；无记录不删；同时是台账 **A 卷**（§74–§249） |
+| 12.5 | [台账卷索引与写入契约](delivery/LEDGER-INDEX.md) | 台账类文档（`BRANCH-ARCHIVE.md` + `LEDGER-YYYY-MM-DD*.md`）的唯一入口：卷登记、§ 编号全局唯一规则、软 700 KB / 硬 900 KB 阈值与换卷三步；新写内容指此文件 |
 | 13 | [AI 协作规则](AI-RULES.md) / [AGENTS.md](../AGENTS.md) | 阅读顺序、变更纪律、禁止猜测、证据与交接 |
 | 14 | [追踪矩阵](traceability.json) | 可机读的需求 -> 证据 -> 流程/状态 -> 数据 -> API -> 验收 -> 任务映射 |
 | 15 | [工作记录](WORK-LOG.md) | 本轮输出、检查结果、未完成的产品决策 |
