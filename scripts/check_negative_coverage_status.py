@@ -1084,6 +1084,9 @@ for status in TARGET:
         f"  {status} {len(hard[status]):4d} {len(qualified.get(status, set())):4d} "
         f"{len(excluded[status]):4d}"
     )
+print("口径①：qualified ⊆ hard（hard 可达、审阅人判定产品面构造不出）")
+print("口径②：excluded 只表示「可达全部来自兜底 helper」（IntegrityError -> ServiceError），不入分母")
+print("口径③：qualified 与 excluded 互斥——把 excluded 的格子写进清单会 fail-closed（exit 2）")
 
 if qualified_entries:
     print("\nqualified 明细（来源 docs/quality/negative-coverage-qualified.json）：")
