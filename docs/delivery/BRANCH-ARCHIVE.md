@@ -10840,6 +10840,48 @@ fbf8e16（base d83ae22，单笔，dirty=0）→ 8ff39c4（merge，scripts/merge_
 ```
 
 **③ 文档口径不逐笔改（避免 5 个小笔）**：`NEGATIVE-COVERAGE-STATUS-CRITERIA.md` §0.1 与 §0.4 现仍写 401 `190/3`，等 409 四格落地后**一次刷新**（401 + 409 同笔改、分档表同步）。期间任何引用以现跑为准；§0.4 ① ② ③ 已完成，⑧ 是同一 op 的 409 格仍待补，别把 ③ 的完成读成 ⑧ 也完成了。
+
+## §294 · 2026-11-28 11:45 · 409 第二笔落地（`ed452db`→`385503e`）；**分档改「稳定 3 + 竞态 2 + 不可构造 1 + 假阳性 1」，旧「稳定 7 格 / 6 op」作废**
+
+**① 落地（单文件 test-only，双签）**
+
+```
+ed452db（parent d4ffef7，单笔，dirty=0）→ 385503e（merge，scripts/merge_one.sh，rc=0）
+  1 文件 +46/−0：Service/tests/integration/campaigns/test_409_sync_idempotency_conflict.py；产品面 0 行；blob c2c3aa95…
+用例：连接 A 首投 202 → 同键换连接 B → 409 STATE_CONFLICT「幂等键已用于不同请求」→ 同键回 A 重放 200 且回放同一 job（正控）
+RED（作者 BE）：developer/idempotency.py:72-73 的 409→400，锚点命中 1 次，恰好红这一条；还原后 sha256 20e5ef94… 逐字相同
+双签：BE 自测 green 1/0/0/0 + RED 1/1/0/0；测试QA 独立树 /var/tmp/qa-409cnt-7a2e + 自己的库 + 自己的 junit
+      1/0/0/0、EXIT=0、清表 83 张无多出/缺失；QA 只静态核锚点（idempotency.py 全文件 status_code=409 仅 :74 一处），RED 未复跑
+```
+
+**② 六行：`409 95/88/7 → 95/89/6`**（+1 covered，reachable 未动）；其余五行不变。
+
+**③ 分档重算（旧「稳定 7 格 / 6 op」作废）**
+
+```
+409 七格 = 稳定可补 3（sync 已交 ｜ platform-auth/mfa/…/confirm 重放已消费挑战 ｜ webhooks/provider 持锁）
+         + 竞态 2（POST /conversations ｜ POST /tenants/{p}/support-access-requests）
+         + 不可构造 1（PUT /file-uploads/{token}）
+         + 假阳性 1（POST /members/invitations：409 实际属 accept op，扫描器记到了 create op）
+⇒ 第一批剩余补测 = 2 格（platform-auth confirm 的 409、webhooks 持锁），不是 4 格
+⇒ v10 修掉假阳性后 409 reachable 95→94（gap 4→3）；两套口径不许混：
+   补完 3 格、v10 未落 = 95/91/4；补完 3 格、v10 已落 = 94/91/3
+```
+
+**④ 三条留痕（Chief 要求，逐条照办）**
+
+```
+a) 归因被第三人改对的全过程必须留：BE 先判「members/invitations 碰巧触发不了（不可构造）」→ 测试QA 静态读调用图
+   （_assert_login_available 唯一调用点 invitations.py:275，在 accept_invitation 内）+ 自己实测三条
+   （invite dupuser→accept 201；同 login_name 再邀→202；再 accept→409）→ 推到「该 409 属 accept op，不属 create op」。
+   它不是「碰巧触发不了」，是扫描器的 op 归因错。只写最终结论会把过程丢掉。
+b) POST /conversations 的竞态判据归 后端BE 名下（唯一 409 在 conversations/service.py:363-370：回滚后回读不到胜出者；
+   胜出者必可回读→200/201；uq_..._chat 因 external_chat_id=None 不生效）；测试QA 采纳该判据但未独立复跑实验，
+   台账照实写，**不记成双签**。
+c) 分档写法：新四档 + 明写旧「稳定 7 格 / 6 op」作废，不许只留新值。
+```
+
+**⑤ 文档刷新仍等第一批清完（剩 2 格）**：届时 §0.1 与 §0.4 一次改（409 用落地现跑的绝对值 + 四档表），不逐笔改。
 ```
 
 
