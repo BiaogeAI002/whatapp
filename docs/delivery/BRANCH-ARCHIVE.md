@@ -10817,6 +10817,29 @@ main_ops=205  test_funcs=2134
 **③ 判据（正式写死）**：任何对外口径——派活、卡片、站会、18:00 复盘、合并回执——引用负向六行，必须同时给**命令、跑的 main SHA、脚本 sha256、日期**；做不到就标「未现跑」。**「401 清零」这句话一律作废**，改说「v8 清零、v9 暴露 3 格」。
 
 **④ 现状与下一步**：v9 真缺口 14 格 / 13 op，三档见 §289 与 `NEGATIVE-COVERAGE-STATUS-CRITERIA.md` §0.4。Chief 已把 3 个 401 缺口派给 测试QA2（单文件、自建库、wa-test、junit 三数 + exit、一条真 RED、产品面 0 行），这批是补测批第一批的头三条；其余 409 四格随后，第二批 2 格竞态先各 10 分钟验持锁构造性。
+
+## §293 · 2026-11-28 11:20 · 补测批第一笔落地（`fbf8e16`→`8ff39c4`）：401 三格清零，六行 `401 193/193/0`
+
+**① 落地（单文件 test-only，双签）**
+
+```
+fbf8e16（base d83ae22，单笔，dirty=0）→ 8ff39c4（merge，scripts/merge_one.sh，rc=0）
+  1 文件 +315/−0：Service/tests/integration/identity/test_401_mfa_wrong_code.py；产品面 0 行
+双签：QA2 自测（base-green 6/0/0/0 → RED 3 failed/3 passed → final-green 6/0/0/0，EXIT 0/1/0）
+      测试QA 独立树 /var/tmp/qa-401mfa-c9f3 + 自己的库 + 自己的 junit：6 passed、FINAL_EXIT=0，
+             并自行复现 RED（enrollment.py:112 与 authentication.py:297 的 401→400，锚点各命中 1 次）：
+             3 failed / 3 passed，还原后两文件 sha256 与改前逐字相同；clean_tables 每例 83 张、结束态无多出/缺失
+用例：3 负（各断 401 + code MFA_CODE_INVALID + 文案；verify 另断 /auth/me 仍 401）+ 3 正控（204 / 200 / 204）
+```
+
+**② 六行变化（merge_one 两遍扫描逐位相同）**
+
+```
+401 193/190/3 → 193/193/0（恰好补上 3 格 covered，reachable 未动）
+403 186/186/0 · 404 128/124/4 · 409 95/88/7 · 422 182/182/0 · 428 40/40/0 均不变
+```
+
+**③ 文档口径不逐笔改（避免 5 个小笔）**：`NEGATIVE-COVERAGE-STATUS-CRITERIA.md` §0.1 与 §0.4 现仍写 401 `190/3`，等 409 四格落地后**一次刷新**（401 + 409 同笔改、分档表同步）。期间任何引用以现跑为准；§0.4 ① ② ③ 已完成，⑧ 是同一 op 的 409 格仍待补，别把 ③ 的完成读成 ⑧ 也完成了。
 ```
 
 
