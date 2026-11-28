@@ -11195,6 +11195,51 @@ af9eb21（parent 11128b9，相对 e72d05e 纯注释 +5 行）/ 单文件 scripts
 **⑤ 当前状态（main = c3a9b6b）**：六行 `199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0`；三栏 409 `hard 92 / qualified 2 / excluded 1`；cbnr 全 0。`scripts/tests` 106 条绿。
 
 **⑥ 待办**：404 专项笔（字面量实参 + 同事务自读，含把 `DELETE /auth/sessions` 那条人工归因一起做）· `support-access` 竞态 10 分钟验 · qualified 两格 2026-12-28 前复查。
+
+## §303 · 2026-11-28 16:10 · 404 四格定案（登记 qualified、gap 挂账不消）；`support-access` 定「不可构造」；`DELETE /auth/sessions` 归因关闭
+
+**① 404 四格：不追 gap→0（Chief 定）**
+
+```
+qual若的语义是「保留分母」，登记进 qualified 后 gap 4 不会变 0；要让 gap 归零只能把格移出分母，
+那等于把「契约声明了该码、产品面造不出」这个事实藏起来。gap 4 是真实信息，**挂着不消**。
+也不再新增三类静态判据：字面量代入可机械做，但「同事务自读」要事务语义、「实体 id 只来自会话」本质是污点分析，
+静态做极易误判，误判即假覆盖——比留着 gap 更糟。做法：复用 qualified 机制，人工认定 + fail-closed 把关。
+测试QA2 复核：4/4 不可构造、0/4 可写用例（不写直改库假用例），行号在 main 318f60b 上重核。
+```
+
+**② 机制纠正：这 4 格是三类，不是两类**
+
+```
+GET /domains、POST /settings/branding/defaults → **会话租户不变量**（tenant 只来自 M 会话，全仓 0 删除路径）
+  domains：tenant_admin.py:346（list_domains:335）· 链路 platform_tenants_api.py:338/:343，tenant=_tenant_id(session_id)（:347-352）
+           反证：同一个 raise 在 P 面是活的且已覆盖（test_404_platform_tenants.py:82-95 随机 UUID→404、建真租户→200）
+  branding：settings/service.py:614（restore_defaults）· 链路 settings/api.py:255/:270，tenant 来自 _context(...,"settings.write")
+POST /contact-imports/manual → **同事务自读**（contact_imports/service.py:450 commit → :470 get_job；jobs.py:139；JobRun 0 删除路径）
+POST /tenants → **字面量实参**（registry.py:132；tenant_admin.py:194→:224→settings/service.py:150/:156 传 "branding"；registry.py:126）
+```
+
+**③ `POST /tenants/{p}/support-access-requests`：不可构造（两条独立证据）**
+
+```
+BE2（结构）：handler platform_tenants_api.py:239-274 **不接 Idempotency-Key**（无幂等记录）⇒「不同幂等键」实验前提不存在；
+  表 models.py:688-728 **无 UniqueConstraint**（1 CHECK + 4 FK + 2 Index）⇒ 两个并发请求 = 两条合法行（201/201），不撞键；
+  唯一 409 在 support_access.py:185-190 的 IntegrityError 兜底，要触发必须先删 platform_memberships 行；全仓删除路径 0 命中
+QA2（独立）：删除路径 grep = 0 命中（delete(PlatformMembership) / DELETE FROM platform_memberships / 删 tenants）
+⇒ 定性「不可构造（仅直改库可达）」；并发实测 not_run，但判据是结构性的（无唯一键 ⇒ 并发不产生冲突），不需命中率支撑
+⚠ 台账里若写过「同租户+不同幂等键并发→409」必须改掉：本 op 没有幂等键入参
+```
+
+**④ `DELETE /auth/sessions/{p}` 的人工归因关闭**
+
+```
+扫描器 --json 的 401 covered_by：该 op → test_session_admin::test_revoke_twice_returns_session_revoked_401
+用例把 URL 放在同文件 helper `_delete`（test_session_admin.py:170-174），测试体 :512 只调 helper；扫描器能跟 helper 归因
+⇒ BE2 那张 43 格表的「函数体内资源段」启发式假阴性，**不是判据缺口**，该条人工归因关闭、不进 v11
+同类坑登记：启发式表把 helper 里的 URL 漏了，与「测试 URL 动态拼」是同一个坑的两种表现
+```
+
+**⑤ 下一笔（范围收窄）**：`negative-coverage-qualified.json` 加 4 条（404 四格，reviewer 测试QA2、review_date 2026-11-28、ledger_ref §303、recheck 30 天），§0.4 ① 404 段与 §4 准入同步说明；预期六行一个数不变（404 仍 128/124/4），qualified 明细 2→6 条，fail-closed 绿。
 ```
 
 
