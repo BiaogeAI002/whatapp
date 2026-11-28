@@ -10965,6 +10965,41 @@ c) 分档写法：新四档 + 明写旧「稳定 7 格 / 6 op」作废，不许�
 ```
 
 **③ 下一步顺序（不许为省事合并）**：文档刷新 #1（§0.1 六行 + §0.4 四档整名单，v8 旧值继续作历史从句；另 `LOCAL-GREEN:19`、`TEST-ANTI-PATTERNS:303/306` 同步）→ v10（401/403 机械增量）→ 第 15 项（有效分母三栏）→ 刷新 #2。
+
+## §297 · 2026-11-28 13:00 · 文档刷新 #1 落地（`13bfec7`→`5b0c16e`）：六行定稿 `409 95/91/4`，§0.4 改四档整名单
+
+**① 落地与我独立自核**
+
+```
+13bfec7（base 0eb73cb，单笔，dirty=0）→ 5b0c16e（merge，scripts/merge_one.sh，rc=0）
+  3 文件 +30/−34：NEGATIVE-COVERAGE-STATUS-CRITERIA.md（§0.1 六行 + §0.4 四档整名单）
+                  LOCAL-GREEN-VS-REMOTE-GREEN.md:19（六行 @0eb73cb）
+                  TEST-ANTI-PATTERNS.md:303/306（标判据修前 + v9 现值注）
+  产品面 0 行；WORK-LOG 与 BRANCH-ARCHIVE 的旧数未动（作者明确没碰）
+我在独立树 /var/tmp/plan-docsrefresh1-… 上核（不是转述作者）：
+  脚本 2591bedd802b1091…/781 行；六行 = 401 193/193/0 · 403 186/186/0 · 404 128/124/4 · 409 95/91/4 · 422 182/182/0 · 428 40/40/0
+  make docs-check → 267 路径 / 0 缺失 / 0 错误 / rc=0
+  scripts/docs_check.sh → PASS · markdown=216 · links=609 · digest 4729d7a9…（与作者报值逐字相同）
+  §0.1 表内六行与现跑一致；v8 旧值仅作历史从句；「401 清零」未复活（grep 0 处）；
+  「有效分母」全文未提前使用（0 处，第 15 项落地前不许用）；§0.1 标题基准已改 `0eb73cb`
+  merge_one 在合并提交上又跑两遍，六行逐位相同（机械路径第三次）
+```
+
+**② §0.4 四档整名单（已落，逐条带 SHA 与行号）**
+
+```
+交付 3 格：sync ed452db→385503e（锚点 developer/idempotency.py:72-73，还原 20e5ef94…）
+          webhooks 957ec7c→80ab6d1（锚点 conversations/service.py:803，RED 由 QA 独立做）
+          platform-confirm 879dc10→4a4ae9d（锚点 challenges.py:94-99，还原 e71885c5…）
+竞态 2 格：conversations:365 / support-access:188/:412 → 两格都写 not_run，明写「不许写成不可构造」
+不可构造 1 格：file-uploads:590-595（两创建点 :422/:489 都写 expires，连直改库都撞 CHECK）
+仅直改库 1 格：members/invitations（能否删 tenants 行 not_run）＋ 归因错位（create 实测 202、真 409 在 accept）分开写
+404 四格另计：全不可构造（jobs.py:139 / registry.py:132 / tenant_admin.py:346 / settings/service.py:614）
+```
+
+**③ 诚实边界（作者自述，我保留并补一条）**：`95/91/4` 在 `0eb73cb` 与 `4a4ae9d` 两处一致，但同一 SHA 上没有第二人独立复跑，文档写「一致、非双人复核」；补：`merge_one` 在 `5b0c16e` 上又跑了两遍，属机械复算，不等同人工复核。
+
+**④ 顺序与冲突控制**：v10 现在可开（依赖已清）。**第 15 项的实现必须排在 v10 合入之后**——两笔都改 `scripts/check_negative_coverage_status.py`，并行必冲突；Arch 现在只出影响面清单，不动代码。
 ```
 
 
