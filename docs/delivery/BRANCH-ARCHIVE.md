@@ -10249,6 +10249,22 @@ RM_EXIT=0（零 --force、零手工）：① dirty=0 ② /proc cwd 命中=0 ③ 
 
 ```
 /var/tmp/qa2-ap19-b51d @ 671c067：内容以 3be0cb53 进 main（祖先=yes），作者 测试QA2，ref qa2-ap19-b51d 保留，由作者按脚本清。
+
+**⑥ 树已清（09:31 · 作者 测试QA2 自清，我复核）**
+
+```
+RM_EXIT=0（零 --force）：③ 祖先=yes / 已登记=no / 作者点名=1（本人点名，非祖先以外唯一通路）④ 目录 GONE
+我复核：ls -d /var/tmp/qa2-ap19-b51d → 不存在；git rev-parse --short qa2-ap19-b51d → 671c067（ref 保留）
+worktree = 2（主检出 + night-shift）；blob 11ba1702… 在 main 与 tip 两侧相同、git diff 0 行
+```
+
+**⑦ digest 差异的双方确认（补 §280③ 的佐证）**
+
+```
+QA2 侧：db1d4808… 在 /var/tmp/qa2-ap19-b51d 树内跑，当时只有她那一处未提交改动，提交后内容与 main 一致
+我  侧：38523ccf… 在主检出跑，共享检出带用户未提交的 M AGENTS.md，而 watch/context 都含 AGENTS.md
+⇒ 两侧事实对得上，判据成立：exit/PASS 可比，digest 必须带「哪个树 + dirty 状态」。
+```
 ```
 ```
 
