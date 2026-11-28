@@ -10927,7 +10927,12 @@ c) 分档写法：新四档 + 明写旧「稳定 7 格 / 6 op」作废，不许�
 排在 v10 之后；负责人 架构Arch 实现 + 后端BE2 影响面；依赖 v10 与 879dc10 落地
 验收：members/invitations 掉出有效分母（95→94）；privacy erase/export 两格保留在分母（qualified 栏）；
       其余五码一个不动；脚本 sha 变；同一棵树两遍逐字节相同；四档分档表同步（invitations 从「假阳性」改「excluded」）
-影响面基线：剔 4 个兜底 helper → 409 reachable 95→92、covered 89→87（11 处调用点，见 §294 表）
+影响面基线：剔 4 个兜底 helper → 409 reachable 95→92、covered 89→87（hard 栏口径，**不是**有效分母的 95→94）
+11 处兜底调用点（2026-11-28 架构Arch 按代码重列，此表替代此前文里不存在的「§294 表」引用）：
+  _conflict_from_integrity        invitations:203/338 · roles:223/377 · members:385 · organizations:218/303
+  _conflict_from_tenant_integrity tenant_admin:234/320 · :383
+  _conflict                       settings:402
+  合计 2+2+1+2+3+1 = 11
 ```
 
 **⑤ 文档刷新写法的硬约束**：v10 的 401 `+6`、403 `+5` 是**机械增量**；第 15 项是**分母重构**（并改称呼）；两者若同一次刷新出现，必须分段写，**不许合并成一句「六行变了」**。
