@@ -1,6 +1,7 @@
 """F20.02-B1 retention worker loop and command entrypoint behavior."""
 
 import sys
+from unittest.mock import Mock
 
 import pytest
 
@@ -61,6 +62,35 @@ def test_main_once_returns_after_one_poll(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["file_retention_worker", "--once"])
     monkeypatch.setattr(file_retention_worker, "run_once", lambda **kwargs: False)
     file_retention_worker.main()
+
+
+@pytest.mark.parametrize("batch_size", [1, 10_000])
+def test_main_once_forwards_batch_size_endpoint(monkeypatch, batch_size):
+    poll = Mock(return_value=False)
+    monkeypatch.setattr(file_retention_worker, "run_once", poll)
+    monkeypatch.setattr(
+        sys, "argv", ["file_retention_worker", "--once", "--batch-size", str(batch_size)]
+    )
+
+    file_retention_worker.main()
+
+    poll.assert_called_once_with(batch_size=batch_size)
+
+
+@pytest.mark.parametrize("batch_size", [0, 10_001])
+def test_main_rejects_out_of_range_batch_size_before_poll(monkeypatch, capsys, batch_size):
+    poll = Mock(return_value=False)
+    monkeypatch.setattr(file_retention_worker, "run_once", poll)
+    monkeypatch.setattr(
+        sys, "argv", ["file_retention_worker", "--once", "--batch-size", str(batch_size)]
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        file_retention_worker.main()
+
+    assert exc.value.code == 2
+    assert "--batch-size must be between 1 and 10000" in capsys.readouterr().err
+    poll.assert_not_called()
 
 
 def test_main_sleeps_after_empty_poll(monkeypatch):
