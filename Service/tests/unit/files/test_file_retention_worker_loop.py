@@ -10,8 +10,10 @@ from app.workers import file_retention_worker
 
 def test_run_once_enqueues_then_drains_one_delete_job(monkeypatch):
     calls: list[str] = []
+    expected_settings = object()
 
-    def fake_enqueue(**kwargs):
+    def fake_enqueue(*, batch_size):
+        assert batch_size == 25
         calls.append("enqueue")
         return {
             "candidates": 1,
@@ -20,7 +22,8 @@ def test_run_once_enqueues_then_drains_one_delete_job(monkeypatch):
             "skipped": 0,
         }
 
-    def fake_delete(**kwargs):
+    def fake_delete(*, settings):
+        assert settings is expected_settings
         calls.append("delete")
         return True
 
@@ -35,7 +38,7 @@ def test_run_once_enqueues_then_drains_one_delete_job(monkeypatch):
         fake_delete,
     )
 
-    assert file_retention_worker.run_once(batch_size=25) is True
+    assert file_retention_worker.run_once(batch_size=25, settings=expected_settings) is True
     assert calls == ["enqueue", "delete"]
 
 
