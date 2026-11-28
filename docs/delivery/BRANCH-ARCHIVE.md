@@ -10200,6 +10200,15 @@ test-only 只加测试文件，不改变任何可达/覆盖集合——这与 §
 
 - `be-scanworker-b7e3` @ `03bb804`：内容以 `8c07ff09` 进 main（祖先=yes），作者 后端BE，分支指针保留。合后满足「祖先=yes + 已登记=yes」两条前置，作者或 QA2 可按脚本清。
 
+**⑥ 树已清（2026-11-28 09:15 · 作者 后端BE 自清）**
+
+```
+RM_EXIT=0（零 --force、零手工）：① dirty=0 ② /proc cwd 命中=0 ③ 祖先=yes / 已登记=yes / 作者点名=0
+③b 解链 0 ④ remove/prune=0、目录 GONE ⑤ ref be-scanworker-b7e3 保留 @ 03bb804
+我复核：ls -d …/be-scanworker-b7e3 → 不存在；git rev-parse --short → 03bb804；worktree 3 → 2（主检出 + night-shift）
+⇒ 这一笔从「写作」到「清树」全链路闭环：合入 8c07ff09、登记机器行在 main、ref 保留、树清。
+```
+
 ```
 
 
