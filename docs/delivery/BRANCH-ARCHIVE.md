@@ -9964,6 +9964,46 @@ QA2 的树 /var/tmp/qa2-275-3f9c dirty=0，由作者按 scripts/remove_worktree.
 要补得造「只撞第一道门、第二道门不触发」的 HTTP 用例——排到明天，不在本笔
 ```
 
+## §276 · 2026-11-28 08:55 · 两条 worktree 机读登记（`qa-422s-4c81` / `qa-422lists-c47e`）——`remove_worktree.sh` 前置③「已登记」的唯一有效形态
+
+**① 事实（现跑，绑 `main = 5d8fcd2`；不按群里的旧数字）**
+
+```
+main              5d8fcd2 · worktree 4 条：main / night-shift / qa-422lists-c47e / qa-422s-4c81
+qa-422s-4c81      @ 5544ff8   ancestor=yes（整笔已在 main）
+qa-422lists-c47e  @ cd76483   ancestor=no
+                  内容以 e780f32 进 main：`git merge-base --is-ancestor e780f32 main` = yes，
+                  main 与 e780f32 上 Service/tests/integration/validation/identity/test_identity_422_tenant_lists.py
+                  blob 同为 315b6e7e93bc6aae234e0ef4c31ef82d11c36bb2；
+                  `git diff cd76483 e780f32 -- <该文件>` = +6/−3，全是文件头注释与行号修正
+                  分支指针 cd76483 保留（不删）
+```
+
+**② 登记行（每条独立成行、整行只写 realpath；脚本按整行精确比对 `main:` 里的本文件，表格行不算）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa-422s-4c81
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/qa-422lists-c47e
+```
+
+**③ 判据（今晚踩了两次，写死）**
+
+```
+③-1 「已登记」只认**独立成行、整行等于 realpath** 的行。markdown 表格里的 `| .agents/worktrees/x | … |` 不算——
+     它是人读说明，`grep -cx <realpath>` 命中 0。今晚 qa-422s-4c81 就是被这条拒的（表格 8120 行看着「登记过」）。
+③-2 登记写进台账还不够，**必须提交到 main**：脚本读 `git show main:docs/delivery/BRANCH-ARCHIVE.md`，
+     只在工作区改等于未登记。所以登记与合并是同一件事，不是两步。
+③-3 非 main 祖先的树只能靠登记放行；`WA_AUTHOR_APPROVED=1` 只放行祖先=yes 且未登记的树（防删刚建未提交的树），
+     不放过「内容还没进 main」的树——qa-422lists-c47e 加作者点名也不放行，方向正确。
+```
+
+**④ 登记依据（谁的内容去了哪，供后来人判）**
+
+```
+qa-422s-4c81      作者 测试QA · tip 5544ff8 整笔已在 main ⇒ 直接可清
+qa-422lists-c47e  作者 测试QA · tip cd76483 是同一批的旧版，main 上是 e780f32 那版 ⇒ 内容有去向，指针保留
+```
+
 
 
 
