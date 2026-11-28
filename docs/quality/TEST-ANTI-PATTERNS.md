@@ -271,3 +271,36 @@ pgrep -fc 'python -m pytho[n]'    # 与 BUSY 同时出现且为 0 → 锁被空�
 ```
 
 判定：`BUSY` 且 `PYTEST_PROCS=0` 持续数秒 = 空转占锁。规矩：取不到锁就**先释放槽位再睡**（非阻塞重试），不许把「等待」包在持锁段里。现行 `wa-test` 已按此改（132 行 / `e5a29fe189…`：类型锁非阻塞、取不到先释放槽位再睡；旧 89 行 / `13137dfa` 作废）。实测：手动持 `slot2` 3 秒，另一进程探测 `slot2 BUSY`，同时 `PYTEST_PROCS_DURING_HOLD=0`。
+
+### 19. 把脚本不同输出段当成同一件事（2026-11-28 09:2x 追加）
+
+（§五 标题仍写「六坑 / 第 13–18 类」，那是历史锚点；本类第 19 为追加，未回改标题与既有 13–18 任何一条。）
+
+**现象**：扫描器最后一段「覆盖了但不可达」打印 `[404] 3 例: …`，与缺口表 `404 gap=2` 数字不同，被读成「missing 与 gap 计数不一致」。实际 `missing` 由 `gap` 直接生成（`scripts/check_negative_coverage_status.py:686` → `:692`），长度必然相等；两个数服务两个相反命题——一个是「缺的」，一个是「判据偏差、多算进来的」。
+
+**为什么看起来矛盾**：两段相邻、都用 `[404] N 例` 的格式，标题行（「缺口」/「覆盖了但不可达」）在贴回执时被省略；只比较数字、不看段名与数据来源，就必然得出「对不上」。
+
+**检测命令**（比结构，不比相邻数字）：
+
+```bash
+TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py --json > /var/tmp/scan.txt 2>&1
+python3 - /var/tmp/scan.txt <<'PY'
+import sys, json
+raw = open(sys.argv[1], encoding="utf-8").read()
+rows = json.loads(raw[raw.find("\n{\n"):])
+for st in ("404", "409"):
+    r = rows[st]
+    print(st, "gap=", r["gap"], "missing=", len(r["missing"]),
+          "covered_but_not_reachable=", len(r["covered_but_not_reachable"]))
+    assert len(r["missing"]) == r["gap"], "missing 与 gap 不同源——先查脚本，别看数字"
+PY
+```
+
+判定：`missing` 长度必须等于 `gap`（同源生成）；不等的第一反应是「脚本被改过 / 读错了段」，不是「数据对不上」。任何脚本同时打印「缺的」与「多算的」两类列表时，比对前先看每段标题与数据来源——**数不同先问「它们是不是同一个集合」，再问「谁算错了」**。
+
+**今天被它推翻/澄清的两处口径**（反例清单要能看出今天真实推翻过什么）：
+
+- `§275`：`/columns` 补上 HTTP 409 用例后，六行 `409 87/84/3` 未动——「补真缺口 ⇒ 六行数字会变」被推翻：该 op 早已在 `covered` 里，只是不在可达分母里；补测改变的是 HTTP 层证据，不是 `covered_reachable` 计数。
+- `§278`：「docs 里只有 1 个非祖先 SHA」撤回——`1` 只是「排除两本台账的关键词行」口径；关键词行含台账 25、全 docs 排除台账 28。「非祖先 ⇒ 过期」判据一并作废（squash 后 `is-ancestor` 恒 false）。
+
+**真实案例**：2026-11-28 09:1x，把 404 的「覆盖了但不可达 3 例」（`POST /contact-imports`、`GET /contact-imports/files/{param}/columns`、`POST /organizations`）读成 missing 3 条，而缺口实为 2 条（`GET /domains`、`POST /settings/branding/defaults`）；409 同理：缺口 3（`POST /conversations`、`PUT /file-uploads/{param}`、`POST /tenants/{param}/support-access-requests`），「覆盖了但不可达」4 条（`POST /auth/mfa/enrollments/{param}/confirm`、`POST /auth/mfa/verify`、`GET /contact-imports/files/{param}/columns`、`POST /keyword-rules`）。现跑 `main@7bcdb82`：404 `123/121/2` + 3；409 `87/84/3` + 4。
