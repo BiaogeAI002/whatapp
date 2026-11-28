@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # docs_check.sh [<tree>] [--no-autoreg]
 #
-# 文档门禁的统一入口：**两边都过、且 status=passed，才算跑过**。
+# 文档门禁的统一入口：**文档一致性 + 台账卷校验都过、且 aq status=passed，才算跑过**。
 #
 # 为什么要有这个脚本（2026-11-28，运维Ops）：
 #   仓库里其实有两条 docs-check，结论不可互换（见 BRANCH-ARCHIVE.md §90）：
@@ -99,6 +99,27 @@ DOCS_OK=0
 [ "$DOCS_OK" -eq 1 ] && echo "   docs: exit 0（errors/missing 三数组为空）" \
                      || echo "   docs: FAIL（exit=$DOCS_RC）"
 
+# ── ①.5 台账卷校验（docs/delivery/LEDGER-INDEX.md 契约第二笔，2026-11-28）
+# 独立脚本 + 这里只加调用：主标题唯一（存量例外按内容精确放行）/ 索引覆盖 / 每卷字节阈值。
+# 非零即 FAIL，并输出「卷校验: FAIL <原因>」；exit 2（缺索引/缺目录）同样按 FAIL 处理——
+# 「没查成」不能记成「查过」，否则这条门禁又会变成假绿。
+VOL_CHECK="$TREE/scripts/check_ledger_volumes.py"
+VOL_OK=0
+if [ ! -f "$VOL_CHECK" ]; then
+  echo "   卷校验: FAIL（缺 $VOL_CHECK）"
+else
+  python3 "$VOL_CHECK" --root "$TREE" >"$OUT/volumes.out" 2>"$OUT/volumes.err"
+  VOL_RC=$?
+  sed 's/^/   /' "$OUT/volumes.out"
+  [ -s "$OUT/volumes.err" ] && sed 's/^/   /' "$OUT/volumes.err"
+  if [ "$VOL_RC" -eq 0 ]; then
+    VOL_OK=1
+    echo "   卷校验: exit 0（RESULT: PASS）"
+  else
+    echo "   卷校验: FAIL（exit=$VOL_RC；详见 $OUT/volumes.out）"
+  fi
+fi
+
 # ── ② 内置检查（status 是硬门禁；未注册的树走仓外临时 registry）
 if ! read -r REG_MODE REG_PATH < <(python3 - "$TREE" "$REPO_REG" "$OUT" "$AUTOREG" <<'PY'
 import hashlib, json, os, sys
@@ -192,10 +213,10 @@ AQ_VERDICT="$(cat "$OUT/aq.verdict" 2>/dev/null || echo not_passed:unknown:)"
 AQ_OK=0
 [ "$AQ_RC" -eq 0 ] && [ "$AQ_VERDICT" = "passed" ] && AQ_OK=1
 
-if [ "$DOCS_OK" -eq 1 ] && [ "$AQ_OK" -eq 1 ]; then
-  echo "RESULT: PASS（docs exit 0 + status=passed）"
+if [ "$DOCS_OK" -eq 1 ] && [ "$VOL_OK" -eq 1 ] && [ "$AQ_OK" -eq 1 ]; then
+  echo "RESULT: PASS（docs exit 0 + 卷校验 PASS + status=passed）"
   exit 0
 fi
-echo "RESULT: FAIL（docs_ok=$DOCS_OK aq_ok=$AQ_OK verdict=$AQ_VERDICT）" >&2
+echo "RESULT: FAIL（docs_ok=$DOCS_OK vol_ok=$VOL_OK aq_ok=$AQ_OK verdict=$AQ_VERDICT）" >&2
 echo "        注意：tooling CLI 在未注册树上会 exit 0 但 status=not_run，本脚本按失败处理。" >&2
 exit 1
