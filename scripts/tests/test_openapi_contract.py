@@ -427,6 +427,35 @@ class OpenAPICommandTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertEqual(self.document_path.read_bytes(), before)
 
+    def _check_equivalent_document(self, *, trailing_newline):
+        payload = self._runtime_with_file_view()
+        self._write(self.runtime_path, payload)
+        canonical = self.runtime_path.read_bytes()
+        self.assertTrue(canonical.endswith(b"\n"))
+        self.document_path.write_bytes(canonical if trailing_newline else canonical[:-1])
+        before = self.document_path.read_bytes()
+        self.assertEqual(json.loads(before), json.loads(canonical))
+        self.assertEqual(
+            set(operation_inventory(payload)), {OperationKey("GET", "/files/{}")}
+        )
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = sync_openapi_doc_coverage.main([*self._command_args(), "--check"])
+
+        self.assertEqual(self.document_path.read_bytes(), before)
+        self.assertEqual(self.runtime_path.read_bytes(), canonical)
+        return result, output.getvalue()
+
+    def test_sync_check_rejects_format_only_drift_without_writing(self):
+        result, message = self._check_equivalent_document(trailing_newline=False)
+        self.assertEqual(result, 1, message)
+        self.assertIn("0 operations, 0 schemas", message)
+
+    def test_sync_check_accepts_canonical_bytes_without_writing(self):
+        result, message = self._check_equivalent_document(trailing_newline=True)
+        self.assertEqual(result, 0, message)
+
     def test_sync_write_updates_document_atomically(self):
         self._write(self.runtime_path, self._runtime_with_file_view())
         self._write(self.document_path, _document(paths={}, schemas={}))
