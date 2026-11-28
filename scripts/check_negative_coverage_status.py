@@ -8,9 +8,13 @@
 本脚本把分母换成可达口径，并给出三数：`reachable / covered / gap`。
 
 可达的判据（全部落在 `Service/app` 的代码上，不靠"声明里有"）：
-  * 字面量：handler 及其可解析被调方（同文件 helper、同包 `service.py` 函数，
-    深度 ≤3）里 `ServiceError(..., status_code=N)` / `HTTPException(status_code=N)`
-    / `Response(status_code=N)`；
+  * 字面量：handler 及其可解析被调方里 `ServiceError(..., status_code=N)` /
+    `HTTPException(status_code=N)` / `Response(status_code=N)`。
+    **实际范围比"全链路"窄得多**：只认 `universe`（入口文件自身的 def + 同目录
+    sibling 的 def，:596-601）、入口文件的 import 别名（`modules` 只收 `def`，:589），
+    递归上限是 `depth > 5`（:508）但**递归时 ctx 全程不变**（:545 传的是同一个 ctx）。
+    所以第二跳跨包 raise、再导出 facade（如 `identity/service.py` 28 行、0 个 `def`）
+    一律解析不到——这类 op 会出现在输出的「覆盖了但不可达」一节，**不是缺口**；
   * 守卫：调用 `_actor`/`_guard`/`_require_*` 等认证入口 → 401；调用
     `check_csrf` / `_require_permission` / `_guard` → 403；调用
     `_if_match_version` → 428（缺头）与 400（非法头）；
@@ -503,7 +507,13 @@ def import_aliases(tree, dotted):
 
 
 def reachable(fn, ctx, depth=0, seen=None):
-    """handler 及其可解析被调方（同包 + 跨包 import）里能产出的状态码。"""
+    """handler 及其可解析被调方里能产出的状态码。
+
+    范围只到：入口文件自身/同目录 sibling 的 def（universe）、入口文件 import 的
+    module/def 别名（modules 只收 def）。递归时 ctx 不变，所以第二跳跨包 raise 与
+    再导出 facade 都解析不到；那些 op 会进 rows[...]["covered_but_not_reachable"]，
+    不要读成 gap（缺口）。reachable 因此是下界、gap 是上界。
+    """
     seen = set() if seen is None else seen
     if depth > 5 or fn in seen:
         return set()
