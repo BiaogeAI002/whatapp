@@ -10084,6 +10084,22 @@ Arch 终审 PASS 已给（行为零变化）。
 未齐之前，不声称这笔「已通过双签」；只声称「合后追认、Arch PASS、行为零变化有可复验证据」。
 ```
 
+**⑤ 双签已齐（2026-11-28 09:12 · 测试QA2 独立核）**
+
+```
+git show --numstat 62cdbfc → 14 4（仅 scripts/check_negative_coverage_status.py）
+git diff -U0 两个 hunk 逐行判范围：OUTSIDE_DOCSTRING = []（模块 docstring 11-13→11-17、reachable() docstring 506→510-516）
+AST 去 docstring：AST_EQUAL_IGNORING_DOCSTRINGS = True（QA2 自跑）
+两版各跑一次：pre = post = 2088 字节 / sha256 d2680b0b36ce… / 都是 EXIT=0（QA2 自跑，未借用 Arch 的产物）
+main 上该文件与 62cdbfc 逐字相同（git diff = 0 行），62cdbfc 是 main 祖先
+⇒ 双签齐：Arch 终审 PASS + QA2 独立核。结论：行为零变化，合后追认成立。
+```
+
+**⑥ QA2 的附带提醒落地（我自己也踩了同一坑）**：`criteria` 里我引的扫描器行号写作时是改前编号，`62cdbfc` +10 行后整体推后——
+已按改后修正为 `:509-557`（reachable）、`:518`（depth）、`:555`（ctx）、`:599`（modules 赋值，init `:586`）、`:606-611`（universe）、`:687`（row 计算）、`:693`（covered_but_not_reachable）、`:703-708`（缺口分节）、`:726-731`（覆盖但不可达分节），
+并在文末加「行号绑本文件此刻，引用前先 `grep -n`」的判据。**这就是 §277③ 那条判据的第二个实例：docstring 自引行号会失效，文档自引行号同样会失效。**
+```
+
 
 
 

@@ -31,9 +31,9 @@
 
 > 表里 404 只缺 2 格、409 缺 3 格；另外那 404 的 3 条 / 409 的 4 条在「**覆盖了但不可达**」一节——用例已经断言了，是扫描器的可达判据只跟到入口文件第一跳（第二跳跨包与再导出 facade 跟不进去），所以 reachable 判否、不计入 gap。**既不是缺口，也不是噪音**。
 
-③ **gap 与 missing 同源、与「覆盖但不可达」不同源**：`gap = reachable − covered`（`check_negative_coverage_status.py:677` 起），输出分两节——`:693-697`「缺口」只列 `gap_ops`，`:716-720`「覆盖了但不可达」列 `covered_but_not_reachable`（`:683` 计算）。**「缺 3 条怎么只算 2 格」的正确回答是把两节分开数，而不是解释缺口为什么少了一条。**
+③ **gap 与 missing 同源、与「覆盖但不可达」不同源**：`gap = reachable − covered`（`check_negative_coverage_status.py:687` 起），输出分两节——`:703-708`「缺口」只列 `gap_ops`，`:726-731`「覆盖了但不可达」列 `covered_but_not_reachable`（`:693` 计算）。**「缺 3 条怎么只算 2 格」的正确回答是把两节分开数，而不是解释缺口为什么少了一条。**
 
-④ **可达判据的实际边界（v8 脚本 `0512cacad5…`，引用行号即可复现）**：`reachable()` `:506-547`——递归上限 `depth > 5`（`:508`），但递归时**传的是同一个 ctx**（`:545`）；`universe`（`:596-601`）只含入口文件自身的 def + 同目录 sibling 的 def；`modules`（`:589`）只收 `def`，再导出 facade 收不到（`identity/service.py` 28 行、0 个 `def`，`/mfa/*` 两格就是卡在这里）。所以 **reachable 是下界、gap 是上界**，任何「可达/缺口」数字都必须带「按扫描器口径」。
+④ **可达判据的实际边界（v8 脚本 `0512cacad5…`，引用行号即可复现）**：`reachable()` `:509-557`——递归上限 `depth > 5`（`:518`），但递归时**传的是同一个 ctx**（`:555`）；`universe`（`:606-611`）只含入口文件自身的 def + 同目录 sibling 的 def；`modules`（`:599`，初始化在 `:586`）只收 `def`，再导出 facade 收不到（`identity/service.py` 28 行、0 个 `def`，`/mfa/*` 两格就是卡在这里）。所以 **reachable 是下界、gap 是上界**，任何「可达/缺口」数字都必须带「按扫描器口径」。
 
 ⑤ **现跑两组数（`main = 9bc8548`，v8 脚本）**：404 `reachable 123 / covered 121 / gap 2`，覆盖但不可达 **3**（`POST /contact-imports`、`GET /contact-imports/files/{param}/columns`、`POST /organizations`）；409 `87 / 84 / 3`，覆盖但不可达 **4**（`POST /auth/mfa/enrollments/{param}/confirm`、`POST /auth/mfa/verify`、`GET /contact-imports/files/{param}/columns`、`POST /keyword-rules`）。这 7 条都是**真实产品行为**（每条都有真实 raise 位置），不是共享响应噪音；§275 补的 `columns` HTTP 用例落在 409 那 4 条里，但六行的 gap 不因此变化——该 op 本来就不在可达分母里。
 
@@ -222,3 +222,5 @@ git diff --stat -- Service/app   # 必须为空
 - 门禁分母（reachable）各版一致，v3→v8 只改 covered/gap，不改分母。
 - **本表即过期**：任何负向用例合入 main 后，上表 covered/gap 立刻作废；要数就重跑 `TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（并标你跑的 main SHA）。本表只作快照存档，**不作门禁分母**。
 - 早前口头报过的 `covered_but_not_reachable` 404=49/409=80 来自旧扫描器副本，与仓库脚本（8/32）不是同一口径；**以仓库脚本为准**。
+
+**行号绑定（v10.2 增补）**：本文档里所有 `:NNN` 绑的都是**本文件此刻**（`62cdbfc` 之后），不是历史版。`62cdbfc` 那次补 docstring 插了 10 行，把 `:508→:518`、`:545→:555`、`:589→:599`、`:596-601→:606-611` 整体推后，而同一份文档里先写下的引用因此过期过一次——**引用行号前先 `grep -n` 一次，或直接写函数名/判定式**（如 `reachable()` 的 `depth > 5`）。
