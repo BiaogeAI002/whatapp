@@ -46,6 +46,39 @@ class AssembleTest(unittest.TestCase):
             'components': {'schemas': {'Error': {'type': 'string'}}},
         })
 
+    def test_shard_and_schema_key_order_do_not_change_bundle_bytes(self):
+        variants = [
+            ('forward', ['a.json', 'b.json'],
+             '{"Message":{"type":"string","minLength":1},"Count":{"type":"integer"}}'),
+            ('reverse', ['b.json', 'a.json'],
+             '{"Count":{"type":"integer"},"Message":{"minLength":1,"type":"string"}}'),
+        ]
+        outputs = []
+        for name, shards, schema_json in variants:
+            root = self.root / name
+            root.mkdir()
+            manifest = {'base': 'base.json', 'paths': shards, 'schemas': ['s.json']}
+            (root / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+            (root / 'base.json').write_bytes((self.root / 'base.json').read_bytes())
+            (root / 'a.json').write_text('{"/health":{"get":{}}}', encoding='utf-8')
+            (root / 'b.json').write_text('{"/events":{"post":{}}}', encoding='utf-8')
+            (root / 's.json').write_text(schema_json, encoding='utf-8')
+
+            run = subprocess.run([sys.executable, str(SCRIPT), str(root)],
+                                 capture_output=True, text=True, check=False)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            outputs.append(Path(run.stdout.strip()))
+
+        first, second = outputs
+        self.assertNotEqual(first, second)
+        bundle = first.read_bytes()
+        self.assertEqual(bundle, second.read_bytes())
+        self.assertEqual(json.loads(bundle), {
+            'paths': {'/health': {'get': {}}, '/events': {'post': {}}},
+            'components': {'schemas': {'Message': {'type': 'string', 'minLength': 1},
+                                       'Count': {'type': 'integer'}}},
+        })
+
     def test_missing(self):
         self.manifest['paths'] = ['absent.json']
         self.put('manifest.json', self.manifest)
