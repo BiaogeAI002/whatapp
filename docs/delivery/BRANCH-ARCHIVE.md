@@ -10862,10 +10862,14 @@ RED（作者 BE）：developer/idempotency.py:72-73 的 409→400，锚点命中
 409 七格 = 稳定可补 3（sync 已交 ｜ platform-auth/mfa/…/confirm 重放已消费挑战 ｜ webhooks/provider 持锁）
          + 竞态 2（POST /conversations ｜ POST /tenants/{p}/support-access-requests）
          + 不可构造 1（PUT /file-uploads/{token}）
-         + 假阳性 1（POST /members/invitations：409 实际属 accept op，扫描器记到了 create op）
+         + 假阳性 1（POST /members/invitations）
 ⇒ 第一批剩余补测 = 2 格（platform-auth confirm 的 409、webhooks 持锁），不是 4 格
-⇒ v10 修掉假阳性后 409 reachable 95→94（gap 4→3）；两套口径不许混：
-   补完 3 格、v10 未落 = 95/91/4；补完 3 格、v10 已落 = 94/91/3
+【2026-11-28 更正 · Chief 指出 + BE2 实测】「假阳性」的机制不是「别的 op 的 409 被记到 create 头上」：
+  create 自己调 `_conflict_from_integrity`，该 helper 的 :69/:71 两分支查的是 **memberships** 表的唯一键，
+  而这次 INSERT 写的是 member_invitations（唯一键只有 token_hash，256-bit 随机）；:78 的 fallback 需
+  「租户行在预检之后被删」，全仓删 tenants 路径 = 0。**所以 v10（只动 401/403 判据）修不掉这格**；
+  95→94 属「第 15 项：兜底 IntegrityError 判据 + 分母拆分」落地后的**有效分母**（见 §295）。
+  两段不许混：补完 3 格 = `95/91/4`（reachable 口径）；第 15 项落地后 = `94/91/3`，且改称「有效分母」。
 ```
 
 **④ 三条留痕（Chief 要求，逐条照办）**
@@ -10882,6 +10886,51 @@ c) 分档写法：新四档 + 明写旧「稳定 7 格 / 6 op」作废，不许�
 ```
 
 **⑤ 文档刷新仍等第一批清完（剩 2 格）**：届时 §0.1 与 §0.4 一次改（409 用落地现跑的绝对值 + 四档表），不逐笔改。
+
+## §295 · 2026-11-28 12:05 · 409 第三笔落地（`957ec7c`→`80ab6d1`）；**门禁分母定 B 并改名「有效分母」**；`invitations` 定性改「仅直改库可达（not_run）」
+
+**① 落地（webhooks 持锁，双签）**
+
+```
+957ec7c（parent 6416cb7，单笔，dirty=0）→ 80ab6d1（merge rc=0）
+  1 文件 +85/−0：Service/tests/integration/conversations/test_409_webhook_identity_lock.py；产品面 0 行
+用例：测试侧先占 `GET_LOCK`（conversations/service.py:803，5s 超时）→ 入站 webhook 得 409
+双签：作者 测试QA（自测 + RED 已做）+ 测试QA2 独立树/独立库/独立 junit（1/0/0/0、EXIT=0、库已 DROP）
+六行：409 95/89/6 → 95/90/5（+1 covered）；其余五行不动
+下一个：879dc10（platform-auth confirm 重放，+123/−0）待 测试QA 独立计数，落地后 409 收盘 `95/91/4`
+```
+
+**② BE2 修正：`members/invitations` 的定性（推翻上一轮「结构不可构造」）**
+
+```
+机制：create 调用的 `_conflict_from_integrity` 里 :69/:71 查 memberships 唯一键（models.py:325-326），
+      本次 INSERT 写的是 member_invitations（唯一键仅 uq_member_invitations_hash(token_hash)，models.py:408，256-bit 随机）
+      :74-77 只把 fk_member_invitations_org / fk_memberships_org 映射 404；剩余 :78 fallback 需要
+      「租户行在预检之后被删」，而全仓 delete(Tenant) / DELETE FROM tenants = 0
+⇒ 定性：**仅直改库可达；能否在不破坏其它 FK 的前提下删掉 tenants 行：not_run**
+⇒ 不写「不可构造」，也不与 file-uploads 同档（那格连直改库都撞 CHECK）
+```
+
+**③ 门禁分母：选 B，主栏改名「有效分母」（不再叫 reachable）**
+
+```
+有效分母 = reachable_hard + fallback_qualified；扫描器必须同时打印三栏：hard / qualified / excluded
+  · hard、excluded 完全机械可算
+  · qualified 当前只有 2 格（privacy-requests/{p}/erase、/export），每格必须带行号证据 + 复查日期
+  · 扫描器输出只引用台账编号，**不在代码里写声明表**
+选 B 的理由（Chief）：选 A 会让 privacy 两格「有测试覆盖却不在分母里」，covered ≤ reachable 直接崩
+```
+
+**④ 第 15 项（兜底判据 + 分母拆分）排期与冻结验收**
+
+```
+排在 v10 之后；负责人 架构Arch 实现 + 后端BE2 影响面；依赖 v10 与 879dc10 落地
+验收：members/invitations 掉出有效分母（95→94）；privacy erase/export 两格保留在分母（qualified 栏）；
+      其余五码一个不动；脚本 sha 变；同一棵树两遍逐字节相同；四档分档表同步（invitations 从「假阳性」改「excluded」）
+影响面基线：剔 4 个兜底 helper → 409 reachable 95→92、covered 89→87（11 处调用点，见 §294 表）
+```
+
+**⑤ 文档刷新写法的硬约束**：v10 的 401 `+6`、403 `+5` 是**机械增量**；第 15 项是**分母重构**（并改称呼）；两者若同一次刷新出现，必须分段写，**不许合并成一句「六行变了」**。
 ```
 
 
