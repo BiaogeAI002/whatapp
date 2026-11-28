@@ -1,29 +1,29 @@
 # 负向覆盖：状态码「验收可用性」口径
 
-- 统计基准：**v11 判据（有效分母三栏；仓库内脚本 `f9623775bb1adb74…`、1146 行）**，数值在 `11128b9` 树上用仓库内脚本现跑，见 §0.1；**v8 数值（`@ 1eb40f8`：`401 189/189/0`、`404 123/121/2`、`409 87/84/3`）只作「判据修前」的历史从句保留**（见 §0.1 ⑥），不作为现值；§0.2 的版本对照是**同一棵树 `3c13a85`** 上的历史回算（v4 列用 v4 脚本 `682e05d6…` 重算，两列同源，列差可直接相减；`0da164c` 的 v4 值 `70/94/72/75` 只在 §7 作留痕）。契约权威源 `Service/contracts/openapi.lock.json`。
-- 脚本 sha256：v3 = `9a1a8388…`；v4 = `682e05d6…`；v5 = `31bc0a1b…`；v6 = `7e2fc22f83234f90949434051a875ab140dcd39a34a9f5d764b74abc0d0f3fbe`（历史）；v7 = `33672daa56cda07fef6839cd89f622040729027fde26e9cc96ba2c09b4362100`（历史）；v8 = `0512cacad50892deaed0b2fcd3c43e122236a5abed94b5cb49409624e0edc669`（**判据修前**；文件 sha 因两次「行为不变」的改动变过：`62cdbfc` 纯 docstring → `f32fa4de…`（AST 等价、输出逐字节 `d2680b0b…`），`ed83363` 才改判据 → v9）。**所以「文件 sha 不同」不等于「行为不同」：认行为要认 v 号，认文件要认 sha。**；v9 = `2591bedd802b109110597febe0f917f149b1d21396cee5b78830d04c32bd54a2`（`ed83363` · 781 行）；v10 = `ea1d3fe068b0f53328993cb70d16734d04b9c93bd00da83e22b910984d73817a`（`e584297` · 885 行）；**v11 = `f9623775bb1adb742c849e865985c7f3551004b2894e55b3232920c9f094052b`（现行 · `fb29557` · 1146 行；三栏）**。
+- 统计基准：**v11 判据（有效分母三栏；仓库内脚本 `f5a327d4793902fd…`、1149 行）**，数值在 `fced49c` 树上用仓库内脚本现跑，见 §0.1；**v8 数值（`@ 1eb40f8`：`401 189/189/0`、`404 123/121/2`、`409 87/84/3`）只作「判据修前」的历史从句保留**（见 §0.1 ⑥），不作为现值；§0.2 的版本对照是**同一棵树 `3c13a85`** 上的历史回算（v4 列用 v4 脚本 `682e05d6…` 重算，两列同源，列差可直接相减；`0da164c` 的 v4 值 `70/94/72/75` 只在 §7 作留痕）。契约权威源 `Service/contracts/openapi.lock.json`。
+- 脚本 sha256：v3 = `9a1a8388…`；v4 = `682e05d6…`；v5 = `31bc0a1b…`；v6 = `7e2fc22f83234f90949434051a875ab140dcd39a34a9f5d764b74abc0d0f3fbe`（历史）；v7 = `33672daa56cda07fef6839cd89f622040729027fde26e9cc96ba2c09b4362100`（历史）；v8 = `0512cacad50892deaed0b2fcd3c43e122236a5abed94b5cb49409624e0edc669`（**判据修前**；文件 sha 因两次「行为不变」的改动变过：`62cdbfc` 纯 docstring → `f32fa4de…`（AST 等价、输出逐字节 `d2680b0b…`），`ed83363` 才改判据 → v9）。**所以「文件 sha 不同」不等于「行为不同」：认行为要认 v 号，认文件要认 sha。**；v9 = `2591bedd802b109110597febe0f917f149b1d21396cee5b78830d04c32bd54a2`（`ed83363` · 781 行）；v10 = `ea1d3fe068b0f53328993cb70d16734d04b9c93bd00da83e22b910984d73817a`（`e584297` · 885 行）；**v11 = `f5a327d4793902fd00a644a41d41bd76a0ad6df476955cce1a10da1387b5a083`（现行 · `fb29557` · 1149 行；三栏）**。
 - **唯一扫描器**：`scripts/check_negative_coverage_status.py`（仓库内，只读）。本文件不维护第二套。
-- **口径版本**：v3 = 修复前脚本（`attr_urls` 缺陷，历史）；v4 = 修了 `attr_urls` 但 mark **不按方法匹配**（`682e05d6…`，历史）；v5 = v4 + 422 计数修正与 `--json` 的 `missing`/`covered_by`（`31bc0a1b…`；单独提交 `1583605` 作废）；v6 = v5 + 方法绑定（`METHOD /path`，`7e2fc22f…`，**历史**）；v7 = **字面优先**——字面请求路径只认字面 op，不被参数路由借用计数（`33672daa…`，历史）；**v8 = v7 + `+` 拼接解析不全即不记 + 死 helper 断言不计入 covered（`0512cacad5…`，判据修前）**；v9 = v8 + 递归切到被调方自己的模块上下文 + 按 import 别名跟随再导出 facade（最多 4 跳）（`2591bedd…`，`ed83363`）——分母变大，六行 reachable 全部上升、新翻出 9 格缺口（逐格定性见 §0.4）；**v10 = v9 + 依赖入口判据（decorator 与签名依赖都跟）（`ea1d3fe0…`，`e584297`，现行）——401 `193→199`、403 `186→191`，cbnr 401/403 归零**；**v11 = v10 + **有效分母三栏（hard / qualified / excluded）**+ qualified 台账 JSON 驱动（`f9623775…`，`fb29557`，现行）——409 `95→94`（`members/invitations` 落 excluded）、分母改称「有效分母」，其余五码不动**。v3→v4 的 covered 上升是统计口径修正；**v4→v6 的下降同样是口径修正**——同路径下 GET 的断言被记到 POST/DELETE 上。**同树收回：对 v4 基准 53 格，对 v5 基准 55 格**，两者不可混用（§0 表下逐码点名）。
+- **口径版本**：v3 = 修复前脚本（`attr_urls` 缺陷，历史）；v4 = 修了 `attr_urls` 但 mark **不按方法匹配**（`682e05d6…`，历史）；v5 = v4 + 422 计数修正与 `--json` 的 `missing`/`covered_by`（`31bc0a1b…`；单独提交 `1583605` 作废）；v6 = v5 + 方法绑定（`METHOD /path`，`7e2fc22f…`，**历史**）；v7 = **字面优先**——字面请求路径只认字面 op，不被参数路由借用计数（`33672daa…`，历史）；**v8 = v7 + `+` 拼接解析不全即不记 + 死 helper 断言不计入 covered（`0512cacad5…`，判据修前）**；v9 = v8 + 递归切到被调方自己的模块上下文 + 按 import 别名跟随再导出 facade（最多 4 跳）（`2591bedd…`，`ed83363`）——分母变大，六行 reachable 全部上升、新翻出 9 格缺口（逐格定性见 §0.4）；**v10 = v9 + 依赖入口判据（decorator 与签名依赖都跟）（`ea1d3fe0…`，`e584297`，现行）——401 `193→199`、403 `186→191`，cbnr 401/403 归零**；**v11 = v10 + **有效分母三栏（hard / qualified / excluded）**+ qualified 台账 JSON 驱动（`f5a327d4…`，`fb29557`，现行）——409 `95→94`（`members/invitations` 落 excluded）、分母改称「有效分母」，其余五码不动**。v3→v4 的 covered 上升是统计口径修正；**v4→v6 的下降同样是口径修正**——同路径下 GET 的断言被记到 POST/DELETE 上。**同树收回：对 v4 基准 53 格，对 v5 基准 55 格**，两者不可混用（§0 表下逐码点名）。
 - 目的：区分「契约里声明了某状态码」与「该 operation 运行时真的会返回它」，并固定**门禁分母用哪一个数**。
-- **数字会变，引用前必须现场跑**：本文件所有 covered / gap 都是**快照 @ `3c13a85`**，它们随每一批负向用例进 main 而变化（与产品代码无关），抄下来必然过期；**现行 §0.1 是 v11（@ `11128b9`，脚本 `f9623775…`），历史对照是 §0.2（@ `3c13a85`），两张都别当现值。**引用前一律现跑：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**脚本 sha 随版本变，跑之前先 `sha256sum` 一次**；现行 v11 = `f9623775…`），并标注你跑的那个 main SHA 与脚本 sha。**只有「声明 op」与「可达」两列可当口径常数。**
+- **数字会变，引用前必须现场跑**：本文件所有 covered / gap 都是**快照 @ `3c13a85`**，它们随每一批负向用例进 main 而变化（与产品代码无关），抄下来必然过期；**现行 §0.1 是 v11（@ `fced49c`，脚本 `f5a327d4…`），历史对照是 §0.2（@ `3c13a85`），两张都别当现值。**引用前一律现跑：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**脚本 sha 随版本变，跑之前先 `sha256sum` 一次**；现行 v11 = `f5a327d4…`），并标注你跑的那个 main SHA 与脚本 sha。**只有「声明 op」与「可达」两列可当口径常数。**
 - **行号绑定**：本文所有 `file:line` 都是**快照 @ `3c13a85` 上逐行实测**的行号（该快照与现行 main 的 `Service/app` 逐字相同；此后只有测试文件在尾部追加行，被引行未移动）。**引用行号必须带这个 SHA**——离开快照，行号就不可复现。2026-11-28 对本文 48 条引用做过一次审计（37 通过 / 11 错位，均为引用当时就落错行、非 main 漂移），11 条已按下述证据改正；审计原文见 `docs/quality/NEGATIVE-COVERAGE-CITATION-AUDIT.md`（文由文档Docs 出具，合并前以分支为准）。
 
 ## 0. 结论（先看这两张表）
 
-### 0.1 现行快照（**v11 判据 · 有效分母三栏** · 仓库内脚本 `f9623775…` · 树 `11128b9`）
+### 0.1 现行快照（**v11 判据 · 有效分母三栏** · 仓库内脚本 `f5a327d4…` · 树 `fced49c`）
 
 | 状态 | 声明 op | **有效分母（hard + qualified；excluded 不入）** | 已覆盖 | 缺口 | 可作操作级验收门禁？ |
 | --- | --- | --- | --- | --- | --- |
 | 428 | 40 | **40** | **40** | 0 | **能**（唯一全部可达的码） |
 | 401 | 203 | **199** | **199** | 0 | **能，但只算「认证守卫」一档**（v8 `189/189/0` → v9 `193/193/0` → **v10 `199/199/0`**：`+6` 来自依赖入口判据（签名依赖也跟），属**现跑事实、不作验收**，§298） |
 | 403 | 203 | **191** | **191** | 0 | **能，op 级**（权限串各不同）：v9 `186/186/0` → **v10 `191/191/0`**（`+5`，同上，§298） |
-| 404 | 203 | **128** | **124** | **4**（**全不可构造**，见 §0.4） | **仅这 128 个能** |
+| 404 | 203 | **128**（hard 124 + qualified 4） | **124** | **4**（**4 格已登记 qualified、gap 挂账不消**，见 §0.4） | **仅这 128 个能**（含 qualified 4 格） |
 | 409 | 203 | **94**（hard 92 + qualified 2） | **91** | **3**（**竞态 2 `not_run` / 不可构造 1**；excluded 1 格不入分母，见 §0.4） | **仅这 94 个能**（含 qualified 2 格）；且须分清版本冲突/业务冲突 |
 | 422 | 205 | **182** | **182** | 0 | **能，但只当「请求形状」门禁** |
 
-**这就是当前口径的实际值**：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**v11**，仓库内脚本 sha `f9623775bb1adb742c849e865985c7f3551004b2894e55b3232920c9f094052b`、1146 行；qualified 台账 `docs/quality/negative-coverage-qualified.json` sha `152c103c50162fa3e39bc2fe894817a7af08cfce4c5ee4546e353bdda6d84386`）在 `11128b9` 上现跑（本文作者，EXIT=0，输出 sha256 `85cc91e6…`，与架构Arch / 测试QA2 / 计划Plan 三路独立复跑同值）。**三栏：409 `hard 92 / qualified 2 / excluded 1`，其余五码 qualified=excluded=0。** v10 的 `+6 / +5` 与 v11 的 `95→94` 都只记现跑事实，不作验收结论。**v8 旧值 `401 189/189/0`、`404 123/121/2`、`409 87/84/3`（`@ 1eb40f8`，脚本 `0512cacad5…`）是判据修前的读数，只作历史从句保留，不可与新值混算 gap。** **任何用例合入后本表立刻过期**，要数按 §3.1 现跑并标 SHA。
+**这就是当前口径的实际值**：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**v11**，仓库内脚本 sha `f5a327d4793902fd00a644a41d41bd76a0ad6df476955cce1a10da1387b5a083`、1149 行；qualified 台账 `docs/quality/negative-coverage-qualified.json` sha `ca54fbba3419c762b4b40457ea69b694fcef2a9c4e70da2675bd48ca869d67a9`）在 `fced49c` 上现跑（本文作者；六行与 `fced49c` 逐位相同，三栏因 §303 登记 404 四格而变化，EXIT=0）。**三栏：404 `hard 124 / qualified 4`（§303 登记，gap 4 挂账不消）、409 `hard 92 / qualified 2 / excluded 1`，其余四码 qualified=excluded=0。** v10 的 `+6 / +5` 与 v11 的 `95→94` 都只记现跑事实，不作验收结论。**v8 旧值 `401 189/189/0`、`404 123/121/2`、`409 87/84/3`（`@ 1eb40f8`，脚本 `0512cacad5…`）是判据修前的读数，只作历史从句保留，不可与新值混算 gap。** **任何用例合入后本表立刻过期**，要数按 §3.1 现跑并标 SHA。
 
-**怎么读这张表（v11 · `@ 11128b9`）**：`401`、`403`、`422`、`428` **四个码清零**（`401` 的 3 格由 `fbf8e16`→`8ff39c4` 补齐，§293；`401/403` 在 v10 因依赖入口判据各 `+6/+5`，两者分母与覆盖同增、缺口仍 0）；`404` 缺 4 格、`409` 缺 3 格，**合计 7 格**，每格的可补性必须查 §0.4——否则会把 `7` 读成 7 个待补用例。**409 的三栏必须一起读**：`hard 92 + qualified 2 = 94` 是有效分母，`excluded 1`（`members/invitations` 409，只来自兜底 helper）**不入分母**；原 7 格四档：**交付 3 格（sync / webhooks / platform-confirm 重放）、竞态 2 格 `not_run`、不可构造 1 格、仅直改库可达 1 格 → 现落 excluded**。**404 四格另计、全不可构造**。下面这段是 **v8 旧格**的定性（二格 404 + 三格 409），**仍然有效**；v9 新转入的 9 格（401 三、404 二、409 四）见 §0.4，依据见 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md` §9：404 两格是「会话所属 `tenants` 行被删」——`GET /domains`（`identity/services/tenant_admin.py:344-347`）与 `POST /settings/branding/defaults`（`settings/service.py:613-614`），而产品面租户只有禁用/归档、无删除路径；409 三格必须分开定性，不许合成一句「待写用例」：`PUT /file-uploads/{token}` **产品面不可达**（`store_upload` 只取 `status='pending_upload'` 的行，`files/service.py:574-583`；而 `chk_files_upload_terminal_shape`（`files/models.py:90-104`）对该分支（`:93-96`）要求 `upload_expires_at IS NOT NULL`，因此 `:590-595` 的 409 需先绕过该 CHECK，**常规直改库同样会被拒**）；`POST /conversations` **仅竞态窗口可达**（`ensure_conversation`（`:307`）先查既有行、命中即返回（`:340-341`），409 只在 `IntegrityError` 后回读仍无行时抛（`:354` → `:364-365`））；`POST /tenants/{id}/support-access-requests` **仅并发窗口可达**——直改库实测 401 `AUTH_REQUIRED`、产品面无删除平台成员接口。原列在本节的 `POST /connections/{id}/onboarding`（`connections/service.py:1122-1123`）已由 `9a8283b` 覆盖出队，但构造是直改库（直接 UPDATE 置 `active`、绕过 `_transition`、不写 intent），**产品路径仍不可达**，§9 条目保留、仅改措辞。
+**怎么读这张表（v11 · `@ fced49c`）**：`401`、`403`、`422`、`428` **四个码清零**（`401` 的 3 格由 `fbf8e16`→`8ff39c4` 补齐，§293；`401/403` 在 v10 因依赖入口判据各 `+6/+5`，两者分母与覆盖同增、缺口仍 0）；`404` 缺 4 格、`409` 缺 3 格，**合计 7 格**，每格的可补性必须查 §0.4——否则会把 `7` 读成 7 个待补用例。**409 的三栏必须一起读**：`hard 92 + qualified 2 = 94` 是有效分母，`excluded 1`（`members/invitations` 409，只来自兜底 helper）**不入分母**；原 7 格四档：**交付 3 格（sync / webhooks / platform-confirm 重放）、竞态 2 格 `not_run`、不可构造 1 格、仅直改库可达 1 格 → 现落 excluded**。**404 四格另计、全不可构造**。下面这段是 **v8 旧格**的定性（二格 404 + 三格 409），**仍然有效**；v9 新转入的 9 格（401 三、404 二、409 四）见 §0.4，依据见 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md` §9：404 两格是「会话所属 `tenants` 行被删」——`GET /domains`（`identity/services/tenant_admin.py:344-347`）与 `POST /settings/branding/defaults`（`settings/service.py:613-614`），而产品面租户只有禁用/归档、无删除路径；409 三格必须分开定性，不许合成一句「待写用例」：`PUT /file-uploads/{token}` **产品面不可达**（`store_upload` 只取 `status='pending_upload'` 的行，`files/service.py:574-583`；而 `chk_files_upload_terminal_shape`（`files/models.py:90-104`）对该分支（`:93-96`）要求 `upload_expires_at IS NOT NULL`，因此 `:590-595` 的 409 需先绕过该 CHECK，**常规直改库同样会被拒**）；`POST /conversations` **仅竞态窗口可达**（`ensure_conversation`（`:307`）先查既有行、命中即返回（`:340-341`），409 只在 `IntegrityError` 后回读仍无行时抛（`:354` → `:364-365`））；`POST /tenants/{id}/support-access-requests` **仅并发窗口可达**——直改库实测 401 `AUTH_REQUIRED`、产品面无删除平台成员接口。原列在本节的 `POST /connections/{id}/onboarding`（`connections/service.py:1122-1123`）已由 `9a8283b` 覆盖出队，但构造是直改库（直接 UPDATE 置 `active`、绕过 `_transition`、不写 intent），**产品路径仍不可达**，§9 条目保留、仅改措辞。
 
 **两条口径限定（v9 起，别再按 v8 读法引用本表）**：① 「可达上限」是**按扫描器口径**说的。**注意：v8 那句「ctx 不变、只覆盖入口文件第一跳」从 v9 起已不成立**——v9 递归切到被调方自己的模块上下文并按 import 别名跟随再导出 facade（最多 4 跳），v10 再跟依赖入口（decorator 与签名依赖一起跟）；**残留低估只剩 scheme `auto_error` 一类**。以下是 **v8 时代的例子，只作对照**（当时跨包出口既不计入可达也不计入覆盖）：`POST /messages/{id}/attachment-tickets` 的 409 在 `conversations/api.py:369` 调用的 `files/downloads.py:311`，**当时**该 op 在全份扫描输出里出现 0 次，既非 covered 也非 missing。**v9 起跨包跟随已生效，该 op 现在算不算可达/覆盖必须现跑 §3.1 核实，本句不作现值。**② `covered` 只表示「有该方法的断言命中该 op」，**不表示断言对该 op 的第一道门敏感**——`9a8283b` 的 A 组 RED 里，另两格把 `downloads.py:311` 改成恒假后仍绿，因为策略层还有同 `code`/同 `message` 的第二道 409 兜住；要证明敏感只能改坏第一道门看它红不红。
 
@@ -81,9 +81,15 @@
 
 ### 0.4 缺口与三栏逐格定性（人工档；分档不进扫描器输出，`qualified` 由 JSON 驱动）
 
-**当前 `@ 11128b9`：六行 = `199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0`；三栏只有 409 非零（hard 92 / qualified 2 / excluded 1）。缺口合计 7 格（404 四 + 409 三）**——把 `7` 读成 7 个待补用例是错的，逐格见下。
+**当前 `@ fced49c`（§303 登记后）：六行 = `199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0`（一个数没变）；三栏非零的是 404（hard 124 / qualified 4）与 409（hard 92 / qualified 2 / excluded 1）。缺口合计 7 格（404 四 + 409 三）**——把 `7` 读成 7 个待补用例是错的，逐格见下。
 
-**① 404（4 格，全不可构造）**：`POST /contact-imports/manual`（`identity/services/jobs.py:139`，同事务刚 commit 的行再查必命中）、`POST /tenants`（`settings/registry.py:132`，传的是注册表固定项）、`GET /domains`（`identity/services/tenant_admin.py:346`，session 租户必存在）、`POST /settings/branding/defaults`（`settings/service.py:614`，租户必存在）。**写不出用例；只能 mock 内部实现，禁止硬造。404 的 excluded 笔另排 v11 之后的 404 专项，不并进 409 三栏。**
+**① 404（4 格：已全部登记 `qualified`，`gap 4` 挂账不消）**：按 §303 定案，这 4 格**不改数字、也不消 gap**——`qualified` 的语义是「保留在分母、人工认定产品面构造不出」，所以 404 仍是 `128/124/4`（`hard 124 + qualified 4`）。**把 gap 4 改小只有一种办法：把格移出分母，那等于把「契约声明了该码、产品面却到不了」这个事实藏起来，不做。** 三格机制**互不相同**，文档里不许合成一句「字面量 + 自读两类」：
+
+- **会话租户不变量（无删除路径）**×2：`GET /domains`（404 源 `identity/services/tenant_admin.py:346`；handler `platform_tenants_api.py:343`，tenant 只来自 session）、`POST /settings/branding/defaults`（404 源 `settings/service.py:614`；handler `settings/api.py:270`，tenant 来自 M 会话）。全仓 `delete(Tenant)` / `DELETE FROM tenants` = 0 命中，所以「租户不存在」在产品面造不出来。
+- **同事务自读**：`POST /contact-imports/manual`（404 源 `identity/services/jobs.py:139`；`contact_imports/service.py:450` 先 commit、`:470` 同一请求回读该行）——刚提交的行必命中；全仓无 `JobRun` 删除路径。
+- **字面量实参**：`POST /tenants`（404 源 `settings/registry.py:132`；`registry.py:126` 的 `NAMESPACES` 只含 `branding`，`settings/service.py:156` 传的就是字面量 `"branding"`）——`namespace_spec` 恒不返回 `None`，静态不可达。
+
+**写不出用例；只能 mock 内部实现，禁止硬造。** 404 的 `excluded` 判据（污点分析那类）**不做**——静态误判会造出假覆盖，比留着 gap 更糟；本节的登记走人工 + JSON + fail-closed，不新增静态规则。
 
 **② 409 原 7 格四档**（SHAb / RED 锚点 / 还原值来自测试QA 与计划Plan 回执；**本文作者未重跑任何一条 RED**）：
 
@@ -97,14 +103,18 @@
 | **不可构造 1 格** | `PUT /file-uploads/{token}` | `files/service.py:590-595`：要求 `upload_expires_at IS NULL`，而两个创建点 `:422`/`:489` 都写 expires ⇒ **连直改库都撞 CHECK** |
 | **excluded 1 格**（**不入分母**） | `POST /members/invitations` 409 | 只来自兜底 helper：`identity/services/invitations.py:70/72/78`（扫描器打印的 `sources`）。原定性「仅直改库可达、`not_run`」**保留为历史从句**；v11 起这格按 excluded 处理、不进有效分母。**另记归因错位**：该 op 的 create 路径 HTTP 面实测是 **202**，真 409 出现在 **accept** op |
 
-**③ qualified 2 格（不计缺口，计入有效分母）**：数据源是 `docs/quality/negative-coverage-qualified.json`（sha `152c103c…`），扫描器**只读它**、并打印 `ledger_ref`；代码里不写声明表。
+**③ qualified 6 格（2 格 privacy 409 + 4 格 404；不计缺口，但计入有效分母）**：数据源是 `docs/quality/negative-coverage-qualified.json`，扫描器**只读它**、并打印 `ledger_ref`；代码里不写声明表。**qualified 只保分母**：它不改变 `covered`，也不消 `gap`——404 登记后仍 `128/124/4`，`gap 4` 照挂。
 
 | op | evidence（JSON 内的 `file:line`） | review_date | reviewer | ledger_ref | recheck_days |
 | --- | --- | --- | --- | --- | --- |
 | `GET /privacy-requests/{p}/erase` 409 | `privacy/service.py:558` / `:560` / `:563` | 2026-11-28 | 架构Arch | §295③ | 30 |
 | `GET /privacy-requests/{p}/export` 409 | `privacy/service.py:456` / `:458` / `:468` | 2026-11-28 | 架构Arch | §295③ | 30 |
+| `GET /domains` 404 | `identity/services/tenant_admin.py:346` / `identity/platform_tenants_api.py:343` | 2026-11-28 | 测试QA2 | §303 | 30 |
+| `POST /settings/branding/defaults` 404 | `settings/service.py:614` / `settings/api.py:270` | 2026-11-28 | 测试QA2 | §303 | 30 |
+| `POST /contact-imports/manual` 404 | `identity/services/jobs.py:139` / `contact_imports/service.py:450` / `:470` | 2026-11-28 | 测试QA2 | §303 | 30 |
+| `POST /tenants` 404 | `settings/registry.py:132` / `:126` / `settings/service.py:156` | 2026-11-28 | 测试QA2 | §303 | 30 |
 
-**复查义务**：`recheck_days=30` ⇒ 2026-12-28 前必须复核；过期、evidence 行号越界、或该 op 已不在可达集，扫描器一律 `EXIT=2`（见 §4-5）。
+**复查义务**：`recheck_days=30` ⇒ 2026-12-28 前必须复核；过期、evidence 行号越界、或该 op 已不在可达集，扫描器一律 `EXIT=2`（见 §4-5）。**qualified ⊆ hard** 是扫描器的硬约束（口径①）：登记一个不在可达集的 op 会直接 exit 2。
 
 **三条判据（引用本节必须一起带）**：
 
@@ -150,7 +160,7 @@
 - 门禁：按 id 读/改/删类 op + 不存在的 id。
 - **不可达的 80 个**（203 − 123）在共享样板里声明了 404 但代码没有 404 分支——**不许为它们写用例**。
 
-### 2.5 409 `CONFLICT` / `VERSION_CONFLICT`（**v11 有效分母 `94 / 91 / 3 @ 11128b9`**，三栏 `hard 92 / qualified 2 / excluded 1`；**三段演进别混算**：v9 判据 `95 / 88 / 7` → v10 机械增量 `95 / 91 / 4` → **v11 分母重构 `94 / 91 / 3`**（`members/invitations` 落 excluded，分母改称有效分母）；更早 v8 `87/84/3 @ 466acac`、v6 同树 `77/10 @ 3c13a85`、v4 同树 79/8——**旧值只作历史从句**。原 7 格四档：**已交付 3 格**（`message-templates/sync`→`385503e`、`webhooks/provider/{p}`→`80ab6d1`、`platform-auth/mfa/…/confirm` 重放→`4a4ae9d`）、**竞态 2 格 `not_run`**、**不可构造 1 格**（`PUT /file-uploads/{token}`）、**excluded 1 格**（`members/invitations`，不入分母）——逐格见 §0.4）
+### 2.5 409 `CONFLICT` / `VERSION_CONFLICT`（**v11 有效分母 `94 / 91 / 3 @ fced49c`**，三栏 `hard 92 / qualified 2 / excluded 1`；**三段演进别混算**：v9 判据 `95 / 88 / 7` → v10 机械增量 `95 / 91 / 4` → **v11 分母重构 `94 / 91 / 3`**（`members/invitations` 落 excluded，分母改称有效分母）；更早 v8 `87/84/3 @ 466acac`、v6 同树 `77/10 @ 3c13a85`、v4 同树 79/8——**旧值只作历史从句**。原 7 格四档：**已交付 3 格**（`message-templates/sync`→`385503e`、`webhooks/provider/{p}`→`80ab6d1`、`platform-auth/mfa/…/confirm` 重放→`4a4ae9d`）、**竞态 2 格 `not_run`**、**不可构造 1 格**（`PUT /file-uploads/{token}`）、**excluded 1 格**（`members/invitations`，不入分母）——逐格见 §0.4）
 - **10 个缺口里有 2 个是 v6 方法绑定后从「已覆盖」打回的真缺口**：`DELETE /api/v1/announcements/{id}`（`announcements/service.py:551`，`stop_announcement` 里 `row.version != expected_version` → 409；现有 409 只在 PATCH `test_announcements_api.py:190`，DELETE 只跑过正确版本（`:193-196`，断言 `:197`））、`DELETE /api/v1/keyword-rules/{id}`（`keywords/service.py:1095`，`disable_keyword_rule` 同形态；现有 409 在 PATCH `test_keyword_api.py:327`，DELETE 用 `version=2` 直接 204）。两条都用「过期 `If-Match` + DELETE」构造，**已由后端BE 补齐（现 84/3 @ `466acac`，这两格已覆盖；余 3 格按可达上限处理，逐格定性见 §0.1 注与 §9）**。
 - 可达：handler 调用链里存在 `status_code=409`。
 - 门禁：写清是哪一类——**版本冲突**（过期 `If-Match` → `VERSION_CONFLICT`，先有 428 前置）或**业务冲突**（唯一键/状态机/解密失败等）。
@@ -183,9 +193,9 @@ cd <repo> && TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py
 
 ```bash
 cd <repo> && TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py
-# v11 @ 11128b9 现跑：六行 199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0
-#                  三栏 409 hard 92 / qualified 2 / excluded 1，其余五码 qualified=excluded=0
-# qualified 数据：docs/quality/negative-coverage-qualified.json（sha 152c103c…，2 条 privacy）
+# v11 @ fced49c 现跑：六行 199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0
+#                  三栏 404 hard 124 / qualified 4；409 hard 92 / qualified 2 / excluded 1；其余四码全 0
+# qualified 数据：docs/quality/negative-coverage-qualified.json（sha ca54fbba…，2 条 privacy）
 ```
 
 **合格判据**：① 两遍 stdout 逐字节相同（v11 三路独立复跑同 sha `85cc91e6…`）；② `qualified 明细` 与 JSON 逐条一致；③ JSON 被改坏时必须 `EXIT=2`（七类见 §4-5），空 `entries: []` 必须 `EXIT=0` 且显式打印 `qualified=0`。
@@ -233,10 +243,10 @@ git diff --stat -- Service/app   # 必须为空
 **10/10 真实可达**（`GET /contact-imports/{id}/rows` 的 409 来自 `_row_view` 号码快照解密失败，非误报）。结论：123/87 对，59/49 是漏报。
 
 **分母与人工确认（写死）**：
-1. **门禁分母 = 有效分母 = hard + qualified（v11 现行）**：v11（脚本 `f9623775…`，`@ 11128b9`）实测 404=128、409=94（hard 92 + qualified 2）、401=199、403=191、422=182、428=40；**excluded 不入分母**（409 excluded 1 = `members/invitations`）。历史：v10 为 409=95（无三栏）、v9 为 401=193/403=186、v8 及以前 404=123/409=87/401=189——**旧值一律作历史从句**。注意与下一条不矛盾：reachable 仍有**两个方向**的误差——低估（跨包/facade/依赖入口收不到，v9、v10 已逐步收窄）与高估（死分支被算进分母，即下一条），两者不能相互抵消；所以「分母更接近真实」不等于「它是精确值」：门禁按有效分母 + 逐条人工链确认，**「能不能写用例」另按 §0.4 逐格判**。
+1. **门禁分母 = 有效分母 = hard + qualified（v11 现行）**：v11（脚本 `f5a327d4…`，`@ fced49c`）实测 404=128、409=94（hard 92 + qualified 2）、401=199、403=191、422=182、428=40；**excluded 不入分母**（409 excluded 1 = `members/invitations`）。历史：v10 为 409=95（无三栏）、v9 为 401=193/403=186、v8 及以前 404=123/409=87/401=189——**旧值一律作历史从句**。注意与下一条不矛盾：reachable 仍有**两个方向**的误差——低估（跨包/facade/依赖入口收不到，v9、v10 已逐步收窄）与高估（死分支被算进分母，即下一条），两者不能相互抵消；所以「分母更接近真实」不等于「它是精确值」：门禁按有效分母 + 逐条人工链确认，**「能不能写用例」另按 §0.4 逐格判**。
 2. reachable 是**上界**（文本调用图会把死分支算进去）：每个要当门禁的 gap op 必须附一条人工链确认（handler → … → raise 的文件:行）；确认不可达的从名单剔除并记台账，不动扫描器。
 3. 扫描器的 `covered_but_not_reachable` **不进分母、也不抵扣**（@`79153c2`：404=8、409=32、401=2、403=2）：可能是动态 URL 的扫描盲区（保留），也可能是假覆盖（剔除），逐条人工判。注意旧副本 `/var/tmp/chief-covst-db03dad1.py` 对同一棵树给的是 404=49/409=80，**那是另一个计数口径，已作废**；以仓库脚本为准。
-4. **qualified 的准入与失效**：条目只能来自 `docs/quality/negative-coverage-qualified.json`（字段 `op` / `status` / `evidence` / `review_date` / `reviewer` / `ledger_ref` / `recheck_days`），每格必须有 `evidence` 的 `file:line` 与 `ledger_ref` 台账编号，超过 `recheck_days` 视为过期。扫描器**只读该文件**、打印台账编号，代码里不写声明表；这样三栏能机器复算。
+4. **qualified 的准入与失效**：条目只能来自 `docs/quality/negative-coverage-qualified.json`（字段 `op` / `status` / `evidence` / `review_date` / `reviewer` / `ledger_ref` / `recheck_days`），每格必须有 `evidence` 的 `file:line` 与 `ledger_ref` 台账编号，超过 `recheck_days` 视为过期。扫描器**只读该文件**、打印台账编号，代码里不写声明表；这样三栏能机器复算。**qualified 只保分母**：它不改变 `covered`、也不消 `gap`——404 四格登记后仍是 `128/124/4`（`hard 124 + qualified 4`），gap 4 照挂；要让 gap 变小只能把格移出分母，那等于把事实藏起来，不做。
 5. **fail-closed（七类全部 `EXIT=2`）**：缺文件 / 缺字段 / `evidence` 行号越界 / 复查过期 / 该 op 不在 lock / 不在可达集 / 与 excluded 冲突。**`entries: []` 是合法状态（`EXIT=0`）**，扫描器会显式打印 `qualified=0（entries: [] 合法状态；fail-closed 检查已执行、未静默跳过）`——「空」与「没跑」必须能分辨，所以空集不许静默。
 
 ## 5. 现有批次怎么判
@@ -267,7 +277,7 @@ git diff --stat -- Service/app   # 必须为空
 | **v8** | v7 + `+` 拼接不全即不记、死 helper 断言不计入（`0512cacad5…`） | 同 §0.1（`@ 1eb40f8`：`189/186/121/83/182/40`）；之后须现跑 | 判据修前 |
 | v9 | v8 + 递归切被调方 ctx + 跟随再导出 facade（最多 4 跳）（`2591bedd…`） | `@ 0eb73cb`：`193/193/0 · 186/186/0 · 128/124/4 · 95/91/4 · 182/182/0 · 40/40/0` | 历史（翻出 9 格缺口，逐格定性见 §0.4） |
 | v10 | v9 + 依赖入口判据（decorator 与签名依赖都跟）（`ea1d3fe0…`） | `@ 3e7f89b`：`199/199/0 · 191/191/0 · 128/124/4 · 95/91/4 · 182/182/0 · 40/40/0`；cbnr 401/403 归零 | 历史 |
-| **v11** | v10 + **有效分母三栏** + qualified 台账 JSON（`f9623775…`/1146 行） | `@ 11128b9`：`199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0`；三栏 409 `hard 92 / qualified 2 / excluded 1` | **现行** |
+| **v11** | v10 + **有效分母三栏** + qualified 台账 JSON（`f5a327d4…`/1149 行）。**注**：后续 `03ca444`（merge `c3a9b6b`）只把三句口径说明写进输出、**不动任何数字**，脚本 sha 由 `f9623775…`/1146 变为 `f5a327d4…`/1149；同一笔之后 JSON 加入 404 四格（§303），sha 由 `152c103c…` 变为 `ca54fbba…` | `@ fced49c`：`199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0`；三栏 404 `hard 124 / qualified 4`、409 `hard 92 / qualified 2 / excluded 1` | **现行** |
 
 - v4 在 `0da164c` 上是 `401 70 / 403 94 / 404 72 / 409 75 / 422 54 / 428 40`（与 `010fb11`、`69cbdd6` 同值，Service 面 0 行）；**同一棵树 `3c13a85` 上用 v4 脚本重算则是 `70/97/72/79/54/40`**——两组不同源，不得相减。早期副本的 67/70 只作历史记录。
 - v6 已在 `3c13a85` 上复现六行（见 §3.1）；v5 单独版 `1583605` 作废，其修复已被 v6 含入。v6 的 mark 键形是 `METHOD /path`，值 nodeid 集合。

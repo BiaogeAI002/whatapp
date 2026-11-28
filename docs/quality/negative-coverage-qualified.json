@@ -30,6 +30,64 @@
    "reviewer": "架构Arch",
    "ledger_ref": "§295③",
    "recheck_days": 30
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/domains",
+   "status": 404,
+   "review_date": "2026-11-28",
+   "reviewer": "测试QA2",
+   "ledger_ref": "§303",
+   "recheck_days": 30,
+   "reason": "404 是『会话租户不存在』不变量：M 面 tenant 只来自 session（platform_tenants_api.get_my_domains 明确不接受 body/query 指定租户），而全仓无 Tenant 删除路径（grep delete(Tenant) / DELETE FROM tenants = 0）；同一 raise 在 P 面已覆盖（test_404_platform_tenants.py:82-95）。按 §303 记 qualified、保留在分母，404 gap 4 挂账不消。",
+   "evidence": [
+    "Service/app/modules/identity/services/tenant_admin.py:346",
+    "Service/app/modules/identity/platform_tenants_api.py:343"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/settings/branding/defaults",
+   "status": 404,
+   "review_date": "2026-11-28",
+   "reviewer": "测试QA2",
+   "ledger_ref": "§303",
+   "recheck_days": 30,
+   "reason": "404 是同一类『会话租户不存在』不变量：restore_defaults 在 tenant 缺失时抛 404，而 M 面 tenant_id 只来自 _context 会话；无删除路径 ⇒ 产品面不可构造。按 §303 记 qualified、保留在分母。",
+   "evidence": [
+    "Service/app/modules/settings/service.py:614",
+    "Service/app/modules/settings/api.py:270"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/contact-imports/manual",
+   "status": 404,
+   "review_date": "2026-11-28",
+   "reviewer": "测试QA2",
+   "ledger_ref": "§303",
+   "recheck_days": 30,
+   "reason": "404 是『同事务自读』：create_manual_import 先 commit（service.py:450），再在同一请求内 job_svc.get_job 回读该行（:470）；刚提交的行必命中，且全仓无 JobRun 删除路径。产品面不可构造，按 §303 记 qualified、保留在分母。",
+   "evidence": [
+    "Service/app/modules/identity/services/jobs.py:139",
+    "Service/app/modules/contact_imports/service.py:450",
+    "Service/app/modules/contact_imports/service.py:470"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/tenants",
+   "status": 404,
+   "review_date": "2026-11-28",
+   "reviewer": "测试QA2",
+   "ledger_ref": "§303",
+   "recheck_days": 30,
+   "reason": "404 是『字面量实参恒命中注册表』：create_tenant → initialize_namespace_defaults 传入的是 settings/service.py:156 的字面量 \"branding\"，而 registry.py:126 的 NAMESPACES 只含 branding 一项 ⇒ namespace_spec 恒不返回 None。静态不可达，按 §303 记 qualified、保留在分母。",
+   "evidence": [
+    "Service/app/modules/settings/registry.py:132",
+    "Service/app/modules/settings/registry.py:126",
+    "Service/app/modules/settings/service.py:156"
+   ]
   }
  ]
 }
