@@ -186,3 +186,33 @@ def test_transfer_requires_membership_id(client, quick_reply_setup):
         headers=headers,
     )
     _assert_validation_failed(response, "id")
+
+
+def test_legal_shape_reaches_permission_layer_positive_control(client, quick_reply_setup):
+    """正控：同一 actor 发**合法形状**请求 → 403 FORBIDDEN，而不是 422。
+
+    这个文件没有正控断言，本条补的就是它，证两件事：
+      ① 上面那些 422 确实来自**形状校验**，不是「路由不存在」或「权限先返回」；
+      ② 合法形状能穿过参数校验层，到达 handler 体内的 `_guard(...)`。
+
+    说明（避免被读成「端点 2xx 没人测」）：本夹具的 actor 只带 quick_replies 权限，
+    不带 `visitor_conversations.*`，所以这里不可能出现 2xx；2xx 正控在
+    `tests/integration/web_support/` 侧（`test_403_visitor_conversations_part2.py` 等
+    有 200 断言），本文件只钉「形状层」这一段。
+    """
+    actor = quick_reply_setup["switch"](quick_reply_setup["actors"]["writer_a"])
+    headers = _headers(actor["csrf"])
+
+    listed = client.get(
+        "/api/v1/visitor-conversations?limit=20",
+        headers=headers,
+    )
+    assert listed.status_code == 403, listed.text
+    assert listed.json()["error"]["code"] == "FORBIDDEN", listed.text
+
+    detail = client.get(
+        "/api/v1/visitor-conversations/00000000-0000-4000-8000-000000000000",
+        headers=headers,
+    )
+    assert detail.status_code == 403, detail.text
+    assert detail.json()["error"]["code"] == "FORBIDDEN", detail.text
