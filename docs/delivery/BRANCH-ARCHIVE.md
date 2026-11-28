@@ -9664,8 +9664,13 @@ QA 回执写「7 处」，应是按调用点计数 —— 两种口径都记，�
 ③-1 「status 与 code 断的是同一响应」只到**未证伪**：别名（payload = response.json()）让自动比对出了 119 条假阳性，
      QA 未人工逐条消 —— 所以不能写成「已证明断的是同一个响应对象」
 ③-2 脚本不做控制流分析：断言写在 if 之后的情况判不出来（本目录抽样都是直线执行）
-③-3 口径差两处，待 QA 确认、不改结论：她报 39 个文件，我 `git ls-files 'validation/**/test_*.py'` 数到 37
-     （validation 下 .py 共 56，含 helper/conftest）；用例数 172 两边一致（`def test_` 计数）
+③-3 口径差两处，**已由 QA 闭环，以她的数为准**（我核过三法，属实）：
+     · 文件数 **39**（我先前报 37 是我 glob 的错，不是档案差异）：`git ls-files 'validation/**/test_*.py'` = 37，
+       因为 `**/` 在 git pathspec 里要求**至少一层目录**，validation 顶层的 2 个文件被静默排除
+       （test_422_malformed_shapes.py、test_quick_replies_422_collection.py）；两种写法相加 = 39、`find` = 39
+     · `in (200, 201)`：**字面 2 处**（test_conversations_422.py:47 的 `_create_conversation` 与 :81）
+       / **经由 helper 命中 7 个用例**（6 个用 `_create_conversation` + 1 个直接断 `allowed`）—— 粒度不同，两个数都留
+     · 用例数 172 三方一致（`def test_` 计数）
 ```
 
 **④ 判据**
@@ -9674,6 +9679,10 @@ QA 回执写「7 处」，应是按调用点计数 —— 两种口径都记，�
 ④-1 「0 弱断言」这种结论必须同时报方法与局限，否则会被读成「已全面验证」；
      本笔的价值一半在数字、一半在「哪些没覆盖」
 ④-2 审计脚本要留档（audit.py / audit2.py），否则「AST 还是 grep」只能靠人信
+④-3**（Chief 点名单独立条）`**/` 在 git pathspec 里要求至少一层目录**：用它数「某目录下全部文件」会**静默漏掉顶层**，
+     输出看起来完全正常。可靠做法是三法对照：`git ls-files '<dir>/**/x'` + `git ls-files '<dir>/x' '<dir>/*/x'` + `find`。
+     与它同族的两条已入库：集合比对两侧都为空也算通过（2026-11-27）、`grep -v "import"` 把全部 import 行滤掉得 0（Chief 自陈）。
+     共同点：**少算了，但输出正常** —— 这类错只能靠第二条独立路径发现，靠看得更仔细没用。
 ```
 
 ## §273 · 2026-11-28 08:31 · 判据：快照类文档的刷新时机（选 A，不接 `docs-check`）
