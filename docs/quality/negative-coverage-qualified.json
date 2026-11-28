@@ -1,0 +1,35 @@
+{
+ "version": 1,
+ "entries": [
+  {
+   "method": "GET",
+   "path": "/api/v1/privacy-requests/{param}/erase",
+   "status": 409,
+   "reason": "409 只由『错 action / 未入执行队列 / Job 行缺失』防御分支产生，正常业务流程不会用擦除视图去查非擦除请求；按 §295③ 记 qualified，保留在分母",
+   "evidence": [
+    "Service/app/modules/privacy/service.py:558",
+    "Service/app/modules/privacy/service.py:560",
+    "Service/app/modules/privacy/service.py:563"
+   ],
+   "review_date": "2026-11-28",
+   "reviewer": "架构Arch",
+   "ledger_ref": "§295③",
+   "recheck_days": 30
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/privacy-requests/{param}/export",
+   "status": 409,
+   "reason": "409 只由『错 action / 未入执行队列 / 工件缺失』防御分支产生，正常业务流程不会用导出视图去查非导出请求；按 §295③ 记 qualified，保留在分母",
+   "evidence": [
+    "Service/app/modules/privacy/service.py:456",
+    "Service/app/modules/privacy/service.py:458",
+    "Service/app/modules/privacy/service.py:468"
+   ],
+   "review_date": "2026-11-28",
+   "reviewer": "架构Arch",
+   "ledger_ref": "§295③",
+   "recheck_days": 30
+  }
+ ]
+}

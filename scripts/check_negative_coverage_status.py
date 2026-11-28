@@ -28,6 +28,19 @@
 v10：依赖入口补全——签名上的 `Depends/Security`（default 与 `Annotated` 元数据）计入可达，
     decorator 依赖支持 `Security` 且跨包解析；路由挂载前缀改从 `app/main.py` 的
     `include_router(..., prefix=...)` 推导，`/health`、`/version` 不再被硬拼成 `/api/v1/...`。
+v11：三栏口径。有效分母 = hard + qualified，excluded 不入门禁：
+    · hard    = 可达集里没有经过兜底 helper（`IntegrityError -> ServiceError` 的包装，
+                判据是「返回 ServiceError 且形参带 IntegrityError 注解」，不看函数名）的格子；
+    · excluded= 只靠兜底 helper 才可达的格子（不写用例、不进门禁）；
+    · qualified = 人工认定的防御分支，清单在 `docs/quality/negative-coverage-qualified.json`
+                （method/path/status/reason/evidence/review_date/reviewer/ledger_ref/
+                recheck_days；代码里不写声明表，qualify 只读这个数据文件）。
+    fail-closed：清单缺失/不可解析/字段不全/重复/method·path 形状不对/复查过期/
+    evidence 行号越界/op 不在 lock/已不在可达集/与 excluded 冲突，一律打印
+    QUALIFIED-INVALID 并以 **exit 2** 退出，防改名后静默漂移；`entries: []` 是合法状态，
+    正常退出且必须显式打印一行 `qualified=0`（既不当错误，也不静默）。
+    同时修 `_universe_for`：本模块 def 优先于同目录同名 sibling（`setdefault`），
+    归因行号不再串到别的模块（计数不变，来源集合变）。
 
 v8：`+` 拼接任一侧解析为空即整条不记（防「只剩左半」的错绑）；只有能从 test_ 函数直接追到的
     同文件 helper 断言才计入 covered（死 helper 不算）。
@@ -44,6 +57,7 @@ v6：覆盖匹配把**请求方法**一起比（此前只比路径段，会把 G
 
 import ast
 import collections
+import datetime
 import json
 import os
 import re
@@ -530,6 +544,10 @@ def _universe_for(dotted):
 
     存「所属模块」是为了递归时能切到被调方自己的上下文；旧版只存函数节点、
     递归时沿用调用方 ctx，第二跳跨包与再导出 facade 因此解析不到。
+
+    v11：本模块自己的 def **优先**，sibling 只补本模块没有的名字（`setdefault`）。
+    旧版无条件用 sibling 覆盖，会把同名 helper 串到别的模块（如 four
+    `_conflict_from_integrity` 全部落到 roles.py），归因行号因此记错。
     """
     cached = _UNIVERSE_CACHE.get(dotted)
     if cached is not None:
@@ -543,7 +561,7 @@ def _universe_for(dotted):
                 continue
             sibling = dotted.rsplit(".", 1)[0] + "." + pkg_name[:-3]
             for name, fn in modules.get(sibling, {}).items():
-                out[name] = (fn, sibling)
+                out.setdefault(name, (fn, sibling))
     _UNIVERSE_CACHE[dotted] = out
     return out
 
@@ -617,20 +635,32 @@ def _resolve_dep(dotted, name):
     return None
 
 
-def reachable(fn, dotted, depth=0, seen=None):
+def reachable(fn, dotted, depth=0, seen=None, src=None, skip_fallback=False):
     """handler 及其可解析被调方里能产出的状态码。
 
     递归时切到**被调方自己所属的模块**上下文（`_universe_for` / `_aliases_for`），
     并按再导出 facade 解析符号，所以第二跳跨包 raise 与 facade 之后的 raise 都能解析到。
-    仍然只做静态可达判据（不判运行时分支），跨包出口的人工清查另见文档 §0.3。
+    依赖入口（decorator 与签名 `Depends/Security`）同样递归；签名依赖自身再递归。
+
+    `src` 非空时顺带记录每个状态码的来源（`guard:<name>` 或 `文件:行`），供三栏
+    归因与文档行号引用；`skip_fallback=True` 时不进兜底 helper（IntegrityError ->
+    ServiceError 的包装），得到 hard 口径。
     """
     seen = set() if seen is None else seen
     if depth > 5 or fn in seen:
         return set()
     seen.add(fn)
+    if skip_fallback and fn.name in FALLBACK_HELPERS.get(dotted, ()):
+        return set()
     universe = _universe_for(dotted)
     aliases = _aliases_for(dotted)
     out = set()
+
+    def note(status, site):
+        out.add(status)
+        if src is not None:
+            src.setdefault(status, set()).add(site)
+
     for node in ast.walk(fn):
         if not isinstance(node, ast.Call):
             continue
@@ -639,12 +669,15 @@ def reachable(fn, dotted, depth=0, seen=None):
         if name is None:
             continue
         if name in GUARD_401:
-            out.add("401")
+            note("401", "guard:" + name)
         if name in GUARD_403:
-            out.add("403")
+            note("403", "guard:" + name)
         if name in GUARD_428:
             out |= {"428", "400"}
-        out |= status_literals(node)
+            if src is not None:
+                src.setdefault("428", set()).add("guard:" + name)
+        for status in status_literals(node):
+            note(status, f"{_file_of(dotted)}:{node.lineno}")
         pair = None
         if isinstance(func, ast.Name):
             pair = universe.get(name)
@@ -660,11 +693,15 @@ def reachable(fn, dotted, depth=0, seen=None):
         if pair is not None:
             target, target_module = pair
             if target is not fn:
-                out |= reachable(target, target_module, depth + 1, seen)
+                out |= reachable(
+                    target, target_module, depth + 1, seen, src=src, skip_fallback=skip_fallback
+                )
     for name in _signature_dep_names(fn):
         pair = _resolve_dep(dotted, name)
         if pair is not None and pair[0] is not fn:
-            out |= reachable(pair[0], pair[1], depth + 1, seen)
+            out |= reachable(
+                pair[0], pair[1], depth + 1, seen, src=src, skip_fallback=skip_fallback
+            )
     return out
 
 
@@ -754,7 +791,139 @@ def _mount_prefixes():
 
 mount_prefix = _mount_prefixes()
 
+
+def _file_of(dotted):
+    """点分模块 -> 相对 Service 的文件路径（归因输出用）。"""
+    info = by_dotted.get(dotted)
+    return os.path.relpath(info[0], "Service") if info else dotted
+
+
+def _is_fallback_helper(fn):
+    """IntegrityError -> ServiceError 的兜底包装（如 `_conflict_from_integrity`）。
+
+    判据看语义而不是名字：返回注解是 `ServiceError`，且至少一个形参注解是
+    `IntegrityError`。只有这种函数抛出的状态码算「兜底可达」，进 excluded/qualified
+    分栏；普通业务分支不看。
+    """
+    if ann_name(fn.returns) != "ServiceError":
+        return False
+    pos = (
+        list(getattr(fn.args, "posonlyargs", []))
+        + list(fn.args.args)
+        + list(fn.args.kwonlyargs)
+    )
+    return any(ann_name(arg.annotation) == "IntegrityError" for arg in pos)
+
+
+FALLBACK_HELPERS = {
+    dotted: {name for name, fn in funcs.items() if _is_fallback_helper(fn)}
+    for dotted, funcs in modules.items()
+}
+
+QUALIFIED_PATH = "docs/quality/negative-coverage-qualified.json"
+QUALIFIED_FIELDS = (
+    "method",
+    "path",
+    "status",
+    "reason",
+    "evidence",
+    "review_date",
+    "reviewer",
+    "ledger_ref",
+    "recheck_days",
+)
+
+
+def _evidence_problem(evidence):
+    """evidence 每条形如 `文件:行`：文件必须存在，行号必须落在文件行数内。"""
+    for item in evidence:
+        text = str(item)
+        match = re.match(r"^(.+):(\d+)$", text)
+        if not match:
+            return f"evidence 形状不对（应为 文件:行）: {text}"
+        path, lineno = match.group(1), int(match.group(2))
+        if not os.path.isfile(path):
+            return f"evidence 文件不存在: {path}"
+        try:
+            with open(path, encoding="utf-8") as handle:
+                total = sum(1 for _ in handle)
+        except OSError as exc:
+            return f"evidence 文件不可读: {path} ({exc})"
+        if lineno < 1 or lineno > total:
+            return f"evidence 行号越界: {text}（文件 {total} 行）"
+    return None
+
+
+def load_qualified():
+    """读人工 qualified 清单；返回 ([(key, status, entry)], [problems])。
+
+    fail-closed：文件缺失/不可解析/字段不全/重复/method·path 形状不对/已过期/
+    evidence 行号越界，都算问题，由调用方非零退出。空 `entries: []` 是合法状态。
+    不在代码里写声明表：清单只存 op/status、理由、行号证据、复查日期与台账编号。
+    """
+    try:
+        with open(QUALIFIED_PATH, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return [], [f"{QUALIFIED_PATH} 不存在"]
+    except (OSError, ValueError) as exc:
+        return [], [f"{QUALIFIED_PATH} 不可解析: {exc}"]
+    if not isinstance(data, dict):
+        return [], [f"{QUALIFIED_PATH} 顶层必须是对象（version + entries）"]
+    raw_entries = data.get("entries")
+    if not isinstance(raw_entries, list):
+        return [], [f"{QUALIFIED_PATH} 的 entries 必须是数组（空数组合法）"]
+    entries, seen, problems = [], set(), []
+    today = datetime.date.today()
+    for idx, item in enumerate(raw_entries):
+        where = f"entries 第 {idx + 1} 条"
+        if not isinstance(item, dict):
+            problems.append(f"{where}不是对象")
+            continue
+        missing = [f for f in QUALIFIED_FIELDS if item.get(f) in (None, "", [])]
+        if missing:
+            problems.append(f"{where}缺字段 {missing}")
+            continue
+        status = str(item["status"])
+        if status not in TARGET:
+            problems.append(f"{where} status 不在 {TARGET}: {status}")
+            continue
+        method = str(item["method"]).lower()
+        path = str(item["path"])
+        if method not in ROUTE_METHODS or not path.startswith("/"):
+            problems.append(f"{where} method/path 不对: {item['method']} {item['path']}")
+            continue
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(item["review_date"])):
+            problems.append(f"{where} review_date 非 YYYY-MM-DD: {item['review_date']}")
+            continue
+        try:
+            reviewed = datetime.date.fromisoformat(str(item["review_date"]))
+            recheck_days = int(item["recheck_days"])
+        except (TypeError, ValueError):
+            problems.append(f"{where} review_date/recheck_days 不可解析")
+            continue
+        if reviewed + datetime.timedelta(days=recheck_days) < today:
+            problems.append(
+                f"{where} 已过期（review_date={reviewed} + {recheck_days} 天 < {today}，"
+                f"ledger_ref={item['ledger_ref']}），需复查"
+            )
+            continue
+        problem = _evidence_problem(item["evidence"])
+        if problem:
+            problems.append(f"{where} {problem}")
+            continue
+        key = (method, norm_route(path))
+        if (key, status) in seen:
+            problems.append(f"{where}重复: {method.upper()} {path} {status}")
+            continue
+        seen.add((key, status))
+        entries.append((key, status, item))
+    return entries, problems
+
 reach = {}
+reach_hard = {}
+meta = {}
+sources = {}
 noise_only = {}
 for path, (dotted, tree) in trees.items():
     router_prefix = {}
@@ -792,7 +961,7 @@ for path, (dotted, tree) in trees.items():
             mount = mount_prefix.get((dotted, owner), "")
             full_route = route if route.startswith("/api/v1") else mount + prefix + route
             key = (method, norm_route(full_route))
-            found = reachable(fn, dotted)
+            deps = []
             for kw in deco.keywords:
                 if kw.arg != "dependencies" or not isinstance(kw.value, (ast.List, ast.Tuple)):
                     continue
@@ -802,10 +971,18 @@ for path, (dotted, tree) in trees.items():
                         continue
                     dep_pair = _resolve_dep(dotted, dep_name)
                     if dep_pair is not None and dep_pair[0] is not fn:
-                        found |= reachable(dep_pair[0], dep_pair[1], 0, set())
-            if validation_reachable(fn):
+                        deps.append(dep_pair)
+            has_422 = validation_reachable(fn)
+            meta[key] = (fn, dotted, deps, has_422)
+            found_src = {}
+            found = reachable(fn, dotted, src=found_src)
+            for dep_fn, dep_mod in deps:
+                found |= reachable(dep_fn, dep_mod, 0, set(), src=found_src)
+            if has_422:
                 found.add("422")
             reach.setdefault(key, set()).update(found)
+            for status, sites in found_src.items():
+                sources.setdefault(key, {}).setdefault(status, set()).update(sites)
             for kw in deco.keywords:
                 if kw.arg != "responses":
                     continue
@@ -820,13 +997,57 @@ for path, (dotted, tree) in trees.items():
                         if status not in explicit:
                             noise_only.setdefault(key, set()).add(status)
 
+# --- v11：三栏口径（有效分母 = hard + qualified；excluded 不入门禁）---
+for key, (fn, dotted, deps, has_422) in meta.items():
+    hard = reachable(fn, dotted, skip_fallback=True)
+    for dep_fn, dep_mod in deps:
+        hard |= reachable(dep_fn, dep_mod, 0, set(), skip_fallback=True)
+    if has_422:
+        hard.add("422")
+    reach_hard.setdefault(key, set()).update(hard)
+
+qualified_entries, problems = load_qualified()
+for key, status, item in qualified_entries:
+    label = f"{item['method'].upper()} {item['path']}"
+    if key not in ops:
+        problems.append(f"qualified 条目不在 lock: {label} {status}")
+    elif status not in reach.get(key, set()):
+        problems.append(f"qualified 条目已不在可达集: {label} {status}")
+    elif status not in reach_hard.get(key, set()):
+        problems.append(f"qualified 与 excluded 冲突（只来自兜底 helper）: {label} {status}")
+if problems:
+    for problem in problems:
+        print("QUALIFIED-INVALID:", problem)
+    sys.exit(2)
+
+qualified = {}
+for key, status, _item in qualified_entries:
+    qualified.setdefault(status, set()).add(key)
+
+declared_by_status = {s: [k for k in ops if s in ops[k]] for s in TARGET}
+hard = {}
+excluded = {}
+effective = {}
+for status in TARGET:
+    reached = {k for k in declared_by_status[status] if status in reach.get(k, set())}
+    quals = qualified.get(status, set())
+    hard_set = {k for k in reached if status in reach_hard.get(k, set())} - quals
+    hard[status] = hard_set
+    excluded[status] = reached - hard_set - quals
+    effective[status] = hard_set | quals
+
+effective_statuses = {}
+for status in TARGET:
+    for key in effective[status]:
+        effective_statuses.setdefault(key, set()).add(status)
+
 print(f"main_ops={len(ops)} scanned_funcs={scanned_funcs} test_funcs={test_funcs}")
 print(f"routes_scanned={len(reach)} api_files={len(trees)}")
 print("status reachable covered gap")
 rows = {}
 for status in TARGET:
     declared_ops = [k for k in ops if status in ops[k]]
-    reachable_ops = [k for k in declared_ops if status in reach.get(k, set())]
+    reachable_ops = [k for k in declared_ops if k in effective[status]]
     covered_ops = [k for k in declared_ops if (k[0], k[1], status) in cov]
     covered_reachable = [k for k in covered_ops if k in reachable_ops]
     gap = [k for k in reachable_ops if k not in covered_ops]
@@ -834,6 +1055,9 @@ for status in TARGET:
         "reachable": len(reachable_ops),
         "covered": len(covered_reachable),
         "gap": len(gap),
+        "hard": len(hard[status]),
+        "qualified": len(qualified.get(status, set())),
+        "excluded": len(excluded[status]),
         "gap_ops": gap,
         "missing": [f"{m.upper()} /{ '/'.join(s)}" for (m, s) in gap],
         "covered_but_not_reachable": [f"{m.upper()} /{ '/'.join(s)}" for (m, s) in covered_ops if (m, s) not in reachable_ops],
@@ -841,10 +1065,47 @@ for status in TARGET:
             f"{m.upper()} /{ '/'.join(s)}": sorted(attrib.get((m, s, status), set()))
             for (m, s) in covered_ops
         },
+        "sources": {
+            f"{m.upper()} /{ '/'.join(s)}": {
+                st: sorted(sites) for st, sites in sorted(sources.get((m, s), {}).items())
+            }
+            for (m, s) in declared_ops
+            if (m, s) in sources
+        },
     }
     print(
         f"  {status} {len(reachable_ops):4d} {len(covered_reachable):4d} {len(gap):4d}"
     )
+
+print("\n三栏（有效分母 = hard + qualified；excluded 不入门禁）：")
+print("status hard qualified excluded")
+for status in TARGET:
+    print(
+        f"  {status} {len(hard[status]):4d} {len(qualified.get(status, set())):4d} "
+        f"{len(excluded[status]):4d}"
+    )
+
+if qualified_entries:
+    print("\nqualified 明细（来源 docs/quality/negative-coverage-qualified.json）：")
+    for key, status, item in qualified_entries:
+        print(
+            f"  {key[0].upper()} /{'/'.join(key[1])} {status} "
+            f"evidence={'/'.join(item['evidence'])} review_date={item['review_date']} "
+            f"reviewer={item['reviewer']} ledger_ref={item['ledger_ref']}"
+        )
+else:
+    print(
+        "\nqualified=0（entries: [] 合法状态；fail-closed 检查已执行、未静默跳过）"
+    )
+
+if any(excluded.values()):
+    print("\nexcluded 明细（只来自兜底 helper，不入门禁）：")
+    for status in TARGET:
+        for key in sorted(excluded[status]):
+            print(
+                f"  {key[0].upper()} /{'/'.join(key[1])} {status} "
+                f"sources={sorted(sources.get(key, {}).get(status, ()))}"
+            )
 
 print("\n缺口（reachable − covered）前 10：")
 for status in ("401", "403", "404", "409", "422"):
@@ -859,7 +1120,7 @@ for status in ("401", "403", "404", "409", "422"):
     items = []
     for key, statuses in noise_only.items():
         if status in statuses and key in ops and status in ops[key]:
-            if status not in reach.get(key, set()):
+            if status not in effective_statuses.get(key, set()):
                 items.append(key)
     noise_total += len(items)
     print(f"  [{status}] noise={len(items)}", end="")
