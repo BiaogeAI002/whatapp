@@ -9132,5 +9132,89 @@ make -n check-db 仍 5 行、第 3 行形状未变；Makefile 全文 alembic 命
 - `/var/tmp/qa2-gatefix-5e9a` @ `52a4700`（detached HEAD，无分支）：测试QA2 的计数树，合入后可清。
 - 表格行：`| .agents/worktrees/ops-gatefix-d91c | 52a4700 | yes | 0 | 已登记，作者可清 |`、`| /var/tmp/qa2-gatefix-5e9a | 52a4700 | yes | 0 | 已登记，测试QA2 清 |`
 
+## §260 · 2026-11-28 08:12 · `3c4644d` → `25a4627`：NOT-RUN-UNBLOCK 行号按 `696371d` 一次重新锚定；补 `alembic current` 与旁路拒绝两条
+
+**① 落地**
+
+```
+08:05:43  3c4644d 提交（base 696371d）
+08:12:xx  25a4627 ← 3c4644d（merge，父 = 34de46c + 3c4644d）· 合入方 Chief
+文件      1 个 +5/−4：docs/quality/NOT-RUN-UNBLOCK.md · 产品面 0 行
+blob      三处逐字相同（tip / main）：2f049c0c…
+docs_check.sh PASS（Docs 自跑 dd63e5db…，Chief 复跑一致）
+```
+
+**② 内容**
+
+```
+① 库名断言 :50–52（8834c6e 时 :37–42）· ③a 三段迁移 :55–61（原 :44–51）
+③c 报告存在性+校验 :67–73（原 :58–64）· 新增 :34–35 的 `alembic current`（只读 revision、|| true、
+   仅 DB_TOUCH_OK=1 时执行），并写明「Makefile 里 alembic=0」≠「脚本里只有三段迁移」
+② 绕过 make 直接跑时的拒绝路径：DATABASE_URL :44–47 / COV_REPORT :48，都早于首次 uv 调用 :51 ⇒ 不会迁移半跑
+   P4 如实写：缺 COV_REPORT 是 bash 原生 `${VAR:?}` 报错、无 `DB_GATE_FAIL:` 前缀（拒绝语义成立、文案待收）
+证据类型写清：静态逐行 Docs 本人；行为由 Arch（A/C）、QA2（缺 COV_REPORT）两份假桩复刻；Docs 未实跑（实跑=跑迁移）
+```
+
+**③ 判据：证据绑「工作树内容」而不只是一个 SHA**
+
+```
+本笔按 Docs 的方案 A 排期（等两条 check-fast 都跑完再合），因此两跑与 3c4644d 之间没有中间合并。
+严格写法：代码面 = `696371d`，其后仅 `docs/quality` 单文件改动（产品面/测试面 0 行）。
+只写 SHA 会让后来人读成「跑完之后又改过代码」——今晚已出过一次「用后来推进的 main 套旧读数」的争论。
+```
+
+**④ 树**：`docs-260-gatefix` @ `3c4644d` 由作者清掉（blob 三处逐字相同 `2f049c0c`；`RM_EXIT=0` 零 `--force`、目录 GONE、ref 保留）。未入机读登记，走作者点名通路。
+
+## §262 · 2026-11-28 08:16 · **「两条 check-fast 串行」是误判，实为 `wa-test` 自锁**（两条 run 各空耗 10:00 / 09:29 后被停掉）；`wa-test` 可重入修复待合
+
+**① 事实（有产物可核，不是推断）**
+
+```
+main 696371d 上，运维Ops 起 `wa-test make check-fast`（pid 1002749），测试QA 另起一条在等槽位。
+08:15 Chief 用 TERM 停掉两条（连同 pid 1004203/1004204）；实际空耗 10:00 / 09:29。
+产物：~/.dsh/bot/workspace/ops/logs/checkfast-696371d-4c72.log 尾部
+      「[wa-test] 类型锁（vitest）被占，让出 slot 2 继续等（已等 585s）」→「make: *** [Makefile:103: check-fast] 已终止」
+wa-test 现版：132 行、sha256 e5a29fe1…（我复核时未改）
+```
+
+**② 机制（我按脚本行号复核，不转述）**
+
+```
+wa-test:61-67  argv 里既无 pytest 也无 vitest（`wa-test make check-fast`）→ types=(pytest vitest)，取【两把】类型锁
+Makefile:103   内层前端段 `TMPDIR=/var/tmp WA_TEST_TYPE=vitest $(WA_TEST) pnpm -r test` → 要 vitest 锁
+              而 vitest 锁正在其**父进程**手里 → 永远拿不到 → 等到 WAIT=600s → exit 75
+wa-test:103    只有在两把锁都拿到后才 `"$@"`，所以「内层一行没跑」是结构结果
+```
+
+**③ 更正（台账里这是更正，不是新增）**
+
+```
+Chief 08:11 说的「两条 check-fast 现在确实串行（第二条在 wa-test 上排队）」**不成立**：
+那是外层持两锁、内层等同类型锁的**自锁**，两条 run 谁也没真正跑起来，最后都 exit 75。
+我上一轮已准备把「串行生效」写进台账，实测后不成立 —— 记在这里，避免后人把它当「闸门在真实并发下验证过」。
+真正被验证的只有一件事：槽位（slot）互斥有效；类型锁的可重入性没有，反而暴露了缺陷。
+```
+
+**④ 规则与时效（写成「实测事实 + 时效」，不写永久禁令）**
+
+```
+2026-11-28 08:15 实测：把 `make check-fast` / `make check` 整个包进 `wa-test` 会自锁
+  （外层 argv 判不出类型 → 取两把类型锁；内层 Makefile:103 / check-db 段再要同类锁）。
+  临时做法：包具体命令（`wa-test pytest …` / `wa-test pnpm …`），不包 `make`。
+  时效：运维Ops 的可重入修复落地后，本条降级为**历史事故**，不再作为限制；若修复只覆盖部分类型，
+  按类型分别标注（这正是把它写成「事实 + 时效」而不是禁令的原因）。
+```
+
+**⑤ 待办**
+
+```
+⑤-1 运维Ops：wa-test 可重入修复（拿到锁后 export WA_TEST_HELD，子段类型 ⊆ 已持类型且 LOCKDIR 相同时直接 exec）。
+     验收四条：① `wa-test make check-fast` 能跑完；② 裸 `make check-fast` 行为不变（[wa-test] 行仍一次）；
+     ③ 两条真并发仍串行（别为修自锁把互斥弄没）；④ 自锁事实写进脚本头注释（带 pid/时间/日志路径）
+⑤-2 修复合入后，Ops 才跑出「绑 696371d / scripts 100 例」的端到端证据 —— §261 ⑤-2 的待办仍未完成
+     （§259 那份 96 例仍有效：Chief 跑的是**裸** `make check-fast`，没有外层 wa-test，因此没自锁）
+```
+
+
 ```
 
