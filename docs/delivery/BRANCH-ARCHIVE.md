@@ -9697,6 +9697,27 @@ B（否决）  让 `docs-check` 调脚本 `--check` 模式、不一致就提示/
 两者放一起记，是因为它们看起来都是「文档」，但更新纪律相反；混用会让其中一类变成假绿。
 ```
 
+**③ 我这条规则自己的路径写错了，当场改（记录这次自查）**
+
+```
+错：`vue/admin/src/router/index.ts` —— 该路径不存在（`ls` 直接报没有那个文件或目录）
+对：`vue/admin/src/app/router/index.ts` · `vue/admin/src/features/workspace/catalog.ts`
+    （Docs 的文档与脚本用的都是这两个全路径；错只在我这条台账判据里，属于抄写着写短了）
+教训：判据里写路径必须写**全路径**，写短了在别处不存在的目录上永远不会报错，只会静默失效 ——
+      这正是「规则本身需要被验」的一个实例，和今晚「文档指示的行号会漂」同一类。
+```
+
+**④ 脚本失效条件（Chief 点名入账）**
+
+```
+脚本按静态 `...pages.map(...)` 解析 workspace 页（`scripts/frontend_route_inventory.py:83`），
+并用「找不到 `...pages.map(` 就 raise → exit 2」作为结构防线（:137），不会静默少行。
+但 `router.addRoute()` 动态注册**不会触发**这道防线 ⇒ **一旦 `router/index.ts` 出现 `addRoute`，脚本即视为失效，
+以代码为准，不许相信表里的条数**。
+现状（我实测）：`grep -rn 'addRoute' vue/ packages/ --include='*.ts' --include='*.vue'` 命中 **0**。
+下次动前端路由时，Docs 把「脚本失效条件」这一节补进 FRONTEND-ROUTE-INVENTORY.md（Chief 定：现在不单开一笔）。
+```
+
 
 
 
