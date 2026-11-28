@@ -25,7 +25,17 @@
 
 **怎么读这张表**：`401`、`403`、`422` **三个码清零**（gap 0，即该码所有可达 op 都有用例断言）；`404` 的 2 格与 `409` 的 3 格是**可达上限**——不是待补用例，剩下的可达前提在活系统里走不到，依据见 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md` §9：404 两格是「会话所属 `tenants` 行被删」——`GET /domains`（`identity/services/tenant_admin.py:344-347`）与 `POST /settings/branding/defaults`（`settings/service.py:613-614`），而产品面租户只有禁用/归档、无删除路径；409 三格必须分开定性，不许合成一句「待写用例」：`PUT /file-uploads/{token}` **产品面不可达**（`store_upload` 只取 `status='pending_upload'` 的行，`files/service.py:574-583`；而 `chk_files_upload_terminal_shape`（`files/models.py:90-104`）对该分支（`:93-96`）要求 `upload_expires_at IS NOT NULL`，因此 `:590-595` 的 409 需先绕过该 CHECK，**常规直改库同样会被拒**）；`POST /conversations` **仅竞态窗口可达**（`ensure_conversation`（`:307`）先查既有行、命中即返回（`:340-341`），409 只在 `IntegrityError` 后回读仍无行时抛（`:354` → `:364-365`））；`POST /tenants/{id}/support-access-requests` **仅并发窗口可达**——直改库实测 401 `AUTH_REQUIRED`、产品面无删除平台成员接口。原列在本节的 `POST /connections/{id}/onboarding`（`connections/service.py:1122-1123`）已由 `9a8283b` 覆盖出队，但构造是直改库（直接 UPDATE 置 `active`、绕过 `_transition`、不写 intent），**产品路径仍不可达**，§9 条目保留、仅改措辞。
 
-**两条口径限定（v9 新增，别再按旧读法引用本表）**：① 「可达上限」是**按扫描器口径**说的——扫描器只追同包 service/helper（深度 ≤3），**跨包出口不计入可达也不计入覆盖**；例：`POST /messages/{id}/attachment-tickets` 的 409 在 `conversations/api.py:369` 调用的 `files/downloads.py:311`，该 op 在全份扫描输出里出现 0 次，既非 covered 也非 missing。② `covered` 只表示「有该方法的断言命中该 op」，**不表示断言对该 op 的第一道门敏感**——`9a8283b` 的 A 组 RED 里，另两格把 `downloads.py:311` 改成恒假后仍绿，因为策略层还有同 `code`/同 `message` 的第二道 409 兜住；要证明敏感只能改坏第一道门看它红不红。
+**两条口径限定（v9 新增，别再按旧读法引用本表）**：① 「可达上限」是**按扫描器口径**说的——扫描器只追同包 service/helper（递归上限 5 层，但 **ctx 不变、只覆盖入口文件第一跳**，见下面 ④），**跨包出口不计入可达也不计入覆盖**；例：`POST /messages/{id}/attachment-tickets` 的 409 在 `conversations/api.py:369` 调用的 `files/downloads.py:311`，该 op 在全份扫描输出里出现 0 次，既非 covered 也非 missing。② `covered` 只表示「有该方法的断言命中该 op」，**不表示断言对该 op 的第一道门敏感**——`9a8283b` 的 A 组 RED 里，另两格把 `downloads.py:311` 改成恒假后仍绿，因为策略层还有同 `code`/同 `message` 的第二道 409 兜住；要证明敏感只能改坏第一道门看它红不红。
+
+**「缺 N 格」与「另外几条」不是一回事（v10.1 增补 · 站会标准答法）**
+
+> 表里 404 只缺 2 格、409 缺 3 格；另外那 404 的 3 条 / 409 的 4 条在「**覆盖了但不可达**」一节——用例已经断言了，是扫描器的可达判据只跟到入口文件第一跳（第二跳跨包与再导出 facade 跟不进去），所以 reachable 判否、不计入 gap。**既不是缺口，也不是噪音**。
+
+③ **gap 与 missing 同源、与「覆盖但不可达」不同源**：`gap = reachable − covered`（`check_negative_coverage_status.py:677` 起），输出分两节——`:693-697`「缺口」只列 `gap_ops`，`:716-720`「覆盖了但不可达」列 `covered_but_not_reachable`（`:683` 计算）。**「缺 3 条怎么只算 2 格」的正确回答是把两节分开数，而不是解释缺口为什么少了一条。**
+
+④ **可达判据的实际边界（v8 脚本 `0512cacad5…`，引用行号即可复现）**：`reachable()` `:506-547`——递归上限 `depth > 5`（`:508`），但递归时**传的是同一个 ctx**（`:545`）；`universe`（`:596-601`）只含入口文件自身的 def + 同目录 sibling 的 def；`modules`（`:589`）只收 `def`，再导出 facade 收不到（`identity/service.py` 28 行、0 个 `def`，`/mfa/*` 两格就是卡在这里）。所以 **reachable 是下界、gap 是上界**，任何「可达/缺口」数字都必须带「按扫描器口径」。
+
+⑤ **现跑两组数（`main = 9bc8548`，v8 脚本）**：404 `reachable 123 / covered 121 / gap 2`，覆盖但不可达 **3**（`POST /contact-imports`、`GET /contact-imports/files/{param}/columns`、`POST /organizations`）；409 `87 / 84 / 3`，覆盖但不可达 **4**（`POST /auth/mfa/enrollments/{param}/confirm`、`POST /auth/mfa/verify`、`GET /contact-imports/files/{param}/columns`、`POST /keyword-rules`）。这 7 条都是**真实产品行为**（每条都有真实 raise 位置），不是共享响应噪音；§275 补的 `columns` HTTP 用例落在 409 那 4 条里，但六行的 gap 不因此变化——该 op 本来就不在可达分母里。
 
 ### 0.2 版本对照（历史 · 同树 `3c13a85`）
 
