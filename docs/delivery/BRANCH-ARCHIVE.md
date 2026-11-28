@@ -10148,6 +10148,58 @@ git status --porcelain --ignored=matching → awk '$1=="!!"{print $2}' → 去�
 ```
 
 三件（`night-shift`、两件 scratch、P1 范围）都等用户 9:30 点头，一件未动。
+
+## §279 · 2026-11-28 09:12 · `03bb804` → **`8c07ff09`**：`file_scan_worker` 出厂入口胶水的首个测试（test-only，独立计数 测试QA2）
+
+**① 落地**
+
+```
+03bb8045795e4dbc4503c85db1ab1a00b384b594（parent d16e572）→ 8c07ff09450f53cb878772cb28c4238e8b7085b9（merge，合入方 计划Plan）
+文件     1 个 +124/−0：Service/tests/integration/files/test_file_scan_worker.py
+产品面   git diff --numstat d16e572 03bb804 -- Service/app vue packages = 0 行
+blob     d2fd3c3b33891cf24065f25033d2c90ea4c4322f（tip 与 main 两侧相同）
+闸门     bash scripts/merge_one.sh（六行扫两遍逐位相同，见 ③）
+```
+
+**② 双人核（作者不自证）**
+
+```
+我（合前）：numstat 124/0 单文件 · 基点差只有这 1 个文件 · 产品面 0 行 · blob d2fd3c3b… · parent=d16e572
+          读用例断言：scanner.payloads == [CSV_BODY]（隔离区原始字节交给注入件）、
+          files 行 status/error_code/scan_engine/scan_checked_at 四字段、
+          job_runs 行 status/processed/succeeded/failed/error_code/lease_until 六字段、
+          队列排空后第二次 run_once 返回 False（早退分支）
+测试QA2（独立计数）：green 1/0/0/0 · PYTEST_EXIT=0 · 绑 03bb804（树 HEAD=提交，dirty=0）· 闸门 gate_sha256=1fbbb37c…/225
+          slot 1 released (exit 0) · 清表结束态多出/缺失均 [] · 库 wa_qa2_scanw_… 已 DROP、DB_REMAINING []
+          她自己复算提交面：git diff d16e572 03bb804 -- Service/app vue packages scripts Makefile = 0 行
+未做：QA2 未复刻 RED（作者做的），记 not_run；RED 证据仍为作者回执（claim generation 改坏 → 只红这一条 → 还原后 sha256 逐字相同）。
+```
+
+**③ 合后六行未动**
+
+```
+401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/84/3 · 422 182/182/0 · 428 40/40/0（两遍逐位相同）
+test-only 只加测试文件，不改变任何可达/覆盖集合——这与 §275 同一条判据。
+```
+
+**④ 覆盖边界（必须与「1 passed」一起引用，不许拆开）**
+
+```
+已覆盖：clean 分支 + 队列空早退 + 注入 scanner 透传 + 租约 generation 透传（12 行胶水）
+未覆盖（not_run）：main() 的循环/--once/--interval（CLI 层）、infected、error、存储哈希不匹配、
+                   默认 ClamAV 构造分支（真实网络路径）
+⇒ 这一笔是「胶水有测了」，不是「file_scan_worker 已测全」；worker 审计表另见群内回执（17 个 .py = 15 worker + status.py + __init__.py，
+   system_worker 全仓不存在，file_scan_worker 是唯一 0 引用模块，但底层 scanner 仍有单测）。
+```
+
+**⑤ 树登记（一条机读行，供合并后清理）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/be-scanworker-b7e3
+```
+
+- `be-scanworker-b7e3` @ `03bb804`：内容以 `8c07ff09` 进 main（祖先=yes），作者 后端BE，分支指针保留。合后满足「祖先=yes + 已登记=yes」两条前置，作者或 QA2 可按脚本清。
+
 ```
 
 
