@@ -10701,6 +10701,52 @@ Chief 口算：401 三格全可补、409 四格可补、404 四格全不可构�
 扫描器输出保持纯机械（只报 reachable/covered/gap/cbnr），不加第三档列 —— 机械工具里嵌人工定性必然过期。
 对外数字在文档换 v9 时，必须同时带这张分档表或指向它；否则 409 gap 7 会被读成「7 个待补用例」。
 
+## §289 · 2026-11-28 10:30 · v9 两笔落地（`ed83363`→`d4fc100`、`f861cfc`→`03b4f7f`）；**§288 的「不可构造 7 格/7 op」作废**：改为稳定 7 / 待验 2 / 不可构造 5
+
+**① 落地**
+
+```
+ed83363 scripts-only +77/−35 → d4fc1009（merge）· 合后 merge_one 六行两遍逐位相同：
+  401 193/190/3 · 403 186/186/0 · 404 128/124/4 · 409 95/88/7 · 422 182/182/0 · 428 40/40/0
+  双签：Arch 实现（同树两遍一致）+ QA2 独立两遍（脚本 sha 2591bedd…、输出 sha 4f63dc01…、JSON 相等）
+f861cfc docs +3/−3 → 03b4f7f（merge）· 版本标注笔（v8 旧值标「判据修前」，v9 标「定性中」）
+```
+
+**② 分档修正（测试QA 两处 + Chief 拍；我复核过每个行号）**
+
+```
+14 格 = 稳定构造 7 格 / 6 op + 待验可构造性 2 格 + 不可构造 5 格
+稳定 7 格 / 6 op：401 三格（authentication.py:297、enrollment.py:112 ×2）+ 409 四格
+  （invitations.py:115/:124、idempotency.py:74、challenges.py:83、conversations/service.py:803 持锁）
+待验 2 格（竞态，明各试 10 分钟能否确定性构造）：
+  POST /conversations          conversations/service.py:365（IntegrityError 后回读不到胜出行）
+  POST /tenants/{p}/support-access-requests  support_access.py:189/:412（IntegrityError 兜底）
+不可构造 5 格：404 四格（tenant_admin.py:346、settings/service.py:614、identity/services/jobs.py:139、settings/registry.py:132）
+  + POST /files/... PUT /file-uploads/{token}（files/service.py:590-595：要求 upload_expires_at IS NULL，
+    而两个创建点 :422/:489 都写 expires ⇒ 产品面与直改库都难构造）
+我复核：files/service.py:590-595 与 :422/:489、support_access.py:189/:412、conversations/service.py:365、
+        tenant_admin.py:346、settings/service.py:614 全部逐行对上。
+```
+
+**③ 补测批两级（对外只报「7 格稳定 + 2 格待验可构造性」，不说 9 格）**
+
+```
+第一批 7 格（401 三 + 409 四）：明天做，单文件、各带真 RED，test-only
+第二批 2 格竞态：先各 10 分钟试「测试侧能否确定性构造」（参考 webhooks 持锁法）；
+  能→补；不能→归「不可构造」写进文档，禁止 mock 内部函数硬造
+```
+
+**④ §288 作废声明**：§288 写的「可补 7 格/6 op、不可构造 7 格/7 op」里的「不可构造 7」错在把 2 格竞态并进去了；以本笔三档为准。文档里任何引用「不可构造 7 格」的句子同步改。
+
+**⑤ Docs `fec9866` 打回（两个问题）**
+
+```
+① 口径旧：它的 §0.4 仍是「可补 7 / 不可构造 7」，须改成三档（稳定 7 / 待验 2 / 不可构造 5）并把补测批两级写清
+② 冲突：base = d4fc100，而 main = 03b4f7f（含 f861cfc 同区域的版本标注笔）；merge-tree(main, fec9866) exit=1
+   ⇒ 须 rebase 到现 main 后重交；不要与已合内容重复删改
+其余部分（六行换 v9、旧值降为历史从句、401 清零作废、脚本 sha 行为同文件不同）写得对，保留。
+
+
 ```
 
 
