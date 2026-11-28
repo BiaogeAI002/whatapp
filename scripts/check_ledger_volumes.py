@@ -32,6 +32,7 @@ SOFT_LIMIT = 700_000
 DELIVERY_DIR = Path("docs/delivery")
 INDEX_NAME = "LEDGER-INDEX.md"
 ARCHIVE_NAME = "BRANCH-ARCHIVE.md"
+REGISTER_NAME = "WORKTREE-REGISTER.md"
 TITLE_RE = re.compile(r"^## §(\d+)(.*)$")
 RANGE_RE = re.compile(r"§\s*(\d+)\s*[–—\-~]\s*§\s*(\d+)")
 ExceptionKey = tuple[str, str]
@@ -308,7 +309,15 @@ def check(root: Path) -> tuple[list[Violation], list[str], list[str]]:
             if not entry.status.strip():
                 violations.append(Violation("VOLUME-FIELD-MISMATCH", f"{name} 状态列为空"))
 
-        size = sizes[name]
+    # 独立册不进入 § 卷集合，只与各卷共享实际字节检查。
+    register = base / REGISTER_NAME
+    if not register.is_file():
+        violations.append(Violation("REGISTER-MISSING", f"缺少独立登记册 {REGISTER_NAME}"))
+    else:
+        sizes[REGISTER_NAME] = register.stat().st_size
+        info.append(f"{REGISTER_NAME} 实测={sizes[REGISTER_NAME]} B [独立登记册]")
+
+    for name, size in sorted(sizes.items()):
         if size >= HARD_LIMIT:
             violations.append(Violation(
                 "VOLUME-TOO-LARGE",

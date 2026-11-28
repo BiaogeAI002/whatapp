@@ -69,6 +69,7 @@ def _make_tree(tmp: str, volumes, exceptions=(), registry_override=None) -> Path
     root = Path(tmp)
     delivery = root / "docs" / "delivery"
     delivery.mkdir(parents=True)
+    (delivery / "WORKTREE-REGISTER.md").write_text("# 独立册\n", encoding="utf-8")
     rows = []
     for name, (numbers, extras, size) in volumes.items():
         written = _write_volume(delivery / name, numbers, extras, size)
@@ -92,6 +93,34 @@ def _run(root: Path) -> "subprocess.CompletedProcess[str]":
         text=True,
         env=env,
     )
+
+
+class IndependentRegisterTest(unittest.TestCase):
+    def test_register_byte_limits(self) -> None:
+        name = "WORKTREE-REGISTER.md"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_tree(tmp, {B_VOLUME: ([10], (), None)})
+            register = root / "docs/delivery" / name
+            for size, rc, warn in [(699999, 0, False), (700000, 0, True),
+                                   (899999, 0, True), (900000, 1, False)]:
+                with self.subTest(size=size):
+                    register.write_bytes(b"x" * size)
+                    self.assertEqual(register.stat().st_size, size)
+                    run = _run(root)
+                    self.assertEqual(run.returncode, rc, run.stdout)
+                    self.assertIn(f"{name} 实测={size} B", run.stdout)
+                    self.assertEqual(f"WARN 软阈值：{name}" in run.stdout, warn)
+                    self.assertEqual(f"VOLUME-TOO-LARGE: {name}" in run.stdout, rc == 1)
+
+    def test_fixed_register_is_required(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_tree(tmp, {B_VOLUME: ([10], (), None)})
+            register = root / "docs/delivery/WORKTREE-REGISTER.md"
+            self.assertEqual(register.resolve().parent, Path(tmp).resolve() / "docs/delivery")
+            register.unlink()
+            run = _run(root)
+            self.assertEqual(run.returncode, 1, run.stdout)
+            self.assertIn("REGISTER-MISSING", run.stdout)
 
 
 class RealRepositoryTest(unittest.TestCase):
