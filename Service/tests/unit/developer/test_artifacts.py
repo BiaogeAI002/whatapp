@@ -18,6 +18,24 @@ def test_specification_is_fixed_version_controlled_artifact():
     assert json.loads(artifact.content)["openapi"].startswith("3.")
 
 
+def test_specification_preserves_file_bytes_and_etag_changes_with_trailing_lf(tmp_path, monkeypatch):
+    monkeypatch.setattr(artifacts, "_REPOSITORY_ROOT", tmp_path)
+    spec = tmp_path / "docs" / "api" / "OPENAPI-31.json"
+    spec.parent.mkdir(parents=True)
+    compact = b'{"openapi":"3.1.0","paths":{}}'
+    with_lf = compact + b"\n"
+    assert json.loads(compact) == json.loads(with_lf)
+
+    etags = []
+    for payload in (compact, with_lf):
+        spec.write_bytes(payload)
+        artifact = load_specification()
+        assert artifact.content == spec.read_bytes() == payload
+        assert artifact.etag == f'"sha256:{sha256(payload).hexdigest()}"'
+        etags.append(artifact.etag)
+    assert etags[0] != etags[1]
+
+
 def test_missing_specification_reports_public_filename_and_preserves_cause(tmp_path, monkeypatch):
     monkeypatch.setattr(artifacts, "_REPOSITORY_ROOT", tmp_path)
 
