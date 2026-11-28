@@ -11047,6 +11047,46 @@ cbnr：「覆盖了但不可达」节 401/403 已空（6→0、5→0）
 ```
 
 **⑤ 顺序**：① 文档小笔（只改 §0.1 的 401/403 两行 + v10 判据版本标注，不碰 §0.4，409 保持 `95/91/4`）→ ② 各人清树 → ③ 第 15 项先量化 setdefault 对 404 的影响 → ④ 第 15 项实现 → ⑤ 刷新 #2 一次写全三栏。
+
+## §299 · 2026-11-28 14:10 · v10 文档注落地（`40ec38a`→`0df2d69`）；第 15 项量化完成：**计数 0 格、归因 43 格**
+
+**① 落地与自核（范围从「两处」扩到「8 处」有据）**
+
+```
+40ec38a（base 3e7f89b，单笔，dirty=0）→ 0df2d69（merge rc=0）
+  3 文件 +12/−12：criteria（§0.1 标题/表 401-403/取数段/限定①/v10 版本条目/§4-1 分母/§0.4 末行历史指针）
+                  LOCAL-GREEN:19（六行 v10 + v8/v9 历史从句）· TEST-ANTI-PATTERNS:306（「剩 401 6 / 403 5」→ v10 起 0/0）
+  产品面 0 行；§0.4 四档表格行**一格没改**（我按表格内容串 grep diff = 0 命中），只加「v10 已使 cbnr 归零、本行留历史、三栏等刷新 #2」一行指针
+我独立核：脚本 ea1d3fe0…/885 行；六行 401 199/199/0 · 403 191/191/0 · 404 128/124/4 · 409 95/91/4 · 422 182/182/0 · 428 40/40/0
+  make docs-check 267/0/0 rc=0；scripts/docs_check.sh PASS · digest 992b96b5…（与作者报值逐字相同）
+作者额外发现并修的一处（不在 Arch 清单内）：§0.1 限定①「跨包出口不计入可达」自 v9 起已失效，标成 v8 时代历史从句
+```
+
+**② 第 15 项第一步量化（架构Arch，只读，现 main 3e7f89b / 脚本 ea1d3fe0…）**
+
+```
+计数：0 格变化 —— 现版与 setdefault 版跑同一棵树，六行逐位相同，205 op 的 reach 集合 JSON cmp 完全一致。
+  ⇒ 推翻 Arch 上一轮「修了会让 404 变动」的预测（他自己认账）。Chief 给的 A 约束「其余五码一个不动」自动成立。
+归因：43 格来源 file:line 变（401 31 / 404 5 / 409 6 / 422 1；403、428 = 0），全为同目录同名 sibling 覆盖型：
+  401：identity/api.py 与 platform_api.py 同名会话 helper 互串（M 面 401 被记到 platform_api.py:32/35）
+  404：PATCH /members/{p} 补 members.py:180 · PATCH /organizations/{p} 补 organizations.py:163 ·
+       POST /invitations/accept 与 POST /members/invitations 补 invitations.py:75 · POST /organizations 补 organizations.py:163
+       （只补正确来源、不丢来源 ⇒ 计数仍 128/124/4）
+  409：现版把 invitations 的 409 记到 roles.py:119/120，修后才是 invitations.py:70/:72/:78（这条最关键：不修则 §0.4 行号证据记错）
+  422：PATCH /members/{p} 补 members.py 那条
+```
+
+**③ 决策（本条为派工依据）**
+
+```
+① setdefault 并入第 15 项，不另开一笔。验收加两条：计数 0 变化（六行逐位相同）+ 归因 43 格（脚本输出 diff 可复核）
+② qualified 落数据文件 docs/quality/negative-coverage-qualified.json
+   每格字段：op / status / line / review_date / ledger_ref；扫描器只读该文件并打印台账编号，**代码里不写声明表**
+③ fail-closed：该 JSON 解析失败，或其某条 op 不在当前 reachable 集 ⇒ 扫描器非零退出（防 op 改名/删除后静默漂移）
+④ 409 三栏模型与 privacy 两格 qualified 的验收一字不改；404 四格仍不并（v11 另排）
+```
+
+**④ 顺序**：第 15 项实现（三栏输出 + setdefault + qualified 数据文件）→ 双签（Arch 实现 + QA2 独立两遍 + 我核 diff 面）→ 刷新 #2 一次写全。
 ```
 
 
