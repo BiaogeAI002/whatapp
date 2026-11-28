@@ -10931,6 +10931,40 @@ c) 分档写法：新四档 + 明写旧「稳定 7 格 / 6 op」作废，不许�
 ```
 
 **⑤ 文档刷新写法的硬约束**：v10 的 401 `+6`、403 `+5` 是**机械增量**；第 15 项是**分母重构**（并改称呼）；两者若同一次刷新出现，必须分段写，**不许合并成一句「六行变了」**。
+
+## §296 · 2026-11-28 12:30 · 409 批收尾（`879dc10`→`4a4ae9d`）：六行现跑 `409 95/91/4`；三格交付 + 四档完整名单定稿
+
+**① 落地（单文件 test-only，双签含独立 RED）**
+
+```
+879dc10（parent 6416cb7，单笔，dirty=0）→ 4a4ae9d（merge，scripts/merge_one.sh，rc=0）
+  1 文件 +123/−0：Service/tests/integration/identity/test_409_platform_mfa_confirm_replay.py；产品面 0 行
+用例：真平台管理员 → enrollment 201 → 正确 TOTP confirm 204（enrollment.py:157-168 写 status='consumed'）
+      → 同一 challenge 重放 → 409 CHALLENGE_CONSUMED「绑定挑战已被处理」（challenges.py:94-99 consumed 分支）
+双签：作者 QA2（1/0/0/0 + RED challenges.py:94-99 的 409→400，还原后 sha256 e71885c5… 逐字相同）
+      测试QA 独立树 /var/tmp/qa-409rp-5b62 + 自己的库 + 自己的 junit（1/0/0/0、EXIT=0），
+      并**独立复跑 RED**（锚点命中 1 次、还原 sha 相同、final green 5.37s / 7.80s）
+六行在合并提交上现跑（三件套：main = 4a4ae9d、脚本 2591bedd802b1091…/781 行、2026-11-28 12:30）：
+  401 193/193/0 · 403 186/186/0 · 404 128/124/4 · 409 95/91/4 · 422 182/182/0 · 428 40/40/0
+  merge_one 两遍逐位相同；我另在 main 上单独跑一遍同值（同一天第三条独立路径）
+```
+
+**② 409 七格定稿（四档；文档刷新 #1 必须整名单照抄，不许只写新六行）**
+
+```
+交付 3 格（各带真 RED 锚点行号与还原后 sha256）：
+  · sync                ed452db→385503e  锚点 developer/idempotency.py:72-73（409→400） 还原 20e5ef94…
+  · webhooks 持锁        957ec7c→80ab6d1  锚点 conversations/service.py:803（GET_LOCK 5s 超时）· RED 由 QA 做
+  · platform confirm 重放 879dc10→4a4ae9d  锚点 identity/services/challenges.py:94-99（consumed 409→400）还原 e71885c5…
+竞态 2 格（not_run，**不许写「不可构造」**）：
+  · POST /conversations（BE 判据：回滚后回读不到胜出者；QA 采纳未独立复跑实验）
+  · POST /tenants/{p}/support-access-requests（未验）
+不可构造 1 格（连直改库都撞 CHECK）：PUT /file-uploads/{token}（要求 upload_expires_at IS NULL，两创建点都写 expires）
+仅直改库可达 1 格（与上一档分开写）：POST /members/invitations（能否在不破坏其它 FK 前提下删 tenants 行：not_run）
+⇒ 与 §294/§295 一致；旧「稳定 7 格 / 6 op」已于 §294 作废；第 15 项落地前，六行仍按 reachable 口径读
+```
+
+**③ 下一步顺序（不许为省事合并）**：文档刷新 #1（§0.1 六行 + §0.4 四档整名单，v8 旧值继续作历史从句；另 `LOCAL-GREEN:19`、`TEST-ANTI-PATTERNS:303/306` 同步）→ v10（401/403 机械增量）→ 第 15 项（有效分母三栏）→ 刷新 #2。
 ```
 
 
