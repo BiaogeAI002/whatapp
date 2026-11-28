@@ -6,7 +6,7 @@
 # 这里把四条判据写成可执行的拒绝条件：
 #   ① 非依赖 dirty 为 0（依赖 = node_modules / Service/.venv，随目录删）
 #   ② 没有进程的 /proc/<pid>/cwd 落在该目录内（命中 0）
-#   ③ HEAD 是 main 祖先，**或**该路径已登记在 main 的 BRANCH-ARCHIVE.md 里
+#   ③ 路径已登记在 main 的旧册或新册，或 HEAD 是 main 祖先且作者点名
 #   ④ 不接受 --force（传了直接拒绝，不做任何事）
 # 通过后只做 `git worktree remove <全名>` + `git worktree prune`，不删任何 ref。
 set -uo pipefail
@@ -67,30 +67,33 @@ echo "   ② /proc/*/cwd 命中 = 0"
 # ③ HEAD 是 main 祖先 或 已登记可删
 # 2026-11-28 改：单独「祖先=yes」不足以放行——新建但未提交的树 dirty=0 / cwd=0 / HEAD==main，
 # 三条判据全过，与「合完没自清」形态完全一样，脚本 ④ 会照删正在写的树（已实际发生一次）。
-# 现在只留两条通路：① 已登记进 main 的 BRANCH-ARCHIVE.md；② 作者本人在自己回合点名
+# 现在只留两条通路：① 已登记进 main 的旧册或新册；② 作者本人在自己回合点名
 # （WA_AUTHOR_APPROVED=1）。未登记又没点名的一律拒绝，即使它看起来像空壳。
 ancestor=no
 git -C "$REPO" merge-base --is-ancestor "$head_sha" main && ancestor=yes
 registered=no
-if git -C "$REPO" cat-file -e "main:$ARCHIVE_PATH" 2>/dev/null; then
+register_path="docs/delivery/WORKTREE-REGISTER.md"
+for ledger in "$ARCHIVE_PATH" "$register_path"; do
+  git -C "$REPO" cat-file -e "main:$ledger" 2>/dev/null || continue
   # 不能用 `git show | grep -q`：grep -q 一命中就退出，git show 会吃 SIGPIPE 返回 141，
   # 在 `set -o pipefail` 下整条管道判失败 → 已登记的树被误判「未登记」。
   # BRANCH-ARCHIVE.md 长到 2800+ 行后这个假拒绝变成了必现（2026-11-28 实测 PIPESTATUS=141 0）。
-  archive_text="$(git -C "$REPO" show "main:$ARCHIVE_PATH")"
+  archive_text="$(git -C "$REPO" cat-file blob "main:$ledger")" || fail "无法读取 main:$ledger"
   # 按行精确比对（不是子串）：子串会把已登记的 `/var/tmp/x-OLD` 误判成目标 `/var/tmp/x`，
   # 方向是「误放」，比误拒更危险。here-string 不产生管道，SIGPIPE 问题不会回来。
   while IFS= read -r line; do
     line="${line%$'\r'}"
     if [ "$line" = "$real" ]; then registered=yes; break; fi
   done <<< "$archive_text"
-fi
+  [ "$registered" = yes ] && break
+done
 author_approved="${WA_AUTHOR_APPROVED:-0}"
 if [ "$registered" != yes ]; then
   if [ "$ancestor" != yes ]; then
-    fail "前置③ HEAD ${head_sha:0:12} 不是 main 祖先，且该路径未登记在 main:$ARCHIVE_PATH"
+    fail "前置③ HEAD ${head_sha:0:12} 不是 main 祖先，且该路径未登记在 main:$ARCHIVE_PATH 或 main:$register_path"
   fi
   if [ "$author_approved" != 1 ]; then
-    fail "前置③ 该路径未登记在 main:$ARCHIVE_PATH，且未由作者点名（WA_AUTHOR_APPROVED=1）：祖先=yes 不再单独放行，避免误删刚建未提交的树"
+    fail "前置③ 该路径未登记在 main:$ARCHIVE_PATH 或 main:$register_path，且未由作者点名（WA_AUTHOR_APPROVED=1）：祖先=yes 不再单独放行，避免误删刚建未提交的树"
   fi
 fi
 echo "   ③ HEAD ${head_sha:0:12} 是 main 祖先=${ancestor} / 已登记=${registered} / 作者点名=${author_approved}"
