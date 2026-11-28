@@ -16,7 +16,7 @@
 | check-fast 五道门 | openapi `205 ops / 262 schemas`、scripts unittest `69`、Service unit `478 passed`、ruff `All checks passed`、mypy `236 files`、pnpm-test `90 files / 754 tests` | 本机、单 MySQL 实例 |
 | 前端全量 | `83 files / 682 tests`，两轮独立跑（`1227e03`、`58ac1d1`）逐位相同；`vue-tsc` exit 0；eslint 0 警告 | 本机 jsdom，不含真实浏览器 |
 | 按目录后端回归 | 2213 例 = Chief 884 + QA 426 + QA2 903，三段各自 junit，`failures=0 errors=0 skipped=0` | 逐目录、非一次全量；≠ 全量单进程 |
-| 负向覆盖六行 | `§0.1 @ 466acac`：`401 189/189/0`、`403 186/186/0`、`404 123/121/2`、`409 87/84/3`、`422 182/182/0`、`428 40/40/0` | 静态可达+断言匹配，非运行时探测 |
+| 负向覆盖六行 | **v9 现行**：`401 193/190/3`、`403 186/186/0`、`404 128/124/4`、`409 95/88/7`、`422 182/182/0`、`428 40/40/0`（判据修前 v8 为：`401 189/189/0`、`403 186/186/0`、`404 123/121/2`、`409 87/84/3`、`422 182/182/0`、`428 40/40/0`，`@ 466acac`；缺口须带 §0.4 分档） | 静态可达+断言匹配，非运行时探测 |
 | docs-check | `211 md / 608 links / 267 trace_paths / 0 missing / 0 errors`，aq `status=passed` | 本机 |
 | 今晚两道新门 | 作废 tip 拒绝（`merge_one.sh` exit 2）、重复 basename（1 组 → 0 组） | 本机 |
 
