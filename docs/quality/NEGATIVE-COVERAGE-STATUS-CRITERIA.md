@@ -1,29 +1,29 @@
 # 负向覆盖：状态码「验收可用性」口径
 
-- 统计基准：**现行快照 `@ 1eb40f8`**（v8 脚本 `0512cacad5…`），见 §0.1；§0.2 的版本对照是**同一棵树 `3c13a85`** 上的历史回算（v4 列用 v4 脚本 `682e05d6…` 重算，两列同源，列差可直接相减；`0da164c` 的 v4 值 `70/94/72/75` 只在 §7 作留痕）。契约权威源 `Service/contracts/openapi.lock.json`。
-- 脚本 sha256：v3 = `9a1a8388…`；v4 = `682e05d6…`；v5 = `31bc0a1b…`；v6 = `7e2fc22f83234f90949434051a875ab140dcd39a34a9f5d764b74abc0d0f3fbe`（历史）；v7 = `33672daa56cda07fef6839cd89f622040729027fde26e9cc96ba2c09b4362100`（历史）；**v8 = `0512cacad50892deaed0b2fcd3c43e122236a5abed94b5cb49409624e0edc669`（现行）**。
+- 统计基准：**v9 判据（仓库内脚本 `2591bedd802b1091…`、781 行；v9 就地 `ed83363` 合入 main）**，数值在 `d4fc100` 树上用仓库内脚本现跑（产品/测试面含 `73f685f` 的 test-only +30），见 §0.1；**v8 数值（`@ 1eb40f8`：`401 189/189/0`、`404 123/121/2`、`409 87/84/3`）只作「判据修前」的历史从句保留**（见 §0.1 ⑥），不作为现值；§0.2 的版本对照是**同一棵树 `3c13a85`** 上的历史回算（v4 列用 v4 脚本 `682e05d6…` 重算，两列同源，列差可直接相减；`0da164c` 的 v4 值 `70/94/72/75` 只在 §7 作留痕）。契约权威源 `Service/contracts/openapi.lock.json`。
+- 脚本 sha256：v3 = `9a1a8388…`；v4 = `682e05d6…`；v5 = `31bc0a1b…`；v6 = `7e2fc22f83234f90949434051a875ab140dcd39a34a9f5d764b74abc0d0f3fbe`（历史）；v7 = `33672daa56cda07fef6839cd89f622040729027fde26e9cc96ba2c09b4362100`（历史）；v8 = `0512cacad50892deaed0b2fcd3c43e122236a5abed94b5cb49409624e0edc669`（**判据修前**；文件 sha 因两次「行为不变」的改动变过：`62cdbfc` 纯 docstring → `f32fa4de…`（AST 等价、输出逐字节 `d2680b0b…`），`ed83363` 才改判据 → v9）。**所以「文件 sha 不同」不等于「行为不同」：认行为要认 v 号，认文件要认 sha。**；**v9 = `2591bedd802b109110597febe0f917f149b1d21396cee5b78830d04c32bd54a2`（现行 · `ed83363` · 781 行）**。
 - **唯一扫描器**：`scripts/check_negative_coverage_status.py`（仓库内，只读）。本文件不维护第二套。
-- **口径版本**：v3 = 修复前脚本（`attr_urls` 缺陷，历史）；v4 = 修了 `attr_urls` 但 mark **不按方法匹配**（`682e05d6…`，历史）；v5 = v4 + 422 计数修正与 `--json` 的 `missing`/`covered_by`（`31bc0a1b…`；单独提交 `1583605` 作废）；v6 = v5 + 方法绑定（`METHOD /path`，`7e2fc22f…`，**历史**）；v7 = **字面优先**——字面请求路径只认字面 op，不被参数路由借用计数（`33672daa…`，历史）；**v8 = v7 + `+` 拼接解析不全即不记 + 死 helper 断言不计入 covered（`0512cacad5…`，现行）**。v3→v4 的 covered 上升是统计口径修正；**v4→v6 的下降同样是口径修正**——同路径下 GET 的断言被记到 POST/DELETE 上。**同树收回：对 v4 基准 53 格，对 v5 基准 55 格**，两者不可混用（§0 表下逐码点名）。
+- **口径版本**：v3 = 修复前脚本（`attr_urls` 缺陷，历史）；v4 = 修了 `attr_urls` 但 mark **不按方法匹配**（`682e05d6…`，历史）；v5 = v4 + 422 计数修正与 `--json` 的 `missing`/`covered_by`（`31bc0a1b…`；单独提交 `1583605` 作废）；v6 = v5 + 方法绑定（`METHOD /path`，`7e2fc22f…`，**历史**）；v7 = **字面优先**——字面请求路径只认字面 op，不被参数路由借用计数（`33672daa…`，历史）；**v8 = v7 + `+` 拼接解析不全即不记 + 死 helper 断言不计入 covered（`0512cacad5…`，判据修前）**；**v9 = v8 + 递归切到被调方自己的模块上下文 + 按 import 别名跟随再导出 facade（最多 4 跳）（`2591bedd…`，`ed83363`，现行）——分母变大，故六行 reachable 全部上升、新翻出 9 格缺口，逐格定性见 §0.4**。v3→v4 的 covered 上升是统计口径修正；**v4→v6 的下降同样是口径修正**——同路径下 GET 的断言被记到 POST/DELETE 上。**同树收回：对 v4 基准 53 格，对 v5 基准 55 格**，两者不可混用（§0 表下逐码点名）。
 - 目的：区分「契约里声明了某状态码」与「该 operation 运行时真的会返回它」，并固定**门禁分母用哪一个数**。
-- **数字会变，引用前必须现场跑**：本文件所有 covered / gap 都是**快照 @ `3c13a85`**，它们随每一批负向用例进 main 而变化（与产品代码无关），抄下来必然过期；**现行表是 §0.1（@ `1eb40f8`），历史对照是 §0.2（@ `3c13a85`），两张都别当现值。**引用前一律现跑：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**脚本 sha 随版本变，跑之前先 `sha256sum` 一次**；现行 v8 = `0512cacad5…`），并标注你跑的那个 main SHA 与脚本 sha。**只有「声明 op」与「可达」两列可当口径常数。**
+- **数字会变，引用前必须现场跑**：本文件所有 covered / gap 都是**快照 @ `3c13a85`**，它们随每一批负向用例进 main 而变化（与产品代码无关），抄下来必然过期；**现行 §0.1 是 v9（@ `d4fc100`，脚本 `2591bedd…`），历史对照是 §0.2（@ `3c13a85`），两张都别当现值。**引用前一律现跑：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**脚本 sha 随版本变，跑之前先 `sha256sum` 一次**；现行 v9 = `2591bedd…`），并标注你跑的那个 main SHA 与脚本 sha。**只有「声明 op」与「可达」两列可当口径常数。**
 - **行号绑定**：本文所有 `file:line` 都是**快照 @ `3c13a85` 上逐行实测**的行号（该快照与现行 main 的 `Service/app` 逐字相同；此后只有测试文件在尾部追加行，被引行未移动）。**引用行号必须带这个 SHA**——离开快照，行号就不可复现。2026-11-28 对本文 48 条引用做过一次审计（37 通过 / 11 错位，均为引用当时就落错行、非 main 漂移），11 条已按下述证据改正；审计原文见 `docs/quality/NEGATIVE-COVERAGE-CITATION-AUDIT.md`（文由文档Docs 出具，合并前以分支为准）。
 
 ## 0. 结论（先看这两张表）
 
-### 0.1 现行快照（v8 脚本 `0512cacad5…` · @ `1eb40f8`）
+### 0.1 现行快照（**v9 判据** · 仓库内脚本 `2591bedd802b1091…` · 树 `d4fc100`）
 
 | 状态 | 声明 op | **可达（门禁分母）** | 已覆盖 | 缺口 | 可作操作级验收门禁？ |
 | --- | --- | --- | --- | --- | --- |
 | 428 | 40 | **40** | **40** | 0 | **能**（唯一全部可达的码） |
-| 401 | 203 | **189** | **189** | 0 | **能，但只算「认证守卫」一档** |
+| 401 | 203 | **193** | **190** | **3**（可补 3，见 §0.4） | **能，但只算「认证守卫」一档**；**v8 清零、v9 暴露 3 格**（v8 为 `189/189/0`） |
 | 403 | 203 | **186** | **186** | 0 | **能，op 级**（权限串各不同） |
-| 404 | 203 | **123** | **121** | **2**（可达上限） | **仅这 123 个能** |
-| 409 | 203 | **87** | **84** | **3**（可达上限） | **仅这 87 个能**；且须分清版本冲突/业务冲突 |
+| 404 | 203 | **128** | **124** | **4**（**全不可构造**，见 §0.4） | **仅这 128 个能** |
+| 409 | 203 | **95** | **88** | **7**（**稳定 4 / 待验 2 / 不可构造 1**，见 §0.4） | **仅这 95 个能**；且须分清版本冲突/业务冲突 |
 | 422 | 205 | **182** | **182** | 0 | **能，但只当「请求形状」门禁** |
 
-**这就是当前口径的实际值**：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（v8，sha `0512cacad5…`）在 `466acac` 上的输出（本表现行取数快照；相对 v8 快照 `1eb40f8` 只有 `409` 的 covered 从 83 变 84，来源是 `9a8283b`（落地 `2a11c94`）的 onboarding 用例，其余五行逐位未动；`c0a4e47`、`5aed4f7`、`466acac` 三处复跑逐位相同）。**任何用例合入后它立刻过期**，要数按 §3.1 现跑并标 SHA，别拿本表当现值。
+**这就是当前口径的实际值**：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**v9**，仓库内脚本 sha `2591bedd802b109110597febe0f917f149b1d21396cee5b78830d04c32bd54a2`、781 行；`ed83363` 已合入 main）在 `d4fc100` 树上现跑：本文作者两遍 stdout 逐字节相同（`3c5127e0…`），另有 `b9e42fc`（计划Plan）、`ed83363`（测试QA2）两处独立复跑，六行逐位一致。**v8 旧值 `401 189/189/0`、`404 123/121/2`、`409 87/84/3`（`@ 1eb40f8`，脚本 `0512cacad5…`）是判据修前的读数，只作历史从句保留，不可与新值混算 gap。** **任何用例合入后本表立刻过期**，要数按 §3.1 现跑并标 SHA。
 
-**怎么读这张表**：`401`、`403`、`422` **三个码清零**（gap 0，即该码所有可达 op 都有用例断言）；`404` 的 2 格与 `409` 的 3 格是**可达上限**——不是待补用例，剩下的可达前提在活系统里走不到，依据见 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md` §9：404 两格是「会话所属 `tenants` 行被删」——`GET /domains`（`identity/services/tenant_admin.py:344-347`）与 `POST /settings/branding/defaults`（`settings/service.py:613-614`），而产品面租户只有禁用/归档、无删除路径；409 三格必须分开定性，不许合成一句「待写用例」：`PUT /file-uploads/{token}` **产品面不可达**（`store_upload` 只取 `status='pending_upload'` 的行，`files/service.py:574-583`；而 `chk_files_upload_terminal_shape`（`files/models.py:90-104`）对该分支（`:93-96`）要求 `upload_expires_at IS NOT NULL`，因此 `:590-595` 的 409 需先绕过该 CHECK，**常规直改库同样会被拒**）；`POST /conversations` **仅竞态窗口可达**（`ensure_conversation`（`:307`）先查既有行、命中即返回（`:340-341`），409 只在 `IntegrityError` 后回读仍无行时抛（`:354` → `:364-365`））；`POST /tenants/{id}/support-access-requests` **仅并发窗口可达**——直改库实测 401 `AUTH_REQUIRED`、产品面无删除平台成员接口。原列在本节的 `POST /connections/{id}/onboarding`（`connections/service.py:1122-1123`）已由 `9a8283b` 覆盖出队，但构造是直改库（直接 UPDATE 置 `active`、绕过 `_transition`、不写 intent），**产品路径仍不可达**，§9 条目保留、仅改措辞。
+**怎么读这张表（v9）**：`403`、`422`、`428` **三个码清零**；**`401` 已不是清零**（v8 `189/189/0` → v9 `193/190/3`，**「401 清零」这句话作废**，那 3 格均可补，见 §0.4 ①②③）；`404` 缺 4 格、`409` 缺 7 格，**每格的可补性必须查 §0.4**，否则会把 `7` 读成 7 个待补用例——现行统计是三档：**稳定构造 7 格 / 6 op、待验可构造性 2 格 / 2 op、不可构造 5 格 / 5 op**（14 格 ≠ 14 op，`platform-auth/mfa/{p}/confirm` 同时占 401 与 409 两格）。下面这段是 **v8 旧格**的定性（二格 404 + 三格 409），**仍然有效**；v9 新转入的 9 格（401 三、404 二、409 四）见 §0.4，依据见 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md` §9：404 两格是「会话所属 `tenants` 行被删」——`GET /domains`（`identity/services/tenant_admin.py:344-347`）与 `POST /settings/branding/defaults`（`settings/service.py:613-614`），而产品面租户只有禁用/归档、无删除路径；409 三格必须分开定性，不许合成一句「待写用例」：`PUT /file-uploads/{token}` **产品面不可达**（`store_upload` 只取 `status='pending_upload'` 的行，`files/service.py:574-583`；而 `chk_files_upload_terminal_shape`（`files/models.py:90-104`）对该分支（`:93-96`）要求 `upload_expires_at IS NOT NULL`，因此 `:590-595` 的 409 需先绕过该 CHECK，**常规直改库同样会被拒**）；`POST /conversations` **仅竞态窗口可达**（`ensure_conversation`（`:307`）先查既有行、命中即返回（`:340-341`），409 只在 `IntegrityError` 后回读仍无行时抛（`:354` → `:364-365`））；`POST /tenants/{id}/support-access-requests` **仅并发窗口可达**——直改库实测 401 `AUTH_REQUIRED`、产品面无删除平台成员接口。原列在本节的 `POST /connections/{id}/onboarding`（`connections/service.py:1122-1123`）已由 `9a8283b` 覆盖出队，但构造是直改库（直接 UPDATE 置 `active`、绕过 `_transition`、不写 intent），**产品路径仍不可达**，§9 条目保留、仅改措辞。
 
 **两条口径限定（v9 新增，别再按旧读法引用本表）**：① 「可达上限」是**按扫描器口径**说的——扫描器只追同包 service/helper（递归上限 5 层，但 **ctx 不变、只覆盖入口文件第一跳**，见下面 ④），**跨包出口不计入可达也不计入覆盖**；例：`POST /messages/{id}/attachment-tickets` 的 409 在 `conversations/api.py:369` 调用的 `files/downloads.py:311`，该 op 在全份扫描输出里出现 0 次，既非 covered 也非 missing。② `covered` 只表示「有该方法的断言命中该 op」，**不表示断言对该 op 的第一道门敏感**——`9a8283b` 的 A 组 RED 里，另两格把 `downloads.py:311` 改成恒假后仍绿，因为策略层还有同 `code`/同 `message` 的第二道 409 兜住；要证明敏感只能改坏第一道门看它红不红。
 
@@ -37,7 +37,7 @@
 
 ⑤ **现跑两组数（`main = 9bc8548`，v8 脚本）**：404 `reachable 123 / covered 121 / gap 2`，覆盖但不可达 **3**（`POST /contact-imports`、`GET /contact-imports/files/{param}/columns`、`POST /organizations`）；409 `87 / 84 / 3`，覆盖但不可达 **4**（`POST /auth/mfa/enrollments/{param}/confirm`、`POST /auth/mfa/verify`、`GET /contact-imports/files/{param}/columns`、`POST /keyword-rules`）。这 7 条都是**真实产品行为**（每条都有真实 raise 位置），不是共享响应噪音；§275 补的 `columns` HTTP 用例落在 409 那 4 条里，但六行的 gap 不因此变化——该 op 本来就不在可达分母里。
 
-⑥ **reachable/covered 两列为下界（v10.3 增补 · 只加注、不改数）**：可达判据保守——`reachable()` 不追跨包第二跳、再导出 facade 也只收 `def`（见 ④），所以两列都是**下界**；404 预测 `126 / 124`、409 预测 `91 / 88`（Arch 对上述 7 条逐条判为「判据保守、应计可达」，**一条真不可达都没有**）。**这两个数是修判据前的预测，不是实测**——`ed83363`（判据修正，v9）的改法已翻出 **9 格新缺口（8 个 op，其中 1 个 op 占两格；401 3 / 404 2 / 409 4）**，说明预测不成立；**这 9 格是 v9 判据下的读数，逐格定性中，不可与 v8 六行混算 gap**。**下表与本文其余各处的 `404 123/121/2`、`409 87/84/3` 一律是「判据修正 `ed83363` 合入前」的 v8 口径值**（v8 脚本 `0512cacad5…`）；`ed83363` 合入后仓库里的扫描器行为已变，**旧值只作判据修前的历史读数**，v9 六行（`401 193/190/3`、`404 128/124/4`、`409 95/88/7` 等）在逐格定性完成前**不作对外数字**（口径见 §286）。7 条 op 名单见 ⑤（每条都有真实 raise 位置，故不是共享响应噪音）。加注只改「两列是下界」这一读法，**不改任何数**；门禁在 v9 定性完成前仍按 v8 口径读。
+⑥ **v9 换口径的来龙去脉（旧值只作历史从句 · 别混算）**：v8 时判 `reachable()` 不追跨包第二跳、再导出 facade 也只收 `def`（见 ④），所以当时的 reachable 是**下界**、`404 123/121/2`、`409 87/84/3` 是**判据修前**的读数。`ed83363`（v9）把递归切到被调方自己的模块上下文、并按 import 别名跟随 facade（最多 4 跳），分母因此变大：六行 reachable 全部上升，同时**新翻出 9 格缺口（8 个 op，1 个 op 占两格：401 三、404 二、409 四）**。这 9 格已逐格定性完成，见 §0.4。**所以本文凡出现 `189/189/0`、`123/121/2`、`87/84/3` 的地方，一律读作「判据修前的 v8 值」；现行值是 §0.1 表里的 `193/190/3`、`128/124/4`、`95/88/7`。** 两点限定不变：① reachable 仍有**两个方向**的误差（v9 只是把低估那侧收窄，死分支高估仍在，见 §4-2）；② 「可达 ≠ 可构造」，能不能写用例只能逐格人工判（§0.4），工具只报可达。
 
 ### 0.2 版本对照（历史 · 同树 `3c13a85`）
 
@@ -75,9 +75,40 @@
 1. **这是静态可见集合，不是产品全貌**：`getattr`、动态派发、字符串注册的调用都看不到；「4 个」只说明静态能看见的跨包 409 出口都查过了。
 2. **不许再写「4 个出口全有用例」或「静态可见范围内无新缺口」**：那是文件级判据的产物。现行口径是 **1 级 / 2 级 / 3 级 + 1 个真缺口**。
 3. **「改坏第一道门不红」有两种原因，要分开**：①第二道门兜住（`attachment-tickets` 的另两格、`POST /contact-imports`）；②变异没生效到那条路径。区分方法：先只坏第二道门——若仍绿说明第一道门先响（这是 `POST /contact-imports` 的情况，不是矛盾），再同时坏两道门，红的那条才证明 409 来自第二道门。
-4. **不能反推 §0.1 的六行数**：这些跨包 op 在扫描器分母里可能根本不存在（`POST /messages/{id}/attachment-tickets` 在全份扫描输出里 0 次命中），所以 `409 87/84/3` 不因本节变动（两列为**下界**，见 §0.1 ⑥）。
+4. **不能反推 §0.1 的六行数**：这些跨包 op 在扫描器分母里可能根本不存在（`POST /messages/{id}/attachment-tickets` 在全份扫描输出里 0 次命中），所以 §0.1 的 409 六行数不因本节变动（现行值见 §0.1 表；**判据修前是 `87/84/3`，v8 口径**）。
 
 **本轮 RED 证据（绑 `68c3e59`，`68c3e59` 在跑期间仍是新的 main 祖先）**：baseline `20 passed / 0 failed`；`red-m1` 3 例 2 失败、`red-m2` 4 例 1 失败、`red-m3` 13 例 1 失败（只 service 层）、`m3c-both-red` 1 例 1 失败（回 202）、`final-all` 20 例全绿；锚点 hits=1、每次改完立即还原、终态 dirty=0，库全 DROP（`DB_REMAINING []`）。产物 `/var/tmp/qa2-409gate-logs/`。**这是作者自测，尚未有第二人独立计数**；`columns` 那条缺口已由计划Plan 用 `git grep`+读文件独立复核（本 op 的 HTTP 用例只有 403/404，`:180` 的 409 属 POST）。
+
+### 0.4 判据 v9 新增缺口的逐格定性（人工档，**不进扫描器输出**）
+
+v9 让分母变大是**机械**结果，但「能不能写用例」只能人工判。工具只报可达；把分档塞进工具输出会让它过期并让人以为工具能判「可构造」，所以这一节在文档里承载，`ed83363` 保持纯机械。
+
+**14 格 ≠ 14 个 op**：共 **13 个不同 op**，`POST /platform-auth/mfa/enrollments/{p}/confirm` 同时占 401 与 409 两格。**三级分档（§289 定稿）**：
+
+- **稳定构造 7 格 / 6 op**：① ② ③（401 三格）+ ⑥ ⑦ ⑧ ⑨（409 四格）——都能在产品面或测试侧稳定复现。
+- **待验可构造性 2 格 / 2 op**：⑩ `POST /conversations`（`conversations/service.py:365`，`IntegrityError` 后回读不到胜出行）、⑪ `POST /tenants/{p}/support-access-requests`（`support_access.py:188/:412`，`IntegrityError` 兜底）。**先各花 10 分钟试「测试侧持锁能否确定性构造」，能才补；不能就改归「不可构造」并写进本节，不许 mock 内部函数硬造。**
+- **不可构造 5 格 / 5 op**：④ ⑤ + `GET /domains`（`identity/services/tenant_admin.py:346`，session 租户必存在）、`POST /settings/branding/defaults`（`settings/service.py:614`，租户必存在）、`PUT /file-uploads/{token}`（`files/service.py:590-595`：要求 `upload_expires_at IS NULL`，而两个创建点 `:422`/`:489` 都写 expires，连直改库都难撞过 CHECK）。
+
+**对外只说「7 格稳定 + 2 格待验可构造性」，不说 9 格**——说 9 会被读成「9 个用例都写得出来」。**补测批按两级排**：第一批 7 格（明天做，各带真 RED）；第二批 2 格先验构造性。
+
+| # | 格 | 类别 | 真实抛点（来源：测试QA 逐格定性；计划Plan 抽查 `authentication.py:297`、`enrollment.py:112`、`conversations/service.py:803`、`invitations.py:70/72/78` 四处；**本文作者未逐行复核**） | 能否构造 | 处置 |
+| --- | --- | --- | --- | --- | --- |
+| ① | 401 `POST /auth/mfa/verify` | 真缺口 | `identity/services/authentication.py:297`（`MFA_CODE_INVALID`） | 可（错码） | 补 |
+| ② | 401 `POST /auth/mfa/enrollments/{p}/confirm` | 真缺口 | `identity/services/enrollment.py:112`（错误 TOTP） | 可 | 补 |
+| ③ | 401 `POST /platform-auth/mfa/enrollments/{p}/confirm` | 真缺口 | 同 `enrollment.py:112`（audience=platform 复用） | 可 | 补 |
+| ④ | 404 `POST /contact-imports/manual` | 内部不变量 | `identity/services/jobs.py:139`（`get_job`） | **不可**（同事务刚 commit 的行再查必命中） | 不补 |
+| ⑤ | 404 `POST /tenants` | 内部不变量 | `settings/registry.py:132`（`namespace_spec`） | **不可**（传的是注册表固定项） | 不补 |
+| ⑥ | 409 `POST /members/invitations` | 真缺口 | `identity/services/invitations.py:115`（`ALREADY_MEMBER`）/ `:124`（`LOGIN_TAKEN`），`IntegrityError` 兜底 `:70/:72` | 可 | 补 |
+| ⑦ | 409 `POST /message-templates/sync` | **共享幂等层可达**（不是该 handler 抛） | `developer/idempotency.py:74`（同 `Idempotency-Key` 不同 `request_hash`）；该模块自身 409 raise = 0 | 可（同键不同 body） | 补 |
+| ⑧ | 409 `POST /platform-auth/mfa/enrollments/{p}/confirm` | 真缺口 | `identity/services/challenges.py:83`（另 `:89/:95/:101/:108`）+ `enrollment.py:103/125/135` | 可（重放） | 补 |
+| ⑨ | 409 `POST /webhooks/provider/{p}` | 真缺口（**测试侧可确定性构造**） | `conversations/service.py:803`（`GET_LOCK` 5s 超时）；另 `:842`（身份在但 contact 缺失） | 可（持锁） | 补 |
+
+**两条判据（引用本表必须一起带）**：
+
+1. **「内部不变量」** = 抛点落在「同一事务内刚写入的行再查询」或「以代码常量作键的注册表查表」。产品面不可构造，写用例只能 mock 内部实现 ⇒ **一律不补，禁止硬造**（④⑤ 两格）。
+2. **静态可达 ≠ 可构造**：v9 让可达集变大是让分母更接近真实，不是让每格都变成待补用例。**竞态 ≠ 不可构造**：`webhooks/provider` 也是竞态（`GET_LOCK` 5s 超时），但测试侧先占锁就能**确定性**触发，所以归「稳定构造」；`POST /conversations` 与 `support-access` 同属竞态却**还没验过**能否持锁构造，所以单列「待验」，不预先判死、也不预先算进补测批。**不许因为「竞态」就一律判不可构造，也不许因为「理论上能」就直接排进用例批。**
+
+**v9 的 `covered_but_not_reachable`（本文作者现跑）**：401 = 6 条、403 = 5 条（404、409 已归零）。其中 **403 的 5 条在 v9 下不降（v8 也是 5）**——guard 名单与 ctx 切换属两类问题，单开一笔处理，不在本次。
 
 ## 1. 三级证据模型
 
@@ -115,7 +146,7 @@
 - 门禁：按 id 读/改/删类 op + 不存在的 id。
 - **不可达的 80 个**（203 − 123）在共享样板里声明了 404 但代码没有 404 分支——**不许为它们写用例**。
 
-### 2.5 409 `CONFLICT` / `VERSION_CONFLICT`（87 可达 / **v6 77 已覆盖 / 10 缺口 @ `3c13a85`**；v4 同树为 79/8，收回 2 格；**现 84/3 @ `466acac`（v8 为 83/4 @ `1eb40f8`；余 3 格按可达上限处理，三格定性见 §0.1 注）**；reachable / covered 为**下界**（预测 `91 / 88`，**非实测**，v9 读数见 §0.1 ⑥），见 §0.1 ⑥）
+### 2.5 409 `CONFLICT` / `VERSION_CONFLICT`（**v9 现行 `95 / 88 / 7`**；判据修前 v8 = `87/84/3 @ 466acac`（v8 快照 `83/4 @ 1eb40f8`）；更早 v6 同树 `77/10 @ 3c13a85`、v4 同树 79/8——**这些旧值只作历史从句，不可与 v9 混算**。7 格三档：**稳定构造 4 格**（`members/invitations`、`message-templates/sync`、`platform-auth/mfa/…/confirm`、`webhooks/provider/{p}`，§0.4 ⑥⑦⑧⑨）、**待验可构造性 2 格**（`POST /conversations` `conversations/service.py:365`、`POST /tenants/{id}/support-access-requests` `support_access.py:188/:412`）、**不可构造 1 格**（`PUT /file-uploads/{token}` `files/service.py:590-595`））
 - **10 个缺口里有 2 个是 v6 方法绑定后从「已覆盖」打回的真缺口**：`DELETE /api/v1/announcements/{id}`（`announcements/service.py:551`，`stop_announcement` 里 `row.version != expected_version` → 409；现有 409 只在 PATCH `test_announcements_api.py:190`，DELETE 只跑过正确版本（`:193-196`，断言 `:197`））、`DELETE /api/v1/keyword-rules/{id}`（`keywords/service.py:1095`，`disable_keyword_rule` 同形态；现有 409 在 PATCH `test_keyword_api.py:327`，DELETE 用 `version=2` 直接 204）。两条都用「过期 `If-Match` + DELETE」构造，**已由后端BE 补齐（现 84/3 @ `466acac`，这两格已覆盖；余 3 格按可达上限处理，逐格定性见 §0.1 注与 §9）**。
 - 可达：handler 调用链里存在 `status_code=409`。
 - 门禁：写清是哪一类——**版本冲突**（过期 `If-Match` → `VERSION_CONFLICT`，先有 428 前置）或**业务冲突**（唯一键/状态机/解密失败等）。
@@ -186,7 +217,7 @@ git diff --stat -- Service/app   # 必须为空
 **10/10 真实可达**（`GET /contact-imports/{id}/rows` 的 409 来自 `_row_view` 号码快照解密失败，非误报）。结论：123/87 对，59/49 是漏报。
 
 **分母与人工确认（写死）**：
-1. **门禁分母 = 扫描器 reachable**（v3–v8 相同，v8 `@ 1eb40f8` 实测）：404=123、409=87、401=189、403=186、422=182、428=40。**这两列是下界**（404 预测 126/124、409 预测 91/88，**非实测**；v9 `ed83363` 合入后脚本行为已变，读数见 §0.1 ⑥ 与 §286），见 §0.1 ⑥；门禁仍用扫描器口径，**v9 逐格定性完成前对外数字一律按本条 v8 值读**。注意与下一条不矛盾：reachable 有**两个方向**的误差——低估（跨包第二跳、再导出 facade 收不到，即 ⑥）与高估（死分支被算进分母，即下一条），两者是两件事、不能相互抵消；所以「下界」只相对于**产品真实可达**说，而门禁仍按扫描器口径 + 逐条人工链确认。
+1. **门禁分母 = 扫描器 reachable（v9 现行）**：v9（脚本 `2591bedd…`）实测 404=128、409=95、401=193、403=186、422=182、428=40；v8 及以前的 404=123、409=87、401=189 是**判据修前的历史从句**（v3–v8 分母相同，v8 `@ 1eb40f8`）。注意与下一条不矛盾：reachable 有**两个方向**的误差——低估（跨包第二跳、再导出 facade 收不到，v9 已收窄，见 §0.1 ④⑥）与高估（死分支被算进分母，即下一条），两者是两件事、不能相互抵消。所以「v9 分母更接近真实」不等于「它是精确值」：门禁仍按扫描器口径 + 逐条人工链确认，**「能不能写用例」另按 §0.4 逐格判**。
 2. reachable 是**上界**（文本调用图会把死分支算进去）：每个要当门禁的 gap op 必须附一条人工链确认（handler → … → raise 的文件:行）；确认不可达的从名单剔除并记台账，不动扫描器。
 3. 扫描器的 `covered_but_not_reachable` **不进分母、也不抵扣**（@`79153c2`：404=8、409=32、401=2、403=2）：可能是动态 URL 的扫描盲区（保留），也可能是假覆盖（剔除），逐条人工判。注意旧副本 `/var/tmp/chief-covst-db03dad1.py` 对同一棵树给的是 404=49/409=80，**那是另一个计数口径，已作废**；以仓库脚本为准。
 
@@ -215,11 +246,11 @@ git diff --stat -- Service/app   # 必须为空
 | v5 | v4 + 422 计数修正与 `--json` 输出（`31bc0a1b…`；单独提交 `1583605` 作废） | 同树 `3c13a85`：70/97/72/79/56/40 | 历史（已被 v6 含入；对 v6 虚增 55 格） |
 | v6 | v5 + 方法绑定（`7e2fc22f…`） | 57/89/61/77（+422 35、428 40）@ `3c13a85` | 历史（本文件 §0 表即此版快照） |
 | v7 | v6 + 字面优先（`33672daa…`） | 须现跑，不抄 | 历史 |
-| **v8** | v7 + `+` 拼接不全即不记、死 helper 断言不计入（`0512cacad5…`） | 同 §0.1（`@ 1eb40f8`：`189/186/121/83/182/40`）；之后须现跑 | **准**（现行脚本） |
+| **v8** | v7 + `+` 拼接不全即不记、死 helper 断言不计入（`0512cacad5…`） | 同 §0.1（`@ 1eb40f8`：`189/186/121/83/182/40`）；之后须现跑 | 判据修前（现行 v9） |
 
 - v4 在 `0da164c` 上是 `401 70 / 403 94 / 404 72 / 409 75 / 422 54 / 428 40`（与 `010fb11`、`69cbdd6` 同值，Service 面 0 行）；**同一棵树 `3c13a85` 上用 v4 脚本重算则是 `70/97/72/79/54/40`**——两组不同源，不得相减。早期副本的 67/70 只作历史记录。
 - v6 已在 `3c13a85` 上复现六行（见 §3.1）；v5 单独版 `1583605` 作废，其修复已被 v6 含入。v6 的 mark 键形是 `METHOD /path`，值 nodeid 集合。
-- **v8 的现行快照是 §0.1（`@ 1eb40f8`：`401 189 / 403 186 / 404 121 / 409 83 / 422 182 / 428 40`，其中 404/409 已到可达上限）**；它与 §0.2 的 v6 快照不是同一棵树，别相减——两张表各自只看「可达 vs 已覆盖」。
+- **v8 的历史快照是 §0.1 的上一版（`@ 1eb40f8`：`401 189 / 403 186 / 404 121 / 409 83 / 422 182 / 428 40`，其中 404/409 已到可达上限）**；它与 §0.2 的 v6 快照不是同一棵树，别相减——两张表各自只看「可达 vs 已覆盖」。
 - **v7/v8 的数值本文件不逐版抄**：v7 改字面 op 归属、v8 改 `+` 拼接与死 helper 断言，都会动 covered，抄下来第二天就对不上——按 §3.1 命令现跑并标脚本 sha。
 - 门禁分母（reachable）各版一致，v3→v8 只改 covered/gap，不改分母。
 - **本表即过期**：任何负向用例合入 main 后，上表 covered/gap 立刻作废；要数就重跑 `TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（并标你跑的 main SHA）。本表只作快照存档，**不作门禁分母**。
