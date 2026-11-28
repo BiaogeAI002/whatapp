@@ -21,6 +21,23 @@ TMPDIR=/var/tmp python3 scripts/frontend_route_inventory.py --format json # 机�
 - `generated_by` 三样齐：脚本路径 `scripts/frontend_route_inventory.py`、生成时 commit（脚本输出头 `<!-- commit: … -->`）、可复跑命令（上一段那条）。
 - 脚本依赖的代码结构（改代码时注意，结构一变会 exit 2 而不是悄悄漏行）：字面路由写成单行 `{ path: '/x', name: 'x' }`；布局根是单独一行 `path: '/',`；workspace 子路由来自 `...pages.map(...)`；catalog 每页一行 `page('id', '标题', '分组', 'Fxx', …)`，`{ platform: true }` 表示平台专属、`{ conditional: true, reason }` 表示条件启用。
 
+## 脚本失效条件（说明性文字，不是数据快照）
+
+下面的表与计数**只在“静态可解析”的前提下成立**。改前端路由的人要按这几条判断还能不能信脚本输出：
+
+| 变化 | 脚本行为 | 是否可继续信任 |
+| --- | --- | --- |
+| 删掉 `...pages.map(...)`（改成逐个列出子路由） | `exit 2`（`router 里没有 ...pages.map(...)`） | 报警，但表不会假绿 |
+| 删掉布局根 `path: '/',` 那一行 | `exit 2` | 同上 |
+| catalog 改成跨行 `page(...)`、或由函数/循环生成条目 | 解析到的页面数会变少，**不报错** | **不可信**：不会报错，只会少行 |
+| 出现 `router.addRoute()` / `addRoutes()` / `addRouteRecord()` 动态注册 | 静态解析看不到，**不报错** | **不可信**：漏掉的是运行时才存在的路由 |
+
+**判据**（跑脚本前先跑这一条）：`grep -rn 'addRoute' vue/admin/src` 命中 **0** 处，才可信任表里的条数。
+截至 `main@68c3e59` 实测为 0 处；一旦非 0，**以代码为准**，不要引用本文件的表。
+
+这条判据之所以必须写出来：`exit 2` 那道防线只覆盖“把 `pages.map` 删掉”这一种退化；
+**改成动态注册不会触发它**。把两者混成一句「结构一变就会报错」，会让下一个人以为有防护。
+
 ## 上次生成（快照，绑 commit；现行值请直接跑脚本）
 
 - commit `1658e4f8dfe2a5182734b46decd7f2378ba6433e`
