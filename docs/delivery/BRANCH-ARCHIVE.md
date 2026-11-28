@@ -9913,6 +9913,57 @@ QA2 独立核 + Arch 终审两份回执未齐；本补充条不声称已通过�
 公告 ⑥ 仍由 Chief 改（现文案 225 行 / 1fbbb37c 与盘一致）。
 ```
 
+## §275 落地 · 2026-11-28 08:50 · `c0e46424` → **`2f00b115`**：`/columns` 未 ready → 409 的真缺口补上了（test-only，独立计数由计划Plan 做）
+
+**① 落地**
+
+```
+分支    qa2-275-columns-409   tip c0e46424f38129e094f3a76525e63484b5a64220（基点 ce1d7f02）
+合并    2f00b1159bdee7adc4d6de68cad8087e98ac0f03 ← c0e46424（merge，合入方 计划Plan）
+文件    1 个 +80/−0：Service/tests/integration/contact_imports/test_409_columns_not_ready.py
+产品面  git diff ce1d7f02 c0e46424 -- Service/app = 0 行
+闸门    bash scripts/merge_one.sh（裸 git merge 被 pre-merge-commit hook 拒：缺 WA_GATE=1）
+```
+
+一处过程记录：我先裸敲 `git merge --no-ff`，被 hook 拒绝并留下 MERGE_HEAD + 暂存；用 `git merge --abort` 撤回原状后才走脚本。**hook 拒得对**——裸 merge 会绕过防批合窗口与六行扫描，9c4cb35 就是这么进来的。
+
+**② 独立计数（不是看作者的 junit，是我在同一 tip 的树上自己跑）**
+
+```
+工作树   /var/tmp/qa2-275-3f9c（tip c0e46424，dirty=0）
+命令     TMPDIR=/var/tmp wa-test <共享 venv python> -m pytest tests/integration/contact_imports/test_409_columns_not_ready.py -q --no-cov --junitxml=…
+结果     2 passed，EXIT=0；junit 两个 nodeid 全 pass：
+         test_file_columns_on_unready_file_is_409 · test_file_columns_on_ready_file_is_200_positive_control
+         junit sha256 = 3a052eeb70736b5112e6ff2d45277a0f5ec9ddd7d53700d6a0a75522fe97e112
+清表     每例 83 张，起始/结束多出=[]、缺失=[]
+```
+
+**③ 断言强度复核（避免「计数绿但断言弱」）**
+
+```
+负向    status==409 + error.code=="FILE_NOT_READY" + message 全等 + 断言 payload 无 "data"
+正控    status==200 + data 的 file_id / columns / suggested_mapping 六字段全等
+关键    "联系人文件尚未通过扫描" 全仓仅 handoff.py:66 一处 ⇒ 该 409 不可能由别的路径给出
+未做    我没有复跑破坏性 RED（作者 RED 证据在群，记 not_run 不夸大）；我核的是计数、断言与 message 唯一性
+```
+
+**④ 合后六行未动（跨包 op 本就不在扫描器分母）**
+
+```
+merge_one.sh 扫两遍逐位相同：401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/84/3 · 422 182/182/0 · 428 40/40/0
+⇒ 「补了真缺口」不等于「六行会变」，引用时不要拿六行当这条用例的验收证据
+```
+
+**⑤ 清理与待办**
+
+```
+我建的库 wa_plan_275_c0e46_1795827001_test 已 DROP，DB_REMAINING []
+QA2 的树 /var/tmp/qa2-275-3f9c dirty=0，由作者按 scripts/remove_worktree.sh 清（我不替他清）
+证据：/var/tmp/plan-275-count/junit.xml + /var/tmp/qa2-275-logs/
+剩下的两处「强度不足」不是缺口：/attachment-tickets 2 格由策略层兜住、/contact-imports 第一道门只由 service 层钉住，
+要补得造「只撞第一道门、第二道门不触发」的 HTTP 用例——排到明天，不在本笔
+```
+
 
 
 
