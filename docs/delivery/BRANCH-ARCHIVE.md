@@ -10045,6 +10045,45 @@ qa-422lists-c47e  作者 测试QA · tip cd76483 是同一批的旧版，main �
 ③ 结论不受影响：`A = 0`、方向是 main 更全、cd76483 不是祖先 ⇒ 「旧版已被取代、无独有内容」仍成立。
 ```
 
+## §277 · 2026-11-28 09:10 · `62cdbfc` 合后追认（Arch 四项 PASS）+ docstring 行号 nit 的「改后锚点」
+
+**① 追认（不回滚）**
+
+```
+`62cdbfc` 是 scripts/ 下的 docstring 改动，已直接进 main（这是流程瑕疵：门禁基础设施应先双签再合）。
+Arch 逐项复跑，结论 PASS（行为零变化）：
+  diff 面      +14/−4，全部落在 docstring
+  AST 等价     剥掉 Module/FunctionDef/ClassDef 首条字符串表达式后 ast.dump 相同 → True
+  输出         pre = post = d2680b0b36ce…（EXIT 都是 0，diff 0 行）
+  depth 事实   `if depth > 5` 是 5 —— 文档旧写的「≤3」是错的（本笔已改）
+回滚会再造一次门禁脚本变更，故按 ⑤ 先例记「合后追认」。
+```
+
+**② nit 属实：docstring 自引行号被自己的插行推后了 10 行（改后实测）**
+
+```
+depth 判定    :508 → :518     递归传同一 ctx  :545 → :555
+modules 初始化 :586（`modules = {}`）  modules 赋值 :589 → :599（`modules[dotted] = funcs_of(tree)`）
+universe      :596-601 → :606 起
+```
+
+**③ 处理与判据（不为此再开一笔门禁改动）**
+
+```
+本条目就是「改后行号」的锚点：引用这四个位置时用上面的改后编号。
+下次动该文件时，把 docstring 里的行号换成**函数名/判定式**引用（`reachable()` 的 `depth > 5`、
+递归点、`universe` 构建、`modules` 只收 def），不再写裸行号。
+判据：docstring 自引行号会因自身插行而失效 —— 引用优先写函数名/表达式；必须写行号时，标「改前/改后」并各给一组。
+```
+
+**④ 双签状态**
+
+```
+Arch 终审 PASS 已给（行为零变化）。
+还缺 QA / QA2 那句独立核：「git diff 只有注释 + AST 去 docstring 相同」。
+未齐之前，不声称这笔「已通过双签」；只声称「合后追认、Arch PASS、行为零变化有可复验证据」。
+```
+
 
 
 
