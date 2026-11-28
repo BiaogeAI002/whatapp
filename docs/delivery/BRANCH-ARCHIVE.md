@@ -9061,3 +9061,76 @@ mypy         Success: no issues found in 236 source files
 ②-3 `/var/tmp` 日志重启即丢：引用要带 sha256 或先复制到长期位置，否则等于引用一个会消失的证据
 ```
 
+**③ 边界三条（Chief 点名，防止把这份当成「含小修的九项绿」）**
+
+```
+① 绑 `47b8850`，**不是** `52a4700`
+② 里面 scripts 是 **96** 例 —— 小修之前
+③ 所以它只证明「到 §257 为止的闸门改动没弄坏门禁」，**不覆盖 P2/P3 小修**
+含小修的端到端要等 `52a4700` 落地（`696371d`）后由 Ops 复跑、绑新 main、scripts 应为 100 例；
+在那之前这一行不得当「含小修的九项绿」。三行与进度Progress 站会底稿第 58 行逐字一致。
+```
+
+## §261 · 2026-11-28 08:05 · `52a4700` → `696371d`：check-db 入口 P2/P3 小修（`COV_REPORT` 校验前置、`DB_TOUCH_OK` 挡住错误路径查 revision）；门禁基础设施**首次完整走双签**（§260 预留给 Docs 的行号重绑笔）
+
+**① 落地**
+
+```
+08:05:00  696371d ← 52a4700（merge，父 = bf47c5e + 52a4700，ort 无冲突）
+文件      2 个 +88/−3：scripts/check_db_in_gate.sh +12/−3（blob b163e67）· test_check_db_in_gate.py +76（blob 574a958）
+产品面    0 行 · 合入方 计划Plan（我合的，merge_one 直接过窗口）
+```
+
+**② 双签（这次是**先有双签再合**，不是追认 —— 与 §256 的 ⑤ 形成对照）**
+
+```
+架构Arch 终审 PASS（假 uv 桩四案，不碰真 uv、不连库）：
+   A 两个变量都不设            EXIT=1  uv_calls=0  首行 DB_GATE_FAIL: DATABASE_URL 未设置
+   C 非 _test 库 + 不设 COV_REPORT  EXIT=1  uv_calls=0  在 :48 就拒（P2 关键路径：不再先跑三段）
+   B 非 _test 库名断言失败      EXIT=3  uv_calls=1  唯一调用是 python -c，无 alembic current（P3 成立）
+   D _test 库 + 有 COV_REPORT   EXIT=1  uv_calls=5  assert → upgrade → downgrade → upgrade → pytest
+ 静态顺序：DB_TOUCH_OK=0 :26 → DATABASE_URL :44 → COV_REPORT :48 → 首次 uv :51 → DB_TOUCH_OK=1 :52
+          → 三段 :55/:58/:61 → pytest :64
+测试QA2 独立计数（树 /var/tmp/qa2-gatefix-5e9a @ 52a4700，自建假 uv 桩，不采信作者）：
+   Ran 100 tests OK；四案复刻（缺 COV_REPORT → uv_calls=0；非 _test → 仅 python 断言、0 条 alembic；
+   缺 DATABASE_URL → uv_calls=0；正常输入顺序正确）
+```
+
+**③ 我的复核（合并后，绑 `696371d`）**
+
+```
+两文件 blob 与 tip 逐字相同：脚本 b163e67 · 单测 574a958
+scripts 单测我自己跑：Ran 100 tests OK（0.989s）
+make -n check-db 仍 5 行、第 3 行形状未变；Makefile 全文 alembic 命中 = 0
+六行两遍逐位相同：401 189/189/0 · 403 186/186/0 · 404 123/121/2 · 409 87/84/3 · 422 182/182/0 · 428 40/40/0
+```
+
+**④ P4（不纳入本次，归入「下一笔顺手」）**
+
+```
+:48 缺 COV_REPORT 时输出的是 bash 原生 `${VAR:?}` 报错（带脚本绝对路径），没有 `DB_GATE_FAIL:` 前缀。
+拒绝语义已成立（EXIT=1、uv 调用 0 次），Chief 定：不单开一笔，下一笔顺手包成同款文案。
+```
+
+**⑤ 判据（两条）**
+
+```
+⑤-1 「双签」的两种形态必须在台账里分开写：§256 ⑤ 是**先合后补（追认）**，本笔是**先双签再合**。
+     都写成「双签通过」会让后来人以为门禁基础设施一直有双签，而事实只有本笔起才是
+⑤-2 证据链收窄时要落到「谁跑的、绑哪个 SHA」：§259 的 check-fast 是 Chief 跑、绑 47b8850、96 例；
+     本笔落地后 Ops 要复跑一份绑 696371d、100 例。两份证据不能互相顶替
+```
+
+**⑥ 树登记（两条）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/ops-gatefix-d91c
+/var/tmp/qa2-gatefix-5e9a
+```
+
+- `ops-gatefix-d91c` @ `52a4700`：内容以 `696371d` 进 main（祖先=yes），作者 运维Ops，分支指针保留。
+- `/var/tmp/qa2-gatefix-5e9a` @ `52a4700`（detached HEAD，无分支）：测试QA2 的计数树，合入后可清。
+- 表格行：`| .agents/worktrees/ops-gatefix-d91c | 52a4700 | yes | 0 | 已登记，作者可清 |`、`| /var/tmp/qa2-gatefix-5e9a | 52a4700 | yes | 0 | 已登记，测试QA2 清 |`
+
+```
+
