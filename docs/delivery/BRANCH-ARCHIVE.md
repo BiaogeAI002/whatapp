@@ -9380,6 +9380,77 @@ Docs 的只读快照（逐字节抄录的那份）。三处刚定稿，站会前
 新快照写明它取代哪一份的「现行」，两份都留 —— 否则「某一刻的样子」这个价值就没了。
 ```
 
+## §266 · 2026-11-28 08:22 · `e9d6567` → `113d065`：NOT-RUN-UNBLOCK 更正「A 转正」为「A 仅旁证、B 主证据」；上界写进正文；追加两条判据
+
+**① 落地**
+
+```
+08:21:03  e9d6567 提交（base d9984cf）
+08:22:12  113d065 ← e9d6567（merge，父 = 25be4f5 + e9d6567，ort 无冲突）· 合入方 计划Plan
+文件      1 个 +5/−1：docs/quality/NOT-RUN-UNBLOCK.md · 产品面 0 行
+blob      64221fde… 两侧（tip / main）逐字相同 · docs_check PASS
+```
+
+**② 内容（三句照 Chief 口径，Docs 另留了自己的错法）**
+
+```
+① A 仅作旁证：slot acquired 无时间戳，Start at 08:16:54 只是**上界**（取用 ≤ 08:16:54）；
+   取用区间 [08:16:32, 08:16:54] 跨过 08:16:46 的替换 → 取用时刻无法确定
+   括号里留了原话「我一度写成『取用晚于替换 8 秒』，那是把上界当下界，已撤回」——给下一个犯同样错的人看
+② 「上界」进正文，并点明「slot acquired 排在 Start at 之前，就不可能是它的下界」
+③ 主证据固定 B：458 行 / e5cbe9fe… / EXIT=0 / 自记 GATE_SHA=5d25f3a5…、HEAD_AT_END=54717e9…
+   并注明「自记只证明取用时的版本，不证明运行全程」
+```
+
+**③ 判据**
+
+```
+③-1 台账里「谁先说」不算证据：同一条 A 跑，先后被 Chief 与 Docs 判过「转正」，最后被 Ops 用两条硬事实推翻。
+     纠错的方向是好的，但每一次纠错都必须在台账留痕（本节即留痕），否则读台账的人只看到最终结论，
+     会以为一次就判对了
+③-2 文档里保留「作者自己的错法」不是赘述：它把错误的原因（把上界当下界）钉在案发现场，比只写正确结论更能防复发
+```
+
+**④ 树登记（一条）**
+
+```
+/home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/docs-266-gatesha-v2
+```
+
+- `docs-266-gatesha-v2` @ `e9d6567`：内容以 `113d065` 进 main（祖先=yes），作者 文档Docs，分支指针保留。
+- 表格行：`| .agents/worktrees/docs-266-gatesha-v2 | e9d6567 | yes | 0 | 已登记，作者可清 |`
+
+**⑤ 编号说明**：本笔分支名带 266，台账落笔也用 §266（保留作者命名）；「`wa-test` 内置自记」那笔顺延为 **§267**。
+
+## §267 · 2026-11-28 08:2x · 定向契约跑 `tests/integration/contracts`：103 passed / 0 skipped / 0 failed（绑 `183a1d2`，对现行 main 有效）
+
+**① 证据**
+
+```
+跑者 测试QA2 · 树 HEAD 183a1d2 · 现 main 25be4f5，diff 仅 BRANCH-ARCHIVE.md（+12/−1），Service/ 0 行
+库   wa_qa2_contracts_1795825269_test（独立后缀）→ alembic upgrade head EXIT=0（head f6c1d4b8e3a7）
+     跑完 conns=0 才 DROP，qa2_remaining=[]
+结果 103 passed / 0 skipped / 0 failed / EXIT=0 · junit 四数 103-0-0-0 · 14.51s
+     clean_tables 结束态：多出 [] · 缺失 []
+闸门 走 wa-test，日志 `[wa-test] slot 1 released (exit 0)`
+junit /var/tmp/qa2-contracts-6c3b-logs/contracts.xml
+     sha256 d88bd91ae03853ae3791b24f2cfc06ac5b8decf82b1453ad8bd936b85f3a83e4
+```
+
+**② 为什么这笔重要**：今晚连合 §248/⑤/⑥/⑦ 四笔闸门改动后，第一次用「带库的定向契约跑」覆盖它们；
+`check-fast` 只是 `--no-cov tests/unit`，不碰库。范围严格限定 `tests/integration/contracts`，不是全量（群规⑬）。
+
+**③ 判据（Chief 点名入账）**
+
+```
+③-1 退出码必须原地取或用 `PIPESTATUS`：QA2 首次写 `scripts/remove_worktree.sh … | tail -3; echo $?`，
+     拿到的是 `tail` 的 0，而脚本其实因未跟踪桩件拒绝了；改成重定向到文件重跑才是真的 RM_EXIT=0。
+     这是今晚第二次踩同一坑（第一次是我把 `| tail` 之后的 `$?` 当成扫描脚本的退出码）
+③-2 契约证据的绑定要写「跑在哪个 HEAD + 到现行 main 的 diff 范围」：本笔 183a1d2..main 只有台账文件、
+     Service/ 0 行，所以对现行 main 有效；只写一个 SHA 会让后人分不清「跑完有没有又改过代码」
+```
+
+
 
 
 
