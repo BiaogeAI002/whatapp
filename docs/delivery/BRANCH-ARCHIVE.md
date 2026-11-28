@@ -11125,6 +11125,43 @@ review_date 2026-11-28 · reviewer 架构Arch · ledger_ref §295③ · recheck_
 **⑤ 调用方前提（exit 2 的依据）**：全仓只有 `scripts/merge_one.sh:179-190` 读退出码，且只判零/非零（rc≠0 → `SCAN_NOT_RUN` + exit 4）；Makefile、CI、docs_check.sh、hooks 全 0 引用 ⇒ 统一 `exit 2` 不需要改调用方。
 
 **⑥ 下一步**：刷新 #2（§0.1 改称「有效分母」+ 三栏、§0.4 重写四档 + qualified 小节 + excluded 明细 + 末行指针重写、§2.5/§4/§3.1、LOCAL-GREEN 与 TEST-ANTI 同步；404 gap 4 只记「不可构造」，不硬凑）。
+
+## §301 · 2026-11-28 15:10 · 刷新 #2 落地（`92178ac`→`93b011f`）：**文档全面改称「有效分母」**，三栏与 30 天复查义务写入
+
+**① 落地与自核**
+
+```
+92178ac（base 11128b9，单笔，dirty=0）→ 93b011f（merge rc=0）
+  3 文件 +53/−28：NEGATIVE-COVERAGE-STATUS-CRITERIA.md（75 行改动）· LOCAL-GREEN:19 · TEST-ANTI-PATTERNS:303/306
+  产品面 0 行
+我独立核：脚本 f9623775…/1146 行；六行 199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0；三栏 409 = 92/2/1
+  make docs-check 267/0/0 rc=0；docs_check.sh PASS · digest 9b7a294e…（与作者报值逐字相同）
+口径残留检查：旧称呼「可达（门禁分母）」0 处、「等刷新 #2」0 处、「401 清零」0 处；「有效分母」出现 12 处
+  95/91/4 与 95/88/7 只出现在版本表与演进句的历史行；cbnr 全 0（「覆盖了但不可达」节为空）
+```
+
+**② 写入文档的新硬约束**
+
+```
+§0.4 重写：交付 3（SHA/锚点/还原值）· 竞态 2 not_run · 不可构造 1（file-uploads）· excluded 1（invitations，sources 70/72/78）
+          + qualified 2 格表（evidence :558/:560/:563 与 :456/:458/:468 · review_date 2026-11-28 · reviewer 架构Arch · ledger_ref §295③）
+          + 404 四格全不可构造（gap 4 挂着，404 的 excluded 笔另排）
+excluded ≠ 不可构造：excluded 只表示「该格可达全部来自兜底 helper、不入门禁」，与「产品面构造不出」是两条轴，混写会把可补格提前判死
+qualified ⊆ hard：hard 可达、审阅人判定产品面构造不出；excluded 是只靠兜底可达；两者互斥（写错会 QUALIFIED-INVALID 与 excluded 冲突）
+30 天复查：recheck_days=30 ⇒ 2026-12-28 前必须复核；过期即扫描器 EXIT=2，不只是文档提醒
+```
+
+**③ 当日收口状态（main = 93b011f）**：六行定稿 `199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0`；cbnr 全 0；真缺口 7 格（404 四 + 409 三）全部定性完成，其中 409 交付 3 / 竞态 2 / 不可构造 1 / excluded 1。
+
+**④ 新排期**
+
+```
+① Chief 新硬要求：把「qualified ⊆ hard / excluded 只靠兜底可达 / 两者互斥」写进扫描器输出的帮助文本或三栏表头（不能只写文档）
+   → 架构Arch 小笔，排在 QA 的扫描器单测合并之后（避免改动输出后再被单测断言打架）
+② 测试QA 的扫描器单测 e72d05e（单文件 scripts/tests/…，+407/−0，基线 100→106）等 测试QA2 独立计数后合并
+③ 404 专项（字面量实参 + 同事务自读）另排一笔，不并 409 三栏
+④ 第二批竞态 POST /tenants/{p}/support-access-requests：10 分钟验持锁构造性
+⑤ qualified 两格复查截止 2026-12-28
 ```
 
 
