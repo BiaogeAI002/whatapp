@@ -1,5 +1,17 @@
 # 文档工作记录
 
+## 2026-11-29：零点后七笔定向回归——文件保留、下载工件与导出轮询
+
+- 范围：`TMPDIR=/var/tmp git log --first-parent --oneline 9232c20..e83486c` 共 7 笔，以下按落地顺序列候选 → 本地 main。改动量按落地提交相对第一父提交核算，全部只改单测，未推 origin。每个计数只描述该次单文件运行，不将多次运行相加。
+- 验证命令：在 `Service/` 执行 `TMPDIR=/var/tmp /home/biaogeai002/.local/bin/wa-test .venv/bin/python -m pytest -q --no-cov "$TEST" --junitxml="$XML"`。下列每笔给出仓库路径（`TEST` 去掉 `Service/` 前缀）及合后 `XML`。计数取自 JUnit；exit 取自对应执行者回执。下列七份合后 JUnit 的失败、错误、跳过均为 0；本次记账未重跑测试。
+- **文件保留 CLI 批量边界**（`af2d294 → 1135c03`）：`Service/tests/unit/files/test_file_retention_worker_loop.py` +30/−0。1、10000 原值传入且只调用一次；0、10001 退出 2 且零调用。作者 4→8；Chief 合前独立 8/8（`/var/tmp/chief-pre-af2d294-worker.xml`），合后 8/8，exit 0；XML `/var/tmp/chief-worker-1135c03526b42eacaa7ce94b92f2b60a14f828f8.xml`。
+- **入队、删除任一成功即返回 True**（`8af9036 → c433101`）：`Service/tests/unit/files/test_file_retention_worker_loop.py` +15/−0。Chief 合前在旧基线候选上跑 6/6（`/var/tmp/chief-single-ILOSxr/pre.xml`）；叠加前笔后原 8 项保留，仅增两项，合后 10/10，exit 0；XML `/var/tmp/chief-single-ILOSxr/post.xml`。架构Arch 的独立 6/6 回执晚于落地通报（`/var/tmp/arch-bhfE6LKB-proof.xml`），只签旧基线候选；无合前叠加版 10 项报告。
+- **演示下载缺件**（`735e660 → c3ee28e`）：`Service/tests/unit/developer/test_artifacts.py` +13/−0。临时空目录下核对公开下载名和底层 `FileNotFoundError.filename`。测试QA 合前独立 4→5（`/var/tmp/qa-demo-proof-jortc8p2/tip.xml`）；合后 5/5，exit 0；XML `/var/tmp/chief-demo-missing-c3ee28e88116fe626b761c555e8ffed624581c8f.xml`。
+- **文件保留轮询节奏**（`8ea46c8 → 0b3445b`）：`Service/tests/unit/files/test_file_retention_worker_loop.py` +24/−0。记录 `poll → poll → sleep(3) → poll`，不真实休眠。测试QA 合前独立 10→11（`/var/tmp/qa-poll-proof-csdbp0_9/tip.xml`）；合后 11/11，exit 0；XML `/var/tmp/plan-poll-0b3445b-hWB0sOwe/post.xml`。
+- **规格路径为目录**（`5a8c7ec → 4a5488b`）：`Service/tests/unit/developer/test_artifacts.py` +14/−0。外层报告公开下载名，直接原因是 `IsADirectoryError`，且 `filename` 为实际目录。测试QA 合前独立 5→6（`/var/tmp/qa-directory-proof-nt867g00/tip.xml`）；合后 6/6，exit 0；XML `/var/tmp/plan-directory-4a5488b-FNI18f1Q/post.xml`。
+- **文件保留参数传递**（`24ffd76 → c4d3df4`）：`Service/tests/unit/files/test_file_retention_worker_loop.py` +6/−3。加强原用例：先入队且仅收 `batch_size=25`，再删除且仅收原 `settings` 对象。测试QA 合前独立 11→11；替换为等值异对象后仅该项失败，exit 1（`/var/tmp/qa-identity-ReQ68a3h/red.xml`）。合后 11/11，exit 0；XML `/var/tmp/plan-params-c4d3df4-f3Et4r51/post.xml`。
+- **导出 worker 忙轮不休眠**（`afe8138 → e83486c`）：`Service/tests/unit/exports/test_export_worker_loop.py` +7/−5。加强原用例，忙轮后必须直接再次轮询；注入休眠仅该项失败（`/var/tmp/qa-export-proof-sOVgINOX/red.xml`）。Chief 合前独立 4/4（`/var/tmp/chief-export-afe8138-pre.xml`）；合后同名 4/4，exit 0；XML `/var/tmp/chief-export-e83486ceef12ada8f4e0f1646a3ebb3fecb18128-post.xml`。
+
 ## 2026-11-28：后段收口——401/403/422 归零、404/409 到可达上限；分组回归 2213+682，闸门三处补强
 
 - 落笔时 `main@13e4772`（06:12:16，§240 落账）。六行我在 `c8bcd3c` 上实跑；`c8bcd3c → 13e4772` 三笔均 docs（扫描面 0 行），数值同样适用：
