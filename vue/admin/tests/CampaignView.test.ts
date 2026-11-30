@@ -1052,7 +1052,7 @@ describe('CampaignView 报告区（F11.03）', () => {
       scheduled_at: null,
       completed: false,
       counts,
-      timeline: [{ kind: 'dispatch', attempt: 1, status: 'succeeded', job_id: 'job-1', error_code: null, created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z' }],
+      timeline: [{ kind: 'campaign_dispatch', attempt: 1, status: 'succeeded', job_id: 'job-1', error_code: null, created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z' }],
       timeline_truncated: false,
       ...overrides,
     }
