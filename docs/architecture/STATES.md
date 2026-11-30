@@ -139,6 +139,15 @@ draft -> validating -> draft，结果保存到 campaign_validations 并由 job.r
 
 scheduled -> running 需租户/连接/额度仍有效；scheduled/running -> paused；paused -> scheduled（未来时间）或 running（立即）须重新复核；非终态 -> cancelled 停止新领取，保留已发。所有收件人任务终结后 running -> completed，不代表全部 delivered；系统不可恢复故障 -> failed。completed/cancelled/failed 不重启，复制活动创建新 ID。
 
+F11.01-B 发送执行（2026-11-30 冻结）：
+
+- `schedule`（`campaigns.edit + messages.send`，If-Match）draft -> scheduled，`scheduled_at` 以命令为准；过期或立即时间也先落 scheduled，由 `campaign_dispatch` worker 首次领取时走 scheduled -> running。
+- running 期间 worker 按批（≤200 收件人）物化 campaign Message；每批锁 campaign 行、校验 `status=running`、`lease_generation`、`JobRun.expected_resource_version == campaign.version` 与 `cancel_requested_at is null`。派发批次不改 `campaign.version`（ETag 稳定，pause/cancel 不因批次推进而 409）；只有改状态的命令与完成/失败收口 `version+1` 并同步 expected version。丢失 generation 的 worker 不得写 campaign/Job。
+- pause（scheduled/running）：同一事务锁 campaign 与 dispatch Job，`version+1`、`generation+1`，Job -> retrying 且 `error_code=CAMPAIGN_PAUSED`、清租约、`next_retry_at=null`；领取查询同时在 SQL 层要求 campaign.status ∈ {scheduled,running}，所以 paused 的 Job 不会被「retrying+null 可领」误领。已物化的 queued/retry_wait 消息只延后不出网，不写终态，`submitting` 可能完成，`accepted/delivered/read` 保留。批次开始前的守卫失败（租户/连接/模板/授权成员权限/额度桶不可用）按同一形状把活动置 paused、Job retrying 并记 `CAMPAIGN_*` 原因，修复后可 resume，不把活动判 failed。
+- resume（仅 paused，需 `campaigns.edit + messages.send`）：先复核租户 active、连接 active、模板仍 approved 且 external_id/版本未变，任一不满足 409 `STATE_CONFLICT` 且不改状态；通过后复用同一 Job，不新增 Job，`version+1`、`generation+1`、expected version 更新，Job -> retrying，`next_retry_at` 按 resume 的 `scheduled_at`（未来）或 now（立即），清 `CAMPAIGN_PAUSED`，并把 `authorized_by` 固定为执行者。
+- cancel：pending/retrying 或租约已过期的 running Job 直接改 cancelled；租约仍有效的 running Job 只写 `cancel_requested_at/by`（不增 generation），由持锁 worker 在批次检查点置 cancelled，避免 worker 死亡后 Job 卡死。不把 campaign 改回非终态；campaign Message 由 message worker 判 `cancelled` + `campaign_cancelled`，`accepted/delivered/read` 不回退。`campaign_dispatch` 不进通用 job cancel/retry 白名单。
+- 收件人执行状态由 `Message.status` 派生，不写 `campaign_recipients`：`eligible` 且未物化 = `pending`；`queued/submitting/retry_wait` = 未终结；`accepted/delivered/read/failed/unknown/cancelled` = 采用同名字段值；`eligibility` 为 `suppressed/pending` 的收件人显示 `skipped` 并带 validation 的 `reason_code`。`unknown` 对活动完成算终结，但仍可被可信回执推进。活动在没有任何 `pending/queued/submitting/retry_wait` 时 running -> completed：由 dispatch worker 在每批结束时检查收口（还有未终结消息就让 Job retrying 到下一次检查，默认 ≤60s），收口时 `version+1`、Job succeeded，之后不再领取。
+
 ## SM07 客服对话
 
 枚举：`open / assigned / waiting / resolved / closed`。

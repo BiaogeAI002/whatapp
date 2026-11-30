@@ -211,7 +211,7 @@ POST `/conversations/{id}/messages` M（messages.send）+CSRF+Idempotency-Key ->
 
 独立 message worker 每次领取 queued 消息后重新校验 tenant、成员当前 messages.send、连接、联系人、同会话依据和 intent 字段，先写 message_policy_checks allow/deny 与 delivery_attempts（submitting 前 outcome=null），再调用 Evolution `POST /message/sendText/{instance}`。明确接受 -> accepted 并保存 external_message_id/attempt accepted/额度 consumed；明确 4xx 拒绝 -> failed 并释放预留；超时、网络异常、5xx 或成功响应缺 external ID -> unknown、额度 reservation 转 reconciliation_required，不自动重发。请求前权限撤销/依据或连接失效 -> cancelled 并释放尚未使用额度。
 
-F06.02C 单条模板发送（已实现入队 + mock worker；真实 provider `send_template` `not_run`，能力保持 `unverified`）：`kind="template"` 七字段全必填；`purpose=service` 只配 `inbound_reply`、`marketing` 只配 `marketing_consent`。入队顺序：会话 404 → 依据可见性 404 → 幂等重放 → 外部收件人/连接/联系人 409（含联系人已撤回/擦除硬拒绝 → 409 `STATE_CONFLICT`）→ `send_template` 能力 409 → 模板 404/跨连接 422 → `approval!=approved` 422 `TEMPLATE_NOT_APPROVED` → 受控 `send_v1` 声明缺失 422 `TEMPLATE_NOT_SENDABLE` → 类别/locale/变量 422 `VALIDATION_FAILED` → service 服务窗关闭 409 `SERVICE_WINDOW_CLOSED`（同 tenant+conversation+connection 的可信入站后 N 小时，默认 24h、服务端可配置；到期时间带 UTC 偏移；本地/mock 假设，非 provider 验证）→ marketing 资格缺失/无当前已生效 grant/引用非最新 → 409 `CONSENT_MISSING`（按联系人 + channel=whatsapp 取最新已生效事件，不绑连接、不虚构 TTL；引用的 grant 必须正是当前最新一条）→ 入队。模板消息本轮不创建 `QuotaReservation`、不读写 `quota_buckets`（DEC09 pending）；M `MessageView` 只新增 `message_template_id/template_version/locale`，不返回变量值，K/访客视图不变；`reply-bases` 的 `template_bases` 见该端点定义。worker 本地/mock 已实现：前置条件不满足 → `cancelled` + 具体错误码，模板自身问题 → `failed`，超时/5xx/无可信外部 ID/提交后租约丢失 → `unknown`，不重发、不降级。
+F06.02C 单条模板发送（已实现入队 + mock worker；真实 provider `send_template` `not_run`，能力保持 `unverified`）：`kind="template"` 七字段全必填；`purpose=service` 只配 `inbound_reply`、`marketing` 配 `marketing_consent`（F11.01-B 的 campaign 消息例外地用 `business_basis_type=campaign_dispatch` + `business_basis_id=campaign.id`，见 API11 F11.01-B 段）。入队顺序：会话 404 → 依据可见性 404 → 幂等重放 → 外部收件人/连接/联系人 409（含联系人已撤回/擦除硬拒绝 → 409 `STATE_CONFLICT`）→ `send_template` 能力 409 → 模板 404/跨连接 422 → `approval!=approved` 422 `TEMPLATE_NOT_APPROVED` → 受控 `send_v1` 声明缺失 422 `TEMPLATE_NOT_SENDABLE` → 类别/locale/变量 422 `VALIDATION_FAILED` → service 服务窗关闭 409 `SERVICE_WINDOW_CLOSED`（同 tenant+conversation+connection 的可信入站后 N 小时，默认 24h、服务端可配置；到期时间带 UTC 偏移；本地/mock 假设，非 provider 验证）→ marketing 资格缺失/无当前已生效 grant/引用非最新 → 409 `CONSENT_MISSING`（按联系人 + channel=whatsapp 取最新已生效事件，不绑连接、不虚构 TTL；引用的 grant 必须正是当前最新一条）→ 入队。模板消息本轮不创建 `QuotaReservation`、不读写 `quota_buckets`（DEC09 pending）；M `MessageView` 只新增 `message_template_id/template_version/locale`，不返回变量值，K/访客视图不变；`reply-bases` 的 `template_bases` 见该端点定义。worker 本地/mock 已实现：前置条件不满足 → `cancelled` + 具体错误码，模板自身问题 → `failed`，超时/5xx/无可信外部 ID/提交后租约丢失 → `unknown`，不重发、不降级。
 
 F21.02-E 增加同一消息机件的恢复与对账语义，不改变上述 HTTP 契约。独立
 `message_reconciliation_worker` 默认把超过 120 秒、attempt 未结束且
@@ -386,6 +386,94 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
   content preset 不在 F11.01-A；出现这些字段返回 422，挂载对应命令路径时
   必须等后续子切片冻结。provider-independent 的收件人预览与无媒体本地
   预设由 2026-11-03 两份冻结计划继续推进，仍属于 F11.01/AC11.01。
+
+F11.01-B 营销发送链路（2026-11-30 契约冻结；只冻形状与执行语义，实现未落，
+锁条目随实现提交由 `make export-contract` 导出，不手改锁）：
+
+- 既有 DTO 唯一增量：`CampaignView` 增加 `scheduled_at:datetime|null`（必返键、
+  值可为 null，服务端以 UTC naive 存储）。它对本片之前已存在的全部
+  CampaignView 响应生效，属纯增量；除此之外不改任何既有响应字段。
+- 唯一新增端点 `POST /campaigns/{id}/schedule`：M 同时要求 `campaigns.edit`
+  与 `messages.send`，需要 CSRF 和精确 `If-Match`（缺头 428
+  `PRECONDITION_REQUIRED`、格式非法 400、版本不符 409 `VERSION_CONFLICT`）。
+  请求体闭集 `{validation_token:str, scheduled_at:datetime}`；成功 200
+  `SingleEnvelope<CampaignView>` 并回写新 `ETag`；不要求 Idempotency-Key
+  （重放由 If-Match 推进版本后 409 裁决）。非 draft 返回 409
+  `STATE_CONFLICT`；`validation_token` 与当前活动最新 succeeded validation
+  不匹配、已过期、`campaign_version`/`config_hash` 已变、`errors` 非空或
+  `eligible_count=0` 返回 409 `CAMPAIGN_NOT_READY`，且不做任何写入。成功后
+  `status=scheduled`、`scheduled_at` 以命令为准、`authorized_by=当前成员`、
+  `version+1`，并在 campaign 行锁内创建/复用该活动唯一的
+  `campaign_dispatch` Job；Job 的 `next_retry_at` 必须显式赋值（未来时间=
+  `scheduled_at`，立即=now），不写 NULL。
+- `resume` 权限由 `campaigns.edit` 收紧为 `campaigns.edit + messages.send`
+  （resume 允许后续创建消息；只有 `campaigns.edit` 的成员仍可 `pause`/
+  `cancel` 停止发送）。resume 的路径、请求体、200 响应与状态迁移不变，并
+  同样把 `authorized_by` 固定为执行者。resume 必须先复核租户 active、连接
+  active、模板仍 approved 且 external_id/版本未变；任一不满足返回 409
+  `STATE_CONFLICT` 且不改活动状态（否则恢复后队列会被 message worker 整批
+  判 cancelled，等于丢收件人）。
+- 执行：`job_runs.kind="campaign_dispatch"`、`resource_type="campaign"`、
+  `resource_id=campaign.id`、`expected_resource_version`=schedule 时的
+  `campaign.version`；一个活动只有一个 dispatch Job。领取条件为
+  `(pending 或 retrying) 且 next_retry_at<=now`，或 `running 且租约过期`，按
+  `created_at,id` 升序 `FOR UPDATE SKIP LOCKED`，且所属 `campaign.status` 必须
+  是 `scheduled`/`running`（paused/cancelled/failed 的活动哪怕 Job 是
+  `retrying`+`next_retry_at=null` 也不可领取）；领取时 `attempt+1`、
+  `lease_generation+1`、租约 60s 并按约 1/3 租约续期；旧 generation 不得
+  写 campaign 或 Job。每批 ≤200 收件人，批次开始时锁 campaign 行并校验
+  `status=running`、`job.lease_generation`、`job.expected_resource_version ==
+  campaign.version`、`job.cancel_requested_at is null` 后才物化。派发批次**不**
+  改 `campaign.version`（ETag 在整段发送中保持稳定，pause/cancel 不会因批次
+  推进而频繁 409）；只有会改活动状态的命令与完成/失败收口才 `version+1`，
+  并在同一事务把 Job 的 `expected_resource_version` 跟到新值。批次内的
+  瞬时故障让 Job -> retrying、`next_retry_at=now+min(2^attempt,60)s`；连续 5 次
+  批次故障才 Job failed `CAMPAIGN_DISPATCH_FAILED` 并把活动置 failed。
+  批次开始前的守卫失败**不**失败活动：租户停用、连接失效、模板失效、授权成员
+  失去 `messages.send`、额度桶不可用时，活动置 `paused`、Job -> retrying 并记
+  `CAMPAIGN_TENANT_INACTIVE`/`CAMPAIGN_CONNECTION_INACTIVE`/
+  `CAMPAIGN_TEMPLATE_UNAVAILABLE`/`CAMPAIGN_SEND_PERMISSION_REVOKED`/
+  `CAMPAIGN_QUOTA_NOT_CONFIGURED`；已物化消息保持 `queued`（paused 活动不出网），
+  修复后由仍具 `messages.send` 的成员 `resume` 继续，不丢收件人。
+- 收件人：不改写 `eligibility`，也不新增状态列。`eligible` 行的
+  `message_id` 只能由派发用 `WHERE message_id IS NULL` 的 CAS 写一次；
+  执行状态由对应 `Message.status` 派生（见 STATES SM06）。派发只物化
+  `kind="template"`、`purpose="marketing"`、
+  `business_basis_type="campaign_dispatch"`、`business_basis_id=campaign.id`
+  的 Message，并复用 F06.02C 的加密变量快照、策略版本与门控构造；
+  `initiator_id` 为 `authorized_by`，`client_message_id` 由
+  tenant+campaign+contact+step 确定性生成，Message 行与 `message_id` 写回
+  同一事务提交，重启重领按同一确定性键复用既有 Message，不重发。派发不
+  调用 provider；真实发送仍由既有 message worker 完成。
+- 同意复验只有一个权威点：message worker 出网前的
+  `_template_claim_denial`。campaign basis 分支要求活动仍 `running`
+  （`paused` 在领取查询里按活动状态直接排除以免空转；若在领取与出网判定
+  之间才观察到 `paused`，保持 `queued`、不写终态也不写 policy check；
+  `cancelled`/`failed` 记 `cancelled` +
+  `campaign_cancelled`/`campaign_failed`），最新 WhatsApp marketing 同意
+  事件必须是 `grant`（否则 `cancelled` + `consent_missing`），联系人擦除或
+  抑制记 `contact_suppressed`；tenant、成员权限、连接、模板审批与 provider
+  能力检查沿用既有规则。派发侧不重复实现一套同意判定。无外部会话的收件人
+  允许以 `contacts.phone_e164` 作为 provider recipient（物化时写入
+  `recipient_snapshot_ciphertext`）：campaign basis 不因
+  `conversation.external_chat_id` 为空判 `recipient_missing`，也不把
+  `external_chat_id` 改成电话号码。
+- 额度：campaign 模板消息不创建 `QuotaReservation`、不读写
+  `quota_buckets`（维持 F06.02C 口径；模板营销计费口径仍属 DEC09 未决）。
+  SM06 的「额度仍有效」在本片只校验 `messages` 周期桶可用（已配置上限或
+  已有桶），不可用时按上一条的守卫失败处理：活动置 paused、Job retrying、
+  `error_code=CAMPAIGN_QUOTA_NOT_CONFIGURED`。
+- pause/cancel 的生效点是下一次领取与下一次出网资格检查：running 只停
+  新领取，已 `accepted/delivered/read` 的保留，`submitting` 可能完成，
+  `queued/retry_wait` 在 pause 时只延后、在 cancel 时取消。cancel 对
+  pending/retrying 或租约已过期的 running Job 直接把 Job 置 `cancelled`；
+  对租约仍有效的 running Job 只写 Job 既有 `cancel_requested_at/by`（不增
+  generation），由持锁 worker 在批次检查点把 Job 置 `cancelled`，不靠通用
+  `/jobs/{id}/cancel`，避免 worker 死亡后 Job 永久卡在 running。
+- `campaign_dispatch` 不加入 `RETRYABLE_INTERNAL_JOB_KINDS`：通用
+  `/jobs/{id}/cancel`、`/jobs/{id}/retry` 不得取消/重试该 kind，取消只经
+  campaign 的 cancel 命令。收件人报表与 `GET /campaigns/{id}/recipients`
+  仍属 F11.03，本片不新增读端点。
 
 ### API12 模板目录（F12）
 
