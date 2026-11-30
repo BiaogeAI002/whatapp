@@ -9,3 +9,5 @@
 - 2026-11-30：分支 `docs-404-mechanisms`（tip `1cf5cc5`，squash 落地为 `ef3dc25`，其后 `ef052bd` 再改同一文件；树 clean、内容已被 main 完全覆盖，无独有文件）。登记目的是放行清理这棵嵌套树（建在 `.agents/worktrees/` 下），分支指针保留。
 
 /home/biaogeai002/desktop/worker-space/whatsapp/.agents/worktrees/docs-404-mechanisms
+
+- 2026-11-30 12:36：上一行路径已由作者按脚本清理完毕，目录与 porcelain 条目均已消失。此行仅作历史留痕；若日后同名路径被重建，不得据本行直接清理，须重新登记或由作者本回合点名。
