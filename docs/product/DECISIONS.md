@@ -29,6 +29,10 @@
 | DEC14 | 已批准 | Import 错误清单如何私有生成和下载 | 首版只导出 `import_errors` 非 valid 行；固定字段、遮罩号码、CSV 公式防护；生成 File 保留 24 小时；下载票据 60 秒且绑定同一 M member/session；不返回对象存储 URL，不包含联系人全量导出 | 产品/安全负责人 | F10.01-C、F20.01-B |
 | DEC15 | 已批准 | 授权联系人导出字段、PII 权限和上限 | `dataset=contacts` 要求 `contacts.read`；默认同时输出遮罩 `phone/phone_masked`，仅当 `include_full_phone=true` 且当前具备 `contacts.pii.read` 时 `phone` 为完整 E.164；固定过滤 tag/source/suppressed 和字段白名单；排除擦除联系人；最多 10,000 行/10 MiB，沿用 24 小时 File 与 60 秒同会话 ticket | 产品/安全负责人 | F10.03-A、API10/API20、rev24 |
 | DEC16 | 已批准 | 任意 tenant-private File 的私有下载策略 | Contact Import 原始文件要求 `files.read + contacts.import + contacts.pii.read`；Export File 继续按 owning dataset 重验 `contacts.import` 或 `contacts.read`/PII；ticket 60 秒并绑定同 member/M auth session | 产品/安全负责人 | F20.02-B2A、API20、F20/F10 文件页面 |
+| DEC07-B | 部分批准（Chief 按最小可逆口径代理拍板） | 翻译通道供应商接入范围 | 只接 mock 供应商：不接真实合同、不对外暴露、不写死任何 key；真实供应商留 adapter 空位；出问题可整片回滚 | Chief（代理） | F07.03 |
+| DEC08-A | 部分批准（最小子集） | 公开访客身份的最小子集 | 只实现 `POST /public/visitor-sessions` 的签发/复用 V 令牌，**默认开关关闭、不对外暴露**；公开页、订阅、条件互动仍 pending | Chief（代理） | T09、T10-A2 |
+| DEC09-A | 部分批准（最小可逆） | 配额预留实现口径 | 配额预留用现有周期桶作原语，额度值走配置、无硬编码；不新增对外端点、不接计费、不绑供应商；错误码复用既有 409/422；可整片回滚 | Chief（代理） | F11.02 |
+| DEC05-A | 部分批准（可配置、待业务确认） | 分析事件保留窗 | `ANALYTICS_EVENT_RETENTION_DAYS` 默认 180 天、可配置；超窗 `unique_visitors` 必须返回 `unavailable[{metric,reason}]`，不许返回 0 冒充 | Chief（代理） | T10 |
 
 ## 确定的事实与设计假设
 
