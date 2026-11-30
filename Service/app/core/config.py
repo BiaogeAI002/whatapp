@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     smtp_security: str = "starttls"
     smtp_timeout_seconds: float = 20.0
     files_private_dir: str = "runtime/private-files"
+    # F21.02-J 运维恢复证据：每次 ops_restore 写 <job_id>.json，只读 API 从这里解析。
+    ops_restore_evidence_dir: str = "runtime/ops-restore-evidence"
     file_upload_max_bytes: int = 10 * 1024 * 1024
     clamav_host: str = "127.0.0.1"
     clamav_port: int = 3310

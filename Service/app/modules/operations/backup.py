@@ -20,6 +20,8 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import URL, make_url
 
+from app.modules.operations import restore_job
+
 MANIFEST_NAME = "manifest.json"
 DATABASE_NAME = "database.sql"
 PRIVATE_FILES_NAME = "private-files"
@@ -450,6 +452,37 @@ def _migration_revision(engine) -> str | None:
         ).scalar_one_or_none()
 
 
+class _RestoreStepError(ValueError):
+    """Named restore step failure mapped to the frozen ops_restore error codes."""
+
+    def __init__(self, code: str, failure_point: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.failure_point = failure_point
+        self.manifest: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class _RestoreOutcome:
+    manifest: dict[str, Any]
+    restored_counts: dict[str, int]
+    restored_external_state: dict[str, dict[str, int]]
+    restored_revision: str | None
+    archive_sha256: str
+    archive_size: int
+    files_count: int
+    files_manifest_sha256: str
+
+
+def _files_manifest_sha256(entries: list[FileEntry]) -> str:
+    payload = json.dumps(
+        [asdict(entry) for entry in entries],
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def restore(
     *,
     encrypted: Path,
@@ -458,12 +491,195 @@ def restore(
     passphrase: str,
     mysql_command: list[str],
     workers_stopped: bool,
+    record_job: bool = False,
+    control_url: str | None = None,
+    evidence_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    _require_workers_stopped(workers_stopped)
+    """Restore and verify a snapshot; optionally record an `ops_restore` Job."""
+
+    target_db = _ensure_test_database(
+        make_url(target_url),
+        field="restore database",
+    )
+    if not record_job:
+        try:
+            return _restore_impl(
+                encrypted=encrypted,
+                target_url=target_url,
+                target_db=target_db,
+                private_dir=private_dir,
+                passphrase=passphrase,
+                mysql_command=mysql_command,
+                workers_stopped=workers_stopped,
+                mark=lambda _name: None,
+            ).manifest
+        except _RestoreStepError as exc:
+            raise BackupError(str(exc)) from exc
+
+    if not control_url:
+        raise BackupError("control database URL is required to record the restore job")
+    control_db = _ensure_test_database(
+        make_url(control_url),
+        field="control database",
+    )
+    root = restore_job.evidence_root(evidence_dir)
+    started = restore_job.utcnow()
+    job_id = restore_job.create_running_job(
+        control_url,
+        target_db,
+        started_at=started,
+    )
+    checks = {name: False for name in restore_job.RESTORE_CHECKS}
+    checks["target_is_test"] = True
+    checks["control_is_test"] = True
+    evidence_state: dict[str, Any] = {
+        "source": {"database": None, "migration_revision": None},
+        "target": {"database": target_db, "migration_revision": None},
+        "control_database": control_db,
+        "archive": {"sha256": None, "size_bytes": 0},
+        "database_dump": {"sha256": None, "size_bytes": 0},
+        "files": {"count": 0, "manifest_sha256": None},
+        "table_counts": {},
+        "external_state_match": False,
+        "worker_stop": {"confirmed": False, "confirmed_at": None},
+    }
+
+    def _evidence(
+        verdict: str | None,
+        finished_at: datetime | None,
+        failure_point: str | None,
+    ) -> dict[str, Any]:
+        return restore_job.build_evidence(
+            job_id=job_id,
+            verdict=verdict,
+            started_at=started,
+            finished_at=finished_at,
+            checks=checks,
+            failure_point=failure_point,
+            **evidence_state,
+        )
+
+    # running 的部分证据让被杀进程仍留下目标库名；终态会原子替换它。
+    restore_job.write_evidence(
+        root,
+        _evidence(None, None, None),
+        overwrite=True,
+    )
+    try:
+        outcome = _restore_impl(
+            encrypted=encrypted,
+            target_url=target_url,
+            target_db=target_db,
+            private_dir=private_dir,
+            passphrase=passphrase,
+            mysql_command=mysql_command,
+            workers_stopped=workers_stopped,
+            mark=lambda name: checks.__setitem__(name, True),
+        )
+    except _RestoreStepError as exc:
+        if exc.manifest is not None:
+            _fill_evidence(evidence_state, exc.manifest)
+        restore_job.finish_job(
+            control_url,
+            job_id,
+            status="failed",
+            error_code=exc.code,
+            checks=checks,
+        )
+        restore_job.write_evidence(
+            root,
+            _evidence("failed", restore_job.utcnow(), exc.failure_point),
+            overwrite=True,
+        )
+        raise BackupError(str(exc)) from exc
+
+    evidence_state.update(
+        {
+            "worker_stop": {
+                "confirmed": True,
+                "confirmed_at": restore_job._iso(started),
+            },
+            "source": {
+                "database": outcome.manifest.get("source_database"),
+                "migration_revision": outcome.manifest.get("migration_revision"),
+            },
+            "target": {
+                "database": target_db,
+                "migration_revision": outcome.restored_revision,
+            },
+            "archive": {
+                "sha256": outcome.archive_sha256,
+                "size_bytes": outcome.archive_size,
+            },
+            "database_dump": {
+                "sha256": outcome.manifest.get("database", {}).get("sha256"),
+                "size_bytes": outcome.manifest.get("database", {}).get("size", 0),
+            },
+            "files": {
+                "count": outcome.files_count,
+                "manifest_sha256": outcome.files_manifest_sha256,
+            },
+            "table_counts": outcome.restored_counts,
+            "external_state_match": True,
+        }
+    )
+    restore_job.finish_job(
+        control_url,
+        job_id,
+        status="succeeded",
+        error_code=None,
+        checks=checks,
+    )
+    restore_job.write_evidence(
+        root,
+        _evidence("succeeded", restore_job.utcnow(), None),
+        overwrite=True,
+    )
+    return outcome.manifest
+
+
+def _fill_evidence(
+    evidence_state: dict[str, Any],
+    manifest: dict[str, Any],
+) -> None:
+    """Evidence fields the manifest already fixes when a later step fails."""
+
+    evidence_state["source"] = {
+        "database": manifest.get("source_database"),
+        "migration_revision": manifest.get("migration_revision"),
+    }
+    evidence_state["database_dump"] = {
+        "sha256": manifest.get("database", {}).get("sha256"),
+        "size_bytes": manifest.get("database", {}).get("size", 0),
+    }
+
+
+def _restore_impl(
+    *,
+    encrypted: Path,
+    target_url: str,
+    target_db: str,
+    private_dir: Path,
+    passphrase: str,
+    mysql_command: list[str],
+    workers_stopped: bool,
+    mark: Any,
+) -> _RestoreOutcome:
     target = make_url(target_url)
-    target_db = _ensure_test_database(target, field="restore database")
+    if not workers_stopped:
+        raise _RestoreStepError(
+            "OPS_RESTORE_WORKERS_RUNNING",
+            "workers_stopped",
+            "restore requires explicit worker shutdown confirmation",
+        )
+    mark("workers_stopped")
     if private_dir.exists() and any(private_dir.iterdir()):
-        raise BackupError("restore private directory must be empty or absent")
+        raise _RestoreStepError(
+            "OPS_RESTORE_PRIVATE_DIR_NOT_EMPTY",
+            "private_dir_empty",
+            "restore private directory must be empty or absent",
+        )
+    mark("private_dir_empty")
     exists = int(
         _mysql_query(
             target,
@@ -474,24 +690,52 @@ def restore(
         )[0][0]
     )
     if exists:
-        raise BackupError("restore target database already exists")
+        raise _RestoreStepError(
+            "OPS_RESTORE_TARGET_EXISTS",
+            "target_absent",
+            "restore target database already exists",
+        )
+    mark("target_absent")
+    archive_sha256 = sha256_file(encrypted)
+    archive_size = encrypted.stat().st_size
 
     with tempfile.TemporaryDirectory(prefix="wa-t14a-restore-") as temp:
         root = Path(temp)
         plain_archive = root / "snapshot.tar.gz"
-        decrypt_archive(encrypted, plain_archive, passphrase)
-        extracted = root / "extracted"
-        safe_extract_archive(plain_archive, extracted)
-        manifest = load_manifest(extracted)
+        try:
+            decrypt_archive(encrypted, plain_archive, passphrase)
+            extracted = root / "extracted"
+            safe_extract_archive(plain_archive, extracted)
+            manifest = load_manifest(extracted)
+        except BackupError as exc:
+            raise _RestoreStepError(
+                "OPS_RESTORE_ARCHIVE_INVALID",
+                "archive_hash",
+                str(exc),
+            ) from exc
+        mark("archive_hash")
         files_root = extracted / PRIVATE_FILES_NAME
         entries = [FileEntry(**entry) for entry in manifest["files"]]
-        verify_file_manifest(files_root, entries)
         dump = extracted / DATABASE_NAME
+        try:
+            verify_file_manifest(files_root, entries)
+        except BackupError as exc:
+            raise _RestoreStepError(
+                "OPS_RESTORE_HASH_MISMATCH",
+                "file_manifest",
+                str(exc),
+            ) from exc
+        mark("file_manifest")
         if (
             dump.stat().st_size != manifest["database"]["size"]
             or sha256_file(dump) != manifest["database"]["sha256"]
         ):
-            raise BackupError("database dump hash mismatch")
+            raise _RestoreStepError(
+                "OPS_RESTORE_HASH_MISMATCH",
+                "dump_hash",
+                "database dump hash mismatch",
+            )
+        mark("dump_hash")
 
         _mysql_execute(
             target,
@@ -508,23 +752,50 @@ def restore(
                 target_db,
             )
             if restored_counts != manifest["table_counts"]:
-                raise BackupError("restored table counts differ from manifest")
-            if (
-                _restored_external_state(target, mysql_command, target_db)
-                != manifest["external_state"]
-            ):
-                raise BackupError("restored external state differs from manifest")
-            if (
-                _restored_revision(target, mysql_command, target_db)
-                != manifest["migration_revision"]
-            ):
-                raise BackupError("restored migration revision differs from manifest")
+                raise _RestoreStepError(
+                    "OPS_RESTORE_COUNTS_MISMATCH",
+                    "table_counts",
+                    "restored table counts differ from manifest",
+                )
+            mark("table_counts")
+            restored_external_state = _restored_external_state(
+                target,
+                mysql_command,
+                target_db,
+            )
+            if restored_external_state != manifest["external_state"]:
+                raise _RestoreStepError(
+                    "OPS_RESTORE_STATE_MISMATCH",
+                    "external_state",
+                    "restored external state differs from manifest",
+                )
+            mark("external_state")
+            restored_revision = _restored_revision(
+                target,
+                mysql_command,
+                target_db,
+            )
+            if restored_revision != manifest["migration_revision"]:
+                raise _RestoreStepError(
+                    "OPS_RESTORE_REVISION_MISMATCH",
+                    "migration_revision",
+                    "restored migration revision differs from manifest",
+                )
+            mark("migration_revision")
             staged_files = root / "ready-private-files"
             shutil.copytree(files_root, staged_files)
-            verify_file_manifest(staged_files, entries)
+            try:
+                verify_file_manifest(staged_files, entries)
+            except BackupError as exc:
+                raise _RestoreStepError(
+                    "OPS_RESTORE_HASH_MISMATCH",
+                    "file_manifest",
+                    str(exc),
+                ) from exc
             private_dir.parent.mkdir(parents=True, exist_ok=True)
             staged_files.replace(private_dir)
-        except Exception:
+        except _RestoreStepError as exc:
+            exc.manifest = manifest  # type: ignore[attr-defined]
             _mysql_execute(
                 target,
                 mysql_command,
@@ -532,7 +803,211 @@ def restore(
                 "mysql",
             )
             raise
-    return manifest
+        except Exception as exc:
+            _mysql_execute(
+                target,
+                mysql_command,
+                f"DROP DATABASE IF EXISTS `{target_db}`",
+                "mysql",
+            )
+            raise _RestoreStepError(
+                "OPS_RESTORE_IMPORT_FAILED",
+                "import",
+                str(exc),
+            ) from exc
+    return _RestoreOutcome(
+        manifest=manifest,
+        restored_counts=restored_counts,
+        restored_external_state=restored_external_state,
+        restored_revision=restored_revision,
+        archive_sha256=archive_sha256,
+        archive_size=archive_size,
+        files_count=len(entries),
+        files_manifest_sha256=_files_manifest_sha256(entries),
+    )
+
+
+def _derive_target_url(control_url: str, database: str) -> str:
+    return make_url(control_url).set(database=database).render_as_string(
+        hide_password=False
+    )
+
+
+def verify_restore(
+    *,
+    job_id: str,
+    control_url: str,
+    evidence_dir: str | Path | None,
+    mysql_command: list[str],
+    target_url: str | None = None,
+    private_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Independently re-check the restored target; never trusts a log line."""
+
+    job = restore_job.get_job(control_url, job_id)
+    if job is None:
+        raise BackupError("ops_restore job not found")
+    if job.kind != restore_job.OPS_RESTORE_KIND:
+        raise BackupError("platform job is not an ops_restore job")
+
+    root = restore_job.evidence_root(evidence_dir)
+    now = restore_job.utcnow()
+    if job.status == "running":
+        if job.lease_until is not None and job.lease_until > now:
+            return {
+                "job_id": job_id,
+                "status": "running",
+                "verified": False,
+                "verdict": "running",
+                "reasons": ["lease still active; restore may still be running"],
+            }
+        partial = restore_job.read_evidence(root, job_id) or {}
+        target = partial.get("target") or {}
+        empty_checks = {name: False for name in restore_job.RESTORE_CHECKS}
+        restore_job.finish_job(
+            control_url,
+            job_id,
+            status="failed",
+            error_code="OPS_RESTORE_LEASE_EXPIRED",
+            checks=empty_checks,
+            finished_at=now,
+        )
+        collapsed = restore_job.build_evidence(
+            job_id=job_id,
+            verdict="failed",
+            started_at=job.created_at,
+            finished_at=now,
+            source=partial.get("source") or {},
+            target=target,
+            control_database=str(partial.get("control_database") or ""),
+            archive=partial.get("archive") or {},
+            database_dump=partial.get("database_dump") or {},
+            files=partial.get("files") or {},
+            table_counts=partial.get("table_counts") or {},
+            external_state_match=False,
+            worker_stop=partial.get("worker_stop") or {"confirmed": False},
+            checks=empty_checks,
+            failure_point="lease_expired",
+        )
+        restore_job.write_evidence(root, collapsed, overwrite=True)
+        return {
+            "job_id": job_id,
+            "status": "failed",
+            "verified": False,
+            "verdict": "failed",
+            "error_code": "OPS_RESTORE_LEASE_EXPIRED",
+            "failure_point": "lease_expired",
+            "reasons": ["running lease expired; collapsed to failed"],
+        }
+
+    evidence = restore_job.read_evidence(root, job_id)
+    if evidence is None:
+        return {
+            "job_id": job_id,
+            "status": job.status,
+            "verified": False,
+            "verdict": None,
+            "reasons": ["evidence file missing, oversized or invalid"],
+        }
+
+    reasons: list[str] = []
+    if evidence.get("verdict") != "succeeded":
+        reasons.append(f"evidence verdict is {evidence.get('verdict')!r}")
+    if job.status != "succeeded":
+        reasons.append(f"job status is {job.status!r}")
+    if job.error_code is not None:
+        reasons.append(f"job error_code is {job.error_code!r}")
+    if not (
+        job.processed == len(restore_job.RESTORE_CHECKS)
+        and job.succeeded == job.processed
+        and job.failed == 0
+    ):
+        reasons.append(
+            "job counts are not processed=succeeded=len(checks), failed=0"
+        )
+    failed_checks = [
+        item["name"] for item in evidence["checks"] if not item["ok"]
+    ]
+    if failed_checks:
+        reasons.append(f"evidence checks not ok: {failed_checks}")
+
+    recomputed: dict[str, Any] = {}
+    target_database = (evidence.get("target") or {}).get("database")
+    if not target_database:
+        reasons.append("evidence has no target database")
+    else:
+        resolved_target = target_url or _derive_target_url(
+            control_url,
+            str(target_database),
+        )
+        target = make_url(resolved_target)
+        exists = int(
+            _mysql_query(
+                target,
+                mysql_command,
+                "SELECT COUNT(*) FROM information_schema.SCHEMATA "
+                f"WHERE SCHEMA_NAME='{target_database}'",
+                "mysql",
+            )[0][0]
+        )
+        if not exists:
+            reasons.append("target database is missing")
+        else:
+            counts = _restored_counts(target, mysql_command, str(target_database))
+            revision = _restored_revision(
+                target,
+                mysql_command,
+                str(target_database),
+            )
+            external = _restored_external_state(
+                target,
+                mysql_command,
+                str(target_database),
+            )
+            recomputed = {
+                "table_counts": counts,
+                "migration_revision": revision,
+                "external_state": external,
+            }
+            if counts != evidence.get("table_counts"):
+                reasons.append("recomputed table counts differ from evidence")
+            if revision != (evidence.get("target") or {}).get("migration_revision"):
+                reasons.append("recomputed migration revision differs from evidence")
+            if not evidence.get("external_state_match"):
+                reasons.append("restore did not record a matching external state")
+            for table, by_status in external.items():
+                expected = (evidence.get("table_counts") or {}).get(table)
+                if expected is not None and sum(by_status.values()) != expected:
+                    reasons.append(
+                        f"external state totals differ for {table}"
+                    )
+
+    expected_files = evidence.get("files") or {}
+    if int(expected_files.get("count") or 0) > 0:
+        if private_dir is None:
+            reasons.append(
+                "private dir is required to re-check restored file hashes"
+            )
+        else:
+            entries = build_file_manifest(private_dir)
+            recomputed["files"] = {
+                "count": len(entries),
+                "manifest_sha256": _files_manifest_sha256(entries),
+            }
+            if len(entries) != int(expected_files.get("count") or 0) or (
+                _files_manifest_sha256(entries)
+                != expected_files.get("manifest_sha256")
+            ):
+                reasons.append("recomputed private file manifest differs from evidence")
+
+    return {
+        "job_id": job_id,
+        "status": job.status,
+        "verified": not reasons,
+        "verdict": evidence.get("verdict"),
+        "recomputed": recomputed,
+        "reasons": reasons,
+    }
 
 
 def _mysql_query(

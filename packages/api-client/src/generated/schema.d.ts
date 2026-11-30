@@ -5874,6 +5874,67 @@ export interface components {
             /** Session Count */
             session_count: number;
         };
+        /**
+         * OpsRestoreEvidenceView
+         * @description F21.02-J machine-readable restore evidence; nested maps stay inline.
+         */
+        OpsRestoreEvidenceView: {
+            /** Archive */
+            archive: {
+                [key: string]: string | number | null;
+            };
+            /** Checks */
+            checks: {
+                [key: string]: unknown;
+            }[];
+            /** Control Database */
+            control_database: string;
+            /** Database Dump */
+            database_dump: {
+                [key: string]: string | number | null;
+            };
+            /** External State Match */
+            external_state_match: boolean;
+            /** Failure Point */
+            failure_point?: string | null;
+            /** Files */
+            files: {
+                [key: string]: string | number | null;
+            };
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Format Version
+             * @default 1
+             * @constant
+             */
+            format_version: 1;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Source */
+            source: {
+                [key: string]: string | null;
+            };
+            /** Started At */
+            started_at?: string | null;
+            /** Table Counts */
+            table_counts: {
+                [key: string]: number;
+            };
+            /** Target */
+            target: {
+                [key: string]: string | null;
+            };
+            /** Verdict */
+            verdict?: ("succeeded" | "failed") | null;
+            /** Worker Stop */
+            worker_stop: {
+                [key: string]: unknown;
+            };
+        };
         /** OptOutRequest */
         OptOutRequest: {
             /** Channel */
@@ -6159,6 +6220,7 @@ export interface components {
             created_at: string;
             /** Error Code */
             error_code?: string | null;
+            evidence?: components["schemas"]["OpsRestoreEvidenceView"] | null;
             /** Failed */
             failed: number;
             /**

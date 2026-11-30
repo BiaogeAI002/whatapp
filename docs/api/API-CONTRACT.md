@@ -772,6 +772,60 @@ source 不可变，child 继承源发起人/domain/version、attempt=0。首次 
 是否已有直接 child，状态筛选不影响该布尔值；页面不得仅凭当前页是否包含
 child 推断重试资格。审计写 `platform.job.retry` 与 `platform_job` 资源。
 
+F21.02-J 运维恢复 Job 与证据链（2026-12-01 冻结；T12/AC21.03 收口）：
+
+本片把既有本地恢复闭环登记成可审计的平台 Job 并固定机器可读证据；**不新增对外写端点**，
+平台 Job 的通用 create/cancel/retry/delete 继续不开放。触发只走运维 CLI
+（`Service/scripts/backup_restore.py restore` 增加 `--record-job`/`--control-url`），
+P 面只在既有 `GET /platform-jobs/{id}` 上做只读扩展。
+
+- Job：写 `platform_job_runs`，`kind="ops_restore"`、`initiator_type="system"`、
+  `initiator_id=00000000-0000-0000-0000-000000000000`（无常驻成员的运维主体）、
+  `resource_type="ops_restore_target"`、`resource_id=UUIDv5(实现固定命名空间, 目标库名)`、
+  `expected_resource_version=1`、`attempt=1`、`lease_generation=1`。`--control-url`
+  （默认 `DATABASE_URL`）与 `--target-url` 都必须匹配既有 `_ensure_test_database` 的
+  `_test` 规则；控制库不是 `_test` 直接拒绝且零写入。Job 在导入前以 `running` +
+  `lease_until=started+30min` 写入，成功/失败后用同一行写终态并清租约；本 kind 不使用
+  `cancelled`、不开放 P cancel/retry。
+- 状态：沿用 SM12.job（`running/succeeded/failed`），不新增状态；`processed`=冻结校验项数、
+  `succeeded`=通过项数、`failed`=未通过项数，成功必须 `failed=0 AND succeeded=processed`。
+  `error_code` 闭集：`OPS_RESTORE_TARGET_NOT_TEST`、`OPS_RESTORE_WORKERS_RUNNING`、
+  `OPS_RESTORE_TARGET_EXISTS`、`OPS_RESTORE_PRIVATE_DIR_NOT_EMPTY`、
+  `OPS_RESTORE_ARCHIVE_INVALID`、`OPS_RESTORE_HASH_MISMATCH`、
+  `OPS_RESTORE_COUNTS_MISMATCH`、`OPS_RESTORE_STATE_MISMATCH`、
+  `OPS_RESTORE_REVISION_MISMATCH`、`OPS_RESTORE_IMPORT_FAILED`、
+  `OPS_RESTORE_LEASE_EXPIRED`。
+- 证据：每次恢复写一份 JSON 到 `<ops_restore_evidence_dir>/<job_id>.json`（新配置
+  `OPS_RESTORE_EVIDENCE_DIR`，默认 `runtime/ops-restore-evidence`；原子替换，终态证据不可
+  覆盖）。结构 `OpsRestoreEvidenceView`（不新增表/列/迁移）：`format_version=1`、
+  `job_id`、`verdict:"succeeded"|"failed"|null`（running 时为 null）、`started_at`/`finished_at`、
+  `source:{database,migration_revision}`、`target:{database,migration_revision}`、
+  `control_database`、`archive:{sha256,size_bytes}`、`database_dump:{sha256,size_bytes}`、
+  `files:{count,manifest_sha256}`、`table_counts:{表名:行数}`、`external_state_match`、
+  `worker_stop:{confirmed,confirmed_at}`、`checks:[{name,ok}]`、`failure_point:string|null`。
+  `checks` 固定清单：`target_is_test`、`control_is_test`、`workers_stopped`、
+  `target_absent`、`private_dir_empty`、`archive_hash`、`dump_hash`、`file_manifest`、
+  `table_counts`、`external_state`、`migration_revision`。证据不含 passphrase、连接串、
+  凭据、文件绝对路径或日志原文。
+- 只读扩展：`GET /platform-jobs/{id}` 的 `PlatformJobView` 增加恒返键
+  `evidence:OpsRestoreEvidenceView|null`。只对 `kind="ops_restore"` 读取证据文件；文件缺失、
+  超过 1 MiB、`job_id` 不匹配或 JSON/schema 非法一律返回 `null`（不 500、不泄漏路径）。
+  `GET /platform-jobs` 列表不读取证据文件、`evidence` 恒为 null；详情才对 `kind="ops_restore"` 解析，其余 kind 亦为 null。操作集合不变。
+- 成功判据（一句话）：该 Job `status=succeeded`、证据 `verdict=succeeded` 且所有
+  `checks[].ok=true`、`processed=succeeded=len(checks)`、`failed=0`，并且独立复核命令
+  `backup_restore.py restore-verify --job-id <id>` 对已恢复目标重算逐表行数、迁移头、
+  私有文件 hash 与外部状态后 exit 0；日志里出现 success 字样不构成成功。
+- 失败与幂等：目标库必须不存在（存在即 `OPS_RESTORE_TARGET_EXISTS`，导入前拒绝、零写入）；
+  私有目录必须为空；`--workers-stopped` 是操作者声明并原样进证据，缺失即
+  `OPS_RESTORE_WORKERS_RUNNING`；导入/校验失败按既有实现 DROP 新建目标库，Job `failed` +
+  证据 `failure_point`。软中断/被杀：保持 `running` 到租约过期，`restore-verify --job-id`
+  先把过期 running 收束为 `failed`+`OPS_RESTORE_LEASE_EXPIRED`、证据
+  `failure_point="lease_expired"`，再按失败复核退出；不自动重试、不把部分恢复标成功。
+  部分目标库留给显式清理，绝不作为下一次恢复的目标复用。重复恢复=新 CLI 调用+新目标库；
+  同目标库永远拒绝，不做自动重试。
+- 范围外：生产 RPO/RTO、对象存储、跨区域与生产库恢复仍归 OPS-001；本片只允许 `_test`
+  控制库与 `_test` 目标库，生产恢复未获授权。
+
 GET `/notification-logs`、`/online-members` M -> 授权元数据。运维网络使用不带业务前缀的
 `GET /health` -> 进程存活状态，不依赖数据库；`GET /version` -> 当前 API 版本。
 两者不公开内部依赖地址；独立的 live/ready 探针仍属后续部署配置。

@@ -244,6 +244,13 @@ Job 保持 succeeded，后续取消 409。failed 且仅
 开始。unknown、其他错误码、非 domain_verification、权限失效、domain/tenant
 失效均拒绝。当前版本重复取消返回同一 200/202；其他终态操作 409。
 
+F21.02-J 的 `ops_restore` 平台 Job（2026-12-01 冻结）：沿用 SM12.job，不新增状态；
+CLI 在导入前写 `running` + 30min 租约，成功/失败用同一行写 `succeeded`/`failed` 并清租约；
+本 kind 不进入 P cancel/retry。成功必须 `failed=0 AND succeeded=processed` 且证据
+`verdict=succeeded`、`checks` 全过；导入/校验失败 DROP 目标库并落明确 `error_code`；
+被杀后租约过期只能由 `restore-verify` 收束为 `failed/OPS_RESTORE_LEASE_EXPIRED`，
+不重试、不标成功；部分目标库不得复用。
+
 F21.02-C 对安全内部 failed Job 增加显式补救：M 使用 `jobs.retry`、源 Job 精确 If-Match 和 Idempotency-Key，创建 `retry_of_job_id=源 Job` 的新 pending Job。源 Job 终态和版本不变；新 Job 沿用 tenant/kind/resource/原 member initiator，attempt 从 0 开始。仅 `file_scan`、`contact_import_validate`、`contact_import_apply`、`export_generate`、`keyword_scan` 可按各自资源前置条件重试；外部写、unknown 结果、`file_delete`、连接撤销、域名验证、通知和平台 Job 不允许使用该命令。
 
 文件 pending_upload -> quarantined -> scanning -> ready/rejected；扫描器或存储暂时不可用 -> retrying，次数耗尽 -> failed。`ready`/`rejected`/`failed` 且无 Contact Import 或 Export 引用时可提交 `file_delete` Job；worker 在 File 锁内重新校验当前权限、版本、状态和引用后，将私有字节删除并把 metadata 迁移到 `deleted`。活动删除 Job 同时阻止新的 Contact Import 引用；Import 最终落库锁定同一 File 并重验解析时的版本/hash/MIME。处理中状态不能进入删除；被引用时拒绝且状态不变。rejected/failed 不允许下载、发布或交给 F10.01-B。文件扫描“成功”不同于模板审核“通过”。
