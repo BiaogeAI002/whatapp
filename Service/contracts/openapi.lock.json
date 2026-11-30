@@ -812,6 +812,18 @@
             "title": "Locale",
             "type": "string"
           },
+          "media_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media File Id"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -835,7 +847,8 @@
           "name",
           "body",
           "locale",
-          "variable_keys"
+          "variable_keys",
+          "media_file_id"
         ],
         "title": "CampaignContentPresetSnapshotView",
         "type": "object"
@@ -2614,6 +2627,18 @@
             "title": "Locale",
             "type": "string"
           },
+          "media_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media File Id"
+          },
           "name": {
             "maxLength": 80,
             "minLength": 1,
@@ -2672,6 +2697,18 @@
             },
             "title": "Locale"
           },
+          "media_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media File Id"
+          },
           "name": {
             "anyOf": [
               {
@@ -2729,6 +2766,18 @@
             "title": "Locale",
             "type": "string"
           },
+          "media_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media File Id"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2758,6 +2807,7 @@
           "body",
           "locale",
           "variable_keys",
+          "media_file_id",
           "version",
           "enabled"
         ],

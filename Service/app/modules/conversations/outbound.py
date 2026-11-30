@@ -1220,6 +1220,90 @@ def _reservation_release(
     settle(session, tenant_id=tenant_id, operation_id=message_id)
 
 
+def _campaign_media_claim_denial(
+    session: Session,
+    *,
+    message: Message,
+    tenant: Tenant | None,
+    membership: Membership | None,
+    conversation: Conversation | None,
+    connection: BusinessConnection | None,
+    contact: Contact | None,
+    provider: ProviderConfig | None,
+    settings: Settings,
+) -> tuple[tuple[str, str] | None, dict[str, Any] | None]:
+    """F11.01-C：campaign 媒体出网前复检。
+
+    先走 F11.01-B campaign 的活动/同意/联系人/号码门（不满足记 cancelled 或保持
+    queued），再校验 send_media 与文件（不满足记 failed）；绝不降级成 text/template，
+    也不在未外发时标 accepted。
+    """
+
+    now = _now()
+
+    def deny(status: str, code: str) -> tuple[tuple[str, str], None]:
+        return (status, code), None
+
+    if message.purpose != "marketing" or message.initiator_type != "member":
+        return deny("failed", "unsupported_send_intent")
+    if not message.file_id:
+        return deny("failed", "media_file_unavailable")
+    if tenant is None or tenant.status != "active":
+        return deny("cancelled", "tenant_not_active")
+    if (
+        membership is None
+        or membership.status != "active"
+        or "messages.send" not in permissions(session, message.tenant_id, membership.id)
+    ):
+        return deny("cancelled", "sender_permission_revoked")
+    if conversation is None:
+        return deny("cancelled", "conversation_not_found")
+    if connection is None or connection.status != "active":
+        return deny("cancelled", "connection_not_active")
+    campaign = session.get(Campaign, (message.tenant_id, message.business_basis_id))
+    if campaign is None:
+        return deny("cancelled", "business_basis_invalid")
+    if campaign.status == "paused":
+        return ("keep_queued", "campaign_paused"), None
+    if campaign.status in {"cancelled", "failed"}:
+        code = (
+            "campaign_cancelled" if campaign.status == "cancelled" else "campaign_failed"
+        )
+        return deny("cancelled", code)
+    if campaign.status != "running":
+        return ("keep_queued", "campaign_not_running"), None
+    if contact is None or contact.erased_at is not None or contact.suppressed:
+        return deny("cancelled", "contact_suppressed")
+    if not contact.phone_e164:
+        return deny("cancelled", "recipient_missing")
+    latest_consent = session.execute(
+        select(ConsentEvent.id, ConsentEvent.action)
+        .where(
+            ConsentEvent.tenant_id == message.tenant_id,
+            ConsentEvent.contact_id == conversation.contact_id,
+            ConsentEvent.channel == "whatsapp",
+            ConsentEvent.purpose == "marketing",
+            ConsentEvent.occurred_at <= now,
+        )
+        .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
+        .limit(1)
+    ).first()
+    if latest_consent is None or latest_consent.action != "grant":
+        return deny("cancelled", "consent_missing")
+    if _effective_send_media(provider) != "supported":
+        return deny("failed", "provider_capability_unsupported")
+    file_row = session.get(FileRecord, (message.tenant_id, message.file_id))
+    if (
+        file_row is None
+        or file_row.purpose != "message_attachment"
+        or file_row.status != "ready"
+        or file_row.detected_mime not in MESSAGE_ATTACHMENT_MIMES
+        or file_row.size_bytes > settings.file_upload_max_bytes
+    ):
+        return deny("failed", "media_file_unavailable")
+    return None, {"consent_event_id": latest_consent.id}
+
+
 def _deny_claim(
     session: Session,
     *,
@@ -1529,6 +1613,34 @@ def _claim_next(    settings: Settings,
             else None
         )
         template_payload: dict[str, Any] | None = None
+        media_payload: dict[str, Any] | None = None
+        if message.kind == "media" and message.business_basis_type == "campaign_dispatch":
+            # F11.01-C：campaign 媒体单独一条门，不走 service 消息的通用分支。
+            media_denial, media_payload = _campaign_media_claim_denial(
+                session,
+                message=message,
+                tenant=tenant,
+                membership=membership,
+                conversation=conversation,
+                connection=connection,
+                contact=contact,
+                provider=provider,
+                settings=settings,
+            )
+            if media_denial is not None:
+                status, reason_code = media_denial
+                if status == "keep_queued":
+                    session.rollback()
+                    return False, None
+                _deny_claim(
+                    session,
+                    message=message,
+                    attempt_number=attempt_number,
+                    reason_code=reason_code,
+                    target=status,
+                )
+                session.commit()
+                return True, None
         if message.kind == "template":
             denial, template_payload = _template_claim_denial(
                 session,
@@ -1558,7 +1670,10 @@ def _claim_next(    settings: Settings,
                 )
                 session.commit()
                 return True, None
-        if message.kind != "template":
+        if message.kind != "template" and not (
+            message.kind == "media"
+            and message.business_basis_type == "campaign_dispatch"
+        ):
             deny_reason: str | None = None
             if (
                 message.purpose != "service"
@@ -1658,7 +1773,11 @@ def _claim_next(    settings: Settings,
                 consent_event_id=(
                     template_payload["consent_event_id"]
                     if template_payload
-                    else None
+                    else (
+                        media_payload["consent_event_id"]
+                        if media_payload
+                        else None
+                    )
                 ),
                 decision="allow",
                 reason_code="allowed",

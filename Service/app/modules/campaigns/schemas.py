@@ -222,6 +222,8 @@ class CampaignContentPresetSnapshotView(BaseModel):
     body: str
     locale: str
     variable_keys: list[str]
+    # F11.01-C：恒返键；旧快照/无媒体预设为 null，快照不可变。
+    media_file_id: UUID | None
 
 
 class CampaignView(BaseModel):

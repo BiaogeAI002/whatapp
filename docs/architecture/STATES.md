@@ -148,6 +148,16 @@ F11.01-B 发送执行（2026-11-30 冻结）：
 - cancel：pending/retrying 或租约已过期的 running Job 直接改 cancelled；租约仍有效的 running Job 只写 `cancel_requested_at/by`（不增 generation），由持锁 worker 在批次检查点置 cancelled，避免 worker 死亡后 Job 卡死。不把 campaign 改回非终态；campaign Message 由 message worker 判 `cancelled` + `campaign_cancelled`，`accepted/delivered/read` 不回退。`campaign_dispatch` 不进通用 job cancel/retry 白名单。
 - 收件人执行状态由 `Message.status` 派生，不写 `campaign_recipients`：`eligible` 且未物化 = `pending`；`queued/submitting/retry_wait` = 未终结；`accepted/delivered/read/failed/unknown/cancelled` = 采用同名字段值；`eligibility` 为 `suppressed/pending` 的收件人显示 `skipped` 并带 validation 的 `reason_code`。`unknown` 对活动完成算终结，但仍可被可信回执推进。活动在没有任何 `pending/queued/submitting/retry_wait` 时 running -> completed：由 dispatch worker 在每批结束时检查收口（还有未终结消息就让 Job retrying 到下一次检查，默认 ≤60s），收口时 `version+1`、Job succeeded，之后不再领取。
 
+F11.01-C 活动媒体（2026-12-01 冻结）：SM06 不新增状态，领取/租约/取消语义不变。
+快照 `media_file_id` 非空的活动，派发物化 `kind="media"` 的 Message（`file_id`+
+`caption`），非媒体活动仍是 `kind="template"`；消息执行状态仍由既有 Message 状态派生，
+不写 `campaign_recipients`。媒体能力/文件中途失效：派发批次守卫 → 活动 `paused`、Job
+`retrying`、`CAMPAIGN_MEDIA_UNSUPPORTED`/`CAMPAIGN_MEDIA_UNAVAILABLE`（本批零物化，
+可 resume，不判 failed）；message worker 出网前 → 该消息 `failed`
+（`provider_capability_unsupported`/`media_file_unavailable`），不降级为 text/template，
+不改活动状态；已 `accepted/delivered/read` 不回退。schedule 时 `send_media != supported`
+直接 409 `PROVIDER_CAPABILITY_UNSUPPORTED` 零写入。
+
 ## SM07 客服对话
 
 枚举：`open / assigned / waiting / resolved / closed`。
