@@ -83,6 +83,7 @@ const contentPresetOptions = computed<ContentPresetOption[]>(() => {
       enabled: false,
       provider_approved: false,
       offPage: true,
+      media_file_id: form.contentPresetSnapshot.media_file_id ?? null,
     })
   }
   return rows
@@ -297,6 +298,7 @@ async function applyContentPreset(preset: ContentPresetView) {
     body: preset.body,
     locale: preset.locale,
     variable_keys: preset.variable_keys,
+    media_file_id: preset.media_file_id ?? null,
   }
 }
 
@@ -312,6 +314,7 @@ function syncContentPresetVersion(id: string | null | undefined) {
         body: preset.body,
         locale: preset.locale,
         variable_keys: preset.variable_keys,
+        media_file_id: preset.media_file_id ?? null,
       }
     : null
 }

@@ -212,16 +212,7 @@ export interface MessageTemplateQuery {
   cursor?: string
 }
 
-export interface ContentPresetView {
-  id: string
-  name: string
-  body: string
-  locale: string
-  variable_keys: string[]
-  version: number
-  enabled: boolean
-  provider_approved: false
-}
+export type ContentPresetView = components['schemas']['ContentPresetView']
 
 export interface ContentPresetQuery {
   q?: string
@@ -230,11 +221,13 @@ export interface ContentPresetQuery {
   cursor?: string
 }
 
+/** 锁里请求体只以 422 约束表达；手写最小形状，媒体键按 F11.01-C 增补。 */
 export interface CreateContentPresetRequest {
   name: string
   body: string
   locale: string
   variable_keys: string[]
+  media_file_id?: string | null
 }
 
 export interface PatchContentPresetRequest {
@@ -242,6 +235,8 @@ export interface PatchContentPresetRequest {
   body?: string
   locale?: string
   variable_keys?: string[]
+  /** 省略=不变、null=清除、UUID=设置。 */
+  media_file_id?: string | null
 }
 
 export interface VariableBinding {
@@ -277,14 +272,8 @@ export interface CreateCampaignRequest {
 
 export type PatchCampaignRequest = Partial<CreateCampaignRequest>
 
-export interface CampaignContentPresetSnapshotView {
-  id: string
-  version: number
-  name: string
-  body: string
-  locale: string
-  variable_keys: string[]
-}
+export type CampaignContentPresetSnapshotView =
+  components['schemas']['CampaignContentPresetSnapshotView']
 
 export interface CampaignView {
   id: string

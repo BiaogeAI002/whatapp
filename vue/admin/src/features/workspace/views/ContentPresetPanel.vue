@@ -5,11 +5,23 @@ import {
   ApiError,
   api,
   type ContentPresetView,
+  type PatchContentPresetRequest,
 } from '@wa/api-client'
 
 const props = defineProps<{
   canEdit: boolean
+  /** 连接 send_media 能力；非 supported 时媒体选项可见但禁用。 */
+  mediaCapability?: 'supported' | 'unverified' | 'unsupported' | 'unknown'
 }>()
+const mediaCapability = () => props.mediaCapability ?? 'unknown'
+const mediaSupported = () => mediaCapability() === 'supported'
+const mediaDisabledReason = () => {
+  const state = mediaCapability()
+  if (state === 'unsupported') return '当前连接不支持自由格式媒体（send_media=unsupported），请改用已审批模板'
+  if (state === 'unverified') return '当前连接的媒体能力尚未验证（send_media=unverified），验证通过后才可附加媒体'
+  if (state === 'unknown') return '尚未读取连接媒体能力（send_media 未知），暂不可附加媒体'
+  return ''
+}
 
 const emit = defineEmits<{
   loaded: [presets: ContentPresetView[]]
@@ -24,12 +36,109 @@ const nextCursor = ref<string | null>(null)
 const currentCursor = ref('')
 const editingId = ref<string | null>(null)
 const editingVersion = ref<number | null>(null)
+const MEDIA_MAX_BYTES = 10 * 1024 * 1024
+const MEDIA_MIMES: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  pdf: 'application/pdf',
+}
 const form = reactive({
   name: '',
   body: '',
   locale: 'zh-CN',
   variableKeys: '',
 })
+const mediaFileId = ref<string | null>(null)
+const originalMediaFileId = ref<string | null>(null)
+const mediaFilename = ref('')
+const mediaMime = ref('')
+const mediaCleared = ref(false)
+const mediaUploading = ref(false)
+const mediaError = ref('')
+
+function mediaMimeFor(file: File): string {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  return MEDIA_MIMES[ext] ?? ''
+}
+
+async function sha256Hex(file: File): Promise<string> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) throw new Error('当前浏览器不支持 SHA-256 文件校验')
+  const buffer = await file.arrayBuffer()
+  const digest = await subtle.digest('SHA-256', buffer)
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** 复用仓库既有文件中转：upload-intent → PUT → complete，拿 file_id 写进 media_file_id。 */
+async function attachMedia(file: File) {
+  if (!mediaSupported()) {
+    mediaError.value = mediaDisabledReason()
+    return
+  }
+  if (file.size <= 0) {
+    mediaError.value = '文件内容为空，不能作为媒体'
+    return
+  }
+  if (file.size > MEDIA_MAX_BYTES) {
+    mediaError.value = '文件不能超过 10 MiB'
+    return
+  }
+  const mime = mediaMimeFor(file)
+  if (!mime) {
+    mediaError.value = '仅支持 JPEG、PNG、WebP、PDF 文件'
+    return
+  }
+  mediaError.value = ''
+  mediaUploading.value = true
+  try {
+    const digest = await sha256Hex(file)
+    const intent = await api.createFileUploadIntent(
+      { filename: file.name, mime, size_bytes: file.size, purpose: 'message_attachment' },
+      `content-preset-media-${intentKey()}`,
+    )
+    await api.uploadPrivateFile(intent.data.upload_url, file as unknown as BodyInit)
+    await api.completePrivateFile(intent.data.file_id, { sha256: digest })
+    mediaFileId.value = intent.data.file_id
+    mediaFilename.value = file.name
+    mediaMime.value = mime
+    mediaCleared.value = false
+  } catch (caught) {
+    mediaError.value = describe(caught)
+  } finally {
+    mediaUploading.value = false
+  }
+}
+
+function intentKey() {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+async function handleMediaFileChange(event: unknown) {
+  const input = (event as { target?: { files?: FileList | null; value?: string } }).target
+  const file = input?.files?.[0]
+  if (input && input.value !== undefined) input.value = ''
+  if (file) await attachMedia(file)
+}
+
+function clearMedia() {
+  mediaFileId.value = null
+  mediaFilename.value = ''
+  mediaMime.value = ''
+  mediaCleared.value = true
+}
+
+async function loadMediaMeta(id: string) {
+  try {
+    const file = await api.getPrivateFile(id)
+    mediaFilename.value = file.data.filename
+    mediaMime.value = file.data.detected_mime ?? file.data.declared_mime ?? ''
+  } catch {
+    mediaFilename.value = ''
+    mediaMime.value = ''
+  }
+}
 const filters = reactive({
   q: '',
   enabled: '' as '' | 'true' | 'false',
@@ -88,6 +197,12 @@ async function loadMore() {
 function resetForm() {
   editingId.value = null
   editingVersion.value = null
+  mediaFileId.value = null
+  originalMediaFileId.value = null
+  mediaFilename.value = ''
+  mediaMime.value = ''
+  mediaCleared.value = false
+  mediaError.value = ''
   form.name = ''
   form.body = ''
   form.locale = 'zh-CN'
@@ -101,6 +216,13 @@ function edit(preset: ContentPresetView) {
   form.body = preset.body
   form.locale = preset.locale
   form.variableKeys = preset.variable_keys.join(',')
+  mediaFileId.value = preset.media_file_id
+  originalMediaFileId.value = preset.media_file_id
+  mediaFilename.value = ''
+  mediaMime.value = ''
+  mediaCleared.value = false
+  mediaError.value = ''
+  if (preset.media_file_id) void loadMediaMeta(preset.media_file_id)
 }
 
 async function save() {
@@ -118,14 +240,22 @@ async function save() {
       variable_keys: keys(),
     }
     if (editingId.value && editingVersion.value) {
+      // PATCH 三态：省略=不变、null=清除、UUID=设置。
+      const patch: PatchContentPresetRequest = { ...payload }
+      if (mediaCleared.value) patch.media_file_id = null
+      else if (mediaFileId.value && mediaFileId.value !== originalMediaFileId.value) {
+        patch.media_file_id = mediaFileId.value
+      }
       await api.updateContentPreset(
         editingId.value,
-        payload,
+        patch,
         editingVersion.value,
       )
       ElMessage.success('内容预设已生成新版本')
     } else {
-      await api.createContentPreset(payload)
+      await api.createContentPreset(
+        mediaFileId.value ? { ...payload, media_file_id: mediaFileId.value } : payload,
+      )
       ElMessage.success('内容预设已保存')
     }
     resetForm()
@@ -281,6 +411,30 @@ onMounted(() => {
           placeholder="first_name,last_name"
         />
       </el-form-item>
+      <el-form-item label="附加媒体">
+        <div class="preset-media" data-test="preset-media">
+          <input
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.pdf"
+            aria-label="附加媒体文件"
+            :disabled="mediaUploading || !mediaSupported()"
+            data-test="preset-media-input"
+            @change="handleMediaFileChange"
+          >
+          <span v-if="mediaCapability() !== 'supported'" class="preset-media-reason" data-test="preset-media-reason">
+            {{ mediaDisabledReason() }}
+          </span>
+          <template v-else-if="mediaFileId">
+            <el-tag type="success" effect="plain" data-test="preset-media-current">
+              {{ mediaFilename || mediaFileId }}<template v-if="mediaMime"> · {{ mediaMime }}</template>
+            </el-tag>
+            <el-button link type="danger" data-test="preset-media-clear" @click="clearMedia">清除媒体</el-button>
+          </template>
+          <span v-else class="preset-media-reason">未附加媒体（纯文本预设）</span>
+          <span v-if="mediaUploading" class="preset-media-reason">上传中…</span>
+        </div>
+        <p v-if="mediaError" class="preset-media-error" data-test="preset-media-error">{{ mediaError }}</p>
+      </el-form-item>
       <div class="preset-actions">
         <el-button v-if="editingId" @click="resetForm">取消编辑</el-button>
         <el-button type="primary" :loading="saving" @click="save">
@@ -331,6 +485,24 @@ onMounted(() => {
   margin-top: 18px;
   padding-top: 18px;
   border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.preset-media {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.preset-media-reason {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.preset-media-error {
+  color: var(--el-color-danger);
+  font-size: 13px;
+  margin: 6px 0 0;
 }
 
 .preset-form-grid {

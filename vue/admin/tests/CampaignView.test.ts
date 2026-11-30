@@ -88,6 +88,7 @@ const contentPreset: ContentPresetView = {
   version: 1,
   enabled: true,
   provider_approved: false,
+  media_file_id: null,
 }
 
 const wrappers: ReturnType<typeof mount>[] = []
@@ -538,6 +539,7 @@ describe('CampaignView', () => {
             body: 'Hello {{first_name}}',
             locale: 'zh-CN',
             variable_keys: ['first_name'],
+            media_file_id: null,
           },
         },
       ],
@@ -588,6 +590,7 @@ describe('CampaignView', () => {
             body: 'Hello {{first_name}}',
             locale: 'zh-CN',
             variable_keys: ['first_name'],
+            media_file_id: null,
           },
         },
       ],

@@ -13,6 +13,7 @@ const preset: ContentPresetView = {
   version: 1,
   enabled: true,
   provider_approved: false,
+  media_file_id: null,
 }
 
 const wrappers: ReturnType<typeof mount>[] = []
