@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid5
@@ -47,6 +48,8 @@ KIND = "campaign_dispatch"
 BATCH_SIZE = 200
 _LEASE_SECONDS = 60
 _MAX_BATCH_FAILURES = 5
+# 批次执行中按 ~1/3 租约续期，避免长批次被误判为 worker 已死。
+_RENEW_SECONDS = 20
 _CLIENT_IDS = UUID("6f1d0f8e-1f5a-4f0e-9b7a-0d6f1f0f6a11")
 
 # 守卫失败：活动 paused + Job retrying，不失败活动。
@@ -123,6 +126,29 @@ def claim_next_dispatch() -> tuple[str, str, str, int, int] | None:
             job.resource_id,
             job.expected_resource_version,
             job.lease_generation,
+        )
+
+
+def _renew_lease(tenant_id: str, job_id: str, generation: int) -> None:
+    """独立连接续租：主事务持有 campaign 行锁，续租不能被它挡住。"""
+
+    try:
+        with db.session() as session:
+            session.execute(
+                update(JobRun)
+                .where(
+                    JobRun.tenant_id == tenant_id,
+                    JobRun.id == job_id,
+                    JobRun.lease_generation == generation,
+                    JobRun.status == "running",
+                )
+                .values(lease_until=_now() + timedelta(seconds=_LEASE_SECONDS))
+            )
+            session.commit()
+    except Exception:  # 续租失败不中断批次；租约到期由下一个 worker 接管
+        logger.warning(
+            "campaign dispatch lease renew failed",
+            extra={"event": "campaign_dispatch_renew_failed", "job_id": job_id},
         )
 
 
@@ -231,6 +257,7 @@ def _materialize_batch(
     campaign: Campaign,
     template: MessageTemplate,
     settings: Settings,
+    renew: Any = None,
 ) -> tuple[int, int]:
     """物化一批 eligible 收件人；返回 (成功条数, 剩余未派发条数)。"""
 
@@ -252,7 +279,13 @@ def _materialize_batch(
     declaration = _send_v1_declaration(template)
     created = 0
     now = _now()
+    last_renew = time.monotonic()
     for recipient in rows:
+        elapsed = time.monotonic() - last_renew
+        if elapsed >= _RENEW_SECONDS:
+            last_renew = time.monotonic()
+            if renew is not None:
+                renew()
         contact = session.get(Contact, (campaign.tenant_id, recipient.contact_id))
         if contact is None:
             continue
@@ -423,6 +456,7 @@ def process_claimed_dispatch(
                 campaign=campaign,
                 template=template,
                 settings=settings,
+                renew=lambda: _renew_lease(tenant_id, job_id, generation),
             )
             job.lease_until = _now() + timedelta(seconds=_LEASE_SECONDS)
             job.next_retry_at = _now()

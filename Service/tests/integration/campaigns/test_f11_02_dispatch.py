@@ -285,3 +285,77 @@ def test_withdrawn_consent_denies_campaign_message(db_engine, campaign_setup):
         ).scalar_one()
         assert denied.status == "cancelled"
         assert denied.error_code in {"consent_missing", "recipient_snapshot_invalid"}
+
+
+def test_renewed_lease_blocks_second_worker_from_reclaiming(db_engine, campaign_setup, monkeypatch):
+    """租约续期生效：原租约过期后续租，第二个 worker 不能重领同一 Job。"""
+
+    import time as _time
+
+    setup = campaign_setup
+    _seed_campaign(db_engine, setup, status="running")
+    monkeypatch.setattr(dispatch, "_LEASE_SECONDS", 0.2)
+    claimed = dispatch.claim_next_dispatch()
+    assert claimed is not None
+    tenant, job_id, _campaign, _version, generation = claimed
+    _time.sleep(0.3)  # 原租约已过期
+    dispatch._renew_lease(tenant, job_id, generation)
+    assert dispatch.claim_next_dispatch() is None, "续租后租约仍在未来，不能被第二个 worker 抢走"
+
+
+def test_pause_keeps_queued_messages_until_resume(client, db_engine, campaign_setup):
+    """pause 不写终态：queued 行数与状态不变，resume 后继续可发。"""
+
+    setup = campaign_setup
+    seeded = _seed_campaign(db_engine, setup, status="running")
+    tenant_id = setup["tenant"]["id"]
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        before = list(
+            session.execute(
+                select(Message.status, Message.error_code).where(
+                    Message.tenant_id == tenant_id,
+                    Message.business_basis_type == "campaign_dispatch",
+                )
+            ).all()
+        )
+    assert before == [("queued", None)]
+
+    editor = setup["switch"](setup["editor"])
+    with Session(db_engine) as session:
+        campaign = session.get(Campaign, (tenant_id, seeded["campaign_id"]))
+        assert campaign is not None
+        version = campaign.version
+    paused = client.post(
+        f"/api/v1/campaigns/{seeded['campaign_id']}/pause",
+        headers={**ORIGIN, "X-CSRF-Token": editor["csrf"], "If-Match": f'"{version}"'},
+    )
+    assert paused.status_code == 200, paused.text
+    with Session(db_engine) as session:
+        after = list(
+            session.execute(
+                select(Message.status, Message.error_code).where(
+                    Message.tenant_id == tenant_id,
+                    Message.business_basis_type == "campaign_dispatch",
+                )
+            ).all()
+        )
+    assert after == before, "pause 只延后，不得写终态或改状态"
+
+    version = paused.json()["data"]["version"]
+    resumed = client.post(
+        f"/api/v1/campaigns/{seeded['campaign_id']}/resume",
+        headers={**ORIGIN, "X-CSRF-Token": editor["csrf"], "If-Match": f'"{version}"'},
+        json={},
+    )
+    assert resumed.status_code == 200, resumed.text
+    with Session(db_engine) as session:
+        still = list(
+            session.execute(
+                select(Message.status).where(
+                    Message.tenant_id == tenant_id,
+                    Message.business_basis_type == "campaign_dispatch",
+                )
+            ).scalars()
+        )
+    assert still == ["queued"]
