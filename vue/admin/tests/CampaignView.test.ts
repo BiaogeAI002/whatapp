@@ -948,6 +948,8 @@ describe('CampaignView 状态流转控制', () => {
     const updatedText = formatted(updated)
     // 09:00 UTC 在 Asia/Shanghai 是 17:00；独立断言时区换算不是原样输出。
     expect(originalText).toContain('17:00:00')
+    expect(originalText).toContain('GMT+8')
+    expect(originalText).not.toContain('09:00')
     expect(originalText).not.toBe(original)
 
     vi.mocked(api.listCampaigns).mockResolvedValueOnce(
