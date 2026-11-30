@@ -130,7 +130,6 @@ def test_content_preset_rejects_duplicate_invalid_and_media_inputs(
             "body": " ".join(f"{{{{v{index}}}}}" for index in range(21)),
             "variable_keys": [f"v{index}" for index in range(21)],
         },
-        {**_payload("Media"), "media_file_id": str(uuid.uuid4())},
         {**_payload("URL"), "media_url": "https://example.test/a.png"},
     ):
         response = client.post(
@@ -139,6 +138,15 @@ def test_content_preset_rejects_duplicate_invalid_and_media_inputs(
             headers=_headers(editor),
         )
         assert response.status_code == 422, (bad, response.text)
+
+    # F11.01-C：media_file_id 是受支持字段，未知文件改为同形 404（不再算非法输入）。
+    unknown_media = client.post(
+        "/api/v1/content-presets",
+        json={**_payload("Media"), "media_file_id": str(uuid.uuid4())},
+        headers=_headers(editor),
+    )
+    assert unknown_media.status_code == 404, unknown_media.text
+    assert unknown_media.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
 
     no_csrf = client.post(
         "/api/v1/content-presets",
@@ -153,7 +161,6 @@ def test_content_preset_rejects_duplicate_invalid_and_media_inputs(
         headers=_headers(editor),
     ).json()["data"]
     for field, value in (
-        ("media_file_id", str(uuid.uuid4())),
         ("file_id", str(uuid.uuid4())),
         ("media_url", "https://example.test/a.png"),
     ):
@@ -163,6 +170,14 @@ def test_content_preset_rejects_duplicate_invalid_and_media_inputs(
             headers=_headers(editor, version=1),
         )
         assert patched.status_code == 422, (field, patched.text)
+
+    # F11.01-C：PATCH 未知名 media_file_id 同样是同形 404。
+    patched_media = client.patch(
+        f"/api/v1/content-presets/{preset['id']}",
+        json={"media_file_id": str(uuid.uuid4())},
+        headers=_headers(editor, version=1),
+    )
+    assert patched_media.status_code == 404, patched_media.text
 
 
 def test_content_preset_requires_edit_permission(client, campaign_setup):
@@ -301,6 +316,8 @@ def test_campaign_keeps_fixed_content_preset_snapshot(
         "body": "Hello {{first_name}}, welcome.",
         "locale": "zh-CN",
         "variable_keys": ["first_name"],
+        # F11.01-C：快照恒返该键；旧/无媒体快照为 null。
+        "media_file_id": None,
     }
     with Session(db_engine) as session:
         row = session.get(Campaign, (campaign_setup["tenant"]["id"], campaign["id"]))
@@ -312,6 +329,7 @@ def test_campaign_keeps_fixed_content_preset_snapshot(
             "body": "Hello {{first_name}}, welcome.",
             "locale": "zh-CN",
             "variable_keys": ["first_name"],
+            "media_file_id": None,
         }
 
     archived = client.delete(
