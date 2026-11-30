@@ -582,6 +582,10 @@ const RECIPIENT_STATUSES: Array<CampaignRecipientReportView['status']> = [
   'accepted', 'delivered', 'read', 'failed', 'unknown', 'cancelled',
 ]
 
+const reportHasData = computed(
+  () => Boolean(report.value) && (report.value!.timeline.length > 0 || report.value!.counts.selected > 0),
+)
+
 const COUNT_GROUPS: Array<{ title: string; keys: Array<keyof CampaignReportView['counts']> }> = [
   { title: '已选与可投', keys: ['selected', 'eligible'] },
   { title: '抑制与待处理', keys: ['suppressed', 'pending'] },
@@ -985,7 +989,7 @@ onMounted(() => {
         show-icon
       />
       <el-empty
-        v-else-if="!report"
+        v-else-if="!report || !reportHasData"
         class="report-empty"
         description="该活动暂无报告数据"
       />

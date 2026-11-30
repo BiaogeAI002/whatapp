@@ -4,6 +4,8 @@ import ElementPlus from 'element-plus'
 import {
   ApiError,
   api,
+  type CampaignRecipientReportView,
+  type CampaignReportView,
   type CampaignView,
   type ConnectionView,
   type ContentPresetView,
@@ -1032,5 +1034,160 @@ describe('CampaignView 状态流转控制', () => {
     const hint = campaignRows(wrapper)[0]!.find('[data-test="resume-hint"]')
     expect(hint.text()).toBe('按原计划时间恢复')
     expect(campaignRows(wrapper)[0]!.text()).not.toContain('null')
+  })
+})
+
+describe('CampaignView 报告区（F11.03）', () => {
+  const counts: CampaignReportView['counts'] = {
+    selected: 5, eligible: 4, suppressed: 1, pending: 1,
+    queued: 1, submitting: 0, retry_wait: 0,
+    accepted: 1, delivered: 2, read: 0, failed: 1, unknown: 1, cancelled: 0,
+    delivered_total: 2,
+  }
+
+  function reportView(overrides: Partial<CampaignReportView> = {}): CampaignReportView {
+    return {
+      campaign_id: 'campaign-1',
+      campaign_status: 'running',
+      scheduled_at: null,
+      completed: false,
+      counts,
+      timeline: [{ kind: 'dispatch', attempt: 1, status: 'succeeded', job_id: 'job-1', error_code: null, created_at: '2026-11-30T00:00:00Z', updated_at: '2026-11-30T00:00:00Z' }],
+      timeline_truncated: false,
+      ...overrides,
+    }
+  }
+
+  function recipient(status: CampaignRecipientReportView['status'], contactId: string): CampaignRecipientReportView {
+    return {
+      contact_id: contactId,
+      status,
+      eligibility: 'eligible',
+      message_id: null,
+      occurred_at: '2026-11-30T00:00:00Z',
+      reason_code: null,
+      status_updated_at: '2026-11-30T00:00:00Z',
+      step: 1,
+    }
+  }
+
+  function mockReport(view = reportView()) {
+    vi.spyOn(api, 'getCampaignReport').mockResolvedValue({ data: view, trace_id: 'report' } as never)
+  }
+
+  function mockRecipients(pages: Array<{ data: CampaignRecipientReportView[]; next: string | null }>) {
+    let index = 0
+    vi.spyOn(api, 'listCampaignRecipients').mockImplementation(async () => {
+      const page = pages[Math.min(index, pages.length - 1)]
+      index += 1
+      return { data: page.data, page: { limit: 50, next_cursor: page.next }, trace_id: 'recipients' } as never
+    })
+  }
+
+  function buttonIn(wrapper: ReturnType<typeof mount>, label: string) {
+    return wrapper.findAll('button').find(item => item.text().trim() === label)
+  }
+
+  async function openReport(wrapper: ReturnType<typeof mount>) {
+    await flushPromises()
+    buttonIn(wrapper, '报告')?.trigger('click')
+    await flushPromises()
+  }
+
+  it('labels accepted / unknown / completed so none reads as delivered', async () => {
+    mockReport()
+    mockRecipients([{ data: [recipient('delivered', 'contact-1')], next: null }])
+    const wrapper = render()
+    await openReport(wrapper)
+
+    expect(wrapper.find('[data-test="count-accepted"]').text()).toContain('非已送达')
+    expect(wrapper.find('[data-test="count-unknown"]').text()).toContain('不并入失败')
+    expect(wrapper.find('[data-test="report-completed"]').text()).toBe('投递进行中')
+    expect(wrapper.text()).not.toContain('全部送达。')
+    // delivered_total 是派生值，不作为桶出现
+    expect(wrapper.find('[data-test="report-delivered-total"]').text()).toContain('派生值')
+    expect(wrapper.findAll('[data-test="count-delivered_total"]')).toHaveLength(0)
+  })
+
+  it('shows the completed explanation only as workflow completion', async () => {
+    mockReport(reportView({ completed: true }))
+    mockRecipients([{ data: [], next: null }])
+    const wrapper = render()
+    await openReport(wrapper)
+
+    expect(wrapper.find('[data-test="report-completed"]').text()).toBe('已完成投递流程（不等于全部送达）')
+  })
+
+  it('accumulates recipient pages and reconciles every bucket with the report', async () => {
+    mockReport()
+    mockRecipients([
+      { data: [recipient('delivered', 'contact-1'), recipient('accepted', 'contact-2')], next: 'cursor-2' },
+      { data: [recipient('delivered', 'contact-3'), recipient('unknown', 'contact-4')], next: null },
+    ])
+    const wrapper = render()
+    await openReport(wrapper)
+
+    buttonIn(wrapper, '加载更多')?.trigger('click')
+    await flushPromises()
+
+    const rows = wrapper.findAll('[data-test="recipient-table"] .el-table__body tr')
+    expect(rows).toHaveLength(4)
+    expect(api.listCampaignRecipients).toHaveBeenLastCalledWith('campaign-1', {
+      status: undefined,
+      limit: 50,
+      cursor: 'cursor-2',
+    })
+
+    const statuses = rows.map(row => row.findAll('td')[1].text())
+    expect(statuses.filter(status => status === 'delivered')).toHaveLength(counts.delivered)
+    expect(statuses.filter(status => status === 'accepted')).toHaveLength(counts.accepted)
+    expect(statuses.filter(status => status === 'unknown')).toHaveLength(counts.unknown)
+  })
+
+  it('notes truncated timeline and no-data state', async () => {
+    mockReport(reportView({ timeline_truncated: true }))
+    mockRecipients([{ data: [], next: null }])
+    const wrapper = render()
+    await openReport(wrapper)
+    expect(wrapper.find('[data-test="report-truncated"]').text()).toContain('只显示最近 50 条')
+
+    const empty = render()
+    mockReport(reportView({ counts: { ...counts, selected: 0, eligible: 0, suppressed: 0, pending: 0, queued: 0, accepted: 0, delivered: 0, failed: 0, unknown: 0, delivered_total: 0 }, timeline: [] }))
+    mockRecipients([{ data: [], next: null }])
+    await openReport(empty)
+    expect(empty.find('.report-empty').text()).toContain('该活动暂无报告数据')
+  })
+
+  it('surfaces 404/422 instead of empty data', async () => {
+    vi.spyOn(api, 'getCampaignReport').mockRejectedValueOnce(
+      new ApiError('NOT_FOUND', '活动不存在或跨租户', 404),
+    )
+    mockRecipients([{ data: [], next: null }])
+    const wrapper = render()
+    await openReport(wrapper)
+    expect(wrapper.find('.report-error').text()).toContain('HTTP 404 · NOT_FOUND')
+
+    mockReport()
+    vi.spyOn(api, 'listCampaignRecipients').mockRejectedValueOnce(
+      new ApiError('VALIDATION_FAILED', '非法筛选值', 422),
+    )
+    const second = render()
+    await openReport(second)
+    expect(second.find('.report-recipients-error').text()).toContain('HTTP 422 · VALIDATION_FAILED')
+  })
+
+  it('hides the report entry without campaigns.read', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: { permissions: ['campaigns.edit'], member: { id: 'member-1', organization_id: null } },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    const spy = vi.spyOn(api, 'getCampaignReport')
+    expect(button('报告')).toBeUndefined()
+    expect(spy).not.toHaveBeenCalled()
   })
 })
