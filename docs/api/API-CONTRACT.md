@@ -638,6 +638,56 @@ P：GET/POST `/plans`、GET/PATCH `/plans/{id}`；Create={code,name,entitlements
 
 P：POST `/tenants/{tenant_id}/subscription-changes` {plan_id,starts_at,ends_at} -> 201 订阅变更；不提供 M/K 直接写 usage_ledger 或把 consumed 清零接口。配额预留为领域内部事务而非可被客户任意调用的公开 API。
 
+### API17 F17.02-A 配额只读快照（2026-12-01 冻结）
+
+在 DEC09-A1 只读豁免内，把 API17 planned 的 M `GET /quota`（单数）先落地为只读快照；
+API17 的 plans/subscription/usage-ledger/billing 仍 planned。本片不新增任何写端点、
+不做 P 面、不接计费/支付/供应商、不读 provider，也不关闭 AC17.01/02/03。
+
+- 端点：M `GET /quota`，`M_SESSION` + 权限 `usage.read`，无路径参数、无查询参数、无 cursor、
+  无写方法。响应 `SingleEnvelope<QuotaView>`，`Cache-Control: private, no-store`，不发 ETag。
+  401 未登录 / 403 缺权限按既有会话语义；租户只来自会话，跨租户不可表达。
+- 权限：新增租户权限 `usage.read`（描述「M 读取本租户配额快照」），一次权限种子迁移；
+  **只加权限行，不改 `quota_buckets`/`quota_reservations` 表结构、不建菜单、不给任何角色
+  自动授权**，授予走既有角色接口或 REV-014 运维 bootstrap；该权限列为管理员读权限
+  （与 `jobs.read`/`audit.read` 同类），但本 GET 不额外要求 MFA。
+- 数据源：只读当前租户、`metric="messages"`、`period_start=period_start()` 的那一行
+  `quota_buckets`。计数只取桶的 `limit/reserved/consumed`；**不得**用 `quota_reservations`
+  重新求和替代桶计数器，不得 reserve/commit/release，不得建桶或写任何表，不调用 provider。
+- 周期：以 `Service/app/modules/quotas/service.py` 的 `period_start()`（自然月 UTC 月初）为准；
+  禁止 SQL `NOW()`、禁止硬编码月份、禁止跨月聚合；`QuotaView.period_start` 以 RFC3339 UTC
+  带 `Z` 返回该月初时刻。
+- 字段（`QuotaView`，一行一条）：
+  - `metric`：`"messages"`（闭集，当前唯一值）。
+  - `period_start`：自然月 UTC 月初，`YYYY-MM-DDTHH:MM:SS.ffffffZ`。
+  - `configured`：布尔；表示本周期是否存在可用额度上限（桶或配置任一存在）。
+  - `limit`：整数或 null；`configured=false` 时为 null。
+  - `reserved`：整数 ≥0，直接取桶 `reserved`，含 `reconciliation_required` 的在途占用。
+  - `consumed`：整数 ≥0，直接取桶 `consumed`。
+  - `remaining`：整数或 null，严格等于 `limit - reserved - consumed`。
+- 语义（写死，不许换算法）：
+  - 有桶：`configured=true`、`limit=bucket.limit`、`reserved/consumed` 取桶值；
+    桶是本周期权威快照，之后 `MESSAGE_QUOTA_LIMIT` 变化也不回写本周期桶。
+  - 无桶但 `Settings.message_quota_limit` 非空：`configured=true`、`limit=该配置`、
+    `reserved=0`、`consumed=0`、`remaining=limit`。**不得**返回 `limit:null` 冒充未配置
+    （桶是发送时惰性创建；首条发送前就是「有配置无桶」）。
+  - 无桶且配置为空（None）：`configured=false`、`limit=null`、`reserved=0`、`consumed=0`、
+    `remaining=null`。
+  - `remaining` 必须严格 `limit - reserved - consumed`，不做 `max(0, ...)`、不改用
+    `limit - consumed`；若库里出现违反 `reserved+consumed<=limit` 的漂移，暴露负数而不是
+    静默夹到 0。
+  - `reserved` 与 `consumed` 不重复计数同一预留；`reconciliation_required` 仍算在途
+    （按 SM11，未结算前不得当已释放），读面不自行把 unknown 释放。
+  - 不返回金额、币种、账单、provider/连接标识、tenant_id、reservation 明细、手机号或任何
+    正文；本片不产生计费字段，不对外承诺“可用额度=可发送量”。
+- 机器条目（实现期导出，不手改锁）：新增 1 个 operation（`GET /api/v1/quota`）、1 个 path、
+  1 个 schema `QuotaView`；无请求参数故不新增 422。实现后 `check-contract-artifacts` 应为
+  `221/221/220/218/183/183/183/290`；须同步 `test_handwritten_422_parity.py` 的 `lock_ops`
+  封存常量 220→221（`lock_422` 仍 220），以及手写件 `info.description` 的
+  `182 路径 / 220 操作 / 289 schemas` → `183 / 221 / 290`。
+- 范围与证据边界：本片只证明「只读快照与桶计数器一致」，不关闭 AC17.01/02/03；AC17.02 的
+  100 并发预留仍归 F11.02 既有原语证据，不能用展示面冒充。
+
 ### API18 受控网络出口（F18，条件）
 
 M 专用安全权限：GET/POST `/egress-profiles`、PATCH `/egress-profiles/{id}`；Create={name,kind,approved_endpoint_id,secret_input?} -> id/name/kind/enabled/version，无明文凭据；POST `/egress-profiles/{id}/check` {approved_target_id} -> 202 Job；GET `/egress-usage` query profile_id/from/to -> 脱敏记录/Metrics。不接受任意 proxy URL/测试 URL/自动轮换规避策略。

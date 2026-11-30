@@ -33,6 +33,7 @@
 | DEC08-A | 部分批准（最小子集） | 公开访客身份的最小子集 | 只实现 `POST /public/visitor-sessions` 的签发/复用 V 令牌，**默认开关关闭、不对外暴露**；公开页、订阅、条件互动仍 pending | Chief（代理） | T09、T10-A2 |
 | DEC08-B | 部分批准（最小闭环，2026-12-01） | 公开访客咨询最小闭环（F07.01-B / AC07.01） | 只开放 6 条 `/public/*`：会话签发/轮换、咨询首条、访客消息读取/发送、访客 read；`WEB_SUPPORT_PUBLIC_ENABLED` 默认 `false`，**开启需用户明示，本片只保证开关存在且关闭时 404 零写入**；单配置站点、Bearer V、无 Cookie、无 provider/计费/通知/分析；公开页、订阅、邀请、信息流互动仍 pending | Chief（代理） | T09、F07.01-B |
 | DEC09-A | 部分批准（最小可逆） | 配额预留实现口径 | 配额预留用现有周期桶作原语，额度值走配置、无硬编码；不新增对外端点、不接计费、不绑供应商；错误码复用既有 409/422；可整片回滚 | Chief（代理） | F11.02 |
+| DEC09-A1 | 部分批准（只读例外，Chief 代理，2026-12-01） | 配额只读快照豁免 | 在 DEC09-A「不新增对外端点」下开一个只读例外：仅新增 M-only `GET /quota`（单数）只读当前租户当前周期，响应 `private, no-store`；不加任何写端点、不做 P 面、不接计费/支付/供应商、不读 provider、无金额字段；新增 `usage.read` 权限种子迁移（只加权限，不碰配额表结构），授予走既有角色/运维 bootstrap、不自动扩权；`remaining=limit-reserved-consumed`；本片不关闭 AC17.01/02/03。理由：该只读快照不消耗额度、不写桶、不产生账单，不属于 DEC09-A 要挡的预留写入口/计费/供应商绑定 | Chief（代理） | F17.02-A、T11 |
 | DEC05-A | 部分批准（可配置、待业务确认） | 分析事件保留窗 | `ANALYTICS_EVENT_RETENTION_DAYS` 默认 180 天、可配置；超窗 `unique_visitors` 必须返回 `unavailable[{metric,reason}]`，不许返回 0 冒充 | Chief（代理） | T10 |
 
 ## 确定的事实与设计假设

@@ -184,6 +184,7 @@ schedule/send/quota/report 仍不属于该子集。
 | AC17.01 | 套餐降级/租户续期/角色允许但权益禁用 | 按版本权益，超额不删历史；新操作限制一致 |
 | AC17.02 | 额度 10，100 个真实并发预留；发送结果未知 | 最多 10 成功；unknown 转对账不直接释放；重放不重复 consumed |
 | AC17.03 | 同使用事件重放、后续改价、多币种账单 | 一条流水；历史价格不变；币种分开，整数精确，不擅自生成佣金/钱包 |
+| AC17.04 | 当前租户消息配额只读快照：有桶、有配置无桶、无配置无桶、月初/跨月、reserved 含 reconciliation_required、并发预留中读取 | M `GET /quota` 只返回当前租户当前自然月（`period_start` 为 UTC 月初带 Z）快照；`remaining=limit-reserved-consumed` 严格成立且不 clamp；`reserved` 取桶计数、含 reconciliation_required，不从 reservations 重算；有配置无桶时 `configured=true`、`limit=配置`、`reserved=0`（不得 `limit:null`）；无配置无桶时 `configured=false`；读取零写入、零 provider、零金额字段；401/403 生效；本片不关闭 AC17.01/02/03 |
 | AC18.01 | 普通租户配置任意 proxy URL/未批准出口 | 拒绝；只有明确合同和安全范围内的 profile 可启用 |
 | AC18.02 | 测试目标是 loopback/私网/云元数据/重定向危险地址 | 默认拒绝；批准固定服务例外受精确清单控制 |
 | AC18.03 | 固定出口成功/失败记录查看统计 | 仅当前租户、字段脱敏；不将网络统计命名为分销费用 |
@@ -207,6 +208,8 @@ schedule/send/quota/report 仍不属于该子集。
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
 | AC22.03 | 重复成功事件、取消后成功、模拟失败 | 同事件幂等；冲突 409；终态不复活；沙箱标识贯穿 |
+
+F17.02-A 只覆盖 M 配额只读快照：读取 `quota_buckets` 当前周期计数与 `Settings.message_quota_limit`，不修不重算预留语义；AC17.01/02/03 不因本片关闭，unknown 结算与 100 并发预留仍归 F11.02 原语证据，不得用展示数字冒充。
 
 F21.01-A 覆盖 M 租户审计查询、独立 `audit.read`/MFA、cursor 过滤、租户隔离、响应脱敏和只读 UI；F21.01-B 覆盖角色/成员权限变更审计；F21.01-C 覆盖租户/P 登录、MFA 与限流失败的脱敏平台审计和 P 查询。AC21.01 仍保留通知重试/通知日志闭环，只有对应证据齐全后才能整体通过。
 
