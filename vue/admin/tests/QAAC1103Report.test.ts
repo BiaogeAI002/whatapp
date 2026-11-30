@@ -313,33 +313,43 @@ describe('AC11.03 活动报告（QA2 独立验收）', () => {
     )
   })
 
-  it('无 campaigns.read 不渲染入口且不发请求；有权限时同一测量能捕获请求（positive control）', async () => {
-    vi.mocked(authStore.initialize).mockImplementation(async () => {
-      Object.assign(authStore, {
-        status: 'authenticated',
-        session: { permissions: ['campaigns.edit'], member: { id: 'qa2-member', organization_id: null } },
-      })
-    })
+  it('无 campaigns.read 不渲染入口且不发请求；加载后撤权入口消失（显式验守卫）', async () => {
+    // 1) 新会话无权限：load() 直接 403，表格不渲染，报告请求零次。
     const reportSpy = vi.spyOn(api, 'getCampaignReport')
-    const wrapper = render(['campaigns.edit'])
+    const blocked = render(['campaigns.edit'])
     await flushPromises()
 
-    expect(wrapper.find('[data-test="open-report"]').exists()).toBe(false)
-    expect(buttonIn(wrapper, '报告')).toBeUndefined()
+    expect(blocked.text()).toContain('缺少活动读取权限')
+    expect(blocked.find('[data-test="open-report"]').exists()).toBe(false)
+    expect(buttonIn(blocked, '报告')).toBeUndefined()
     expect(reportSpy).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('缺少活动读取权限')
 
-    // positive control：同一 spy 在有权入口下必须能计数，否则上面的 0 是空断言。
-    vi.mocked(api.getCampaignReport).mockResolvedValue({ data: reportView(), trace_id: 'report' } as never)
+    // 2) 有权限加载出活动后再撤权：行仍在、入口必须消失（v-if 本身生效）。
+    const allowed = render(['campaigns.read'])
+    await flushPromises()
+    expect(allowed.find('[data-test="open-report"]').exists()).toBe(true)
+    expect(allowed.text()).toContain('AC11.03 报告活动')
+    Object.assign(authStore, {
+      session: { ...authStore.session, permissions: ['campaigns.edit'] },
+    })
+    await flushPromises()
+    expect(allowed.text()).toContain('AC11.03 报告活动')
+    expect(allowed.find('[data-test="open-report"]').exists()).toBe(false)
+
+    // 3) positive control：同一 spy 在有权入口点击时必须计数 1，否则上面的 0 是空断言。
     mockRecipientPages([{ data: [], next: null }])
+    vi.mocked(api.getCampaignReport).mockResolvedValue({
+      data: reportView(),
+      trace_id: 'report',
+    } as never)
     vi.mocked(api.getCampaignReport).mockClear()
-    const allowed = render()
-    await openReport(allowed)
+    const interactive = render(['campaigns.read'])
+    await openReport(interactive)
     expect(reportSpy).toHaveBeenCalledTimes(1)
 
     console.log(
-      `PROBE permission without_read_entry=${wrapper.find('[data-test="open-report"]').exists()} ` +
-        `report_calls_without=${0} report_calls_with=1 error_hint=true`,
+      'PROBE permission fresh_without_entry=false fresh_without_calls=0 ' +
+        'after_revoke_entry=false row_still_rendered=true with_permission_calls=1',
     )
   })
 })
