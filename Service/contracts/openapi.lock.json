@@ -9397,6 +9397,10 @@
             "title": "Event",
             "type": "string"
           },
+          "instance_id": {
+            "title": "Instance Id",
+            "type": "string"
+          },
           "level": {
             "enum": [
               "info",
@@ -9441,6 +9445,14 @@
             ],
             "title": "Request Id"
           },
+          "stream": {
+            "enum": [
+              "app",
+              "error"
+            ],
+            "title": "Stream",
+            "type": "string"
+          },
           "summary": {
             "title": "Summary",
             "type": "string"
@@ -9452,7 +9464,9 @@
           "event",
           "component",
           "request_id",
-          "summary"
+          "summary",
+          "instance_id",
+          "stream"
         ],
         "title": "RuntimeLogView",
         "type": "object"
