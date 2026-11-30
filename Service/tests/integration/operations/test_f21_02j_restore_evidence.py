@@ -35,11 +35,15 @@ MYSQL_SHIM_TEXT = f"{sys.executable} {OPERATIONS_DIR / 'mysql_cli_shim.py'}"
 PASSPHRASE = "f21-02j-test-passphrase"
 
 
-def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+def _run_cli(
+    *args: str,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     environment = {
         **os.environ,
         "PYTHONPATH": str(REPO_ROOT / "Service"),
         "TMPDIR": "/var/tmp",
+        **(extra_env or {}),
     }
     return subprocess.run(
         [
@@ -215,6 +219,7 @@ def test_recorded_restore_writes_frozen_job_evidence_and_verify_recomputes(
     assert sorted(path.name for path in evidence_dir.iterdir()) == [f"{job.id}.json"]
     assert not list(evidence_dir.glob(".*tmp"))
 
+    # 不传 target_url：复核命令从控制库 URL + 证据里的目标库名派生，且密码不打码。
     verified = verify_restore(
         job_id=job.id,
         control_url=control_url,
@@ -457,3 +462,44 @@ def test_restore_requires_both_databases_to_be_test_schemas_with_zero_writes(
             control_url=os.environ["DATABASE_URL"],
             evidence_dir=evidence_dir,
         )
+
+
+def test_cli_restore_records_ops_restore_job(
+    db_engine,
+    unique_target,
+    snapshot,
+    evidence_dir,
+    control_url,
+    tmp_path,
+):
+    target_name, target_url = unique_target
+    restored_private = tmp_path / "cli-restored-private"
+    completed = _run_cli(
+        "restore",
+        "--encrypted",
+        str(snapshot["encrypted"]),
+        "--target-url",
+        target_url,
+        "--control-url",
+        control_url,
+        "--private-dir",
+        str(restored_private),
+        "--mysql-command",
+        MYSQL_SHIM_TEXT,
+        "--workers-stopped",
+        "--record-job",
+        "--evidence-dir",
+        str(evidence_dir),
+        extra_env={"BACKUP_PASSPHRASE": snapshot["passphrase"]},
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    payload = json.loads(completed.stdout)
+    assert payload["status"] == "ok"
+
+    jobs = _ops_restore_jobs(db_engine, target_name)
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job.status == "succeeded"
+    evidence = restore_job.read_evidence(evidence_dir, job.id)
+    assert evidence["verdict"] == "succeeded"
+    assert all(item["ok"] for item in evidence["checks"])
