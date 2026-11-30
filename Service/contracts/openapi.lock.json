@@ -7301,6 +7301,194 @@
         "title": "OnlineMemberView",
         "type": "object"
       },
+      "OpsRestoreEvidenceView": {
+        "description": "F21.02-J machine-readable restore evidence; nested maps stay inline.",
+        "properties": {
+          "archive": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Archive",
+            "type": "object"
+          },
+          "checks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "control_database": {
+            "title": "Control Database",
+            "type": "string"
+          },
+          "database_dump": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Database Dump",
+            "type": "object"
+          },
+          "external_state_match": {
+            "title": "External State Match",
+            "type": "boolean"
+          },
+          "failure_point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Point"
+          },
+          "files": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Files",
+            "type": "object"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "format_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "source": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Source",
+            "type": "object"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "table_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Table Counts",
+            "type": "object"
+          },
+          "target": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Target",
+            "type": "object"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "succeeded",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "worker_stop": {
+            "additionalProperties": true,
+            "title": "Worker Stop",
+            "type": "object"
+          }
+        },
+        "required": [
+          "job_id",
+          "source",
+          "target",
+          "control_database",
+          "archive",
+          "database_dump",
+          "files",
+          "table_counts",
+          "external_state_match",
+          "worker_stop",
+          "checks"
+        ],
+        "title": "OpsRestoreEvidenceView",
+        "type": "object"
+      },
       "OptOutRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8144,6 +8332,16 @@
               }
             ],
             "title": "Error Code"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpsRestoreEvidenceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "failed": {
             "minimum": 0.0,
