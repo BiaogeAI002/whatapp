@@ -33,8 +33,12 @@ class _MockAdapter:
         self.calls: list[tuple[str, str]] = []
 
     def send_template(self, external_id, recipient, template):
+        # 真实 provider 每条消息给唯一 external id；常量 id 会撞
+        # uq_messages_tenant_connection_external_id，是 mock 的问题不是产品问题。
         self.calls.append((external_id, recipient))
-        return ProviderSendResult(external_message_id="wamid.qa-f1101b-1", status="PENDING")
+        return ProviderSendResult(
+            external_message_id=f"wamid.qa-f1101b-{len(self.calls)}", status="PENDING"
+        )
 
 
 def _headers(actor, *, version=None, key=None):

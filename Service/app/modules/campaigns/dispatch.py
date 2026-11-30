@@ -74,6 +74,12 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def snapshot_context(kind: str, message_id: str) -> str:
+    """快照加解密 context 的唯一生成处；出网侧按 message.id 解密，本处必须同源。"""
+
+    return f"message-{kind}:{message_id}"
+
+
 def client_message_id_for(tenant_id: str, campaign_id: str, contact_id: str, step: int) -> str:
     """tenant+campaign+contact+step 确定性 UUID：重领同键复用同一 Message。"""
 
@@ -322,9 +328,10 @@ def _materialize_batch(
             conversation = _conversation_for(session, campaign, contact.id, member_id)
             conversation.last_message_seq += 1
             conversation.last_message_at = now
+            message_id = str(uuid5(_CLIENT_IDS, f"message:{client_message_id}"))
             message = Message(
                 tenant_id=campaign.tenant_id,
-                id=str(uuid5(_CLIENT_IDS, f"message:{client_message_id}")),
+                id=message_id,
                 conversation_id=conversation.id,
                 connection_id=campaign.connection_id,
                 seq=conversation.last_message_seq,
@@ -347,7 +354,7 @@ def _materialize_batch(
                             "parameters": declaration["parameters"],
                         },
                     },
-                    context=f"message-template:{client_message_id}",
+                    context=snapshot_context("template", message_id),
                     settings=settings,
                 ),
                 variables_hash=variables_hash,
@@ -360,7 +367,7 @@ def _materialize_batch(
                 policy_version=POLICY_VERSION,
                 recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                     recipient_addr,
-                    context=f"message-recipient:{client_message_id}",
+                    context=snapshot_context("recipient", message_id),
                     settings=settings,
                 ),
                 intent_hash=intent_hash,
