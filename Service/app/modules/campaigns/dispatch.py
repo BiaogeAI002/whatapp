@@ -42,6 +42,7 @@ from app.modules.conversations.outbound import (
 from app.modules.identity.models import JobRun, Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.message_templates.models import MessageTemplate
+from app.modules.quotas.service import period_start as quota_period_start
 
 logger = logging.getLogger("app.modules.campaigns.dispatch")
 
@@ -55,6 +56,8 @@ _RENEW_SECONDS = 20
 _COMPLETION_POLL_SECONDS = 5
 # 只有这些消息状态算「未终结」，全部离开才允许 running -> completed。
 _UNFINISHED_MESSAGE_STATUSES = ("queued", "submitting", "retry_wait")
+# 没有 phone_e164 的收件人不能加密空串；用固定标记占位，出网侧在解密前即判死。
+_MISSING_RECIPIENT = "\x00missing-recipient"
 _CLIENT_IDS = UUID("6f1d0f8e-1f5a-4f0e-9b7a-0d6f1f0f6a11")
 
 # 守卫失败：活动 paused + Job retrying，不失败活动。
@@ -116,7 +119,9 @@ def claim_next_dispatch() -> tuple[str, str, str, int, int] | None:
                         )
                     )
                 ),
-                JobRun.cancel_requested_at.is_(None),
+                # 不在领取条件里过滤 cancel_requested：cancel 对租约有效的 running
+                # Job 只写取消意图，若持锁 worker 之后死亡，必须靠租约过期后被重领
+                # 并就地置 cancelled，否则 Job 会永久卡在 running。
             )
             .order_by(JobRun.created_at, JobRun.id)
             # 只锁 Job 行：MySQL 的 join FOR UPDATE 会连 campaigns 一起锁，
@@ -309,7 +314,11 @@ def _guard(session: Session, campaign: Campaign, template: MessageTemplate) -> N
     # 模板营销不建预留：只校验 messages 周期桶可用（已配置上限或已有桶）。
     bucket = session.execute(
         select(QuotaBucket.id)
-        .where(QuotaBucket.tenant_id == campaign.tenant_id, QuotaBucket.metric == "messages")
+        .where(
+            QuotaBucket.tenant_id == campaign.tenant_id,
+            QuotaBucket.metric == "messages",
+            QuotaBucket.period_start == quota_period_start(_now()),
+        )
         .limit(1)
     ).scalar_one_or_none()
     if bucket is None:
@@ -383,7 +392,10 @@ def _materialize_batch(
         contact = session.get(Contact, (campaign.tenant_id, recipient.contact_id))
         if contact is None:
             continue
-        recipient_addr = contact.phone_e164 or ""
+        recipient_addr = (contact.phone_e164 or "").strip()
+        # 空地址不能加密空串（AEAD 拒绝空明文）；占位标记不会被发送：
+        # 出网侧对 campaign basis 要求 phone_e164，缺失时先判 recipient_missing。
+        snapshot_recipient = recipient_addr or _MISSING_RECIPIENT
         variables = {
             str(k): str(v) for k, v in (recipient.variable_snapshot or {}).items()
         }
@@ -454,7 +466,7 @@ def _materialize_batch(
                 business_basis_id=campaign.id,
                 policy_version=POLICY_VERSION,
                 recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
-                    recipient_addr,
+                    snapshot_recipient,
                     context=snapshot_context("recipient", message_id),
                     settings=settings,
                 ),
@@ -633,8 +645,18 @@ def process_claimed_dispatch(
                 session.commit()
                 return True
             if campaign.status == "scheduled":
+                # 改活动状态的收口必须 version+1 并在同一事务同步 expected version，
+                # 否则 ETag 失效、后续 pause/resume 的 If-Match 会拿旧值。
                 campaign.status = "running"
+                campaign.version += 1
                 session.flush()
+                _cas_update_job(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    expected_resource_version=campaign.version,
+                )
             created, remaining = _materialize_batch(
                 session,
                 campaign=campaign,

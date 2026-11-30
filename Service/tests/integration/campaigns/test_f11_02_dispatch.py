@@ -27,7 +27,7 @@ def _member_id(setup) -> str:
     return setup["editor"]["id"]
 
 
-def _seed_sendable_template(db_engine, setup) -> str:
+def _seed_sendable_template(db_engine, setup) -> tuple[str, dict]:
     template_id = str(uuid.uuid4())
     now = _now()
     body_schema = {
@@ -56,7 +56,7 @@ def _seed_sendable_template(db_engine, setup) -> str:
                 "schema": json.dumps(body_schema),
             },
         )
-    return template_id
+    return template_id, body_schema
 
 
 def _seed_campaign(
@@ -72,7 +72,7 @@ def _seed_campaign(
     campaign_id = str(uuid.uuid4())
     now = _now()
     config_hash = hashlib.sha256(b"dispatch").hexdigest()
-    template_id = _seed_sendable_template(db_engine, setup)
+    template_id, template_body = _seed_sendable_template(db_engine, setup)
     with db_engine.begin() as connection:
         connection.execute(
             text(
@@ -111,7 +111,7 @@ def _seed_campaign(
                 authorized_by=member_id,
                 name="Dispatch campaign",
                 locale="zh-CN",
-                content={},
+                content=template_body,
                 audience={},
                 variable_bindings={
                     "first_name": {"source": "recipient.display_name", "fallback": "customer"}
@@ -177,12 +177,6 @@ def test_dispatch_materializes_once_with_deterministic_client_id(db_engine, camp
 
     dispatch.process_next_dispatch(_settings())
     with Session(db_engine) as session:
-        dbg = session.execute(
-            select(JobRun).where(JobRun.tenant_id == setup["tenant"]["id"])
-        ).scalar_one()
-        print("DEBUG", dbg.status, dbg.error_code, dbg.attempt)
-
-    with Session(db_engine) as session:
         messages = list(
             session.execute(
                 select(Message).where(
@@ -213,10 +207,26 @@ def test_dispatch_materializes_once_with_deterministic_client_id(db_engine, camp
                 JobRun.resource_id == seeded["campaign_id"],
             )
         ).scalar_one()
-        assert job.status == "succeeded"
+        # 物化完还只是 retrying：消息仍 queued，不能提前收口。
+        assert job.status == "retrying"
+        assert job.error_code is None
+        campaign = session.get(Campaign, (tenant_id, seeded["campaign_id"]))
+        assert campaign is not None
+        # scheduled -> running 的收口必须 version+1。
+        assert campaign.status == "running"
+        assert campaign.version == 2
 
     # 重领不会重发：同一确定性键复用同一条 Message。
-    assert dispatch.process_next_dispatch(_settings()) is False
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET next_retry_at=UTC_TIMESTAMP(6) "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": tenant_id, "id": seeded["campaign_id"]},
+        )
+    assert dispatch.process_next_dispatch(_settings()) is True
     with Session(db_engine) as session:
         count = len(
             list(
@@ -359,3 +369,274 @@ def test_pause_keeps_queued_messages_until_resume(client, db_engine, campaign_se
             ).scalars()
         )
     assert still == ["queued"]
+
+
+def _force_job_ready(db_engine, tenant_id: str, campaign_id: str) -> None:
+    """把 Job 的 next_retry_at 拉到过去，模拟「下一次检查时间已到」。"""
+
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET next_retry_at=UTC_TIMESTAMP(6), lease_until=NULL "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        )
+
+
+def _campaign_messages(db_engine, tenant_id: str, campaign_id: str):
+    with Session(db_engine) as session:
+        return list(
+            session.execute(
+                select(Message).where(
+                    Message.tenant_id == tenant_id,
+                    Message.business_basis_type == "campaign_dispatch",
+                    Message.business_basis_id == campaign_id,
+                )
+            ).scalars()
+        )
+
+
+def test_dispatch_completes_campaign_only_after_messages_terminal(db_engine, campaign_setup):
+    """没有未终结消息才 running -> completed；version+1 且 Job succeeded。"""
+
+    setup = campaign_setup
+    seeded = _seed_campaign(db_engine, setup, status="running")
+    tenant_id = setup["tenant"]["id"]
+    campaign_id = seeded["campaign_id"]
+
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        campaign = session.get(Campaign, (tenant_id, campaign_id))
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert campaign.status == "running"
+        assert job.status == "retrying"
+        assert job.next_retry_at is not None
+        version_before = campaign.version
+
+    # 消息仍是 queued：下一轮检查只能继续 retrying，不能提前收口。
+    _force_job_ready(db_engine, tenant_id, campaign_id)
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        campaign = session.get(Campaign, (tenant_id, campaign_id))
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert campaign.status == "running"
+        assert job.status == "retrying"
+
+    # 消息终结后收口。
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE messages SET status='accepted' "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND business_basis_id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        )
+    _force_job_ready(db_engine, tenant_id, campaign_id)
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        campaign = session.get(Campaign, (tenant_id, campaign_id))
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert campaign.status == "completed"
+        assert campaign.version == version_before + 1
+        assert job.status == "succeeded"
+        assert job.error_code is None
+        assert job.expected_resource_version == campaign.version
+
+    # completed 之后不再领取。
+    _force_job_ready(db_engine, tenant_id, campaign_id)
+    assert dispatch.process_next_dispatch(_settings()) is False
+
+
+def test_pause_parks_job_and_resume_to_future_waits_until_due(client, db_engine, campaign_setup):
+    """pause park Job；resume 到未来时间后，到期前不物化。"""
+
+    setup = campaign_setup
+    seeded = _seed_campaign(db_engine, setup, status="running")
+    tenant_id = setup["tenant"]["id"]
+    campaign_id = seeded["campaign_id"]
+    assert dispatch.process_next_dispatch(_settings()) is True
+
+    editor = setup["switch"](setup["editor"])
+    with Session(db_engine) as session:
+        version = session.get(Campaign, (tenant_id, campaign_id)).version
+    paused = client.post(
+        f"/api/v1/campaigns/{campaign_id}/pause",
+        headers={**ORIGIN, "X-CSRF-Token": editor["csrf"], "If-Match": f'"{version}"'},
+    )
+    assert paused.status_code == 200, paused.text
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert job.status == "retrying"
+        assert job.error_code == "CAMPAIGN_PAUSED"
+        assert job.next_retry_at is None
+        assert job.lease_until is None
+        paused_generation = job.lease_generation
+        version = session.get(Campaign, (tenant_id, campaign_id)).version
+    messages_before = len(_campaign_messages(db_engine, tenant_id, campaign_id))
+
+    due = _now() + timedelta(hours=1)
+    resumed = client.post(
+        f"/api/v1/campaigns/{campaign_id}/resume",
+        json={"scheduled_at": due.replace(microsecond=0).isoformat() + "Z"},
+        headers={**ORIGIN, "X-CSRF-Token": editor["csrf"], "If-Match": f'"{version}"'},
+    )
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["data"]["status"] == "scheduled"
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert job.status == "retrying"
+        assert job.error_code is None
+        assert job.next_retry_at is not None
+        assert job.next_retry_at > _now() + timedelta(minutes=30)
+        assert job.lease_generation == paused_generation + 1
+
+    # 到期前：领取不到，也不会物化出新消息。
+    assert dispatch.process_next_dispatch(_settings()) is False
+    assert len(_campaign_messages(db_engine, tenant_id, campaign_id)) == messages_before
+    with Session(db_engine) as session:
+        assert session.get(Campaign, (tenant_id, campaign_id)).status == "scheduled"
+
+
+def test_consecutive_batch_failures_fail_only_after_five(db_engine, campaign_setup, monkeypatch):
+    """连续 5 次批次异常才 failed（不是累计 attempt 到 5）。"""
+
+    setup = campaign_setup
+    seeded = _seed_campaign(db_engine, setup, status="running")
+    tenant_id = setup["tenant"]["id"]
+    campaign_id = seeded["campaign_id"]
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("synthetic batch failure")
+
+    monkeypatch.setattr(dispatch, "_materialize_batch", boom)
+    for expected in range(1, 5):
+        _force_job_ready(db_engine, tenant_id, campaign_id)
+        assert dispatch.process_next_dispatch(_settings()) is True
+        with Session(db_engine) as session:
+            job = session.execute(
+                select(JobRun).where(
+                    JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+                )
+            ).scalar_one()
+            assert job.status == "retrying"
+            assert job.error_code == "CAMPAIGN_DISPATCH_RETRY"
+            assert job.attempt == expected
+            assert session.get(Campaign, (tenant_id, campaign_id)).status == "running"
+
+    _force_job_ready(db_engine, tenant_id, campaign_id)
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert job.status == "failed"
+        assert job.error_code == "CAMPAIGN_DISPATCH_FAILED"
+        assert job.attempt == 5
+        campaign = session.get(Campaign, (tenant_id, campaign_id))
+        assert campaign.status == "failed"
+
+
+def test_successful_batch_resets_failure_streak(db_engine, campaign_setup, monkeypatch):
+    """成功批次清零连续失败计数；之后重新从 1 开始计。"""
+
+    setup = campaign_setup
+    seeded = _seed_campaign(db_engine, setup, status="running")
+    tenant_id = setup["tenant"]["id"]
+    campaign_id = seeded["campaign_id"]
+    original = dispatch._materialize_batch
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("synthetic batch failure")
+
+    monkeypatch.setattr(dispatch, "_materialize_batch", boom)
+    for _ in range(3):
+        _force_job_ready(db_engine, tenant_id, campaign_id)
+        assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert job.attempt == 3
+
+    monkeypatch.setattr(dispatch, "_materialize_batch", original)
+    _force_job_ready(db_engine, tenant_id, campaign_id)
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert job.status == "retrying"
+        assert job.attempt == 0
+
+    monkeypatch.setattr(dispatch, "_materialize_batch", boom)
+    for expected in range(1, 5):
+        _force_job_ready(db_engine, tenant_id, campaign_id)
+        assert dispatch.process_next_dispatch(_settings()) is True
+        with Session(db_engine) as session:
+            job = session.execute(
+                select(JobRun).where(
+                    JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+                )
+            ).scalar_one()
+            assert job.status == "retrying"
+            assert job.attempt == expected
+
+
+def test_guard_failure_does_not_count_towards_failure_streak(
+    db_engine, campaign_setup, monkeypatch
+):
+    """守卫失败（连接失效）不计入连续失败：attempt 回退，活动 paused。"""
+
+    setup = campaign_setup
+    seeded = _seed_campaign(db_engine, setup, status="running")
+    tenant_id = setup["tenant"]["id"]
+    campaign_id = seeded["campaign_id"]
+
+    def guard_boom(*args, **kwargs):
+        raise dispatch.DispatchGuardError("connection")
+
+    monkeypatch.setattr(dispatch, "_guard", guard_boom)
+    _force_job_ready(db_engine, tenant_id, campaign_id)
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert job.status == "retrying"
+        assert job.error_code == "CAMPAIGN_CONNECTION_INACTIVE"
+        assert job.next_retry_at is None
+        assert job.lease_until is None
+        assert job.attempt == 0
+        campaign = session.get(Campaign, (tenant_id, campaign_id))
+        assert campaign.status == "paused"

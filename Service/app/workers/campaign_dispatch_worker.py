@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import logging
 import time
 
@@ -10,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from app import db
 from app.core.config import Settings
-from app.modules.campaigns.dispatch import process_next_dispatch
+from app.modules.campaigns.dispatch import KIND, process_next_dispatch
+from app.workers.status import run_status
 
 logger = logging.getLogger("app.workers.campaign_dispatch_worker")
 
@@ -45,19 +47,37 @@ def run_one() -> bool:
     return process_next_dispatch(_settings())
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Campaign dispatch worker")
+    parser.add_argument("--once", action="store_true", help="process at most one job")
+    parser.add_argument("--interval", type=float, default=MIN_INTERVAL_SECONDS)
+    parser.add_argument("--status", action="store_true", help="print status JSON and exit")
+    args = parser.parse_args(argv)
+
+    if args.status:
+        return run_status(WORKER_NAME, KIND)
+
     singleton = _acquire_singleton()
     if singleton is None:
-        logger.info("campaign dispatch worker waiting for singleton lock")
-        return 0
+        # 拿不到单例锁不是「正常结束」：退出码 0 会让编排层立刻拉起新进程，
+        # 形成反复 GET_LOCK 空的紧循环；用非零退出暴露给编排层退避。
+        logger.error(
+            "campaign dispatch worker singleton lock is held by another instance"
+        )
+        return 1
     logger.info("campaign dispatch worker started")
-    backoff = MIN_INTERVAL_SECONDS
+    interval = max(args.interval, MIN_INTERVAL_SECONDS)
+    backoff = interval
     try:
         while True:
             worked = run_one()
             if worked:
-                backoff = MIN_INTERVAL_SECONDS
+                if args.once:
+                    return 0
+                backoff = interval
                 continue
+            if args.once:
+                return 0
             time.sleep(backoff)
             backoff = min(backoff * 2, MAX_BACKOFF_SECONDS)
     finally:
@@ -67,7 +87,6 @@ def main() -> int:
             except Exception:  # pragma: no cover - 关闭路径
                 pass
             singleton.close()
-    return 0
 
 
 if __name__ == "__main__":  # pragma: no cover - 入口

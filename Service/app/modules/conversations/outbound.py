@@ -1336,7 +1336,9 @@ def _template_claim_denial(
         return deny("cancelled", "contact_suppressed")
     if not conversation.external_chat_id and campaign is None:
         return deny("cancelled", "recipient_missing")
-    if campaign is not None and not (contact.phone_e164 or conversation.external_chat_id):
+    # campaign 发送的 provider recipient 只能是 phone_e164（不用 external_chat_id），
+    # 缺失时在解密快照之前就判死，避免空/占位收件人进入发送。
+    if campaign is not None and not contact.phone_e164:
         return deny("cancelled", "recipient_missing")
 
     consent_event_id: str | None = None
@@ -1360,19 +1362,21 @@ def _template_claim_denial(
             return deny("cancelled", "consent_missing")
         consent_event_id = grant.id
     elif message.business_basis_type == "campaign_dispatch":
-        latest_action = session.execute(
-            select(ConsentEvent.action)
+        latest_consent = session.execute(
+            select(ConsentEvent.id, ConsentEvent.action)
             .where(
                 ConsentEvent.tenant_id == message.tenant_id,
                 ConsentEvent.contact_id == conversation.contact_id,
                 ConsentEvent.channel == "whatsapp",
                 ConsentEvent.purpose == "marketing",
+                ConsentEvent.occurred_at <= now,
             )
             .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
             .limit(1)
-        ).scalar_one_or_none()
-        if latest_action != "grant":
+        ).first()
+        if latest_consent is None or latest_consent.action != "grant":
             return deny("cancelled", "consent_missing")
+        consent_event_id = latest_consent.id
     else:
         return deny("cancelled", "business_basis_invalid")
 
@@ -1458,13 +1462,14 @@ def _claim_next(    settings: Settings,
                     Message.next_attempt_at.is_(None)
                     | (Message.next_attempt_at <= now)
                 ),
-                # F11.01-B：paused 活动的 campaign 消息在领取查询直接排除，避免空转。
+                # F11.01-B：paused/scheduled 活动的 campaign 消息在领取查询直接排除，
+                # 避免「领到再 keep_queued」的空转；cancelled/failed 仍可领，以便判死。
                 ~exists(
                     select(Campaign.id).where(
                         Campaign.tenant_id == Message.tenant_id,
                         Campaign.id == Message.business_basis_id,
                         Message.business_basis_type == "campaign_dispatch",
-                        Campaign.status == "paused",
+                        Campaign.status.in_(("paused", "scheduled")),
                     )
                 ),
             )
@@ -1540,8 +1545,10 @@ def _claim_next(    settings: Settings,
             if denial is not None:
                 status, reason_code = denial
                 if status == "keep_queued":
+                    # 活动不在 running：本轮没有可出网的消息，返回 False 让上层退避，
+                    # 不能返回 True（否则调用方不 sleep，形成紧循环）。
                     session.rollback()
-                    return True, None
+                    return False, None
                 _deny_claim(
                     session,
                     message=message,

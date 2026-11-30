@@ -17,6 +17,7 @@ from app.core.errors import (
     VERSION_CONFLICT,
 )
 from app.modules.campaigns import cursor as campaign_cursor
+from app.modules.campaigns import dispatch as campaign_dispatch
 from app.modules.campaigns import validation as validation_service
 from app.modules.campaigns.models import (
     Campaign,
@@ -772,6 +773,9 @@ def _resume_prerequisites(session: Any, tenant_id: str, row: Campaign) -> None:
     ).scalar_one_or_none()
     if template is None or template.approval != "approved":
         raise ServiceError(STATE_CONFLICT, "模板当前不可发送", status_code=409)
+    # 模板漂移：resume 必须复核 external_id 与模板体仍等于活动创建时的快照。
+    if not campaign_dispatch.template_matches_campaign(template, row):
+        raise ServiceError(STATE_CONFLICT, "模板已变更，需重新验证活动", status_code=409)
 
 
 def resume_campaign(
