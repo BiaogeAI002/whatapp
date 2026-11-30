@@ -42,6 +42,8 @@ from app.modules.conversations.message_secrets import (
     decrypt_template_snapshot,
     encrypt_recipient_snapshot,
     encrypt_template_snapshot,
+    recipient_snapshot_context,
+    template_snapshot_context,
 )
 from app.modules.conversations.models import (
     Contact,
@@ -425,7 +427,7 @@ def enqueue_text_message(
             policy_version=POLICY_VERSION,
             recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                 recipient,
-                context=f"message-recipient:{message_id}",
+                context=recipient_snapshot_context(message_id),
                 settings=settings,
             ),
             intent_hash=digest,
@@ -674,7 +676,7 @@ def enqueue_media_message(
             policy_version=POLICY_VERSION,
             recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                 recipient,
-                context=f"message-recipient:{message_id}",
+                context=recipient_snapshot_context(message_id),
                 settings=settings,
             ),
             intent_hash=digest,
@@ -1140,7 +1142,7 @@ def enqueue_template_message(
                         "parameters": declaration["parameters"],
                     },
                 },
-                context=f"message-template:{message_id}",
+                context=template_snapshot_context(message_id),
                 settings=settings,
             ),
             variables_hash=variables_hash,
@@ -1153,7 +1155,7 @@ def enqueue_template_message(
             policy_version=POLICY_VERSION,
             recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                 recipient,
-                context=f"message-recipient:{message_id}",
+                context=recipient_snapshot_context(message_id),
                 settings=settings,
             ),
             intent_hash=digest,
@@ -1389,7 +1391,7 @@ def _template_claim_denial(
     try:
         snapshot = decrypt_template_snapshot(
             str(message.variables_json),
-            context=f"message-template:{message.id}",
+            context=template_snapshot_context(message.id),
             settings=settings,
         )
         declaration = _send_v1_declaration(template)
@@ -1604,7 +1606,7 @@ def _claim_next(    settings: Settings,
         try:
             recipient = decrypt_recipient_snapshot(
                 message.recipient_snapshot_ciphertext or "",
-                context=f"message-recipient:{message.id}",
+                context=recipient_snapshot_context(message.id),
                 settings=settings,
             )
         except MessageSecretError:

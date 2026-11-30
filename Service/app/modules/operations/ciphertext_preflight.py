@@ -34,6 +34,7 @@ from app.modules.contact_imports.secrets import ImportSecretError, decrypt_impor
 from app.modules.conversations.message_secrets import (
     MessageSecretError,
     decrypt_recipient_snapshot,
+    recipient_snapshot_context,
 )
 from app.modules.conversations.models import Message
 from app.modules.notifications.models import NotificationDelivery
@@ -110,7 +111,7 @@ def check_import_rows(session: Session, settings: Settings, sample_size: int) ->
 
 
 def check_messages(session: Session, settings: Settings, sample_size: int) -> TableReport:
-    """Sample outbound recipient snapshots; AAD is ``message-recipient:<id>``."""
+    """Sample outbound recipient snapshots; AAD 由 conversations 的 builder 生成。"""
     statement = (
         select(Message.id, Message.recipient_snapshot_ciphertext)
         .where(Message.recipient_snapshot_ciphertext.is_not(None))
@@ -124,7 +125,7 @@ def check_messages(session: Session, settings: Settings, sample_size: int) -> Ta
         try:
             decrypt_recipient_snapshot(
                 envelope,
-                context=f"message-recipient:{message_id}",
+                context=recipient_snapshot_context(message_id),
                 settings=settings,
             )
         except MessageSecretError:

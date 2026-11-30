@@ -26,6 +26,18 @@ def _key(settings: Settings) -> bytes:
     ).digest()
 
 
+def template_snapshot_context(message_id: str) -> str:
+    """模板快照 AAD；出网解密处与本 builder 必须同源。"""
+
+    return f"message-template:{message_id}"
+
+
+def recipient_snapshot_context(message_id: str) -> str:
+    """收件人快照 AAD；出网解密处与本 builder 必须同源。"""
+
+    return f"message-recipient:{message_id}"
+
+
 def encrypt_recipient_snapshot(
     recipient: str,
     *,

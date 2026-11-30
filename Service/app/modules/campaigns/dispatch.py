@@ -26,6 +26,8 @@ from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.message_secrets import (
     encrypt_recipient_snapshot,
     encrypt_template_snapshot,
+    recipient_snapshot_context,
+    template_snapshot_context,
 )
 from app.modules.conversations.models import (
     Contact,
@@ -72,12 +74,6 @@ class DispatchGuardError(Exception):
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
-
-
-def snapshot_context(kind: str, message_id: str) -> str:
-    """快照加解密 context 的唯一生成处；出网侧按 message.id 解密，本处必须同源。"""
-
-    return f"message-{kind}:{message_id}"
 
 
 def client_message_id_for(tenant_id: str, campaign_id: str, contact_id: str, step: int) -> str:
@@ -354,7 +350,7 @@ def _materialize_batch(
                             "parameters": declaration["parameters"],
                         },
                     },
-                    context=snapshot_context("template", message_id),
+                    context=template_snapshot_context(message_id),
                     settings=settings,
                 ),
                 variables_hash=variables_hash,
@@ -367,7 +363,7 @@ def _materialize_batch(
                 policy_version=POLICY_VERSION,
                 recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                     recipient_addr,
-                    context=snapshot_context("recipient", message_id),
+                    context=recipient_snapshot_context(message_id),
                     settings=settings,
                 ),
                 intent_hash=intent_hash,
