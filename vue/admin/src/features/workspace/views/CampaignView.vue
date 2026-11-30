@@ -582,6 +582,25 @@ const RECIPIENT_STATUSES: Array<CampaignRecipientReportView['status']> = [
   'accepted', 'delivered', 'read', 'failed', 'unknown', 'cancelled',
 ]
 
+/** 报告标题必须按 campaign_status 说真话：cancelled/failed 不能写「正在投递」。 */
+const REPORT_STATUS: Record<CampaignReportView['campaign_status'], { label: string; type: 'success' | 'warning' | 'danger' | 'info' | 'primary' }> = {
+  completed: { label: '已完成投递流程（不等于全部送达）', type: 'success' },
+  running: { label: '投递进行中', type: 'primary' },
+  paused: { label: '活动已暂停，投递未完成', type: 'warning' },
+  scheduled: { label: '尚未开始投递', type: 'info' },
+  draft: { label: '草稿，尚未发送', type: 'info' },
+  validating: { label: '预检中，尚未发送', type: 'info' },
+  cancelled: { label: '活动已取消，投递未完成', type: 'danger' },
+  failed: { label: '活动失败，投递未完成', type: 'danger' },
+}
+const reportStatus = computed(() =>
+  report.value
+    ? report.value.completed
+      ? REPORT_STATUS.completed
+      : REPORT_STATUS[report.value.campaign_status]
+    : REPORT_STATUS.draft,
+)
+
 const reportHasData = computed(
   () => Boolean(report.value) && (report.value!.timeline.length > 0 || report.value!.counts.selected > 0),
 )
@@ -995,8 +1014,8 @@ onMounted(() => {
       />
       <template v-else>
         <div class="report-head">
-          <el-tag :type="report.completed ? 'success' : 'info'" data-test="report-completed">
-            {{ report.completed ? '已完成投递流程（不等于全部送达）' : '投递进行中' }}
+          <el-tag :type="reportStatus.type" data-test="report-completed">
+            {{ reportStatus.label }}
           </el-tag>
           <span data-test="report-delivered-total">
             delivered_total（派生值）：{{ report.counts.delivered_total }}

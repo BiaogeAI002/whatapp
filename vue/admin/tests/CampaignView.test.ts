@@ -1109,6 +1109,35 @@ describe('CampaignView 报告区（F11.03）', () => {
     expect(wrapper.findAll('[data-test="count-delivered_total"]')).toHaveLength(0)
   })
 
+  it('never calls a cancelled campaign 投递进行中', async () => {
+    mockReport(reportView({ campaign_status: 'cancelled', completed: false }))
+    mockRecipients([{ data: [], next: null }])
+    const wrapper = render()
+    await openReport(wrapper)
+
+    const title = wrapper.find('[data-test="report-completed"]')
+    expect(title.text()).not.toContain('投递进行中')
+    expect(title.text()).toContain('已取消')
+    expect(title.text()).toContain('未完成')
+  })
+
+  it('says paused and not started instead of 投递进行中', async () => {
+    mockReport(reportView({ campaign_status: 'paused', completed: false }))
+    mockRecipients([{ data: [], next: null }])
+    const paused = render()
+    await openReport(paused)
+    const pausedTitle = paused.find('[data-test="report-completed"]')
+    expect(pausedTitle.text()).not.toContain('投递进行中')
+    expect(pausedTitle.text()).toContain('已暂停')
+
+    mockReport(reportView({ campaign_status: 'scheduled', completed: false }))
+    const scheduled = render()
+    await openReport(scheduled)
+    const scheduledTitle = scheduled.find('[data-test="report-completed"]')
+    expect(scheduledTitle.text()).not.toContain('投递进行中')
+    expect(scheduledTitle.text()).toContain('尚未开始')
+  })
+
   it('shows the completed explanation only as workflow completion', async () => {
     mockReport(reportView({ completed: true }))
     mockRecipients([{ data: [], next: null }])
