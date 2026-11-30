@@ -134,6 +134,7 @@ AC11.01-A，不关闭完整 AC11.01 或 F11.02/F11.03；证据见
 | AC06.03 | 请求尚未验证的群组/历史全量/在线资料 | 返回 unsupported/unverified 的明确原因；只有真实联调证明才标 supported |
 | AC07.01 | 两位客服CAS接手；V2猜V1对话；A读取seq2后seq3同时到达 | 一人接手；越权拒绝；A未读保留seq3，B原未读不变；后台刷新/hide/close不标read；visitor游标另算；BC020-BC026逐实例执行 |
 | AC07.01A | F07.01-A：两名 M 客服对待接手会话 claim；A 显式已读并 hide；A 发送与转交；B 登录同一会话；B 等待/解决/关闭 | 陈旧 claim 409；A 接手不自动已读；A read=1/hide=1 仅影响 A，A 仅见后续 seq2；B 初始未读 1 且仍见 seq1；消息 client ID 重放不增 seq；状态按 assigned→waiting→resolved→closed；公开 V 端不在本 AC |
+| AC07.01B | F07.01-B 公开访客最小闭环：匿名签发 32B Bearer V；首条咨询建会话（201）/复用（200）/已关闭则新建并带 `previous_conversation_id`；访客发消息、按 seq 读游标；客服侧现有列表+claim 即转人工 | 缺 tenant/slug 启动失败；开关默认关闭时六端点固定 404 且零写入；库里只存 SHA-256、resume 轮换后旧 token 401；`(visitor_session, client_message_id)` 幂等，重放 200、同键异正文 409、并发同键只一行；跨 session/不存在/非法 UUID 一律同形 404 且无 403；不写内部 messages/conversations/contacts/quota、provider 零调用；`/public` 所有响应含 `Cache-Control: private, no-store`；错站点先于 body 校验；AC07.01 全域、邀请、转人工独立端点与 bot/AI 不在本子集 |
 | AC07.02 | 使用话术插入、编辑、禁用、跨组织访问 | 插入不自动发送；替换非空草稿需确认；停用不可再次使用；范围外不可读取。T06-A1 已通过 API 测试、真实浏览器和消息数不变证据 |
 | AC07.03 | 翻译超时/错误或成功后未人工确认 | 原文不丢、不自动外发；成功译文待确认；日志无供应商密钥 |
 | AC08.01 | 创建/重放创建/撤销/过期/scope 越权 key | secret 仅一次返回；重放只元数据；撤销和过期立即拒绝，不能重新读取 secret |
@@ -160,7 +161,9 @@ AC11.01 本批 provider-independent 子集已实现并完成真实 Chrome/MySQL 
 无媒体 create/list/get/version edit/archive，`provider_approved=false`，
 Campaign 选择固定 version 并保存 content snapshot。带媒体预设、
 schedule/send/quota/report 仍不属于该子集。
+| AC11.01B | F11.01-B 活动发送链路：已确认真实入站回复的收件人入队、worker 领取与租约围栏、provider 明确接受/拒绝/超时三态、取消收口、resume 未来闸 | 领取只用 job_runs 依据、无 HAS_OF 子查询；每 client_id 只一行；明确 4xx 记 failed 并释放额度，超时/5xx 记 unknown 不再重发；取消以 CAS 置 cancelled，租约到期被清扫；resume 未到期 messages=0、到期后才发送；真实 provider 发送 smoke `not_run` |
 | AC11.02 | 活动运行时暂停/客户退订/取消/worker 重启 | 下一领取前生效；已 accepted 不假撤回；重启不重复已确认发送 |
+| AC11.02A | F11.02 活动暂停/恢复/取消的前端接线：三按钮按 `messages.send` 权限回收、`scheduled_at` 按浏览器本地时区展示、IF-MATCH 版本随请求 | 无 send 权限不出现 resume；无 edit 权限不出现 pause/cancel；`scheduled_at` 以本地时区渲染（naive UTC 补 `Z` 解析），换 TZ 不改语义；`vue-tsc --noEmit` exit 0，admin 全量 86 files / 726 passed 连跑 5 次一致 |
 | AC11.03 | 部分 accepted、delivered、failed、unknown 后看报告 | 分别显示；completed 不等于全部 delivered；时间线和明细可对账 |
 | AC12.01 | 上传模板包缺 manifest/未知布局/恶意路径/压缩炸弹 | 拒绝且不执行脚本；审核员可见明确原因，不保留部分可用安装 |
 | AC12.02 | 租户尝试安装 reviewing/withdrawn 版本或更改 approved 内容 | 拒绝；安装固定版本；变更内容必须新版本 |

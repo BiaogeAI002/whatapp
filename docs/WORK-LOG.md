@@ -1,5 +1,14 @@
 # 文档工作记录
 
+## 2026-12-01：F11.01-B / F11.02 / F07.01-B 三段交付（`ec1e5df`、`66d9f90`、`1df78c4` + `7001272`）
+
+- **F11.01-B 发送链路**：候选 `9eadc9e` → 本地 main 合并 `ec1e5df`。产品 `campaigns/dispatch.py +788`、`campaigns/service.py +230`、`campaigns/api.py +54`、`conversations/outbound.py +67/−10`、`workers/campaign_dispatch_worker.py +93`。前端 `b8a8efd` → `57aee11`（`packages/api-client/src/client.ts +1` 与两条测试各 `+1`）。架构Arch 终审 PASS：领取编译只用 `job_runs` 依据（`HAS_OF=False`）、取消以 CAS 置 `cancelled` 且租约到期被清扫；测试QA 七环：`accepted`、`adapter_calls=3`、重领每 `client_id` 一行、resume 未来闸 `BEFORE_DUE messages=0 / AFTER_DUE messages=3`。真实 provider 发送 smoke `not_run`。
+- **F11.02 暂停/恢复/取消前端**：候选 `bd2f12e` → 合并 `66d9f90`（`CampaignView.vue +32/−2`、`package.json +2/−2`、测试 `+108/+1`），QA test-only `63a27b1` → `90e6847`（`+139/−2`）。合后 `vue-tsc --noEmit` exit 0、admin 全量 **86 files / 726 passed** 连跑 5 次一致；三条反例（`String(value)`、去掉 `messages.send`、去掉补 `Z`）均真红后还原。
+- **F07.01-B 公开访客最小闭环**：候选 `b50beeb` → 合并 `1df78c4`。产品 `web_support/public_api.py +230`、`public_service.py +517`、`public_schemas.py +73`，配置/挂载/模型 `+136`，`migrations +175`，锁 `+951`，`schema.d.ts +668`；QA test-only `5cd4fde` → 合并 `7001272`（两个测试文件 `+486`）。合后 Chief 在 `7001272` 实跑 `tests/integration/web_support` **51 passed** exit 0（86.14s，JUnit `/var/tmp/chief-final-ws.xml`）、`tests/integration/contracts` **104 passed** exit 0（15.40s，`/var/tmp/chief-postmerge-contracts.xml`）、`check-contract-artifacts HEAD` PASS `218/218/218/216/180/180/180/281`。
+- **契约先行**：`4afec81` 冻结（6 文档、产品 0 行）；`df75eed` → `12ad660` 补已读回拨语义（小于等于当前游标返回 200 且不变，越界 422），docs-only。锁对基线 `4afec81` 逐 op 比对：`212 → 218`、`added=6` 全为 `/public/*`、`removed=0`、`changed_common_ops=0`、`changed_common_schemas=0`。
+- **非阻塞待办**（不挡放行）：`public_service._hits` 限流字典无过期、`_settings()` 每请求新建 `Settings()`、resume 并发双轮换可让先返回的 token 立即失效。
+- 本日各轮测试库均按全名 DROP（`db_remaining=0`）；共享检出中 `AGENTS.md` 有一笔非本切片来源的未提交改动，全程未提交、未卷入合并。
+
 ## 2026-11-30：收紧 conversations 409 的时序与取证口径（`df24ce1` → `adfea6e`）
 
 - 候选 `df24ce1ac9ac9e1ce67b403e3811e4fadfa2eda7` → 本地 main 合并 `adfea6e47bf1ea1edda5427087bb030fa135543b`。仅 `docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md`，候选自身 **+1/−1**，合并相对第一父 **+2/−2**（含 support-access 外键措辞），产品面 0 行。
