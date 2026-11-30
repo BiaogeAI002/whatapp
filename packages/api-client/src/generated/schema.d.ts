@@ -3021,6 +3021,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Public Messages */
+        get: operations["list_public_messages_public_conversations__conversation_id__messages_get"];
+        put?: never;
+        /** Post Public Message */
+        post: operations["post_public_message_public_conversations__conversation_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/conversations/{conversation_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Public Read */
+        post: operations["mark_public_read_public_conversations__conversation_id__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/inquiries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Public Inquiry */
+        post: operations["create_public_inquiry_public_inquiries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/visitor-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue Visitor Session */
+        post: operations["issue_visitor_session_public_visitor_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/visitor-sessions/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Visitor Session */
+        post: operations["resume_visitor_session_public_visitor_sessions_resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/version": {
         parameters: {
             query?: never;
@@ -5203,7 +5289,7 @@ export interface components {
         /** ListEnvelope[VisitorConversationView] */
         ListEnvelope_VisitorConversationView_: {
             /** Data */
-            data: components["schemas"]["VisitorConversationView"][];
+            data: components["schemas"]["app__modules__web_support__schemas__VisitorConversationView"][];
             page: components["schemas"]["PageMeta"];
             /** Trace Id */
             trace_id: string;
@@ -5211,7 +5297,7 @@ export interface components {
         /** ListEnvelope[VisitorMessageView] */
         ListEnvelope_VisitorMessageView_: {
             /** Data */
-            data: components["schemas"]["VisitorMessageView"][];
+            data: components["schemas"]["app__modules__web_support__schemas__VisitorMessageView"][];
             page: components["schemas"]["PageMeta"];
             /** Trace Id */
             trace_id: string;
@@ -6845,13 +6931,31 @@ export interface components {
         };
         /** SingleEnvelope[VisitorConversationView] */
         SingleEnvelope_VisitorConversationView_: {
-            data: components["schemas"]["VisitorConversationView"];
+            data: components["schemas"]["app__modules__web_support__schemas__VisitorConversationView"];
             /** Trace Id */
             trace_id: string;
         };
-        /** SingleEnvelope[VisitorMessageView] */
-        SingleEnvelope_VisitorMessageView_: {
-            data: components["schemas"]["VisitorMessageView"];
+        /** SingleEnvelope[VisitorInquiryView] */
+        SingleEnvelope_VisitorInquiryView_: {
+            data: components["schemas"]["VisitorInquiryView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[VisitorReadView] */
+        SingleEnvelope_VisitorReadView_: {
+            data: components["schemas"]["VisitorReadView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[VisitorSessionView] */
+        SingleEnvelope_VisitorSessionView_: {
+            data: components["schemas"]["VisitorSessionView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[VisitorTimelineView] */
+        SingleEnvelope_VisitorTimelineView_: {
+            data: components["schemas"]["VisitorTimelineView"];
             /** Trace Id */
             trace_id: string;
         };
@@ -7139,8 +7243,124 @@ export interface components {
              */
             service_version: string;
         };
+        /** VisitorInquiryView */
+        VisitorInquiryView: {
+            conversation: components["schemas"]["app__modules__web_support__public_schemas__VisitorConversationView"];
+            message: components["schemas"]["app__modules__web_support__public_schemas__VisitorMessageView"];
+        };
+        /** VisitorMessageCreate */
+        VisitorMessageCreate: {
+            /**
+             * Client Message Id
+             * Format: uuid
+             */
+            client_message_id: string;
+            /** Text */
+            text: string;
+        };
+        /** VisitorReadRequest */
+        VisitorReadRequest: {
+            /** Through Seq */
+            through_seq: number;
+        };
+        /** VisitorReadView */
+        VisitorReadView: {
+            /** Read Seq */
+            read_seq: number;
+        };
+        /** VisitorSessionView */
+        VisitorSessionView: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Privacy Version */
+            privacy_version: string;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Token */
+            token: string;
+            /**
+             * Token Type
+             * @default Bearer
+             * @constant
+             */
+            token_type: "Bearer";
+        };
+        /** VisitorTimelineView */
+        VisitorTimelineView: {
+            conversation: components["schemas"]["app__modules__web_support__public_schemas__VisitorConversationView"];
+            /** Messages */
+            messages: components["schemas"]["app__modules__web_support__public_schemas__VisitorMessageView"][];
+            /** Next After Seq */
+            next_after_seq: number | null;
+        };
+        /** WebhookAck */
+        WebhookAck: {
+            /**
+             * Ok
+             * @default true
+             * @constant
+             */
+            ok: true;
+        };
+        /** SingleEnvelope[VisitorMessageView] */
+        app__contracts__schemas__SingleEnvelope_VisitorMessageView___1: {
+            data: components["schemas"]["app__modules__web_support__schemas__VisitorMessageView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[VisitorMessageView] */
+        app__contracts__schemas__SingleEnvelope_VisitorMessageView___2: {
+            data: components["schemas"]["app__modules__web_support__public_schemas__VisitorMessageView"];
+            /** Trace Id */
+            trace_id: string;
+        };
         /** VisitorConversationView */
-        VisitorConversationView: {
+        app__modules__web_support__public_schemas__VisitorConversationView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Message At */
+            last_message_at: string | null;
+            /** Last Message Seq */
+            last_message_seq: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "assigned" | "waiting" | "resolved" | "closed";
+        };
+        /** VisitorMessageView */
+        app__modules__web_support__public_schemas__VisitorMessageView: {
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Sender Type
+             * @enum {string}
+             */
+            sender_type: "visitor" | "member";
+            /** Seq */
+            seq: number;
+            /** Text */
+            text: string;
+        };
+        /** VisitorConversationView */
+        app__modules__web_support__schemas__VisitorConversationView: {
             /** Assignee Id */
             assignee_id: string | null;
             /** Hidden Before Seq */
@@ -7178,7 +7398,7 @@ export interface components {
             visitor_session_id: string;
         };
         /** VisitorMessageView */
-        VisitorMessageView: {
+        app__modules__web_support__schemas__VisitorMessageView: {
             /**
              * Client Message Id
              * Format: uuid
@@ -7215,15 +7435,6 @@ export interface components {
             text: string;
             /** Version */
             version: number;
-        };
-        /** WebhookAck */
-        WebhookAck: {
-            /**
-             * Ok
-             * @default true
-             * @constant
-             */
-            ok: true;
         };
     };
     responses: never;
@@ -29863,7 +30074,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SingleEnvelope_VisitorMessageView_"];
+                    "application/json": components["schemas"]["app__contracts__schemas__SingleEnvelope_VisitorMessageView___1"];
                 };
             };
             /** @description Successful Response */
@@ -29872,7 +30083,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SingleEnvelope_VisitorMessageView_"];
+                    "application/json": components["schemas"]["app__contracts__schemas__SingleEnvelope_VisitorMessageView___1"];
                 };
             };
             /** @description Bad Request */
@@ -30563,6 +30774,357 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    list_public_messages_public_conversations__conversation_id__messages_get: {
+        parameters: {
+            query?: {
+                after_seq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_VisitorTimelineView_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    post_public_message_public_conversations__conversation_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__contracts__schemas__SingleEnvelope_VisitorMessageView___2"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_public_read_public_conversations__conversation_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_VisitorReadView_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_public_inquiry_public_inquiries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_VisitorInquiryView_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    issue_visitor_session_public_visitor_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_VisitorSessionView_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resume_visitor_session_public_visitor_sessions_resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_VisitorSessionView_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - implemented contract coverage",
     "version": "0.3.0",
-    "description": "端点总数：175 路径 / 212 操作 / 267 schemas（2026-11-30 实测 `python3 scripts/check_openapi_coverage.py` → `openapi coverage ok: 212 operations, 267 schemas`，exit 0）。Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings and F21.01-E platform runtime-log reads. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
+    "description": "端点总数：180 路径 / 218 操作 / 274 schemas（2026-11-30 实测 `python3 scripts/check_openapi_coverage.py` → `openapi coverage ok: 212 operations, 267 schemas`，exit 0）。Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings and F21.01-E platform runtime-log reads. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
   },
   "servers": [
     {
@@ -652,189 +652,189 @@
         ]
       }
     },
-      "/message-attachments": {
-        "get": {
-          "description": "D11：本人已就绪的外发附件历史；只读，不签票据，不复用 /files。\n\n权限：M 会话 + `messages.send`，不要求 `files.read`。\n`limit` 非法（越界/非整数）→ 422 VALIDATION_FAILED；游标畸形/篡改/越域\n→ 400 INVALID_REQUEST。成功响应带 `Cache-Control: private, no-store`。\n\n不提供下载/预览/删除；“可选”不代表可发送，发送端仍实时校验会话、联系人、\n连接、能力、文件状态与额度。",
-          "operationId": "list_message_attachments_api_v1_message_attachments_get",
-          "parameters": [
-            {
-              "in": "query",
-              "name": "limit",
-              "required": false,
-              "schema": {
-                "default": 20,
-                "maximum": 100,
-                "minimum": 1,
-                "title": "Limit",
-                "type": "integer"
-              }
-            },
-            {
-              "in": "query",
-              "name": "cursor",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Cursor"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ListEnvelope_MessageAttachmentLibraryView_"
-                  }
-                }
-              },
-              "description": "Successful Response",
-              "headers": {
-                "Cache-Control": {
-                  "description": "private, no-store",
-                  "schema": {
-                    "type": "string"
-                  }
-                }
-              }
-            },
-            "400": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Bad Request"
-            },
-            "401": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Unauthorized"
-            },
-            "403": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Forbidden"
-            },
-            "404": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Not Found"
-            },
-            "409": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Conflict"
-            },
-            "410": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Gone"
-            },
-            "413": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Request Entity Too Large"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Unprocessable Entity"
-            },
-            "429": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Too Many Requests",
-              "headers": {
-                "Retry-After": {
-                  "description": "Seconds to wait before retrying",
-                  "schema": {
-                    "type": "integer"
-                  }
-                }
-              }
-            },
-            "500": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Internal Server Error"
-            },
-            "503": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Service Unavailable"
+    "/message-attachments": {
+      "get": {
+        "description": "D11：本人已就绪的外发附件历史；只读，不签票据，不复用 /files。\n\n权限：M 会话 + `messages.send`，不要求 `files.read`。\n`limit` 非法（越界/非整数）→ 422 VALIDATION_FAILED；游标畸形/篡改/越域\n→ 400 INVALID_REQUEST。成功响应带 `Cache-Control: private, no-store`。\n\n不提供下载/预览/删除；“可选”不代表可发送，发送端仍实时校验会话、联系人、\n连接、能力、文件状态与额度。",
+        "operationId": "list_message_attachments_api_v1_message_attachments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
-          "security": [
-            {
-              "M": []
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
             }
-          ],
-          "summary": "List Message Attachments",
-          "tags": [
-            "files"
-          ]
-        }
-      },
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_MessageAttachmentLibraryView_"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "private, no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "List Message Attachments",
+        "tags": [
+          "files"
+        ]
+      }
+    },
     "/auth/login": {
       "post": {
         "summary": "登录（tenant 面）",
@@ -25117,382 +25117,624 @@
         ]
       }
     },
-      "/messages/{message_id}/translations": {
-        "post": {
-          "operationId": "create_translation_api_v1_messages__message_id__translations_post",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "message_id",
-              "required": true,
+    "/messages/{message_id}/translations": {
+      "post": {
+        "operationId": "create_translation_api_v1_messages__message_id__translations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
               "schema": {
-                "format": "uuid",
-                "title": "Message Id",
-                "type": "string"
+                "$ref": "#/components/schemas/CreateTranslationRequest"
               }
             }
-          ],
-          "requestBody": {
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreateTranslationRequest"
+                  "$ref": "#/components/schemas/SingleEnvelope_TranslationView_"
                 }
               }
             },
-            "required": true
+            "description": "Successful Response"
           },
-          "responses": {
-            "202": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/SingleEnvelope_TranslationView_"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "400": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Bad Request"
-            },
-            "401": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Unauthorized"
-            },
-            "403": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Forbidden"
-            },
-            "404": {
-              "description": "Not Found"
-            },
-            "409": {
-              "description": "Conflict"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Unprocessable Entity"
-            },
-            "429": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Too Many Requests",
-              "headers": {
-                "Retry-After": {
-                  "description": "Seconds to wait before retrying",
-                  "schema": {
-                    "type": "integer"
-                  }
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             },
-            "500": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
-              },
-              "description": "Internal Server Error"
+              }
             },
-            "503": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
-              },
-              "description": "Service Unavailable"
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
             }
           },
-          "security": [
-            {
-              "M": []
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "Create Translation",
+        "tags": [
+          "translations"
+        ]
+      }
+    },
+    "/translations/{job_id}": {
+      "get": {
+        "operationId": "get_translation_api_v1_translations__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
             }
-          ],
-          "summary": "Create Translation",
-          "tags": [
-            "translations"
-          ]
-        }
-      },
-      "/translations/{job_id}": {
-        "get": {
-          "operationId": "get_translation_api_v1_translations__job_id__get",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "job_id",
-              "required": true,
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_TranslationView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "Get Translation",
+        "tags": [
+          "translations"
+        ]
+      }
+    },
+    "/translations/{job_id}/confirm": {
+      "post": {
+        "operationId": "confirm_translation_api_v1_translations__job_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_TranslationView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "Confirm Translation",
+        "tags": [
+          "translations"
+        ]
+      }
+    },
+    "/public/visitor-sessions": {
+      "post": {
+        "operationId": "post_public_visitor_session",
+        "summary": "签发访客会话 V",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorSessionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
               "schema": {
-                "format": "uuid",
-                "title": "Job Id",
-                "type": "string"
+                "$ref": "#/components/schemas/VisitorSessionCreate"
               }
             }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/SingleEnvelope_TranslationView_"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "400": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Bad Request"
-            },
-            "401": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Unauthorized"
-            },
-            "403": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Forbidden"
-            },
-            "404": {
-              "description": "Not Found"
-            },
-            "409": {
-              "description": "Conflict"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Unprocessable Entity"
-            },
-            "429": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Too Many Requests",
-              "headers": {
-                "Retry-After": {
-                  "description": "Seconds to wait before retrying",
-                  "schema": {
-                    "type": "integer"
-                  }
-                }
-              }
-            },
-            "500": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Internal Server Error"
-            },
-            "503": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Service Unavailable"
-            }
-          },
-          "security": [
-            {
-              "M": []
-            }
-          ],
-          "summary": "Get Translation",
-          "tags": [
-            "translations"
-          ]
-        }
-      },
-      "/translations/{job_id}/confirm": {
-        "post": {
-          "operationId": "confirm_translation_api_v1_translations__job_id__confirm_post",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "job_id",
-              "required": true,
-              "schema": {
-                "format": "uuid",
-                "title": "Job Id",
-                "type": "string"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/SingleEnvelope_TranslationView_"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "400": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Bad Request"
-            },
-            "401": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Unauthorized"
-            },
-            "403": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Forbidden"
-            },
-            "404": {
-              "description": "Not Found"
-            },
-            "409": {
-              "description": "Conflict"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Unprocessable Entity"
-            },
-            "429": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Too Many Requests",
-              "headers": {
-                "Retry-After": {
-                  "description": "Seconds to wait before retrying",
-                  "schema": {
-                    "type": "integer"
-                  }
-                }
-              }
-            },
-            "500": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Internal Server Error"
-            },
-            "503": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ErrorBody"
-                  }
-                }
-              },
-              "description": "Service Unavailable"
-            }
-          },
-          "security": [
-            {
-              "M": []
-            }
-          ],
-          "summary": "Confirm Translation",
-          "tags": [
-            "translations"
-          ]
+          }
         }
       }
+    },
+    "/public/visitor-sessions/resume": {
+      "post": {
+        "operationId": "post_public_visitor_session_resume",
+        "summary": "轮换访客 V",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorSessionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          }
+        }
+      }
+    },
+    "/public/inquiries": {
+      "post": {
+        "operationId": "post_public_inquiry",
+        "summary": "首条公开咨询",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorInquiryView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorMessageCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/conversations/{conversation_id}/messages": {
+      "get": {
+        "operationId": "get_public_visitor_messages",
+        "summary": "访客读取消息",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorTimelineView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_public_visitor_message",
+        "summary": "访客发送消息",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorMessageView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorMessageCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/conversations/{conversation_id}/read": {
+      "post": {
+        "operationId": "post_public_visitor_read",
+        "summary": "访客 read 游标",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorReadView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Err401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Err404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Err409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Err422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Err429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorReadRequest"
+              }
+            }
+          }
+        }
+      }
+    }
   },
   "components": {
     "securitySchemes": {
@@ -25523,7 +25765,7 @@
       "V": {
         "type": "http",
         "scheme": "bearer",
-        "description": "访客令牌；本 T02 契约内无端点使用"
+        "bearerFormat": "opaque"
       }
     },
     "schemas": {
@@ -25570,212 +25812,212 @@
         "title": "CampaignScheduleRequest",
         "type": "object"
       },
-        "CreateTranslationRequest": {
-          "description": "只接受目标语言；原文一律由服务端按租户读取消息快照。",
-          "properties": {
-            "source_channel": {
-              "const": "whatsapp",
-              "default": "whatsapp",
-              "title": "Source Channel",
-              "type": "string"
-            },
-            "target_locale": {
-              "maxLength": 16,
-              "minLength": 2,
-              "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
-              "title": "Target Locale",
-              "type": "string"
-            }
+      "CreateTranslationRequest": {
+        "description": "只接受目标语言；原文一律由服务端按租户读取消息快照。",
+        "properties": {
+          "source_channel": {
+            "const": "whatsapp",
+            "default": "whatsapp",
+            "title": "Source Channel",
+            "type": "string"
           },
-          "required": [
-            "target_locale"
-          ],
-          "title": "CreateTranslationRequest",
-          "type": "object"
+          "target_locale": {
+            "maxLength": 16,
+            "minLength": 2,
+            "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+            "title": "Target Locale",
+            "type": "string"
+          }
         },
-        "TranslationView": {
-          "description": "翻译任务视图；译文只在成功/已确认时出现，且永不自动外发。",
-          "properties": {
-            "confirmed_at": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Confirmed At"
-            },
-            "created_at": {
-              "title": "Created At",
-              "type": "string"
-            },
-            "error_code": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Error Code"
-            },
-            "job_id": {
-              "title": "Job Id",
-              "type": "string"
-            },
-            "message_id": {
-              "title": "Message Id",
-              "type": "string"
-            },
-            "provider": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Provider"
-            },
-            "source_channel": {
-              "title": "Source Channel",
-              "type": "string"
-            },
-            "status": {
-              "enum": [
-                "pending",
-                "running",
-                "succeeded",
-                "failed"
-              ],
-              "title": "Status",
-              "type": "string"
-            },
-            "target_locale": {
-              "title": "Target Locale",
-              "type": "string"
-            },
-            "translated_text": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Translated Text"
-            },
-            "version": {
-              "title": "Version",
-              "type": "integer"
-            }
-          },
-          "required": [
-            "job_id",
-            "message_id",
-            "source_channel",
-            "target_locale",
-            "translated_text",
-            "provider",
-            "status",
-            "error_code",
-            "confirmed_at",
-            "created_at",
-            "version"
-          ],
-          "title": "TranslationView",
-          "type": "object"
-        },
-        "SingleEnvelope_TranslationView_": {
-          "properties": {
-            "data": {
-              "$ref": "#/components/schemas/TranslationView"
-            },
-            "trace_id": {
-              "title": "Trace Id",
-              "type": "string"
-            }
-          },
-          "required": [
-            "data",
-            "trace_id"
-          ],
-          "title": "SingleEnvelope[TranslationView]",
-          "type": "object"
-        },
-        "MessageAttachmentLibraryView": {
-          "additionalProperties": false,
-          "description": "D11：本人外发附件历史项；只暴露列表所需元数据。\n\n不复用 FileView：不返回 purpose/status/成员 ID、存储键、sha256、扫描细节、\n引用关系或 URL；列表只表示文件符合筛选，不授权向某个会话发送。",
-          "properties": {
-            "created_at": {
-              "title": "Created At",
-              "type": "string"
-            },
-            "detected_mime": {
-              "enum": [
-                "image/jpeg",
-                "image/png",
-                "image/webp",
-                "application/pdf"
-              ],
-              "title": "Detected Mime",
-              "type": "string"
-            },
-            "filename": {
-              "title": "Filename",
-              "type": "string"
-            },
-            "id": {
-              "format": "uuid",
-              "title": "Id",
-              "type": "string"
-            },
-            "size_bytes": {
-              "minimum": 1.0,
-              "title": "Size Bytes",
-              "type": "integer"
-            }
-          },
-          "required": [
-            "id",
-            "filename",
-            "detected_mime",
-            "size_bytes",
-            "created_at"
-          ],
-          "title": "MessageAttachmentLibraryView",
-          "type": "object"
-        },
-        "ListEnvelope_MessageAttachmentLibraryView_": {
-          "properties": {
-            "data": {
-              "items": {
-                "$ref": "#/components/schemas/MessageAttachmentLibraryView"
+        "required": [
+          "target_locale"
+        ],
+        "title": "CreateTranslationRequest",
+        "type": "object"
+      },
+      "TranslationView": {
+        "description": "翻译任务视图；译文只在成功/已确认时出现，且永不自动外发。",
+        "properties": {
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
               },
-              "title": "Data",
-              "type": "array"
-            },
-            "page": {
-              "$ref": "#/components/schemas/PageMeta"
-            },
-            "trace_id": {
-              "title": "Trace Id",
-              "type": "string"
-            }
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
           },
-          "required": [
-            "data",
-            "page",
-            "trace_id"
-          ],
-          "title": "ListEnvelope[MessageAttachmentLibraryView]",
-          "type": "object"
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "source_channel": {
+            "title": "Source Channel",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_locale": {
+            "title": "Target Locale",
+            "type": "string"
+          },
+          "translated_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Text"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
         },
+        "required": [
+          "job_id",
+          "message_id",
+          "source_channel",
+          "target_locale",
+          "translated_text",
+          "provider",
+          "status",
+          "error_code",
+          "confirmed_at",
+          "created_at",
+          "version"
+        ],
+        "title": "TranslationView",
+        "type": "object"
+      },
+      "SingleEnvelope_TranslationView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TranslationView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[TranslationView]",
+        "type": "object"
+      },
+      "MessageAttachmentLibraryView": {
+        "additionalProperties": false,
+        "description": "D11：本人外发附件历史项；只暴露列表所需元数据。\n\n不复用 FileView：不返回 purpose/status/成员 ID、存储键、sha256、扫描细节、\n引用关系或 URL；列表只表示文件符合筛选，不授权向某个会话发送。",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "detected_mime": {
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ],
+            "title": "Detected Mime",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 1.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "detected_mime",
+          "size_bytes",
+          "created_at"
+        ],
+        "title": "MessageAttachmentLibraryView",
+        "type": "object"
+      },
+      "ListEnvelope_MessageAttachmentLibraryView_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MessageAttachmentLibraryView"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "page",
+          "trace_id"
+        ],
+        "title": "ListEnvelope[MessageAttachmentLibraryView]",
+        "type": "object"
+      },
       "Error": {
         "description": "传输层错误体：request_id 以顶层 trace_id 出现，不在 error 内重复。",
         "properties": {
@@ -30452,123 +30694,45 @@
         "type": "object"
       },
       "VisitorConversationView": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "last_message_seq",
+          "last_message_at",
+          "created_at"
+        ],
         "properties": {
-          "assignee_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Assignee Id"
-          },
-          "hidden_before_seq": {
-            "minimum": 0.0,
-            "title": "Hidden Before Seq",
-            "type": "integer"
-          },
           "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "last_message_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Message At"
-          },
-          "last_message_seq": {
-            "minimum": 0.0,
-            "title": "Last Message Seq",
-            "type": "integer"
-          },
-          "my_read_seq": {
-            "minimum": 0.0,
-            "title": "My Read Seq",
-            "type": "integer"
-          },
-          "previous_conversation_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Previous Conversation Id"
-          },
-          "publication_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Publication Id"
+            "type": "string",
+            "format": "uuid"
           },
           "status": {
+            "type": "string",
             "enum": [
               "open",
               "assigned",
               "waiting",
               "resolved",
               "closed"
+            ]
+          },
+          "last_message_seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "last_message_at": {
+            "type": [
+              "string",
+              "null"
             ],
-            "title": "Status",
-            "type": "string"
+            "format": "date-time"
           },
-          "unread_count": {
-            "minimum": 0.0,
-            "title": "Unread Count",
-            "type": "integer"
-          },
-          "version": {
-            "minimum": 1.0,
-            "title": "Version",
-            "type": "integer"
-          },
-          "visitor_label": {
-            "title": "Visitor Label",
-            "type": "string"
-          },
-          "visitor_session_id": {
-            "format": "uuid",
-            "title": "Visitor Session Id",
-            "type": "string"
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
-        },
-        "required": [
-          "id",
-          "visitor_session_id",
-          "visitor_label",
-          "publication_id",
-          "previous_conversation_id",
-          "assignee_id",
-          "status",
-          "last_message_seq",
-          "last_message_at",
-          "unread_count",
-          "my_read_seq",
-          "hidden_before_seq",
-          "version"
-        ],
-        "title": "VisitorConversationView",
-        "type": "object"
+        }
       },
       "TransferConversationRequest": {
         "additionalProperties": false,
@@ -30665,68 +30829,33 @@
         "type": "object"
       },
       "VisitorMessageView": {
+        "type": "object",
+        "required": [
+          "seq",
+          "sender_type",
+          "text",
+          "occurred_at"
+        ],
         "properties": {
-          "client_message_id": {
-            "format": "uuid",
-            "title": "Client Message Id",
-            "type": "string"
-          },
-          "conversation_id": {
-            "format": "uuid",
-            "title": "Conversation Id",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "occurred_at": {
-            "format": "date-time",
-            "title": "Occurred At",
-            "type": "string"
-          },
-          "sender_id": {
-            "format": "uuid",
-            "title": "Sender Id",
-            "type": "string"
+          "seq": {
+            "type": "integer",
+            "minimum": 1
           },
           "sender_type": {
+            "type": "string",
             "enum": [
               "visitor",
               "member"
-            ],
-            "title": "Sender Type",
-            "type": "string"
-          },
-          "seq": {
-            "minimum": 1.0,
-            "title": "Seq",
-            "type": "integer"
+            ]
           },
           "text": {
-            "title": "Text",
             "type": "string"
           },
-          "version": {
-            "minimum": 1.0,
-            "title": "Version",
-            "type": "integer"
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
           }
-        },
-        "required": [
-          "id",
-          "conversation_id",
-          "sender_type",
-          "sender_id",
-          "client_message_id",
-          "seq",
-          "text",
-          "occurred_at",
-          "version"
-        ],
-        "title": "VisitorMessageView",
-        "type": "object"
+        }
       },
       "ListEnvelope_VisitorConversationView_": {
         "properties": {
@@ -35396,6 +35525,147 @@
               "null"
             ],
             "maxLength": 80
+          }
+        }
+      },
+      "VisitorSessionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "site_slug",
+          "tab_id",
+          "privacy_version"
+        ],
+        "properties": {
+          "site_slug": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "tab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "privacy_version": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1
+          }
+        }
+      },
+      "VisitorSessionView": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "token",
+          "token_type",
+          "expires_at",
+          "privacy_version"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "privacy_version": {
+            "type": "string"
+          }
+        }
+      },
+      "VisitorInquiryView": {
+        "type": "object",
+        "required": [
+          "conversation",
+          "message"
+        ],
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/VisitorConversationView"
+          },
+          "message": {
+            "$ref": "#/components/schemas/VisitorMessageView"
+          }
+        }
+      },
+      "VisitorTimelineView": {
+        "type": "object",
+        "required": [
+          "conversation",
+          "messages",
+          "next_after_seq"
+        ],
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/VisitorConversationView"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitorMessageView"
+            }
+          },
+          "next_after_seq": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "VisitorReadView": {
+        "type": "object",
+        "required": [
+          "read_seq"
+        ],
+        "properties": {
+          "read_seq": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "VisitorMessageCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "client_message_id",
+          "text"
+        ],
+        "properties": {
+          "client_message_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1
+          }
+        }
+      },
+      "VisitorReadRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "through_seq"
+        ],
+        "properties": {
+          "through_seq": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       }

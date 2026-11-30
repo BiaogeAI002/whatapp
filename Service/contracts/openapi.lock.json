@@ -5860,7 +5860,7 @@
         "properties": {
           "data": {
             "items": {
-              "$ref": "#/components/schemas/VisitorConversationView"
+              "$ref": "#/components/schemas/app__modules__web_support__schemas__VisitorConversationView"
             },
             "title": "Data",
             "type": "array"
@@ -5885,7 +5885,7 @@
         "properties": {
           "data": {
             "items": {
-              "$ref": "#/components/schemas/VisitorMessageView"
+              "$ref": "#/components/schemas/app__modules__web_support__schemas__VisitorMessageView"
             },
             "title": "Data",
             "type": "array"
@@ -10332,7 +10332,7 @@
       "SingleEnvelope_VisitorConversationView_": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/VisitorConversationView"
+            "$ref": "#/components/schemas/app__modules__web_support__schemas__VisitorConversationView"
           },
           "trace_id": {
             "title": "Trace Id",
@@ -10346,10 +10346,10 @@
         "title": "SingleEnvelope[VisitorConversationView]",
         "type": "object"
       },
-      "SingleEnvelope_VisitorMessageView_": {
+      "SingleEnvelope_VisitorInquiryView_": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/VisitorMessageView"
+            "$ref": "#/components/schemas/VisitorInquiryView"
           },
           "trace_id": {
             "title": "Trace Id",
@@ -10360,7 +10360,58 @@
           "data",
           "trace_id"
         ],
-        "title": "SingleEnvelope[VisitorMessageView]",
+        "title": "SingleEnvelope[VisitorInquiryView]",
+        "type": "object"
+      },
+      "SingleEnvelope_VisitorReadView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VisitorReadView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[VisitorReadView]",
+        "type": "object"
+      },
+      "SingleEnvelope_VisitorSessionView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VisitorSessionView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[VisitorSessionView]",
+        "type": "object"
+      },
+      "SingleEnvelope_VisitorTimelineView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VisitorTimelineView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[VisitorTimelineView]",
         "type": "object"
       },
       "SingleEnvelope_WebhookAck_": {
@@ -11051,7 +11102,273 @@
         "title": "VersionInfo",
         "type": "object"
       },
-      "VisitorConversationView": {
+      "VisitorInquiryView": {
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/app__modules__web_support__public_schemas__VisitorConversationView"
+          },
+          "message": {
+            "$ref": "#/components/schemas/app__modules__web_support__public_schemas__VisitorMessageView"
+          }
+        },
+        "required": [
+          "conversation",
+          "message"
+        ],
+        "title": "VisitorInquiryView",
+        "type": "object"
+      },
+      "VisitorMessageCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "client_message_id": {
+            "format": "uuid",
+            "title": "Client Message Id",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_message_id",
+          "text"
+        ],
+        "title": "VisitorMessageCreate",
+        "type": "object"
+      },
+      "VisitorReadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "through_seq": {
+            "minimum": 1.0,
+            "title": "Through Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "through_seq"
+        ],
+        "title": "VisitorReadRequest",
+        "type": "object"
+      },
+      "VisitorReadView": {
+        "properties": {
+          "read_seq": {
+            "minimum": 0.0,
+            "title": "Read Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "read_seq"
+        ],
+        "title": "VisitorReadView",
+        "type": "object"
+      },
+      "VisitorSessionView": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "privacy_version": {
+            "title": "Privacy Version",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "token_type": {
+            "const": "Bearer",
+            "default": "Bearer",
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "token",
+          "expires_at",
+          "privacy_version"
+        ],
+        "title": "VisitorSessionView",
+        "type": "object"
+      },
+      "VisitorTimelineView": {
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/app__modules__web_support__public_schemas__VisitorConversationView"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/app__modules__web_support__public_schemas__VisitorMessageView"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "next_after_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After Seq"
+          }
+        },
+        "required": [
+          "conversation",
+          "messages",
+          "next_after_seq"
+        ],
+        "title": "VisitorTimelineView",
+        "type": "object"
+      },
+      "WebhookAck": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "WebhookAck",
+        "type": "object"
+      },
+      "app__contracts__schemas__SingleEnvelope_VisitorMessageView___1": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/app__modules__web_support__schemas__VisitorMessageView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[VisitorMessageView]",
+        "type": "object"
+      },
+      "app__contracts__schemas__SingleEnvelope_VisitorMessageView___2": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/app__modules__web_support__public_schemas__VisitorMessageView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[VisitorMessageView]",
+        "type": "object"
+      },
+      "app__modules__web_support__public_schemas__VisitorConversationView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message At"
+          },
+          "last_message_seq": {
+            "minimum": 0.0,
+            "title": "Last Message Seq",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "assigned",
+              "waiting",
+              "resolved",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "last_message_seq",
+          "last_message_at",
+          "created_at"
+        ],
+        "title": "VisitorConversationView",
+        "type": "object"
+      },
+      "app__modules__web_support__public_schemas__VisitorMessageView": {
+        "properties": {
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "sender_type": {
+            "enum": [
+              "visitor",
+              "member"
+            ],
+            "title": "Sender Type",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "sender_type",
+          "text",
+          "occurred_at"
+        ],
+        "title": "VisitorMessageView",
+        "type": "object"
+      },
+      "app__modules__web_support__schemas__VisitorConversationView": {
         "properties": {
           "assignee_id": {
             "anyOf": [
@@ -11170,7 +11487,7 @@
         "title": "VisitorConversationView",
         "type": "object"
       },
-      "VisitorMessageView": {
+      "app__modules__web_support__schemas__VisitorMessageView": {
         "properties": {
           "client_message_id": {
             "format": "uuid",
@@ -11233,18 +11550,6 @@
         ],
         "title": "VisitorMessageView",
         "type": "object"
-      },
-      "WebhookAck": {
-        "properties": {
-          "ok": {
-            "const": true,
-            "default": true,
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "title": "WebhookAck",
-        "type": "object"
       }
     },
     "securitySchemes": {
@@ -11267,6 +11572,10 @@
         "in": "cookie",
         "name": "wa_support_session",
         "type": "apiKey"
+      },
+      "V": {
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
@@ -42704,7 +43013,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SingleEnvelope_VisitorMessageView_"
+                  "$ref": "#/components/schemas/app__contracts__schemas__SingleEnvelope_VisitorMessageView___1"
                 }
               }
             },
@@ -42714,7 +43023,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SingleEnvelope_VisitorMessageView_"
+                  "$ref": "#/components/schemas/app__contracts__schemas__SingleEnvelope_VisitorMessageView___1"
                 }
               }
             },
@@ -43631,6 +43940,331 @@
         "summary": "Health",
         "tags": [
           "contracts"
+        ]
+      }
+    },
+    "/public/conversations/{conversation_id}/messages": {
+      "get": {
+        "operationId": "list_public_messages_public_conversations__conversation_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_seq",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_VisitorTimelineView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "V": []
+          }
+        ],
+        "summary": "List Public Messages",
+        "tags": [
+          "public-web-support"
+        ]
+      },
+      "post": {
+        "operationId": "post_public_message_public_conversations__conversation_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorMessageCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__contracts__schemas__SingleEnvelope_VisitorMessageView___2"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "V": []
+          }
+        ],
+        "summary": "Post Public Message",
+        "tags": [
+          "public-web-support"
+        ]
+      }
+    },
+    "/public/conversations/{conversation_id}/read": {
+      "post": {
+        "operationId": "mark_public_read_public_conversations__conversation_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_VisitorReadView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "V": []
+          }
+        ],
+        "summary": "Mark Public Read",
+        "tags": [
+          "public-web-support"
+        ]
+      }
+    },
+    "/public/inquiries": {
+      "post": {
+        "operationId": "create_public_inquiry_public_inquiries_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorMessageCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_VisitorInquiryView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "V": []
+          }
+        ],
+        "summary": "Create Public Inquiry",
+        "tags": [
+          "public-web-support"
+        ]
+      }
+    },
+    "/public/visitor-sessions": {
+      "post": {
+        "operationId": "issue_visitor_session_public_visitor_sessions_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_VisitorSessionView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Issue Visitor Session",
+        "tags": [
+          "public-web-support"
+        ]
+      }
+    },
+    "/public/visitor-sessions/resume": {
+      "post": {
+        "operationId": "resume_visitor_session_public_visitor_sessions_resume_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_VisitorSessionView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "V": []
+          }
+        ],
+        "summary": "Resume Visitor Session",
+        "tags": [
+          "public-web-support"
         ]
       }
     },
