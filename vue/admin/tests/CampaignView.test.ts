@@ -72,6 +72,7 @@ const campaign: CampaignView = {
   content_preset_version: null,
   content_preset_snapshot: null,
   config_hash: 'hash',
+  scheduled_at: null,
   status: 'draft',
   version: 1,
 }
