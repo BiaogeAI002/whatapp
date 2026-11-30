@@ -524,3 +524,51 @@ def test_rev003_implemented_headers_are_declared_in_lock_and_handwritten():
         handwritten["paths"]["/api-keys/{id}/rotate"]["post"],
         {"If-Match", "Idempotency-Key"},
     )
+
+
+def test_public_surface_declares_error_envelopes_and_session_body():
+    """F07.01-B 公开面：错误响应带 ErrorBody 封套、签发端点登记 requestBody。
+
+    2026-12-01 Arch 终审发现：`ERROR_RESPONSES = {401: {}, ...}` 让锁里只剩
+    description；`POST /public/visitor-sessions` 手写 `request.json()` 让 FastAPI
+    不登记 body。两者都会让生成的客户端错误类型/请求体为空。这里把六条公开
+    operation 的这两点双向钉死（锁 = 运行时导出，手写 = 人工契约）。
+    """
+
+    lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+    handwritten = json.loads(HANDWRITTEN_OPENAPI31_PATH.read_text(encoding="utf-8"))
+    error_body = "#/components/schemas/ErrorBody"
+    operations = {
+        ("post", "/public/visitor-sessions"),
+        ("post", "/public/visitor-sessions/resume"),
+        ("post", "/public/inquiries"),
+        ("get", "/public/conversations/{conversation_id}/messages"),
+        ("post", "/public/conversations/{conversation_id}/messages"),
+        ("post", "/public/conversations/{conversation_id}/read"),
+    }
+    for method, path in sorted(operations):
+        runtime = lock["paths"][path][method]
+        hand = handwritten["paths"][path][method]
+        for status in (401, 404, 409, 422, 429):
+            schema = runtime["responses"][status]["content"]["application/json"]["schema"]
+            assert schema == {"$ref": error_body}, (path, status, schema)
+            assert hand["responses"][status] == {
+                "$ref": f"#/components/responses/Err{status}"
+            }, (path, status, hand["responses"][status])
+
+    # 签发端点必须有 requestBody，且两端都指向 VisitorSessionCreate。
+    runtime_issue = lock["paths"]["/public/visitor-sessions"]["post"]
+    hand_issue = handwritten["paths"]["/public/visitor-sessions"]["post"]
+    for operation in (runtime_issue, hand_issue):
+        body_ref = operation["requestBody"]["content"]["application/json"]["schema"]
+        assert body_ref == {"$ref": "#/components/schemas/VisitorSessionCreate"}
+        assert operation["requestBody"]["required"] is True
+
+    # 首条咨询与发消息可能 201（新建）或 200（重放），两源都要写全。
+    for path in (
+        "/public/inquiries",
+        "/public/conversations/{conversation_id}/messages",
+    ):
+        for document in (lock, handwritten):
+            operation = document["paths"][path]["post"]
+            assert {"200", "201"} <= set(operation["responses"]), (path, document)

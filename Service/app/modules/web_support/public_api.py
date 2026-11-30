@@ -4,10 +4,9 @@ from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import HTTPBearer
-from pydantic import ValidationError
 
-from app.contracts.schemas import SingleEnvelope
-from app.core.errors import RESOURCE_NOT_FOUND, _envelope
+from app.contracts.schemas import ErrorBody, SingleEnvelope
+from app.core.errors import RESOURCE_NOT_FOUND, VALIDATION_FAILED, _envelope
 from app.core.request_id import get_request_id
 from app.modules.identity.services.common import ServiceError
 from app.modules.web_support import public_schemas as sch
@@ -15,7 +14,23 @@ from app.modules.web_support import public_service as service
 
 router = APIRouter(tags=["public-web-support"])
 _visitor_scheme = HTTPBearer(auto_error=False, scheme_name="V")
-ERROR_RESPONSES = {401: {}, 404: {}, 409: {}, 422: {}, 429: {}}
+# 与全库一致：错误响应必须带 ErrorBody 封套，否则生成的客户端错误类型为空。
+# 公开面没有 403（跨 session/不存在/未开启一律同形 404），故错误集只有这五种。
+ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: {"model": ErrorBody},
+    404: {"model": ErrorBody},
+    409: {"model": ErrorBody},
+    422: {"model": ErrorBody},
+    429: {
+        "model": ErrorBody,
+        "headers": {
+            "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {"type": "integer"},
+            }
+        },
+    },
+}
 
 
 async def public_guard_middleware(request: Request, call_next):
@@ -44,29 +59,42 @@ def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "private, no-store"
 
 
+async def _site_guard(request: Request) -> None:
+    """站点判断先于 body 校验：body 先解析成原始 JSON 只比 site_slug。
+
+    依赖在 FastAPI 求解请求体之前执行，因此「site 不等」仍先于字段校验收口为
+    同形 404；真正的字段校验交给路由的 body 模型，OpenAPI 才能登记 requestBody。
+    """
+
+    settings = service.require_enabled()
+    try:
+        raw = await request.json()
+    except ValueError as exc:
+        raise ServiceError(
+            VALIDATION_FAILED,
+            "请求体必须是 JSON 对象",
+            status_code=422,
+        ) from exc
+    if not isinstance(raw, dict):
+        raise ServiceError(VALIDATION_FAILED, "请求体必须是 JSON 对象", status_code=422)
+    if raw.get("site_slug") != settings.web_support_public_site_slug:
+        raise ServiceError(RESOURCE_NOT_FOUND, "资源不存在", status_code=404)
+
+
 @router.post(
     "/public/visitor-sessions",
     status_code=201,
     response_model=SingleEnvelope[sch.VisitorSessionView],
-    dependencies=[Depends(_enabled)],
+    dependencies=[Depends(_site_guard)],
     responses=ERROR_RESPONSES,
 )
-async def issue_visitor_session(request: Request, response: Response):
+async def issue_visitor_session(
+    body: sch.VisitorSessionCreate,
+    request: Request,
+    response: Response,
+):
     _no_store(response)
-    settings = _enabled()
-    try:
-        raw = await request.json()
-    except ValueError as exc:
-        raise ServiceError("VALIDATION_FAILED", "请求体必须是 JSON 对象", status_code=422) from exc
-    if not isinstance(raw, dict):
-        raise ServiceError("VALIDATION_FAILED", "请求体必须是 JSON 对象", status_code=422)
-    # 站点判断先于 body 其它字段校验；不等与未开启同形 404。
-    if raw.get("site_slug") != settings.web_support_public_site_slug:
-        raise ServiceError(RESOURCE_NOT_FOUND, "资源不存在", status_code=404)
-    try:
-        body = sch.VisitorSessionCreate.model_validate(raw)
-    except ValidationError as exc:
-        raise ServiceError("VALIDATION_FAILED", "请求字段非法", status_code=422) from exc
+    settings = service.require_enabled()
     data = service.issue_session(
         site_slug=body.site_slug,
         tab_id=str(body.tab_id),
