@@ -74,6 +74,8 @@ class ProviderAdapter(Protocol):
 
     def revoke_session(self, external_id: str) -> None: ...
 
+    def delete_instance(self, external_id: str) -> bool: ...
+
     def send_text(
         self,
         external_id: str,

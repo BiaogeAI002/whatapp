@@ -43,6 +43,37 @@ class CreateProviderConfigRequest(StrictRequest):
     provider: Literal["evolution"]
 
 
+class RemoteDeleteState(StrEnum):
+    not_requested = "not_requested"
+    unsupported = "unsupported"
+    pending = "pending"
+    reclaimed = "reclaimed"
+    unknown = "unknown"
+    rejected = "rejected"
+
+
+class RemoteDeleteView(BaseModel):
+    """派生视图：能力 + 该连接最近一条 connection_remote_delete Job。"""
+
+    state: RemoteDeleteState
+    capability: CapabilityStatus
+    job_id: UUID | None
+    attempted_at: datetime | None
+    finished_at: datetime | None
+    error_code: (
+        Literal[
+            "EXTERNAL_RESULT_UNKNOWN",
+            "PROVIDER_REJECTED",
+            "PROVIDER_CAPABILITY_UNSUPPORTED",
+            "INITIATOR_PERMISSION_REVOKED",
+            "CONNECTION_VERSION_CHANGED",
+            "CONNECTION_NOT_REVOKED",
+            "CONNECTION_NOT_FOUND",
+        ]
+        | None
+    ) = None
+
+
 class ConnectionView(BaseModel):
     id: UUID
     name: str = Field(min_length=1, max_length=80)
@@ -56,6 +87,7 @@ class ConnectionView(BaseModel):
     last_checked_at: datetime | None
     last_error_code: str | None
     version: int = Field(ge=1)
+    remote_delete: RemoteDeleteView
 
 
 class CreateConnectionRequest(StrictRequest):

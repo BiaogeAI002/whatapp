@@ -13,6 +13,7 @@ from app.integrations.providers.base import ProviderAdapter
 from app.integrations.providers.registry import build_provider_adapter
 from app.modules.connections.service import (
     API_TEST_READ_CONNECTION_KIND,
+    REMOTE_DELETE_KIND,
     process_next_connection_job,
 )
 from app.modules.identity.models import JobRun
@@ -36,6 +37,7 @@ def run_once(
                         "connection_check",
                         "connection_revoke",
                         API_TEST_READ_CONNECTION_KIND,
+                        REMOTE_DELETE_KIND,
                     )
                 ),
                 or_(
