@@ -79,7 +79,8 @@ def _seed_campaign(
                 "INSERT INTO role_permissions (tenant_id,id,created_at,updated_at,version,"
                 "role_id,permission_code) VALUES (UNHEX(REPLACE(:tenant,'-','')),"
                 "UNHEX(REPLACE(:id,'-','')),:now,:now,1,UNHEX(REPLACE(:role,'-','')),"
-                "'messages.send')"
+                "'messages.send') "
+                "ON DUPLICATE KEY UPDATE version=version"
             ),
             {
                 "tenant": tenant_id,
