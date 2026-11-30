@@ -223,9 +223,14 @@ def _conversation_for_session(
     *,
     lock: bool = False,
 ) -> VisitorConversation:
+    # 非法 id（非 UUID）与「不存在」同形 404：不落到绑定层抛 500，也不泄漏格式差异。
+    try:
+        conversation_key = str(uuid.UUID(str(conversation_id)))
+    except (ValueError, AttributeError, TypeError):
+        raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404) from None
     stmt = select(VisitorConversation).where(
         VisitorConversation.tenant_id == tenant_id,
-        VisitorConversation.id == conversation_id,
+        VisitorConversation.id == conversation_key,
         VisitorConversation.visitor_session_id == visitor_session_id,
     )
     if lock:
@@ -409,7 +414,7 @@ def list_messages(
                 select(VisitorMessage)
                 .where(
                     VisitorMessage.tenant_id == row.tenant_id,
-                    VisitorMessage.conversation_id == conversation_id,
+                    VisitorMessage.conversation_id == conversation.id,
                     VisitorMessage.seq > after_seq,
                 )
                 .order_by(VisitorMessage.seq, VisitorMessage.id)
@@ -491,7 +496,7 @@ def mark_read(
             select(VisitorReadCursor)
             .where(
                 VisitorReadCursor.tenant_id == row.tenant_id,
-                VisitorReadCursor.conversation_id == conversation_id,
+                VisitorReadCursor.conversation_id == conversation.id,
                 VisitorReadCursor.visitor_session_id == row.id,
             )
             .with_for_update()
@@ -500,7 +505,7 @@ def mark_read(
             cursor = VisitorReadCursor(
                 tenant_id=row.tenant_id,
                 id=str(uuid.uuid4()),
-                conversation_id=conversation_id,
+                conversation_id=conversation.id,
                 visitor_session_id=row.id,
                 read_seq=through_seq,
             )

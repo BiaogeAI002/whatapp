@@ -34,17 +34,27 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 
 
 async def public_guard_middleware(request: Request, call_next):
-    """关闭/配置缺失时 /public/* 固定 404，先于 body 读取与校验（零写入）。"""
+    """关闭/配置缺失时 /public/* 固定 404，先于 body 读取与校验（零写入）。
 
-    if request.url.path.startswith("/public"):
-        settings = service._settings()
-        if (
-            not settings.web_support_public_enabled
-            or not settings.web_support_public_tenant_id
-            or not settings.web_support_public_site_slug
-        ):
-            return _envelope(request, 404, RESOURCE_NOT_FOUND, "资源不存在")
-    return await call_next(request)
+    公开面统一带 `Cache-Control: private, no-store`：成功与异常（含开关关闭的
+    404、业务错误 401/404/409/422/429）都必须带，避免代理或浏览器缓存访客内容
+    与错误体。异常由 ExceptionMiddleware 在 call_next 内处理，因此错误响应也走
+    同一出口。
+    """
+
+    if not request.url.path.startswith("/public"):
+        return await call_next(request)
+    settings = service._settings()
+    if (
+        not settings.web_support_public_enabled
+        or not settings.web_support_public_tenant_id
+        or not settings.web_support_public_site_slug
+    ):
+        response = _envelope(request, 404, RESOURCE_NOT_FOUND, "资源不存在")
+    else:
+        response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 def _enabled() -> Any:

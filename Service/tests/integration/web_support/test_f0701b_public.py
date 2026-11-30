@@ -316,3 +316,55 @@ def test_concurrent_same_client_message_id_creates_one_row(
             .select_from(VisitorMessage)
             .where(VisitorMessage.conversation_id == conversation["id"])
         ).scalar_one() == 2  # 首条咨询 + 1 条并发消息
+
+
+def test_invalid_conversation_id_is_404_not_500(client, public_setup):
+    """非法 conversation_id 与「不存在」同形 404：不落到 UUID 绑定层抛 500。"""
+
+    token = _issue(client)["token"]
+    listed = client.get(
+        "/public/conversations/not-a-uuid/messages",
+        headers=_bearer(token),
+    )
+    assert listed.status_code == 404
+    assert listed.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+    sent = client.post(
+        "/public/conversations/not-a-uuid/messages",
+        json={"client_message_id": str(uuid.uuid4()), "text": "x"},
+        headers=_bearer(token),
+    )
+    assert sent.status_code == 404
+    read = client.post(
+        "/public/conversations/not-a-uuid/read",
+        json={"through_seq": 1},
+        headers=_bearer(token),
+    )
+    assert read.status_code == 404
+
+
+def test_error_responses_carry_no_store(client, public_setup, monkeypatch):
+    """公开面异常响应同样带 Cache-Control: private, no-store（含开关关闭的 404）。"""
+
+    token = _issue(client)["token"]
+    unauthorized = client.get(
+        "/public/conversations/not-a-uuid/messages",
+        headers=ORIGIN,
+    )
+    assert unauthorized.status_code == 401
+    assert unauthorized.headers["Cache-Control"] == "private, no-store"
+
+    not_found = client.get(
+        "/public/conversations/not-a-uuid/messages",
+        headers=_bearer(token),
+    )
+    assert not_found.status_code == 404
+    assert not_found.headers["Cache-Control"] == "private, no-store"
+
+    monkeypatch.setenv("WEB_SUPPORT_PUBLIC_ENABLED", "false")
+    closed = client.post(
+        "/public/visitor-sessions",
+        json={"site_slug": SITE},
+        headers=ORIGIN,
+    )
+    assert closed.status_code == 404
+    assert closed.headers["Cache-Control"] == "private, no-store"
