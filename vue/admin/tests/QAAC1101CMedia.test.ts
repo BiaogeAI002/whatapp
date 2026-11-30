@@ -130,7 +130,9 @@ function mountPanel(capability: 'supported' | 'unverified' | 'unsupported' | 'un
   return wrapper
 }
 
-function mountCampaignView(permissions = ['campaigns.edit', 'campaigns.read', 'connections.read', 'message_templates.read']) {
+function mountCampaignView(
+  permissions = ['campaigns.edit', 'campaigns.read', 'connections.read', 'message_templates.read', 'messages.send'],
+) {
   vi.mocked(authStore.initialize).mockImplementation(async () => {
     Object.assign(authStore, {
       status: 'authenticated',
@@ -371,31 +373,31 @@ describe('AC11.01C 前端验收（QA2）', () => {
   })
 
   it('能力三态：媒体入口可见但禁用并给出原因，不需要点击才发现', async () => {
-    const capability = vi.spyOn(api, 'getConnectionCapabilities').mockResolvedValue({
-      data: { send_media: 'unverified' },
-      trace_id: 'caps',
-    } as never)
+    // 未检查（unknown）：没有任何连接时无从请求能力，直接禁用 + 原因。
+    vi.mocked(api.listConnections).mockResolvedValue(page([]))
+    const capability = vi.spyOn(api, 'getConnectionCapabilities')
+    const empty = mountCampaignView()
+    await flushPromises()
+    const unknownInput = empty.find('[data-test="preset-media-input"]')
+    expect(unknownInput.exists()).toBe(true)
+    expect(unknownInput.attributes('disabled')).toBeDefined()
+    expect(empty.find('[data-test="preset-media-reason"]').text()).toContain('尚未读取连接媒体能力')
+    expect(capability).not.toHaveBeenCalled()
+    empty.unmount()
+
+    // 有连接：挂载选上连接后自动拉取能力。
+    vi.mocked(api.listConnections).mockResolvedValue(page(connections))
+    capability.mockResolvedValue({ data: { send_media: 'unverified' }, trace_id: 'caps' } as never)
     const wrapper = mountCampaignView()
     await flushPromises()
 
-    // 未检查（unknown）：入口已禁用 + 原因，且挂载时不自动请求能力。
-    const input = wrapper.find('[data-test="preset-media-input"]')
-    expect(input.exists()).toBe(true)
-    expect(input.attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-test="preset-media-reason"]').text()).toContain('尚未读取连接媒体能力')
-    expect(capability).not.toHaveBeenCalled()
-
-    // unverified：点击显式检查后禁用并给出原因。
-    await wrapper.find('[data-test="check-media-capability"]').trigger('click')
-    await flushPromises()
+    // unverified：自动拉取后直接禁用并给出原因。
     expect(wrapper.find('[data-test="preset-media-input"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-test="preset-media-reason"]').text()).toContain('尚未验证')
+    expect(capability).toHaveBeenCalledTimes(1)
 
-    // unsupported：同样禁用并给出原因。
-    vi.mocked(api.getConnectionCapabilities).mockResolvedValue({
-      data: { send_media: 'unsupported' },
-      trace_id: 'caps',
-    } as never)
+    // unsupported：显式刷新后同样禁用并给出原因。
+    capability.mockResolvedValue({ data: { send_media: 'unsupported' }, trace_id: 'caps' } as never)
     await wrapper.find('[data-test="check-media-capability"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="preset-media-input"]').attributes('disabled')).toBeDefined()
@@ -403,20 +405,23 @@ describe('AC11.01C 前端验收（QA2）', () => {
 
     console.log(
       'PROBE capability_states unknown=disabled+reason unverified=disabled+reason ' +
-        'unsupported=disabled+reason auto_fetch_on_mount=false',
+        'unsupported=disabled+reason auto_fetch_on_mount=true',
     )
   })
 
-  it('连接切换后能力不重取：旧连接 supported 会残留到新连接（交互判断证据）', async () => {
-    vi.spyOn(api, 'getConnectionCapabilities').mockResolvedValue({
-      data: { send_media: 'supported' },
-      trace_id: 'caps',
-    } as never)
+  it('换连接重取能力：supported → unsupported 不残留旧结论；无连接清空', async () => {
+    const capability = vi
+      .spyOn(api, 'getConnectionCapabilities')
+      .mockImplementation(async (id: string) => ({
+        data: { send_media: id === 'connection-2' ? 'unsupported' : 'supported' },
+        trace_id: `caps-${id}`,
+      }) as never)
     const wrapper = mountCampaignView()
     await flushPromises()
 
-    await wrapper.find('[data-test="check-media-capability"]').trigger('click')
-    await flushPromises()
+    // 挂载选中 connection-1 即自动拉取，supported 时媒体入口可用。
+    expect(capability).toHaveBeenCalledTimes(1)
+    expect(capability).toHaveBeenLastCalledWith('connection-1')
     expect(wrapper.find('[data-test="preset-media-input"]').attributes('disabled')).toBeUndefined()
 
     const selects = wrapper.findAllComponents({ name: 'ElSelect' })
@@ -425,14 +430,46 @@ describe('AC11.01C 前端验收（QA2）', () => {
     connectionSelect!.vm.$emit('update:modelValue', 'connection-2')
     await flushPromises()
 
-    // 期望：切换连接后能力状态应重置/重取；实测：仍是上一连接的 supported。
-    expect(api.getConnectionCapabilities).toHaveBeenCalledTimes(1)
-    const staleEnabled = wrapper.find('[data-test="preset-media-input"]').attributes('disabled') === undefined
-    expect(staleEnabled).toBe(true)
+    // connection-2 的能力必须重新拉取，界面反映 B 的 unsupported，不残留 A 的 supported。
+    const callsAfterSwitch = capability.mock.calls.length
+    expect(callsAfterSwitch).toBe(2)
+    expect(capability).toHaveBeenLastCalledWith('connection-2')
+    const disabledAfterSwitch = wrapper.find('[data-test="preset-media-input"]').attributes('disabled') !== undefined
+    expect(disabledAfterSwitch).toBe(true)
+    expect(wrapper.find('[data-test="preset-media-reason"]').text()).toContain('不支持自由格式媒体')
+
+    // 清空连接：不请求能力，并清掉旧结论。
+    connectionSelect!.vm.$emit('update:modelValue', '')
+    await flushPromises()
+    expect(capability.mock.calls.length).toBe(2)
+    expect(wrapper.find('[data-test="preset-media-input"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="preset-media-reason"]').text()).toContain('尚未读取连接媒体能力')
 
     console.log(
-      `PROBE capability_stale calls_after_switch=${vi.mocked(api.getConnectionCapabilities).mock.calls.length} ` +
-        `media_input_disabled_after_switch=${!staleEnabled}`,
+      `PROBE capability_stale calls_after_switch=${callsAfterSwitch} ` +
+        `media_input_disabled_after_switch=${disabledAfterSwitch} ` +
+        `connection_b=unsupported calls_without_connection=${capability.mock.calls.length}`,
+    )
+  })
+
+  it('权限：只有 campaigns.edit、没有 messages.send 时不出现排期入口（编辑入口仍在）', async () => {
+    const editOnly = mountCampaignView(['campaigns.read', 'campaigns.edit'])
+    await flushPromises()
+
+    const scheduleWithoutSend = editOnly.find('[data-test="schedule-campaign"]').exists()
+    const editEntryPresent = editOnly.find('[data-test="edit-campaign"]').exists()
+    expect(scheduleWithoutSend).toBe(false)
+    expect(editEntryPresent).toBe(true)
+    editOnly.unmount()
+
+    const withSend = mountCampaignView(['campaigns.read', 'campaigns.edit', 'messages.send'])
+    await flushPromises()
+    const scheduleWithSend = withSend.find('[data-test="schedule-campaign"]').exists()
+    expect(scheduleWithSend).toBe(true)
+
+    console.log(
+      `PROBE schedule_perm edit_without_send_schedule_entry=${scheduleWithoutSend} ` +
+        `edit_entry_present=${editEntryPresent} with_send_schedule_entry=${scheduleWithSend}`,
     )
   })
 })
