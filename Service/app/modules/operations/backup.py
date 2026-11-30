@@ -828,7 +828,9 @@ def _restore_impl(
 
 
 def _derive_target_url(control_url: str, database: str) -> str:
-    return str(make_url(control_url).set(database=database))
+    return make_url(control_url).set(database=database).render_as_string(
+        hide_password=False
+    )
 
 
 def verify_restore(
