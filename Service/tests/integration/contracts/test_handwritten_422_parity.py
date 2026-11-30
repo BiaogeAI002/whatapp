@@ -87,7 +87,7 @@ def test_operation_sets_are_equal() -> None:
     lock, handwritten = _documents()
     lock_ops = _operations(lock)
     hand_ops = _operations(handwritten)
-    assert len(lock_ops) == 205
+    assert len(lock_ops) == 208
     assert set(lock_ops) == set(hand_ops), {
         "only_lock": sorted(set(lock_ops) - set(hand_ops)),
         "only_hand": sorted(set(hand_ops) - set(lock_ops)),
@@ -103,7 +103,7 @@ def test_handwritten_422_matches_lock_minus_whitelist() -> None:
     hand_422 = {key for key, op in hand_ops.items() if _has_422(op)}
     expected = lock_422 - set(_422_NOT_POSSIBLE)
 
-    assert len(lock_422) == 205, "锁侧 422 应覆盖全部 operation"
+    assert len(lock_422) == 208, "锁侧 422 应覆盖全部 operation"
     assert hand_422 == expected, {
         "missing_in_handwritten": sorted(expected - hand_422),
         "extra_in_handwritten": sorted(hand_422 - expected),
