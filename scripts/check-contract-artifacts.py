@@ -15,7 +15,10 @@
   A. 锁与手写件的 operation 集合相等（规范化 `/api/v1` 前缀与 `{param}` 名）；
   B. 手写件对锁的 422 覆盖等于「锁 422 集合 - 白名单」；
   C. 平权测试里的两个封存常量等于锁的真实计数；
-  D. 生成物 schema.d.ts 的 path 集合等于锁的 path 集合。
+  D. 生成物 schema.d.ts 的 path 集合等于锁的 path 集合；
+  E. 手写件 `info.description` 的总数行与手写件真实计数一致（paths / operations /
+     components.schemas 三个数）。2026-11-30：`82f5606` 加了三个端点却没改这行，
+     A–D 全绿而 main 红了一小时——数字漂移只有这条查得出来。
 
 退出码：0 自洽；1 不自洽（打印逐条差异）；2 用法/取文件失败。
 """
@@ -34,6 +37,7 @@ PARITY = "Service/tests/integration/contracts/test_handwritten_422_parity.py"
 
 METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 _PATH_PARAM = re.compile(r"\{[^}]*\}")
+_TOTAL_LINE = re.compile(r"端点总数：(\d+) 路径 / (\d+) 操作 / (\d+) schemas")
 _DTS_PATH = re.compile(r'^    "([^"]+)":\s*\{', re.M)
 _CONST_OPS = re.compile(r"assert len\(lock_ops\) == (\d+)")
 _CONST_422 = re.compile(r"assert len\(lock_422\) == (\d+)")
@@ -135,10 +139,35 @@ def main() -> int:
             f"extra_in_generated={sorted(dts_paths - lock_paths)[:5]}"
         )
 
+    hand_paths_count = len(handwritten.get("paths", {}))
+    hand_schemas_count = len(
+        (handwritten.get("components") or {}).get("schemas", {})
+    )
+    actual_total = (hand_paths_count, len(hand_ops), hand_schemas_count)
+    total_line = _TOTAL_LINE.search(
+        (handwritten.get("info") or {}).get("description") or ""
+    )
+    if not total_line:
+        problems.append(
+            "E 手写件 info.description 缺少总数行「端点总数：{paths} 路径 / {ops} 操作 / "
+            f"{{schemas}} schemas」，实际为 {actual_total[0]} 路径 / "
+            f"{actual_total[1]} 操作 / {actual_total[2]} schemas"
+        )
+    else:
+        described = tuple(int(value) for value in total_line.groups())
+        if described != actual_total:
+            problems.append(
+                "E 手写件 info.description 总数行与真实计数不符："
+                f"描述={described[0]} 路径 / {described[1]} 操作 / {described[2]} schemas，"
+                f"实际={actual_total[0]} 路径 / {actual_total[1]} 操作 / "
+                f"{actual_total[2]} schemas"
+            )
+
     summary = (
         f"lock_ops={len(lock_ops)} hand_ops={len(hand_ops)} "
         f"lock_422={len(lock_422)} hand_422={len(hand_422)} "
-        f"dts_paths={len(dts_paths)} lock_paths={len(lock_paths)}"
+        f"dts_paths={len(dts_paths)} lock_paths={len(lock_paths)} "
+        f"hand_paths={hand_paths_count} hand_schemas={hand_schemas_count}"
     )
     if problems:
         print(f"CONTRACT_ARTIFACTS: FAIL {sha}")
