@@ -190,6 +190,23 @@ describe('翻译页：陈旧响应与幂等', () => {
     expect(wrapper.text()).not.toContain('stale translation')
   })
 
+  it('never renders translated_text for a failed record even if the response carries it', async () => {
+    const { adapter } = fakeAdapter({
+      async poll() {
+        return {
+          ...view({ status: 'failed', error_code: 'TRANSLATION_PROVIDER_ERROR' }),
+          translated_text: 'leaked text',
+        }
+      },
+    })
+    const wrapper = render(adapter)
+    await fill(wrapper)
+
+    expect(wrapper.find('.translation-failed').text()).toContain('TRANSLATION_PROVIDER_ERROR')
+    expect(wrapper.find('.translation-target').text()).toBe('暂无译文')
+    expect(wrapper.text()).not.toContain('leaked text')
+  })
+
   it('shows an already-confirmed record as confirmed without a confirm button', async () => {
     const { adapter } = fakeAdapter({
       async poll() {

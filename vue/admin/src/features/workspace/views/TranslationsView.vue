@@ -42,6 +42,10 @@ const canConfirm = computed(
     Boolean(translation.value.translated_text) &&
     !confirmed.value,
 )
+/** 契约：translated_text 只在 succeeded 出现；其他状态即使响应带了也不展示。 */
+const translatedText = computed(() =>
+  translation.value?.status === 'succeeded' ? translation.value.translated_text ?? null : null,
+)
 const sourceText = computed(
   () =>
     sourceMessage.value?.body ??
@@ -188,7 +192,7 @@ async function confirmTranslation() {
         <article>
           <h2>译文</h2>
           <p v-if="pending" class="translation-pending">翻译中，请稍候…</p>
-          <p v-else-if="translation?.translated_text" class="translation-target">{{ translation.translated_text }}</p>
+          <p v-else-if="translatedText" class="translation-target">{{ translatedText }}</p>
           <p v-else class="translation-target">暂无译文</p>
         </article>
       </div>
