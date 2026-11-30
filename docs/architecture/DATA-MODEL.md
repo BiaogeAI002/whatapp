@@ -77,9 +77,9 @@ erDiagram
 
 | 实体 / 作用域 | 领域字段 | 唯一 / 索引 / 约束 |
 | --- | --- | --- |
-| `provider_configs` T | provider:V(40)!、name:V(80)!、secret_ref:V(255)?、capabilities:Json!、enabled:Bool=false | T03 的 Evolution 服务地址和 apikey 来自部署环境变量，不存明文；secret_ref 可记录 `env:EVOLUTION_API_KEY`；capability 值为 supported/unsupported/unverified |
+| `provider_configs` T | provider:V(40)!、name:V(80)!、secret_ref:V(255)?、capabilities:Json!、enabled:Bool=false | T03 的 Evolution 服务地址和 apikey 来自部署环境变量，不存明文；secret_ref 可记录 `env:EVOLUTION_API_KEY`；capability 键含 `send_media`/`send_template`/`remote_delete`，值为 supported/unsupported/unverified；`remote_delete` 缺键按 unverified（fail-closed） |
 | `onboarding_intents` T | connection_id:Id!、provider_config_id:Id!、initiator_id:Id!、qr_generation:Int=0、last_qr_at:Time?、expires_at:Time!、consumed_at:Time? | 每个 tenant+connection 仅一条当前意图；重复 POST 复用该行并刷新二维码；不存二维码明文、provider session 或消费者配对信息 |
-| `business_connections` T | provider_config_id:Id!、provider:V(40)!、external_business_id:V(255)?、external_number_id:V(255)?、name:V(80)!、note:V(500)?、phone_e164:V(16)?、status:SM03!、authorized_at:Time?、last_checked_at:Time?、last_error_code:V(80)? | 活跃 provider+external_number_id 全局唯一绑定，未授权 null 不当业务唯一；tenant+status 索引 |
+| `business_connections` T | provider_config_id:Id!、provider:V(40)!、external_business_id:V(255)?、external_number_id:V(255)?、name:V(80)!、note:V(500)?、phone_e164:V(16)?、status:SM03!、authorized_at:Time?、last_checked_at:Time?、last_error_code:V(80)? | 活跃 provider+external_number_id 全局唯一绑定，未授权 null 不当业务唯一；tenant+status 索引；F21.02-K 的远端回收状态**不落列**，由 `provider_configs.capabilities.remote_delete` 与该连接最近一条 `kind=connection_remote_delete` 的 `job_runs` 派生 |
 | `connection_assignments` T | connection_id:Id!、organization_id:Id!、permissions:Json! | tenant+connection+org 唯一；不改变企业所有权 |
 | `connection_events` T | connection_id:Id!、occurred_at:Time!、from_state:V(40)?、to_state:V(40)!、reason_code:V(80)! | tenant+connection+time；只增 |
 | `connection_event_inbox` T | connection_id:Id!、provider_event:V(80)!、provider_event_at:Time!、dedupe_key:V(64)!、payload_hash:V(64)!、payload:Json!、status:pending/processing/processed/failed!、attempt:Int=0、last_error_code:V(80)?、processed_at:Time? | tenant+dedupe_key 唯一；先耐久落库再处理；payload 为立即脱敏后的内容，不含 apikey |
@@ -115,6 +115,15 @@ tenant、active evolution connection、outbound unknown text 与非空
 字段或原始响应写入数据库。空结果与 provider 故障只消耗退避时间，不改变
 Message、reservation 或 bucket；可信正向状态 consume，纯 confirmed failed
 release。
+
+F21.02-K 不新增表、列、索引或迁移：provider 远端删除能力挂在
+`provider_configs.capabilities` 的 `remote_delete` 键（支持/不支持/未验证三态，缺键按
+未验证 fail-closed）；每次实际尝试是 `job_runs` 的
+`kind="connection_remote_delete"` 行（`resource_type="connection"`），复用既有租约与
+`lease_generation`；连接视图的 `remote_delete.state` 由能力与最近一条该 kind Job 派生，
+不复制外部实例标识。审计写 `audit_logs(action="connection.remote_delete",
+resource_type="connection")`，`redacted_diff` 只含 `{outcome: reclaimed|unknown|rejected,
+capability}`，不含 provider 标识、原始响应或连接密钥。
 
 ## 5. 客服、营销与开发接口（F07-F11）
 

@@ -828,6 +828,74 @@ P 面只在既有 `GET /platform-jobs/{id}` 上做只读扩展。
 - 范围外：生产 RPO/RTO、对象存储、跨区域与生产库恢复仍归 OPS-001；本片只允许 `_test`
   控制库与 `_test` 目标库，生产恢复未获授权。
 
+F21.02-K provider 远端删除（2026-12-01 冻结；T12 最后一条后端项）：
+
+在既有连接撤销链路上补“远端资源回收”事实，**不新增对外写端点**，也不新增 operation。
+触发只复用 M `POST /connections/{id}/revoke`（请求/响应形状不变，仍返回 202 与既有
+`connection_revoke` Job）；内部新增租户 `job_runs.kind="connection_remote_delete"`，复用
+connection worker 的 60 秒 `lease_until`、单调 `lease_generation` 与发起人/版本复核。
+不开放 `jobs.cancel` / `jobs.retry`（两者对本 kind 返回 409 STATE_CONFLICT）。
+
+- 顺序：revoke 请求先在事务内把连接置 `disabled` 并入队 `connection_revoke`（现状）。
+  **只有** `connection_revoke` 得到 provider 明确 logout 成功（2xx）并在同一事务把连接
+  置 `revoked` 后，才在同一事务内入队 `connection_remote_delete`：`resource_type="connection"`、
+  `resource_id=连接`、`initiator_type="member"`、`initiator_id=原 revoke 发起人`、
+  `expected_resource_version=置 revoked 后的 connection.version`、`attempt=0`。删除永远
+  发生在 `revoked` 之后，不允许反向顺序；删除结果不改变 `connection.status`、不复活
+  `active`、不回退 `revoked`。
+- 能力优先 fail-closed：`provider_configs.capabilities` 新增键 `remote_delete`，取值
+  `supported/unsupported/unverified`；读侧缺键按 `unverified`（与 `send_media` 同口径，
+  不回写 DB），`GET /connections/{id}/capabilities` 返回该键。入队时与执行时各检查一次：
+  `remote_delete != "supported"` 时**拒绝发起**（不入队、零 provider 调用），连接视图标
+  `unsupported`（`capability` 字段区分 `unsupported`/`unverified`）；执行时能力被降级则
+  Job `failed/PROVIDER_CAPABILITY_UNSUPPORTED`，零外部调用。
+- 执行守卫（连接行锁 + Job 行锁 + generation 一致，任一不满足即零外部调用）：连接存在
+  （否则 `CONNECTION_NOT_FOUND`）、`connection.status=="revoked"`（否则
+  `CONNECTION_NOT_REVOKED`）、`connection.version==expected_resource_version`（否则
+  `CONNECTION_VERSION_CHANGED`）、发起成员仍 active 且保有 `connections.revoke`（否则
+  `INITIATOR_PERMISSION_REVOKED`）。
+- 结果判定：只有 adapter 返回 provider **明确确认删除成功**（2xx 且响应显式声明成功）才
+  `succeeded`；这是唯一可以写 `reclaimed`、唯一审计 `result=success` 的情况。任何无法证明
+  成功的结果——超时、网络断开、408/429、5xx、无效或空响应、2xx 但无明确成功语义——一律
+  `failed/EXTERNAL_RESULT_UNKNOWN`，回收状态 `unknown`；明确 4xx（408/429 除外）为
+  `failed/PROVIDER_REJECTED`，回收状态 `rejected`。**“已撤权”不等于“已回收”。**
+  Job 状态不新增 `unknown`：Job 用 `failed` 表示“这次尝试没有得到成功”，回收状态用
+  `unknown` 表示“结果不可验证”，两者是两个维度；不得把 `unknown` 写成 `succeeded`，
+  也不得把 `failed` 直接当成“确定未删除”。
+- 不自动重试、不降级：本 kind 不进入 `retrying`；过期 running 或 worker 死亡一律收束为
+  `failed/EXTERNAL_RESULT_UNKNOWN`、回收状态 `unknown`，绝不再调一次 provider delete。
+  本片不提供 retry/cancel/人工改判端点，也不接受把人工口述写成 `reclaimed`。
+- `error_code` 闭集（本 kind）：`EXTERNAL_RESULT_UNKNOWN`、`PROVIDER_REJECTED`、
+  `PROVIDER_CAPABILITY_UNSUPPORTED`、`INITIATOR_PERMISSION_REVOKED`、
+  `CONNECTION_VERSION_CHANGED`、`CONNECTION_NOT_REVOKED`、`CONNECTION_NOT_FOUND`。
+- DTO：`ConnectionView` 增加恒返键 `remote_delete: RemoteDeleteView`（新增 schema，
+  无新增 operation）：`state: not_requested|unsupported|pending|reclaimed|unknown|rejected`、
+  `capability: supported|unsupported|unverified`、`job_id:UUID|null`、
+  `attempted_at:datetime|null`、`finished_at:datetime|null`、`error_code`（上述闭集或 null）。
+  状态由“能力 + 该连接最近一条 `connection_remote_delete` Job”派生，**不新增列/表/迁移**：
+  能力非 `supported` → `unsupported`；无 Job 且能力 `supported` → `not_requested`；
+  Job `pending/running` → `pending`；`succeeded` → `reclaimed`；
+  `failed + EXTERNAL_RESULT_UNKNOWN` → `unknown`；
+  `failed + PROVIDER_CAPABILITY_UNSUPPORTED` → `unsupported`；`failed` 其余码 → `rejected`。
+  `rejected` 包括 provider 明确 4xx 与执行前守卫失败（权限/版本/状态不满足，未调用 provider）；
+  `unknown` 才表示“已调用但结果不可验证”。`attempted_at` 取该 Job 的 `created_at`（入队时间），
+  `finished_at` 仅在 Job 终态时取终态时间，未终态为 null。
+  DTO 不返回 `external_business_id`/`external_number_id`、instance 名、JID、mediaKey、
+  连接密钥、provider 原始响应或任何会话标识。
+- 审计：每次**实际调用** provider 删除的终态写租户审计
+  `action="connection.remote_delete"`、`resource_type="connection"`、`resource_id=连接`、
+  actor=原 revoke 发起成员；`result=success` 仅 `reclaimed`，`unknown`/`rejected` 为
+  `failure`；`redacted_diff` 只含 `{outcome: reclaimed|unknown|rejected, capability}`，
+  不含 provider 标识或响应。实现需把 `connection.remote_delete` 加入审计动作白名单、
+  把 `connection` 加入审计资源类型白名单。审计与 Job 终态同一事务；前置守卫失败（未调用 provider）只留
+  Job failed + `error_code`，不写“删除尝试”审计。
+- 范围外：真实 provider 联调仍 `not_run`；本片只保证“形状与状态机正确 + 能力不支持时
+  拒绝 + 只有明确确认才 reclaimed”，不声明任何连接“已回收”。`unknown` 的收口：
+  M 侧 `connections.read` 在连接详情看 `remote_delete.state/job_id/error_code`，
+  `audit.read` 看租户审计，`jobs.read` 看 Job；P 侧本片不新增读取通道。运维在 provider
+  控制台**带外**核实后按 OPS 手工删除，
+  确认结果不回写系统、不改判 `reclaimed`；需要系统内重试/改判时另立切片并先报。
+
 GET `/notification-logs`、`/online-members` M -> 授权元数据。运维网络使用不带业务前缀的
 `GET /health` -> 进程存活状态，不依赖数据库；`GET /version` -> 当前 API 版本。
 两者不公开内部依赖地址；独立的 live/ready 探针仍属后续部署配置。
