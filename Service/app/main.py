@@ -39,6 +39,7 @@ from app.modules.privacy.api import router as privacy_router
 from app.modules.quick_replies.api import router as quick_replies_router
 from app.modules.runtime_logs.api import router as runtime_logs_router
 from app.modules.settings.api import router as settings_router
+from app.modules.translations.api import router as translations_router
 from app.modules.web_support.api import router as web_support_router
 from app.modules.workspace.api import router as workspace_router
 
@@ -103,4 +104,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(developer_router, prefix="/api/v1")
     app.include_router(files_router, prefix="/api/v1")
     app.include_router(settings_router, prefix="/api/v1")
+    app.include_router(translations_router, prefix="/api/v1")
     return app

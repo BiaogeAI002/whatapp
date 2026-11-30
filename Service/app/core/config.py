@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     domain_verification_dns_port: int = 53
     domain_verification_dns_timeout_seconds: float = 5.0
     public_app_base_url: str = "http://127.0.0.1:5173"
+    # F07.03：DEC07 只放行 mock 供应商；真实供应商待合同，默认不启用。
+    translation_provider: str = "disabled"
+    translation_timeout_seconds: float = 5.0
+    translation_mock_mode: str = "ok"
+    translation_mock_delay_seconds: float = 0.0
+    # 仅预留给未来真实供应商；日志与响应均不得输出该值。
+    translation_api_key: str | None = None
     notification_provider: str = "disabled"
     notification_capture_dir: str | None = None
     notification_lease_seconds: int = 120
@@ -98,6 +105,27 @@ class Settings(BaseSettings):
     def _upload_limit_must_be_bounded(cls, value: int) -> int:
         if not 1 <= value <= 10 * 1024 * 1024:
             raise ValueError("file_upload_max_bytes must be between 1 and 10485760")
+        return value
+
+    @field_validator("translation_provider")
+    @classmethod
+    def _translation_provider_must_be_known(cls, value: str) -> str:
+        if value not in {"disabled", "mock"}:
+            raise ValueError("translation_provider must be disabled or mock")
+        return value
+
+    @field_validator("translation_mock_mode")
+    @classmethod
+    def _translation_mock_mode_must_be_known(cls, value: str) -> str:
+        if value not in {"ok", "timeout", "error"}:
+            raise ValueError("translation_mock_mode must be ok/timeout/error")
+        return value
+
+    @field_validator("translation_timeout_seconds")
+    @classmethod
+    def _translation_timeout_must_be_bounded(cls, value: float) -> float:
+        if not 0.1 <= value <= 300:
+            raise ValueError("translation_timeout_seconds must be 0.1..300")
         return value
 
     @field_validator("clamav_port")

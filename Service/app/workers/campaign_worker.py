@@ -16,6 +16,7 @@ from app import db
 from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.modules.campaigns.validation import process_next_campaign_validation
+from app.modules.translations import models as _translation_models  # noqa: F401  # F07.03 表注册
 from app.workers.status import run_status
 
 logger = logging.getLogger("app.workers.campaign_worker")
