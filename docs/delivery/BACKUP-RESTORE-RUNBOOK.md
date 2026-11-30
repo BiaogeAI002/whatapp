@@ -30,7 +30,9 @@ a supplemental sanity check and does not detect every possible UPDATE.
    import/export and retention worker.
 2. Remove Evolution, SMTP and other provider credentials from the restore
    environment.
-3. Choose a new unused `_test` database and empty private directory.
+3. Choose a new unused `_test` target database, a `_test` control database
+   (defaults to `DATABASE_URL`; the restore job row is written there) and an
+   empty private directory.
 4. Run:
 
 ```bash
@@ -38,16 +40,27 @@ PYTHONPATH=Service \
 BACKUP_PASSPHRASE='<temporary secret>' \
 Service/.venv/bin/python Service/scripts/backup_restore.py restore \
   --encrypted /secure/path/snapshot.waenc \
+  --control-url 'mysql+pymysql://root:<password>@127.0.0.1:3306/<control>_test' \
   --target-url 'mysql+pymysql://root:<password>@127.0.0.1:3306/<target>_test' \
   --private-dir /path/to/restored-private \
   --mysql-command 'mysql' \
-  --workers-stopped
+  --workers-stopped \
+  --record-job
 ```
 
-5. Compare manifest table counts, migration head and file hashes.
+5. Read the `ops_restore` platform job (`GET /platform-jobs/{id}`) and its
+   `evidence`; compare manifest table counts, migration head and file hashes.
 6. Verify accepted notifications have no payload and unknown notifications have
    no next-attempt time.
-7. Do not enable workers until database/file checks, tenant isolation and
+7. Independently re-check the restored target and decide success only by the
+   exit code of:
+
+```bash
+PYTHONPATH=Service Service/.venv/bin/python Service/scripts/backup_restore.py restore-verify --job-id <job-id>
+```
+
+A `succeeded` log line, a running job or a missing evidence file is not proof.
+8. Do not enable workers until database/file checks, tenant isolation and
    external-side-effect reconciliation are complete.
 
 ## Abort

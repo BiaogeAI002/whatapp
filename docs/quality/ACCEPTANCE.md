@@ -201,7 +201,7 @@ schedule/send/quota/report 仍不属于该子集。
 | AC21.02-H1C | P cancel/retry Domain Verification Platform Job；current-version replay、cancel race、DNS retry exhaustion、撤权和同 UUID | pending/retrying 立即取消，running 停止请求由 worker 在 DNS 前后执行；仅 DNS_RETRY_EXHAUSTED 创建唯一 child，24h 同 key 重放，source 不可变；M/S/K 401、缺权限 403、跨租户/namespace 隔离；无通用 create/delete |
 | AC21.02-I | 已有/未知 Provider external ID、真实 delivered/read、空集合、故障、连接失效与并发新状态 | 已有精确 ID 可推进并结算额度；未知、空集合、故障和连接失效保持 unknown/reconciliation_required；正文/JID 不进入 adapter 结果；不按号码/正文/时间猜 ID；启用 message worker 时零重发 |
 | AC21.02-M | outbound text unknown 且存在 reconciliation_required 预留；M 提交可信人工证据；匿名/S/K、无权限、缺头、跨租户、陈旧版本、非法证据、重复 key | 仅 MFA M + messages.reconcile 可执行；消息、quota、不可变记录、审计和幂等同事务；accepted/delivered/read consume、failed release；K 不暴露资格；跨租户 404、缺 If-Match 428、冲突/陈旧 409、非法输入 422；不重发、不调 provider、不猜 external ID |
-| AC21.03 | 从干净环境和加密备份恢复后重启任务 | 核对行数/文件 hash/权限/账单，未知发送不重放；真实耗时达批准 RPO/RTO |
+| AC21.03 | 从干净环境和加密备份恢复后重启任务 | 核对行数/文件 hash/权限/账单，未知发送不重放；恢复必须登记 `ops_restore` 平台 Job 并产出机器可读证据（源/目标库名、备份与 dump hash、起止、逐表行数、worker 停止声明、失败点）；成功=`job succeeded`+证据 `verdict=succeeded`+`checks` 全过+`restore-verify` exit 0；失败/中断落 `failed` 明确 `error_code`，不标 success、不自动重试、不复用部分目标库；控制库与目标库均 `_test`；真实耗时达批准 RPO/RTO 仍属 OPS-001 |
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
 | AC22.03 | 重复成功事件、取消后成功、模拟失败 | 同事件幂等；冲突 409；终态不复活；沙箱标识贯穿 |
