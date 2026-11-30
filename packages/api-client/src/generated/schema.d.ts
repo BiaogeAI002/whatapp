@@ -480,10 +480,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel Campaign
-         * @description F11.02 cancel：契约先行占位，只回读当前 Campaign，不改状态。
-         *
-         *     第 2 步实现 scheduled/running → paused、paused → 原状态、* → cancelled 的迁移
-         *     与 If-Match 冲突判定；此处导出锁形状供 Arch 核对，不产生行为变更。
+         * @description F11.02 cancel：非终态 → cancelled，已接受的收件人结果保留。
          */
         post: operations["cancel_campaign_api_v1_campaigns__id__cancel_post"];
         delete?: never;
@@ -503,10 +500,7 @@ export interface paths {
         put?: never;
         /**
          * Pause Campaign
-         * @description F11.02 pause：契约先行占位，只回读当前 Campaign，不改状态。
-         *
-         *     第 2 步实现 scheduled/running → paused、paused → 原状态、* → cancelled 的迁移
-         *     与 If-Match 冲突判定；此处导出锁形状供 Arch 核对，不产生行为变更。
+         * @description F11.02 pause：scheduled/running → paused；版本不符或状态不允许均为 409。
          */
         post: operations["pause_campaign_api_v1_campaigns__id__pause_post"];
         delete?: never;
@@ -526,10 +520,7 @@ export interface paths {
         put?: never;
         /**
          * Resume Campaign
-         * @description F11.02 resume：契约先行占位，只回读当前 Campaign，不改状态。
-         *
-         *     第 2 步实现 scheduled/running → paused、paused → 原状态、* → cancelled 的迁移
-         *     与 If-Match 冲突判定；此处导出锁形状供 Arch 核对，不产生行为变更。
+         * @description F11.02 resume：paused → scheduled（未来时间）或 running（立即）；版本不符 409。
          */
         post: operations["resume_campaign_api_v1_campaigns__id__resume_post"];
         delete?: never;

@@ -28,6 +28,8 @@ from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError, rowcount
 
 _AUDIENCE_LIMIT = 10_000
+# 已暂停/已取消：领取后不得继续处理，也不得把状态改回去。
+_INACTIVE_STATUSES = frozenset({"paused", "cancelled"})
 _LEASE_SECONDS = 60
 # 受众上限 10000，单次校验可能超过一个租约；按 ~1/3 租约续期，`--status` 的
 # expired_leases 才恢复成真正的「worker 死了」信号，而不是「这次校验比较久」。
@@ -574,6 +576,8 @@ def _process_claimed_validation(
                 session, tenant_id, job.initiator_id
             ):
                 raise PermissionError("initiator permission revoked")
+            # F11.02：领取后、派发前复验活动状态——暂停/取消的活动必须就地终止，
+            # 不能因为作业已入队就继续物化结果。终态活动不回写 draft。
             if (
                 campaign.status != "validating"
                 or campaign.version != expected_version
@@ -625,6 +629,8 @@ def _process_claimed_validation(
             else:
                 job.error_code = "CAMPAIGN_VALIDATION_FAILED"
             job.lease_until = None
+            # 只在活动仍处于 validating 时回退；paused/cancelled 保持原状，
+            # 否则一次失败的领取会把已取消的活动复活成 draft。
             campaign.status = "draft"
             session.commit()
     return True
