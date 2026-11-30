@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - implemented contract coverage",
     "version": "0.3.0",
-    "description": "端点总数：180 路径 / 218 操作 / 281 schemas（2026-11-30 实测 `python3 scripts/check_openapi_coverage.py` → `openapi coverage ok: 212 operations, 267 schemas`，exit 0）。Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings and F21.01-E platform runtime-log reads. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
+    "description": "端点总数：182 路径 / 220 操作 / 287 schemas（2026-11-30 实测 `python3 scripts/check_openapi_coverage.py` → `openapi coverage ok: 212 operations, 267 schemas`，exit 0）。Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings and F21.01-E platform runtime-log reads. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
   },
   "servers": [
     {
@@ -25779,6 +25779,336 @@
           }
         ]
       }
+    },
+    "/campaigns/{id}/report": {
+      "get": {
+        "operationId": "get_campaign_report_api_v1_campaigns__id__report_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SingleEnvelope_CampaignReportView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "Get Campaign Report",
+        "tags": [
+          "campaigns"
+        ]
+      }
+    },
+    "/campaigns/{id}/recipients": {
+      "get": {
+        "operationId": "list_campaign_recipients_api_v1_campaigns__id__recipients_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "suppressed",
+                    "queued",
+                    "submitting",
+                    "retry_wait",
+                    "accepted",
+                    "delivered",
+                    "read",
+                    "failed",
+                    "unknown",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEnvelope_CampaignRecipientReportView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "List Campaign Recipients",
+        "tags": [
+          "campaigns"
+        ]
+      }
     }
   },
   "components": {
@@ -35980,6 +36310,357 @@
           "trace_id"
         ],
         "title": "SingleEnvelope[VisitorReadView]",
+        "type": "object"
+      },
+      "CampaignReportCounts": {
+        "description": "selected = pending + suppressed + 九桶之和；delivered_total 是派生聚合。",
+        "properties": {
+          "accepted": {
+            "minimum": 0.0,
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "cancelled": {
+            "minimum": 0.0,
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "delivered": {
+            "minimum": 0.0,
+            "title": "Delivered",
+            "type": "integer"
+          },
+          "delivered_total": {
+            "minimum": 0.0,
+            "title": "Delivered Total",
+            "type": "integer"
+          },
+          "eligible": {
+            "minimum": 0.0,
+            "title": "Eligible",
+            "type": "integer"
+          },
+          "failed": {
+            "minimum": 0.0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "pending": {
+            "minimum": 0.0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "queued": {
+            "minimum": 0.0,
+            "title": "Queued",
+            "type": "integer"
+          },
+          "read": {
+            "minimum": 0.0,
+            "title": "Read",
+            "type": "integer"
+          },
+          "retry_wait": {
+            "minimum": 0.0,
+            "title": "Retry Wait",
+            "type": "integer"
+          },
+          "selected": {
+            "minimum": 0.0,
+            "title": "Selected",
+            "type": "integer"
+          },
+          "submitting": {
+            "minimum": 0.0,
+            "title": "Submitting",
+            "type": "integer"
+          },
+          "suppressed": {
+            "minimum": 0.0,
+            "title": "Suppressed",
+            "type": "integer"
+          },
+          "unknown": {
+            "minimum": 0.0,
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "selected",
+          "eligible",
+          "suppressed",
+          "pending",
+          "queued",
+          "submitting",
+          "retry_wait",
+          "accepted",
+          "delivered",
+          "delivered_total",
+          "read",
+          "failed",
+          "unknown",
+          "cancelled"
+        ],
+        "title": "CampaignReportCounts",
+        "type": "object"
+      },
+      "CampaignReportTimelineEventView": {
+        "properties": {
+          "attempt": {
+            "minimum": 0.0,
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "campaign_validate",
+              "campaign_dispatch"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "kind",
+          "status",
+          "attempt",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CampaignReportTimelineEventView",
+        "type": "object"
+      },
+      "CampaignReportView": {
+        "properties": {
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "campaign_status": {
+            "enum": [
+              "draft",
+              "validating",
+              "scheduled",
+              "running",
+              "paused",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Campaign Status",
+            "type": "string"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CampaignReportCounts"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignReportTimelineEventView"
+            },
+            "title": "Timeline",
+            "type": "array"
+          },
+          "timeline_truncated": {
+            "title": "Timeline Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "campaign_id",
+          "campaign_status",
+          "scheduled_at",
+          "completed",
+          "counts",
+          "timeline",
+          "timeline_truncated"
+        ],
+        "title": "CampaignReportView",
+        "type": "object"
+      },
+      "CampaignRecipientReportView": {
+        "properties": {
+          "contact_id": {
+            "format": "uuid",
+            "title": "Contact Id",
+            "type": "string"
+          },
+          "eligibility": {
+            "enum": [
+              "eligible",
+              "suppressed",
+              "pending"
+            ],
+            "title": "Eligibility",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "suppressed",
+              "queued",
+              "submitting",
+              "retry_wait",
+              "accepted",
+              "delivered",
+              "read",
+              "failed",
+              "unknown",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Updated At"
+          },
+          "step": {
+            "minimum": 1.0,
+            "title": "Step",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contact_id",
+          "step",
+          "eligibility",
+          "status"
+        ],
+        "title": "CampaignRecipientReportView",
+        "type": "object"
+      },
+      "SingleEnvelope_CampaignReportView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CampaignReportView"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "trace_id"
+        ],
+        "title": "SingleEnvelope[CampaignReportView]",
+        "type": "object"
+      },
+      "ListEnvelope_CampaignRecipientReportView_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignRecipientReportView"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "page",
+          "trace_id"
+        ],
+        "title": "ListEnvelope[CampaignRecipientReportView]",
         "type": "object"
       }
     },
