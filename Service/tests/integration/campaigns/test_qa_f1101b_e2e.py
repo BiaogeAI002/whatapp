@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.integrations.providers.base import ProviderSendResult
 from app.modules.campaigns import dispatch
-from app.modules.campaigns.models import CampaignRecipient
+from app.modules.campaigns.models import Campaign, CampaignRecipient
 from app.modules.campaigns.validation import process_next_campaign_validation
 from app.modules.contacts.models import ConsentEvent
 from app.modules.conversations import outbound
@@ -175,6 +175,10 @@ def test_f1101b_full_chain(client, db_engine, campaign_setup):
     assert job["status"] == "succeeded", job
     validation_url = job["result_resource"]["url"]
     view = client.get(validation_url, headers=ORIGIN).json()["data"]
+    print(
+        f"VALIDATE job={job['status']} eligible={view['eligible_count']} "
+        f"suppressed={view['suppressed_count']} token_len={len(view['validation_token'])}"
+    )
     assert view["eligible_count"] > 0
 
     scheduled_at = (_now() - timedelta(minutes=1)).isoformat() + "Z"
@@ -186,6 +190,10 @@ def test_f1101b_full_chain(client, db_engine, campaign_setup):
     assert scheduled.status_code == 200, scheduled.text
     assert scheduled.json()["data"]["status"] == "scheduled"
     assert scheduled.json()["data"]["version"] == campaign["version"] + 1
+    print(
+        f"SCHEDULE status={scheduled.json()['data']['status']} "
+        f"version={scheduled.json()['data']['version']}"
+    )
 
     with Session(db_engine) as session:
         jobs = list(
@@ -222,6 +230,10 @@ def test_f1101b_full_chain(client, db_engine, campaign_setup):
         )
     # 原先 DISPATCHED 诊断行的断言化：每个 eligible 收件人都回写了 message_id。
     assert recipient_links == len(rows)
+    print(
+        f"DISPATCHED messages={len(rows)} status={sorted({r.status for r in rows})} "
+        f"kind={sorted({r.kind for r in rows})} recipient_msg_linked={recipient_links}"
+    )
     assert len(rows) == view["eligible_count"]
     assert all(row.status == "queued" and row.kind == "template" for row in rows)
     assert all(row.purpose == "marketing" for row in rows)
@@ -249,6 +261,11 @@ def test_f1101b_full_chain(client, db_engine, campaign_setup):
         )
     assert all(row.status == "accepted" for row in sent_rows), [r.status for r in sent_rows]
     assert len(adapter.calls) == len(rows)
+    print(
+        f"OUTBOUND statuses={sorted({r.status for r in sent_rows})} "
+        f"error_codes={sorted({str(r.error_code) for r in sent_rows})} "
+        f"adapter_calls={len(adapter.calls)}"
+    )
 
     # 重启不重发：把同一 Job 重新置回可领取，再驱动一次派发 worker。
     with db_engine.begin() as connection:
@@ -274,6 +291,10 @@ def test_f1101b_full_chain(client, db_engine, campaign_setup):
         ).all()
     assert len(replay) == len(rows)
     assert all(count == 1 for _, count in replay)
+    print(
+        f"RESTART_REPLAY per_client_id={[(cid, n) for cid, n in replay]} "
+        f"total={sum(n for _, n in replay)}"
+    )
 
 
 def _schedule_chain(client, setup):
@@ -291,7 +312,11 @@ def _schedule_chain(client, setup):
             },
             "recipient_filter": {"tags": ["vip"]},
         },
-        headers={**ORIGIN, "X-CSRF-Token": actor["csrf"], "Idempotency-Key": f"qa-gate-{uuid.uuid4()}"},
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": actor["csrf"],
+            "Idempotency-Key": f"qa-gate-{uuid.uuid4()}",
+        },
     )
     assert created.status_code == 201, created.text
     campaign = created.json()["data"]
@@ -514,3 +539,96 @@ def test_f1101b_resume_future_scheduled_at_gate(client, db_engine, campaign_setu
         ).scalar_one()
     print(f"RESUME_FUTURE_AFTER_DUE messages={after}")
     assert after > 0
+
+
+def test_f1101b_cancel_within_live_lease_settles_on_reclaim(client, db_engine, campaign_setup):
+    """有效租约内取消 -> 租约过期后重领一次：Job cancelled、活动仍 cancelled、零 Message。
+
+    回归 b472155 的修复点：领取不再按 campaign.status 过滤，否则这类 Job 会永久卡在
+    running（cancel 对有效租约只写取消意图，持锁 worker 若已死亡就没人收口）。
+    """
+    setup = campaign_setup
+    tenant_id = setup["tenant"]["id"]
+    _prepare(db_engine, setup)
+    actor, campaign, view = _schedule_chain(client, setup)
+    campaign_id = campaign["id"]
+    past = (_now() - timedelta(minutes=1)).isoformat() + "Z"
+    scheduled = client.post(
+        f"/api/v1/campaigns/{campaign_id}/schedule",
+        json={"validation_token": view["validation_token"], "scheduled_at": past},
+        headers=_headers(actor, version=campaign["version"]),
+    )
+    assert scheduled.status_code == 200, scheduled.text
+    version = scheduled.json()["data"]["version"]
+
+    # 先领一次且不执行批次：Job 进入 running 并持有有效租约（模拟持锁 worker）。
+    claimed = dispatch.claim_next_dispatch()
+    assert claimed is not None
+    job_id = claimed[1]
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+        ).scalar_one()
+        assert job.status == "running"
+        assert job.lease_until is not None
+        lease_live = job.lease_until > _now()
+
+    # 有效租约内取消：只写取消意图，Job 保持 running，活动立即 cancelled，零消息。
+    cancelled = client.post(
+        f"/api/v1/campaigns/{campaign_id}/cancel",
+        headers=_headers(actor, version=version),
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    with Session(db_engine) as session:
+        campaign_row = session.get(Campaign, (tenant_id, campaign_id))
+        job = session.execute(
+            select(JobRun).where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+        ).scalar_one()
+        messages = session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.tenant_id == tenant_id, Message.business_basis_id == campaign_id)
+        ).scalar_one()
+        intent = (job.status, job.cancel_requested_at is not None, job.lease_until is not None)
+    print(
+        f"CANCEL_WITHIN_LEASE http={cancelled.status_code} campaign={campaign_row.status} "
+        f"version={campaign_row.version} job={intent[0]} cancel_intent={intent[1]} "
+        f"lease_live={lease_live} messages={messages}"
+    )
+    assert lease_live is True
+    assert cancelled.json()["data"]["status"] == "cancelled"
+    assert intent == ("running", True, True)
+    assert messages == 0
+
+    # 租约拨到过期：等价于持锁 worker 已死，等待被重领收口。
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET lease_until=NOW(6)-INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": tenant_id, "id": job_id},
+        )
+
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        campaign_row = session.get(Campaign, (tenant_id, campaign_id))
+        job = session.execute(
+            select(JobRun).where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+        ).scalar_one()
+        messages = session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.tenant_id == tenant_id, Message.business_basis_id == campaign_id)
+        ).scalar_one()
+        settled = (job.status, job.error_code, job.lease_until, campaign_row.status)
+    print(
+        f"CANCEL_SETTLED_ON_RECLAIM job={settled[0]} error_code={settled[1]} "
+        f"lease_until={settled[2]} campaign={settled[3]} messages={messages}"
+    )
+    assert settled == ("cancelled", None, None, "cancelled")
+    assert messages == 0
+
+    # 收口后不可被再次领取（不会有幽灵批次）。
+    assert dispatch.process_next_dispatch(_settings()) is False
