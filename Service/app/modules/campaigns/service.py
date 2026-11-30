@@ -738,7 +738,14 @@ def pause_campaign(
             )
         row.status = "paused"
         row.version += 1
-        _sync_dispatch_expected_version(session, row)
+        # SM06：pause 在同一事务把 Job park 到 retrying + CAMPAIGN_PAUSED、
+        # 清租约、next_retry_at=null，并把 generation+1 使在跑的 worker 立即失效。
+        _park_dispatch_job(
+            session,
+            row,
+            error_code="CAMPAIGN_PAUSED",
+            next_retry_at=None,
+        )
         session.commit()
         return _view(row)
 
@@ -794,7 +801,15 @@ def resume_campaign(
             row.scheduled_at = target_at
         row.authorized_by = authorized_by
         row.version += 1
-        _sync_dispatch_expected_version(session, row)
+        # SM06：resume 复用同一 Job，next_retry_at 按新 scheduled_at（未来）或 now。
+        _park_dispatch_job(
+            session,
+            row,
+            error_code=None,
+            next_retry_at=(
+                row.scheduled_at if row.status == "scheduled" else now()
+            ),
+        )
         session.commit()
         return _view(row)
 
@@ -916,6 +931,26 @@ def _ensure_dispatch_job(
         job.cancel_requested_at = None
         job.cancel_requested_by = None
     return job
+
+
+def _park_dispatch_job(
+    session: Any,
+    campaign: Campaign,
+    *,
+    error_code: str | None,
+    next_retry_at: Any,
+) -> None:
+    """把 dispatch Job 停在 retrying：清租约、generation+1，让在跑的 worker 丢代。"""
+
+    job = _dispatch_job(session, tenant_id=campaign.tenant_id, campaign_id=campaign.id)
+    if job is None or job.status not in {"pending", "retrying", "running"}:
+        return
+    job.status = "retrying"
+    job.error_code = error_code
+    job.lease_until = None
+    job.next_retry_at = next_retry_at
+    job.lease_generation += 1
+    job.expected_resource_version = campaign.version
 
 
 def _sync_dispatch_expected_version(session: Any, campaign: Campaign) -> None:
