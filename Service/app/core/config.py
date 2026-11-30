@@ -4,6 +4,7 @@ import base64
 import binascii
 import os
 import re
+import uuid
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -39,6 +40,16 @@ class Settings(BaseSettings):
     domain_verification_dns_port: int = 53
     domain_verification_dns_timeout_seconds: float = 5.0
     public_app_base_url: str = "http://127.0.0.1:5173"
+    # F07.01-B 公开访客最小闭环（DEC08-B）：默认关闭；开启需用户明示并绑定单租户+站点。
+    web_support_public_enabled: bool = False
+    web_support_public_tenant_id: str | None = None
+    web_support_public_site_slug: str | None = None
+    web_support_public_token_ttl_seconds: int = 86400
+    web_support_public_issue_per_minute_per_ip: int = 10
+    web_support_public_issue_per_minute_per_site: int = 120
+    web_support_public_resume_per_minute: int = 10
+    web_support_public_message_per_minute: int = 30
+    web_support_public_read_per_minute: int = 60
     # F07.03：DEC07 只放行 mock 供应商；真实供应商待合同，默认不启用。
     translation_provider: str = "disabled"
     translation_timeout_seconds: float = 5.0
@@ -129,6 +140,28 @@ class Settings(BaseSettings):
     def _translation_timeout_must_be_bounded(cls, value: float) -> float:
         if not 0.1 <= value <= 300:
             raise ValueError("translation_timeout_seconds must be 0.1..300")
+        return value
+
+    @model_validator(mode="after")
+    def _public_web_support_config(self) -> "Settings":
+        if self.web_support_public_enabled:
+            tenant = self.web_support_public_tenant_id
+            if not tenant:
+                raise ValueError("WEB_SUPPORT_PUBLIC_TENANT_ID 必填")
+            try:
+                uuid.UUID(tenant)
+            except ValueError as exc:
+                raise ValueError("WEB_SUPPORT_PUBLIC_TENANT_ID 必须是 UUID") from exc
+            slug = self.web_support_public_site_slug or ""
+            if not 1 <= len(slug) <= 80:
+                raise ValueError("WEB_SUPPORT_PUBLIC_SITE_SLUG 长度必须 1..80")
+        return self
+
+    @field_validator("web_support_public_token_ttl_seconds")
+    @classmethod
+    def _public_token_ttl_bounded(cls, value: int) -> int:
+        if not 300 <= value <= 2592000:
+            raise ValueError("web_support_public_token_ttl_seconds must be 300..2592000")
         return value
 
     @field_validator("clamav_port")
