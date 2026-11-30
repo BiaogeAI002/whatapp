@@ -23,7 +23,7 @@ class VisitorSessionView(BaseModel):
     privacy_version: str
 
 
-class VisitorConversationView(BaseModel):
+class PublicVisitorConversationView(BaseModel):
     id: UUID
     status: Literal["open", "assigned", "waiting", "resolved", "closed"]
     last_message_seq: int = Field(ge=0)
@@ -31,7 +31,7 @@ class VisitorConversationView(BaseModel):
     created_at: datetime
 
 
-class VisitorMessageView(BaseModel):
+class PublicVisitorMessageView(BaseModel):
     seq: int = Field(ge=1)
     sender_type: Literal["visitor", "member"]
     text: str
@@ -39,13 +39,13 @@ class VisitorMessageView(BaseModel):
 
 
 class VisitorInquiryView(BaseModel):
-    conversation: VisitorConversationView
-    message: VisitorMessageView
+    conversation: PublicVisitorConversationView
+    message: PublicVisitorMessageView
 
 
 class VisitorTimelineView(BaseModel):
-    conversation: VisitorConversationView
-    messages: list[VisitorMessageView]
+    conversation: PublicVisitorConversationView
+    messages: list[PublicVisitorMessageView]
     next_after_seq: int | None
 
 

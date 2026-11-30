@@ -5289,7 +5289,7 @@ export interface components {
         /** ListEnvelope[VisitorConversationView] */
         ListEnvelope_VisitorConversationView_: {
             /** Data */
-            data: components["schemas"]["app__modules__web_support__schemas__VisitorConversationView"][];
+            data: components["schemas"]["VisitorConversationView"][];
             page: components["schemas"]["PageMeta"];
             /** Trace Id */
             trace_id: string;
@@ -5297,7 +5297,7 @@ export interface components {
         /** ListEnvelope[VisitorMessageView] */
         ListEnvelope_VisitorMessageView_: {
             /** Data */
-            data: components["schemas"]["app__modules__web_support__schemas__VisitorMessageView"][];
+            data: components["schemas"]["VisitorMessageView"][];
             page: components["schemas"]["PageMeta"];
             /** Trace Id */
             trace_id: string;
@@ -6197,6 +6197,45 @@ export interface components {
             /** Secret Configured */
             secret_configured: boolean;
         };
+        /** PublicVisitorConversationView */
+        PublicVisitorConversationView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Message At */
+            last_message_at: string | null;
+            /** Last Message Seq */
+            last_message_seq: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "assigned" | "waiting" | "resolved" | "closed";
+        };
+        /** PublicVisitorMessageView */
+        PublicVisitorMessageView: {
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Sender Type
+             * @enum {string}
+             */
+            sender_type: "visitor" | "member";
+            /** Seq */
+            seq: number;
+            /** Text */
+            text: string;
+        };
         /** QuickReplyView */
         QuickReplyView: {
             /** Body */
@@ -6831,6 +6870,12 @@ export interface components {
             /** Trace Id */
             trace_id: string;
         };
+        /** SingleEnvelope[PublicVisitorMessageView] */
+        SingleEnvelope_PublicVisitorMessageView_: {
+            data: components["schemas"]["PublicVisitorMessageView"];
+            /** Trace Id */
+            trace_id: string;
+        };
         /** SingleEnvelope[QuickReplyView] */
         SingleEnvelope_QuickReplyView_: {
             data: components["schemas"]["QuickReplyView"];
@@ -6931,13 +6976,19 @@ export interface components {
         };
         /** SingleEnvelope[VisitorConversationView] */
         SingleEnvelope_VisitorConversationView_: {
-            data: components["schemas"]["app__modules__web_support__schemas__VisitorConversationView"];
+            data: components["schemas"]["VisitorConversationView"];
             /** Trace Id */
             trace_id: string;
         };
         /** SingleEnvelope[VisitorInquiryView] */
         SingleEnvelope_VisitorInquiryView_: {
             data: components["schemas"]["VisitorInquiryView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[VisitorMessageView] */
+        SingleEnvelope_VisitorMessageView_: {
+            data: components["schemas"]["VisitorMessageView"];
             /** Trace Id */
             trace_id: string;
         };
@@ -7243,124 +7294,8 @@ export interface components {
              */
             service_version: string;
         };
-        /** VisitorInquiryView */
-        VisitorInquiryView: {
-            conversation: components["schemas"]["app__modules__web_support__public_schemas__VisitorConversationView"];
-            message: components["schemas"]["app__modules__web_support__public_schemas__VisitorMessageView"];
-        };
-        /** VisitorMessageCreate */
-        VisitorMessageCreate: {
-            /**
-             * Client Message Id
-             * Format: uuid
-             */
-            client_message_id: string;
-            /** Text */
-            text: string;
-        };
-        /** VisitorReadRequest */
-        VisitorReadRequest: {
-            /** Through Seq */
-            through_seq: number;
-        };
-        /** VisitorReadView */
-        VisitorReadView: {
-            /** Read Seq */
-            read_seq: number;
-        };
-        /** VisitorSessionView */
-        VisitorSessionView: {
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /** Privacy Version */
-            privacy_version: string;
-            /**
-             * Session Id
-             * Format: uuid
-             */
-            session_id: string;
-            /** Token */
-            token: string;
-            /**
-             * Token Type
-             * @default Bearer
-             * @constant
-             */
-            token_type: "Bearer";
-        };
-        /** VisitorTimelineView */
-        VisitorTimelineView: {
-            conversation: components["schemas"]["app__modules__web_support__public_schemas__VisitorConversationView"];
-            /** Messages */
-            messages: components["schemas"]["app__modules__web_support__public_schemas__VisitorMessageView"][];
-            /** Next After Seq */
-            next_after_seq: number | null;
-        };
-        /** WebhookAck */
-        WebhookAck: {
-            /**
-             * Ok
-             * @default true
-             * @constant
-             */
-            ok: true;
-        };
-        /** SingleEnvelope[VisitorMessageView] */
-        app__contracts__schemas__SingleEnvelope_VisitorMessageView___1: {
-            data: components["schemas"]["app__modules__web_support__schemas__VisitorMessageView"];
-            /** Trace Id */
-            trace_id: string;
-        };
-        /** SingleEnvelope[VisitorMessageView] */
-        app__contracts__schemas__SingleEnvelope_VisitorMessageView___2: {
-            data: components["schemas"]["app__modules__web_support__public_schemas__VisitorMessageView"];
-            /** Trace Id */
-            trace_id: string;
-        };
         /** VisitorConversationView */
-        app__modules__web_support__public_schemas__VisitorConversationView: {
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Last Message At */
-            last_message_at: string | null;
-            /** Last Message Seq */
-            last_message_seq: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "open" | "assigned" | "waiting" | "resolved" | "closed";
-        };
-        /** VisitorMessageView */
-        app__modules__web_support__public_schemas__VisitorMessageView: {
-            /**
-             * Occurred At
-             * Format: date-time
-             */
-            occurred_at: string;
-            /**
-             * Sender Type
-             * @enum {string}
-             */
-            sender_type: "visitor" | "member";
-            /** Seq */
-            seq: number;
-            /** Text */
-            text: string;
-        };
-        /** VisitorConversationView */
-        app__modules__web_support__schemas__VisitorConversationView: {
+        VisitorConversationView: {
             /** Assignee Id */
             assignee_id: string | null;
             /** Hidden Before Seq */
@@ -7397,8 +7332,23 @@ export interface components {
              */
             visitor_session_id: string;
         };
+        /** VisitorInquiryView */
+        VisitorInquiryView: {
+            conversation: components["schemas"]["PublicVisitorConversationView"];
+            message: components["schemas"]["PublicVisitorMessageView"];
+        };
+        /** VisitorMessageCreate */
+        VisitorMessageCreate: {
+            /**
+             * Client Message Id
+             * Format: uuid
+             */
+            client_message_id: string;
+            /** Text */
+            text: string;
+        };
         /** VisitorMessageView */
-        app__modules__web_support__schemas__VisitorMessageView: {
+        VisitorMessageView: {
             /**
              * Client Message Id
              * Format: uuid
@@ -7435,6 +7385,56 @@ export interface components {
             text: string;
             /** Version */
             version: number;
+        };
+        /** VisitorReadRequest */
+        VisitorReadRequest: {
+            /** Through Seq */
+            through_seq: number;
+        };
+        /** VisitorReadView */
+        VisitorReadView: {
+            /** Read Seq */
+            read_seq: number;
+        };
+        /** VisitorSessionView */
+        VisitorSessionView: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Privacy Version */
+            privacy_version: string;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Token */
+            token: string;
+            /**
+             * Token Type
+             * @default Bearer
+             * @constant
+             */
+            token_type: "Bearer";
+        };
+        /** VisitorTimelineView */
+        VisitorTimelineView: {
+            conversation: components["schemas"]["PublicVisitorConversationView"];
+            /** Messages */
+            messages: components["schemas"]["PublicVisitorMessageView"][];
+            /** Next After Seq */
+            next_after_seq: number | null;
+        };
+        /** WebhookAck */
+        WebhookAck: {
+            /**
+             * Ok
+             * @default true
+             * @constant
+             */
+            ok: true;
         };
     };
     responses: never;
@@ -30074,7 +30074,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__contracts__schemas__SingleEnvelope_VisitorMessageView___1"];
+                    "application/json": components["schemas"]["SingleEnvelope_VisitorMessageView_"];
                 };
             };
             /** @description Successful Response */
@@ -30083,7 +30083,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__contracts__schemas__SingleEnvelope_VisitorMessageView___1"];
+                    "application/json": components["schemas"]["SingleEnvelope_VisitorMessageView_"];
                 };
             };
             /** @description Bad Request */
@@ -30852,13 +30852,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__contracts__schemas__SingleEnvelope_VisitorMessageView___2"];
+                    "application/json": components["schemas"]["SingleEnvelope_PublicVisitorMessageView_"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_PublicVisitorMessageView_"];
                 };
             };
             /** @description Unauthorized */
@@ -30972,8 +30981,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_VisitorInquiryView_"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

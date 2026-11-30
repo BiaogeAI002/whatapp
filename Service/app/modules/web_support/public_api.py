@@ -1,6 +1,6 @@
 """F07.01-B 公开访客 6 条端点（Bearer V、无 Cookie、默认关闭 404）。"""
 
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import HTTPBearer
@@ -90,9 +90,16 @@ def resume_visitor_session(request: Request, response: Response):
 
 @router.post(
     "/public/inquiries",
+    status_code=201,
     response_model=SingleEnvelope[sch.VisitorInquiryView],
     dependencies=[Depends(_enabled), Depends(_visitor_scheme)],
-    responses=ERROR_RESPONSES,
+    responses=cast(
+        dict[int | str, dict[str, Any]],
+        {
+            200: {"model": SingleEnvelope[sch.VisitorInquiryView]},
+            **ERROR_RESPONSES,
+        },
+    ),
 )
 def create_public_inquiry(
     body: sch.VisitorMessageCreate,
@@ -135,9 +142,16 @@ def list_public_messages(
 
 @router.post(
     "/public/conversations/{conversation_id}/messages",
-    response_model=SingleEnvelope[sch.VisitorMessageView],
+    status_code=201,
+    response_model=SingleEnvelope[sch.PublicVisitorMessageView],
     dependencies=[Depends(_enabled), Depends(_visitor_scheme)],
-    responses=ERROR_RESPONSES,
+    responses=cast(
+        dict[int | str, dict[str, Any]],
+        {
+            200: {"model": SingleEnvelope[sch.PublicVisitorMessageView]},
+            **ERROR_RESPONSES,
+        },
+    ),
 )
 def post_public_message(
     conversation_id: str,
