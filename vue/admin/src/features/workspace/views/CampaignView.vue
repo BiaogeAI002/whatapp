@@ -80,7 +80,11 @@ async function loadConnectionCapabilities(id: string) {
   }
 }
 
-watch(connectionId, id => void loadConnectionCapabilities(id), { immediate: true })
+const capabilityChecked = ref(false)
+async function checkMediaCapability() {
+  capabilityChecked.value = true
+  await loadConnectionCapabilities(connectionId.value)
+}
 
 function openSchedule(row: CampaignView) {
   scheduleTarget.value = row
@@ -788,6 +792,18 @@ onMounted(() => {
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
+
+    <div v-if="canEdit" style="display: flex; align-items: center; gap: 10px; margin-top: 16px">
+      <el-button
+        data-test="check-media-capability"
+        @click="checkMediaCapability"
+      >
+        检查连接媒体能力
+      </el-button>
+      <span style="color: var(--el-text-color-secondary); font-size: 13px">
+        当前 send_media：{{ presetMediaCapability }}
+      </span>
+    </div>
 
     <ContentPresetPanel
       v-if="canEdit"
