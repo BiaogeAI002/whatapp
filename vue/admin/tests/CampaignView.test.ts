@@ -698,6 +698,9 @@ describe('CampaignView 状态流转控制', () => {
     const wrapper = render()
     await flushPromises()
 
+    const pausedRowText = campaignRows(wrapper)[0]!.text()
+    expect(pausedRowText).toContain('按原计划时间恢复')
+
     await wrapper.get('[data-test="resume-campaign"]').trigger('click')
     await flushPromises()
 
@@ -715,6 +718,53 @@ describe('CampaignView 状态流转控制', () => {
     expect(rowText).toContain('7')
     expect(wrapper.find('[data-test="pause-campaign"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="resume-hint"]').exists()).toBe(false)
+  })
+
+  it('任一操作进行中时，其他行的流转按钮同样禁用', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([
+        campaignRow({ id: 'c-one', status: 'scheduled', version: 5 }),
+        campaignRow({ id: 'c-two', status: 'scheduled', version: 6 }),
+      ]),
+    )
+    let resolveRequest!: (value: unknown) => void
+    const pending = new Promise(resolve => {
+      resolveRequest = resolve
+    })
+    const request = vi.spyOn(api, 'request').mockReturnValue(pending as never)
+    const wrapper = render()
+    await flushPromises()
+
+    await campaignRows(wrapper)[0]!
+      .find('[data-test="pause-campaign"]')
+      .trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledTimes(1)
+    const firstRow = campaignRows(wrapper)[0]!
+    const secondRow = campaignRows(wrapper)[1]!
+    expect(
+      firstRow.find('[data-test="pause-campaign"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(
+      secondRow.find('[data-test="pause-campaign"]').attributes('disabled'),
+    ).toBeDefined()
+    expect(
+      secondRow.find('[data-test="cancel-campaign"]').attributes('disabled'),
+    ).toBeDefined()
+
+    resolveRequest({
+      data: campaignRow({ id: 'c-one', status: 'paused', version: 6 }),
+      trace_id: 'campaign-control',
+    })
+    await flushPromises()
+
+    expect(
+      campaignRows(wrapper)[1]!
+        .find('[data-test="pause-campaign"]')
+        .attributes('disabled'),
+    ).toBeUndefined()
   })
 
   it('取消 scheduled 活动：成功回写 cancelled，终态不再显示任何流转按钮', async () => {

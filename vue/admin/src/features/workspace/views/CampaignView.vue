@@ -649,7 +649,7 @@ onMounted(() => {
               link
               type="warning"
               data-test="pause-campaign"
-              :disabled="controlling === row.id || submitting"
+              :disabled="controlling !== null || submitting"
               @click="controlCampaign(row, 'pause')"
             >
               暂停
@@ -659,17 +659,24 @@ onMounted(() => {
               link
               type="success"
               data-test="resume-campaign"
-              :disabled="controlling === row.id || submitting"
+              :disabled="controlling !== null || submitting"
               @click="controlCampaign(row, 'resume')"
             >
               恢复
             </el-button>
+            <span
+              v-if="canEdit && canResume(row)"
+              class="campaign-resume-hint"
+              data-test="resume-hint"
+            >
+              按原计划时间恢复
+            </span>
             <el-button
               v-if="canEdit && canCancel(row)"
               link
               type="danger"
               data-test="cancel-campaign"
-              :disabled="controlling === row.id || submitting"
+              :disabled="controlling !== null || submitting"
               @click="controlCampaign(row, 'cancel')"
             >
               取消
