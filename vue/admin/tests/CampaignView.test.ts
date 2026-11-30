@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import {
+  ApiError,
   api,
   type CampaignView,
   type ConnectionView,
@@ -632,5 +633,245 @@ describe('CampaignView', () => {
       wrapper.find('[data-test="validate-campaign"]').attributes('disabled'),
     ).toBeDefined()
     expect(wrapper.find('[data-test="preview-next"]').exists()).toBe(false)
+  })
+})
+
+describe('CampaignView 状态流转控制', () => {
+  function campaignRow(overrides: Partial<CampaignView> = {}): CampaignView {
+    return { ...campaign, ...overrides }
+  }
+
+  function campaignPage(rows: CampaignView[]) {
+    return {
+      data: rows,
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'campaigns',
+    }
+  }
+
+  function campaignRows(wrapper: ReturnType<typeof mount>) {
+    return wrapper
+      .get('[data-test="campaign-table"]')
+      .findAll('tbody tr')
+  }
+
+  function mockControlResponse(row: CampaignView) {
+    return vi
+      .spyOn(api, 'request')
+      .mockResolvedValue({ data: row, trace_id: 'campaign-control' } as never)
+  }
+
+  it('暂停 scheduled 活动：If-Match 带当前版本，成功后只替换该行', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([campaignRow({ status: 'scheduled', version: 5 })]),
+    )
+    const request = mockControlResponse(
+      campaignRow({ status: 'paused', version: 6 }),
+    )
+    const wrapper = render()
+    await flushPromises()
+    const listCalls = vi.mocked(api.listCampaigns).mock.calls.length
+
+    await wrapper.get('[data-test="pause-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/campaigns/campaign-1/pause',
+      { method: 'POST' },
+      { csrf: true, ifMatch: '"5"' },
+    )
+    const rowText = campaignRows(wrapper)[0]!.text()
+    expect(rowText).toContain('paused')
+    expect(rowText).toContain('6')
+    expect(wrapper.find('[data-test="pause-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(true)
+    expect(api.listCampaigns).toHaveBeenCalledTimes(listCalls)
+  })
+
+  it('恢复 paused 活动：请求体带 scheduled_at 且 If-Match 用最新版本', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([campaignRow({ status: 'paused', version: 6 })]),
+    )
+    const request = mockControlResponse(
+      campaignRow({ status: 'running', version: 7 }),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="resume-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/campaigns/campaign-1/resume',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduled_at: null }),
+      },
+      { csrf: true, ifMatch: '"6"' },
+    )
+    const rowText = campaignRows(wrapper)[0]!.text()
+    expect(rowText).toContain('running')
+    expect(rowText).toContain('7')
+    expect(wrapper.find('[data-test="pause-campaign"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(false)
+  })
+
+  it('取消 scheduled 活动：成功回写 cancelled，终态不再显示任何流转按钮', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([campaignRow({ status: 'scheduled', version: 5 })]),
+    )
+    const request = mockControlResponse(
+      campaignRow({ status: 'cancelled', version: 6 }),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="cancel-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/campaigns/campaign-1/cancel',
+      { method: 'POST' },
+      { csrf: true, ifMatch: '"5"' },
+    )
+    const rowText = campaignRows(wrapper)[0]!.text()
+    expect(rowText).toContain('cancelled')
+    expect(rowText).toContain('6')
+    expect(wrapper.find('[data-test="pause-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="cancel-campaign"]').exists()).toBe(false)
+  })
+
+  it('版本陈旧 409：展示可读提示并自动刷新为服务端最新状态', async () => {
+    vi.mocked(api.listCampaigns)
+      .mockResolvedValueOnce(
+        campaignPage([campaignRow({ status: 'scheduled', version: 5 })]),
+      )
+      .mockResolvedValueOnce(
+        campaignPage([campaignRow({ status: 'running', version: 9 })]),
+      )
+    vi.spyOn(api, 'request').mockRejectedValue(
+      new ApiError('VERSION_CONFLICT', '活动版本已变化', 409) as never,
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="pause-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('活动版本已变化，正在刷新最新状态，请重试')
+    expect(api.listCampaigns).toHaveBeenCalledTimes(2)
+    const rowText = campaignRows(wrapper)[0]!.text()
+    expect(rowText).toContain('running')
+    expect(rowText).toContain('9')
+    expect(wrapper.text()).toContain('营销活动')
+  })
+
+  it('非法状态 409：提示当前状态不允许，行数据保持服务端原值', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([campaignRow({ status: 'scheduled', version: 5 })]),
+    )
+    const request = vi
+      .spyOn(api, 'request')
+      .mockRejectedValue(
+        new ApiError('STATE_CONFLICT', '只有已排期或发送中的活动可以暂停', 409) as never,
+      )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="pause-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('当前状态不允许该操作，请刷新页面后重试')
+    expect(api.listCampaigns).toHaveBeenCalledTimes(1)
+    const rowText = campaignRows(wrapper)[0]!.text()
+    expect(rowText).toContain('scheduled')
+    expect(rowText).toContain('5')
+  })
+
+  it('缺少 If-Match 的 428：提示前置条件缺失且不重复提交', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([campaignRow({ status: 'scheduled', version: 5 })]),
+    )
+    const request = vi
+      .spyOn(api, 'request')
+      .mockRejectedValue(
+        new ApiError('PRECONDITION_REQUIRED', '缺少 If-Match', 428) as never,
+      )
+    const wrapper = render()
+    await flushPromises()
+
+    await wrapper.get('[data-test="pause-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('缺少版本前置条件，操作未提交，请刷新后重试')
+    expect(wrapper.text()).toContain('营销活动')
+    expect(api.listCampaigns).toHaveBeenCalledTimes(1)
+  })
+
+  it('按状态只渲染允许的操作：终态无流转按钮，draft 只能取消', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([
+        campaignRow({ id: 'c-draft', status: 'draft', version: 1 }),
+        campaignRow({ id: 'c-validating', status: 'validating', version: 2 }),
+        campaignRow({ id: 'c-scheduled', status: 'scheduled', version: 3 }),
+        campaignRow({ id: 'c-running', status: 'running', version: 4 }),
+        campaignRow({ id: 'c-paused', status: 'paused', version: 5 }),
+        campaignRow({ id: 'c-cancelled', status: 'cancelled', version: 6 }),
+        campaignRow({ id: 'c-completed', status: 'completed', version: 7 }),
+      ]),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    const rows = campaignRows(wrapper)
+    const has = (index: number, test: string) =>
+      rows[index]!.find(`[data-test="${test}"]`).exists()
+
+    expect(has(0, 'pause-campaign')).toBe(false)
+    expect(has(0, 'resume-campaign')).toBe(false)
+    expect(has(0, 'cancel-campaign')).toBe(true)
+    expect(has(1, 'pause-campaign')).toBe(false)
+    expect(has(1, 'cancel-campaign')).toBe(true)
+    expect(has(2, 'pause-campaign')).toBe(true)
+    expect(has(2, 'resume-campaign')).toBe(false)
+    expect(has(2, 'cancel-campaign')).toBe(true)
+    expect(has(3, 'pause-campaign')).toBe(true)
+    expect(has(3, 'cancel-campaign')).toBe(true)
+    expect(has(4, 'resume-campaign')).toBe(true)
+    expect(has(4, 'pause-campaign')).toBe(false)
+    expect(has(4, 'cancel-campaign')).toBe(true)
+    expect(has(5, 'pause-campaign')).toBe(false)
+    expect(has(5, 'resume-campaign')).toBe(false)
+    expect(has(5, 'cancel-campaign')).toBe(false)
+    expect(has(6, 'pause-campaign')).toBe(false)
+    expect(has(6, 'cancel-campaign')).toBe(false)
+  })
+
+  it('只有 campaigns.read 的成员看不到任何流转按钮', async () => {
+    vi.mocked(authStore.initialize).mockImplementationOnce(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['campaigns.read'],
+          member: { id: 'reader-1', organization_id: null },
+        },
+      })
+    })
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([campaignRow({ status: 'scheduled', version: 5 })]),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    const request = vi.spyOn(api, 'request')
+    expect(wrapper.text()).toContain('Spring campaign')
+    expect(wrapper.find('[data-test="pause-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="cancel-campaign"]').exists()).toBe(false)
+    expect(request).not.toHaveBeenCalled()
   })
 })
