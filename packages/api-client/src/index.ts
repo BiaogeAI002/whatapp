@@ -92,6 +92,7 @@ export {
   type CreateCampaignRequest,
   type PatchCampaignRequest,
   type CampaignReportView,
+  type CampaignScheduleRequest,
   type CampaignRecipientReportView,
   type CampaignView,
   type CampaignContentPresetSnapshotView,
