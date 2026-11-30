@@ -21,7 +21,7 @@
 | 409 | 203 | **94**（hard 92 + qualified 2） | **91** | **3**（**竞态待独立验证 1 / 产品面不可构造 2**；excluded 1 格不入分母，见 §0.4） | **仅这 94 个能**（含 qualified 2 格）；且须分清版本冲突/业务冲突 |
 | 422 | 205 | **182** | **182** | 0 | **能，但只当「请求形状」门禁** |
 
-**这就是当前口径的实际值**：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**v11**，仓库内脚本 sha `f5a327d4793902fd00a644a41d41bd76a0ad6df476955cce1a10da1387b5a083`、1149 行；qualified 台账 `docs/quality/negative-coverage-qualified.json` sha `ca54fbba3419c762b4b40457ea69b694fcef2a9c4e70da2675bd48ca869d67a9`）在 `fced49c` 上现跑（本文作者；六行与 `fced49c` 逐位相同，三栏因 §303 登记 404 四格而变化，EXIT=0）。**三栏：404 `hard 124 / qualified 4`（§303 登记，gap 4 挂账不消）、409 `hard 92 / qualified 2 / excluded 1`，其余四码 qualified=excluded=0。** v10 的 `+6 / +5` 与 v11 的 `95→94` 都只记现跑事实，不作验收结论。**v8 旧值 `401 189/189/0`、`404 123/121/2`、`409 87/84/3`（`@ 1eb40f8`，脚本 `0512cacad5…`）是判据修前的读数，只作历史从句保留，不可与新值混算 gap。** **任何用例合入后本表立刻过期**，要数按 §3.1 现跑并标 SHA。
+**这就是当前口径的实际值**：`TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py`（**v11**，仓库内脚本 sha `f5a327d4793902fd00a644a41d41bd76a0ad6df476955cce1a10da1387b5a083`、1149 行；qualified 台账 `docs/quality/negative-coverage-qualified.json` sha `3f492a7b7eea993b7bb5b794882fad3ba542c2c919767afde830297c06c69e88`）在 `fced49c` 上现跑（本文作者；六行与 `fced49c` 逐位相同，三栏因 §303 登记 404 四格而变化，EXIT=0）。**三栏：404 `hard 124 / qualified 4`（§303 登记，gap 4 挂账不消）、409 `hard 92 / qualified 2 / excluded 1`，其余四码 qualified=excluded=0。** v10 的 `+6 / +5` 与 v11 的 `95→94` 都只记现跑事实，不作验收结论。**v8 旧值 `401 189/189/0`、`404 123/121/2`、`409 87/84/3`（`@ 1eb40f8`，脚本 `0512cacad5…`）是判据修前的读数，只作历史从句保留，不可与新值混算 gap。** **任何用例合入后本表立刻过期**，要数按 §3.1 现跑并标 SHA。
 
 **怎么读这张表（v11 · `@ fced49c`）**：`401`、`403`、`422`、`428` **四个码清零**（`401` 的 3 格由 `fbf8e16`→`8ff39c4` 补齐，§293；`401/403` 在 v10 因依赖入口判据各 `+6/+5`，两者分母与覆盖同增、缺口仍 0）；`404` 缺 4 格、`409` 缺 3 格，**合计 7 格**，每格的可补性必须查 §0.4——否则会把 `7` 读成 7 个待补用例。**409 的三栏必须一起读**：`hard 92 + qualified 2 = 94` 是有效分母，`excluded 1`（`members/invitations` 409，只来自兜底 helper）**不入分母**；原 7 格四档：**交付 3 格（sync / webhooks / platform-confirm 重放）、竞态待独立验证 1 格（conversations）、产品面不可构造 2 格（file-uploads、support-access）、仅直改库可达 1 格 → 现落 excluded**。**404 四格另计、全不可构造**。下面这段是 **v8 旧格**的定性（二格 404 + 三格 409），**仍然有效**；v9 新转入的 9 格（401 三、404 二、409 四）见 §0.4，依据见 `docs/quality/NEGATIVE-COVERAGE-403-BACKLOG.md` §9：404 两格是「会话所属 `tenants` 行被删」——`GET /domains`（`identity/services/tenant_admin.py:344-347`）与 `POST /settings/branding/defaults`（`settings/service.py:613-614`），而产品面租户只有禁用/归档、无删除路径；409 三格必须分开定性，不许合成一句「待写用例」：`PUT /file-uploads/{token}` **产品面不可达**（`store_upload` 只取 `status='pending_upload'` 的行，`files/service.py:574-583`；而 `chk_files_upload_terminal_shape`（`files/models.py:90-104`）对该分支（`:93-96`）要求 `upload_expires_at IS NOT NULL`，因此 `:590-595` 的 409 需先绕过该 CHECK，**常规直改库同样会被拒**）；`POST /conversations` **仅竞态窗口可达**（`ensure_conversation`（`:307`）先查既有行、命中即返回（`:340-341`），409 只在 `IntegrityError` 后回读仍无行时抛（`:354` → `:364-365`））；`POST /tenants/{id}/support-access-requests` **产品面不可构造**：申请表无使两次同类插入冲突的业务唯一约束，且未找到产品面删除被引用租户或平台成员行的路径。并发实测 `not_run`；此前直改库实测为 401 `AUTH_REQUIRED`，不是创建 409 的证据。原列在本节的 `POST /connections/{id}/onboarding`（`connections/service.py:1122-1123`）已由 `9a8283b` 覆盖出队，但构造是直改库（直接 UPDATE 置 `active`、绕过 `_transition`、不写 intent），**产品路径仍不可达**，§9 条目保留、仅改措辞。
 
@@ -86,7 +86,7 @@
 **① 404（4 格：已全部登记 `qualified`，`gap 4` 挂账不消）**：按 §303 定案，这 4 格**不改数字、也不消 gap**——`qualified` 的语义是「保留在分母、人工认定产品面构造不出」，所以 404 仍是 `128/124/4`（`hard 124 + qualified 4`）。**把 gap 4 改小只有一种办法：把格移出分母，那等于把「契约声明了该码、产品面却到不了」这个事实藏起来，不做。** 三格机制**互不相同**，文档里不许合成一句「字面量 + 自读两类」：
 
 - **会话租户不变量（无删除路径）**×2：`GET /domains`（404 源 `identity/services/tenant_admin.py:346`；handler `platform_tenants_api.py:343`，tenant 只来自 session）、`POST /settings/branding/defaults`（404 源 `settings/service.py:614`；handler `settings/api.py:270`，tenant 来自 M 会话）。全仓 `delete(Tenant)` / `DELETE FROM tenants` = 0 命中，所以「租户不存在」在产品面造不出来。
-- **同事务自读**：`POST /contact-imports/manual`（404 源 `identity/services/jobs.py:139`；`contact_imports/service.py:450` 先 commit、`:470` 同一请求回读该行）——刚提交的行必命中；全仓无 `JobRun` 删除路径。
+- **提交后另开会话自读**：`POST /contact-imports/manual`（404 源 `identity/services/jobs.py:139`；`contact_imports/service.py:450` 先 commit、`:470` 另开会话回读该行）——刚提交的行必命中；全仓无 `JobRun` 删除路径。
 - **字面量实参**：`POST /tenants`（404 源 `settings/registry.py:132`；`registry.py:126` 的 `NAMESPACES` 只含 `branding`，`settings/service.py:156` 传的就是字面量 `"branding"`）——`namespace_spec` 恒不返回 `None`，静态不可达。
 
 **写不出用例；只能 mock 内部实现，禁止硬造。** 404 的 `excluded` 判据（污点分析那类）**不做**——静态误判会造出假覆盖，比留着 gap 更糟；本节的登记走人工 + JSON + fail-closed，不新增静态规则。
@@ -195,7 +195,7 @@ cd <repo> && TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py
 cd <repo> && TMPDIR=/var/tmp python3 scripts/check_negative_coverage_status.py
 # v11 @ fced49c 现跑：六行 199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0
 #                  三栏 404 hard 124 / qualified 4；409 hard 92 / qualified 2 / excluded 1；其余四码全 0
-# qualified 数据：docs/quality/negative-coverage-qualified.json（sha ca54fbba…，2 条 privacy）
+# qualified 数据：docs/quality/negative-coverage-qualified.json（sha 3f492a7b…，2 条 privacy）
 ```
 
 **合格判据**：① 两遍 stdout 逐字节相同（v11 三路独立复跑同 sha `85cc91e6…`）；② `qualified 明细` 与 JSON 逐条一致；③ JSON 被改坏时必须 `EXIT=2`（七类见 §4-5），空 `entries: []` 必须 `EXIT=0` 且显式打印 `qualified=0`。

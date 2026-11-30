@@ -67,7 +67,7 @@
    "reviewer": "测试QA2",
    "ledger_ref": "§303",
    "recheck_days": 30,
-   "reason": "404 是『同事务自读』：create_manual_import 先 commit（service.py:450），再在同一请求内 job_svc.get_job 回读该行（:470）；刚提交的行必命中，且全仓无 JobRun 删除路径。产品面不可构造，按 §303 记 qualified、保留在分母。",
+   "reason": "404 是『提交后另开会话自读』：create_manual_import 先 commit（service.py:450），再由 job_svc.get_job 另开会话回读该行（:470）；刚提交的行必命中，且全仓无 JobRun 删除路径。产品面不可构造，按 §303 记 qualified、保留在分母。",
    "evidence": [
     "Service/app/modules/identity/services/jobs.py:139",
     "Service/app/modules/contact_imports/service.py:450",
