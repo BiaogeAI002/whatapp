@@ -81,14 +81,14 @@
 
 ### 0.4 缺口与三栏逐格定性（人工档；分档不进扫描器输出，`qualified` 由 JSON 驱动）
 
-**当前 `@ fced49c`（§303 登记后）：六行 = `199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0`（一个数没变）；三栏非零的是 404（hard 124 / qualified 4）与 409（hard 92 / qualified 2 / excluded 1）。缺口合计 7 格（404 四 + 409 三）**——把 `7` 读成 7 个待补用例是错的，逐格见下。
+**当前 `@ 2c9da1f`（§303 登记后；原读数 `@ fced49c`，本节行号自 `2c9da1f` 起绑定，两处不得混引）：六行 = `199/199/0 · 191/191/0 · 128/124/4 · 94/91/3 · 182/182/0 · 40/40/0`（一个数没变）；三栏非零的是 404（hard 124 / qualified 4）与 409（hard 92 / qualified 2 / excluded 1）。缺口合计 7 格（404 四 + 409 三）**——把 `7` 读成 7 个待补用例是错的，逐格见下。
 
 **① 404（4 格：已全部登记 `qualified`，`gap 4` 挂账不消）**：按 §303 定案，这 4 格**不改数字、也不消 gap**——`qualified` 的语义是「保留在分母、人工认定产品面构造不出」，所以 404 仍是 `128/124/4`（`hard 124 + qualified 4`）。**把 gap 4 改小只有一种办法：把格移出分母，那等于把「契约声明了该码、产品面却到不了」这个事实藏起来，不做。** 四格是**产品请求面不可构造**，但机制**三类互不相同**，文档里不许合成一句「不可达」或「字面量 + 自读两类」带过（行号绑定 `2c9da1f`，与代码同树）：
 
 - **机制一 · 会话租户不变量（无删除路径）×2**：租户身份只从**已验真的 M 会话**取，请求体/query 不能指定租户；而全仓没有删除租户的产品路径，所以「会话仍有效、所属租户却消失」造不出来。
   - `GET /domains`：handler `identity/platform_tenants_api.py:343` `get_my_domains` → `_tenant_id(session_id)`（`identity/api.py:111-120`，按会话行取租户；取不到是 **401** 不是 404）→ `identity/services/tenant_admin.py:335` `list_domains`，在 `:341-347` 查 `Tenant` 为空才抛 **404**（`:346`）。
   - `POST /settings/branding/defaults`：handler `settings/api.py:270` → `_context`（`settings/api.py:66-82`，`tenant_id = _tenant_id(session_id)`）→ `settings/service.py:603` `restore_defaults`，`:611-614` `session.get(Tenant, tenant_id)` 为 `None` 才抛 **404**（`:614`）。
-  - 依据：`Service/app` 全仓 `delete(Tenant)` 与 `delete(JobRun)` 命中均为 **0**；会话表对租户有 `fk_auth_sessions_tenant`（`identity/models.py:451`），租户行被删会先撞外键。
+  - 依据：`Service/app` 全仓 `delete(Tenant)` 与 `delete(JobRun)` 命中均为 **0**（`grep -rn` 现查）。会话表 `AuthSession`（`identity/models.py:418` 起）对租户有外键：`identity/models.py:451` `ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_auth_sessions_tenant")`，即租户行被删会先撞会话外键——所以「租户没了、会话还活着」这个前置状态本身在库里就立不住。
   - 边界（不许写成「已覆盖」）：P 面 `GET /platform/tenants/...` 那格**已另有用例**（`Service/tests/integration/identity/test_404_platform_tenants.py:86-95`），是**另一个 op**，不重复计数，也不改本格结论。
 - **机制二 · 提交后另开会话自读**：`POST /contact-imports/manual`——`contact_imports/service.py:450` 先 `commit()`，`:470` 再调 `identity/services/jobs.py:132` `get_job`，后者**另开一个 `db.session()`** 按 `(tenant_id, job_id)` 回读，为空才抛 **404**（`jobs.py:139`）。刚提交的行必命中，除非两次操作之间该行被删；全仓无 `JobRun` 删除路径（同机制一的 grep）。**注意这里是「提交后另开会话自读」，不是「同事务自读」**——旧措辞已由 `2c9da1f` 修正，引用时别再退回旧说法。
 - **机制三 · 字面量实参恒命中固定注册表**：`POST /tenants`——`identity/services/tenant_admin.py:222-229` `create_tenant` 调 `initialize_namespace_defaults`；`settings/service.py:156` 传的是代码字面量 `"branding"`，不是客户端输入；`settings/registry.py:129` `namespace_spec` 在 `:130-132` 只有 `NAMESPACES.get()` 返回 `None` 才抛 **404**，而 `NAMESPACES`（`registry.py:126`）恒含 `branding`。所以 `spec is None` **静态不可达**，只能靠改代码、篡改注册表或 mock 内部函数触发。
