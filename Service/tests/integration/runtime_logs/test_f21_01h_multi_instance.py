@@ -251,7 +251,8 @@ def test_global_line_budget_truncates_instead_of_erroring(
     )
     _write_lines(
         log_dir / f"app-{oldest}.jsonl",
-        [_payload(oldest, ts="2026-11-03T08:00:00+0000", request_id="oldest-marker")],
+        # 最旧实例给一个最新的 occurred_at：一旦被扫描就会排到最前，探针可观测。
+        [_payload(oldest, ts="2026-11-03T23:00:00+0000", request_id="oldest-marker")],
     )
     _set_mtimes(
         log_dir,
