@@ -386,6 +386,7 @@ export interface NotificationLogQuery {
 }
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
+export type CampaignScheduleRequest = components['schemas']['CampaignScheduleRequest']
 export type CampaignReportView = components['schemas']['CampaignReportView']
 export type CampaignRecipientReportView = components['schemas']['CampaignRecipientReportView']
 export type CampaignRecipientListEnvelope = components['schemas']['ListEnvelope_CampaignRecipientReportView_']
@@ -1243,6 +1244,23 @@ export class ApiClient {
   getContentPreset(id: string): Promise<Envelope<ContentPresetView>> {
     return this.request<Envelope<ContentPresetView>>(
       `/api/v1/content-presets/${encodeURIComponent(id)}`,
+    )
+  }
+
+  /** F11.01-C：排期时后端会校验快照媒体与 send_media 能力；不满足返回 409 且零写入。 */
+  scheduleCampaign(
+    id: string,
+    body: CampaignScheduleRequest,
+    version: number,
+  ): Promise<Envelope<CampaignView>> {
+    return this.request<Envelope<CampaignView>>(
+      `/api/v1/campaigns/${encodeURIComponent(id)}/schedule`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { csrf: true, ifMatch: `"${version}"` },
     )
   }
 
