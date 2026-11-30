@@ -6,7 +6,6 @@ from pathlib import Path
 from app.modules.runtime_logs import service
 from app.modules.runtime_logs.service import read_runtime_logs
 
-
 _INSTANCE = "11111111-1111-4111-8111-111111111111"
 _APP_FILE = f"app-{_INSTANCE}.jsonl"
 _ERROR_FILE = f"error-{_INSTANCE}.jsonl"
