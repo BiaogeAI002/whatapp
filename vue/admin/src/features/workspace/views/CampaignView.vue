@@ -14,6 +14,11 @@ import {
   type VariableBinding,
 } from '@wa/api-client'
 import { authStore } from '../../auth/authStore'
+import {
+  cancelCampaign,
+  pauseCampaign,
+  resumeCampaign,
+} from '../../../api/campaignControl'
 import RecipientPreviewTable from './RecipientPreviewTable.vue'
 import ContentPresetPanel from './ContentPresetPanel.vue'
 
@@ -30,6 +35,7 @@ const loading = ref(false)
 const error = ref('')
 const syncing = ref(false)
 const submitting = ref(false)
+const controlling = ref<string | null>(null)
 const draftOpen = ref(false)
 const connectionId = ref('')
 const selectedTemplateId = ref('')
@@ -385,6 +391,64 @@ async function saveDraft() {
   }
 }
 
+type CampaignControlAction = 'pause' | 'resume' | 'cancel'
+
+function canPause(row: CampaignView) {
+  return row.status === 'scheduled' || row.status === 'running'
+}
+
+function canResume(row: CampaignView) {
+  return row.status === 'paused'
+}
+
+function canCancel(row: CampaignView) {
+  return (
+    row.status === 'draft' ||
+    row.status === 'validating' ||
+    row.status === 'scheduled' ||
+    row.status === 'running' ||
+    row.status === 'paused'
+  )
+}
+
+async function controlCampaign(row: CampaignView, action: CampaignControlAction) {
+  if (!canEdit.value || controlling.value) return
+  controlling.value = row.id
+  error.value = ''
+  try {
+    const response =
+      action === 'pause'
+        ? await pauseCampaign(row.id, row.version)
+        : action === 'resume'
+          ? await resumeCampaign(row.id, row.version)
+          : await cancelCampaign(row.id, row.version)
+    const updated = response.data
+    const index = campaigns.value.findIndex(item => item.id === updated.id)
+    if (index === -1) campaigns.value = [...campaigns.value, updated]
+    else campaigns.value[index] = updated
+    ElMessage.success(
+      action === 'pause'
+        ? '活动已暂停'
+        : action === 'resume'
+          ? '活动已恢复'
+          : '活动已取消',
+    )
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
+      await load()
+      error.value = '活动版本已变化，正在刷新最新状态，请重试'
+    } else if (caught instanceof ApiError && caught.code === 'PRECONDITION_REQUIRED') {
+      error.value = '缺少版本前置条件，操作未提交，请刷新后重试'
+    } else if (caught instanceof ApiError && caught.code === 'STATE_CONFLICT') {
+      error.value = '当前状态不允许该操作，请刷新页面后重试'
+    } else {
+      error.value = describe(caught)
+    }
+  } finally {
+    controlling.value = null
+  }
+}
+
 async function waitForJob(jobId: string) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const job = (await api.getJob(jobId)).data
@@ -556,11 +620,11 @@ onMounted(() => {
     <el-card shadow="never">
       <el-skeleton v-if="loading" :rows="4" animated />
       <el-empty v-else-if="!campaigns.length" description="没有活动草稿" />
-      <el-table v-else :data="campaigns" stripe>
+      <el-table v-else :data="campaigns" stripe data-test="campaign-table">
         <el-table-column prop="name" label="活动" min-width="160" />
         <el-table-column prop="status" label="状态" width="110" />
         <el-table-column prop="version" label="版本" width="80" />
-        <el-table-column label="操作" width="140">
+        <el-table-column label="操作" width="260">
           <template #default="{ row }">
             <el-button
               link
@@ -579,6 +643,36 @@ onMounted(() => {
               @click="openEdit(row)"
             >
               编辑
+            </el-button>
+            <el-button
+              v-if="canEdit && canPause(row)"
+              link
+              type="warning"
+              data-test="pause-campaign"
+              :disabled="controlling === row.id || submitting"
+              @click="controlCampaign(row, 'pause')"
+            >
+              暂停
+            </el-button>
+            <el-button
+              v-if="canEdit && canResume(row)"
+              link
+              type="success"
+              data-test="resume-campaign"
+              :disabled="controlling === row.id || submitting"
+              @click="controlCampaign(row, 'resume')"
+            >
+              恢复
+            </el-button>
+            <el-button
+              v-if="canEdit && canCancel(row)"
+              link
+              type="danger"
+              data-test="cancel-campaign"
+              :disabled="controlling === row.id || submitting"
+              @click="controlCampaign(row, 'cancel')"
+            >
+              取消
             </el-button>
           </template>
         </el-table-column>
