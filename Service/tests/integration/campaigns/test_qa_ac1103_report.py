@@ -10,6 +10,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, OperationalError
+from starlette.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.modules.campaigns.models import Campaign, CampaignRecipient
@@ -36,6 +38,8 @@ COUNT_KEYS = {
     *BUCKETS,
     "delivered_total",
 }
+# SM12.job 六值：与 JobView.status / chk_job_runs_status 逐字一致。
+SIX_JOB_STATUSES = ("pending", "running", "retrying", "succeeded", "failed", "cancelled")
 
 
 def _now() -> datetime:
@@ -569,8 +573,104 @@ def test_timeline_order_and_truncation(campaign_setup, client, db_engine):
     created = [event["created_at"] for event in many["timeline"]]
     assert created == sorted(created)
 
+    # --- status 收口：timeline[].status 只能是 SM12.job 六值 ---
+    six_id = _seed_campaign(
+        db_engine,
+        setup,
+        [{"eligibility": "eligible"}],
+        jobs=[
+            {"kind": "campaign_dispatch", "status": status} for status in SIX_JOB_STATUSES
+        ],
+        name="AC11.03 timeline six",
+    )
+    six_view = _report(client, six_id)["data"]
+    six_statuses = [event["status"] for event in six_view["timeline"]]
+    # 六个合法值都能原样出现，响应字段不会退化成任意字符串。
+    assert six_statuses == list(SIX_JOB_STATUSES)
+    assert set(six_statuses) == set(SIX_JOB_STATUSES)
+
+    # 枚举外值连库都落不了：job_runs 的 CHECK 是真实兜底，故响应不可能透出未知值。
+    with pytest.raises((IntegrityError, OperationalError)) as excinfo:
+        with db_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO job_runs "
+                    "(tenant_id,id,created_at,updated_at,version,kind,resource_type,"
+                    "resource_id,initiator_type,initiator_id,expected_resource_version,"
+                    "processed,succeeded,failed,status,attempt,lease_generation) "
+                    "VALUES (UNHEX(REPLACE(:tenant,'-','')),"
+                    "UNHEX(REPLACE(:job,'-','')),:now,:now,1,'campaign_dispatch',"
+                    "'campaign',UNHEX(REPLACE(:campaign,'-','')),'member',"
+                    "UNHEX(REPLACE(:member,'-','')),1,0,0,0,:status,1,0)"
+                ),
+                {
+                    "tenant": setup["tenant"]["id"],
+                    "job": str(uuid.uuid4()),
+                    "campaign": six_id,
+                    "member": setup["editor"]["id"],
+                    "status": "out_of_enum",
+                    "now": _now(),
+                },
+            )
+    enum_error = str(excinfo.value)
+    assert "chk_job_runs_status" in enum_error or "3819" in enum_error
+
+    after_six = _report(client, six_id)["data"]
+    assert [event["status"] for event in after_six["timeline"]] == list(SIX_JOB_STATUSES)
+
+    # 绕过 CHECK 的遗留/损坏行（正常写入不可能）：端点必须 fail-closed，
+    # 不得以 200 把未知值透出；临时拆 CHECK，跑完恢复。
+    with db_engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE job_runs DROP CHECK chk_job_runs_status")
+    try:
+        with db_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO job_runs "
+                    "(tenant_id,id,created_at,updated_at,version,kind,resource_type,"
+                    "resource_id,initiator_type,initiator_id,expected_resource_version,"
+                    "processed,succeeded,failed,status,attempt,lease_generation) VALUES ("
+                    "UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:job,'-','')),"
+                    ":now,:now,1,'campaign_dispatch','campaign',"
+                    "UNHEX(REPLACE(:campaign,'-','')),'member',"
+                    "UNHEX(REPLACE(:member,'-','')),1,0,0,0,'out_of_enum',1,0)"
+                ),
+                {
+                    "tenant": setup["tenant"]["id"],
+                    "job": str(uuid.uuid4()),
+                    "campaign": six_id,
+                    "member": setup["editor"]["id"],
+                    "now": _now(),
+                },
+            )
+        # 不重抛服务端异常，拿真实 HTTP 响应（生产 500 不携带未知值）。
+        raw_client = TestClient(client.app, raise_server_exceptions=False)
+        raw_client.cookies.update(client.cookies)
+        leaked = raw_client.get(f"{API}/campaigns/{six_id}/report")
+        assert leaked.status_code == 500, leaked.text
+        assert "out_of_enum" not in leaked.text
+    finally:
+        with db_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "DELETE FROM job_runs WHERE tenant_id="
+                    "UNHEX(REPLACE(:tenant,'-','')) AND status='out_of_enum'"
+                ),
+                {"tenant": setup["tenant"]["id"]},
+            )
+            connection.exec_driver_sql(
+                "ALTER TABLE job_runs ADD CONSTRAINT chk_job_runs_status CHECK ("
+                "CAST(status AS BINARY) IN (CAST('pending' AS BINARY), "
+                "CAST('running' AS BINARY), CAST('retrying' AS BINARY), "
+                "CAST('succeeded' AS BINARY), CAST('failed' AS BINARY), "
+                "CAST('cancelled' AS BINARY)))"
+            )
+
     print(
         "PROBE timeline "
         f"initial_kinds={[e['kind'] for e in view['timeline']]} "
-        f"truncated_rows={len(many['timeline'])} truncated={many['timeline_truncated']}"
+        f"truncated_rows={len(many['timeline'])} truncated={many['timeline_truncated']} "
+        f"enum_statuses={six_statuses} "
+        f"out_of_enum_insert=rejected({enum_error.splitlines()[0][:70]}) "
+        f"bypass_check_status={leaked.status_code} leaked={('out_of_enum' in leaked.text)}"
     )
