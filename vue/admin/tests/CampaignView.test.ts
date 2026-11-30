@@ -120,6 +120,7 @@ beforeEach(() => {
           'campaigns.edit',
           'contacts.read',
           'messages.read',
+          'messages.send',
         ],
         member: { id: 'member-1', organization_id: null },
       },
@@ -924,5 +925,85 @@ describe('CampaignView 状态流转控制', () => {
     expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="cancel-campaign"]').exists()).toBe(false)
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('resume 成功后行内 scheduled_at 跟随响应更新', async () => {
+    const original = '2026-12-02T09:00:00Z'
+    const updated = '2026-12-03T10:30:00Z'
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([
+        campaignRow({ status: 'paused', version: 6, scheduled_at: original }),
+      ]),
+    )
+    const request = mockControlResponse(
+      campaignRow({ status: 'running', version: 7, scheduled_at: updated }),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    const firstRow = () => campaignRows(wrapper)[0]!
+    expect(
+      firstRow().find('[data-test="campaign-scheduled-at"]').text(),
+    ).toBe(original)
+    expect(firstRow().find('[data-test="resume-hint"]').text()).toContain(
+      original,
+    )
+
+    await wrapper.get('[data-test="resume-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/campaigns/campaign-1/resume',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduled_at: null }),
+      },
+      { csrf: true, ifMatch: '"6"' },
+    )
+    expect(
+      firstRow().find('[data-test="campaign-scheduled-at"]').text(),
+    ).toBe(updated)
+    expect(wrapper.text()).not.toContain(original)
+  })
+
+  it('缺少 messages.send 时 paused 行不渲染恢复按钮与提示', async () => {
+    vi.mocked(authStore.initialize).mockImplementationOnce(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['campaigns.read', 'campaigns.edit'],
+          member: { id: 'editor-1', organization_id: null },
+        },
+      })
+    })
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([campaignRow({ status: 'paused', version: 3 })]),
+    )
+    const request = vi.spyOn(api, 'request')
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Spring campaign')
+    expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="resume-hint"]').exists()).toBe(false)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('scheduled_at 为 null 时不渲染空占位，仅保留通用恢复提示', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([
+        campaignRow({ status: 'paused', version: 3, scheduled_at: null }),
+      ]),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    expect(
+      wrapper.find('[data-test="campaign-scheduled-at"]').exists(),
+    ).toBe(false)
+    const hint = campaignRows(wrapper)[0]!.find('[data-test="resume-hint"]')
+    expect(hint.text()).toBe('按原计划时间恢复')
+    expect(campaignRows(wrapper)[0]!.text()).not.toContain('null')
   })
 })
