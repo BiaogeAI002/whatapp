@@ -39,6 +39,8 @@ def list_platform_runtime_logs(
         event=event,
         request_id=request_id,
         limit=limit,
+        backup_count=settings.log_backup_count,
+        enabled="file" in settings.log_output,
     )
     response.headers["Cache-Control"] = "private, no-store"
     return SingleEnvelope(data=rows, trace_id=get_request_id())

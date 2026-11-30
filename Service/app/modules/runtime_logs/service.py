@@ -1,6 +1,11 @@
-"""Read-only parser for the single-process local JSON logs.
+"""Read-only parser for per-instance local JSON logs (F21.01-H).
 
-Only the two formatter-controlled files and their numeric rotations are read.
+File names are `app-<uuidv4>.jsonl` / `error-<uuidv4>.jsonl` plus numeric
+rotations (`.1..log_backup_count`). A record is visible only when its
+`instance_id` is exactly the UUID carried by the file name; a missing, invalid
+or mismatched `instance_id` drops the whole line. Old `app.jsonl`/`error.jsonl`
+files are neither written nor read (they stay on disk for OPS).
+
 The parser never returns raw messages, URL paths, methods, exception text or
 frames; it only projects an explicit summary and metadata whitelist.
 """
@@ -13,7 +18,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-_ALLOWED_FILE = re.compile(r"^(app|error)\.jsonl(?:\.([1-9]))?$")
+_UUID_V4 = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+_ALLOWED_FILE = re.compile(
+    rf"^(app|error)-({_UUID_V4})\.jsonl(?:\.([1-9][0-9]*))?$"
+)
 _COMPONENT = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 _METADATA_STRING = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
@@ -26,29 +34,58 @@ _SUMMARIES = {
     "unhandled_error": "Unhandled request failure",
 }
 _METADATA_KEYS = {"status", "duration_ms", "code", "completed"}
-_MAX_LINES = 10_000
 _MAX_BYTES = 20 * 1024 * 1024
 _MAX_TOTAL_LINES = 20_000
 _MAX_TOTAL_BYTES = 8 * 1024 * 1024
 _MAX_LINE_BYTES = 4096
+_MAX_INSTANCES = 32
+_DEFAULT_BACKUP_COUNT = 5
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
-def _allowed_files(root: Path) -> list[Path]:
+def _instance_files(
+    root: Path,
+    backup_count: int,
+) -> dict[str, dict[str, list[tuple[Path, int]]]]:
+    """Group readable files by instance UUID; illegal names/symlinks are ignored."""
+
     real_root = root.resolve()
     if not real_root.exists() or not real_root.is_dir():
-        return []
-    files: list[Path] = []
+        return {}
+    grouped: dict[str, dict[str, list[tuple[Path, int]]]] = {}
     for candidate in real_root.iterdir():
-        if not _ALLOWED_FILE.match(candidate.name):
+        matched = _ALLOWED_FILE.match(candidate.name)
+        if matched is None:
+            continue
+        stream, instance, rotation = matched.group(1), matched.group(2), matched.group(3)
+        current = int(rotation) if rotation is not None else 0
+        if current > backup_count:
             continue
         if candidate.is_symlink():
             continue
         resolved = candidate.resolve()
-        if resolved.parent != real_root:
+        if resolved.parent != real_root or not candidate.is_file():
             continue
-        files.append(candidate)
-    return files
+        grouped.setdefault(instance, {"app": [], "error": []})[stream].append(
+            (candidate, current)
+        )
+    return grouped
+
+
+def _ordered_instances(
+    grouped: dict[str, dict[str, list[tuple[Path, int]]]],
+) -> list[str]:
+    """Newest instance files first; at most 32 instances (mtime DESC)."""
+
+    mtimes: list[tuple[float, str]] = []
+    for instance, streams in grouped.items():
+        newest = 0.0
+        for files in streams.values():
+            for path, _rotation in files:
+                newest = max(newest, path.stat().st_mtime)
+        mtimes.append((newest, instance))
+    mtimes.sort(reverse=True)
+    return [instance for _mtime, instance in mtimes[:_MAX_INSTANCES]]
 
 
 def _read_lines(
@@ -95,12 +132,20 @@ def _read_lines(
             os.close(fd)
 
 
-def _parse_line(line: str) -> dict[str, Any] | None:
+def _parse_line(
+    line: str,
+    *,
+    instance_id: str,
+    stream: str,
+) -> dict[str, Any] | None:
     try:
         payload = json.loads(line)
     except (json.JSONDecodeError, TypeError):
         return None
     if not isinstance(payload, dict):
+        return None
+    # 可核验来源：记录内 instance_id 必须与文件名的 UUID 逐字相同。
+    if payload.get("instance_id") != instance_id:
         return None
     level = _LEVELS.get(str(payload.get("level", "")).upper())
     if level is None:
@@ -145,6 +190,8 @@ def _parse_line(line: str) -> dict[str, Any] | None:
         "request_id": request_id,
         "summary": summary,
         "metadata": metadata,
+        "instance_id": instance_id,
+        "stream": stream,
     }
 
 
@@ -156,31 +203,47 @@ def read_runtime_logs(
     event: str | None = None,
     request_id: str | None = None,
     limit: int = 50,
+    backup_count: int = _DEFAULT_BACKUP_COUNT,
+    enabled: bool = True,
 ) -> list[dict[str, Any]]:
+    if not enabled:
+        return []
     root = Path(log_dir)
-    rows: list[dict[str, Any]] = []
+    grouped = _instance_files(root, max(0, backup_count))
     remaining_lines = _MAX_TOTAL_LINES
     remaining_bytes = _MAX_TOTAL_BYTES
-    for path in _allowed_files(root):
-        lines, consumed_bytes = _read_lines(
-            path,
-            remaining_bytes=remaining_bytes,
-            remaining_lines=remaining_lines,
-        )
-        remaining_bytes -= consumed_bytes
-        remaining_lines -= len(lines)
-        for line in lines:
-            row = _parse_line(line)
-            if row is None:
-                continue
-            if level is not None and row["level"] != level:
-                continue
-            if component is not None and row["component"] != component:
-                continue
-            if event is not None and row["event"] != event:
-                continue
-            if request_id is not None and row["request_id"] != request_id:
-                continue
-            rows.append(row)
+    rows: list[dict[str, Any]] = []
+    for instance in _ordered_instances(grouped):
+        if remaining_lines <= 0 or remaining_bytes <= 0:
+            break
+        for stream in ("app", "error"):
+            files = sorted(grouped[instance][stream], key=lambda item: item[1])
+            for path, _rotation in files:
+                if remaining_lines <= 0 or remaining_bytes <= 0:
+                    break
+                lines, consumed_bytes = _read_lines(
+                    path,
+                    remaining_bytes=remaining_bytes,
+                    remaining_lines=remaining_lines,
+                )
+                remaining_bytes -= consumed_bytes
+                remaining_lines -= len(lines)
+                for line in lines:
+                    row = _parse_line(
+                        line,
+                        instance_id=instance,
+                        stream=stream,
+                    )
+                    if row is None:
+                        continue
+                    if level is not None and row["level"] != level:
+                        continue
+                    if component is not None and row["component"] != component:
+                        continue
+                    if event is not None and row["event"] != event:
+                        continue
+                    if request_id is not None and row["request_id"] != request_id:
+                        continue
+                    rows.append(row)
     rows.sort(key=lambda row: (row["occurred_at"],), reverse=True)
     return rows[:limit]

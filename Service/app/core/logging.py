@@ -5,6 +5,7 @@ import logging
 import os
 import sys
 import traceback
+import uuid
 from collections import deque
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -48,6 +49,16 @@ _STRUCTURED_LOGGERS = {
     "app.workers.campaign_worker",
 }
 _OWNED_HANDLER = "_wa_log_owned"
+# F21.01-H：进程启动时由 logging bootstrap 生成的不可反查 UUIDv4，进程内恒定；
+# 不取自 hostname/pid/容器名，也没有任何请求注入点。
+_instance_id: str | None = None
+
+
+def instance_id() -> str:
+    global _instance_id
+    if _instance_id is None:
+        _instance_id = str(uuid.uuid4())
+    return _instance_id
 
 
 def request_fields(scope: Scope) -> dict[str, object]:
@@ -70,6 +81,7 @@ class JsonFormatter(logging.Formatter):
         trusted = record.name in _STRUCTURED_LOGGERS and event in _EVENTS
         payload: dict[str, object] = {
             "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S%z"),
+            "instance_id": instance_id(),
             "level": record.levelname,
             "logger": record.name if record.name in _STRUCTURED_LOGGERS else "external",
             "msg": _EVENTS[event] if trusted else "Unstructured log message omitted",
@@ -144,6 +156,8 @@ def reset_logging_for_tests() -> None:
         server.handlers.clear()
         server.propagate = False
         server.disabled = False
+    global _instance_id
+    _instance_id = None
     _configured = False
 
 
@@ -181,9 +195,11 @@ def configure_logging(settings: "Settings | str | None" = None) -> None:
             handlers.append(handler)
         if "file" in settings.log_output:
             log_dir = Path(settings.log_dir)
+            # 旧 app.jsonl/error.jsonl 不再写入：升级后只产生逐实例文件。
+            current_instance = instance_id()
             handlers.append(
                 _file_handler(
-                    log_dir / "app.jsonl",
+                    log_dir / f"app-{current_instance}.jsonl",
                     level=logging.NOTSET,
                     max_bytes=settings.log_max_bytes,
                     backup_count=settings.log_backup_count,
@@ -191,7 +207,7 @@ def configure_logging(settings: "Settings | str | None" = None) -> None:
             )
             handlers.append(
                 _file_handler(
-                    log_dir / "error.jsonl",
+                    log_dir / f"error-{current_instance}.jsonl",
                     level=logging.WARNING,
                     max_bytes=settings.log_max_bytes,
                     backup_count=settings.log_backup_count,
