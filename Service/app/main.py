@@ -41,6 +41,12 @@ from app.modules.runtime_logs.api import router as runtime_logs_router
 from app.modules.settings.api import router as settings_router
 from app.modules.translations.api import router as translations_router
 from app.modules.web_support.api import router as web_support_router
+from app.modules.web_support.public_api import (
+    public_guard_middleware,
+)
+from app.modules.web_support.public_api import (
+    router as public_web_support_router,
+)
 from app.modules.workspace.api import router as workspace_router
 
 
@@ -64,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["*"],
         )
 
+    app.middleware("http")(public_guard_middleware)
     app.add_middleware(KRequestMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
 
@@ -105,4 +112,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(files_router, prefix="/api/v1")
     app.include_router(settings_router, prefix="/api/v1")
     app.include_router(translations_router, prefix="/api/v1")
+    # F07.01-B 公开访客面：固定 /public 根路径，无 M/K/P/S Cookie
+    app.include_router(public_web_support_router)
     return app

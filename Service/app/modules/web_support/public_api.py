@@ -1,0 +1,178 @@
+"""F07.01-B 公开访客 6 条端点（Bearer V、无 Cookie、默认关闭 404）。"""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.security import HTTPBearer
+from pydantic import ValidationError
+
+from app.contracts.schemas import SingleEnvelope
+from app.core.errors import RESOURCE_NOT_FOUND, _envelope
+from app.core.request_id import get_request_id
+from app.modules.identity.services.common import ServiceError
+from app.modules.web_support import public_schemas as sch
+from app.modules.web_support import public_service as service
+
+router = APIRouter(tags=["public-web-support"])
+_visitor_scheme = HTTPBearer(auto_error=False, scheme_name="V")
+ERROR_RESPONSES = {401: {}, 404: {}, 409: {}, 422: {}, 429: {}}
+
+
+async def public_guard_middleware(request: Request, call_next):
+    """关闭/配置缺失时 /public/* 固定 404，先于 body 读取与校验（零写入）。"""
+
+    if request.url.path.startswith("/public"):
+        settings = service._settings()
+        if (
+            not settings.web_support_public_enabled
+            or not settings.web_support_public_tenant_id
+            or not settings.web_support_public_site_slug
+        ):
+            return _envelope(request, 404, RESOURCE_NOT_FOUND, "资源不存在")
+    return await call_next(request)
+
+
+def _enabled() -> Any:
+    return service.require_enabled()
+
+
+def _single(data: dict[str, Any]) -> SingleEnvelope:
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+def _no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+@router.post(
+    "/public/visitor-sessions",
+    status_code=201,
+    response_model=SingleEnvelope[sch.VisitorSessionView],
+    dependencies=[Depends(_enabled)],
+    responses=ERROR_RESPONSES,
+)
+async def issue_visitor_session(request: Request, response: Response):
+    _no_store(response)
+    settings = _enabled()
+    try:
+        raw = await request.json()
+    except ValueError as exc:
+        raise ServiceError("VALIDATION_FAILED", "请求体必须是 JSON 对象", status_code=422) from exc
+    if not isinstance(raw, dict):
+        raise ServiceError("VALIDATION_FAILED", "请求体必须是 JSON 对象", status_code=422)
+    # 站点判断先于 body 其它字段校验；不等与未开启同形 404。
+    if raw.get("site_slug") != settings.web_support_public_site_slug:
+        raise ServiceError(RESOURCE_NOT_FOUND, "资源不存在", status_code=404)
+    try:
+        body = sch.VisitorSessionCreate.model_validate(raw)
+    except ValidationError as exc:
+        raise ServiceError("VALIDATION_FAILED", "请求字段非法", status_code=422) from exc
+    data = service.issue_session(
+        site_slug=body.site_slug,
+        tab_id=str(body.tab_id),
+        privacy_version=body.privacy_version,
+        peer_ip=request.client.host if request.client else "unknown",
+        settings=settings,
+    )
+    return _single(data)
+
+
+@router.post(
+    "/public/visitor-sessions/resume",
+    response_model=SingleEnvelope[sch.VisitorSessionView],
+    dependencies=[Depends(_enabled), Depends(_visitor_scheme)],
+    responses=ERROR_RESPONSES,
+)
+def resume_visitor_session(request: Request, response: Response):
+    _no_store(response)
+    return _single(service.resume(request))
+
+
+@router.post(
+    "/public/inquiries",
+    response_model=SingleEnvelope[sch.VisitorInquiryView],
+    dependencies=[Depends(_enabled), Depends(_visitor_scheme)],
+    responses=ERROR_RESPONSES,
+)
+def create_public_inquiry(
+    body: sch.VisitorMessageCreate,
+    request: Request,
+    response: Response,
+):
+    _no_store(response)
+    data, created = service.create_inquiry(
+        request,
+        client_message_id=str(body.client_message_id),
+        text=body.text,
+    )
+    response.status_code = 201 if created else 200
+    return _single(data)
+
+
+@router.get(
+    "/public/conversations/{conversation_id}/messages",
+    response_model=SingleEnvelope[sch.VisitorTimelineView],
+    dependencies=[Depends(_enabled), Depends(_visitor_scheme)],
+    responses=ERROR_RESPONSES,
+)
+def list_public_messages(
+    conversation_id: str,
+    request: Request,
+    response: Response,
+    after_seq: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=50),
+):
+    _no_store(response)
+    return _single(
+        service.list_messages(
+            request,
+            conversation_id,
+            after_seq=after_seq,
+            limit=limit,
+        )
+    )
+
+
+@router.post(
+    "/public/conversations/{conversation_id}/messages",
+    response_model=SingleEnvelope[sch.VisitorMessageView],
+    dependencies=[Depends(_enabled), Depends(_visitor_scheme)],
+    responses=ERROR_RESPONSES,
+)
+def post_public_message(
+    conversation_id: str,
+    body: sch.VisitorMessageCreate,
+    request: Request,
+    response: Response,
+):
+    _no_store(response)
+    data, created = service.post_message(
+        request,
+        conversation_id,
+        client_message_id=str(body.client_message_id),
+        text=body.text,
+    )
+    response.status_code = 201 if created else 200
+    return _single(data)
+
+
+@router.post(
+    "/public/conversations/{conversation_id}/read",
+    response_model=SingleEnvelope[sch.VisitorReadView],
+    dependencies=[Depends(_enabled), Depends(_visitor_scheme)],
+    responses=ERROR_RESPONSES,
+)
+def mark_public_read(
+    conversation_id: str,
+    body: sch.VisitorReadRequest,
+    request: Request,
+    response: Response,
+):
+    _no_store(response)
+    return _single(
+        service.mark_read(
+            request,
+            conversation_id,
+            through_seq=body.through_seq,
+        )
+    )
