@@ -350,7 +350,7 @@ API10/20 补审修正（REV-016–024）：同 tenant+phone 并发创建按唯�
 
 GET `/message-templates` M query connection_id/approval/locale -> 审批模板 DTO；POST `/message-templates/sync` M {connection_id} -> 202 Job，不伪造上游已审批。
 
-GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,variable_bindings,recipient_filter:{tags?:V(40)[],contact_ids?:Id[],import_id?:Id},content_preset_id?,content_preset_version?,scheduled_at?} -> 201 Campaign(draft)；`CampaignView` 对本地预设返回 `content_preset_snapshot={id,version,name,body,locale,variable_keys}?`，该快照只读且不随后续预设编辑/归档变化。逐人变量/预设见第5节，旧全局 variables 输入拒绝。tags 为当前联系人标签字符串；PATCH 仅 draft 同字段+If-Match；`scheduled_at` 只在后续 schedule 子切片开放，F11.01-A 的 Create/PATCH 收到该字段返回 422；GET `/{id}` -> Campaign。
+GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,variable_bindings,recipient_filter:{tags?:V(40)[],contact_ids?:Id[],import_id?:Id},content_preset_id?,content_preset_version?,scheduled_at?} -> 201 Campaign(draft)；`CampaignView` 对本地预设返回 `content_preset_snapshot={id,version,name,body,locale,variable_keys,media_file_id}?`（`media_file_id` 恒返键、值可为 null），该快照只读且不随后续预设编辑/归档变化。逐人变量/预设见第5节，旧全局 variables 输入拒绝。tags 为当前联系人标签字符串；PATCH 仅 draft 同字段+If-Match；`scheduled_at` 只在后续 schedule 子切片开放，F11.01-A 的 Create/PATCH 收到该字段返回 422；GET `/{id}` -> Campaign。
 
 POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` 的冻结形状见 API11 F11.03 段。调用返回成功不等于全部送达。
 
@@ -407,7 +407,8 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
   只存 SHA-256；响应 `Cache-Control: private, no-store`。
 - schedule、pause/resume/cancel、recipient/report 读取、发送、媒体和带媒体
   content preset 不在 F11.01-A；出现这些字段返回 422，挂载对应命令路径时
-  必须等后续子切片冻结。provider-independent 的收件人预览与无媒体本地
+  必须等后续子切片冻结（媒体与带媒体预设由 2026-12-01 F11.01-C 段开放，
+  本句只描述 F11.01-A 时点）。provider-independent 的收件人预览与无媒体本地
   预设由 2026-11-03 两份冻结计划继续推进，仍属于 F11.01/AC11.01。
 
 F11.01-B 营销发送链路（2026-11-30 契约冻结；只冻形状与执行语义，实现未落，
@@ -461,7 +462,8 @@ F11.01-B 营销发送链路（2026-11-30 契约冻结；只冻形状与执行语
 - 收件人：不改写 `eligibility`，也不新增状态列。`eligible` 行的
   `message_id` 只能由派发用 `WHERE message_id IS NULL` 的 CAS 写一次；
   执行状态由对应 `Message.status` 派生（见 STATES SM06）。派发只物化
-  `kind="template"`、`purpose="marketing"`、
+  `kind="template"`（F11.01-C 起，快照带媒体的活动物化 `kind="media"`，
+  见该段）、`purpose="marketing"`、
   `business_basis_type="campaign_dispatch"`、`business_basis_id=campaign.id`
   的 Message，并复用 F06.02C 的加密变量快照、策略版本与门控构造；
   `initiator_id` 为 `authorized_by`，`client_message_id` 由
@@ -539,6 +541,60 @@ updated_at，无 message 为 null。不返回消息正文、模板变量、完�
   cancelled/read 均可非零。
 - 回执迟到只改 messages.status，报告每次读取按同一派生规则重算，不缓存、不落快照；时间线与明细只用于观测与
   对账，不反向改活动或消息状态。错误码：400 非法/失效 cursor，401/403/404/422/429 沿用全局封套。
+
+### API11 F11.01-C 活动媒体（2026-12-01 冻结）
+
+只复用既有能力、不新增端点与上传路径：媒体来自 F20 私有文件（`purpose=message_attachment`、
+`status=ready`），外发复用 F06.02 的 `sendMedia` 路径；不新增表/列/迁移。发送消息的 `kind` 仍只用既有
+`text/media/template` 三态：本片新增路径使用 `media`，非媒体活动仍用 `template`，不由本片产生 `text`，
+不新增第四种 `kind`，也不在 Campaign 上新增 `kind` 字段；媒体与否由活动快照的 `media_file_id` 派生。
+SM06/SM12 与 Message 状态机不变；派发领取、租约、generation、取消语义不改。
+
+1. 内容预设（唯一写入口）：`POST /content-presets` 与 `PATCH /content-presets/{id}` 增加可选
+   `media_file_id:UUID|null`（PATCH 省略=不变、`null`=清除、UUID=设置；If-Match/CSRF 与既有字段规则不变）。
+   `ContentPresetView` 增加 `media_file_id:UUID|null`（恒返键）。除 `media_file_id` 外，file/upload/URL/
+   filename/mime/size 等字段仍 422。写时校验：同租户、`purpose=message_attachment`、`status=ready`、
+   MIME 在 F06.02 白名单、`size_bytes<=file_upload_max_bytes`；不存在/跨租户 404 `RESOURCE_NOT_FOUND`
+   （同形，不泄漏存在性）、未就绪 409 `MEDIA_FILE_NOT_READY`、用途不符 422 `VALIDATION_FAILED`、
+   类型/大小 422 `MEDIA_TYPE_UNSUPPORTED`/`MEDIA_TOO_LARGE`。带媒体时 `body` 收紧为 1–1024
+   （媒体 caption 上限；`{{key}}` 占位符规则不变），无媒体仍 1–4096。预设不绑连接，写时不校验能力。
+   `content_presets.media_file_id` 是软引用（不新增 FK）：文件后续删除/擦除不改写预设与快照；
+   发送时重新校验，失败按下方 fail-closed 处理。
+2. 活动快照：`CampaignView.content_preset_snapshot` 增加 `media_file_id:UUID|null`（恒返键；旧快照/无媒体
+   预设为 null），快照仍不可变。Campaign create/patch 字段不变，`media_file_id` 不是 campaign 请求字段；
+   选中带媒体预设时，预设 `variable_keys` 必须是活动已审批模板声明变量的子集（否则 422
+   `VALIDATION_FAILED`），因为 caption 用同一份逐人变量快照渲染；`variable_bindings` 与模板变量
+   “完全一致”的既有规则不变。config_hash/canonical payload 不变（仍只含预设 id+version）。
+3. 发送内容：快照有媒体时，派发物化 `kind="media"`、`purpose="marketing"`、
+   `business_basis_type="campaign_dispatch"`、`business_basis_id=campaign.id` 的 Message：
+   `file_id`=快照媒体、`caption`=预设正文按 `{{key}}` 用该收件人变量快照渲染、
+   `message_template_id`/`template_version`/`locale`/`variables_json` 为 null；`initiator_type/id`、
+   `policy_version`、确定性 `client_message_id`、`WHERE message_id IS NULL` CAS、≤200 批次与状态取值
+   与 F11.01-B 完全相同。非媒体活动维持 `kind="template"`，行为不变。approved 模板仍是活动的
+   连接/审批锚点（create/validate/resume 守卫不变），但媒体消息不发送模板正文；本片不提供
+   「模板+媒体头」形态（当前 provider 集成不支持）。
+4. 能力与文件闸（fail-closed、不降级）：schedule 时若快照有媒体且连接 `send_media != supported`
+   （`unverified`/`unsupported` 同）返回 409 `PROVIDER_CAPABILITY_UNSUPPORTED` 且零写入；不落
+   scheduled、不建/改 Job。派发批次开始守卫除 F11.01-B 五项外，媒体活动再校验能力与文件
+   （存在/用途/ready/MIME/大小）：能力不满足 → 活动 `paused`、Job `retrying`、
+   `CAMPAIGN_MEDIA_UNSUPPORTED`；文件不可用 → `CAMPAIGN_MEDIA_UNAVAILABLE`；本批零物化，
+   已物化消息保持 `queued`，修复后可 resume，不判 failed。message worker 出网前用与 F11.01-B
+   campaign 相同的活动/同意/联系人/号码门（不满足时 cancelled + `campaign_cancelled`/
+   `campaign_failed`/`consent_missing`/`contact_suppressed`/`recipient_missing`/
+   `business_basis_invalid`），再校验 `send_media` 与文件：能力不满足 → `failed` +
+   `provider_capability_unsupported`；文件缺失/未就绪 → `failed` + `media_file_unavailable`；
+   **任何情况都不得降级为 text/template，也不得在未外发时标 `accepted`**。provider 结果仍是
+   accepted/delivered/read/failed/unknown（明确 4xx=failed，超时/5xx/无 ID=unknown，不重发）。
+5. 禁止条款：所有 DTO 不得返回手机号完整值、媒体 URL/下载票据/存储键/hash/provider `mediaKey`/
+   JID/文件字节；媒体只能按 tenant+`file_id` 从私有存储读取，跨租户/不存在一律 404 且不泄漏存在性；
+   绝不按 URL 拉取或写入；不信任客户端 filename/mime/size（以扫描后的 `detected_mime`/
+   `size_bytes` 为准）。`MessageView` 不新增字段（媒体消息只用既有 `kind/caption/file_id`）；
+   报告/收件人/时间线 DTO 不变。
+6. 机器条目：本片不新增 operation，只改 `ContentPresetCreateRequest`/`ContentPresetPatchRequest`/
+   `ContentPresetView`/`CampaignContentPresetSnapshotView` 四个既有 schema；实现提交用
+   `make export-contract` 同批导出锁与 `schema.d.ts`，手写件同步，operations/paths/422 计数不变
+   （仍 220/220/218）。错误码沿用全局封套：400/401/403/404/409/422/429；新增的只有
+   `CAMPAIGN_MEDIA_UNSUPPORTED`/`CAMPAIGN_MEDIA_UNAVAILABLE` 两个 Job/活动守卫原因码。
 
 ### API12 模板目录（F12）
 
@@ -820,7 +876,7 @@ validate 绑定内容/模板版本、受众和每行变量快照的总 hash；�
 
 ### API11 本地内容预设：BC035-BC037
 
-截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaigns.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[]} -> 201 {id,name,body,locale,variable_keys,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知或未声明占位符 422；variable_keys 最多 20 个唯一安全键，与正文占位符集合一致，键顺序不构成额外语义。首批不开放媒体：create/patch 出现 `media_file_id`、file/upload/URL 字段一律 422；带媒体预设另立冻结计划。
+截图“另存为模板”定义为租户本地 `content-presets`，不等于页面模板，也不等于已获得上游批准的 message_templates。GET/POST `/content-presets` M（campaigns.edit）query q/enabled；Create={name:V(80),body:V(4096),locale:V(16),variable_keys:string[],media_file_id?:Id|null} -> 201 {id,name,body,locale,variable_keys,media_file_id,version,enabled:true,provider_approved:false}。名称在租户内唯一，冲突 409 NAME_CONFLICT；空内容/未知或未声明占位符 422；variable_keys 最多 20 个唯一安全键，与正文占位符集合一致，键顺序不构成额外语义。媒体字段 `media_file_id` 自 F11.01-C（2026-12-01 冻结，见该段）起可写可读；除此之外 file/upload/URL/filename/mime/size 等字段仍 422。
 
 GET/PATCH `/content-presets/{id}` M（PATCH If-Match）；DELETE `/{id}` -> 204 archived，旧活动引用快照不变。GET 列表支持搜索、分页；选择一项只是把该固定版本复制进当前内容编辑草稿，不自动发送、不覆盖已有未保存内容（需确认“替换”）。另存不修改活动状态。活动实际发送仍必须选择 approved message_template，并用其 schema 绑定变量；本地预设不匹配时标 TEMPLATE_NOT_APPROVED/422，不能把本地文本包装成已批准模板。
 
