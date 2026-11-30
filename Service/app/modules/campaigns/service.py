@@ -33,7 +33,7 @@ from app.modules.developer.idempotency import (
     is_idempotency_scope_conflict,
 )
 from app.modules.developer.models import IdempotencyRecord
-from app.modules.identity.models import JobRun
+from app.modules.identity.models import JobRun, Tenant
 from app.modules.identity.repository import created_at_cursor_page
 from app.modules.identity.services import jobs as jobs_service
 from app.modules.identity.services.common import ServiceError, iso, now
@@ -743,6 +743,30 @@ def pause_campaign(
         return _view(row)
 
 
+def _resume_prerequisites(session: Any, tenant_id: str, row: Campaign) -> None:
+    """resume 前置复核：租户/连接/模板任一失效就拒绝，不改活动状态。"""
+
+    tenant = session.get(Tenant, tenant_id)
+    if tenant is None or tenant.status != "active":
+        raise ServiceError(STATE_CONFLICT, "租户当前不可发送", status_code=409)
+    connection = session.execute(
+        select(BusinessConnection).where(
+            BusinessConnection.tenant_id == tenant_id,
+            BusinessConnection.id == row.connection_id,
+        )
+    ).scalar_one_or_none()
+    if connection is None or connection.status != "active":
+        raise ServiceError(STATE_CONFLICT, "连接当前不可发送", status_code=409)
+    template = session.execute(
+        select(MessageTemplate).where(
+            MessageTemplate.tenant_id == tenant_id,
+            MessageTemplate.id == row.message_template_id,
+        )
+    ).scalar_one_or_none()
+    if template is None or template.approval != "approved":
+        raise ServiceError(STATE_CONFLICT, "模板当前不可发送", status_code=409)
+
+
 def resume_campaign(
     tenant_id: str,
     campaign_id: str,
@@ -757,6 +781,7 @@ def resume_campaign(
         row = _locked_campaign(session, tenant_id, campaign_id, expected_version)
         if row.status != "paused":
             raise ServiceError(STATE_CONFLICT, "只有已暂停的活动可以恢复", status_code=409)
+        _resume_prerequisites(session, tenant_id, row)
         target_at = scheduled_at if scheduled_at is not None else row.scheduled_at
         if target_at is not None and target_at.tzinfo is not None:
             # 入参可能带时区（ISO 8601），库里统一存 naive UTC。
