@@ -246,6 +246,8 @@ CheckConstraint。新增 global `platform_idempotency_records`：以
 
 F20.02-B2A 复用上述 `files` 与 `download_tickets` 表，不新增列：下载策略从 File purpose 和 owning ExportJob 动态推导，避免把权限快照固化进 ticket。
 
+F21.01-H 运行日志是**文件而非表**，不写入 `audit_logs`/`platform_audit_logs`，也不与审计查询混用：`<log_dir>/app-<instance_id>.jsonl`、`<log_dir>/error-<instance_id>.jsonl`，数字轮转为 `.1..log_backup_count`；`instance_id` 是进程启动时生成的不可反查 UUIDv4（不是 hostname/pid/容器名或其拼接），文件名与记录内 `instance_id` 必须一致，否则读取端丢弃该行。写入侧每实例每流上限 `log_max_bytes × (log_backup_count + 1)`（默认 10 MiB × 6 = 60 MiB，两流 120 MiB/实例）；读取侧内存上界为单行 4096 B、单文件 20 MiB、全局 20000 行 / 8 MiB、最多 32 个实例（按 mtime 倒序），超限只截断。无跨实例自动清理；旧格式 `app.jsonl`/`error.jsonl` 留盘但不写不读，清理由 OPS 负责。运行日志仅用于诊断，不是审计或合规证据。
+
 ## 8. 数据生命周期与迁移
 
 DEC05 默认保留：M/P 终态会话与认证挑战 30 天，支持申请/grant/session 终态 90 天，审计 365 天，关键词 hit/scan 90 天，规则版本至少 365 天且不早于引用数据；业务消息/会话不按时间自动删除。上述是产品默认值，法定期限和客户合同仍按部署环境核验。rev17 `c4f7a9b1d2e3` 增加各终态时间索引；`scripts/purge_dec05_retention.py` 已按域实现有界清理。身份清理不会删除仍被支持会话引用的平台会话；支持域按 session→request→grant 删除且 pending 申请永久排除；关键词先删 hit，再删除 365 天前且不被当前规则或 hit 引用的版本，最后删除终态扫描。审计清理只能通过该运维入口执行。隐私删除覆盖联系人、正文、媒体、缓存、导出和备份到期策略，保留必要不可识别的业务流水，不改写金额事实。
