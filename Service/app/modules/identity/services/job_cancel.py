@@ -246,6 +246,9 @@ def cancel_job(
         if run.version != expected_version:
             raise ServiceError(VERSION_CONFLICT, "作业版本已变化", status_code=409)
 
+        if run.kind == "connection_remote_delete":
+            raise _conflict("该作业类型不支持取消")
+
         current = now()
         if run.status == "pending" and run.lease_until is None:
             run.status = "cancelled"

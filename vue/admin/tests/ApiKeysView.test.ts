@@ -22,6 +22,7 @@ const connection: ConnectionView = {
   authorized_at: '2026-10-23T08:00:00Z',
   last_checked_at: '2026-10-23T08:00:00Z',
   last_error_code: null,
+  remote_delete: { state: 'not_requested', capability: 'unverified', job_id: null, attempted_at: null, finished_at: null, error_code: null },
   version: 1,
 }
 

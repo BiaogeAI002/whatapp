@@ -78,6 +78,22 @@ def _redact(value: Any) -> Any:
     return value
 
 
+_DELETE_SUCCESS_STATUS = {"success", "deleted", "ok", "done"}
+
+
+def _explicit_delete_success(value: dict[str, Any]) -> bool:
+    """只认响应里显式声明的成功；空响应或含糊 200 一律不算。"""
+
+    if value.get("deleted") is True:
+        return True
+    status = value.get("status")
+    if isinstance(status, bool):
+        return status
+    if isinstance(status, str) and status.strip().lower() in _DELETE_SUCCESS_STATUS:
+        return True
+    return False
+
+
 class EvolutionAdapter:
     def __init__(
         self,
@@ -162,6 +178,16 @@ class EvolutionAdapter:
 
     def revoke_session(self, external_id: str) -> None:
         self._request("DELETE", f"/instance/logout/{external_id}")
+
+    def delete_instance(self, external_id: str) -> bool:
+        """Delete the provider instance; True only on explicit provider confirmation.
+
+        上游删除语义未核实（DEC04/DEC12）：本方法只在
+        `capabilities.remote_delete == "supported"` 时被调用。2xx 且响应显式声明
+        成功才返回 True；2xx 无成功声明返回 False（调用方记 unknown）。
+        """
+        value = self._request("DELETE", f"/instance/delete/{external_id}")
+        return _explicit_delete_success(value)
 
     def send_text(
         self,

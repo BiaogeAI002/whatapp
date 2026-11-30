@@ -55,6 +55,17 @@ invited 成员接受有效邀请转 active；active -> disabled -> active 需管
 
 `SCAN_QR_CODE` 等是旧资料状态，不在本设计企业连接枚举内。
 
+F21.02-K provider 远端删除（2026-12-01 冻结）：**不新增 SM03 枚举**。只有
+`connection_revoke` 得到 provider 明确 logout 成功（2xx）并在同一事务把连接置
+`revoked` 后，才可能在同一事务入队 `connection_remote_delete`；远端删除永远发生在
+`revoked` 之后，因此不存在“远端已删、本地仍 active/disabled”的中间态。远端回收是
+连接上的派生维度，不写 `connection.status`，取值
+`not_requested / unsupported / pending / reclaimed / unknown / rejected`（以 API-CONTRACT
+F21.02-K 为准）。只有 provider 明确确认删除成功才是 `reclaimed`；超时、网络、408/429、
+5xx、无效响应或 worker 死亡为 `unknown`；明确 4xx（408/429 除外）为 `rejected`。
+删除结果不改变连接状态、不复活 `active`、不回退 `revoked`；`unknown` 不自动重试、
+不转 `reclaimed`，本片不提供改判或重试端点。
+
 ## SM04 出站消息与回执
 
 枚举：`queued / submitting / retry_wait / accepted / delivered / read / failed / unknown / cancelled`。入站消息使用 direction=inbound 与接收事实，不假装经历发送状态机。
@@ -281,6 +292,14 @@ F20.03-A 公告状态由 `published` 与 `expires_at` 派生：创建为 draft�
 F20.03-B 字典值只有 enabled/disabled 两个选择状态；category 和 code 创建后不可变，PATCH 只更新 label/enabled 并按 version CAS。停用不修改消费者已保存的历史标签，不建立通用引用计数或级联状态。`service_region` 字典仅是显示标签，不改变 F13 `service_regions` 的事实源和访问行为。
 
 F20.02-B1 在有界 retention 扫描中把“成功生成的 Export File 且 File/Export 均到期”从 ready 迁移到 deleted；系统 Job 不冒充成员权限，必须再次校验唯一 Export 所有权和 generation。未到期、Export 未成功、Contact Import 或额外引用的 File 保持原状态。deleted 保留审计元数据，不代表隐私擦除或备份删除已完成。
+
+F21.02-K 的 `connection_remote_delete` 沿用 SM12.job，只使用
+`pending -> running -> succeeded|failed`；不使用 `retrying`、不使用 `cancelled`，
+也不进入 `jobs.cancel` / `jobs.retry`（两者对本 kind 返回 409 STATE_CONFLICT）。
+领取使用 60 秒租约与单调 `lease_generation`，与 `connection_check/revoke` 相同；
+过期 running 或 worker 死亡收束为 `failed/EXTERNAL_RESULT_UNKNOWN`、回收状态
+`unknown`，绝不再次调用 provider delete。`succeeded` 仅在 provider 明确确认删除时
+成立；其余结果一律不成功，且不得把“已撤权”写成“已回收”。
 
 ## SM13 沙箱订单
 

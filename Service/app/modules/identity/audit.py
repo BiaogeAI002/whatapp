@@ -35,6 +35,7 @@ SUPPORTED_ACTIONS = frozenset(
         "privacy_erase.fail",
         "notification.retry",
         "message.reconcile",
+        "connection.remote_delete",
         "settings.candidate_create",
         "settings.defaults_create",
         "settings.rollback_create",
@@ -53,6 +54,7 @@ SUPPORTED_RESOURCE_TYPES = frozenset(
         "privacy_request",
         "notification",
         "message",
+        "connection",
         "setting_revision",
         "setting_namespace",
     }

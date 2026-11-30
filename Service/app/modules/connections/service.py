@@ -31,6 +31,7 @@ from app.modules.connections.models import (
 )
 from app.modules.conversations.receipts import ingest_message_receipt
 from app.modules.conversations.service import ingest_inbound_message
+from app.modules.identity import audit
 from app.modules.identity import security as sec
 from app.modules.identity.models import JobRun, Membership, Organization, Tenant
 from app.modules.identity.repository import created_at_cursor_page, permissions
@@ -41,10 +42,23 @@ _CONNECTION_NOT_FOUND = "连接不存在"
 _PROVIDER_UNAVAILABLE = "provider 服务不可用"
 _ASSIGNMENT_ACTIONS = {"connections.read", "messages.read", "messages.send"}
 API_TEST_READ_CONNECTION_KIND = "api_test_read_connection"
+REMOTE_DELETE_KIND = "connection_remote_delete"
 _CONNECTION_JOB_KINDS = (
     "connection_check",
     "connection_revoke",
     API_TEST_READ_CONNECTION_KIND,
+    REMOTE_DELETE_KIND,
+)
+REMOTE_DELETE_ERROR_CODES = frozenset(
+    {
+        "EXTERNAL_RESULT_UNKNOWN",
+        "PROVIDER_REJECTED",
+        "PROVIDER_CAPABILITY_UNSUPPORTED",
+        "INITIATOR_PERMISSION_REVOKED",
+        "CONNECTION_VERSION_CHANGED",
+        "CONNECTION_NOT_REVOKED",
+        "CONNECTION_NOT_FOUND",
+    }
 )
 _CONNECTION_JOB_LEASE_SECONDS = 60
 _CONNECTION_CHECK_MAX_ATTEMPTS = 5
@@ -60,6 +74,7 @@ class ConnectionJobClaim:
     instance: str
     expected_connection_version: int
     attempt: int
+    capability: str = "unverified"
 
 
 class _ConnectionJobRejected(Exception):
@@ -87,8 +102,68 @@ def _provider_view(row: ProviderConfig, settings: Settings) -> dict[str, Any]:
     }
 
 
+def _remote_delete_capability(session, connection: BusinessConnection) -> str:
+    provider = session.get(
+        ProviderConfig,
+        (connection.tenant_id, connection.provider_config_id),
+    )
+    if provider is None:
+        return "unverified"
+    capability = str(
+        effective_capabilities(provider).get("remote_delete", "unverified")
+    )
+    if capability not in {"supported", "unsupported", "unverified"}:
+        return "unverified"
+    return capability
+
+
+def _remote_delete_view(session, connection: BusinessConnection) -> dict[str, Any]:
+    """state 由能力 + 最近一条 connection_remote_delete Job 派生，不新增列。"""
+
+    capability = _remote_delete_capability(session, connection)
+    job = session.execute(
+        select(JobRun)
+        .where(
+            JobRun.tenant_id == connection.tenant_id,
+            JobRun.kind == REMOTE_DELETE_KIND,
+            JobRun.resource_type == "connection",
+            JobRun.resource_id == connection.id,
+        )
+        .order_by(JobRun.created_at.desc(), JobRun.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if capability != "supported":
+        state = "unsupported"
+    elif job is None:
+        state = "not_requested"
+    elif job.status in {"pending", "running"}:
+        state = "pending"
+    elif job.status == "succeeded":
+        state = "reclaimed"
+    elif job.error_code == "EXTERNAL_RESULT_UNKNOWN":
+        state = "unknown"
+    elif job.error_code == "PROVIDER_CAPABILITY_UNSUPPORTED":
+        state = "unsupported"
+    else:
+        state = "rejected"
+    terminal = job is not None and job.status in {"succeeded", "failed"}
+    error_code = job.error_code if job is not None else None
+    return {
+        "state": state,
+        "capability": capability,
+        "job_id": job.id if job is not None else None,
+        "attempted_at": iso(job.created_at) if job is not None else None,
+        "finished_at": iso(job.updated_at) if terminal else None,
+        "error_code": (
+            error_code if error_code in REMOTE_DELETE_ERROR_CODES else None
+        ),
+    }
+
+
 def _connection_view(
-    row: BusinessConnection, organization_ids: list[str]
+    session,
+    row: BusinessConnection,
+    organization_ids: list[str],
 ) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -103,6 +178,7 @@ def _connection_view(
         "last_checked_at": iso(row.last_checked_at) if row.last_checked_at else None,
         "last_error_code": row.last_error_code,
         "version": row.version,
+        "remote_delete": _remote_delete_view(session, row),
     }
 
 
@@ -225,7 +301,7 @@ def list_connections(
         ids = [row.id for row in rows]
         orgs = _organization_ids(session, tenant_id, ids)
         return [
-            _connection_view(row, orgs.get(row.id, []))
+            _connection_view(session, row, orgs.get(row.id, []))
             for row in rows
         ], next_cursor
 
@@ -247,7 +323,7 @@ def get_connection(
         if row is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _CONNECTION_NOT_FOUND, status_code=404)
         orgs = _organization_ids(session, tenant_id, [row.id])
-        return _connection_view(row, orgs.get(row.id, []))
+        return _connection_view(session, row, orgs.get(row.id, []))
 
 
 def create_connection(
@@ -285,7 +361,7 @@ def create_connection(
             )
         )
         session.commit()
-        return _connection_view(connection, [])
+        return _connection_view(session, connection, [])
 
 
 def _assignment_view(row: ConnectionAssignment) -> dict[str, Any]:
@@ -358,6 +434,7 @@ def effective_capabilities(provider: ProviderConfig) -> dict[str, str]:
     capabilities = dict(provider.capabilities or {})
     capabilities.setdefault("send_media", "unverified")
     capabilities.setdefault("send_template", "unverified")
+    capabilities.setdefault("remote_delete", "unverified")
     return capabilities
 
 
@@ -534,12 +611,24 @@ def _claim_next_connection_job(
         if active_job_id is not None:
             return False
 
-        if run.status == "running" and run.kind == "connection_revoke":
+        if run.status == "running" and run.kind in {
+            "connection_revoke",
+            REMOTE_DELETE_KIND,
+        }:
+            # 过期 running / worker 死亡：绝不再调一次 provider；远端回收结果不可验证。
+            if run.kind == REMOTE_DELETE_KIND:
+                # 已领取且可能已调用 provider：收束为 unknown 前同一事务记审计。
+                _record_remote_delete_audit(
+                    session,
+                    run,
+                    outcome="unknown",
+                    capability=_remote_delete_capability(session, connection),
+                )
             _fail_connection_job(
                 run,
                 current=current,
                 error_code="EXTERNAL_RESULT_UNKNOWN",
-                connection=connection,
+                connection=None if run.kind == REMOTE_DELETE_KIND else connection,
             )
             run.lease_generation += 1
             session.commit()
@@ -560,6 +649,18 @@ def _claim_next_connection_job(
                 connection=(
                     None if run.kind == API_TEST_READ_CONNECTION_KIND else connection
                 ),
+            )
+            session.commit()
+            return True
+
+        if (
+            run.kind == REMOTE_DELETE_KIND
+            and _remote_delete_capability(session, connection) != "supported"
+        ):
+            _fail_connection_job(
+                run,
+                current=current,
+                error_code="PROVIDER_CAPABILITY_UNSUPPORTED",
             )
             session.commit()
             return True
@@ -599,6 +700,11 @@ def _claim_next_connection_job(
             instance=connection.external_business_id or "",
             expected_connection_version=run.expected_resource_version,
             attempt=run.attempt,
+            capability=(
+                _remote_delete_capability(session, connection)
+                if run.kind == REMOTE_DELETE_KIND
+                else "unverified"
+            ),
         )
 
 
@@ -664,6 +770,12 @@ def _require_connection_job_state(
         }:
             raise _ConnectionJobRejected("CONNECTION_STATE_INVALID")
         return
+    if run.kind == REMOTE_DELETE_KIND:
+        if connection.status != "revoked":
+            raise _ConnectionJobRejected("CONNECTION_NOT_REVOKED")
+        if connection.version != run.expected_resource_version:
+            raise _ConnectionJobRejected("CONNECTION_VERSION_CHANGED")
+        return
     if connection.status not in {"disabled", "revoked"}:
         raise _ConnectionJobRejected("CONNECTION_STATE_INVALID")
 
@@ -705,6 +817,31 @@ def _fail_connection_job(
         connection.last_error_code = error_code
         connection.updated_at = current
         connection.version += 1
+
+
+def _record_remote_delete_audit(
+    session,
+    run: JobRun,
+    *,
+    outcome: str,
+    capability: str,
+) -> None:
+    """只在实际调用 provider 删除的终态写审计；守卫失败不写。"""
+
+    # 发起成员已删除时审计 actor 外键无法满足：明确跳过，不伪造 system actor。
+    if session.get(Membership, (run.tenant_id, run.initiator_id)) is None:
+        return
+    audit.record_tenant_audit(
+        session,
+        tenant_id=run.tenant_id,
+        actor_id=run.initiator_id,
+        action="connection.remote_delete",
+        resource_type="connection",
+        resource_id=run.resource_id,
+        result="success" if outcome == "reclaimed" else "failure",
+        redacted_diff={"outcome": outcome, "capability": capability},
+        trace_id=f"connection-remote-delete:{run.id}",
+    )
 
 
 def _finish_connection_claim(
@@ -775,6 +912,21 @@ def _finish_connection_claim(
                     connection.version += 1
                 connection.last_error_code = None
                 connection.updated_at = current
+                # 只有 logout 明确成功且连接已 revoked 后，才可能入队远端删除。
+                if _remote_delete_capability(session, connection) == "supported":
+                    _enqueue_job(
+                        session,
+                        connection,
+                        initiator_id=run.initiator_id,
+                        kind=REMOTE_DELETE_KIND,
+                    )
+            elif claim.kind == REMOTE_DELETE_KIND:
+                _record_remote_delete_audit(
+                    session,
+                    run,
+                    outcome="reclaimed",
+                    capability=claim.capability,
+                )
             else:
                 # 开发者只读测试只证明 provider 可读；连接事实和健康时间保持原样。
                 run.result_resource_type = "connection"
@@ -787,6 +939,16 @@ def _finish_connection_claim(
             run.next_retry_at = None
             run.updated_at = current
             run.version += 1
+        elif claim.kind == REMOTE_DELETE_KIND:
+            code = error_code or "EXTERNAL_RESULT_UNKNOWN"
+            _record_remote_delete_audit(
+                session,
+                run,
+                outcome="rejected" if code == "PROVIDER_REJECTED" else "unknown",
+                capability=claim.capability,
+            )
+            # 删除结果不改变连接状态、不复活 active、不回退 revoked。
+            _fail_connection_job(run, current=current, error_code=code)
         else:
             _fail_connection_job(
                 run,
@@ -918,7 +1080,7 @@ def archive_connection(tenant_id: str, connection_id: str) -> dict[str, Any]:
         connection.version += 1
         session.commit()
         orgs = _organization_ids(session, tenant_id, [connection.id])
-        return _connection_view(connection, orgs.get(connection.id, []))
+        return _connection_view(session, connection, orgs.get(connection.id, []))
 
 
 def process_next_connection_job(
@@ -943,6 +1105,13 @@ def process_next_connection_job(
                 claim,
                 outcome="succeeded",
                 provider_state=provider_state,
+            )
+        if claim.kind == REMOTE_DELETE_KIND:
+            confirmed = adapter.delete_instance(claim.instance)
+            return _finish_connection_claim(
+                claim,
+                outcome="succeeded" if confirmed else "failed",
+                error_code=None if confirmed else "EXTERNAL_RESULT_UNKNOWN",
             )
         adapter.revoke_session(claim.instance)
         return _finish_connection_claim(claim, outcome="succeeded")
@@ -986,6 +1155,21 @@ def _finish_provider_failure(
             )
             session.commit()
             return True
+        if claim.kind == REMOTE_DELETE_KIND:
+            if _provider_failure_is_definite_rejection(exc):
+                code, outcome = "PROVIDER_REJECTED", "rejected"
+            else:
+                code, outcome = "EXTERNAL_RESULT_UNKNOWN", "unknown"
+            _record_remote_delete_audit(
+                session,
+                run,
+                outcome=outcome,
+                capability=claim.capability,
+            )
+            _fail_connection_job(run, current=current, error_code=code)
+            session.commit()
+            return True
+
         definite_rejection = _provider_failure_is_definite_rejection(exc)
         if (
             claim.kind in {"connection_check", API_TEST_READ_CONNECTION_KIND}
@@ -1060,7 +1244,7 @@ def update_connection(
             raise ServiceError(VERSION_CONFLICT, "版本冲突", status_code=409)
         if not changes:
             orgs = _organization_ids(session, tenant_id, [row.id])
-            return _connection_view(row, orgs.get(row.id, []))
+            return _connection_view(session, row, orgs.get(row.id, []))
         if "name" in changes:
             row.name = changes["name"]
         if "note" in changes:
@@ -1068,7 +1252,7 @@ def update_connection(
         row.version += 1
         session.commit()
         orgs = _organization_ids(session, tenant_id, [row.id])
-        return _connection_view(row, orgs.get(row.id, []))
+        return _connection_view(session, row, orgs.get(row.id, []))
 
 
 def _onboarding_view(

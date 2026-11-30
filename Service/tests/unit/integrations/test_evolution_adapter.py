@@ -561,3 +561,35 @@ def test_fetch_inbound_media_refuses_empty_exact_id_without_http():
         )
     assert exc_info.value.code == "provider_invalid_lookup"
     assert calls == 0
+
+
+def test_delete_instance_requires_explicit_provider_confirmation():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "DELETE"
+        assert request.url.path == "/instance/delete/wa-instance"
+        return httpx.Response(200, json={"status": "success"})
+
+    adapter = _adapter(handler)
+    assert adapter.delete_instance("wa-instance") is True
+    adapter.close()
+
+
+def test_delete_instance_ambiguous_2xx_is_not_a_confirmation():
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={})
+
+    adapter = _adapter(handler)
+    assert adapter.delete_instance("wa-instance") is False
+    adapter.close()
+
+
+@pytest.mark.parametrize("status", [400, 404, 429, 500, 503])
+def test_delete_instance_http_failures_raise_with_status(status):
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json={"message": "nope"})
+
+    adapter = _adapter(handler)
+    with pytest.raises(ProviderError) as raised:
+        adapter.delete_instance("wa-instance")
+    assert raised.value.http_status == status
+    adapter.close()
