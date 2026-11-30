@@ -61,6 +61,7 @@ def erase_contact_database(
     counts["messages"] = 0
     counts["message_reconciliation_records"] = 0
     counts["translations"] = 0
+    counts["translation_job_runs"] = 0
     if message_ids:
         session.execute(
             delete(MessagePolicyCheck).where(
@@ -123,7 +124,6 @@ def erase_contact_database(
         )
         # 只删翻译行会把 pending/running 的 JobRun 留成孤儿，worker 永远卡在队首；
         # 同一擦除事务把它们置 failed/RESOURCE_ERASED（succeeded/failed 历史不动）。
-        counts["translation_job_runs"] = 0
         if translation_ids:
             counts["translation_job_runs"] = _result_count(
                 session.execute(

@@ -305,7 +305,6 @@ def test_concurrent_same_natural_key_creates_one_job(
                 JobRun.kind == "translation",
             )
         ).scalar_one() == 1
-
     translate_calls: list[str] = []
     original = MockTranslationProvider.translate
 
@@ -371,3 +370,116 @@ def test_concurrent_create_falls_back_after_integrity_error(
     second = _create(client, setup)
     assert len(calls) == 1
     assert second["job_id"] == first["job_id"]
+
+
+def test_eight_concurrent_requests_four_rounds_all_202(
+    client, translation_setup, db_engine, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    setup = translation_setup
+    for _round in range(4):
+        barrier = Barrier(8)
+
+        def post_once(_barrier=barrier):
+            _barrier.wait(timeout=10)
+            return client.post(
+                f"/api/v1/messages/{setup['message_id']}/translations",
+                json={"target_locale": "en"},
+                headers=headers(setup["csrf"]),
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            responses = [
+                future.result(timeout=30)
+                for future in [pool.submit(post_once) for _ in range(8)]
+            ]
+        statuses = [response.status_code for response in responses]
+        print(f"round {_round + 1}: {statuses}")
+        job_id = responses[0].json()["data"]["job_id"]
+        assert statuses == [202] * 8, [
+            (response.status_code, response.text) for response in responses
+        ]
+    with Session(db_engine) as session:
+        assert session.execute(
+            select(func.count())
+            .select_from(TranslationJob)
+            .where(TranslationJob.tenant_id == setup["tenant"]["id"])
+        ).scalar_one() == 1
+        assert session.execute(
+            select(func.count())
+            .select_from(JobRun)
+            .where(
+                JobRun.tenant_id == setup["tenant"]["id"],
+                JobRun.kind == "translation",
+            )
+        ).scalar_one() == 1
+    translate_calls: list[str] = []
+    original = MockTranslationProvider.translate
+
+    def counting_translate(self, text: str, target_locale: str) -> str:
+        translate_calls.append(target_locale)
+        return original(self, text, target_locale)
+
+    monkeypatch.setattr(MockTranslationProvider, "translate", counting_translate)
+    assert translation_service.process_translation(setup["tenant"]["id"], job_id)
+    assert translate_calls == ["en"]
+
+
+def test_two_threads_reopen_failed_row_once(
+    client, translation_setup, db_engine, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    monkeypatch.setenv("TRANSLATION_MOCK_MODE", "error")
+    setup = translation_setup
+    failed = _create(client, setup)
+    assert translation_service.process_translation(
+        setup["tenant"]["id"], failed["job_id"]
+    )
+    assert client.get(
+        f"/api/v1/translations/{failed['job_id']}"
+    ).json()["data"]["status"] == "failed"
+
+    monkeypatch.setenv("TRANSLATION_MOCK_MODE", "ok")
+    # 放大竞态窗口：赢家持锁重开期间另一线程必须等锁。
+    original_reopen = translation_service._reopen_failed
+
+    def slow_reopen(*args, **kwargs):
+        import time
+
+        time.sleep(0.2)
+        return original_reopen(*args, **kwargs)
+
+    monkeypatch.setattr(translation_service, "_reopen_failed", slow_reopen)
+    barrier = Barrier(2)
+
+    def post_once(_barrier=barrier):
+        _barrier.wait(timeout=10)
+        return client.post(
+            f"/api/v1/messages/{setup['message_id']}/translations",
+            json={"target_locale": "en"},
+            headers=headers(setup["csrf"]),
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = [
+            future.result(timeout=20)
+            for future in [pool.submit(post_once), pool.submit(post_once)]
+        ]
+    assert [r.status_code for r in responses] == [202, 202], [
+        r.text for r in responses
+    ]
+    job_ids = {r.json()["data"]["job_id"] for r in responses}
+    assert len(job_ids) == 1
+    with Session(db_engine) as session:
+        runs = list(
+            session.execute(
+                select(JobRun).where(
+                    JobRun.tenant_id == setup["tenant"]["id"],
+                    JobRun.kind == "translation",
+                )
+            ).scalars()
+        )
+        assert len(runs) == 2  # 旧 failed + 唯一的新 pending
+        pending = [run for run in runs if run.status == "pending"]
+        assert len(pending) == 1
+        assert pending[0].id == job_ids.pop()

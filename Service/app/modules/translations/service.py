@@ -4,11 +4,12 @@
 也从不调用发送流程。成功译文必须人工 confirm 后才算可用于发送。
 """
 
+import time
 import uuid
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app import db
 from app.core.config import Settings
@@ -111,21 +112,23 @@ def _reopen_failed(
     row.version += 1
 
 
-def create_translation(
+_CONFLICT_ERRNOS = frozenset({1062, 1213})
+_CREATE_ATTEMPTS = 4
+
+
+def _retryable(exc: Exception) -> bool:
+    errno = getattr(exc.orig, "args", [None])[0] if getattr(exc, "orig", None) else None
+    return errno in _CONFLICT_ERRNOS
+
+
+def _create_once(
     tenant_id: str,
     member_id: str,
     message_id: str,
     target_locale: str,
-    *,
-    source_channel: str = "whatsapp",
-    settings: Settings | None = None,
+    source_channel: str,
+    provider,
 ) -> dict[str, Any]:
-    """能力未启用时先拒绝（409），绝不落半截任务；重复请求复用同一任务。"""
-
-    provider = build_provider(settings or Settings())
-    if provider is None:
-        raise _unavailable()
-
     with db.session() as session:
         message = session.get(Message, (tenant_id, message_id))
         if message is None:
@@ -146,12 +149,17 @@ def create_translation(
         )
         if existing is not None:
             if existing.status == "failed":
-                locked = session.get(
-                    TranslationJob,
-                    (tenant_id, existing.id),
-                    with_for_update=True,
-                )
-                assert locked is not None
+                # identity map 里的旧对象不会被普通锁定读回填；populate_existing
+                # 强制用锁后读到的最新行覆盖，避免 T2 仍看到 failed 再开一条 JobRun。
+                locked = session.execute(
+                    select(TranslationJob)
+                    .where(
+                        TranslationJob.tenant_id == tenant_id,
+                        TranslationJob.id == existing.id,
+                    )
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                ).scalar_one()
                 if locked.status == "failed":
                     _reopen_failed(session, locked, member_id, provider.name)
                     session.commit()
@@ -192,19 +200,16 @@ def create_translation(
                     )
                 )
                 session.flush()
-        except IntegrityError:
-            # 并发双写：另一个请求已提交自然键赢家；锁定读拿到最新已提交行。
-            winner = _find_existing(
-                session,
-                tenant_id,
-                message_id,
-                source_channel,
-                target_locale,
-                lock=True,
-            )
-            assert winner is not None
-            return _view(winner)
-        session.commit()
+        except (IntegrityError, OperationalError):
+            # 冲突/死锁一律回滚本次尝试；由外层换新 session 有界重试。
+            # 绝不在保存点刚回滚后原地 SELECT ... FOR UPDATE（锁交叉会 1213）。
+            session.rollback()
+            raise
+        try:
+            session.commit()
+        except (IntegrityError, OperationalError):
+            session.rollback()
+            raise
         return _view(
             session.execute(
                 select(TranslationJob).where(
@@ -213,6 +218,52 @@ def create_translation(
                 )
             ).scalar_one()
         )
+
+
+def create_translation(
+    tenant_id: str,
+    member_id: str,
+    message_id: str,
+    target_locale: str,
+    *,
+    source_channel: str = "whatsapp",
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    """能力未启用时先拒绝（409），绝不落半截任务；重复请求复用同一任务。"""
+
+    provider = build_provider(settings or Settings())
+    if provider is None:
+        raise _unavailable()
+
+    last_error: Exception | None = None
+    for attempt in range(_CREATE_ATTEMPTS):
+        try:
+            return _create_once(
+                tenant_id,
+                member_id,
+                message_id,
+                target_locale,
+                source_channel,
+                provider,
+            )
+        except (IntegrityError, OperationalError) as exc:
+            if not _retryable(exc):
+                raise
+            last_error = exc
+            time.sleep(0.01 * (attempt + 1))
+    # 有界重试后仍冲突：用新 session 的普通读回查已提交赢家（无锁）。
+    with db.session() as session:
+        winner = _find_existing(
+            session,
+            tenant_id,
+            message_id,
+            source_channel,
+            target_locale,
+        )
+        if winner is not None:
+            return _view(winner)
+    assert last_error is not None
+    raise last_error
 
 
 def get_translation(tenant_id: str, job_id: str) -> dict[str, Any]:
