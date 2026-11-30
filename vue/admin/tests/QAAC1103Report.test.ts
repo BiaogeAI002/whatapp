@@ -352,4 +352,55 @@ describe('AC11.03 活动报告（QA2 独立验收）', () => {
         'after_revoke_entry=false row_still_rendered=true with_permission_calls=1',
     )
   })
+
+  it('报告标题按 campaign_status 说真话：cancelled/paused/scheduled 不得写「投递进行中」', async () => {
+    // positive control：running 必须仍然显示「投递进行中」，否则下面的负断言可能是空断言。
+    mockReport(reportView({ campaign_status: 'running', completed: false }))
+    mockRecipientPages([{ data: [], next: null }])
+    const running = render()
+    await openReport(running)
+    const runningTitle = running.find('[data-test="report-completed"]')
+    expect(runningTitle.exists()).toBe(true)
+    expect(runningTitle.text()).toContain('投递进行中')
+
+    const cases: Array<[CampaignReportView['campaign_status'], string]> = [
+      ['cancelled', '已取消'],
+      ['paused', '已暂停'],
+      ['scheduled', '尚未开始'],
+    ]
+    const seen: string[] = [`running=${runningTitle.text()}`]
+    for (const [status, mustContain] of cases) {
+      mockReport(reportView({ campaign_status: status, completed: false }))
+      mockRecipientPages([{ data: [], next: null }])
+      const wrapper = render()
+      await openReport(wrapper)
+      const title = wrapper.find('[data-test="report-completed"]')
+      expect(title.exists(), `${status} 标题缺失`).toBe(true)
+      const text = title.text()
+      expect(text, `${status} 不得写「投递进行中」`).not.toContain('投递进行中')
+      expect(text, `${status} 文案应含 ${mustContain}`).toContain(mustContain)
+      seen.push(`${status}=${text}`)
+    }
+    console.log(`PROBE report_title ${seen.join(' | ')}`)
+  })
+
+  it('契约外 campaign_status（archived）兜底：不得崩、不得写「投递进行中」', async () => {
+    // archived 不在 CampaignReportView 契约的八个状态里；服务端若透出未知值，界面必须保守降级。
+    mockReport(reportView({ campaign_status: 'archived' as never, completed: false }))
+    mockRecipientPages([{ data: [], next: null }])
+    const wrapper = render()
+    let renderError: unknown
+    try {
+      await openReport(wrapper)
+    } catch (error) {
+      renderError = error
+    }
+    expect(renderError, `渲染抛错：${String(renderError)}`).toBeUndefined()
+    const title = wrapper.find('[data-test="report-completed"]')
+    expect(title.exists(), 'report-completed 未渲染（组件崩了）').toBe(true)
+    const text = title.text()
+    expect(text, '未知状态不得显示「投递进行中」').not.toContain('投递进行中')
+    expect(text.trim().length, '未知状态兜底文案为空').toBeGreaterThan(0)
+    console.log(`PROBE report_title_unknown status=archived text="${text}" crash=false`)
+  })
 })
