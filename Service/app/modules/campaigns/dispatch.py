@@ -26,8 +26,7 @@ from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.message_secrets import (
     encrypt_recipient_snapshot,
     encrypt_template_snapshot,
-    recipient_snapshot_context,
-    template_snapshot_context,
+    snapshot_context,
 )
 from app.modules.conversations.models import (
     Contact,
@@ -350,7 +349,7 @@ def _materialize_batch(
                             "parameters": declaration["parameters"],
                         },
                     },
-                    context=template_snapshot_context(message_id),
+                    context=snapshot_context("template", message_id),
                     settings=settings,
                 ),
                 variables_hash=variables_hash,
@@ -363,7 +362,7 @@ def _materialize_batch(
                 policy_version=POLICY_VERSION,
                 recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                     recipient_addr,
-                    context=recipient_snapshot_context(message_id),
+                    context=snapshot_context("recipient", message_id),
                     settings=settings,
                 ),
                 intent_hash=intent_hash,

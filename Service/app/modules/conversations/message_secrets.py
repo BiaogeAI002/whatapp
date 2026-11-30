@@ -26,16 +26,14 @@ def _key(settings: Settings) -> bytes:
     ).digest()
 
 
-def template_snapshot_context(message_id: str) -> str:
-    """模板快照 AAD；出网解密处与本 builder 必须同源。"""
+def snapshot_context(kind: str, message_id: str) -> str:
+    """快照 AAD 的唯一生成处：加解密两侧都必须调它，禁止各自拼串。"""
 
-    return f"message-template:{message_id}"
-
-
-def recipient_snapshot_context(message_id: str) -> str:
-    """收件人快照 AAD；出网解密处与本 builder 必须同源。"""
-
-    return f"message-recipient:{message_id}"
+    if kind == "template":
+        return f"message-template:{message_id}"
+    if kind == "recipient":
+        return f"message-recipient:{message_id}"
+    raise MessageSecretError(f"unknown snapshot kind: {kind}")
 
 
 def encrypt_recipient_snapshot(
