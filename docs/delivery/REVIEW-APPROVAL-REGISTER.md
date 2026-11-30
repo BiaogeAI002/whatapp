@@ -40,7 +40,7 @@
 | DEC09 | F08.02B 计费型用量、额度 UI、T11 账单 | 做计量单位、ledger、幂等去重、价格版本和并发预留的结构复核 | 财务/产品批准 | 费用与供应商账单规则 | pending |
 | DEC05 | 观测/审计/会话保留、容量、部署地区和 RPO/RTO | 分域终态时间、FK 删除顺序、dry-run 与引用保护已实现；identity/support/audit/keywords 合并套件 15 passed | 用户批准 2026-10-25 | 生产机器容量、慢查询、地区、备份/恢复实测仍待部署环境 | **approved and implemented 2026-10-25；OPS-001 blocked** |
 | REV-007 | T06-A 网站客服、话术和关键词批次 | F07.01-A 的 M-only 租户范围、CAS、消息幂等和成员独立 view 已通过自动化/浏览器；公开 V 身份待 B | 批准 T06-A 分批范围与 AC | A 本地浏览器证据见 API07-F0701A；B/T09 仍待 | **A accepted 2026-10-25；B planned** |
-| REV-008 | T06 翻译能力 | 审查原文保留、人工确认、失败降级和供应商秘密 | DEC07 批准 | 正规翻译供应商合同 | blocked by DEC07 |
+| REV-008 | T06 翻译能力 | 审查原文保留、人工确认、失败降级和供应商秘密 | DEC07-B 批准（mock-only） | 正规翻译供应商合同 | mock 通道放行；真实供应商合同仍 blocked by DEC07 |
 | REV-009 | T07 导入、营销和模板发送 | 审查同意/退订、逐人变量、快照、额度、暂停/unknown/retry | 批准 T07 计划和发送范围 | DEC09；真实 provider 能力 | blocked |
 | REV-010 | T08/T09 模板、发布和公开互动 | 审查恶意包、版本固定、上传者不自批、素材许可和本站身份/审核 | DEC08；品牌/素材许可 | DEC10 素材与许可 | blocked |
 | REV-011 | T10 分析、实时访客和导出 | 审查同意、Cookie、PV/UV、数据擦除、导出授权和保留窗口 | DEC05 前置已解决；仍需 T10 指标口径与计划批准 | 容量/保留证据 | planned |
