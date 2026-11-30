@@ -11,6 +11,7 @@ from app.modules.conversations.models import (
     DeliveryAttempt,
     Message,
     MessagePolicyCheck,
+    QuotaBucket,
     QuotaReservation,
 )
 from app.modules.identity.models import MemberRole
@@ -108,6 +109,17 @@ def _message_rows(db_engine, tenant_id: str, message_id: str) -> tuple:
             )
         ).scalar_one()
     return message, attempt, policy, reservation
+
+
+def _bucket_counts(db_engine, tenant_id: str) -> tuple[int, int]:
+    with Session(db_engine) as session:
+        bucket = session.execute(
+            select(QuotaBucket).where(
+                QuotaBucket.tenant_id == tenant_id,
+                QuotaBucket.metric == "messages",
+            )
+        ).scalar_one()
+    return bucket.reserved, bucket.consumed
 
 
 def test_worker_rechecks_and_accepts_text(
@@ -252,6 +264,8 @@ def test_worker_unknown_is_terminal_and_never_resent(
     assert message.status == "unknown"
     assert attempt.outcome == "unknown"
     assert policy.decision == "allow"
+    # unknown 可能已送达：额度仍在账上，不能被释放后二次花用。
+    assert _bucket_counts(db_engine, outbound_ready["tenant"]["id"]) == (1, 0)
     assert reservation.status == "reconciliation_required"
 
 
