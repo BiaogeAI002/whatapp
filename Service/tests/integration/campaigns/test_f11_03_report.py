@@ -68,33 +68,34 @@ def _seed_report(
         )
         session.flush()
         for index, item in enumerate(rows):
-            contact_id = str(uuid.uuid4())
+            contact_id = item.get("contact_id") or str(uuid.uuid4())
             contact_ids.append(contact_id)
             conversation_id = str(uuid.uuid4())
-            session.add(
-                Contact(
-                    tenant_id=tenant_id,
-                    id=contact_id,
-                    display_name=f"报告联系人 {index}",
-                    phone_e164=None,
-                    suppressed=False,
-                    tags=[],
-                    source="synthetic",
+            if item.get("contact_id") is None:
+                session.add(
+                    Contact(
+                        tenant_id=tenant_id,
+                        id=contact_id,
+                        display_name=f"报告联系人 {index}",
+                        phone_e164=None,
+                        suppressed=False,
+                        tags=[],
+                        source="synthetic",
+                    )
                 )
-            )
-            session.flush()
-            session.add(
-                Conversation(
-                    tenant_id=tenant_id,
-                    id=conversation_id,
-                    connection_id=setup["connection_id"],
-                    contact_id=contact_id,
-                    last_message_seq=1,
-                    archived=False,
-                    starred=False,
+                session.flush()
+                session.add(
+                    Conversation(
+                        tenant_id=tenant_id,
+                        id=conversation_id,
+                        connection_id=setup["connection_id"],
+                        contact_id=contact_id,
+                        last_message_seq=1,
+                        archived=False,
+                        starred=False,
+                    )
                 )
-            )
-            session.flush()
+                session.flush()
             message_id = None
             message_status = item.get("message_status")
             if message_status is not None:
@@ -361,26 +362,46 @@ def test_recipient_cursor_is_bound_to_campaign_and_status(
         [{"eligibility": "eligible", "message_status": "accepted"} for _ in range(3)],
         campaign_status="running",
     )
+    # B 复用 A 的前三个 contact（同 step）：跨活动 cursor 的锚点在 B 里真实存在，
+    # 只有 cursor 指纹里的 campaign 绑定能把它判死。
     second = _seed_report(
         db_engine,
         setup,
-        [{"eligibility": "eligible", "message_status": "accepted"} for _ in range(3)],
+        [{"eligibility": "eligible", "contact_id": cid} for cid in first["contact_ids"][:3]],
         campaign_status="running",
     )
     setup["switch"](setup["reader"])
-    page = _recipients(client, first["campaign_id"], status="accepted", limit=1)
+    page = _recipients(client, first["campaign_id"], limit=1)
     assert page.status_code == 200, page.text
     cursor = page.json()["page"]["next_cursor"]
     assert cursor
+    accepted_cursor = _recipients(
+        client, first["campaign_id"], status="accepted", limit=1
+    ).json()["page"]["next_cursor"]
+    assert accepted_cursor
 
     other_status = _recipients(
-        client, first["campaign_id"], status="delivered", limit=1, cursor=cursor
+        client, first["campaign_id"], status="delivered", limit=1, cursor=accepted_cursor
     )
     assert other_status.status_code == 400, other_status.text
     assert other_status.json()["error"]["code"] == "INVALID_REQUEST"
 
+    # 不带 status 取得的 cursor 再带上 status：锚点行在筛选后依然存在，
+    # 只有「cursor 绑定 status」这一条能判死（否则会静默从锚点继续翻页）。
+    unfiltered_pages = _recipients(client, first["campaign_id"], limit=1)
+    unfiltered_cursor = unfiltered_pages.json()["page"]["next_cursor"]
+    assert unfiltered_cursor
+    refiltered = _recipients(
+        client,
+        first["campaign_id"],
+        status="accepted",
+        limit=1,
+        cursor=unfiltered_cursor,
+    )
+    assert refiltered.status_code == 400, refiltered.text
+
     other_campaign = _recipients(
-        client, second["campaign_id"], status="accepted", limit=1, cursor=cursor
+        client, second["campaign_id"], limit=1, cursor=cursor
     )
     assert other_campaign.status_code == 400, other_campaign.text
 
