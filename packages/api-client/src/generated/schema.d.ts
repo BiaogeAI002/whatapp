@@ -3923,6 +3923,7 @@ export interface components {
              * Format: uuid
              */
             provider_config_id: string;
+            remote_delete: components["schemas"]["RemoteDeleteView"];
             status: components["schemas"]["ConnectionStatus"];
             /** Version */
             version: number;
@@ -6509,6 +6510,26 @@ export interface components {
         RejectPrivacyRequest: {
             /** Reason */
             reason: string;
+        };
+        /**
+         * RemoteDeleteView
+         * @description 派生视图：能力 + 该连接最近一条 connection_remote_delete Job。
+         */
+        RemoteDeleteView: {
+            /** Attempted At */
+            attempted_at: string | null;
+            capability: components["schemas"]["CapabilityStatus"];
+            /** Error Code */
+            error_code?: ("EXTERNAL_RESULT_UNKNOWN" | "PROVIDER_REJECTED" | "PROVIDER_CAPABILITY_UNSUPPORTED" | "INITIATOR_PERMISSION_REVOKED" | "CONNECTION_VERSION_CHANGED" | "CONNECTION_NOT_REVOKED" | "CONNECTION_NOT_FOUND") | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Job Id */
+            job_id: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_requested" | "unsupported" | "pending" | "reclaimed" | "unknown" | "rejected";
         };
         /** ReplyBasesView */
         ReplyBasesView: {

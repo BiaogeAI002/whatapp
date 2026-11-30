@@ -2008,6 +2008,9 @@
             "title": "Provider Config Id",
             "type": "string"
           },
+          "remote_delete": {
+            "$ref": "#/components/schemas/RemoteDeleteView"
+          },
           "status": {
             "$ref": "#/components/schemas/ConnectionStatus"
           },
@@ -2028,7 +2031,8 @@
           "authorized_at",
           "last_checked_at",
           "last_error_code",
-          "version"
+          "version",
+          "remote_delete"
         ],
         "title": "ConnectionView",
         "type": "object"
@@ -9159,6 +9163,91 @@
           "reason"
         ],
         "title": "RejectPrivacyRequest",
+        "type": "object"
+      },
+      "RemoteDeleteView": {
+        "description": "派生视图：能力 + 该连接最近一条 connection_remote_delete Job。",
+        "properties": {
+          "attempted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempted At"
+          },
+          "capability": {
+            "$ref": "#/components/schemas/CapabilityStatus"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EXTERNAL_RESULT_UNKNOWN",
+                  "PROVIDER_REJECTED",
+                  "PROVIDER_CAPABILITY_UNSUPPORTED",
+                  "INITIATOR_PERMISSION_REVOKED",
+                  "CONNECTION_VERSION_CHANGED",
+                  "CONNECTION_NOT_REVOKED",
+                  "CONNECTION_NOT_FOUND"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "state": {
+            "enum": [
+              "not_requested",
+              "unsupported",
+              "pending",
+              "reclaimed",
+              "unknown",
+              "rejected"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "capability",
+          "job_id",
+          "attempted_at",
+          "finished_at"
+        ],
+        "title": "RemoteDeleteView",
         "type": "object"
       },
       "ReplyBasesView": {

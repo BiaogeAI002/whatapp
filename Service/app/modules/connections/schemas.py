@@ -43,19 +43,17 @@ class CreateProviderConfigRequest(StrictRequest):
     provider: Literal["evolution"]
 
 
-class RemoteDeleteState(StrEnum):
-    not_requested = "not_requested"
-    unsupported = "unsupported"
-    pending = "pending"
-    reclaimed = "reclaimed"
-    unknown = "unknown"
-    rejected = "rejected"
-
-
 class RemoteDeleteView(BaseModel):
     """派生视图：能力 + 该连接最近一条 connection_remote_delete Job。"""
 
-    state: RemoteDeleteState
+    state: Literal[
+        "not_requested",
+        "unsupported",
+        "pending",
+        "reclaimed",
+        "unknown",
+        "rejected",
+    ]
     capability: CapabilityStatus
     job_id: UUID | None
     attempted_at: datetime | None
