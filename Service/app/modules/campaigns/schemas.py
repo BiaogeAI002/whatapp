@@ -277,3 +277,71 @@ class CampaignRecipientPreviewView(BaseModel):
     variables: dict[str, str]
     missing_variables: list[str]
     snapshot_hash: str
+
+
+# --- F11.03 活动报告（只读派生，形状见 API-CONTRACT.md 的 API11 F11.03 段） ---
+
+# 明细状态 = 资格三值 + 九个投递桶；筛选参数与出参共用同一枚举。
+CampaignRecipientReportStatus = Literal[
+    "pending",
+    "suppressed",
+    "queued",
+    "submitting",
+    "retry_wait",
+    "accepted",
+    "delivered",
+    "read",
+    "failed",
+    "unknown",
+    "cancelled",
+]
+
+
+class CampaignReportCounts(BaseModel):
+    """selected = pending + suppressed + 九桶之和；delivered_total 是派生聚合。"""
+
+    selected: int = Field(ge=0)
+    eligible: int = Field(ge=0)
+    suppressed: int = Field(ge=0)
+    pending: int = Field(ge=0)
+    queued: int = Field(ge=0)
+    submitting: int = Field(ge=0)
+    retry_wait: int = Field(ge=0)
+    accepted: int = Field(ge=0)
+    delivered: int = Field(ge=0)
+    delivered_total: int = Field(ge=0)
+    read: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    unknown: int = Field(ge=0)
+    cancelled: int = Field(ge=0)
+
+
+class CampaignReportTimelineEventView(BaseModel):
+    job_id: UUID
+    kind: Literal["campaign_validate", "campaign_dispatch"]
+    status: str
+    attempt: int = Field(ge=0)
+    created_at: datetime
+    updated_at: datetime
+    error_code: str | None = None
+
+
+class CampaignReportView(BaseModel):
+    campaign_id: UUID
+    campaign_status: CampaignStatus
+    scheduled_at: datetime | None
+    completed: bool
+    counts: CampaignReportCounts
+    timeline: list[CampaignReportTimelineEventView]
+    timeline_truncated: bool
+
+
+class CampaignRecipientReportView(BaseModel):
+    contact_id: UUID
+    step: int = Field(ge=1)
+    eligibility: Literal["eligible", "suppressed", "pending"]
+    status: CampaignRecipientReportStatus
+    reason_code: str | None = None
+    message_id: UUID | None = None
+    occurred_at: datetime | None = None
+    status_updated_at: datetime | None = None

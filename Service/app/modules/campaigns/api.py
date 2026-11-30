@@ -432,3 +432,49 @@ def schedule_campaign(
     )
     response.headers["ETag"] = f'"{row["version"]}"'
     return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+# --- F11.03 活动报告：只读派生端点（M-only，campaigns.read，无 ETag/If-Match） ---
+
+
+@router.get(
+    "/campaigns/{id}/report",
+    response_model=SingleEnvelope[sch.CampaignReportView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def get_campaign_report(id: UUID, request: Request, response: Response):
+    tenant_id, _ = _member_context(request, "campaigns.read")
+    data = service.campaign_report(tenant_id, str(id))
+    response.headers["Cache-Control"] = "private, no-store"
+    return SingleEnvelope(data=data, trace_id=get_request_id())
+
+
+@router.get(
+    "/campaigns/{id}/recipients",
+    response_model=ListEnvelope[sch.CampaignRecipientReportView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
+)
+def list_campaign_recipients(
+    id: UUID,
+    request: Request,
+    response: Response,
+    status: Annotated[sch.CampaignRecipientReportStatus | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+):
+    tenant_id, _ = _member_context(request, "campaigns.read")
+    rows, next_cursor = service.list_recipient_report(
+        tenant_id,
+        str(id),
+        status=status,
+        limit=limit,
+        cursor=cursor,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return ListEnvelope(
+        data=rows,
+        page=PageMeta(limit=limit, next_cursor=next_cursor),
+        trace_id=get_request_id(),
+    )
