@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -22,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app import db
 from app.core.config import Settings
+from app.modules.campaigns import media as campaign_media
 from app.modules.campaigns.models import Campaign, CampaignRecipient
 from app.modules.connections.models import BusinessConnection
 from app.modules.conversations.message_secrets import (
@@ -69,7 +71,20 @@ _GUARD_CODES = {
     "template": "CAMPAIGN_TEMPLATE_UNAVAILABLE",
     "permission": "CAMPAIGN_SEND_PERMISSION_REVOKED",
     "quota": "CAMPAIGN_QUOTA_NOT_CONFIGURED",
+    # F11.01-C：媒体活动的两类 fail-closed 守卫（活动 paused，不判 failed）。
+    "media_capability": "CAMPAIGN_MEDIA_UNSUPPORTED",
+    "media_file": "CAMPAIGN_MEDIA_UNAVAILABLE",
 }
+
+_CAPTION_PLACEHOLDER = re.compile(r"\{\{([a-z][a-z0-9_]{0,31})\}\}")
+
+
+def _render_caption(body: str, variables: dict[str, str]) -> str:
+    """按预设正文用该收件人的变量快照渲染 caption（占位符规则与预设一致）。"""
+
+    return _CAPTION_PLACEHOLDER.sub(
+        lambda match: variables.get(match.group(1), ""), body
+    )
 
 
 class DispatchGuardError(Exception):
@@ -303,7 +318,12 @@ def _batch_failure(
     )
 
 
-def _guard(session: Session, campaign: Campaign, template: MessageTemplate) -> None:
+def _guard(
+    session: Session,
+    campaign: Campaign,
+    template: MessageTemplate,
+    settings: Settings,
+) -> None:
     tenant = session.get(Tenant, campaign.tenant_id)
     if tenant is None or tenant.status != "active":
         raise DispatchGuardError("tenant")
@@ -346,6 +366,28 @@ def _guard(session: Session, campaign: Campaign, template: MessageTemplate) -> N
     ).scalar_one_or_none()
     if bucket is None:
         raise DispatchGuardError("quota")
+    # F11.01-C：媒体活动再校验连接能力与文件可用性；失败本批零物化。
+    media_file_id = campaign_media.campaign_media_file_id(campaign)
+    if media_file_id is not None:
+        if (
+            campaign_media.connection_send_media(
+                session,
+                tenant_id=campaign.tenant_id,
+                connection_id=campaign.connection_id,
+            )
+            != "supported"
+        ):
+            raise DispatchGuardError("media_capability")
+        if (
+            campaign_media.media_file_problem(
+                session,
+                tenant_id=campaign.tenant_id,
+                file_id=media_file_id,
+                settings=settings,
+            )
+            is not None
+        ):
+            raise DispatchGuardError("media_file")
 
 
 def _conversation_for(
@@ -403,6 +445,13 @@ def _materialize_batch(
     )
     member_id = campaign.authorized_by or campaign.created_by
     declaration = _send_v1_declaration(template)
+    # F11.01-C：快照带媒体时物化 kind="media"，否则维持既有模板路径。
+    content = campaign.content if isinstance(campaign.content, dict) else {}
+    preset = content.get("content_preset")
+    media_file_id = campaign_media.campaign_media_file_id(campaign)
+    caption_template = (
+        str(preset.get("body") or "") if media_file_id and isinstance(preset, dict) else None
+    )
     created = 0
     now = _now()
     last_renew = time.monotonic()
@@ -425,19 +474,36 @@ def _materialize_batch(
         variables_hash = hashlib.sha256(
             _canonical_variables(variables).encode()
         ).hexdigest()
-        intent_hash = hashlib.sha256(
-            "|".join(
-                [
-                    campaign.tenant_id,
-                    campaign.id,
-                    contact.id,
-                    str(recipient.step),
-                    template.id,
-                    str(template.template_version),
-                    variables_hash,
-                ]
-            ).encode()
-        ).hexdigest()
+        if media_file_id is not None:
+            caption = _render_caption(caption_template or "", variables)
+            intent_hash = hashlib.sha256(
+                "|".join(
+                    [
+                        campaign.tenant_id,
+                        campaign.id,
+                        contact.id,
+                        str(recipient.step),
+                        "media",
+                        media_file_id,
+                        hashlib.sha256(caption.encode()).hexdigest(),
+                    ]
+                ).encode()
+            ).hexdigest()
+        else:
+            caption = None
+            intent_hash = hashlib.sha256(
+                "|".join(
+                    [
+                        campaign.tenant_id,
+                        campaign.id,
+                        contact.id,
+                        str(recipient.step),
+                        template.id,
+                        str(template.template_version),
+                        variables_hash,
+                    ]
+                ).encode()
+            ).hexdigest()
         client_message_id = client_message_id_for(
             campaign.tenant_id, campaign.id, contact.id, recipient.step
         )
@@ -452,51 +518,63 @@ def _materialize_batch(
             conversation.last_message_seq += 1
             conversation.last_message_at = now
             message_id = str(uuid5(_CLIENT_IDS, f"message:{client_message_id}"))
-            message = Message(
-                tenant_id=campaign.tenant_id,
-                id=message_id,
-                conversation_id=conversation.id,
-                connection_id=campaign.connection_id,
-                seq=conversation.last_message_seq,
-                direction="outbound",
-                kind="template",
-                body=None,
-                purpose="marketing",
-                message_template_id=template.id,
-                template_version=template.template_version,
-                locale=template.locale,
-                variables_json=encrypt_template_snapshot(
-                    {
-                        "variables": variables,
-                        "template": {
-                            "external_id": template.external_id,
-                            "name": template.name,
-                            "locale": template.locale,
-                            "template_version": template.template_version,
-                            "category": declaration["category"],
-                            "parameters": declaration["parameters"],
-                        },
-                    },
-                    context=snapshot_context("template", message_id),
-                    settings=settings,
-                ),
-                variables_hash=variables_hash,
-                status="queued",
-                client_message_id=client_message_id,
-                initiator_type="member",
-                initiator_id=member_id,
-                business_basis_type="campaign_dispatch",
-                business_basis_id=campaign.id,
-                policy_version=POLICY_VERSION,
-                recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
+            message_kwargs: dict[str, Any] = {
+                "tenant_id": campaign.tenant_id,
+                "id": message_id,
+                "conversation_id": conversation.id,
+                "connection_id": campaign.connection_id,
+                "seq": conversation.last_message_seq,
+                "direction": "outbound",
+                "body": None,
+                "purpose": "marketing",
+                "status": "queued",
+                "client_message_id": client_message_id,
+                "initiator_type": "member",
+                "initiator_id": member_id,
+                "business_basis_type": "campaign_dispatch",
+                "business_basis_id": campaign.id,
+                "policy_version": POLICY_VERSION,
+                "recipient_snapshot_ciphertext": encrypt_recipient_snapshot(
                     snapshot_recipient,
                     context=snapshot_context("recipient", message_id),
                     settings=settings,
                 ),
-                intent_hash=intent_hash,
-                dispatch_generation=0,
-                occurred_at=now,
-            )
+                "intent_hash": intent_hash,
+                "dispatch_generation": 0,
+                "occurred_at": now,
+            }
+            if media_file_id is not None:
+                # 模板字段一律 null：媒体消息不发送模板正文，caption 用预设正文渲染。
+                message = Message(
+                    **message_kwargs,
+                    kind="media",
+                    caption=caption,
+                    file_id=media_file_id,
+                )
+            else:
+                message = Message(
+                    **message_kwargs,
+                    kind="template",
+                    message_template_id=template.id,
+                    template_version=template.template_version,
+                    locale=template.locale,
+                    variables_json=encrypt_template_snapshot(
+                        {
+                            "variables": variables,
+                            "template": {
+                                "external_id": template.external_id,
+                                "name": template.name,
+                                "locale": template.locale,
+                                "template_version": template.template_version,
+                                "category": declaration["category"],
+                                "parameters": declaration["parameters"],
+                            },
+                        },
+                        context=snapshot_context("template", message_id),
+                        settings=settings,
+                    ),
+                    variables_hash=variables_hash,
+                )
             session.add(message)
             session.flush()
             message_id = message.id
@@ -651,7 +729,7 @@ def process_claimed_dispatch(
             try:
                 if template is None:
                     raise DispatchGuardError("template")
-                _guard(session, campaign, template)
+                _guard(session, campaign, template, settings)
             except DispatchGuardError as exc:
                 applied = _batch_failure(
                     session,
