@@ -1,5 +1,14 @@
 # 文档工作记录
 
+## 2026-12-01（续）：F11.01-C / F21.02-J / F21.01-H / F21.02-K 四片交付
+
+- **F11.01-C 活动媒体**：契约 `c3a9999`（Arch）→ 后端 `994661e` → 合并 `8f614b7`（`Service/app +445/−61`、migrations 0）；前端 `4851335` → 合并 `dcaf78c`（`CampaignView.vue +221`、`ContentPresetPanel.vue +174`、`client.ts +21`、0 新增依赖）。两轮 FAIL 均真缺陷：Arch 抓到排期入口漏判 `messages.send`（只有 `campaigns.edit` 者可提交、后吃 403）；QA2 与 Arch 各自判出「媒体能力改点击才拉取」是为迁就测试改产品，且换连接会残留旧连接能力（`calls_after_switch=1`）。修后 `calls_after_switch=2`、切连接即刷新。合后 `vue/admin` 88 files / 757 tests passed。
+- **F21.02-J 运维恢复证据链（AC21.03）**：契约 `7a3cab5` → `dd55668` → 合并 `f9c96be`（`Service/app +882/−26`、migrations 0）。证据由 `restore-verify` 对**目标库重算**（删 `tenants` 一行即红、插回再绿、删整表再红，而证据文件始终 succeeded）。QA2 证明作者的 pymysql/mysqldump shim 会静默丢 `views=1 triggers=1`，另用容器内真实 `mysqldump`/`mysql` 补齐；**真实 CLI 二进制的产品往返仍记 `not_run`**。已知债务：证据写入 `overwrite=True`，「终态不覆盖」靠 job_id 唯一性而非写入口拒绝。
+- **F21.01-H 多实例运行日志（AC21.04）**：契约 `7abfc50`（含逐实例文件布局提案 A，经 Chief 批准）→ `265fe7d` → 合并 `2530c9e`（`Service/app +120/−36`、migrations 0）。实例 UUID 由 logging bootstrap 生成、无注入点；文件名 UUID 与记录 `instance_id` 不一致整行丢弃；旧 `app.jsonl`/`error.jsonl` 不读不写但留盘；容量全局 20000 行 / 8 MiB / 单文件 20 MiB / 单行 4096 B / 32 实例。QA2 另验 `invalid_version`/`nil_uuid`/`legacy_name`/`extra_name`/`symlink` 全部被忽略。已知边界：截断按实例 mtime 而非全局 `occurred_at`；`stat()/open` 未兜 `OSError`（旧实现同类竞态）。
+- **F21.02-K provider 远端删除（AC21.05）**：契约 `d29c68a` → `2a9ee8b`（Arch FAIL：租约过期收束漏写审计）→ `83ba29e` → 合并 `30e447a`（`Service/app +258/−9`、migrations 0）。只有 provider 明确确认才 `reclaimed`；空 2xx/超时/5xx → `unknown`，4xx（含 404）→ `rejected`；租约过期收束为 `failed/EXTERNAL_RESULT_UNKNOWN` 且不再调用；审计恰一条、actor 为原发起成员、发起成员缺失时跳过且不伪造 system actor。
+- **合并记录必须保留的边界（三句，不许美化）**：① 真实 Evolution `DELETE /instance/delete/{id}` 的成功语义、幂等性、删除后实例状态、404 是否代表已删除**均未核实，`not_run`**；② `deleted:true` / `status in {success,deleted,ok,done}` 是**待验证假设**，未经核实不得把能力置 `supported`、不得对外称「可回收」；③ 上线前需一次受控外部联调。
+- 合后 main 实测：`vue/admin` 87→88 files / 757 tests、`operations+platform_jobs` 89、`runtime_logs` 38、`connections+adapter` 134，均 exit 0；工件 `220/220/220/218/182/182/182/289`。
+
 ## 2026-12-01：F11.03 活动报告交付（后端 `288b6ec`、前端 `7188fc9` → main `39fd987`）
 
 - **后端**：契约冻结 `9872d51`（Arch，产品 0 行）→ 候选 `288b6ec` → 合并 `b63edea`。产品 `campaigns/{api,cursor,schemas,service}.py` 共 `+406/−2`、`migrations` 0；两条只读端点 `GET /campaigns/{id}/report`、`GET /campaigns/{id}/recipients`，十四个计数桶写成互斥等式（`selected=eligible+suppressed+pending`、`eligible=九桶之和`、`delivered_total` 仅派生）。Arch 首轮 FAIL 一条（时间线 `status` 该为 `SM12.job` 六值而非 `str`），收口后 PASS。QA2 独立验收：混合六终态、未派发 5 行不丢、`selected=12` 与库内真实 12 行对账、三条必红反例真红；并证明枚举有牙齿（枚举外值被库 CHECK 3819 拒，绕过 CHECK 只 500 不透出）。
