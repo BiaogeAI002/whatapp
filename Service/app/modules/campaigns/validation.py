@@ -578,6 +578,8 @@ def _process_claimed_validation(
                 raise PermissionError("initiator permission revoked")
             # F11.02：领取后、派发前复验活动状态——暂停/取消的活动必须就地终止，
             # 不能因为作业已入队就继续物化结果。终态活动不回写 draft。
+            if campaign.status in _INACTIVE_STATUSES:
+                raise ValueError("campaign paused or cancelled")
             if (
                 campaign.status != "validating"
                 or campaign.version != expected_version
@@ -631,7 +633,8 @@ def _process_claimed_validation(
             job.lease_until = None
             # 只在活动仍处于 validating 时回退；paused/cancelled 保持原状，
             # 否则一次失败的领取会把已取消的活动复活成 draft。
-            campaign.status = "draft"
+            if campaign.status == "validating":
+                campaign.status = "draft"
             session.commit()
     return True
 
