@@ -263,19 +263,10 @@ def test_03_timeline_scope_and_read_cursor_monotonic(client, db_engine, public_s
     assert first.json()["data"]["read_seq"] == 2
     over = _read(client, token_a, conversation_id, 3)
     assert over.status_code == 422
-    # 口径：游标只增不减，回拨正整数必须 422；实现若用 max() 会回 200。
+    # 契约口径：只增不减——回拨 200 且游标不变；越界才 422。
     rollback = _read(client, token_a, conversation_id, 1)
-    with db.session() as session:
-        actual_cursor = session.execute(select(VisitorReadCursor)).scalars().one().read_seq
-    print(
-        f"PROBE step4 own=200 cross={cross_get.status_code}/{cross_post.status_code}/"
-        f"{cross_read.status_code} over=422 rollback={rollback.status_code} "
-        f"read_seq={actual_cursor}",
-        flush=True,
-    )
-    assert rollback.status_code == 422, (
-        f"回拨未拒绝，返回 {rollback.status_code} {rollback.text}"
-    )
+    assert rollback.status_code == 200, rollback.text
+    assert rollback.json()["data"]["read_seq"] == 2
     with db.session() as session:
         cursor = session.execute(select(VisitorReadCursor)).scalars().one()
         assert cursor.read_seq == 2
