@@ -1,5 +1,13 @@
 # 文档工作记录
 
+## 2026-11-30：测试闸门扩容、11 只 Bot 迁移与守护派工调整
+
+- 测试闸门 `/home/biaogeai002/.local/bin/wa-test` 升至 3 个总槽位，pytest 最多 2 份并发。按 Chief 在「WhatsApp 项目组」#13815 的实测回执，两份 pytest 同时起跑，均等待 0 秒，分别为 3 passed（15.2 秒）和 1 passed（10.8 秒），峰值 342 MB，无 OOM。原始命令、退出码及日志路径未随回执提供，本次未复跑。现场只读核对脚本 241 行，SHA-256 `977e4c2d072fc3bd149dc2face5e3ec0f92469f9cbc58252b2ebf074b8bac4be`，实跑取用版本未随回执提供。
+- 模型迁移：11 只业务 Bot 切至 `agentspace`。`gpt-6.2-astra` 负责架构、前后端开发及测试（架构Arch、后端BE、后端BE2、前端FE、前端FE2、测试QA、测试QA2，共 7 只）。`gpt-6.2-sol` 负责运维、计划、进度及文档（运维Ops、计划Plan、进度Progress、文档Docs，共 4 只）。通过 `list_bots` 核对 11 只的模型配置，Chief 仍使用 `deepseek-official/deepseek-flash`。
+- 池探测脚本位于 Bot 工作区 `/home/biaogeai002/.dsh/bot/workspace/scripts/pool-probe.sh`，检查 4 个模型池，将状态与 HTTP 码写入 `/var/tmp/pool-health.json`。`TMPDIR=/var/tmp bash -n /home/biaogeai002/.dsh/bot/workspace/scripts/pool-probe.sh` 校验 1 个脚本，exit 0。脚本 SHA-256 为 `8f6240cbf3f9f3b35976e00cba60353b0696549474e2f6e1e5d114d31c2fa825`。本次实时探测 `not_run`。
+- 守护按每 15 分钟轮换。每轮盘点在跑 Bot，至少保持 3 只在跑，每次派 2–3 件。规则来源为 Chief 在「WhatsApp 项目组」的通知 #13778。本次轮换实际触发与持续在跑数 `not_run`，调度执行日志未取证。
+- 记录基线为本地 `main` `5ee13e725243c87fc2ad5ee0473d1503a31b9636`。本次仓库改动仅 `docs/WORK-LOG.md`，待审未提交。Bot 配置、探测脚本和守护规则属于仓外运行配置，仓库落地 SHA 不适用。
+
 ## 2026-11-30：负向口径 v11 定性笔与删树门禁 SIGPIPE 修复
 
 - 范围：以下五笔按落地顺序记（`ef3dc25`、`a4a962a` 的改动面按 `git show --numstat` 或相对第一父 `git diff` 实测）。六行现行值以 `@ fced49c` 的 v11 现跑为准（`401 199/199/0`、`403 191/191/0`、`404 128/124/4`、`409 94/91/3`、`422 182/182/0`、`428 40/40/0`）；本文只记各笔自身验证，不把不同轮次相加。
