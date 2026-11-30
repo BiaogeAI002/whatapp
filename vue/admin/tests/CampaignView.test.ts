@@ -748,7 +748,8 @@ describe('CampaignView 状态流转控制', () => {
       .trigger('click')
     await flushPromises()
 
-    expect(request).toHaveBeenCalledTimes(1)
+    // 连接能力 GET 也走 api.request；这里只数活动控制请求。
+    expect(request.mock.calls.filter(([path]) => String(path).includes('/campaigns/'))).toHaveLength(1)
     const firstRow = campaignRows(wrapper)[0]!
     const secondRow = campaignRows(wrapper)[1]!
     expect(
@@ -840,7 +841,8 @@ describe('CampaignView 状态流转控制', () => {
     await wrapper.get('[data-test="pause-campaign"]').trigger('click')
     await flushPromises()
 
-    expect(request).toHaveBeenCalledTimes(1)
+    // 连接能力 GET 也走 api.request；这里只数活动控制请求。
+    expect(request.mock.calls.filter(([path]) => String(path).includes('/campaigns/'))).toHaveLength(1)
     expect(wrapper.text()).toContain('当前状态不允许该操作，请刷新页面后重试')
     expect(api.listCampaigns).toHaveBeenCalledTimes(1)
     const rowText = campaignRows(wrapper)[0]!.text()
@@ -863,7 +865,8 @@ describe('CampaignView 状态流转控制', () => {
     await wrapper.get('[data-test="pause-campaign"]').trigger('click')
     await flushPromises()
 
-    expect(request).toHaveBeenCalledTimes(1)
+    // 连接能力 GET 也走 api.request；这里只数活动控制请求。
+    expect(request.mock.calls.filter(([path]) => String(path).includes('/campaigns/'))).toHaveLength(1)
     expect(wrapper.text()).toContain('缺少版本前置条件，操作未提交，请刷新后重试')
     expect(wrapper.text()).toContain('营销活动')
     expect(api.listCampaigns).toHaveBeenCalledTimes(1)
@@ -1236,5 +1239,89 @@ describe('CampaignView 报告区（F11.03）', () => {
     const spy = vi.spyOn(api, 'getCampaignReport')
     expect(button('报告')).toBeUndefined()
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('CampaignView 排期与媒体（F11.01-C）', () => {
+  function rowWithMedia(): CampaignView {
+    return {
+      ...campaign,
+      content_preset_id: contentPreset.id,
+      content_preset_version: 1,
+      content_preset_snapshot: {
+        id: contentPreset.id,
+        version: 1,
+        name: contentPreset.name,
+        body: 'Hello {{first_name}}',
+        locale: 'zh-CN',
+        variable_keys: ['first_name'],
+        media_file_id: 'file-media-1',
+      },
+    }
+  }
+
+  function buttonIn(wrapper: ReturnType<typeof mount>, label: string) {
+    return wrapper.findAll('button').find(item => item.text().trim() === label)
+  }
+
+  async function openSchedule(wrapper: ReturnType<typeof mount>) {
+    await flushPromises()
+    await wrapper.find('[data-test="validate-campaign"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    buttonIn(wrapper, '排期')?.trigger('click')
+    await flushPromises()
+    wrapper.findComponent({ name: 'ElDatePicker' }).vm.$emit('update:modelValue', '2026-12-02T10:00:00')
+    await flushPromises()
+  }
+
+  it('shows a read-only media hint for the selected preset snapshot', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce({
+      data: [rowWithMedia()],
+      page: { limit: 100, next_cursor: null },
+      trace_id: 'campaigns',
+    } as never)
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="campaign-media-hint"]').text()).toContain('含媒体附件')
+  })
+
+  it('turns 409 PROVIDER_CAPABILITY_UNSUPPORTED on schedule into a plain-language refusal', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(api, 'scheduleCampaign').mockRejectedValueOnce(
+      new ApiError('PROVIDER_CAPABILITY_UNSUPPORTED', 'send_media unsupported', 409),
+    )
+    const wrapper = render()
+    await openSchedule(wrapper)
+
+    wrapper.find('[data-test="confirm-schedule"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(100)
+
+    const text = wrapper.find('.schedule-error').text()
+    expect(text).toContain('不支持自由格式媒体')
+    expect(text).toContain('已审批模板')
+    expect(text).toContain('不会自动改成纯文本')
+    expect(text).not.toContain('send_media unsupported')
+    expect(api.scheduleCampaign).toHaveBeenCalledTimes(1)
+  })
+
+  it('schedules with validation_token and If-Match version once validated', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(api, 'scheduleCampaign').mockResolvedValueOnce({
+      data: { ...campaign, status: 'scheduled', version: 2, scheduled_at: '2026-12-02T02:00:00Z' },
+      trace_id: 'schedule',
+    } as never)
+    const wrapper = render()
+    await openSchedule(wrapper)
+    wrapper.find('[data-test="confirm-schedule"]').trigger('click')
+    await flushPromises()
+
+    expect(api.scheduleCampaign).toHaveBeenCalledWith(
+      'campaign-1',
+      { scheduled_at: '2026-12-02T02:00:00.000Z', validation_token: 'signed-token' },
+      1,
+    )
   })
 })

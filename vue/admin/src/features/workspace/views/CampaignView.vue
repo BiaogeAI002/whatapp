@@ -5,6 +5,7 @@ import {
   ApiError,
   api,
   type CampaignRecipientPreviewView,
+  type ConnectionCapabilities,
   type CampaignRecipientReportView,
   type CampaignReportView,
   type CampaignContentPresetSnapshotView,
@@ -55,6 +56,74 @@ const bindings = reactive<Record<string, VariableBinding>>({})
 
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canEdit = computed(() => permissions.value.has('campaigns.edit'))
+/** 所选连接的 send_media 能力：决定预设媒体入口是否可用。 */
+const connectionCapabilities = ref<ConnectionCapabilities | null>(null)
+const presetMediaCapability = computed<'supported' | 'unverified' | 'unsupported' | 'unknown'>(() => {
+  const state = connectionCapabilities.value?.send_media
+  return state === 'supported' || state === 'unsupported' || state === 'unverified' ? state : 'unknown'
+})
+const scheduleOpen = ref(false)
+const scheduleTarget = ref<CampaignView | null>(null)
+const scheduleAt = ref('')
+const scheduling = ref(false)
+const scheduleError = ref('')
+const CAPABILITY_UNSUPPORTED = 'PROVIDER_CAPABILITY_UNSUPPORTED'
+
+async function loadConnectionCapabilities(id: string) {
+  connectionCapabilities.value = null
+  if (!id) return
+  try {
+    const result = await api.getConnectionCapabilities(id)
+    connectionCapabilities.value = result.data
+  } catch {
+    connectionCapabilities.value = null
+  }
+}
+
+watch(connectionId, id => void loadConnectionCapabilities(id), { immediate: true })
+
+function openSchedule(row: CampaignView) {
+  scheduleTarget.value = row
+  scheduleAt.value = ''
+  scheduleError.value = ''
+  scheduleOpen.value = true
+}
+
+async function submitSchedule() {
+  const row = scheduleTarget.value
+  const token = validation.value?.validation_token
+  if (!row || !token) {
+    scheduleError.value = '请先对该活动执行预检，拿到 validation_token 后再排期'
+    return
+  }
+  if (!scheduleAt.value) {
+    scheduleError.value = '请选择排期时间'
+    return
+  }
+  scheduling.value = true
+  scheduleError.value = ''
+  try {
+    const result = await api.scheduleCampaign(
+      row.id,
+      { scheduled_at: new Date(scheduleAt.value).toISOString(), validation_token: token },
+      row.version,
+    )
+    const index = campaigns.value.findIndex(item => item.id === result.data.id)
+    if (index >= 0) campaigns.value[index] = result.data
+    scheduleOpen.value = false
+    ElMessage.success('活动已排期；发送由后端在计划时间执行')
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.code === CAPABILITY_UNSUPPORTED) {
+      // 人话解释：不降级、不重试。
+      scheduleError.value =
+        '当前连接不支持自由格式媒体发送（send_media 未通过）：请改用已审批模板，或更换支持媒体的连接。本次没有排期，也不会自动改成纯文本发送。'
+    } else {
+      scheduleError.value = describe(caught)
+    }
+  } finally {
+    scheduling.value = false
+  }
+}
 const canReadConnections = computed(() => permissions.value.has('connections.read'))
 const canReadTemplates = computed(() => permissions.value.has('message_templates.read'))
 const canSync = computed(() => permissions.value.has('message_templates.sync'))
@@ -713,7 +782,7 @@ onMounted(() => {
     <div class="page-heading">
       <div>
         <h1>营销活动</h1>
-        <p>选择已审批模板、配置受众与逐人变量并执行预检；不排期、不发送。</p>
+        <p>选择已审批模板、配置受众与逐人变量并执行预检；排期需先预检，页面不直接发送。</p>
       </div>
       <el-tag type="warning" effect="plain">F11.01-A · draft/validate</el-tag>
     </div>
@@ -723,6 +792,7 @@ onMounted(() => {
     <ContentPresetPanel
       v-if="canEdit"
       :can-edit="canEdit"
+      :media-capability="presetMediaCapability"
       @loaded="contentPresetsLoaded"
       @select="applyContentPreset"
     />
@@ -783,7 +853,19 @@ onMounted(() => {
       <el-skeleton v-if="loading" :rows="4" animated />
       <el-empty v-else-if="!campaigns.length" description="没有活动草稿" />
       <el-table v-else :data="campaigns" stripe data-test="campaign-table">
-        <el-table-column prop="name" label="活动" min-width="160" />
+        <el-table-column label="活动" min-width="200">
+          <template #default="{ row }">
+            {{ row.name }}
+            <el-tag
+              v-if="row.content_preset_snapshot?.media_file_id"
+              type="success"
+              effect="plain"
+              data-test="campaign-media-hint"
+            >
+              含媒体附件
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column prop="status" label="状态" width="110" />
         <el-table-column prop="version" label="版本" width="80" />
         <el-table-column label="原计划时间" width="190">
@@ -798,6 +880,15 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作" width="260">
           <template #default="{ row }">
+            <el-button
+              v-if="canEdit && row.status === 'draft'"
+              link
+              type="warning"
+              data-test="schedule-campaign"
+              @click="openSchedule(row)"
+            >
+              排期
+            </el-button>
             <el-button
               v-if="canReadCampaigns"
               link
@@ -1005,6 +1096,33 @@ onMounted(() => {
         </el-button>
       </template>
     </el-dialog>
+    <el-dialog v-model="scheduleOpen" title="排期发送" width="min(520px, 94vw)">
+      <el-alert
+        v-if="scheduleError"
+        class="schedule-error"
+        type="error"
+        :title="scheduleError"
+        :closable="false"
+        show-icon
+      />
+      <p class="schedule-hint">
+        排期前请先预检；后端会校验快照媒体与连接 send_media 能力，不满足时返回 409 且不写入。
+      </p>
+      <el-date-picker
+        v-model="scheduleAt"
+        type="datetime"
+        aria-label="排期时间"
+        placeholder="选择计划发送时间"
+        value-format="YYYY-MM-DDTHH:mm:ss"
+      />
+      <template #footer>
+        <el-button @click="scheduleOpen = false">取消</el-button>
+        <el-button type="primary" :loading="scheduling" data-test="confirm-schedule" @click="submitSchedule">
+          确认排期
+        </el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="reportOpen" title="活动报告" width="min(780px, 96vw)">
       <el-skeleton v-if="reportLoading" :rows="4" animated data-test="report-loading" />
       <el-alert
