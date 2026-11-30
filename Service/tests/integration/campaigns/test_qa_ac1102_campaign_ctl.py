@@ -409,12 +409,43 @@ def _dispatch_seed(db_engine, setup, status: str = "running"):
     return _seed_campaign(db_engine, setup, status=status), _settings
 
 
+def _dispatch_messages(db_engine, tenant_id, campaign_id) -> int:
+    with Session(db_engine) as session:
+        return session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.tenant_id == tenant_id,
+                Message.business_basis_type == "campaign_dispatch",
+                Message.business_basis_id == campaign_id,
+            )
+        ).scalar_one()
+
+
 def test_pause_blocks_new_claims(client, db_engine, campaign_setup):
     """暂停后 worker 不得再领取/外发：已排队消息保持 queued，adapter 零调用。"""
 
     setup = campaign_setup
-    seeded, _settings = _dispatch_seed(db_engine, setup)
     tenant_id = setup["tenant"]["id"]
+    seeded, _settings = _dispatch_seed(db_engine, setup)
+    # 补一条 grant 同意事件：否则「暂停后不外发」会被同意闸兜住，反例吃不到
+    # 真正的外发伤害（停止原因不唯一，就不是 pause 守卫的功劳）。
+    with Session(db_engine) as session:
+        session.add(
+            ConsentEvent(
+                tenant_id=tenant_id,
+                id=str(uuid.uuid4()),
+                contact_id=seeded["contact_id"],
+                channel="whatsapp",
+                purpose="marketing",
+                action="grant",
+                source="qa-ctl",
+                evidence_ref="qa-ctl",
+                policy_version="test-policy",
+                occurred_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5),
+            )
+        )
+        session.commit()
     assert dispatch.process_next_dispatch(_settings()) is True
     with Session(db_engine) as session:
         campaign = session.get(Campaign, (tenant_id, seeded["campaign_id"]))
@@ -442,15 +473,37 @@ def test_pause_blocks_new_claims(client, db_engine, campaign_setup):
             ),
             {"tenant": tenant_id, "id": seeded["campaign_id"]},
         )
+    before_rows = _dispatch_messages(db_engine, tenant_id, seeded["campaign_id"])
     redispatch = dispatch.process_next_dispatch(_settings())
+    after_rows = _dispatch_messages(db_engine, tenant_id, seeded["campaign_id"])
+    with Session(db_engine) as session:
+        campaign = session.get(Campaign, (tenant_id, seeded["campaign_id"]))
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "campaign_dispatch",
+                JobRun.resource_id == seeded["campaign_id"],
+            )
+        ).scalar_one()
+        parked = (job.status, job.error_code, job.next_retry_at)
+        campaign_state = (campaign.status, campaign.version)
     print(
         f"PAUSE_CLAIM worked={worked} adapter_calls={adapter.calls} "
-        f"status={message.status} redispatch={redispatch}"
+        f"status={message.status} code={message.error_code} redispatch={redispatch} "
+        f"rows_before={before_rows} rows_after={after_rows} "
+        f"job={parked} campaign={campaign_state}"
     )
-    assert redispatch is False
     assert worked is False
     assert adapter.calls == 0
     assert message.status == "queued"
+    # 新领取语义（b472155）：领取不再按活动状态过滤，暂停判定落在 process_claimed_dispatch。
+    # 所以「暂停后不派发」要卡实质：零新增消息、Job 被重新 park 成 CAMPAIGN_PAUSED、
+    # 活动仍是 paused。仅断言 redispatch is False 会绑死旧实现。
+    assert after_rows == before_rows == 1
+    assert parked[0] == "retrying"
+    assert parked[1] == "CAMPAIGN_PAUSED"
+    assert parked[2] is None
+    assert campaign_state[0] == "paused"
 
 
 def test_resume_skips_withdrawn_recipients(client, db_engine, campaign_setup):
@@ -515,8 +568,26 @@ def test_repeated_claim_does_not_resend(client, db_engine, campaign_setup):
     """崩溃后重领同一 Job 不得对同一收件人重复发送。"""
 
     setup = campaign_setup
-    seeded, _settings = _dispatch_seed(db_engine, setup)
     tenant_id = setup["tenant"]["id"]
+    seeded, _settings = _dispatch_seed(db_engine, setup)
+    # 补一条 grant 同意事件：否则「暂停后不外发」会被同意闸兜住，反例吃不到
+    # 真正的外发伤害（停止原因不唯一，就不是 pause 守卫的功劳）。
+    with Session(db_engine) as session:
+        session.add(
+            ConsentEvent(
+                tenant_id=tenant_id,
+                id=str(uuid.uuid4()),
+                contact_id=seeded["contact_id"],
+                channel="whatsapp",
+                purpose="marketing",
+                action="grant",
+                source="qa-ctl",
+                evidence_ref="qa-ctl",
+                policy_version="test-policy",
+                occurred_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5),
+            )
+        )
+        session.commit()
     assert dispatch.process_next_dispatch(_settings()) is True
     with db_engine.begin() as connection:
         connection.execute(
