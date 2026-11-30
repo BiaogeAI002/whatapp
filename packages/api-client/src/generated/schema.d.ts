@@ -3492,6 +3492,8 @@ export interface components {
             id: string;
             /** Locale */
             locale: string;
+            /** Media File Id */
+            media_file_id: string | null;
             /** Name */
             name: string;
             /** Variable Keys */
@@ -4126,6 +4128,8 @@ export interface components {
             body: string;
             /** Locale */
             locale: string;
+            /** Media File Id */
+            media_file_id?: string | null;
             /** Name */
             name: string;
             /** Variable Keys */
@@ -4137,6 +4141,8 @@ export interface components {
             body?: string | null;
             /** Locale */
             locale?: string | null;
+            /** Media File Id */
+            media_file_id?: string | null;
             /** Name */
             name?: string | null;
             /** Variable Keys */
@@ -4155,6 +4161,8 @@ export interface components {
             id: string;
             /** Locale */
             locale: string;
+            /** Media File Id */
+            media_file_id: string | null;
             /** Name */
             name: string;
             /**
