@@ -318,3 +318,56 @@ def test_concurrent_same_natural_key_creates_one_job(
         setup["tenant"]["id"], job_ids.pop()
     )
     assert translate_calls == ["en"]
+
+
+def test_failed_translation_can_be_retried_with_new_job_id(
+    client, translation_setup, db_engine, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    monkeypatch.setenv("TRANSLATION_MOCK_MODE", "error")
+    setup = translation_setup
+    first = _create(client, setup)
+    assert translation_service.process_translation(
+        setup["tenant"]["id"], first["job_id"]
+    )
+    failed = client.get(f"/api/v1/translations/{first['job_id']}").json()["data"]
+    assert failed["status"] == "failed"
+
+    monkeypatch.setenv("TRANSLATION_MOCK_MODE", "ok")
+    retried = _create(client, setup)
+    assert retried["job_id"] != first["job_id"]
+    assert retried["status"] == "pending"
+    assert retried["error_code"] is None
+    assert translation_service.process_translation(
+        setup["tenant"]["id"], retried["job_id"]
+    )
+    assert client.get(
+        f"/api/v1/translations/{retried['job_id']}"
+    ).json()["data"]["status"] == "succeeded"
+    with Session(db_engine) as session:
+        assert session.execute(
+            select(func.count())
+            .select_from(TranslationJob)
+            .where(TranslationJob.tenant_id == setup["tenant"]["id"])
+        ).scalar_one() == 1
+
+
+def test_concurrent_create_falls_back_after_integrity_error(
+    client, translation_setup, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    setup = translation_setup
+    first = _create(client, setup)
+    calls: list[object] = []
+    original = translation_service._find_existing
+
+    def hide_once(*args, **kwargs):
+        if not calls:
+            calls.append(args)
+            return None
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(translation_service, "_find_existing", hide_once)
+    second = _create(client, setup)
+    assert len(calls) == 1
+    assert second["job_id"] == first["job_id"]

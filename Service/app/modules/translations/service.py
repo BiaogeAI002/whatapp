@@ -57,6 +57,60 @@ def _view(row: TranslationJob) -> dict[str, Any]:
     ).model_dump()
 
 
+def _find_existing(
+    session,
+    tenant_id: str,
+    message_id: str,
+    source_channel: str,
+    target_locale: str,
+    *,
+    lock: bool = False,
+):
+    """读取自然键行；lock=True 时用锁定读绕过快照看到并发赢家。"""
+
+    statement = select(TranslationJob).where(
+        TranslationJob.tenant_id == tenant_id,
+        TranslationJob.message_id == message_id,
+        TranslationJob.source_channel == source_channel,
+        TranslationJob.target_locale == target_locale,
+    )
+    if lock:
+        statement = statement.with_for_update()
+    return session.execute(statement).scalar_one_or_none()
+
+
+def _reopen_failed(
+    session,
+    row: TranslationJob,
+    member_id: str,
+    provider_name: str,
+) -> None:
+    """failed 行原地重开：新 job_id/新 JobRun，旧 JobRun 保持失败历史。"""
+
+    new_job_id = str(uuid.uuid4())
+    session.add(
+        JobRun(
+            tenant_id=row.tenant_id,
+            id=new_job_id,
+            kind="translation",
+            resource_type="translation",
+            resource_id=row.id,
+            initiator_type="member",
+            initiator_id=member_id,
+            expected_resource_version=0,
+            status="pending",
+            attempt=0,
+        )
+    )
+    row.job_id = new_job_id
+    row.status = "pending"
+    row.translated_text = None
+    row.error_code = None
+    row.provider = provider_name
+    row.requested_by = member_id
+    row.version += 1
+
+
 def create_translation(
     tenant_id: str,
     member_id: str,
@@ -83,16 +137,25 @@ def create_translation(
                 status_code=409,
             )
 
-        existing = session.execute(
-            select(TranslationJob)
-            .where(
-                TranslationJob.tenant_id == tenant_id,
-                TranslationJob.message_id == message_id,
-                TranslationJob.source_channel == source_channel,
-                TranslationJob.target_locale == target_locale,
-            )
-        ).scalar_one_or_none()
+        existing = _find_existing(
+            session,
+            tenant_id,
+            message_id,
+            source_channel,
+            target_locale,
+        )
         if existing is not None:
+            if existing.status == "failed":
+                locked = session.get(
+                    TranslationJob,
+                    (tenant_id, existing.id),
+                    with_for_update=True,
+                )
+                assert locked is not None
+                if locked.status == "failed":
+                    _reopen_failed(session, locked, member_id, provider.name)
+                    session.commit()
+                existing = locked
             return _view(existing)
 
         translation_id = str(uuid.uuid4())
@@ -131,16 +194,15 @@ def create_translation(
                 session.flush()
         except IntegrityError:
             # 并发双写：另一个请求已提交自然键赢家；锁定读拿到最新已提交行。
-            winner = session.execute(
-                select(TranslationJob)
-                .where(
-                    TranslationJob.tenant_id == tenant_id,
-                    TranslationJob.message_id == message_id,
-                    TranslationJob.source_channel == source_channel,
-                    TranslationJob.target_locale == target_locale,
-                )
-                .with_for_update()
-            ).scalar_one()
+            winner = _find_existing(
+                session,
+                tenant_id,
+                message_id,
+                source_channel,
+                target_locale,
+                lock=True,
+            )
+            assert winner is not None
             return _view(winner)
         session.commit()
         return _view(
@@ -240,7 +302,17 @@ def process_translation(
             .with_for_update()
         ).scalar_one_or_none()
         if row is None:
-            return False
+            # 擦除可能只留下 JobRun：必须置终态，否则 worker 每轮重领队首卡死。
+            orphan = session.get(JobRun, (tenant_id, job_id), with_for_update=True)
+            if orphan is None:
+                return False
+            orphan.status = "failed"
+            orphan.error_code = "RESOURCE_ERASED"
+            orphan.processed = 1
+            orphan.failed = 1
+            orphan.lease_until = None
+            session.commit()
+            return True
         if row.status in ("succeeded", "failed"):
             return False
         run = session.get(JobRun, (tenant_id, job_id), with_for_update=True)

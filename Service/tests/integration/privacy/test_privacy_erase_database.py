@@ -35,6 +35,7 @@ from app.modules.privacy.erase_data import preflight_contact_erase
 from app.modules.privacy.erase_database import erase_contact_database
 from app.modules.privacy.models import PrivacyRequest
 from app.modules.translations.models import TranslationJob
+from app.workers import translation_worker
 
 
 def _now() -> datetime:
@@ -151,8 +152,8 @@ def _seed_database_erase(privacy_setup) -> dict:
             initiator_type="member",
             initiator_id=member_id,
             expected_resource_version=0,
-            status="succeeded",
-            attempt=1,
+            status="pending",
+            attempt=0,
         )
         session.add(translation_job)
         session.flush()
@@ -166,7 +167,7 @@ def _seed_database_erase(privacy_setup) -> dict:
                 target_locale="en",
                 source_text="erase this body",
                 provider="mock",
-                status="succeeded",
+                status="pending",
                 requested_by=member_id,
             )
         )
@@ -387,6 +388,7 @@ def _seed_database_erase(privacy_setup) -> dict:
             "matching_inbox_id": matching_inbox.id,
             "other_inbox_id": other_inbox.id,
             "translation_id": translation_id,
+            "translation_job_run_id": translation_job.id,
             "privacy_request_id": privacy_request.id,
             "audit_id": audit.id,
             "other_contact_id": other_contact.id,
@@ -414,6 +416,7 @@ def test_database_erase_removes_content_and_keeps_only_non_pii_facts(
         "message_reconciliation_records": 1,
         "messages": 1,
         "translations": 1,
+        "translation_job_runs": 1,
         "privacy_requests": 1,
     }
 
@@ -492,3 +495,72 @@ def test_database_erase_removes_content_and_keeps_only_non_pii_facts(
             AuditLog,
             (seeded["audit_id"], tenant_id),
         ) is not None
+
+
+def test_pending_translation_erase_closes_jobrun_and_worker_moves_on(
+    privacy_setup, db_engine, monkeypatch
+):
+    seeded = _seed_database_erase(privacy_setup)
+    tenant_id = privacy_setup["tenant"]["id"]
+    member_id = privacy_setup["requester"]["member_id"]
+    with db.session() as session:
+        plan = preflight_contact_erase(session, tenant_id, privacy_setup["contact_id"])
+        counts = erase_contact_database(session, plan)
+        session.commit()
+    assert counts["translations"] == 1
+    assert counts["translation_job_runs"] == 1
+
+    with db.session() as session:
+        orphan = session.get(
+            JobRun,
+            (tenant_id, seeded["translation_job_run_id"]),
+        )
+        assert orphan is not None
+        assert orphan.status == "failed"
+        assert orphan.error_code == "RESOURCE_ERASED"
+        assert orphan.status not in ("pending", "running")
+
+    # 擦除后新建一条正常翻译：worker 必须能领到，而不是卡在已擦除的队首。
+    next_translation_id = str(uuid.uuid4())
+    next_job_id = str(uuid.uuid4())
+    with db.session() as session:
+        session.add(
+            JobRun(
+                tenant_id=tenant_id,
+                id=next_job_id,
+                kind="translation",
+                resource_type="translation",
+                resource_id=next_translation_id,
+                initiator_type="member",
+                initiator_id=member_id,
+                expected_resource_version=0,
+                status="pending",
+                attempt=0,
+            )
+        )
+        session.add(
+            TranslationJob(
+                tenant_id=tenant_id,
+                id=next_translation_id,
+                job_id=next_job_id,
+                message_id=seeded["other_message_id"],
+                source_channel="whatsapp",
+                target_locale="en",
+                source_text="keep this body",
+                provider="mock",
+                status="pending",
+                requested_by=member_id,
+            )
+        )
+        session.commit()
+
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    assert translation_worker.run_once() is True
+    with db.session() as session:
+        moved = session.get(
+            TranslationJob,
+            (tenant_id, next_translation_id),
+        )
+        assert moved is not None and moved.status == "succeeded"
+        claimed = session.get(JobRun, (tenant_id, next_job_id))
+        assert claimed is not None and claimed.status == "succeeded"
