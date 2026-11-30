@@ -14,7 +14,10 @@ const connection: ConnectionView = {
   id: 'connection-1', name: 'Main', provider: 'evolution',
   provider_config_id: 'provider-1', organization_ids: [], phone_e164: null,
   status: 'active', note: null, authorized_at: '2026-10-30T00:00:00Z',
-  last_checked_at: null, last_error_code: null, version: 1,
+  last_checked_at: null,
+  last_error_code: null,
+  version: 1,
+  remote_delete: { state: 'not_requested', capability: 'unverified', job_id: null, attempted_at: null, finished_at: null, error_code: null },
 }
 
 function job(status: JobView['status'], version: number): JobView {
