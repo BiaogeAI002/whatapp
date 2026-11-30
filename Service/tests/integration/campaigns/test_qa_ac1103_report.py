@@ -331,6 +331,14 @@ def test_mixed_terminal_states(campaign_setup, client, db_engine):
     assert failed_rows[0]["reason_code"] == "PROVIDER_REJECTED"
     assert len(_walk(client, campaign_id, status="read", limit=10)) == 2
 
+    # 明细端点同样只读、private, no-store，列表信封是 data/page/trace_id。
+    detail_response = _recipients(client, campaign_id, limit=3)
+    assert detail_response.status_code == 200, detail_response.text
+    assert detail_response.headers["cache-control"] == "private, no-store"
+    detail_body = detail_response.json()
+    assert set(detail_body) == {"data", "page", "trace_id"}
+    assert set(detail_body["page"]) == {"limit", "next_cursor"}
+
     print(
         "PROBE mixed "
         f"accepted={counts['accepted']} delivered={counts['delivered']} "
