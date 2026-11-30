@@ -17,7 +17,7 @@
 | `sync_openapi_doc_coverage.py` | 开发辅助：只补齐手写文档缺失的运行时 operation/schema，不覆盖已有手写内容；`--check` 只检查是否已同步 |
 | `acceptance_browser.py` | 在验收宿主启动、检查或停止固定 `127.0.0.1:19226` Chrome CDP |
 | `ci_status.py` | 查询 GitHub Actions 指定分支最近 5 次 run，打印 head_sha/结论/工作流名/时间/URL；可 `--wait` 轮询等待最新 run 结束（每 30s，最长 40 分钟）并按其结论退出 |
-| `log_query.py` | 只读查询本地 `app.jsonl`/`error.jsonl` 及轮转文件，支持 tail、request、search、check；只输出固定安全字段 |
+| `log_query.py` | 只读查询本地逐实例 `app-<uuid>.jsonl`/`error-<uuid>.jsonl` 及轮转文件（F21.01-H），支持 tail、request、search、check；默认不读旧 `app.jsonl`/`error.jsonl`，`--legacy-layout` 显式读取并逐条标注旧格式；只输出固定安全字段 |
 | `cleanup_mysql_test_databases.py` | 默认只读盘点 `*_test`（不假设前缀；`wa_` 之外的命名也曾出现，只认前缀会得到假空）：按文件元数据年龄与 MySQL 连接双条件筛选；仅显式 `--apply` 执行稳定扫描后的受控 `DROP DATABASE`，并输出删除后清单 |
 | `check_negative_coverage_428.py` | 只读门禁：统计 `openapi.lock.json` 里声明 `428` 的 operation 有多少被测试行为断言覆盖（断言绑定到承载请求的变量；展开本模块 helper 返回值与 `parametrize`）；输出第 4 行为 `428 <declared> <covered> <uncovered>`，`--json` 给出每个 operation 的归属 nodeid |
 | `check_negative_coverage_status.py` | 只读门禁：401/403/404/409/422/428 的**可达基数**与已覆盖缺口。可达性来自 `Service/app` 的 throw/return 点（字面量 + 守卫调用 + 同包闭包 + `Depends` 依赖 + FastAPI 校验条件），不是契约声明；输出 `status reachable covered gap`，428 行须为 `40 40 0` |
@@ -30,7 +30,13 @@ python3 scripts/log_query.py errors --lines 20
 python3 scripts/log_query.py request REQUEST_ID
 python3 scripts/log_query.py search --event http_access --status 500
 python3 scripts/log_query.py check
+# 旧格式（pre-F21.01-H）app.jsonl/error.jsonl：默认不读，必须显式开启；
+# 输出会带 legacy_layout:true 且 stderr 注明这些文件可能早于当前进程启动。
+python3 scripts/log_query.py tail --legacy-layout
+python3 scripts/log_query.py check --legacy-layout
 ```
+
+逐实例模式的解析与容量规则与 API 读取端一致（文件名 UUID 必须等于记录 `instance_id`，否则整行丢弃；最多 32 实例按 mtime 倒序、全局 20000 行 / 8 MiB、单文件 20 MiB、单行 4096 B）。`log_query.py` 复用 `Service/app/modules/runtime_logs/service.py` 中的文件枚举与容量读取（该模块只依赖标准库），因此仍然不需要第三方依赖。
 
 ## 文档门禁
 

@@ -24,6 +24,8 @@ const log: RuntimeLogView = {
   request_id: 'req-runtime-1',
   summary: 'Business request rejected',
   metadata: { status: 409, code: 'STATE_CONFLICT' },
+  instance_id: '22222222-2222-4222-8222-222222222222',
+  stream: 'app',
 }
 
 const wrappers: ReturnType<typeof mount>[] = []
@@ -186,6 +188,8 @@ describe('RuntimeLogsView', () => {
       request_id: null,
       summary: 'Runtime failure',
       metadata: { reason: 'timeout' },
+      instance_id: '33333333-3333-4333-8333-333333333333',
+      stream: 'error',
     }
     vi.mocked(api.listPlatformRuntimeLogs).mockResolvedValue({
       data: [log, errorLog],

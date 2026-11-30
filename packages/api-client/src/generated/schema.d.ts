@@ -6608,6 +6608,8 @@ export interface components {
             component: string;
             /** Event */
             event: string;
+            /** Instance Id */
+            instance_id: string;
             /**
              * Level
              * @enum {string}
@@ -6621,6 +6623,11 @@ export interface components {
             occurred_at: string;
             /** Request Id */
             request_id: string | null;
+            /**
+             * Stream
+             * @enum {string}
+             */
+            stream: "app" | "error";
             /** Summary */
             summary: string;
         };

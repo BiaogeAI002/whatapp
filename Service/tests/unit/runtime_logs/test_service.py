@@ -6,13 +6,18 @@ from pathlib import Path
 from app.modules.runtime_logs import service
 from app.modules.runtime_logs.service import read_runtime_logs
 
+_INSTANCE = "11111111-1111-4111-8111-111111111111"
+_APP_FILE = f"app-{_INSTANCE}.jsonl"
+_ERROR_FILE = f"error-{_INSTANCE}.jsonl"
+
 
 def _line(payload: dict) -> str:
+    payload = {"instance_id": _INSTANCE, **payload}
     return json.dumps(payload, ensure_ascii=False)
 
 
 def test_reads_whitelist_and_skips_malformed_lines(tmp_path: Path):
-    (tmp_path / "app.jsonl").write_text(
+    (tmp_path / _APP_FILE).write_text(
         _line(
             {
                 "ts": "2026-11-03T05:00:01+0000",
@@ -55,7 +60,7 @@ def test_reads_whitelist_and_skips_malformed_lines(tmp_path: Path):
 
 
 def test_newest_first_filters_and_limit(tmp_path: Path):
-    (tmp_path / "error.jsonl").write_text(
+    (tmp_path / _ERROR_FILE).write_text(
         _line(
             {
                 "ts": "2026-11-03T05:00:02+0000",
@@ -71,7 +76,7 @@ def test_newest_first_filters_and_limit(tmp_path: Path):
         + "\n",
         encoding="utf-8",
     )
-    (tmp_path / "app.jsonl").write_text(
+    (tmp_path / _APP_FILE).write_text(
         _line(
             {
                 "ts": "2026-11-03T05:00:01+0000",
@@ -117,14 +122,14 @@ def test_symlink_and_unallowed_files_are_ignored(tmp_path: Path):
         + "\n",
         encoding="utf-8",
     )
-    (root / "app.jsonl").symlink_to(outside)
+    (root / _APP_FILE).symlink_to(outside)
     (root / "unexpected.log").write_text("{}", encoding="utf-8")
 
     assert read_runtime_logs(root) == []
 
 
 def test_unknown_event_summary_is_fixed(tmp_path: Path):
-    (tmp_path / "app.jsonl").write_text(
+    (tmp_path / _APP_FILE).write_text(
         _line(
             {
                 "ts": "2026-11-03T05:00:01+0000",
@@ -144,7 +149,7 @@ def test_unknown_event_summary_is_fixed(tmp_path: Path):
 
 
 def test_numeric_rotations_are_read_and_out_of_range_sibling_is_ignored(tmp_path: Path):
-    (tmp_path / "app.jsonl.1").write_text(
+    (tmp_path / f"{_APP_FILE}.1").write_text(
         _line(
             {
                 "ts": "2026-11-03T05:00:02+0000",
@@ -157,7 +162,7 @@ def test_numeric_rotations_are_read_and_out_of_range_sibling_is_ignored(tmp_path
         + "\n",
         encoding="utf-8",
     )
-    (tmp_path / "error.jsonl.2").write_text(
+    (tmp_path / f"{_ERROR_FILE}.2").write_text(
         _line(
             {
                 "ts": "2026-11-03T05:00:03+0000",
@@ -170,7 +175,7 @@ def test_numeric_rotations_are_read_and_out_of_range_sibling_is_ignored(tmp_path
         + "\n",
         encoding="utf-8",
     )
-    (tmp_path / "app.jsonl.10").write_text(
+    (tmp_path / f"{_APP_FILE}.10").write_text(
         _line(
             {
                 "ts": "2026-11-03T05:00:04+0000",
@@ -197,7 +202,7 @@ def test_global_line_budget_caps_total_scan(
     tmp_path: Path,
 ):
     monkeypatch.setattr(service, "_MAX_TOTAL_LINES", 1)
-    (tmp_path / "app.jsonl").write_text(
+    (tmp_path / _APP_FILE).write_text(
         _line(
             {
                 "ts": "2026-11-03T05:00:02+0000",
@@ -245,7 +250,7 @@ def test_latest_lines_survive_when_file_exceeds_byte_budget(
                 }
             )
         )
-    (tmp_path / "app.jsonl").write_text("\n".join(lines) + "\n")
+    (tmp_path / _APP_FILE).write_text("\n".join(lines) + "\n")
 
     rows = read_runtime_logs(tmp_path)
 
@@ -277,7 +282,7 @@ def test_invalid_timestamp_and_untrusted_text_fields_are_omitted(tmp_path: Path)
             "code": "TOO-LONG-" + "X" * 200,
         },
     ]
-    (tmp_path / "app.jsonl").write_text(
+    (tmp_path / _APP_FILE).write_text(
         "\n".join(_line(record) for record in records) + "\n"
     )
 

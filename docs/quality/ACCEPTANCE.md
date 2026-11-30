@@ -202,6 +202,7 @@ schedule/send/quota/report 仍不属于该子集。
 | AC21.02-I | 已有/未知 Provider external ID、真实 delivered/read、空集合、故障、连接失效与并发新状态 | 已有精确 ID 可推进并结算额度；未知、空集合、故障和连接失效保持 unknown/reconciliation_required；正文/JID 不进入 adapter 结果；不按号码/正文/时间猜 ID；启用 message worker 时零重发 |
 | AC21.02-M | outbound text unknown 且存在 reconciliation_required 预留；M 提交可信人工证据；匿名/S/K、无权限、缺头、跨租户、陈旧版本、非法证据、重复 key | 仅 MFA M + messages.reconcile 可执行；消息、quota、不可变记录、审计和幂等同事务；accepted/delivered/read consume、failed release；K 不暴露资格；跨租户 404、缺 If-Match 428、冲突/陈旧 409、非法输入 422；不重发、不调 provider、不猜 external ID |
 | AC21.03 | 从干净环境和加密备份恢复后重启任务 | 核对行数/文件 hash/权限/账单，未知发送不重放；恢复必须登记 `ops_restore` 平台 Job 并产出机器可读证据（源/目标库名、备份与 dump hash、起止、逐表行数、worker 停止声明、失败点）；成功=`job succeeded`+证据 `verdict=succeeded`+`checks` 全过+`restore-verify` exit 0；失败/中断落 `failed` 明确 `error_code`，不标 success、不自动重试、不复用部分目标库；控制库与目标库均 `_test`；真实耗时达批准 RPO/RTO 仍属 OPS-001 |
+| AC21.04 | 同一 `log_dir` 下多实例日志、实例 UUID 与文件名不一致、旧格式文件、超行/超字节/超实例数、跨主机与无文件出口 | 每条可见日志带服务端生成的 UUIDv4 `instance_id` 与 `stream=app/error`，客户端无法注入实例名；文件名 UUID 与记录 `instance_id` 不一致整行丢弃；旧格式不再出现在接口且不被自动删除；超限只截断（保留较新条目）不报错；只可见共享同一 `log_dir` 的实例，`log_output` 无 `file` 时返回空列表；运行日志不进入审计 |
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
 | AC22.03 | 重复成功事件、取消后成功、模拟失败 | 同事件幂等；冲突 409；终态不复活；沙箱标识贯穿 |
