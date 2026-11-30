@@ -51,6 +51,10 @@ _LEASE_SECONDS = 60
 _MAX_BATCH_FAILURES = 5
 # 批次执行中按 ~1/3 租约续期，避免长批次被误判为 worker 已死。
 _RENEW_SECONDS = 20
+# 物化完但消息还没终结时的下一次收口检查间隔（SM06：默认 ≤60s）。
+_COMPLETION_POLL_SECONDS = 5
+# 只有这些消息状态算「未终结」，全部离开才允许 running -> completed。
+_UNFINISHED_MESSAGE_STATUSES = ("queued", "submitting", "retry_wait")
 _CLIENT_IDS = UUID("6f1d0f8e-1f5a-4f0e-9b7a-0d6f1f0f6a11")
 
 # 守卫失败：活动 paused + Job retrying，不失败活动。
@@ -69,6 +73,10 @@ class DispatchGuardError(Exception):
     def __init__(self, guard: str) -> None:
         super().__init__(guard)
         self.guard = guard
+
+
+class DispatchLeaseLost(Exception):
+    """续租失败：本 worker 已丢失 generation，必须立刻让本批失败。"""
 
 
 def _now() -> datetime:
@@ -111,7 +119,9 @@ def claim_next_dispatch() -> tuple[str, str, str, int, int] | None:
                 JobRun.cancel_requested_at.is_(None),
             )
             .order_by(JobRun.created_at, JobRun.id)
-            .with_for_update(skip_locked=True)
+            # 只锁 Job 行：MySQL 的 join FOR UPDATE 会连 campaigns 一起锁，
+            # 与 pause/resume 的 campaign->job 顺序相反会 ABBA。
+            .with_for_update(skip_locked=True, of=JobRun)
             .limit(1)
         ).scalar_one_or_none()
         if job is None:
@@ -131,58 +141,138 @@ def claim_next_dispatch() -> tuple[str, str, str, int, int] | None:
 
 
 def _renew_lease(tenant_id: str, job_id: str, generation: int) -> None:
-    """独立连接续租：主事务持有 campaign 行锁，续租不能被它挡住。"""
+    """独立连接续租；主事务不再持 Job 行锁，所以这里不会自锁。
 
-    try:
-        with db.session() as session:
-            session.execute(
-                update(JobRun)
-                .where(
-                    JobRun.tenant_id == tenant_id,
-                    JobRun.id == job_id,
-                    JobRun.lease_generation == generation,
-                    JobRun.status == "running",
-                )
-                .values(lease_until=_now() + timedelta(seconds=_LEASE_SECONDS))
+    续租失败必须让本批失败（抛 DispatchLeaseLost）：只 warn 会让一个已经
+    丢掉 generation 的 worker 继续物化，随后整批写入被 CAS 丢弃。
+    """
+
+    with db.session() as session:
+        result = session.execute(
+            update(JobRun)
+            .where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.id == job_id,
+                JobRun.lease_generation == generation,
+                JobRun.status == "running",
             )
-            session.commit()
-    except Exception:  # 续租失败不中断批次；租约到期由下一个 worker 接管
-        logger.warning(
-            "campaign dispatch lease renew failed",
-            extra={"event": "campaign_dispatch_renew_failed", "job_id": job_id},
+            .values(lease_until=_now() + timedelta(seconds=_LEASE_SECONDS))
         )
+        if getattr(result, "rowcount", 0) != 1:
+            session.rollback()
+            raise DispatchLeaseLost("campaign dispatch lease lost during renewal")
+        session.commit()
 
 
-def _batch_failure(session: Session, *, job: JobRun, campaign: Campaign, exc: Exception) -> None:
-    """批次异常：<5 次 retrying（指数退避），第 5 次 Job failed + 活动 failed。"""
+def _cas_update_job(
+    session: Session, *, tenant_id: str, job_id: str, generation: int, **values: Any
+) -> bool:
+    """按 lease_generation CAS 写 Job；丢代的 worker 既不能写 Job 也不能写活动。"""
 
-    job.lease_until = None
-    if job.attempt >= _MAX_BATCH_FAILURES:
-        job.status = "failed"
-        job.error_code = "CAMPAIGN_DISPATCH_FAILED"
-        campaign.status = "failed"
-        campaign.version += 1
-        job.expected_resource_version = campaign.version
-        logger.error(
-            "campaign dispatch failed",
-            extra={"event": "campaign_dispatch_failed", "job_id": job.id, "error": str(exc)},
+    result = session.execute(
+        update(JobRun)
+        .where(
+            JobRun.tenant_id == tenant_id,
+            JobRun.id == job_id,
+            JobRun.lease_generation == generation,
+            JobRun.status == "running",
         )
-        return
-    delay = min(2 ** max(job.attempt, 1), 60)
-    job.status = "retrying"
-    job.next_retry_at = _now() + timedelta(seconds=delay)
+        .values(**values)
+    )
+    return getattr(result, "rowcount", 0) == 1
+
+
+def _batch_failure(
+    session: Session,
+    *,
+    tenant_id: str,
+    job_id: str,
+    generation: int,
+    attempt: int,
+    campaign: Campaign,
+    exc: Exception,
+) -> bool:
+    """批次异常收口；返回 Job 的 CAS 是否命中。
+
+    连续失败计数落在 `job_runs.attempt` 上（该 Job 的 `JobView` 不暴露 attempt）：
+    领取时 +1，成功批次清零，守卫失败回退本次 +1，因此结算时 attempt 就等于
+    「自上一次成功批次以来的连续失败批次」。契约冻结的是「连续 5 次批次故障
+    才失败」，不是累计领取次数。
+    """
+
     if isinstance(exc, DispatchGuardError):
-        code = _GUARD_CODES[exc.guard]
+        # 守卫失败不失败活动：paused + retrying + CAMPAIGN_*，且不计入连续失败。
+        streak = max(attempt - 1, 0)
+        new_version = campaign.version + 1
+        applied = _cas_update_job(
+            session,
+            tenant_id=tenant_id,
+            job_id=job_id,
+            generation=generation,
+            status="retrying",
+            error_code=_GUARD_CODES[exc.guard],
+            lease_until=None,
+            next_retry_at=None,
+            attempt=streak,
+            expected_resource_version=new_version,
+        )
+        if not applied:
+            return False
         campaign.status = "paused"
-        campaign.version += 1
-        job.expected_resource_version = campaign.version
-        job.error_code = code
+        campaign.version = new_version
         logger.warning(
             "campaign dispatch guard failed",
-            extra={"event": "campaign_dispatch_guard", "job_id": job.id, "reason": code},
+            extra={
+                "event": "campaign_dispatch_guard",
+                "job_id": job_id,
+                "reason": _GUARD_CODES[exc.guard],
+                "consecutive_failures": streak,
+            },
         )
-    else:
-        job.error_code = "CAMPAIGN_DISPATCH_RETRY"
+        return True
+
+    streak = attempt
+    if streak >= _MAX_BATCH_FAILURES:
+        new_version = campaign.version + 1
+        applied = _cas_update_job(
+            session,
+            tenant_id=tenant_id,
+            job_id=job_id,
+            generation=generation,
+            status="failed",
+            error_code="CAMPAIGN_DISPATCH_FAILED",
+            lease_until=None,
+            next_retry_at=None,
+            attempt=streak,
+            expected_resource_version=new_version,
+        )
+        if not applied:
+            return False
+        campaign.status = "failed"
+        campaign.version = new_version
+        logger.error(
+            "campaign dispatch failed",
+            extra={
+                "event": "campaign_dispatch_failed",
+                "job_id": job_id,
+                "error": str(exc),
+                "consecutive_failures": streak,
+            },
+        )
+        return True
+
+    delay = min(2 ** max(streak, 1), 60)
+    return _cas_update_job(
+        session,
+        tenant_id=tenant_id,
+        job_id=job_id,
+        generation=generation,
+        status="retrying",
+        error_code="CAMPAIGN_DISPATCH_RETRY",
+        lease_until=None,
+        next_retry_at=_now() + timedelta(seconds=delay),
+        attempt=streak,
+    )
 
 
 def _guard(session: Session, campaign: Campaign, template: MessageTemplate) -> None:
@@ -198,6 +288,9 @@ def _guard(session: Session, campaign: Campaign, template: MessageTemplate) -> N
     if connection is None or connection.status != "active":
         raise DispatchGuardError("connection")
     if template.approval != "approved":
+        raise DispatchGuardError("template")
+    # 模板漂移：活动创建时冻结的模板体必须仍是当前模板体，外部 ID 也必须还在。
+    if not template_matches_campaign(template, campaign):
         raise DispatchGuardError("template")
     try:
         _send_v1_declaration(template)
@@ -400,54 +493,143 @@ def _materialize_batch(
     return created, 0 if remaining is None else 1
 
 
+def campaign_template_snapshot(campaign: Campaign) -> Any:
+    """活动创建时冻结的模板体；带内容预设时嵌在 content.message_template。"""
+
+    content = campaign.content or {}
+    if isinstance(content, dict) and "message_template" in content:
+        return content["message_template"]
+    return content
+
+
+def template_matches_campaign(template: MessageTemplate, campaign: Campaign) -> bool:
+    """模板漂移判定：外部 ID 非空，且模板体与活动快照完全一致。"""
+
+    return bool(template.external_id) and template.body_schema == campaign_template_snapshot(
+        campaign
+    )
+
+
+def _has_unfinished_messages(session: Session, tenant_id: str, campaign_id: str) -> bool:
+    """还有 queued/submitting/retry_wait 的 campaign 消息时不能收口。"""
+
+    return (
+        session.execute(
+            select(Message.id)
+            .where(
+                Message.tenant_id == tenant_id,
+                Message.business_basis_type == "campaign_dispatch",
+                Message.business_basis_id == campaign_id,
+                Message.status.in_(_UNFINISHED_MESSAGE_STATUSES),
+            )
+            .limit(1)
+        ).scalar_one_or_none()
+        is not None
+    )
+
+
 def process_claimed_dispatch(
     claimed: tuple[str, str, str, int, int], settings: Settings
 ) -> bool:
     tenant_id, job_id, campaign_id, expected_version, generation = claimed
     try:
         with db.session() as session:
-            job = session.execute(
-                select(JobRun)
-                .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
-                .with_for_update()
-            ).scalar_one_or_none()
-            if job is None or job.lease_generation != generation or job.status != "running":
-                return False
+            # 加锁顺序固定为 Campaign -> Job，且 Job 行不持锁（只用 generation CAS），
+            # 与 pause/resume/cancel 的同一顺序一致，避免 ABBA。
             campaign = session.execute(
                 select(Campaign)
                 .where(Campaign.tenant_id == tenant_id, Campaign.id == campaign_id)
                 .with_for_update()
             ).scalar_one_or_none()
             if campaign is None:
-                job.status = "failed"
-                job.error_code = "CAMPAIGN_NOT_FOUND"
-                job.lease_until = None
+                _cas_update_job(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    status="failed",
+                    error_code="CAMPAIGN_NOT_FOUND",
+                    lease_until=None,
+                    next_retry_at=None,
+                )
                 session.commit()
                 return True
+            job = session.execute(
+                select(JobRun).where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            ).scalar_one_or_none()
+            if job is None or job.lease_generation != generation or job.status != "running":
+                return False
             if job.cancel_requested_at is not None or campaign.status == "cancelled":
-                job.status = "cancelled"
-                job.lease_until = None
+                _cas_update_job(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    status="cancelled",
+                    lease_until=None,
+                    next_retry_at=None,
+                )
+                session.commit()
+                return True
+            if campaign.status == "paused":
+                _cas_update_job(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    status="retrying",
+                    error_code="CAMPAIGN_PAUSED",
+                    lease_until=None,
+                    next_retry_at=None,
+                )
                 session.commit()
                 return True
             if campaign.status not in {"scheduled", "running"}:
-                job.lease_until = None
+                _cas_update_job(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    status="retrying",
+                    lease_until=None,
+                    next_retry_at=None,
+                )
                 session.commit()
-                return False
+                return True
             if (
                 campaign.version != expected_version
                 or campaign.version != job.expected_resource_version
             ):
-                job.error_code = "CAMPAIGN_VERSION_CHANGED"
-                job.lease_until = None
+                _cas_update_job(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    status="retrying",
+                    error_code="CAMPAIGN_VERSION_CHANGED",
+                    lease_until=None,
+                    next_retry_at=_now() + timedelta(seconds=1),
+                )
                 session.commit()
-                return False
+                return True
             template = session.get(MessageTemplate, (tenant_id, campaign.message_template_id))
             try:
                 if template is None:
                     raise DispatchGuardError("template")
                 _guard(session, campaign, template)
             except DispatchGuardError as exc:
-                _batch_failure(session, job=job, campaign=campaign, exc=exc)
+                applied = _batch_failure(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    attempt=job.attempt,
+                    campaign=campaign,
+                    exc=exc,
+                )
+                if not applied:
+                    session.rollback()
+                    return False
                 session.commit()
                 return True
             if campaign.status == "scheduled":
@@ -460,14 +642,41 @@ def process_claimed_dispatch(
                 settings=settings,
                 renew=lambda: _renew_lease(tenant_id, job_id, generation),
             )
-            job.lease_until = _now() + timedelta(seconds=_LEASE_SECONDS)
-            job.next_retry_at = _now()
-            if remaining == 0:
-                job.status = "succeeded"
-                job.lease_until = None
-                job.error_code = None
+            now = _now()
+            if remaining == 0 and not _has_unfinished_messages(
+                session, tenant_id, campaign_id
+            ):
+                # 所有收件人都物化且没有未终结消息：running -> completed + Job 收口。
+                campaign.status = "completed"
+                campaign.version += 1
+                applied = _cas_update_job(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    status="succeeded",
+                    error_code=None,
+                    lease_until=None,
+                    next_retry_at=None,
+                    attempt=0,
+                    expected_resource_version=campaign.version,
+                )
             else:
-                job.status = "retrying"
+                # 还有待物化收件人或未终结消息：retrying，到下一次检查再收口。
+                applied = _cas_update_job(
+                    session,
+                    tenant_id=tenant_id,
+                    job_id=job_id,
+                    generation=generation,
+                    status="retrying",
+                    error_code=None,
+                    lease_until=None,
+                    next_retry_at=now + timedelta(seconds=_COMPLETION_POLL_SECONDS),
+                    attempt=0,
+                )
+            if not applied:
+                session.rollback()
+                return False
             session.commit()
             logger.info(
                 "campaign dispatch batch",
@@ -477,27 +686,40 @@ def process_claimed_dispatch(
                     "job_id": job_id,
                     "batch_created": created,
                     "batch_remaining": remaining,
+                    "campaign_status": campaign.status,
                 },
             )
             return True
-    except Exception as exc:  # 批次异常：指数退避，5 次才失败
+    except Exception as exc:  # 批次异常：重锁 campaign 后按连续失败收口
         with db.session() as session:
-            job = session.execute(
-                select(JobRun)
-                .where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
-                .with_for_update()
-            ).scalar_one_or_none()
             campaign = session.execute(
                 select(Campaign)
                 .where(Campaign.tenant_id == tenant_id, Campaign.id == campaign_id)
                 .with_for_update()
             ).scalar_one_or_none()
-            if job is None or campaign is None:
+            job = session.execute(
+                select(JobRun).where(JobRun.tenant_id == tenant_id, JobRun.id == job_id)
+            ).scalar_one_or_none()
+            if (
+                campaign is None
+                or job is None
+                or job.lease_generation != generation
+                or job.status != "running"
+            ):
                 return False
-            if job.lease_generation != generation:
-                return False
-            _batch_failure(session, job=job, campaign=campaign, exc=exc)
-            session.commit()
+            applied = _batch_failure(
+                session,
+                tenant_id=tenant_id,
+                job_id=job_id,
+                generation=generation,
+                attempt=job.attempt,
+                campaign=campaign,
+                exc=exc,
+            )
+            if applied:
+                session.commit()
+            else:
+                session.rollback()
         return True
 
 
