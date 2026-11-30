@@ -11,12 +11,14 @@ from sqlalchemy.exc import IntegrityError
 from app import db
 from app.core.errors import (
     INVALID_REQUEST,
+    PROVIDER_CAPABILITY_UNSUPPORTED,
     RESOURCE_NOT_FOUND,
     STATE_CONFLICT,
     VALIDATION_FAILED,
     VERSION_CONFLICT,
 )
 from app.modules.campaigns import cursor as campaign_cursor
+from app.modules.campaigns import media as campaign_media
 from app.modules.campaigns import dispatch as campaign_dispatch
 from app.modules.campaigns import validation as validation_service
 from app.modules.campaigns.models import (
@@ -45,7 +47,7 @@ _VALIDATION_TTL = timedelta(minutes=15)
 
 
 def _view(row: Campaign) -> dict[str, Any]:
-    preset_snapshot = (
+    preset_snapshot = _preset_snapshot_view(
         row.content.get("content_preset")
         if (
             row.content_preset_id is not None
@@ -196,7 +198,38 @@ def _resolve_content_preset(
         "body": preset.body,
         "locale": preset.locale,
         "variable_keys": preset.variable_keys,
+        "media_file_id": preset.media_file_id,
     }
+
+
+def _preset_snapshot_view(snapshot: Any) -> Any:
+    """旧快照没有 media_file_id 键：读取时补 null，快照本身仍不可变。"""
+
+    if not isinstance(snapshot, dict):
+        return snapshot
+    if "media_file_id" in snapshot:
+        return snapshot
+    return {**snapshot, "media_file_id": None}
+
+
+def _require_media_variable_subset(
+    preset_snapshot: dict[str, Any] | None,
+    template_body: dict[str, Any],
+) -> None:
+    """F11.01-C：带媒体预设的 variable_keys 必须是模板声明变量的子集。
+
+    caption 与该收件人共用同一份变量快照，多出来的键没有人能渲染。
+    """
+
+    if not preset_snapshot or preset_snapshot.get("media_file_id") is None:
+        return
+    declared = set(template_body.get("variables", {}).keys())
+    if not set(preset_snapshot.get("variable_keys") or ()) <= declared:
+        raise ServiceError(
+            VALIDATION_FAILED,
+            "带媒体预设的变量必须是模板声明变量的子集",
+            status_code=422,
+        )
 
 
 def list_campaigns(
@@ -281,6 +314,7 @@ def create_campaign(
                 if content_preset_id is not None and content_preset_version is not None
                 else None
             )
+            _require_media_variable_subset(preset_snapshot, template_body)
             campaign_content: dict[str, Any] = (
                 {"message_template": template_body, "content_preset": preset_snapshot}
                 if preset_snapshot
@@ -415,7 +449,7 @@ def patch_campaign(
                     and content_preset_version == row.content_preset_version
                 )
             ):
-                preset_snapshot = existing_snapshot
+                preset_snapshot = _preset_snapshot_view(existing_snapshot)
             else:
                 preset_snapshot = _resolve_content_preset(
                     session,
@@ -423,6 +457,7 @@ def patch_campaign(
                     preset_id=content_preset_id,
                     preset_version=content_preset_version,
                 )
+        _require_media_variable_subset(preset_snapshot, template_body)
         campaign_content: dict[str, Any] = (
             {"message_template": template_body, "content_preset": preset_snapshot}
             if preset_snapshot
@@ -983,6 +1018,19 @@ def schedule_campaign(
         )
         if validation is None or not _validation_ready(validation, row, validation_token):
             raise ServiceError("CAMPAIGN_NOT_READY", _NOT_READY, status_code=409)
+        # F11.01-C：媒体活动在排期时就 fail-closed，且失败前不写任何行。
+        if campaign_media.campaign_media_file_id(row) is not None:
+            capability = campaign_media.connection_send_media(
+                session,
+                tenant_id=tenant_id,
+                connection_id=row.connection_id,
+            )
+            if capability != "supported":
+                raise ServiceError(
+                    PROVIDER_CAPABILITY_UNSUPPORTED,
+                    "渠道不支持媒体发送",
+                    status_code=409,
+                )
         target = scheduled_at
         if target.tzinfo is not None:
             target = target.astimezone(UTC).replace(tzinfo=None)
