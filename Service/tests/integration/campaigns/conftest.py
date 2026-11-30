@@ -15,6 +15,8 @@ PERMISSIONS = (
     "message_templates.sync",
     "campaigns.read",
     "campaigns.edit",
+    # F11.01-B 冻结：resume 需要 campaigns.edit + messages.send（其余命令只需 edit）。
+    "messages.send",
     "contacts.read",
     "messages.read",
 )

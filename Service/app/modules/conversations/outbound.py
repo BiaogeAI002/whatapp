@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -32,6 +32,7 @@ from app.integrations.providers.base import (
     ProviderMediaSend,
     ProviderTemplateSend,
 )
+from app.modules.campaigns.models import Campaign
 from app.modules.connections.models import BusinessConnection, ProviderConfig
 from app.modules.contacts.models import ConsentEvent
 from app.modules.contacts.service import marketing_withdrawn_at
@@ -41,6 +42,7 @@ from app.modules.conversations.message_secrets import (
     decrypt_template_snapshot,
     encrypt_recipient_snapshot,
     encrypt_template_snapshot,
+    snapshot_context,
 )
 from app.modules.conversations.models import (
     Contact,
@@ -424,7 +426,7 @@ def enqueue_text_message(
             policy_version=POLICY_VERSION,
             recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                 recipient,
-                context=f"message-recipient:{message_id}",
+                context=snapshot_context("recipient", message_id),
                 settings=settings,
             ),
             intent_hash=digest,
@@ -673,7 +675,7 @@ def enqueue_media_message(
             policy_version=POLICY_VERSION,
             recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                 recipient,
-                context=f"message-recipient:{message_id}",
+                context=snapshot_context("recipient", message_id),
                 settings=settings,
             ),
             intent_hash=digest,
@@ -1139,7 +1141,7 @@ def enqueue_template_message(
                         "parameters": declaration["parameters"],
                     },
                 },
-                context=f"message-template:{message_id}",
+                context=snapshot_context("template", message_id),
                 settings=settings,
             ),
             variables_hash=variables_hash,
@@ -1152,7 +1154,7 @@ def enqueue_template_message(
             policy_version=POLICY_VERSION,
             recipient_snapshot_ciphertext=encrypt_recipient_snapshot(
                 recipient,
-                context=f"message-recipient:{message_id}",
+                context=snapshot_context("recipient", message_id),
                 settings=settings,
             ),
             intent_hash=digest,
@@ -1306,17 +1308,37 @@ def _template_claim_denial(
         return deny("cancelled", "conversation_not_found")
     if connection is None or connection.status != "active":
         return deny("cancelled", "connection_not_active")
+    campaign: Campaign | None = None
+    if message.business_basis_type == "campaign_dispatch":
+        # F11.01-B：campaign 消息按活动状态与最新同意事件判定；paused 保持 queued。
+        campaign = session.get(Campaign, (message.tenant_id, message.business_basis_id))
+        if campaign is None:
+            return deny("cancelled", "business_basis_invalid")
+        if campaign.status == "paused":
+            return ("keep_queued", "campaign_paused"), None
+        if campaign.status in {"cancelled", "failed"}:
+            code = "campaign_cancelled" if campaign.status == "cancelled" else "campaign_failed"
+            return deny("cancelled", code)
+        if campaign.status != "running":
+            return ("keep_queued", "campaign_not_running"), None
     # 模板路径只按决策时点的生效撤回判定；共享 `suppressed` 列不参与模板拒绝。
     if contact is None or contact.erased_at is not None:
         return deny("cancelled", "contact_suppressed")
-    if marketing_withdrawn_at(
+    if campaign is not None and contact.suppressed:
+        return deny("cancelled", "contact_suppressed")
+    # campaign basis 的同意判定在下方 basis 分支统一做（词表要求 consent_missing）。
+    if message.business_basis_type != "campaign_dispatch" and marketing_withdrawn_at(
         session,
         tenant_id=message.tenant_id,
         contact_id=contact.id,
         at=now,
     ):
         return deny("cancelled", "contact_suppressed")
-    if not conversation.external_chat_id:
+    if not conversation.external_chat_id and campaign is None:
+        return deny("cancelled", "recipient_missing")
+    # campaign 发送的 provider recipient 只能是 phone_e164（不用 external_chat_id），
+    # 缺失时在解密快照之前就判死，避免空/占位收件人进入发送。
+    if campaign is not None and not contact.phone_e164:
         return deny("cancelled", "recipient_missing")
 
     consent_event_id: str | None = None
@@ -1339,6 +1361,22 @@ def _template_claim_denial(
         ):
             return deny("cancelled", "consent_missing")
         consent_event_id = grant.id
+    elif message.business_basis_type == "campaign_dispatch":
+        latest_consent = session.execute(
+            select(ConsentEvent.id, ConsentEvent.action)
+            .where(
+                ConsentEvent.tenant_id == message.tenant_id,
+                ConsentEvent.contact_id == conversation.contact_id,
+                ConsentEvent.channel == "whatsapp",
+                ConsentEvent.purpose == "marketing",
+                ConsentEvent.occurred_at <= now,
+            )
+            .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
+            .limit(1)
+        ).first()
+        if latest_consent is None or latest_consent.action != "grant":
+            return deny("cancelled", "consent_missing")
+        consent_event_id = latest_consent.id
     else:
         return deny("cancelled", "business_basis_invalid")
 
@@ -1356,7 +1394,7 @@ def _template_claim_denial(
     try:
         snapshot = decrypt_template_snapshot(
             str(message.variables_json),
-            context=f"message-template:{message.id}",
+            context=snapshot_context("template", message.id),
             settings=settings,
         )
         declaration = _send_v1_declaration(template)
@@ -1423,6 +1461,16 @@ def _claim_next(    settings: Settings,
                 (
                     Message.next_attempt_at.is_(None)
                     | (Message.next_attempt_at <= now)
+                ),
+                # F11.01-B：paused/scheduled 活动的 campaign 消息在领取查询直接排除，
+                # 避免「领到再 keep_queued」的空转；cancelled/failed 仍可领，以便判死。
+                ~exists(
+                    select(Campaign.id).where(
+                        Campaign.tenant_id == Message.tenant_id,
+                        Campaign.id == Message.business_basis_id,
+                        Message.business_basis_type == "campaign_dispatch",
+                        Campaign.status.in_(("paused", "scheduled")),
+                    )
                 ),
             )
             .order_by(Message.occurred_at, Message.id)
@@ -1496,6 +1544,11 @@ def _claim_next(    settings: Settings,
             )
             if denial is not None:
                 status, reason_code = denial
+                if status == "keep_queued":
+                    # 活动不在 running：本轮没有可出网的消息，返回 False 让上层退避，
+                    # 不能返回 True（否则调用方不 sleep，形成紧循环）。
+                    session.rollback()
+                    return False, None
                 _deny_claim(
                     session,
                     message=message,
@@ -1551,11 +1604,15 @@ def _claim_next(    settings: Settings,
         assert membership is not None
         assert connection is not None
         assert conversation is not None
-        assert conversation.external_chat_id is not None
+        # campaign 派发允许无外部会话：recipient 取物化时的收件人快照（phone）。
+        assert (
+            conversation.external_chat_id is not None
+            or message.business_basis_type == "campaign_dispatch"
+        )
         try:
             recipient = decrypt_recipient_snapshot(
                 message.recipient_snapshot_ciphertext or "",
-                context=f"message-recipient:{message.id}",
+                context=snapshot_context("recipient", message.id),
                 settings=settings,
             )
         except MessageSecretError:

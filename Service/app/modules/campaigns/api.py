@@ -39,9 +39,12 @@ def _member_context(
     permission: str,
     *,
     mutation: bool = False,
+    extra_permission: str | None = None,
 ) -> tuple[str, str]:
     actor, session_id = _actor(request)
     _require_permission(actor, permission)
+    if extra_permission is not None:
+        _require_permission(actor, extra_permission)
     if mutation:
         check_csrf(request, session_id)
     member = actor.get("member")
@@ -343,12 +346,18 @@ def resume_campaign(
 ):
     """F11.02 resume：paused → scheduled（未来时间）或 running（立即）；版本不符 409。"""
 
-    tenant_id, _ = _member_context(request, "campaigns.edit", mutation=True)
+    tenant_id, member_id = _member_context(
+        request,
+        "campaigns.edit",
+        mutation=True,
+        extra_permission="messages.send",
+    )
     row = service.resume_campaign(
         tenant_id,
         str(id),
         expected_version=_if_match_version(request),
         scheduled_at=body.scheduled_at,
+        authorized_by=member_id,
     )
     response.headers["ETag"] = f'"{row["version"]}"'
     return SingleEnvelope(data=row, trace_id=get_request_id())
@@ -373,11 +382,53 @@ def resume_campaign(
 def cancel_campaign(id: UUID, request: Request, response: Response):
     """F11.02 cancel：非终态 → cancelled，已接受的收件人结果保留。"""
 
-    tenant_id, _ = _member_context(request, "campaigns.edit", mutation=True)
+    tenant_id, member_id = _member_context(request, "campaigns.edit", mutation=True)
     row = service.cancel_campaign(
         tenant_id,
         str(id),
         expected_version=_if_match_version(request),
+        authorized_by=member_id,
+    )
+    response.headers["ETag"] = f'"{row["version"]}"'
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+@router.post(
+    "/campaigns/{id}/schedule",
+    response_model=SingleEnvelope[sch.CampaignView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            }
+        ]
+    },
+)
+def schedule_campaign(
+    id: UUID,
+    body: sch.CampaignScheduleRequest,
+    request: Request,
+    response: Response,
+):
+    """F11.01-B：draft → scheduled，锁内创建/复用唯一 campaign_dispatch Job。"""
+
+    tenant_id, member_id = _member_context(
+        request,
+        "campaigns.edit",
+        mutation=True,
+        extra_permission="messages.send",
+    )
+    row = service.schedule_campaign(
+        tenant_id,
+        member_id,
+        str(id),
+        expected_version=_if_match_version(request),
+        validation_token=body.validation_token,
+        scheduled_at=body.scheduled_at,
     )
     response.headers["ETag"] = f'"{row["version"]}"'
     return SingleEnvelope(data=row, trace_id=get_request_id())

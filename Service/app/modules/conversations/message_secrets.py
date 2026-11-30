@@ -26,6 +26,16 @@ def _key(settings: Settings) -> bytes:
     ).digest()
 
 
+def snapshot_context(kind: str, message_id: str) -> str:
+    """快照 AAD 的唯一生成处：加解密两侧都必须调它，禁止各自拼串。"""
+
+    if kind == "template":
+        return f"message-template:{message_id}"
+    if kind == "recipient":
+        return f"message-recipient:{message_id}"
+    raise MessageSecretError(f"unknown snapshot kind: {kind}")
+
+
 def encrypt_recipient_snapshot(
     recipient: str,
     *,

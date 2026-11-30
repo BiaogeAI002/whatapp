@@ -32,7 +32,16 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+from app.integrations.providers.base import ProviderSendResult
+from app.modules.campaigns import dispatch, service
+from app.modules.campaigns.models import Campaign
+from app.modules.contacts.models import ConsentEvent
+from app.modules.conversations import outbound
+from app.modules.conversations.models import Message
+from app.modules.identity.models import JobRun
 
 READY = os.environ.get("QA_CAMPAIGN_CTL_READY") == "1"
 pytestmark = pytest.mark.skipif(
@@ -383,80 +392,243 @@ def test_stale_if_match_rejected_for_all_transitions(client, db_engine, campaign
 # ---------------------------------------------------------------- 依赖发送链路，跳过
 
 
-@pytest.mark.skip(reason="待 F11.01-B 发送链路切片：本片基线无领取/派发落点")
+class _QaAdapter:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def send_template(self, external_id, recipient, template):
+        self.calls += 1
+        return ProviderSendResult(
+            external_message_id=f"wamid.qa-ctl-{self.calls}", status="PENDING"
+        )
+
+
+def _dispatch_seed(db_engine, setup, status: str = "running"):
+    from tests.integration.campaigns.test_f11_02_dispatch import _seed_campaign, _settings
+
+    return _seed_campaign(db_engine, setup, status=status), _settings
+
+
+def _dispatch_messages(db_engine, tenant_id, campaign_id) -> int:
+    with Session(db_engine) as session:
+        return session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.tenant_id == tenant_id,
+                Message.business_basis_type == "campaign_dispatch",
+                Message.business_basis_id == campaign_id,
+            )
+        ).scalar_one()
+
+
 def test_pause_blocks_new_claims(client, db_engine, campaign_setup):
-    """暂停后 worker 不得再领取/外发。"""
+    """暂停后 worker 不得再领取/外发：已排队消息保持 queued，adapter 零调用。"""
 
     setup = campaign_setup
-    actor = _login(setup)
-    campaign = _create_campaign(client, setup, actor)
-    campaign_id = campaign["id"]
-    _set_status(db_engine, setup, campaign_id, "running")
-    contacts = _contact_ids(setup, 2)
-    for contact_id in contacts:
-        _seed_recipient(db_engine, setup, campaign_id, contact_id)
-    version = _campaign_row(db_engine, setup, campaign_id)["version"]
-    paused = _pause(client, actor, campaign_id, version)
-    assert paused.status_code == 200, paused.text
-    assert not _claim(setup, campaign_id)
-
-
-@pytest.mark.skip(reason="后端 resume 重验退订尚未落地（8e57ebb 无该逻辑）；待实现后再启用")
-def test_resume_skips_withdrawn_recipients(client, db_engine, campaign_setup):
-    """resume 只把已退订/撤回的收件人标记跳过，不改联系人状态（无派发链路，不验领取）。"""
-
-    setup = campaign_setup
-    actor = _login(setup)
-    campaign = _create_campaign(client, setup, actor)
-    campaign_id = campaign["id"]
-    _set_status(db_engine, setup, campaign_id, "paused")
-    contacts = _contact_ids(setup, 1)
-    _seed_recipient(db_engine, setup, campaign_id, contacts[0])
+    tenant_id = setup["tenant"]["id"]
+    seeded, _settings = _dispatch_seed(db_engine, setup)
+    # 补一条 grant 同意事件：否则「暂停后不外发」会被同意闸兜住，反例吃不到
+    # 真正的外发伤害（停止原因不唯一，就不是 pause 守卫的功劳）。
+    with Session(db_engine) as session:
+        session.add(
+            ConsentEvent(
+                tenant_id=tenant_id,
+                id=str(uuid.uuid4()),
+                contact_id=seeded["contact_id"],
+                channel="whatsapp",
+                purpose="marketing",
+                action="grant",
+                source="qa-ctl",
+                evidence_ref="qa-ctl",
+                policy_version="test-policy",
+                occurred_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5),
+            )
+        )
+        session.commit()
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        campaign = session.get(Campaign, (tenant_id, seeded["campaign_id"]))
+        assert campaign is not None
+        version = campaign.version
+    service.pause_campaign(
+        tenant_id, seeded["campaign_id"], expected_version=version
+    )
+    adapter = _QaAdapter()
+    worked = outbound.process_next_outbound(settings=_settings(), adapter=adapter)
+    with Session(db_engine) as session:
+        message = session.execute(
+            select(Message).where(
+                Message.tenant_id == tenant_id,
+                Message.business_basis_type == "campaign_dispatch",
+                Message.business_basis_id == seeded["campaign_id"],
+            )
+        ).scalar_one()
     with db_engine.begin() as connection:
         connection.execute(
             text(
-                "UPDATE contacts SET suppressed=1, version=version+1 "
-                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
-                "AND id=UNHEX(REPLACE(:contact,'-',''))"
+                "UPDATE job_runs SET status='retrying', next_retry_at=NOW(6)-INTERVAL 1 SECOND, "
+                "lease_until=NULL WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-','')) AND kind='campaign_dispatch'"
             ),
-            {"tenant": setup["tenant"]["id"], "contact": contacts[0]},
+            {"tenant": tenant_id, "id": seeded["campaign_id"]},
         )
-    before = _contact_row(db_engine, setup, contacts[0])
-    version = _campaign_row(db_engine, setup, campaign_id)["version"]
-    resumed = _resume(client, actor, campaign_id, version)
-    assert resumed.status_code == 200, resumed.text
-    assert resumed.json()["data"]["status"] == "running"
-    assert _contact_row(db_engine, setup, contacts[0]) == before
-    with db_engine.connect() as connection:
-        recipient = connection.execute(
-            text(
-                "SELECT eligibility, reason_code FROM campaign_recipients WHERE "
-                "tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
-                "AND campaign_id=UNHEX(REPLACE(:campaign,'-',''))"
-            ),
-            {"tenant": setup["tenant"]["id"], "campaign": campaign_id},
-        ).one()
-    assert (recipient.eligibility, recipient.reason_code) == (
-        "suppressed",
-        "CONSENT_WITHDRAWN",
+    before_rows = _dispatch_messages(db_engine, tenant_id, seeded["campaign_id"])
+    redispatch = dispatch.process_next_dispatch(_settings())
+    after_rows = _dispatch_messages(db_engine, tenant_id, seeded["campaign_id"])
+    with Session(db_engine) as session:
+        campaign = session.get(Campaign, (tenant_id, seeded["campaign_id"]))
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "campaign_dispatch",
+                JobRun.resource_id == seeded["campaign_id"],
+            )
+        ).scalar_one()
+        parked = (job.status, job.error_code, job.next_retry_at)
+        campaign_state = (campaign.status, campaign.version)
+    print(
+        f"PAUSE_CLAIM worked={worked} adapter_calls={adapter.calls} "
+        f"status={message.status} code={message.error_code} redispatch={redispatch} "
+        f"rows_before={before_rows} rows_after={after_rows} "
+        f"job={parked} campaign={campaign_state}"
     )
+    assert worked is False
+    assert adapter.calls == 0
+    assert message.status == "queued"
+    # 新领取语义（b472155）：领取不再按活动状态过滤，暂停判定落在 process_claimed_dispatch。
+    # 所以「暂停后不派发」要卡实质：零新增消息、Job 被重新 park 成 CAMPAIGN_PAUSED、
+    # 活动仍是 paused。仅断言 redispatch is False 会绑死旧实现。
+    assert after_rows == before_rows == 1
+    assert parked[0] == "retrying"
+    assert parked[1] == "CAMPAIGN_PAUSED"
+    assert parked[2] is None
+    assert campaign_state[0] == "paused"
 
 
-@pytest.mark.skip(reason="待 F11.01-B 发送链路切片：本片基线无领取/派发落点")
-def test_repeated_claim_does_not_resend(client, db_engine, campaign_setup):
-    """重复领取/重启不得对同一收件人重复发送。"""
+def test_resume_skips_withdrawn_recipients(client, db_engine, campaign_setup):
+    """resume 后同意已撤回：不外发，消息 cancelled/consent_missing，联系人行不变。"""
 
     setup = campaign_setup
-    actor = _login(setup)
-    campaign = _create_campaign(client, setup, actor)
-    campaign_id = campaign["id"]
-    _set_status(db_engine, setup, campaign_id, "running")
-    contacts = _contact_ids(setup, 1)
-    _seed_recipient(db_engine, setup, campaign_id, contacts[0])
-    _claim(setup, campaign_id)
-    first = _recipient_rows(db_engine, setup, campaign_id)
-    _claim(setup, campaign_id)
-    assert _recipient_rows(db_engine, setup, campaign_id) == first
+    seeded, _settings = _dispatch_seed(db_engine, setup)
+    tenant_id = setup["tenant"]["id"]
+    assert dispatch.process_next_dispatch(_settings()) is True
+    now = datetime.now(UTC).replace(tzinfo=None)
+    with Session(db_engine) as session:
+        session.add(
+            ConsentEvent(
+                tenant_id=tenant_id,
+                id=str(uuid.uuid4()),
+                contact_id=seeded["contact_id"],
+                channel="whatsapp",
+                purpose="marketing",
+                action="withdraw",
+                source="qa-ac1102",
+                evidence_ref="qa-ac1102",
+                policy_version="test-policy",
+                occurred_at=now,
+            )
+        )
+        session.commit()
+    before = _contact_row(db_engine, setup, seeded["contact_id"])
+    with Session(db_engine) as session:
+        campaign = session.get(Campaign, (tenant_id, seeded["campaign_id"]))
+        version = campaign.version
+    paused = service.pause_campaign(
+        tenant_id, seeded["campaign_id"], expected_version=version
+    )
+    resumed = service.resume_campaign(
+        tenant_id,
+        seeded["campaign_id"],
+        expected_version=paused["version"],
+        scheduled_at=None,
+        authorized_by=setup["editor"]["id"],
+    )
+    adapter = _QaAdapter()
+    worked = outbound.process_next_outbound(settings=_settings(), adapter=adapter)
+    with Session(db_engine) as session:
+        message = session.execute(
+            select(Message).where(
+                Message.tenant_id == tenant_id,
+                Message.business_basis_type == "campaign_dispatch",
+                Message.business_basis_id == seeded["campaign_id"],
+            )
+        ).scalar_one()
+    print(
+        f"RESUME_WITHDRAWN resumed={resumed['status']} worked={worked} "
+        f"adapter_calls={adapter.calls} status={message.status} code={message.error_code}"
+    )
+    assert adapter.calls == 0
+    assert message.status == "cancelled"
+    assert message.error_code == "consent_missing"
+    assert _contact_row(db_engine, setup, seeded["contact_id"]) == before
+
+
+def test_repeated_claim_does_not_resend(client, db_engine, campaign_setup):
+    """崩溃后重领同一 Job 不得对同一收件人重复发送。"""
+
+    setup = campaign_setup
+    tenant_id = setup["tenant"]["id"]
+    seeded, _settings = _dispatch_seed(db_engine, setup)
+    # 补一条 grant 同意事件：否则「暂停后不外发」会被同意闸兜住，反例吃不到
+    # 真正的外发伤害（停止原因不唯一，就不是 pause 守卫的功劳）。
+    with Session(db_engine) as session:
+        session.add(
+            ConsentEvent(
+                tenant_id=tenant_id,
+                id=str(uuid.uuid4()),
+                contact_id=seeded["contact_id"],
+                channel="whatsapp",
+                purpose="marketing",
+                action="grant",
+                source="qa-ctl",
+                evidence_ref="qa-ctl",
+                policy_version="test-policy",
+                occurred_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5),
+            )
+        )
+        session.commit()
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE campaign_recipients SET message_id=NULL "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND campaign_id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": tenant_id, "id": seeded["campaign_id"]},
+        )
+        connection.execute(
+            text(
+                "UPDATE job_runs SET status='pending', next_retry_at=NOW(6), lease_until=NULL "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-','')) AND kind='campaign_dispatch'"
+            ),
+            {"tenant": tenant_id, "id": seeded["campaign_id"]},
+        )
+    dispatch.process_next_dispatch(_settings())
+    with Session(db_engine) as session:
+        total = session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.tenant_id == tenant_id,
+                Message.business_basis_type == "campaign_dispatch",
+                Message.business_basis_id == seeded["campaign_id"],
+            )
+        ).scalar_one()
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun.status, JobRun.error_code).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "campaign_dispatch",
+                JobRun.resource_id == seeded["campaign_id"],
+            )
+        ).one()
+    print(f"REPLAY_MESSAGE_ROWS={total} job={job}")
+    assert total == 1
+    # 收口口径：消息尚未终结前 Job 停在 retrying 轮询，不提前 succeeded。
+    assert (job.status, job.error_code) == ("retrying", None), job
 
 
 def _contact_row(db_engine, setup: dict, contact_id: str) -> tuple:
