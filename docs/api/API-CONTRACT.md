@@ -352,7 +352,7 @@ GET `/message-templates` M query connection_id/approval/locale -> 审批模板 D
 
 GET/POST `/campaigns` M，Create={name,connection_id,message_template_id,locale,variable_bindings,recipient_filter:{tags?:V(40)[],contact_ids?:Id[],import_id?:Id},content_preset_id?,content_preset_version?,scheduled_at?} -> 201 Campaign(draft)；`CampaignView` 对本地预设返回 `content_preset_snapshot={id,version,name,body,locale,variable_keys}?`，该快照只读且不随后续预设编辑/归档变化。逐人变量/预设见第5节，旧全局 variables 输入拒绝。tags 为当前联系人标签字符串；PATCH 仅 draft 同字段+If-Match；`scheduled_at` 只在后续 schedule 子切片开放，F11.01-A 的 Create/PATCH 收到该字段返回 422；GET `/{id}` -> Campaign。
 
-POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` -> 各项状态/原因/指标。调用返回成功不等于全部送达。
+POST `/campaigns/{id}/validate` {} -> 202 Job，结果 {validation_token,config_hash,expires_at,eligible_count,suppressed_count,errors[]}；POST `/campaigns/{id}/schedule` {validation_token,scheduled_at} +If-Match -> 200 Campaign；POST `/campaigns/{id}/pause` {}、`/resume` {scheduled_at?}、`/cancel` {} +If-Match -> 200 Campaign。GET `/campaigns/{id}/recipients`、`/report` 的冻结形状见 API11 F11.03 段。调用返回成功不等于全部送达。
 
 验证 Job 的 result_resource 指向 GET `/campaigns/{id}/validations/{validation_id}`，返回上述验证结果+campaign_version；schedule 必须匹配完成验证后的当前版本和 hash。时间到期复核时固定 authorized_by 的当前授权。无对话受众先 ensure_conversation，再创建对应 marketing Message；不另走直接供应商发送路径。
 
@@ -496,7 +496,49 @@ F11.01-B 营销发送链路（2026-11-30 契约冻结；只冻形状与执行语
 - `campaign_dispatch` 不加入 `RETRYABLE_INTERNAL_JOB_KINDS`：通用
   `/jobs/{id}/cancel`、`/jobs/{id}/retry` 不得取消/重试该 kind，取消只经
   campaign 的 cancel 命令。收件人报表与 `GET /campaigns/{id}/recipients`
-  仍属 F11.03，本片不新增读端点。
+  属于 F11.03，已在 API11 F11.03 段冻结，本片不实现读端点。
+
+### API11 F11.03 活动报告（2026-12-01 冻结）
+
+只读派生：不新增写入路径、不改 dispatch/worker、不新增表或列。计数与明细只从
+`campaign_recipients.eligibility/reason_code/message_id`、`messages.status/error_code/occurred_at/updated_at`、
+`job_runs.kind/status/attempt/error_code/created_at/updated_at` 现有列派生；`campaign_status`/`scheduled_at`
+只读既有 Campaign 列。M-only，两个端点都要求既有 `campaigns.read`（不新增 permission），
+响应 `Cache-Control: private, no-store`，不返回联系人姓名/号码/正文/变量，不调用 provider、不触发
+发送/配额/通知；跨租户或未知 campaign 一律 404。
+
+1. `GET /campaigns/{id}/report`（`campaigns.read`）-> 200 `SingleEnvelope<CampaignReportView>`；只读，无
+   ETag/If-Match。
+2. `GET /campaigns/{id}/recipients`（`campaigns.read`）query `status?`/`limit∈[1,100]`（默认 50）/`cursor`
+   -> 200 `ListEnvelope<CampaignRecipientReportView>`；列表信封沿用全局 `{data, page:{limit,next_cursor}, trace_id}`
+   （分页对象是 `page`，没有 `meta`）。`status` 取值即下方明细 `status` 枚举；按 `(contact_id,step)` 升序，
+   cursor 为 opaque、绑定 tenant+campaign+status+锚点 `(contact_id,step)`，非法/跨筛选/跨租户 400。
+
+`CampaignReportView={campaign_id,campaign_status,scheduled_at?,completed,counts,timeline,timeline_truncated}`；
+`campaign_status` 同 SM06 八值，`completed = campaign_status=="completed"`，`scheduled_at` 为 naive UTC 或 null。
+`CampaignReportCounts={selected,eligible,suppressed,pending,queued,submitting,retry_wait,accepted,delivered,delivered_total,read,failed,unknown,cancelled}`，全部 int≥0。
+`CampaignReportTimelineEventView={job_id,kind:"campaign_validate"|"campaign_dispatch",status:SM12.job,attempt,created_at,updated_at,error_code?}`；
+按 `created_at,id` 升序，最多 50 条，截断时 `timeline_truncated=true`；只读 job_runs，不重建历史、不把时间线当计数账本。
+`CampaignRecipientReportView={contact_id,step,eligibility,status,reason_code?,message_id?,occurred_at?,status_updated_at?}`；
+`eligibility ∈ eligible|suppressed|pending`；`status ∈ pending|suppressed|queued|submitting|retry_wait|accepted|delivered|read|failed|unknown|cancelled`；
+`status` 派生规则：eligibility=pending -> pending；suppressed -> suppressed；eligible 且 `message_id IS NULL` 或关联
+message.status=queued -> queued；否则取关联 message.status。派发保证 campaign 消息落 `queued` 并只会进入上述九个值；
+历史行若 message.status 为空或非九值，按 `unknown` 计（保留 `message_id` 供对账，不静默丢行）。`reason_code` = 关联
+message.error_code 优先，否则 campaign_recipients.reason_code；`occurred_at`/`status_updated_at` 取 message.occurred_at/
+updated_at，无 message 为 null。不返回消息正文、模板变量、完整号码、provider/JID。
+
+数量口径（写死）：
+- `selected = eligible + suppressed + pending` = campaign_recipients 行数；`eligible` 是唯一进入发送的集合。
+- 九个投递桶 `queued,submitting,retry_wait,accepted,delivered,read,failed,unknown,cancelled` 互斥，
+  `eligible = 九桶之和`；`selected = pending + suppressed + 九桶之和`，分桶计数之和必须等于总数（selected）。
+- `accepted` 只表示 provider 已受理，不等于 delivered；`read` 是 delivered 之后的独立终态，`delivered` 不含 read，
+  `delivered_total = delivered + read` 是派生聚合、不是桶。
+- `failed` 只收 message.status=failed；`unknown` 单列、禁止并入 failed；`cancelled` 单列（含 campaign_cancelled/
+  campaign_failed/consent_missing/contact_suppressed 等 worker 取消）。
+- `completed` 只表示 campaign.status=completed（处理完成），不表示全部 delivered；completed 时 failed/unknown/
+  cancelled/read 均可非零。
+- 回执迟到只改 messages.status，报告每次读取按同一派生规则重算，不缓存、不落快照；时间线与明细只用于观测与
+  对账，不反向改活动或消息状态。错误码：400 非法/失效 cursor，401/403/404/422/429 沿用全局封套。
 
 ### API12 模板目录（F12）
 

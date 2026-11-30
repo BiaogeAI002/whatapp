@@ -104,7 +104,7 @@ Job ID 轮询终态并以 `{campaign.id,result_resource.id}` 读取结果，不�
 字符串反解。证据见[F11.01-A 验收](../delivery/F11.01A-CAMPAIGN-VALIDATION-TEST.md)。
 
 | F11.02 | 到时 running -> pause/resume/cancel；期间客户 opt-out | 领取和派发前查询活动状态、当前 authorized_by 与资格；未派发停止 | already submitting 可能完成，UI 明示边界；unknown 不重发；重启不重复 accepted，权限撤销不换管理员 | AC11.02；闭合 |
-| F11.03 | GET report/recipients 与作业时间线 | 按 selected/eligible/suppressed/queued/retry_wait/accepted/delivered/read/failed/unknown/cancelled 分列 | completed 只代表处理完成，不虚报投递；回执迟到继续更新统计并可追溯明细 | AC11.03；闭合 |
+| F11.03 | GET report/recipients 与作业时间线 | 按 selected/eligible/suppressed/pending/queued/submitting/retry_wait/accepted/delivered/read/failed/unknown/cancelled 分列；九桶之和=eligible，selected=pending+suppressed+九桶之和 | completed 只代表处理完成，不虚报投递；accepted≠delivered，unknown 不并入 failed；回执迟到继续更新统计并可追溯明细 | AC11.03；闭合 |
 | F12.01 | P 目录 upload-intents -> uploads -> platform Job -> 版本 draft | catalog_assets 隔离全局素材，扫描/manifest/许可检查通过再生成版本 | 非法路径/压缩炸弹/未知布局拒绝；P 不扫描租户 files；没有可用半安装 | AC12.01；闭合，manifest schema DOC04 |
 | F12.02 | P submit/review -> approved；M install 固定 version | page_template_versions 不变内容 hash；template_installs 引用固定审核版本 | 上传者不自批；reviewing/withdrawn 拒绝安装；编辑 approved 必须新版本 | AC12.02；闭合 |
 | F12.03 | M GET preview -> 打开 PC/手机预览 | 预览使用受限暂时身份、固定版本/配置，不产生真实消息/付款 | 过期/越租户预览拒绝；操作只本地模拟，无法拿预览身份调用真实 M/K/P | AC12.03；闭合，预览 schema DOC04 |

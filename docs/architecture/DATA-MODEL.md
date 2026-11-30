@@ -274,6 +274,7 @@ DEC05 默认保留：M/P 终态会话与认证挑战 30 天，支持申请/grant
 
 - contact_imports.mapping 的 custom/first_name/last_name/other 列映射及 duplicate resolution 一起参与 mapping_hash；parser_version 固定；raw 行值仅存 contact_import_rows，不因 variable 名猜写 contacts 身份字段。
 - campaigns.variable_bindings:Json!、source_import_id:Id?、content_preset_id:Id?、content_preset_version:Int?；替代 Create 的全局 variables，content/audience hash 覆盖绑定与来源行。campaign_recipients.variable_snapshot:Json!、source_row_id:Id?、rendered_hash:V(64)!；预检固定逐人结果，schedule 后不再从可变联系人记录渲染。message_content_snapshots 保存实际最终内容。
+- F11.03 报告为只读派生：不新增表/列；counts 与明细按同一规则从 `campaign_recipients.eligibility/message_id/reason_code`、`messages.status/error_code/occurred_at/updated_at`、`job_runs` 现有列计算；`selected=eligible+suppressed+pending`，`eligible=queued+submitting+retry_wait+accepted+delivered+read+failed+unknown+cancelled`（九个互斥投递桶），时间线只读 job_runs，不新建事件表、不改 dispatch/worker。
 - visitor_conversations.last_message_seq:Int=0；visitor_messages.seq:Int! 对 tenant+conversation 唯一，消息提交事务锁会话递增。未读为未擦除、对方发送且 seq 大于当前读取者游标的消息数；隐藏不是擦除也不是已读。read 的“已展示”校验依服务器给该主体签发的最大 delivered_seq（短时会话内状态），不信任任意客户端序号。
 
 F07.01-A 的 rev18 `d5a8b0c2e4f6` 已物理落地三表。A 阶段 `publication_id` 可空且 visitor_session_id 不建公开域 FK，B/T09 再创建访客会话、公开咨询/邀请并回填收紧。assignee 与 previous conversation 使用 tenant 复合 FK；每条 member 消息在锁定 conversation 后分配下一 seq，同 sender+client_message_id 重放返回原消息。每个成员独立 view 的 read/hide 游标不因 claim、transfer、close、列表轮询或另一成员操作而改变。

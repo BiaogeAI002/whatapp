@@ -164,7 +164,7 @@ schedule/send/quota/report 仍不属于该子集。
 | AC11.01B | F11.01-B 活动发送链路：已确认真实入站回复的收件人入队、worker 领取与租约围栏、provider 明确接受/拒绝/超时三态、取消收口、resume 未来闸 | 领取只用 job_runs 依据、无 HAS_OF 子查询；每 client_id 只一行；明确 4xx 记 failed 并释放额度，超时/5xx 记 unknown 不再重发；取消以 CAS 置 cancelled，租约到期被清扫；resume 未到期 messages=0、到期后才发送；真实 provider 发送 smoke `not_run` |
 | AC11.02 | 活动运行时暂停/客户退订/取消/worker 重启 | 下一领取前生效；已 accepted 不假撤回；重启不重复已确认发送 |
 | AC11.02A | F11.02 活动暂停/恢复/取消的前端接线：三按钮按 `messages.send` 权限回收、`scheduled_at` 按浏览器本地时区展示、IF-MATCH 版本随请求 | 无 send 权限不出现 resume；无 edit 权限不出现 pause/cancel；`scheduled_at` 以本地时区渲染（naive UTC 补 `Z` 解析），换 TZ 不改语义；`vue-tsc --noEmit` exit 0，admin 全量 86 files / 726 passed 连跑 5 次一致 |
-| AC11.03 | 部分 accepted、delivered、failed、unknown 后看报告 | 分别显示；completed 不等于全部 delivered；时间线和明细可对账 |
+| AC11.03 | 部分 accepted、delivered、failed、unknown 后看报告 | 分别显示；completed 不等于全部 delivered；unknown 单列不并入 failed；时间线和明细可对账；selected=eligible+suppressed+pending 且 eligible=九个投递桶之和（分桶之和=总数） |
 | AC12.01 | 上传模板包缺 manifest/未知布局/恶意路径/压缩炸弹 | 拒绝且不执行脚本；审核员可见明确原因，不保留部分可用安装 |
 | AC12.02 | 租户尝试安装 reviewing/withdrawn 版本或更改 approved 内容 | 拒绝；安装固定版本；变更内容必须新版本 |
 | AC12.03 | 市场默认预览、我的已保存配置预览、分享给未登录手机、过期/撤销token | 两类内容明确区别；可分享token只读允许公开快照、无后台/secret；手机可看但不能用token发真实消息/订单；过期/撤销410；未登录分享不是私有管理鉴权漏洞 |
