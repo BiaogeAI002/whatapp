@@ -64,6 +64,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../layout/LayoutView.vue'),
     children: [
       { path: '', name: 'dashboard', component: () => import('../layout/DashboardView.vue') },
+      {
+        path: 'admin/analytics',
+        name: 'analytics-dashboard',
+        component: () => import('../../features/analytics/views/AnalyticsDashboardView.vue'),
+        meta: { feature: 'F15', title: '分析看板', requiresAuth: true },
+      },
       ...pages.map(page => ({ path: page.id, name: page.id, component: workspaceViews[page.kind], meta: { feature: page.feature, title: page.title, requiresAuth: ['security', 'sessions'].includes(page.id) } })),
     ],
   },
