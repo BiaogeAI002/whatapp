@@ -25,7 +25,7 @@ from app.modules.conversations.models import (
     MessageReceipt,
     MessageReconciliationRecord,
 )
-from app.modules.identity.models import AuditLog
+from app.modules.identity.models import AuditLog, JobRun
 from app.modules.keywords.models import (
     KeywordHit,
     KeywordRule,
@@ -34,6 +34,7 @@ from app.modules.keywords.models import (
 from app.modules.privacy.erase_data import preflight_contact_erase
 from app.modules.privacy.erase_database import erase_contact_database
 from app.modules.privacy.models import PrivacyRequest
+from app.modules.translations.models import TranslationJob
 
 
 def _now() -> datetime:
@@ -139,6 +140,36 @@ def _seed_database_erase(privacy_setup) -> dict:
             occurred_at=now,
         )
         session.add_all((message, other_message))
+        session.flush()
+        translation_id = str(uuid.uuid4())
+        translation_job = JobRun(
+            tenant_id=tenant_id,
+            id=str(uuid.uuid4()),
+            kind="translation",
+            resource_type="translation",
+            resource_id=translation_id,
+            initiator_type="member",
+            initiator_id=member_id,
+            expected_resource_version=0,
+            status="succeeded",
+            attempt=1,
+        )
+        session.add(translation_job)
+        session.flush()
+        session.add(
+            TranslationJob(
+                tenant_id=tenant_id,
+                id=translation_id,
+                job_id=translation_job.id,
+                message_id=message.id,
+                source_channel="whatsapp",
+                target_locale="en",
+                source_text="erase this body",
+                provider="mock",
+                status="succeeded",
+                requested_by=member_id,
+            )
+        )
         session.flush()
         rule = KeywordRule(
             tenant_id=tenant_id,
@@ -355,6 +386,7 @@ def _seed_database_erase(privacy_setup) -> dict:
             "import_row_id": import_row.id,
             "matching_inbox_id": matching_inbox.id,
             "other_inbox_id": other_inbox.id,
+            "translation_id": translation_id,
             "privacy_request_id": privacy_request.id,
             "audit_id": audit.id,
             "other_contact_id": other_contact.id,
@@ -381,6 +413,7 @@ def test_database_erase_removes_content_and_keeps_only_non_pii_facts(
         "keyword_hits": 1,
         "message_reconciliation_records": 1,
         "messages": 1,
+        "translations": 1,
         "privacy_requests": 1,
     }
 
@@ -397,6 +430,7 @@ def test_database_erase_removes_content_and_keeps_only_non_pii_facts(
             (ContactIdentity, contact_id),
             (Conversation, seeded["conversation_id"]),
             (Message, seeded["message_id"]),
+            (TranslationJob, seeded["translation_id"]),
         ):
             if model is Conversation:
                 assert session.get(model, (tenant_id, key)) is None

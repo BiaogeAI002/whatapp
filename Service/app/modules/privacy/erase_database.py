@@ -23,6 +23,7 @@ from app.modules.identity.services.common import now
 from app.modules.keywords.models import KeywordHit
 from app.modules.privacy.erase_data import ErasePlan
 from app.modules.privacy.models import PrivacyRequest
+from app.modules.translations.models import TranslationJob
 
 _REDACTED_REASON = "[redacted after privacy erase]"
 _INBOX_PAYLOAD = {"redacted": "privacy_erase-v1"}
@@ -58,6 +59,7 @@ def erase_contact_database(
     )
     counts["messages"] = 0
     counts["message_reconciliation_records"] = 0
+    counts["translations"] = 0
     if message_ids:
         session.execute(
             delete(MessagePolicyCheck).where(
@@ -97,6 +99,16 @@ def erase_contact_database(
                 delete(MessageReconciliationRecord).where(
                     MessageReconciliationRecord.tenant_id == tenant_id,
                     MessageReconciliationRecord.message_id.in_(message_ids),
+                )
+            )
+        )
+        # F07.03 翻译行引用 messages(tenant_id,id) 且无级联；必须先删，
+        # 否则带翻译的消息擦除会撞 ER 1451（F21.03-B2 阻塞级）。
+        counts["translations"] = _result_count(
+            session.execute(
+                delete(TranslationJob).where(
+                    TranslationJob.tenant_id == tenant_id,
+                    TranslationJob.message_id.in_(message_ids),
                 )
             )
         )

@@ -3,7 +3,7 @@
 from typing import Any, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 
 from app.contracts.schemas import SingleEnvelope
 from app.core.errors import AUTH_REQUIRED
@@ -69,8 +69,13 @@ def create_translation(
     dependencies=[Depends(M_SESSION)],
     responses=cast(dict[int | str, dict[str, Any]], ERROR_RESPONSES),
 )
-def get_translation(job_id: UUID, request: Request) -> SingleEnvelope[sch.TranslationView]:
+def get_translation(
+    job_id: UUID,
+    request: Request,
+    response: Response,
+) -> SingleEnvelope[sch.TranslationView]:
     tenant_id, _ = _guard(request, "translations.read")
+    response.headers["Cache-Control"] = "private, no-store"
     data = service.get_translation(tenant_id, str(job_id))
     return SingleEnvelope(data=sch.TranslationView(**data), trace_id=get_request_id())
 

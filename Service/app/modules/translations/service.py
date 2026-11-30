@@ -8,6 +8,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.core.config import Settings
@@ -28,7 +29,6 @@ from app.modules.translations.provider import (
 )
 
 _NOT_FOUND = "翻译任务不存在"
-_REUSABLE = ("pending", "running", "succeeded")
 
 
 def _unavailable() -> ServiceError:
@@ -90,44 +90,58 @@ def create_translation(
                 TranslationJob.message_id == message_id,
                 TranslationJob.source_channel == source_channel,
                 TranslationJob.target_locale == target_locale,
-                TranslationJob.status.in_(_REUSABLE),
             )
-            .order_by(TranslationJob.created_at.desc(), TranslationJob.id.desc())
-            .limit(1)
         ).scalar_one_or_none()
         if existing is not None:
             return _view(existing)
 
         translation_id = str(uuid.uuid4())
         job_id = str(uuid.uuid4())
-        session.add(
-            JobRun(
-                tenant_id=tenant_id,
-                id=job_id,
-                kind="translation",
-                resource_type="translation",
-                resource_id=translation_id,
-                initiator_type="member",
-                initiator_id=member_id,
-                expected_resource_version=0,
-                status="pending",
-                attempt=0,
-            )
-        )
-        session.add(
-            TranslationJob(
-                tenant_id=tenant_id,
-                id=translation_id,
-                job_id=job_id,
-                message_id=message_id,
-                source_channel=source_channel,
-                target_locale=target_locale,
-                source_text=message.body,
-                provider=provider.name,
-                status="pending",
-                requested_by=member_id,
-            )
-        )
+        try:
+            # 只用保存点回滚本次插入；外层 session 里调用方已有写入不能被整段扔掉。
+            with session.begin_nested():
+                session.add(
+                    JobRun(
+                        tenant_id=tenant_id,
+                        id=job_id,
+                        kind="translation",
+                        resource_type="translation",
+                        resource_id=translation_id,
+                        initiator_type="member",
+                        initiator_id=member_id,
+                        expected_resource_version=0,
+                        status="pending",
+                        attempt=0,
+                    )
+                )
+                session.add(
+                    TranslationJob(
+                        tenant_id=tenant_id,
+                        id=translation_id,
+                        job_id=job_id,
+                        message_id=message_id,
+                        source_channel=source_channel,
+                        target_locale=target_locale,
+                        source_text=message.body,
+                        provider=provider.name,
+                        status="pending",
+                        requested_by=member_id,
+                    )
+                )
+                session.flush()
+        except IntegrityError:
+            # 并发双写：另一个请求已提交自然键赢家；锁定读拿到最新已提交行。
+            winner = session.execute(
+                select(TranslationJob)
+                .where(
+                    TranslationJob.tenant_id == tenant_id,
+                    TranslationJob.message_id == message_id,
+                    TranslationJob.source_channel == source_channel,
+                    TranslationJob.target_locale == target_locale,
+                )
+                .with_for_update()
+            ).scalar_one()
+            return _view(winner)
         session.commit()
         return _view(
             session.execute(

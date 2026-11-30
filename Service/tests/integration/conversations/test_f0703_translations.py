@@ -9,14 +9,18 @@ AC07.03 四条：
 
 import logging
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.conversations.models import Message
+from app.modules.identity.models import JobRun
 from app.modules.translations import service as translation_service
 from app.modules.translations.models import TranslationJob
+from app.modules.translations.provider import MockTranslationProvider
 
 ORIGIN = {"Origin": "http://testserver"}
 TRANSLATION_PERMISSIONS = (
@@ -237,3 +241,80 @@ def test_cross_tenant_job_is_404(
         headers=headers(other["csrf"], f"f0703-x2-{uuid.uuid4().hex[:8]}"),
     )
     assert other_post.status_code == 404
+
+
+def test_get_translation_cache_control_and_exact_view_keys(
+    client, translation_setup, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    setup = translation_setup
+    created = _create(client, setup)
+    fetched = client.get(f"/api/v1/translations/{created['job_id']}")
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.headers["Cache-Control"] == "private, no-store"
+    assert set(fetched.json()["data"]) == {
+        "job_id",
+        "message_id",
+        "source_channel",
+        "target_locale",
+        "translated_text",
+        "provider",
+        "status",
+        "error_code",
+        "confirmed_at",
+        "created_at",
+        "version",
+    }
+
+
+def test_concurrent_same_natural_key_creates_one_job(
+    client, translation_setup, db_engine, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    monkeypatch.setenv("TRANSLATION_MOCK_MODE", "ok")
+    setup = translation_setup
+    barrier = Barrier(2)
+
+    def post_once():
+        barrier.wait(timeout=5)
+        return client.post(
+            f"/api/v1/messages/{setup['message_id']}/translations",
+            json={"target_locale": "en"},
+            headers=headers(setup["csrf"]),
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = [
+            future.result(timeout=15)
+            for future in [pool.submit(post_once), pool.submit(post_once)]
+        ]
+    assert [r.status_code for r in responses] == [202, 202], [r.text for r in responses]
+    job_ids = {r.json()["data"]["job_id"] for r in responses}
+    assert len(job_ids) == 1
+    with Session(db_engine) as session:
+        assert session.execute(
+            select(func.count())
+            .select_from(TranslationJob)
+            .where(TranslationJob.tenant_id == setup["tenant"]["id"])
+        ).scalar_one() == 1
+        assert session.execute(
+            select(func.count())
+            .select_from(JobRun)
+            .where(
+                JobRun.tenant_id == setup["tenant"]["id"],
+                JobRun.kind == "translation",
+            )
+        ).scalar_one() == 1
+
+    translate_calls: list[str] = []
+    original = MockTranslationProvider.translate
+
+    def counting_translate(self, text: str, target_locale: str) -> str:
+        translate_calls.append(target_locale)
+        return original(self, text, target_locale)
+
+    monkeypatch.setattr(MockTranslationProvider, "translate", counting_translate)
+    assert translation_service.process_translation(
+        setup["tenant"]["id"], job_ids.pop()
+    )
+    assert translate_calls == ["en"]
