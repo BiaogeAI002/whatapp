@@ -284,7 +284,7 @@ POST `/service-invitations` M {visitor_session_id} -> 201 {id,expires_at}；访�
 3. `POST /public/inquiries`（V）body 闭集 `{client_message_id:UUID, text:1..4096 非空白}` -> 新建会话 201、复用/重放 200，`SingleEnvelope<VisitorInquiryView>`；`VisitorInquiryView={conversation:VisitorConversationView, message:VisitorMessageView}`。最新会话不存在或为 closed 时创建新会话（status=open、assignee_id=null、publication_id=null、previous_conversation_id=最近一条 closed 会话 id）；最新会话非 closed 时复用它。同一 `(visitor_session, client_message_id)` 重放返回原会话+原消息（200，不新增 seq）；同 key 异正文 409 `IDEMPOTENCY_CONFLICT`。创建/复用在 visitor_sessions 行锁内串行化，唯一约束兜底。
 4. `GET /public/conversations/{id}/messages?after_seq=0&limit=50`（V）-> 200 `SingleEnvelope<VisitorTimelineView>`；`after_seq` 0..、`limit` 1..50 默认 50；`VisitorTimelineView={conversation:VisitorConversationView, messages:[VisitorMessageView], next_after_seq:int|null}`，按 seq 升序，`next_after_seq` 为最后一条 seq，无更多为 null。只返回本 V 所属 visitor_session 的会话，其余一律 404。
 5. `POST /public/conversations/{id}/messages`（V）body 同第 3 条 -> 201 `SingleEnvelope<VisitorMessageView>`；重放同 key 同正文 200 原消息；同 key 异正文 409 `IDEMPOTENCY_CONFLICT`；会话 closed 409 `STATE_CONFLICT`（改走 `/public/inquiries` 新咨询）；跨 session 404。
-6. `POST /public/conversations/{id}/read`（V）body 闭集 `{through_seq:int>=1}` -> 200 `SingleEnvelope<VisitorReadView>`；`VisitorReadView={read_seq:int}`。`through_seq` 必须在 1..`last_message_seq` 内，越界 422 `VALIDATION_FAILED`；按 max 单调更新，旧值/重复不回退；同一 session 的所有 tab 共用 `visitor_read_cursors` 游标；closed 会话仍可读、不改变状态。
+6. `POST /public/conversations/{id}/read`（V）body 闭集 `{through_seq:int>=1}` -> 200 `SingleEnvelope<VisitorReadView>`；`VisitorReadView={read_seq:int}`。`through_seq` 必须在 1..`last_message_seq` 内；**大于当前游标时前进；小于等于当前游标时不改变并返回 200（幂等）；大于 `last_message_seq` 返回 422 `VALIDATION_FAILED`**；同一 session 的所有 tab 共用 `visitor_read_cursors` 游标；closed 会话仍可读、不改变状态。
 
 公开 DTO 不含成员 id/名字、tenant、publication、assignee 或内部 message id：`VisitorConversationView={id, status, last_message_seq, last_message_at?, created_at}`（status 同 SM07）；`VisitorMessageView={seq, sender_type:"visitor"|"member", text, occurred_at}`，text 为原始正文、不翻译。
 
@@ -797,7 +797,7 @@ F07.01-A read_seq 按 membership 独立持久化；unread_count 为当前用户�
 
 POST `/visitor-conversations/{id}/read` M {message_id} -> 200 VisitorConversation；message_id 必须属于同一租户和会话，服务器读取其 seq 并原子 max 更新，不接受客户端任意 through_seq，旧游标/重复请求不回退。UI 在消息成功呈现后由明确操作提交该消息 ID，不在发送请求前盲目清零；同时到达的新消息仍未读。
 
-V POST `/public/conversations/{id}/read` {through_seq} 同规则，只更新该 visitor_session 的独立游标，计入 sender=member 的未读；不同 tab 共用访客游标。成员 A 已读不改变成员 B；转交不自动清新负责人的未读。hide-before 仅显示隐藏，不改变任何 read_seq；清空输入仅清编辑框。删除消息从计数中排除但已读游标不回退，关对话不等于已读。
+V POST `/public/conversations/{id}/read` {through_seq} 同规则，只更新该 visitor_session 的独立游标，计入 sender=member 的未读；不同 tab 共用访客游标。回拨语义：`through_seq` 大于当前游标时前进；小于等于当前游标时不改变并返回 200（幂等）；大于 `last_message_seq` 返回 422。成员 A 已读不改变成员 B；转交不自动清新负责人的未读。hide-before 仅显示隐藏，不改变任何 read_seq；清空输入仅清编辑框。删除消息从计数中排除但已读游标不回退，关对话不等于已读。
 
 ### API09 关键词新增与扫描摘要：BC040-BC045
 
