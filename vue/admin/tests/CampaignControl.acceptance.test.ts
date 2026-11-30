@@ -157,6 +157,12 @@ beforeEach(() => {
   document.body.innerHTML = ''
 })
 
+/** 只取活动控制请求：能力 GET 也走 api.request，但不能算控制动作。 */
+function campaignRequest(spy: { mock: { calls: unknown[][] } }, optional = false) {
+  const call = spy.mock.calls.find(args => String(args[0]).includes('/campaigns/'))
+  return optional ? call : call
+}
+
 describe('QA AC11.02 前端控制接线', () => {
   it('按钮按状态渲染：pause 只给 scheduled/running，resume 只给 paused，cancel 给非终态', async () => {
     await render(editPerms, [
@@ -191,7 +197,7 @@ describe('QA AC11.02 前端控制接线', () => {
     const listBefore = listCallCount
     ;(document.body.querySelector('[data-test="pause-campaign"]') as HTMLElement).click()
     await flushPromises()
-    const [path, init, options] = request.mock.calls[0] as unknown as [string, RequestInit, { ifMatch?: string }]
+    const [path, init, options] = campaignRequest(request) as [string, RequestInit, { ifMatch?: string }]
     console.log(
       'PAUSE_REQUEST=' +
         JSON.stringify({ path, method: init.method, ifMatch: options.ifMatch, listBefore, listAfter: listCallCount }),
@@ -238,7 +244,8 @@ describe('QA AC11.02 前端控制接线', () => {
     console.log('RESUME_PERM_WITHOUT_SEND=' + JSON.stringify(missing))
     expect(missing.resume).toBe(0)
     expect(document.body.textContent ?? '').not.toContain('按原计划时间恢复')
-    expect(request).not.toHaveBeenCalled()
+    // 换连接会拉取 send_media 能力；这里只断言没有活动控制请求。
+    expect(campaignRequest(request, true)).toBeUndefined()
   })
 
   it('权限矩阵：缺 messages.send 不扩大对 canPause/canCancel 的限制', async () => {
@@ -315,7 +322,7 @@ describe('QA AC11.02 前端控制接线', () => {
     ;(document.body.querySelector('[data-test="resume-campaign"]') as HTMLElement).click()
     await flushPromises()
     const after = document.body.querySelector('[data-test="campaign-scheduled-at"]')?.textContent?.trim()
-    const [path, init, options] = request.mock.calls[0] as unknown as [
+    const [path, init, options] = campaignRequest(request) as [
       string,
       RequestInit,
       { ifMatch?: string },

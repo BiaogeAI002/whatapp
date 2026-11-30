@@ -56,6 +56,8 @@ const bindings = reactive<Record<string, VariableBinding>>({})
 
 const permissions = computed(() => new Set(authStore.session?.permissions ?? []))
 const canEdit = computed(() => permissions.value.has('campaigns.edit'))
+/** 冻结权限：schedule 需要 campaigns.edit + messages.send，入口与提交都按同一口径。 */
+const canSchedule = computed(() => canEdit.value && permissions.value.has('messages.send'))
 /** 所选连接的 send_media 能力：决定预设媒体入口是否可用。 */
 const connectionCapabilities = ref<ConnectionCapabilities | null>(null)
 const presetMediaCapability = computed<'supported' | 'unverified' | 'unsupported' | 'unknown'>(() => {
@@ -86,7 +88,18 @@ async function checkMediaCapability() {
   await loadConnectionCapabilities(connectionId.value)
 }
 
+// 换连接就刷新/清空能力，不能沿用上一个连接的 send_media。
+watch(connectionId, id => {
+  capabilityChecked.value = false
+  if (!id) {
+    connectionCapabilities.value = null
+    return
+  }
+  void loadConnectionCapabilities(id)
+})
+
 function openSchedule(row: CampaignView) {
+  if (!canSchedule.value) return
   scheduleTarget.value = row
   scheduleAt.value = ''
   scheduleError.value = ''
@@ -897,7 +910,7 @@ onMounted(() => {
         <el-table-column label="操作" width="260">
           <template #default="{ row }">
             <el-button
-              v-if="canEdit && row.status === 'draft'"
+              v-if="canSchedule && row.status === 'draft'"
               link
               type="warning"
               data-test="schedule-campaign"

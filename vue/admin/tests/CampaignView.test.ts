@@ -748,7 +748,6 @@ describe('CampaignView 状态流转控制', () => {
       .trigger('click')
     await flushPromises()
 
-    // 连接能力 GET 也走 api.request；这里只数活动控制请求。
     expect(request.mock.calls.filter(([path]) => String(path).includes('/campaigns/'))).toHaveLength(1)
     const firstRow = campaignRows(wrapper)[0]!
     const secondRow = campaignRows(wrapper)[1]!
@@ -841,7 +840,6 @@ describe('CampaignView 状态流转控制', () => {
     await wrapper.get('[data-test="pause-campaign"]').trigger('click')
     await flushPromises()
 
-    // 连接能力 GET 也走 api.request；这里只数活动控制请求。
     expect(request.mock.calls.filter(([path]) => String(path).includes('/campaigns/'))).toHaveLength(1)
     expect(wrapper.text()).toContain('当前状态不允许该操作，请刷新页面后重试')
     expect(api.listCampaigns).toHaveBeenCalledTimes(1)
@@ -865,7 +863,6 @@ describe('CampaignView 状态流转控制', () => {
     await wrapper.get('[data-test="pause-campaign"]').trigger('click')
     await flushPromises()
 
-    // 连接能力 GET 也走 api.request；这里只数活动控制请求。
     expect(request.mock.calls.filter(([path]) => String(path).includes('/campaigns/'))).toHaveLength(1)
     expect(wrapper.text()).toContain('缺少版本前置条件，操作未提交，请刷新后重试')
     expect(wrapper.text()).toContain('营销活动')
@@ -1323,5 +1320,32 @@ describe('CampaignView 排期与媒体（F11.01-C）', () => {
       { scheduled_at: '2026-12-02T02:00:00.000Z', validation_token: 'signed-token' },
       1,
     )
+  })
+})
+
+describe('CampaignView 排期权限（F11.01-C）', () => {
+  it('does not render the schedule entry for a member with campaigns.edit but no messages.send', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['campaigns.read', 'campaigns.edit'],
+          member: { id: 'member-1', organization_id: null },
+        },
+      })
+    })
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="schedule-campaign"]').exists()).toBe(false)
+    // 编辑入口仍在，说明只是少了 messages.send 这条判据
+    expect(wrapper.find('[data-test="edit-campaign"]').exists()).toBe(true)
+  })
+
+  it('renders the schedule entry once messages.send is present', async () => {
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="schedule-campaign"]').exists()).toBe(true)
   })
 })
