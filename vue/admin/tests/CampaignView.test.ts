@@ -1121,6 +1121,21 @@ describe('CampaignView 报告区（F11.03）', () => {
     expect(title.text()).toContain('未完成')
   })
 
+  it('renders an unknown campaign_status with a conservative label instead of crashing', async () => {
+    mockReport(reportView({ campaign_status: 'archived' as never, completed: false }))
+    mockRecipients([{ data: [], next: null }])
+    const wrapper = render()
+    await openReport(wrapper)
+
+    const title = wrapper.find('[data-test="report-completed"]')
+    expect(title.exists()).toBe(true)
+    expect(title.text()).toContain('状态未知')
+    expect(title.text()).not.toContain('投递进行中')
+    // 报告区其余部分照常渲染，不白屏
+    expect(wrapper.find('[data-test="report-delivered-total"]').exists()).toBe(true)
+    expect(wrapper.find('.report-groups').exists()).toBe(true)
+  })
+
   it('says paused and not started instead of 投递进行中', async () => {
     mockReport(reportView({ campaign_status: 'paused', completed: false }))
     mockRecipients([{ data: [], next: null }])

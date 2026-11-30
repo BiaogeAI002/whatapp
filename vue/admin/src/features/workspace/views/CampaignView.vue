@@ -593,13 +593,18 @@ const REPORT_STATUS: Record<CampaignReportView['campaign_status'], { label: stri
   cancelled: { label: '活动已取消，投递未完成', type: 'danger' },
   failed: { label: '活动失败，投递未完成', type: 'danger' },
 }
-const reportStatus = computed(() =>
-  report.value
-    ? report.value.completed
-      ? REPORT_STATUS.completed
-      : REPORT_STATUS[report.value.campaign_status]
-    : REPORT_STATUS.draft,
-)
+const UNKNOWN_REPORT_STATUS = { label: '状态未知，投递情况以明细为准', type: 'info' as const }
+const reportStatus = computed(() => {
+  const current = report.value
+  if (!current) return REPORT_STATUS.draft
+  if (current.completed) return REPORT_STATUS.completed
+  // 线上可能「旧前端 × 新后端」：契约外状态不能查表得到 undefined 再取 .type 白屏。
+  return (
+    (REPORT_STATUS as Record<string, (typeof REPORT_STATUS)[keyof typeof REPORT_STATUS]>)[
+      current.campaign_status
+    ] ?? UNKNOWN_REPORT_STATUS
+  )
+})
 
 const reportHasData = computed(
   () => Boolean(report.value) && (report.value!.timeline.length > 0 || report.value!.counts.selected > 0),
