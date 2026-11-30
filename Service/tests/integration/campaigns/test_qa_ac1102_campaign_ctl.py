@@ -433,7 +433,21 @@ def test_pause_blocks_new_claims(client, db_engine, campaign_setup):
                 Message.business_basis_id == seeded["campaign_id"],
             )
         ).scalar_one()
-    print(f"PAUSE_CLAIM worked={worked} adapter_calls={adapter.calls} status={message.status}")
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET status='retrying', next_retry_at=NOW(6)-INTERVAL 1 SECOND, "
+                "lease_until=NULL WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-','')) AND kind='campaign_dispatch'"
+            ),
+            {"tenant": tenant_id, "id": seeded["campaign_id"]},
+        )
+    redispatch = dispatch.process_next_dispatch(_settings())
+    print(
+        f"PAUSE_CLAIM worked={worked} adapter_calls={adapter.calls} "
+        f"status={message.status} redispatch={redispatch}"
+    )
+    assert redispatch is False
     assert worked is False
     assert adapter.calls == 0
     assert message.status == "queued"
@@ -542,7 +556,8 @@ def test_repeated_claim_does_not_resend(client, db_engine, campaign_setup):
         ).one()
     print(f"REPLAY_MESSAGE_ROWS={total} job={job}")
     assert total == 1
-    assert job.status == "succeeded", job
+    # 收口口径：消息尚未终结前 Job 停在 retrying 轮询，不提前 succeeded。
+    assert (job.status, job.error_code) == ("retrying", None), job
 
 
 def _contact_row(db_engine, setup: dict, contact_id: str) -> tuple:

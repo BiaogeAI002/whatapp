@@ -274,3 +274,243 @@ def test_f1101b_full_chain(client, db_engine, campaign_setup):
         ).all()
     assert len(replay) == len(rows)
     assert all(count == 1 for _, count in replay)
+
+
+def _schedule_chain(client, setup):
+    """创建→验证→排期（scheduled_at 设为未来，暂不物化）。"""
+    actor = setup["switch"](setup["editor"])
+    created = client.post(
+        "/api/v1/campaigns",
+        json={
+            "name": "QA F11.01-B gate",
+            "connection_id": setup["connection_id"],
+            "message_template_id": setup["approved_template"],
+            "locale": "zh-CN",
+            "variable_bindings": {
+                "first_name": {"source": "recipient.display_name", "fallback": "customer"}
+            },
+            "recipient_filter": {"tags": ["vip"]},
+        },
+        headers={**ORIGIN, "X-CSRF-Token": actor["csrf"], "Idempotency-Key": f"qa-gate-{uuid.uuid4()}"},
+    )
+    assert created.status_code == 201, created.text
+    campaign = created.json()["data"]
+    validated = client.post(
+        f"/api/v1/campaigns/{campaign['id']}/validate",
+        headers=_headers(actor, version=campaign["version"], key=f"qa-gate-val-{uuid.uuid4()}"),
+    )
+    assert validated.status_code == 202, validated.text
+    assert process_next_campaign_validation() is True
+    job = client.get(
+        f"/api/v1/jobs/{validated.json()['data']['id']}", headers=ORIGIN
+    ).json()["data"]
+    view = client.get(job["result_resource"]["url"], headers=ORIGIN).json()["data"]
+    return actor, campaign, view
+
+
+def test_f1101b_completion_settlement(client, db_engine, campaign_setup):
+    """完成收口：有未终结消息时不得 completed；全部终结后 completed + version+1 + Job succeeded。"""
+    setup = campaign_setup
+    tenant_id = setup["tenant"]["id"]
+    _prepare(db_engine, setup)
+    actor, campaign, view = _schedule_chain(client, setup)
+    campaign_id = campaign["id"]
+    future = (_now() + timedelta(minutes=5)).isoformat() + "Z"
+    scheduled = client.post(
+        f"/api/v1/campaigns/{campaign_id}/schedule",
+        json={"validation_token": view["validation_token"], "scheduled_at": future},
+        headers=_headers(actor, version=campaign["version"]),
+    )
+    assert scheduled.status_code == 200, scheduled.text
+    # 到期前不物化：Job 不是 running，也没有消息。
+    dispatch.process_next_dispatch(_settings())
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "campaign_dispatch",
+                JobRun.resource_id == campaign_id,
+            )
+        ).scalar_one()
+        before = session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.tenant_id == tenant_id, Message.business_basis_id == campaign_id)
+        ).scalar_one()
+        print(f"COMPLETION_BEFORE_DUE messages={before} job={job.status}")
+        assert before == 0
+        assert job.status != "running"
+
+    # 时钟推进：把 scheduled_at 与 next_retry_at 拨到过去，等价于到期。
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE campaigns SET scheduled_at=NOW(6)-INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        )
+        connection.execute(
+            text(
+                "UPDATE job_runs SET next_retry_at=NOW(6)-INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-','')) AND kind='campaign_dispatch'"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        )
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        campaign_row = session.get(Campaign, (tenant_id, campaign_id))
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "campaign_dispatch",
+                JobRun.resource_id == campaign_id,
+            )
+        ).scalar_one()
+        queued = session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.tenant_id == tenant_id,
+                Message.business_basis_id == campaign_id,
+                Message.status.in_(("queued", "submitting", "retry_wait")),
+            )
+        ).scalar_one()
+        version_after_materialize = campaign_row.version
+        status_after_materialize = campaign_row.status
+        job_after_materialize = job.status
+    print(
+        f"COMPLETION_WHILE_UNFINISHED status={status_after_materialize} "
+        f"queued={queued} job={job_after_materialize}"
+    )
+    assert queued > 0
+    assert status_after_materialize != "completed"
+    assert job_after_materialize == "retrying"
+
+    adapter = _MockAdapter()
+    for _ in range(6):
+        if not outbound.process_next_outbound(settings=_settings(), adapter=adapter):
+            break
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET next_retry_at=NOW(6)-INTERVAL 1 SECOND, status='retrying' "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-','')) AND kind='campaign_dispatch'"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        )
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        campaign_row = session.get(Campaign, (tenant_id, campaign_id))
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "campaign_dispatch",
+                JobRun.resource_id == campaign_id,
+            )
+        ).scalar_one()
+        statuses = sorted(
+            {
+                row.status
+                for row in session.execute(
+                    select(Message).where(
+                        Message.tenant_id == tenant_id,
+                        Message.business_basis_id == campaign_id,
+                    )
+                ).scalars()
+            }
+        )
+    print(
+        f"COMPLETION_FINAL status={campaign_row.status} version={campaign_row.version} "
+        f"job={job.status} messages={statuses} adapter_calls={len(adapter.calls)}"
+    )
+    assert statuses == ["accepted"]
+    assert campaign_row.status == "completed"
+    assert campaign_row.version > version_after_materialize
+    assert job.status == "succeeded"
+
+
+def test_f1101b_resume_future_scheduled_at_gate(client, db_engine, campaign_setup):
+    """resume 到未来 scheduled_at：到期前不物化，到期后才领取。"""
+    setup = campaign_setup
+    tenant_id = setup["tenant"]["id"]
+    _prepare(db_engine, setup)
+    actor, campaign, view = _schedule_chain(client, setup)
+    campaign_id = campaign["id"]
+    past = (_now() - timedelta(minutes=1)).isoformat() + "Z"
+    scheduled = client.post(
+        f"/api/v1/campaigns/{campaign_id}/schedule",
+        json={"validation_token": view["validation_token"], "scheduled_at": past},
+        headers=_headers(actor, version=campaign["version"]),
+    )
+    assert scheduled.status_code == 200, scheduled.text
+    scheduled_version = scheduled.json()["data"]["version"]
+
+    paused = client.post(
+        f"/api/v1/campaigns/{campaign_id}/pause",
+        headers=_headers(actor, version=scheduled_version),
+    )
+    assert paused.status_code == 200, paused.text
+    future = (_now() + timedelta(minutes=30)).isoformat() + "Z"
+    resumed = client.post(
+        f"/api/v1/campaigns/{campaign_id}/resume",
+        json={"scheduled_at": future},
+        headers=_headers(actor, version=paused.json()["data"]["version"]),
+    )
+    print(
+        f"RESUME_FUTURE http={resumed.status_code} "
+        f"state={resumed.json().get('data', {}).get('status')}"
+    )
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["data"]["status"] == "scheduled"
+
+    dispatch.process_next_dispatch(_settings())
+    with Session(db_engine) as session:
+        before = session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.tenant_id == tenant_id, Message.business_basis_id == campaign_id)
+        ).scalar_one()
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id,
+                JobRun.kind == "campaign_dispatch",
+                JobRun.resource_id == campaign_id,
+            )
+        ).scalar_one()
+        campaign_row = session.get(Campaign, (tenant_id, campaign_id))
+    print(
+        f"RESUME_FUTURE_BEFORE_DUE messages={before} job={job.status} "
+        f"campaign={campaign_row.status}"
+    )
+    assert before == 0
+    assert job.status != "running"
+
+    # 时钟推进：把 scheduled_at 与 job 的 next_retry_at 拨到过去。
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE campaigns SET scheduled_at=NOW(6)-INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) AND id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        )
+        connection.execute(
+            text(
+                "UPDATE job_runs SET next_retry_at=NOW(6)-INTERVAL 1 SECOND, status='retrying' "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-','')) AND kind='campaign_dispatch'"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        )
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        after = session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.tenant_id == tenant_id, Message.business_basis_id == campaign_id)
+        ).scalar_one()
+    print(f"RESUME_FUTURE_AFTER_DUE messages={after}")
+    assert after > 0
