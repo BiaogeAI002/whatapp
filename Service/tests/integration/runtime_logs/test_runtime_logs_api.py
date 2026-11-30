@@ -20,11 +20,15 @@ _HANDWRITTEN_PATH = (
 )
 
 
+_INSTANCE = "22222222-2222-4222-8222-222222222222"
+
+
 def _write_log(tmp_path: Path) -> None:
-    (tmp_path / "app.jsonl").write_text(
+    (tmp_path / f"app-{_INSTANCE}.jsonl").write_text(
         json.dumps(
             {
                 "ts": "2026-11-03T05:00:01+0000",
+                "instance_id": _INSTANCE,
                 "level": "INFO",
                 "logger": "app.core.request_logging",
                 "event": "http_access",
@@ -74,6 +78,7 @@ def test_authorized_returns_redacted_logs(
 ):
     _write_log(tmp_path)
     client.app.state.settings.log_dir = str(tmp_path)
+    client.app.state.settings.log_output = "stdout,file"
     _p_login(
         client,
         db_engine,
@@ -88,6 +93,8 @@ def test_authorized_returns_redacted_logs(
     body = response.json()
     assert body["data"][0]["event"] == "http_access"
     assert body["data"][0]["metadata"]["status"] == 200
+    assert body["data"][0]["instance_id"] == _INSTANCE
+    assert body["data"][0]["stream"] == "app"
     assert "path" not in body["data"][0]
     assert "method" not in body["data"][0]
 
@@ -155,3 +162,27 @@ def test_m_s_and_k_audiences_are_rejected(
         ).status_code
         == 401
     )
+
+
+def test_log_output_without_file_returns_empty_list(
+    client,
+    db_engine,
+    make_user,
+    make_platform_membership,
+    mfa_keyring,
+    tmp_path,
+):
+    _write_log(tmp_path)
+    client.app.state.settings.log_dir = str(tmp_path)
+    client.app.state.settings.log_output = "stdout"
+    _p_login(
+        client,
+        db_engine,
+        make_user,
+        make_platform_membership,
+        mfa_keyring,
+        codes=("platform.runtime_logs.read",),
+    )
+    response = client.get(_URL)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == []
