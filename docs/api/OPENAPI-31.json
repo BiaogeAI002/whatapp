@@ -36442,6 +36442,14 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "pending",
+              "running",
+              "retrying",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
             "title": "Status",
             "type": "string"
           },

@@ -319,7 +319,8 @@ class CampaignReportCounts(BaseModel):
 class CampaignReportTimelineEventView(BaseModel):
     job_id: UUID
     kind: Literal["campaign_validate", "campaign_dispatch"]
-    status: str
+    # 与 JobView.status（identity/schemas.py）逐字同序：时间线状态即 SM12.job。
+    status: Literal["pending", "running", "retrying", "succeeded", "failed", "cancelled"]
     attempt: int = Field(ge=0)
     created_at: datetime
     updated_at: datetime

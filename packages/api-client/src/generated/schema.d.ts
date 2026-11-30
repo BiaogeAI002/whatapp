@@ -3629,8 +3629,11 @@ export interface components {
              * @enum {string}
              */
             kind: "campaign_validate" | "campaign_dispatch";
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "retrying" | "succeeded" | "failed" | "cancelled";
             /**
              * Updated At
              * Format: date-time
