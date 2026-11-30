@@ -26,10 +26,14 @@ class ContentPresetCreateRequest(BaseModel):
     body: str = Field(min_length=1, max_length=4096)
     locale: str = Field(min_length=1, max_length=16)
     variable_keys: list[str] = Field(default_factory=list)
+    media_file_id: UUID | None = None
 
     @model_validator(mode="after")
     def keys_are_valid(self) -> "ContentPresetCreateRequest":
         validate_variable_keys(self.variable_keys)
+        # F11.01-C：带媒体时正文是 caption，上限收紧到 1024。
+        if self.media_file_id is not None and len(self.body) > 1024:
+            raise ValueError("带媒体的正文最多 1024 字符")
         return self
 
 
@@ -63,6 +67,8 @@ class ContentPresetPatchRequest(BaseModel):
         default=None,
         json_schema_extra={"not": {"type": "null"}},
     )
+    # F11.01-C：省略=不变、null=清除、UUID=设置（唯一允许显式 null 的 PATCH 字段）。
+    media_file_id: UUID | None = None
 
     @model_validator(mode="after")
     def require_change(self) -> "ContentPresetPatchRequest":
@@ -84,6 +90,7 @@ class ContentPresetView(BaseModel):
     body: str
     locale: str
     variable_keys: list[str]
+    media_file_id: UUID | None
     version: int = Field(ge=1)
     enabled: bool
     provider_approved: Literal[False] = False

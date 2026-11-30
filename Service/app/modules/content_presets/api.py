@@ -106,6 +106,9 @@ def create_preset(
         body=body.body,
         locale=body.locale,
         variable_keys=body.variable_keys,
+        media_file_id=(
+            str(body.media_file_id) if body.media_file_id is not None else None
+        ),
     )
     response.headers["ETag"] = '"1"'
     response.headers["Location"] = f"/api/v1/content-presets/{row['id']}"
