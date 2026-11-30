@@ -50,6 +50,66 @@ class RegisterReader(unittest.TestCase):
                 self.assertIn('已登记=' + ('no' if case == 'fallback' else 'yes'), result.stdout)
             print(f'{case} ancestor={ancestor} author={author} rc={result.returncode}')
 
+    def probe_porcelain(self, registered, want):
+        source = SCRIPT.read_text()
+        header, sep, _ = source.partition('[ $# -ge 1 ]')
+        command = source.index('git -C "$REPO" worktree list --porcelain')
+        start = source.rfind('\n', 0, command) + 1
+        gate = source[start:source.index('echo "== $real"', command)]
+        self.assertTrue(sep)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fakebin = root / 'bin'
+            fakebin.mkdir()
+            target = '/var/tmp/arch-registered-early'
+            (fakebin / 'git').write_text('''#!/usr/bin/env python3
+import os
+import sys
+
+expected = ['-C', os.environ['WA_REPO'], 'worktree', 'list', '--porcelain']
+if sys.argv[1:] != expected:
+    os._exit(97)
+target = os.environ['FIXTURE_TARGET']
+lines = []
+if os.environ['FIXTURE_REGISTERED'] == '1':
+    lines.append(f"worktree {target}\\nHEAD {'0' * 40}\\ndetached\\n")
+for index in range(6000):
+    lines.append(f"worktree /var/tmp/fixture-{index:04d}-{'x' * 100}\\nHEAD {'1' * 40}\\ndetached\\n")
+if os.environ['FIXTURE_REGISTERED'] != '1':
+    lines.append(f"worktree {target}-OLD\\nHEAD {'0' * 40}\\ndetached\\n")
+view = memoryview(''.join(lines).encode())
+while view:
+    try:
+        written = os.write(1, view)
+    except BrokenPipeError:
+        os._exit(141)
+    view = view[written:]
+''')
+            (fakebin / 'git').chmod(0o755)
+            env = dict(
+                os.environ,
+                PATH=str(fakebin) + os.pathsep + os.environ['PATH'],
+                WA_REPO=str(root),
+                FIXTURE_TARGET=target,
+                FIXTURE_REGISTERED=str(int(registered)),
+            )
+            result = subprocess.run(
+                ['bash', '-c', header + '\nreal="$1"\n' + gate, 'fixture', target],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, want, result.stdout + result.stderr)
+            if want:
+                self.assertIn('REFUSED: 不是已登记的 worktree', result.stderr)
+            print(f'porcelain registered={registered} rc={result.returncode}')
+
+    def test_long_porcelain_registered_early(self):
+        self.probe_porcelain(True, 0)
+
+    def test_long_porcelain_unregistered(self):
+        self.probe_porcelain(False, 1)
+
     def test_old(self): self.probe('old', 0)
     def test_new(self): self.probe('new', 0)
     def test_similar(self): self.probe('similar', 1)

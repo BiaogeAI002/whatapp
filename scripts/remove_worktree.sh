@@ -32,8 +32,14 @@ case "$real" in
 esac
 [ "$real" != "$(realpath -e "$REPO")" ] || fail "拒绝：这是共享检出 $real"
 
-git -C "$REPO" worktree list --porcelain | grep -qx "worktree $real" \
-  || fail "不是已登记的 worktree：$real"
+worktree_list="$(git -C "$REPO" worktree list --porcelain)" \
+  || fail "无法读取 worktree 列表：$REPO"
+listed=no
+while IFS= read -r line; do
+  line="${line%$'\r'}"
+  if [ "$line" = "worktree $real" ]; then listed=yes; break; fi
+done <<< "$worktree_list"
+[ "$listed" = yes ] || fail "不是已登记的 worktree：$real"
 
 echo "== $real"
 head_sha="$(git -C "$real" rev-parse HEAD 2>/dev/null)" || fail "取不到 HEAD：$real"
