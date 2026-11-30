@@ -950,6 +950,8 @@ describe('CampaignView 状态流转控制', () => {
     expect(originalText).toContain('17:00:00')
     expect(originalText).toContain('GMT+8')
     expect(originalText).not.toContain('09:00')
+    expect(originalText).toBe('2026/12/02 GMT+8 17:00:00')
+    expect(updatedText).toBe('2026/12/03 GMT+8 18:30:00')
     expect(originalText).not.toBe(original)
 
     vi.mocked(api.listCampaigns).mockResolvedValueOnce(
@@ -993,7 +995,7 @@ describe('CampaignView 状态流转控制', () => {
   })
 
   it('缺少 messages.send 时 paused 行不渲染恢复按钮与提示', async () => {
-    vi.mocked(authStore.initialize).mockImplementationOnce(async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
       Object.assign(authStore, {
         status: 'authenticated',
         session: {
