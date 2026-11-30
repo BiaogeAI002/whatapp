@@ -405,6 +405,22 @@ function canResume(row: CampaignView) {
   )
 }
 
+function formatScheduledAt(value: string) {
+  // 后端存 naive UTC（不带时区后缀）；补 Z 再交给 Intl，避免被浏览器当成本地时间。
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'short',
+  }).format(date)
+}
+
 function canCancel(row: CampaignView) {
   return (
     row.status === 'draft' ||
@@ -634,7 +650,7 @@ onMounted(() => {
               v-if="row.scheduled_at"
               data-test="campaign-scheduled-at"
             >
-              {{ row.scheduled_at }}
+              {{ formatScheduledAt(row.scheduled_at) }}
             </span>
           </template>
         </el-table-column>
@@ -683,7 +699,7 @@ onMounted(() => {
               class="campaign-resume-hint"
               data-test="resume-hint"
             >
-              {{ row.scheduled_at ? `按原计划时间恢复（${row.scheduled_at}）` : '按原计划时间恢复' }}
+              {{ row.scheduled_at ? `按原计划时间恢复（${formatScheduledAt(row.scheduled_at)}）` : '按原计划时间恢复' }}
             </span>
             <el-button
               v-if="canEdit && canCancel(row)"

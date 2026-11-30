@@ -927,9 +927,26 @@ describe('CampaignView 状态流转控制', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('resume 成功后行内 scheduled_at 跟随响应更新', async () => {
-    const original = '2026-12-02T09:00:00Z'
-    const updated = '2026-12-03T10:30:00Z'
+  it('resume 成功后行内 scheduled_at 跟随响应更新（naive UTC 按北京时间展示）', async () => {
+    // 后端返回 naive UTC（不带时区后缀）；期望值在测试里用同款 Intl 从同一时刻独立算出。
+    const original = '2026-12-02T09:00:00'
+    const updated = '2026-12-03T10:30:00'
+    const formatted = (naiveUtc: string) =>
+      new Intl.DateTimeFormat('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      }).format(new Date(`${naiveUtc}Z`))
+    const originalText = formatted(original)
+    const updatedText = formatted(updated)
+    // 09:00 UTC 在 Asia/Shanghai 是 17:00；独立断言时区换算不是原样输出。
+    expect(originalText).toContain('17:00:00')
+    expect(originalText).not.toBe(original)
+
     vi.mocked(api.listCampaigns).mockResolvedValueOnce(
       campaignPage([
         campaignRow({ status: 'paused', version: 6, scheduled_at: original }),
@@ -944,9 +961,9 @@ describe('CampaignView 状态流转控制', () => {
     const firstRow = () => campaignRows(wrapper)[0]!
     expect(
       firstRow().find('[data-test="campaign-scheduled-at"]').text(),
-    ).toBe(original)
+    ).toBe(originalText)
     expect(firstRow().find('[data-test="resume-hint"]').text()).toContain(
-      original,
+      originalText,
     )
 
     await wrapper.get('[data-test="resume-campaign"]').trigger('click')
@@ -963,8 +980,8 @@ describe('CampaignView 状态流转控制', () => {
     )
     expect(
       firstRow().find('[data-test="campaign-scheduled-at"]').text(),
-    ).toBe(updated)
-    expect(wrapper.text()).not.toContain(original)
+    ).toBe(updatedText)
+    expect(wrapper.text()).not.toContain(originalText)
   })
 
   it('缺少 messages.send 时 paused 行不渲染恢复按钮与提示', async () => {
