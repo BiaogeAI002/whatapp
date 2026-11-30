@@ -48,8 +48,6 @@ from app.modules.conversations.models import (
     DeliveryAttempt,
     Message,
     MessagePolicyCheck,
-    QuotaBucket,
-    QuotaReservation,
 )
 from app.modules.conversations.receipts import match_unmatched_receipts
 from app.modules.conversations.service import message_view
@@ -60,6 +58,9 @@ from app.modules.identity.models import Membership, Tenant
 from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError
 from app.modules.message_templates.models import MessageTemplate
+from app.modules.quotas.service import commit as quota_commit
+from app.modules.quotas.service import reserve_with_retry as quota_reserve
+from app.modules.quotas.service import rollback as quota_rollback
 
 POLICY_VERSION = "f06.02a-v1"
 MESSAGE_METRIC = "messages"
@@ -97,10 +98,6 @@ class _MediaUnavailable(Exception):
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
-
-
-def _period_start(now: datetime) -> datetime:
-    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def _conversation_row(
@@ -398,30 +395,14 @@ def enqueue_text_message(
                 status_code=409,
             )
 
-        period_start = _period_start(now)
-        bucket = session.execute(
-            select(QuotaBucket)
-            .where(
-                QuotaBucket.tenant_id == tenant_id,
-                QuotaBucket.metric == MESSAGE_METRIC,
-                QuotaBucket.period_start == period_start,
-            )
-            .with_for_update()
-        ).scalar_one_or_none()
-        if bucket is None:
-            raise ServiceError(
-                "QUOTA_NOT_CONFIGURED",
-                "消息额度尚未配置",
-                status_code=409,
-            )
-        if bucket.reserved + bucket.consumed >= bucket.limit:
-            raise ServiceError(
-                "QUOTA_EXCEEDED",
-                "消息额度不足",
-                status_code=409,
-            )
-
         message_id = str(uuid4())
+        quota_reserve(
+            session,
+            tenant_id=tenant_id,
+            operation_id=message_id,
+            settings=settings,
+            now=now,
+        )
         conversation.last_message_seq += 1
         conversation.last_message_at = now
         message = Message(
@@ -450,25 +431,12 @@ def enqueue_text_message(
             dispatch_generation=0,
             occurred_at=now,
         )
-        bucket.reserved += 1
-        bucket.version += 1
         session.add(message)
         session.flush()
         # 外发意图与依据校验已通过；文本入队同一事务记录关键词，worker 重试不另生成命中。
         from app.modules.keywords.service import record_message_keyword_hits
 
         record_message_keyword_hits(session, message)
-        session.add(
-            QuotaReservation(
-                tenant_id=tenant_id,
-                metric=MESSAGE_METRIC,
-                units=1,
-                operation_id=message_id,
-                period_start=period_start,
-                status="reserved",
-                expires_at=now + timedelta(hours=1),
-            )
-        )
         try:
             session.commit()
         except IntegrityError as exc:
@@ -674,30 +642,14 @@ def enqueue_media_message(
                 status_code=422,
             )
 
-        period_start = _period_start(now)
-        bucket = session.execute(
-            select(QuotaBucket)
-            .where(
-                QuotaBucket.tenant_id == tenant_id,
-                QuotaBucket.metric == MESSAGE_METRIC,
-                QuotaBucket.period_start == period_start,
-            )
-            .with_for_update()
-        ).scalar_one_or_none()
-        if bucket is None:
-            raise ServiceError(
-                "QUOTA_NOT_CONFIGURED",
-                "消息额度尚未配置",
-                status_code=409,
-            )
-        if bucket.reserved + bucket.consumed >= bucket.limit:
-            raise ServiceError(
-                "QUOTA_EXCEEDED",
-                "消息额度不足",
-                status_code=409,
-            )
-
         message_id = str(uuid4())
+        quota_reserve(
+            session,
+            tenant_id=tenant_id,
+            operation_id=message_id,
+            settings=settings,
+            now=now,
+        )
         conversation.last_message_seq += 1
         conversation.last_message_at = now
         message = Message(
@@ -728,21 +680,8 @@ def enqueue_media_message(
             dispatch_generation=0,
             occurred_at=now,
         )
-        bucket.reserved += 1
-        bucket.version += 1
         session.add(message)
         session.flush()
-        session.add(
-            QuotaReservation(
-                tenant_id=tenant_id,
-                metric=MESSAGE_METRIC,
-                units=1,
-                operation_id=message_id,
-                period_start=period_start,
-                status="reserved",
-                expires_at=now + timedelta(hours=1),
-            )
-        )
         try:
             session.commit()
         except IntegrityError as exc:
@@ -1275,38 +1214,8 @@ def _reservation_release(
     message_id: str,
     target: str,
 ) -> None:
-    reservation = session.execute(
-        select(QuotaReservation)
-        .where(
-            QuotaReservation.tenant_id == tenant_id,
-            QuotaReservation.metric == MESSAGE_METRIC,
-            QuotaReservation.operation_id == message_id,
-        )
-        .with_for_update()
-    ).scalar_one_or_none()
-    if reservation is None or reservation.status != "reserved":
-        return
-    bucket = session.execute(
-        select(QuotaBucket)
-        .where(
-            QuotaBucket.tenant_id == tenant_id,
-            QuotaBucket.metric == MESSAGE_METRIC,
-            QuotaBucket.period_start == reservation.period_start,
-        )
-        .with_for_update()
-    ).scalar_one_or_none()
-    if bucket is None:
-        reservation.status = "reconciliation_required"
-        reservation.version += 1
-        return
-    if target == "consumed":
-        bucket.reserved = max(0, bucket.reserved - reservation.units)
-        bucket.consumed += reservation.units
-    elif target == "released":
-        bucket.reserved = max(0, bucket.reserved - reservation.units)
-    bucket.version += 1
-    reservation.status = target
-    reservation.version += 1
+    settle = quota_commit if target == "consumed" else quota_rollback
+    settle(session, tenant_id=tenant_id, operation_id=message_id)
 
 
 def _deny_claim(
