@@ -8,7 +8,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.modules.identity import security as sec
-from app.modules.web_support.models import VisitorConversation, VisitorMessage
+from app.modules.web_support.models import (
+    VisitorConversation,
+    VisitorMessage,
+    VisitorSession,
+)
 
 ORIGIN = {"Origin": "http://testserver"}
 PERMISSIONS = (
@@ -130,10 +134,25 @@ def web_support_setup(
     }
     now = _now()
     with Session(db_engine) as session:
+        # F07.01-B 复合外键要求会话行先存在，先补 visitor_sessions 再插会话。
+        visitor_sessions = [
+            VisitorSession(
+                tenant_id=owner["id"],
+                publication_id=None,
+                privacy_version="2026-11-30",
+                expires_at=now,
+                created_at=now,
+                updated_at=now,
+                version=1,
+            )
+            for owner in (tenant, tenant, other_tenant)
+        ]
+        session.add_all(visitor_sessions)
+        session.flush()
         conversations = [
             VisitorConversation(
-                tenant_id=tenant["id"],
-                visitor_session_id=str(uuid.uuid4()),
+                tenant_id=visitor_session.tenant_id,
+                visitor_session_id=visitor_session.id,
                 publication_id=None,
                 status="open",
                 last_message_seq=1,
@@ -141,29 +160,8 @@ def web_support_setup(
                 created_at=now,
                 updated_at=now,
                 version=1,
-            ),
-            VisitorConversation(
-                tenant_id=tenant["id"],
-                visitor_session_id=str(uuid.uuid4()),
-                publication_id=None,
-                status="open",
-                last_message_seq=1,
-                last_message_at=now,
-                created_at=now,
-                updated_at=now,
-                version=1,
-            ),
-            VisitorConversation(
-                tenant_id=other_tenant["id"],
-                visitor_session_id=str(uuid.uuid4()),
-                publication_id=None,
-                status="open",
-                last_message_seq=1,
-                last_message_at=now,
-                created_at=now,
-                updated_at=now,
-                version=1,
-            ),
+            )
+            for visitor_session in visitor_sessions
         ]
         session.add_all(conversations)
         session.flush()
