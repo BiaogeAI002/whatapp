@@ -25,8 +25,8 @@ _SERVICE_ROOT = Path(__file__).resolve().parents[1] / "Service"
 if str(_SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(_SERVICE_ROOT))
 
-from app.modules.runtime_logs import (
-    service as runtime_logs,  # type: ignore[import-untyped]
+from app.modules.runtime_logs import (  # type: ignore[import-untyped]
+    service as runtime_logs,
 )
 
 _BACKUP = re.compile(r"^(?P<base>.+)\.(?P<number>[1-9][0-9]*)$")
