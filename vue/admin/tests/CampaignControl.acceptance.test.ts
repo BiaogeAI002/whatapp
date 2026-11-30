@@ -127,6 +127,7 @@ const editPerms = [
   'campaigns.edit',
   'contacts.read',
   'messages.read',
+  'messages.send',
 ]
 
 beforeEach(() => {

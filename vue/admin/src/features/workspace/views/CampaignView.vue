@@ -398,7 +398,27 @@ function canPause(row: CampaignView) {
 }
 
 function canResume(row: CampaignView) {
-  return row.status === 'paused'
+  return (
+    row.status === 'paused' &&
+    canEdit.value &&
+    permissions.value.has('messages.send')
+  )
+}
+
+function formatScheduledAt(value: string) {
+  // 后端存 naive UTC（不带时区后缀）；补 Z 再交给 Intl，避免被浏览器当成本地时间。
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'short',
+  }).format(date)
 }
 
 function canCancel(row: CampaignView) {
@@ -624,6 +644,16 @@ onMounted(() => {
         <el-table-column prop="name" label="活动" min-width="160" />
         <el-table-column prop="status" label="状态" width="110" />
         <el-table-column prop="version" label="版本" width="80" />
+        <el-table-column label="原计划时间" width="190">
+          <template #default="{ row }">
+            <span
+              v-if="row.scheduled_at"
+              data-test="campaign-scheduled-at"
+            >
+              {{ formatScheduledAt(row.scheduled_at) }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="260">
           <template #default="{ row }">
             <el-button
@@ -669,7 +699,7 @@ onMounted(() => {
               class="campaign-resume-hint"
               data-test="resume-hint"
             >
-              按原计划时间恢复
+              {{ row.scheduled_at ? `按原计划时间恢复（${formatScheduledAt(row.scheduled_at)}）` : '按原计划时间恢复' }}
             </span>
             <el-button
               v-if="canEdit && canCancel(row)"

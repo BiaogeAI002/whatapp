@@ -120,6 +120,7 @@ beforeEach(() => {
           'campaigns.edit',
           'contacts.read',
           'messages.read',
+          'messages.send',
         ],
         member: { id: 'member-1', organization_id: null },
       },
@@ -924,5 +925,112 @@ describe('CampaignView 状态流转控制', () => {
     expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="cancel-campaign"]').exists()).toBe(false)
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('resume 成功后行内 scheduled_at 跟随响应更新（naive UTC 按北京时间展示）', async () => {
+    // 宿主机可能是 UTC；固定 TZ 让页面渲染与期望值都落在北京时间。
+    vi.stubEnv('TZ', 'Asia/Shanghai')
+    try {
+    // 后端返回 naive UTC（不带时区后缀）；期望值在测试里用同款 Intl 从同一时刻独立算出。
+    const original = '2026-12-02T09:00:00'
+    const updated = '2026-12-03T10:30:00'
+    const formatted = (naiveUtc: string) =>
+      new Intl.DateTimeFormat('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      }).format(new Date(`${naiveUtc}Z`))
+    const originalText = formatted(original)
+    const updatedText = formatted(updated)
+    // 09:00 UTC 在 Asia/Shanghai 是 17:00；独立断言时区换算不是原样输出。
+    expect(originalText).toContain('17:00:00')
+    expect(originalText).toContain('GMT+8')
+    expect(originalText).not.toContain('09:00')
+    expect(originalText).toBe('2026/12/02 GMT+8 17:00:00')
+    expect(updatedText).toBe('2026/12/03 GMT+8 18:30:00')
+    expect(originalText).not.toBe(original)
+
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([
+        campaignRow({ status: 'paused', version: 6, scheduled_at: original }),
+      ]),
+    )
+    const request = mockControlResponse(
+      campaignRow({ status: 'running', version: 7, scheduled_at: updated }),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    const firstRow = () => campaignRows(wrapper)[0]!
+    expect(
+      firstRow().find('[data-test="campaign-scheduled-at"]').text(),
+    ).toBe(originalText)
+    expect(firstRow().find('[data-test="resume-hint"]').text()).toContain(
+      originalText,
+    )
+
+    await wrapper.get('[data-test="resume-campaign"]').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/campaigns/campaign-1/resume',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduled_at: null }),
+      },
+      { csrf: true, ifMatch: '"6"' },
+    )
+    expect(
+      firstRow().find('[data-test="campaign-scheduled-at"]').text(),
+    ).toBe(updatedText)
+    expect(wrapper.text()).not.toContain(originalText)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('缺少 messages.send 时 paused 行不渲染恢复按钮与提示', async () => {
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: {
+          permissions: ['campaigns.read', 'campaigns.edit'],
+          member: { id: 'editor-1', organization_id: null },
+        },
+      })
+    })
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([campaignRow({ status: 'paused', version: 3 })]),
+    )
+    const request = vi.spyOn(api, 'request')
+    const wrapper = render()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Spring campaign')
+    expect(wrapper.find('[data-test="resume-campaign"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="resume-hint"]').exists()).toBe(false)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('scheduled_at 为 null 时不渲染空占位，仅保留通用恢复提示', async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce(
+      campaignPage([
+        campaignRow({ status: 'paused', version: 3, scheduled_at: null }),
+      ]),
+    )
+    const wrapper = render()
+    await flushPromises()
+
+    expect(
+      wrapper.find('[data-test="campaign-scheduled-at"]').exists(),
+    ).toBe(false)
+    const hint = campaignRows(wrapper)[0]!.find('[data-test="resume-hint"]')
+    expect(hint.text()).toBe('按原计划时间恢复')
+    expect(campaignRows(wrapper)[0]!.text()).not.toContain('null')
   })
 })
