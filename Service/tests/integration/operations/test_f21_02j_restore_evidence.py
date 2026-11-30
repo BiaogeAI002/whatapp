@@ -343,7 +343,10 @@ def test_expired_running_job_collapses_and_partial_target_is_not_reused(
     assert collapsed["verdict"] == "failed"
     assert collapsed["failure_point"] == "lease_expired"
     assert all(not item["ok"] for item in collapsed["checks"])
-    assert not any(job_row.status == "succeeded" for job_row in _ops_restore_jobs(db_engine, target_name))
+    assert not any(
+        job_row.status == "succeeded"
+        for job_row in _ops_restore_jobs(db_engine, target_name)
+    )
 
     # 部分目标库只留给显式清理：再次恢复同目标必须拒绝且零导入。
     with pytest.raises(BackupError, match="already exists"):
