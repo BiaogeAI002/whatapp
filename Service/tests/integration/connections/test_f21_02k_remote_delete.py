@@ -552,9 +552,45 @@ def test_worker_death_after_provider_call_is_unknown_without_retry(
     assert state["status"] == "failed"
     assert state["error_code"] == "EXTERNAL_RESULT_UNKNOWN"
     assert _connection_row(db_engine, tenant["id"], connection_id)["status"] == "revoked"
+    assert _audits(db_engine, tenant["id"], "connection.remote_delete") == [
+        {
+            "result": "failure",
+            "redacted_diff": {"outcome": "unknown", "capability": "supported"},
+        }
+    ]
 
     assert run_once(settings=client.app.state.settings, adapter=fake) is False
     assert len(fake.delete_calls) == 1
+
+
+def test_remote_delete_audit_skipped_when_initiator_membership_gone(
+    client,
+    seed_operator,
+    db_engine,
+):
+    import uuid
+
+    fake = RemoteDeleteAdapter()
+    tenant, _csrf, connection_id = _setup(client, seed_operator, fake)
+    with Session(db_engine) as session:
+        run = JobRun(
+            id=str(uuid.uuid4()),
+            tenant_id=tenant["id"],
+            initiator_type="member",
+            initiator_id=str(uuid.uuid4()),
+            resource_type="connection",
+            resource_id=connection_id,
+        )
+        service._record_remote_delete_audit(
+            session,
+            run,
+            outcome="unknown",
+            capability="supported",
+        )
+        session.commit()
+
+    # 发起成员已删除：跳过审计，不伪造 system actor，也不抛外键错误。
+    assert _audits(db_engine, tenant["id"], "connection.remote_delete") == []
 
 
 def test_jobs_cancel_and_retry_reject_remote_delete(
