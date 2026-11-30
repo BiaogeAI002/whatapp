@@ -135,6 +135,15 @@ class CampaignResumeRequest(BaseModel):
     scheduled_at: datetime | None = None
 
 
+class CampaignScheduleRequest(BaseModel):
+    """F11.01-B schedule 请求：闭集 {validation_token, scheduled_at}。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    validation_token: str = Field(min_length=1, max_length=4096)
+    scheduled_at: datetime
+
+
 class CampaignPatchRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -230,6 +239,7 @@ class CampaignView(BaseModel):
     content_preset_snapshot: CampaignContentPresetSnapshotView | None
     config_hash: str
     status: CampaignStatus
+    scheduled_at: datetime | None
     version: int = Field(ge=1)
 
 

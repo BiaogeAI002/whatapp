@@ -65,6 +65,7 @@ def _view(row: Campaign) -> dict[str, Any]:
         "content_preset_version": row.content_preset_version,
         "content_preset_snapshot": preset_snapshot,
         "status": row.status,
+        "scheduled_at": row.scheduled_at,
         "config_hash": row.config_hash,
         "version": row.version,
     }
@@ -737,6 +738,7 @@ def pause_campaign(
             )
         row.status = "paused"
         row.version += 1
+        _sync_dispatch_expected_version(session, row)
         session.commit()
         return _view(row)
 
@@ -747,6 +749,7 @@ def resume_campaign(
     *,
     expected_version: int,
     scheduled_at: Any = None,
+    authorized_by: str | None = None,
 ) -> dict[str, Any]:
     """paused -> scheduled（未来）或 running（立即）；重新校验在领取侧再做。"""
 
@@ -764,7 +767,9 @@ def resume_campaign(
         else:
             row.status = "running"
             row.scheduled_at = target_at
+        row.authorized_by = authorized_by
         row.version += 1
+        _sync_dispatch_expected_version(session, row)
         session.commit()
         return _view(row)
 
@@ -774,6 +779,7 @@ def cancel_campaign(
     campaign_id: str,
     *,
     expected_version: int,
+    authorized_by: str | None = None,
 ) -> dict[str, Any]:
     """非终态 -> cancelled；保留已接受的收件人结果，不再产生新领取。"""
 
@@ -783,5 +789,164 @@ def cancel_campaign(
             raise ServiceError(STATE_CONFLICT, "活动已终结，不能取消", status_code=409)
         row.status = "cancelled"
         row.version += 1
+        _cancel_dispatch_job(session, row, member_id=authorized_by)
         session.commit()
         return _view(row)
+
+
+# --- F11.01-B：schedule 与 campaign_dispatch Job ------------------------------
+_DISPATCH_KIND = "campaign_dispatch"
+_NOT_READY = "活动尚未通过验证"
+
+
+def _latest_succeeded_validation(
+    session: Any, *, tenant_id: str, campaign_id: str
+) -> CampaignValidation | None:
+    return session.execute(
+        select(CampaignValidation)
+        .join(
+            JobRun,
+            (JobRun.tenant_id == CampaignValidation.tenant_id)
+            & (JobRun.id == CampaignValidation.job_id),
+        )
+        .where(
+            CampaignValidation.tenant_id == tenant_id,
+            CampaignValidation.campaign_id == campaign_id,
+            JobRun.status == "succeeded",
+        )
+        .order_by(CampaignValidation.created_at.desc(), CampaignValidation.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _validation_ready(
+    validation: CampaignValidation,
+    campaign: Campaign,
+    token: str,
+) -> bool:
+    if not validation.validation_token_hash:
+        return False
+    if hashlib.sha256(token.encode()).hexdigest() != validation.validation_token_hash:
+        return False
+    if validation.expires_at <= now():
+        return False
+    if (
+        validation.campaign_version != campaign.version
+        or validation.config_hash != campaign.config_hash
+    ):
+        return False
+    return not validation.errors and validation.eligible_count > 0
+
+
+def _dispatch_job(session: Any, *, tenant_id: str, campaign_id: str) -> JobRun | None:
+    return session.execute(
+        select(JobRun)
+        .where(
+            JobRun.tenant_id == tenant_id,
+            JobRun.kind == _DISPATCH_KIND,
+            JobRun.resource_type == "campaign",
+            JobRun.resource_id == campaign_id,
+        )
+        .order_by(JobRun.created_at, JobRun.id)
+        .limit(1)
+        .with_for_update()
+    ).scalar_one_or_none()
+
+
+def _ensure_dispatch_job(
+    session: Any,
+    campaign: Campaign,
+    *,
+    member_id: str,
+    next_retry_at: Any,
+) -> JobRun:
+    """一个活动一个 campaign_dispatch Job：锁内创建或复用。"""
+
+    job = _dispatch_job(session, tenant_id=campaign.tenant_id, campaign_id=campaign.id)
+    if job is None:
+        job = JobRun(
+            tenant_id=campaign.tenant_id,
+            kind=_DISPATCH_KIND,
+            resource_type="campaign",
+            resource_id=campaign.id,
+            initiator_type="member",
+            initiator_id=member_id,
+            expected_resource_version=campaign.version,
+            status="pending",
+            processed=0,
+            succeeded=0,
+            failed=0,
+            attempt=0,
+            next_retry_at=next_retry_at,
+        )
+        session.add(job)
+        session.flush()
+        return job
+    job.expected_resource_version = campaign.version
+    job.next_retry_at = next_retry_at
+    if job.status in {"cancelled", "failed", "succeeded"}:
+        job.status = "pending"
+        job.attempt = 0
+        job.error_code = None
+        job.cancel_requested_at = None
+        job.cancel_requested_by = None
+    return job
+
+
+def _sync_dispatch_expected_version(session: Any, campaign: Campaign) -> None:
+    job = _dispatch_job(session, tenant_id=campaign.tenant_id, campaign_id=campaign.id)
+    if job is not None and job.status in {"pending", "retrying", "running"}:
+        job.expected_resource_version = campaign.version
+
+
+def schedule_campaign(
+    tenant_id: str,
+    member_id: str,
+    campaign_id: str,
+    *,
+    expected_version: int,
+    validation_token: str,
+    scheduled_at: Any,
+) -> dict[str, Any]:
+    """draft -> scheduled；锁内校验最新 succeeded validation 并创建唯一派发 Job。"""
+
+    with db.session() as session:
+        row = _locked_campaign(session, tenant_id, campaign_id, expected_version)
+        if row.status != "draft":
+            raise ServiceError(STATE_CONFLICT, "只有草稿可以排期", status_code=409)
+        validation = _latest_succeeded_validation(
+            session, tenant_id=tenant_id, campaign_id=campaign_id
+        )
+        if validation is None or not _validation_ready(validation, row, validation_token):
+            raise ServiceError("CAMPAIGN_NOT_READY", _NOT_READY, status_code=409)
+        target = scheduled_at
+        if target.tzinfo is not None:
+            target = target.astimezone(UTC).replace(tzinfo=None)
+        row.status = "scheduled"
+        row.scheduled_at = target
+        row.authorized_by = member_id
+        row.version += 1
+        _ensure_dispatch_job(session, row, member_id=member_id, next_retry_at=target)
+        session.commit()
+        return _view(row)
+
+
+def _cancel_dispatch_job(
+    session: Any, campaign: Campaign, *, member_id: str | None
+) -> None:
+    """pending/retrying 或租约过期的 running 直接 cancelled；有效租约只写取消请求。"""
+
+    job = _dispatch_job(session, tenant_id=campaign.tenant_id, campaign_id=campaign.id)
+    if job is None or job.status not in {"pending", "retrying", "running"}:
+        return
+    lease_live = job.status == "running" and (
+        job.lease_until is not None and job.lease_until > now()
+    )
+    if lease_live:
+        job.cancel_requested_at = now()
+        job.cancel_requested_by = member_id
+        job.expected_resource_version = campaign.version
+        return
+    job.status = "cancelled"
+    job.lease_until = None
+    job.expected_resource_version = campaign.version
