@@ -18,7 +18,9 @@ from app.modules.audit_logs.service import (
     _validation,
 )
 from app.modules.identity.services.common import ServiceError
+from app.modules.operations import restore_job
 from app.modules.platform_jobs.models import PlatformJobRun
+from app.modules.platform_jobs.schemas import OpsRestoreEvidenceView
 
 _NOT_FOUND = "平台作业不存在"
 DOMAIN_VERIFICATION_KIND = "domain_verification"
@@ -39,6 +41,7 @@ def job_view(
     row: PlatformJobRun,
     *,
     has_retry_child: bool = False,
+    evidence: dict[str, Any] | OpsRestoreEvidenceView | None = None,
 ) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -63,7 +66,27 @@ def job_view(
             else None
         ),
         "has_retry_child": has_retry_child,
+        "evidence": evidence,
     }
+
+
+def _read_ops_restore_evidence(row: PlatformJobRun) -> OpsRestoreEvidenceView | None:
+    """Detail-only: parse evidence for kind=ops_restore; any problem yields null."""
+
+    if row.kind != restore_job.OPS_RESTORE_KIND:
+        return None
+    from app.core.config import Settings
+
+    raw = restore_job.read_evidence(
+        Settings().ops_restore_evidence_dir,
+        row.id,
+    )
+    if raw is None:
+        return None
+    try:
+        return OpsRestoreEvidenceView.model_validate(raw)
+    except ValueError:
+        return None
 
 
 def find_active_domain_job(
@@ -226,4 +249,8 @@ def get_platform_job(job_id: str) -> dict[str, Any]:
             ).scalar_one_or_none()
             is not None
         )
-        return job_view(row, has_retry_child=has_retry_child)
+        return job_view(
+            row,
+            has_retry_child=has_retry_child,
+            evidence=_read_ops_restore_evidence(row),
+        )
