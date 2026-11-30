@@ -17,6 +17,7 @@ from typing import Any
 from uuid import UUID, uuid5
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import db
@@ -53,7 +54,8 @@ _MAX_BATCH_FAILURES = 5
 # 批次执行中按 ~1/3 租约续期，避免长批次被误判为 worker 已死。
 _RENEW_SECONDS = 20
 # 物化完但消息还没终结时的下一次收口检查间隔（SM06：默认 ≤60s）。
-_COMPLETION_POLL_SECONDS = 5
+# 每次检查都会重跑 _guard，多活动并发时 5s 太密，取 20s；仍在冻结上限内。
+_COMPLETION_POLL_SECONDS = 20
 # 只有这些消息状态算「未终结」，全部离开才允许 running -> completed。
 _UNFINISHED_MESSAGE_STATUSES = ("queued", "submitting", "retry_wait")
 # 没有 phone_e164 的收件人不能加密空串；用固定标记占位，出网侧在解密前即判死。
@@ -92,57 +94,78 @@ def client_message_id_for(tenant_id: str, campaign_id: str, contact_id: str, ste
     return str(uuid5(_CLIENT_IDS, f"{tenant_id}:{campaign_id}:{contact_id}:{step}"))
 
 
-def claim_next_dispatch() -> tuple[str, str, str, int, int] | None:
-    """领取一个可执行的 campaign_dispatch Job。"""
+# 1213 deadlock / 1205 lock wait timeout：拿锁冲突时本轮空过，交给主循环退避。
+_LOCK_CONTENTION_CODES = frozenset({1205, 1213})
 
-    with db.session() as session:
-        current = _now()
-        job = session.execute(
-            select(JobRun)
-            .join(Campaign, Campaign.id == JobRun.resource_id)
-            .where(
-                JobRun.kind == KIND,
-                JobRun.resource_type == "campaign",
-                Campaign.tenant_id == JobRun.tenant_id,
-                Campaign.status.in_(("scheduled", "running")),
-                (
+
+def _is_lock_contention(exc: Exception) -> bool:
+    code = getattr(getattr(exc, "orig", None), "args", None)
+    if not isinstance(code, tuple) or not code:
+        return False
+    return code[0] in _LOCK_CONTENTION_CODES
+
+
+def claim_next_dispatch() -> tuple[str, str, str, int, int] | None:
+    """领取一个可执行的 campaign_dispatch Job。
+
+    只查 `job_runs` 单表并 SKIP LOCKED：领取事务只持 job 行锁、立即提交，
+    活动状态判定全部留给 `process_claimed_dispatch`（它先锁 campaign 再读 job），
+    与 pause/resume/cancel 的 campaign -> job 顺序一致，不产生 ABBA。
+    注意：不要在这里 join campaigns——SQLAlchemy 2.0.54 的 MySQL dialect 不支持
+    `FOR UPDATE OF`（supports_for_update_of 为 False），`with_for_update` 的 of
+    参数会被静默丢弃，join 上的 FOR UPDATE 会把 campaigns 行一起锁住，锁序又
+    变回 job -> campaign。
+    """
+
+    current = _now()
+    try:
+        with db.session() as session:
+            job = session.execute(
+                select(JobRun)
+                .where(
+                    JobRun.kind == KIND,
+                    JobRun.resource_type == "campaign",
                     (
-                        JobRun.status.in_(("pending", "retrying"))
-                        & (JobRun.next_retry_at.is_not(None))
-                        & (JobRun.next_retry_at <= current)
-                    )
-                    | (
-                        (JobRun.status == "running")
-                        & (
-                            JobRun.lease_until.is_(None)
-                            | (JobRun.lease_until <= current)
+                        (
+                            JobRun.status.in_(("pending", "retrying"))
+                            & JobRun.next_retry_at.is_not(None)
+                            & (JobRun.next_retry_at <= current)
                         )
-                    )
-                ),
-                # 不在领取条件里过滤 cancel_requested：cancel 对租约有效的 running
-                # Job 只写取消意图，若持锁 worker 之后死亡，必须靠租约过期后被重领
-                # 并就地置 cancelled，否则 Job 会永久卡在 running。
+                        | (
+                            (JobRun.status == "running")
+                            & (
+                                JobRun.lease_until.is_(None)
+                                | (JobRun.lease_until <= current)
+                            )
+                        )
+                    ),
+                )
+                .order_by(JobRun.created_at, JobRun.id)
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            ).scalar_one_or_none()
+            if job is None:
+                return None
+            job.status = "running"
+            job.attempt += 1
+            job.lease_generation += 1
+            job.lease_until = current + timedelta(seconds=_LEASE_SECONDS)
+            session.commit()
+            return (
+                job.tenant_id,
+                job.id,
+                job.resource_id,
+                job.expected_resource_version,
+                job.lease_generation,
             )
-            .order_by(JobRun.created_at, JobRun.id)
-            # 只锁 Job 行：MySQL 的 join FOR UPDATE 会连 campaigns 一起锁，
-            # 与 pause/resume 的 campaign->job 顺序相反会 ABBA。
-            .with_for_update(skip_locked=True, of=JobRun)
-            .limit(1)
-        ).scalar_one_or_none()
-        if job is None:
+    except OperationalError as exc:
+        if _is_lock_contention(exc):
+            logger.warning(
+                "campaign dispatch claim hit lock contention",
+                extra={"event": "campaign_dispatch_claim_contention"},
+            )
             return None
-        job.status = "running"
-        job.attempt += 1
-        job.lease_generation += 1
-        job.lease_until = current + timedelta(seconds=_LEASE_SECONDS)
-        session.commit()
-        return (
-            job.tenant_id,
-            job.id,
-            job.resource_id,
-            job.expected_resource_version,
-            job.lease_generation,
-        )
+        raise
 
 
 def _renew_lease(tenant_id: str, job_id: str, generation: int) -> None:

@@ -295,7 +295,7 @@ def test_withdrawn_consent_denies_campaign_message(db_engine, campaign_setup):
             select(Message).where(Message.tenant_id == tenant_id)
         ).scalar_one()
         assert denied.status == "cancelled"
-        assert denied.error_code in {"consent_missing", "recipient_snapshot_invalid"}
+        assert denied.error_code == "consent_missing"
 
 
 def test_renewed_lease_blocks_second_worker_from_reclaiming(db_engine, campaign_setup, monkeypatch):
@@ -641,3 +641,67 @@ def test_guard_failure_does_not_count_towards_failure_streak(
         assert job.attempt == 0
         campaign = session.get(Campaign, (tenant_id, campaign_id))
         assert campaign.status == "paused"
+
+
+def test_cancelled_campaign_job_is_swept_after_lease_expiry(client, db_engine, campaign_setup):
+    """取消发生在有效租约内：租约过期后 worker 必须能领到并置 cancelled，且不物化任何 Message。"""
+
+    setup = campaign_setup
+    seeded = _seed_campaign(db_engine, setup, status="running")
+    tenant_id = setup["tenant"]["id"]
+    campaign_id = seeded["campaign_id"]
+
+    # 模拟 worker 领到 Job 后被杀：Job running、租约仍在未来，批次没有开始。
+    claimed = dispatch.claim_next_dispatch()
+    assert claimed is not None
+    assert claimed[2] == campaign_id
+
+    editor = setup["switch"](setup["editor"])
+    with Session(db_engine) as session:
+        version = session.get(Campaign, (tenant_id, campaign_id)).version
+    cancelled = client.post(
+        f"/api/v1/campaigns/{campaign_id}/cancel",
+        headers={**ORIGIN, "X-CSRF-Token": editor["csrf"], "If-Match": f'"{version}"'},
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["data"]["status"] == "cancelled"
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        # 租约仍有效：cancel 只写取消意图，Job 仍是 running。
+        assert job.status == "running"
+        assert job.cancel_requested_at is not None
+
+    # 持锁 worker 死亡：租约过期后，领取不再按活动状态过滤，必须能领到并就地置 cancelled。
+    with db_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE job_runs SET lease_until=UTC_TIMESTAMP(6) - INTERVAL 1 SECOND "
+                "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
+                "AND resource_id=UNHEX(REPLACE(:id,'-',''))"
+            ),
+            {"tenant": tenant_id, "id": campaign_id},
+        )
+    assert dispatch.process_next_dispatch(_settings()) is True
+    with Session(db_engine) as session:
+        job = session.execute(
+            select(JobRun).where(
+                JobRun.tenant_id == tenant_id, JobRun.resource_id == campaign_id
+            )
+        ).scalar_one()
+        assert job.status == "cancelled"
+        assert job.lease_until is None
+        assert session.get(Campaign, (tenant_id, campaign_id)).status == "cancelled"
+        assert (
+            session.execute(
+                select(Message.id).where(
+                    Message.tenant_id == tenant_id,
+                    Message.business_basis_type == "campaign_dispatch",
+                    Message.business_basis_id == campaign_id,
+                )
+            ).first()
+            is None
+        ), "取消收口不得物化任何 Message"

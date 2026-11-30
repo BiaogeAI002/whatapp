@@ -52,7 +52,6 @@ def test_restart_reclaim_creates_no_duplicate(db_engine, campaign_setup):
                 JobRun.resource_id == seeded["campaign_id"],
             )
         ).one()
-    print(f"REPLAY_ROWS={[(cid, n) for cid, n in rows]} job={job_status}")
     assert sum(n for _, n in rows) == 1
     # 收口口径修正后：重领只复用既有 Message（行数=1），但消息尚未终结，
     # Job 停在 retrying 轮询，直到没有 queued/submitting/retry_wait 才 succeeded。
