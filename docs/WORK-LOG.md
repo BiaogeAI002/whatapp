@@ -1,5 +1,13 @@
 # 文档工作记录
 
+## 2026-12-01：F11.03 活动报告交付（后端 `288b6ec`、前端 `7188fc9` → main `39fd987`）
+
+- **后端**：契约冻结 `9872d51`（Arch，产品 0 行）→ 候选 `288b6ec` → 合并 `b63edea`。产品 `campaigns/{api,cursor,schemas,service}.py` 共 `+406/−2`、`migrations` 0；两条只读端点 `GET /campaigns/{id}/report`、`GET /campaigns/{id}/recipients`，十四个计数桶写成互斥等式（`selected=eligible+suppressed+pending`、`eligible=九桶之和`、`delivered_total` 仅派生）。Arch 首轮 FAIL 一条（时间线 `status` 该为 `SM12.job` 六值而非 `str`），收口后 PASS。QA2 独立验收：混合六终态、未派发 5 行不丢、`selected=12` 与库内真实 12 行对账、三条必红反例真红；并证明枚举有牙齿（枚举外值被库 CHECK 3819 拒，绕过 CHECK 只 500 不透出）。
+- **前端**：候选 `7188fc9` → 合并 `eec8865`；`CampaignView.vue +221`、`client.ts +21`（手写两个方法）、`index.ts +2`、测试 `+201`，0 新增依赖。Arch 首轮 FAIL 一条真缺陷（标题只看 `completed`，`cancelled`/`paused`/`scheduled` 会被写成「投递进行中」）；QA2 拒签第二条（契约外 `campaign_status` 取 `undefined.type` 白屏），加兜底后复签。
+- **合后 main 实测**（Chief，`39fd987`）：`vue/admin` **87 files / 741 tests passed** exit 0（23.67s）、`vue-tsc --noEmit` exit 0；`campaigns` 后端 144 passed / 8 skipped、`contracts` 104 passed，均 exit 0；工件 `220/220/220/218/182/182/182/287`。
+- **两条被判定的口径**：① 契约外状态不靠 `Record` 编译期兜底，必须有运行期保守文案（「状态未知，投递情况以明细为准」）；编译期保护来自 `REPORT_STATUS` 的声明注解，不来自查表那行的断言。② 界面文案允许「非已送达」「不等于全部送达」这类否定式出现「已送达」，不追求字面零出现。
+- 证据：`/var/tmp/chief-f1103-campaigns.xml`、`/var/tmp/chief-f1103-contracts.xml`、`/var/tmp/qa2-f1103-evidence/junit-ac1103-288.xml`、`/var/tmp/qa2-fe-f1103-evidence-ac1103-7188.log`；测试库 `chief_f1103_1796064603_test`、`wa_qa2_f1103_fa6826_test` 均已 DROP。
+
 ## 2026-12-01：F11.01-B / F11.02 / F07.01-B 三段交付（`ec1e5df`、`66d9f90`、`1df78c4` + `7001272`）
 
 - **F11.01-B 发送链路**：候选 `9eadc9e` → 本地 main 合并 `ec1e5df`。产品 `campaigns/dispatch.py +788`、`campaigns/service.py +230`、`campaigns/api.py +54`、`conversations/outbound.py +67/−10`、`workers/campaign_dispatch_worker.py +93`。前端 `b8a8efd` → `57aee11`（`packages/api-client/src/client.ts +1` 与两条测试各 `+1`）。架构Arch 终审 PASS：领取编译只用 `job_runs` 依据（`HAS_OF=False`）、取消以 CAS 置 `cancelled` 且租约到期被清扫；测试QA 七环：`accepted`、`adapter_calls=3`、重领每 `client_id` 一行、resume 未来闸 `BEFORE_DUE messages=0 / AFTER_DUE messages=3`。真实 provider 发送 smoke `not_run`。
