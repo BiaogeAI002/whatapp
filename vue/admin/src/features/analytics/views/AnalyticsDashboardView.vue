@@ -4,7 +4,8 @@ import { ApiError } from '@wa/api-client'
 import {
   ANALYTICS_DIMENSIONS,
   ANALYTICS_RANGES,
-  analyticsAdapter,
+  analyticsMockEnabled,
+  createUnavailableAnalyticsAdapter,
   type AnalyticsAdapter,
   type AnalyticsDimension,
   type AnalyticsOverview,
@@ -12,13 +13,15 @@ import {
 } from '../analyticsAdapter'
 
 const props = defineProps<{ adapter?: AnalyticsAdapter }>()
-const adapter = computed<AnalyticsAdapter>(() => props.adapter ?? analyticsAdapter)
+const adapter = ref<AnalyticsAdapter | undefined>(props.adapter)
+const mode = computed(() => adapter.value?.mode ?? 'unavailable')
 
 const range = ref<AnalyticsRange>('week')
 const dimension = ref<AnalyticsDimension>('date')
 const overview = ref<AnalyticsOverview>()
 const error = ref('')
 const loading = ref(false)
+let latestRequest = 0
 
 const isEmpty = computed(
   () =>
@@ -40,19 +43,38 @@ function metric(value: number | null | undefined) {
   return value === null || value === undefined ? '不可计算' : value.toLocaleString('zh-CN')
 }
 
+/** 默认不接任何数据源；只有 dev + 显式开关才动态载入本地演示 transport。 */
+async function resolveAdapter(): Promise<AnalyticsAdapter> {
+  if (props.adapter) return props.adapter
+  if (analyticsMockEnabled()) {
+    const { createMockAnalyticsAdapter } = await import('../analyticsAdapter.mock')
+    return createMockAnalyticsAdapter()
+  }
+  return createUnavailableAnalyticsAdapter()
+}
+
 async function load() {
+  if (!adapter.value) adapter.value = await resolveAdapter()
+  // 未接入时不发请求、不渲染指标，只显示明确的「未接入」。
+  if (mode.value === 'unavailable') {
+    error.value = ''
+    overview.value = undefined
+    return
+  }
+  // 快速切换范围/维度时，只有最后一次请求能落库，旧响应不能覆盖新结果。
+  const requestId = ++latestRequest
   loading.value = true
   error.value = ''
   overview.value = undefined
   try {
-    overview.value = await adapter.value.fetchAnalytics({
-      range: range.value,
-      dimension: dimension.value,
-    })
+    const result = await adapter.value.fetchAnalytics({ range: range.value, dimension: dimension.value })
+    if (requestId !== latestRequest) return
+    overview.value = result
   } catch (caught) {
+    if (requestId !== latestRequest) return
     error.value = describe(caught)
   } finally {
-    loading.value = false
+    if (requestId === latestRequest) loading.value = false
   }
 }
 
@@ -67,7 +89,7 @@ onMounted(() => void load())
         <h1>分析看板</h1>
         <p>按日/周/月聚合访问与咨询指标；维度固定白名单，数值缺失显示不可计算，不补零。</p>
       </div>
-      <el-tag effect="plain">F15 · API15 mock 数据层</el-tag>
+      <el-tag effect="plain">F15 · API15 {{ mode === 'mock' ? '本地 mock（非真实数据）' : mode === 'live' ? '已接入' : '未接入' }}</el-tag>
     </div>
 
     <div class="analytics-filters">
@@ -79,8 +101,25 @@ onMounted(() => void load())
       <el-select v-model="dimension" aria-label="统计维度" style="width: 160px">
         <el-option v-for="item in ANALYTICS_DIMENSIONS" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-button :loading="loading" @click="load">重新加载</el-button>
     </div>
+
+    <el-alert
+      v-if="mode === 'unavailable'"
+      class="analytics-not-connected"
+      type="info"
+      :closable="false"
+      title="API15 分析接口尚未接入"
+      description="契约冻结并接入真实 client 前，本页不展示任何指标数据。"
+    />
+
+    <el-alert
+      v-else-if="mode === 'mock'"
+      class="analytics-mock"
+      type="warning"
+      :closable="false"
+      title="本地 mock 数据"
+      description="仅开发环境显式开关下启用，数值不代表任何真实指标。"
+    />
 
     <div v-if="loading" class="analytics-loading" aria-busy="true">
       <el-skeleton :rows="4" animated />

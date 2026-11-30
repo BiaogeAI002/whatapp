@@ -9,9 +9,10 @@ import { ApiError } from '@wa/api-client'
  *   Metrics = { from, to, timezone, definitions_version, values, dimensions }
  *   无数据为 null，绝不伪造零。
  *
- * 目前尚无真实端点（OpenAPI 31 与 lock 工件都未收录 /analytics/overview），
- * 因此 transport 由 mock 提供；接入真实 API 时只替换 transport，
- * 页面与查询构造都不用改。
+ * 该端点尚未进入 OpenAPI 锁工件、T10 未完成，所以默认**没有可用数据源**：
+ * 默认 adapter 是 unavailable（页面显示「未接入」），本地演示数据只在
+ * import.meta.env.DEV 且显式 VITE_ANALYTICS_MOCK=1 时由页面动态 import，
+ * 生产包与测试默认路径都拿不到，也不会渲染任何编造数值。
  */
 
 export const ANALYTICS_DIMENSIONS = [
@@ -72,7 +73,10 @@ export interface AnalyticsParams {
   timezone?: string
 }
 
+export type AnalyticsMode = 'live' | 'mock' | 'unavailable'
+
 export interface AnalyticsAdapter {
+  mode: AnalyticsMode
   fetchAnalytics(params: AnalyticsParams): Promise<AnalyticsOverview>
 }
 
@@ -114,46 +118,30 @@ export function buildAnalyticsQuery(
   }
 }
 
-const DIMENSION_ROWS: Record<AnalyticsDimension, Array<{ value: string; weight: number }>> = {
-  date: [{ value: '2026-11-29', weight: 0.4 }, { value: '2026-11-30', weight: 0.6 }],
-  device: [{ value: 'mobile', weight: 0.7 }, { value: 'desktop', weight: 0.3 }],
-  source: [{ value: 'direct', weight: 0.5 }, { value: 'search', weight: 0.3 }, { value: 'social', weight: 0.2 }],
-  template: [{ value: '欢迎语模板', weight: 0.65 }, { value: '订单通知', weight: 0.35 }],
+/** 端点未接入时使用的 transport：显式失败，绝不返回编造数值。 */
+export const unavailableAnalyticsTransport: AnalyticsTransport = async () => {
+  throw new ApiError('ANALYTICS_ENDPOINT_UNAVAILABLE', 'API15 分析端点尚未接入', 503)
 }
 
-/** mock transport：形状与 API15 Metrics 一致，数值按所选范围缩放；不伪造 null。 */
-export const mockAnalyticsTransport: AnalyticsTransport = async query => {
-  const days = Math.max(
-    1,
-    Math.round((Date.parse(`${query.to}T00:00:00Z`) - Date.parse(`${query.from}T00:00:00Z`)) / DAY_MS),
-  )
-  const pageViews = days * 420
-  const total = { page_views: pageViews, unique_visitors: days * 130, conversations: days * 18 }
+export function createAnalyticsAdapter(
+  transport: AnalyticsTransport,
+  mode: AnalyticsMode = 'live',
+): AnalyticsAdapter {
   return {
-    from: query.from,
-    to: query.to,
-    timezone: query.timezone,
-    definitions_version: 'metrics-2026-11',
-    values: total,
-    dimensions: DIMENSION_ROWS[query.dimension].map(row => ({
-      dimension: query.dimension,
-      value: row.value,
-      values: {
-        page_views: Math.round(pageViews * row.weight),
-        unique_visitors: Math.round(total.unique_visitors * row.weight),
-        // 模板维度下会话数不可归因，契约要求 null 而不是 0。
-        conversations: query.dimension === 'template' ? null : Math.round(total.conversations * row.weight),
-      },
-    })),
-  }
-}
-
-export function createAnalyticsAdapter(transport: AnalyticsTransport): AnalyticsAdapter {
-  return {
+    mode,
     async fetchAnalytics(params) {
       return transport(buildAnalyticsQuery(params))
     },
   }
 }
 
-export const analyticsAdapter: AnalyticsAdapter = createAnalyticsAdapter(mockAnalyticsTransport)
+/** 真实环境默认适配器：端点未接入，页面据此显示「未接入」，而不是假数据。 */
+export function createUnavailableAnalyticsAdapter(): AnalyticsAdapter {
+  return createAnalyticsAdapter(unavailableAnalyticsTransport, 'unavailable')
+}
+
+/** 本地演示数据开关：仅 Vite dev 且显式 VITE_ANALYTICS_MOCK=1（或 true）时启用。 */
+export function analyticsMockEnabled(): boolean {
+  const flag = import.meta.env.VITE_ANALYTICS_MOCK
+  return import.meta.env.DEV === true && (flag === '1' || flag === 'true')
+}
