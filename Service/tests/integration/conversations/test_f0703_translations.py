@@ -1,0 +1,239 @@
+"""F07.03（DEC07 mock-only）：翻译任务创建、执行、确认与租户隔离。
+
+AC07.03 四条：
+- 供应商超时/错误时翻译落 failed，原文仍可用；
+- 成功后译文只到 succeeded 且 confirmed_at 为空，不自动外发；
+- 未配置正规供应商时返回 409 TRANSLATION_PROVIDER_UNAVAILABLE（不是 500）；
+- 日志不得出现供应商密钥配置值。
+"""
+
+import logging
+import uuid
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.modules.conversations.models import Message
+from app.modules.translations import service as translation_service
+from app.modules.translations.models import TranslationJob
+
+ORIGIN = {"Origin": "http://testserver"}
+TRANSLATION_PERMISSIONS = (
+    "translations.read",
+    "translations.write",
+    "messages.read",
+    "conversations.create",
+    "conversations.update",
+)
+
+
+def headers(csrf: str, key: str | None = None) -> dict[str, str]:
+    result = {**ORIGIN, "X-CSRF-Token": csrf}
+    if key is not None:
+        result["Idempotency-Key"] = key
+    return result
+
+
+@pytest.fixture()
+def translation_setup(
+    client,
+    login_in_tenant,
+    make_tenant,
+    make_conversation_assets,
+    add_messages,
+):
+    tenant = make_tenant()
+    actor = login_in_tenant(tenant, codes=TRANSLATION_PERMISSIONS)
+    assets = make_conversation_assets(tenant["id"])
+    conversation = client.post(
+        "/api/v1/conversations",
+        json={
+            "connection_id": assets["connection_id"],
+            "contact_id": assets["contact_id"],
+        },
+        headers=headers(actor["csrf"], f"f0703-conv-{uuid.uuid4().hex[:8]}"),
+    ).json()["data"]
+    message = add_messages(
+        tenant_id=tenant["id"],
+        conversation_id=conversation["id"],
+        connection_id=assets["connection_id"],
+        rows=[(1, "inbound", "客户原文 hello")],
+    )[0]
+    return {
+        **actor,
+        **assets,
+        "tenant": tenant,
+        "conversation_id": conversation["id"],
+        "message_id": message["id"],
+    }
+
+
+def _create(client, setup, *, key: str | None = None) -> dict:
+    response = client.post(
+        f"/api/v1/messages/{setup['message_id']}/translations",
+        json={"target_locale": "en"},
+        headers=headers(setup["csrf"], key),
+    )
+    assert response.status_code == 202, response.text
+    return response.json()["data"]
+
+
+def _message_row(db_engine, setup) -> Message:
+    with Session(db_engine) as session:
+        row = session.get(
+            Message,
+            (setup["tenant"]["id"], setup["message_id"]),
+        )
+        assert row is not None
+        return row
+
+
+def _message_count(db_engine, setup) -> int:
+    with Session(db_engine) as session:
+        return session.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.tenant_id == setup["tenant"]["id"])
+        ).scalar_one()
+
+
+def test_success_is_pending_confirmation_and_never_sends(
+    client, translation_setup, db_engine, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    monkeypatch.setenv("TRANSLATION_MOCK_MODE", "ok")
+    setup = translation_setup
+    before = _message_count(db_engine, setup)
+
+    created = _create(client, setup, key=f"f0703-ok-{uuid.uuid4().hex[:8]}")
+    assert created["status"] == "pending"
+    assert created["confirmed_at"] is None
+
+    assert translation_service.process_translation(
+        setup["tenant"]["id"], created["job_id"]
+    )
+
+    fetched = client.get(f"/api/v1/translations/{created['job_id']}")
+    assert fetched.status_code == 200, fetched.text
+    data = fetched.json()["data"]
+    assert data["status"] == "succeeded"
+    assert data["translated_text"] == "[en] 客户原文 hello"
+    assert data["confirmed_at"] is None
+
+    confirmed = client.post(
+        f"/api/v1/translations/{created['job_id']}/confirm",
+        headers=headers(setup["csrf"], f"f0703-confirm-{uuid.uuid4().hex[:8]}"),
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["data"]["confirmed_at"] is not None
+
+    # 原文快照未被覆盖，且整个翻译/确认链路没有新增外发消息。
+    assert _message_row(db_engine, setup).body == "客户原文 hello"
+    assert _message_count(db_engine, setup) == before
+
+
+def test_duplicate_request_reuses_same_job(
+    client, translation_setup, db_engine, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    setup = translation_setup
+    first = _create(client, setup, key=f"f0703-idem-{uuid.uuid4().hex[:8]}")
+    second = _create(client, setup, key=f"f0703-idem-{uuid.uuid4().hex[:8]}")
+    assert first["job_id"] == second["job_id"]
+    with Session(db_engine) as session:
+        count = session.execute(
+            select(func.count())
+            .select_from(TranslationJob)
+            .where(TranslationJob.tenant_id == setup["tenant"]["id"])
+        ).scalar_one()
+    assert count == 1
+
+
+def test_provider_error_marks_failed_and_keeps_original(
+    client, translation_setup, db_engine, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    monkeypatch.setenv("TRANSLATION_MOCK_MODE", "error")
+    setup = translation_setup
+
+    created = _create(client, setup, key=f"f0703-err-{uuid.uuid4().hex[:8]}")
+    assert translation_service.process_translation(
+        setup["tenant"]["id"], created["job_id"]
+    )
+
+    data = client.get(f"/api/v1/translations/{created['job_id']}").json()["data"]
+    assert data["status"] == "failed"
+    assert data["error_code"] == "TRANSLATION_PROVIDER_ERROR"
+    assert data["translated_text"] is None
+    assert _message_row(db_engine, setup).body == "客户原文 hello"
+
+
+def test_provider_timeout_marks_failed_and_keeps_original(
+    client, translation_setup, db_engine, monkeypatch
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    monkeypatch.setenv("TRANSLATION_MOCK_MODE", "timeout")
+    setup = translation_setup
+
+    created = _create(client, setup, key=f"f0703-to-{uuid.uuid4().hex[:8]}")
+    assert translation_service.process_translation(
+        setup["tenant"]["id"], created["job_id"]
+    )
+
+    data = client.get(f"/api/v1/translations/{created['job_id']}").json()["data"]
+    assert data["status"] == "failed"
+    assert data["error_code"] == "TRANSLATION_TIMEOUT"
+    assert _message_row(db_engine, setup).body == "客户原文 hello"
+
+
+def test_unconfigured_provider_returns_409_not_500(
+    client, translation_setup, monkeypatch
+):
+    monkeypatch.delenv("TRANSLATION_PROVIDER", raising=False)
+    setup = translation_setup
+    response = client.post(
+        f"/api/v1/messages/{setup['message_id']}/translations",
+        json={"target_locale": "en"},
+        headers=headers(setup["csrf"], f"f0703-off-{uuid.uuid4().hex[:8]}"),
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["code"] == "TRANSLATION_PROVIDER_UNAVAILABLE"
+
+
+def test_provider_key_never_appears_in_logs(
+    client, translation_setup, monkeypatch, caplog
+):
+    sentinel = "sk-f0703-should-never-be-logged"
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    monkeypatch.setenv("TRANSLATION_API_KEY", sentinel)
+    caplog.set_level(logging.INFO)
+    setup = translation_setup
+
+    created = _create(client, setup, key=f"f0703-log-{uuid.uuid4().hex[:8]}")
+    translation_service.process_translation(
+        setup["tenant"]["id"], created["job_id"]
+    )
+
+    assert sentinel not in caplog.text
+
+
+def test_cross_tenant_job_is_404(
+    client,
+    translation_setup,
+    login_in_tenant,
+    make_tenant,
+    monkeypatch,
+):
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "mock")
+    setup = translation_setup
+    created = _create(client, setup, key=f"f0703-x-{uuid.uuid4().hex[:8]}")
+
+    other = login_in_tenant(make_tenant(), codes=("translations.read", "translations.write"))
+    assert client.get(f"/api/v1/translations/{created['job_id']}").status_code == 404
+    other_post = client.post(
+        f"/api/v1/messages/{setup['message_id']}/translations",
+        json={"target_locale": "en"},
+        headers=headers(other["csrf"], f"f0703-x2-{uuid.uuid4().hex[:8]}"),
+    )
+    assert other_post.status_code == 404
