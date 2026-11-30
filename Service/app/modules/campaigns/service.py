@@ -729,12 +729,6 @@ def pause_campaign(
 
     with db.session() as session:
         row = _locked_campaign(session, tenant_id, campaign_id, expected_version)
-        if row.status not in _PAUSABLE_STATUSES:
-            raise ServiceError(
-                STATE_CONFLICT,
-                "只有已排期或发送中的活动可以暂停",
-                status_code=409,
-            )
         row.status = "paused"
         row.version += 1
         session.commit()
