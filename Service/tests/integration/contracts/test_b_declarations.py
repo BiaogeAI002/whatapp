@@ -203,7 +203,7 @@ def test_runtime_reachable_428_operations_are_declared():
             operation = operations[key]
             assert _has_428(operation), f"{name} 缺 428 声明: {key}"
             assert _has_if_match(operation), f"{name} 缺 If-Match 声明: {key}"
-    assert len(reachable) == 40
+    assert len(reachable) == 43
 
 
 def test_runtime_idempotency_operations_declare_header():

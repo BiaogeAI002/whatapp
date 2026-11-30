@@ -288,3 +288,118 @@ def list_recipient_previews(
         page=PageMeta(limit=limit, next_cursor=next_cursor),
         trace_id=get_request_id(),
     )
+
+
+@router.post(
+    "/campaigns/{id}/pause",
+    response_model=SingleEnvelope[sch.CampaignView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            }
+        ]
+    },
+)
+def pause_campaign(    id: UUID,
+    request: Request,
+    response: Response,
+):
+    """F11.02 pause：契约先行占位，只回读当前 Campaign，不改状态。
+
+    第 2 步实现 scheduled/running → paused、paused → 原状态、* → cancelled 的迁移
+    与 If-Match 冲突判定；此处导出锁形状供 Arch 核对，不产生行为变更。
+    """
+
+    tenant_id, _ = _member_context(
+        request,
+        "campaigns.edit",
+        mutation=True,
+    )
+    # 契约先行：只校验并读取 If-Match 头（缺失 → 428），第 2 步再用于 CAS 冲突判定。
+    _ = _if_match_version(request)
+    row = service.get_campaign(tenant_id, str(id))
+    response.headers["ETag"] = f'"{row["version"]}"'
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/campaigns/{id}/resume",
+    response_model=SingleEnvelope[sch.CampaignView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            }
+        ]
+    },
+)
+def resume_campaign(    body: sch.CampaignResumeRequest,
+    id: UUID,
+    request: Request,
+    response: Response,
+):
+    """F11.02 resume：契约先行占位，只回读当前 Campaign，不改状态。
+
+    第 2 步实现 scheduled/running → paused、paused → 原状态、* → cancelled 的迁移
+    与 If-Match 冲突判定；此处导出锁形状供 Arch 核对，不产生行为变更。
+    """
+
+    tenant_id, _ = _member_context(
+        request,
+        "campaigns.edit",
+        mutation=True,
+    )
+    # 契约先行：只校验并读取 If-Match 头（缺失 → 428），第 2 步再用于 CAS 冲突判定。
+    _ = _if_match_version(request)
+    row = service.get_campaign(tenant_id, str(id))
+    response.headers["ETag"] = f'"{row["version"]}"'
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/campaigns/{id}/cancel",
+    response_model=SingleEnvelope[sch.CampaignView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            }
+        ]
+    },
+)
+def cancel_campaign(    id: UUID,
+    request: Request,
+    response: Response,
+):
+    """F11.02 cancel：契约先行占位，只回读当前 Campaign，不改状态。
+
+    第 2 步实现 scheduled/running → paused、paused → 原状态、* → cancelled 的迁移
+    与 If-Match 冲突判定；此处导出锁形状供 Arch 核对，不产生行为变更。
+    """
+
+    tenant_id, _ = _member_context(
+        request,
+        "campaigns.edit",
+        mutation=True,
+    )
+    # 契约先行：只校验并读取 If-Match 头（缺失 → 428），第 2 步再用于 CAS 冲突判定。
+    _ = _if_match_version(request)
+    row = service.get_campaign(tenant_id, str(id))
+    response.headers["ETag"] = f'"{row["version"]}"'
+    return SingleEnvelope(data=row, trace_id=get_request_id())
