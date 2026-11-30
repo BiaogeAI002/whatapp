@@ -156,6 +156,8 @@ F11.01-B 发送执行（2026-11-30 冻结）：
 
 F07.01-A 只实现管理端已存在会话的状态迁移：claim 仅 open；transfer 仅 assigned/waiting 且目标为同租户 active 成员；wait 仅 assigned；resolve 接受 assigned/waiting；close 接受已分配的非 closed 状态。所有迁移要求 If-Match 且通过 `VERSION_CONFLICT` 拒绝陈旧版本。公开访客新消息导致的 waiting→assigned/open 与 closed 新会话接续属 F07.01-B。read/hide 是成员 view 游标，不是 SM07 状态。
 
+F07.01-B 公开访客最小闭环补齐访客侧迁移：访客消息在 open 保持 open、assigned 保持 assigned、waiting 变 assigned（assignee 仍为 active 成员）否则 open、resolved 变 open 并清空 assignee；closed 不接受消息（409），新咨询新建会话并以 `previous_conversation_id` 关联最近一条 closed 会话。每次消息写入与状态迁移同事务，`last_message_seq`/`last_message_at` 更新且会话 version+1；客服侧 claim 仍只接受 open，transfer/wait/resolve/close 不变。访客 read 游标按 `(conversation, visitor_session)` 独立、只增不减，与成员 view 的 read/hide 互不影响；未认证或跨 session 一律 404。
+
 ## SM08 页面模板版本
 
 枚举：`draft / reviewing / approved / rejected / withdrawn`。

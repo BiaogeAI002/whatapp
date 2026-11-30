@@ -136,7 +136,7 @@ P 上传目录素材进入 catalog_assets/platform_job_runs，不借租户 files
 
 对应 F15/F16；API14/API15/API16；SM10。根据已发布 slug 解析租户 -> 返回不含 secret 的公开 DTO -> 访客选择隐私 -> 必要客服会话可用；仅同意分析后生成第一方分析标识并上报允许字段。
 
-首次 tab 调 visitor-sessions，后续同域同 publication 使用 HttpOnly 短时 resume Cookie 换取自己的 tab V；首次并发用同源协调，不能用 IP/指纹合并不支持 Cookie 的客户端。同意后另设 analytics Cookie 并绑定 anonymous_id，可在其有效保留窗口跨日复用；必要客服 session 本身不作跨天追踪标识。
+首次 tab 调 visitor-sessions，后续同域同 publication 使用 HttpOnly 短时 resume Cookie 换取自己的 tab V；首次并发用同源协调，不能用 IP/指纹合并不支持 Cookie 的客户端。同意后另设 analytics Cookie 并绑定 anonymous_id，可在其有效保留窗口跨日复用；必要客服 session 本身不作跨天追踪标识。F07.01-B 冻结版改为 Bearer-only：`POST /public/visitor-sessions/resume` 轮换 token（无 Cookie、无 publication、无心跳），完整 Cookie/分析设计仍属 T09/T10。
 
 心跳 20 秒一次仅更新 tab，所有有效 tab 超过 60 秒无心跳 session 才离线，不计 PV。每次页面加载/SPA 导航 POST visit-events，page_view_id/event_id 在重试中稳定；累计 engagement 按页面取 max，不能累计重传。撤回递增 consent_version、吊销分析 Cookie/关联标识并通知其他 tab，迟到旧版本事件拒绝。terminate 只关闭本站 session 与所有 tab，不能远控设备。
 

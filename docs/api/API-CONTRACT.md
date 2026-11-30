@@ -14,7 +14,7 @@
 - `P`：platform_sessions 中的平台成员会话，以独立 platform Cookie/audience 和 platform_roles 鉴权，不绑定租户；可管理平台元数据，不能读取租户正文。平台写请求同样要求 CSRF/Origin。
 - `S`：support_sessions 中的限时支持会话，由有效 P+指定 tenant 的批准 grant 换取；独立 support Cookie/audience，不冒充 M。只允许 grant 中明确列举的只读租户 GET/下载，不能发送、改密、授权或创建活动。
 - `K`：`X-API-Key`，绑定单个 tenant、scopes、resource_scope。只允许明确标记 `M/K` 的业务操作，不可调用登录、权限或密钥管理。
-- `V`：`Authorization: Bearer <visitor_token>`，绑定 publication、visitor_session、tab_id、用途、到期。不能调用 M/K/P/S 接口；恢复 Cookie 只用于换取同域受限 V，不用作管理凭据。
+- `V`：`Authorization: Bearer <visitor_token>`，绑定用途 `web_support`、visitor_session、tab_id 与到期。F07.01-B 只用不透明 Bearer，不设 Cookie；不能调用 M/K/P/S 接口。匿名访客身份不按 IP/指纹合并，站点绑定见 API07 F07.01-B 段。
 - `O`：公开，只接受固定用途和已发布资源映射，有速率限制；不代表可以选择任意租户。
 
 所有请求拒绝未定义字段；tenant/actor/sender 由服务端推导。不存在“用户传 tenant_id 就选择租户”的业务 DTO。管理员跨租户元数据操作使用 P 的明确 `/tenants/{tenant_id}` 路径，并校验权限。S 可访问的每个只读路由、资源过滤和脱敏等级必须显式注册，默认拒绝，没有“所有 GET 都能读”的规则。
@@ -97,7 +97,7 @@ Id/Time/V(n)/Money 使用数据模型的同名定义。以下 DTO 只允许列�
 | `PageConfig` | id、install_id、name、content、locales[]、service_regions:{mode,countries[]}、brand、version；服务地区仅说明，无 script/secret |
 | `Publication` | id、page_config_id、slug、status(SM09)、snapshot_hash、published_at?、public_url?、version |
 | `PublicPage` | slug、brand、layout_id、content、locales[]、privacy_version、enabled_features[]；不返回内部 config/tenant/secret |
-| `VisitorSession` | id、tab_id、visitor_token（创建/resume 可重新签发）、expires_at、analysis_consent(SM10.analysis)、consent_version、privacy_version、heartbeat_seconds；No-store；HttpOnly resume Cookie 另外设置 |
+| `VisitorSession` | F07.01-B 最小列：id、tab_id（visitor_tabs 行）、visitor_token（只存 hash，创建/resume 轮换）、expires_at、privacy_version；No-store、无 Cookie。analysis_consent/consent_version/heartbeat 属 T10/F16，本切片不建列、不接收。 |
 | `VisitorConversation` | id、status(SM07)、assignee_id?、last_message_at?、message_count、unread_count、last_message_seq、my_read_seq、visitor_presence、transport_status、version；未读按当前主体，公开端不返回成员资料 |
 | `Metrics` | from、to、timezone、definitions_version、values、dimensions；无数据为 null，绝不伪造零 |
 | `Plan` | id、code、name、enabled、plan_version、entitlements[]、version |
@@ -261,15 +261,38 @@ POST `/messages/{id}/reconciliation`：仅 M（`messages.reconcile`、MFA 会话
 
 GET `/visitor-conversations` M，query status/assignee_id；GET `/visitor-conversations/{id}` -> VisitorConversation；POST `/visitor-conversations/{id}/claim` { } +If-Match，`/transfer` {membership_id}，`/resolve` {}，`/close` {} -> VisitorConversation。GET/POST `/visitor-conversations/{id}/messages` M，POST {client_message_id,text} -> 201 站内消息；不接受 channel 或目标企业连接替换为外部发送。
 
-F07.01-A 管理端冻结子集：VisitorConversation={id,visitor_session_id,visitor_label,publication_id?,previous_conversation_id?,assignee_id?,status,last_message_seq,last_message_at?,unread_count,my_read_seq,hidden_before_seq,version}；status=open/assigned/waiting/resolved/closed。`visitor_session_id` 和 `publication_id` 在 A 只是内部 UUID，不声明公开域 FK，也不开放公开访客创建。claim 只接受 open；transfer/wait/resolve/close 只由当前负责人执行，transfer 目标必须是同租户 active 成员，closed 不允许回复、转交或重开。GET messages 仅返回该成员 `seq>hidden_before_seq` 的消息，按 seq 升序；POST 同负责人 client_message_id 同正文返回原消息且不新增 seq，异正文 409。POST `/visitor-conversations/{id}/read` M {message_id} 更新该成员 read_seq 到该消息 seq 的最大值，claim/transfer/close/hide/列表轮询均不代标已读。公开访客入口、邀请和发布页绑定属于 F07.01-B/T09，不因本冻结子集获准。
+F07.01-A 管理端冻结子集：VisitorConversation={id,visitor_session_id,visitor_label,publication_id?,previous_conversation_id?,assignee_id?,status,last_message_seq,last_message_at?,unread_count,my_read_seq,hidden_before_seq,version}；status=open/assigned/waiting/resolved/closed。`visitor_session_id` 和 `publication_id` 在 A 只是内部 UUID，不声明公开域 FK，也不开放公开访客创建。claim 只接受 open；transfer/wait/resolve/close 只由当前负责人执行，transfer 目标必须是同租户 active 成员，closed 不允许回复、转交或重开。GET messages 仅返回该成员 `seq>hidden_before_seq` 的消息，按 seq 升序；POST 同负责人 client_message_id 同正文返回原消息且不新增 seq，异正文 409。POST `/visitor-conversations/{id}/read` M {message_id} 更新该成员 read_seq 到该消息 seq 的最大值，claim/transfer/close/hide/列表轮询均不代标已读。公开访客入口由 F07.01-B 最小闭环冻结（见本节末 F07.01-B 段），邀请、发布页绑定与完整站点能力仍属 T09，不因本子集获准。
 
 GET/POST `/quick-replies`、PATCH `/quick-replies/{id}`、DELETE `/quick-replies/{id}` M；Create={title,category?,body,enabled?}；输出同字段+id/version。POST `/messages/{message_id}/translations` M（`translations.write`、CSRF）body `{source_channel:"whatsapp",target_locale}`（`source_channel` v1 唯一取值 `whatsapp`，`web_support` 待 T09 访客会话落定后再加，v1 收到即 422；`target_locale` 长度 2–16）-> 202 `SingleEnvelope<TranslationView>`；202 响应里的 `job_id` 就是 `GET /translations/{job_id}` 与 `POST /translations/{job_id}/confirm` 的路径 id——本资源以 job_id 作对外唯一句柄，`TranslationView` 不另设 `id`，本端点不返回 `JobView`，也不存在 `result_resource` 中转；供应商未启用或未配置 409 `TRANSLATION_PROVIDER_UNAVAILABLE`（不落半截任务、不回 500），跨租户或消息不存在 404，消息无可译正文 409 `STATE_CONFLICT`。同一自然键命中 `failed` 时原地重开：换新 `job_id`、状态回 `pending`、version+1 并新建 JobRun；命中 `pending/running/succeeded` 则返回原 `job_id`（202），不会把失败态当成功返回。GET `/translations/{job_id}` M（`translations.read`）-> `SingleEnvelope<TranslationView>`，`Cache-Control: private, no-store`：`TranslationView={job_id,message_id,source_channel,target_locale,translated_text?,provider?,status,error_code?,confirmed_at?,created_at,version}`（11 字段，**不含** `source_text`：原文不进读接口，避免用低一级权限读消息正文）；`status ∈ pending|running|succeeded|failed`（本记录状态，**不是** SM12.job 六态，两者不得混用；确认后状态仍为 `succeeded`，靠 `confirmed_at` 区分已确认），`translated_text` 仅在 succeeded 出现，永不自动外发、不回写 Message。POST `/translations/{job_id}/confirm` M（`translations.write`、CSRF）只接受 succeeded -> 置 `confirmed_at`/`confirmed_by` 并 version+1，已确认幂等返回原记录，其余 409；确认不触发发送。`translation_jobs` 引用 `messages(tenant_id,id)`，隐私擦除必须按 `message_ids` 一并删除该表行，否则擦除会撞外键。v1 幂等由自然键唯一约束 `(tenant_id,message_id,source_channel,target_locale)` 实现：并发双写只有一个赢家，两个请求返回同一 `job_id`，**不使用 `Idempotency-Key`**；confirm 也不需要该头，已确认幂等返回原记录。
 
 T06-A1 F07.02 话术冻结子集：新增 M-only `GET /quick-replies`、`POST /quick-replies`、`GET/PATCH/DELETE /quick-replies/{id}`。`QuickReplyView={id,organization_id?,title,category?,body,enabled,version}`；`organization_id=null` 表示租户公共，非空表示仅同组织成员可见，创建后不可修改。读操作要求 `quick_replies.read`，创建/编辑/停用要求显式 `quick_replies.write`；创建使用 MFA 管理员语义之外的普通成员权限组合。POST 同时要求 CSRF 与 `Idempotency-Key`，PATCH/DELETE 同时要求 CSRF 与 `If-Match`；DELETE 只软停用并递增 version。列表 query 支持 `q/enabled/organization_id/limit/cursor`；cursor 为 opaque token，绑定 tenant、当前可见组织、q、enabled、请求组织与锚点，改变筛选、锚点越出当前范围或格式非法统一 400。跨组织或跨租户详情统一 404。话术只用于插入草稿，任何选择/读取动作不得自动调用消息发送接口。翻译按上一段的 DEC07-B 口径放行（mock-only、不对外、不接真实供应商）；真实供应商渠道仍 pending。
 
-客服补充：POST `/visitor-conversations/{id}/wait` {}+If-Match -> waiting；POST `/visitor-conversations/{id}/read` M {message_id} 只推进当前成员已达消息的已读游标。POST `/visitor-conversations/{id}/hide-before` M {message_id} -> 204，只改变该成员的 visitor_conversation_views，不删消息/审计、不改变 read_seq；真正擦除走 API21 审批。V 发往 closed 对话返回 409、公开邀请接受/拒绝属 F07.01-B/T09。
+客服补充：POST `/visitor-conversations/{id}/wait` {}+If-Match -> waiting；POST `/visitor-conversations/{id}/read` M {message_id} 只推进当前成员已达消息的已读游标。POST `/visitor-conversations/{id}/hide-before` M {message_id} -> 204，只改变该成员的 visitor_conversation_views，不删消息/审计、不改变 read_seq；真正擦除走 API21 审批。V 发往 closed 对话返回 409（见 F07.01-B）；公开邀请接受/拒绝仍属 T09。
 
 POST `/service-invitations` M {visitor_session_id} -> 201 {id,expires_at}；访客是否打开/接受由本人操作，不远程操控。
+
+### API07 F07.01-B 公开访客咨询最小闭环（冻结）
+
+只服务「匿名访客在商家网站发起咨询 -> 客服在既有 `visitor-conversations` 列表接手并回复 -> 访客读取回复」。不接真实 provider、不写内部 `messages`/`conversations`/`contacts`、不建配额、不发通知推送；客服侧不新增端点，沿用 F07.01-A 的列表、claim/transfer/wait/resolve/close 与成员消息/read/hide。
+
+**开关、站点与租户**：`WEB_SUPPORT_PUBLIC_ENABLED` 默认 `false`。关闭时下列 `/public/*` 全部固定 404 `RESOURCE_NOT_FOUND`，不读写任何表；开启时必须配置 `WEB_SUPPORT_PUBLIC_TENANT_ID`（租户 UUID）与 `WEB_SUPPORT_PUBLIC_SITE_SLUG`（1–80），缺失或非法则应用启动失败。本片只保证开关存在与关闭时零暴露；真正对外开启需用户明示（DEC08-B），实现与运维不得自行打开。本切片不实现 publications/domains/Host 解析：请求体 `site_slug` 必须等于配置值，不等或开关关闭一律 404，不区分「无此站点」与「未开启」，且开关/站点判断先于 body 校验；`visitor_sessions.publication_id` 保持 NULL，发布页/多站点绑定仍属 T09。V 只对配置租户有效：token 所属 tenant 与当前配置不一致按无效 token 处理（401）。
+
+**凭据**：V = 32 字节 CSPRNG 的 base64url（43 字符）不透明 token，只把 SHA-256 存 `visitor_tabs.token_hash`；`Authorization: Bearer <token>`，不设 Cookie、不进 URL。绝对 TTL `WEB_SUPPORT_PUBLIC_TOKEN_TTL_SECONDS` 默认 86400（300–2592000），无空闲滑动（心跳/在线属 F16，本切片不做）。所有 `/public/*` 响应 `Cache-Control: private, no-store`；不要求 CSRF/Origin（无 Cookie 凭据），不接受 M/K/P/S 会话。
+
+1. `POST /public/visitor-sessions`（O）body 闭集 `{site_slug:V(80), tab_id:UUID, privacy_version:V(40)}` -> 201 `SingleEnvelope<VisitorSessionView>`；`VisitorSessionView={session_id, token, token_type:"Bearer", expires_at, privacy_version}`。每次调用新建 session+tab（不复用；客户端丢失 token 只能新建）。限流：同客户端地址 10 次/分钟、同站点 120 次/分钟（`WEB_SUPPORT_PUBLIC_ISSUE_PER_MINUTE_PER_IP`/`_PER_SITE`，地址取直连 peer，反代部署时退化为代理地址，需在网关另限），resume 每 session 10 次/分钟（`WEB_SUPPORT_PUBLIC_RESUME_PER_MINUTE`），消息每 session 30 次/分钟（`WEB_SUPPORT_PUBLIC_MESSAGE_PER_MINUTE`），read 每 session 60 次/分钟（`WEB_SUPPORT_PUBLIC_READ_PER_MINUTE`）；均为进程内固定窗口，仅防突发、不是安全边界（多实例各计），超出 429 `RATE_LIMITED`+`Retry-After`。
+2. `POST /public/visitor-sessions/resume`（V，无 body）-> 200 同 `VisitorSessionView`；校验 token 未过期后重置该 tab 的 token_hash，旧 token 立即失效，只回新 token；不延长绝对上限。缺/无效/过期/已轮换一律 401 `AUTH_REQUIRED`，不区分原因。
+3. `POST /public/inquiries`（V）body 闭集 `{client_message_id:UUID, text:1..4096 非空白}` -> 新建会话 201、复用/重放 200，`SingleEnvelope<VisitorInquiryView>`；`VisitorInquiryView={conversation:VisitorConversationView, message:VisitorMessageView}`。最新会话不存在或为 closed 时创建新会话（status=open、assignee_id=null、publication_id=null、previous_conversation_id=最近一条 closed 会话 id）；最新会话非 closed 时复用它。同一 `(visitor_session, client_message_id)` 重放返回原会话+原消息（200，不新增 seq）；同 key 异正文 409 `IDEMPOTENCY_CONFLICT`。创建/复用在 visitor_sessions 行锁内串行化，唯一约束兜底。
+4. `GET /public/conversations/{id}/messages?after_seq=0&limit=50`（V）-> 200 `SingleEnvelope<VisitorTimelineView>`；`after_seq` 0..、`limit` 1..50 默认 50；`VisitorTimelineView={conversation:VisitorConversationView, messages:[VisitorMessageView], next_after_seq:int|null}`，按 seq 升序，`next_after_seq` 为最后一条 seq，无更多为 null。只返回本 V 所属 visitor_session 的会话，其余一律 404。
+5. `POST /public/conversations/{id}/messages`（V）body 同第 3 条 -> 201 `SingleEnvelope<VisitorMessageView>`；重放同 key 同正文 200 原消息；同 key 异正文 409 `IDEMPOTENCY_CONFLICT`；会话 closed 409 `STATE_CONFLICT`（改走 `/public/inquiries` 新咨询）；跨 session 404。
+6. `POST /public/conversations/{id}/read`（V）body 闭集 `{through_seq:int>=1}` -> 200 `SingleEnvelope<VisitorReadView>`；`VisitorReadView={read_seq:int}`。`through_seq` 必须在 1..`last_message_seq` 内；**大于当前游标时前进；小于等于当前游标时不改变并返回 200（幂等）；大于 `last_message_seq` 返回 422 `VALIDATION_FAILED`**；同一 session 的所有 tab 共用 `visitor_read_cursors` 游标；closed 会话仍可读、不改变状态。
+
+公开 DTO 不含成员 id/名字、tenant、publication、assignee 或内部 message id：`VisitorConversationView={id, status, last_message_seq, last_message_at?, created_at}`（status 同 SM07）；`VisitorMessageView={seq, sender_type:"visitor"|"member", text, occurred_at}`，text 为原始正文、不翻译。
+
+错误码：401 `AUTH_REQUIRED`（缺/无效/过期/已轮换 V）；404 `RESOURCE_NOT_FOUND`（开关关闭、`site_slug` 不匹配、会话不存在或不属于本 V）；409 `STATE_CONFLICT`（closed 发消息）/`IDEMPOTENCY_CONFLICT`（同 key 异正文）；422 `VALIDATION_FAILED`；429 `RATE_LIMITED`+`Retry-After`。不发 403：越权与不存在同形 404，错误文案不暴露会话/站点存在性。
+
+访客消息对会话状态（与消息写入同事务，会话 version+1、`last_message_seq`/`last_message_at` 更新）：open->open；assigned->assigned；waiting->assigned（assignee 仍 active）否则 open；resolved->open 且清 assignee；closed 不收消息（409），新咨询经 `/public/inquiries` 建新会话并以 `previous_conversation_id` 关联。客服侧 claim/transfer/wait/resolve/close 语义不变；访客消息不自动改 assignee（除上述 waiting/resolved 规则）。
+
+数据与边界：新增 `visitor_sessions`/`visitor_tabs`/`visitor_read_cursors`（见 DATA-MODEL）；`visitor_conversations` 增加 `(tenant_id, visitor_session_id)` -> `visitor_sessions` 复合外键；`visitor_messages.sender_id` 对访客取 `visitor_session_id`（所有 tab 共享身份）。消息 seq 在锁定会话行后由服务端分配。不建 Contact、不写 `quota_buckets`、不调 provider；翻译 `source_channel` 仍只有 `whatsapp`（`web_support` 待 T09 另开）。访客擦除/导出仍属 F21（`privacy_requests` 的 `visitor`/`site_identity` 继续 409），本切片不做自动保留期删除、不提供访客删除消息端点。
 
 ### API08 API key 与开发支持（F08）
 
@@ -491,15 +514,11 @@ GET `/publications`/`/{id}` -> Publication；POST `/publications/{id}/disable` {
 
 ### API14 公开页面、订阅和网站消息（F14）
 
-GET `/public/pages/{slug}` O，通过已验证 Host+slug 映射 -> PublicPage；未发布返回 410。POST `/public/visitor-sessions` O {slug,tab_id:Id,privacy_version,analysis_consent:Bool=false} -> 201 VisitorSession+短时 HttpOnly resume Cookie。存在有效同 Host/publication Cookie 时返回 200 同 session、注册新 tab 并签发该 tab V；否则新 session。新请求 analysis_consent=false 不撤销已有会话同意，撤销只走 privacy 命令；新 Cookie/session 不自动同意。
+本节的公开页面、分析同意 Cookie、订阅/撤回、信息流互动与完整站点能力仍 pending（T09/T10），未因 F07.01-B 获准。旧稿的 `slug/publication/Host` 解析、HttpOnly resume Cookie、30 分钟空闲合并与 `analysis_consent` 形状作废，不得作为实现依据：
 
-POST `/public/visitor-sessions/resume` O+resume Cookie {slug,tab_id} -> 200 VisitorSession，刷新 V，不发旧 token。Cookie 默认 30 分钟空闲/24h 绝对上限；不能跨 Host/租户复用；无 Cookie 或无效 cookie 返回 401，前端允许新建而不 fingerprint 合并。并发首次 tab 通过同源 Web Locks 或 BroadcastChannel 协调 bootstrap；浏览器不支持协调时允许保守分会话，并在统计标识限制，不用 IP 强行合并。必要 Cookie 不参与跨天 UV，分析身份是独立的仅同意后 Cookie。
-
-POST `/public/inquiries` V {client_message_id,text:V(4096)} -> 201 VisitorConversation+首条站内消息；GET/POST `/public/conversations/{id}/messages` V，POST {client_message_id,text} -> 201 消息，id 必须属该 V。
-
-POST `/public/subscriptions` V {phone,channel:"whatsapp",purpose:"marketing",policy_version,consent:true} -> 202 received。V 只证明网站会话归属，不证明电话号码归属；须正规独立确认或人工核验前置验证，不能仅凭请求授予同意。号码归属验证具体合同由 DOC04/DEC04 冻结，禁止使用设备配对/索取 WhatsApp 登录码。POST `/public/unsubscribe` O {purpose_token} -> 204 幂等撤回，token 签名绑定联系人和目的，禁止手机号枚举。
-
-POST `/public/privacy` V {analysis_consent:Bool,privacy_version,expected_consent_version:Int} -> 200 {analysis_consent:SM10.analysis,consent_version,privacy_version}；CAS 冲突 409。granted 时才设置同域 tenant 绑定的 30 天 analytics Cookie 并复用有效 anonymous_id；withdrawn 时吊销该分析身份、清理 Cookie/历史识别关联、通知所有关联 tab。再次同意必须新身份，不重新追踪已撤回数据。信息流互动/本站认证 API 仍须 DEC08 独立补齐。
+- `GET /public/pages/{slug}` O（Host+slug -> PublicPage，未发布 410）仍 pending；
+- 公开访客会话与咨询的**唯一冻结形状**是 API07 F07.01-B 段（Bearer V、无 Cookie、配置站点、6 条端点），本节不再重复定义；
+- `POST /public/subscriptions`、`POST /public/unsubscribe`、`POST /public/privacy`（分析同意）仍 pending，不因 F07.01-B 实现。
 
 ### API15 分析与导出（F15）
 
@@ -778,7 +797,7 @@ F07.01-A read_seq 按 membership 独立持久化；unread_count 为当前用户�
 
 POST `/visitor-conversations/{id}/read` M {message_id} -> 200 VisitorConversation；message_id 必须属于同一租户和会话，服务器读取其 seq 并原子 max 更新，不接受客户端任意 through_seq，旧游标/重复请求不回退。UI 在消息成功呈现后由明确操作提交该消息 ID，不在发送请求前盲目清零；同时到达的新消息仍未读。
 
-V POST `/public/conversations/{id}/read` {through_seq} 同规则，只更新该 visitor_session 的独立游标，计入 sender=member 的未读；不同 tab 共用访客游标。成员 A 已读不改变成员 B；转交不自动清新负责人的未读。hide-before 仅显示隐藏，不改变任何 read_seq；清空输入仅清编辑框。删除消息从计数中排除但已读游标不回退，关对话不等于已读。
+V POST `/public/conversations/{id}/read` {through_seq} 同规则，只更新该 visitor_session 的独立游标，计入 sender=member 的未读；不同 tab 共用访客游标。回拨语义：`through_seq` 大于当前游标时前进；小于等于当前游标时不改变并返回 200（幂等）；大于 `last_message_seq` 返回 422。成员 A 已读不改变成员 B；转交不自动清新负责人的未读。hide-before 仅显示隐藏，不改变任何 read_seq；清空输入仅清编辑框。删除消息从计数中排除但已读游标不回退，关对话不等于已读。
 
 ### API09 关键词新增与扫描摘要：BC040-BC045
 
