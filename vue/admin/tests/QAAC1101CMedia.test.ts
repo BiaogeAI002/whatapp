@@ -17,7 +17,7 @@ import {
   type ContentPresetView,
   type MessageTemplateView,
 } from '@wa/api-client'
-import CampaignView from '../src/features/workspace/views/CampaignView.vue'
+import CampaignViewComponent from '../src/features/workspace/views/CampaignView.vue'
 import ContentPresetPanel from '../src/features/workspace/views/ContentPresetPanel.vue'
 import { authStore } from '../src/features/auth/authStore'
 
@@ -137,7 +137,7 @@ function mountCampaignView(permissions = ['campaigns.edit', 'campaigns.read', 'c
       session: { permissions, member: { id: 'qa2-member', organization_id: null } },
     })
   })
-  const wrapper = mount(CampaignView, {
+  const wrapper = mount(CampaignViewComponent, {
     attachTo: document.body,
     global: { plugins: [ElementPlus] },
   })
@@ -174,10 +174,10 @@ beforeEach(() => {
 
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
 
-function patchBodies(requestSpy: ReturnType<typeof vi.spyOn>) {
+function patchBodies(requestSpy: { mock: { calls: unknown[][] } }) {
   return requestSpy.mock.calls
-    .filter(([path]) => String(path).includes('/content-presets/preset-1'))
-    .map(([, init]) => JSON.parse(String((init as { body: string }).body)))
+    .filter(call => String(call[0]).includes('/content-presets/preset-1'))
+    .map(call => JSON.parse(String((call[1] as { body: string }).body)))
 }
 
 describe('AC11.01C 前端验收（QA2）', () => {
