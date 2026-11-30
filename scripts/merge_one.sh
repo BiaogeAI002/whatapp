@@ -71,6 +71,19 @@ branch=$(git symbolic-ref --short -q HEAD || true)
 git rev-parse --verify --quiet "$target^{commit}" >/dev/null || fail "$target 不是可解析的 commit"
 target_full=$(git rev-parse "$target^{commit}")
 
+# 契约工件自洽闸（2026-11-30 15:00 教训）：锁、手写件、生成物、平权常量四者不一致的提交
+# 不许合。`82f5606` 就是被「有验收结论、超 10 分钟」放行进来的：锁 205→208，却没重生成
+# `schema.d.ts`、也没跟 `test_handwritten_422_parity` 的封存常量，main 当场 red。
+# 这里查的是候选提交自己的树（git show），与工作树无关，也不建库，约 1 秒。
+artifacts_check="$repo/scripts/check-contract-artifacts.py"
+if [ -f "$artifacts_check" ]; then
+  if ! TMPDIR=/var/tmp "${PYTHON:-python3}" "$artifacts_check" "$target_full"; then
+    fail "契约工件不自洽（见上面 CONTRACT_ARTIFACTS 输出）：$target_full 不许合并；先补生成物/常量再交"
+  fi
+else
+  echo "CONTRACT_ARTIFACTS: SKIP（缺 $artifacts_check）" >&2
+fi
+
 # 已被替换的旧 tip：动手前硬拒绝（2026-11-28 两次把作废 tip 合进 main：
 #   3c3c41d 合了 bf5d6be、d3e2d0b 合了 054bc1d）。
 # 不是窗口问题——队列里留着死 SHA，靠人记「只认最后确认的那个」没用，这里直接查表。
