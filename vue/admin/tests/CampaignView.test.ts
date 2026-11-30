@@ -928,6 +928,9 @@ describe('CampaignView 状态流转控制', () => {
   })
 
   it('resume 成功后行内 scheduled_at 跟随响应更新（naive UTC 按北京时间展示）', async () => {
+    // 宿主机可能是 UTC；固定 TZ 让页面渲染与期望值都落在北京时间。
+    vi.stubEnv('TZ', 'Asia/Shanghai')
+    try {
     // 后端返回 naive UTC（不带时区后缀）；期望值在测试里用同款 Intl 从同一时刻独立算出。
     const original = '2026-12-02T09:00:00'
     const updated = '2026-12-03T10:30:00'
@@ -982,6 +985,9 @@ describe('CampaignView 状态流转控制', () => {
       firstRow().find('[data-test="campaign-scheduled-at"]').text(),
     ).toBe(updatedText)
     expect(wrapper.text()).not.toContain(originalText)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('缺少 messages.send 时 paused 行不渲染恢复按钮与提示', async () => {
