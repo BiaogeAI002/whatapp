@@ -9,18 +9,25 @@ from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app import db
 from app.core.config import Settings
 from app.core.errors import (
     AUTH_REQUIRED,
+    IDEMPOTENCY_CONFLICT,
     RATE_LIMITED,
     RESOURCE_NOT_FOUND,
+    STATE_CONFLICT,
+    VALIDATION_FAILED,
 )
+from app.modules.identity.models import Membership
 from app.modules.identity.services.common import ServiceError, iso, now
 from app.modules.web_support.models import (
     VisitorConversation,
     VisitorMessage,
+    VisitorReadCursor,
     VisitorSession,
     VisitorTab,
 )
@@ -206,3 +213,300 @@ def resume(
         stored.updated_at = now()
         session.commit()
     return _session_view(row, token)
+
+
+def _conversation_for_session(
+    session: Session,
+    tenant_id: str,
+    conversation_id: str,
+    visitor_session_id: str,
+    *,
+    lock: bool = False,
+) -> VisitorConversation:
+    stmt = select(VisitorConversation).where(
+        VisitorConversation.tenant_id == tenant_id,
+        VisitorConversation.id == conversation_id,
+        VisitorConversation.visitor_session_id == visitor_session_id,
+    )
+    if lock:
+        stmt = stmt.with_for_update()
+    row = session.execute(stmt).scalar_one_or_none()
+    if row is None:
+        raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+    return row
+
+
+def _existing_message(
+    session: Session,
+    tenant_id: str,
+    visitor_session_id: str,
+    client_message_id: str,
+) -> VisitorMessage | None:
+    return session.execute(
+        select(VisitorMessage).where(
+            VisitorMessage.tenant_id == tenant_id,
+            VisitorMessage.sender_type == "visitor",
+            VisitorMessage.sender_id == visitor_session_id,
+            VisitorMessage.client_message_id == client_message_id,
+        )
+    ).scalar_one_or_none()
+
+
+def _apply_visitor_transition(
+    session: Session,
+    conversation: VisitorConversation,
+) -> None:
+    if conversation.status == "waiting":
+        member = (
+            session.get(Membership, (conversation.tenant_id, conversation.assignee_id))
+            if conversation.assignee_id is not None
+            else None
+        )
+        active = member is not None and member.status == "active"
+        conversation.status = "assigned" if active else "open"
+        if not active:
+            conversation.assignee_id = None
+    elif conversation.status == "resolved":
+        conversation.status = "open"
+        conversation.assignee_id = None
+
+
+def _append_visitor_message(
+    session: Session,
+    conversation: VisitorConversation,
+    visitor_session_id: str,
+    client_message_id: str,
+    text: str,
+) -> VisitorMessage:
+    occurred = now()
+    row = VisitorMessage(
+        tenant_id=conversation.tenant_id,
+        conversation_id=conversation.id,
+        sender_type="visitor",
+        sender_id=visitor_session_id,
+        client_message_id=client_message_id,
+        seq=conversation.last_message_seq + 1,
+        body=text,
+        occurred_at=occurred,
+        created_at=occurred,
+        updated_at=occurred,
+    )
+    session.add(row)
+    _apply_visitor_transition(session, conversation)
+    conversation.last_message_seq = row.seq
+    conversation.last_message_at = occurred
+    conversation.version += 1
+    conversation.updated_at = occurred
+    return row
+
+
+def create_inquiry(
+    request,
+    *,
+    client_message_id: str,
+    text: str,
+    settings: Settings | None = None,
+) -> tuple[dict[str, Any], bool]:
+    row, _, resolved = authenticate(request, settings)
+    _hit(f"message:{row.id}", resolved.web_support_public_message_per_minute)
+    tenant_id = row.tenant_id
+    for attempt in range(2):
+        try:
+            with db.session() as session:
+                lock_row = session.get(
+                    VisitorSession,
+                    (tenant_id, row.id),
+                    with_for_update=True,
+                )
+                assert lock_row is not None
+                existing = _existing_message(
+                    session, tenant_id, row.id, client_message_id
+                )
+                if existing is not None:
+                    if existing.body != text:
+                        raise ServiceError(
+                            IDEMPOTENCY_CONFLICT, _CONFLICT_TEXT, status_code=409
+                        )
+                    conversation = session.get(
+                        VisitorConversation,
+                        (tenant_id, existing.conversation_id),
+                    )
+                    assert conversation is not None
+                    return {
+                        "conversation": _conversation_view(conversation),
+                        "message": _message_view(existing),
+                    }, False
+                latest = session.execute(
+                    select(VisitorConversation)
+                    .where(
+                        VisitorConversation.tenant_id == tenant_id,
+                        VisitorConversation.visitor_session_id == row.id,
+                    )
+                    .order_by(
+                        VisitorConversation.created_at.desc(),
+                        VisitorConversation.id.desc(),
+                    )
+                    .limit(1)
+                ).scalar_one_or_none()
+                created = latest is None or latest.status == "closed"
+                if created:
+                    occurred = now()
+                    conversation = VisitorConversation(
+                        tenant_id=tenant_id,
+                        id=str(uuid.uuid4()),
+                        visitor_session_id=row.id,
+                        publication_id=None,
+                        previous_conversation_id=(
+                            latest.id if latest is not None else None
+                        ),
+                        assignee_id=None,
+                        status="open",
+                        last_message_seq=0,
+                        last_message_at=None,
+                        created_at=occurred,
+                        updated_at=occurred,
+                    )
+                    session.add(conversation)
+                    session.flush()
+                else:
+                    conversation = session.execute(
+                        select(VisitorConversation)
+                        .where(
+                            VisitorConversation.tenant_id == tenant_id,
+                            VisitorConversation.id == latest.id,
+                        )
+                        .with_for_update()
+                    ).scalar_one()
+                message = _append_visitor_message(
+                    session, conversation, row.id, client_message_id, text
+                )
+                session.commit()
+                return {
+                    "conversation": _conversation_view(conversation),
+                    "message": _message_view(message),
+                }, created
+        except IntegrityError:
+            if attempt == 1:
+                raise
+    raise RuntimeError("unreachable")
+
+
+def list_messages(
+    request,
+    conversation_id: str,
+    *,
+    after_seq: int,
+    limit: int,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    row, _, _ = authenticate(request, settings)
+    with db.session() as session:
+        conversation = _conversation_for_session(
+            session, row.tenant_id, conversation_id, row.id
+        )
+        rows = list(
+            session.execute(
+                select(VisitorMessage)
+                .where(
+                    VisitorMessage.tenant_id == row.tenant_id,
+                    VisitorMessage.conversation_id == conversation_id,
+                    VisitorMessage.seq > after_seq,
+                )
+                .order_by(VisitorMessage.seq, VisitorMessage.id)
+                .limit(limit + 1)
+            ).scalars()
+        )
+        more = len(rows) > limit
+        visible = rows[:limit]
+        return {
+            "conversation": _conversation_view(conversation),
+            "messages": [_message_view(item) for item in visible],
+            "next_after_seq": visible[-1].seq if more and visible else None,
+        }
+
+
+def post_message(
+    request,
+    conversation_id: str,
+    *,
+    client_message_id: str,
+    text: str,
+    settings: Settings | None = None,
+) -> tuple[dict[str, Any], bool]:
+    row, _, resolved = authenticate(request, settings)
+    _hit(f"message:{row.id}", resolved.web_support_public_message_per_minute)
+    tenant_id = row.tenant_id
+    for attempt in range(2):
+        try:
+            with db.session() as session:
+                conversation = _conversation_for_session(
+                    session, tenant_id, conversation_id, row.id, lock=True
+                )
+                existing = _existing_message(
+                    session, tenant_id, row.id, client_message_id
+                )
+                if existing is not None:
+                    if existing.body != text:
+                        raise ServiceError(
+                            IDEMPOTENCY_CONFLICT, _CONFLICT_TEXT, status_code=409
+                        )
+                    return _message_view(existing), False
+                if conversation.status == "closed":
+                    raise ServiceError(
+                        STATE_CONFLICT,
+                        "已关闭会话不能继续回复",
+                        status_code=409,
+                    )
+                message = _append_visitor_message(
+                    session, conversation, row.id, client_message_id, text
+                )
+                session.commit()
+                return _message_view(message), True
+        except IntegrityError:
+            if attempt == 1:
+                raise
+    raise RuntimeError("unreachable")
+
+
+def mark_read(
+    request,
+    conversation_id: str,
+    *,
+    through_seq: int,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    row, _, resolved = authenticate(request, settings)
+    _hit(f"read:{row.id}", resolved.web_support_public_read_per_minute)
+    with db.session() as session:
+        conversation = _conversation_for_session(
+            session, row.tenant_id, conversation_id, row.id, lock=True
+        )
+        if through_seq > conversation.last_message_seq:
+            raise ServiceError(
+                VALIDATION_FAILED,
+                "through_seq 超出会话当前最大 seq",
+                status_code=422,
+            )
+        cursor = session.execute(
+            select(VisitorReadCursor)
+            .where(
+                VisitorReadCursor.tenant_id == row.tenant_id,
+                VisitorReadCursor.conversation_id == conversation_id,
+                VisitorReadCursor.visitor_session_id == row.id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if cursor is None:
+            cursor = VisitorReadCursor(
+                tenant_id=row.tenant_id,
+                id=str(uuid.uuid4()),
+                conversation_id=conversation_id,
+                visitor_session_id=row.id,
+                read_seq=through_seq,
+            )
+            session.add(cursor)
+        else:
+            cursor.read_seq = max(cursor.read_seq, through_seq)
+            cursor.version += 1
+        session.commit()
+        return {"read_seq": cursor.read_seq}
