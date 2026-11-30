@@ -616,6 +616,14 @@ def _claim_next_connection_job(
             REMOTE_DELETE_KIND,
         }:
             # 过期 running / worker 死亡：绝不再调一次 provider；远端回收结果不可验证。
+            if run.kind == REMOTE_DELETE_KIND:
+                # 已领取且可能已调用 provider：收束为 unknown 前同一事务记审计。
+                _record_remote_delete_audit(
+                    session,
+                    run,
+                    outcome="unknown",
+                    capability=_remote_delete_capability(session, connection),
+                )
             _fail_connection_job(
                 run,
                 current=current,
@@ -820,6 +828,9 @@ def _record_remote_delete_audit(
 ) -> None:
     """只在实际调用 provider 删除的终态写审计；守卫失败不写。"""
 
+    # 发起成员已删除时审计 actor 外键无法满足：明确跳过，不伪造 system actor。
+    if session.get(Membership, (run.tenant_id, run.initiator_id)) is None:
+        return
     audit.record_tenant_audit(
         session,
         tenant_id=run.tenant_id,
