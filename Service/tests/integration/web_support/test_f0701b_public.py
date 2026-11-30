@@ -368,3 +368,23 @@ def test_error_responses_carry_no_store(client, public_setup, monkeypatch):
     )
     assert closed.status_code == 404
     assert closed.headers["Cache-Control"] == "private, no-store"
+
+
+def test_site_mismatch_beats_body_validation(client, public_setup, db_engine):
+    """站点判断必须早于 body 校验：错站点 + 非法字段仍是 404，且零写入。
+
+    requestBody 改由 pydantic 模型声明后，站点守卫放在依赖里（依赖先于
+    FastAPI 求解请求体执行），这条用例锁住该顺序不被后续重构反转。
+    """
+
+    bad = client.post(
+        "/public/visitor-sessions",
+        json={"site_slug": "not-configured", "tab_id": "not-a-uuid"},
+        headers=ORIGIN,
+    )
+    assert bad.status_code == 404, bad.text
+    assert bad.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+    with db.session() as session:
+        assert session.execute(
+            select(func.count()).select_from(VisitorSession)
+        ).scalar_one() == 0

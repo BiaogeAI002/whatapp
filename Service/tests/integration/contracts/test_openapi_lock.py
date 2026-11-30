@@ -550,11 +550,12 @@ def test_public_surface_declares_error_envelopes_and_session_body():
         runtime = lock["paths"][path][method]
         hand = handwritten["paths"][path][method]
         for status in (401, 404, 409, 422, 429):
-            schema = runtime["responses"][status]["content"]["application/json"]["schema"]
+            key = str(status)
+            schema = runtime["responses"][key]["content"]["application/json"]["schema"]
             assert schema == {"$ref": error_body}, (path, status, schema)
-            assert hand["responses"][status] == {
+            assert hand["responses"][key] == {
                 "$ref": f"#/components/responses/Err{status}"
-            }, (path, status, hand["responses"][status])
+            }, (path, status, hand["responses"][key])
 
     # 签发端点必须有 requestBody，且两端都指向 VisitorSessionCreate。
     runtime_issue = lock["paths"]["/public/visitor-sessions"]["post"]
