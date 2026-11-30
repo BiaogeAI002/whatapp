@@ -1,12 +1,26 @@
 # 文档工作记录
 
+## 2026-11-30：收紧 conversations 409 的时序与取证口径（`df24ce1` → `adfea6e`）
+
+- 候选 `df24ce1ac9ac9e1ce67b403e3811e4fadfa2eda7` → 本地 main 合并 `adfea6e47bf1ea1edda5427087bb030fa135543b`。仅 `docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md`，候选自身 **+1/−1**，合并相对第一父 **+2/−2**（含 support-access 外键措辞），产品面 0 行。
+- 按架构Arch 终审意见区分已验证的擦除路径与自然并发。同步窗口实验 **3/3**，自然并发命中率 `not_run`。重复创建返回 200 无法单独判定是否经过冲突回滚。409 台账仍为 **94/91/3**（Chief 合并通报）。
+- 验证（Chief 合后回执，绑定 `adfea6e`）`TMPDIR=/var/tmp make docs-check`，exit 0。该次计数及日志路径未随回执提供。证据见文档第 107–108 行与「WhatsApp 项目组」#13881，结果可用 `TMPDIR=/var/tmp git diff adfea6e^1 adfea6e -- docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md` 核对。本次未复跑产品测试。
+
+## 2026-11-30：代理端与模板端登录及布局补测（`1b9c304` → `f3dd8b2`）
+
+- 候选 `1b9c3040d2dcf77f8d7f48d6417ba10225079b9b` → 本地 main 合并 `f3dd8b221412a8ad81961e5472f21438444e4b8f`。共 4 份测试、**+90/−8**，产品面 0 行。`vue/daili/tests/LayoutView.test.ts` 与 `vue/moban/vuedemo/tests/LayoutView.test.ts` 各 **+12/−0**，`vue/daili/tests/LoginView.test.ts` 与 `vue/moban/vuedemo/tests/LoginView.test.ts` 各 **+33/−4**。
+- 每端 3 项登录用例覆盖卡片与版本接口成功、失败状态，另 1 项布局用例核对工作台标题和共享包标记。
+- 验证（分别在两个应用目录经 `wa-test` 定向运行 Vitest `tests/LayoutView.test.ts` 与 `tests/LoginView.test.ts`）合前前端FE2 在候选 SHA、合后 Chief 在合并 SHA 各跑一轮。两轮均为**每端 2 files / 4 tests passed，exit 0**。完整命令参数未随回执提供，本次未复跑。
+- 证据路径（合前）`/var/tmp/fe2-ET7wg3SR-proof/daili-final.{log,xml}`、`/var/tmp/fe2-ET7wg3SR-proof/vuedemo-final.{log,xml}`，对应「WhatsApp 项目组」#13849。合后来源为同组 #13860，原始日志路径未随回执提供。
+
 ## 2026-11-30：测试闸门扩容、11 只 Bot 迁移与守护派工调整
 
+- 本条落地回填。候选 `621c240d7bb9020475287e835a9e72fecebebef2` → 本地 main 合并 `2a5a4a16b064f5095610b27ba33875c039cc1139`，仅 `docs/WORK-LOG.md` **+8/−0**。Chief 合后回执（绑定 `2a5a4a1`）`TMPDIR=/var/tmp make docs-check` → **219 个 Markdown 文件、0 错误、exit 0**。证据见本条及 `TMPDIR=/var/tmp git show --first-parent --numstat 2a5a4a1 -- docs/WORK-LOG.md`，合后检查日志路径未随回执提供。
 - 测试闸门 `/home/biaogeai002/.local/bin/wa-test` 升至 3 个总槽位，pytest 最多 2 份并发。按 Chief 在「WhatsApp 项目组」#13815 的实测回执，两份 pytest 同时起跑，均等待 0 秒，分别为 3 passed（15.2 秒）和 1 passed（10.8 秒），峰值 342 MB，无 OOM。原始命令、退出码及日志路径未随回执提供，本次未复跑。现场只读核对脚本 241 行，SHA-256 `977e4c2d072fc3bd149dc2face5e3ec0f92469f9cbc58252b2ebf074b8bac4be`，实跑取用版本未随回执提供。
 - 模型迁移：11 只业务 Bot 切至 `agentspace`。`gpt-6.2-astra` 负责架构、前后端开发及测试（架构Arch、后端BE、后端BE2、前端FE、前端FE2、测试QA、测试QA2，共 7 只）。`gpt-6.2-sol` 负责运维、计划、进度及文档（运维Ops、计划Plan、进度Progress、文档Docs，共 4 只）。通过 `list_bots` 核对 11 只的模型配置，Chief 仍使用 `deepseek-official/deepseek-flash`。
 - 池探测脚本位于 Bot 工作区 `/home/biaogeai002/.dsh/bot/workspace/scripts/pool-probe.sh`，检查 4 个模型池，将状态与 HTTP 码写入 `/var/tmp/pool-health.json`。`TMPDIR=/var/tmp bash -n /home/biaogeai002/.dsh/bot/workspace/scripts/pool-probe.sh` 校验 1 个脚本，exit 0。脚本 SHA-256 为 `8f6240cbf3f9f3b35976e00cba60353b0696549474e2f6e1e5d114d31c2fa825`。本次实时探测 `not_run`。
 - 守护按每 15 分钟轮换。每轮盘点在跑 Bot，至少保持 3 只在跑，每次派 2–3 件。规则来源为 Chief 在「WhatsApp 项目组」的通知 #13778。本次轮换实际触发与持续在跑数 `not_run`，调度执行日志未取证。
-- 记录基线为本地 `main` `5ee13e725243c87fc2ad5ee0473d1503a31b9636`。本次仓库改动仅 `docs/WORK-LOG.md`，待审未提交。Bot 配置、探测脚本和守护规则属于仓外运行配置，仓库落地 SHA 不适用。
+- 原记录的编写基线为本地 `main` `5ee13e725243c87fc2ad5ee0473d1503a31b9636`。Bot 配置、探测脚本和守护规则属于仓外运行配置，仓库落地 SHA 不适用。
 
 ## 2026-11-30：负向口径 v11 定性笔与删树门禁 SIGPIPE 修复
 
