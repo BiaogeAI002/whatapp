@@ -360,7 +360,7 @@ def current_quota_snapshot(
         )
     ).scalar_one_or_none()
     if bucket is not None:
-        limit = bucket.limit
+        limit: int | None = bucket.limit
         reserved = bucket.reserved
         consumed = bucket.consumed
     else:
