@@ -109,7 +109,7 @@ describe('API07 翻译适配层', () => {
 
     await expect(
       adapter.poll('job-1', { now: () => (clock += 5_000), sleep: async () => {} }),
-    ).rejects.toMatchObject({ code: 'TRANSLATION_POLL_TIMEOUT', status: 504 })
+    ).rejects.toMatchObject({ code: 'TRANSLATION_POLL_TIMEOUT', status: 0 })
   })
 
   it('preserves failed error_code and confirmed_at as the confirmation marker', async () => {

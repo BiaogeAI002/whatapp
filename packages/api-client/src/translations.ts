@@ -102,7 +102,8 @@ export function createTranslationsAdapter(request: TranslationsRequest): Transla
       while (current.status === 'pending' || current.status === 'running') {
         if (!isCurrent()) return current
         if (now() >= deadline) {
-          throw new ApiError('TRANSLATION_POLL_TIMEOUT', '翻译超时，请稍后重试', 504)
+          // 本地轮询超时不是服务端错误，不带 5xx 状态，避免被显示成 HTTP 504。
+          throw new ApiError('TRANSLATION_POLL_TIMEOUT', '本地轮询超时', 0)
         }
         if (intervalMs > 0) await sleep(intervalMs)
         // 等待期间切了消息就不再发请求，也不覆盖界面。

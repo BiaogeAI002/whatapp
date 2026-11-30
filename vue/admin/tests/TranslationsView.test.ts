@@ -207,6 +207,44 @@ describe('翻译页：陈旧响应与幂等', () => {
     expect(wrapper.text()).not.toContain('leaked text')
   })
 
+  it('re-enables the translate button when the message id changes during polling', async () => {
+    let release!: (value: TranslationView) => void
+    const { adapter } = fakeAdapter({
+      async poll() {
+        return new Promise<TranslationView>(resolve => { release = resolve })
+      },
+    })
+    const wrapper = render(adapter)
+    await fill(wrapper)
+
+    const translateButton = button('翻译')!
+    expect(translateButton.disabled).toBe(true)
+
+    // 轮询中操作员改了消息 ID：结果作废，按钮必须恢复可用。
+    await wrapper.find('[aria-label="消息 ID"]').setValue(OTHER_ID)
+    await flushPromises()
+    expect(button('翻译')!.disabled).toBe(false)
+
+    release(view({ status: 'succeeded', translated_text: 'stale translation' }))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('stale translation')
+    expect(button('翻译')!.disabled).toBe(false)
+  })
+
+  it('shows the raw error_code for a 409 that is not the provider-unavailable code', async () => {
+    const { adapter } = fakeAdapter({
+      async create() {
+        throw new ApiError('TRANSLATION_CONFLICT', '译文状态冲突', 409)
+      },
+    })
+    const wrapper = render(adapter)
+    await fill(wrapper)
+
+    const text = wrapper.find('.translation-error').text()
+    expect(text).toContain('HTTP 409 · TRANSLATION_CONFLICT')
+    expect(text).not.toContain('未配置翻译供应商')
+  })
+
   it('shows an already-confirmed record as confirmed without a confirm button', async () => {
     const { adapter } = fakeAdapter({
       async poll() {

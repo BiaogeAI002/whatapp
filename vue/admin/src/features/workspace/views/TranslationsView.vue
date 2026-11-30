@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ApiError, api, type MessageView } from '@wa/api-client'
 import {
@@ -60,6 +60,9 @@ function isCurrent(messageIdValue: string) {
 
 function describe(caught: unknown) {
   if (caught instanceof ApiError) {
+    if (caught.code === 'TRANSLATION_POLL_TIMEOUT') {
+      return '本地轮询超时：超过 15 秒未到终态，请稍后重试；原文仍可读。'
+    }
     if (caught.code === TRANSLATION_PROVIDER_UNAVAILABLE) {
       return '翻译未启用：当前未配置翻译供应商（DEC07），配置后重试；原文仍可读。'
     }
@@ -69,6 +72,16 @@ function describe(caught: unknown) {
   }
   return caught instanceof Error ? caught.message : '翻译请求失败，请重试。'
 }
+
+// 操作员改消息 ID 就清掉上一轮的展示与禁用态，避免旧状态卡住界面。
+watch(messageId, next => {
+  // 只处理「操作员把消息改成另一条」；发起翻译时的初始输入不能打断 loading。
+  if (!activeMessageId.value || next.trim() === activeMessageId.value) return
+  loading.value = false
+  translation.value = undefined
+  sourceMessage.value = undefined
+  error.value = ''
+})
 
 function reset() {
   sourceMessage.value = undefined
@@ -107,7 +120,8 @@ async function translate() {
     if (!isCurrent(id)) return
     error.value = describe(caught)
   } finally {
-    if (isCurrent(id)) loading.value = false
+    // 陈旧只丢弃结果，不复位 loading 会把按钮永久禁用。
+    loading.value = false
   }
 }
 
