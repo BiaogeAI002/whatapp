@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     message_recovery_delay_seconds: int = 120
     # F06.02C 本地/mock 服务窗（非 provider 认证规则），默认 24 小时。
     template_service_window_hours: int = 24
+    # F11.02 配额预留（DEC09-A）：额度值只走配置，不在代码里写死；None 表示未配置周期桶上限。
+    message_quota_limit: int | None = None
+    quota_reservation_ttl_minutes: int = 60
     message_provider_reconciliation_batch_size: int = 20
     message_provider_reconciliation_retry_seconds: int = 300
     domain_verification_dns_nameservers: str | None = None
