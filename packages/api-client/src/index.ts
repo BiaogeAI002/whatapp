@@ -91,6 +91,8 @@ export {
   type RecipientFilter,
   type CreateCampaignRequest,
   type PatchCampaignRequest,
+  type CampaignReportView,
+  type CampaignRecipientReportView,
   type CampaignView,
   type CampaignContentPresetSnapshotView,
   type CampaignValidationView,

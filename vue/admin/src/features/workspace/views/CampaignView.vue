@@ -5,6 +5,8 @@ import {
   ApiError,
   api,
   type CampaignRecipientPreviewView,
+  type CampaignRecipientReportView,
+  type CampaignReportView,
   type CampaignContentPresetSnapshotView,
   type CampaignValidationView,
   type CampaignView,
@@ -561,6 +563,115 @@ watch(selectedTemplateId, () => {
   else resetBindings(selectedTemplate.value)
 })
 
+/** F11.03 活动报告：14 桶计数 + 收件人明细（游标累加）。 */
+const canReadCampaigns = computed(() => permissions.value.has('campaigns.read'))
+const reportOpen = ref(false)
+const reportCampaign = ref<CampaignView | null>(null)
+const report = ref<CampaignReportView | null>(null)
+const reportLoading = ref(false)
+const reportError = ref('')
+const recipients = ref<CampaignRecipientReportView[]>([])
+const recipientCursor = ref<string | null>(null)
+const recipientStatus = ref<CampaignRecipientReportView['status'] | ''>('')
+const recipientsLoading = ref(false)
+const recipientsError = ref('')
+let reportRequest = 0
+
+const RECIPIENT_STATUSES: Array<CampaignRecipientReportView['status']> = [
+  'pending', 'suppressed', 'queued', 'submitting', 'retry_wait',
+  'accepted', 'delivered', 'read', 'failed', 'unknown', 'cancelled',
+]
+
+const COUNT_GROUPS: Array<{ title: string; keys: Array<keyof CampaignReportView['counts']> }> = [
+  { title: '已选与可投', keys: ['selected', 'eligible'] },
+  { title: '抑制与待处理', keys: ['suppressed', 'pending'] },
+  { title: '进行中', keys: ['queued', 'submitting', 'retry_wait'] },
+  { title: '终态', keys: ['accepted', 'delivered', 'read', 'failed', 'unknown', 'cancelled'] },
+]
+
+/** 口径文案：accepted 不是送达、unknown 不并入失败、completed 不等于全部送达。 */
+const COUNT_LABELS: Record<keyof CampaignReportView['counts'], string> = {
+  selected: '已选 selected',
+  eligible: '可投 eligible',
+  suppressed: '抑制 suppressed',
+  pending: '待处理 pending',
+  queued: '排队中 queued',
+  submitting: '提交中 submitting',
+  retry_wait: '重试等待 retry_wait',
+  accepted: '已接受 accepted（非已送达）',
+  delivered: '已送达 delivered',
+  read: '已读 read',
+  failed: '失败 failed',
+  unknown: '结果未知 unknown（不并入失败）',
+  cancelled: '已取消 cancelled',
+  delivered_total: 'delivered_total（派生值，不是桶）',
+}
+
+function describeReport(caught: unknown) {
+  if (caught instanceof ApiError) {
+    return `HTTP ${caught.status} · ${caught.code} · ${caught.message}${
+      caught.traceId ? ` · trace_id=${caught.traceId}` : ''
+    }`
+  }
+  return caught instanceof Error ? caught.message : '报告读取失败，请重试。'
+}
+
+async function loadReport(id: string) {
+  const request = ++reportRequest
+  reportLoading.value = true
+  reportError.value = ''
+  report.value = null
+  try {
+    const result = await api.getCampaignReport(id)
+    if (request !== reportRequest) return
+    report.value = result.data
+  } catch (caught) {
+    if (request !== reportRequest) return
+    reportError.value = describeReport(caught)
+  } finally {
+    if (request === reportRequest) reportLoading.value = false
+  }
+}
+
+async function loadRecipients(id: string, reset = false) {
+  const request = reportRequest
+  recipientsLoading.value = true
+  recipientsError.value = ''
+  if (reset) {
+    recipients.value = []
+    recipientCursor.value = null
+  }
+  try {
+    const result = await api.listCampaignRecipients(id, {
+      status: recipientStatus.value || undefined,
+      limit: 50,
+      cursor: reset ? undefined : recipientCursor.value ?? undefined,
+    })
+    if (request !== reportRequest) return
+    // 逐页累加；每桶累计数必须与报告的对应桶一致。
+    recipients.value = reset ? result.data : [...recipients.value, ...result.data]
+    recipientCursor.value = result.page.next_cursor ?? null
+  } catch (caught) {
+    if (request !== reportRequest) return
+    recipientsError.value = describeReport(caught)
+  } finally {
+    if (request === reportRequest) recipientsLoading.value = false
+  }
+}
+
+function openReport(row: CampaignView) {
+  reportCampaign.value = row
+  reportOpen.value = true
+  recipientStatus.value = ''
+  void loadReport(row.id)
+  void loadRecipients(row.id, true)
+}
+
+watch(recipientStatus, () => {
+  if (!reportCampaign.value || !reportOpen.value) return
+  void loadRecipients(reportCampaign.value.id, true)
+})
+
 onMounted(() => {
   void load()
 })
@@ -656,6 +767,15 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作" width="260">
           <template #default="{ row }">
+            <el-button
+              v-if="canReadCampaigns"
+              link
+              type="primary"
+              data-test="open-report"
+              @click="openReport(row)"
+            >
+              报告
+            </el-button>
             <el-button
               link
               type="primary"
@@ -854,5 +974,78 @@ onMounted(() => {
         </el-button>
       </template>
     </el-dialog>
+    <el-dialog v-model="reportOpen" title="活动报告" width="min(780px, 96vw)">
+      <el-skeleton v-if="reportLoading" :rows="4" animated data-test="report-loading" />
+      <el-alert
+        v-else-if="reportError"
+        class="report-error"
+        type="error"
+        :title="reportError"
+        :closable="false"
+        show-icon
+      />
+      <el-empty
+        v-else-if="!report"
+        class="report-empty"
+        description="该活动暂无报告数据"
+      />
+      <template v-else>
+        <div class="report-head">
+          <el-tag :type="report.completed ? 'success' : 'info'" data-test="report-completed">
+            {{ report.completed ? '已完成投递流程（不等于全部送达）' : '投递进行中' }}
+          </el-tag>
+          <span data-test="report-delivered-total">
+            delivered_total（派生值）：{{ report.counts.delivered_total }}
+          </span>
+          <span v-if="report.scheduled_at">计划时间 {{ formatScheduledAt(report.scheduled_at) }}</span>
+        </div>
+        <div class="report-groups">
+          <section v-for="group in COUNT_GROUPS" :key="group.title" class="report-group">
+            <h4>{{ group.title }}</h4>
+            <dl>
+              <div v-for="key in group.keys" :key="key" :data-test="'count-' + String(key)">
+                <dt>{{ COUNT_LABELS[key] }}</dt>
+                <dd>{{ report.counts[key] }}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+        <p v-if="report.timeline_truncated" class="report-truncated" data-test="report-truncated">
+          只显示最近 50 条
+        </p>
+        <div class="report-recipients">
+          <el-select v-model="recipientStatus" aria-label="收件人状态筛选" style="width: 200px" clearable>
+            <el-option label="全部状态" value="" />
+            <el-option v-for="status in RECIPIENT_STATUSES" :key="status" :label="status" :value="status" />
+          </el-select>
+          <el-alert
+            v-if="recipientsError"
+            class="report-recipients-error"
+            type="error"
+            :title="recipientsError"
+            :closable="false"
+            show-icon
+          />
+          <el-table :data="recipients" size="small" data-test="recipient-table">
+            <el-table-column prop="contact_id" label="联系人" min-width="220" />
+            <el-table-column prop="status" label="状态" width="120" />
+            <el-table-column prop="eligibility" label="可投性" width="120" />
+            <el-table-column prop="reason_code" label="原因码" width="140" />
+            <el-table-column prop="occurred_at" label="时间" min-width="180" />
+          </el-table>
+          <el-empty v-if="!recipients.length && !recipientsLoading" description="没有符合条件的收件人明细" />
+          <el-button
+            v-if="recipientCursor"
+            class="report-load-more"
+            :loading="recipientsLoading"
+            data-test="load-more-recipients"
+            @click="reportCampaign && loadRecipients(reportCampaign.id)"
+          >
+            加载更多
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
+
   </section>
 </template>
