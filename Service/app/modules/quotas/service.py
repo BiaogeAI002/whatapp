@@ -274,6 +274,35 @@ def rollback(
     )
 
 
+def mark_reconciliation_required(
+    session: Session,
+    *,
+    tenant_id: str,
+    operation_id: str,
+    metric: str = MESSAGES_METRIC,
+) -> bool:
+    """unknown 结算：只把预留转对账，保留 bucket.reserved。
+
+    provider 结果未知时消息可能已经送达；释放额度会让同一条消息再花一次，
+    因此不碰桶计数，由人工/对账流程凭可信事实再决定 consumed 或 released。
+    """
+
+    reservation = session.execute(
+        select(QuotaReservation)
+        .where(
+            QuotaReservation.tenant_id == tenant_id,
+            QuotaReservation.metric == metric,
+            QuotaReservation.operation_id == operation_id,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if reservation is None or reservation.status != "reserved":
+        return False
+    reservation.status = "reconciliation_required"
+    reservation.version += 1
+    return True
+
+
 def quota_snapshot(
     session: Session,
     *,

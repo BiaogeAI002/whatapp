@@ -174,6 +174,42 @@ def test_rollback_and_commit_move_bucket_without_leak(db_engine, make_tenant):
     assert bucket.consumed == 1
 
 
+def test_unknown_settlement_keeps_reserved_until_reconciliation(db_engine, make_tenant):
+    """unknown 只转对账：桶计数不动，commit/rollback 都不能绕过对账。"""
+
+    tenant = make_tenant()
+    op_id = str(uuid.uuid4())
+    with Session(db_engine) as session:
+        quotas.reserve(
+            session,
+            tenant_id=tenant["id"],
+            operation_id=op_id,
+            settings=_settings(limit=5),
+        )
+        assert (
+            quotas.mark_reconciliation_required(
+                session, tenant_id=tenant["id"], operation_id=op_id
+            )
+            is True
+        )
+        # 重复标记是空操作；也绝不退化成 released。
+        assert (
+            quotas.mark_reconciliation_required(
+                session, tenant_id=tenant["id"], operation_id=op_id
+            )
+            is False
+        )
+        assert quotas.rollback(session, tenant_id=tenant["id"], operation_id=op_id) is False
+        assert quotas.commit(session, tenant_id=tenant["id"], operation_id=op_id) is False
+        session.commit()
+
+    bucket = _bucket(db_engine, tenant["id"])
+    assert bucket is not None
+    assert (bucket.reserved, bucket.consumed) == (1, 0)
+    statuses = {row.operation_id: row.status for row in _reservations(db_engine, tenant["id"])}
+    assert statuses == {op_id: "reconciliation_required"}
+
+
 def test_two_concurrent_requests_cannot_oversell_last_unit(db_engine, make_tenant):
     tenant = make_tenant()
     seed_id = str(uuid.uuid4())

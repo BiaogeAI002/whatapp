@@ -61,6 +61,9 @@ from app.modules.identity.repository import permissions
 from app.modules.identity.services.common import ServiceError
 from app.modules.message_templates.models import MessageTemplate
 from app.modules.quotas.service import commit as quota_commit
+from app.modules.quotas.service import (
+    mark_reconciliation_required as quota_mark_reconciliation_required,
+)
 from app.modules.quotas.service import reserve_with_retry as quota_reserve
 from app.modules.quotas.service import rollback as quota_rollback
 
@@ -1216,8 +1219,20 @@ def _reservation_release(
     message_id: str,
     target: str,
 ) -> None:
-    settle = quota_commit if target == "consumed" else quota_rollback
-    settle(session, tenant_id=tenant_id, operation_id=message_id)
+    """按消息终态结算预留；unknown 只转对账、绝不释放额度。"""
+
+    if target == "consumed":
+        quota_commit(session, tenant_id=tenant_id, operation_id=message_id)
+    elif target == "released":
+        quota_rollback(session, tenant_id=tenant_id, operation_id=message_id)
+    elif target == "reconciliation_required":
+        quota_mark_reconciliation_required(
+            session,
+            tenant_id=tenant_id,
+            operation_id=message_id,
+        )
+    else:
+        raise ValueError(f"unsupported quota settlement target: {target!r}")
 
 
 def _campaign_media_claim_denial(
