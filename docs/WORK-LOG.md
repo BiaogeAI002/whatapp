@@ -1,5 +1,14 @@
 # 文档工作记录
 
+## 2026-11-30：负向口径 v11 定性笔与删树门禁 SIGPIPE 修复
+
+- 范围：以下五笔按落地顺序记（`ef3dc25`、`a4a962a` 的改动面按 `git show --numstat` 或相对第一父 `git diff` 实测）。六行现行值以 `@ fced49c` 的 v11 现跑为准（`401 199/199/0`、`403 191/191/0`、`404 128/124/4`、`409 94/91/3`、`422 182/182/0`、`428 40/40/0`）；本文只记各笔自身验证，不把不同轮次相加。
+- **`2c9da1f`（措辞修正）**：`docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md` **+3/−3**、`docs/quality/negative-coverage-qualified.json` **+1/−1**，产品面 0 行。`§0.4` 的「同事务自读」改为「提交后另开会话自读」，台账 `sha256` 同步为 `3f492a7b…e88`（落盘实测同一值）。验证：扫描器 [exit 0](</var/tmp/arch-qualified-wording-2c9da1f-scan.log>)（六行见上，三栏 404 `124/4/0`、409 `92/2/1`）；`docs-check` [exit 0](</var/tmp/arch-qualified-wording-2c9da1f-docs.log>)（219 md / 615 links / 267 trace_paths，缺失与错误 0，卷校验 PASS）。产品测试与远端 CI `not_run`。
+- **`ef3dc25`（404 四格逐格定性）**：同文件 **+11/−5**。`§0.4` 按三类机制写明行号与依据——会话租户不变量（`GET /domains`、`POST /settings/branding/defaults`）、提交后另开会话自读（`POST /contact-imports/manual`）、字面量实参恒命中固定注册表（`POST /tenants`）。六行与 gap **一个数没变**，只写「不可构造 + 机制」，不写「已覆盖」。验证：合后两套 `docs-check` 由 Chief 复跑 exit 0（本节不另记数）。
+- **`36b3d9a`（删树门禁 SIGPIPE 修复）**：`scripts/remove_worktree.sh` **+8/−2**、`scripts/tests/test_worktree_register_reader.py` **+60/−0**。登记判据把 `git worktree list --porcelain | grep -qx` 改为先取完整输出、在 here-string 里逐行精确相等（不用子串、不写 `|| true`）。验证（测试QA 合后独立树，跑前跑后 `dirty=0`）：`wa-test` 跑单测 [Ran 8 tests in 1.226s / OK / exit 0](</var/tmp/qa-post-gate-xMfwLLvo/unittest.log>)，pytest [JUnit tests=11 failures=0 errors=0 skipped=0](</var/tmp/qa-post-gate-xMfwLLvo/junit.xml>)，exit 0（8 个测试方法 + 3 个 subtests，XML 为 8 个 testcase）。长于 6000 条的 porcelain 列表中靠前已登记树放行、未登记路径仍拒绝；未真实删树。
+- **`a4a962a`（真合并提交）**：父 `36b3d9a` + `ef052bd`，相对第一父 `docs/quality/NEGATIVE-COVERAGE-STATUS-CRITERIA.md` **+3/−3**，产品面 0 行。内容是把 `POST /conversations` 的 409 由「产品面不可构造」改判为**竞态可达**（依据 `privacy/erase_database.py` 的 `delete(Conversation)`），并补 support-access 与 file-uploads 的行号依据；409 仍 `94/91/3`。落地 `ef052bd` 自此成为 main 祖先，删树判据按祖先放行。
+- **`79c3316`（登记册）**：`docs/delivery/WORKTREE-REGISTER.md` **+4/−0**，只追加一行 `docs-404-mechanisms` 的机读绝对路径（覆写规则同上）。验证：两套 `docs-check` 由 Chief 复跑 exit 0（219/615/267、卷校验 PASS），结果用于放行清理该嵌套树，未删任何 ref。
+
 ## 2026-11-29：零点后七笔定向回归——文件保留、下载工件与导出轮询
 
 - 范围：`TMPDIR=/var/tmp git log --first-parent --oneline 9232c20..e83486c` 共 7 笔，以下按落地顺序列候选 → 本地 main。改动量按落地提交相对第一父提交核算，全部只改单测，未推 origin。每个计数只描述该次单文件运行，不将多次运行相加。
