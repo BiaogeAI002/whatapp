@@ -98,6 +98,7 @@ ADMIN_PERMISSIONS = frozenset(
         "api_usage.read",
         "audit.read",
         "jobs.read",
+        "usage.read",
         "jobs.cancel",
         "jobs.retry",
         "privacy.review",

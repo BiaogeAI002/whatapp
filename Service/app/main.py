@@ -37,6 +37,7 @@ from app.modules.notifications.api import router as notifications_router
 from app.modules.platform_jobs.api import router as platform_jobs_router
 from app.modules.privacy.api import router as privacy_router
 from app.modules.quick_replies.api import router as quick_replies_router
+from app.modules.quotas.api import router as quotas_router
 from app.modules.runtime_logs.api import router as runtime_logs_router
 from app.modules.settings.api import router as settings_router
 from app.modules.translations.api import router as translations_router
@@ -107,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router, prefix="/api/v1")
     app.include_router(runtime_logs_router, prefix="/api/v1")
     app.include_router(quick_replies_router, prefix="/api/v1")
+    app.include_router(quotas_router, prefix="/api/v1")
     app.include_router(web_support_router, prefix="/api/v1")
     app.include_router(developer_router, prefix="/api/v1")
     app.include_router(files_router, prefix="/api/v1")

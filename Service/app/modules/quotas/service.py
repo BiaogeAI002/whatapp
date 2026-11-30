@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.modules.conversations.models import QuotaBucket, QuotaReservation
-from app.modules.identity.services.common import ServiceError
+from app.modules.identity.services.common import ServiceError, iso
 
 MESSAGES_METRIC = "messages"
 
@@ -336,4 +336,44 @@ def quota_snapshot(
         "reserved": bucket.reserved,
         "consumed": bucket.consumed,
         "remaining": max(0, bucket.limit - bucket.reserved - bucket.consumed),
+    }
+
+
+def current_quota_snapshot(
+    session: Session,
+    *,
+    tenant_id: str,
+    settings: Settings | None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """F17.01-A 只读快照：有桶取桶，无桶按配置给出「有配置未落桶」视图。
+
+    `remaining` 严格等于 `limit - reserved - consumed`，不做 clamp；无任何写入。
+    """
+
+    start = period_start(now)
+    bucket = session.execute(
+        select(QuotaBucket).where(
+            QuotaBucket.tenant_id == tenant_id,
+            QuotaBucket.metric == MESSAGES_METRIC,
+            QuotaBucket.period_start == start,
+        )
+    ).scalar_one_or_none()
+    if bucket is not None:
+        limit = bucket.limit
+        reserved = bucket.reserved
+        consumed = bucket.consumed
+    else:
+        # 桶在发送时惰性创建：首条发送前是「有配置无桶」，不能冒充未配置。
+        limit = _limit_for(settings, MESSAGES_METRIC)
+        reserved = 0
+        consumed = 0
+    return {
+        "metric": MESSAGES_METRIC,
+        "period_start": iso(start),
+        "configured": limit is not None,
+        "limit": limit,
+        "reserved": reserved,
+        "consumed": consumed,
+        "remaining": None if limit is None else limit - reserved - consumed,
     }
