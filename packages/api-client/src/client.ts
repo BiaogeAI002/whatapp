@@ -386,6 +386,10 @@ export interface NotificationLogQuery {
 }
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
+export type CampaignReportView = components['schemas']['CampaignReportView']
+export type CampaignRecipientReportView = components['schemas']['CampaignRecipientReportView']
+export type CampaignRecipientListEnvelope = components['schemas']['ListEnvelope_CampaignRecipientReportView_']
+
 export type OrganizationListEnvelope = components['schemas']['ListEnvelope_OrganizationView_']
 export type MemberListEnvelope = components['schemas']['ListEnvelope_MemberView_']
 export type RoleListEnvelope = components['schemas']['ListEnvelope_RoleView_']
@@ -1304,6 +1308,23 @@ export class ApiClient {
   getCampaign(id: string): Promise<Envelope<CampaignView>> {
     return this.request<Envelope<CampaignView>>(
       `/api/v1/campaigns/${encodeURIComponent(id)}`,
+    )
+  }
+
+  /** F11.03 报告：14 桶计数 + 时间线；delivered_total 为派生值，completed 表示已无待投递。 */
+  getCampaignReport(id: string): Promise<Envelope<CampaignReportView>> {
+    return this.request<Envelope<CampaignReportView>>(
+      `/api/v1/campaigns/${encodeURIComponent(id)}/report`,
+    )
+  }
+
+  /** 收件人明细：status 十一个允许值，游标分页，信封第三个键是 page。 */
+  listCampaignRecipients(
+    id: string,
+    input: { status?: CampaignRecipientReportView['status']; limit?: number; cursor?: string } = {},
+  ): Promise<CampaignRecipientListEnvelope> {
+    return this.request<CampaignRecipientListEnvelope>(
+      `/api/v1/campaigns/${encodeURIComponent(id)}/recipients${observationQueryString(input)}`,
     )
   }
 
