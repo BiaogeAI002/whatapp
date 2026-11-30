@@ -31,6 +31,7 @@
 | DEC16 | 已批准 | 任意 tenant-private File 的私有下载策略 | Contact Import 原始文件要求 `files.read + contacts.import + contacts.pii.read`；Export File 继续按 owning dataset 重验 `contacts.import` 或 `contacts.read`/PII；ticket 60 秒并绑定同 member/M auth session | 产品/安全负责人 | F20.02-B2A、API20、F20/F10 文件页面 |
 | DEC07-B | 部分批准（Chief 按最小可逆口径代理拍板） | 翻译通道供应商接入范围 | 只接 mock 供应商：不接真实合同、不对外暴露、不写死任何 key；真实供应商留 adapter 空位；出问题可整片回滚 | Chief（代理） | F07.03 |
 | DEC08-A | 部分批准（最小子集） | 公开访客身份的最小子集 | 只实现 `POST /public/visitor-sessions` 的签发/复用 V 令牌，**默认开关关闭、不对外暴露**；公开页、订阅、条件互动仍 pending | Chief（代理） | T09、T10-A2 |
+| DEC08-B | 部分批准（最小闭环，2026-12-01） | 公开访客咨询最小闭环（F07.01-B / AC07.01） | 只开放 6 条 `/public/*`：会话签发/轮换、咨询首条、访客消息读取/发送、访客 read；`WEB_SUPPORT_PUBLIC_ENABLED` 默认 `false`，**开启需用户明示，本片只保证开关存在且关闭时 404 零写入**；单配置站点、Bearer V、无 Cookie、无 provider/计费/通知/分析；公开页、订阅、邀请、信息流互动仍 pending | Chief（代理） | T09、F07.01-B |
 | DEC09-A | 部分批准（最小可逆） | 配额预留实现口径 | 配额预留用现有周期桶作原语，额度值走配置、无硬编码；不新增对外端点、不接计费、不绑供应商；错误码复用既有 409/422；可整片回滚 | Chief（代理） | F11.02 |
 | DEC05-A | 部分批准（可配置、待业务确认） | 分析事件保留窗 | `ANALYTICS_EVENT_RETENTION_DAYS` 默认 180 天、可配置；超窗 `unique_visitors` 必须返回 `unavailable[{metric,reason}]`，不许返回 0 冒充 | Chief（代理） | T10 |
 

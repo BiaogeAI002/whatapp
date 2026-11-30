@@ -70,7 +70,7 @@ Python 路线固定使用：`Service/app/core/`、`Service/app/modules/<domain>/
 
 本地私聊键为 tenant+connection+contact，首条发送前 external_chat_id 可为空；官方事件补齐可信外部 ID。首次消息和营销 worker 共用 ensure_conversation + message policy，建空线程不打开官方服务窗口。
 
-访客以短期必要 resume Cookie 复用本站 session，各 tab 有独立 V；分析身份使用仅同意后才设置的独立 Cookie。tab 心跳汇总在线，PV 通过耐久 page_view 统计，UV 只在同意及可计算保留窗内去重；不使用设备指纹填补跨 tab 限制。
+访客以短期必要 resume Cookie 复用本站 session，各 tab 有独立 V；分析身份使用仅同意后才设置的独立 Cookie。tab 心跳汇总在线，PV 通过耐久 page_view 统计，UV 只在同意及可计算保留窗内去重；不使用设备指纹填补跨 tab 限制。F07.01-B 最小闭环按 API07 只发 Bearer V、不设 Cookie；Cookie 复用、心跳与分析身份属 T09/T10。
 
 对管理 API、worker、socket、统计和文件访问使用同一授权库；停用/角色变化发失效事件。审计写入与高风险业务变更在同一事务或可靠 Outbox 中，失败不得静默丢失。
 
