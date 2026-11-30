@@ -1,6 +1,6 @@
 """Delete Contact domain content and persist a PII-free tombstone."""
 
-from sqlalchemy import delete, or_, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.modules.connections.models import ConnectionEventInbox
@@ -19,10 +19,12 @@ from app.modules.conversations.models import (
     MessageReceipt,
     MessageReconciliationRecord,
 )
+from app.modules.identity.models import JobRun
 from app.modules.identity.services.common import now
 from app.modules.keywords.models import KeywordHit
 from app.modules.privacy.erase_data import ErasePlan
 from app.modules.privacy.models import PrivacyRequest
+from app.modules.translations.models import TranslationJob
 
 _REDACTED_REASON = "[redacted after privacy erase]"
 _INBOX_PAYLOAD = {"redacted": "privacy_erase-v1"}
@@ -58,6 +60,8 @@ def erase_contact_database(
     )
     counts["messages"] = 0
     counts["message_reconciliation_records"] = 0
+    counts["translations"] = 0
+    counts["translation_job_runs"] = 0
     if message_ids:
         session.execute(
             delete(MessagePolicyCheck).where(
@@ -100,6 +104,45 @@ def erase_contact_database(
                 )
             )
         )
+        # F07.03 翻译行引用 messages(tenant_id,id) 且无级联；必须先删，
+        # 否则带翻译的消息擦除会撞 ER 1451（F21.03-B2 阻塞级）。
+        translation_ids = list(
+            session.execute(
+                select(TranslationJob.id).where(
+                    TranslationJob.tenant_id == tenant_id,
+                    TranslationJob.message_id.in_(message_ids),
+                )
+            ).scalars()
+        )
+        counts["translations"] = _result_count(
+            session.execute(
+                delete(TranslationJob).where(
+                    TranslationJob.tenant_id == tenant_id,
+                    TranslationJob.message_id.in_(message_ids),
+                )
+            )
+        )
+        # 只删翻译行会把 pending/running 的 JobRun 留成孤儿，worker 永远卡在队首；
+        # 同一擦除事务把它们置 failed/RESOURCE_ERASED（succeeded/failed 历史不动）。
+        if translation_ids:
+            counts["translation_job_runs"] = _result_count(
+                session.execute(
+                    update(JobRun)
+                    .where(
+                        JobRun.tenant_id == tenant_id,
+                        JobRun.kind == "translation",
+                        JobRun.resource_id.in_(translation_ids),
+                        JobRun.status.in_(("pending", "running")),
+                    )
+                    .values(
+                        status="failed",
+                        error_code="RESOURCE_ERASED",
+                        processed=1,
+                        failed=1,
+                        lease_until=None,
+                    )
+                )
+            )
         counts["messages"] = _result_count(
             session.execute(
                 delete(Message).where(

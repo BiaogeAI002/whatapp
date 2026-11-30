@@ -41,6 +41,13 @@ class TranslationJob(Base, TenantIDMixin, IDMixin):
     error_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (
         UniqueConstraint("tenant_id", "job_id", name="uq_translation_jobs_job"),
+        UniqueConstraint(
+            "tenant_id",
+            "message_id",
+            "source_channel",
+            "target_locale",
+            name="uq_translation_jobs_natural_key",
+        ),
         CheckConstraint(
             "CAST(status AS BINARY) IN "
             "(CAST('pending' AS BINARY), CAST('running' AS BINARY), "
@@ -50,6 +57,11 @@ class TranslationJob(Base, TenantIDMixin, IDMixin):
         CheckConstraint(
             "CAST(source_channel AS BINARY) IN (CAST('whatsapp' AS BINARY))",
             name="chk_translation_jobs_source_channel",
+        ),
+        Index(
+            "ix_translation_jobs_tenant_message",
+            "tenant_id",
+            "message_id",
         ),
         Index(
             "ix_translation_jobs_tenant_created",
