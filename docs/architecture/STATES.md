@@ -210,6 +210,11 @@ not_granted -> granted 需明确同意事件，递增 consent_version 并设置�
 key 创建 active；用户撤销或轮换到期 -> revoked；expires_at 到期 -> expired。revoked/expired 不重新启用，生成新 key。数据库不存可还原原 secret。
 
 T05-A 只启用 key 生命周期和 K `connections.read`：轮换原子替换 prefix/hash 并使旧 secret 立即失效；认证读取时发现到期会物化 expired。K 请求必须单身份使用 `X-API-Key`，与 M Cookie 同时出现即拒绝。
+F17.02-A 只读配额快照不新增、不迁移任何预留状态：`GET /quota` 只读当前周期桶的
+`limit/reserved/consumed`，其中 `reserved` 含 `reconciliation_required` 的在途占用，
+`remaining=limit-reserved-consumed`；读取不 resolve/commit/release、不建桶、不改状态。
+`reconciliation_required` 仍是预留的在途状态，未知发送在人工或可信回执结算前不得当已释放
+（结算正确性归 SM11 既有规则与 F11.02 证据，本片只读）。
 
 ## SM12 通用作业与文件
 
