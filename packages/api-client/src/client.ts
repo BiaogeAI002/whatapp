@@ -294,6 +294,7 @@ export interface CampaignView {
   locale: string
   variable_bindings: Record<string, VariableBinding>
   recipient_filter: RecipientFilterOutput
+  scheduled_at: string | null
   content_preset_id: string | null
   content_preset_version: number | null
   content_preset_snapshot: CampaignContentPresetSnapshotView | null
