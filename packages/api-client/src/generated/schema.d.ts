@@ -2368,6 +2368,23 @@ export interface paths {
         patch: operations["patch_quick_reply_api_v1_quick_replies__id__patch"];
         trace?: never;
     };
+    "/api/v1/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quota */
+        get: operations["get_quota_api_v1_quota_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resource-grants": {
         parameters: {
             query?: never;
@@ -6485,6 +6502,29 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * QuotaView
+         * @description 本租户当前周期配额快照；只含计数，不含金额/账单/预留明细。
+         */
+        QuotaView: {
+            /** Configured */
+            configured: boolean;
+            /** Consumed */
+            consumed: number;
+            /** Limit */
+            limit: number | null;
+            /**
+             * Metric
+             * @constant
+             */
+            metric: "messages";
+            /** Period Start */
+            period_start: string;
+            /** Remaining */
+            remaining: number | null;
+            /** Reserved */
+            reserved: number;
+        };
         /** RecipientFilter */
         RecipientFilter: {
             /** Contact Ids */
@@ -7141,6 +7181,12 @@ export interface components {
         /** SingleEnvelope[QuickReplyView] */
         SingleEnvelope_QuickReplyView_: {
             data: components["schemas"]["QuickReplyView"];
+            /** Trace Id */
+            trace_id: string;
+        };
+        /** SingleEnvelope[QuotaView] */
+        SingleEnvelope_QuotaView_: {
+            data: components["schemas"]["QuotaView"];
             /** Trace Id */
             trace_id: string;
         };
@@ -26116,6 +26162,109 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_quota_api_v1_quota_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SingleEnvelope_QuotaView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

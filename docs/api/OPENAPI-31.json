@@ -3,7 +3,7 @@
   "info": {
     "title": "WhatsApp Platform API - implemented contract coverage",
     "version": "0.3.0",
-    "description": "端点总数：182 路径 / 220 操作 / 289 schemas（2026-11-30 实测 `python3 scripts/check_openapi_coverage.py` → `openapi coverage ok: 212 operations, 267 schemas`，exit 0）。Documents the implemented API surfaces currently maintained in this branch, including F19.01-A branding settings, F21.02-K provider remote delete (capability fail-closed, reclaimed only on explicit confirmation), F21.01-E platform runtime-log reads (F21.01-H per-instance files and evidence-bound records) and F21.02-J ops_restore evidence. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
+    "description": "端点总数：183 路径 / 221 操作 / 290 schemas（2026-11-30 实测 `python3 scripts/check_openapi_coverage.py` → `openapi coverage ok: 212 operations, 267 schemas`，exit 0）。Documents the implemented API surfaces currently maintained in this branch, including F17.01-A quota read snapshot (usage.read; current-month bucket counters, zero-write), F19.01-A branding settings, F21.02-K provider remote delete (capability fail-closed, reclaimed only on explicit confirmation), F21.01-E platform runtime-log reads (F21.01-H per-instance files and evidence-bound records) and F21.02-J ops_restore evidence. The document server /api/v1 prefix applies to business routes; /health and /version remain root routes. F19.01-A covers only six text branding keys through per-key candidates, settings_validate Jobs, revision listing/detail, CAS activation, defaults and rollback. F21.01-E is P-only and returns bounded, sanitized summaries from current local process logs. Media, secrets, other settings namespaces and Platform Settings remain pending. Runtime OpenAPI lock, generated TypeScript and acceptance evidence are authoritative for implemented behavior."
   },
   "servers": [
     {
@@ -26109,6 +26109,132 @@
           "campaigns"
         ]
       }
+    },
+    "/quota": {
+      "get": {
+        "operationId": "get_quota_api_v1_quota_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/QuotaView"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "M": []
+          }
+        ],
+        "summary": "Get Quota",
+        "tags": [
+          "quotas"
+        ]
+      }
     }
   },
   "components": {
@@ -28465,7 +28591,7 @@
           }
         }
       },
-      "ConnectionView":       {
+      "ConnectionView": {
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -29105,91 +29231,91 @@
           }
         }
       },
-        "RemoteDeleteView": {
-          "description": "派生视图：能力 + 该连接最近一条 connection_remote_delete Job。",
-          "properties": {
-            "attempted_at": {
-              "anyOf": [
-                {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Attempted At"
-            },
-            "capability": {
-              "$ref": "#/components/schemas/CapabilityStatus"
-            },
-            "error_code": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "EXTERNAL_RESULT_UNKNOWN",
-                    "PROVIDER_REJECTED",
-                    "PROVIDER_CAPABILITY_UNSUPPORTED",
-                    "INITIATOR_PERMISSION_REVOKED",
-                    "CONNECTION_VERSION_CHANGED",
-                    "CONNECTION_NOT_REVOKED",
-                    "CONNECTION_NOT_FOUND"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Error Code"
-            },
-            "finished_at": {
-              "anyOf": [
-                {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Finished At"
-            },
-            "job_id": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Job Id"
-            },
-            "state": {
-              "enum": [
-                "not_requested",
-                "unsupported",
-                "pending",
-                "reclaimed",
-                "unknown",
-                "rejected"
-              ],
-              "title": "State",
-              "type": "string"
-            }
+      "RemoteDeleteView": {
+        "description": "派生视图：能力 + 该连接最近一条 connection_remote_delete Job。",
+        "properties": {
+          "attempted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempted At"
           },
-          "required": [
-            "state",
-            "capability",
-            "job_id",
-            "attempted_at",
-            "finished_at"
-          ],
-          "title": "RemoteDeleteView",
-          "type": "object"
+          "capability": {
+            "$ref": "#/components/schemas/CapabilityStatus"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EXTERNAL_RESULT_UNKNOWN",
+                  "PROVIDER_REJECTED",
+                  "PROVIDER_CAPABILITY_UNSUPPORTED",
+                  "INITIATOR_PERMISSION_REVOKED",
+                  "CONNECTION_VERSION_CHANGED",
+                  "CONNECTION_NOT_REVOKED",
+                  "CONNECTION_NOT_FOUND"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "state": {
+            "enum": [
+              "not_requested",
+              "unsupported",
+              "pending",
+              "reclaimed",
+              "unknown",
+              "rejected"
+            ],
+            "title": "State",
+            "type": "string"
+          }
         },
+        "required": [
+          "state",
+          "capability",
+          "job_id",
+          "attempted_at",
+          "finished_at"
+        ],
+        "title": "RemoteDeleteView",
+        "type": "object"
+      },
       "ReplyBasesView": {
         "type": "object",
         "additionalProperties": false,
@@ -30035,16 +30161,16 @@
             "type": "boolean",
             "default": false
           },
-      "evidence": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/OpsRestoreEvidenceView"
-          },
-          {
-            "type": "null"
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpsRestoreEvidenceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
-        ]
-      }
         },
         "required": [
           "id",
@@ -32909,7 +33035,7 @@
         "title": "ErrorDetail",
         "type": "object"
       },
-      "RuntimeLogView":       {
+      "RuntimeLogView": {
         "type": "object",
         "required": [
           "occurred_at",
@@ -37018,6 +37144,66 @@
           "trace_id"
         ],
         "title": "ListEnvelope[CampaignRecipientReportView]",
+        "type": "object"
+      },
+      "QuotaView": {
+        "additionalProperties": false,
+        "description": "本租户当前周期配额快照；只含计数，不含金额/账单/预留明细。",
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "consumed": {
+            "title": "Consumed",
+            "type": "integer"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "metric": {
+            "const": "messages",
+            "title": "Metric",
+            "type": "string"
+          },
+          "period_start": {
+            "title": "Period Start",
+            "type": "string"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "reserved": {
+            "title": "Reserved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric",
+          "period_start",
+          "configured",
+          "limit",
+          "reserved",
+          "consumed",
+          "remaining"
+        ],
+        "title": "QuotaView",
         "type": "object"
       }
     },
