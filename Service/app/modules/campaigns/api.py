@@ -288,3 +288,96 @@ def list_recipient_previews(
         page=PageMeta(limit=limit, next_cursor=next_cursor),
         trace_id=get_request_id(),
     )
+
+
+@router.post(
+    "/campaigns/{id}/pause",
+    response_model=SingleEnvelope[sch.CampaignView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            }
+        ]
+    },
+)
+def pause_campaign(id: UUID, request: Request, response: Response):
+    """F11.02 pause：scheduled/running → paused；版本不符或状态不允许均为 409。"""
+
+    tenant_id, _ = _member_context(request, "campaigns.edit", mutation=True)
+    row = service.pause_campaign(
+        tenant_id,
+        str(id),
+        expected_version=_if_match_version(request),
+    )
+    response.headers["ETag"] = f'"{row["version"]}"'
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/campaigns/{id}/resume",
+    response_model=SingleEnvelope[sch.CampaignView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            }
+        ]
+    },
+)
+def resume_campaign(
+    body: sch.CampaignResumeRequest,
+    id: UUID,
+    request: Request,
+    response: Response,
+):
+    """F11.02 resume：paused → scheduled（未来时间）或 running（立即）；版本不符 409。"""
+
+    tenant_id, _ = _member_context(request, "campaigns.edit", mutation=True)
+    row = service.resume_campaign(
+        tenant_id,
+        str(id),
+        expected_version=_if_match_version(request),
+        scheduled_at=body.scheduled_at,
+    )
+    response.headers["ETag"] = f'"{row["version"]}"'
+    return SingleEnvelope(data=row, trace_id=get_request_id())
+
+
+@router.post(
+    "/campaigns/{id}/cancel",
+    response_model=SingleEnvelope[sch.CampaignView],
+    dependencies=[Depends(M_SESSION)],
+    responses=cast(dict[int | str, dict[str, Any]], PRECONDITION_RESPONSES),
+    openapi_extra={
+        "parameters": [
+            {
+                "name": "If-Match",
+                "in": "header",
+                "required": True,
+                "schema": {"type": "string"},
+            }
+        ]
+    },
+)
+def cancel_campaign(id: UUID, request: Request, response: Response):
+    """F11.02 cancel：非终态 → cancelled，已接受的收件人结果保留。"""
+
+    tenant_id, _ = _member_context(request, "campaigns.edit", mutation=True)
+    row = service.cancel_campaign(
+        tenant_id,
+        str(id),
+        expected_version=_if_match_version(request),
+    )
+    response.headers["ETag"] = f'"{row["version"]}"'
+    return SingleEnvelope(data=row, trace_id=get_request_id())

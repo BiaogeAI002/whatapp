@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -690,3 +690,98 @@ def list_recipient_previews(
             else None
         )
         return rendered, next_cursor
+
+
+# --- F11.02：pause / resume / cancel（SM06） ---------------------------------
+# 合法迁移见 docs/architecture/STATES.md SM06：scheduled/running -> paused；
+# paused -> scheduled（未来时间）或 running（立即）；非终态 -> cancelled。
+_PAUSABLE_STATUSES = frozenset({"scheduled", "running"})
+_CANCELLABLE_STATUSES = frozenset(
+    {"draft", "validating", "scheduled", "running", "paused"}
+)
+
+
+def _locked_campaign(
+    session: Any,
+    tenant_id: str,
+    campaign_id: str,
+    expected_version: int,
+) -> Campaign:
+    row = session.execute(
+        select(Campaign)
+        .where(Campaign.tenant_id == tenant_id, Campaign.id == campaign_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if row is None:
+        raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
+    if row.version != expected_version:
+        raise ServiceError(VERSION_CONFLICT, "活动版本已变化", status_code=409)
+    return row
+
+
+def pause_campaign(
+    tenant_id: str,
+    campaign_id: str,
+    *,
+    expected_version: int,
+) -> dict[str, Any]:
+    """scheduled/running -> paused；暂停只停止新领取，已发出的不撤回。"""
+
+    with db.session() as session:
+        row = _locked_campaign(session, tenant_id, campaign_id, expected_version)
+        if row.status not in _PAUSABLE_STATUSES:
+            raise ServiceError(
+                STATE_CONFLICT,
+                "只有已排期或发送中的活动可以暂停",
+                status_code=409,
+            )
+        row.status = "paused"
+        row.version += 1
+        session.commit()
+        return _view(row)
+
+
+def resume_campaign(
+    tenant_id: str,
+    campaign_id: str,
+    *,
+    expected_version: int,
+    scheduled_at: Any = None,
+) -> dict[str, Any]:
+    """paused -> scheduled（未来）或 running（立即）；重新校验在领取侧再做。"""
+
+    with db.session() as session:
+        row = _locked_campaign(session, tenant_id, campaign_id, expected_version)
+        if row.status != "paused":
+            raise ServiceError(STATE_CONFLICT, "只有已暂停的活动可以恢复", status_code=409)
+        target_at = scheduled_at if scheduled_at is not None else row.scheduled_at
+        if target_at is not None and target_at.tzinfo is not None:
+            # 入参可能带时区（ISO 8601），库里统一存 naive UTC。
+            target_at = target_at.astimezone(UTC).replace(tzinfo=None)
+        if target_at is not None and target_at > now():
+            row.status = "scheduled"
+            row.scheduled_at = target_at
+        else:
+            row.status = "running"
+            row.scheduled_at = target_at
+        row.version += 1
+        session.commit()
+        return _view(row)
+
+
+def cancel_campaign(
+    tenant_id: str,
+    campaign_id: str,
+    *,
+    expected_version: int,
+) -> dict[str, Any]:
+    """非终态 -> cancelled；保留已接受的收件人结果，不再产生新领取。"""
+
+    with db.session() as session:
+        row = _locked_campaign(session, tenant_id, campaign_id, expected_version)
+        if row.status not in _CANCELLABLE_STATUSES:
+            raise ServiceError(STATE_CONFLICT, "活动已终结，不能取消", status_code=409)
+        row.status = "cancelled"
+        row.version += 1
+        session.commit()
+        return _view(row)

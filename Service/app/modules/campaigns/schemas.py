@@ -127,6 +127,14 @@ class CampaignWriteRequest(BaseModel):
         return self
 
 
+class CampaignResumeRequest(BaseModel):
+    """F11.02 resume 的请求体：可带新的 scheduled_at，省略则回原状态。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    scheduled_at: datetime | None = None
+
+
 class CampaignPatchRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
