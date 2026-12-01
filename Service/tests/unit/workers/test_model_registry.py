@@ -38,3 +38,17 @@ def test_worker_entrypoint_registers_every_table_the_api_knows():
     # 少一张就红：worker 进程只注册自己的 models 时，首个 flush 会因复合外键目标
     # 缺失抛 NoReferencedTableError（campaigns -> message_templates）。
     assert worker_tables == api_tables, f"worker 入口缺表: {missing[:10]}"
+
+
+def test_models_registry_matches_api_tables():
+    """registry 是唯一导入清单：必须与 `app.main` 注册同一套表（含 translations）。"""
+
+    api_tables = _tables("import app.main  # noqa: F401")
+    registry_tables = _tables("import app.models_registry  # noqa: F401")
+
+    assert registry_tables, "models_registry 没有注册任何表，守卫本身失效"
+    # 最小回归：translations 曾经漏注册，alembic check 会把 translation_jobs
+    # 误判成「库里多出来的表」并 exit 255。
+    assert "translation_jobs" in registry_tables
+    missing = sorted(api_tables - registry_tables)
+    assert registry_tables == api_tables, f"models_registry 缺表: {missing[:10]}"

@@ -30,4 +30,5 @@ from app.modules.platform_jobs import models as _platform_job_models  # noqa: F4
 from app.modules.privacy import models as _privacy_models  # noqa: F401
 from app.modules.quick_replies import models as _quick_reply_models  # noqa: F401
 from app.modules.settings import models as _settings_models  # noqa: F401
+from app.modules.translations import models as _translation_models  # noqa: F401
 from app.modules.web_support import models as _web_support_models  # noqa: F401
