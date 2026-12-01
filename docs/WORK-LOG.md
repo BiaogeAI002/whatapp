@@ -1,5 +1,26 @@
 # 文档工作记录
 
+## 2026-12-01：AC07.03 翻译收口 + models_registry 漏项修复 + CI lint 修复（main `9bd8416`）
+
+- **F07.03 翻译收口**：QA2 test-only `0635de8`（2 文件 +640）→ 合并 `1aee88b`。真实 HTTP +
+  真实 MySQL 验 Ac07.03 六项：创建→worker→确认不外发（`MessageView` 前后相等、provider 只调
+  翻译通道 1 次）、provider 错误/超时 `failed` 且原文不丢、失败不可确认（409）、并发同自然键
+  1 job/1 provider、跨租户 404/无权限 403、擦除×翻译无 ER 1451；两条必红真红（注释掉擦除
+  `translation_jobs` 块 → 原始 1451；删唯一索引 → 建出 2 条 job）。**AC07.03 收口**；真实翻译
+  供应商未接（DEC07），通道仍是 mock，真实 provider `not_run`。
+- **models_registry 漏注册 translations**（QA2 在验收中发现）：`alembic check` 在全新库
+  upgrade head 后报 `Detected removed table 'translation_jobs'`（exit 255），`test_rev33/34/35`
+  三条既有迁移测试红。修复 `242db76`（2 文件 `+15/−0`）→ 合并 `824e36b`：注册一行 +
+  `test_model_registry.py` 守卫改为子进程分别 import registry 与 `app.main` 比对全量 metadata
+  表集合（删注册即红）。Arch PASS；QA2 复跑 `824e36b`：3 条迁移 + AC07.03 8 条 = **16 passed**
+  、`alembic check` exit 0、registry 直接断言 `translation_jobs=True`、87 张表。
+- **CI lint 修复**：本机停静态检查后，26 条 ruff 错误（E501 长行、I001 import、未用变量，几乎全在
+  测试文件）在 CI 暴露，`ci-fast`/`ci-full` 双红。运维Ops `2150fba`（`style(ci)`，语义不变）
+  修完；我把它经 `merge_one.sh` 合回本地 main → `9bd8416` 并推 origin，local = origin。
+- 过程问题记录：运维Ops 直接推 origin/main 绕过了主检出的 merge 门禁（钩子会 REFUSED 裸 merge），
+  已改为「交 SHA → Chief 合并并推 → 运维Ops 盯 CI」；CI 失败无人盯这件事已由每 15 分钟巡检任务 +
+  运维Ops 盯守补上。
+
 ## 2026-12-01：AC11.01B-A validation 期营销同意时点口径（`a72233e` / `b48a711` / `d3cd6dd` → main `d1f1769`）
 
 - 契约 `a72233e`（Arch，docs-only）→ 合并 `a4dca7c`：F11.01-A `Marketing eligibility` 补
