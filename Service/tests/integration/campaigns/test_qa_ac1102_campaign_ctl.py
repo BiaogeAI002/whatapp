@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 
 from app.integrations.providers.base import ProviderSendResult
 from app.modules.campaigns import dispatch, service
-from app.modules.campaigns.models import Campaign
+from app.modules.campaigns.models import Campaign, CampaignRecipient
 from app.modules.contacts.models import ConsentEvent
 from app.modules.conversations import outbound
 from app.modules.conversations.models import Message
@@ -507,13 +507,13 @@ def test_pause_blocks_new_claims(client, db_engine, campaign_setup):
 
 
 def test_resume_skips_withdrawn_recipients(client, db_engine, campaign_setup):
-    """resume 后同意已撤回：不外发，消息 cancelled/consent_missing，联系人行不变。"""
+    """resume 后首批重验：撤回先于物化 -> 零 campaign Message，收件人行 suppressed。"""
 
     setup = campaign_setup
     seeded, _settings = _dispatch_seed(db_engine, setup)
     tenant_id = setup["tenant"]["id"]
-    assert dispatch.process_next_dispatch(_settings()) is True
     now = datetime.now(UTC).replace(tzinfo=None)
+    # F11.02-B：不在撤回前物化；撤回落在 resume 后的首批重验之前。
     with Session(db_engine) as session:
         session.add(
             ConsentEvent(
@@ -545,22 +545,37 @@ def test_resume_skips_withdrawn_recipients(client, db_engine, campaign_setup):
         authorized_by=setup["editor"]["id"],
     )
     adapter = _QaAdapter()
+    worked_dispatch = dispatch.process_next_dispatch(_settings())
     worked = outbound.process_next_outbound(settings=_settings(), adapter=adapter)
     with Session(db_engine) as session:
-        message = session.execute(
-            select(Message).where(
-                Message.tenant_id == tenant_id,
-                Message.business_basis_type == "campaign_dispatch",
-                Message.business_basis_id == seeded["campaign_id"],
+        messages = list(
+            session.execute(
+                select(Message).where(
+                    Message.tenant_id == tenant_id,
+                    Message.business_basis_type == "campaign_dispatch",
+                    Message.business_basis_id == seeded["campaign_id"],
+                )
+            ).scalars()
+        )
+        recipient = session.execute(
+            select(CampaignRecipient).where(
+                CampaignRecipient.tenant_id == tenant_id,
+                CampaignRecipient.campaign_id == seeded["campaign_id"],
             )
         ).scalar_one()
     print(
-        f"RESUME_WITHDRAWN resumed={resumed['status']} worked={worked} "
-        f"adapter_calls={adapter.calls} status={message.status} code={message.error_code}"
+        f"RESUME_WITHDRAWN resumed={resumed['status']} dispatch={worked_dispatch} "
+        f"worker={worked} adapter_calls={adapter.calls} "
+        f"eligibility={recipient.eligibility} reason={recipient.reason_code} "
+        f"message_id={recipient.message_id}"
     )
+    assert worked_dispatch is True
+    assert worked is False
     assert adapter.calls == 0
-    assert message.status == "cancelled"
-    assert message.error_code == "consent_missing"
+    assert messages == []
+    assert recipient.eligibility == "suppressed"
+    assert recipient.reason_code == "consent_missing"
+    assert recipient.message_id is None
     assert _contact_row(db_engine, setup, seeded["contact_id"]) == before
 
 

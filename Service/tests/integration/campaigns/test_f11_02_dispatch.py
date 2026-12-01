@@ -102,6 +102,22 @@ def _seed_campaign(
             )
         )
         session.flush()
+        # 验证期只把已有 marketing grant 的联系人记为 eligible；派发会再次重验，
+        # 所以测试种子必须带上一条早于任何撤回的 grant。
+        session.add(
+            ConsentEvent(
+                tenant_id=tenant_id,
+                id=str(uuid.uuid4()),
+                contact_id=contact_id,
+                channel="whatsapp",
+                purpose="marketing",
+                action="grant",
+                source="synthetic",
+                evidence_ref="synthetic",
+                policy_version="test-policy",
+                occurred_at=now - timedelta(hours=1),
+            )
+        )
         session.add(
             Campaign(
                 tenant_id=tenant_id,
@@ -279,7 +295,7 @@ def test_withdrawn_consent_denies_campaign_message(db_engine, campaign_setup):
         )
         session.commit()
 
-    # 物化一条 queued 消息（经真实派发路径），再让 message worker 判定。
+    # F11.02-B：撤回先于物化 -> 派发重验直接跳过，零 campaign Message。
     assert dispatch.process_next_dispatch(_settings()) is True
     with Session(db_engine) as session:
         assert session.execute(
@@ -287,15 +303,22 @@ def test_withdrawn_consent_denies_campaign_message(db_engine, campaign_setup):
                 Message.tenant_id == tenant_id,
                 Message.business_basis_type == "campaign_dispatch",
             )
-        ).scalar_one() is not None
-    worked, claim = outbound._claim_next(_settings())
-    assert worked is True and claim is None
-    with Session(db_engine) as session:
-        denied = session.execute(
-            select(Message).where(Message.tenant_id == tenant_id)
+        ).scalar_one_or_none() is None
+        recipient = session.execute(
+            select(CampaignRecipient).where(
+                CampaignRecipient.tenant_id == tenant_id,
+                CampaignRecipient.campaign_id == seeded["campaign_id"],
+            )
         ).scalar_one()
-        assert denied.status == "cancelled"
-        assert denied.error_code == "consent_missing"
+        assert recipient.eligibility == "suppressed"
+        assert recipient.reason_code == "consent_missing"
+        assert recipient.message_id is None
+        assert session.execute(
+            select(QuotaBucket).where(
+                QuotaBucket.tenant_id == tenant_id,
+                QuotaBucket.metric == "messages",
+            )
+        ).scalar_one().reserved == 0
 
 
 def test_renewed_lease_blocks_second_worker_from_reclaiming(db_engine, campaign_setup, monkeypatch):
