@@ -38,6 +38,13 @@ _LEASE_RENEW_SECONDS = 20
 logger = logging.getLogger(__name__)
 
 
+def _now() -> datetime:
+    """validation 执行时点：单次取值，供生效过滤与边界测试注入。"""
+
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+
 class _LeaseLost(Exception):
     """本次处理已不持有该作业：lease_generation/status 变了。
 
@@ -247,6 +254,7 @@ def _run_validation(
     generation: int,
 ) -> None:
     validation_started = monotonic()
+    now = _now()
     conditions = _recipient_conditions(tenant_id, campaign.audience)
     candidate_query = select(Contact.id)
     if campaign.source_import_id is not None:
@@ -342,6 +350,8 @@ def _run_validation(
                 ConsentEvent.contact_id.in_(contact_ids),
                 ConsentEvent.channel == "whatsapp",
                 ConsentEvent.purpose == "marketing",
+                # AC11.01B-A：只认执行时点已生效的事件；未来 grant 不能洗白 withdraw。
+                ConsentEvent.occurred_at <= now,
             )
             .subquery()
         )
@@ -390,8 +400,9 @@ def _run_validation(
                 campaign_id=campaign.id,
             )
         source_row = source_rows.get(contact.id)
-        # 同意事件是最终依据；联系人 suppressed 字段即使因历史写入短暂滞后，
-        # 最新 marketing withdraw 也必须阻止该收件人进入营销发送。
+        # 同意事件是最终依据：latest_consent 只含 occurred_at<=now 的最新一条，
+        # 未来 grant 不能让此前 withdraw 洗白。contacts.suppressed 仍作为独立的
+        # 显式 suppression 闸（可能因未来事件提前为真/假），不用于判最新 withdraw。
         if contact.suppressed or latest_consent.get(contact.id) == "withdraw":
             suppressed += 1
             session.add(
