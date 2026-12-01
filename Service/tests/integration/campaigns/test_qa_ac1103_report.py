@@ -11,8 +11,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, OperationalError
-from starlette.testclient import TestClient
 from sqlalchemy.orm import Session
+from starlette.testclient import TestClient
 
 from app.modules.campaigns.models import Campaign, CampaignRecipient
 from app.modules.conversations.models import Contact, Conversation, Message

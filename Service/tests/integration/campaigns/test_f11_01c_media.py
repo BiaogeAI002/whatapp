@@ -20,10 +20,10 @@ from app.modules.campaigns.models import (
     CampaignRecipient,
     CampaignValidation,
 )
-from app.modules.content_presets.models import ContentPreset
 from app.modules.connections.models import BusinessConnection, ProviderConfig
-from app.modules.conversations import outbound
 from app.modules.contacts.models import ConsentEvent
+from app.modules.content_presets.models import ContentPreset
+from app.modules.conversations import outbound
 from app.modules.conversations.models import Contact, Message, QuotaBucket
 from app.modules.files.models import FileRecord
 from app.modules.identity.models import JobRun
@@ -249,7 +249,7 @@ def _seed_media_campaign(
                 consumed=0,
             )
         )
-        for name, contact_id in zip(recipients, contact_ids):
+        for name, contact_id in zip(recipients, contact_ids, strict=True):
             session.add(
                 ConsentEvent(
                     tenant_id=tenant_id,
@@ -698,7 +698,7 @@ def test_dispatch_materializes_media_with_rendered_captions(
     campaign_setup, client, db_engine
 ):
     setup = campaign_setup
-    actor = setup["switch"](setup["editor"])
+    setup["switch"](setup["editor"])
     file_id = _add_media_file(client, db_engine, setup)
     seeded = _seed_media_campaign(
         db_engine, setup, file_id, recipients=("Alice", "Bob", "Cara")
@@ -762,7 +762,7 @@ def test_dispatch_media_capability_dropped_pauses_batch(
     campaign_setup, client, db_engine
 ):
     setup = campaign_setup
-    actor = setup["switch"](setup["editor"])
+    setup["switch"](setup["editor"])
     file_id = _add_media_file(client, db_engine, setup)
     seeded = _seed_media_campaign(db_engine, setup, file_id, send_media="unverified")
     tenant_id = setup["tenant"]["id"]
@@ -779,7 +779,7 @@ def test_dispatch_media_capability_dropped_pauses_batch(
 
 def test_dispatch_media_file_missing_pauses_batch(campaign_setup, client, db_engine):
     setup = campaign_setup
-    actor = setup["switch"](setup["editor"])
+    setup["switch"](setup["editor"])
     file_id = _add_media_file(client, db_engine, setup)
     seeded = _seed_media_campaign(db_engine, setup, file_id)
 
@@ -805,7 +805,7 @@ def test_dispatch_media_file_missing_pauses_batch(campaign_setup, client, db_eng
 
 def _materialize_media(campaign_setup, client, db_engine, *, recipients=("Alice",)):
     setup = campaign_setup
-    actor = setup["switch"](setup["editor"])
+    setup["switch"](setup["editor"])
     file_id = _add_media_file(client, db_engine, setup)
     seeded = _seed_media_campaign(db_engine, setup, file_id, recipients=recipients)
     assert dispatch.process_next_dispatch(Settings(app_env="test")) is True

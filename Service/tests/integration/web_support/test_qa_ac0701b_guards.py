@@ -4,7 +4,6 @@ import uuid
 
 import pytest
 
-
 ORIGIN = {"Origin": "http://testserver"}
 SITE = "qa-ac0701-guard-site"
 

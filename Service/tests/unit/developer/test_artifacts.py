@@ -19,7 +19,9 @@ def test_specification_is_fixed_version_controlled_artifact():
     assert json.loads(artifact.content)["openapi"].startswith("3.")
 
 
-def test_specification_preserves_file_bytes_and_etag_changes_with_trailing_lf(tmp_path, monkeypatch):
+def test_specification_preserves_file_bytes_and_etag_changes_with_trailing_lf(
+    tmp_path, monkeypatch
+):
     monkeypatch.setattr(artifacts, "_REPOSITORY_ROOT", tmp_path)
     spec = tmp_path / "docs" / "api" / "OPENAPI-31.json"
     spec.parent.mkdir(parents=True)

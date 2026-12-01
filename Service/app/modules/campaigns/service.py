@@ -18,8 +18,8 @@ from app.core.errors import (
     VERSION_CONFLICT,
 )
 from app.modules.campaigns import cursor as campaign_cursor
-from app.modules.campaigns import media as campaign_media
 from app.modules.campaigns import dispatch as campaign_dispatch
+from app.modules.campaigns import media as campaign_media
 from app.modules.campaigns import validation as validation_service
 from app.modules.campaigns.models import (
     Campaign,
