@@ -1,5 +1,27 @@
 # 文档工作记录
 
+## 2026-12-01：F17.02-A 配额只读快照交付（`dd13953` / `c3cfac1` / `228a23c` → main `0d16990`）
+
+- 后端 `dd13953` → 合并 `535b258`：`Service/app` 5 文件 + 迁移 29 行（`+131/−1`）。M-only
+  `GET /api/v1/quota`（`M_SESSION` + `usage.read`），无参数/cursor/ETag，成功响应
+  `Cache-Control: private, no-store`；`limit`/`remaining` 可为 null，`remaining` 严格
+  `limit - reserved - consumed` 不 clamp，`reconciliation_required` 挂账仍计入 `reserved`；
+  读路径零写入（不建桶）。迁移 `f1701a2c4d6e` 只插 `usage.read` 权限行（不建菜单、不自动
+  授权），授权走 REV-014 `bootstrap_tenant_role_permissions.py`。
+- 契约文字 `c3cfac1` → 合并 `4e8af0a`（`+6/−3`）：`lock_422` 实测 221，而非冻结时预测的
+  220——应用级 `responses={422: ...}` 让锁给每个 operation 都写 422，手写件按白名单省略
+  （与 `/dashboard`、`/products` 同类，非漏声明）。
+- 契约工件 `221/221/221/218/183/183/183/290`（锁与手写件各 +1 operation、+1 schema
+  `QuotaView`）；QA2 test-only `228a23c`（+501）→ 合并 `0d16990`，定向两轮 125/0/0/0；
+  合后 main 实跑 `tests/integration/quotas` + `tests/integration/contracts` = 125 passed、
+  exit 0（JUnit `/var/tmp/chief_f1701fq.xml`）。
+- 必红（真红）：`remaining` 改 `limit-consumed` → `assert 7 == 3`；周期硬编码 → 跨月用例
+  失败；读路径调 `_ensure_bucket` + `commit()` → `assert (1,0) == (0,0)`。
+- 边界与欠账：零写入用例只拦「写并提交」（只建桶不 commit 时会话回滚仍绿）；
+  `reconciliation_required` 用例是直接种桶 + 种预留行，未走 `recover_stale_submitting_messages`
+  生产路径；`message_reconciliation.resolve_message_reservation` 仍是 `_settle` 的第二份
+  复制，登记为后续收敛项；`usage.read` 尚未实际授予任何角色。
+
 ## 2026-12-01（续）：F11.01-C / F21.02-J / F21.01-H / F21.02-K 四片交付
 
 - **F11.01-C 活动媒体**：契约 `c3a9999`（Arch）→ 后端 `994661e` → 合并 `8f614b7`（`Service/app +445/−61`、migrations 0）；前端 `4851335` → 合并 `dcaf78c`（`CampaignView.vue +221`、`ContentPresetPanel.vue +174`、`client.ts +21`、0 新增依赖）。两轮 FAIL 均真缺陷：Arch 抓到排期入口漏判 `messages.send`（只有 `campaigns.edit` 者可提交、后吃 403）；QA2 与 Arch 各自判出「媒体能力改点击才拉取」是为迁就测试改产品，且换连接会残留旧连接能力（`calls_after_switch=1`）。修后 `calls_after_switch=2`、切连接即刷新。合后 `vue/admin` 88 files / 757 tests passed。
