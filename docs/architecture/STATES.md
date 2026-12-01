@@ -169,6 +169,20 @@ F11.01-C 活动媒体（2026-12-01 冻结）：SM06 不新增状态，领取/租
 不改活动状态；已 `accepted/delivered/read` 不回退。schedule 时 `send_media != supported`
 直接 409 `PROVIDER_CAPABILITY_UNSUPPORTED` 零写入。
 
+F11.02-B 派发前逐收件人重验（2026-12-01 冻结）：SM06 不新增活动状态，领取/租约/取消
+语义不变；新增的是收件人行在物化前的单向降级。
+- 每批领取收件人后、创建 Message 前重验（判定与 message worker 的 campaign basis
+  共用同一函数，不另写一套）：`contact.suppressed`/`erased_at` → `contact_suppressed`；
+  最新 whatsapp+marketing 同意（`occurred_at<=now`）不存在或不是 `grant` →
+  `consent_missing`。
+- 跳过即终态：同一事务 `eligibility: eligible → suppressed`、`reason_code` 取上述闭集、
+  `version+1`、`message_id` 保持 NULL，不创建 Message；单向不可逆，resume/重领不再选中。
+- 不变式：`eligibility='suppressed'` 的行不得有 `message_id`；`message_id` 仍只由物化
+  CAS 写一次；执行状态仍只由 `Message.status` 派生——本片只写资格降级，不写执行状态。
+- 收口：`remaining` 排除已跳过行；活动在其余行物化且消息终结后 running → completed。
+- pause/cancel 语义不变（pause 停新领取、cancel 保留已 `accepted`），本片不复验；派发
+  复验之后发生的撤回由 worker 出网闸拦成 `cancelled`，不回写 `suppressed` 行。
+
 ## SM07 客服对话
 
 枚举：`open / assigned / waiting / resolved / closed`。
