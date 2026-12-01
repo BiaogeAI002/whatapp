@@ -1,5 +1,24 @@
 # 文档工作记录
 
+## 2026-12-01：AC17.06 活动排期额度预检提示（`55a3297` / `3fe270b` / `55b3acb` → main `cc6b77e`）
+
+- 契约 `55a3297`（Arch，docs-only `+8`）→ 合并 `13647b8`：AC17.06 + F17.02-A UI 段补三条；
+  零 API/锁变更（工件仍 `221/221/221/218/183/183/183/290`）。
+- 前端 `3fe270b` → 合并 `7ca3399`（2 文件 `+250`，产品 `CampaignView.vue +78`）：「排期发送」
+  抽屉内只读额度区块，复用 `api.getQuota()`；`remaining`/`limit` 原样绑定、负值不 clamp、
+  `configured=false` 显「未配置」且不评超额；超额只认**同一 `campaign_id`** 的预检
+  `eligible_count`，`eligible > remaining` 时提示两个数字并注明「上界、派发前还会重验」，
+  **不阻断**（确认按钮不禁用、无后端校验）；失败/无 `usage.read` 显示「额度信息暂不可用」、
+  不显示 0、不沿用旧值；取数只在打开抽屉时一次，关闭重开清旧值重拉。
+- QA2 test-only `55b3acb`（+479，8 条独立用例）→ 合并 `cc6b77e`；合后 main 实跑 `vue/admin`
+  全量 **91 files / 794 tests passed**、`pnpm -r lint`、`typecheck` exit 0，工件仍 221 组。
+- 必红（真红）：`remaining` 改 `limit-consumed` → 期望 3 实得 7；删超额警示块 → 存在性断言红；
+  失败态渲染成 0 → 不可用提示缺失红。FE2 原第 2 条必红是 `Cannot call text on an empty
+  DOMWrapper` 的脆红（Arch 判非假绿），QA2 的独立用例改成先断存在性再取文本。
+- 边界：浏览器级整页走通 `not_run`（仓库无该抽屉的 browser 用例，证据是组件级真实渲染+交互）；
+  `CampaignView.test.ts` 有 2 个 `no-unused-vars`（仓库 lint 不扫 `tests`，未返工）；
+  本片不关闭 AC17.01/02/03/04/05，不改 `GET /quota`、不加后端校验。
+
 ## 2026-12-01：F11.02-B 派发前逐收件人重验退订/同意（`4e838af` / `e4e3eb7` / `b889529` → main `ded9a75`）
 
 - 契约 `4e838af`（Arch，docs-only `+61/−2`）→ 合并 `12d7b33`：API11 F11.02-B、SM06 单向降级、
