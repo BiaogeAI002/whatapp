@@ -11,7 +11,6 @@ from app.modules.campaigns import dispatch
 from app.modules.campaigns.models import Campaign, CampaignRecipient
 from app.modules.contacts.models import ConsentEvent
 from app.modules.conversations.models import Contact, Message, MessagePolicyCheck, QuotaBucket
-
 from tests.integration.campaigns.test_f11_02_dispatch import _seed_campaign, _settings
 
 
