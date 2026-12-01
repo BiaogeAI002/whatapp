@@ -683,24 +683,43 @@ def test_future_grant_is_not_effective_so_latest_withdraw_wins(
                 "display_name": "Erin",
                 "consents": [
                     ("withdraw", now - timedelta(minutes=10)),
-                    # 未来 grant：验证期按倒序会选中它（eligible），派发判定必须按 <=now 排除。
+                    # 未来 grant：按倒序会排在 withdraw 前，但 occurred_at>now 不生效。
                     ("grant", now + timedelta(hours=1)),
                 ],
-            }
+            },
+            {
+                # 让验证仍有 eligible 行，活动才能排期并走真实派发链路。
+                "key": "frank",
+                "display_name": "Frank",
+                "consents": [("grant", now - timedelta(minutes=10))],
+            },
         ],
     )
-    _actor, campaign, _token, _view = _ready_campaign(client, setup, tag=tag)
+    actor = setup["switch"](setup["editor"])
+    campaign = _create_campaign(client, actor, setup, tag=tag)
     campaign_id = campaign["id"]
-    before = _recipients_for(db_engine, tenant_id, campaign_id)[contacts["erin"]]
-    assert before["eligibility"] == "eligible", before
+    view, _job = _validate(client, actor, campaign)
 
+    # AC11.01B-A：验证期即按最新生效事件判 suppressed，不依赖派发兜底。
+    before = _recipients_for(db_engine, tenant_id, campaign_id)[contacts["erin"]]
+    assert before["eligibility"] == "suppressed", before
+    assert before["reason_code"] == "contact_suppressed"
+    assert before["message_id"] is None
+    assert view["eligible_count"] == 1
+    assert view["suppressed_count"] == 1
+    assert view["errors"] == []
+    assert _campaign_messages(db_engine, tenant_id, campaign_id) == []
+
+    scheduled = _schedule(client, actor, campaign, view["validation_token"])
+    assert scheduled["status"] == "scheduled"
     assert dispatch.process_next_dispatch(_settings()) is True
 
-    row = _recipients_for(db_engine, tenant_id, campaign_id)[contacts["erin"]]
-    assert row["eligibility"] == "suppressed"
-    assert row["reason_code"] == "consent_missing"
-    assert row["message_id"] is None
-    assert _campaign_messages(db_engine, tenant_id, campaign_id) == []
+    rows = _recipients_for(db_engine, tenant_id, campaign_id)
+    assert rows[contacts["erin"]]["eligibility"] == "suppressed"
+    assert rows[contacts["erin"]]["message_id"] is None
+    messages = _campaign_messages(db_engine, tenant_id, campaign_id)
+    assert len(messages) == 1
+    assert rows[contacts["frank"]]["message_id"] == messages[0]["id"]
     # 未来 grant 仍留在库中，未被改写。
     with db_engine.connect() as connection:
         future_grants = connection.execute(
@@ -715,8 +734,8 @@ def test_future_grant_is_not_effective_so_latest_withdraw_wins(
     assert future_grants == 1
 
     print(
-        "PROBE future_grant validation_eligible=True dispatch=suppressed "
-        "reason=consent_missing future_grant_kept=True"
+        "PROBE future_grant validation_suppressed=True "
+        "reason=contact_suppressed dispatch_only_other=True future_grant_kept=True"
     )
 
 
