@@ -1294,15 +1294,15 @@ def _campaign_media_claim_denial(
         return deny("cancelled", "contact_suppressed")
     if not contact.phone_e164:
         return deny("cancelled", "recipient_missing")
-    basis = campaign_basis_decision(
+    decision = campaign_basis_decision(
         session,
         tenant_id=message.tenant_id,
         contact=contact,
         contact_id=conversation.contact_id,
         at=now,
     )
-    if basis.reason_code is not None:
-        return deny("cancelled", basis.reason_code)
+    if decision.reason_code is not None:
+        return deny("cancelled", decision.reason_code)
     if _effective_send_media(provider) != "supported":
         return deny("failed", "provider_capability_unsupported")
     file_row = session.get(FileRecord, (message.tenant_id, message.file_id))
@@ -1314,7 +1314,7 @@ def _campaign_media_claim_denial(
         or file_row.size_bytes > settings.file_upload_max_bytes
     ):
         return deny("failed", "media_file_unavailable")
-    return None, {"consent_event_id": basis.consent_event_id}
+    return None, {"consent_event_id": decision.consent_event_id}
 
 
 def _deny_claim(
@@ -1459,16 +1459,16 @@ def _template_claim_denial(
             return deny("cancelled", "consent_missing")
         consent_event_id = grant.id
     elif message.business_basis_type == "campaign_dispatch":
-        basis = campaign_basis_decision(
+        decision = campaign_basis_decision(
             session,
             tenant_id=message.tenant_id,
             contact=contact,
             contact_id=conversation.contact_id,
             at=now,
         )
-        if basis.reason_code is not None:
-            return deny("cancelled", basis.reason_code)
-        consent_event_id = basis.consent_event_id
+        if decision.reason_code is not None:
+            return deny("cancelled", decision.reason_code)
+        consent_event_id = decision.consent_event_id
     else:
         return deny("cancelled", "business_basis_invalid")
 
