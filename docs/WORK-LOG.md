@@ -1,5 +1,26 @@
 # 文档工作记录
 
+## 2026-12-01：AC11.01B-A validation 期营销同意时点口径（`a72233e` / `b48a711` / `d3cd6dd` → main `d1f1769`）
+
+- 契约 `a72233e`（Arch，docs-only）→ 合并 `a4dca7c`：F11.01-A `Marketing eligibility` 补
+  `occurred_at<=now`（含等号、`now` 单次取值）与 AC11.01B-A；Arch 随后自纠一处措辞
+  `d9ba278`（`+4/−3`，把「validation 不依赖 `contacts.suppressed`」改为「仍作独立 suppression
+  闸、但不再用于判最新 withdraw」）→ 合并 `63e7cf5`。
+- 后端 `b48a711` → 合并 `d7bb18b`（3 文件 `+220/−13`，产品仅 `validation.py +15/−2`）：
+  模块级 `_now()`、`_run_validation` 入口单次取值、`ranked_consent` 加
+  `ConsentEvent.occurred_at <= now` 并按 `(occurred_at,id)` 倒序取最新生效事件；未来 grant
+  不再洗白 withdraw（未来 grant only → `pending`/`CONSENT_MISSING`；withdraw+未来 grant →
+  `suppressed`/`contact_suppressed`）。`campaign_basis_decision()`/派发侧零改动；`contacts.suppressed`
+  仍为独立闸、保守方向未放宽。零迁移、零 API/DTO/锁/docs。
+- QA2 test-only `d3cd6dd`（+276，5 条独立用例）→ 合并 `d1f1769`；`tests/integration/campaigns`
+  全量 **180 passed + 8 skipped**（`QA_CAMPAIGN_CTL_READY` 闸，开闸 8/8 绿），定向 5/5 两轮。
+- 必红（真红）：去掉 `<=now` → 未来 grant 仍算 eligible（`assert 1 == 0`），撤回转未来 grant
+  同样红；`<=` 改 `<` → `occurred_at==now` 边界 grant 被丢（`assert 0 == 1`）。
+- 边界与欠账：又见 `test_concurrent_campaign_create_replay_after_expiry_creates_one_replacement`
+  的 1213 类并发 flake（隔离复跑 1 passed，与本片查询无关，属既有 FLK-1）；静态检查按用户新口径
+  `not_run`（本机不跑，编译与静态检查交给 self-hosted runner）；`contacts.suppressed` 列仍按
+  「含未来事件」写、未来 withdraw 提前挡属保守方向，本片不改。
+
 ## 2026-12-01：AC17.06 活动排期额度预检提示（`55a3297` / `3fe270b` / `55b3acb` → main `cc6b77e`）
 
 - 契约 `55a3297`（Arch，docs-only `+8`）→ 合并 `13647b8`：AC17.06 + F17.02-A UI 段补三条；
