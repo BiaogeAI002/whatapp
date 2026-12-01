@@ -5,6 +5,7 @@ import {
   ApiError,
   api,
   type CampaignRecipientReportView,
+  type QuotaView,
   type CampaignReportView,
   type CampaignView,
   type ConnectionView,
@@ -125,6 +126,7 @@ beforeEach(() => {
           'contacts.read',
           'messages.read',
           'messages.send',
+          'usage.read',
         ],
         member: { id: 'member-1', organization_id: null },
       },
@@ -1348,5 +1350,175 @@ describe('CampaignView 排期权限（F11.01-C）', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-test="schedule-campaign"]').exists()).toBe(true)
+  })
+})
+
+describe('CampaignView 排期抽屉额度预检（AC17.06）', () => {
+  function quota(overrides: Partial<QuotaView> = {}): QuotaView {
+    return {
+      configured: true,
+      metric: 'messages',
+      limit: 10,
+      reserved: 4,
+      consumed: 3,
+      remaining: 3,
+      period_start: '2026-11-01T00:00:00Z',
+      ...overrides,
+    }
+  }
+
+  function btn(wrapper: ReturnType<typeof mount>, label: string) {
+    return wrapper.findAll('button').find(item => item.text().trim() === label)
+  }
+
+  async function openScheduleDrawer(wrapper: ReturnType<typeof mount>, validate = true) {
+    await flushPromises()
+    if (validate) {
+      await wrapper.find('[data-test="validate-campaign"]').trigger('click')
+      await vi.advanceTimersByTimeAsync(1000)
+      await flushPromises()
+    }
+    btn(wrapper, '排期')?.trigger('click')
+    await flushPromises()
+  }
+
+  function mockValidation(eligible: number) {
+    vi.mocked(api.getCampaignValidation).mockResolvedValue({
+      data: {
+        id: 'validation-1',
+        campaign_id: 'campaign-1',
+        campaign_version: 1,
+        config_hash: 'hash',
+        validation_token: 'signed-token',
+        expires_at: '2026-11-03T00:15:00Z',
+        eligible_count: eligible,
+        suppressed_count: 0,
+        errors: [],
+        campaign,
+      },
+      trace_id: 'validation',
+    } as never)
+  }
+
+  it('shows the server limit and remaining without evaluating overrun', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(api, 'getQuota').mockResolvedValue({ data: quota({ limit: 10, reserved: 4, consumed: 3, remaining: 3 }), trace_id: 'q' } as never)
+    mockValidation(1)
+    const wrapper = render()
+    await openScheduleDrawer(wrapper)
+
+    expect(wrapper.find('[data-test="schedule-quota-limit"]').text()).toBe('10')
+    expect(wrapper.find('[data-test="schedule-quota-remaining"]').text()).toBe('3')
+    expect(wrapper.find('[data-test="schedule-quota-overrun"]').exists()).toBe(false)
+  })
+
+  it('does not fetch quota before the drawer opens', async () => {
+    vi.useFakeTimers()
+    const spy = vi.spyOn(api, 'getQuota')
+    const wrapper = render()
+    await flushPromises()
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('shows 未配置 for limit/remaining when configured=false and never evaluates overrun', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(api, 'getQuota').mockResolvedValue({
+      data: quota({ configured: false, limit: 0, reserved: 0, consumed: 0, remaining: 0 }),
+      trace_id: 'q',
+    } as never)
+    mockValidation(12)
+    const wrapper = render()
+    await openScheduleDrawer(wrapper)
+
+    expect(wrapper.find('[data-test="schedule-quota-limit"]').text()).toBe('未配置')
+    expect(wrapper.find('[data-test="schedule-quota-remaining"]').text()).toBe('未配置')
+    expect(wrapper.find('[data-test="schedule-quota-overrun"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="schedule-quota"]').text()).not.toContain('∞')
+  })
+
+  it('warns with both numbers when eligible_count exceeds remaining but keeps scheduling enabled', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(api, 'getQuota').mockResolvedValue({ data: quota({ remaining: 5 }), trace_id: 'q' } as never)
+    mockValidation(12)
+    const wrapper = render()
+    await openScheduleDrawer(wrapper)
+
+    const warning = wrapper.find('[data-test="schedule-quota-overrun"]').text()
+    expect(warning).toContain('12')
+    expect(warning).toContain('5')
+    expect(warning).toContain('上界')
+    expect(wrapper.find('[data-test="confirm-schedule"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows only the quota and no overrun when there is no matching preflight', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(api, 'getQuota').mockResolvedValue({ data: quota({ remaining: 5 }), trace_id: 'q' } as never)
+    const wrapper = render()
+    await openScheduleDrawer(wrapper, false)
+
+    expect(wrapper.find('[data-test="schedule-quota-remaining"]').text()).toBe('5')
+    expect(wrapper.find('[data-test="schedule-quota-overrun"]').exists()).toBe(false)
+  })
+
+  it('shows a loading state while quota is in flight', async () => {
+    vi.useFakeTimers()
+    let release!: (value: unknown) => void
+    vi.spyOn(api, 'getQuota').mockReturnValue(new Promise(resolve => { release = resolve }) as never)
+    mockValidation(1)
+    const wrapper = render()
+    await openScheduleDrawer(wrapper)
+
+    expect(wrapper.find('[data-test="schedule-quota-loading"]').exists()).toBe(true)
+    release({ data: quota(), trace_id: 'q' })
+    await flushPromises()
+    expect(wrapper.find('[data-test="schedule-quota-loading"]').exists()).toBe(false)
+  })
+
+  it('says 额度信息暂不可用 on failure without showing 0 and keeps scheduling enabled', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(api, 'getQuota').mockRejectedValueOnce(new ApiError('INTERNAL', 'quota down', 500))
+    mockValidation(1)
+    const wrapper = render()
+    await openScheduleDrawer(wrapper)
+
+    expect(wrapper.find('[data-test="schedule-quota-unavailable"]').text()).toContain('额度信息暂不可用')
+    expect(wrapper.find('[data-test="schedule-quota-remaining"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="confirm-schedule"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('does not reuse the previous quota after reopening the drawer', async () => {
+    vi.useFakeTimers()
+    const spy = vi.spyOn(api, 'getQuota').mockResolvedValueOnce({ data: quota({ remaining: 8 }), trace_id: 'q1' } as never)
+    mockValidation(1)
+    const wrapper = render()
+    await openScheduleDrawer(wrapper)
+    expect(wrapper.find('[data-test="schedule-quota-remaining"]').text()).toBe('8')
+
+    btn(wrapper, '取消')?.trigger('click')
+    await flushPromises()
+    spy.mockRejectedValueOnce(new ApiError('INTERNAL', 'quota down', 500))
+    btn(wrapper, '排期')?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="schedule-quota-remaining"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="schedule-quota-unavailable"]').text()).toContain('额度信息暂不可用')
+  })
+
+  it('treats missing usage.read as 额度信息暂不可用 and still allows scheduling', async () => {
+    vi.useFakeTimers()
+    vi.mocked(authStore.initialize).mockImplementation(async () => {
+      Object.assign(authStore, {
+        status: 'authenticated',
+        session: { permissions: ['campaigns.read', 'campaigns.edit', 'messages.send'], member: { id: 'member-1' } },
+      })
+    })
+    const spy = vi.spyOn(api, 'getQuota')
+    mockValidation(1)
+    const wrapper = render()
+    await openScheduleDrawer(wrapper)
+
+    expect(spy).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-test="schedule-quota-unavailable"]').text()).toContain('额度信息暂不可用')
+    expect(wrapper.find('[data-test="confirm-schedule"]').attributes('disabled')).toBeUndefined()
   })
 })
