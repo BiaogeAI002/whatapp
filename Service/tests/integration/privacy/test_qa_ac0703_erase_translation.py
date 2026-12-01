@@ -261,4 +261,3 @@ def test_erase_via_http_approve_worker_with_translation_rows(
         "PROBE erase_http status=succeeded scope_messages=2 "
         "translations_remaining=0 error_code=None no_1451=True"
     )
-
