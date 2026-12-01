@@ -391,9 +391,10 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
 - Marketing eligibility：`eligible_count` 只统计同时满足受众过滤、未擦除、
   未被显式 suppression、最新 WhatsApp marketing `ConsentEvent` 为 `grant`，
   且所有变量均可从 source 或 fallback 渲染的联系人。最新生效（`occurred_at<=now`）
-  的 `withdraw` 计入 `suppressed_count`；`contacts.suppressed` 仍可能因未来事件
-  提前为真/假，validation 不依赖该列，一律以最新生效事件为准拒绝该收件人
-  （未来 grant 不能把此前的 withdraw 洗白）。没有 marketing
+  的 `withdraw` 计入 `suppressed_count`；`contacts.suppressed` 仍作为独立的显式
+  suppression 闸参与判定（可能因未来事件提前为真，提前挡属保守方向），但不再
+  用于判断最新 withdraw：最新生效事件一律按上句 `<=now` 口径取，未来 grant 不能
+  把此前的 withdraw 洗白。没有 marketing
   `grant` 证据的联系人不计入 eligible，产生
   `{code:"CONSENT_MISSING",contact_id,variables:[]}`；缺变量继续产生
   `{code:"VARIABLE_MISSING",contact_id,variables:[<缺失的绑定键>...]}`。两种错误的
