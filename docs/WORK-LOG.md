@@ -1,5 +1,27 @@
 # 文档工作记录
 
+## 2026-12-01：F11.02-B 派发前逐收件人重验退订/同意（`4e838af` / `e4e3eb7` / `b889529` → main `ded9a75`）
+
+- 契约 `4e838af`（Arch，docs-only `+61/−2`）→ 合并 `12d7b33`：API11 F11.02-B、SM06 单向降级、
+  `DATA-MODEL` 改述、AC11.02B；零 API/锁变更（工件仍 `221/221/221/218/183/183/183/290`）。
+- 后端 `e4e3eb7` → 合并 `196c86e`（`Service/app +104/−32`：`contacts/service.py` 43/0 新增
+  `campaign_basis_decision()`、`campaigns/dispatch.py` 37/1 物化前逐收件人重验 + CAS 降级、
+  `conversations/outbound.py` 24/31 两处内联判定改调共享函数）。跳过即终态：同事务
+  `WHERE eligibility='eligible' AND message_id IS NULL` → `suppressed` + `reason_code`
+  （闭集 `contact_suppressed`/`consent_missing`）+ `version+1`，`message_id` 保持 NULL，
+  不建 Message、不写 policy check、不占额度、不调 provider；`suppressed` 单向不可逆。
+  零迁移、零 API/DTO、`docs/` 零改动。
+- QA2 test-only `b889529`（+724，6 条独立用例）→ 合并 `ded9a75`；合后 main 实跑
+  `campaigns + quotas + test_message_worker` = **206 passed / exit 0**（JUnit
+  `/var/tmp/chief_f1102bpm.xml`；`campaigns` 171 passed + 8 skipped 为既有 `QA_CAMPAIGN_CTL_READY` 闸）。
+- 必红（真红）：去掉 dispatch 重验 → `assert 'eligible' == 'suppressed'`；共享判定把 withdraw
+  当可用 → resume 后仍物化并外发。另 QA 补验 `f490fcc`（validation 路径 suppressed 行在
+  recipients/report 可见）未合入，其断言已由 `b889529` 覆盖。
+- 边界与欠账：`dispatch.py` 跳过 CAS 的 `rowcount` 只记 warning 未 assert（fail-closed，不构成
+  数据风险，登记后续补 fail-loud）；`validation.py` 的 `ranked_consent` 缺 `occurred_at<=now`
+  过滤（F11.01-B 既有行为，未来 grant 在验证期仍算 eligible），另开切片对齐；真实 provider
+  外发 `not_run`（本片不涉及）。AC11.02B 关闭，AC11.02 整体据此收口。
+
 ## 2026-12-01：F17.02-A 配额只读面板交付（`bb708f0` / `73c90e3` / `efe058c` → main `18687c0`）
 
 - 契约 `bb708f0`（Arch，docs-only `+9`）→ 合并 `f3e241f`：AC17.05 + API17 UI 面说明；
