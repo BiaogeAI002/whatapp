@@ -681,9 +681,12 @@ API17 的 plans/subscription/usage-ledger/billing 仍 planned。本片不新增�
   - 不返回金额、币种、账单、provider/连接标识、tenant_id、reservation 明细、手机号或任何
     正文；本片不产生计费字段，不对外承诺“可用额度=可发送量”。
 - 机器条目（实现期导出，不手改锁）：新增 1 个 operation（`GET /api/v1/quota`）、1 个 path、
-  1 个 schema `QuotaView`；无请求参数故不新增 422。实现后 `check-contract-artifacts` 应为
-  `221/221/220/218/183/183/183/290`；须同步 `test_handwritten_422_parity.py` 的 `lock_ops`
-  封存常量 220→221（`lock_422` 仍 220），以及手写件 `info.description` 的
+  1 个 schema `QuotaView`。该端点无请求参数、无请求体，运行时产生不了 422；但应用级
+  `responses={422: ...}` 封套会让锁给每个 operation 都写 422，手写件按 422 白名单
+  （`_422_NOT_POSSIBLE`）不声明——与同为无参数纯读的 `/dashboard`、`/products` 同一处理，
+  不是漏声明。实现后 `check-contract-artifacts` 应为 `221/221/221/218/183/183/183/290`；
+  须同步 `test_handwritten_422_parity.py` 的 `lock_ops` 与 `lock_422` 封存常量均 220→221、
+  白名单精确集合加入 `("GET", "/quota")`，以及手写件 `info.description` 的
   `182 路径 / 220 操作 / 289 schemas` → `183 / 221 / 290`。
 - 范围与证据边界：本片只证明「只读快照与桶计数器一致」，不关闭 AC17.01/02/03；AC17.02 的
   100 并发预留仍归 F11.02 既有原语证据，不能用展示面冒充。
