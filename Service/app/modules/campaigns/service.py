@@ -5,7 +5,7 @@ import json
 from datetime import UTC, timedelta
 from typing import Any
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app import db
@@ -20,6 +20,7 @@ from app.core.errors import (
 from app.modules.campaigns import cursor as campaign_cursor
 from app.modules.campaigns import dispatch as campaign_dispatch
 from app.modules.campaigns import media as campaign_media
+from app.modules.campaigns import report_query
 from app.modules.campaigns import validation as validation_service
 from app.modules.campaigns.models import (
     Campaign,
@@ -1065,52 +1066,9 @@ def _cancel_dispatch_job(
 
 
 # --- F11.03 活动报告：全部只读派生，不写行、不调 provider、不缓存 ---
-# 状态派生与计数共用同一个 SQL 表达式，避免 count 与明细两套口径漂移。
-_REPORT_BUCKETS = (
-    "queued",
-    "submitting",
-    "retry_wait",
-    "accepted",
-    "delivered",
-    "read",
-    "failed",
-    "unknown",
-    "cancelled",
-)
-# message.status 落在除 queued 外的八桶时直接采用；其余（NULL/未知值）归 unknown。
-_REPORT_MESSAGE_STATUSES = frozenset(_REPORT_BUCKETS) - {"queued"}
+# 状态派生、计数与 CSV 导出共用 report_query 里的同一份 SQL 表达式。
 _REPORT_TIMELINE_KINDS = ("campaign_validate", "campaign_dispatch")
 _REPORT_TIMELINE_LIMIT = 50
-
-
-def _recipient_status_expression() -> Any:
-    """明细/计数的唯一状态派生规则（API11 F11.03 段逐字实现）。"""
-
-    return case(
-        (CampaignRecipient.eligibility == "pending", "pending"),
-        (CampaignRecipient.eligibility == "suppressed", "suppressed"),
-        (CampaignRecipient.message_id.is_(None), "queued"),
-        (Message.id.is_(None), "queued"),
-        (Message.status == "queued", "queued"),
-        (Message.status.in_(tuple(_REPORT_MESSAGE_STATUSES)), Message.status),
-        else_="unknown",
-    )
-
-
-def _recipient_report_statement(*entities: Any) -> Any:
-    """收件人行 LEFT JOIN 消息：message_id 为空或消息缺失的行都不许被丢。"""
-
-    return (
-        select(*entities)
-        .select_from(CampaignRecipient)
-        .outerjoin(
-            Message,
-            and_(
-                Message.tenant_id == CampaignRecipient.tenant_id,
-                Message.id == CampaignRecipient.message_id,
-            ),
-        )
-    )
 
 
 def _timeline_event(row: JobRun) -> dict[str, Any]:
@@ -1125,45 +1083,24 @@ def _timeline_event(row: JobRun) -> dict[str, Any]:
     }
 
 
-def _recipient_report_view(
-    recipient: CampaignRecipient,
-    message: Message | None,
-    status: str,
-) -> dict[str, Any]:
-    if message is not None and message.error_code:
-        reason_code: str | None = message.error_code
-    else:
-        reason_code = recipient.reason_code
-    return {
-        "contact_id": recipient.contact_id,
-        "step": recipient.step,
-        "eligibility": recipient.eligibility,
-        "status": status,
-        "reason_code": reason_code,
-        "message_id": recipient.message_id,
-        "occurred_at": message.occurred_at if message is not None else None,
-        "status_updated_at": message.updated_at if message is not None else None,
-    }
-
-
 def campaign_report(tenant_id: str, campaign_id: str) -> dict[str, Any]:
     with db.session() as session:
         campaign = session.get(Campaign, (tenant_id, campaign_id))
         if campaign is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
-        bucket = _recipient_status_expression()
+        bucket = report_query.recipient_status_expression()
         rows = session.execute(
-            _recipient_report_statement(bucket, func.count())
+            report_query.recipient_report_statement(bucket, func.count())
             .where(
                 CampaignRecipient.tenant_id == tenant_id,
                 CampaignRecipient.campaign_id == campaign_id,
             )
             .group_by(bucket)
         ).all()
-        counts = {name: 0 for name in ("pending", "suppressed", *_REPORT_BUCKETS)}
+        counts = {name: 0 for name in ("pending", "suppressed", *report_query.REPORT_BUCKETS)}
         for name, total in rows:
             counts[str(name)] = int(total)
-        eligible = sum(counts[name] for name in _REPORT_BUCKETS)
+        eligible = sum(counts[name] for name in report_query.REPORT_BUCKETS)
         selected = counts["pending"] + counts["suppressed"] + eligible
         job_rows = list(
             session.execute(
@@ -1217,7 +1154,7 @@ def list_recipient_report(
         campaign = session.get(Campaign, (tenant_id, campaign_id))
         if campaign is None:
             raise ServiceError(RESOURCE_NOT_FOUND, _NOT_FOUND, status_code=404)
-        bucket = _recipient_status_expression()
+        bucket = report_query.recipient_status_expression()
         conditions: list[Any] = [
             CampaignRecipient.tenant_id == tenant_id,
             CampaignRecipient.campaign_id == campaign_id,
@@ -1237,7 +1174,7 @@ def list_recipient_report(
         if anchor is not None:
             anchor_contact, anchor_step = anchor
             anchor_exists = session.execute(
-                _recipient_report_statement(CampaignRecipient.id)
+                report_query.recipient_report_statement(CampaignRecipient.id)
                 .where(
                     *conditions,
                     CampaignRecipient.contact_id == anchor_contact,
@@ -1257,14 +1194,14 @@ def list_recipient_report(
                 )
             )
         rows = session.execute(
-            _recipient_report_statement(CampaignRecipient, Message, bucket)
+            report_query.recipient_report_statement(CampaignRecipient, Message, bucket)
             .where(*conditions)
             .order_by(CampaignRecipient.contact_id, CampaignRecipient.step)
             .limit(limit + 1)
         ).all()
         page = rows[:limit]
         data = [
-            _recipient_report_view(recipient, message, str(report_status))
+            report_query.recipient_report_view(recipient, message, str(report_status))
             for recipient, message, report_status in page
         ]
         next_cursor = (

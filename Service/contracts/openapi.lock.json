@@ -1241,6 +1241,81 @@
         "title": "CampaignReportCounts",
         "type": "object"
       },
+      "CampaignReportExportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "const": "campaign_report",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "contact_display_name",
+                "phone_masked",
+                "step",
+                "status",
+                "reason_code",
+                "occurred_at",
+                "message_id"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/CampaignReportFilters"
+          }
+        },
+        "required": [
+          "dataset",
+          "filters"
+        ],
+        "title": "CampaignReportExportRequest",
+        "type": "object"
+      },
+      "CampaignReportFilters": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "suppressed",
+                  "queued",
+                  "submitting",
+                  "retry_wait",
+                  "accepted",
+                  "delivered",
+                  "read",
+                  "failed",
+                  "unknown",
+                  "cancelled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "campaign_id"
+        ],
+        "title": "CampaignReportFilters",
+        "type": "object"
+      },
       "CampaignReportTimelineEventView": {
         "properties": {
           "attempt": {
@@ -4242,7 +4317,8 @@
             "enum": [
               "import_errors",
               "contacts",
-              "privacy_contact"
+              "privacy_contact",
+              "campaign_report"
             ],
             "title": "Dataset",
             "type": "string"
@@ -25778,6 +25854,7 @@
               "schema": {
                 "discriminator": {
                   "mapping": {
+                    "campaign_report": "#/components/schemas/CampaignReportExportRequest",
                     "contacts": "#/components/schemas/ContactsExportRequest",
                     "import_errors": "#/components/schemas/ImportErrorsExportRequest"
                   },
@@ -25789,6 +25866,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/ContactsExportRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CampaignReportExportRequest"
                   }
                 ],
                 "title": "Body"

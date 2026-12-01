@@ -10,6 +10,7 @@ from alembic.config import Config
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
+from tests.integration.campaigns.conftest import make_campaign_setup  # noqa: F401
 from tests.integration.contact_imports.conftest import import_setup  # noqa: F401
 from tests.integration.contacts.conftest import contact_setup  # noqa: F401
 

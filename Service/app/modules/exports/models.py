@@ -44,7 +44,8 @@ class ExportJob(Base, TenantIDMixin, IDMixin):
         CheckConstraint(
             "CAST(dataset AS BINARY) IN "
             "(CAST('import_errors' AS BINARY), CAST('contacts' AS BINARY), "
-            "CAST('privacy_contact' AS BINARY))",
+            "CAST('privacy_contact' AS BINARY), "
+            "CAST('campaign_report' AS BINARY))",
             name="chk_export_jobs_dataset",
         ),
         Index(

@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.campaigns.schemas import CampaignRecipientReportStatus
+
 ImportErrorField = Literal[
     "row_number",
     "disposition",
@@ -110,11 +112,68 @@ class ContactsExportRequest(BaseModel):
         ]
 
 
+CampaignReportField = Literal[
+    "contact_display_name",
+    "phone_masked",
+    "step",
+    "status",
+    "reason_code",
+    "occurred_at",
+    "message_id",
+]
+CAMPAIGN_REPORT_FIELDS: tuple[CampaignReportField, ...] = (
+    "contact_display_name",
+    "phone_masked",
+    "step",
+    "status",
+    "reason_code",
+    "occurred_at",
+    "message_id",
+)
+
+
+class CampaignReportFilters(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    campaign_id: UUID
+    # 与 /campaigns/{id}/recipients 的 status 查询参数同源，避免两处枚举漂移。
+    status: CampaignRecipientReportStatus | None = None
+
+
+class CampaignReportExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dataset: Literal["campaign_report"]
+    filters: CampaignReportFilters
+    fields: list[CampaignReportField] = Field(
+        default_factory=lambda: list(CAMPAIGN_REPORT_FIELDS),
+        min_length=1,
+    )
+
+    @field_validator("fields")
+    @classmethod
+    def canonicalize_fields(
+        cls,
+        value: list[CampaignReportField],
+    ) -> list[CampaignReportField]:
+        selected = set(value)
+        return [
+            field
+            for field in CAMPAIGN_REPORT_FIELDS
+            if field in selected
+        ]
+
+
 CreateExportRequest = Annotated[
-    ImportErrorsExportRequest | ContactsExportRequest,
+    ImportErrorsExportRequest | ContactsExportRequest | CampaignReportExportRequest,
     Field(discriminator="dataset"),
 ]
-ExportDataset = Literal["import_errors", "contacts", "privacy_contact"]
+ExportDataset = Literal[
+    "import_errors",
+    "contacts",
+    "privacy_contact",
+    "campaign_report",
+]
 
 
 class ExportView(BaseModel):

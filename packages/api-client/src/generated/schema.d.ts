@@ -3627,6 +3627,27 @@ export interface components {
             /** Unknown */
             unknown: number;
         };
+        /** CampaignReportExportRequest */
+        CampaignReportExportRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            dataset: "campaign_report";
+            /** Fields */
+            fields?: ("contact_display_name" | "phone_masked" | "step" | "status" | "reason_code" | "occurred_at" | "message_id")[];
+            filters: components["schemas"]["CampaignReportFilters"];
+        };
+        /** CampaignReportFilters */
+        CampaignReportFilters: {
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /** Status */
+            status?: ("pending" | "suppressed" | "queued" | "submitting" | "retry_wait" | "accepted" | "delivered" | "read" | "failed" | "unknown" | "cancelled") | null;
+        };
         /** CampaignReportTimelineEventView */
         CampaignReportTimelineEventView: {
             /** Attempt */
@@ -4769,7 +4790,7 @@ export interface components {
              * Dataset
              * @enum {string}
              */
-            dataset: "import_errors" | "contacts" | "privacy_contact";
+            dataset: "import_errors" | "contacts" | "privacy_contact" | "campaign_report";
             /** Expires At */
             expires_at: string;
             /** File Id */
@@ -17348,7 +17369,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ImportErrorsExportRequest"] | components["schemas"]["ContactsExportRequest"];
+                "application/json": components["schemas"]["ImportErrorsExportRequest"] | components["schemas"]["ContactsExportRequest"] | components["schemas"]["CampaignReportExportRequest"];
             };
         };
         responses: {

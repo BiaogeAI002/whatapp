@@ -15,11 +15,18 @@ from sqlalchemy.orm import Session
 from app import db
 from app.core.config import Settings
 from app.core.errors import RESOURCE_NOT_FOUND, STATE_CONFLICT
+from app.modules.campaigns.models import Campaign
 from app.modules.contact_imports.models import ContactImport, ContactImportRow
 from app.modules.contact_imports.service import list_import_error_export_rows
 from app.modules.developer.idempotency import find_idempotency_record
 from app.modules.developer.models import IdempotencyRecord
 from app.modules.exports import schemas as sch
+from app.modules.exports.campaign_report_export import (
+    MAX_CAMPAIGN_REPORT_ROWS,
+    count_campaign_report_rows,
+    export_campaign_report_csv,
+    list_campaign_report_rows,
+)
 from app.modules.exports.contact_export import (
     export_contact_csv,
     list_contact_export_rows,
@@ -76,13 +83,23 @@ def _canonical_contact_fields(fields: Sequence[str]) -> list[str]:
     ]
 
 
+def _canonical_campaign_fields(fields: Sequence[str]) -> list[str]:
+    selected = set(fields)
+    return [
+        field
+        for field in sch.CAMPAIGN_REPORT_FIELDS
+        if field in selected
+    ]
+
+
 def _request_hash(body: sch.CreateExportRequest) -> str:
     payload = body.model_dump(mode="json")
-    payload["fields"] = (
-        _canonical_fields(body.fields)
-        if isinstance(body, sch.ImportErrorsExportRequest)
-        else _canonical_contact_fields(body.fields)
-    )
+    if isinstance(body, sch.ImportErrorsExportRequest):
+        payload["fields"] = _canonical_fields(body.fields)
+    elif isinstance(body, sch.ContactsExportRequest):
+        payload["fields"] = _canonical_contact_fields(body.fields)
+    else:
+        payload["fields"] = _canonical_campaign_fields(body.fields)
     encoded = json.dumps(
         payload,
         sort_keys=True,
@@ -381,12 +398,144 @@ def create_export(
             body,
             idempotency_key=idempotency_key,
         )
-    return create_contact_export(
+    if isinstance(body, sch.ContactsExportRequest):
+        return create_contact_export(
+            tenant_id,
+            member_id,
+            body,
+            idempotency_key=idempotency_key,
+        )
+    return create_campaign_report_export(
         tenant_id,
         member_id,
         body,
         idempotency_key=idempotency_key,
     )
+
+
+def create_campaign_report_export(
+    tenant_id: str,
+    member_id: str,
+    body: sch.CampaignReportExportRequest,
+    *,
+    idempotency_key: str,
+) -> tuple[dict[str, Any], bool]:
+    """活动报告导出：先按当前派生行数预检，超限不建 Job。"""
+
+    request_hash = _request_hash(body)
+    operation = export_operation(body.dataset)
+    campaign_id = str(body.filters.campaign_id)
+    with db.session() as session:
+        _require_permissions(
+            permissions(session, tenant_id, member_id),
+            dataset=body.dataset,
+            include_full_phone=False,
+        )
+        existing = find_idempotency_record(
+            session,
+            tenant_id=tenant_id,
+            member_id=member_id,
+            operation=operation,
+            key=idempotency_key,
+            request_hash=request_hash,
+            conflict_message="Idempotency-Key 已用于不同导出请求",
+        )
+        if existing is not None:
+            return _existing_result(session, tenant_id, existing), False
+        if session.get(Campaign, (tenant_id, campaign_id)) is None:
+            raise ServiceError(RESOURCE_NOT_FOUND, "活动不存在", status_code=404)
+        if (
+            count_campaign_report_rows(
+                tenant_id,
+                body.filters,
+                session=session,
+            )
+            > MAX_CAMPAIGN_REPORT_ROWS
+        ):
+            raise ServiceError(
+                "EXPORT_ROW_LIMIT",
+                "活动报告超过 10000 行，请缩窄状态或活动范围",
+                status_code=422,
+            )
+
+        timestamp = now()
+        export_id = str(uuid.uuid4())
+        job = JobRun(
+            tenant_id=tenant_id,
+            kind="export_generate",
+            resource_type="export",
+            resource_id=export_id,
+            initiator_type="member",
+            initiator_id=member_id,
+            expected_resource_version=1,
+            status="pending",
+            processed=0,
+            succeeded=0,
+            failed=0,
+            attempt=0,
+            created_at=timestamp,
+            updated_at=timestamp,
+            version=1,
+        )
+        session.add(job)
+        session.flush()
+        session.add(
+            ExportJob(
+                tenant_id=tenant_id,
+                id=export_id,
+                job_id=job.id,
+                dataset=body.dataset,
+                requested_by=member_id,
+                filters={
+                    "campaign_id": campaign_id,
+                    "status": body.filters.status,
+                },
+                fields=_canonical_campaign_fields(body.fields),
+                file_id=None,
+                expires_at=timestamp + _EXPORT_LIFETIME,
+                created_at=timestamp,
+                updated_at=timestamp,
+                version=1,
+            )
+        )
+        session.add(
+            IdempotencyRecord(
+                tenant_id=tenant_id,
+                actor_type="member",
+                actor_id=member_id,
+                operation=operation,
+                key=idempotency_key,
+                request_hash=request_hash,
+                resource_id=export_id,
+                http_status=202,
+                expires_at=timestamp + timedelta(hours=24),
+                created_at=timestamp,
+                updated_at=timestamp,
+                version=1,
+            )
+        )
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            existing = find_idempotency_record(
+                session,
+                tenant_id=tenant_id,
+                member_id=member_id,
+                operation=operation,
+                key=idempotency_key,
+                request_hash=request_hash,
+                conflict_message="Idempotency-Key 已用于不同导出请求",
+                current=True,
+            )
+            if existing is not None:
+                return _existing_result(session, tenant_id, existing), False
+            raise ServiceError(
+                STATE_CONFLICT,
+                "导出创建冲突",
+                status_code=409,
+            ) from exc
+        return job_svc.get_job(tenant_id, job.id), True
 
 
 def _export_view(row: ExportJob, job: JobRun) -> dict[str, Any]:
@@ -718,6 +867,15 @@ def process_export_job(
             content = export_contact_csv(contact_rows, fields)
             filename = f"contacts-{export_id[:8]}.csv"
             row_count = len(contact_rows)
+        elif dataset == "campaign_report":
+            campaign_filters = sch.CampaignReportFilters(
+                campaign_id=filters["campaign_id"],
+                status=filters.get("status"),
+            )
+            campaign_rows = list_campaign_report_rows(tenant_id, campaign_filters)
+            content = export_campaign_report_csv(campaign_rows, fields)
+            filename = f"campaign-report-{export_id[:8]}.csv"
+            row_count = len(campaign_rows)
         else:
             raise ServiceError(
                 "EXPORT_DATASET_UNSUPPORTED",
