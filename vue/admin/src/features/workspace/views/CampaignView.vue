@@ -5,6 +5,7 @@ import {
   ApiError,
   api,
   type CampaignRecipientPreviewView,
+  type QuotaView,
   type ConnectionCapabilities,
   type CampaignRecipientReportView,
   type CampaignReportView,
@@ -69,6 +70,53 @@ const scheduleTarget = ref<CampaignView | null>(null)
 const scheduleAt = ref('')
 const scheduling = ref(false)
 const scheduleError = ref('')
+/** AC17.06：排期抽屉内的额度预检提示（只读，不阻断）。 */
+const scheduleQuota = ref<QuotaView>()
+const scheduleQuotaLoading = ref(false)
+const scheduleQuotaUnavailable = ref(false)
+const canReadQuota = computed(() => permissions.value.has('usage.read'))
+const scheduleEligibleCount = computed<number | null>(() => {
+  const row = scheduleTarget.value
+  const current = validation.value
+  // 只认同一活动的预检结果；无预检或属于别的活动时不评超额。
+  if (!row || !current || current.campaign_id !== row.id) return null
+  return current.eligible_count
+})
+const scheduleOverrun = computed<{ eligible: number; remaining: number } | null>(() => {
+  const quota = scheduleQuota.value
+  const eligible = scheduleEligibleCount.value
+  if (!quota || !quota.configured || quota.remaining === null || eligible === null) return null
+  return eligible > quota.remaining ? { eligible, remaining: quota.remaining } : null
+})
+
+function scheduleQuotaLimitLabel(value: QuotaView) {
+  // configured=false 一律「未配置」，不得显示 0/∞；configured=true 原样展示（负值不 clamp）。
+  return value.configured ? (value.limit === null ? '—' : String(value.limit)) : '未配置'
+}
+
+function scheduleQuotaRemainingLabel(value: QuotaView) {
+  return value.configured ? (value.remaining === null ? '—' : String(value.remaining)) : '未配置'
+}
+
+async function loadScheduleQuota() {
+  // 每次打开抽屉都清空旧值，不复用上一次结果。
+  scheduleQuota.value = undefined
+  scheduleQuotaUnavailable.value = false
+  if (!canReadQuota.value) {
+    scheduleQuotaUnavailable.value = true
+    return
+  }
+  scheduleQuotaLoading.value = true
+  try {
+    const result = await api.getQuota()
+    scheduleQuota.value = result.data
+  } catch {
+    scheduleQuota.value = undefined
+    scheduleQuotaUnavailable.value = true
+  } finally {
+    scheduleQuotaLoading.value = false
+  }
+}
 const CAPABILITY_UNSUPPORTED = 'PROVIDER_CAPABILITY_UNSUPPORTED'
 
 async function loadConnectionCapabilities(id: string) {
@@ -104,6 +152,7 @@ function openSchedule(row: CampaignView) {
   scheduleAt.value = ''
   scheduleError.value = ''
   scheduleOpen.value = true
+  void loadScheduleQuota()
 }
 
 async function submitSchedule() {
@@ -1137,6 +1186,35 @@ onMounted(() => {
       <p class="schedule-hint">
         排期前请先预检；后端会校验快照媒体与连接 send_media 能力，不满足时返回 409 且不写入。
       </p>
+      <section class="schedule-quota" aria-label="额度预检" data-test="schedule-quota">
+        <el-skeleton v-if="scheduleQuotaLoading" :rows="1" animated data-test="schedule-quota-loading" />
+        <el-alert
+          v-else-if="scheduleQuotaUnavailable"
+          type="info"
+          :closable="false"
+          show-icon
+          data-test="schedule-quota-unavailable"
+          title="额度信息暂不可用"
+        />
+        <template v-else-if="scheduleQuota">
+          <p class="schedule-quota-values">
+            本月额度
+            <strong data-test="schedule-quota-limit">{{ scheduleQuotaLimitLabel(scheduleQuota) }}</strong>
+            ，剩余
+            <strong data-test="schedule-quota-remaining">{{ scheduleQuotaRemainingLabel(scheduleQuota) }}</strong>
+          </p>
+          <el-alert
+            v-if="scheduleOverrun"
+            type="warning"
+            :closable="false"
+            show-icon
+            data-test="schedule-quota-overrun"
+            :title="`本次预计发送 ${scheduleOverrun.eligible} 人，本月剩余 ${scheduleOverrun.remaining}`"
+            description="预计人数来自预检快照，是上界；派发前还会重新校验，本次仍可继续排期。"
+          />
+        </template>
+      </section>
+
       <el-date-picker
         v-model="scheduleAt"
         type="datetime"
