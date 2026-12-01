@@ -165,6 +165,7 @@ schedule/send/quota/report 仍不属于该子集。
 | AC11.01C | F11.01-C 活动媒体：带媒体内容预设创建/编辑/快照；活动排期按 `send_media` 三态拒绝；派发物化 `kind="media"` 消息并走既有 sendMedia | 预设 `media_file_id` 只接受同租户 `message_attachment`+`ready` 文件（跨租户/不存在 404、未就绪 409 `MEDIA_FILE_NOT_READY`、类型/大小 422）；带媒体时 body 1–1024、预设变量是模板变量子集；快照 `media_file_id` 恒返键且不可变；`send_media=unverified/unsupported` 时 schedule 409 `PROVIDER_CAPABILITY_UNSUPPORTED` 零写入；媒体消息 `kind=media`、caption 按逐人变量渲染、模板字段 null，`client_message_id` 确定性且 `message_id` 只写一次；能力/文件中途失效时派发 pause+retrying（`CAMPAIGN_MEDIA_*`）或 worker failed（`provider_capability_unsupported`/`media_file_unavailable`），绝不降级 text/template、不假标 accepted；DTO 不含完整号码/媒体 URL/mediaKey；真实 provider sendMedia smoke `not_run` |
 | AC11.02 | 活动运行时暂停/客户退订/取消/worker 重启 | 下一领取前生效；已 accepted 不假撤回；重启不重复已确认发送 |
 | AC11.02A | F11.02 活动暂停/恢复/取消的前端接线：三按钮按 `messages.send` 权限回收、`scheduled_at` 按浏览器本地时区展示、IF-MATCH 版本随请求 | 无 send 权限不出现 resume；无 edit 权限不出现 pause/cancel；`scheduled_at` 以本地时区渲染（naive UTC 补 `Z` 解析），换 TZ 不改语义；`vue-tsc --noEmit` exit 0，admin 全量 86 files / 726 passed 连跑 5 次一致 |
+| AC11.02B | F11.02-B 派发前逐收件人重验退订/同意：验证后撤回、resume 后撤回、抑制/擦除、重复派发 | 每次批次领取收件人后、物化 Message 前逐个重验（与 message worker campaign basis 同一判定、共用实现）：`contact.suppressed`/`erased_at` → 跳过并 `reason_code=contact_suppressed`；最新 whatsapp+marketing 同意（`occurred_at<=now`）不存在或非 `grant` → 跳过并 `consent_missing`。跳过行同事务 `eligibility: eligible→suppressed`、`version+1`、`message_id` 保持 NULL，**不创建 Message、不写 policy check、不调 provider、不占额度**；报告 `suppressed` 含这些行且 `selected`/`eligible=九桶` 不变，`GET .../recipients` 显示 `status=suppressed` 且可按 suppressed 过滤；resume 后首批同样重验；重复领取/resume 不重发、不二次物化；`suppressed` 永不回退 `eligible`；API/锁/DTO/迁移零变更。必红（至少两条真红）：去掉重验 → 撤回联系人仍出现 `queued` Message；跳过但仍创建 Message → 红；让跳过行仍被 `eligible+message_id IS NULL` 选中或把降级写回 `eligible` → 红 |
 | AC11.03 | 部分 accepted、delivered、failed、unknown 后看报告 | 分别显示；completed 不等于全部 delivered；unknown 单列不并入 failed；时间线和明细可对账；selected=eligible+suppressed+pending 且 eligible=九个投递桶之和（分桶之和=总数） |
 | AC12.01 | 上传模板包缺 manifest/未知布局/恶意路径/压缩炸弹 | 拒绝且不执行脚本；审核员可见明确原因，不保留部分可用安装 |
 | AC12.02 | 租户尝试安装 reviewing/withdrawn 版本或更改 approved 内容 | 拒绝；安装固定版本；变更内容必须新版本 |
@@ -209,6 +210,8 @@ schedule/send/quota/report 仍不属于该子集。
 | AC22.01 | 单价 250、数量 2、运费 80；商品改价、负数量、输入真实地址/客户端金额 | subtotal=500、shipping=80、amount=580；原订单快照不变，过期商品版本 409；错误/额外字段拒绝；保留固定规格/须知和虚构配送展示 |
 | AC22.02 | 同 V 丢 token 换新、刷新倒计时、另一 V 猜订单、过期付款 | 同会话可换且旧 token 吊销，expires_at 不延长；他人/过期拒绝；production 禁用模拟；所有支付选项明确是模拟 |
 | AC22.03 | 重复成功事件、取消后成功、模拟失败 | 同事件幂等；冲突 409；终态不复活；沙箱标识贯穿 |
+
+AC11.02 拆解（2026-12-01 F11.02-B 冻结）：`暂停阻止新领取` 与 `取消保留已 accepted` 已由既有实现满足——`campaigns/dispatch.py` 的 `process_claimed_dispatch` 在 cancel/pause 时只收口 Job、不物化新消息，`campaigns/service.py` 的 `pause_campaign`/`resume_campaign`/`cancel_campaign` 负责状态与 Job park，既有 `test_qa_ac1102_campaign_ctl.py::test_pause_blocks_new_claims` 与 cancel 矩阵用例覆盖；本片不重复实现、QA 不重复验这几条。`客户退订在下一领取前生效` 由 AC11.02B 补齐；AC11.02 整体待该子项验收后收口。
 
 F17.02-A 只覆盖 M 配额只读快照：读取 `quota_buckets` 当前周期计数与 `Settings.message_quota_limit`，不修不重算预留语义；AC17.01/02/03 不因本片关闭，unknown 结算与 100 并发预留仍归 F11.02 原语证据，不得用展示数字冒充。
 

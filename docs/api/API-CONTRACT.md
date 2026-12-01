@@ -596,6 +596,48 @@ SM06/SM12 与 Message 状态机不变；派发领取、租约、generation、取
    （仍 220/220/218）。错误码沿用全局封套：400/401/403/404/409/422/429；新增的只有
    `CAMPAIGN_MEDIA_UNSUPPORTED`/`CAMPAIGN_MEDIA_UNAVAILABLE` 两个 Job/活动守卫原因码。
 
+### API11 F11.02-B 派发前逐收件人重验退订/同意（2026-12-01 冻结）
+
+补 F11.01-B 的缺口：派发此前只有批次级守卫，收件人一旦在验证期算成 `eligible`，
+退订发生在验证之后或 resume 之后仍会被物化成 `queued` Message（只能等 message worker
+出网前判 `cancelled`）。本片要求**每次派发、每个收件人物化 Message 之前**重验，
+不通过者不物化。本段取代 F11.01-B 中「同意复验只有一个权威点」「不改写
+`eligibility`」两句：message worker 仍是出网前最终闸，但派发侧增加同一判定的前置
+复验；`eligibility` 允许由 `eligible` 单向降级为 `suppressed`。
+
+- 零 API/锁/DTO 变更：不新增 operation、schema、query 参数或状态值；`GET /campaigns/{id}/recipients`
+  的 `status=suppressed` 与 `GET /campaigns/{id}/report` 的 `suppressed` 计数直接覆盖本片
+  结果（F11.03 派生规则不变）。锁/手写件/`schema.d.ts` 与四件计数不动
+  （实现后仍 `221/221/221/218/183/183/183/290`），无表/列/迁移/权限变更。
+- 唯一判定（与 message worker 的 campaign basis 复验共用同一实现，不得在派发里另写一套）：
+  对当前事务内已锁定的收件人取 Contact——① `contact` 缺失、`contact.erased_at` 非空或
+  `contact.suppressed` 为真 → 跳过，`reason_code=contact_suppressed`；② 否则取该联系人
+  `channel=whatsapp`、`purpose=marketing`、`occurred_at<=now` 按 `(occurred_at,id)` 倒序的
+  最新一条 `consent_events`，不存在或 `action!="grant"` → 跳过，`reason_code=consent_missing`。
+  实现应把 outbound 现有多处内联查询收敛为共享函数，worker 行为不得变化；电话/会话存在性
+  不在本片（`recipient_missing` 仍由 worker 判）。
+- 跳过落点（终态，不新增列）：同一事务内把该行 `eligibility: eligible → suppressed`、
+  `reason_code`=上述闭集之一、`version+1`、`updated_at=now`，`message_id` 保持 NULL；
+  更新条件带 `eligibility='eligible' AND message_id IS NULL`，`rowcount` 必须为 1 才计入
+  跳过。**不创建 Message、不写 policy check、不调 provider、不占额度**；降级单向，
+  `suppressed` 不回退 `eligible`，再次派发/resume 不会重选或重发。
+- 时机与成本：每次 `_materialize_batch` 领取收件人后逐个重验（含 resume 后的首个批次），
+  不改批次大小/租约/Job 语义；批 ≤200，每收件人最多一次 Contact 主键取 + 一次既有索引
+  `ix_consent_events_contact_purpose_time` 查询；允许按批一次 IN 查询的等价实现。
+- 收口与计数：`remaining` 仍按 `eligibility='eligible' AND message_id IS NULL` 计数，
+  跳过后不再计入，活动可在其余行物化、消息终结后正常 `completed`。不新增 sent/skipped 列：
+  sent 由 Message 派生，skipped 由 `eligibility='suppressed' AND message_id IS NULL` 派生，
+  计入报告 `suppressed` 桶；`selected=pending+suppressed+九桶` 与 `eligible=九桶` 不变。
+- 时序边界（诚实）：派发复验是单事务时点判定；撤回 commit 若落在重验之后、worker 出网
+  判定之前，由 message worker 既有 campaign 闸拦成 `cancelled` +
+  `contact_suppressed`/`consent_missing`，不产生外发。
+- pause/cancel 属既有能力，本片不改也不重复验：pause 在命令内把活动置 `paused`、Job
+  park 成 `retrying`+`next_retry_at=null` 并 `generation+1`，下一次领取被活动状态/park
+  排除；cancel 对 running Job 只写 `cancel_requested`，已 `accepted/delivered/read` 保留，
+  `queued` 由 worker 判 `campaign_cancelled`。
+- 范围：本片不关闭 AC11.01/AC11.02 的其他子项，不改 F11.03 报表形状，不改
+  `campaign_recipients` 表结构；真实 provider 仍 `not_run`。
+
 ### API12 模板目录（F12）
 
 GET `/page-templates` M，query q/category/device/locale -> TemplateVersion[]；POST `/page-templates/upload-intents` P {filename,mime,size_bytes,purpose:"template_package"或"cover"或"media"} -> 201 {catalog_asset_id,upload_url,expires_at}；POST `/page-templates/uploads` P {catalog_asset_id,sha256} -> 202 Job。P 使用独立 catalog_assets namespace，不借 API20 读取任意租户私有文件。POST `/page-template-versions/{id}/submit` P {} -> reviewing；POST `/page-template-versions/{id}/review` P {decision:"approved"或"rejected",reason} -> TemplateVersion；上传者不能自批，策略在 DOC04 固定。
