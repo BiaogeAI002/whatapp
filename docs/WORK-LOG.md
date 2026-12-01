@@ -1,5 +1,23 @@
 # 文档工作记录
 
+## 2026-12-01：F17.02-A 配额只读面板交付（`bb708f0` / `73c90e3` / `efe058c` → main `18687c0`）
+
+- 契约 `bb708f0`（Arch，docs-only `+9`）→ 合并 `f3e241f`：AC17.05 + API17 UI 面说明；
+  唯一落点 `DashboardView.vue`（路由 `/`），只调既有 `GET /api/v1/quota`，零 API 改动。
+- 前端 `73c90e3` → 合并 `ad25de6`（5 文件 `+267/−6`，产品部分 `+112/−6`）：`DashboardView.vue`
+  `+91` 配额区块（`remaining` 原样绑定、负值不 clamp、未配置显式「未配置」、加载/失败清空旧值+
+  重试/403 无权限/无 `usage.read` 不渲染、`period_start` 按 UTC `YYYY-MM`），`client.ts +6`
+  薄封装 `getQuota()`，零新增依赖、零新路由、无本地存储。
+- QA2 test-only `efe058c`（`+335`，13 条独立用例，不 import 作者用例）→ 合并 `18687c0`；
+  合计 vue/admin **90 files / 777 tests passed**、`pnpm -r lint` 与 `typecheck` exit 0、
+  工件 `221/221/221/218/183/183/183/290`。
+- 必红三条（真红）：`remaining` 改 `limit-consumed` → 期望 3 实得 7；`configured=false` 渲染成
+  `0` → 期望「未配置」；失败保留旧值 → `quota-values` 仍在 DOM。
+- 边界：浏览器级整页走通 `not_run`（仓库只有媒体选择器 browser 用例，本机无 dashboard 脚本；
+  证据是组件级 DOM）；`ContentPresetPanel.vue +20/−6` 与本切片无关，是顺带修 main 既有
+  `eslint` 5 条 `no-undef`（纯类型、运行时零变化），此前 main 的 `pnpm -r lint` 是红的；
+  `period_start` 夹具用 3 位时间戳（服务端 6 位微秒，V8 无差异），下笔补 6 位夹具。
+
 ## 2026-12-01：F17.02-A 配额只读快照交付（`dd13953` / `c3cfac1` / `228a23c` → main `0d16990`）
 
 - 后端 `dd13953` → 合并 `535b258`：`Service/app` 5 文件 + 迁移 29 行（`+131/−1`）。M-only
