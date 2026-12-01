@@ -2,7 +2,7 @@ name: ci-fast
 
 on:
   push:
-    branches: ["feat/**"]
+    branches: ["feat/**", "main"]
   pull_request:
   workflow_dispatch:
 
