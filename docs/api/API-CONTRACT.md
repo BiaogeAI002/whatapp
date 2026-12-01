@@ -740,6 +740,13 @@ API17 的 plans/subscription/usage-ledger/billing 仍 planned。本片不新增�
   而不是 0/无限；加载中/失败重试/403 无权限提示与失败后清空旧值按 AC17.05。
 - UI 依赖与边界：只用仓库既有 Element Plus 组件，零新增依赖、不引图表库、不新增请求；区块内
   不提供预留/结算等写操作，也不得把订阅演示页的本地额度数据当作真实配额展示。
+- 排期抽屉提示（AC17.06，不改接口）：`CampaignView.vue` 的「排期发送」抽屉打开时清空旧值并调用
+  一次既有 `GET /api/v1/quota`（不页面加载时拉、不轮询），显示服务端 `remaining`/`limit`；
+  `configured=false` 显示「未配置」，前端不得用 `limit-consumed` 重算。
+- 超额提示：预计人数取与当前活动同 `campaign_id` 的预检 `eligible_count`（验证期快照，派发前还会按
+  F11.02-B 重验，只作上界）；`eligible_count > remaining` 时给含两数的只读警示，**不阻断排期**、
+  不加后端校验。失败或无 `usage.read` 显示「额度信息暂不可用」，不显示 0、不沿用旧值、不阻断。
+- 本 UI 只读、不新增请求；锁/手写件/`schema.d.ts` 与 `221/221/221/218/183/183/183/290` 不变。
 
 ### API18 受控网络出口（F18，条件）
 
