@@ -390,14 +390,22 @@ F11.01-A 实现子集只开放模板存储/读取、Campaign draft 和 validatio
   `{source:"recipient.display_name"|"recipient.phone_masked"|"recipient.variables.<safe_key>",fallback?:V(500)}`。
 - Marketing eligibility：`eligible_count` 只统计同时满足受众过滤、未擦除、
   未被显式 suppression、最新 WhatsApp marketing `ConsentEvent` 为 `grant`，
-  且所有变量均可从 source 或 fallback 渲染的联系人。最新 `withdraw` 继续由
-  `contacts.suppressed` 表示并计入 `suppressed_count`；即使联系人聚合字段
-  短暂陈旧，validation 仍以最新事件为准拒绝该收件人。没有 marketing
+  且所有变量均可从 source 或 fallback 渲染的联系人。最新生效（`occurred_at<=now`）
+  的 `withdraw` 计入 `suppressed_count`；`contacts.suppressed` 仍可能因未来事件
+  提前为真/假，validation 不依赖该列，一律以最新生效事件为准拒绝该收件人
+  （未来 grant 不能把此前的 withdraw 洗白）。没有 marketing
   `grant` 证据的联系人不计入 eligible，产生
   `{code:"CONSENT_MISSING",contact_id,variables:[]}`；缺变量继续产生
   `{code:"VARIABLE_MISSING",contact_id,variables:[<缺失的绑定键>...]}`。两种错误的
   结构统一为 `{code,contact_id,variables:string[]}`，`code` 仅这两个值；两种
   错误均阻止后续 schedule。
+  最新同意的时点口径与 F11.02-B 的 `campaign_basis_decision()` 一致：
+  `channel=whatsapp`、`purpose=marketing`、`occurred_at<=now`（含等号；`now` 为
+  本次 validation 执行时点的单次取值）、按 `(occurred_at,id)` 倒序取最新一条必须
+  `action=grant`；未来 `occurred_at` 的 grant 不计入，`withdraw@t0` +
+  `grant@t1>now` 按最新生效事件（withdraw）计 suppressed，`occurred_at==now` 的
+  grant 计入。本片只加该时点过滤，不改 eligible 其他条件；派发侧
+  `campaign_basis_decision()` 与 API 形状不变。
 - M `POST /campaigns/{id}/validate` 要求 `campaigns.edit`、CSRF、精确
   If-Match 和 Idempotency-Key，创建 `campaign_validate` Job；worker 固定当前
   campaign version/config hash，按联系人资格和逐人变量生成一次性 validation。
