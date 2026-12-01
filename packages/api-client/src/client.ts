@@ -375,6 +375,7 @@ export interface NotificationLogQuery {
 }
 
 export type SessionListEnvelope = components['schemas']['ListEnvelope_SessionListItemView_']
+export type QuotaView = components['schemas']['QuotaView']
 export type CampaignScheduleRequest = components['schemas']['CampaignScheduleRequest']
 export type CampaignReportView = components['schemas']['CampaignReportView']
 export type CampaignRecipientReportView = components['schemas']['CampaignRecipientReportView']
@@ -1316,6 +1317,11 @@ export class ApiClient {
     return this.request<Envelope<CampaignView>>(
       `/api/v1/campaigns/${encodeURIComponent(id)}`,
     )
+  }
+
+  /** F17.02-A：当前租户配额只读快照；前端不得用 limit-consumed 重算 remaining。 */
+  getQuota(): Promise<Envelope<QuotaView>> {
+    return this.request<Envelope<QuotaView>>('/api/v1/quota')
   }
 
   /** F11.03 报告：14 桶计数 + 时间线；delivered_total 为派生值，completed 表示已无待投递。 */
