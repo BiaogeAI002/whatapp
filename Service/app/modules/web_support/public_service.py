@@ -353,8 +353,8 @@ def create_inquiry(
                     )
                     .limit(1)
                 ).scalar_one_or_none()
-                created = latest is None or latest.status == "closed"
-                if created:
+                if latest is None or latest.status == "closed":
+                    created = True
                     occurred = now()
                     conversation = VisitorConversation(
                         tenant_id=tenant_id,
@@ -374,6 +374,7 @@ def create_inquiry(
                     session.add(conversation)
                     session.flush()
                 else:
+                    created = False
                     conversation = session.execute(
                         select(VisitorConversation)
                         .where(

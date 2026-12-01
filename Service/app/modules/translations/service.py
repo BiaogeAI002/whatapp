@@ -117,7 +117,8 @@ _CREATE_ATTEMPTS = 4
 
 
 def _retryable(exc: Exception) -> bool:
-    errno = getattr(exc.orig, "args", [None])[0] if getattr(exc, "orig", None) else None
+    orig = getattr(exc, "orig", None)
+    errno = getattr(orig, "args", [None])[0] if orig is not None else None
     return errno in _CONFLICT_ERRNOS
 
 
