@@ -574,7 +574,8 @@ updated_at，无 message 为 null。不返回消息正文、模板变量、完�
    否则 `message_id` 为空、message 缺失或 `status=queued` -> `queued`；其余八个 `message.status` 直取；
    未知 -> `unknown`）、同一 `reason_code`（`message.error_code` 优先，否则 `campaign_recipients.reason_code`）、
    同一 `occurred_at`（`message.occurred_at`，无则空）。不过滤 eligibility：`suppressed` 行必须导出并带
-   `reason_code`（`contact_suppressed`/`consent_missing`，`message_id` 空），`pending` 行同样导出；按
+   `reason_code=contact_suppressed`、`message_id` 空；`pending` 行同样导出并带 `reason_code=consent_missing`、
+   `message_id` 空（该映射由 validation 写入，不存在 `suppressed`+`consent_missing` 的组合）；按
    `(contact_id,step)` 升序确定性输出。已擦除联系人的行不丢：`contact_display_name`/`phone_masked` 为空单元格。
 4. 上限（写死，拒绝不截断）：单次最多 **10,000 行**、编码后最多 **10 MiB**。创建时按当前派生行数
    （含 `status` 过滤）预检，超行数直接 422 `EXPORT_ROW_LIMIT`、不建 Job；生成时再查一次，超行数则
