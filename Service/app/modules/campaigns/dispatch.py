@@ -26,6 +26,7 @@ from app.core.config import Settings
 from app.modules.campaigns import media as campaign_media
 from app.modules.campaigns.models import Campaign, CampaignRecipient
 from app.modules.connections.models import BusinessConnection
+from app.modules.contacts.service import campaign_basis_decision
 from app.modules.conversations.message_secrets import (
     encrypt_recipient_snapshot,
     encrypt_template_snapshot,
@@ -462,8 +463,43 @@ def _materialize_batch(
             if renew is not None:
                 renew()
         contact = session.get(Contact, (campaign.tenant_id, recipient.contact_id))
-        if contact is None:
+        basis = campaign_basis_decision(
+            session,
+            tenant_id=campaign.tenant_id,
+            contact=contact,
+            contact_id=recipient.contact_id,
+            at=now,
+        )
+        if basis.reason_code is not None:
+            # F11.02-B：跳过即终态。同事务把 eligible 单向降级为 suppressed，
+            # message_id 保持 NULL；不建 Message、不写 policy check、不占额度。
+            result = session.execute(
+                update(CampaignRecipient)
+                .where(
+                    CampaignRecipient.tenant_id == campaign.tenant_id,
+                    CampaignRecipient.campaign_id == campaign.id,
+                    CampaignRecipient.id == recipient.id,
+                    CampaignRecipient.eligibility == "eligible",
+                    CampaignRecipient.message_id.is_(None),
+                )
+                .values(
+                    eligibility="suppressed",
+                    reason_code=basis.reason_code,
+                    updated_at=now,
+                    version=CampaignRecipient.version + 1,
+                )
+            )
+            if getattr(result, "rowcount", 0) != 1:
+                logger.warning(
+                    "campaign recipient suppression CAS lost",
+                    extra={
+                        "event": "campaign_recipient_suppression_cas_lost",
+                        "campaign_id": campaign.id,
+                        "recipient_id": recipient.id,
+                    },
+                )
             continue
+        assert contact is not None
         recipient_addr = (contact.phone_e164 or "").strip()
         # 空地址不能加密空串（AEAD 拒绝空明文）；占位标记不会被发送：
         # 出网侧对 campaign basis 要求 phone_e164，缺失时先判 recipient_missing。

@@ -5,6 +5,7 @@ import binascii
 import hashlib
 import json
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -327,6 +328,48 @@ def marketing_withdrawn_at(
         .limit(1)
     ).scalar_one_or_none()
     return latest_action == "withdraw"
+
+
+@dataclass(frozen=True)
+class CampaignBasisDecision:
+    """F11.02-B：campaign 派发与 message worker 共用的营销资格判定。"""
+
+    reason_code: str | None
+    consent_event_id: str | None
+
+
+def campaign_basis_decision(
+    session,
+    *,
+    tenant_id: str,
+    contact: Contact | None,
+    contact_id: str,
+    at: datetime,
+) -> CampaignBasisDecision:
+    """逐收件人营销资格：先联系人抑制/擦除，再取生效的最新营销同意。
+
+    调用方必须已锁定收件人行或 Message。本函数只读：不写库、不锁行、不调 provider。
+    派发侧据此把 `eligible` 单向降级为 `suppressed`；worker 侧据此在出网前判
+    `cancelled`，两处必须共用本实现，不得各写一套。
+    """
+
+    if contact is None or contact.erased_at is not None or contact.suppressed:
+        return CampaignBasisDecision("contact_suppressed", None)
+    latest = session.execute(
+        select(ConsentEvent.id, ConsentEvent.action)
+        .where(
+            ConsentEvent.tenant_id == tenant_id,
+            ConsentEvent.contact_id == contact_id,
+            ConsentEvent.channel == "whatsapp",
+            ConsentEvent.purpose == "marketing",
+            ConsentEvent.occurred_at <= at,
+        )
+        .order_by(ConsentEvent.occurred_at.desc(), ConsentEvent.id.desc())
+        .limit(1)
+    ).first()
+    if latest is None or latest.action != "grant":
+        return CampaignBasisDecision("consent_missing", None)
+    return CampaignBasisDecision(None, latest.id)
 
 
 def create_consent(
