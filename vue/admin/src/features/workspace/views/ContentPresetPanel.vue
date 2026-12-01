@@ -58,12 +58,19 @@ const mediaCleared = ref(false)
 const mediaUploading = ref(false)
 const mediaError = ref('')
 
-function mediaMimeFor(file: File): string {
+/** 本仓库 eslint 没开 DOM 全局，文件对象用最小结构声明，避免 File/BodyInit/FileList 全局名。 */
+interface BrowserMediaFile {
+  name: string
+  size: number
+  arrayBuffer(): Promise<ArrayBuffer>
+}
+
+function mediaMimeFor(file: BrowserMediaFile): string {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
   return MEDIA_MIMES[ext] ?? ''
 }
 
-async function sha256Hex(file: File): Promise<string> {
+async function sha256Hex(file: BrowserMediaFile): Promise<string> {
   const subtle = globalThis.crypto?.subtle
   if (!subtle) throw new Error('当前浏览器不支持 SHA-256 文件校验')
   const buffer = await file.arrayBuffer()
@@ -72,7 +79,7 @@ async function sha256Hex(file: File): Promise<string> {
 }
 
 /** 复用仓库既有文件中转：upload-intent → PUT → complete，拿 file_id 写进 media_file_id。 */
-async function attachMedia(file: File) {
+async function attachMedia(file: BrowserMediaFile) {
   if (!mediaSupported()) {
     mediaError.value = mediaDisabledReason()
     return
@@ -98,7 +105,10 @@ async function attachMedia(file: File) {
       { filename: file.name, mime, size_bytes: file.size, purpose: 'message_attachment' },
       `content-preset-media-${intentKey()}`,
     )
-    await api.uploadPrivateFile(intent.data.upload_url, file as unknown as BodyInit)
+    await api.uploadPrivateFile(
+      intent.data.upload_url,
+      file as unknown as Parameters<typeof api.uploadPrivateFile>[1],
+    )
     await api.completePrivateFile(intent.data.file_id, { sha256: digest })
     mediaFileId.value = intent.data.file_id
     mediaFilename.value = file.name
@@ -116,7 +126,7 @@ function intentKey() {
 }
 
 async function handleMediaFileChange(event: unknown) {
-  const input = (event as { target?: { files?: FileList | null; value?: string } }).target
+  const input = (event as { target?: { files?: ArrayLike<BrowserMediaFile> | null; value?: string } }).target
   const file = input?.files?.[0]
   if (input && input.value !== undefined) input.value = ''
   if (file) await attachMedia(file)

@@ -162,6 +162,7 @@ export {
   type ProviderConfigListEnvelope,
   type ProviderConfigView,
   type QuickReplyListEnvelope,
+  type QuotaView,
   type QuickReplyView,
   type MessageListEnvelope,
   type MessageView,
