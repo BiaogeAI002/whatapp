@@ -690,6 +690,14 @@ API17 的 plans/subscription/usage-ledger/billing 仍 planned。本片不新增�
   `182 路径 / 220 操作 / 289 schemas` → `183 / 221 / 290`。
 - 范围与证据边界：本片只证明「只读快照与桶计数器一致」，不关闭 AC17.01/02/03；AC17.02 的
   100 并发预留仍归 F11.02 既有原语证据，不能用展示面冒充。
+- UI 面（F17.02-A 前端呈现，不改接口）：唯一落点为管理端工作台概览
+  （`vue/admin/src/app/layout/DashboardView.vue`，路由 `/`）的「本月消息配额（只读）」区块，
+  不新开路由、不做 P 面；只调用既有 `GET /api/v1/quota`，允许在
+  `packages/api-client/src/client.ts` 加薄封装，不改锁、手写件与 `schema.d.ts`。
+- UI 只读与展示：`remaining` 直接绑定响应值、前端不得重算；`configured=false` 显示「未配置」
+  而不是 0/无限；加载中/失败重试/403 无权限提示与失败后清空旧值按 AC17.05。
+- UI 依赖与边界：只用仓库既有 Element Plus 组件，零新增依赖、不引图表库、不新增请求；区块内
+  不提供预留/结算等写操作，也不得把订阅演示页的本地额度数据当作真实配额展示。
 
 ### API18 受控网络出口（F18，条件）
 
