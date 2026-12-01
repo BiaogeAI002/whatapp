@@ -551,6 +551,53 @@ updated_at，无 message 为 null。不返回消息正文、模板变量、完�
 - 回执迟到只改 messages.status，报告每次读取按同一派生规则重算，不缓存、不落快照；时间线与明细只用于观测与
   对账，不反向改活动或消息状态。错误码：400 非法/失效 cursor，401/403/404/422/429 沿用全局封套。
 
+### API11 F11.03-B 活动报告导出（2026-12-01 冻结）
+
+复用 F10.01-C/F20.01-B 导出管线，不新增端点、不新增权限码、不改 F11.03 读端点：
+`POST /exports` 的 `CreateExportRequest` 联合新增 `dataset="campaign_report"`；202 Job、`GET /exports/{id}`、
+`POST /exports/{id}/download-tickets`、`/file-downloads/{ticket}`、24 小时到期与取消/失败不可下载全部沿用。
+本段只定数据集、字段白名单、授权组合、上限与时点。
+
+1. 创建：`POST /exports` M `campaigns.read`+`contacts.read`+CSRF+Idempotency-Key，body
+   `{dataset:"campaign_report",filters:{campaign_id:UUID,status?:枚举},fields?:白名单[]}`。
+   `filters.campaign_id` 必填；`status` 缺省不过滤，取值同下文明细枚举，非法 422。`fields` 缺省为全部
+   7 个，含白名单外值 422。`include_full_phone` 不接受：该数据集 `extra="forbid"`，出现即 422。
+   跨租户或未知 campaign 404；不写 `campaign_recipients`/`messages`/`campaigns`，不调 provider、不占额度。
+2. 字段白名单（固定顺序，CSV 表头即字段名，可子集不可扩列）：
+   `contact_display_name, phone_masked, step, status, reason_code, occurred_at, message_id`。
+   不导出消息正文/caption、模板变量、`contact_id`、完整号码、provider/JID/原始响应、policy 或审计字段、
+   存储 key。`contact_display_name` 取 `contacts.display_name` 原值（可空，不额外截断；擦除联系人为空）；
+   `phone_masked` 一律 `mask_phone(contacts.phone_e164)`（擦除联系人为空）。**不提供完整号码模式**，
+   不要求 `contacts.pii.read`：需要完整号码走既有 `dataset=contacts`（`contacts.read`+`contacts.pii.read`），
+   本片不复刻该模式。
+3. 行集与派生：与 `GET /campaigns/{id}/report`、`/recipients` 同一状态派生（eligibility=pending/suppressed；
+   否则 `message_id` 为空、message 缺失或 `status=queued` -> `queued`；其余八个 `message.status` 直取；
+   未知 -> `unknown`）、同一 `reason_code`（`message.error_code` 优先，否则 `campaign_recipients.reason_code`）、
+   同一 `occurred_at`（`message.occurred_at`，无则空）。不过滤 eligibility：`suppressed` 行必须导出并带
+   `reason_code`（`contact_suppressed`/`consent_missing`，`message_id` 空），`pending` 行同样导出；按
+   `(contact_id,step)` 升序确定性输出。已擦除联系人的行不丢：`contact_display_name`/`phone_masked` 为空单元格。
+4. 上限（写死，拒绝不截断）：单次最多 **10,000 行**、编码后最多 **10 MiB**。创建时按当前派生行数
+   （含 `status` 过滤）预检，超行数直接 422 `EXPORT_ROW_LIMIT`、不建 Job；生成时再查一次，超行数则
+   Job `failed`（`error_code=EXPORT_GENERATION_FAILED`）且不留文件；字节超限只能在生成时判定，同样
+   Job `failed`。CSV 复用 `encode_csv`（BOM、公式前缀防护）；0 行活动导出表头文件，不报错。
+5. 时点与一致性：`POST /exports` 只登记，不冻结数据；worker 生成时点按当前状态逐行派生，并**单条 SELECT**
+   读完整行集（同一文件内部一致，不做跨请求缓存或事务快照）。请求后发生的回执/取消/状态变化体现在文件里，
+   已生成文件不再变；`status` 过滤也在生成时点求值，因此可与创建时预检计数不同（合法，不因此改上限判定）。
+6. 生命周期：202 `JobView`（`kind=export_generate`、`resource=export`）；生成前撤权 -> `EXPORT_PERMISSION_REVOKED`，
+   生成前取消 -> `EXPORT_CANCELLED` 且无文件；成功 -> `GET /exports/{id}` 返回 `file_id`，`POST /exports/{id}/download-tickets`
+   签发 60 秒 same-session 票据，签发与每次 `/file-downloads/{ticket}` 都按 `required_export_permissions("campaign_report")`
+   重验 `campaigns.read`+`contacts.read`；24 小时到期 410，`cancelled`/`failed` 无文件（ticket 404）。文件为内部
+   `purpose=export` CSV，不公开、不返回对象存储地址、日志只记路由模板。
+7. 机器条目：**不新增 operation**，但 `CreateExportRequest` oneOf/discriminator 与
+   `CampaignReportExportFilters`/`CampaignReportExportRequest` 两个 component 变化，属 schema-only 漂移；
+   实现同批执行 `make export-contract`、`pnpm --filter @wa/api-client run generate`，手写件
+   `OPENAPI-31.json` 同步 oneOf 与两个 schema，并把 `info.description` 总数行改为
+   `183 路径 / 221 操作 / 292 schemas`。`check-contract-artifacts` 应 PASS 且为
+   `221/221/221/218/183/183/183/292`（operation/paths/422 常量不变）。
+8. 表结构：`export_jobs.dataset` 的 `chk_export_jobs_dataset` 增加 `campaign_report`（新迁移，
+   `down_revision` 为开工时 head）；其余列/索引/表零变更。downgrade 在存在 `dataset='campaign_report'` 行时
+   **拒绝并报错**（不静默删行、不遗留无主 File），与 `privacy_contact` 的降级保护同风格。
+
 ### API11 F11.01-C 活动媒体（2026-12-01 冻结）
 
 只复用既有能力、不新增端点与上传路径：媒体来自 F20 私有文件（`purpose=message_attachment`、
@@ -805,7 +852,7 @@ POST `/files/{id}/complete` M+CSRF `{sha256}` -> 202 `file_scan` Job(resource=fi
 
 GET `/files`/`/{id}` M `files.read` 返回租户内 File DTO，列表使用 cursor，可按 `contact_import`/`export` purpose 与文件状态过滤；other tenant 统一 404 或空列表。DTO 的 `references` 只返回受保护引用的白名单类型、ID 和状态：Contact Import 使用 Import 状态，Export 使用对应 `export_generate` Job 状态；不返回 filters、行内容或存储定位。F10.01-B 只通过内部 handoff 获取同租户、`purpose=contact_import`、`status=ready`、允许格式且 hash 完整的 `{file_id,sha256,status}`；scanning/rejected/跨租户均拒绝。
 
-F20.01-B 下载票据服务 F10.01-C 与 F10.03-A 的 export File：POST `/exports/{id}/download-tickets` 创建 60 秒、same-session 的 `/api/v1/file-downloads/{ticket}`；URL 不是 bearer 权限，网关逐请求核对 ticket SHA-256、M 会话、member、tenant、export dataset 当前所需权限、export/File ready 与到期。import_errors 要求 contacts.import；contacts 要求 contacts.read，完整号码模式额外要求 contacts.pii.read。缺失或跨租户 404，跨会话/撤权 403 `DOWNLOAD_SUBJECT_MISMATCH`，过期 410。响应 `Cache-Control: private,no-store`、`X-Content-Type-Options:nosniff`，支持单段 Range/HEAD；日志只记录 `/file-downloads/{ticket}` 路由模板。S 支持身份下载和公开下载仍未开放。
+F20.01-B 下载票据服务 F10.01-C 与 F10.03-A 的 export File：POST `/exports/{id}/download-tickets` 创建 60 秒、same-session 的 `/api/v1/file-downloads/{ticket}`；URL 不是 bearer 权限，网关逐请求核对 ticket SHA-256、M 会话、member、tenant、export dataset 当前所需权限、export/File ready 与到期。import_errors 要求 contacts.import；contacts 要求 contacts.read，完整号码模式额外要求 contacts.pii.read；campaign_report 要求 campaigns.read+contacts.read（无完整号码模式）。缺失或跨租户 404，跨会话/撤权 403 `DOWNLOAD_SUBJECT_MISMATCH`，过期 410。响应 `Cache-Control: private,no-store`、`X-Content-Type-Options:nosniff`，支持单段 Range/HEAD；日志只记录 `/file-downloads/{ticket}` 路由模板。S 支持身份下载和公开下载仍未开放。
 
 F20.02-B2A 任意 File private ticket：POST `/files/{id}/download-tickets` M `files.read`+CSRF -> 200 `{ticket_url,expires_at}`。Contact Import 原始文件在签发和每次 GET/HEAD/Range 都要求当前 `files.read`、`contacts.import`、`contacts.pii.read`；upload token 到期不影响已上传 ready 源文件。Export File 必须恰好有一个 owning ExportJob、`export_generate` succeeded，并按 dataset 重验 `contacts.import` 或 `contacts.read`/PII。File 非 ready、活动 file_delete、缺失 storage 返回 409；Export 到期或 ticket 到期 410；缺失/跨租户 404；跨 member/session 或当前权限失效 403 `DOWNLOAD_SUBJECT_MISMATCH`。ticket 最长 60 秒、数据库只存 SHA-256，URL 仍是身份绑定能力而非 bearer；无公开分享、S/P/K 下载、对象存储 302 或任意 storage path。
 
