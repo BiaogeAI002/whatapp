@@ -33,13 +33,19 @@ def _create(client, setup: dict, actor: dict) -> dict:
             },
             "recipient_filter": {"tags": ["vip"]},
         },
-        headers={**ORIGIN, "X-CSRF-Token": actor["csrf"], "Idempotency-Key": f"qa-fectl-{uuid.uuid4()}"},
+        headers={
+            **ORIGIN,
+            "X-CSRF-Token": actor["csrf"],
+            "Idempotency-Key": f"qa-fectl-{uuid.uuid4()}",
+        },
     )
     assert response.status_code == 201, response.text
     return response.json()["data"]
 
 
-def _set_status_version(db_engine, setup: dict, campaign_id: str, status: str, version: int) -> None:
+def _set_status_version(
+    db_engine, setup: dict, campaign_id: str, status: str, version: int
+) -> None:
     with db_engine.begin() as connection:
         connection.execute(
             text(
@@ -47,7 +53,12 @@ def _set_status_version(db_engine, setup: dict, campaign_id: str, status: str, v
                 "WHERE tenant_id=UNHEX(REPLACE(:tenant,'-','')) "
                 "AND id=UNHEX(REPLACE(:id,'-',''))"
             ),
-            {"status": status, "version": version, "tenant": setup["tenant"]["id"], "id": campaign_id},
+            {
+                "status": status,
+                "version": version,
+                "tenant": setup["tenant"]["id"],
+                "id": campaign_id,
+            },
         )
 
 
@@ -101,7 +112,8 @@ def test_fe_adapter_shape_against_real_backend(client, db_engine, campaign_setup
         headers=_headers(actor, 7),
     )
     print(
-        f"CANCEL status={cancelled.status_code} v={cancelled.json().get('data', {}).get('version')} "
+        f"CANCEL status={cancelled.status_code} "
+        f"v={cancelled.json().get('data', {}).get('version')} "
         f"state={cancelled.json().get('data', {}).get('status')}"
     )
     assert cancelled.status_code == 200, cancelled.text
@@ -127,7 +139,10 @@ def test_stale_missing_and_bare_if_match(client, db_engine, campaign_setup):
     assert _row(db_engine, setup, campaign_id) == ("running", 5)
 
     missing = client.post(f"/api/v1/campaigns/{campaign_id}/pause", headers=_headers(actor))
-    print(f"MISSING_IF_MATCH status={missing.status_code} code={missing.json().get('error', {}).get('code')}")
+    print(
+        f"MISSING_IF_MATCH status={missing.status_code} "
+        f"code={missing.json().get('error', {}).get('code')}"
+    )
     assert missing.status_code == 428
     assert missing.json()["error"]["code"] == "PRECONDITION_REQUIRED"
 
@@ -135,7 +150,10 @@ def test_stale_missing_and_bare_if_match(client, db_engine, campaign_setup):
         f"/api/v1/campaigns/{campaign_id}/pause",
         headers=_headers(actor, raw="5"),
     )
-    print(f"BARE_IF_MATCH status={bare.status_code} code={bare.json().get('error', {}).get('code')}")
+    print(
+        f"BARE_IF_MATCH status={bare.status_code} "
+        f"code={bare.json().get('error', {}).get('code')}"
+    )
     assert bare.status_code == 400
     assert bare.json()["error"]["code"] == "INVALID_REQUEST"
 
@@ -144,6 +162,9 @@ def test_stale_missing_and_bare_if_match(client, db_engine, campaign_setup):
         f"/api/v1/campaigns/{campaign_id}/pause",
         headers=_headers(actor, 6),
     )
-    print(f"ILLEGAL_STATE status={illegal.status_code} code={illegal.json().get('error', {}).get('code')}")
+    print(
+        f"ILLEGAL_STATE status={illegal.status_code} "
+        f"code={illegal.json().get('error', {}).get('code')}"
+    )
     assert illegal.status_code == 409
     assert illegal.json()["error"]["code"] == "STATE_CONFLICT"

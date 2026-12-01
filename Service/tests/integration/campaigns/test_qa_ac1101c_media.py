@@ -5,7 +5,6 @@
 用真实 schedule → dispatch → outbound 链路对账，adapter 只做记录。
 """
 
-import hashlib
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -467,7 +466,8 @@ def test_schedule_media_capability_gate_and_non_media_control(campaign_setup, cl
 
     print(
         "PROBE schedule_gate media_409=PROVIDER_CAPABILITY_UNSUPPORTED "
-        f"capabilities=[unverified,unsupported] job_rows={jobs_after} message_rows={messages_after} "
+        f"capabilities=[unverified,unsupported] job_rows={jobs_after} "
+        f"message_rows={messages_after} "
         f"campaign_unchanged=True plain_status={plain_scheduled.json()['data']['status']}"
     )
 

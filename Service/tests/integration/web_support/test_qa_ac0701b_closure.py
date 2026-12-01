@@ -15,13 +15,13 @@ import pytest
 from sqlalchemy import func, select, text
 
 from app import db
-from app.modules.identity import security as sec
 from app.modules.conversations.models import (
     Contact,
     Conversation,
     Message,
     QuotaBucket,
 )
+from app.modules.identity import security as sec
 from app.modules.web_support import public_service
 from app.modules.web_support.models import (
     VisitorConversation,
@@ -57,24 +57,43 @@ def _seed_role(db_engine, tenant_id, member_id, codes):
                 "VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:role,'-','')),"
                 ":now,:now,1,:name,1)"
             ),
-            {"tenant": tenant_id, "role": role_id, "now": now, "name": f"qa-visitor-{uuid.uuid4().hex[:8]}"},
+            {
+                "tenant": tenant_id,
+                "role": role_id,
+                "now": now,
+                "name": f"qa-visitor-{uuid.uuid4().hex[:8]}",
+            },
         )
         for code in codes:
             connection.execute(
                 text(
-                    "INSERT INTO role_permissions (tenant_id,id,created_at,updated_at,version,role_id,permission_code) "
+                    "INSERT INTO role_permissions "
+                    "(tenant_id,id,created_at,updated_at,version,role_id,permission_code) "
                     "VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:id,'-','')),"
                     ":now,:now,1,UNHEX(REPLACE(:role,'-','')),:code)"
                 ),
-                {"tenant": tenant_id, "id": str(uuid.uuid4()), "now": now, "role": role_id, "code": code},
+                {
+                    "tenant": tenant_id,
+                    "id": str(uuid.uuid4()),
+                    "now": now,
+                    "role": role_id,
+                    "code": code,
+                },
             )
         connection.execute(
             text(
-                "INSERT INTO member_roles (tenant_id,id,created_at,updated_at,version,membership_id,role_id) "
+                "INSERT INTO member_roles "
+                "(tenant_id,id,created_at,updated_at,version,membership_id,role_id) "
                 "VALUES (UNHEX(REPLACE(:tenant,'-','')),UNHEX(REPLACE(:id,'-','')),"
                 ":now,:now,1,UNHEX(REPLACE(:member,'-','')),UNHEX(REPLACE(:role,'-','')))"
             ),
-            {"tenant": tenant_id, "id": str(uuid.uuid4()), "now": now, "member": member_id, "role": role_id},
+            {
+                "tenant": tenant_id,
+                "id": str(uuid.uuid4()),
+                "now": now,
+                "member": member_id,
+                "role": role_id,
+            },
         )
 
 
@@ -91,7 +110,11 @@ def staff_setup(client, db_engine, make_tenant, make_user, make_membership):
     )
     _seed_role(
         db_engine, tenant["id"], member["id"],
-        ("visitor_conversations.read", "visitor_conversations.write", "visitor_conversations.assign"),
+        (
+            "visitor_conversations.read",
+            "visitor_conversations.write",
+            "visitor_conversations.assign",
+        ),
     )
 
     def switch():
